@@ -97,9 +97,6 @@ export interface SectionProps {
     /** The action card that is expanded in Rules, or null. */
     rulesExpanded: string | null
     setRulesExpanded: (actionId: string | null) => void
-    /** Whether the Things list beside the board is open. */
-    boardListOpen: boolean
-    setBoardListOpen: (open: boolean) => void
   }
 
   // ── Starting out ──
@@ -124,11 +121,6 @@ export interface SectionProps {
     seats: number
     setSeat: (n: number) => void
     reshuffle: () => void
-    /** Arrange mode (replaces the canvas). */
-    arranging: boolean
-    setArranging: (on: boolean) => void
-    /** Edit the table layout as one undo step per label. */
-    arrange: (fn: (d: GameDefinition) => GameDefinition, label?: string) => void
   }
 
   // ── Try it ──

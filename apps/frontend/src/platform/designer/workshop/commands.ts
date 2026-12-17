@@ -3,6 +3,7 @@
 import type { ActionDef, BoardDef, ComponentSet, GameDefinition, Json, OptionDef, PhaseDef, RuleDef, Script, VarDef, ZoneDef } from '../../../engine/types'
 import { uniqueId } from '../fields'
 import { knownProps } from './sentence/env'
+import { dropWidgetsOf } from './grid/gridModel'
 import { GAME, SECTIONS, Thing, indexOfThing, sectionOf, thingForPath } from './model'
 
 export interface CmdResult {
@@ -536,6 +537,9 @@ export function deleteThing(def: GameDefinition, t: Thing): CmdResult | null {
   if (!sec || i < 0) return null
   const list = (def[sec.root] as unknown as { id: string }[]).filter((_, j) => j !== i)
   let next: GameDefinition = { ...def, [sec.root]: list }
+  if (t.kind === 'board') next = dropWidgetsOf(next, 'board', t.id)
+  else if (t.kind === 'place') next = dropWidgetsOf(next, 'zone', t.id)
+  else if (t.kind === 'value') next = dropWidgetsOf(next, 'value', t.id)
   if (t.kind === 'action') next = { ...next, phases: next.phases.map(p => (p.actions?.includes(t.id) ? { ...p, actions: p.actions.filter(a => a !== t.id) } : p)) }
   const after = list[Math.min(i, list.length - 1)]
   return { def: next, select: after ? { kind: t.kind, id: after.id } : GAME, message: `Deleted ${t.id}.` }

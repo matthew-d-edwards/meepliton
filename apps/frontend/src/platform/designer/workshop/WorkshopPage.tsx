@@ -29,6 +29,9 @@ import { ArtHost } from './art/ArtHost'
 import { uploadFiles } from './art/artApi'
 import { DragData, DropData, overText, planDrop } from './dnd'
 import { collision, makeKeyboardGetter } from './dndKit'
+import { gridPreview, materialise, resetPhone as resetPhoneLayout, tidy as tidyTable } from './grid/gridModel'
+import { addBoardShape } from './boardEdit/tools'
+import { PALETTE_ITEMS, addCmd } from './palette/items'
 import { Inspector } from './Inspector'
 import { RecipeDialog } from './RecipeDialog'
 import { STARTERS, applyStarter, isBlankTemplate } from './recipes'
@@ -102,7 +105,6 @@ export default function WorkshopPage() {
   const { definition, readOnly, dirty, diagnostics, saveState } = editor
   const history = useHistory(definition)
   const wide = useMediaQuery('(min-width: 1101px)')
-  const roomy = useMediaQuery('(min-width: 1500px)')
   const phone = useMediaQuery('(max-width: 699px)')
 
   const [catalog, setCatalog] = useState<Catalog | null>(null)
@@ -309,14 +311,23 @@ export default function WorkshopPage() {
   const [starterGone, setStarterGone] = useState<boolean>(() => { try { return localStorage.getItem(`meepliton.workshop.starter.${id}`) === '1' } catch { return false } })
   const dismissStarter = useCallback((): void => { setStarterGone(true); try { localStorage.setItem(`meepliton.workshop.starter.${id}`, '1') } catch { /* ignore */ } }, [id])
   const [starterError, setStarterError] = useState<string | null>(null)
-  const [deleteGuard, setDeleteGuard] = useState<{ thing: Thing; uses: ReturnType<typeof usesOf> } | null>(null)
-  const requestDelete = useCallback((t: Thing): void => {
+  const [deleteGuard, setDeleteGuard] = useState<{ thing: Thing; uses: ReturnType<typeof usesOf>; fromTable: boolean } | null>(null)
+  /** `fromTable`: the delete was pressed on the canvas. The table is written out by hand first (one undo step) and nothing is selected afterwards. */
+  const doDelete = useCallback((t: Thing, fromTable: boolean): void => {
+    commit('Delete', d => {
+      const base = fromTable && !Array.isArray(d.table?.widgets) ? (() => { const m = materialise(d); return m.ok ? m.def : d })() : d
+      const r = C.deleteThing(base, t)
+      return r && fromTable ? { def: r.def, message: r.message } : r
+    })
+  }, [commit])
+  const requestDelete = useCallback((t: Thing, opts?: { fromTable?: boolean }): void => {
     const cur = defRef.current
     if (!cur) return
+    const fromTable = opts?.fromTable === true
     const uses = usesOf(cur, t)
-    if (uses.length > 0) { setDeleteGuard({ thing: t, uses }); return }
-    commit('Delete', d => C.deleteThing(d, t))
-  }, [commit])
+    if (uses.length > 0) { setDeleteGuard({ thing: t, uses, fromTable }); return }
+    doDelete(t, fromTable)
+  }, [doDelete])
 
   /** After undo or redo: if the change is in another section, the toast offers to show it (the view never jumps by itself). */
   function toastChange(text: string, before: GameDefinition | null, after: GameDefinition): void {
@@ -695,15 +706,9 @@ export default function WorkshopPage() {
 
   // ── The live table ────────────────────────────────────────────────────────
   const seatsWanted = definition ? Math.max(1, Math.min(definition.meta.maxPlayers, Math.max(definition.meta.minPlayers, 2))) : 2
-  const preview = usePreview(definition, seed, seatsWanted, editor.loadState === 'ready', variant)
+  const previewDef = useMemo(() => (definition && section === 'board' ? gridPreview(definition) : definition), [definition, section])
+  const preview = usePreview(previewDef, seed, seatsWanted, editor.loadState === 'ready', variant)
   const seats = preview.good?.players ?? seatsWanted
-  const [arranging, setArranging] = useState(false)
-  const arrangeUpdate = useCallback((fn: (d: GameDefinition) => GameDefinition, label = 'Arranged the table'): void => {
-    const cur = defRef.current
-    if (!cur) return
-    const next = fn(cur)
-    if (next !== cur) applyDef(next, label, `arrange:${label}`)
-  }, [applyDef])
   const [tryPlayers, setTryPlayers] = useState<number | null>(null)
   const tryCount = Math.max(1, Math.min(definition?.meta.maxPlayers ?? 2, tryPlayers ?? seatsWanted))
   const trying = useTry(definition, tryIt, tryCount, variant)
@@ -886,10 +891,10 @@ export default function WorkshopPage() {
 
   // ── Context handed to every region ────────────────────────────────────────
   const ws: WorkshopCtx | null = useMemo(() => (definition ? {
-    def: definition, readOnly, selected, select, commit, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, dropFiles: (f, t) => void handleFiles(f, t), openRecipes: (r?: string) => setRecipes({ initial: r ?? null }),
+    def: definition, readOnly, selected, select, commit, requestDelete, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, dropFiles: (f, t) => void handleFiles(f, t), openRecipes: (r?: string) => setRecipes({ initial: r ?? null }),
     openArt: (r: ArtRequest) => setArtReq(r), view: preview.good?.views[String(Math.min(seat, Math.max(0, (preview.good?.players ?? 1) - 1)))] ?? preview.good?.views['0'] ?? null,
     section, goSection: pickSection, drawer: { open: ui.drawerOpen, setOpen: setDrawerOpen },
-  } : null), [definition, readOnly, selected, select, commit, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, handleFiles, preview.good, seat, section, pickSection, ui.drawerOpen, setDrawerOpen])
+  } : null), [definition, readOnly, selected, select, commit, requestDelete, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, handleFiles, preview.good, seat, section, pickSection, ui.drawerOpen, setDrawerOpen])
 
   const names = useMemo(() => (definition ? mergeForNames(definition, base) : null), [definition, base])
   const designerCtx = useMemo(() => (definition && names ? {
@@ -921,13 +926,12 @@ export default function WorkshopPage() {
   const openArtIn = (r: ArtRequest): void => { if (sectionRef.current !== 'look') { focusOnSwitch.current = { how: 'none' }; goSection('look') } setArtReq(r) }
 
   const commands: PaletteCommand[] = [
-    { id: 'piece', label: 'Add a kind of piece', run: () => commit('Add piece', d => C.addPiece(d, 'blank')) },
-    { id: 'cards', label: 'Add a deck of 52 playing cards', run: () => commit('Add cards', d => C.addPiece(d, 'cards')) },
-    { id: 'hand', label: 'Add a hand for each player', run: () => commit('Add hand', d => C.addPlace(d, 'hand')) },
-    { id: 'place', label: 'Add a place', run: () => commit('Add place', d => C.addPlace(d, 'pile')) },
-    { id: 'board', label: 'Add a board', run: () => commit('Add board', d => C.addPlace(d, 'grid')) },
-    { id: 'value', label: 'Add a value', run: () => commit('Add value', d => C.addValue(d)) },
+    ...PALETTE_ITEMS.map(it => ({ id: `add-${it.id}`, label: it.group === 'Table' ? `Add ${it.label} to the table` : `Add ${it.label}`, run: () => commit(`Add ${it.label}`, addCmd(it.id)) })),
     { id: 'value-choice', label: 'Add a value with choices', run: () => commit('Add a value with choices', d => C.addValue(d, 'global', 'choice')) },
+    { id: 'board-hex', label: 'Add a hex board', run: () => commit('Add hex board', d => { const r = addBoardShape(d, 'hex'); return r }) },
+    { id: 'board-track', label: 'Add a track', run: () => commit('Add track', d => addBoardShape(d, 'track')) },
+    { id: 'board-ring', label: 'Add a ring board', run: () => commit('Add ring board', d => addBoardShape(d, 'ring')) },
+    { id: 'board-map', label: 'Add a map', run: () => commit('Add map', d => C.addPlace(d, 'map')) },
     { id: 'stage', label: 'Add a stage', run: () => commit('Add stage', d => C.addStage(d)) },
     { id: 'action', label: 'Add something players can do', run: () => commit('Add action', d => C.addAction(d, stageHint)) },
     { id: 'q-choices', label: 'Add a question (pick from choices)', run: () => commit('Add question', d => P.addPrompt(d, 'choices')) },
@@ -951,7 +955,9 @@ export default function WorkshopPage() {
     { id: 'comfort-end', label: 'Players press End turn to finish their turn', run: () => commit('Players press End turn', d => K.setEndModeAll(d, 'manual')) },
     { id: 'how-key', label: 'Give the selected action a key', run: () => { if (selected.kind === 'action') commit('Add a key', d => I.addKeyInput(d, selected.id)); else announce('Select an action first.') } },
     { id: 'how-drag', label: 'Let players drag a piece to do the selected action', run: () => { if (selected.kind === 'action') commit('Add a drag', d => I.addDragInput(d, selected.id)); else announce('Select an action first.') } },
-    { id: 'arrange', label: 'Lay out the table', run: () => { focusOnSwitch.current = { how: 'none' }; goSection('board'); setArranging(true); window.setTimeout(() => document.querySelector<HTMLElement>('.dz-pf-area')?.focus(), 200) } },
+    { id: 'arrange', label: 'Lay out the table', run: () => { focusOnSwitch.current = { how: 'none' }; goSection('board'); window.setTimeout(() => document.querySelector<HTMLElement>('.dz-gr-frame')?.focus(), 250) } },
+    { id: 'tidy', label: 'Tidy the table (desktop layout)', run: () => commit('Tidy the table', d => { const r = tidyTable(d, 'wide'); return r.ok ? { def: r.def, message: r.message } : null }) },
+    { id: 'reset-phone', label: 'Reset the phone layout', run: () => commit('Reset the phone layout', d => { const r = resetPhoneLayout(d); return r.ok ? { def: r.def, message: r.message } : null }) },
     { id: 'recipe', label: 'Add a ready-made pattern (recipe)', run: () => setRecipes({ initial: null }) },
     { id: 'undo', label: 'Undo', hint: 'Ctrl+Z', run: undo },
     { id: 'redo', label: 'Redo', hint: 'Ctrl+Shift+Z', run: redo },
@@ -981,11 +987,10 @@ export default function WorkshopPage() {
     addFiles: (f, t) => void handleFiles(f, t), openArt: (r: ArtRequest) => setArtReq(r), openRecipes: (r?: string) => setRecipes({ initial: r ?? null }),
     ui: {
       rulesExpanded: ui.rulesExpanded, setRulesExpanded: a => setUi(u => ({ ...u, rulesExpanded: a })),
-      boardListOpen: ui.boardListOpen ?? (roomy || (wide && selected.kind !== 'game')), setBoardListOpen: o => setUi(u => ({ ...u, boardListOpen: o })),
     },
     starters: { visible: !starterGone && !readOnly && isBlankTemplate(definition), error: starterError, apply: starterApply, dismiss: dismissStarter },
     settings: { options, values: previewValues, setValue: (oid, v) => setVariantValues(x => ({ ...x, [oid]: v })), addOns: switchable, ticked: tickedAddOns, toggleAddOn: a => setAddOns(l => (l.includes(a) ? l.filter(x => x !== a) : [...l, a])) },
-    table: { preview, seat, seats, setSeat, reshuffle: () => setSeed(x => x + 1), arranging, setArranging, arrange: arrangeUpdate },
+    table: { preview, seat, seats, setSeat, reshuffle: () => setSeed(x => x + 1) },
     trying: { state: trying, players: tryCount, playerRange: [definition.meta.minPlayers, definition.meta.maxPlayers], setPlayers: n => { setTryPlayers(n); trying.startAgain() }, jumpToSource },
     check: { check, entries, finding, message: findMessage, showMeOne: n => void showMeOne(n), stop: () => findCtl.current?.abort() },
     play: { request: requestPlay, playing, error: playError },
@@ -1175,7 +1180,7 @@ export default function WorkshopPage() {
                 {deleteGuard.uses.length > 12 && <p className="dz-hint">+{deleteGuard.uses.length - 12} more</p>}
                 <div className="dz-actions">
                   <button type="button" data-initial className="btn btn-secondary dz-tap" onClick={() => setDeleteGuard(null)}>Keep it</button>
-                  <button type="button" className="btn btn-danger dz-tap" onClick={() => { const t = deleteGuard.thing; setDeleteGuard(null); commit('Delete', d => C.deleteThing(d, t)) }}>Delete anyway</button>
+                  <button type="button" className="btn btn-danger dz-tap" onClick={() => { const { thing: t, fromTable } = deleteGuard; setDeleteGuard(null); doDelete(t, fromTable) }}>Delete anyway</button>
                 </div>
               </Dialog>
             )}

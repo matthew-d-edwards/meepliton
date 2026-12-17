@@ -53,7 +53,7 @@ function PaletteItem({ drag, description, onAdd }: { drag: Extract<DragData, { t
 }
 
 /** The headings of the Add palette, so a section can show only its own. */
-export type AddGroup = 'Ready-made patterns' | 'Pieces' | 'Places' | 'Values, stages and actions' | 'Calculations, routines and rules' | 'How players do it' | 'Questions' | 'Turn comfort' | 'Art'
+export type AddGroup = 'Ready-made patterns' | 'Values, stages and actions' | 'Calculations, routines and rules' | 'How players do it' | 'Questions' | 'Turn comfort' | 'Art'
 
 export function AddPalette({ groups }: { groups?: AddGroup[] } = {}) {
   const ws = useWorkshop()
@@ -68,22 +68,6 @@ export function AddPalette({ groups }: { groups?: AddGroup[] } = {}) {
         <>
       <h3 className="dz-rail-group">Ready-made patterns</h3>
       <button type="button" className="btn btn-primary dz-tap" disabled={ws.readOnly} onClick={() => ws.openRecipes()}>Choose a recipe...</button>
-        </>
-      )}
-      {show('Pieces') && (
-        <>
-      <h3 className="dz-rail-group">Pieces</h3>
-      <ul className="dz-palette-list">
-        {C.PIECE_PRESETS.map(p => <PaletteItem key={p.id} drag={preset('piece', p.id, p.label)} description={p.description} onAdd={() => add(d => C.addPiece(d, p.id), `Add ${p.label}`)} />)}
-      </ul>
-        </>
-      )}
-      {show('Places') && (
-        <>
-      <h3 className="dz-rail-group">Places</h3>
-      <ul className="dz-palette-list">
-        {C.PLACE_PRESETS.map(p => <PaletteItem key={p.id} drag={preset('place', p.id, p.label)} description={p.description} onAdd={() => add(d => C.addPlace(d, p.id), `Add ${p.label}`)} />)}
-      </ul>
         </>
       )}
       {show('Values, stages and actions') && (

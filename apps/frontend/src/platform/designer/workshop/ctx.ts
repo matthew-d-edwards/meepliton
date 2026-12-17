@@ -23,6 +23,8 @@ export interface WorkshopCtx {
   select: (t: Thing, focus?: string) => void
   /** Apply a command as one undo step. Returns false when it did nothing. */
   commit: (label: string, cmd: Cmd) => boolean
+  /** Delete a thing the way the Workshop always does: asks first when rules still use it. `fromTable`: pressed on the canvas. */
+  requestDelete: (t: Thing, opts?: { fromTable?: boolean }) => void
   runEntry: (entry: MenuEntry, thing: Thing) => void
   openMenu: (thing: Thing, at: { x: number; y: number }, opener: HTMLElement | null) => void
   problems: Map<string, Diagnostic[]>
