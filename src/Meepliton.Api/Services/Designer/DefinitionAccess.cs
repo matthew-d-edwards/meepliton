@@ -85,12 +85,11 @@ public class DefinitionAccess(PlatformDbContext db)
     /// </summary>
     public async Task<bool> IsSeatedInRoomOfAsync(string definitionId, string userId, CancellationToken ct)
     {
-        var optionsOfMyRooms = await db.RoomPlayers.AsNoTracking()
+        return await db.RoomPlayers.AsNoTracking()
             .Where(rp => rp.UserId == userId)
-            .Join(db.Rooms.AsNoTracking().Where(r => r.GameId == "custom" && r.Status != RoomStatus.Closed),
-                rp => rp.RoomId, r => r.Id, (rp, r) => r.GameOptions)
-            .ToListAsync(ct);
-        return optionsOfMyRooms.Any(o => RoomService.ReadDefinitionId(o) == definitionId);
+            .Join(db.Rooms.AsNoTracking().Where(r => r.DefinitionId == definitionId && r.Status != RoomStatus.Closed),
+                rp => rp.RoomId, r => r.Id, (rp, r) => r.Id)
+            .AnyAsync(ct);
     }
 
     /// <summary>

@@ -12,6 +12,10 @@ public class Room
     public int     StateVersion { get; set; } = 0;
     public JsonDocument? GameState   { get; set; }
     public JsonDocument? GameOptions { get; set; }
+    /// <summary>For a custom room: the definition it plays, copied out of the options so lookups need not read them.</summary>
+    public string? DefinitionId { get; set; }
+    /// <summary>For a custom room: the game's name, copied out of the options for the lobby list.</summary>
+    public string? CustomName   { get; set; }
     public DateTimeOffset  CreatedAt  { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset  UpdatedAt  { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ExpiresAt  { get; set; }

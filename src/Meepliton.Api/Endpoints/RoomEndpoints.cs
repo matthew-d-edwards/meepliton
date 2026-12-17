@@ -24,6 +24,8 @@ public static class RoomEndpoints
                 .Where(rp => rp.UserId == userId)
                 .Join(db.Rooms, rp => rp.RoomId, r => r.Id, (rp, r) => r)
                 .Where(r => r.Status != RoomStatus.Finished)
+                // Not the options: a custom game's definition can be large, and the list only needs its name.
+                .Select(r => new Room { Id = r.Id, GameId = r.GameId, Status = r.Status, JoinCode = r.JoinCode, GameState = r.GameState, CustomName = r.CustomName })
                 .ToListAsync();
 
             // Load players (with user info) for all rooms in one query.
@@ -109,7 +111,7 @@ public static class RoomEndpoints
                 {
                     roomId              = r.Id,
                     gameId              = r.GameId,
-                    gameName            = RoomService.ReadCustomMeta(r).Name
+                    gameName            = r.CustomName
                                           ?? (moduleMap.TryGetValue(r.GameId, out var mod) ? mod.Name : r.GameId),
                     status              = MapStatus(r.Status),
                     playerCount         = roomPlayers.Count,
