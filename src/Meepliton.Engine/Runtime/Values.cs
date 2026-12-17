@@ -5,9 +5,6 @@ namespace Meepliton.Engine;
 /// <summary>A reference to a zone. Zone references cannot be stored in variables.</summary>
 internal sealed record ZoneRef(string Key);
 
-/// <summary>A reference to a board; only meaningful as an argument to the board functions.</summary>
-internal sealed record BoardRef(string Id);
-
 /// <summary>A rule error: the action is rejected with this message and state is unchanged.</summary>
 internal class RuleException(string message) : Exception(message);
 
@@ -26,7 +23,6 @@ internal static class Values
             case long x: return b is long ll && x == ll;
             case string x: return b is string ss && string.Equals(x, ss, StringComparison.Ordinal);
             case ZoneRef x: return b is ZoneRef zz && x.Key == zz.Key;
-            case BoardRef x: return b is BoardRef bd && x.Id == bd.Id;
             case List<object?> x:
                 if (b is not List<object?> y || x.Count != y.Count) return false;
                 for (var i = 0; i < x.Count; i++)
@@ -44,7 +40,6 @@ internal static class Values
         long n => n.ToString(CultureInfo.InvariantCulture),
         string s => s,
         ZoneRef z => "zone " + z.Key,
-        BoardRef b => "board " + b.Id,
         List<object?> l => "[" + string.Join(", ", l.Select(Str)) + "]",
         _ => v.ToString() ?? "",
     };
@@ -56,7 +51,6 @@ internal static class Values
         long => "a number",
         string => "text",
         ZoneRef => "a zone",
-        BoardRef => "a board",
         List<object?> => "a list",
         _ => "a value",
     };

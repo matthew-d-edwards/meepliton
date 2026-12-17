@@ -4,12 +4,11 @@ namespace Meepliton.Engine;
 internal sealed class CardAppearance
 {
     private static readonly HashSet<string> Colors = ["red", "dark", "blue", "green", "gold", "plain"];
-    private static readonly HashSet<string> Shapes = ["card", "disc", "tile"];
 
     private readonly GameModel _model;
     private readonly GameState _state;
     private readonly IRuleEvaluator _evaluator;
-    private readonly Dictionary<string, (string Label, string Color, string Shape)> _cache = [];
+    private readonly Dictionary<string, (string Label, string Color)> _cache = [];
 
     public CardAppearance(GameModel model, GameState state, Budget budget, string? viewer)
     {
@@ -18,14 +17,12 @@ internal sealed class CardAppearance
         _evaluator = RuleEvaluators.Create(model, state, budget, viewer, allowRandom: false);
     }
 
-    public (string Label, string Color, string Shape) Of(string componentId)
+    public (string Label, string Color) Of(string componentId)
     {
         if (_cache.TryGetValue(componentId, out var known)) return known;
         var label = Evaluate(_model.View.CardLabel, componentId) ?? DefaultLabel(componentId);
         var color = Evaluate(_model.View.CardColor, componentId);
-        var shape = Evaluate(_model.View.CardShape, componentId);
-        var result = (label, color is not null && Colors.Contains(color) ? color : "plain",
-            shape is not null && Shapes.Contains(shape) ? shape : "card");
+        var result = (label, color is not null && Colors.Contains(color) ? color : "plain");
         _cache[componentId] = result;
         return result;
     }
@@ -47,7 +44,7 @@ internal sealed class CardAppearance
 
     private string DefaultLabel(string componentId)
     {
-        var props = _state.Components[componentId].Props.Where(p => p.Key != "owner").Select(p => Values.Str(p.Value)).ToList();
+        var props = _state.Components[componentId].Props.Select(p => Values.Str(p.Value)).ToList();
         return props.Count == 0 ? componentId : string.Join(" ", props);
     }
 }

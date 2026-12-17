@@ -150,7 +150,6 @@ internal sealed class Interpreter : IRuleEvaluator
         }
         if (State.Globals.TryGetValue(name, out var global)) return global;
         if (Model.ZoneById.TryGetValue(name, out var zone) && !zone.PerPlayer) return new ZoneRef(name);
-        if (Model.BoardById.ContainsKey(name)) return new BoardRef(name);
         throw new RuleException($"Unknown name '{name}'.");
     }
 

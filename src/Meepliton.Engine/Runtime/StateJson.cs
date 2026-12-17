@@ -12,7 +12,6 @@ internal static class StateJson
     /// <summary>A state with every zone and variable present but nothing placed yet.</summary>
     public static GameState Blank(GameModel model, IReadOnlyList<EnginePlayer> playersInSeatOrder, ulong seed)
     {
-        var components = ComponentTable.Build(model, playersInSeatOrder);
         var zones = new Dictionary<string, List<string>>();
         foreach (var key in ZoneKeys(model, playersInSeatOrder)) zones[key] = [];
 
@@ -24,7 +23,7 @@ internal static class StateJson
         {
             Players = [.. playersInSeatOrder],
             PlayerById = playersInSeatOrder.ToDictionary(p => p.Id),
-            Components = components.ToDictionary(c => c.Id),
+            Components = model.ComponentById,
             Zones = zones,
             Location = [],
             Globals = model.Vars.Where(v => !v.PerPlayer).ToDictionary(v => v.Id, v => v.Initial),
@@ -33,7 +32,7 @@ internal static class StateJson
         };
     }
 
-    /// <summary>All zone keys in canonical order: definition zones (player zones expanded in seat order), then board spaces.</summary>
+    /// <summary>All zone keys in canonical order: definition zones, with player zones expanded in seat order.</summary>
     public static IEnumerable<string> ZoneKeys(GameModel model, IReadOnlyList<EnginePlayer> players)
     {
         foreach (var z in model.Zones)
@@ -42,9 +41,6 @@ internal static class StateJson
             else
                 foreach (var p in players) yield return GameState.ZoneKey(z.Id, p.Id);
         }
-        foreach (var b in model.Boards)
-            for (var r = 0; r < b.Rows; r++)
-                for (var c = 0; c < b.Cols; c++) yield return SpaceInfo.Key(b.Id, r, c);
     }
 
     public static byte[] Write(CompiledGame game, GameState s)

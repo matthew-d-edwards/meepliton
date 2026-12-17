@@ -28,12 +28,9 @@ internal static class GameRunner
 
         var ordered = players.OrderBy(p => p.Seat).ToList();
         var state = StateJson.Blank(model, ordered, seed);
-        if (ordered.Any(p => state.Components.ContainsKey(p.Id)))
+        if (ordered.Any(p => model.ComponentById.ContainsKey(p.Id)))
             throw new ArgumentException("A player id may not look like a component id (c1, c2, ...).", nameof(players));
-        if (state.Components.Count > limits.MaxComponents)
-            throw new ArgumentException($"The game would have more than {limits.MaxComponents} components with {players.Count} players.", nameof(players));
-
-        foreach (var c in ComponentTable.Build(model, ordered))
+        foreach (var c in model.Components)
         {
             state.Zones[c.StartZone].Add(c.Id);
             state.Location[c.Id] = c.StartZone;
@@ -213,7 +210,6 @@ internal static class GameRunner
         switch (value)
         {
             case ZoneRef z:
-                if (SpaceInfo.TryParse(model, z.Key, out _, out var row, out var col)) return $"row {row + 1}, column {col + 1}";
                 var bar = z.Key.IndexOf('|');
                 var zoneId = bar < 0 ? z.Key : z.Key[..bar];
                 return model.ZoneById.TryGetValue(zoneId, out var zone) ? zone.Label : z.Key;

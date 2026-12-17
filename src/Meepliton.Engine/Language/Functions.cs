@@ -13,7 +13,6 @@ internal static class Functions
 
     static Functions()
     {
-        const string boards = "Boards";
         const string lists = "Lists", queries = "Queries", zones = "Zones", players = "Players", math = "Math and text";
         List<FunctionSpec> all =
         [
@@ -137,57 +136,6 @@ internal static class Functions
             new("str", math, "A value as text (nothing becomes empty text; lists become [a, b]).", [E("value")],
                 (_, a, _) => Values.Str(a[0])),
 
-            // ---- boards ----
-            new("space", boards, "The space at a row and column (counting from 0, top-left), or nothing when off the board.",
-                [E("board"), E("row"), E("col")],
-                (it, a, _) => SpaceAt(Board(it, a[0], "space"), Num(a[1], "space"), Num(a[2], "space"))),
-            new("spaces", boards, "Every space of a board, row by row.", [E("board")],
-                (it, a, _) =>
-                {
-                    var b = Board(it, a[0], "spaces");
-                    it.Charge(b.Rows * b.Cols);
-                    var result = new List<object?>(b.Rows * b.Cols);
-                    for (var r = 0; r < b.Rows; r++)
-                        for (var c = 0; c < b.Cols; c++) result.Add(SpaceAt(b, r, c));
-                    return result;
-                }),
-            new("rows", boards, "The number of rows of a board.", [E("board")], (it, a, _) => (long)Board(it, a[0], "rows").Rows),
-            new("cols", boards, "The number of columns of a board.", [E("board")], (it, a, _) => (long)Board(it, a[0], "cols").Cols),
-            new("row", boards, "The row of a space (0 is the top).", [E("space")], (it, a, _) => (long)Locate(it, a[0], "row").Row),
-            new("col", boards, "The column of a space (0 is the left).", [E("space")], (it, a, _) => (long)Locate(it, a[0], "col").Col),
-            new("step", boards, "The space that many rows and columns away, or nothing when that is off the board.",
-                [E("space"), E("dRow"), E("dCol")],
-                (it, a, _) =>
-                {
-                    var (b, r, c) = Locate(it, a[0], "step");
-                    return SpaceAt(b, Add(r, Num(a[1], "step")), Add(c, Num(a[2], "step")));
-                }),
-            new("line", boards, "The spaces from the next one outward in a direction, up to the edge of the board.",
-                [E("space"), E("dRow"), E("dCol")],
-                (it, a, _) =>
-                {
-                    var (b, r, c) = Locate(it, a[0], "line");
-                    long dr = Num(a[1], "line"), dc = Num(a[2], "line");
-                    var result = new List<object?>();
-                    if (dr == 0 && dc == 0) return result;
-                    for (long y = r + dr, x = c + dc; y >= 0 && y < b.Rows && x >= 0 && x < b.Cols; y += dr, x += dc)
-                        result.Add(SpaceAt(b, y, x));
-                    it.Charge(result.Count);
-                    return result;
-                }),
-            new("neighbors", boards, "The orthogonal neighbours in the order up, right, down, left (off-board ones are left out).",
-                [E("space")], (it, a, _) => Around(it, a[0], "neighbors", diagonals: false)),
-            new("around", boards, "All eight surrounding spaces, clockwise from up (off-board ones are left out).",
-                [E("space")], (it, a, _) => Around(it, a[0], "around", diagonals: true)),
-            new("spaceOf", boards, "The board space a component is on, or nothing.", [E("component")],
-                (it, a, scope) =>
-                {
-                    var key = Location(it, a[0], "spaceOf");
-                    return SpaceInfo.TryParse(it.Model, key, out _, out _, out _) ? new ZoneRef(key) : null;
-                }),
-            new("seatColor", boards, "A palette colour for a player's seat: red, blue, green, gold, dark, plain (repeating).",
-                [E("player")], (it, a, _) => SeatColors[Player(it, a[0], "seatColor").Seat % SeatColors.Length]),
-
             // ---- chance ----
             new("random", "Chance", "A random whole number from min to max inclusive. Not allowed in require, from, view or functions.",
                 [E("min"), E("max")],
@@ -203,39 +151,6 @@ internal static class Functions
 
         All = all;
         ByName = all.ToDictionary(f => f.Name);
-    }
-
-    private static readonly string[] SeatColors = ["red", "blue", "green", "gold", "dark", "plain"];
-
-    private static BoardDef Board(Interpreter it, object? v, string fn) =>
-        v is BoardRef b ? it.Model.BoardById[b.Id] : throw new RuleException($"{fn}() needs a board, not {Values.TypeName(v)}.");
-
-    private static (BoardDef Board, int Row, int Col) Locate(Interpreter it, object? v, string fn) =>
-        v is ZoneRef z && SpaceInfo.TryParse(it.Model, z.Key, out var b, out var r, out var c)
-            ? (b!, r, c)
-            : throw new RuleException($"{fn}() needs a board space, not {Values.TypeName(v)}.");
-
-    private static object? SpaceAt(BoardDef b, long row, long col) =>
-        row >= 0 && row < b.Rows && col >= 0 && col < b.Cols ? new ZoneRef(SpaceInfo.Key(b.Id, (int)row, (int)col)) : null;
-
-    private static long Add(long a, long b)
-    {
-        try { return checked(a + b); }
-        catch (OverflowException) { throw new RuleException("Number overflow."); }
-    }
-
-    private static readonly (int Row, int Col)[] EightWays = [(-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1)];
-
-    private static List<object?> Around(Interpreter it, object? v, string fn, bool diagonals)
-    {
-        var (b, r, c) = Locate(it, v, fn);
-        var result = new List<object?>();
-        foreach (var (dr, dc) in EightWays)
-        {
-            if (!diagonals && dr != 0 && dc != 0) continue;
-            if (SpaceAt(b, r + dr, c + dc) is { } space) result.Add(space);
-        }
-        return result;
     }
 
     private static long Num(object? v, string fn) =>

@@ -65,34 +65,6 @@ internal static class Projection
         }
         w.WriteEndArray();
 
-        w.WriteStartArray("boards");
-        foreach (var b in model.Boards)
-        {
-            w.WriteStartObject();
-            w.WriteString("id", b.Id);
-            w.WriteString("label", b.Label);
-            w.WriteString("type", "grid");
-            w.WriteNumber("rows", b.Rows);
-            w.WriteNumber("cols", b.Cols);
-            w.WriteStartArray("spaces");
-            for (var r = 0; r < b.Rows; r++)
-                for (var c = 0; c < b.Cols; c++)
-                {
-                    var key = SpaceInfo.Key(b.Id, r, c);
-                    w.WriteStartObject();
-                    w.WriteString("key", key);
-                    w.WriteNumber("row", r);
-                    w.WriteNumber("col", c);
-                    w.WriteStartArray("cards");
-                    foreach (var id in state.Zones[key]) WriteCard(w, id);
-                    w.WriteEndArray();
-                    w.WriteEndObject();
-                }
-            w.WriteEndArray();
-            w.WriteEndObject();
-        }
-        w.WriteEndArray();
-
         w.WriteStartArray("legalActions");
         foreach (var a in GameRunner.Legal(game, state, viewer, limits))
         {
@@ -161,12 +133,11 @@ internal static class Projection
 
         void WriteCard(Utf8JsonWriter writer, string id)
         {
-            var (label, color, shape) = appearance.Of(id);
+            var (label, color) = appearance.Of(id);
             writer.WriteStartObject();
             writer.WriteString("id", id);
             writer.WriteString("label", label);
             writer.WriteString("color", color);
-            writer.WriteString("shape", shape);
             writer.WriteStartObject("props");
             foreach (var (k, v) in state.Components[id].Props)
             {

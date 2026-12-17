@@ -250,7 +250,7 @@ public class RuntimeTests
         var me = Current(state);
         using var view = GameEngine.Project(game, state.RootElement, me);
         var root = view.RootElement;
-        Assert.Equal(new[] { "engine", "name", "phase", "phaseLabel", "prompt", "currentPlayerId", "activePlayerIds", "status", "players", "globals", "zones", "boards", "legalActions", "log", "result" },
+        Assert.Equal(new[] { "engine", "name", "phase", "phaseLabel", "prompt", "currentPlayerId", "activePlayerIds", "status", "players", "globals", "zones", "legalActions", "log", "result" },
             root.EnumerateObject().Select(p => p.Name).ToArray());
         Assert.Equal("bid1", root.GetProperty("phase").GetString());
         Assert.Equal(me, root.GetProperty("currentPlayerId").GetString());
@@ -260,7 +260,7 @@ public class RuntimeTests
         Assert.Equal(new[] { "score", "tricks" }, player.GetProperty("vars").EnumerateArray().Select(v => v.GetProperty("id").GetString()).ToArray());
         Assert.Equal(0, root.GetProperty("globals").GetArrayLength());
         var card = root.GetProperty("zones").EnumerateArray().Single(z => z.GetProperty("key").GetString() == $"hand|{me}").GetProperty("cards")[0];
-        Assert.Equal(new[] { "id", "label", "color", "shape", "props" }, card.EnumerateObject().Select(p => p.Name).ToArray());
+        Assert.Equal(new[] { "id", "label", "color", "props" }, card.EnumerateObject().Select(p => p.Name).ToArray());
         var legal = root.GetProperty("legalActions")[0];
         Assert.Equal(new[] { "type", "label", "params", "paramLabels" }, legal.EnumerateObject().Select(p => p.Name).ToArray());
     }

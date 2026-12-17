@@ -45,8 +45,6 @@ internal sealed class Binder
         foreach (var f in Functions.All) _globalNames[f.Name] = "built-in function";
         foreach (var c in Commands.All) _globalNames[c.Name] = "built-in command";
 
-        for (var i = 0; i < _model.Boards.Count; i++)
-            Claim(_model.Boards[i].Id, "board", $"boards[{i}].id");
         for (var i = 0; i < _model.Zones.Count; i++)
         {
             Claim(_model.Zones[i].Id, "zone", $"zones[{i}].id");
@@ -83,14 +81,10 @@ internal sealed class Binder
             var zone = set.Zone;
             if (!_model.ZoneById.TryGetValue(zone, out var z))
                 _bag.Error($"components[{i}].zone", $"Unknown zone '{zone}'.");
-            else if (set.PerPlayer && !z.PerPlayer)
-                _bag.Error($"components[{i}].zone", $"Per-player components must start in a player zone, but '{zone}' is shared.");
-            else if (!set.PerPlayer && z.PerPlayer)
+            else if (z.PerPlayer)
                 _bag.Error($"components[{i}].zone", $"Components must start in a shared zone, but '{zone}' is a player zone.");
-            if (set.PerPlayer && (set.Product.Any(p => p.Key == "owner") || set.Props.Any(p => p.Key == "owner")))
-                _bag.Error($"components[{i}]", "'owner' is set automatically on per-player components and cannot be defined.");
         }
-        if (_model.SharedComponents.Count == 0 && !_model.ComponentSets.Any(c => c.PerPlayer))
+        if (_model.Components.Count == 0)
             _bag.Warning("components", "The game has no components.");
 
         var referenced = new HashSet<string>();
@@ -177,7 +171,7 @@ internal sealed class Binder
             CheckScript(action.Effect, effectCtx);
         }
 
-        foreach (var e in new[] { _model.View.CardLabel, _model.View.CardColor, _model.View.CardShape })
+        foreach (var e in new[] { _model.View.CardLabel, _model.View.CardColor})
         {
             if (e is null) continue;
             var ctx = new RuleContext { Slot = e.Slot, AllowRandom = false };
@@ -328,8 +322,7 @@ internal sealed class Binder
     private void CheckRef(RefExpr r, RuleContext ctx)
     {
         var name = r.Name;
-        if (ctx.TryGet(name, out _) || BuiltinValues.Contains(name) || _model.GlobalVarById.ContainsKey(name)
-            || _model.BoardById.ContainsKey(name)) return;
+        if (ctx.TryGet(name, out _) || BuiltinValues.Contains(name) || _model.GlobalVarById.ContainsKey(name)) return;
         if (_model.ZoneById.TryGetValue(name, out var zone))
         {
             if (zone.PerPlayer)

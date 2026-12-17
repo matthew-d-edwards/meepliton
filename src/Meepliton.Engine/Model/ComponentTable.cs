@@ -1,23 +1,8 @@
 namespace Meepliton.Engine;
 
-/// <summary>Builds the component instances of a game: shared sets first, then per-player sets in seat order.</summary>
+/// <summary>Expands component sets into property combinations.</summary>
 internal static class ComponentTable
 {
-    public static List<ComponentDef> Build(GameModel model, IReadOnlyList<EnginePlayer> playersInSeatOrder)
-    {
-        var list = new List<ComponentDef>(model.SharedComponents);
-        var n = list.Count;
-        foreach (var player in playersInSeatOrder)
-            foreach (var set in model.ComponentSets.Where(s => s.PerPlayer))
-                foreach (var combo in Combinations(set))
-                {
-                    var props = new Dictionary<string, object?>(combo) { ["owner"] = player.Id };
-                    for (var c = 0; c < set.Count; c++)
-                        list.Add(new ComponentDef("c" + ++n, GameState.ZoneKey(set.Zone, player.Id), props));
-                }
-        return list;
-    }
-
     /// <summary>The property sets of a component set: one per product combination (last key varies fastest), plus constants.</summary>
     public static List<Dictionary<string, object?>> Combinations(ComponentSetDef set)
     {

@@ -50,26 +50,9 @@ internal static class Normalizer
                     w.WriteEndObject();
                 }
                 w.WriteNumber("count", c.Count);
-                if (c.PerPlayer) w.WriteBoolean("perPlayer", true);
                 w.WriteEndObject();
             }
             w.WriteEndArray();
-
-            if (m.Boards.Count > 0)
-            {
-                w.WriteStartArray("boards");
-                foreach (var b in m.Boards)
-                {
-                    w.WriteStartObject();
-                    w.WriteString("id", b.Id);
-                    w.WriteString("label", b.Label);
-                    w.WriteString("type", "grid");
-                    w.WriteNumber("rows", b.Rows);
-                    w.WriteNumber("cols", b.Cols);
-                    w.WriteEndObject();
-                }
-                w.WriteEndArray();
-            }
 
             w.WriteStartArray("zones");
             foreach (var z in m.Zones)
@@ -172,12 +155,11 @@ internal static class Normalizer
             w.WriteEndArray();
 
             w.WriteStartObject("view");
-            if (m.View.CardLabel is not null || m.View.CardColor is not null || m.View.CardShape is not null)
+            if (m.View.CardLabel is not null || m.View.CardColor is not null)
             {
                 w.WriteStartObject("card");
                 if (m.View.CardLabel is not null) { w.WritePropertyName("label"); AstWriter.WriteExpr(w, m.View.CardLabel.Node); }
                 if (m.View.CardColor is not null) { w.WritePropertyName("color"); AstWriter.WriteExpr(w, m.View.CardColor.Node); }
-                if (m.View.CardShape is not null) { w.WritePropertyName("shape"); AstWriter.WriteExpr(w, m.View.CardShape.Node); }
                 w.WriteEndObject();
             }
             if (m.View.Status is not null) { w.WritePropertyName("status"); AstWriter.WriteExpr(w, m.View.Status.Node); }

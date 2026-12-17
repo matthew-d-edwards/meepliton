@@ -10,7 +10,6 @@ namespace Meepliton.Engine;
 internal sealed partial class DefinitionLoader
 {
     public const int MaxPlayersCap = 8;
-    public const int MaxBoardSpaces = 400;
 
     private static readonly string[] Visibilities = ["public", "owner", "hidden", "top"];
     private static readonly string[] Layouts = ["pile", "row", "fan"];
@@ -51,14 +50,13 @@ internal sealed partial class DefinitionLoader
             _bag.Error("", "A game definition must be a JSON object.");
             return null;
         }
-        WarnUnknown(root, "", "schemaVersion", "meta", "components", "boards", "zones", "vars", "functions", "setup", "phases", "actions", "view");
+        WarnUnknown(root, "", "schemaVersion", "meta", "components", "zones", "vars", "functions", "setup", "phases", "actions", "view");
 
         if (!root.TryGetProperty("schemaVersion", out var sv) || sv.ValueKind != JsonValueKind.Number || !sv.TryGetInt32(out var version) || version != 1)
             _bag.Error("schemaVersion", "schemaVersion must be 1.");
 
         var meta = LoadMeta(root);
         var sets = LoadComponentSets(root);
-        var boards = LoadBoards(root);
         var zones = LoadZones(root);
         var vars = LoadVars(root);
         var functions = LoadFunctions(root);
@@ -71,7 +69,7 @@ internal sealed partial class DefinitionLoader
 
         if (_bag.HasErrors || meta is null) return null;
 
-        var shared = BuildSharedComponents(sets);
+        var components = BuildComponents(sets);
         return new GameModel
         {
             Meta = meta,
@@ -83,9 +81,8 @@ internal sealed partial class DefinitionLoader
             Phases = phases,
             Actions = actions,
             View = view,
-            Boards = boards,
-            SharedComponents = shared,
-            BoardById = ToLookup(boards, b => b.Id, "boards"),
+            Components = components,
+            ComponentById = components.ToDictionary(c => c.Id),
             ZoneById = ToLookup(zones, z => z.Id, "zones"),
             GlobalVarById = ToLookup(vars.Where(v => !v.PerPlayer), v => v.Id, "vars"),
             PlayerVarById = ToLookup(vars.Where(v => v.PerPlayer), v => v.Id, "vars"),
@@ -245,11 +242,10 @@ internal sealed partial class DefinitionLoader
         var seen = new HashSet<string>();
         foreach (var (el, path) in Items(root, "components"))
         {
-            WarnUnknown(el, path, "id", "zone", "product", "props", "count", "perPlayer");
+            WarnUnknown(el, path, "id", "zone", "product", "props", "count");
             var id = Id(el, path, seen, forExpressions: false);
             var zone = ReqString(el, "zone", path);
             var count = Int(el, "count", path, 1) ?? 1;
-            var perPlayer = OptBool(el, "perPlayer", path, false);
             if (count < 1) _bag.Error(Join(path, "count"), "'count' must be at least 1.");
 
             var product = new List<(string, IReadOnlyList<object?>)>();
@@ -280,7 +276,7 @@ internal sealed partial class DefinitionLoader
                         props.Add((prop.Name, Scalar(prop.Value, Join(path, "props." + prop.Name), allowBool: true)));
                     }
             }
-            if (id is not null && zone is not null) sets.Add(new ComponentSetDef(id, zone, product, props, count, perPlayer));
+            if (id is not null && zone is not null) sets.Add(new ComponentSetDef(id, zone, product, props, count));
         }
 
         long total = 0;
@@ -288,7 +284,7 @@ internal sealed partial class DefinitionLoader
         {
             long perCopy = 1;
             foreach (var (_, values) in s.Product) perCopy = Math.Min(perCopy * Math.Max(values.Count, 1), _limits.MaxComponents + 1L);
-            total += Math.Min(perCopy * s.Count * (s.PerPlayer ? MaxPlayersCap : 1), _limits.MaxComponents + 1L);
+            total += Math.Min(perCopy * s.Count, _limits.MaxComponents + 1L);
         }
         if (total > _limits.MaxComponents)
             _bag.Error("components", $"The game has more than {_limits.MaxComponents} component instances.");
@@ -308,34 +304,15 @@ internal sealed partial class DefinitionLoader
         return null;
     }
 
-    private static List<ComponentDef> BuildSharedComponents(IReadOnlyList<ComponentSetDef> sets)
+    private static List<ComponentDef> BuildComponents(IReadOnlyList<ComponentSetDef> sets)
     {
         var list = new List<ComponentDef>();
         var n = 0;
-        foreach (var set in sets.Where(x => !x.PerPlayer))
+        foreach (var set in sets)
             foreach (var combo in ComponentTable.Combinations(set))
                 for (var c = 0; c < set.Count; c++)
                     list.Add(new ComponentDef("c" + ++n, set.Zone, combo));
         return list;
-    }
-
-    private List<BoardDef> LoadBoards(JsonElement root)
-    {
-        var boards = new List<BoardDef>();
-        var seen = new HashSet<string>();
-        foreach (var (el, path) in Items(root, "boards"))
-        {
-            WarnUnknown(el, path, "id", "label", "type", "rows", "cols");
-            var id = Id(el, path, seen);
-            Choice(el, "type", path, ["grid"], "grid");
-            var rows = Int(el, "rows", path, null);
-            var cols = Int(el, "cols", path, null);
-            if (rows is not null && cols is not null && (rows < 1 || cols < 1 || rows * cols > MaxBoardSpaces))
-                _bag.Error(path, $"A board needs at least 1 row and 1 column and at most {MaxBoardSpaces} spaces.");
-            if (id is not null && rows is not null && cols is not null)
-                boards.Add(new BoardDef(id, OptString(el, "label", path, id), rows.Value, cols.Value));
-        }
-        return boards;
     }
 
     private List<ZoneDef> LoadZones(JsonElement root)
@@ -499,21 +476,20 @@ internal sealed partial class DefinitionLoader
 
     private ViewDef LoadView(JsonElement root)
     {
-        if (!root.TryGetProperty("view", out var v) || v.ValueKind == JsonValueKind.Null) return new ViewDef(null, null, null, null);
+        if (!root.TryGetProperty("view", out var v) || v.ValueKind == JsonValueKind.Null) return new ViewDef(null, null, null);
         if (v.ValueKind != JsonValueKind.Object)
         {
             _bag.Error("view", "'view' must be an object.");
-            return new ViewDef(null, null, null, null);
+            return new ViewDef(null, null, null);
         }
         WarnUnknown(v, "view", "card", "status");
-        CompiledExpr? label = null, color = null, shape = null;
+        CompiledExpr? label = null, color = null;
         if (v.TryGetProperty("card", out var c) && c.ValueKind == JsonValueKind.Object)
         {
-            WarnUnknown(c, "view.card", "label", "color", "shape");
+            WarnUnknown(c, "view.card", "label", "color");
             label = LoadExprProp(c, "label", "view.card", required: false);
             color = LoadExprProp(c, "color", "view.card", required: false);
-            shape = LoadExprProp(c, "shape", "view.card", required: false);
         }
-        return new ViewDef(label, color, shape, LoadExprProp(v, "status", "view", required: false));
+        return new ViewDef(label, color, LoadExprProp(v, "status", "view", required: false));
     }
 }
