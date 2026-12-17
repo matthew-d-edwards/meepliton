@@ -1,31 +1,271 @@
-// Plain-words reading of any rule, for the parts the editable sentences do not cover yet. It never fails: whatever the node
-// is, there is a way to say it. The words are read-only; changing them goes through "Edit as blocks or text".
-import type { Expr, Lambda, Stmt } from '../../../../engine/types'
-import { Arg, isLambda } from './ast'
-import { Env, describe, userCall, varLabel, zoneLabel } from './env'
+// Plain-words reading of any rule, for the parts the editable sentences do not cover and for the one-line summaries. It never
+// fails: whatever the node is, there is a way to say it. The rules for the words:
+//   - things are named by their label (a value, a place, a board, a stage); with no label, by the id spaced out ("step targets");
+//   - no brackets and no ids in the sentence; a part that has no short phrase is the single chip "worked out by hand";
+//   - a name a step made up ("work out the roll") reads as what it is for, or as a tidy version of the name.
+// The words are read-only; changing them goes through the editors.
+import type { Expr, GameDefinition, Lambda, Stmt } from '../../../../engine/types'
+import { Arg, isLambda, keyOf } from './ast'
+import { type Env, knownProps } from './env'
 
 type Node = Exclude<Expr, string | number | boolean | null>
 
-const q = (s: string): string => `\u201C${s}\u201D`
-const isNode = (n: unknown): n is Node => typeof n === 'object' && n !== null && 'op' in (n as object)
-
-/** True when a saying must be wrapped to sit inside another saying. */
-const compound = (e: Arg): boolean => isNode(e) && (e.op === 'binary' || e.op === 'cond')
-
-const OPS: Record<string, string> = {
-  '+': 'plus', '-': 'minus', '*': 'times', '/': 'divided by', '%': 'the remainder after dividing by',
-  '==': 'is', '!=': 'is not', '<': 'is less than', '<=': 'is at most', '>': 'is more than', '>=': 'is at least', '&&': 'and', '||': 'or',
+/** The chip for a part that cannot be said in a short phrase. It still opens the existing editor. */
+export const HAND = 'worked out by hand'
+/** A one-line summary is at most this many words before "and N more". */
+export const SUMMARY_WORDS = 14
+/** Any part of a sentence longer than this many words, or nested deeper than `MAX_DEPTH`, is "worked out by hand". */
+const PART_WORDS = 18
+const MAX_DEPTH = 5
+/** The longest part allowed right now: shorter while a one-line summary is being made. */
+let partLimit = PART_WORDS
+function withLimit<T>(n: number, fn: () => T): T {
+  const was = partLimit
+  partLimit = n
+  try { return fn() } finally { partLimit = was }
 }
 
-/** Names a local (a loop name, a rolled number) or a user's own word. */
-function refWords(name: string, env: Env): string {
-  const d = describe({ op: 'ref', name }, env)
-  if (d) return d
+const isNode = (n: unknown): n is Node => typeof n === 'object' && n !== null && 'op' in (n as object)
+const isHand = (s: string): boolean => s === HAND
+const wordCount = (s: string): number => s.split(/\s+/).filter(Boolean).length
+const q = (s: string): string => `\u201C${s}\u201D`
+const lowerFirst = (t: string): string => (/^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t)
+const upperFirst = (t: string): string => (t ? t[0].toUpperCase() + t.slice(1) : t)
+
+// ── Names ────────────────────────────────────────────────────────────────────
+
+const WORD_SWAPS: Record<string, string> = { phase: 'stage', idx: 'position', dir: 'direction', dirs: 'directions', pos: 'position', num: 'number' }
+
+/** An id as spaced words: `stepTargets` is "step targets", `turn_total` is "turn total". */
+export function spaced(id: string): string {
+  const words = id.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/[_\-.]+/g, ' ').trim().toLowerCase().split(/\s+/).filter(Boolean)
+  return words.map(w => WORD_SWAPS[w] ?? w).join(' ')
+}
+
+/** A label as it reads in a sentence: a trailing note in brackets ("Meadow (5 plots)") is dropped. */
+const plainLabel = (label: string): string => label.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim()
+
+/** The label of something the game declares, or its id spaced out when it has none. */
+function labelOf(label: string | undefined, id: string): string {
+  const l = label === undefined ? '' : plainLabel(label)
+  return l !== '' ? l : spaced(id)
+}
+
+const varOf = (def: GameDefinition, id: string): GameDefinition['vars'][number] | undefined => def.vars.find(v => v.id === id)
+const zoneOf = (def: GameDefinition, id: string): GameDefinition['zones'][number] | undefined => def.zones.find(z => z.id === id)
+const boardOf = (def: GameDefinition, id: string): NonNullable<GameDefinition['boards']>[number] | undefined => (def.boards ?? []).find(b => b.id === id)
+
+/** A label in the middle of a sentence belonging to a player or a piece ("your money"): common nouns start in lower case. */
+const mid = (label: string): string => lowerFirst(label).replace(/^your /, '')
+
+/** A value or place declared by the game, said by its label. */
+function declared(def: GameDefinition, id: string): { phrase: string; kind: 'var' | 'zone' | 'board'; player: boolean } | null {
+  const v = varOf(def, id); if (v) return { phrase: labelOf(v.label, id), kind: 'var', player: v.scope === 'player' }
+  const z = zoneOf(def, id); if (z) return { phrase: labelOf(z.label, id), kind: 'zone', player: z.scope === 'player' }
+  const b = boardOf(def, id); if (b) return { phrase: labelOf(b.label, id), kind: 'board', player: false }
+  return null
+}
+
+/** True when a name of a piece property is an on/off switch in the game ("king", "faceUp"). */
+function isSwitch(def: GameDefinition, prop: string): boolean {
+  for (const c of def.components) {
+    const s = (c.state ?? {})[prop] as { type?: string; initial?: unknown } | undefined
+    if (s && (s.type === 'toggle' || typeof s.initial === 'boolean')) return true
+  }
+  const v = varOf(def, prop)
+  return v !== undefined && typeof v.initial === 'boolean'
+}
+
+// ── What a name stands for ───────────────────────────────────────────────────
+
+type Kind = 'player' | 'piece' | 'space' | 'link' | 'number' | 'item'
+
+/** What a step made up and kept (`work out x`), for words and for spotting well-known shapes. */
+interface Local { phrase: string; value?: Arg }
+
+interface Cx {
+  env: Env
+  /** Names in scope: made by a step, a "for each" or a "where". */
+  names: Map<string, Local>
+  /** Phrases in use by names, so two of the same kind stay apart. */
+  used: Set<string>
+  /** The whole expression or script being said, for telling what a name is from how it is used. */
+  root: unknown
+}
+
+const newCx = (env: Env, root: unknown): Cx => ({ env, names: new Map(), used: new Set(), root })
+
+/** The one-letter names rules use for things; a guess for a name whose use does not say what it is. */
+const LETTER_KIND: Record<string, Kind> = { p: 'player', c: 'piece', s: 'space', t: 'piece', g: 'piece' }
+const withName = (cx: Cx, name: string, local: Local): Cx => ({ ...cx, names: new Map(cx.names).set(name, local), used: new Set(cx.used).add(local.phrase) })
+
+const rememberedKind = (k: 'number' | 'list' | 'piece' | 'player' | 'place'): Kind | null => (k === 'list' ? null : k === 'place' ? 'space' : k)
+
+const ZONE_CALLS = new Set(['allOn'])
+const SPACE_CALLS = new Set(['spaces', 'linked', 'neighbors', 'ray', 'around', 'reachable', 'spread', 'line'])
+const LINK_CALLS = new Set(['links', 'linksAt', 'linksBetween'])
+const KEEP_KIND_CALLS = new Set(['filter', 'sortBy', 'take', 'drop', 'reverse', 'distinct', 'without', 'concat', 'union', 'intersect', 'minBy', 'maxBy', 'first', 'last', 'top', 'bottom'])
+
+/** What the members of a list are, when that can be told from how the list is made. */
+function elemKind(list: Arg | undefined, cx: Cx): Kind | null {
+  if (!isNode(list)) return null
+  if (list.op === 'ref') {
+    if (list.name === 'players') return 'player'
+    const l = cx.names.get(list.name)
+    if (l?.value !== undefined && l.value !== list) return elemKind(l.value, cx)
+    return zoneOf(cx.env.def, list.name) ? 'piece' : null
+  }
+  if (list.op === 'get') return zoneOf(cx.env.def, list.prop) ? 'piece' : null
+  if (list.op === 'cond') return elemKind(list.then, cx) ?? elemKind(list.else, cx)
+  if (list.op === 'list') return list.items.every(i => isNode(i) && i.op === 'lit') ? 'item' : null
+  if (list.op !== 'call') return null
+  if (list.fn === 'opponents' || list.fn === 'teammates') return 'player'
+  if (ZONE_CALLS.has(list.fn)) return 'piece'
+  if (SPACE_CALLS.has(list.fn)) return 'space'
+  if (LINK_CALLS.has(list.fn)) return 'link'
+  if (list.fn === 'range') return 'number'
+  if (KEEP_KIND_CALLS.has(list.fn)) return elemKind(list.args[0], cx)
+  return null
+}
+
+/** What a single value is, when that can be told from how it is made. */
+function valueKind(e: Arg | undefined, cx: Cx): Kind | null {
+  if (!isNode(e)) return typeof e === 'number' ? 'number' : null
+  if (e.op === 'ref') {
+    if (e.name === 'me' || e.name === 'current' || cx.env.playerVars.includes(e.name)) return 'player'
+    if (cx.env.pieceVars.includes(e.name) || e.name === 'self') return 'piece'
+    const r = cx.env.remembered?.find(x => x.name === e.name)
+    if (r && r.kind !== 'list') return rememberedKind(r.kind)
+    const l = cx.names.get(e.name)
+    return l?.value !== undefined && l.value !== e ? valueKind(l.value, cx) : null
+  }
+  if (e.op === 'call') {
+    if (['spaceOf', 'space', 'cell', 'go', 'step'].includes(e.fn)) return 'space'
+    if (['top', 'bottom', 'holder', 'on'].includes(e.fn)) return 'piece'
+    if (['next', 'prev', 'holderPlayer', 'owner'].includes(e.fn)) return 'player'
+    if (['count', 'random', 'sumOf', 'sum', 'min', 'max', 'distance', 'indexOf', 'row', 'col'].includes(e.fn)) return 'number'
+    if (['first', 'last', 'at'].includes(e.fn)) return elemKind(e.args[0], cx)
+  }
+  if (e.op === 'binary' && ['+', '-', '*', '/', '%'].includes(e.operator)) return 'number'
+  return null
+}
+
+const NOUN_PHRASE: Record<Kind, string> = { player: 'that player', piece: 'that piece', space: 'that space', link: 'that link', number: 'that number', item: 'that one' }
+const NOUN: Record<Kind, string> = { player: 'player', piece: 'piece', space: 'space', link: 'link', number: 'number', item: 'one' }
+const PLURAL: Record<Kind, string> = { player: 'players', piece: 'pieces', space: 'spaces', link: 'links', number: 'numbers', item: 'the ones' }
+
+/** A name a step or a "for each" makes up, as words: its purpose where it can be told, else a tidy form of the name. */
+export function localPhrase(name: string, kind: Kind | null, value: Arg | undefined, used: ReadonlySet<string> = new Set()): string {
+  if (/^(roll|die|dice|rolled)/i.test(name) || (isNode(value) && value.op === 'call' && value.fn === 'random')) return 'the roll'
+  const tidy = name === 'at' ? 'position' : spaced(name)
+  const base = tidy.length >= 3 ? `the ${tidy}` : kind ? NOUN_PHRASE[kind] : NOUN_PHRASE.item
+  if (!used.has(base)) return base
+  return tidy.length >= 3 ? `the other ${tidy}` : `the other ${NOUN[kind ?? 'item']}`
+}
+
+/** Every node under another, for looking at how a name is used. */
+function walk(n: unknown, fn: (x: Node) => void): void {
+  if (Array.isArray(n)) { n.forEach(x => walk(x, fn)); return }
+  if (typeof n !== 'object' || n === null) return
+  if ('op' in n) fn(n as Node)
+  for (const v of Object.values(n)) walk(v, fn)
+}
+
+/** What a loop name is, from how the loop uses it: its player values and names mean a player; piece properties mean a piece. */
+function usageKind(name: string, body: unknown, cx: Cx): Kind | null {
+  let found: Kind | null = null
+  const props = knownProps(cx.env.def)
+  walk(body, n => {
+    if (found) return
+    if (n.op === 'get' && isNode(n.target) && n.target.op === 'ref' && n.target.name === name) {
+      if (n.prop === 'name' || n.prop === 'seat' || varOf(cx.env.def, n.prop)?.scope === 'player' || zoneOf(cx.env.def, n.prop)?.scope === 'player') found = 'player'
+      else if (props.has(n.prop)) found = 'piece'
+    }
+    if (n.op === 'binary' && ['+', '-', '*', '/', '%', '<', '>', '<=', '>='].includes(n.operator) && [n.left, n.right].some(x => isNode(x) && x.op === 'ref' && x.name === name)) found = 'number'
+    if (n.op === 'call' && n.args.some(a => isNode(a) && a.op === 'ref' && a.name === name)) {
+      if (['spaceOf', 'owner', 'holderPlayer', 'zoneOf', 'holder'].includes(n.fn)) found = 'piece'
+      else if (['row', 'col', 'linked', 'neighbors', 'around'].includes(n.fn)) found = 'space'
+      else if (['next', 'prev', 'opponents', 'teammates'].includes(n.fn)) found = 'player'
+    }
+  })
+  return found
+}
+
+/** A name of a loop or a "where", given the list it runs over and what the loop does with it. */
+function loopLocal(name: string, list: Arg | undefined, cx: Cx, body?: unknown): Local {
+  const kind = loopKind(name, list, cx, body)
+  return { phrase: localPhrase(name, kind, undefined, cx.used) }
+}
+
+/** The kind a loop's members are. */
+const loopKind = (name: string, list: Arg | undefined, cx: Cx, body?: unknown): Kind | null => elemKind(list, cx) ?? (body === undefined ? null : usageKind(name, body, cx)) ?? (name.length === 1 ? LETTER_KIND[name] ?? null : null)
+
+/** A choice the player makes, in a sentence. */
+function pickWords(label: string): string {
+  const clean = plainLabel(label)
+  const words = clean.split(/\s+/)
+  const last = words[words.length - 1].toLowerCase()
+  if (['to', 'on', 'onto', 'into', 'at'].includes(last)) return 'the chosen destination'
+  const plain = words.length <= 3 && words.every(x => /^[A-Za-z]+$/.test(x)) && !/^(how|what|which|where|who|when)$/i.test(words[0]) && !['from', 'in', 'by', 'with', 'for', 'of', 'up', 'down', 'over', 'under'].includes(last)
+  return plain ? `the chosen ${clean.toLowerCase()}` : `the ${q(clean)} choice`
+}
+
+const EVENT_PHRASES: Record<string, string> = {
+  piece: 'the piece that moved', from: 'the place it came from', to: 'the place it went to', old: 'the old value', new: 'the new value',
+  player: 'the player', previous: 'the player whose turn just ended', action: 'the action that was done', thing: 'the thing that changed',
+}
+
+/** A name that is a plain word of the game's own: "you", a value, a place, a choice, a made-up name. */
+function refPhrase(name: string, cx: Cx): string {
+  const env = cx.env
+  const local = cx.names.get(name)
+  if (local) return local.phrase
   switch (name) {
+    case 'me': return 'you'
+    case 'current': return 'the current player'
     case 'players': return 'all players'
-    case 'option': return 'the options'
     case 'self': return 'this piece'
-    default: return name
+    case 'phase': return 'the current stage'
+    case 'order': return 'the players in turn order'
+    case 'option': return 'the options'
+    case 'all': return 'all players'
+  }
+  const p = env.params.find(x => x.name === name)
+  if (p) return pickWords(p.label)
+  if (env.events.includes(name) && EVENT_PHRASES[name]) return EVENT_PHRASES[name]
+  const r = env.remembered?.find(x => x.name === name)
+  if (r) return localPhrase(name, rememberedKind(r.kind), undefined, cx.used)
+  if (env.playerVars.includes(name)) return name === 'player' ? 'the player' : name === 'previous' ? 'the player whose turn just ended' : 'that player'
+  if (env.pieceVars.includes(name)) return name === 'piece' ? 'the piece that moved' : 'that piece'
+  if (env.placeVars?.includes(name)) return 'that space'
+  const d = declared(env.def, name)
+  if (d && !d.player) return d.phrase
+  const kind = usageKind(name, cx.root, cx) ?? (name.length === 1 ? LETTER_KIND[name] ?? null : null)
+  if (env.numberVars.includes(name) && !env.inputVars?.includes(name)) return 'the roll'
+  if (env.inputVars?.includes(name)) return localPhrase(name, kind, undefined, cx.used)
+  return d ? d.phrase : localPhrase(name, kind, undefined, cx.used)
+}
+
+// ── Arithmetic and comparisons ───────────────────────────────────────────────
+
+const COMPARE: Record<string, string> = { '==': 'is', '!=': 'is not', '<': 'is less than', '<=': 'is at most', '>': 'is more than', '>=': 'is at least' }
+const NEGATED: Record<string, string> = { '==': '!=', '!=': '==', '<': '>=', '<=': '>', '>': '<=', '>=': '<' }
+const ARITH = new Set(['+', '-', '*', '/', '%'])
+const SMALL = ['no', 'one', 'two', 'three', 'four', 'five']
+
+const numberWord = (n: number): string => (Number.isInteger(n) && n >= 1 && n <= 5 ? SMALL[n] : String(n))
+
+/** How deep a node nests: a name or a number is 0. */
+function depth(e: Arg | undefined): number {
+  if (!isNode(e)) return 0
+  switch (e.op) {
+    case 'lit': case 'ref': return 0
+    case 'get': return depth(e.target) === 0 ? 0 : 1 + depth(e.target)
+    case 'unary': return 1 + depth(e.operand)
+    case 'binary': return 1 + Math.max(depth(e.left), depth(e.right))
+    case 'cond': return 1 + Math.max(depth(e.if), depth(e.then), depth(e.else))
+    case 'list': return e.items.length === 0 ? 0 : 1 + Math.max(...e.items.map(depth))
+    case 'call': return 1 + Math.max(0, ...e.args.map(a => (isLambda(a) ? depth(a.body) : depth(a))))
   }
 }
 
@@ -41,246 +281,575 @@ function plusChain(e: Arg): Arg[] {
   return isNode(e) && e.op === 'binary' && e.operator === '+' ? [...plusChain(e.left), ...plusChain(e.right)] : [e]
 }
 
-function lam(a: Arg | undefined): Lambda | null { return a !== undefined && isLambda(a) ? a : null }
+const lam = (a: Arg | undefined): Lambda | null => (a !== undefined && isLambda(a) ? a : null)
+
+/** A user's own calculation by its id. */
+const userFn = (def: GameDefinition, fn: string): { params: string[] } | undefined => (def.functions ?? []).find(f => f.id === fn)
+
+/** Wraps a phrase: a part that is deep or long is the chip instead; two chips in one phrase make the whole phrase the chip. */
+function fit(parts: string[], build: () => string, e?: Arg): string {
+  if (parts.filter(isHand).length >= 2) return HAND
+  if (e !== undefined && depth(e) > MAX_DEPTH) return HAND
+  const s = build()
+  return wordCount(s) > partLimit ? HAND : s
+}
+
+// ── One expression ───────────────────────────────────────────────────────────
 
 /** One expression in plain words. Always returns something. */
 export function sayExpr(e: Arg | undefined, env: Env): string {
+  return say(e, newCx(env, e))
+}
+
+function say(e: Arg | undefined, cx: Cx): string {
   if (e === undefined) return 'something'
   if (typeof e === 'number') return String(e)
   if (typeof e === 'boolean') return e ? 'yes' : 'no'
   if (e === null) return 'nothing'
   if (typeof e === 'string') return e
-  const w = (x: Arg | undefined): string => (x !== undefined && compound(x) && !isLambda(x) ? `(${sayExpr(x, env)})` : sayExpr(x, env))
-  const s = (x: Arg | undefined): string => sayExpr(x, env)
-  if (isLambda(e)) return s(e.body)
-  if (e.op === 'ref' && env.numberVars.includes(e.name)) return e.name
-  const known = describe(e, env)
-  if (known) return known
+  if (isLambda(e)) return say(e.body, cx)
   switch (e.op) {
     case 'lit': return q(e.value)
-    case 'ref': return refWords(e.name, env)
-    case 'get': {
-      const t = e.target
-      const prop = env.def.vars.some(v => v.id === e.prop) ? varLabel(env.def, e.prop) : env.def.zones.some(z => z.id === e.prop) ? zoneLabel(env.def, e.prop) : e.prop
-      if (isNode(t) && t.op === 'ref') {
-        if (t.name === 'me') return `your ${prop}`
-        if (t.name === 'current') return `the current player\u2019s ${prop}`
-        return `${refWords(t.name, env)}\u2019s ${prop}`
-      }
-      return `the ${prop} of ${w(t)}`
+    case 'ref': return refPhrase(e.name, cx)
+    case 'get': return sayGet(e, cx)
+    case 'unary': return sayNot(e, cx)
+    case 'binary': return sayBinary(e, cx)
+    case 'cond': {
+      const parts = [say(e.then, cx), cnd(e.if, cx), say(e.else, cx)]
+      return fit(parts, () => `${parts[0]} if ${parts[1]}, otherwise ${parts[2]}`, e)
     }
-    case 'unary': {
-      if (e.operator !== '!') return `minus ${w(e.operand)}`
-      const o = e.operand
-      if (isNode(o) && o.op === 'call' && o.fn === 'isEmpty' && o.args.length === 1) return `${sayExpr(o.args[0], env)} is not empty`
-      if (isNode(o) && o.op === 'call' && userCall(o, env)) return `${s(o)} is not true`
-      return `not ${w(o)}`
+    case 'list': {
+      if (e.items.length === 0) return 'an empty list'
+      const parts = e.items.map(i => say(i, cx))
+      if (e.items.length > 4) return `a list of ${e.items.length} things`
+      return fit(parts, () => `the list ${parts.join(', ')}`)
     }
-    case 'binary': {
-      if (e.operator === '+' && isTextish(e)) return `the text ${plusChain(e).map(x => (isNode(x) && x.op === 'lit' ? q(x.value) : s(x))).join(', then ')}`
-      if (e.operator === '&&' || e.operator === '||') return `${s(e.left)} ${OPS[e.operator]} ${s(e.right)}`
-      return `${w(e.left)} ${OPS[e.operator] ?? e.operator} ${w(e.right)}`
-    }
-    case 'cond': return `${w(e.then)} if ${s(e.if)}, otherwise ${w(e.else)}`
-    case 'list': return e.items.length === 0 ? 'an empty list' : `the list ${e.items.map(s).join(', ')}`
-    case 'call': return sayCall(e.fn, e.args, env)
+    case 'call': return sayCall(e, cx)
   }
 }
 
-function sayCall(fn: string, args: Arg[], env: Env): string {
-  const s = (i: number): string => sayExpr(args[i], env)
-  const w = (i: number): string => (args[i] !== undefined && compound(args[i]) ? `(${s(i)})` : s(i))
+/** The thing a property belongs to, as a possessive: "your", "that piece’s". */
+function possessive(target: Expr, cx: Cx): string {
+  if (isNode(target) && target.op === 'ref' && target.name === 'me') return 'your'
+  const t = say(target, cx)
+  return t.endsWith('s') && !/ss$/.test(t) ? `${t}\u2019` : `${t}\u2019s`
+}
+
+function propWords(prop: string, cx: Cx, ownedByPlayer: boolean): string {
+  const d = declared(cx.env.def, prop)
+  if (d && d.kind !== 'board') return ownedByPlayer ? mid(d.phrase) : d.phrase
+  return spaced(prop)
+}
+
+function sayGet(e: Extract<Node, { op: 'get' }>, cx: Cx): string {
+  const t = e.target
+  const prop = e.prop
+  if (prop === 'index' && isNode(t)) {
+    const inner = say(t, cx)
+    return fit([inner], () => `the position of ${inner}`)
+  }
+  if (prop === 'label') return fit([say(t, cx)], () => `the name of ${say(t, cx)}`)
+  const simple = isNode(t) && t.op === 'ref'
+  if (simple) {
+    const who = possessive(t, cx)
+    const d = declared(cx.env.def, prop)
+    return `${who} ${d && (d.kind !== 'board') ? (d.player || t.name === 'me' ? mid(d.phrase) : d.phrase) : prop === 'name' || prop === 'seat' ? prop : spaced(prop)}`
+  }
+  const inner = say(t, cx)
+  return fit([inner], () => `the ${propWords(prop, cx, false)} of ${inner}`, e)
+}
+
+/** A condition: an on/off property says "that piece is king" rather than naming it as a value. */
+function cnd(e: Arg | undefined, cx: Cx): string {
+  if (isNode(e) && e.op === 'get' && isSwitch(cx.env.def, e.prop)) {
+    const who = say(e.target, cx)
+    return fit([who], () => `${who} is ${spaced(e.prop)}`)
+  }
+  return say(e, cx)
+}
+
+/** A user's own calculation said as a short phrase: "step targets for the chosen piece"; a "has ..." one with a subject: "you have no jump". */
+function sayUser(fn: string, args: Arg[], cx: Cx, form: 'plain' | 'not' | 'empty' | 'some'): string {
+  const name = spaced(fn)
+  const parts = args.map(a => say(a, cx))
+  const joiner = /\b(for|of|in|at|on|with)$/.test(name) ? '' : ' for'
+  const who = parts.length === 0 ? '' : `${joiner} ${parts.join(' and ')}`
+  const m = /^(has|is|can) (.+)$/.exec(name)
+  const build = (): string => {
+    if (form === 'empty') return `no ${name}${who}`
+    if (form === 'some') return `there are ${name}${who}`
+    if (m && parts.length >= 1 && form !== 'plain' || m && parts.length >= 1) {
+      const subj = parts[0]
+      const more = parts.length > 1 ? ` for ${parts.slice(1).join(' and ')}` : ''
+      const plural = subj === 'you' || /players$/.test(subj)
+      const neg = form === 'not'
+      if (m[1] === 'has') return `${subj} ${plural ? 'have' : 'has'} ${neg ? 'no' : 'a'} ${m[2]}${more}`
+      if (m[1] === 'can') return `${subj} ${neg ? 'cannot' : 'can'} ${m[2]}${more}`
+      return `${subj} ${plural && subj === 'you' ? 'are' : 'is'} ${neg ? 'not ' : ''}${m[2]}${more}`
+    }
+    if (m && form === 'not') return m[1] === 'can' ? `cannot ${m[2]}` : `not ${name}`
+    return form === 'not' ? `not ${name}${who}` : `${name}${who}`
+  }
+  return fit(parts, build)
+}
+
+function sayNot(e: Extract<Node, { op: 'unary' }>, cx: Cx): string {
+  if (e.operator !== '!') {
+    const inner = say(e.operand, cx)
+    return fit([inner], () => `minus ${inner}`)
+  }
+  const o = e.operand
+  if (isNode(o) && o.op === 'call') {
+    if (o.fn === 'isEmpty' && o.args.length === 1) {
+      const a = o.args[0]
+      if (isNode(a) && a.op === 'call' && userFn(cx.env.def, a.fn)) return sayUser(a.fn, a.args, cx, 'some')
+      const inner = say(a, cx)
+      return fit([inner], () => `${inner} is not empty`)
+    }
+    const f = userFn(cx.env.def, o.fn)
+    if (f && o.args.length === f.params.length) return sayUser(o.fn, o.args, cx, 'not')
+  }
+  if (isNode(o) && o.op === 'get' && isSwitch(cx.env.def, o.prop)) {
+    const who = say(o.target, cx)
+    return fit([who], () => `${who} is not ${spaced(o.prop)}`)
+  }
+  if (isNode(o) && o.op === 'binary' && NEGATED[o.operator]) return sayBinary({ ...o, operator: NEGATED[o.operator] }, cx)
+  const inner = say(o, cx)
+  return fit([inner], () => `not ${inner}`, e)
+}
+
+function sayBinary(e: Extract<Node, { op: 'binary' }>, cx: Cx): string {
+  const op = e.operator
+  if (op === '+' && isTextish(e)) {
+    const parts = plusChain(e).map(x => (isNode(x) && x.op === 'lit' ? q(x.value) : isNode(x) && x.op === 'call' && x.fn === 'str' ? say(x.args[0], cx) : say(x, cx)))
+    return fit(parts, () => `the text ${parts.join(', then ')}`, e)
+  }
+  if (op === '&&' || op === '||') {
+    const items: Arg[] = []
+    const flat = (x: Arg): void => { if (isNode(x) && x.op === 'binary' && x.operator === op) { flat(x.left); flat(x.right) } else items.push(x) }
+    flat(e)
+    const parts = items.map(i => cnd(i, cx))
+    const word = op === '&&' ? 'and' : 'or'
+    if (parts.filter(isHand).length >= 2) return HAND
+    const s = parts.length === 2 ? `${parts[0]} ${word} ${parts[1]}` : `${parts.slice(0, -1).join(', ')} ${word} ${parts[parts.length - 1]}`
+    return wordCount(s) > partLimit + 6 ? HAND : s
+  }
+  if (depth(e) > MAX_DEPTH) return HAND
+  const l = say(e.left, cx)
+  const r = say(e.right, cx)
+  if (COMPARE[op]) {
+    // "a list is empty" and "x is nothing" read better than a count compared to nothing.
+    return fit([l, r], () => `${l} ${COMPARE[op]} ${r}`)
+  }
+  if (ARITH.has(op)) {
+    const rn = typeof e.right === 'number' ? e.right : null
+    if (op === '+' && rn !== null && rn > 0 && rn <= 5) return fit([l], () => `${numberWord(rn)} more than ${l}`)
+    if (op === '-' && rn !== null && rn > 0 && rn <= 5) return fit([l], () => `${numberWord(rn)} less than ${l}`)
+    if (op === '+' && typeof e.left === 'number' && e.left > 0 && e.left <= 5) return fit([r], () => `${numberWord(e.left as number)} more than ${r}`)
+    const word = op === '+' ? 'plus' : op === '-' ? 'minus' : op === '*' ? 'times' : op === '/' ? 'divided by' : 'left over after dividing by'
+    if (isNode(e.left) && e.left.op === 'binary' && ARITH.has(e.left.operator) || isNode(e.right) && e.right.op === 'binary' && ARITH.has(e.right.operator)) return HAND
+    return fit([l, r], () => `${l} ${word} ${r}`)
+  }
+  return fit([l, r], () => `${l} ${op} ${r}`)
+}
+
+/** "1 to 7" when a list is `range(1, 7)`. */
+function rangeOf(list: Arg | undefined, cx: Cx): string | null {
+  if (!isNode(list) || list.op !== 'call' || list.fn !== 'range' || list.args.length !== 2) return null
+  return `${say(list.args[0], cx)} to ${say(list.args[1], cx)}`
+}
+
+/** `at(L, (indexOf(L, X) + 1) % count(L))`: the one after X in L, coming back to the start at the end. Returns X. */
+function ringNext(list: Arg | undefined, idx: Arg | undefined): Arg | null {
+  if (!isNode(idx) || idx.op !== 'binary' || idx.operator !== '%' || !isNode(idx.left) || idx.left.op !== 'binary' || idx.left.operator !== '+' || idx.left.right !== 1) return null
+  const pos = idx.left.left
+  if (!isNode(pos) || pos.op !== 'call' || pos.fn !== 'indexOf' || keyOf(pos.args[0]) !== keyOf(list)) return null
+  const n = idx.right
+  return isNode(n) && n.op === 'call' && n.fn === 'count' && keyOf(n.args[0]) === keyOf(list) ? pos.args[1] ?? null : null
+}
+
+/** " in your hand", " of Board" (the spaces of a board), or nothing for everyone. */
+function within(node: Arg | undefined, list: string): string {
+  if (list === 'all players') return ''
+  if (isNode(node) && node.op === 'call' && node.fn === 'spaces' && list.startsWith('every space of ')) return ` of ${list.slice('every space of '.length)}`
+  return ` in ${list}`
+}
+
+function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
+  const { fn, args } = e
+  if (depth(e) > MAX_DEPTH + 1) return HAND
+  const def = cx.env.def
+  const uf = userFn(def, fn)
+  if (uf && args.length === uf.params.length) return sayUser(fn, args, cx, 'plain')
+  const a = (i: number): string => say(args[i], cx)
   const l = lam(args[1])
-  const p = l?.param ?? 'item'
-  const body = l ? sayExpr(l.body, env) : ''
-  const kind = (i: number): string => (args[i] === undefined ? '' : ` along ${s(i)} links`)
+  const inLoop = (): { cx2: Cx; list: string; kind: Kind | null } => {
+    const list = a(0)
+    const kind = l ? loopKind(l.param, args[0], cx, l.body) : null
+    return { cx2: l ? withName(cx, l.param, { phrase: localPhrase(l.param, kind, undefined, cx.used) }) : cx, list, kind }
+  }
+  const body = (c2: Cx): string => (l ? say(l.body, c2) : '')
+  const wrap = (...parts: string[]) => (build: () => string): string => fit(parts, build, e)
   switch (fn) {
     // lists
-    case 'count': return `the number of ${w(0)}`
-    case 'isEmpty': return `${w(0)} is empty`
-    case 'first': return `the first of ${w(0)}`
-    case 'last': return `the last of ${w(0)}`
-    case 'at': return `the item at position ${w(1)} of ${w(0)}`
-    case 'indexOf': return `the position of ${w(1)} in ${w(0)}`
-    case 'contains': return `${w(0)} includes ${w(1)}`
-    case 'concat': return `${w(0)} followed by ${w(1)}`
-    case 'flatten': return `all of ${w(0)} joined into one list`
-    case 'reverse': return `${w(0)} in the opposite order`
-    case 'distinct': return `${w(0)} without repeats`
-    case 'take': return `the first ${w(1)} of ${w(0)}`
-    case 'drop': return `${w(0)} without its first ${w(1)}`
-    case 'range': return `the numbers from ${w(0)} to ${w(1)}`
-    case 'without': return `${w(0)} without ${w(1)}`
-    case 'setAt': return `${w(0)} with position ${w(1)} replaced by ${w(2)}`
-    case 'intersect': return `what ${w(0)} and ${w(1)} both have`
-    case 'union': return `everything in ${w(0)} or ${w(1)}`
-    case 'repeat': return `${w(0)} repeated ${w(1)} times`
-    case 'sumOf': return `the total of ${w(0)}`
-    case 'minOf': return `the smallest of ${w(0)}`
-    case 'maxOf': return `the largest of ${w(0)}`
+    case 'count': {
+      const x = args[0]
+      if (isNode(x) && x.op === 'ref' && x.name === 'players') return 'the number of players'
+      const k = elemKind(x, cx)
+      const inner = a(0)
+      return wrap(inner)(() => `the number of ${k === 'player' ? 'players' : k === 'space' ? 'spaces' : k === 'link' ? 'links' : k === 'piece' ? 'pieces' : 'items'} in ${inner}`)
+    }
+    case 'isEmpty': {
+      const u = args[0]
+      if (isNode(u) && u.op === 'call' && userFn(def, u.fn)) return sayUser(u.fn, u.args, cx, 'empty')
+      const x = a(0); return wrap(x)(() => `${x} is empty`)
+    }
+    case 'first': { const x = a(0); return wrap(x)(() => `the first of ${x}`) }
+    case 'last': { const x = a(0); return wrap(x)(() => `the last of ${x}`) }
+    case 'at': {
+      const x = a(0); const i = a(1)
+      const nextIn = ringNext(args[0], args[1])
+      if (nextIn) { const after = say(nextIn, cx); return wrap(x, after)(() => `the one after ${after} in ${x}, going round`) }
+      if (args[1] === 0) return wrap(x)(() => (x === 'all players' ? 'the first player' : `the first of ${x}`))
+      return wrap(x, i)(() => `the item at position ${i} of ${x}`)
+    }
+    case 'indexOf': { const x = a(0); const i = a(1); return wrap(x, i)(() => `the position of ${i} in ${x}`) }
+    case 'contains': { const x = a(0); const i = a(1); return wrap(x, i)(() => `${x} includes ${i}`) }
+    case 'concat': { const x = a(0); const i = a(1); return wrap(x, i)(() => `${x} followed by ${i}`) }
+    case 'flatten': { const x = a(0); return wrap(x)(() => `all of ${x} joined into one list`) }
+    case 'reverse': { const x = a(0); return wrap(x)(() => `${x} in the opposite order`) }
+    case 'distinct': { const x = a(0); return wrap(x)(() => `${x} without repeats`) }
+    case 'take': { const x = a(0); const n = a(1); return wrap(x, n)(() => `the first ${n} of ${x}`) }
+    case 'drop': { const x = a(0); const n = a(1); return wrap(x, n)(() => `${x} without its first ${n}`) }
+    case 'range': { const x = a(0); const n = a(1); return wrap(x, n)(() => `the numbers from ${x} to ${n}`) }
+    case 'without': { const x = a(0); const n = a(1); return wrap(x, n)(() => `${x} without ${n}`) }
+    case 'setAt': { const x = a(0); const i = a(1); const v = a(2); return wrap(x, i, v)(() => `${x} with position ${i} replaced by ${v}`) }
+    case 'intersect': { const x = a(0); const n = a(1); return wrap(x, n)(() => `what ${x} and ${n} both have`) }
+    case 'union': { const x = a(0); const n = a(1); return wrap(x, n)(() => `everything in ${x} or ${n}`) }
+    case 'repeat': { const x = a(0); const n = a(1); return wrap(x, n)(() => `${x} repeated ${n} times`) }
+    case 'sumOf': { const x = a(0); return wrap(x)(() => `the total of ${x}`) }
+    case 'minOf': { const x = a(0); return wrap(x)(() => `the smallest of ${x}`) }
+    case 'maxOf': { const x = a(0); return wrap(x)(() => `the largest of ${x}`) }
     // queries
-    case 'filter': return `the ${p} in ${w(0)} where ${body}`
-    case 'map': return l ? `${body}, for each ${p} in ${w(0)}` : `${w(0)}, each as ${w(1)}`
-    case 'countWhere': return `how many ${p} in ${w(0)} where ${body}`
-    case 'any': return `some ${p} in ${w(0)} has: ${body}`
-    case 'all': return `every ${p} in ${w(0)} has: ${body}`
-    case 'sum': return `the total of (${body}) over each ${p} in ${w(0)}`
-    case 'maxBy': return `the ${p} in ${w(0)} with the biggest (${body})`
-    case 'minBy': return `the ${p} in ${w(0)} with the smallest (${body})`
-    case 'sortBy': return `${w(0)} sorted by (${body}) for each ${p}, smallest first`
+    case 'filter': {
+      const { cx2, list, kind } = inLoop(); const b = body(cx2)
+      if (isHand(b)) return HAND
+      const r = rangeOf(args[0], cx)
+      return wrap(list, b)(() => `${r ? `the numbers from ${r}` : `${kind ? PLURAL[kind] : 'the ones'}${within(args[0], list)}`} where ${b}`)
+    }
+    case 'map': {
+      if (!l) { const x = a(0); const n = a(1); return wrap(x, n)(() => `${x}, each as ${n}`) }
+      const { cx2, list } = inLoop(); const b = body(cx2)
+      return wrap(list, b)(() => `${b}, for each one in ${list}`)
+    }
+    case 'countWhere': { const { cx2, list } = inLoop(); const b = body(cx2); if (isHand(b)) return HAND; return wrap(list, b)(() => `how many in ${list} where ${b}`) }
+    case 'any': case 'all': {
+      const { cx2, list, kind } = inLoop(); const b = body(cx2)
+      if (isHand(b)) return HAND
+      const some = fn === 'any'
+      const who = kind ? NOUN[kind] : null
+      const r = rangeOf(args[0], cx)
+      return wrap(list, b)(() => `${some ? 'some' : 'every'} ${r ? `number from ${r}` : `${who ?? 'one'}${within(args[0], list)}`} where ${b}`)
+    }
+    case 'sum': { const { cx2, list } = inLoop(); const b = body(cx2); if (isHand(b)) return HAND; return wrap(list, b)(() => `the total of ${b} over ${list}`) }
+    case 'maxBy': { const { cx2, list } = inLoop(); const b = body(cx2); if (isHand(b)) return HAND; return wrap(list, b)(() => `the one in ${list} with the most ${b}`) }
+    case 'minBy': { const { cx2, list } = inLoop(); const b = body(cx2); if (isHand(b)) return HAND; return wrap(list, b)(() => `the one in ${list} with the least ${b}`) }
+    case 'sortBy': { const { cx2, list } = inLoop(); const b = body(cx2); if (isHand(b)) return HAND; return wrap(list, b)(() => `${list} sorted by ${b}, smallest first`) }
     // zones and pieces
-    case 'top': return `the top piece of ${w(0)}`
-    case 'bottom': return `the bottom piece of ${w(0)}`
-    case 'on': return `the place on top of ${w(0)}`
-    case 'holder': return `the piece ${w(0)} sits on`
-    case 'allOn': return `every piece on ${w(0)}`
-    case 'zoneOf': return `the place ${w(0)} is in`
-    case 'owner': return `the player whose place ${w(0)} is in`
-    case 'holderPlayer': return `the player holding ${w(0)}`
-    case 'ask': return `${w(1)} of ${w(0)}${args.length > 2 ? ` (given ${args.slice(2).map((_, i) => s(i + 2)).join(', ')})` : ''}`
-    case 'modified': return `${w(1)} after the ${w(0)} changes${args[2] !== undefined ? ` that apply to ${w(2)}` : ''}`
+    case 'top': { const x = a(0); return wrap(x)(() => `the top piece of ${x}`) }
+    case 'bottom': { const x = a(0); return wrap(x)(() => `the bottom piece of ${x}`) }
+    case 'on': { const x = a(0); return wrap(x)(() => `what sits on ${x}`) }
+    case 'holder': { const x = a(0); return wrap(x)(() => `the piece ${x} sits on`) }
+    case 'allOn': { const x = a(0); return wrap(x)(() => `every piece on ${x}`) }
+    case 'zoneOf': { const x = a(0); return wrap(x)(() => `the place ${x} is in`) }
+    case 'owner': { const x = a(0); return wrap(x)(() => `the player whose place ${x} is in`) }
+    case 'holderPlayer': { const x = a(0); return wrap(x)(() => `the player holding ${x}`) }
+    case 'ask': { const x = a(0); const n = a(1); return wrap(x, n)(() => `${n} of ${x}`) }
+    case 'modified': { const x = a(0); const n = a(1); return wrap(x, n)(() => `${n} after ${x} changes`) }
     // boards
-    case 'spaces': return `every space of ${w(0)}`
-    case 'links': return `every link of ${w(0)}`
-    case 'space': return args.length >= 3 ? `the space in row ${w(1)}, column ${w(2)} of ${w(0)}` : `the space ${w(1)} of ${w(0)}`
-    case 'cell': return `the space in row ${w(1)}, column ${w(2)} of ${w(0)}`
-    case 'link': return `the link ${w(1)} of ${w(0)}`
-    case 'linked': case 'neighbors': return `the spaces next to ${w(0)}${kind(1)}`
-    case 'go': return `the space reached from ${w(0)}${kind(1)}`
-    case 'ray': return `the spaces in a line from ${w(0)}${kind(1)}`
-    case 'linksAt': return `the links touching ${w(0)}`
-    case 'ends': return `the two spaces ${w(0)} joins`
-    case 'linksBetween': return `the links between ${w(0)} and ${w(1)}`
-    case 'distance': return `the fewest steps from ${w(0)} to ${w(1)}`
-    case 'reachable': return l ? `the spaces reachable from ${w(0)} over links where ${body}` : `the spaces reachable from ${w(0)}`
-    case 'spread': return l ? `the spaces around ${w(0)} that grow outward while ${body}` : `the spaces around ${w(0)}`
-    case 'groups': return l ? `${w(0)} split into connected groups where ${body}` : `${w(0)} split into connected groups`
-    case 'pathCost': return `the cheapest route cost from ${w(0)} to ${w(1)}${l ? `, where each step costs ${body}` : ''}`
-    case 'longestTrail': return `the longest unbroken trail through ${w(0)}${l ? `, counting ${body} for each link` : ''}`
-    case 'spaceOf': return `the space ${w(0)} is on`
-    case 'row': return `the row of ${w(0)}`
-    case 'col': return `the column of ${w(0)}`
-    case 'rows': return `the number of rows of ${w(0)}`
-    case 'cols': return `the number of columns of ${w(0)}`
-    case 'step': return `the space ${w(1)} rows and ${w(2)} columns from ${w(0)}`
-    case 'line': return `the spaces from ${w(0)} onward, ${w(1)} rows and ${w(2)} columns at a time`
-    case 'around': return `the spaces all around ${w(0)}`
+    case 'spaces': { const x = a(0); return wrap(x)(() => `every space of ${x}`) }
+    case 'links': { const x = a(0); return wrap(x)(() => `every link of ${x}`) }
+    case 'space': case 'cell': {
+      const board = a(0)
+      if (args.length >= 3) { const r = a(1); const c = a(2); return wrap(board, r, c)(() => `the space of ${board} in row ${r} and column ${c}`) }
+      const n = a(1); return wrap(board, n)(() => `space ${n} of ${board}`)
+    }
+    case 'link': { const x = a(0); const n = a(1); return wrap(x, n)(() => `link ${n} of ${x}`) }
+    case 'linked': case 'neighbors': { const x = a(0); return wrap(x)(() => `the spaces next to ${x}`) }
+    case 'go': { const x = a(0); const k = args[1] === undefined ? '' : a(1); return wrap(x, k)(() => `the space reached from ${x}${k ? ` going ${k}` : ''}`) }
+    case 'ray': { const x = a(0); const k = args[1] === undefined ? '' : a(1); return wrap(x, k)(() => `the spaces in a line from ${x}${k ? ` going ${k}` : ''}`) }
+    case 'linksAt': { const x = a(0); return wrap(x)(() => `the links touching ${x}`) }
+    case 'ends': { const x = a(0); return wrap(x)(() => `the two spaces ${x} joins`) }
+    case 'linksBetween': { const x = a(0); const n = a(1); return wrap(x, n)(() => `the links between ${x} and ${n}`) }
+    case 'distance': { const x = a(0); const n = a(1); return wrap(x, n)(() => `the fewest steps from ${x} to ${n}`) }
+    case 'reachable': { const x = a(0); return wrap(x)(() => `the spaces reachable from ${x}`) }
+    case 'spread': { const x = a(0); return wrap(x)(() => `the spaces around ${x} that grow outward`) }
+    case 'groups': { const x = a(0); return wrap(x)(() => `${x} split into connected groups`) }
+    case 'pathCost': { const x = a(0); const n = a(1); return wrap(x, n)(() => `the cheapest route cost from ${x} to ${n}`) }
+    case 'longestTrail': { const x = a(0); return wrap(x)(() => `the longest unbroken trail through ${x}`) }
+    case 'spaceOf': { const x = a(0); return wrap(x)(() => `the space ${x} is on`) }
+    case 'row': { const x = a(0); return wrap(x)(() => `the row of ${x}`) }
+    case 'col': { const x = a(0); return wrap(x)(() => `the column of ${x}`) }
+    case 'rows': { const x = a(0); return wrap(x)(() => `the number of rows of ${x}`) }
+    case 'cols': { const x = a(0); return wrap(x)(() => `the number of columns of ${x}`) }
+    case 'step': { const x = a(0); const r = a(1); const c = a(2); return wrap(x, r, c)(() => `the space ${r} rows and ${c} columns from ${x}`) }
+    case 'line': { const x = a(0); const r = a(1); const c = a(2); return wrap(x, r, c)(() => `the spaces from ${x} onward, ${r} rows and ${c} columns at a time`) }
+    case 'around': { const x = a(0); return wrap(x)(() => `the spaces all around ${x}`) }
     // players
-    case 'next': return `the player after ${w(0)}`
-    case 'prev': return `the player before ${w(0)}`
-    case 'seatColor': return `the seat colour of ${w(0)}`
-    case 'opponents': return `the opponents of ${w(0)}`
-    case 'teammates': return `the teammates of ${w(0)}`
+    case 'next': { const x = a(0); return wrap(x)(() => (x === 'you' || x === 'the current player' ? `the next player` : `the player after ${x}`)) }
+    case 'prev': { const x = a(0); return wrap(x)(() => (x === 'you' || x === 'the current player' ? `the previous player` : `the player before ${x}`)) }
+    case 'seatColor': { const x = a(0); return wrap(x)(() => `the seat colour of ${x}`) }
+    case 'opponents': { const x = a(0); return wrap(x)(() => (x === 'you' ? 'the other players' : `the opponents of ${x}`)) }
+    case 'teammates': { const x = a(0); return wrap(x)(() => `the teammates of ${x}`) }
     // text, maths, maps, clocks, chance
-    case 'length': return `the length of ${w(0)}`
-    case 'lower': return `${w(0)} in lower case`
-    case 'upper': return `${w(0)} in capitals`
-    case 'letters': return `the letters of ${w(0)}`
-    case 'join': return `${w(0)} written out with ${w(1)} between`
-    case 'startsWith': return `${w(0)} starts with ${w(1)}`
-    case 'endsWith': return `${w(0)} ends with ${w(1)}`
-    case 'containsText': return `${w(0)} has ${w(1)} in it`
-    case 'min': return `the smaller of ${w(0)} and ${w(1)}`
-    case 'max': return `the larger of ${w(0)} and ${w(1)}`
-    case 'abs': return `${w(0)} without its sign`
-    case 'str': return `${w(0)} as text`
-    case 'put': return `${w(0)} with ${w(1)} set to ${w(2)}`
-    case 'get': return `the value for ${w(1)} in ${w(0)}`
-    case 'has': return `${w(0)} has an entry for ${w(1)}`
-    case 'keys': return `the keys of ${w(0)}`
-    case 'values': return `the values of ${w(0)}`
-    case 'timeLeft': return `the seconds left on the ${w(0)} clock`
-    case 'random': return `a random number from ${w(0)} to ${w(1)}`
+    case 'length': { const x = a(0); return wrap(x)(() => `the length of ${x}`) }
+    case 'lower': { const x = a(0); return wrap(x)(() => `${x} in lower case`) }
+    case 'upper': { const x = a(0); return wrap(x)(() => `${x} in capitals`) }
+    case 'letters': { const x = a(0); return wrap(x)(() => `the letters of ${x}`) }
+    case 'join': { const x = a(0); const n = a(1); return wrap(x, n)(() => `${x} written out with ${n} between`) }
+    case 'startsWith': { const x = a(0); const n = a(1); return wrap(x, n)(() => `${x} starts with ${n}`) }
+    case 'endsWith': { const x = a(0); const n = a(1); return wrap(x, n)(() => `${x} ends with ${n}`) }
+    case 'containsText': { const x = a(0); const n = a(1); return wrap(x, n)(() => `${x} has ${n} in it`) }
+    case 'min': { const x = a(0); const n = a(1); return wrap(x, n)(() => `the smaller of ${x} and ${n}`) }
+    case 'max': { const x = a(0); const n = a(1); return wrap(x, n)(() => `the larger of ${x} and ${n}`) }
+    case 'abs': { const x = a(0); return wrap(x)(() => `${x} without its sign`) }
+    case 'str': { const x = a(0); return wrap(x)(() => `${x} as text`) }
+    case 'put': { const x = a(0); const i = a(1); const v = a(2); return wrap(x, i, v)(() => `${x} with ${i} set to ${v}`) }
+    case 'get': { const x = a(0); const i = a(1); return wrap(x, i)(() => `the value for ${i} in ${x}`) }
+    case 'has': { const x = a(0); const i = a(1); return wrap(x, i)(() => `${x} has an entry for ${i}`) }
+    case 'keys': { const x = a(0); return wrap(x)(() => `the keys of ${x}`) }
+    case 'values': { const x = a(0); return wrap(x)(() => `the values of ${x}`) }
+    case 'timeLeft': { const x = a(0); return wrap(x)(() => `the seconds left on the ${x} clock`) }
+    case 'random': { const x = a(0); const n = a(1); return wrap(x, n)(() => `a random number from ${x} to ${n}`) }
   }
-  // The game's own calculation.
-  const who = args.length === 0 ? '' : ` for ${args.map((_, i) => s(i)).join(' and ')}`
-  return `${fn}${who}`
+  // A call to something the game defines but with another number of inputs, or to something unknown: by its name.
+  return sayUser(fn, args, cx, 'plain')
 }
 
 /** A condition in plain words (same as an expression; named for where it is used). */
-export const sayCond = (e: Expr, env: Env): string => sayExpr(e, env)
+export const sayCond = (e: Expr, env: Env): string => cnd(e, newCx(env, e))
 
-/** A stage named by a text literal, by its label ("the Lay a tile stage"); anything else as it is. */
-function stageWords(a: Arg | undefined, env: Env): string {
+// ── Steps ────────────────────────────────────────────────────────────────────
+
+/** A stage named by a text literal, by its label ("the Lay a tile stage"); anything else as words. */
+function stageWords(a: Arg | undefined, cx: Cx): string {
   const id = isNode(a) && a.op === 'lit' ? a.value : typeof a === 'string' ? a : null
-  const ph = id === null ? undefined : env.def.phases.find(p => p.id === id)
-  return ph ? `the ${q(ph.label || ph.id)} stage` : `the stage ${sayExpr(a, env)}`
+  const ph = id === null ? undefined : cx.env.def.phases.find(p => p.id === id)
+  if (ph) return `the ${q(labelOf(ph.label, ph.id))} stage`
+  if (id !== null) return `the ${q(spaced(id))} stage`
+  const w = say(a, cx)
+  return isHand(w) ? 'the next stage' : w
+}
+
+/** `at + steps` clipped to the end of a track: `min(at + n, count(spaces(B)) - 1)`. */
+function trackStep(target: Arg | undefined, dest: Arg | undefined, cx: Cx): string | null {
+  if (!isNode(dest) || dest.op !== 'call' || dest.fn !== 'space' || dest.args.length !== 2) return null
+  const board = dest.args[0]
+  let idx: Arg | undefined = dest.args[1]
+  if (isNode(idx) && idx.op === 'call' && idx.fn === 'str') idx = idx.args[0]
+  if (!isNode(idx) || idx.op !== 'call' || idx.fn !== 'min' || idx.args.length !== 2) return null
+  const sum = idx.args[0]
+  const last = idx.args[1]
+  if (!isNode(sum) || sum.op !== 'binary' || sum.operator !== '+') return null
+  if (!isNode(last) || last.op !== 'binary' || last.operator !== '-' || last.right !== 1) return null
+  const cnt = last.left
+  if (!isNode(cnt) || cnt.op !== 'call' || cnt.fn !== 'count' || keyOf(cnt.args[0]) !== keyOf({ op: 'call', fn: 'spaces', args: [board] })) return null
+  // The start is where the piece is now: either said directly or through a name made by an earlier step.
+  const start = (n: Arg): Arg => (isNode(n) && n.op === 'ref' ? cx.names.get(n.name)?.value ?? n : n)
+  const from = start(sum.left)
+  const expect = { op: 'get', target: { op: 'call', fn: 'spaceOf', args: [target] }, prop: 'index' }
+  if (keyOf(from) !== keyOf(expect)) return null
+  const n = sum.right
+  const how = typeof n === 'number' ? `${n} space${n === 1 ? '' : 's'}` : `forward by ${say(n, cx)}`
+  return `${say(target, cx)} ${how} along ${say(board, cx)}, stopping at the end`
+}
+
+/** A message cut to fit a summary: whole words, and a "…" where it stops. */
+function clip(text: string, words: number): string {
+  const w = text.split(/\s+/)
+  return w.length <= words ? text : `${w.slice(0, words).join(' ').replace(/[,;:.\s]+$/, '')}\u2026`
+}
+
+function logWords(m: Arg | undefined, cx: Cx, brief: boolean): string {
+  if (isNode(m) && m.op === 'binary' && m.operator === '+' && isTextish(m)) {
+    const text = plusChain(m).map(p => (isNode(p) && p.op === 'lit' ? p.value : brief ? '\u2026' : `{${isNode(p) && p.op === 'call' && p.fn === 'str' ? say(p.args[0], cx) : say(p, cx)}}`)).join('')
+    const flat = brief ? text.replace(/\u2026(?:[\s,.:;!]*\u2026)+/g, '\u2026') : text
+    return `Write ${q(brief ? clip(flat, 7) : flat)} in the game log`
+  }
+  if (isNode(m) && m.op === 'lit') return `Write ${q(brief ? clip(m.value, 7) : m.value)} in the game log`
+  return `Write ${brief ? 'a message' : say(m, cx)} in the game log`
+}
+
+function doStep(s: Extract<Stmt, { op: 'do' }>, cx: Cx, brief: boolean): string {
+  const a = s.args
+  const x = (e: Arg | undefined): string => say(e, cx)
+  switch (s.fn) {
+    case 'move': {
+      const track = trackStep(a[0], a[1], cx)
+      return track ? `Move ${track}` : `Move ${x(a[0])} to ${x(a[1])}`
+    }
+    case 'moveToBottom': return `Move ${x(a[0])} to the bottom of ${x(a[1])}`
+    case 'moveTop': return `Move the top ${x(a[2])} of ${x(a[0])} to ${x(a[1])}`
+    case 'moveAll': return `Move everything from ${x(a[0])} to ${x(a[1])}`
+    case 'reveal': return `Show ${x(a[0])} to ${x(a[1])}`
+    case 'hide': return `Hide ${x(a[0])} from everyone`
+    case 'unhide': return `Show ${x(a[0])} to everyone again`
+    case 'create': return `Make ${a[2] === undefined ? 'one' : x(a[2])} new ${x(a[0])} in ${x(a[1])}`
+    case 'destroy': return `Take ${x(a[0])} out of the game`
+    case 'run': return `Run ${x(a[1])} on ${x(a[0])}`
+    case 'shuffle': return `Shuffle ${x(a[0])}`
+    case 'goto': return `Go to ${stageWords(a[0], cx)}`
+    case 'enter': return `Start ${stageWords(a[0], cx)} on top of this one`
+    case 'prompt': return `Ask ${x(a[0])} a question`
+    case 'hold': return `Ask ${x(a[0])} first, and carry on only if they agree`
+    case 'resume': return 'Go ahead with the move'
+    case 'cancel': return 'Cancel the move'
+    case 'leave': return 'End this stage and go back to the one before'
+    case 'log': return logWords(a[0], cx, brief)
+    case 'endGame': return `End the game; winners: ${x(a[0])}`
+    case 'addSpace': return `Add the space ${x(a[1])} to ${x(a[0])}`
+    case 'addLink': return `Join ${x(a[1])} to ${x(a[2])} on ${x(a[0])}`
+    case 'removeSpace': return `Take ${x(a[0])} off its board`
+    case 'removeLink': return `Take ${x(a[0])} off its board`
+    case 'startTimer': return `Start the clock ${x(a[0])} for ${x(a[1])} seconds`
+    case 'cancelTimer': return `Stop the clock ${x(a[0])}`
+    default: {
+      const name = spaced(s.fn)
+      const withArgs = a.length > 0 && !brief ? ` with ${a.map(y => x(y)).join(' and ')}` : ''
+      return `Run ${name}${withArgs}`
+    }
+  }
+}
+
+function assignStep(s: Extract<Stmt, { op: 'assign' }>, cx: Cx): string {
+  const t = s.target
+  const v = s.value
+  const x = (e: Arg | undefined): string => say(e, cx)
+  if (isNode(t) && t.op === 'ref' && t.name === 'current') { const who = x(v); return isHand(who) ? `Pass the turn to a player ${HAND}` : `Pass the turn to ${who}` }
+  if (isNode(v) && v.op === 'binary' && (v.operator === '+' || v.operator === '-') && keyOf(v.left) === keyOf(t)) {
+    return v.operator === '+' ? `Add ${x(v.right)} to ${x(t)}` : `Take ${x(v.right)} away from ${x(t)}`
+  }
+  if (v === null) return `Clear ${x(t)}`
+  const val = x(v)
+  const target = x(t)
+  return `Set ${isHand(target) ? `something ${HAND}` : target} to ${val}`
+}
+
+/** One step in plain words, with the names made by the steps around it in scope. */
+function step(s: Stmt, cx: Cx, brief: boolean): string {
+  switch (s.op) {
+    case 'var': {
+      const val = say(s.value, cx)
+      const phrase = localPhrase(s.name, valueKind(s.value, cx), s.value, cx.used)
+      return isHand(val) ? `Work out ${phrase} by hand` : `Work out ${phrase} as ${val}`
+    }
+    case 'assign': return assignStep(s, cx)
+    case 'foreach': return `For ${eachPhrase(s, cx, true)}`
+    case 'if': return `Only if ${cnd(s.cond, cx)}`
+    case 'do': return doStep(s, cx, brief)
+  }
+}
+
+/** Every name a script makes with a "work out" step, anywhere in it, with what it was worked out from. */
+function localsOf(steps: Stmt[], cx: Cx): Cx {
+  let c = cx
+  for (const s of steps) {
+    if (s.op === 'var') c = withName(c, s.name, { phrase: localPhrase(s.name, valueKind(s.value, c), s.value, c.used), value: s.value })
+    else if (s.op === 'if') { c = localsOf(s.then, c); if (s.else) c = localsOf(s.else, c) }
+    else if (s.op === 'foreach') c = localsOf(s.do, c)
+  }
+  return c
 }
 
 /** One step in plain words. A step that holds other steps (if, for each) is said by its first line only. */
 export function sayStep(s: Stmt, env: Env): string {
-  const x = (e: Arg | undefined): string => sayExpr(e, env)
-  switch (s.op) {
-    case 'var': return `Work out ${s.name}: ${x(s.value)}`
-    case 'assign': {
-      const t = s.target
-      const v = s.value
-      if (isNode(t) && t.op === 'ref' && t.name === 'current') return `Pass the turn to ${x(v)}`
-      if (isNode(v) && v.op === 'binary' && (v.operator === '+' || v.operator === '-') && JSON.stringify(v.left) === JSON.stringify(t)) {
-        return v.operator === '+' ? `Add ${x(v.right)} to ${x(t)}` : `Take ${x(v.right)} away from ${x(t)}`
-      }
-      return `Set ${x(t)} to ${x(v)}`
-    }
-    case 'foreach': return `For each ${s.var} in ${x(s.in)}`
-    case 'if': return `Only if ${x(s.cond)}`
-    case 'do': {
-      const a = s.args
-      switch (s.fn) {
-        case 'move': return `Move ${x(a[0])} to ${x(a[1])}`
-        case 'moveToBottom': return `Move ${x(a[0])} to the bottom of ${x(a[1])}`
-        case 'moveTop': return `Move the top ${x(a[2])} of ${x(a[0])} to ${x(a[1])}`
-        case 'moveAll': return `Move everything from ${x(a[0])} to ${x(a[1])}`
-        case 'reveal': return `Show ${x(a[0])} to ${x(a[1])}`
-        case 'hide': return `Hide ${x(a[0])} from everyone`
-        case 'unhide': return `Show ${x(a[0])} to everyone again`
-        case 'create': return `Make ${a[2] === undefined ? 'one' : x(a[2])} new ${x(a[0])} in ${x(a[1])}`
-        case 'destroy': return `Take ${x(a[0])} out of the game`
-        case 'run': return `Run ${x(a[1])} on ${x(a[0])}${a.length > 2 ? ` (given ${a.slice(2).map(y => x(y)).join(', ')})` : ''}`
-        case 'shuffle': return `Shuffle ${x(a[0])}`
-        case 'goto': return `Go to ${stageWords(a[0], env)}`
-        case 'enter': return `Start ${stageWords(a[0], env)} on top of this one`
-        case 'prompt': return `Ask ${x(a[0])} the question ${x(a[1])}`
-        case 'hold': return `Ask the player ${x(a[0])} first, and carry on only if they agree`
-        case 'resume': return 'Go ahead with the move'
-        case 'cancel': return 'Cancel the move'
-        case 'leave': return 'End this stage and go back to the one before'
-        case 'log': {
-          const m = a[0]
-          if (isNode(m) && m.op === 'binary' && m.operator === '+' && isTextish(m)) {
-            const text = plusChain(m).map(p => (isNode(p) && p.op === 'lit' ? p.value : `{${x(p)}}`)).join('')
-            return `Write ${q(text)} in the game log`
-          }
-          return `Write ${x(m)} in the game log`
-        }
-        case 'endGame': return `End the game; winners: ${x(a[0])}`
-        case 'addSpace': return `Add the space ${x(a[1])} to ${x(a[0])}`
-        case 'addLink': return `Join ${x(a[1])} to ${x(a[2])} on ${x(a[0])}`
-        case 'removeSpace': return `Take ${x(a[0])} off its board`
-        case 'removeLink': return `Take ${x(a[0])} off its board`
-        case 'startTimer': return `Start the clock ${x(a[0])} for ${x(a[1])} seconds`
-        case 'cancelTimer': return `Stop the clock ${x(a[0])}`
-        default: return `Run the routine ${s.fn}${a.length > 0 ? ` with ${a.map(y => x(y)).join(' and ')}` : ''}`
-      }
-    }
-  }
+  return step(s, newCx(env, s), false)
 }
 
 export const canSayStep = (): boolean => true
 export const canSayCond = (): boolean => true
-
-const lowerFirst = (t: string): string => (/^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t)
 
 /** The step that stands for a script in a one-line summary: the first that is not just "work out x". */
 export function leadStep(steps: Stmt[]): Stmt | null {
   return steps.find(s => s.op !== 'var') ?? steps[0] ?? null
 }
 
-/** A step for a one-line summary: a loop or a test says what it does inside, so it reads as one sentence. */
-export function sayStepBrief(s: Stmt, env: Env): string {
-  if (s.op === 'if' || s.op === 'foreach') {
-    const inner = leadStep(s.op === 'if' ? s.then : s.do)
-    const head = s.op === 'if' ? `If ${sayExpr(s.cond, env)}` : `For each ${s.var} in ${sayExpr(s.in, env)}`
-    return inner ? `${head}, ${lowerFirst(sayStepBrief(inner, env))}` : head
+function cap(text: string, words = SUMMARY_WORDS): string {
+  const w = text.split(/\s+/)
+  return w.length <= words ? text : `${w.slice(0, words - 1).join(' ')}\u2026`
+}
+
+/** "each player" or "each token in the pile": what a "for each" loops over. */
+function eachPhrase(s: Extract<Stmt, { op: 'foreach' }>, cx: Cx, withList: boolean): string {
+  const kind = loopKind(s.var, s.in, cx, s.do)
+  const tidy = spaced(s.var)
+  const noun = tidy.length >= 3 ? tidy : kind ? NOUN[kind] : 'one'
+  const list = say(s.in, cx)
+  const redundant = list === 'all players' || list === 'the players in turn order'
+  return withList && !redundant && !isHand(list) && wordCount(list) <= 6 ? `each ${noun} in ${list}` : `each ${noun}`
+}
+
+/** A step said in parts, so a summary can drop the least important parts until it fits. */
+interface Brief { each: Extract<Stmt, { op: 'foreach' }> | null; eachCx: Cx; conds: string[]; act: string }
+
+function briefParts(s: Stmt, cx: Cx): Brief {
+  if (s.op === 'foreach') {
+    const inner = leadStep(s.do)
+    const c2 = withName(cx, s.var, loopLocal(s.var, s.in, cx, s.do))
+    const b = inner ? briefParts(inner, c2) : { each: null, eachCx: c2, conds: [], act: '' }
+    return { ...b, each: b.each === null ? s : b.each, eachCx: b.each === null ? cx : b.eachCx }
   }
-  return sayStep(s, env)
+  if (s.op === 'if') {
+    const inner = leadStep(s.then)
+    const b = inner ? briefParts(inner, cx) : { each: null, eachCx: cx, conds: [], act: '' }
+    return { ...b, conds: [cnd(s.cond, cx), ...b.conds] }
+  }
+  return { each: null, eachCx: cx, conds: [], act: step(s, cx, true) }
+}
+
+function composeBrief(b: Brief, level: number): string {
+  const each = b.each === null ? '' : `For ${eachPhrase(b.each, b.eachCx, level === 0)}, `
+  const conds = b.conds.length === 0 ? '' : level >= 2 ? '' : `if ${b.conds.join(' and ')}, `
+  const sometimes = b.conds.length > 0 && level === 2 ? 'sometimes ' : ''
+  const act = b.act === '' ? '' : each === '' && conds === '' && sometimes === '' ? b.act : lowerFirst(b.act)
+  if (act === '') return upperFirst(`${each}${conds}`.replace(/, $/, ''))
+  return upperFirst(`${each}${conds}${sometimes}${act}`)
+}
+
+/** A step for a one-line summary: a loop or a test says what it does inside, so it reads as one sentence of at most 14 words. */
+function brief(s: Stmt, cx: Cx): string {
+  if (s.op !== 'if' && s.op !== 'foreach') return withLimit(10, () => cap(step(s, cx, true)))
+  return withLimit(10, () => {
+    const parts = briefParts(s, cx)
+    for (let level = 0; level < 3; level++) {
+      const text = composeBrief(parts, level)
+      if (wordCount(text) <= SUMMARY_WORDS) return text
+    }
+    return cap(composeBrief(parts, 3))
+  })
+}
+
+export function sayStepBrief(s: Stmt, env: Env): string {
+  return brief(s, newCx(env, s))
+}
+
+/** The one line that stands for a whole script: its first real step, with the names the script makes in scope. */
+export function sayLead(steps: Stmt[], env: Env): string {
+  const cx = localsOf(steps, newCx(env, steps))
+  const lead = leadStep(steps)
+  return lead ? brief(lead, cx) : ''
+}
+
+/** A condition for a one-line summary, at most about 14 words. */
+export function sayCondBrief(e: Expr, env: Env): string {
+  const t = withLimit(10, () => cnd(e, newCx(env, e)))
+  return wordCount(t) <= SUMMARY_WORDS ? t : HAND
+}
+
+/** "Move your pawn 3 spaces along Track, and 2 more steps" for a script. */
+export function summarise(steps: Stmt[] | null, env: Env): string {
+  if (steps === null) return 'Shown as code.'
+  if (steps.length === 0) return 'Does nothing yet.'
+  const more = steps.length - 1
+  return `${sayLead(steps, env)}${more > 0 ? `, and ${more} more step${more === 1 ? '' : 's'}` : ''}`
 }
