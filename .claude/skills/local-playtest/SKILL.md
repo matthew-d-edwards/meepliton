@@ -59,7 +59,7 @@ But the **preview tool insists on managing its own dev server** and refuses to a
 - **Create/start a solo game via the UI:** lobby has one "Create room" button per game (find by climbing to the card's game name); the room page has "Start game" (works solo — `MinPlayers` can be 1). No opponent seeding needed for solo.
 - **Two-step pickers:** clicking a cell opens a modal (`[role=dialog]`) — Place/Rotate/Move/Spawn — then click the confirm button. Allow ~600ms after a cell click before querying the dialog (React render).
 - **Modal overlays block the board.** After a round boundary, Hex Escape shows a **"Zombie movement" overlay** (`Continue` button) and an exit-reveal banner. These are modal — dismiss (click `Continue`) before clicking cells, or your clicks hit the overlay and "nothing happens".
-- **Verify an action landed** (read-only): `await (await fetch('/api/rooms/<id>',{credentials:'include'})).json()` → parse `gameState` (full authoritative state), check `stateVersion` grew / positions changed. The benign `SignalR: connection stopped during negotiation` console line per room entry (StrictMode double-mount) is noise.
+- **Verify an action landed** (read-only): `await (await fetch('/api/rooms/<id>',{credentials:'include'})).json()` → parse `gameState` (only seated players may read a room; for hand-built games this is the full state, for `custom` data-driven games it is that player's own view with hidden information removed), check `stateVersion` grew / positions changed. The benign `SignalR: connection stopped during negotiation` console line per room entry (StrictMode double-mount) is noise.
 
 ## 5. Rebuilding after a BACKEND (C#) change
 
