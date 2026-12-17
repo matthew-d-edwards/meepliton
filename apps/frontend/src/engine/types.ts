@@ -50,7 +50,32 @@ export interface GameDefinition {
   setup?: Script
   phases: PhaseDef[]
   actions: ActionDef[]
-  view?: { card?: { label?: Expr; color?: Expr; shape?: Expr }; status?: Expr }
+  view?: { card?: { label?: Expr; color?: Expr; shape?: Expr; image?: Expr }; status?: Expr }
+  assets?: AssetRef[]
+  style?: StyleDef
+}
+
+export interface AssetRef { name: string; id: string }
+
+export type ThemeFont = 'sans' | 'serif' | 'mono' | 'display'
+
+export interface ThemeDef {
+  background?: string
+  surface?: string
+  text?: string
+  accent?: string
+  cardFace?: string
+  cardText?: string
+  cardBack?: string
+  font?: ThemeFont
+}
+
+export interface StyleDef {
+  theme?: ThemeDef
+  /** Asset names (see `assets`). */
+  backgroundImage?: string
+  cardBackImage?: string
+  boards?: Record<string, { image?: string; showGrid?: boolean }>
 }
 
 export interface ComponentSet {
@@ -127,6 +152,7 @@ export interface CustomView {
   globals: VarView[]
   zones: ZoneView[]
   boards: BoardView[]
+  style: StyleView
   legalActions: LegalAction[]
   log: string[]
   result: { winners: string[] } | null
@@ -172,6 +198,14 @@ export interface SpaceView {
   cards: CardView[]
 }
 
+export interface StyleView {
+  theme: ThemeDef
+  /** Asset ids; load from `/api/assets/{id}`. */
+  backgroundImage: string | null
+  cardBackImage: string | null
+  boards: Record<string, { image: string | null; showGrid: boolean }>
+}
+
 export type CardShape = 'card' | 'disc' | 'tile'
 
 export interface CardView {
@@ -179,6 +213,8 @@ export interface CardView {
   label: string
   color: string
   shape: CardShape
+  /** Asset id, or null for a text-only component. */
+  image: string | null
   props: Record<string, Json>
 }
 
@@ -241,3 +277,5 @@ export interface SimulationReport {
   draws: number
   sampleLog: string[]
 }
+
+export interface AssetInfo { id: string; name: string; contentType: string; size: number }
