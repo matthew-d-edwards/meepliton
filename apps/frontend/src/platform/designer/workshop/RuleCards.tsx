@@ -12,7 +12,7 @@ import { WatchValue } from './WatchValue'
 import { PickFrom } from './PickFrom'
 import { InputMapping } from './InputMapping'
 import { baseEnv } from './sentence/env'
-import { CondCard, NumberCard, ResultCard, ScriptCard } from './sentence/Cards'
+import { CondCard, ListCard, NumberCard, ResultCard, ScriptCard } from './sentence/Cards'
 import { envForAction, envForRule } from './sentence/env'
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
@@ -142,7 +142,10 @@ export function StageSentenceView({ def, index: i, update, readOnly }: { def: Ga
     <>
       <ScriptCard path={`${p}.onEnter`} label="When the stage starts" optional env={env} ro={readOnly} value={ph.onEnter} onChange={v => upd({ ...ph, onEnter: v })} />
       <ScriptCard path={`${p}.onExit`} label="When the stage ends" optional env={env} ro={readOnly} value={ph.onExit} onChange={v => upd({ ...ph, onExit: v })} />
+      <ScriptCard path={`${p}.onResume`} label="When the stage resumes" optional hint="Runs when a stage started on top of this one has finished and play comes back here." env={env} ro={readOnly} value={ph.onResume} onChange={v => upd({ ...ph, onResume: v })} />
+      {ph.timeLimit !== undefined && <ScriptCard path={`${p}.onTimeout`} label="When time runs out" optional hint="Runs when the clock reaches zero, for example passing the turn." env={env} ro={readOnly} value={ph.onTimeout} onChange={v => upd({ ...ph, onTimeout: v })} />}
       {ph.mode === 'simultaneous' && <ScriptCard path={`${p}.afterAll`} label="After everyone has chosen" optional hint="Runs once all the secret choices have been revealed and carried out." env={env} ro={readOnly} value={ph.afterAll} onChange={v => upd({ ...ph, afterAll: v })} />}
+      {ph.mode === 'simultaneous' && <ListCard path={`${p}.resolveOrder`} label="Order to reveal in" emptyHint="No order chosen: the choices are carried out in turn order." env={env} ro={readOnly} value={ph.resolveOrder} onChange={v => upd({ ...ph, resolveOrder: v })} />}
       <StageComfort def={def} index={i} update={update} readOnly={readOnly} />
       <Advanced title="Name, who acts, actions, clock and the rest" open><StageFields def={def} index={i} update={update} /></Advanced>
     </>

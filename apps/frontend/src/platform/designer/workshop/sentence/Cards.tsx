@@ -6,6 +6,7 @@ import { fieldId, useDesigner, useFieldDiagnostics } from '../../context'
 import { ExprSlot, ScriptSlot } from '../../slots/RuleSlot'
 import { DiagnosticList } from '../../ui'
 import { formatNode, hasComment, parseText, primeParse } from './ast'
+import { formatKeepingNotes, hasNotes, parseScriptKeepingComments } from './comments'
 import type { Env } from './env'
 import { FormulaSlot, ListSlot, classify, defaultListNode, isFormula, isListValue } from './Formula'
 import { defaultCondition } from './defaults'
@@ -37,7 +38,16 @@ function useSource(value: SlotValue, kind: 'expr' | 'script', onChange: (v: Slot
     if (isEmptyValue(value, kind)) { const n: Expr | Stmt[] = kind === 'script' ? [] : ''; nodeRef.current = n; wasAst.current = false; setSrc({ state: 'ready', node: n }); return }
     if (typeof value === 'string') {
       wasAst.current = false
-      if (hasComment(value)) { setSrc({ state: 'locked', reason: 'It has a comment in it, which sentences would lose. It is left as it is.', text: value }); return }
+      if (hasComment(value)) {
+        const locked = (): void => setSrc({ state: 'locked', reason: 'It has a comment in a place sentences cannot keep. It is left as it is.', text: value })
+        if (kind !== 'script') { locked(); return }
+        // The comments stay on the steps they sit above, and are written back there.
+        void parseScriptKeepingComments(value).then(steps => {
+          if (my !== seq.current) return
+          if (steps === null) locked(); else { nodeRef.current = steps; setSrc({ state: 'ready', node: steps }) }
+        })
+        return
+      }
       parseText(value, kind).then(r => {
         if (my !== seq.current) return
         if (r.node === null) setSrc({ state: 'locked', reason: r.error ?? 'It could not be read.', text: value })
@@ -57,7 +67,8 @@ function useSource(value: SlotValue, kind: 'expr' | 'script', onChange: (v: Slot
     const empty = kind === 'script' ? Array.isArray(next) && next.length === 0 : next === undefined || next === ''
     if (empty) { const v: SlotValue = optional ? undefined : kind === 'script' ? [] : ''; wasAst.current = false; written.current = keyOfValue(v); onChange(v); return }
     if (wasAst.current) { written.current = keyOfValue(next as SlotValue); onChange(next as SlotValue); return }
-    void formatNode(next, kind).then(text => {
+    const printed = kind === 'script' && Array.isArray(next) && hasNotes(next as Stmt[]) ? formatKeepingNotes(next as Stmt[]) : formatNode(next, kind)
+    void printed.then(text => {
       if (my !== seq.current) return
       primeParse(text, kind, next)
       written.current = keyOfValue(text)
@@ -187,6 +198,35 @@ export function ResultCard({ value, onChange, ...p }: CardProps & { value: Expr 
                   : <FormulaSlot label={p.label} node={node as Expr} env={p.env} ro={p.ro} mode="any" onChange={n => edit(n)} />}
             </div>
           )}
+    </CardShell>
+  )
+}
+
+/** A list (for example the order players are taken in): a sentence built with menus; empty means the game's usual way. */
+export function ListCard({ value, onChange, emptyHint, ...p }: CardProps & { value: Expr | undefined; onChange: (v: Expr | undefined) => void; emptyHint: string }) {
+  const [raw, setRaw] = useState(false)
+  const { src, edit } = useSource(value, 'expr', v => onChange(v as Expr | undefined), true)
+  const read = src.state === 'ready' ? (src.node as Expr) : null
+  return (
+    <CardShell path={p.path} label={p.label} hint={p.hint} raw={raw} setRaw={setRaw} canRaw={!p.ro}>
+      {raw ? <ExprSlot path={p.path} label={p.label} optional value={value} params={p.names} onChange={onChange} />
+        : src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading the list{'\u2026'}</p>
+        : src.state === 'locked' ? <Locked src={src} />
+        : read === '' || read === null
+          ? (
+            <div className="dz-resultcard">
+              <p className="dz-hint">{emptyHint}</p>
+              {!p.ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => edit(defaultListNode(p.env))}>Choose a list</button>}
+            </div>
+          )
+          : isListValue(read, p.env)
+            ? (
+              <div className="dz-resultcard">
+                <ListSlot label={p.label} node={read} env={p.env} ro={p.ro} onChange={n => edit(n)} />
+                {!p.ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => edit('')}>Go back to the usual way</button>}
+              </div>
+            )
+            : <div className="dz-locked"><p className="dz-hint"><Chip e={read} env={p.env} /></p><p className="dz-hint">This list has no sentence yet. Use Edit as blocks or text to change it.</p></div>}
     </CardShell>
   )
 }

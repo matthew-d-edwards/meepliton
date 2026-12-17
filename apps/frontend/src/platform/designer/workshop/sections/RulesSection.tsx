@@ -1,9 +1,8 @@
 import { ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { GameDefinition } from '../../../../engine/types'
-import { ScriptCard } from '../sentence/Cards'
+import type { Expr, GameDefinition } from '../../../../engine/types'
+import { NumberCard, ScriptCard } from '../sentence/Cards'
 import { baseEnv } from '../sentence/env'
 import { ComfortSettings } from '../ComfortCard'
-import { ExprSlot } from '../../slots/RuleSlot'
 import { useDesigner } from '../../context'
 import { useMediaQuery } from '../../ui'
 import * as C from '../commands'
@@ -196,7 +195,7 @@ function SetupView({ def, back, update, readOnly }: { def: GameDefinition; back:
   )
 }
 
-function EndView({ def, back, update }: { def: GameDefinition; back: ReactNode; update: Update }) {
+function EndView({ def, back, update, readOnly }: { def: GameDefinition; back: ReactNode; update: Update; readOnly: boolean }) {
   const { select } = useWorkshop()
   const enders = (def.rules ?? []).filter(r => JSON.stringify(r.do ?? null).includes('endGame'))
   return (
@@ -209,10 +208,31 @@ function EndView({ def, back, update }: { def: GameDefinition; back: ReactNode; 
             ? <p className="dz-hint">No rule ends the game yet. Add a rule, then in its steps choose {'\u201C'}End the game{'\u201D'}.</p>
             : <ul className="dz-also-list">{enders.map(r => <li key={r.id}><button type="button" className="dz-use" onClick={() => select({ kind: 'rule', id: r.id })}><KindIcon kind="rule" /><span className="dz-use-name">{r.id}</span></button></li>)}</ul>}
         </section>
-        <ExprSlot path="result.score" label="Final score for each player" optional value={def.result?.score} params={['player']}
-          hint="Optional. Used for rankings, for example player.points"
-          onChange={v => update(d => { const n = { ...d }; if (v === undefined) delete n.result; else n.result = { ...(d.result ?? {}), score: v }; return n })} />
+        <FinalScore def={def} update={update} readOnly={readOnly} />
       </div>
+    </>
+  )
+}
+
+/** The score each player is ranked by at the end: a formula about "the player", built with menus. */
+function FinalScore({ def, update, readOnly }: { def: GameDefinition; update: Update; readOnly: boolean }) {
+  const score = def.result?.score
+  const set = (v: Expr | undefined): void => update(d => { const n = { ...d }; if (v === undefined) delete n.result; else n.result = { ...(d.result ?? {}), score: v }; return n })
+  const env = baseEnv(def, { playerVars: ['player'] })
+  if (score === undefined || score === '') {
+    return (
+      <section className="dz-card" aria-label="Final score for each player">
+        <h4 className="dz-card-label">Final score for each player</h4>
+        <p className="dz-hint">Optional. With a score, players are ranked by it when the game ends. Without one, only the winners are shown.</p>
+        {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => set(0)}>Give each player a final score</button>}
+      </section>
+    )
+  }
+  return (
+    <>
+      <NumberCard path="result.score" label="Final score for each player" env={env} ro={readOnly} value={score}
+        hint={'Players are ranked by this when the game ends. "the player" means each player in turn.'} onChange={v => set(v ?? '')} />
+      {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => set(undefined)}>Remove the final score</button>}
     </>
   )
 }
@@ -312,7 +332,7 @@ export function RulesSection(props: SectionProps) {
   let main: ReactNode
   if (!view) main = <EmptyView commit={commit} readOnly={readOnly} />
   else if (view.k === 'setup') main = <SetupView def={def} back={back} update={update} readOnly={readOnly} />
-  else if (view.k === 'end') main = <EndView def={def} back={back} update={update} />
+  else if (view.k === 'end') main = <EndView def={def} back={back} update={update} readOnly={readOnly} />
   else if (view.k === 'comfort') main = <ComfortView def={def} back={back} update={update} />
   else if (view.k === 'loose') main = <LooseView def={def} back={back} props={props} />
   else if (view.thing.kind === 'stage') main = <StageView key={view.thing.id} def={def} stageId={view.thing.id} back={back} props={props} />
