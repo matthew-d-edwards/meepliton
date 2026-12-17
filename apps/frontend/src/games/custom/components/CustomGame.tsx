@@ -23,6 +23,7 @@ import { TableContext } from '../TableContext'
 import type { TableState } from '../TableContext'
 import { collectTargets } from '../targets'
 import { StyleContext } from '../StyleContext'
+import { useEditHost } from '../EditHostContext'
 import { stageTheme } from '../theme'
 import { joinSentences } from '../text'
 
@@ -52,6 +53,7 @@ interface BoardProps {
 const NOTICE_MS = 6000
 
 function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
+  const editHost = useEditHost()
   const theme = useMemo(() => stageTheme(view.style), [view.style])
   const artCtx = useMemo(() => ({ cardBackImage: view.style.cardBackImage }), [view.style.cardBackImage])
   const me = view.players.find(p => p.id === myPlayerId)
@@ -85,9 +87,9 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
     handled.current = rejection.id
     const sent = lastSent.current as { type?: string } | null
     if (sent?.type === '$tick') return // another client's tick got there first: harmless
-    if (picker.reopen(rejection.reason || 'That was not accepted.')) return
+    if (picker.reopen(rejection.reason || 'That move was not accepted. Choose again.')) return
     const race = view.activePlayerIds.length > 1
-    setNotice({ id: rejection.id, text: rejection.reason || (race ? 'Too late \u2014 someone got there first.' : 'That was not accepted.') })
+    setNotice({ id: rejection.id, text: rejection.reason || (race ? 'Too late. Someone else moved first. Choose again.' : 'That move was not accepted. Choose again.') })
   }, [rejection]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!notice) return
@@ -167,7 +169,8 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
     }
     if (fresh.length > 0) setAnnouncement(joinSentences(fresh))
   }, [view.log, view.submittedPlayerIds, view.phase, view.mode, view.activePlayerIds])
-  const eventText = picker.form ? `${picker.form.action.label}: fill in the details, then confirm` : picker.selected.length > 0 ? `Selected ${selectedLabel}, choose an option` : announcement
+  // The designer's preview is redrawn on every edit: it stays silent so the editor's own announcements are heard.
+  const eventText = editHost !== null ? '' : picker.form ? `${picker.form.action.label}: fill in the details, then confirm` : picker.selected.length > 0 ? `Selected ${selectedLabel}, choose an option` : announcement
 
   // Teams
   const withTeam = view.players.filter(p => p.team !== null).length

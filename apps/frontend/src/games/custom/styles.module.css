@@ -21,6 +21,13 @@
   --g-f-display: var(--font-display);
   --g-f-mono: var(--font-mono);
   --g-f-body: var(--font-body);
+  /* Cue colour (phase tag, whose turn, choosable things), team colours, and text on an accent fill.
+     A game theme replaces these below, so nothing inside the game area keeps a platform colour that its
+     own background could hide. */
+  --g-cue: var(--neon-cyan);
+  --g-team-a: var(--neon-cyan);
+  --g-team-b: var(--neon-orange);
+  --g-on-accent: var(--surface-base);
   /* Two-tone focus ring: visible on both light and dark themes. */
   --g-ring-a: #fff;
   --g-ring-b: #000;
@@ -39,9 +46,13 @@
   --g-edge-subtle: color-mix(in srgb, var(--t-text) 22%, transparent);
   --g-edge-strong: color-mix(in srgb, var(--t-text) 45%, transparent);
   color: var(--g-text);
+  --g-cue: var(--g-text);
+  --g-team-a: var(--g-text);
+  --g-team-b: var(--g-accent);
 }
 .stage[data-has~='accent'] {
   --g-accent: var(--t-accent);
+  --g-on-accent: var(--t-on-accent);
   --g-accent-dim: color-mix(in srgb, var(--t-accent) 25%, transparent);
   --g-accent-glow: color-mix(in srgb, var(--t-accent) 45%, transparent);
 }
@@ -83,8 +94,8 @@
 .titleRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .title { margin: 0; font-family: var(--g-f-display); font-size: .95rem; color: var(--g-bright); letter-spacing: 1px; }
 .phasePill {
-  font-family: var(--g-f-mono); font-size: .75rem; color: var(--neon-cyan);
-  border: 1px solid var(--neon-cyan); border-radius: var(--radius-pill);
+  font-family: var(--g-f-mono); font-size: .75rem; color: var(--g-cue);
+  border: 1px solid var(--g-cue); border-radius: var(--radius-pill);
   padding: var(--space-1) var(--space-3);
 }
 .status { margin: 0; font-family: var(--g-f-mono); font-size: .8rem; color: var(--g-text); }
@@ -164,17 +175,17 @@
   background: var(--g-raised); border: 1px solid var(--g-edge-subtle); border-radius: var(--radius-lg);
   min-width: 0;
 }
-.panelActive { border-color: var(--neon-cyan); }
+.panelActive { border-color: var(--g-cue); border-width: 2px; }
 .teammate { border-left-width: 4px; }
-.teamA { color: var(--neon-cyan); }
-.teamB { color: var(--neon-orange); }
-.teammate.teamA { border-left-color: var(--neon-cyan); }
-.teammate.teamB { border-left-color: var(--neon-orange); }
+.teamA { color: var(--g-team-a); }
+.teamB { color: var(--g-team-b); }
+.teammate.teamA { border-left-color: var(--g-team-a); }
+.teammate.teamB { border-left-color: var(--g-team-b); }
 .mine { border-color: var(--g-edge-strong); }
 .panelHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
 .playerName { margin: 0; font-family: var(--g-f-display); font-size: .8rem; color: var(--g-bright); }
 .teamTag { font-family: var(--g-f-mono); font-size: .7rem; }
-.turnTag { font-family: var(--g-f-mono); font-size: .7rem; color: var(--neon-cyan); border: 1px solid var(--neon-cyan); border-radius: var(--radius-pill); padding: 0 var(--space-2); }
+.turnTag { font-family: var(--g-f-mono); font-size: .7rem; color: var(--g-cue); border: 1px solid var(--g-cue); border-radius: var(--radius-pill); padding: 0 var(--space-2); }
 
 /* Footer, action bar */
 .footer { display: flex; flex-direction: column; }
@@ -307,7 +318,7 @@ button.pieceWrap { cursor: pointer; appearance: none; }
 .pieceLabel { font-size: var(--fs, .8rem); white-space: nowrap; font-weight: 700; padding: 0 var(--space-1); }
 .glyph { font-size: var(--gs, 1rem); }
 
-.selectable .face { box-shadow: var(--glow-sm) var(--neon-cyan), 0 0 0 2px var(--neon-cyan); }
+.selectable .face { box-shadow: var(--glow-sm) var(--g-cue), 0 0 0 2px var(--g-cue); }
 button.selectable:hover { transform: translateY(-2px); }
 .selected .face { box-shadow: var(--glow-sm) var(--g-accent-glow), 0 0 0 3px var(--g-accent); }
 .selected { transform: translateY(calc(var(--space-2) * -1)); }
@@ -373,7 +384,7 @@ g[data-color='plain'] { --lc: var(--g-text); }
 .spaceArt { position: absolute; inset: var(--bw, 1px); width: calc(100% - 2 * var(--bw, 1px)); height: calc(100% - 2 * var(--bw, 1px)); object-fit: cover; border-radius: var(--radius-sm); pointer-events: none; }
 .space[data-outline='round'] .spaceArt { border-radius: 50%; }
 .spaceLabel { position: absolute; left: 2px; top: 2px; z-index: 3; max-width: calc(100% - 4px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; padding: 0 3px; border-radius: var(--radius-sm); font-family: var(--g-f-mono); font-size: .6rem; line-height: 1.25; color: var(--g-bright); background: var(--g-overlay); }
-.space.spaceTarget { --ring: var(--neon-cyan); --bw: 3px; filter: drop-shadow(0 0 3px var(--neon-cyan)); z-index: 3; }
+.space.spaceTarget { --ring: var(--g-cue); --bw: 3px; filter: drop-shadow(0 0 3px var(--g-cue)); z-index: 3; }
 .space.spaceSelected { --ring: var(--g-accent); --bw: 4px; --fill: var(--g-accent-dim); filter: drop-shadow(0 0 3px var(--g-accent)); z-index: 3; }
 .shape, .shape::after { position: absolute; display: block; }
 .shape { inset: 0; background: var(--ring); border-radius: var(--radius-sm); }
@@ -395,10 +406,10 @@ g[data-color='plain'] { --lc: var(--g-text); }
   font-family: var(--g-f-mono); font-size: .65rem; line-height: 1.3; color: var(--g-bright);
   background: var(--g-overlay); border: 1px solid var(--g-edge-strong); border-radius: var(--radius-pill);
 }
-.marker { width: 30%; aspect-ratio: 1; border-radius: 50%; border: 2px dashed var(--neon-cyan); }
+.marker { width: 30%; aspect-ratio: 1; border-radius: 50%; border: 2px dashed var(--g-cue); }
 .check {
   position: absolute; left: 0; top: 0; min-width: var(--space-4); text-align: center; font-size: .7rem; line-height: 1.3;
-  color: var(--surface-base); background: var(--g-accent); border-radius: var(--radius-pill);
+  color: var(--g-on-accent); background: var(--g-accent); border-radius: var(--radius-pill);
 }
 .hit {
   position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; margin: 0; background: none; border: 0;
@@ -413,7 +424,7 @@ g[data-color='plain'] { --lc: var(--g-text); }
 .place:has(.linkHit) { z-index: 2; }
 .place .marker { width: 50%; }
 .placeParallel { width: var(--space-8); height: var(--space-8); }
-.placeTarget .placeLabel, .placeSelected .placeLabel { border-color: var(--neon-cyan); }
+.placeTarget .placeLabel, .placeSelected .placeLabel { border-color: var(--g-cue); }
 .linkHit {
   position: absolute; left: 50%; top: 50%; padding: 0; margin: 0; background: none; border: 0; appearance: none; cursor: pointer;
   width: max(calc(var(--len) * .6cqh), var(--space-12)); height: var(--space-12);
@@ -490,7 +501,7 @@ g[data-color='plain'] { --lc: var(--g-text); }
   min-width: var(--space-6); height: var(--space-6); box-sizing: border-box; padding: 0 var(--space-1);
   display: flex; align-items: center; justify-content: center; border-radius: var(--radius-pill);
   font-family: var(--g-f-mono); font-size: .75rem; font-weight: 700; line-height: 1;
-  color: var(--surface-base); background: var(--g-accent); border: 2px solid var(--surface-base);
+  color: var(--g-on-accent); background: var(--g-accent); border: 2px solid var(--g-on-accent);
 }
 .part .orderBadge { top: 0; left: 0; }
 
@@ -513,7 +524,7 @@ button.pieceRow.selected { transform: none; border-color: var(--g-accent); }
   max-width: 100%; white-space: normal; text-align: left; overflow-wrap: anywhere;
   min-height: 44px; padding: var(--space-1) var(--space-3); cursor: pointer; appearance: none;
   font-family: var(--g-f-mono); font-size: .75rem; color: var(--g-text); background: none;
-  border: 2px dashed var(--neon-cyan); border-radius: var(--radius-md);
+  border: 2px dashed var(--g-cue); border-radius: var(--radius-md);
 }
 .dropTarget:hover { background: var(--g-accent-dim); }
 .dropTarget:focus-visible, .moreBtn:focus-visible, .cardHit:focus-visible { outline: 3px solid var(--g-ring-a); box-shadow: 0 0 0 6px var(--g-ring-b); }
@@ -556,13 +567,13 @@ button.pieceRow.selected { transform: none; border-color: var(--g-accent); }
 .formError { margin: 0; padding: var(--space-2) var(--space-3); font-family: var(--g-f-body); color: var(--g-bright); background: var(--g-raised); border: 1px solid var(--status-error); border-left-width: 4px; border-radius: var(--radius-md); }
 .formError::before { content: 'Not accepted: '; font-weight: 700; }
 .checkList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); max-height: 40vh; overflow-y: auto; }
-.checkRow { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; padding: var(--space-1) var(--space-3); cursor: pointer; font-family: var(--g-f-body); color: var(--g-text); background: var(--g-float); border: 1px solid var(--g-edge-subtle); border-radius: var(--radius-md); }
+.checkRow { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; margin: 0; font-size: .95rem; letter-spacing: 0; padding: var(--space-1) var(--space-3); cursor: pointer; font-family: var(--g-f-body); color: var(--g-text); background: var(--g-float); border: 1px solid var(--g-edge-subtle); border-radius: var(--radius-md); }
 .checkRow input { width: 20px; height: 20px; flex: 0 0 auto; accent-color: var(--g-accent); }
 .checkRow:focus-within { outline: 3px solid var(--g-ring-a); box-shadow: 0 0 0 6px var(--g-ring-b); }
 .checkOn { border-color: var(--g-accent); color: var(--g-bright); }
 .orderList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
 .orderRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); background: var(--g-float); border: 1px solid var(--g-edge-subtle); border-radius: var(--radius-md); }
-.orderNo { min-width: var(--space-6); height: var(--space-6); display: flex; align-items: center; justify-content: center; border-radius: var(--radius-pill); font-family: var(--g-f-mono); font-size: .75rem; font-weight: 700; color: var(--surface-base); background: var(--g-accent); }
+.orderNo { min-width: var(--space-6); height: var(--space-6); display: flex; align-items: center; justify-content: center; border-radius: var(--radius-pill); font-family: var(--g-f-mono); font-size: .75rem; font-weight: 700; color: var(--g-on-accent); background: var(--g-accent); }
 .orderName { flex: 1 1 4rem; min-width: 0; font-family: var(--g-f-body); color: var(--g-bright); overflow-wrap: anywhere; }
 .miniBtn { min-height: 44px; min-width: 44px; padding: 0 var(--space-2); letter-spacing: 0; text-transform: none; font-size: .78rem; }
 .stepper { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
@@ -579,4 +590,29 @@ button.pieceRow.selected { transform: none; border-color: var(--g-accent); }
 .clockTime { font-family: var(--g-f-display); font-size: 1rem; color: var(--g-bright); font-variant-numeric: tabular-nums; }
 .clockTag { font-weight: 700; color: var(--g-bright); text-transform: uppercase; font-size: .68rem; letter-spacing: .5px; }
 .clockUrgent { border-style: dashed; border-width: 2px; border-color: var(--status-warning); }
-.softNotice { margin: 0 0 var(--space-2); display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); font-family: var(--g-f-body); color: var(--g-bright); background: var(--g-raised); border: 1px solid var(--g-edge-strong); border-left: 4px solid var(--neon-cyan); border-radius: var(--radius-md); }
+.softNotice { margin: 0 0 var(--space-2); display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); font-family: var(--g-f-body); color: var(--g-bright); background: var(--g-raised); border: 1px solid var(--g-edge-strong); border-left: 4px solid var(--g-cue); border-radius: var(--radius-md); }
+
+/* Platform buttons and links inside a game with its own colours: they take the game's colours, so the
+   text always reads on the game's own background (the platform's neon text would not on a light game). */
+.stage[data-has~='text'] :global(.btn-primary),
+.stage[data-has~='text'] :global(.btn-secondary) {
+  color: var(--g-bright); background: var(--g-raised); border-color: var(--g-text);
+  text-shadow: none; box-shadow: none; animation: none;
+}
+.stage[data-has~='text'] :global(.btn-primary):hover,
+.stage[data-has~='text'] :global(.btn-secondary):hover {
+  color: var(--g-bg); background: var(--g-text); text-shadow: none; box-shadow: none;
+}
+.stage[data-has~='text'] :global(.btn-primary) { border-width: 2px; font-weight: 700; }
+.stage a:not(:global(.btn)) { color: var(--g-bright); text-decoration: underline; text-underline-offset: 2px; }
+.stage a:focus-visible, .stage :global(.btn):focus-visible { outline: 2px solid var(--g-ring-b); outline-offset: 2px; box-shadow: 0 0 0 2px var(--g-ring-a); }
+
+/* Forced colours (Windows high contrast): glows and fills are removed, so mark choosable and chosen things with outlines. */
+@media (forced-colors: active) {
+  .selectable .face { outline: 2px dashed Highlight; outline-offset: 2px; }
+  .selected .face { outline: 4px solid Highlight; outline-offset: 2px; }
+  .space.spaceTarget .shape { outline: 2px dashed Highlight; outline-offset: 1px; }
+  .space.spaceSelected .shape { outline: 4px solid Highlight; outline-offset: 1px; }
+  .face, .shape { forced-color-adjust: none; }
+  .dropSelected, .partOn, .checkOn { outline: 3px solid Highlight; }
+}

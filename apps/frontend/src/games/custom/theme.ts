@@ -83,7 +83,17 @@ export function stageTheme(style: StyleView): StageTheme {
   const textBase = surface ?? bg
   if (text) set('text', '--t-text', text)
   else if (textBase) { text = readableOn(textBase); set('text', '--t-text', text) }
-  if (accent) set('accent', '--t-accent', accent)
+  // The accent is used as text and as a fill behind small badges: it must read on the game's own background,
+  // and the text on it must read on the accent. A game with colours but no accent gets one derived from them.
+  if (bg || surface) {
+    let a = accent ?? '#f0c040'
+    for (const base of [bg, surface]) if (base) a = readableOrFix(a, base)
+    set('accent', '--t-accent', a)
+    out['--t-on-accent'] = readableOn(a)
+  } else if (accent) {
+    set('accent', '--t-accent', accent)
+    out['--t-on-accent'] = readableOn(accent)
+  }
   if (cardFace) set('cardFace', '--t-card-face', cardFace)
   if (cardText) set('cardText', '--t-card-text', cardFace ? readableOrFix(cardText, cardFace) : cardText)
   else if (cardFace) { cardText = readableOn(cardFace); set('cardText', '--t-card-text', cardText) }

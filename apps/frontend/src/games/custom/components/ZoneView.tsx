@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { CardView, ZoneView as ZoneModel } from '../../../engine/types'
 import styles from '../styles.module.css'
-import { CardBack, CardFace } from './Cards'
+import { CardBack, CardFace, describeCard } from './Cards'
 import { CountChip } from './CountChip'
 import { PieceTree } from './PieceTree'
 import { onKey, walk } from '../targets'
@@ -94,7 +94,7 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
       <div
         className={`${styles.pile} ${count > 1 ? styles.stacked : ''}`}
         role="group"
-        aria-label={`${label}: top card ${top.label}, ${count} ${noun}`}
+        aria-label={`${label}: top card ${describeCard(top)},${count} ${noun}`}
       >
         {renderCard(top)}
         {count > 1 && <span className={styles.badge} aria-hidden="true">{count}</span>}

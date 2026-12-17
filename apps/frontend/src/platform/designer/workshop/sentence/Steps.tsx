@@ -1,8 +1,9 @@
 // Steps and conditions as sentences. A node this file cannot say in plain words is left exactly as it is and shown as a code line.
-import { ReactNode, useEffect, useRef, useState } from 'react'
+import { ReactNode, useContext, useEffect, useRef, useState } from 'react'
 import type { Expr, Lambda, Stmt } from '../../../../engine/types'
 import { ActionMenu } from '../ActionMenu'
 import type { MenuEntry } from '../menus'
+import { WorkshopContext } from '../ctx'
 import {
   andJoin, andList, assign, bin, call, formatNode, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lambda, lit, not, orJoin, orList, ref,
 } from './ast'
@@ -200,8 +201,9 @@ export function CondLines({ expr, env, onChange, ro, optional }: { expr: Expr | 
               </span>
               {!ro && (
                 <span className="dz-line-actions">
-                  {sent && <AddMenu small label="or…" title="Or another condition" starters={starters} ro={ro} onPick={n => write(lines.map((x, j) => (j === i ? bin('||', x, n) : x)))} />}
-                  <button type="button" className="dz-x dz-tap" aria-label={`Remove condition ${i + 1}`} onClick={() => write(lines.filter((_, j) => j !== i))}>{'\u2715'}</button>
+                  {sent && <AddMenu small label="or another condition" title="Or another condition" starters={starters} ro={ro} onPick={n => write(lines.map((x, j) => (j === i ? bin('||', x, n) : x)))} />}
+                  <button type="button" className="dz-x dz-tap" aria-label={`Remove condition ${i + 1}`}
+                    onClick={e => { const root = e.currentTarget.closest('.dz-cond'); write(lines.filter((_, j) => j !== i)); window.setTimeout(() => root?.querySelector<HTMLElement>(':scope > .dz-addstep')?.focus(), 0) }}><span aria-hidden="true">{'\u2715'}</span></button>
                 </span>
               )}
             </li>
@@ -361,7 +363,25 @@ function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, nested: (ste
   return null
 }
 
+/**
+ * A step button was pressed and the list is about to be redrawn: put keyboard focus back on the same kind of button
+ * at the step's new place (or on the Add button when nothing is left), so it is not lost.
+ */
+function keepFocus(button: HTMLElement, index: number, which: 'up' | 'down' | 'remove'): void {
+  const list = button.closest('ol')
+  const root = button.closest('.dz-steps')
+  window.setTimeout(() => {
+    const rows = list && list.isConnected ? Array.from(list.children) : []
+    const li = rows[Math.max(0, Math.min(index, rows.length - 1))]
+    const mine = (sel: string): HTMLElement | null => li?.querySelector<HTMLElement>(`:scope > .dz-step-actions ${sel}`) ?? null
+    const wanted = mine(`[data-move="${which}"]:not(:disabled)`) ?? mine('[data-move]:not(:disabled)')
+    if (wanted) wanted.focus()
+    else (root?.querySelector<HTMLElement>(':scope > .dz-addstep') ?? root?.querySelector<HTMLElement>('.dz-addstep'))?.focus()
+  }, 0)
+}
+
 export function StepList({ steps, env, onChange, ro, addLabel = 'Add a step' }: { steps: Stmt[]; env: Env; onChange: Set<Stmt[]>; ro: boolean; addLabel?: string }) {
+  const ws = useContext(WorkshopContext)
   const items: ReactNode[] = []
   let cur = env
   steps.forEach((s, i) => {
@@ -377,9 +397,12 @@ export function StepList({ steps, env, onChange, ro, addLabel = 'Add a step' }: 
         </div>
         {!ro && (
           <div className="dz-step-actions" role="group" aria-label={`Step ${i + 1}`}>
-            <button type="button" className="dz-x dz-tap" aria-label={`Move step ${i + 1} up`} disabled={i === 0} onClick={() => { const n = steps.slice(); [n[i - 1], n[i]] = [n[i], n[i - 1]]; onChange(n) }}>{'\u2191'}</button>
-            <button type="button" className="dz-x dz-tap" aria-label={`Move step ${i + 1} down`} disabled={i === steps.length - 1} onClick={() => { const n = steps.slice(); [n[i + 1], n[i]] = [n[i], n[i + 1]]; onChange(n) }}>{'\u2193'}</button>
-            <button type="button" className="dz-x dz-tap" aria-label={`Remove step ${i + 1}`} onClick={() => onChange(steps.filter((_, j) => j !== i))}>{'\u2715'}</button>
+            <button type="button" className="dz-x dz-tap" data-move="up" aria-label={`Move step ${i + 1} up`} disabled={i === 0}
+              onClick={e => { const n = steps.slice(); [n[i - 1], n[i]] = [n[i], n[i - 1]]; onChange(n); keepFocus(e.currentTarget, i - 1, 'up'); ws?.announce(`Step moved up. It is now step ${i} of ${steps.length}.`) }}><span aria-hidden="true">{'\u2191'}</span></button>
+            <button type="button" className="dz-x dz-tap" data-move="down" aria-label={`Move step ${i + 1} down`} disabled={i === steps.length - 1}
+              onClick={e => { const n = steps.slice(); [n[i + 1], n[i]] = [n[i], n[i + 1]]; onChange(n); keepFocus(e.currentTarget, i + 1, 'down'); ws?.announce(`Step moved down. It is now step ${i + 2} of ${steps.length}.`) }}><span aria-hidden="true">{'\u2193'}</span></button>
+            <button type="button" className="dz-x dz-tap" data-move="remove" aria-label={`Remove step ${i + 1}`}
+              onClick={e => { onChange(steps.filter((_, j) => j !== i)); keepFocus(e.currentTarget, i, 'remove'); ws?.announce(`Step ${i + 1} removed.`) }}><span aria-hidden="true">{'\u2715'}</span></button>
           </div>
         )}
       </li>,

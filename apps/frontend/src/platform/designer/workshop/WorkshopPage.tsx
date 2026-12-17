@@ -112,6 +112,12 @@ export default function WorkshopPage() {
   const openerRef = useRef<HTMLElement | null>(null)
   const shiftRef = useRef(false)
   const toastId = useRef(0)
+  const toldUndo = useRef(false)
+  const drawerOpener = useRef<HTMLElement | null>(null)
+  const historyBtn = useRef<HTMLButtonElement>(null)
+  const historyWasOpen = useRef(false)
+  const problemsBtn = useRef<HTMLButtonElement>(null)
+  const problemsWasOpen = useRef(false)
 
   const defRef = useRef<GameDefinition | null>(null)
   defRef.current = definition
@@ -167,7 +173,10 @@ export default function WorkshopPage() {
     if (res.def !== cur) applyDef(res.def, res.message || label)
     if (res.select) { setSelected(res.select); if (!wide) setDrawer('right') }
     if (res.focus) requestFocus(res.focus)
-    announce(`${res.message} Undo with Control Z.`)
+    // The screen-reader announcement carries the text (the toast is not a live region, so it is not read twice);
+    // the undo hint is said the first time only, so it does not repeat after every change.
+    announce(toldUndo.current ? res.message : `${res.message} Undo with Control Z.`)
+    toldUndo.current = true
     showToast(res.message)
     return true
   }, [readOnly, applyDef, wide, requestFocus, announce, showToast])
@@ -188,12 +197,17 @@ export default function WorkshopPage() {
       const clash = ((next[sectionRoot(rn.kind)] as unknown as { id: string }[]) ?? []).some((x, j) => j !== rn.index && x.id === rn.to)
       if (isIdentifier(rn.to) && isIdentifier(tr.applied) && !clash) {
         const res = renameRefs(next, rn.kind, tr.applied, rn.to)
-        if (res.count > 0) { next = res.def; showToast(`Renamed ${tr.applied} to ${rn.to} in ${res.count} place${res.count === 1 ? '' : 's'} in your rules.`) }
+        if (res.count > 0) {
+          next = res.def
+          const said = `Renamed ${tr.applied} to ${rn.to} in ${res.count} place${res.count === 1 ? '' : 's'} in your rules.`
+          showToast(said)
+          announce(said)
+        }
         tr.applied = rn.to
       }
     } else renameTrack.current = null
     applyDef(next, `Edited ${nameOf(next, selected)}`, `edit:${thingKey(selected)}`)
-  }, [applyDef, selected, showToast])
+  }, [applyDef, selected, showToast, announce])
 
   // Deleting something that rules still mention asks first.
   // First run: a brand-new blank game asks how to start.
@@ -255,7 +269,11 @@ export default function WorkshopPage() {
   }, [])
   const closeMenu = useCallback((): void => {
     setMenu(null)
-    window.setTimeout(() => { const o = openerRef.current; if (o && document.contains(o)) o.focus(); else document.getElementById('dz-inspector-name')?.focus() }, 0)
+    window.setTimeout(() => {
+      // Something else already took focus (a dialog the menu item opened): leave it there.
+      const a = document.activeElement
+      if (a && a !== document.body && !a.closest('.dz-menu-layer')) return
+      const o = openerRef.current; if (o && document.contains(o)) o.focus(); else document.getElementById('dz-inspector-name')?.focus() }, 0)
   }, [])
 
   const handleFiles = useCallback(async (files: File[], target: Thing | null): Promise<void> => {
@@ -553,6 +571,33 @@ export default function WorkshopPage() {
     return () => window.removeEventListener('paste', paste)
   }, [handleFiles, readOnly, selected])
 
+  // ── Focus for drawers and pop-overs: moves in when they open, comes back when they close ──
+  useEffect(() => {
+    if (drawer) {
+      if (!drawerOpener.current) drawerOpener.current = document.activeElement as HTMLElement | null
+      const h = window.setTimeout(() => document.querySelector<HTMLElement>(`.dz-drawer-${drawer} .dz-drawer-close`)?.focus(), 0)
+      return () => window.clearTimeout(h)
+    }
+    const o = drawerOpener.current
+    drawerOpener.current = null
+    if (!o) return undefined
+    const h = window.setTimeout(() => {
+      const back = o.isConnected && !o.closest('[hidden]') ? o : document.querySelector<HTMLElement>('.dz-bottombar button')
+      back?.focus()
+    }, 0)
+    return () => window.clearTimeout(h)
+  }, [drawer])
+  useEffect(() => {
+    if (historyOpen) document.querySelector<HTMLElement>('#dz-history .dz-on, #dz-history button')?.focus()
+    else if (historyWasOpen.current) historyBtn.current?.focus()
+    historyWasOpen.current = historyOpen
+  }, [historyOpen])
+  useEffect(() => {
+    if (problemsOpen) document.querySelector<HTMLElement>('#dz-problems-pop button, #dz-problems-pop a')?.focus()
+    else if (problemsWasOpen.current) problemsBtn.current?.focus()
+    problemsWasOpen.current = problemsOpen
+  }, [problemsOpen])
+
   // ── Context handed to every region ────────────────────────────────────────
   const ws: WorkshopCtx | null = useMemo(() => (definition ? {
     def: definition, readOnly, selected, select, commit, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, dropFiles: (f, t) => void handleFiles(f, t), openRecipes: (r?: string) => setRecipes({ initial: r ?? null }),
@@ -680,17 +725,17 @@ export default function WorkshopPage() {
               <Link to="/designer" className="dz-back dz-tap" onClick={e => { if (dirty && !readOnly) { e.preventDefault(); setLeaveTarget('/designer') } }}>{'\u2190'} All games</Link>
               <h1 className="dz-editor-title dz-topbar-title">{definition.meta.name || 'Untitled game'}</h1>
               {definition.extends && <span className="dz-tag dz-expansion-tag">Expansion{base ? ` of ${base.meta.name}` : ''}</span>}
-              <span className={`dz-savestate${dirty ? ' dz-dirty-on' : ''}`} role="status" data-state={saveState}><span aria-hidden="true">{saveIcon} </span>{saveText}</span>
+              <span className={`dz-savestate${dirty ? ' dz-dirty-on' : ''}`} data-state={saveState}><span aria-hidden="true">{saveIcon} </span>{saveText}</span>
               <div className="dz-topbar-tools">
                 <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={!history.canUndo || readOnly} onClick={undo}
                   aria-label={history.canUndo ? `Undo: ${history.entries[history.index]?.label}` : 'Undo (nothing to undo)'} title="Undo (Ctrl+Z)">Undo</button>
                 <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={!history.canRedo || readOnly} onClick={redo}
                   aria-label={history.canRedo ? `Redo: ${history.entries[history.index + 1]?.label}` : 'Redo (nothing to redo)'} title="Redo (Ctrl+Shift+Z)">Redo</button>
                 <div className="dz-popwrap">
-                  <button type="button" className="btn btn-secondary btn-sm dz-tap" aria-expanded={historyOpen} aria-controls="dz-history" onClick={() => setHistoryOpen(o => !o)}>History</button>
+                  <button type="button" ref={historyBtn} className="btn btn-secondary btn-sm dz-tap" aria-expanded={historyOpen} aria-controls="dz-history" onClick={() => setHistoryOpen(o => !o)}>History</button>
                   {historyOpen && (
                     <div className="dz-pop" id="dz-history" role="dialog" aria-label="History of changes" onKeyDown={e => { if (e.key === 'Escape') setHistoryOpen(false) }}>
-                      <p className="dz-hint">Click a step to go back to how the game looked then. You can still redo.</p>
+                      <p className="dz-hint">Choose a step to go back to how the game looked then. You can still redo.</p>
                       <ol className="dz-history-list" reversed>
                         {history.entries.map((e, i) => (
                           <li key={`${e.at}-${i}`}>
@@ -707,7 +752,7 @@ export default function WorkshopPage() {
                   Find or do anything <kbd>Ctrl K</kbd>
                 </button>
                 <div className="dz-popwrap">
-                  <button type="button" className="btn btn-secondary btn-sm dz-tap" aria-expanded={problemsOpen} aria-controls="dz-problems-pop" onClick={() => setProblemsOpen(o => !o)}>
+                  <button type="button" ref={problemsBtn} className="btn btn-secondary btn-sm dz-tap" aria-expanded={problemsOpen} aria-controls="dz-problems-pop" onClick={() => setProblemsOpen(o => !o)}>
                     <span aria-hidden="true">{errorCount > 0 ? '\u25B2' : diagnostics.length > 0 ? '\u25B3' : '\u2713'} </span>
                     {diagnostics.length === 0 ? 'No problems' : `${diagnostics.length} problem${diagnostics.length === 1 ? '' : 's'}`}
                   </button>
@@ -719,7 +764,7 @@ export default function WorkshopPage() {
                 </div>
                 <button type="button" className="btn btn-primary btn-sm dz-tap" disabled={playing} onClick={requestPlay}>{dirty && !readOnly ? 'Save and play' : 'Play now'}</button>
                 <button type="button" className="btn btn-secondary btn-sm dz-tap" aria-haspopup="menu"
-                  onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openMenu(GAME, { x: r.right - 280, y: r.bottom + 4 }, e.currentTarget) }}>Game {'\u22EF'}</button>
+                  onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openMenu(GAME, { x: r.right - 280, y: r.bottom + 4 }, e.currentTarget) }}>Game <span aria-hidden="true">{'\u22EF'}</span></button>
                 <Link to={`/designer/${id}?view=classic`} className="btn btn-secondary btn-sm dz-tap">Classic view</Link>
               </div>
             </header>
@@ -734,7 +779,7 @@ export default function WorkshopPage() {
               <div className="info-box info-cyan dz-banner" role="alert">
                 <b>Unsaved changes were kept on this device.</b>{' '}
                 <button type="button" className="btn btn-primary btn-sm dz-tap" onClick={() => { applyDef(recover, 'Restored unsaved changes'); setRecover(null) }}>Restore them</button>{' '}
-                <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => { setRecover(null); try { localStorage.removeItem(`meepliton.workshop.recover.${id}`) } catch { /* ignore */ } }}>Throw them away</button>
+                <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => { setRecover(null); try { localStorage.removeItem(`meepliton.workshop.recover.${id}`) } catch { /* ignore */ } }}>Discard them</button>
               </div>
             )}
 
@@ -762,13 +807,13 @@ export default function WorkshopPage() {
 
             {!wide && (
               <nav className="dz-bottombar" aria-label="Panels">
-                <button type="button" className="btn btn-secondary dz-tap" onClick={() => setDrawer('left')}>Add and outline</button>
-                <button type="button" className="btn btn-secondary dz-tap" onClick={() => setDrawer('right')}>Details</button>
+                <button type="button" className="btn btn-secondary dz-tap" onClick={e => { drawerOpener.current = e.currentTarget; setDrawer('left') }}>Add and outline</button>
+                <button type="button" className="btn btn-secondary dz-tap" onClick={e => { drawerOpener.current = e.currentTarget; setDrawer('right') }}>Details</button>
               </nav>
             )}
 
             {toast && (
-              <div className="dz-toast" role="status">
+              <div className="dz-toast" role="group" aria-label="Message">
                 <span>{toast.text}</span>
                 {history.canUndo && !readOnly && !toast.text.startsWith('Undid') && <button type="button" className="dz-link-btn" onClick={() => { undo(); setToast(null) }}>Undo</button>}
                 <button type="button" className="dz-icon-btn" aria-label="Dismiss" onClick={() => setToast(null)}>{'\u2715'}</button>
@@ -780,7 +825,7 @@ export default function WorkshopPage() {
 
             {menu && (
               <ActionMenu title={nameOf(definition, menu.thing)} subtitle={menu.thing.kind === 'game' ? 'The game' : menu.thing.kind} entries={buildMenu(definition, menu.thing, { stage: stageHint })}
-                at={menu.at} onPick={e => { const th = menu.thing; setMenu(null); runEntry(e, th) }} onClose={closeMenu} />
+                at={menu.at} onPick={e => { const th = menu.thing; closeMenu(); runEntry(e, th) }} onClose={closeMenu} />
             )}
             {recipes && <RecipeDialog initial={recipes.initial} onClose={() => setRecipes(null)} />}
             {paletteOpen && <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />}

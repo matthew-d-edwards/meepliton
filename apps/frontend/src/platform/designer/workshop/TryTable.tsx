@@ -17,7 +17,7 @@ export function TryTable({ t, seats, onLeave }: { t: TryState; seats: number; on
     <section className="dz-table dz-try" aria-labelledby="dz-table-h">
       <div className="dz-table-bar">
         <h2 id="dz-table-h" className="dz-region-title">Try it</h2>
-        <button type="button" className="btn btn-primary btn-sm dz-tap" aria-pressed="true" onClick={onLeave}>Try it (on)</button>
+        <button type="button" className="btn btn-primary btn-sm dz-tap" onClick={onLeave}>Stop trying it</button>
         <div role="group" aria-label="Play as which seat" className="dz-seats">
           {Array.from({ length: seats }, (_, i) => (
             <button key={i} type="button" className={`btn btn-secondary btn-sm dz-tap${i === t.seat ? ' dz-on' : ''}`} aria-pressed={i === t.seat} onClick={() => t.setSeat(i)}>Seat {i + 1}</button>
@@ -28,13 +28,14 @@ export function TryTable({ t, seats, onLeave }: { t: TryState; seats: number; on
         <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={t.newShuffle}>New shuffle</button>
         {t.loading && <span className="dz-loading-chip" role="status">Working{'\u2026'}</span>}
       </div>
-      <p className="dz-hint dz-try-count" role="status">
+      <p className="dz-hint dz-try-count">
         Move {t.moves.length}. You are playing as Seat {t.seat + 1}. Pick any move on the table; switch seat to play for someone else.
       </p>
-      {t.refusal && <div className="dz-stale" role="alert"><span aria-hidden="true">{'\u25B2'} </span><strong>That move was refused.</strong> {t.refusal.reason}</div>}
+      {/* The table below also says it (in its own live notice), so this one is not a live region: it would be read twice. */}
+      {t.refusal && <div className="dz-stale"><span aria-hidden="true">{'\u25B2'} </span><strong>That move was refused.</strong> {t.refusal.reason}</div>}
       {t.error && <div className="dz-stale" role="alert"><span aria-hidden="true">{'\u25B2'} </span>{t.error} Fix the problems in the game, then try again.</div>}
       {view?.result && (
-        <div className="info-box info-cyan" role="status">
+        <div className="info-box info-cyan">
           <b>The game is over.</b> {winners.length > 0 ? `Winner${winners.length > 1 ? 's' : ''}: ${winners.join(', ')}.` : 'Nobody won (a draw).'} Use Step back to undo the last move or Start again to play again.
         </div>
       )}

@@ -147,7 +147,7 @@ export function TableCanvas({ preview, seat, seats, setSeat, onReshuffle, onFile
           </div>
         )}
         <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={onReshuffle}>Shuffle again</button>
-        <button type="button" className="btn btn-primary btn-sm dz-tap" aria-pressed="false" onClick={onTry}>Try it (off)</button>
+        <button type="button" className="btn btn-primary btn-sm dz-tap" onClick={onTry}>Try it</button>
         {preview.loading && <span className="dz-loading-chip" role="status">Updating{'\u2026'}</span>}
       </div>
 

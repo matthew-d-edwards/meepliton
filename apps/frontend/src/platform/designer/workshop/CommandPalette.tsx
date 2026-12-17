@@ -57,6 +57,7 @@ export function CommandPalette({ commands, onClose }: { commands: PaletteCommand
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(a => Math.max(0, a - 1)) }
     else if (e.key === 'Enter') { e.preventDefault(); results[active]?.run() }
     else if (e.key === 'Escape') { e.preventDefault(); onClose() }
+    else if (e.key === 'Tab') e.preventDefault() // the box is the only control: keep focus inside the dialog
   }
 
   let lastGroup = ''

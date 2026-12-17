@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import styles from '../styles.module.css'
+import { useEditHost } from '../EditHostContext'
 
 interface Props {
   winners: string[]
@@ -16,7 +17,9 @@ export function rankScores(scores: Record<string, number>): { id: string; score:
 
 export function GameOverPanel({ winners, scores, nameOf }: Props) {
   const ref = useRef<HTMLHeadingElement>(null)
-  useEffect(() => { ref.current?.focus() }, [])
+  const editing = useEditHost() !== null
+  // In the designer's preview the table refreshes while someone edits: do not pull focus out of the editor.
+  useEffect(() => { if (!editing) ref.current?.focus() }, [editing])
   const ranked = scores ? rankScores(scores) : null
   return (
     <div className={styles.gameOver} role="status">

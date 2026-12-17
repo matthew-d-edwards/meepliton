@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CardView } from '../../../engine/types'
 import styles from '../styles.module.css'
 import { useTable } from '../TableContext'
@@ -47,6 +47,13 @@ function DropTarget({ card }: { card: CardView }) {
 export function PieceNode({ card, depth, zoneLabel, owner, open, named }: NodeProps) {
   const t = useTable()
   const [expanded, setExpanded] = useState(false)
+  // The Show/Hide button that was pressed is replaced by the other one: keep keyboard focus on it.
+  const moreRef = useRef<HTMLButtonElement>(null)
+  const wasExpanded = useRef(false)
+  useEffect(() => {
+    if (wasExpanded.current !== expanded) moreRef.current?.focus({ preventScroll: true })
+    wasExpanded.current = expanded
+  }, [expanded])
   const kids = card.on ?? []
   const showKids = kids.length > 0 && (depth < SHOW_LEVELS - 1 || open || expanded)
   const hidden = kids.length > 0 && !showKids
@@ -74,7 +81,7 @@ export function PieceNode({ card, depth, zoneLabel, owner, open, named }: NodePr
         <DropTarget card={card} />
       </div>
       {hidden && (
-        <button type="button" className={styles.moreBtn} aria-expanded="false" onClick={() => setExpanded(true)}>
+        <button type="button" ref={moreRef} className={styles.moreBtn} aria-expanded="false" onClick={() => setExpanded(true)}>
           Show {total} more {total === 1 ? 'piece' : 'pieces'} on {describeCard(card)}
           {choosable > 0 ? ` (${choosable} can be chosen)` : ''}
         </button>
@@ -82,7 +89,7 @@ export function PieceNode({ card, depth, zoneLabel, owner, open, named }: NodePr
       {showKids && (
         <>
           {depth >= SHOW_LEVELS - 1 && expanded && (
-            <button type="button" className={styles.moreBtn} aria-expanded="true" onClick={() => setExpanded(false)}>
+            <button type="button" ref={moreRef} className={styles.moreBtn} aria-expanded="true" onClick={() => setExpanded(false)}>
               Hide the {total} {total === 1 ? 'piece' : 'pieces'} on {describeCard(card)}
             </button>
           )}
