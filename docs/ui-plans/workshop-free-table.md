@@ -173,8 +173,9 @@ on top). `back` and `front` widgets may overlap anything: `back` under, `front` 
 ] }
 ```
 
-No log, no players panel: the designer did not want them. Phone is derived (6.2): turn, deck|pile, suit, others, hand,
-act (the `seat: me` rule pulls `hand` and `act` up after the first zone), score, draw.
+No log, no players panel: the designer did not want them. Phone is derived (6.2): turn, suit (a shared value is part of
+the compact header), deck|pile side by side, hand and act (the viewer's own zone, then `actions`), others, then the rest
+(score, draw).
 
 ### 3.3 Worked example: a board game (Checkers-like) with a custom phone
 
@@ -425,15 +426,25 @@ globals, whether timers exist, whether the game has prompts/undo/end turn, and t
 
 ### 6.1 Wide layout
 
-Height of a widget by type, for width `w` (wide cells): board `clamp(round(w × rows ÷ cols), 8, 24)`; zone pieces 5;
+Height of a widget by type, for width `w` (wide cells): board `clamp(round(w × rows ÷ cols), 3, 24)` (a wide strip of a board stays a strip: a 3:1 board at 8 wide is 3 rows); zone pieces 5;
 zone count 2; tabs 8; me 7; players 10; log 8; actions 4; title, turn, values, clock 2.
 
 **Case A: no `table` at all (12 of 18 examples).** Rows top-down:
-1. y 1: `title` x1 w8; `turn` x9 w12 (w16 without timers); `clock` x21 w4 if timers.
+1. y 1: `title` x1 w8; `turn` x9 w12 (w16 without timers); `clock` x21 w4 if timers. "Timers" is a fact of the definition
+   (a phase `timeLimit` or a `timer` rule), never of the moment: a running clock must not move the layout mid-game. From a
+   view alone the clock is not added (a view shows a clock only while one runs); a caller with only views passes a latch
+   (`timersSeen`: true once any view of the room carried a timer) to `inventoryFromView`, so the layout changes at most
+   once in a room's life and never back.
 2. y 3: `values` x1 w24 if any shown globals (then the main band starts at 5, else 3).
-3. Main band, left column x1 w16: each board, then each full shared zone, stacked in definition order; then `me`, then
-   `actions`. Right column x17 w8: count zones two to a row (w4 h2 each), then `players` (if maxPlayers > 1), then `log`.
-   Each column stacks downward with no gaps. Without any board or full zone, `me` and `actions` start the left column.
+3. Main band, left column x1 w16, stacked in definition order: each board; then the shared zones. A pile-like zone (layout
+   `pile`, not `count`: a deck, a discard) is one card wide, **w4 h5**, and neighbouring piles share a row (four to a row,
+   then the next row). A row, fan or grid of pieces is **w16 h5**, or, when it follows piles that leave 8 or more columns,
+   the rest of that row (a checkers `captured` row sits at x5 w12 next to the `crownBox` pile). If piles are the last
+   zones and leave 8 or more columns, `actions` (h5) takes that space. Then `me` (h7), then `actions` (h4) unless it
+   already sits beside the piles. Right column x17 w8: count zones two to a row (w4 h2 each), then `players` (if
+   maxPlayers > 1), then `log`. Both columns end on the same row: when the left column is longer the `log` grows by the
+   difference (at most 8 rows), when the right one is, `me` grows (at most 6). Without any board or zone, `me` and
+   `actions` start the left column.
 
 **Case B: section 18 `table` present (6 examples).**
 1. Run today's `resolveTable` with built-ins status, me, players, log (+ actions if placed) and no promoted items.
@@ -447,10 +458,14 @@ zone count 2; tabs 8; me 7; players 10; log 8; actions 4; title, turn, values, c
 
 ### 6.2 Phone layout (derived)
 
-1. Order: wide reading order (y, x, id) of widgets not hidden on wide. Then move `seat: "me"` widgets, `me` and
-   `actions` (in that order) to directly after the first board/zone widget (today's 18.2 phone rule). If section 18
-   `phone` exists (Case B), its order wins instead, with `status` expanded as in 6.1.
-2. Width: `pw = 4` when wide `w ≤ 8` and `h ≤ 3` (values, buttons, clocks, counts), else `pw = 8`.
+1. Order, in groups; inside a group the wide reading order (y, x, id) of widgets not hidden on wide:
+   (a) the compact header: `title`, `clock`, `turn`, `values`, then shared `value` widgets (no `seat`, not `front`/`back`);
+   (b) every shared board, zone and tabs widget (no `seat`); (c) the viewer's own zones (`seat: "me"`); (d) `me`;
+   (e) `actions`; (f) zones of the others (`seat: "others"`); (g) `players`; (h) `log`; (i) anything else (buttons,
+   text, pictures, per-seat values, `front` widgets). If section 18 `phone` exists (Case B), its widgets lead in its own
+   order (with `status` expanded as in 6.1) and the rest follows these groups.
+2. Width: `pw = 4` when wide `w ≤ 8` and `h ≤ 3` (values, buttons, clocks, counts; not a board wider than 4) or when a zone is
+   `w ≤ 4` wide (a pile: two decks sit side by side), else `pw = 8`.
 3. Height: `fit` widgets keep aspect, `ph = clamp(round(pw × h ÷ w), 2, 40)`; `scroll` widgets `ph = clamp(h, 2, 8)`;
    `pw = 4` widgets `ph = h`.
 4. Place in order: a `pw = 4` widget goes to x5 on the previous row if the previous widget is a `pw = 4` at x1;

@@ -5,7 +5,7 @@ import type { WidgetDef, WidgetRect, WidgetType } from '../../../engine/types'
 import { resolveTable } from '../tableLayout'
 import type { Cell } from '../tableLayout'
 import { WIDE_COLUMNS, MAX_ROW } from './grid'
-import { heightFor } from './inventory'
+import { heightFor, isPileLike } from './inventory'
 import type { Inventory } from './inventory'
 import type { Placed } from './order'
 import { derivePhone } from './phone'
@@ -33,6 +33,12 @@ function makeIds() {
   }
 }
 
+/** Case A: a pile-like zone is one card wide and 5 rows tall. */
+const PILE_W = 4
+const PILE_ROWS = 5
+const MAX_FILL_LOG = 8
+const MAX_FILL_ME = 6
+
 type Sized = { type: WidgetType; of?: string }
 
 /** Plan 6.1 case A. */
@@ -57,22 +63,60 @@ function caseA(inv: Inventory): WidgetDef[] {
     add(idOf(b.id), { type: 'board', of: b.id }, rect(1, left, 16, h))
     left += h
   }
+  // Zones in definition order. Neighbouring pile-like zones (decks, discards) share a row, 4 wide each (4 to a row);
+  // rows, fans and grids of pieces take the full 16, or what the piles before them leave of it (8 or more).
+  let pileX = 1
+  let pileRow = false
   for (const z of inv.zones) {
     if (z.display === 'count') { counted.push({ type: 'zone', id: z.id }); continue }
+    if (isPileLike(z)) {
+      if (pileRow && pileX > 13) { left += PILE_ROWS; pileX = 1 }
+      add(idOf(z.id), { type: 'zone', of: z.id }, rect(pileX, left, PILE_W, PILE_ROWS))
+      pileX += PILE_W
+      pileRow = true
+      continue
+    }
+    if (pileRow && pileX <= 9) {
+      // A row of pieces next to the piles takes the rest of the 16 columns (8 or more), so no gap is left beside them.
+      add(idOf(z.id), { type: 'zone', of: z.id }, rect(pileX, left, 17 - pileX, 5))
+      left += 5
+      pileRow = false
+      pileX = 1
+      continue
+    }
+    if (pileRow) { left += PILE_ROWS; pileRow = false; pileX = 1 }
     add(idOf(z.id), { type: 'zone', of: z.id }, rect(1, left, 16, 5))
     left += 5
   }
-  add('me', { type: 'me' }, rect(1, left, 16, 7))
-  left += 7
-  add('actions', { type: 'actions' }, rect(1, left, 16, 4))
+  // Piles that are the last zones and leave 8 or more columns: `actions` takes that space (draw, pass: what you do with a pile).
+  const actionsBeside = pileRow && pileX <= 9
+  const besideX = pileX
+  const besideY = left
+  if (pileRow) left += PILE_ROWS
+  let meH = 7
+  const actionsH = actionsBeside ? 0 : 4
+  const leftBottom = left + meH + actionsH
 
   counted.forEach((c, i) => {
     if (i % 2 === 0 && i > 0) right += 2
     add(idOf(c.id), { type: c.type, of: c.id }, rect(i % 2 === 0 ? 17 : 21, right, 4, 2))
   })
   if (counted.length > 0) right += 2
-  if (inv.maxPlayers > 1) { add('players', { type: 'players' }, rect(17, right, 8, 10)); right += 10 }
-  add('log', { type: 'log' }, rect(17, right, 8, 8))
+  const playersAt = right
+  if (inv.maxPlayers > 1) right += 10
+  const logAt = right
+  let logH = 8
+  // Both columns end on the same row, so no quarter of the table is left empty: the log (it scrolls) takes up to 8 more
+  // rows when the left column is longer; `me` (it scrolls) takes up to 6 more when the right one is.
+  const diff = leftBottom - (logAt + logH)
+  if (diff > 0) logH += Math.min(diff, MAX_FILL_LOG)
+  else if (diff < 0) meH += Math.min(-diff, MAX_FILL_ME)
+
+  add('me', { type: 'me' }, rect(1, left, 16, meH))
+  if (actionsBeside) add('actions', { type: 'actions' }, rect(besideX, besideY, 17 - besideX, PILE_ROWS))
+  else add('actions', { type: 'actions' }, rect(1, left + meH, 16, actionsH))
+  if (inv.maxPlayers > 1) add('players', { type: 'players' }, rect(17, playersAt, 8, 10))
+  add('log', { type: 'log' }, rect(17, logAt, 8, logH))
   return out
 }
 

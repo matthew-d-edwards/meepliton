@@ -45,10 +45,10 @@ export interface SizeOptions {
   display?: DisplayMode
 }
 
-/** Plan 6.1 heights: board clamp(round(w ÷ aspect), 8, 24); zone pieces 5, count 2; tabs 8; me 7; players 10; log 8; actions 4; 2 for the rest. */
+/** Plan 6.1 heights: board clamp(round(w ÷ aspect), 3, 24) (a wide strip of a board stays a strip); zone pieces 5, count 2; tabs 8; me 7; players 10; log 8; actions 4; 2 for the rest. */
 export function heightFor(type: string, w: number, o: SizeOptions = {}): number {
   switch (type) {
-    case 'board': return clamp(Math.round(w / safeAspect(o.aspect)), 8, 24)
+    case 'board': return clamp(Math.round(w / safeAspect(o.aspect)), MIN_BOARD_ROWS, 24)
     case 'zone': return o.display === 'count' ? 2 : 5
     case 'tabs': return 8
     case 'me': return 7
@@ -81,12 +81,18 @@ export function defaultSize(type: string, o: SizeOptions = {}): { w: number; h: 
   return { w, h: heightFor(type, w, o) }
 }
 
+/** A board is never shorter than this (a 3:1 strip at 8 wide is 3 rows, not 8). */
+export const MIN_BOARD_ROWS = 3
+
 const safeAspect = (a: number | undefined): number => (typeof a === 'number' && Number.isFinite(a) && a > 0 ? a : 1)
 
 // ── The inventory ────────────────────────────────────────────────────────────
 
 export interface InvBoard { id: string; label: string; aspect: number; display: DisplayMode }
 export interface InvZone { id: string; label: string; layout: ZoneLayout; display: DisplayMode }
+
+/** A zone that is a heap of cards or pieces (a deck, a discard): about one card wide, not a slab. Rows and fans stay wide. */
+export const isPileLike = (z: Pick<InvZone, 'layout' | 'display'>): boolean => z.layout === 'pile' && z.display !== 'count'
 
 export interface Inventory {
   /** In definition order. Boards with `display: none` are left out. */
@@ -123,7 +129,13 @@ export function tableViewOf(t: TableDef | undefined | null): TableView | null {
 
 const mode = (d: DisplayMode | undefined): DisplayMode => d ?? 'pieces'
 
-export function inventoryFromView(view: CustomView): Inventory {
+/**
+ * A view only shows a clock while one is running, which is no basis for a layout (the clock would appear and vanish as
+ * the game goes on). So the view alone never adds a clock: pass `timers` (from the definition, via
+ * inventoryFromDefinition, or latched true by the caller for the life of the room once any timer was ever seen, see
+ * `timersSeen`) to give the game its clock widget.
+ */
+export function inventoryFromView(view: CustomView, timers = false): Inventory {
   const seen = new Set<string>()
   const zones: InvZone[] = []
   const playerZones: string[] = []
@@ -140,7 +152,7 @@ export function inventoryFromView(view: CustomView): Inventory {
     playerZones,
     playerVars: (me?.vars ?? []).filter(v => v.display !== 'none').map(v => v.id),
     globals: view.globals.filter(v => v.display !== 'none').map(v => v.id),
-    timers: (view.timers?.length ?? 0) > 0 || !!view.phaseDueAt,
+    timers,
     prompts: view.prompts !== undefined,
     undo: view.undo !== undefined && view.undo !== null,
     endTurn: view.legalActions.some(a => a.type === '$endTurn'),
@@ -148,6 +160,10 @@ export function inventoryFromView(view: CustomView): Inventory {
     table: view.table ?? null,
   }
 }
+
+/** The latch for a caller that has only views: true once any view of this room has carried a running timer. */
+export const timersSeen = (before: boolean, view: Pick<CustomView, 'timers' | 'phaseDueAt'>): boolean =>
+  before || (view.timers?.length ?? 0) > 0 || !!view.phaseDueAt
 
 export function inventoryFromDefinition(def: GameDefinition): Inventory {
   const boards: InvBoard[] = (def.boards ?? []).filter(b => mode(b.display) !== 'none').map(b => ({

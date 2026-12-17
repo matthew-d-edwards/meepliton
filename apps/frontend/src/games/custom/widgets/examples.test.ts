@@ -1,11 +1,11 @@
 // All 18 example games, read from disk: derive the wide and phone layouts and check what must always hold.
 import { describe, expect, it } from 'vitest'
-import { checkers, crazyEights, euchre } from '../__fixtures__/views'
+import { checkers, clockView, crazyEights, euchre, withClocks } from '../__fixtures__/views'
 import { loadExamples } from '../../../../scripts/exampleGames'
 import type { WidgetDef } from '../../../engine/types'
 import { deriveTable } from './derive'
 import { resolveLayout } from './layout'
-import { inventoryFromDefinition, inventoryFromView } from './inventory'
+import { inventoryFromDefinition, inventoryFromView, timersSeen } from './inventory'
 import { readingOrder } from './order'
 import { problems } from './testkit'
 
@@ -44,6 +44,23 @@ describe('the example games', () => {
       const ys = readingOrder(phone.placed).map(o => o.rect.y)
       expect(ys).toEqual([...ys].sort((a, b) => a - b))
     })
+    it('phone reading order: header, shared things, me, actions, players, log (where those exist and no old phone list leads)', () => {
+      if (derived.phonePreferred.length > 0) return
+      const order = readingOrder(phone.placed).map(o => o.widget)
+      const at = (f: (w: WidgetDef) => boolean) => order.findIndex(f)
+      const lastShared = Math.max(...order.map((w, i) => (w.seat === undefined && ['board', 'zone', 'tabs'].includes(w.type) ? i : -1)))
+      const idx = (t: string) => at(w => w.type === t)
+      expect(idx('turn')).toBeLessThan(Math.max(at(w => w.type === 'board' || w.type === 'zone' || w.type === 'tabs'), 1))
+      for (const [a, b] of [['me', 'actions'], ['actions', 'players'], ['players', 'log']] as const) if (idx(a) >= 0 && idx(b) >= 0) expect(idx(a), `${a} before ${b}`).toBeLessThan(idx(b))
+      if (idx('me') >= 0) expect(lastShared).toBeLessThan(idx('me'))
+    })
+    it('case A: pile-like zones are a card wide, never a full-width slab', () => {
+      if (def.table) return
+      for (const z of inv.zones.filter(z => z.layout === 'pile' && z.display !== 'count')) {
+        const w = derived.widgets.find(x => x.of === z.id)!
+        expect(w.wide).toMatchObject({ w: 4, h: 5 })
+      }
+    })
     it('writes no phone keys (the phone layout stays derived)', () => {
       expect(derived.widgets.some(w => w.phone !== undefined)).toBe(false)
     })
@@ -63,5 +80,34 @@ describe('a view gives the same layout as its definition', () => {
     const d = deriveTable(inventoryFromView(view))
     expect(problems(resolveLayout(d.widgets, 'wide').placed, 'wide')).toEqual([])
     expect(problems(resolveLayout(d.widgets, 'phone', { phonePreferred: d.phonePreferred }).placed, 'phone')).toEqual([])
+  })
+})
+
+describe('a running timer never changes the layout', () => {
+  it('a view with a running clock and the same view without give the same table', () => {
+    const quiet = deriveTable(inventoryFromView(crazyEights))
+    expect(inventoryFromView(clockView(90, 25)).timers).toBe(false)
+    expect(deriveTable(inventoryFromView(withClocks(crazyEights, 30, 10)))).toEqual(quiet)
+    expect(deriveTable(inventoryFromView(withClocks(crazyEights, null, null)))).toEqual(quiet)
+  })
+  it('a game that declares a timer has its clock from the definition, in every view', () => {
+    const def = [...examples.values()].find(d => inventoryFromDefinition(d).timers)
+    expect(def).toBeDefined()
+    expect(deriveTable(inventoryFromDefinition(def!)).widgets.some(w => w.type === 'clock')).toBe(true)
+  })
+  it('a caller with only views latches it for the room: once seen, always on', () => {
+    expect(timersSeen(false, crazyEights)).toBe(false)
+    const seen = timersSeen(false, withClocks(crazyEights, 30, null))
+    expect(seen).toBe(true)
+    expect(timersSeen(seen, crazyEights)).toBe(true)
+    const a = deriveTable(inventoryFromView(crazyEights, seen))
+    expect(a.widgets.some(w => w.type === 'clock')).toBe(true)
+  })
+})
+
+describe('small boards keep their shape', () => {
+  it('honeycomb-hollow: the 3:1 fair board is not forced up to 8 rows', () => {
+    const w = deriveTable(inventoryFromDefinition(examples.get('honeycomb-hollow')!)).widgets.find(x => x.of === 'fair')!
+    expect(w.wide).toMatchObject({ w: 8, h: 3 })
   })
 })

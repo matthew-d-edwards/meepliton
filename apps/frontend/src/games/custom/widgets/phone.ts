@@ -7,7 +7,9 @@ import type { Placed } from './order'
 
 /** Plan 6.2 steps 2 and 3: the phone size of a widget that is `wide` cells in the wide layout. */
 export function phoneSize(widget: WidgetDef, wide: Pick<WidgetRect, 'w' | 'h'>): { w: number; h: number } {
-  const narrow = wide.w <= 8 && wide.h <= 3
+  // Small things pair up on a phone row. A board 5 or more wide is never one of them (a strip board keeps its width);
+  // a pile-like zone (4 wide or less, any height) is: two decks sit side by side.
+  const narrow = (wide.w <= 8 && wide.h <= 3 && !(widget.type === 'board' && wide.w > 4)) || (widget.type === 'zone' && wide.w <= 4)
   const w = narrow ? 4 : 8
   if (narrow) return { w, h: clamp(wide.h, 1, MAX_HEIGHT) }
   const fit = fitOf(widget)
@@ -15,32 +17,35 @@ export function phoneSize(widget: WidgetDef, wide: Pick<WidgetRect, 'w' | 'h'>):
   return { w, h }
 }
 
+/** What leads the phone: the compact header things, in this order (a clock pairs with the title). */
+const COMPACT_ORDER = ['title', 'clock', 'turn', 'values', 'value']
 const sharedThing = (w: WidgetDef) => (w.type === 'board' || w.type === 'zone' || w.type === 'tabs') && w.seat === undefined
-const mineZone = (w: WidgetDef) => w.seat === 'me' && w.type !== 'me'
+const compactThing = (w: WidgetDef) => COMPACT_ORDER.includes(w.type) && w.seat === undefined && w.layer === undefined
+
+/** The group a widget reads in on the phone (lower first); within a group the wide reading order stands. */
+function phoneRank(w: WidgetDef): number {
+  if (compactThing(w)) return COMPACT_ORDER.indexOf(w.type)
+  const base = COMPACT_ORDER.length
+  if (sharedThing(w)) return base
+  if (w.type === 'zone' && w.seat === 'me') return base + 1
+  if (w.type === 'me') return base + 2
+  if (w.type === 'actions') return base + 3
+  if (w.type === 'zone' && w.seat === 'others') return base + 4
+  if (w.type === 'players') return base + 5
+  if (w.type === 'log') return base + 6
+  return base + 7
+}
 
 /**
- * Plan 6.2 step 1. Reading order of the wide layout, then the widgets that are the viewer's own (`seat: "me"`), `me` and
- * `actions` (in that order) are moved to directly after the first shared board, zone or tabs widget.
- * `preferred` (an old `table.phone` list, already turned into widget ids) goes first, in its own order; the rest keeps the
- * order the rule gave it (as today's phoneOrder does).
+ * Plan 6.2 step 1. Groups, each in wide reading order: the compact header (title, clock, turn, values), every shared
+ * board, zone and tabs widget, the viewer's own zones (`seat: "me"`), `me`, `actions`, zones of the others, `players`,
+ * `log`, then anything else (buttons, text, pictures, per-seat values). `preferred` (an old `table.phone` list, already
+ * turned into widget ids) goes first, in its own order; the rest follows the rule.
  */
 export function phoneOrder(visible: readonly Placed[], preferred: readonly string[] = []): WidgetDef[] {
   const byId = new Map(visible.map(p => [p.widget.id, p.widget]))
-  let order = readingOrder(visible).map(o => o.widget)
-  const first = order.findIndex(sharedThing)
-  if (first >= 0) {
-    const pulled = [
-      ...order.filter(mineZone),
-      ...order.filter(w => w.type === 'me'),
-      ...order.filter(w => w.type === 'actions'),
-    ]
-    if (pulled.length > 0) {
-      const anchor = order[first]
-      const kept = order.filter(w => !pulled.includes(w))
-      kept.splice(kept.indexOf(anchor) + 1, 0, ...pulled)
-      order = kept
-    }
-  }
+  const reading = readingOrder(visible).map(o => o.widget)
+  const order = reading.map((w, i) => ({ w, i })).sort((a, b) => phoneRank(a.w) - phoneRank(b.w) || a.i - b.i).map(o => o.w)
   const lead: WidgetDef[] = []
   for (const id of preferred) {
     const w = byId.get(id)

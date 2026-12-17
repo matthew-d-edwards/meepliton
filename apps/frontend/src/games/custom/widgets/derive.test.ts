@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { WidgetRect } from '../../../engine/types'
 import { deriveTable, deriveWidgets } from './derive'
 import { resolveLayout } from './layout'
 import { readingOrder } from './order'
@@ -7,13 +8,14 @@ import { inv, problems } from './testkit'
 
 const board = (id: string, aspect = 1, display: InvBoard['display'] = 'pieces'): InvBoard => ({ id, label: id, aspect, display })
 const zone = (id: string, display: InvZone['display'] = 'pieces'): InvZone => ({ id, label: id, layout: 'pile', display })
-const rects = (i: Inventory) => Object.fromEntries(deriveWidgets(i).map(w => [w.id, w.wide]))
+const rowZone = (id: string): InvZone => ({ id, label: id, layout: 'row', display: 'pieces' })
+const rects = (i: Inventory): Record<string, WidgetRect> => Object.fromEntries(deriveWidgets(i).map(w => [w.id, w.wide as WidgetRect]))
 
 describe('plan 6.1 case A: no table at all', () => {
   it('the bare game: title and turn on top, me and actions left, players and log right', () => {
     expect(rects(inv())).toEqual({
       title: { x: 1, y: 1, w: 8, h: 2 }, turn: { x: 9, y: 1, w: 16, h: 2 },
-      me: { x: 1, y: 3, w: 16, h: 7 }, actions: { x: 1, y: 10, w: 16, h: 4 },
+      me: { x: 1, y: 3, w: 16, h: 13 }, actions: { x: 1, y: 16, w: 16, h: 4 }, // me takes the 6 extra rows it may
       players: { x: 17, y: 3, w: 8, h: 10 }, log: { x: 17, y: 13, w: 8, h: 8 },
     })
   })
@@ -28,20 +30,63 @@ describe('plan 6.1 case A: no table at all', () => {
     expect(r['me']).toMatchObject({ y: 5 })
     expect(r['players']).toMatchObject({ y: 5 })
   })
-  it('board height = clamp(round(16 / aspect), 8, 24)', () => {
+  it('board height = clamp(round(16 / aspect), 3, 24): a strip of a board stays a strip', () => {
     expect(rects(inv({ boards: [board('b', 1)] }))['b']).toEqual({ x: 1, y: 3, w: 16, h: 16 })
     expect(rects(inv({ boards: [board('b', 2)] }))['b']).toMatchObject({ h: 8 })
-    expect(rects(inv({ boards: [board('b', 4)] }))['b']).toMatchObject({ h: 8 })
+    expect(rects(inv({ boards: [board('b', 4)] }))['b']).toMatchObject({ h: 4 })
+    expect(rects(inv({ boards: [board('b', 16)] }))['b']).toMatchObject({ h: 3 })
     expect(rects(inv({ boards: [board('b', 0.5)] }))['b']).toMatchObject({ h: 24 })
     expect(rects(inv({ boards: [board('b', 1.5)] }))['b']).toMatchObject({ h: 11 })
   })
-  it('left column: boards, then full shared zones, then me, then actions, no gaps', () => {
-    const r = rects(inv({ boards: [board('b', 1)], zones: [zone('deck'), zone('discard')] }))
+  it('left column: boards, then zones (piles in a row, rows and fans full width), then me, then actions, no gaps', () => {
+    const r = rects(inv({ boards: [board('b', 1)], zones: [zone('deck'), zone('discard'), rowZone('hand'), zone('p')] }))
     expect(r['b']).toEqual({ x: 1, y: 3, w: 16, h: 16 })
-    expect(r['deck']).toEqual({ x: 1, y: 19, w: 16, h: 5 })
-    expect(r['discard']).toEqual({ x: 1, y: 24, w: 16, h: 5 })
-    expect(r['me']).toEqual({ x: 1, y: 29, w: 16, h: 7 })
-    expect(r['actions']).toEqual({ x: 1, y: 36, w: 16, h: 4 })
+    expect(r['deck']).toEqual({ x: 1, y: 19, w: 4, h: 5 })
+    expect(r['discard']).toEqual({ x: 5, y: 19, w: 4, h: 5 })
+    expect(r['hand']).toEqual({ x: 9, y: 19, w: 8, h: 5 }) // beside the two piles, in what they leave
+    expect(r['p']).toEqual({ x: 1, y: 24, w: 4, h: 5 })
+    expect(r['actions']).toEqual({ x: 5, y: 24, w: 12, h: 5 }) // the last piles leave room: actions sits beside them
+    expect(r['me']).toMatchObject({ x: 1, y: 29, w: 16 })
+  })
+  it('actions goes under me, full width, when no piles end the zones (or they leave under 8 columns)', () => {
+    const r = rects(inv({ zones: [rowZone('hand')] }))
+    expect(r['actions']).toMatchObject({ x: 1, w: 16, h: 4 })
+    expect(r['me']!.y + r['me']!.h).toBe(r['actions']!.y)
+    const full = rects(inv({ zones: [zone('a'), zone('b'), zone('c')] }))
+    expect(full['actions']).toMatchObject({ x: 1, w: 16, h: 4 })
+    const beside = rects(inv({ zones: [zone('a'), zone('b')] }))
+    expect(beside['actions']).toEqual({ x: 9, y: 3, w: 8, h: 5 })
+    expect(beside['me']).toMatchObject({ x: 1, y: 8, w: 16 })
+  })
+  it('pile-like zones: one card wide, four to a row, then the next row', () => {
+    const r = rects(inv({ zones: ['a', 'b', 'c', 'd', 'e'].map(id => zone(id)) }))
+    expect(['a', 'b', 'c', 'd'].map(id => r[id]!.x)).toEqual([1, 5, 9, 13])
+    expect(['a', 'b', 'c', 'd'].map(id => r[id]!.y)).toEqual([3, 3, 3, 3])
+    expect(r['e']).toEqual({ x: 1, y: 8, w: 4, h: 5 })
+    expect(r['me']).toMatchObject({ y: 13 })
+  })
+  it('a row of pieces after a pile fills the rest of the row; after four piles it starts a new full row', () => {
+    const one = rects(inv({ zones: [zone('deck'), rowZone('r')] }))
+    expect(one['deck']).toEqual({ x: 1, y: 3, w: 4, h: 5 })
+    expect(one['r']).toEqual({ x: 5, y: 3, w: 12, h: 5 })
+    const four = rects(inv({ zones: [zone('a'), zone('b'), zone('c'), zone('d'), rowZone('r')] }))
+    expect(four['r']).toEqual({ x: 1, y: 8, w: 16, h: 5 })
+    const three = rects(inv({ zones: [zone('a'), zone('b'), zone('c'), rowZone('r')] }))
+    expect(three['r']).toEqual({ x: 1, y: 8, w: 16, h: 5 }) // 4 columns left is not enough
+  })
+  it('a row, a fan or a grid of pieces stays wide', () => {
+    const r = rects(inv({ zones: [rowZone('r'), { ...zone('f'), layout: 'fan' }] }))
+    expect(r['r']).toMatchObject({ w: 16, h: 5 })
+    expect(r['f']).toMatchObject({ w: 16, h: 5 })
+  })
+  it('the two columns end on the same row: the log (or me) takes the difference', () => {
+    const longLeft = rects(inv({ boards: [board('b', 2)] }))
+    expect(longLeft['log']!.y + longLeft['log']!.h).toBe(longLeft['actions']!.y + longLeft['actions']!.h)
+    const longRight = rects(inv({ zones: [zone('d')] }))
+    expect(longRight['me']!.y + longRight['me']!.h).toBe(longRight['log']!.y + longRight['log']!.h)
+    const huge = rects(inv({ boards: [board('b', 0.5)] }))
+    expect(huge['log']!.h).toBe(16) // at most 8 more rows
+    expect(rects(inv())['me']!.h).toBe(13) // at most 6 more rows
   })
   it('right column: count things two to a row (4x2 each), then players, then log', () => {
     const r = rects(inv({ zones: [zone('a', 'count'), zone('b', 'count'), zone('c', 'count')], boards: [board('bb', 1, 'count')] }))
