@@ -47,7 +47,8 @@
       "label": "Kitty",
       "scope": "shared",
       "visibility": "hidden",
-      "layout": "pile"
+      "layout": "pile",
+      "display": "none"
     },
     {
       "id": "upcard",
@@ -61,7 +62,8 @@
       "label": "Discards",
       "scope": "shared",
       "visibility": "hidden",
-      "layout": "pile"
+      "layout": "pile",
+      "display": "none"
     },
     {
       "id": "hand",
@@ -300,6 +302,58 @@
       "effect": "move(card, me.played);\nif (led == \"\") {\n  led = effSuit(card);\n}\nlog(me.name + \" plays \" + cardName(card) + \".\");\nif (count(filter(players, p => count(p.played) > 0)) < 4) {\n  current = next(me);\n} else {\n  var winner = maxBy(players, p => power(top(p.played)));\n  winner.tricks += 1;\n  log(winner.name + \" takes the trick.\");\n  foreach (p in players) {\n    moveAll(p.played, buried);\n  }\n  led = \"\";\n  if (isEmpty(me.hand)) {\n    var makerTeam = maker.team;\n    var makerTricks = sum(filter(players, p => p.team == makerTeam), p => p.tricks);\n    var scoringTeam = makerTricks >= 3 ? makerTeam : 1 - makerTeam;\n    var points = makerTricks >= 3 and makerTricks < 5 ? 1 : 2;\n    foreach (p in players) {\n      if (p.team == scoringTeam) {\n        p.score += points;\n      }\n    }\n    if (makerTricks == 5) {\n      log(maker.name + \"'s team takes all five tricks and scores 2.\");\n    } else if (makerTricks >= 3) {\n      log(maker.name + \"'s team makes it with \" + str(makerTricks) + \" tricks and scores 1.\");\n    } else {\n      log(maker.name + \"'s team is euchred with \" + str(makerTricks) + \" tricks. The other team scores 2.\");\n    }\n    dealer = next(dealer);\n    goto(\"deal\");\n  } else {\n    current = winner;\n  }\n}"
     }
   ],
+  "table": {
+    "areas": [
+      {
+        "show": "status",
+        "col": 1,
+        "row": 1,
+        "w": 8,
+        "h": 1
+      },
+      {
+        "show": "upcard",
+        "col": 9,
+        "row": 1,
+        "w": 4,
+        "h": 1
+      },
+      {
+        "show": "me",
+        "col": 1,
+        "row": 2,
+        "w": 8,
+        "h": 2
+      },
+      {
+        "show": "players",
+        "col": 9,
+        "row": 2,
+        "w": 4,
+        "h": 2
+      },
+      {
+        "show": "log",
+        "col": 1,
+        "row": 4,
+        "w": 12,
+        "h": 1
+      }
+    ],
+    "phone": [
+      "status",
+      "upcard",
+      "me",
+      "players",
+      "log"
+    ],
+    "playerPanel": [
+      "score",
+      "tricks",
+      "played",
+      "hand"
+    ]
+  },
   "view": {
     "card": {
       "label": "cardName(card)",

@@ -201,7 +201,8 @@
       "label": "Draw pile",
       "scope": "shared",
       "visibility": "hidden",
-      "layout": "pile"
+      "layout": "pile",
+      "display": "none"
     },
     {
       "id": "market",
@@ -215,14 +216,16 @@
       "label": "Discards",
       "scope": "shared",
       "visibility": "top",
-      "layout": "pile"
+      "layout": "pile",
+      "display": "count"
     },
     {
       "id": "goalPile",
       "label": "Spare goals",
       "scope": "shared",
       "visibility": "hidden",
-      "layout": "pile"
+      "layout": "pile",
+      "display": "none"
     },
     {
       "id": "hand",
@@ -250,7 +253,8 @@
       "label": "Cairns",
       "scope": "player",
       "visibility": "public",
-      "layout": "pile"
+      "layout": "pile",
+      "display": "count"
     }
   ],
   "boards": [
@@ -1100,6 +1104,79 @@
       "effect": "passes += 1;\nlog(me.name + \" can neither take a card nor claim a path, and passes.\");\nif (passes >= count(players)) {\n  log(\"Nobody can do anything more.\");\n  walkOver = true;\n} else {\n  endTurn(me);\n}"
     }
   ],
+  "table": {
+    "areas": [
+      {
+        "show": "land",
+        "col": 1,
+        "row": 1,
+        "w": 8,
+        "h": 3
+      },
+      {
+        "show": "status",
+        "col": 9,
+        "row": 1,
+        "w": 4,
+        "h": 1
+      },
+      {
+        "show": "supply",
+        "col": 9,
+        "row": 2,
+        "w": 4,
+        "h": 2
+      },
+      {
+        "show": "me",
+        "col": 1,
+        "row": 4,
+        "w": 8,
+        "h": 1
+      },
+      {
+        "show": "players",
+        "col": 9,
+        "row": 4,
+        "w": 4,
+        "h": 1
+      },
+      {
+        "show": "log",
+        "col": 1,
+        "row": 5,
+        "w": 12,
+        "h": 1
+      }
+    ],
+    "phone": [
+      "status",
+      "land",
+      "me",
+      "supply",
+      "players",
+      "log"
+    ],
+    "playerPanel": [
+      "score",
+      "trail",
+      "hand",
+      "goals",
+      "shown",
+      "cairns"
+    ],
+    "group": [
+      {
+        "id": "supply",
+        "label": "Cards",
+        "show": [
+          "market",
+          "discard"
+        ],
+        "tabs": true
+      }
+    ]
+  },
   "view": {
     "card": {
       "label": "card.kind == \"travel\" ? colourName(card.color) : card.kind == \"goal\" ? goalName(card) + \" (\" + str(card.worth) + \")\" : card.owner.name",

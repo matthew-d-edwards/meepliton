@@ -50,6 +50,7 @@ internal static partial class Normalizer
                 w.WriteString("visibility", z.Visibility);
                 w.WriteString("layout", z.Layout);
                 if (z.Live) w.WriteBoolean("live", true);
+                if (z.Display != "pieces") w.WriteString("display", z.Display);
                 w.WriteEndObject();
             }
             w.WriteEndArray();
@@ -77,6 +78,7 @@ internal static partial class Normalizer
                 w.WriteString("label", v.Label);
                 w.WriteBoolean("show", v.Show);
                 w.WriteString("visibility", v.Visibility);
+                if (v.Display != "value") w.WriteString("display", v.Display);
                 w.WriteEndObject();
             }
             w.WriteEndArray();
@@ -185,10 +187,12 @@ internal static partial class Normalizer
             w.WriteStartObject("view");
             WriteLooks(w, "card", [("label", m.View.CardLabel), ("color", m.View.CardColor), ("image", m.View.CardImage),
                 ("outline", m.View.CardOutline), ("aspect", m.View.CardAspect), ("rotation", m.View.CardRotation), ("shape", m.View.CardShape),
-                ("parts", m.View.CardParts), ("partLabel", m.View.CardPartLabel), ("partImage", m.View.CardPartImage)]);
+                ("parts", m.View.CardParts), ("partLabel", m.View.CardPartLabel), ("partImage", m.View.CardPartImage), ("detail", m.View.CardDetail)]);
             WriteLooks(w, "link", [("color", m.View.LinkColor), ("label", m.View.LinkLabel)]);
             if (m.View.Status is not null) { w.WritePropertyName("status"); AstWriter.WriteExpr(w, m.View.Status.Node); }
             w.WriteEndObject();
+
+            if (m.Table is { } table) WriteTable(w, table);
 
             w.WriteEndObject();
         }
@@ -282,6 +286,7 @@ internal static partial class Normalizer
         w.WriteBoolean("drawLinks", b.DrawLinks);
         w.WriteBoolean("linkPlaces", b.LinkPlaces);
         if (b.Live) w.WriteBoolean("live", true);
+        if (b.Display != "pieces") w.WriteString("display", b.Display);
         if (b.Generator is { } g)
         {
             w.WriteStartObject("generate");

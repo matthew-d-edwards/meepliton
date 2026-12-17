@@ -333,14 +333,16 @@
       "label": "Empty jars in the valley cellar",
       "scope": "shared",
       "visibility": "public",
-      "layout": "row"
+      "layout": "row",
+      "display": "count"
     },
     {
       "id": "stall",
       "label": "Market stall (sold this round)",
       "scope": "shared",
       "visibility": "public",
-      "layout": "row"
+      "layout": "row",
+      "display": "count"
     },
     {
       "id": "meadow",
@@ -418,21 +420,24 @@
       "scope": "global",
       "initial": 1,
       "label": "Round",
-      "show": true
+      "show": true,
+      "display": "none"
     },
     {
       "id": "ribbonsLeft",
       "scope": "global",
       "initial": 0,
       "label": "Ribbons left",
-      "show": true
+      "show": true,
+      "display": "none"
     },
     {
       "id": "jobNow",
       "scope": "global",
       "initial": "",
       "label": "Job being done",
-      "show": true
+      "show": true,
+      "display": "none"
     },
     {
       "id": "chooser",
@@ -460,7 +465,8 @@
       "scope": "global",
       "initial": false,
       "label": "Last round",
-      "show": true
+      "show": true,
+      "display": "none"
     },
     {
       "id": "scoring",
@@ -777,9 +783,107 @@
       "effect": "log(me.name + \" passes.\");\nstep();"
     }
   ],
+  "table": {
+    "areas": [
+      {
+        "show": "board",
+        "col": 1,
+        "row": 1,
+        "w": 8,
+        "h": 1
+      },
+      {
+        "show": "status",
+        "col": 9,
+        "row": 1,
+        "w": 4,
+        "h": 1
+      },
+      {
+        "show": "market",
+        "col": 1,
+        "row": 2,
+        "w": 8,
+        "h": 2
+      },
+      {
+        "show": "fair",
+        "col": 9,
+        "row": 2,
+        "w": 4,
+        "h": 1
+      },
+      {
+        "show": "cellar",
+        "col": 9,
+        "row": 3,
+        "w": 2,
+        "h": 1
+      },
+      {
+        "show": "stall",
+        "col": 11,
+        "row": 3,
+        "w": 2,
+        "h": 1
+      },
+      {
+        "show": "me",
+        "col": 1,
+        "row": 4,
+        "w": 8,
+        "h": 1
+      },
+      {
+        "show": "players",
+        "col": 9,
+        "row": 4,
+        "w": 4,
+        "h": 1
+      },
+      {
+        "show": "log",
+        "col": 1,
+        "row": 5,
+        "w": 12,
+        "h": 1
+      }
+    ],
+    "phone": [
+      "status",
+      "board",
+      "me",
+      "market",
+      "fair",
+      "cellar",
+      "stall",
+      "players",
+      "log"
+    ],
+    "playerPanel": [
+      "coins",
+      "ribbons",
+      "points",
+      "pantry",
+      "lots",
+      "meadow"
+    ],
+    "group": [
+      {
+        "id": "market",
+        "label": "Market",
+        "show": [
+          "workshop",
+          "hiveYard"
+        ],
+        "tabs": true
+      }
+    ]
+  },
   "view": {
     "card": {
-      "label": "card.kind == \"job\" ? card.title + (card.taken ? \" (picked)\" : card.bonus > 0 ? \" +\" + str(card.bonus) : \"\") + \": \" + card.does : card.kind == \"building\" ? card.title + \" (\" + str(card.cost) + \" coins, \" + str(card.worth) + \" pts): \" + card.power : card.title",
+      "label": "card.kind == \"job\" ? card.title + (card.taken ? \" (picked)\" : card.bonus > 0 ? \" +\" + str(card.bonus) : \"\") : card.kind == \"building\" ? card.title + \" (\" + str(card.cost) + \" coins, \" + str(card.worth) + \" pts)\" : card.title",
+      "detail": "card.kind == \"job\" ? card.does : card.kind == \"building\" ? card.power : \"\"",
       "color": "card.kind == \"job\" ? (card.taken ? \"dark\" : \"plain\") : card.kind == \"building\" ? \"blue\" : card.kind == \"hive\" ? \"green\" : card.item == \"honey\" ? \"gold\" : card.item == \"wax\" ? \"#f3e3a0\" : \"red\"",
       "outline": "card.kind == \"jar\" ? \"round\" : \"rect\"",
       "aspect": "card.kind == \"jar\" ? 100 : card.kind == \"hive\" ? 90 : 160"

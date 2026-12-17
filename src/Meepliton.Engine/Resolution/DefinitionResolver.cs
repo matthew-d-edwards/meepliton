@@ -54,7 +54,7 @@ internal static class DefinitionResolver
                 AddOrReplace(merged, node, section, i, path, baseIds[section], addedBy, bag);
             MergeAssets(merged, node, path, bag);
             MergeSetup(merged, node, path, bag);
-            foreach (var section in new[] { "style", "view", "result" })
+            foreach (var section in new[] { "style", "view", "result", "table" })
                 if (node[section] is JsonObject over)
                     merged[section] = Overlay(merged[section] as JsonObject, over);
             OverlayPlayers(merged, node);

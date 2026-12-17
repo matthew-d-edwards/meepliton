@@ -57,12 +57,14 @@ internal sealed record StyleDef(
     IReadOnlyList<(string Board, BoardStyle Style)> Boards);
 
 /// <param name="Live">True when pieces in this zone are in play: their rules and modifiers count (format reference, 15.2).</param>
-internal sealed record ZoneDef(string Id, string Label, bool PerPlayer, string Visibility, string Layout, bool Live = false);
+/// <param name="Display">"pieces", "count" or "none" (section 18.1); how the client draws it, never who may see it.</param>
+internal sealed record ZoneDef(string Id, string Label, bool PerPlayer, string Visibility, string Layout, bool Live = false, string Display = "pieces");
 
 /// <param name="Compute">When set, the variable is derived: recalculated when read, never stored, never assigned.</param>
 /// <param name="Visibility">"public", "owner" (player variables only) or "hidden"; only affects what clients are shown.</param>
+/// <param name="Display">"value" or "none" (section 18.1); a value that is sent but not drawn.</param>
 internal sealed record VarDef(
-    string Id, bool PerPlayer, object? Initial, string Label, bool Show, CompiledExpr? Compute = null, string Visibility = "public");
+    string Id, bool PerPlayer, object? Initial, string Label, bool Show, CompiledExpr? Compute = null, string Visibility = "public", string Display = "value");
 
 internal sealed record FunctionDef(string Id, IReadOnlyList<string> Params, CompiledExpr Body);
 
@@ -138,12 +140,12 @@ internal sealed record ViewDef(
     CompiledExpr? CardLabel, CompiledExpr? CardColor, CompiledExpr? CardImage, CompiledExpr? CardOutline,
     CompiledExpr? CardAspect, CompiledExpr? CardRotation, CompiledExpr? CardShape,
     CompiledExpr? CardParts, CompiledExpr? CardPartLabel, CompiledExpr? CardPartImage,
-    CompiledExpr? LinkColor, CompiledExpr? LinkLabel, CompiledExpr? Status)
+    CompiledExpr? LinkColor, CompiledExpr? LinkLabel, CompiledExpr? Status, CompiledExpr? CardDetail = null)
 {
     public static ViewDef Empty { get; } = new(null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     public IEnumerable<CompiledExpr> CardExprs =>
-        new[] { CardLabel, CardColor, CardImage, CardOutline, CardAspect, CardRotation, CardShape, CardParts }.OfType<CompiledExpr>();
+        new[] { CardLabel, CardColor, CardImage, CardOutline, CardAspect, CardRotation, CardShape, CardParts, CardDetail }.OfType<CompiledExpr>();
 
     /// <summary>The <c>partLabel</c> and <c>partImage</c> lambdas (<c>s =&gt; ...</c>), which see <c>card</c> and their own parameter.</summary>
     public IEnumerable<CompiledExpr> PartLambdas => new[] { CardPartLabel, CardPartImage }.OfType<CompiledExpr>();
@@ -177,6 +179,9 @@ internal sealed class GameModel
     public required IReadOnlyList<PhaseDef> Phases { get; init; }
     public required IReadOnlyList<ActionDef> Actions { get; init; }
     public required ViewDef View { get; init; }
+
+    /// <summary>The designer's arrangement of the table (section 18), or null for the automatic layout.</summary>
+    public TableDef? Table { get; init; }
 
     // Lookups built once by the loader.
     /// <summary>Every component instance of the game, in id order.</summary>

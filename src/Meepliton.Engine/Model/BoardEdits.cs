@@ -37,6 +37,6 @@ internal sealed partial class BoardDef
         var goneLinks = edits.RemovedLinks.ToHashSet();
         var spaces = Spaces.Where(s => !goneSpaces.Contains(s.Id)).Concat(edits.AddedSpaces).ToList();
         var links = Links.Where(l => !goneLinks.Contains(l.Id)).Concat(edits.AddedLinks).ToList();
-        return new BoardDef(Id, Label, Aspect, DrawLinks, LinkPlaces, Generator, HandSpaces, HandLinks, spaces, links, Live, Look);
+        return new BoardDef(Id, Label, Aspect, DrawLinks, LinkPlaces, Generator, HandSpaces, HandLinks, spaces, links, Live, Look, Display);
     }
 }

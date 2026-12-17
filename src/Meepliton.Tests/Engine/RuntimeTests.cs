@@ -250,7 +250,7 @@ public class RuntimeTests
         var me = Current(state);
         using var view = GameEngine.Project(game, state.RootElement, me);
         var root = view.RootElement;
-        Assert.Equal(new[] { "engine", "name", "phase", "phaseLabel", "prompt", "currentPlayerId", "activePlayerIds", "mode", "submittedPlayerIds", "status", "players", "globals", "zones", "boards", "style", "legalActions", "mySubmission", "log", "result" },
+        Assert.Equal(new[] { "engine", "name", "phase", "phaseLabel", "prompt", "currentPlayerId", "activePlayerIds", "mode", "submittedPlayerIds", "status", "players", "globals", "zones", "boards", "style", "table", "legalActions", "mySubmission", "log", "result" },
             root.EnumerateObject().Select(p => p.Name).ToArray());
         Assert.Equal("bid1", root.GetProperty("phase").GetString());
         Assert.Equal(me, root.GetProperty("currentPlayerId").GetString());

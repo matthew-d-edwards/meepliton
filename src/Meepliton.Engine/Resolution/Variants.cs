@@ -36,6 +36,9 @@ internal static class Variants
                     if (element[name] is JsonArray inner) yield return (inner, $"{section}[{i}].{name}", section);
             }
         }
+        if (def["table"] is JsonObject table)
+            foreach (var name in new[] { "areas", "group" })
+                if (table[name] is JsonArray inner) yield return (inner, $"table.{name}", "table");
     }
 
     /// <summary>The options a definition declares, as far as they can be read.</summary>

@@ -74,6 +74,7 @@ internal static class Projection
         w.WriteEndArray();
 
         WriteStyle(w);
+        if (model.Table is { } table) WriteTable(w, table);
 
         var legal = LegalActions.For(game, state, viewer, limits);
         w.WriteStartArray("legalActions");
@@ -194,6 +195,7 @@ internal static class Projection
             if (owner is null) writer.WriteNull("owner"); else writer.WriteString("owner", owner);
             writer.WriteString("layout", z.Layout);
             writer.WriteString("visibility", z.Visibility);
+            if (z.Display != "pieces") writer.WriteString("display", z.Display);
             writer.WriteNumber("count", cards.Count);
             WriteCards(writer, "cards", z.Visibility, owner, cards);
             writer.WriteEndObject();
@@ -237,6 +239,7 @@ internal static class Projection
             writer.WriteStartObject();
             writer.WriteString("id", id);
             writer.WriteString("label", look.Label);
+            if (look.Detail is not null) writer.WriteString("detail", look.Detail);
             writer.WriteString("color", look.Color);
             if (look.Image is null) writer.WriteNull("image"); else writer.WriteString("image", look.Image);
             writer.WriteString("outline", look.Outline);
@@ -285,6 +288,7 @@ internal static class Projection
             writer.WriteStartObject();
             writer.WriteString("id", b.Id);
             writer.WriteString("label", b.Label);
+            if (b.Display != "pieces") writer.WriteString("display", b.Display);
             writer.WriteNumber("aspect", b.Aspect);
             writer.WriteStartArray("spaces");
             foreach (var sp in b.Spaces)
@@ -375,6 +379,46 @@ internal static class Projection
         }
     }
 
+    /// <summary>The table as the client reads it (<c>TableView</c>): groups are named <c>groups</c>, absent lists are null.</summary>
+    private static void WriteTable(Utf8JsonWriter w, TableDef t)
+    {
+        w.WriteStartObject("table");
+        w.WriteStartArray("areas");
+        foreach (var a in t.Areas)
+        {
+            w.WriteStartObject();
+            w.WriteString("show", a.Show);
+            w.WriteNumber("col", a.Col);
+            w.WriteNumber("row", a.Row);
+            w.WriteNumber("w", a.W);
+            w.WriteNumber("h", a.H);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        WriteNamesOrNull(w, "phone", t.Phone);
+        WriteNamesOrNull(w, "playerPanel", t.PlayerPanel);
+        w.WriteStartArray("groups");
+        foreach (var g in t.Groups)
+        {
+            w.WriteStartObject();
+            w.WriteString("id", g.Id);
+            w.WriteString("label", g.Label);
+            WriteNamesOrNull(w, "show", g.Show);
+            w.WriteBoolean("tabs", g.Tabs);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    private static void WriteNamesOrNull(Utf8JsonWriter w, string name, IReadOnlyList<string>? names)
+    {
+        if (names is null) { w.WriteNull(name); return; }
+        w.WriteStartArray(name);
+        foreach (var n in names) w.WriteStringValue(n);
+        w.WriteEndArray();
+    }
+
     private static void WriteVar(Utf8JsonWriter w, VarDef v, object? value)
     {
         w.WriteStartObject();
@@ -382,6 +426,7 @@ internal static class Projection
         w.WriteString("label", v.Label);
         w.WritePropertyName("value");
         Normalizer.WriteValue(w, value);
+        if (v.Display != "value") w.WriteString("display", v.Display);
         w.WriteEndObject();
     }
 

@@ -13,6 +13,7 @@ internal sealed partial class DefinitionLoader
 
     private static readonly string[] Visibilities = ["public", "owner", "hidden", "top"];
     private static readonly string[] Layouts = ["pile", "row", "fan"];
+    private static readonly string[] Displays = ["pieces", "count", "none"];
 
     private readonly DiagnosticBag _bag;
     private readonly AstReader _ast;
@@ -51,7 +52,7 @@ internal sealed partial class DefinitionLoader
             _bag.Error("", "A game definition must be a JSON object.");
             return null;
         }
-        WarnUnknown(root, "", "schemaVersion", "meta", "options", "assets", "style", "components", "zones", "boards", "vars", "functions", "procedures", "setup", "phases", "rules", "actions", "view", "result");
+        WarnUnknown(root, "", "schemaVersion", "meta", "options", "assets", "style", "components", "zones", "boards", "vars", "functions", "procedures", "setup", "phases", "rules", "actions", "view", "result", "table");
 
         if (!root.TryGetProperty("schemaVersion", out var sv) || sv.ValueKind != JsonValueKind.Number || !sv.TryGetInt32(out var version) || version != 1)
             _bag.Error("schemaVersion", "schemaVersion must be 1.");
@@ -75,6 +76,7 @@ internal sealed partial class DefinitionLoader
         var actions = LoadActions(root);
         var view = LoadView(root);
         var score = LoadScore(root);
+        var table = LoadTable(root, zones, boards, vars);
 
         if (_bag.HasErrors || meta is null) return null;
 
@@ -101,6 +103,7 @@ internal sealed partial class DefinitionLoader
             Phases = phases,
             Actions = actions,
             View = view,
+            Table = table,
             Components = components,
             ComponentById = components.ToDictionary(c => c.Id),
             ZoneById = ToLookup(zones, z => z.Id, "zones"),
@@ -294,14 +297,15 @@ internal sealed partial class DefinitionLoader
         var seen = new HashSet<string>();
         foreach (var (el, path) in Items(root, "zones", required: true))
         {
-            WarnUnknown(el, path, "id", "label", "scope", "visibility", "layout", "live");
+            WarnUnknown(el, path, "id", "label", "scope", "visibility", "layout", "live", "display");
             var id = Id(el, path, seen);
             var scope = Choice(el, "scope", path, ["shared", "player"], "shared");
             var visibility = Choice(el, "visibility", path, Visibilities, "public");
             var layout = Choice(el, "layout", path, Layouts, "pile");
+            var display = Choice(el, "display", path, Displays, "pieces");
             if (visibility == "owner" && scope != "player")
                 _bag.Error(Join(path, "visibility"), "Only player zones can have 'owner' visibility.");
-            if (id is not null) zones.Add(new ZoneDef(id, OptString(el, "label", path, id), scope == "player", visibility, layout, OptBool(el, "live", path, false)));
+            if (id is not null) zones.Add(new ZoneDef(id, OptString(el, "label", path, id), scope == "player", visibility, layout, OptBool(el, "live", path, false), display));
         }
         return zones;
     }
@@ -311,7 +315,7 @@ internal sealed partial class DefinitionLoader
         var vars = new List<VarDef>();
         foreach (var (el, path) in Items(root, "vars"))
         {
-            WarnUnknown(el, path, "id", "scope", "initial", "label", "show", "compute", "visibility");
+            WarnUnknown(el, path, "id", "scope", "initial", "label", "show", "compute", "visibility", "display");
             var id = ReqString(el, "id", path);
             if (id is not null && !IsIdentifier(id))
             {
@@ -329,7 +333,7 @@ internal sealed partial class DefinitionLoader
                 _bag.Warning(Join(path, "initial"), "A derived variable (with 'compute') has no starting value; 'initial' is ignored.");
             if (id is not null)
                 vars.Add(new VarDef(id, scope == "player", compute is null ? initial : null, OptString(el, "label", path, id),
-                    OptBool(el, "show", path, false), compute, visibility));
+                    OptBool(el, "show", path, false), compute, visibility, Choice(el, "display", path, ["value", "none"], "value")));
         }
         return vars;
     }
@@ -383,7 +387,7 @@ internal sealed partial class DefinitionLoader
                 : null;
 
         if (v.TryGetProperty("card", out var c) && c.ValueKind == JsonValueKind.Object)
-            WarnUnknown(c, "view.card", "label", "color", "image", "outline", "aspect", "rotation", "shape", "parts", "partLabel", "partImage");
+            WarnUnknown(c, "view.card", "label", "color", "image", "outline", "aspect", "rotation", "shape", "parts", "partLabel", "partImage", "detail");
         if (v.TryGetProperty("link", out var l) && l.ValueKind == JsonValueKind.Object)
             WarnUnknown(l, "view.link", "color", "label");
         return new ViewDef(
@@ -391,6 +395,6 @@ internal sealed partial class DefinitionLoader
             Look("card", "aspect"), Look("card", "rotation"), Look("card", "shape"),
             Look("card", "parts"), Look("card", "partLabel", lambda: true), Look("card", "partImage", lambda: true),
             Look("link", "color"), Look("link", "label"),
-            LoadExprProp(v, "status", "view", required: false));
+            LoadExprProp(v, "status", "view", required: false), Look("card", "detail"));
     }
 }

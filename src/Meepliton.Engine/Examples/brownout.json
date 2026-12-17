@@ -230,7 +230,8 @@
       "label": "Generator deck",
       "scope": "shared",
       "visibility": "hidden",
-      "layout": "pile"
+      "layout": "pile",
+      "display": "none"
     },
     {
       "id": "market",
@@ -244,14 +245,16 @@
       "label": "Scrapyard",
       "scope": "shared",
       "visibility": "top",
-      "layout": "pile"
+      "layout": "pile",
+      "display": "count"
     },
     {
       "id": "depot",
       "label": "Fuel depot (not yet on the market)",
       "scope": "shared",
       "visibility": "public",
-      "layout": "pile"
+      "layout": "pile",
+      "display": "none"
     },
     {
       "id": "bunker",
@@ -272,7 +275,8 @@
       "label": "Unbuilt substations",
       "scope": "player",
       "visibility": "public",
-      "layout": "pile"
+      "layout": "pile",
+      "display": "count"
     }
   ],
   "boards": [
@@ -801,7 +805,8 @@
       "scope": "global",
       "initial": 0,
       "label": "Round",
-      "show": true
+      "show": true,
+      "display": "none"
     },
     {
       "id": "target",
@@ -815,7 +820,8 @@
       "scope": "global",
       "label": "Coal in the market",
       "show": true,
-      "compute": "sum(spaces(coalMarket), s => count(s))"
+      "compute": "sum(spaces(coalMarket), s => count(s))",
+      "display": "none"
     },
     {
       "id": "coalPrice",
@@ -829,7 +835,8 @@
       "scope": "global",
       "label": "Gas in the market",
       "show": true,
-      "compute": "sum(spaces(gasMarket), s => count(s))"
+      "compute": "sum(spaces(gasMarket), s => count(s))",
+      "display": "none"
     },
     {
       "id": "gasPrice",
@@ -1383,6 +1390,82 @@
       "effect": "var mask = first(filter(masks(me), m => planName(me, m) == run));\nvar lit = lights(me, mask);\nforeach (g in running(me, mask)) {\n  if (g.burn > 0) {\n    burn(me, g.fuel, g.burn);\n  }\n}\nme.powered = lit;\nvar income = payout(lit);\nme.money += income;\nlog(me.name + \" runs \" + run + \": \" + str(lit) + (lit == 1 ? \" town\" : \" towns\") + \" powered, earning \" + str(income) + \".\");"
     }
   ],
+  "table": {
+    "areas": [
+      {
+        "show": "land",
+        "col": 1,
+        "row": 1,
+        "w": 8,
+        "h": 3
+      },
+      {
+        "show": "status",
+        "col": 9,
+        "row": 1,
+        "w": 4,
+        "h": 1
+      },
+      {
+        "show": "fuel",
+        "col": 9,
+        "row": 2,
+        "w": 4,
+        "h": 2
+      },
+      {
+        "show": "me",
+        "col": 1,
+        "row": 4,
+        "w": 8,
+        "h": 1
+      },
+      {
+        "show": "players",
+        "col": 9,
+        "row": 4,
+        "w": 4,
+        "h": 1
+      },
+      {
+        "show": "log",
+        "col": 1,
+        "row": 5,
+        "w": 12,
+        "h": 1
+      }
+    ],
+    "phone": [
+      "status",
+      "land",
+      "me",
+      "fuel",
+      "players",
+      "log"
+    ],
+    "playerPanel": [
+      "money",
+      "coal",
+      "gas",
+      "towns",
+      "powered",
+      "bunker",
+      "plant",
+      "yard"
+    ],
+    "group": [
+      {
+        "id": "fuel",
+        "label": "Markets",
+        "show": [
+          "market",
+          "coalMarket",
+          "gasMarket"
+        ],
+        "tabs": true
+      }
+    ]
+  },
   "view": {
     "card": {
       "label": "card.kind == \"gen\" ? genName(card) : card.kind == \"fuel\" ? card.fuel : card.owner.name",
