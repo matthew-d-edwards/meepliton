@@ -32,8 +32,25 @@ export function Dialog({ title, onClose, children, role = 'dialog', initialFocus
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Escape closes the dialog even when focus has slipped out of it (a click on its text or background leaves focus on the page).
+  // Inside the dialog the handler below deals with it; a menu or field that took the key stops it before it gets here.
+  const close = useRef(onClose)
+  close.current = onClose
+  useEffect(() => {
+    const key = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape' || e.defaultPrevented || ref.current?.contains(e.target as Node)) return
+      const open = document.querySelectorAll('.dz-dialog')
+      if (open[open.length - 1] !== ref.current) return
+      e.stopPropagation()
+      close.current()
+    }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  }, [])
+
   function onKeyDown(e: React.KeyboardEvent): void {
-    if (e.key === 'Escape') { e.stopPropagation(); onClose(); return }
+    // Like "Done": leaving a field first lets it keep what was typed (fields save when they lose focus).
+    if (e.key === 'Escape') { e.stopPropagation(); (document.activeElement as HTMLElement | null)?.blur?.(); onClose(); return }
     if (e.key !== 'Tab' || !ref.current) return
     const items = Array.from(ref.current.querySelectorAll<HTMLElement>(FOCUSABLE))
     if (items.length === 0) return
@@ -51,6 +68,7 @@ export function Dialog({ title, onClose, children, role = 'dialog', initialFocus
         role={role}
         aria-modal="true"
         aria-labelledby={titleId}
+        tabIndex={-1}
         onKeyDown={onKeyDown}
       >
         <h2 id={titleId} className="dz-dialog-title">{title}</h2>

@@ -63,6 +63,7 @@
   animation: meepliton-fade-in var(--dur-slow) var(--ease-out);
 }
 .dz-dialog-title { font-family: var(--font-display); font-size: 1rem; color: var(--text-bright); }
+.dz-dialog:focus { outline: none; }
 @media (max-width: 699px) {
   .dz-overlay { align-items: flex-end; padding: 0; }
   .dz-dialog { max-width: none; border-radius: var(--radius-xl) var(--radius-xl) 0 0; }
