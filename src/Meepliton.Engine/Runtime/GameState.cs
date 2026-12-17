@@ -50,10 +50,16 @@ internal sealed class GameState
     public required Dictionary<string, List<string>> Zones { get; init; }
 
     /// <summary>Every component of this game by id (shared sets plus per-player sets).</summary>
-    public required IReadOnlyDictionary<string, ComponentDef> Components { get; init; }
+    public required IReadOnlyDictionary<string, ComponentDef> Components { get; set; }
 
-    /// <summary>The same components in id order (the order used whenever state is written).</summary>
-    public required IReadOnlyList<ComponentDef> ComponentList { get; init; }
+    /// <summary>The same components in the order used whenever state is written: definition order, then creation order.</summary>
+    public required IReadOnlyList<ComponentDef> ComponentList { get; set; }
+
+    /// <summary>How many pieces <c>create</c> has made so far; the next one is numbered one higher. Ids are never reused.</summary>
+    public long Spawned { get; set; }
+
+    /// <summary>Pieces from the definition that <c>destroy</c> has removed, in the order it happened.</summary>
+    public List<string> Removed { get; init; } = [];
 
     /// <summary>Per-piece state and visibility, only for pieces that differ from the defaults.</summary>
     public Dictionary<string, PieceInfo> Pieces { get; init; } = [];
@@ -78,6 +84,49 @@ internal sealed class GameState
     public bool IsOver => Winners is not null;
 
     public static string ZoneKey(string zoneId, string? playerId) => playerId is null ? zoneId : zoneId + "|" + playerId;
+
+    /// <summary>Key prefix of the place "on a piece" (<c>on@c17</c>).</summary>
+    public const string OnPrefix = "on@";
+
+    /// <summary>The most pieces that may be stacked on one another, counting the outermost.</summary>
+    public const int MaxNesting = 8;
+
+    public static string OnKey(string piece) => OnPrefix + piece;
+
+    public static bool IsOnKey(string key) => key.StartsWith(OnPrefix, StringComparison.Ordinal);
+
+    /// <summary>The pieces in a place, bottom to top. A piece's own place is made the first time it is needed.</summary>
+    public List<string> Zone(string key)
+    {
+        if (Zones.TryGetValue(key, out var list)) return list;
+        if (IsOnKey(key) && Components.ContainsKey(key[OnPrefix.Length..])) return Zones[key] = [];
+        throw new KeyNotFoundException($"Unknown place '{key}'.");
+    }
+
+    /// <summary>The piece this piece sits on, or null when it is in an ordinary place.</summary>
+    public string? Holder(string piece) => IsOnKey(Location[piece]) ? Location[piece][OnPrefix.Length..] : null;
+
+    /// <summary>How many pieces deep a piece and everything it carries go (a lone piece is 1).</summary>
+    private int Height(string piece)
+    {
+        var tallest = 0;
+        if (Zones.TryGetValue(OnKey(piece), out var carried))
+            foreach (var child in carried) tallest = Math.Max(tallest, Height(child));
+        return tallest + 1;
+    }
+
+    /// <summary>Throws when putting <paramref name="piece"/> (null for a piece about to be made) in <paramref name="toKey"/> would make a piece carry itself or nest too deep.</summary>
+    private void CheckNesting(string? piece, string toKey)
+    {
+        var ancestors = 0;
+        for (var p = toKey[OnPrefix.Length..]; p is not null; p = Holder(p))
+        {
+            if (p == piece) throw new RuleException("A piece cannot be put on itself or on something it carries.");
+            if (++ancestors > MaxNesting) break;
+        }
+        if (ancestors + (piece is null ? 1 : Height(piece)) > MaxNesting)
+            throw new RuleException($"Pieces can be stacked at most {MaxNesting} deep.");
+    }
 
     /// <summary>SplitMix64, counter based: output n is the mix of <c>seed + n * gamma</c>.</summary>
     public ulong NextUInt64()
@@ -113,17 +162,63 @@ internal sealed class GameState
     /// <summary>Moves a component to the top (or bottom) of a zone.</summary>
     public void Move(string component, string toKey, bool toBottom = false)
     {
+        if (IsOnKey(toKey)) CheckNesting(component, toKey);
         var fromKey = Location[component];
         if (fromKey != toKey)
         {
             ClearVisibility(component);
             Events.Enqueue(new Moved(component, fromKey, toKey));
         }
-        Zones[fromKey].Remove(component);
-        var target = Zones[toKey];
+        Zone(fromKey).Remove(component);
+        var target = Zone(toKey);
         if (toBottom) target.Insert(0, component);
         else target.Add(component);
         Location[component] = toKey;
+    }
+
+    /// <summary>Makes <paramref name="count"/> new pieces of a declared type on top of a place. Each one is a <c>Moved</c> from nowhere.</summary>
+    public void Create(ComponentSetDef type, string toKey, int count)
+    {
+        if (IsOnKey(toKey)) CheckNesting(null, toKey);
+        var made = new List<ComponentDef>(count);
+        for (var i = 0; i < count; i++) made.Add(ComponentLayout.Spawn(type, $"{type.Id}#{++Spawned}", toKey));
+        Components = Components.Concat(made.Select(c => KeyValuePair.Create(c.Id, c))).ToDictionary(kv => kv.Key, kv => kv.Value);
+        ComponentList = [.. ComponentList, .. made];
+        var place = Zone(toKey);
+        foreach (var c in made)
+        {
+            place.Add(c.Id);
+            Location[c.Id] = toKey;
+            Events.Enqueue(new Moved(c.Id, null, toKey));
+        }
+    }
+
+    /// <summary>Removes a piece and everything stacked on it from the game. No <c>Moved</c> event is recorded.</summary>
+    public void Destroy(string piece)
+    {
+        var doomed = new List<string>();
+        Collect(piece);
+        void Collect(string p)
+        {
+            doomed.Add(p);
+            if (Zones.TryGetValue(OnKey(p), out var carried))
+                foreach (var child in carried) Collect(child);
+        }
+
+        Zone(Location[piece]).Remove(piece);
+        var gone = doomed.ToHashSet();
+        foreach (var id in doomed)
+        {
+            Location.Remove(id);
+            Zones.Remove(OnKey(id));
+            Pieces.Remove(id);
+            if (!id.Contains('#')) Removed.Add(id);
+        }
+        Components = Components.Where(kv => !gone.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
+        ComponentList = ComponentList.Where(c => !gone.Contains(c.Id)).ToList();
+        var pending = Events.Where(e => e is not Moved m || !gone.Contains(m.Piece)).ToList();
+        Events.Clear();
+        foreach (var e in pending) Events.Enqueue(e);
     }
 
     public void SetGlobal(string name, object? value)
@@ -197,6 +292,8 @@ internal sealed class GameState
         PlayerById = PlayerById,
         Components = Components,
         ComponentList = ComponentList,
+        Spawned = Spawned,
+        Removed = [.. Removed],
         Pieces = Pieces.ToDictionary(kv => kv.Key, kv => kv.Value.Clone()),
         Phase = Phase,
         Stack = [.. Stack],

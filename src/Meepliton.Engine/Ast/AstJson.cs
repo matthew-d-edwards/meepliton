@@ -10,12 +10,12 @@ internal sealed class AstReader(DiagnosticBag bag)
     internal static readonly HashSet<string> BinaryOperators =
         ["+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "&&", "||"];
 
-    /// <summary>Reads an expression slot: a JSON string is source text, anything else is AST.</summary>
-    public Expr? ReadExprSlot(JsonElement el, string path, out Slot slot)
+    /// <summary>Reads an expression slot: a JSON string is source text, anything else is AST. Only the part looks are lambdas.</summary>
+    public Expr? ReadExprSlot(JsonElement el, string path, out Slot slot, bool allowLambda = false)
     {
         slot = new Slot(path, el.ValueKind == JsonValueKind.String ? el.GetString() : null);
         var before = bag.Items.Count;
-        var expr = ReadExpr(el, path, 0, allowLambda: false);
+        var expr = ReadExpr(el, path, 0, allowLambda);
         return HasNewErrors(before) ? null : expr;
     }
 

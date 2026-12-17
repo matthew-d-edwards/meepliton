@@ -49,6 +49,10 @@ internal static class ComponentLayout
         return list;
     }
 
+    /// <summary>A piece made during play from a piece type (a set with no product): its fixed properties and starting values.</summary>
+    public static ComponentDef Spawn(ComponentSetDef type, string id, string startZone) =>
+        new(id, type.Id, startZone, type.Props.ToDictionary(p => p.Key, p => p.Value), type.State.ToDictionary(s => s.Key, s => s.Initial));
+
     private static void Expand(ComponentSetDef set, string? owner, List<ComponentDef> into, string startZone, int firstNumber = 1)
     {
         var state = new Dictionary<string, object?>();
@@ -59,7 +63,7 @@ internal static class ComponentLayout
             for (var c = 0; c < set.Count; c++)
             {
                 var number = firstNumber + into.Count;
-                into.Add(new ComponentDef("c" + number, startZone, combo, state));
+                into.Add(new ComponentDef("c" + number, set.Id, startZone, combo, state));
             }
         }
     }

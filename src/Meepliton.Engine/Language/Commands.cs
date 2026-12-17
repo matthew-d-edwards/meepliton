@@ -21,7 +21,7 @@ internal static class Commands
                 [E("from"), E("to"), E("n")],
                 (it, a) =>
                 {
-                    var from = it.State.Zones[Zone(it, a[0], "moveTop").Key];
+                    var from = it.State.Zone(Zone(it, a[0], "moveTop").Key);
                     var to = Zone(it, a[1], "moveTop").Key;
                     var n = a[2] as long? ?? throw new RuleException("moveTop() needs a number of components.");
                     var moves = (int)Math.Clamp(Math.Min(n, from.Count), 0, int.MaxValue);
@@ -35,7 +35,7 @@ internal static class Commands
                     var from = Zone(it, a[0], "moveAll").Key;
                     var to = Zone(it, a[1], "moveAll").Key;
                     if (from == to) return;
-                    var moving = it.State.Zones[from].ToArray();
+                    var moving = it.State.Zone(from).ToArray();
                     it.Charge(moving.Length);
                     foreach (var c in moving) it.State.Move(c, to);
                 }),
@@ -62,10 +62,28 @@ internal static class Commands
             new("unhide", components, "Remove reveal and hide from a piece, so its place decides who sees it again.",
                 [E("piece")],
                 (it, a) => it.State.ClearVisibility(Component(it, a[0], "unhide"))),
+            new("create", components, "Make n new pieces (default 1) of a declared piece type on top of a place. A type with count 0 exists only to be made this way.",
+                [E("type"), E("place"), new ParamSpec("n", Optional: true)],
+                (it, a) =>
+                {
+                    var type = a[0] is string id ? it.Model.ComponentSets.FirstOrDefault(s => s.Id == id) : null;
+                    if (type is null) throw new RuleException($"create(): there is no piece type '{Values.Str(a[0])}'.");
+                    if (type.PerPlayer || type.Product.Count > 0)
+                        throw new RuleException($"create(): '{type.Id}' cannot be made during play; use a piece type with no product and no perPlayer.");
+                    var place = Zone(it, a[1], "create").Key;
+                    var n = a.Length > 2 ? a[2] as long? ?? throw new RuleException("create() needs a number of pieces.") : 1;
+                    if (n < 0) throw new RuleException("create() cannot make a negative number of pieces.");
+                    if (it.State.Components.Count + n > it.Limits.MaxComponents)
+                        throw new RuleException($"Rule limit exceeded: a game can hold at most {it.Limits.MaxComponents:N0} pieces.");
+                    it.Charge((int)n);
+                    it.State.Create(type, place, (int)n);
+                }),
+            new("destroy", components, "Remove a piece, and everything stacked on it, from the game. No moved event is fired.", [E("piece")],
+                (it, a) => it.State.Destroy(Component(it, a[0], "destroy"))),
             new("shuffle", components, "Shuffle a zone using the game's seeded random generator.", [E("zone")],
                 (it, a) =>
                 {
-                    var cards = it.State.Zones[Zone(it, a[0], "shuffle").Key];
+                    var cards = it.State.Zone(Zone(it, a[0], "shuffle").Key);
                     it.Charge(cards.Count);
                     it.State.Shuffle(cards);
                 }),

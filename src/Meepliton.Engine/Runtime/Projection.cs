@@ -165,7 +165,7 @@ internal static class Projection
         void WriteCards(Utf8JsonWriter writer, string name, string visibility, string? owner, List<string> cards)
         {
             var placeOpen = visibility is "public" or "top" || (visibility == "owner" && owner == viewer);
-            var shown = new List<string>();
+            var shown = new List<(string Id, bool Open)>();
             for (var i = 0; i < cards.Count; i++)
             {
                 var info = state.Pieces.GetValueOrDefault(cards[i]);
@@ -177,7 +177,7 @@ internal static class Projection
                     "owner" => owner == viewer,
                     _ => false,
                 };
-                if (byPlace || info?.Reveal.Contains(viewer) == true) shown.Add(cards[i]);
+                if (byPlace || info?.Reveal.Contains(viewer) == true) shown.Add((cards[i], byPlace));
             }
             if (!placeOpen && shown.Count == 0)
             {
@@ -185,11 +185,13 @@ internal static class Projection
                 return;
             }
             writer.WriteStartArray(name);
-            foreach (var id in shown) WriteCard(writer, id);
+            foreach (var (id, open) in shown) WriteCard(writer, id, open);
             writer.WriteEndArray();
         }
 
-        void WriteCard(Utf8JsonWriter writer, string id)
+        // `open` says the place showed this piece by its own rule (not only because it was revealed); what lies on a piece
+        // follows its outermost place, so an open place shows the pieces on its pieces too (unless they are hidden).
+        void WriteCard(Utf8JsonWriter writer, string id, bool open)
         {
             var look = appearance.Of(id);
             var piece = state.Components[id];
@@ -213,6 +215,29 @@ internal static class Projection
                 Normalizer.WriteValue(writer, state.PieceValue(id, k));
             }
             writer.WriteEndObject();
+            if (look.Parts is not null)
+            {
+                writer.WriteStartArray("parts");
+                foreach (var part in look.Parts)
+                {
+                    writer.WriteStartObject();
+                    writer.WritePropertyName("value");
+                    Normalizer.WriteValue(writer, part.Value);
+                    writer.WriteString("label", part.Label);
+                    if (part.Image is null) writer.WriteNull("image"); else writer.WriteString("image", part.Image);
+                    writer.WriteEndObject();
+                }
+                writer.WriteEndArray();
+            }
+            var carried = state.Zones.GetValueOrDefault(GameState.OnKey(id))?
+                .Where(c => state.Pieces.GetValueOrDefault(c)?.Hidden != true && (open || state.Pieces.GetValueOrDefault(c)?.Reveal.Contains(viewer) == true))
+                .ToList();
+            if (carried is { Count: > 0 })
+            {
+                writer.WriteStartArray("on");
+                foreach (var c in carried) WriteCard(writer, c, open);
+                writer.WriteEndArray();
+            }
             writer.WriteEndObject();
         }
 

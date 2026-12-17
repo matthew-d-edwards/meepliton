@@ -183,10 +183,13 @@ public class FlowValidationTests
         using var catalog = GameEngine.Catalog();
         var root = catalog.RootElement;
         var functions = root.GetProperty("functions").EnumerateArray().ToList();
-        string[] names = ["pathCost", "spread", "reachable", "longestTrail", "seatColor", "setAt", "sumOf", "linksAt", "step"];
+        string[] names = ["pathCost", "spread", "reachable", "longestTrail", "seatColor", "setAt", "sumOf", "linksAt", "step", "on", "holder", "intersect", "union", "countWhere"];
         foreach (var n in names) Assert.Contains(functions, f => f.GetProperty("name").GetString() == n);
         var categories = functions.Select(f => f.GetProperty("category").GetString()).Distinct().ToList();
         Assert.Contains("Boards", categories);
+        var commandNames = root.GetProperty("commands").EnumerateArray().Select(c => c.GetProperty("name").GetString()).ToList();
+        Assert.Contains("create", commandNames);
+        Assert.Contains("destroy", commandNames);
         Assert.Contains("Flow", root.GetProperty("commands").EnumerateArray().Select(c => c.GetProperty("category").GetString()));
         var events = root.GetProperty("events").EnumerateArray().Select(e => e.GetProperty("on").GetString()).ToList();
         Assert.Contains("moved", events);

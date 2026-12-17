@@ -170,12 +170,53 @@ internal static class TestGames
         "result": { "score": "player.pts * 10 + player.seat" }
         """;
 
+    /// <summary>
+    /// A race with no turns: two cards face up, whoever first names the one symbol they share takes the left card and the next card
+    /// replaces it. Whoever loses the race fails the action's own requirement (the pair has changed under them).
+    /// </summary>
+    public const string SymbolRace = """
+        "components": [
+          { "id": "cardA", "zone": "deck", "props": { "symbols": ["sun", "key", "leaf"] } },
+          { "id": "cardB", "zone": "deck", "props": { "symbols": ["sun", "owl", "fish"] } },
+          { "id": "cardC", "zone": "deck", "props": { "symbols": ["owl", "star", "leaf"] } } ],
+        "zones": [ { "id": "deck", "scope": "shared", "visibility": "hidden" },
+                   { "id": "left", "scope": "shared", "visibility": "public" },
+                   { "id": "right", "scope": "shared", "visibility": "public" },
+                   { "id": "won", "scope": "player", "visibility": "public" } ],
+        "setup": "move(first(deck), left); move(first(deck), right);",
+        "phases": [ { "id": "spot", "active": "all", "actions": ["claim"] } ],
+        "actions": [ { "id": "claim", "label": "Spot it", "params": [ { "name": "symbol", "from": "[\"sun\", \"key\", \"leaf\", \"owl\", \"fish\", \"star\"]" } ],
+          "require": [ { "when": "count(left) > 0 and first(intersect(top(left).symbols, top(right).symbols)) == symbol", "message": "Not the shared symbol." } ],
+          "effect": "move(top(left), me.won); if (count(deck) > 0) { move(top(deck), left); }" } ],
+        "rules": [ { "id": "done", "on": "always", "if": "isEmpty(left)", "do": "endGame([maxBy(players, p => count(p.won))]);" } ],
+        "view": { "card": { "parts": "card.symbols", "partLabel": "s => s", "partImage": "s => s" } }
+        """;
+
+    /// <summary>Pieces on pieces: nine units that can be stacked, a piece type only <c>create</c> makes, and a hidden zone.</summary>
+    public const string Structure = """
+        "components": [ { "id": "unit", "zone": "pool", "count": 9 },
+                        { "id": "flag", "zone": "pool", "count": 0, "state": { "hits": 0 } } ],
+        "zones": [ { "id": "pool", "scope": "shared", "visibility": "public" },
+                   { "id": "camp", "scope": "shared", "visibility": "public" },
+                   { "id": "vault", "scope": "shared", "visibility": "hidden" } ],
+        "vars": [ { "id": "made", "initial": 0 }, { "id": "r", "initial": null } ],
+        "rules": [ { "id": "count", "on": "moved", "if": "from == null", "do": "made += 1;" } ],
+        "phases": [ { "id": "main", "actions": ["finish"] } ],
+        "actions": [ { "id": "finish", "effect": "endGame([me]);" } ]
+        """;
+
+    /// <summary>The structure game with a setup script, in which a piece id such as <c>c3</c> may be written bare (it is quoted here).</summary>
+    public static string StructureWith(string setup) =>
+        Structure + ", \"setup\": " + System.Text.Json.JsonSerializer.Serialize(
+            System.Text.RegularExpressions.Regex.Replace(setup, "(?<![\\w\"#])c(\\d+)(?![\\w\"])", "\"c$1\""));
+
     /// <summary>Definitions that random play can finish, with a sensible player count each.</summary>
     public static readonly IReadOnlyList<(string Name, string Sections, int Players)> Finishable =
     [
         ("race", Race, 2), ("sealed-bid", SealedBid, 3), ("sealed-bid-reversed", SealedBidReversed, 3), ("skip", Skip, 2),
         ("window", Window, 2), ("chain", Chain, 2), ("elimination", Elimination, 3), ("vars", Vars, 2), ("peek", PeekGame, 2),
         ("tiles", Tiles, 2), ("route", Route, 2), ("race2", Race2, 3), ("scored", Scored, 3),
+        ("symbol-race", SymbolRace, 2), ("structure", Structure, 2),
     ];
 
     public static JsonObject Definition(string sections) => WithSections(sections);

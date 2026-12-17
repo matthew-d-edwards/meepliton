@@ -236,7 +236,8 @@ internal static class Normalizer
 
             w.WriteStartObject("view");
             WriteLooks(w, "card", [("label", m.View.CardLabel), ("color", m.View.CardColor), ("image", m.View.CardImage),
-                ("outline", m.View.CardOutline), ("aspect", m.View.CardAspect), ("rotation", m.View.CardRotation), ("shape", m.View.CardShape)]);
+                ("outline", m.View.CardOutline), ("aspect", m.View.CardAspect), ("rotation", m.View.CardRotation), ("shape", m.View.CardShape),
+                ("parts", m.View.CardParts), ("partLabel", m.View.CardPartLabel), ("partImage", m.View.CardPartImage)]);
             WriteLooks(w, "link", [("color", m.View.LinkColor), ("label", m.View.LinkLabel)]);
             if (m.View.Status is not null) { w.WritePropertyName("status"); AstWriter.WriteExpr(w, m.View.Status.Node); }
             w.WriteEndObject();

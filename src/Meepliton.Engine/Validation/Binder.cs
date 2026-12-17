@@ -248,6 +248,18 @@ internal sealed class Binder
                 ctx.Scopes[0][names] = LocalKind.Parameter;
                 CheckExpr(e.Node, ctx);
             }
+        foreach (var e in _model.View.PartLambdas)
+        {
+            if (e.Node is not LambdaExpr lambda)
+            {
+                _bag.Error(e.Slot, e.Node, "A part look is a lambda written like s => expression.");
+                continue;
+            }
+            var ctx = new RuleContext { Slot = e.Slot, AllowRandom = false };
+            ctx.Scopes[0]["card"] = LocalKind.Parameter;
+            ctx.Scopes[0][lambda.Param] = LocalKind.Parameter;
+            CheckExpr(lambda.Body, ctx);
+        }
         if (_model.View.Status is { } status)
             CheckExpr(status.Node, new RuleContext { Slot = status.Slot, AllowRandom = false });
     }
@@ -391,6 +403,10 @@ internal sealed class Binder
             if (arg is LambdaExpr) _bag.Error(ctx.Slot, arg, "Commands do not take lambdas (x => ...).");
             else CheckExpr(arg, ctx);
         }
+        if (d.Fn == "create" && d.Args is [LiteralExpr { Value: string typeId }, ..] && _model.ComponentSets.FirstOrDefault(s => s.Id == typeId) is not { } type)
+            _bag.Error(ctx.Slot, d, $"create(): there is no piece type '{typeId}'.");
+        else if (d.Fn == "create" && d.Args is [LiteralExpr { Value: string madeId }, ..] && _model.ComponentSets.First(s => s.Id == madeId) is { PerPlayer: true } or { Product.Count: > 0 })
+            _bag.Error(ctx.Slot, d, $"create(): '{madeId}' cannot be made during play; use a piece type with no product and no perPlayer.");
         if (d.Fn is "goto" or "enter" && d.Args is [LiteralExpr { Value: string id }] && !_model.PhaseById.ContainsKey(id))
             _bag.Error(ctx.Slot, d, $"{d.Fn}(): there is no phase '{id}'.");
     }

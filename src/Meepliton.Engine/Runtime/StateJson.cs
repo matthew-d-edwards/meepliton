@@ -104,6 +104,14 @@ internal static class StateJson
                 foreach (var id in s.Zones[key]) w.WriteStringValue(id);
                 w.WriteEndArray();
             }
+            foreach (var c in s.ComponentList)
+            {
+                var key = GameState.OnKey(c.Id);
+                if (!s.Zones.TryGetValue(key, out var carried) || carried.Count == 0) continue;
+                w.WriteStartArray(key);
+                foreach (var id in carried) w.WriteStringValue(id);
+                w.WriteEndArray();
+            }
             w.WriteEndObject();
 
             w.WriteStartObject("vars");
@@ -154,6 +162,25 @@ internal static class StateJson
                 w.WriteEndObject();
             }
             w.WriteEndObject();
+
+            if (s.Spawned > 0 || s.Removed.Count > 0)
+            {
+                w.WriteStartObject("supply");
+                w.WriteNumber("spawned", s.Spawned);
+                w.WriteStartArray("created");
+                foreach (var c in s.ComponentList.Where(c => c.Id.Contains('#')))
+                {
+                    w.WriteStartObject();
+                    w.WriteString("id", c.Id);
+                    w.WriteString("type", c.Set);
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
+                w.WriteStartArray("destroyed");
+                foreach (var id in s.Removed) w.WriteStringValue(id);
+                w.WriteEndArray();
+                w.WriteEndObject();
+            }
 
             w.WriteStartObject("submissions");
             foreach (var p in s.Players)
@@ -232,20 +259,31 @@ internal static class StateJson
             state.Turn = Prop(root, "turn").GetInt64();
             foreach (var line in Prop(root, "log").EnumerateArray()) state.Log.Add(line.GetString()!);
 
+            if (root.TryGetProperty("supply", out var supply)) ReadSupply(model, state, supply);
+
             var zones = Prop(root, "zones");
-            foreach (var key in state.Zones.Keys.ToArray())
+            var keys = state.Zones.Keys.Concat(zones.EnumerateObject().Select(z => z.Name).Where(GameState.IsOnKey)).ToArray();
+            foreach (var key in keys)
             {
                 if (!zones.TryGetProperty(key, out var list)) continue;
+                if (GameState.IsOnKey(key) && !state.Components.ContainsKey(key[GameState.OnPrefix.Length..]))
+                    throw new ArgumentException($"Unknown place '{key}'.");
                 foreach (var id in list.EnumerateArray())
                 {
                     var c = id.GetString()!;
                     if (!state.Components.ContainsKey(c)) throw new ArgumentException($"Unknown component '{c}'.");
-                    state.Zones[key].Add(c);
+                    state.Zone(key).Add(c);
                     state.Location[c] = key;
                 }
             }
             if (state.Location.Count != state.Components.Count)
                 throw new ArgumentException("Every component must be in exactly one zone.");
+            foreach (var piece in state.Location.Keys)
+            {
+                var depth = 1;
+                for (var holder = state.Holder(piece); holder is not null; holder = state.Holder(holder))
+                    if (++depth > GameState.MaxNesting || holder == piece) throw new ArgumentException("Pieces are stacked in a loop or too deep.");
+            }
 
             var vars = Prop(root, "vars");
             var globals = Prop(vars, "g");
@@ -299,6 +337,26 @@ internal static class StateJson
         {
             throw new ArgumentException("The game state is malformed: " + e.Message, e);
         }
+    }
+
+    /// <summary>Re-creates the pieces that <c>create</c> made and drops those that <c>destroy</c> removed.</summary>
+    private static void ReadSupply(GameModel model, GameState state, JsonElement supply)
+    {
+        state.Spawned = Prop(supply, "spawned").GetInt64();
+        var removed = OptionalStrings(supply, "destroyed").ToList();
+        var made = new List<ComponentDef>();
+        foreach (var entry in Prop(supply, "created").EnumerateArray())
+        {
+            var type = model.ComponentSets.FirstOrDefault(s => s.Id == Prop(entry, "type").GetString())
+                ?? throw new ArgumentException("A created piece has an unknown type.");
+            made.Add(ComponentLayout.Spawn(type, Prop(entry, "id").GetString()!, ""));
+        }
+        var gone = removed.ToHashSet();
+        if (gone.Any(id => !state.Components.ContainsKey(id))) throw new ArgumentException("Unknown component in the destroyed list.");
+        var list = state.ComponentList.Where(c => !gone.Contains(c.Id)).Concat(made).ToList();
+        state.ComponentList = list;
+        state.Components = list.ToDictionary(c => c.Id);
+        state.Removed.AddRange(removed);
     }
 
     private static IEnumerable<string> OptionalStrings(JsonElement e, string name) =>

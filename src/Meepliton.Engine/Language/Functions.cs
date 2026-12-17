@@ -56,10 +56,7 @@ internal static partial class Functions
                 {
                     var l = it.AsList(a[0]);
                     it.Charge(l.Count);
-                    var result = new List<object?>();
-                    foreach (var x in l)
-                        if (!result.Any(y => Values.Equal(x, y))) result.Add(x);
-                    return result;
+                    return Distinct(l);
                 }),
             new("take", lists, "The first n items.", [E("list"), E("n")],
                 (it, a, _) => it.AsList(a[0]).Take((int)Math.Clamp(Num(a[1], "take"), 0, int.MaxValue)).ToList()),
@@ -96,6 +93,20 @@ internal static partial class Functions
                     l[(int)i] = a[2];
                     return l;
                 }),
+            new("intersect", lists, "The values both lists hold, without repeats, in the order of the first list.", [E("a"), E("b")],
+                (it, a, _) =>
+                {
+                    List<object?> x = it.AsList(a[0]), y = it.AsList(a[1]);
+                    it.Charge(x.Count * Math.Max(y.Count, 1));
+                    return Distinct(x.Where(v => y.Any(w => Values.Equal(v, w))));
+                }),
+            new("union", lists, "The values either list holds, without repeats: the first list's, then the second's new ones.", [E("a"), E("b")],
+                (it, a, _) =>
+                {
+                    List<object?> x = it.AsList(a[0]), y = it.AsList(a[1]);
+                    it.Charge(x.Count + y.Count);
+                    return Distinct(x.Concat(y));
+                }),
             new("repeat", lists, "A list holding the value n times (at most 1000).", [E("value"), E("n")],
                 (it, a, _) =>
                 {
@@ -120,6 +131,8 @@ internal static partial class Functions
                 (it, a, s) => Loop(it, a, s).Where(x => Test(it.CallLambda(Lambda(a[1]), s, x), "filter")).ToList()),
             new("map", queries, "A new list with the expression applied to each item.", [E("list"), L("value")],
                 (it, a, s) => Loop(it, a, s).Select(x => it.CallLambda(Lambda(a[1]), s, x)).ToList()),
+            new("countWhere", queries, "How many items the test is true for.", [E("list"), L("where")],
+                (it, a, s) => (long)Loop(it, a, s).Count(x => Test(it.CallLambda(Lambda(a[1]), s, x), "countWhere"))),
             new("any", queries, "True when the test is true for at least one item.", [E("list"), L("where")],
                 (it, a, s) => Loop(it, a, s).Any(x => Test(it.CallLambda(Lambda(a[1]), s, x), "any"))),
             new("all", queries, "True when the test is true for every item.", [E("list"), L("where")],
@@ -152,6 +165,14 @@ internal static partial class Functions
                 (it, a, _) => it.AsList(a[0]).LastOrDefault()),
             new("bottom", zones, "The bottom card of a zone, or nothing when empty.", [E("zone")],
                 (it, a, _) => it.AsList(a[0]).FirstOrDefault()),
+            new("on", zones, "The place on top of a piece. Pieces moved there are carried along whenever the piece moves.", [E("piece")],
+                (it, a, _) => a[0] is string id && it.State.Components.ContainsKey(id)
+                    ? new ZoneRef(GameState.OnKey(id))
+                    : throw new RuleException($"on() needs a piece, not {Values.TypeName(a[0])}.")),
+            new("holder", zones, "The piece a piece sits on, or nothing when it is in an ordinary place.", [E("piece")],
+                (it, a, _) => a[0] is string id && it.State.Location.ContainsKey(id)
+                    ? it.State.Holder(id)
+                    : throw new RuleException($"holder() needs a piece, not {Values.TypeName(a[0])}.")),
             new("zoneOf", zones, "The id of the zone a component is in.", [E("component")],
                 (it, a, _) => SplitKey(Location(it, a[0], "zoneOf")).Zone),
             new("owner", zones, "The player whose zone a component is in, or nothing for a shared zone.", [E("component")],
@@ -239,6 +260,14 @@ internal static partial class Functions
             }
         }
         return best;
+    }
+
+    private static List<object?> Distinct(IEnumerable<object?> items)
+    {
+        var result = new List<object?>();
+        foreach (var x in items)
+            if (!result.Any(y => Values.Equal(x, y))) result.Add(x);
+        return result;
     }
 
     private static string Location(Interpreter it, object? component, string fn) =>

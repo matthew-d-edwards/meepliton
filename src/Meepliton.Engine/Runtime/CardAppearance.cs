@@ -6,7 +6,11 @@ namespace Meepliton.Engine;
 /// <param name="Image">An asset id, or null for no image.</param>
 /// <param name="Aspect">Width divided by height, times 100.</param>
 /// <param name="Rotation">Quarter turns clockwise, 0-3.</param>
-internal sealed record Look(string Label, string Color, string? Image, string Outline, int Aspect, int Rotation);
+/// <param name="Parts">What the face is made of (14.4), or null for a face that is one picture or label.</param>
+internal sealed record Look(string Label, string Color, string? Image, string Outline, int Aspect, int Rotation, IReadOnlyList<Part>? Parts);
+
+/// <summary>One part of a piece face: the value a player picks, and how it is shown.</summary>
+internal sealed record Part(object? Value, string Label, string? Image);
 
 /// <summary>Evaluates the <c>view.card</c> and <c>view.link</c> expressions for one viewer, caching per component.</summary>
 internal sealed partial class CardAppearance
@@ -23,6 +27,9 @@ internal sealed partial class CardAppearance
 
     [GeneratedRegex("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")]
     private static partial Regex HexColor();
+
+    /// <summary>Most parts shown on one face.</summary>
+    public const int MaxParts = 100;
 
     private readonly GameModel _model;
     private readonly GameState _state;
@@ -49,8 +56,35 @@ internal sealed partial class CardAppearance
         var look = new Look(
             Evaluate(view.CardLabel, "card", componentId) is { } label ? Values.Str(label) : DefaultLabel(componentId),
             ColorOf(Evaluate(view.CardColor, "card", componentId)) ?? "plain",
-            image, outline, aspect, rotation);
+            image, outline, aspect, rotation, PartsOf(componentId));
         return _cache[componentId] = look;
+    }
+
+    /// <summary>The parts of a face: the <c>parts</c> list, each with its <c>partLabel</c> and <c>partImage</c> (at most <see cref="MaxParts"/>).</summary>
+    private List<Part>? PartsOf(string componentId)
+    {
+        if (Evaluate(_model.View.CardParts, "card", componentId) is not List<object?> values || values.Count == 0) return null;
+        return values.Take(MaxParts).Select(v => new Part(
+            v,
+            EvaluatePart(_model.View.CardPartLabel, componentId, v) is { } label ? Values.Str(label) : Values.Str(v),
+            EvaluatePart(_model.View.CardPartImage, componentId, v) is string name && _model.AssetIdByName.TryGetValue(name, out var id) ? id : null)).ToList();
+    }
+
+    /// <summary>Runs a part lambda such as <c>s =&gt; s</c> with <c>card</c> bound as well.</summary>
+    private object? EvaluatePart(CompiledExpr? lambda, string componentId, object? part)
+    {
+        if (lambda?.Node is not LambdaExpr l) return null;
+        try
+        {
+            var scope = new Scope(null);
+            scope.Declare("card", componentId);
+            scope.Declare(l.Param, part);
+            return _evaluator.Evaluate(l.Body, scope);
+        }
+        catch (RuleException)
+        {
+            return null;
+        }
     }
 
     /// <summary>The drawn colour and label of a link, from <c>view.link</c> (the link's own label when none is given).</summary>

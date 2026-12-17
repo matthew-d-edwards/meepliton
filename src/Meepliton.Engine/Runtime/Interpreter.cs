@@ -261,7 +261,8 @@ internal sealed class Interpreter : IRuleEvaluator
 
     /// <summary>
     /// Space and link properties: <c>id</c>, <c>label</c>, <c>kind</c>, then the declared props. An ordinary zone answers
-    /// <c>id</c>, <c>label</c> and <c>kind</c> ("zone") too, so a rule can ask what kind of place a piece moved to.
+    /// <c>id</c>, <c>label</c> and <c>kind</c> ("zone") too, and the place on a piece answers its piece's id with kind "piece",
+    /// so a rule can ask what kind of place a piece moved to.
     /// </summary>
     private bool PlaceProperty(object target, string prop, out object? value)
     {
@@ -270,7 +271,9 @@ internal sealed class Interpreter : IRuleEvaluator
         string id, kind;
         string? label;
         IReadOnlyDictionary<string, object?>? props = null;
-        if (Model.PlaceByKey.TryGetValue(key, out var place))
+        if (GameState.IsOnKey(key))
+            (id, label, kind) = (key[GameState.OnPrefix.Length..], null, "piece");
+        else if (Model.PlaceByKey.TryGetValue(key, out var place))
         {
             (id, label, kind, props) = place.Space is { } s
                 ? (s.Id, s.Label, "space", s.Props)
@@ -397,6 +400,9 @@ internal sealed class Interpreter : IRuleEvaluator
         }
         throw new RuleException($"Unknown function '{call.Fn}'.");
     }
+
+    /// <summary>The limits this action runs under.</summary>
+    public EngineLimits Limits => _budget.Limits;
 
     /// <summary>Charges extra steps for built-ins that loop over a list.</summary>
     public void Charge(int units) => _budget.Tick(units);

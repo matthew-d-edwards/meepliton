@@ -95,7 +95,7 @@ internal static class Values
 
     private static List<object?> Pieces(GameState state, string key)
     {
-        var ids = state.Zones[key];
+        var ids = state.Zone(key);
         var list = new List<object?>(ids.Count);
         foreach (var id in ids) list.Add(id);
         return list;

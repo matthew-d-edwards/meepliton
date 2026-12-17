@@ -3,8 +3,8 @@ namespace Meepliton.Engine;
 /// <summary>Something that happened while rules ran. Triggered rules react to these, in the order they happened.</summary>
 internal abstract record GameEvent;
 
-/// <summary>A piece changed place (<c>from</c> and <c>to</c> are zone keys).</summary>
-internal sealed record Moved(string Piece, string From, string To) : GameEvent;
+/// <summary>A piece changed place (<c>from</c> and <c>to</c> are zone keys; <c>from</c> is null for a piece that was just created).</summary>
+internal sealed record Moved(string Piece, string? From, string To) : GameEvent;
 
 /// <summary>A stored variable changed value. <c>Player</c> is set for player variables.</summary>
 internal sealed record Changed(string Var, string? Player, object? Old, object? New) : GameEvent;

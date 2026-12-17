@@ -18,11 +18,12 @@ internal sealed record ComponentSetDef(
     IReadOnlyList<(string Key, object? Initial)> State);
 
 /// <summary>One component instance (<c>c1</c>, <c>c2</c>, ...). A pure function of the definition and the players.</summary>
+/// <param name="Set">The id of the component set (the piece type) it was made from.</param>
 /// <param name="StartZone">The zone key it starts in.</param>
 /// <param name="Props">Fixed properties (including <c>owner</c> for per-player pieces). Never change.</param>
 /// <param name="StateDefaults">Changeable values and their starting values, in declared order.</param>
 internal sealed record ComponentDef(
-    string Id, string StartZone, IReadOnlyDictionary<string, object?> Props, IReadOnlyDictionary<string, object?> StateDefaults);
+    string Id, string Set, string StartZone, IReadOnlyDictionary<string, object?> Props, IReadOnlyDictionary<string, object?> StateDefaults);
 
 /// <summary>A named uploaded image (the id is the platform's asset id).</summary>
 internal sealed record AssetDef(string Name, string Id);
@@ -74,12 +75,16 @@ internal sealed record ActionDef(
 internal sealed record ViewDef(
     CompiledExpr? CardLabel, CompiledExpr? CardColor, CompiledExpr? CardImage, CompiledExpr? CardOutline,
     CompiledExpr? CardAspect, CompiledExpr? CardRotation, CompiledExpr? CardShape,
+    CompiledExpr? CardParts, CompiledExpr? CardPartLabel, CompiledExpr? CardPartImage,
     CompiledExpr? LinkColor, CompiledExpr? LinkLabel, CompiledExpr? Status)
 {
-    public static ViewDef Empty { get; } = new(null, null, null, null, null, null, null, null, null, null);
+    public static ViewDef Empty { get; } = new(null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     public IEnumerable<CompiledExpr> CardExprs =>
-        new[] { CardLabel, CardColor, CardImage, CardOutline, CardAspect, CardRotation, CardShape }.OfType<CompiledExpr>();
+        new[] { CardLabel, CardColor, CardImage, CardOutline, CardAspect, CardRotation, CardShape, CardParts }.OfType<CompiledExpr>();
+
+    /// <summary>The <c>partLabel</c> and <c>partImage</c> lambdas (<c>s =&gt; ...</c>), which see <c>card</c> and their own parameter.</summary>
+    public IEnumerable<CompiledExpr> PartLambdas => new[] { CardPartLabel, CardPartImage }.OfType<CompiledExpr>();
 
     public IEnumerable<CompiledExpr> LinkExprs => new[] { LinkColor, LinkLabel }.OfType<CompiledExpr>();
 }

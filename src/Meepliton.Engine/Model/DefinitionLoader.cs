@@ -223,15 +223,15 @@ internal sealed partial class DefinitionLoader
         return id;
     }
 
-    private CompiledExpr? LoadExpr(JsonElement el, string path)
+    private CompiledExpr? LoadExpr(JsonElement el, string path, bool allowLambda = false)
     {
-        var node = _ast.ReadExprSlot(el, path, out var slot);
+        var node = _ast.ReadExprSlot(el, path, out var slot, allowLambda);
         return node is null ? null : new CompiledExpr(node, slot);
     }
 
-    private CompiledExpr? LoadExprProp(JsonElement el, string prop, string path, bool required)
+    private CompiledExpr? LoadExprProp(JsonElement el, string prop, string path, bool required, bool allowLambda = false)
     {
-        if (el.TryGetProperty(prop, out var v) && v.ValueKind != JsonValueKind.Null) return LoadExpr(v, Join(path, prop));
+        if (el.TryGetProperty(prop, out var v) && v.ValueKind != JsonValueKind.Null) return LoadExpr(v, Join(path, prop), allowLambda);
         if (required) _bag.Error(Join(path, prop), $"'{prop}' is required.");
         return null;
     }
@@ -275,7 +275,7 @@ internal sealed partial class DefinitionLoader
             var id = Id(el, path, seen, forExpressions: false);
             var zone = ReqString(el, "zone", path);
             var count = Int(el, "count", path, 1) ?? 1;
-            if (count < 1) _bag.Error(Join(path, "count"), "'count' must be at least 1.");
+            if (count < 0) _bag.Error(Join(path, "count"), "'count' cannot be negative (0 declares a piece type that only create() makes).");
 
             var product = new List<(string, IReadOnlyList<object?>)>();
             if (el.TryGetProperty("product", out var p) && p.ValueKind != JsonValueKind.Null)
@@ -302,7 +302,7 @@ internal sealed partial class DefinitionLoader
                     {
                         if (product.Any(x => x.Item1 == prop.Name))
                             _bag.Error(Join(path, "props." + prop.Name), $"'{prop.Name}' is also a product key.");
-                        props.Add((prop.Name, Scalar(prop.Value, Join(path, "props." + prop.Name), allowBool: true)));
+                        props.Add((prop.Name, PropValue(prop.Value, Join(path, "props." + prop.Name))));
                     }
             }
             var perPlayer = OptBool(el, "perPlayer", path, false);
@@ -336,6 +336,15 @@ internal sealed partial class DefinitionLoader
         if (total > _limits.MaxComponents)
             _bag.Error("components", $"The game has more than {_limits.MaxComponents} component instances.");
         return sets;
+    }
+
+    /// <summary>A fixed property: a scalar, or a flat list of scalars (such as the symbols on a card).</summary>
+    private object? PropValue(JsonElement v, string path)
+    {
+        if (v.ValueKind != JsonValueKind.Array) return Scalar(v, path, allowBool: true);
+        var list = new List<object?>();
+        foreach (var item in v.EnumerateArray()) list.Add(Scalar(item, path, allowBool: true));
+        return list;
     }
 
     private object? Scalar(JsonElement v, string path, bool allowBool)
@@ -499,18 +508,19 @@ internal sealed partial class DefinitionLoader
             return ViewDef.Empty;
         }
         WarnUnknown(v, "view", "card", "link", "status");
-        CompiledExpr? Look(string group, string key) =>
+        CompiledExpr? Look(string group, string key, bool lambda = false) =>
             v.TryGetProperty(group, out var g) && g.ValueKind == JsonValueKind.Object
-                ? LoadExprProp(g, key, "view." + group, required: false)
+                ? LoadExprProp(g, key, "view." + group, required: false, allowLambda: lambda)
                 : null;
 
         if (v.TryGetProperty("card", out var c) && c.ValueKind == JsonValueKind.Object)
-            WarnUnknown(c, "view.card", "label", "color", "image", "outline", "aspect", "rotation", "shape");
+            WarnUnknown(c, "view.card", "label", "color", "image", "outline", "aspect", "rotation", "shape", "parts", "partLabel", "partImage");
         if (v.TryGetProperty("link", out var l) && l.ValueKind == JsonValueKind.Object)
             WarnUnknown(l, "view.link", "color", "label");
         return new ViewDef(
             Look("card", "label"), Look("card", "color"), Look("card", "image"), Look("card", "outline"),
             Look("card", "aspect"), Look("card", "rotation"), Look("card", "shape"),
+            Look("card", "parts"), Look("card", "partLabel", lambda: true), Look("card", "partImage", lambda: true),
             Look("link", "color"), Look("link", "label"),
             LoadExprProp(v, "status", "view", required: false));
     }
