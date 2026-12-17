@@ -390,7 +390,9 @@ public class BoardTests
         Assert.Contains("boards[0].spaces[1].id: Duplicate space id 'x'", Err("""{ "id": "b", "spaces": [ { "id": "x" }, { "id": "x" } ] }"""));
         Assert.Contains("Duplicate link id", Err("""{ "id": "b", "spaces": [ { "id": "x" }, { "id": "y" } ], "links": [ { "from": "x", "to": "y" }, { "from": "x", "to": "y" } ] }"""));
         Assert.Contains("at most 400 spaces", Err("""{ "id": "b", "generate": { "kind": "grid", "rows": 21, "cols": 21 } }"""));
-        Assert.Contains("at most 800 links", Err("""{ "id": "b", "generate": { "kind": "grid", "rows": 15, "cols": 15 } }"""));
+        Assert.Null(Err("""{ "id": "b", "generate": { "kind": "grid", "rows": 19, "cols": 19, "diagonals": true } }"""));
+        var extra = string.Join(",", Enumerable.Range(0, 40).Select(i => "{ \"id\": \"x" + i + "\", \"from\": \"0,0\", \"to\": \"1,1\" }"));
+        Assert.Contains("at most 3000 links", Err("{ \"id\": \"b\", \"generate\": { \"kind\": \"grid\", \"rows\": 20, \"cols\": 20, \"diagonals\": true }, \"links\": [ " + extra + " ] }"));
         Assert.Contains("'rows' and 'cols' must be at least 1", Err("""{ "id": "b", "generate": { "kind": "grid", "rows": 0, "cols": 3 } }"""));
         Assert.Contains("boards[0].generate.kind", Err("""{ "id": "b", "generate": { "kind": "spiral" } }"""));
         Assert.Contains("props.id", Err("""{ "id": "b", "spaces": [ { "id": "x", "props": { "id": 1 } } ] }"""));

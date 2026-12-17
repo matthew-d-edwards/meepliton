@@ -76,6 +76,39 @@ internal sealed class GameState
     /// <summary>The last number given out in <see cref="Entered"/>.</summary>
     public long EnterSeq { get; set; }
 
+    /// <summary>Spaces and links added to or removed from boards during play, by board id. Empty in most games.</summary>
+    public Dictionary<string, BoardEdits> BoardEdits { get; } = [];
+
+    private readonly Dictionary<string, BoardDef> _edited = [];
+
+    /// <summary>The board as it is now in this game: the definition's board with the changes made in play (format reference, 15.4).</summary>
+    public BoardDef Board(BoardDef declared)
+    {
+        if (BoardEdits.Count == 0 || !BoardEdits.TryGetValue(declared.Id, out var edits)) return declared;
+        if (!_edited.TryGetValue(declared.Id, out var board)) _edited[declared.Id] = board = declared.Edited(edits);
+        return board;
+    }
+
+    /// <summary>The changes to a board, started when there are none yet. Forgets the remembered board so the next read sees the change.</summary>
+    public BoardEdits EditBoard(string board)
+    {
+        _edited.Remove(board);
+        if (!BoardEdits.TryGetValue(board, out var edits)) BoardEdits[board] = edits = new BoardEdits();
+        return edits;
+    }
+
+    /// <summary>The space or link a zone key stands for, as the board is now; null when it is an ordinary zone.</summary>
+    public Place? PlaceOf(GameModel model, string key)
+    {
+        var at = BoardEdits.Count == 0 ? -1 : key.IndexOf('@');
+        if (at <= 0 || !BoardEdits.ContainsKey(key[..at]) || !model.BoardById.TryGetValue(key[..at], out var declared))
+            return model.PlaceByKey.GetValueOrDefault(key);
+        var board = Board(declared);
+        var rest = key[(at + 1)..];
+        if (rest.StartsWith('~')) return board.LinkById.TryGetValue(rest[1..], out var link) ? new Place(board, null, link) : null;
+        return board.SpaceById.TryGetValue(rest, out var space) ? new Place(board, space, null) : null;
+    }
+
     /// <summary>Where each component currently is (zone key).</summary>
     public required Dictionary<string, string> Location { get; init; }
 
@@ -311,34 +344,39 @@ internal sealed class GameState
         if (Log.Count > MaxLogLines) Log.RemoveRange(0, Log.Count - MaxLogLines);
     }
 
-    public GameState Clone() => new()
+    public GameState Clone()
     {
-        Players = Players,
-        PlayerById = PlayerById,
-        Components = Components,
-        ComponentList = ComponentList,
-        Spawned = Spawned,
-        Removed = [.. Removed],
-        Pieces = Pieces.ToDictionary(kv => kv.Key, kv => kv.Value.Clone()),
-        TracksEntry = TracksEntry,
-        Entered = new Dictionary<string, long>(Entered),
-        EnterSeq = EnterSeq,
-        Phase = Phase,
-        Stack = [.. Stack],
-        Current = Current,
-        Order = [.. Order],
-        Teams = new Dictionary<string, long?>(Teams),
-        Submissions = new Dictionary<string, Submission>(Submissions),
-        Scores = Scores is null ? null : new Dictionary<string, long>(Scores),
-        Zones = Zones.ToDictionary(kv => kv.Key, kv => new List<string>(kv.Value)),
-        Location = new Dictionary<string, string>(Location),
-        Globals = new Dictionary<string, object?>(Globals),
-        PlayerVars = PlayerVars.ToDictionary(kv => kv.Key, kv => new Dictionary<string, object?>(kv.Value)),
-        Seed = Seed,
-        Counter = Counter,
-        Log = new List<string>(Log),
-        Turn = Turn,
-        Winners = Winners is null ? null : new List<string>(Winners),
-        PendingChange = PendingChange,
-    };
+        var copy = new GameState
+        {
+            Players = Players,
+            PlayerById = PlayerById,
+            Components = Components,
+            ComponentList = ComponentList,
+            Spawned = Spawned,
+            Removed = [.. Removed],
+            Pieces = Pieces.ToDictionary(kv => kv.Key, kv => kv.Value.Clone()),
+            TracksEntry = TracksEntry,
+            Entered = new Dictionary<string, long>(Entered),
+            EnterSeq = EnterSeq,
+            Phase = Phase,
+            Stack = [.. Stack],
+            Current = Current,
+            Order = [.. Order],
+            Teams = new Dictionary<string, long?>(Teams),
+            Submissions = new Dictionary<string, Submission>(Submissions),
+            Scores = Scores is null ? null : new Dictionary<string, long>(Scores),
+            Zones = Zones.ToDictionary(kv => kv.Key, kv => new List<string>(kv.Value)),
+            Location = new Dictionary<string, string>(Location),
+            Globals = new Dictionary<string, object?>(Globals),
+            PlayerVars = PlayerVars.ToDictionary(kv => kv.Key, kv => new Dictionary<string, object?>(kv.Value)),
+            Seed = Seed,
+            Counter = Counter,
+            Log = new List<string>(Log),
+            Turn = Turn,
+            Winners = Winners is null ? null : new List<string>(Winners),
+            PendingChange = PendingChange,
+        };
+        foreach (var (board, edits) in BoardEdits) copy.BoardEdits[board] = edits.Clone();
+        return copy;
+    }
 }

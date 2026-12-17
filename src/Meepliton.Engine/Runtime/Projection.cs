@@ -70,7 +70,7 @@ internal static class Projection
         w.WriteEndArray();
 
         w.WriteStartArray("boards");
-        foreach (var b in model.Boards) WriteBoard(w, b);
+        foreach (var b in model.Boards) WriteBoard(w, state.Board(b));
         w.WriteEndArray();
 
         WriteStyle(w);
@@ -157,8 +157,8 @@ internal static class Projection
         string LabelOfSubmitted(object? value) => value switch
         {
             List<object?> list => string.Join(", ", list.Select(LabelOfSubmitted)),
-            string key when state.Zones.ContainsKey(key) || model.PlaceByKey.ContainsKey(key) =>
-                LegalActions.Describe(Values.FromKey(model, key), model, state, appearance),
+            string key when state.Zones.ContainsKey(key) || state.PlaceOf(model, key) is not null =>
+                LegalActions.Describe(Values.FromKey(model, state, key), model, state, appearance),
             _ => LegalActions.Describe(value, model, state, appearance),
         };
 

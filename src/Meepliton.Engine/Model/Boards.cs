@@ -32,7 +32,7 @@ internal sealed record Place(BoardDef Board, SpaceDef? Space, LinkDef? Link);
 /// A board: spaces and links, written by hand, generated, or both (generated first). The expanded lists and the
 /// lookups the path functions need are built once, when the definition is loaded.
 /// </summary>
-internal sealed class BoardDef
+internal sealed partial class BoardDef
 {
     private readonly Dictionary<string, List<Step>> _out = [];
     private readonly Dictionary<string, List<LinkDef>> _incident = [];

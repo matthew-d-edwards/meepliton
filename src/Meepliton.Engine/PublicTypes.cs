@@ -107,7 +107,7 @@ public sealed record EngineLimits
     public int MaxSpacesPerBoard { get; init; } = 400;
 
     /// <summary>Links on one board.</summary>
-    public int MaxLinksPerBoard { get; init; } = 800;
+    public int MaxLinksPerBoard { get; init; } = 3_000;
 
     public static EngineLimits Default { get; } = new();
 }

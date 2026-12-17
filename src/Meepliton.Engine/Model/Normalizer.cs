@@ -301,21 +301,7 @@ internal static partial class Normalizer
             w.WriteEndObject();
         }
         w.WriteStartArray("spaces");
-        foreach (var s in b.HandSpaces)
-        {
-            w.WriteStartObject();
-            w.WriteString("id", s.Id);
-            w.WriteString("label", s.Label);
-            w.WriteNumber("x", s.X);
-            w.WriteNumber("y", s.Y);
-            w.WriteNumber("w", s.W);
-            w.WriteNumber("h", s.H);
-            w.WriteString("outline", s.Outline);
-            if (s.Color is not null) w.WriteString("color", s.Color);
-            if (s.Image is not null) w.WriteString("image", s.Image);
-            WriteProps(w, s.Props);
-            w.WriteEndObject();
-        }
+        foreach (var s in b.HandSpaces) WriteSpace(w, s);
         w.WriteEndArray();
         if (b.Look is { } look)
         {
@@ -324,20 +310,38 @@ internal static partial class Normalizer
             w.WriteEndObject();
         }
         w.WriteStartArray("links");
-        foreach (var l in b.HandLinks)
-        {
-            w.WriteStartObject();
-            w.WriteString("id", l.Id);
-            w.WriteString("from", l.From);
-            w.WriteString("to", l.To);
-            w.WriteString("kind", l.Kind);
-            if (l.Label is not null) w.WriteString("label", l.Label);
-            w.WriteBoolean("oneWay", l.OneWay);
-            w.WriteBoolean("place", l.Place);
-            WriteProps(w, l.Props);
-            w.WriteEndObject();
-        }
+        foreach (var l in b.HandLinks) WriteLink(w, l);
         w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    internal static void WriteSpace(Utf8JsonWriter w, SpaceDef s)
+    {
+        w.WriteStartObject();
+        w.WriteString("id", s.Id);
+        w.WriteString("label", s.Label);
+        w.WriteNumber("x", s.X);
+        w.WriteNumber("y", s.Y);
+        w.WriteNumber("w", s.W);
+        w.WriteNumber("h", s.H);
+        w.WriteString("outline", s.Outline);
+        if (s.Color is not null) w.WriteString("color", s.Color);
+        if (s.Image is not null) w.WriteString("image", s.Image);
+        WriteProps(w, s.Props);
+        w.WriteEndObject();
+    }
+
+    internal static void WriteLink(Utf8JsonWriter w, LinkDef l)
+    {
+        w.WriteStartObject();
+        w.WriteString("id", l.Id);
+        w.WriteString("from", l.From);
+        w.WriteString("to", l.To);
+        w.WriteString("kind", l.Kind);
+        if (l.Label is not null) w.WriteString("label", l.Label);
+        w.WriteBoolean("oneWay", l.OneWay);
+        w.WriteBoolean("place", l.Place);
+        WriteProps(w, l.Props);
         w.WriteEndObject();
     }
 

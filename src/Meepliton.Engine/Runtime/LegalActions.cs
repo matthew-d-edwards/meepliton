@@ -261,9 +261,9 @@ internal sealed class LegalActions
     {
         switch (value)
         {
-            case ZoneRef z when model.PlaceByKey.TryGetValue(z.Key, out var place) && place.Space is { } space:
+            case ZoneRef z when state.PlaceOf(model, z.Key) is { Space: { } space }:
                 return space.Label;
-            case LinkRef l when model.BoardById.TryGetValue(l.Board, out var board) && board.LinkById.TryGetValue(l.Id, out var link):
+            case LinkRef l when model.BoardById.TryGetValue(l.Board, out var declared) && state.Board(declared) is var board && board.LinkById.TryGetValue(l.Id, out var link):
                 return board.SpaceById[link.From].Label + " – " + board.SpaceById[link.To].Label;
             case ZoneRef z:
                 var bar = z.Key.IndexOf('|');

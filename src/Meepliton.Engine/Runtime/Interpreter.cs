@@ -283,7 +283,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
         IReadOnlyDictionary<string, object?>? props = null;
         if (GameState.IsOnKey(key))
             (id, label, kind) = (key[GameState.OnPrefix.Length..], null, "piece");
-        else if (Model.PlaceByKey.TryGetValue(key, out var place))
+        else if (State.PlaceOf(Model, key) is { } place)
         {
             (id, label, kind, props) = place.Space is { } s
                 ? (s.Id, s.Label, "space", s.Props)

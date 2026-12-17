@@ -108,7 +108,7 @@ internal static partial class Functions
                     var key = a[0] is string id && it.State.Location.TryGetValue(id, out var k)
                         ? k
                         : throw new RuleException($"spaceOf() needs a piece, not {Values.TypeName(a[0])}.");
-                    return it.Model.PlaceByKey.TryGetValue(key, out var place) ? PlaceValue(place) : null;
+                    return it.State.PlaceOf(it.Model, key) is { } place ? PlaceValue(place) : null;
                 }),
             new("row", boards, "The row property of a space.", [E("space")], (it, a, _) => Coordinate(it, a[0], "row")),
             new("col", boards, "The col property of a space.", [E("space")], (it, a, _) => Coordinate(it, a[0], "col")),
@@ -148,15 +148,15 @@ internal static partial class Functions
     private static object PlaceValue(Place p) => p.Space is { } s ? Ref(p.Board, s) : Ref(p.Board, p.Link!);
 
     private static BoardDef Board(Interpreter it, object? v, string fn) =>
-        v is BoardRef b ? it.Model.BoardById[b.Id] : throw new RuleException($"{fn}() needs a board, not {Values.TypeName(v)}.");
+        v is BoardRef b ? it.State.Board(it.Model.BoardById[b.Id]) : throw new RuleException($"{fn}() needs a board, not {Values.TypeName(v)}.");
 
     private static (BoardDef Board, SpaceDef Space) SpaceArg(Interpreter it, object? v, string fn) =>
-        v is ZoneRef z && it.Model.PlaceByKey.TryGetValue(z.Key, out var p) && p.Space is { } s
+        v is ZoneRef z && it.State.PlaceOf(it.Model, z.Key) is { Space: { } s } p
             ? (p.Board, s)
             : throw new RuleException($"{fn}() needs a board space, not {Values.TypeName(v)}.");
 
     private static (BoardDef Board, LinkDef Link) LinkArg(Interpreter it, object? v, string fn) =>
-        v is LinkRef l && it.Model.BoardById.TryGetValue(l.Board, out var b) && b.LinkById.TryGetValue(l.Id, out var link)
+        v is LinkRef l && it.Model.BoardById.TryGetValue(l.Board, out var declared) && it.State.Board(declared) is var b && b.LinkById.TryGetValue(l.Id, out var link)
             ? (b, link)
             : throw new RuleException($"{fn}() needs a link, not {Values.TypeName(v)}.");
 
