@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GameContext } from '@meepliton/contracts'
 import type { CustomView, PlayerView, ZoneView as ZoneModel } from '../../../engine/types'
 import styles from '../styles.module.css'
@@ -12,6 +12,11 @@ import { GameOverPanel } from './GameOverPanel'
 import { LogPanel } from './LogPanel'
 import { MyArea, OpponentPanel } from './PlayerPanels'
 import { ZoneView } from './ZoneView'
+import { CountChip } from './CountChip'
+import { TableLayout } from './TableLayout'
+import type { Block } from './GroupBlock'
+import layout from '../layout.module.css'
+import { boardActionable, boardCount, effectiveMode, shownZone, zoneActionable } from '../display'
 import { InputForm } from './InputForm'
 import { Clocks, clockItems, useClocks } from './Clocks'
 import { TableContext } from '../TableContext'
@@ -106,9 +111,16 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
     whose,
   }
 
-  const shared = view.zones.filter(z => z.owner === null)
-  const zonesOf = (id: string) => view.zones.filter(z => z.owner === id)
-  const opponents = view.players.filter(p => p.id !== myPlayerId)
+  // What is drawn (section 18.1): hidden things come back while they can be chosen.
+  const pickSel = canAct ? picker.selectable : NO_TARGETS
+  const shownZones = (list: ZoneModel[]) => list.flatMap(z => { const v = shownZone(z, pickSel, picker.selectedIds); return v ? [v] : [] })
+  const shared = shownZones(view.zones.filter(z => z.owner === null))
+  const zonesOf = (id: string) => shownZones(view.zones.filter(z => z.owner === id))
+  const actionableZones = (id: string | null) => view.zones.some(z => z.owner === id && zoneActionable(z, pickSel, picker.selectedIds))
+  const withShownVars = (p: PlayerView): PlayerView => (p.vars.some(v => v.display === 'none') ? { ...p, vars: p.vars.filter(v => v.display !== 'none') } : p)
+  const headerView = view.globals.some(g => g.display === 'none') ? { ...view, globals: view.globals.filter(g => g.display !== 'none') } : view
+  const opponents = view.players.filter(p => p.id !== myPlayerId).map(withShownVars)
+  const playerOrder = view.table?.playerPanel ?? null
 
   const zoneProps = {
     selectable: canAct ? picker.selectable : NO_TARGETS,
@@ -165,6 +177,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
     <OpponentPanel
       key={p.id}
       player={p}
+      order={playerOrder}
       zones={zonesOf(p.id).length ? zonesOf(p.id) : NO_ZONES}
       isCurrent={!gameOver && view.activePlayerIds.includes(p.id) && !(simultaneous && view.submittedPlayerIds.includes(p.id))}
       turnTag={simultaneous ? 'Choosing' : nActive > 1 ? 'Can act' : undefined}
@@ -219,6 +232,59 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
     footer = <p className={styles.waiting}>Waiting for {who}...</p>
   }
 
+  // Boards and shared zones as named blocks, in definition order (boards first, as before).
+  const items = new Map<string, Block & { key: string }>()
+  const addItem = (id: string, block: Block) => { let name = id; while (items.has(name)) name += '#'; items.set(name, { ...block, key: name }) }
+  for (const b of view.boards) {
+    const actionable = boardActionable(b, pickSel, picker.selectedIds)
+    const mode = effectiveMode(b.display, actionable)
+    if (mode === 'none') continue
+    addItem(b.id, {
+      label: b.label,
+      actionable,
+      small: mode === 'count',
+      node: mode === 'count'
+        ? <CountChip label={b.label} count={boardCount(b)} />
+        : <BoardView board={b} art={view.style.boards[b.id]} selectable={pickSel} selectedIds={picker.selectedIds} actionNames={canAct ? picker.actionNames : NO_NAMES} onPick={picker.pick} />,
+    })
+  }
+  for (const z of shared) {
+    addItem(z.id, { label: z.label, actionable: zoneActionable(z, pickSel, picker.selectedIds), small: z.display === 'count', node: <ZoneView zone={z} {...zoneProps} /> })
+  }
+  const notice$ = notice && (
+    <p className={styles.softNotice} role="status">
+      <span>{notice.text}</span>
+      <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} onClick={() => setNotice(null)}>OK</button>
+    </p>
+  )
+  const headerInner = (<><GameHeader view={headerView} isSpectator={!me} isMyTurn={canAct} turnText={turnText} /><Clocks items={clocks} now={clockState.now} spoken={clockState.spoken} /></>)
+  const roundInner = simultaneous && !gameOver ? <RoundStatus view={view} myPlayerId={myPlayerId} nameOf={nameOf} /> : null
+
+  if (view.table) {
+    const actions = footer || notice$ ? <div className={styles.footer}>{notice$}{footer}</div> : null
+    return (
+      <StyleContext.Provider value={artCtx}>
+      <TableContext.Provider value={table}>
+      <div className={styles.stage} data-has={theme.has || undefined} style={theme.vars}>
+      <div className={layout.root}>
+        <p className="sr-only" role="status" aria-live="polite">{eventText}</p>
+        <TableLayout
+          table={view.table}
+          items={items}
+          status={<div className={layout.stack}>{headerInner}{roundInner}</div>}
+          me={me ? { node: <MyArea me={withShownVars(me)} zones={zonesOf(me.id)} order={playerOrder} {...myZoneProps} />, actionable: actionableZones(me.id) } : null}
+          players={opponents.length > 0 ? { node: <div className={layout.players}>{opponentList}</div>, actionable: opponents.some(p => actionableZones(p.id)) } : null}
+          log={<LogPanel log={view.log} />}
+          actions={actions}
+          actionsFlow={picker.form !== null || gameOver}
+        />
+      </div>
+      </div>
+      </TableContext.Provider>
+      </StyleContext.Provider>
+    )
+  }
+
   return (
     <StyleContext.Provider value={artCtx}>
     <TableContext.Provider value={table}>
@@ -227,35 +293,18 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
       <p className="sr-only" role="status" aria-live="polite">{eventText}</p>
       <div className={styles.main}>
         <div className={styles.headerArea}>
-          <GameHeader view={view} isSpectator={!me} isMyTurn={canAct} turnText={turnText} />
-          <Clocks items={clocks} now={clockState.now} spoken={clockState.spoken} />
+          {headerInner}
         </div>
-        {simultaneous && !gameOver && <div className={styles.roundArea}><RoundStatus view={view} myPlayerId={myPlayerId} nameOf={nameOf} /></div>}
+        {roundInner && <div className={styles.roundArea}>{roundInner}</div>}
         <div className={styles.tableArea}>
-          {view.boards.map(b => (
-            <BoardView
-              key={b.id}
-              board={b}
-              art={view.style.boards[b.id]}
-              selectable={canAct ? picker.selectable : NO_TARGETS}
-              selectedIds={picker.selectedIds}
-              actionNames={canAct ? picker.actionNames : NO_NAMES}
-              onPick={picker.pick}
-            />
-          ))}
-          {shared.map(z => <ZoneView key={z.key} zone={z} {...zoneProps} />)}
+          {[...items.values()].map(b => <Fragment key={b.key}>{b.node}</Fragment>)}
         </div>
         <div className={styles.myArea}>
-          <MyArea me={me} zones={me ? zonesOf(me.id) : NO_ZONES} {...myZoneProps} />
+          <MyArea me={me ? withShownVars(me) : me} zones={me ? zonesOf(me.id) : NO_ZONES} order={playerOrder} {...myZoneProps} />
         </div>
         {(footer || notice) && (
           <div className={styles.footer}>
-            {notice && (
-              <p className={styles.softNotice} role="status">
-                <span>{notice.text}</span>
-                <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} onClick={() => setNotice(null)}>OK</button>
-              </p>
-            )}
+            {notice$}
             {footer}
           </div>
         )}
