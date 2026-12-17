@@ -25,6 +25,10 @@ import { ANSWER, END_TURN, answerAction, endTurnLine, endTurnAction, ordinaryAct
 import { TableContext } from '../TableContext'
 import type { TableState } from '../TableContext'
 import { collectTargets } from '../targets'
+import { dragSources, dropAction, dropTargets, gestureAction, gestureKinds } from '../inputs'
+import { useDragInput } from '../useDragInput'
+import { useKeyShortcuts } from '../useKeyShortcuts'
+import { KeysPanel } from './KeysPanel'
 import { StyleContext } from '../StyleContext'
 import type { ArtContext } from '../StyleContext'
 import { toImageRef, usePreload } from '../images'
@@ -186,16 +190,6 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
   const clockState = useClocks(clocks, me && !gameOver ? sendRaw : null)
 
   const whose = useCallback((owner: string | null) => (owner === null ? 'the card' : owner === myPlayerId ? 'your card' : `${nameOf(owner)}'s card`), [myPlayerId, view.players]) // eslint-disable-line react-hooks/exhaustive-deps
-  const table: TableState = {
-    selectable: canAct && !ask ? picker.selectable : NO_TARGETS,
-    selectedIds: picker.selectedIds,
-    actionNames: canAct && !ask ? picker.actionNames : NO_NAMES,
-    badges: picker.badges,
-    dimUnselectable: false,
-    keepOpen: picker.form !== null,
-    onPick: picker.pick,
-    whose,
-  }
 
   // What is drawn (section 18.1): hidden things come back while they can be chosen.
   const pickSel = canAct && !ask ? picker.selectable : NO_TARGETS
@@ -301,6 +295,50 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
     if (!prompt) return
     if (choice === 'back' && prompt.promptId === '$endTurn') undoSent.current = Date.now()
     sendRaw(answerAction(prompt, choice))
+  }
+
+  // Input mappings (section 21.3). Off while a question, a form or a "Do this?" is open: only the ordinary actions are mapped.
+  const inputsOn = canAct && !prompt && !ask && picker.form === null && !gameOver
+  const inputLegal = useMemo(() => (inputsOn ? ordinary : []), [inputsOn, ordinary])
+  const sources = useMemo(() => dragSources(inputLegal, targetIx), [inputLegal, targetIx])
+  const gestures = useMemo(() => gestureKinds(inputLegal, targetIx), [inputLegal, targetIx])
+  const drag = useDragInput({
+    sources,
+    dropsFor: key => dropTargets(inputLegal, key, targetIx),
+    gestures,
+    label: key => targetLabels.get(key) ?? key,
+    announce: setNote,
+    onDrop: (source, target) => {
+      const r = dropAction(inputLegal, source, target, targetIx)
+      if (r.send) picker.send(r.send)
+      else if (r.select.length > 0) picker.setSelection(r.select)
+    },
+    onGesture: (key, kind) => {
+      const r = gestureAction(inputLegal, kind, key, targetIx)
+      if (r.send) { picker.send(r.send); return true }
+      if (r.select.length > 0) { picker.setSelection(r.select); return true }
+      return false
+    },
+  })
+  const backOn = !gameOver && !ask && picker.form === null && me !== undefined
+  const takeBackKey = !backOn ? null
+    : prompt ? (prompt.promptId === '$endTurn' && (prompt.choices ?? []).some(c => c.id === 'back') ? () => answer('back') : view.undo?.available && prompt.promptId !== '$endTurn' ? takeBack : null)
+    : view.undo?.available ? takeBack : null
+  useKeyShortcuts({ legal: inputLegal, ix: targetIx, selected: picker.selected, send: picker.send, takeBack: takeBackKey, announce: setNote })
+
+  const table: TableState = {
+    selectable: canAct && !ask ? picker.selectable : NO_TARGETS,
+    selectedIds: picker.selectedIds,
+    actionNames: canAct && !ask ? picker.actionNames : NO_NAMES,
+    badges: picker.badges,
+    dimUnselectable: false,
+    keepOpen: picker.form !== null,
+    onPick: picker.pick,
+    whose,
+    dragging: drag.dragging,
+    dropTargets: drag.targets,
+    bind: drag.bind,
+    draggable: sources,
   }
 
   // Teams
@@ -438,7 +476,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
       <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} onClick={() => setNotice(null)}>OK</button>
     </p>
   )
-  const headerInner = (<><GameHeader view={headerView} isSpectator={!me} isMyTurn={canAct} turnText={turnText} /><Clocks items={tableClocks} now={clockState.now} spoken={clockState.spoken} />{me && !gameOver && <TableSettings askFirst={askFirst} onChange={setAskFirst} />}</>)
+  const headerInner = (<><GameHeader view={headerView} isSpectator={!me} isMyTurn={canAct} turnText={turnText} /><Clocks items={tableClocks} now={clockState.now} spoken={clockState.spoken} />{me && !gameOver && <TableSettings askFirst={askFirst} onChange={setAskFirst} />}{me && !gameOver && <KeysPanel legal={ordinary} canTakeBack={takeBackKey !== null} />}</>)
   const roundInner = simultaneous && !gameOver ? <RoundStatus view={view} myPlayerId={myPlayerId} nameOf={nameOf} /> : null
 
   if (view.table) {
@@ -450,7 +488,8 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
       <div className={styles.stage} ref={stageRef} tabIndex={-1} data-has={theme.has || undefined} style={theme.vars}>
       {theme.bgCell && <GameImage className={styles.bgLayer} image={theme.bgCell} alt="" decorative eager />}
       <div className={layout.root}>
-        <p className="sr-only" role="status" aria-live="polite">{eventText}</p>
+        {drag.ghost}
+      <p className="sr-only" role="status" aria-live="polite">{eventText}</p>
         <TableLayout
           table={view.table}
           items={items}
@@ -477,6 +516,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
     <div className={styles.stage} ref={stageRef} tabIndex={-1} data-has={theme.has || undefined} style={theme.vars}>
       {theme.bgCell && <GameImage className={styles.bgLayer} image={theme.bgCell} alt="" decorative eager />}
     <div className={styles.root}>
+      {drag.ghost}
       <p className="sr-only" role="status" aria-live="polite">{eventText}</p>
       <div className={styles.main}>
         <div className={styles.headerArea}>

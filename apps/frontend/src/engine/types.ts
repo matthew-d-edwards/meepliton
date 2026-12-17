@@ -414,7 +414,7 @@ export type PieceFace = 'art' | 'framed' | 'plain'
 export type PieceSize = 's' | 'm' | 'l' | 'xl'
 export type PictureFit = 'contain' | 'cover'
 
-export interface VarView { id: string; label: string; value: Json; display?: 'value' | 'none'; /** Section 19.3: drawn beside the number. */ icon?: ImageRef }
+export interface VarView { id: string; label: string; value: Json; display?: 'value' | 'none'; /** Section 19.3: drawn beside the number. */ icon?: ImageRef; /** Section 21.1: the words for the current value of a declared choice. */ valueLabel?: string }
 
 export interface PlayerView {
   id: string
@@ -438,6 +438,8 @@ export interface ZoneView {
   cards: CardView[] | null
   /** Proposed (not in the spec yet): the back picture for this zone's hidden pieces; else `style.cardBackImage`. */
   back?: ImageRef
+  /** Section 21.1: the zone's changeable values; present only when the zone declares some. Public to every viewer. */
+  state?: Record<string, Json>
 }
 
 export interface BoardView {
@@ -469,6 +471,8 @@ export interface SpaceView {
   color?: string | null
   /** Picture of the space itself. */
   image?: ImageRef | null
+  /** Section 21.1: the space's changeable values; present only when its board declares some. */
+  state?: Record<string, Json>
 }
 
 export interface LinkView {
@@ -556,6 +560,17 @@ export interface LegalAction {
   paramLabels: Record<string, string>
   /** Present when the action still needs input that cannot be listed one by one (section 15.1). */
   inputs?: ActionInput[]
+  /** Section 21.3: how the designer maps drag, a key and a gesture onto this action. Written only when declared. */
+  input?: LegalInputMap
+}
+
+/** Section 21.3: resolved to this action's parameter names. Nothing here changes legality. */
+export interface LegalInputMap {
+  /** `piece` names a parameter; the drop is the parameter `to`, or a fixed `place` (a shared zone id or `board@space`). */
+  drag?: { piece: string; to?: string; place?: string }
+  /** One lower-case letter or digit, Enter, Space or an arrow key. */
+  key?: string
+  gesture?: { kind: 'doubleClick' | 'longPress'; piece: string }
 }
 
 export interface ActionInput {

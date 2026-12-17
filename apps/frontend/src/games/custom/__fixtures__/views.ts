@@ -18,8 +18,8 @@ const SUITS = ['clubs', 'diamonds', 'hearts', 'spades']
 const player = (id: string, name: string, seat: number, team: number | null, vars: PlayerView['vars'] = []): PlayerView =>
   ({ id, name, seat, team, vars })
 
-const act = (type: string, label: string, params: LegalAction['params'] = {}, paramLabels: LegalAction['paramLabels'] = {}): LegalAction =>
-  ({ type, label, params, paramLabels })
+const act = (type: string, label: string, params: LegalAction['params'] = {}, paramLabels: LegalAction['paramLabels'] = {}, input?: LegalAction['input']): LegalAction =>
+  (input ? { type, label, params, paramLabels, input } : { type, label, params, paramLabels })
 
 /** Crazy Eights mid-game: I hold two eights (suit choice), a playable 7 of hearts and a dead card. */
 export const crazyEights: CustomView = {
@@ -51,11 +51,11 @@ export const crazyEights: CustomView = {
     { key: 'hand|p3', id: 'hand', label: 'Hand', owner: 'p3', layout: 'fan', visibility: 'owner', count: 6, cards: null },
   ] satisfies ZoneView[],
   legalActions: [
-    ...['s8', 'c8'].flatMap(c => SUITS.map(s => act('playEight', 'Play an 8', { card: c, suit: s }, { card: c === 's8' ? '8 of spades' : '8 of clubs', suit: s }))),
-    act('playCard', 'Play', { card: 'h3' }, { card: '3 of hearts' }),
-    act('playCard', 'Play', { card: 'hk' }, { card: 'K of hearts' }),
-    act('draw', 'Draw'),
-    act('pass', 'Pass'),
+    ...['s8', 'c8'].flatMap(c => SUITS.map(s => act('playEight', 'Play an 8', { card: c, suit: s }, { card: c === 's8' ? '8 of spades' : '8 of clubs', suit: s }, { drag: { piece: 'card', place: 'discard' } }))),
+    act('playCard', 'Play', { card: 'h3' }, { card: '3 of hearts' }, { drag: { piece: 'card', place: 'discard' }, gesture: { kind: 'doubleClick', piece: 'card' } }),
+    act('playCard', 'Play', { card: 'hk' }, { card: 'K of hearts' }, { drag: { piece: 'card', place: 'discard' }, gesture: { kind: 'doubleClick', piece: 'card' } }),
+    act('draw', 'Draw', {}, {}, { key: 'd' }),
+    act('pass', 'Pass', {}, {}, { key: 'p' }),
   ],
   log: ['Bob played 9 of hearts.', 'Cara drew a card.', 'Bob played 7 of hearts.'],
   result: null,

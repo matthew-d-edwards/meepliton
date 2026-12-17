@@ -10,6 +10,8 @@ import { useEditHost } from '../EditHostContext'
 import { useArtContext } from '../StyleContext'
 import { toImageRef, useImageRatio } from '../images'
 import { RichText, spoken } from '../richText'
+import { useTable } from '../TableContext'
+import { stateWords } from './BoardView'
 import { GameImage } from './GameImage'
 
 interface Props {
@@ -120,6 +122,10 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
   const { zones: zoneArt } = useArtContext()
   const mat = toImageRef(zoneArt[zone.id]?.image)
   const matRatio = useImageRatio(mat)
+  const table = useTable()
+  const dropOk = zone.owner === null && table.dragging !== null && table.dropTargets.has(zone.id)
+  const dropAttrs = zone.owner === null ? { 'data-drop': zone.id, 'data-drop-ok': dropOk ? 'true' : undefined } : {}
+  const stateText = stateWords(zone.state)
   if (zone.display === 'count') return <CountChip label={label} count={count} />
   const noun = count === 1 ? 'card' : 'cards'
   const renderCard = (c: CardView) => {
@@ -177,13 +183,14 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
   }
 
   if (count === 0 && (cards === null || cards.length === 0)) {
-    return <p className={styles.zoneEmptyLine}>{label}: empty</p>
+    return <p className={styles.zoneEmptyLine} {...dropAttrs}>{label}: empty{stateText ? ` (${stateText})` : ''}{dropOk && <strong className={styles.dropWord}> {'\u2193'} Drop here</strong>}</p>
   }
   const compact = (cards === null || visibility === 'top' || layout === 'pile') && !mat
   const fit = zoneArt[zone.id]?.fit === 'cover' ? 'cover' : 'contain'
   return (
-    <section className={`${styles.zone} ${compact ? styles.zoneCompact : ''}`} aria-labelledby={headingId} {...editHost?.attrs('place', zone.id)}>
-      <h3 id={headingId} className={styles.zoneHeading}><RichText text={label} /> ({count})</h3>
+    <section className={`${styles.zone} ${compact ? styles.zoneCompact : ''}`} aria-labelledby={headingId} {...dropAttrs} {...editHost?.attrs('place', zone.id)}>
+      <h3 id={headingId} className={styles.zoneHeading}><RichText text={label} /> ({count}){dropOk && <strong className={styles.dropWord}> {'\u2193'} Drop here</strong>}</h3>
+      {stateText && <p className={styles.zoneState}>{stateText}</p>}
       {mat
         ? (
           <div className={styles.mat} data-fit={fit} style={fit === 'contain' && matRatio ? { aspectRatio: String(matRatio) } : undefined}>

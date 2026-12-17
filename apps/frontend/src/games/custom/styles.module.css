@@ -859,3 +859,32 @@ button.pieceWrap:focus-visible .faceFull, button.pieceWrap:focus-visible .faceFr
 /* The main answer ("Yes", "End turn") is filled, so it is not told apart from the others by colour alone: it also comes first. */
 .stage .primaryBtn.primaryBtn, .stage .primaryBtn.primaryBtn:hover { color: var(--g-on-accent); background: var(--g-accent); border: 2px solid var(--g-bright); font-weight: 700; text-shadow: none; box-shadow: none; }
 .stage .primaryBtn.primaryBtn:focus-visible { outline: 3px solid var(--g-ring-a); outline-offset: 2px; box-shadow: 0 0 0 6px var(--g-ring-b); }
+
+/* ── Input mappings (section 21.3): drag, keys, gestures ── */
+/* A piece that can be dragged is not selectable text or an image; the long-press menu stays out of the way. */
+[data-drag='true'] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+[data-drag='true'] img { -webkit-user-drag: none; }
+.dragGhost {
+  position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; max-width: 60vw;
+  padding: var(--space-1) var(--space-3); background: var(--g-float); color: var(--g-bright);
+  border: 2px solid var(--g-accent); border-radius: var(--radius-md); box-shadow: var(--glow-md) var(--g-accent-glow);
+  font-family: var(--g-f-mono); font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.dragSource { opacity: .55; }
+/* A place that can take the piece: a thick dashed edge and a word or arrow, never colour alone. */
+[data-drop-ok='true'] { outline: 3px dashed var(--g-cue); outline-offset: 2px; border-radius: var(--radius-md); }
+.dropOk .face { box-shadow: var(--glow-sm) var(--g-cue), 0 0 0 3px var(--g-cue); }
+.dropWord { color: var(--g-bright); font-weight: 700; }
+.dropCue {
+  position: absolute; right: 0; top: 0; min-width: var(--space-4); text-align: center; font-size: .75rem; line-height: 1.3;
+  color: var(--g-on-accent); background: var(--g-cue); border-radius: var(--radius-pill);
+}
+.zoneState { margin: 0; font-family: var(--g-f-mono); font-size: .72rem; color: var(--g-text); }
+.keyCap {
+  display: inline-block; min-width: 1.4em; margin-left: var(--space-1); padding: 0 var(--space-1); text-align: center;
+  font-family: var(--g-f-mono); font-size: .72rem; line-height: 1.4; color: var(--g-bright);
+  background: var(--g-float); border: 1px solid var(--g-edge-strong); border-bottom-width: 2px; border-radius: var(--radius-sm);
+}
+.keyList { margin: var(--space-1) 0; padding-left: var(--space-4); }
+.keyList .keyCap { margin-left: 0; }
+.keyNote { margin: var(--space-1) 0 0; font-size: .72rem; color: var(--g-text); }
