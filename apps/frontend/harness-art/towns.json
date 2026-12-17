@@ -1,0 +1,16 @@
+{
+  "towns": [
+    { "id": "harbour", "label": "Harbour", "x": 14, "y": 62 },
+    { "id": "mill", "label": "Mill", "x": 30, "y": 40 },
+    { "id": "ford", "label": "Ford", "x": 46, "y": 58 },
+    { "id": "keep", "label": "Keep", "x": 58, "y": 26 },
+    { "id": "market", "label": "Market", "x": 70, "y": 52 },
+    { "id": "shrine", "label": "Shrine", "x": 84, "y": 30 },
+    { "id": "quay", "label": "Quay", "x": 80, "y": 78 },
+    { "id": "grove", "label": "Grove", "x": 36, "y": 80 }
+  ],
+  "roads": [
+    ["harbour", "mill"], ["mill", "ford"], ["mill", "keep"], ["keep", "market"], ["ford", "market"],
+    ["market", "shrine"], ["market", "quay"], ["ford", "grove"], ["harbour", "grove"], ["keep", "shrine"]
+  ]
+}

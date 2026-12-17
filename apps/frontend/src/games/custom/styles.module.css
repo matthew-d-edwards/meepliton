@@ -289,9 +289,9 @@ button.pieceWrap { cursor: pointer; appearance: none; }
   position: relative; display: block; flex: 0 0 auto; container-type: size;
   aspect-ratio: var(--ea);
 }
-.piece[data-size='hand'] { width: min(calc(var(--pa) * var(--ea)), calc(var(--space-12) * 3)); }
-.piece[data-size='hand'][data-wide] { width: min(calc(var(--pa) * var(--ea)), calc(var(--space-12) * 4)); }
-.piece[data-size='fit'] { width: min(88cqw, calc(88cqh * var(--ea))); }
+.piece[data-size='hand'] { width: min(calc(var(--pa) * var(--ea) * var(--sz, 1)), calc(var(--space-12) * 3 * var(--sz, 1))); }
+.piece[data-size='hand'][data-wide] { width: min(calc(var(--pa) * var(--ea) * var(--sz, 1)), calc(var(--space-12) * 4 * var(--sz, 1))); }
+.piece[data-size='fit'] { width: min(calc(88cqw * var(--sz, 1)), calc(88cqh * var(--ea) * var(--sz, 1)), 100cqw); }
 .face {
   --pf: var(--g-card-face); --pt: var(--g-card-text); --pe: var(--g-edge-strong);
   position: absolute; left: 50%; top: 50%; box-sizing: border-box;
@@ -475,7 +475,7 @@ g[data-color='plain'] { --lc: var(--g-text); }
 
 /* ── Sizes, parts, order badges ── */
 .pieceWrap { position: relative; }
-.piece[data-size='small'] { --pa: calc(var(--space-12) * 1.4); width: min(calc(var(--pa) * var(--ea)), calc(var(--space-12) * 2)); }
+.piece[data-size='small'] { --pa: calc(var(--space-12) * 1.4); width: min(calc(var(--pa) * var(--ea) * var(--sz, 1)), calc(var(--space-12) * 2 * var(--sz, 1))); }
 /* A face with parts is as wide as it needs to be for each part to be a 44px tap target. */
 .piece[data-parts] { width: min(var(--pw), calc(100vw - var(--space-8))); }
 .parts {
@@ -678,4 +678,133 @@ button.pieceRow.selected { transform: none; border-color: var(--g-accent); }
   .aboutDock[data-active], .aboutDock:has(details[open]) { position: sticky; bottom: 0; z-index: 3; }
   .aboutDock[data-active]:not(:has(details[open])) { pointer-events: none; }
   .aboutDock .about { margin: 0; }
+}
+
+
+/* ═══ Art-led games (section 19): pictures, sheets, full-art faces, icons, picture boards, mats ═══ */
+
+/* One picture: a whole image or one cell of a sheet. The box is sized by whoever uses it; nothing here shifts layout. */
+.gimg { display: block; position: relative; overflow: hidden; min-width: 0; }
+.gimgWhole { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; }
+.gimgWhole[data-fit='contain'] { object-fit: contain; }
+.gimgWhole[data-fit='fill'] { object-fit: fill; }
+.gimgSheet { position: absolute; max-width: none; display: block; user-select: none; }
+.fillBox { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; }
+/* In a line of text: one line tall, as wide as its cell. */
+.gimgInline { display: inline-block; height: 1.15em; width: auto; vertical-align: -.22em; margin: 0 .12em; overflow: hidden; border-radius: 2px; }
+.gimgText { font-style: italic; }
+.statValue .gimgInline { height: .9em; vertical-align: -.1em; margin-right: .2em; }
+.chip .gimgInline, .panelSummary .gimgInline { height: 1.2em; vertical-align: -.25em; }
+.pieceLine .gimgInline { height: 1.05em; vertical-align: -.15em; }
+
+/* Full-art and framed faces. Art goes edge to edge inside the piece's own rounded corners. */
+.piece[data-art] { --pa: var(--piece-art, calc(var(--space-12) * 2.7)); }
+.piece[data-size='hand'][data-art] { width: min(calc(var(--pa) * var(--ea) * var(--sz, 1)), calc(var(--space-12) * 5 * var(--sz, 1))); }
+.piece[data-size='small'][data-art] { --pa: calc(var(--space-12) * 1.7); }
+@media (max-width: 699px) { .piece[data-art] { --pa: var(--piece-art, calc(var(--space-12) * 2.3)); } }
+.face.faceFull { background: var(--g-raised); border: 0; border-radius: var(--radius-md); overflow: hidden; }
+.faceFull[data-outline='round'], .faceFramed[data-outline='round'] { border-radius: 50%; }
+.face.faceFramed { flex-direction: column; align-items: stretch; justify-content: flex-start; border-radius: var(--radius-md); }
+.framedArt { position: relative; flex: 1 1 0; min-height: 0; background: var(--g-raised); }
+.framedBand { flex: 0 0 auto; padding: 2px var(--space-1); border-top: 2px solid var(--pe); background: var(--pf); color: var(--pt); text-align: center; }
+.framedText {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
+  font-family: var(--g-f-display); font-weight: 700; line-height: 1.15; font-size: max(10px, calc(min(100cqw, 100cqh) * .1));
+}
+/* A face too small to hold a readable band shows just the picture; the name is still its accessible name. */
+@container (max-width: 56px) { .framedBand { display: none; } }
+
+/* States on top of art. Never colour alone: a black-and-white ring (reads on any picture), lift, a tick, a scrim and dashes. */
+.selectable .faceFull, .selectable .faceFramed { box-shadow: 0 0 0 2px #000, 0 0 0 4px #fff, var(--glow-sm) var(--g-cue); }
+.selected .faceFull, .selected .faceFramed { box-shadow: 0 0 0 2px #000, 0 0 0 6px var(--g-accent), 0 0 0 8px #000, 0 0 0 9px #fff; }
+.pickMark {
+  position: absolute; top: calc(var(--space-2) * -1); right: calc(var(--space-2) * -1); z-index: 3; pointer-events: none;
+  width: var(--space-6); height: var(--space-6); display: grid; place-items: center; border-radius: 50%;
+  font-family: var(--g-f-mono); font-size: .85rem; font-weight: 700; line-height: 1;
+  color: var(--g-on-accent); background: var(--g-accent); box-shadow: 0 0 0 2px #000, 0 0 0 3px #fff;
+}
+.dimmed .faceFull::after, .dimmed .faceFramed::after {
+  content: ''; position: absolute; inset: 0; box-sizing: border-box; pointer-events: none; border-radius: inherit;
+  background: color-mix(in srgb, var(--g-bg) 40%, transparent); border: 2px dashed #fff; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .7), 0 0 0 1px rgba(0, 0, 0, .7);
+}
+.dimmed .faceFull, .dimmed .faceFramed { border-style: solid; }
+button.pieceWrap:focus-visible .faceFull, button.pieceWrap:focus-visible .faceFramed { box-shadow: 0 0 0 2px var(--g-ring-a), 0 0 0 5px var(--g-ring-b), 0 0 0 7px var(--g-ring-a); }
+.pieceWrap:has(.faceFull), .pieceWrap:has(.faceFramed) { border-radius: var(--radius-md); }
+
+/* Fans, rows and piles of art. */
+.fan[data-art] { padding-left: calc(var(--space-12) * .6); padding-top: var(--space-4); }
+.fan[data-art] > * { margin-left: calc(var(--space-12) * -.55); }
+@media (max-width: 699px) {
+  .fan[data-art] { padding-left: calc(var(--space-12) * .85); }
+  .fan[data-art] > * { margin-left: calc(var(--space-12) * -.8); }
+}
+.fan[data-art] > *:hover, .fan[data-art] > *:focus-visible, .fan[data-art] > .selected { z-index: 3; }
+.fan[data-art] > *:hover, .fan[data-art] > *:focus-visible { transform: translateY(calc(var(--space-3) * -1)); }
+.cards[data-art] { padding-top: var(--space-4); }
+.pile[data-art] { padding: 0 var(--space-3) var(--space-3) 0; }
+.pile[data-art].stacked > .pieceWrap { box-shadow: var(--space-1) var(--space-1) 0 var(--g-edge-strong), calc(var(--space-1) * 2) calc(var(--space-1) * 2) 0 var(--g-edge-subtle), 0 0 0 1px #000; }
+.pile[data-art] .badge { top: calc(var(--space-2) * -1); right: calc(var(--space-2) * -1); font-size: .85rem; font-weight: 700; border: 2px solid #fff; box-shadow: 0 0 0 1px #000; }
+
+/* Card backs as pictures; a hidden hand draws several, overlapping. */
+.card.withArt { width: calc(var(--space-12) * 1.8); min-width: 0; }
+.backFan { position: relative; display: inline-flex; align-items: flex-start; padding: var(--space-2) var(--space-2) 0 0; }
+.backFan > .card + .card { margin-left: calc(var(--space-12) * -1.3); }
+.backFan > .card { box-shadow: 0 0 0 1px #000, 2px 0 0 1px rgba(0, 0, 0, .35); border-radius: var(--radius-md); }
+.artCount { font-weight: 700; border: 2px solid #fff; box-shadow: 0 0 0 1px #000; z-index: 4; }
+
+/* Zone mats. The heading sits above the picture, never on it. */
+.mat { position: relative; display: flex; border-radius: var(--radius-lg); overflow: hidden; border: 2px solid var(--g-edge-strong); background: var(--g-raised); min-height: 8rem; }
+.matArt { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
+.matBody { position: relative; z-index: 1; flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding: var(--space-3); }
+.matBody .cards { justify-content: center; }
+
+/* Picture boards: the spaces ride on a layer that has the picture's own shape. */
+.picture { position: absolute; container-type: size; }
+.plane[data-crop] { overflow: hidden; }
+.boardArt { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+.plane[data-spaces='hidden'] .shape, .plane[data-spaces='hidden'] .space[data-outline='none'] .shape {
+  display: block; opacity: 0; background: transparent; border-radius: var(--radius-md); clip-path: none; pointer-events: none;
+}
+.plane[data-spaces='hidden'] .shape::after { display: none; }
+.plane[data-spaces='hidden'] .space[data-outline='round'] .shape { border-radius: 50%; }
+.plane[data-spaces='hidden'] .space { filter: none; }
+.plane[data-spaces='hidden'] .space:hover .shape,
+.plane[data-spaces='hidden'] .space:focus-within .shape,
+.plane[data-spaces='hidden'] .space.spaceTarget .shape,
+.plane[data-spaces='hidden'] .space.spaceSelected .shape {
+  opacity: 1; background: color-mix(in srgb, #fff 14%, transparent);
+  box-shadow: inset 0 0 0 2px #000, inset 0 0 0 4px #fff, 0 0 0 1px #000;
+}
+.plane[data-spaces='hidden'] .space.spaceSelected .shape { box-shadow: inset 0 0 0 2px #000, inset 0 0 0 6px var(--g-accent), inset 0 0 0 8px #000, 0 0 0 1px #fff; }
+.plane[data-spaces='hidden'] .space:not(:hover):not(:focus-within):not(.spaceTarget):not(.spaceSelected) .marker { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .plane[data-spaces='hidden'] .shape { transition: opacity 120ms ease; }
+}
+.spaceArt { overflow: hidden; }
+
+/* A table picture or a sheet cell as the table background. */
+.stage:is([data-has~='bgCell']) { position: relative; isolation: isolate; }
+.bgLayer { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
+.stage[data-has~='bgCell']::before { content: ''; position: absolute; inset: 0; z-index: 0; background: color-mix(in srgb, var(--g-bg) 55%, transparent); }
+
+/* Text never sits straight on a picture: blocks of text get a surface of the game's own colours behind them. */
+.stage:is([data-has~='bgImage'], [data-has~='bgCell']) :is(.header, .zoneEmptyLine, .zoomNote, .groupHeading, .nodeName, .skipLink:focus) {
+  background: var(--g-raised); border-radius: var(--radius-md); padding: var(--space-1) var(--space-3);
+}
+.stage:is([data-has~='bgImage'], [data-has~='bgCell']) .header { padding: var(--space-3); border: 1px solid var(--g-edge-subtle); }
+.stage:is([data-has~='bgImage'], [data-has~='bgCell']) .zoneHeading { align-self: flex-start; background: var(--g-raised); border-radius: var(--radius-md); padding: var(--space-1) var(--space-3); }
+.stage:is([data-has~='bgImage'], [data-has~='bgCell']) .boardZone > .zoneHeading { align-self: flex-start; }
+
+/* Motion: nothing moves for people who ask for less. */
+@media (prefers-reduced-motion: reduce) {
+  .pieceWrap, .card, .selected, .fan[data-art] > *, button.selectable:hover { transition: none; }
+  .fan[data-art] > *:hover, .fan[data-art] > *:focus-visible, button.selectable:hover { transform: none; }
+}
+
+/* Forced colours: rings and ticks still show. */
+@media (forced-colors: active) {
+  .selectable .faceFull, .selectable .faceFramed { outline: 2px dashed Highlight; outline-offset: 2px; }
+  .selected .faceFull, .selected .faceFramed { outline: 4px solid Highlight; outline-offset: 2px; }
+  .plane[data-spaces='hidden'] .space:hover .shape, .plane[data-spaces='hidden'] .space:focus-within .shape, .plane[data-spaces='hidden'] .space.spaceTarget .shape { outline: 3px solid Highlight; }
+  .pickMark { forced-color-adjust: none; }
 }

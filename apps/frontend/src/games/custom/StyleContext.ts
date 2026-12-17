@@ -1,18 +1,13 @@
-import { createContext, useContext, useState } from 'react'
-import type { CardView } from '../../engine/types'
-import { assetUrl } from './theme'
+import { createContext, useContext } from 'react'
+import type { ImageRef, ZoneStyleView } from '../../engine/types'
 
-/** Game-wide art that deep components need (currently the card back). */
-export interface ArtContext { cardBackImage: string | null }
-export const StyleContext = createContext<ArtContext>({ cardBackImage: null })
-export const useArtContext = () => useContext(StyleContext)
-
-export interface Art { src: string | null; onError: () => void }
-
-/** Image source for an asset id with per-image error tracking: a failed id falls back to text. */
-export function useAsset(id: string | null): Art {
-  const [failed, setFailed] = useState<string | null>(null)
-  return { src: id && failed !== id ? assetUrl(id) : null, onError: () => setFailed(id) }
+/** Game-wide art that deep components need: the default card back, the `:word:` icons and zone mats. */
+export interface ArtContext {
+  cardBackImage: ImageRef | null
+  icons: Readonly<Record<string, ImageRef>>
+  zones: Readonly<Record<string, ZoneStyleView>>
 }
-
-export const useCardArt = (card: CardView): Art => useAsset(card.image)
+const NONE: Readonly<Record<string, never>> = {}
+export const NO_ART: ArtContext = { cardBackImage: null, icons: NONE, zones: NONE }
+export const StyleContext = createContext<ArtContext>(NO_ART)
+export const useArtContext = () => useContext(StyleContext)

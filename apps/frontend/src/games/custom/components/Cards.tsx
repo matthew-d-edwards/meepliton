@@ -1,8 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import type { CardView, PartView } from '../../../engine/types'
+import type { CardView, ImageRef, PartView, PieceFace, PieceSize } from '../../../engine/types'
 import styles from '../styles.module.css'
-import { useAsset, useArtContext } from '../StyleContext'
+import { useArtContext } from '../StyleContext'
+import { refKey, toImageRef } from '../images'
+import { RichText, spoken } from '../richText'
+import { GameImage } from './GameImage'
 import { readableOn, validHex } from '../theme'
 import { useTable } from '../TableContext'
 import { partKey } from '../targets'
@@ -10,6 +13,9 @@ import { useEditHost } from '../EditHostContext'
 import { fitLabel } from '../labelFit'
 import type { Measure } from '../labelFit'
 import { DetailText, InfoMark, aboutItem, useAbout } from './Detail'
+
+/** How much bigger or smaller than the zone's base size a piece is drawn (`CardView.size`). */
+const SIZE_SCALE: Record<PieceSize, number> = { s: 0.75, m: 1, l: 1.3, xl: 1.7 }
 
 const PALETTE = new Set(['red', 'blue', 'green', 'gold', 'dark', 'plain', 'gray'])
 /** A non-colour cue for palette colours, used when a piece has no image and no room for its label. */
@@ -27,7 +33,7 @@ const LONG_LABEL = 20
 
 /** Plain-language name for a component, used in accessible names. */
 export function describeCard(card: CardView): string {
-  const label = card.label.trim()
+  const label = spoken(card.label).trim()
   if (label === '') return `${card.color.startsWith('#') || card.color === 'plain' ? '' : `${card.color} `}piece`
   // A very short label ("K", "7") says nothing on its own: add the palette colour.
   if (label.length <= 3 && PALETTE.has(card.color) && card.color !== 'plain' && !label.toLowerCase().includes(card.color)) return `${card.color} ${label}`
@@ -114,12 +120,13 @@ interface PartProps {
 /** One part of a face: its image (label as alt text; the label itself if the image fails) or its text. */
 function PartCell({ part, interactive, where }: PartProps) {
   const t = useTable()
-  const art = useAsset(part.image)
-  const label = part.label || String(part.value)
+  const ref = toImageRef(part.image)
+  const [failed, setFailed] = useState<string | null>(null)
+  const label = spoken(part.label || String(part.value))
   const key = partKey(part.value)
-  const body = art.src
-    ? <img className={styles.partImg} src={art.src} alt={interactive ? '' : label} onError={art.onError} draggable={false} />
-    : <span className={styles.partText}>{label}</span>
+  const body = ref && failed !== refKey(ref)
+    ? <GameImage className={styles.partImg} image={ref} alt={label} decorative={interactive} fit="contain" onFail={() => setFailed(refKey(ref))} />
+    : <span className={styles.partText}><RichText text={part.label || String(part.value)} /></span>
   if (!interactive) return <span className={styles.part}>{body}</span>
   const picked = t.selectedIds.has(key)
   const actions = t.actionNames.get(key)?.join(' or ')
@@ -138,7 +145,13 @@ function PartCell({ part, interactive, where }: PartProps) {
  * Decorative unless it holds tappable parts: whichever element wraps it supplies the accessible name.
  */
 export function Piece({ card, size, where, interactiveParts = false }: PieceProps) {
-  const art = useAsset(card.image)
+  const imageRef = toImageRef(card.image)
+  const [failedImage, setFailedImage] = useState<string | null>(null)
+  const imageOk = imageRef !== null && failedImage !== refKey(imageRef)
+  const faceKind: PieceFace = card.face === 'art' || card.face === 'framed' ? card.face : 'plain'
+  const faceFull = imageOk && faceKind === 'art'
+  const faceFramed = imageOk && faceKind === 'framed'
+  const scale = SIZE_SCALE[card.size ?? 'm'] ?? 1
   const faceRef = useRef<HTMLSpanElement>(null)
   const [box, setBox] = useState<{ w: number; h: number }>({ w: 0, h: 0 })
   const [fontFamily, setFontFamily] = useState('sans-serif')
@@ -170,7 +183,7 @@ export function Piece({ card, size, where, interactiveParts = false }: PieceProp
   const round = card.outline === 'round'
   const parts = card.parts ?? []
   // A long label makes a hand/row piece wider (same height), so it wraps over fewer lines.
-  const wide = size === 'hand' && parts.length === 0 && card.label.length > LONG_LABEL
+  const wide = size === 'hand' && parts.length === 0 && !imageOk && card.label.length > LONG_LABEL
   const ea = layoutAspect(card) * (wide ? 1.25 : 1)
   // The face is turned by `rot`; parts are laid out in its own (unturned) frame.
   const fw = rot % 2 === 1 ? box.h : box.w
@@ -179,14 +192,15 @@ export function Piece({ card, size, where, interactiveParts = false }: PieceProp
   const grid = parts.length > 0 ? partsGrid(parts.length, Math.max(fw * inset - 8, 0), Math.max(fh * inset - 8, 0)) : null
   const showParts = grid !== null && grid.cell >= MIN_PART
   const fit = useMemo(() => {
-    if (showParts || card.label.trim() === '' || Math.min(box.w, box.h) < MIN_FACE) return null
+    if (showParts || faceFull || faceFramed || card.label.trim() === '' || Math.min(box.w, box.h) < MIN_FACE) return null
     const a = labelArea(box.w, box.h, round)
     return fitLabel(card.label, a.w, a.h, makeMeasure(fontFamily), { maxFont: MAX_FONT, minFont: MIN_FONT, maxLines: MAX_LINES })
-  }, [showParts, card.label, box.w, box.h, round, fontFamily, fontTick])
+  }, [showParts, faceFull, faceFramed, card.label, box.w, box.h, round, fontFamily, fontTick])
   const font = fit?.font ?? null
   const showLabel = fit !== null
-  const showGlyph = !art.src && !showLabel && !showParts && palette !== undefined
+  const showGlyph = !imageOk && !showLabel && !showParts && palette !== undefined
   const outerVars: Record<string, string | number> = { '--ea': ea }
+  if (scale !== 1) outerVars['--sz'] = scale
   if (parts.length > 0 && size !== 'fit') outerVars['--pw'] = `${partsMinWidth(parts.length, ea, round)}px`
   const faceVars: Record<string, string | number> = {}
   if (hex) { faceVars['--pf'] = hex; faceVars['--pt'] = readableOn(hex) }
@@ -206,6 +220,7 @@ export function Piece({ card, size, where, interactiveParts = false }: PieceProp
       data-size={size}
       data-parts={parts.length > 0 && size !== 'fit' ? 'true' : undefined}
       data-wide={wide ? 'true' : undefined}
+      data-art={faceFull || faceFramed ? faceKind : undefined}
       data-ip={live ? 'true' : undefined}
       style={outerVars as CSSProperties}
       aria-hidden={live ? undefined : 'true'}
@@ -214,7 +229,7 @@ export function Piece({ card, size, where, interactiveParts = false }: PieceProp
     >
       <span
         ref={faceRef}
-        className={`${styles.face} ${art.src && !showParts ? styles.faceArt : ''}`}
+        className={`${styles.face} ${imageOk && !showParts ? (faceFull ? styles.faceFull : faceFramed ? styles.faceFramed : styles.faceArt) : ''}`}
         data-outline={round ? 'round' : 'rect'}
         data-rot={rot}
         data-odd={rot % 2 === 1 ? 'true' : undefined}
@@ -227,10 +242,19 @@ export function Piece({ card, size, where, interactiveParts = false }: PieceProp
               {parts.map((p, i) => <PartCell key={`${i}|${JSON.stringify(p.value)}`} part={p} interactive={live} where={whereText} />)}
             </span>
           )
-          : art.src
-            ? <img className={styles.art} src={art.src} alt={card.label} onError={art.onError} draggable={false} />
-            : showLabel
-              ? <span className={styles.pieceLabel}>{fit.lines.map((l, i) => <span key={i} className={styles.pieceLine}>{l}</span>)}</span>
+          : faceFramed
+            ? (
+              <>
+                <span className={styles.framedArt}>
+                  <GameImage className={styles.fillBox} image={imageRef} alt={spoken(card.label)} decorative fit="cover" onFail={() => setFailedImage(refKey(imageRef))} />
+                </span>
+                {card.label.trim() !== '' && <span className={styles.framedBand}><span className={styles.framedText}><RichText text={card.label} /></span></span>}
+              </>
+            )
+            : imageOk
+              ? <GameImage className={styles.fillBox} image={imageRef} alt={spoken(card.label)} decorative fit={faceFull ? 'cover' : 'contain'} onFail={() => setFailedImage(refKey(imageRef))} />
+              : showLabel
+              ? <span className={styles.pieceLabel}>{fit.lines.map((l, i) => <span key={i} className={styles.pieceLine}><RichText text={l} /></span>)}</span>
               : showGlyph && box.w > 0 ? <span className={styles.glyph}>{GLYPHS[palette] ?? GLYPHS.plain}</span> : null}
       </span>
     </span>
@@ -275,6 +299,8 @@ export function CardFace({ card, zoneLabel, selectable, selected, dimmed, onPick
   const name = describeCard(card)
   const badge = t.badges.get(card.id)
   const badgeEl = badge !== undefined ? <span className={styles.orderBadge} aria-hidden="true">{badge}</span> : null
+  // A shape as well as a colour: the chosen piece carries a tick.
+  const markEl = selected && !withName ? <span className={styles.pickMark} aria-hidden="true">{'\u2713'}</span> : null
   const nameEl = withName ? <span className={styles.nodeName}>{name}</span> : null
   const where = owner === null ? name : t.whose(owner)
   const about = aboutItem(card, name)
@@ -290,6 +316,7 @@ export function CardFace({ card, zoneLabel, selectable, selected, dimmed, onPick
           <button type="button" className={styles.cardHit} aria-pressed={selected} aria-describedby={desc} aria-label={`${name}, ${zoneLabel}`} onClick={() => onPick(card.id)} />
         )}
         <Piece card={card} size={size} where={where} interactiveParts />
+        {markEl}
         {badgeEl}
         {aboutEls}
       </div>
@@ -300,6 +327,7 @@ export function CardFace({ card, zoneLabel, selectable, selected, dimmed, onPick
       <button type="button" className={cls} {...edit} {...aboutProps} aria-describedby={desc} aria-pressed={selected} aria-label={`${name}, ${zoneLabel}${t.actionNames.get(card.id) ? ` \u2014 ${t.actionNames.get(card.id)?.join(' or ')}` : ''}`} onClick={() => onPick(card.id)}>
         <Piece card={card} size={size} />
         {nameEl}
+        {markEl}
         {badgeEl}
         {aboutEls}
       </button>
@@ -315,18 +343,52 @@ export function CardFace({ card, zoneLabel, selectable, selected, dimmed, onPick
   )
 }
 
-export function CardBack({ count, label }: { count: number; label: string }) {
+/** The picture on the back of pieces nobody can see: the zone's own, else the game's. Failing that, today's plain back. */
+function useBack(back: ImageRef | string | null | undefined): { ref: ImageRef | null; fail: () => void } {
   const { cardBackImage } = useArtContext()
-  const art = useAsset(cardBackImage)
+  const ref = toImageRef(back) ?? toImageRef(cardBackImage)
+  const [failed, setFailed] = useState<string | null>(null)
+  const key = refKey(ref)
+  return { ref: ref && failed !== key ? ref : null, fail: () => setFailed(key) }
+}
+
+/** Most backs drawn when a hidden hand is spread out. */
+const MAX_SPREAD = 9
+
+interface BackProps {
+  count: number
+  label: string
+  /** The zone's own back picture. */
+  back?: ImageRef | string | null
+  /** A hand or row: draw several overlapping backs instead of one stack. Only when there is a picture. */
+  spread?: boolean
+}
+
+export function CardBack({ count, label, back, spread = false }: BackProps) {
+  const art = useBack(back)
   if (count === 0) return <div className={styles.empty}>Empty</div>
+  const name = `${spoken(label)}: ${count} ${count === 1 ? 'card' : 'cards'}, face down`
+  if (art.ref && spread && count > 1) {
+    const shown = Math.min(count, MAX_SPREAD)
+    return (
+      <div className={styles.backFan} role="group" aria-label={name}>
+        {Array.from({ length: shown }, (_, i) => (
+          <span key={i} className={`${styles.card} ${styles.back} ${styles.withArt}`}>
+            <GameImage className={styles.fillBox} image={art.ref} alt="" decorative fit="cover" onFail={art.fail} />
+          </span>
+        ))}
+        <span className={styles.artCount} aria-hidden="true">{count}</span>
+      </div>
+    )
+  }
   return (
     <div
-      className={`${styles.card} ${styles.back} ${art.src ? styles.withArt : ''} ${count > 1 ? styles.stacked : ''}`}
+      className={`${styles.card} ${styles.back} ${art.ref ? styles.withArt : ''} ${count > 1 ? styles.stacked : ''}`}
       role="group"
-      aria-label={`${label}: ${count} ${count === 1 ? 'card' : 'cards'}, face down`}
+      aria-label={name}
     >
-      {art.src && <img className={styles.art} src={art.src} alt="" onError={art.onError} draggable={false} />}
-      <span className={art.src ? styles.artCount : styles.backCount} aria-hidden="true">{count}</span>
+      {art.ref && <GameImage className={styles.fillBox} image={art.ref} alt="" decorative fit="cover" onFail={art.fail} />}
+      <span className={art.ref ? styles.artCount : styles.backCount} aria-hidden="true">{count}</span>
     </div>
   )
 }

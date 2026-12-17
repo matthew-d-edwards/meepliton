@@ -348,7 +348,20 @@ export interface CustomView {
   phaseDueAt?: string | null
 }
 
-export interface VarView { id: string; label: string; value: Json; display?: 'value' | 'none' }
+/** One cell of a sheet (section 19.1). `gap` and `margin` are pixels in the source image. */
+export interface ImageCell { col: number; row: number; cols: number; rows: number; gap: number; margin: number }
+
+/**
+ * A picture in a view (section 19.1): a whole uploaded image, or one cell of a sheet. The renderer also
+ * accepts a bare asset id string wherever an ImageRef is typed (older servers); see `toImageRef`.
+ */
+export interface ImageRef { id: string; cell?: ImageCell }
+
+export type PieceFace = 'art' | 'framed' | 'plain'
+export type PieceSize = 's' | 'm' | 'l' | 'xl'
+export type PictureFit = 'contain' | 'cover'
+
+export interface VarView { id: string; label: string; value: Json; display?: 'value' | 'none'; /** Section 19.3: drawn beside the number. */ icon?: ImageRef }
 
 export interface PlayerView {
   id: string
@@ -370,6 +383,8 @@ export interface ZoneView {
   count: number
   /** bottom → top; null when the viewer may not see the cards. */
   cards: CardView[] | null
+  /** Proposed (not in the spec yet): the back picture for this zone's hidden pieces; else `style.cardBackImage`. */
+  back?: ImageRef
 }
 
 export interface BoardView {
@@ -399,8 +414,8 @@ export interface SpaceView {
   count?: number
   /** A palette name or hex colour for the space itself, when the game gives one. */
   color?: string | null
-  /** Asset id for a picture of the space itself. */
-  image?: string | null
+  /** Picture of the space itself. */
+  image?: ImageRef | null
 }
 
 export interface LinkView {
@@ -422,8 +437,14 @@ export interface CardView {
   label: string
   /** A palette name or a hex colour. */
   color: string
-  /** Asset id, or null for a text-only piece. */
-  image: string | null
+  /** Null for a text-only piece. */
+  image: ImageRef | null
+  /** Section 19.2: `art` fills the face with the image, `framed` puts the label beneath it. Absent (older servers) = plain. */
+  face?: PieceFace
+  /** Section 19.2: the picture when the viewer cannot see this piece's face. */
+  back?: ImageRef
+  /** Section 19.2: scales the piece relative to its zone's base size. Absent = m. */
+  size?: PieceSize
   outline: 'rect' | 'round'
   /** Width ÷ height × 100. */
   aspect: number
@@ -441,8 +462,8 @@ export interface CardView {
 export interface PartView {
   value: Json
   label: string
-  /** Asset id, or null for a text-only part. */
-  image: string | null
+  /** Null for a text-only part. */
+  image: ImageRef | null
 }
 
 export interface StyleView {
@@ -451,12 +472,29 @@ export interface StyleView {
     cardFace?: string; cardText?: string; cardBack?: string
     font?: 'sans' | 'serif' | 'mono' | 'display'
   }
-  /** Asset id. */
-  backgroundImage: string | null
-  /** Asset id. */
-  cardBackImage: string | null
-  boards: Record<string, { image: string | null; showGrid: boolean }>
+  backgroundImage: ImageRef | null
+  cardBackImage: ImageRef | null
+  boards: Record<string, BoardStyleView>
+  /** Section 19.3: `:word:` in text is drawn as this picture. */
+  icons?: Record<string, ImageRef>
+  /** Section 19.4: a mat picture behind a zone's pieces. */
+  zones?: Record<string, ZoneStyleView>
 }
+
+export interface BoardStyleView {
+  image: ImageRef | null
+  showGrid: boolean
+  /** Default contain. */
+  fit?: PictureFit
+  /** Default always. `never` and `hover` both hide the spaces until hovered, focused or chosen. */
+  showSpaces?: 'always' | 'hover' | 'never'
+  /** Default true. */
+  showLinks?: boolean
+  /** Default true. */
+  showLabels?: boolean
+}
+
+export interface ZoneStyleView { image: ImageRef | null; fit?: PictureFit }
 
 export interface LegalAction {
   type: string

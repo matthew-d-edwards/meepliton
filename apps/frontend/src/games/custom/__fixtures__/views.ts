@@ -1,5 +1,5 @@
 // Hand-written CustomView projections for exercising the renderer without a backend.
-import type { BoardView, CardView, CustomView, LegalAction, LinkView, PlayerView, SpaceView, ZoneView } from '../../../engine/types'
+import type { BoardView, CardView, CustomView, LegalAction, LinkView, PartView, PlayerView, SpaceView, ZoneView } from '../../../engine/types'
 
 type StyleView = CustomView['style']
 
@@ -364,7 +364,7 @@ export const pig: CustomView = baseView('Pig', {
 /** Asset ids used by the themed fixtures. One of them ("broken") is expected to fail to load. */
 export const ART = { felt: 'felt', back: 'back', board: 'board', red: 'red-disc', yellow: 'yellow-disc', broken: 'broken', king: 'king' } as const
 
-const withArt = (c: CardView, image: string | null): CardView => ({ ...c, image })
+const withArt = (c: CardView, image: string | null): CardView => ({ ...c, image: image ? { id: image } : null })
 
 /** Crazy Eights on a green-felt serif table with a custom card back and cream faces. */
 export const crazyEightsFelt: CustomView = {
@@ -381,7 +381,7 @@ export const crazyEightsFelt: CustomView = {
 /** Same table with a felt texture image behind it and a card-back image. */
 export const crazyEightsFeltArt: CustomView = {
   ...crazyEightsFelt,
-  style: { ...crazyEightsFelt.style, backgroundImage: ART.felt, cardBackImage: ART.back },
+  style: { ...crazyEightsFelt.style, backgroundImage: { id: ART.felt }, cardBackImage: { id: ART.back } },
 }
 
 const fourArt = (id: string, isRed: boolean, broken = false): CardView =>
@@ -394,20 +394,20 @@ const lightWood = { background: '#e8d3a8', surface: '#d9bd8a', text: '#2b1d0e', 
 export const fourInARowWood: CustomView = {
   ...fourInARow,
   boards: [gridBoard('grid', 'Board', 6, 7, fourArtPieces)],
-  style: { theme: lightWood, backgroundImage: null, cardBackImage: null, boards: { grid: { image: ART.board, showGrid: true } } },
+  style: { theme: lightWood, backgroundImage: null, cardBackImage: null, boards: { grid: { image: { id: ART.board }, showGrid: true } } },
 }
 
 /** Reversi with a board image and no grid lines. */
 export const reversiBare: CustomView = {
   ...reversi,
   boards: [gridBoard('grid', 'Board', 8, 8, Object.fromEntries(Object.entries(rv).map(([k, v]) => [k, v.map(c => withArt(c, c.color === 'dark' ? ART.red : ART.yellow))])))],
-  style: { theme: { ...lightWood, font: 'mono' }, backgroundImage: null, cardBackImage: null, boards: { grid: { image: ART.board, showGrid: false } } },
+  style: { theme: { ...lightWood, font: 'mono' }, backgroundImage: null, cardBackImage: null, boards: { grid: { image: { id: ART.board }, showGrid: false } } },
 }
 
 /** A board image that cannot load: the plain board must come back. */
 export const reversiBrokenBoard: CustomView = {
   ...reversi,
-  style: { theme: {}, backgroundImage: null, cardBackImage: null, boards: { grid: { image: ART.broken, showGrid: false } } },
+  style: { theme: {}, backgroundImage: null, cardBackImage: null, boards: { grid: { image: { id: ART.broken }, showGrid: false } } },
 }
 
 // ── Parts, pieces on pieces, stacks, richer choices, clocks ─────────────────
@@ -415,7 +415,7 @@ export const reversiBrokenBoard: CustomView = {
 
 const zoneOf = (key: string, label: string, owner: string | null, layout: ZoneView['layout'], cards: CardView[] | null, visibility: ZoneView['visibility'] = 'public'): ZoneView =>
   ({ key, id: key.split('|')[0], label, owner, layout, visibility, count: cards?.length ?? 0, cards })
-const part = (value: string, label = value, image: string | null = null) => ({ value, label, image })
+const part = (value: string, label = value, image: string | null = null): PartView => ({ value, label, image: image ? { id: image } : null })
 const withParts = (c: CardView, parts: CardView['parts']): CardView => ({ ...c, parts })
 
 /** Two 8-part cards that share exactly one part ("sun"). Anyone can call the match: a race. */

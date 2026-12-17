@@ -7,6 +7,10 @@ import { CountChip } from './CountChip'
 import { PieceTree } from './PieceTree'
 import { onKey, walk } from '../targets'
 import { useEditHost } from '../EditHostContext'
+import { useArtContext } from '../StyleContext'
+import { toImageRef, useImageRatio } from '../images'
+import { RichText, spoken } from '../richText'
+import { GameImage } from './GameImage'
 
 interface Props {
   zone: ZoneModel
@@ -16,8 +20,11 @@ interface Props {
   onPick: (id: string) => void
 }
 
+/** Some piece here is drawn as a picture (full art or framed): the zone gives it more room. */
+const hasArt = (cards: readonly CardView[]): boolean => cards.some(c => (c.face === 'art' || c.face === 'framed') && toImageRef(c.image) !== null)
+
 /** A spread zone shows two rows of cards, the rest behind a "show all" button. */
-function Spread({ cards, label, className, render }: { cards: CardView[]; label: string; className: string; render: (c: CardView) => ReactNode }) {
+function Spread({ cards, label, className, art, render }: { cards: CardView[]; label: string; className: string; art: string | undefined; render: (c: CardView) => ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const [measured, setMeasured] = useState<{ limit: number; n: number } | null>(null) // null: draw everything and measure
   const limit = measured !== null && measured.n === cards.length ? measured.limit : null
@@ -48,7 +55,7 @@ function Spread({ cards, label, className, render }: { cards: CardView[]; label:
   const wasCapped = limit !== null && cards.length > limit
   return (
     <>
-      <div ref={ref} className={className} role="group" tabIndex={0} aria-label={`${label}, ${cards.length} ${cards.length === 1 ? 'card' : 'cards'}, scrollable`}>
+      <div ref={ref} className={className} data-art={art} role="group" tabIndex={0} aria-label={`${spoken(label)}, ${cards.length} ${cards.length === 1 ? 'card' : 'cards'}, scrollable`}>
         {shown.map(render)}
       </div>
       {(capped || (all && wasCapped)) && (
@@ -64,6 +71,9 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
   const headingId = useId()
   const editHost = useEditHost()
   const { cards, count, label, layout, visibility } = zone
+  const { zones: zoneArt } = useArtContext()
+  const mat = toImageRef(zoneArt[zone.id]?.image)
+  const matRatio = useImageRatio(mat)
   if (zone.display === 'count') return <CountChip label={label} count={count} />
   const noun = count === 1 ? 'card' : 'cards'
   const renderCard = (c: CardView) => {
@@ -85,7 +95,7 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
 
   let body: ReactNode
   if (cards === null) {
-    body = count === 0 ? null : <CardBack count={count} label={label} />
+    body = count === 0 ? null : <CardBack count={count} label={label} back={zone.back} spread={layout !== 'pile'} />
   } else if (cards.length === 0) {
     body = null
   } else if (visibility === 'top' || layout === 'pile') {
@@ -93,8 +103,9 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
     body = (
       <div
         className={`${styles.pile} ${count > 1 ? styles.stacked : ''}`}
+        data-art={hasArt([top]) ? 'true' : undefined}
         role="group"
-        aria-label={`${label}: top card ${describeCard(top)},${count} ${noun}`}
+        aria-label={`${spoken(label)}: top card ${describeCard(top)},${count} ${noun}`}
       >
         {renderCard(top)}
         {count > 1 && <span className={styles.badge} aria-hidden="true">{count}</span>}
@@ -107,10 +118,11 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
       return any
     })
     const cls = `${styles.cards} ${layout === 'fan' ? styles.fan : styles.row}`
+    const artAttr = hasArt(cards) ? 'true' : undefined
     body = layout === 'row' && !interactive && cards.length > 8
-      ? <Spread cards={cards} label={label} className={cls} render={renderCard} />
+      ? <Spread cards={cards} label={label} className={cls} art={artAttr} render={renderCard} />
       : (
-        <div className={cls} role="group" tabIndex={0} aria-label={`${label}, ${cards.length} ${cards.length === 1 ? 'card' : 'cards'}, scrollable`}>
+        <div className={cls} data-art={artAttr} role="group" tabIndex={0} aria-label={`${spoken(label)}, ${cards.length} ${cards.length === 1 ? 'card' : 'cards'}, scrollable`}>
           {cards.map(renderCard)}
         </div>
       )
@@ -119,11 +131,19 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
   if (count === 0 && (cards === null || cards.length === 0)) {
     return <p className={styles.zoneEmptyLine}>{label}: empty</p>
   }
-  const compact = cards === null || visibility === 'top' || layout === 'pile'
+  const compact = (cards === null || visibility === 'top' || layout === 'pile') && !mat
+  const fit = zoneArt[zone.id]?.fit === 'cover' ? 'cover' : 'contain'
   return (
     <section className={`${styles.zone} ${compact ? styles.zoneCompact : ''}`} aria-labelledby={headingId} {...editHost?.attrs('place', zone.id)}>
-      <h3 id={headingId} className={styles.zoneHeading}>{label} ({count})</h3>
-      {body}
+      <h3 id={headingId} className={styles.zoneHeading}><RichText text={label} /> ({count})</h3>
+      {mat
+        ? (
+          <div className={styles.mat} data-fit={fit} style={fit === 'contain' && matRatio ? { aspectRatio: String(matRatio) } : undefined}>
+            <GameImage className={styles.matArt} image={mat} alt="" decorative fit={fit} />
+            <div className={styles.matBody}>{body}</div>
+          </div>
+        )
+        : body}
     </section>
   )
 }

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import styles from '../styles.module.css'
+import { RichText } from '../richText'
 
 export function LogPanel({ log }: { log: string[] }) {
   const id = useId()
@@ -31,7 +32,7 @@ export function LogPanel({ log }: { log: string[] }) {
             atBottom.current = t.scrollHeight - t.scrollTop - t.clientHeight < 8
           }}
         >
-          {log.map((line, i) => <li key={i}>{line}</li>)}
+          {log.map((line, i) => <li key={i}><RichText text={line} /></li>)}
         </ol>
       )}
     </section>

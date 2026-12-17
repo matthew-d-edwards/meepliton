@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import type { BoardView as BoardModel, CardView, LinkView, SpaceView } from '../../../engine/types'
+import type { BoardStyleView, BoardView as BoardModel, CardView, LinkView, SpaceView } from '../../../engine/types'
 import styles from '../styles.module.css'
 import { describeCard, Piece } from './Cards'
 import { StackPanel } from './StackPanel'
-import { assetUrl, readableOn, validHex } from '../theme'
+import { readableOn, validHex } from '../theme'
+import { refKey, toImageRef, useImageRatio } from '../images'
+import { RichText, spoken } from '../richText'
+import { GameImage } from './GameImage'
 import { countPieces, onKey, partKey, walk } from '../targets'
 import { useEditHost } from '../EditHostContext'
 import { DetailText, InfoMark, aboutItem, useAbout } from './Detail'
@@ -12,7 +15,7 @@ import type { AboutItem } from './Detail'
 
 interface Props {
   board: BoardModel
-  art?: { image: string | null; showGrid: boolean }
+  art?: BoardStyleView
   selectable: ReadonlyMap<string, string>
   selectedIds: ReadonlySet<string>
   actionNames: ReadonlyMap<string, string[]>
@@ -88,12 +91,26 @@ const FLOOR = 26
 const MAX_PLANE = 2400
 const ZOOMS = [1, 1.5, 2, 3, 4]
 
-function planeMinWidth(board: BoardModel, tap: number): number {
+/** Where the picture sits inside the board's box, in percent of the box. */
+interface Rect { l: number; t: number; w: number; h: number }
+const WHOLE: Rect = { l: 0, t: 0, w: 100, h: 100 }
+
+/** `contain` shows the whole picture (bars if the shapes differ); `cover` fills the box and crops. Never stretches. */
+export function pictureRect(boxAspect: number, picAspect: number | null, fit: 'contain' | 'cover'): Rect {
+  if (!picAspect || !(picAspect > 0) || Math.abs(picAspect - boxAspect) < 0.002) return WHOLE
+  const wider = picAspect > boxAspect
+  const fullWidth = fit === 'contain' ? wider : !wider
+  const w = fullWidth ? 100 : (100 * picAspect) / boxAspect
+  const h = fullWidth ? (100 * boxAspect) / picAspect : 100
+  return { l: (100 - w) / 2, t: (100 - h) / 2, w, h }
+}
+
+function planeMinWidth(board: BoardModel, tap: number, rect: Rect = WHOLE): number {
   const aspect = board.aspect > 0 ? board.aspect : 1
   let need = 0
   for (const s of board.spaces) {
-    if (s.w > 0) need = Math.max(need, (tap * 100) / s.w)
-    if (s.h > 0) need = Math.max(need, (tap * aspect * 100) / s.h)
+    if (s.w > 0) need = Math.max(need, (tap * 100 * 100) / (s.w * rect.w))
+    if (s.h > 0) need = Math.max(need, (tap * aspect * 100 * 100) / (s.h * rect.h))
   }
   return Math.min(Math.ceil(need), MAX_PLANE)
 }
@@ -126,10 +143,8 @@ function CellPieces({ cards, target, selected, count, showBadge, live }: { cards
 }
 
 /** A space's own picture, behind the pieces; if it fails to load the space simply has no picture. */
-function SpaceArt({ id }: { id: string }) {
-  const [failed, setFailed] = useState(false)
-  if (failed) return null
-  return <img className={styles.spaceArt} src={assetUrl(id)} alt="" draggable={false} onError={() => setFailed(true)} />
+function SpaceArt({ image }: { image: SpaceView['image'] }) {
+  return <GameImage className={styles.spaceArt} image={image} alt="" decorative fit="cover" />
 }
 
 /** True when the piece's face shows symbols that can be chosen on their own. */
@@ -162,7 +177,7 @@ interface LinkGeometry {
 }
 
 /** Positions every link, offsetting links that join the same two spaces so each stays visible. */
-function layoutLinks(board: BoardModel, spaceBy: ReadonlyMap<string, SpaceView>): LinkGeometry[] {
+function layoutLinks(board: BoardModel, spaceBy: ReadonlyMap<string, SpaceView>, aspect: number): LinkGeometry[] {
   const groups = new Map<string, LinkView[]>()
   for (const l of board.links) {
     const key = l.from < l.to ? `${l.from}\u0000${l.to}` : `${l.to}\u0000${l.from}`
@@ -176,7 +191,7 @@ function layoutLinks(board: BoardModel, spaceBy: ReadonlyMap<string, SpaceView>)
       const b = spaceBy.get(link.to)
       if (!a || !b) return
       // Work in height-percent units so angles and offsets are true to the drawn board.
-      const asp = board.aspect > 0 ? board.aspect : 1
+      const asp = aspect
       const dx = (b.x - a.x) * asp
       const dy = b.y - a.y
       const len = Math.hypot(dx, dy)
@@ -236,16 +251,24 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
     opener.current = null
   }, [])
 
-  const image = art?.image && art.image !== failedImage ? art.image : null
+  const imageRef = toImageRef(art?.image)
+  const image = imageRef && refKey(imageRef) !== failedImage ? imageRef : null
+  const picRatio = useImageRatio(image)
   const showGrid = art?.showGrid ?? true
-  const aspect = board.aspect > 0 ? board.aspect : 1
+  const showLinks = art?.showLinks !== false
+  const showLabels = art?.showLabels !== false
+  const hideSpaces = art?.showSpaces === 'never' || art?.showSpaces === 'hover'
+  const boxAspect = board.aspect > 0 ? board.aspect : 1
+  const rect = image ? pictureRect(boxAspect, picRatio, art?.fit === 'cover' ? 'cover' : 'contain') : WHOLE
+  // Spaces are placed on the picture, so everything inside the picture layer works in the picture's own shape.
+  const aspect = image && picRatio ? picRatio : boxAspect
   const spaceBy = new Map(board.spaces.map(s => [s.id, s] as const))
-  const geos = layoutLinks(board, spaceBy)
+  const geos = layoutLinks(board, spaceBy, aspect)
   // The board is fitted to its area by default. It only scrolls when fitting would draw spaces smaller than FLOOR.
-  const minW = planeMinWidth(board, FLOOR)
+  const minW = planeMinWidth(board, FLOOR, rect)
   const scaled = viewW > 0 && minW > viewW
   // Zoom controls when the fitted spaces are smaller than a comfortable tap target (or the player already zoomed).
-  const small = viewW > 0 && planeMinWidth(board, TAP) > viewW
+  const small = viewW > 0 && planeMinWidth(board, TAP, rect) > viewW
   const showZoom = scaled || small || zoom > 1
 
   const items: Item[] = [
@@ -253,10 +276,10 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
     ...geos.filter(g => g.link.key !== null).map((geo): Item => ({ kind: 'link', x: geo.mx, y: geo.my, geo })),
   ].sort((p, q) => Math.floor(p.y / ROW_BUCKET) - Math.floor(q.y / ROW_BUCKET) || p.x - q.x)
 
-  const spaceLabel = (id: string) => spaceBy.get(id)?.label || id
+  const spaceLabel = (id: string) => spoken(spaceBy.get(id)?.label ?? '') || id
   const linkName = (l: LinkView) => {
     const ends = `${spaceLabel(l.from)} to ${spaceLabel(l.to)}`
-    return `${l.color && PALETTE.has(l.color) ? `${l.color} ` : ''}${l.kind !== 'link' ? `${l.kind} ` : ''}link ${ends}${l.label ? `, ${l.label}` : ''}`
+    return `${l.color && PALETTE.has(l.color) ? `${l.color} ` : ''}${l.kind !== 'link' ? `${l.kind} ` : ''}link ${ends}${l.label ? `, ${spoken(l.label)}` : ''}`
   }
   const picked = (target: string | null) => target !== null && selectedIds.has(target)
   const note = (target: string | null) => {
@@ -282,16 +305,18 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
   const openPanel = (key: string, el: HTMLElement) => { opener.current = el; setOpenKey(cur => (cur === key ? null : key)) }
 
   const planeCls = [styles.plane, image ? styles.planeImage : '', showGrid ? '' : styles.planeBare].join(' ')
-  const planeVars = { '--aspect': aspect, '--z': zoom, '--minw': `${minW}px` } as CSSProperties
-  const lines = geos.filter(g => g.link.drawn)
+  const planeVars = { '--aspect': boxAspect, '--z': zoom, '--minw': `${minW}px`, ...(image ? { '--board-max': '60rem' } : {}) } as CSSProperties
+  const layerStyle: CSSProperties = { left: `${rect.l}%`, top: `${rect.t}%`, width: `${rect.w}%`, height: `${rect.h}%` }
+  const drawn = geos.filter(g => g.link.drawn)
+  const lines = showLinks ? drawn : []
   // On a board with drawn links (a map) spaces are named places; generated grids would only repeat "row 1, column 1".
-  const showNames = lines.length > 0
+  const showNames = drawn.length > 0 && showLabels
   const unplaced = geos.filter(g => g.link.key === null && (g.link.label || g.link.cards.length > 0))
   const zoomIdx = ZOOMS.indexOf(zoom)
 
   return (
     <section className={`${styles.zone} ${styles.boardZone}`} aria-labelledby={headingId} {...editHost?.attrs('board', board.id)}>
-      <h3 id={headingId} className={styles.zoneHeading}>{board.label}</h3>
+      <h3 id={headingId} className={styles.zoneHeading}><RichText text={board.label} /></h3>
       {board.spaces.length > SKIP_OVER && (
         <a href={`#${endId}`} className={styles.skipLink} onClick={e => { e.preventDefault(); endRef.current?.focus() }}>{skipText(board.label)}</a>
       )}
@@ -305,8 +330,9 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
       )}
       <div className={styles.boardBox} style={planeVars}>
         <div className={styles.boardScroll} ref={scroller} tabIndex={scaled || zoom > 1 ? 0 : undefined} role={scaled || zoom > 1 ? 'region' : undefined} aria-label={scaled || zoom > 1 ? `${board.label}, scrollable` : undefined}>
-        <div className={planeCls} role="group" aria-labelledby={headingId}>
-          {image && <img className={styles.boardArt} src={assetUrl(image)} alt="" onError={() => setFailedImage(image)} draggable={false} />}
+        <div className={planeCls} role="group" aria-labelledby={headingId} data-spaces={hideSpaces ? 'hidden' : undefined} data-crop={rect.w > 100 || rect.h > 100 ? 'true' : undefined}>
+          <div className={styles.picture} style={layerStyle}>
+          {image && <GameImage className={styles.boardArt} image={image} alt="" decorative fit="fill" eager onFail={() => setFailedImage(refKey(image))} />}
           <svg className={styles.linkLayer} viewBox={`0 0 ${aspect * 100} 100`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
             {lines.map(g => {
               const target = g.link.key === null ? null : placeTarget(g.link.key, g.link.cards, selectable, selectedIds)
@@ -322,7 +348,7 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
             })}
           </svg>
           {/* Links drawn without being places: their label is text on the line. */}
-          {lines.filter(g => g.link.key === null && g.link.label).map(g => (
+          {showLabels && lines.filter(g => g.link.key === null && g.link.label).map(g => (
             <span
               key={`label|${g.link.id}|${g.link.from}|${g.link.to}`}
               className={styles.linkLabel}
@@ -349,15 +375,15 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
                   selected ? styles.spaceSelected : '',
                 ].join(' ')
                 const vars = { '--x': sp.x, '--y': sp.y, '--w': sp.w, '--h': sp.h, ...fill.vars } as CSSProperties
-                const name = `${sp.label ? `${sp.label}, ` : ''}${contents(sp.cards, sp.count)}`
+                const name = `${sp.label ? `${spoken(sp.label)}, ` : ''}${contents(sp.cards, sp.count)}`
                 const info = aboutOn(sp.cards)
                 const desc = info ? `${endId}-d-${sp.key.replace(/\s+/g, '_')}` : undefined
                 return (
                   <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} data-sc={fill.data} {...editHost?.attrs('space', sp.key)} {...about.on(info)} aria-hidden={ch.length === 0 && sp.cards.length === 0 && !sp.count ? true : undefined}>
                     <span className={styles.shape} />
-                    {sp.image && <SpaceArt id={sp.image} />}
-                    {showNames && sp.label && <span className={styles.spaceName} aria-hidden="true">{sp.label}</span>}
-                    {!showNames && sp.label && !DEFAULT_LABEL.test(sp.label) && <span className={styles.spaceLabel} aria-hidden="true">{sp.label}</span>}
+                    {toImageRef(sp.image) && <SpaceArt image={sp.image} />}
+                    {showNames && sp.label && <span className={styles.spaceName} aria-hidden="true"><RichText text={sp.label} /></span>}
+                    {showLabels && !showNames && sp.label && !DEFAULT_LABEL.test(sp.label) && <span className={styles.spaceLabel} aria-hidden="true"><RichText text={sp.label} /></span>}
                     <CellPieces cards={sp.cards} target={target} selected={selected} count={sp.count} showBadge={!seeable} live={live} />
                     {multi
                       ? <button type="button" className={styles.hit} aria-expanded={openKey === sp.key} aria-describedby={desc} aria-label={`${name}, open to choose between ${ch.length} things${selected ? ', one is selected' : ''}`} onClick={e => openPanel(sp.key, e.currentTarget)} />
@@ -366,7 +392,7 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
                         : <button type="button" className={styles.hit} aria-pressed={selected} aria-describedby={desc} aria-label={`${name}${note(target)}`} onClick={() => onPick(target)} />}
                     {info && <><InfoMark /><DetailText id={desc ?? ''} item={info} /></>}
                     {seeable && (
-                      <button type="button" className={`${styles.stackBadge} ${styles.seeBtn}`} aria-expanded={openKey === sp.key} aria-label={`See the ${total} pieces on ${sp.label || sp.id}`} onClick={e => openPanel(sp.key, e.currentTarget)}>{total}</button>
+                      <button type="button" className={`${styles.stackBadge} ${styles.seeBtn}`} aria-expanded={openKey === sp.key} aria-label={`See the ${total} pieces on ${spoken(sp.label) || sp.id}`} onClick={e => openPanel(sp.key, e.currentTarget)}>{total}</button>
                     )}
                   </li>
                 )
@@ -389,7 +415,7 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
               return (
                 <li key={l.key ?? l.id} className={cls} style={vars} aria-hidden={ch.length === 0 && cards.length === 0 ? true : undefined}>
                   <CellPieces cards={cards} target={target} selected={selected} showBadge={!seeable} live={false} />
-                  {l.label && <span className={styles.placeLabel} aria-hidden="true">{l.label}</span>}
+                  {showLabels && l.label && <span className={styles.placeLabel} aria-hidden="true"><RichText text={l.label} /></span>}
                   {multi
                     ? <button type="button" className={styles.linkHit} aria-expanded={openKey === l.key} aria-label={`${name}, open to choose between ${ch.length} things`} onClick={e => l.key !== null && openPanel(l.key, e.currentTarget)} />
                     : target === null
@@ -405,6 +431,7 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
               <li key={`text|${g.link.id}|${g.link.from}`} className="sr-only">{`${linkName(g.link)}, ${contents(g.link.cards)}`}</li>
             ))}
           </ul>
+          </div>
         </div>
         </div>
       </div>

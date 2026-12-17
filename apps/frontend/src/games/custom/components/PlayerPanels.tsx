@@ -1,8 +1,11 @@
-import { useEffect, useId, useState } from 'react'
+import { Fragment, useEffect, useId, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { PlayerView, ZoneView as ZoneModel } from '../../../engine/types'
 import styles from '../styles.module.css'
 import { teamMark } from './teams'
 import { PlayerBody } from './PlayerBody'
+import { RichText } from '../richText'
+import { VarValue } from './VarValue'
 
 export interface ZoneProps {
   selectable: ReadonlyMap<string, string>
@@ -38,9 +41,12 @@ function usePhone(): boolean {
 }
 
 /** One line per opponent when collapsed: what they hold, in numbers. */
-function summary(player: PlayerView, zones: ZoneModel[]): string {
-  const bits = [...player.vars.map(v => `${v.label} ${String(v.value)}`), ...zones.map(z => `${z.label} ${z.count}`)]
-  return bits.join(' \u00b7 ')
+function summary(player: PlayerView, zones: ZoneModel[]): ReactNode {
+  const bits = [
+    ...player.vars.map(v => <Fragment key={`v|${v.id}`}><RichText text={v.label} /> <VarValue v={v} /></Fragment>),
+    ...zones.map(z => <Fragment key={`z|${z.key}`}><RichText text={z.label} /> {z.count}</Fragment>),
+  ]
+  return bits.flatMap((b, i) => (i === 0 ? [b] : [' \u00b7 ', b]))
 }
 
 export function OpponentPanel({ player, zones, isCurrent, turnTag = 'Taking turn', isTeammate, order, ...zoneProps }: OpponentProps) {

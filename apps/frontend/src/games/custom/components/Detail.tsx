@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useState } from 'react
 import type { CardView } from '../../../engine/types'
 import styles from '../styles.module.css'
 import { walk } from '../targets'
+import { RichText, spoken } from '../richText'
 
 /** What a piece does, in words: its name and the engine's `detail` text. */
 export interface AboutItem { name: string; detail: string }
@@ -58,7 +59,7 @@ export function InfoMark() {
 
 /** The piece's detail as a screen-reader description (`aria-describedby` points at it). */
 export function DetailText({ id, item }: { id: string; item: AboutItem | null }) {
-  return item ? <span id={id} className="sr-only">{item.detail}</span> : null
+  return item ? <span id={id} className="sr-only">{spoken(item.detail)}</span> : null
 }
 
 /** Every distinct name + detail pair among these pieces (and what they carry), once each, in order of appearance. */
@@ -86,7 +87,7 @@ export function AboutStrip({ shown, all }: StripProps) {
     <section className={styles.about} aria-label="About the pieces">
       <p className={styles.aboutLine}>
         {shown
-          ? <><strong className={styles.aboutName}>{shown.name}</strong>{' '}{shown.detail}</>
+          ? <><strong className={styles.aboutName}><RichText text={shown.name} /></strong>{' '}<RichText text={shown.detail} /></>
           : <span className={styles.aboutHint}>Tap or focus a piece marked <span className={styles.infoMarkInline} aria-hidden="true">i</span> for details.</span>}
       </p>
       <details className={styles.aboutAll}>
@@ -94,8 +95,8 @@ export function AboutStrip({ shown, all }: StripProps) {
         <dl className={styles.aboutList}>
           {all.map(i => (
             <div key={aboutKey(i)} className={styles.aboutRow}>
-              <dt>{i.name}</dt>
-              <dd>{i.detail}</dd>
+              <dt><RichText text={i.name} /></dt>
+              <dd><RichText text={i.detail} /></dd>
             </div>
           ))}
         </dl>

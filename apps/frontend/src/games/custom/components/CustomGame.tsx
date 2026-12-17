@@ -23,6 +23,10 @@ import { TableContext } from '../TableContext'
 import type { TableState } from '../TableContext'
 import { collectTargets } from '../targets'
 import { StyleContext } from '../StyleContext'
+import type { ArtContext } from '../StyleContext'
+import { toImageRef, usePreload } from '../images'
+import { spoken } from '../richText'
+import { GameImage } from './GameImage'
 import { useEditHost } from '../EditHostContext'
 import { stageTheme } from '../theme'
 import { joinSentences } from '../text'
@@ -56,7 +60,12 @@ const NOTICE_MS = 6000
 function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
   const editHost = useEditHost()
   const theme = useMemo(() => stageTheme(view.style), [view.style])
-  const artCtx = useMemo(() => ({ cardBackImage: view.style.cardBackImage }), [view.style.cardBackImage])
+  const artCtx = useMemo((): ArtContext => ({
+    cardBackImage: toImageRef(view.style.cardBackImage),
+    icons: view.style.icons ?? {},
+    zones: view.style.zones ?? {},
+  }), [view.style.cardBackImage, view.style.icons, view.style.zones])
+  usePreload(view)
   const me = view.players.find(p => p.id === myPlayerId)
   const nameOf = (id: string | null) => view.players.find(p => p.id === id)?.name ?? 'Unknown player'
   const isActive = view.activePlayerIds.includes(myPlayerId)
@@ -211,7 +220,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
     if (fresh.length > 0) setAnnouncement(joinSentences(fresh))
   }, [view.log, view.submittedPlayerIds, view.phase, view.mode, view.activePlayerIds])
   // The designer's preview is redrawn on every edit: it stays silent so the editor's own announcements are heard.
-  const eventText = editHost !== null && !editHost.playing ? '' : picker.form ? `${picker.form.action.label}: fill in the details, then confirm` : picker.selected.length > 0 ? `Selected ${selectedLabel}, choose an option` : announcement
+  const eventText = editHost !== null && !editHost.playing ? '' : spoken(picker.form ? `${picker.form.action.label}: fill in the details, then confirm` : picker.selected.length > 0 ? `Selected ${selectedLabel}, choose an option` : announcement)
 
   // Teams
   const withTeam = view.players.filter(p => p.team !== null).length
@@ -316,6 +325,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
       <TableContext.Provider value={table}>
       <AboutProvider value={about.api}>
       <div className={styles.stage} ref={stageRef} tabIndex={-1} data-has={theme.has || undefined} style={theme.vars}>
+      {theme.bgCell && <GameImage className={styles.bgLayer} image={theme.bgCell} alt="" decorative eager />}
       <div className={layout.root}>
         <p className="sr-only" role="status" aria-live="polite">{eventText}</p>
         <TableLayout
@@ -342,6 +352,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
     <TableContext.Provider value={table}>
     <AboutProvider value={about.api}>
     <div className={styles.stage} ref={stageRef} tabIndex={-1} data-has={theme.has || undefined} style={theme.vars}>
+      {theme.bgCell && <GameImage className={styles.bgLayer} image={theme.bgCell} alt="" decorative eager />}
     <div className={styles.root}>
       <p className="sr-only" role="status" aria-live="polite">{eventText}</p>
       <div className={styles.main}>

@@ -7,6 +7,7 @@ import {
 } from '../useActionPicker'
 import type { FormState } from '../useActionPicker'
 import type { TargetIndex } from '../targets'
+import { RichText, spoken } from '../richText'
 
 interface Props {
   form: FormState
@@ -21,7 +22,7 @@ const same = (a: Json, b: Json) => JSON.stringify(a) === JSON.stringify(b)
 const asList = (v: Json | undefined): Json[] => (Array.isArray(v) ? v : [])
 
 function labelOf(input: ActionInput, value: Json): string {
-  return (input.candidates ?? []).find(c => same(c.value, value))?.label ?? String(value)
+  return spoken((input.candidates ?? []).find(c => same(c.value, value))?.label ?? String(value))
 }
 
 interface FieldProps {
@@ -53,7 +54,7 @@ function PickMany({ input, value, onChange }: FieldProps) {
             <li key={JSON.stringify(c.value)}>
               <label className={`${styles.checkRow} ${on ? styles.checkOn : ''}`}>
                 <input type="checkbox" checked={on} disabled={blocked} onChange={() => onChange(toggleValue(input, chosen, c.value))} />
-                <span>{c.label}</span>
+                <span><RichText text={c.label} /></span>
               </label>
             </li>
           )
@@ -88,7 +89,7 @@ function Order({ input, value, onChange }: FieldProps) {
         <div className={styles.buttonRow} role="group" aria-label={`Add to ${input.label}`}>
           {rest.map(c => (
             <button key={JSON.stringify(c.value)} type="button" className={`btn btn-secondary ${styles.miniBtn}`} aria-label={`Add ${c.label} as number ${chosen.length + 1}`} onClick={() => onChange([...chosen, c.value])}>
-              + {c.label}
+              + <RichText text={c.label} />
             </button>
           ))}
         </div>
@@ -164,7 +165,7 @@ function PickOne({ input, value, onChange }: FieldProps) {
           <li key={JSON.stringify(c.value)}>
             <label className={`${styles.checkRow} ${on ? styles.checkOn : ''}`}>
               <input type="radio" name={name} checked={on} onChange={() => onChange(c.value)} />
-              <span>{c.label}</span>
+              <span><RichText text={c.label} /></span>
             </label>
           </li>
         )
@@ -182,7 +183,7 @@ function Field(props: FieldProps) {
           : <PickOne {...props} />
   return (
     <fieldset className={styles.field}>
-      <legend className={styles.fieldLegend}>{input.label}</legend>
+      <legend className={styles.fieldLegend}><RichText text={input.label} /></legend>
       {tapsOnTable && (
         tableToggle
           ? <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} aria-pressed={tableToggle.active} onClick={tableToggle.onActive}>
@@ -206,7 +207,7 @@ export function InputForm({ form, ix, onChange, onActive, onConfirm, onCancel }:
   const submit = (e: FormEvent) => { e.preventDefault(); onConfirm() }
   return (
     <form className={styles.inputForm} onSubmit={submit} aria-labelledby={`${errId}-h`} noValidate>
-      <h4 id={`${errId}-h`} ref={headRef} tabIndex={-1} className={styles.formTitle}>{form.action.label}</h4>
+      <h4 id={`${errId}-h`} ref={headRef} tabIndex={-1} className={styles.formTitle}><RichText text={form.action.label} /></h4>
       {inputs.map(i => (
         <Field
           key={i.name}
@@ -220,7 +221,7 @@ export function InputForm({ form, ix, onChange, onActive, onConfirm, onCancel }:
       {form.error && <p className={styles.formError} role="alert">{form.error}</p>}
       {problems.length > 0 && <p id={errId} className={styles.formHint}>{problems[0]}</p>}
       <div className={styles.buttonRow}>
-        <button type="submit" className={`btn btn-primary ${styles.actionBtn}`} disabled={problems.length > 0} aria-describedby={problems.length > 0 ? errId : undefined}>{form.action.label}</button>
+        <button type="submit" className={`btn btn-primary ${styles.actionBtn}`} disabled={problems.length > 0} aria-describedby={problems.length > 0 ? errId : undefined}><RichText text={form.action.label} /></button>
         <button type="button" className={`btn btn-secondary ${styles.actionBtn}`} onClick={onCancel}>Cancel</button>
       </div>
     </form>

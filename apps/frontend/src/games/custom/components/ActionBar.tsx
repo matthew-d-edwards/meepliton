@@ -1,6 +1,7 @@
 import type { LegalAction } from '../../../engine/types'
 import type { ActionBarModel, Selection } from '../useActionPicker'
 import styles from '../styles.module.css'
+import { RichText, spoken } from '../richText'
 
 interface Props {
   bar: ActionBarModel
@@ -16,30 +17,30 @@ export function ActionBar({ bar, targetNoun, selected, selectedLabel, onSend, on
   return (
     <div className={styles.actionBar}>
       {selected.length === 0 && bar.targetActionLabels.length > 0 && (
-        <p className={styles.hint}>Choose a {targetNoun} to {bar.targetActionLabels.join(' or ')}</p>
+        <p className={styles.hint}>Choose a {targetNoun} to <RichText text={bar.targetActionLabels.join(' or ')} /></p>
       )}
       {bar.buttons.length > 0 && (
         <div className={styles.buttonRow}>
           {bar.buttons.map(b => (
             <button key={`${b.action.type}|${JSON.stringify(b.action.params)}`} type="button" className={`btn btn-secondary ${styles.actionBtn}`} onClick={() => onSend(b.action)}>
-              {b.text}
+              <RichText text={b.text} />
             </button>
           ))}
         </div>
       )}
       {bar.groups.map(g => (
-        <div key={g.type} className={styles.group} role={multi ? 'group' : undefined} aria-label={multi ? `${g.label} options` : undefined}>
-          <p className={styles.hint}>{g.label}: {selectedLabel}</p>
+        <div key={g.type} className={styles.group} role={multi ? 'group' : undefined} aria-label={multi ? `${spoken(g.label)} options` : undefined}>
+          <p className={styles.hint}><RichText text={g.label} />: {selectedLabel}</p>
           <div className={styles.buttonRow}>
             {g.choices.map(c => (
               <button
                 key={JSON.stringify(c.action.params)}
                 type="button"
                 className={`btn btn-secondary ${styles.actionBtn}`}
-                aria-label={`${g.label} ${selectedLabel} as ${c.text}`}
+                aria-label={`${spoken(g.label)} ${selectedLabel} as ${spoken(c.text)}`}
                 onClick={() => onSend(c.action)}
               >
-                {c.text}
+                <RichText text={c.text} />
               </button>
             ))}
           </div>

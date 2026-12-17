@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
-import type { CustomView } from '../../engine/types'
+import type { CustomView, ImageRef } from '../../engine/types'
+import { assetUrl, toImageRef } from './images'
 
 type StyleView = CustomView['style']
 
@@ -9,11 +10,6 @@ const FONTS: Record<string, string> = {
   serif: 'Georgia, "Times New Roman", Times, serif',
   mono: 'var(--font-mono)',
   display: 'var(--font-display)',
-}
-
-/** URL of an uploaded asset. The id is encoded so it can never break out of a path or CSS url(). */
-export function assetUrl(id: string): string {
-  return `/api/assets/${encodeURIComponent(id)}`
 }
 
 /** A `#rgb` / `#rrggbb` colour, else null. Only values passing this may reach a CSS custom property. */
@@ -57,6 +53,8 @@ export function readableOrFix(wanted: string, bg: string): string {
 export interface StageTheme {
   has: string
   vars: CSSProperties
+  /** A table background that is one cell of a sheet: drawn as a picture layer, not a CSS url(). */
+  bgCell: ImageRef | null
 }
 
 /**
@@ -100,6 +98,8 @@ export function stageTheme(style: StyleView): StageTheme {
   if (cardBack) { set('cardBack', '--t-card-back', cardBack); out['--t-back-text'] = readableOn(cardBack) }
   const font = t.font ? FONTS[t.font] : undefined
   if (font) set('font', '--t-font', font)
-  if (style.backgroundImage) set('bgImage', '--t-bg-image', `url("${assetUrl(style.backgroundImage)}")`)
-  return { has: has.join(' '), vars: out as CSSProperties }
+  const bgRef = toImageRef(style.backgroundImage)
+  if (bgRef && !bgRef.cell) set('bgImage', '--t-bg-image', `url("${assetUrl(bgRef.id)}")`)
+  else if (bgRef) has.push('bgCell')
+  return { has: has.join(' '), vars: out as CSSProperties, bgCell: bgRef?.cell ? bgRef : null }
 }
