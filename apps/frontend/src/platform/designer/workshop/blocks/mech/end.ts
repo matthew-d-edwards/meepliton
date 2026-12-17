@@ -4,10 +4,10 @@ import type { Question } from '../../recipes'
 import type { BlockKind, GenCtx, Output, Settings } from '../types'
 
 export const optionsOf = (list: { id: string; label?: string }[]): { value: string; label: string }[] => list.map(x => ({ value: x.id, label: x.label || x.id }))
-export const sharedPlaces = (d: GameDefinition): { id: string; label?: string }[] => d.zones.filter(z => z.scope === 'shared')
-export const playerPlaces = (d: GameDefinition): { id: string; label?: string }[] => d.zones.filter(z => z.scope === 'player')
+export const sharedPlaces = (d: GameDefinition): { id: string; label?: string }[] => (d.zones ?? []).filter(z => z.scope === 'shared')
+export const playerPlaces = (d: GameDefinition): { id: string; label?: string }[] => (d.zones ?? []).filter(z => z.scope === 'player')
 /** Values each player has that a number can be read from. */
-export const playerValues = (d: GameDefinition): { id: string; label?: string }[] => d.vars.filter(v => v.scope === 'player' && (v.type === undefined || v.type === 'number' || v.type === 'any'))
+export const playerValues = (d: GameDefinition): { id: string; label?: string }[] => (d.vars ?? []).filter(v => v.scope === 'player' && (v.type === undefined || v.type === 'number' || v.type === 'any'))
 
 const str = (s: Settings, k: string): string => String(s[k] ?? '')
 const num = (s: Settings, k: string, d: number): number => { const v = Number(s[k]); return Number.isFinite(v) ? Math.trunc(v) : d }
@@ -28,8 +28,8 @@ export const endPile: BlockKind = {
   controls: (d, s): Question[] => [{ id: 'place', label: 'Place', kind: 'choice', options: optionsOf(sharedPlaces(d)), default: str(s, 'place') }],
   generate(ctx, s): Output | { error: string } {
     const z = str(s, 'place')
-    if (!ctx.def.zones.some(x => x.id === z)) return { error: 'Pick a place that exists.' }
-    const label = labelOf(ctx.def.zones, z)
+    if (!(ctx.def.zones ?? []).some(x => x.id === z)) return { error: 'Pick a place that exists.' }
+    const label = labelOf(ctx.def.zones ?? [], z)
     return { rules: [{ id: ctx.id('rules', 'pileEmpty'), on: 'always', if: `isEmpty(${z})`, do: ending(ctx, `log(${text(`${label} is empty.`)});\n`, '[]') }] }
   },
 }
@@ -40,8 +40,8 @@ export const endHand: BlockKind = {
   controls: (d, s): Question[] => [{ id: 'place', label: 'Place', kind: 'choice', options: optionsOf(playerPlaces(d)), default: str(s, 'place') }],
   generate(ctx, s): Output | { error: string } {
     const z = str(s, 'place')
-    if (!ctx.def.zones.some(x => x.id === z)) return { error: 'Pick a place that exists.' }
-    const label = labelOf(ctx.def.zones, z).toLowerCase()
+    if (!(ctx.def.zones ?? []).some(x => x.id === z)) return { error: 'Pick a place that exists.' }
+    const label = labelOf(ctx.def.zones ?? [], z).toLowerCase()
     const done = `filter(players, p => isEmpty(p.${z}))`
     return {
       rules: [{
@@ -61,8 +61,8 @@ export const endReach: BlockKind = {
   ],
   generate(ctx, s): Output | { error: string } {
     const v = str(s, 'value'); const n = num(s, 'n', 10)
-    if (!ctx.def.vars.some(x => x.id === v && x.scope === 'player')) return { error: 'Pick a value that exists.' }
-    const label = labelOf(ctx.def.vars, v).toLowerCase()
+    if (!(ctx.def.vars ?? []).some(x => x.id === v && x.scope === 'player')) return { error: 'Pick a value that exists.' }
+    const label = labelOf(ctx.def.vars ?? [], v).toLowerCase()
     return {
       rules: [{
         id: ctx.id('rules', 'reachesTarget'), on: 'always', if: `any(players, p => p.${v} >= ${n})`,

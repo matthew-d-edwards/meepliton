@@ -93,7 +93,7 @@ export const winPoints: BlockKind = {
   ],
   generate(ctx, s): Output | { error: string } {
     const z = str(s, 'place'); const prop = str(s, 'prop')
-    if (!ctx.def.zones.some(x => x.id === z && x.scope === 'player')) return { error: 'Pick a place that exists.' }
+    if (!(ctx.def.zones ?? []).some(x => x.id === z && x.scope === 'player')) return { error: 'Pick a place that exists.' }
     if (!prop) return { error: 'Pick a property.' }
     return build(ctx, 'playerScore', 'maxOf', `sum(p.${z}, c => c.${prop})`, null)
   },

@@ -26,11 +26,11 @@ export function placeKind(): BlockKind {
     controls: () => [],
     generate(ctx: GenCtx, s: Settings): Output | { error: string } {
       const p = readPlace(s)
-      const comp = ctx.def.components.find(c => c.id === p.piece)
+      const comp = (ctx.def.components ?? []).find(c => c.id === p.piece)
       if (!comp) return { error: 'That piece is not here any more.' }
       if (!(ctx.def.boards ?? []).some(b => b.id === p.board)) return { error: 'That board is not here any more.' }
       if (p.at.length === 0) return { error: 'Pick at least one space.' }
-      const zone = ctx.def.zones.find(z => z.id === comp.zone)
+      const zone = (ctx.def.zones ?? []).find(z => z.id === comp.zone)
       if (!zone) return { error: 'The piece has nowhere to start.' }
       const seat = seatOf(p.owner)
       if (comp.perPlayer === true ? !(seat !== null || p.owner === 'each') : p.owner !== 'none') return { error: 'That owner does not fit this piece.' }

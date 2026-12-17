@@ -124,10 +124,10 @@ function writeOutput(base: GameDefinition, out: Output, blockId: string, at: Par
 function allocator(def: GameDefinition): GenCtx['id'] {
   const taken: Record<ListKey, string[]> = {
     rules: (def.rules ?? []).map(x => x.id), functions: (def.functions ?? []).map(x => x.id),
-    vars: def.vars.map(x => x.id), actions: def.actions.map(x => x.id),
+    vars: (def.vars ?? []).map(x => x.id), actions: (def.actions ?? []).map(x => x.id),
   }
   // A function, value or zone may not share a name with another of them (format 2).
-  const shared = (): string[] => [...taken.functions, ...taken.vars, ...def.zones.map(z => z.id), ...(def.boards ?? []).map(b => b.id)]
+  const shared = (): string[] => [...taken.functions, ...taken.vars, ...(def.zones ?? []).map(z => z.id), ...(def.boards ?? []).map(b => b.id)]
   return (list, base) => {
     const id = uniqueId(base, list === 'functions' || list === 'vars' ? shared() : taken[list])
     taken[list].push(id)
