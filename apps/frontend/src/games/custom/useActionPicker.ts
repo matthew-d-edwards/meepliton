@@ -3,7 +3,7 @@ import type { CustomAction, Json, LegalAction } from '../../engine/types'
 
 export interface Selection { param: string; value: Json }
 
-/** A rendered group of choice buttons shown after a card has been picked. */
+/** A rendered group of choice buttons shown after a target has been picked. */
 export interface ChoiceGroup {
   type: string
   label: string
@@ -11,11 +11,11 @@ export interface ChoiceGroup {
 }
 
 export interface ActionBarModel {
-  /** Actions shown as buttons straight away (no card parameter). */
+  /** Actions shown as buttons straight away (no target parameter). */
   buttons: { action: LegalAction; text: string }[]
-  /** Distinct labels of card-bound actions, for the hint line. */
-  cardActionLabels: string[]
-  /** Choices to make after a card pick; empty when nothing is selected. */
+  /** Distinct labels of target-bound actions, for the hint line. */
+  targetActionLabels: string[]
+  /** Choices to make after a target pick; empty when nothing is selected. */
   groups: ChoiceGroup[]
 }
 
@@ -23,8 +23,8 @@ function deepEqual(a: Json | undefined, b: Json | undefined): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
 }
 
-function isCardValue(v: Json, cardIds: ReadonlySet<string>): v is string {
-  return typeof v === 'string' && cardIds.has(v)
+function isTargetValue(v: Json, targetIds: ReadonlySet<string>): v is string {
+  return typeof v === 'string' && targetIds.has(v)
 }
 
 /** Legal actions consistent with every selection made so far. */
@@ -32,10 +32,10 @@ export function narrowActions(legal: LegalAction[], selected: Selection[]): Lega
   return legal.filter(a => selected.every(s => s.param in a.params && deepEqual(a.params[s.param], s.value)))
 }
 
-/** cardId -> param name under which it occurs in the candidates (first param in key order wins). */
-export function selectableCards(
+/** targetId -> param name of the next target parameter of each candidate (parameters are picked in key order, e.g. piece then destination). */
+export function selectableTargets(
   candidates: LegalAction[],
-  cardIds: ReadonlySet<string>,
+  targetIds: ReadonlySet<string>,
   selected: Selection[],
 ): Map<string, string> {
   const taken = new Set(selected.map(s => s.param))
@@ -43,7 +43,9 @@ export function selectableCards(
   for (const a of candidates) {
     for (const [param, value] of Object.entries(a.params)) {
       if (taken.has(param)) continue
-      if (isCardValue(value, cardIds) && !out.has(value)) out.set(value, param)
+      if (!isTargetValue(value, targetIds)) continue
+      if (!out.has(value)) out.set(value, param)
+      break // targets are picked in parameter order: only the next one is offered
     }
   }
   return out
@@ -55,21 +57,41 @@ export interface PickResult {
   dispatch: LegalAction | null
 }
 
-/** Pure step for clicking a card. Clicking an already selected card removes it (and any later picks). */
-export function pickCard(
+/** Pure step for clicking a target (card, piece or space). Clicking a selected target removes it (and any later picks). */
+export function pickTarget(
   legal: LegalAction[],
   selected: Selection[],
-  cardId: string,
-  cardIds: ReadonlySet<string>,
+  targetId: string,
+  targetIds: ReadonlySet<string>,
 ): PickResult {
-  const existing = selected.findIndex(s => s.value === cardId)
+  const existing = selected.findIndex(s => s.value === targetId)
   if (existing >= 0) return { selected: selected.slice(0, existing), dispatch: null }
   const candidates = narrowActions(legal, selected)
-  const param = selectableCards(candidates, cardIds, selected).get(cardId)
+  const param = selectableTargets(candidates, targetIds, selected).get(targetId)
   if (param === undefined) return { selected, dispatch: null }
-  const next = [...selected, { param, value: cardId }]
+  const next = [...selected, { param, value: targetId }]
   const remaining = narrowActions(legal, next)
   return { selected: next, dispatch: remaining.length === 1 ? remaining[0] : null }
+}
+
+/** targetId -> distinct labels of the candidate actions it could take part in (for accessible names). */
+export function targetActionNames(
+  candidates: LegalAction[],
+  targetIds: ReadonlySet<string>,
+  selected: Selection[],
+): Map<string, string[]> {
+  const taken = new Set(selected.map(s => s.param))
+  const out = new Map<string, string[]>()
+  for (const a of candidates) {
+    for (const [param, value] of Object.entries(a.params)) {
+      if (taken.has(param) || !isTargetValue(value, targetIds)) continue
+      const list = out.get(value) ?? []
+      if (!list.includes(a.label)) list.push(a.label)
+      out.set(value, list)
+      break
+    }
+  }
+  return out
 }
 
 function joinLabels(action: LegalAction, skip: ReadonlySet<string>): string {
@@ -83,7 +105,7 @@ function joinLabels(action: LegalAction, skip: ReadonlySet<string>): string {
 export function buildActionBar(
   candidates: LegalAction[],
   selected: Selection[],
-  cardIds: ReadonlySet<string>,
+  targetIds: ReadonlySet<string>,
 ): ActionBarModel {
   if (selected.length > 0) {
     const skip = new Set(selected.map(s => s.param))
@@ -93,19 +115,19 @@ export function buildActionBar(
       if (!g) { g = { type: a.type, label: a.label, choices: [] }; byType.set(a.type, g) }
       g.choices.push({ action: a, text: joinLabels(a, skip) || a.label })
     }
-    return { buttons: [], cardActionLabels: [], groups: [...byType.values()] }
+    return { buttons: [], targetActionLabels: [], groups: [...byType.values()] }
   }
   const buttons: ActionBarModel['buttons'] = []
-  const cardLabels: string[] = []
+  const targetLabels: string[] = []
   for (const a of candidates) {
-    if (Object.values(a.params).some(v => isCardValue(v, cardIds))) {
-      if (!cardLabels.includes(a.label)) cardLabels.push(a.label)
+    if (Object.values(a.params).some(v => isTargetValue(v, targetIds))) {
+      if (!targetLabels.includes(a.label)) targetLabels.push(a.label)
       continue
     }
     const extra = joinLabels(a, new Set())
     buttons.push({ action: a, text: extra ? `${a.label}: ${extra}` : a.label })
   }
-  return { buttons, cardActionLabels: cardLabels, groups: [] }
+  return { buttons, targetActionLabels: targetLabels, groups: [] }
 }
 
 function legalKey(legal: LegalAction[]): string {
@@ -114,7 +136,7 @@ function legalKey(legal: LegalAction[]): string {
 
 export function useActionPicker(
   legal: LegalAction[],
-  cardIds: ReadonlySet<string>,
+  targetIds: ReadonlySet<string>,
   dispatch: (action: unknown) => void,
 ) {
   const key = useMemo(() => legalKey(legal), [legal])
@@ -127,11 +149,11 @@ export function useActionPicker(
     dispatch({ type: a.type, params: a.params } satisfies CustomAction)
   }, [dispatch, key])
 
-  const pick = useCallback((cardId: string) => {
-    const r = pickCard(legal, selected, cardId, cardIds)
+  const pick = useCallback((targetId: string) => {
+    const r = pickTarget(legal, selected, targetId, targetIds)
     if (r.dispatch) send(r.dispatch)
     else setState({ key, items: r.selected })
-  }, [legal, selected, cardIds, send, key])
+  }, [legal, selected, targetIds, send, key])
 
   const cancel = useCallback(() => setState({ key, items: selected.slice(0, -1) }), [key, selected])
   const clear = useCallback(() => setState({ key, items: [] }), [key])
@@ -144,9 +166,10 @@ export function useActionPicker(
   }, [selected.length, clear])
 
   const candidates = useMemo(() => narrowActions(legal, selected), [legal, selected])
-  const selectable = useMemo(() => selectableCards(candidates, cardIds, selected), [candidates, cardIds, selected])
+  const selectable = useMemo(() => selectableTargets(candidates, targetIds, selected), [candidates, targetIds, selected])
+  const actionNames = useMemo(() => targetActionNames(candidates, targetIds, selected), [candidates, targetIds, selected])
   const selectedIds = useMemo(() => new Set(selected.map(s => String(s.value))), [selected])
-  const bar = useMemo(() => buildActionBar(candidates, selected, cardIds), [candidates, selected, cardIds])
+  const bar = useMemo(() => buildActionBar(candidates, selected, targetIds), [candidates, selected, targetIds])
 
-  return { selected, selectedIds, selectable, bar, pick, send, cancel, clear }
+  return { selected, selectedIds, selectable, actionNames, bar, pick, send, cancel, clear }
 }

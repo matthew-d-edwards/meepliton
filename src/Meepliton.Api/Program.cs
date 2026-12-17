@@ -164,6 +164,7 @@ else
 // Platform services
 builder.Services.AddScoped<MigrationRunner>();
 builder.Services.AddScoped<GameDispatcher>();
+builder.Services.AddScoped<RoomService>();
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<AdminSeeder>();
 builder.Services.AddScoped<DevSeeder>();
