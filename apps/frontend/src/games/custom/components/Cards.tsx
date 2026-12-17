@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { CardView, PartView } from '../../../engine/types'
 import styles from '../styles.module.css'
@@ -7,6 +7,8 @@ import { readableOn, validHex } from '../theme'
 import { useTable } from '../TableContext'
 import { partKey } from '../targets'
 import { useEditHost } from '../EditHostContext'
+import { fitLabel } from '../labelFit'
+import type { Measure } from '../labelFit'
 import { DetailText, InfoMark, aboutItem, useAbout } from './Detail'
 
 const PALETTE = new Set(['red', 'blue', 'green', 'gold', 'dark', 'plain', 'gray'])
@@ -14,9 +16,14 @@ const PALETTE = new Set(['red', 'blue', 'green', 'gold', 'dark', 'plain', 'gray'
 const GLYPHS: Record<string, string> = {
   red: '\u25B2', blue: '\u25A0', green: '\u25C6', gold: '\u2605', dark: '\u25CF', plain: '\u25CB', gray: '\u25AC',
 }
-/** Below this many pixels a label is unreadable, so it is hidden (the accessible name stays). */
-const MIN_FONT = 9
-const MAX_FONT = 28
+/** Smallest label size we call readable; below it the label is cut with an ellipsis rather than shrunk further. */
+const MIN_FONT = 10
+const MAX_FONT = 24
+const MAX_LINES = 4
+/** A face narrower or shorter than this (px) cannot hold even a cut label, so it shows its colour cue instead. */
+const MIN_FACE = 22
+/** Labels longer than this make a hand/row piece a little wider, so they wrap over fewer lines. */
+const LONG_LABEL = 20
 
 /** Plain-language name for a component, used in accessible names. */
 export function describeCard(card: CardView): string {
@@ -38,11 +45,24 @@ export function layoutAspect(card: CardView): number {
   return turns(card.rotation) % 2 === 1 ? 1 / a : a
 }
 
-/** Font size (px) that fits the label into the face, or null when it cannot be read at all. */
-function fitFont(w: number, h: number, chars: number): number | null {
-  if (w <= 0 || h <= 0) return null
-  const size = Math.min(h * 0.55, (w * 1.7) / Math.max(chars, 1), MAX_FONT)
-  return size >= MIN_FONT ? Math.floor(size) : null
+/** Text measurer on a canvas, in the face's own font. Falls back to an average glyph width. */
+let canvasCtx: CanvasRenderingContext2D | null | undefined
+function makeMeasure(family: string): Measure {
+  if (canvasCtx === undefined) {
+    try { canvasCtx = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null } catch { canvasCtx = null }
+  }
+  const ctx = canvasCtx
+  if (!ctx) return (t, size) => t.length * size * 0.62
+  return (t, size) => {
+    ctx.font = `700 ${size}px ${family}`
+    return ctx.measureText(t).width
+  }
+}
+
+/** Space the label may use inside a face of this size (border, padding, and the corners of a round face). */
+function labelArea(w: number, h: number, round: boolean): { w: number; h: number } {
+  const k = round ? 0.72 : 1
+  return { w: Math.max(w * k - 12, 0), h: Math.max(h * k - 8, 0) }
 }
 
 interface PieceProps {
@@ -121,6 +141,8 @@ export function Piece({ card, size, where, interactiveParts = false }: PieceProp
   const art = useAsset(card.image)
   const faceRef = useRef<HTMLSpanElement>(null)
   const [box, setBox] = useState<{ w: number; h: number }>({ w: 0, h: 0 })
+  const [fontFamily, setFontFamily] = useState('sans-serif')
+  const [fontTick, setFontTick] = useState(0)
   useLayoutEffect(() => {
     const el = faceRef.current
     if (!el) return
@@ -132,20 +154,37 @@ export function Piece({ card, size, where, interactiveParts = false }: PieceProp
     return () => ro.disconnect()
   }, [])
 
+  useEffect(() => {
+    const el = faceRef.current
+    if (el) setFontFamily(getComputedStyle(el).fontFamily || 'sans-serif')
+  })
+  useEffect(() => {
+    let live = true
+    if (typeof document !== 'undefined' && document.fonts) void document.fonts.ready.then(() => { if (live) setFontTick(n => n + 1) })
+    return () => { live = false }
+  }, [])
+
   const hex = validHex(card.color)
   const palette = hex ? undefined : PALETTE.has(card.color) ? card.color : 'plain'
   const rot = turns(card.rotation)
   const round = card.outline === 'round'
   const parts = card.parts ?? []
-  const ea = layoutAspect(card)
+  // A long label makes a hand/row piece wider (same height), so it wraps over fewer lines.
+  const wide = size === 'hand' && parts.length === 0 && card.label.length > LONG_LABEL
+  const ea = layoutAspect(card) * (wide ? 1.25 : 1)
   // The face is turned by `rot`; parts are laid out in its own (unturned) frame.
   const fw = rot % 2 === 1 ? box.h : box.w
   const fh = rot % 2 === 1 ? box.w : box.h
   const inset = round ? 0.7 : 1
   const grid = parts.length > 0 ? partsGrid(parts.length, Math.max(fw * inset - 8, 0), Math.max(fh * inset - 8, 0)) : null
   const showParts = grid !== null && grid.cell >= MIN_PART
-  const font = showParts ? null : fitFont(box.w, box.h, card.label.length)
-  const showLabel = !showParts && card.label !== '' && font !== null
+  const fit = useMemo(() => {
+    if (showParts || card.label.trim() === '' || Math.min(box.w, box.h) < MIN_FACE) return null
+    const a = labelArea(box.w, box.h, round)
+    return fitLabel(card.label, a.w, a.h, makeMeasure(fontFamily), { maxFont: MAX_FONT, minFont: MIN_FONT, maxLines: MAX_LINES })
+  }, [showParts, card.label, box.w, box.h, round, fontFamily, fontTick])
+  const font = fit?.font ?? null
+  const showLabel = fit !== null
   const showGlyph = !art.src && !showLabel && !showParts && palette !== undefined
   const outerVars: Record<string, string | number> = { '--ea': ea }
   if (parts.length > 0 && size !== 'fit') outerVars['--pw'] = `${partsMinWidth(parts.length, ea, round)}px`
@@ -166,6 +205,7 @@ export function Piece({ card, size, where, interactiveParts = false }: PieceProp
       className={styles.piece}
       data-size={size}
       data-parts={parts.length > 0 && size !== 'fit' ? 'true' : undefined}
+      data-wide={wide ? 'true' : undefined}
       data-ip={live ? 'true' : undefined}
       style={outerVars as CSSProperties}
       aria-hidden={live ? undefined : 'true'}
@@ -190,7 +230,7 @@ export function Piece({ card, size, where, interactiveParts = false }: PieceProp
           : art.src
             ? <img className={styles.art} src={art.src} alt={card.label} onError={art.onError} draggable={false} />
             : showLabel
-              ? <span className={styles.pieceLabel}>{card.label}</span>
+              ? <span className={styles.pieceLabel}>{fit.lines.map((l, i) => <span key={i} className={styles.pieceLine}>{l}</span>)}</span>
               : showGlyph && box.w > 0 ? <span className={styles.glyph}>{GLYPHS[palette] ?? GLYPHS.plain}</span> : null}
       </span>
     </span>
