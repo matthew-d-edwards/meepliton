@@ -8,7 +8,7 @@ export type EditKind = 'place' | 'board' | 'space' | 'piece'
  * `attrs` returns data attributes (selection, problem badge, kind and id) to spread on an element.
  */
 export interface EditHost {
-  attrs: (kind: EditKind, id: string) => Record<string, string | undefined>
+  attrs: (kind: EditKind, id: string) => Record<string, string | number | undefined> | undefined
 }
 
 export const EditHostContext = createContext<EditHost | null>(null)
