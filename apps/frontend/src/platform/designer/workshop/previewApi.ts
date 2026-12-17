@@ -6,7 +6,7 @@ export interface PreviewRequest {
   content: GameDefinition
   players?: number
   seed?: number | string
-  actions?: { seat: number; action: { type: string; params?: Record<string, unknown> } }[]
+  actions?: { seat: number; afterSeconds?: number; action: { type: string; params?: Record<string, unknown> } }[]
   viewSeat?: number
   /** Section 16: the variant to look at. Preview and simulate take the same two fields as "play". */
   options?: Record<string, OptionValue>
@@ -35,9 +35,38 @@ export interface PreviewResponse {
   log: string[]
   over: boolean
   diagnostics: Diagnostic[]
-  /** Empty for now; shown when the server starts filling them. */
-  trace?: unknown[]
-  explain?: unknown[]
+  /** The virtual clock after the last move (ISO time). */
+  now?: string
+  /** What the rules did for each move, in order. `index` is the position of the move in the request. */
+  trace?: TraceEntry[]
+  /** For every seat and action: can it be done now, and if not, why. */
+  explain?: ExplainEntry[]
+}
+
+export type TraceStep = 'check' | 'do' | 'react' | 'settle' | 'advance' | 'finish'
+
+export interface TraceEntry {
+  index: number
+  seat: number
+  step: TraceStep
+  kind: string
+  ruleId: string | null
+  /** Where in the game this came from, e.g. `actions[0].effect`. */
+  path: string | null
+  text: string
+}
+
+export interface ExplainEntry {
+  seat: number
+  action: string
+  label: string
+  available: boolean
+  kind: string | null
+  reason: string | null
+  path: string | null
+  ruleId: string | null
+  param: string | null
+  text: string
 }
 
 /** The renderer is told who is looking with this id: the preview names its fake players `seat-N`. */

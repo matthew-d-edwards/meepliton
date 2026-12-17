@@ -34,6 +34,22 @@ export function CheckList({ check, entries, finding, findMessage, onShowOne, onS
       )}
       {finding && <p className="dz-hint" role="status">Playing test games to find a stuck one{'\u2026'}</p>}
       {findMessage && !finding && <p className="dz-hint">{findMessage}</p>}
+      {check.state === 'done' && check.runs.map(r => {
+        const reasons = Object.entries(r.report.endReasons ?? {}).sort((a, b) => b[1] - a[1])
+        const log = r.report.firstGameLog ?? []
+        const several = check.runs.length > 1
+        return (
+          <div key={r.players} className="dz-check-detail">
+            {reasons.length > 0 && <p className="dz-hint">Games ended by{several ? ` (${r.players} players)` : ''}: {reasons.map(([why, n]) => `${why} (${n})`).join(', ')}.</p>}
+            {log.length > 0 && (
+              <details className="dz-advanced">
+                <summary>Read one test game{several ? ` (${r.players} players)` : ''}</summary>
+                <ol className="dz-advanced-body dz-check-log">{log.map((l, i) => <li key={i}>{l}</li>)}</ol>
+              </details>
+            )}
+          </div>
+        )
+      })}
       {entries.length === 0 && (
         <p className="dz-hint">
           {busy ? `Checking whether the game can get stuck${'\u2026'}`
