@@ -2,6 +2,7 @@
 // A command takes a definition and returns the next one, where to land, and a sentence for the live region.
 import type { ActionDef, BoardDef, ComponentSet, GameDefinition, OptionDef, PhaseDef, RuleDef, Script, VarDef, ZoneDef } from '../../../engine/types'
 import { uniqueId } from '../fields'
+import { knownProps } from './sentence/env'
 import { GAME, Thing, indexOfThing, sectionOf, thingForPath } from './model'
 
 export interface CmdResult {
@@ -50,6 +51,15 @@ export const PASS_EFFECT = 'current = next(me);'
 
 // ── Adding things (palette, outline, drops) ──────────────────────────────────
 
+/** Make the cards look like cards: rank and suit on the face, red or dark. Only when the table still has the blank game's plain look. */
+export function withCardLook(def: GameDefinition): GameDefinition {
+  const props = knownProps(def)
+  if (!props.has('suit') || !props.has('rank')) return def
+  const cur = def.view?.card?.label
+  if (cur !== undefined && cur !== '"card"' && cur !== '') return def
+  return { ...def, view: { ...(def.view ?? {}), card: { ...(def.view?.card ?? {}), label: 'card.rank + card.suit', color: 'card.suit == "hearts" or card.suit == "diamonds" ? "red" : "dark"' } } }
+}
+
 export interface PiecePreset { id: string; label: string; description: string }
 export const PIECE_PRESETS: PiecePreset[] = [
   { id: 'cards', label: 'Deck of 52 playing cards', description: 'Four suits, thirteen ranks.' },
@@ -77,7 +87,7 @@ export function addPiece(def: GameDefinition, preset: string, startPlace?: strin
     : { id, zone: zone ?? '', count: 1 }
   if (target?.scope === 'player') set.perPlayer = true
   const where = startPlace ? ` They start in ${target?.label || startPlace}.` : ''
-  return { def: { ...d, components: [...d.components, set] }, select: { kind: 'piece', id }, focus: `components[${d.components.length}].id`, message: `Added ${preset === 'cards' ? 'a deck of 52 cards' : `piece ${id}`}.${where}` }
+  return { def: withCardLook({ ...d, components: [...d.components, set] }), select: { kind: 'piece', id }, focus: `components[${d.components.length}].id`, message: `Added ${preset === 'cards' ? 'a deck of 52 cards' : `piece ${id}`}.${where}` }
 }
 
 export interface PlacePreset { id: string; label: string; description: string }

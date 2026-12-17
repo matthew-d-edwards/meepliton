@@ -23,6 +23,8 @@ export interface WorkshopCtx {
   /** Which thing is being dragged (null when nothing is). */
   /** Pictures dropped from the desktop onto a thing (or the table when null). */
   dropFiles: (files: File[], target: Thing | null) => void
+  /** Open the recipe picker, optionally on one recipe. */
+  openRecipes: (recipeId?: string) => void
   dragging: { kind: string; label: string; data: DragData } | null
 }
 

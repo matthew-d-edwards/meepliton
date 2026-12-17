@@ -4,7 +4,7 @@ import * as C from './commands'
 import { GAME, Thing, indexOfThing, nameOf, sectionOf, splitSpace } from './model'
 
 export type MenuGroup = 'add' | 'change' | 'organise' | 'remove'
-export type UiVerb = 'rename' | 'picture' | 'moveTo' | 'uses'
+export type UiVerb = 'rename' | 'picture' | 'moveTo' | 'uses' | 'recipes'
 
 export interface MenuEntry {
   id: string
@@ -175,6 +175,7 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
       ...organise(def, t, false),
     ]
     case 'game': return [
+      E('recipes', 'Add a ready-made pattern...', 'add', { ui: 'recipes', description: 'Deal cards, take turns, draw, play, score, bid, roll a die.' }),
       E('end', 'How does it end?', 'add', {
         children: [
           ...def.vars.filter(v => v.scope === 'player').map(v => E(`first-${v.id}`, `First to reach a ${v.label || v.id} wins`, 'add', { run: d => C.firstToReach(d, v.id) })),

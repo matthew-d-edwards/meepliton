@@ -54,6 +54,9 @@ export function AddPalette() {
       <p id="dz-palette-help" className="dz-hint">
         Press Enter to add. Drag onto the table or the Outline, or press Space to pick up, arrow keys to choose where, Space to drop.
       </p>
+      <h3 className="dz-rail-group">Ready-made patterns</h3>
+      <button type="button" className="btn btn-primary dz-tap" disabled={ws.readOnly} onClick={() => ws.openRecipes()}>Choose a recipe...</button>
+      <p className="dz-hint">Deal cards, take turns, draw, play a card, score, bid, roll a die.</p>
       <h3 className="dz-rail-group">Pieces</h3>
       <ul className="dz-palette-list">
         {C.PIECE_PRESETS.map(p => <PaletteItem key={p.id} drag={preset('piece', p.id, p.label)} description={p.description} onAdd={() => add(d => C.addPiece(d, p.id), `Add ${p.label}`)} />)}

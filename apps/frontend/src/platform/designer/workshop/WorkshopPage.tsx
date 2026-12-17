@@ -35,6 +35,7 @@ import { collision, makeKeyboardGetter } from './dndKit'
 import { FlowStrip } from './FlowStrip'
 import { Fold, Inspector } from './Inspector'
 import { AddPalette, Outline } from './LeftRail'
+import { RecipeDialog } from './RecipeDialog'
 import { MenuEntry, buildMenu } from './menus'
 import { GAME, Thing, indexOfThing, itemsOfKind, nameOf, pathOfThing, problemsByThing, thingForPath, thingKey, usesOf } from './model'
 import { TableCanvas } from './TableCanvas'
@@ -80,6 +81,7 @@ export default function WorkshopPage() {
   const [historyOpen, setHistoryOpen] = useState(false)
   const [moveTo, setMoveTo] = useState<Thing | null>(null)
   const [usesFor, setUsesFor] = useState<Thing | null>(null)
+  const [recipes, setRecipes] = useState<{ initial: string | null } | null>(null)
   const [announcement, setAnnouncement] = useState('')
   const [toast, setToast] = useState<Toast | null>(null)
   const [seat, setSeat] = useState(0)
@@ -272,6 +274,7 @@ export default function WorkshopPage() {
     if (entry.ui === 'picture') { pictureTarget.current = thing; pictureInput.current?.click(); return }
     if (entry.ui === 'moveTo') { setMoveTo(thing); return }
     if (entry.ui === 'uses') { setUsesFor(thing); return }
+    if (entry.ui === 'recipes') { setRecipes({ initial: null }); return }
     if (entry.run) {
       if (!commit(entry.label, entry.run)) { announce(`${entry.label}: nothing to change.`) }
     }
@@ -514,7 +517,7 @@ export default function WorkshopPage() {
 
   // ── Context handed to every region ────────────────────────────────────────
   const ws: WorkshopCtx | null = useMemo(() => (definition ? {
-    def: definition, readOnly, selected, select, commit, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, dropFiles: (f, t) => void handleFiles(f, t),
+    def: definition, readOnly, selected, select, commit, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, dropFiles: (f, t) => void handleFiles(f, t), openRecipes: (r?: string) => setRecipes({ initial: r ?? null }),
   } : null), [definition, readOnly, selected, select, commit, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, handleFiles])
 
   const names = useMemo(() => (definition ? mergeForNames(definition, base) : null), [definition, base])
@@ -552,6 +555,7 @@ export default function WorkshopPage() {
     { id: 'value', label: 'Add a value', run: () => commit('Add value', d => C.addValue(d)) },
     { id: 'stage', label: 'Add a stage', run: () => commit('Add stage', d => C.addStage(d)) },
     { id: 'action', label: 'Add something players can do', run: () => commit('Add action', d => C.addAction(d, stageHint)) },
+    { id: 'recipe', label: 'Add a ready-made pattern (recipe)', run: () => setRecipes({ initial: null }) },
     { id: 'undo', label: 'Undo', hint: 'Ctrl+Z', run: undo },
     { id: 'redo', label: 'Redo', hint: 'Ctrl+Shift+Z', run: redo },
     { id: 'problems', label: 'Show problems', hint: `${diagnostics.length}`, run: () => setProblemsOpen(true) },
@@ -738,6 +742,7 @@ export default function WorkshopPage() {
               <ActionMenu title={nameOf(definition, menu.thing)} subtitle={menu.thing.kind === 'game' ? 'The game' : menu.thing.kind} entries={buildMenu(definition, menu.thing, { stage: stageHint })}
                 at={menu.at} onPick={e => { const th = menu.thing; setMenu(null); runEntry(e, th) }} onClose={closeMenu} />
             )}
+            {recipes && <RecipeDialog initial={recipes.initial} onClose={() => setRecipes(null)} />}
             {paletteOpen && <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />}
 
             {moveTo && (
