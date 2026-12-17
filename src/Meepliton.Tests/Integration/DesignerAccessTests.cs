@@ -232,6 +232,22 @@ public class DesignerAccessTests(AuthApiFactory factory) : IClassFixture<AuthApi
     }
 
     [Fact]
+    public async Task AllGamesLeaderboard_IgnoresOnePlayerGames()
+    {
+        var farmer = await UserAsync("farmer");
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            for (var i = 0; i < 5; i++)
+                db.GameResults.Add(new GameResultRecord { RoomId = Guid.NewGuid().ToString(), PlayerId = farmer.Id, GameKey = "solo-farm",
+                    GameName = "Solo Farm", Outcome = "win", PlayerCount = 1 });
+            await db.SaveChangesAsync();
+        }
+        var all = await Json(await farmer.Client.GetAsync("/api/leaderboard"));
+        all.GetProperty("entries").EnumerateArray().Should().NotContain(e => e.GetProperty("playerId").GetString() == farmer.Id);
+    }
+
+    [Fact]
     public async Task PrivateGameNames_DoNotLeakThroughProfileOrLeaderboard()
     {
         var owner = await UserAsync("owner");
