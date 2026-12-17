@@ -36,6 +36,8 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
   const ctrl = useRef<AbortController | null>(null)
   const refusalId = useRef(0)
   const follow = useRef(true)
+  /** True from a click until the server has answered, so a quick second click cannot be sent as the wrong seat. */
+  const pending = useRef(false)
   const json = def ? JSON.stringify(def) : ''
 
   useEffect(() => {
@@ -48,6 +50,7 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
       setLoading(true)
       fetchPreview({ content: def, seed, players, actions: moves, viewSeat: seat }, c.signal).then(out => {
         if (mine !== seq.current) return
+        pending.current = false
         setLoading(false)
         if (!out.ok) { setError(out.message); setDiagnostics(out.diagnostics); return }
         setError(null); setDiagnostics(out.response.diagnostics ?? [])
@@ -68,7 +71,7 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
         }
       }).catch((e: unknown) => {
         if (e instanceof DOMException && e.name === 'AbortError') return
-        if (mine === seq.current) { setLoading(false); setError('The table could not be drawn.') }
+        if (mine === seq.current) { pending.current = false; setLoading(false); setError('The table could not be drawn.') }
       })
     }, 120)
     return () => window.clearTimeout(handle)
@@ -79,7 +82,8 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
 
   const play = useCallback((action: unknown): void => {
     const a = action as PlayedMove['action']
-    if (!a || typeof a.type !== 'string') return
+    if (!a || typeof a.type !== 'string' || pending.current) return
+    pending.current = true
     follow.current = true
     setRefusal(null)
     setMoves(m => [...m, { seat, action: { type: a.type, ...(a.params ? { params: a.params } : {}) } }])
@@ -87,8 +91,8 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
 
   return {
     response, loading, moves, seat, setSeat: (n: number) => { follow.current = false; setSeat(n) }, play, refusal, error, diagnostics, seed,
-    stepBack: () => { follow.current = true; setRefusal(null); setMoves(m => m.slice(0, -1)) },
-    startAgain: () => { follow.current = true; setRefusal(null); setMoves([]) },
-    newShuffle: () => { follow.current = true; setRefusal(null); setMoves([]); setSeed(s => s + 1) },
+    stepBack: () => { pending.current = false; follow.current = true; setRefusal(null); setMoves(m => m.slice(0, -1)) },
+    startAgain: () => { pending.current = false; follow.current = true; setRefusal(null); setMoves([]) },
+    newShuffle: () => { pending.current = false; follow.current = true; setRefusal(null); setMoves([]); setSeed(s => s + 1) },
   }
 }

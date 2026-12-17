@@ -213,6 +213,8 @@ export function moveAction(def: GameDefinition, actionId: string, fromStage: str
 function addRule(def: GameDefinition, rule: Omit<RuleDef, 'id'>, base: string, message: string, focus: 'if' | 'do' | 'deny'): CmdResult {
   const id = uniqueId(slug(base), ids(def.rules))
   const r: RuleDef = { id, ...rule }
+  // A check rule only refuses; the engine rejects one that also has steps.
+  if (rule.on === 'check') delete (r as { do?: unknown }).do
   return { def: { ...def, rules: [...(def.rules ?? []), r] }, select: { kind: 'rule', id }, focus: `rules[${(def.rules ?? []).length}].${focus}`, message }
 }
 

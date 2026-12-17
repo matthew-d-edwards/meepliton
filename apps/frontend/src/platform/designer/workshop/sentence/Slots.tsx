@@ -78,7 +78,7 @@ export function ValueSlot({ label, node, env, left, onChange, ro }: { label: str
     <span className="dz-sl-group">
       <select className="dz-sl" aria-label={`${label}: kind`} value={typed ? WORD : String(index)} disabled={ro}
         onChange={e => { if (e.target.value === WORD) onChange(values.length > 0 ? toNode(String(values[0])) : litOrNumber('1')); else onChange(list[Number(e.target.value)].node) }}>
-        <option value={WORD}>{values.length > 0 ? 'a particular one' : 'a word or number'}</option>
+        <option value={WORD}>{typeof node === 'number' ? 'a number' : values.length > 0 ? 'a particular one' : 'a word or number'}</option>
         {list.map((c, i) => <option key={`${i}${keyOf(c.node)}`} value={i}>{c.label}</option>)}
       </select>
       {typed && (values.length > 0

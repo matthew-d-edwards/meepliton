@@ -263,3 +263,5 @@
 .dz-recipe-sum { font-size: .8rem; }
 .dz-check { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; color: var(--text-primary); }
 .dz-starters { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--space-2); }
+.dz-try .info-box { color: var(--text-bright); }
+.dz-try-count { margin: 0; }
