@@ -2,7 +2,6 @@
 import { useMemo } from 'react'
 import CustomGame from '../../../games/custom/components/CustomGame'
 import type { CustomView, GameDefinition } from '../../../engine/types'
-import { withArrangement } from './arrangeModel'
 import { EditHost, EditHostContext } from '../../../games/custom/EditHostContext'
 import { seatPlayerId } from './previewApi'
 import type { TryState } from './useTry'
@@ -22,7 +21,7 @@ function secondsToNextClock(view: CustomView | null, now: string | undefined): n
 interface TryProps { def: GameDefinition; t: TryState; seats: number; onLeave: () => void; players: number; playerRange: [number, number]; onPlayers: (n: number) => void; onJump: JumpToSource }
 
 export function TryTable({ def, t, seats, onLeave, players, playerRange, onPlayers, onJump }: TryProps) {
-  const view: CustomView | null = useMemo(() => { const v = t.response?.views[String(t.seat)] ?? t.response?.views['0'] ?? null; return v ? withArrangement(def, v) : null }, [t.response, t.seat, def])
+  const view: CustomView | null = useMemo(() => t.response?.views[String(t.seat)] ?? t.response?.views['0'] ?? null, [t.response, t.seat])
   const rejection = useMemo(() => (t.refusal ? { id: t.refusal.id, reason: t.refusal.reason } : null), [t.refusal])
   const winners = view?.result?.winners.map(id => view.players.find(p => p.id === id)?.name ?? id) ?? []
   const trace = t.response?.trace ?? []
