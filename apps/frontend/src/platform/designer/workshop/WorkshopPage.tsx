@@ -791,10 +791,14 @@ export default function WorkshopPage() {
   }
   const onDragCancel = (): void => { setDragging(null); setOverCaption(''); announce('Move cancelled.') }
   const announcements = {
-    onDragStart: ({ active }: { active: { data: { current?: unknown } } }): string => `Picked up ${(active.data.current as DragData | undefined)?.label ?? 'item'}. Use the arrow keys to choose where it goes, Space to drop, Escape to cancel.`,
+    onDragStart: ({ active }: { active: { data: { current?: unknown } } }): string => {
+      const d = active.data.current as DragData | undefined
+      const fromStage = d?.type === 'thing' && d.fromStage
+      return `Picked up ${d?.label ?? 'item'}. Use the arrow keys to choose where it goes, Space to drop, Escape to cancel.${fromStage ? ' It moves to the stage you choose. Hold Shift when you drop to add it there as well and keep it where it is.' : ''}`
+    },
     onDragOver: ({ active, over }: { active: { data: { current?: unknown } }; over: { data: { current?: unknown } } | null }): string => {
       const cur = defRef.current
-      return cur ? overText(cur, (active.data.current as DragData | undefined) ?? null, (over?.data.current as DropData | undefined) ?? null) : ''
+      return cur ? overText(cur, (active.data.current as DragData | undefined) ?? null, (over?.data.current as DropData | undefined) ?? null, shiftRef.current) : ''
     },
     onDragEnd: (): string => '',
     onDragCancel: (): string => 'Move cancelled. Nothing changed.',

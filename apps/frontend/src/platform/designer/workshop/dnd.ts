@@ -62,9 +62,10 @@ export function planDrop(def: GameDefinition, drag: DragData, drop: DropData, sh
     return { caption: `These start in: ${nameOf(def, over)}`, label: `${t.id} starts in ${over.id}`, cmd: d => C.startHere(d, t.id, over.id) }
   }
   if (t.kind === 'action' && over.kind === 'stage') {
-    if (shift && drag.fromStage) {
+    // Dragged out of a stage: it moves (Shift adds it to the new stage as well and leaves it in the old one).
+    if (!shift && drag.fromStage && drag.fromStage !== over.id) {
       const from = drag.fromStage
-      return { caption: `Move to: ${nameOf(def, over)}`, label: `Move ${t.id} to ${over.id}`, cmd: d => C.moveAction(d, t.id, from, over.id) }
+      return { caption: `Move to: ${nameOf(def, over)} (hold Shift to add it there as well)`, label: `Move ${t.id} to ${over.id}`, cmd: d => C.moveAction(d, t.id, from, over.id) }
     }
     return { caption: `Allowed in: ${nameOf(def, over)}`, label: `Allow ${t.id} in ${over.id}`, cmd: d => C.allowInStage(d, t.id, over.id, true) }
   }
@@ -75,10 +76,10 @@ export function planDrop(def: GameDefinition, drag: DragData, drop: DropData, sh
 }
 
 /** The text a screen reader hears while dragging. */
-export function overText(def: GameDefinition, drag: DragData | null, drop: DropData | null): string {
+export function overText(def: GameDefinition, drag: DragData | null, drop: DropData | null, shift = false): string {
   if (!drag) return ''
   if (!drop) return 'Not over anything you can drop on.'
-  const plan = planDrop(def, drag, drop)
+  const plan = planDrop(def, drag, drop, shift)
   return plan ? `Over ${dropName(def, drop)}. Dropping will do this: ${plan.caption}.` : `Over ${dropName(def, drop)}. You cannot drop here.`
 }
 
