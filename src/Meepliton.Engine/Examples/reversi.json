@@ -151,6 +151,7 @@
       "id": "play",
       "label": "Place a disc",
       "active": "current",
+      "endTurn": "manual",
       "prompt": "Choose a space that traps at least one line of your opponent's discs.",
       "actions": [
         "place"

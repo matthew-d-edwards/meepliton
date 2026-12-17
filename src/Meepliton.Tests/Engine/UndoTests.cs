@@ -99,6 +99,49 @@ public class UndoTests
         Assert.Equal("Take back: Tag (a card)", label);
     }
 
+    private const string Warning = "Players will never get the chance to take a move back, because the turn passes as soon as they move. Let players end their turn themselves, or turn take-back off.";
+
+    private static string[] UndoWarnings(string undo, string phaseExtra, string effect)
+    {
+        var d = WithSections($$"""
+            "meta": { "name": "Pass", "minPlayers": 2, "maxPlayers": 2, "undo": "{{undo}}" },
+            "phases": [ { "id": "main", "active": "current"{{phaseExtra}}, "actions": ["go"] } ],
+            "actions": [ { "id": "go", "label": "Go", "effect": "{{effect}}" } ]
+            """);
+        return Validate(d).Diagnostics.Where(x => x.Severity == "warning" && x.Message == Warning).Select(x => x.Path).ToArray();
+    }
+
+    [Fact]
+    public void Take_back_with_a_turn_that_passes_at_once_gets_a_plain_warning()
+    {
+        Assert.Equal(["meta.undo"], UndoWarnings("turn", "", "current = next(me);"));
+        Assert.Equal(["meta.undo"], UndoWarnings("step", "", "log(\\\"x\\\"); current = next(me);"));
+    }
+
+    [Fact]
+    public void No_warning_when_players_end_their_own_turn_or_the_move_may_not_end_it_or_take_back_is_off()
+    {
+        Assert.Empty(UndoWarnings("turn", ", \"endTurn\": \"manual\"", "current = next(me);"));
+        Assert.Empty(UndoWarnings("turn", "", "log(\\\"x\\\");"));
+        Assert.Empty(UndoWarnings("none", "", "current = next(me);"));
+    }
+
+    [Theory]
+    [InlineData("four-in-a-row")]
+    [InlineData("reversi")]
+    public void The_bundled_examples_that_offer_take_back_do_not_get_the_warning(string id)
+    {
+        Assert.DoesNotContain(Validate(ExampleDefinitions.All.Single(e => e.Id == id).Json).Diagnostics, d => d.Message == Warning);
+        var game = Example(id);
+        var state = Start(game);
+        var legal = GameEngine.GetLegalActions(game, state.RootElement, "p1").First(l => !l.Type.StartsWith('$'));
+        Assert.True(Do(game, ref state, "p1", legal.Type, legal.Params).Accepted);
+        Assert.Equal("p1", Current(state));
+        Assert.True(CanUndo(game, state), "the move can be taken back before the turn is ended");
+        Assert.True(Take(game, ref state).Accepted);
+        Assert.False(CanUndo(game, state));
+    }
+
     [Fact]
     public void Drawing_a_hidden_card_cannot_be_taken_back_and_throws_away_the_earlier_marks_too()
     {

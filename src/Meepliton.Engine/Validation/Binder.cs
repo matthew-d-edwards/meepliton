@@ -28,6 +28,7 @@ internal sealed partial class Binder
     {
         CheckNamespace();
         CheckStructure();
+        CheckUndoCanBeUsed();
         CheckRules();
         CheckPieces();
         CheckInputs();
@@ -36,6 +37,33 @@ internal sealed partial class Binder
         CheckCycles();
         CheckCountsPerPlayerCount();
     }
+
+    // ---- undo ----
+
+    private static readonly HashSet<string> TurnEndingCommands = ["endGame", "goto", "leave", "advance", "finish"];
+
+    /// <summary>
+    /// Warns when take back is switched on but every action hands the turn on by itself, so the chance to take a move back is gone
+    /// the moment it is made (format reference, 20.2: undo never crosses a turn boundary). Deliberately lenient: an action counts as
+    /// ending the turn only when every path through it gives the turn away, ends the game or sets a game-over flag to true.
+    /// </summary>
+    private void CheckUndoCanBeUsed()
+    {
+        if (_model.Meta.Undo == "none" || _model.Phases.Any(p => p.Simultaneous || p.EndTurn is { Manual: true })) return;
+        var played = _model.Phases.SelectMany(p => p.Actions).Distinct().Select(a => _model.ActionById.GetValueOrDefault(a)).OfType<ActionDef>().ToList();
+        if (played.Count == 0 || !played.All(a => AlwaysEndsTurn(a.Effect.Statements))) return;
+        _bag.Warning("meta.undo",
+            "Players will never get the chance to take a move back, because the turn passes as soon as they move. Let players end their turn themselves, or turn take-back off.");
+    }
+
+    private static bool AlwaysEndsTurn(IReadOnlyList<Stmt> statements) => statements.Any(st => st switch
+    {
+        AssignStmt { Target: RefExpr { Name: "current" } } => true,
+        AssignStmt { Value: LiteralExpr { Value: true } } => true,
+        DoStmt d => TurnEndingCommands.Contains(d.Fn),
+        IfStmt { Else: not null } i => AlwaysEndsTurn(i.Then) && AlwaysEndsTurn(i.Else),
+        _ => false,
+    });
 
     // ---- namespace ----
 

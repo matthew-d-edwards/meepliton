@@ -117,6 +117,7 @@
       "id": "play",
       "label": "Drop a disc",
       "active": "current",
+      "endTurn": "manual",
       "prompt": "Choose a column to drop your disc into.",
       "actions": [
         "drop"
