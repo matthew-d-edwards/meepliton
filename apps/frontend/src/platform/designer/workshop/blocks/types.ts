@@ -27,7 +27,7 @@ export interface GenCtx {
   id: (list: 'rules' | 'functions' | 'vars' | 'actions', base: string) => string
 }
 
-export type BlockGroup = 'end' | 'winner' | 'place'
+export type BlockGroup = 'end' | 'winner' | 'place' | 'verb'
 
 export interface BlockKind {
   kind: string

@@ -66,9 +66,18 @@ export function statusOf(def: GameDefinition, block: BuilderBlock): BlockStatus 
 // ── Taking output out and putting it in, in place ────────────────────────────
 
 /** Removes the owned things and says where the first of each list was, so the new output can go back there. */
-function removeOwned(def: GameDefinition, owns: Owns, blockId: string): { def: GameDefinition; at: Partial<Record<ListKey | 'setup', number>> } {
+function removeOwned(def: GameDefinition, owns: Owns, blockId: string): { def: GameDefinition; at: Partial<Record<ListKey | 'setup', number>>; stages: Record<string, string> } {
   const at: Partial<Record<ListKey | 'setup', number>> = {}
+  const stages: Record<string, string> = {}
   const next: GameDefinition = { ...def }
+  // An action the block made is taken out of the stages that allow it; it goes back to the same stage when made again.
+  if ((owns.actions ?? []).length > 0) {
+    next.phases = def.phases.map(p => {
+      if (!Array.isArray(p.actions) || !p.actions.some(a => (owns.actions ?? []).includes(a))) return p
+      for (const a of p.actions) if ((owns.actions ?? []).includes(a)) stages[a] = p.id
+      return { ...p, actions: p.actions.filter(a => !(owns.actions ?? []).includes(a)) }
+    })
+  }
   for (const k of LISTS) {
     const ids = owns[k] ?? []
     const list = (def[k] ?? []) as { id: string }[]
@@ -89,7 +98,7 @@ function removeOwned(def: GameDefinition, owns: Owns, blockId: string): { def: G
     if (Object.keys(rest).length > 0) next.result = rest
     else delete next.result
   }
-  return { def: next, at }
+  return { def: next, at, stages }
 }
 
 function insertAt<T>(list: T[], items: T[], at: number | undefined): T[] {
@@ -97,7 +106,7 @@ function insertAt<T>(list: T[], items: T[], at: number | undefined): T[] {
   return [...list.slice(0, i), ...items, ...list.slice(i)]
 }
 
-function writeOutput(base: GameDefinition, out: Output, blockId: string, at: Partial<Record<ListKey | 'setup', number>>, hadResult: boolean): { def: GameDefinition; owns: Owns } | { error: string } {
+function writeOutput(base: GameDefinition, out: Output, blockId: string, at: Partial<Record<ListKey | 'setup', number>>, hadResult: boolean, stage: string | undefined, stages: Record<string, string>): { def: GameDefinition; owns: Owns } | { error: string } {
   const def: GameDefinition = { ...base }
   const owns: Owns = {}
   for (const k of LISTS) {
@@ -105,6 +114,16 @@ function writeOutput(base: GameDefinition, out: Output, blockId: string, at: Par
     if (items.length === 0) continue
     ;(def as unknown as Record<string, unknown>)[k] = insertAt((def[k] ?? []) as { id: string }[], items, at[k])
     owns[k] = items.map(x => x.id)
+  }
+  // Actions the block made are allowed in a stage: the one they were in, else the one asked for, else the first (made if there is none).
+  if (owns.actions && owns.actions.length > 0) {
+    let phases = def.phases.map(p => ({ ...p }))
+    if (phases.length === 0) phases = [{ id: 'play', label: 'Play', active: 'current', actions: [] }]
+    for (const a of owns.actions) {
+      const target = phases.find(p => p.id === stages[a]) ?? phases.find(p => p.id === stage) ?? phases[0]
+      if (Array.isArray(target.actions) || target.actions === undefined) target.actions = [...(target.actions ?? []), a]
+    }
+    def.phases = phases
   }
   if (out.setup && out.setup.length > 0) {
     if (typeof def.setup === 'string' && def.setup.trim() !== '') return { error: 'The start steps are written as text, so a block cannot add to them.' }
@@ -147,11 +166,11 @@ function withBlocks(def: GameDefinition, blocks: BuilderBlock[]): GameDefinition
 }
 
 /** Generate one block's output into `def` (which has the block's old output already out). Returns the definition and the block entry. */
-function build(def: GameDefinition, id: string, k: BlockKind, set: Settings, at: Partial<Record<ListKey | 'setup', number>>, hadResult: boolean): { def: GameDefinition; block: BuilderBlock } | { error: string } {
+function build(def: GameDefinition, id: string, k: BlockKind, set: Settings, at: Partial<Record<ListKey | 'setup', number>>, hadResult: boolean, stages: Record<string, string> = {}): { def: GameDefinition; block: BuilderBlock } | { error: string } {
   const ctx: GenCtx = { def, blockId: id, winnerFn: winnerFnOf(def), id: allocator(def) }
   const out = k.generate(ctx, set)
   if ('error' in out) return out
-  const w = writeOutput(def, out, id, at, hadResult)
+  const w = writeOutput(def, out, id, at, hadResult, typeof set.stage === 'string' ? set.stage : undefined, stages)
   if ('error' in w) return w
   const block: BuilderBlock = { id, kind: k.kind, set, owns: w.owns, sig: '' }
   block.sig = hashOf(snapshot(w.def, block).snap)
@@ -179,7 +198,7 @@ function regenerate(def: GameDefinition, blockId: string, set: Settings, force: 
   if (!b || !k) return { error: 'That block is not here any more.' }
   if (!force && statusOf(def, b) !== 'ok') return { error: 'This block was changed by hand.' }
   const removed = removeOwned(def, b.owns, b.id)
-  const r = build(removed.def, b.id, k, set, removed.at, !!b.owns.result)
+  const r = build(removed.def, b.id, k, set, removed.at, !!b.owns.result, removed.stages)
   if ('error' in r) return r
   return { def: withBlocks(r.def, blocksOf(r.def).map(x => (x.id === b.id ? r.block : x))), message: `Changed ${k.title}.`, blockId: b.id }
 }
