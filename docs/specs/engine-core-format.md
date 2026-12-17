@@ -591,11 +591,11 @@ The engine resolves names to asset ids through the manifest; the renderer loads
 | `GET /api/designer/definitions/{id}/assets` | → `[{ id, name, contentType, size }]` |
 | `POST /api/designer/definitions/{id}/assets` | multipart form: `file`, `name` → `{ id, name, contentType, size }`; owner only |
 | `DELETE /api/designer/definitions/{id}/assets/{assetId}` | owner only → 204 |
-| `GET /api/assets/{assetId}` | → the image bytes; any signed-in user; `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`, long-lived immutable caching |
+| `GET /api/assets/{assetId}` | → the image bytes; only for callers who may see the game (section 9) or are seated in a `custom` room whose options name that game, otherwise 404; `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`, `Cache-Control: private, max-age=300` |
 
 Uploading does not change the definition; the designer adds the `{ name, id }` entry to
 `assets` and saves. Copying a definition copies its assets and rewrites the ids in the
-copy. Deleting a definition deletes its assets.
+copy. Deleting a definition deletes its assets. Rooms already created keep their own copy of the definition but not the art, so after the owner (or an editor) deletes an image or the game, the image stops loading mid-game and the renderer falls back to the piece's text label.
 
 ---
 
@@ -1200,5 +1200,67 @@ players, pieces or places (stored by key). Variables may hold maps.
 ### 15.7 Still later (recorded in the audit, not in this section)
 
 Automated opponents, per-viewer visibility on every place and private notices, undo,
-spectators and seat replacement, state carried between plays, modules/expansions merged at
-start, replacing an effect mid-way, and anything physical.
+spectators and seat replacement, state carried between plays, replacing an effect mid-way, and anything physical.
+
+## 16. Games, variants, expansions and tables
+
+### 16.1 A game is rules; a table is one play of it
+
+- A **game** (definition) holds everything about how to play: pieces, places, flow, rules,
+  look and art. It has no players and no progress.
+- A **table** (room) is one play. When a table is created the platform resolves the chosen
+  variant (16.2–16.3) into one complete, normalised definition and stores that snapshot
+  with the table, next to the table's own state (where every piece is, values, whose turn,
+  random seed). From then on the table never looks at the game again.
+- So editing, unpublishing or deleting a game never changes or breaks a table in progress,
+  any number of tables of one game run at once, and two tables of the same game may be
+  playing different variants.
+
+### 16.2 Variants inside one game
+
+Anything in a definition that has an `id` — a piece type, a single item in it, a zone, a
+board, a space or link, a variable, an action, a phase, a rule, a procedure, an ability —
+may carry `"when": "<expression>"`. It is evaluated once, when the table is created, with
+only `option.*` and `playerCount` available; when false the element is left out as if it
+had never been written. Options (15.4) are what the host chooses, so:
+
+```jsonc
+"options": [ { "id": "harbour", "label": "Harbour buildings", "kind": "toggle", "default": false } ],
+"components": [ { "id": "buildings", "items": [
+  { "id": "mill" },
+  { "id": "lighthouse", "when": "option.harbour" } ] } ],
+"rules": [ { "id": "harbourBonus", "when": "option.harbour", "on": "always", "if": "…", "do": "…" } ]
+```
+
+"More buildings", "advanced rules", "two-player changes" and "short game" are all this one
+mechanism. The validator checks the definition with every toggle off, every toggle on, and
+each choice value once (not every combination), and reports which setting a problem
+belongs to. The simulator takes option values.
+
+### 16.3 Expansions as separate games
+
+A definition may declare `"extends": "<definition id>"`. It is then an **expansion**: it
+cannot be played alone. Its sections are merged onto the base when a table is created:
+
+- an element whose `id` is new is added (after the base's elements of that section);
+- an element whose `id` exists in the base replaces it whole;
+- `"remove": ["section/id", …]` takes base elements out;
+- `options`, `assets` and `style` merge the same way (an expansion brings its own art);
+- several expansions apply in the order the host ticked them; an id added by two of them
+  is an error reported before the table is created.
+
+An expansion may be written by someone other than the base game's owner if the base allows
+copying; it is listed under the base game, and its own sharing settings decide who may
+use it. If a base game changes so that an expansion no longer validates against it, the
+expansion is flagged and cannot be chosen until fixed. `when` (16.2) applies after merging.
+
+### 16.4 Platform surface
+
+- `POST /api/designer/definitions/{id}/play` takes `{ options?: {…}, expansions?: [ids] }`.
+- `GET /api/designer/definitions/{id}` adds `options` (declared options) and
+  `expansions: [{ id, name, ownerName, isValid }]` the caller may use.
+- Room options become `{ definitionId, expansionIds, options, definition: <resolved> }`.
+- Results and rankings are recorded against the base game; the variant used is kept with
+  the result so rankings can later be filtered.
+- Engine facade: `GameEngine.Resolve(baseJson, expansionJsons[], options, playerCount)`
+  → resolved definition or diagnostics.
