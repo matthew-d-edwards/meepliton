@@ -1134,29 +1134,6 @@ export default function WorkshopPage() {
                 <div className="dz-actions"><button type="button" className="btn btn-secondary dz-tap" onClick={() => setUsesFor(null)}>Close</button></div>
               </Dialog>
             )}
-            {!starterGone && !readOnly && isBlankTemplate(definition) && !recipes && (
-              <Dialog title="How would you like to start?" onClose={dismissStarter}>
-                <p className="dz-hint">Pick one and the table is set up for you. You can change everything afterwards, and undo it.</p>
-                <ul className="dz-starters">
-                  {STARTERS.map(s => (
-                    <li key={s.id}>
-                      <button type="button" className="dz-recipe dz-tap" data-starter={s.id}
-                        onClick={() => {
-                          const res = applyStarter(definition, s.id)
-                          if ('error' in res) { setStarterError(res.error); return }
-                          commit(`Start: ${s.title}`, () => res)
-                          dismissStarter()
-                        }}>
-                        <span className="dz-recipe-title">{s.title}</span>
-                        <span className="dz-recipe-sum">{s.summary}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                {starterError && <p className="dz-diag dz-diag-error" role="alert">Error: {starterError}</p>}
-                <div className="dz-actions"><button type="button" className="btn btn-secondary dz-tap" onClick={dismissStarter}>Not now, keep the example</button></div>
-              </Dialog>
-            )}
             {jsonOpen && (
               <Dialog title="The JSON" wide onClose={() => setJsonOpen(false)}>
                 <JsonTab def={definition} readOnly={readOnly} onApply={d => { applyDef(d, 'Edited the JSON'); setJsonOpen(false) }} announce={announce} />
