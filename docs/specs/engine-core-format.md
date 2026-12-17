@@ -1310,3 +1310,70 @@ These close points the sections above left open. Each is covered by a test.
 - List-valued piece properties are flat lists of text, numbers or true/false. They are fixed properties: `state` values stay scalar.
 - `partLabel` and `partImage` are the only expressions allowed to be a lambda outside a call; `card` is bound inside them as well. A face has at most 100 parts. `partImage` gives an asset name like `image` does; `partLabel` defaults to the value as text.
 - Races needed nothing new: with `active: "all"` in a `turns` phase the second of two competing actions is rejected by its own `require` (tested with `SymbolRace`).
+
+## 18. Table layout (how a game arranges itself on screen)
+
+Playtests of the heavier games showed that a table with a map, two markets, several piles
+and three values per player becomes one very long column. The designer decides the
+arrangement; the engine only validates and passes it through.
+
+### 18.1 What is shown
+
+Every zone, board and variable may set `"display"`:
+
+| `display` | Effect |
+|---|---|
+| `"pieces"` (default for zones and boards) | drawn in full |
+| `"count"` | one compact line or chip: label and number of pieces |
+| `"none"` | not drawn at all (supplies, discard heaps, bookkeeping values); still in the game and still usable by rules |
+
+For variables the values are `"value"` (default), `"none"`. `display` never changes who may
+*see* something (that is `visibility`); a hidden thing is simply not sent, an undisplayed
+thing is sent but not drawn unless it becomes a target of a legal action, in which case the
+renderer shows it for as long as it can be chosen.
+
+### 18.2 Where things go
+
+```jsonc
+"table": {
+  "areas": [                                   // desktop/tablet: a 12-column grid, rows grow to fit
+    { "show": "valley",   "col": 1, "row": 1, "w": 8, "h": 2 },
+    { "show": "coalMarket","col": 9, "row": 1, "w": 4 },
+    { "show": "gasMarket", "col": 9, "row": 2, "w": 4 },
+    { "show": "me",        "col": 1, "row": 3, "w": 8 },
+    { "show": "players",   "col": 9, "row": 3, "w": 4 },
+    { "show": "log",       "col": 9, "row": 4, "w": 4 } ],
+  "phone": ["status", "valley", "me", "coalMarket", "gasMarket", "players", "log"],
+  "playerPanel": ["money", "generators", "fuel"],   // order of values and zones inside each player's panel
+  "group": [ { "label": "Markets", "show": ["coalMarket", "gasMarket"], "tabs": true } ]
+}
+```
+
+- `show` names a shared zone, a board, a `group`, or one of the built-in areas `status`
+  (phase, prompt, shared values), `me` (the viewer's own panel), `players` (everyone
+  else), `log`, `actions` (the action bar; by default it follows `me`).
+- `col`/`row` are 1-based; `w` defaults to 12 and `h` to 1. Areas may not overlap
+  (validator error). Anything displayable that no area names is appended after the last
+  row in definition order, so a partial layout never hides anything.
+- `phone` is the top-to-bottom order below 700 px; anything not listed follows. Without
+  `phone`, areas are ordered by row then column, with `me` moved directly after the first
+  board or shared zone.
+- `group` shows several things in one area, as tabs when `tabs` is true, otherwise stacked.
+- With no `table` at all the renderer keeps its automatic layout.
+
+### 18.3 Projection
+
+```ts
+interface CustomView { /* … */ table?: TableView }
+interface TableView {
+  areas: { show: string; col: number; row: number; w: number; h: number }[]
+  phone: string[] | null
+  playerPanel: string[] | null
+  groups: { id: string; label: string; show: string[]; tabs: boolean }[]
+}
+// ZoneView, BoardView and VarView each gain `display`.
+```
+
+The builder's "Arrange" mode edits exactly this: drag areas on the 12-column grid, resize
+them, choose what each shows, set a thing to full / count / hidden, and reorder the phone
+list — each with a keyboard and menu equivalent.
