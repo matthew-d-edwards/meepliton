@@ -412,6 +412,8 @@ export interface CardView {
   /** Quarter turns clockwise, 0–3 (drawing only). */
   rotation: number
   props: Record<string, Json>
+  /** Longer text about this piece (what it does), shown apart from the label. Absent when there is none. */
+  detail?: string
   /** Symbols or other parts shown on the face (section 14.4). Absent when there are none. */
   parts?: PartView[]
   /** Pieces sitting on this piece (section 14.1). Absent when there are none. */
