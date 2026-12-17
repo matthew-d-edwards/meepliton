@@ -175,6 +175,10 @@ export default function LobbyPage() {
           </Link>
         )}
 
+        <Link to="/leaderboard" className="btn btn-secondary" style={{ alignSelf: 'flex-start' }}>
+          Leaderboard
+        </Link>
+
         {/* Join a room */}
         <section aria-label="Join a room">
           <h2 className="lobby-section-title">Join a room</h2>

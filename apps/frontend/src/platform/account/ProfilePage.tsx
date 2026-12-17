@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useAuth } from '../auth/AuthContext'
 import './account.css'
 
 interface ProfileData {
@@ -24,6 +25,7 @@ type LoginMethodsLoadState = 'loading' | 'error' | 'ready'
 
 export default function ProfilePage() {
   const navigate = useNavigate()
+  const userId = useAuth().user?.id
   const [searchParams] = useSearchParams()
 
   const [loadState, setLoadState] = useState<LoadState>('loading')
@@ -252,6 +254,13 @@ export default function ProfilePage() {
             <span aria-hidden="true">&#8592;</span> Back to lobby
           </Link>
         </nav>
+        {userId && (
+          <nav aria-label="Public profile">
+            <Link to={`/players/${userId}`} className="account-back">
+              View my public profile
+            </Link>
+          </nav>
+        )}
 
         <section aria-label="Profile settings">
           <h2 className="account-section-title">Profile</h2>
