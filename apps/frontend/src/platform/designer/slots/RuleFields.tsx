@@ -21,6 +21,7 @@ export const EVENT_HELP: Record<RuleEvent, string> = {
   turn: 'Runs after it becomes someone else\u2019s turn. previous is the player whose turn just ended.',
   timer: 'Runs when a clock you started with startTimer runs out. Give the clock the same name you started it with.',
   always: 'Runs whenever the condition is true, once everything else has finished.',
+  check: 'Refuses an action whenever the condition is true, and shows the message. It is checked before the action happens.',
 }
 
 /** Names a rule can use, depending on what it reacts to. */
@@ -66,7 +67,7 @@ export function RuleFields<R extends RuleDef | PieceRuleDef>({ path, rule: r, on
   const timerDiags = useFieldDiagnostics(`${path}.timer`)
   const events: { value: RuleEvent; label: string }[] = allowAlways
     ? [...EVENTS, { value: 'always', label: 'something is true (checked last)' }]
-    : EVENTS
+    : r.on === 'check' ? [...EVENTS, { value: 'check', label: 'a player tries something (refuse it)' }] : EVENTS
   return (
     <>
       <TextField path={`${path}.id`} slug label="Name" value={r.id} onChange={v => upd({ ...r, id: v })} />
@@ -94,13 +95,23 @@ export function RuleFields<R extends RuleDef | PieceRuleDef>({ path, rule: r, on
           <DiagnosticList items={timerDiags} />
         </div>
       )}
-      {r.on === 'always' ? (
+      {r.on === 'check' && (
+        <SelectField path={`${path}.action`} label="Which action" value={r.action ?? ''}
+          options={[{ value: '', label: 'Any action' }, ...definition.actions.filter(a => a.id).map(a => ({ value: a.id, label: a.label ? `${a.label} (${a.id})` : a.id }))]}
+          onChange={v => upd({ ...r, action: v || undefined })} />
+      )}
+      {r.on === 'check' ? (
+        <>
+          <ExprSlot path={`${path}.if`} label="Refuse it when this is true" value={r.if} params={['me', 'action', ...names]} onChange={v => upd({ ...r, if: v ?? '' })} />
+          <TextField path={`${path}.deny`} label="Message shown when refused" value={(r as RuleDef).deny ?? ''} onChange={v => upd({ ...r, deny: v } as R)} />
+        </>
+      ) : r.on === 'always' ? (
         <ExprSlot path={`${path}.if`} label="Whenever this is true" value={r.if} params={names} onChange={v => upd({ ...r, if: v ?? '' })} />
       ) : (
         <ExprSlot path={`${path}.if`} label="Only if (optional)" optional value={r.if} params={names}
           hint="Leave empty to run every time this happens." onChange={v => upd({ ...r, if: v })} />
       )}
-      <ScriptSlot path={`${path}.do`} label="Then do" value={r.do} params={names} onChange={v => upd({ ...r, do: v ?? [] })} />
+      {r.on !== 'check' && <ScriptSlot path={`${path}.do`} label="Then do" value={r.do} params={names} onChange={v => upd({ ...r, do: v ?? [] })} />}
       {withWhen && (
         <WhenControl path={`${path}.when`} noun={noun} when={r.when} onChange={v => { const n: R = { ...r }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
       )}

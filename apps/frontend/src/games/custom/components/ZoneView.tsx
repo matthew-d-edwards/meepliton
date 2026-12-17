@@ -5,6 +5,7 @@ import styles from '../styles.module.css'
 import { CardBack, CardFace } from './Cards'
 import { PieceTree } from './PieceTree'
 import { onKey } from '../targets'
+import { useEditHost } from '../EditHostContext'
 
 interface Props {
   zone: ZoneModel
@@ -16,6 +17,7 @@ interface Props {
 
 export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPick }: Props) {
   const headingId = useId()
+  const editHost = useEditHost()
   const { cards, count, label, layout, visibility } = zone
   const noun = count === 1 ? 'card' : 'cards'
   const renderCard = (c: CardView) => {
@@ -67,7 +69,7 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
 
   const compact = cards === null || visibility === 'top' || layout === 'pile'
   return (
-    <section className={`${styles.zone} ${compact ? styles.zoneCompact : ''}`} aria-labelledby={headingId}>
+    <section className={`${styles.zone} ${compact ? styles.zoneCompact : ''}`} aria-labelledby={headingId} {...editHost?.attrs('place', zone.id)}>
       <h3 id={headingId} className={styles.zoneHeading}>{label} ({count})</h3>
       {body}
     </section>

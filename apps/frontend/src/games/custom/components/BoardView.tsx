@@ -6,6 +6,7 @@ import { describeCard, Piece } from './Cards'
 import { StackPanel } from './StackPanel'
 import { assetUrl, validHex } from '../theme'
 import { countPieces, onKey, walk } from '../targets'
+import { useEditHost } from '../EditHostContext'
 
 interface Props {
   board: BoardModel
@@ -154,6 +155,7 @@ type Item =
 
 export function BoardView({ board, art, selectable, selectedIds, actionNames, onPick }: Props) {
   const headingId = useId()
+  const editHost = useEditHost()
   const [failedImage, setFailedImage] = useState<string | null>(null)
   const [zoom, setZoom] = useState(1)
   const [openKey, setOpenKey] = useState<string | null>(null)
@@ -228,7 +230,7 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
   const zoomIdx = ZOOMS.indexOf(zoom)
 
   return (
-    <section className={`${styles.zone} ${styles.boardZone}`} aria-labelledby={headingId}>
+    <section className={`${styles.zone} ${styles.boardZone}`} aria-labelledby={headingId} {...editHost?.attrs('board', board.id)}>
       <h3 id={headingId} className={styles.zoneHeading}>{board.label}</h3>
       {showZoom && (
         <div className={styles.zoomBar} role="group" aria-label={`${board.label} view`}>
@@ -280,7 +282,7 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
                 const vars = { '--x': sp.x, '--y': sp.y, '--w': sp.w, '--h': sp.h } as CSSProperties
                 const name = `${sp.label ? `${sp.label}, ` : ''}${contents(sp.cards)}`
                 return (
-                  <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} aria-hidden={target === null && !multi && sp.cards.length === 0 ? true : undefined}>
+                  <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} {...editHost?.attrs('space', sp.key)} aria-hidden={target === null && !multi && sp.cards.length === 0 ? true : undefined}>
                     <span className={styles.shape} />
                     {showNames && sp.label && <span className={styles.spaceName} aria-hidden="true">{sp.label}</span>}
                     <CellPieces cards={sp.cards} target={target} selected={selected} />
