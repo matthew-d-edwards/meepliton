@@ -1,10 +1,12 @@
 // Hand-written CustomView projections for exercising the renderer without a backend.
-import type { BoardView, CardView, CustomView, LegalAction, PlayerView, SpaceView, ZoneView } from '../../../engine/types'
+import type { BoardView, CardView, CustomView, LegalAction, PlayerView, SpaceView, StyleView, ZoneView } from '../../../engine/types'
 
 export const FIXTURE_ME = 'p1'
 
+export const NO_STYLE: StyleView = { theme: {}, backgroundImage: null, cardBackImage: null, boards: {} }
+
 const card = (id: string, label: string, color: string, shape: CardView['shape'] = 'card'): CardView =>
-  ({ id, label, color, shape, props: {} })
+  ({ id, label, color, shape, props: {}, image: null })
 const SUITS = ['clubs', 'diamonds', 'hearts', 'spades']
 
 const player = (id: string, name: string, seat: number, team: number | null, vars: PlayerView['vars'] = []): PlayerView =>
@@ -30,6 +32,7 @@ export const crazyEights: CustomView = {
   ],
   globals: [],
   boards: [],
+  style: NO_STYLE,
   zones: [
     { key: 'deck', id: 'deck', label: 'Deck', owner: null, layout: 'pile', visibility: 'hidden', count: 24, cards: null },
     { key: 'discard', id: 'discard', label: 'Discard', owner: null, layout: 'pile', visibility: 'top', count: 5, cards: [card('h7', '7 of hearts', 'red')] },
@@ -68,6 +71,7 @@ export const euchre: CustomView = {
     player('p4', 'Dev', 3, 1, [{ id: 'tricks', label: 'Tricks', value: 0 }]),
   ],
   boards: [],
+  style: NO_STYLE,
   globals: [{ id: 'teamA', label: 'Team A score', value: 3 }, { id: 'teamB', label: 'Team B score', value: 5 }],
   zones: [
     { key: 'upcard', id: 'upcard', label: 'Upcard', owner: null, layout: 'pile', visibility: 'public', count: 1, cards: [card('hj', 'J of hearts', 'red')] },
@@ -130,7 +134,7 @@ const baseView = (name: string, over: Partial<CustomView>): CustomView => ({
   engine: 1, name, phase: 'play', phaseLabel: 'Play', prompt: null,
   currentPlayerId: 'p1', activePlayerIds: ['p1'], status: null,
   players: [player('p1', 'Alice', 0, null), player('p2', 'Bob', 1, null)],
-  globals: [], zones: [], boards: [], legalActions: [], log: [], result: null,
+  globals: [], zones: [], boards: [], style: NO_STYLE, legalActions: [], log: [], result: null,
   ...over,
 })
 
@@ -235,3 +239,54 @@ export const pig: CustomView = baseView('Pig', {
   legalActions: [act('roll', 'Roll'), act('hold', 'Hold')],
   log: ['Alice rolled a 6.', 'Alice rolled a 3.', 'Alice rolled a 4.'],
 })
+
+// ── Themed and illustrated variants ──────────────────────────────────────────
+
+/** Asset ids used by the themed fixtures. One of them ("broken") is expected to fail to load. */
+export const ART = { felt: 'felt', back: 'back', board: 'board', red: 'red-disc', yellow: 'yellow-disc', broken: 'broken', king: 'king' } as const
+
+const withArt = (c: CardView, image: string | null): CardView => ({ ...c, image })
+
+/** Crazy Eights on a green-felt serif table with a custom card back and cream faces. */
+export const crazyEightsFelt: CustomView = {
+  ...crazyEights,
+  style: {
+    theme: {
+      background: '#0b3d2e', surface: '#124c3a', text: '#f5f0e1', accent: '#e0b040',
+      cardFace: '#fdfaf0', cardText: '#1a1a1a', cardBack: '#7a1f2b', font: 'serif',
+    },
+    backgroundImage: null, cardBackImage: null, boards: {},
+  },
+}
+
+/** Same table with a felt texture image behind it and a card-back image. */
+export const crazyEightsFeltArt: CustomView = {
+  ...crazyEightsFelt,
+  style: { ...crazyEightsFelt.style, backgroundImage: ART.felt, cardBackImage: ART.back },
+}
+
+const fourArt = (id: string, red: boolean, broken = false): CardView =>
+  withArt(red ? card(id, 'Red disc', 'red', 'disc') : card(id, 'Yellow disc', 'blue', 'disc'), broken ? ART.broken : red ? ART.red : ART.yellow)
+const fourArtPieces: Record<string, CardView[]> = {}
+fourRows.forEach(([r, c, o], i) => { fourArtPieces[`${r},${c}`] = [fourArt(`a${i}`, o === 'r', i === 7)] })
+const lightWood = { background: '#e8d3a8', surface: '#d9bd8a', text: '#2b1d0e', accent: '#8a3b12', font: 'sans' as const }
+
+/** Four in a Row on a light wooden board image; one piece image fails and falls back to text. */
+export const fourInARowWood: CustomView = {
+  ...fourInARow,
+  boards: [makeBoard('grid', 'Board', 6, 7, fourArtPieces)],
+  style: { theme: lightWood, backgroundImage: null, cardBackImage: null, boards: { grid: { image: ART.board, showGrid: true } } },
+}
+
+/** Reversi with a board image and no grid lines. */
+export const reversiBare: CustomView = {
+  ...reversi,
+  boards: [makeBoard('grid', 'Board', 8, 8, Object.fromEntries(Object.entries(rv).map(([k, v]) => [k, v.map(c => withArt(c, c.color === 'dark' ? ART.red : ART.yellow))])))],
+  style: { theme: { ...lightWood, font: 'mono' }, backgroundImage: null, cardBackImage: null, boards: { grid: { image: ART.board, showGrid: false } } },
+}
+
+/** A board image that cannot load: the plain grid must come back. */
+export const reversiBrokenBoard: CustomView = {
+  ...reversi,
+  style: { theme: {}, backgroundImage: null, cardBackImage: null, boards: { grid: { image: ART.broken, showGrid: false } } },
+}

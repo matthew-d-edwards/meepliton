@@ -1,11 +1,13 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { BoardView as BoardModel, SpaceView } from '../../../engine/types'
 import styles from '../styles.module.css'
-import { describeCard, Face } from './Cards'
+import { describeCard, Piece } from './Cards'
+import { assetUrl } from '../theme'
 
 interface Props {
   board: BoardModel
+  art?: { image: string | null; showGrid: boolean }
   selectable: ReadonlyMap<string, string>
   selectedIds: ReadonlySet<string>
   actionNames: ReadonlyMap<string, string[]>
@@ -33,8 +35,12 @@ function spaceName(space: SpaceView): string {
   return space.cards.length > 1 ? `${where}, ${top} on top of ${space.cards.length} pieces` : `${where}, ${top}`
 }
 
-export function BoardView({ board, selectable, selectedIds, actionNames, onPick }: Props) {
+export function BoardView({ board, art, selectable, selectedIds, actionNames, onPick }: Props) {
   const headingId = useId()
+  const [failedImage, setFailedImage] = useState<string | null>(null)
+  const image = art?.image && art.image !== failedImage ? art.image : null
+  const showGrid = art?.showGrid ?? true
+  const boardCls = [styles.board, image ? styles.boardImage : '', image && !showGrid ? styles.boardBare : ''].join(' ')
   const rows: SpaceView[][] = []
   for (const s of board.spaces) (rows[s.row] ??= []).push(s)
   // Computed column count is the only inline value: CSS cannot derive it from the data.
@@ -43,7 +49,8 @@ export function BoardView({ board, selectable, selectedIds, actionNames, onPick 
   return (
     <section className={`${styles.zone} ${styles.boardZone}`} aria-labelledby={headingId}>
       <h3 id={headingId} className={styles.zoneHeading}>{board.label}</h3>
-      <div className={styles.board} role="grid" aria-labelledby={headingId} style={gridVars}>
+      <div className={boardCls} role="grid" aria-labelledby={headingId} style={gridVars}>
+        {image && <img className={styles.boardArt} src={assetUrl(image)} alt="" onError={() => setFailedImage(image)} draggable={false} />}
         {rows.map((cells, r) => (
           <div key={r} className={styles.boardRow} role="row">
             {cells.map(space => {
@@ -60,7 +67,7 @@ export function BoardView({ board, selectable, selectedIds, actionNames, onPick 
               ].join(' ')
               const inner = (
                 <>
-                  {top && <Face card={top} cell />}
+                  {top && <Piece card={top} />}
                   {space.cards.length > 1 && <span className={styles.stackBadge} aria-hidden="true">{space.cards.length}</span>}
                 </>
               )
