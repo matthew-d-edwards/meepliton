@@ -251,8 +251,8 @@ function chainText(prop: string, c: Chain): string {
   return c.clauses.map(([id, e]) => `card.${prop} == ${q(id)} ? (${e}) : `).join('') + (c.clauses.length > 0 ? `(${c.rest || 'null'})` : c.rest)
 }
 
-export type Slot = 'image' | 'face' | 'back' | 'size'
-const SLOT_DEFAULT: Record<Slot, string> = { image: 'null', face: '"plain"', back: 'null', size: '"m"' }
+export type Slot = 'image' | 'face' | 'back' | 'size' | 'label' | 'color'
+const SLOT_DEFAULT: Record<Slot, string> = { image: 'null', face: '"plain"', back: 'null', size: '"m"', label: 'null', color: 'null' }
 
 /** The expression one piece type has for a slot of `view.card`, or undefined when it has none of its own. */
 export function getSlot(def: GameDefinition, slot: Slot, setId: string): string | undefined {
