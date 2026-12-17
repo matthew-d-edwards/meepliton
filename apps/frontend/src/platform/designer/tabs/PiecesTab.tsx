@@ -102,10 +102,6 @@ export function PiecesTab({ def, update }: Props) {
   const boards = def.boards ?? []
   const diags = useFieldDiagnostics('boards')
 
-  const zoneChoices = [
-    ...(def.extends && base ? base.zones.filter(z => !(def.remove ?? []).includes(`zones/${z.id}`) && !def.zones.some(o => o.id === z.id)) : []),
-    ...def.zones,
-  ]
   const setComponents = (fn: (l: ComponentSet[]) => ComponentSet[]): void => update(d => ({ ...d, components: fn(d.components) }))
   const setBoards = (fn: (l: BoardDef[]) => BoardDef[]): void => update(d => ({ ...d, boards: fn(d.boards ?? []) }))
   const setZones = (fn: (l: ZoneDef[]) => ZoneDef[]): void => update(d => ({ ...d, zones: fn(d.zones) }))
@@ -117,60 +113,11 @@ export function PiecesTab({ def, update }: Props) {
         <ul className="dz-list">
           {def.components.map((s, i) => {
             const p = `components[${i}]`
-            const upd = (n: ComponentSet): void => setComponents(l => replaceAt(l, i, n))
-            const startZones = zoneChoices.filter(z => z.scope === (s.perPlayer ? 'player' : 'shared') && z.id)
             return (
               <ListItem key={i} path={p} noun="set" index={i} count={def.components.length} title={s.id} summary={s.perPlayer ? `${setCount(s)} per player` : `${setCount(s)} pieces`}
                 when={s.when} tags={replacesTag(def, base, 'components', s.id)}
                 onMove={d => setComponents(l => moveItem(l, i, d))} onRemove={() => setComponents(l => l.filter((_, j) => j !== i))}>
-                <TextField path={`${p}.id`} slug label="Name" value={s.id} onChange={v => upd({ ...s, id: v })} />
-                <CheckField path={`${p}.perPlayer`} label="One set for each player" readOnly={readOnly}
-                  checked={s.perPlayer ?? false} onChange={on => upd({ ...s, perPlayer: on })} />
-                <p className="dz-hint">Each piece then has an owner (the player it was made for). Its starting zone must be a zone that belongs to each player.</p>
-                <SelectField
-                  path={`${p}.zone`}
-                  label="Starts in zone"
-                  hint={s.perPlayer ? 'Choose one of the zones that belong to each player.' : 'Only shared zones can hold the starting pieces.'}
-                  value={s.zone}
-                  options={[
-                    ...(startZones.some(z => z.id === s.zone) ? [] : [{ value: s.zone, label: s.zone || 'Choose a zone' }]),
-                    ...startZones.map(z => ({ value: z.id, label: z.label || z.id })),
-                  ]}
-                  onChange={v => upd({ ...s, zone: v })}
-                />
-                <NumberField path={`${p}.count`} label="Copies of each" min={1} value={s.count ?? 1} onChange={v => upd({ ...s, count: v })} />
-                <ProductEditor path={`${p}.product`} set={s} readOnly={readOnly} onChange={upd} />
-                <ItemsEditor path={p} set={s} onChange={upd} />
-                <KeyValueRows
-                  path={`${p}.props`}
-                  label="Fixed properties"
-                  hint="Facts about each piece that never change, such as a suit or a point value."
-                  addLabel="Add a fixed property"
-                  rows={s.props ?? {}}
-                  readOnly={readOnly}
-                  onChange={r => upd({ ...s, props: onlyScalars(r) })}
-                />
-                <KeyValueRows
-                  path={`${p}.state`}
-                  label="Changeable values"
-                  hint="Values each piece remembers and your rules can change, such as which way a tile is turned or who has claimed it. Each one has a starting value. Type null for empty."
-                  addLabel="Add a changeable value"
-                  rich
-                  blank={0}
-                  rows={s.state ?? {}}
-                  readOnly={readOnly}
-                  onChange={r => { const n = { ...s }; if (Object.keys(r).length === 0) delete n.state; else n.state = r; upd(n) }}
-                />
-                <BehaviourEditor path={p} scope="type" value={{ abilities: s.abilities, rules: s.rules, modifiers: s.modifiers }}
-                  onChange={b => {
-                    const n: ComponentSet = { ...s }
-                    delete n.abilities; delete n.rules; delete n.modifiers
-                    if (b.abilities) n.abilities = b.abilities
-                    if (b.rules) n.rules = b.rules
-                    if (b.modifiers) n.modifiers = b.modifiers
-                    upd(n)
-                  }} />
-                <WhenControl path={`${p}.when`} noun="piece type" when={s.when} onChange={v => { const n = { ...s }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
+                <PieceTypeFields def={def} index={i} update={update} />
               </ListItem>
             )
           })}
@@ -190,20 +137,12 @@ export function PiecesTab({ def, update }: Props) {
         <ul className="dz-list">
           {boards.map((b, i) => {
             const p = `boards[${i}]`
-            const artName = def.style?.boards?.[b.id]?.image
-            const artId = artName ? def.assets?.find(a => a.name === artName)?.id : undefined
-            const edit = (fn: (x: BoardDef) => BoardDef): void => setBoards(l => l.map((x, k) => (k === i ? fn(x) : x)))
-            const own = diags.filter(d => d.path === p)
             const counted = (b.spaces?.length ?? 0)
             return (
               <ListItem key={i} path={p} noun="board" index={i} count={boards.length} title={b.id} when={b.when} tags={replacesTag(def, base, 'boards', b.id)}
                 summary={`${b.generate ? b.generate.kind : 'hand-made'}${counted ? ` + ${counted} space${counted === 1 ? '' : 's'}` : ''}`}
                 onMove={d => setBoards(l => moveItem(l, i, d))} onRemove={() => setBoards(l => l.filter((_, j) => j !== i))}>
-                <CheckField path={`${p}.live`} label="Live: pieces on this board have their rules switched on" readOnly={readOnly}
-                  checked={b.live ?? false} onChange={on => edit(x => { const n = { ...x }; if (on) n.live = true; else delete n.live; return n })} />
-                <BoardEditor board={b} index={i} edit={edit} imageUrl={artId ? assetUrl(artId) : null} />
-                <WhenControl path={`${p}.when`} noun="board" when={b.when} onChange={v => edit(x => { const n = { ...x }; if (v === undefined) delete n.when; else n.when = v; return n })} />
-                <DiagnosticList items={own} />
+                <BoardFields def={def} index={i} update={update} />
               </ListItem>
             )
           })}
@@ -220,39 +159,11 @@ export function PiecesTab({ def, update }: Props) {
         <ul className="dz-list">
           {def.zones.map((z, i) => {
             const p = `zones[${i}]`
-            const upd = (n: ZoneDef): void => setZones(l => replaceAt(l, i, n))
             return (
               <ListItem key={i} path={p} noun="zone" index={i} count={def.zones.length} title={z.id} summary={`${z.scope === 'shared' ? 'shared' : 'each player'} \u00b7 ${z.layout ?? 'pile'}${z.live ? ' \u00b7 live' : ''}`}
                 when={z.when} tags={replacesTag(def, base, 'zones', z.id)}
                 onMove={d => setZones(l => moveItem(l, i, d))} onRemove={() => setZones(l => l.filter((_, j) => j !== i))}>
-                <div className="dz-grid-2">
-                  <TextField path={`${p}.id`} slug label="Name" value={z.id} onChange={v => upd({ ...z, id: v })} />
-                  <TextField path={`${p}.label`} label="Label shown to players" value={z.label ?? ''} onChange={v => upd({ ...z, label: v })} />
-                </div>
-                <SegField
-                  path={`${p}.scope`} label="Whose zone is it?" readOnly={readOnly} value={z.scope}
-                  options={[{ value: 'shared', label: 'Shared by everyone' }, { value: 'player', label: 'One for each player' }]}
-                  onChange={v => upd({ ...z, scope: v, visibility: v === 'shared' && z.visibility === 'owner' ? 'public' : z.visibility })}
-                />
-                <SelectField
-                  path={`${p}.visibility`} label="Who sees the cards?" value={z.visibility}
-                  options={[
-                    { value: 'public', label: 'Everyone sees all cards' },
-                    { value: 'owner', label: 'Only the owner', disabled: z.scope === 'shared' },
-                    { value: 'hidden', label: 'Nobody (face down)' },
-                    { value: 'top', label: 'Only the top card' },
-                  ]}
-                  onChange={v => upd({ ...z, visibility: v })}
-                />
-                <SegField
-                  path={`${p}.layout`} label="Layout" readOnly={readOnly} value={z.layout ?? 'pile'}
-                  options={[{ value: 'pile', label: '\u25A3 Pile' }, { value: 'row', label: '\u25AD\u25AD\u25AD Row' }, { value: 'fan', label: '\u2312 Fan' }]}
-                  onChange={v => upd({ ...z, layout: v })}
-                />
-                <CheckField path={`${p}.live`} label="Live: pieces here have their rules switched on" readOnly={readOnly}
-                  checked={z.live ?? false} onChange={on => { const n = { ...z }; if (on) n.live = true; else delete n.live; upd(n) }} />
-                <p className="dz-hint">Piece rules and modifiers only work while the piece is in a live zone or board, for example an area for pieces in play. Hands and decks are usually not live.</p>
-                <WhenControl path={`${p}.when`} noun="zone" when={z.when} onChange={v => { const n = { ...z }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
+                <ZoneFields def={def} index={i} update={update} />
               </ListItem>
             )
           })}
@@ -268,52 +179,11 @@ export function PiecesTab({ def, update }: Props) {
         <ul className="dz-list">
           {def.vars.map((v, i) => {
             const p = `vars[${i}]`
-            const upd = (n: VarDef): void => setVars(l => replaceAt(l, i, n))
-            const type: 'number' | 'text' | 'yesno' = typeof v.initial === 'number' ? 'number' : typeof v.initial === 'boolean' ? 'yesno' : 'text'
-            const setType = (t: typeof type): void => upd({ ...v, initial: (t === 'number' ? 0 : t === 'yesno' ? false : '') as Json })
             return (
               <ListItem key={i} path={p} noun="variable" index={i} count={def.vars.length} title={v.id} summary={`${v.scope === 'global' ? 'whole game' : 'each player'}`}
                 when={v.when} tags={replacesTag(def, base, 'vars', v.id)}
                 onMove={d => setVars(l => moveItem(l, i, d))} onRemove={() => setVars(l => l.filter((_, j) => j !== i))}>
-                <div className="dz-grid-2">
-                  <TextField path={`${p}.id`} slug label="Name" value={v.id} onChange={x => upd({ ...v, id: x })} />
-                  <TextField path={`${p}.label`} label="Label shown to players" value={v.label ?? ''} onChange={x => upd({ ...v, label: x })} />
-                </div>
-                <SegField
-                  path={`${p}.scope`} label="Kept for" readOnly={readOnly} value={v.scope}
-                  options={[{ value: 'global', label: 'The whole game' }, { value: 'player', label: 'Each player' }]}
-                  onChange={x => upd({ ...v, scope: x, visibility: x === 'global' && v.visibility === 'owner' ? 'public' : v.visibility })}
-                />
-                <CheckField path={`${p}.compute`} label="Worked out automatically (calculated from other values, never set directly)" readOnly={readOnly}
-                  checked={v.compute !== undefined}
-                  onChange={on => { const n = { ...v }; if (on) { delete n.initial; n.compute = '' } else { delete n.compute; n.initial = 0 } upd(n) }} />
-                {v.compute !== undefined ? (
-                  <ExprSlot path={`${p}.compute`} label="How it is worked out" value={v.compute}
-                    params={v.scope === 'player' ? ['player'] : []}
-                    hint={v.scope === 'player' ? 'It is recalculated each time it is read, once for each player. Example: count(player.hand) * 2' : 'It is recalculated each time it is read.'}
-                    onChange={x => upd({ ...v, compute: x ?? '' })} />
-                ) : (
-                  <div className="dz-grid-2">
-                    <SelectField
-                      path={`${p}.type`} label="Kind of value" value={type}
-                      options={[{ value: 'number', label: 'Number' }, { value: 'text', label: 'Text' }, { value: 'yesno', label: 'Yes or no' }]}
-                      onChange={setType}
-                    />
-                    <InitialValue path={`${p}.initial`} v={v} type={type} onChange={upd} />
-                  </div>
-                )}
-                <SelectField
-                  path={`${p}.visibility`} label="Who can see it"
-                  value={v.visibility ?? 'public'}
-                  options={[
-                    { value: 'public', label: 'Everyone' },
-                    { value: 'owner', label: 'Only that player', disabled: v.scope === 'global' },
-                    { value: 'hidden', label: 'Nobody (only the rules can use it)' },
-                  ]}
-                  onChange={x => upd({ ...v, visibility: x === 'public' ? undefined : x })}
-                />
-                <CheckField path={`${p}.show`} label="Show to players" readOnly={readOnly} checked={v.show ?? false} onChange={x => upd({ ...v, show: x })} />
-                <WhenControl path={`${p}.when`} noun="variable" when={v.when} onChange={x => { const n = { ...v }; if (x === undefined) delete n.when; else n.when = x; upd(n) }} />
+                <VarFields def={def} index={i} update={update} />
               </ListItem>
             )
           })}
@@ -342,5 +212,187 @@ function InitialValue({ path, v, type, onChange }: { path: string; v: VarDef; ty
     <Field path={path} label="Starts as">
       {a => <input id={a.id || id} type="text" value={typeof v.initial === 'string' ? v.initial : ''} readOnly={a.readOnly} aria-describedby={a.describedBy} onChange={e => onChange({ ...v, initial: e.target.value })} />}
     </Field>
+  )
+}
+
+type UpdateFn = (fn: (d: GameDefinition) => GameDefinition) => void
+interface ItemProps { def: GameDefinition; index: number; update: UpdateFn }
+
+/** The editing form of one piece type (a component set). Shared by the tabbed editor and the Workshop inspector. */
+export function PieceTypeFields({ def, index: i, update }: ItemProps) {
+  const { readOnly, base } = useDesigner()
+  const s = def.components[i]
+  const p = `components[${i}]`
+  const upd = (n: ComponentSet): void => update(d => ({ ...d, components: replaceAt(d.components, i, n) }))
+  const zoneChoices = [
+    ...(def.extends && base ? base.zones.filter(z => !(def.remove ?? []).includes(`zones/${z.id}`) && !def.zones.some(o => o.id === z.id)) : []),
+    ...def.zones,
+  ]
+  const startZones = zoneChoices.filter(z => z.scope === (s.perPlayer ? 'player' : 'shared') && z.id)
+  return (
+    <>
+        <TextField path={`${p}.id`} slug label="Name" value={s.id} onChange={v => upd({ ...s, id: v })} />
+        <CheckField path={`${p}.perPlayer`} label="One set for each player" readOnly={readOnly}
+          checked={s.perPlayer ?? false} onChange={on => upd({ ...s, perPlayer: on })} />
+        <p className="dz-hint">Each piece then has an owner (the player it was made for). Its starting zone must be a zone that belongs to each player.</p>
+        <SelectField
+          path={`${p}.zone`}
+          label="Starts in zone"
+          hint={s.perPlayer ? 'Choose one of the zones that belong to each player.' : 'Only shared zones can hold the starting pieces.'}
+          value={s.zone}
+          options={[
+            ...(startZones.some(z => z.id === s.zone) ? [] : [{ value: s.zone, label: s.zone || 'Choose a zone' }]),
+            ...startZones.map(z => ({ value: z.id, label: z.label || z.id })),
+          ]}
+          onChange={v => upd({ ...s, zone: v })}
+        />
+        <NumberField path={`${p}.count`} label="Copies of each" min={1} value={s.count ?? 1} onChange={v => upd({ ...s, count: v })} />
+        <ProductEditor path={`${p}.product`} set={s} readOnly={readOnly} onChange={upd} />
+        <ItemsEditor path={p} set={s} onChange={upd} />
+        <KeyValueRows
+          path={`${p}.props`}
+          label="Fixed properties"
+          hint="Facts about each piece that never change, such as a suit or a point value."
+          addLabel="Add a fixed property"
+          rows={s.props ?? {}}
+          readOnly={readOnly}
+          onChange={r => upd({ ...s, props: onlyScalars(r) })}
+        />
+        <KeyValueRows
+          path={`${p}.state`}
+          label="Changeable values"
+          hint="Values each piece remembers and your rules can change, such as which way a tile is turned or who has claimed it. Each one has a starting value. Type null for empty."
+          addLabel="Add a changeable value"
+          rich
+          blank={0}
+          rows={s.state ?? {}}
+          readOnly={readOnly}
+          onChange={r => { const n = { ...s }; if (Object.keys(r).length === 0) delete n.state; else n.state = r; upd(n) }}
+        />
+        <BehaviourEditor path={p} scope="type" value={{ abilities: s.abilities, rules: s.rules, modifiers: s.modifiers }}
+          onChange={b => {
+            const n: ComponentSet = { ...s }
+            delete n.abilities; delete n.rules; delete n.modifiers
+            if (b.abilities) n.abilities = b.abilities
+            if (b.rules) n.rules = b.rules
+            if (b.modifiers) n.modifiers = b.modifiers
+            upd(n)
+          }} />
+        <WhenControl path={`${p}.when`} noun="piece type" when={s.when} onChange={v => { const n = { ...s }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
+    </>
+  )
+}
+
+/** The editing form of one board (spaces, links, picture). */
+export function BoardFields({ def, index: i, update }: ItemProps) {
+  const { readOnly } = useDesigner()
+  const diags = useFieldDiagnostics('boards')
+  const b = (def.boards ?? [])[i]
+  const p = `boards[${i}]`
+  const artName = def.style?.boards?.[b.id]?.image
+  const artId = artName ? def.assets?.find(a => a.name === artName)?.id : undefined
+  const edit = (fn: (x: BoardDef) => BoardDef): void => update(d => ({ ...d, boards: (d.boards ?? []).map((x, k) => (k === i ? fn(x) : x)) }))
+  const own = diags.filter(d => d.path === p)
+  return (
+    <>
+        <CheckField path={`${p}.live`} label="Live: pieces on this board have their rules switched on" readOnly={readOnly}
+          checked={b.live ?? false} onChange={on => edit(x => { const n = { ...x }; if (on) n.live = true; else delete n.live; return n })} />
+        <BoardEditor board={b} index={i} edit={edit} imageUrl={artId ? assetUrl(artId) : null} />
+        <WhenControl path={`${p}.when`} noun="board" when={b.when} onChange={v => edit(x => { const n = { ...x }; if (v === undefined) delete n.when; else n.when = v; return n })} />
+        <DiagnosticList items={own} />
+    </>
+  )
+}
+
+/** The editing form of one zone (a place). */
+export function ZoneFields({ def, index: i, update }: ItemProps) {
+  const z = def.zones[i]
+  const p = `zones[${i}]`
+  const upd = (n: ZoneDef): void => update(d => ({ ...d, zones: replaceAt(d.zones, i, n) }))
+  const { readOnly } = useDesigner()
+  return (
+    <>
+        <div className="dz-grid-2">
+          <TextField path={`${p}.id`} slug label="Name" value={z.id} onChange={v => upd({ ...z, id: v })} />
+          <TextField path={`${p}.label`} label="Label shown to players" value={z.label ?? ''} onChange={v => upd({ ...z, label: v })} />
+        </div>
+        <SegField
+          path={`${p}.scope`} label="Whose zone is it?" readOnly={readOnly} value={z.scope}
+          options={[{ value: 'shared', label: 'Shared by everyone' }, { value: 'player', label: 'One for each player' }]}
+          onChange={v => upd({ ...z, scope: v, visibility: v === 'shared' && z.visibility === 'owner' ? 'public' : z.visibility })}
+        />
+        <SelectField
+          path={`${p}.visibility`} label="Who sees the cards?" value={z.visibility}
+          options={[
+            { value: 'public', label: 'Everyone sees all cards' },
+            { value: 'owner', label: 'Only the owner', disabled: z.scope === 'shared' },
+            { value: 'hidden', label: 'Nobody (face down)' },
+            { value: 'top', label: 'Only the top card' },
+          ]}
+          onChange={v => upd({ ...z, visibility: v })}
+        />
+        <SegField
+          path={`${p}.layout`} label="Layout" readOnly={readOnly} value={z.layout ?? 'pile'}
+          options={[{ value: 'pile', label: '\u25A3 Pile' }, { value: 'row', label: '\u25AD\u25AD\u25AD Row' }, { value: 'fan', label: '\u2312 Fan' }]}
+          onChange={v => upd({ ...z, layout: v })}
+        />
+        <CheckField path={`${p}.live`} label="Live: pieces here have their rules switched on" readOnly={readOnly}
+          checked={z.live ?? false} onChange={on => { const n = { ...z }; if (on) n.live = true; else delete n.live; upd(n) }} />
+        <p className="dz-hint">Piece rules and modifiers only work while the piece is in a live zone or board, for example an area for pieces in play. Hands and decks are usually not live.</p>
+        <WhenControl path={`${p}.when`} noun="zone" when={z.when} onChange={v => { const n = { ...z }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
+    </>
+  )
+}
+
+/** The editing form of one variable (a value). */
+export function VarFields({ def, index: i, update }: ItemProps) {
+  const { readOnly } = useDesigner()
+  const v = def.vars[i]
+  const p = `vars[${i}]`
+  const upd = (n: VarDef): void => update(d => ({ ...d, vars: replaceAt(d.vars, i, n) }))
+  const type: 'number' | 'text' | 'yesno' = typeof v.initial === 'number' ? 'number' : typeof v.initial === 'boolean' ? 'yesno' : 'text'
+  const setType = (t: typeof type): void => upd({ ...v, initial: (t === 'number' ? 0 : t === 'yesno' ? false : '') as Json })
+  return (
+    <>
+        <div className="dz-grid-2">
+          <TextField path={`${p}.id`} slug label="Name" value={v.id} onChange={x => upd({ ...v, id: x })} />
+          <TextField path={`${p}.label`} label="Label shown to players" value={v.label ?? ''} onChange={x => upd({ ...v, label: x })} />
+        </div>
+        <SegField
+          path={`${p}.scope`} label="Kept for" readOnly={readOnly} value={v.scope}
+          options={[{ value: 'global', label: 'The whole game' }, { value: 'player', label: 'Each player' }]}
+          onChange={x => upd({ ...v, scope: x, visibility: x === 'global' && v.visibility === 'owner' ? 'public' : v.visibility })}
+        />
+        <CheckField path={`${p}.compute`} label="Worked out automatically (calculated from other values, never set directly)" readOnly={readOnly}
+          checked={v.compute !== undefined}
+          onChange={on => { const n = { ...v }; if (on) { delete n.initial; n.compute = '' } else { delete n.compute; n.initial = 0 } upd(n) }} />
+        {v.compute !== undefined ? (
+          <ExprSlot path={`${p}.compute`} label="How it is worked out" value={v.compute}
+            params={v.scope === 'player' ? ['player'] : []}
+            hint={v.scope === 'player' ? 'It is recalculated each time it is read, once for each player. Example: count(player.hand) * 2' : 'It is recalculated each time it is read.'}
+            onChange={x => upd({ ...v, compute: x ?? '' })} />
+        ) : (
+          <div className="dz-grid-2">
+            <SelectField
+              path={`${p}.type`} label="Kind of value" value={type}
+              options={[{ value: 'number', label: 'Number' }, { value: 'text', label: 'Text' }, { value: 'yesno', label: 'Yes or no' }]}
+              onChange={setType}
+            />
+            <InitialValue path={`${p}.initial`} v={v} type={type} onChange={upd} />
+          </div>
+        )}
+        <SelectField
+          path={`${p}.visibility`} label="Who can see it"
+          value={v.visibility ?? 'public'}
+          options={[
+            { value: 'public', label: 'Everyone' },
+            { value: 'owner', label: 'Only that player', disabled: v.scope === 'global' },
+            { value: 'hidden', label: 'Nobody (only the rules can use it)' },
+          ]}
+          onChange={x => upd({ ...v, visibility: x === 'public' ? undefined : x })}
+        />
+        <CheckField path={`${p}.show`} label="Show to players" readOnly={readOnly} checked={v.show ?? false} onChange={x => upd({ ...v, show: x })} />
+        <WhenControl path={`${p}.when`} noun="variable" when={v.when} onChange={x => { const n = { ...v }; if (x === undefined) delete n.when; else n.when = x; upd(n) }} />
+    </>
   )
 }

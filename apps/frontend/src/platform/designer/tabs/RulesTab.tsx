@@ -41,23 +41,9 @@ export function RulesTab({ def, update }: Props) {
   const setProcedures = (fn: (l: ProcedureDef[]) => ProcedureDef[]): void => update(d => ({ ...d, procedures: fn(d.procedures ?? []) }))
   const triggered = rules.map((_, i) => i).filter(i => rules[i].on !== 'always')
   const standing = rules.map((_, i) => i).filter(i => rules[i].on === 'always')
-  const actionChoices = [
-    ...(def.extends && base ? base.actions.filter(a => !(def.remove ?? []).includes(`actions/${a.id}`) && !def.actions.some(o => o.id === a.id)) : []),
-    ...def.actions,
-  ]
   const setPhases = (fn: (l: PhaseDef[]) => PhaseDef[]): void => update(d => ({ ...d, phases: fn(d.phases) }))
   const setActions = (fn: (l: ActionDef[]) => ActionDef[]): void => update(d => ({ ...d, actions: fn(d.actions) }))
 
-  function renameAction(i: number, nextId: string): void {
-    update(d => {
-      const old = d.actions[i].id
-      return {
-        ...d,
-        actions: replaceAt(d.actions, i, { ...d.actions[i], id: nextId }),
-        phases: d.phases.map(p => (p.actions?.includes(old) ? { ...p, actions: p.actions.map(a => (a === old ? nextId : a)) } : p)),
-      }
-    })
-  }
 
   return (
     <div className="dz-form">
@@ -79,91 +65,11 @@ export function RulesTab({ def, update }: Props) {
         <ul className="dz-list">
           {def.phases.map((ph, i) => {
             const p = `phases[${i}]`
-            const upd = (n: PhaseDef): void => setPhases(l => replaceAt(l, i, n))
-            const choice = activeChoice(ph.active)
-            const simultaneous = ph.mode === 'simultaneous'
             return (
               <ListItem key={i} path={p} noun="stage" index={i} count={def.phases.length} title={ph.id} summary={`${ph.label ?? ''}${ph.timeLimit !== undefined ? ' \u00b7 timed' : ''}`}
                 when={ph.when} tags={replacesTag(def, base, 'phases', ph.id)}
                 onMove={d => setPhases(l => moveItem(l, i, d))} onRemove={() => setPhases(l => l.filter((_, j) => j !== i))}>
-                <div className="dz-grid-2">
-                  <TextField path={`${p}.id`} slug label="Name" value={ph.id} onChange={v => upd({ ...ph, id: v })} />
-                  <TextField path={`${p}.label`} label="Label shown to players" value={ph.label ?? ''} onChange={v => upd({ ...ph, label: v })} />
-                </div>
-                <TextField path={`${p}.prompt`} label="Prompt for the player" hint="Shown to whoever can act, for example Choose your bid." value={ph.prompt ?? ''} onChange={v => upd({ ...ph, prompt: v })} />
-                <SelectField
-                  path={choice === 'rule' ? `${p}.activeChoice` : `${p}.active`}
-                  label="Who can act"
-                  value={choice}
-                  options={[
-                    { value: 'current', label: 'The current player' },
-                    { value: 'all', label: 'Everyone' },
-                    { value: 'rule', label: 'A rule I write (for example, everyone who has not passed)' },
-                  ]}
-                  onChange={v => {
-                    const n = { ...ph }
-                    if (v === 'current') delete n.active
-                    else if (v === 'all') n.active = 'all'
-                    else n.active = { op: 'ref', name: 'current' }
-                    upd(n)
-                  }}
-                />
-                {choice === 'rule' && (
-                  <ExprSlot path={`${p}.active`} label="Rule for who can act" value={ph.active}
-                    hint="Work out a player, or a list of players. Only these players can act in this stage."
-                    onChange={v => upd({ ...ph, active: v ?? 'current' })} />
-                )}
-                <SegField
-                  path={`${p}.mode`} label="How they act" readOnly={readOnly} value={ph.mode ?? 'turns'}
-                  hint={simultaneous ? 'Each player picks one action in secret. Nobody sees the others\u2019 picks until everyone has chosen, then the picks are revealed and carried out one by one.' : 'An action takes effect as soon as it is chosen. With several players able to act, anyone may go first.'}
-                  options={[
-                    { value: 'turns', label: 'One at a time, each move happens straight away' },
-                    { value: 'simultaneous', label: 'Everyone chooses in secret, then all are revealed' },
-                  ]}
-                  onChange={v => { const n = { ...ph }; if (v === 'turns') delete n.mode; else n.mode = v; upd(n) }}
-                />
-                <fieldset className="dz-field dz-fieldset" id={fieldId(`${p}.actions`)} tabIndex={-1}>
-                  <legend className="dz-label">Actions allowed in this stage</legend>
-                  {actionChoices.length === 0 && <p className="dz-hint">Add some actions first.</p>}
-                  {actionChoices.map(a => (
-                    <CheckField key={a.id} path={`${p}.actions`} label={a.label || a.id} readOnly={readOnly}
-                      checked={ph.actions?.includes(a.id) ?? false}
-                      onChange={on => upd({ ...ph, actions: on ? [...(ph.actions ?? []), a.id] : (ph.actions ?? []).filter(x => x !== a.id) })} />
-                  ))}
-                </fieldset>
-                <ScriptSlot path={`${p}.onEnter`} label="When the stage starts" optional value={ph.onEnter} onChange={v => upd({ ...ph, onEnter: v })} />
-                <ScriptSlot path={`${p}.onExit`} label="When the stage ends" optional value={ph.onExit} onChange={v => upd({ ...ph, onExit: v })} />
-                <ScriptSlot path={`${p}.onResume`} label="When the stage resumes" optional value={ph.onResume}
-                  hint="Runs when a stage started on top of this one (for example a response window) has finished and play comes back here."
-                  onChange={v => upd({ ...ph, onResume: v })} />
-                <fieldset className="dz-field dz-fieldset dz-clock" id={fieldId(`${p}.clock`)} tabIndex={-1}>
-                  <legend className="dz-label">Clock</legend>
-                  <CheckField path={`${p}.timeLimit`} label="This stage has a time limit" readOnly={readOnly}
-                    checked={ph.timeLimit !== undefined}
-                    onChange={on => { const n = { ...ph }; if (on) n.timeLimit = '60'; else { delete n.timeLimit; delete n.onTimeout } upd(n) }} />
-                  <p className="dz-hint">The clock starts when the stage starts, and starts again whenever the players who can act change. When a stage where everyone chooses in secret runs out, the choices already made are carried out.</p>
-                  {ph.timeLimit !== undefined && (
-                    <>
-                      <ExprSlot path={`${p}.timeLimit`} label="Seconds allowed" value={ph.timeLimit}
-                        hint="A number of seconds from 1 to 86,400, or a rule that works one out. For example: 60, or 30 + 10 * count(me.hand)."
-                        onChange={v => upd({ ...ph, timeLimit: v ?? '' })} />
-                      <ScriptSlot path={`${p}.onTimeout`} label="When time runs out" optional value={ph.onTimeout}
-                        hint="Runs when the clock reaches zero, for example passing the turn. Leave empty to do nothing."
-                        onChange={v => upd({ ...ph, onTimeout: v })} />
-                    </>
-                  )}
-                </fieldset>
-                {simultaneous && (
-                  <>
-                    <ScriptSlot path={`${p}.afterAll`} label="After everyone has chosen" optional value={ph.afterAll}
-                      hint="Runs once all the secret choices have been revealed and carried out."
-                      onChange={v => upd({ ...ph, afterAll: v })} />
-                    <ExprSlot path={`${p}.resolveOrder`} label="Order to reveal in" optional value={ph.resolveOrder}
-                      hint="A list of players. Leave empty to follow the turn order."
-                      onChange={v => upd({ ...ph, resolveOrder: v })} />
-                  </>
-                )}
-                <WhenControl path={`${p}.when`} noun="stage" when={ph.when} onChange={v => { const n = { ...ph }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
+                <StageFields def={def} index={i} update={update} />
               </ListItem>
             )
           })}
@@ -178,54 +84,11 @@ export function RulesTab({ def, update }: Props) {
         <ul className="dz-list">
           {def.actions.map((a, i) => {
             const p = `actions[${i}]`
-            const upd = (n: ActionDef): void => setActions(l => replaceAt(l, i, n))
-            const params = paramsOf(a)
-            const names = params.map(x => x.name).filter(Boolean)
-            const reqs = a.require ?? []
             return (
               <ListItem key={i} path={p} noun="action" index={i} count={def.actions.length} title={a.id} summary={a.label}
                 when={a.when} tags={replacesTag(def, base, 'actions', a.id)}
                 onMove={d => setActions(l => moveItem(l, i, d))} onRemove={() => setActions(l => l.filter((_, j) => j !== i))}>
-                <div className="dz-grid-2">
-                  <TextField path={`${p}.id`} slug label="Name" value={a.id} onChange={v => renameAction(i, v)} />
-                  <TextField path={`${p}.label`} label="Button text" value={a.label} onChange={v => upd({ ...a, label: v })} />
-                </div>
-
-                <h3 className="dz-subhead">What the player chooses</h3>
-                <p className="dz-hint">Each choice is something the player gives when doing this action: a card, several cards, a number or a word. An action can ask for up to {MAX_PARAMS} choices.</p>
-                <ul className="dz-sublist">
-                  {params.map((pr, k) => (
-                    <li key={k} className="dz-subitem">
-                      <ParamEditor path={`${p}.params[${k}]`} param={pr} before={names.slice(0, k)}
-                        onChange={n => upd(withParams(a, replaceAt(params, k, n)))} />
-                      {!readOnly && <button type="button" className="btn btn-secondary btn-sm" onClick={() => upd(withParams(a, params.filter((_, j) => j !== k)))}>Remove this choice<span className="sr-only"> {pr.name}</span></button>}
-                    </li>
-                  ))}
-                </ul>
-                {!readOnly && (
-                  <button type="button" className="btn btn-secondary btn-sm" disabled={params.length >= MAX_PARAMS}
-                    title={params.length >= MAX_PARAMS ? `An action can ask for at most ${MAX_PARAMS} choices.` : undefined}
-                    onClick={() => upd(withParams(a, [...params, { name: uniqueId('choice', names), label: '', from: '' }]))}>Add a choice</button>
-                )}
-                {params.length >= MAX_PARAMS && <p className="dz-hint">An action can ask for at most {MAX_PARAMS} choices.</p>}
-
-                <h3 className="dz-subhead">Rules for allowing it</h3>
-                <ul className="dz-sublist">
-                  {reqs.map((r, k) => (
-                    <li key={k} className="dz-subitem">
-                      <ExprSlot path={`${p}.require[${k}].when`} label="Only allowed when" value={r.when} params={names}
-                        onChange={v => upd({ ...a, require: replaceAt(reqs, k, { ...r, when: v ?? '' }) })} />
-                      <TextField path={`${p}.require[${k}].message`} label="Message if not allowed" value={r.message} onChange={v => upd({ ...a, require: replaceAt(reqs, k, { ...r, message: v }) })} />
-                      {!readOnly && <button type="button" className="btn btn-secondary btn-sm" onClick={() => upd({ ...a, require: reqs.filter((_, j) => j !== k) })}>Remove this rule</button>}
-                    </li>
-                  ))}
-                </ul>
-                {!readOnly && (
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => upd({ ...a, require: [...reqs, { when: '', message: '' }] })}>Add a rule</button>
-                )}
-
-                <ScriptSlot path={`${p}.effect`} label="What happens" value={a.effect} params={names} onChange={v => upd({ ...a, effect: v ?? [] })} />
-                <WhenControl path={`${p}.when`} noun="action" when={a.when} onChange={v => { const n = { ...a }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
+                <ActionFields def={def} index={i} update={update} />
               </ListItem>
             )
           })}
@@ -269,14 +132,10 @@ export function RulesTab({ def, update }: Props) {
           {standing.map((ri, pos) => {
             const r = rules[ri]
             const p = `rules[${ri}]`
-            const upd = (n: RuleDef): void => setRules(l => replaceAt(l, ri, n))
             return (
               <ListItem key={ri} path={p} noun="rule" index={pos} count={standing.length} title={r.id} summary="always true" when={r.when} tags={replacesTag(def, base, 'rules', r.id)}
                 onMove={d => setRules(l => moveWithin(l, standing, pos, d))} onRemove={() => setRules(l => l.filter((_, j) => j !== ri))}>
-                <TextField path={`${p}.id`} slug label="Name" value={r.id} onChange={v => upd({ ...r, id: v })} />
-                <ExprSlot path={`${p}.if`} label="Whenever this is true" value={r.if} onChange={v => upd({ ...r, if: v ?? '' })} />
-                <ScriptSlot path={`${p}.do`} label="Then do" value={r.do} onChange={v => upd({ ...r, do: v ?? [] })} />
-                <WhenControl path={`${p}.when`} noun="rule" when={r.when} onChange={v => { const n = { ...r }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
+                <StandingRuleFields def={def} index={ri} update={update} />
               </ListItem>
             )
           })}
@@ -292,17 +151,11 @@ export function RulesTab({ def, update }: Props) {
         <ul className="dz-list">
           {procedures.map((pr, i) => {
             const p = `procedures[${i}]`
-            const upd = (n: ProcedureDef): void => setProcedures(l => replaceAt(l, i, n))
             return (
               <ListItem key={i} path={p} noun="reusable step" index={i} count={procedures.length} title={pr.id} summary={`(${pr.params.join(', ')})`}
                 when={pr.when} tags={replacesTag(def, base, 'procedures', pr.id)}
                 onMove={d => setProcedures(l => moveItem(l, i, d))} onRemove={() => setProcedures(l => l.filter((_, j) => j !== i))}>
-                <TextField path={`${p}.id`} slug label="Name" value={pr.id} onChange={v => upd({ ...pr, id: v })} />
-                <Field path={`${p}.params`} label="Inputs">
-                  {x => <ChipInput id={x.id} label="Inputs" values={pr.params} readOnly={x.readOnly} describedBy={x.describedBy} placeholder="Type a name and press Enter" onChange={v => upd({ ...pr, params: v })} />}
-                </Field>
-                <ScriptSlot path={`${p}.body`} label="Steps" value={pr.body} params={pr.params} onChange={v => upd({ ...pr, body: v ?? [] })} />
-                <WhenControl path={`${p}.when`} noun="reusable step" when={pr.when} onChange={v => { const n = { ...pr }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
+                <ProcedureFields def={def} index={i} update={update} />
               </ListItem>
             )
           })}
@@ -317,15 +170,10 @@ export function RulesTab({ def, update }: Props) {
         <ul className="dz-list">
           {functions.map((f, i) => {
             const p = `functions[${i}]`
-            const upd = (n: FunctionDef): void => setFunctions(l => replaceAt(l, i, n))
             return (
               <ListItem key={i} path={p} noun="helper" index={i} count={functions.length} title={f.id} summary={`(${f.params.join(', ')})`}
                 onMove={d => setFunctions(l => moveItem(l, i, d))} onRemove={() => setFunctions(l => l.filter((_, j) => j !== i))}>
-                <TextField path={`${p}.id`} slug label="Name" value={f.id} onChange={v => upd({ ...f, id: v })} />
-                <Field path={`${p}.params`} label="Inputs">
-                  {x => <ChipInput id={x.id} label="Inputs" values={f.params} readOnly={x.readOnly} describedBy={x.describedBy} placeholder="Type a name and press Enter" onChange={v => upd({ ...f, params: v })} />}
-                </Field>
-                <ExprSlot path={`${p}.body`} label="Result" value={f.body} params={f.params} onChange={v => upd({ ...f, body: v ?? '' })} />
+                <FunctionFields def={def} index={i} update={update} />
               </ListItem>
             )
           })}
@@ -345,3 +193,215 @@ export function RulesTab({ def, update }: Props) {
   )
 }
 
+
+type UpdateFn = (fn: (d: GameDefinition) => GameDefinition) => void
+interface ItemProps { def: GameDefinition; index: number; update: UpdateFn }
+
+/** The editing form of one stage (phase). Shared by the tabbed editor and the Workshop inspector. */
+export function StageFields({ def, index: i, update }: ItemProps) {
+  const { readOnly, base } = useDesigner()
+  const ph = def.phases[i]
+  const p = `phases[${i}]`
+  const upd = (n: PhaseDef): void => update(d => ({ ...d, phases: replaceAt(d.phases, i, n) }))
+  const choice = activeChoice(ph.active)
+  const simultaneous = ph.mode === 'simultaneous'
+  const actionChoices = [
+    ...(def.extends && base ? base.actions.filter(a => !(def.remove ?? []).includes(`actions/${a.id}`) && !def.actions.some(o => o.id === a.id)) : []),
+    ...def.actions,
+  ]
+  return (
+    <>
+        <div className="dz-grid-2">
+          <TextField path={`${p}.id`} slug label="Name" value={ph.id} onChange={v => upd({ ...ph, id: v })} />
+          <TextField path={`${p}.label`} label="Label shown to players" value={ph.label ?? ''} onChange={v => upd({ ...ph, label: v })} />
+        </div>
+        <TextField path={`${p}.prompt`} label="Prompt for the player" hint="Shown to whoever can act, for example Choose your bid." value={ph.prompt ?? ''} onChange={v => upd({ ...ph, prompt: v })} />
+        <SelectField
+          path={choice === 'rule' ? `${p}.activeChoice` : `${p}.active`}
+          label="Who can act"
+          value={choice}
+          options={[
+            { value: 'current', label: 'The current player' },
+            { value: 'all', label: 'Everyone' },
+            { value: 'rule', label: 'A rule I write (for example, everyone who has not passed)' },
+          ]}
+          onChange={v => {
+            const n = { ...ph }
+            if (v === 'current') delete n.active
+            else if (v === 'all') n.active = 'all'
+            else n.active = { op: 'ref', name: 'current' }
+            upd(n)
+          }}
+        />
+        {choice === 'rule' && (
+          <ExprSlot path={`${p}.active`} label="Rule for who can act" value={ph.active}
+            hint="Work out a player, or a list of players. Only these players can act in this stage."
+            onChange={v => upd({ ...ph, active: v ?? 'current' })} />
+        )}
+        <SegField
+          path={`${p}.mode`} label="How they act" readOnly={readOnly} value={ph.mode ?? 'turns'}
+          hint={simultaneous ? 'Each player picks one action in secret. Nobody sees the others\u2019 picks until everyone has chosen, then the picks are revealed and carried out one by one.' : 'An action takes effect as soon as it is chosen. With several players able to act, anyone may go first.'}
+          options={[
+            { value: 'turns', label: 'One at a time, each move happens straight away' },
+            { value: 'simultaneous', label: 'Everyone chooses in secret, then all are revealed' },
+          ]}
+          onChange={v => { const n = { ...ph }; if (v === 'turns') delete n.mode; else n.mode = v; upd(n) }}
+        />
+        <fieldset className="dz-field dz-fieldset" id={fieldId(`${p}.actions`)} tabIndex={-1}>
+          <legend className="dz-label">Actions allowed in this stage</legend>
+          {actionChoices.length === 0 && <p className="dz-hint">Add some actions first.</p>}
+          {actionChoices.map(a => (
+            <CheckField key={a.id} path={`${p}.actions`} label={a.label || a.id} readOnly={readOnly}
+              checked={ph.actions?.includes(a.id) ?? false}
+              onChange={on => upd({ ...ph, actions: on ? [...(ph.actions ?? []), a.id] : (ph.actions ?? []).filter(x => x !== a.id) })} />
+          ))}
+        </fieldset>
+        <ScriptSlot path={`${p}.onEnter`} label="When the stage starts" optional value={ph.onEnter} onChange={v => upd({ ...ph, onEnter: v })} />
+        <ScriptSlot path={`${p}.onExit`} label="When the stage ends" optional value={ph.onExit} onChange={v => upd({ ...ph, onExit: v })} />
+        <ScriptSlot path={`${p}.onResume`} label="When the stage resumes" optional value={ph.onResume}
+          hint="Runs when a stage started on top of this one (for example a response window) has finished and play comes back here."
+          onChange={v => upd({ ...ph, onResume: v })} />
+        <fieldset className="dz-field dz-fieldset dz-clock" id={fieldId(`${p}.clock`)} tabIndex={-1}>
+          <legend className="dz-label">Clock</legend>
+          <CheckField path={`${p}.timeLimit`} label="This stage has a time limit" readOnly={readOnly}
+            checked={ph.timeLimit !== undefined}
+            onChange={on => { const n = { ...ph }; if (on) n.timeLimit = '60'; else { delete n.timeLimit; delete n.onTimeout } upd(n) }} />
+          <p className="dz-hint">The clock starts when the stage starts, and starts again whenever the players who can act change. When a stage where everyone chooses in secret runs out, the choices already made are carried out.</p>
+          {ph.timeLimit !== undefined && (
+            <>
+              <ExprSlot path={`${p}.timeLimit`} label="Seconds allowed" value={ph.timeLimit}
+                hint="A number of seconds from 1 to 86,400, or a rule that works one out. For example: 60, or 30 + 10 * count(me.hand)."
+                onChange={v => upd({ ...ph, timeLimit: v ?? '' })} />
+              <ScriptSlot path={`${p}.onTimeout`} label="When time runs out" optional value={ph.onTimeout}
+                hint="Runs when the clock reaches zero, for example passing the turn. Leave empty to do nothing."
+                onChange={v => upd({ ...ph, onTimeout: v })} />
+            </>
+          )}
+        </fieldset>
+        {simultaneous && (
+          <>
+            <ScriptSlot path={`${p}.afterAll`} label="After everyone has chosen" optional value={ph.afterAll}
+              hint="Runs once all the secret choices have been revealed and carried out."
+              onChange={v => upd({ ...ph, afterAll: v })} />
+            <ExprSlot path={`${p}.resolveOrder`} label="Order to reveal in" optional value={ph.resolveOrder}
+              hint="A list of players. Leave empty to follow the turn order."
+              onChange={v => upd({ ...ph, resolveOrder: v })} />
+          </>
+        )}
+        <WhenControl path={`${p}.when`} noun="stage" when={ph.when} onChange={v => { const n = { ...ph }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
+    </>
+  )
+}
+
+/** The editing form of one action. */
+export function ActionFields({ def, index: i, update }: ItemProps) {
+  const { readOnly } = useDesigner()
+  const a = def.actions[i]
+  const p = `actions[${i}]`
+  const upd = (n: ActionDef): void => update(d => ({ ...d, actions: replaceAt(d.actions, i, n) }))
+  const params = paramsOf(a)
+  const names = params.map(x => x.name).filter(Boolean)
+  const reqs = a.require ?? []
+  function renameAction(_i: number, nextId: string): void {
+    update(d => {
+      const old = d.actions[i].id
+      return {
+        ...d,
+        actions: replaceAt(d.actions, i, { ...d.actions[i], id: nextId }),
+        phases: d.phases.map(ph => (ph.actions?.includes(old) ? { ...ph, actions: ph.actions.map(x => (x === old ? nextId : x)) } : ph)),
+      }
+    })
+  }
+  return (
+    <>
+        <div className="dz-grid-2">
+          <TextField path={`${p}.id`} slug label="Name" value={a.id} onChange={v => renameAction(i, v)} />
+          <TextField path={`${p}.label`} label="Button text" value={a.label} onChange={v => upd({ ...a, label: v })} />
+        </div>
+
+        <h3 className="dz-subhead">What the player chooses</h3>
+        <p className="dz-hint">Each choice is something the player gives when doing this action: a card, several cards, a number or a word. An action can ask for up to {MAX_PARAMS} choices.</p>
+        <ul className="dz-sublist">
+          {params.map((pr, k) => (
+            <li key={k} className="dz-subitem">
+              <ParamEditor path={`${p}.params[${k}]`} param={pr} before={names.slice(0, k)}
+                onChange={n => upd(withParams(a, replaceAt(params, k, n)))} />
+              {!readOnly && <button type="button" className="btn btn-secondary btn-sm" onClick={() => upd(withParams(a, params.filter((_, j) => j !== k)))}>Remove this choice<span className="sr-only"> {pr.name}</span></button>}
+            </li>
+          ))}
+        </ul>
+        {!readOnly && (
+          <button type="button" className="btn btn-secondary btn-sm" disabled={params.length >= MAX_PARAMS}
+            title={params.length >= MAX_PARAMS ? `An action can ask for at most ${MAX_PARAMS} choices.` : undefined}
+            onClick={() => upd(withParams(a, [...params, { name: uniqueId('choice', names), label: '', from: '' }]))}>Add a choice</button>
+        )}
+        {params.length >= MAX_PARAMS && <p className="dz-hint">An action can ask for at most {MAX_PARAMS} choices.</p>}
+
+        <h3 className="dz-subhead">Rules for allowing it</h3>
+        <ul className="dz-sublist">
+          {reqs.map((r, k) => (
+            <li key={k} className="dz-subitem">
+              <ExprSlot path={`${p}.require[${k}].when`} label="Only allowed when" value={r.when} params={names}
+                onChange={v => upd({ ...a, require: replaceAt(reqs, k, { ...r, when: v ?? '' }) })} />
+              <TextField path={`${p}.require[${k}].message`} label="Message if not allowed" value={r.message} onChange={v => upd({ ...a, require: replaceAt(reqs, k, { ...r, message: v }) })} />
+              {!readOnly && <button type="button" className="btn btn-secondary btn-sm" onClick={() => upd({ ...a, require: reqs.filter((_, j) => j !== k) })}>Remove this rule</button>}
+            </li>
+          ))}
+        </ul>
+        {!readOnly && (
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => upd({ ...a, require: [...reqs, { when: '', message: '' }] })}>Add a rule</button>
+        )}
+
+        <ScriptSlot path={`${p}.effect`} label="What happens" value={a.effect} params={names} onChange={v => upd({ ...a, effect: v ?? [] })} />
+        <WhenControl path={`${p}.when`} noun="action" when={a.when} onChange={v => { const n = { ...a }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
+    </>
+  )
+}
+
+/** The editing form of one "whenever this is true" rule. */
+export function StandingRuleFields({ def, index: ri, update }: ItemProps) {
+  const r = (def.rules ?? [])[ri]
+  const p = `rules[${ri}]`
+  const upd = (n: RuleDef): void => update(d => ({ ...d, rules: (d.rules ?? []).map((x, j) => (j === ri ? n : x)) }))
+  return (
+    <>
+        <TextField path={`${p}.id`} slug label="Name" value={r.id} onChange={v => upd({ ...r, id: v })} />
+        <ExprSlot path={`${p}.if`} label="Whenever this is true" value={r.if} onChange={v => upd({ ...r, if: v ?? '' })} />
+        <ScriptSlot path={`${p}.do`} label="Then do" value={r.do} onChange={v => upd({ ...r, do: v ?? [] })} />
+        <WhenControl path={`${p}.when`} noun="rule" when={r.when} onChange={v => { const n = { ...r }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
+    </>
+  )
+}
+
+/** The editing form of one reusable step (procedure). */
+export function ProcedureFields({ def, index: i, update }: ItemProps) {
+  const pr = (def.procedures ?? [])[i]
+  const p = `procedures[${i}]`
+  const upd = (n: ProcedureDef): void => update(d => ({ ...d, procedures: (d.procedures ?? []).map((x, j) => (j === i ? n : x)) }))
+  return (
+    <>
+        <TextField path={`${p}.id`} slug label="Name" value={pr.id} onChange={v => upd({ ...pr, id: v })} />
+        <Field path={`${p}.params`} label="Inputs">
+          {x => <ChipInput id={x.id} label="Inputs" values={pr.params} readOnly={x.readOnly} describedBy={x.describedBy} placeholder="Type a name and press Enter" onChange={v => upd({ ...pr, params: v })} />}
+        </Field>
+        <ScriptSlot path={`${p}.body`} label="Steps" value={pr.body} params={pr.params} onChange={v => upd({ ...pr, body: v ?? [] })} />
+        <WhenControl path={`${p}.when`} noun="reusable step" when={pr.when} onChange={v => { const n = { ...pr }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
+    </>
+  )
+}
+
+/** The editing form of one helper calculation (function). */
+export function FunctionFields({ def, index: i, update }: ItemProps) {
+  const f = (def.functions ?? [])[i]
+  const p = `functions[${i}]`
+  const upd = (n: FunctionDef): void => update(d => ({ ...d, functions: (d.functions ?? []).map((x, j) => (j === i ? n : x)) }))
+  return (
+    <>
+        <TextField path={`${p}.id`} slug label="Name" value={f.id} onChange={v => upd({ ...f, id: v })} />
+        <Field path={`${p}.params`} label="Inputs">
+          {x => <ChipInput id={x.id} label="Inputs" values={f.params} readOnly={x.readOnly} describedBy={x.describedBy} placeholder="Type a name and press Enter" onChange={v => upd({ ...f, params: v })} />}
+        </Field>
+        <ExprSlot path={`${p}.body`} label="Result" value={f.body} params={f.params} onChange={v => upd({ ...f, body: v ?? '' })} />
+    </>
+  )
+}
