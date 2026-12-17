@@ -116,7 +116,6 @@ export default function WorkshopPage() {
   sectionRef.current = section
   const tryIt = section === 'try'
   const [tried, setTried] = useState(false)
-  const [drawer, setDrawer] = useState<'right' | null>(null)
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [problemsOpen, setProblemsOpen] = useState(false)
@@ -167,6 +166,30 @@ export default function WorkshopPage() {
   const extendsId = definition?.extends ?? null
   const canShare = editor.myRole === 'owner' || editor.myRole === 'editor'
 
+  // The details drawer: shown while the person has it open and the selected thing has details.
+  const drawerVisible = ui.drawerOpen && opensDrawer(selected)
+  const drawerVisibleRef = useRef(false)
+  drawerVisibleRef.current = drawerVisible
+  const selectedRef = useRef(selected)
+  selectedRef.current = selected
+  const draggingRef = useRef(dragging)
+  draggingRef.current = dragging
+  /** Close the drawer and hand focus back: to the selected thing's row, or its place on the table, or where focus was when it opened. */
+  const closeDrawer = useCallback((): void => {
+    setUi(u => (u.drawerOpen ? { ...u, drawerOpen: false } : u))
+    window.setTimeout(() => {
+      const t = selectedRef.current
+      const opener = drawerOpener.current
+      drawerOpener.current = null
+      const target = document.querySelector<HTMLElement>(`[data-dz-focus="${thingKey(t)}"]`)
+        ?? document.querySelector<HTMLElement>(`.dz-table-box [data-dz-tk="${t.kind}"][data-dz-ti="${CSS.escape(t.id)}"][tabindex]`)
+        ?? (opener && opener.isConnected && !opener.closest('.dz-drawer') ? opener : null)
+        ?? document.getElementById('dz-section-h')
+      target?.focus()
+    }, 0)
+  }, [])
+  const setDrawerOpen = useCallback((open: boolean): void => { if (open) setUi(u => (u.drawerOpen ? u : { ...u, drawerOpen: true })); else closeDrawer() }, [closeDrawer])
+
   const announce = useCallback((msg: string) => {
     setAnnouncement('')
     window.setTimeout(() => setAnnouncement(msg), 30)
@@ -214,7 +237,10 @@ export default function WorkshopPage() {
     const target = sectionForThing(t, focus)
     setSelected(t)
     if (target && t.kind !== 'game') setUi(u => ({ ...u, last: { ...u.last, [target]: thingKey(t) } }))
-    if (opensDrawer(t)) { setUi(u => (u.drawerOpen ? u : { ...u, drawerOpen: true })); if (!wide) setDrawer('right') }
+    if (opensDrawer(t)) {
+      if (!drawerVisibleRef.current) drawerOpener.current = document.activeElement as HTMLElement | null
+      setUi(u => (u.drawerOpen ? u : { ...u, drawerOpen: true }))
+    }
     if (target && target !== sectionRef.current) {
       focusOnSwitch.current = focus ? { how: 'none' } : { how: 'row', thing: t }
       goSection(target, t)
@@ -222,7 +248,7 @@ export default function WorkshopPage() {
     }
     const p = focus ?? (d ? pathOfThing(d, t) : null)
     if (focus && p) requestFocus(p)
-  }, [wide, requestFocus, goSection, announce])
+  }, [requestFocus, goSection, announce])
 
   const commit = useCallback((label: string, cmd: C.Cmd): boolean => {
     const cur = defRef.current
@@ -787,7 +813,7 @@ export default function WorkshopPage() {
       ['.dz-bar', () => document.querySelector<HTMLElement>('.dz-bar-back')],
       ['.dz-sections', () => document.querySelector<HTMLElement>('.dz-sections [aria-current="page"]')],
       ['.dz-section-main', () => document.getElementById('dz-section-h')],
-      ['.dz-inspector', () => document.getElementById('dz-inspector-name')],
+      ['.dz-drawer', () => document.getElementById('dz-inspector-name')],
     ]
     const live = regions.filter(([sel]) => document.querySelector(sel))
     const at = live.findIndex(([sel]) => document.activeElement?.closest(sel))
@@ -806,22 +832,28 @@ export default function WorkshopPage() {
     return () => window.removeEventListener('paste', paste)
   }, [handleFiles, readOnly, selected])
 
-  // ── Focus for drawers and pop-overs: moves in when they open, comes back when they close ──
+  // ── The drawer: Esc closes it, and it says (or, as an overlay, takes focus) when it opens ──
   useEffect(() => {
-    if (drawer) {
-      if (!drawerOpener.current) drawerOpener.current = document.activeElement as HTMLElement | null
-      const h = window.setTimeout(() => document.querySelector<HTMLElement>(`.dz-drawer-${drawer} .dz-drawer-close`)?.focus(), 0)
-      return () => window.clearTimeout(h)
+    const h = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape' || e.defaultPrevented || !drawerVisibleRef.current || draggingRef.current) return
+      const t = e.target as HTMLElement | null
+      if (t && t !== document.body && (!t.closest('.dz-workshop') || t.closest('.dz-overlay, .dz-menu-layer, .dz-pop') || t.tagName === 'SELECT')) return
+      e.preventDefault()
+      closeDrawer()
     }
-    const o = drawerOpener.current
-    drawerOpener.current = null
-    if (!o) return undefined
-    const h = window.setTimeout(() => {
-      const back = o.isConnected && !o.closest('[hidden]') ? o : document.querySelector<HTMLElement>('.dz-section-main h2')
-      back?.focus()
-    }, 0)
-    return () => window.clearTimeout(h)
-  }, [drawer])
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [closeDrawer])
+  const drawerWas = useRef(false)
+  useEffect(() => {
+    if (drawerVisible && !drawerWas.current) {
+      const d = defRef.current
+      if (wide) { if (d) announce(`Details for ${nameOf(d, selectedRef.current)}. Press F6 to go there.`) }
+      else { const h = window.setTimeout(() => document.querySelector<HTMLElement>('.dz-drawer .dz-drawer-close')?.focus(), 0); drawerWas.current = true; return () => window.clearTimeout(h) }
+    }
+    drawerWas.current = drawerVisible
+    return undefined
+  }, [drawerVisible, wide, announce])
   useEffect(() => {
     if (historyOpen) document.querySelector<HTMLElement>('#dz-history .dz-on, #dz-history button')?.focus()
     else if (historyWasOpen.current) moreBtn.current?.focus()
@@ -837,8 +869,8 @@ export default function WorkshopPage() {
   const ws: WorkshopCtx | null = useMemo(() => (definition ? {
     def: definition, readOnly, selected, select, commit, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, dropFiles: (f, t) => void handleFiles(f, t), openRecipes: (r?: string) => setRecipes({ initial: r ?? null }),
     openArt: (r: ArtRequest) => setArtReq(r), view: preview.good?.views[String(Math.min(seat, Math.max(0, (preview.good?.players ?? 1) - 1)))] ?? preview.good?.views['0'] ?? null,
-    section, goSection: pickSection, drawer: { open: wide ? true : drawer === 'right', setOpen: (o: boolean) => setDrawer(o ? 'right' : null) },
-  } : null), [definition, readOnly, selected, select, commit, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, handleFiles, preview.good, seat, section, pickSection, wide, drawer])
+    section, goSection: pickSection, drawer: { open: ui.drawerOpen, setOpen: setDrawerOpen },
+  } : null), [definition, readOnly, selected, select, commit, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, handleFiles, preview.good, seat, section, pickSection, ui.drawerOpen, setDrawerOpen])
 
   const names = useMemo(() => (definition ? mergeForNames(definition, base) : null), [definition, base])
   const designerCtx = useMemo(() => (definition && names ? {
@@ -953,13 +985,16 @@ export default function WorkshopPage() {
     { id: 'account', label: 'Account settings', run: () => { if (dirty && !readOnly) setLeaveTarget('/account'); else navigate('/account') } },
   ]
 
-  const inspector = (
-    <aside className="dz-inspector" aria-label="Details of the selected thing" id="dz-inspector">
-      <Inspector update={update} />
-    </aside>
-  )
-
-  const closeDrawer = (): void => setDrawer(null)
+  const trap = (e: React.KeyboardEvent<HTMLElement>): void => {
+    if (e.key !== 'Tab') return
+    const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])')).filter(x => x.offsetParent !== null)
+    if (items.length === 0) return
+    const first = items[0]; const last = items[items.length - 1]
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+  }
+  const drawerName = nameOf(definition, selected)
+  const drawerBody = <Inspector update={update} onClose={closeDrawer} />
 
   return (
     <WorkshopContext.Provider value={ws}>
@@ -1030,24 +1065,21 @@ export default function WorkshopPage() {
               </div>
             )}
 
-            <div className="dz-shell">
+            <div className="dz-shell" data-drawer={drawerVisible && wide ? 'docked' : 'none'}>
               <SectionRail current={section} problemsIn={problemsIn} onPick={pickSection}
                 hrefFor={sid => `/designer/${id}?section=${sid}${ui.last[sid] ? `&thing=${encodeURIComponent(ui.last[sid] as string)}` : ''}`} />
               <main className="dz-section-main" id="dz-main" aria-labelledby="dz-section-h" data-section={section}>
                 <SectionView {...sectionProps} />
               </main>
-              {wide ? inspector : (
-                <div className={`dz-drawer dz-drawer-right${drawer === 'right' ? ' dz-open' : ''}`} role="dialog" aria-label="Details" hidden={drawer !== 'right'} onKeyDown={e => { if (e.key === 'Escape') closeDrawer() }}>
-                  <button type="button" className="btn btn-secondary btn-sm dz-tap dz-drawer-close" onClick={closeDrawer}>Done</button>
-                  {inspector}
-                </div>
+              {drawerVisible && wide && (
+                <aside className="dz-drawer dz-drawer-docked" id="dz-inspector" aria-label={`Details: ${drawerName}`}>{drawerBody}</aside>
               )}
             </div>
-
-            {!wide && (
-              <nav className="dz-bottombar" aria-label="Panels">
-                <button type="button" className="btn btn-secondary dz-tap" onClick={e => { drawerOpener.current = e.currentTarget; setDrawer('right') }}>Details</button>
-              </nav>
+            {drawerVisible && !wide && (
+              <>
+                <div className="dz-drawer-scrim" aria-hidden="true" onClick={closeDrawer} />
+                <div className="dz-drawer dz-drawer-overlay" id="dz-inspector" role="dialog" aria-modal="true" aria-label={`Details: ${drawerName}`} onKeyDown={trap}>{drawerBody}</div>
+              </>
             )}
 
             {toast && (

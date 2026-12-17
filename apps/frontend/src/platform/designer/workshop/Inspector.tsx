@@ -5,7 +5,7 @@ import { BoardFields, PieceTypeFields, VarFields, ZoneFields } from '../tabs/Pie
 import { ActionSentenceView, CalcSentenceView, RoutineSentenceView, RuleSentenceView, StageSentenceView } from './RuleCards'
 import { menuTriggerProps, useWorkshop } from './ctx'
 import { KIND_WORD, Thing, indexOfThing, nameOf, splitSpace, thingKey, usesOf } from './model'
-import { KindIcon } from './icons'
+import { Icon, KindIcon } from './icons'
 import { PowersEditor } from './PowerCards'
 import { PromptSentenceView } from './PromptCards'
 
@@ -55,7 +55,7 @@ function UsedBy({ thing }: { thing: Thing }) {
   )
 }
 
-export function Inspector({ update }: { update: Update }) {
+export function Inspector({ update, onClose }: { update: Update; onClose?: () => void }) {
   const ws = useWorkshop()
   const { def, selected: t } = ws
   const problems = ws.problems.get(thingKey(t)) ?? []
@@ -95,6 +95,7 @@ export function Inspector({ update }: { update: Update }) {
         <button type="button" className="dz-icon-btn dz-tap" aria-label={`Actions for ${name}`} aria-haspopup="menu"
           onClick={e => { const r = e.currentTarget.getBoundingClientRect(); ws.openMenu(t, { x: r.left - 200, y: r.bottom }, e.currentTarget) }}
           {...(({ onKeyDown }) => ({ onKeyDown }))(menuTriggerProps(ws, t))}>{'\u22EF'}</button>
+        {onClose && <button type="button" className="dz-icon-btn dz-tap dz-drawer-close" aria-label="Close details" title="Close details (Esc)" onClick={onClose}><Icon name="close" /></button>}
       </header>
       {problems.length > 0 && (
         <div className="dz-problems-here" role="group" aria-label="Problems with this">

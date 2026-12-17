@@ -23,7 +23,6 @@ export function ShareSection({ section, gameId, def, update, readOnly, role, can
         </section>
         <div className="dz-actions">
           <button type="button" className="btn btn-secondary dz-tap" disabled={play.playing} onClick={play.request}>{dirty && !readOnly ? 'Save and play' : 'Play now'}</button>
-          {canMakeAddOn && <button type="button" className="btn btn-secondary dz-tap" onClick={addOn.ask}>Make an add-on{'\u2026'}</button>}
         </div>
       </div>
     </>

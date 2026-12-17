@@ -178,15 +178,6 @@
 
 /* Toast, bottom bar, drawers */
 .dz-toast { position: fixed; left: 50%; bottom: var(--space-4); transform: translateX(-50%); z-index: 80; display: flex; align-items: center; gap: var(--space-3); background: var(--surface-overlay); border: 1px solid var(--accent); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); color: var(--text-bright); max-width: 92vw; }
-.dz-bottombar { display: flex; gap: var(--space-2); }
-.dz-bottombar .btn { flex: 1; }
-.dz-drawer { position: fixed; top: 0; bottom: 0; z-index: 70; width: min(360px, 100vw); background: var(--surface-overlay); border: 1px solid var(--edge-strong); display: flex; flex-direction: column; padding: var(--space-2); box-sizing: border-box; overflow: auto; }
-.dz-drawer[hidden] { display: none; }
-.dz-drawer-left { left: 0; }
-.dz-drawer-right { right: 0; }
-.dz-drawer-close { align-self: flex-end; margin-bottom: var(--space-2); }
-.dz-drawer .dz-rail, .dz-drawer .dz-inspector { border: 0; flex: 1; }
-.dz-workshop[data-size='phone'] .dz-drawer { width: 100vw; top: auto; height: 78dvh; border-radius: var(--radius-xl) var(--radius-xl) 0 0; left: 0; right: 0; bottom: 0; }
 .dz-moveto { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); max-height: 50vh; overflow: auto; }
 
 @media (max-width: 1100px) {
@@ -195,7 +186,6 @@
   .dz-flow { max-height: none; }
 }
 @media (max-width: 699px) {
-  .dz-topbar-tools { margin-left: 0; width: 100%; }
   .dz-findbtn kbd { display: none; }
   .dz-pop { position: fixed; left: var(--space-2); right: var(--space-2); top: auto; bottom: var(--space-2); width: auto; }
   .dz-actionmenu { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: 100%; max-height: 80vh; border-radius: var(--radius-xl) var(--radius-xl) 0 0; }
@@ -215,7 +205,6 @@
 
 /* Phone and tablet refinements */
 .dz-toast { width: max-content; max-width: min(92vw, 460px); }
-.dz-bottombar { position: sticky; bottom: 0; z-index: 30; background: var(--surface-base); padding: var(--space-1) 0; }
 @media (max-width: 699px) {
   .dz-toast { left: var(--space-2); right: var(--space-2); transform: none; width: auto; max-width: none; bottom: 72px; }
   .dz-topbar .dz-back { flex: none; }
@@ -447,7 +436,7 @@ button.dz-chip:hover { border-color: var(--neon-cyan); background: var(--surface
 
 /* ── Section shell: rail, main, details ───────────────────────────────────────── */
 .dz-shell { flex: 1; min-height: 0; display: grid; grid-template-columns: 88px minmax(0, 1fr); }
-.dz-workshop[data-size='wide'] .dz-shell { grid-template-columns: 88px minmax(0, 1fr) 360px; }
+.dz-workshop[data-size='wide'] .dz-shell[data-drawer='docked'] { grid-template-columns: 88px minmax(0, 1fr) 400px; }
 .dz-sections { background: var(--surface-raised); border-right: 1px solid var(--edge-subtle); min-height: 0; overflow-y: auto; }
 .dz-sections ul { list-style: none; margin: 0; padding: var(--space-2) var(--space-1); display: flex; flex-direction: column; gap: var(--space-1); }
 .dz-section-link {
@@ -481,7 +470,6 @@ button.dz-chip:hover { border-color: var(--neon-cyan); background: var(--surface
 .dz-tile:hover { border-color: var(--neon-cyan); background: var(--surface-float); }
 .dz-tile-title { color: var(--text-bright); font-size: 1.0625rem; font-weight: 600; }
 .dz-tile-hint { font-size: .875rem; }
-.dz-workshop[data-size='wide'] .dz-inspector { border-radius: 0; border-top: 0; border-bottom: 0; border-right: 0; }
 
 @media (max-width: 1100px) {
   .dz-workshop[data-size='tablet'] .dz-shell { grid-template-columns: 64px minmax(0, 1fr); }
@@ -503,3 +491,14 @@ button.dz-chip:hover { border-color: var(--neon-cyan); background: var(--surface
 @media (pointer: coarse) { .dz-section-link, .dz-quiet, .dz-tile { min-height: 44px; } }
 .dz-rules-main > * { flex-shrink: 0; }
 .dz-rules-main .dz-flow { max-height: none; }
+
+/* ── The details drawer ─────────────────────────────────────────────────────────
+   Docked (above 1100px) it takes 400px and pushes the section; below that it is an overlay dialog. Never a permanent column. */
+.dz-drawer { display: flex; flex-direction: column; box-sizing: border-box; min-height: 0; overflow: auto; background: var(--surface-raised); padding: var(--space-4); }
+.dz-drawer-docked { border-left: 1px solid var(--edge-strong); animation: dz-drawer-in 320ms cubic-bezier(0.4, 0, 0.2, 1); }
+.dz-drawer-overlay { position: fixed; top: 0; right: 0; bottom: 0; z-index: 70; width: min(420px, 100vw); background: var(--surface-overlay); border-left: 1px solid var(--edge-strong); animation: dz-drawer-in 320ms cubic-bezier(0.4, 0, 0.2, 1); }
+.dz-drawer-scrim { position: fixed; inset: 0; z-index: 65; background: color-mix(in srgb, var(--surface-base) 65%, transparent); }
+.dz-drawer .dz-inspector-body { min-width: 0; }
+.dz-drawer .dz-inspector-head { padding-bottom: var(--space-3); border-bottom: 1px solid var(--edge-subtle); margin-bottom: var(--space-3); }
+@keyframes dz-drawer-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .dz-drawer-docked, .dz-drawer-overlay { animation: none; } }
