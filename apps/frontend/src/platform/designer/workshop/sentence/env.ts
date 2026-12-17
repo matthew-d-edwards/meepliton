@@ -32,8 +32,14 @@ export interface Env {
 /** A name a step remembered for the steps after it: what kind of thing it holds. */
 export interface Remembered { name: string; kind: 'number' | 'list' | 'piece' | 'player' | 'place'; elem?: 'player' | 'place' | 'piece' | 'unknown' }
 
+/** An expansion lists only what it adds, so a list it does not mention can be missing: read it as empty. */
+function withLists(def: GameDefinition): GameDefinition {
+  const d = def as Partial<GameDefinition>
+  return d.vars && d.zones && d.components && d.phases && d.actions ? def : { ...def, vars: d.vars ?? [], zones: d.zones ?? [], components: d.components ?? [], phases: d.phases ?? [], actions: d.actions ?? [] }
+}
+
 export function baseEnv(def: GameDefinition, over: Partial<Env> = {}): Env {
-  return { def, params: [], events: [], playerVars: [], pieceVars: [], numberVars: [], procedures: (def.procedures ?? []).map(p => ({ id: p.id, params: p.params })), ...over }
+  return { def: withLists(def), params: [], events: [], playerVars: [], pieceVars: [], numberVars: [], procedures: (def.procedures ?? []).map(p => ({ id: p.id, params: p.params })), ...over }
 }
 
 /** What a "when this changes" rule is watching, in the engine's own resolution order (format reference 21.4). */
@@ -178,6 +184,17 @@ export function userCall(n: unknown, env: Env): { fn: string; params: string[]; 
   return f && n.args.length === f.params.length ? { fn: f.id, params: f.params, args: n.args } : null
 }
 
+const NOT_A_NOUN = new Set(['to', 'from', 'on', 'in', 'at', 'by', 'with', 'into', 'onto', 'for', 'of', 'up', 'down', 'over', 'under', 'becomes', 'turned'])
+const QUESTION_WORD = /^(how|what|which|where|who|when)$/i
+
+/** A choice the player makes, in a sentence: "the chosen piece"; a name that is not a plain noun ("Move to") is quoted instead. */
+export function choiceWords(label: string): string {
+  const words = label.trim().split(/\s+/)
+  const last = words[words.length - 1].toLowerCase()
+  const plain = words.length <= 3 && words.every(x => /^[A-Za-z]+$/.test(x)) && !NOT_A_NOUN.has(last) && !QUESTION_WORD.test(words[0])
+  return plain ? `the chosen ${label.trim().toLowerCase()}` : `the \u201C${label.trim()}\u201D choice`
+}
+
 export function describe(n: Expr | Arg, env: Env): string | null {
   const def = env.def
   if (typeof n === 'number') return String(n)
@@ -197,7 +214,7 @@ export function describe(n: Expr | Arg, env: Env): string | null {
     if (nm === 'phase') return 'the current stage'
     if (nm === 'order') return 'the players in turn order'
     const p = env.params.find(x => x.name === nm)
-    if (p) return p.numeric ? `the ${p.label.toLowerCase()} you chose` : `the ${p.label.toLowerCase()} you chose`
+    if (p) return choiceWords(p.label)
     if (nm === 'thing' && env.events.includes('thing')) return 'the thing that changed'
     if (env.playerVars.includes(nm)) return nm === 'player' ? 'the player' : nm === 'previous' ? 'the player whose turn just ended' : 'that player'
     if (env.pieceVars.includes(nm)) return nm === 'piece' ? 'the piece that moved' : nm === 'card' ? 'the piece being drawn' : nm === 'link' ? 'the link being drawn' : 'that piece'
@@ -244,7 +261,7 @@ export function describe(n: Expr | Arg, env: Env): string | null {
     const uc = userCall(n, env)
     if (uc) {
       const parts = uc.args.map(a => describe(a, env))
-      return parts.every(x => x !== null) ? `the result of ${uc.fn}${parts.length > 0 ? ` for ${parts.join(', ')}` : ''}` : null
+      return parts.every(x => x !== null) ? `${uc.fn}${parts.length > 0 ? ` for ${parts.join(' and ')}` : ''}` : null
     }
     return null
   }

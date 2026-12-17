@@ -4,7 +4,7 @@ import { NumberCard, ScriptCard } from '../sentence/Cards'
 import { baseEnv } from '../sentence/env'
 import { ComfortSettings } from '../ComfortCard'
 import { useDesigner } from '../../context'
-import { useMediaQuery } from '../../ui'
+import { InfoButton, useMediaQuery } from '../../ui'
 import * as C from '../commands'
 import { menuTriggerProps, useWorkshop } from '../ctx'
 import { Fold } from '../Inspector'
@@ -61,8 +61,8 @@ function WhereUsed({ thing }: { thing: Thing }) {
   const ws = useWorkshop()
   const uses = useMemo(() => usesOf(ws.def, thing), [ws.def, thing])
   return (
-    <Fold title="Where is this used?" count={uses.length} defaultOpen={false}>
-      {uses.length === 0 ? <p className="dz-hint">Nothing mentions {nameOf(ws.def, thing)} yet.</p> : (
+    <Fold title="Used in" count={uses.length} defaultOpen={false}>
+      {uses.length === 0 ? <p className="dz-hint">Not used yet.</p> : (
         <ul className="dz-uselist">
           {uses.slice(0, 40).map((u, i) => (
             <li key={`${u.path}${i}`}>
@@ -97,23 +97,22 @@ function StageView({ def, stageId, back, props }: { def: GameDefinition; stageId
   }
   return (
     <>
-      <ItemHeader kicker={`Stage ${i + 1} of ${def.phases.length}${ph.mode === 'simultaneous' ? ', everyone at once' : ''}`} title={ph.label || ph.id} thing={t} back={back} />
-      {errors > 0 && <p className="dz-ri-note"><span aria-hidden="true">{'\u25B2'} </span>{errors} problem{errors === 1 ? '' : 's'} in this stage. Open the list in the bar to jump to {errors === 1 ? 'it' : 'them'}.</p>}
+      <ItemHeader kicker={`Stage ${i + 1} of ${def.phases.length}${ph.mode === 'simultaneous' ? ' \u00B7 all at once' : ''}`} title={ph.label || ph.id} thing={t} back={back} />
+      {errors > 0 && <p className="dz-ri-note"><span aria-hidden="true">{'\u25B2'} </span>{errors} problem{errors === 1 ? '' : 's'} here</p>}
       {(startLine || endLine) && (
         <ul className="dz-stage-lines" aria-label="What happens at the start and end of this stage">
-          {startLine && <li><span className="dz-stage-lead">When the stage starts</span> {startLine}</li>}
-          {endLine && <li><span className="dz-stage-lead">When the stage ends</span> {endLine}</li>}
+          {startLine && <li><span className="dz-stage-lead">At start:</span> {startLine}</li>}
+          {endLine && <li><span className="dz-stage-lead">At end:</span> {endLine}</li>}
         </ul>
       )}
       <details className="dz-stage-settings">
-        <summary>Stage settings: name, who acts, what happens at the start and end, the clock</summary>
+        <summary>Stage settings</summary>
         <div className="dz-rule-body dz-form"><StageSentenceView def={def} index={i} update={update} readOnly={readOnly} /></div>
       </details>
-      <h4 className="dz-ri-sub" id={`${selectId}-h`}>What players can do here</h4>
+      <h4 className="dz-ri-sub" id={`${selectId}-h`}>Actions</h4>
       {actions.length === 0 ? (
         <div className="dz-ri-empty">
-          <p>Players cannot do anything here yet.</p>
-          <p className="dz-hint">An action is one thing a player can do on their turn, like Draw a card or Pass.</p>
+          <p>No actions yet.<InfoButton label="About actions" text="An action is one thing a player can do on their turn, like Draw a card or Pass." /></p>
         </div>
       ) : (
         <ol className="dz-rcards" aria-labelledby={`${selectId}-h`}>
@@ -122,12 +121,12 @@ function StageView({ def, stageId, back, props }: { def: GameDefinition; stageId
       )}
       {!readOnly && (
         <div className="dz-ri-adds">
-          <button type="button" className="dz-quiet" onClick={() => commit('Add an action', d => C.addAction(d, ph.id))}>Add something players can do here</button>
+          <button type="button" className="dz-quiet" onClick={() => commit('Add an action', d => C.addAction(d, ph.id))}>Add action</button>
           {others.length > 0 && (
             <div className="dz-allow">
               <label htmlFor={selectId} className="sr-only">Allow an existing action here</label>
               <select id={selectId} className="dz-quiet dz-allow-select" value="" onChange={e => { const v = e.target.value; if (v) commit('Allow an action', d => C.allowInStage(d, v, ph.id, true)) }}>
-                <option value="">Allow an existing action {'\u25BE'}</option>
+                <option value="">Allow existing action {'\u25BE'}</option>
                 {others.map(a => <option key={a.id} value={a.id}>{a.label || a.id}</option>)}
               </select>
             </div>
@@ -145,9 +144,9 @@ function LooseView({ def, back, props }: { def: GameDefinition; back: ReactNode;
   return (
     <>
       <ItemHeader kicker="Not used yet" title="Actions not in a stage" back={back} />
-      <p className="dz-hint">Players cannot do these, because no stage allows them. Use the {'\u22EF'} menu on a card, {'\u201C'}Allow in stage{'\u201D'}.</p>
+      <p className="dz-hint">No stage allows these. Use {'\u22EF'}, Allow in stage.</p>
       {loose.length === 0
-        ? <div className="dz-ri-empty"><p>Every action is allowed in some stage.</p></div>
+        ? <div className="dz-ri-empty"><p>None.</p></div>
         : (
           <ol className="dz-rcards">
             {loose.map(a => <ActionCard key={a.id} def={def} action={a} stage={null} expanded={ui.rulesExpanded === a.id}
@@ -177,7 +176,7 @@ function ThingView({ def, thing, back, update, readOnly }: { def: GameDefinition
   return (
     <>
       <ItemHeader kicker={`${word[0].toUpperCase()}${word.slice(1)}`} title={title} thing={thing} back={back} />
-      {errors > 0 && <p className="dz-ri-note"><span aria-hidden="true">{'\u25B2'} </span>{errors} problem{errors === 1 ? '' : 's'} here. Open the list in the bar to jump to {errors === 1 ? 'it' : 'them'}.</p>}
+      {errors > 0 && <p className="dz-ri-note"><span aria-hidden="true">{'\u25B2'} </span>{errors} problem{errors === 1 ? '' : 's'} here</p>}
       <div className="dz-rule-body dz-form">{body}</div>
       {i >= 0 && <WhereUsed thing={thing} />}
     </>
@@ -187,9 +186,9 @@ function ThingView({ def, thing, back, update, readOnly }: { def: GameDefinition
 function SetupView({ def, back, update, readOnly }: { def: GameDefinition; back: ReactNode; update: Update; readOnly: boolean }) {
   return (
     <>
-      <ItemHeader kicker="Before the first turn" title="Game start" back={back} />
+      <ItemHeader kicker="Setup" title="Game start" back={back} />
       <div className="dz-rule-body dz-form">
-        <ScriptCard path="setup" label="When the game starts" optional env={baseEnv(def)} ro={readOnly} value={def.setup} onChange={v => update(d => ({ ...d, setup: v }))}
+        <ScriptCard path="setup" label="Setup steps" optional env={baseEnv(def)} ro={readOnly} value={def.setup} onChange={v => update(d => ({ ...d, setup: v }))}
           hint="Runs once at the start: shuffle, deal, set starting values." />
       </div>
     </>
@@ -201,13 +200,13 @@ function EndView({ def, back, update, readOnly }: { def: GameDefinition; back: R
   const enders = (def.rules ?? []).filter(r => JSON.stringify(r.do ?? null).includes('endGame'))
   return (
     <>
-      <ItemHeader kicker="How the game finishes" title="Game end and scoring" back={back} />
+      <ItemHeader kicker="Finish" title="Game end and scoring" back={back} />
       <div className="dz-rule-body dz-form">
         <GameEndBlocks />
         <section className="dz-also" aria-label="Rules that end the game">
           <h4 className="dz-ri-sub">Rules that end the game</h4>
           {enders.length === 0
-            ? <p className="dz-hint">No rule ends the game yet. Add a rule, then in its steps choose {'\u201C'}End the game{'\u201D'}.</p>
+            ? <p className="dz-hint">None yet.<InfoButton label="About rules that end the game" text={<>Add a rule, then in its steps choose {'\u201C'}End the game{'\u201D'}.</>} /></p>
             : <ul className="dz-also-list">{enders.map(r => <li key={r.id}><button type="button" className="dz-use" onClick={() => select({ kind: 'rule', id: r.id })}><KindIcon kind="rule" /><span className="dz-use-name">{r.id}</span></button></li>)}</ul>}
         </section>
         <FinalScore def={def} update={update} readOnly={readOnly} />
@@ -223,18 +222,17 @@ function FinalScore({ def, update, readOnly }: { def: GameDefinition; update: Up
   const env = baseEnv(def, { playerVars: ['player'] })
   if (score === undefined || score === '') {
     return (
-      <section className="dz-card" aria-label="Final score for each player">
-        <h4 className="dz-card-label">Final score for each player</h4>
-        <p className="dz-hint">Optional. With a score, players are ranked by it when the game ends. Without one, only the winners are shown.</p>
-        {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => set(0)}>Give each player a final score</button>}
+      <section className="dz-card" aria-label="Final score">
+        <div className="dz-card-label-row"><h4 className="dz-card-label">Final score</h4><InfoButton label="About the final score" text="Optional. With a score, players are ranked by it when the game ends. Without one, only the winners are shown." /></div>
+        {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => set(0)}>Add final score</button>}
       </section>
     )
   }
   return (
     <>
-      <NumberCard path="result.score" label="Final score for each player" env={env} ro={readOnly} value={score}
-        hint={'Players are ranked by this when the game ends. "the player" means each player in turn.'} onChange={v => set(v ?? '')} />
-      {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => set(undefined)}>Remove the final score</button>}
+      <NumberCard path="result.score" label="Final score" env={env} ro={readOnly} value={score}
+        hint={'Players are ranked by this when the game ends. \u201Cthe player\u201D means each player in turn.'} onChange={v => set(v ?? '')} />
+      {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => set(undefined)}>Remove final score</button>}
     </>
   )
 }
@@ -242,7 +240,7 @@ function FinalScore({ def, update, readOnly }: { def: GameDefinition; update: Up
 function ComfortView({ def, back, update }: { def: GameDefinition; back: ReactNode; update: Update }) {
   return (
     <>
-      <ItemHeader kicker="For the whole game" title="Turn comfort" back={back} />
+      <ItemHeader kicker="Whole game" title="Turn comfort" back={back} />
       <div className="dz-rule-body dz-form"><ComfortSettings def={def} update={update} /></div>
     </>
   )
@@ -251,8 +249,7 @@ function ComfortView({ def, back, update }: { def: GameDefinition; back: ReactNo
 function EmptyView({ commit, readOnly }: { commit: SectionProps['commit']; readOnly: boolean }) {
   return (
     <div className="dz-ri-empty dz-ri-empty-big">
-      <h3 className="dz-ri-title">Your game has no turns yet</h3>
-      <p>Add a stage: a part of a turn, like Draw or Play. Then say what players can do in it.</p>
+      <h3 className="dz-ri-title">No stages yet<InfoButton label="About stages" text="A stage is a part of a turn, like Draw or Play. Add one, then say what players can do in it." /></h3>
       {!readOnly && <button type="button" className="dz-quiet" onClick={() => commit('Add a stage', d => C.addStage(d))}>Add a stage</button>}
     </div>
   )

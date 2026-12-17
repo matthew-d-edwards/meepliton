@@ -2,7 +2,7 @@
 // is, there is a way to say it. The words are read-only; changing them goes through "Edit as blocks or text".
 import type { Expr, Lambda, Stmt } from '../../../../engine/types'
 import { Arg, isLambda } from './ast'
-import { Env, describe, varLabel, zoneLabel } from './env'
+import { Env, describe, userCall, varLabel, zoneLabel } from './env'
 
 type Node = Exclude<Expr, string | number | boolean | null>
 
@@ -69,7 +69,13 @@ export function sayExpr(e: Arg | undefined, env: Env): string {
       }
       return `the ${prop} of ${w(t)}`
     }
-    case 'unary': return e.operator === '!' ? `not (${s(e.operand)})` : `minus ${w(e.operand)}`
+    case 'unary': {
+      if (e.operator !== '!') return `minus ${w(e.operand)}`
+      const o = e.operand
+      if (isNode(o) && o.op === 'call' && o.fn === 'isEmpty' && o.args.length === 1) return `${sayExpr(o.args[0], env)} is not empty`
+      if (isNode(o) && o.op === 'call' && userCall(o, env)) return `${s(o)} is not true`
+      return `not ${w(o)}`
+    }
     case 'binary': {
       if (e.operator === '+' && isTextish(e)) return `the text ${plusChain(e).map(x => (isNode(x) && x.op === 'lit' ? q(x.value) : s(x))).join(', then ')}`
       if (e.operator === '&&' || e.operator === '||') return `${s(e.left)} ${OPS[e.operator]} ${s(e.right)}`
@@ -194,6 +200,13 @@ function sayCall(fn: string, args: Arg[], env: Env): string {
 /** A condition in plain words (same as an expression; named for where it is used). */
 export const sayCond = (e: Expr, env: Env): string => sayExpr(e, env)
 
+/** A stage named by a text literal, by its label ("the Lay a tile stage"); anything else as it is. */
+function stageWords(a: Arg | undefined, env: Env): string {
+  const id = isNode(a) && a.op === 'lit' ? a.value : typeof a === 'string' ? a : null
+  const ph = id === null ? undefined : env.def.phases.find(p => p.id === id)
+  return ph ? `the ${q(ph.label || ph.id)} stage` : `the stage ${sayExpr(a, env)}`
+}
+
 /** One step in plain words. A step that holds other steps (if, for each) is said by its first line only. */
 export function sayStep(s: Stmt, env: Env): string {
   const x = (e: Arg | undefined): string => sayExpr(e, env)
@@ -224,10 +237,21 @@ export function sayStep(s: Stmt, env: Env): string {
         case 'destroy': return `Take ${x(a[0])} out of the game`
         case 'run': return `Run ${x(a[1])} on ${x(a[0])}${a.length > 2 ? ` (given ${a.slice(2).map(y => x(y)).join(', ')})` : ''}`
         case 'shuffle': return `Shuffle ${x(a[0])}`
-        case 'goto': return `Go to the stage ${x(a[0])}`
-        case 'enter': return `Start the stage ${x(a[0])} on top of this one`
+        case 'goto': return `Go to ${stageWords(a[0], env)}`
+        case 'enter': return `Start ${stageWords(a[0], env)} on top of this one`
+        case 'prompt': return `Ask ${x(a[0])} the question ${x(a[1])}`
+        case 'hold': return `Ask the player ${x(a[0])} first, and carry on only if they agree`
+        case 'resume': return 'Go ahead with the move'
+        case 'cancel': return 'Cancel the move'
         case 'leave': return 'End this stage and go back to the one before'
-        case 'log': return `Write ${x(a[0])} in the game log`
+        case 'log': {
+          const m = a[0]
+          if (isNode(m) && m.op === 'binary' && m.operator === '+' && isTextish(m)) {
+            const text = plusChain(m).map(p => (isNode(p) && p.op === 'lit' ? p.value : `{${x(p)}}`)).join('')
+            return `Write ${q(text)} in the game log`
+          }
+          return `Write ${x(m)} in the game log`
+        }
         case 'endGame': return `End the game; winners: ${x(a[0])}`
         case 'addSpace': return `Add the space ${x(a[1])} to ${x(a[0])}`
         case 'addLink': return `Join ${x(a[1])} to ${x(a[2])} on ${x(a[0])}`
@@ -243,3 +267,20 @@ export function sayStep(s: Stmt, env: Env): string {
 
 export const canSayStep = (): boolean => true
 export const canSayCond = (): boolean => true
+
+const lowerFirst = (t: string): string => (/^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t)
+
+/** The step that stands for a script in a one-line summary: the first that is not just "work out x". */
+export function leadStep(steps: Stmt[]): Stmt | null {
+  return steps.find(s => s.op !== 'var') ?? steps[0] ?? null
+}
+
+/** A step for a one-line summary: a loop or a test says what it does inside, so it reads as one sentence. */
+export function sayStepBrief(s: Stmt, env: Env): string {
+  if (s.op === 'if' || s.op === 'foreach') {
+    const inner = leadStep(s.op === 'if' ? s.then : s.do)
+    const head = s.op === 'if' ? `If ${sayExpr(s.cond, env)}` : `For each ${s.var} in ${sayExpr(s.in, env)}`
+    return inner ? `${head}, ${lowerFirst(sayStepBrief(inner, env))}` : head
+  }
+  return sayStep(s, env)
+}

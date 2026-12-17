@@ -25,7 +25,7 @@ const EVENT_OPTIONS: { value: RuleEvent; label: string }[] = [
   { value: 'always', label: 'something is true (checked all the time)' },
 ]
 
-export function Advanced({ title = 'Advanced: edit as text or blocks', open, children }: { title?: string; open?: boolean; children: ReactNode }) {
+export function Advanced({ title = 'Advanced', open, children }: { title?: string; open?: boolean; children: ReactNode }) {
   return (
     <details className="dz-advanced" open={open}>
       <summary>{title}</summary>
@@ -41,12 +41,12 @@ export function RuleSentenceView({ def, index: i, update, readOnly }: { def: Gam
   const env = envForRule(def, r)
   const sentenceKinds: RuleEvent[] = ['moved', 'changed', 'acted', 'turn', 'always', 'check']
   if (!sentenceKinds.includes(r.on)) {
-    return <><p className="dz-hint">This kind of rule is edited as text or blocks.</p><RuleFields path={p} rule={r} onChange={upd} /></>
+    return <><p className="dz-hint">Edit this kind of rule as text or blocks.</p><RuleFields path={p} rule={r} onChange={upd} /></>
   }
   return (
     <>
       <TextField path={`${p}.id`} slug label="Name" value={r.id} onChange={v => upd({ ...r, id: v })} />
-      {r.on === 'check' ? <p className="dz-hint">This rule refuses an action when its condition is true.</p> : (
+      {r.on === 'check' ? null : (
         <SelectField path={`${p}.on`} label="When" value={r.on} options={EVENT_OPTIONS}
           onChange={v => { const n: RuleDef = { ...r, on: v }; delete n.var; delete n.of; delete n.action; delete n.timer; upd(n) }} />
       )}
@@ -60,9 +60,9 @@ export function RuleSentenceView({ def, index: i, update, readOnly }: { def: Gam
         ? <CondCard path={`${p}.if`} label="As soon as this is true" env={env} ro={readOnly} value={r.if} onChange={v => upd({ ...r, if: v ?? '' })} />
         : r.on === 'check'
           ? <CondCard path={`${p}.if`} label="Refuse it when" env={env} ro={readOnly} value={r.if} onChange={v => upd({ ...r, if: v ?? '' })} />
-          : <CondCard path={`${p}.if`} label="Only if" optional hint="Leave empty to happen every time." env={env} ro={readOnly} value={r.if} onChange={v => upd({ ...r, if: v })} />}
+          : <CondCard path={`${p}.if`} label="Only if" optional env={env} ro={readOnly} value={r.if} onChange={v => upd({ ...r, if: v })} />}
       {r.on === 'check'
-        ? <TextField path={`${p}.deny`} label="Message shown when refused" value={r.deny ?? ''} onChange={v => upd({ ...r, deny: v })} />
+        ? <TextField path={`${p}.deny`} label="Refusal message" value={r.deny ?? ''} onChange={v => upd({ ...r, deny: v })} />
         : <ScriptCard path={`${p}.do`} label="Then" env={env} ro={readOnly} value={r.do} onChange={v => upd({ ...r, do: v ?? [] })} />}
       <Advanced><RuleFields path={p} rule={r} onChange={upd} /></Advanced>
     </>
@@ -86,17 +86,17 @@ export function ActionSentenceView({ def, index: i, update, readOnly }: { def: G
         <TextField path={`${p}.id`} slug label="Name" value={a.id} onChange={rename} />
         <TextField path={`${p}.label`} label="Button text" value={a.label} onChange={v => upd({ ...a, label: v })} />
       </div>
-      <p className="dz-hint">{stages.length > 0 ? `Players can do this in: ${stages.join(', ')}.` : 'No stage allows this yet. Use the menu, Allow in stage.'}</p>
+      <p className="dz-hint">{stages.length > 0 ? `In stage: ${stages.join(', ')}` : 'In no stage yet. Use \u22EF, Allow in stage.'}</p>
       <ChoicesCard path={`${p}.params`} def={def} action={a} onChange={upd} readOnly={readOnly} />
       {reqs.map((r, k) => (
         <div key={k} className="dz-req">
           <CondCard path={`${p}.require[${k}].when`} label={k === 0 ? 'Only if' : 'And only if'} env={env} ro={readOnly} value={r.when}
             onChange={v => upd({ ...a, require: reqs.map((x, j) => (j === k ? { ...x, when: v ?? '' } : x)) })} />
-          <TextField path={`${p}.require[${k}].message`} label="What to say if it is not allowed" value={r.message} onChange={v => upd({ ...a, require: reqs.map((x, j) => (j === k ? { ...x, message: v } : x)) })} />
-          {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => upd({ ...a, require: reqs.filter((_, j) => j !== k) })}>Remove this condition</button>}
+          <TextField path={`${p}.require[${k}].message`} label="Message if not allowed" value={r.message} onChange={v => upd({ ...a, require: reqs.map((x, j) => (j === k ? { ...x, message: v } : x)) })} />
+          {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => upd({ ...a, require: reqs.filter((_, j) => j !== k) })}>Remove condition</button>}
         </div>
       ))}
-      {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => upd({ ...a, require: [...reqs, { when: '', message: 'You cannot do that now.' }] })}>Add a condition for when it is allowed</button>}
+      {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => upd({ ...a, require: [...reqs, { when: '', message: 'You cannot do that now.' }] })}>Add an {'\u201C'}only if{'\u201D'}</button>}
       <ScriptCard path={`${p}.effect`} label="What happens" env={env} ro={readOnly} value={a.effect} onChange={v => upd({ ...a, effect: v ?? [] })} />
       <InputMapping def={def} action={a} index={i} update={update} readOnly={readOnly} />
       <ActionComfort def={def} action={a} index={i} update={update} readOnly={readOnly} params={env.params.map(x => x.name)} />
@@ -112,15 +112,15 @@ function ChoicesCard({ path, def, action: a, onChange, readOnly }: { path: strin
   const kindWord = (k: string | undefined): string => (k === 'pickMany' ? 'several things' : k === 'order' ? 'things in an order' : k === 'number' ? 'a number' : k === 'text' ? 'some text' : 'one thing')
   return (
     <details className="dz-card dz-choices" open={params.length > 0}>
-      <summary className="dz-card-label">Choices the player makes ({params.length})</summary>
-      {params.length === 0 && <p className="dz-hint">The player just presses the button. Add a choice if they should pick a card, a number or a word first.</p>}
+      <summary className="dz-card-label">Choices ({params.length})</summary>
+      {params.length === 0 && <p className="dz-hint">None: the player just presses the button.</p>}
       <ul className="dz-sublist">
         {params.map((pr, k) => (
           <li key={k} className="dz-subitem">
-            <p className="dz-hint">The player chooses <strong>{pr.label || pr.name}</strong>: {kindWord(pr.kind)}.</p>
+            <p className="dz-hint"><strong>{pr.label || pr.name}</strong>: {kindWord(pr.kind)}</p>
             <ParamEditor path={`${path}[${k}]`} param={pr} before={names.slice(0, k)} onChange={n => onChange(withParams(a, params.map((x, j) => (j === k ? n : x))))}
               fromSlot={set => <PickFrom path={`${path}[${k}].from`} def={def} value={pr.from} params={names.slice(0, k)} readOnly={readOnly} onChange={set} />} />
-            {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => onChange(withParams(a, params.filter((_, j) => j !== k)))}>Remove this choice<span className="sr-only"> {pr.name}</span></button>}
+            {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => onChange(withParams(a, params.filter((_, j) => j !== k)))}>Remove choice<span className="sr-only"> {pr.name}</span></button>}
           </li>
         ))}
       </ul>
@@ -147,7 +147,7 @@ export function StageSentenceView({ def, index: i, update, readOnly }: { def: Ga
       {ph.mode === 'simultaneous' && <ScriptCard path={`${p}.afterAll`} label="After everyone has chosen" optional hint="Runs once all the secret choices have been revealed and carried out." env={env} ro={readOnly} value={ph.afterAll} onChange={v => upd({ ...ph, afterAll: v })} />}
       {ph.mode === 'simultaneous' && <ListCard path={`${p}.resolveOrder`} label="Order to reveal in" emptyHint="No order chosen: the choices are carried out in turn order." env={env} ro={readOnly} value={ph.resolveOrder} onChange={v => upd({ ...ph, resolveOrder: v })} />}
       <StageComfort def={def} index={i} update={update} readOnly={readOnly} />
-      <Advanced title="Name, who acts, actions, clock and the rest" open><StageFields def={def} index={i} update={update} /></Advanced>
+      <Advanced title="Stage details" open><StageFields def={def} index={i} update={update} /></Advanced>
     </>
   )
 }
@@ -160,9 +160,9 @@ export function RoutineSentenceView({ def, index: i, update, readOnly }: { def: 
   return (
     <>
       <ScriptCard path={`${p}.body`} label="Steps" env={env} ro={readOnly} value={pr.body}
-        hint={pr.params.length > 0 ? `It is given: ${pr.params.join(', ')}.` : undefined}
+        hint={pr.params.length > 0 ? `Inputs: ${pr.params.join(', ')}.` : undefined}
         onChange={v => update(d => ({ ...d, procedures: (d.procedures ?? []).map((x, j) => (j === i ? { ...x, body: v ?? [] } : x)) }))} />
-      <Advanced title="Name, inputs and the steps as text or blocks"><ProcedureFields def={def} index={i} update={update} /></Advanced>
+      <Advanced title="Advanced"><ProcedureFields def={def} index={i} update={update} /></Advanced>
     </>
   )
 }
@@ -175,9 +175,9 @@ export function CalcSentenceView({ def, index: i, update, readOnly }: { def: Gam
   return (
     <>
       <ResultCard path={`${p}.body`} label="The result is" env={env} ro={readOnly} value={f.body}
-        hint={f.params.length > 0 ? `It is given: ${f.params.join(', ')}.` : undefined}
+        hint={f.params.length > 0 ? `Inputs: ${f.params.join(', ')}.` : undefined}
         onChange={v => update(d => ({ ...d, functions: (d.functions ?? []).map((x, j) => (j === i ? { ...x, body: v ?? '' } : x)) }))} />
-      <Advanced title="Name, inputs and the result as text or blocks"><FunctionFields def={def} index={i} update={update} /></Advanced>
+      <Advanced title="Advanced"><FunctionFields def={def} index={i} update={update} /></Advanced>
     </>
   )
 }
@@ -187,14 +187,14 @@ export function ValueSentenceView({ def, index: i, update, readOnly }: { def: Ga
   const v = def.vars[i]
   const env = baseEnv(def, { playerVars: v.scope === 'player' ? ['player'] : [] })
   const formula = v.compute !== undefined
-    ? <NumberCard path={`vars[${i}].compute`} label="How it is worked out" env={env} ro={readOnly} value={v.compute}
+    ? <NumberCard path={`vars[${i}].compute`} label="Formula" env={env} ro={readOnly} value={v.compute}
       hint="A number, a value, a count, or one of your calculations with its inputs filled in."
       onChange={x => update(d => ({ ...d, vars: d.vars.map((y, j) => (j === i ? { ...y, compute: x ?? '' } : y)) }))} />
     : null
   return (
     <>
       {formula}
-      {formula ? <Advanced title="Name, kind, who sees it and the formula as text or blocks"><VarFields def={def} index={i} update={update} /></Advanced> : <VarFields def={def} index={i} update={update} />}
+      {formula ? <Advanced title="Advanced"><VarFields def={def} index={i} update={update} /></Advanced> : <VarFields def={def} index={i} update={update} />}
     </>
   )
 }

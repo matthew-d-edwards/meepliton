@@ -17,20 +17,20 @@ import { sayCond, sayExpr, sayStep } from './words'
 
 type Set<T> = (n: T) => void
 
-/** A rule said in plain words only: read it here, change it with Edit as blocks or text. */
+/** A rule said in plain words only: read it here, change it with Blocks or text. */
 function WordsLine({ text }: { text: string }) {
   return (
     <span className="dz-wordsline">
       <span className="dz-tag dz-wordstag">Read only</span>
       <span className="dz-words">{text}</span>
-      <span className="sr-only"> This is read-only. Use Edit as blocks or text to change it.</span>
+      <span className="sr-only"> This is read-only. Use Blocks or text to change it.</span>
     </span>
   )
 }
 
 /** One part of a sentence that is shown in words and cannot be changed in place. */
 export function Chip({ e, env }: { e: Expr; env: Env }) {
-  return <span className="dz-chipwords">{sayExpr(e, env)}<span className="sr-only"> (read-only: change it with Edit as blocks or text)</span></span>
+  return <span className="dz-chipwords">{sayExpr(e, env)}<span className="sr-only"> (read-only: change it with Blocks or text)</span></span>
 }
 
 // ── Add menus ────────────────────────────────────────────────────────────────
@@ -42,7 +42,7 @@ function AddMenu<T>({ label, title, starters, onPick, ro, small }: { label: stri
   const entries: MenuEntry[] = starters.map(s => ({ id: s.id, label: s.label, group: 'add', description: s.description, disabled: s.disabled }))
   return (
     <>
-      <button ref={btn} type="button" className={`btn btn-secondary btn-sm dz-tap dz-addstep${small ? ' dz-addstep-small' : ''}`} aria-haspopup="menu" aria-expanded={at !== null}
+      <button ref={btn} type="button" className={`btn btn-secondary btn-sm dz-tap dz-addstep${small ? ' dz-addstep-small' : ''}`} aria-haspopup="menu" aria-expanded={at !== null} aria-label={small ? title : undefined}
         onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setAt({ x: r.left, y: r.bottom + 4 }) }}>
         <span aria-hidden="true">+ </span>{label}
       </button>
@@ -235,7 +235,7 @@ export function CondLines({ expr, env, onChange, ro, optional }: { expr: Expr | 
   const write = (list: Expr[]): void => onChange(list.length === 0 ? (optional ? undefined : '') : andJoin(list))
   return (
     <div className="dz-cond">
-      {empty && <p className="dz-hint">{optional ? 'No condition. This always happens.' : 'No condition yet. Add one below.'}</p>}
+      {empty && <p className="dz-hint">{optional ? 'No condition: always.' : 'No condition yet.'}</p>}
       <ol className="dz-lines">
         {lines.map((l, i) => {
           const sent = renderCond(l, env, n => write(lines.map((x, j) => (j === i ? n : x))), ro, `line ${i + 1}`)
@@ -247,7 +247,7 @@ export function CondLines({ expr, env, onChange, ro, optional }: { expr: Expr | 
               </span>
               {!ro && (
                 <span className="dz-line-actions">
-                  {sent && <AddMenu small label="or another condition" title="Or another condition" starters={starters} ro={ro} onPick={n => write(lines.map((x, j) => (j === i ? bin('||', x, n) : x)))} />}
+                  {sent && <AddMenu small label="or another" title="Or another condition" starters={starters} ro={ro} onPick={n => write(lines.map((x, j) => (j === i ? bin('||', x, n) : x)))} />}
                   <button type="button" className="dz-x dz-tap" aria-label={`Remove condition ${i + 1}`}
                     onClick={e => { const root = e.currentTarget.closest('.dz-cond'); write(lines.filter((_, j) => j !== i)); window.setTimeout(() => root?.querySelector<HTMLElement>(':scope > .dz-addstep')?.focus(), 0) }}><span aria-hidden="true">{'\u2715'}</span></button>
                 </span>
@@ -256,7 +256,7 @@ export function CondLines({ expr, env, onChange, ro, optional }: { expr: Expr | 
           )
         })}
       </ol>
-      <AddMenu label="Add a condition" title="Add a condition" starters={starters} ro={ro} onPick={n => write([...lines, n])} />
+      <AddMenu label="Add condition" title="Add a condition" starters={starters} ro={ro} onPick={n => write([...lines, n])} />
     </div>
   )
 }
@@ -355,9 +355,9 @@ function holdStep(a: Extract<Stmt, { op: 'do' }>, env: Env, set: Set<Stmt>, ro: 
   if (q && vals.length !== (q.params ?? []).length) return null
   return (
     <>
-      Before doing the rest, ask the player {questionPicker(env, qid.value, ro, id => set({ ...a, args: [lit(id), ...(env.def.prompts ?? []).find(p => p.id === id)?.params?.map(() => 0 as Expr) ?? []] }))}
+      Ask the player {questionPicker(env, qid.value, ro, id => set({ ...a, args: [lit(id), ...(env.def.prompts ?? []).find(p => p.id === id)?.params?.map(() => 0 as Expr) ?? []] }))}
       {questionValues(q, vals, env, (i, n) => set({ ...a, args: [qid, ...vals.map((x, j) => (j === i ? n : x))] }), ro)}
-      {' '}and carry on only if the answer says so
+      {' '}first; carry on only if the answer says so
     </>
   )
 }
@@ -406,7 +406,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
         if (isLit(t)) {
           return (
             <>Write <DraftInput label="Message" value={t.value} disabled={ro} onCommit={v => set({ ...a, args: [lit(v)] })} />
-              {!ro && <> <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => set({ ...a, args: [writeMessage([{ kind: 'text', value: t.value }, { kind: 'value', node: choicesFor(env, 'number')[0]?.node ?? 1 }])] })}>Put a value in the message</button></>}
+              {!ro && <> <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => set({ ...a, args: [writeMessage([{ kind: 'text', value: t.value }, { kind: 'value', node: choicesFor(env, 'number')[0]?.node ?? 1 }])] })}>Add a value</button></>}
               {' '}in the game log</>
           )
         }
@@ -418,8 +418,8 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
       }
       case 'prompt': return askStep(a, env, set, ro)
       case 'hold': return holdStep(a, env, set, ro)
-      case 'resume': return a.args.length === 0 ? <>Go ahead with the move the player was about to make</> : null
-      case 'cancel': return a.args.length === 0 ? <>Cancel the move the player was about to make</> : null
+      case 'resume': return a.args.length === 0 ? <>Go ahead with the move</> : null
+      case 'cancel': return a.args.length === 0 ? <>Cancel the move</> : null
       default: {
         const proc = env.procedures.find(p => p.id === a.fn)
         if (!proc || a.args.length !== proc.params.length) return null
@@ -507,7 +507,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
             <span className="dz-if">Otherwise:</span>
             {nested(s.else, env, steps => { const n: Stmt = { ...s, else: steps }; if (steps.length === 0) delete (n as { else?: Stmt[] }).else; set(n) })}
           </>
-        ) : !ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => set({ ...s, else: [] })}>Add an {'\u201C'}otherwise{'\u201D'}</button>}
+        ) : !ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => set({ ...s, else: [] })}>Add {'\u201C'}otherwise{'\u201D'}</button>}
       </>
     )
   }
@@ -538,14 +538,14 @@ function WordsStep({ s, env, set, ro }: { s: Stmt; env: Env; set: Set<Stmt>; ro:
     return (
       <>
         <WordsLine text={sayStep(s, env)} />:
-        <StepList steps={s.do} env={inner} ro={ro} onChange={steps => set({ ...s, do: steps })} addLabel="Add a step here" />
+        <StepList steps={s.do} env={inner} ro={ro} onChange={steps => set({ ...s, do: steps })} addLabel="Add step" />
       </>
     )
   }
   return <WordsLine text={sayStep(s, env)} />
 }
 
-export function StepList({ steps, env, onChange, ro, addLabel = 'Add a step' }: { steps: Stmt[]; env: Env; onChange: Set<Stmt[]>; ro: boolean; addLabel?: string }) {
+export function StepList({ steps, env, onChange, ro, addLabel = 'Add step' }: { steps: Stmt[]; env: Env; onChange: Set<Stmt[]>; ro: boolean; addLabel?: string }) {
   const ws = useContext(WorkshopContext)
   const items: ReactNode[] = []
   let cur = env
@@ -557,7 +557,7 @@ export function StepList({ steps, env, onChange, ro, addLabel = 'Add a step' }: 
       if (s.op === 'var' && n.op === 'var' && n.name !== s.name) onChange(next.map((x, j) => (j > i ? renameInStmt(x, s.name, n.name) : x)))
       else onChange(next)
     }
-    const body = renderStep(s, here, set, ro, (inner, e2, oc) => <StepList steps={inner} env={{ ...e2, canHold: false }} onChange={oc} ro={ro} addLabel="Add a step here" />)
+    const body = renderStep(s, here, set, ro, (inner, e2, oc) => <StepList steps={inner} env={{ ...e2, canHold: false }} onChange={oc} ro={ro} addLabel="Add step" />)
     if (s.op === 'var') cur = isCall(s.value, 'random') ? withNumber(cur, s.name) : withRemembered(cur, rememberOf(s.name, s.value, here))
     items.push(
       <li key={i} className="dz-step">
@@ -580,7 +580,7 @@ export function StepList({ steps, env, onChange, ro, addLabel = 'Add a step' }: 
   })
   return (
     <div className="dz-steps">
-      {steps.length === 0 && <p className="dz-hint">No steps yet.</p>}
+      {steps.length === 0 && <p className="dz-hint">No steps.</p>}
       {steps.length > 0 && <ol className="dz-steplist">{items}</ol>}
       <AddMenu label={addLabel} title="Add a step" starters={stepStarters(cur)} ro={ro} onPick={n => onChange(n.op === 'do' && n.fn === 'hold' ? [n, ...steps] : [...steps, n])} />
     </div>
