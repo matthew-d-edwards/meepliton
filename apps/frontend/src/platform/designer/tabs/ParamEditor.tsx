@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { ActionDef, ActionParamDef, ParamKind } from '../../../engine/types'
 import { NumberField, SegField, TextField } from '../fields'
 import { useDesigner } from '../context'
@@ -60,9 +61,11 @@ interface Props {
   /** Names of the choices before this one (later choices may depend on earlier ones). */
   before: string[]
   onChange: (p: ActionParamDef) => void
+  /** The Workshop passes its own picker for where the choices come from. */
+  fromSlot?: (set: (v: ActionParamDef['from']) => void) => ReactNode
 }
 
-export function ParamEditor({ path, param: pr, before, onChange }: Props) {
+export function ParamEditor({ path, param: pr, before, onChange, fromSlot }: Props) {
   const { readOnly } = useDesigner()
   const kind: ParamKind = pr.kind ?? 'pick'
   const info = PARAM_KINDS.find(k => k.value === kind) ?? PARAM_KINDS[0]
@@ -83,7 +86,8 @@ export function ParamEditor({ path, param: pr, before, onChange }: Props) {
         options={PARAM_KINDS.map(k => ({ value: k.value, label: k.label }))}
         onChange={v => onChange(changeKind(pr, v))}
       />
-      {(kind === 'pick' || kind === 'pickMany' || kind === 'order') && (
+      {(kind === 'pick' || kind === 'pickMany' || kind === 'order') && fromSlot && fromSlot(v => set({ from: v ?? '' }))}
+      {(kind === 'pick' || kind === 'pickMany' || kind === 'order') && !fromSlot && (
         <ExprSlot path={`${path}.from`} label="Choices to pick from" value={pr.from} params={before}
           hint="A list of things to choose from, such as me.hand."
           onChange={v => set({ from: v ?? '' })} />

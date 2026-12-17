@@ -4,13 +4,15 @@ import type { ActionDef, GameDefinition, RuleDef, RuleEvent } from '../../../eng
 import { SelectField, TextField } from '../fields'
 import { RuleFields } from '../slots/RuleFields'
 import { ActionFields, FunctionFields, ProcedureFields, StageFields } from '../tabs/RulesTab'
+import { VarFields } from '../tabs/PiecesTab'
 import { MAX_PARAMS, ParamEditor, paramsOf, withParams } from '../tabs/ParamEditor'
 import { uniqueId } from '../fields'
 import { ActionComfort, StageComfort } from './ComfortCard'
 import { WatchValue } from './WatchValue'
+import { PickFrom } from './PickFrom'
 import { InputMapping } from './InputMapping'
 import { baseEnv } from './sentence/env'
-import { CondCard, ScriptCard } from './sentence/Cards'
+import { CondCard, NumberCard, ScriptCard } from './sentence/Cards'
 import { envForAction, envForRule } from './sentence/env'
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
@@ -85,7 +87,7 @@ export function ActionSentenceView({ def, index: i, update, readOnly }: { def: G
         <TextField path={`${p}.label`} label="Button text" value={a.label} onChange={v => upd({ ...a, label: v })} />
       </div>
       <p className="dz-hint">{stages.length > 0 ? `Players can do this in: ${stages.join(', ')}.` : 'No stage allows this yet. Use the menu, Allow in stage.'}</p>
-      <ChoicesCard path={`${p}.params`} action={a} onChange={upd} readOnly={readOnly} />
+      <ChoicesCard path={`${p}.params`} def={def} action={a} onChange={upd} readOnly={readOnly} />
       {reqs.map((r, k) => (
         <div key={k} className="dz-req">
           <CondCard path={`${p}.require[${k}].when`} label={k === 0 ? 'Only if' : 'And only if'} env={env} ro={readOnly} value={r.when}
@@ -104,7 +106,7 @@ export function ActionSentenceView({ def, index: i, update, readOnly }: { def: G
 }
 
 /** "Edit choices": what the player gives when doing an action (pick one, pick several, put in order, a number, a word). */
-function ChoicesCard({ path, action: a, onChange, readOnly }: { path: string; action: ActionDef; onChange: (a: ActionDef) => void; readOnly: boolean }) {
+function ChoicesCard({ path, def, action: a, onChange, readOnly }: { path: string; def: GameDefinition; action: ActionDef; onChange: (a: ActionDef) => void; readOnly: boolean }) {
   const params = paramsOf(a)
   const names = params.map(x => x.name).filter(Boolean)
   const kindWord = (k: string | undefined): string => (k === 'pickMany' ? 'several things' : k === 'order' ? 'things in an order' : k === 'number' ? 'a number' : k === 'text' ? 'some text' : 'one thing')
@@ -116,7 +118,8 @@ function ChoicesCard({ path, action: a, onChange, readOnly }: { path: string; ac
         {params.map((pr, k) => (
           <li key={k} className="dz-subitem">
             <p className="dz-hint">The player chooses <strong>{pr.label || pr.name}</strong>: {kindWord(pr.kind)}.</p>
-            <ParamEditor path={`${path}[${k}]`} param={pr} before={names.slice(0, k)} onChange={n => onChange(withParams(a, params.map((x, j) => (j === k ? n : x))))} />
+            <ParamEditor path={`${path}[${k}]`} param={pr} before={names.slice(0, k)} onChange={n => onChange(withParams(a, params.map((x, j) => (j === k ? n : x))))}
+              fromSlot={set => <PickFrom path={`${path}[${k}].from`} def={def} value={pr.from} params={names.slice(0, k)} readOnly={readOnly} onChange={set} />} />
             {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => onChange(withParams(a, params.filter((_, j) => j !== k)))}>Remove this choice<span className="sr-only"> {pr.name}</span></button>}
           </li>
         ))}
@@ -172,6 +175,23 @@ export function CalcSentenceView({ def, index: i, update, readOnly }: { def: Gam
         hint={f.params.length > 0 ? `It is given: ${f.params.join(', ')}.` : undefined}
         onChange={v => update(d => ({ ...d, functions: (d.functions ?? []).map((x, j) => (j === i ? { ...x, body: v ?? '' } : x)) }))} />
       <Advanced title="Name, inputs and the result as text or blocks"><FunctionFields def={def} index={i} update={update} /></Advanced>
+    </>
+  )
+}
+
+/** A value: when it is worked out from other things, its formula is a sentence card (a count, a value, or a calculation with its inputs). */
+export function ValueSentenceView({ def, index: i, update, readOnly }: { def: GameDefinition; index: number; update: Update; readOnly: boolean }) {
+  const v = def.vars[i]
+  const env = baseEnv(def, { playerVars: v.scope === 'player' ? ['player'] : [] })
+  const formula = v.compute !== undefined
+    ? <NumberCard path={`vars[${i}].compute`} label="How it is worked out" env={env} ro={readOnly} value={v.compute}
+      hint="A number, a value, a count, or one of your calculations with its inputs filled in."
+      onChange={x => update(d => ({ ...d, vars: d.vars.map((y, j) => (j === i ? { ...y, compute: x ?? '' } : y)) }))} />
+    : null
+  return (
+    <>
+      {formula}
+      {formula ? <Advanced title="Name, kind, who sees it and the formula as text or blocks"><VarFields def={def} index={i} update={update} /></Advanced> : <VarFields def={def} index={i} update={update} />}
     </>
   )
 }
