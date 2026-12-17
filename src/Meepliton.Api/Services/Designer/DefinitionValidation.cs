@@ -5,12 +5,13 @@ namespace Meepliton.Api.Services;
 
 /// <summary>What checking one definition found.</summary>
 /// <param name="Game">The runnable game; null when invalid. For an expansion it is the base game with the expansion merged in.</param>
-public sealed record ValidationOutcome(bool IsValid, IReadOnlyList<Diagnostic> Diagnostics, CompiledGame? Game, JsonDocument? Normalized)
+/// <param name="ExtendsRefused">The definition names a game to extend that the author may not build on; the link is not recorded.</param>
+public sealed record ValidationOutcome(bool IsValid, IReadOnlyList<Diagnostic> Diagnostics, CompiledGame? Game, JsonDocument? Normalized, bool ExtendsRefused = false)
 {
     public static ValidationOutcome Of(ValidationResult r) => new(r.IsValid, r.Diagnostics, r.Game, r.Normalized);
 
-    public static ValidationOutcome Failed(string path, string message) =>
-        new(false, [new Diagnostic(Diagnostic.Error, path, message)], null, null);
+    public static ValidationOutcome Failed(string path, string message, bool extendsRefused = false) =>
+        new(false, [new Diagnostic(Diagnostic.Error, path, message)], null, null, extendsRefused);
 }
 
 /// <summary>
@@ -27,9 +28,9 @@ public class DefinitionValidation(DefinitionAccess access)
         if (baseId is null) return ValidationOutcome.Of(GameEngine.Validate(content));
 
         var parent = await access.LoadAsync(baseId, caller, ct);
-        if (parent is null) return ValidationOutcome.Failed("extends", "The game this expands could not be found.");
+        if (parent is null) return ValidationOutcome.Failed("extends", "The game this expands could not be found.", extendsRefused: true);
         if (!parent.IsOwner && !parent.CanCopy)
-            return ValidationOutcome.Failed("extends", "The owner of that game has not allowed copies, so it cannot be expanded.");
+            return ValidationOutcome.Failed("extends", "The owner of that game has not allowed copies, so it cannot be expanded.", extendsRefused: true);
         return Pair(parent.Def, content);
     }
 

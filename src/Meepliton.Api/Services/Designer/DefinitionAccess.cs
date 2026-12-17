@@ -59,6 +59,13 @@ public sealed record DefinitionPermissions(GameDefinition Def, DesignerCaller Ca
 /// </summary>
 public class DefinitionAccess(PlatformDbContext db)
 {
+    /// <summary>
+    /// Whether the owner of an expansion may build on <paramref name="parent"/> right now: the parent's owner always may, anyone else
+    /// only when the parent is an example or allows copies. Checked when attaching, listing, revalidating and choosing expansions.
+    /// </summary>
+    public static bool MayExtend(GameDefinition parent, string? expansionOwnerId) =>
+        parent.IsExample || parent.AllowCopy || (parent.OwnerId is not null && parent.OwnerId == expansionOwnerId);
+
     /// <summary>Loads the (tracked) definition with the caller's permissions, or null if missing or not visible.</summary>
     public async Task<DefinitionPermissions?> LoadAsync(string id, DesignerCaller caller, CancellationToken ct)
     {

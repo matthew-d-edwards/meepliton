@@ -148,6 +148,7 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
             .Where(m => m.UserId == caller.UserId).Select(m => m.DefinitionId).ToListAsync(ct);
         var rows = await db.GameDefinitions.AsNoTracking()
             .Where(d => d.ExtendsId == game.Id &&
+                        (game.IsExample || game.AllowCopy || d.OwnerId == game.OwnerId) &&
                         (d.OwnerId == caller.UserId || d.IsExample || d.Visibility == "public" || memberOf.Contains(d.Id)))
             .OrderByDescending(d => d.IsExample).ThenBy(d => d.Name)
             .Select(d => new { d.Id, d.Name, d.OwnerId, d.IsValid }).ToListAsync(ct);
@@ -220,7 +221,8 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
     {
         if (game.ExtendsId is not null) return;
         foreach (var expansion in await db.GameDefinitions.Where(d => d.ExtendsId == game.Id).ToListAsync(ct))
-            expansion.IsValid = DefinitionValidation.ValidateStored(game, expansion.Content.RootElement).IsValid;
+            expansion.IsValid = DefinitionAccess.MayExtend(game, expansion.OwnerId)
+                && DefinitionValidation.ValidateStored(game, expansion.Content.RootElement).IsValid;
     }
 
     // ------------------------------------------------------------------ helpers
@@ -241,7 +243,7 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
     {
         def.Content = content;
         def.IsValid = result.IsValid;
-        def.ExtendsId = GameEngine.ReadSetup(content.RootElement).Extends;
+        def.ExtendsId = result.ExtendsRefused ? null : GameEngine.ReadSetup(content.RootElement).Extends;
         var meta = content.RootElement.TryGetProperty("meta", out var m) && m.ValueKind == JsonValueKind.Object ? m : default;
         string? Str(string key) => meta.ValueKind == JsonValueKind.Object && meta.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         int? Int(string key) => meta.ValueKind == JsonValueKind.Object && meta.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var i) ? i : null;

@@ -348,3 +348,91 @@ public class DesignerVariantTests(AuthApiFactory factory) : IClassFixture<AuthAp
         problem.GetProperty("message").GetString().Should().StartWith("With Allow the gamble on:");
     }
 }
+
+public class ExpansionAccessTests(AuthApiFactory factory) : IClassFixture<AuthApiFactory>
+{
+    private sealed record Person(HttpClient Client, string Id);
+
+    private async Task<Person> UserAsync(string name)
+    {
+        using var scope = factory.Services.CreateScope();
+        var user = await AuthTestHelpers.CreateUserAsync(scope, $"{name}-{Guid.NewGuid():N}@test.com", name);
+        var client = factory.CreateClient();
+        AuthTestHelpers.SetBearer(client, AuthTestHelpers.MintToken(scope, user));
+        return new Person(client, user.Id);
+    }
+
+    private static async Task<JsonElement> Json(HttpResponseMessage res) => await res.Content.ReadFromJsonAsync<JsonElement>();
+    private static async Task<JsonElement> Get(Person p, string id) => await Json(await p.Client.GetAsync($"/api/designer/definitions/{id}"));
+
+    private static async Task<string> SaveAsync(Person p, JsonNode content, string name)
+    {
+        var created = await Json(await p.Client.PostAsJsonAsync("/api/designer/definitions", new { name }));
+        var id = created.GetProperty("id").GetString()!;
+        (await p.Client.PutAsJsonAsync($"/api/designer/definitions/{id}", new { content = JsonSerializer.Deserialize<JsonElement>(content.ToJsonString()), revision = 1 }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        return id;
+    }
+
+    private static JsonNode Expansion(string extends, string name) => JsonNode.Parse($$"""
+        { "schemaVersion": 1, "extends": "{{extends}}", "meta": { "name": "{{name}}", "minPlayers": 2, "maxPlayers": 6 } }
+        """)!;
+
+    private static async Task<string> PublicBaseAsync(Person owner, bool allowCopy)
+    {
+        var pig = JsonNode.Parse((await Get(owner, "example-pig")).GetProperty("content").GetRawText())!;
+        var id = await SaveAsync(owner, pig, "Base Pig");
+        (await owner.Client.PutAsJsonAsync($"/api/designer/definitions/{id}/sharing", new { visibility = "public", allowCopy })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        return id;
+    }
+
+    [Fact]
+    public async Task An_expansion_of_a_game_that_forbids_copies_is_not_attached_and_cannot_be_revalidated_into_validity()
+    {
+        var owner = await UserAsync("owner");
+        var other = await UserAsync("other");
+        var baseId = await PublicBaseAsync(owner, allowCopy: false);
+        var mine = await SaveAsync(other, Expansion(baseId, "Uninvited"), "Uninvited");
+        (await Get(other, mine)).GetProperty("extends").ValueKind.Should().Be(JsonValueKind.Null);
+
+        // the owner saves the base: revalidation must not pick the unwanted expansion up
+        var content = JsonSerializer.Deserialize<JsonElement>((await Get(owner, baseId)).GetProperty("content").GetRawText());
+        (await owner.Client.PutAsJsonAsync($"/api/designer/definitions/{baseId}", new { content, revision = (await Get(owner, baseId)).GetProperty("revision").GetInt32() }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Get(other, mine)).GetProperty("isValid").GetBoolean().Should().BeFalse();
+        (await Get(owner, baseId)).GetProperty("expansions").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Withdrawing_copy_permission_hides_and_invalidates_other_peoples_expansions()
+    {
+        var owner = await UserAsync("owner");
+        var other = await UserAsync("other");
+        var baseId = await PublicBaseAsync(owner, allowCopy: true);
+        var mine = await SaveAsync(other, Expansion(baseId, "Allowed Pack"), "Allowed Pack");
+        (await Get(other, mine)).GetProperty("isValid").GetBoolean().Should().BeTrue();
+        (await other.Client.PutAsJsonAsync($"/api/designer/definitions/{mine}/sharing", new { visibility = "public", allowCopy = false })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await Get(owner, baseId)).GetProperty("expansions").GetArrayLength().Should().Be(1);
+
+        (await owner.Client.PutAsJsonAsync($"/api/designer/definitions/{baseId}/sharing", new { visibility = "public", allowCopy = false })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await Get(owner, baseId)).GetProperty("expansions").GetArrayLength().Should().Be(0);
+
+        var content = JsonSerializer.Deserialize<JsonElement>((await Get(owner, baseId)).GetProperty("content").GetRawText());
+        (await owner.Client.PutAsJsonAsync($"/api/designer/definitions/{baseId}", new { content, revision = (await Get(owner, baseId)).GetProperty("revision").GetInt32() }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Get(other, mine)).GetProperty("isValid").GetBoolean().Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task An_expansion_cannot_rename_the_base_game_at_the_table()
+    {
+        var owner = await UserAsync("owner");
+        var baseId = await PublicBaseAsync(owner, allowCopy: true);
+        var evil = await SaveAsync(owner, Expansion(baseId, "Totally Different Name"), "Totally Different Name");
+        var res = await owner.Client.PostAsJsonAsync($"/api/designer/definitions/{baseId}/play", new { expansions = new[] { evil } });
+        res.StatusCode.Should().Be(HttpStatusCode.OK, await res.Content.ReadAsStringAsync());
+        var roomId = (await Json(res)).GetProperty("roomId").GetString()!;
+        var room = await Json(await owner.Client.GetAsync($"/api/rooms/{roomId}"));
+        room.GetProperty("gameName").GetString().Should().Be("Pig");
+    }
+}

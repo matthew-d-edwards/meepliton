@@ -37,6 +37,8 @@ public class TableSetup(DefinitionAccess access)
             if (!a.CanPlay) return (null, Forbidden($"You do not have access to play the expansion '{a.Def.Name}'."));
             if (baseId is not null && a.Def.ExtendsId != baseId)
                 return (null, Results.BadRequest(new { message = $"'{a.Def.Name}' is not an expansion of this game." }));
+            if (baseId is not null && await access.LoadAsync(baseId, caller, ct) is { } parent && !DefinitionAccess.MayExtend(parent.Def, a.Def.OwnerId))
+                return (null, Forbidden($"The owner of this game does not allow '{a.Def.Name}' to be used with it."));
             if (!a.Def.IsValid)
                 return (null, Results.BadRequest(new { message = $"The expansion '{a.Def.Name}' has problems its owner needs to fix before it can be used." }));
             contents.Add(a.Def.Content.RootElement);
