@@ -4,8 +4,8 @@ import type { BoardView as BoardModel, CardView, LinkView, SpaceView } from '../
 import styles from '../styles.module.css'
 import { describeCard, Piece } from './Cards'
 import { StackPanel } from './StackPanel'
-import { assetUrl, validHex } from '../theme'
-import { countPieces, onKey, walk } from '../targets'
+import { assetUrl, readableOn, validHex } from '../theme'
+import { countPieces, onKey, partKey, walk } from '../targets'
 
 interface Props {
   board: BoardModel
@@ -21,27 +21,40 @@ const PALETTE = new Set(['red', 'blue', 'green', 'gold', 'dark', 'plain', 'gray'
 const PARALLEL_GAP = 10
 const ROW_BUCKET = 5
 
-/** The id a place answers to when clicked: its own key, else the first pickable piece on it. */
+/** Everything on a place the viewer can choose right now (or has chosen): the place, its pieces, the spot on a piece. */
+export function choicesAt(
+  key: string | null,
+  cards: CardView[],
+  selectable: ReadonlyMap<string, string>,
+  selectedIds: ReadonlySet<string>,
+): string[] {
+  const out = new Set<string>()
+  const has = (k: string) => selectable.has(k) || selectedIds.has(k)
+  if (key !== null && has(key)) out.add(key)
+  walk(cards, c => {
+    if (has(c.id)) out.add(c.id)
+    if (has(onKey(c.id))) out.add(onKey(c.id))
+  })
+  return [...out]
+}
+
+/** The id a tap answers to when exactly one thing can be chosen; null when none or several. */
 export function placeTarget(
   key: string | null,
   cards: CardView[],
   selectable: ReadonlyMap<string, string>,
   selectedIds: ReadonlySet<string>,
 ): string | null {
-  if (key !== null && (selectable.has(key) || selectedIds.has(key))) return key
-  for (let i = cards.length - 1; i >= 0; i--) {
-    const id = cards[i].id
-    if (selectable.has(id) || selectedIds.has(id)) return id
-  }
-  return null
+  const c = choicesAt(key, cards, selectable, selectedIds)
+  return c.length === 1 ? c[0] : null
 }
 
-function contents(cards: CardView[]): string {
-  if (cards.length === 0) return 'empty'
+function contents(cards: CardView[], count?: number): string {
+  if (cards.length === 0) return count ? `${count} ${count === 1 ? 'piece' : 'pieces'}` : 'empty'
   const top = describeCard(cards[cards.length - 1])
-  const total = countPieces(cards)
+  const total = Math.max(countPieces(cards), count ?? 0)
   const carried = cards[cards.length - 1].on?.length ?? 0
-  if (cards.length > 1) return `${top} on top of ${cards.length} pieces${total > cards.length ? `, ${total} with what they carry` : ''}`
+  if (cards.length > 1 || total > countPieces(cards)) return `${top} on top of ${Math.max(cards.length, total)} pieces${total > cards.length ? `, ${total} with what they carry` : ''}`
   return carried > 0 ? `${top}, carrying ${total - 1} ${total - 1 === 1 ? 'piece' : 'pieces'}` : top
 }
 
@@ -60,14 +73,6 @@ function planeMinWidth(board: BoardModel): number {
   return Math.min(Math.ceil(need), MAX_PLANE)
 }
 
-/** True when the place holds more than one piece (counting what they carry) or a carried-on place can be chosen. */
-function needsPanel(cards: CardView[], t: { selectable: ReadonlyMap<string, string>; selectedIds: ReadonlySet<string> }): boolean {
-  if (countPieces(cards) > 1) return true
-  let any = false
-  walk(cards, c => { if (t.selectable.has(onKey(c.id)) || t.selectedIds.has(onKey(c.id))) any = true })
-  return any
-}
-
 function anySelected(key: string | null, cards: CardView[], selectedIds: ReadonlySet<string>): boolean {
   if (key !== null && selectedIds.has(key)) return true
   let any = false
@@ -75,24 +80,47 @@ function anySelected(key: string | null, cards: CardView[], selectedIds: Readonl
   return any
 }
 
-function CellPieces({ cards, target, selected }: { cards: CardView[]; target: string | null; selected: boolean }) {
+function CellPieces({ cards, target, selected, count, showBadge, live }: { cards: CardView[]; target: string | null; selected: boolean; count?: number; showBadge: boolean; live: boolean }) {
   const top = cards[cards.length - 1]
-  const total = countPieces(cards)
+  const total = Math.max(countPieces(cards), count ?? 0)
   const carried = top?.on ?? []
   return (
-    <span className={styles.pieces} aria-hidden="true">
-      {top && <Piece card={top} size="fit" />}
+    <span className={styles.pieces} data-live={live ? 'true' : undefined} aria-hidden={live ? undefined : 'true'}>
+      {top && <Piece card={top} size="fit" interactiveParts={live} />}
       {carried.length > 0 && (
-        <span className={styles.tokens}>
+        <span className={styles.tokens} aria-hidden="true">
           {carried.slice(0, 3).map(c => <span key={c.id} className={styles.token}><Piece card={c} size="fit" /></span>)}
           {carried.length > 3 && <span className={styles.tokenMore}>+{carried.length - 3}</span>}
         </span>
       )}
-      {total > 1 && <span className={styles.stackBadge}>{total}</span>}
-      {target !== null && !selected && cards.length === 0 && <span className={styles.marker} />}
-      {selected && <span className={styles.check}>{'\u2713'}</span>}
+      {showBadge && total > 1 && <span className={styles.stackBadge} aria-hidden="true">{total}</span>}
+      {target !== null && !selected && cards.length === 0 && <span className={styles.marker} aria-hidden="true" />}
+      {selected && <span className={styles.check} aria-hidden="true">{'\u2713'}</span>}
     </span>
   )
+}
+
+/** A space's own picture, behind the pieces; if it fails to load the space simply has no picture. */
+function SpaceArt({ id }: { id: string }) {
+  const [failed, setFailed] = useState(false)
+  if (failed) return null
+  return <img className={styles.spaceArt} src={assetUrl(id)} alt="" draggable={false} onError={() => setFailed(true)} />
+}
+
+/** True when the piece's face shows symbols that can be chosen on their own. */
+function hasLiveParts(cards: CardView[], selectable: ReadonlyMap<string, string>, selectedIds: ReadonlySet<string>): boolean {
+  const top = cards[cards.length - 1]
+  return !!top && (top.parts ?? []).some(p => selectable.has(partKey(p.value)) || selectedIds.has(partKey(p.value)))
+}
+
+const SPACE_COLORS = new Set(['red', 'blue', 'green', 'gold', 'dark', 'plain', 'gray'])
+
+/** Fill and outline for a space that has a colour: palette name or hex; the outline is black or white, whichever reads. */
+function spaceFill(color: string | null | undefined): { data: string | undefined; vars: Record<string, string> } {
+  if (!color) return { data: undefined, vars: {} }
+  const hex = validHex(color)
+  if (hex) return { data: 'hex', vars: { '--sfill': hex, '--sring': readableOn(hex) } }
+  return { data: SPACE_COLORS.has(color) ? color : 'plain', vars: {} }
 }
 
 interface LinkGeometry {
@@ -183,7 +211,8 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
   const geos = layoutLinks(board, spaceBy)
   const minW = planeMinWidth(board)
   const scaled = viewW > 0 && minW > viewW
-  const showZoom = scaled || zoom > 1 || board.spaces.length > 12
+  // Controls only when the board does not fit at the minimum target size (or the player already zoomed).
+  const showZoom = scaled || zoom > 1
 
   const items: Item[] = [
     ...board.spaces.map((space): Item => ({ kind: 'space', x: space.x, y: space.y, space })),
@@ -202,7 +231,6 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
     const a = actionNames.get(target)?.join(' or ')
     return a ? `, ${a}` : ''
   }
-  const tstate = { selectable, selectedIds }
   /** What opens when a place holding several pieces is tapped. */
   const panelFor = (key: string, cards: CardView[], placeKey: string | null, title: string) => ({ key, cards, placeKey, title })
   const open = (() => {
@@ -269,50 +297,66 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
             {items.map(item => {
               if (item.kind === 'space') {
                 const sp = item.space
-                const multi = needsPanel(sp.cards, tstate)
-                const target = multi ? (selectable.has(sp.key) ? sp.key : null) : placeTarget(sp.key, sp.cards, selectable, selectedIds)
+                const ch = choicesAt(sp.key, sp.cards, selectable, selectedIds)
+                const multi = ch.length > 1
+                const target = ch.length === 1 ? ch[0] : null
                 const selected = multi ? anySelected(sp.key, sp.cards, selectedIds) : picked(target)
+                const total = Math.max(countPieces(sp.cards), sp.count ?? 0)
+                const seeable = total > 1 && !multi && sp.cards.length > 0
+                const live = hasLiveParts(sp.cards, selectable, selectedIds)
+                const fill = spaceFill(sp.color)
                 const cls = [
                   styles.space,
-                  target !== null || multi ? styles.spaceTarget : '',
+                  fill.data !== undefined ? styles.spaceFill : '',
+                  ch.length > 0 ? styles.spaceTarget : '',
                   selected ? styles.spaceSelected : '',
                 ].join(' ')
-                const vars = { '--x': sp.x, '--y': sp.y, '--w': sp.w, '--h': sp.h } as CSSProperties
-                const name = `${sp.label ? `${sp.label}, ` : ''}${contents(sp.cards)}`
+                const vars = { '--x': sp.x, '--y': sp.y, '--w': sp.w, '--h': sp.h, ...fill.vars } as CSSProperties
+                const name = `${sp.label ? `${sp.label}, ` : ''}${contents(sp.cards, sp.count)}`
                 return (
-                  <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} aria-hidden={target === null && !multi && sp.cards.length === 0 ? true : undefined}>
+                  <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} data-sc={fill.data} aria-hidden={ch.length === 0 && sp.cards.length === 0 && !sp.count ? true : undefined}>
                     <span className={styles.shape} />
+                    {sp.image && <SpaceArt id={sp.image} />}
                     {showNames && sp.label && <span className={styles.spaceName} aria-hidden="true">{sp.label}</span>}
-                    <CellPieces cards={sp.cards} target={target} selected={selected} />
+                    <CellPieces cards={sp.cards} target={target} selected={selected} count={sp.count} showBadge={!seeable} live={live} />
                     {multi
-                      ? <button type="button" className={styles.hit} aria-expanded={openKey === sp.key} aria-label={`${name}, open to see ${countPieces(sp.cards)} pieces${selected ? ', has a selected piece' : ''}`} onClick={e => openPanel(sp.key, e.currentTarget)} />
+                      ? <button type="button" className={styles.hit} aria-expanded={openKey === sp.key} aria-label={`${name}, open to choose between ${ch.length} things${selected ? ', one is selected' : ''}`} onClick={e => openPanel(sp.key, e.currentTarget)} />
                       : target === null
-                        ? sp.cards.length > 0 && <span className="sr-only">{name}</span>
+                        ? (sp.cards.length > 0 || !!sp.count) && <span className="sr-only">{name}</span>
                         : <button type="button" className={styles.hit} aria-pressed={selected} aria-label={`${name}${note(target)}`} onClick={() => onPick(target)} />}
+                    {seeable && (
+                      <button type="button" className={`${styles.stackBadge} ${styles.seeBtn}`} aria-expanded={openKey === sp.key} aria-label={`See the ${total} pieces on ${sp.label || sp.id}`} onClick={e => openPanel(sp.key, e.currentTarget)}>{total}</button>
+                    )}
                   </li>
                 )
               }
               const g = item.geo
               const l = g.link
               const cards = l.cards
-              const multi = l.key !== null && needsPanel(cards, tstate)
-              const target = multi ? (l.key !== null && selectable.has(l.key) ? l.key : null) : placeTarget(l.key, cards, selectable, selectedIds)
+              const ch = choicesAt(l.key, cards, selectable, selectedIds)
+              const multi = l.key !== null && ch.length > 1
+              const target = ch.length === 1 ? ch[0] : null
               const selected = multi ? anySelected(l.key, cards, selectedIds) : picked(target)
+              const total = countPieces(cards)
+              const seeable = total > 1 && !multi && l.key !== null
               const name = `${linkName(l)}, ${contents(cards)}`
               const vars = {
                 '--x': g.mx, '--y': g.my, '--len': g.len, '--ang': `${g.angle}deg`,
                 '--gap': PARALLEL_GAP,
               } as CSSProperties
-              const cls = [styles.place, g.parallel ? styles.placeParallel : '', target !== null ? styles.placeTarget : '', selected ? styles.placeSelected : ''].join(' ')
+              const cls = [styles.place, g.parallel ? styles.placeParallel : '', ch.length > 0 ? styles.placeTarget : '', selected ? styles.placeSelected : ''].join(' ')
               return (
-                <li key={l.key ?? l.id} className={cls} style={vars} aria-hidden={target === null && !multi && cards.length === 0 ? true : undefined}>
-                  <CellPieces cards={cards} target={target} selected={selected} />
+                <li key={l.key ?? l.id} className={cls} style={vars} aria-hidden={ch.length === 0 && cards.length === 0 ? true : undefined}>
+                  <CellPieces cards={cards} target={target} selected={selected} showBadge={!seeable} live={false} />
                   {l.label && <span className={styles.placeLabel} aria-hidden="true">{l.label}</span>}
                   {multi
-                    ? <button type="button" className={styles.linkHit} aria-expanded={openKey === l.key} aria-label={`${name}, open to see ${countPieces(cards)} pieces`} onClick={e => l.key !== null && openPanel(l.key, e.currentTarget)} />
+                    ? <button type="button" className={styles.linkHit} aria-expanded={openKey === l.key} aria-label={`${name}, open to choose between ${ch.length} things`} onClick={e => l.key !== null && openPanel(l.key, e.currentTarget)} />
                     : target === null
                       ? cards.length > 0 && <span className="sr-only">{name}</span>
                       : <button type="button" className={styles.linkHit} aria-pressed={selected} aria-label={`${name}${note(target)}`} onClick={() => onPick(target)} />}
+                  {seeable && (
+                    <button type="button" className={`${styles.stackBadge} ${styles.seeBtn}`} aria-expanded={openKey === l.key} aria-label={`See the ${total} pieces on ${linkName(l)}`} onClick={e => l.key !== null && openPanel(l.key, e.currentTarget)}>{total}</button>
+                  )}
                 </li>
               )
             })}

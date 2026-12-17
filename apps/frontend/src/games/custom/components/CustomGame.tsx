@@ -19,6 +19,7 @@ import type { TableState } from '../TableContext'
 import { collectTargets } from '../targets'
 import { StyleContext } from '../StyleContext'
 import { stageTheme } from '../theme'
+import { joinSentences } from '../text'
 
 const NO_ZONES: ZoneModel[] = []
 const NO_TARGETS: ReadonlyMap<string, string> = new Map()
@@ -152,7 +153,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
       const left = view.activePlayerIds.length - view.submittedPlayerIds.length
       fresh = [...fresh, left > 0 ? `A player locked in. ${left} still choosing.` : 'Everyone is in.']
     }
-    if (fresh.length > 0) setAnnouncement(fresh.join('. '))
+    if (fresh.length > 0) setAnnouncement(joinSentences(fresh))
   }, [view.log, view.submittedPlayerIds, view.phase, view.mode, view.activePlayerIds])
   const eventText = picker.form ? `${picker.form.action.label}: fill in the details, then confirm` : picker.selected.length > 0 ? `Selected ${selectedLabel}, choose an option` : announcement
 

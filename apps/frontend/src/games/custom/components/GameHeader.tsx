@@ -1,5 +1,6 @@
 import type { CustomView } from '../../../engine/types'
 import styles from '../styles.module.css'
+import { repeatsLabel, tidy } from '../text'
 
 interface Props {
   view: CustomView
@@ -16,7 +17,7 @@ export function GameHeader({ view, isSpectator, isMyTurn, turnText }: Props) {
         <h2 className={styles.title}>{view.name}</h2>
         <span className={styles.phasePill}>{view.phaseLabel}</span>
       </div>
-      {view.status && <p className={styles.status}>{view.status}</p>}
+      {view.status && <p className={styles.status}>{tidy(view.status)}</p>}
       {shownGlobals.length > 0 && (
         <ul className={styles.stats} aria-label="Game values">
           {shownGlobals.map(g => (
@@ -33,7 +34,7 @@ export function GameHeader({ view, isSpectator, isMyTurn, turnText }: Props) {
           {isMyTurn && <span aria-hidden="true" className={styles.diamond}>{'\u25C6'} </span>}
           {isSpectator && !view.result ? `Watching. ${turnText}` : turnText}
         </p>
-        {isMyTurn && view.prompt && <p className={styles.prompt}>{view.prompt}</p>}
+        {isMyTurn && view.prompt && !repeatsLabel(view.prompt, view.phaseLabel) && <p className={styles.prompt}>{view.prompt}</p>}
       </div>
     </header>
   )
