@@ -1,17 +1,18 @@
-// The list on the left of Rules (about 280px): Game start, the stages in the order they run, Game end and scoring, Turn comfort,
-// then Other rules, Values, Questions, Routines and Calculations. It replaces the old flow strip: a stage row can be dragged
-// to reorder (or moved with Alt and the arrow keys), and it accepts actions dragged onto it.
+// The list on the left of Rules (about 280px): Game start, the Turn (the stages as a picture of the flow, see flow/FlowStrip.tsx), Game end and
+// scoring, Turn comfort, then Other rules, Values, Questions, Routines and Calculations. A stage chip accepts actions dragged onto it.
 import { KeyboardEvent, useEffect, useMemo, useState } from 'react'
-import { useDraggable, useDroppable } from '@dnd-kit/core'
+import { useDroppable } from '@dnd-kit/core'
 import type { GameDefinition } from '../../../engine/types'
 import * as C from './commands'
 import * as P from './promptModel'
-import type { DragData, DropData } from './dnd'
+import type { DropData } from './dnd'
 import { InfoButton } from '../ui'
 import { menuTriggerProps, useWorkshop } from './ctx'
 import { ProblemBadge, useThingProblems } from './LeftRail'
 import { Thing, ThingKind, ThingRow, listThings, thingKey } from './model'
 import { Roving, useRovingList } from './useRovingList'
+import { FlowStrip } from './flow/FlowStrip'
+import { buildFlow } from './flow/flowModel'
 
 /** What the main area of Rules shows. A `thing` is a stage, action, rule, value, question, routine or calculation. */
 export type RulesView =
@@ -41,41 +42,6 @@ function PseudoRow({ k, label, summary, current, roving, onPick }: { k: 'setup' 
         <span className="dz-rl-name">{label}</span>
         {summary && <span className="dz-rl-sum">{summary}</span>}
       </button>
-    </li>
-  )
-}
-
-function StageRow({ stage, index, total, current, roving, onPick }: { stage: GameDefinition['phases'][number]; index: number; total: number; current: boolean; roving: Roving<HTMLUListElement>; onPick: (v: RulesView) => void }) {
-  const ws = useWorkshop()
-  const t: Thing = { kind: 'stage', id: stage.id }
-  const key = thingKey(t)
-  const name = stageName(stage)
-  const dragData: DragData = { type: 'thing', thing: t, label: name }
-  const drag = useDraggable({ id: `stage:${stage.id}`, data: dragData, disabled: ws.readOnly })
-  const dropData: DropData = { type: 'thing', thing: t }
-  const drop = useDroppable({ id: `drop:stage:${stage.id}`, data: dropData })
-  const { errors, warnings } = useThingProblems(t)
-  const trigger = menuTriggerProps(ws, t)
-  const n = stage.actions?.length ?? 0
-  const active = roving.tabIndex(key)
-  return (
-    <li ref={drop.setNodeRef} aria-label={`Stage ${index + 1} of ${total}: ${name}`}
-      className={`dz-rl-row dz-rl-stage${current ? ' dz-rl-current' : ''}${drop.isOver && ws.dragging ? ' dz-drop-over' : ''}${drag.isDragging ? ' dz-dragging' : ''}`}>
-      {!ws.readOnly && (
-        <button type="button" className="dz-handle dz-rl-handle dz-tap" ref={drag.setNodeRef} aria-label={`Drag stage ${name} to reorder`} {...drag.attributes} tabIndex={active} {...drag.listeners}>
-          <span aria-hidden="true">{'\u283F'}</span>
-        </button>
-      )}
-      <button type="button" className="dz-rl-main dz-tap" data-dz-focus={key} tabIndex={active} aria-current={current ? 'true' : undefined}
-        onFocus={roving.onFocusRow(key)} onClick={() => onPick({ k: 'thing', thing: t })} {...trigger}
-        onKeyDown={e => { roving.onKeyDown(e); if (!e.defaultPrevented) trigger.onKeyDown(e) }}>
-        <span className="dz-stage-num" aria-hidden="true">{index + 1}</span>
-        <span className="dz-rl-name">{name}</span>
-        <span className="dz-rl-sum">{n === 0 ? 'nothing to do yet' : n === 1 ? '1 action' : `${n} actions`}{stage.mode === 'simultaneous' ? ', at once' : ''}</span>
-        <ProblemBadge count={errors} /><ProblemBadge count={warnings} severity="warning" />
-      </button>
-      <button type="button" className="dz-icon-btn dz-rl-more dz-tap" tabIndex={active} aria-label={`Actions for stage ${name}`} aria-haspopup="menu"
-        onClick={e => { const r = e.currentTarget.getBoundingClientRect(); ws.openMenu(t, { x: r.left - 200, y: r.bottom }, e.currentTarget) }}><span aria-hidden="true">{'\u22EF'}</span></button>
     </li>
   )
 }
@@ -119,6 +85,7 @@ export function RulesList({ def, current, onPick }: { def: GameDefinition; curre
   const rows = useMemo(() => listThings(def), [def])
   const byKind = (k: ThingKind): ThingRow[] => rows.filter(r => r.thing.kind === k)
   const [open, setOpen] = useState<Set<string>>(new Set())
+  const flow = useMemo(() => buildFlow(def), [def])
   const looseCount = def.actions.filter(a => !def.phases.some(p => p.actions?.includes(a.id))).length
 
   // The group that holds the current row is opened, so the row can be seen.
@@ -131,7 +98,7 @@ export function RulesList({ def, current, onPick }: { def: GameDefinition; curre
 
   // Everything with a focus target, in the order shown (the roving tab stop).
   const keys = [
-    'pseudo:setup', ...def.phases.map(p => thingKey({ kind: 'stage', id: p.id })), 'pseudo:end', 'pseudo:comfort',
+    'pseudo:setup', ...flow.order.map(id => thingKey({ kind: 'stage', id })), 'pseudo:end', 'pseudo:comfort',
     ...(looseCount > 0 ? ['pseudo:loose'] : []),
     ...GROUPS.flatMap(g => [`group:${g.id}`, ...(open.has(g.id) ? byKind(g.kind).map(r => thingKey(r.thing)) : [])]),
   ]
@@ -142,17 +109,8 @@ export function RulesList({ def, current, onPick }: { def: GameDefinition; curre
     <nav className={`dz-rules-list dz-rl${root.isOver && ws.dragging ? ' dz-drop-over' : ''}`} aria-label="Rules" ref={root.setNodeRef}>
       <ul ref={roving.ref} className="dz-rl-ul">
         <PseudoRow k="setup" label="Game start" summary="setup" current={here('pseudo:setup')} roving={roving} onPick={onPick} />
-        <li className="dz-rl-block" role="presentation">
-          <h3 className="dz-rl-title" id="dz-rl-stages">Turn order</h3>
-          {def.phases.length === 0
-            ? <p className="dz-rl-hint">No stages</p>
-            : <p className="sr-only">Stages, in the order they run. Alt and the up or down arrow moves a stage.</p>}
-        </li>
-        {def.phases.map((s, i) => <StageRow key={s.id} stage={s} index={i} total={def.phases.length} current={here(thingKey({ kind: 'stage', id: s.id }))} roving={roving} onPick={onPick} />)}
+        <FlowStrip def={def} model={flow} current={current} roving={roving} onPick={t => onPick({ k: 'thing', thing: t })} />
         <UnassignZone />
-        {!ws.readOnly && (
-          <li className="dz-rl-addrow"><button type="button" className="dz-quiet dz-rl-add" onClick={() => ws.commit('Add a stage', d => C.addStage(d))}>Add stage</button></li>
-        )}
         <li className="dz-rl-block" role="presentation"><h3 className="dz-rl-title">The whole game</h3></li>
         <PseudoRow k="end" label="Game end and scoring" current={here('pseudo:end')} roving={roving} onPick={onPick} />
         <PseudoRow k="comfort" label="Turn comfort" current={here('pseudo:comfort')} roving={roving} onPick={onPick} />

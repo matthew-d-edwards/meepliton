@@ -91,9 +91,7 @@ function aboutOn(cards: CardView[]): AboutItem | null {
   return null
 }
 
-/** Smallest tap target on a board, in px: boards that would draw spaces smaller scroll (or zoom) instead. */
-const TAP = 46 // 44 plus the plane's own border
-/** The fitted view never draws spaces smaller than this (px); below it the board scrolls instead. Zooming in reaches TAP. */
+/** The fitted view never draws spaces smaller than this (px); below it the board scrolls instead, and the zoom buttons appear. */
 const FLOOR = 26
 const MAX_PLANE = 2400
 const ZOOMS = [1, 1.5, 2, 3, 4]
@@ -276,9 +274,8 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
   // The board is fitted to its area by default. It only scrolls when fitting would draw spaces smaller than FLOOR.
   const minW = planeMinWidth(board, FLOOR, rect)
   const scaled = viewW > 0 && minW > viewW
-  // Zoom controls when the fitted spaces are smaller than a comfortable tap target (or the player already zoomed).
-  const small = viewW > 0 && planeMinWidth(board, TAP, rect) > viewW
-  const showZoom = scaled || small || zoom > 1
+  // Zoom controls only when the board does not fit (it would scroll) or the player already zoomed: a board that fits shows no chrome.
+  const showZoom = scaled || zoom > 1
 
   const items: Item[] = [
     ...board.spaces.map((space): Item => ({ kind: 'space', x: space.x, y: space.y, space })),

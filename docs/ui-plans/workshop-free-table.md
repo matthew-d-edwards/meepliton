@@ -414,6 +414,24 @@ Leaves, Changes) that replaces the "When this… …" menu items.
 - Look "Table layout" button: removed. `SectionProps.table.arranging/setArranging/arrange`: removed.
 - Phone "⋯ Tools": becomes an overflow for Seat/Shuffle/Zoom only, labelled "View".
 
+### 4.6 Derived layouts hug their content
+
+A drawn box is exact; a derived one is not drawn, so it has no box to honour and must not invent one.
+
+- **Exact (hand-made).** `table.widgets` written by a designer, on wide, and on phone when any widget has a `phone` key:
+  the grid of 4.1, the box is the box, content scales (`fit`) or scrolls (`scroll`) inside it.
+- **Hugging (derived).** A game with no `table.widgets` (wide), and the automatic phone layout of any game (no `phone` key):
+  every widget is exactly as tall as what it shows (auto-height, `data-flow="true"`). The rects of 6.1 and 6.2 are kept for
+  the Workshop (it writes them on a first edit) and for the order; the table only reads the order, the type and, on the phone,
+  the width (4 or 8 of 8 columns: two small things in a row, a lone one takes the row and sits centred).
+- **Wide lanes** (`flow.ts`). Left, the main area: boards and shared places (heaps first when there is no board), then your
+  area, then the actions, so what you do sits against what you hold. Right, a compact column: the title as a one-line caption
+  over the turn line, the values, shared heaps (when there is a board), counts, the other players, the log. With no board the
+  log closes the main area. A heap sits centred in a box that shares its line. DOM order is head, main, side.
+- **Stability.** Nothing is fitted to a measured box, so nothing jumps as cards are played: a hand or zone grows its box and
+  scrolls past 36rem or 70% of the screen; the log scrolls past 14rem; the other players never scroll. A board takes its
+  column's full width, at most 75% of the screen height; a board that does not fit shows zoom buttons, one that fits none.
+
 ---
 
 ## 6. Migration and derivation

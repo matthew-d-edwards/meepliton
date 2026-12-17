@@ -3,14 +3,17 @@ import type { KeyboardEvent, MouseEvent } from 'react'
 import styles from '../styles.module.css'
 import free from './free.module.css'
 import { buildBlocks } from '../widgets/blocks'
-import { BlocksContext, ModelContext } from '../widgets/context'
+import { BlocksContext, FlowContext, ModelContext } from '../widgets/context'
 import type { LiveWidget } from '../widgets/context'
 import { coverOf } from '../widgets/cover'
+import { phoneSpans, planFlow } from '../widgets/flow'
+import type { FlowSize } from '../widgets/flow'
 import { layoutForStage } from '../widgets/grid'
 import type { LayoutName } from '../widgets/grid'
 import { WIDGET_COMPONENTS } from '../widgets'
 import { resolveLayout } from '../widgets/layout'
 import { readingOrder } from '../widgets/order'
+import type { Placed } from '../widgets/order'
 import type { TableWidgets } from '../widgets/useWidgets'
 import type { TableModel } from '../useTableModel'
 import { TableSettingsButton } from './TableSettingsButton'
@@ -64,7 +67,11 @@ export function FreeTable({ model: m, table }: Props) {
     () => resolveLayout(list, layout, { sizeOf: table.sizeOf, phonePreferred: table.phonePreferred }).placed,
     [list, layout, table.sizeOf, table.phonePreferred],
   )
+  // Plan 4.6: a derived table, and the automatic phone layout of any table, hugs its content instead of filling drawn boxes.
+  const flowing = layout === 'phone' ? !list.some(w => w.phone !== undefined) : table.derived === true
   const ordered = useMemo(() => readingOrder(placed), [placed])
+  const plan = useMemo(() => (flowing && layout === 'wide' ? planFlow(ordered, table.inventory) : null), [flowing, layout, ordered, table.inventory])
+  const spans = useMemo(() => (flowing && layout === 'phone' ? phoneSpans(ordered.map(o => o.rect.w)) : null), [flowing, layout, ordered])
   const cover = useMemo(() => coverOf(placed), [placed])
   const blocks = buildBlocks(m)
 
@@ -86,6 +93,15 @@ export function FreeTable({ model: m, table }: Props) {
     if (!focusIn('[data-seat="me"]')) focusIn('[data-widget]')
   }
 
+  const draw = (o: Placed & { ariaHidden: boolean }, extra: { span?: number; size?: FlowSize } = {}) => {
+    const C = WIDGET_COMPONENTS[o.widget.type]
+    return C ? <C key={o.widget.id} def={o.widget as LiveWidget} place={{ rect: o.rect, ariaHidden: o.ariaHidden, layout, flow: flowing, ...extra }} /> : null
+  }
+  const lane = (name: 'head' | 'main' | 'side') => {
+    const items = plan?.[name] ?? []
+    return items.length === 0 ? null : <div className={free[`lane_${name}`]} data-lane={name}>{items.map(f => draw(f.item, { size: f.size }))}</div>
+  }
+
   return (
     <ModelContext.Provider value={m}>
       <BlocksContext.Provider value={blocks}>
@@ -105,14 +121,21 @@ export function FreeTable({ model: m, table }: Props) {
             />
           )}
         </div>
-        <div className={free.stage} ref={ref}>
-          <div className={free.grid} data-layout={layout}>
-            {ordered.map(o => {
-              const C = WIDGET_COMPONENTS[o.widget.type]
-              return C ? <C key={o.widget.id} def={o.widget as LiveWidget} place={{ rect: o.rect, ariaHidden: o.ariaHidden, layout }} /> : null
-            })}
+        <FlowContext.Provider value={flowing}>
+          <div className={free.stage} ref={ref}>
+            {plan ? (
+              <div className={free.flowWide} data-layout={layout} data-flow="true" data-solo={plan.main.length === 0 ? 'true' : undefined}>
+                {lane('head')}
+                {lane('main')}
+                {lane('side')}
+              </div>
+            ) : (
+              <div className={free.grid} data-layout={layout} data-flow={flowing ? 'true' : undefined}>
+                {ordered.map((o, i) => draw(o, spans ? { span: spans[i], size: o.widget.type === 'title' ? 'caption' : spans[i] === 4 || (o.widget.type === 'zone' && o.rect.w <= 4) ? 'pile' : 'row' } : {}))}
+              </div>
+            )}
           </div>
-        </div>
+        </FlowContext.Provider>
         <Tray model={m} blocks={blocks} cover={cover} />
       </BlocksContext.Provider>
     </ModelContext.Provider>
