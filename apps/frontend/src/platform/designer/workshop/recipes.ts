@@ -24,6 +24,7 @@ export interface Recipe {
 }
 
 const NEW = '__new__'
+const NONE = '__none__'
 const ids = (l: { id: string }[] | undefined): string[] => (l ?? []).map(x => x.id)
 const str = (a: Answers, k: string): string => String(a[k] ?? '')
 const num = (a: Answers, k: string, d: number): number => { const v = Number(a[k]); return Number.isFinite(v) ? Math.trunc(v) : d }
@@ -103,6 +104,16 @@ function valueFor(def: GameDefinition, choice: string, base: string, label: stri
   return { def: { ...def, vars: [...def.vars, { id, label, scope: 'player', initial: 0, show: true, ...extra }] }, id }
 }
 
+/** The "play a card" action for a hand, when it has a condition on which cards may be played. */
+function playRuleFor(d: GameDefinition, hand: string): { param: string; when: string } | null {
+  for (const x of d.actions) {
+    const p = x.params?.[0]
+    const w = x.require?.[0]?.when
+    if (p && x.params?.length === 1 && p.from === `me.${hand}` && typeof w === 'string' && w.includes(p.name)) return { param: p.name, when: w }
+  }
+  return null
+}
+
 const done = (def: GameDefinition, message: string, select?: C.CmdResult['select']): C.CmdResult => ({ def, message, select })
 
 // ── The recipes ──────────────────────────────────────────────────────────────
@@ -146,20 +157,45 @@ export const RECIPES: Recipe[] = [
     },
   },
   {
-    id: 'draw', title: 'Draw a card', summary: 'An action that moves the top piece of a place into a hand.',
+    id: 'draw', title: 'Draw a card', summary: 'An action that moves the top piece of a place into a hand. When the pile runs out it can shuffle the discards back in.',
     questions: d => [
       { id: 'from', label: 'Draw from which place?', kind: 'choice', options: [...sharedPlaces(d).map(placeOpt), { value: NEW, label: 'A new draw pile' }], default: stockOf(d) ?? NEW },
       { id: 'hand', label: 'Into which hand?', kind: 'choice', options: [...playerPlaces(d).map(placeOpt), { value: NEW, label: 'A new hand for each player' }], default: playerPlaces(d)[0]?.id ?? NEW },
       { id: 'ends', label: 'Does drawing end the turn?', kind: 'yesno', default: true },
+      ...(playerPlaces(d).some(z => playRuleFor(d, z.id)) ? [{ id: 'onlyStuck', label: 'Only allow drawing when no card in hand can be played?', kind: 'yesno' as const, default: true, hint: 'The usual rule. It also keeps games from dragging on.' }] : []),
+      {
+        id: 'refill', label: 'When the draw pile is empty', kind: 'choice',
+        options: [...sharedPlaces(d).filter(z => z.id !== stockOf(d)).map(z => ({ value: z.id, label: `Shuffle ${z.label || z.id} back in (keep its top piece)` })), { value: NONE, label: 'Do nothing (if there is nothing to draw, the turn passes)' }],
+        default: sharedPlaces(d).find(z => z.id !== stockOf(d))?.id ?? NONE,
+        hint: 'So the game cannot get stuck when the pile runs out.',
+      },
     ],
     apply(def, a) {
       const from = pileFor(def, str(a, 'from'), 'deck', 'Draw pile', 'hidden')
       const h = handFor(from.def, str(a, 'hand'))
       const fz = h.def.zones.find(z => z.id === from.id)
-      const text = `moveTop(${from.id}, me.${h.id}, 1);${yes(a, 'ends') ? `\n${passS.text}` : ''}`
+      const refillId = str(a, 'refill')
+      const refill = refillId && refillId !== NONE && refillId !== from.id && h.def.zones.some(z => z.id === refillId && z.scope === 'shared') ? refillId : null
+      const ends = yes(a, 'ends')
+      const playRule = yes(a, 'onlyStuck') ? playRuleFor(h.def, h.id) : null
+      const lines: string[] = []
+      if (refill) lines.push(`if (isEmpty(${from.id}) and count(${refill}) > 1) {\n  var keep = top(${refill});\n  moveAll(${refill}, ${from.id});\n  move(keep, ${refill});\n  shuffle(${from.id});\n}`)
+      if (ends) {
+        lines.push(`if (isEmpty(${from.id})) {\n  log(me.name + " has nothing to draw.");\n} else {\n  moveTop(${from.id}, me.${h.id}, 1);\n}`)
+        lines.push(passS.text)
+      } else lines.push(`moveTop(${from.id}, me.${h.id}, 1);`)
       const id = uniqueId('draw', ids(h.def.actions))
-      const action: ActionDef = { id, label: 'Draw a card', params: [], require: [{ when: `not isEmpty(${from.id})`, message: `${fz?.label || from.id} is empty.` }], effect: text }
-      return done(putAction(h.def, action), `Added an action: draw a card from ${fz?.label || from.id}.`, { kind: 'action', id })
+      const need = refill ? `not isEmpty(${from.id}) or count(${refill}) > 1` : `not isEmpty(${from.id})`
+      const action: ActionDef = {
+        id, label: 'Draw a card', params: [],
+        // When drawing ends the turn the action is always allowed: with nothing to draw it simply passes, so nobody is left without a move.
+        require: [
+          ...(ends ? [] : [{ when: need, message: `${fz?.label || from.id} is empty.` }]),
+          ...(playRule ? [{ when: `not any(me.${h.id}, c => ${playRule.when.replace(new RegExp(`\\b${playRule.param}\\b`, 'g'), 'c')})`, message: 'You have a card you can play.' }] : []),
+        ],
+        effect: lines.join('\n'),
+      }
+      return done(putAction(h.def, action), `Added an action: draw a card from ${fz?.label || from.id}${refill ? `; when it is empty the ${h.def.zones.find(z => z.id === refill)?.label || refill} is shuffled back in` : ''}${ends ? '. If there is still nothing to draw, the turn passes.' : '.'}`, { kind: 'action', id })
     },
   },
   {
@@ -302,7 +338,7 @@ export function applyStarter(def: GameDefinition, id: string): C.CmdResult | { e
     d = run(d, 'deal', { piece: NEW, count: 5, hand: NEW }); if ('error' in d) return d
     const hand = playerPlaces(d)[0]?.id ?? NEW
     d = run(d, 'play', { hand, pile: NEW, match: ['suit', 'rank'] }); if ('error' in d) return d
-    d = run(d, 'draw', { from: stockOf(d) ?? NEW, hand, ends: true }); if ('error' in d) return d
+    d = run(d, 'draw', { from: stockOf(d) ?? NEW, hand, ends: true, onlyStuck: true, refill: sharedPlaces(d).find(z => z.id !== stockOf(d))?.id ?? NONE }); if ('error' in d) return d
     d = run(d, 'empty', { hand }); if ('error' in d) return d
     return { def: d, message: 'Started a card game: deal 5, play a matching card or draw, first to empty their hand wins.' }
   }
