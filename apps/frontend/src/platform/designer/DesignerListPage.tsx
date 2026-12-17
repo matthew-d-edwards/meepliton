@@ -59,7 +59,7 @@ export default function DesignerListPage() {
       const r = await designerApi.makeExpansion(d)
       navigate(`/designer/${r.id}#options`)
     } catch (e) {
-      setActionError(e instanceof Error ? `${d.name}: ${e.message}` : 'Could not make an expansion.')
+      setActionError(e instanceof Error ? `${d.name}: ${e.message}` : 'Could not make an add-on.')
     } finally { setBusyId(null) }
   }
 
@@ -105,7 +105,7 @@ export default function DesignerListPage() {
         <div className="dz-def-body">
           <h3 className="dz-def-name">{d.name || 'Untitled game'}</h3>
           <p className="dz-def-meta">
-            <span className="dz-badges">{gameBadges(d).map(b => <span key={b} className="dz-tag">{b}</span>)}{d.extends && <span className="dz-tag">Expansion{baseName ? ` of ${baseName}` : ''}</span>}</span>
+            <span className="dz-badges">{gameBadges(d).map(b => <span key={b} className="dz-tag">{b}</span>)}{d.extends && <span className="dz-tag">Add-on{baseName ? ` of ${baseName}` : ''}</span>}</span>
             {ownerLabel(d) && <> <span className="dz-def-owner">{ownerLabel(d)}</span></>}
           </p>
           <p className="dz-def-desc">{d.description || 'No description yet.'}</p>
@@ -120,14 +120,14 @@ export default function DesignerListPage() {
           <Link to={`/designer/${d.id}`} className="btn btn-secondary btn-sm dz-tap">{canEdit(d) ? 'Edit' : 'View'}</Link>
           <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={!d.isValid || busyId === d.id}
             title={d.isValid ? undefined : 'Fix the problems in this game before playing it.'} onClick={() => void play(d)}>{d.extends ? 'Play with its base game' : 'Play'}</button>
-          {mayCopy && <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={busyId === d.id} onClick={() => void makeExpansion(d)}>Make an expansion<span className="sr-only"> of {d.name}</span></button>}
+          {mayCopy && <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={busyId === d.id} onClick={() => void makeExpansion(d)}>Make an add-on<span className="sr-only"> of {d.name}</span></button>}
           {(d.isExample || d.allowCopy) && !d.isMine && <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={busyId === d.id} onClick={() => void copy(d)}>Make a copy</button>}
           {!d.isExample && d.myRole === 'owner' && <button type="button" className="btn btn-danger btn-sm dz-tap" onClick={() => setToDelete(d)}>Delete</button>}
         </div>
         {expansions.length > 0 && (
           <div className="dz-def-expansions">
-            <h4 className="dz-subhead">Expansions ({expansions.length})</h4>
-            <ul className="dz-defs dz-defs-nested" aria-label={`Expansions of ${d.name}`}>{expansions.map(x => card(x))}</ul>
+            <h4 className="dz-subhead">Add-ons ({expansions.length})</h4>
+            <ul className="dz-defs dz-defs-nested" aria-label={`Add-ons of ${d.name}`}>{expansions.map(x => card(x))}</ul>
           </div>
         )}
       </li>

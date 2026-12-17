@@ -74,7 +74,7 @@ The button always works too. Players see the list under **Keys for this game** a
 
 Open **Options, variants and add-ons** on the game's settings. An option lets the host choose before a game starts: a toggle, a list of choices or a number. Anything you add can be switched on or off by an option. Use the **Look at it with:** bar above the table to see your game with each setting.
 
-An add-on is a separate game that extends another. In the games list choose **Make an expansion** on a game. The add-on holds only what it adds or replaces. Players tick the add-ons they want when they start.
+An add-on is a separate game that extends another. In the games list choose **Make an add-on** on a game. The add-on holds only what it adds or replaces. Players tick the add-ons they want when they start.
 
 ## Try it, and "Why can't I...?"
 
