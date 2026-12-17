@@ -210,7 +210,7 @@ export function TableCanvas({ preview, seat, zoom, onFiles, onShowProblems, prob
           <div ref={stageRef} className="dz-stage-scale" style={{ width: layoutW || undefined, transform: scale === 1 ? undefined : `scale(${scale})` }}>
             {view ? (
               <EditHostContext.Provider value={host}>
-                <CustomGame state={view} players={[]} myPlayerId={seatPlayerId(Math.min(seat, Math.max(0, players - 1)))} roomId="workshop-preview" dispatch={NOOP} />
+                <CustomGame state={view} players={[]} myPlayerId={seatPlayerId(Math.min(seat, Math.max(0, players - 1)))} roomId="workshop-preview" dispatch={NOOP} embedded />
               </EditHostContext.Provider>
             ) : preview.message ? (
               <p className="dz-table-empty" role="alert">{preview.message}</p>

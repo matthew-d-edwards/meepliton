@@ -94,3 +94,6 @@
 .cellStatus { --stat-min: 0px; --stat-pad: var(--space-1) var(--space-3); --stat-font: 1.1rem; }
 .cellPlayers { --piece-base: calc(var(--space-12) * 1.2); }
 .cellMe { --piece-base: calc(var(--space-12) * 1.6); }
+
+/* Embedded in the Workshop (a scaled or scrolling frame): nothing sticks. */
+[data-embedded='true'] .dock { position: static; }

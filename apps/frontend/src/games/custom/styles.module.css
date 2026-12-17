@@ -889,3 +889,6 @@ button.pieceWrap:focus-visible .faceFull, button.pieceWrap:focus-visible .faceFr
 .keyList { margin: var(--space-1) 0; padding-left: var(--space-4); }
 .keyList .keyCap { margin-left: 0; }
 .keyNote { margin: var(--space-1) 0 0; font-size: .72rem; color: var(--g-text); }
+
+/* Embedded in the Workshop (a scaled or scrolling frame): nothing sticks. */
+[data-embedded='true'] .footer, [data-embedded='true'] .aboutDock { position: static !important; }

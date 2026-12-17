@@ -45,7 +45,3 @@
   .dz-board-toolpop { position: fixed; left: var(--space-2); right: var(--space-2); top: auto; bottom: var(--space-2); width: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .dz-stage-scale { transition: none; } }
-
-/* The renderer's action bar sticks to the bottom of its scroll area. Inside the scaled stage that would measure the wrong
-   box and float over the table, and the preview has no actions anyway, so it flows with the rest. */
-.dz-stage-scale [class*='dock'] { position: static !important; }

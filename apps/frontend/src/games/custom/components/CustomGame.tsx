@@ -47,12 +47,16 @@ const NO_NAMES: ReadonlyMap<string, string[]> = new Map()
 export interface Rejection { id: number | string; reason: string }
 
 /** What the platform hands over, plus the optional rejection feed (the renderer works without it). */
-export type CustomGameProps = GameContext<CustomView> & { rejection?: Rejection | null }
+export type CustomGameProps = GameContext<CustomView> & {
+  rejection?: Rejection | null
+  /** Drawn inside a scaled or scrolling frame (the Workshop): the sticky action and about bars flow with the table instead. */
+  embedded?: boolean
+}
 
-export default function CustomGame({ state, myPlayerId, dispatch, rejection }: CustomGameProps) {
+export default function CustomGame({ state, myPlayerId, dispatch, rejection, embedded }: CustomGameProps) {
   if (!state) return <p className={styles.notice} role="status">Loading game...</p>
   if (state.engine !== 1) return <p className={styles.notice} role="alert">This game uses a newer engine version.</p>
-  return <Board view={state} myPlayerId={myPlayerId} dispatch={dispatch} rejection={rejection ?? null} />
+  return <Board view={state} myPlayerId={myPlayerId} dispatch={dispatch} rejection={rejection ?? null} embedded={embedded === true} />
 }
 
 interface BoardProps {
@@ -60,11 +64,12 @@ interface BoardProps {
   myPlayerId: string
   dispatch: (action: unknown) => void
   rejection: Rejection | null
+  embedded: boolean
 }
 
 const NOTICE_MS = 6000
 
-function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
+function Board({ view, myPlayerId, dispatch, rejection, embedded }: BoardProps) {
   const editHost = useEditHost()
   const theme = useMemo(() => stageTheme(view.style), [view.style])
   const artCtx = useMemo((): ArtContext => ({
@@ -510,7 +515,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
       <StyleContext.Provider value={artCtx}>
       <TableContext.Provider value={table}>
       <AboutProvider value={about.api}>
-      <div className={styles.stage} ref={stageRef} tabIndex={-1} data-has={theme.has || undefined} style={theme.vars}>
+      <div className={styles.stage} ref={stageRef} tabIndex={-1} data-has={theme.has || undefined} data-embedded={embedded ? 'true' : undefined} style={theme.vars}>
       {theme.bgCell && <GameImage className={styles.bgLayer} image={theme.bgCell} alt="" decorative eager />}
       <div className={layout.root}>
         {drag.ghost}
@@ -538,7 +543,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
     <StyleContext.Provider value={artCtx}>
     <TableContext.Provider value={table}>
     <AboutProvider value={about.api}>
-    <div className={styles.stage} ref={stageRef} tabIndex={-1} data-has={theme.has || undefined} style={theme.vars}>
+    <div className={styles.stage} ref={stageRef} tabIndex={-1} data-has={theme.has || undefined} data-embedded={embedded ? 'true' : undefined} style={theme.vars}>
       {theme.bgCell && <GameImage className={styles.bgLayer} image={theme.bgCell} alt="" decorative eager />}
     <div className={styles.root}>
       {drag.ghost}
