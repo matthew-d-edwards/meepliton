@@ -57,7 +57,7 @@ internal sealed partial class CardAppearance
             Evaluate(view.CardLabel, "card", componentId) is { } label ? Values.Str(label) : DefaultLabel(componentId),
             ColorOf(Evaluate(view.CardColor, "card", componentId)) ?? "plain",
             image, outline, aspect, rotation, PartsOf(componentId),
-            Evaluate(view.CardDetail, "card", componentId) is { } detail ? Values.Str(detail) : null);
+            Evaluate(view.CardDetail, "card", componentId) is { } detail && Values.Str(detail) is { Length: > 0 } text ? text : null);
         return _cache[componentId] = look;
     }
 

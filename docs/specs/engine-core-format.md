@@ -1430,3 +1430,25 @@ interface TableView {
 The builder's "Arrange" mode edits exactly this: drag areas on the 12-column grid, resize
 them, choose what each shows, set a thing to full / count / hidden, and reorder the phone
 list — each with a keyboard and menu equivalent.
+
+### 18.4 Settled details (decided while implementing)
+
+- **Groups need an `id`.** Areas, `phone` and other groups name a group by `id`; `label` defaults to the id and `tabs`
+  to false. A group with no id, or an id equal to a zone, board, shown per-player value, built-in area or earlier group,
+  is ignored with a warning. In a definition the key is `group`; in the projection it is `groups`.
+- **`display` is sent only when it is not the default** (`pieces` for zones and boards, `value` for variables), on
+  `ZoneView`, `BoardView` and `VarView` (player values included). Normalizing writes it under the same rule.
+- **Everything about a layout is a warning except its shape.** Unknown names, an area for a per-player zone, a name used
+  twice, a missing or non-numeric `col`/`row`, overlaps and off-grid areas (col 1-12, row 1-60, `w` 1-12, `h` 1-24,
+  `col + w - 1 <= 12`) only warn. Errors: `table` not an object, `areas`, `group`, `phone`, `playerPanel` or a group's
+  `show` not a list, and a `display` value outside its list.
+- **What is passed on.** Areas that name something unknown, name a thing already placed, or lack a usable `col` and
+  `row` are left out (the renderer would place them automatically anyway). Overlapping and off-grid areas are kept
+  exactly as written, so the renderer is the one place that decides how to recover. `w` (12) and `h` (1) are filled in.
+  `phone` and `playerPanel` are `null` when not written; unknown and repeated names are dropped from them.
+- **`playerPanel` names** are per-player zones and per-player values that are shown (`show: true`). Group members and
+  `phone` names are shared zones, boards, groups and the built-in areas. Per-player zones are never `show` targets.
+- **`when` applies to `areas` and `group` entries** like any other element (evaluated once when the table is created),
+  and an expansion's `table` is overlaid on the base's key by key (a list it writes replaces the base's list).
+- **`view.card.detail`** is a text expression, evaluated like `label` with `card` bound, projected on each `CardView` as
+  `detail` only when it gives a non-empty text. The renderer shows it on focus, hover or tap, apart from the label.

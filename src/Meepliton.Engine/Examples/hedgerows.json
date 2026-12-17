@@ -327,7 +327,8 @@
       "label": "Tile stack",
       "scope": "shared",
       "visibility": "hidden",
-      "layout": "pile"
+      "layout": "pile",
+      "display": "count"
     },
     {
       "id": "drawn",
@@ -341,7 +342,8 @@
       "label": "Set aside",
       "scope": "shared",
       "visibility": "top",
-      "layout": "pile"
+      "layout": "pile",
+      "display": "count"
     },
     {
       "id": "wardens",
@@ -715,6 +717,80 @@
       "effect": "goto(\"upkeep\");"
     }
   ],
+  "table": {
+    "areas": [
+      {
+        "show": "field",
+        "col": 1,
+        "row": 1,
+        "w": 8,
+        "h": 3
+      },
+      {
+        "show": "status",
+        "col": 9,
+        "row": 1,
+        "w": 4,
+        "h": 1
+      },
+      {
+        "show": "drawn",
+        "col": 9,
+        "row": 2,
+        "w": 4,
+        "h": 1
+      },
+      {
+        "show": "stack",
+        "col": 9,
+        "row": 3,
+        "w": 2,
+        "h": 1
+      },
+      {
+        "show": "aside",
+        "col": 11,
+        "row": 3,
+        "w": 2,
+        "h": 1
+      },
+      {
+        "show": "me",
+        "col": 1,
+        "row": 4,
+        "w": 8,
+        "h": 1
+      },
+      {
+        "show": "players",
+        "col": 9,
+        "row": 4,
+        "w": 4,
+        "h": 1
+      },
+      {
+        "show": "log",
+        "col": 1,
+        "row": 5,
+        "w": 12,
+        "h": 1
+      }
+    ],
+    "phone": [
+      "status",
+      "field",
+      "drawn",
+      "me",
+      "stack",
+      "aside",
+      "players",
+      "log"
+    ],
+    "playerPanel": [
+      "score",
+      "wardens"
+    ]
+  },
   "view": {
     "card": {
       "label": "card.kind == \"tile\" ? tileLabel(card) : card.owner.name + (card.claim == \"\" ? \"\" : \": \" + card.claim)",

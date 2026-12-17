@@ -203,7 +203,8 @@
       "label": "Out of town",
       "scope": "shared",
       "visibility": "hidden",
-      "layout": "pile"
+      "layout": "pile",
+      "display": "none"
     },
     {
       "id": "office",
@@ -231,7 +232,8 @@
       "label": "Cart shed",
       "scope": "player",
       "visibility": "public",
-      "layout": "pile"
+      "layout": "pile",
+      "display": "count"
     }
   ],
   "boards": [
@@ -653,6 +655,84 @@
       "effect": "me.worked = true;\nlog(me.name + \" finishes work.\");\nnextWorker();"
     }
   ],
+  "table": {
+    "areas": [
+      {
+        "show": "street",
+        "col": 1,
+        "row": 1,
+        "w": 7,
+        "h": 3
+      },
+      {
+        "show": "status",
+        "col": 8,
+        "row": 1,
+        "w": 5,
+        "h": 1
+      },
+      {
+        "show": "hiring",
+        "col": 8,
+        "row": 2,
+        "w": 5,
+        "h": 2
+      },
+      {
+        "show": "me",
+        "col": 1,
+        "row": 4,
+        "w": 8,
+        "h": 1
+      },
+      {
+        "show": "players",
+        "col": 9,
+        "row": 4,
+        "w": 4,
+        "h": 1
+      },
+      {
+        "show": "log",
+        "col": 1,
+        "row": 5,
+        "w": 12,
+        "h": 1
+      }
+    ],
+    "phone": [
+      "status",
+      "street",
+      "me",
+      "hiring",
+      "players",
+      "log"
+    ],
+    "playerPanel": [
+      "money",
+      "stock",
+      "price",
+      "sealedPrice",
+      "ready",
+      "sold",
+      "perks",
+      "office",
+      "stall",
+      "bench",
+      "garage"
+    ],
+    "group": [
+      {
+        "id": "hiring",
+        "label": "Hiring",
+        "show": [
+          "agency",
+          "academy"
+        ],
+        "tabs": true
+      }
+    ]
+  },
   "view": {
     "card": {
       "label": "card.kind == \"staff\" ? card.title : card.kind == \"cart\" ? card.owner.name + \"'s stall\" : \"Thirsty customer\"",
