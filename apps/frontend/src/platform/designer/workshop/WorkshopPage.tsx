@@ -49,7 +49,7 @@ import type { SectionProps } from './sections'
 import type { Variant } from './previewApi'
 
 interface MenuState { thing: Thing; at: { x: number; y: number }; opener: HTMLElement | null }
-interface Toast { id: number; text: string; show?: SectionId }
+interface Toast { id: number; text: string; show?: SectionId; back?: boolean }
 
 const isEditable = (el: EventTarget | null): boolean => {
   const n = el as HTMLElement | null
@@ -127,6 +127,8 @@ export default function WorkshopPage() {
   const [toast, setToast] = useState<Toast | null>(null)
   const [seat, setSeat] = useState(0)
   const keepTry = useRef(false)
+  /** The definition the try session was last running against, and whether a session exists: both decide if opening Try it restarts. */
+  const tryDefKey = useRef<string | null>(null)
   /** How focus should land after the next section change: on the heading (rail, shortcuts, palette), on a row, or not at all (a field request handles it). */
   const focusOnSwitch = useRef<{ how: 'heading' | 'row' | 'none'; thing?: Thing }>({ how: 'heading' })
   const [seed, setSeed] = useState(1)
@@ -468,10 +470,14 @@ export default function WorkshopPage() {
   const jumpToSource = useCallback((path: string | null, ruleId: string | null): void => {
     const d = defRef.current
     if (!d) return
-    if (path) { jumpToProblem(path); return }
-    if (!ruleId) return
-    if ((d.rules ?? []).some(r => r.id === ruleId)) select({ kind: 'rule', id: ruleId })
+    const fromTry = sectionRef.current === 'try'
+    if (path) jumpToProblem(path)
+    else if (!ruleId) return
+    else if ((d.rules ?? []).some(r => r.id === ruleId)) select({ kind: 'rule', id: ruleId })
     else if ((d.actions ?? []).some(a => a.id === ruleId)) select({ kind: 'action', id: ruleId })
+    else return
+    // The try session is kept in the shell, so the way back is one press.
+    if (fromTry) setToast({ id: ++toastId.current, text: 'Your test game is kept.', back: true })
   }, [jumpToProblem, select])
   const problemCursor = useRef(0)
   const nextProblem = useCallback((): void => {
@@ -579,7 +585,16 @@ export default function WorkshopPage() {
     if (!changed) return undefined
     if (tryIt) setTried(true)
     // Opening Try it starts trying (unless a found game was just loaded into it).
-    if (tryIt) { if (keepTry.current) keepTry.current = false; else trying.startAgain() }
+    // The session stays alive across section switches; it restarts on the first open or when the game changed since.
+    if (tryIt) {
+      const key = defRef.current ? JSON.stringify(defRef.current) : ''
+      if (keepTry.current) keepTry.current = false
+      else if (tryDefKey.current === null || tryDefKey.current !== key) {
+        trying.startAgain()
+        if (tryDefKey.current !== null) announce('The game changed, so the test started over.')
+      }
+      tryDefKey.current = key
+    }
     if (first) return undefined
     const how = focusOnSwitch.current
     focusOnSwitch.current = { how: 'heading' }
@@ -1086,6 +1101,7 @@ export default function WorkshopPage() {
               <div className="dz-toast" role="group" aria-label="Message">
                 <span>{toast.text}</span>
                 {history.canUndo && !readOnly && !toast.text.startsWith('Undid') && !toast.text.startsWith('Redid') && <button type="button" className="dz-link-btn" onClick={() => { undo(); setToast(null) }}>Undo</button>}
+                {toast.back && <button type="button" className="dz-link-btn" onClick={() => { setToast(null); pickSection('try') }}>Back to Try it</button>}
                 {toast.show && <button type="button" className="dz-link-btn" onClick={() => { const to = toast.show as SectionId; setToast(null); pickSection(to) }}>Show in {SECTION_META[toast.show].label}</button>}
                 <button type="button" className="dz-icon-btn" aria-label="Dismiss" onClick={() => setToast(null)}>{'\u2715'}</button>
               </div>

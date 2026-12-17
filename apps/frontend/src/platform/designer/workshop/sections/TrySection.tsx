@@ -3,18 +3,10 @@ import { TestTab } from '../../tabs/TestTab'
 import { useMediaQuery } from '../../ui'
 import { TryInsightPanel, TryControls, TryTable, Pop, gameHasClocks, insightCount, secondsToNextClock, seatView } from '../TryTable'
 import type { JumpToSource } from '../TryInsight'
-import type { PlayedMove } from '../useTry'
 import { VariantBar, hasVariants } from '../VariantBar'
 import { SectionHeader } from './SectionHeader'
 import type { SectionProps } from './index'
 import './try.css'
-
-/**
- * The try session survives a trip to Rules: the shell stops trying when the section changes and starts again when it
- * comes back, so the moves are parked here when a line's "Show the rule" is pressed and put back when this section opens.
- */
-let parked: { gameId: string; seed: number; moves: PlayedMove[]; seat: number; at: number } | null = null
-const PARK_MS = 10 * 60 * 1000
 
 /** The bottom sheet used on phones (all the tools and the panel) and on tablets (the panel). */
 function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -38,11 +30,11 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
 }
 
 /**
- * Try it: the test table at full size. Opening the section starts a try (the shell does that), and leaving it stops.
+ * Try it: the test table at full size. The try session lives in the shell and survives a trip to another section; it restarts on first open, on "Start over", or when the game changed.
  * Tools are one slim row; "What happened" and "Why can't I...?" sit in a panel that starts closed.
  */
 export function TrySection({
-  section, gameId, def, base, settings, trying, check, dirty, readOnly, validateNow, play, jumpToProblem, announce, showProblems,
+  section, def, base, settings, trying, check, dirty, readOnly, validateNow, play, jumpToProblem, announce, showProblems,
 }: SectionProps) {
   const t = trying.state
   const wide = useMediaQuery('(min-width: 1101px)')
@@ -55,8 +47,6 @@ export function TrySection({
   const [toolsOpen, setToolsOpen] = useState(false)
   const panelBtn = useRef<HTMLButtonElement>(null)
   const toolsBtn = useRef<HTMLButtonElement>(null)
-  const latest = useRef(t)
-  latest.current = t
 
   // Follow whose turn it is: the hook moves the seat after every move; with this off the chosen seat is kept.
   const [follow, setFollow] = useState(true)
@@ -69,25 +59,7 @@ export function TrySection({
   function pickSeat(n: number): void { wanted.current = n; t.setSeat(n) }
   function setFollowing(on: boolean): void { wanted.current = t.seat; setFollow(on) }
 
-  // Put a parked try back (see `parked`). A timer, because the shell starts a fresh try in the same commit that opens us.
-  useEffect(() => {
-    if (!parked || parked.gameId !== gameId || Date.now() - parked.at > PARK_MS) return undefined
-    const h = window.setTimeout(() => {
-      const p = parked
-      parked = null
-      if (!p) return
-      latest.current.load(p.seed, p.moves)
-      latest.current.setSeat(p.seat)
-      wanted.current = p.seat
-    }, 0)
-    return () => window.clearTimeout(h)
-  }, [gameId])
-  const jump: JumpToSource = (path, ruleId) => {
-    parked = { gameId, seed: t.seed, moves: t.moves, seat: t.seat, at: Date.now() }
-    // If nothing opens (no such rule), do not keep the moves for a later visit.
-    window.setTimeout(() => { if (document.getElementById('dz-table-h')) parked = null }, 1500)
-    trying.jumpToSource(path, ruleId)
-  }
+  const jump: JumpToSource = (path, ruleId) => trying.jumpToSource(path, ruleId)
 
   const startOver = (): void => { t.newShuffle(); announce('Started over with a new shuffle.') }
   const count = insightCount(t)
