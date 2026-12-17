@@ -394,6 +394,56 @@ public class PromptFlowTests
     }
 }
 
+/// <summary>A held action whose question cannot be asked (nothing to pick): its onEmpty runs, and the rest of the cycle with it.</summary>
+public class HeldEmptyPromptTests
+{
+    private static CompiledGame Empty(string onEmpty) => Game($$"""
+        "zones": [ { "id": "box", "scope": "shared", "visibility": "public" }, { "id": "offer", "scope": "shared", "visibility": "public" } ],
+        "vars": [ { "id": "n", "initial": 0 }, { "id": "seen", "initial": 0 }, { "id": "acted", "initial": 0 } ],
+        "phases": [ { "id": "one", "actions": ["take"] }, { "id": "two", "onEnter": "seen += 1;", "actions": ["take"] } ],
+        "actions": [ { "id": "take", "label": "Take", "effect": "hold(\"which\"); n += 1;" } ],
+        "prompts": [ { "id": "which", "text": "\"Which?\"", "pick": { "from": "offer", "count": 1 }, "do": "resume();", "onEmpty": "{{onEmpty}}" } ],
+        "rules": [ { "id": "over", "on": "always", "if": "n >= 10", "do": "endGame(players);" },
+                   { "id": "count", "on": "acted", "do": "acted += 1;" } ]
+        """, 2, 2);
+
+    [Fact]
+    public void What_onEmpty_does_is_reacted_to_settled_and_advanced_like_any_other_move()
+    {
+        var game = Empty("goto(\\\"two\\\"); n += 10;");
+        var state = Start(game);
+        var done = Do(game, ref state, "p1", "take");
+        Assert.True(done.Accepted, done.Rejection);
+        Assert.Equal(10, GlobalVar(state, "n").GetInt32());
+        Assert.True(done.GameOver); // the standing rule saw n >= 10
+        Assert.Equal(JsonValueKind.Object, PromptTests.View(game, state, "p1").GetProperty("result").ValueKind);
+    }
+
+    [Fact]
+    public void A_phase_change_asked_for_by_onEmpty_is_applied()
+    {
+        var game = Empty("goto(\\\"two\\\");");
+        var state = Start(game);
+        Assert.True(Do(game, ref state, "p1", "take").Accepted);
+        Assert.Equal("two", Phase(state));
+        Assert.Equal(1, GlobalVar(state, "seen").GetInt32());
+        Assert.Equal(0, GlobalVar(state, "n").GetInt32());     // the held action itself did not run
+        Assert.Equal(0, GlobalVar(state, "acted").GetInt32()); // so nobody "acted"
+    }
+
+    [Fact]
+    public void OnEmpty_may_let_the_held_action_go_ahead_with_resume()
+    {
+        var game = Empty("resume();");
+        var state = Start(game);
+        Assert.True(Do(game, ref state, "p1", "take").Accepted);
+        Assert.Equal(1, GlobalVar(state, "n").GetInt32());
+        Assert.Equal(1, GlobalVar(state, "acted").GetInt32());
+        Assert.True(Do(game, ref state, "p1", "take").Accepted); // nothing is left over from the first time
+        Assert.Equal(2, GlobalVar(state, "n").GetInt32());
+    }
+}
+
 /// <summary>Confirming only the moves that end a turn or the game (meta.confirm "last"), and what a confirmation says.</summary>
 public class ConfirmLastTests
 {

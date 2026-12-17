@@ -61,9 +61,14 @@ internal sealed partial class EvaluationCycle
 
     // ---- confirmations ----
 
-    /// <summary>Holds the action behind a question when it asks for one. True means the action was held and nothing else happened.</summary>
-    private bool AskFirst(string playerId, ActionDef action, Scope scope, ActionRequest request)
+    /// <summary>
+    /// Holds the action behind a question when it asks for one. True means the action did not run: it is held behind the question,
+    /// or the question was closed at once because there was nothing to answer, and then <paramref name="closed"/> is that question
+    /// (never on the table), whose <c>onEmpty</c> has run.
+    /// </summary>
+    private bool AskFirst(string playerId, ActionDef action, Scope scope, ActionRequest request, out PromptInstance? closed)
     {
+        closed = null;
         var held = new HeldAction(action.Id, action.Params.ToDictionary(p => p.Name, p => Values.Wire(scope.TryGet(p.Name, out var v) ? v : null)));
         if (action.StartsWithHold)
         {
@@ -75,7 +80,13 @@ internal sealed partial class EvaluationCycle
             if (values.Count - 1 != def.Params.Count)
                 throw new RuleException($"hold(): prompt '{id}' takes {def.Params.Count} value(s) but {values.Count - 1} were given.");
             trace?.Add("do", "hold", $"{NameOf(playerId)}'s '{action.Label}' was held while they answer '{id}'.", path: ActionPath(action));
+            _running = $"prompt '{def.Id}'";
             OnlyAsked = PromptHost.Open(model, state, budget, Evaluator(playerId, allowRandom: true), playerId, def, values.Skip(1).ToList(), held) is not null;
+            if (!OnlyAsked)
+            {
+                trace?.Add("do", "empty", $"There was nothing to answer in '{id}', so it was not asked{(def.OnEmpty is null ? "" : " and its 'onEmpty' script ran")}.");
+                closed = new PromptInstance("", def.Id, playerId, new Dictionary<string, object?>(), "", Blocks: false, Public: false, null, held);
+            }
             return true;
         }
         var text = ConfirmText(playerId, action, scope, request);
