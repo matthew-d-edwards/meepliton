@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "meta": {
     "name": "Brownout",
-    "description": "Bid for generators, stock up on fuel while it is cheap, and wire up the towns of the valley. Every round runs auction, fuel market, building, then everyone secretly chooses how many towns to power and is paid for them. When someone has connected the target number of towns (or after round 14, the safety limit), whoever powers the most towns that round wins; money breaks ties.",
+    "description": "Bid for generators, stock up on fuel while it is cheap, and wire up the towns of the valley. Every round runs auction, fuel market, building, then everyone secretly chooses which generators to run and is paid for the towns they light. When someone has connected the target number of towns (or after round 14, the safety limit), whoever powers the most towns that round wins; money breaks ties.",
     "minPlayers": 2,
     "maxPlayers": 4,
     "teams": "none"
@@ -197,6 +197,24 @@
       }
     },
     {
+      "id": "coalToken",
+      "zone": "depot",
+      "count": 24,
+      "props": {
+        "kind": "fuel",
+        "fuel": "coal"
+      }
+    },
+    {
+      "id": "gasToken",
+      "zone": "depot",
+      "count": 16,
+      "props": {
+        "kind": "fuel",
+        "fuel": "gas"
+      }
+    },
+    {
       "id": "substation",
       "zone": "yard",
       "perPlayer": true,
@@ -227,6 +245,20 @@
       "scope": "shared",
       "visibility": "top",
       "layout": "pile"
+    },
+    {
+      "id": "depot",
+      "label": "Fuel depot (not yet on the market)",
+      "scope": "shared",
+      "visibility": "public",
+      "layout": "pile"
+    },
+    {
+      "id": "bunker",
+      "label": "Fuel store",
+      "scope": "player",
+      "visibility": "public",
+      "layout": "row"
     },
     {
       "id": "plant",
@@ -603,6 +635,164 @@
           }
         }
       ]
+    },
+    {
+      "id": "coalMarket",
+      "label": "Coal market (cheapest coal sells first; 3 per price)",
+      "aspect": 6,
+      "spaces": [
+        {
+          "id": "c1",
+          "label": "Coal at 1",
+          "x": 9.0,
+          "y": 50,
+          "w": 15,
+          "h": 84,
+          "outline": "rect",
+          "props": {
+            "price": 1
+          }
+        },
+        {
+          "id": "c2",
+          "label": "Coal at 2",
+          "x": 25.4,
+          "y": 50,
+          "w": 15,
+          "h": 84,
+          "outline": "rect",
+          "props": {
+            "price": 2
+          }
+        },
+        {
+          "id": "c3",
+          "label": "Coal at 3",
+          "x": 41.8,
+          "y": 50,
+          "w": 15,
+          "h": 84,
+          "outline": "rect",
+          "props": {
+            "price": 3
+          }
+        },
+        {
+          "id": "c4",
+          "label": "Coal at 4",
+          "x": 58.199999999999996,
+          "y": 50,
+          "w": 15,
+          "h": 84,
+          "outline": "rect",
+          "props": {
+            "price": 4
+          }
+        },
+        {
+          "id": "c5",
+          "label": "Coal at 5",
+          "x": 74.6,
+          "y": 50,
+          "w": 15,
+          "h": 84,
+          "outline": "rect",
+          "props": {
+            "price": 5
+          }
+        },
+        {
+          "id": "c6",
+          "label": "Coal at 6",
+          "x": 91.0,
+          "y": 50,
+          "w": 15,
+          "h": 84,
+          "outline": "rect",
+          "props": {
+            "price": 6
+          }
+        }
+      ]
+    },
+    {
+      "id": "gasMarket",
+      "label": "Gas market (cheapest gas sells first; 2 per price)",
+      "aspect": 6,
+      "spaces": [
+        {
+          "id": "g2",
+          "label": "Gas at 2",
+          "x": 9.0,
+          "y": 50,
+          "w": 15,
+          "h": 84,
+          "outline": "rect",
+          "props": {
+            "price": 2
+          }
+        },
+        {
+          "id": "g3",
+          "label": "Gas at 3",
+          "x": 25.4,
+          "y": 50,
+          "w": 15,
+          "h": 84,
+          "outline": "rect",
+          "props": {
+            "price": 3
+          }
+        },
+        {
+          "id": "g4",
+          "label": "Gas at 4",
+          "x": 41.8,
+          "y": 50,
+          "w": 15,
+          "h": 84,
+          "outline": "rect",
+          "props": {
+            "price": 4
+          }
+        },
+        {
+          "id": "g5",
+          "label": "Gas at 5",
+          "x": 58.199999999999996,
+          "y": 50,
+          "w": 15,
+          "h": 84,
+          "outline": "rect",
+          "props": {
+            "price": 5
+          }
+        },
+        {
+          "id": "g6",
+          "label": "Gas at 6",
+          "x": 74.6,
+          "y": 50,
+          "w": 15,
+          "h": 84,
+          "outline": "rect",
+          "props": {
+            "price": 6
+          }
+        },
+        {
+          "id": "g7",
+          "label": "Gas at 7",
+          "x": 91.0,
+          "y": 50,
+          "w": 15,
+          "h": 84,
+          "outline": "rect",
+          "props": {
+            "price": 7
+          }
+        }
+      ]
     }
   ],
   "vars": [
@@ -623,30 +813,30 @@
     {
       "id": "coalStock",
       "scope": "global",
-      "initial": 12,
       "label": "Coal in the market",
-      "show": true
+      "show": true,
+      "compute": "sum(spaces(coalMarket), s => count(s))"
     },
     {
       "id": "coalPrice",
       "scope": "global",
-      "label": "Coal price",
+      "label": "Coal price (0 when sold out)",
       "show": true,
-      "compute": "1 + (18 - coalStock) / 3"
+      "compute": "priceAt(coalMarket)"
     },
     {
       "id": "gasStock",
       "scope": "global",
-      "initial": 8,
       "label": "Gas in the market",
-      "show": true
+      "show": true,
+      "compute": "sum(spaces(gasMarket), s => count(s))"
     },
     {
       "id": "gasPrice",
       "scope": "global",
-      "label": "Gas price",
+      "label": "Gas price (0 when sold out)",
       "show": true,
-      "compute": "2 + (12 - gasStock) / 2"
+      "compute": "priceAt(gasMarket)"
     },
     {
       "id": "lot",
@@ -684,6 +874,13 @@
       "show": false
     },
     {
+      "id": "closing",
+      "scope": "global",
+      "initial": false,
+      "label": "Game is being scored",
+      "show": false
+    },
+    {
       "id": "money",
       "scope": "player",
       "initial": 50,
@@ -693,16 +890,16 @@
     {
       "id": "coal",
       "scope": "player",
-      "initial": 0,
       "label": "Coal",
-      "show": true
+      "show": true,
+      "compute": "held(player, \"coal\")"
     },
     {
       "id": "gas",
       "scope": "player",
-      "initial": 0,
       "label": "Gas",
-      "show": true
+      "show": true,
+      "compute": "held(player, \"gas\")"
     },
     {
       "id": "towns",
@@ -717,13 +914,6 @@
       "initial": 0,
       "label": "Towns powered last supply",
       "show": true
-    },
-    {
-      "id": "cap",
-      "scope": "player",
-      "initial": 0,
-      "label": "Most towns you can power",
-      "show": false
     },
     {
       "id": "auctionDone",
@@ -784,6 +974,28 @@
       "body": "fee(s) + linkCost(p, s)"
     },
     {
+      "id": "cheapest",
+      "params": [
+        "b"
+      ],
+      "body": "first(filter(spaces(b), s => not isEmpty(s)))"
+    },
+    {
+      "id": "priceAt",
+      "params": [
+        "b"
+      ],
+      "body": "cheapest(b) == null ? 0 : cheapest(b).price"
+    },
+    {
+      "id": "held",
+      "params": [
+        "p",
+        "f"
+      ],
+      "body": "countWhere(p.bunker, c => c.fuel == f)"
+    },
+    {
       "id": "room",
       "params": [
         "p",
@@ -799,11 +1011,76 @@
       "body": "isEmpty(p.plant) ? 0 : maxOf(map(p.plant, c => c.no))"
     },
     {
-      "id": "firingOrder",
+      "id": "bit",
+      "params": [
+        "m",
+        "i"
+      ],
+      "body": "m / at([1, 2, 4], i) % 2 == 1"
+    },
+    {
+      "id": "running",
+      "params": [
+        "p",
+        "m"
+      ],
+      "body": "filter(p.plant, g => bit(m, indexOf(p.plant, g)))"
+    },
+    {
+      "id": "fuelFor",
+      "params": [
+        "p",
+        "m",
+        "f"
+      ],
+      "body": "sum(filter(running(p, m), g => g.fuel == f), g => g.burn)"
+    },
+    {
+      "id": "canRun",
+      "params": [
+        "p",
+        "m"
+      ],
+      "body": "fuelFor(p, m, \"coal\") <= held(p, \"coal\") and fuelFor(p, m, \"gas\") <= held(p, \"gas\")"
+    },
+    {
+      "id": "lights",
+      "params": [
+        "p",
+        "m"
+      ],
+      "body": "min(sum(running(p, m), g => g.powers), count(sites(p)))"
+    },
+    {
+      "id": "genTag",
+      "params": [
+        "p",
+        "m",
+        "i"
+      ],
+      "body": "count(p.plant) > i and bit(m, i) ? (m % at([1, 2, 4], i) > 0 ? \" + \" : \"\") + \"#\" + str(at(p.plant, i).no) : \"\""
+    },
+    {
+      "id": "planName",
+      "params": [
+        "p",
+        "m"
+      ],
+      "body": "(m == 0 ? \"nothing\" : genTag(p, m, 0) + genTag(p, m, 1) + genTag(p, m, 2)) + \" (lights \" + str(lights(p, m)) + \")\""
+    },
+    {
+      "id": "masks",
       "params": [
         "p"
       ],
-      "body": "sortBy(p.plant, c => (c.burn == 0 ? -100 : 0) - c.powers)"
+      "body": "range(0, at([0, 1, 3, 7], count(p.plant)))"
+    },
+    {
+      "id": "plans",
+      "params": [
+        "p"
+      ],
+      "body": "map(filter(masks(p), m => canRun(p, m)), m => planName(p, m))"
     },
     {
       "id": "payout",
@@ -814,6 +1091,33 @@
     }
   ],
   "procedures": [
+    {
+      "id": "restock",
+      "params": [
+        "b",
+        "f",
+        "units",
+        "perPrice"
+      ],
+      "body": "// New fuel fills the dearest price that still has room, so a full market is a cheap market.\nforeach (i in range(1, units)) {\n  var slot = last(filter(spaces(b), s => count(s) < perPrice));\n  var token = first(filter(depot, c => c.fuel == f));\n  if (slot != null and token != null) {\n    move(token, slot);\n  }\n}"
+    },
+    {
+      "id": "burn",
+      "params": [
+        "p",
+        "f",
+        "units"
+      ],
+      "body": "foreach (token in take(filter(p.bunker, c => c.fuel == f), units)) {\n  move(token, depot);\n}"
+    },
+    {
+      "id": "trim",
+      "params": [
+        "p",
+        "f"
+      ],
+      "body": "// Fuel that no longer fits in any generator goes back to the depot.\nforeach (token in drop(filter(p.bunker, c => c.fuel == f), room(p, f))) {\n  move(token, depot);\n}"
+    },
     {
       "id": "award",
       "params": [],
@@ -832,7 +1136,7 @@
       "body": "// Fuel and building go in reverse turn order: the player in last place acts first.\nvar waiting = filter(reverse(order), p => not p.done);\nif (isEmpty(waiting)) {\n  goto(nextPhase);\n} else {\n  current = first(waiting);\n}"
     }
   ],
-  "setup": "// The eight small generators come out first; the big ones are shuffled beneath them.\nforeach (g in filter(genDeck, c => c.no <= 13)) {\n  move(g, market);\n}\nshuffle(market);\nshuffle(genDeck);\nmoveAll(market, genDeck);\nmoveTop(genDeck, market, 4);\nlog(\"Welcome to the valley. Connect \" + str(target) + \" towns to trigger the final round.\");",
+  "setup": "// The eight small generators come out first; the big ones are shuffled beneath them.\nforeach (g in filter(genDeck, c => c.no <= 13)) {\n  move(g, market);\n}\nshuffle(market);\nshuffle(genDeck);\nmoveAll(market, genDeck);\nmoveTop(genDeck, market, 4);\nrestock(coalMarket, \"coal\", 12, 3);\nrestock(gasMarket, \"gas\", 8, 2);\nlog(\"Welcome to the valley. Connect \" + str(target) + \" towns to trigger the final round.\");",
   "phases": [
     {
       "id": "turnOrder",
@@ -900,10 +1204,10 @@
       "label": "Supply",
       "active": "all",
       "mode": "simultaneous",
-      "prompt": "Secretly choose how many towns to power. Generators fire wind first, then largest first, burning fuel.",
-      "onEnter": "foreach (p in players) {\n  // Work out the most towns each player could power with the fuel on hand.\n  var coalLeft = p.coal;\n  var gasLeft = p.gas;\n  var output = 0;\n  foreach (g in firingOrder(p)) {\n    if (g.burn == 0) {\n      output += g.powers;\n    } else if (g.fuel == \"coal\" and coalLeft >= g.burn) {\n      coalLeft -= g.burn;\n      output += g.powers;\n    } else if (g.fuel == \"gas\" and gasLeft >= g.burn) {\n      gasLeft -= g.burn;\n      output += g.powers;\n    }\n  }\n  p.cap = min(output, count(sites(p)));\n  p.powered = 0;\n}\nlog(\"Supply: everyone secretly chooses how many towns to power.\");",
+      "prompt": "Secretly choose which generators to run. Each burns its fuel; together they light up to as many towns as you have connected.",
+      "onEnter": "foreach (p in players) {\n  p.powered = 0;\n}\nlog(\"Supply: everyone secretly chooses which generators to run.\");",
       "resolveOrder": "order",
-      "afterAll": "if (finalRound) {\n  goto(\"finish\");\n} else if (round >= 14) {\n  log(\"Round 14 is over: the grid inspectors call time.\");\n  goto(\"finish\");\n} else {\n  goto(\"upkeep\");\n}",
+      "afterAll": "if (finalRound) {\n  closing = true;\n} else if (round >= 14) {\n  log(\"Round 14 is over: the grid inspectors call time.\");\n  closing = true;\n} else {\n  goto(\"upkeep\");\n}",
       "actions": [
         "power"
       ]
@@ -912,13 +1216,21 @@
       "id": "upkeep",
       "label": "Restock",
       "actions": [],
-      "onEnter": "coalStock = min(18, coalStock + 3 + count(players));\ngasStock = min(12, gasStock + 1 + count(players));\nif (not isEmpty(market) and not isEmpty(genDeck)) {\n  var oldest = minBy(market, c => c.no);\n  move(oldest, scrapyard);\n  move(top(genDeck), market);\n  log(\"Generator \" + genName(oldest) + \" is retired; \" + genName(top(market)) + \" comes onto the market.\");\n}\nlog(\"The fuel market is restocked.\");\ngoto(\"turnOrder\");"
+      "onEnter": "restock(coalMarket, \"coal\", 3 + count(players), 3);\nrestock(gasMarket, \"gas\", 1 + count(players), 2);\nif (not isEmpty(market) and not isEmpty(genDeck)) {\n  var oldest = minBy(market, c => c.no);\n  move(oldest, scrapyard);\n  move(top(genDeck), market);\n  log(\"Generator \" + genName(oldest) + \" is retired; \" + genName(top(market)) + \" comes onto the market.\");\n}\nlog(\"The fuel market is restocked.\");\ngoto(\"turnOrder\");"
+    }
+  ],
+  "rules": [
+    {
+      "id": "lastRound",
+      "on": "always",
+      "if": "not finalRound and any(players, p => count(sites(p)) >= target)",
+      "do": "var builder = first(filter(order, p => count(sites(p)) >= target));\nfinalRound = true;\nlog(builder.name + \" has connected \" + str(target) + \" towns. This is the final round!\");"
     },
     {
-      "id": "finish",
-      "label": "Final count",
-      "actions": [],
-      "onEnter": "var best = maxOf(map(players, p => p.powered));\nvar leaders = filter(players, p => p.powered == best);\nvar richest = maxOf(map(leaders, p => p.money));\nvar winners = filter(leaders, p => p.money == richest);\nforeach (p in players) {\n  log(p.name + \" powered \" + str(p.powered) + (p.powered == 1 ? \" town\" : \" towns\") + \" and has \" + str(p.money) + \" money.\");\n}\nforeach (w in winners) {\n  log(w.name + \" wins!\");\n}\nendGame(winners);"
+      "id": "finalCount",
+      "on": "always",
+      "if": "closing",
+      "do": "closing = false;\nvar best = maxOf(map(players, p => p.powered));\nvar leaders = filter(players, p => p.powered == best);\nvar richest = maxOf(map(leaders, p => p.money));\nvar winners = filter(leaders, p => p.money == richest);\nforeach (p in players) {\n  log(p.name + \" powered \" + str(p.powered) + (p.powered == 1 ? \" town\" : \" towns\") + \" and has \" + str(p.money) + \" money.\");\n}\nforeach (w in winners) {\n  log(w.name + \" wins!\");\n}\nendGame(winners);"
     }
   ],
   "actions": [
@@ -983,7 +1295,7 @@
         }
       ],
       "require": [],
-      "effect": "move(card, scrapyard);\n// Fuel that no longer fits anywhere is lost.\nme.coal = min(me.coal, room(me, \"coal\"));\nme.gas = min(me.gas, room(me, \"gas\"));\nlog(me.name + \" scraps generator \" + genName(card) + \".\");\nleave();"
+      "effect": "move(card, scrapyard);\ntrim(me, \"coal\");\ntrim(me, \"gas\");\nlog(me.name + \" scraps generator \" + genName(card) + \".\");\nleave();"
     },
     {
       "id": "buyCoal",
@@ -1003,7 +1315,7 @@
           "message": "You cannot afford coal at this price."
         }
       ],
-      "effect": "var cost = coalPrice;\nme.money -= cost;\ncoalStock -= 1;\nme.coal += 1;\nlog(me.name + \" buys coal for \" + str(cost) + \".\");"
+      "effect": "var cost = coalPrice;\nme.money -= cost;\nmove(top(cheapest(coalMarket)), me.bunker);\nlog(me.name + \" buys coal for \" + str(cost) + \".\");"
     },
     {
       "id": "buyGas",
@@ -1023,7 +1335,7 @@
           "message": "You cannot afford gas at this price."
         }
       ],
-      "effect": "var cost = gasPrice;\nme.money -= cost;\ngasStock -= 1;\nme.gas += 1;\nlog(me.name + \" buys gas for \" + str(cost) + \".\");"
+      "effect": "var cost = gasPrice;\nme.money -= cost;\nmove(top(cheapest(gasMarket)), me.bunker);\nlog(me.name + \" buys gas for \" + str(cost) + \".\");"
     },
     {
       "id": "doneFuel",
@@ -1048,7 +1360,7 @@
           "message": "You cannot afford that town: its fee (10, plus 5 for each company already there) plus the cheapest line from your network."
         }
       ],
-      "effect": "var cost = buildCost(me, town);\nme.money -= cost;\nmove(top(me.yard), town);\nlog(me.name + \" connects \" + town.label + \" for \" + str(cost) + \".\");\nif (not finalRound and count(sites(me)) >= target) {\n  finalRound = true;\n  log(me.name + \" has connected \" + str(target) + \" towns. This is the final round!\");\n}"
+      "effect": "var cost = buildCost(me, town);\nme.money -= cost;\nmove(top(me.yard), town);\nlog(me.name + \" connects \" + town.label + \" for \" + str(cost) + \".\");"
     },
     {
       "id": "doneBuilding",
@@ -1059,21 +1371,21 @@
     },
     {
       "id": "power",
-      "label": "Power towns",
+      "label": "Run generators",
       "params": [
         {
-          "name": "n",
-          "label": "Towns to power",
-          "from": "range(0, me.cap)"
+          "name": "run",
+          "label": "Generators to run",
+          "from": "plans(me)"
         }
       ],
       "require": [],
-      "effect": "var lit = 0;\nforeach (g in firingOrder(me)) {\n  if (lit < n) {\n    if (g.burn == 0) {\n      lit += g.powers;\n    } else if (g.fuel == \"coal\" and me.coal >= g.burn) {\n      me.coal -= g.burn;\n      lit += g.powers;\n    } else if (g.fuel == \"gas\" and me.gas >= g.burn) {\n      me.gas -= g.burn;\n      lit += g.powers;\n    }\n  }\n}\nme.powered = min(n, lit);\nvar income = payout(me.powered);\nme.money += income;\nlog(me.name + \" powers \" + str(me.powered) + (me.powered == 1 ? \" town\" : \" towns\") + \" and earns \" + str(income) + \".\");"
+      "effect": "var mask = first(filter(masks(me), m => planName(me, m) == run));\nvar lit = lights(me, mask);\nforeach (g in running(me, mask)) {\n  if (g.burn > 0) {\n    burn(me, g.fuel, g.burn);\n  }\n}\nme.powered = lit;\nvar income = payout(lit);\nme.money += income;\nlog(me.name + \" runs \" + run + \": \" + str(lit) + (lit == 1 ? \" town\" : \" towns\") + \" powered, earning \" + str(income) + \".\");"
     }
   ],
   "view": {
     "card": {
-      "label": "card.kind == \"gen\" ? genName(card) : card.owner.name",
+      "label": "card.kind == \"gen\" ? genName(card) : card.kind == \"fuel\" ? card.fuel : card.owner.name",
       "color": "card.kind == \"substation\" ? seatColor(card.owner) : card.fuel == \"coal\" ? \"dark\" : card.fuel == \"gas\" ? \"gold\" : \"green\"",
       "outline": "card.kind == \"gen\" ? \"rect\" : \"round\"",
       "aspect": "card.kind == \"gen\" ? 130 : 100"
