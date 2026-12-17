@@ -78,12 +78,24 @@ internal sealed class HiddenIds
         return TokenPrefix + Convert.ToHexString(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(id)))[..20].ToLowerInvariant();
     }
 
-    /// <summary>The value as it may be sent to this viewer: pieces they cannot see are replaced by tokens.</summary>
+    /// <summary>
+    /// The value as it may be sent to this viewer: pieces they cannot see are replaced by tokens, also inside lists and maps (as
+    /// values and as keys). A value that holds none comes back as it is.
+    /// </summary>
     public object? Mask(object? value) => value switch
     {
         string s when IsHiddenPiece(s) => Token(s),
-        List<object?> list => list.Select(Mask).ToList(),
+        List<object?> list when HoldsHidden(list) => list.Select(Mask).ToList(),
+        MapValue map when HoldsHidden(map) => map.Entries.Aggregate(MapValue.Empty, (masked, e) => masked.Put(Mask(e.Key), Mask(e.Value))),
         _ => value,
+    };
+
+    private bool HoldsHidden(object? value) => value switch
+    {
+        string s => IsHiddenPiece(s),
+        List<object?> list => list.Any(HoldsHidden),
+        MapValue map => map.Entries.Any(e => HoldsHidden(e.Key) || HoldsHidden(e.Value)),
+        _ => false,
     };
 
     /// <summary>Display text for a value: pieces the viewer cannot see are described by their place only.</summary>

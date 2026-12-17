@@ -292,7 +292,7 @@ internal static class Projection
             {
                 writer.WritePropertyName(k);
                 var held = state.PieceValue(id, k);
-                Normalizer.WriteValue(writer, model.PieceDecl(piece.Set, k)?.HoldsPieces == true ? hiddenIds.Mask(held) : held);
+                Normalizer.WriteValue(writer, hiddenIds.Mask(held)); // declared to hold pieces or not (20.6)
             }
             writer.WriteEndObject();
             if (look.Parts is not null)
@@ -331,7 +331,7 @@ internal static class Projection
             {
                 var value = state.PlaceValue(model, key, d.Name);
                 writer.WritePropertyName(d.Name);
-                Normalizer.WriteValue(writer, d.HoldsPieces ? hiddenIds.Mask(value) : value);
+                Normalizer.WriteValue(writer, hiddenIds.Mask(value));
             }
             writer.WriteEndObject();
         }
@@ -507,8 +507,9 @@ internal static class Projection
         w.WriteString("id", v.Id);
         w.WriteString("label", v.Label);
         w.WritePropertyName("value");
-        // A piece's id is its identity, so a viewer who may not see the piece is not told which it is.
-        Normalizer.WriteValue(w, v.Declaration.HoldsPieces ? hidden.Mask(value) : value);
+        // A piece's id is its identity, so a viewer who may not see the piece is not told which it is. This does not wait for the
+        // value to be declared as holding pieces: one written the old way, with no type, can hold a piece just the same.
+        Normalizer.WriteValue(w, hidden.Mask(value));
         if (v.Decl is { Type: "choice" } choice && choice.LabelOf(value) is { } valueLabel) w.WriteString("valueLabel", valueLabel);
         if (v.Display != "value") w.WriteString("display", v.Display);
         if (appearance.Image(v.Icon) is { } icon) icon.Write(w, "icon");

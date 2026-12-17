@@ -1889,7 +1889,7 @@ keys onto actions; the table offers them only when the action is legal.
 - Place values are public to every viewer; keep secrets in hidden variables. `market.state.open` is the same as `market.open`.
   A place's values appear in the state under `places` (only those that differ from their start) and in the view as `state` on
   the zone or space (only when it declares some).
-- `piece` values are masked like ids in legal actions.
+- `piece` values are masked like ids in legal actions. So is every other projected value, declared or not: wherever a view shows the value of a variable, of a piece's `state` or of a place's `state`, the id of a piece the viewer cannot see is replaced by its `~` token, also inside lists and maps (values and keys). A value written the old way, with no `type`, can hold a piece just the same (`hint = top(deck)`), and ids follow definition order, so an id names the card. Ids of pieces the viewer can see are sent as they are. The stored state always keeps the real ids. A text value that happens to equal the id of a hidden piece (`"c4"`) is masked too; keep such text in a form that is not a piece id.
 - The validator checks literals against every declaration of that name: assigning a literal that fits none is an error;
   comparing with one is a warning. A name that is also a fixed property somewhere is left alone.
 - How `of` is resolved:
