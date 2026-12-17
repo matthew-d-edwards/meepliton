@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Meepliton.Engine;
 using Xunit;
 using static Meepliton.Tests.Engine.TestKit;
@@ -589,5 +590,511 @@ public class TurnControlCombinationTests
         Do(game, ref state, "p1", "linger");
         Assert.Empty(PromptTests.View(game, state, "p1").GetProperty("prompts").EnumerateArray());
         Assert.Equal(1, GlobalVar(state, "chain").GetInt32());
+    }
+}
+
+/// <summary>What a change rule or a watched value does behind the player's back decides whether a move can still be taken back (20.2, 20.6, 21.4).</summary>
+public class UndoThroughRulesTests
+{
+    private static string Rules(string extraRule) => $$"""
+        "meta": { "name": "Hidden", "minPlayers": 2, "maxPlayers": 2, "undo": "turn" },
+        "components": [ { "id": "cards", "zone": "deck", "product": { "n": [1, 2, 3, 4, 5, 6] } },
+                        { "id": "marks", "zone": "left", "product": { "m": [1, 2, 3] } } ],
+        "zones": [ { "id": "deck", "scope": "shared", "visibility": "hidden" }, { "id": "left", "scope": "shared", "visibility": "public" },
+                   { "id": "right", "scope": "shared", "visibility": "public" }, { "id": "hand", "scope": "player", "visibility": "owner" } ],
+        "vars": [ { "id": "weather", "scope": "global", "type": "choice", "values": ["sun", "rain"], "initial": "sun" },
+                  { "id": "r", "initial": 0 }, { "id": "peeked", "initial": 0 }, { "id": "secret", "scope": "global", "visibility": "hidden", "initial": 7 } ],
+        "phases": [ { "id": "main", "actions": ["rain", "slide"] } ],
+        "actions": [
+          { "id": "rain", "label": "Rain", "effect": "weather = \"rain\";" },
+          { "id": "slide", "label": "Slide", "params": [ { "name": "mark", "from": "left" } ], "effect": "move(mark, right);" } ],
+        "rules": [ {{extraRule}} ]
+        """;
+
+    private static bool CanUndo(CompiledGame game, JsonDocument state) =>
+        PromptTests.View(game, state, "p1").GetProperty("undo") is { ValueKind: JsonValueKind.Object } u && u.GetProperty("available").GetBoolean();
+
+    private static (CompiledGame, JsonDocument) After(string extraRule, bool slideFirst = true)
+    {
+        var game = Game(Rules(extraRule), 2, 2);
+        var state = Start(game);
+        if (slideFirst) Do(game, ref state, "p1", "slide", new { mark = "c7" });
+        var r = Do(game, ref state, "p1", "rain");
+        Assert.True(r.Accepted, r.Rejection);
+        return (game, state);
+    }
+
+    [Fact]
+    public void A_rule_that_only_changes_visible_things_leaves_the_move_and_the_ones_before_it_takeable_back()
+    {
+        var (game, state) = After("""{ "id": "x", "on": "changed", "of": "weather", "do": "r += 1;" }""");
+        Assert.True(CanUndo(game, state));
+        Assert.True(Do(game, ref state, "p1", "$undo").Accepted);
+        Assert.True(Do(game, ref state, "p1", "$undo").Accepted);
+        Assert.Equal(["c7", "c8", "c9"], Zone(state, "left"));
+    }
+
+    [Fact]
+    public void A_change_rule_that_uses_randomness_ends_the_chance_to_take_back_the_move_and_those_before_it()
+    {
+        var (game, state) = After("""{ "id": "x", "on": "changed", "of": "weather", "do": "r = random(1, 6);" }""");
+        Assert.False(CanUndo(game, state));
+        Assert.False(Do(game, ref state, "p1", "$undo").Accepted);
+    }
+
+    [Fact]
+    public void A_change_rule_that_shuffles_ends_the_chance_to_take_back()
+    {
+        var (game, state) = After("""{ "id": "x", "on": "changed", "of": "weather", "do": "shuffle(deck);" }""", slideFirst: false);
+        Assert.False(CanUndo(game, state));
+    }
+
+    [Fact]
+    public void A_change_rule_that_reads_a_hidden_piece_ends_the_chance_to_take_back_even_when_it_keeps_the_answer_to_itself()
+    {
+        var (game, state) = After("""{ "id": "x", "on": "changed", "of": "weather", "do": "if (top(deck).n > 3) { r = 1; }" }""");
+        Assert.False(CanUndo(game, state));
+    }
+
+    [Fact]
+    public void A_change_rule_that_reads_a_hidden_variable_ends_the_chance_to_take_back()
+    {
+        var (game, state) = After("""{ "id": "x", "on": "changed", "of": "weather", "do": "r = secret;" }""");
+        Assert.False(CanUndo(game, state));
+    }
+
+    [Fact]
+    public void A_change_rule_that_only_counts_a_hidden_place_does_not_end_the_chance_to_take_back()
+    {
+        var (game, state) = After("""{ "id": "x", "on": "changed", "of": "weather", "do": "r = count(deck);" }""");
+        Assert.True(CanUndo(game, state));
+    }
+
+    [Fact]
+    public void A_change_rule_that_deals_hidden_cards_to_the_player_ends_the_chance_to_take_back()
+    {
+        var (game, state) = After("""{ "id": "x", "on": "changed", "of": "weather", "do": "moveTop(deck, p1.hand, 1);" }""".Replace("p1.hand", "first(players).hand"));
+        Assert.False(CanUndo(game, state));
+    }
+
+    [Fact]
+    public void A_watched_value_that_reads_a_hidden_piece_ends_the_chance_to_take_back()
+    {
+        // the watched value is worked out after every move, so a game that watches the top of its deck reads it all the time
+        var game = Game(Rules("""{ "id": "w", "on": "changed", "of": "top(deck).n > 3", "do": "r += 1;" }"""), 2, 2);
+        var state = Start(game);
+        Do(game, ref state, "p1", "slide", new { mark = "c7" });
+        Assert.False(CanUndo(game, state), "reading the hidden top card to work out a watched value is a read of something the player cannot see");
+    }
+
+    [Fact]
+    public void A_watched_value_that_only_counts_a_hidden_place_never_stops_a_take_back()
+    {
+        var game = Game(Rules("""{ "id": "w", "on": "changed", "of": "count(deck)", "do": "r += 1;" }"""), 2, 2);
+        var state = Start(game);
+        Do(game, ref state, "p1", "slide", new { mark = "c7" });
+        Assert.True(CanUndo(game, state));
+    }
+
+    [Fact]
+    public void A_take_back_after_a_rule_changed_a_piece_value_restores_it_so_the_rule_fires_when_it_is_changed_again()
+    {
+        var game = Game($$"""
+            "meta": { "name": "Piece", "minPlayers": 2, "maxPlayers": 2, "undo": "turn" },
+            "components": [ { "id": "units", "zone": "box", "count": 2, "state": { "hp": { "type": "number", "min": 0, "max": 5, "initial": 3 } } } ],
+            "zones": [ { "id": "box", "scope": "shared", "visibility": "public", "state": { "open": { "type": "toggle" } } } ],
+            "vars": [ { "id": "dead", "initial": 0 }, { "id": "opened", "initial": 0 } ],
+            "phases": [ { "id": "main", "actions": ["hit", "open"] } ],
+            "actions": [ { "id": "hit", "params": [ { "name": "u", "from": "box" } ], "effect": "u.hp -= 3;" },
+                         { "id": "open", "effect": "box.open = true;" } ],
+            "rules": [ { "id": "died", "on": "changed", "of": "units.hp", "if": "new == 0", "do": "dead += 1;" },
+                       { "id": "opens", "on": "changed", "of": "box.open", "do": "opened += 1;" } ]
+            """, 2, 2);
+        var state = Start(game);
+        Do(game, ref state, "p1", "hit", new { u = "c1" });
+        Do(game, ref state, "p1", "open");
+        Assert.Equal((1, 1), (GlobalVar(state, "dead").GetInt32(), GlobalVar(state, "opened").GetInt32()));
+        Do(game, ref state, "p1", "$undo");
+        Do(game, ref state, "p1", "$undo");
+        Assert.Equal((0, 0), (GlobalVar(state, "dead").GetInt32(), GlobalVar(state, "opened").GetInt32()));
+        Assert.False(state.RootElement.TryGetProperty("places", out var places) && places.GetRawText().Contains("open"), "the zone value went back to its start");
+        Do(game, ref state, "p1", "hit", new { u = "c1" });
+        Do(game, ref state, "p1", "open");
+        Assert.Equal((1, 1), (GlobalVar(state, "dead").GetInt32(), GlobalVar(state, "opened").GetInt32()));
+    }
+}
+
+/// <summary>Prompts, declared values and change rules arriving through expansions and options (sections 15.4, 16, 20, 21).</summary>
+public class ExpansionCombinationTests
+{
+    private const string Base = """
+        {
+          "schemaVersion": 1,
+          "meta": { "name": "Quest", "minPlayers": 2, "maxPlayers": 3, "undo": "turn" },
+          "options": [ { "id": "omens", "label": "Omens", "kind": "toggle", "default": false } ],
+          "components": [ { "id": "units", "zone": "box", "count": 2, "state": { "hurt": { "type": "toggle" } } } ],
+          "zones": [ { "id": "box", "scope": "shared", "visibility": "public" } ],
+          "vars": [ { "id": "weather", "scope": "global", "type": "choice", "values": ["sun", "rain"], "initial": "sun" },
+                    { "id": "chain", "initial": 0 } ],
+          "phases": [ { "id": "main", "actions": ["rain", "hurt", "hello"] } ],
+          "actions": [ { "id": "rain", "label": "Rain", "effect": "weather = \"rain\";" },
+                       { "id": "hello", "label": "Hello", "effect": "prompt(me, \"greet\");" },
+                       { "id": "hurt", "label": "Hurt", "params": [ { "name": "u", "from": "box" } ], "effect": "u.hurt = true;" } ],
+          "prompts": [ { "id": "greet", "text": "\"Hello\"", "choices": [ { "id": "hi", "label": "Hi" } ] } ],
+          "rules": [ { "id": "onRain", "on": "changed", "of": "weather", "if": "new == \"rain\"", "do": "chain += 1;" } ]
+        }
+        """;
+
+    private const string Omens = """
+        {
+          "schemaVersion": 1, "extends": "quest",
+          "meta": { "name": "Omens", "minPlayers": 2, "maxPlayers": 3 },
+          "vars": [ { "id": "weather", "scope": "global", "type": "choice", "values": ["sun", "rain", "storm"], "initial": "sun" },
+                    { "id": "luck", "scope": "player", "type": "number", "min": 0, "max": 3, "initial": 1, "clamp": true },
+                    { "id": "warned", "initial": "" } ],
+          "phases": [ { "id": "main", "actions": ["rain", "hurt", "storm", "boost"] } ],
+          "actions": [ { "id": "storm", "label": "Storm", "effect": "weather = \"storm\";" },
+                       { "id": "boost", "label": "Boost", "effect": "me.luck += 10;" } ],
+          "prompts": [ { "id": "shelter", "text": "\"Take shelter?\"", "choices": [ { "id": "yes", "label": "Yes", "do": "warned = \"yes\";" } ] } ],
+          "rules": [ { "id": "onStorm", "on": "changed", "of": "weather", "if": "new == \"storm\"", "do": "prompt(current, \"shelter\");" } ]
+        }
+        """;
+
+    private static JsonElement El(string json) { using var d = JsonDocument.Parse(json); return d.RootElement.Clone(); }
+
+    private static ResolveResult Resolve(string baseJson, string[] expansions, string options = "{}", int players = 2) =>
+        GameEngine.Resolve(El(baseJson), expansions.Select(El).ToArray(), El(options), players);
+
+    private static string Said(ResolveResult r) => string.Join("; ", r.Diagnostics.Where(d => d.Severity == "error").Select(d => $"{d.Path}: {d.Message}"));
+
+    private static CompiledGame Game(string baseJson, string[] expansions, string options = "{}")
+    {
+        var r = Resolve(baseJson, expansions, options);
+        Assert.True(r.IsValid, Said(r));
+        return r.Game!;
+    }
+
+    [Fact]
+    public void An_expansion_can_add_a_declared_variable_a_change_rule_and_the_prompt_the_rule_asks()
+    {
+        var game = Game(Base, [Omens]);
+        var state = Start(game);
+        Assert.True(Do(game, ref state, "p1", "storm").Accepted);
+        Assert.Equal("Take shelter?", PromptTests.View(game, state, "p1").GetProperty("prompts")[0].GetProperty("text").GetString());
+        Do(game, ref state, "p1", "$answer", new { prompt = PromptTests.OpenPromptId(game, state, "p1"), choice = "yes" });
+        Assert.Equal("yes", GlobalVar(state, "warned").GetString());
+        Assert.Equal("storm", GlobalVar(state, "weather").GetString());
+    }
+
+    [Fact]
+    public void An_expansions_declared_variable_keeps_its_clamp_when_merged()
+    {
+        var game = Game(Base, [Omens]);
+        var state = Start(game);
+        Do(game, ref state, "p1", "boost");
+        Assert.Equal(3, PlayerVar(state, "p1", "luck").GetInt32());
+    }
+
+    [Fact]
+    public void The_base_game_without_the_expansion_has_no_storm_and_the_expansions_rule_is_not_there()
+    {
+        var game = Game(Base, []);
+        var state = Start(game);
+        Assert.False(Do(game, ref state, "p1", "storm").Accepted);
+        Assert.Empty(PromptTests.View(game, state, "p1").GetProperty("prompts").EnumerateArray());
+    }
+
+    [Fact]
+    public void A_variable_replaced_by_an_expansion_widens_its_values_for_the_base_rules_too()
+    {
+        var game = Game(Base, [Omens]);
+        var state = Start(game);
+        Do(game, ref state, "p1", "rain"); // the base rule still fires
+        Assert.Equal(1, GlobalVar(state, "chain").GetInt32());
+        // a storm after the rain: the replaced declaration accepts it
+        Assert.True(Do(game, ref state, "p1", "$undo").Accepted);
+        Assert.True(Do(game, ref state, "p1", "storm").Accepted);
+    }
+
+    [Fact]
+    public void An_expansion_that_replaces_a_prompt_replaces_all_of_it()
+    {
+        const string Louder = """
+            { "schemaVersion": 1, "extends": "quest", "meta": { "name": "Louder", "minPlayers": 2, "maxPlayers": 3 },
+              "prompts": [ { "id": "greet", "text": "\"Run!\"", "choices": [ { "id": "go", "label": "Go", "do": "chain = 9;" }, { "id": "stay", "label": "Stay" } ] } ] }
+            """;
+        var game = Game(Base, [Louder]);
+        var state = Start(game);
+        Do(game, ref state, "p1", "hello");
+        Assert.Equal("Run!", PromptTests.View(game, state, "p1").GetProperty("prompts")[0].GetProperty("text").GetString());
+        Assert.Equal(["$answer:go", "$answer:stay"], PromptTests.LegalTypes(game, state, "p1").Where(t => t != "$undo"));
+    }
+
+    [Fact]
+    public void Two_expansions_that_both_add_the_same_prompt_are_refused_before_the_table_is_made()
+    {
+        const string Other = """
+            { "schemaVersion": 1, "extends": "quest", "meta": { "name": "Other", "minPlayers": 2, "maxPlayers": 3 },
+              "prompts": [ { "id": "shelter", "text": "\"Hide\"", "choices": [ { "id": "ok", "label": "OK" } ] } ] }
+            """;
+        var r = Resolve(Base, [Omens, Other]);
+        Assert.False(r.IsValid);
+        Assert.Contains("shelter", Said(r));
+    }
+
+    [Fact]
+    public void An_expansion_that_removes_the_prompt_a_rule_asks_leaves_a_game_that_does_not_validate()
+    {
+        const string Gagged = """
+            { "schemaVersion": 1, "extends": "quest", "meta": { "name": "Gagged", "minPlayers": 2, "maxPlayers": 3 }, "remove": [ "prompts/shelter" ] }
+            """;
+        var r = Resolve(Base, [Omens, Gagged]);
+        Assert.False(r.IsValid);
+        Assert.Contains("there is no prompt 'shelter'", Said(r));
+    }
+
+    [Fact]
+    public void An_expansion_can_remove_a_change_rule_and_the_game_no_longer_reacts()
+    {
+        const string Quiet = """
+            { "schemaVersion": 1, "extends": "quest", "meta": { "name": "Quiet", "minPlayers": 2, "maxPlayers": 3 }, "remove": [ "rules/onRain" ] }
+            """;
+        var game = Game(Base, [Quiet]);
+        var state = Start(game);
+        Do(game, ref state, "p1", "rain");
+        Assert.Equal(0, GlobalVar(state, "chain").GetInt32());
+    }
+
+    [Fact]
+    public void An_expansion_that_watches_a_piece_value_the_base_never_declared_is_told_to_declare_it()
+    {
+        const string Bad = """
+            { "schemaVersion": 1, "extends": "quest", "meta": { "name": "Bad", "minPlayers": 2, "maxPlayers": 3 },
+              "rules": [ { "id": "limp", "on": "changed", "of": "units.limp", "do": "log(\"x\");" } ] }
+            """;
+        var r = Resolve(Base, [Bad]);
+        Assert.False(r.IsValid);
+        Assert.Contains("'units' has no changeable property 'limp'", Said(r));
+    }
+
+    [Fact]
+    public void An_expansion_that_replaces_a_piece_type_to_add_the_value_can_have_its_rule_in_the_same_merge()
+    {
+        const string Good = """
+            { "schemaVersion": 1, "extends": "quest", "meta": { "name": "Good", "minPlayers": 2, "maxPlayers": 3 },
+              "components": [ { "id": "units", "zone": "box", "count": 2, "state": { "hurt": { "type": "toggle" }, "limp": { "type": "toggle" } } } ],
+              "rules": [ { "id": "limp", "on": "changed", "of": "units.limp", "do": "chain += 5;" } ],
+              "actions": [ { "id": "hobble", "label": "Hobble", "params": [ { "name": "u", "from": "box" } ], "effect": "u.limp = true;" } ],
+              "phases": [ { "id": "main", "actions": ["rain", "hurt", "hobble"] } ] }
+            """;
+        var game = Game(Base, [Good]);
+        var state = Start(game);
+        Do(game, ref state, "p1", "hobble", new { u = "c1" });
+        Assert.Equal(5, GlobalVar(state, "chain").GetInt32());
+    }
+
+    // ---- options with when on these parts ----
+
+    private const string Optional = """
+        {
+          "schemaVersion": 1,
+          "meta": { "name": "Optional", "minPlayers": 2, "maxPlayers": 2 },
+          "zones": [ { "id": "box", "scope": "shared", "visibility": "public" } ],
+          "options": [ { "id": "omens", "label": "Omens", "kind": "toggle", "default": false } ],
+          "vars": [ { "id": "w", "scope": "global", "initial": 0 }, { "id": "log2", "initial": "" },
+                    { "id": "mood", "scope": "global", "type": "choice", "values": ["calm", "grim"], "initial": "calm", "when": "option.omens" } ],
+          "phases": [ { "id": "main", "actions": ["bump"] } ],
+          "actions": [ { "id": "bump", "label": "Bump", "effect": "w += 1;" } ],
+          "rules": [ { "id": "onBump", "when": "option.omens", "on": "changed", "of": "w", "do": "prompt(current, \"omen\");" } ],
+          "prompts": [ { "id": "omen", "when": "option.omens", "text": "\"An omen\"", "choices": [ { "id": "ok", "label": "OK", "do": "log2 = \"ok\";" } ] } ]
+        }
+        """;
+
+    [Fact]
+    public void A_change_rule_and_its_prompt_that_belong_to_an_option_exist_only_when_it_is_on()
+    {
+        var off = Game(Optional, [], "{}");
+        var state = Start(off);
+        Do(off, ref state, "p1", "bump");
+        Assert.False(PromptTests.View(off, state, "p1").TryGetProperty("prompts", out _));
+
+        var on = Game(Optional, [], """{ "omens": true }""");
+        state = Start(on);
+        Do(on, ref state, "p1", "bump");
+        Assert.Equal("An omen", PromptTests.View(on, state, "p1").GetProperty("prompts")[0].GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public void A_rule_that_watches_a_variable_that_exists_only_with_an_option_is_checked_with_the_option_off()
+    {
+        var d = JsonNode.Parse(Optional)!.AsObject();
+        d["rules"]![0]!["of"] = "mood";
+        d["rules"]![0]!.AsObject().Remove("when");
+        var r = GameEngine.Resolve(JsonSerializer.SerializeToElement(d), [], El("{}"), 2);
+        Assert.False(r.IsValid);
+        Assert.Contains("mood", Said(r));
+    }
+
+    [Fact]
+    public void A_rule_that_asks_a_prompt_that_belongs_to_an_option_is_an_error_when_the_option_is_off()
+    {
+        var d = JsonNode.Parse(Optional)!.AsObject();
+        d["rules"]![0]!.AsObject().Remove("when");
+        var result = TestKit.Validate(d);
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Diagnostics, x => x.Severity == "error" && x.Path == "rules[0].do" && x.Message.Contains("there is no prompt 'omen'"));
+    }
+}
+
+/// <summary>Edges of prompts: empty domains, hidden pieces in every kind of answer, several players, and text rules.</summary>
+public class PromptEdgeTests
+{
+    private const string Edge = """
+        "components": [ { "id": "cards", "zone": "deck", "product": { "n": [1, 2, 3, 4, 5, 6, 7, 8] } } ],
+        "zones": [ { "id": "deck", "scope": "shared", "visibility": "hidden" }, { "id": "hand", "scope": "player", "visibility": "owner" },
+                   { "id": "out", "scope": "shared", "visibility": "public" } ],
+        "view": { "card": { "label": "\"Card \" + str(card.n)" } },
+        "vars": [ { "id": "empties", "initial": "" }, { "id": "word", "initial": "" }, { "id": "got", "initial": "" } ],
+        "setup": "foreach (p in players) { moveTop(deck, p.hand, 3); }",
+        "phases": [ { "id": "main", "actions": ["many", "sort", "everyone", "range", "say", "look"] } ],
+        "actions": [
+          { "id": "many", "effect": "prompt(me, \"takeTwo\");" },
+          { "id": "sort", "effect": "prompt(me, \"arrange\");" },
+          { "id": "everyone", "effect": "prompt(players, \"dig\");" },
+          { "id": "range", "effect": "prompt(me, \"backwards\");" },
+          { "id": "say", "effect": "prompt(me, \"magic\");" },
+          { "id": "look", "effect": "prompt(me, \"gaze\");" } ],
+        "prompts": [
+          { "id": "takeTwo", "text": "\"Take two\"", "pick": { "from": "me.hand", "count": 2 }, "do": "foreach (c in picked) { move(c, out); }" },
+          { "id": "arrange", "text": "\"Order\"", "order": { "from": "me.hand", "count": 3 }, "do": "foreach (c in picked) { got = got + str(c.n); } " },
+          { "id": "dig", "text": "\"Dig\"", "pick": { "from": "out", "count": 1 }, "do": "log(\"never\");", "onEmpty": "empties = empties + \"x\";" },
+          { "id": "backwards", "text": "\"Backwards\"", "number": { "min": 5, "max": 2 }, "do": "log(\"never\");", "onEmpty": "empties = empties + \"n\";" },
+          { "id": "magic", "text": "\"The word\"", "entry": { "maxLength": 10, "oneOf": "[\"Please\", \"Thanks\"]" }, "do": "word = picked;" },
+          { "id": "gaze", "text": "\"Look\"", "show": "top(deck)", "choices": [ { "id": "ok", "label": "OK" } ] } ]
+        """;
+
+    private static CompiledGame EdgeGame() => Game(Edge, 2, 3);
+
+    private static string Id(CompiledGame g, JsonDocument s, string p = "p1") => PromptTests.OpenPromptId(g, s, p);
+
+    [Fact]
+    public void A_pick_many_prompt_from_a_hidden_place_shows_tokens_and_takes_tokens_back()
+    {
+        var game = EdgeGame();
+        var state = Start(game);
+        var own = Zone(state, "hand|p1"); // owner: p1 may see his own hand, so this is a plain list
+        Do(game, ref state, "p1", "many");
+        var choices = PromptTests.View(game, state, "p1").GetProperty("prompts")[0].GetProperty("inputs")[0];
+        Assert.Equal(2, choices.GetProperty("min").GetInt32());
+        var picked = choices.GetProperty("candidates").EnumerateArray().Take(2).Select(c => c.GetProperty("value").GetString()!).ToArray();
+        Assert.Equal(own.Take(2), picked);
+        Assert.True(Do(game, ref state, "p1", "$answer", new { prompt = Id(game, state), picked }).Accepted);
+        Assert.Equal(2, Zone(state, "out").Length);
+    }
+
+    [Fact]
+    public void A_pick_prompt_from_another_players_hidden_hand_never_names_their_cards_in_any_view_of_the_asker()
+    {
+        var game = Game(Edge.Replace("\"from\": \"me.hand\", \"count\": 2", "\"from\": \"first(without(players, me)).hand\", \"count\": 2"), 2, 3);
+        var state = Start(game);
+        var theirs = Zone(state, "hand|p2");
+        Do(game, ref state, "p1", "many");
+        var text = PromptTests.View(game, state, "p1").GetRawText();
+        foreach (var id in theirs) Assert.DoesNotContain($"\"{id}\"", text);
+        var tokens = PromptTests.View(game, state, "p1").GetProperty("prompts")[0].GetProperty("inputs")[0].GetProperty("candidates").EnumerateArray()
+            .Select(c => c.GetProperty("value").GetString()!).ToArray();
+        Assert.All(tokens, t => Assert.StartsWith("~", t));
+        Assert.True(Do(game, ref state, "p1", "$answer", new { prompt = Id(game, state), picked = tokens.Take(2).ToArray() }).Accepted);
+        Assert.Equal(2, Zone(state, "out").Length);
+        Assert.All(Zone(state, "out"), c => Assert.Contains(c, theirs));
+    }
+
+    [Fact]
+    public void A_question_that_shows_a_hidden_piece_does_not_show_the_piece_it_hides()
+    {
+        var game = EdgeGame();
+        var state = Start(game);
+        var top = Zone(state, "deck")[0];
+        Do(game, ref state, "p1", "look");
+        var prompt = PromptTests.View(game, state, "p1").GetProperty("prompts")[0];
+        Assert.DoesNotContain($"\"{top}\"", prompt.GetRawText());
+        Assert.DoesNotContain("Card ", prompt.GetRawText());
+    }
+
+    [Fact]
+    public void An_order_prompt_of_ones_own_cards_returns_them_in_the_order_given()
+    {
+        var game = EdgeGame();
+        var state = Start(game);
+        var own = Zone(state, "hand|p1");
+        Do(game, ref state, "p1", "sort");
+        var reversed = own.Reverse().ToArray();
+        Assert.True(Do(game, ref state, "p1", "$answer", new { prompt = Id(game, state), picked = reversed }).Accepted);
+        // each id c<k> is the card numbered k (one key in the product), so the script saw them in the order given
+        Assert.Equal(string.Concat(reversed.Select(c => c[1..])), GlobalVar(state, "got").GetString());
+    }
+
+    [Fact]
+    public void A_question_for_everyone_runs_the_empty_script_for_each_player_who_cannot_answer_and_asks_nobody()
+    {
+        var game = EdgeGame();
+        var state = Start(game, 3);
+        Assert.True(Do(game, ref state, "p1", "everyone").Accepted);
+        Assert.Equal("xxx", GlobalVar(state, "empties").GetString());
+        Assert.Empty(PromptTests.View(game, state, "p1").GetProperty("prompts").EnumerateArray());
+        Assert.Contains("range", PromptTests.LegalTypes(game, state, "p1"));
+    }
+
+    [Fact]
+    public void A_number_question_whose_range_is_backwards_cannot_be_answered_so_it_is_closed_at_once()
+    {
+        var game = EdgeGame();
+        var state = Start(game);
+        Assert.True(Do(game, ref state, "p1", "range").Accepted);
+        Assert.Equal("n", GlobalVar(state, "empties").GetString());
+        Assert.Empty(PromptTests.View(game, state, "p1").GetProperty("prompts").EnumerateArray());
+    }
+
+    [Theory]
+    [InlineData("please", "Please")]
+    [InlineData("  THANKS ", "Thanks")]
+    public void A_text_answer_must_be_one_of_the_allowed_words_ignoring_case_and_is_trimmed(string typed, string kept)
+    {
+        var game = EdgeGame();
+        var state = Start(game);
+        Do(game, ref state, "p1", "say");
+        Assert.True(Do(game, ref state, "p1", "$answer", new { prompt = Id(game, state), picked = typed }).Accepted);
+        Assert.Equal(kept, GlobalVar(state, "word").GetString());
+    }
+
+    [Theory]
+    [InlineData("please now")]
+    [InlineData("")]
+    [InlineData("Pleas")]
+    public void A_text_answer_that_is_not_an_allowed_word_is_refused_and_the_question_stays(string typed)
+    {
+        var game = EdgeGame();
+        var state = Start(game);
+        Do(game, ref state, "p1", "say");
+        var id = Id(game, state);
+        Assert.False(Do(game, ref state, "p1", "$answer", new { prompt = id, picked = typed }).Accepted);
+        Assert.Equal(id, Id(game, state));
+        Assert.Equal("", GlobalVar(state, "word").GetString());
+    }
+
+    [Fact]
+    public void A_prompt_that_asks_someone_who_is_not_at_the_table_is_a_rule_error_and_changes_nothing()
+    {
+        var game = Game("""
+            "vars": [ { "id": "n", "initial": 0 } ],
+            "phases": [ { "id": "main", "actions": ["bad"] } ],
+            "actions": [ { "id": "bad", "effect": "n += 1; prompt(\"nobody\", \"q\");" } ],
+            "prompts": [ { "id": "q", "text": "\"?\"", "choices": [ { "id": "ok", "label": "OK" } ] } ]
+            """, 2, 2);
+        var state = Start(game);
+        var before = state.RootElement.GetRawText();
+        var r = Do(game, ref state, "p1", "bad");
+        Assert.False(r.Accepted);
+        Assert.Equal(before, state.RootElement.GetRawText());
     }
 }
