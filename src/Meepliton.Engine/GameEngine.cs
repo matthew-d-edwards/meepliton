@@ -108,32 +108,57 @@ public static class GameEngine
         if (action.TryGetProperty("params", out var p) && p.ValueKind == JsonValueKind.Object)
             foreach (var prop in p.EnumerateObject())
             {
-                switch (prop.Value.ValueKind)
-                {
-                    case JsonValueKind.String or JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null:
-                        if (prop.Value.ValueKind == JsonValueKind.Number && !prop.Value.TryGetInt64(out _)) return null;
-                        args[prop.Name] = StateJson.ReadValue(prop.Value);
-                        break;
-                    default:
-                        return null;
-                }
+                var value = ReadParam(prop.Value);
+                if (!value.Ok) return null;
+                args[prop.Name] = value.Value;
             }
         return new ActionRequest(type.GetString()!, args);
+    }
+
+    /// <summary>A parameter value: a scalar, or a list of scalars (for pickMany and order). Fractions are refused.</summary>
+    private static (bool Ok, object? Value) ReadParam(JsonElement v)
+    {
+        switch (v.ValueKind)
+        {
+            case JsonValueKind.String or JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null:
+                return (true, StateJson.ReadValue(v));
+            case JsonValueKind.Number:
+                return v.TryGetInt64(out var n) ? (true, n) : (false, null);
+            case JsonValueKind.Array:
+                var items = new List<object?>();
+                foreach (var item in v.EnumerateArray())
+                {
+                    if (item.ValueKind is JsonValueKind.Array or JsonValueKind.Object) return (false, null);
+                    var read = ReadParam(item);
+                    if (!read.Ok) return (false, null);
+                    items.Add(read.Value);
+                }
+                return (true, items);
+            default:
+                return (false, null);
+        }
     }
 
     /// <summary>Builds the view of the game for one player (see the format reference, section 3).</summary>
     public static JsonDocument Project(CompiledGame game, JsonElement state, string playerId) =>
         JsonDocument.Parse(Projection.Project(game, StateJson.Read(game.Model, state), playerId, EngineLimits.Default));
 
-    /// <summary>Lists what <paramref name="playerId"/> may do right now (at most 500 actions).</summary>
+    /// <summary>
+    /// Lists what <paramref name="playerId"/> may do right now (at most 500 actions). An action with a pickMany, order,
+    /// number or text parameter is listed once, with <see cref="LegalAction.Inputs"/> describing what is left to fill in.
+    /// </summary>
     public static IReadOnlyList<LegalAction> GetLegalActions(CompiledGame game, JsonElement state, string playerId)
     {
         var current = StateJson.Read(game.Model, state);
-        return GameRunner.Legal(game, current, playerId, EngineLimits.Default).Select(a => new LegalAction(
+        return LegalActions.For(game, current, playerId, EngineLimits.Default).Select(a => new LegalAction(
             a.Type,
             a.Label,
             a.Params.ToDictionary(kv => kv.Key, kv => JsonSerializer.SerializeToElement(Values.Wire(kv.Value))),
-            a.ParamLabels)).ToList();
+            a.ParamLabels,
+            a.Inputs?.Select(i => new LegalInput(
+                i.Name, i.Label, ActionParamDef.KindName(i.Kind),
+                i.Candidates?.Select(c => new LegalCandidate(JsonSerializer.SerializeToElement(Values.Wire(c.Value)), c.Label)).ToList(),
+                i.Min, i.Max, i.MaxLength)).ToList())).ToList();
     }
 
     /// <summary>

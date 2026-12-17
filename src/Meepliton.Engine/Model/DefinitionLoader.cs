@@ -104,7 +104,8 @@ internal sealed partial class DefinitionLoader
             FunctionById = ToLookup(functions, f => f.Id, "functions"),
             ProcedureById = ToLookup(procedures, f => f.Id, "procedures"),
             StandingRules = rules.Where(r => r.IsStanding).ToList(),
-            TriggeredRules = rules.Where(r => !r.IsStanding).GroupBy(r => r.On).ToDictionary(g => g.Key, g => (IReadOnlyList<RuleDef>)g.ToList()),
+            CheckRules = rules.Where(r => r.IsCheck).ToList(),
+            TriggeredRules = rules.Where(r => !r.IsStanding && !r.IsCheck).GroupBy(r => r.On).ToDictionary(g => g.Key, g => (IReadOnlyList<RuleDef>)g.ToList()),
             PhaseById = ToLookup(phases, p => p.Id, "phases"),
             ActionById = ToLookup(actions, a => a.Id, "actions"),
         };
@@ -438,65 +439,6 @@ internal sealed partial class DefinitionLoader
             if (id is not null && body is not null) functions.Add(new FunctionDef(id, ps, body));
         }
         return functions;
-    }
-
-    private List<ActionDef> LoadActions(JsonElement root)
-    {
-        var actions = new List<ActionDef>();
-        var seen = new HashSet<string>();
-        foreach (var (el, path) in Items(root, "actions"))
-        {
-            WarnUnknown(el, path, "id", "label", "params", "require", "effect");
-            var id = Id(el, path, seen, forExpressions: false);
-
-            var ps = new List<ActionParamDef>();
-            if (el.TryGetProperty("params", out var pa) && pa.ValueKind == JsonValueKind.Array)
-            {
-                if (pa.GetArrayLength() > 2) _bag.Error(Join(path, "params"), "An action can have at most 2 parameters.");
-                var i = 0;
-                foreach (var x in pa.EnumerateArray())
-                {
-                    var ppath = $"{path}.params[{i++}]";
-                    if (x.ValueKind != JsonValueKind.Object) { _bag.Error(ppath, "Each parameter must be an object."); continue; }
-                    WarnUnknown(x, ppath, "name", "label", "from");
-                    var name = ReqString(x, "name", ppath);
-                    if (name is not null && !IsIdentifier(name))
-                    {
-                        _bag.Error(Join(ppath, "name"), BadName(name, "parameter name"));
-                        name = null;
-                    }
-                    var from = LoadExprProp(x, "from", ppath, required: true);
-                    if (name is not null && from is not null) ps.Add(new ActionParamDef(name, OptString(x, "label", ppath, name), from));
-                }
-            }
-            else if (pa.ValueKind != JsonValueKind.Undefined && pa.ValueKind != JsonValueKind.Null)
-                _bag.Error(Join(path, "params"), "'params' must be an array.");
-
-            var requires = new List<RequireDef>();
-            if (el.TryGetProperty("require", out var rq) && rq.ValueKind == JsonValueKind.Array)
-            {
-                var i = 0;
-                foreach (var x in rq.EnumerateArray())
-                {
-                    var rpath = $"{path}.require[{i++}]";
-                    if (x.ValueKind != JsonValueKind.Object) { _bag.Error(rpath, "Each requirement must be an object."); continue; }
-                    WarnUnknown(x, rpath, "when", "message");
-                    var when = LoadExprProp(x, "when", rpath, required: true);
-                    var message = OptString(x, "message", rpath, "That action isn't allowed right now.");
-                    if (when is not null) requires.Add(new RequireDef(when, message));
-                }
-            }
-            else if (rq.ValueKind != JsonValueKind.Undefined && rq.ValueKind != JsonValueKind.Null)
-                _bag.Error(Join(path, "require"), "'require' must be an array.");
-
-            CompiledScript? effect = null;
-            if (el.TryGetProperty("effect", out var ef) && ef.ValueKind != JsonValueKind.Null) effect = LoadScript(ef, Join(path, "effect"));
-            else _bag.Error(Join(path, "effect"), "'effect' is required.");
-
-            if (id is not null && effect is not null)
-                actions.Add(new ActionDef(id, OptString(el, "label", path, id), ps, requires, effect));
-        }
-        return actions;
     }
 
     private ViewDef LoadView(JsonElement root)

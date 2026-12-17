@@ -53,7 +53,7 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
         return CheckAction(action, playerId, request.Params, out scope);
     }
 
-    /// <summary>Parameters among the candidates, every require true. Also used to re-check a submission when it resolves.</summary>
+    /// <summary>Parameter values valid for their kind, every require true. Also used to re-check a submission when it resolves.</summary>
     private string? CheckAction(ActionDef action, string playerId, IReadOnlyDictionary<string, object?> supplied, out Scope? scope)
     {
         scope = new Scope(null);
@@ -61,25 +61,19 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
         foreach (var p in action.Params)
         {
             if (!supplied.TryGetValue(p.Name, out var value)) return $"Choose a value for '{p.Label}'.";
-            var candidates = Values.AsList(state, check.Evaluate(p.From.Node, scope));
-            budget.Tick(candidates.Count);
-            var match = candidates.FindIndex(c => Matches(c, value));
-            if (match < 0) return $"That is not a valid choice for '{p.Label}'.";
-            scope.Declare(p.Name, candidates[match]);
+            var domain = ActionInputs.Domain(p, check, state, budget, scope);
+            if (!ActionInputs.TryBind(domain, value, state, StaleReason(action), out var bound, out var problem)) return problem;
+            scope.Declare(p.Name, bound);
         }
-        foreach (var r in action.Require)
-        {
-            if (check.Evaluate(r.When.Node, scope) is not bool ok)
-                throw new RuleException("A requirement did not give a true/false answer.");
-            if (!ok) return r.Message;
-        }
-        return null;
+        return new ActionGate(model, state, check).Refuse(action, scope)?.Message;
     }
 
-    /// <summary>A submitted value matches a candidate directly, or by key when the candidate is a zone, space or link.</summary>
-    private static bool Matches(object? candidate, object? supplied) =>
-        Values.Equal(candidate, supplied)
-        || (candidate is ZoneRef or LinkRef && supplied is string key && Values.Wire(candidate) is string candidateKey && key == candidateKey);
+    /// <summary>
+    /// What to say when a picked value is no longer a candidate: the action's own <c>stale</c> message, or, when several
+    /// players may act in turn-free order (a race, not a simultaneous phase), that the thing is gone.
+    /// </summary>
+    private Func<string?> StaleReason(ActionDef action) =>
+        () => action.Stale ?? (!model.PhaseById[state.Phase].Simultaneous && ActivePlayers().Count > 1 ? "Too late — that is no longer available." : null);
 
     // ---- 2. Do ----
 
@@ -166,7 +160,7 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
             {
                 if (!Watches(rule, ev) || !Holds(rule, scope, me)) continue;
                 budget.CountTriggeredFiring();
-                Execute(rule.Do, new Scope(scope), me);
+                Execute(rule.Do!, new Scope(scope), me);
                 if (state.IsOver) return;
             }
         }
@@ -180,7 +174,7 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
             budget.Tick();
             if (!Holds(rule, new Scope(null), me: null)) continue;
             budget.CountStandingFiring();
-            Execute(rule.Do, new Scope(null), me: null);
+            Execute(rule.Do!, new Scope(null), me: null);
             return true;
         }
         return false;

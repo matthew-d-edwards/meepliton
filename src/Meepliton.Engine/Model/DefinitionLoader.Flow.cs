@@ -5,7 +5,7 @@ namespace Meepliton.Engine;
 /// <summary>Loading of the flow of play: phases, procedures, rules and the result section.</summary>
 internal sealed partial class DefinitionLoader
 {
-    private static readonly string[] RuleEvents = ["moved", "changed", "acted", "turn", RuleDef.Always];
+    private static readonly string[] RuleEvents = ["moved", "changed", "acted", "turn", "timer", RuleDef.Always, RuleDef.Check];
 
     private CompiledExpr Shorthand(string path, string name) => new(new RefExpr(name), new Slot(path, null));
 
@@ -87,23 +87,44 @@ internal sealed partial class DefinitionLoader
         var seen = new HashSet<string>();
         foreach (var (el, path) in Items(root, "rules"))
         {
-            WarnUnknown(el, path, "id", "on", "var", "action", "if", "do");
             var id = Id(el, path, seen, forExpressions: false);
-            var on = Choice(el, "on", path, RuleEvents, "moved");
-            if (!el.TryGetProperty("on", out _)) _bag.Error(Join(path, "on"), $"'on' is required: one of {string.Join(", ", RuleEvents)}.");
-            var variable = el.TryGetProperty("var", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-            var action = el.TryGetProperty("action", out var ac) && ac.ValueKind == JsonValueKind.String ? ac.GetString() : null;
-            if (on == "changed" && variable is null) _bag.Error(Join(path, "var"), "A 'changed' rule names the variable it watches in 'var'.");
-            if (on != "changed" && variable is not null) _bag.Error(Join(path, "var"), "'var' belongs to 'changed' rules.");
-            if (on != "acted" && action is not null) _bag.Error(Join(path, "action"), "'action' belongs to 'acted' rules.");
-            var cond = LoadExprProp(el, "if", path, required: false);
-            CompiledScript? doScript = null;
-            if (el.TryGetProperty("do", out var d) && d.ValueKind != JsonValueKind.Null) doScript = LoadScript(d, Join(path, "do"));
-            else _bag.Error(Join(path, "do"), "'do' is required.");
-            if (on == RuleDef.Always && cond is null) _bag.Error(Join(path, "if"), "A standing rule needs an 'if'; without one it would fire forever.");
-            if (id is not null && doScript is not null) rules.Add(new RuleDef(id, on, variable, action, cond, doScript));
+            if (LoadRule(el, path, id) is { } rule) rules.Add(rule);
         }
         return rules;
+    }
+
+    /// <summary>One rule, wherever it is written: the definition's own <c>rules</c> or the rules of a piece.</summary>
+    private RuleDef? LoadRule(JsonElement el, string path, string? id)
+    {
+        WarnUnknown(el, path, "id", "when", "on", "var", "action", "timer", "if", "do", "deny");
+        var on = Choice(el, "on", path, RuleEvents, "moved");
+        if (!el.TryGetProperty("on", out _)) _bag.Error(Join(path, "on"), $"'on' is required: one of {string.Join(", ", RuleEvents)}.");
+        var variable = el.TryGetProperty("var", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        var action = el.TryGetProperty("action", out var ac) && ac.ValueKind == JsonValueKind.String ? ac.GetString() : null;
+        var timer = el.TryGetProperty("timer", out var tm) && tm.ValueKind == JsonValueKind.String ? tm.GetString() : null;
+        if (on == "changed" && variable is null) _bag.Error(Join(path, "var"), "A 'changed' rule names the variable it watches in 'var'.");
+        if (on != "changed" && variable is not null) _bag.Error(Join(path, "var"), "'var' belongs to 'changed' rules.");
+        if (on is not ("acted" or RuleDef.Check) && action is not null) _bag.Error(Join(path, "action"), "'action' belongs to 'acted' and 'check' rules.");
+        if (on == "timer" && timer is null) _bag.Error(Join(path, "timer"), "A 'timer' rule names the timer it watches in 'timer'.");
+        if (on != "timer" && timer is not null) _bag.Error(Join(path, "timer"), "'timer' belongs to 'timer' rules.");
+        var cond = LoadExprProp(el, "if", path, required: false);
+        CompiledScript? doScript = null;
+        var hasDo = el.TryGetProperty("do", out var d) && d.ValueKind != JsonValueKind.Null;
+        string? deny = null;
+        if (on == RuleDef.Check)
+        {
+            if (hasDo) _bag.Error(Join(path, "do"), "A 'check' rule denies an action and does nothing itself; use 'deny' for the message.");
+            if (cond is null) _bag.Error(Join(path, "if"), "A 'check' rule needs an 'if': the action is denied when it is true.");
+            deny = OptString(el, "deny", path, "That action isn't allowed right now.");
+        }
+        else
+        {
+            if (hasDo) doScript = LoadScript(d, Join(path, "do"));
+            else _bag.Error(Join(path, "do"), "'do' is required.");
+            if (el.TryGetProperty("deny", out _)) _bag.Error(Join(path, "deny"), "'deny' belongs to 'check' rules.");
+            if (on == RuleDef.Always && cond is null) _bag.Error(Join(path, "if"), "A standing rule needs an 'if'; without one it would fire forever.");
+        }
+        return id is not null && (doScript is not null || on == RuleDef.Check) ? new RuleDef(id, on, variable, action, cond, doScript, deny, timer) : null;
     }
 
     private CompiledExpr? LoadScore(JsonElement root)

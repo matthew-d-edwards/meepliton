@@ -217,6 +217,7 @@ internal static class TestGames
         ("window", Window, 2), ("chain", Chain, 2), ("elimination", Elimination, 3), ("vars", Vars, 2), ("peek", PeekGame, 2),
         ("tiles", Tiles, 2), ("route", Route, 2), ("race2", Race2, 3), ("scored", Scored, 3),
         ("symbol-race", SymbolRace, 2), ("structure", Structure, 2),
+        .. InputGames.Finishable,
     ];
 
     public static JsonObject Definition(string sections) => WithSections(sections);
