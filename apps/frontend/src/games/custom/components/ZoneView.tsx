@@ -1,10 +1,10 @@
-import { useId } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { CardView, ZoneView as ZoneModel } from '../../../engine/types'
 import styles from '../styles.module.css'
 import { CardBack, CardFace } from './Cards'
 import { PieceTree } from './PieceTree'
-import { onKey } from '../targets'
+import { onKey, walk } from '../targets'
 
 interface Props {
   zone: ZoneModel
@@ -12,6 +12,50 @@ interface Props {
   selectedIds: ReadonlySet<string>
   dimUnselectable: boolean
   onPick: (id: string) => void
+}
+
+/** A spread zone shows two rows of cards, the rest behind a "show all" button. */
+function Spread({ cards, label, className, render }: { cards: CardView[]; label: string; className: string; render: (c: CardView) => ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [measured, setMeasured] = useState<{ limit: number; n: number } | null>(null) // null: draw everything and measure
+  const limit = measured !== null && measured.n === cards.length ? measured.limit : null
+  const setLimit = (v: null) => { void v; setMeasured(null) }
+  const [all, setAll] = useState(false)
+  const width = useRef(0)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || limit !== null) return
+    const kids = Array.from(el.children) as HTMLElement[]
+    if (kids.length === 0) return
+    const top = kids[0].offsetTop
+    const perRow = Math.max(kids.filter(k => k.offsetTop === top).length, 1)
+    setMeasured({ limit: perRow * 2, n: cards.length })
+  }, [limit, cards.length])
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    width.current = el.clientWidth
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth !== width.current) { width.current = el.clientWidth; setLimit(null) }
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const capped = !all && limit !== null && cards.length > limit
+  const shown = capped && limit !== null ? cards.slice(0, limit) : cards
+  const wasCapped = limit !== null && cards.length > limit
+  return (
+    <>
+      <div ref={ref} className={className} role="group" tabIndex={0} aria-label={`${label}, ${cards.length} ${cards.length === 1 ? 'card' : 'cards'}, scrollable`}>
+        {shown.map(render)}
+      </div>
+      {(capped || (all && wasCapped)) && (
+        <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn} ${styles.showAll}`} aria-expanded={all} onClick={() => setAll(a => !a)}>
+          {all ? 'Show fewer' : `Show all ${cards.length}`}
+        </button>
+      )}
+    </>
+  )
 }
 
 export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPick }: Props) {
@@ -37,9 +81,9 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
 
   let body: ReactNode
   if (cards === null) {
-    body = <CardBack count={count} label={label} />
+    body = count === 0 ? null : <CardBack count={count} label={label} />
   } else if (cards.length === 0) {
-    body = <div className={styles.empty}>Empty</div>
+    body = null
   } else if (visibility === 'top' || layout === 'pile') {
     const top = cards[cards.length - 1]
     body = (
@@ -53,18 +97,24 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
       </div>
     )
   } else {
-    body = (
-      <div
-        className={`${styles.cards} ${layout === 'fan' ? styles.fan : styles.row}`}
-        role="group"
-        tabIndex={0}
-        aria-label={`${label}, ${cards.length} ${cards.length === 1 ? 'card' : 'cards'}, scrollable`}
-      >
-        {cards.map(renderCard)}
-      </div>
-    )
+    const interactive = cards.some(c => {
+      let any = false
+      walk([c], n => { if (selectable.has(n.id) || selectedIds.has(n.id) || selectable.has(onKey(n.id)) || selectedIds.has(onKey(n.id))) any = true })
+      return any
+    })
+    const cls = `${styles.cards} ${layout === 'fan' ? styles.fan : styles.row}`
+    body = layout === 'row' && !interactive && cards.length > 8
+      ? <Spread cards={cards} label={label} className={cls} render={renderCard} />
+      : (
+        <div className={cls} role="group" tabIndex={0} aria-label={`${label}, ${cards.length} ${cards.length === 1 ? 'card' : 'cards'}, scrollable`}>
+          {cards.map(renderCard)}
+        </div>
+      )
   }
 
+  if (count === 0 && (cards === null || cards.length === 0)) {
+    return <p className={styles.zoneEmptyLine}>{label}: empty</p>
+  }
   const compact = cards === null || visibility === 'top' || layout === 'pile'
   return (
     <section className={`${styles.zone} ${compact ? styles.zoneCompact : ''}`} aria-labelledby={headingId}>

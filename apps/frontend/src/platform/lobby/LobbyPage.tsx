@@ -57,6 +57,12 @@ function StatusBadge({ status }: { status: RoomInfo['status'] }) {
   )
 }
 
+/** "4 players" when the range is a single number, "2\u20134 players" otherwise. */
+function playerRange(min: number, max: number): string {
+  if (min === max) return `${min} ${min === 1 ? 'player' : 'players'}`
+  return `${min}\u2013${max} players`
+}
+
 export default function LobbyPage() {
   const navigate = useNavigate()
   const { user } = useAuth()
@@ -327,7 +333,7 @@ export default function LobbyPage() {
                     <div className="game-card-name">{game.name}</div>
                     <p className="game-card-desc">{game.description}</p>
                     <div className="game-card-meta">
-                      {game.minPlayers}\u2013{game.maxPlayers} players
+                      {playerRange(game.minPlayers, game.maxPlayers)}
                     </div>
                     {(game.setupOptions ?? []).map(opt => {
                       const selectId = `setup-${game.gameId}-${opt.key}`
@@ -387,7 +393,7 @@ export default function LobbyPage() {
                       {gameBadges(d).map(b => <span key={b} className="lobby-pill">{b}</span>)}
                     </div>
                     <p className="game-card-desc lobby-readable">{d.description}</p>
-                    <div className="game-card-meta lobby-readable">{d.minPlayers}{'\u2013'}{d.maxPlayers} players{ownerLabel(d) ? ` \u00b7 ${ownerLabel(d)}` : ''}</div>
+                    <div className="game-card-meta lobby-readable">{playerRange(d.minPlayers, d.maxPlayers)}{ownerLabel(d) ? ` \u00b7 ${ownerLabel(d)}` : ''}</div>
                     {customError?.id === d.id && <p className="lobby-join-error" role="alert">Error: {customError.message}</p>}
                   </div>
                   <div className="game-card-footer">
