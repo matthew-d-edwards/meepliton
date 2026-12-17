@@ -43,13 +43,14 @@ export interface GameDefinition {
     teams?: 'none' | 'seatParity'
   }
   components: ComponentSet[]
+  boards?: BoardDef[]
   zones: ZoneDef[]
   vars: VarDef[]
   functions?: FunctionDef[]
   setup?: Script
   phases: PhaseDef[]
   actions: ActionDef[]
-  view?: { card?: { label?: Expr; color?: Expr }; status?: Expr }
+  view?: { card?: { label?: Expr; color?: Expr; shape?: Expr }; status?: Expr }
 }
 
 export interface ComponentSet {
@@ -58,6 +59,16 @@ export interface ComponentSet {
   product?: Record<string, (string | number | boolean)[]>
   props?: Record<string, string | number | boolean>
   count?: number
+  /** One set per player; instances get a read-only `owner` property. */
+  perPlayer?: boolean
+}
+
+export interface BoardDef {
+  id: string
+  label?: string
+  type: 'grid'
+  rows: number
+  cols: number
 }
 
 export type ZoneScope = 'shared' | 'player'
@@ -115,6 +126,7 @@ export interface CustomView {
   players: PlayerView[]
   globals: VarView[]
   zones: ZoneView[]
+  boards: BoardView[]
   legalActions: LegalAction[]
   log: string[]
   result: { winners: string[] } | null
@@ -142,10 +154,31 @@ export interface ZoneView {
   cards: CardView[] | null
 }
 
+export interface BoardView {
+  id: string
+  label: string
+  type: 'grid'
+  rows: number
+  cols: number
+  /** Row by row. */
+  spaces: SpaceView[]
+}
+
+export interface SpaceView {
+  key: string
+  row: number
+  col: number
+  /** bottom → top */
+  cards: CardView[]
+}
+
+export type CardShape = 'card' | 'disc' | 'tile'
+
 export interface CardView {
   id: string
   label: string
   color: string
+  shape: CardShape
   props: Record<string, Json>
 }
 
