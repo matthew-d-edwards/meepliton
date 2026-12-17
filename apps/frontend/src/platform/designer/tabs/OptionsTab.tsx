@@ -183,7 +183,7 @@ export function OptionsTab({ def, update, expansions, canMakeExpansion, makingEx
             {canMakeExpansion && (
               <div className="dz-actions">
                 <button type="button" className="btn btn-primary dz-tap" disabled={makingExpansion} aria-busy={makingExpansion} onClick={onMakeExpansion}>
-                  {makingExpansion ? 'Making an expansion\u2026' : 'Make an expansion of this game'}
+                  {makingExpansion ? 'Making an add-on\u2026' : 'Make an add-on for this game'}
                 </button>
               </div>
             )}

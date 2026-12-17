@@ -4,7 +4,7 @@ import * as C from './commands'
 import { GAME, Thing, indexOfThing, nameOf, sectionOf, splitSpace } from './model'
 
 export type MenuGroup = 'add' | 'change' | 'organise' | 'remove'
-export type UiVerb = 'rename' | 'picture' | 'moveTo' | 'uses' | 'recipes' | 'delete'
+export type UiVerb = 'addon' | 'rename' | 'picture' | 'moveTo' | 'uses' | 'recipes' | 'delete'
 
 export interface MenuEntry {
   id: string
@@ -26,9 +26,23 @@ export interface MenuContext { stage?: string }
 
 const E = (id: string, label: string, group: MenuGroup, extra: Partial<MenuEntry> = {}): MenuEntry => ({ id, label, group, ...extra })
 
+/** "Only with option...": ties a thing to an option (its `when`). Opens the thing's settings at that field. */
+function onlyWith(def: GameDefinition, t: Thing): MenuEntry | null {
+  const sec = sectionOf(t.kind)
+  if (!sec || t.kind === 'option') return null
+  const has = (def.options ?? []).some(o => o.id)
+  return E('onlyWith', 'Only with option...', 'change', {
+    disabled: has ? undefined : 'No options yet. Add one from the game menu (Add an option), then come back.',
+    description: 'Leave this out unless the host switches an option on.',
+    run: d => { const i = indexOfThing(d, t); return i < 0 ? null : { def: d, select: t, focus: `${sec.root}[${i}].when`, message: `Choose which option ${nameOf(d, t)} belongs to.` } },
+  })
+}
+
 function organise(_def: GameDefinition, t: Thing, withPicture: boolean): MenuEntry[] {
   const sec = sectionOf(t.kind)
   const out: MenuEntry[] = [E('rename', 'Rename...', 'change', { ui: 'rename', shortcut: 'F2' })]
+  const ow = onlyWith(_def, t)
+  if (ow) out.push(ow)
   if (withPicture) out.push(E('picture', 'Picture...', 'change', { ui: 'picture' }))
   if (sec) {
     out.push(E('duplicate', 'Duplicate', 'organise', { run: d => C.duplicateThing(d, t), shortcut: 'Ctrl+D' }))
@@ -182,7 +196,6 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
     }
     case 'rule': return [
       E('routine', 'Turn its steps into a routine', 'add', { disabled: C.routineBlocker(def, t), run: d => C.turnIntoRoutine(d, t), description: 'Moves the steps into a named routine this rule runs.' }),
-      E('only', 'Only include this when an option is on...', 'add', { run: d => { const i = indexOfThing(d, t); return i < 0 ? null : { def: d, select: t, focus: `rules[${i}].when`, message: 'Choose which option switches this rule on.' } } }),
       ...organise(def, t, false),
     ]
     case 'game': return [
@@ -203,7 +216,15 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
       }),
       E('players', 'How many players?', 'change', { run: d => ({ def: d, select: GAME, focus: 'meta.minPlayers', message: 'Set the fewest and most players.' }) }),
       E('teams', def.meta.teams === 'seatParity' ? 'Remove teams' : 'Add teams', 'change', { run: d => ({ def: { ...d, meta: { ...d.meta, teams: d.meta.teams === 'seatParity' ? 'none' : 'seatParity' } }, select: GAME, message: d.meta.teams === 'seatParity' ? 'Teams removed.' : 'Players are now in two teams by seat.' }) }),
-      E('option', 'Add an option players can switch on or off', 'add', { run: d => C.addOption(d) }),
+      E('option', 'Add an option...', 'add', {
+        description: 'Something the host chooses when starting a table.',
+        children: [
+          E('opt-toggle', 'An on or off switch', 'add', { run: d => C.addOption(d, 'toggle') }),
+          E('opt-choice', 'A choice from a list', 'add', { run: d => C.addOption(d, 'choice') }),
+          E('opt-number', 'A number', 'add', { run: d => C.addOption(d, 'number') }),
+        ],
+      }),
+      ...(def.extends ? [] : [E('addon', 'Make an add-on for this game', 'add', { ui: 'addon' as const, description: 'A new game that adds to this one, or takes parts out, without changing it.' })]),
       E('check', 'Never allow something when...', 'add', { run: d => C.neverAllow(d) }),
       E('piece', 'Add a kind of piece', 'add', { run: d => C.addPiece(d, 'blank') }),
       E('place', 'Add a place', 'add', { run: d => C.addPlace(d, 'pile') }),

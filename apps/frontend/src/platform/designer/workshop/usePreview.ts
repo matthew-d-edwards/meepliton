@@ -1,7 +1,7 @@
 // Keeps the live table up to date: debounced, one request at a time, and always remembers the last good table.
 import { useEffect, useRef, useState } from 'react'
 import type { Diagnostic, GameDefinition } from '../../../engine/types'
-import { PreviewResponse, fetchPreview } from './previewApi'
+import { PreviewResponse, Variant, fetchPreview, variantBody } from './previewApi'
 
 export interface PreviewState {
   /** The last table that worked; kept on screen while a new one loads or when the game is broken. */
@@ -15,9 +15,10 @@ export interface PreviewState {
 
 const DEBOUNCE_MS = 350
 
-export function usePreview(def: GameDefinition | null, seed: number, players: number, enabled: boolean): PreviewState {
+export function usePreview(def: GameDefinition | null, seed: number, players: number, enabled: boolean, variant?: Variant): PreviewState {
   const [state, setState] = useState<PreviewState>({ good: null, loading: false, stale: false, message: null, diagnostics: [] })
   const json = def ? JSON.stringify(def) : ''
+  const vjson = JSON.stringify(variantBody(variant))
   const seq = useRef(0)
   const ctrl = useRef<AbortController | null>(null)
 
@@ -29,7 +30,7 @@ export function usePreview(def: GameDefinition | null, seed: number, players: nu
       const c = new AbortController()
       ctrl.current = c
       setState(s => ({ ...s, loading: true }))
-      fetchPreview({ content: def, seed, players }, c.signal)
+      fetchPreview({ content: def, seed, players, ...variantBody(variant) }, c.signal)
         .then(out => {
           if (mine !== seq.current) return
           if (out.ok) setState({ good: out.response, loading: false, stale: false, message: null, diagnostics: out.response.diagnostics ?? [] })
@@ -42,7 +43,7 @@ export function usePreview(def: GameDefinition | null, seed: number, players: nu
     }, DEBOUNCE_MS)
     return () => window.clearTimeout(handle)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [json, seed, players, enabled])
+  }, [json, seed, players, enabled, vjson])
 
   useEffect(() => () => { ctrl.current?.abort() }, [])
   return state

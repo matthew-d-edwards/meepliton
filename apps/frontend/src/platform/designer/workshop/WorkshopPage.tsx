@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   DndContext, DragEndEvent, DragOverEvent, DragOverlay, DragStartEvent, KeyboardSensor, MeasuringStrategy, PointerSensor, TouchSensor, useSensor, useSensors,
 } from '@dnd-kit/core'
-import type { Catalog, DefinitionDetail, GameDefinition, TableSetupRequest } from '../../../engine/types'
+import type { Catalog, DefinitionDetail, GameDefinition, OptionValue, TableSetupRequest } from '../../../engine/types'
 import { ApiError, designerApi } from '../api'
 import { DesignerContext, fieldId } from '../context'
 import type { FocusRequest } from '../context'
@@ -45,6 +45,11 @@ import { usePreview } from './usePreview'
 import { TryTable } from './TryTable'
 import { findRename, isIdentifier, renameRefs } from './rename'
 import { useTry } from './useTry'
+import { VariantBar } from './VariantBar'
+import { ArrangePanel } from './ArrangePanel'
+import { CheckList } from './CheckPanel'
+import { checkEntries, findStuckGame, useStuckCheck } from './stuckCheck'
+import type { Variant } from './previewApi'
 
 interface MenuState { thing: Thing; at: { x: number; y: number }; opener: HTMLElement | null }
 interface Toast { id: number; text: string }
@@ -103,6 +108,7 @@ export default function WorkshopPage() {
   const [base, setBase] = useState<GameDefinition | null>(null)
   const [baseDetail, setBaseDetail] = useState<DefinitionDetail | null>(null)
   const [baseProblem, setBaseProblem] = useState<string | null>(null)
+  const [addOnAsk, setAddOnAsk] = useState(false)
   const [makingExpansion, setMakingExpansion] = useState(false)
   const [expansionError, setExpansionError] = useState<string | null>(null)
   const [openFold, setOpenFold] = useState<string>('basics')
@@ -329,6 +335,7 @@ export default function WorkshopPage() {
     if (entry.ui === 'uses') { setUsesFor(thing); return }
     if (entry.ui === 'delete') { requestDelete(thing); return }
     if (entry.ui === 'recipes') { setRecipes({ initial: null }); return }
+    if (entry.ui === 'addon') { setAddOnAsk(true); return }
     if (entry.run) {
       if (!commit(entry.label, entry.run)) { announce(`${entry.label}: nothing to change.`) }
     }
@@ -420,7 +427,11 @@ export default function WorkshopPage() {
       let p = focusRequest.path
       while (p) {
         const el = document.getElementById(fieldId(p))
-        if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); return }
+        if (el) {
+          // The field may sit in a closed "Advanced" section: open it so the focus lands somewhere visible.
+          for (let d = el.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true
+          el.focus(); el.scrollIntoView({ block: 'center' }); return
+        }
         const cut = Math.max(p.lastIndexOf('.'), p.lastIndexOf('['))
         if (cut <= 0) break
         p = p.slice(0, cut)
@@ -432,7 +443,17 @@ export default function WorkshopPage() {
 
   // ── Options, play, expansions (ported from the tabbed editor) ─────────────
   const options = useMemo(() => (definition ? allOptions(definition, base) : []), [definition, base])
-  const previewValues = useMemo(() => defaultValues(options), [options])
+  const [variantValues, setVariantValues] = useState<Record<string, OptionValue>>({})
+  const [addOns, setAddOns] = useState<string[]>([])
+  const previewValues = useMemo(() => {
+    const out = defaultValues(options)
+    for (const o of options) if (o.id in variantValues) out[o.id] = variantValues[o.id]
+    return out
+  }, [options, variantValues])
+  // Add-ons that can be switched on for a base game. An add-on being edited is always on, and the server merges it with its base.
+  const switchable = useMemo(() => (definition?.extends ? [] : editor.expansions), [definition?.extends, editor.expansions])
+  const tickedAddOns = useMemo(() => addOns.filter(a => switchable.some(e => e.id === a && e.isValid)), [addOns, switchable])
+  const variant: Variant = useMemo(() => ({ options: options.length > 0 ? previewValues : {}, expansions: tickedAddOns }), [options, previewValues, tickedAddOns])
   const playTarget = definition?.extends ?? id
   const setupExpansions = useMemo(() => {
     if (!definition) return []
@@ -487,10 +508,62 @@ export default function WorkshopPage() {
 
   // ── The live table ────────────────────────────────────────────────────────
   const seatsWanted = definition ? Math.max(1, Math.min(definition.meta.maxPlayers, Math.max(definition.meta.minPlayers, 2))) : 2
-  const preview = usePreview(definition, seed, seatsWanted, editor.loadState === 'ready')
+  const preview = usePreview(definition, seed, seatsWanted, editor.loadState === 'ready', variant)
   const seats = preview.good?.players ?? seatsWanted
   const [tryIt, setTryIt] = useState(false)
-  const trying = useTry(definition, tryIt, seatsWanted)
+  const [arranging, setArranging] = useState(false)
+  const arrangeUpdate = useCallback((fn: (d: GameDefinition) => GameDefinition, label = 'Arranged the table'): void => {
+    const cur = defRef.current
+    if (!cur) return
+    const next = fn(cur)
+    if (next !== cur) applyDef(next, label, `arrange:${label}`)
+  }, [applyDef])
+  const [tryPlayers, setTryPlayers] = useState<number | null>(null)
+  const tryCount = Math.max(1, Math.min(definition?.meta.maxPlayers ?? 2, tryPlayers ?? seatsWanted))
+  const trying = useTry(definition, tryIt, tryCount, variant)
+
+  // Can this game get stuck? Checked once edits settle; shown with the other problems.
+  const check = useStuckCheck(definition, variant, editor.loadState === 'ready' && !readOnly && errorCount === 0)
+  const entries = useMemo(() => checkEntries(check), [check])
+  const [finding, setFinding] = useState(false)
+  const [findMessage, setFindMessage] = useState<string | null>(null)
+  const findCtl = useRef<AbortController | null>(null)
+  const problemTotal = diagnostics.length + entries.length
+  const stuckSeen = useRef(false)
+  useEffect(() => {
+    const stuck = entries.some(e => e.kind === 'stuck')
+    if (stuck && !stuckSeen.current) announce('The check found that this game can get stuck. See Problems.')
+    stuckSeen.current = stuck
+  }, [entries, announce])
+  async function showMeOne(players: number): Promise<void> {
+    const d = defRef.current
+    if (!d) return
+    findCtl.current?.abort()
+    const c = new AbortController()
+    findCtl.current = c
+    setFinding(true); setFindMessage(null)
+    try {
+      const found = await findStuckGame(d, players, variant, c.signal)
+      if (!found) { setFindMessage('No stuck game turned up this time. Try again: it can take a few goes.'); return }
+      setTryPlayers(found.players)
+      trying.load(found.seed, found.moves)
+      setProblemsOpen(false)
+      setTryIt(true)
+      window.setTimeout(() => document.getElementById('dz-table-h')?.focus(), 150)
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) setFindMessage('Could not look for a stuck game just now.')
+    } finally { setFinding(false) }
+  }
+  useEffect(() => () => findCtl.current?.abort(), [])
+  // Changing the settings while trying the game starts the try again: the moves made so far may not be possible any more.
+  const variantKey = JSON.stringify(variant)
+  const lastVariant = useRef(variantKey)
+  useEffect(() => {
+    if (lastVariant.current === variantKey) return
+    lastVariant.current = variantKey
+    if (tryIt) trying.startAgain()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [variantKey])
 
   // ── Drag and drop ─────────────────────────────────────────────────────────
   const sensors = useSensors(
@@ -638,6 +711,7 @@ export default function WorkshopPage() {
     { id: 'value', label: 'Add a value', run: () => commit('Add value', d => C.addValue(d)) },
     { id: 'stage', label: 'Add a stage', run: () => commit('Add stage', d => C.addStage(d)) },
     { id: 'action', label: 'Add something players can do', run: () => commit('Add action', d => C.addAction(d, stageHint)) },
+    { id: 'arrange', label: 'Arrange the table', run: () => { setTryIt(false); setArranging(true) } },
     { id: 'recipe', label: 'Add a ready-made pattern (recipe)', run: () => setRecipes({ initial: null }) },
     { id: 'undo', label: 'Undo', hint: 'Ctrl+Z', run: undo },
     { id: 'redo', label: 'Redo', hint: 'Ctrl+Shift+Z', run: redo },
@@ -653,7 +727,7 @@ export default function WorkshopPage() {
   const gameSections = (
     <>
       <Fold key={`b${openFold}`} title="The basics" defaultOpen={openFold === 'basics'}><BasicsTab def={definition} update={update} /></Fold>
-      <Fold key={`o${openFold}`} title="Options, variants and expansions" defaultOpen={openFold === 'options' || selected.kind === 'option'}>
+      <Fold key={`o${openFold}${selected.kind === 'option' ? selected.id : ''}`} title="Options, variants and add-ons" defaultOpen={openFold === 'options' || selected.kind === 'option'}>
         <OptionsTab def={definition} update={update} expansions={editor.expansions} canMakeExpansion={canMakeExpansion}
           makingExpansion={makingExpansion} onMakeExpansion={() => void makeExpansion()} expansionError={expansionError} />
       </Fold>
@@ -753,12 +827,14 @@ export default function WorkshopPage() {
                 </button>
                 <div className="dz-popwrap">
                   <button type="button" ref={problemsBtn} className="btn btn-secondary btn-sm dz-tap" aria-expanded={problemsOpen} aria-controls="dz-problems-pop" onClick={() => setProblemsOpen(o => !o)}>
-                    <span aria-hidden="true">{errorCount > 0 ? '\u25B2' : diagnostics.length > 0 ? '\u25B3' : '\u2713'} </span>
-                    {diagnostics.length === 0 ? 'No problems' : `${diagnostics.length} problem${diagnostics.length === 1 ? '' : 's'}`}
+                    <span aria-hidden="true">{errorCount > 0 || entries.some(e => e.kind !== 'limit') ? '\u25B2' : problemTotal > 0 ? '\u25B3' : check.state === 'waiting' || check.state === 'running' ? '\u21BB' : '\u2713'} </span>
+                    {problemTotal > 0 ? `${problemTotal} problem${problemTotal === 1 ? '' : 's'}` : check.state === 'waiting' || check.state === 'running' ? 'Checking\u2026' : 'No problems'}
                   </button>
                   {problemsOpen && (
                     <div className="dz-pop dz-pop-wide" id="dz-problems-pop" role="dialog" aria-label="Problems" onKeyDown={e => { if (e.key === 'Escape') setProblemsOpen(false) }}>
-                      {diagnostics.length === 0 ? <p className="dz-hint">Nothing to fix.</p> : <ProblemsList items={diagnostics} onJump={jumpToProblem} />}
+                      {diagnostics.length > 0 && <ProblemsList items={diagnostics} onJump={jumpToProblem} />}
+                      <CheckList check={check} entries={entries} finding={finding} findMessage={findMessage} onShowOne={n => void showMeOne(n)} onStop={() => findCtl.current?.abort()} />
+                      {diagnostics.length === 0 && entries.length === 0 && check.state === 'idle' && <p className="dz-hint">Nothing to fix.</p>}
                     </div>
                   )}
                 </div>
@@ -791,10 +867,22 @@ export default function WorkshopPage() {
                 </div>
               )}
               <main className="dz-centre" id="dz-main">
-                {tryIt
-                  ? <TryTable t={trying} seats={trying.response?.players ?? seatsWanted} onLeave={() => setTryIt(false)} />
+                <VariantBar options={options} values={previewValues} onChange={(oid, v) => setVariantValues(x => ({ ...x, [oid]: v }))}
+                  expansions={switchable} ticked={tickedAddOns} onToggleExpansion={a => setAddOns(l => (l.includes(a) ? l.filter(x => x !== a) : [...l, a]))}
+                  note={definition.extends ? `This add-on is always switched on. The table shows it together with ${base?.meta.name ?? 'its base game'}.` : undefined} />
+                {entries.some(e => e.kind === 'stuck') && !tryIt && (
+                  <div className="dz-stale dz-stuckbanner">
+                    <span aria-hidden="true">{'\u2716'} </span><strong>This game can get stuck.</strong> {entries.filter(e => e.kind === 'stuck').map(e => e.text).join(' ')}{' '}
+                    <button type="button" className="dz-link-btn" disabled={finding} onClick={() => void showMeOne(entries.find(e => e.kind === 'stuck')?.players ?? seatsWanted)}>{finding ? 'Looking\u2026' : 'Show me one'}</button>
+                  </div>
+                )}
+                {arranging && !tryIt
+                  ? <ArrangePanel def={definition} update={arrangeUpdate} readOnly={readOnly} onDone={() => { setArranging(false); window.setTimeout(() => document.getElementById('dz-arrange-btn')?.focus(), 80) }} />
+                  : tryIt
+                  ? <TryTable def={definition} t={trying} seats={trying.response?.players ?? tryCount} onLeave={() => setTryIt(false)}
+                      players={tryCount} playerRange={[definition.meta.minPlayers, definition.meta.maxPlayers]} onPlayers={n => { setTryPlayers(n); trying.startAgain() }} />
                   : <TableCanvas preview={preview} seat={seat} seats={seats} setSeat={setSeat} onReshuffle={() => setSeed(s => s + 1)}
-                      onFiles={(files, t) => void handleFiles(files, t)} onShowProblems={() => setProblemsOpen(true)} problemCount={diagnostics.length} onTry={() => { trying.startAgain(); setTryIt(true) }} />}
+                      onFiles={(files, t) => void handleFiles(files, t)} onShowProblems={() => setProblemsOpen(true)} problemCount={diagnostics.length} onTry={() => { trying.startAgain(); setTryIt(true) }} onArrange={() => { setArranging(true); window.setTimeout(() => document.getElementById('dz-table-h')?.focus(), 50) }} />}
                 <FlowStrip />
               </main>
               {wide ? inspector : (
@@ -917,6 +1005,19 @@ export default function WorkshopPage() {
                 lockedExpansions={definition.extends ? [id] : []}
                 intro={definition.extends ? `${definition.meta.name} is an expansion, so it is played together with ${base?.meta.name ?? 'its base game'}.` : undefined}
                 busy={playing} error={playError} onStart={s => void play(s)} onCancel={() => setSetupOpen(false)} />
+            )}
+            {addOnAsk && (
+              <Dialog title={`Make an add-on for ${definition.meta.name || 'this game'}`} onClose={() => setAddOnAsk(false)} initialFocusSelector="[data-initial]">
+                <p>An add-on is a new game that is played together with this one. It can add pieces, places, rules and options, replace parts of this game, or take parts out. This game is not changed.</p>
+                <p className="dz-hint">You will be taken to the add-on. The things from this game show greyed out there, and you can only change what the add-on adds.</p>
+                {expansionError && <p className="dz-diag dz-diag-error" role="alert"><span aria-hidden="true">{'\u2716'} </span>Error: {expansionError}</p>}
+                <div className="dz-actions">
+                  <button type="button" className="btn btn-secondary dz-tap" onClick={() => setAddOnAsk(false)}>Cancel</button>
+                  <button type="button" data-initial className="btn btn-primary dz-tap" disabled={makingExpansion} aria-busy={makingExpansion} onClick={() => void makeExpansion().then(() => setAddOnAsk(false))}>
+                    {makingExpansion ? 'Making the add-on\u2026' : 'Make the add-on'}
+                  </button>
+                </div>
+              </Dialog>
             )}
             {leaveTarget && (
               <Dialog title="Leave without saving?" onClose={() => setLeaveTarget(null)} initialFocusSelector="[data-initial]">

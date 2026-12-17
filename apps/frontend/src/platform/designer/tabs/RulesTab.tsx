@@ -402,6 +402,7 @@ export function FunctionFields({ def, index: i, update }: ItemProps) {
           {x => <ChipInput id={x.id} label="Inputs" values={f.params} readOnly={x.readOnly} describedBy={x.describedBy} placeholder="Type a name and press Enter" onChange={v => upd({ ...f, params: v })} />}
         </Field>
         <ExprSlot path={`${p}.body`} label="Result" value={f.body} params={f.params} onChange={v => upd({ ...f, body: v ?? '' })} />
+        <WhenControl path={`${p}.when`} noun="calculation" when={f.when} onChange={v => { const n = { ...f }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
     </>
   )
 }

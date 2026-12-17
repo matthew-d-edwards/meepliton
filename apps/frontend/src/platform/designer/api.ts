@@ -99,16 +99,18 @@ export const designerApi = {
    * create a blank game, then save it with `extends` set and empty sections.
    */
   makeExpansion: async (base: { id: string; name: string; minPlayers: number; maxPlayers: number }): Promise<{ id: string }> => {
-    const name = `${base.name} expansion`
+    const name = `${base.name} add-on`
     const { id } = await request<{ id: string }>('POST', '/definitions', { name })
     const created = await request<DefinitionDetail>('GET', `/definitions/${encodeURIComponent(id)}`)
     const content: GameDefinition = {
       ...created.content,
-      meta: { ...created.content.meta, name, minPlayers: base.minPlayers, maxPlayers: base.maxPlayers },
+      meta: { ...created.content.meta, name, description: `An add-on for ${base.name}.`, minPlayers: base.minPlayers, maxPlayers: base.maxPlayers },
       extends: base.id,
       components: [], zones: [], vars: [], phases: [], actions: [],
     }
-    delete content.setup
+    // Nothing from the blank starter may remain: an add-on's `view`, `style`, `result` and `setup` are laid over the base game's.
+    delete content.setup; delete content.view; delete content.result; delete content.style; delete content.options; delete content.table
+    content.rules = []; content.boards = []; content.functions = []; content.procedures = []; content.assets = []
     await request<SaveResult>('PUT', `/definitions/${encodeURIComponent(id)}`, { content, revision: created.revision })
     return { id }
   },

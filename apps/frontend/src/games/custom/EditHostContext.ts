@@ -9,6 +9,8 @@ export type EditKind = 'place' | 'board' | 'space' | 'piece'
  */
 export interface EditHost {
   attrs: (kind: EditKind, id: string) => Record<string, string | number | undefined> | undefined
+  /** True in "Try it": the table is played for real inside the Workshop, so announcements and focus work as in play, but the lobby links are not shown. */
+  playing?: boolean
 }
 
 export const EditHostContext = createContext<EditHost | null>(null)

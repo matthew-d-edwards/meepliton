@@ -17,7 +17,9 @@ export function rankScores(scores: Record<string, number>): { id: string; score:
 
 export function GameOverPanel({ winners, scores, nameOf }: Props) {
   const ref = useRef<HTMLHeadingElement>(null)
-  const editing = useEditHost() !== null
+  const host = useEditHost()
+  const inWorkshop = host !== null
+  const editing = inWorkshop && !host.playing
   // In the designer's preview the table refreshes while someone edits: do not pull focus out of the editor.
   useEffect(() => { if (!editing) ref.current?.focus() }, [editing])
   const ranked = scores ? rankScores(scores) : null
@@ -46,10 +48,12 @@ export function GameOverPanel({ winners, scores, nameOf }: Props) {
           ))}
         </ol>
       )}
-      <p className={styles.winners}>
-        <Link to="/lobby" className="btn btn-primary">Back to lobby</Link>{' '}
-        <Link to="/leaderboard" className="btn btn-secondary">Leaderboard</Link>
-      </p>
+      {!inWorkshop && (
+        <p className={styles.winners}>
+          <Link to="/lobby" className="btn btn-primary">Back to lobby</Link>{' '}
+          <Link to="/leaderboard" className="btn btn-secondary">Leaderboard</Link>
+        </p>
+      )}
     </div>
   )
 }

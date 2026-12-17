@@ -1,14 +1,19 @@
 // Try it: the real table, played by the designer from every seat.
 import { useMemo } from 'react'
 import CustomGame from '../../../games/custom/components/CustomGame'
-import type { CustomView } from '../../../engine/types'
+import type { CustomView, GameDefinition } from '../../../engine/types'
+import { withArrangement } from './arrangeModel'
+import { EditHost, EditHostContext } from '../../../games/custom/EditHostContext'
 import { seatPlayerId } from './previewApi'
 import type { TryState } from './useTry'
 
+const TRY_HOST: EditHost = { attrs: () => undefined, playing: true }
 const text = (x: unknown): string => (typeof x === 'string' ? x : JSON.stringify(x))
 
-export function TryTable({ t, seats, onLeave }: { t: TryState; seats: number; onLeave: () => void }) {
-  const view: CustomView | null = useMemo(() => t.response?.views[String(t.seat)] ?? t.response?.views['0'] ?? null, [t.response, t.seat])
+interface TryProps { def: GameDefinition; t: TryState; seats: number; onLeave: () => void; players: number; playerRange: [number, number]; onPlayers: (n: number) => void }
+
+export function TryTable({ def, t, seats, onLeave, players, playerRange, onPlayers }: TryProps) {
+  const view: CustomView | null = useMemo(() => { const v = t.response?.views[String(t.seat)] ?? t.response?.views['0'] ?? null; return v ? withArrangement(def, v) : null }, [t.response, t.seat, def])
   const rejection = useMemo(() => (t.refusal ? { id: t.refusal.id, reason: t.refusal.reason } : null), [t.refusal])
   const winners = view?.result?.winners.map(id => view.players.find(p => p.id === id)?.name ?? id) ?? []
   const trace = t.response?.trace ?? []
@@ -16,8 +21,16 @@ export function TryTable({ t, seats, onLeave }: { t: TryState; seats: number; on
   return (
     <section className="dz-table dz-try" aria-labelledby="dz-table-h">
       <div className="dz-table-bar">
-        <h2 id="dz-table-h" className="dz-region-title">Try it</h2>
+        <h2 id="dz-table-h" className="dz-region-title" tabIndex={-1}>Try it</h2>
         <button type="button" className="btn btn-primary btn-sm dz-tap" onClick={onLeave}>Stop trying it</button>
+        {playerRange[1] > playerRange[0] && (
+          <label className="dz-variant-field">
+            <span>Players</span>
+            <select value={players} onChange={e => onPlayers(Number(e.target.value))}>
+              {Array.from({ length: playerRange[1] - playerRange[0] + 1 }, (_, i) => playerRange[0] + i).map(n => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+        )}
         <div role="group" aria-label="Play as which seat" className="dz-seats">
           {Array.from({ length: seats }, (_, i) => (
             <button key={i} type="button" className={`btn btn-secondary btn-sm dz-tap${i === t.seat ? ' dz-on' : ''}`} aria-pressed={i === t.seat} onClick={() => t.setSeat(i)}>Seat {i + 1}</button>
@@ -41,7 +54,9 @@ export function TryTable({ t, seats, onLeave }: { t: TryState; seats: number; on
       )}
       <div className="dz-table-box dz-try-box">
         {view ? (
-          <CustomGame state={view} players={[]} myPlayerId={seatPlayerId(Math.min(t.seat, Math.max(0, (t.response?.players ?? 1) - 1)))} roomId="workshop-try" dispatch={t.play} rejection={rejection} />
+          <EditHostContext.Provider value={TRY_HOST}>
+            <CustomGame state={view} players={[]} myPlayerId={seatPlayerId(Math.min(t.seat, Math.max(0, (t.response?.players ?? 1) - 1)))} roomId="workshop-try" dispatch={t.play} rejection={rejection} />
+          </EditHostContext.Provider>
         ) : <p className="dz-table-empty" role="status" aria-busy="true">Setting out the table{'\u2026'}</p>}
       </div>
       {(trace.length > 0 || explain.length > 0) && (

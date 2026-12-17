@@ -1,0 +1,126 @@
+// "Can this game get stuck?": a small simulation after a change settles, and a way to find one stuck game to look at.
+import { useEffect, useRef, useState } from 'react'
+import type { GameDefinition, SimulationReport } from '../../../engine/types'
+import { Variant, fetchPreview, variantBody } from './previewApi'
+import { fetchSimulate } from './simulateApi'
+import type { PlayedMove } from './useTry'
+
+export const CHECK_GAMES = 30
+const SETTLE_MS = 2500
+
+export interface CheckRun { players: number; report: SimulationReport }
+export interface StuckCheck {
+  state: 'idle' | 'waiting' | 'running' | 'done' | 'skipped' | 'unavailable'
+  runs: CheckRun[]
+}
+
+export interface CheckEntry {
+  id: string
+  kind: 'stuck' | 'limit' | 'rule'
+  text: string
+  /** Seat count to replay with when the entry is about stuck games. */
+  players: number
+}
+
+/** The plain-words entries for the Problems area. An empty list means every test game finished or ended normally. */
+export function checkEntries(check: StuckCheck): CheckEntry[] {
+  const out: CheckEntry[] = []
+  const several = new Set(check.runs.map(r => r.players)).size > 1
+  for (const { players, report } of check.runs) {
+    const who = several ? ` with ${players} players` : ''
+    const messages = report.ruleErrors ?? []
+    const ranOnly = messages.length > 0 && messages.every(m => /did not finish within/i.test(m))
+    const stuck = ranOnly ? 0 : report.deadEnds
+    const limit = report.limitHits + (ranOnly ? report.deadEnds : 0)
+    if (stuck > 0) out.push({ id: `stuck-${players}`, kind: 'stuck', players, text: `${stuck} of ${report.games} test games${who} got stuck \u2014 nobody could move.` })
+    if (limit > 0) out.push({ id: `limit-${players}`, kind: 'limit', players, text: `${limit} of ${report.games} test games${who} hit a limit and never finished. They may go on for ever.` })
+    const seen = new Set<string>()
+    for (const m of messages) {
+      if (/^dead end/i.test(m) || /did not finish within/i.test(m) || seen.has(m)) continue
+      seen.add(m)
+      out.push({ id: `rule-${players}-${out.length}`, kind: 'rule', players, text: `A rule failed${who}: ${m}` })
+    }
+  }
+  return out
+}
+
+/** Runs the check once the game has stopped changing, never on every keystroke, and drops an answer that is out of date. */
+export function useStuckCheck(def: GameDefinition | null, variant: Variant, enabled: boolean): StuckCheck {
+  const [check, setCheck] = useState<StuckCheck>({ state: 'idle', runs: [] })
+  const json = def ? JSON.stringify(def) : ''
+  const vjson = JSON.stringify(variant)
+  const ctrl = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    ctrl.current?.abort()
+    if (!def || !enabled) { setCheck({ state: 'idle', runs: [] }); return undefined }
+    setCheck(c => ({ state: 'waiting', runs: c.runs }))
+    const c = new AbortController()
+    ctrl.current = c
+    const handle = window.setTimeout(async () => {
+      try {
+        setCheck(x => ({ state: 'running', runs: x.runs }))
+        const counts = [...new Set([def.meta.minPlayers, def.meta.maxPlayers])].filter(n => n >= 1)
+        const runs: CheckRun[] = []
+        for (const n of counts) {
+          const out = await fetchSimulate(def, n, CHECK_GAMES, variant, c.signal)
+          if (!out.ok) {
+            // A game with problems cannot be simulated yet: say nothing here, the problems list already has the reasons.
+            setCheck({ state: out.status === 400 ? 'skipped' : 'unavailable', runs: [] })
+            return
+          }
+          runs.push({ players: n, report: out.report })
+        }
+        setCheck({ state: 'done', runs })
+      } catch (e) {
+        if (e instanceof DOMException && e.name === 'AbortError') return
+        setCheck({ state: 'unavailable', runs: [] })
+      }
+    }, SETTLE_MS)
+    return () => { window.clearTimeout(handle); c.abort() }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [json, vjson, enabled])
+
+  return check
+}
+
+// ── Show me one ──────────────────────────────────────────────────────────────
+// The simulator only reports counts, so there is nothing to replay from its answer. Instead this plays random legal moves
+// through the same preview the table uses, with different shuffles, until the table has nobody who can move.
+
+export interface StuckGame { seed: number; players: number; moves: PlayedMove[] }
+
+const MAX_SHUFFLES = 10
+const MAX_MOVES = 160
+const MAX_REQUESTS = 600
+
+export async function findStuckGame(
+  def: GameDefinition, players: number, variant: Variant, signal: AbortSignal, onProgress?: (shuffle: number) => void,
+): Promise<StuckGame | null> {
+  let requests = 0
+  for (let seed = 1; seed <= MAX_SHUFFLES; seed++) {
+    onProgress?.(seed)
+    const moves: PlayedMove[] = []
+    for (let step = 0; step < MAX_MOVES; step++) {
+      if (requests++ > MAX_REQUESTS) return null
+      const out = await fetchPreview({ content: def, seed, players, actions: moves, ...variantBody(variant) }, signal)
+      if (!out.ok) return null
+      const r = out.response
+      if (r.rejection || r.over) break
+      const seats = Object.keys(r.views).map(Number).sort((a, b) => a - b)
+      const options: { seat: number; type: string; params: Record<string, unknown> }[] = []
+      let anyLegal = false
+      for (const s of seats) {
+        const v = r.views[String(s)]
+        if (v.legalActions.length > 0) anyLegal = true
+        if (!v.activePlayerIds.includes(`seat-${s}`)) continue
+        for (const a of v.legalActions) if (!a.inputs || a.inputs.length === 0) options.push({ seat: s, type: a.type, params: a.params as Record<string, unknown> })
+      }
+      if (!anyLegal) return { seed, players, moves }
+      if (options.length === 0) break
+      const pick = options[Math.floor(Math.random() * options.length)]
+      moves.push({ seat: pick.seat, action: { type: pick.type, ...(Object.keys(pick.params).length > 0 ? { params: pick.params } : {}) } })
+    }
+  }
+  return null
+}

@@ -4,7 +4,8 @@ import * as C from './commands'
 import type { DragData, DropData, PresetKind } from './dnd'
 import { menuTriggerProps, useWorkshop } from './ctx'
 import { KindIcon } from './icons'
-import { SECTIONS, Thing, ThingRow, listThings, sameThing, thingKey } from './model'
+import { useDesigner } from '../context'
+import { KIND_WORD, SECTIONS, Thing, ThingRow, listThings, sameThing, thingKey } from './model'
 
 export function ProblemBadge({ count, severity = 'error' }: { count: number; severity?: 'error' | 'warning' }) {
   if (count === 0) return null
@@ -78,6 +79,43 @@ export function AddPalette() {
 
 // ── Outline ──────────────────────────────────────────────────────────────────
 
+/** Parts of the base game, shown in an add-on: read only, with plain buttons to replace or take them out. */
+function BaseRows({ s }: { s: (typeof SECTIONS)[number] }) {
+  const ws = useWorkshop()
+  const { base } = useDesigner()
+  if (!ws.def.extends || !base || s.kind === 'option') return null
+  const baseRows = ((base as unknown as Record<string, { id: string; label?: string }[] | undefined>)[s.root] ?? []).filter(r => r.id)
+  if (baseRows.length === 0) return null
+  const own = new Set((((ws.def as unknown as Record<string, { id: string }[] | undefined>)[s.root]) ?? []).map(r => r.id))
+  const removed = new Set(ws.def.remove ?? [])
+  const noun = KIND_WORD[s.kind]
+  return (
+    <>
+      {baseRows.filter(r => !own.has(r.id)).map(r => {
+        const gone = removed.has(`${s.root}/${r.id}`)
+        const name = r.label || r.id
+        return (
+          <li key={`base:${r.id}`} role="none" className="dz-row dz-row-base" data-dz-base={`${s.root}/${r.id}`}>
+            <span className="dz-row-main">
+              <KindIcon kind={s.kind} />
+              <span className="dz-row-name">{name}</span>
+              <span className="dz-row-summary">{gone ? 'Base game, taken out here' : 'Base game, read only'}</span>
+            </span>
+            {!ws.readOnly && (gone
+              ? <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => ws.commit('Keep again', d => C.bringBackBasePart(d, s.root, r.id, noun))}>Keep it<span className="sr-only"> {name}</span></button>
+              : (
+                <>
+                  <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => ws.commit('Replace in add-on', d => C.replaceBasePart(d, base, s.root, r.id, noun))}>Replace in this add-on<span className="sr-only">: {name}</span></button>
+                  <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => ws.commit('Remove in add-on', d => C.removeBasePart(d, s.root, r.id, noun))}>Remove in this add-on<span className="sr-only">: {name}</span></button>
+                </>
+              ))}
+          </li>
+        )
+      })}
+    </>
+  )
+}
+
 function OutlineRow({ row, active, setActive, onNav }: { row: ThingRow; active: boolean; setActive: () => void; onNav: (e: KeyboardEvent<HTMLButtonElement>) => void }) {
   const ws = useWorkshop()
   const t = row.thing
@@ -90,6 +128,9 @@ function OutlineRow({ row, active, setActive, onNav }: { row: ThingRow; active: 
   const over = drop.isOver && ws.dragging !== null
   const trigger = menuTriggerProps(ws, t)
   const [fileOver, setFileOver] = useState(false)
+  const { base } = useDesigner()
+  const sec = SECTIONS.find(x => x.kind === t.kind)
+  const replaces = !!(ws.def.extends && base && sec && ((base as unknown as Record<string, { id: string }[] | undefined>)[sec.root] ?? []).some(b => b.id === t.id))
   return (
     <li
       ref={drop.setNodeRef}
@@ -111,7 +152,7 @@ function OutlineRow({ row, active, setActive, onNav }: { row: ThingRow; active: 
         onKeyDown={e => { onNav(e); if (!e.defaultPrevented) trigger.onKeyDown(e) }}>
         <KindIcon kind={t.kind} />
         <span className="dz-row-name">{row.name}</span>
-        <span className="dz-row-summary">{row.summary}</span>
+        <span className="dz-row-summary">{row.summary}{replaces ? ' \u00b7 replaces the base game\u2019s' : ''}</span>
         {selected && <span className="dz-selected-tag">Selected</span>}
         <ProblemBadge count={errors} />
         <ProblemBadge count={warnings} severity="warning" />
@@ -126,6 +167,7 @@ function OutlineRow({ row, active, setActive, onNav }: { row: ThingRow; active: 
 
 export function Outline() {
   const ws = useWorkshop()
+  const designer = useDesigner()
   const [query, setQuery] = useState('')
   const [activeKey, setActiveKey] = useState<string | null>(null)
   const listRef = useRef<HTMLUListElement>(null)
@@ -147,7 +189,8 @@ export function Outline() {
     if (to >= 0) { e.preventDefault(); keys[to].focus() }
   }
 
-  const groups = SECTIONS.map(s => ({ s, items: shown.filter(r => r.group === s.group) })).filter(g => g.items.length > 0 || (!q && ['Pieces', 'Places', 'Values', 'Stages', 'Actions', 'Rules'].includes(g.s.group)))
+  const baseHas = (root: string): boolean => !!(ws.def.extends && designer.base && (((designer.base as unknown as Record<string, unknown[] | undefined>)[root] ?? []).length > 0))
+  const groups = SECTIONS.map(s => ({ s, items: shown.filter(r => r.group === s.group) })).filter(g => g.items.length > 0 || (!q && g.s.kind !== 'option' && baseHas(g.s.root)) || (!q && ['Pieces', 'Places', 'Values', 'Stages', 'Actions', 'Rules'].includes(g.s.group)))
   return (
     <div className={`dz-outline${root.isOver && ws.dragging ? ' dz-drop-over' : ''}`} ref={root.setNodeRef}>
       <div className="dz-field dz-search">
@@ -165,7 +208,8 @@ export function Outline() {
             <h3 className="dz-rail-group">{s.group} <span className="dz-count-chip">{items.length}</span></h3>
             <ul role="group">
               {items.map(r => <OutlineRow key={thingKey(r.thing)} row={r} active={thingKey(r.thing) === activeResolved} setActive={() => setActiveKey(thingKey(r.thing))} onNav={nav} />)}
-              {items.length === 0 && <li role="none" className="dz-hint dz-empty-row">None yet. Add one from the Add list.</li>}
+              {!q && <BaseRows s={s} />}
+              {items.length === 0 && !(ws.def.extends && !q) && <li role="none" className="dz-hint dz-empty-row">None yet. Add one from the Add list.</li>}
             </ul>
           </li>
         ))}

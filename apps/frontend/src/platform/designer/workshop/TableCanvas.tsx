@@ -8,6 +8,7 @@ import { menuTriggerProps, useWorkshop } from './ctx'
 import { Thing, ThingKind, nameOf, pieceTypeOfCard, sameThing, thingKey } from './model'
 import { seatPlayerId } from './previewApi'
 import type { PreviewState } from './usePreview'
+import { withArrangement } from './arrangeModel'
 
 const NOOP = (): void => undefined
 const KINDS: ThingKind[] = ['place', 'board', 'space', 'piece', 'game', 'value', 'stage', 'action', 'rule', 'routine', 'calc', 'option']
@@ -73,16 +74,17 @@ interface Props {
   onShowProblems: () => void
   problemCount: number
   onTry: () => void
+  onArrange: () => void
 }
 
-export function TableCanvas({ preview, seat, seats, setSeat, onReshuffle, onFiles, onShowProblems, problemCount, onTry }: Props) {
+export function TableCanvas({ preview, seat, seats, setSeat, onReshuffle, onFiles, onShowProblems, problemCount, onTry, onArrange }: Props) {
   const ws = useWorkshop()
   const boxRef = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState<HTMLDivElement | null>(null)
   const [fileOver, setFileOver] = useState<Thing | 'table' | null>(null)
   const players = preview.good?.players ?? 2
   const raw = preview.good?.views[String(seat)] ?? preview.good?.views['0'] ?? null
-  const view: CustomView | null = useMemo(() => (raw ? { ...raw, legalActions: [], activePlayerIds: [] } : null), [raw])
+  const view: CustomView | null = useMemo(() => (raw ? withArrangement(ws.def, { ...raw, legalActions: [], activePlayerIds: [] }) : null), [raw, ws.def])
 
   const host: EditHost = useMemo(() => ({
     attrs: (kind: EditKind, id: string) => {
@@ -147,6 +149,7 @@ export function TableCanvas({ preview, seat, seats, setSeat, onReshuffle, onFile
           </div>
         )}
         <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={onReshuffle}>Shuffle again</button>
+        <button type="button" id="dz-arrange-btn" className="btn btn-secondary btn-sm dz-tap" disabled={ws.readOnly} onClick={onArrange}>Arrange</button>
         <button type="button" className="btn btn-primary btn-sm dz-tap" onClick={onTry}>Try it</button>
         {preview.loading && <span className="dz-loading-chip" role="status">Updating{'\u2026'}</span>}
       </div>

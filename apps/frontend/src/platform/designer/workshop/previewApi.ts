@@ -1,5 +1,5 @@
 // The preview endpoint (POST /api/designer/preview). The whole wire shape lives in this one file.
-import type { CustomView, Diagnostic, GameDefinition } from '../../../engine/types'
+import type { CustomView, Diagnostic, GameDefinition, OptionValue } from '../../../engine/types'
 import { ApiError } from '../api'
 
 export interface PreviewRequest {
@@ -8,6 +8,21 @@ export interface PreviewRequest {
   seed?: number | string
   actions?: { seat: number; action: { type: string; params?: Record<string, unknown> } }[]
   viewSeat?: number
+  /** Section 16: the variant to look at. Preview and simulate take the same two fields as "play". */
+  options?: Record<string, OptionValue>
+  expansions?: string[]
+}
+
+/** The variant being looked at: option values and the add-ons ticked. */
+export interface Variant { options: Record<string, OptionValue>; expansions: string[] }
+
+/** Only the fields that carry something, so a game without options sends exactly what it always did. */
+export function variantBody(v: Variant | undefined): Pick<PreviewRequest, 'options' | 'expansions'> {
+  if (!v) return {}
+  return {
+    ...(Object.keys(v.options).length > 0 ? { options: v.options } : {}),
+    ...(v.expansions.length > 0 ? { expansions: v.expansions } : {}),
+  }
 }
 
 export interface PreviewResponse {

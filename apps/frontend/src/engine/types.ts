@@ -74,6 +74,16 @@ export interface GameDefinition {
   extends?: string
   /** Section 16.3 (expansions only): base elements taken out, written `section/id`. */
   remove?: string[]
+  /** Section 18: where things go on screen. Absent = the automatic layout. */
+  table?: TableDef
+}
+
+/** Section 18.2, as written in a definition (the projection is `TableView`). */
+export interface TableDef {
+  areas?: { show: string; col: number; row: number; w?: number; h?: number }[]
+  phone?: string[]
+  playerPanel?: string[]
+  group?: { id: string; label: string; show: string[]; tabs?: boolean }[]
 }
 
 // ── Options, variants and expansions (sections 15.4, 16) ─────────────────────
@@ -127,6 +137,8 @@ export interface PieceRuleDef {
   timer?: string
   if?: Expr
   do: Script
+  /** Section 15.5: the message when a `check` piece rule refuses an action. */
+  deny?: string
   when?: Expr
 }
 
@@ -206,6 +218,8 @@ export interface BoardDef {
   live?: boolean
   /** Section 16.2 */
   when?: Expr
+  /** Section 18.1: how it is drawn. Default `pieces`. */
+  display?: DisplayMode
   generate?: BoardGenerator
   spaces?: { id: string; label?: string; x: number; y: number; w?: number; h?: number; outline?: SpaceOutline; props?: Record<string, PropValue> }[]
   links?: { id?: string; from: string; to: string; kind?: string; oneWay?: boolean; place?: boolean; props?: Record<string, PropValue> }[]
@@ -225,6 +239,8 @@ export interface ZoneDef {
   live?: boolean
   /** Section 16.2 */
   when?: Expr
+  /** Section 18.1: how it is drawn. Default `pieces`. */
+  display?: DisplayMode
 }
 
 export interface VarDef {
@@ -236,11 +252,13 @@ export interface VarDef {
   visibility?: 'public' | 'owner' | 'hidden'
   label?: string
   show?: boolean
+  /** Section 18.1: `none` keeps the value in the game but does not draw it. */
+  display?: 'value' | 'none'
   /** Section 16.2 */
   when?: Expr
 }
 
-export interface FunctionDef { id: string; params: string[]; body: Expr }
+export interface FunctionDef { id: string; params: string[]; body: Expr; /** Section 16.2 */ when?: Expr }
 
 export interface PhaseDef {
   id: string
