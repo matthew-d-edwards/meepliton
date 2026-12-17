@@ -87,7 +87,7 @@ export function AboutStrip({ shown, all }: StripProps) {
       <p className={styles.aboutLine}>
         {shown
           ? <><strong className={styles.aboutName}>{shown.name}</strong>{' '}{shown.detail}</>
-          : <span className={styles.aboutHint}>About this piece: tap or focus a piece marked <span className={styles.infoMarkInline} aria-hidden="true">i</span> to read what it does.</span>}
+          : <span className={styles.aboutHint}>Tap or focus a piece marked <span className={styles.infoMarkInline} aria-hidden="true">i</span> for details.</span>}
       </p>
       <details className={styles.aboutAll}>
         <summary>What these do</summary>

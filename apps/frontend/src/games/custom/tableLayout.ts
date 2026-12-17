@@ -161,3 +161,82 @@ function phoneOrder(
   for (const n of derived) if (!out.includes(n)) out.push(n)
   return out
 }
+
+export interface Column {
+  col: number
+  row: number
+  w: number
+  h: number
+  /** Top to bottom. A line is one or more areas side by side (absolute columns); most lines hold one area. */
+  lines: { name: string; col: number; w: number }[][]
+}
+
+const lineOf = (c: Cell) => [{ name: c.name, col: c.col, w: c.w }]
+
+/**
+ * Cells that sit one above the other in the same columns are stacked in a single cell when a taller neighbour spans
+ * the boundary between them. Without this, grid rows stretch to fit the neighbour and leave gaps in this column;
+ * stacked, the cells pack upward and the spare room collects at the bottom of the column.
+ */
+export function stackColumns(cells: readonly Cell[]): Column[] {
+  const cols: Column[] = cells.map(c => ({ col: c.col, row: c.row, w: c.w, h: c.h, lines: [lineOf(c)] }))
+  const spansAcross = (self: Column[], boundary: number) => cols.some(d => !self.includes(d) && d.row < boundary && d.row + d.h > boundary)
+  for (let merged = true; merged;) {
+    merged = false
+    for (const a of cols) {
+      const b = cols.find(o => o !== a && o.col === a.col && o.w === a.w && o.row === a.row + a.h)
+      if (!b || !spansAcross([a, b], b.row)) continue
+      a.lines.push(...b.lines)
+      a.h += b.h
+      cols.splice(cols.indexOf(b), 1)
+      merged = true
+      break
+    }
+  }
+  return cols
+}
+
+/**
+ * When every band of the layout (the rows between full-width areas) splits into columns, each column is packed
+ * upward on its own: later areas start right after the previous one instead of waiting for the tallest neighbour.
+ * Areas side by side inside a column (small counts) stay together as one line. Rows are renumbered, one per band.
+ * Null when some band is not that regular (areas of different columns overlap in rows).
+ */
+export function packColumns(cells: readonly Cell[]): Column[] | null {
+  const sorted = [...cells].sort((p, q) => p.row - q.row || p.col - q.col)
+  const out: Column[] = []
+  let row = 1
+  let i = 0
+  while (i < sorted.length) {
+    const c = sorted[i]
+    if (c.w === COLUMNS) { out.push({ col: 1, row: row++, w: COLUMNS, h: 1, lines: [lineOf(c)] }); i++; continue }
+    const band: Cell[] = []
+    while (i < sorted.length && sorted[i].w !== COLUMNS) band.push(sorted[i++])
+    // Columns are set by the areas on the band's first row. Every other area joins the column it starts in
+    // (it may be up to two columns wider than that column: it is trimmed to fit). Anything else is too irregular.
+    const top = Math.min(...band.map(b => b.row))
+    const anchors = band.filter(b => b.row === top).sort((p, q) => p.col - q.col)
+    for (let k = 1; k < anchors.length; k++) if (anchors[k].col <= anchors[k - 1].col + anchors[k - 1].w - 1) return null
+    const segs = anchors.map(a => ({ from: a.col, to: a.col + a.w - 1, cells: [] as Cell[] }))
+    for (const b of band) {
+      const sg = segs.find(g => b.col >= g.from && b.col <= g.to)
+      if (!sg || b.col + b.w - 1 > sg.to + 2) return null
+      sg.cells.push({ ...b, w: Math.min(b.col + b.w - 1, sg.to) - b.col + 1 })
+    }
+    for (const sg of segs) {
+      const rows = [...new Set(sg.cells.map(b => b.row))].sort((p, q) => p - q)
+      const lines: Column['lines'] = []
+      let end = 0
+      for (const r of rows) {
+        const inLine = sg.cells.filter(b => b.row === r).sort((p, q) => p.col - q.col)
+        if (r < end) return null // overlaps the previous line in rows
+        // Areas of one line must not overlap in columns (the grid guarantees it) and a taller one holds the line open.
+        end = Math.max(...inLine.map(b => b.row + b.h))
+        lines.push(inLine.length === 1 ? [{ name: inLine[0].name, col: sg.from, w: sg.to - sg.from + 1 }] : inLine.map(b => ({ name: b.name, col: b.col, w: b.w })))
+      }
+      out.push({ col: sg.from, row, w: sg.to - sg.from + 1, h: 1, lines })
+    }
+    row++
+  }
+  return out
+}

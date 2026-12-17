@@ -92,6 +92,24 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
   })
   const cancelPick = () => { focusWanted.current = Date.now(); picker.cancel() }
   const about = useAboutState()
+  // The docked "About this piece" strip: reserve its height at the bottom of the page and when scrolling to focus,
+  // so it never covers the action bar or the player's own pieces.
+  const [aboutDock, setAboutDock] = useState<HTMLDivElement | null>(null)
+  useEffect(() => {
+    const stage = stageRef.current
+    const root = document.documentElement
+    if (!aboutDock || !stage) return
+    const apply = () => {
+      const h = aboutDock.offsetHeight
+      stage.style.setProperty('--about-h', `${h}px`)
+      root.style.scrollPaddingBottom = h > 0 && getComputedStyle(aboutDock).position === 'sticky' ? `${h + 8}px` : ''
+    }
+    apply()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(apply)
+    ro.observe(aboutDock)
+    return () => { ro.disconnect(); stage.style.removeProperty('--about-h'); root.style.scrollPaddingBottom = '' }
+  }, [aboutDock, about.shown])
   const aboutAll = useMemo(() => distinctDetails([
     ...view.zones.map(z => z.cards),
     ...view.boards.flatMap(b => [...b.spaces.map(s => s.cards), ...b.links.map(l => l.cards)]),
@@ -310,7 +328,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
           actions={actions}
           actionsFlow={picker.form !== null || gameOver}
         />
-        {aboutEl && <div className={styles.aboutDock}>{aboutEl}</div>}
+        {aboutEl && <div className={styles.aboutDock} ref={setAboutDock} data-active={about.shown ? 'true' : undefined}>{aboutEl}</div>}
       </div>
       </div>
       </AboutProvider>

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import type { TableView } from '../../../engine/types'
 import styles from '../layout.module.css'
-import { resolveTable } from '../tableLayout'
+import { packColumns, resolveTable, stackColumns } from '../tableLayout'
 import { GroupBlock } from './GroupBlock'
 import type { Block } from './GroupBlock'
 
@@ -102,13 +102,20 @@ export function TableLayout({ table, items, status, me, players, log, actions, a
   const followsMe = !resolved.cells.some(c => c.name === 'actions')
   return (
     <div className={styles.grid} data-layout="grid" ref={rootRef}>
-      {resolved.cells.map(c => {
+      {(packColumns(resolved.cells) ?? stackColumns(resolved.cells)).map(c => {
         const pos: CSSProperties = { gridColumn: `${c.col} / span ${c.w}`, gridRow: `${c.row} / span ${c.h}` }
-        return (
-          <div key={c.name} className={`${styles.cell} ${c.name === 'status' ? styles.cellStatus : c.name === 'players' ? styles.cellPlayers : c.name === 'me' ? styles.cellMe : ''}`} style={pos} data-area={c.name}>
-            {render(c.name, followsMe)}
+        const one = (name: string) => (
+          <div key={name} className={`${styles.member} ${name === 'status' ? styles.cellStatus : name === 'players' ? styles.cellPlayers : name === 'me' ? styles.cellMe : ''}`} data-area={name}>
+            {render(name, followsMe)}
           </div>
         )
+        // Areas side by side in one line share the column's width on a grid of their own.
+        const line = (l: { name: string; col: number; w: number }[]) => l.length === 1 && l[0].w === c.w
+          ? one(l[0].name)
+          : <div key={l.map(m => m.name).join('|')} className={styles.line} style={{ gridTemplateColumns: `repeat(${c.w}, minmax(0, 1fr))` }}>
+            {l.map(m => <div key={m.name} className={styles.lineItem} style={{ gridColumn: `${m.col - c.col + 1} / span ${m.w}` }}>{one(m.name)}</div>)}
+          </div>
+        return <div key={c.lines.flat().map(m => m.name).join('|')} className={styles.cell} style={pos} data-stack={c.lines.length > 1 ? 'true' : undefined}>{c.lines.map(line)}</div>
       })}
     </div>
   )
