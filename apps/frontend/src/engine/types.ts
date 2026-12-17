@@ -296,6 +296,8 @@ export interface BoardDef {
   when?: Expr
   /** Section 18.1: how it is drawn. Default `pieces`. */
   display?: DisplayMode
+  /** Section 21.1: changeable values of each space, declared or bare. */
+  state?: Record<string, Json>
   generate?: BoardGenerator
   spaces?: { id: string; label?: string; x: number; y: number; w?: number; h?: number; outline?: SpaceOutline; props?: Record<string, PropValue> }[]
   links?: { id?: string; from: string; to: string; kind?: string; oneWay?: boolean; place?: boolean; props?: Record<string, PropValue> }[]
@@ -317,6 +319,8 @@ export interface ZoneDef {
   when?: Expr
   /** Section 18.1: how it is drawn. Default `pieces`. */
   display?: DisplayMode
+  /** Section 21.1: changeable values of the place, declared or bare. */
+  state?: Record<string, Json>
 }
 
 export interface VarDef extends PropertyDecl {

@@ -74,6 +74,7 @@ export function AddPalette() {
       <h3 className="dz-rail-group">Values, stages and actions</h3>
       <ul className="dz-palette-list">
         <PaletteItem drag={preset('value', 'value', 'A value (like score)')} description="A number each player keeps." onAdd={() => add(d => C.addValue(d), 'Add a value')} />
+        <li className="dz-palette-item"><button type="button" className="dz-palette-btn" disabled={ws.readOnly} onClick={() => add(d => C.addValue(d, 'global', 'choice'), 'Add a value with choices')}><KindIcon kind="value" /><span className="dz-palette-text"><span className="dz-palette-name">A value with choices</span><span className="dz-palette-desc">One of a list, such as the weather, with a word for each.</span></span></button></li>
         <PaletteItem drag={preset('stage', 'stage', 'A stage')} description="A part of a turn or round." onAdd={() => add(d => C.addStage(d), 'Add a stage')} />
         <PaletteItem drag={preset('action', 'action', 'Something players can do')} description="Drop it on a stage to allow it there." onAdd={() => add(d => C.addAction(d, ws.stageHint), 'Add an action')} />
       </ul>

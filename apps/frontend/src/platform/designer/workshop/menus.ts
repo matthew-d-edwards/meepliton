@@ -72,6 +72,7 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
         E('power', 'Give it a power', 'add', { run: d => C.givePower(d, id), description: 'A named ability you can run from your rules.' }),
         E('sheet', 'Use a sheet...', 'change', { ui: 'sheetUse', description: 'A different picture from one sheet for each piece.' }),
         E('trait', 'Give it numbers or traits', 'add', { run: d => C.addTrait(d, id) }),
+        E('declared', 'Give it a changeable value...', 'add', { description: 'Something rules can change, such as which way it faces. Say what it can be.', children: C.DECLARED_KINDS.map(k => E(`decl-${k.id}`, k.label, 'add', { run: d => C.addDeclaredValue(d, t, k.id) })) }),
         E('hideit', 'Hide it from other players', 'add', { run: d => C.hidePiece(d, id), description: 'Only its owner can see it once it moves.' }),
         E('startsHere', 'Put some on the table...', 'add', { disabled: needPlace, children: placeChoices(def, 'shared', p => d => C.startHere(d, id, p)) }),
         E('deal', 'Give some to each player...', 'add', {
@@ -95,12 +96,14 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
           disabled: def.components.length === 0 ? 'Needs a piece first. Add one from the Add list.' : undefined,
           children: def.components.map(c => E(`with-${c.id}`, c.id, 'add', { run: d => C.startHere(d, c.id, id) })),
         }),
+        E('declared', 'Give it a changeable value...', 'add', { description: 'Something rules can change, such as whether it is open.', children: C.DECLARED_KINDS.map(k => E(`decl-${k.id}`, k.label, 'add', { run: d => C.addDeclaredValue(d, t, k.id) })) }),
         E('shuffle', 'Shuffle it when the game starts', 'add', { run: d => C.shuffleAtStart(d, id) }),
         E('limit', 'Limit how many fit', 'add', { run: d => C.limitPlace(d, id), description: 'A check that refuses a move into a full place.' }),
         ...organise(def, t, true),
       ]
     }
     case 'board': return [
+      E('declared', 'Give each space a changeable value...', 'add', { description: 'Something rules can change on a space, such as whether it is flooded.', children: C.DECLARED_KINDS.map(k => E(`decl-${k.id}`, k.label, 'add', { run: d => C.addDeclaredValue(d, t, k.id) })) }),
       E('picture', 'Put it on a picture board...', 'change', { ui: 'boardPicture', description: 'A picture behind the board, with spaces you place by hand.' }),
       ...organise(def, t, false),
     ]
@@ -132,6 +135,7 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
             E('cw-moved', 'A piece moves (adds 1)', 'add', { disabled: perPlayer ? 'Only works for a value the whole game shares.' : undefined, run: d => C.changeValueWhen(d, id, 'moved') }),
           ],
         }),
+        E('declare', 'Say what it can be...', 'change', { run: d => ({ def: d, select: t, focus: `vars[${def.vars.findIndex(x => x.id === id)}].type`, message: 'Choose what kind of value it is and what it may be.' }) }),
         E('icon', 'Give it an icon...', 'change', { ui: 'icons', description: 'A small picture beside its number.' }),
         E('start', 'Start at...', 'change', { run: d => C.setValue(d, id, {}, `Choose where ${id} starts.`) }),
         E('private', perPlayer ? 'Make it private to each player' : 'Hide it from everyone', 'change', { run: d => C.setValue(d, id, { visibility: perPlayer ? 'owner' : 'hidden' }, `${id} is now hidden from other players.`) }),
@@ -296,6 +300,7 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
       E('piece', 'Add a kind of piece', 'add', { run: d => C.addPiece(d, 'blank') }),
       E('place', 'Add a place', 'add', { run: d => C.addPlace(d, 'pile') }),
       E('value', 'Add a value', 'add', { run: d => C.addValue(d) }),
+      E('valueChoice', 'Add a value that is one of some choices', 'add', { description: 'Such as the weather or the suit to match, with a word for each choice.', run: d => C.addValue(d, 'global', 'choice') }),
       E('stage', 'Add a stage', 'add', { run: d => C.addStage(d) }),
       E('action', 'Add something players can do', 'add', { run: d => C.addAction(d, ctx.stage) }),
       E('routine', 'Add a routine', 'add', { run: d => C.addRoutine(d) }),

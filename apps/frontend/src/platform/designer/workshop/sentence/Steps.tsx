@@ -8,7 +8,7 @@ import {
   andJoin, andList, assign, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lambda, lit, not, orJoin, orList, ref,
 } from './ast'
 import { Starter, conditionStarters, defaultCondition, freshName, stepStarters } from './defaults'
-import { COMPARATORS, Env, choicesFor, describe, playerish, withNumber, withPiece, withPlayer } from './env'
+import { COMPARATORS, Env, choiceLabel, choicesFor, declaredChoices, describe, playerish, valueNameOf, withNumber, withPiece, withPlayer } from './env'
 import { plainWords } from './plainText'
 import { DraftInput, NumSlot, PickSlot, ValueSlot } from './Slots'
 import { MessageEditor, readMessage } from './LogMessage'
@@ -418,6 +418,19 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
       return <>Add {V(val.right, n => set({ ...s, value: bin('+', val.left, n) }), 'Amount to add')} to {T(t, n => set({ ...s, target: n, value: bin('+', n, val.right) }))}</>
     if (isBin(val, '-') && same(val.left))
       return <>Take {V(val.right, n => set({ ...s, value: bin('-', val.left, n) }), 'Amount to take away')} away from {T(t, n => set({ ...s, target: n, value: bin('-', n, val.right) }))}</>
+    const dc = declaredChoices(env.def, valueNameOf(t) ?? '')
+    if (dc && (isLit(val) || typeof val === 'number')) {
+      const cur = isLit(val) ? val.value : String(val)
+      const toNode = (raw: string): Expr => { const v = dc.values.find(x => String(x) === raw); return typeof v === 'number' ? v : lit(raw) }
+      return (
+        <>Set {T(t, n => set({ ...s, target: n }))} to{' '}
+          <select className="dz-sl" aria-label="New value" value={cur} disabled={ro} onChange={ev => set({ ...s, value: toNode(ev.target.value) })}>
+            {!dc.values.some(x => String(x) === cur) && <option value={cur}>{cur || '(nothing)'}</option>}
+            {dc.values.map(x => <option key={String(x)} value={String(x)}>{choiceLabel(dc, x)}</option>)}
+          </select>
+        </>
+      )
+    }
     return <>Set {T(t, n => set({ ...s, target: n }))} to {V(s.value, n => set({ ...s, value: n }))}</>
   }
   if (s.op === 'var') {

@@ -1,8 +1,7 @@
-import { useId } from 'react'
 import type { BoardDef, ComponentSet, GameDefinition, Json, VarDef, ZoneDef } from '../../../engine/types'
 import { CheckField, NumberField, SegField, SelectField, TextField, uniqueId } from '../fields'
 import { useDesigner, fieldId } from '../context'
-import { ChipInput, DiagnosticList, Field, ListItem, Section, moveItem } from '../ui'
+import { ChipInput, DiagnosticList, ListItem, Section, moveItem } from '../ui'
 import { WhenControl } from '../slots/WhenControl'
 import { BaseElements, replacesTag } from './BaseElements'
 import { BehaviourEditor } from './BehaviourEditor'
@@ -12,6 +11,7 @@ import { assetUrl } from '../api'
 import { ExprSlot } from '../slots/RuleSlot'
 import { BoardEditor } from './BoardEditor'
 import { KeyValueRows, parseScalar, renameKey, replaceAt } from './kv'
+import { DeclaredValues, PropertyFields, stripDecl } from './PropertyDecl'
 import type { Scalar } from './kv'
 
 interface Props { def: GameDefinition; update: (fn: (d: GameDefinition) => GameDefinition) => void }
@@ -197,24 +197,6 @@ export function PiecesTab({ def, update }: Props) {
   )
 }
 
-function InitialValue({ path, v, type, onChange }: { path: string; v: VarDef; type: 'number' | 'text' | 'yesno'; onChange: (v: VarDef) => void }) {
-  const id = useId()
-  if (type === 'number') {
-    return <NumberField path={path} label="Starts at" value={typeof v.initial === 'number' ? v.initial : 0} onChange={n => onChange({ ...v, initial: n })} />
-  }
-  if (type === 'yesno') {
-    return (
-      <SelectField path={path} label="Starts as" value={v.initial === true ? 'yes' : 'no'}
-        options={[{ value: 'no', label: 'No' }, { value: 'yes', label: 'Yes' }]} onChange={x => onChange({ ...v, initial: x === 'yes' })} />
-    )
-  }
-  return (
-    <Field path={path} label="Starts as">
-      {a => <input id={a.id || id} type="text" value={typeof v.initial === 'string' ? v.initial : ''} readOnly={a.readOnly} aria-describedby={a.describedBy} onChange={e => onChange({ ...v, initial: e.target.value })} />}
-    </Field>
-  )
-}
-
 type UpdateFn = (fn: (d: GameDefinition) => GameDefinition) => void
 interface ItemProps { def: GameDefinition; index: number; update: UpdateFn }
 
@@ -258,15 +240,13 @@ export function PieceTypeFields({ def, index: i, update }: ItemProps) {
           readOnly={readOnly}
           onChange={r => upd({ ...s, props: onlyScalars(r) })}
         />
-        <KeyValueRows
+        <DeclaredValues
           path={`${p}.state`}
           label="Changeable values"
-          hint="Values each piece remembers and your rules can change, such as which way a tile is turned or who has claimed it. Each one has a starting value. Type null for empty."
+          hint="Values each piece remembers and your rules can change, such as which way a tile is turned or whether it is wounded. Say what each can be, and where it starts."
           addLabel="Add a changeable value"
-          rich
-          blank={0}
           rows={s.state ?? {}}
-          readOnly={readOnly}
+          def={def}
           onChange={r => { const n = { ...s }; if (Object.keys(r).length === 0) delete n.state; else n.state = r; upd(n) }}
         />
         <BehaviourEditor path={p} scope="type" value={{ abilities: s.abilities, rules: s.rules, modifiers: s.modifiers }}
@@ -298,6 +278,15 @@ export function BoardFields({ def, index: i, update }: ItemProps) {
         <CheckField path={`${p}.live`} label="Live: pieces on this board have their rules switched on" readOnly={readOnly}
           checked={b.live ?? false} onChange={on => edit(x => { const n = { ...x }; if (on) n.live = true; else delete n.live; return n })} />
         <BoardEditor board={b} index={i} edit={edit} imageUrl={artId ? assetUrl(artId) : null} />
+        <DeclaredValues
+          path={`${p}.state`}
+          label="Changeable values of each space"
+          hint="Facts every space of this board remembers, such as whether it is flooded. Each space starts with the value given here."
+          addLabel="Add a changeable value"
+          rows={b.state ?? {}}
+          def={def}
+          onChange={r => edit(x => { const n = { ...x }; if (Object.keys(r).length === 0) delete n.state; else n.state = r; return n })}
+        />
         <WhenControl path={`${p}.when`} noun="board" when={b.when} onChange={v => edit(x => { const n = { ...x }; if (v === undefined) delete n.when; else n.when = v; return n })} />
         <DiagnosticList items={own} />
     </>
@@ -339,6 +328,15 @@ export function ZoneFields({ def, index: i, update }: ItemProps) {
         <CheckField path={`${p}.live`} label="Live: pieces here have their rules switched on" readOnly={readOnly}
           checked={z.live ?? false} onChange={on => { const n = { ...z }; if (on) n.live = true; else delete n.live; upd(n) }} />
         <p className="dz-hint">Piece rules and modifiers only work while the piece is in a live zone or board, for example an area for pieces in play. Hands and decks are usually not live.</p>
+        <DeclaredValues
+          path={`${p}.state`}
+          label="Changeable values of this place"
+          hint="Facts about the place itself that rules can change, such as whether a market is open. Everyone can see them."
+          addLabel="Add a changeable value"
+          rows={z.state ?? {}}
+          def={def}
+          onChange={r => { const n = { ...z }; if (Object.keys(r).length === 0) delete n.state; else n.state = r; upd(n) }}
+        />
         <WhenControl path={`${p}.when`} noun="zone" when={z.when} onChange={v => { const n = { ...z }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
     </>
   )
@@ -350,8 +348,6 @@ export function VarFields({ def, index: i, update }: ItemProps) {
   const v = def.vars[i]
   const p = `vars[${i}]`
   const upd = (n: VarDef): void => update(d => ({ ...d, vars: replaceAt(d.vars, i, n) }))
-  const type: 'number' | 'text' | 'yesno' = typeof v.initial === 'number' ? 'number' : typeof v.initial === 'boolean' ? 'yesno' : 'text'
-  const setType = (t: typeof type): void => upd({ ...v, initial: (t === 'number' ? 0 : t === 'yesno' ? false : '') as Json })
   return (
     <>
         <div className="dz-grid-2">
@@ -372,14 +368,8 @@ export function VarFields({ def, index: i, update }: ItemProps) {
             hint={v.scope === 'player' ? 'It is recalculated each time it is read, once for each player. Example: count(player.hand) * 2' : 'It is recalculated each time it is read.'}
             onChange={x => upd({ ...v, compute: x ?? '' })} />
         ) : (
-          <div className="dz-grid-2">
-            <SelectField
-              path={`${p}.type`} label="Kind of value" value={type}
-              options={[{ value: 'number', label: 'Number' }, { value: 'text', label: 'Text' }, { value: 'yesno', label: 'Yes or no' }]}
-              onChange={setType}
-            />
-            <InitialValue path={`${p}.initial`} v={v} type={type} onChange={upd} />
-          </div>
+          <PropertyFields path={p} value={v} noun="value" readOnly={readOnly} def={def}
+            onChange={n => upd({ ...stripDecl(v), ...n })} />
         )}
         <SelectField
           path={`${p}.visibility`} label="Who can see it"

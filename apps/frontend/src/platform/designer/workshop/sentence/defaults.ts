@@ -1,7 +1,7 @@
 // New steps and conditions the "Add a step" and "Add a condition" menus start from. Each is a whole, valid piece the designer then edits.
 import type { Expr, Stmt } from '../../../../engine/types'
 import { assign, bin, call, cmd, get, isCall, isRef, lambda, lit, not, ref } from './ast'
-import { Env, knownProps, withPiece, withPlayer } from './env'
+import { Env, declaredChoices, knownProps, withPiece, withPlayer } from './env'
 import { plainWords } from './plainText'
 
 export interface Starter<T> { id: string; label: string; description?: string; disabled?: string; make?: () => T }
@@ -48,7 +48,8 @@ export function stepStarters(env: Env): Starter<Stmt>[] {
     { id: 'shuffle', label: 'Shuffle a place', disabled: a ? undefined : noPlace, make: mk(() => cmd('shuffle', a as Expr)) },
     { id: 'pass', label: 'Pass the turn to the next player', make: mk(() => assign(ref('current'), call('next', ref('me')))) },
     { id: 'add', label: 'Add to a value', disabled: target ? undefined : needValue, make: mk(() => assign(target as Expr, bin('+', target as Expr, 1))) },
-    { id: 'set', label: 'Set a value', disabled: target ? undefined : needValue, make: mk(() => assign(target as Expr, 0)) },
+    { id: 'set', label: 'Set a value', disabled: target ? undefined : needValue, make: mk(() => assign(target as Expr, firstOf(env, v?.id))) },
+    ...setChoiceStarters(env),
     { id: 'roll', label: 'Roll a die', make: mk(() => ({ op: 'var', name: freshName(env, 'roll'), value: call('random', 1, 6) } as Stmt)) },
     { id: 'foreach', label: 'Do something for each player', make: mk(() => { const nm = freshName(env, 'p'); return { op: 'foreach', var: nm, in: ref('players'), do: [cmd('log', lit('A player takes part.'))] } as Stmt }) },
     { id: 'if', label: 'Do something only if…', make: mk(() => ({ op: 'if', cond: defaultCondition(env), then: [cmd('log', lit('That happened.'))] } as Stmt)) },
@@ -80,6 +81,21 @@ function questionStarters(env: Env, piece: Expr | undefined): Starter<Stmt>[] {
       make: () => cmd('hold', lit(p.id), ...given((p.params ?? []).length)),
     } as Starter<Stmt>)) : []),
   ]
+}
+
+/** What a value is first set to: its first declared choice, else 0. */
+function firstOf(env: Env, id: string | undefined): Expr {
+  const dc = id ? declaredChoices(env.def, id) : null
+  if (!dc) return 0
+  return typeof dc.values[0] === 'number' ? dc.values[0] : lit(String(dc.values[0]))
+}
+
+/** One "Set <value> to a choice" entry for each value that has declared choices, so a choice is one click away. */
+function setChoiceStarters(env: Env): Starter<Stmt>[] {
+  return env.def.vars.filter(x => x.compute === undefined && declaredChoices(env.def, x.id)).slice(0, 8).map(x => ({
+    id: `setchoice-${x.id}`, label: `Set ${x.label || x.id} to one of its choices`,
+    make: () => assign(x.scope === 'global' ? ref(x.id) : get(ref('me'), x.id), firstOf(env, x.id)),
+  } as Starter<Stmt>))
 }
 
 export function defaultCondition(env: Env): Expr {

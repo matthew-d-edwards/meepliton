@@ -728,6 +728,7 @@ export default function WorkshopPage() {
     { id: 'place', label: 'Add a place', run: () => commit('Add place', d => C.addPlace(d, 'pile')) },
     { id: 'board', label: 'Add a board', run: () => commit('Add board', d => C.addPlace(d, 'grid')) },
     { id: 'value', label: 'Add a value', run: () => commit('Add value', d => C.addValue(d)) },
+    { id: 'value-choice', label: 'Add a value with choices', run: () => commit('Add a value with choices', d => C.addValue(d, 'global', 'choice')) },
     { id: 'stage', label: 'Add a stage', run: () => commit('Add stage', d => C.addStage(d)) },
     { id: 'action', label: 'Add something players can do', run: () => commit('Add action', d => C.addAction(d, stageHint)) },
     { id: 'q-choices', label: 'Add a question (pick from choices)', run: () => commit('Add question', d => P.addPrompt(d, 'choices')) },

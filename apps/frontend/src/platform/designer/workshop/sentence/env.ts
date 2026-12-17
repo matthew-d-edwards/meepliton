@@ -17,6 +17,7 @@ export interface Env {
   /** Routines a step can run. */
   procedures: { id: string; params: string[] }[]
   /** The steps belong to an answer of a question: "go ahead" and "cancel" make sense. */
+  placeVars?: string[]
   inPrompt?: boolean
   /** These steps are an action's effect: it may begin by asking a question first. */
   canHold?: boolean
@@ -26,11 +27,41 @@ export function baseEnv(def: GameDefinition, over: Partial<Env> = {}): Env {
   return { def, params: [], events: [], playerVars: [], pieceVars: [], numberVars: [], procedures: (def.procedures ?? []).map(p => ({ id: p.id, params: p.params })), ...over }
 }
 
-export function envForRule(def: GameDefinition, r: Pick<RuleDef, 'on' | 'var'>): Env {
+/** What a "when this changes" rule is watching, in the engine's own resolution order (format reference 21.4). */
+export type WatchKind = 'none' | 'var' | 'player' | 'piece' | 'place' | 'expr'
+
+export interface WatchChoice { value: string; label: string; kind: WatchKind; of: string }
+
+/** Every value a change rule can watch: values of the game and of each player, values of pieces and of places. */
+export function watchChoices(def: GameDefinition): WatchChoice[] {
+  const out: WatchChoice[] = []
+  for (const v of def.vars) if (v.id && v.compute === undefined) out.push(v.scope === 'player' ? { value: `player.${v.id}`, label: `Each player\u2019s ${v.label || v.id}`, kind: 'player', of: `player.${v.id}` } : { value: v.id, label: v.label || v.id, kind: 'var', of: v.id })
+  for (const c of def.components) for (const k of Object.keys(c.state ?? {})) out.push({ value: `${c.id}.${k}`, label: `${c.id}: ${k}`, kind: 'piece', of: `${c.id}.${k}` })
+  for (const z of def.zones) for (const k of Object.keys(z.state ?? {})) out.push({ value: `${z.id}.${k}`, label: `${z.label || z.id}: ${k}`, kind: 'place', of: `${z.id}.${k}` })
+  for (const b of def.boards ?? []) for (const k of Object.keys(b.state ?? {})) out.push({ value: `${b.id}.${k}`, label: `${b.label || b.id} (each space): ${k}`, kind: 'place', of: `${b.id}.${k}` })
+  return out
+}
+
+/** The kind of thing a rule's `of` names; anything that is not a declared value is a watched count or calculation. */
+export function watchKindOf(def: GameDefinition, of: string | undefined): WatchKind {
+  if (!of) return 'none'
+  return watchChoices(def).find(c => c.of === of)?.kind ?? 'expr'
+}
+
+export function envForRule(def: GameDefinition, r: Pick<RuleDef, 'on' | 'var'> & { of?: string }): Env {
+  const wk = r.on === 'changed' && r.var === undefined && r.of !== undefined ? watchKindOf(def, r.of) : 'none'
+  const changed = r.on !== 'changed' ? [] : r.var !== undefined || r.of === undefined
+    ? [...(def.vars.find(v => v.id === r.var)?.scope === 'player' ? ['player'] : []), 'old', 'new']
+    : wk === 'piece' || wk === 'place' ? ['thing', 'old', 'new'] : wk === 'player' ? ['thing', 'player', 'old', 'new'] : ['old', 'new']
   const ev: string[] = r.on === 'moved' ? ['piece', 'from', 'to']
-    : r.on === 'changed' ? [...(def.vars.find(v => v.id === r.var)?.scope === 'player' ? ['player'] : []), 'old', 'new']
+    : r.on === 'changed' ? changed
     : r.on === 'acted' ? ['me', 'action'] : r.on === 'turn' ? ['previous'] : r.on === 'check' ? ['me', 'action'] : []
-  return baseEnv(def, { events: ev, playerVars: ev.filter(e => e === 'player' || e === 'previous'), pieceVars: ev.includes('piece') ? ['piece'] : [] })
+  return baseEnv(def, {
+    events: ev,
+    playerVars: ev.filter(x => x === 'player' || x === 'previous' || (x === 'thing' && wk === 'player')),
+    pieceVars: ev.includes('piece') ? ['piece'] : wk === 'piece' ? ['thing'] : [],
+    placeVars: wk === 'place' ? ['thing'] : [],
+  })
 }
 
 export function envForAction(def: GameDefinition, a: { params?: { name: string; label?: string; kind?: string }[] }): Env {
@@ -55,9 +86,44 @@ export function knownProps(def: GameDefinition): Map<string, PropValue[]> {
     for (const [k, vs] of Object.entries(c.product ?? {})) vs.forEach(v => add(k, v))
     for (const [k, v] of Object.entries(c.props ?? {})) add(k, v)
     for (const it of c.items ?? []) for (const [k, v] of Object.entries(it.props ?? {})) (Array.isArray(v) ? v : [v]).forEach(x => add(k, x))
+    for (const [k, raw] of Object.entries(c.state ?? {})) { add(k, undefined); for (const x of declaredValues(raw)) add(k, x) }
   }
   return new Map([...out].map(([k, v]) => [k, [...v]]))
 }
+
+/** The choices a declared value may take (format reference 21.1): empty when it is not a declared choice. */
+function declaredValues(raw: unknown): (string | number)[] {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return []
+  const d = raw as { type?: string; values?: unknown }
+  return d.type === 'choice' && Array.isArray(d.values) ? d.values.filter((x): x is string | number => typeof x === 'string' || typeof x === 'number') : []
+}
+
+export interface DeclaredChoices { values: (string | number)[]; labels: Record<string, string> }
+
+/** The declared choices of a value or property called `name`, wherever it is declared (a game or player value, a piece, a place or a board's spaces). */
+export function declaredChoices(def: GameDefinition, name: string): DeclaredChoices | null {
+  const values: (string | number)[] = []
+  const labels: Record<string, string> = {}
+  const take = (raw: unknown): void => {
+    for (const v of declaredValues(raw)) if (!values.includes(v)) values.push(v)
+    const l = raw !== null && typeof raw === 'object' ? (raw as { labels?: Record<string, string> }).labels : undefined
+    if (l && declaredValues(raw).length > 0) Object.assign(labels, l)
+  }
+  for (const v of def.vars) if (v.id === name) take(v)
+  for (const c of def.components) take((c.state ?? {})[name])
+  for (const z of def.zones) take((z.state ?? {})[name])
+  for (const b of def.boards ?? []) take((b.state ?? {})[name])
+  return values.length > 0 ? { values, labels } : null
+}
+
+/** The name a node reads or writes, when it is a plain value or property: `weather`, `me.morale`, `piece.facing`. */
+export function valueNameOf(n: unknown): string | null {
+  if (isRef(n)) return n.name
+  if (isGet(n)) return n.prop
+  return null
+}
+
+export const choiceLabel = (c: DeclaredChoices, v: string | number): string => c.labels[String(v)] ?? (String(v) === '' ? '(nothing)' : String(v))
 
 const isPlayerVar = (def: GameDefinition, name: string): boolean => def.vars.some(v => v.id === name && v.scope === 'player')
 const isPlayerZone = (def: GameDefinition, name: string): boolean => def.zones.some(z => z.id === name && z.scope === 'player')
@@ -89,6 +155,7 @@ function possessive(n: unknown, env: Env): string | null {
 const EVENT_WORDS: Record<string, string> = {
   piece: 'the piece that moved', from: 'the place it came from', to: 'the place it went to', old: 'the old value', new: 'the new value',
   player: 'the player', previous: 'the player whose turn just ended', action: 'the action that was done',
+  thing: 'the thing that changed',
 }
 
 /** A node in plain words, or null when it has no plain words yet. */
@@ -112,6 +179,7 @@ export function describe(n: Expr | Arg, env: Env): string | null {
     if (nm === 'order') return 'the players in turn order'
     const p = env.params.find(x => x.name === nm)
     if (p) return p.numeric ? `the ${p.label.toLowerCase()} you chose` : `the ${p.label.toLowerCase()} you chose`
+    if (nm === 'thing' && env.events.includes('thing')) return 'the thing that changed'
     if (env.playerVars.includes(nm)) return nm === 'player' ? 'the player' : nm === 'previous' ? 'the player whose turn just ended' : 'that player'
     if (env.pieceVars.includes(nm)) return nm === 'piece' ? 'the piece that moved' : 'that piece'
     if (env.numberVars.includes(nm)) return `the number rolled (${nm})`
@@ -172,6 +240,7 @@ const playerSelves = (env: Env): Expr[] => [ref('me'), ref('current'), call('nex
 function placeChoices(env: Env): Choice[] {
   const out: Choice[] = []
   const owners = [ref('me'), ref('current'), call('next', ref('me')), ...env.playerVars.map(ref)]
+  for (const pv of env.placeVars ?? []) out.push({ node: ref(pv), label: describe(ref(pv), env) ?? pv })
   for (const z of env.def.zones) {
     if (z.scope === 'shared') out.push({ node: ref(z.id), label: z.label || z.id })
     else for (const o of owners) { const d = describe(get(o, z.id), env); if (d) out.push({ node: get(o, z.id), label: d }) }

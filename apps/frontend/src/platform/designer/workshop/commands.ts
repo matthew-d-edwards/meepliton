@@ -1,6 +1,6 @@
 // The command layer: every edit the Workshop makes on its own (menus, palette, drops) is one of these.
 // A command takes a definition and returns the next one, where to land, and a sentence for the live region.
-import type { ActionDef, BoardDef, ComponentSet, GameDefinition, OptionDef, PhaseDef, RuleDef, Script, VarDef, ZoneDef } from '../../../engine/types'
+import type { ActionDef, BoardDef, ComponentSet, GameDefinition, Json, OptionDef, PhaseDef, RuleDef, Script, VarDef, ZoneDef } from '../../../engine/types'
 import { uniqueId } from '../fields'
 import { knownProps } from './sentence/env'
 import { GAME, SECTIONS, Thing, indexOfThing, sectionOf, thingForPath } from './model'
@@ -118,9 +118,11 @@ export function addPlace(def: GameDefinition, preset: string): CmdResult {
   return { def: { ...def, zones: [...def.zones, zone] }, select: { kind: 'place', id }, focus: `zones[${def.zones.length}].label`, message: `Added ${zone.label?.toLowerCase()} ${id}.` }
 }
 
-export function addValue(def: GameDefinition, scope: 'player' | 'global' = 'player'): CmdResult {
-  const id = uniqueId(scope === 'player' ? 'score' : 'round', ids(def.vars))
-  const v: VarDef = { id, label: cap(id), scope, initial: 0, show: true }
+export function addValue(def: GameDefinition, scope: 'player' | 'global' = 'player', kind: 'number' | 'choice' | 'toggle' = 'number'): CmdResult {
+  const id = uniqueId(kind === 'choice' ? 'mode' : kind === 'toggle' ? 'flag' : scope === 'player' ? 'score' : 'round', ids(def.vars))
+  const v: VarDef = kind === 'choice' ? { id, label: cap(id), scope, type: 'choice', values: ['first', 'second'], initial: 'first', show: true }
+    : kind === 'toggle' ? { id, label: cap(id), scope, type: 'toggle', initial: false, show: true }
+    : { id, label: cap(id), scope, initial: 0, show: true }
   return { def: { ...def, vars: [...def.vars, v] }, select: { kind: 'value', id }, focus: `vars[${def.vars.length}].label`, message: `Added value ${id}.` }
 }
 
@@ -379,6 +381,40 @@ export function addTrait(def: GameDefinition, pieceId: string): CmdResult | null
     def: { ...def, components: def.components.map((c, j) => (j === i ? { ...set, props: { ...(set.props ?? {}), [name]: 0 } } : c)) },
     select: { kind: 'piece', id: pieceId }, focus: `components[${i}].props`, message: `Gave ${pieceId} a trait called ${name}.`,
   }
+}
+
+/** The kinds of declared value a menu offers to add (format reference 21.1). */
+export const DECLARED_KINDS: { id: 'choice' | 'toggle' | 'number' | 'text' | 'player' | 'piece'; label: string; word: string }[] = [
+  { id: 'choice', label: 'One of some choices', word: 'choice' },
+  { id: 'toggle', label: 'Yes or no', word: 'flag' },
+  { id: 'number', label: 'A number with limits', word: 'level' },
+  { id: 'text', label: 'Text', word: 'note' },
+  { id: 'player', label: 'A player', word: 'owner' },
+  { id: 'piece', label: 'A piece', word: 'target' },
+]
+
+function newDecl(kind: (typeof DECLARED_KINDS)[number]['id']): Json {
+  switch (kind) {
+    case 'choice': return { type: 'choice', values: ['first', 'second'], initial: 'first' }
+    case 'toggle': return { type: 'toggle', initial: false }
+    case 'number': return { type: 'number', min: 0, max: 10, initial: 0 }
+    case 'text': return { type: 'text', initial: '' }
+    case 'player': return { type: 'player', initial: null }
+    default: return { type: 'piece', initial: null }
+  }
+}
+
+/** Give a piece type, a place or a board's spaces a changeable value that says what it may be. */
+export function addDeclaredValue(def: GameDefinition, target: Thing, kind: (typeof DECLARED_KINDS)[number]['id']): CmdResult | null {
+  const word = DECLARED_KINDS.find(k => k.id === kind)?.word ?? 'value'
+  const sec = target.kind === 'piece' ? 'components' : target.kind === 'place' ? 'zones' : target.kind === 'board' ? 'boards' : null
+  if (!sec) return null
+  const list = (def[sec] as unknown as { id: string; state?: Record<string, Json> }[] | undefined) ?? []
+  const i = list.findIndex(x => x.id === target.id)
+  if (i < 0) return null
+  const name = uniqueId(word, Object.keys(list[i].state ?? {}))
+  const next = list.map((x, j) => (j === i ? { ...x, state: { ...(x.state ?? {}), [name]: newDecl(kind) } } : x))
+  return { def: { ...def, [sec]: next }, select: target, focus: `${sec}[${i}].state`, message: `Gave ${target.id} a changeable value called ${name}. Say what it can be.` }
 }
 
 // ── Places, values, stages ───────────────────────────────────────────────────

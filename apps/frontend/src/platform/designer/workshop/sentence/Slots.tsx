@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Expr } from '../../../../engine/types'
 import { isLit, isGet, keyOf } from './ast'
-import { Choice, Env, Expect, choicesFor, describe, knownProps, litOrNumber } from './env'
+import { Choice, Env, Expect, choiceLabel, choicesFor, declaredChoices, describe, knownProps, litOrNumber, valueNameOf } from './env'
 
 const NUMBER = '__number__'
 const WORD = '__word__'
@@ -70,8 +70,10 @@ export function ValueSlot({ label, node, env, left, onChange, ro }: { label: str
   const typed = typeof node === 'number' || isLit(node) || node === null
   const choices = choicesFor(env, 'any')
   const { list, index } = typed ? { list: choices, index: -1 } : withCurrent(choices, node, env)
-  const prop = isGet(left) ? left.prop : null
-  const values = prop ? knownProps(env.def).get(prop) ?? [] : []
+  const prop = valueNameOf(left)
+  const declared = prop ? declaredChoices(env.def, prop) : null
+  const values = declared ? declared.values : prop && isGet(left) ? knownProps(env.def).get(prop) ?? [] : []
+  const shown = (v: string | number | boolean): string => (declared && (typeof v === 'string' || typeof v === 'number') ? choiceLabel(declared, v) : String(v))
   const text = typeof node === 'number' ? String(node) : isLit(node) ? node.value : ''
   const toNode = (raw: string): Expr => { const v = values.find(x => String(x) === raw); return typeof v === 'number' ? v : typeof v === 'string' ? { op: 'lit', value: v } : litOrNumber(raw) }
   return (
@@ -85,7 +87,7 @@ export function ValueSlot({ label, node, env, left, onChange, ro }: { label: str
         ? (
           <select className="dz-sl" aria-label={label} value={text} disabled={ro} onChange={e => onChange(toNode(e.target.value))}>
             {!values.some(v => String(v) === text) && <option value={text}>{text || '(nothing)'}</option>}
-            {values.map(v => <option key={String(v)} value={String(v)}>{String(v)}</option>)}
+            {values.map(v => <option key={String(v)} value={String(v)}>{shown(v)}</option>)}
           </select>
         )
         : <DraftInput label={label} value={text} disabled={ro} onCommit={v => onChange(litOrNumber(v))} />)}
