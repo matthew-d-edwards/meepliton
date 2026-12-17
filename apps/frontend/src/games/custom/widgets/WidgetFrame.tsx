@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode, Ref } from 'react'
 import css from './widgets.module.css'
 import { fitOf } from './inventory'
 import type { WidgetProps } from './context'
+import { useFlow } from './context'
 
 /** Default frame by type: most things sit plain on the table (they draw their own plate where they need one); the turn line and tabs get a panel. */
 const PANEL = new Set(['turn', 'tabs'])
@@ -29,7 +30,7 @@ interface FrameProps extends WidgetProps {
 /** One rectangle on the table grid: position from custom properties, panel or plain, scrolling or fitting. */
 export function WidgetFrame({ def, place, name, heading, region = true, actionable = false, mine = false, hug = false, raised = false, className = '', frameRef, children }: FrameProps) {
   const { rect } = place
-  const vars = { '--x': rect.x, '--y': rect.y, '--w': rect.w, '--h': rect.h } as CSSProperties
+  const vars = { '--x': rect.x, '--y': rect.y, '--w': rect.w, '--h': rect.h, ...(place.span !== undefined ? { '--span': place.span } : {}) } as CSSProperties
   const frame = def.frame ?? (PANEL.has(def.type) ? 'panel' : 'plain')
   const Tag = region ? 'section' : 'div'
   return (
@@ -49,6 +50,9 @@ export function WidgetFrame({ def, place, name, heading, region = true, actionab
       data-seat={mine ? 'me' : undefined}
       data-raised={raised ? 'true' : undefined}
       data-hug={hug ? 'true' : undefined}
+      data-flow={place.flow ? 'true' : undefined}
+      data-size={place.flow ? place.size : undefined}
+      data-span={place.flow ? place.span : undefined}
     >
       <div className={css.box}>
         {heading !== undefined && heading !== null && <h3 className={css.heading}>{heading}</h3>}
@@ -100,9 +104,10 @@ export function Scroll({ label, className = '', cards, children }: { label: stri
  */
 export function Fit({ className = '', children }: { className?: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
+  const flow = useFlow()
   useLayoutEffect(() => {
     const el = ref.current
-    if (!el) return
+    if (!el || flow) return
     const apply = () => {
       const sec = el.firstElementChild
       const box = sec?.querySelector('[style*="--aspect"]')
@@ -119,6 +124,6 @@ export function Fit({ className = '', children }: { className?: string; children
     const sec = el.firstElementChild
     if (sec) ro.observe(sec)
     return () => ro.disconnect()
-  }, [])
+  }, [flow])
   return <div ref={ref} className={`${css.content} ${css.fit} ${className}`}>{children}</div>
 }
