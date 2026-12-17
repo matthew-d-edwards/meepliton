@@ -29,6 +29,21 @@
 }
 .grid[data-layout='phone'] { --cols: 8; --cell: calc(100cqi / var(--cols)); max-width: none; }
 
+/* Derived tables hug their content (plan 4.6). Phone: 8 columns of auto-height rows. */
+.grid[data-flow='true'] { grid-auto-rows: auto; align-items: stretch; }
+/* Wide: the main area on the left; turn and values over the shared heaps, the players and the log on the right. Each lane's widgets are as tall as what they show. */
+.flowWide {
+  display: grid; max-width: 1400px; margin: 0 auto; min-width: 0; align-items: start;
+  grid-template-columns: minmax(0, 2fr) minmax(15rem, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas: 'main head' 'main side';
+}
+.flowWide[data-solo='true'] { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'head' 'side'; }
+.lane_head, .lane_main, .lane_side { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: stretch; min-width: 0; }
+.lane_head { grid-area: head; }
+.lane_main { grid-area: main; }
+.lane_side { grid-area: side; }
+
 /* The gear */
 .gear { position: relative; margin-left: auto; }
 .gearBtn { min-width: 44px; min-height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }

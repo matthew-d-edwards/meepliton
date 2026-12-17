@@ -50,6 +50,31 @@
   letter-spacing: .5px; color: var(--g-text);
 }
 
+/* Derived tables (plan 4.6): a widget is as tall as its content. Wide: it sits in a lane and shares the line by `data-size`.
+   Phone: it spans 4 or 8 of the 8 columns. Nothing is fitted to a box, so nothing is clipped; a very long hand, log or player list scrolls past a cap. */
+.widget[data-flow='true'] { grid-column: span var(--span, 8); grid-row: auto; flex: 1 1 100%; }
+.widget[data-flow='true'][data-size='pile'] { flex: 1 1 9rem; }
+.widget[data-flow='true'][data-size='chip'] { flex: 0 1 auto; }
+.widget[data-flow='true'][data-size='caption'] { padding-bottom: 0; }
+.widget[data-flow='true'][data-size='caption'] h2 { font-size: .8rem; letter-spacing: 2px; text-transform: uppercase; color: var(--g-text); }
+.widget[data-flow='true'] .fit { container-type: normal; overflow: visible; --fit-h: 75vh; }
+.widget[data-flow='true'] .scroll { overflow: auto; max-height: min(36rem, 70vh); }
+.widget[data-flow='true'] .cardsBox { container-type: normal; --piece-art: calc(var(--space-12) * 2.2); }
+.widget[data-flow='true'] .cardsBox[data-cards='solo'] { --piece-art: calc(var(--space-12) * 2.5); }
+.widget[data-flow='true'][data-widget='log'] ol { max-height: 14rem; }
+/* The other players are never cut: the page grows instead (a handful of panels at most). */
+.widget[data-flow='true'][data-widget='players'] .scroll { max-height: none; overflow: visible; }
+.widget[data-flow='true'][data-size='pile'] .scroll { display: flex; justify-content: center; }
+.widget[data-flow='true'][data-size='pile'] .scroll section { align-items: center; text-align: center; }
+/* What you do sits against what you hold. */
+.widget[data-flow='true'][data-widget='me'] { padding-bottom: 0; }
+@media (max-width: 699px) {
+  .widget[data-flow='true'] .cardsBox { --piece-art: calc(var(--space-12) * 1.7); }
+  .widget[data-flow='true'] .cardsBox[data-cards='solo'] { --piece-art: calc(var(--space-12) * 1.9); }
+  /* Two heaps share a phone row, each in half the width: keep a big card (a round one scales up) inside it. */
+  .widget[data-flow='true'][data-span='4'] .cardsBox { --piece-art: calc(var(--space-12) * 1.2); }
+}
+
 /* What is inside a box fits it or scrolls in it; a widget never grows its row and never overlaps a neighbour. */
 .content { flex: 1 1 auto; min-width: 0; min-height: 0; }
 .scroll { overflow: auto; overscroll-behavior: contain; }
@@ -83,7 +108,7 @@
 .logBox > * { flex: 0 1 auto; min-height: 0; }
 
 .seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--space-2); align-items: start; }
-.playerList { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--space-2); align-items: start; }
+.playerList { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--space-2); align-items: start; }
 .playerList > * { min-width: 0; }
 .meWidget { --piece-base: calc(var(--space-12) * 1.6); }
 .playersWidget { --piece-base: calc(var(--space-12) * 1.2); }

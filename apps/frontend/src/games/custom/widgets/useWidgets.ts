@@ -19,6 +19,8 @@ export interface TableWidgets {
   phonePreferred: string[] | undefined
   sizeOf: (w: WidgetDef) => { w: number; h: number }
   inventory: Inventory
+  /** True when no `table.widgets` was written: the table is derived and hugs its content (plan 4.6). */
+  derived?: boolean
 }
 
 /**
@@ -38,9 +40,9 @@ export function useWidgets(view: CustomView): TableWidgets {
       return defaultSize(w.type, { aspect: board?.aspect, zoneLayout: zone?.layout, display: (board ?? zone)?.display })
     }
     if (written) {
-      return { widgets: written.map(({ image, ...rest }): LiveWidget => ({ ...rest, imageRef: image })), phonePreferred: undefined, sizeOf, inventory }
+      return { widgets: written.map(({ image, ...rest }): LiveWidget => ({ ...rest, imageRef: image })), phonePreferred: undefined, sizeOf, inventory, derived: false }
     }
     const d = deriveTable(inventory)
-    return { widgets: d.widgets, phonePreferred: d.phonePreferred, sizeOf, inventory }
+    return { widgets: d.widgets, phonePreferred: d.phonePreferred, sizeOf, inventory, derived: true }
   }, [inventory, written])
 }
