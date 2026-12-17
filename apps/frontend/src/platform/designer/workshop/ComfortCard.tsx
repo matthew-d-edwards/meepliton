@@ -53,10 +53,9 @@ export function ComfortSettings({ def, update }: { def: GameDefinition; update: 
         onChange={v => { if (v !== 'mixed') run(update, d => K.setEndModeAll(d, v)) }} />
       <SelectField
         path="meta.confirm" label={'Ask \u201Care you sure?\u201D before'} value={confirm}
-        hint={K.CONFIRM_OPTIONS.find(o => o.value === confirm)?.hint}
+        hint={`${K.CONFIRM_OPTIONS.find(o => o.value === confirm)?.hint ?? ''} To ask before one particular action, open that action and tick \u201CAsk \u2018are you sure?\u2019 first\u201D.`.trim()}
         options={K.CONFIRM_OPTIONS.map(o => ({ value: o.value, label: o.label }))}
         onChange={(v: ConfirmMode) => run(update, d => K.setConfirmMeta(d, v))} />
-      <p className="dz-hint">To ask before one particular action, open that action and tick {'\u201C'}Ask {'\u2018'}are you sure?{'\u2019'} first{'\u201D'}. A stage can also set its own way of ending a turn.</p>
     </div>
   )
 }
@@ -66,7 +65,7 @@ export function StageComfort({ def, index: i, update, readOnly }: { def: GameDef
   const ph = def.phases[i]
   const p = `phases[${i}]`
   const upd = (n: PhaseDef): void => update(d => ({ ...d, phases: d.phases.map((x, j) => (j === i ? n : x)) }))
-  if (ph.mode === 'simultaneous') return <p className="dz-hint">Everyone chooses at once here, so there is no turn to end. Players can still withdraw their choice if moves can be taken back.</p>
+  if (ph.mode === 'simultaneous') return <p className="dz-hint">Simultaneous: no turn to end</p>
   const mode = K.endModeOf(ph)
   const cur = typeof ph.endTurn === 'object' ? ph.endTurn : undefined
   const ownQuestion = cur?.prompt
@@ -77,7 +76,7 @@ export function StageComfort({ def, index: i, update, readOnly }: { def: GameDef
         hint={K.END_OPTIONS.find(o => o.value === mode)?.hint}
         options={K.END_OPTIONS.map(o => ({ value: o.value, label: o.label }))}
         onChange={v => upd(K.withEndMode(ph, v))} />
-      {ownQuestion && <p className="dz-hint">The End turn question here is your own question {'\u201C'}{ownQuestion}{'\u201D'}. It is kept when you change the choice above.</p>}
+      {ownQuestion && <p className="dz-hint">Own question: {'\u201C'}{ownQuestion}{'\u201D'}</p>}
       {mode === 'anytime' && (
         <ScriptCard path={`${p}.endTurn.do`} label="What ending the turn early does" env={baseEnv(def)} ro={readOnly}
           hint="Runs when a player ends their turn before the rules would have. Usually it passes the turn on."
@@ -92,13 +91,12 @@ export function StageComfort({ def, index: i, update, readOnly }: { def: GameDef
 }
 
 /** One action: "are you sure?" (the standard question, or its own words), and whether it can be taken back. */
-export function ActionComfort({ def, action: a, index: i, update, readOnly, params }: { def: GameDefinition; action: ActionDef; index: number; update: Update; readOnly: boolean; params: string[] }) {
+export function ActionComfort({ action: a, index: i, update, readOnly, params }: { def?: GameDefinition; action: ActionDef; index: number; update: Update; readOnly: boolean; params: string[] }) {
   const p = `actions[${i}]`
   const upd = (n: ActionDef): void => update(d => ({ ...d, actions: d.actions.map((x, j) => (j === i ? n : x)) }))
   const asks = a.confirm !== undefined && a.confirm !== false
   const own = asks && a.confirm !== true
   const words = own ? plainWords(a.confirm as string) : null
-  const undoOn = K.undoOf(def) !== 'none'
   return (
     <fieldset className="dz-card dz-comfort" aria-label="Before and after this action">
       <legend className="dz-card-label">Are you sure?</legend>
@@ -107,18 +105,18 @@ export function ActionComfort({ def, action: a, index: i, update, readOnly, para
       {asks && (
         <>
           <SegField path={`${p}.confirmKind`} label="The question" readOnly={readOnly} value={own ? 'own' : 'standard'}
-            options={[{ value: 'standard', label: 'The standard question' }, { value: 'own', label: 'My own words' }]}
+            options={[{ value: 'standard', label: 'Standard' }, { value: 'own', label: 'My own words' }]}
             onChange={v => upd({ ...a, confirm: v === 'own' ? textExpr('Are you sure?') : true })} />
           {own && (words !== null
             ? <TextField path={`${p}.confirm`} label="What to ask" value={words} hint="The player answers Yes or No. Nothing happens until they say Yes." onChange={v => upd({ ...a, confirm: textExpr(v) })} />
-            : <ExprSlot path={`${p}.confirm`} label="What to ask (worked out by a rule)" value={a.confirm as string} params={params}
+            : <ExprSlot path={`${p}.confirm`} label="What to ask (rule)" value={a.confirm as string} params={params}
               hint="This question is worked out from the game, so it is shown as a rule. Change it as text or blocks."
               onChange={v => upd({ ...a, confirm: v ?? textExpr('Are you sure?') })} />)}
         </>
       )}
-      <CheckField path={`${p}.undo`} label={undoOn ? 'Players can take this back' : 'Players can take this back (when the game allows taking moves back)'} readOnly={readOnly}
+      <CheckField path={`${p}.undo`} label="Can be taken back" readOnly={readOnly}
         checked={a.undo !== false} onChange={on => { const n = { ...a }; if (on) delete n.undo; else n.undo = false; upd(n) }} />
-      {a.undo === false && <p className="dz-hint">Once someone does this it stays done, like a bid that is committed.</p>}
+      {a.undo === false && <p className="dz-hint">Final once done</p>}
     </fieldset>
   )
 }

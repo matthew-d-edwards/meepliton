@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
 import type { BoardDef, BoardStyleDef, GameDefinition, PictureFit } from '../../../../engine/types'
-import { Dialog } from '../../ui'
+import { Dialog, InfoButton } from '../../ui'
 import { uniqueId } from '../../fields'
 import { previewGenerator } from '../../boardGen'
 import { GameImage } from '../../../../games/custom/components/GameImage'
@@ -78,7 +78,7 @@ export function PictureBoardDialog({ boardId, onClose }: { boardId?: string; onC
   if (!board) {
     return (
       <Dialog title="Put a board on a picture" onClose={onClose}>
-        <p>There is no board yet. Add one, then put it on a picture.</p>
+        <p>No board</p>
         <div className="dz-actions">
           <button type="button" className="btn btn-primary dz-tap" disabled={ws.readOnly} onClick={() => { ws.commit('Add a board', d => C.addPlace(d, 'map')); onClose(); window.setTimeout(() => ws.openArt({ kind: 'board' }), 50) }}>Add a board</button>
           <button type="button" className="btn btn-secondary dz-tap" onClick={onClose}>Close</button>
@@ -207,9 +207,9 @@ export function PictureBoardDialog({ boardId, onClose }: { boardId?: string; onC
 
       {generated && (
         <div className="dz-pb-convert" role="note">
-          <p><strong>{board.label || bid} is a {board.generate?.kind} made for you</strong> ({generated.spaceCount} spaces). To put spaces where you want them on the picture, turn it into hand-placed spaces. Every space keeps its name, so your rules keep working.</p>
-          <button type="button" className="btn btn-primary dz-tap" disabled={ws.readOnly || generated.skipped} onClick={handPlace}>Place the spaces by hand</button>
-          {generated.skipped && <p className="dz-hint">This board is too large to convert.</p>}
+          <p><strong>{board.label || bid} is generated</strong> ({generated.spaceCount} spaces). Place by hand to move spaces. Names are kept.</p>
+          <button type="button" className="btn btn-primary dz-tap" disabled={ws.readOnly || generated.skipped} onClick={handPlace}>Place by hand</button>
+          {generated.skipped && <p className="dz-hint">Too large to convert</p>}
         </div>
       )}
 
@@ -220,12 +220,12 @@ export function PictureBoardDialog({ boardId, onClose }: { boardId?: string; onC
               <label key={t} className="dz-check"><input type="radio" name="dz-pb-tool" checked={tool === t} disabled={ws.readOnly} onChange={() => setTool(t)} /> {l}</label>
             ))}
           </fieldset>
-          <p className="dz-hint" id="dz-pb-help">Drag a space to move it. With a space focused, the arrow keys move it by 1 (Shift: 5). Delete removes it. The list below does everything the picture does, without a mouse.</p>
+          <span id="dz-pb-help" hidden>Drag a space to move it. With a space focused, the arrow keys move it by 1 (Shift: 5). Delete removes it. The list below does everything the picture does, without a mouse.</span><InfoButton label="How to move spaces" text="Drag a space to move it. With a space focused, the arrow keys move it by 1 (Shift: 5). Delete removes it. The list below does everything the picture does, without a mouse." />
 
           <div className="dz-pb-stagewrap">
             <div ref={stage} className={`dz-pb-stage dz-pb-tool-${tool}`} style={{ aspectRatio: String(aspect) }} role="group" aria-label={`${board.label || bid}: the picture with ${spaces.length} spaces`} aria-describedby="dz-pb-help"
               onClick={e => { if (tool === 'add' && !ws.readOnly && (e.target as HTMLElement).closest('[data-pb-space]') === null) { const p = at(e); addSpaceAt(p.x, p.y) } }}>
-              {pic ? <GameImage className="dz-pb-img" image={pic} alt="" decorative fit="fill" eager /> : <p className="dz-pb-nopic">Choose a picture above. Until then, spaces sit on a blank board.</p>}
+              {pic ? <GameImage className="dz-pb-img" image={pic} alt="" decorative fit="fill" eager /> : <p className="dz-pb-nopic">Choose a picture above</p>}
               <svg className="dz-pb-lines" viewBox={`0 0 ${aspect * 100} 100`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
                 {links.map((l, i) => {
                   const a = byId.get(l.from), b = byId.get(l.to)
@@ -246,7 +246,7 @@ export function PictureBoardDialog({ boardId, onClose }: { boardId?: string; onC
           </div>
 
           <div className="dz-actions">
-            <button type="button" className="btn btn-secondary dz-tap" disabled={ws.readOnly} onClick={() => addSpaceAt(50, 50)}>Add a space in the middle</button>
+            <button type="button" className="btn btn-secondary dz-tap" disabled={ws.readOnly} onClick={() => addSpaceAt(50, 50)}>Add space</button>
           </div>
 
           {selected && (
@@ -280,7 +280,7 @@ export function PictureBoardDialog({ boardId, onClose }: { boardId?: string; onC
 
           <section aria-label="All the spaces">
             <h3 className="dz-art-sub">All spaces ({spaces.length})</h3>
-            {spaces.length === 0 ? <p className="dz-hint">No spaces yet. Choose "Add spaces by clicking the picture" and click, or use the button above.</p> : (
+            {spaces.length === 0 ? <p className="dz-hint">No spaces</p> : (
               <ul className="dz-pb-list">{spaces.map(s => (
                 <li key={s.id}><button type="button" className={`btn btn-secondary btn-sm dz-tap${sel === s.id ? ' dz-on' : ''}`} aria-pressed={sel === s.id} onClick={() => { setSel(s.id); setConfirmDel(false); document.getElementById(`dz-pb-sp-${s.id}`)?.focus() }}>{s.label || s.id}</button></li>
               ))}</ul>
@@ -311,7 +311,7 @@ function LabelField({ value, onCommit, disabled }: { value: string; onCommit: (v
   const [draft, setDraft] = useState<string | null>(null)
   const done = (): void => { if (draft !== null && draft !== value) onCommit(draft); setDraft(null) }
   return (
-    <div className="dz-field"><label className="dz-label" htmlFor="dz-pb-label">Name shown on the board</label>
+    <div className="dz-field"><label className="dz-label" htmlFor="dz-pb-label">Name</label>
       <input id="dz-pb-label" value={draft ?? value} disabled={disabled} autoComplete="off" onChange={e => setDraft(e.target.value)} onBlur={done} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); done() } }} /></div>
   )
 }

@@ -10,18 +10,12 @@ export function BasicsTab({ def, update }: Props) {
   const bad = def.meta.minPlayers > def.meta.maxPlayers
   return (
     <div className="dz-form">
-      <div className="dz-grid-2">
-        <TextField path="meta.name" label="Game name" value={def.meta.name} onChange={v => set({ name: v })} />
-        <div className="dz-summary" aria-label="Summary">
-          <span className="dz-summary-label">Players</span>
-          <span className="dz-summary-value">{def.meta.minPlayers}{'\u2013'}{def.meta.maxPlayers}</span>
-        </div>
+      <div className="dz-basics-row">
+        <TextField path="meta.name" label="Name" value={def.meta.name} onChange={v => set({ name: v })} />
+        <NumberField path="meta.minPlayers" label="Min players" min={1} max={8} value={def.meta.minPlayers} onChange={v => set({ minPlayers: v })} />
+        <NumberField path="meta.maxPlayers" label="Max players" min={1} max={8} value={def.meta.maxPlayers} onChange={v => set({ maxPlayers: v })} />
       </div>
-      <TextAreaField path="meta.description" label="Short description" hint="Shown to players when they pick the game." value={def.meta.description} onChange={v => set({ description: v })} />
-      <div className="dz-grid-2">
-        <NumberField path="meta.minPlayers" label="Fewest players" min={1} max={8} value={def.meta.minPlayers} onChange={v => set({ minPlayers: v })} />
-        <NumberField path="meta.maxPlayers" label="Most players" min={1} max={8} value={def.meta.maxPlayers} onChange={v => set({ maxPlayers: v })} />
-      </div>
+      <TextAreaField path="meta.description" label="Description" value={def.meta.description} onChange={v => set({ description: v })} />
       {bad && <p className="dz-diag dz-diag-error"><span aria-hidden="true">{'\u2716'} </span>Error: The fewest players cannot be more than the most players.</p>}
       <SegField
         path="meta.teams"
@@ -30,7 +24,7 @@ export function BasicsTab({ def, update }: Props) {
         value={def.meta.teams ?? 'none'}
         options={[
           { value: 'none', label: 'No teams' },
-          { value: 'seatParity', label: 'Teams by seat (1 and 3 vs 2 and 4)' },
+          { value: 'seatParity', label: 'By seat (1, 3 vs 2, 4)' },
         ]}
         onChange={v => set({ teams: v })}
       />

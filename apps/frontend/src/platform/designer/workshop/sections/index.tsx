@@ -105,8 +105,6 @@ export interface SectionProps {
   // ── Starting out ──
   /** The "How would you like to start?" starters for a blank game. `visible` is false once dismissed or when the game is not blank. */
   starters: { visible: boolean; error: string | null; apply: (starterId: string) => void; dismiss: () => void }
-  /** True once the person has opened Try it in this visit (for the Start checklist). */
-  tried: boolean
 
   // ── The settings the table is drawn with (options and add-ons) ──
   settings: {

@@ -24,7 +24,7 @@ export function BoardSection({ section, def, readOnly, table, ui, addFiles, show
 
   const startArrange = (): void => { table.setArranging(true); window.setTimeout(() => document.getElementById('dz-table-h')?.focus(), 50) }
   const seatTool = <SeatPicker seats={table.seats} seat={table.seat} setSeat={table.setSeat} />
-  const shuffleTool = <button type="button" className="dz-quiet dz-board-tool-wide" onClick={table.reshuffle}>Shuffle again</button>
+  const shuffleTool = <button type="button" className="dz-quiet dz-board-tool-wide" onClick={table.reshuffle} title="Shuffle again">Shuffle</button>
   const arrangeTool = <button type="button" id="dz-arrange-btn" className="dz-quiet dz-board-tool-wide" disabled={readOnly} onClick={startArrange}>Arrange</button>
   const zoomTool = <ZoomControls zoom={zoom} setZoom={setZoom} />
   const showTools = !table.arranging && !empty
@@ -38,8 +38,7 @@ export function BoardSection({ section, def, readOnly, table, ui, addFiles, show
     <div className="dz-centre dz-board-canvas">
       {empty ? (
         <div className="dz-board-empty">
-          <h3 className="dz-panel-title">Add your first board or pieces</h3>
-          <p>Nothing is on the table yet. Add a board, a place for cards, or some pieces and they appear here.</p>
+          <p>Nothing on the table</p>
           <AddMenu groups={['Pieces', 'Places']} label="Add" />
         </div>
       ) : table.arranging

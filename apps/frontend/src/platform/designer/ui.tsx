@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { Diagnostic, Expr } from '../../engine/types'
 import { fieldId, useDesigner, useFieldDiagnostics } from './context'
 import { describeWhen, hasWhen, whenState } from './options'
@@ -109,6 +109,45 @@ export function DiagnosticList({ items, id }: { items: Diagnostic[]; id?: string
   )
 }
 
+
+// ── InfoButton: the "?" that holds help text so the page does not have to ───────────────────────────────
+
+/**
+ * A small "?" button with a popover. Keyboard reachable; Enter or Space opens it, Escape or a click outside closes it
+ * (and Escape returns focus to the button). `describes` is the id other controls can point `aria-describedby` at.
+ */
+export function InfoButton({ text, label = 'More information', describes }: { text: ReactNode; label?: string; describes?: string }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  const root = useRef<HTMLSpanElement>(null)
+  const panel = useRef<HTMLSpanElement>(null)
+  const btn = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!open) return undefined
+    const down = (e: MouseEvent): void => { if (root.current && !root.current.contains(e.target as Node)) setOpen(false) }
+    const key = (e: KeyboardEvent): void => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); setOpen(false); btn.current?.focus() } }
+    document.addEventListener('mousedown', down)
+    document.addEventListener('keydown', key, true)
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key, true) }
+  }, [open])
+  useLayoutEffect(() => {
+    const el = panel.current
+    if (!open || !el) return
+    el.style.transform = ''
+    const r = el.getBoundingClientRect()
+    const shift = r.right > window.innerWidth - 8 ? window.innerWidth - 8 - r.right : r.left < 8 ? 8 - r.left : 0
+    if (shift !== 0) el.style.transform = `translateX(${shift}px)`
+  }, [open])
+  return (
+    <span className="dz-info" ref={root}>
+      <button ref={btn} type="button" className="dz-info-btn" aria-label={label} aria-expanded={open} aria-controls={open ? id : undefined} title={label} onClick={() => setOpen(o => !o)}>
+        <span aria-hidden="true">?</span>
+      </button>
+      {open && <span ref={panel} id={describes ?? id} role="note" className="dz-info-pop">{text}</span>}
+    </span>
+  )
+}
+
 // ── Field ────────────────────────────────────────────────────────────────────
 
 interface FieldProps {
@@ -129,9 +168,12 @@ export function Field({ path, label, hint, className, children }: FieldProps) {
   const describedBy = [hint ? hintId : null, diags.length > 0 ? errId : null].filter(Boolean).join(' ') || undefined
   return (
     <div className={`dz-field${hasErr ? ' dz-field-invalid' : diags.length > 0 ? ' dz-field-warn' : ''}${className ? ` ${className}` : ''}`}>
-      <label htmlFor={id} className="dz-label">{label}</label>
+      <span className="dz-label-row">
+        <label htmlFor={id} className="dz-label">{label}</label>
+        {hint && <InfoButton text={hint} label={`About ${label}`} />}
+      </span>
       {children({ id, describedBy, invalid: hasErr, readOnly })}
-      {hint && <p id={hintId} className="dz-hint">{hint}</p>}
+      {hint && <span id={hintId} hidden>{hint}</span>}
       <DiagnosticList items={diags} id={errId} />
     </div>
   )
@@ -237,8 +279,8 @@ export function Section({ title, hint, paths, children }: { title: string; hint?
         <button type="button" className="dz-section-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(o => !o)}>
           <span className="dz-chevron" aria-hidden="true">{open ? '\u25BE' : '\u25B8'}</span> {title}
         </button>
+        {hint && <InfoButton text={hint} label={`About ${title}`} />}
       </h2>
-      {hint && <p className="dz-hint">{hint}</p>}
       {open && <div id={id} className="dz-section-body">{children}</div>}
     </section>
   )

@@ -43,7 +43,7 @@ export function PicturePicker({ def, id, label, value, onChange, noneLabel = 'No
       </div>
       {sheet && asset && (
         <div className="dz-field">
-          <label className="dz-label" htmlFor={`${id}-cell`}>Which picture of the sheet</label>
+          <label className="dz-label" htmlFor={`${id}-cell`}>Sheet picture</label>
           <select id={`${id}-cell`} value={cell < 0 ? '' : String(cell)} disabled={readOnly} onChange={e => onChange(`${asset.name}#${cellToken(sheet, Number(e.target.value))}`)}>
             {cell < 0 && <option value="">Choose a picture</option>}
             {Array.from({ length: cellCount(sheet) }, (_, i) => <option key={i} value={i}>{cellName(sheet, i)}</option>)}
@@ -52,7 +52,7 @@ export function PicturePicker({ def, id, label, value, onChange, noneLabel = 'No
       )}
       {preview && <span className="dz-pp-prev"><GameImage image={preview} alt={`Chosen picture: ${value}`} fit="contain" /></span>}
       {assets.length === 0 && (
-        <p className="dz-hint">There are no pictures yet.{onOpenLibrary && <> <button type="button" className="dz-link-btn" onClick={onOpenLibrary}>Open the art library</button></>}</p>
+        <p className="dz-hint">No pictures{onOpenLibrary && <> <button type="button" className="dz-link-btn" onClick={onOpenLibrary}>Add pictures</button></>}</p>
       )}
     </div>
   )

@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import type { Expr, GameDefinition, PromptChoiceDef, PromptDef } from '../../../engine/types'
 import { CheckField, NumberField, SegField, SelectField, TextField, uniqueId } from '../fields'
+import { InfoButton } from '../ui'
 import { ExprSlot } from '../slots/RuleSlot'
 import { WhenControl } from '../slots/WhenControl'
 import { Advanced } from './RuleCards'
@@ -60,8 +61,7 @@ function CountField({ path, label, hint, value, as, params, optional, min, max, 
 function NamesEditor({ path, names, onChange, readOnly }: { path: string; names: string[]; onChange: (n: string[]) => void; readOnly: boolean }) {
   return (
     <div className="dz-field" id={`dz-f-${path.replace(/[^A-Za-z0-9]+/g, '-')}`}>
-      <span className="dz-label">Things the question is told about</span>
-      <p className="dz-hint">For example the card or the amount in question. The {'\u201C'}Ask a question{'\u201D'} step then gives each one a value, and the wording and answers can use them.</p>
+      <span className="dz-label-row"><span className="dz-label">Names passed in</span><InfoButton label="About names passed in" text={'For example the card or the amount in question. The \u201CAsk a question\u201D step gives each one a value, and the wording and answers can use them.'} /></span>
       <ul className="dz-sublist">
         {names.map((n, k) => (
           <li key={k} className="dz-subitem dz-grid-2">
@@ -154,19 +154,18 @@ export function PromptSentenceView({ def, index: i, update, readOnly }: { def: G
         ? <TextField path={`${path}.text`} label="What it asks" value={words} hint="Use the icon button to put a picture word in the question." onChange={v => upd({ ...p, text: textExpr(v) })} />
         : <ExprSlot path={`${path}.text`} label="What it asks (worked out by a rule)" value={p.text} params={params} hint="This wording is built from parts of the game, so it is shown as a rule." onChange={v => upd({ ...p, text: v ?? textExpr('') })} />}
       <fieldset className="dz-card dz-comfort" aria-label="Who answers and who waits">
-        <legend className="dz-card-label">Who answers</legend>
-        <p className="dz-hint">Whoever the {'\u201C'}Ask a question{'\u201D'} step names. Everyone else can wait, or carry on:</p>
-        <CheckField path={`${path}.blocks`} label="Everyone else waits until it is answered" readOnly={readOnly} checked={p.blocks !== false}
+        <legend className="dz-card-label">Who answers<InfoButton label="About who answers" text={'Whoever the \u201CAsk a question\u201D step names. Everyone else can wait, or carry on.'} /></legend>
+        <CheckField path={`${path}.blocks`} label="Others wait" readOnly={readOnly} checked={p.blocks !== false}
           onChange={on => { const n = { ...p }; if (on) delete n.blocks; else n.blocks = false; upd(n) }} />
-        <CheckField path={`${path}.public`} label="Other players can see what is being asked" readOnly={readOnly} checked={p.public === true}
+        <CheckField path={`${path}.public`} label="Others can see it" readOnly={readOnly} checked={p.public === true}
           onChange={on => { const n = { ...p }; if (on) n.public = true; else delete n.public; upd(n) }} />
       </fieldset>
       <NamesEditor path={`${path}.params`} names={p.params ?? []} readOnly={readOnly}
         onChange={n => { const x = { ...p }; if (n.length === 0) delete x.params; else x.params = n; upd(x) }} />
-      <TextPicker path={`${path}.show`} label="A piece or place shown with the question (optional)" none="Nothing" options={showOptions} params={params}
+      <TextPicker path={`${path}.show`} label="Shown with the question (optional)" none="Nothing" options={showOptions} params={params}
         value={p.show}
         onChange={v => { const n = { ...p }; if (v === undefined) delete n.show; else n.show = v; upd(n) }} />
-      <SegField path={`${path}.kind`} label="What the player answers with" readOnly={readOnly} value={kind === 'order' ? 'pick' : kind}
+      <SegField path={`${path}.kind`} label="Answer with" readOnly={readOnly} value={kind === 'order' ? 'pick' : kind}
         hint={kind === 'order' ? 'This question puts pieces in an order. That is shown below as text.' : P.KIND_OPTIONS.find(o => o.value === kind)?.hint}
         options={P.KIND_OPTIONS.map(o => ({ value: o.value, label: o.label }))}
         onChange={v => upd(P.changePromptKind(p, v))} />
@@ -174,9 +173,6 @@ export function PromptSentenceView({ def, index: i, update, readOnly }: { def: G
       {!asksInput && (
         <section className="dz-card" aria-label="The answers">
           <h4 className="dz-card-label">The answers ({choices.length})</h4>
-          {kind === 'yesno'
-            ? <p className="dz-hint">Two buttons, Yes and No. Say what each does.</p>
-            : <p className="dz-hint">Each answer is a button. Say what each one does.</p>}
           <ul className="dz-sublist">
             {choices.map((c, k) => (
               <ChoiceEditor key={k} def={def} p={p} base={path} k={k} c={c} readOnly={readOnly} env={env} last={k === choices.length - 1}
@@ -189,14 +185,14 @@ export function PromptSentenceView({ def, index: i, update, readOnly }: { def: G
             <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => {
               const label = `Choice ${choices.length + 1}`
               setChoices([...choices, { id: P.choiceIdFrom(label, choices.map(c => c.id)), label }])
-            }}>Add an answer</button>
+            }}>Add answer</button>
           )}
         </section>
       )}
 
       {(kind === 'pick' || kind === 'order') && inputSpec && (
         <>
-          {kind === 'order' && <p className="dz-hint">Putting pieces in an order is not built into the cards yet. Edit it in the text below; nothing is lost.</p>}
+          {kind === 'order' && <p className="dz-hint">Order questions are edited as text below.</p>}
           <TextPicker path={`${path}.${kind}.from`} label="Pieces to choose from" none="Choose a place" options={placeOptions(def)} params={params}
             value={inputSpec.from === '' ? undefined : inputSpec.from}
             onChange={v => setInput({ from: v ?? '' })} />

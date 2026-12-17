@@ -2,7 +2,7 @@ import { useId, useMemo } from 'react'
 import type { GameDefinition, PieceRuleDef, RuleDef, RuleEvent } from '../../../engine/types'
 import { SelectField, TextField } from '../fields'
 import { fieldId, useDesigner, useFieldDiagnostics } from '../context'
-import { DiagnosticList } from '../ui'
+import { DiagnosticList, InfoButton } from '../ui'
 import { ExprSlot, ScriptSlot } from './RuleSlot'
 import { WhenControl } from './WhenControl'
 import { WatchValue } from '../workshop/WatchValue'
@@ -85,13 +85,13 @@ export function RuleFields<R extends RuleDef | PieceRuleDef>({ path, rule: r, on
       )}
       {r.on === 'timer' && (
         <div className={`dz-field${timerDiags.some(d => d.severity === 'error') ? ' dz-field-invalid' : ''}`}>
-          <label className="dz-label" htmlFor={fieldId(`${path}.timer`)}>Name of the clock</label>
+          <span className="dz-label-row"><label className="dz-label" htmlFor={fieldId(`${path}.timer`)}>Clock name</label><InfoButton label="About the clock name" text={`The name you gave startTimer, for example "harvest".${timers.length > 0 ? ` Clocks started in this game: ${timers.join(', ')}.` : ' No clock is started anywhere in this game yet.'}`} /></span>
           <input id={fieldId(`${path}.timer`)} type="text" list={listId} value={r.timer ?? ''} autoComplete="off" spellCheck={false}
             aria-describedby={`${fieldId(`${path}.timer`)}-hint`} onChange={e => upd({ ...r, timer: e.target.value || undefined })} />
           <datalist id={listId}>{timers.map(t => <option key={t} value={t} />)}</datalist>
-          <p id={`${fieldId(`${path}.timer`)}-hint`} className="dz-hint">
+          <span id={`${fieldId(`${path}.timer`)}-hint`} hidden>
             The name you gave startTimer, for example {'"'}harvest{'"'}.{timers.length > 0 ? ` Clocks started in this game: ${timers.join(', ')}.` : ' No clock is started anywhere in this game yet.'}
-          </p>
+          </span>
           <DiagnosticList items={timerDiags} />
         </div>
       )}

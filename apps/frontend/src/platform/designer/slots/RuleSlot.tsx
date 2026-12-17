@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useStat
 import type { Diagnostic, Expr, Script, Stmt } from '../../../engine/types'
 import { designerApi } from '../api'
 import { fieldId, useDesigner, useFieldDiagnostics } from '../context'
-import { DiagnosticList, useMediaQuery } from '../ui'
+import { DiagnosticList, InfoButton, useMediaQuery } from '../ui'
 import { InsertMenu } from './InsertMenu'
 
 const BlocklyEditor = lazy(() => import('../blocks/BlocklyEditor'))
@@ -78,11 +78,10 @@ export function RuleSlot(props: RuleSlotProps) {
 
   return (
     <div className={`dz-field dz-slot${hasErr ? ' dz-field-invalid' : diags.length > 0 ? ' dz-field-warn' : ''}`}>
-      <span className="dz-label" id={`${id}-label`}>{label}</span>
-      {hint && <p className="dz-hint">{hint}</p>}
+      <span className="dz-label-row"><span className="dz-label" id={`${id}-label`}>{label}</span>{hint && <InfoButton text={hint} label={`About ${label}`} />}</span>
       {params.length > 0 && (
         <p className="dz-names">
-          Available names:{' '}
+          Names:{' '}
           {params.map(n => <code key={n} className="dz-name-chip">{n}</code>)}
         </p>
       )}

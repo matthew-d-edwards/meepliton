@@ -59,14 +59,13 @@ export function SheetDialog({ asset, onClose }: { asset: AssetRef; onClose: () =
 
   return (
     <Dialog title={`Cut ${asset.name} into pictures`} onClose={onClose} wide initialFocusSelector="#dz-sheet-cols">
-      <p className="dz-hint">Say how many pictures go across and down. The grid on the image shows where the cuts fall.</p>
       <div className="dz-sheet-grid">
         <div className="dz-sheet-controls">
-          <div className="dz-field"><label className="dz-label" htmlFor="dz-sheet-cols">Pictures across (columns)</label>
+          <div className="dz-field"><label className="dz-label" htmlFor="dz-sheet-cols">Columns</label>
             <input id="dz-sheet-cols" type="number" inputMode="numeric" min={1} max={40} value={cols} onChange={e => setCols(clampInt(e.target.value, 1, 40))} /></div>
-          <div className="dz-field"><label className="dz-label" htmlFor="dz-sheet-rows">Pictures down (rows)</label>
+          <div className="dz-field"><label className="dz-label" htmlFor="dz-sheet-rows">Rows</label>
             <input id="dz-sheet-rows" type="number" inputMode="numeric" min={1} max={40} value={rows} onChange={e => setRows(clampInt(e.target.value, 1, 40))} /></div>
-          <div className="dz-field"><label className="dz-label" htmlFor="dz-sheet-gap">Space between pictures (pixels, optional)</label>
+          <div className="dz-field"><label className="dz-label" htmlFor="dz-sheet-gap">Gap (pixels)</label>
             <input id="dz-sheet-gap" type="number" inputMode="numeric" min={0} max={4096} value={gap} onChange={e => setGap(clampInt(e.target.value, 0, 4096))} /></div>
           <div className="dz-field"><label className="dz-label" htmlFor="dz-sheet-margin">Border around the sheet (pixels, optional)</label>
             <input id="dz-sheet-margin" type="number" inputMode="numeric" min={0} max={4096} value={margin} onChange={e => setMargin(clampInt(e.target.value, 0, 4096))} /></div>

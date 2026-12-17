@@ -3,7 +3,7 @@ import type { DragEvent } from 'react'
 import type { AssetInfo, AssetRef } from '../../../../engine/types'
 import { ASSET_LIMITS, ApiError, assetUrl, designerApi } from '../../api'
 import { useDesigner } from '../../context'
-import { Dialog } from '../../ui'
+import { Dialog, InfoButton } from '../../ui'
 import { refreshAsset } from '../../../../games/custom/images'
 import { useWorkshop } from '../ctx'
 import type { AssetUse } from './artModel'
@@ -129,15 +129,14 @@ export function ArtLibrary({ onClose, focusAsset }: { onClose: () => void; focus
 
   return (
     <>
-      <Dialog title="Art library" onClose={onClose} wide>
-        <p className="dz-hint">PNG, JPEG, WebP or GIF, up to 3 MB each. You can drag pictures in, paste them, or choose files. Add several at once.</p>
+      <Dialog title="Pictures" onClose={onClose} wide>
         <div className="dz-art-meter">
           <meter min={0} max={ASSET_LIMITS.maxTotalBytes} value={total} aria-label="Space used" />
           <span><strong>{manifest.length}</strong> of {ASSET_LIMITS.maxFiles} pictures, <strong>{kb(total)}</strong> of 40 MB used</span>
         </div>
         {!ws.readOnly && (
           <div className={`dz-art-drop${over ? ' dz-art-over' : ''}`} onDragOver={e => { if (Array.from(e.dataTransfer.types).includes('Files')) { e.preventDefault(); setOver(true) } }} onDragLeave={() => setOver(false)} onDrop={onDrop}>
-            <button type="button" className="btn btn-primary dz-tap" disabled={busy !== null} onClick={() => addInput.current?.click()}>Add pictures...</button>
+            <button type="button" className="btn btn-primary dz-tap" disabled={busy !== null} onClick={() => addInput.current?.click()}>Add pictures...</button> <InfoButton label="About adding pictures" text="PNG, JPEG, WebP or GIF, up to 3 MB each. Drag pictures in, paste them, or choose files. Add several at once." />
             <span>or drop pictures here, or paste them</span>
             <input ref={addInput} type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" tabIndex={-1} aria-label="Choose pictures to add" data-testid="art-add-input"
               onChange={e => { const f = Array.from(e.target.files ?? []); e.target.value = ''; void add(f) }} />
@@ -151,7 +150,7 @@ export function ArtLibrary({ onClose, focusAsset }: { onClose: () => void; focus
           <ul className="dz-art-problems" role="alert">{problems.map((p, i) => <li key={i} className="dz-diag dz-diag-error"><span aria-hidden="true">{'\u2716'} </span>Error: {p}</li>)}</ul>
         )}
 
-        {manifest.length === 0 ? <p className="dz-hint">No pictures yet. Add some to give your pieces, boards and table a look.</p> : (
+        {manifest.length === 0 ? <p className="dz-hint">No pictures</p> : (
           <ul className="dz-art-list" aria-label="Pictures in this game">
             {manifest.map(a => {
               const info = infoOf(a)
@@ -179,17 +178,17 @@ export function ArtLibrary({ onClose, focusAsset }: { onClose: () => void; focus
                       {w && h ? `${w} \u00D7 ${h} px` : 'size unknown'}{info ? `, ${kb(info.size)}` : ''}
                       {a.sheet ? `, a sheet of ${a.sheet.cols} \u00D7 ${a.sheet.rows} pictures` : ''}
                     </p>
-                    <p className="dz-art-facts">{n === 0 ? 'Not used yet.' : `Used in ${n} place${n === 1 ? '' : 's'}.`}</p>
+                    <p className="dz-art-facts">{n === 0 ? 'Unused' : `Used in ${n}`}</p>
                     {!ws.readOnly && renaming !== a.name && (
                       <div className="dz-art-btns">
                         <button type="button" id={`dz-art-rnbtn-${a.name}`} className="btn btn-secondary btn-sm dz-tap" onClick={() => startRename(a)}>Rename<span className="sr-only"> {a.name}</span></button>
                         <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={busy !== null} onClick={() => { replaceTarget.current = a; replaceInput.current?.click() }}>Replace<span className="sr-only"> {a.name}</span></button>
                         <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => setSlicing(a)}>{a.sheet ? 'Change the sheet' : 'This image holds many pictures'}<span className="sr-only">: {a.name}</span></button>
-                        <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => setUsesOf(a)}>Where is this used?<span className="sr-only"> {a.name}</span></button>
+                        <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => setUsesOf(a)}>Uses<span className="sr-only"> {a.name}</span></button>
                         <button type="button" className="btn btn-danger btn-sm dz-tap" onClick={() => setToDelete(a)}>Delete<span className="sr-only"> {a.name}</span></button>
                       </div>
                     )}
-                    {ws.readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => setUsesOf(a)}>Where is this used?<span className="sr-only"> {a.name}</span></button>}
+                    {ws.readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => setUsesOf(a)}>Uses<span className="sr-only"> {a.name}</span></button>}
                   </div>
                 </li>
               )
@@ -206,7 +205,7 @@ export function ArtLibrary({ onClose, focusAsset }: { onClose: () => void; focus
                 <p className="dz-diag dz-diag-warning"><span aria-hidden="true">{'\u25B2'} </span>Warning: {toDelete.name} is used in {deleteUses.length} place{deleteUses.length === 1 ? '' : 's'}. If you delete it, settings that use it are cleared and rules that name it show no picture.</p>
                 <UseList uses={deleteUses.slice(0, 8)} onGo={u => { setToDelete(null); onClose(); ws.select(u.thing, u.path) }} />
               </>
-            : <p>Nothing uses this picture. Deleting it removes the file for good.</p>}
+            : <p>Unused. Deleting removes the file.</p>}
           <div className="dz-actions">
             <button type="button" data-initial className="btn btn-secondary dz-tap" onClick={() => setToDelete(null)}>Keep it</button>
             <button type="button" className="btn btn-danger dz-tap" onClick={() => void doDelete(toDelete)}>{deleteUses.length > 0 ? 'Delete anyway' : 'Delete picture'}</button>
@@ -217,7 +216,7 @@ export function ArtLibrary({ onClose, focusAsset }: { onClose: () => void; focus
         <Dialog title={`Where is ${usesOf.name} used?`} onClose={() => setUsesOf(null)}>
           {(() => {
             const uses = assetUses(def, usesOf.name)
-            return uses.length === 0 ? <p>Nothing uses it yet.</p> : <UseList uses={uses} onGo={u => { setUsesOf(null); onClose(); ws.select(u.thing, u.path) }} />
+            return uses.length === 0 ? <p>Unused</p> : <UseList uses={uses} onGo={u => { setUsesOf(null); onClose(); ws.select(u.thing, u.path) }} />
           })()}
           <div className="dz-actions"><button type="button" className="btn btn-secondary dz-tap" onClick={() => setUsesOf(null)}>Close</button></div>
         </Dialog>

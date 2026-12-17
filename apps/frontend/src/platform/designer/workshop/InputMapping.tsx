@@ -6,7 +6,7 @@ import { fieldId, useFieldDiagnostics } from '../context'
 import { CheckField, SelectField } from '../fields'
 import { paramsOf } from '../tabs/ParamEditor'
 import { suggestKey } from './inputCmds'
-import { DiagnosticList } from '../ui'
+import { DiagnosticList, InfoButton } from '../ui'
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
 
@@ -59,7 +59,8 @@ function KeyCapture({ path, value, other, onChange, readOnly }: { path: string; 
         {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={e => { setCapturing(true); setProblem(null); (e.currentTarget.previousElementSibling as HTMLInputElement | null)?.focus() }}>{value ? 'Change key' : 'Choose a key'}</button>}
       </div>
       <p className="sr-only" role="status">{capturing ? 'Press a key now. Escape cancels, Tab moves on.' : value ? `The key is ${keyWord(value)}.` : ''}</p>
-      <p id={`${fieldId(path)}-rule`} className="dz-hint">{KEY_RULE} Players can turn keyboard shortcuts off in the table settings.</p>
+      <span id={`${fieldId(path)}-rule`} hidden>{KEY_RULE} Players can turn keyboard shortcuts off in the table settings.</span>
+      <InfoButton label="About keys" text={`${KEY_RULE} Players can turn keyboard shortcuts off in the table settings.`} />
       {(problem || own) && <p className="dz-diag dz-diag-error" role="alert"><span aria-hidden="true">{'\u2716'} </span>Error: {problem ?? own}</p>}
       {other && <p className="dz-diag dz-diag-warning"><span aria-hidden="true">{'\u25B3'} </span>Warning: {other}</p>}
       <DiagnosticList items={diags} />
@@ -100,8 +101,7 @@ export function InputMapping({ def, action: a, index: i, update, readOnly }: { d
   const opts = drag ? targets(drag.piece) : []
   return (
     <fieldset className="dz-card dz-howdo" aria-label="How players do it">
-      <legend className="dz-card-label">How players do it</legend>
-      <p className="dz-hint">Pressing the button always works. These are extra ways: each one only works when the move is allowed, and the button stays as a way in for everyone.</p>
+      <legend className="dz-card-label">How players do it<InfoButton label="About how players do it" text="Pressing the button always works. These are extra ways: each one only works when the move is allowed, and the button stays as a way in for everyone." /></legend>
 
       <CheckField path={`${p}.drag`} label="Players can drag a piece to do it" readOnly={readOnly || picks.length === 0} checked={drag !== undefined}
         onChange={on => {
@@ -110,7 +110,7 @@ export function InputMapping({ def, action: a, index: i, update, readOnly }: { d
           const first = targets(piece)[0]?.value
           put({ drag: { piece, to: first ?? '' } })
         }} />
-      {picks.length === 0 && <p className="dz-hint">Dragging needs a choice that picks one thing first. Add one under {'\u201C'}Choices the player makes{'\u201D'}.</p>}
+      {picks.length === 0 && <p className="dz-hint">Add a pick choice first</p>}
       {drag && (
         <div className="dz-grid-2">
           <SelectField path={`${p}.drag.piece`} label="Drag which piece" value={drag.piece}

@@ -44,7 +44,7 @@ export function ToolsMenu({ children }: { children: React.ReactNode }) {
   return (
     <div className="dz-popwrap" ref={wrap}>
       <button type="button" ref={btn} className="dz-quiet" aria-expanded={open} aria-controls="dz-board-tools" onClick={() => setOpen(o => !o)}>
-        <span aria-hidden="true">{'\u22EF'}</span> Table tools
+        <span aria-hidden="true">{'\u22EF'}</span> Tools
       </button>
       {open && <div className="dz-pop dz-board-toolpop" id="dz-board-tools" role="group" aria-label="Table tools">{children}</div>}
     </div>

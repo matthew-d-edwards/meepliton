@@ -6,6 +6,7 @@ import type { JumpToSource } from '../TryInsight'
 import { TableZoom } from '../useStageScale'
 import { ZoomControls } from './BoardTools'
 import { VariantBar, hasVariants } from '../VariantBar'
+import { InfoButton } from '../../ui'
 import { SectionHeader } from './SectionHeader'
 import type { SectionProps } from './index'
 import './try.css'
@@ -66,21 +67,20 @@ export function TrySection({
 
   const jump: JumpToSource = (path, ruleId) => trying.jumpToSource(path, ruleId)
 
-  const startOver = (): void => { t.newShuffle(); announce('Started over with a new shuffle.') }
+  const startOver = (): void => { t.newShuffle(); announce('Started over') }
   const count = insightCount(t)
   const stuckEntries = check.entries.filter(e => e.kind === 'stuck' || e.kind === 'limit')
 
   const settingsPop = (inline: boolean): ReactNode => (
-    <Pop label="Settings for this test" inline={inline} wide>
+    <Pop label="Test settings" inline={inline} wide>
       {close => (
         <div className="try-settings">
           {hasVariants({ options: settings.options, expansions: settings.addOns, note: def.extends ? 'x' : undefined })
             ? <VariantBar options={settings.options} values={settings.values} onChange={settings.setValue}
                 expansions={settings.addOns} ticked={settings.ticked} onToggleExpansion={settings.toggleAddOn}
-                note={def.extends ? `This add-on is always switched on. The table shows it together with ${base?.meta.name ?? 'its base game'}.` : undefined} />
-            : <p className="try-note">This game has no options or add-ons to switch.</p>}
-          <p className="try-note">Changing a setting starts the test over.</p>
-          <button type="button" className="dz-quiet" onClick={() => { t.startAgain(); close() }}>Deal the same shuffle again</button>
+                note={def.extends ? `Always on, with ${base?.meta.name ?? 'its base game'}` : undefined} />
+            : <p className="try-note">No options</p>}
+          <p><button type="button" className="dz-quiet" onClick={() => { t.startAgain(); close() }}>Same shuffle again</button> <InfoButton label="About test settings" text="Changing a setting starts the test over." /></p>
         </div>
       )}
     </Pop>
@@ -89,26 +89,26 @@ export function TrySection({
   const stuckPop = (inline: boolean): ReactNode => {
     const c = check.check
     const running = c.state === 'waiting' || c.state === 'running'
-    const badge = running ? '\u2026' : stuckEntries.length > 0 ? '\u25B2 Yes' : c.state === 'done' ? '\u2713 No' : undefined
+    const badge = running ? '\u2026' : stuckEntries.length > 0 ? '\u25B2 Stuck' : c.state === 'done' ? '\u2713 OK' : undefined
     const games = c.runs[0]?.report.games
     return (
-      <Pop label="Can it get stuck?" inline={inline} wide badge={badge}>
+      <Pop label="Stuck check" inline={inline} wide badge={badge}>
         <div className="try-stuck">
           {running && <p role="status">Playing test games{'\u2026'}</p>}
-          {c.state === 'done' && stuckEntries.length === 0 && <p>{'\u2713'} No test game got stuck{games ? ` (${games} played)` : ''}.</p>}
+          {c.state === 'done' && stuckEntries.length === 0 && <p>{'\u2713'} Not stuck{games ? ` (${games} games)` : ''}</p>}
           {stuckEntries.map(e => <p key={e.id} className="try-stuck-bad"><span aria-hidden="true">{'\u25B2'} </span>{e.text}</p>)}
-          {c.state === 'skipped' && <p>The game has problems to fix first. <button type="button" className="dz-link-btn" onClick={showProblems}>See the problems</button></p>}
-          {c.state === 'unavailable' && <p>The check could not run just now.</p>}
-          {c.state === 'idle' && <p>{readOnly ? 'Examples are not checked on their own. You can still look for a stuck game.' : 'The check starts once the game has no problems.'}</p>}
+          {c.state === 'skipped' && <p>Fix problems first. <button type="button" className="dz-link-btn" onClick={showProblems}>See problems</button></p>}
+          {c.state === 'unavailable' && <p>Check unavailable</p>}
+          {c.state === 'idle' && <p>{readOnly ? 'Not checked yet' : 'Runs when there are no problems'}</p>}
           {check.message && <p role="status">{check.message}</p>}
           <p>
             <button type="button" className="dz-quiet" disabled={check.finding} onClick={() => check.showMeOne(stuckEntries[0]?.players ?? trying.players)}>
-              {check.finding ? 'Looking\u2026' : stuckEntries.length > 0 ? 'Show me one' : 'Look for a stuck game'}
+              {check.finding ? 'Looking\u2026' : stuckEntries.length > 0 ? 'Show one' : 'Look for one'}
             </button>{' '}
-            {check.finding && <button type="button" className="dz-quiet" onClick={check.stop}>Stop looking</button>}
+            {check.finding && <button type="button" className="dz-quiet" onClick={check.stop}>Stop</button>}
           </p>
           <details className="try-more">
-            <summary>Check the whole game</summary>
+            <summary>Full check</summary>
             <TestTab def={def} options={settings.options} dirty={dirty} readOnly={readOnly} validateNow={validateNow}
               onPlay={play.request} playing={play.playing} playError={play.error} onJump={jumpToProblem} announce={announce} />
           </details>
@@ -155,7 +155,7 @@ export function TrySection({
           </aside>
         )}
       </div>
-      {panelOpen && !wide && !phone && <div id="try-panel"><Sheet title="Notes on the last move" onClose={closePanel}>{insight}</Sheet></div>}
+      {panelOpen && !wide && !phone && <div id="try-panel"><Sheet title="What happened" onClose={closePanel}>{insight}</Sheet></div>}
       {phone && toolsOpen && <div id="try-sheet"><Sheet title="Test tools" onClose={closeTools}>{controls(true)}{insight}</Sheet></div>}
     </>
   )

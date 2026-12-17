@@ -3,7 +3,6 @@ import type { MenuEntry } from './menus'
 
 interface Props {
   title: string
-  subtitle?: string
   entries: MenuEntry[]
   /** Where to open: a point (right click) or the element that opened it. */
   at: { x: number; y: number }
@@ -16,7 +15,7 @@ interface Props {
 const GROUP_TITLE: Record<MenuEntry['group'], string> = { add: 'Add', change: 'Change', organise: 'Organise', remove: 'Remove' }
 
 /** One action menu for every kind of thing. Opens at a point; a bottom sheet on narrow screens (see CSS). */
-export function ActionMenu({ title, subtitle, entries, at, onPick, onClose, plain = false }: Props) {
+export function ActionMenu({ title, entries, at, onPick, onClose, plain = false }: Props) {
   const [trail, setTrail] = useState<MenuEntry[]>([])
   const [active, setActive] = useState(0)
   const ref = useRef<HTMLDivElement>(null)
@@ -78,7 +77,6 @@ export function ActionMenu({ title, subtitle, entries, at, onPick, onClose, plai
           {trail.length > 0 && <button type="button" className="dz-icon-btn" aria-label="Back" onClick={() => { setTrail(t => t.slice(0, -1)); setActive(0) }}>{'\u2190'}</button>}
           <div>
             <p className="dz-actionmenu-title">{heading}</p>
-            {subtitle && trail.length === 0 && <p className="dz-actionmenu-sub">{subtitle}</p>}
           </div>
         </div>
         <div role="menu" aria-label={`Actions for ${title}`} className="dz-actionmenu-list">
@@ -100,19 +98,20 @@ export function ActionMenu({ title, subtitle, entries, at, onPick, onClose, plai
                       aria-haspopup={e.children ? 'menu' : undefined}
                       className={`dz-actionmenu-item${e.disabled ? ' dz-disabled' : ''}${g === 'remove' ? ' dz-danger' : ''}`}
                       onMouseEnter={() => setActive(idx)}
+                      title={e.description}
                       onClick={() => activate(e)}
                     >
                       <span className="dz-actionmenu-label">{e.label}</span>
                       {e.children && <span aria-hidden="true">{'\u203A'}</span>}
                       {e.shortcut && <span className="dz-actionmenu-key">{e.shortcut}</span>}
-                      {(e.disabled || e.description) && <span className="dz-actionmenu-desc">{e.disabled ?? e.description}</span>}
+                      {e.disabled && <span className="dz-actionmenu-desc">{e.disabled}</span>}
                     </button>
                   )
                 })}
               </div>
             )
           })}
-          {current.length === 0 && <p className="dz-actionmenu-desc">Nothing to choose from yet.</p>}
+          {current.length === 0 && <p className="dz-actionmenu-desc">Empty</p>}
         </div>
       </div>
     </div>
