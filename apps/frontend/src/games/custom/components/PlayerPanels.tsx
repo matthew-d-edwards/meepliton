@@ -23,10 +23,12 @@ interface OpponentProps extends ZoneProps {
   player: PlayerView
   zones: ZoneModel[]
   isCurrent: boolean
+  /** Replaces "Taking turn" (e.g. "Choosing" or "Can act" when several players are active). */
+  turnTag?: string
   isTeammate: boolean
 }
 
-export function OpponentPanel({ player, zones, isCurrent, isTeammate, ...zoneProps }: OpponentProps) {
+export function OpponentPanel({ player, zones, isCurrent, turnTag = 'Taking turn', isTeammate, ...zoneProps }: OpponentProps) {
   const mark = teamMark(player.team)
   const heading = `${player.name}${mark ? `, ${mark.name}` : ''}${isTeammate ? ', your teammate' : ''}`
   const team = player.team === 0 ? styles.teamA : player.team === 1 ? styles.teamB : ''
@@ -38,7 +40,7 @@ export function OpponentPanel({ player, zones, isCurrent, isTeammate, ...zonePro
       <div className={styles.panelHead}>
         <h3 className={styles.playerName}>{player.name}</h3>
         {mark && <span className={`${styles.teamTag} ${team}`}><span aria-hidden="true">{mark.glyph} </span>{mark.name}</span>}
-        {isCurrent && <span className={styles.turnTag}>Taking turn</span>}
+        {isCurrent && <span className={styles.turnTag}>{turnTag}</span>}
       </div>
       <Vars vars={player.vars} />
       <div className={styles.zoneList}>

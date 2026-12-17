@@ -1,62 +1,102 @@
+import { useLayoutEffect, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 import type { CardView } from '../../../engine/types'
 import styles from '../styles.module.css'
-import { useAsset, useArtContext, useCardArt } from '../StyleContext'
-import type { Art } from '../StyleContext'
+import { useAsset, useArtContext } from '../StyleContext'
+import { readableOn, validHex } from '../theme'
 
+const PALETTE = new Set(['red', 'blue', 'green', 'gold', 'dark', 'plain', 'gray'])
+/** A non-colour cue for palette colours, used when a piece has no image and no room for its label. */
 const GLYPHS: Record<string, string> = {
-  red: '\u25B2', blue: '\u25A0', green: '\u25C6', gold: '\u2605', dark: '\u25CF', plain: '\u25CB',
+  red: '\u25B2', blue: '\u25A0', green: '\u25C6', gold: '\u2605', dark: '\u25CF', plain: '\u25CB', gray: '\u25AC',
 }
-const SHORT_LABEL = 2
+/** Below this many pixels a label is unreadable, so it is hidden (the accessible name stays). */
+const MIN_FONT = 9
+const MAX_FONT = 28
 
 /** Plain-language name for a component, used in accessible names. */
 export function describeCard(card: CardView): string {
-  if (card.shape === 'disc') {
-    return card.label.toLowerCase().includes(card.color) ? card.label : `${card.color} disc ${card.label}`.trim()
-  }
-  if (card.shape === 'tile') {
-    const [a, b] = card.label.split('|')
-    return b === undefined ? `tile ${card.label}` : `tile ${a.trim()} and ${b.trim()}`
-  }
-  return card.label
+  const label = card.label.trim()
+  if (label === '') return `${card.color.startsWith('#') ? '' : `${card.color} `}piece`
+  // A very short label ("K", "7") says nothing on its own: add the palette colour.
+  if (label.length <= 3 && PALETTE.has(card.color) && !label.toLowerCase().includes(card.color)) return `${card.color} ${label}`
+  return label
 }
 
-/** A component drawn on a board space; owns the image-error state for that piece. */
-export function Piece({ card }: { card: CardView }) {
-  return <Face card={card} cell art={useCardArt(card)} />
+/** Quarter turns folded into 0-3. */
+function turns(rotation: number): number {
+  return ((Math.round(rotation) % 4) + 4) % 4
 }
 
-/** The drawn face of a component: a card, a round disc or a rectangular tile. */
-export function Face({ card, cell = false, art }: { card: CardView; cell?: boolean; art: Art }) {
-  if (art.src) {
-    const img = <img className={styles.art} src={art.src} alt={card.label} onError={art.onError} draggable={false} />
-    if (card.shape === 'disc') return <span className={`${styles.disc} ${styles.artShape} ${cell ? styles.inCell : ''}`} aria-hidden="true">{img}</span>
-    if (card.shape === 'tile') return <span className={`${styles.tile} ${styles.artShape} ${cell ? styles.inCell : ''}`} aria-hidden="true">{img}</span>
-    return img
-  }
-  if (card.shape === 'disc') {
-    const short = card.label.length <= SHORT_LABEL
-    return (
-      <span className={`${styles.disc} ${cell ? styles.inCell : ''}`} data-color={card.color} aria-hidden="true">
-        <span className={styles.discGlyph}>{GLYPHS[card.color] ?? GLYPHS.plain}</span>
-        {short && card.label && <span className={styles.discLabel}>{card.label}</span>}
+/** Width / height of the box a piece occupies once rotated. */
+export function layoutAspect(card: CardView): number {
+  const a = Number.isFinite(card.aspect) && card.aspect > 0 ? Math.min(Math.max(card.aspect, 10), 1000) / 100 : 0.7
+  return turns(card.rotation) % 2 === 1 ? 1 / a : a
+}
+
+/** Font size (px) that fits the label into the face, or null when it cannot be read at all. */
+function fitFont(w: number, h: number, chars: number): number | null {
+  if (w <= 0 || h <= 0) return null
+  const size = Math.min(h * 0.55, (w * 1.7) / Math.max(chars, 1), MAX_FONT)
+  return size >= MIN_FONT ? Math.floor(size) : null
+}
+
+interface PieceProps {
+  card: CardView
+  /** `fit` fills the container it is in (board spaces); `hand` has its own base size. */
+  size: 'fit' | 'hand'
+}
+
+/**
+ * One piece, drawn only from its look data: outline, aspect, rotation, colour, image and label.
+ * Decorative: whichever element wraps it supplies the accessible name.
+ */
+export function Piece({ card, size }: PieceProps) {
+  const art = useAsset(card.image)
+  const faceRef = useRef<HTMLSpanElement>(null)
+  const [box, setBox] = useState<{ w: number; h: number }>({ w: 0, h: 0 })
+  useLayoutEffect(() => {
+    const el = faceRef.current
+    if (!el) return
+    const measure = () => setBox(prev => (prev.w === el.clientWidth && prev.h === el.clientHeight ? prev : { w: el.clientWidth, h: el.clientHeight }))
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  const hex = validHex(card.color)
+  const palette = hex ? undefined : PALETTE.has(card.color) ? card.color : 'plain'
+  const rot = turns(card.rotation)
+  const font = fitFont(box.w, box.h, card.label.length)
+  const showLabel = card.label !== '' && font !== null
+  const showGlyph = !art.src && !showLabel && palette !== undefined
+  const outerVars: Record<string, string | number> = { '--ea': layoutAspect(card) }
+  const faceVars: Record<string, string | number> = {}
+  if (hex) { faceVars['--pf'] = hex; faceVars['--pt'] = readableOn(hex) }
+  if (font !== null) faceVars['--fs'] = `${font}px`
+  faceVars['--gs'] = `${Math.max(Math.floor(Math.min(box.w, box.h) * 0.5), 0)}px`
+
+  return (
+    <span className={styles.piece} data-size={size} style={outerVars as CSSProperties} aria-hidden="true">
+      <span
+        ref={faceRef}
+        className={`${styles.face} ${art.src ? styles.faceArt : ''}`}
+        data-outline={card.outline === 'round' ? 'round' : 'rect'}
+        data-rot={rot}
+        data-odd={rot % 2 === 1 ? 'true' : undefined}
+        data-color={palette}
+        style={faceVars as CSSProperties}
+      >
+        {art.src
+          ? <img className={styles.art} src={art.src} alt={card.label} onError={art.onError} draggable={false} />
+          : showLabel
+            ? <span className={styles.pieceLabel}>{card.label}</span>
+            : showGlyph && box.w > 0 ? <span className={styles.glyph}>{GLYPHS[palette] ?? GLYPHS.plain}</span> : null}
       </span>
-    )
-  }
-  if (card.shape === 'tile') {
-    const halves = card.label.split('|')
-    return (
-      <span className={`${styles.tile} ${cell ? styles.inCell : ''}`} data-color={card.color} aria-hidden="true">
-        {halves.length === 2
-          ? <>
-              <span className={styles.tileHalf}>{halves[0].trim()}</span>
-              <span className={styles.tileDivider} />
-              <span className={styles.tileHalf}>{halves[1].trim()}</span>
-            </>
-          : <span className={styles.tileHalf}>{card.label}</span>}
-      </span>
-    )
-  }
-  return <span className={styles.cardLabel}>{card.label}</span>
+    </span>
+  )
 }
 
 interface CardFaceProps {
@@ -68,34 +108,25 @@ interface CardFaceProps {
   onPick: (id: string) => void
 }
 
+/** A piece in a zone (hand, row, pile): a button when it can be picked, otherwise a labelled image. */
 export function CardFace({ card, zoneLabel, selectable, selected, dimmed, onPick }: CardFaceProps) {
-  const art = useCardArt(card)
-  const shapeCls = card.shape === 'disc' ? styles.discWrap : card.shape === 'tile' ? styles.tileWrap : styles.card
   const cls = [
-    shapeCls,
+    styles.pieceWrap,
     selectable ? styles.selectable : '',
     selected ? styles.selected : '',
     dimmed && !selectable && !selected ? styles.dimmed : '',
-    art.src && card.shape === 'card' ? styles.withArt : '',
   ].join(' ')
   const name = describeCard(card)
   if (selectable || selected) {
     return (
-      <button
-        type="button"
-        className={cls}
-        data-color={card.color}
-        aria-pressed={selected}
-        aria-label={`${name}, ${zoneLabel}`}
-        onClick={() => onPick(card.id)}
-      >
-        <Face card={card} art={art} />
+      <button type="button" className={cls} aria-pressed={selected} aria-label={`${name}, ${zoneLabel}`} onClick={() => onPick(card.id)}>
+        <Piece card={card} size="hand" />
       </button>
     )
   }
   return (
-    <div className={cls} data-color={card.color} role={card.shape === 'card' ? undefined : 'img'} aria-label={card.shape === 'card' ? undefined : name}>
-      <Face card={card} art={art} />
+    <div className={cls} role="img" aria-label={name}>
+      <Piece card={card} size="hand" />
     </div>
   )
 }

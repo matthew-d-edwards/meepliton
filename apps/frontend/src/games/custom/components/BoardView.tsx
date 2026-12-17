@@ -1,9 +1,9 @@
 import { useId, useState } from 'react'
 import type { CSSProperties } from 'react'
-import type { BoardView as BoardModel, SpaceView } from '../../../engine/types'
+import type { BoardView as BoardModel, CardView, LinkView, SpaceView } from '../../../engine/types'
 import styles from '../styles.module.css'
 import { describeCard, Piece } from './Cards'
-import { assetUrl } from '../theme'
+import { assetUrl, validHex } from '../theme'
 
 interface Props {
   board: BoardModel
@@ -14,82 +14,214 @@ interface Props {
   onPick: (id: string) => void
 }
 
-/** The id this space answers to when clicked: the space itself, else the first pickable piece on it. */
-export function spaceTarget(
-  space: SpaceView,
+const PALETTE = new Set(['red', 'blue', 'green', 'gold', 'dark', 'plain', 'gray'])
+/** Distance between parallel links, in board units (1 unit = 1% of the board's height). */
+const PARALLEL_GAP = 10
+const ROW_BUCKET = 5
+
+/** The id a place answers to when clicked: its own key, else the first pickable piece on it. */
+export function placeTarget(
+  key: string | null,
+  cards: CardView[],
   selectable: ReadonlyMap<string, string>,
   selectedIds: ReadonlySet<string>,
 ): string | null {
-  if (selectable.has(space.key) || selectedIds.has(space.key)) return space.key
-  for (let i = space.cards.length - 1; i >= 0; i--) {
-    const id = space.cards[i].id
+  if (key !== null && (selectable.has(key) || selectedIds.has(key))) return key
+  for (let i = cards.length - 1; i >= 0; i--) {
+    const id = cards[i].id
     if (selectable.has(id) || selectedIds.has(id)) return id
   }
   return null
 }
 
-function spaceName(space: SpaceView): string {
-  const where = `row ${space.row + 1}, column ${space.col + 1}`
-  if (space.cards.length === 0) return `${where}, empty`
-  const top = describeCard(space.cards[space.cards.length - 1])
-  return space.cards.length > 1 ? `${where}, ${top} on top of ${space.cards.length} pieces` : `${where}, ${top}`
+function contents(cards: CardView[]): string {
+  if (cards.length === 0) return 'empty'
+  const top = describeCard(cards[cards.length - 1])
+  return cards.length > 1 ? `${top} on top of ${cards.length} pieces` : top
 }
+
+interface LinkGeometry {
+  link: LinkView
+  /** Both ends and the midpoint as percentages of the board box. */
+  x1: number; y1: number; x2: number; y2: number; mx: number; my: number
+  /** Length (in height-percent units) and angle (degrees) for the hit bar. */
+  len: number
+  angle: number
+  parallel: boolean
+}
+
+/** Positions every link, offsetting links that join the same two spaces so each stays visible. */
+function layoutLinks(board: BoardModel, spaceBy: ReadonlyMap<string, SpaceView>): LinkGeometry[] {
+  const groups = new Map<string, LinkView[]>()
+  for (const l of board.links) {
+    const key = l.from < l.to ? `${l.from}\u0000${l.to}` : `${l.to}\u0000${l.from}`
+    const g = groups.get(key)
+    if (g) g.push(l); else groups.set(key, [l])
+  }
+  const out: LinkGeometry[] = []
+  for (const group of groups.values()) {
+    group.forEach((link, i) => {
+      const a = spaceBy.get(link.from)
+      const b = spaceBy.get(link.to)
+      if (!a || !b) return
+      // Work in height-percent units so angles and offsets are true to the drawn board.
+      const asp = board.aspect > 0 ? board.aspect : 1
+      const dx = (b.x - a.x) * asp
+      const dy = b.y - a.y
+      const len = Math.hypot(dx, dy)
+      // Canonical direction so the offset side does not flip between links of one pair.
+      const flip = link.from < link.to ? 1 : -1
+      const ux = len > 0 ? (dx / len) * flip : 1
+      const uy = len > 0 ? (dy / len) * flip : 0
+      const off = (i - (group.length - 1) / 2) * PARALLEL_GAP
+      const ox = (-uy * off) / asp
+      const oy = ux * off
+      const x1 = a.x + ox, y1 = a.y + oy, x2 = b.x + ox, y2 = b.y + oy
+      out.push({
+        link, x1, y1, x2, y2, mx: (x1 + x2) / 2, my: (y1 + y2) / 2,
+        len, angle: (Math.atan2(dy, dx) * 180) / Math.PI, parallel: group.length > 1,
+      })
+    })
+  }
+  return out
+}
+
+function colorProps(color: string | null): { data: string | undefined; vars: Record<string, string> } {
+  if (color === null) return { data: undefined, vars: {} }
+  const hex = validHex(color)
+  if (hex) return { data: undefined, vars: { '--lc': hex } }
+  return { data: PALETTE.has(color) ? color : 'plain', vars: {} }
+}
+
+type Item =
+  | { kind: 'space'; x: number; y: number; space: SpaceView }
+  | { kind: 'link'; x: number; y: number; geo: LinkGeometry }
 
 export function BoardView({ board, art, selectable, selectedIds, actionNames, onPick }: Props) {
   const headingId = useId()
   const [failedImage, setFailedImage] = useState<string | null>(null)
   const image = art?.image && art.image !== failedImage ? art.image : null
   const showGrid = art?.showGrid ?? true
-  const boardCls = [styles.board, image ? styles.boardImage : '', image && !showGrid ? styles.boardBare : ''].join(' ')
-  const rows: SpaceView[][] = []
-  for (const s of board.spaces) (rows[s.row] ??= []).push(s)
-  // Computed column count is the only inline value: CSS cannot derive it from the data.
-  const gridVars = { '--cols': board.cols } as CSSProperties
+  const aspect = board.aspect > 0 ? board.aspect : 1
+  const spaceBy = new Map(board.spaces.map(s => [s.id, s] as const))
+  const geos = layoutLinks(board, spaceBy)
+
+  const items: Item[] = [
+    ...board.spaces.map((space): Item => ({ kind: 'space', x: space.x, y: space.y, space })),
+    ...geos.filter(g => g.link.key !== null).map((geo): Item => ({ kind: 'link', x: geo.mx, y: geo.my, geo })),
+  ].sort((p, q) => Math.floor(p.y / ROW_BUCKET) - Math.floor(q.y / ROW_BUCKET) || p.x - q.x)
+
+  const spaceLabel = (id: string) => spaceBy.get(id)?.label || id
+  const linkName = (l: LinkView) => {
+    const ends = `${spaceLabel(l.from)} to ${spaceLabel(l.to)}`
+    return `${l.color && PALETTE.has(l.color) ? `${l.color} ` : ''}${l.kind !== 'link' ? `${l.kind} ` : ''}link ${ends}${l.label ? `, ${l.label}` : ''}`
+  }
+  const picked = (target: string | null) => target !== null && selectedIds.has(target)
+  const note = (target: string | null) => {
+    if (target === null) return ''
+    if (picked(target)) return ', selected'
+    const a = actionNames.get(target)?.join(' or ')
+    return a ? `, ${a}` : ''
+  }
+
+  const planeCls = [styles.plane, image ? styles.planeImage : '', showGrid ? '' : styles.planeBare].join(' ')
+  const planeVars = { '--aspect': aspect } as CSSProperties
+  const lines = geos.filter(g => g.link.drawn)
+  // On a board with drawn links (a map) spaces are named places; generated grids would only repeat "row 1, column 1".
+  const showNames = lines.length > 0
+  const unplaced = geos.filter(g => g.link.key === null && (g.link.label || g.link.cards.length > 0))
 
   return (
     <section className={`${styles.zone} ${styles.boardZone}`} aria-labelledby={headingId}>
       <h3 id={headingId} className={styles.zoneHeading}>{board.label}</h3>
-      <div className={boardCls} role="grid" aria-labelledby={headingId} style={gridVars}>
-        {image && <img className={styles.boardArt} src={assetUrl(image)} alt="" onError={() => setFailedImage(image)} draggable={false} />}
-        {rows.map((cells, r) => (
-          <div key={r} className={styles.boardRow} role="row">
-            {cells.map(space => {
-              const target = spaceTarget(space, selectable, selectedIds)
-              const selected = target !== null && selectedIds.has(target)
-              const top = space.cards[space.cards.length - 1]
-              const dark = (space.row + space.col) % 2 === 1
-              const cls = [
-                styles.cell,
-                dark ? styles.cellDark : '',
-                target !== null ? styles.cellTarget : '',
-                selected ? styles.cellSelected : '',
-                target !== null && !selected && space.cards.length === 0 ? styles.cellEmptyTarget : '',
-              ].join(' ')
-              const inner = (
-                <>
-                  {top && <Piece card={top} />}
-                  {space.cards.length > 1 && <span className={styles.stackBadge} aria-hidden="true">{space.cards.length}</span>}
-                </>
-              )
-              if (target === null) {
-                return (
-                  <div key={space.key} role="gridcell" className={styles.cellWrap} aria-label={spaceName(space)}>
-                    <div className={cls}>{inner}</div>
-                  </div>
-                )
-              }
-              const actions = actionNames.get(target)?.join(' or ')
-              const name = `${spaceName(space)}${selected ? ', selected' : actions ? `, ${actions}` : ''}`
+      <div className={styles.boardBox} style={planeVars}>
+        <div className={planeCls} role="group" aria-labelledby={headingId}>
+          {image && <img className={styles.boardArt} src={assetUrl(image)} alt="" onError={() => setFailedImage(image)} draggable={false} />}
+          <svg className={styles.linkLayer} viewBox={`0 0 ${aspect * 100} 100`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            {lines.map(g => {
+              const target = g.link.key === null ? null : placeTarget(g.link.key, g.link.cards, selectable, selectedIds)
+              const { data, vars } = colorProps(g.link.color)
+              const cls = [styles.line, target !== null ? styles.lineTarget : '', picked(target) ? styles.lineSelected : ''].join(' ')
+              const x1 = g.x1 * aspect, x2 = g.x2 * aspect
               return (
-                <div key={space.key} role="gridcell" className={styles.cellWrap}>
-                  <button type="button" className={cls} aria-pressed={selected} aria-label={name} onClick={() => onPick(target)}>
-                    {inner}
-                  </button>
-                </div>
+                <g key={`${g.link.id}|${g.link.from}|${g.link.to}`} data-color={data} style={vars as CSSProperties}>
+                  <line className={styles.lineCase} x1={x1} y1={g.y1} x2={x2} y2={g.y2} />
+                  <line className={cls} x1={x1} y1={g.y1} x2={x2} y2={g.y2} />
+                </g>
               )
             })}
-          </div>
-        ))}
+          </svg>
+          {/* Links drawn without being places: their label is text on the line. */}
+          {lines.filter(g => g.link.key === null && g.link.label).map(g => (
+            <span
+              key={`label|${g.link.id}|${g.link.from}|${g.link.to}`}
+              className={styles.linkLabel}
+              style={{ '--x': g.mx, '--y': g.my } as CSSProperties}
+              aria-hidden="true"
+            >{g.link.label}</span>
+          ))}
+          <ul className={styles.items}>
+            {items.map(item => {
+              if (item.kind === 'space') {
+                const sp = item.space
+                const target = placeTarget(sp.key, sp.cards, selectable, selectedIds)
+                const selected = picked(target)
+                const cls = [
+                  styles.space,
+                  target !== null ? styles.spaceTarget : '',
+                  selected ? styles.spaceSelected : '',
+                ].join(' ')
+                const vars = { '--x': sp.x, '--y': sp.y, '--w': sp.w, '--h': sp.h } as CSSProperties
+                const name = `${sp.label ? `${sp.label}, ` : ''}${contents(sp.cards)}`
+                const top = sp.cards[sp.cards.length - 1]
+                return (
+                  <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} aria-hidden={target === null && sp.cards.length === 0 ? true : undefined}>
+                    <span className={styles.shape} />
+                    {showNames && sp.label && <span className={styles.spaceName} aria-hidden="true">{sp.label}</span>}
+                    <span className={styles.pieces} aria-hidden="true">
+                      {top && <Piece card={top} size="fit" />}
+                      {sp.cards.length > 1 && <span className={styles.stackBadge}>{sp.cards.length}</span>}
+                      {target !== null && !selected && sp.cards.length === 0 && <span className={styles.marker} />}
+                      {selected && <span className={styles.check}>{'\u2713'}</span>}
+                    </span>
+                    {target === null
+                      ? sp.cards.length > 0 && <span className="sr-only">{name}</span>
+                      : <button type="button" className={styles.hit} aria-pressed={selected} aria-label={`${name}${note(target)}`} onClick={() => onPick(target)} />}
+                  </li>
+                )
+              }
+              const g = item.geo
+              const l = g.link
+              const cards = l.cards
+              const target = placeTarget(l.key, cards, selectable, selectedIds)
+              const selected = picked(target)
+              const top = cards[cards.length - 1]
+              const name = `${linkName(l)}, ${contents(cards)}`
+              const vars = {
+                '--x': g.mx, '--y': g.my, '--len': g.len, '--ang': `${g.angle}deg`,
+                '--gap': PARALLEL_GAP,
+              } as CSSProperties
+              const cls = [styles.place, g.parallel ? styles.placeParallel : '', target !== null ? styles.placeTarget : '', selected ? styles.placeSelected : ''].join(' ')
+              return (
+                <li key={l.key ?? l.id} className={cls} style={vars} aria-hidden={target === null && cards.length === 0 ? true : undefined}>
+                  <span className={styles.pieces} aria-hidden="true">
+                    {top && <Piece card={top} size="fit" />}
+                    {cards.length > 1 && <span className={styles.stackBadge}>{cards.length}</span>}
+                    {target !== null && !selected && cards.length === 0 && <span className={styles.marker} />}
+                    {selected && <span className={styles.check}>{'\u2713'}</span>}
+                  </span>
+                  {l.label && <span className={styles.placeLabel} aria-hidden="true">{l.label}</span>}
+                  {target === null
+                    ? cards.length > 0 && <span className="sr-only">{name}</span>
+                    : <button type="button" className={styles.linkHit} aria-pressed={selected} aria-label={`${name}${note(target)}`} onClick={() => onPick(target)} />}
+                </li>
+              )
+            })}
+            {unplaced.map(g => (
+              <li key={`text|${g.link.id}|${g.link.from}`} className="sr-only">{`${linkName(g.link)}, ${contents(g.link.cards)}`}</li>
+            ))}
+          </ul>
+        </div>
       </div>
     </section>
   )

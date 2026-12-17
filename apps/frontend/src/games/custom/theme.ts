@@ -1,5 +1,7 @@
 import type { CSSProperties } from 'react'
-import type { StyleView } from '../../engine/types'
+import type { CustomView } from '../../engine/types'
+
+type StyleView = CustomView['style']
 
 const HEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
 const FONTS: Record<string, string> = {
@@ -14,12 +16,17 @@ export function assetUrl(id: string): string {
   return `/api/assets/${encodeURIComponent(id)}`
 }
 
+/** A `#rgb` / `#rrggbb` colour, else null. Only values passing this may reach a CSS custom property. */
+export function validHex(v: string | null | undefined): string | null {
+  return v != null && HEX.test(v) ? v : null
+}
+
 function valid(v: string | undefined): string | null {
   return v !== undefined && HEX.test(v) ? v : null
 }
 
 /** Black or near-white, whichever reads better on the given colour (WCAG relative luminance). */
-function readableOn(hex: string): string {
+export function readableOn(hex: string): string {
   let h = hex.slice(1)
   if (h.length === 3) h = h.split('').map(c => c + c).join('')
   const lin = (i: number) => {
