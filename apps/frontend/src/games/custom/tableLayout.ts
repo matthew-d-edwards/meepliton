@@ -18,6 +18,8 @@ export interface LayoutInput {
   small: ReadonlySet<string>
   /** Built-in areas that exist right now. `status` and `log` always do; `me` only for a seated viewer. */
   builtIns: ReadonlySet<string>
+  /** Items drawn only because they can be chosen right now (hidden or counted ones). Unplaced, they go right after `me`. */
+  promoted?: ReadonlySet<string>
 }
 
 export interface Resolved {
@@ -32,7 +34,7 @@ export interface Resolved {
 
 const whole = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? Math.floor(n) : NaN)
 
-export function resolveTable({ table, items, small, builtIns }: LayoutInput): Resolved {
+export function resolveTable({ table, items, small, builtIns, promoted }: LayoutInput): Resolved {
   const areas = Array.isArray(table.areas) ? table.areas : []
   const itemSet = new Set(items)
   const groupInfo = new Map<string, { label: string; tabs: boolean }>()
@@ -92,7 +94,12 @@ export function resolveTable({ table, items, small, builtIns }: LayoutInput): Re
     ...(builtIns.has('actions') && !builtIns.has('me') ? ['actions'] : []),
     ...(builtIns.has('log') ? ['log'] : []),
   ]
-  for (const name of rest) if (claim(name)) strays.push({ name, w: small.has(name) ? 3 : COLUMNS, h: 1 })
+  const lifted: string[] = [] // promoted and named by no area: placed right after `me`
+  for (const name of rest) {
+    if (!claim(name)) continue
+    if (builtIns.has('me') && promoted?.has(name) && itemSet.has(name)) lifted.push(name)
+    else strays.push({ name, w: small.has(name) ? 3 : COLUMNS, h: 1 })
+  }
 
   let row = lastRow + 1
   let col = 1
@@ -102,8 +109,30 @@ export function resolveTable({ table, items, small, builtIns }: LayoutInput): Re
     if (s.w === COLUMNS) { row += s.h; col = 1 } else col += s.w
   }
 
+  const meCell = cells.find(c => c.name === 'me')
+  if (lifted.length > 0) {
+    if (!meCell) { for (const name of lifted) { cells.push({ name, col: 1, row, w: COLUMNS, h: 1 }); row += 1 } } else {
+      // Right under `me`, below anything that spans past its last row; whatever is lower moves down.
+      let at = meCell.row + meCell.h
+      for (let moved = true; moved;) {
+        moved = false
+        for (const c of cells) if (c.row < at && c.row + c.h > at) { at = c.row + c.h; moved = true }
+      }
+      for (const c of cells) if (c.row >= at) c.row += lifted.length
+      lifted.forEach((name, i) => cells.push({ name, col: 1, row: at + i, w: COLUMNS, h: 1 }))
+    }
+  }
+
   const byPosition = [...cells].sort((p, q) => p.row - q.row || p.col - q.col).map(c => c.name).filter(n => n !== 'actions')
-  const phone = phoneOrder(table.phone, byPosition, groupMembers, itemSet, builtIns)
+  let phone = phoneOrder(table.phone, byPosition, groupMembers, itemSet, builtIns)
+  if (lifted.length > 0) {
+    // Unless the designer placed them on the phone, they follow `me` there too.
+    const listed = new Set(Array.isArray(table.phone) ? table.phone : [])
+    const moving = lifted.filter(n => !listed.has(n))
+    const kept = phone.filter(n => !moving.includes(n))
+    const at = kept.indexOf('me')
+    if (at >= 0) phone = [...kept.slice(0, at + 1), ...moving, ...kept.slice(at + 1)]
+  }
   return { cells, groups: groupMembers, groupInfo, phone }
 }
 

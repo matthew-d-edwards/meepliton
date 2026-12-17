@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { CardView, PartView } from '../../../engine/types'
 import styles from '../styles.module.css'
@@ -7,6 +7,7 @@ import { readableOn, validHex } from '../theme'
 import { useTable } from '../TableContext'
 import { partKey } from '../targets'
 import { useEditHost } from '../EditHostContext'
+import { DetailText, InfoMark, aboutItem, useAbout } from './Detail'
 
 const PALETTE = new Set(['red', 'blue', 'green', 'gold', 'dark', 'plain', 'gray'])
 /** A non-colour cue for palette colours, used when a piece has no image and no room for its label. */
@@ -236,32 +237,40 @@ export function CardFace({ card, zoneLabel, selectable, selected, dimmed, onPick
   const badgeEl = badge !== undefined ? <span className={styles.orderBadge} aria-hidden="true">{badge}</span> : null
   const nameEl = withName ? <span className={styles.nodeName}>{name}</span> : null
   const where = owner === null ? name : t.whose(owner)
+  const about = aboutItem(card, name)
+  const aboutProps = useAbout().on(about)
+  const descId = `${useId()}-d`
+  const desc = about ? descId : undefined
+  const aboutEls = about ? <><InfoMark /><DetailText id={descId} item={about} /></> : null
   const tapParts = size === 'hand' && (card.parts ?? []).some(p => t.selectable.has(partKey(p.value)) || t.selectedIds.has(partKey(p.value)))
   if (tapParts) {
     return (
-      <div className={`${cls} ${styles.pieceWrapParts}`} {...edit}>
+      <div className={`${cls} ${styles.pieceWrapParts}`} {...edit} {...aboutProps}>
         {(selectable || selected) && (
-          <button type="button" className={styles.cardHit} aria-pressed={selected} aria-label={`${name}, ${zoneLabel}`} onClick={() => onPick(card.id)} />
+          <button type="button" className={styles.cardHit} aria-pressed={selected} aria-describedby={desc} aria-label={`${name}, ${zoneLabel}`} onClick={() => onPick(card.id)} />
         )}
         <Piece card={card} size={size} where={where} interactiveParts />
         {badgeEl}
+        {aboutEls}
       </div>
     )
   }
   if (selectable || selected) {
     return (
-      <button type="button" className={cls} {...edit} aria-pressed={selected} aria-label={`${name}, ${zoneLabel}${t.actionNames.get(card.id) ? ` \u2014 ${t.actionNames.get(card.id)?.join(' or ')}` : ''}`} onClick={() => onPick(card.id)}>
+      <button type="button" className={cls} {...edit} {...aboutProps} aria-describedby={desc} aria-pressed={selected} aria-label={`${name}, ${zoneLabel}${t.actionNames.get(card.id) ? ` \u2014 ${t.actionNames.get(card.id)?.join(' or ')}` : ''}`} onClick={() => onPick(card.id)}>
         <Piece card={card} size={size} />
         {nameEl}
         {badgeEl}
+        {aboutEls}
       </button>
     )
   }
   return (
-    <div className={cls} role="img" aria-label={describeFace(card)} {...edit}>
+    <div className={cls} role="img" aria-label={describeFace(card)} aria-describedby={desc} {...edit} {...aboutProps}>
       <Piece card={card} size={size} />
       {nameEl}
       {badgeEl}
+      {aboutEls}
     </div>
   )
 }
