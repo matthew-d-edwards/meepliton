@@ -135,7 +135,8 @@ export function CondCard({ value, onChange, ...p }: CardProps & { value: Expr | 
 export function NumberCard({ value, onChange, ...p }: CardProps & { value: Expr | undefined; onChange: (v: Expr | undefined) => void }) {
   const [raw, setRaw] = useState(false)
   const { src, edit } = useSource(value, 'expr', v => onChange(v as Expr | undefined), false)
-  const node = src.state === 'ready' ? (src.node as Expr) : null
+  const read = src.state === 'ready' ? (src.node as Expr) : null
+  const node = read === '' ? 0 : read
   return (
     <CardShell path={p.path} label={p.label} hint={p.hint} raw={raw} setRaw={setRaw} canRaw={!p.ro}>
       {raw ? <ExprSlot path={p.path} label={p.label} value={value} params={p.names} onChange={onChange} />

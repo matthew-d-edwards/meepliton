@@ -1,8 +1,8 @@
 import { ReactNode, useId, useState } from 'react'
 import type { GameDefinition } from '../../../engine/types'
 import { DiagnosticList } from '../ui'
-import { BoardFields, PieceTypeFields, VarFields, ZoneFields } from '../tabs/PiecesTab'
-import { ActionSentenceView, CalcSentenceView, RoutineSentenceView, RuleSentenceView, StageSentenceView } from './RuleCards'
+import { BoardFields, PieceTypeFields, ZoneFields } from '../tabs/PiecesTab'
+import { ActionSentenceView, CalcSentenceView, RoutineSentenceView, RuleSentenceView, StageSentenceView, ValueSentenceView } from './RuleCards'
 import { menuTriggerProps, useWorkshop } from './ctx'
 import { KIND_WORD, Thing, indexOfThing, nameOf, splitSpace, thingKey, usesOf } from './model'
 import { KindIcon } from './icons'
@@ -75,7 +75,7 @@ export function Inspector({ update, gameSections }: { update: Update; gameSectio
         body = bi < 0 ? <p className="dz-hint">This space no longer exists.</p> : <><p className="dz-hint">Spaces are edited with their board. Move them, link them and name them here.</p><BoardFields def={def} index={bi} update={update} /></>
         break
       }
-      case 'value': body = <VarFields def={def} index={i} update={update} />; break
+      case 'value': body = <ValueSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
       case 'stage': body = <StageSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
       case 'action': body = <ActionSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
       case 'rule': body = <RuleSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break

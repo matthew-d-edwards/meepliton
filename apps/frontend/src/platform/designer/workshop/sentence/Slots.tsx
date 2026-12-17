@@ -1,8 +1,8 @@
 // The editable pieces inside a sentence: a place, a number, a word. Each is a plain labelled control.
 import { useEffect, useRef, useState } from 'react'
 import type { Expr } from '../../../../engine/types'
-import { isLit, isGet, keyOf } from './ast'
-import { Choice, Env, Expect, choiceLabel, choicesFor, declaredChoices, describe, knownProps, litOrNumber, valueNameOf } from './env'
+import { isLit, isGet, keyOf, ref } from './ast'
+import { Choice, Env, Expect, choiceLabel, choicesFor, declaredChoices, describe, knownProps, litOrNumber, userCall, valueNameOf } from './env'
 
 const NUMBER = '__number__'
 const WORD = '__word__'
@@ -42,11 +42,33 @@ function withCurrent(choices: Choice[], node: Expr, env: Env): { list: Choice[];
 export function PickSlot({ label, node, env, expect, onChange, ro }: { label: string; node: Expr; env: Env; expect: Expect; onChange: (n: Expr) => void; ro: boolean }) {
   const { list, index } = withCurrent(choicesFor(env, expect), node, env)
   return (
-    <select className="dz-sl" aria-label={label} value={index} disabled={ro} onChange={e => onChange(list[Number(e.target.value)].node)}>
-      {list.map((c, i) => <option key={`${i}${keyOf(c.node)}`} value={i}>{c.label}</option>)}
-    </select>
+    <>
+      <select className="dz-sl" aria-label={label} value={index} disabled={ro} onChange={e => onChange(list[Number(e.target.value)].node)}>
+        {list.map((c, i) => <option key={`${i}${keyOf(c.node)}`} value={i}>{c.label}</option>)}
+      </select>
+      <CallArgs node={node} env={env} ro={ro} onChange={onChange} />
+    </>
   )
 }
+
+/** The inputs of one of the game's own calculations, each a choice from the game or a word or number typed in. */
+export function CallArgs({ node, env, onChange, ro }: { node: Expr; env: Env; onChange: (n: Expr) => void; ro: boolean }) {
+  const uc = userCall(node, env)
+  if (!uc || uc.args.length === 0 || !isCallNode(node)) return null
+  return (
+    <span className="dz-sl-group dz-callargs">
+      {uc.args.map((a, i) => (
+        <span key={i} className="dz-callarg">
+          <span className="dz-callarg-name">{uc.params[i]}:</span>
+          <ValueSlot label={`Input ${uc.params[i]} of ${uc.fn}`} node={a as Expr} env={env} left={ref('_')} ro={ro}
+            onChange={n => onChange({ ...node, args: node.args.map((x, j) => (j === i ? n : x)) })} />
+        </span>
+      ))}
+    </span>
+  )
+}
+const isCallNode = (n: Expr): n is Extract<Expr, { op: 'call' }> => typeof n === 'object' && n !== null && n.op === 'call'
+
 
 /** A number typed in, or something that works one out (a value, how many pieces are in a place). */
 export function NumSlot({ label, node, env, onChange, ro }: { label: string; node: Expr; env: Env; onChange: (n: Expr) => void; ro: boolean }) {
@@ -61,6 +83,7 @@ export function NumSlot({ label, node, env, onChange, ro }: { label: string; nod
         {list.map((c, i) => <option key={`${i}${keyOf(c.node)}`} value={i}>{c.label}</option>)}
       </select>
       {isNum && <DraftInput type="number" label={label} value={String(node)} disabled={ro} onCommit={v => onChange(Math.trunc(Number(v)))} />}
+      <CallArgs node={node} env={env} ro={ro} onChange={onChange} />
     </span>
   )
 }
@@ -92,6 +115,7 @@ export function ValueSlot({ label, node, env, left, onChange, ro }: { label: str
           </select>
         )
         : <DraftInput label={label} value={text} disabled={ro} onCommit={v => onChange(litOrNumber(v))} />)}
+      <CallArgs node={node} env={env} ro={ro} onChange={onChange} />
     </span>
   )
 }

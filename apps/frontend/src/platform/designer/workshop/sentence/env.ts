@@ -162,6 +162,13 @@ const EVENT_WORDS: Record<string, string> = {
 }
 
 /** A node in plain words, or null when it has no plain words yet. */
+/** A call to one of the game's own calculations, with every input given. */
+export function userCall(n: unknown, env: Env): { fn: string; params: string[]; args: Arg[] } | null {
+  if (!isCall(n)) return null
+  const f = (env.def.functions ?? []).find(x => x.id === n.fn)
+  return f && n.args.length === f.params.length ? { fn: f.id, params: f.params, args: n.args } : null
+}
+
 export function describe(n: Expr | Arg, env: Env): string | null {
   const def = env.def
   if (typeof n === 'number') return String(n)
@@ -222,6 +229,11 @@ export function describe(n: Expr | Arg, env: Env): string | null {
     if ((n.fn === 'min' || n.fn === 'max') && n.args.length === 2) { const a = describe(n.args[0] as Expr, env); const b = describe(n.args[1] as Expr, env); return a && b ? `the ${n.fn === 'min' ? 'smaller' : 'larger'} of ${a} and ${b}` : null }
     if (n.fn === 'owner' && n.args.length === 1) { const d = describe(a0 as Expr, env); return d ? `the owner of ${d}` : null }
     if (n.fn === 'opponents' && n.args.length === 1 && playerish(a0, env)) return isRef(a0, 'me') ? 'the other players' : null
+    const uc = userCall(n, env)
+    if (uc) {
+      const parts = uc.args.map(a => describe(a, env))
+      return parts.every(x => x !== null) ? `the result of ${uc.fn}${parts.length > 0 ? ` for ${parts.join(', ')}` : ''}` : null
+    }
     return null
   }
   if (isBin(n) && ['+', '-', '*'].includes(n.operator)) {
@@ -277,6 +289,7 @@ function numberChoices(env: Env): Choice[] {
   }
   for (const pl of placeChoices(env)) out.push({ node: call('count', pl.node), label: `the number of pieces in ${pl.label}` })
   out.push({ node: call('count', ref('players')), label: 'the number of players' })
+  for (const f of env.def.functions ?? []) if (f.id) out.push({ node: call(f.id, ...f.params.map(() => 0 as Expr)), label: `the result of ${f.id} (then say what to give it)` })
   return out
 }
 
@@ -305,7 +318,8 @@ export function choicesFor(env: Env, expect: Expect): Choice[] {
     }
     case 'any': {
       const seen = new Set<string>(); const out: Choice[] = []
-      for (const c of [...propChoices(env), ...numberChoices(env), ...pieceChoices(env), ...playerChoices(env), ...placeChoices(env)]) { const k = keyOf(c.node); if (!seen.has(k)) { seen.add(k); out.push(c) } }
+      const boardChoices: Choice[] = (env.def.boards ?? []).filter(b => b.id).map(b => ({ node: ref(b.id), label: b.label || b.id }))
+      for (const c of [...propChoices(env), ...numberChoices(env), ...pieceChoices(env), ...playerChoices(env), ...placeChoices(env), ...boardChoices]) { const k = keyOf(c.node); if (!seen.has(k)) { seen.add(k); out.push(c) } }
       return out
     }
   }

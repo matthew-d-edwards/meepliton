@@ -398,7 +398,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
       default: {
         const proc = env.procedures.find(p => p.id === a.fn)
         if (!proc || a.args.length !== proc.params.length) return null
-        return <>Run the routine <strong>{proc.id}</strong>{proc.params.map((nm, i) => <span key={nm}> {nm}: {N(i, `Input ${nm}`)}</span>)}</>
+        return <>Run the routine <strong>{proc.id}</strong>{proc.params.map((nm, i) => <span key={nm}> {nm}: {describe(arg(i), env) !== null || arg(i) === 0 ? <ValueSlot label={`Input ${nm}`} node={arg(i)} env={env} left={ref('_')} ro={ro} onChange={n => setArg(i, n)} /> : <Chip e={arg(i)} env={env} />}</span>)}</>
       }
     }
   }
