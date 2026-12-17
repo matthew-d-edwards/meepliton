@@ -99,12 +99,24 @@ internal sealed partial class EvaluationCycle
 
     private string? ConfirmText(string playerId, ActionDef action, Scope scope, ActionRequest request)
     {
-        if (action.ConfirmText is { } expression) return Values.Str(Evaluator(playerId, allowRandom: false).Evaluate(expression.Node, scope));
+        if (action.ConfirmText is { } expression)
+        {
+            var written = Evaluator(playerId, allowRandom: false).Evaluate(expression.Node, scope);
+            if (written is not null && Values.Str(written) is { Length: > 0 } custom) return custom;
+            // blank or nothing: ask the standard question instead of an empty one
+            return StandardQuestion(action, scope, playerId, null);
+        }
         var phase = model.PhaseById[state.Phase];
+        if (action.NoConfirm) return null; // "confirm": false opts out of a game or phase that asks before the last action
         if (!action.ConfirmAlways && (phase.Confirm ?? model.Meta.Confirm) != "last") return null;
         var cannotTell = false;
         var ends = action.ConfirmAlways ? null : WhatWouldEnd(playerId, request, out cannotTell);
         if (!action.ConfirmAlways && ends is null && !cannotTell) return null;
+        return StandardQuestion(action, scope, playerId, ends);
+    }
+
+    private string StandardQuestion(ActionDef action, Scope scope, string playerId, string? ends)
+    {
         var look = new CardAppearance(model, state, budget, playerId);
         var hidden = new HiddenIds(model, state, playerId); // a piece the player may not see is described by its place only
         var labels = action.Params.Select(p => hidden.Describe(scope.TryGet(p.Name, out var v) ? v : null, look)).ToList();

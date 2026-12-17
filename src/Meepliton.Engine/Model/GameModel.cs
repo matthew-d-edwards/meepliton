@@ -180,7 +180,7 @@ internal sealed record InputDef(DragDef? Drag, string? Key, string? Gesture);
 
 internal sealed record ActionDef(
     string Id, string Label, IReadOnlyList<ActionParamDef> Params, IReadOnlyList<RequireDef> Require, CompiledScript Effect,
-    string? Stale = null, bool ConfirmAlways = false, CompiledExpr? ConfirmText = null, bool NoUndo = false, InputDef? Input = null)
+    string? Stale = null, bool ConfirmAlways = false, CompiledExpr? ConfirmText = null, bool NoUndo = false, InputDef? Input = null, bool NoConfirm = false)
 {
     /// <summary>True when taking the action first asks the player to confirm (20.5).</summary>
     public bool HasConfirm => ConfirmAlways || ConfirmText is not null;

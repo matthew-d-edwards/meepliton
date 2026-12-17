@@ -267,10 +267,20 @@ public class InputTests
     public void A_number_range_wider_than_a_million_is_a_rule_error_not_a_hang()
     {
         var d = MinimalDefinition();
-        d["actions"]![0]!["params"] = JsonNode.Parse("""[ { "name": "n", "kind": "number", "min": 0, "max": 5000000 } ]""");
-        var game = Compile(d);
+        d["actions"]![0]!["params"] = JsonNode.Parse("""[ { "name": "n", "kind": "number", "min": 0, "max": "5000000 + 0" } ]""");
+        var game = Compile(d); // only a range written with plain numbers is caught when the game is validated
         var state = Start(game, 1);
         Assert.Contains("wider than", Rejection(game, state, "p1", "noop", new { n = 3 }));
+    }
+
+    [Fact]
+    public void A_number_range_written_with_plain_numbers_and_wider_than_a_million_is_refused_when_validated()
+    {
+        var d = MinimalDefinition();
+        d["actions"]![0]!["params"] = JsonNode.Parse("""[ { "name": "n", "kind": "number", "min": 0, "max": 5000000 } ]""");
+        var result = Validate(d);
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Diagnostics, x => x.Message.Contains("at most 1,000,000"));
     }
 
     [Fact]

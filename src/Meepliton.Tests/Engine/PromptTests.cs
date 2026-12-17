@@ -593,6 +593,32 @@ public class ConfirmLastTests
         Assert.Equal(JsonValueKind.Object, PromptTests.View(game, state, "p2").GetProperty("result").ValueKind);
     }
 
+    [Theory]
+    [InlineData("\"\"")]
+    [InlineData("null")]
+    public void A_confirm_text_that_is_blank_or_nothing_falls_back_to_the_standard_question(string text)
+    {
+        var d = Definition(Market);
+        d["actions"]![0]!["confirm"] = text;
+        var game = Compile(d);
+        var state = Start(game);
+        Do(game, ref state, "p1", "collect");
+        Assert.Equal("Collect a coin?", PromptTests.View(game, state, "p1").GetProperty("prompts")[0].GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public void An_action_can_opt_out_of_confirming_the_last_move_with_confirm_false()
+    {
+        var d = Definition(Market);
+        d["actions"]![1]!["confirm"] = false;
+        var game = Compile(d);
+        var state = Start(game);
+        var card = Zone(state, "hand|p1")[0];
+        Assert.True(Do(game, ref state, "p1", "play", new { c = card }).Accepted);
+        Assert.Equal(1, GlobalVar(state, "plays").GetInt32());
+        Assert.Empty(PromptTests.View(game, state, "p1").GetProperty("prompts").EnumerateArray());
+    }
+
     [Fact]
     public void A_phase_can_switch_confirmation_off_and_the_simulator_still_finishes_with_it_on()
     {

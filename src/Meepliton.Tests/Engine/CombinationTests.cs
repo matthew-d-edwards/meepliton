@@ -1390,7 +1390,7 @@ public class NormalizerCombinationTests
 /// <summary>The random bots must only answer with values the game would accept.</summary>
 public class BotAnswerTests
 {
-    [Fact(Skip = "BUG: bots type 3-8 random letters for a text answer whatever its maxLength, so a prompt entry with a short maxLength is refused and the simulation aborts (ActionInputs.TryRandom).")]
+    [Fact]
     public void A_bot_answers_a_text_question_within_its_maximum_length()
     {
         var game = Game("""
@@ -1405,7 +1405,7 @@ public class BotAnswerTests
         Assert.Equal(20, report.Completed);
     }
 
-    [Fact(Skip = "BUG: same cause, for a text parameter of an action (maxLength 2).")]
+    [Fact]
     public void A_bot_fills_in_a_text_parameter_within_its_maximum_length()
     {
         var game = Game("""
@@ -1496,7 +1496,7 @@ public class PromptComputedValueTests
         Assert.False(PromptTests.View(game, r.NewState!, "p1").GetProperty("prompts")[0].TryGetProperty("dueAt", out _));
     }
 
-    [Fact(Skip = "BUG: a number range wider than 1,000,000 is only found when the question is asked (then the asking move is rejected for everyone); the validator accepts the literal bounds, although 15.1 says the span must be at most 1,000,000.")]
+    [Fact]
     public void A_prompt_number_range_wider_than_a_million_is_an_error_when_the_game_is_validated()
     {
         var d = Definition("""
@@ -1507,7 +1507,7 @@ public class PromptComputedValueTests
         Assert.False(Validate(d).IsValid);
     }
 
-    [Fact(Skip = "BUG: same gap for an action's number parameter with literal bounds wider than 1,000,000.")]
+    [Fact]
     public void An_action_number_range_wider_than_a_million_is_an_error_when_the_game_is_validated()
     {
         var d = Definition("""

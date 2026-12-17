@@ -98,7 +98,10 @@ internal sealed partial class DefinitionLoader
         if (kind == "number")
         {
             WarnUnknown(spec, spath, "min", "max");
-            return new ActionParamDef(name, name, ParamKind.Number, Min: LoadExprProp(spec, "min", spath, required: true), Max: LoadExprProp(spec, "max", spath, required: true));
+            var lo = LoadExprProp(spec, "min", spath, required: true);
+            var hi = LoadExprProp(spec, "max", spath, required: true);
+            CheckNumberSpan(lo, hi, spath);
+            return new ActionParamDef(name, name, ParamKind.Number, Min: lo, Max: hi);
         }
         WarnUnknown(spec, spath, "from", "count", "min", "max");
         var from = LoadExprProp(spec, "from", spath, required: true);

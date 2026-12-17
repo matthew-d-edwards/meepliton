@@ -248,11 +248,14 @@ internal static class ActionInputs
                 return true;
             default:
                 if (d.Words is { } words) { value = words[(int)below((ulong)words.Count)]; return true; }
-                var length = 3 + (int)below(6);
+                var cap = Math.Max(1, d.Def.MaxLength);
+                var length = Math.Min(3 + (int)below(6), cap);
                 var letters = new char[length];
                 for (var i = 0; i < length; i++) letters[i] = (char)('a' + below(26));
-                var word = new string(letters);
-                value = state.PlayerById.ContainsKey(word) || state.Components.ContainsKey(word) ? word + "x" : word;
+                // a word that names a player or component is refused; step the last letter on until it does not
+                for (var tries = 0; tries < 26 && (state.PlayerById.ContainsKey(new string(letters)) || state.Components.ContainsKey(new string(letters))); tries++)
+                    letters[^1] = (char)('a' + (letters[^1] - 'a' + 1) % 26);
+                value = new string(letters);
                 return true;
         }
     }

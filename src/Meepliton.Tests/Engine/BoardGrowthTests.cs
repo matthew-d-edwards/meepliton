@@ -171,6 +171,32 @@ public class BoardGrowthTests
         using var state = Start(game, 1);
         Assert.Equal(2 * 2 * 19 * 18 + 4 * 18 * 18, GlobalVar(state, "r").GetInt32());
     }
+
+    [Fact]
+    public void A_stored_place_naming_a_space_that_was_removed_reads_as_nothing()
+    {
+        var d = Def();
+        d["vars"] = JsonNode.Parse("""
+            [ { "id": "spot", "scope": "global", "type": "place" }, { "id": "spots", "scope": "global", "type": "list", "of": "place" },
+              { "id": "r", "initial": null } ]
+            """);
+        d["actions"]!.AsArray().Add(JsonNode.Parse("""{ "id": "mark", "effect": "spot = space(map, \"b\"); spots = [space(map, \"a\"), space(map, \"b\")];" }"""));
+        d["actions"]!.AsArray().Add(JsonNode.Parse("""{ "id": "look", "effect": "r = [spot == null, count(spots), at(spots, 1) == null];" }"""));
+        d["phases"]![0]!["actions"]!.AsArray().Add("mark");
+        d["phases"]![0]!["actions"]!.AsArray().Add("look");
+        var game = Compile(d);
+        var state = Start(game);
+        (state, var rejection) = Play(game, state, "mark");
+        Assert.Null(rejection);
+        (state, rejection) = Play(game, state, "shrink");
+        Assert.Null(rejection);
+        (state, rejection) = Play(game, state, "look");
+        Assert.Null(rejection);
+        var seen = GlobalVar(state, "r");
+        Assert.True(seen[0].GetBoolean());
+        Assert.Equal(2, seen[1].GetInt32());
+        Assert.True(seen[2].GetBoolean());
+    }
 }
 
 internal static class JsonNodeExtensions

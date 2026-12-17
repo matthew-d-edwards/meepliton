@@ -27,7 +27,7 @@ internal sealed partial class DefinitionLoader
             var input = LoadInput(el, path, ps);
             if (id is not null && effect is not null)
                 actions.Add(new ActionDef(id, OptString(el, "label", path, id), ps, requires, effect,
-                    el.TryGetProperty("stale", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null, confirmAlways, confirmText, noUndo, input));
+                    el.TryGetProperty("stale", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null, confirmAlways, confirmText, noUndo, input, NoConfirm: el.TryGetProperty("confirm", out var cf) && cf.ValueKind == JsonValueKind.False));
         }
         return actions;
     }
@@ -143,6 +143,7 @@ internal sealed partial class DefinitionLoader
         var min = LoadExprProp(x, "min", ppath, required: kind == ParamKind.Number);
         var max = LoadExprProp(x, "max", ppath, required: kind == ParamKind.Number);
         var oneOf = LoadExprProp(x, "oneOf", ppath, required: false);
+        if (kind == ParamKind.Number) CheckNumberSpan(min, max, ppath);
         var maxLength = Int(x, "maxLength", ppath, ActionParamDef.DefaultMaxLength) ?? ActionParamDef.DefaultMaxLength;
         if (kind == ParamKind.Text && maxLength is < 1 or > 80)
             _bag.Error(Join(ppath, "maxLength"), "'maxLength' must be from 1 to 80.");
@@ -155,4 +156,18 @@ internal sealed partial class DefinitionLoader
 
         return name is null ? null : new ActionParamDef(name, OptString(x, "label", ppath, name), kind, from, min, max, maxLength, oneOf);
     }
+
+    /// <summary>A number range written with plain numbers must not span more than a million (format reference, 15.1).</summary>
+    private void CheckNumberSpan(CompiledExpr? min, CompiledExpr? max, string path)
+    {
+        if (Plain(min?.Node) is { } lo && Plain(max?.Node) is { } hi && hi >= lo && (decimal)hi - lo > ActionInputs.MaxNumberSpan)
+            _bag.Error(path, $"A number range can be at most {ActionInputs.MaxNumberSpan:N0} wide, but this one runs from {lo:N0} to {hi:N0}.");
+    }
+
+    private static long? Plain(Expr? e) => e switch
+    {
+        LiteralExpr { Value: long n } => n,
+        UnaryExpr { Operator: "-", Operand: LiteralExpr { Value: long n } } when n != long.MinValue => -n,
+        _ => null,
+    };
 }

@@ -205,6 +205,7 @@ internal static partial class Normalizer
                     w.WritePropertyName("confirm");
                     AstWriter.WriteExpr(w, a.ConfirmText.Node);
                 }
+                else if (a.NoConfirm) w.WriteBoolean("confirm", false);
                 if (a.NoUndo) w.WriteBoolean("undo", false);
                 if (a.Input is { } input)
                 {

@@ -67,9 +67,17 @@ internal static class Declared
     public static object? Read(PropertyDecl d, object? stored, GameState state, GameModel model)
     {
         if (stored is null) return null;
-        if (d.Type == "place" && stored is string key) return Values.FromKey(model, state, key);
+        if (d.Type == "place" && stored is string key) return PlaceFromKey(model, state, key);
         if (d.Type == "list" && d.Of is { Type: "place" } && stored is List<object?> keys)
-            return keys.Select(k => k is string s ? Values.FromKey(model, state, s) : k).ToList();
+            return keys.Select(k => k is string s ? PlaceFromKey(model, state, s) : k).ToList();
         return stored;
+    }
+
+    /// <summary>The place a stored key names; nothing (null) when it names a space or link a rule has since removed.</summary>
+    private static object? PlaceFromKey(GameModel model, GameState state, string key)
+    {
+        var at = key.IndexOf('@');
+        if (at > 0 && model.BoardById.ContainsKey(key[..at]) && state.PlaceOf(model, key) is null) return null;
+        return Values.FromKey(model, state, key);
     }
 }
