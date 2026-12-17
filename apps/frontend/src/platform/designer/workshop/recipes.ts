@@ -338,7 +338,8 @@ export function applyStarter(def: GameDefinition, id: string): C.CmdResult | { e
     d = run(d, 'deal', { piece: NEW, count: 5, hand: NEW }); if ('error' in d) return d
     const hand = playerPlaces(d)[0]?.id ?? NEW
     d = run(d, 'play', { hand, pile: NEW, match: ['suit', 'rank'] }); if ('error' in d) return d
-    d = run(d, 'draw', { from: stockOf(d) ?? NEW, hand, ends: true, onlyStuck: true, refill: sharedPlaces(d).find(z => z.id !== stockOf(d))?.id ?? NONE }); if ('error' in d) return d
+    const before: GameDefinition = d
+    d = run(d, 'draw', { from: stockOf(before) ?? NEW, hand, ends: true, onlyStuck: true, refill: sharedPlaces(before).find(z => z.id !== stockOf(before))?.id ?? NONE }); if ('error' in d) return d
     d = run(d, 'empty', { hand }); if ('error' in d) return d
     return { def: d, message: 'Started a card game: deal 5, play a matching card or draw, first to empty their hand wins.' }
   }
