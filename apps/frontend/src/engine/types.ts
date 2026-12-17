@@ -51,8 +51,8 @@ export interface GameDefinition {
   phases: PhaseDef[]
   actions: ActionDef[]
   view?: {
-    card?: { label?: Expr; color?: Expr; shape?: Expr; image?: Expr; rotation?: Expr }
-    edge?: { color?: Expr; label?: Expr }
+    card?: { label?: Expr; color?: Expr; image?: Expr; outline?: Expr; aspect?: Expr; rotation?: Expr; shape?: Expr }
+    link?: { color?: Expr; label?: Expr }
     status?: Expr
   }
   assets?: AssetRef[]
@@ -94,24 +94,25 @@ export interface ComponentSet {
   perPlayer?: boolean
 }
 
-export type BoardDef = GridBoardDef | GraphBoardDef
-
-export interface GridBoardDef {
-  id: string
-  label?: string
-  type: 'grid'
-  rows: number
-  cols: number
-}
-
 export type PropValue = string | number | boolean
 
-export interface GraphBoardDef {
+export type BoardGenerator =
+  | { kind: 'grid'; rows: number; cols: number; diagonals?: boolean }
+  | { kind: 'hex'; rows: number; cols: number }
+  | { kind: 'track'; count: number; loop?: boolean }
+
+export type SpaceOutline = 'rect' | 'round' | 'hex' | 'none'
+
+/** A board is spaces and links; generators only write them for you (section 12). */
+export interface BoardDef {
   id: string
   label?: string
-  type: 'graph'
-  nodes: { id: string; label?: string; x: number; y: number; props?: Record<string, PropValue> }[]
-  edges: { id: string; from: string; to: string; props?: Record<string, PropValue> }[]
+  aspect?: number
+  drawLinks?: boolean
+  linkPlaces?: boolean
+  generate?: BoardGenerator
+  spaces?: { id: string; label?: string; x: number; y: number; w?: number; h?: number; outline?: SpaceOutline; props?: Record<string, PropValue> }[]
+  links?: { id?: string; from: string; to: string; kind?: string; oneWay?: boolean; place?: boolean; props?: Record<string, PropValue> }[]
 }
 
 export type ZoneScope = 'shared' | 'player'
@@ -198,52 +199,53 @@ export interface ZoneView {
   cards: CardView[] | null
 }
 
-export type BoardView = GridBoardView | GraphBoardView
-
-export interface GridBoardView {
+export interface BoardView {
   id: string
   label: string
-  type: 'grid'
-  rows: number
-  cols: number
-  /** Row by row. */
+  /** Width ÷ height of the board's box. */
+  aspect: number
   spaces: SpaceView[]
-}
-
-export interface GraphBoardView {
-  id: string
-  label: string
-  type: 'graph'
-  nodes: { key: string; id: string; label: string; x: number; y: number; cards: CardView[] }[]
-  /** `from` / `to` are node ids. */
-  edges: { key: string; id: string; from: string; to: string; label: string | null; color: string; cards: CardView[] }[]
+  links: LinkView[]
 }
 
 export interface SpaceView {
   key: string
-  row: number
-  col: number
+  id: string
+  label: string
+  /** Percentages of the board's box; x,y is the centre. */
+  x: number
+  y: number
+  w: number
+  h: number
+  outline: SpaceOutline
   /** bottom → top */
   cards: CardView[]
 }
 
-export interface StyleView {
-  theme: ThemeDef
-  /** Asset ids; load from `/api/assets/{id}`. */
-  backgroundImage: string | null
-  cardBackImage: string | null
-  boards: Record<string, { image: string | null; showGrid: boolean }>
+export interface LinkView {
+  /** Non-null when the link is a place (can hold pieces / be chosen). */
+  key: string | null
+  id: string
+  /** Space ids. */
+  from: string
+  to: string
+  kind: string
+  label: string | null
+  color: string | null
+  drawn: boolean
+  cards: CardView[]
 }
-
-export type CardShape = 'card' | 'disc' | 'tile'
 
 export interface CardView {
   id: string
   label: string
+  /** A palette name or a hex colour. */
   color: string
-  shape: CardShape
-  /** Asset id, or null for a text-only component. */
+  /** Asset id, or null for a text-only piece. */
   image: string | null
+  outline: 'rect' | 'round'
+  /** Width ÷ height × 100. */
+  aspect: number
   /** Quarter turns clockwise, 0–3 (drawing only). */
   rotation: number
   props: Record<string, Json>

@@ -710,3 +710,120 @@ recreations of published games.
 | `ridge-lines` | Route claiming | Map board, coloured card sets paid to claim connections, hidden destination goals, longest-route bonus |
 | `brownout` | Auction and network | Auction phase, price-ladder market, connection costs through the cheapest route, income table, turn order recalculated each round |
 | `hedgerows` | Tile laying | Drawing and rotating tiles, edge matching, claiming and scoring connected regions |
+
+---
+
+## 12. The generic model (supersedes the board and shape parts of sections 7 and 11)
+
+**Design rule:** the engine knows six kinds of thing and nothing more specific —
+**pieces** (components), **places** (zones and spaces), **links** between places,
+**values** (variables), **flow** (phases) and **choices** (actions). A grid, a hex map, a
+track, a route map, a card, a disc and a tile are all *presets* over these, never separate
+engine features. Where this section conflicts with 7.1 (boards), 7.3, 7.4, 11.1, 11.4 or
+11.5, this section wins. Sections 7.2, 11.2 and 11.3 stand unchanged.
+
+### 12.1 Boards are spaces and links
+
+```jsonc
+"boards": [
+  { "id": "grid", "label": "Board",
+    "generate": { "kind": "grid", "rows": 8, "cols": 8, "diagonals": true } },
+
+  { "id": "map", "label": "Map", "aspect": 1.5, "drawLinks": true, "linkPlaces": true,
+    "spaces": [ { "id": "amber", "label": "Amberton", "x": 12, "y": 30,
+                  "w": 6, "h": 6, "outline": "round", "props": { "region": 1 } } ],
+    "links":  [ { "id": "amber-birch", "from": "amber", "to": "birch", "kind": "rail",
+                  "props": { "length": 3, "color": "red" } } ] }
+]
+```
+
+- A board has **spaces** and **links**. Both may be written out by hand, produced by a
+  generator, or both (generated first, then the hand-written ones added).
+- A space: `id`, optional `label`, position `x`,`y` (centre) and size `w`,`h` as percentages
+  of the board's box, `outline` (`"rect"` default, `"round"`, `"hex"`, `"none"`) and `props`.
+  Position, size and outline only affect drawing.
+- A link: `from`, `to`, optional `id` (default `"<from>-<to>"`), `kind` (a free-form word,
+  default `"link"`), `oneWay` (default false: usable in both directions) and `props`.
+  Several links may join the same two spaces.
+- `linkPlaces: true` makes every link a place too, so pieces can sit on connections and a
+  connection can be an action's choice (a single link can opt in with `"place": true`).
+  `drawLinks: true` draws links as lines.
+- `aspect` is width ÷ height of the board's box (generators set it).
+- Every space is a shared, public, stacked zone with key `"<boardId>@<spaceId>"`; a link
+  that is a place has key `"<boardId>@~<linkId>"`.
+- Limits: 400 spaces and 800 links per board.
+
+**Generators** only write spaces and links for you:
+
+| `kind` | Options | Space ids and props | Link kinds |
+|---|---|---|---|
+| `grid` | `rows`, `cols`, `diagonals` (default false) | `"<row>,<col>"`; props `row`, `col` (zero-based, row 0 at the top) | `n`, `e`, `s`, `w` (+ `ne`, `se`, `sw`, `nw` with diagonals); links are one-way per direction |
+| `hex` | `rows`, `cols` (pointy-top, odd rows shifted right) | `"<row>,<col>"`; props `row`, `col` | `e`, `w`, `ne`, `nw`, `se`, `sw` |
+| `track` | `count`, `loop` (default false) | `"0"` … `"<count-1>"`; prop `index` | `next`, `prev` |
+
+### 12.2 Functions on spaces and links
+
+A space or link value has read-only properties: `id`, `label`, `kind`
+(`"space"` for spaces, the link's kind for links) and everything in its `props`.
+
+| Function | Result |
+|---|---|
+| `spaces(board)`, `links(board)` | Everything on the board |
+| `space(board, id)`, `link(board, id)` | One by id, or `null` |
+| `linked(s)` / `linked(s, kind)` | Spaces one link away (optionally only along links of that kind) |
+| `go(s, kind)` | The space reached along a link of that kind, or `null` |
+| `ray(s, kind)` | Spaces reached by repeating `go` until it runs out (at most 400) |
+| `linksAt(s)` | Links touching a space |
+| `ends(link)` | The two spaces a link joins (`from`, then `to`) |
+| `linksBetween(a, b)` | Links joining two spaces |
+| `distance(a, b)` | Fewest links between two spaces, or `null` |
+| `reachable(start, l => bool)` | Spaces reachable from `start` along links that pass the test (includes `start`) |
+| `spread(start, s => bool)` | `start` and the linked spaces around it that pass the test, growing outward (empty when `start` fails) |
+| `pathCost(from, to, l => int)` | Cheapest total cost of a route, or `null`; costs must not be negative |
+| `longestTrail(links, l => int)` | Greatest total weight of a continuous route through those links using none twice (at most 60 links) |
+| `spaceOf(piece)` | The space or link a piece is on, or `null` |
+
+**Shorthands** kept for convenience; each is defined by the generic model and works on any
+board whose spaces carry `row` and `col` props: `cell(board, row, col)` (also accepted as
+`space(board, row, col)`), `row(s)`, `col(s)`, `step(s, dRow, dCol)`, `line(s, dRow, dCol)`,
+`rows(board)`, `cols(board)`. `neighbors(s)` is `linked(s)`. `around(s)` is the up-to-eight
+spaces at row/column offsets of one.
+
+### 12.3 Piece looks
+
+How a piece is drawn is data, not a fixed list of shapes. `view.card` holds expressions
+(all optional, each evaluated with `card` bound):
+
+| Key | Meaning |
+|---|---|
+| `label` | Text; always present as the accessible name and the fallback |
+| `color` | A palette name or `#rgb` / `#rrggbb` |
+| `image` | An asset name (section 8) |
+| `outline` | `"rect"` (default) or `"round"` |
+| `aspect` | Width ÷ height × 100 as an integer (default 70) |
+| `rotation` | Quarter turns clockwise, 0–3 |
+| `shape` | A preset that fills in outline and aspect: `"card"` (rect, 70), `"disc"` (round, 100), `"tile"` (rect, 200), `"square"` (rect, 100) |
+
+`view.link.color` and `view.link.label` do the same for drawn links (`link` bound).
+
+### 12.4 Projection (replaces 7.4 and 11.5)
+
+```ts
+interface BoardView { id: string; label: string; aspect: number
+                      spaces: SpaceView[]; links: LinkView[] }
+interface SpaceView { key: string; id: string; label: string
+                      x: number; y: number; w: number; h: number     // percentages; x,y is the centre
+                      outline: 'rect' | 'round' | 'hex' | 'none'
+                      cards: CardView[] }                              // bottom → top
+interface LinkView  { key: string | null                              // non-null when the link is a place
+                      id: string; from: string; to: string            // space ids
+                      kind: string; label: string | null; color: string | null
+                      drawn: boolean; cards: CardView[] }
+interface CardView  { id: string; label: string; color: string; image: string | null
+                      outline: 'rect' | 'round'; aspect: number; rotation: number
+                      props: Record<string, Json> }
+```
+
+Generated grid spaces are labelled `"row R, column C"` (one-based). `paramLabels` for a
+space is its label; for a link, `"<from label> – <to label>"`. Links that are neither
+drawn nor places are left out of the projection.
