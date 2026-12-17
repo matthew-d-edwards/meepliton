@@ -370,7 +370,7 @@ public static class RoomEndpoints
             var room   = await db.Rooms.FindAsync(new object[] { roomId }, ct);
             if (room is null || room.HostId != userId) return Results.Forbid();
 
-            var entries = (await db.ActionLog
+            var rows = await db.ActionLog
                 .Where(a => a.RoomId == roomId)
                 .Join(db.Users, a => a.PlayerId, u => u.Id,
                     (a, u) => new
@@ -382,11 +382,14 @@ public static class RoomEndpoints
                         createdAt   = a.CreatedAt,
                     })
                 .OrderBy(e => e.createdAt)
-                .ToListAsync(ct))
+                .ToListAsync(ct);
+            // Moves a player took back (undo) are not part of the game any more: only the player themselves sees what they were.
+            var takenBack = room.GameId == "custom" ? TakenBack(rows.Select(r => (r.id, r.userId, r.actionJson))) : [];
+            var entries = rows
                 // Hidden-information safety: in a data-driven game other players' choices can be secret
                 // (simultaneous phases, face-down picks), so until the game is over the host only
                 // receives their own actions in full. Other players' entries keep id/user/time.
-                .Select(e => room.GameId == "custom" && room.Status != RoomStatus.Finished && e.userId != userId
+                .Select(e => room.GameId == "custom" && e.userId != userId && (room.Status != RoomStatus.Finished || takenBack.Contains(e.id))
                     ? new { e.id, e.userId, e.displayName, actionJson = RedactedAction, e.createdAt }
                     : e)
                 .ToList();
@@ -395,6 +398,30 @@ public static class RoomEndpoints
         });
 
         app.MapGet("/api/health", () => Results.Ok(new { Status = "healthy" }));
+    }
+
+    /// <summary>
+    /// The log entries that were taken back: each <c>$undo</c> (or "Take back" answer) cancels the same player's latest earlier move that
+    /// is still standing, and is itself part of the taking back.
+    /// </summary>
+    public static HashSet<long> TakenBack(IEnumerable<(long Id, string UserId, System.Text.Json.JsonDocument Action)> entries)
+    {
+        var standing = new Dictionary<string, Stack<long>>();
+        var back = new HashSet<long>();
+        foreach (var (id, user, action) in entries)
+        {
+            var root = action.RootElement;
+            var type = root.ValueKind == System.Text.Json.JsonValueKind.Object && root.TryGetProperty("type", out var t) ? t.GetString() : null;
+            var takesBack = type == "$undo" || (type == "$answer" && root.TryGetProperty("params", out var p) && p.TryGetProperty("choice", out var c) && c.GetString() == "back");
+            if (!standing.TryGetValue(user, out var stack)) standing[user] = stack = new Stack<long>();
+            if (takesBack && stack.Count > 0)
+            {
+                back.Add(id);
+                back.Add(stack.Pop());
+            }
+            else if (type is not "$tick") stack.Push(id);
+        }
+        return back;
     }
 
     private static readonly System.Text.Json.JsonDocument RedactedAction =
