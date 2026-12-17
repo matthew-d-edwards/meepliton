@@ -478,6 +478,19 @@ export function deleteWithThing(def: GameDefinition, id: string): GridResult {
   return ok(write(def, work, widgets, patch), `Deleted ${nameOf(w)}.`)
 }
 
+/**
+ * A thing was deleted somewhere else (`deleteThing` in `commands.ts`): take every widget that shows it off the list and
+ * every `show` entry for it. A definition without `table.widgets` is returned as it is (the derived layout follows the
+ * inventory by itself).
+ */
+export function dropWidgetsOf(def: GameDefinition, type: 'board' | 'zone' | 'value', of: string): GameDefinition {
+  const list = def.table?.widgets
+  if (!Array.isArray(list)) return def
+  const widgets = forgetThing(list.filter(x => !(x.type === type && x.of === of)), of)
+  if (widgets.length === list.length && widgets.every((w, i) => w === list[i])) return def
+  return { ...def, table: { ...def.table, widgets } as TableDef }
+}
+
 // ── Properties ───────────────────────────────────────────────────────────────
 
 /** `null` takes the key away. */

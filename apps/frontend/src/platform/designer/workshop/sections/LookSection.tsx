@@ -23,7 +23,7 @@ function Thumbs({ urls }: { urls: string[] }) {
 interface Tile { id: string; title: string; hint: string; req: ArtRequest; preview: ReactNode }
 
 /** Look: art library, faces, colours, icons, backgrounds and mats, each a card (a thumbnail and a name) that opens the existing dialog. */
-export function LookSection({ section, def, update, openArt, readOnly, isExample, goSection, table }: SectionProps) {
+export function LookSection({ section, def, update, openArt, readOnly, isExample }: SectionProps) {
   const assets = def.assets ?? []
   const theme = def.style?.theme ?? {}
   const sheets = assets.filter(a => a.sheet)
@@ -54,9 +54,7 @@ export function LookSection({ section, def, update, openArt, readOnly, isExample
 
   return (
     <>
-      <SectionHeader section={section}>
-        <button type="button" className="dz-quiet" title="Move things around on the table" disabled={readOnly} onClick={() => { table.setArranging(true); goSection('board') }}>Table layout</button>
-      </SectionHeader>
+      <SectionHeader section={section} />
       <div className="dz-slw dz-slw-wide">
         {readOnly && <p className="dz-slw-note" role="note">{isExample ? 'Example \u2014 make a copy to edit.' : 'Read only.'}</p>}
         <ul className="dz-slw-cards dz-slw-looks" aria-label="Art tools">

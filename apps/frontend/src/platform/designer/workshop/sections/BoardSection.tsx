@@ -1,108 +1,176 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { BoardEditor } from '../boardEdit/BoardEditor'
-import { ShapeMenu } from '../boardEdit/ShapeMenu'
-import { ShapeKind, addBoardShape } from '../boardEdit/tools'
-import type { BoardDef } from '../../../../engine/types'
-import type { ThingKind } from '../model'
-import { Outline } from '../LeftRail'
-import { PlaceFrame } from '../boardEdit/PlaceFrame'
 import { SetupEditor } from '../boardEdit/SetupEditor'
-import { TableCanvas, TableZoom } from '../TableCanvas'
+import { Box } from '../grid/Box'
+import { GridCanvas, GridCanvasApi } from '../grid/GridCanvas'
+import { LayoutSwitch } from '../grid/LayoutSwitch'
+import * as G from '../grid/gridModel'
+import type { LayoutName } from '../grid/gridModel'
+import type { BoxChip } from '../grid/box'
+import { GAME } from '../model'
+import { Palette, PaletteIcon } from '../palette/Palette'
+import { addItem, ghostSize, itemById } from '../palette/items'
+import type { AddOk } from '../palette/items'
+import type { TableZoom } from '../useStageScale'
+import { defaultSize } from '../../../../games/custom/widgets/inventory'
 import { useMediaQuery } from '../../ui'
-import { AddMenu } from './AddMenu'
 import { SeatPicker, ToolsMenu, ZoomControls } from './BoardTools'
 import { SectionHeader } from './SectionHeader'
 import type { SectionProps } from './index'
 import './board.css'
 
-const KINDS: ThingKind[] = ['piece', 'place', 'board', 'space']
+type EditTool = 'paint' | 'setup'
+
+const PLUS = 'M12 5v14M5 12h14'
 
 /**
- * Board & pieces: the live table gets the whole screen (fitted to the space, with zoom), the list of pieces, places and
- * boards sits beside it (below it on narrow screens) and can be closed. Details open in the shell's drawer.
+ * Board & pieces: one canvas that is the table as it will be played, with a frame over each widget. The palette adds,
+ * a click selects, a drag moves, a toolbar of at most four buttons acts, the details drawer goes deep. Paint and Set up
+ * for a board are a focused mode with a Done button.
  */
-export function BoardSection({ section, def, readOnly, selected, commit, table, ui, addFiles, showProblems, diagnostics, announce }: SectionProps) {
+export function BoardSection({ section, def, readOnly, commit, table, showProblems, diagnostics, announce, select }: SectionProps) {
+  const [layout, setLayout] = useState<LayoutName>('wide')
   const [zoom, setZoom] = useState<TableZoom>('fit')
-  const stacked = useMediaQuery('(max-width: 1100px)')
-  const phone = useMediaQuery('(max-width: 699px)')
+  const [selId, setSelId] = useState<string | null>(null)
+  const [railOpen, setRailOpen] = useState(true)
+  const [popOpen, setPopOpen] = useState(false)
+  const [edit, setEdit] = useState<{ boardId: string; tool: EditTool } | null>(null)
+  const canvas = useRef<GridCanvasApi>(null)
+  const addBtn = useRef<HTMLButtonElement>(null)
+  const rail = useMediaQuery('(min-width: 1101px)')
+  const phoneWidth = useMediaQuery('(max-width: 699px)')
   const boards = def.boards ?? []
-  const empty = def.components.length === 0 && def.zones.length === 0 && boards.length === 0
-  type Tool = 'select' | 'paint' | 'layout' | 'setup'
-  const [picked, setPicked] = useState<Tool>('select')
-  // The layout tool is the shell's "arranging" switch, so the Look section and the command palette can open it too.
-  const tool: Tool = table.arranging ? 'layout' : picked
-  const pickTool = (t: Tool): void => { table.setArranging(t === 'layout'); if (t !== 'layout') setPicked(t) }
-  const [editId, setEditId] = useState<string | null>(null)
-  const boardFor = (): BoardDef | undefined => boards.find(b => b.id === editId) ?? (selected.kind === 'board' ? boards.find(b => b.id === selected.id) : undefined) ?? boards[0]
-  const editing = tool === 'paint' && boards.length > 0 ? boardFor() ?? null : null
-  const settingUp = tool === 'setup' && (def.components.length > 0 || def.zones.length > 0 || boards.length > 0)
-  const addBoard = (shape: ShapeKind): void => {
-    let made = ''
-    const ok = commit(`Add ${shape} board`, d => { const r = addBoardShape(d, shape); made = r.boardId; return r })
-    if (ok) { setEditId(made); pickTool('paint') }
+  const custom = G.phoneIsCustom(def)
+
+  // Escape closes the popover or sheet and hands focus back to its button.
+  useEffect(() => { if (rail) setPopOpen(false) }, [rail])
+  useEffect(() => { if (!popOpen) return; const h = (e: PointerEvent): void => { if (!(e.target as HTMLElement).closest('.dz-pl, .dz-gr-addwrap')) setPopOpen(false) }; document.addEventListener('pointerdown', h); return () => document.removeEventListener('pointerdown', h) }, [popOpen])
+
+  const run = useCallback((label: string, op: (d: typeof def) => G.GridResult): boolean => commit(label, d => {
+    const r = op(d)
+    if (!r.ok) { announce(r.message); return null }
+    return { def: r.def, message: r.message }
+  }), [commit, announce])
+
+  const add = (itemId: string, label: string, at?: { x: number; y: number }): void => {
+    let made: AddOk | null = null
+    const ok = commit(`Add ${label}`, d => {
+      const r = addItem(d, itemId, { layout, ...(at ? { at } : {}) })
+      if (!r.ok) { announce(r.message); return null }
+      made = r
+      // The details of a new thing open beside the canvas when there is room; a narrow screen opens them from Edit.
+      return { def: r.def, message: r.message, ...(rail && r.select ? { select: r.select } : {}) }
+    })
+    const m = made as AddOk | null
+    if (ok && m && m.widgetId) window.setTimeout(() => canvas.current?.focusWidget(m.widgetId), 30)
+  }
+
+  // ── Box ──
+  const sizeOfChip = (c: BoxChip): { w: number; h: number } => (c.kind === 'thing' ? defaultSize(c.type) : defaultSize('zone'))
+  const bringBack = (c: BoxChip, at?: { x: number; y: number }): void => {
+    if (c.kind === 'piece') { select({ kind: 'piece', id: c.id }); return }
+    let id = ''
+    const ok = commit(`Put ${c.label} on the table`, d => {
+      let r: G.GridResult
+      if (c.kind === 'widget') {
+        r = G.setVisible(d, c.id, layout, true)
+        if (r.ok && at) { const m = G.move(r.def, c.id, layout, at); if (m.ok) r = m }
+        id = c.id
+      } else {
+        r = G.addWidget(d, { type: c.type, of: c.of }, { layout, ...(at ? { at } : {}) })
+        if (r.ok) id = r.id ?? ''
+        else if (r.reason === 'already' && r.id) { id = r.id }
+      }
+      if (!r.ok) { announce(r.message); return null }
+      return { def: r.def, message: r.message }
+    })
+    if (ok && id) window.setTimeout(() => canvas.current?.focusWidget(id), 30)
+  }
+
+  const tidy = (): void => { run(`Tidy the ${layout === 'wide' ? 'desktop' : 'phone'} layout`, d => G.tidy(d, layout)) }
+  const resetPhone = (): void => { run('Reset the phone layout', d => G.resetPhone(d)) }
+
+  const doneEditing = (): void => {
+    const id = edit?.boardId
+    setEdit(null)
+    if (id) window.setTimeout(() => { const w = (def.table?.widgets ?? []).find(x => x.type === 'board' && x.of === id); if (w) canvas.current?.focusWidget(w.id) }, 30)
+  }
+
+  const editBoard = edit ? boards.find(b => b.id === edit.boardId) : undefined
+  const pal = {
+    readOnly,
+    onAdd: (id: string) => add(id, itemById(id)?.label ?? id),
+    onHover: (item: { id: string } | null, x: number, y: number) => canvas.current?.showDrop(item ? ghostSize(item.id) : null, x, y),
+    onDrop: (item: { id: string; label: string }, x: number, y: number, dropped: boolean) => {
+      canvas.current?.showDrop(null, 0, 0)
+      if (!dropped) return
+      const c = canvas.current?.cellAt(x, y)
+      if (c) add(item.id, item.label, c)
+    },
   }
 
   const seatTool = <SeatPicker seats={table.seats} seat={table.seat} setSeat={table.setSeat} />
-  const shuffleTool = <button type="button" className="dz-quiet dz-board-tool-wide" onClick={table.reshuffle} title="Shuffle again">Shuffle</button>
+  const shuffleTool = <button type="button" className="dz-quiet dz-board-tool-wide" onClick={table.reshuffle} title="Deal again">Shuffle</button>
   const zoomTool = <ZoomControls zoom={zoom} setZoom={setZoom} />
-  const showTools = tool === 'select' && !empty
-  const thingsToggle = (
-    <button type="button" className="dz-quiet" aria-expanded={ui.boardListOpen} aria-controls="dz-things" onClick={() => ui.setBoardListOpen(!ui.boardListOpen)}>
-      Things <span aria-hidden="true">{stacked ? (ui.boardListOpen ? '\u25B4' : '\u25BE') : ''}</span>
-    </button>
-  )
 
-  const canvas = (
-    <div className="dz-centre dz-board-canvas">
-      {empty ? (
-        <div className="dz-board-empty">
-          <p>Nothing on the table</p>
-          <div className="dz-be-emptytools"><ShapeMenu onPick={addBoard} disabled={readOnly} /><AddMenu groups={['Pieces', 'Places']} label="Add" /></div>
+  if (edit && editBoard) {
+    return (
+      <>
+        <SectionHeader section={section}>
+          <div className="dz-gr-switch" role="group" aria-label="Board tool">
+            <button type="button" className="dz-quiet dz-gr-seg" aria-pressed={edit.tool === 'paint'} onClick={() => setEdit({ ...edit, tool: 'paint' })}>Paint</button>
+            <button type="button" className="dz-quiet dz-gr-seg" aria-pressed={edit.tool === 'setup'} onClick={() => setEdit({ ...edit, tool: 'setup' })}>Set up</button>
+          </div>
+          <button type="button" className="dz-quiet" onClick={() => select({ kind: 'board', id: editBoard.id })}>Details</button>
+          <button type="button" className="btn btn-primary dz-tap dz-gr-done" autoFocus onClick={doneEditing}>Done</button>
+        </SectionHeader>
+        <div className="dz-board-layout" data-mode="edit">
+          <div className="dz-gr-main dz-centre">
+            {edit.tool === 'paint'
+              ? <BoardEditor board={editBoard} boards={boards} setBoardId={id => setEdit({ ...edit, boardId: id })} readOnly={readOnly} commit={commit} />
+              : <SetupEditor def={def} board={editBoard} boards={boards} setBoardId={id => setEdit({ ...edit, boardId: id })} readOnly={readOnly} commit={commit} preview={table.preview} seat={table.seat} say={announce} />}
+          </div>
         </div>
-      ) : editing
-        ? <BoardEditor board={editing} boards={boards} setBoardId={setEditId} readOnly={readOnly} commit={commit} />
-        : tool === 'layout'
-        ? <PlaceFrame def={def} update={table.arrange} readOnly={readOnly} />
-        : settingUp
-        ? <SetupEditor def={def} board={boardFor()} boards={boards} setBoardId={setEditId} readOnly={readOnly} commit={commit} preview={table.preview} seat={table.seat} say={announce} />
-        : <TableCanvas preview={table.preview} seat={table.seat} zoom={zoom} onFiles={addFiles} onShowProblems={showProblems} problemCount={diagnostics.length} />}
-    </div>
-  )
-  const list = ui.boardListOpen && (
-    <div className="dz-things" id="dz-things"><Outline kinds={KINDS} showGame={false} /></div>
-  )
+      </>
+    )
+  }
 
   return (
     <>
       <SectionHeader section={section}>
-        {!empty && <AddMenu groups={['Pieces', 'Places']} />}
-        {!empty && tool !== 'layout' && <ShapeMenu onPick={addBoard} disabled={readOnly} />}
-        {!empty && (
-          <div role="group" aria-label="Table tool" className="dz-be-tools">
-            <button type="button" className="dz-quiet dz-be-tool" aria-pressed={tool === 'select'} onClick={() => pickTool('select')}>Select</button>
-            <button type="button" className="dz-quiet dz-be-tool" aria-pressed={tool === 'paint'} disabled={readOnly || boards.length === 0} onClick={() => pickTool('paint')} title="Paint the spaces of a board">Paint</button>
-            <button type="button" className="dz-quiet dz-be-tool" aria-pressed={tool === 'layout'} disabled={readOnly} onClick={() => pickTool('layout')} title="Move and resize the places and boards on the table">Layout</button>
-            <button type="button" className="dz-quiet dz-be-tool" aria-pressed={tool === 'setup'} disabled={readOnly || (def.components.length === 0 && boards.length === 0)} onClick={() => pickTool('setup')} title="Put pieces where the game starts">Set up</button>
-          </div>
-        )}
-        {showTools && (phone
-          ? <ToolsMenu><div className="dz-board-toolcol">{seatTool}{shuffleTool}{zoomTool}</div></ToolsMenu>
-          : <>{seatTool}{shuffleTool}{zoomTool}</>)}
-        {!stacked && !empty && thingsToggle}
+        <div className="dz-popwrap dz-gr-addwrap">
+          <button
+            ref={addBtn} type="button" className="dz-quiet" disabled={readOnly} aria-expanded={rail ? railOpen : popOpen}
+            onClick={() => (rail ? setRailOpen(o => !o) : setPopOpen(o => !o))}
+            title="Add to the table"
+          >
+            <PaletteIcon path={PLUS} /> Add
+          </button>
+          {!rail && popOpen && !phoneWidth && (
+            <Palette variant="pop" {...pal} onClose={() => { setPopOpen(false); addBtn.current?.focus() }} />
+          )}
+        </div>
+        <LayoutSwitch layout={layout} setLayout={l => { setLayout(l); setSelId(null) }} phoneCustom={custom} onReset={resetPhone} readOnly={readOnly} />
+        <button type="button" className="dz-quiet" disabled={readOnly} onClick={tidy} title="Pack the widgets upward">Tidy</button>
+        {!phoneWidth && zoomTool}
+        <ToolsMenu><div className="dz-board-toolcol">{seatTool}{shuffleTool}{phoneWidth && zoomTool}</div></ToolsMenu>
       </SectionHeader>
-      <div className="dz-board-layout" data-list={ui.boardListOpen && !empty ? 'open' : 'closed'} data-stacked={stacked ? 'true' : 'false'}>
-        {stacked ? (
-          <>
-            {canvas}
-            {!empty && <div className="dz-things-wrap">{thingsToggle}{list}</div>}
-          </>
-        ) : (
-          <>
-            {!empty && list}
-            {canvas}
-          </>
-        )}
+      <div className="dz-board-layout" data-rail={rail && railOpen ? 'open' : 'closed'}>
+        {rail && railOpen && <Palette variant="rail" {...pal} />}
+        <div className="dz-gr-main dz-centre">
+          <GridCanvas
+            ref={canvas} layout={layout} zoom={zoom} preview={table.preview} seat={table.seat} selId={selId} setSelId={setSelId}
+            onShowProblems={showProblems} problemCount={diagnostics.length}
+            onEditBoard={id => { select(GAME); setEdit({ boardId: id, tool: 'paint' }) }}
+          />
+          <Box
+            def={def} layout={layout} readOnly={readOnly} onPick={c => bringBack(c)}
+            onHover={(c, x, y) => canvas.current?.showDrop(c ? sizeOfChip(c) : null, x, y)}
+            onDrop={(c, x, y, dropped) => { canvas.current?.showDrop(null, 0, 0); if (!dropped) return; const cell = canvas.current?.cellAt(x, y); if (cell) bringBack(c, cell) }}
+          />
+        </div>
       </div>
+      {!rail && popOpen && phoneWidth && <Palette variant="sheet" {...pal} onClose={() => { setPopOpen(false); addBtn.current?.focus() }} />}
     </>
   )
 }

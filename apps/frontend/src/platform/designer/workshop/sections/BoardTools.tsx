@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { TABLE_ZOOMS, TableZoom } from '../TableCanvas'
+import { TABLE_ZOOMS, TableZoom } from '../useStageScale'
 
 /** Seat chooser: whose view of the table is drawn. Only shown when there is more than one seat. */
 export function SeatPicker({ seats, seat, setSeat }: { seats: number; seat: number; setSeat: (n: number) => void }) {
@@ -44,9 +44,9 @@ export function ToolsMenu({ children }: { children: React.ReactNode }) {
   return (
     <div className="dz-popwrap" ref={wrap}>
       <button type="button" ref={btn} className="dz-quiet" aria-expanded={open} aria-controls="dz-board-tools" onClick={() => setOpen(o => !o)}>
-        <span aria-hidden="true">{'\u22EF'}</span> Tools
+        View <span aria-hidden="true">{'\u25BE'}</span>
       </button>
-      {open && <div className="dz-pop dz-board-toolpop" id="dz-board-tools" role="group" aria-label="Table tools">{children}</div>}
+      {open && <div className="dz-pop dz-board-toolpop" id="dz-board-tools" role="group" aria-label="View">{children}</div>}
     </div>
   )
 }

@@ -2,19 +2,9 @@
 .dz-section-main[data-section='board'] { padding: var(--space-3) var(--space-4); gap: var(--space-3); }
 .dz-section-main[data-section='board'] .dz-section-head { gap: var(--space-2) var(--space-3); }
 
-.dz-section-main[data-section='board'] .dz-board-layout { flex: 1; min-height: 0; display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-.dz-section-main[data-section='board'] .dz-board-layout[data-list='open'][data-stacked='false'] { grid-template-columns: 260px minmax(0, 1fr); }
-.dz-section-main[data-section='board'] .dz-board-layout > .dz-centre { min-height: 0; min-width: 0; }
-.dz-board-canvas { display: flex; flex-direction: column; }
-.dz-board-canvas > .dz-table { flex: 1; min-height: 0; }
-
-/* The canvas frame: no title, no extra bar. The box fills it and scrolls inside itself when zoomed. */
-.dz-canvas { position: relative; padding: var(--space-1); gap: var(--space-1); }
-.dz-canvas .dz-table-box { min-height: 0; flex: 1; scrollbar-gutter: stable; }
-.dz-canvas .dz-table-box[data-fit='true'] { overflow-x: hidden; overflow-y: auto; }
-.dz-canvas-chip { position: absolute; top: var(--space-2); right: var(--space-3); z-index: 3; background: var(--surface-float); border: 1px solid var(--edge-subtle); border-radius: var(--radius-pill); padding: 0 var(--space-3); color: var(--text-bright); }
-.dz-stage-size { margin: 0 auto; position: relative; }
-.dz-stage-scale { transform-origin: 0 0; }
+.dz-section-main[data-section='board'] .dz-board-layout { flex: 1; min-height: 0; display: flex; gap: var(--space-3); }
+.dz-gr-main { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.dz-gr-done { margin-left: var(--space-2); }
 
 /* Quiet toolbar controls. */
 .dz-board-seats, .dz-board-zoom { display: inline-flex; align-items: center; gap: var(--space-1); }
@@ -25,23 +15,10 @@
 .dz-board-toolpop { width: min(320px, 92vw); }
 .dz-board-toolcol { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
 
-/* Empty state. */
-.dz-board-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); text-align: center; padding: var(--space-6); background: var(--surface-raised); border: 1px dashed var(--edge-strong); border-radius: var(--radius-md); }
-.dz-board-empty p { margin: 0; max-width: 36rem; color: var(--text-primary); }
-.dz-board-empty .dz-add-pop { text-align: left; }
-
-/* Narrow: the canvas first, the Things list as an accordion below. */
-.dz-things-wrap { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; min-height: 0; }
-.dz-board-layout[data-stacked='true'] .dz-things-wrap > .dz-quiet { align-self: flex-start; }
-@media (max-width: 1100px) {
-  .dz-section-main[data-section='board'] .dz-board-layout { grid-template-rows: minmax(0, 1fr) auto; }
-  .dz-section-main[data-section='board'] .dz-board-layout .dz-things { max-height: 220px; }
-}
 @media (max-width: 699px) {
   .dz-section-main[data-section='board'] { padding: var(--space-2); }
-  .dz-section-main[data-section='board'] .dz-board-layout { flex: 0 0 auto; grid-template-rows: auto auto; }
-  .dz-section-main[data-section='board'] .dz-board-layout > .dz-centre { height: clamp(360px, 72dvh, 680px); }
-  .dz-section-main[data-section='board'] .dz-board-layout .dz-things { max-height: none; }
+  .dz-section-main[data-section='board'] .dz-board-layout { flex: 0 0 auto; }
+  .dz-section-main[data-section='board'] .dz-board-layout .dz-gr-canvas { flex: none; height: clamp(360px, 70dvh, 680px); }
+  .dz-section-main[data-section='board'] .dz-board-layout[data-mode='edit'] .dz-gr-main { height: auto; }
   .dz-board-toolpop { position: fixed; left: var(--space-2); right: var(--space-2); top: auto; bottom: var(--space-2); width: auto; }
 }
-@media (prefers-reduced-motion: reduce) { .dz-stage-scale { transition: none; } }
