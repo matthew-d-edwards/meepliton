@@ -220,6 +220,9 @@ namespace Meepliton.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("ExtendsId")
+                        .HasColumnType("text");
+
                     b.Property<bool>("IsExample")
                         .HasColumnType("boolean");
 
@@ -253,6 +256,8 @@ namespace Meepliton.Api.Migrations
                         .HasDefaultValue("private");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ExtendsId");
 
                     b.HasIndex("OwnerId");
 

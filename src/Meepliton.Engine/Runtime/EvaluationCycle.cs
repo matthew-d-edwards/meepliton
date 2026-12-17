@@ -314,8 +314,8 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
         {
             case Moved m:
                 scope.Declare("piece", m.Piece);
-                scope.Declare("from", m.From is null ? null : Values.FromKey(model, m.From));
-                scope.Declare("to", Values.FromKey(model, m.To));
+                scope.Declare("from", m.From is null ? null : Values.FromKey(model, state, m.From));
+                scope.Declare("to", Values.FromKey(model, state, m.To));
                 return ("moved", scope, null);
             case Changed c:
                 if (c.Player is not null) scope.Declare("player", c.Player);

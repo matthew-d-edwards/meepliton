@@ -1,12 +1,13 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Meepliton.Engine;
 using static Meepliton.Api.Services.DesignerResults;
 
 namespace Meepliton.Api.Services;
 
 /// <summary>Language tools (catalog, validate, parse, format), the simulator and "play this game".</summary>
-public class TryOutService(DefinitionAccess access, RoomService rooms)
+public class TryOutService(DefinitionAccess access, RoomService rooms, TableSetup setup, DefinitionValidation validation)
 {
     public const int MaxSimulatedGames = 200;
     public static readonly TimeSpan SimulationBudget = TimeSpan.FromSeconds(10);
@@ -17,9 +18,10 @@ public class TryOutService(DefinitionAccess access, RoomService rooms)
 
     public static IResult Catalog() => Results.Ok(GameEngine.Catalog());
 
-    public static IResult Validate(JsonElement content)
+    /// <summary>Checks a definition. An expansion is checked together with the game it extends.</summary>
+    public async Task<IResult> ValidateAsync(DesignerCaller caller, JsonElement content, CancellationToken ct)
     {
-        var result = GameEngine.Validate(content);
+        var result = await validation.ValidateAsync(content, caller, ct);
         return Results.Ok(new { diagnostics = Diagnostics(result.Diagnostics), normalized = result.Normalized });
     }
 
@@ -44,14 +46,21 @@ public class TryOutService(DefinitionAccess access, RoomService rooms)
         }
     }
 
-    public async Task<IResult> SimulateAsync(DesignerCaller caller, JsonElement content, int players, int games, CancellationToken ct)
+    /// <summary>
+    /// Plays random games of a definition that may not be saved. <paramref name="options"/> and <paramref name="expansionIds"/> set up
+    /// the table like <see cref="PlayAsync"/> does; a definition that is itself an expansion is merged onto the game it extends.
+    /// </summary>
+    public async Task<IResult> SimulateAsync(
+        DesignerCaller caller, JsonElement content, int players, int games, JsonElement options, IReadOnlyList<string>? expansionIds, CancellationToken ct)
     {
         if (games < 1 || games > MaxSimulatedGames)
             return Results.BadRequest(new { message = $"games must be between 1 and {MaxSimulatedGames}." });
 
-        var result = GameEngine.Validate(content);
-        if (!result.IsValid) return Results.BadRequest(new { diagnostics = Diagnostics(result.Diagnostics) });
-        var game = result.Game!;
+        var (baseContent, baseId, last, baseError) = await setup.TryOutBaseAsync(caller, content, ct);
+        if (baseError is not null) return baseError;
+        var (table, error) = await setup.PrepareAsync(caller, baseContent, baseId, expansionIds, options, last, ct);
+        if (error is not null) return error;
+        var game = table!.Game;
         if (players < game.MinPlayers || players > game.MaxPlayers)
             return Results.BadRequest(new { message = $"{game.Name} needs {game.MinPlayers}-{game.MaxPlayers} players." });
 
@@ -86,19 +95,31 @@ public class TryOutService(DefinitionAccess access, RoomService rooms)
         }
     }
 
-    public async Task<IResult> PlayAsync(string id, DesignerCaller caller, CancellationToken ct)
+    /// <summary>
+    /// Creates a room for a game. <paramref name="options"/> holds the host's values for the game's options and
+    /// <paramref name="expansionIds"/> the expansions to play with; the room keeps <c>{ definitionId, expansionIds, options, definition }</c>
+    /// and never looks at the game again (format reference, 16.1 and 16.4).
+    /// </summary>
+    public async Task<IResult> PlayAsync(
+        string id, DesignerCaller caller, JsonElement options, IReadOnlyList<string>? expansionIds, CancellationToken ct)
     {
         var a = await access.LoadAsync(id, caller, ct);
         if (a is null) return NotFound();
         if (!a.CanPlay) return Forbidden("You do not have access to play this game.");
+        if (a.Def.ExtendsId is not null)
+            return Results.BadRequest(new { message = "This is an expansion, which cannot be played alone. Play the game it extends and choose this expansion there." });
 
-        var result = GameEngine.Validate(a.Def.Content.RootElement);
-        if (!result.IsValid || result.Normalized is null)
-            return Results.BadRequest(new { diagnostics = Diagnostics(result.Diagnostics) });
+        var (table, error) = await setup.PrepareAsync(caller, a.Def.Content.RootElement, a.Def.Id, expansionIds, options, null, ct);
+        if (error is not null) return error;
 
-        var options = JsonDocument.Parse(
-            $"{{\"definitionId\":{JsonSerializer.Serialize(a.Def.Id)},\"definition\":{result.Normalized.RootElement.GetRawText()}}}");
-        var room = await rooms.CreateRoomAsync(caller.UserId, "custom", options, ct);
+        var roomOptions = new JsonObject
+        {
+            ["definitionId"] = a.Def.Id,
+            ["expansionIds"] = new JsonArray((expansionIds ?? []).Distinct().Select(e => (JsonNode)JsonValue.Create(e)!).ToArray()),
+            ["options"] = TableSetup.EffectiveOptions(table!.Merged.RootElement),
+            ["definition"] = JsonNode.Parse(table.Resolved.RootElement.GetRawText()),
+        };
+        var room = await rooms.CreateRoomAsync(caller.UserId, "custom", JsonDocument.Parse(roomOptions.ToJsonString()), ct);
         return Results.Ok(new { roomId = room.Id, joinCode = room.JoinCode });
     }
 

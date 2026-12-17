@@ -216,7 +216,7 @@ public class TextSyntaxTests
     [Fact]
     public void Examples_normalize_to_text_that_re_parses_to_the_same_AST()
     {
-        foreach (var (id, _) in ExampleDefinitions.All)
+        foreach (var (id, _) in ExampleDefinitions.Games)
         {
             var normalized = TestKit.Validate(TestKit.ExampleJson(id)).Normalized!;
             var root = normalized.RootElement;

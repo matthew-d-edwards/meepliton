@@ -19,6 +19,7 @@ internal sealed partial class Binder
         if (count is null) return;
         var ctx = new RuleContext { Slot = count.Slot, AllowRandom = false, Isolated = true };
         ctx.Scopes[0]["playerCount"] = LocalKind.Parameter;
+        if (_model.Options.Count > 0) ctx.Scopes[0]["option"] = LocalKind.Parameter;
         CheckExpr(count.Node, ctx);
     }
 

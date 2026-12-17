@@ -26,8 +26,80 @@ public static class GameEngine
     /// <exception cref="DefinitionException">The definition has errors.</exception>
     public static CompiledGame Compile(JsonElement definition)
     {
-        var result = Validate(definition);
+        var result = DefinitionCompiler.Validate(definition, EngineLimits.Default, matrix: false);
         return result.Game ?? throw new DefinitionException(result.Diagnostics);
+    }
+
+    /// <summary>
+    /// Checks an expansion together with its base game (an expansion cannot be checked alone), under every setting of the
+    /// merged game's options like <see cref="Validate(JsonElement)"/>.
+    /// </summary>
+    /// <param name="baseId">The base game's id; every expansion's <c>extends</c> must match it. Null skips that check.</param>
+    public static ValidationResult Validate(JsonElement baseDefinition, IReadOnlyList<JsonElement> expansions, string? baseId = null)
+    {
+        var bag = new DiagnosticBag();
+        var merged = DefinitionResolver.Merge(baseDefinition, expansions, default, baseId, bag);
+        if (merged is null) return new ValidationResult(bag.Items, null, null);
+        using var doc = JsonDocument.Parse(merged.ToJsonString());
+        var result = DefinitionCompiler.Validate(doc.RootElement, EngineLimits.Default);
+        return new ValidationResult([.. bag.Items, .. result.Diagnostics], result.Normalized, result.Game);
+    }
+
+    /// <summary>
+    /// Puts a game together: merges the expansions onto the base game (format reference, 16.3) and gives each option the value
+    /// the host chose (<paramref name="options"/>, an object like <c>{ "length": "short" }</c>, or <c>default</c> for none; a
+    /// value that does not fit falls back to the option's default). Nothing about the rules is checked, and every <c>when</c> is
+    /// left in; <see cref="Compile"/> and <see cref="Validate(JsonElement)"/> work them out. This is what a table stores.
+    /// </summary>
+    /// <param name="baseId">The base game's id; every expansion's <c>extends</c> must match it. Null skips that check.</param>
+    public static MergeResult Merge(JsonElement baseDefinition, IReadOnlyList<JsonElement> expansions, JsonElement options = default, string? baseId = null)
+    {
+        var bag = new DiagnosticBag();
+        var merged = DefinitionResolver.Merge(baseDefinition, expansions, options, baseId, bag);
+        return new MergeResult(merged is null ? null : JsonDocument.Parse(merged.ToJsonString()), bag.Items);
+    }
+
+    /// <summary>
+    /// Resolves a game for one table: <see cref="Merge"/>, then every <c>when</c> worked out for <paramref name="playerCount"/>,
+    /// then checked and normalized into the one complete definition the table plays.
+    /// </summary>
+    public static ResolveResult Resolve(
+        JsonElement baseDefinition, IReadOnlyList<JsonElement> expansions, JsonElement options, int playerCount, string? baseId = null)
+    {
+        var bag = new DiagnosticBag();
+        var merged = DefinitionResolver.Merge(baseDefinition, expansions, options, baseId, bag);
+        if (merged is null) return new ResolveResult(bag.Items, null, null);
+        try
+        {
+            Variants.Resolve(merged, playerCount, bag);
+            if (bag.HasErrors) return new ResolveResult(bag.Items, null, null);
+            using var doc = JsonDocument.Parse(merged.ToJsonString());
+            var compiled = DefinitionCompiler.Compile(doc.RootElement, bag, EngineLimits.Default, null);
+            if (compiled.Game is { } g && (playerCount < g.MinPlayers || playerCount > g.MaxPlayers))
+                bag.Error("meta", $"{g.Name} needs {g.MinPlayers}-{g.MaxPlayers} players, not {playerCount}.");
+            return bag.HasErrors ? new ResolveResult(bag.Items, null, null) : new ResolveResult(compiled.Diagnostics, compiled.Normalized, compiled.Game);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            bag.Error("", "The game could not be put together: " + e.Message);
+            return new ResolveResult(bag.Items, null, null);
+        }
+    }
+
+    /// <summary>
+    /// Reads what a host needs to set up a table (the declared options, and which game this one extends) without compiling
+    /// anything. Never throws.
+    /// </summary>
+    public static DefinitionSetup ReadSetup(JsonElement definition)
+    {
+        var bag = new DiagnosticBag();
+        if (definition.ValueKind != JsonValueKind.Object) return new DefinitionSetup(null, [], bag.Items);
+        var extends = definition.TryGetProperty("extends", out var e) && e.ValueKind == JsonValueKind.String && e.GetString()!.Length > 0 ? e.GetString() : null;
+        var options = OptionReader.Read(definition, bag).Select(o => new OptionInfo(
+            o.Id, o.Label, o.Kind,
+            o.Kind == GameOptionDef.Choice ? o.Choices.Select(c => new OptionChoiceInfo(c.Value, c.Label)).ToList() : null,
+            o.Min, o.Max, JsonSerializer.SerializeToElement(o.Default))).ToList();
+        return new DefinitionSetup(extends, options, bag.Items);
     }
 
     /// <summary>Creates the starting state: places components, runs setup and enters the first phase.</summary>
@@ -36,6 +108,7 @@ public static class GameEngine
     /// <exception cref="InvalidOperationException">A rule failed during setup.</exception>
     public static JsonDocument CreateInitialState(CompiledGame game, IReadOnlyList<EnginePlayer> players, ulong seed)
     {
+        game = game.ForPlayerCount(players.Count);
         var state = GameRunner.Create(game, players, seed, EngineLimits.Default);
         return JsonDocument.Parse(StateJson.Write(game, state));
     }
@@ -166,7 +239,22 @@ public static class GameEngine
     /// win counts for both teammates; <c>SampleLog</c> is the final log of the first game.
     /// </summary>
     public static SimulationReport Simulate(CompiledGame game, int players, int games, ulong seed, CancellationToken ct) =>
-        Simulator.Run(game, players, games, seed, EngineLimits.Default, ct);
+        Simulator.Run(game.ForPlayerCount(players), players, games, seed, EngineLimits.Default, ct);
+
+    /// <summary>
+    /// Merges the expansions onto the base game with the host's option values (see <see cref="Merge"/>), then plays
+    /// <paramref name="games"/> games with random bots like <see cref="Simulate(CompiledGame, int, int, ulong, CancellationToken)"/>.
+    /// </summary>
+    /// <exception cref="DefinitionException">The merged game has errors.</exception>
+    public static SimulationReport Simulate(
+        JsonElement baseDefinition, IReadOnlyList<JsonElement> expansions, JsonElement options, int players, int games, ulong seed,
+        CancellationToken ct, string? baseId = null)
+    {
+        var merged = Merge(baseDefinition, expansions, options, baseId);
+        if (merged.Definition is null) throw new DefinitionException(merged.Diagnostics);
+        using var definition = merged.Definition;
+        return Simulate(Compile(definition.RootElement), players, games, seed, ct);
+    }
 
     /// <summary>Parses rule text into AST. <paramref name="kind"/> is "expr" or "script".</summary>
     public static ParseResult ParseText(string text, string kind)

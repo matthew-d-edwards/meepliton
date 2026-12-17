@@ -40,10 +40,10 @@ public static class DesignerEndpoints
         g.MapDelete("/definitions/{id}", (string id, HttpContext ctx, DefinitionService svc, CancellationToken ct) =>
             svc.DeleteAsync(id, Caller(ctx), ct));
 
-        g.MapPost("/validate", async (HttpContext ctx, CancellationToken ct) =>
+        g.MapPost("/validate", async (HttpContext ctx, TryOutService svc, CancellationToken ct) =>
         {
             var (body, error) = await ReadBodyAsync<ContentRequest>(ctx.Request, MaxBodyBytes, null, ct);
-            return error ?? TryOutService.Validate(body!.Content);
+            return error ?? await svc.ValidateAsync(Caller(ctx), body!.Content, ct);
         });
 
         g.MapPost("/parse", async (HttpContext ctx, CancellationToken ct) =>
@@ -61,7 +61,7 @@ public static class DesignerEndpoints
         g.MapPost("/simulate", async (HttpContext ctx, TryOutService svc, CancellationToken ct) =>
         {
             var (body, error) = await ReadBodyAsync<SimulateRequest>(ctx.Request, MaxBodyBytes, null, ct);
-            return error ?? await svc.SimulateAsync(Caller(ctx), body!.Content, body.Players, body.Games, ct);
+            return error ?? await svc.SimulateAsync(Caller(ctx), body!.Content, body.Players, body.Games, body.Options, body.Expansions, ct);
         });
 
         g.MapPost("/preview", async (HttpContext ctx, PreviewService svc, CancellationToken ct) =>
@@ -70,8 +70,11 @@ public static class DesignerEndpoints
             return error ?? await svc.RunAsync(Caller(ctx), body!, ct);
         });
 
-        g.MapPost("/definitions/{id}/play", (string id, HttpContext ctx, TryOutService svc, CancellationToken ct) =>
-            svc.PlayAsync(id, Caller(ctx), ct));
+        g.MapPost("/definitions/{id}/play", async (string id, HttpContext ctx, TryOutService svc, CancellationToken ct) =>
+        {
+            var (body, error) = await ReadBodyAsync<PlayRequest>(ctx.Request, 16 * 1024, new PlayRequest(), ct);
+            return error ?? await svc.PlayAsync(id, Caller(ctx), body!.Options, body.Expansions, ct);
+        });
 
         g.MapPut("/definitions/{id}/sharing", async (string id, HttpContext ctx, SharingService svc, CancellationToken ct) =>
         {
@@ -167,7 +170,10 @@ public static class DesignerEndpoints
     public sealed record ContentRequest(JsonElement Content);
     public sealed record ParseRequest(string? Text, string? Kind);
     public sealed record FormatRequest(JsonElement Node, string? Kind);
-    public sealed record SimulateRequest(JsonElement Content, int Players, int Games);
+    public sealed record SimulateRequest(JsonElement Content, int Players, int Games, JsonElement Options = default, List<string>? Expansions = null);
+
+    /// <summary>What the host chose when starting a table: option values by option id, and the ids of the expansions to play with.</summary>
+    public sealed record PlayRequest(JsonElement Options = default, List<string>? Expansions = null);
     public sealed record SharingRequest(string? Visibility, bool AllowCopy);
     public sealed record AddMemberRequest(string? Email, string? Role);
 }

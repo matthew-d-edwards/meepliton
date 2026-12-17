@@ -1,12 +1,23 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Meepliton.Engine;
 
-/// <summary>The full definition pipeline: size check, load, bind, normalize.</summary>
+/// <summary>
+/// What a game with <c>when</c>s that read <c>playerCount</c> keeps so that a table of any size can be made from it: the
+/// definition as written (with its options at the values to use) and the player count the game was first built for.
+/// </summary>
+internal sealed record VariantSource(string Json, int BuiltFor);
+
+/// <summary>The full definition pipeline: size check, variants, load, bind, normalize.</summary>
 internal static class DefinitionCompiler
 {
-    public static ValidationResult Validate(JsonElement definition, EngineLimits limits)
+    /// <param name="matrix">
+    /// True to check the definition under every setting of its options (and player counts) as well as the default one
+    /// (format reference, 16.2); false for the default setting only, which is all a table needs.
+    /// </param>
+    public static ValidationResult Validate(JsonElement definition, EngineLimits limits, bool matrix = true)
     {
         var bag = new DiagnosticBag();
         try
@@ -17,18 +28,102 @@ internal static class DefinitionCompiler
                 bag.Error("", $"The definition is larger than {limits.MaxDefinitionBytes / 1024} KB.");
                 return new ValidationResult(bag.Items, null, null);
             }
+            if (!MayVary(raw) || JsonNode.Parse(raw) is not JsonObject node) return Compile(definition, bag, limits, null);
 
-            var model = DefinitionLoader.Load(definition, bag, limits);
-            if (model is not null) Binder.Check(model, bag);
-            if (model is null || bag.HasErrors) return new ValidationResult(bag.Items, null, null);
+            if (node.ContainsKey("extends"))
+            {
+                bag.Error("extends", "This game is an expansion of another game, so it can only be checked together with that game.");
+                return new ValidationResult(bag.Items, null, null);
+            }
+            var options = Variants.ReadOptions(node);
+            var hasWhen = Variants.HasWhen(node, out var usesPlayerCount);
+            var (min, max) = PlayerRange(node);
+            var source = usesPlayerCount ? new VariantSource(raw, min) : null;
 
-            var bytes = Normalizer.Write(model);
-            return new ValidationResult(bag.Items, JsonDocument.Parse(bytes), new CompiledGame(model, bytes));
+            // The default setting, for the smallest table: what the designer sees first and what the game is called by.
+            ValidationResult primary;
+            var primaryText = raw;
+            if (hasWhen)
+            {
+                primaryText = Prepare(node, default, min, bag);
+                if (bag.HasErrors) return new ValidationResult(bag.Items, null, null);
+                using var resolved = JsonDocument.Parse(primaryText);
+                primary = Compile(resolved.RootElement, bag, limits, source);
+            }
+            else primary = Compile(definition, bag, limits, source);
+            if (!matrix || !primary.IsValid) return primary;
+
+            var diagnostics = new List<Diagnostic>(primary.Diagnostics);
+            var seenTexts = new HashSet<string> { primaryText };
+            var seenDiagnostics = diagnostics.Select(d => (d.Severity, d.Path, d.Message)).ToHashSet();
+            var failed = false;
+            foreach (var setting in Variants.Matrix(options, usesPlayerCount, min, max))
+            {
+                var scenarioBag = new DiagnosticBag();
+                var text = Prepare(node, JsonSerializer.SerializeToElement(setting.Options), setting.Players ?? min, scenarioBag);
+                if (scenarioBag.HasErrors || seenTexts.Add(text))
+                {
+                    if (!scenarioBag.HasErrors)
+                    {
+                        using var resolved = JsonDocument.Parse(text);
+                        Compile(resolved.RootElement, scenarioBag, limits, null);
+                    }
+                    foreach (var d in scenarioBag.Items)
+                        if (seenDiagnostics.Add((d.Severity, d.Path, d.Message)))
+                            diagnostics.Add(d with { Message = $"With {setting.Label}: {d.Message}", Setting = setting.Label });
+                    failed |= scenarioBag.HasErrors;
+                }
+            }
+            return failed ? new ValidationResult(diagnostics, null, null) : new ValidationResult(diagnostics, primary.Normalized, primary.Game);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             bag.Error("", "The definition could not be checked: " + e.Message);
             return new ValidationResult(bag.Items, null, null);
         }
+    }
+
+    /// <summary>
+    /// Builds the game for a table of <paramref name="players"/> from the source a game with player-count-dependent
+    /// <c>when</c>s kept. Returns null (and reports why) when that table cannot be made.
+    /// </summary>
+    public static CompiledGame? ForPlayers(VariantSource source, int players, EngineLimits limits, DiagnosticBag bag)
+    {
+        var node = JsonNode.Parse(source.Json)!.AsObject();
+        var text = Prepare(node, default, players, bag);
+        if (bag.HasErrors) return null;
+        using var resolved = JsonDocument.Parse(text);
+        return Compile(resolved.RootElement, bag, limits, source with { BuiltFor = players }).Game;
+    }
+
+    /// <summary>Cheap test before parsing twice: only definitions that mention these words can have anything to resolve.</summary>
+    private static bool MayVary(string raw) =>
+        raw.Contains("\"when\"", StringComparison.Ordinal) || raw.Contains("\"options\"", StringComparison.Ordinal)
+        || raw.Contains("\"extends\"", StringComparison.Ordinal);
+
+    private static (int Min, int Max) PlayerRange(JsonObject node)
+    {
+        var meta = node["meta"] as JsonObject;
+        int Read(string key, int fallback) => meta?[key] is JsonValue v && v.TryGetValue<int>(out var n) ? n : fallback;
+        return (Math.Max(1, Read("minPlayers", 1)), Math.Min(DefinitionLoader.MaxPlayersCap, Read("maxPlayers", 1)));
+    }
+
+    /// <summary>The definition for one setting: options at the chosen values, every <c>when</c> worked out, as JSON text.</summary>
+    private static string Prepare(JsonObject node, JsonElement chosen, int players, DiagnosticBag bag)
+    {
+        var copy = (JsonObject)node.DeepClone();
+        Variants.BakeOptions(copy, chosen);
+        if (Variants.HasWhen(copy, out _)) Variants.Resolve(copy, players, bag);
+        return copy.ToJsonString();
+    }
+
+    public static ValidationResult Compile(JsonElement definition, DiagnosticBag bag, EngineLimits limits, VariantSource? source)
+    {
+        var model = DefinitionLoader.Load(definition, bag, limits);
+        if (model is not null) Binder.Check(model, bag);
+        if (model is null || bag.HasErrors) return new ValidationResult(bag.Items, null, null);
+
+        var bytes = Normalizer.Write(model);
+        return new ValidationResult(bag.Items, JsonDocument.Parse(bytes), new CompiledGame(model, bytes, source));
     }
 }

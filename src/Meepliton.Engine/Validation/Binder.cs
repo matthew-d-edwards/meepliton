@@ -7,6 +7,7 @@ namespace Meepliton.Engine;
 internal sealed partial class Binder
 {
     internal static readonly string[] BuiltinValues = ["me", "current", "players", "phase", "order"];
+    private const string OptionName = "option";
     private static readonly string[] PlayerProps = ["name", "seat", "team"];
 
     private readonly GameModel _model;
@@ -61,6 +62,7 @@ internal sealed partial class Binder
     private void CheckNamespace()
     {
         foreach (var b in BuiltinValues) _globalNames[b] = "built-in value";
+        if (_model.Options.Count > 0) _globalNames[OptionName] = "built-in value"; // only reserved in games that declare options
         foreach (var f in Functions.All) _globalNames[f.Name] = BuiltinFunction;
         foreach (var c in Commands.All) _globalNames[c.Name] = "built-in command";
 
@@ -456,6 +458,10 @@ internal sealed partial class Binder
             case RefExpr r:
                 CheckRef(r, ctx);
                 break;
+            case GetExpr { Target: RefExpr { Name: OptionName } } o when _model.Options.Count > 0 && (ctx.Isolated || !ctx.TryGet(OptionName, out _)):
+                if (_model.Options.All(x => x.Id != o.Prop))
+                    _bag.Error(ctx.Slot, o, $"There is no option called '{o.Prop}'. The options are: {string.Join(", ", _model.Options.Select(x => x.Id))}.");
+                break;
             case GetExpr g:
                 CheckExpr(g.Target, ctx);
                 if (ctx.Function is not null && _model.PlayerVarById.TryGetValue(g.Prop, out var derived) && derived.Compute is not null)
@@ -489,6 +495,11 @@ internal sealed partial class Binder
     {
         var name = r.Name;
         if (ctx.TryGet(name, out _)) return;
+        if (name == OptionName && _model.Options.Count > 0)
+        {
+            _bag.Error(ctx.Slot, r, "'option' stands for the table's settings; name one, for example option." + _model.Options[0].Id + ".");
+            return;
+        }
         if (ctx.Isolated)
         {
             _bag.Error(ctx.Slot, r, $"'{name}' cannot be used here: a count can only use playerCount and the built-in functions.");

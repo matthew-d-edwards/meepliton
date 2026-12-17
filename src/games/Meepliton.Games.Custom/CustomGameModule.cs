@@ -6,9 +6,11 @@ using Meepliton.Engine;
 namespace Meepliton.Games.Custom;
 
 /// <summary>
-/// Hosts the data-driven rules engine inside the standard game contracts. The room options carry the
-/// definition (<c>options.definition</c>); the room state pins a normalized snapshot of it, so a room
-/// keeps playing the exact game it started with.
+/// Hosts the data-driven rules engine inside the standard game contracts. The room options carry
+/// <c>{ definitionId, expansionIds, options, definition }</c>: <c>definition</c> is the game as put together for this table (expansions
+/// merged, options set; format reference, 16.4). It may still hold <c>when</c>s that depend on the number of players, which are worked
+/// out here when the game starts and the seats are known. The room state then pins a normalized snapshot, so a room keeps playing the
+/// exact game it started with and never looks at the game it came from again.
 /// </summary>
 public sealed class CustomGameModule : IGameModule, IGameHandler
 {

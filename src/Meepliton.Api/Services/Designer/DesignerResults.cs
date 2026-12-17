@@ -10,5 +10,5 @@ internal static class DesignerResults
     public static IResult Conflict(string message) => Results.Conflict(new { message });
 
     public static object[] Diagnostics(IReadOnlyList<Diagnostic> diagnostics) =>
-        diagnostics.Select(d => (object)new { severity = d.Severity, path = d.Path, message = d.Message, line = d.Line, column = d.Column }).ToArray();
+        diagnostics.Select(d => (object)new { severity = d.Severity, path = d.Path, message = d.Message, line = d.Line, column = d.Column, setting = d.Setting }).ToArray();
 }

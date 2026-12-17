@@ -8,13 +8,14 @@ namespace Meepliton.Engine;
 /// <param name="Message">Human-readable explanation.</param>
 /// <param name="Line">1-based line inside the text slot, when the problem is in rule text.</param>
 /// <param name="Column">1-based column inside the text slot, when the problem is in rule text.</param>
-public sealed record Diagnostic(string Severity, string Path, string Message, int? Line = null, int? Column = null)
+/// <param name="Setting">The option setting or player count the problem belongs to, for example "Harbour buildings on"; null when it holds for every setting.</param>
+public sealed record Diagnostic(string Severity, string Path, string Message, int? Line = null, int? Column = null, string? Setting = null)
 {
     public const string Error = "error";
     public const string Warning = "warning";
 }
 
-/// <summary>The outcome of <see cref="GameEngine.Validate"/>.</summary>
+/// <summary>The outcome of <see cref="GameEngine.Validate(JsonElement)"/>.</summary>
 public sealed class ValidationResult
 {
     internal ValidationResult(IReadOnlyList<Diagnostic> diagnostics, JsonDocument? normalized, CompiledGame? game)
@@ -106,7 +107,7 @@ public sealed record EngineLimits
     public int MaxSpacesPerBoard { get; init; } = 400;
 
     /// <summary>Links on one board.</summary>
-    public int MaxLinksPerBoard { get; init; } = 800;
+    public int MaxLinksPerBoard { get; init; } = 3_000;
 
     public static EngineLimits Default { get; } = new();
 }
@@ -143,7 +144,7 @@ public sealed record LegalInput(
 /// <summary>One thing that may be chosen for a <see cref="LegalInput"/>: the value to send and the text to show.</summary>
 public sealed record LegalCandidate(JsonElement Value, string Label);
 
-/// <summary>Statistics from <see cref="GameEngine.Simulate"/>.</summary>
+/// <summary>Statistics from <see cref="GameEngine.Simulate(CompiledGame, int, int, ulong, CancellationToken)"/>.</summary>
 public sealed record SimulationReport(
     int Games,
     int Completed,

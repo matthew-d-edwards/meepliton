@@ -1,7 +1,7 @@
 namespace Meepliton.Engine;
 
 /// <summary>The built-in commands (statements): catalog entries and their implementations in one place.</summary>
-internal static class Commands
+internal static partial class Commands
 {
     public static readonly IReadOnlyDictionary<string, CommandSpec> ByName;
     public static readonly IReadOnlyList<CommandSpec> All;
@@ -119,6 +119,7 @@ internal static class Commands
                     it.State.Winners = winners;
                     it.State.PendingChange = null;
                 }),
+            .. BoardCommands(),
         ];
 
         All = all;

@@ -36,7 +36,7 @@ internal static class LiveRules
     {
         var key = state.Location[piece];
         while (GameState.IsOnKey(key)) key = state.Location[key[GameState.OnPrefix.Length..]];
-        if (model.PlaceByKey.TryGetValue(key, out var place)) return place.Board.Live;
+        if (state.PlaceOf(model, key) is { } place) return place.Board.Live;
         var bar = key.IndexOf('|');
         return model.ZoneById.TryGetValue(bar < 0 ? key : key[..bar], out var zone) && zone.Live;
     }

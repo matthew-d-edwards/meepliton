@@ -16,7 +16,9 @@ public class DefinitionSeeder(PlatformDbContext db, ILogger<DefinitionSeeder> lo
 
     public async Task SeedAsync(CancellationToken ct = default)
     {
-        foreach (var (exampleId, json) in ExampleDefinitions.All)
+        // Games first, so an example expansion can be checked against the game it extends.
+        var seeded = new Dictionary<string, GameDefinition>();
+        foreach (var (exampleId, json) in ExampleDefinitions.Games.Concat(ExampleDefinitions.Expansions.Select(e => (e.Id, e.Json))))
         {
             var id = IdFor(exampleId);
             using var parsed = JsonDocument.Parse(json);
@@ -25,6 +27,7 @@ public class DefinitionSeeder(PlatformDbContext db, ILogger<DefinitionSeeder> lo
             var def = await db.GameDefinitions.FirstOrDefaultAsync(d => d.Id == id, ct);
             var isNew = def is null;
             def ??= new GameDefinition { Id = id };
+            seeded[id] = def;
             if (!isNew && def.IsExample && def.Visibility == "public" && def.AllowCopy && def.OwnerId is null &&
                 System.Text.Json.Nodes.JsonNode.DeepEquals(
                     System.Text.Json.Nodes.JsonNode.Parse(def.Content.RootElement.GetRawText()),
@@ -34,7 +37,8 @@ public class DefinitionSeeder(PlatformDbContext db, ILogger<DefinitionSeeder> lo
                 continue; // already up to date
             }
 
-            DefinitionService.ApplyExampleContent(def, content);
+            var extends = GameEngine.ReadSetup(content.RootElement).Extends;
+            DefinitionService.ApplyExampleContent(def, content, extends is not null ? seeded.GetValueOrDefault(extends) : null);
             def.OwnerId    = null;
             def.IsExample  = true;
             def.Visibility = "public";

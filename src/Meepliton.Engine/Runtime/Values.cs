@@ -50,8 +50,8 @@ internal static class Values
     }
 
     /// <summary>The value for a zone key: a board space or link when it is one, otherwise a plain zone.</summary>
-    public static object FromKey(GameModel model, string key) =>
-        model.PlaceByKey.TryGetValue(key, out var place) && place.Link is { } link
+    public static object FromKey(GameModel model, GameState state, string key) =>
+        state.PlaceOf(model, key) is { Link: { } link } place
             ? new LinkRef(place.Board.Id, link.Id)
             : new ZoneRef(key);
 

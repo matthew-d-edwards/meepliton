@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace Meepliton.Engine;
 
 /// <summary>Builds, writes and reads game state. Output is byte-stable: keys are written in a fixed order.</summary>
-internal static class StateJson
+internal static partial class StateJson
 {
     public const int EngineVersion = 1;
 
@@ -63,8 +63,8 @@ internal static class StateJson
         };
     }
 
-    /// <summary>All zone keys in canonical order: definition zones, with player zones expanded in seat order.</summary>
-    public static IEnumerable<string> ZoneKeys(GameModel model, IReadOnlyList<EnginePlayer> players)
+    /// <summary>All zone keys in canonical order: definition zones, with player zones expanded in seat order, then board places.</summary>
+    public static IEnumerable<string> ZoneKeys(GameModel model, IReadOnlyList<EnginePlayer> players, GameState? state = null)
     {
         foreach (var z in model.Zones)
         {
@@ -72,8 +72,9 @@ internal static class StateJson
             else
                 foreach (var p in players) yield return GameState.ZoneKey(z.Id, p.Id);
         }
-        foreach (var b in model.Boards)
+        foreach (var declared in model.Boards)
         {
+            var b = state?.Board(declared) ?? declared;
             foreach (var sp in b.Spaces) yield return b.KeyOf(sp);
             foreach (var l in b.Links.Where(b.IsPlace)) yield return b.KeyOf(l);
         }
@@ -117,7 +118,7 @@ internal static class StateJson
             w.WriteEndObject();
 
             w.WriteStartObject("zones");
-            foreach (var key in ZoneKeys(model, s.Players))
+            foreach (var key in ZoneKeys(model, s.Players, s))
             {
                 w.WriteStartArray(key);
                 foreach (var id in s.Zones[key]) w.WriteStringValue(id);
@@ -189,6 +190,8 @@ internal static class StateJson
                     if (s.Entered.TryGetValue(c.Id, out var seq)) w.WriteNumber(c.Id, seq);
                 w.WriteEndObject();
             }
+
+            WriteBoardEdits(w, model, s);
 
             if (s.Spawned > 0 || s.Removed.Count > 0)
             {
@@ -288,6 +291,8 @@ internal static class StateJson
             foreach (var line in Prop(root, "log").EnumerateArray()) state.Log.Add(line.GetString()!);
 
             if (root.TryGetProperty("supply", out var supply)) ReadSupply(model, state, supply);
+            if (root.TryGetProperty("boardEdits", out var boardEdits) && boardEdits.ValueKind == JsonValueKind.Object)
+                ReadBoardEdits(model, state, boardEdits);
 
             var zones = Prop(root, "zones");
             var keys = state.Zones.Keys.Concat(zones.EnumerateObject().Select(z => z.Name).Where(GameState.IsOnKey)).ToArray();

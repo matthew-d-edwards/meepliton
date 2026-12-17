@@ -1,14 +1,29 @@
 // Checks a game definition file: validates it, then plays random games and reports problems.
 // Usage: dotnet run --project tools/gamecheck -- <definition.json> [games=100] [seed=1] [--log]
+//          [--expansion <expansion.json>]... [--option name=value]...
 // --log prints the log of the last game of each player count even when everything passed.
+// --expansion merges an expansion onto the game (repeat it for several, in order); --option sets an option's value
+// (true, false, a whole number, or text).
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Meepliton.Engine;
 
 var showLog = args.Contains("--log");
-args = args.Where(a => a != "--log").ToArray();
+var expansionFiles = new List<string>();
+var chosen = new JsonObject();
+var rest = new List<string>();
+for (var i = 0; i < args.Length; i++)
+{
+    if (args[i] == "--log") continue;
+    if (args[i] == "--expansion" && i + 1 < args.Length) expansionFiles.Add(args[++i]);
+    else if (args[i] == "--option" && i + 1 < args.Length && args[++i].Split('=', 2) is [var name, var value])
+        chosen[name] = bool.TryParse(value, out var b) ? b : long.TryParse(value, out var n) ? n : value;
+    else rest.Add(args[i]);
+}
+args = [.. rest];
 if (args.Length == 0)
 {
-    Console.Error.WriteLine("Usage: gamecheck <definition.json> [games=100] [seed=1] [--log]");
+    Console.Error.WriteLine("Usage: gamecheck <definition.json> [games=100] [seed=1] [--log] [--expansion <file>]... [--option name=value]...");
     return 2;
 }
 
@@ -16,13 +31,22 @@ var games = args.Length > 1 ? int.Parse(args[1]) : 100;
 var seed = args.Length > 2 ? ulong.Parse(args[2]) : 1UL;
 
 using var doc = JsonDocument.Parse(File.ReadAllText(args[0]));
-var validation = GameEngine.Validate(doc.RootElement);
+var expansions = expansionFiles.Select(f => JsonDocument.Parse(File.ReadAllText(f))).ToList();
+var validation = GameEngine.Validate(doc.RootElement, expansions.Select(e => e.RootElement).ToList());
 foreach (var d in validation.Diagnostics)
     Console.WriteLine($"{d.Severity.ToUpperInvariant()} {d.Path}: {d.Message}");
 if (validation.Diagnostics.Any(d => d.Severity == Diagnostic.Error))
     return 1;
 
-var game = GameEngine.Compile(doc.RootElement);
+using var options = JsonDocument.Parse(chosen.ToJsonString());
+var merged = GameEngine.Merge(doc.RootElement, expansions.Select(e => e.RootElement).ToList(), options.RootElement);
+if (merged.Definition is null)
+{
+    foreach (var d in merged.Diagnostics) Console.WriteLine($"{d.Severity.ToUpperInvariant()} {d.Path}: {d.Message}");
+    return 1;
+}
+var game = GameEngine.Compile(merged.Definition.RootElement);
+Console.WriteLine($"{game.Name}: {(expansions.Count > 0 ? expansions.Count + " expansion(s), " : "")}options {chosen.ToJsonString()}");
 var failed = false;
 for (var players = game.MinPlayers; players <= game.MaxPlayers; players++)
 {

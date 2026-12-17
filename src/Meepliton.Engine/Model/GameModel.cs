@@ -156,6 +156,12 @@ internal sealed class GameModel
 {
     public required MetaDef Meta { get; init; }
     public required IReadOnlyList<AssetDef> Assets { get; init; }
+
+    /// <summary>The settings the host makes for a table (<c>option.x</c>); each default is the value this table uses.</summary>
+    public IReadOnlyList<GameOptionDef> Options { get; init; } = [];
+
+    /// <summary>The values of <see cref="Options"/> as rules read them.</summary>
+    public OptionBag OptionValues { get; init; } = OptionBag.Empty;
     public required StyleDef Style { get; init; }
     public required IReadOnlyList<ComponentSetDef> ComponentSets { get; init; }
     public required IReadOnlyList<ZoneDef> Zones { get; init; }
