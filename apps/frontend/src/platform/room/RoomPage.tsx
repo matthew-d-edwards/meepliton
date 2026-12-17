@@ -49,9 +49,12 @@ export default function RoomPage({ join }: { join?: boolean }) {
   const [actionLogError, setActionLogError] = useState(false)
   const hubRef = useRef<signalR.HubConnection | null>(null)
 
-  // Join by code if needed
+  // Join by code if needed. React's development double-run of effects must not send the request twice, or the player is seated twice.
+  const joinSent = useRef<string | null>(null)
   useEffect(() => {
     if (join && code) {
+      if (joinSent.current === code) return
+      joinSent.current = code
       fetch('/api/rooms/join', {
         method: 'POST',
         credentials: 'include',
