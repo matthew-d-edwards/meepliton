@@ -35,6 +35,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Meepliton.Games.HexEscape",
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Meepliton.Engine", "Meepliton.Engine\Meepliton.Engine.csproj", "{92DAE560-D702-4100-8B8D-851AF1143D75}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Meepliton.Games.Custom", "games\Meepliton.Games.Custom\Meepliton.Games.Custom.csproj", "{8C56B5D0-5749-4179-908D-4FE47039BCB5}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -225,6 +227,18 @@ Global
 		{92DAE560-D702-4100-8B8D-851AF1143D75}.Release|x64.Build.0 = Release|Any CPU
 		{92DAE560-D702-4100-8B8D-851AF1143D75}.Release|x86.ActiveCfg = Release|Any CPU
 		{92DAE560-D702-4100-8B8D-851AF1143D75}.Release|x86.Build.0 = Release|Any CPU
+		{8C56B5D0-5749-4179-908D-4FE47039BCB5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8C56B5D0-5749-4179-908D-4FE47039BCB5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8C56B5D0-5749-4179-908D-4FE47039BCB5}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{8C56B5D0-5749-4179-908D-4FE47039BCB5}.Debug|x64.Build.0 = Debug|Any CPU
+		{8C56B5D0-5749-4179-908D-4FE47039BCB5}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{8C56B5D0-5749-4179-908D-4FE47039BCB5}.Debug|x86.Build.0 = Debug|Any CPU
+		{8C56B5D0-5749-4179-908D-4FE47039BCB5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8C56B5D0-5749-4179-908D-4FE47039BCB5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8C56B5D0-5749-4179-908D-4FE47039BCB5}.Release|x64.ActiveCfg = Release|Any CPU
+		{8C56B5D0-5749-4179-908D-4FE47039BCB5}.Release|x64.Build.0 = Release|Any CPU
+		{8C56B5D0-5749-4179-908D-4FE47039BCB5}.Release|x86.ActiveCfg = Release|Any CPU
+		{8C56B5D0-5749-4179-908D-4FE47039BCB5}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -239,5 +253,6 @@ Global
 		{BDBB373B-560B-B74E-2884-D41829484122} = {E5F6A7B8-C9D0-1234-EF01-345678901234}
 		{30D26E21-DF7F-C479-D6D8-1A7161326C1F} = {E5F6A7B8-C9D0-1234-EF01-345678901234}
 		{E1D2C3B4-A5F6-7890-1234-ABCDEF567890} = {E5F6A7B8-C9D0-1234-EF01-345678901234}
+		{8C56B5D0-5749-4179-908D-4FE47039BCB5} = {E5F6A7B8-C9D0-1234-EF01-345678901234}
 	EndGlobalSection
 EndGlobal

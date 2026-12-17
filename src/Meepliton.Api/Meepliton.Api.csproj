@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Meepliton.Contracts\Meepliton.Contracts.csproj" />
+    <ProjectReference Include="..\Meepliton.Engine\Meepliton.Engine.csproj" />
     <ProjectReference Include="..\Meepliton.ServiceDefaults\Meepliton.ServiceDefaults.csproj" />
     <!-- Game modules — add one line per game -->
     <ProjectReference Include="..\games\Meepliton.Games.LiarsDice\Meepliton.Games.LiarsDice.csproj" />
@@ -36,6 +37,7 @@
     <ProjectReference Include="..\games\Meepliton.Games.Coloretto\Meepliton.Games.Coloretto.csproj" />
     <ProjectReference Include="..\games\Meepliton.Games.Coup\Meepliton.Games.Coup.csproj" />
     <ProjectReference Include="..\games\Meepliton.Games.HexEscape\Meepliton.Games.HexEscape.csproj" />
+    <ProjectReference Include="..\games\Meepliton.Games.Custom\Meepliton.Games.Custom.csproj" />
   </ItemGroup>
 
   <ItemGroup>

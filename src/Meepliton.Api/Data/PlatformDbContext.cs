@@ -15,6 +15,8 @@ public class PlatformDbContext(DbContextOptions<PlatformDbContext> options)
     public DbSet<ActionLog>  ActionLog   => Set<ActionLog>();
     public DbSet<Game>       Games       => Set<Game>();
     public DbSet<GameDefinition> GameDefinitions => Set<GameDefinition>();
+    public DbSet<GameDefinitionMember> GameDefinitionMembers => Set<GameDefinitionMember>();
+    public DbSet<GameAsset> GameAssets => Set<GameAsset>();
     public DbSet<GameResultRecord> GameResults => Set<GameResultRecord>();
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -74,11 +76,27 @@ public class PlatformDbContext(DbContextOptions<PlatformDbContext> options)
         {
             e.ToTable("game_definitions");
             e.HasIndex(d => d.OwnerId);
+            e.Property(d => d.Visibility).HasDefaultValue("private");
+            e.Property(d => d.AllowCopy).HasDefaultValue(false);
+            // Optimistic concurrency: a stale PUT must not overwrite a newer revision.
+            e.Property(d => d.Revision).IsConcurrencyToken();
             e.Property(d => d.Content)
              .HasColumnType("jsonb")
              .HasConversion(
                  v => v.RootElement.GetRawText(),
                  v => JsonDocument.Parse(v));
+        });
+        builder.Entity<GameDefinitionMember>(e =>
+        {
+            e.ToTable("game_definition_members");
+            e.HasIndex(m => new { m.DefinitionId, m.UserId }).IsUnique();
+            e.HasIndex(m => m.UserId);
+        });
+        builder.Entity<GameAsset>(e =>
+        {
+            e.ToTable("game_assets");
+            e.HasIndex(a => a.DefinitionId);
+            e.Property(a => a.Data).HasColumnType("bytea");
         });
     }
 }

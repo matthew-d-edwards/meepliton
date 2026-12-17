@@ -64,8 +64,34 @@ public class GameDefinition
     public int     Revision    { get; set; } = 1;
     public bool    IsExample   { get; set; }
     public bool    IsValid     { get; set; }
+    /// <summary>"private" (default) or "public".</summary>
+    public string  Visibility  { get; set; } = "private";
+    public bool    AllowCopy   { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>A user the owner has shared a definition with. Unique on (DefinitionId, UserId).</summary>
+public class GameDefinitionMember
+{
+    public string Id           { get; set; } = Guid.NewGuid().ToString();
+    public string DefinitionId { get; set; } = string.Empty;
+    public string UserId       { get; set; } = string.Empty;
+    public string Role         { get; set; } = "tester"; // "editor" | "tester"
+    public DateTimeOffset AddedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>An uploaded image (piece, board, card back, background) belonging to a definition.</summary>
+public class GameAsset
+{
+    public string Id           { get; set; } = Guid.NewGuid().ToString();
+    public string DefinitionId { get; set; } = string.Empty;
+    public string OwnerId      { get; set; } = string.Empty;
+    public string Name         { get; set; } = string.Empty;
+    public string ContentType  { get; set; } = string.Empty;
+    public int    Size         { get; set; }
+    public byte[] Data         { get; set; } = [];
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
 /// <summary>One row per seated player per finished game. Unique on (RoomId, PlayerId).</summary>

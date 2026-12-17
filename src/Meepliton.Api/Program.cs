@@ -168,6 +168,8 @@ builder.Services.AddScoped<RoomService>();
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<AdminSeeder>();
 builder.Services.AddScoped<DevSeeder>();
+builder.Services.AddScoped<DefinitionSeeder>();
+builder.Services.AddScoped<DesignerService>();
 builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy =>
     {
@@ -222,6 +224,9 @@ using (var scope = app.Services.CreateScope())
         logger.LogInformation("=== STARTUP: Environment is {Environment}, skipping DevSeeder ===", app.Environment.EnvironmentName);
     }
 
+    logger.LogInformation("=== STARTUP: Running DefinitionSeeder ===");
+    await scope.ServiceProvider.GetRequiredService<DefinitionSeeder>().SeedAsync();
+
     logger.LogInformation("=== STARTUP: Migration and seeding process complete ===");
 }
 
@@ -235,6 +240,7 @@ app.MapDefaultEndpoints();
 app.MapAuthEndpoints();
 app.MapRoomEndpoints();
 app.MapPlayerEndpoints();
+app.MapDesignerEndpoints();
 app.MapAdminEndpoints();
 app.MapHub<GameHub>("/hubs/game");
 

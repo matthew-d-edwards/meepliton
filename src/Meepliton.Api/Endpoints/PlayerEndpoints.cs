@@ -47,6 +47,12 @@ public static class PlayerEndpoints
                                    outcome = r.Outcome, playerCount = r.PlayerCount, finishedAt = r.FinishedAt })
                 .ToList();
 
+            var designed = await db.GameDefinitions.AsNoTracking()
+                .Where(d => d.OwnerId == id && d.Visibility == "public" && d.IsValid && !d.IsExample)
+                .OrderByDescending(d => d.UpdatedAt)
+                .Select(d => new { id = d.Id, name = d.Name, description = d.Description })
+                .ToListAsync(ct);
+
             return Results.Ok(new
             {
                 id          = user.Id,
@@ -56,7 +62,7 @@ public static class PlayerEndpoints
                 totals,
                 byGame,
                 recent,
-                designed    = DesignedGames(),
+                designed,
             });
         });
 
@@ -109,8 +115,4 @@ public static class PlayerEndpoints
             return Results.Ok(new { games, entries });
         });
     }
-
-    // GameDefinition has no Visibility property yet, so no definitions can be called public.
-    // Once visibility exists this lists the player's public, valid, non-example definitions.
-    private static object[] DesignedGames() => [];
 }

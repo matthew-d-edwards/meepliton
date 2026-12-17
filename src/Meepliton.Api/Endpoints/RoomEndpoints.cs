@@ -331,7 +331,7 @@ public static class RoomEndpoints
             var room   = await db.Rooms.FindAsync(new object[] { roomId }, ct);
             if (room is null || room.HostId != userId) return Results.Forbid();
 
-            var entries = await db.ActionLog
+            var entries = (await db.ActionLog
                 .Where(a => a.RoomId == roomId)
                 .Join(db.Users, a => a.PlayerId, u => u.Id,
                     (a, u) => new
@@ -343,13 +343,23 @@ public static class RoomEndpoints
                         createdAt   = a.CreatedAt,
                     })
                 .OrderBy(e => e.createdAt)
-                .ToListAsync(ct);
+                .ToListAsync(ct))
+                // Hidden-information safety: in a data-driven game other players' choices can be secret
+                // (simultaneous phases, face-down picks), so until the game is over the host only
+                // receives their own actions in full. Other players' entries keep id/user/time.
+                .Select(e => room.GameId == "custom" && room.Status != RoomStatus.Finished && e.userId != userId
+                    ? new { e.id, e.userId, e.displayName, actionJson = RedactedAction, e.createdAt }
+                    : e)
+                .ToList();
 
             return Results.Ok(entries);
         });
 
         app.MapGet("/api/health", () => Results.Ok(new { Status = "healthy" }));
     }
+
+    private static readonly System.Text.Json.JsonDocument RedactedAction =
+        System.Text.Json.JsonDocument.Parse("""{"redacted":true}""");
 
     // Maps RoomStatus enum to the lowercase string values expected by the frontend.
     static string MapStatus(RoomStatus status) => status switch
