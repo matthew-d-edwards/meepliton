@@ -41,11 +41,13 @@ function KeyCapture({ path, value, other, onChange, readOnly }: { path: string; 
       <label className="dz-label" htmlFor={fieldId(path)}>Key</label>
       <div className="dz-keyrow">
         <input id={fieldId(path)} className="dz-keybox" type="text" readOnly value={capturing ? '' : value ? keyWord(value) : ''}
-          placeholder={capturing ? 'Press a key now. Escape cancels.' : 'No key chosen'} aria-describedby={`${fieldId(path)}-rule`}
+          placeholder={capturing ? 'Press a key now. Escape cancels, Tab moves on.' : 'No key chosen'} aria-describedby={`${fieldId(path)}-rule`}
           onBlur={() => { setCapturing(false) }}
           onKeyDown={e => {
             if (!capturing) return
             if (e.key === 'Escape') { e.preventDefault(); setCapturing(false); setProblem(null); return }
+            // Tab must always move on (WCAG 2.1.2): it ends the capture instead of being caught.
+            if (e.key === 'Tab') { setCapturing(false); setProblem(null); return }
             if (e.ctrlKey || e.metaKey || e.altKey) return
             const k = keyFromEvent(e)
             if (k === null) return
@@ -56,9 +58,10 @@ function KeyCapture({ path, value, other, onChange, readOnly }: { path: string; 
           }} />
         {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={e => { setCapturing(true); setProblem(null); (e.currentTarget.previousElementSibling as HTMLInputElement | null)?.focus() }}>{value ? 'Change key' : 'Choose a key'}</button>}
       </div>
-      <p id={`${fieldId(path)}-rule`} className="dz-hint">{KEY_RULE}</p>
+      <p className="sr-only" role="status">{capturing ? 'Press a key now. Escape cancels, Tab moves on.' : value ? `The key is ${keyWord(value)}.` : ''}</p>
+      <p id={`${fieldId(path)}-rule`} className="dz-hint">{KEY_RULE} Players can turn keyboard shortcuts off in the table settings.</p>
       {(problem || own) && <p className="dz-diag dz-diag-error" role="alert"><span aria-hidden="true">{'\u2716'} </span>Error: {problem ?? own}</p>}
-      {other && <p className="dz-diag dz-diag-warn"><span aria-hidden="true">{'\u25B3'} </span>Warning: {other}</p>}
+      {other && <p className="dz-diag dz-diag-warning"><span aria-hidden="true">{'\u25B3'} </span>Warning: {other}</p>}
       <DiagnosticList items={diags} />
     </div>
   )

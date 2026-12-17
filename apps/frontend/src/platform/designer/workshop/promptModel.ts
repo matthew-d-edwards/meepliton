@@ -9,7 +9,7 @@ export type PromptKind = 'choices' | 'yesno' | 'pick' | 'order' | 'number' | 'te
 export const KIND_OPTIONS: { value: PromptKind; label: string; hint: string }[] = [
   { value: 'choices', label: 'Pick from choices', hint: 'Buttons the player presses, each with its own wording.' },
   { value: 'yesno', label: 'Yes or no', hint: 'Two buttons, Yes and No.' },
-  { value: 'pick', label: 'Pick a piece', hint: 'The player clicks one or more real pieces from a place.' },
+  { value: 'pick', label: 'Pick a piece', hint: 'The player chooses one or more real pieces from a place.' },
   { value: 'number', label: 'A number', hint: 'The player types a whole number between a smallest and a largest.' },
   { value: 'text', label: 'Some text', hint: 'The player types a short word or line.' },
 ]

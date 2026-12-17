@@ -21,7 +21,7 @@ import { InputForm } from './InputForm'
 import { Clocks, clockItems, useClocks } from './Clocks'
 import type { ClockItem } from './Clocks'
 import { PromptPanel, TableSettings, TurnControls } from './PromptPanel'
-import { ANSWER, END_TURN, answerAction, endTurnLine, endTurnAction, ordinaryActions, promptActions, undoAction, useAskBeforeMove, waitingText } from '../prompts'
+import { ANSWER, END_TURN, answerAction, endTurnLine, endTurnAction, ordinaryActions, promptActions, undoAction, useAskBeforeMove, useKeyboardShortcuts, waitingText } from '../prompts'
 import { TableContext } from '../TableContext'
 import type { TableState } from '../TableContext'
 import { collectTargets } from '../targets'
@@ -84,6 +84,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
   const ordinary = useMemo(() => ordinaryActions(view.legalActions), [view.legalActions])
   const pickerLegal = useMemo(() => (prompt ? promptActions(prompt) : ordinary), [prompt, ordinary])
   const [askFirst, setAskFirst] = useAskBeforeMove()
+  const [shortcutsOn, setShortcutsOn] = useKeyboardShortcuts()
 
   // Targets: every visible piece id (nested ones too), place key (`on@<id>` included) and part value.
   const { labels: targetLabels, index: targetIx } = useMemo(() => collectTargets(view, describeCard), [view])
@@ -324,7 +325,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
   const takeBackKey = !backOn ? null
     : prompt ? (prompt.promptId === '$endTurn' && (prompt.choices ?? []).some(c => c.id === 'back') ? () => answer('back') : view.undo?.available && prompt.promptId !== '$endTurn' ? takeBack : null)
     : view.undo?.available ? takeBack : null
-  useKeyShortcuts({ legal: inputLegal, ix: targetIx, selected: picker.selected, send: picker.send, takeBack: takeBackKey, announce: setNote })
+  useKeyShortcuts({ legal: inputLegal, ix: targetIx, selected: picker.selected, send: picker.send, takeBack: takeBackKey, announce: setNote, enabled: shortcutsOn })
 
   const table: TableState = {
     selectable: canAct && !ask ? picker.selectable : NO_TARGETS,
@@ -432,6 +433,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
             targetNoun={targetNoun}
             selected={picker.selected}
             selectedLabel={selectedLabel}
+            shortcuts={shortcutsOn}
             onSend={picker.send}
             onCancel={cancelPick}
           />
@@ -476,7 +478,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
       <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} onClick={() => setNotice(null)}>OK</button>
     </p>
   )
-  const headerInner = (<><GameHeader view={headerView} isSpectator={!me} isMyTurn={canAct} turnText={turnText} /><Clocks items={tableClocks} now={clockState.now} spoken={clockState.spoken} />{me && !gameOver && <TableSettings askFirst={askFirst} onChange={setAskFirst} />}{me && !gameOver && <KeysPanel legal={ordinary} canTakeBack={takeBackKey !== null} />}</>)
+  const headerInner = (<><GameHeader view={headerView} isSpectator={!me} isMyTurn={canAct} turnText={turnText} /><Clocks items={tableClocks} now={clockState.now} spoken={clockState.spoken} />{me && !gameOver && <TableSettings askFirst={askFirst} onChange={setAskFirst} shortcuts={shortcutsOn} onShortcuts={setShortcutsOn} />}{me && !gameOver && <KeysPanel legal={ordinary} canTakeBack={takeBackKey !== null} enabled={shortcutsOn} />}</>)
   const roundInner = simultaneous && !gameOver ? <RoundStatus view={view} myPlayerId={myPlayerId} nameOf={nameOf} /> : null
 
   if (view.table) {

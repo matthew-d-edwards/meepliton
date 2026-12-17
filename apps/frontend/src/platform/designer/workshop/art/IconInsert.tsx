@@ -23,6 +23,7 @@ export function IconInsert({ def, inputId, value, onChange, readOnly }: { def: G
   const words = Object.keys(def.style?.icons ?? {})
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
+  const toggle = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!open) return
     const h = (e: MouseEvent): void => { if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false) }
@@ -40,8 +41,8 @@ export function IconInsert({ def, inputId, value, onChange, readOnly }: { def: G
     window.setTimeout(() => { const e2 = document.getElementById(inputId) as HTMLInputElement | null; e2?.focus(); e2?.setSelectionRange(at + token.length, at + token.length) }, 30)
   }
   return (
-    <div className="dz-ins" ref={wrap} onKeyDown={e => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false) } }}>
-      <button type="button" className="btn btn-secondary btn-sm dz-tap" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(o => !o)}>Insert icon</button>
+    <div className="dz-ins" ref={wrap} onKeyDown={e => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); toggle.current?.focus() } }}>
+      <button type="button" ref={toggle} className="btn btn-secondary btn-sm dz-tap" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(o => !o)}>Insert icon</button>
       {open && (
         <ul className="dz-ins-pop" aria-label="Icons">
           {words.map(w => {
@@ -50,7 +51,7 @@ export function IconInsert({ def, inputId, value, onChange, readOnly }: { def: G
           })}
         </ul>
       )}
-      {value.includes(':') && <p className="dz-ins-prev" aria-label="How it will look"><span className="dz-hint">Looks like: </span><IconText def={def} text={value} /></p>}
+      {value.includes(':') && <p className="dz-ins-prev"><span className="dz-hint">Looks like: </span><IconText def={def} text={value} /></p>}
     </div>
   )
 }

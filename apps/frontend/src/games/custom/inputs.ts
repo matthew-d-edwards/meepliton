@@ -130,5 +130,5 @@ const ARROW_WORDS: Record<string, string> = { ArrowUp: 'Up arrow', ArrowDown: 'D
 export const keyCap = (k: string): string => ARROWS[k] ?? (k.length === 1 ? k.toUpperCase() : k)
 /** Spoken or listed form of a key. */
 export const keyWords = (k: string): string => ARROW_WORDS[k] ?? (k.length === 1 ? k.toUpperCase() : k)
-/** Value for aria-keyshortcuts. */
-export const ariaKey = (k: string): string => (k.length === 1 ? k.toUpperCase() : k)
+/** Value for aria-keyshortcuts: a single letter in lower case ("d"), other keys by their KeyboardEvent name. */
+export const ariaKey = (k: string): string => (k.length === 1 ? k.toLowerCase() : k)

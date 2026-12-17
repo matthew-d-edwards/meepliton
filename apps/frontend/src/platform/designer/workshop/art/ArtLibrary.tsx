@@ -97,10 +97,15 @@ export function ArtLibrary({ onClose, focusAsset }: { onClose: () => void; focus
   const renameProblem = renaming === null ? null
     : !NAME_OK.test(renameText) ? 'Use 1 to 40 characters: a to z, 0 to 9, - and _.'
     : renameText !== renaming && manifest.some(m => m.name === renameText) ? 'Another picture already has that name.' : null
+  /** The rename box goes away: put focus back on the button that opened it, so it is not lost. */
+  function endRename(name: string): void {
+    setRenaming(null)
+    window.setTimeout(() => document.getElementById(`dz-art-rnbtn-${name}`)?.focus(), 0)
+  }
   function finishRename(): void {
     if (renaming === null || renameProblem) return
     const from = renaming, to = renameText
-    setRenaming(null)
+    endRename(to === from ? from : to)
     if (from === to) return
     const n = assetUses(def, from).length
     ws.commit(`Rename picture ${from}`, d => ({ def: renameAsset(d, from, to), message: `Renamed ${from} to ${to}${n > 0 ? `, and ${n} place${n === 1 ? '' : 's'} that use it` : ''}.` }))
@@ -160,13 +165,13 @@ export function ArtLibrary({ onClose, focusAsset }: { onClose: () => void; focus
                     {renaming === a.name ? (
                       <div className="dz-field">
                         <label className="dz-label" htmlFor={`dz-art-rn-${a.name}`}>New name for {a.name}</label>
-                        <input id={`dz-art-rn-${a.name}`} value={renameText} autoComplete="off" spellCheck={false} aria-invalid={renameProblem ? true : undefined} autoFocus
+                        <input id={`dz-art-rn-${a.name}`} value={renameText} autoComplete="off" spellCheck={false} aria-invalid={renameProblem ? true : undefined} aria-describedby={renameProblem ? `dz-art-rn-${a.name}-err` : undefined} autoFocus
                           onChange={e => setRenameText(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '-').slice(0, 40))}
-                          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); finishRename() } else if (e.key === 'Escape') { e.stopPropagation(); setRenaming(null) } }} />
-                        {renameProblem && <p className="dz-diag dz-diag-error"><span aria-hidden="true">{'\u2716'} </span>Error: {renameProblem}</p>}
+                          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); finishRename() } else if (e.key === 'Escape') { e.stopPropagation(); endRename(a.name) } }} />
+                        {renameProblem && <p id={`dz-art-rn-${a.name}-err`} className="dz-diag dz-diag-error" role="alert"><span aria-hidden="true">{'\u2716'} </span>Error: {renameProblem}</p>}
                         <div className="dz-actions">
                           <button type="button" className="btn btn-primary btn-sm dz-tap" disabled={!!renameProblem} onClick={finishRename}>Rename</button>
-                          <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => setRenaming(null)}>Cancel</button>
+                          <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => endRename(a.name)}>Cancel</button>
                         </div>
                       </div>
                     ) : <h3 className="dz-art-name">{a.name}</h3>}
@@ -177,7 +182,7 @@ export function ArtLibrary({ onClose, focusAsset }: { onClose: () => void; focus
                     <p className="dz-art-facts">{n === 0 ? 'Not used yet.' : `Used in ${n} place${n === 1 ? '' : 's'}.`}</p>
                     {!ws.readOnly && renaming !== a.name && (
                       <div className="dz-art-btns">
-                        <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => startRename(a)}>Rename<span className="sr-only"> {a.name}</span></button>
+                        <button type="button" id={`dz-art-rnbtn-${a.name}`} className="btn btn-secondary btn-sm dz-tap" onClick={() => startRename(a)}>Rename<span className="sr-only"> {a.name}</span></button>
                         <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={busy !== null} onClick={() => { replaceTarget.current = a; replaceInput.current?.click() }}>Replace<span className="sr-only"> {a.name}</span></button>
                         <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => setSlicing(a)}>{a.sheet ? 'Change the sheet' : 'This image holds many pictures'}<span className="sr-only">: {a.name}</span></button>
                         <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => setUsesOf(a)}>Where is this used?<span className="sr-only"> {a.name}</span></button>

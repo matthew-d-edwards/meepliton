@@ -9,13 +9,15 @@ interface Props {
   legal: readonly LegalAction[]
   /** Whether "Take back" is on offer now. */
   canTakeBack: boolean
+  /** The "Keyboard shortcuts" switch. */
+  enabled?: boolean
 }
 
 type Seen = Record<string, string[]>
 const TAKE_BACK = 'Take back'
 
 /** Every key the game has offered so far this visit, and what it does: "Keys for this game". */
-export function KeysPanel({ legal, canTakeBack }: Props) {
+export function KeysPanel({ legal, canTakeBack, enabled = true }: Props) {
   const [seen, setSeen] = useState<Seen>({})
   const [backSeen, setBackSeen] = useState(false)
   useEffect(() => {
@@ -38,6 +40,7 @@ export function KeysPanel({ legal, canTakeBack }: Props) {
   return (
     <details className={styles.tableSettings}>
       <summary>Keys for this game</summary>
+      {!enabled && <p className={styles.keyNote}>Keyboard shortcuts are off. Turn them on in Table settings.</p>}
       <ul className={styles.keyList}>
         {keys.map(k => (
           <li key={k}>

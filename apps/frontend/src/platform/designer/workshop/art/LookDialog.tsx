@@ -26,10 +26,10 @@ function ColourField({ id, label, value, onCommit, disabled }: { id: string; lab
       <label className="dz-label" htmlFor={id}>{label}</label>
       <div className="dz-colour-row">
         <input type="color" aria-label={`${label}, colour picker`} value={picker} disabled={disabled} onChange={e => onCommit(e.target.value)} />
-        <input id={id} type="text" value={shown} placeholder="#rrggbb" disabled={disabled} aria-invalid={ok ? undefined : true} autoComplete="off" spellCheck={false}
+        <input id={id} type="text" value={shown} placeholder="#rrggbb" disabled={disabled} aria-invalid={ok ? undefined : true} aria-describedby={ok ? undefined : `${id}-err`} autoComplete="off" spellCheck={false}
           onChange={e => setDraft(e.target.value)} onBlur={done} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); done() } }} />
       </div>
-      {!ok && <p className="dz-diag dz-diag-error"><span aria-hidden="true">{'\u2716'} </span>Error: Use a colour like #1a2b3c.</p>}
+      {!ok && <p id={`${id}-err`} className="dz-diag dz-diag-error"><span aria-hidden="true">{'\u2716'} </span>Error: Use a colour like #1a2b3c.</p>}
     </div>
   )
 }

@@ -85,6 +85,24 @@ export function useAskBeforeMove(): [boolean, (on: boolean) => void] {
   return [on, set]
 }
 
+// ── "Keyboard shortcuts": a per-browser off switch for single-key shortcuts (WCAG 2.1.4) ──
+
+const KEYS_KEY = 'meepliton.keyShortcuts'
+
+function readKeys(): boolean {
+  try { return window.localStorage.getItem(KEYS_KEY) !== '0' } catch { return true }
+}
+
+/** On unless the player turned it off. While off, no game key (including Z for taking a move back) does anything. */
+export function useKeyboardShortcuts(): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState<boolean>(readKeys)
+  const set = useCallback((v: boolean) => {
+    setOn(v)
+    try { window.localStorage.setItem(KEYS_KEY, v ? '1' : '0') } catch { /* storage may be blocked: the setting then lasts until the page closes */ }
+  }, [])
+  return [on, set]
+}
+
 /** The status line while the turn is waiting to be ended. */
 export function endTurnLine(prompt: PromptView): string {
   const canBack = (prompt.choices ?? []).some(c => c.id === 'back')

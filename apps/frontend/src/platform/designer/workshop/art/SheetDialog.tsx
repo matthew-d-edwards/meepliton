@@ -35,7 +35,7 @@ export function SheetDialog({ asset, onClose }: { asset: AssetRef; onClose: () =
   const cutProblem = cw !== null && ch !== null && (cw <= 0 || ch <= 0)
     ? 'The gap and margin leave no room for the pictures. Make them smaller.'
     : cw !== null && ch !== null && (!Number.isInteger(cw) || !Number.isInteger(ch))
-      ? `Each picture would be ${Math.round(cw * 10) / 10} \u00D7 ${Math.round(ch * 10) / 10} pixels. That is not a whole number, so the cuts may be a hair off. Check the columns, rows, gap and margin.`
+      ? `Each picture would be ${Math.round(cw * 10) / 10} \u00D7 ${Math.round(ch * 10) / 10} pixels. That is not a whole number, so the cuts may be slightly off. Check the columns, rows, gap and margin.`
       : null
 
   const nameProblems = names.map((n, i) => cellNameProblem(n ?? '', names.filter((x, j) => j !== i && x)))
@@ -122,9 +122,9 @@ export function SheetDialog({ asset, onClose }: { asset: AssetRef; onClose: () =
             {Array.from({ length: Math.min(total, 120) }, (_, i) => (
               <li key={i} className="dz-field">
                 <label className="dz-label" htmlFor={`dz-cellname-${i}`}>Picture {i + 1}</label>
-                <input id={`dz-cellname-${i}`} value={names[i] ?? ''} autoComplete="off" spellCheck={false} aria-invalid={nameProblems[i] ? true : undefined}
+                <input id={`dz-cellname-${i}`} value={names[i] ?? ''} autoComplete="off" spellCheck={false} aria-invalid={nameProblems[i] ? true : undefined} aria-describedby={nameProblems[i] ? `dz-cellname-${i}-err` : undefined}
                   onChange={e => setNames(l => { const n = [...l]; while (n.length <= i) n.push(''); n[i] = e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '-').slice(0, 40); return n })} />
-                {nameProblems[i] && <p className="dz-diag dz-diag-error"><span aria-hidden="true">{'\u2716'} </span>Error: {nameProblems[i]}</p>}
+                {nameProblems[i] && <p id={`dz-cellname-${i}-err`} className="dz-diag dz-diag-error"><span aria-hidden="true">{'\u2716'} </span>Error: {nameProblems[i]}</p>}
               </li>
             ))}
           </ol>

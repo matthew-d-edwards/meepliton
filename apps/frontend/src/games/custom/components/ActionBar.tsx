@@ -9,11 +9,13 @@ interface Props {
   targetNoun: string
   selected: Selection[]
   selectedLabel: string
+  /** The player's "Keyboard shortcuts" switch: when off, key caps and aria-keyshortcuts are not shown. */
+  shortcuts?: boolean
   onSend: (a: LegalAction) => void
   onCancel: () => void
 }
 
-export function ActionBar({ bar, targetNoun, selected, selectedLabel, onSend, onCancel }: Props) {
+export function ActionBar({ bar, targetNoun, selected, selectedLabel, shortcuts = true, onSend, onCancel }: Props) {
   const multi = bar.groups.length > 1
   return (
     <div className={styles.actionBar}>
@@ -23,9 +25,9 @@ export function ActionBar({ bar, targetNoun, selected, selectedLabel, onSend, on
       {bar.buttons.length > 0 && (
         <div className={styles.buttonRow}>
           {bar.buttons.map(b => (
-            <button key={`${b.action.type}|${JSON.stringify(b.action.params)}`} type="button" className={`btn btn-secondary ${styles.actionBtn}`} aria-keyshortcuts={b.action.input?.key ? ariaKey(b.action.input.key) : undefined} onClick={() => onSend(b.action)}>
+            <button key={`${b.action.type}|${JSON.stringify(b.action.params)}`} type="button" className={`btn btn-secondary ${styles.actionBtn}`} aria-keyshortcuts={shortcuts && b.action.input?.key ? ariaKey(b.action.input.key) : undefined} onClick={() => onSend(b.action)}>
               <RichText text={b.text} />
-              {b.action.input?.key && <kbd className={styles.keyCap} aria-hidden="true">{keyCap(b.action.input.key)}</kbd>}
+              {shortcuts && b.action.input?.key && <kbd className={styles.keyCap} aria-hidden="true">{keyCap(b.action.input.key)}</kbd>}
             </button>
           ))}
         </div>

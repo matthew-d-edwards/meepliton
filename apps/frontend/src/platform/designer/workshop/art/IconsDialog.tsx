@@ -66,8 +66,8 @@ export function IconsDialog({ valueId, onClose }: { valueId?: string; onClose: (
         {!ws.readOnly && (
           <form className="dz-icon-add" onSubmit={e => { e.preventDefault(); if (word && !problem) { const first = def.assets?.[0]; setWordIcon(word, first ? (first.sheet ? `${first.name}#0` : first.name) : undefined); setWord('') } }}>
             <div className="dz-field"><label className="dz-label" htmlFor="dz-icon-word">A new word</label>
-              <input id="dz-icon-word" value={word} autoComplete="off" spellCheck={false} aria-invalid={problem ? true : undefined} onChange={e => setWord(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '-').slice(0, 40))} />
-              {problem && <p className="dz-diag dz-diag-error"><span aria-hidden="true">{'\u2716'} </span>Error: {problem}</p>}</div>
+              <input id="dz-icon-word" value={word} autoComplete="off" spellCheck={false} aria-invalid={problem ? true : undefined} aria-describedby={problem ? 'dz-icon-word-err' : undefined} onChange={e => setWord(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '-').slice(0, 40))} />
+              {problem && <p id="dz-icon-word-err" className="dz-diag dz-diag-error"><span aria-hidden="true">{'\u2716'} </span>Error: {problem}</p>}</div>
             <button type="submit" className="btn btn-secondary dz-tap" disabled={!word || !!problem || (def.assets ?? []).length === 0}>Add the word</button>
             {(def.assets ?? []).length === 0 && <p className="dz-hint">Add a picture to the Art library first.</p>}
           </form>

@@ -14,6 +14,8 @@ export interface KeyDeps {
   /** Set when "Take back" is on offer. */
   takeBack: (() => void) | null
   announce: (text: string) => void
+  /** The player's "Keyboard shortcuts" switch. When false, no key does anything (WCAG 2.1.4). */
+  enabled: boolean
 }
 
 const TEXT_FIELD = /^(input|textarea|select)$/i
@@ -34,6 +36,7 @@ export function useKeyShortcuts(deps: KeyDeps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const cur = d.current
+      if (!cur.enabled) return
       const active = document.activeElement
       if (!keyIsForTheGame(e, active)) return
       if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') return

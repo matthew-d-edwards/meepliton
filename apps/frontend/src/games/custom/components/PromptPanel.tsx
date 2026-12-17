@@ -100,16 +100,26 @@ export function TurnControls({ undo, endTurn, onUndo, onEndTurn }: ControlsProps
   )
 }
 
-interface SettingsProps { askFirst: boolean; onChange: (on: boolean) => void }
+interface SettingsProps {
+  askFirst: boolean
+  onChange: (on: boolean) => void
+  /** Single-key shortcuts (including Z for "Take back"): on or off. */
+  shortcuts: boolean
+  onShortcuts: (on: boolean) => void
+}
 
 /** The table's personal settings, kept in this browser only. */
-export function TableSettings({ askFirst, onChange }: SettingsProps) {
+export function TableSettings({ askFirst, onChange, shortcuts, onShortcuts }: SettingsProps) {
   return (
     <details className={styles.tableSettings}>
       <summary>Table settings</summary>
       <label className={styles.settingRow}>
         <input type="checkbox" checked={askFirst} onChange={e => onChange(e.target.checked)} />
         <span>Ask me before every move</span>
+      </label>
+      <label className={styles.settingRow}>
+        <input type="checkbox" checked={shortcuts} onChange={e => onShortcuts(e.target.checked)} />
+        <span>Keyboard shortcuts</span>
       </label>
     </details>
   )
