@@ -62,8 +62,8 @@ export default function RoomPage({ join }: { join?: boolean }) {
           navigate(`/room-not-found?code=${encodeURIComponent(code)}`, { replace: true })
           return
         }
-        const data = await r.json() as { id: string }
-        navigate(`/room/${data.id}`, { replace: true })
+        const data = await r.json() as { roomId: string }
+        navigate(`/room/${data.roomId}`, { replace: true })
       }).catch(() => {
         navigate(`/room-not-found?code=${encodeURIComponent(code)}`, { replace: true })
       })
