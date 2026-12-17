@@ -3,7 +3,8 @@ namespace Meepliton.Engine;
 /// <summary>
 /// Clocks (format reference, 15.3). The engine never reads a clock: the host gives the current time to <c>Apply</c>, which
 /// the state remembers. Timers and the phase's time limit are stored as due times; the built-in <c>$tick</c> action fires
-/// whatever has run out, earliest first, and runs steps 3 to 6 after each.
+/// whatever has run out, earliest first, and runs steps 3 to 6 after each. Every other action does the same before it is looked at
+/// (see <c>FireDueFirst</c>), so nobody acts on a game whose deadline has already passed.
 /// </summary>
 internal sealed partial class EvaluationCycle
 {
@@ -29,6 +30,34 @@ internal sealed partial class EvaluationCycle
             return "Nothing is due yet.";
         }
         trace?.Add("check", "tick", $"{NameOf(playerId)} checked the clock: something has run out.");
+        FireAllDue();
+        state.Turn++;
+        return null;
+    }
+
+    /// <summary>True when something has run out as of the time the game was last told.</summary>
+    public bool AnythingDue => !state.IsOver && NextDue() is not null;
+
+    /// <summary>True when this action found that something had run out and fired it before the action itself was looked at.</summary>
+    public bool ClockFired { get; private set; }
+
+    /// <summary>
+    /// Before any other action of a seated player: fires what has run out by the time the action arrived, exactly as <c>$tick</c>
+    /// would, so the action is judged against the game as it stands after the deadline. Without this a player whose time was up
+    /// could go on moving until somebody's clock check landed. When the action is then refused, nothing is kept (the caller drops
+    /// the working copy) and the next clock check or action fires the same things again.
+    /// </summary>
+    private void FireDueFirst(string playerId)
+    {
+        if (!state.PlayerById.ContainsKey(playerId) || !AnythingDue) return;
+        trace?.Add("check", "tick", "Something had run out by the time this action arrived, so that was dealt with first.");
+        FireAllDue();
+        ClockFired = true;
+    }
+
+    /// <summary>Fires everything that has run out, earliest first, with steps 3 to 6 after each.</summary>
+    private void FireAllDue()
+    {
         for (var fired = 0; NextDue() is { } due; fired++)
         {
             if (fired >= budget.Limits.MaxTimerFirings)
@@ -37,8 +66,6 @@ internal sealed partial class EvaluationCycle
             Run();
             if (state.IsOver) break;
         }
-        state.Turn++;
-        return null;
     }
 
     /// <summary>The earliest thing that has run out as of the time the game was last told: the phase limit first on a tie, then timers by name.</summary>

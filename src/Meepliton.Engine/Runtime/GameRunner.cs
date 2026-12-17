@@ -58,13 +58,24 @@ internal static class GameRunner
         var work = state.Clone();
         work.SeeTime(now);
         var sink = trace ? new TraceSink() : null;
-        if (request.Type == EvaluationCycle.UndoAction || IsTakeBack(state, playerId, request)) return Undo.Take(game, state, playerId, sink);
+        if (request.Type == EvaluationCycle.UndoAction || IsTakeBack(state, playerId, request))
+        {
+            // A timer that fires ends every take-back (20.2), and what has run out fires before any action: so once something is due
+            // there is nothing left to take back, even though no clock check has landed yet.
+            if (state.Undo is not null && state.PlayerById.ContainsKey(playerId) && new EvaluationCycle(game.Model, work, new Budget(limits)).AnythingDue)
+            {
+                sink?.Add("check", "refused", "Refused: time has run out.");
+                return Reject("Time has run out, so that can no longer be taken back.", sink);
+            }
+            return Undo.Take(game, state, playerId, sink);
+        }
         try
         {
             var cycle = new EvaluationCycle(game.Model, work, new Budget(limits), sink);
             var rejection = cycle.Process(playerId, request);
             if (rejection is not null) return Reject(rejection, sink);
-            Undo.Record(game, state, work, playerId, request, cycle.OnlyAsked, cycle.ReadHidden);
+            if (cycle.ClockFired) work.Undo = null; // a timer fired on the way: nothing before it can be taken back
+            else Undo.Record(game, state, work, playerId, request, cycle.OnlyAsked, cycle.ReadHidden);
             work.Watch = null;
             return new Outcome(work, null, false, sink?.Entries);
         }

@@ -434,4 +434,101 @@ public class ClockTests
         Assert.Equal(25, a.Completed);
         Assert.Equal(new[] { "rule 'finish'" }, a.EndReasons!.Keys.ToArray());
     }
+
+    // ---- acting after time has run out (15.3: what is due fires first, whoever's action arrives) ----
+
+    /// <summary>Thirty seconds a turn; running out passes the turn. A fuse from setup goes off after 100 seconds.</summary>
+    private const string Timed = """
+        "meta": { "name": "Timed", "minPlayers": 2, "maxPlayers": 2, "undo": "turn" },
+        "vars": [ { "id": "n", "initial": 0 }, { "id": "bangs", "initial": 0 }, { "id": "late", "initial": 0 } ],
+        "setup": "startTimer(\"fuse\", 100, \"Fuse\");",
+        "phases": [ { "id": "turn", "active": "current", "timeLimit": "30", "onTimeout": "late += 1; current = next(current);",
+                      "endTurn": { "mode": "auto", "anytime": true, "do": "current = next(me);" }, "actions": ["bump", "ask"] } ],
+        "actions": [ { "id": "bump", "label": "Bump", "effect": "n += 1;" },
+                     { "id": "ask", "label": "Ask", "effect": "prompt(me, \"q\");" } ],
+        "prompts": [ { "id": "q", "text": "\"Well?\"", "timeLimit": "10", "onTimeout": "skip",
+                       "choices": [ { "id": "yes", "label": "Yes", "do": "n += 10;" }, { "id": "skip", "label": "Skip" } ] } ],
+        "rules": [ { "id": "bang", "on": "timer", "timer": "fuse", "do": "bangs += 1;" } ]
+        """;
+
+    [Fact]
+    public void A_player_whose_time_has_run_out_cannot_still_move_before_a_clock_check_lands()
+    {
+        var game = Game(Timed, 2, 2);
+        var state = StartAt(game, T0);
+        Assert.True(At(game, ref state, "p1", "bump", T0.AddSeconds(29)).Accepted);
+
+        var late = At(game, ref state, "p1", "bump", T0.AddSeconds(30.5)); // no $tick has been sent yet
+        Assert.Equal("It's not your turn.", late.Rejection);
+        Assert.Equal(1, GlobalVar(state, "n").GetInt32());
+        Assert.Equal("It's not your turn.", At(game, ref state, "p1", "$endTurn", T0.AddSeconds(30.6)).Rejection);
+    }
+
+    [Fact]
+    public void What_has_run_out_fires_first_and_the_action_is_then_judged_against_the_game_as_it_stands()
+    {
+        var game = Game(Timed, 2, 2);
+        var state = StartAt(game, T0);
+        // The other player's move arrives after p1's time: the turn passes to them first, then their move counts.
+        var move = At(game, ref state, "p2", "bump", T0.AddSeconds(31));
+        Assert.True(move.Accepted, move.Rejection);
+        Assert.Equal(1, GlobalVar(state, "late").GetInt32());
+        Assert.Equal(1, GlobalVar(state, "n").GetInt32());
+        Assert.Equal("p2", Current(state));
+        // Their own 30 seconds started when the turn passed (at the time of the action), not at the old deadline.
+        Assert.Equal("Nothing is due yet.", At(game, ref state, "p1", "$tick", T0.AddSeconds(60)).Rejection);
+        Assert.True(At(game, ref state, "p1", "$tick", T0.AddSeconds(61)).Accepted);
+    }
+
+    [Fact]
+    public void A_timer_that_has_run_out_fires_before_an_ordinary_action_and_that_action_cannot_be_taken_back()
+    {
+        var d = Definition(Timed);
+        d["phases"]![0]!.AsObject().Remove("timeLimit");
+        d["phases"]![0]!.AsObject().Remove("onTimeout");
+        var game = Compile(d);
+        var state = StartAt(game, T0);
+        Assert.True(At(game, ref state, "p1", "bump", T0.AddSeconds(1)).Accepted);
+        Assert.True(View(game, state).GetProperty("undo").GetProperty("available").GetBoolean());
+
+        var after = At(game, ref state, "p1", "bump", T0.AddSeconds(101));
+        Assert.True(after.Accepted, after.Rejection);
+        Assert.Equal(1, GlobalVar(state, "bangs").GetInt32());
+        Assert.Equal(2, GlobalVar(state, "n").GetInt32());
+        Assert.False(View(game, state).GetProperty("undo").GetProperty("available").GetBoolean()); // a timer fired: nothing before it comes back
+        Assert.Equal("There is nothing to take back.", At(game, ref state, "p1", "$undo", T0.AddSeconds(101)).Rejection);
+        Assert.Equal("Nothing is due yet.", At(game, ref state, "p2", "$tick", T0.AddSeconds(102)).Rejection);
+    }
+
+    [Fact]
+    public void An_answer_that_arrives_after_the_question_ran_out_is_too_late()
+    {
+        var d = Definition(Timed);
+        d["phases"]![0]!.AsObject().Remove("timeLimit");
+        d["phases"]![0]!.AsObject().Remove("onTimeout");
+        var game = Compile(d);
+        var state = StartAt(game, T0);
+        Assert.True(At(game, ref state, "p1", "ask", T0).Accepted);
+        var id = View(game, state).GetProperty("prompts")[0].GetProperty("id").GetString();
+
+        var late = At(game, ref state, "p1", "$answer", T0.AddSeconds(10.5), new { prompt = id, choice = "yes" });
+        Assert.Equal("That question is no longer open.", late.Rejection);
+        Assert.Equal(0, GlobalVar(state, "n").GetInt32());
+        // In time, it counts.
+        Assert.True(At(game, ref state, "p1", "$answer", T0.AddSeconds(9.5), new { prompt = id, choice = "yes" }).Accepted);
+        Assert.Equal(10, GlobalVar(state, "n").GetInt32());
+    }
+
+    [Fact]
+    public void A_move_cannot_be_taken_back_once_time_has_run_out()
+    {
+        var game = Game(Timed, 2, 2);
+        var state = StartAt(game, T0);
+        Assert.True(At(game, ref state, "p1", "bump", T0.AddSeconds(29)).Accepted);
+        Assert.True(At(game, ref state, "p1", "$undo", T0.AddSeconds(29.5)).Accepted);
+        Assert.True(At(game, ref state, "p1", "bump", T0.AddSeconds(29.8)).Accepted);
+        var late = At(game, ref state, "p1", "$undo", T0.AddSeconds(30.5));
+        Assert.Equal("Time has run out, so that can no longer be taken back.", late.Rejection);
+        Assert.Equal(1, GlobalVar(state, "n").GetInt32());
+    }
 }

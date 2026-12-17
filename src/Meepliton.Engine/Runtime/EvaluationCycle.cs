@@ -52,6 +52,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
     public string? Process(string playerId, ActionRequest request)
     {
         if (request.Type == TickAction) return Tick(playerId);
+        FireDueFirst(playerId); // a deadline that has passed is dealt with before anybody's action (15.3)
         if (request.Type == AnswerAction) return Answer(playerId, request);
         if (request.Type == EndTurnAction) return EndTurnEarly(playerId);
         BeginTurnWatch(playerId);
