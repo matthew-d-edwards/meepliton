@@ -27,7 +27,7 @@ internal sealed partial class DefinitionLoader
             var product = LoadProduct(el, path);
             var props = LoadFixedProps(el, path, product);
             var perPlayer = OptBool(el, "perPlayer", path, false);
-            var state = LoadStateDefaults(el, path, product, props);
+            var (state, stateDecls) = LoadStateDefaults(el, path, product, props);
             if (perPlayer)
                 foreach (var key in product.Select(x => x.Item1).Concat(props.Select(x => x.Item1)).Concat(state.Select(x => x.Item1)))
                     if (key == "owner") _bag.Error(path, "Per-player pieces already have a read-only 'owner'; do not define it yourself.");
@@ -39,7 +39,7 @@ internal sealed partial class DefinitionLoader
             var kind = PieceKind.Merge(null, abilities, rules, modifiers);
             var items = LoadItems(el, path, owner, kind, product, props, state);
             if (id is not null && zone is not null)
-                sets.Add(new ComponentSetDef(id, zone, product, props, count, perPlayer, state, abilities, rules, modifiers, items) { Kind = kind, CountExpr = countExpr });
+                sets.Add(new ComponentSetDef(id, zone, product, props, count, perPlayer, state, abilities, rules, modifiers, items) { Kind = kind, CountExpr = countExpr, StateDecls = stateDecls });
         }
 
         long total = 0;
@@ -106,15 +106,16 @@ internal sealed partial class DefinitionLoader
         return props;
     }
 
-    private List<(string, object?)> LoadStateDefaults(
+    private (List<(string, object?)> State, List<PropertyDecl> Decls) LoadStateDefaults(
         JsonElement el, string path, List<(string, IReadOnlyList<object?>)> product, List<(string, object?)> props)
     {
         var state = new List<(string, object?)>();
-        if (!el.TryGetProperty("state", out var st) || st.ValueKind == JsonValueKind.Null) return state;
+        var decls = new List<PropertyDecl>();
+        if (!el.TryGetProperty("state", out var st) || st.ValueKind == JsonValueKind.Null) return (state, decls);
         if (st.ValueKind != JsonValueKind.Object)
         {
             _bag.Error(Join(path, "state"), "'state' must be an object of starting values.");
-            return state;
+            return (state, decls);
         }
         foreach (var prop in st.EnumerateObject())
         {
@@ -122,9 +123,19 @@ internal sealed partial class DefinitionLoader
             if (!IsIdentifier(prop.Name)) _bag.Error(spath, BadName(prop.Name, "state name"));
             if (product.Any(x => x.Item1 == prop.Name) || props.Any(x => x.Item1 == prop.Name))
                 _bag.Error(spath, $"'{prop.Name}' is also a fixed property; a value is either fixed or changeable.");
-            state.Add((prop.Name, prop.Value.ValueKind == JsonValueKind.Null ? null : Scalar(prop.Value, spath, allowBool: true)));
+            if (IsDeclaration(prop.Value))
+            {
+                WarnUnknown(prop.Value, spath, [.. DeclKeys, "initial"]);
+                var decl = LoadDecl(prop.Value, spath, prop.Name);
+                state.Add((prop.Name, decl?.Initial));
+                decls.Add(decl ?? PropertyDecl.Plain(prop.Name, null));
+                continue;
+            }
+            var initial = prop.Value.ValueKind == JsonValueKind.Null ? null : Scalar(prop.Value, spath, allowBool: true);
+            state.Add((prop.Name, initial));
+            decls.Add(PropertyDecl.Plain(prop.Name, initial));
         }
-        return state;
+        return (state, decls);
     }
 
     /// <summary>A fixed property: a scalar, or a flat list of scalars (such as the symbols on a card).</summary>

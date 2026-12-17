@@ -62,6 +62,7 @@ internal sealed partial class DefinitionLoader
         var assets = LoadAssets(root);
         _assetByName = ToLookup(assets, a => a.Name, "assets");
         var sets = LoadComponentSets(root, meta?.MaxPlayers ?? 1);
+        CheckDeclKinds(sets);
         var zones = LoadZones(root);
         var boards = LoadBoards(root);
         var style = LoadStyle(root, boards, zones);
@@ -96,6 +97,8 @@ internal sealed partial class DefinitionLoader
             PlaceByKey = BuildPlaces(boards),
             AssetByName = _assetByName,
             Vars = vars,
+            DeclsByName = vars.Where(v => v.Compute is null).Select(v => v.Declaration).Concat(sets.SelectMany(x => x.StateDecls))
+                .GroupBy(d => d.Name).ToDictionary(g => g.Key, g => (IReadOnlyList<PropertyDecl>)g.ToList()),
             Functions = functions,
             Procedures = procedures,
             Rules = rules,
@@ -325,7 +328,7 @@ internal sealed partial class DefinitionLoader
         var vars = new List<VarDef>();
         foreach (var (el, path) in Items(root, "vars"))
         {
-            WarnUnknown(el, path, "id", "scope", "initial", "label", "show", "compute", "visibility", "display", "icon");
+            WarnUnknown(el, path, ["id", "scope", "initial", "label", "show", "compute", "visibility", "display", "icon", .. DeclKeys]);
             var id = ReqString(el, "id", path);
             if (id is not null && !IsIdentifier(id))
             {
@@ -334,17 +337,25 @@ internal sealed partial class DefinitionLoader
             }
             var scope = Choice(el, "scope", path, ["global", "player"], "global");
             object? initial = null;
-            if (el.TryGetProperty("initial", out var iv)) initial = Initial(iv, Join(path, "initial"));
+            PropertyDecl? decl = null;
+            if (IsDeclaration(el)) decl = LoadDecl(el, path, id ?? "?");
+            if (decl is not null) initial = decl.Initial;
+            else if (el.TryGetProperty("initial", out var iv)) initial = Initial(iv, Join(path, "initial"));
             var visibility = Choice(el, "visibility", path, ["public", "owner", "hidden"], "public");
             if (visibility == "owner" && scope != "player")
                 _bag.Error(Join(path, "visibility"), "Only player variables can have 'owner' visibility.");
             var compute = LoadExprProp(el, "compute", path, required: false);
             if (compute is not null && el.TryGetProperty("initial", out _))
                 _bag.Warning(Join(path, "initial"), "A derived variable (with 'compute') has no starting value; 'initial' is ignored.");
+            if (compute is not null && decl is not null)
+            {
+                _bag.Warning(Join(path, "type"), "A derived variable (with 'compute') is not stored; 'type' is ignored.");
+                decl = null;
+            }
             if (id is not null)
                 vars.Add(new VarDef(id, scope == "player", compute is null ? initial : null, OptString(el, "label", path, id),
                     OptBool(el, "show", path, false), compute, visibility, Choice(el, "display", path, ["value", "none"], "value"),
-                    ImageLiteral(el, "icon", path)));
+                    ImageLiteral(el, "icon", path), decl ?? PropertyDecl.Plain(id, compute is null ? initial : null)));
         }
         return vars;
     }

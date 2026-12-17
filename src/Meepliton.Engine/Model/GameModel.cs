@@ -30,6 +30,9 @@ internal sealed record ComponentSetDef(
     public IReadOnlyList<ModifierDef> ModifierList => Modifiers ?? [];
     public IReadOnlyList<ItemDef> ItemList => Items ?? [];
 
+    /// <summary>What each changeable value may hold, in declared order (same keys as <see cref="State"/>). Set by the loader.</summary>
+    public IReadOnlyList<PropertyDecl> StateDecls { get; init; } = [];
+
     /// <summary>What a plain piece of this type can do (null when the type declares nothing). Set by the loader.</summary>
     public PieceKind? Kind { get; init; }
 
@@ -82,7 +85,11 @@ internal sealed record ZoneDef(string Id, string Label, bool PerPlayer, string V
 /// <param name="Icon">An image (an asset name or <c>sheet#cell</c>) drawn beside the value; null for none.</param>
 internal sealed record VarDef(
     string Id, bool PerPlayer, object? Initial, string Label, bool Show, CompiledExpr? Compute = null, string Visibility = "public", string Display = "value",
-    string? Icon = null);
+    string? Icon = null, PropertyDecl? Decl = null)
+{
+    /// <summary>What the variable may hold; a variable written the old way is <c>any</c>.</summary>
+    public PropertyDecl Declaration => Decl ?? PropertyDecl.Plain(Id, Initial);
+}
 
 internal sealed record FunctionDef(string Id, IReadOnlyList<string> Params, CompiledExpr Body);
 
@@ -239,6 +246,13 @@ internal sealed class GameModel
 
     /// <summary>Every rule written on a piece type or item (not the definition's own <see cref="Rules"/>), in definition order.</summary>
     public IReadOnlyList<RuleDef> PieceRules { get; init; } = [];
+
+    /// <summary>Every declaration of a property name, across variables and piece types (more than one when two kinds use the same name).</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<PropertyDecl>> DeclsByName { get; init; } = new Dictionary<string, IReadOnlyList<PropertyDecl>>();
+
+    /// <summary>What a changeable value of a piece type may hold; null when the type has no such value.</summary>
+    public PropertyDecl? PieceDecl(string set, string prop) =>
+        ComponentSets.FirstOrDefault(s => s.Id == set)?.StateDecls.FirstOrDefault(d => d.Name == prop);
 
     /// <summary>True when some set or item has a count that depends on the number of players, so pieces are made per table.</summary>
     public bool HasCountExpressions { get; init; }

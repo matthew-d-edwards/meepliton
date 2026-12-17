@@ -77,6 +77,7 @@ internal static partial class Normalizer
                 {
                     w.WritePropertyName("initial");
                     WriteValue(w, v.Initial);
+                    if (v.Decl is { Declared: true } decl) WriteDeclKeys(w, decl);
                 }
                 else
                 {

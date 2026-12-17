@@ -25,7 +25,7 @@ internal static partial class Normalizer
                 w.WriteEndObject();
             }
             WriteKeyed(w, "props", c.Props);
-            WriteKeyed(w, "state", c.State.Select(s => (s.Key, s.Initial)).ToList());
+            WriteState(w, c);
             WriteCount(w, c.Count, c.CountExpr, always: true);
             if (c.PerPlayer) w.WriteBoolean("perPlayer", true);
             WriteBehaviour(w, c.AbilityList, c.RuleList, c.ModifierList);
@@ -46,6 +46,59 @@ internal static partial class Normalizer
             w.WriteEndObject();
         }
         w.WriteEndArray();
+    }
+
+    /// <summary>Changeable values: a bare starting value, or for a declared property an object holding its declaration and <c>initial</c>.</summary>
+    private static void WriteState(Utf8JsonWriter w, ComponentSetDef c)
+    {
+        if (c.State.Count == 0) return;
+        w.WriteStartObject("state");
+        for (var i = 0; i < c.State.Count; i++)
+        {
+            var (key, initial) = c.State[i];
+            w.WritePropertyName(key);
+            if (i < c.StateDecls.Count && c.StateDecls[i] is { Declared: true } decl)
+            {
+                w.WriteStartObject();
+                WriteDeclKeys(w, decl);
+                w.WritePropertyName("initial");
+                WriteValue(w, initial);
+                w.WriteEndObject();
+            }
+            else WriteValue(w, initial);
+        }
+        w.WriteEndObject();
+    }
+
+    /// <summary>The keys of a declaration, in a fixed order: type, values, labels, min, max, step, clamp, maxLength, kind, of, then a list's max.</summary>
+    internal static void WriteDeclKeys(Utf8JsonWriter w, PropertyDecl d, bool nested = false)
+    {
+        w.WriteString("type", d.Type);
+        if (d.Values is not null)
+        {
+            w.WriteStartArray("values");
+            foreach (var v in d.Values) WriteValue(w, v);
+            w.WriteEndArray();
+        }
+        if (d.Labels is { Count: > 0 })
+        {
+            w.WriteStartObject("labels");
+            foreach (var (value, label) in d.Labels) w.WriteString(DefinitionLoader.ValueKey(value), label);
+            w.WriteEndObject();
+        }
+        if (d.Min is { } min) w.WriteNumber("min", min);
+        if (d.Max is { } max) w.WriteNumber("max", max);
+        if (d.Step is { } step) w.WriteNumber("step", step);
+        if (d.Clamp) w.WriteBoolean("clamp", true);
+        if (d.MaxLength is { } len) w.WriteNumber("maxLength", len);
+        if (d.Kind is not null) w.WriteString("kind", d.Kind);
+        if (d.Of is { } of)
+        {
+            w.WriteStartObject("of");
+            WriteDeclKeys(w, of, nested: true);
+            w.WriteEndObject();
+        }
+        if (d.MaxItems is { } items) w.WriteNumber("max", items);
     }
 
     private static void WriteCount(Utf8JsonWriter w, int count, CompiledExpr? expr, bool always)
