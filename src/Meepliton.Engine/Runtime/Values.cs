@@ -5,6 +5,9 @@ namespace Meepliton.Engine;
 /// <summary>A reference to a zone. Zone references cannot be stored in variables.</summary>
 internal sealed record ZoneRef(string Key);
 
+/// <summary>A reference to a board; only meaningful as an argument to the board functions.</summary>
+internal sealed record BoardRef(string Id);
+
 /// <summary>A rule error: the action is rejected with this message and state is unchanged.</summary>
 internal class RuleException(string message) : Exception(message);
 
@@ -19,10 +22,11 @@ internal static class Values
         switch (a)
         {
             case null: return b is null;
-            case bool x: return b is bool y && x == y;
-            case long x: return b is long y && x == y;
-            case string x: return b is string y && string.Equals(x, y, StringComparison.Ordinal);
-            case ZoneRef x: return b is ZoneRef y && x.Key == y.Key;
+            case bool x: return b is bool bb && x == bb;
+            case long x: return b is long ll && x == ll;
+            case string x: return b is string ss && string.Equals(x, ss, StringComparison.Ordinal);
+            case ZoneRef x: return b is ZoneRef zz && x.Key == zz.Key;
+            case BoardRef x: return b is BoardRef bd && x.Id == bd.Id;
             case List<object?> x:
                 if (b is not List<object?> y || x.Count != y.Count) return false;
                 for (var i = 0; i < x.Count; i++)
@@ -40,6 +44,7 @@ internal static class Values
         long n => n.ToString(CultureInfo.InvariantCulture),
         string s => s,
         ZoneRef z => "zone " + z.Key,
+        BoardRef b => "board " + b.Id,
         List<object?> l => "[" + string.Join(", ", l.Select(Str)) + "]",
         _ => v.ToString() ?? "",
     };
@@ -51,17 +56,34 @@ internal static class Values
         long => "a number",
         string => "text",
         ZoneRef => "a zone",
+        BoardRef => "a board",
         List<object?> => "a list",
         _ => "a value",
     };
 
-    /// <summary>True for values that may be stored in a variable.</summary>
+    /// <summary>True for values that may be stored in a game variable (no zones or boards).</summary>
     public static bool IsStorable(object? v) => v switch
     {
         null or bool or long or string => true,
         List<object?> l => l.All(IsStorable),
         _ => false,
     };
+
+    /// <summary>The components of a zone (bottom to top) or the items of a list.</summary>
+    public static List<object?> AsList(GameState state, object? v)
+    {
+        switch (v)
+        {
+            case List<object?> l: return l;
+            case ZoneRef z:
+                var ids = state.Zones[z.Key];
+                var list = new List<object?>(ids.Count);
+                foreach (var id in ids) list.Add(id);
+                return list;
+            default:
+                throw new RuleException($"Expected a list or zone, not {Values.TypeName(v)}.");
+        }
+    }
 }
 
 /// <summary>Lexical scope for local variables, lambda parameters and action parameters.</summary>

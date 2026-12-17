@@ -14,6 +14,9 @@ internal sealed class GameState
     /// <summary>Component ids per zone key, bottom to top.</summary>
     public required Dictionary<string, List<string>> Zones { get; init; }
 
+    /// <summary>Every component of this game by id (shared sets plus per-player sets).</summary>
+    public required IReadOnlyDictionary<string, ComponentDef> Components { get; init; }
+
     /// <summary>Where each component currently is (zone key).</summary>
     public required Dictionary<string, string> Location { get; init; }
 
@@ -86,6 +89,7 @@ internal sealed class GameState
     {
         Players = Players,
         PlayerById = PlayerById,
+        Components = Components,
         Phase = Phase,
         Current = Current,
         Zones = Zones.ToDictionary(kv => kv.Key, kv => new List<string>(kv.Value)),

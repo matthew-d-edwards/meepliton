@@ -35,7 +35,7 @@ internal sealed class Interpreter : IRuleEvaluator
         switch (stmt)
         {
             case VarStmt v:
-                scope.Declare(v.Name, EvaluateStorable(v.Value, scope));
+                scope.Declare(v.Name, Evaluate(v.Value, scope));
                 break;
             case AssignStmt a:
                 Assign(a, scope);
@@ -63,20 +63,20 @@ internal sealed class Interpreter : IRuleEvaluator
         }
     }
 
-    private object? EvaluateStorable(Expr e, Scope scope)
+    private static object? CheckStorable(object? v)
     {
-        var v = Evaluate(e, scope);
-        if (!Values.IsStorable(v)) throw new RuleException("A zone cannot be stored in a variable; use the zone directly.");
+        if (!Values.IsStorable(v)) throw new RuleException("A zone or board cannot be stored in a game variable; keep it in a local variable instead.");
         return v;
     }
 
     private void Assign(AssignStmt a, Scope scope)
     {
-        var value = EvaluateStorable(a.Value, scope);
+        var value = Evaluate(a.Value, scope);
         switch (a.Target)
         {
             case RefExpr r:
                 if (scope.TrySet(r.Name, value)) return;
+                if (r.Name != "current") CheckStorable(value);
                 if (r.Name == "current")
                 {
                     if (value is null) State.Current = null;
@@ -94,7 +94,7 @@ internal sealed class Interpreter : IRuleEvaluator
                 var target = Evaluate(g.Target, scope);
                 if (target is string pid && State.PlayerVars.TryGetValue(pid, out var vars) && vars.ContainsKey(g.Prop))
                 {
-                    vars[g.Prop] = value;
+                    vars[g.Prop] = CheckStorable(value);
                     return;
                 }
                 throw new RuleException($"Cannot assign to '{g.Prop}': only player variables can be assigned.");
@@ -150,6 +150,7 @@ internal sealed class Interpreter : IRuleEvaluator
         }
         if (State.Globals.TryGetValue(name, out var global)) return global;
         if (Model.ZoneById.TryGetValue(name, out var zone) && !zone.PerPlayer) return new ZoneRef(name);
+        if (Model.BoardById.ContainsKey(name)) return new BoardRef(name);
         throw new RuleException($"Unknown name '{name}'.");
     }
 
@@ -163,14 +164,14 @@ internal sealed class Interpreter : IRuleEvaluator
                 {
                     case "name": return player.Name;
                     case "seat": return (long)player.Seat;
-                    case "team": return Model.Meta.SeatParityTeams ? player.Seat % 2 : null;
+                    case "team": return Model.Meta.SeatParityTeams ? (long)(player.Seat % 2) : null;
                 }
                 if (State.PlayerVars[id].TryGetValue(prop, out var v)) return v;
                 if (Model.ZoneById.TryGetValue(prop, out var z) && z.PerPlayer)
                     return new ZoneRef(GameState.ZoneKey(prop, id));
                 throw new RuleException($"Players have no property '{prop}'.");
             }
-            if (Model.ComponentById.TryGetValue(id, out var component))
+            if (State.Components.TryGetValue(id, out var component))
                 return component.Props.TryGetValue(prop, out var value) ? value : null;
         }
         throw new RuleException($"Cannot read '{prop}' of {Values.TypeName(target)}.");
@@ -294,18 +295,5 @@ internal sealed class Interpreter : IRuleEvaluator
     }
 
     /// <summary>The components of a zone (bottom to top) or the items of a list.</summary>
-    public List<object?> AsList(object? v)
-    {
-        switch (v)
-        {
-            case List<object?> l: return l;
-            case ZoneRef z:
-                var ids = State.Zones[z.Key];
-                var list = new List<object?>(ids.Count);
-                foreach (var id in ids) list.Add(id);
-                return list;
-            default:
-                throw new RuleException($"Expected a list or zone, not {Values.TypeName(v)}.");
-        }
-    }
+    public List<object?> AsList(object? v) => Values.AsList(State, v);
 }

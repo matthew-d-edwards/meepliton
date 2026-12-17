@@ -74,13 +74,13 @@ stmt     := 'var' IDENT '=' expr ';'
 block    := '{' stmt* '}'
 lvalue   := IDENT | postfix '.' IDENT
 expr     := or ('?' expr ':' expr)?
-or       := and ('||' and)*
-and      := eq ('&&' eq)*
-eq       := rel (('==' | '!=') rel)*
+or       := and (('||' | 'or') and)*
+and      := eq (('&&' | 'and') eq)*
+eq       := rel (('==' | '!=' | 'is' 'not' | 'is') rel)*
 rel      := add (('<' | '<=' | '>' | '>=') add)*
 add      := mul (('+' | '-') mul)*
 mul      := unary (('*' | '/' | '%') unary)*
-unary    := ('!' | '-') unary | postfix
+unary    := '-' INT | ('!' | 'not' | '-') unary | postfix
 postfix  := primary ('.' IDENT)*
 primary  := INT | STRING | 'true' | 'false' | 'null'
           | '[' args? ']' | IDENT '(' callArgs? ')' | IDENT | '(' expr ')'
@@ -90,6 +90,22 @@ callArg  := IDENT '=>' expr | expr
 `// line comments` are allowed. Strings use double quotes with `\"` and `\\` escapes.
 `x += e` is sugar for `x = x + e`. The printer (AST → text) must produce text that parses
 back to an equal AST (ignoring `id`).
+
+Word operators: `and`, `or`, `not` are exact synonyms of `&&`, `||`, `!`, and `is` / `is not` are
+exact synonyms of `==` / `!=`. The AST always holds the symbol form; the printer emits `and`, `or`
+and `not` and keeps `==` / `!=`. (`a is not b` therefore means `a != b`; write `a is (not b)` to
+compare with a negation.) The words `var if else foreach in true false null and or not is` are
+reserved: no variable, zone, function, parameter or local may use them (validator error).
+
+Notes on the text form:
+
+- `-` immediately before an integer literal is part of the literal (`-5` is the literal minus five);
+  the printer writes `-(5)` for the unary minus node applied to the literal five so the two still
+  round-trip to different ASTs.
+- Text slots are limited to 20,000 characters, 40 levels of brackets and 40 chained `?:` or `else`
+  (so hostile input cannot exhaust the stack); the AST depth limit is 120.
+- A lambda written in a list literal parses but is a validator error (lambdas belong to call arguments).
+- Syntax errors name the position (line and column, 1-based) of the first token that cannot continue.
 
 ### 1.6 Name resolution
 
@@ -117,6 +133,16 @@ properties are not.
   action: it is rejected with a message and state is unchanged.
 - All iteration is over finite lists; there is no `while` and no recursion (the function call
   graph must be acyclic — validator error otherwise).
+- `str(v)`: `null` is empty text, booleans are `true`/`false`, lists are `[a, b]`. `+` uses the same conversion.
+- `at(l, i)` is an error when `i` is out of range. `top`/`bottom`/`first`/`last` of an empty list or
+  zone are `null`. `top`/`bottom` also accept a plain list. `opponents`/`teammates` use seat parity when
+  `meta.teams` is `"seatParity"`; with no teams `teammates` is empty and `opponents` is everyone else.
+- `endGame` records the result immediately but does not stop the script that called it; any pending
+  `goto` is dropped and no further `onEnter` runs.
+- A function body sees only its own parameters, globals, zones and built-ins (not the caller's locals).
+- A local that shares a name with a variable, zone, function, parameter or built-in is allowed and
+  hides it inside that rule; the validator warns.
+- Player ids must not look like component ids (`c1`, `c2`, ...), because both are plain strings.
 
 ### 1.8 Built-in functions (expressions)
 
@@ -220,8 +246,9 @@ for the validator, the block palette and (later) the MCP server:
 Rules:
 
 - Component instance ids are `c1`, `c2`, … assigned in definition order (sets in order;
-  within a product, keys in declared order with the last key varying fastest; then copies).
-  They are a pure function of the definition and are not stored in state.
+  within a product, keys in declared order with the last key varying fastest; the copies of one
+  combination are consecutive). They are a pure function of the definition (and, for per-player
+  sets, the players) and are not stored in state.
 - `visibility`: `public` everyone sees the cards; `owner` only the owning player (player
   zones only); `hidden` nobody; `top` everyone sees only the top card. Counts are always public.
 - Each action parameter's `from` is an expression yielding a finite list of candidates
@@ -333,7 +360,10 @@ public static class GameEngine
     public static IReadOnlyList<LegalAction> GetLegalActions(CompiledGame game, JsonElement state, string playerId);
     public static SimulationReport Simulate(CompiledGame game, int players, int games, ulong seed, CancellationToken ct);
     // SimulationReport: Games, Completed, DeadEnds, LimitHits, RuleErrors (distinct messages), AverageActions,
-    //                   WinsBySeat (int[]), Draws, SampleLog (log of the first game)
+    //                   WinsBySeat (int[], counts every winner, so a team win counts for both teammates),
+    //                   Draws, SampleLog (the final log lines of the first game).
+    // Bots pick uniformly among all legal (player, action) pairs. A game is a dead end when it is not over
+    // and no active player has a legal action, or when it exceeds 5,000 actions.
 
     public static ParseResult ParseText(string text, string kind);    // kind: "expr" | "script" → AST node + diagnostics
     public static string FormatText(JsonElement node, string kind);   // AST → text
@@ -439,8 +469,8 @@ Added so that board and tile games use the same building blocks as card games.
   (`move(piece, s)`, `top(s)`, `count(s)`, `isEmpty(s)`).
 - **Player pieces.** A component set with `"perPlayer": true` is created once for each
   player; its `zone` must be a player zone, and every instance has the read-only property
-  `owner` (the player). Instance ids for these sets are assigned after all shared sets, in
-  seat order.
+  `owner` (the player). Instance ids for these sets are assigned after all shared sets, player by
+  player in seat order (for each player, each per-player set in definition order).
 - **Shapes.** `view.card.shape` is an optional expression yielding `"card"` (default),
   `"disc"` or `"tile"`; it only changes how the renderer draws the component.
 

@@ -13,10 +13,14 @@ internal sealed record ComponentSetDef(
     string Zone,
     IReadOnlyList<(string Key, IReadOnlyList<object?> Values)> Product,
     IReadOnlyList<(string Key, object? Value)> Props,
-    int Count);
+    int Count,
+    bool PerPlayer);
 
-/// <summary>One component instance (<c>c1</c>, <c>c2</c>, ...). Pure function of the definition.</summary>
+/// <summary>One component instance (<c>c1</c>, <c>c2</c>, ...). A pure function of the definition and the players.</summary>
+/// <param name="StartZone">The zone key it starts in.</param>
 internal sealed record ComponentDef(string Id, string StartZone, IReadOnlyDictionary<string, object?> Props);
+
+internal sealed record BoardDef(string Id, string Label, int Rows, int Cols);
 
 internal sealed record ZoneDef(string Id, string Label, bool PerPlayer, string Visibility, string Layout);
 
@@ -34,13 +38,14 @@ internal sealed record RequireDef(CompiledExpr When, string Message);
 internal sealed record ActionDef(
     string Id, string Label, IReadOnlyList<ActionParamDef> Params, IReadOnlyList<RequireDef> Require, CompiledScript Effect);
 
-internal sealed record ViewDef(CompiledExpr? CardLabel, CompiledExpr? CardColor, CompiledExpr? Status);
+internal sealed record ViewDef(CompiledExpr? CardLabel, CompiledExpr? CardColor, CompiledExpr? CardShape, CompiledExpr? Status);
 
 /// <summary>The fully loaded, immutable definition of a game.</summary>
 internal sealed class GameModel
 {
     public required MetaDef Meta { get; init; }
     public required IReadOnlyList<ComponentSetDef> ComponentSets { get; init; }
+    public required IReadOnlyList<BoardDef> Boards { get; init; }
     public required IReadOnlyList<ZoneDef> Zones { get; init; }
     public required IReadOnlyList<VarDef> Vars { get; init; }
     public required IReadOnlyList<FunctionDef> Functions { get; init; }
@@ -50,8 +55,9 @@ internal sealed class GameModel
     public required ViewDef View { get; init; }
 
     // Lookups built once by the loader.
-    public IReadOnlyList<ComponentDef> Components { get; init; } = [];
-    public IReadOnlyDictionary<string, ComponentDef> ComponentById { get; init; } = new Dictionary<string, ComponentDef>();
+    /// <summary>Components of shared sets; per-player sets are added per game by <see cref="ComponentTable"/>.</summary>
+    public IReadOnlyList<ComponentDef> SharedComponents { get; init; } = [];
+    public IReadOnlyDictionary<string, BoardDef> BoardById { get; init; } = new Dictionary<string, BoardDef>();
     public IReadOnlyDictionary<string, ZoneDef> ZoneById { get; init; } = new Dictionary<string, ZoneDef>();
     public IReadOnlyDictionary<string, VarDef> GlobalVarById { get; init; } = new Dictionary<string, VarDef>();
     public IReadOnlyDictionary<string, VarDef> PlayerVarById { get; init; } = new Dictionary<string, VarDef>();

@@ -32,8 +32,8 @@ internal static class TextParser
         var expr = Deferred<Expr>();
         var unary = Deferred<Expr>();
 
-        var ident = Terms.Identifier().When(t => !Reserved.Contains(t.ToString()));
-        Parser<TextSpan> Kw(string word) => Terms.Identifier().When(t => t.Span.SequenceEqual(word));
+        var ident = Terms.Identifier().When((_, t) => !Reserved.Contains(t.ToString()));
+        Parser<TextSpan> Kw(string word) => Terms.Identifier().When((_, t) => t.Span.SequenceEqual(word));
         Parser<string> Op(string symbol) => Terms.Text(symbol).Then(_ => symbol);
         Parser<string> Word(string word, string canonical) => Kw(word).Then(_ => canonical);
 
@@ -100,7 +100,7 @@ internal static class TextParser
             ifStmt.Then<IReadOnlyList<Stmt>>(s => [s]),
             block));
         ifStmt.Parser = Kw("if")
-            .AndSkip(Terms.Char('(').ElseError("Expected '(' after 'if'")).And(expr).AndSkip(Terms.Char(')').ElseError("Expected ')'"))
+            .SkipAnd(Terms.Char('(').ElseError("Expected '(' after 'if'")).SkipAnd(expr).AndSkip(Terms.Char(')').ElseError("Expected ')'"))
             .And(block.ElseError("Expected '{'")).And(ZeroOrMany(elsePart))
             .Then<Stmt>(t => new IfStmt(t.Item1, t.Item2, t.Item3.Count == 0 ? null : t.Item3[0]) { Offset = t.Item1.Offset });
 
@@ -112,13 +112,14 @@ internal static class TextParser
             .Then<Stmt>(t => new ForeachStmt(t.Item1.ToString(), t.Item2, t.Item3) { Offset = t.Item1.Offset });
 
         var assignOp = OneOf(Op("+="), Op("-="), Op("=="), Op("="));
-        var exprStmt = postfix.And(ZeroOrMany(assignOp.And(expr))).AndSkip(semicolon)
+        var exprStmt = postfix.And(ZeroOrMany(assignOp.And(expr.ElseError("Expected an expression after the assignment operator")))).AndSkip(semicolon)
             .Then<Stmt>((context, t) => BuildExpressionStatement(context, t.Item1, t.Item2));
 
         stmt.Parser = OneOf(varStmt, ifStmt, foreachStmt, exprStmt);
 
-        ExprParser = expr;
-        ScriptParser = ZeroOrMany(stmt).Then<IReadOnlyList<Stmt>>(s => s);
+        ExprParser = expr.AndSkip(Eof().ElseError("Expected an operator or the end of the expression"));
+        ScriptParser = ZeroOrMany(stmt).AndSkip(Eof().ElseError("Expected a statement or the end of the script"))
+            .Then<IReadOnlyList<Stmt>>(s => s);
     }
 
     private static Parser<Expr> LeftAssociative(Parser<Expr> operand, Parser<string> op) =>
@@ -170,35 +171,15 @@ internal static class TextParser
         var (scrubbed, precheck) = Precheck(text);
         if (precheck is not null) return new TextResult<T>(null, precheck);
 
-        var context = new ParseContext(new Scanner(scrubbed));
-        try
-        {
-            if (!parser.TryParse(context, out var value))
-                return new TextResult<T>(null, ErrorAt(scrubbed, context.Scanner.Cursor.Offset, "Unexpected input"));
-
-            context.SkipWhiteSpace();
-            var cursor = context.Scanner.Cursor;
-            if (!cursor.Eof)
-                return new TextResult<T>(null, ErrorAt(scrubbed, cursor.Offset, $"Unexpected '{Snippet(scrubbed, cursor.Offset)}'"));
-            return new TextResult<T>(value, null);
-        }
-        catch (ParseException e)
-        {
-            return new TextResult<T>(null, ErrorAt(scrubbed, e.Position.Offset, e.Message));
-        }
+        return parser.TryParse(scrubbed, out var value, out var error)
+            ? new TextResult<T>(value, null)
+            : new TextResult<T>(null, ErrorAt(scrubbed, error?.Position.Offset ?? 0, error?.Message ?? "Unexpected input"));
     }
 
     private static TextError ErrorAt(string text, int offset, string message)
     {
         var (line, col) = TextPos.Locate(text, offset);
         return new TextError(message, line, col);
-    }
-
-    private static string Snippet(string text, int offset)
-    {
-        var end = offset;
-        while (end < text.Length && end - offset < 12 && !char.IsWhiteSpace(text[end])) end++;
-        return end == offset ? text[offset].ToString() : text[offset..end];
     }
 
     /// <summary>
@@ -239,7 +220,7 @@ internal static class TextParser
             if (ternaries > MaxChainedConstructs || elses > MaxChainedConstructs)
                 return (text, ErrorAt(text, i, $"Too many chained '?:' or 'else' (limit {MaxChainedConstructs})."));
         }
-        return (new string(chars), null);
+        return (new string(chars).TrimEnd(), null);
     }
 
     private static bool IsWord(char[] chars, int i, string word)

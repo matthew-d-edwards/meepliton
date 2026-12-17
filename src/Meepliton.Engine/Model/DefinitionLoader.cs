@@ -10,6 +10,7 @@ namespace Meepliton.Engine;
 internal sealed partial class DefinitionLoader
 {
     public const int MaxPlayersCap = 8;
+    public const int MaxBoardSpaces = 400;
 
     private static readonly string[] Visibilities = ["public", "owner", "hidden", "top"];
     private static readonly string[] Layouts = ["pile", "row", "fan"];
@@ -28,6 +29,11 @@ internal sealed partial class DefinitionLoader
     [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]*$")]
     private static partial Regex IdentifierPattern();
 
+    private static string BadName(string id, string what) =>
+        TextParser.Reserved.Contains(id)
+            ? $"'{id}' is a reserved word and cannot be used as a name."
+            : $"'{id}' is not a valid {what}: use letters, digits and underscores, starting with a letter.";
+
     public static bool IsIdentifier(string s) => IdentifierPattern().IsMatch(s) && !TextParser.Reserved.Contains(s);
 
     /// <summary>Loads a model; returns null when there are errors (see the bag).</summary>
@@ -45,13 +51,14 @@ internal sealed partial class DefinitionLoader
             _bag.Error("", "A game definition must be a JSON object.");
             return null;
         }
-        WarnUnknown(root, "", "schemaVersion", "meta", "components", "zones", "vars", "functions", "setup", "phases", "actions", "view");
+        WarnUnknown(root, "", "schemaVersion", "meta", "components", "boards", "zones", "vars", "functions", "setup", "phases", "actions", "view");
 
         if (!root.TryGetProperty("schemaVersion", out var sv) || sv.ValueKind != JsonValueKind.Number || !sv.TryGetInt32(out var version) || version != 1)
             _bag.Error("schemaVersion", "schemaVersion must be 1.");
 
         var meta = LoadMeta(root);
         var sets = LoadComponentSets(root);
+        var boards = LoadBoards(root);
         var zones = LoadZones(root);
         var vars = LoadVars(root);
         var functions = LoadFunctions(root);
@@ -64,7 +71,7 @@ internal sealed partial class DefinitionLoader
 
         if (_bag.HasErrors || meta is null) return null;
 
-        var components = BuildComponents(sets);
+        var shared = BuildSharedComponents(sets);
         return new GameModel
         {
             Meta = meta,
@@ -76,8 +83,9 @@ internal sealed partial class DefinitionLoader
             Phases = phases,
             Actions = actions,
             View = view,
-            Components = components,
-            ComponentById = components.ToDictionary(c => c.Id),
+            Boards = boards,
+            SharedComponents = shared,
+            BoardById = ToLookup(boards, b => b.Id, "boards"),
             ZoneById = ToLookup(zones, z => z.Id, "zones"),
             GlobalVarById = ToLookup(vars.Where(v => !v.PerPlayer), v => v.Id, "vars"),
             PlayerVarById = ToLookup(vars.Where(v => v.PerPlayer), v => v.Id, "vars"),
@@ -237,10 +245,11 @@ internal sealed partial class DefinitionLoader
         var seen = new HashSet<string>();
         foreach (var (el, path) in Items(root, "components"))
         {
-            WarnUnknown(el, path, "id", "zone", "product", "props", "count");
+            WarnUnknown(el, path, "id", "zone", "product", "props", "count", "perPlayer");
             var id = Id(el, path, seen, forExpressions: false);
             var zone = ReqString(el, "zone", path);
             var count = Int(el, "count", path, 1) ?? 1;
+            var perPlayer = OptBool(el, "perPlayer", path, false);
             if (count < 1) _bag.Error(Join(path, "count"), "'count' must be at least 1.");
 
             var product = new List<(string, IReadOnlyList<object?>)>();
@@ -271,7 +280,7 @@ internal sealed partial class DefinitionLoader
                         props.Add((prop.Name, Scalar(prop.Value, Join(path, "props." + prop.Name), allowBool: true)));
                     }
             }
-            if (id is not null && zone is not null) sets.Add(new ComponentSetDef(id, zone, product, props, count));
+            if (id is not null && zone is not null) sets.Add(new ComponentSetDef(id, zone, product, props, count, perPlayer));
         }
 
         long total = 0;
@@ -279,7 +288,7 @@ internal sealed partial class DefinitionLoader
         {
             long perCopy = 1;
             foreach (var (_, values) in s.Product) perCopy = Math.Min(perCopy * Math.Max(values.Count, 1), _limits.MaxComponents + 1L);
-            total += Math.Min(perCopy * s.Count, _limits.MaxComponents + 1L);
+            total += Math.Min(perCopy * s.Count * (s.PerPlayer ? MaxPlayersCap : 1), _limits.MaxComponents + 1L);
         }
         if (total > _limits.MaxComponents)
             _bag.Error("components", $"The game has more than {_limits.MaxComponents} component instances.");
@@ -299,35 +308,34 @@ internal sealed partial class DefinitionLoader
         return null;
     }
 
-    private List<ComponentDef> BuildComponents(IReadOnlyList<ComponentSetDef> sets)
+    private static List<ComponentDef> BuildSharedComponents(IReadOnlyList<ComponentSetDef> sets)
     {
         var list = new List<ComponentDef>();
         var n = 0;
-        foreach (var set in sets)
-        {
-            var combos = new List<Dictionary<string, object?>>();
-            if (set.Product.Count == 0) combos.Add(new Dictionary<string, object?>());
-            else
-            {
-                var index = new int[set.Product.Count];
-                while (true)
-                {
-                    var combo = new Dictionary<string, object?>();
-                    for (var k = 0; k < index.Length; k++) combo[set.Product[k].Key] = set.Product[k].Values[index[k]];
-                    combos.Add(combo);
-                    var pos = index.Length - 1;
-                    while (pos >= 0 && ++index[pos] == set.Product[pos].Values.Count) index[pos--] = 0;
-                    if (pos < 0) break;
-                }
-            }
-            foreach (var combo in combos)
-            {
-                foreach (var (key, value) in set.Props) combo[key] = value;
+        foreach (var set in sets.Where(x => !x.PerPlayer))
+            foreach (var combo in ComponentTable.Combinations(set))
                 for (var c = 0; c < set.Count; c++)
                     list.Add(new ComponentDef("c" + ++n, set.Zone, combo));
-            }
-        }
         return list;
+    }
+
+    private List<BoardDef> LoadBoards(JsonElement root)
+    {
+        var boards = new List<BoardDef>();
+        var seen = new HashSet<string>();
+        foreach (var (el, path) in Items(root, "boards"))
+        {
+            WarnUnknown(el, path, "id", "label", "type", "rows", "cols");
+            var id = Id(el, path, seen);
+            Choice(el, "type", path, ["grid"], "grid");
+            var rows = Int(el, "rows", path, null);
+            var cols = Int(el, "cols", path, null);
+            if (rows is not null && cols is not null && (rows < 1 || cols < 1 || rows * cols > MaxBoardSpaces))
+                _bag.Error(path, $"A board needs at least 1 row and 1 column and at most {MaxBoardSpaces} spaces.");
+            if (id is not null && rows is not null && cols is not null)
+                boards.Add(new BoardDef(id, OptString(el, "label", path, id), rows.Value, cols.Value));
+        }
+        return boards;
     }
 
     private List<ZoneDef> LoadZones(JsonElement root)
@@ -357,7 +365,7 @@ internal sealed partial class DefinitionLoader
             var id = ReqString(el, "id", path);
             if (id is not null && !IsIdentifier(id))
             {
-                _bag.Error(Join(path, "id"), $"'{id}' is not a valid name.");
+                _bag.Error(Join(path, "id"), BadName(id, "name"));
                 id = null;
             }
             var scope = Choice(el, "scope", path, ["global", "player"], "global");
@@ -386,7 +394,7 @@ internal sealed partial class DefinitionLoader
             var id = ReqString(el, "id", path);
             if (id is not null && !IsIdentifier(id))
             {
-                _bag.Error(Join(path, "id"), $"'{id}' is not a valid function name.");
+                _bag.Error(Join(path, "id"), BadName(id, "function name"));
                 id = null;
             }
             var ps = new List<string>();
@@ -452,7 +460,7 @@ internal sealed partial class DefinitionLoader
                     var name = ReqString(x, "name", ppath);
                     if (name is not null && !IsIdentifier(name))
                     {
-                        _bag.Error(Join(ppath, "name"), $"'{name}' is not a valid parameter name.");
+                        _bag.Error(Join(ppath, "name"), BadName(name, "parameter name"));
                         name = null;
                     }
                     var from = LoadExprProp(x, "from", ppath, required: true);
@@ -491,20 +499,21 @@ internal sealed partial class DefinitionLoader
 
     private ViewDef LoadView(JsonElement root)
     {
-        if (!root.TryGetProperty("view", out var v) || v.ValueKind == JsonValueKind.Null) return new ViewDef(null, null, null);
+        if (!root.TryGetProperty("view", out var v) || v.ValueKind == JsonValueKind.Null) return new ViewDef(null, null, null, null);
         if (v.ValueKind != JsonValueKind.Object)
         {
             _bag.Error("view", "'view' must be an object.");
-            return new ViewDef(null, null, null);
+            return new ViewDef(null, null, null, null);
         }
         WarnUnknown(v, "view", "card", "status");
-        CompiledExpr? label = null, color = null;
+        CompiledExpr? label = null, color = null, shape = null;
         if (v.TryGetProperty("card", out var c) && c.ValueKind == JsonValueKind.Object)
         {
-            WarnUnknown(c, "view.card", "label", "color");
+            WarnUnknown(c, "view.card", "label", "color", "shape");
             label = LoadExprProp(c, "label", "view.card", required: false);
             color = LoadExprProp(c, "color", "view.card", required: false);
+            shape = LoadExprProp(c, "shape", "view.card", required: false);
         }
-        return new ViewDef(label, color, LoadExprProp(v, "status", "view", required: false));
+        return new ViewDef(label, color, shape, LoadExprProp(v, "status", "view", required: false));
     }
 }
