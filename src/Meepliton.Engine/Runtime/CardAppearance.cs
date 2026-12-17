@@ -7,7 +7,7 @@ namespace Meepliton.Engine;
 /// <param name="Aspect">Width divided by height, times 100.</param>
 /// <param name="Rotation">Quarter turns clockwise, 0-3.</param>
 /// <param name="Parts">What the face is made of (14.4), or null for a face that is one picture or label.</param>
-internal sealed record Look(string Label, string Color, string? Image, string Outline, int Aspect, int Rotation, IReadOnlyList<Part>? Parts);
+internal sealed record Look(string Label, string Color, string? Image, string Outline, int Aspect, int Rotation, IReadOnlyList<Part>? Parts, string? Detail = null);
 
 /// <summary>One part of a piece face: the value a player picks, and how it is shown.</summary>
 internal sealed record Part(object? Value, string Label, string? Image);
@@ -56,7 +56,8 @@ internal sealed partial class CardAppearance
         var look = new Look(
             Evaluate(view.CardLabel, "card", componentId) is { } label ? Values.Str(label) : DefaultLabel(componentId),
             ColorOf(Evaluate(view.CardColor, "card", componentId)) ?? "plain",
-            image, outline, aspect, rotation, PartsOf(componentId));
+            image, outline, aspect, rotation, PartsOf(componentId),
+            Evaluate(view.CardDetail, "card", componentId) is { } detail ? Values.Str(detail) : null);
         return _cache[componentId] = look;
     }
 

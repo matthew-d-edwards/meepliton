@@ -44,9 +44,10 @@ internal sealed partial class BoardDef
     public BoardDef(
         string id, string label, double aspect, bool drawLinks, bool linkPlaces, GeneratorDef? generator,
         IReadOnlyList<SpaceDef> handSpaces, IReadOnlyList<LinkDef> handLinks,
-        IReadOnlyList<SpaceDef> spaces, IReadOnlyList<LinkDef> links, bool live = false, SpaceLook? look = null)
+        IReadOnlyList<SpaceDef> spaces, IReadOnlyList<LinkDef> links, bool live = false, SpaceLook? look = null, string display = "pieces")
     {
         Live = live;
+        Display = display;
         Look = look;
         Id = id;
         Label = label;
@@ -93,6 +94,9 @@ internal sealed partial class BoardDef
 
     /// <summary>True when pieces on this board are in play: their rules and modifiers count (format reference, 15.2).</summary>
     public bool Live { get; }
+
+    /// <summary>"pieces", "count" or "none" (section 18.1).</summary>
+    public string Display { get; }
 
     /// <summary>The expressions that decide how spaces look, or null.</summary>
     public SpaceLook? Look { get; }
