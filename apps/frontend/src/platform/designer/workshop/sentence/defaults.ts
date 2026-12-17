@@ -50,8 +50,15 @@ export function stepStarters(env: Env): Starter<Stmt>[] {
     { id: 'add', label: 'Add to a value', disabled: target ? undefined : needValue, make: mk(() => assign(target as Expr, bin('+', target as Expr, 1))) },
     { id: 'set', label: 'Set a value', disabled: target ? undefined : needValue, make: mk(() => assign(target as Expr, firstOf(env, v?.id))) },
     ...setChoiceStarters(env),
+    ...setToggleStarters(env),
+    { id: 'remember', label: 'Remember a value for the steps after this', description: 'Work something out once, give it a name, and use the name later.', make: mk(() => ({ op: 'var', name: freshName(env, 'total'), value: 0 } as Stmt)) },
     { id: 'roll', label: 'Roll a die', make: mk(() => ({ op: 'var', name: freshName(env, 'roll'), value: call('random', 1, 6) } as Stmt)) },
     { id: 'foreach', label: 'Do something for each player', make: mk(() => { const nm = freshName(env, 'p'); return { op: 'foreach', var: nm, in: ref('players'), do: [cmd('log', lit('A player takes part.'))] } as Stmt }) },
+    {
+      id: 'foreachMatch', label: 'Do something for each piece that matches a test', disabled: a ? undefined : noPlace,
+      make: mk(() => { const nm = freshName(env, 'c'); const e2 = withPiece(env, nm); return { op: 'foreach', var: nm, in: call('filter', a as Expr, lambda(nm, defaultCondition(e2))), do: [cmd('log', lit('A piece matches.'))] } as Stmt }),
+    },
+    { id: 'ifElse', label: 'Do one thing if…, otherwise another', make: mk(() => ({ op: 'if', cond: defaultCondition(env), then: [cmd('log', lit('That happened.'))], else: [cmd('log', lit('That did not happen.'))] } as Stmt)) },
     { id: 'if', label: 'Do something only if…', make: mk(() => ({ op: 'if', cond: defaultCondition(env), then: [cmd('log', lit('That happened.'))] } as Stmt)) },
     { id: 'end', label: 'End the game', description: 'You win. Change who wins afterwards.', make: mk(() => cmd('endGame', { op: 'list', items: [ref('me')] })) },
     { id: 'goto', label: 'Go to another stage', disabled: env.def.phases.length > 0 ? undefined : 'Needs a stage first.', make: mk(() => cmd('goto', lit(env.def.phases[0]?.id ?? ''))) },
@@ -88,6 +95,15 @@ function firstOf(env: Env, id: string | undefined): Expr {
   const dc = id ? declaredChoices(env.def, id) : null
   if (!dc) return 0
   return typeof dc.values[0] === 'number' ? dc.values[0] : lit(String(dc.values[0]))
+}
+
+/** One "Set <value> to yes" entry for each yes-or-no value, and one for each text value. */
+function setToggleStarters(env: Env): Starter<Stmt>[] {
+  const target = (x: { id: string; scope: string }): Expr => (x.scope === 'global' ? ref(x.id) : get(ref('me'), x.id))
+  return [
+    ...env.def.vars.filter(x => x.compute === undefined && x.type === 'toggle').slice(0, 8).map(x => ({ id: `settoggle-${x.id}`, label: `Set ${x.label || x.id} to yes or no`, make: () => assign(target(x), true) } as Starter<Stmt>)),
+    ...env.def.vars.filter(x => x.compute === undefined && x.type === 'text' && !declaredChoices(env.def, x.id)).slice(0, 8).map(x => ({ id: `settext-${x.id}`, label: `Set ${x.label || x.id} to some words`, make: () => assign(target(x), lit('')) } as Starter<Stmt>)),
+  ]
 }
 
 /** One "Set <value> to a choice" entry for each value that has declared choices, so a choice is one click away. */

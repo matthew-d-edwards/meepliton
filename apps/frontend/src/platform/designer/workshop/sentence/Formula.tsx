@@ -5,7 +5,7 @@ import { ReactNode } from 'react'
 import type { Expr, Lambda } from '../../../../engine/types'
 import { Arg, call, get, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lambda, lit, ref, bin } from './ast'
 import { defaultCondition, freshName } from './defaults'
-import { Choice, Env, choicesFor, describe, knownProps, playerish, userCall, withPiece, withPlayer } from './env'
+import { Choice, Env, Remembered, choicesFor, describe, knownProps, playerish, userCall, withPiece, withPlayer } from './env'
 import { MessageEditor, readMessage } from './LogMessage'
 import { DraftInput } from './Slots'
 import { Chip, renderCond } from './Steps'
@@ -43,6 +43,10 @@ export function elemKindOf(list: Arg | undefined, env: Env, depth = 0): Elem {
     if (f) return elemKindOf(f.body, env, depth + 1)
     return 'unknown'
   }
+  if (isRef(list)) {
+    const r = env.remembered?.find(x => x.name === list.name)
+    if (r) return r.kind === 'list' ? r.elem ?? 'unknown' : r.kind === 'place' ? 'piece' : 'unknown'
+  }
   if (isRef(list)) return env.def.zones.some(z => z.id === list.name) || (env.placeVars ?? []).includes(list.name) ? 'piece' : 'unknown'
   if (isGet(list)) return env.def.zones.some(z => z.id === list.prop) ? 'piece' : 'unknown'
   return 'unknown'
@@ -62,6 +66,7 @@ const NAME_BASE: Record<Elem, string> = { player: 'p', place: 's', piece: 'c', u
 export function listChoices(env: Env): Choice[] {
   const out: Choice[] = [...choicesFor(env, 'place'), ...choicesFor(env, 'players')]
   out.push({ node: ref('order'), label: 'the players in turn order' })
+  for (const r of env.remembered ?? []) if (r.kind === 'list' || r.kind === 'place') out.push({ node: ref(r.name), label: describe(ref(r.name), env) ?? r.name })
   return out
 }
 const defaultList = (env: Env): Expr => listChoices(env)[0]?.node ?? ref('players')
@@ -521,3 +526,19 @@ function PickBoard({ label, node, env, onChange, ro }: { label: string; node: Ex
   )
 }
 
+
+/** What kind of thing a "remember" step holds, so later steps can offer it where that kind is wanted. */
+export function rememberOf(name: string, v: Expr, env: Env): Remembered {
+  if (isCall(v) && v.args.length >= 1 && !isLambda(v.args[0])) {
+    if (v.fn === 'top') return { name, kind: 'piece' }
+    if (v.fn === 'first' || v.fn === 'last' || v.fn === 'at') {
+      const ek = elemKindOf(v.args[0], env)
+      return ek === 'unknown' ? { name, kind: 'number' } : { name, kind: ek }
+    }
+  }
+  const lk = classifyList(v, env)
+  if (lk === 'chip') return { name, kind: 'number' }
+  if (lk === 'choice') return listChoices(env).some(c => keyOf(c.node) === keyOf(v)) ? { name, kind: 'list', elem: elemKindOf(v, env) } : { name, kind: 'number' }
+  if (lk === 'call' && elemKindOf(v, env) === 'unknown') return { name, kind: 'number' }
+  return { name, kind: 'list', elem: elemKindOf(v, env) }
+}

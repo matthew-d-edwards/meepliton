@@ -8,9 +8,9 @@ import {
   andJoin, andList, assign, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lambda, lit, not, orJoin, orList, ref,
 } from './ast'
 import { Starter, conditionStarters, defaultCondition, freshName, stepStarters } from './defaults'
-import { COMPARATORS, Env, choiceLabel, choicesFor, declaredChoices, describe, playerish, valueNameOf, withNumber, withPiece, withPlayer } from './env'
+import { COMPARATORS, Env, choiceLabel, choicesFor, declaredChoices, describe, playerish, valueNameOf, withNumber, withPiece, withPlayer, withRemembered } from './env'
 import { plainWords } from './plainText'
-import { FormulaSlot, classify, isFormula } from './Formula'
+import { FormulaSlot, ListSlot, bindElem, classify, elemKindOf, isFormula, isList, rememberOf } from './Formula'
 import { DraftInput, NumSlot, PickSlot, ValueSlot } from './Slots'
 import { MessageEditor, readMessage } from './LogMessage'
 import { sayCond, sayExpr, sayStep } from './words'
@@ -393,7 +393,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
       default: {
         const proc = env.procedures.find(p => p.id === a.fn)
         if (!proc || a.args.length !== proc.params.length) return null
-        return <>Run the routine <strong>{proc.id}</strong>{proc.params.map((nm, i) => <span key={nm}> {nm}: {describe(arg(i), env) !== null || arg(i) === 0 ? <ValueSlot label={`Input ${nm}`} node={arg(i)} env={env} left={ref('_')} ro={ro} onChange={n => setArg(i, n)} /> : <Chip e={arg(i)} env={env} />}</span>)}</>
+        return <>Run the routine <strong>{proc.id}</strong>{proc.params.map((nm, i) => <span key={nm}> {nm}: {isFormula(arg(i), env, 'any') ? <FormulaSlot label={`Input ${nm}`} node={arg(i)} env={env} mode="any" ro={ro} onChange={n => setArg(i, n)} /> : <Chip e={arg(i)} env={env} />}</span>)}</>
       }
     }
   }
@@ -403,7 +403,8 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
     if (isRef(t, 'current')) {
       return describe(s.value, env) !== null && playerish(s.value, env)
         ? <>Pass the turn to <PickSlot label="Who plays next" node={s.value} env={env} expect="player" ro={ro} onChange={n => set({ ...s, value: n })} /></>
-        : <>Pass the turn to <Chip e={s.value} env={env} /></>
+        : isFormula(s.value, env, 'any') ? <>Pass the turn to <FormulaSlot label="Who plays next" node={s.value} env={env} mode="any" ro={ro} onChange={n => set({ ...s, value: n })} /></>
+          : <>Pass the turn to <Chip e={s.value} env={env} /></>
     }
     const T = (x: Expr, onC: (n: Expr) => void): ReactNode => (describe(x, env) !== null
       ? <PickSlot label="Value to change" node={x} env={env} expect="target" ro={ro} onChange={onC} /> : <Chip e={x} env={env} />)
@@ -426,6 +427,16 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
         </>
       )
     }
+    if (typeof val === 'boolean') {
+      return (
+        <>Set {T(t, n => set({ ...s, target: n }))} to{' '}
+          <select className="dz-sl" aria-label="New value" value={val ? 'yes' : 'no'} disabled={ro}
+            onChange={ev => set({ ...s, value: ev.target.value === 'test' ? defaultCondition(env) : ev.target.value === 'yes' })}>
+            <option value="yes">yes</option><option value="no">no</option><option value="test">yes when a test is true...</option>
+          </select>
+        </>
+      )
+    }
     return <>Set {T(t, n => set({ ...s, target: n }))} to {V(s.value, n => set({ ...s, value: n }))}</>
   }
   if (s.op === 'var') {
@@ -437,13 +448,14 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
   }
   if (s.op === 'foreach') {
     const inList = s.in
-    const players = isRef(inList, 'players') || (isCall(inList, 'opponents') && describe(inList, env) !== null)
-    const placeLike = !players && describe(inList, env) !== null && !isCall(inList)
-    const env2 = players ? withPlayer(env, s.var) : placeLike ? withPiece(env, s.var) : withPiece(withPlayer(env, s.var), s.var)
+    const ek = elemKindOf(inList, env)
+    const env2 = bindElem(env, s.var, ek)
+    const noun = ek === 'player' ? 'player' : ek === 'place' ? 'space' : ek === 'piece' ? 'piece' : 'item'
     return (
       <>
-        For each {players ? 'player in' : placeLike ? 'piece in' : `${s.var} in`}{' '}
-        {players || placeLike ? <PickSlot label="Which group" node={inList} env={env} expect={players ? 'players' : 'place'} ro={ro} onChange={n => set({ ...s, in: n })} /> : <Chip e={inList} env={env} />}:
+        For each {noun}{' '}
+        <DraftInput label="Name for each one" value={s.var} disabled={ro} className="dz-sl-name" onCommit={x => { const nm = x.trim().replace(/[^A-Za-z0-9_]/g, ''); if (/^[A-Za-z_]/.test(nm) && nm !== s.var) set(renameInStmt({ ...s, var: nm }, s.var, nm)) }} />{' '}in{' '}
+        {isList(inList, env) ? <ListSlot label="Which list" node={inList} env={env} ro={ro} onChange={n => set({ ...s, in: n })} /> : <Chip e={inList} env={env} />}:
         {nested(s.do, env2, steps => set({ ...s, do: steps }))}
       </>
     )
@@ -504,9 +516,14 @@ export function StepList({ steps, env, onChange, ro, addLabel = 'Add a step' }: 
   let cur = env
   steps.forEach((s, i) => {
     const here = cur
-    const set = (n: Stmt): void => onChange(steps.map((x, j) => (j === i ? n : x)))
+    const set = (n: Stmt): void => {
+      const next = steps.map((x, j) => (j === i ? n : x))
+      // Renaming something remembered renames it in the steps after it too.
+      if (s.op === 'var' && n.op === 'var' && n.name !== s.name) onChange(next.map((x, j) => (j > i ? renameInStmt(x, s.name, n.name) : x)))
+      else onChange(next)
+    }
     const body = renderStep(s, here, set, ro, (inner, e2, oc) => <StepList steps={inner} env={{ ...e2, canHold: false }} onChange={oc} ro={ro} addLabel="Add a step here" />)
-    if (s.op === 'var') cur = withNumber(cur, s.name)
+    if (s.op === 'var') cur = isCall(s.value, 'random') ? withNumber(cur, s.name) : withRemembered(cur, rememberOf(s.name, s.value, here))
     items.push(
       <li key={i} className="dz-step">
         <div className="dz-step-body">
@@ -533,6 +550,20 @@ export function StepList({ steps, env, onChange, ro, addLabel = 'Add a step' }: 
       <AddMenu label={addLabel} title="Add a step" starters={stepStarters(cur)} ro={ro} onPick={n => onChange(n.op === 'do' && n.fn === 'hold' ? [n, ...steps] : [...steps, n])} />
     </div>
   )
+}
+
+/** Every mention of the name `from` as a value becomes `to` (a step that remembered something was renamed). */
+export function renameInStmt<T extends Stmt>(st: T, from: string, to: string): T {
+  const walk = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(walk)
+    if (v && typeof v === 'object') {
+      const o = v as Record<string, unknown>
+      if (o.op === 'ref' && o.name === from) return { ...o, name: to }
+      return Object.fromEntries(Object.entries(o).map(([k, x]) => [k, walk(x)]))
+    }
+    return v
+  }
+  return walk(st) as T
 }
 
 export { assign, defaultCondition, isGet }
