@@ -103,6 +103,8 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
         }
 
         def.Visibility = "private";
+        if (await ExpansionCapReachedAsync(def, content.RootElement, ct))
+            return Results.BadRequest(new { message = $"That game already has {MaxExpansionsPerGame} expansions." });
         ApplyContent(def, content, await validation.ValidateAsync(content.RootElement, caller, ct), name);
         db.GameDefinitions.Add(def);
         db.GameAssets.AddRange(copiedAssets);
@@ -177,6 +179,8 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
         if (a.Def.Revision != revision)
             return Results.Conflict(new { message = "This game was changed elsewhere. Reload it and try again.", revision = a.Def.Revision });
 
+        if (await ExpansionCapReachedAsync(a.Def, content, ct))
+            return Results.BadRequest(new { message = $"That game already has {MaxExpansionsPerGame} expansions." });
         var result = await validation.ValidateAsync(content, caller, ct);
         var doc = JsonDocument.Parse(content.GetRawText());
         ApplyContent(a.Def, doc, result, null);
@@ -226,6 +230,17 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /// <summary>Every save of a game checks each of its expansions again, so the number of them is bounded.</summary>
+    public const int MaxExpansionsPerGame = 25;
+
+    private async Task<bool> ExpansionCapReachedAsync(GameDefinition def, JsonElement content, CancellationToken ct)
+    {
+        if (content.ValueKind != JsonValueKind.Object) return false;
+        var extends = GameEngine.ReadSetup(content).Extends;
+        if (extends is null || extends == def.ExtendsId) return false;
+        return await db.GameDefinitions.CountAsync(d => d.ExtendsId == extends && d.Id != def.Id, ct) >= MaxExpansionsPerGame;
+    }
 
     internal static string? CleanName(string? name)
     {

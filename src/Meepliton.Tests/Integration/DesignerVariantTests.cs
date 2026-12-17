@@ -436,3 +436,21 @@ public class ExpansionAccessTests(AuthApiFactory factory) : IClassFixture<AuthAp
         room.GetProperty("gameName").GetString().Should().Be("Pig");
     }
 }
+
+public class ValidationCostTests
+{
+    [Fact]
+    public void Only_a_fixed_number_of_option_settings_are_checked()
+    {
+        // 20 options x 29 other choices is 580 settings; each would compile the game again.
+        var options = string.Join(",", Enumerable.Range(0, 20).Select(i =>
+            $"{{ \"id\": \"o{i}\", \"kind\": \"choice\", \"choices\": [{string.Join(",", Enumerable.Range(0, 30).Select(c => $"{{ \"value\": \"v{c}\", \"label\": \"V{c}\" }}"))}], \"default\": \"v0\" }}"));
+        var def = Engine.TestKit.MinimalDefinition();
+        def["options"] = System.Text.Json.Nodes.JsonNode.Parse($"[{options}]");
+        def["rules"] = System.Text.Json.Nodes.JsonNode.Parse("[]");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var result = Engine.TestKit.Validate(def);
+        Assert.True(result.IsValid, string.Join(";", result.Diagnostics.Select(d => d.Message)));
+        Assert.True(watch.ElapsedMilliseconds < 5_000, $"took {watch.ElapsedMilliseconds} ms");
+    }
+}

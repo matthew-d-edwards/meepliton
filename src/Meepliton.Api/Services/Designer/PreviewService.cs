@@ -50,11 +50,7 @@ public class PreviewService(TableSetup setup, TimeProvider? clock = null)
         if (!TryReadSeed(request.Seed, out var seed, out var seedEcho))
             return Results.BadRequest(new { message = "seed must be a whole number or text." });
 
-        var (baseContent, baseId, last, baseError) = await setup.TryOutBaseAsync(caller, request.Content, ct);
-        if (baseError is not null) return baseError;
-        var (table, tableError) = await setup.PrepareAsync(caller, baseContent, baseId, request.Expansions, request.Options, last, ct);
-        if (tableError is not null) return tableError;
-
+        // The slot comes first: preparing the game (compiling and checking it under every setting) is the costly part.
         var count = UserCounts.AddOrUpdate(caller.UserId, 1, (_, n) => n + 1);
         var gotSlot = false;
         try
@@ -63,6 +59,11 @@ public class PreviewService(TableSetup setup, TimeProvider? clock = null)
                 return Busy("You already have previews running. Try again in a moment.");
             gotSlot = await Slots.WaitAsync(0, ct);
             if (!gotSlot) return Busy("The preview is busy. Try again in a moment.");
+
+            var (baseContent, baseId, last, baseError) = await setup.TryOutBaseAsync(caller, request.Content, ct);
+            if (baseError is not null) return baseError;
+            var (table, tableError) = await setup.PrepareAsync(caller, baseContent, baseId, request.Expansions, request.Options, last, ct);
+            if (tableError is not null) return tableError;
 
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(Budget);
