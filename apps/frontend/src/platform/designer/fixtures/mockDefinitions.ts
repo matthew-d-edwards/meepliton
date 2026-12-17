@@ -151,6 +151,6 @@ export const mockSummaries: DefinitionSummary[] = [
 export function mockDetail(id: string, role: DefinitionDetail['myRole'], extra: Partial<DefinitionDetail> = {}): DefinitionDetail {
   return {
     id, name: crazyEights.meta.name, description: crazyEights.meta.description, isExample: false, isMine: role === 'owner',
-    revision: 3, content: crazyEights, visibility: 'private', allowCopy: false, ownerName: 'Me', myRole: role, ...extra,
+    revision: 3, content: crazyEights, visibility: 'private', allowCopy: false, ownerName: 'Me', myRole: role, isValid: true, extends: null, ...extra,
   }
 }

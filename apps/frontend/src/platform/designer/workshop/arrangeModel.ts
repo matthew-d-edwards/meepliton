@@ -1,6 +1,6 @@
 // Arrange mode, without any screen: what can be placed, what the layout is right now, and every edit as a plain function.
 // The saved shape is `table` and `display` from docs/specs/engine-core-format.md section 18. Nothing here talks to the server.
-import type { CustomView, DisplayMode, GameDefinition, TableDef, TableView } from '../../../engine/types'
+import type { DisplayMode, GameDefinition, TableDef, TableView } from '../../../engine/types'
 import { COLUMNS, resolveTable } from '../../../games/custom/tableLayout'
 import type { Cell, Resolved } from '../../../games/custom/tableLayout'
 import { uniqueId } from '../fields'
@@ -215,27 +215,6 @@ export function autoArrange(def: GameDefinition): Edit {
   areas.push({ show: 'me', col: 1, row, w: 8, h: 1 }, { show: 'players', col: 9, row, w: 4, h: 1 }); row += 1
   areas.push({ show: 'log', col: 1, row, w: COLUMNS, h: 1 })
   return { def: withTable(def, { ...(def.table ?? {}), areas, phone: undefined }), message: 'Arranged the table. Move or resize anything you like.' }
-}
-
-// ── Showing the arrangement in the Workshop's own table ──────────────────────
-// The preview server may not send `table` and `display` yet. When it does not, the same thing is worked out here from the
-// definition, so the designer sees what they arranged. A view that already has them is left alone.
-
-export function withArrangement(def: GameDefinition, view: CustomView): CustomView {
-  const out: CustomView = { ...view }
-  const zoneDisplay = new Map(def.zones.map(z => [z.id, z.display]))
-  const boardDisplay = new Map((def.boards ?? []).map(b => [b.id, b.display]))
-  if (def.zones.some(z => z.display) && view.zones.every(z => z.display === undefined)) out.zones = view.zones.map(z => ({ ...z, display: zoneDisplay.get(z.id) }))
-  if ((def.boards ?? []).some(b => b.display) && view.boards.every(b => b.display === undefined)) out.boards = view.boards.map(b => ({ ...b, display: boardDisplay.get(b.id) }))
-  if (!view.table && def.table && (def.table.areas?.length || def.table.group?.length || def.table.phone?.length)) {
-    out.table = {
-      areas: (def.table.areas ?? []).map(a => ({ show: a.show, col: a.col, row: a.row, w: a.w ?? COLUMNS, h: a.h ?? 1 })),
-      phone: def.table.phone ?? null,
-      playerPanel: def.table.playerPanel ?? null,
-      groups: (def.table.group ?? []).map(g => ({ id: g.id, label: g.label, show: g.show, tabs: g.tabs === true })),
-    }
-  }
-  return out
 }
 
 export { BUILT }

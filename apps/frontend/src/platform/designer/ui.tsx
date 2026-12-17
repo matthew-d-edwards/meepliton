@@ -1,7 +1,7 @@
-import { ReactNode, useContext, useEffect, useId, useRef, useState } from 'react'
+import { ReactNode, useEffect, useId, useRef, useState } from 'react'
 import type { Diagnostic, Expr } from '../../engine/types'
-import { DesignerContext, fieldId, useDesigner, useFieldDiagnostics } from './context'
-import { describeWhen, hasWhen, settingText, whenState } from './options'
+import { fieldId, useDesigner, useFieldDiagnostics } from './context'
+import { describeWhen, hasWhen, whenState } from './options'
 
 // ── Dialog ───────────────────────────────────────────────────────────────────
 
@@ -62,10 +62,8 @@ export function Dialog({ title, onClose, children, role = 'dialog', initialFocus
 
 /** "(only when Harbour buildings is on)": says which option setting a problem belongs to. */
 export function SettingNote({ d }: { d: Diagnostic }) {
-  const ctx = useContext(DesignerContext)
   if (!d.setting) return null
-  const o = ctx?.options.find(x => x.id === d.setting?.option)
-  return <> (only when {settingText(o, d.setting.option, d.setting.value)})</>
+  return <> (only with {d.setting})</>
 }
 
 export function DiagnosticList({ items, id }: { items: Diagnostic[]; id?: string }) {

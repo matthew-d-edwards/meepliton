@@ -8,7 +8,6 @@ import { menuTriggerProps, useWorkshop } from './ctx'
 import { Thing, ThingKind, nameOf, pieceTypeOfCard, sameThing, thingKey } from './model'
 import { seatPlayerId } from './previewApi'
 import type { PreviewState } from './usePreview'
-import { withArrangement } from './arrangeModel'
 
 const NOOP = (): void => undefined
 const KINDS: ThingKind[] = ['place', 'board', 'space', 'piece', 'game', 'value', 'stage', 'action', 'rule', 'routine', 'calc', 'option']
@@ -84,7 +83,7 @@ export function TableCanvas({ preview, seat, seats, setSeat, onReshuffle, onFile
   const [fileOver, setFileOver] = useState<Thing | 'table' | null>(null)
   const players = preview.good?.players ?? 2
   const raw = preview.good?.views[String(seat)] ?? preview.good?.views['0'] ?? null
-  const view: CustomView | null = useMemo(() => (raw ? withArrangement(ws.def, { ...raw, legalActions: [], activePlayerIds: [] }) : null), [raw, ws.def])
+  const view: CustomView | null = useMemo(() => (raw ? { ...raw, legalActions: [], activePlayerIds: [] } : null), [raw])
 
   const host: EditHost = useMemo(() => ({
     attrs: (kind: EditKind, id: string) => {

@@ -212,7 +212,14 @@ export default function WorkshopPage() {
         tr.applied = rn.to
       }
     } else renameTrack.current = null
-    applyDef(next, `Edited ${nameOf(next, selected)}`, `edit:${thingKey(selected)}`)
+    applyDef(next, `Edited ${nameOf(next, selected)}`, `edit:${selected.kind}:${indexOfThing(cur, selected)}`)
+    // Renaming the thing being edited: keep it selected under its new name (otherwise the details jump back to the game).
+    const sec = sectionOf(selected.kind)
+    if (sec) {
+      const i = indexOfThing(cur, selected)
+      const after = ((next[sec.root] as unknown as { id: string }[] | undefined) ?? [])[i]
+      if (i >= 0 && after && after.id !== selected.id) setSelected({ kind: selected.kind, id: after.id })
+    }
   }, [applyDef, selected, showToast, announce])
 
   // Deleting something that rules still mention asks first.
@@ -373,6 +380,15 @@ export default function WorkshopPage() {
     setProblemsOpen(false)
     select(thingForPath(d, path), path)
   }, [select])
+  /** From the Try-it notes: go to the rule or action a line came from. */
+  const jumpToSource = useCallback((path: string | null, ruleId: string | null): void => {
+    const d = defRef.current
+    if (!d) return
+    if (path) { jumpToProblem(path); return }
+    if (!ruleId) return
+    if ((d.rules ?? []).some(r => r.id === ruleId)) select({ kind: 'rule', id: ruleId })
+    else if ((d.actions ?? []).some(a => a.id === ruleId)) select({ kind: 'action', id: ruleId })
+  }, [jumpToProblem, select])
   const problemCursor = useRef(0)
   const nextProblem = useCallback((): void => {
     if (diagnostics.length === 0) { announce('No problems.'); return }
@@ -880,7 +896,7 @@ export default function WorkshopPage() {
                   ? <ArrangePanel def={definition} update={arrangeUpdate} readOnly={readOnly} onDone={() => { setArranging(false); window.setTimeout(() => document.getElementById('dz-arrange-btn')?.focus(), 80) }} />
                   : tryIt
                   ? <TryTable def={definition} t={trying} seats={trying.response?.players ?? tryCount} onLeave={() => setTryIt(false)}
-                      players={tryCount} playerRange={[definition.meta.minPlayers, definition.meta.maxPlayers]} onPlayers={n => { setTryPlayers(n); trying.startAgain() }} />
+                      players={tryCount} playerRange={[definition.meta.minPlayers, definition.meta.maxPlayers]} onPlayers={n => { setTryPlayers(n); trying.startAgain() }} onJump={jumpToSource} />
                   : <TableCanvas preview={preview} seat={seat} seats={seats} setSeat={setSeat} onReshuffle={() => setSeed(s => s + 1)}
                       onFiles={(files, t) => void handleFiles(files, t)} onShowProblems={() => setProblemsOpen(true)} problemCount={diagnostics.length} onTry={() => { trying.startAgain(); setTryIt(true) }} onArrange={() => { setArranging(true); window.setTimeout(() => document.getElementById('dz-table-h')?.focus(), 50) }} />}
                 <FlowStrip />

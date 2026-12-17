@@ -8,7 +8,7 @@ export const isIdentifier = (s: string): boolean => /^[A-Za-z_][A-Za-z0-9_]*$/.t
 /** Pieces, stages and actions are named in rules by a quoted word; places, values, calculations, routines and boards by a plain name (and a quoted word for a place). */
 const NAMED_BY_IDENTIFIER: ThingKind[] = ['place', 'value', 'calc', 'routine', 'board', 'option']
 
-const SKIP_KEYS = new Set(['id', 'label', 'description', 'prompt', 'message', 'deny', 'name', 'meta', 'product', 'props', 'state', 'style', 'assets', 'note'])
+const SKIP_KEYS = new Set(['layout', 'visibility', 'scope', 'mode', 'active', 'on', 'display', 'teams', 'kind', 'id', 'label', 'description', 'prompt', 'message', 'deny', 'name', 'meta', 'product', 'props', 'state', 'style', 'assets', 'note'])
 const KEYED_EXACT: Record<string, ThingKind[]> = { zone: ['place'], var: ['value'], action: ['action'], timer: [] }
 
 function escapeRe(s: string): string { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') }

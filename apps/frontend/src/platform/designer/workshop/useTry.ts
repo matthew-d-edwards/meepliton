@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Diagnostic, GameDefinition } from '../../../engine/types'
 import { PreviewResponse, Variant, fetchPreview, variantBody } from './previewApi'
 
-export interface PlayedMove { seat: number; action: { type: string; params?: Record<string, unknown> } }
+export interface PlayedMove { seat: number; afterSeconds?: number; action: { type: string; params?: Record<string, unknown> } }
 export interface Refusal { id: number; reason: string }
 
 export interface TryState {
@@ -14,6 +14,8 @@ export interface TryState {
   seat: number
   setSeat: (n: number) => void
   play: (action: unknown) => void
+  /** Move the game's clock on and let anything that is due go off. */
+  letTimePass: (seconds: number) => void
   stepBack: () => void
   startAgain: () => void
   newShuffle: () => void
@@ -92,8 +94,16 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
     setMoves(m => [...m, { seat, action: { type: a.type, ...(a.params ? { params: a.params } : {}) } }])
   }, [seat])
 
+  const letTimePass = useCallback((seconds: number): void => {
+    if (pending.current) return
+    pending.current = true
+    follow.current = false
+    setRefusal(null)
+    setMoves(m => [...m, { seat, afterSeconds: Math.max(0, Math.min(604800, Math.ceil(seconds))), action: { type: '$tick' } }])
+  }, [seat])
+
   return {
-    response, loading, moves, seat, setSeat: (n: number) => { follow.current = false; setSeat(n) }, play, refusal, error, diagnostics, seed,
+    response, letTimePass, loading, moves, seat, setSeat: (n: number) => { follow.current = false; setSeat(n) }, play, refusal, error, diagnostics, seed,
     stepBack: () => { pending.current = false; follow.current = true; setRefusal(null); setMoves(m => m.slice(0, -1)) },
     startAgain: () => { pending.current = false; follow.current = true; setRefusal(null); setMoves([]) },
     load: (sd: number, mv: PlayedMove[]) => { pending.current = false; follow.current = true; setRefusal(null); setSeed(sd); setMoves(mv) },

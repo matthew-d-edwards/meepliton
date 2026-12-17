@@ -152,6 +152,7 @@ export function richDetail(id: string, content: GameDefinition, revision: number
   return {
     id, name: content.meta.name, description: content.meta.description, isExample: false, isMine: true, revision, content,
     visibility: 'private', allowCopy: true, ownerName: 'Me', myRole: 'owner',
+    isValid: true, extends: null,
     options: content.options ?? [],
     expansions: id === 'd-harbour' ? richExpansions : [],
   }

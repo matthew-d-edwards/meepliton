@@ -1,37 +1,34 @@
 // Steps and conditions as sentences. A node this file cannot say in plain words is left exactly as it is and shown as a code line.
-import { ReactNode, useContext, useEffect, useRef, useState } from 'react'
+import { ReactNode, useContext, useRef, useState } from 'react'
 import type { Expr, Lambda, Stmt } from '../../../../engine/types'
 import { ActionMenu } from '../ActionMenu'
 import type { MenuEntry } from '../menus'
 import { WorkshopContext } from '../ctx'
 import {
-  andJoin, andList, assign, bin, call, formatNode, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lambda, lit, not, orJoin, orList, ref,
+  andJoin, andList, assign, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lambda, lit, not, orJoin, orList, ref,
 } from './ast'
 import { Starter, conditionStarters, defaultCondition, freshName, stepStarters } from './defaults'
 import { COMPARATORS, Env, describe, playerish, withNumber, withPiece, withPlayer } from './env'
 import { DraftInput, NumSlot, PickSlot, ValueSlot } from './Slots'
 import { MessageEditor, readMessage } from './LogMessage'
+import { sayCond, sayExpr, sayStep } from './words'
 
 type Set<T> = (n: T) => void
 
-// ── Code line ────────────────────────────────────────────────────────────────
-
-function CodeLine({ node, kind }: { node: Stmt | Expr; kind: 'expr' | 'script' }) {
-  const [text, setText] = useState<string | null>(null)
-  const key = keyOf(node)
-  useEffect(() => {
-    let live = true
-    formatNode(kind === 'script' ? [node as Stmt] : (node as Expr), kind).then(t => { if (live) setText(t.trim()) }).catch(() => { if (live) setText('(could not be shown)') })
-    return () => { live = false }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, kind])
+/** A rule said in plain words only: read it here, change it with Edit as blocks or text. */
+function WordsLine({ text }: { text: string }) {
   return (
-    <span className="dz-codeline">
-      <span className="dz-tag dz-codetag">Code</span>
-      <code>{text ?? '\u2026'}</code>
-      <span className="sr-only"> This is shown as code because it has no sentence yet. Use Edit as blocks or text to change it.</span>
+    <span className="dz-wordsline">
+      <span className="dz-tag dz-wordstag">Read only</span>
+      <span className="dz-words">{text}</span>
+      <span className="sr-only"> This is read-only. Use Edit as blocks or text to change it.</span>
     </span>
   )
+}
+
+/** One part of a sentence that is shown in words and cannot be changed in place. */
+export function Chip({ e, env }: { e: Expr; env: Env }) {
+  return <span className="dz-chipwords">{sayExpr(e, env)}<span className="sr-only"> (read-only: change it with Edit as blocks or text)</span></span>
 }
 
 // ── Add menus ────────────────────────────────────────────────────────────────
@@ -58,18 +55,19 @@ function AddMenu<T>({ label, title, starters, onPick, ro, small }: { label: stri
 
 // ── Conditions ───────────────────────────────────────────────────────────────
 
+const ARITH = [{ op: '+', label: 'plus' }, { op: '-', label: 'minus' }, { op: '*', label: 'times' }]
 const QUANT = [{ id: 'any', label: 'Any' }, { id: 'all', label: 'Every' }, { id: 'none', label: 'No' }]
 
 /** One condition as a sentence, or null when it has no sentence yet. */
 export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: string): ReactNode | null {
+  if (typeof e === 'number') return <NumSlot label="Number" node={e} env={env} ro={ro} onChange={n => set(n)} />
   if (typeof e !== 'object' || e === null) return null
   const cmp = isBin(e) ? e : null
 
   // A or B or C
   if (isBin(e, '||')) {
     const parts = orList(e)
-    const nodes = parts.map((p, i) => renderCond(p, env, n => set(orJoin(parts.map((x, j) => (j === i ? n : x)))), ro, `${key}.${i}`))
-    if (nodes.some(n => n === null)) return null
+    const nodes = parts.map((p, i) => renderCond(p, env, n => set(orJoin(parts.map((x, j) => (j === i ? n : x)))), ro, `${key}.${i}`) ?? <Chip e={p} env={env} />)
     return (
       <span className="dz-or">
         {nodes.map((n, i) => (
@@ -85,8 +83,7 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
   // A and B inside a larger line
   if (isBin(e, '&&')) {
     const parts = andList(e)
-    const nodes = parts.map((p, i) => renderCond(p, env, n => set(andJoin(parts.map((x, j) => (j === i ? n : x)))), ro, `${key}.${i}`))
-    if (nodes.some(n => n === null)) return null
+    const nodes = parts.map((p, i) => renderCond(p, env, n => set(andJoin(parts.map((x, j) => (j === i ? n : x)))), ro, `${key}.${i}`) ?? <Chip e={p} env={env} />)
     return <span className="dz-and">{nodes.map((n, i) => <span key={i}>{i > 0 && <span className="dz-joiner">and</span>}{n}</span>)}</span>
   }
 
@@ -113,23 +110,23 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
     const list = qc.args[0] as Expr
     const lam = qc.args[1] as Lambda
     const players = isRef(list, 'players') || (isCall(list, 'opponents') && describe(list, env) !== null)
-    const placeLike = !players && describe(list, env) !== null && !isCall(list)
-    if (players || placeLike) {
-      const inner = renderCond(lam.body, players ? withPlayer(env, lam.param) : withPiece(env, lam.param), b => set(rebuild(q, list, lam.param, b)), ro, `${key}.where`)
-      if (inner === null) return null
-      return (
-        <span className="dz-quant">
-          <select className="dz-sl" aria-label="How many" value={q} disabled={ro} onChange={ev => set(rebuild(ev.target.value as 'any' | 'all' | 'none', list, lam.param, lam.body))}>
-            {QUANT.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
-          </select>
-          <span>{players ? 'player in' : 'piece in'}</span>
-          <PickSlot label="Which group" node={list} env={env} expect={players ? 'players' : 'place'} ro={ro} onChange={n => set(rebuild(q, n, lam.param, lam.body))} />
-          <span>where</span>
-          {inner}
-        </span>
-      )
-    }
-    return null
+    const known = describe(list, env) !== null && !isCall(list)
+    const placeLike = !players && known
+    const bodyEnv = players ? withPlayer(env, lam.param) : placeLike ? withPiece(env, lam.param) : withPiece(withPlayer(env, lam.param), lam.param)
+    const inner = renderCond(lam.body, bodyEnv, b => set(rebuild(q, list, lam.param, b)), ro, `${key}.where`) ?? <Chip e={lam.body} env={bodyEnv} />
+    return (
+      <span className="dz-quant">
+        <select className="dz-sl" aria-label="How many" value={q} disabled={ro} onChange={ev => set(rebuild(ev.target.value as 'any' | 'all' | 'none', list, lam.param, lam.body))}>
+          {QUANT.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+        </select>
+        <span>{players ? 'player in' : placeLike ? 'piece in' : `${lam.param} in`}</span>
+        {players || placeLike
+          ? <PickSlot label="Which group" node={list} env={env} expect={players ? 'players' : 'place'} ro={ro} onChange={n => set(rebuild(q, n, lam.param, lam.body))} />
+          : <Chip e={list} env={env} />}
+        <span>where</span>
+        {inner}
+      </span>
+    )
   }
 
   // The pieces a "moved" rule hears about: where they arrive, where they leave, which kind they are
@@ -162,15 +159,43 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
     )
   }
 
-  // A is / is not / is at least B
-  if (cmp && COMPARATORS.some(c => c.op === cmp.operator) && describe(cmp.left, env) !== null && (describe(cmp.right, env) !== null || isLit(cmp.right))) {
+  // A is / is not / is at least B (a side that has no choice list is shown in words)
+  if (cmp && COMPARATORS.some(c => c.op === cmp.operator)) {
+    const lk = describe(cmp.left, env) !== null
+    const rk = describe(cmp.right, env) !== null || isLit(cmp.right)
     return (
       <span className="dz-sl-group">
-        <PickSlot label="First thing to compare" node={cmp.left} env={env} expect="any" ro={ro} onChange={n => set({ ...cmp, left: n })} />
+        {lk ? <PickSlot label="First thing to compare" node={cmp.left} env={env} expect="any" ro={ro} onChange={n => set({ ...cmp, left: n })} /> : <Chip e={cmp.left} env={env} />}
         <select className="dz-sl" aria-label="How they compare" value={cmp.operator} disabled={ro} onChange={ev => set({ ...cmp, operator: ev.target.value })}>
           {COMPARATORS.map(c => <option key={c.op} value={c.op}>{c.label}</option>)}
         </select>
-        <ValueSlot label="Second thing to compare" node={cmp.right} env={env} left={cmp.left} ro={ro} onChange={n => set({ ...cmp, right: n })} />
+        {rk ? <ValueSlot label="Second thing to compare" node={cmp.right} env={env} left={cmp.left} ro={ro} onChange={n => set({ ...cmp, right: n })} /> : <Chip e={cmp.right} env={env} />}
+      </span>
+    )
+  }
+
+  // A sum, a difference or a product: each side is a choice or shown in words
+  if (cmp && ARITH.some(c => c.op === cmp.operator)) {
+    const side = (x: Expr, put: (n: Expr) => void, label: string): ReactNode => (describe(x, env) !== null ? <NumSlot label={label} node={x} env={env} ro={ro} onChange={put} /> : <Chip e={x} env={env} />)
+    return (
+      <span className="dz-sl-group">
+        {side(cmp.left, n => set({ ...cmp, left: n }), 'First number')}
+        <select className="dz-sl" aria-label="How they combine" value={cmp.operator} disabled={ro} onChange={ev => set({ ...cmp, operator: ev.target.value })}>
+          {ARITH.map(c => <option key={c.op} value={c.op}>{c.label}</option>)}
+        </select>
+        {side(cmp.right, n => set({ ...cmp, right: n }), 'Second number')}
+      </span>
+    )
+  }
+
+  // Something that is simply true or not: a yes/no value, or a calculation that answers yes or no
+  if (!isBin(core) && !isLambda(core)) {
+    return (
+      <span className="dz-sl-group">
+        <Chip e={core} env={env} />
+        <select className="dz-sl" aria-label="True or not" value={neg ? 'no' : 'yes'} disabled={ro} onChange={ev => set(ev.target.value === 'no' ? not(core) : core)}>
+          <option value="yes">is true</option><option value="no">is not true</option>
+        </select>
       </span>
     )
   }
@@ -198,7 +223,7 @@ export function CondLines({ expr, env, onChange, ro, optional }: { expr: Expr | 
             <li key={i} className="dz-line">
               <span className="dz-line-body">
                 {i > 0 && <span className="dz-joiner">and</span>}
-                {sent ?? <CodeLine node={l} kind="expr" />}
+                {sent ?? <WordsLine text={sayCond(l, env)} />}
               </span>
               {!ro && (
                 <span className="dz-line-actions">
@@ -224,17 +249,17 @@ const WINNERS = [
   { id: 'where', label: 'the players who match win' },
   { id: 'draw', label: 'nobody wins (a draw)' },
 ]
+const OTHER = 'other'
 
-function winnerMode(w: Expr, env: Env): 'everyone' | 'player' | 'where' | 'draw' | null {
+function winnerMode(w: Expr, env: Env): 'everyone' | 'player' | 'where' | 'draw' | 'other' {
   if (isRef(w, 'players')) return 'everyone'
-  if (typeof w === 'object' && w !== null && w.op === 'list') return w.items.length === 0 ? 'draw' : w.items.length === 1 && playerish(w.items[0], env) ? 'player' : null
+  if (typeof w === 'object' && w !== null && w.op === 'list') return w.items.length === 0 ? 'draw' : w.items.length === 1 && playerish(w.items[0], env) ? 'player' : 'other'
   if (isCall(w, 'filter') && w.args.length === 2 && isRef(w.args[0], 'players') && isLambda(w.args[1])) return 'where'
-  return null
+  return 'other'
 }
 
 function winnerEditor(w: Expr, env: Env, set: Set<Expr>, ro: boolean): ReactNode | null {
   const mode = winnerMode(w, env)
-  if (!mode) return null
   const pick = (m: string): Expr => {
     if (m === 'everyone') return ref('players')
     if (m === 'draw') return { op: 'list', items: [] }
@@ -247,13 +272,14 @@ function winnerEditor(w: Expr, env: Env, set: Set<Expr>, ro: boolean): ReactNode
   if (mode === 'player' && typeof w === 'object' && w !== null && w.op === 'list') extra = <PickSlot label="Who wins" node={w.items[0]} env={env} expect="player" ro={ro} onChange={n => set({ op: 'list', items: [n] })} />
   if (mode === 'where' && isCall(w, 'filter')) {
     const lam = w.args[1] as Lambda
-    const inner = renderCond(lam.body, withPlayer(env, lam.param), b => set(call('filter', ref('players'), lambda(lam.param, b))), ro, 'winners')
-    if (inner === null) return null
+    const inner = renderCond(lam.body, withPlayer(env, lam.param), b => set(call('filter', ref('players'), lambda(lam.param, b))), ro, 'winners') ?? <Chip e={lam.body} env={withPlayer(env, lam.param)} />
     extra = <span className="dz-quant"><span>players where</span>{inner}</span>
   }
+  if (mode === 'other') extra = <Chip e={w} env={env} />
   return (
     <>
       <select className="dz-sl" aria-label="Who wins" value={mode} disabled={ro} onChange={e => set(pick(e.target.value))}>
+        {mode === OTHER && <option value={OTHER} disabled>the players in the list below</option>}
         {WINNERS.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
       </select>
       {extra}
@@ -262,32 +288,40 @@ function winnerEditor(w: Expr, env: Env, set: Set<Expr>, ro: boolean): ReactNode
 }
 
 /** One step as a sentence, or null when it has none yet. */
-function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, nested: (steps: Stmt[], env: Env, onChange: Set<Stmt[]>) => ReactNode): ReactNode | null {
-  const argD = (i: number, a: Stmt & { op: 'do' }): boolean => a.args[i] !== undefined && describe(a.args[i], env) !== null
+export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, nested: (steps: Stmt[], env: Env, onChange: Set<Stmt[]>) => ReactNode): ReactNode | null {
   if (s.op === 'do') {
     const a = s
     const arg = (i: number): Expr => a.args[i]
     const setArg = (i: number, n: Expr): void => set({ ...a, args: a.args.map((x, j) => (j === i ? n : x)) })
-    const P = (i: number, expect: 'place' | 'piece', label: string): ReactNode => <PickSlot label={label} node={arg(i)} env={env} expect={expect} ro={ro} onChange={n => setArg(i, n)} />
+    const P = (i: number, expect: 'place' | 'piece', label: string): ReactNode => (describe(arg(i), env) !== null
+      ? <PickSlot label={label} node={arg(i)} env={env} expect={expect} ro={ro} onChange={n => setArg(i, n)} /> : <Chip e={arg(i)} env={env} />)
+    const N = (i: number, label: string): ReactNode => (describe(arg(i), env) !== null
+      ? <NumSlot label={label} node={arg(i)} env={env} ro={ro} onChange={n => setArg(i, n)} /> : <Chip e={arg(i)} env={env} />)
     switch (a.fn) {
-      case 'move': return a.args.length === 2 && argD(0, a) && argD(1, a) ? <>Move {P(0, 'piece', 'Piece to move')} to {P(1, 'place', 'Place to move it to')}</> : null
-      case 'moveToBottom': return a.args.length === 2 && argD(0, a) && argD(1, a) ? <>Move {P(0, 'piece', 'Piece to move')} to the bottom of {P(1, 'place', 'Place')}</> : null
-      case 'moveTop': return a.args.length === 3 && argD(0, a) && argD(1, a) && argD(2, a)
-        ? <>Move the top <NumSlot label="How many pieces" node={arg(2)} env={env} ro={ro} onChange={n => setArg(2, n)} /> piece(s) of {P(0, 'place', 'Place to take from')} to {P(1, 'place', 'Place to move them to')}</> : null
-      case 'moveAll': return a.args.length === 2 && argD(0, a) && argD(1, a) ? <>Move everything from {P(0, 'place', 'Place to take from')} to {P(1, 'place', 'Place to move to')}</> : null
-      case 'hide': return a.args.length === 1 && argD(0, a) ? <>Hide {P(0, 'piece', 'Piece to hide')} from everyone</> : null
-      case 'unhide': return a.args.length === 1 && argD(0, a) ? <>Show {P(0, 'piece', 'Piece to show')} to everyone again</> : null
-      case 'shuffle': return a.args.length === 1 && argD(0, a) ? <>Shuffle {P(0, 'place', 'Place to shuffle')}</> : null
+      case 'move': return a.args.length === 2 ? <>Move {P(0, 'piece', 'Piece to move')} to {P(1, 'place', 'Place to move it to')}</> : null
+      case 'moveToBottom': return a.args.length === 2 ? <>Move {P(0, 'piece', 'Piece to move')} to the bottom of {P(1, 'place', 'Place')}</> : null
+      case 'moveTop': return a.args.length === 3
+        ? <>Move the top {N(2, 'How many pieces')} piece(s) of {P(0, 'place', 'Place to take from')} to {P(1, 'place', 'Place to move them to')}</> : null
+      case 'moveAll': return a.args.length === 2 ? <>Move everything from {P(0, 'place', 'Place to take from')} to {P(1, 'place', 'Place to move to')}</> : null
+      case 'hide': return a.args.length === 1 ? <>Hide {P(0, 'piece', 'Piece to hide')} from everyone</> : null
+      case 'unhide': return a.args.length === 1 ? <>Show {P(0, 'piece', 'Piece to show')} to everyone again</> : null
+      case 'shuffle': return a.args.length === 1 ? <>Shuffle {P(0, 'place', 'Place to shuffle')}</> : null
+      case 'destroy': return a.args.length === 1 ? <>Take {P(0, 'piece', 'Piece to remove')} out of the game</> : null
+      case 'create': return a.args.length >= 2 ? <>Make {a.args.length > 2 ? N(2, 'How many') : 'one'} new <Chip e={arg(0)} env={env} /> in {P(1, 'place', 'Place to put them in')}</> : null
+      case 'leave': return a.args.length === 0 ? <>End this stage and go back to the one before</> : null
+      case 'enter':
       case 'goto': {
         const t = a.args[0]
-        if (a.args.length !== 1 || !isLit(t)) return null
+        if (a.args.length !== 1) return null
+        if (!isLit(t)) return <>{a.fn === 'enter' ? 'Start the stage' : 'Go to stage'} <Chip e={t} env={env} /></>
         const stages = env.def.phases
         return (
-          <>Go to stage{' '}
+          <>{a.fn === 'enter' ? 'Start the stage' : 'Go to stage'}{' '}
             <select className="dz-sl" aria-label="Stage to go to" value={t.value} disabled={ro} onChange={e => set({ ...a, args: [lit(e.target.value)] })}>
               {!stages.some(p => p.id === t.value) && <option value={t.value}>{t.value || '(choose a stage)'}</option>}
               {stages.map(p => <option key={p.id} value={p.id}>{p.label || p.id}</option>)}
             </select>
+            {a.fn === 'enter' && ' on top of this one'}
           </>
         )
       }
@@ -295,54 +329,53 @@ function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, nested: (ste
         const t = a.args[0]
         if (a.args.length !== 1) return null
         if (isLit(t)) return <>Write <DraftInput label="Message" value={t.value} disabled={ro} onCommit={v => set({ ...a, args: [lit(v)] })} /> in the game log</>
-        return readMessage(t) ? <>Write the message <MessageEditor node={t} env={env} ro={ro} onChange={n => set({ ...a, args: [n] })} /> in the game log</> : null
+        return readMessage(t) ? <>Write the message <MessageEditor node={t} env={env} ro={ro} onChange={n => set({ ...a, args: [n] })} /> in the game log</> : <>Write the message <Chip e={t} env={env} /> in the game log</>
       }
       case 'endGame': {
         if (a.args.length !== 1) return null
-        const w = winnerEditor(a.args[0], env, n => set({ ...a, args: [n] }), ro)
-        return w === null ? null : <>End the game; {w}</>
+        return <>End the game; {winnerEditor(a.args[0], env, n => set({ ...a, args: [n] }), ro)}</>
       }
       default: {
         const proc = env.procedures.find(p => p.id === a.fn)
-        if (!proc || a.args.length !== proc.params.length || !a.args.every((_, i) => argD(i, a))) return null
-        return <>Run the routine <strong>{proc.id}</strong>{proc.params.map((nm, i) => <span key={nm}> {nm}: <NumSlot label={`Input ${nm}`} node={arg(i)} env={env} ro={ro} onChange={n => setArg(i, n)} /></span>)}</>
+        if (!proc || a.args.length !== proc.params.length) return null
+        return <>Run the routine <strong>{proc.id}</strong>{proc.params.map((nm, i) => <span key={nm}> {nm}: {N(i, `Input ${nm}`)}</span>)}</>
       }
     }
   }
   if (s.op === 'assign') {
     const t = s.target
+    const V = (x: Expr, onC: (n: Expr) => void, label = 'New value'): ReactNode => (describe(x, env) !== null ? <NumSlot label={label} node={x} env={env} ro={ro} onChange={onC} /> : <Chip e={x} env={env} />)
     if (isRef(t, 'current')) {
       return describe(s.value, env) !== null && playerish(s.value, env)
-        ? <>Pass the turn to <PickSlot label="Who plays next" node={s.value} env={env} expect="player" ro={ro} onChange={n => set({ ...s, value: n })} /></> : null
+        ? <>Pass the turn to <PickSlot label="Who plays next" node={s.value} env={env} expect="player" ro={ro} onChange={n => set({ ...s, value: n })} /></>
+        : <>Pass the turn to <Chip e={s.value} env={env} /></>
     }
-    if (describe(t, env) === null) return null
-    const T = (x: Expr, onC: (n: Expr) => void): ReactNode => <PickSlot label="Value to change" node={x} env={env} expect="target" ro={ro} onChange={onC} />
+    const T = (x: Expr, onC: (n: Expr) => void): ReactNode => (describe(x, env) !== null
+      ? <PickSlot label="Value to change" node={x} env={env} expect="target" ro={ro} onChange={onC} /> : <Chip e={x} env={env} />)
     const same = (x: unknown): boolean => keyOf(x) === keyOf(t)
     const val = s.value
-    if (isBin(val, '+') && same(val.left) && describe(val.right, env) !== null)
-      return <>Add <NumSlot label="Amount to add" node={val.right} env={env} ro={ro} onChange={n => set({ ...s, value: bin('+', val.left, n) })} /> to {T(t, n => set({ ...s, target: n, value: bin('+', n, val.right) }))}</>
-    if (isBin(val, '-') && same(val.left) && describe(val.right, env) !== null)
-      return <>Take <NumSlot label="Amount to take away" node={val.right} env={env} ro={ro} onChange={n => set({ ...s, value: bin('-', val.left, n) })} /> away from {T(t, n => set({ ...s, target: n, value: bin('-', n, val.right) }))}</>
-    if (describe(s.value, env) !== null)
-      return <>Set {T(t, n => set({ ...s, target: n }))} to <NumSlot label="New value" node={s.value} env={env} ro={ro} onChange={n => set({ ...s, value: n })} /></>
-    return null
+    if (isBin(val, '+') && same(val.left))
+      return <>Add {V(val.right, n => set({ ...s, value: bin('+', val.left, n) }), 'Amount to add')} to {T(t, n => set({ ...s, target: n, value: bin('+', n, val.right) }))}</>
+    if (isBin(val, '-') && same(val.left))
+      return <>Take {V(val.right, n => set({ ...s, value: bin('-', val.left, n) }), 'Amount to take away')} away from {T(t, n => set({ ...s, target: n, value: bin('-', n, val.right) }))}</>
+    return <>Set {T(t, n => set({ ...s, target: n }))} to {V(s.value, n => set({ ...s, value: n }))}</>
   }
   if (s.op === 'var') {
     const v = s.value
     if (isCall(v, 'random') && v.args.length === 2 && v.args[0] === 1) {
       return <>Roll a die with <NumSlot label="Sides on the die" node={v.args[1] as Expr} env={env} ro={ro} onChange={n => set({ ...s, value: call('random', 1, n) })} /> sides and call the result <strong>{s.name}</strong></>
     }
-    return null
+    return <>Work out <strong>{s.name}</strong> as {describe(v, env) !== null ? <NumSlot label={`Value of ${s.name}`} node={v} env={env} ro={ro} onChange={n => set({ ...s, value: n })} /> : <Chip e={v} env={env} />}</>
   }
   if (s.op === 'foreach') {
     const inList = s.in
     const players = isRef(inList, 'players') || (isCall(inList, 'opponents') && describe(inList, env) !== null)
     const placeLike = !players && describe(inList, env) !== null && !isCall(inList)
-    if (!players && !placeLike) return null
-    const env2 = players ? withPlayer(env, s.var) : withPiece(env, s.var)
+    const env2 = players ? withPlayer(env, s.var) : placeLike ? withPiece(env, s.var) : withPiece(withPlayer(env, s.var), s.var)
     return (
       <>
-        For each {players ? 'player in' : 'piece in'} <PickSlot label="Which group" node={inList} env={env} expect={players ? 'players' : 'place'} ro={ro} onChange={n => set({ ...s, in: n })} />:
+        For each {players ? 'player in' : placeLike ? 'piece in' : `${s.var} in`}{' '}
+        {players || placeLike ? <PickSlot label="Which group" node={inList} env={env} expect={players ? 'players' : 'place'} ro={ro} onChange={n => set({ ...s, in: n })} /> : <Chip e={inList} env={env} />}:
         {nested(s.do, env2, steps => set({ ...s, do: steps }))}
       </>
     )
@@ -383,6 +416,20 @@ function keepFocus(button: HTMLElement, index: number, which: 'up' | 'down' | 'r
   }, 0)
 }
 
+/** A step with no editable sentence: its words, and for a loop the steps inside it, which can still be edited. */
+function WordsStep({ s, env, set, ro }: { s: Stmt; env: Env; set: Set<Stmt>; ro: boolean }) {
+  if (s.op === 'foreach') {
+    const inner = withPiece(withPlayer(env, s.var), s.var)
+    return (
+      <>
+        <WordsLine text={sayStep(s, env)} />:
+        <StepList steps={s.do} env={inner} ro={ro} onChange={steps => set({ ...s, do: steps })} addLabel="Add a step here" />
+      </>
+    )
+  }
+  return <WordsLine text={sayStep(s, env)} />
+}
+
 export function StepList({ steps, env, onChange, ro, addLabel = 'Add a step' }: { steps: Stmt[]; env: Env; onChange: Set<Stmt[]>; ro: boolean; addLabel?: string }) {
   const ws = useContext(WorkshopContext)
   const items: ReactNode[] = []
@@ -396,7 +443,7 @@ export function StepList({ steps, env, onChange, ro, addLabel = 'Add a step' }: 
       <li key={i} className="dz-step">
         <div className="dz-step-body">
           <span className="dz-step-word" aria-hidden="true">{i === 0 ? 'Do' : 'Then'}</span>
-          <div className="dz-step-text">{body ?? <CodeLine node={s} kind="script" />}</div>
+          <div className="dz-step-text">{body ?? <WordsStep s={s} env={here} set={set} ro={ro} />}</div>
         </div>
         {!ro && (
           <div className="dz-step-actions" role="group" aria-label={`Step ${i + 1}`}>
