@@ -538,3 +538,21 @@ export function withClocks(base: CustomView, phaseSeconds: number | null, timerS
   }
 }
 export const clockView = (phase = 90, timer = 25): CustomView => withClocks(symbolRace, phase, timer)
+
+/** A two-tone 8x8 board: light and dark squares given as colours of the spaces, a numbered corner, a picture-less look. */
+const twoTonePieces: Record<string, CardView[]> = {
+  '0,1': [card('t0', 'Dark piece', 'dark', disc)], '1,0': [card('t1', 'Dark piece', 'dark', disc)],
+  '6,1': [card('t2', 'Light piece', 'plain', disc)], '7,0': [card('t3', 'Light piece', 'gray', disc)],
+  '4,3': [card('t4', 'Gold piece', 'gold', disc)],
+}
+export const twoTone: CustomView = baseView('Two-tone board', {
+  prompt: 'Move a piece.',
+  boards: [(() => {
+    const b = gridBoard('grid', 'Board', 8, 8, twoTonePieces)
+    b.spaces = b.spaces.map(s => {
+      const [r, c] = s.id.split(',').map(Number)
+      return { ...s, color: (r + c) % 2 === 0 ? '#f0d9b5' : '#b58863', label: r === 7 && c === 0 ? 'a1' : s.label }
+    })
+    return b
+  })()],
+})

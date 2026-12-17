@@ -113,6 +113,9 @@ function hasLiveParts(cards: CardView[], selectable: ReadonlyMap<string, string>
   return !!top && (top.parts ?? []).some(p => selectable.has(partKey(p.value)) || selectedIds.has(partKey(p.value)))
 }
 
+/** The generators' own wording: read out to screen readers, not drawn. */
+const DEFAULT_LABEL = /^(row \d+, column \d+|space \d+)$/i
+
 const SPACE_COLORS = new Set(['red', 'blue', 'green', 'gold', 'dark', 'plain', 'gray'])
 
 /** Fill and outline for a space that has a colour: palette name or hex; the outline is black or white, whichever reads. */
@@ -318,6 +321,7 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
                     <span className={styles.shape} />
                     {sp.image && <SpaceArt id={sp.image} />}
                     {showNames && sp.label && <span className={styles.spaceName} aria-hidden="true">{sp.label}</span>}
+                    {!showNames && sp.label && !DEFAULT_LABEL.test(sp.label) && <span className={styles.spaceLabel} aria-hidden="true">{sp.label}</span>}
                     <CellPieces cards={sp.cards} target={target} selected={selected} count={sp.count} showBadge={!seeable} live={live} />
                     {multi
                       ? <button type="button" className={styles.hit} aria-expanded={openKey === sp.key} aria-label={`${name}, open to choose between ${ch.length} things${selected ? ', one is selected' : ''}`} onClick={e => openPanel(sp.key, e.currentTarget)} />

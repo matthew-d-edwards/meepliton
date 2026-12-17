@@ -17,7 +17,7 @@ export function GameHeader({ view, isSpectator, isMyTurn, turnText }: Props) {
         <h2 className={styles.title}>{view.name}</h2>
         <span className={styles.phasePill}>{view.phaseLabel}</span>
       </div>
-      {view.status && <p className={styles.status}>{tidy(view.status)}</p>}
+      {view.status && !view.result && <p className={styles.status}>{tidy(view.status)}</p>}
       {shownGlobals.length > 0 && (
         <ul className={styles.stats} aria-label="Game values">
           {shownGlobals.map(g => (
