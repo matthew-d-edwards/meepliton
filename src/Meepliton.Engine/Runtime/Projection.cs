@@ -82,6 +82,8 @@ internal static class Projection
         foreach (var a in legal) WriteAction(w, a);
         w.WriteEndArray();
 
+        PromptView.Write(w, model, state, viewer, legal, appearance, hiddenIds, budget, WriteInputs);
+
         w.WritePropertyName("mySubmission");
         if (!state.Submissions.TryGetValue(viewer, out var mine)) w.WriteNullValue();
         else WriteAction(w, new RunnableAction(mine.Type, model.ActionById[mine.Type].Label,

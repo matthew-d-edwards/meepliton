@@ -196,6 +196,12 @@ public static class GameEngine
             if (outcome.State is null) return Rejected(outcome.Rejection ?? "The action was rejected.", outcome.Trace);
 
             var bytes = StateJson.Write(game, outcome.State);
+            // Undo marks are the first thing to give way when the state grows too large: the oldest go first.
+            while (bytes.Length > limits.MaxStateBytes && outcome.State.Undo is { Marks.Count: > 0 } marks)
+            {
+                outcome.State.Undo = marks.Marks.Count > 1 ? new UndoLog(marks.Player, marks.Marks[1..]) : null;
+                bytes = StateJson.Write(game, outcome.State);
+            }
             if (bytes.Length > limits.MaxStateBytes)
                 return Rejected($"Rule limit exceeded: the game state would be larger than {limits.MaxStateBytes / 1024} KB.", outcome.Trace);
             return new ApplyResult(JsonDocument.Parse(bytes), null, outcome.State.IsOver, outcome.State.Winners ?? [], outcome.Trace);

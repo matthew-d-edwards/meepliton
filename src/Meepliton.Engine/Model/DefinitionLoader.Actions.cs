@@ -13,7 +13,7 @@ internal sealed partial class DefinitionLoader
         var seen = new HashSet<string>();
         foreach (var (el, path) in Items(root, "actions"))
         {
-            WarnUnknown(el, path, "id", "label", "params", "require", "effect", "stale");
+            WarnUnknown(el, path, "id", "label", "params", "require", "effect", "stale", "confirm", "undo");
             var id = Id(el, path, seen, forExpressions: false);
             var ps = LoadParams(el, path);
             var requires = LoadRequires(el, path);
@@ -22,11 +22,21 @@ internal sealed partial class DefinitionLoader
             if (el.TryGetProperty("effect", out var ef) && ef.ValueKind != JsonValueKind.Null) effect = LoadScript(ef, Join(path, "effect"));
             else _bag.Error(Join(path, "effect"), "'effect' is required.");
 
+            var (confirmAlways, confirmText) = LoadConfirm(el, path);
+            var noUndo = el.TryGetProperty("undo", out _) && !OptBool(el, "undo", path, true);
             if (id is not null && effect is not null)
                 actions.Add(new ActionDef(id, OptString(el, "label", path, id), ps, requires, effect,
-                    el.TryGetProperty("stale", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null));
+                    el.TryGetProperty("stale", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null, confirmAlways, confirmText, noUndo));
         }
         return actions;
+    }
+
+    /// <summary>An action's <c>confirm</c>: <c>true</c> (a standard question) or a text expression with the parameters bound (format reference, 20.5).</summary>
+    private (bool Always, CompiledExpr? Text) LoadConfirm(JsonElement el, string path)
+    {
+        if (!el.TryGetProperty("confirm", out var c) || c.ValueKind is JsonValueKind.Null or JsonValueKind.False) return (false, null);
+        if (c.ValueKind == JsonValueKind.True) return (true, null);
+        return (false, LoadExpr(c, Join(path, "confirm")));
     }
 
     private List<RequireDef> LoadRequires(JsonElement action, string path)

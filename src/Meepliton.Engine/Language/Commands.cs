@@ -96,13 +96,13 @@ internal static partial class Commands
                 }),
             new("goto", flow, "Replace the current phase with another once the running script finishes: the old phase's onExit runs, then the new phase's onEnter.",
                 [E("phase")],
-                (it, a) => it.State.PendingChange = new PhaseChange(PhaseChangeKind.Goto, PhaseArg(it, a[0], "goto"))),
+                (it, a) => it.RequestPhaseChange(new PhaseChange(PhaseChangeKind.Goto, PhaseArg(it, a[0], "goto")))),
             new("enter", flow, "Start another phase on top of the current one (a response window, an auction inside a turn); leave() returns to the current one.",
                 [E("phase")],
-                (it, a) => it.State.PendingChange = new PhaseChange(PhaseChangeKind.Enter, PhaseArg(it, a[0], "enter"))),
+                (it, a) => it.RequestPhaseChange(new PhaseChange(PhaseChangeKind.Enter, PhaseArg(it, a[0], "enter")))),
             new("leave", flow, "End the phase started with enter and resume the one beneath it (its onResume runs, not its onEnter).",
                 [],
-                (it, _) => it.State.PendingChange = new PhaseChange(PhaseChangeKind.Leave, null)),
+                (it, _) => it.RequestPhaseChange(new PhaseChange(PhaseChangeKind.Leave, null))),
             new("log", flow, "Add a line to the public game log (the last 50 are kept).", [E("text")],
                 (it, a) => it.State.AddLog(Values.Str(a[0]))),
             new("endGame", flow, "End the game. The winners are a list of players; an empty list is a draw.", [E("winners")],
@@ -116,11 +116,11 @@ internal static partial class Commands
                             throw new RuleException("endGame(): every winner must be a player.");
                         if (!winners.Contains(id)) winners.Add(id);
                     }
-                    it.State.Winners = winners;
-                    it.State.PendingChange = null;
+                    it.RequestEndGame(winners);
                 }),
             .. BoardCommands(),
             .. ClockCommands(),
+            .. PromptCommands(),
         ];
 
         All = all;

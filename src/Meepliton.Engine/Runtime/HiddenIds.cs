@@ -121,8 +121,17 @@ internal sealed class HiddenIds
     /// </summary>
     public static ActionRequest Unmask(GameModel model, GameState state, string player, ActionRequest request)
     {
-        if (!model.ActionById.TryGetValue(request.Type, out var action)) return request;
-        var picks = action.Params.Where(p => p.Kind is ParamKind.Pick or ParamKind.PickMany or ParamKind.Order).Select(p => p.Name).ToHashSet();
+        HashSet<string> picks;
+        if (request.Type == EvaluationCycle.AnswerAction)
+        {
+            // An answer that picks pieces (a "keep one of these" question) carries tokens like any other pick.
+            var open = state.Prompts.FirstOrDefault(p => p.Id == request.Params.GetValueOrDefault("prompt") as string && p.Player == player);
+            picks = open is not null && model.PromptById.TryGetValue(open.PromptId, out var def) && def.Input is { Kind: ParamKind.Pick or ParamKind.PickMany or ParamKind.Order }
+                ? [PromptDef.InputName] : [];
+        }
+        else if (model.ActionById.TryGetValue(request.Type, out var action))
+            picks = action.Params.Where(p => p.Kind is ParamKind.Pick or ParamKind.PickMany or ParamKind.Order).Select(p => p.Name).ToHashSet();
+        else return request;
         if (picks.Count == 0 || !request.Params.Keys.Any(picks.Contains)) return request;
 
         var hidden = new HiddenIds(model, state, player);

@@ -112,8 +112,10 @@ internal static class Simulator
                 // In a simultaneous phase the bots lock in a choice for each player who has not yet; replacing
                 // a choice is possible for real players but pointless for random bots.
                 var waiting = active.Where(id => !state.Submissions.ContainsKey(id)).ToList();
-                foreach (var id in waiting.Count > 0 ? waiting : active)
-                    foreach (var a in LegalActions.For(game, state, id, limits, problems))
+                // Players who have been asked something answer it, whether or not it is their turn. Bots never take a move back.
+                var askers = state.Prompts.Select(p => p.Player).Distinct().Where(id => !active.Contains(id));
+                foreach (var id in (waiting.Count > 0 ? waiting : active).Concat(askers))
+                    foreach (var a in LegalActions.For(game, state, id, limits, problems).Where(a => a.Type != EvaluationCycle.UndoAction))
                         candidates.Add((id, a));
                 foreach (var (message, isLimit) in problems)
                 {

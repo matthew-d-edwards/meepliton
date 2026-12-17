@@ -31,6 +31,7 @@ internal sealed partial class Binder
         CheckRules();
         CheckPieces();
         CheckTimerRules();
+        CheckPrompts();
         CheckCycles();
         CheckCountsPerPlayerCount();
     }
@@ -263,6 +264,8 @@ internal sealed partial class Binder
                 foreach (var s in seen) ctx.Scopes[0][s] = LocalKind.Parameter;
                 CheckExpr(r.When.Node, ctx);
             }
+            CheckConfirm(action, seen);
+            CheckHoldPlacement(action);
             var effectCtx = new RuleContext { Slot = action.Effect.Slot, AllowRandom = true, ActionParams = [.. seen] };
             foreach (var s in seen) effectCtx.Scopes[0][s] = LocalKind.Parameter;
             CheckScript(action.Effect, effectCtx);
@@ -458,6 +461,7 @@ internal sealed partial class Binder
         if (d.Fn == "create") CheckCreate(d, ctx);
         CheckPieceCommand(d, ctx);
         CheckClockCommand(d, ctx);
+        CheckPromptCommand(d, ctx);
         if (d.Fn is "goto" or "enter" && d.Args is [LiteralExpr { Value: string id }] && !_model.PhaseById.ContainsKey(id))
             _bag.Error(ctx.Slot, d, $"{d.Fn}(): there is no phase '{id}'.");
     }

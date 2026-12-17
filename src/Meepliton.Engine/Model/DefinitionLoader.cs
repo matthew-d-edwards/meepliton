@@ -52,7 +52,7 @@ internal sealed partial class DefinitionLoader
             _bag.Error("", "A game definition must be a JSON object.");
             return null;
         }
-        WarnUnknown(root, "", "schemaVersion", "meta", "options", "assets", "style", "components", "zones", "boards", "vars", "functions", "procedures", "setup", "phases", "rules", "actions", "view", "result", "table");
+        WarnUnknown(root, "", "schemaVersion", "meta", "options", "assets", "style", "components", "zones", "boards", "vars", "functions", "procedures", "setup", "phases", "rules", "actions", "view", "result", "table", "prompts");
 
         if (!root.TryGetProperty("schemaVersion", out var sv) || sv.ValueKind != JsonValueKind.Number || !sv.TryGetInt32(out var version) || version != 1)
             _bag.Error("schemaVersion", "schemaVersion must be 1.");
@@ -74,6 +74,7 @@ internal sealed partial class DefinitionLoader
         var phases = LoadPhases(root);
         var rules = LoadRules(root);
         var actions = LoadActions(root);
+        var prompts = LoadPrompts(root);
         var view = LoadView(root);
         var score = LoadScore(root);
         var table = LoadTable(root, zones, boards, vars);
@@ -120,6 +121,8 @@ internal sealed partial class DefinitionLoader
             TriggeredRules = rules.Where(r => !r.IsStanding && !r.IsCheck).GroupBy(r => r.On).ToDictionary(g => g.Key, g => (IReadOnlyList<RuleDef>)g.ToList()),
             PhaseById = ToLookup(phases, p => p.Id, "phases"),
             ActionById = ToLookup(actions, a => a.Id, "actions"),
+            Prompts = prompts,
+            PromptById = ToLookup(prompts, p => p.Id, "prompts"),
         };
     }
 
@@ -269,18 +272,20 @@ internal sealed partial class DefinitionLoader
             _bag.Error("meta", "'meta' is required.");
             return null;
         }
-        WarnUnknown(m, "meta", "name", "description", "minPlayers", "maxPlayers", "teams");
+        WarnUnknown(m, "meta", "name", "description", "minPlayers", "maxPlayers", "teams", "undo", "confirm");
         var name = ReqString(m, "name", "meta");
         var min = Int(m, "minPlayers", "meta", null);
         var max = Int(m, "maxPlayers", "meta", null);
         var teams = Choice(m, "teams", "meta", ["none", "seatParity"], "none");
+        var undo = Choice(m, "undo", "meta", ["none", "step", "turn"], "none");
+        var confirm = Choice(m, "confirm", "meta", ["none", "last"], "none");
         if (min is not null && max is not null && (min < 1 || max < min || max > MaxPlayersCap))
             _bag.Error("meta", $"Player counts must satisfy 1 <= minPlayers <= maxPlayers <= {MaxPlayersCap}.");
         if (teams == "seatParity" && max is not null && max % 2 != 0 && min is not null && min % 2 != 0 && min == max)
             _bag.Warning("meta.teams", "Seat-parity teams work best with an even number of players.");
         return name is null || min is null || max is null
             ? null
-            : new MetaDef(name, OptString(m, "description", "meta", ""), min.Value, max.Value, teams == "seatParity");
+            : new MetaDef(name, OptString(m, "description", "meta", ""), min.Value, max.Value, teams == "seatParity", undo, confirm);
     }
 
     private object? Scalar(JsonElement v, string path, bool allowBool)

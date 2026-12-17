@@ -12,7 +12,7 @@ internal static class DefinitionResolver
 {
     /// <summary>Sections whose elements have an <c>id</c>; expansions add to them, replace and remove from them.</summary>
     public static readonly string[] IdSections =
-        ["components", "zones", "boards", "vars", "functions", "procedures", "phases", "rules", "actions"];
+        ["components", "zones", "boards", "vars", "functions", "procedures", "phases", "rules", "actions", "prompts"];
 
     /// <summary>
     /// Merges the expansions onto the base, in order, and gives the result's options their chosen values. The result still

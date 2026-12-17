@@ -6,7 +6,9 @@ internal sealed record CompiledExpr(Expr Node, Slot Slot);
 /// <summary>A compiled rule script together with where it was written.</summary>
 internal sealed record CompiledScript(IReadOnlyList<Stmt> Statements, Slot Slot);
 
-internal sealed record MetaDef(string Name, string Description, int MinPlayers, int MaxPlayers, bool SeatParityTeams);
+/// <param name="Undo">"none", "step" or "turn" (format reference, 20.2).</param>
+/// <param name="Confirm">"none" or "last": ask before an action that would end the player's turn or the game (20.1).</param>
+internal sealed record MetaDef(string Name, string Description, int MinPlayers, int MaxPlayers, bool SeatParityTeams, string Undo = "none", string Confirm = "none");
 
 /// <param name="Abilities">Defaults for every piece of the type (items may replace them); see <see cref="PieceKind"/>.</param>
 /// <param name="Items">Kinds of piece within the type. Empty for a plain set.</param>
@@ -92,7 +94,8 @@ internal sealed record FunctionDef(string Id, IReadOnlyList<string> Params, Comp
 internal sealed record PhaseDef(
     string Id, string Label, CompiledExpr Active, bool Simultaneous, string? Prompt,
     CompiledScript? OnEnter, CompiledScript? OnExit, CompiledScript? OnResume, CompiledScript? AfterAll,
-    CompiledExpr? ResolveOrder, IReadOnlyList<string> Actions, CompiledExpr? TimeLimit = null, CompiledScript? OnTimeout = null);
+    CompiledExpr? ResolveOrder, IReadOnlyList<string> Actions, CompiledExpr? TimeLimit = null, CompiledScript? OnTimeout = null,
+    string? Confirm = null, EndTurnDef? EndTurn = null);
 
 internal sealed record ProcedureDef(string Id, IReadOnlyList<string> Params, CompiledScript Body);
 
@@ -108,7 +111,7 @@ internal sealed record ProcedureDef(string Id, IReadOnlyList<string> Params, Com
 /// <param name="Path">Where the rule is written in the definition, for example <c>rules[2]</c> or <c>components[0].items[1].rules[0]</c>.</param>
 internal sealed record RuleDef(
     string Id, string On, string? Var, string? Action, CompiledExpr? If, CompiledScript? Do, string? Deny = null, string? Timer = null,
-    string Path = "")
+    string Path = "", bool TurnEnd = false)
 {
     public const string Always = "always";
     public const string Check = "check";
@@ -151,7 +154,14 @@ internal sealed record RequireDef(CompiledExpr When, string Message);
 
 internal sealed record ActionDef(
     string Id, string Label, IReadOnlyList<ActionParamDef> Params, IReadOnlyList<RequireDef> Require, CompiledScript Effect,
-    string? Stale = null);
+    string? Stale = null, bool ConfirmAlways = false, CompiledExpr? ConfirmText = null, bool NoUndo = false)
+{
+    /// <summary>True when taking the action first asks the player to confirm (20.5).</summary>
+    public bool HasConfirm => ConfirmAlways || ConfirmText is not null;
+
+    /// <summary>True when the effect starts with <c>hold(...)</c>: the action asks its own question before it does anything.</summary>
+    public bool StartsWithHold => Effect.Statements.Count > 0 && Effect.Statements[0] is DoStmt { Fn: "hold" };
+}
 
 /// <summary>The look expressions: <c>card</c> ones have <c>card</c> bound, <c>link</c> ones have <c>link</c> bound.</summary>
 internal sealed record ViewDef(
@@ -232,6 +242,18 @@ internal sealed class GameModel
 
     /// <summary>True when some set or item has a count that depends on the number of players, so pieces are made per table.</summary>
     public bool HasCountExpressions { get; init; }
+
+    /// <summary>The questions the game can ask a player (format reference, 20.5).</summary>
+    public IReadOnlyList<PromptDef> Prompts { get; init; } = [];
+    public IReadOnlyDictionary<string, PromptDef> PromptById { get; init; } = new Dictionary<string, PromptDef>();
+
+    /// <summary>True when the game can ask players things: declared prompts, confirmations or a manual end of turn. Only then does a view carry <c>prompts</c>.</summary>
+    public bool UsesPrompts =>
+        Prompts.Count > 0 || Meta.Confirm != "none" || Actions.Any(a => a.HasConfirm || a.StartsWithHold)
+        || Phases.Any(p => p.Confirm is not null || p.EndTurn is { Manual: true });
+
+    /// <summary>True when some standing rule waits for the end of the turn (<c>settle: "turnEnd"</c>).</summary>
+    public bool HasTurnEndRules => StandingRules.Any(r => r.TurnEnd) || PieceRules.Any(r => r.TurnEnd);
 
     /// <summary>True when any piece type or item has rules or modifiers, so the order pieces entered their places matters.</summary>
     public bool HasLivePieces { get; init; }
