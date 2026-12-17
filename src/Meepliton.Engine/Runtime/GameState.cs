@@ -64,6 +64,18 @@ internal sealed class GameState
     /// <summary>Per-piece state and visibility, only for pieces that differ from the defaults.</summary>
     public Dictionary<string, PieceInfo> Pieces { get; init; } = [];
 
+    /// <summary>
+    /// True when the order pieces entered their places is kept (the game has piece rules or modifiers, format reference 15.2).
+    /// Games without them never fill <see cref="Entered"/>, so their state is unchanged.
+    /// </summary>
+    public bool TracksEntry { get; init; }
+
+    /// <summary>When each piece last changed place: a rising number. Pieces that never moved are absent (they come first).</summary>
+    public Dictionary<string, long> Entered { get; init; } = [];
+
+    /// <summary>The last number given out in <see cref="Entered"/>.</summary>
+    public long EnterSeq { get; set; }
+
     /// <summary>Where each component currently is (zone key).</summary>
     public required Dictionary<string, string> Location { get; init; }
 
@@ -82,6 +94,13 @@ internal sealed class GameState
     public PhaseChange? PendingChange { get; set; }
 
     public bool IsOver => Winners is not null;
+
+    /// <summary>A state with nothing in it, for evaluating expressions that may not look at the game (counts of pieces).</summary>
+    public static GameState Scratch() => new()
+    {
+        Players = [], PlayerById = [], Zones = [], Components = new Dictionary<string, ComponentDef>(), ComponentList = [],
+        Location = [], Globals = [], PlayerVars = [],
+    };
 
     public static string ZoneKey(string zoneId, string? playerId) => playerId is null ? zoneId : zoneId + "|" + playerId;
 
@@ -167,6 +186,7 @@ internal sealed class GameState
         if (fromKey != toKey)
         {
             ClearVisibility(component);
+            if (TracksEntry) Entered[component] = ++EnterSeq;
             Events.Enqueue(new Moved(component, fromKey, toKey));
         }
         Zone(fromKey).Remove(component);
@@ -176,12 +196,15 @@ internal sealed class GameState
         Location[component] = toKey;
     }
 
-    /// <summary>Makes <paramref name="count"/> new pieces of a declared type on top of a place. Each one is a <c>Moved</c> from nowhere.</summary>
-    public void Create(ComponentSetDef type, string toKey, int count)
+    /// <summary>
+    /// Makes <paramref name="count"/> new pieces of a declared type (or of one of its items) on top of a place. Each one is
+    /// a <c>Moved</c> from nowhere.
+    /// </summary>
+    public void Create(ComponentSetDef type, ItemDef? item, string toKey, int count)
     {
         if (IsOnKey(toKey)) CheckNesting(null, toKey);
         var made = new List<ComponentDef>(count);
-        for (var i = 0; i < count; i++) made.Add(ComponentLayout.Spawn(type, $"{type.Id}#{++Spawned}", toKey));
+        for (var i = 0; i < count; i++) made.Add(ComponentLayout.Spawn(type, item, $"{type.Id}#{++Spawned}", toKey));
         Components = Components.Concat(made.Select(c => KeyValuePair.Create(c.Id, c))).ToDictionary(kv => kv.Key, kv => kv.Value);
         ComponentList = [.. ComponentList, .. made];
         var place = Zone(toKey);
@@ -189,6 +212,7 @@ internal sealed class GameState
         {
             place.Add(c.Id);
             Location[c.Id] = toKey;
+            if (TracksEntry) Entered[c.Id] = ++EnterSeq;
             Events.Enqueue(new Moved(c.Id, null, toKey));
         }
     }
@@ -212,6 +236,7 @@ internal sealed class GameState
             Location.Remove(id);
             Zones.Remove(OnKey(id));
             Pieces.Remove(id);
+            Entered.Remove(id);
             if (!id.Contains('#')) Removed.Add(id);
         }
         Components = Components.Where(kv => !gone.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
@@ -295,6 +320,9 @@ internal sealed class GameState
         Spawned = Spawned,
         Removed = [.. Removed],
         Pieces = Pieces.ToDictionary(kv => kv.Key, kv => kv.Value.Clone()),
+        TracksEntry = TracksEntry,
+        Entered = new Dictionary<string, long>(Entered),
+        EnterSeq = EnterSeq,
         Phase = Phase,
         Stack = [.. Stack],
         Current = Current,

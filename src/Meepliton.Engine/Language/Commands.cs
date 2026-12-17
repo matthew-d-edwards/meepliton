@@ -66,20 +66,27 @@ internal static class Commands
                 [E("type"), E("place"), new ParamSpec("n", Optional: true)],
                 (it, a) =>
                 {
-                    var type = a[0] is string id ? it.Model.ComponentSets.FirstOrDefault(s => s.Id == id) : null;
-                    if (type is null) throw new RuleException($"create(): there is no piece type '{Values.Str(a[0])}'.");
+                    var found = a[0] is string spec ? it.Model.FindPieceType(spec) : null;
+                    if (found is not { } made) throw new RuleException($"create(): there is no piece type '{Values.Str(a[0])}'.");
+                    var (type, item) = made;
                     if (type.PerPlayer || type.Product.Count > 0)
                         throw new RuleException($"create(): '{type.Id}' cannot be made during play; use a piece type with no product and no perPlayer.");
+                    if (item is null && type.ItemList.Count > 0)
+                        throw new RuleException($"create(): '{type.Id}' has items; say which one, for example \"{type.Id}/{type.ItemList[0].Id}\".");
                     var place = Zone(it, a[1], "create").Key;
                     var n = a.Length > 2 ? a[2] as long? ?? throw new RuleException("create() needs a number of pieces.") : 1;
                     if (n < 0) throw new RuleException("create() cannot make a negative number of pieces.");
                     if (it.State.Components.Count + n > it.Limits.MaxComponents)
                         throw new RuleException($"Rule limit exceeded: a game can hold at most {it.Limits.MaxComponents:N0} pieces.");
                     it.Charge((int)n);
-                    it.State.Create(type, place, (int)n);
+                    it.State.Create(type, item, place, (int)n);
                 }),
             new("destroy", components, "Remove a piece, and everything stacked on it, from the game. No moved event is fired.", [E("piece")],
                 (it, a) => it.State.Destroy(Component(it, a[0], "destroy"))),
+            new("run", components, "Runs a script ability of a piece (self is the piece). Extra values are passed in as 'args'. A piece without that ability does nothing.",
+                [E("piece"), E("ability"), new ParamSpec("args", Optional: true, Variadic: true)],
+                (it, a) => it.RunAbility(a[0] as string ?? throw new RuleException($"run() needs a piece, not {Values.TypeName(a[0])}."),
+                    a[1] as string ?? throw new RuleException("run() needs the ability's name in quotes."), [.. a.Skip(2)])),
             new("shuffle", components, "Shuffle a zone using the game's seeded random generator.", [E("zone")],
                 (it, a) =>
                 {

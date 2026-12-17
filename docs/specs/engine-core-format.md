@@ -1311,6 +1311,46 @@ These close points the sections above left open. Each is covered by a test.
 - `partLabel` and `partImage` are the only expressions allowed to be a lambda outside a call; `card` is bound inside them as well. A face has at most 100 parts. `partImage` gives an asset name like `image` does; `partLabel` defaults to the value as text.
 - Races needed nothing new: with `active: "all"` in a `turns` phase the second of two competing actions is rejected by its own `require` (tested with `SymbolRace`).
 
+**Naming, list helpers and races (author requests)**
+
+- A game with no pieces, or only per-player sets, is fine: the validator no longer warns "The game has no components".
+- An id (zone, board, variable, procedure, parameter, function) may share its name with a built-in *function*, because functions are only used with brackets: `count` can be a variable and `count(list)` still calls the built-in. Names of built-in values (`me`, `current`, ...) and built-in commands (`move`, `log`, ...) are still refused, as is a clash between two things the designer wrote. When the designer's own *function* has a built-in's name, theirs wins everywhere in that game and the validator warns at the function's `id`; this means a built-in added later can never change an existing game. Locals that share a built-in function's name no longer draw the "hides" warning.
+- `flatten(lists)` joins a list of lists (or zones) into one list. `allOn(piece)` lists what lies on a piece at every depth, each piece followed by what it carries. `groups(spaces, s => test)` keeps the spaces that pass the test and splits them into connected groups (links in either direction join; spaces must be on one board); groups are ordered by their first space and list their spaces in the order given.
+- A pick that lost a race is reported with the action's `stale` text, or "Too late — that is no longer available." when several players may act in a `turns` phase; otherwise it is "not a valid choice" (tested).
+- Every expression slot already accepts rule text, a parsed tree, or a plain number; part lambdas (`partLabel`, `partImage`) accept text or a `lambda` tree. The same holds for the slots 15.2 adds (see below).
+- `tools/gamecheck` takes `--log` to print the last game's log even when all games finished.
+
+**Rules on pieces (15.2)**
+
+- A component set may carry `abilities` (name to script or expression), `rules` and `modifiers`, and may list `items`: kinds of piece inside the type, each with `id`, `count` (default: the set's own `count`), `props`, and its own `abilities`, `rules` and `modifiers`. Pieces made from an item have the set's properties, the item's laid over them, and a fixed property `item` holding the item id (you may not define `item` yourself). Product combinations multiply with items. A set with `count: 0` and items makes pieces only through `create`.
+- Abilities and modifiers of an item replace those of the set with the same name; rules add up (the set's first, then the item's). Piece rules may omit `id` (they are named `<set>.<item>.rule<n>`); ids of piece rules must be unique among piece rules.
+- An ability written as text is a script when it parses as one (empty text is an empty script) and an expression otherwise. A parsed tree is a script when it is an array and an expression otherwise (an object, or a plain number or true/false). Modifiers are lambdas, as text or as a `lambda` tree. The normalized form keeps abilities as trees, so it loads again to the same thing.
+- `run(piece, "name", args...)` runs a script ability and `ask(piece, "name", args...)` reads an expression ability. `self` is the piece and `args` the extra values. Abilities see none of the caller's local names (like procedures), count as nested calls, and may not use `random` when they are expressions. A piece without the ability does nothing (`ask` gives nothing); using the wrong one of `run` and `ask` is a rule error. A literal name that no type or item declares is a validation error for `run` and `ask`, and a warning for `modified`.
+- `modified("name", value, subject?)` passes the value through the modifier of that name on every live piece, in entry order; `self` and `subject` are bound in the modifier. `holderPlayer(piece)` is the player whose place the piece is in, looking through whatever it is stacked on.
+- A piece is live when the zone or board it is in has `"live": true`; a piece on another piece is live where the outermost piece is. Piece rules run after the definition's rules for the same event, in the order the pieces entered their places (ties in definition order); a rule whose piece was destroyed or left play earlier in the same event is skipped. `check` and `always` rules on pieces work the same way.
+- State keeps the order pieces entered places as `entered` (piece id to a rising number), only in games where some type or item has rules or modifiers, only when non-empty, and only changed when a piece changes place. Pieces that never moved come first, in definition order.
+- `create("set/item", place)` makes a piece of an item; naming just the set is an error when the set has items. The state's `supply.created` entries gain `item` when there is one.
+- A `function` or an action parameter may share a built-in command's name (a function or parameter only appears in expressions); variables, zones, boards and procedures may not.
+- Function bodies, derived variables and procedures cannot see action parameters, so a function parameter that shares an action parameter's name no longer draws the "hides" warning.
+
+**Standing rules and pending phase changes (trap)**
+
+- Standing rules are evaluated (step 4) before a pending `goto`, `enter` or `leave` is applied (step 5). A rule that ends a round with `goto("next")` therefore does not stop other standing rules from seeing the state that is still in the old phase, and a standing rule that is true in the old phase keeps firing until it makes its own condition false. Recommended pattern: have the standing rule's `if` include the phase (`phase == "play" and ...`) and have its `do` change something that makes the condition false (or move on with `goto`, which is applied once the standing rules are quiet), so that it fires once and the phase change then takes over.
+
+**How spaces look, and merging into generated boards**
+
+- A space may carry `color` (a palette name or `#rgb` / `#rrggbb`) and `image` (an asset name listed in `assets`). A board may carry `"view": { "space": { "color", "image", "label" } }`: expressions with `space` bound, evaluated per viewer when the board is projected. An expression that gives nothing usable (null, or a colour or asset that does not exist) leaves the space's own value in place; `label` replaces the space's label when it gives a value. `SpaceView` carries `color` and `image` (asset id), both null when unset.
+- A hand-written `spaces` entry whose id matches a generated space merges into it: whatever the entry states (label, x, y, w, h, outline, color, image) replaces the generated value, and its `props` are added over the generated ones (so `row` and `col` stay). The same holds for `links` by id (from, to, kind, label, oneWay, place, props). A link written without an id whose `from-to` equals a generated link's id also merges. Two hand-written entries with one id remain an error. Merging an entry's `when` waits for the variants work (16.2).
+
+**Counts that depend on the table**
+
+- A set's `count` (and an item's) may be an expression instead of a number. Only `playerCount` and the built-in functions may be used in it: no variables, zones, boards or the designer's own functions. It is worked out once, when the table is created, for shared and per-player sets alike, and must give a whole number from 0 to 2,000. The validator works it out for every player count the game allows and reports a count that fails or makes more than 2,000 pieces in all. `option.*` joins the names allowed here with the options work (15.4).
+- An item without its own `count` uses its set's (number or expression). The normalized definition keeps an expression count as an expression, so a stored table builds the same pieces again.
+
+**Speed (no change in behaviour)**
+
+- Names and calls are resolved once per node and remembered; a lambda called over a list reuses one scope; `ray` only remembers visited spaces on boards where links of that kind can run in a circle; `count`, `isEmpty`, `first`, `last`, `top` and `bottom` read a zone without copying it. Every result, state and step count is unchanged (a 200-game Reversi run takes about half the time).
+
 ## 18. Table layout (how a game arranges itself on screen)
 
 Playtests of the heavier games showed that a table with a map, two markets, several piles

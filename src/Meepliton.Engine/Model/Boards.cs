@@ -2,9 +2,17 @@ namespace Meepliton.Engine;
 
 /// <summary>A space on a board: a place with an id, drawing hints and properties.</summary>
 /// <param name="X">Centre, as a percentage of the board box. Position, size and outline only affect drawing.</param>
+/// <param name="Color">A palette colour or #hex the space is filled with, or null.</param>
+/// <param name="Image">The name of an asset drawn on the space, or null.</param>
 internal sealed record SpaceDef(
     string Id, string Label, double X, double Y, double W, double H, string Outline,
-    IReadOnlyDictionary<string, object?> Props);
+    IReadOnlyDictionary<string, object?> Props, string? Color = null, string? Image = null);
+
+/// <summary>The <c>view.space</c> expressions of a board; <c>space</c> is bound in each. They override the space's own look.</summary>
+internal sealed record SpaceLook(CompiledExpr? Color, CompiledExpr? Image, CompiledExpr? Label)
+{
+    public IEnumerable<CompiledExpr> Expressions => new[] { Color, Image, Label }.OfType<CompiledExpr>();
+}
 
 /// <summary>A link between two spaces. It is a place too when the board or the link says so.</summary>
 internal sealed record LinkDef(
@@ -29,12 +37,17 @@ internal sealed class BoardDef
     private readonly Dictionary<string, List<Step>> _out = [];
     private readonly Dictionary<string, List<LinkDef>> _incident = [];
     private readonly Dictionary<(long Row, long Col), SpaceDef> _cells = [];
+    private readonly Dictionary<string, Dictionary<string, string>> _next = [];
+    private readonly Dictionary<string, ZoneRef> _refs = [];
+    private readonly HashSet<string> _circular = [];
 
     public BoardDef(
         string id, string label, double aspect, bool drawLinks, bool linkPlaces, GeneratorDef? generator,
         IReadOnlyList<SpaceDef> handSpaces, IReadOnlyList<LinkDef> handLinks,
-        IReadOnlyList<SpaceDef> spaces, IReadOnlyList<LinkDef> links)
+        IReadOnlyList<SpaceDef> spaces, IReadOnlyList<LinkDef> links, bool live = false, SpaceLook? look = null)
     {
+        Live = live;
+        Look = look;
         Id = id;
         Label = label;
         Aspect = aspect;
@@ -49,6 +62,7 @@ internal sealed class BoardDef
         LinkById = links.ToDictionary(l => l.Id);
         foreach (var s in spaces)
         {
+            _refs[s.Id] = new ZoneRef(SpaceKey(id, s.Id));
             _out[s.Id] = [];
             _incident[s.Id] = [];
             if (s.Props.TryGetValue("row", out var r) && r is long row && s.Props.TryGetValue("col", out var c) && c is long col)
@@ -61,6 +75,14 @@ internal sealed class BoardDef
             _incident[l.From].Add(l);
             if (l.To != l.From) _incident[l.To].Add(l);
         }
+        foreach (var (space, steps) in _out)
+        {
+            var byKind = new Dictionary<string, string>();
+            foreach (var step in steps) byKind.TryAdd(step.Link.Kind, step.To);
+            _next[space] = byKind;
+        }
+        foreach (var kind in _next.Values.SelectMany(k => k.Keys).Distinct())
+            if (FollowsInCircle(kind)) _circular.Add(kind);
     }
 
     public string Id { get; }
@@ -68,6 +90,12 @@ internal sealed class BoardDef
     public double Aspect { get; }
     public bool DrawLinks { get; }
     public bool LinkPlaces { get; }
+
+    /// <summary>True when pieces on this board are in play: their rules and modifiers count (format reference, 15.2).</summary>
+    public bool Live { get; }
+
+    /// <summary>The expressions that decide how spaces look, or null.</summary>
+    public SpaceLook? Look { get; }
     public GeneratorDef? Generator { get; }
 
     /// <summary>The spaces and links written out in the definition (what the normalized form keeps).</summary>
@@ -83,7 +111,39 @@ internal sealed class BoardDef
     public static string SpaceKey(string board, string space) => board + "@" + space;
     public static string LinkKey(string board, string link) => board + "@~" + link;
 
-    public string KeyOf(SpaceDef s) => SpaceKey(Id, s.Id);
+    public string KeyOf(SpaceDef s) => _refs[s.Id].Key;
+
+    /// <summary>The place value of a space (one shared instance per space, so asking for it never allocates).</summary>
+    public ZoneRef RefOf(SpaceDef s) => _refs[s.Id];
+
+    /// <summary>True when following links of this kind from some space can lead back to a space already passed.</summary>
+    public bool IsCircular(string kind) => _circular.Contains(kind);
+
+    private bool FollowsInCircle(string kind)
+    {
+        var state = new Dictionary<string, int>(); // 1 = on the way, 2 = known to end
+        foreach (var start in _next.Keys)
+        {
+            var path = new List<string>();
+            for (var at = start; at is not null;)
+            {
+                if (state.TryGetValue(at, out var known))
+                {
+                    if (known == 1) return true;
+                    break;
+                }
+                state[at] = 1;
+                path.Add(at);
+                at = _next[at].GetValueOrDefault(kind);
+            }
+            foreach (var p in path) state[p] = 2;
+        }
+        return false;
+    }
+
+    /// <summary>The space reached by the first link of this kind leaving a space, or null.</summary>
+    public SpaceDef? Next(string space, string kind) =>
+        _next[space].TryGetValue(kind, out var to) ? SpaceById[to] : null;
     public string KeyOf(LinkDef l) => LinkKey(Id, l.Id);
 
     public bool IsPlace(LinkDef l) => LinkPlaces || l.Place;

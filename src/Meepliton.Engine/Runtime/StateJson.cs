@@ -21,10 +21,28 @@ internal static class StateJson
 
         var list = model.Components;
         var byId = model.ComponentById;
-        var owned = ComponentLayout.PerPlayer(model.ComponentSets, playersInSeatOrder, model.Components.Count + 1);
+        Func<ComponentSetDef, ItemDef?, int>? countOf = null;
+        List<ComponentDef> owned;
+        if (model.HasCountExpressions)
+        {
+            // How many pieces there are depends on the number of players: decide it now, for this table.
+            var resolver = new CountResolver(model, playersInSeatOrder.Count, EngineLimits.Default);
+            countOf = resolver.Of;
+            try
+            {
+                list = ComponentLayout.Shared(model.ComponentSets, countOf);
+                byId = list.ToDictionary(c => c.Id);
+                owned = ComponentLayout.PerPlayer(model.ComponentSets, playersInSeatOrder, list.Count + 1, countOf);
+            }
+            catch (RuleException e)
+            {
+                throw new ArgumentException(e.Message);
+            }
+        }
+        else owned = ComponentLayout.PerPlayer(model.ComponentSets, playersInSeatOrder, list.Count + 1);
         if (owned.Count > 0)
         {
-            list = [.. model.Components, .. owned];
+            list = [.. list, .. owned];
             byId = list.ToDictionary(c => c.Id);
         }
 
@@ -41,6 +59,7 @@ internal static class StateJson
             Teams = playersInSeatOrder.ToDictionary(p => p.Id, p => model.Meta.SeatParityTeams ? (long?)(p.Seat % 2) : null),
             PlayerVars = playerVars,
             Seed = seed,
+            TracksEntry = model.HasLivePieces,
         };
     }
 
@@ -163,6 +182,14 @@ internal static class StateJson
             }
             w.WriteEndObject();
 
+            if (s.Entered.Count > 0)
+            {
+                w.WriteStartObject("entered");
+                foreach (var c in s.ComponentList)
+                    if (s.Entered.TryGetValue(c.Id, out var seq)) w.WriteNumber(c.Id, seq);
+                w.WriteEndObject();
+            }
+
             if (s.Spawned > 0 || s.Removed.Count > 0)
             {
                 w.WriteStartObject("supply");
@@ -173,6 +200,7 @@ internal static class StateJson
                     w.WriteStartObject();
                     w.WriteString("id", c.Id);
                     w.WriteString("type", c.Set);
+                    if (c.Item is not null) w.WriteString("item", c.Item);
                     w.WriteEndObject();
                 }
                 w.WriteEndArray();
@@ -309,6 +337,14 @@ internal static class StateJson
                     info.Hidden = entry.Value.TryGetProperty("hidden", out var hv) && hv.ValueKind == JsonValueKind.True;
                 }
 
+            if (root.TryGetProperty("entered", out var entered) && entered.ValueKind == JsonValueKind.Object)
+                foreach (var entry in entered.EnumerateObject())
+                {
+                    if (!state.Components.ContainsKey(entry.Name)) throw new ArgumentException($"Unknown component '{entry.Name}'.");
+                    state.Entered[entry.Name] = entry.Value.GetInt64();
+                    state.EnterSeq = Math.Max(state.EnterSeq, entry.Value.GetInt64());
+                }
+
             if (root.TryGetProperty("order", out var order))
                 state.Order = order.EnumerateArray().Select(x => x.GetString()!).ToList();
             if (state.Order.Any(id => !state.PlayerById.ContainsKey(id))) throw new ArgumentException("Unknown player in the turn order.");
@@ -349,7 +385,10 @@ internal static class StateJson
         {
             var type = model.ComponentSets.FirstOrDefault(s => s.Id == Prop(entry, "type").GetString())
                 ?? throw new ArgumentException("A created piece has an unknown type.");
-            made.Add(ComponentLayout.Spawn(type, Prop(entry, "id").GetString()!, ""));
+            var item = entry.TryGetProperty("item", out var itemId) && itemId.ValueKind == JsonValueKind.String
+                ? type.ItemList.FirstOrDefault(i => i.Id == itemId.GetString()) ?? throw new ArgumentException("A created piece has an unknown item.")
+                : null;
+            made.Add(ComponentLayout.Spawn(type, item, Prop(entry, "id").GetString()!, ""));
         }
         var gone = removed.ToHashSet();
         if (gone.Any(id => !state.Components.ContainsKey(id))) throw new ArgumentException("Unknown component in the destroyed list.");

@@ -57,7 +57,7 @@ internal sealed partial class DefinitionLoader
         var seen = new HashSet<string>();
         foreach (var (el, path) in Items(root, "boards"))
         {
-            WarnUnknown(el, path, "id", "label", "aspect", "drawLinks", "linkPlaces", "generate", "spaces", "links");
+            WarnUnknown(el, path, "id", "label", "aspect", "drawLinks", "linkPlaces", "generate", "spaces", "links", "live", "view");
             var id = Id(el, path, seen);
             var generator = LoadGenerator(el, path);
             var spaces = new List<SpaceDef>();
@@ -72,6 +72,7 @@ internal sealed partial class DefinitionLoader
             }
             aspect = Double(el, "aspect", path, aspect, 0.01, 100) ?? aspect;
 
+            var look = LoadSpaceLook(el, path);
             var handSpaces = LoadSpaces(el, path, spaces);
             var handLinks = LoadLinks(el, path, spaces, links);
             if (spaces.Count > _limits.MaxSpacesPerBoard)
@@ -81,7 +82,7 @@ internal sealed partial class DefinitionLoader
 
             if (id is not null && !_bag.HasErrors)
                 boards.Add(new BoardDef(id, OptString(el, "label", path, id), aspect, OptBool(el, "drawLinks", path, false),
-                    OptBool(el, "linkPlaces", path, false), generator, handSpaces, handLinks, spaces, links));
+                    OptBool(el, "linkPlaces", path, false), generator, handSpaces, handLinks, spaces, links, OptBool(el, "live", path, false), look));
         }
         return boards;
     }
@@ -123,69 +124,144 @@ internal sealed partial class DefinitionLoader
         return _bag.HasErrors ? null : def;
     }
 
+    /// <summary>The <c>view.space</c> expressions of a board (<c>color</c>, <c>image</c>, <c>label</c>), each with <c>space</c> bound.</summary>
+    private SpaceLook? LoadSpaceLook(JsonElement board, string path)
+    {
+        if (!board.TryGetProperty("view", out var v) || v.ValueKind == JsonValueKind.Null) return null;
+        var vpath = Join(path, "view");
+        if (v.ValueKind != JsonValueKind.Object)
+        {
+            _bag.Error(vpath, "'view' must be an object like { \"space\": { \"color\": \"...\" } }.");
+            return null;
+        }
+        WarnUnknown(v, vpath, "space");
+        if (!v.TryGetProperty("space", out var sp) || sp.ValueKind != JsonValueKind.Object) return null;
+        var spath = Join(vpath, "space");
+        WarnUnknown(sp, spath, "color", "image", "label");
+        var look = new SpaceLook(
+            LoadExprProp(sp, "color", spath, required: false), LoadExprProp(sp, "image", spath, required: false),
+            LoadExprProp(sp, "label", spath, required: false));
+        return look.Expressions.Any() ? look : null;
+    }
+
+    /// <summary>A colour: a palette name or #rgb / #rrggbb. Null when absent; an error (and null) when it is neither.</summary>
+    private string? OptColor(JsonElement el, string path)
+    {
+        if (!el.TryGetProperty("color", out var v) || v.ValueKind == JsonValueKind.Null) return null;
+        var text = v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
+        if (CardAppearance.IsColor(text)) return text;
+        _bag.Error(Join(path, "color"), "A colour is a palette name (red, dark, blue, green, gold, plain, gray) or written #rgb or #rrggbb.");
+        return null;
+    }
+
+    /// <summary>An asset name that must be listed in 'assets'. Null when absent.</summary>
+    private string? OptAsset(JsonElement el, string path)
+    {
+        if (!el.TryGetProperty("image", out var v) || v.ValueKind == JsonValueKind.Null) return null;
+        var name = v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
+        if (_assetNames.Contains(name)) return name;
+        _bag.Error(Join(path, "image"), v.ValueKind == JsonValueKind.String ? $"There is no asset named '{name}' in 'assets'." : "'image' must be an asset name.");
+        return null;
+    }
+
+    /// <summary>
+    /// Hand-written spaces. One whose id matches a generated space merges into it: whatever the entry states replaces the
+    /// generated value, props are added over the generated ones. Two hand-written entries with one id are an error.
+    /// </summary>
     private List<SpaceDef> LoadSpaces(JsonElement board, string path, List<SpaceDef> all)
     {
         var hand = new List<SpaceDef>();
-        var ids = all.Select(s => s.Id).ToHashSet();
+        var handIds = new HashSet<string>();
+        var index = all.Select((s, i) => (s.Id, i)).ToDictionary(x => x.Id, x => x.i);
         foreach (var (el, spath) in Items(board, path, "spaces"))
         {
-            WarnUnknown(el, spath, "id", "label", "x", "y", "w", "h", "outline", "props");
+            WarnUnknown(el, spath, "id", "label", "x", "y", "w", "h", "outline", "props", "color", "image");
             var id = ReqString(el, "id", spath);
             if (id is not null && !PlaceIdPattern().IsMatch(id))
             {
                 _bag.Error(Join(spath, "id"), $"'{id}' is not a valid space id: use letters, digits, '_', '-', ',' and '.'.");
                 id = null;
             }
-            if (id is not null && !ids.Add(id))
+            if (id is not null && !handIds.Add(id))
             {
                 _bag.Error(Join(spath, "id"), $"Duplicate space id '{id}'.");
                 id = null;
             }
-            var x = Double(el, "x", spath, 50, 0, 100) ?? 50;
-            var y = Double(el, "y", spath, 50, 0, 100) ?? 50;
-            var w = Double(el, "w", spath, 6, 0.1, 100) ?? 6;
-            var h = Double(el, "h", spath, 6, 0.1, 100) ?? 6;
-            var outline = Choice(el, "outline", spath, Outlines, "rect");
+            var existing = id is not null && index.TryGetValue(id, out var at) ? all[at] : null;
+            var x = Double(el, "x", spath, existing?.X ?? 50, 0, 100) ?? 50;
+            var y = Double(el, "y", spath, existing?.Y ?? 50, 0, 100) ?? 50;
+            var w = Double(el, "w", spath, existing?.W ?? 6, 0.1, 100) ?? 6;
+            var h = Double(el, "h", spath, existing?.H ?? 6, 0.1, 100) ?? 6;
+            var outline = Choice(el, "outline", spath, Outlines, existing?.Outline ?? "rect");
             var props = LoadProps(el, spath);
             if (id is null) continue;
-            var space = new SpaceDef(id, OptString(el, "label", spath, id), x, y, w, h, outline, props);
+            if (existing is not null)
+            {
+                var merged = new Dictionary<string, object?>(existing.Props);
+                foreach (var (key, value) in props) merged[key] = value;
+                props = merged;
+            }
+            var space = new SpaceDef(id, OptString(el, "label", spath, existing?.Label ?? id), x, y, w, h, outline, props,
+                OptColor(el, spath) ?? existing?.Color, OptAsset(el, spath) ?? existing?.Image);
             hand.Add(space);
-            all.Add(space);
+            if (existing is not null) all[index[id]] = space;
+            else
+            {
+                index[id] = all.Count;
+                all.Add(space);
+            }
         }
         return hand;
     }
 
+    /// <summary>Hand-written links. One whose id matches a generated link merges into it like a space does.</summary>
     private List<LinkDef> LoadLinks(JsonElement board, string path, List<SpaceDef> spaces, List<LinkDef> all)
     {
         var hand = new List<LinkDef>();
         var spaceIds = spaces.Select(s => s.Id).ToHashSet();
-        var ids = all.Select(l => l.Id).ToHashSet();
+        var handIds = new HashSet<string>();
+        var index = all.Select((l, i) => (l.Id, i)).ToDictionary(x => x.Id, x => x.i);
         foreach (var (el, lpath) in Items(board, path, "links"))
         {
             WarnUnknown(el, lpath, "id", "from", "to", "kind", "label", "oneWay", "place", "props");
-            var from = ReqString(el, "from", lpath);
-            var to = ReqString(el, "to", lpath);
+            var explicitId = el.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.String ? idEl.GetString() : null;
+            var existing = explicitId is not null && index.TryGetValue(explicitId, out var found) ? all[found] : null;
+            var from = existing is not null && !el.TryGetProperty("from", out _) ? existing.From : ReqString(el, "from", lpath);
+            var to = existing is not null && !el.TryGetProperty("to", out _) ? existing.To : ReqString(el, "to", lpath);
             if (from is not null && !spaceIds.Contains(from)) { _bag.Error(Join(lpath, "from"), $"Unknown space '{from}'."); from = null; }
             if (to is not null && !spaceIds.Contains(to)) { _bag.Error(Join(lpath, "to"), $"Unknown space '{to}'."); to = null; }
             var id = OptString(el, "id", lpath, from is null || to is null ? "" : from + "-" + to);
+            existing ??= id.Length > 0 && index.TryGetValue(id, out var byDefault) && !handIds.Contains(id) ? all[byDefault] : null;
             if (id.Length > 0 && !PlaceIdPattern().IsMatch(id))
             {
                 _bag.Error(Join(lpath, "id"), $"'{id}' is not a valid link id: use letters, digits, '_', '-', ',' and '.'.");
                 id = "";
             }
-            else if (id.Length > 0 && !ids.Add(id))
+            else if (id.Length > 0 && !handIds.Add(id))
             {
                 _bag.Error(Join(lpath, "id"), $"Duplicate link id '{id}'; give links between the same two spaces an explicit id.");
                 id = "";
             }
-            var kind = OptString(el, "kind", lpath, "link");
+            var kind = OptString(el, "kind", lpath, existing?.Kind ?? "link");
             if (kind.Length == 0) _bag.Error(Join(lpath, "kind"), "'kind' cannot be empty.");
-            var label = el.TryGetProperty("label", out var lb) && lb.ValueKind == JsonValueKind.String ? lb.GetString() : null;
+            var label = el.TryGetProperty("label", out var lb) && lb.ValueKind == JsonValueKind.String ? lb.GetString() : existing?.Label;
             var props = LoadProps(el, lpath);
             if (from is null || to is null || id.Length == 0) continue;
-            var link = new LinkDef(id, from, to, kind, label, OptBool(el, "oneWay", lpath, false), OptBool(el, "place", lpath, false), props);
+            if (existing is not null)
+            {
+                var merged = new Dictionary<string, object?>(existing.Props);
+                foreach (var (key, value) in props) merged[key] = value;
+                props = merged;
+            }
+            var link = new LinkDef(id, from, to, kind, label, OptBool(el, "oneWay", lpath, existing?.OneWay ?? false),
+                OptBool(el, "place", lpath, existing?.Place ?? false), props);
             hand.Add(link);
-            all.Add(link);
+            if (existing is not null) all[index[id]] = link;
+            else
+            {
+                index[id] = all.Count;
+                all.Add(link);
+            }
         }
         return hand;
     }

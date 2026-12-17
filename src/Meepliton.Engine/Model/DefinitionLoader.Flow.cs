@@ -124,7 +124,7 @@ internal sealed partial class DefinitionLoader
             if (el.TryGetProperty("deny", out _)) _bag.Error(Join(path, "deny"), "'deny' belongs to 'check' rules.");
             if (on == RuleDef.Always && cond is null) _bag.Error(Join(path, "if"), "A standing rule needs an 'if'; without one it would fire forever.");
         }
-        return id is not null && (doScript is not null || on == RuleDef.Check) ? new RuleDef(id, on, variable, action, cond, doScript, deny, timer) : null;
+        return id is not null && (doScript is not null || on == RuleDef.Check) ? new RuleDef(id, on, variable, action, cond, doScript, deny, timer, path) : null;
     }
 
     private CompiledExpr? LoadScore(JsonElement root)

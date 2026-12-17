@@ -19,13 +19,13 @@ internal static partial class Functions
         [
             // ---- lists ----
             new("count", lists, "The number of items in a list, or cards in a zone.", [E("list")],
-                (it, a, _) => (long)it.AsList(a[0]).Count),
+                (it, a, _) => (long)it.CountOf(a[0])),
             new("isEmpty", lists, "True when the list or zone has nothing in it.", [E("list")],
-                (it, a, _) => it.AsList(a[0]).Count == 0),
+                (it, a, _) => it.CountOf(a[0]) == 0),
             new("first", lists, "The first item (the bottom card of a zone), or nothing when empty.", [E("list")],
-                (it, a, _) => it.AsList(a[0]).FirstOrDefault()),
+                (it, a, _) => it.EndOf(a[0], last: false)),
             new("last", lists, "The last item (the top card of a zone), or nothing when empty.", [E("list")],
-                (it, a, _) => it.AsList(a[0]).LastOrDefault()),
+                (it, a, _) => it.EndOf(a[0], last: true)),
             new("at", lists, "The item at a 0-based position; an error when out of range.", [E("list"), E("index")],
                 (it, a, _) =>
                 {
@@ -49,6 +49,18 @@ internal static partial class Functions
                 }),
             new("concat", lists, "Two lists joined end to end.", [E("a"), E("b")],
                 (it, a, _) => new List<object?>(it.AsList(a[0]).Concat(it.AsList(a[1])))),
+            new("flatten", lists, "A list of lists (or of zones) joined into one list, in order.", [E("lists")],
+                (it, a, _) =>
+                {
+                    var result = new List<object?>();
+                    foreach (var inner in it.AsList(a[0]))
+                    {
+                        var items = it.AsList(inner);
+                        it.Charge(items.Count);
+                        result.AddRange(items);
+                    }
+                    return result;
+                }),
             new("reverse", lists, "The list in the opposite order.", [E("list")],
                 (it, a, _) => Enumerable.Reverse(it.AsList(a[0])).ToList()),
             new("distinct", lists, "The list without repeated values, keeping the first of each.", [E("list")],
@@ -128,28 +140,55 @@ internal static partial class Functions
 
             // ---- queries ----
             new("filter", queries, "The items for which the test is true.", [E("list"), L("where")],
-                (it, a, s) => Loop(it, a, s).Where(x => Test(it.CallLambda(Lambda(a[1]), s, x), "filter")).ToList()),
+                (it, a, s) =>
+                {
+                    var call = it.Prepare(Lambda(a[1]), s);
+                    var kept = new List<object?>();
+                    foreach (var x in Loop(it, a, s))
+                        if (Test(call.Invoke(x), "filter")) kept.Add(x);
+                    return kept;
+                }),
             new("map", queries, "With a list and an expression: a new list with the expression applied to each item. With nothing in the brackets: an empty map (see put, get, has, keys, values).",
                 [new ParamSpec("list", Optional: true), new ParamSpec("value", IsLambda: true, Optional: true)],
                 (it, a, s) => a.Length switch
                 {
                     0 => MapValue.Empty,
-                    2 => Loop(it, a, s).Select(x => it.CallLambda(Lambda(a[1]), s, x)).ToList(),
+                    2 => Mapped(it, a, s),
                     _ => throw new RuleException("map() takes either nothing (an empty map) or a list and an expression."),
                 }),
             new("countWhere", queries, "How many items the test is true for.", [E("list"), L("where")],
-                (it, a, s) => (long)Loop(it, a, s).Count(x => Test(it.CallLambda(Lambda(a[1]), s, x), "countWhere"))),
+                (it, a, s) =>
+                {
+                    var call = it.Prepare(Lambda(a[1]), s);
+                    long n = 0;
+                    foreach (var x in Loop(it, a, s))
+                        if (Test(call.Invoke(x), "countWhere")) n++;
+                    return n;
+                }),
             new("any", queries, "True when the test is true for at least one item.", [E("list"), L("where")],
-                (it, a, s) => Loop(it, a, s).Any(x => Test(it.CallLambda(Lambda(a[1]), s, x), "any"))),
+                (it, a, s) =>
+                {
+                    var call = it.Prepare(Lambda(a[1]), s);
+                    foreach (var x in Loop(it, a, s))
+                        if (Test(call.Invoke(x), "any")) return true;
+                    return false;
+                }),
             new("all", queries, "True when the test is true for every item.", [E("list"), L("where")],
-                (it, a, s) => Loop(it, a, s).All(x => Test(it.CallLambda(Lambda(a[1]), s, x), "all"))),
+                (it, a, s) =>
+                {
+                    var call = it.Prepare(Lambda(a[1]), s);
+                    foreach (var x in Loop(it, a, s))
+                        if (!Test(call.Invoke(x), "all")) return false;
+                    return true;
+                }),
             new("sum", queries, "The total of a number worked out for each item.", [E("list"), L("value")],
                 (it, a, s) =>
                 {
                     long total = 0;
+                    var call = it.Prepare(Lambda(a[1]), s);
                     foreach (var x in Loop(it, a, s))
                     {
-                        try { total = checked(total + Num(it.CallLambda(Lambda(a[1]), s, x), "sum")); }
+                        try { total = checked(total + Num(call.Invoke(x), "sum")); }
                         catch (OverflowException) { throw new RuleException("Number overflow."); }
                     }
                     return total;
@@ -162,15 +201,16 @@ internal static partial class Functions
                 (it, a, s) =>
                 {
                     var items = Loop(it, a, s);
-                    var keys = items.Select(x => Num(it.CallLambda(Lambda(a[1]), s, x), "sortBy")).ToList();
+                    var call = it.Prepare(Lambda(a[1]), s);
+                    var keys = items.Select(x => Num(call.Invoke(x), "sortBy")).ToList();
                     return Enumerable.Range(0, items.Count).OrderBy(i => keys[i]).Select(i => items[i]).ToList();
                 }),
 
             // ---- zones ----
             new("top", zones, "The top card of a zone, or nothing when empty.", [E("zone")],
-                (it, a, _) => it.AsList(a[0]).LastOrDefault()),
+                (it, a, _) => it.EndOf(a[0], last: true)),
             new("bottom", zones, "The bottom card of a zone, or nothing when empty.", [E("zone")],
-                (it, a, _) => it.AsList(a[0]).FirstOrDefault()),
+                (it, a, _) => it.EndOf(a[0], last: false)),
             new("on", zones, "The place on top of a piece. Pieces moved there are carried along whenever the piece moves.", [E("piece")],
                 (it, a, _) => a[0] is string id && it.State.Components.ContainsKey(id)
                     ? new ZoneRef(GameState.OnKey(id))
@@ -179,6 +219,25 @@ internal static partial class Functions
                 (it, a, _) => a[0] is string id && it.State.Location.ContainsKey(id)
                     ? it.State.Holder(id)
                     : throw new RuleException($"holder() needs a piece, not {Values.TypeName(a[0])}.")),
+            new("allOn", zones, "Every piece on a piece, and every piece on those, and so on: each piece is followed by what it carries.", [E("piece")],
+                (it, a, _) =>
+                {
+                    var result = new List<object?>();
+                    if (a[0] is not string id || !it.State.Location.ContainsKey(id))
+                        throw new RuleException($"allOn() needs a piece, not {Values.TypeName(a[0])}.");
+                    void Collect(string piece)
+                    {
+                        if (!it.State.Zones.TryGetValue(GameState.OnKey(piece), out var carried)) return;
+                        foreach (var child in carried)
+                        {
+                            result.Add(child);
+                            Collect(child);
+                        }
+                    }
+                    Collect(id);
+                    it.Charge(result.Count);
+                    return result;
+                }),
             new("zoneOf", zones, "The id of the zone a component is in.", [E("component")],
                 (it, a, _) => SplitKey(Location(it, a[0], "zoneOf")).Zone),
             new("owner", zones, "The player whose zone a component is in, or nothing for a shared zone.", [E("component")],
@@ -221,6 +280,7 @@ internal static partial class Functions
         ];
 
         all.InsertRange(all.FindIndex(f => f.Name == "next"), BoardFunctions());
+        all.InsertRange(all.FindIndex(f => f.Name == "next"), PieceFunctions());
         all.InsertRange(all.FindIndex(f => f.Name == "min"), TextFunctions());
         all.InsertRange(all.FindIndex(f => f.Name == "random"), MapFunctions());
         All = all;
@@ -251,15 +311,25 @@ internal static partial class Functions
         return l;
     }
 
+    private static List<object?> Mapped(Interpreter it, object?[] a, Scope s)
+    {
+        var call = it.Prepare(Lambda(a[1]), s);
+        var items = Loop(it, a, s);
+        var mapped = new List<object?>(items.Count);
+        foreach (var x in items) mapped.Add(call.Invoke(x));
+        return mapped;
+    }
+
     private static object? Extreme(Interpreter it, object?[] a, Scope s, bool wantMax)
     {
         var items = Loop(it, a, s);
+        var call = it.Prepare(Lambda(a[1]), s);
         object? best = null;
         long bestKey = 0;
         var first = true;
         foreach (var x in items)
         {
-            var key = Num(it.CallLambda(Lambda(a[1]), s, x), wantMax ? "maxBy" : "minBy");
+            var key = Num(call.Invoke(x), wantMax ? "maxBy" : "minBy");
             if (first || (wantMax ? key > bestKey : key < bestKey))
             {
                 best = x;
