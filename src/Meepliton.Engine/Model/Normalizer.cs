@@ -309,10 +309,18 @@ internal static partial class Normalizer
             w.WriteNumber("w", s.W);
             w.WriteNumber("h", s.H);
             w.WriteString("outline", s.Outline);
+            if (s.Color is not null) w.WriteString("color", s.Color);
+            if (s.Image is not null) w.WriteString("image", s.Image);
             WriteProps(w, s.Props);
             w.WriteEndObject();
         }
         w.WriteEndArray();
+        if (b.Look is { } look)
+        {
+            w.WriteStartObject("view");
+            WriteLooks(w, "space", [("color", look.Color), ("image", look.Image), ("label", look.Label)]);
+            w.WriteEndObject();
+        }
         w.WriteStartArray("links");
         foreach (var l in b.HandLinks)
         {

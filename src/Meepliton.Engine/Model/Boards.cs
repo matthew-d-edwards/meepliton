@@ -2,9 +2,17 @@ namespace Meepliton.Engine;
 
 /// <summary>A space on a board: a place with an id, drawing hints and properties.</summary>
 /// <param name="X">Centre, as a percentage of the board box. Position, size and outline only affect drawing.</param>
+/// <param name="Color">A palette colour or #hex the space is filled with, or null.</param>
+/// <param name="Image">The name of an asset drawn on the space, or null.</param>
 internal sealed record SpaceDef(
     string Id, string Label, double X, double Y, double W, double H, string Outline,
-    IReadOnlyDictionary<string, object?> Props);
+    IReadOnlyDictionary<string, object?> Props, string? Color = null, string? Image = null);
+
+/// <summary>The <c>view.space</c> expressions of a board; <c>space</c> is bound in each. They override the space's own look.</summary>
+internal sealed record SpaceLook(CompiledExpr? Color, CompiledExpr? Image, CompiledExpr? Label)
+{
+    public IEnumerable<CompiledExpr> Expressions => new[] { Color, Image, Label }.OfType<CompiledExpr>();
+}
 
 /// <summary>A link between two spaces. It is a place too when the board or the link says so.</summary>
 internal sealed record LinkDef(
@@ -33,9 +41,10 @@ internal sealed class BoardDef
     public BoardDef(
         string id, string label, double aspect, bool drawLinks, bool linkPlaces, GeneratorDef? generator,
         IReadOnlyList<SpaceDef> handSpaces, IReadOnlyList<LinkDef> handLinks,
-        IReadOnlyList<SpaceDef> spaces, IReadOnlyList<LinkDef> links, bool live = false)
+        IReadOnlyList<SpaceDef> spaces, IReadOnlyList<LinkDef> links, bool live = false, SpaceLook? look = null)
     {
         Live = live;
+        Look = look;
         Id = id;
         Label = label;
         Aspect = aspect;
@@ -72,6 +81,9 @@ internal sealed class BoardDef
 
     /// <summary>True when pieces on this board are in play: their rules and modifiers count (format reference, 15.2).</summary>
     public bool Live { get; }
+
+    /// <summary>The expressions that decide how spaces look, or null.</summary>
+    public SpaceLook? Look { get; }
     public GeneratorDef? Generator { get; }
 
     /// <summary>The spaces and links written out in the definition (what the normalized form keeps).</summary>

@@ -290,15 +290,18 @@ internal static class Projection
             foreach (var sp in b.Spaces)
             {
                 var key = b.KeyOf(sp);
+                var (spaceLabel, spaceColor, spaceImage) = appearance.OfSpace(b, sp);
                 writer.WriteStartObject();
                 writer.WriteString("key", key);
                 writer.WriteString("id", sp.Id);
-                writer.WriteString("label", sp.Label);
+                writer.WriteString("label", spaceLabel);
                 writer.WriteNumber("x", sp.X);
                 writer.WriteNumber("y", sp.Y);
                 writer.WriteNumber("w", sp.W);
                 writer.WriteNumber("h", sp.H);
                 writer.WriteString("outline", sp.Outline);
+                if (spaceColor is null) writer.WriteNull("color"); else writer.WriteString("color", spaceColor);
+                if (spaceImage is null) writer.WriteNull("image"); else writer.WriteString("image", spaceImage);
                 writer.WriteNumber("count", state.Zones[key].Count);
                 WriteCards(writer, "cards", "public", null, state.Zones[key]);
                 writer.WriteEndObject();

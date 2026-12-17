@@ -95,8 +95,27 @@ internal sealed partial class CardAppearance
         return (label is null ? link.Label : Values.Str(label), ColorOf(Evaluate(_model.View.LinkColor, "link", value)));
     }
 
-    private static string? ColorOf(object? v) =>
-        v is string s && (Palette.Contains(s) || HexColor().IsMatch(s)) ? s : null;
+    private static string? ColorOf(object? v) => v is string s && IsColor(s) ? s : null;
+
+    /// <summary>True for a palette colour name or a #rgb / #rrggbb colour.</summary>
+    public static bool IsColor(string s) => Palette.Contains(s) || HexColor().IsMatch(s);
+
+    /// <summary>
+    /// How a space is drawn: its own colour, image and label, replaced by the board's <c>view.space</c> expressions where
+    /// those give a usable answer. The image is an asset id.
+    /// </summary>
+    public (string Label, string? Color, string? Image) OfSpace(BoardDef board, SpaceDef space)
+    {
+        var look = board.Look;
+        if (look is null) return (space.Label, space.Color, AssetId(space.Image));
+        var value = new ZoneRef(board.KeyOf(space));
+        var label = Evaluate(look.Label, "space", value) is { } l ? Values.Str(l) : space.Label;
+        var color = ColorOf(Evaluate(look.Color, "space", value)) ?? space.Color;
+        var image = Evaluate(look.Image, "space", value) is string name ? AssetId(name) ?? AssetId(space.Image) : AssetId(space.Image);
+        return (label, color, image);
+    }
+
+    private string? AssetId(string? name) => name is not null && _model.AssetIdByName.TryGetValue(name, out var id) ? id : null;
 
     private object? Evaluate(CompiledExpr? expr, string name, object value)
     {

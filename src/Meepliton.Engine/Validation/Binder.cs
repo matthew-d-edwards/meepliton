@@ -264,6 +264,12 @@ internal sealed partial class Binder
                 ctx.Scopes[0][names] = LocalKind.Parameter;
                 CheckExpr(e.Node, ctx);
             }
+        foreach (var e in _model.Boards.Where(b => b.Look is not null).SelectMany(b => b.Look!.Expressions))
+        {
+            var ctx = new RuleContext { Slot = e.Slot, AllowRandom = false };
+            ctx.Scopes[0]["space"] = LocalKind.Parameter;
+            CheckExpr(e.Node, ctx);
+        }
         foreach (var e in _model.View.PartLambdas)
         {
             if (e.Node is not LambdaExpr lambda)

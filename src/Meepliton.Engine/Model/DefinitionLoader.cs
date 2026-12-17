@@ -17,6 +17,7 @@ internal sealed partial class DefinitionLoader
     private readonly DiagnosticBag _bag;
     private readonly AstReader _ast;
     private readonly EngineLimits _limits;
+    private HashSet<string> _assetNames = [];
 
     private DefinitionLoader(DiagnosticBag bag, EngineLimits limits)
     {
@@ -57,6 +58,7 @@ internal sealed partial class DefinitionLoader
 
         var meta = LoadMeta(root);
         var assets = LoadAssets(root);
+        _assetNames = [.. assets.Select(a => a.Name)];
         var sets = LoadComponentSets(root, meta?.MaxPlayers ?? 1);
         var zones = LoadZones(root);
         var boards = LoadBoards(root);
