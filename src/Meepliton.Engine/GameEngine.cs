@@ -132,7 +132,7 @@ public static class GameEngine
         return GameRunner.Legal(game, current, playerId, EngineLimits.Default).Select(a => new LegalAction(
             a.Type,
             a.Label,
-            a.Params.ToDictionary(kv => kv.Key, kv => JsonSerializer.SerializeToElement(kv.Value is ZoneRef z ? z.Key : kv.Value)),
+            a.Params.ToDictionary(kv => kv.Key, kv => JsonSerializer.SerializeToElement(Values.Wire(kv.Value))),
             a.ParamLabels)).ToList();
     }
 

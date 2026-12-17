@@ -2,8 +2,18 @@ using System.Globalization;
 
 namespace Meepliton.Engine;
 
-/// <summary>A reference to a zone. Zone references cannot be stored in variables.</summary>
+/// <summary>A reference to a zone or board space. Zone references cannot be stored in variables.</summary>
 internal sealed record ZoneRef(string Key);
+
+/// <summary>A reference to a board link (which is a place only when the board or the link says so).</summary>
+internal sealed record LinkRef(string Board, string Id)
+{
+    /// <summary>The zone key the link has when it is a place.</summary>
+    public string Key => BoardDef.LinkKey(Board, Id);
+}
+
+/// <summary>A reference to a board, only meaningful as an argument to the board functions.</summary>
+internal sealed record BoardRef(string Id);
 
 /// <summary>A rule error: the action is rejected with this message and state is unchanged.</summary>
 internal class RuleException(string message) : Exception(message);
@@ -23,6 +33,8 @@ internal static class Values
             case long x: return b is long ll && x == ll;
             case string x: return b is string ss && string.Equals(x, ss, StringComparison.Ordinal);
             case ZoneRef x: return b is ZoneRef zz && x.Key == zz.Key;
+            case LinkRef x: return b is LinkRef ll2 && x == ll2;
+            case BoardRef x: return b is BoardRef bb2 && x == bb2;
             case List<object?> x:
                 if (b is not List<object?> y || x.Count != y.Count) return false;
                 for (var i = 0; i < x.Count; i++)
@@ -32,6 +44,20 @@ internal static class Values
         }
     }
 
+    /// <summary>The value for a zone key: a board space or link when it is one, otherwise a plain zone.</summary>
+    public static object FromKey(GameModel model, string key) =>
+        model.PlaceByKey.TryGetValue(key, out var place) && place.Link is { } link
+            ? new LinkRef(place.Board.Id, link.Id)
+            : new ZoneRef(key);
+
+    /// <summary>How a value travels in an action envelope: zones, spaces and links are written as their key.</summary>
+    public static object? Wire(object? v) => v switch
+    {
+        ZoneRef z => z.Key,
+        LinkRef l => l.Key,
+        _ => v,
+    };
+
     /// <summary>Text form used by <c>str</c>, <c>+</c> with a string, and <c>log</c>.</summary>
     public static string Str(object? v) => v switch
     {
@@ -40,6 +66,8 @@ internal static class Values
         long n => n.ToString(CultureInfo.InvariantCulture),
         string s => s,
         ZoneRef z => "zone " + z.Key,
+        LinkRef l => "link " + l.Id,
+        BoardRef b => "board " + b.Id,
         List<object?> l => "[" + string.Join(", ", l.Select(Str)) + "]",
         _ => v.ToString() ?? "",
     };
@@ -51,6 +79,8 @@ internal static class Values
         long => "a number",
         string => "text",
         ZoneRef => "a zone",
+        LinkRef => "a link",
+        BoardRef => "a board",
         List<object?> => "a list",
         _ => "a value",
     };
@@ -63,17 +93,24 @@ internal static class Values
         _ => false,
     };
 
+    private static List<object?> Pieces(GameState state, string key)
+    {
+        var ids = state.Zone(key);
+        var list = new List<object?>(ids.Count);
+        foreach (var id in ids) list.Add(id);
+        return list;
+    }
+
     /// <summary>The components of a zone (bottom to top) or the items of a list.</summary>
     public static List<object?> AsList(GameState state, object? v)
     {
         switch (v)
         {
             case List<object?> l: return l;
-            case ZoneRef z:
-                var ids = state.Zones[z.Key];
-                var list = new List<object?>(ids.Count);
-                foreach (var id in ids) list.Add(id);
-                return list;
+            case ZoneRef z: return Pieces(state, z.Key);
+            case LinkRef l when state.Zones.ContainsKey(l.Key): return Pieces(state, l.Key);
+            case LinkRef:
+                throw new RuleException("That link is not a place, so nothing can be on it (set linkPlaces on the board).");
             default:
                 throw new RuleException($"Expected a list or zone, not {Values.TypeName(v)}.");
         }
@@ -120,6 +157,34 @@ internal sealed class Budget
 
     public EngineLimits Limits => _limits;
     public int PhaseChanges { get; private set; }
+    public int TriggeredFirings { get; private set; }
+    public int StandingFirings { get; private set; }
+
+    private int _callDepth;
+
+    /// <summary>Nested function, derived-variable and procedure calls are capped so a mistake cannot exhaust the stack.</summary>
+    public const int MaxCallDepth = 64;
+
+    public void EnterCall()
+    {
+        if (++_callDepth > MaxCallDepth)
+            throw new RuleLimitException($"Rule limit exceeded: calls are nested more than {MaxCallDepth} deep.");
+    }
+
+    public void ExitCall() => _callDepth--;
+
+    public void CountTriggeredFiring()
+    {
+        if (++TriggeredFirings > _limits.MaxTriggeredFirings)
+            throw new RuleLimitException($"Rule limit exceeded: more than {_limits.MaxTriggeredFirings} triggered rules fired in one action.");
+    }
+
+    public void CountStandingFiring()
+    {
+        if (++StandingFirings > _limits.MaxStandingFirings)
+            throw new RuleLimitException(
+                $"Rule limit exceeded: standing rules fired more than {_limits.MaxStandingFirings} times in one action (a standing rule must make its own condition false).");
+    }
 
     public void Tick(int units = 1)
     {

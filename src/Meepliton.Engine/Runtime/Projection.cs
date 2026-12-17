@@ -28,11 +28,13 @@ internal static class Projection
         if (current is null) w.WriteNull("currentPlayerId"); else w.WriteString("currentPlayerId", current);
 
         w.WriteStartArray("activePlayerIds");
-        if (!state.IsOver)
-        {
-            if (phase.ActiveAll) foreach (var p in state.Players) w.WriteStringValue(p.Id);
-            else if (state.Current is not null) w.WriteStringValue(state.Current);
-        }
+        foreach (var id in ActiveFor(model, state, budget)) w.WriteStringValue(id);
+        w.WriteEndArray();
+
+        // Simultaneous phases: everyone sees who has locked in a choice, only the chooser sees what it is.
+        w.WriteString("mode", phase.Simultaneous ? "simultaneous" : "turns");
+        w.WriteStartArray("submittedPlayerIds");
+        foreach (var p in state.Players.Where(p => state.Submissions.ContainsKey(p.Id))) w.WriteStringValue(p.Id);
         w.WriteEndArray();
 
         var status = EvaluateStatus(model, state, budget, viewer);
@@ -45,16 +47,18 @@ internal static class Projection
             w.WriteString("id", p.Id);
             w.WriteString("name", p.Name);
             w.WriteNumber("seat", p.Seat);
-            if (model.Meta.SeatParityTeams) w.WriteNumber("team", p.Seat % 2); else w.WriteNull("team");
+            if (state.Teams[p.Id] is { } team) w.WriteNumber("team", team); else w.WriteNull("team");
             w.WriteStartArray("vars");
-            foreach (var v in model.Vars.Where(v => v.PerPlayer && v.Show)) WriteVar(w, v, state.PlayerVars[p.Id][v.Id]);
+            foreach (var v in model.Vars.Where(v => v.PerPlayer && v.Show && Visible(v, p.Id)))
+                WriteVar(w, v, v.Compute is null ? state.PlayerVars[p.Id][v.Id] : Derived(v, p.Id));
             w.WriteEndArray();
             w.WriteEndObject();
         }
         w.WriteEndArray();
 
         w.WriteStartArray("globals");
-        foreach (var v in model.Vars.Where(v => !v.PerPlayer && v.Show)) WriteVar(w, v, state.Globals[v.Id]);
+        foreach (var v in model.Vars.Where(v => !v.PerPlayer && v.Show && Visible(v, null)))
+            WriteVar(w, v, v.Compute is null ? state.Globals[v.Id] : Derived(v, null));
         w.WriteEndArray();
 
         w.WriteStartArray("zones");
@@ -65,25 +69,22 @@ internal static class Projection
         }
         w.WriteEndArray();
 
-        w.WriteStartArray("legalActions");
-        foreach (var a in GameRunner.Legal(game, state, viewer, limits))
-        {
-            w.WriteStartObject();
-            w.WriteString("type", a.Type);
-            w.WriteString("label", a.Label);
-            w.WriteStartObject("params");
-            foreach (var (name, value) in a.Params)
-            {
-                w.WritePropertyName(name);
-                Normalizer.WriteValue(w, value is ZoneRef z ? z.Key : value);
-            }
-            w.WriteEndObject();
-            w.WriteStartObject("paramLabels");
-            foreach (var (name, label) in a.ParamLabels) w.WriteString(name, label);
-            w.WriteEndObject();
-            w.WriteEndObject();
-        }
+        w.WriteStartArray("boards");
+        foreach (var b in model.Boards) WriteBoard(w, b);
         w.WriteEndArray();
+
+        WriteStyle(w);
+
+        var legal = GameRunner.Legal(game, state, viewer, limits);
+        w.WriteStartArray("legalActions");
+        foreach (var a in legal) WriteAction(w, a);
+        w.WriteEndArray();
+
+        w.WritePropertyName("mySubmission");
+        if (!state.Submissions.TryGetValue(viewer, out var mine)) w.WriteNullValue();
+        else WriteAction(w, legal.FirstOrDefault(a => a.Type == mine.Type && a.Params.All(kv => Values.Wire(kv.Value) is var wire && Values.Equal(wire, mine.Params.GetValueOrDefault(kv.Key))))
+            ?? new RunnableAction(mine.Type, model.ActionById[mine.Type].Label, new Dictionary<string, object?>(mine.Params),
+                mine.Params.ToDictionary(kv => kv.Key, kv => Values.Str(kv.Value))));
 
         w.WriteStartArray("log");
         foreach (var line in state.Log) w.WriteStringValue(line);
@@ -97,11 +98,52 @@ internal static class Projection
             w.WriteStartArray("winners");
             foreach (var id in state.Winners) w.WriteStringValue(id);
             w.WriteEndArray();
+            StateJson.WriteScores(w, state);
             w.WriteEndObject();
         }
         w.WriteEndObject();
         w.Flush();
         return buffer.WrittenSpan.ToArray();
+
+        void WriteAction(Utf8JsonWriter writer, RunnableAction a)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("type", a.Type);
+            writer.WriteString("label", a.Label);
+            writer.WriteStartObject("params");
+            foreach (var (name, value) in a.Params)
+            {
+                writer.WritePropertyName(name);
+                Normalizer.WriteValue(writer, Values.Wire(value));
+            }
+            writer.WriteEndObject();
+            writer.WriteStartObject("paramLabels");
+            foreach (var (name, label) in a.ParamLabels) w.WriteString(name, label);
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+        }
+
+        // Variable visibility: "owner" shows a player variable only to that player; "hidden" shows it to nobody.
+        bool Visible(VarDef v, string? owner) => v.Visibility switch
+        {
+            "owner" => owner == viewer,
+            "hidden" => false,
+            _ => true,
+        };
+
+        object? Derived(VarDef v, string? player)
+        {
+            try
+            {
+                var scope = new Scope(null);
+                if (player is not null) scope.Declare("player", player);
+                return RuleEvaluators.Create(model, state, budget, viewer, allowRandom: false).Evaluate(v.Compute!.Node, scope);
+            }
+            catch (RuleException)
+            {
+                return null;
+            }
+        }
 
         void WriteZone(Utf8JsonWriter writer, ZoneDef z, string key, string? owner)
         {
@@ -114,38 +156,180 @@ internal static class Projection
             writer.WriteString("layout", z.Layout);
             writer.WriteString("visibility", z.Visibility);
             writer.WriteNumber("count", cards.Count);
-            IEnumerable<string>? visible = z.Visibility switch
+            WriteCards(writer, "cards", z.Visibility, owner, cards);
+            writer.WriteEndObject();
+        }
+
+        // The pieces of one place that this viewer may see, bottom to top; null when the place is closed to them.
+        // Per-piece reveal adds pieces to what the place shows; hide removes them even from a public place.
+        void WriteCards(Utf8JsonWriter writer, string name, string visibility, string? owner, List<string> cards)
+        {
+            var placeOpen = visibility is "public" or "top" || (visibility == "owner" && owner == viewer);
+            var shown = new List<(string Id, bool Open)>();
+            for (var i = 0; i < cards.Count; i++)
             {
-                "public" => cards,
-                "top" => cards.Count == 0 ? [] : [cards[^1]],
-                "owner" => owner == viewer ? cards : null,
-                _ => null,
-            };
-            if (visible is null) writer.WriteNull("cards");
-            else
+                var info = state.Pieces.GetValueOrDefault(cards[i]);
+                if (info?.Hidden == true) continue;
+                var byPlace = visibility switch
+                {
+                    "public" => true,
+                    "top" => i == cards.Count - 1,
+                    "owner" => owner == viewer,
+                    _ => false,
+                };
+                if (byPlace || info?.Reveal.Contains(viewer) == true) shown.Add((cards[i], byPlace));
+            }
+            if (!placeOpen && shown.Count == 0)
             {
-                writer.WriteStartArray("cards");
-                foreach (var id in visible) WriteCard(writer, id);
+                writer.WriteNull(name);
+                return;
+            }
+            writer.WriteStartArray(name);
+            foreach (var (id, open) in shown) WriteCard(writer, id, open);
+            writer.WriteEndArray();
+        }
+
+        // `open` says the place showed this piece by its own rule (not only because it was revealed); what lies on a piece
+        // follows its outermost place, so an open place shows the pieces on its pieces too (unless they are hidden).
+        void WriteCard(Utf8JsonWriter writer, string id, bool open)
+        {
+            var look = appearance.Of(id);
+            var piece = state.Components[id];
+            writer.WriteStartObject();
+            writer.WriteString("id", id);
+            writer.WriteString("label", look.Label);
+            writer.WriteString("color", look.Color);
+            if (look.Image is null) writer.WriteNull("image"); else writer.WriteString("image", look.Image);
+            writer.WriteString("outline", look.Outline);
+            writer.WriteNumber("aspect", look.Aspect);
+            writer.WriteNumber("rotation", look.Rotation);
+            writer.WriteStartObject("props");
+            foreach (var (k, v) in piece.Props)
+            {
+                writer.WritePropertyName(k);
+                Normalizer.WriteValue(writer, v);
+            }
+            foreach (var k in piece.StateDefaults.Keys)
+            {
+                writer.WritePropertyName(k);
+                Normalizer.WriteValue(writer, state.PieceValue(id, k));
+            }
+            writer.WriteEndObject();
+            if (look.Parts is not null)
+            {
+                writer.WriteStartArray("parts");
+                foreach (var part in look.Parts)
+                {
+                    writer.WriteStartObject();
+                    writer.WritePropertyName("value");
+                    Normalizer.WriteValue(writer, part.Value);
+                    writer.WriteString("label", part.Label);
+                    if (part.Image is null) writer.WriteNull("image"); else writer.WriteString("image", part.Image);
+                    writer.WriteEndObject();
+                }
+                writer.WriteEndArray();
+            }
+            var carried = state.Zones.GetValueOrDefault(GameState.OnKey(id))?
+                .Where(c => state.Pieces.GetValueOrDefault(c)?.Hidden != true && (open || state.Pieces.GetValueOrDefault(c)?.Reveal.Contains(viewer) == true))
+                .ToList();
+            if (carried is { Count: > 0 })
+            {
+                writer.WriteStartArray("on");
+                foreach (var c in carried) WriteCard(writer, c, open);
                 writer.WriteEndArray();
             }
             writer.WriteEndObject();
         }
 
-        void WriteCard(Utf8JsonWriter writer, string id)
+        void WriteBoard(Utf8JsonWriter writer, BoardDef b)
         {
-            var (label, color) = appearance.Of(id);
             writer.WriteStartObject();
-            writer.WriteString("id", id);
-            writer.WriteString("label", label);
-            writer.WriteString("color", color);
-            writer.WriteStartObject("props");
-            foreach (var (k, v) in state.Components[id].Props)
+            writer.WriteString("id", b.Id);
+            writer.WriteString("label", b.Label);
+            writer.WriteNumber("aspect", b.Aspect);
+            writer.WriteStartArray("spaces");
+            foreach (var sp in b.Spaces)
             {
-                writer.WritePropertyName(k);
-                Normalizer.WriteValue(writer, v);
+                var key = b.KeyOf(sp);
+                writer.WriteStartObject();
+                writer.WriteString("key", key);
+                writer.WriteString("id", sp.Id);
+                writer.WriteString("label", sp.Label);
+                writer.WriteNumber("x", sp.X);
+                writer.WriteNumber("y", sp.Y);
+                writer.WriteNumber("w", sp.W);
+                writer.WriteNumber("h", sp.H);
+                writer.WriteString("outline", sp.Outline);
+                writer.WriteNumber("count", state.Zones[key].Count);
+                WriteCards(writer, "cards", "public", null, state.Zones[key]);
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
+            writer.WriteStartArray("links");
+            foreach (var l in b.Links)
+            {
+                var isPlace = b.IsPlace(l);
+                if (!isPlace && !b.DrawLinks) continue; // neither drawn nor a place: nothing for a client to show
+                var (label, color) = appearance.OfLink(b, l);
+                writer.WriteStartObject();
+                if (isPlace) writer.WriteString("key", b.KeyOf(l)); else writer.WriteNull("key");
+                writer.WriteString("id", l.Id);
+                writer.WriteString("from", l.From);
+                writer.WriteString("to", l.To);
+                writer.WriteString("kind", l.Kind);
+                if (label is null) writer.WriteNull("label"); else writer.WriteString("label", label);
+                if (color is null) writer.WriteNull("color"); else writer.WriteString("color", color);
+                writer.WriteBoolean("drawn", b.DrawLinks);
+                if (isPlace)
+                {
+                    writer.WriteNumber("count", state.Zones[b.KeyOf(l)].Count);
+                    WriteCards(writer, "cards", "public", null, state.Zones[b.KeyOf(l)]);
+                }
+                else
+                {
+                    writer.WriteNumber("count", 0);
+                    writer.WriteStartArray("cards");
+                    writer.WriteEndArray();
+                }
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+        }
+
+        // Theme, art and per-board art. Asset names become asset ids here; the client never sees the manifest.
+        void WriteStyle(Utf8JsonWriter writer)
+        {
+            string? Asset(string? name) => name is not null && model.AssetIdByName.TryGetValue(name, out var id) ? id : null;
+            var style = model.Style;
+            writer.WriteStartObject("style");
+            writer.WriteStartObject("theme");
+            foreach (var (key, value) in style.Theme) writer.WriteString(key, value);
+            writer.WriteEndObject();
+            if (Asset(style.BackgroundImage) is { } bg) writer.WriteString("backgroundImage", bg); else writer.WriteNull("backgroundImage");
+            if (Asset(style.CardBackImage) is { } back) writer.WriteString("cardBackImage", back); else writer.WriteNull("cardBackImage");
+            writer.WriteStartObject("boards");
+            foreach (var b in model.Boards)
+            {
+                var bs = style.Boards.FirstOrDefault(x => x.Board == b.Id).Style ?? new BoardStyle(null, true);
+                writer.WriteStartObject(b.Id);
+                if (Asset(bs.Image) is { } image) writer.WriteString("image", image); else writer.WriteNull("image");
+                writer.WriteBoolean("showGrid", bs.ShowGrid);
+                writer.WriteEndObject();
             }
             writer.WriteEndObject();
             writer.WriteEndObject();
+        }
+    }
+    private static List<string> ActiveFor(GameModel model, GameState state, Budget budget)
+    {
+        try
+        {
+            return EvaluationCycle.ActivePlayers(model, state, budget);
+        }
+        catch (RuleException)
+        {
+            return [];
         }
     }
 

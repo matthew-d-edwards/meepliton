@@ -76,42 +76,96 @@ internal sealed class Interpreter : IRuleEvaluator
         {
             case RefExpr r:
                 if (scope.TrySet(r.Name, value)) return;
-                if (r.Name != "current") CheckStorable(value);
-                if (r.Name == "current")
+                switch (r.Name)
                 {
-                    if (value is null) State.Current = null;
-                    else if (value is string p && State.PlayerById.ContainsKey(p)) State.Current = p;
-                    else throw new RuleException($"'current' must be a player, not {Values.TypeName(value)}.");
-                    return;
+                    case "current":
+                        if (value is null) State.SetCurrent(null);
+                        else if (value is string p && State.PlayerById.ContainsKey(p)) State.SetCurrent(p);
+                        else throw new RuleException($"'current' must be a player, not {Values.TypeName(value)}.");
+                        return;
+                    case "order":
+                        State.Order = PlayersOf(value, "order");
+                        return;
                 }
                 if (State.Globals.ContainsKey(r.Name))
                 {
-                    State.Globals[r.Name] = value;
+                    State.SetGlobal(r.Name, CheckStorable(value));
                     return;
                 }
-                throw new RuleException($"Cannot assign to '{r.Name}'.");
+                throw new RuleException(Model.GlobalVarById.TryGetValue(r.Name, out var derived) && derived.Compute is not null
+                    ? $"'{r.Name}' is a derived variable (it has a 'compute') and cannot be assigned."
+                    : $"Cannot assign to '{r.Name}'.");
             case GetExpr g:
                 var target = Evaluate(g.Target, scope);
-                if (target is string pid && State.PlayerVars.TryGetValue(pid, out var vars) && vars.ContainsKey(g.Prop))
+                if (target is string pid && State.PlayerById.ContainsKey(pid))
                 {
-                    vars[g.Prop] = CheckStorable(value);
+                    if (g.Prop == "team")
+                    {
+                        State.Teams[pid] = value as long? ?? (value is null ? null : throw new RuleException($"A team must be a number or nothing, not {Values.TypeName(value)}."));
+                        return;
+                    }
+                    if (State.PlayerVars[pid].ContainsKey(g.Prop))
+                    {
+                        State.SetPlayerVar(pid, g.Prop, CheckStorable(value));
+                        return;
+                    }
+                }
+                if (target is string cid && State.Components.TryGetValue(cid, out var piece) && piece.StateDefaults.ContainsKey(g.Prop))
+                {
+                    State.SetPieceValue(cid, g.Prop, CheckStorable(value));
                     return;
                 }
-                throw new RuleException($"Cannot assign to '{g.Prop}': only player variables can be assigned.");
+                throw new RuleException($"Cannot assign to '{g.Prop}': only player variables, 'team' and declared piece state can be assigned.");
             default:
                 throw new RuleException("Only a name or a property can be assigned to.");
         }
     }
 
+    /// <summary>A list of distinct players, as ids.</summary>
+    internal List<string> PlayersOf(object? value, string what)
+    {
+        if (value is not List<object?> list) throw new RuleException($"{what} must be a list of players, not {Values.TypeName(value)}.");
+        var ids = new List<string>();
+        foreach (var item in list)
+        {
+            if (item is not string id || !State.PlayerById.ContainsKey(id)) throw new RuleException($"{what} must hold only players.");
+            if (ids.Contains(id)) throw new RuleException($"{what} lists a player twice.");
+            ids.Add(id);
+        }
+        return ids;
+    }
+
     private void RunCommand(DoStmt d, Scope scope)
     {
+        if (Model.ProcedureById.TryGetValue(d.Fn, out var procedure))
+        {
+            CallProcedure(procedure, d, scope);
+            return;
+        }
         if (!Commands.ByName.TryGetValue(d.Fn, out var spec))
             throw new RuleException($"Unknown command '{d.Fn}'.");
-        if (d.Args.Count != spec.Params.Length)
+        if (d.Args.Count < spec.Params.MinArgs() || d.Args.Count > spec.Params.Length)
             throw new RuleException($"{d.Fn}() takes {spec.Params.Length} argument(s), not {d.Args.Count}.");
         var args = new object?[d.Args.Count];
         for (var i = 0; i < args.Length; i++) args[i] = Evaluate(d.Args[i], scope);
         spec.Run(this, args);
+    }
+
+    private void CallProcedure(ProcedureDef procedure, DoStmt call, Scope scope)
+    {
+        if (call.Args.Count != procedure.Params.Count)
+            throw new RuleException($"{call.Fn}() takes {procedure.Params.Count} argument(s), not {call.Args.Count}.");
+        var inner = new Scope(null);
+        for (var i = 0; i < procedure.Params.Count; i++) inner.Declare(procedure.Params[i], Evaluate(call.Args[i], scope));
+        _budget.EnterCall();
+        try
+        {
+            Execute(procedure.Body.Statements, inner);
+        }
+        finally
+        {
+            _budget.ExitCall();
+        }
     }
 
     // ---- expressions ----
@@ -147,9 +201,12 @@ internal sealed class Interpreter : IRuleEvaluator
             case "current": return State.Current;
             case "players": return State.Players.Select(p => (object?)p.Id).ToList();
             case "phase": return State.Phase;
+            case "order": return State.Order.Select(id => (object?)id).ToList();
         }
         if (State.Globals.TryGetValue(name, out var global)) return global;
+        if (Model.GlobalVarById.TryGetValue(name, out var derived) && derived.Compute is not null) return Derive(derived, null);
         if (Model.ZoneById.TryGetValue(name, out var zone) && !zone.PerPlayer) return new ZoneRef(name);
+        if (Model.BoardById.ContainsKey(name)) return new BoardRef(name);
         throw new RuleException($"Unknown name '{name}'.");
     }
 
@@ -163,17 +220,79 @@ internal sealed class Interpreter : IRuleEvaluator
                 {
                     case "name": return player.Name;
                     case "seat": return (long)player.Seat;
-                    case "team": return Model.Meta.SeatParityTeams ? (long)(player.Seat % 2) : null;
+                    case "team": return State.Teams[id];
                 }
                 if (State.PlayerVars[id].TryGetValue(prop, out var v)) return v;
+                if (Model.PlayerVarById.TryGetValue(prop, out var derived) && derived.Compute is not null) return Derive(derived, id);
                 if (Model.ZoneById.TryGetValue(prop, out var z) && z.PerPlayer)
                     return new ZoneRef(GameState.ZoneKey(prop, id));
                 throw new RuleException($"Players have no property '{prop}'.");
             }
             if (State.Components.TryGetValue(id, out var component))
-                return component.Props.TryGetValue(prop, out var value) ? value : null;
+            {
+                if (component.Props.TryGetValue(prop, out var value)) return value;
+                return component.StateDefaults.ContainsKey(prop) ? State.PieceValue(id, prop) : null;
+            }
         }
+        if (target is ZoneRef or LinkRef && PlaceProperty(target, prop, out var placeValue)) return placeValue;
         throw new RuleException($"Cannot read '{prop}' of {Values.TypeName(target)}.");
+    }
+
+    /// <summary>A derived variable is evaluated like a function: it sees only globals, zones and built-ins (and <c>player</c>).</summary>
+    private object? Derive(VarDef variable, string? player)
+    {
+        var scope = new Scope(null);
+        if (player is not null) scope.Declare("player", player);
+        return EvaluateIsolated(variable.Compute!.Node, scope);
+    }
+
+    private object? EvaluateIsolated(Expr body, Scope inner)
+    {
+        _budget.EnterCall();
+        try
+        {
+            return new Interpreter(Model, State, _budget, Me, allowRandom: false).Evaluate(body, inner);
+        }
+        finally
+        {
+            _budget.ExitCall();
+        }
+    }
+
+    /// <summary>
+    /// Space and link properties: <c>id</c>, <c>label</c>, <c>kind</c>, then the declared props. An ordinary zone answers
+    /// <c>id</c>, <c>label</c> and <c>kind</c> ("zone") too, and the place on a piece answers its piece's id with kind "piece",
+    /// so a rule can ask what kind of place a piece moved to.
+    /// </summary>
+    private bool PlaceProperty(object target, string prop, out object? value)
+    {
+        value = null;
+        var key = target is ZoneRef z ? z.Key : ((LinkRef)target).Key;
+        string id, kind;
+        string? label;
+        IReadOnlyDictionary<string, object?>? props = null;
+        if (GameState.IsOnKey(key))
+            (id, label, kind) = (key[GameState.OnPrefix.Length..], null, "piece");
+        else if (Model.PlaceByKey.TryGetValue(key, out var place))
+        {
+            (id, label, kind, props) = place.Space is { } s
+                ? (s.Id, s.Label, "space", s.Props)
+                : (place.Link!.Id, place.Link.Label, place.Link.Kind, place.Link.Props);
+        }
+        else
+        {
+            id = key.Split('|')[0];
+            if (!Model.ZoneById.TryGetValue(id, out var zone)) return false;
+            (label, kind) = (zone.Label, "zone");
+        }
+        value = prop switch
+        {
+            "id" => id,
+            "label" => label,
+            "kind" => kind,
+            _ => props?.GetValueOrDefault(prop),
+        };
+        return true;
     }
 
     private static bool Condition(object? v, string where) =>
@@ -258,7 +377,7 @@ internal sealed class Interpreter : IRuleEvaluator
     {
         if (Functions.ByName.TryGetValue(call.Fn, out var spec))
         {
-            if (call.Args.Count != spec.Params.Length)
+            if (call.Args.Count < spec.Params.MinArgs() || call.Args.Count > spec.Params.Length)
                 throw new RuleException($"{call.Fn}() takes {spec.Params.Length} argument(s), not {call.Args.Count}.");
             if (spec.UsesRandom && !AllowRandom)
                 throw new RuleException("random() cannot be used in a condition, choice list or view.");
@@ -277,10 +396,13 @@ internal sealed class Interpreter : IRuleEvaluator
                 throw new RuleException($"{call.Fn}() takes {fn.Params.Count} argument(s), not {call.Args.Count}.");
             var inner = new Scope(null);
             for (var i = 0; i < fn.Params.Count; i++) inner.Declare(fn.Params[i], Evaluate(call.Args[i], scope));
-            return new Interpreter(Model, State, _budget, Me, allowRandom: false).Evaluate(fn.Body.Node, inner);
+            return EvaluateIsolated(fn.Body.Node, inner);
         }
         throw new RuleException($"Unknown function '{call.Fn}'.");
     }
+
+    /// <summary>The limits this action runs under.</summary>
+    public EngineLimits Limits => _budget.Limits;
 
     /// <summary>Charges extra steps for built-ins that loop over a list.</summary>
     public void Charge(int units) => _budget.Tick(units);

@@ -26,3 +26,45 @@ internal static class ComponentTable
         return combos;
     }
 }
+
+/// <summary>Builds component instances: the shared ones when the definition loads, per-player ones when a game starts.</summary>
+internal static class ComponentLayout
+{
+    /// <summary>Instances of every shared set, ids <c>c1</c>, <c>c2</c>, ... in definition order.</summary>
+    public static List<ComponentDef> Shared(IReadOnlyList<ComponentSetDef> sets)
+    {
+        var list = new List<ComponentDef>();
+        foreach (var set in sets.Where(s => !s.PerPlayer)) Expand(set, null, list, set.Zone);
+        return list;
+    }
+
+    /// <summary>Instances of the per-player sets: after all shared ones, player by player in seat order.</summary>
+    public static List<ComponentDef> PerPlayer(IReadOnlyList<ComponentSetDef> sets, IReadOnlyList<EnginePlayer> playersInSeatOrder, int firstNumber)
+    {
+        var list = new List<ComponentDef>();
+        if (!sets.Any(s => s.PerPlayer)) return list;
+        foreach (var p in playersInSeatOrder)
+            foreach (var set in sets.Where(s => s.PerPlayer))
+                Expand(set, p.Id, list, GameState.ZoneKey(set.Zone, p.Id), firstNumber);
+        return list;
+    }
+
+    /// <summary>A piece made during play from a piece type (a set with no product): its fixed properties and starting values.</summary>
+    public static ComponentDef Spawn(ComponentSetDef type, string id, string startZone) =>
+        new(id, type.Id, startZone, type.Props.ToDictionary(p => p.Key, p => p.Value), type.State.ToDictionary(s => s.Key, s => s.Initial));
+
+    private static void Expand(ComponentSetDef set, string? owner, List<ComponentDef> into, string startZone, int firstNumber = 1)
+    {
+        var state = new Dictionary<string, object?>();
+        foreach (var (key, initial) in set.State) state[key] = initial;
+        foreach (var combo in ComponentTable.Combinations(set))
+        {
+            if (owner is not null) combo["owner"] = owner;
+            for (var c = 0; c < set.Count; c++)
+            {
+                var number = firstNumber + into.Count;
+                into.Add(new ComponentDef("c" + number, set.Id, startZone, combo, state));
+            }
+        }
+    }
+}

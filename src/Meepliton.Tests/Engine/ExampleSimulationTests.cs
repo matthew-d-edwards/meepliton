@@ -66,4 +66,20 @@ public class ExampleSimulationTests(ITestOutputHelper output)
         Assert.Single(report.RuleErrors);
         Assert.Contains("Division by zero", report.RuleErrors[0]);
     }
+
+    [Fact]
+    public void Examples_validate_cleanly_have_their_own_theme_and_end_through_a_standing_rule()
+    {
+        var themes = new List<string>();
+        foreach (var (id, json) in ExampleDefinitions.All)
+        {
+            var result = Validate(json);
+            Assert.True(result.IsValid, id);
+            Assert.Empty(result.Diagnostics);
+            var root = result.Normalized!.RootElement;
+            themes.Add(root.GetProperty("style").GetProperty("theme").GetRawText());
+            Assert.Contains(root.GetProperty("rules").EnumerateArray(), r => r.GetProperty("on").GetString() == "always");
+        }
+        Assert.Equal(themes.Count, themes.Distinct().Count());
+    }
 }

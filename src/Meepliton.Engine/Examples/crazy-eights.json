@@ -7,6 +7,18 @@
     "maxPlayers": 5,
     "teams": "none"
   },
+  "style": {
+    "theme": {
+      "background": "#0b3d2e",
+      "surface": "#124c3a",
+      "text": "#f5f0e1",
+      "accent": "#e0b040",
+      "cardFace": "#fdfaf0",
+      "cardText": "#1a1a1a",
+      "cardBack": "#7a1f2b",
+      "font": "serif"
+    }
+  },
   "components": [
     {
       "id": "cards",
@@ -125,6 +137,14 @@
       ]
     }
   ],
+  "rules": [
+    {
+      "id": "emptyHand",
+      "on": "always",
+      "if": "any(players, p => isEmpty(p.hand))",
+      "do": "var winners = filter(players, p => isEmpty(p.hand));\nlog(first(winners).name + \" plays their last card and wins!\");\nendGame(winners);"
+    }
+  ],
   "actions": [
     {
       "id": "playCard",
@@ -142,7 +162,7 @@
           "message": "That card doesn't match the suit or rank. Eights are wild."
         }
       ],
-      "effect": "move(card, discard);\nactiveSuit = card.suit;\nlog(me.name + \" plays \" + cardName(card) + \".\");\nif (isEmpty(me.hand)) {\n  log(me.name + \" plays their last card and wins!\");\n  endGame([me]);\n} else {\n  current = next(me);\n}"
+      "effect": "move(card, discard);\nactiveSuit = card.suit;\nlog(me.name + \" plays \" + cardName(card) + \".\");\ncurrent = next(me);"
     },
     {
       "id": "playEight",
@@ -160,7 +180,7 @@
         }
       ],
       "require": [],
-      "effect": "move(card, discard);\nactiveSuit = suit;\nlog(me.name + \" plays an 8 and names \" + suitSymbol(suit) + \".\");\nif (isEmpty(me.hand)) {\n  log(me.name + \" plays their last card and wins!\");\n  endGame([me]);\n} else {\n  current = next(me);\n}"
+      "effect": "move(card, discard);\nactiveSuit = suit;\nlog(me.name + \" plays an 8 and names \" + suitSymbol(suit) + \".\");\ncurrent = next(me);"
     },
     {
       "id": "draw",

@@ -1264,3 +1264,48 @@ expansion is flagged and cannot be chosen until fixed. `when` (16.2) applies aft
   the result so rankings can later be filtered.
 - Engine facade: `GameEngine.Resolve(baseJson, expansionJsons[], options, playerCount)`
   → resolved definition or diagnostics.
+
+## 17. Settled details (decided while implementing sections 8, 11-13)
+
+These close points the sections above left open. Each is covered by a test.
+
+**Boards and styling**
+
+- Contrast warnings (8.3) are only given when both colours of a pair are set; an unset colour has no default to judge.
+- Generated space labels: "row R, column C" for grid and hex, "space N" for a track. Hand-written spaces default to `x` 50, `y` 50, `w` 6, `h` 6. A link's `label` is optional; `view.link.label` overrides it.
+- Space ids match `^[A-Za-z0-9_][A-Za-z0-9_,.\-]*$`. A board cannot be named like a built-in function (`map` is one).
+- The track generator also accepts `perRow` (layout only, additive). The layout is a snake that starts at the bottom left.
+- `ray` stops before revisiting a space. `linked` has no duplicates. `space(board, row, col)` is accepted as a second form.
+- Limits are 400 spaces and 800 links per board. A 15 by 15 orthogonal grid has 840 links, so it does not fit; raise `EngineLimits.MaxLinksPerBoard` if such a board is wanted.
+- `SpaceView` and `LinkView` carry a `count` of the pieces on them.
+
+**Pieces and projection**
+
+- `reveal` clears a piece's hidden flag and `hide` clears its reveal flag. A hidden or revealed piece makes `cards.length` differ from `count`.
+- Piece `props` in the projection include the current `state` values.
+- Plain zones answer `.id`, `.label` and `.kind` (`"zone"`) like spaces do.
+
+**Evaluation**
+
+- `enter` does not run the covered phase's `onExit`. `leave` runs the leaving phase's `onExit`, then the `onResume` of the phase beneath. A `goto` set during `onExit` applies after the transition in progress.
+- Any phase change clears pending submissions.
+- Phase depth 8 counts the current phase.
+- Submitters missing from `resolveOrder` resolve afterwards in seat order. A skipped submission logs `<Name>'s '<label>' was skipped: <reason>`.
+- Once `endGame` has run, queued events are dropped and nothing else is evaluated. `result.score` is evaluated when the game finishes.
+- `next` and `prev` follow `order`; a player who has left `order` (eliminated) is placed by seat. `teammates` and `opponents` follow `teams`.
+- A procedure used where a value is expected is an error that says so; procedures cannot recurse.
+- State JSON gained `stack`, `order`, `teams`, `pieces` and `submissions`, and `result.scores`.
+
+**Pieces on pieces, creating and destroying (section 14)**
+
+- A "piece type" for `create` is a component set. `count: 0` declares a type that only `create` makes. A set with a `product` or `perPlayer` cannot be created from; this is an error in the validator when the type is written as text, and a rule error otherwise.
+- New pieces start with their set's fixed properties and `state` defaults. Ids are `type#N`; `N` counts every piece ever created in the game and is never reused, even after a `destroy`.
+- Each created piece fires `moved` with `from` null, and triggered rules see it like any other move, so they count towards the limit of 200 triggered firings per action. A rule that must run once per batch should act on the batch (or `create` fewer pieces per action).
+- `destroy` works on any piece, including those from the definition. Moved events still waiting for a destroyed piece are dropped.
+- State gains a `supply` object (`spawned`, `created`, `destroyed`) only once a game has created or destroyed something, so the state of other games is unchanged. Places on pieces appear in `zones` as `on@<pieceId>` only while they hold something.
+- Stacking depth counts the outermost piece (8 pieces in all). Moving a stack counts what it carries. A stored state that stacks pieces in a loop, or deeper than 8, is refused.
+- The place on a piece answers `id` (the piece's id), `kind` (`"piece"`) and no `label`.
+- What lies on a piece is shown to a viewer whenever the outermost piece is shown by its place. `hide` and `reveal` on the carried piece still apply.
+- List-valued piece properties are flat lists of text, numbers or true/false. They are fixed properties: `state` values stay scalar.
+- `partLabel` and `partImage` are the only expressions allowed to be a lambda outside a call; `card` is bound inside them as well. A face has at most 100 parts. `partImage` gives an asset name like `image` does; `partLabel` defaults to the value as text.
+- Races needed nothing new: with `active: "all"` in a `turns` phase the second of two competing actions is rejected by its own `require` (tested with `SymbolRace`).

@@ -6,13 +6,14 @@ namespace Meepliton.Engine;
 /// </summary>
 internal sealed class Binder
 {
-    internal static readonly string[] BuiltinValues = ["me", "current", "players", "phase"];
+    internal static readonly string[] BuiltinValues = ["me", "current", "players", "phase", "order"];
     private static readonly string[] PlayerProps = ["name", "seat", "team"];
 
     private readonly GameModel _model;
     private readonly DiagnosticBag _bag;
     private readonly Dictionary<string, string> _globalNames = new();   // name -> kind, for collisions and shadowing
-    private readonly Dictionary<string, HashSet<string>> _callGraph = new();
+    private readonly Dictionary<string, HashSet<string>> _callGraph = new();    // functions, derived variables and procedures
+    private readonly Dictionary<string, string> _callPaths = new();             // where each node of the call graph is written
 
     private Binder(GameModel model, DiagnosticBag bag)
     {
@@ -27,7 +28,7 @@ internal sealed class Binder
         CheckNamespace();
         CheckStructure();
         CheckRules();
-        CheckFunctionCycles();
+        CheckCycles();
     }
 
     // ---- namespace ----
@@ -51,6 +52,7 @@ internal sealed class Binder
             if (_model.Zones[i].PerPlayer && PlayerProps.Contains(_model.Zones[i].Id))
                 _bag.Error($"zones[{i}].id", $"'{_model.Zones[i].Id}' is a built-in player property and cannot name a player zone.");
         }
+        for (var i = 0; i < _model.Boards.Count; i++) Claim(_model.Boards[i].Id, "board", $"boards[{i}].id");
         for (var i = 0; i < _model.Vars.Count; i++)
         {
             Claim(_model.Vars[i].Id, _model.Vars[i].PerPlayer ? "player variable" : "global variable", $"vars[{i}].id");
@@ -59,6 +61,8 @@ internal sealed class Binder
         }
         for (var i = 0; i < _model.Functions.Count; i++)
             Claim(_model.Functions[i].Id, "function", $"functions[{i}].id");
+        for (var i = 0; i < _model.Procedures.Count; i++)
+            Claim(_model.Procedures[i].Id, "procedure", $"procedures[{i}].id");
 
         var paramNames = new HashSet<string>();
         for (var i = 0; i < _model.Actions.Count; i++)
@@ -81,7 +85,9 @@ internal sealed class Binder
             var zone = set.Zone;
             if (!_model.ZoneById.TryGetValue(zone, out var z))
                 _bag.Error($"components[{i}].zone", $"Unknown zone '{zone}'.");
-            else if (z.PerPlayer)
+            else if (set.PerPlayer && !z.PerPlayer)
+                _bag.Error($"components[{i}].zone", $"Per-player pieces must start in a player zone, but '{zone}' is a shared zone.");
+            else if (!set.PerPlayer && z.PerPlayer)
                 _bag.Error($"components[{i}].zone", $"Components must start in a shared zone, but '{zone}' is a player zone.");
         }
         if (_model.Components.Count == 0)
@@ -96,19 +102,50 @@ internal sealed class Binder
                 if (!_model.ActionById.ContainsKey(a)) _bag.Error($"phases[{i}].actions", $"Unknown action '{a}'.");
                 else referenced.Add(a);
             }
-            if (phase.Actions.Count == 0 && (phase.OnEnter is null || !Leaves(phase.OnEnter.Statements)))
-                _bag.Error($"phases[{i}]", $"Phase '{phase.Id}' has no actions, so its onEnter must go to another phase with goto(...) or end the game.");
+            if (phase.Actions.Count == 0 && (phase.OnEnter is null || !CanLeave(phase.OnEnter.Statements)))
+                _bag.Error($"phases[{i}]", $"Phase '{phase.Id}' has no actions, so its onEnter must move on with goto(...), enter(...), leave() or end the game.");
+            if (phase.Simultaneous && !SimultaneousPhaseCanEnd(phase))
+                _bag.Warning($"phases[{i}]",
+                    $"Simultaneous phase '{phase.Id}' has no afterAll, and no action or rule can leave it, so players would submit forever.");
         }
         for (var i = 0; i < _model.Actions.Count; i++)
             if (!referenced.Contains(_model.Actions[i].Id))
                 _bag.Warning($"actions[{i}]", $"Action '{_model.Actions[i].Id}' is not listed in any phase, so it can never be played.");
+
+        for (var i = 0; i < _model.Rules.Count; i++)
+        {
+            var rule = _model.Rules[i];
+            if (rule.On == "changed")
+            {
+                var variable = _model.Vars.FirstOrDefault(v => v.Id == rule.Var);
+                if (variable is null) _bag.Error($"rules[{i}].var", $"There is no variable '{rule.Var}'.");
+                else if (variable.Compute is not null) _bag.Error($"rules[{i}].var", $"'{rule.Var}' is a derived variable, which cannot change by itself; watch the variables it is computed from.");
+            }
+            if (rule.Action is not null && !_model.ActionById.ContainsKey(rule.Action))
+                _bag.Error($"rules[{i}].action", $"Unknown action '{rule.Action}'.");
+        }
+        for (var i = 0; i < _model.Vars.Count; i++)
+        {
+            var v = _model.Vars[i];
+            if (v.Compute is not null && v.Show is false && v.Visibility != "public")
+                _bag.Warning($"vars[{i}]", $"Derived variable '{v.Id}' is neither shown nor public, so nothing displays it.");
+        }
     }
 
-    private static bool Leaves(IEnumerable<Stmt> script) => script.Any(s => s switch
+    /// <summary>True when something in the phase can end it: afterAll, an action's effect, or any rule.</summary>
+    private bool SimultaneousPhaseCanEnd(PhaseDef phase) =>
+        (phase.AfterAll is not null && CanLeave(phase.AfterAll.Statements))
+        || phase.Actions.Any(a => _model.ActionById.TryGetValue(a, out var action) && CanLeave(action.Effect.Statements))
+        || _model.Rules.Any(r => CanLeave(r.Do.Statements));
+
+    /// <summary>True when the script can change phase or end the game, directly or through a procedure it calls.</summary>
+    private bool CanLeave(IEnumerable<Stmt> script, HashSet<string>? visiting = null) => script.Any(s => s switch
     {
-        DoStmt d => d.Fn is "goto" or "endGame",
-        IfStmt i => Leaves(i.Then) || (i.Else is not null && Leaves(i.Else)),
-        ForeachStmt f => Leaves(f.Do),
+        DoStmt d when d.Fn is "goto" or "enter" or "leave" or "endGame" => true,
+        DoStmt d when _model.ProcedureById.TryGetValue(d.Fn, out var procedure) =>
+            (visiting ??= []).Add(d.Fn) && CanLeave(procedure.Body.Statements, visiting),
+        IfStmt i => CanLeave(i.Then, visiting) || (i.Else is not null && CanLeave(i.Else, visiting)),
+        ForeachStmt f => CanLeave(f.Do, visiting),
         _ => false,
     });
 
@@ -140,12 +177,45 @@ internal sealed class Binder
             CheckScript(setup, new RuleContext { Slot = setup.Slot, AllowRandom = true });
 
         foreach (var phase in _model.Phases)
-            if (phase.OnEnter is { } oe) CheckScript(oe, new RuleContext { Slot = oe.Slot, AllowRandom = true });
+        {
+            foreach (var script in new[] { phase.OnEnter, phase.OnExit, phase.OnResume, phase.AfterAll })
+                if (script is not null) CheckScript(script, new RuleContext { Slot = script.Slot, AllowRandom = true });
+            CheckExpr(phase.Active.Node, new RuleContext { Slot = phase.Active.Slot, AllowRandom = false });
+            if (phase.ResolveOrder is { } order) CheckExpr(order.Node, new RuleContext { Slot = order.Slot, AllowRandom = false });
+        }
+
+        foreach (var p in _model.Procedures)
+        {
+            var ctx = new RuleContext { Slot = p.Body.Slot, AllowRandom = true, Function = p.Id };
+            _callGraph[p.Id] = [];
+            _callPaths[p.Id] = p.Body.Slot.Path;
+            foreach (var name in p.Params) DeclareParameter(ctx, name, null);
+            CheckScript(p.Body, ctx);
+        }
+
+        foreach (var v in _model.Vars.Where(v => v.Compute is not null))
+        {
+            var ctx = new RuleContext { Slot = v.Compute!.Slot, AllowRandom = false, Function = v.Id };
+            _callGraph[v.Id] = [];
+            _callPaths[v.Id] = v.Compute.Slot.Path;
+            if (v.PerPlayer) DeclareParameter(ctx, "player", null);
+            CheckExpr(v.Compute.Node, ctx);
+        }
+
+        foreach (var rule in _model.Rules) CheckRule(rule);
+
+        if (_model.Score is { } score)
+        {
+            var ctx = new RuleContext { Slot = score.Slot, AllowRandom = false };
+            ctx.Scopes[0]["player"] = LocalKind.Parameter;
+            CheckExpr(score.Node, ctx);
+        }
 
         foreach (var f in _model.Functions)
         {
             var ctx = new RuleContext { Slot = f.Body.Slot, AllowRandom = false, Function = f.Id };
             _callGraph[f.Id] = [];
+            _callPaths[f.Id] = f.Body.Slot.Path;
             foreach (var p in f.Params) DeclareParameter(ctx, p, f.Body.Node);
             CheckExpr(f.Body.Node, ctx);
         }
@@ -171,18 +241,53 @@ internal sealed class Binder
             CheckScript(action.Effect, effectCtx);
         }
 
-        foreach (var e in new[] { _model.View.CardLabel, _model.View.CardColor})
+        foreach (var (names, exprs) in new[] { ("card", _model.View.CardExprs), ("link", _model.View.LinkExprs) })
+            foreach (var e in exprs)
+            {
+                var ctx = new RuleContext { Slot = e.Slot, AllowRandom = false };
+                ctx.Scopes[0][names] = LocalKind.Parameter;
+                CheckExpr(e.Node, ctx);
+            }
+        foreach (var e in _model.View.PartLambdas)
         {
-            if (e is null) continue;
+            if (e.Node is not LambdaExpr lambda)
+            {
+                _bag.Error(e.Slot, e.Node, "A part look is a lambda written like s => expression.");
+                continue;
+            }
             var ctx = new RuleContext { Slot = e.Slot, AllowRandom = false };
             ctx.Scopes[0]["card"] = LocalKind.Parameter;
-            CheckExpr(e.Node, ctx);
+            ctx.Scopes[0][lambda.Param] = LocalKind.Parameter;
+            CheckExpr(lambda.Body, ctx);
         }
         if (_model.View.Status is { } status)
             CheckExpr(status.Node, new RuleContext { Slot = status.Slot, AllowRandom = false });
     }
 
-    private void DeclareParameter(RuleContext ctx, string name, Node at)
+    /// <summary>The names an event makes available to the rules that react to it (format reference, 13.4).</summary>
+    internal static string[] EventNames(string on, bool playerVariable) => on switch
+    {
+        "moved" => ["piece", "from", "to"],
+        "changed" => playerVariable ? ["player", "old", "new"] : ["old", "new"],
+        "acted" => ["action"],
+        "turn" => ["previous"],
+        _ => [],
+    };
+
+    private void CheckRule(RuleDef rule)
+    {
+        var playerVariable = rule.On == "changed" && _model.Vars.Any(v => v.Id == rule.Var && v.PerPlayer);
+        RuleContext Context(CompiledScript? script, CompiledExpr? expr, bool allowRandom)
+        {
+            var ctx = new RuleContext { Slot = script?.Slot ?? expr!.Slot, AllowRandom = allowRandom };
+            foreach (var name in EventNames(rule.On, playerVariable)) ctx.Scopes[0][name] = LocalKind.Parameter;
+            return ctx;
+        }
+        if (rule.If is { } condition) CheckExpr(condition.Node, Context(null, condition, allowRandom: false));
+        CheckScript(rule.Do, Context(rule.Do, null, allowRandom: true));
+    }
+
+    private void DeclareParameter(RuleContext ctx, string name, Node? at)
     {
         WarnShadow(ctx, name, at);
         ctx.Scopes[^1][name] = LocalKind.Parameter;
@@ -250,21 +355,40 @@ internal sealed class Binder
                 {
                     if (kind == LocalKind.Parameter) _bag.Error(ctx.Slot, r, $"'{r.Name}' is a parameter and cannot be assigned to.");
                 }
-                else if (r.Name != "current" && !_model.GlobalVarById.ContainsKey(r.Name))
+                else if (_model.GlobalVarById.TryGetValue(r.Name, out var global) && global.Compute is not null)
+                    _bag.Error(ctx.Slot, r, $"'{r.Name}' is a derived variable (it has a 'compute') and cannot be assigned.");
+                else if (r.Name is not ("current" or "order") && !_model.GlobalVarById.ContainsKey(r.Name))
                     _bag.Error(ctx.Slot, r, _model.PlayerVarById.ContainsKey(r.Name)
                         ? $"'{r.Name}' is a player variable; write it as player.{r.Name}, for example me.{r.Name}."
                         : $"Cannot assign to '{r.Name}': only local variables, global variables, 'current' and player variables can be assigned.");
                 break;
             case GetExpr g:
                 CheckExpr(g.Target, ctx);
-                if (!_model.PlayerVarById.ContainsKey(g.Prop))
-                    _bag.Error(ctx.Slot, g, $"'{g.Prop}' is not a player variable, so it cannot be assigned.");
+                if (g.Prop == "team") break;
+                if (_model.PlayerVarById.TryGetValue(g.Prop, out var playerVar) && playerVar.Compute is not null)
+                    _bag.Error(ctx.Slot, g, $"'{g.Prop}' is a derived variable (it has a 'compute') and cannot be assigned.");
+                else if (!_model.PlayerVarById.ContainsKey(g.Prop) && !_model.ComponentSets.Any(set => set.State.Any(st => st.Key == g.Prop)))
+                    _bag.Error(ctx.Slot, g, _model.ComponentSets.Any(set => set.Props.Any(p => p.Key == g.Prop) || set.Product.Any(p => p.Key == g.Prop) || (set.PerPlayer && g.Prop == "owner"))
+                        ? $"'{g.Prop}' is a fixed property of a piece and cannot be assigned; declare it under the set's \"state\" to make it changeable."
+                        : $"'{g.Prop}' is not a player variable or piece state, so it cannot be assigned.");
                 break;
         }
     }
 
     private void CheckCommand(DoStmt d, RuleContext ctx)
     {
+        if (_model.ProcedureById.TryGetValue(d.Fn, out var procedure))
+        {
+            if (ctx.Function is not null) _callGraph[ctx.Function].Add(d.Fn);
+            if (d.Args.Count != procedure.Params.Count)
+                _bag.Error(ctx.Slot, d, $"{d.Fn}() takes {procedure.Params.Count} argument(s) ({string.Join(", ", procedure.Params)}) but {d.Args.Count} were given.");
+            foreach (var arg in d.Args)
+            {
+                if (arg is LambdaExpr) _bag.Error(ctx.Slot, arg, "Procedures do not take lambdas (x => ...).");
+                else CheckExpr(arg, ctx);
+            }
+            return;
+        }
         if (!Commands.ByName.TryGetValue(d.Fn, out var spec))
         {
             _bag.Error(ctx.Slot, d, Functions.ByName.ContainsKey(d.Fn) || _model.FunctionById.ContainsKey(d.Fn)
@@ -272,15 +396,19 @@ internal sealed class Binder
                 : $"Unknown command '{d.Fn}'.");
             return;
         }
-        if (d.Args.Count != spec.Params.Length)
-            _bag.Error(ctx.Slot, d, $"{d.Fn}() takes {spec.Params.Length} argument(s) ({string.Join(", ", spec.Params.Select(p => p.Name))}) but {d.Args.Count} were given.");
+        if (d.Args.Count < spec.Params.MinArgs() || d.Args.Count > spec.Params.Length)
+            _bag.Error(ctx.Slot, d, $"{d.Fn}() takes {Arity(spec.Params)} argument(s) ({string.Join(", ", spec.Params.Select(p => p.Name))}) but {d.Args.Count} were given.");
         foreach (var arg in d.Args)
         {
             if (arg is LambdaExpr) _bag.Error(ctx.Slot, arg, "Commands do not take lambdas (x => ...).");
             else CheckExpr(arg, ctx);
         }
-        if (d.Fn == "goto" && d.Args is [LiteralExpr { Value: string id }] && !_model.PhaseById.ContainsKey(id))
-            _bag.Error(ctx.Slot, d, $"goto(): there is no phase '{id}'.");
+        if (d.Fn == "create" && d.Args is [LiteralExpr { Value: string typeId }, ..] && _model.ComponentSets.FirstOrDefault(s => s.Id == typeId) is not { } type)
+            _bag.Error(ctx.Slot, d, $"create(): there is no piece type '{typeId}'.");
+        else if (d.Fn == "create" && d.Args is [LiteralExpr { Value: string madeId }, ..] && _model.ComponentSets.First(s => s.Id == madeId) is { PerPlayer: true } or { Product.Count: > 0 })
+            _bag.Error(ctx.Slot, d, $"create(): '{madeId}' cannot be made during play; use a piece type with no product and no perPlayer.");
+        if (d.Fn is "goto" or "enter" && d.Args is [LiteralExpr { Value: string id }] && !_model.PhaseById.ContainsKey(id))
+            _bag.Error(ctx.Slot, d, $"{d.Fn}(): there is no phase '{id}'.");
     }
 
     private void CheckExpr(Expr e, RuleContext ctx)
@@ -294,6 +422,8 @@ internal sealed class Binder
                 break;
             case GetExpr g:
                 CheckExpr(g.Target, ctx);
+                if (ctx.Function is not null && _model.PlayerVarById.TryGetValue(g.Prop, out var derived) && derived.Compute is not null)
+                    _callGraph[ctx.Function].Add(g.Prop);
                 break;
             case BinaryExpr b:
                 CheckExpr(b.Left, ctx);
@@ -322,7 +452,13 @@ internal sealed class Binder
     private void CheckRef(RefExpr r, RuleContext ctx)
     {
         var name = r.Name;
-        if (ctx.TryGet(name, out _) || BuiltinValues.Contains(name) || _model.GlobalVarById.ContainsKey(name)) return;
+        if (ctx.TryGet(name, out _)) return;
+        if (_model.GlobalVarById.TryGetValue(name, out var variable))
+        {
+            if (variable.Compute is not null && ctx.Function is not null) _callGraph[ctx.Function].Add(name);
+            return;
+        }
+        if (BuiltinValues.Contains(name) || _model.BoardById.ContainsKey(name)) return;
         if (_model.ZoneById.TryGetValue(name, out var zone))
         {
             if (zone.PerPlayer)
@@ -343,9 +479,9 @@ internal sealed class Binder
         {
             if (spec.UsesRandom && !ctx.AllowRandom)
                 _bag.Error(ctx.Slot, c, "random() cannot be used in a requirement, choice list, view or function, because those must give the same answer every time.");
-            if (c.Args.Count != spec.Params.Length)
+            if (c.Args.Count < spec.Params.MinArgs() || c.Args.Count > spec.Params.Length)
             {
-                _bag.Error(ctx.Slot, c, $"{c.Fn}() takes {spec.Params.Length} argument(s) ({string.Join(", ", spec.Params.Select(p => p.Name))}) but {c.Args.Count} were given.");
+                _bag.Error(ctx.Slot, c, $"{c.Fn}() takes {Arity(spec.Params)} argument(s) ({string.Join(", ", spec.Params.Select(p => p.Name))}) but {c.Args.Count} were given.");
                 foreach (var a in c.Args.Where(a => a is not LambdaExpr)) CheckExpr(a, ctx);
                 return;
             }
@@ -383,9 +519,13 @@ internal sealed class Binder
 
         _bag.Error(ctx.Slot, c, Commands.ByName.ContainsKey(c.Fn)
             ? $"'{c.Fn}' is a command; use it as a statement ending in ';', not inside an expression."
-            : $"Unknown function '{c.Fn}'.");
+            : _model.ProcedureById.ContainsKey(c.Fn)
+                ? $"'{c.Fn}' is a procedure; it does not return a value, so call it as a statement ending in ';'."
+                : $"Unknown function '{c.Fn}'.");
         foreach (var a in c.Args.Where(a => a is not LambdaExpr)) CheckExpr(a, ctx);
     }
+
+    private static string Arity(ParamSpec[] ps) => ps.MinArgs() == ps.Length ? ps.Length.ToString() : $"{ps.MinArgs()}-{ps.Length}";
 
     private void CheckLambda(LambdaExpr lambda, RuleContext ctx)
     {
@@ -398,11 +538,14 @@ internal sealed class Binder
 
     // ---- recursion ----
 
-    private void CheckFunctionCycles()
+    /// <summary>
+    /// Functions, derived variables and procedures may not reach themselves, directly or through each other:
+    /// there is no recursion in the rule language.
+    /// </summary>
+    private void CheckCycles()
     {
-        for (var i = 0; i < _model.Functions.Count; i++)
+        foreach (var (name, path) in _callPaths)
         {
-            var name = _model.Functions[i].Id;
             var seen = new HashSet<string>();
             var pending = new Stack<string>(_callGraph.GetValueOrDefault(name) ?? []);
             while (pending.Count > 0)
@@ -410,8 +553,7 @@ internal sealed class Binder
                 var next = pending.Pop();
                 if (next == name)
                 {
-                    _bag.Error($"functions[{i}].body",
-                        $"Function '{name}' calls itself (directly or through other functions); recursion is not allowed.");
+                    _bag.Error(path, $"'{name}' calls itself (directly or through other functions, derived variables or procedures); recursion is not allowed.");
                     break;
                 }
                 if (!seen.Add(next)) continue;

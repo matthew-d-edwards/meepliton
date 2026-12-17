@@ -50,12 +50,24 @@ internal static class Simulator
                     aborted = true;
                     break;
                 }
-                var phase = model.PhaseById[state.Phase];
                 var candidates = new List<(string Player, RunnableAction Action)>();
                 var problems = new List<(string Message, bool IsLimit)>();
-                foreach (var p in phase.ActiveAll ? state.Players : state.Players.Where(x => x.Id == state.Current))
-                    foreach (var a in GameRunner.Legal(game, state, p.Id, limits, problems))
-                        candidates.Add((p.Id, a));
+                IEnumerable<string> active;
+                try
+                {
+                    active = EvaluationCycle.ActivePlayers(model, state, new Budget(limits));
+                }
+                catch (RuleException e)
+                {
+                    active = [];
+                    problems.Add((e.Message, e is RuleLimitException));
+                }
+                // In a simultaneous phase the bots lock in a choice for each player who has not yet; replacing
+                // a choice is possible for real players but pointless for random bots.
+                var waiting = active.Where(id => !state.Submissions.ContainsKey(id)).ToList();
+                foreach (var id in waiting.Count > 0 ? waiting : active)
+                    foreach (var a in GameRunner.Legal(game, state, id, limits, problems))
+                        candidates.Add((id, a));
                 foreach (var (message, isLimit) in problems)
                 {
                     Note(message);

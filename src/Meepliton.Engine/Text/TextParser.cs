@@ -117,7 +117,7 @@ internal static class TextParser
 
         stmt.Parser = OneOf(varStmt, ifStmt, foreachStmt, exprStmt);
 
-        ExprParser = expr.AndSkip(Eof().ElseError("Expected an operator or the end of the expression"));
+        ExprParser = callArg.AndSkip(Eof().ElseError("Expected an operator or the end of the expression"));
         ScriptParser = ZeroOrMany(stmt).AndSkip(Eof().ElseError("Expected a statement or the end of the script"))
             .Then<IReadOnlyList<Stmt>>(s => s);
     }

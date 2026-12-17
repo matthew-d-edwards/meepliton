@@ -1,7 +1,7 @@
 namespace Meepliton.Engine;
 
 /// <summary>The built-in expression functions: catalog entries and their implementations in one place.</summary>
-internal static class Functions
+internal static partial class Functions
 {
     public static readonly IReadOnlyDictionary<string, FunctionSpec> ByName;
 
@@ -10,6 +10,7 @@ internal static class Functions
 
     private static ParamSpec E(string name) => new(name);
     private static ParamSpec L(string name) => new(name, true);
+    private static ParamSpec O(string name) => new(name, false, true);
 
     static Functions()
     {
@@ -55,10 +56,7 @@ internal static class Functions
                 {
                     var l = it.AsList(a[0]);
                     it.Charge(l.Count);
-                    var result = new List<object?>();
-                    foreach (var x in l)
-                        if (!result.Any(y => Values.Equal(x, y))) result.Add(x);
-                    return result;
+                    return Distinct(l);
                 }),
             new("take", lists, "The first n items.", [E("list"), E("n")],
                 (it, a, _) => it.AsList(a[0]).Take((int)Math.Clamp(Num(a[1], "take"), 0, int.MaxValue)).ToList()),
@@ -74,11 +72,67 @@ internal static class Functions
                     return result;
                 }),
 
+            new("drop", lists, "The list without its first n items.", [E("list"), E("n")],
+                (it, a, _) => it.AsList(a[0]).Skip((int)Math.Clamp(Num(a[1], "drop"), 0, int.MaxValue)).ToList()),
+            new("without", lists, "The list with the first matching value removed.", [E("list"), E("value")],
+                (it, a, _) =>
+                {
+                    var l = new List<object?>(it.AsList(a[0]));
+                    it.Charge(l.Count);
+                    var i = l.FindIndex(x => Values.Equal(x, a[1]));
+                    if (i >= 0) l.RemoveAt(i);
+                    return l;
+                }),
+            new("setAt", lists, "The list with the item at a 0-based position replaced; an error when out of range.",
+                [E("list"), E("index"), E("value")],
+                (it, a, _) =>
+                {
+                    var l = new List<object?>(it.AsList(a[0]));
+                    var i = Num(a[1], "setAt");
+                    if (i < 0 || i >= l.Count) throw new RuleException($"setAt(): position {i} is outside a list of {l.Count}.");
+                    l[(int)i] = a[2];
+                    return l;
+                }),
+            new("intersect", lists, "The values both lists hold, without repeats, in the order of the first list.", [E("a"), E("b")],
+                (it, a, _) =>
+                {
+                    List<object?> x = it.AsList(a[0]), y = it.AsList(a[1]);
+                    it.Charge(x.Count * Math.Max(y.Count, 1));
+                    return Distinct(x.Where(v => y.Any(w => Values.Equal(v, w))));
+                }),
+            new("union", lists, "The values either list holds, without repeats: the first list's, then the second's new ones.", [E("a"), E("b")],
+                (it, a, _) =>
+                {
+                    List<object?> x = it.AsList(a[0]), y = it.AsList(a[1]);
+                    it.Charge(x.Count + y.Count);
+                    return Distinct(x.Concat(y));
+                }),
+            new("repeat", lists, "A list holding the value n times (at most 1000).", [E("value"), E("n")],
+                (it, a, _) =>
+                {
+                    var n = Num(a[1], "repeat");
+                    if (n < 0 || n > 1000) throw new RuleException("repeat() can make between 0 and 1000 copies.");
+                    it.Charge((int)n);
+                    return Enumerable.Repeat(a[0], (int)n).ToList();
+                }),
+            new("sumOf", lists, "The total of a list of numbers.", [E("list")],
+                (it, a, _) => Numbers(it, a[0], "sumOf").Aggregate(0L, (acc, x) =>
+                {
+                    try { return checked(acc + x); }
+                    catch (OverflowException) { throw new RuleException("Number overflow."); }
+                })),
+            new("minOf", lists, "The smallest number in a list, or nothing when empty.", [E("list")],
+                (it, a, _) => Numbers(it, a[0], "minOf") is { Count: > 0 } n ? n.Min() : null),
+            new("maxOf", lists, "The largest number in a list, or nothing when empty.", [E("list")],
+                (it, a, _) => Numbers(it, a[0], "maxOf") is { Count: > 0 } n ? n.Max() : null),
+
             // ---- queries ----
             new("filter", queries, "The items for which the test is true.", [E("list"), L("where")],
                 (it, a, s) => Loop(it, a, s).Where(x => Test(it.CallLambda(Lambda(a[1]), s, x), "filter")).ToList()),
             new("map", queries, "A new list with the expression applied to each item.", [E("list"), L("value")],
                 (it, a, s) => Loop(it, a, s).Select(x => it.CallLambda(Lambda(a[1]), s, x)).ToList()),
+            new("countWhere", queries, "How many items the test is true for.", [E("list"), L("where")],
+                (it, a, s) => (long)Loop(it, a, s).Count(x => Test(it.CallLambda(Lambda(a[1]), s, x), "countWhere"))),
             new("any", queries, "True when the test is true for at least one item.", [E("list"), L("where")],
                 (it, a, s) => Loop(it, a, s).Any(x => Test(it.CallLambda(Lambda(a[1]), s, x), "any"))),
             new("all", queries, "True when the test is true for every item.", [E("list"), L("where")],
@@ -111,6 +165,14 @@ internal static class Functions
                 (it, a, _) => it.AsList(a[0]).LastOrDefault()),
             new("bottom", zones, "The bottom card of a zone, or nothing when empty.", [E("zone")],
                 (it, a, _) => it.AsList(a[0]).FirstOrDefault()),
+            new("on", zones, "The place on top of a piece. Pieces moved there are carried along whenever the piece moves.", [E("piece")],
+                (it, a, _) => a[0] is string id && it.State.Components.ContainsKey(id)
+                    ? new ZoneRef(GameState.OnKey(id))
+                    : throw new RuleException($"on() needs a piece, not {Values.TypeName(a[0])}.")),
+            new("holder", zones, "The piece a piece sits on, or nothing when it is in an ordinary place.", [E("piece")],
+                (it, a, _) => a[0] is string id && it.State.Location.ContainsKey(id)
+                    ? it.State.Holder(id)
+                    : throw new RuleException($"holder() needs a piece, not {Values.TypeName(a[0])}.")),
             new("zoneOf", zones, "The id of the zone a component is in.", [E("component")],
                 (it, a, _) => SplitKey(Location(it, a[0], "zoneOf")).Zone),
             new("owner", zones, "The player whose zone a component is in, or nothing for a shared zone.", [E("component")],
@@ -121,6 +183,9 @@ internal static class Functions
                 (it, a, _) => Neighbour(it, a[0], +1)),
             new("prev", players, "The previous player in seat order, wrapping around.", [E("player")],
                 (it, a, _) => Neighbour(it, a[0], -1)),
+            new("seatColor", players, "A palette colour for the player's seat: red, blue, green, gold, dark, plain (then repeating).",
+                [E("player")],
+                (it, a, _) => SeatColors[Player(it, a[0], "seatColor").Seat % SeatColors.Length]),
             new("opponents", players, "The players not on the given player's team (everyone else when there are no teams).", [E("player")],
                 (it, a, _) => Others(it, a[0], sameTeam: false)),
             new("teammates", players, "The other players on the given player's team (none when there are no teams).", [E("player")],
@@ -149,8 +214,18 @@ internal static class Functions
                 }, UsesRandom: true),
         ];
 
+        all.InsertRange(all.FindIndex(f => f.Name == "next"), BoardFunctions());
         All = all;
         ByName = all.ToDictionary(f => f.Name);
+    }
+
+    internal static readonly string[] SeatColors = ["red", "blue", "green", "gold", "dark", "plain"];
+
+    private static List<long> Numbers(Interpreter it, object? list, string fn)
+    {
+        var l = it.AsList(list);
+        it.Charge(l.Count);
+        return l.Select(x => Num(x, fn)).ToList();
     }
 
     private static long Num(object? v, string fn) =>
@@ -187,6 +262,14 @@ internal static class Functions
         return best;
     }
 
+    private static List<object?> Distinct(IEnumerable<object?> items)
+    {
+        var result = new List<object?>();
+        foreach (var x in items)
+            if (!result.Any(y => Values.Equal(x, y))) result.Add(x);
+        return result;
+    }
+
     private static string Location(Interpreter it, object? component, string fn) =>
         component is string id && it.State.Location.TryGetValue(id, out var key)
             ? key
@@ -203,20 +286,30 @@ internal static class Functions
             ? p
             : throw new RuleException($"{fn}() needs a player, not {Values.TypeName(v)}.");
 
+    /// <summary>
+    /// The next (or previous) player in <c>order</c>, wrapping around. A player who is not in <c>order</c> (for example
+    /// one just eliminated) is placed by seat, so <c>next</c> gives the first player in <c>order</c> seated after them.
+    /// </summary>
     private static object? Neighbour(Interpreter it, object? v, int step)
     {
         var p = Player(it, v, step > 0 ? "next" : "prev");
-        var n = it.State.Players.Count;
-        var index = it.State.Players.FindIndex(x => x.Id == p.Id);
-        return it.State.Players[((index + step) % n + n) % n].Id;
+        var order = it.State.Order;
+        if (order.Count == 0) return null;
+        var index = order.IndexOf(p.Id);
+        if (index >= 0) return order[((index + step) % order.Count + order.Count) % order.Count];
+
+        var seats = order.Select(id => it.State.PlayerById[id].Seat).ToList();
+        var after = step > 0 ? seats.FindIndex(seat => seat > p.Seat) : seats.FindLastIndex(seat => seat < p.Seat);
+        return order[after >= 0 ? after : step > 0 ? 0 : order.Count - 1];
     }
 
+    /// <summary>Opponents are everyone not on the player's team; teammates share their non-null team.</summary>
     private static List<object?> Others(Interpreter it, object? v, bool sameTeam)
     {
         var p = Player(it, v, sameTeam ? "teammates" : "opponents");
-        var teams = it.Model.Meta.SeatParityTeams;
+        var team = it.State.Teams[p.Id];
         return it.State.Players
-            .Where(x => x.Id != p.Id && (!teams ? !sameTeam : (x.Seat % 2 == p.Seat % 2) == sameTeam))
+            .Where(x => x.Id != p.Id && (sameTeam ? team is not null && it.State.Teams[x.Id] == team : team is null || it.State.Teams[x.Id] != team))
             .Select(x => (object?)x.Id)
             .ToList();
     }

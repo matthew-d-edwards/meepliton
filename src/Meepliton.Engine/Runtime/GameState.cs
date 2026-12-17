@@ -1,5 +1,21 @@
 namespace Meepliton.Engine;
 
+/// <summary>Per-piece data that differs from the defaults: changeable values and who may see the piece.</summary>
+internal sealed class PieceInfo
+{
+    public Dictionary<string, object?> State { get; init; } = [];
+
+    /// <summary>Players who see the piece wherever it is (<c>reveal</c>).</summary>
+    public List<string> Reveal { get; init; } = [];
+
+    /// <summary>True when the piece is hidden from everyone, even in a public place (<c>hide</c>).</summary>
+    public bool Hidden { get; set; }
+
+    public bool IsDefault => State.Count == 0 && Reveal.Count == 0 && !Hidden;
+
+    public PieceInfo Clone() => new() { State = new Dictionary<string, object?>(State), Reveal = [.. Reveal], Hidden = Hidden };
+}
+
 /// <summary>The mutable working copy of a game's state. Serialization lives in <see cref="StateJson"/>.</summary>
 internal sealed class GameState
 {
@@ -9,13 +25,44 @@ internal sealed class GameState
     public required List<EnginePlayer> Players { get; init; }
     public required Dictionary<string, EnginePlayer> PlayerById { get; init; }
     public string Phase { get; set; } = "";
-    public string? Current { get; set; }
+
+    /// <summary>The phases suspended beneath the current one by <c>enter</c>, outermost first.</summary>
+    public List<string> Stack { get; init; } = [];
+
+    public string? Current { get; private set; }
+
+    /// <summary>The players still taking part, in turn order. <c>next</c> and <c>prev</c> follow it.</summary>
+    public List<string> Order { get; set; } = [];
+
+    /// <summary>Each player's team, or null for none. Assignable by rules.</summary>
+    public Dictionary<string, long?> Teams { get; init; } = [];
+
+    /// <summary>Choices locked in during a simultaneous phase, by player.</summary>
+    public Dictionary<string, Submission> Submissions { get; init; } = [];
+
+    /// <summary>Scores recorded when the game ended (only when the definition has <c>result.score</c>).</summary>
+    public Dictionary<string, long>? Scores { get; set; }
+
+    /// <summary>Things that happened and have not yet been reacted to. Empty whenever a game is at rest.</summary>
+    public Queue<GameEvent> Events { get; } = new();
 
     /// <summary>Component ids per zone key, bottom to top.</summary>
     public required Dictionary<string, List<string>> Zones { get; init; }
 
     /// <summary>Every component of this game by id (shared sets plus per-player sets).</summary>
-    public required IReadOnlyDictionary<string, ComponentDef> Components { get; init; }
+    public required IReadOnlyDictionary<string, ComponentDef> Components { get; set; }
+
+    /// <summary>The same components in the order used whenever state is written: definition order, then creation order.</summary>
+    public required IReadOnlyList<ComponentDef> ComponentList { get; set; }
+
+    /// <summary>How many pieces <c>create</c> has made so far; the next one is numbered one higher. Ids are never reused.</summary>
+    public long Spawned { get; set; }
+
+    /// <summary>Pieces from the definition that <c>destroy</c> has removed, in the order it happened.</summary>
+    public List<string> Removed { get; init; } = [];
+
+    /// <summary>Per-piece state and visibility, only for pieces that differ from the defaults.</summary>
+    public Dictionary<string, PieceInfo> Pieces { get; init; } = [];
 
     /// <summary>Where each component currently is (zone key).</summary>
     public required Dictionary<string, string> Location { get; init; }
@@ -31,12 +78,55 @@ internal sealed class GameState
     /// <summary>Non-null once the game is over; empty means a draw.</summary>
     public List<string>? Winners { get; set; }
 
-    /// <summary>A phase switch requested by <c>goto</c>, applied after the current script finishes.</summary>
-    public string? PendingGoto { get; set; }
+    /// <summary>A phase change requested by a script, applied after the script finishes.</summary>
+    public PhaseChange? PendingChange { get; set; }
 
     public bool IsOver => Winners is not null;
 
     public static string ZoneKey(string zoneId, string? playerId) => playerId is null ? zoneId : zoneId + "|" + playerId;
+
+    /// <summary>Key prefix of the place "on a piece" (<c>on@c17</c>).</summary>
+    public const string OnPrefix = "on@";
+
+    /// <summary>The most pieces that may be stacked on one another, counting the outermost.</summary>
+    public const int MaxNesting = 8;
+
+    public static string OnKey(string piece) => OnPrefix + piece;
+
+    public static bool IsOnKey(string key) => key.StartsWith(OnPrefix, StringComparison.Ordinal);
+
+    /// <summary>The pieces in a place, bottom to top. A piece's own place is made the first time it is needed.</summary>
+    public List<string> Zone(string key)
+    {
+        if (Zones.TryGetValue(key, out var list)) return list;
+        if (IsOnKey(key) && Components.ContainsKey(key[OnPrefix.Length..])) return Zones[key] = [];
+        throw new KeyNotFoundException($"Unknown place '{key}'.");
+    }
+
+    /// <summary>The piece this piece sits on, or null when it is in an ordinary place.</summary>
+    public string? Holder(string piece) => IsOnKey(Location[piece]) ? Location[piece][OnPrefix.Length..] : null;
+
+    /// <summary>How many pieces deep a piece and everything it carries go (a lone piece is 1).</summary>
+    private int Height(string piece)
+    {
+        var tallest = 0;
+        if (Zones.TryGetValue(OnKey(piece), out var carried))
+            foreach (var child in carried) tallest = Math.Max(tallest, Height(child));
+        return tallest + 1;
+    }
+
+    /// <summary>Throws when putting <paramref name="piece"/> (null for a piece about to be made) in <paramref name="toKey"/> would make a piece carry itself or nest too deep.</summary>
+    private void CheckNesting(string? piece, string toKey)
+    {
+        var ancestors = 0;
+        for (var p = toKey[OnPrefix.Length..]; p is not null; p = Holder(p))
+        {
+            if (p == piece) throw new RuleException("A piece cannot be put on itself or on something it carries.");
+            if (++ancestors > MaxNesting) break;
+        }
+        if (ancestors + (piece is null ? 1 : Height(piece)) > MaxNesting)
+            throw new RuleException($"Pieces can be stacked at most {MaxNesting} deep.");
+    }
 
     /// <summary>SplitMix64, counter based: output n is the mix of <c>seed + n * gamma</c>.</summary>
     public ulong NextUInt64()
@@ -72,11 +162,122 @@ internal sealed class GameState
     /// <summary>Moves a component to the top (or bottom) of a zone.</summary>
     public void Move(string component, string toKey, bool toBottom = false)
     {
-        Zones[Location[component]].Remove(component);
-        var target = Zones[toKey];
+        if (IsOnKey(toKey)) CheckNesting(component, toKey);
+        var fromKey = Location[component];
+        if (fromKey != toKey)
+        {
+            ClearVisibility(component);
+            Events.Enqueue(new Moved(component, fromKey, toKey));
+        }
+        Zone(fromKey).Remove(component);
+        var target = Zone(toKey);
         if (toBottom) target.Insert(0, component);
         else target.Add(component);
         Location[component] = toKey;
+    }
+
+    /// <summary>Makes <paramref name="count"/> new pieces of a declared type on top of a place. Each one is a <c>Moved</c> from nowhere.</summary>
+    public void Create(ComponentSetDef type, string toKey, int count)
+    {
+        if (IsOnKey(toKey)) CheckNesting(null, toKey);
+        var made = new List<ComponentDef>(count);
+        for (var i = 0; i < count; i++) made.Add(ComponentLayout.Spawn(type, $"{type.Id}#{++Spawned}", toKey));
+        Components = Components.Concat(made.Select(c => KeyValuePair.Create(c.Id, c))).ToDictionary(kv => kv.Key, kv => kv.Value);
+        ComponentList = [.. ComponentList, .. made];
+        var place = Zone(toKey);
+        foreach (var c in made)
+        {
+            place.Add(c.Id);
+            Location[c.Id] = toKey;
+            Events.Enqueue(new Moved(c.Id, null, toKey));
+        }
+    }
+
+    /// <summary>Removes a piece and everything stacked on it from the game. No <c>Moved</c> event is recorded.</summary>
+    public void Destroy(string piece)
+    {
+        var doomed = new List<string>();
+        Collect(piece);
+        void Collect(string p)
+        {
+            doomed.Add(p);
+            if (Zones.TryGetValue(OnKey(p), out var carried))
+                foreach (var child in carried) Collect(child);
+        }
+
+        Zone(Location[piece]).Remove(piece);
+        var gone = doomed.ToHashSet();
+        foreach (var id in doomed)
+        {
+            Location.Remove(id);
+            Zones.Remove(OnKey(id));
+            Pieces.Remove(id);
+            if (!id.Contains('#')) Removed.Add(id);
+        }
+        Components = Components.Where(kv => !gone.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
+        ComponentList = ComponentList.Where(c => !gone.Contains(c.Id)).ToList();
+        var pending = Events.Where(e => e is not Moved m || !gone.Contains(m.Piece)).ToList();
+        Events.Clear();
+        foreach (var e in pending) Events.Enqueue(e);
+    }
+
+    public void SetGlobal(string name, object? value)
+    {
+        var old = Globals[name];
+        Globals[name] = value;
+        if (!Values.Equal(old, value)) Events.Enqueue(new Changed(name, null, old, value));
+    }
+
+    public void SetPlayerVar(string player, string name, object? value)
+    {
+        var vars = PlayerVars[player];
+        var old = vars[name];
+        vars[name] = value;
+        if (!Values.Equal(old, value)) Events.Enqueue(new Changed(name, player, old, value));
+    }
+
+    public void SetCurrent(string? player)
+    {
+        var previous = Current;
+        Current = player;
+        if (previous != player) Events.Enqueue(new TurnChanged(previous));
+    }
+
+    /// <summary>Sets <c>current</c> without recording an event (game creation and stored state).</summary>
+    public void InitCurrent(string? player) => Current = player;
+
+    /// <summary>A changeable value of a piece (its declared default until a rule changes it).</summary>
+    public object? PieceValue(string component, string key) =>
+        Pieces.TryGetValue(component, out var info) && info.State.TryGetValue(key, out var v) ? v : Components[component].StateDefaults.GetValueOrDefault(key);
+
+    /// <summary>Sets a changeable value, dropping the entry again when it equals the default so state stays canonical.</summary>
+    public void SetPieceValue(string component, string key, object? value)
+    {
+        var isDefault = Values.Equal(Components[component].StateDefaults.GetValueOrDefault(key), value);
+        if (isDefault)
+        {
+            if (!Pieces.TryGetValue(component, out var existing)) return;
+            existing.State.Remove(key);
+            if (existing.IsDefault) Pieces.Remove(component);
+            return;
+        }
+        if (!Pieces.TryGetValue(component, out var info)) Pieces[component] = info = new PieceInfo();
+        info.State[key] = value;
+    }
+
+    public PieceInfo EditPiece(string component)
+    {
+        if (!Pieces.TryGetValue(component, out var info)) Pieces[component] = info = new PieceInfo();
+        return info;
+    }
+
+    /// <summary>Forgets <c>reveal</c> and <c>hide</c> (a piece that changes place starts fresh).</summary>
+    public void ClearVisibility(string component)
+    {
+        if (!Pieces.TryGetValue(component, out var info)) return;
+        info.Reveal.Clear();
+        info.Hidden = false;
+        if (info.IsDefault) Pieces.Remove(component);
     }
 
     public void AddLog(string line)
@@ -90,8 +291,17 @@ internal sealed class GameState
         Players = Players,
         PlayerById = PlayerById,
         Components = Components,
+        ComponentList = ComponentList,
+        Spawned = Spawned,
+        Removed = [.. Removed],
+        Pieces = Pieces.ToDictionary(kv => kv.Key, kv => kv.Value.Clone()),
         Phase = Phase,
+        Stack = [.. Stack],
         Current = Current,
+        Order = [.. Order],
+        Teams = new Dictionary<string, long?>(Teams),
+        Submissions = new Dictionary<string, Submission>(Submissions),
+        Scores = Scores is null ? null : new Dictionary<string, long>(Scores),
         Zones = Zones.ToDictionary(kv => kv.Key, kv => new List<string>(kv.Value)),
         Location = new Dictionary<string, string>(Location),
         Globals = new Dictionary<string, object?>(Globals),
@@ -101,6 +311,6 @@ internal sealed class GameState
         Log = new List<string>(Log),
         Turn = Turn,
         Winners = Winners is null ? null : new List<string>(Winners),
-        PendingGoto = PendingGoto,
+        PendingChange = PendingChange,
     };
 }

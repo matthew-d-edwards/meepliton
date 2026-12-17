@@ -13,20 +13,56 @@ internal sealed record ComponentSetDef(
     string Zone,
     IReadOnlyList<(string Key, IReadOnlyList<object?> Values)> Product,
     IReadOnlyList<(string Key, object? Value)> Props,
-    int Count);
+    int Count,
+    bool PerPlayer,
+    IReadOnlyList<(string Key, object? Initial)> State);
 
 /// <summary>One component instance (<c>c1</c>, <c>c2</c>, ...). A pure function of the definition and the players.</summary>
+/// <param name="Set">The id of the component set (the piece type) it was made from.</param>
 /// <param name="StartZone">The zone key it starts in.</param>
-internal sealed record ComponentDef(string Id, string StartZone, IReadOnlyDictionary<string, object?> Props);
+/// <param name="Props">Fixed properties (including <c>owner</c> for per-player pieces). Never change.</param>
+/// <param name="StateDefaults">Changeable values and their starting values, in declared order.</param>
+internal sealed record ComponentDef(
+    string Id, string Set, string StartZone, IReadOnlyDictionary<string, object?> Props, IReadOnlyDictionary<string, object?> StateDefaults);
+
+/// <summary>A named uploaded image (the id is the platform's asset id).</summary>
+internal sealed record AssetDef(string Name, string Id);
+
+internal sealed record BoardStyle(string? Image, bool ShowGrid);
+
+/// <summary>Presentation only: theme colours, font and art. Image fields hold asset names.</summary>
+internal sealed record StyleDef(
+    IReadOnlyList<(string Key, string Value)> Theme, string? BackgroundImage, string? CardBackImage,
+    IReadOnlyList<(string Board, BoardStyle Style)> Boards);
 
 internal sealed record ZoneDef(string Id, string Label, bool PerPlayer, string Visibility, string Layout);
 
-internal sealed record VarDef(string Id, bool PerPlayer, object? Initial, string Label, bool Show);
+/// <param name="Compute">When set, the variable is derived: recalculated when read, never stored, never assigned.</param>
+/// <param name="Visibility">"public", "owner" (player variables only) or "hidden"; only affects what clients are shown.</param>
+internal sealed record VarDef(
+    string Id, bool PerPlayer, object? Initial, string Label, bool Show, CompiledExpr? Compute = null, string Visibility = "public");
 
 internal sealed record FunctionDef(string Id, IReadOnlyList<string> Params, CompiledExpr Body);
 
+/// <param name="Active">Expression giving the player or players who may act (the shorthands are already expanded).</param>
+/// <param name="Simultaneous">True when players secretly submit and the submissions resolve together.</param>
+/// <param name="ResolveOrder">Simultaneous only: the order submissions resolve in; null means <c>order</c>.</param>
 internal sealed record PhaseDef(
-    string Id, string Label, bool ActiveAll, string? Prompt, CompiledScript? OnEnter, IReadOnlyList<string> Actions);
+    string Id, string Label, CompiledExpr Active, bool Simultaneous, string? Prompt,
+    CompiledScript? OnEnter, CompiledScript? OnExit, CompiledScript? OnResume, CompiledScript? AfterAll,
+    CompiledExpr? ResolveOrder, IReadOnlyList<string> Actions);
+
+internal sealed record ProcedureDef(string Id, IReadOnlyList<string> Params, CompiledScript Body);
+
+/// <summary>A triggered rule (<c>on</c> is moved, changed, acted or turn) or a standing rule (<c>always</c>).</summary>
+/// <param name="Var">changed only: the variable watched.</param>
+/// <param name="Action">acted only: the action watched, or null for every action.</param>
+internal sealed record RuleDef(string Id, string On, string? Var, string? Action, CompiledExpr? If, CompiledScript Do)
+{
+    public const string Always = "always";
+
+    public bool IsStanding => On == Always;
+}
 
 internal sealed record ActionParamDef(string Name, string Label, CompiledExpr From);
 
@@ -35,16 +71,40 @@ internal sealed record RequireDef(CompiledExpr When, string Message);
 internal sealed record ActionDef(
     string Id, string Label, IReadOnlyList<ActionParamDef> Params, IReadOnlyList<RequireDef> Require, CompiledScript Effect);
 
-internal sealed record ViewDef(CompiledExpr? CardLabel, CompiledExpr? CardColor, CompiledExpr? Status);
+/// <summary>The look expressions: <c>card</c> ones have <c>card</c> bound, <c>link</c> ones have <c>link</c> bound.</summary>
+internal sealed record ViewDef(
+    CompiledExpr? CardLabel, CompiledExpr? CardColor, CompiledExpr? CardImage, CompiledExpr? CardOutline,
+    CompiledExpr? CardAspect, CompiledExpr? CardRotation, CompiledExpr? CardShape,
+    CompiledExpr? CardParts, CompiledExpr? CardPartLabel, CompiledExpr? CardPartImage,
+    CompiledExpr? LinkColor, CompiledExpr? LinkLabel, CompiledExpr? Status)
+{
+    public static ViewDef Empty { get; } = new(null, null, null, null, null, null, null, null, null, null, null, null, null);
+
+    public IEnumerable<CompiledExpr> CardExprs =>
+        new[] { CardLabel, CardColor, CardImage, CardOutline, CardAspect, CardRotation, CardShape, CardParts }.OfType<CompiledExpr>();
+
+    /// <summary>The <c>partLabel</c> and <c>partImage</c> lambdas (<c>s =&gt; ...</c>), which see <c>card</c> and their own parameter.</summary>
+    public IEnumerable<CompiledExpr> PartLambdas => new[] { CardPartLabel, CardPartImage }.OfType<CompiledExpr>();
+
+    public IEnumerable<CompiledExpr> LinkExprs => new[] { LinkColor, LinkLabel }.OfType<CompiledExpr>();
+}
 
 /// <summary>The fully loaded, immutable definition of a game.</summary>
 internal sealed class GameModel
 {
     public required MetaDef Meta { get; init; }
+    public required IReadOnlyList<AssetDef> Assets { get; init; }
+    public required StyleDef Style { get; init; }
     public required IReadOnlyList<ComponentSetDef> ComponentSets { get; init; }
     public required IReadOnlyList<ZoneDef> Zones { get; init; }
+    public required IReadOnlyList<BoardDef> Boards { get; init; }
     public required IReadOnlyList<VarDef> Vars { get; init; }
     public required IReadOnlyList<FunctionDef> Functions { get; init; }
+    public required IReadOnlyList<ProcedureDef> Procedures { get; init; }
+    public required IReadOnlyList<RuleDef> Rules { get; init; }
+
+    /// <summary><c>result.score</c>: an expression with <c>player</c> bound, evaluated for each player when the game ends.</summary>
+    public CompiledExpr? Score { get; init; }
     public CompiledScript? Setup { get; init; }
     public required IReadOnlyList<PhaseDef> Phases { get; init; }
     public required IReadOnlyList<ActionDef> Actions { get; init; }
@@ -54,10 +114,24 @@ internal sealed class GameModel
     /// <summary>Every component instance of the game, in id order.</summary>
     public IReadOnlyList<ComponentDef> Components { get; init; } = [];
     public IReadOnlyDictionary<string, ComponentDef> ComponentById { get; init; } = new Dictionary<string, ComponentDef>();
+    public IReadOnlyDictionary<string, BoardDef> BoardById { get; init; } = new Dictionary<string, BoardDef>();
+
+    /// <summary>Every board space, and every link, by zone key (<c>board@space</c>, <c>board@~link</c>).</summary>
+    public IReadOnlyDictionary<string, Place> PlaceByKey { get; init; } = new Dictionary<string, Place>();
+    public IReadOnlyDictionary<string, string> AssetIdByName { get; init; } = new Dictionary<string, string>();
     public IReadOnlyDictionary<string, ZoneDef> ZoneById { get; init; } = new Dictionary<string, ZoneDef>();
     public IReadOnlyDictionary<string, VarDef> GlobalVarById { get; init; } = new Dictionary<string, VarDef>();
     public IReadOnlyDictionary<string, VarDef> PlayerVarById { get; init; } = new Dictionary<string, VarDef>();
     public IReadOnlyDictionary<string, FunctionDef> FunctionById { get; init; } = new Dictionary<string, FunctionDef>();
+    public IReadOnlyDictionary<string, ProcedureDef> ProcedureById { get; init; } = new Dictionary<string, ProcedureDef>();
+    public IReadOnlyList<RuleDef> StandingRules { get; init; } = [];
+
+    /// <summary>Triggered rules by event name (<c>moved</c>, <c>changed</c>, <c>acted</c>, <c>turn</c>), in definition order.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<RuleDef>> TriggeredRules { get; init; } = new Dictionary<string, IReadOnlyList<RuleDef>>();
     public IReadOnlyDictionary<string, PhaseDef> PhaseById { get; init; } = new Dictionary<string, PhaseDef>();
     public IReadOnlyDictionary<string, ActionDef> ActionById { get; init; } = new Dictionary<string, ActionDef>();
+
+    /// <summary>Variables that are stored in game state (derived ones are not).</summary>
+    public IEnumerable<VarDef> StoredGlobals => Vars.Where(v => !v.PerPlayer && v.Compute is null);
+    public IEnumerable<VarDef> StoredPlayerVars => Vars.Where(v => v.PerPlayer && v.Compute is null);
 }

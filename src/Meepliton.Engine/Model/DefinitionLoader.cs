@@ -50,33 +50,48 @@ internal sealed partial class DefinitionLoader
             _bag.Error("", "A game definition must be a JSON object.");
             return null;
         }
-        WarnUnknown(root, "", "schemaVersion", "meta", "components", "zones", "vars", "functions", "setup", "phases", "actions", "view");
+        WarnUnknown(root, "", "schemaVersion", "meta", "assets", "style", "components", "zones", "boards", "vars", "functions", "procedures", "setup", "phases", "rules", "actions", "view", "result");
 
         if (!root.TryGetProperty("schemaVersion", out var sv) || sv.ValueKind != JsonValueKind.Number || !sv.TryGetInt32(out var version) || version != 1)
             _bag.Error("schemaVersion", "schemaVersion must be 1.");
 
         var meta = LoadMeta(root);
-        var sets = LoadComponentSets(root);
+        var assets = LoadAssets(root);
+        var sets = LoadComponentSets(root, meta?.MaxPlayers ?? 1);
         var zones = LoadZones(root);
+        var boards = LoadBoards(root);
+        var style = LoadStyle(root, assets, boards);
         var vars = LoadVars(root);
         var functions = LoadFunctions(root);
+        var procedures = LoadProcedures(root);
         var setup = root.TryGetProperty("setup", out var setupEl) && setupEl.ValueKind != JsonValueKind.Null
             ? LoadScript(setupEl, "setup")
             : null;
         var phases = LoadPhases(root);
+        var rules = LoadRules(root);
         var actions = LoadActions(root);
         var view = LoadView(root);
+        var score = LoadScore(root);
 
         if (_bag.HasErrors || meta is null) return null;
 
-        var components = BuildComponents(sets);
+        var components = ComponentLayout.Shared(sets);
         return new GameModel
         {
             Meta = meta,
+            Assets = assets,
+            Style = style,
             ComponentSets = sets,
             Zones = zones,
+            Boards = boards,
+            BoardById = ToLookup(boards, b => b.Id, "boards"),
+            PlaceByKey = BuildPlaces(boards),
+            AssetIdByName = ToLookup(assets, a => a.Name, "assets").ToDictionary(kv => kv.Key, kv => kv.Value.Id),
             Vars = vars,
             Functions = functions,
+            Procedures = procedures,
+            Rules = rules,
+            Score = score,
             Setup = setup,
             Phases = phases,
             Actions = actions,
@@ -87,9 +102,23 @@ internal sealed partial class DefinitionLoader
             GlobalVarById = ToLookup(vars.Where(v => !v.PerPlayer), v => v.Id, "vars"),
             PlayerVarById = ToLookup(vars.Where(v => v.PerPlayer), v => v.Id, "vars"),
             FunctionById = ToLookup(functions, f => f.Id, "functions"),
+            ProcedureById = ToLookup(procedures, f => f.Id, "procedures"),
+            StandingRules = rules.Where(r => r.IsStanding).ToList(),
+            TriggeredRules = rules.Where(r => !r.IsStanding).GroupBy(r => r.On).ToDictionary(g => g.Key, g => (IReadOnlyList<RuleDef>)g.ToList()),
             PhaseById = ToLookup(phases, p => p.Id, "phases"),
             ActionById = ToLookup(actions, a => a.Id, "actions"),
         };
+    }
+
+    private static Dictionary<string, Place> BuildPlaces(IEnumerable<BoardDef> boards)
+    {
+        var places = new Dictionary<string, Place>();
+        foreach (var b in boards)
+        {
+            foreach (var sp in b.Spaces) places[b.KeyOf(sp)] = new Place(b, sp, null);
+            foreach (var l in b.Links) places[b.KeyOf(l)] = new Place(b, null, l);
+        }
+        return places;
     }
 
     private static Dictionary<string, T> ToLookup<T>(IEnumerable<T> items, Func<T, string> key, string _)
@@ -194,15 +223,15 @@ internal sealed partial class DefinitionLoader
         return id;
     }
 
-    private CompiledExpr? LoadExpr(JsonElement el, string path)
+    private CompiledExpr? LoadExpr(JsonElement el, string path, bool allowLambda = false)
     {
-        var node = _ast.ReadExprSlot(el, path, out var slot);
+        var node = _ast.ReadExprSlot(el, path, out var slot, allowLambda);
         return node is null ? null : new CompiledExpr(node, slot);
     }
 
-    private CompiledExpr? LoadExprProp(JsonElement el, string prop, string path, bool required)
+    private CompiledExpr? LoadExprProp(JsonElement el, string prop, string path, bool required, bool allowLambda = false)
     {
-        if (el.TryGetProperty(prop, out var v) && v.ValueKind != JsonValueKind.Null) return LoadExpr(v, Join(path, prop));
+        if (el.TryGetProperty(prop, out var v) && v.ValueKind != JsonValueKind.Null) return LoadExpr(v, Join(path, prop), allowLambda);
         if (required) _bag.Error(Join(path, prop), $"'{prop}' is required.");
         return null;
     }
@@ -236,17 +265,17 @@ internal sealed partial class DefinitionLoader
             : new MetaDef(name, OptString(m, "description", "meta", ""), min.Value, max.Value, teams == "seatParity");
     }
 
-    private List<ComponentSetDef> LoadComponentSets(JsonElement root)
+    private List<ComponentSetDef> LoadComponentSets(JsonElement root, int maxPlayers)
     {
         var sets = new List<ComponentSetDef>();
         var seen = new HashSet<string>();
         foreach (var (el, path) in Items(root, "components"))
         {
-            WarnUnknown(el, path, "id", "zone", "product", "props", "count");
+            WarnUnknown(el, path, "id", "zone", "product", "props", "count", "perPlayer", "state");
             var id = Id(el, path, seen, forExpressions: false);
             var zone = ReqString(el, "zone", path);
             var count = Int(el, "count", path, 1) ?? 1;
-            if (count < 1) _bag.Error(Join(path, "count"), "'count' must be at least 1.");
+            if (count < 0) _bag.Error(Join(path, "count"), "'count' cannot be negative (0 declares a piece type that only create() makes).");
 
             var product = new List<(string, IReadOnlyList<object?>)>();
             if (el.TryGetProperty("product", out var p) && p.ValueKind != JsonValueKind.Null)
@@ -273,10 +302,28 @@ internal sealed partial class DefinitionLoader
                     {
                         if (product.Any(x => x.Item1 == prop.Name))
                             _bag.Error(Join(path, "props." + prop.Name), $"'{prop.Name}' is also a product key.");
-                        props.Add((prop.Name, Scalar(prop.Value, Join(path, "props." + prop.Name), allowBool: true)));
+                        props.Add((prop.Name, PropValue(prop.Value, Join(path, "props." + prop.Name))));
                     }
             }
-            if (id is not null && zone is not null) sets.Add(new ComponentSetDef(id, zone, product, props, count));
+            var perPlayer = OptBool(el, "perPlayer", path, false);
+            var state = new List<(string, object?)>();
+            if (el.TryGetProperty("state", out var st) && st.ValueKind != JsonValueKind.Null)
+            {
+                if (st.ValueKind != JsonValueKind.Object) _bag.Error(Join(path, "state"), "'state' must be an object of starting values.");
+                else
+                    foreach (var prop in st.EnumerateObject())
+                    {
+                        var spath = Join(path, "state." + prop.Name);
+                        if (!IsIdentifier(prop.Name)) _bag.Error(spath, BadName(prop.Name, "state name"));
+                        if (product.Any(x => x.Item1 == prop.Name) || props.Any(x => x.Item1 == prop.Name))
+                            _bag.Error(spath, $"'{prop.Name}' is also a fixed property; a value is either fixed or changeable.");
+                        state.Add((prop.Name, prop.Value.ValueKind == JsonValueKind.Null ? null : Scalar(prop.Value, spath, allowBool: true)));
+                    }
+            }
+            if (perPlayer)
+                foreach (var key in product.Select(x => x.Item1).Concat(props.Select(x => x.Item1)).Concat(state.Select(x => x.Item1)))
+                    if (key == "owner") _bag.Error(path, "Per-player pieces already have a read-only 'owner'; do not define it yourself.");
+            if (id is not null && zone is not null) sets.Add(new ComponentSetDef(id, zone, product, props, count, perPlayer, state));
         }
 
         long total = 0;
@@ -284,11 +331,20 @@ internal sealed partial class DefinitionLoader
         {
             long perCopy = 1;
             foreach (var (_, values) in s.Product) perCopy = Math.Min(perCopy * Math.Max(values.Count, 1), _limits.MaxComponents + 1L);
-            total += Math.Min(perCopy * s.Count, _limits.MaxComponents + 1L);
+            total += Math.Min(perCopy * s.Count * (s.PerPlayer ? maxPlayers : 1), _limits.MaxComponents + 1L);
         }
         if (total > _limits.MaxComponents)
             _bag.Error("components", $"The game has more than {_limits.MaxComponents} component instances.");
         return sets;
+    }
+
+    /// <summary>A fixed property: a scalar, or a flat list of scalars (such as the symbols on a card).</summary>
+    private object? PropValue(JsonElement v, string path)
+    {
+        if (v.ValueKind != JsonValueKind.Array) return Scalar(v, path, allowBool: true);
+        var list = new List<object?>();
+        foreach (var item in v.EnumerateArray()) list.Add(Scalar(item, path, allowBool: true));
+        return list;
     }
 
     private object? Scalar(JsonElement v, string path, bool allowBool)
@@ -302,17 +358,6 @@ internal sealed partial class DefinitionLoader
         }
         _bag.Error(path, allowBool ? "Values must be text, whole numbers or true/false." : "Values must be text or whole numbers.");
         return null;
-    }
-
-    private static List<ComponentDef> BuildComponents(IReadOnlyList<ComponentSetDef> sets)
-    {
-        var list = new List<ComponentDef>();
-        var n = 0;
-        foreach (var set in sets)
-            foreach (var combo in ComponentTable.Combinations(set))
-                for (var c = 0; c < set.Count; c++)
-                    list.Add(new ComponentDef("c" + ++n, set.Zone, combo));
-        return list;
     }
 
     private List<ZoneDef> LoadZones(JsonElement root)
@@ -338,7 +383,7 @@ internal sealed partial class DefinitionLoader
         var vars = new List<VarDef>();
         foreach (var (el, path) in Items(root, "vars"))
         {
-            WarnUnknown(el, path, "id", "scope", "initial", "label", "show");
+            WarnUnknown(el, path, "id", "scope", "initial", "label", "show", "compute", "visibility");
             var id = ReqString(el, "id", path);
             if (id is not null && !IsIdentifier(id))
             {
@@ -348,8 +393,15 @@ internal sealed partial class DefinitionLoader
             var scope = Choice(el, "scope", path, ["global", "player"], "global");
             object? initial = null;
             if (el.TryGetProperty("initial", out var iv)) initial = Initial(iv, Join(path, "initial"));
+            var visibility = Choice(el, "visibility", path, ["public", "owner", "hidden"], "public");
+            if (visibility == "owner" && scope != "player")
+                _bag.Error(Join(path, "visibility"), "Only player variables can have 'owner' visibility.");
+            var compute = LoadExprProp(el, "compute", path, required: false);
+            if (compute is not null && el.TryGetProperty("initial", out _))
+                _bag.Warning(Join(path, "initial"), "A derived variable (with 'compute') has no starting value; 'initial' is ignored.");
             if (id is not null)
-                vars.Add(new VarDef(id, scope == "player", initial, OptString(el, "label", path, id), OptBool(el, "show", path, false)));
+                vars.Add(new VarDef(id, scope == "player", compute is null ? initial : null, OptString(el, "label", path, id),
+                    OptBool(el, "show", path, false), compute, visibility));
         }
         return vars;
     }
@@ -386,33 +438,6 @@ internal sealed partial class DefinitionLoader
             if (id is not null && body is not null) functions.Add(new FunctionDef(id, ps, body));
         }
         return functions;
-    }
-
-    private List<PhaseDef> LoadPhases(JsonElement root)
-    {
-        var phases = new List<PhaseDef>();
-        var seen = new HashSet<string>();
-        foreach (var (el, path) in Items(root, "phases", required: true))
-        {
-            WarnUnknown(el, path, "id", "label", "active", "prompt", "onEnter", "actions");
-            var id = Id(el, path, seen, forExpressions: false);
-            var active = Choice(el, "active", path, ["current", "all"], "current");
-            var actions = new List<string>();
-            if (el.TryGetProperty("actions", out var a) && a.ValueKind == JsonValueKind.Array)
-                foreach (var x in a.EnumerateArray())
-                {
-                    if (x.ValueKind == JsonValueKind.String) actions.Add(x.GetString()!);
-                    else _bag.Error(Join(path, "actions"), "Each action must be given by its id.");
-                }
-            else if (a.ValueKind != JsonValueKind.Undefined) _bag.Error(Join(path, "actions"), "'actions' must be an array of action ids.");
-            CompiledScript? onEnter = null;
-            if (el.TryGetProperty("onEnter", out var oe) && oe.ValueKind != JsonValueKind.Null) onEnter = LoadScript(oe, Join(path, "onEnter"));
-            var prompt = el.TryGetProperty("prompt", out var pr) && pr.ValueKind == JsonValueKind.String ? pr.GetString() : null;
-            if (id is not null)
-                phases.Add(new PhaseDef(id, OptString(el, "label", path, id), active == "all", prompt, onEnter, actions));
-        }
-        if (phases.Count == 0 && !_bag.HasErrors) _bag.Error("phases", "A game needs at least one phase.");
-        return phases;
     }
 
     private List<ActionDef> LoadActions(JsonElement root)
@@ -476,20 +501,27 @@ internal sealed partial class DefinitionLoader
 
     private ViewDef LoadView(JsonElement root)
     {
-        if (!root.TryGetProperty("view", out var v) || v.ValueKind == JsonValueKind.Null) return new ViewDef(null, null, null);
+        if (!root.TryGetProperty("view", out var v) || v.ValueKind == JsonValueKind.Null) return ViewDef.Empty;
         if (v.ValueKind != JsonValueKind.Object)
         {
             _bag.Error("view", "'view' must be an object.");
-            return new ViewDef(null, null, null);
+            return ViewDef.Empty;
         }
-        WarnUnknown(v, "view", "card", "status");
-        CompiledExpr? label = null, color = null;
+        WarnUnknown(v, "view", "card", "link", "status");
+        CompiledExpr? Look(string group, string key, bool lambda = false) =>
+            v.TryGetProperty(group, out var g) && g.ValueKind == JsonValueKind.Object
+                ? LoadExprProp(g, key, "view." + group, required: false, allowLambda: lambda)
+                : null;
+
         if (v.TryGetProperty("card", out var c) && c.ValueKind == JsonValueKind.Object)
-        {
-            WarnUnknown(c, "view.card", "label", "color");
-            label = LoadExprProp(c, "label", "view.card", required: false);
-            color = LoadExprProp(c, "color", "view.card", required: false);
-        }
-        return new ViewDef(label, color, LoadExprProp(v, "status", "view", required: false));
+            WarnUnknown(c, "view.card", "label", "color", "image", "outline", "aspect", "rotation", "shape", "parts", "partLabel", "partImage");
+        if (v.TryGetProperty("link", out var l) && l.ValueKind == JsonValueKind.Object)
+            WarnUnknown(l, "view.link", "color", "label");
+        return new ViewDef(
+            Look("card", "label"), Look("card", "color"), Look("card", "image"), Look("card", "outline"),
+            Look("card", "aspect"), Look("card", "rotation"), Look("card", "shape"),
+            Look("card", "parts"), Look("card", "partLabel", lambda: true), Look("card", "partImage", lambda: true),
+            Look("link", "color"), Look("link", "label"),
+            LoadExprProp(v, "status", "view", required: false));
     }
 }
