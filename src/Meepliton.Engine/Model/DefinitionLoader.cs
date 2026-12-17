@@ -99,7 +99,9 @@ internal sealed partial class DefinitionLoader
             Vars = vars,
             DeclsByName = vars.Where(v => v.Compute is null).Select(v => v.Declaration).Concat(sets.SelectMany(x => x.StateDecls))
                 .GroupBy(d => d.Name).ToDictionary(g => g.Key, g => (IReadOnlyList<PropertyDecl>)g.ToList()),
-            HasPlaceDecls = vars.Any(v => v.Declaration.HoldsPlaces) || sets.Any(x => x.StateDecls.Any(d => d.HoldsPlaces)),
+            HasPlaceDecls = vars.Any(v => v.Declaration.HoldsPlaces) || sets.Any(x => x.StateDecls.Any(d => d.HoldsPlaces))
+                || zones.Any(z => z.StateDeclList.Any(d => d.HoldsPlaces)) || boards.Any(b => b.StateDecls.Any(d => d.HoldsPlaces)),
+            HasPlaceState = zones.Any(z => z.StateDeclList.Count > 0) || boards.Any(b => b.StateDecls.Count > 0),
             Functions = functions,
             Procedures = procedures,
             Rules = rules,
@@ -311,7 +313,7 @@ internal sealed partial class DefinitionLoader
         var seen = new HashSet<string>();
         foreach (var (el, path) in Items(root, "zones", required: true))
         {
-            WarnUnknown(el, path, "id", "label", "scope", "visibility", "layout", "live", "display");
+            WarnUnknown(el, path, "id", "label", "scope", "visibility", "layout", "live", "display", "state");
             var id = Id(el, path, seen);
             var scope = Choice(el, "scope", path, ["shared", "player"], "shared");
             var visibility = Choice(el, "visibility", path, Visibilities, "public");
@@ -319,7 +321,7 @@ internal sealed partial class DefinitionLoader
             var display = Choice(el, "display", path, Displays, "pieces");
             if (visibility == "owner" && scope != "player")
                 _bag.Error(Join(path, "visibility"), "Only player zones can have 'owner' visibility.");
-            if (id is not null) zones.Add(new ZoneDef(id, OptString(el, "label", path, id), scope == "player", visibility, layout, OptBool(el, "live", path, false), display));
+            if (id is not null) zones.Add(new ZoneDef(id, OptString(el, "label", path, id), scope == "player", visibility, layout, OptBool(el, "live", path, false), display, LoadPlaceState(el, path)));
         }
         return zones;
     }

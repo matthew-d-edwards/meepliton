@@ -401,6 +401,10 @@ internal sealed partial class Binder
         }
     }
 
+    /// <summary>True when some zone or board declares a changeable value of this name (format reference, 21.1).</summary>
+    private bool PlaceHasValue(string name) =>
+        _model.HasPlaceState && (_model.Zones.Any(z => z.StateDeclList.Any(d => d.Name == name)) || _model.Boards.Any(b => b.StateDecls.Any(d => d.Name == name)));
+
     private void CheckAssignTarget(AssignStmt a, RuleContext ctx)
     {
         switch (a.Target)
@@ -422,7 +426,8 @@ internal sealed partial class Binder
                 if (g.Prop == "team") break;
                 if (_model.PlayerVarById.TryGetValue(g.Prop, out var playerVar) && playerVar.Compute is not null)
                     _bag.Error(ctx.Slot, g, $"'{g.Prop}' is a derived variable (it has a 'compute') and cannot be assigned.");
-                else if (!_model.PlayerVarById.ContainsKey(g.Prop) && !_model.ComponentSets.Any(set => set.State.Any(st => st.Key == g.Prop)))
+                else if (!_model.PlayerVarById.ContainsKey(g.Prop) && !_model.ComponentSets.Any(set => set.State.Any(st => st.Key == g.Prop))
+                         && !PlaceHasValue(g.Prop))
                     _bag.Error(ctx.Slot, g, _model.ComponentSets.Any(set => set.Props.Any(p => p.Key == g.Prop) || set.Product.Any(p => p.Key == g.Prop) || (set.PerPlayer && g.Prop == "owner"))
                         ? $"'{g.Prop}' is a fixed property of a piece and cannot be assigned; declare it under the set's \"state\" to make it changeable."
                         : $"'{g.Prop}' is not a player variable or piece state, so it cannot be assigned.");

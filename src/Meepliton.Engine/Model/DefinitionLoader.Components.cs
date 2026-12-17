@@ -109,33 +109,39 @@ internal sealed partial class DefinitionLoader
     private (List<(string, object?)> State, List<PropertyDecl> Decls) LoadStateDefaults(
         JsonElement el, string path, List<(string, IReadOnlyList<object?>)> product, List<(string, object?)> props)
     {
-        var state = new List<(string, object?)>();
+        var decls = LoadStateDecls(el, path, name =>
+            product.Any(x => x.Item1 == name) || props.Any(x => x.Item1 == name)
+                ? $"'{name}' is also a fixed property; a value is either fixed or changeable." : null);
+        return ([.. decls.Select(d => (d.Name, d.Initial))], decls);
+    }
+
+    /// <summary>
+    /// A <c>state</c> object: each changeable value is written as a bare starting value (any type, the old way) or as a
+    /// declaration holding <c>type</c> (format reference, 21.1). <paramref name="clash"/> gives the error for a name that is not free.
+    /// </summary>
+    private List<PropertyDecl> LoadStateDecls(JsonElement el, string path, Func<string, string?> clash)
+    {
         var decls = new List<PropertyDecl>();
-        if (!el.TryGetProperty("state", out var st) || st.ValueKind == JsonValueKind.Null) return (state, decls);
+        if (!el.TryGetProperty("state", out var st) || st.ValueKind == JsonValueKind.Null) return decls;
         if (st.ValueKind != JsonValueKind.Object)
         {
             _bag.Error(Join(path, "state"), "'state' must be an object of starting values.");
-            return (state, decls);
+            return decls;
         }
         foreach (var prop in st.EnumerateObject())
         {
             var spath = Join(path, "state." + prop.Name);
             if (!IsIdentifier(prop.Name)) _bag.Error(spath, BadName(prop.Name, "state name"));
-            if (product.Any(x => x.Item1 == prop.Name) || props.Any(x => x.Item1 == prop.Name))
-                _bag.Error(spath, $"'{prop.Name}' is also a fixed property; a value is either fixed or changeable.");
+            if (clash(prop.Name) is { } problem) _bag.Error(spath, problem);
             if (IsDeclaration(prop.Value))
             {
                 WarnUnknown(prop.Value, spath, [.. DeclKeys, "initial"]);
-                var decl = LoadDecl(prop.Value, spath, prop.Name);
-                state.Add((prop.Name, decl?.Initial));
-                decls.Add(decl ?? PropertyDecl.Plain(prop.Name, null));
+                decls.Add(LoadDecl(prop.Value, spath, prop.Name) ?? PropertyDecl.Plain(prop.Name, null));
                 continue;
             }
-            var initial = prop.Value.ValueKind == JsonValueKind.Null ? null : Scalar(prop.Value, spath, allowBool: true);
-            state.Add((prop.Name, initial));
-            decls.Add(PropertyDecl.Plain(prop.Name, initial));
+            decls.Add(PropertyDecl.Plain(prop.Name, prop.Value.ValueKind == JsonValueKind.Null ? null : Scalar(prop.Value, spath, allowBool: true)));
         }
-        return (state, decls);
+        return decls;
     }
 
     /// <summary>A fixed property: a scalar, or a flat list of scalars (such as the symbols on a card).</summary>

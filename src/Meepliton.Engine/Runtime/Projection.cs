@@ -203,6 +203,7 @@ internal static class Projection
             writer.WriteString("visibility", z.Visibility);
             if (z.Display != "pieces") writer.WriteString("display", z.Display);
             writer.WriteNumber("count", cards.Count);
+            WritePlaceValues(writer, key);
             // What the place's pieces look like face down (format reference, 19.2): their common back, when they all agree.
             if (model.View.CardBack is not null && cards.Count > 0 && appearance.Of(cards[0]).Back is { } back
                 && cards.All(c => appearance.Of(c).Back == back)) back.Write(writer, "back");
@@ -296,6 +297,21 @@ internal static class Projection
             writer.WriteEndObject();
         }
 
+        // The changeable values of a place (public to every viewer: keep secrets in hidden variables), written only when it declares some.
+        void WritePlaceValues(Utf8JsonWriter writer, string key)
+        {
+            var decls = model.PlaceDecls(key);
+            if (decls.Count == 0) return;
+            writer.WriteStartObject("state");
+            foreach (var d in decls)
+            {
+                var value = state.PlaceValue(model, key, d.Name);
+                writer.WritePropertyName(d.Name);
+                Normalizer.WriteValue(writer, d.HoldsPieces ? hiddenIds.Mask(value) : value);
+            }
+            writer.WriteEndObject();
+        }
+
         void WriteBoard(Utf8JsonWriter writer, BoardDef b)
         {
             writer.WriteStartObject();
@@ -320,6 +336,7 @@ internal static class Projection
                 if (spaceColor is null) writer.WriteNull("color"); else writer.WriteString("color", spaceColor);
                 ImageRef.Write(writer, "image", spaceImage);
                 writer.WriteNumber("count", state.Zones[key].Count);
+                WritePlaceValues(writer, key);
                 WriteCards(writer, "cards", "public", null, state.Zones[key]);
                 writer.WriteEndObject();
             }

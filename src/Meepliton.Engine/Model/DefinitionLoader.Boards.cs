@@ -56,7 +56,7 @@ internal sealed partial class DefinitionLoader
                 _bag.Error("boards", $"A game can have at most {_limits.MaxBoards} boards.");
                 break;
             }
-            WarnUnknown(el, path, "id", "label", "aspect", "drawLinks", "linkPlaces", "generate", "spaces", "links", "live", "view", "display");
+            WarnUnknown(el, path, "id", "label", "aspect", "drawLinks", "linkPlaces", "generate", "spaces", "links", "live", "view", "display", "state");
             var id = Id(el, path, seen);
             var generator = LoadGenerator(el, path);
             if (generator is not null && totalSpaces + BoardGenerators.SpaceCount(generator) > _limits.MaxSpacesTotal)
@@ -77,7 +77,11 @@ internal sealed partial class DefinitionLoader
             aspect = Double(el, "aspect", path, aspect, 0.01, 100) ?? aspect;
 
             var look = LoadSpaceLook(el, path);
-            var handSpaces = LoadSpaces(el, path, spaces);
+            var stateDecls = LoadPlaceState(el, path);
+            var handSpaces = LoadSpaces(el, path, spaces, stateDecls);
+            foreach (var decl in stateDecls)
+                if (spaces.Any(s => s.Props.ContainsKey(decl.Name)))
+                    _bag.Error(Join(path, "state." + decl.Name), $"'{decl.Name}' is also a fixed property of this board's spaces; a value is either fixed or changeable.");
             var handLinks = LoadLinks(el, path, spaces, links);
             if (spaces.Count > _limits.MaxSpacesPerBoard)
                 _bag.Error(path, $"A board can have at most {_limits.MaxSpacesPerBoard} spaces (this one has {spaces.Count}).");
@@ -100,7 +104,7 @@ internal sealed partial class DefinitionLoader
             if (id is not null && !_bag.HasErrors)
                 boards.Add(new BoardDef(id, OptString(el, "label", path, id), aspect, OptBool(el, "drawLinks", path, false),
                     OptBool(el, "linkPlaces", path, false), generator, handSpaces, handLinks, spaces, links, OptBool(el, "live", path, false), look,
-                    Choice(el, "display", path, Displays, "pieces")));
+                    Choice(el, "display", path, Displays, "pieces"), stateDecls));
         }
         return boards;
     }
@@ -179,14 +183,14 @@ internal sealed partial class DefinitionLoader
     /// Hand-written spaces. One whose id matches a generated space merges into it: whatever the entry states replaces the
     /// generated value, props are added over the generated ones. Two hand-written entries with one id are an error.
     /// </summary>
-    private List<SpaceDef> LoadSpaces(JsonElement board, string path, List<SpaceDef> all)
+    private List<SpaceDef> LoadSpaces(JsonElement board, string path, List<SpaceDef> all, IReadOnlyList<PropertyDecl> stateDecls)
     {
         var hand = new List<SpaceDef>();
         var handIds = new HashSet<string>();
         var index = all.Select((s, i) => (s.Id, i)).ToDictionary(x => x.Id, x => x.i);
         foreach (var (el, spath) in Items(board, path, "spaces"))
         {
-            WarnUnknown(el, spath, "id", "label", "x", "y", "w", "h", "outline", "props", "color", "image");
+            WarnUnknown(el, spath, "id", "label", "x", "y", "w", "h", "outline", "props", "color", "image", "state");
             var id = ReqString(el, "id", spath);
             if (id is not null && !PlaceIdPattern().IsMatch(id))
             {
@@ -205,15 +209,22 @@ internal sealed partial class DefinitionLoader
             var h = Double(el, "h", spath, existing?.H ?? 6, 0.1, 100) ?? 6;
             var outline = Choice(el, "outline", spath, Outlines, existing?.Outline ?? "rect");
             var props = LoadProps(el, spath);
+            var starts = LoadSpaceState(el, spath, stateDecls);
             if (id is null) continue;
             if (existing is not null)
             {
                 var merged = new Dictionary<string, object?>(existing.Props);
                 foreach (var (key, value) in props) merged[key] = value;
                 props = merged;
+                if (existing.StateInitial is { Count: > 0 } before)
+                {
+                    var both = new Dictionary<string, object?>(before);
+                    foreach (var (key, value) in starts ?? new Dictionary<string, object?>()) both[key] = value;
+                    starts = both;
+                }
             }
             var space = new SpaceDef(id, OptString(el, "label", spath, existing?.Label ?? id), x, y, w, h, outline, props,
-                OptColor(el, spath) ?? existing?.Color, OptAsset(el, spath) ?? existing?.Image);
+                OptColor(el, spath) ?? existing?.Color, OptAsset(el, spath) ?? existing?.Image, starts);
             hand.Add(space);
             if (existing is not null) all[index[id]] = space;
             else

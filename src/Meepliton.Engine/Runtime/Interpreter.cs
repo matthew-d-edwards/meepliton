@@ -134,6 +134,16 @@ internal sealed partial class Interpreter : IRuleEvaluator
                     State.SetPieceValue(cid, g.Prop, Store(Model.PieceDecl(piece.Set, g.Prop) ?? PropertyDecl.Plain(g.Prop, null), value));
                     return;
                 }
+                if (target is ZoneRef place && Model.HasPlaceState)
+                {
+                    var decls = Model.PlaceDecls(place.Key);
+                    if (decls.FirstOrDefault(d => d.Name == g.Prop) is { } placeDecl)
+                    {
+                        State.SetPlaceValue(Model, place.Key, g.Prop, Store(placeDecl, value), notify: false);
+                        return;
+                    }
+                    if (decls.Count > 0) throw new RuleException($"Cannot assign to '{g.Prop}': this place has no changeable value of that name; declare it under 'state'.");
+                }
                 throw new RuleException($"Cannot assign to '{g.Prop}': only player variables, 'team' and declared piece state can be assigned.");
             default:
                 throw new RuleException("Only a name or a property can be assigned to.");
@@ -317,9 +327,24 @@ internal sealed partial class Interpreter : IRuleEvaluator
             "id" => id,
             "label" => label,
             "kind" => kind,
-            _ => props?.GetValueOrDefault(prop),
+            _ => props is not null && props.TryGetValue(prop, out var fixedValue) ? fixedValue : ChangeableValue(target, key, prop),
         };
         return true;
+    }
+
+    /// <summary>
+    /// A changeable value of a place (format reference, 21.1). <c>market.state</c> is the place itself, so
+    /// <c>market.state.open</c> reads the same as <c>market.open</c>. Anything the place does not declare reads as nothing.
+    /// </summary>
+    private object? ChangeableValue(object target, string key, string prop)
+    {
+        if (!Model.HasPlaceState) return null;
+        var decls = Model.PlaceDecls(key);
+        if (decls.Count == 0) return null;
+        var decl = decls.FirstOrDefault(d => d.Name == prop);
+        if (decl is null) return prop == "state" ? target : null;
+        var stored = State.PlaceValue(Model, key, prop);
+        return Model.HasPlaceDecls ? Declared.Read(decl, stored, State, Model) : stored;
     }
 
     private static bool Condition(object? v, string where) =>

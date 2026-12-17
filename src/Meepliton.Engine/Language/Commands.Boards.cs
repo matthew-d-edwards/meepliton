@@ -155,6 +155,7 @@ internal static partial class Commands
         foreach (var link in links.ToList()) Forget(it, board, edits, link);
         if (edits.AddedSpaces.RemoveAll(s => s.Id == space.Id) == 0) edits.RemovedSpaces.Add(space.Id);
         it.State.Zones.Remove(board.KeyOf(space));
+        it.State.PlaceState.Remove(board.KeyOf(space));
     }
 
     private static void RemoveLink(Interpreter it, object? v)

@@ -387,6 +387,40 @@ internal sealed class GameState
         info.State[key] = value;
     }
 
+    /// <summary>
+    /// Changeable values of places (format reference, 21.1), by zone key then name: only those that differ from their starting
+    /// value, so state stays canonical. Empty in most games.
+    /// </summary>
+    public Dictionary<string, Dictionary<string, object?>> PlaceState { get; init; } = [];
+
+    /// <summary>The value a place's changeable value has when no rule has changed it: the space's own start, else the declared one.</summary>
+    private object? PlaceStart(GameModel model, string key, string prop)
+    {
+        if (PlaceOf(model, key) is { Space.StateInitial: { } starts } && starts.TryGetValue(prop, out var own)) return own;
+        return model.PlaceDecls(key).FirstOrDefault(d => d.Name == prop)?.Initial;
+    }
+
+    /// <summary>A changeable value of a place (its starting value until a rule changes it), as stored.</summary>
+    public object? PlaceValue(GameModel model, string key, string prop) =>
+        PlaceState.TryGetValue(key, out var values) && values.TryGetValue(prop, out var v) ? v : PlaceStart(model, key, prop);
+
+    /// <summary>
+    /// Sets a changeable value of a place, dropping the entry again when it equals the starting value so state stays canonical.
+    /// <paramref name="notify"/> says whether the change is reported to rules that watch it.
+    /// </summary>
+    public void SetPlaceValue(GameModel model, string key, string prop, object? value, bool notify = false)
+    {
+        if (Values.Equal(PlaceStart(model, key, prop), value))
+        {
+            if (!PlaceState.TryGetValue(key, out var existing)) return;
+            existing.Remove(prop);
+            if (existing.Count == 0) PlaceState.Remove(key);
+            return;
+        }
+        if (!PlaceState.TryGetValue(key, out var values)) PlaceState[key] = values = [];
+        values[prop] = value;
+    }
+
     public PieceInfo EditPiece(string component)
     {
         if (!Pieces.TryGetValue(component, out var info)) Pieces[component] = info = new PieceInfo();
@@ -426,6 +460,7 @@ internal sealed class GameState
             Spawned = Spawned,
             Removed = [.. Removed],
             Pieces = Pieces.ToDictionary(kv => kv.Key, kv => kv.Value.Clone()),
+            PlaceState = PlaceState.ToDictionary(kv => kv.Key, kv => new Dictionary<string, object?>(kv.Value)),
             TracksEntry = TracksEntry,
             Entered = new Dictionary<string, long>(Entered),
             EnterSeq = EnterSeq,

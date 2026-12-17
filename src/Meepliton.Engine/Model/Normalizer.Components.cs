@@ -70,6 +70,28 @@ internal static partial class Normalizer
         w.WriteEndObject();
     }
 
+    /// <summary>A place's changeable values (a zone's or a board's <c>state</c>), only when it has some.</summary>
+    private static void WriteStateDecls(Utf8JsonWriter w, IReadOnlyList<PropertyDecl> decls)
+    {
+        if (decls.Count == 0) return;
+        w.WriteStartObject("state");
+        foreach (var d in decls)
+        {
+            w.WritePropertyName(d.Name);
+            if (!d.Declared)
+            {
+                WriteValue(w, d.Initial);
+                continue;
+            }
+            w.WriteStartObject();
+            WriteDeclKeys(w, d);
+            w.WritePropertyName("initial");
+            WriteValue(w, d.Initial);
+            w.WriteEndObject();
+        }
+        w.WriteEndObject();
+    }
+
     /// <summary>The keys of a declaration, in a fixed order: type, values, labels, min, max, step, clamp, maxLength, kind, of, then a list's max.</summary>
     internal static void WriteDeclKeys(Utf8JsonWriter w, PropertyDecl d, bool nested = false)
     {

@@ -77,7 +77,13 @@ internal sealed record StyleDef(
 
 /// <param name="Live">True when pieces in this zone are in play: their rules and modifiers count (format reference, 15.2).</param>
 /// <param name="Display">"pieces", "count" or "none" (section 18.1); how the client draws it, never who may see it.</param>
-internal sealed record ZoneDef(string Id, string Label, bool PerPlayer, string Visibility, string Layout, bool Live = false, string Display = "pieces");
+/// <param name="StateDecls">The changeable values the place has (every copy of a per-player zone has them), in declared order.</param>
+internal sealed record ZoneDef(
+    string Id, string Label, bool PerPlayer, string Visibility, string Layout, bool Live = false, string Display = "pieces",
+    IReadOnlyList<PropertyDecl>? StateDecls = null)
+{
+    public IReadOnlyList<PropertyDecl> StateDeclList => StateDecls ?? [];
+}
 
 /// <param name="Compute">When set, the variable is derived: recalculated when read, never stored, never assigned.</param>
 /// <param name="Visibility">"public", "owner" (player variables only) or "hidden"; only affects what clients are shown.</param>
@@ -252,6 +258,20 @@ internal sealed class GameModel
 
     /// <summary>True when some declared property holds places (stored as keys), so reads must convert them.</summary>
     public bool HasPlaceDecls { get; init; }
+
+    /// <summary>True when some zone or board has changeable values of its own.</summary>
+    public bool HasPlaceState { get; init; }
+
+    /// <summary>The changeable values of the place a zone key stands for: a zone (every copy of a per-player one) or a board space. None for a link or a piece's own place.</summary>
+    public IReadOnlyList<PropertyDecl> PlaceDecls(string key)
+    {
+        var at = key.IndexOf('@');
+        if (at >= 0)
+            return key.StartsWith(GameState.OnPrefix, StringComparison.Ordinal) || key.Length > at + 1 && key[at + 1] == '~' || !BoardById.TryGetValue(key[..at], out var board)
+                ? [] : board.StateDecls;
+        var bar = key.IndexOf('|');
+        return ZoneById.TryGetValue(bar < 0 ? key : key[..bar], out var zone) ? zone.StateDeclList : [];
+    }
 
     /// <summary>What a changeable value of a piece type may hold; null when the type has no such value.</summary>
     public PropertyDecl? PieceDecl(string set, string prop) =>

@@ -4,9 +4,11 @@ namespace Meepliton.Engine;
 /// <param name="X">Centre, as a percentage of the board box. Position, size and outline only affect drawing.</param>
 /// <param name="Color">A palette colour or #hex the space is filled with, or null.</param>
 /// <param name="Image">The name of an asset drawn on the space, or null.</param>
+/// <param name="StateInitial">Starting values of this space's changeable values (format reference, 21.1), for those that differ from the board's.</param>
 internal sealed record SpaceDef(
     string Id, string Label, double X, double Y, double W, double H, string Outline,
-    IReadOnlyDictionary<string, object?> Props, string? Color = null, string? Image = null);
+    IReadOnlyDictionary<string, object?> Props, string? Color = null, string? Image = null,
+    IReadOnlyDictionary<string, object?>? StateInitial = null);
 
 /// <summary>The <c>view.space</c> expressions of a board; <c>space</c> is bound in each. They override the space's own look.</summary>
 internal sealed record SpaceLook(CompiledExpr? Color, CompiledExpr? Image, CompiledExpr? Label)
@@ -44,8 +46,10 @@ internal sealed partial class BoardDef
     public BoardDef(
         string id, string label, double aspect, bool drawLinks, bool linkPlaces, GeneratorDef? generator,
         IReadOnlyList<SpaceDef> handSpaces, IReadOnlyList<LinkDef> handLinks,
-        IReadOnlyList<SpaceDef> spaces, IReadOnlyList<LinkDef> links, bool live = false, SpaceLook? look = null, string display = "pieces")
+        IReadOnlyList<SpaceDef> spaces, IReadOnlyList<LinkDef> links, bool live = false, SpaceLook? look = null, string display = "pieces",
+        IReadOnlyList<PropertyDecl>? stateDecls = null)
     {
+        StateDecls = stateDecls ?? [];
         Live = live;
         Display = display;
         Look = look;
@@ -87,6 +91,9 @@ internal sealed partial class BoardDef
     }
 
     public string Id { get; }
+
+    /// <summary>The changeable values every space of the board has (format reference, 21.1), in declared order.</summary>
+    public IReadOnlyList<PropertyDecl> StateDecls { get; }
     public string Label { get; }
     public double Aspect { get; }
     public bool DrawLinks { get; }

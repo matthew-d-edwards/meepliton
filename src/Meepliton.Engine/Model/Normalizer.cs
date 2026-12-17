@@ -59,6 +59,7 @@ internal static partial class Normalizer
                 w.WriteString("layout", z.Layout);
                 if (z.Live) w.WriteBoolean("live", true);
                 if (z.Display != "pieces") w.WriteString("display", z.Display);
+                WriteStateDecls(w, z.StateDeclList);
                 w.WriteEndObject();
             }
             w.WriteEndArray();
@@ -372,6 +373,7 @@ internal static partial class Normalizer
             }
             w.WriteEndObject();
         }
+        WriteStateDecls(w, b.StateDecls);
         w.WriteStartArray("spaces");
         foreach (var s in b.HandSpaces) WriteSpace(w, s);
         w.WriteEndArray();
@@ -400,6 +402,16 @@ internal static partial class Normalizer
         if (s.Color is not null) w.WriteString("color", s.Color);
         if (s.Image is not null) w.WriteString("image", s.Image);
         WriteProps(w, s.Props);
+        if (s.StateInitial is { Count: > 0 } starts)
+        {
+            w.WriteStartObject("state");
+            foreach (var (key, value) in starts)
+            {
+                w.WritePropertyName(key);
+                WriteValue(w, value);
+            }
+            w.WriteEndObject();
+        }
         w.WriteEndObject();
     }
 

@@ -22,6 +22,42 @@ internal static partial class StateJson
         w.WriteEndObject();
     }
 
+    /// <summary>The changeable values of places that differ from their start, in the order the places are written.</summary>
+    private static void WritePlaceState(Utf8JsonWriter w, GameModel model, GameState s)
+    {
+        if (s.PlaceState.Count == 0) return;
+        w.WriteStartObject("places");
+        foreach (var key in ZoneKeys(model, s.Players, s))
+        {
+            if (!s.PlaceState.TryGetValue(key, out var values)) continue;
+            w.WriteStartObject(key);
+            foreach (var decl in model.PlaceDecls(key))
+                if (values.TryGetValue(decl.Name, out var value))
+                {
+                    w.WritePropertyName(decl.Name);
+                    Normalizer.WriteValue(w, value);
+                }
+            w.WriteEndObject();
+        }
+        w.WriteEndObject();
+    }
+
+    private static void ReadPlaceState(GameModel model, GameState state, JsonElement places)
+    {
+        foreach (var place in places.EnumerateObject())
+        {
+            if (!state.Zones.ContainsKey(place.Name)) throw new ArgumentException($"Unknown place '{place.Name}'.");
+            var decls = model.PlaceDecls(place.Name);
+            var values = new Dictionary<string, object?>();
+            foreach (var v in place.Value.EnumerateObject())
+            {
+                if (!decls.Any(d => d.Name == v.Name)) throw new ArgumentException($"Unknown value '{v.Name}' of place '{place.Name}'.");
+                values[v.Name] = ReadValue(v.Value);
+            }
+            if (values.Count > 0) state.PlaceState[place.Name] = values;
+        }
+    }
+
     private static void WriteList<T>(Utf8JsonWriter w, string name, List<T> items, Action<Utf8JsonWriter, T> write)
     {
         if (items.Count == 0) return;
