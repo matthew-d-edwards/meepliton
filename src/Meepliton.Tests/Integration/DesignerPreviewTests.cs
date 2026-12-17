@@ -40,6 +40,19 @@ public class DesignerPreviewTests(AuthApiFactory factory) : IClassFixture<AuthAp
     }
 
     [Fact]
+    public async Task GameThatEndsDuringSetup_PreviewsAsAFinishedTable()
+    {
+        var c = await UserAsync("endsetup");
+        var content = System.Text.Json.Nodes.JsonNode.Parse(CrazyEights().GetRawText())!.AsObject();
+        content["setup"] = "endGame([]);";
+        var res = await Post(c, new { content = JsonSerializer.SerializeToElement(content), players = 2, seed = 3 });
+        res.StatusCode.Should().Be(HttpStatusCode.OK, await res.Content.ReadAsStringAsync());
+        var body = await Json(res);
+        body.GetProperty("over").GetBoolean().Should().BeTrue();
+        View(body, 0).GetProperty("legalActions").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
     public async Task Unauthenticated_IsRejected()
     {
         var res = await Post(factory.CreateClient(), new { content = CrazyEights() });

@@ -291,6 +291,7 @@ internal static partial class StateJson
             var state = Blank(model, players, ulong.Parse(Prop(rng, "seed").GetString()!, CultureInfo.InvariantCulture));
             state.Counter = Prop(rng, "counter").GetInt64();
             state.Phase = Prop(root, "phase").GetString()!;
+            if (state.Phase.Length == 0) state.Phase = model.Phases[0].Id; // saved by a game that ended during setup, before it rested on the first phase
             if (!model.PhaseById.ContainsKey(state.Phase)) throw new ArgumentException($"Unknown phase '{state.Phase}'.");
             state.Stack.AddRange(OptionalStrings(root, "stack"));
             if (state.Stack.Any(x => !model.PhaseById.ContainsKey(x))) throw new ArgumentException("Unknown phase in the phase stack.");
