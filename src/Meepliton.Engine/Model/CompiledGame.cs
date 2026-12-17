@@ -33,6 +33,12 @@ public sealed class CompiledGame
     public string ContentHash { get; }
 
     /// <summary>
+    /// True when some <c>when</c> of the game reads <c>playerCount</c>, so the game differs by table size and its normalized form
+    /// is only for the smallest table. A table for a given size is made by <see cref="GameEngine.CreateInitialState"/>.
+    /// </summary>
+    public bool DependsOnPlayerCount => _source is not null;
+
+    /// <summary>
     /// The game for a table of this size. A game whose <c>when</c>s read <c>playerCount</c> is a different game for
     /// different table sizes; every other game is the same one whatever the size.
     /// </summary>

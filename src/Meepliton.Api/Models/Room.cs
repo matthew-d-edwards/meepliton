@@ -64,6 +64,8 @@ public class GameDefinition
     public int     Revision    { get; set; } = 1;
     public bool    IsExample   { get; set; }
     public bool    IsValid     { get; set; }
+    /// <summary>The id of the game this one expands (format reference, 16.3), or null for a game that can be played on its own. Taken from <c>content.extends</c> whenever content is saved.</summary>
+    public string? ExtendsId   { get; set; }
     /// <summary>"private" (default) or "public".</summary>
     public string  Visibility  { get; set; } = "private";
     public bool    AllowCopy   { get; set; }

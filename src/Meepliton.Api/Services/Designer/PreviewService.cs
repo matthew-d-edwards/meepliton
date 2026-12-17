@@ -12,7 +12,7 @@ namespace Meepliton.Api.Services;
 /// Stateless "Try it" preview: compiles an unsaved definition, replays an action list from a seed and returns
 /// every seat's view. Touches no database and keeps nothing between calls.
 /// </summary>
-public class PreviewService
+public class PreviewService(TableSetup setup)
 {
     public const int MaxActions = 500;
     public static readonly TimeSpan Budget = TimeSpan.FromSeconds(2);
@@ -27,7 +27,11 @@ public class PreviewService
 
     public sealed record PreviewAction(int Seat, JsonElement Action);
 
-    public sealed record PreviewRequest(JsonElement Content, int? Players, JsonElement Seed, List<PreviewAction>? Actions, int? ViewSeat);
+    /// <param name="Options">The host's values for the game's options, like <c>{ "length": "short" }</c>.</param>
+    /// <param name="Expansions">Ids of saved expansions to play with; a definition that is itself an expansion is merged onto its base game.</param>
+    public sealed record PreviewRequest(
+        JsonElement Content, int? Players, JsonElement Seed, List<PreviewAction>? Actions, int? ViewSeat,
+        JsonElement Options = default, List<string>? Expansions = null);
 
     public async Task<IResult> RunAsync(DesignerCaller caller, PreviewRequest request, CancellationToken ct)
     {
@@ -37,6 +41,11 @@ public class PreviewService
             return Results.BadRequest(new { message = "content must be a game definition object." });
         if (!TryReadSeed(request.Seed, out var seed, out var seedEcho))
             return Results.BadRequest(new { message = "seed must be a whole number or text." });
+
+        var (baseContent, baseId, last, baseError) = await setup.TryOutBaseAsync(caller, request.Content, ct);
+        if (baseError is not null) return baseError;
+        var (table, tableError) = await setup.PrepareAsync(caller, baseContent, baseId, request.Expansions, request.Options, last, ct);
+        if (tableError is not null) return tableError;
 
         var count = UserCounts.AddOrUpdate(caller.UserId, 1, (_, n) => n + 1);
         var gotSlot = false;
@@ -51,7 +60,7 @@ public class PreviewService
             cts.CancelAfter(Budget);
             try
             {
-                return await Task.Run(() => Run(request, seed, seedEcho, cts.Token), CancellationToken.None);
+                return await Task.Run(() => Run(request, table!, seed, seedEcho, cts.Token), CancellationToken.None);
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
@@ -70,11 +79,9 @@ public class PreviewService
         static IResult Busy(string message) => Results.Json(new { message }, statusCode: StatusCodes.Status429TooManyRequests);
     }
 
-    private static IResult Run(PreviewRequest request, ulong seed, JsonElement seedEcho, CancellationToken ct)
+    private static IResult Run(PreviewRequest request, PreparedTable table, ulong seed, JsonElement seedEcho, CancellationToken ct)
     {
-        var validation = GameEngine.Validate(request.Content);
-        if (!validation.IsValid) return Results.BadRequest(new { diagnostics = Diagnostics(validation.Diagnostics) });
-        var game = validation.Game!;
+        var game = table.Game;
 
         var players = request.Players ?? game.MinPlayers;
         if (players < game.MinPlayers || players > game.MaxPlayers)
@@ -144,7 +151,7 @@ public class PreviewService
             log = log.ValueKind == JsonValueKind.Undefined ? JsonSerializer.SerializeToElement(Array.Empty<string>()) : log,
             over,
             result = over ? r : (JsonElement?)null,
-            diagnostics = Diagnostics(validation.Diagnostics),
+            diagnostics = Diagnostics(table.Diagnostics),
             trace = insight.Trace(game, results),
             explain = insight.Explain(game, players),
         });

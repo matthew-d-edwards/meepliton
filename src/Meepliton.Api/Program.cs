@@ -173,6 +173,8 @@ builder.Services.AddScoped<DefinitionAccess>();
 builder.Services.AddScoped<DefinitionService>();
 builder.Services.AddScoped<SharingService>();
 builder.Services.AddScoped<AssetService>();
+builder.Services.AddScoped<TableSetup>();
+builder.Services.AddScoped<DefinitionValidation>();
 builder.Services.AddScoped<TryOutService>();
 builder.Services.AddScoped<PreviewService>();
 builder.Services.AddCors(options =>

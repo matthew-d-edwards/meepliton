@@ -76,6 +76,7 @@ public class PlatformDbContext(DbContextOptions<PlatformDbContext> options)
         {
             e.ToTable("game_definitions");
             e.HasIndex(d => d.OwnerId);
+            e.HasIndex(d => d.ExtendsId);
             e.Property(d => d.Visibility).HasDefaultValue("private");
             e.Property(d => d.AllowCopy).HasDefaultValue(false);
             // Optimistic concurrency: a stale PUT must not overwrite a newer revision.

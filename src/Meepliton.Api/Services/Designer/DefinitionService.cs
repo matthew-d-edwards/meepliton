@@ -9,7 +9,7 @@ using static Meepliton.Api.Services.DesignerResults;
 namespace Meepliton.Api.Services;
 
 /// <summary>Create, list, read, save, copy and delete game definitions. Permissions come from <see cref="DefinitionAccess"/>.</summary>
-public class DefinitionService(PlatformDbContext db, DefinitionAccess access)
+public class DefinitionService(PlatformDbContext db, DefinitionAccess access, DefinitionValidation validation)
 {
     /// <summary>Definitions one account may own (admins and examples are exempt).</summary>
     public const int MaxOwnedDefinitions = 50;
@@ -28,7 +28,7 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access)
             .Select(d => new
             {
                 d.Id, d.Name, d.Description, d.MinPlayers, d.MaxPlayers, d.IsExample, d.IsValid,
-                d.Visibility, d.AllowCopy, d.OwnerId, d.UpdatedAt,
+                d.Visibility, d.AllowCopy, d.OwnerId, d.UpdatedAt, d.ExtendsId,
             })
             .ToListAsync(ct);
 
@@ -46,6 +46,7 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access)
             isExample   = r.IsExample,
             isMine      = r.OwnerId == caller.UserId,
             isValid     = r.IsValid,
+            extends     = r.ExtendsId,
             updatedAt   = r.UpdatedAt,
             visibility  = r.IsExample ? "public" : r.Visibility,
             allowCopy   = r.IsExample || r.AllowCopy,
@@ -102,7 +103,7 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access)
         }
 
         def.Visibility = "private";
-        ApplyContent(def, content, null, name);
+        ApplyContent(def, content, await validation.ValidateAsync(content.RootElement, caller, ct), name);
         db.GameDefinitions.Add(def);
         db.GameAssets.AddRange(copiedAssets);
         await db.SaveChangesAsync(ct);
@@ -115,6 +116,7 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access)
         if (a is null) return NotFound();
         var ownerName = a.Def.OwnerId is null ? "Meepliton"
             : await db.Users.AsNoTracking().Where(u => u.Id == a.Def.OwnerId).Select(u => u.DisplayName).FirstOrDefaultAsync(ct);
+        var setup = GameEngine.ReadSetup(a.Def.Content.RootElement);
         return Results.Ok(new
         {
             id          = a.Def.Id,
@@ -123,6 +125,9 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access)
             isExample   = a.Def.IsExample,
             isMine      = a.IsOwner,
             isValid     = a.Def.IsValid,
+            extends     = a.Def.ExtendsId,
+            options     = DesignerOptions.ToJson(setup.Options),
+            expansions  = await ListExpansionsAsync(a.Def, caller, ct),
             revision    = a.Def.Revision,
             visibility  = a.Def.IsExample ? "public" : a.Def.Visibility,
             allowCopy   = a.Def.IsExample || a.Def.AllowCopy,
@@ -130,6 +135,31 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access)
             myRole      = a.Role,
             content     = a.Def.Content,
         });
+    }
+
+    /// <summary>
+    /// The expansions of a game that the caller may play, with whether each is valid. Ones the caller cannot see or play are left out,
+    /// and so are ones that are themselves expansions.
+    /// </summary>
+    private async Task<List<object>> ListExpansionsAsync(GameDefinition game, DesignerCaller caller, CancellationToken ct)
+    {
+        if (game.ExtendsId is not null) return [];
+        var memberOf = await db.GameDefinitionMembers.AsNoTracking()
+            .Where(m => m.UserId == caller.UserId).Select(m => m.DefinitionId).ToListAsync(ct);
+        var rows = await db.GameDefinitions.AsNoTracking()
+            .Where(d => d.ExtendsId == game.Id &&
+                        (d.OwnerId == caller.UserId || d.IsExample || d.Visibility == "public" || memberOf.Contains(d.Id)))
+            .OrderByDescending(d => d.IsExample).ThenBy(d => d.Name)
+            .Select(d => new { d.Id, d.Name, d.OwnerId, d.IsValid }).ToListAsync(ct);
+        var ownerIds = rows.Where(r => r.OwnerId != null).Select(r => r.OwnerId!).Distinct().ToList();
+        var names = await db.Users.AsNoTracking().Where(u => ownerIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+        return [.. rows.Select(r => (object)new
+        {
+            id        = r.Id,
+            name      = r.Name,
+            ownerName = r.OwnerId is null ? "Meepliton" : names.GetValueOrDefault(r.OwnerId),
+            isValid   = r.IsValid,
+        })];
     }
 
     /// <summary>
@@ -146,11 +176,12 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access)
         if (a.Def.Revision != revision)
             return Results.Conflict(new { message = "This game was changed elsewhere. Reload it and try again.", revision = a.Def.Revision });
 
-        var result = GameEngine.Validate(content);
+        var result = await validation.ValidateAsync(content, caller, ct);
         var doc = JsonDocument.Parse(content.GetRawText());
         ApplyContent(a.Def, doc, result, null);
         a.Def.Revision = revision + 1;
         a.Def.UpdatedAt = DateTimeOffset.UtcNow;
+        await RevalidateExpansionsAsync(a.Def, ct);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -181,6 +212,17 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access)
         return Results.NoContent();
     }
 
+    /// <summary>
+    /// When a game changes, each expansion of it is checked against the new version: one that no longer fits is flagged and cannot be
+    /// chosen until its owner fixes it (format reference, 16.3). Only the flag changes; nobody's content is touched.
+    /// </summary>
+    private async Task RevalidateExpansionsAsync(GameDefinition game, CancellationToken ct)
+    {
+        if (game.ExtendsId is not null) return;
+        foreach (var expansion in await db.GameDefinitions.Where(d => d.ExtendsId == game.Id).ToListAsync(ct))
+            expansion.IsValid = DefinitionValidation.ValidateStored(game, expansion.Content.RootElement).IsValid;
+    }
+
     // ------------------------------------------------------------------ helpers
 
     internal static string? CleanName(string? name)
@@ -191,20 +233,20 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access)
     }
 
     /// <summary>
-    /// Copies the content onto the row and refreshes the denormalised columns from it. A valid
-    /// definition supplies name, description and player range; an invalid one keeps what it has,
-    /// taking over whatever readable values the draft contains.
+    /// Copies the content onto the row and refreshes the denormalised columns from it. A valid definition supplies name,
+    /// description and player range; an invalid one keeps what it has, taking over whatever readable values the draft contains.
+    /// An expansion always lists under its own name and player range, and records the game it extends.
     /// </summary>
-    private static void ApplyContent(GameDefinition def, JsonDocument content, ValidationResult? result, string? nameOverride)
+    private static void ApplyContent(GameDefinition def, JsonDocument content, ValidationOutcome result, string? nameOverride)
     {
-        result ??= GameEngine.Validate(content.RootElement);
         def.Content = content;
         def.IsValid = result.IsValid;
+        def.ExtendsId = GameEngine.ReadSetup(content.RootElement).Extends;
         var meta = content.RootElement.TryGetProperty("meta", out var m) && m.ValueKind == JsonValueKind.Object ? m : default;
         string? Str(string key) => meta.ValueKind == JsonValueKind.Object && meta.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         int? Int(string key) => meta.ValueKind == JsonValueKind.Object && meta.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var i) ? i : null;
 
-        if (result.Game is { } g)
+        if (result.Game is { } g && def.ExtendsId is null)
         {
             def.Name = CleanName(g.Name) ?? "Untitled game";
             def.Description = g.Description ?? "";
@@ -221,6 +263,18 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access)
         def.UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    /// <summary>Used by the seeder: refresh a row from validated example content.</summary>
-    public static void ApplyExampleContent(GameDefinition def, JsonDocument content) => ApplyContent(def, content, null, null);
+    /// <summary>
+    /// Used by the seeder: refresh a row from example content. An example expansion is checked against <paramref name="baseExample"/>,
+    /// the example it extends.
+    /// </summary>
+    public static void ApplyExampleContent(GameDefinition def, JsonDocument content, GameDefinition? baseExample = null)
+    {
+        var extends = GameEngine.ReadSetup(content.RootElement).Extends;
+        var outcome = extends is null
+            ? ValidationOutcome.Of(GameEngine.Validate(content.RootElement))
+            : baseExample is null
+                ? ValidationOutcome.Failed("extends", "The game this expands is not available.")
+                : DefinitionValidation.ValidateStored(baseExample, content.RootElement);
+        ApplyContent(def, content, outcome, null);
+    }
 }
