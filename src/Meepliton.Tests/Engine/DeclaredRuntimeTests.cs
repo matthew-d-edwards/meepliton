@@ -37,7 +37,7 @@ public class DeclaredRuntimeTests
           { "id": "old", "scope": "global", "initial": 0 } ],
         "setup": "dealer = first(players);",
         "phases": [ { "id": "main", "actions": ["go"] } ],
-        "actions": [ { "id": "go", "effect": {{System.Text.Json.JsonSerializer.Serialize("var u1 = at(box, 0); var u2 = at(box, 1); var g1 = at(vault, 0); var g2 = at(vault, 1); " + effect)}} } ]
+        "actions": [ { "id": "go", "effect": {{System.Text.Json.JsonSerializer.Serialize("var u1 = at(box, 0); var u2 = at(box, 1); var g1 = at(vault, 0); var g2 = at(vault, 1); var snow = \"snow\"; var up = \"up\"; var big = 11; var one = 1; var nobody = \"nobody\"; var zzz = \"zzz\"; var toolong = \"toolong\"; var nothing = null; " + effect)}} } ]
         """;
 
     private static CompiledGame GameOf(string effect) => Game(Sections(effect), 2, 3);
@@ -61,17 +61,17 @@ public class DeclaredRuntimeTests
     }
 
     [Theory]
-    [InlineData("weather = \"snow\";", "'weather' cannot be \"snow\": it must be one of sun, rain, storm.")]
-    [InlineData("me.morale = 11;", "'morale' must be a whole number from 0 to 10, not 11.")]
-    [InlineData("flag = 1;", "'flag' must be true or false.")]
-    [InlineData("boss = \"nobody\";", "'boss' must be a player.")]
-    [InlineData("pick = \"zzz\";", "'pick' must be a piece.")]
-    [InlineData("note = \"toolong\";", "'note' can be at most 5 characters.")]
+    [InlineData("weather = snow;", "'weather' cannot be \"snow\": it must be one of sun, rain, storm.")]
+    [InlineData("me.morale = big;", "'morale' must be a whole number from 0 to 10, not 11.")]
+    [InlineData("flag = one;", "'flag' must be true or false.")]
+    [InlineData("boss = nobody;", "'boss' must be a player.")]
+    [InlineData("pick = zzz;", "'pick' must be a piece.")]
+    [InlineData("note = toolong;", "'note' can be at most 5 characters.")]
     [InlineData("hand7 = [1, 2, 3];", "'hand7' can hold at most 2 values.")]
     [InlineData("hand7 = [1, \"x\"];", "'hand7' has a value that does not fit: 'hand7' must be a whole number, not \"x\".")]
     [InlineData("tide = 4;", "'tide' must go up in steps of 3 from 0, not 4.")]
-    [InlineData("note = null;", "'note' cannot be empty.")]
-    [InlineData("u1.facing = \"up\";", "'facing' cannot be \"up\": it must be one of n, e, s, w.")]
+    [InlineData("note = nothing;", "'note' cannot be empty.")]
+    [InlineData("u1.facing = up;", "'facing' cannot be \"up\": it must be one of n, e, s, w.")]
     [InlineData("u1.target = g1;", "'target' must be a piece of type units.")]
     public void A_value_that_does_not_fit_is_rejected_in_plain_words(string effect, string message)
     {
@@ -81,7 +81,7 @@ public class DeclaredRuntimeTests
     [Fact]
     public void A_rejected_action_leaves_the_state_unchanged()
     {
-        var game = GameOf("weather = \"rain\"; flag = true; weather = \"snow\";");
+        var game = GameOf("weather = \"rain\"; flag = true; weather = snow;");
         var state = Start(game, 2);
         var before = state.RootElement.GetRawText();
         Assert.False(Do(game, ref state, "p1", "go").Accepted);

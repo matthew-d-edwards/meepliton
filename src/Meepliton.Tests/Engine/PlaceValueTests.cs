@@ -25,7 +25,7 @@ public class PlaceValueTests
           { "id": "tap", "effect": "me.hand.tapped = true; r = [me.hand.tapped, first(players).hand.tapped];" },
           { "id": "claim", "effect": "space(map, \"b\").owner = me; space(map, \"a\").level = 5; r = [space(map, \"b\").owner, space(map, \"a\").level, space(map, \"b\").level];" },
           { "id": "grow", "effect": "addSpace(map, \"c\"); r = [space(map, \"c\").level, space(map, \"c\").owner];" },
-          { "id": "bad", "effect": "market.open = 3;" },
+          { "id": "bad", "effect": "var three = 3; market.open = three;" },
           { "id": "restore", "effect": "market.stock = 3; r = market.stock;" },
           { "id": "shrink", "effect": "space(map, \"b\").level = 3; removeSpace(space(map, \"b\")); addSpace(map, \"b\"); r = space(map, \"b\").level;" } ]
         """;

@@ -385,6 +385,7 @@ internal sealed partial class Binder
             case AssignStmt a:
                 CheckExpr(a.Value, ctx);
                 CheckAssignTarget(a, ctx);
+                CheckDeclaredAssign(a, ctx);
                 break;
             case IfStmt i:
                 CheckExpr(i.Cond, ctx);
@@ -495,6 +496,7 @@ internal sealed partial class Binder
             case BinaryExpr b:
                 CheckExpr(b.Left, ctx);
                 CheckExpr(b.Right, ctx);
+                if (b.Code is BinOp.Eq or BinOp.Ne) CheckDeclaredCompare(b, ctx);
                 break;
             case UnaryExpr u:
                 CheckExpr(u.Operand, ctx);

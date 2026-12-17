@@ -98,6 +98,7 @@ internal sealed partial class DefinitionLoader
             AssetByName = _assetByName,
             Vars = vars,
             DeclsByName = vars.Where(v => v.Compute is null).Select(v => v.Declaration).Concat(sets.SelectMany(x => x.StateDecls))
+                .Concat(zones.SelectMany(z => z.StateDeclList)).Concat(boards.SelectMany(b => b.StateDecls))
                 .GroupBy(d => d.Name).ToDictionary(g => g.Key, g => (IReadOnlyList<PropertyDecl>)g.ToList()),
             HasPlaceDecls = vars.Any(v => v.Declaration.HoldsPlaces) || sets.Any(x => x.StateDecls.Any(d => d.HoldsPlaces))
                 || zones.Any(z => z.StateDeclList.Any(d => d.HoldsPlaces)) || boards.Any(b => b.StateDecls.Any(d => d.HoldsPlaces)),
