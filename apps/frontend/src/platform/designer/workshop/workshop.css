@@ -208,3 +208,12 @@
 @media (forced-colors: active) {
   .dz-row-selected, .dz-table-box [data-dz-selected='true'] { outline: 3px solid Highlight; }
 }
+
+/* Phone and tablet refinements */
+.dz-toast { width: max-content; max-width: min(92vw, 460px); }
+.dz-bottombar { position: sticky; bottom: 0; z-index: 30; background: var(--surface-base); padding: var(--space-1) 0; }
+@media (max-width: 699px) {
+  .dz-toast { left: var(--space-2); right: var(--space-2); transform: none; width: auto; max-width: none; bottom: 72px; }
+  .dz-topbar .dz-back { flex: none; }
+  .dz-topbar-tools .btn { padding-left: var(--space-2); padding-right: var(--space-2); }
+}
