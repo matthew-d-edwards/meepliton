@@ -8,6 +8,10 @@ export interface Env {
   params: { name: string; label: string; numeric?: boolean; kind?: string }[]
   /** Names the rule's event gives (piece, from, to, old, new, player, me, action, previous). */
   events: string[]
+  /** `me` is nothing here (a rule that reacts to a move, a change, a turn, a clock or a standing condition): new steps say `current` instead. */
+  noMe?: boolean
+  /** Plainer words for some of those names, for the game at hand ("the card" for `piece`). */
+  eventWords?: Record<string, string>
   /** Names bound to a player by a "for each" or a "where". */
   playerVars: string[]
   /** Names bound to a piece by a "for each" or a "where". */
@@ -73,6 +77,7 @@ export function envForRule(def: GameDefinition, r: Pick<RuleDef, 'on' | 'var'> &
     : r.on === 'acted' ? ['me', 'action'] : r.on === 'turn' ? ['previous'] : r.on === 'check' ? ['me', 'action'] : []
   return baseEnv(def, {
     events: ev,
+    noMe: r.on !== 'acted' && r.on !== 'check',
     playerVars: ev.filter(x => x === 'player' || x === 'previous' || (x === 'thing' && wk === 'player')),
     pieceVars: ev.includes('piece') ? ['piece'] : wk === 'piece' ? ['thing'] : [],
     placeVars: wk === 'place' ? ['thing'] : [],
@@ -236,6 +241,8 @@ export function describe(n: Expr | Arg, env: Env): string | null {
     if (nm === 'order') return 'the players in turn order'
     const p = env.params.find(x => x.name === nm)
     if (p) return choiceWords(p.label)
+    const ew = env.events.includes(nm) ? env.eventWords?.[nm] : undefined
+    if (ew) return ew
     if (nm === 'thing' && env.events.includes('thing')) return 'the thing that changed'
     if (env.playerVars.includes(nm)) return nm === 'player' ? 'the player' : nm === 'previous' ? 'the player whose turn just ended' : 'that player'
     if (env.pieceVars.includes(nm)) return nm === 'piece' ? 'the piece that moved' : nm === 'card' ? 'the piece being drawn' : nm === 'link' ? 'the link being drawn' : 'that piece'
@@ -354,7 +361,36 @@ function propChoices(env: Env): Choice[] {
   return out
 }
 
+/**
+ * `me` is nothing in a rule that reacts to a move, a change, a turn, a clock or a standing condition (format reference 13.4: only an
+ * action's rules bind it), so what is offered there says `current`, the player whose turn it is, instead.
+ */
+export function rebindMe<T>(x: T): T {
+  if (Array.isArray(x)) return x.map(rebindMe) as unknown as T
+  if (x !== null && typeof x === 'object') {
+    const o = x as Record<string, unknown>
+    if (o['op'] === 'ref' && o['name'] === 'me') return { ...o, name: 'current' } as unknown as T
+    return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, rebindMe(v)])) as T
+  }
+  return x
+}
+
 export function choicesFor(env: Env, expect: Expect): Choice[] {
+  const list = choicesForRaw(env, expect)
+  if (!env.noMe) return list
+  const seen = new Set<string>()
+  const out: Choice[] = []
+  for (const c of list) {
+    const node = rebindMe(c.node)
+    const k = keyOf(node)
+    if (seen.has(k)) continue
+    seen.add(k)
+    out.push(node === c.node ? c : { node, label: describe(node, env) ?? c.label })
+  }
+  return out
+}
+
+function choicesForRaw(env: Env, expect: Expect): Choice[] {
   switch (expect) {
     case 'place': return placeChoices(env)
     case 'piece': return pieceChoices(env)

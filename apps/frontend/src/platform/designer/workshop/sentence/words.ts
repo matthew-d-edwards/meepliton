@@ -232,7 +232,7 @@ function refPhrase(name: string, cx: Cx): string {
   }
   const p = env.params.find(x => x.name === name)
   if (p) return pickWords(p.label)
-  if (env.events.includes(name) && EVENT_PHRASES[name]) return EVENT_PHRASES[name]
+  if (env.events.includes(name) && (env.eventWords?.[name] ?? EVENT_PHRASES[name])) return env.eventWords?.[name] ?? EVENT_PHRASES[name]
   const r = env.remembered?.find(x => x.name === name)
   if (r) return localPhrase(name, rememberedKind(r.kind), undefined, cx.used)
   if (env.playerVars.includes(name)) return name === 'player' ? 'the player' : name === 'previous' ? 'the player whose turn just ended' : 'that player'
