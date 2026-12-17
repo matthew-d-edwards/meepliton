@@ -1,23 +1,14 @@
 import { useEffect, useId, useState } from 'react'
-import type { PlayerView, VarView, ZoneView as ZoneModel } from '../../../engine/types'
+import type { PlayerView, ZoneView as ZoneModel } from '../../../engine/types'
 import styles from '../styles.module.css'
 import { teamMark } from './teams'
-import { ZoneView } from './ZoneView'
+import { PlayerBody } from './PlayerBody'
 
 export interface ZoneProps {
   selectable: ReadonlyMap<string, string>
   selectedIds: ReadonlySet<string>
   dimUnselectable: boolean
   onPick: (id: string) => void
-}
-
-function Vars({ vars }: { vars: VarView[] }) {
-  if (vars.length === 0) return null
-  return (
-    <ul className={styles.chips} aria-label="Values">
-      {vars.map(v => <li key={v.id} className={styles.chip}>{v.label}: {String(v.value)}</li>)}
-    </ul>
-  )
 }
 
 interface OpponentProps extends ZoneProps {
@@ -27,6 +18,8 @@ interface OpponentProps extends ZoneProps {
   /** Replaces "Taking turn" (e.g. "Choosing" or "Can act" when several players are active). */
   turnTag?: string
   isTeammate: boolean
+  /** `table.playerPanel` (section 18.2). */
+  order?: string[] | null
 }
 
 /** True on a phone-width screen. */
@@ -50,7 +43,7 @@ function summary(player: PlayerView, zones: ZoneModel[]): string {
   return bits.join(' \u00b7 ')
 }
 
-export function OpponentPanel({ player, zones, isCurrent, turnTag = 'Taking turn', isTeammate, ...zoneProps }: OpponentProps) {
+export function OpponentPanel({ player, zones, isCurrent, turnTag = 'Taking turn', isTeammate, order, ...zoneProps }: OpponentProps) {
   const phone = usePhone()
   const bodyId = useId()
   const [open, setOpen] = useState(false)
@@ -79,10 +72,7 @@ export function OpponentPanel({ player, zones, isCurrent, turnTag = 'Taking turn
         ? <p className={styles.panelSummary}>{summary(player, zones)}</p>
         : (
           <div id={bodyId} className={styles.panelBody}>
-            <Vars vars={player.vars} />
-            <div className={styles.zoneList}>
-              {zones.map(z => <ZoneView key={z.key} zone={z} {...zoneProps} />)}
-            </div>
+            <PlayerBody vars={player.vars} zones={zones} order={order} {...zoneProps} />
           </div>
         )}
     </section>
@@ -92,9 +82,10 @@ export function OpponentPanel({ player, zones, isCurrent, turnTag = 'Taking turn
 interface MyProps extends ZoneProps {
   me: PlayerView | undefined
   zones: ZoneModel[]
+  order?: string[] | null
 }
 
-export function MyArea({ me, zones, ...zoneProps }: MyProps) {
+export function MyArea({ me, zones, order, ...zoneProps }: MyProps) {
   if (!me) return null
   const mark = teamMark(me.team)
   const team = me.team === 0 ? styles.teamA : me.team === 1 ? styles.teamB : ''
@@ -104,10 +95,7 @@ export function MyArea({ me, zones, ...zoneProps }: MyProps) {
         <h3 className={styles.playerName}>You ({me.name})</h3>
         {mark && <span className={`${styles.teamTag} ${team}`}><span aria-hidden="true">{mark.glyph} </span>{mark.name}</span>}
       </div>
-      <Vars vars={me.vars} />
-      <div className={styles.zoneList}>
-        {zones.map(z => <ZoneView key={z.key} zone={z} {...zoneProps} />)}
-      </div>
+      <PlayerBody vars={me.vars} zones={zones} order={order} {...zoneProps} />
     </section>
   )
 }

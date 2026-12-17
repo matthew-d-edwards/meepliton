@@ -1,0 +1,83 @@
+/* Designer-controlled table layout (section 18). Tokens only; the --g-* variables come from .stage. */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-3);
+  padding-bottom: var(--space-8);
+  max-width: 1400px;
+  margin: 0 auto;
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+
+/* Desktop and tablet: 12 columns, rows grow to fit their content. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: minmax(var(--space-8), auto);
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* An area scrolls inside itself only when it is taller than the screen. A board may use the whole width of its area. */
+.cell {
+  --board-max: 100rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 3px;
+  max-height: max(32rem, calc(100vh - var(--space-8)));
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.cell > * { flex: 0 0 auto; min-width: 0; }
+/* A board fits its area and keeps its aspect: the box never grows past what the area's height allows. */
+
+.stack { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.stack > * { min-width: 0; }
+/* Other players: side by side when the area is wide enough. */
+.players { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--space-3); min-width: 0; align-items: start; }
+.players > * { min-width: 0; }
+
+/* Phone: one column in the designer's order. */
+.phone { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.phoneBlock { min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.phoneBlock > * { min-width: 0; }
+/* The action footer keeps the renderer's own rules (sticky at the bottom, or flowing under a form); it is placed by DOM order here.
+   !important is deliberate: those rules set `order` and `position` on the footer itself. */
+.actionsSlot { display: contents; }
+.actionsSlot > * { order: 0 !important; }
+.actionsSlot:not(.sticky) > * { position: static !important; }
+
+/* Tabs */
+.tabs { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.tabList { display: flex; flex-wrap: wrap; gap: var(--space-1); border-bottom: 1px solid var(--g-edge-strong); }
+.tab {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  min-height: 44px; padding: var(--space-1) var(--space-3);
+  font-family: var(--g-f-mono); font-size: .75rem; color: var(--g-text);
+  background: var(--g-float); border: 1px solid var(--g-edge-subtle); border-bottom: 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0; cursor: pointer;
+}
+.tabOn { color: var(--g-bright); background: var(--g-raised); border-color: var(--g-edge-strong); box-shadow: inset 0 -3px 0 var(--g-accent); }
+.tab:focus-visible { outline: 2px solid var(--g-ring-b); outline-offset: 2px; box-shadow: 0 0 0 2px var(--g-ring-a); }
+.tabBadge {
+  font-size: .65rem; font-weight: 700; line-height: 1.4; padding: 0 var(--space-2);
+  color: var(--surface-base); background: var(--g-accent); border-radius: var(--radius-pill);
+}
+.tabPanel { min-width: 0; }
+.tabPanel[hidden] { display: none; }
+
+@media (max-width: 699px) {
+  .root { padding-bottom: var(--space-4); }
+}
+
+/* Compact variants on the grid: the status block's value boxes, and other players' pieces, are drawn smaller. */
+.cellStatus { --stat-min: 0px; --stat-pad: var(--space-1) var(--space-3); --stat-font: 1.1rem; }
+.cellPlayers { --piece-base: calc(var(--space-12) * 1.2); }
+.cellMe { --piece-base: calc(var(--space-12) * 1.6); }

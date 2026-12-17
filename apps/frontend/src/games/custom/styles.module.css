@@ -104,7 +104,7 @@
 .tableArea { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-start; }
 .tableArea:empty { display: none; }
 .zone { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; flex: 1 1 100%; }
-.zoneCompact { flex: 0 0 auto; }
+.zoneCompact { flex: 0 0 auto; align-self: flex-start; }
 .zoneHeading { margin: 0; font-family: var(--g-f-mono); font-size: .7rem; font-weight: 400; color: var(--g-text); letter-spacing: .5px; }
 .zoneList { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 
@@ -257,12 +257,12 @@
 /* Prominent game values (running totals, last roll) */
 .stats { display: flex; flex-wrap: wrap; gap: var(--space-3); list-style: none; margin: 0; padding: 0; }
 .stat {
-  display: flex; flex-direction: column; gap: var(--space-1); min-width: calc(var(--space-12) * 2);
-  padding: var(--space-2) var(--space-4); background: var(--g-float);
+  display: flex; flex-direction: column; gap: var(--space-1); min-width: var(--stat-min, calc(var(--space-12) * 2));
+  padding: var(--stat-pad, var(--space-2) var(--space-4)); background: var(--g-float);
   border: 1px solid var(--g-edge-strong); border-radius: var(--radius-md);
 }
 .statLabel { font-family: var(--g-f-mono); font-size: .72rem; color: var(--g-text); letter-spacing: .5px; }
-.statValue { font-family: var(--g-f-display); font-size: 1.75rem; line-height: 1.1; color: var(--g-bright); }
+.statValue { font-family: var(--g-f-display); font-size: var(--stat-font, 1.75rem); line-height: 1.1; color: var(--g-bright); }
 
 /* ── Pieces: drawn only from outline, aspect, rotation, colour, image and label ── */
 .pieceWrap {
@@ -274,7 +274,7 @@ button.pieceWrap { cursor: pointer; appearance: none; }
 .pile .pieceWrap { margin: 0; }
 .pile.stacked > .pieceWrap { box-shadow: var(--space-1) var(--space-1) 0 var(--g-edge-strong), calc(var(--space-1) * 2) calc(var(--space-1) * 2) 0 var(--g-edge-subtle); }
 .piece {
-  --pa: calc(var(--space-12) * 2); /* base height of a piece in a hand */
+  --pa: var(--piece-base, calc(var(--space-12) * 2)); /* base height of a piece in a hand */
   position: relative; display: block; flex: 0 0 auto; container-type: size;
   aspect-ratio: var(--ea);
 }
@@ -317,7 +317,7 @@ button.pieceWrap:focus-visible .face { box-shadow: 0 0 0 2px var(--g-ring-a), 0 
 /* ── Boards: spaces and links on a box of the given aspect ── */
 .boardZone { align-items: center; }
 .boardZone > .zoneHeading { align-self: flex-start; }
-.boardBox { width: 100%; max-width: min(100%, 44rem, calc(80vh * var(--aspect))); margin: 0 auto; }
+.boardBox { width: 100%; max-width: min(100%, var(--board-max, 44rem), calc(80vh * var(--aspect))); margin: 0 auto; }
 .plane {
   position: relative; width: calc(max(100%, var(--minw, 0px)) * var(--z, 1)); aspect-ratio: var(--aspect); container-type: size;
   background: var(--g-raised); border: 2px solid var(--g-edge-strong); border-radius: var(--radius-md);

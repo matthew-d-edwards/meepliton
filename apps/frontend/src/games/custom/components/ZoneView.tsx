@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import type { CardView, ZoneView as ZoneModel } from '../../../engine/types'
 import styles from '../styles.module.css'
 import { CardBack, CardFace } from './Cards'
+import { CountChip } from './CountChip'
 import { PieceTree } from './PieceTree'
 import { onKey, walk } from '../targets'
 import { useEditHost } from '../EditHostContext'
@@ -63,6 +64,7 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
   const headingId = useId()
   const editHost = useEditHost()
   const { cards, count, label, layout, visibility } = zone
+  if (zone.display === 'count') return <CountChip label={label} count={count} />
   const noun = count === 1 ? 'card' : 'cards'
   const renderCard = (c: CardView) => {
     const carries = (c.on?.length ?? 0) > 0 || selectable.has(onKey(c.id)) || selectedIds.has(onKey(c.id))
