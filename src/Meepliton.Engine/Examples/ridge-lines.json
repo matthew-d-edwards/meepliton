@@ -7,7 +7,73 @@
     "maxPlayers": 4,
     "teams": "none"
   },
+  "assets": [
+    {
+      "name": "map",
+      "id": "map"
+    },
+    {
+      "name": "cards",
+      "id": "cards",
+      "sheet": {
+        "cols": 7,
+        "rows": 1,
+        "names": [
+          "red",
+          "blue",
+          "green",
+          "gold",
+          "wild",
+          "back",
+          "goal"
+        ]
+      }
+    },
+    {
+      "name": "cairns",
+      "id": "cairns",
+      "sheet": {
+        "cols": 6,
+        "rows": 1,
+        "names": [
+          "red",
+          "blue",
+          "green",
+          "gold",
+          "dark",
+          "plain"
+        ]
+      }
+    },
+    {
+      "name": "icons",
+      "id": "icons",
+      "sheet": {
+        "cols": 3,
+        "rows": 1,
+        "names": [
+          "points",
+          "trail",
+          "cairn"
+        ]
+      }
+    }
+  ],
   "style": {
+    "cardBackImage": "cards#back",
+    "icons": {
+      "points": "icons#points",
+      "trail": "icons#trail",
+      "cairn": "icons#cairn"
+    },
+    "boards": {
+      "land": {
+        "image": "map",
+        "showGrid": false,
+        "fit": "contain",
+        "showSpaces": "hover"
+      }
+    },
     "theme": {
       "background": "#2a2333",
       "surface": "#3a3146",
@@ -808,14 +874,16 @@
       "scope": "player",
       "initial": 0,
       "label": "Points",
-      "show": true
+      "show": true,
+      "icon": "icons#points"
     },
     {
       "id": "trail",
       "scope": "player",
       "label": "Longest trail",
       "show": true,
-      "compute": "trailOf(player)"
+      "compute": "trailOf(player)",
+      "icon": "icons#trail"
     },
     {
       "id": "goalsDone",
@@ -1181,7 +1249,10 @@
     "card": {
       "label": "card.kind == \"travel\" ? colourName(card.color) : card.kind == \"goal\" ? goalName(card) + \" (\" + str(card.worth) + \")\" : card.owner.name",
       "color": "card.kind == \"travel\" ? (card.color == \"wild\" ? \"plain\" : card.color) : card.kind == \"goal\" ? \"dark\" : seatColor(card.owner)",
-      "shape": "card.kind == \"cairn\" ? \"disc\" : \"card\""
+      "shape": "card.kind == \"cairn\" ? \"disc\" : \"card\"",
+      "image": "card.kind == \"travel\" ? \"cards#\" + card.color : card.kind == \"goal\" ? \"cards#goal\" : \"cairns#\" + seatColor(card.owner)",
+      "face": "card.kind == \"goal\" ? \"framed\" : \"art\"",
+      "back": "card.kind == \"travel\" ? \"cards#back\" : null"
     },
     "link": {
       "color": "link.color",

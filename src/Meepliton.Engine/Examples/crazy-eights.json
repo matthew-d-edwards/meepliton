@@ -7,7 +7,22 @@
     "maxPlayers": 5,
     "teams": "none"
   },
+  "assets": [
+    {
+      "name": "deck",
+      "id": "deck",
+      "sheet": {
+        "cols": 13,
+        "rows": 4
+      }
+    },
+    {
+      "name": "back",
+      "id": "back"
+    }
+  ],
   "style": {
+    "cardBackImage": "back",
     "theme": {
       "background": "#0b3d2e",
       "surface": "#124c3a",
@@ -218,7 +233,9 @@
   "view": {
     "card": {
       "label": "cardName(card)",
-      "color": "isRed(card) ? \"red\" : \"dark\""
+      "color": "isRed(card) ? \"red\" : \"dark\"",
+      "image": "\"deck#\" + str(card.index)",
+      "face": "\"art\""
     },
     "status": "\"Suit to match: \" + suitSymbol(activeSuit) + \"   Draw pile: \" + str(count(deck))"
   }

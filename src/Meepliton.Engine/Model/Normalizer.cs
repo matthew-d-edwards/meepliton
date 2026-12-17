@@ -32,6 +32,12 @@ internal static partial class Normalizer
                     w.WriteStartObject();
                     w.WriteString("name", a.Name);
                     w.WriteString("id", a.Id);
+                    if (a.Width > 0)
+                    {
+                        w.WriteNumber("width", a.Width);
+                        w.WriteNumber("height", a.Height);
+                    }
+                    if (a.Sheet is { } sheet) WriteSheet(w, sheet);
                     w.WriteEndObject();
                 }
                 w.WriteEndArray();
@@ -79,6 +85,7 @@ internal static partial class Normalizer
                 w.WriteBoolean("show", v.Show);
                 w.WriteString("visibility", v.Visibility);
                 if (v.Display != "value") w.WriteString("display", v.Display);
+                if (v.Icon is not null) w.WriteString("icon", v.Icon);
                 w.WriteEndObject();
             }
             w.WriteEndArray();
@@ -193,7 +200,8 @@ internal static partial class Normalizer
             w.WriteStartObject("view");
             WriteLooks(w, "card", [("label", m.View.CardLabel), ("color", m.View.CardColor), ("image", m.View.CardImage),
                 ("outline", m.View.CardOutline), ("aspect", m.View.CardAspect), ("rotation", m.View.CardRotation), ("shape", m.View.CardShape),
-                ("parts", m.View.CardParts), ("partLabel", m.View.CardPartLabel), ("partImage", m.View.CardPartImage), ("detail", m.View.CardDetail)]);
+                ("parts", m.View.CardParts), ("partLabel", m.View.CardPartLabel), ("partImage", m.View.CardPartImage), ("detail", m.View.CardDetail),
+                ("face", m.View.CardFace), ("back", m.View.CardBack), ("size", m.View.CardSize)]);
             WriteLooks(w, "link", [("color", m.View.LinkColor), ("label", m.View.LinkLabel)]);
             if (m.View.Status is not null) { w.WritePropertyName("status"); AstWriter.WriteExpr(w, m.View.Status.Node); }
             w.WriteEndObject();
@@ -243,9 +251,26 @@ internal static partial class Normalizer
         w.WriteEndObject();
     }
 
+    private static void WriteSheet(Utf8JsonWriter w, SheetDef sheet)
+    {
+        w.WriteStartObject("sheet");
+        w.WriteNumber("cols", sheet.Cols);
+        w.WriteNumber("rows", sheet.Rows);
+        if (sheet.Gap != 0) w.WriteNumber("gap", sheet.Gap);
+        if (sheet.Margin != 0) w.WriteNumber("margin", sheet.Margin);
+        if (sheet.Names is { Count: > 0 })
+        {
+            w.WriteStartArray("names");
+            foreach (var name in sheet.Names) w.WriteStringValue(name);
+            w.WriteEndArray();
+        }
+        w.WriteEndObject();
+    }
+
     private static void WriteStyle(Utf8JsonWriter w, StyleDef style)
     {
-        if (style.Theme.Count == 0 && style.BackgroundImage is null && style.CardBackImage is null && style.Boards.Count == 0) return;
+        if (style.Theme.Count == 0 && style.BackgroundImage is null && style.CardBackImage is null && style.Boards.Count == 0
+            && style.IconList.Count == 0 && style.ZoneList.Count == 0) return;
         w.WriteStartObject("style");
         if (style.Theme.Count > 0)
         {
@@ -255,6 +280,12 @@ internal static partial class Normalizer
         }
         if (style.BackgroundImage is not null) w.WriteString("backgroundImage", style.BackgroundImage);
         if (style.CardBackImage is not null) w.WriteString("cardBackImage", style.CardBackImage);
+        if (style.IconList.Count > 0)
+        {
+            w.WriteStartObject("icons");
+            foreach (var (word, image) in style.IconList) w.WriteString(word, image);
+            w.WriteEndObject();
+        }
         if (style.Boards.Count > 0)
         {
             w.WriteStartObject("boards");
@@ -263,6 +294,22 @@ internal static partial class Normalizer
                 w.WriteStartObject(board);
                 if (bs.Image is not null) w.WriteString("image", bs.Image);
                 w.WriteBoolean("showGrid", bs.ShowGrid);
+                if (bs.Fit != "contain") w.WriteString("fit", bs.Fit);
+                if (bs.ShowSpaces != "always") w.WriteString("showSpaces", bs.ShowSpaces);
+                if (!bs.ShowLinks) w.WriteBoolean("showLinks", false);
+                if (!bs.ShowLabels) w.WriteBoolean("showLabels", false);
+                w.WriteEndObject();
+            }
+            w.WriteEndObject();
+        }
+        if (style.ZoneList.Count > 0)
+        {
+            w.WriteStartObject("zones");
+            foreach (var (zone, zs) in style.ZoneList)
+            {
+                w.WriteStartObject(zone);
+                if (zs.Image is not null) w.WriteString("image", zs.Image);
+                if (zs.Fit != "contain") w.WriteString("fit", zs.Fit);
                 w.WriteEndObject();
             }
             w.WriteEndObject();

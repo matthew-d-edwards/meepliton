@@ -18,7 +18,7 @@ internal sealed partial class DefinitionLoader
     private readonly DiagnosticBag _bag;
     private readonly AstReader _ast;
     private readonly EngineLimits _limits;
-    private HashSet<string> _assetNames = [];
+    private Dictionary<string, AssetDef> _assetByName = [];
 
     private DefinitionLoader(DiagnosticBag bag, EngineLimits limits)
     {
@@ -60,11 +60,11 @@ internal sealed partial class DefinitionLoader
         var meta = LoadMeta(root);
         var options = OptionReader.Read(root, _bag);
         var assets = LoadAssets(root);
-        _assetNames = [.. assets.Select(a => a.Name)];
+        _assetByName = ToLookup(assets, a => a.Name, "assets");
         var sets = LoadComponentSets(root, meta?.MaxPlayers ?? 1);
         var zones = LoadZones(root);
         var boards = LoadBoards(root);
-        var style = LoadStyle(root, assets, boards);
+        var style = LoadStyle(root, boards, zones);
         var vars = LoadVars(root);
         var functions = LoadFunctions(root);
         var procedures = LoadProcedures(root);
@@ -93,7 +93,7 @@ internal sealed partial class DefinitionLoader
             Boards = boards,
             BoardById = ToLookup(boards, b => b.Id, "boards"),
             PlaceByKey = BuildPlaces(boards),
-            AssetIdByName = ToLookup(assets, a => a.Name, "assets").ToDictionary(kv => kv.Key, kv => kv.Value.Id),
+            AssetByName = _assetByName,
             Vars = vars,
             Functions = functions,
             Procedures = procedures,
@@ -320,7 +320,7 @@ internal sealed partial class DefinitionLoader
         var vars = new List<VarDef>();
         foreach (var (el, path) in Items(root, "vars"))
         {
-            WarnUnknown(el, path, "id", "scope", "initial", "label", "show", "compute", "visibility", "display");
+            WarnUnknown(el, path, "id", "scope", "initial", "label", "show", "compute", "visibility", "display", "icon");
             var id = ReqString(el, "id", path);
             if (id is not null && !IsIdentifier(id))
             {
@@ -338,7 +338,8 @@ internal sealed partial class DefinitionLoader
                 _bag.Warning(Join(path, "initial"), "A derived variable (with 'compute') has no starting value; 'initial' is ignored.");
             if (id is not null)
                 vars.Add(new VarDef(id, scope == "player", compute is null ? initial : null, OptString(el, "label", path, id),
-                    OptBool(el, "show", path, false), compute, visibility, Choice(el, "display", path, ["value", "none"], "value")));
+                    OptBool(el, "show", path, false), compute, visibility, Choice(el, "display", path, ["value", "none"], "value"),
+                    ImageLiteral(el, "icon", path)));
         }
         return vars;
     }
@@ -392,14 +393,26 @@ internal sealed partial class DefinitionLoader
                 : null;
 
         if (v.TryGetProperty("card", out var c) && c.ValueKind == JsonValueKind.Object)
-            WarnUnknown(c, "view.card", "label", "color", "image", "outline", "aspect", "rotation", "shape", "parts", "partLabel", "partImage", "detail");
+            WarnUnknown(c, "view.card", "label", "color", "image", "outline", "aspect", "rotation", "shape", "parts", "partLabel", "partImage", "detail", "face", "back", "size");
         if (v.TryGetProperty("link", out var l) && l.ValueKind == JsonValueKind.Object)
             WarnUnknown(l, "view.link", "color", "label");
+        var face = Look("card", "face");
+        var size = Look("card", "size");
+        CheckWord(face, "face", ["plain", "framed", "art"]);
+        CheckWord(size, "size", ["s", "m", "l", "xl"]);
         return new ViewDef(
             Look("card", "label"), Look("card", "color"), Look("card", "image"), Look("card", "outline"),
             Look("card", "aspect"), Look("card", "rotation"), Look("card", "shape"),
             Look("card", "parts"), Look("card", "partLabel", lambda: true), Look("card", "partImage", lambda: true),
             Look("link", "color"), Look("link", "label"),
-            LoadExprProp(v, "status", "view", required: false), Look("card", "detail"));
+            LoadExprProp(v, "status", "view", required: false), Look("card", "detail"),
+            face, Look("card", "back"), size);
+    }
+
+    /// <summary>A literal word in a <c>view.card</c> slot that takes one of a few words must be one of them.</summary>
+    private void CheckWord(CompiledExpr? expr, string key, string[] allowed)
+    {
+        if (expr?.Node is LiteralExpr { Value: string word } && !allowed.Contains(word))
+            _bag.Error("view.card." + key, $"'{key}' must be {string.Join(", ", allowed[..^1])} or {allowed[^1]}, not '{word}'.");
     }
 }

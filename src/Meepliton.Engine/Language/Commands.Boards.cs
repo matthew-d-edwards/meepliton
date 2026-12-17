@@ -16,7 +16,7 @@ internal static partial class Commands
         return
         [
             new("addSpace", boards,
-                "Add a space to a board while the game is being played. The optional map can set label, x, y, w and h (a position and size as percentages of the board), outline (rect, round, hex or none), color, image, and any other value to keep on the space, like put(map(), \"row\", 3). A space needs an id that is not in use on the board.",
+                "Add a space to a board while the game is being played. The optional map can set label, x, y, w and h (a position and size as percentages of the board), outline (rect, round, hex or none), color, image (an uploaded picture's name, or a cell of a sheet written like \"deck#17\"), and any other value to keep on the space, like put(map(), \"row\", 3). A space needs an id that is not in use on the board.",
                 [E("board"), E("id"), new ParamSpec("props", Optional: true)],
                 (it, a) => AddSpace(it, a)),
             new("addLink", boards,
@@ -91,7 +91,7 @@ internal static partial class Commands
         var color = Typed<string?>(known, "color", null, "addSpace");
         if (color is not null && !CardAppearance.IsColor(color)) throw new RuleException($"addSpace(): '{color}' is not a colour (a palette name or #rgb / #rrggbb).");
         var image = Typed<string?>(known, "image", null, "addSpace");
-        if (image is not null && !it.Model.AssetIdByName.ContainsKey(image)) throw new RuleException($"addSpace(): there is no asset named '{image}'.");
+        if (image is not null && Images.Problem(it.Model.AssetByName, image) is { } problem) throw new RuleException($"addSpace(): {problem}");
 
         var space = new SpaceDef(
             id, label, Percent(known, "x", 50, 0, 100, "addSpace"), Percent(known, "y", 50, 0, 100, "addSpace"),

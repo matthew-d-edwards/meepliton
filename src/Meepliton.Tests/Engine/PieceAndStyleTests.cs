@@ -170,7 +170,7 @@ public class PieceAndStyleTests
 
         Assert.Equal("L1", c1.GetProperty("label").GetString());
         Assert.Equal("#ff0000", c1.GetProperty("color").GetString());
-        Assert.Equal("asset-1", c1.GetProperty("image").GetString());
+        Assert.Equal("asset-1", c1.GetProperty("image").GetProperty("id").GetString());
         Assert.Equal("round", c1.GetProperty("outline").GetString());
         Assert.Equal(40, c1.GetProperty("aspect").GetInt32()); // explicit aspect beats the disc preset
         Assert.Equal(0, c1.GetProperty("rotation").GetInt32()); // 4 quarter turns
@@ -252,9 +252,9 @@ public class PieceAndStyleTests
         var theme = style.GetProperty("theme");
         Assert.Equal("#0b3d2e", theme.GetProperty("background").GetString());
         Assert.Equal("serif", theme.GetProperty("font").GetString());
-        Assert.Equal("a-felt", style.GetProperty("backgroundImage").GetString());
-        Assert.Equal("a-back", style.GetProperty("cardBackImage").GetString());
-        Assert.Equal("a-board", style.GetProperty("boards").GetProperty("g").GetProperty("image").GetString());
+        Assert.Equal("a-felt", style.GetProperty("backgroundImage").GetProperty("id").GetString());
+        Assert.Equal("a-back", style.GetProperty("cardBackImage").GetProperty("id").GetString());
+        Assert.Equal("a-board", style.GetProperty("boards").GetProperty("g").GetProperty("image").GetProperty("id").GetString());
         Assert.False(style.GetProperty("boards").GetProperty("g").GetProperty("showGrid").GetBoolean());
         Assert.Equal(JsonValueKind.Null, style.GetProperty("boards").GetProperty("h").GetProperty("image").ValueKind);
         Assert.True(style.GetProperty("boards").GetProperty("h").GetProperty("showGrid").GetBoolean());

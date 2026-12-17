@@ -127,6 +127,7 @@ internal static class Variants
                     for (var i = list.Count - 1; i >= 0; i--)
                         if (list[i] is JsonValue v && v.TryGetValue<string>(out var a) && a == id) list.RemoveAt(i);
         if (section == "boards" && def["style"]?["boards"] is JsonObject boards) boards.Remove(id);
+        if (section == "zones" && def["style"]?["zones"] is JsonObject zones) zones.Remove(id);
     }
 
     private static bool? Evaluate(JsonNode when, string path, OptionBag options, int playerCount, DiagnosticBag bag)

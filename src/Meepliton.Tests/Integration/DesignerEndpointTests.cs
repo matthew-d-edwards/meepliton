@@ -61,11 +61,15 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
     private static Task<HttpResponseMessage> PutAsync(Person p, string id, JsonElement content, int revision) =>
         p.Client.PutAsJsonAsync($"/api/designer/definitions/{id}", new { content, revision });
 
-    private static byte[] Png(int size = 64)
+    private static byte[] Png(int size = 64) => TestImages.Png(size);
+
+    private static async Task<HttpResponseMessage> ReplaceAsync(Person p, string id, string assetId, byte[] data)
     {
-        var data = new byte[size];
-        new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }.CopyTo(data, 0);
-        return data;
+        var form = new MultipartFormDataContent
+        {
+            { new ByteArrayContent(data) { Headers = { ContentType = new MediaTypeHeaderValue("image/png") } }, "file", "x.png" },
+        };
+        return await p.Client.PutAsync($"/api/designer/definitions/{id}/assets/{assetId}", form);
     }
 
     private static Task<HttpResponseMessage> UploadAsync(Person p, string id, string name, byte[] data, string fileName = "x.png")
@@ -695,7 +699,7 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
         served.Headers.GetValues("X-Content-Type-Options").Should().Contain("nosniff");
         served.Headers.GetValues("Content-Security-Policy").Should().Contain("sandbox");
         var cache = served.Headers.CacheControl!;
-        cache.MaxAge.Should().Be(TimeSpan.FromSeconds(300));
+        cache.NoCache.Should().BeTrue();
         cache.Private.Should().BeTrue();
         cache.ToString().Should().NotContain("immutable");
         (await served.Content.ReadAsByteArrayAsync()).Should().Equal(data);
@@ -744,9 +748,9 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
         // each supported signature is accepted and reported with the sniffed type
         (string name, byte[] bytes, string type)[] ok =
         [
-            ("jpg", [0xFF, 0xD8, 0xFF, 0xE0, 0, 0, 0, 0], "image/jpeg"),
-            ("gif", Encoding.ASCII.GetBytes("GIF89a......"), "image/gif"),
-            ("webp", Encoding.ASCII.GetBytes("RIFF\0\0\0\0WEBPVP8 "), "image/webp"),
+            ("jpg", TestImages.Jpeg(), "image/jpeg"),
+            ("gif", TestImages.Gif(), "image/gif"),
+            ("webp", TestImages.WebpLossy(), "image/webp"),
             ("png", Png(), "image/png"),
         ];
         foreach (var (name, bytes, type) in ok)
@@ -771,8 +775,8 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
         (await UploadAsync(owner, id, "a-valid_name1", Png())).StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await UploadAsync(owner, id, new string('a', 40), Png())).StatusCode.Should().Be(HttpStatusCode.Created);
 
-        (await UploadAsync(owner, id, "exactly-512kb", Png(512 * 1024))).StatusCode.Should().Be(HttpStatusCode.Created);
-        (await UploadAsync(owner, id, "too-big", Png(512 * 1024 + 1))).StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
+        (await UploadAsync(owner, id, "exactly-3mb", Png(3 * 1024 * 1024))).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await UploadAsync(owner, id, "too-big", Png(3 * 1024 * 1024 + 1))).StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
 
         // no file field at all
         var form = new MultipartFormDataContent { { new StringContent("nofile"), "name" } };
@@ -782,30 +786,180 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
     }
 
     [Fact]
-    public async Task Assets_FortyFilesPerGame()
+    public async Task Assets_HundredAndTwentyFilesPerGame()
     {
         var owner = await UserAsync("owner");
         var id = await CreateAsync(owner);
-        for (var i = 0; i < 40; i++)
+        for (var i = 0; i < AssetService.MaxAssetsPerGame; i++)
             (await UploadAsync(owner, id, $"img-{i}", Png(100))).StatusCode.Should().Be(HttpStatusCode.Created, $"file {i}");
-        var res = await UploadAsync(owner, id, "img-40", Png(100));
+        var res = await UploadAsync(owner, id, "img-120", Png(100));
         res.StatusCode.Should().Be(HttpStatusCode.Conflict);
-        (await Json(res)).GetProperty("message").GetString().Should().Contain("40");
+        (await Json(res)).GetProperty("message").GetString().Should().Contain("120");
     }
 
     [Fact]
-    public async Task Assets_EightMegabytesPerGame()
+    public async Task Assets_FortyMegabytesPerGame()
     {
         var owner = await UserAsync("owner");
         var id = await CreateAsync(owner);
-        for (var i = 0; i < 16; i++)
-            (await UploadAsync(owner, id, $"big-{i}", Png(512 * 1024))).StatusCode.Should().Be(HttpStatusCode.Created, $"file {i}");
+        for (var i = 0; i < 13; i++)
+            (await UploadAsync(owner, id, $"big-{i}", Png(3 * 1024 * 1024))).StatusCode.Should().Be(HttpStatusCode.Created, $"file {i}");
+        (await UploadAsync(owner, id, "fits", Png(1024 * 1024))).StatusCode.Should().Be(HttpStatusCode.Created);   // 40 MB exactly
         var res = await UploadAsync(owner, id, "one-more", Png(1024));
         res.StatusCode.Should().Be(HttpStatusCode.Conflict);
-        (await Json(res)).GetProperty("message").GetString().Should().Contain("8 MB");
+        (await Json(res)).GetProperty("message").GetString().Should().Contain("40 MB");
+    }
+
+    [Fact]
+    public async Task Assets_SizeIsReadFromTheHeader_AndTooManyPixelsAreRefused()
+    {
+        var owner = await UserAsync("owner");
+        var id = await CreateAsync(owner);
+        (string name, byte[] bytes, int w, int h)[] cases =
+        [
+            ("png", TestImages.Png(64, 300, 200), 300, 200), ("gif", TestImages.Gif(7, 9), 7, 9), ("jpg", TestImages.Jpeg(640, 480), 640, 480),
+            ("lossy", TestImages.WebpLossy(120, 80), 120, 80), ("lossless", TestImages.WebpLossless(4096, 17), 4096, 17),
+            ("extended", TestImages.WebpExtended(33, 4096), 33, 4096),
+        ];
+        foreach (var (name, bytes, w, h) in cases)
+        {
+            var meta = await Json(await UploadAsync(owner, id, name, bytes));
+            (meta.GetProperty("width").GetInt32(), meta.GetProperty("height").GetInt32()).Should().Be((w, h), name);
+        }
+        var list = await Json(await owner.Client.GetAsync($"/api/designer/definitions/{id}/assets"));
+        list.EnumerateArray().Single(a => a.GetProperty("name").GetString() == "png").GetProperty("width").GetInt32().Should().Be(300);
+
+        foreach (var (name, bytes) in new[] { ("wide", TestImages.Png(64, 4097, 10)), ("tall", TestImages.Png(64, 10, 4097)), ("gifbig", TestImages.Gif(5000, 5000)) })
+        {
+            var res = await UploadAsync(owner, id, name, bytes);
+            res.StatusCode.Should().Be(HttpStatusCode.BadRequest, name);
+            (await Json(res)).GetProperty("message").GetString().Should().Contain("4096");
+        }
+        // a PNG signature with no header after it, a JPEG that ends before its frame, a zero-sized image
+        foreach (var (name, bytes) in new[] { ("trunc", TestImages.Png(12)), ("nojpeg", new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0, 4, 0, 0, 0xFF, 0xDA, 0, 2 }), ("zero", TestImages.Png(64, 0, 5)) })
+            (await UploadAsync(owner, id, name, bytes)).StatusCode.Should().Be(HttpStatusCode.BadRequest, name);
+    }
+
+    [Fact]
+    public async Task Assets_ReplaceKeepsIdAndName_ChangesTheValidator_AndFollowsTheSamePermissionsAndLimits()
+    {
+        var owner = await UserAsync("owner");
+        var editor = await UserAsync("editor");
+        var tester = await UserAsync("tester");
+        var id = await CreateAsync(owner);
+        await AddMemberAsync(owner, id, editor, "editor");
+        await AddMemberAsync(owner, id, tester, "tester");
+        var up = await Json(await UploadAsync(owner, id, "deck", Png(100)));
+        var assetId = up.GetProperty("id").GetString()!;
+        var first = await owner.Client.GetAsync($"/api/assets/{assetId}");
+        var firstTag = first.Headers.ETag!.Tag;
+
+        var replaced = await ReplaceAsync(editor, id, assetId, TestImages.Jpeg(800, 600));
+        replaced.StatusCode.Should().Be(HttpStatusCode.OK);
+        var meta = await Json(replaced);
+        (meta.GetProperty("id").GetString(), meta.GetProperty("name").GetString(), meta.GetProperty("contentType").GetString(), meta.GetProperty("width").GetInt32())
+            .Should().Be((assetId, "deck", "image/jpeg", 800));
+        var second = await owner.Client.GetAsync($"/api/assets/{assetId}");
+        second.Headers.ETag!.Tag.Should().NotBe(firstTag);
+        second.Content.Headers.ContentType!.MediaType.Should().Be("image/jpeg");
+
+        (await ReplaceAsync(tester, id, assetId, Png())).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await ReplaceAsync(owner, id, "nope", Png())).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await ReplaceAsync(owner, id, assetId, Encoding.UTF8.GetBytes("not an image"))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ReplaceAsync(owner, id, assetId, TestImages.Png(64, 5000, 5))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ReplaceAsync(owner, id, assetId, Png(3 * 1024 * 1024 + 1))).StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
+
+        // The old file's room is given back before the check: with 13 x 3 MB beside it, the image may grow to exactly the 40 MB limit but not past it.
+        for (var i = 0; i < 13; i++) (await UploadAsync(owner, id, $"big-{i}", Png(3 * 1024 * 1024))).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await ReplaceAsync(owner, id, assetId, Png(1024 * 1024 + 1))).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await ReplaceAsync(owner, id, assetId, Png(1024 * 1024))).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Assets_AreServedWithAStrongETag_AndAnUnchangedOneIsA304()
+    {
+        var owner = await UserAsync("owner");
+        var id = await CreateAsync(owner);
+        var assetId = (await Json(await UploadAsync(owner, id, "board-art", Png(300)))).GetProperty("id").GetString()!;
+
+        var first = await owner.Client.GetAsync($"/api/assets/{assetId}");
+        first.StatusCode.Should().Be(HttpStatusCode.OK);
+        var tag = first.Headers.ETag!;
+        tag.IsWeak.Should().BeFalse();
+        first.Headers.CacheControl!.NoCache.Should().BeTrue();
+        first.Headers.CacheControl.Private.Should().BeTrue();
+        first.Headers.GetValues("X-Content-Type-Options").Should().Contain("nosniff");
+
+        HttpRequestMessage Conditional(string value, HttpClient? client = null)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Get, $"/api/assets/{assetId}");
+            request.Headers.TryAddWithoutValidation("If-None-Match", value);
+            return request;
+        }
+        var same = await owner.Client.SendAsync(Conditional(tag.Tag));
+        same.StatusCode.Should().Be(HttpStatusCode.NotModified);
+        same.Headers.ETag!.Tag.Should().Be(tag.Tag);
+        same.Headers.GetValues("Content-Security-Policy").Should().Contain("sandbox");
+        (await same.Content.ReadAsByteArrayAsync()).Should().BeEmpty();
+        (await owner.Client.SendAsync(Conditional($"\"other\", {tag.Tag}"))).StatusCode.Should().Be(HttpStatusCode.NotModified);
+        (await owner.Client.SendAsync(Conditional("*"))).StatusCode.Should().Be(HttpStatusCode.NotModified);
+        (await owner.Client.SendAsync(Conditional("\"stale\""))).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // a stranger cannot learn anything from a validator: same 404 as for a missing image
+        var stranger = await UserAsync("stranger");
+        var denied = new HttpRequestMessage(HttpMethod.Get, $"/api/assets/{assetId}");
+        denied.Headers.TryAddWithoutValidation("If-None-Match", tag.Tag);
+        (await stranger.Client.SendAsync(denied)).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     // ---------------------------------------------------------------- seeder and profile
+
+    [Fact]
+    public async Task Seeder_StoresShippedArt_RewritesManifestIds_AndUpdatesChangedBytes_AndCopiesCarryTheArt()
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var seeder = scope.ServiceProvider.GetRequiredService<DefinitionSeeder>();
+        await seeder.SeedAsync();
+        await seeder.SeedAsync();   // twice: still one row per picture
+
+        foreach (var game in new[] { "crazy-eights", "hedgerows", "ridge-lines", "honeycomb-hollow" })
+        {
+            var id = DefinitionSeeder.IdFor(game);
+            var art = ExampleDefinitions.ArtFor(game);
+            art.Should().NotBeEmpty(game);
+            var rows = await db.GameAssets.AsNoTracking().Where(a => a.DefinitionId == id).ToListAsync();
+            rows.Select(r => r.Name).Should().BeEquivalentTo(art.Select(a => a.Name), game);
+            rows.Should().OnlyContain(r => r.Width > 0 && r.Height > 0 && r.Hash.Length == 64 && r.Size <= AssetService.MaxAssetBytes && r.OwnerId == DefinitionSeeder.ArtOwner);
+
+            var def = await db.GameDefinitions.AsNoTracking().SingleAsync(d => d.Id == id);
+            def.IsValid.Should().BeTrue(game);
+            var manifest = def.Content.RootElement.GetProperty("assets").EnumerateArray().ToList();
+            manifest.Should().OnlyContain(m => rows.Any(r => r.Id == m.GetProperty("id").GetString() && r.Name == m.GetProperty("name").GetString()
+                && r.Width == m.GetProperty("width").GetInt32() && r.Height == m.GetProperty("height").GetInt32()));
+        }
+
+        // A changed embedded file is written over the row (simulated by damaging the stored bytes and seeding again).
+        var deck = await db.GameAssets.SingleAsync(a => a.Id == DefinitionSeeder.ArtIdFor(DefinitionSeeder.IdFor("crazy-eights"), "deck"));
+        var good = deck.Hash;
+        (deck.Hash, deck.Data, deck.Size) = ("stale", [1, 2, 3], 3);
+        await db.SaveChangesAsync();
+        await seeder.SeedAsync();
+        await db.Entry(deck).ReloadAsync();
+        (deck.Hash, deck.Size > 1000).Should().Be((good, true));
+
+        // A copy of an example copies its art and keeps the sheet description, pointing at its own copies.
+        var person = await UserAsync("art-copier");
+        var copyId = await CreateAsync(person, null, DefinitionSeeder.IdFor("hedgerows"));
+        var copied = await Json(await person.Client.GetAsync($"/api/designer/definitions/{copyId}/assets"));
+        copied.GetArrayLength().Should().Be(ExampleDefinitions.ArtFor("hedgerows").Count);
+        copied.EnumerateArray().Should().OnlyContain(a => a.GetProperty("width").GetInt32() > 0);
+        var content = (await GetAsync(person, copyId)).GetProperty("content");
+        var tiles = content.GetProperty("assets").EnumerateArray().Single(a => a.GetProperty("name").GetString() == "tiles");
+        tiles.GetProperty("sheet").GetProperty("cols").GetInt32().Should().Be(4);
+        copied.EnumerateArray().Select(a => a.GetProperty("id").GetString()).Should().Contain(tiles.GetProperty("id").GetString());
+        tiles.GetProperty("id").GetString().Should().NotStartWith("example-");
+    }
 
     [Fact]
     public async Task Seeder_IsIdempotent_UpdatesInPlace()

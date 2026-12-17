@@ -9,7 +9,7 @@ public static class DesignerEndpoints
     /// <summary>Definition content is capped at 256 KB; the rest is room for the JSON envelope.</summary>
     public const int MaxBodyBytes = 256 * 1024 + 2048;
     /// <summary>One image (512 KB) plus the multipart envelope.</summary>
-    public const int MaxUploadBytes = 512 * 1024 + 16 * 1024;
+    public const int MaxUploadBytes = AssetService.MaxAssetBytes + 16 * 1024;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -101,37 +101,50 @@ public static class DesignerEndpoints
         // requirement of form binding (the session cookie is SameSite=Strict) and lets the size be capped first.
         g.MapPost("/definitions/{id}/assets", async (string id, HttpContext ctx, AssetService svc, CancellationToken ct) =>
         {
-            var request = ctx.Request;
-            if (request.ContentLength > MaxUploadBytes || !request.HasFormContentType)
-                return request.HasFormContentType
-                    ? Results.Json(new { message = "Each image can be at most 512 KB." }, statusCode: StatusCodes.Status413PayloadTooLarge)
-                    : Results.BadRequest(new { message = "Send the image as multipart form data with fields \"file\" and \"name\"." });
+            var (form, bytes, error) = await ReadImageFormAsync(ctx, ct);
+            return error ?? await svc.UploadAssetAsync(id, Caller(ctx), form!["name"].ToString(), bytes!, ct);
+        });
 
-            var sizeLimit = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
-            if (sizeLimit is { IsReadOnly: false }) sizeLimit.MaxRequestBodySize = MaxUploadBytes;
-
-            IFormCollection form;
-            try { form = await request.ReadFormAsync(ct); }
-            catch (Exception ex) when (ex is InvalidDataException or BadHttpRequestException or IOException)
-            {
-                return Results.Json(new { message = "The upload is too large or malformed." }, statusCode: StatusCodes.Status413PayloadTooLarge);
-            }
-
-            var file = form.Files.GetFile("file");
-            if (file is null) return Results.BadRequest(new { message = "The form needs a \"file\" field." });
-            if (file.Length > AssetService.MaxAssetBytes)
-                return Results.Json(new { message = "Each image can be at most 512 KB." }, statusCode: StatusCodes.Status413PayloadTooLarge);
-
-            using var buffer = new MemoryStream();
-            await file.CopyToAsync(buffer, ct);
-            return await svc.UploadAssetAsync(id, Caller(ctx), form["name"].ToString(), buffer.ToArray(), ct);
+        g.MapPut("/definitions/{id}/assets/{assetId}", async (string id, string assetId, HttpContext ctx, AssetService svc, CancellationToken ct) =>
+        {
+            var (_, bytes, error) = await ReadImageFormAsync(ctx, ct);
+            return error ?? await svc.ReplaceAssetAsync(id, assetId, Caller(ctx), bytes!, ct);
         });
 
         g.MapDelete("/definitions/{id}/assets/{assetId}", (string id, string assetId, HttpContext ctx, AssetService svc, CancellationToken ct) =>
             svc.DeleteAssetAsync(id, assetId, Caller(ctx), ct));
 
         app.MapGet("/api/assets/{assetId}", (string assetId, HttpContext ctx, AssetService svc, CancellationToken ct) =>
-            svc.GetAssetAsync(assetId, Caller(ctx), ctx.Response, ct)).RequireAuthorization();
+            svc.GetAssetAsync(assetId, Caller(ctx), ctx, ct)).RequireAuthorization();
+    }
+
+    /// <summary>Reads the <c>file</c> field of an image upload, refusing a body or file over the limit before it is buffered.</summary>
+    private static async Task<(IFormCollection? Form, byte[]? Bytes, IResult? Error)> ReadImageFormAsync(HttpContext ctx, CancellationToken ct)
+    {
+        var request = ctx.Request;
+        if (request.ContentLength > MaxUploadBytes || !request.HasFormContentType)
+            return (null, null, request.HasFormContentType
+                ? Results.Json(new { message = "Each image can be at most 3 MB." }, statusCode: StatusCodes.Status413PayloadTooLarge)
+                : Results.BadRequest(new { message = "Send the image as multipart form data with fields \"file\" and \"name\"." }));
+
+        var sizeLimit = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+        if (sizeLimit is { IsReadOnly: false }) sizeLimit.MaxRequestBodySize = MaxUploadBytes;
+
+        IFormCollection form;
+        try { form = await request.ReadFormAsync(ct); }
+        catch (Exception ex) when (ex is InvalidDataException or BadHttpRequestException or IOException)
+        {
+            return (null, null, Results.Json(new { message = "The upload is too large or malformed." }, statusCode: StatusCodes.Status413PayloadTooLarge));
+        }
+
+        var file = form.Files.GetFile("file");
+        if (file is null) return (null, null, Results.BadRequest(new { message = "The form needs a \"file\" field." }));
+        if (file.Length > AssetService.MaxAssetBytes)
+            return (null, null, Results.Json(new { message = "Each image can be at most 3 MB." }, statusCode: StatusCodes.Status413PayloadTooLarge));
+
+        using var buffer = new MemoryStream();
+        await file.CopyToAsync(buffer, ct);
+        return (form, buffer.ToArray(), null);
     }
 
     private static DesignerCaller Caller(HttpContext ctx) => DesignerCaller.From(ctx.User);

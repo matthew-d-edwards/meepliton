@@ -42,19 +42,33 @@ internal sealed record ComponentSetDef(
 /// <param name="StateDefaults">Changeable values and their starting values, in declared order.</param>
 /// <param name="Item">The id of the item it was made from, or null.</param>
 /// <param name="Kind">Its abilities, rules and modifiers; null for a piece with none.</param>
+/// <param name="Index">Its position within its piece type after <c>product</c> expansion, from 0 (the <c>index</c> property).</param>
 internal sealed record ComponentDef(
     string Id, string Set, string StartZone, IReadOnlyDictionary<string, object?> Props, IReadOnlyDictionary<string, object?> StateDefaults,
-    string? Item = null, PieceKind? Kind = null);
+    string? Item = null, PieceKind? Kind = null, int Index = 0);
 
-/// <summary>A named uploaded image (the id is the platform's asset id).</summary>
-internal sealed record AssetDef(string Name, string Id);
+/// <summary>A named uploaded image (the id is the platform's asset id); a sheet holds many pictures in a grid (section 19.1).</summary>
+/// <param name="Width">The image's width in pixels when the manifest states it (the designer copies it from the upload), else 0.</param>
+internal sealed record AssetDef(string Name, string Id, SheetDef? Sheet = null, int Width = 0, int Height = 0);
 
-internal sealed record BoardStyle(string? Image, bool ShowGrid);
+/// <param name="Fit">"contain" or "cover".</param>
+/// <param name="ShowSpaces">"always", "hover" or "never".</param>
+internal sealed record BoardStyle(
+    string? Image, bool ShowGrid, string Fit = "contain", string ShowSpaces = "always", bool ShowLinks = true, bool ShowLabels = true);
 
-/// <summary>Presentation only: theme colours, font and art. Image fields hold asset names.</summary>
+/// <summary>A picture laid under the pieces of a zone (a player mat, a market board).</summary>
+internal sealed record ZoneStyle(string? Image, string Fit = "contain");
+
+/// <summary>Presentation only: theme colours, font and art. Image fields hold asset names, or sheet cells written <c>sheet#cell</c>.</summary>
+/// <param name="Icons">Words that <c>:word:</c> stands for in text, with the image each is drawn as.</param>
 internal sealed record StyleDef(
     IReadOnlyList<(string Key, string Value)> Theme, string? BackgroundImage, string? CardBackImage,
-    IReadOnlyList<(string Board, BoardStyle Style)> Boards);
+    IReadOnlyList<(string Board, BoardStyle Style)> Boards,
+    IReadOnlyList<(string Word, string Image)>? Icons = null, IReadOnlyList<(string Zone, ZoneStyle Style)>? Zones = null)
+{
+    public IReadOnlyList<(string Word, string Image)> IconList => Icons ?? [];
+    public IReadOnlyList<(string Zone, ZoneStyle Style)> ZoneList => Zones ?? [];
+}
 
 /// <param name="Live">True when pieces in this zone are in play: their rules and modifiers count (format reference, 15.2).</param>
 /// <param name="Display">"pieces", "count" or "none" (section 18.1); how the client draws it, never who may see it.</param>
@@ -63,8 +77,10 @@ internal sealed record ZoneDef(string Id, string Label, bool PerPlayer, string V
 /// <param name="Compute">When set, the variable is derived: recalculated when read, never stored, never assigned.</param>
 /// <param name="Visibility">"public", "owner" (player variables only) or "hidden"; only affects what clients are shown.</param>
 /// <param name="Display">"value" or "none" (section 18.1); a value that is sent but not drawn.</param>
+/// <param name="Icon">An image (an asset name or <c>sheet#cell</c>) drawn beside the value; null for none.</param>
 internal sealed record VarDef(
-    string Id, bool PerPlayer, object? Initial, string Label, bool Show, CompiledExpr? Compute = null, string Visibility = "public", string Display = "value");
+    string Id, bool PerPlayer, object? Initial, string Label, bool Show, CompiledExpr? Compute = null, string Visibility = "public", string Display = "value",
+    string? Icon = null);
 
 internal sealed record FunctionDef(string Id, IReadOnlyList<string> Params, CompiledExpr Body);
 
@@ -142,12 +158,14 @@ internal sealed record ViewDef(
     CompiledExpr? CardLabel, CompiledExpr? CardColor, CompiledExpr? CardImage, CompiledExpr? CardOutline,
     CompiledExpr? CardAspect, CompiledExpr? CardRotation, CompiledExpr? CardShape,
     CompiledExpr? CardParts, CompiledExpr? CardPartLabel, CompiledExpr? CardPartImage,
-    CompiledExpr? LinkColor, CompiledExpr? LinkLabel, CompiledExpr? Status, CompiledExpr? CardDetail = null)
+    CompiledExpr? LinkColor, CompiledExpr? LinkLabel, CompiledExpr? Status, CompiledExpr? CardDetail = null,
+    CompiledExpr? CardFace = null, CompiledExpr? CardBack = null, CompiledExpr? CardSize = null)
 {
     public static ViewDef Empty { get; } = new(null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     public IEnumerable<CompiledExpr> CardExprs =>
-        new[] { CardLabel, CardColor, CardImage, CardOutline, CardAspect, CardRotation, CardShape, CardParts, CardDetail }.OfType<CompiledExpr>();
+        new[] { CardLabel, CardColor, CardImage, CardOutline, CardAspect, CardRotation, CardShape, CardParts, CardDetail, CardFace, CardBack, CardSize }
+            .OfType<CompiledExpr>();
 
     /// <summary>The <c>partLabel</c> and <c>partImage</c> lambdas (<c>s =&gt; ...</c>), which see <c>card</c> and their own parameter.</summary>
     public IEnumerable<CompiledExpr> PartLambdas => new[] { CardPartLabel, CardPartImage }.OfType<CompiledExpr>();
@@ -193,7 +211,7 @@ internal sealed class GameModel
 
     /// <summary>Every board space, and every link, by zone key (<c>board@space</c>, <c>board@~link</c>).</summary>
     public IReadOnlyDictionary<string, Place> PlaceByKey { get; init; } = new Dictionary<string, Place>();
-    public IReadOnlyDictionary<string, string> AssetIdByName { get; init; } = new Dictionary<string, string>();
+    public IReadOnlyDictionary<string, AssetDef> AssetByName { get; init; } = new Dictionary<string, AssetDef>();
     public IReadOnlyDictionary<string, ZoneDef> ZoneById { get; init; } = new Dictionary<string, ZoneDef>();
     public IReadOnlyDictionary<string, VarDef> GlobalVarById { get; init; } = new Dictionary<string, VarDef>();
     public IReadOnlyDictionary<string, VarDef> PlayerVarById { get; init; } = new Dictionary<string, VarDef>();

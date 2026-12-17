@@ -30,7 +30,7 @@ public class SpaceLookAndMergeTests
         var state = Start(game);
         var painted = Space(state, game, "0,0");
         Assert.Equal("gold", painted.GetProperty("color").GetString());
-        Assert.Equal("asset-pic", painted.GetProperty("image").GetString());
+        Assert.Equal("asset-pic", painted.GetProperty("image").GetProperty("id").GetString());
         var plain = Space(state, game, "0,1");
         Assert.Equal(JsonValueKind.Null, plain.GetProperty("color").ValueKind);
         Assert.Equal(JsonValueKind.Null, plain.GetProperty("image").ValueKind);
@@ -56,7 +56,7 @@ public class SpaceLookAndMergeTests
         var top = Space(state, game, "0,1");
         Assert.Equal("#336699", top.GetProperty("color").GetString());
         Assert.Equal("R0", top.GetProperty("label").GetString());
-        Assert.Equal("asset-pic", top.GetProperty("image").GetString());
+        Assert.Equal("asset-pic", top.GetProperty("image").GetProperty("id").GetString());
         var bottom = Space(state, game, "1,1");
         Assert.Equal("red", bottom.GetProperty("color").GetString());     // the expression gave nothing: the space's own colour stays
         Assert.Equal(JsonValueKind.Null, Space(state, game, "1,0").GetProperty("image").ValueKind);

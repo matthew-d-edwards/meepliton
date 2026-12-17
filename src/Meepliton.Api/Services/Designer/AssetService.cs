@@ -5,17 +5,20 @@ using static Meepliton.Api.Services.DesignerResults;
 
 namespace Meepliton.Api.Services;
 
-/// <summary>Uploaded art for a definition: list, upload, delete, and serving the bytes.</summary>
+/// <summary>Uploaded art for a definition: list, upload, replace, delete, and serving the bytes.</summary>
 public class AssetService(PlatformDbContext db, DefinitionAccess access)
 {
-    public const int MaxAssetBytes = 512 * 1024;
-    public const int MaxAssetsPerGame = 40;
-    public const int MaxAssetBytesPerGame = 8 * 1024 * 1024;
+    public const int MaxAssetBytes = 3 * 1024 * 1024;
+    public const int MaxAssetsPerGame = 120;
+    public const int MaxAssetBytesPerGame = 40 * 1024 * 1024;
+
+    /// <summary>The longest side of an image, in pixels. Checked from the file header, so a small file that unpacks to a huge picture is refused.</summary>
+    public const int MaxPixels = 4096;
 
     /// <summary>All the art one account owns, across every game they own (a copy duplicates its art).</summary>
-    public const long MaxAssetBytesPerOwner = 64L * 1024 * 1024;
+    public const long MaxAssetBytesPerOwner = 200L * 1024 * 1024;
 
-    // Count and size are checked and then a row added: two uploads at once could both pass the check, so they take turns per game.
+    // Count and size are checked and then a row added or changed: two uploads at once could both pass the check, so they take turns per game.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> UploadLocks = new();
 
     private static readonly System.Text.RegularExpressions.Regex AssetName = new("^[a-z0-9_-]{1,40}$");
@@ -24,11 +27,46 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
     {
         var a = await access.LoadAsync(id, caller, ct);
         if (a is null) return NotFound();
+        await FillMissingSizesAsync(id, ct);
         var assets = await db.GameAssets.AsNoTracking().Where(x => x.DefinitionId == id)
-            .OrderBy(x => x.Name).Select(x => new { id = x.Id, name = x.Name, contentType = x.ContentType, size = x.Size })
+            .OrderBy(x => x.Name)
+            .Select(x => new { id = x.Id, name = x.Name, contentType = x.ContentType, size = x.Size, width = x.Width, height = x.Height })
             .ToListAsync(ct);
         return Results.Ok(assets);
     }
+
+    /// <summary>Art uploaded before sizes were kept has no width and height; read them from the files once.</summary>
+    private async Task FillMissingSizesAsync(string definitionId, CancellationToken ct)
+    {
+        var old = await db.GameAssets.Where(x => x.DefinitionId == definitionId && (x.Width == 0 || x.Hash == "")).ToListAsync(ct);
+        if (old.Count == 0) return;
+        foreach (var asset in old)
+        {
+            if (ImageHeader.Read(asset.Data) is { } size) (asset.Width, asset.Height) = size;
+            asset.Hash = Hash(asset.Data);
+        }
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static object Shape(GameAsset x) => new { id = x.Id, name = x.Name, contentType = x.ContentType, size = x.Size, width = x.Width, height = x.Height };
+
+    /// <summary>The checks every image goes through: not empty, not too big, a real image type, and not too many pixels.</summary>
+    private static (string ContentType, int Width, int Height, IResult? Error) Inspect(byte[] data)
+    {
+        if (data.Length == 0) return ("", 0, 0, Results.BadRequest(new { message = "The file is empty." }));
+        if (data.Length > MaxAssetBytes)
+            return ("", 0, 0, Results.Json(new { message = "Each image can be at most 3 MB." }, statusCode: StatusCodes.Status413PayloadTooLarge));
+        var contentType = SniffImage(data);
+        if (contentType is null)
+            return ("", 0, 0, Results.BadRequest(new { message = "Only PNG, JPEG, WebP and GIF images are allowed." }));
+        if (ImageHeader.Read(data) is not var (width, height))
+            return ("", 0, 0, Results.BadRequest(new { message = "The image's size could not be read; the file may be damaged." }));
+        if (width > MaxPixels || height > MaxPixels)
+            return ("", 0, 0, Results.BadRequest(new { message = $"Images can be at most {MaxPixels} x {MaxPixels} pixels; this one is {width} x {height}." }));
+        return (contentType, width, height, null);
+    }
+
+    public static string Hash(byte[] data) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(data));
 
     public async Task<IResult> UploadAssetAsync(string id, DesignerCaller caller, string? name, byte[] data, CancellationToken ct)
     {
@@ -38,35 +76,65 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
 
         if (name is null || !AssetName.IsMatch(name))
             return Results.BadRequest(new { message = "The name must be 1-40 characters: lowercase letters, digits, - or _." });
-        if (data.Length == 0) return Results.BadRequest(new { message = "The file is empty." });
-        if (data.Length > MaxAssetBytes)
-            return Results.Json(new { message = "Each image can be at most 512 KB." }, statusCode: StatusCodes.Status413PayloadTooLarge);
-        var contentType = SniffImage(data);
-        if (contentType is null)
-            return Results.BadRequest(new { message = "Only PNG, JPEG, WebP and GIF images are allowed." });
+        var (contentType, width, height, error) = Inspect(data);
+        if (error is not null) return error;
 
         var gate = UploadLocks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(ct);
         try
         {
-        var existing = await db.GameAssets.AsNoTracking().Where(x => x.DefinitionId == id)
-            .Select(x => new { x.Name, x.Size }).ToListAsync(ct);
-        if (existing.Any(x => x.Name == name)) return Conflict($"This game already has an image called \"{name}\".");
-        if (existing.Count >= MaxAssetsPerGame) return Conflict($"A game can have at most {MaxAssetsPerGame} images.");
-        if (existing.Sum(x => (long)x.Size) + data.Length > MaxAssetBytesPerGame)
-            return Conflict("A game's images can use at most 8 MB in total.");
-        if (!caller.IsAdmin && await OwnedBytesAsync(caller.UserId, ct) + data.Length > MaxAssetBytesPerOwner)
-            return Conflict("Your games' images can use at most 64 MB in total. Delete some art to make room.");
+            var existing = await db.GameAssets.AsNoTracking().Where(x => x.DefinitionId == id)
+                .Select(x => new { x.Name, x.Size }).ToListAsync(ct);
+            if (existing.Any(x => x.Name == name)) return Conflict($"This game already has an image called \"{name}\".");
+            if (existing.Count >= MaxAssetsPerGame) return Conflict($"A game can have at most {MaxAssetsPerGame} images.");
+            if (existing.Sum(x => (long)x.Size) + data.Length > MaxAssetBytesPerGame)
+                return Conflict("A game's images can use at most 40 MB in total.");
+            if (!caller.IsAdmin && await OwnedBytesAsync(caller.UserId, ct) + data.Length > MaxAssetBytesPerOwner)
+                return Conflict("Your games' images can use at most 200 MB in total. Delete some art to make room.");
 
-        var asset = new GameAsset
+            var asset = new GameAsset
+            {
+                DefinitionId = id, OwnerId = caller.UserId, Name = name,
+                ContentType = contentType, Size = data.Length, Data = data, Width = width, Height = height, Hash = Hash(data),
+            };
+            db.GameAssets.Add(asset);
+            await db.SaveChangesAsync(ct);
+            return Results.Created($"/api/assets/{asset.Id}", Shape(asset));
+        }
+        finally
         {
-            DefinitionId = id, OwnerId = caller.UserId, Name = name,
-            ContentType = contentType, Size = data.Length, Data = data,
-        };
-        db.GameAssets.Add(asset);
-        await db.SaveChangesAsync(ct);
-        return Results.Created($"/api/assets/{asset.Id}",
-            new { id = asset.Id, name = asset.Name, contentType = asset.ContentType, size = asset.Size });
+            gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Puts new bytes into an existing image, keeping its id and name, so the art can be improved without touching the rules.
+    /// The new file must fit the same limits; the space the old file used is given back before the check.
+    /// </summary>
+    public async Task<IResult> ReplaceAssetAsync(string id, string assetId, DesignerCaller caller, byte[] data, CancellationToken ct)
+    {
+        var a = await access.LoadAsync(id, caller, ct);
+        if (a is null) return NotFound();
+        if (!a.CanEdit) return Forbidden("Only the owner and editors can replace art.");
+        var (contentType, width, height, error) = Inspect(data);
+        if (error is not null) return error;
+
+        var gate = UploadLocks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            var asset = await db.GameAssets.FirstOrDefaultAsync(x => x.Id == assetId && x.DefinitionId == id, ct);
+            if (asset is null) return Results.NotFound(new { message = "Image not found." });
+
+            var others = await db.GameAssets.AsNoTracking().Where(x => x.DefinitionId == id && x.Id != assetId).SumAsync(x => (long)x.Size, ct);
+            if (others + data.Length > MaxAssetBytesPerGame) return Conflict("A game's images can use at most 40 MB in total.");
+            // The bytes count against whoever uploaded the image first, which is who they were counted against already.
+            if (!caller.IsAdmin && await OwnedBytesAsync(asset.OwnerId, ct) - asset.Size + data.Length > MaxAssetBytesPerOwner)
+                return Conflict("These images would use more than 200 MB in total. Delete some art to make room.");
+
+            (asset.ContentType, asset.Size, asset.Data, asset.Width, asset.Height, asset.Hash) = (contentType, data.Length, data, width, height, Hash(data));
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(Shape(asset));
         }
         finally
         {
@@ -92,27 +160,42 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
 
     /// <summary>
     /// Serves the image to anyone who may see its game, or who is seated in a custom room for that game
-    /// (people invited by join code). Everyone else, and any missing asset, gets the same 404. Because access
-    /// can change, the cache is private and short-lived.
+    /// (people invited by join code). Everyone else, and any missing asset, gets the same 404. Access can change and
+    /// art can be replaced, so the browser may keep the bytes but must ask again each time (a strong ETag makes that a
+    /// cheap 304 when nothing changed).
     /// </summary>
-    public async Task<IResult> GetAssetAsync(string assetId, DesignerCaller caller, HttpResponse response, CancellationToken ct)
+    public async Task<IResult> GetAssetAsync(string assetId, DesignerCaller caller, HttpContext http, CancellationToken ct)
     {
-        var owner = await db.GameAssets.AsNoTracking().Where(x => x.Id == assetId)
-            .Select(x => x.DefinitionId).FirstOrDefaultAsync(ct);
-        if (owner is null) return Results.NotFound();
+        var meta = await db.GameAssets.AsNoTracking().Where(x => x.Id == assetId)
+            .Select(x => new { x.DefinitionId, x.Hash }).FirstOrDefaultAsync(ct);
+        if (meta is null) return Results.NotFound();
 
-        var allowed = await access.LoadAsync(owner, caller, ct) is not null
-                      || await access.IsSeatedInRoomOfAsync(owner, caller.UserId, ct);
+        var allowed = await access.LoadAsync(meta.DefinitionId, caller, ct) is not null
+                      || await access.IsSeatedInRoomOfAsync(meta.DefinitionId, caller.UserId, ct);
         if (!allowed) return Results.NotFound();
+
+        var response = http.Response;
+        response.Headers["X-Content-Type-Options"] = "nosniff";
+        response.Headers["Content-Security-Policy"] = "sandbox";
+        response.Headers["Cache-Control"] = "private, no-cache";
+        response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
+
+        if (meta.Hash.Length > 0)
+        {
+            var tag = $"\"{meta.Hash}\"";
+            response.Headers.ETag = tag;
+            if (Matches(http.Request.Headers.IfNoneMatch, tag)) return Results.StatusCode(StatusCodes.Status304NotModified);
+        }
 
         var asset = await db.GameAssets.AsNoTracking().FirstOrDefaultAsync(x => x.Id == assetId, ct);
         if (asset is null) return Results.NotFound();
-        response.Headers["X-Content-Type-Options"] = "nosniff";
-        response.Headers["Content-Security-Policy"] = "sandbox";
-        response.Headers["Cache-Control"] = "private, max-age=300";
-        response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
+        if (meta.Hash.Length == 0) response.Headers.ETag = $"\"{Hash(asset.Data)}\"";
         return Results.Bytes(asset.Data, asset.ContentType);
     }
+
+    /// <summary>True when an <c>If-None-Match</c> header lists the tag (or <c>*</c>); a weak <c>W/</c> prefix is ignored, as the comparison for GET allows.</summary>
+    private static bool Matches(Microsoft.Extensions.Primitives.StringValues header, string tag) =>
+        header.SelectMany(h => (h ?? "").Split(',')).Select(t => t.Trim()).Any(t => t == "*" || (t.StartsWith("W/") ? t[2..] : t) == tag);
 
     /// <summary>Identifies PNG, JPEG, WebP and GIF by file signature; anything else is null.</summary>
     public static string? SniffImage(ReadOnlySpan<byte> d)

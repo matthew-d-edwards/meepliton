@@ -230,7 +230,8 @@ internal sealed partial class Interpreter : IRuleEvaluator
             if (State.Components.TryGetValue(id, out var component))
             {
                 if (component.Props.TryGetValue(prop, out var value)) return value;
-                return component.StateDefaults.ContainsKey(prop) ? State.PieceValue(id, prop) : null;
+                if (component.StateDefaults.ContainsKey(prop)) return State.PieceValue(id, prop);
+                return prop == "index" ? (long)component.Index : null;   // a property the designer declares wins over the built-in index
             }
             if (State.PlayerById.TryGetValue(id, out var player))
             {

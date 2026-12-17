@@ -7,6 +7,69 @@
     "maxPlayers": 4,
     "teams": "none"
   },
+  "assets": [
+    {
+      "name": "tiles",
+      "id": "tiles",
+      "sheet": {
+        "cols": 4,
+        "rows": 5,
+        "names": [
+          "green",
+          "straightlane",
+          "lanebend",
+          "laneend",
+          "lanefork",
+          "crossroads",
+          "hedgeside",
+          "hedgecorner",
+          "hedgerows",
+          "paddock",
+          "hedgedlane",
+          "sunkenlane",
+          "cornerlane",
+          "stile",
+          "dewpond",
+          "pondlane",
+          "back"
+        ]
+      }
+    },
+    {
+      "name": "wardens",
+      "id": "wardens",
+      "sheet": {
+        "cols": 6,
+        "rows": 4,
+        "names": [
+          "red",
+          "blue",
+          "green",
+          "gold",
+          "dark",
+          "plain",
+          "red-lane",
+          "blue-lane",
+          "green-lane",
+          "gold-lane",
+          "dark-lane",
+          "plain-lane",
+          "red-hedge",
+          "blue-hedge",
+          "green-hedge",
+          "gold-hedge",
+          "dark-hedge",
+          "plain-hedge",
+          "red-pond",
+          "blue-pond",
+          "green-pond",
+          "gold-pond",
+          "dark-pond",
+          "plain-pond"
+        ]
+      }
+    }
+  ],
   "style": {
     "theme": {
       "background": "#eef0df",
@@ -26,6 +89,7 @@
       "count": 1,
       "props": {
         "kind": "tile",
+        "art": "green",
         "name": "Village green",
         "n": "lane",
         "e": "hedge",
@@ -44,6 +108,7 @@
       "count": 5,
       "props": {
         "kind": "tile",
+        "art": "straightlane",
         "name": "Straight lane",
         "n": "lane",
         "e": "meadow",
@@ -62,6 +127,7 @@
       "count": 5,
       "props": {
         "kind": "tile",
+        "art": "lanebend",
         "name": "Lane bend",
         "n": "lane",
         "e": "lane",
@@ -80,6 +146,7 @@
       "count": 3,
       "props": {
         "kind": "tile",
+        "art": "laneend",
         "name": "Field gate",
         "n": "lane",
         "e": "meadow",
@@ -98,6 +165,7 @@
       "count": 3,
       "props": {
         "kind": "tile",
+        "art": "lanefork",
         "name": "Three-way fork",
         "n": "lane",
         "e": "lane",
@@ -116,6 +184,7 @@
       "count": 1,
       "props": {
         "kind": "tile",
+        "art": "crossroads",
         "name": "Crossroads",
         "n": "lane",
         "e": "lane",
@@ -134,6 +203,7 @@
       "count": 4,
       "props": {
         "kind": "tile",
+        "art": "hedgeside",
         "name": "Hedge bank",
         "n": "hedge",
         "e": "meadow",
@@ -152,6 +222,7 @@
       "count": 4,
       "props": {
         "kind": "tile",
+        "art": "hedgecorner",
         "name": "Hedge corner",
         "n": "hedge",
         "e": "hedge",
@@ -170,6 +241,7 @@
       "count": 3,
       "props": {
         "kind": "tile",
+        "art": "hedgerows",
         "name": "Twin hedges",
         "n": "hedge",
         "e": "meadow",
@@ -188,6 +260,7 @@
       "count": 2,
       "props": {
         "kind": "tile",
+        "art": "paddock",
         "name": "Paddock",
         "n": "hedge",
         "e": "hedge",
@@ -206,6 +279,7 @@
       "count": 3,
       "props": {
         "kind": "tile",
+        "art": "hedgedlane",
         "name": "Hedged lane",
         "n": "lane",
         "e": "hedge",
@@ -224,6 +298,7 @@
       "count": 2,
       "props": {
         "kind": "tile",
+        "art": "sunkenlane",
         "name": "Sunken lane",
         "n": "lane",
         "e": "hedge",
@@ -242,6 +317,7 @@
       "count": 2,
       "props": {
         "kind": "tile",
+        "art": "cornerlane",
         "name": "Corner lane",
         "n": "lane",
         "e": "lane",
@@ -260,6 +336,7 @@
       "count": 2,
       "props": {
         "kind": "tile",
+        "art": "stile",
         "name": "Stile",
         "n": "hedge",
         "e": "lane",
@@ -278,6 +355,7 @@
       "count": 3,
       "props": {
         "kind": "tile",
+        "art": "dewpond",
         "name": "Dew pond",
         "n": "meadow",
         "e": "meadow",
@@ -296,6 +374,7 @@
       "count": 2,
       "props": {
         "kind": "tile",
+        "art": "pondlane",
         "name": "Pond by the lane",
         "n": "lane",
         "e": "meadow",
@@ -796,6 +875,9 @@
       "label": "card.kind == \"tile\" ? tileLabel(card) : card.owner.name + (card.claim == \"\" ? \"\" : \": \" + card.claim)",
       "color": "card.kind == \"warden\" ? seatColor(card.owner) : card.pond ? \"blue\" : hasEdge(card, \"lane\") ? \"gold\" : hasEdge(card, \"hedge\") ? \"green\" : \"plain\"",
       "shape": "card.kind == \"warden\" ? \"disc\" : \"square\"",
+      "image": "card.kind == \"tile\" ? \"tiles#\" + card.art : \"wardens#\" + seatColor(card.owner) + (contains([\"lane\", \"hedge\", \"pond\"], card.claim) ? \"-\" + card.claim : \"\")",
+      "face": "\"art\"",
+      "back": "card.kind == \"tile\" ? \"tiles#back\" : null",
       "rotation": "card.kind == \"tile\" ? card.rotation : 0"
     },
     "status": "\"Tiles left: \" + str(count(stack)) + (isEmpty(drawn) ? \"\" : \"   To lay: \" + top(drawn).name)"

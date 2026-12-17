@@ -257,7 +257,7 @@ public class StructureTests
         using var view = GameEngine.Project(game, state.RootElement, "p1");
         var left = view.RootElement.GetProperty("zones").EnumerateArray().Single(z => z.GetProperty("id").GetString() == "left");
         var sun = left.GetProperty("cards")[0].GetProperty("parts")[0];
-        Assert.Equal("asset-sun", sun.GetProperty("image").GetString());
+        Assert.Equal("asset-sun", sun.GetProperty("image").GetProperty("id").GetString());
     }
 
     [Fact]
