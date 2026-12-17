@@ -95,9 +95,9 @@ export function Inspector({ update, onClose }: { update: Update; onClose?: () =>
           <p className="dz-kicker">{t.kind === 'game' ? 'The game' : `${KIND_WORD[t.kind][0].toUpperCase()}${KIND_WORD[t.kind].slice(1)}`}</p>
           <h2 className="dz-inspector-name" tabIndex={-1} id="dz-inspector-name">{name}</h2>
         </div>
-        <button type="button" className="dz-icon-btn dz-tap" aria-label={`Actions for ${name}`} aria-haspopup="menu"
+        {ws.section !== 'board' && <button type="button" className="dz-icon-btn dz-tap" aria-label={`Actions for ${name}`} aria-haspopup="menu"
           onClick={e => { const r = e.currentTarget.getBoundingClientRect(); ws.openMenu(t, { x: r.left - 200, y: r.bottom }, e.currentTarget) }}
-          {...(({ onKeyDown }) => ({ onKeyDown }))(menuTriggerProps(ws, t))}>{'\u22EF'}</button>
+          {...(({ onKeyDown }) => ({ onKeyDown }))(menuTriggerProps(ws, t))}>{'\u22EF'}</button>}
         {onClose && <button type="button" className="dz-icon-btn dz-tap dz-drawer-close" aria-label="Close details" title="Close details (Esc)" onClick={onClose}><Icon name="close" /></button>}
       </header>
       {problems.length > 0 && (

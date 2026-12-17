@@ -205,6 +205,7 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
     if (docked && ws.drawer.open) { if (t) ws.select(t); else if (ws.selected.kind !== 'game') ws.select(GAME) }
   }
 
+  useEffect(() => { setDetails(null) }, [selId, layout])
   const say = (msg: string): void => { setSaid(''); window.setTimeout(() => setSaid(msg), 30) }
 
   // ── Commit what is being dragged, as one undo step ──

@@ -29,7 +29,7 @@ import { ArtHost } from './art/ArtHost'
 import { uploadFiles } from './art/artApi'
 import { DragData, DropData, overText, planDrop } from './dnd'
 import { collision, makeKeyboardGetter } from './dndKit'
-import { materialise, resetPhone as resetPhoneLayout, tidy as tidyTable } from './grid/gridModel'
+import { gridPreview, materialise, resetPhone as resetPhoneLayout, tidy as tidyTable } from './grid/gridModel'
 import { addBoardShape } from './boardEdit/tools'
 import { PALETTE_ITEMS, addCmd } from './palette/items'
 import { Inspector } from './Inspector'
@@ -706,7 +706,8 @@ export default function WorkshopPage() {
 
   // ── The live table ────────────────────────────────────────────────────────
   const seatsWanted = definition ? Math.max(1, Math.min(definition.meta.maxPlayers, Math.max(definition.meta.minPlayers, 2))) : 2
-  const preview = usePreview(definition, seed, seatsWanted, editor.loadState === 'ready', variant)
+  const previewDef = useMemo(() => (definition && section === 'board' ? gridPreview(definition) : definition), [definition, section])
+  const preview = usePreview(previewDef, seed, seatsWanted, editor.loadState === 'ready', variant)
   const seats = preview.good?.players ?? seatsWanted
   const [tryPlayers, setTryPlayers] = useState<number | null>(null)
   const tryCount = Math.max(1, Math.min(definition?.meta.maxPlayers ?? 2, tryPlayers ?? seatsWanted))

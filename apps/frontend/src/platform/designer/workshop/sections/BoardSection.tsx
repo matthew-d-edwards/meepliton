@@ -41,6 +41,7 @@ export function BoardSection({ section, def, readOnly, commit, table, showProble
   const phoneWidth = useMediaQuery('(max-width: 699px)')
   const boards = def.boards ?? []
   const custom = G.phoneIsCustom(def)
+  const wideCustom = G.wideIsCustom(def)
 
   // Escape closes the popover or sheet and hands focus back to its button.
   useEffect(() => { if (rail) setPopOpen(false) }, [rail])
@@ -88,7 +89,7 @@ export function BoardSection({ section, def, readOnly, commit, table, showProble
   }
 
   const tidy = (): void => { run(`Tidy the ${layout === 'wide' ? 'desktop' : 'phone'} layout`, d => G.tidy(d, layout)) }
-  const resetPhone = (): void => { run('Reset the phone layout', d => G.resetPhone(d)) }
+  const resetLayout = (): void => { run(layout === 'wide' ? 'Reset the table to automatic' : 'Reset the phone layout', d => (layout === 'wide' ? G.resetWide(d) : G.resetPhone(d))) }
 
   const doneEditing = (): void => {
     const id = edit?.boardId
@@ -150,7 +151,7 @@ export function BoardSection({ section, def, readOnly, commit, table, showProble
             <Palette variant="pop" {...pal} onClose={() => { setPopOpen(false); addBtn.current?.focus() }} />
           )}
         </div>
-        <LayoutSwitch layout={layout} setLayout={l => { setLayout(l); setSelId(null) }} phoneCustom={custom} onReset={resetPhone} readOnly={readOnly} />
+        <LayoutSwitch layout={layout} setLayout={l => { setLayout(l); setSelId(null) }} phoneCustom={custom} wideCustom={wideCustom} onReset={resetLayout} readOnly={readOnly} />
         <button type="button" className="dz-quiet" disabled={readOnly} onClick={tidy} title="Pack the widgets upward">Tidy</button>
         {!phoneWidth && zoomTool}
         <ToolsMenu><div className="dz-board-toolcol">{seatTool}{shuffleTool}{phoneWidth && zoomTool}</div></ToolsMenu>

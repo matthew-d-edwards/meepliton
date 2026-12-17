@@ -128,7 +128,39 @@ function open(def: GameDefinition): Work {
   const list = def.table?.widgets
   if (Array.isArray(list)) return { widgets: list, preferred: [], fresh: false }
   const d = deriveTable(inventoryFromDefinition(def))
-  return { widgets: d.widgets, preferred: d.phonePreferred, fresh: true }
+  return { widgets: compactWide(def, d.widgets), preferred: d.phonePreferred, fresh: true }
+}
+
+/**
+ * The grid the designer is about to own should be tidy. The derived heights are generous (a panel of one line gets
+ * several rows), so the text-only parts are cut to what they hold and the wide layout is packed upward again.
+ * Only wide rects of normal-layer widgets change; the derivation itself is not touched.
+ */
+export function compactWide(def: GameDefinition, widgets: WidgetDef[]): WidgetDef[] {
+  const perPlayerZones = def.zones.filter(z => z.scope === 'player')
+  const mineRows = Math.min(7, 2 + perPlayerZones.reduce((n, z) => n + (z.display === 'count' ? 1 : 4), 0) + (def.vars.some(v => v.scope === 'player') ? 1 : 0))
+  const others = Math.max(1, def.meta.maxPlayers - 1)
+  const heightOf = (w: WidgetDef, h: number): number => {
+    switch (w.type) {
+      case 'turn': return Math.min(h, 2)
+      case 'actions': return Math.min(h, 3)
+      case 'me': return Math.min(h, mineRows)
+      case 'players': return Math.min(h, Math.max(2, Math.ceil(others / 2) * Math.max(2, mineRows - 1)))
+      default: return h
+    }
+  }
+  const sized = widgets.map(w => (isRect(w.wide) && isNormalLayer(w) && w.wide.h !== heightOf(w, w.wide.h) ? canon({ ...w, wide: { ...w.wide, h: heightOf(w, w.wide.h) } }) : w))
+  const items = sized.filter(w => isRect(w.wide) && isNormalLayer(w)).map(w => ({ id: w.id, rect: w.wide as WidgetRect })).sort(byReading)
+  const settled: WidgetRect[] = []
+  const next = new Map<string, WidgetRect>()
+  for (const it of items) {
+    const ys = [1, ...settled.map(r => bottomOf(r) + 1)].sort((a, b) => a - b)
+    const y = ys.find(c => !settled.some(r => overlaps(r, { ...it.rect, y: c }))) ?? it.rect.y
+    const r = { ...it.rect, y }
+    settled.push(r)
+    next.set(it.id, r)
+  }
+  return sized.map(w => { const r = next.get(w.id); return r && isRect(w.wide) && w.wide.y !== r.y ? canon({ ...w, wide: r }) : w })
 }
 
 function write(def: GameDefinition, work: Work, widgets: WidgetDef[], patch: Partial<GameDefinition> = {}): GameDefinition {
@@ -634,3 +666,30 @@ export function layoutOf(def: GameDefinition, layout: LayoutName): Placed[] {
 
 /** Number of grid columns of a layout (24 wide, 8 phone). */
 export const gridColumns = columnsOf
+
+// ── Honest preview and back to automatic ─────────────────────────────────────
+
+/** True once the table has a hand-made widget list (Custom on Desktop); false while it is derived (Auto). */
+export const wideIsCustom = (def: GameDefinition): boolean => Array.isArray(def.table?.widgets)
+
+/**
+ * What the canvas draws: the grid layout the first edit will write, for both layouts, without writing it. A game that has
+ * not been customised is played in the content-hugging flow; the canvas shows the grid the designer is about to own.
+ */
+export function gridPreview(def: GameDefinition): GameDefinition {
+  let d = def
+  if (!Array.isArray(d.table?.widgets)) { const m = materialise(d); if (m.ok) d = m.def }
+  const p = customisePhoneLayout(d)
+  return p.ok ? p.def : d
+}
+
+/** Back to automatic on Desktop: the widget list goes, the table is derived again. */
+export function resetWide(def: GameDefinition): GridResult {
+  if (!Array.isArray(def.table?.widgets)) return fail('unchanged', 'The table is already automatic.')
+  const { widgets: _w, ...rest } = def.table as TableDef
+  void _w
+  const next = { ...def } as GameDefinition
+  if (Object.keys(rest).length === 0) delete next.table
+  else next.table = rest as TableDef
+  return ok(next, 'Table is automatic again.')
+}
