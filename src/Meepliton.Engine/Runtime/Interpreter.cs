@@ -210,6 +210,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
             case "players": return State.Players.Select(p => (object?)p.Id).ToList();
             case "phase": return State.Phase;
             case "order": return State.Order.Select(id => (object?)id).ToList();
+            case "option" when Model.Options.Count > 0: return Model.OptionValues;
         }
         if (State.Globals.TryGetValue(name, out var global)) return global;
         if (Model.GlobalVarById.TryGetValue(name, out var derived) && derived.Compute is not null) return Derive(derived, null);
@@ -220,6 +221,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
 
     public object? GetProperty(object? target, string prop)
     {
+        if (target is OptionBag options) return options.Get(prop);
         if (target is string id)
         {
             if (State.Components.TryGetValue(id, out var component))

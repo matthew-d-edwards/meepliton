@@ -13,6 +13,7 @@ internal static class CatalogBuilder
         ("players", "All players in seat order."),
         ("order", "The players still taking part, in turn order. Starts as seat order; assign to it to re-order players or eliminate one: order = without(order, p);"),
         ("phase", "The id of the current phase."),
+        ("option", "The settings the host chose when the table was made, read as option.name (for example option.length). Only games that declare options have it."),
     ];
 
     /// <summary>Rule events and the names each binds for the rule's 'if' and 'do' (section 13.4).</summary>

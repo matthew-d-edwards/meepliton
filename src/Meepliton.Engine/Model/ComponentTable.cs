@@ -109,6 +109,7 @@ internal sealed class CountResolver(GameModel model, int playerCount, EngineLimi
         if (expr is null) return item?.Count ?? set.Count;
         var scope = new Scope(null);
         scope.Declare("playerCount", (long)playerCount);
+        if (model.Options.Count > 0) scope.Declare("option", model.OptionValues);
         var value = RuleEvaluators.Create(model, _scratch, new Budget(limits), null, allowRandom: false).Evaluate(expr.Node, scope);
         if (value is not long n || n < 0 || n > limits.MaxComponents)
             throw new RuleException($"A count must be a whole number from 0 to {limits.MaxComponents}, not {Values.Str(value)} (with {playerCount} players).");

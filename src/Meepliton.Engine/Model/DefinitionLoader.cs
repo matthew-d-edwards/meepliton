@@ -51,12 +51,13 @@ internal sealed partial class DefinitionLoader
             _bag.Error("", "A game definition must be a JSON object.");
             return null;
         }
-        WarnUnknown(root, "", "schemaVersion", "meta", "assets", "style", "components", "zones", "boards", "vars", "functions", "procedures", "setup", "phases", "rules", "actions", "view", "result");
+        WarnUnknown(root, "", "schemaVersion", "meta", "options", "assets", "style", "components", "zones", "boards", "vars", "functions", "procedures", "setup", "phases", "rules", "actions", "view", "result");
 
         if (!root.TryGetProperty("schemaVersion", out var sv) || sv.ValueKind != JsonValueKind.Number || !sv.TryGetInt32(out var version) || version != 1)
             _bag.Error("schemaVersion", "schemaVersion must be 1.");
 
         var meta = LoadMeta(root);
+        var options = OptionReader.Read(root, _bag);
         var assets = LoadAssets(root);
         _assetNames = [.. assets.Select(a => a.Name)];
         var sets = LoadComponentSets(root, meta?.MaxPlayers ?? 1);
@@ -82,6 +83,8 @@ internal sealed partial class DefinitionLoader
         {
             Meta = meta,
             Assets = assets,
+            Options = options,
+            OptionValues = new OptionBag(options.ToDictionary(o => o.Id, o => o.Default)),
             Style = style,
             ComponentSets = sets,
             Zones = zones,

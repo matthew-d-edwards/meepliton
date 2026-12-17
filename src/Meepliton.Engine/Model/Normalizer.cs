@@ -22,6 +22,8 @@ internal static partial class Normalizer
             w.WriteString("teams", m.Meta.SeatParityTeams ? "seatParity" : "none");
             w.WriteEndObject();
 
+            WriteOptions(w, m.Options);
+
             if (m.Assets.Count > 0)
             {
                 w.WriteStartArray("assets");
