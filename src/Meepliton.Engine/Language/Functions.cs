@@ -129,8 +129,14 @@ internal static partial class Functions
             // ---- queries ----
             new("filter", queries, "The items for which the test is true.", [E("list"), L("where")],
                 (it, a, s) => Loop(it, a, s).Where(x => Test(it.CallLambda(Lambda(a[1]), s, x), "filter")).ToList()),
-            new("map", queries, "A new list with the expression applied to each item.", [E("list"), L("value")],
-                (it, a, s) => Loop(it, a, s).Select(x => it.CallLambda(Lambda(a[1]), s, x)).ToList()),
+            new("map", queries, "With a list and an expression: a new list with the expression applied to each item. With nothing in the brackets: an empty map (see put, get, has, keys, values).",
+                [new ParamSpec("list", Optional: true), new ParamSpec("value", IsLambda: true, Optional: true)],
+                (it, a, s) => a.Length switch
+                {
+                    0 => MapValue.Empty,
+                    2 => Loop(it, a, s).Select(x => it.CallLambda(Lambda(a[1]), s, x)).ToList(),
+                    _ => throw new RuleException("map() takes either nothing (an empty map) or a list and an expression."),
+                }),
             new("countWhere", queries, "How many items the test is true for.", [E("list"), L("where")],
                 (it, a, s) => (long)Loop(it, a, s).Count(x => Test(it.CallLambda(Lambda(a[1]), s, x), "countWhere"))),
             new("any", queries, "True when the test is true for at least one item.", [E("list"), L("where")],
@@ -216,6 +222,7 @@ internal static partial class Functions
 
         all.InsertRange(all.FindIndex(f => f.Name == "next"), BoardFunctions());
         all.InsertRange(all.FindIndex(f => f.Name == "min"), TextFunctions());
+        all.InsertRange(all.FindIndex(f => f.Name == "random"), MapFunctions());
         All = all;
         ByName = all.ToDictionary(f => f.Name);
     }

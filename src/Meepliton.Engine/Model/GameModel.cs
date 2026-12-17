@@ -54,14 +54,23 @@ internal sealed record PhaseDef(
 
 internal sealed record ProcedureDef(string Id, IReadOnlyList<string> Params, CompiledScript Body);
 
-/// <summary>A triggered rule (<c>on</c> is moved, changed, acted or turn) or a standing rule (<c>always</c>).</summary>
+/// <summary>
+/// A triggered rule (<c>on</c> is moved, changed, acted, turn or timer), a standing rule (<c>always</c>) or a check rule
+/// (<c>check</c>: it denies an action instead of doing something).
+/// </summary>
 /// <param name="Var">changed only: the variable watched.</param>
-/// <param name="Action">acted only: the action watched, or null for every action.</param>
-internal sealed record RuleDef(string Id, string On, string? Var, string? Action, CompiledExpr? If, CompiledScript Do)
+/// <param name="Action">acted and check: the action watched, or null for every action.</param>
+/// <param name="Timer">timer only: the name of the timer watched.</param>
+/// <param name="Do">What the rule does; null for a check rule.</param>
+/// <param name="Deny">check only: the message shown when the rule denies an action.</param>
+internal sealed record RuleDef(
+    string Id, string On, string? Var, string? Action, CompiledExpr? If, CompiledScript? Do, string? Deny = null, string? Timer = null)
 {
     public const string Always = "always";
+    public const string Check = "check";
 
     public bool IsStanding => On == Always;
+    public bool IsCheck => On == Check;
 }
 
 /// <summary>What a player gives for one action parameter (format reference, 15.1).</summary>
@@ -153,6 +162,9 @@ internal sealed class GameModel
     public IReadOnlyDictionary<string, FunctionDef> FunctionById { get; init; } = new Dictionary<string, FunctionDef>();
     public IReadOnlyDictionary<string, ProcedureDef> ProcedureById { get; init; } = new Dictionary<string, ProcedureDef>();
     public IReadOnlyList<RuleDef> StandingRules { get; init; } = [];
+
+    /// <summary>The rules that deny actions (<c>on: "check"</c>), in definition order.</summary>
+    public IReadOnlyList<RuleDef> CheckRules { get; init; } = [];
 
     /// <summary>Triggered rules by event name (<c>moved</c>, <c>changed</c>, <c>acted</c>, <c>turn</c>), in definition order.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<RuleDef>> TriggeredRules { get; init; } = new Dictionary<string, IReadOnlyList<RuleDef>>();

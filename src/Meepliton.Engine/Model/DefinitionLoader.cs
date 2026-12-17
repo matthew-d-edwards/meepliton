@@ -104,7 +104,8 @@ internal sealed partial class DefinitionLoader
             FunctionById = ToLookup(functions, f => f.Id, "functions"),
             ProcedureById = ToLookup(procedures, f => f.Id, "procedures"),
             StandingRules = rules.Where(r => r.IsStanding).ToList(),
-            TriggeredRules = rules.Where(r => !r.IsStanding).GroupBy(r => r.On).ToDictionary(g => g.Key, g => (IReadOnlyList<RuleDef>)g.ToList()),
+            CheckRules = rules.Where(r => r.IsCheck).ToList(),
+            TriggeredRules = rules.Where(r => !r.IsStanding && !r.IsCheck).GroupBy(r => r.On).ToDictionary(g => g.Key, g => (IReadOnlyList<RuleDef>)g.ToList()),
             PhaseById = ToLookup(phases, p => p.Id, "phases"),
             ActionById = ToLookup(actions, a => a.Id, "actions"),
         };

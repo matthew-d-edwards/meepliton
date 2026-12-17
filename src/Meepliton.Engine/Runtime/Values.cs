@@ -21,7 +21,7 @@ internal class RuleException(string message) : Exception(message);
 /// <summary>A resource limit was exceeded while running rules.</summary>
 internal sealed class RuleLimitException(string message) : RuleException(message);
 
-/// <summary>Operations on runtime values: null, bool, long, string, list (<see cref="List{T}"/>) and <see cref="ZoneRef"/>.</summary>
+/// <summary>Operations on runtime values: null, bool, long, string, list (<see cref="List{T}"/>), <see cref="MapValue"/> and <see cref="ZoneRef"/>.</summary>
 internal static class Values
 {
     public static bool Equal(object? a, object? b)
@@ -35,6 +35,11 @@ internal static class Values
             case ZoneRef x: return b is ZoneRef zz && x.Key == zz.Key;
             case LinkRef x: return b is LinkRef ll2 && x == ll2;
             case BoardRef x: return b is BoardRef bb2 && x == bb2;
+            case MapValue x:
+                if (b is not MapValue m || x.Count != m.Count) return false;
+                for (var i = 0; i < x.Count; i++)
+                    if (!Equal(x.Entries[i].Key, m.Entries[i].Key) || !Equal(x.Entries[i].Value, m.Entries[i].Value)) return false;
+                return true;
             case List<object?> x:
                 if (b is not List<object?> y || x.Count != y.Count) return false;
                 for (var i = 0; i < x.Count; i++)
@@ -70,6 +75,7 @@ internal static class Values
         LinkRef l => "link " + l.Id,
         BoardRef b => "board " + b.Id,
         List<object?> l => "[" + string.Join(", ", l.Select(Str)) + "]",
+        MapValue m => "{" + string.Join(", ", m.Entries.Select(e => Str(e.Key) + ": " + Str(e.Value))) + "}",
         _ => v.ToString() ?? "",
     };
 
@@ -83,6 +89,7 @@ internal static class Values
         LinkRef => "a link",
         BoardRef => "a board",
         List<object?> => "a list",
+        MapValue => "a map",
         _ => "a value",
     };
 
@@ -91,6 +98,7 @@ internal static class Values
     {
         null or bool or long or string => true,
         List<object?> l => l.All(IsStorable),
+        MapValue m => m.Entries.All(e => IsStorable(e.Value)),
         _ => false,
     };
 

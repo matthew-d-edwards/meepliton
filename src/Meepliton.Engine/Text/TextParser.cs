@@ -57,13 +57,12 @@ internal static class TextParser
         var paren = Terms.Char('(').SkipAnd(expr).AndSkip(Terms.Char(')').ElseError("Expected ')'"));
 
         var primary = OneOf(intLiteral, stringLiteral, keywordLiteral, list, call, reference, paren);
-        var postfix = primary.And(ZeroOrMany(Terms.Char('.').SkipAnd(ident.ElseError("Expected a property name after '.'"))))
-            .Then<Expr>(t =>
-            {
-                var result = t.Item1;
-                foreach (var prop in t.Item2) result = new GetExpr(result, prop.ToString()) { Offset = prop.Offset };
-                return result;
-            });
+        var property = Terms.Char('.').SkipAnd(ident.ElseError("Expected a property name after '.'"))
+            .Then<Func<Expr, Expr>>(prop => target => new GetExpr(target, prop.ToString()) { Offset = prop.Offset });
+        var index = Terms.Char('[').SkipAnd(expr).AndSkip(Terms.Char(']').ElseError("Expected ']'"))
+            .Then<Func<Expr, Expr>>(key => target => new CallExpr("get", [target, key]) { Offset = target.Offset });
+        var postfix = primary.And(ZeroOrMany(OneOf(property, index)))
+            .Then<Expr>(t => t.Item2.Aggregate(t.Item1, (target, apply) => apply(target)));
 
         var negativeInt = Terms.Char('-').SkipAnd(Terms.Integer(NumberOptions.None)).Then<Expr>(n => new LiteralExpr(-n));
         var prefixOp = OneOf(Op("!"), Word("not", "!"), Op("-"));

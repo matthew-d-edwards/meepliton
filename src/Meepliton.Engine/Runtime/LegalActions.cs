@@ -33,6 +33,7 @@ internal sealed class LegalActions
     private readonly Budget _budget;
     private readonly IRuleEvaluator _evaluator;
     private readonly CardAppearance _appearance;
+    private readonly ActionGate _gate;
     private readonly string _player;
     private readonly List<(string Message, bool IsLimit)>? _problems;
     private readonly List<RunnableAction> _result = [];
@@ -47,6 +48,7 @@ internal sealed class LegalActions
         _budget = new Budget(limits);
         _evaluator = RuleEvaluators.Create(_model, state, _budget, player, allowRandom: false);
         _appearance = new CardAppearance(_model, state, _budget, player);
+        _gate = new ActionGate(_model, state, _evaluator);
     }
 
     /// <summary>
@@ -100,7 +102,7 @@ internal sealed class LegalActions
         }
         if (index == action.Params.Count)
         {
-            if (Guard(() => ActionGate.Refuse(action, _evaluator, scope) is null))
+            if (Guard(() => _gate.Refuse(action, scope) is null))
                 _result.Add(new RunnableAction(action.Id, action.Label, new Dictionary<string, object?>(chosen), Labels(action, chosen)));
             return;
         }
@@ -220,7 +222,7 @@ internal sealed class LegalActions
                 _tried++;
                 try
                 {
-                    return ActionGate.Refuse(action, owner._evaluator, scope) is null;
+                    return owner._gate.Refuse(action, scope) is null;
                 }
                 catch (RuleException e) when (e is not RuleLimitException)
                 {
@@ -301,7 +303,7 @@ internal sealed class LegalActions
                 scope.Declare(def.Params[i].Name, value);
                 values[def.Params[i].Name] = value;
             }
-            if (ok && me.Guard(() => ActionGate.Refuse(def, me._evaluator, scope) is null))
+            if (ok && me.Guard(() => me._gate.Refuse(def, scope) is null))
                 return values.ToDictionary(kv => kv.Key, kv => Values.Wire(kv.Value));
         }
         return action.Example;

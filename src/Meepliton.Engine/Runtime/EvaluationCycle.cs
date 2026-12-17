@@ -65,7 +65,7 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
             if (!ActionInputs.TryBind(domain, value, state, out var bound, out var problem)) return problem;
             scope.Declare(p.Name, bound);
         }
-        return ActionGate.Refuse(action, check, scope);
+        return new ActionGate(model, state, check).Refuse(action, scope)?.Message;
     }
 
     // ---- 2. Do ----
@@ -153,7 +153,7 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
             {
                 if (!Watches(rule, ev) || !Holds(rule, scope, me)) continue;
                 budget.CountTriggeredFiring();
-                Execute(rule.Do, new Scope(scope), me);
+                Execute(rule.Do!, new Scope(scope), me);
                 if (state.IsOver) return;
             }
         }
@@ -167,7 +167,7 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
             budget.Tick();
             if (!Holds(rule, new Scope(null), me: null)) continue;
             budget.CountStandingFiring();
-            Execute(rule.Do, new Scope(null), me: null);
+            Execute(rule.Do!, new Scope(null), me: null);
             return true;
         }
         return false;
