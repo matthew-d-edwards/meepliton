@@ -254,6 +254,20 @@ export interface DefinitionSummary {
   isMine: boolean
   isValid: boolean
   updatedAt: string
+  visibility: DefinitionVisibility
+  allowCopy: boolean
+  ownerName: string | null
+  myRole: DefinitionRole
+}
+
+export type DefinitionVisibility = 'private' | 'public'
+export type DefinitionRole = 'owner' | 'editor' | 'tester' | 'viewer'
+
+export interface DefinitionMember {
+  userId: string
+  displayName: string
+  avatarUrl: string | null
+  role: 'editor' | 'tester'
 }
 
 export interface DefinitionDetail {
@@ -264,6 +278,10 @@ export interface DefinitionDetail {
   isMine: boolean
   revision: number
   content: GameDefinition
+  visibility: DefinitionVisibility
+  allowCopy: boolean
+  ownerName: string | null
+  myRole: DefinitionRole
 }
 
 export interface SimulationReport {
@@ -279,3 +297,23 @@ export interface SimulationReport {
 }
 
 export interface AssetInfo { id: string; name: string; contentType: string; size: number }
+
+// ── Results, profiles and leaderboards (section 10) ─────────────────────────
+
+export type Outcome = 'win' | 'loss' | 'draw'
+
+export interface PlayerProfile {
+  id: string
+  displayName: string
+  avatarUrl: string | null
+  memberSince: string
+  totals: { played: number; wins: number; draws: number; losses: number }
+  byGame: { gameKey: string; gameName: string; played: number; wins: number; draws: number; losses: number }[]
+  recent: { roomId: string; gameKey: string; gameName: string; outcome: Outcome; playerCount: number; finishedAt: string }[]
+  designed: { id: string; name: string; description: string }[]
+}
+
+export interface Leaderboard {
+  games: { gameKey: string; gameName: string }[]
+  entries: { rank: number; playerId: string; displayName: string; avatarUrl: string | null; played: number; wins: number; winRate: number }[]
+}

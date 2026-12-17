@@ -566,3 +566,56 @@ The engine resolves names to asset ids through the manifest; the renderer loads
 Uploading does not change the definition; the designer adds the `{ name, id }` entry to
 `assets` and saves. Copying a definition copies its assets and rewrites the ids in the
 copy. Deleting a definition deletes its assets.
+
+---
+
+## 9. Access control for game definitions
+
+| Who | Can |
+|---|---|
+| Owner | Everything: edit, upload art, play, share, delete |
+| Editor (member) | Edit, upload art, play |
+| Tester (member) | See and play (beta testing); cannot edit |
+| Any signed-in user | See and play **public** games and examples; copy them when `AllowCopy` is on |
+| Admin | See everything; make any game private; delete any game |
+
+- `game_definitions` gains `Visibility` (`"private"` default, or `"public"`) and `AllowCopy`
+  (bool, default false; examples are always copyable). A game can only be made public while
+  it is valid. Private games are visible only to the owner, members and admins.
+- Table `game_definition_members`: `DefinitionId`, `UserId`, `Role` (`"editor"` | `"tester"`),
+  `AddedAt`; unique on (`DefinitionId`, `UserId`).
+- Every designer endpoint enforces these rules server-side and answers 404 (not 403) for a
+  game the caller may not see.
+
+| Endpoint | Body → Response |
+|---|---|
+| `PUT /api/designer/definitions/{id}/sharing` | `{ visibility, allowCopy }` → 204; owner or admin (an admin may only set `private`) |
+| `GET /api/designer/definitions/{id}/members` | → `[{ userId, displayName, avatarUrl, role }]`; owner, editors, admin |
+| `POST /api/designer/definitions/{id}/members` | `{ email, role }` → the member; owner only; 404 when no account has that email |
+| `DELETE /api/designer/definitions/{id}/members/{userId}` | owner only (a member may remove themselves) → 204 |
+
+`GET /definitions` returns the games the caller owns or is a member of, plus public games
+and examples. Summaries and details add `visibility`, `allowCopy`, `ownerName` and
+`myRole` (`"owner"` | `"editor"` | `"tester"` | `"viewer"`); `isMine` stays (true for the owner).
+
+## 10. Results, player profiles and leaderboards
+
+- **Contract (additive):** `public record GameResultEffect(IReadOnlyList<string> WinnerIds) : GameEffect;`
+  in `Meepliton.Contracts`. A module may emit it alongside `GameOverEffect` when a game can
+  have several winners or a draw (empty list). The custom module always emits it.
+- **Recording:** when a game finishes, the dispatcher writes one `game_results` row per
+  seated player inside the same transaction: `Id`, `RoomId`, `GameKey`, `GameName`,
+  `PlayerId`, `Outcome` (`"win"` | `"loss"` | `"draw"`), `PlayerCount`, `FinishedAt`;
+  unique on (`RoomId`, `PlayerId`). Winners come from `GameResultEffect` when present,
+  otherwise from `GameOverEffect.WinnerId` (null = draw for everyone).
+  `GameKey` is the module's game id for built-in games and `custom:<definitionId>` for
+  data-defined games (name taken from the definition).
+- **Endpoints** (signed-in users only; never expose email):
+
+| Endpoint | Response |
+|---|---|
+| `GET /api/players/{id}` | `{ id, displayName, avatarUrl, memberSince, totals: { played, wins, draws, losses }, byGame: [{ gameKey, gameName, played, wins, draws, losses }], recent: [{ roomId, gameKey, gameName, outcome, playerCount, finishedAt }], designed: [{ id, name, description }] }` — `recent` is the last 20; `designed` lists the player's public games |
+| `GET /api/leaderboard?game={gameKey}` | `{ games: [{ gameKey, gameName }], entries: [{ rank, playerId, displayName, avatarUrl, played, wins, winRate }] }` — omit `game` for all games; ranked by wins, then win rate, then fewer games; top 50 |
+
+- **Frontend:** `/players/:id` (profile) and `/leaderboard`, linked from the lobby, the
+  account page ("View my public profile") and the game-over panel.
