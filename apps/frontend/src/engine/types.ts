@@ -502,8 +502,8 @@ export interface Diagnostic {
   message: string
   line?: number | null
   column?: number | null
-  /** Section 16.2: set when the problem only appears with one option setting. */
-  setting?: { option: string; value: OptionValue }
+  /** Section 16.2: set when the problem only appears with one option setting. A plain label from the server, e.g. "every toggle on". */
+  setting?: string | null
 }
 
 export interface CatalogParam { name: string; kind: 'expr' | 'lambda' }
@@ -559,6 +559,10 @@ export interface DefinitionDetail {
   options?: OptionDef[]
   /** Section 16.4: expansions the caller may use with this game. */
   expansions?: ExpansionInfo[]
+  /** False when the saved game has problems. */
+  isValid: boolean
+  /** The id of the game this one adds to, or null. */
+  extends: string | null
 }
 
 export interface SimulationReport {
@@ -571,6 +575,10 @@ export interface SimulationReport {
   winsBySeat: number[]
   draws: number
   sampleLog: string[]
+  /** Every move of the first simulated game, as sentences. */
+  firstGameLog: string[]
+  /** How the games ended: the rule or clock that ended them, with counts. */
+  endReasons: Record<string, number>
 }
 
 export interface AssetInfo { id: string; name: string; contentType: string; size: number }

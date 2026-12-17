@@ -160,14 +160,14 @@ function evalNode(n: Node, env: Env): Json {
   switch (n.op) {
     case 'lit': return n.value
     case 'ref': {
-      if (!(n.name in env)) throw new Unknown(`unknown name ${n.name}`)
+      if (!Object.prototype.hasOwnProperty.call(env, n.name)) throw new Unknown(`unknown name ${n.name}`)
       const v = env[n.name]
       if (v === undefined) throw new Unknown(`no value for ${n.name}`)
       return v
     }
     case 'get': {
       const t = evalNode(n.target, env)
-      if (t !== null && typeof t === 'object' && !Array.isArray(t) && n.prop in t) return (t as Record<string, Json>)[n.prop]
+      if (t !== null && typeof t === 'object' && !Array.isArray(t) && Object.prototype.hasOwnProperty.call(t, n.prop)) return (t as Record<string, Json>)[n.prop]
       throw new Unknown(`no ${n.prop}`)
     }
     case 'unary': {
