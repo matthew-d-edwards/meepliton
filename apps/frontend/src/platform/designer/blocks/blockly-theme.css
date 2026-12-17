@@ -1,0 +1,58 @@
+/* Blockly overrides, scoped under .dz-blockly. Colours come from platform tokens. */
+.dz-blockly {
+  height: 320px;
+  min-height: 200px;
+  max-height: 80vh;
+  resize: vertical;
+  overflow: hidden;
+  position: relative;
+  border: 1px solid var(--edge-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-float);
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .dz-blockly { height: 60vh; }
+}
+.dz-blockly .blocklyText,
+.dz-blockly .blocklyNonEditableField > text,
+.dz-blockly .blocklyEditableField > text,
+.dz-blockly .blocklyEditableText > text,
+.dz-blockly .blocklyNonEditableText > text {
+  fill: var(--surface-base);
+  font-family: var(--font-mono);
+}
+.dz-blockly .blocklyEditableField > rect,
+.dz-blockly .blocklyEditableText > rect {
+  fill: var(--text-bright);
+  fill-opacity: 1;
+}
+.dz-blockly .blocklyDropdownText { fill: var(--surface-base) !important; }
+.dz-blockly .blocklyTreeLabel { font-family: var(--font-body); color: var(--text-bright); }
+.dz-blockly .blocklyFlyoutLabelText { fill: var(--text-primary); font-family: var(--font-mono); }
+.dz-blockly .blocklyToolbox { background: var(--surface-overlay); }
+.dz-blockly .blocklyToolboxCategoryContainer { padding-top: var(--space-1); }
+.dz-blockly .blocklyToolboxCategoryLabel { color: var(--text-bright); font-family: var(--font-body); }
+.dz-blockly .blocklyToolboxCategory:focus-visible,
+.dz-blockly :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dz-blockly .blocklyHtmlInput {
+  font-family: var(--font-mono);
+  color: var(--surface-base);
+  background: var(--text-bright);
+}
+.blocklyWidgetDiv .blocklyHtmlInput,
+.blocklyDropDownDiv { font-family: var(--font-mono); }
+
+.dz-blocks { display: flex; flex-direction: column; gap: var(--space-2); }
+.dz-skip {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--edge-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-float);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: .74rem;
+  cursor: pointer;
+}
+.dz-skip:hover { border-color: var(--neon-cyan); }
