@@ -1611,3 +1611,63 @@ public class UndoAroundAnswersTests
         Assert.Equal(["c6"], Zone(state, "left"));
     }
 }
+
+/// <summary>Two questions that could be asked about the same move: it is confirmed and its end of turn is held.</summary>
+public class DoubleQuestionTests
+{
+    private static CompiledGame Manual(string meta, string confirm) => Game($$"""
+        "meta": { "name": "t", "minPlayers": 2, "maxPlayers": 2, {{meta}} "undo": "turn" },
+        "vars": [ { "id": "n", "initial": 0 } ], "phases": [ { "id": "main", "endTurn": "manual", "actions": ["go", "stay"] } ],
+        "actions": [ { "id": "go", "label": "Go", {{confirm}} "effect": "n += 1; current = next(me);" }, { "id": "stay", "label": "Stay", "effect": "n += 10;" } ]
+        """, 2, 2);
+
+    private static string[] Texts(CompiledGame g, JsonDocument s) =>
+        PromptTests.View(g, s, "p1").GetProperty("prompts").EnumerateArray().Select(p => p.GetProperty("text").GetString()!).ToArray();
+
+    [Fact]
+    public void With_a_held_end_of_turn_confirm_last_does_not_ask_a_second_question_for_the_same_move()
+    {
+        var game = Manual("\"confirm\": \"last\",", "");
+        var state = Start(game);
+        Assert.True(Do(game, ref state, "p1", "go").Accepted);
+        Assert.Equal(["Your turn is done."], Texts(game, state));
+        Assert.Equal(1, GlobalVar(state, "n").GetInt32()); // the move ran; only the hand-over waits
+        Assert.Equal("p1", Current(state));
+    }
+
+    [Fact]
+    public void A_confirmed_move_with_a_held_end_of_turn_asks_the_confirmation_first_and_then_the_end_of_turn()
+    {
+        var game = Manual("", "\"confirm\": true,");
+        var state = Start(game);
+        Do(game, ref state, "p1", "go");
+        Assert.Equal(["Go?"], Texts(game, state));
+        Assert.Equal(0, GlobalVar(state, "n").GetInt32());
+        Do(game, ref state, "p1", "$answer", new { prompt = PromptTests.OpenPromptId(game, state, "p1"), choice = "yes" });
+        Assert.Equal(["Your turn is done."], Texts(game, state));
+        Assert.Equal((1, "p1"), (GlobalVar(state, "n").GetInt32(), Current(state)));
+    }
+
+    [Fact]
+    public void Taking_back_from_the_end_of_turn_question_of_a_confirmed_move_goes_back_to_before_the_confirmation_was_asked()
+    {
+        var game = Manual("", "\"confirm\": true,");
+        var state = Start(game);
+        Do(game, ref state, "p1", "go");
+        Do(game, ref state, "p1", "$answer", new { prompt = PromptTests.OpenPromptId(game, state, "p1"), choice = "yes" });
+        Assert.True(Do(game, ref state, "p1", "$answer", new { prompt = PromptTests.OpenPromptId(game, state, "p1"), choice = "back" }).Accepted);
+        Assert.Empty(Texts(game, state));
+        Assert.Equal(0, GlobalVar(state, "n").GetInt32());
+        Assert.Contains("go", PromptTests.LegalTypes(game, state, "p1"));
+    }
+
+    [Fact]
+    public void A_move_that_keeps_the_turn_is_neither_confirmed_nor_held_under_a_manual_end()
+    {
+        var game = Manual("\"confirm\": \"last\",", "");
+        var state = Start(game);
+        Do(game, ref state, "p1", "stay");
+        Assert.Empty(Texts(game, state));
+        Assert.Equal(10, GlobalVar(state, "n").GetInt32());
+    }
+}
