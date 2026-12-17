@@ -117,7 +117,56 @@ export interface TableDef {
   phone?: string[]
   playerPanel?: string[]
   group?: { id: string; label: string; show: string[]; tabs?: boolean }[]
+  /** Section 23: the free table. When present, the four keys above are not used by the renderer. */
+  widgets?: WidgetDef[]
 }
+
+// ── The free table (section 23) ──────────────────────────────────────────────
+
+export type WidgetType =
+  | 'board' | 'zone' | 'tabs' | 'me' | 'players' | 'value' | 'values' | 'turn'
+  | 'title' | 'clock' | 'log' | 'actions' | 'button' | 'text' | 'picture'
+
+export type WidgetSeat = 'me' | 'others' | 'all'
+export type WidgetFit = 'fit' | 'scroll'
+export type WidgetLayer = 'back' | 'front'
+
+/** A rectangle on the table grid, in whole cells, counted from 1. */
+export interface WidgetRect { x: number; y: number; w: number; h: number }
+/** A rect, or `hide`: not drawn in that layout. Absent (undefined) = derived or placed by the new-widget rule. */
+export type WidgetPlacement = WidgetRect | 'hide'
+
+/** Section 23.1, as written in a definition. `type` is a plain string: an unknown one is passed on and draws nothing. */
+export interface WidgetDef {
+  id: string
+  type: string
+  /** Zone, board, var or action id (or `$undo` / `$endTurn`), per type. */
+  of?: string
+  seat?: WidgetSeat
+  /** Heading text; `false` = no heading (still the accessible name). */
+  label?: string | false
+  frame?: 'panel' | 'plain'
+  fit?: WidgetFit
+  layer?: WidgetLayer
+  /** Wide layout: 24 columns. Absent = derived or placed by the new-widget rule. */
+  wide?: WidgetPlacement
+  /** Phone layout: 8 columns. */
+  phone?: WidgetPlacement
+  /** `tabs`, `me`, `players`, `values`: which things it shows. */
+  show?: string[]
+  /** `turn`: false hides the status line. */
+  status?: boolean
+  /** `text` */
+  text?: string
+  /** `picture`: the asset name. */
+  image?: string
+  alt?: string
+  /** Section 16.2 */
+  when?: Expr
+}
+
+/** Section 23.3: a widget as the view carries it. A picture's `image` is an asset reference. */
+export type WidgetView = Omit<WidgetDef, 'image' | 'when'> & { image?: { id: string; cell?: ImageCell } }
 
 // ── Options, variants and expansions (sections 15.4, 16) ─────────────────────
 
@@ -697,6 +746,8 @@ export interface TableView {
   /** Order of values and zones inside each player's panel. */
   playerPanel: string[] | null
   groups: { id: string; label: string; show: string[]; tabs: boolean }[]
+  /** Section 23: present only when the definition wrote `table.widgets`. */
+  widgets?: WidgetView[]
 }
 
 export interface TimerView { name: string; label: string; dueAt: string }

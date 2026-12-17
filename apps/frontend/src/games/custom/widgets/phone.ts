@@ -1,0 +1,83 @@
+// Plan 6.2 and 6.3: the phone layout derived from the wide one. Pure.
+import type { WidgetDef, WidgetPlacement, WidgetRect } from '../../../engine/types'
+import { bottomOf, clamp, MAX_HEIGHT, MAX_ROW } from './grid'
+import { fitOf } from './inventory'
+import { readingOrder } from './order'
+import type { Placed } from './order'
+
+/** Plan 6.2 steps 2 and 3: the phone size of a widget that is `wide` cells in the wide layout. */
+export function phoneSize(widget: WidgetDef, wide: Pick<WidgetRect, 'w' | 'h'>): { w: number; h: number } {
+  const narrow = wide.w <= 8 && wide.h <= 3
+  const w = narrow ? 4 : 8
+  if (narrow) return { w, h: clamp(wide.h, 1, MAX_HEIGHT) }
+  const fit = fitOf(widget)
+  const h = fit === 'fit' ? clamp(Math.round((w * wide.h) / wide.w), 2, 40) : clamp(wide.h, 2, 8)
+  return { w, h }
+}
+
+const sharedThing = (w: WidgetDef) => (w.type === 'board' || w.type === 'zone' || w.type === 'tabs') && w.seat === undefined
+const mineZone = (w: WidgetDef) => w.seat === 'me' && w.type !== 'me'
+
+/**
+ * Plan 6.2 step 1. Reading order of the wide layout, then the widgets that are the viewer's own (`seat: "me"`), `me` and
+ * `actions` (in that order) are moved to directly after the first shared board, zone or tabs widget.
+ * `preferred` (an old `table.phone` list, already turned into widget ids) goes first, in its own order; the rest keeps the
+ * order the rule gave it (as today's phoneOrder does).
+ */
+export function phoneOrder(visible: readonly Placed[], preferred: readonly string[] = []): WidgetDef[] {
+  const byId = new Map(visible.map(p => [p.widget.id, p.widget]))
+  let order = readingOrder(visible).map(o => o.widget)
+  const first = order.findIndex(sharedThing)
+  if (first >= 0) {
+    const pulled = [
+      ...order.filter(mineZone),
+      ...order.filter(w => w.type === 'me'),
+      ...order.filter(w => w.type === 'actions'),
+    ]
+    if (pulled.length > 0) {
+      const anchor = order[first]
+      const kept = order.filter(w => !pulled.includes(w))
+      kept.splice(kept.indexOf(anchor) + 1, 0, ...pulled)
+      order = kept
+    }
+  }
+  const lead: WidgetDef[] = []
+  for (const id of preferred) {
+    const w = byId.get(id)
+    if (w && !lead.includes(w)) lead.push(w)
+  }
+  return [...lead, ...order.filter(w => !lead.includes(w))]
+}
+
+/**
+ * Plan 6.2: every widget with a wide rect gets a phone rect (or `hide`: hidden on wide, or a `back` layer widget, which has
+ * nothing to sit behind in a single column). `wide` is the resolved wide layout (hidden widgets left out).
+ */
+export function derivePhone(wide: readonly Placed[], all: readonly WidgetDef[], preferred: readonly string[] = []): Record<string, WidgetPlacement> {
+  const out: Record<string, WidgetPlacement> = {}
+  for (const w of all) out[w.id] = 'hide'
+  const flow = wide.filter(p => p.widget.layer !== 'back')
+  const rectOf = new Map(flow.map(p => [p.widget.id, p.rect]))
+  let bottom = 0
+  let prev: { rect: WidgetRect; narrow: boolean } | null = null
+  for (const w of phoneOrder(flow, preferred)) {
+    const wr = rectOf.get(w.id)
+    if (!wr) continue
+    const size = phoneSize(w, wr)
+    const narrow = size.w === 4
+    let rect: WidgetRect
+    if (narrow && prev && prev.narrow && prev.rect.x === 1) rect = { x: 5, y: prev.rect.y, w: size.w, h: size.h }
+    else rect = { x: 1, y: Math.min(bottom + 1, MAX_ROW.phone), w: size.w, h: size.h }
+    out[w.id] = rect
+    bottom = Math.max(bottom, bottomOf(rect))
+    prev = { rect, narrow }
+  }
+  return out
+}
+
+/** Plan 6.3: a widget added on Desktop while Phone is Custom: its derived size, x1, under everything. */
+export function placeNewOnPhone(widget: WidgetDef, wide: Pick<WidgetRect, 'w' | 'h'>, existing: readonly WidgetRect[]): WidgetRect {
+  const size = phoneSize(widget, wide)
+  const bottom = existing.reduce((m, r) => Math.max(m, bottomOf(r)), 0)
+  return { x: 1, y: Math.min(bottom + 1, MAX_ROW.phone), w: size.w, h: size.h }
+}
