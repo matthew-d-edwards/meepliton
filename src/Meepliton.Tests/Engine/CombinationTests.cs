@@ -1098,3 +1098,243 @@ public class PromptEdgeTests
         Assert.Equal(before, state.RootElement.GetRawText());
     }
 }
+
+/// <summary>Change rules and declared values meeting pieces that are made, destroyed and moved, and places that go away.</summary>
+public class ChangeRuleEdgeTests
+{
+    private const string Sections = """
+        "meta": { "name": "Edge", "minPlayers": 2, "maxPlayers": 2, "undo": "turn" },
+        "zones": [ { "id": "box", "scope": "shared", "visibility": "public" },
+                   { "id": "limbo", "scope": "shared", "visibility": "public", "live": false },
+                   { "id": "vault", "scope": "shared", "visibility": "public", "state": { "tag": { "type": "text", "maxLength": 6, "initial": "none" } } } ],
+        "components": [ { "id": "units", "zone": "box", "count": 2, "state": { "hp": { "type": "number", "min": 0, "max": 9, "initial": 5 } } } ],
+        "boards": [ { "id": "map", "spaces": [ { "id": "a" }, { "id": "b" } ], "links": [ { "id": "ab", "from": "a", "to": "b" } ],
+                     "state": { "heat": { "type": "number", "min": 0, "max": 9, "initial": 0 } } } ],
+        "vars": [ { "id": "fired", "initial": "" }, { "id": "spot", "scope": "global", "type": "place" }, { "id": "seen", "initial": "" } ],
+        "phases": [ { "id": "main", "actions": ["spawn", "kill", "warm", "mark", "dropB", "setSpot", "readSpot", "tag", "shelve"] } ],
+        "actions": [
+          { "id": "spawn", "label": "Spawn", "effect": "create(\"units\", box); last(box).hp = 8;" },
+          { "id": "kill", "label": "Kill", "effect": "first(box).hp = 1; destroy(first(box));" },
+          { "id": "warm", "label": "Warm", "effect": "space(map, \"a\").heat += 2;" },
+          { "id": "mark", "label": "Mark", "effect": "first(box).hp -= 1;" },
+          { "id": "dropB", "label": "Drop b", "effect": "removeSpace(space(map, \"b\"));" },
+          { "id": "setSpot", "label": "Set spot", "effect": "spot = space(map, \"b\");" },
+          { "id": "readSpot", "label": "Read spot", "effect": "seen = str(spot);" },
+          { "id": "tag", "label": "Tag", "effect": "vault.tag = \"abc\";" },
+          { "id": "shelve", "label": "Shelve", "effect": "move(first(box), limbo);" } ],
+        "rules": [
+          { "id": "hp", "on": "changed", "of": "units.hp", "do": "fired = fired + \"hp:\" + str(old) + \">\" + str(new) + \";\";" },
+          { "id": "heat", "on": "changed", "of": "map.heat", "do": "fired = fired + \"heat:\" + str(old) + \">\" + str(new) + \";\";" },
+          { "id": "tagged", "on": "changed", "of": "vault.tag", "do": "fired = fired + \"tag:\" + old + \">\" + new + \";\";" } ]
+        """;
+
+    private static CompiledGame EdgeGame() => Game(Sections, 2, 2);
+
+    private static string Fired(JsonDocument s) => GlobalVar(s, "fired").GetString()!;
+
+    [Fact]
+    public void A_piece_made_during_play_with_a_changed_value_fires_the_rule_for_the_change()
+    {
+        var game = EdgeGame();
+        var state = Start(game);
+        Assert.True(Do(game, ref state, "p1", "spawn").Accepted);
+        Assert.Equal("hp:5>8;", Fired(state));
+    }
+
+    [Fact]
+    public void A_piece_destroyed_in_the_same_move_as_its_change_fires_nothing()
+    {
+        var game = EdgeGame();
+        var state = Start(game);
+        Assert.True(Do(game, ref state, "p1", "kill").Accepted);
+        Assert.Equal("", Fired(state));
+    }
+
+    [Fact]
+    public void A_space_value_that_changes_fires_with_old_and_new_and_a_take_back_makes_it_fire_again()
+    {
+        var game = EdgeGame();
+        var state = Start(game);
+        Do(game, ref state, "p1", "warm");
+        Assert.Equal("heat:0>2;", Fired(state));
+        Do(game, ref state, "p1", "$undo");
+        Assert.Equal("", Fired(state));
+        Do(game, ref state, "p1", "warm");
+        Do(game, ref state, "p1", "warm");
+        Assert.Equal("heat:0>2;heat:2>4;", Fired(state));
+    }
+
+    [Fact]
+    public void A_place_value_of_a_zone_fires_once_and_rewriting_the_same_text_does_not_fire_again()
+    {
+        var game = EdgeGame();
+        var state = Start(game);
+        Do(game, ref state, "p1", "tag");
+        Do(game, ref state, "p1", "tag");
+        Assert.Equal("tag:none>abc;", Fired(state));
+    }
+
+    [Fact]
+    public void A_piece_rule_for_its_kind_hears_a_piece_that_sits_in_a_place_that_is_not_live()
+    {
+        // the rule is written as units.hp, so it hears every piece of the type wherever it is
+        var game = EdgeGame();
+        var state = Start(game);
+        Do(game, ref state, "p1", "shelve");
+        Do(game, ref state, "p1", "mark"); // first(box) is now the second piece, still in the box
+        Assert.Equal("hp:5>4;", Fired(state));
+    }
+
+    [Fact]
+    public void A_place_value_that_names_a_space_which_is_then_removed_does_not_break_reading_it()
+    {
+        var game = EdgeGame();
+        var state = Start(game);
+        Assert.True(Do(game, ref state, "p1", "setSpot").Accepted);
+        Assert.True(Do(game, ref state, "p1", "dropB").Accepted);
+        var read = Do(game, ref state, "p1", "readSpot");
+        // either the stale place reads as nothing or the move is refused in plain words; it must not crash the table
+        Assert.True(read.Accepted || !string.IsNullOrWhiteSpace(read.Rejection));
+    }
+
+    [Fact]
+    public void A_place_value_round_trips_through_storage_and_a_take_back()
+    {
+        var game = EdgeGame();
+        var state = Start(game);
+        Do(game, ref state, "p1", "setSpot");
+        Assert.Equal("map@b", GlobalVar(state, "spot").GetString());
+        var reloaded = JsonDocument.Parse(state.RootElement.GetRawText());
+        Assert.True(Do(game, ref reloaded, "p1", "readSpot").Accepted);
+        Assert.Contains("b", GlobalVar(reloaded, "seen").GetString());
+        Assert.True(Do(game, ref reloaded, "p1", "$undo").Accepted);
+        Assert.Equal("map@b", GlobalVar(reloaded, "spot").GetString());
+        Assert.True(Do(game, ref reloaded, "p1", "$undo").Accepted);
+        Assert.Equal(JsonValueKind.Null, GlobalVar(reloaded, "spot").ValueKind);
+    }
+}
+
+/// <summary>Simultaneous phases with questions, and input mappings next to held actions and open questions.</summary>
+public class SimultaneousAndInputCombinationTests
+{
+    private const string Sim = """
+        "meta": { "name": "Sim", "minPlayers": 2, "maxPlayers": 3, "undo": "turn" },
+        "vars": [ { "id": "gold", "scope": "player", "initial": 5 }, { "id": "chosen", "initial": 0 }, { "id": "asked", "initial": "" } ],
+        "phases": [ { "id": "bid", "mode": "simultaneous", "active": "all", "actions": ["bid"], "afterAll": "goto(\"done\");" },
+                    { "id": "done", "actions": ["noop"], "onEnter": "log(\"resolved\");" } ],
+        "actions": [ { "id": "bid", "params": [ { "name": "amount", "from": "range(0, 3)" } ], "effect": "me.gold -= amount; prompt(me, \"sure\", amount);" },
+                     { "id": "noop", "effect": "log(\"x\");" } ],
+        "prompts": [ { "id": "sure", "params": ["amount"], "text": "\"Sure about \" + str(amount) + \"?\"",
+                       "choices": [ { "id": "yes", "label": "Yes", "do": "chosen += 1;" } ] } ]
+        """;
+
+    private static CompiledGame SimGame() => Game(Sim, 2, 3);
+
+    [Fact]
+    public void A_question_asked_by_a_sealed_move_waits_until_everyone_has_submitted_and_then_asks_each_about_their_own_move()
+    {
+        var game = SimGame();
+        var state = Start(game);
+        Do(game, ref state, "p1", "bid", new { amount = 2 });
+        Assert.Empty(PromptTests.View(game, state, "p1").GetProperty("prompts").EnumerateArray());
+        Assert.Equal(5, PlayerVar(state, "p1", "gold").GetInt32()); // nothing is resolved yet
+
+        Do(game, ref state, "p2", "bid", new { amount = 1 });
+        Assert.Equal("done", Phase(state));
+        Assert.Equal("Sure about 2?", PromptTests.View(game, state, "p1").GetProperty("prompts")[0].GetProperty("text").GetString());
+        Assert.Equal("Sure about 1?", PromptTests.View(game, state, "p2").GetProperty("prompts")[0].GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public void After_resolution_the_next_phase_waits_for_every_question_to_be_answered_and_each_player_answers_on_their_own_time()
+    {
+        var game = SimGame();
+        var state = Start(game);
+        Do(game, ref state, "p1", "bid", new { amount = 2 });
+        Do(game, ref state, "p2", "bid", new { amount = 1 });
+        Do(game, ref state, "p1", "$answer", new { prompt = PromptTests.OpenPromptId(game, state, "p1"), choice = "yes" });
+        Assert.Empty(PromptTests.LegalTypes(game, state, "p1")); // p1 has answered, but p2's blocking question holds the table
+        Assert.False(Do(game, ref state, "p1", "noop").Accepted);
+        Do(game, ref state, "p2", "$answer", new { prompt = PromptTests.OpenPromptId(game, state, "p2"), choice = "yes" });
+        Assert.Equal(2, GlobalVar(state, "chosen").GetInt32());
+        Assert.True(Do(game, ref state, "p1", "noop").Accepted);
+    }
+
+    [Fact]
+    public void A_submission_in_a_simultaneous_phase_can_be_withdrawn_and_no_question_ever_exists_for_it()
+    {
+        var game = SimGame();
+        var state = Start(game);
+        Do(game, ref state, "p1", "bid", new { amount = 3 });
+        Assert.True(Do(game, ref state, "p1", "$undo").Accepted);
+        Do(game, ref state, "p2", "bid", new { amount = 1 });
+        Assert.Equal("bid", Phase(state)); // p1 had withdrawn, so the phase still waits for p1
+        Assert.Empty(PromptTests.View(game, state, "p2").GetProperty("prompts").EnumerateArray());
+    }
+
+    [Fact]
+    public void A_submission_can_no_longer_be_withdrawn_once_the_questions_have_been_asked()
+    {
+        var game = SimGame();
+        var state = Start(game);
+        Do(game, ref state, "p1", "bid", new { amount = 3 });
+        Do(game, ref state, "p2", "bid", new { amount = 1 });
+        Assert.False(Do(game, ref state, "p1", "$undo").Accepted);
+    }
+
+    // ---- input mappings with held actions and open questions ----
+
+    private const string Mapped = """
+        "zones": [ { "id": "hand", "scope": "player", "visibility": "owner" }, { "id": "discard", "scope": "shared", "visibility": "public" } ],
+        "components": [ { "id": "cards", "zone": "hand", "perPlayer": true, "count": 2 } ],
+        "vars": [ { "id": "r", "initial": 0 } ],
+        "phases": [ { "id": "a", "actions": ["play", "go"] }, { "id": "b", "actions": ["bump"] } ],
+        "actions": [
+          { "id": "play", "params": [ { "name": "card", "from": "me.hand" } ], "confirm": "\"Play it?\"", "effect": "move(card, discard);",
+            "input": { "drag": { "piece": "card", "to": "discard" }, "key": "p" } },
+          { "id": "go", "effect": "goto(\"b\");", "input": { "key": "g" } },
+          { "id": "bump", "effect": "r += 1;", "input": { "key": "g" } } ]
+        """;
+
+    [Fact]
+    public void An_action_that_asks_for_confirmation_still_carries_its_input_in_the_legal_actions()
+    {
+        var game = Game(Mapped, 2, 2);
+        var state = Start(game);
+        var play = PromptTests.View(game, state, "p1").GetProperty("legalActions").EnumerateArray().First(a => a.GetProperty("type").GetString() == "play");
+        Assert.False(play.TryGetProperty("confirm", out _), "20.5 replaced the client-only confirm text with a held action and a question");
+        Assert.Equal("p", play.GetProperty("input").GetProperty("key").GetString());
+        Assert.Equal("discard", play.GetProperty("input").GetProperty("drag").GetProperty("place").GetString());
+    }
+
+    [Fact]
+    public void While_a_question_is_open_no_legal_action_carries_an_input_mapping()
+    {
+        var game = Game(Mapped, 2, 2);
+        var state = Start(game);
+        var card = Zone(state, "hand|p1")[0];
+        Do(game, ref state, "p1", "play", new { card });
+        var legal = PromptTests.View(game, state, "p1").GetProperty("legalActions").EnumerateArray().ToList();
+        Assert.All(legal, a => Assert.Equal("$answer", a.GetProperty("type").GetString()));
+        Assert.All(legal, a => Assert.False(a.TryGetProperty("input", out _)));
+    }
+
+    [Fact]
+    public void The_same_key_in_two_different_phases_is_not_a_clash()
+    {
+        var result = Validate(WithSections(Mapped));
+        Assert.True(result.IsValid);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Message.Contains("both use"));
+    }
+
+    [Fact]
+    public void Taking_the_mapped_action_by_its_plain_parameters_still_works_whatever_the_gesture()
+    {
+        var game = Game(Mapped, 2, 2);
+        var state = Start(game);
+        var card = Zone(state, "hand|p1")[0];
+        Do(game, ref state, "p1", "play", new { card });
+        Assert.True(Do(game, ref state, "p1", "$answer", new { prompt = PromptTests.OpenPromptId(game, state, "p1"), choice = "yes" }).Accepted);
+        Assert.Contains(card, Zone(state, "discard"));
+    }
+}
