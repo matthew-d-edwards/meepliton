@@ -33,8 +33,33 @@ export type Script = Stmt[] | string
 
 // ── Definition (section 2) ───────────────────────────────────────────────────
 
+/**
+ * Section 22: editor data the engine never reads or plays. Saved and returned by the designer API as is; at most 128 KB.
+ * The block builder owns the shape inside (see docs/ui-plans/workshop-make-by-doing.md, section 1).
+ */
+export interface BuilderBlock {
+  id: string
+  /** Registry key, such as `mech.deal`. */
+  kind: string
+  /** The settings the block was made with. */
+  set: Record<string, Json>
+  /** What the block generated, so it can be replaced in place. `stmts` are setup statement ids like `bld:b3:0`. */
+  owns: { actions?: string[]; rules?: string[]; functions?: string[]; vars?: string[]; stmts?: string[] }
+  /** Hash of the generated output; a mismatch means it was edited by hand. */
+  sig: string
+}
+
+export interface BuilderMeta {
+  v: 1
+  /** For example `{ grid: ['n', 's'] }`: which way each seat moves on a board. */
+  facing?: Record<string, string[]>
+  blocks: BuilderBlock[]
+}
+
 export interface GameDefinition {
   schemaVersion: 1
+  /** Section 22. Never played; absent from what a table stores. */
+  builder?: BuilderMeta
   meta: {
     name: string
     description: string
