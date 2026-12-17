@@ -427,7 +427,11 @@ export default function WorkshopPage() {
       let p = focusRequest.path
       while (p) {
         const el = document.getElementById(fieldId(p))
-        if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); return }
+        if (el) {
+          // The field may sit in a closed "Advanced" section: open it so the focus lands somewhere visible.
+          for (let d = el.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true
+          el.focus(); el.scrollIntoView({ block: 'center' }); return
+        }
         const cut = Math.max(p.lastIndexOf('.'), p.lastIndexOf('['))
         if (cut <= 0) break
         p = p.slice(0, cut)
@@ -723,7 +727,7 @@ export default function WorkshopPage() {
   const gameSections = (
     <>
       <Fold key={`b${openFold}`} title="The basics" defaultOpen={openFold === 'basics'}><BasicsTab def={definition} update={update} /></Fold>
-      <Fold key={`o${openFold}`} title="Options, variants and expansions" defaultOpen={openFold === 'options' || selected.kind === 'option'}>
+      <Fold key={`o${openFold}${selected.kind === 'option' ? selected.id : ''}`} title="Options, variants and add-ons" defaultOpen={openFold === 'options' || selected.kind === 'option'}>
         <OptionsTab def={definition} update={update} expansions={editor.expansions} canMakeExpansion={canMakeExpansion}
           makingExpansion={makingExpansion} onMakeExpansion={() => void makeExpansion()} expansionError={expansionError} />
       </Fold>
