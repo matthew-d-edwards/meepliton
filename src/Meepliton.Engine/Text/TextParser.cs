@@ -191,7 +191,7 @@ internal static class TextParser
             return (text, new TextError($"Rule text is too long (limit {MaxTextLength} characters).", 1, 1));
 
         var chars = text.ToCharArray();
-        int depth = 0, ternaries = 0, elses = 0;
+        int depth = 0, ternaries = 0, elses = 0, prefixes = 0;
         var inString = false;
         for (var i = 0; i < chars.Length; i++)
         {
@@ -209,6 +209,13 @@ internal static class TextParser
                 i--;
                 continue;
             }
+            // A run of prefix operators (! - not) recurses once per operator in the parser and every walker after it.
+            if (c == '!' && !(i + 1 < chars.Length && chars[i + 1] == '=') || c == '-') prefixes++;
+            else if (c == 'n' && IsWord(chars, i, "not")) { prefixes++; i += 2; }
+            else if (!char.IsWhiteSpace(c)) prefixes = 0;
+            if (prefixes > MaxNesting)
+                return (text, ErrorAt(text, i, $"Too many prefix operators (!, -, not) in a row (limit {MaxNesting})."));
+
             if (c is '(' or '[' or '{') depth++;
             else if (c is ')' or ']' or '}') depth--;
             else if (c == '?') ternaries++;
@@ -224,6 +231,7 @@ internal static class TextParser
 
     private static bool IsWord(char[] chars, int i, string word)
     {
+        if (i + word.Length > chars.Length) return false;
         for (var k = 0; k < word.Length; k++)
             if (chars[i + k] != word[k]) return false;
         var before = i == 0 || !(char.IsLetterOrDigit(chars[i - 1]) || chars[i - 1] == '_');

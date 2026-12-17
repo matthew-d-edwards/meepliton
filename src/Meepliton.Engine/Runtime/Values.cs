@@ -21,11 +21,22 @@ internal class RuleException(string message) : Exception(message);
 /// <summary>A resource limit was exceeded while running rules.</summary>
 internal sealed class RuleLimitException(string message) : RuleException(message);
 
+/// <summary>Guards the recursive evaluators: hostile or accidental nesting ends in a rule error instead of a stack overflow.</summary>
+internal static class StackGuard
+{
+    public static void Check()
+    {
+        if (!System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            throw new RuleLimitException("Rule limit exceeded: the rules are nested too deeply to run.");
+    }
+}
+
 /// <summary>Operations on runtime values: null, bool, long, string, list (<see cref="List{T}"/>), <see cref="MapValue"/> and <see cref="ZoneRef"/>.</summary>
 internal static class Values
 {
     public static bool Equal(object? a, object? b)
     {
+        StackGuard.Check();
         switch (a)
         {
             case null: return b is null;
@@ -56,17 +67,26 @@ internal static class Values
             : new ZoneRef(key);
 
     /// <summary>How a value travels in an action envelope: zones, spaces and links are written as their key.</summary>
-    public static object? Wire(object? v) => v switch
+    public static object? Wire(object? v)
     {
-        ZoneRef z => z.Key,
-        LinkRef l => l.Key,
-        List<object?> list => list.Select(Wire).ToList(),
-        _ => v,
-    };
+        StackGuard.Check();
+        return v switch
+        {
+            ZoneRef z => z.Key,
+            LinkRef l => l.Key,
+            List<object?> list => list.Select(Wire).ToList(),
+            _ => v,
+        };
+    }
 
     /// <summary>Text form used by <c>str</c>, <c>+</c> with a string, and <c>log</c>.</summary>
-    public static string Str(object? v) => v switch
+    public static string Str(object? v) => StrChecked(v);
+
+    private static string StrChecked(object? v)
     {
+        StackGuard.Check();
+        return v switch
+        {
         null => "",
         bool b => b ? "true" : "false",
         long n => n.ToString(CultureInfo.InvariantCulture),
@@ -77,7 +97,8 @@ internal static class Values
         List<object?> l => "[" + string.Join(", ", l.Select(Str)) + "]",
         MapValue m => "{" + string.Join(", ", m.Entries.Select(e => Str(e.Key) + ": " + Str(e.Value))) + "}",
         _ => v.ToString() ?? "",
-    };
+        };
+    }
 
     public static string TypeName(object? v) => v switch
     {
@@ -94,13 +115,22 @@ internal static class Values
     };
 
     /// <summary>True for values that may be stored in a game variable (no zones or boards).</summary>
-    public static bool IsStorable(object? v) => v switch
+    public static bool IsStorable(object? v) => IsStorable(v, 0);
+
+    /// <summary>Stored values may nest this deep, so everything that later walks state stays well inside the stack.</summary>
+    public const int MaxStoredDepth = 16;
+
+    private static bool IsStorable(object? v, int depth)
     {
-        null or bool or long or string => true,
-        List<object?> l => l.All(IsStorable),
-        MapValue m => m.Entries.All(e => IsStorable(e.Value)),
-        _ => false,
-    };
+        if (depth > MaxStoredDepth) throw new RuleLimitException($"Rule limit exceeded: a stored list or map is nested more than {MaxStoredDepth} deep.");
+        return v switch
+        {
+            null or bool or long or string => true,
+            List<object?> l => l.All(x => IsStorable(x, depth + 1)),
+            MapValue m => m.Entries.All(e => IsStorable(e.Value, depth + 1)),
+            _ => false,
+        };
+    }
 
     private static List<object?> Pieces(GameState state, string key)
     {

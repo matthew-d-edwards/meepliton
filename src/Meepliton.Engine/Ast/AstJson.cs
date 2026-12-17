@@ -56,7 +56,8 @@ internal sealed class AstReader(DiagnosticBag bag)
 
     private Stmt ReadStmt(JsonElement el, string path, int depth)
     {
-        if (depth > MaxDepth) { bag.Error(path, "Rules are nested too deeply."); return new DoStmt("log", []); }
+        if (depth > MaxDepth || !System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        { bag.Error(path, "Rules are nested too deeply."); return new DoStmt("log", []); }
         if (el.ValueKind != JsonValueKind.Object || !el.TryGetProperty("op", out var opEl) || opEl.ValueKind != JsonValueKind.String)
         {
             bag.Error(path, "A statement must be an object with an \"op\".");
@@ -128,7 +129,8 @@ internal sealed class AstReader(DiagnosticBag bag)
 
     private Expr ReadExpr(JsonElement el, string path, int depth, bool allowLambda)
     {
-        if (depth > MaxDepth) { bag.Error(path, "Rules are nested too deeply."); return new LiteralExpr(null); }
+        if (depth > MaxDepth || !System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        { bag.Error(path, "Rules are nested too deeply."); return new LiteralExpr(null); }
         switch (el.ValueKind)
         {
             case JsonValueKind.Number:

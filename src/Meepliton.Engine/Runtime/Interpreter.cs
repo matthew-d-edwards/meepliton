@@ -36,6 +36,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
 
     private void ExecuteStmt(Stmt stmt, Scope scope)
     {
+        StackGuard.Check();
         _budget.Tick();
         switch (stmt)
         {
@@ -177,6 +178,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
 
     public object? Evaluate(Expr expr, Scope scope)
     {
+        StackGuard.Check();
         _budget.Tick();
         switch (expr)
         {
