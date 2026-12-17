@@ -372,3 +372,80 @@ public class PromptFlowTests
         Assert.Empty(report.RuleErrors);
     }
 }
+
+/// <summary>Confirming only the moves that end a turn or the game (meta.confirm "last"), and what a confirmation says.</summary>
+public class ConfirmLastTests
+{
+    private const string Market = """
+        "meta": { "name": "Market", "minPlayers": 2, "maxPlayers": 3, "confirm": "last" },
+        "components": [ { "id": "cards", "zone": "hand", "perPlayer": true, "product": { "n": [1, 2, 3] } } ],
+        "zones": [ { "id": "hand", "scope": "player", "visibility": "owner" }, { "id": "table", "scope": "shared", "visibility": "public" } ],
+        "view": { "card": { "label": "\"Card \" + str(card.n)" } },
+        "vars": [ { "id": "coins", "initial": 0 }, { "id": "plays", "initial": 0 } ],
+        "phases": [ { "id": "main", "actions": ["collect", "play", "steal", "finish"] } ],
+        "actions": [
+          { "id": "collect", "label": "Collect a coin", "effect": "coins += 1;" },
+          { "id": "play", "label": "Play a card", "params": [ { "name": "c", "label": "Card", "from": "me.hand" } ],
+            "effect": "move(c, table); plays += 1; current = next(me);" },
+          { "id": "steal", "label": "Steal", "params": [ { "name": "c", "label": "Card", "from": "first(without(players, me)).hand" } ],
+            "effect": "move(c, table); current = next(me);" },
+          { "id": "finish", "label": "Finish the game", "effect": "endGame([me]);" } ]
+        """;
+
+    private static CompiledGame MarketGame() => Game(Market, 2, 3);
+
+    [Fact]
+    public void Only_moves_that_end_the_turn_or_the_game_are_confirmed_and_the_question_says_so()
+    {
+        var game = MarketGame();
+        var state = Start(game);
+        Assert.True(Do(game, ref state, "p1", "collect").Accepted);
+        Assert.Equal(1, GlobalVar(state, "coins").GetInt32());
+        Assert.Empty(PromptTests.View(game, state, "p1").GetProperty("prompts").EnumerateArray());
+
+        var card = Zone(state, "hand|p1")[0];
+        Do(game, ref state, "p1", "play", new { c = card });
+        Assert.Equal(0, GlobalVar(state, "plays").GetInt32());
+        Assert.Equal("Play a card (Card 1)? This ends your turn.", PromptTests.View(game, state, "p1").GetProperty("prompts")[0].GetProperty("text").GetString());
+        Do(game, ref state, "p1", "$answer", new { prompt = PromptTests.OpenPromptId(game, state, "p1"), choice = "yes" });
+        Assert.Equal(1, GlobalVar(state, "plays").GetInt32());
+        Assert.Equal("p2", Current(state));
+
+        Do(game, ref state, "p2", "finish");
+        Assert.Equal("Finish the game? This ends the game.", PromptTests.View(game, state, "p2").GetProperty("prompts")[0].GetProperty("text").GetString());
+        Do(game, ref state, "p2", "$answer", new { prompt = PromptTests.OpenPromptId(game, state, "p2"), choice = "yes" });
+        Assert.Equal(JsonValueKind.Object, PromptTests.View(game, state, "p2").GetProperty("result").ValueKind);
+    }
+
+    [Fact]
+    public void A_phase_can_switch_confirmation_off_and_the_simulator_still_finishes_with_it_on()
+    {
+        var d = Definition(Market);
+        d["phases"]![0]!["confirm"] = "none";
+        var game = Compile(d);
+        var state = Start(game);
+        var card = Zone(state, "hand|p1")[0];
+        Assert.True(Do(game, ref state, "p1", "play", new { c = card }).Accepted);
+        Assert.Equal(1, GlobalVar(state, "plays").GetInt32());
+
+        var report = GameEngine.Simulate(MarketGame(), 2, 30, 3, CancellationToken.None);
+        Assert.Equal(30, report.Completed);
+        Assert.Empty(report.RuleErrors);
+    }
+
+    [Fact]
+    public void A_confirmation_never_names_a_piece_the_player_cannot_see()
+    {
+        var game = MarketGame();
+        var state = Start(game);
+        var theirs = Zone(state, "hand|p2")[0];
+        var token = PromptTests.View(game, state, "p1").GetProperty("legalActions").EnumerateArray()
+            .First(a => a.GetProperty("type").GetString() == "steal").GetProperty("params").GetProperty("c").GetString()!;
+        Assert.StartsWith("~", token);
+        Do(game, ref state, "p1", "steal", new { c = token });
+        var text = PromptTests.View(game, state, "p1").GetProperty("prompts")[0].GetProperty("text").GetString()!;
+        Assert.DoesNotContain("Card ", text);
+        Assert.Contains("a hidden piece in Player 2's hand", text);
+        Assert.DoesNotContain(theirs, PromptTests.View(game, state, "p1").GetRawText());
+    }
+}

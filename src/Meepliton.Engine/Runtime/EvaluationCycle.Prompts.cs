@@ -76,7 +76,8 @@ internal sealed partial class EvaluationCycle
         var ends = action.ConfirmAlways ? null : WhatWouldEnd(playerId, request);
         if (!action.ConfirmAlways && ends is null) return null;
         var look = new CardAppearance(model, state, budget, playerId);
-        var labels = action.Params.Select(p => LegalActions.Describe(scope.TryGet(p.Name, out var v) ? v : null, model, state, look)).ToList();
+        var hidden = new HiddenIds(model, state, playerId); // a piece the player may not see is described by its place only
+        var labels = action.Params.Select(p => hidden.Describe(scope.TryGet(p.Name, out var v) ? v : null, look)).ToList();
         var question = labels.Count == 0 ? $"{action.Label}?" : $"{action.Label} ({string.Join(", ", labels)})?";
         return ends is null ? question : $"{question} This ends {ends}.";
     }
