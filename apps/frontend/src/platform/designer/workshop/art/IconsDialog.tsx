@@ -52,7 +52,7 @@ export function IconsDialog({ valueId, onClose }: { valueId?: string; onClose: (
       </section>
       <section aria-labelledby="dz-icon-h2">
         <h3 id="dz-icon-h2" className="dz-art-sub">Icons for words</h3>
-        <p className="dz-hint">Give a word a picture, then type it between colons in any label, prompt or message: <code>:coin:</code>. Pick one from the Insert icon button next to text boxes.</p>
+        <p className="dz-hint">Give a word a picture, then type it between colons in any label, question or message: <code>:coin:</code>. Pick one from the Insert icon button next to text boxes.</p>
         {words.length > 0 && (
           <ul className="dz-icon-list">
             {words.map(w => (

@@ -1249,6 +1249,29 @@ How a game uses these is up to the game:
 
 In all cases, **undo is a game-level concern**. The platform does not know or care whether a state update is a forward move or a rollback. It stores and broadcasts whatever the game returns.
 
+### 10.6 Custom games: the data-driven engine and the Workshop
+
+Besides code-written game modules, the platform hosts **custom games**: games described as data and built by people who do not write code. This adds no new platform contract. One ordinary module (`CustomGameModule`, `GameId = "custom"`) runs any game definition inside the existing `IGameModule` / `IGameHandler` contracts, so rooms, SignalR and the state blob work as for every other game. A table pins a copy of the definition it was created from, so editing or deleting a game never breaks a game in progress.
+
+| Part | Where |
+|---|---|
+| Engine: validates and runs game definitions (rules language, boards, hidden information, clocks, prompts, take back) | `src/Meepliton.Engine` |
+| Module that hosts the engine | `src/games/Meepliton.Games.Custom` |
+| Designer API, art upload, sharing, results | `src/Meepliton.Api` (`/api/designer`, `/api/assets`) |
+| Workshop: the no-code builder | `apps/frontend/src/platform/designer/workshop` |
+| Generic game table that draws any definition | `apps/frontend/src/games/custom` |
+| 18 example games, with generated art | `src/Meepliton.Engine/Examples`, `tools/art` |
+| Command-line checker (plays random games, reports dead ends) | `tools/gamecheck` |
+
+Documents:
+
+- [Engine contract](specs/engine-core-format.md): the normative format and interface reference. It grows by appending, and its "Settled details" lists overrule earlier text.
+- [Designer guide](designer-guide.md): a plain-English guide for people building games in the Workshop.
+- [Benchmark coverage](specs/benchmark-coverage.md): which mechanics the original stand-in games prove, and which games were built through the Workshop.
+- Background: [engine core](specs/engine-core.md) and [mechanics coverage](specs/mechanics-coverage.md).
+- UI plans: [custom games](ui-plans/custom-games.md) and [game builder](ui-plans/game-builder.md).
+- ADRs recorded so far that apply to custom games: ADR-010 (per-player projection of hidden information), ADR-012 (generic setup options), ADR-013 (injected framework abstractions) and ADR-014 (`GameResultEffect` with explicit winners). No ADR yet records the choice to build a data-driven engine; add one if that decision is revisited.
+
 ---
 
 ## 11. API Design

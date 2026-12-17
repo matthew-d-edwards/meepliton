@@ -123,9 +123,9 @@ function PromptText({ prompt, onApply }: { prompt: PromptDef; onApply: (p: Promp
       <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => {
         try {
           const v = JSON.parse(text) as PromptDef
-          if (typeof v !== 'object' || v === null || typeof v.id !== 'string') throw new Error('A question is an object with a name (id) and its wording (text).')
+          if (typeof v !== 'object' || v === null || typeof v.id !== 'string') throw new Error('A question needs a name ("id") and its wording ("text").')
           onApply(v)
-        } catch (e) { setErr(e instanceof Error ? e.message : 'That is not valid text for a question.') }
+        } catch (e) { setErr(e instanceof Error ? e.message : 'That text is not a valid question. Check it and try again.') }
       }}>Apply the text</button>
     </>
   )
@@ -221,7 +221,7 @@ export function PromptSentenceView({ def, index: i, update, readOnly }: { def: G
         </>
       )}
       {asksInput && kind !== 'order' && (
-        <ScriptCard path={`${path}.do`} label="What happens with the answer" env={env} ro={readOnly} value={p.do} hint="The answer is called the answer you chose here." onChange={v => upd({ ...p, do: v ?? '' })} />
+        <ScriptCard path={`${path}.do`} label="What happens with the answer" env={env} ro={readOnly} value={p.do} hint={'In the steps, what the player answered is called \u201Canswer\u201D.'} onChange={v => upd({ ...p, do: v ?? '' })} />
       )}
       {asksInput && (
         <ScriptCard path={`${path}.onEmpty`} label="If there is nothing to choose" optional env={env} ro={readOnly} value={p.onEmpty}

@@ -61,7 +61,7 @@ export function LookDialog({ onClose }: { onClose: () => void }) {
     try {
       const t = await sampleImage(assetUrl(a.id))
       setTheme(t, `Colours taken from ${a.name}. Check the words are easy to read.`)
-    } catch { setErr('The colours could not be read from that picture.') }
+    } catch { setErr('The colours could not be read from that picture. Choose another picture and try again.') }
     finally { setBusy(false) }
   }
 

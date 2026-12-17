@@ -89,7 +89,7 @@ export function ArtLibrary({ onClose, focusAsset }: { onClose: () => void; focus
       say(`Replaced ${a.name}. Everything that uses it now shows the new picture.`)
       reload()
     } catch (e) {
-      setProblems([e instanceof ApiError || e instanceof Error ? e.message : 'The picture could not be replaced.'])
+      setProblems([e instanceof ApiError || e instanceof Error ? e.message : 'The picture could not be replaced. Check the file and try again.'])
     } finally { setBusy(null) }
   }
 
@@ -119,7 +119,7 @@ export function ArtLibrary({ onClose, focusAsset }: { onClose: () => void; focus
       ws.commit(`Delete picture ${a.name}`, d => ({ def: removeAsset(d, a.name), message: `Deleted picture ${a.name}.` }))
       say(`Deleted ${a.name}.`)
       reload()
-    } catch (e) { setProblems([e instanceof Error ? e.message : 'The picture could not be deleted.']) }
+    } catch (e) { setProblems([e instanceof Error ? e.message : 'The picture could not be deleted. Try again.']) }
   }
 
   const deleteUses = useMemo(() => (toDelete ? assetUses(def, toDelete.name) : []), [toDelete, def])
@@ -206,7 +206,7 @@ export function ArtLibrary({ onClose, focusAsset }: { onClose: () => void; focus
                 <p className="dz-diag dz-diag-warning"><span aria-hidden="true">{'\u25B2'} </span>Warning: {toDelete.name} is used in {deleteUses.length} place{deleteUses.length === 1 ? '' : 's'}. If you delete it, settings that use it are cleared and rules that name it show no picture.</p>
                 <UseList uses={deleteUses.slice(0, 8)} onGo={u => { setToDelete(null); onClose(); ws.select(u.thing, u.path) }} />
               </>
-            : <p>Nothing uses this picture. This cannot be undone for the file itself.</p>}
+            : <p>Nothing uses this picture. Deleting it removes the file for good.</p>}
           <div className="dz-actions">
             <button type="button" data-initial className="btn btn-secondary dz-tap" onClick={() => setToDelete(null)}>Keep it</button>
             <button type="button" className="btn btn-danger dz-tap" onClick={() => void doDelete(toDelete)}>{deleteUses.length > 0 ? 'Delete anyway' : 'Delete picture'}</button>

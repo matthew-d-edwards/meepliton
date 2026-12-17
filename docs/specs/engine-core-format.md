@@ -11,6 +11,35 @@ Terms: a **definition** is the JSON document that describes a game. The **engine
 and runs definitions. The **custom module** (`GameId = "custom"`) hosts the engine inside the
 existing `IGameModule` / `IGameHandler` contracts, which are not changed.
 
+**How to read this document.** It grows by appending. Later sections and the "Settled details"
+lists (17, 18.4, 19.6, 20.6, 21.4) overrule earlier text where they disagree. Earlier text is kept
+for history and marked "Superseded: see …" where a later part replaces it. When in doubt, the
+later section wins, and the code and its tests win over both.
+
+**Contents**
+
+1. Rule language: values, expressions, statements, text grammar, built-in functions and commands
+2. Definition format: top-level keys, components, zones, variables, actions, phases, limits
+3. Actions and state: the dispatch envelope, legal actions and the stored state
+4. Engine library: the `Meepliton.Engine` entry points
+5. Platform glue: the custom game module, designer endpoints, room options
+6. Frontend: where the renderer and designer live, and the blocks-to-rules mapping
+7. Boards, player pieces and shapes (first design; replaced in part by 12)
+8. Style and uploaded art (first design; limits replaced by 19.5)
+9. Access control for game definitions
+10. Results, player profiles and leaderboards
+11. Maps, rotating tiles and path calculations (first design; replaced in part by 12)
+12. The generic model: boards as spaces and links, piece looks, projection
+13. How rules are evaluated: phases, triggered and standing rules, the evaluation cycle
+14. Pressure tests: pieces holding pieces, creating and removing pieces, sets, composed faces
+15. Breadth additions: richer choices, rules on pieces, clocks, options, prohibitions, maps
+16. Games, variants, expansions and tables
+17. Settled details for sections 8 and 11 to 16 (boards, pieces, evaluation, options, clocks, trace, explain)
+18. Table layout (areas, groups, display; 18.4 settled details)
+19. Art-led games: sheets, full-art faces, icons, boards as pictures, limits (19.6 settled details)
+20. Turn comfort: confirmations, ending your turn, undo and prompts (20.6 settled details)
+21. Declared properties, change rules on anything and input mappings (21.4 settled details)
+
 ---
 
 ## 1. Rule language
@@ -403,10 +432,10 @@ public static class ExampleDefinitions { public static IReadOnlyList<(string Id,
 | `POST /parse` | `{ text, kind }` → `{ node, diagnostics }` |
 | `POST /format` | `{ node, kind }` → `{ text }` |
 | `POST /simulate` | `{ content, players, games }` (games ≤ 200, 10 s cap) → simulation report (camelCase) |
-| `POST /preview` | `{ content, players?, seed?, actions?: [{ seat, action: { type, params } }], viewSeat? }` → `{ seed, players, applied, rejection: { index, seat, reason } \| null, views: { "<seat>": view }, log, over, result, diagnostics, trace: [], explain: [] }`. Stateless (no database, no room): validates, deals with fake players `seat-0`…, replays up to 500 actions, stops at the first rejection. Errors give 400 `{ diagnostics }` only. 2 s budget (408), 2 concurrent per user and 8 per process (429), 256 KB body (413). `trace` and `explain` are empty until the engine exposes them. |
+| `POST /preview` | `{ content, players?, seed?, actions?: [{ seat, action: { type, params } }], viewSeat? }` → `{ seed, players, applied, rejection: { index, seat, reason } \| null, views: { "<seat>": view }, log, over, result, diagnostics, trace: [], explain: [] }`. Stateless (no database, no room): validates, deals with fake players `seat-0`…, replays up to 500 actions, stops at the first rejection. Errors give 400 `{ diagnostics }` only. 2 s budget (408), 2 concurrent per user and 8 per process (429), 256 KB body (413). `trace` and `explain` are empty until the engine exposes them. *Superseded: see 17 (Clocks, trace, explain and seed); both are now filled.* |
 | `POST /definitions/{id}/play` | → `{ roomId, joinCode }`, or 400 `{ diagnostics }` |
 
-- **Room options** written by `play`: `{ "definitionId": "…", "definition": { …normalized… } }`.
+- **Room options** written by `play`: `{ "definitionId": "…", "definition": { …normalized… } }`. (*Superseded: see 16.4, which adds `expansionIds` and `options`.*)
 - `GET /api/rooms/{id}` additionally returns `gameName`, `minPlayers`, `maxPlayers`
   (taken from the definition for custom rooms, from the module otherwise), returns the
   caller's **projected** state instead of the raw state, and omits `gameOptions`.
@@ -573,7 +602,7 @@ interface StyleView {
   cardBackImage: string | null          // asset id
   boards: Record<string, { image: string | null; showGrid: boolean }>
 }
-interface CardView { /* … */ image: string | null }            // asset id
+interface CardView { /* … */ image: string | null }            // asset id (Superseded: see 19.1, images are now an ImageRef)
 ```
 
 The engine resolves names to asset ids through the manifest; the renderer loads
@@ -585,14 +614,14 @@ The engine resolves names to asset ids through the manifest; the renderer loads
   `Data` (bytea), `CreatedAt`. Database storage is the simple choice for now; moving the
   bytes to blob storage later does not change the API.
 - Limits: PNG, JPEG, WebP or GIF only (checked by file signature, not just the declared
-  type); 512 KB per file; 40 files and 8 MB per game.
+  type); 512 KB per file; 40 files and 8 MB per game. *Superseded: see 19.5 (3 MB per image, 120 images and 40 MB per game, 200 MB per owner, 4096 × 4096 pixels).*
 
 | Endpoint | Body → Response |
 |---|---|
 | `GET /api/designer/definitions/{id}/assets` | → `[{ id, name, contentType, size }]` |
 | `POST /api/designer/definitions/{id}/assets` | multipart form: `file`, `name` → `{ id, name, contentType, size }`; owner only |
 | `DELETE /api/designer/definitions/{id}/assets/{assetId}` | owner only → 204 |
-| `GET /api/assets/{assetId}` | → the image bytes; only for callers who may see the game (section 9) or are seated in a `custom` room whose options name that game, otherwise 404; `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`, `Cache-Control: private, max-age=300` |
+| `GET /api/assets/{assetId}` | → the image bytes; only for callers who may see the game (section 9) or are seated in a `custom` room whose options name that game, otherwise 404; `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`, `Cache-Control: private, max-age=300` (*Superseded: see 19.5 and 19.6 for the `ETag` and `no-cache` headers, and for `width` and `height` in the responses*) |
 
 Uploading does not change the definition; the designer adds the `{ name, id }` entry to
 `assets` and saves. Copying a definition copies its assets and rewrites the ids in the
@@ -782,7 +811,7 @@ engine features. Where this section conflicts with 7.1 (boards), 7.3, 7.4, 11.1,
 - `aspect` is width ÷ height of the board's box (generators set it).
 - Every space is a shared, public, stacked zone with key `"<boardId>@<spaceId>"`; a link
   that is a place has key `"<boardId>@~<linkId>"`.
-- Limits: 400 spaces and 800 links per board.
+- Limits: 400 spaces and 800 links per board. *Superseded: see 17 (Options, variants and expansions): the limit is now 3,000 links.*
 
 **Generators** only write spaces and links for you:
 
@@ -1202,6 +1231,7 @@ players, pieces or places (stored by key). Variables may hold maps.
 
 Automated opponents, per-viewer visibility on every place and private notices, undo,
 spectators and seat replacement, state carried between plays, replacing an effect mid-way, and anything physical.
+(*Superseded in part: undo is now specified in 20.2, and the simulator's bots are described in 17 (clocks and simulator).*)
 
 ## 16. Games, variants, expansions and tables
 
@@ -1221,7 +1251,7 @@ spectators and seat replacement, state carried between plays, replacing an effec
 
 Anything in a definition that has an `id` — a piece type, a single item in it, a zone, a
 board, a space or link, a variable, an action, a phase, a rule, a procedure, an ability —
-may carry `"when": "<expression>"`. It is evaluated once, when the table is created, with
+may carry `"when": "<expression>"`. (*Superseded in part: see 17, "Options, variants and expansions". `when` is read only on the elements of the listed arrays, not on abilities or modifiers.*) It is evaluated once, when the table is created, with
 only `option.*` and `playerCount` available; when false the element is left out as if it
 had never been written. Options (15.4) are what the host chooses, so:
 
@@ -1421,7 +1451,7 @@ renderer shows it for as long as it can be chosen.
     { "show": "log",       "col": 9, "row": 4, "w": 4 } ],
   "phone": ["status", "valley", "me", "coalMarket", "gasMarket", "players", "log"],
   "playerPanel": ["money", "generators", "fuel"],   // order of values and zones inside each player's panel
-  "group": [ { "label": "Markets", "show": ["coalMarket", "gasMarket"], "tabs": true } ]
+  "group": [ { "label": "Markets", "show": ["coalMarket", "gasMarket"], "tabs": true } ]   // Superseded: see 18.4, a group needs an "id"
 }
 ```
 
@@ -1429,7 +1459,7 @@ renderer shows it for as long as it can be chosen.
   (phase, prompt, shared values), `me` (the viewer's own panel), `players` (everyone
   else), `log`, `actions` (the action bar; by default it follows `me`).
 - `col`/`row` are 1-based; `w` defaults to 12 and `h` to 1. Areas may not overlap
-  (validator error). Anything displayable that no area names is appended after the last
+  (validator error; *Superseded: see 18.4, overlaps only warn*). Anything displayable that no area names is appended after the last
   row in definition order, so a partial layout never hides anything.
 - `phone` is the top-to-bottom order below 700 px; anything not listed follows. Without
   `phone`, areas are ordered by row then column, with `me` moved directly after the first
@@ -1619,10 +1649,11 @@ engine features so every game gets them the same way; a designer only switches t
   parameters bound. The legal action carries `confirm: string` in the view; the client
   must show it and get a yes before sending. It is presentation: the engine does not
   require a second message (a client that skips it only skips its own safety net).
+  *Superseded: see 20.5 and 20.6. The engine now holds the action and asks the question itself, as a prompt, so a client cannot skip it.*
 - Each player also has a personal "Ask me before every move" setting kept by the client;
   it needs nothing from the game.
 - `"confirm": "last"` is shorthand used on a phase or the game (`meta.confirm`): ask only
-  when the action would end the player's turn or the game.
+  when the action would end the player's turn or the game. (See 20.6 for how it decides, for `"confirm": false` on an action as an opt-out, and for `"confirm": "none"` on a phase.)
 
 ### 20.2 Undo
 
@@ -1637,7 +1668,7 @@ engine features so every game gets them the same way; a designer only switches t
 - The built-in action `{ "type": "$undo" }` appears in that player's legal actions (view:
   `undo: { available: true, label: "Take back: Play 7♠", steps: n }`) while a checkpoint
   exists. It restores the state from before their last action — pieces, values, log,
-  timers and the random stream — and removes that action's log lines.
+  timers and the random stream — and removes that action's log lines. *Superseded in part: see 20.6. The clock is kept, not restored, and the log gains the line "X took back: …".*
 - A checkpoint is dropped, and with it every earlier one, as soon as the action could not
   honestly be taken back, which the engine detects by itself:
   - the action (or a rule it set off) used randomness: `shuffle`, `roll`, `random`, or
@@ -1649,7 +1680,7 @@ engine features so every game gets them the same way; a designer only switches t
   - the action is marked `"undo": false` by the designer (a committed bid, say).
   An action marked `"undo": true` cannot override the automatic reasons.
 - In `simultaneous` phases a player may take back their own submission until everyone has
-  submitted (this exists today as re-submission; `$undo` withdraws it).
+  submitted (this exists today as re-submission; `$undo` withdraws it). *See 20.6: undo marks are not kept in simultaneous phases; the submission is withdrawn instead.*
 - Checkpoints live in the room state (server side, never in a view), at most 30 per
   player turn and within the state size limit; when the limit is hit the oldest are
   dropped. Undo never crosses a turn boundary and is not a history browser.
@@ -1676,7 +1707,9 @@ engine features so every game gets them the same way; a designer only switches t
   table stays truthful; a designer who wants a standing rule to wait writes
   `"settle": "turnEnd"` on it, and it is then checked only when the turn is handed on.
 - View: `pendingEnd?: { label: string }` for the acting player while a change is held
-  (e.g. "Your turn is done"), and other players see "… is finishing their turn".
+  (e.g. "Your turn is done"), and other players see "… is finishing their turn". *Superseded: see 20.6. `pendingEnd` is dropped; the built-in "End turn" prompt replaces it.*
+- `endTurn` belongs on a phase. It is not a key of `meta`. From a script, `endTurnNow()` ends the turn (20.6).
+- With `manual`, a phase time limit applies the held end and skips `onTimeout` (20.6).
 - A phase time limit (15.3) still applies; on timeout a pending end is applied.
 
 ### 20.4 What the table shows
@@ -1684,7 +1717,7 @@ engine features so every game gets them the same way; a designer only switches t
 - A confirm dialog (or an inline "Yes, do it / No" bar on phones) with the game's wording.
 - "Take back" and "End turn" in the action bar, always in the same place, with keyboard
   shortcuts announced in their accessible names; "End turn" is the default action when a
-  change is pending.
+  change is pending. *Superseded: "End turn" is now the built-in prompt of 20.5 and 20.6, with the choices "End turn" and "Take back".*
 - Other players see moves as they happen (they are real); when a move is taken back the
   table shows it reverting and the log says "Bob took back: Play 7♠" (public wording never
   reveals hidden information the move itself did not).
@@ -1698,7 +1731,7 @@ power?" and "Which of these two do you keep?" are all prompts.
 
 ```jsonc
 "prompts": [
-  { "id": "sure",                                   // asked with ask(me, "sure", { what: "discard your hand" })
+  { "id": "sure",                                   // asked with prompt(me, "sure", "discard your hand"); the first form shown here, ask(me, "sure", { what: ... }), was superseded, see 20.6
     "text": "\"Really \" + what + \"?\"",
     "choices": [ { "id": "yes", "label": "Yes", "do": "resume();" },
                  { "id": "no",  "label": "No",  "do": "cancel();" } ] },
@@ -1715,7 +1748,7 @@ power?" and "Which of these two do you keep?" are all prompts.
 ]
 ```
 
-- **Asking.** The command `prompt(player, "id", { args })` (in any effect, rule, routine or
+- **Asking.** The command `prompt(player, "id", { args })` (*Superseded: see 20.6, arguments are positional, matched to the prompt's `params`*) (in any effect, rule, routine or
   piece ability) puts a prompt on that player's stack and the rest of the current script
   keeps running to its end as usual; scripts never pause mid-statement. To ask *before*
   something happens, the asking action does only the asking and the prompt's choice does
@@ -1726,7 +1759,7 @@ power?" and "Which of these two do you keep?" are all prompts.
   the newest is answered first.
 - **Answering** is an ordinary action: `{ "type": "$answer", "params": { "prompt": "<instance id>",
   "choice": "yes" } }` or with `picked` for a `pick` prompt (the same input kinds as 15.1:
-  pick, pickMany, order, number, text). The choice's `do` runs with the prompt's args, the
+  pick, pickMany, order, number, text; *the text input is declared with the key `entry`, see 20.6*). The choice's `do` runs with the prompt's args, the
   answer, and `me` bound; then React / Settle / Advance run as after any action.
 - **Choices can be pieces.** `pick` shows real pieces from a place (or a list) as the
   things to click; `show` draws a piece or a place beside the question. A choice may carry
@@ -1735,8 +1768,8 @@ power?" and "Which of these two do you keep?" are all prompts.
   when the player takes the action the engine checks it is legal, holds it (nothing
   happens yet), and opens a built-in yes/no prompt with that text. "Yes" runs the held
   action exactly as if it had just been taken (it is re-checked; if it is no longer legal
-  the player is told and nothing happens); "No" drops it. `resume()` and `cancel()` do the
-  same from a designer's own prompt opened with `hold("promptId", { args })` as the first
+  the player is told and nothing happens *Superseded: see 20.6, the player is told the reason and the prompt stays open*); "No" drops it. `resume()` and `cancel()` do the
+  same from a designer's own prompt opened with `hold("promptId", { args })` (*positional values, see 20.6*) as the first
   statement of an action's effect. `meta.confirm: "last"` keeps its meaning using this.
 - **Ending a turn** (20.3) is the same idea: the pending change is a built-in prompt
   whose choices are "End turn" and, when allowed, "Take back". A designer may replace it
@@ -1827,7 +1860,7 @@ properties with the values they can take:
   is compared or set, a number gets a bounded field, and "cycle to the next value"
   (`next(thing.prop)` / `prev`) works on choices and bounded numbers.
 - Fixed properties (`props`, `product`) are unchanged; they never change, so they need no
-  declaration, but may carry one for the builder's benefit.
+  declaration, but may carry one for the builder's benefit. *Superseded: see 21.4, fixed `props` do not take declarations yet.*
 
 ### 21.2 Change rules on anything
 

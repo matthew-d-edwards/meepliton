@@ -32,7 +32,12 @@ dotnet run --project src/Meepliton.AppHost
 ```
 src/Meepliton.Api/              API + SignalR hub + auth endpoints
 src/Meepliton.Contracts/        IGameModule, IGameHandler, GameContext, GameResult
-src/games/                      One C# project per game
+src/games/                      One C# project per game (Meepliton.Games.Custom hosts Workshop games)
+src/Meepliton.Engine/           Data-driven game engine and 18 example games (Examples/)
+apps/frontend/src/games/custom/ Generic table for Workshop games
+apps/frontend/src/platform/designer/workshop/   The Workshop, the no-code game builder
+tools/gamecheck/                CLI that plays random games of a definition and reports dead ends
+tools/art/                      Generators for example-game art
 apps/frontend/src/games/        One React module per game
 apps/frontend/src/games/registry.ts   ← only file edited when adding a game
 packages/ui/src/                Platform chrome components (lobby, room screens)
@@ -40,6 +45,8 @@ packages/contracts/src/         TypeScript interfaces (GameModule, GameContext)
 scripts/new-game.ps1            Scaffold script for new games
 docs/requirements.md            Full architecture, ADRs, and roadmap (entry point)
 docs/requirements/              Additional requirement documents (split from requirements.md when topics get large)
+docs/specs/engine-core-format.md   Engine contract for custom games (normative)
+docs/designer-guide.md          Plain-English guide for building games in the Workshop
 docs/stories/                   Active story files — backlog → refined → in-progress
 docs/stories/archive/           Completed stories (status: done) — moved here after merging
 docs/specs/                     Detailed specs for non-trivial stories (written by analyst)

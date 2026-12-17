@@ -131,7 +131,7 @@ export function SheetUseDialog({ pieceId, sheetName, onClose }: { pieceId?: stri
       <fieldset className="dz-su-modes">
         <legend className="dz-label">How should pieces get pictures?</legend>
         <label className="dz-check"><input type="radio" name="dz-su-mode" checked={mode === 'order'} onChange={() => pickMode('order')} /> By order: the first piece gets the first picture, and so on</label>
-        <label className="dz-check"><input type="radio" name="dz-su-mode" checked={mode === 'property'} disabled={id.kind !== 'product'} onChange={() => pickMode('property')} /> By a property, such as suit and rank{id.kind !== 'product' ? ' (needs a piece type made from properties)' : ''}</label>
+        <label className="dz-check"><input type="radio" name="dz-su-mode" checked={mode === 'property'} disabled={id.kind !== 'product'} onChange={() => pickMode('property')} /> By a value, such as suit and rank{id.kind !== 'product' ? ' (needs a piece type made from values)' : ''}</label>
         <label className="dz-check"><input type="radio" name="dz-su-mode" checked={mode === 'manual'} onChange={() => pickMode('manual')} /> Choose each one by hand</label>
       </fieldset>
 

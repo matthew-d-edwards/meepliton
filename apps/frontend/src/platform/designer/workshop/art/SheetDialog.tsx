@@ -73,7 +73,7 @@ export function SheetDialog({ asset, onClose }: { asset: AssetRef; onClose: () =
           <p className="dz-hint" role="status">
             {W && H ? `The image is ${W} \u00D7 ${H} pixels. ` : ''}That makes {total} picture{total === 1 ? '' : 's'}{cw && ch && cw > 0 && ch > 0 ? `, each about ${Math.round(cw)} \u00D7 ${Math.round(ch)} pixels` : ''}.
           </p>
-          {tooMany && <p className="dz-diag dz-diag-error" role="alert"><span aria-hidden="true">{'\u2716'} </span>Error: A sheet can hold at most 400 pictures.</p>}
+          {tooMany && <p className="dz-diag dz-diag-error" role="alert"><span aria-hidden="true">{'\u2716'} </span>Error: A sheet can hold at most 400 pictures. Use fewer columns or rows.</p>}
           {cutProblem && !tooMany && <p className="dz-diag dz-diag-warning" role="status"><span aria-hidden="true">{'\u25B2'} </span>Warning: {cutProblem}</p>}
         </div>
         <div className="dz-sheet-view">

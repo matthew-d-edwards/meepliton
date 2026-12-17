@@ -25,6 +25,15 @@ git commit -m "Add {Name} game module"
 gh pr create --title "Add {Name}" --base main --web
 ```
 
+## Building a game without code
+
+Anyone can build a board or card game in the Workshop, the no-code builder at **Game designer** in the site menu. Games are stored as data and run by a shared engine, so no code is written.
+
+- [Designer guide](docs/designer-guide.md): how to build, test and share a game.
+- [Engine contract](docs/specs/engine-core-format.md): the exact format the engine runs.
+- Check a game from the command line: `dotnet run --project tools/gamecheck -- <definition.json> [games] [seed]` plays random games and reports dead ends.
+- Regenerate the example art with `node tools/art/all.cjs` (see `tools/art/README.md`).
+
 ## Claude AI help
 
 Open Claude Code in this folder (`claude`) and use:
@@ -50,15 +59,19 @@ src/                        .NET solution
   Meepliton.AppHost/        Local dev orchestration (.NET Aspire)
   Meepliton.Api/            ASP.NET Core API + SignalR hub
   Meepliton.Contracts/      IGameModule, IGameHandler, shared types
+  Meepliton.Engine/         Data-driven game engine, rules language, 18 example games
   Meepliton.Tests/          xUnit tests
   games/
     Meepliton.Games.Skyline/ First game module
+    Meepliton.Games.Custom/  Hosts any game built in the Workshop
 
 apps/frontend/              React 18 + TypeScript + Vite
   src/platform/             Auth, lobby, room chrome
+  src/platform/designer/    Game designer, including the Workshop (workshop/)
   src/games/
     registry.ts             ← only file edited when adding a game
     skyline/                Skyline game UI
+    custom/                 Generic table that draws any Workshop game
 
 packages/
   contracts/                @meepliton/contracts (TypeScript types)
@@ -67,8 +80,14 @@ packages/
 scripts/
   new-game.ps1              Game scaffolder
 
+tools/
+  gamecheck/                Plays random games of a definition and reports dead ends
+  art/                      Generators for the example games' pictures
+
 docs/
   requirements.md           Full architecture and requirements
+  designer-guide.md         Guide for building games in the Workshop
+  specs/engine-core-format.md   Engine contract
 
 .claude/
   settings.json             Shared contributor permissions + hooks
