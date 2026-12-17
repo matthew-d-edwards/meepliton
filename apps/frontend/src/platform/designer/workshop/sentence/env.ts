@@ -58,8 +58,14 @@ export function knownProps(def: GameDefinition): Map<string, PropValue[]> {
 const isPlayerVar = (def: GameDefinition, name: string): boolean => def.vars.some(v => v.id === name && v.scope === 'player')
 const isPlayerZone = (def: GameDefinition, name: string): boolean => def.zones.some(z => z.id === name && z.scope === 'player')
 
+export const FIRST_PLAYER: Expr = call('first', ref('players'))
+export const RANDOM_PLAYER: Expr = call('at', ref('players'), call('random', 0, bin('-', call('count', ref('players')), 1)))
+const FIRST_KEY = keyOf(FIRST_PLAYER)
+const RANDOM_KEY = keyOf(RANDOM_PLAYER)
+
 /** Is this node a player? */
 export function playerish(n: unknown, env: Env): boolean {
+  if (keyOf(n) === FIRST_KEY || keyOf(n) === RANDOM_KEY) return true
   if (isRef(n)) return n.name === 'me' || n.name === 'current' || env.playerVars.includes(n.name) || env.events.includes(n.name) && (n.name === 'me' || n.name === 'player' || n.name === 'previous')
   if (isCall(n, 'next') || isCall(n, 'prev')) return n.args.length === 1 && playerish(n.args[0], env)
   return false
@@ -87,6 +93,8 @@ export function describe(n: Expr | Arg, env: Env): string | null {
   if (n === null) return 'nothing'
   if (typeof n === 'string') return null
   if (isLambda(n)) return null
+  if (keyOf(n) === FIRST_KEY) return 'the first player'
+  if (keyOf(n) === RANDOM_KEY) return 'a random player'
   if (isLit(n)) return `\u201C${n.value}\u201D`
   if (isRef(n)) {
     const nm = n.name
@@ -133,6 +141,7 @@ export function describe(n: Expr | Arg, env: Env): string | null {
     }
     if (n.fn === 'random' && n.args.length === 2) { const a = describe(n.args[0] as Expr, env); const b = describe(n.args[1] as Expr, env); return a && b ? `a random number from ${a} to ${b}` : null }
     if ((n.fn === 'min' || n.fn === 'max') && n.args.length === 2) { const a = describe(n.args[0] as Expr, env); const b = describe(n.args[1] as Expr, env); return a && b ? `the ${n.fn === 'min' ? 'smaller' : 'larger'} of ${a} and ${b}` : null }
+    if (n.fn === 'owner' && n.args.length === 1) { const d = describe(a0 as Expr, env); return d ? `the owner of ${d}` : null }
     if (n.fn === 'opponents' && n.args.length === 1 && playerish(a0, env)) return isRef(a0, 'me') ? 'the other players' : null
     return null
   }
@@ -172,7 +181,7 @@ function pieceChoices(env: Env): Choice[] {
 
 function playerChoices(env: Env): Choice[] {
   const out: Choice[] = []
-  for (const n of playerSelves(env)) { const d = describe(n, env); if (d) out.push({ node: n, label: d }) }
+  for (const n of [...playerSelves(env), FIRST_PLAYER, RANDOM_PLAYER]) { const d = describe(n, env); if (d) out.push({ node: n, label: d }) }
   for (const e of env.events) if (e === 'player' || e === 'previous') { if (!env.playerVars.includes(e)) out.push({ node: ref(e), label: describe(ref(e), env) ?? e }) }
   return out
 }

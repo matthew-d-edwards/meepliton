@@ -272,6 +272,8 @@ function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, nested: (ste
       case 'moveTop': return a.args.length === 3 && argD(0, a) && argD(1, a) && argD(2, a)
         ? <>Move the top <NumSlot label="How many pieces" node={arg(2)} env={env} ro={ro} onChange={n => setArg(2, n)} /> piece(s) of {P(0, 'place', 'Place to take from')} to {P(1, 'place', 'Place to move them to')}</> : null
       case 'moveAll': return a.args.length === 2 && argD(0, a) && argD(1, a) ? <>Move everything from {P(0, 'place', 'Place to take from')} to {P(1, 'place', 'Place to move to')}</> : null
+      case 'hide': return a.args.length === 1 && argD(0, a) ? <>Hide {P(0, 'piece', 'Piece to hide')} from everyone</> : null
+      case 'unhide': return a.args.length === 1 && argD(0, a) ? <>Show {P(0, 'piece', 'Piece to show')} to everyone again</> : null
       case 'shuffle': return a.args.length === 1 && argD(0, a) ? <>Shuffle {P(0, 'place', 'Place to shuffle')}</> : null
       case 'goto': {
         const t = a.args[0]
