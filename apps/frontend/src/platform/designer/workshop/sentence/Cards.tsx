@@ -230,3 +230,32 @@ export function ListCard({ value, onChange, emptyHint, ...p }: CardProps & { val
     </CardShell>
   )
 }
+
+/** An optional value shown in the game (text on a piece, a colour, a status line): empty, or a formula built with menus. */
+export function FormulaCard({ value, onChange, emptyHint, setLabel, starter, ...p }: CardProps & { value: Expr | undefined; onChange: (v: Expr | undefined) => void; emptyHint: string; setLabel: string; starter: Expr }) {
+  const [raw, setRaw] = useState(false)
+  const { src, edit } = useSource(value, 'expr', v => onChange(v as Expr | undefined), true)
+  const read = src.state === 'ready' ? (src.node as Expr) : null
+  return (
+    <CardShell path={p.path} label={p.label} hint={p.hint} raw={raw} setRaw={setRaw} canRaw={!p.ro}>
+      {raw ? <ExprSlot path={p.path} label={p.label} optional value={value} params={p.names} onChange={onChange} />
+        : src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading{'\u2026'}</p>
+        : src.state === 'locked' ? <Locked src={src} />
+        : read === '' || read === null
+          ? (
+            <div className="dz-resultcard">
+              <p className="dz-hint">{emptyHint}</p>
+              {!p.ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => edit(starter)}>{setLabel}</button>}
+            </div>
+          )
+          : isFormula(read, p.env, 'any')
+            ? (
+              <div className="dz-resultcard">
+                <FormulaSlot label={p.label} node={read} env={p.env} ro={p.ro} mode="any" onChange={n => edit(n)} />
+                {!p.ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => edit('')}>Clear this</button>}
+              </div>
+            )
+            : <div className="dz-locked"><p className="dz-hint"><Chip e={read} env={p.env} /></p><p className="dz-hint">This has no sentence yet. Use Edit as blocks or text to change it.</p></div>}
+    </CardShell>
+  )
+}

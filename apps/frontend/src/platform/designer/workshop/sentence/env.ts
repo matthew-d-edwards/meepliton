@@ -200,7 +200,7 @@ export function describe(n: Expr | Arg, env: Env): string | null {
     if (p) return p.numeric ? `the ${p.label.toLowerCase()} you chose` : `the ${p.label.toLowerCase()} you chose`
     if (nm === 'thing' && env.events.includes('thing')) return 'the thing that changed'
     if (env.playerVars.includes(nm)) return nm === 'player' ? 'the player' : nm === 'previous' ? 'the player whose turn just ended' : 'that player'
-    if (env.pieceVars.includes(nm)) return nm === 'piece' ? 'the piece that moved' : 'that piece'
+    if (env.pieceVars.includes(nm)) return nm === 'piece' ? 'the piece that moved' : nm === 'card' ? 'the piece being drawn' : nm === 'link' ? 'the link being drawn' : 'that piece'
     if (env.placeVars?.includes(nm)) return 'that space'
     if (env.inputVars?.includes(nm)) return `the given ${nm}`
     if (env.remembered?.some(r => r.name === nm)) return `${nm} (remembered)`

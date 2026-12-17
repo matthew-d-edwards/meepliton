@@ -14,7 +14,7 @@ import './formula.css'
 
 export type FKind =
   | 'num' | 'lit' | 'bool' | 'nothing' | 'leaf' | 'arith' | 'min' | 'max' | 'minOf' | 'maxOf' | 'sumOf' | 'count' | 'countWhere' | 'sum'
-  | 'prop' | 'call' | 'cond' | 'test' | 'text' | 'first' | 'last' | 'top' | 'at' | 'indexOf' | 'chip'
+  | 'prop' | 'call' | 'cond' | 'test' | 'text' | 'first' | 'last' | 'top' | 'at' | 'indexOf' | 'unary' | 'pathCost' | 'chip'
 
 export type FMode = 'number' | 'any'
 type Elem = 'player' | 'place' | 'piece' | 'unknown'
@@ -24,6 +24,8 @@ const ARITH_OPS = [
 ]
 const COMPARE_OPS = ['==', '!=', '<', '<=', '>', '>=', '&&', '||']
 const MAX_DEPTH = 4
+/** Built-in lookups with one input: the words that read before it. */
+const UNARY: Record<string, string> = { seatColor: 'the seat colour of', holderPlayer: 'the player holding', abs: 'the size, without its sign, of' }
 
 const isNodeExpr = (n: unknown): n is Exclude<Expr, string | number | boolean | null> => typeof n === 'object' && n !== null && 'op' in (n as object)
 const ex = (a: Arg | undefined): Expr => a as Expr
@@ -119,6 +121,9 @@ export function classify(n: Expr | Arg | undefined, env: Env, mode: FMode = 'any
       case 'first': case 'last': case 'top': return a.length === 1 && !lam(0) ? n.fn : 'chip'
       case 'at': return a.length === 2 && !lam(0) && !lam(1) ? 'at' : 'chip'
       case 'indexOf': return a.length === 2 && !lam(0) && !lam(1) ? 'indexOf' : 'chip'
+      case 'str': return readMessage(n) ? 'text' : 'chip'
+      case 'seatColor': case 'holderPlayer': case 'abs': return a.length === 1 && !lam(0) ? 'unary' : 'chip'
+      case 'pathCost': return a.length === 3 && !lam(0) && !lam(1) && lam(2) ? 'pathCost' : 'chip'
       case 'any': case 'all': case 'isEmpty': case 'contains': case 'containsText': case 'startsWith': case 'endsWith': case 'has': return mode === 'any' ? 'test' : 'chip'
       default: return 'chip'
     }
@@ -169,6 +174,8 @@ function kindDefs(env: Env): KindDef[] {
     { id: 'top', label: 'the top piece of', group: 'One from a list', anyOnly: true, compound: true, make: () => call('top', L) },
     { id: 'at', label: 'the item at position', group: 'One from a list', anyOnly: true, compound: true, make: () => call('at', L, 0) },
     { id: 'indexOf', label: 'the position of', group: 'One from a list', compound: true, make: () => call('indexOf', L, defThing()) },
+    ...Object.entries(UNARY).map(([fn, label]) => ({ id: `un:${fn}`, label, group: 'Look something up', anyOnly: true, compound: true, make: (_e: Env, cur: Expr) => call(fn, fn === 'abs' ? aNumber(cur, env) : defThing()) })),
+    { id: 'pathCost', label: 'the cheapest route cost from', group: 'Look something up', anyOnly: true, compound: true, make: () => { const nm = freshName(env, 'l'); return call('pathCost', defThing(), defThing(), lambda(nm, 1)) } },
     { id: 'cond', label: 'if', group: 'Choose between two answers', compound: true, make: (_e, cur) => ({ op: 'cond', if: defaultCondition(env), then: aNumber(cur, env), else: 0 }) },
     { id: 'test', label: 'a yes-or-no test', group: 'A number or a word', anyOnly: true, compound: true, make: () => defaultCondition(env) },
     ...fns.map(f => ({ id: `call:${f.id}`, label: `the result of ${f.id}`, group: 'My calculations', compound: true, make: () => call(f.id, ...f.params.map(() => 0 as Expr)) })),
@@ -177,7 +184,7 @@ function kindDefs(env: Env): KindDef[] {
 
 const KIND_OF_OPTION: Partial<Record<FKind, string>> = {
   num: 'num', lit: 'lit', bool: 'bool', nothing: 'nothing', text: 'text', min: 'min', max: 'max', minOf: 'minOf', maxOf: 'maxOf', sumOf: 'sumOf', count: 'count', countWhere: 'count',
-  sum: 'sum', prop: 'prop', first: 'first', last: 'last', top: 'top', at: 'at', indexOf: 'indexOf', cond: 'cond', test: 'test',
+  sum: 'sum', pathCost: 'pathCost', prop: 'prop', first: 'first', last: 'last', top: 'top', at: 'at', indexOf: 'indexOf', cond: 'cond', test: 'test',
 }
 
 // ── The slot ─────────────────────────────────────────────────────────────────
@@ -218,6 +225,7 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
 
   const value = kind === 'leaf' ? (leafIdx >= 0 ? `l:${leafIdx}` : 'l:cur')
     : kind === 'call' && isCall(node) ? `call:${node.fn}`
+      : kind === 'unary' && isCall(node) ? `un:${node.fn}`
       : kind === 'chip' ? 'chip' : KIND_OF_OPTION[kind] ?? 'chip'
   const groups = Array.from(new Set(defs.map(d => d.group)))
   const open = depth < MAX_DEPTH
@@ -313,6 +321,20 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
     )
   }
 
+  if (kind === 'unary') {
+    return <span className="dz-fbox">{kindSelect}{sub('input', ex(c.args[0]), v => setArg(0, v), 'any')}</span>
+  }
+  if (kind === 'pathCost') {
+    const lam = c.args[2] as Lambda
+    const e2 = bindElem(env, lam.param, 'piece')
+    return (
+      <span className="dz-fbox dz-fstack">
+        <span className="dz-frow">{kindSelect}{sub('from', ex(c.args[0]), v => setArg(0, v), 'any')}<span className="dz-fword">to</span>{sub('to', ex(c.args[1]), v => setArg(1, v), 'any')}</span>
+        <span className="dz-frow"><span className="dz-fword">where each step along a link <strong>{lam.param}</strong> costs</span>
+          <FormulaSlot label={`${label}: cost of a step`} node={lam.body} env={e2} ro={ro} depth={depth + 1} onChange={v => setArg(2, lambda(lam.param, v))} /></span>
+      </span>
+    )
+  }
   if (kind === 'call') {
     const uc = userCall(c, env)
     if (!uc) return <span className="dz-fbox">{kindSelect}</span>
@@ -391,7 +413,7 @@ export function CondInline({ node, env, onChange, ro, label }: { node: Expr; env
 
 // ── Lists ────────────────────────────────────────────────────────────────────
 
-type LKind = 'choice' | 'spaces' | 'filter' | 'map' | 'call' | 'without' | 'reverse' | 'take' | 'drop' | 'range' | 'chip'
+type LKind = 'choice' | 'literal' | 'spaces' | 'filter' | 'map' | 'call' | 'without' | 'reverse' | 'take' | 'drop' | 'range' | 'chip'
 
 function classifyList(n: Expr | Arg | undefined, env: Env): LKind {
   if (n === undefined || isLambda(n)) return 'chip'
@@ -399,6 +421,7 @@ function classifyList(n: Expr | Arg | undefined, env: Env): LKind {
   if (listChoices(env).some(c => keyOf(c.node) === k)) return 'choice'
   if (isRef(n)) return 'choice'
   if (isGet(n) && isRef(n.target)) return 'choice'
+  if (isNodeExpr(n) && n.op === 'list') return 'literal'
   if (!isCall(n)) return 'chip'
   if (userCall(n, env)) return 'call'
   const a = n.args
@@ -445,6 +468,7 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0 }: { label:
       else if (v === 'k:reverse') onChange(call('reverse', node))
       else if (v === 'k:without') onChange(call('without', node, ref('me')))
       else if (v === 'k:range') onChange(call('range', 1, 3))
+      else if (v === 'k:literal') onChange({ op: 'list', items: [1, 2] })
     }}>
       {kind === 'chip' && <option value="chip">{wordsOf(node, env).slice(0, 80)} (kept as it is)</option>}
       {kind === 'choice' && idx < 0 && <option value="l:cur">{wordsOf(node, env)}</option>}
@@ -463,12 +487,29 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0 }: { label:
           <option value="k:without">without one thing</option>
         </optgroup>
       )}
-      <optgroup label="Made up"><option value="k:range">the numbers from one to another</option></optgroup>
+      <optgroup label="Made up"><option value="k:range">the numbers from one to another</option><option value="k:literal">a list I write out</option></optgroup>
     </select>
   )
   const inner = (n: Arg | undefined): Expr => ex(n)
   const sub = (name: string, n: Expr, put: (v: Expr) => void, e2: Env = env): ReactNode => <ListSlot label={`${label}: ${name}`} node={n} env={e2} ro={ro} depth={depth + 1} onChange={put} />
 
+  if (kind === 'literal' && isNodeExpr(node) && node.op === 'list') {
+    const items = node.items
+    const setItems = (next: Expr[]): void => onChange({ ...node, items: next })
+    return (
+      <span className="dz-fbox dz-fstack">
+        <span className="dz-frow">{select}<span className="dz-fword">{items.length === 0 ? 'with nothing in it' : 'with, in order:'}</span></span>
+        {items.map((it, i) => (
+          <span key={i} className="dz-frow">
+            <span className="dz-fword">{i + 1}.</span>
+            <FormulaSlot label={`${label}: item ${i + 1}`} node={it} env={env} ro={ro} mode="any" depth={depth + 1} onChange={v => setItems(items.map((x, j) => (j === i ? v : x)))} />
+            {!ro && <button type="button" className="dz-x dz-tap" aria-label={`Remove item ${i + 1}`} onClick={() => setItems(items.filter((_, j) => j !== i))}><span aria-hidden="true">{'\u2715'}</span></button>}
+          </span>
+        ))}
+        {!ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => setItems([...items, 0])}>Add an item</button>}
+      </span>
+    )
+  }
   if (!isCall(node) || kind === 'choice' || kind === 'chip') {
     return <span className="dz-fbox">{select}{kind === 'chip' && <Chip e={node} env={env} />}</span>
   }
