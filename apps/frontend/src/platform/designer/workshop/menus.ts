@@ -1,6 +1,7 @@
 // What each thing's action menu offers. Entries are phrased as what the designer wants to do.
 import type { GameDefinition } from '../../../engine/types'
 import * as C from './commands'
+import * as K from './comfort'
 import { GAME, Thing, indexOfThing, nameOf, sectionOf, splitSpace } from './model'
 
 export type MenuGroup = 'add' | 'change' | 'organise' | 'remove'
@@ -165,6 +166,10 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
         E('time', 'Give it a time limit', 'add', { run: d => C.setStage(d, id, { timeLimit: '60', onTimeout: '' }, `${id} now has a 60 second limit. Change it if you like.`, 'timeLimit') }),
         E('enter', 'When this stage starts...', 'add', { run: d => C.setStage(d, id, { onEnter: st?.onEnter ?? '' }, `Say what happens when ${id} starts.`, 'onEnter') }),
         E('exit', 'When this stage ends...', 'add', { run: d => C.setStage(d, id, { onExit: st?.onExit ?? '' }, `Say what happens when ${id} ends.`, 'onExit') }),
+        E('endHere', 'How a turn ends here...', 'add', {
+          disabled: st?.mode === 'simultaneous' ? 'Everyone chooses at once here, so there is no turn to end.' : undefined,
+          children: K.END_OPTIONS.map(o => E(`end-${o.value}`, o.label, 'add', { description: o.hint, run: d => K.setEndModeStage(d, id, o.value) })),
+        }),
         E('next', 'Go to the next stage when...', 'add', { disabled: def.phases.length < 2 ? 'Needs a second stage first.' : undefined, run: d => C.goToNextStageWhen(d, id) }),
         E('after', 'Add a stage after this', 'add', { run: d => C.addStage(d, i + 1) }),
         E('before', 'Add a stage before this', 'add', { run: d => C.addStage(d, i) }),
@@ -190,6 +195,13 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
             E('num', 'A number', 'add', { run: d => C.addAskToAction(d, id, 'number') }),
             E('word', 'A word', 'add', { run: d => C.addAskToAction(d, id, 'text') }),
           ],
+        }),
+        E('sure', def.actions.find(a => a.id === id)?.confirm ? 'Stop asking \u201Care you sure?\u201D first' : 'Ask \u201Care you sure?\u201D first', 'add', {
+          description: 'The player answers Yes or No before this happens.',
+          run: d => K.setActionConfirm(d, id, !d.actions.find(a => a.id === id)?.confirm),
+        }),
+        E('noUndo', def.actions.find(a => a.id === id)?.undo === false ? 'Let players take this back' : 'Never let players take this back', 'add', {
+          run: d => K.setActionUndoable(d, id, d.actions.find(a => a.id === id)?.undo === false),
         }),
         E('onlyIf', 'Only allow this if...', 'add', { run: d => C.addRequire(d, id) }),
         E('after', 'When this is done...', 'add', { run: d => C.whenActionDone(d, id) }),
@@ -222,6 +234,15 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
           E('first-seat', 'The first player (seat 1)', 'change', { run: d => C.whoGoesFirst(d, 'first') }),
           E('first-random', 'A random player', 'change', { run: d => C.whoGoesFirst(d, 'random') }),
         ],
+      }),
+      E('comfortUndo', 'Players can take moves back...', 'change', {
+        children: K.UNDO_OPTIONS.map(o => E(`undo-${o.value}`, `${o.label}${K.undoOf(def) === o.value ? ' (now)' : ''}`, 'change', { description: o.hint, run: d => K.setUndo(d, o.value) })),
+      }),
+      E('comfortEnd', 'How a turn ends...', 'change', {
+        children: K.END_OPTIONS.map(o => E(`end-${o.value}`, `${o.label}${K.gameEndMode(def) === o.value ? ' (now)' : ''}`, 'change', { description: o.hint, run: d => K.setEndModeAll(d, o.value) })),
+      }),
+      E('comfortAsk', 'Ask \u201Care you sure?\u201D before...', 'change', {
+        children: K.CONFIRM_OPTIONS.map(o => E(`ask-${o.value}`, `${o.label}${K.confirmOf(def) === o.value ? ' (now)' : ''}`, 'change', { description: o.hint, run: d => K.setConfirmMeta(d, o.value) })),
       }),
       E('players', 'How many players?', 'change', { run: d => ({ def: d, select: GAME, focus: 'meta.minPlayers', message: 'Set the fewest and most players.' }) }),
       E('teams', def.meta.teams === 'seatParity' ? 'Remove teams' : 'Add teams', 'change', { run: d => ({ def: { ...d, meta: { ...d.meta, teams: d.meta.teams === 'seatParity' ? 'none' : 'seatParity' } }, select: GAME, message: d.meta.teams === 'seatParity' ? 'Teams removed.' : 'Players are now in two teams by seat.' }) }),

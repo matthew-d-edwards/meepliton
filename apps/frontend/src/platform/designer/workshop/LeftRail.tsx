@@ -1,6 +1,8 @@
 import { KeyboardEvent, useMemo, useRef, useState } from 'react'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import * as C from './commands'
+import * as K from './comfort'
+import type { GameDefinition } from '../../../engine/types'
 import type { DragData, DropData, PresetKind } from './dnd'
 import { menuTriggerProps, useWorkshop } from './ctx'
 import type { ArtRequest } from './ctx'
@@ -79,6 +81,16 @@ export function AddPalette() {
         <li className="dz-palette-item"><button type="button" className="dz-palette-btn" disabled={ws.readOnly} onClick={() => add(d => C.addCalc(d), 'Add a calculation')}><KindIcon kind="calc" /><span className="dz-palette-text"><span className="dz-palette-name">A calculation</span><span className="dz-palette-desc">A named number worked out from other things.</span></span></button></li>
         <li className="dz-palette-item"><button type="button" className="dz-palette-btn" disabled={ws.readOnly} onClick={() => add(d => C.addRoutine(d), 'Add a routine')}><KindIcon kind="routine" /><span className="dz-palette-text"><span className="dz-palette-name">A routine</span><span className="dz-palette-desc">Steps you can run from several places.</span></span></button></li>
         <li className="dz-palette-item"><button type="button" className="dz-palette-btn" disabled={ws.readOnly} onClick={() => add(d => C.asSoonAs(d), 'Add an always-checked rule')}><KindIcon kind="rule" /><span className="dz-palette-text"><span className="dz-palette-name">An always-checked rule</span><span className="dz-palette-desc">Checked all the time, such as when the game ends.</span></span></button></li>
+      </ul>
+      <h3 className="dz-rail-group">Turn comfort</h3>
+      <ul className="dz-palette-list">
+        {([
+          ['Let players take moves back', 'One step, or the whole turn.', (d: GameDefinition) => K.setUndo(d, 'turn')],
+          ['Players press End turn', 'A turn ends when the player says so.', (d: GameDefinition) => K.setEndModeAll(d, 'manual')],
+          ['Ask \u201Care you sure?\u201D at the end of a turn', 'Before a move that ends the turn or the game.', (d: GameDefinition) => K.setConfirmMeta(d, 'last')],
+        ] as [string, string, C.Cmd][]).map(([name, desc, cmd]) => (
+          <li key={name} className="dz-palette-item"><button type="button" className="dz-palette-btn" disabled={ws.readOnly} onClick={() => add(cmd, name)}><KindIcon kind="game" /><span className="dz-palette-text"><span className="dz-palette-name">{name}</span><span className="dz-palette-desc">{desc}</span></span></button></li>
+        ))}
       </ul>
       <h3 className="dz-rail-group">Art</h3>
       <ul className="dz-palette-list">

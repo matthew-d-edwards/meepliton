@@ -9,6 +9,7 @@ import { DesignerContext, fieldId } from '../context'
 import type { FocusRequest } from '../context'
 import { mergeForNames } from '../expansion'
 import { allOptions, defaultValues } from '../options'
+import { ComfortFold, ComfortSettings } from './ComfortCard'
 import { ProblemsList } from '../ProblemsPanel'
 import { TableSetupDialog, needsSetup } from '../TableSetup'
 import { useMediaQuery, Dialog } from '../ui'
@@ -26,6 +27,7 @@ import '../designer.css'
 import './workshop.css'
 import { ActionMenu } from './ActionMenu'
 import * as C from './commands'
+import * as K from './comfort'
 import { CommandPalette, PaletteCommand } from './CommandPalette'
 import { WorkshopContext, WorkshopCtx } from './ctx'
 import type { ArtRequest } from './ctx'
@@ -737,6 +739,9 @@ export default function WorkshopPage() {
     { id: 'art-mat', label: 'Give a place a picture (a mat)', run: () => setArtReq({ kind: 'mat', placeId: selected.kind === 'place' ? selected.id : undefined }) },
     { id: 'art-icons', label: 'Icons for values and words', run: () => setArtReq({ kind: 'icons', valueId: selected.kind === 'value' ? selected.id : undefined }) },
     { id: 'art-look', label: 'Table background and colours', run: () => setArtReq({ kind: 'look' }) },
+    { id: 'comfort', label: 'Turn comfort: taking moves back, ending a turn, are you sure?', run: () => { setOpenFold('comfort'); select(GAME, 'meta.undo') } },
+    { id: 'comfort-undo', label: 'Let players take moves back (the whole turn)', run: () => commit('Players can take moves back', d => K.setUndo(d, 'turn')) },
+    { id: 'comfort-end', label: 'Players press End turn to finish their turn', run: () => commit('Players press End turn', d => K.setEndModeAll(d, 'manual')) },
     { id: 'arrange', label: 'Arrange the table', run: () => { setTryIt(false); setArranging(true) } },
     { id: 'recipe', label: 'Add a ready-made pattern (recipe)', run: () => setRecipes({ initial: null }) },
     { id: 'undo', label: 'Undo', hint: 'Ctrl+Z', run: undo },
@@ -757,6 +762,7 @@ export default function WorkshopPage() {
         <OptionsTab def={definition} update={update} expansions={editor.expansions} canMakeExpansion={canMakeExpansion}
           makingExpansion={makingExpansion} onMakeExpansion={() => void makeExpansion()} expansionError={expansionError} />
       </Fold>
+      <ComfortFold key={`c${openFold}`} defaultOpen={openFold === 'comfort'}><ComfortSettings def={definition} update={update} /></ComfortFold>
       <Fold key={`l${openFold}`} title="Look and art" defaultOpen={openFold === 'look'}><LookTab def={definition} update={update} /></Fold>
       <Fold key={`s${openFold}`} title="Setup and scoring" defaultOpen={openFold === 'setup'}>
         <ScriptCard path="setup" label="When the game starts" optional env={baseEnv(definition)} ro={readOnly} value={definition.setup} onChange={v => update(d => ({ ...d, setup: v }))} hint="Runs once at the start: shuffle, deal, set starting values." />

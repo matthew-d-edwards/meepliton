@@ -6,6 +6,7 @@ import { RuleFields } from '../slots/RuleFields'
 import { ActionFields, FunctionFields, ProcedureFields, StageFields } from '../tabs/RulesTab'
 import { MAX_PARAMS, ParamEditor, paramsOf, withParams } from '../tabs/ParamEditor'
 import { uniqueId } from '../fields'
+import { ActionComfort, StageComfort } from './ComfortCard'
 import { baseEnv } from './sentence/env'
 import { CondCard, ScriptCard } from './sentence/Cards'
 import { envForAction, envForRule } from './sentence/env'
@@ -97,6 +98,7 @@ export function ActionSentenceView({ def, index: i, update, readOnly }: { def: G
       ))}
       {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => upd({ ...a, require: [...reqs, { when: '', message: 'You cannot do that now.' }] })}>Add a condition for when it is allowed</button>}
       <ScriptCard path={`${p}.effect`} label="What happens" env={env} ro={readOnly} value={a.effect} onChange={v => upd({ ...a, effect: v ?? [] })} />
+      <ActionComfort def={def} action={a} index={i} update={update} readOnly={readOnly} params={env.params.map(x => x.name)} />
       <Advanced><ActionFields def={def} index={i} update={update} /></Advanced>
     </>
   )
@@ -139,6 +141,7 @@ export function StageSentenceView({ def, index: i, update, readOnly }: { def: Ga
       <ScriptCard path={`${p}.onEnter`} label="When the stage starts" optional env={env} ro={readOnly} value={ph.onEnter} onChange={v => upd({ ...ph, onEnter: v })} />
       <ScriptCard path={`${p}.onExit`} label="When the stage ends" optional env={env} ro={readOnly} value={ph.onExit} onChange={v => upd({ ...ph, onExit: v })} />
       {ph.mode === 'simultaneous' && <ScriptCard path={`${p}.afterAll`} label="After everyone has chosen" optional hint="Runs once all the secret choices have been revealed and carried out." env={env} ro={readOnly} value={ph.afterAll} onChange={v => upd({ ...ph, afterAll: v })} />}
+      <StageComfort def={def} index={i} update={update} readOnly={readOnly} />
       <Advanced title="Name, who acts, actions, clock and the rest" open><StageFields def={def} index={i} update={update} /></Advanced>
     </>
   )
