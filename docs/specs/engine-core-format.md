@@ -1003,3 +1003,86 @@ Beyond the families in 11.6 (all original designs unless marked traditional):
 | `night-market` | Simultaneous hidden picks, passing hands, set scoring |
 | `tidepools` | Hex generator, `spread` for connected groups |
 | `ridge-lines`, `brownout`, `hedgerows` | See 11.6; `brownout` also uses a sealed simultaneous bid and `enter` / `leave` |
+
+## 14. Pressure tests at the extremes (additions to sections 12 and 13)
+
+Two very different kinds of game were used to check that the model is not secretly
+"cards on a table plus a board":
+
+- **A symbol-spotting race** — no turns at all; every card shows many symbols; whoever first
+  names the symbol two cards share wins the card.
+- **A heavy company-building game** — each player privately builds a structure out of their
+  own pieces (who works under whom), everyone reveals together, the structure decides what
+  each player may do this round, pieces are trained into other pieces, supplies run out,
+  and "first to achieve X" grants a permanent change to that player's rules.
+
+What already covers them: a race is a `turns` phase with `active: "all"` (the first accepted
+action changes the state; later ones are re-checked and rejected); private planning then a
+joint reveal is owner-visible places plus a "ready" flag and a standing rule; permanent rule
+changes are player variables read by `require`s, derived variables and functions; the long
+fixed round sequence is ordinary phases.
+
+What was missing, and is added here:
+
+### 14.1 A piece can hold pieces
+
+Any piece is also a place. `on(piece)` is the place "on this piece"; it works everywhere a
+zone or space does (`move(x, on(boss))`, `count(on(tile))`, `top`, `moveAll`, `shuffle`).
+`holder(piece)` is the piece it sits on (or `null`); `spaceOf`/place lookups keep returning
+the immediate place. Moving a piece carries everything on it. A piece may not be moved onto
+itself or onto something it carries (rule error). Nesting is at most 8 deep. Visibility of
+pieces on a piece follows the place the outermost piece is in, unless `reveal`/`hide` says
+otherwise. This one idea gives reporting structures, attachments, stacks that move
+together, containers, tokens on tiles and tiles on tiles.
+
+Place key in state and projection: `on@<pieceId>`. In `CustomView`, a `CardView` gains
+`on: CardView[]` (omitted when empty; hidden pieces appear face-down as elsewhere).
+
+### 14.2 Pieces can be made and removed during play
+
+- `create("typeId", place)` / `create("typeId", place, n)` — makes new pieces of a declared
+  piece type (ids `typeId#<counter>`, deterministic). Returns nothing; read them with
+  `top`/`cards` as usual. Limit: 2,000 pieces alive per game (rule error beyond it).
+- `destroy(piece)` — removes a piece (and everything on it) from the game. Fires no `moved`.
+- `create` fires `moved` with `from = null`.
+
+Unlimited supplies, generated tokens and markers no longer need a pre-counted pile.
+Limited supplies stay what they were: a zone with a fixed number of pieces in it.
+
+### 14.3 Sets
+
+`intersect(a, b)`, `union(a, b)` (both keep first-seen order, no duplicates) and
+`countWhere(list, x => …)` join the list functions; `distinct` and `without` exist. Piece
+properties may be lists (`"symbols": ["sun","key","leaf"]`), so "the one symbol these two
+cards share" is `first(intersect(a.symbols, b.symbols))`.
+
+### 14.4 A piece face can be made of parts
+
+A piece look may carry `parts`: an expression giving a list of values, plus optional
+`partImage` / `partLabel` lambdas:
+
+```jsonc
+"view": { "card": { "parts": "card.symbols", "partImage": "s => s", "partLabel": "s => s" } }
+```
+
+The projection adds `parts: { value, label, image }[]` to the `CardView` (only when the
+viewer can see the face). The renderer lays parts out itself (no coordinates to author).
+When the viewer has a legal action with a parameter whose candidates include a part's
+value, the part is a tap target for that value — so "tap the matching symbol" needs no
+extra design work, and a keyboard/screen-reader user gets the same choices as a list.
+
+### 14.5 Races are fair and stale taps are harmless
+
+In a `turns` phase with several active players the server applies actions strictly in
+arrival order, one at a time. An action that lost the race fails its `require` and is
+rejected with the action's own message; nothing else happens to that player unless the
+game's rules say so (a designer who wants a penalty for wrong guesses writes an action
+whose `require` is loose and whose `effect` checks and penalises). No clock is involved;
+timed rounds remain a later milestone (13.6).
+
+### 14.6 Example games (original designs)
+
+| Id | What it proves |
+|---|---|
+| `magpie` | Race with no turns, many-symbol faces, tap-a-part choices, sets |
+| `lemonade-row` | Private structure of pieces on pieces, joint reveal, structure-driven permissions, training (swap a piece for another from a limited supply), first-to-achieve bonuses, `create`/`destroy` for demand markers |
