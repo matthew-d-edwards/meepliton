@@ -1,61 +1,117 @@
-import { ReactNode, useId, useState } from 'react'
+import { ReactNode, useState } from 'react'
 import type { GameDefinition } from '../../../engine/types'
 import { DiagnosticList } from '../ui'
-import { BoardFields, PieceTypeFields, ZoneFields } from '../tabs/PiecesTab'
-import { ActionSentenceView, CalcSentenceView, RoutineSentenceView, RuleSentenceView, StageSentenceView, ValueSentenceView } from './RuleCards'
-import { menuTriggerProps, useWorkshop } from './ctx'
-import { KIND_WORD, Thing, indexOfThing, nameOf, splitSpace, thingKey, usesOf } from './model'
+import { fieldId } from '../context'
+import { PieceTypeFields } from '../tabs/PiecesTab'
+import { ActionSentenceView, CalcSentenceView, RoutineSentenceView, RuleSentenceView, StageSentenceView } from './RuleCards'
+import { useWorkshop } from './ctx'
+import * as C from './commands'
+import { KIND_WORD, Thing, indexOfThing, nameOf, pathOfThing, sectionOf, splitSpace, thingKey, usesOf } from './model'
 import { Icon, KindIcon } from './icons'
 import { PowersEditor } from './PowerCards'
 import { PromptSentenceView } from './PromptCards'
-import { SubjectTabs } from './blocks/CanDo'
+import { CanDo } from './blocks/CanDo'
 import { PieceSheet } from './sheet/PieceSheet'
 import { readSheet } from './sheet/sheetModel'
+import { BoardTabs, SpaceTabs } from './drawer/BoardTabs'
+import { DrawerTab, DrawerTabs } from './drawer/DrawerTabs'
+import { LookTab } from './drawer/LookTab'
+import { PieceExtras } from './drawer/PieceExtras'
+import { PlaceDetails } from './drawer/PlaceDetails'
+import { ValueDetails } from './drawer/ValueDetails'
+import { Fold } from './drawer/Fold'
+import { Glyph } from './drawer/Glyph'
+
+export { Fold }
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
 
-export function Fold({ title, count, defaultOpen = true, children }: { title: string; count?: number; defaultOpen?: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState(defaultOpen)
-  const id = useId()
+/** Every place that mentions this thing, in one fold. */
+function UsedIn({ thing }: { thing: Thing }) {
+  const ws = useWorkshop()
+  const uses = usesOf(ws.def, thing)
   return (
-    <section className="dz-fold">
-      <h3 className="dz-fold-title">
-        <button type="button" className="dz-fold-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(o => !o)}>
-          <span aria-hidden="true">{open ? '\u25BE' : '\u25B8'}</span> {title}{count !== undefined ? ` (${count})` : ''}
-        </button>
-      </h3>
-      {open && <div id={id} className="dz-fold-body">{children}</div>}
-    </section>
+    <Fold title="Used in" count={uses.length} defaultOpen={false}>
+      {uses.length === 0 ? <p className="dz-hint">None</p> : (
+        <ul className="dz-uselist">
+          {uses.slice(0, 40).map((u, i) => (
+            <li key={`${u.path}${i}`}>
+              <button type="button" className="dz-use" onClick={() => ws.select(u.thing, u.path)}>
+                <KindIcon kind={u.thing.kind} /><span className="dz-use-name">{nameOf(ws.def, u.thing)}</span>
+                <code className="dz-use-snippet">{u.snippet}</code>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Fold>
   )
 }
 
-function UsedBy({ thing }: { thing: Thing }) {
+/** The name is a field: typing in it renames the thing, and every rule that mentions it follows. */
+function NameField({ t, update }: { t: Thing; update: Update }) {
   const ws = useWorkshop()
-  const uses = usesOf(ws.def, thing)
-  const rules = uses.filter(u => u.thing.kind === 'rule' || u.thing.kind === 'action')
-  const others = uses.filter(u => !(u.thing.kind === 'rule' || u.thing.kind === 'action'))
-  const list = (items: typeof uses): ReactNode => (
-    <ul className="dz-uselist">
-      {items.slice(0, 40).map((u, i) => (
-        <li key={`${u.path}${i}`}>
-          <button type="button" className="dz-use" onClick={() => ws.select(u.thing, u.path)}>
-            <KindIcon kind={u.thing.kind} /><span className="dz-use-name">{nameOf(ws.def, u.thing)}</span>
-            <code className="dz-use-snippet">{u.snippet}</code>
-          </button>
-        </li>
-      ))}
-    </ul>
+  const sec = sectionOf(t.kind)
+  const path = pathOfThing(ws.def, t)
+  if (!sec || t.kind === 'space' || !path) return <h2 className="dz-inspector-name" tabIndex={-1} id="dz-inspector-name">{nameOf(ws.def, t)}</h2>
+  const i = indexOfThing(ws.def, t)
+  const bad = !/^[A-Za-z][A-Za-z0-9_]*$/.test(t.id)
+  return (
+    <input id={fieldId(`${path}.id`)} className="dz-dr-namefield" type="text" value={t.id} readOnly={ws.readOnly} spellCheck={false} autoComplete="off"
+      aria-label={`Name of this ${KIND_WORD[t.kind]}`} aria-invalid={bad || undefined}
+      onChange={e => update(d => ({ ...d, [sec.root]: (d[sec.root] as unknown as { id: string }[]).map((x, j) => (j === i ? { ...x, id: e.target.value } : x)) }))} />
   )
+}
+
+function Footer({ t }: { t: Thing }) {
+  const ws = useWorkshop()
+  if (t.kind === 'game' || t.kind === 'space') return null
   return (
     <>
-      <Fold title="Rules" count={rules.length} defaultOpen={rules.length > 0}>
-        {rules.length === 0 ? <p className="dz-hint">None</p> : list(rules)}
-      </Fold>
-      <Fold title="Used by" count={others.length} defaultOpen={false}>
-        {others.length === 0 ? <p className="dz-hint">None</p> : list(others)}
-      </Fold>
+      <UsedIn thing={t} />
+      {!ws.readOnly && (
+        <div className="dz-dr-foot">
+          <button type="button" className="dz-quiet" title="Copy (Ctrl+D)" onClick={() => ws.commit('Duplicate', d => C.duplicateThing(d, t))}><Glyph name="copy" /> Copy</button>
+          <span className="dz-dr-foot-spacer" />
+          <button type="button" className="dz-quiet dz-dr-danger" title="Delete (Delete key)" onClick={() => { ws.requestDelete(t); window.setTimeout(() => document.querySelector<HTMLElement>('.dz-drawer .dz-dr-namefield, .dz-drawer .dz-drawer-close')?.focus(), 80) }}><Glyph name="trash" /> Delete</button>
+        </div>
+      )}
     </>
   )
+}
+
+function PieceTabs({ i, id, update }: { i: number; id: string; update: Update }) {
+  const ws = useWorkshop()
+  const { def } = ws
+  const [adv, setAdv] = useState<boolean | undefined>(undefined)
+  const tabs: DrawerTab[] = [
+    {
+      id: 'sheet', label: 'Sheet', body: (
+        <>
+          <PieceSheet def={def} index={i} update={update} readOnly={ws.readOnly} />
+          <PowersEditor def={def} index={i} update={update} readOnly={ws.readOnly} />
+          <PieceExtras def={def} index={i} openValues={() => setAdv(true)} />
+          <Fold key={id} title="Advanced" defaultOpen={readSheet(def.components[i]) === null} open={adv} onToggle={setAdv}><PieceTypeFields def={def} index={i} update={update} /></Fold>
+        </>
+      ),
+    },
+    { id: 'cando', label: 'Can do', body: <CanDo subject={{ kind: 'piece', id }} /> },
+    { id: 'look', label: 'Look', body: <LookTab tiles={[
+      { label: 'Face', title: 'How it looks: plain, a picture with its name, or a full picture', req: { kind: 'faces', pieceId: id } },
+      { label: 'Sheet', title: 'A different picture from one sheet for each piece', req: { kind: 'sheetUse', pieceId: id } },
+    ]} /> },
+  ]
+  return <DrawerTabs kind="piece" label={`${id}: tabs`} tabs={tabs} />
+}
+
+function PlaceTabs({ i, id, update }: { i: number; id: string; update: Update }) {
+  const ws = useWorkshop()
+  const tabs: DrawerTab[] = [
+    { id: 'details', label: 'Details', body: <PlaceDetails def={ws.def} index={i} update={update} /> },
+    { id: 'cando', label: 'Can do', body: <CanDo subject={{ kind: 'place', id }} /> },
+    { id: 'look', label: 'Look', body: <LookTab tiles={[{ label: 'Mat', title: 'A picture behind it, such as a player mat', req: { kind: 'mat', placeId: id } }]} /> },
+  ]
+  return <DrawerTabs kind="place" label={`${id}: tabs`} tabs={tabs} />
 }
 
 export function Inspector({ update, onClose }: { update: Update; onClose?: () => void }) {
@@ -63,22 +119,21 @@ export function Inspector({ update, onClose }: { update: Update; onClose?: () =>
   const { def, selected: t } = ws
   const problems = ws.problems.get(thingKey(t)) ?? []
   const i = indexOfThing(def, t)
-  const name = nameOf(def, t)
 
   let body: ReactNode = null
   if (t.kind === 'game' || t.kind === 'option') body = <p className="dz-hint">Nothing selected</p>
   else if (i < 0 && t.kind !== 'space') body = <p className="dz-hint">Removed</p>
   else {
     switch (t.kind) {
-      case 'piece': body = <SubjectTabs key={t.id} subject={{ kind: 'piece', id: t.id }} first="Sheet"><PieceSheet def={def} index={i} update={update} readOnly={ws.readOnly} /><PowersEditor def={def} index={i} update={update} readOnly={ws.readOnly} /><Fold key={t.id} title="Advanced" defaultOpen={readSheet(def.components[i]) === null}><PieceTypeFields def={def} index={i} update={update} /></Fold></SubjectTabs>; break
-      case 'place': body = <SubjectTabs key={t.id} subject={{ kind: 'place', id: t.id }} first="Details"><ZoneFields def={def} index={i} update={update} /></SubjectTabs>; break
-      case 'board': body = <BoardFields def={def} index={i} update={update} />; break
+      case 'piece': body = <PieceTabs key={t.id} i={i} id={t.id} update={update} />; break
+      case 'place': body = <PlaceTabs key={t.id} i={i} id={t.id} update={update} />; break
+      case 'board': body = <BoardTabs key={t.id} def={def} index={i} update={update} />; break
       case 'space': {
         const bi = (def.boards ?? []).findIndex(b => b.id === splitSpace(t.id)[0])
-        body = bi < 0 ? <p className="dz-hint">Removed</p> : <><BoardFields def={def} index={bi} update={update} /></>
+        body = bi < 0 ? <p className="dz-hint">Removed</p> : <SpaceTabs key={t.id} def={def} boardIndex={bi} spaceId={t.id} />
         break
       }
-      case 'value': body = <ValueSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
+      case 'value': body = <ValueDetails def={def} index={i} update={update} />; break
       case 'stage': body = <StageSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
       case 'action': body = <ActionSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
       case 'rule': body = <RuleSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
@@ -87,17 +142,15 @@ export function Inspector({ update, onClose }: { update: Update; onClose?: () =>
       case 'calc': body = <CalcSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
     }
   }
+  const kind = t.kind === 'game' ? 'The game' : `${KIND_WORD[t.kind][0].toUpperCase()}${KIND_WORD[t.kind].slice(1)}`
   return (
     <div className="dz-inspector-body">
       <header className="dz-inspector-head">
         <KindIcon kind={t.kind} />
         <div className="dz-inspector-titles">
-          <p className="dz-kicker">{t.kind === 'game' ? 'The game' : `${KIND_WORD[t.kind][0].toUpperCase()}${KIND_WORD[t.kind].slice(1)}`}</p>
-          <h2 className="dz-inspector-name" tabIndex={-1} id="dz-inspector-name">{name}</h2>
+          <p className="dz-kicker">{kind}</p>
+          <NameField t={t} update={update} />
         </div>
-        {ws.section !== 'board' && <button type="button" className="dz-icon-btn dz-tap" aria-label={`Actions for ${name}`} aria-haspopup="menu"
-          onClick={e => { const r = e.currentTarget.getBoundingClientRect(); ws.openMenu(t, { x: r.left - 200, y: r.bottom }, e.currentTarget) }}
-          {...(({ onKeyDown }) => ({ onKeyDown }))(menuTriggerProps(ws, t))}>{'\u22EF'}</button>}
         {onClose && <button type="button" className="dz-icon-btn dz-tap dz-drawer-close" aria-label="Close details" title="Close details (Esc)" onClick={onClose}><Icon name="close" /></button>}
       </header>
       {problems.length > 0 && (
@@ -107,7 +160,7 @@ export function Inspector({ update, onClose }: { update: Update; onClose?: () =>
         </div>
       )}
       <div className="dz-inspector-form dz-form">{body}</div>
-      {t.kind !== 'game' && t.kind !== 'space' && <UsedBy thing={t} />}
+      <Footer t={t} />
     </div>
   )
 }

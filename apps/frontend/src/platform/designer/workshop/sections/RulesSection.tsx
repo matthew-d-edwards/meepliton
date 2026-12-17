@@ -6,17 +6,19 @@ import { ComfortSettings } from '../ComfortCard'
 import { useDesigner } from '../../context'
 import { InfoButton, useMediaQuery } from '../../ui'
 import * as C from '../commands'
-import { menuTriggerProps, useWorkshop } from '../ctx'
+import { useWorkshop } from '../ctx'
 import { Fold } from '../Inspector'
 import { KindIcon } from '../icons'
 import { useThingProblems } from '../LeftRail'
 import { PromptSentenceView } from '../PromptCards'
-import { CalcSentenceView, RoutineSentenceView, RuleSentenceView, StageSentenceView, ValueSentenceView } from '../RuleCards'
+import { CalcSentenceView, RoutineSentenceView, RuleSentenceView, StageSentenceView } from '../RuleCards'
 import { ActionCard, useStageLine } from '../RuleCard'
 import { RulesList, RulesView, viewKey } from '../RulesList'
 import { GAME, KIND_WORD, Thing, ThingKind, indexOfThing, nameOf, thingKey, usesOf } from '../model'
 import { GameEndBlocks } from '../blocks/GameEnd'
-import { AddMenu } from './AddMenu'
+import { RulesAdd } from '../drawer/RulesAdd'
+import { ValueDetails } from '../drawer/ValueDetails'
+import { Glyph } from '../drawer/Glyph'
 import { SectionHeader } from './SectionHeader'
 import type { SectionProps } from './index'
 import './rules.css'
@@ -45,12 +47,12 @@ function ItemHeader({ kicker, title, thing, back }: { kicker: string; title: str
         <p className="dz-kicker">{kicker}</p>
         <h3 className="dz-ri-title" id="dz-rules-item-h" tabIndex={-1}>{title}</h3>
       </div>
-      {thing && (
-        <button type="button" className="dz-icon-btn dz-tap" aria-label={`Actions for ${title}`} aria-haspopup="menu"
-          {...(({ onKeyDown, onContextMenu }) => ({ onKeyDown, onContextMenu }))(menuTriggerProps(ws, thing))}
-          onClick={e => { const r = e.currentTarget.getBoundingClientRect(); ws.openMenu(thing, { x: r.left - 200, y: r.bottom }, e.currentTarget) }}>
-          <span aria-hidden="true">{'\u22EF'}</span>
-        </button>
+      {thing && !ws.readOnly && (
+        <div className="dz-ri-tools" role="group" aria-label={`${title}: rename, copy, delete`}>
+          <button type="button" className="dz-icon-btn dz-tap" aria-label={`Rename ${title}`} title="Rename (F2)" onClick={() => ws.runEntry({ id: 'rename', label: 'Rename', group: 'change', ui: 'rename' }, thing)}><Glyph name="pencil" /></button>
+          <button type="button" className="dz-icon-btn dz-tap" aria-label={`Copy ${title}`} title="Copy (Ctrl+D)" onClick={() => ws.commit('Duplicate', d => C.duplicateThing(d, thing))}><Glyph name="copy" /></button>
+          <button type="button" className="dz-icon-btn dz-tap" aria-label={`Delete ${title}`} title="Delete (Delete key)" onClick={() => ws.requestDelete(thing)}><Glyph name="trash" /></button>
+        </div>
       )}
     </header>
   )
@@ -144,7 +146,7 @@ function LooseView({ def, back, props }: { def: GameDefinition; back: ReactNode;
   return (
     <>
       <ItemHeader kicker="Not used yet" title="Actions not in a stage" back={back} />
-      <p className="dz-hint">No stage allows these. Use {'\u22EF'}, Allow in stage.</p>
+      <p className="dz-hint">No stage allows these. Open one and allow it in a stage.</p>
       {loose.length === 0
         ? <div className="dz-ri-empty"><p>None.</p></div>
         : (
@@ -164,7 +166,7 @@ function ThingView({ def, thing, back, update, readOnly }: { def: GameDefinition
   let body: ReactNode = <p className="dz-hint">This {word} no longer exists.</p>
   if (i >= 0) {
     switch (thing.kind) {
-      case 'value': body = <ValueSentenceView def={def} index={i} update={update} readOnly={readOnly} />; break
+      case 'value': body = <ValueDetails def={def} index={i} update={update} />; break
       case 'rule': body = <RuleSentenceView def={def} index={i} update={update} readOnly={readOnly} />; break
       case 'prompt': body = <PromptSentenceView def={def} index={i} update={update} readOnly={readOnly} />; break
       case 'routine': body = <RoutineSentenceView def={def} index={i} update={update} readOnly={readOnly} />; break
@@ -340,7 +342,7 @@ export function RulesSection(props: SectionProps) {
   return (
     <>
       <SectionHeader section={section}>
-        <AddMenu groups={['Ready-made patterns', 'Values, stages and actions', 'Calculations, routines and rules', 'How players do it', 'Questions', 'Turn comfort']} />
+        <RulesAdd />
       </SectionHeader>
       <div className="dz-rules-split" data-pane={pane}>
         <RulesList def={def} current={currentKey} onPick={pick} />
