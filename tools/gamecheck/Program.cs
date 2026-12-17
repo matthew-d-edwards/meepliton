@@ -1,0 +1,38 @@
+// Checks a game definition file: validates it, then plays random games and reports problems.
+// Usage: dotnet run --project tools/gamecheck -- <definition.json> [games=100] [seed=1]
+using System.Text.Json;
+using Meepliton.Engine;
+
+if (args.Length == 0)
+{
+    Console.Error.WriteLine("Usage: gamecheck <definition.json> [games=100] [seed=1]");
+    return 2;
+}
+
+var games = args.Length > 1 ? int.Parse(args[1]) : 100;
+var seed = args.Length > 2 ? ulong.Parse(args[2]) : 1UL;
+
+using var doc = JsonDocument.Parse(File.ReadAllText(args[0]));
+var validation = GameEngine.Validate(doc.RootElement);
+foreach (var d in validation.Diagnostics)
+    Console.WriteLine($"{d.Severity.ToUpperInvariant()} {d.Path}: {d.Message}");
+if (validation.Diagnostics.Any(d => d.Severity == Diagnostic.Error))
+    return 1;
+
+var game = GameEngine.Compile(doc.RootElement);
+var failed = false;
+for (var players = game.MinPlayers; players <= game.MaxPlayers; players++)
+{
+    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+    var r = GameEngine.Simulate(game, players, games, seed, cts.Token);
+    Console.WriteLine($"{players} players: {r.Completed}/{r.Games} finished, {r.DeadEnds} dead ends, {r.LimitHits} limit hits, " +
+                      $"{r.RuleErrors.Count} rule errors, {r.AverageActions:F1} actions on average, wins by seat [{string.Join(", ", r.WinsBySeat)}], {r.Draws} draws");
+    foreach (var e in r.RuleErrors.Distinct().Take(5)) Console.WriteLine($"  rule error: {e}");
+    if (r.Completed != r.Games || r.DeadEnds > 0 || r.LimitHits > 0 || r.RuleErrors.Count > 0)
+    {
+        failed = true;
+        Console.WriteLine("  sample log of the last game:");
+        foreach (var line in r.SampleLog.TakeLast(25)) Console.WriteLine($"    {line}");
+    }
+}
+return failed ? 1 : 0;
