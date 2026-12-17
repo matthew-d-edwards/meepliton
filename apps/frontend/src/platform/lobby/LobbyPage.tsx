@@ -5,6 +5,7 @@ import { AvatarStrip } from '@meepliton/ui'
 import type { DefinitionSummary } from '../../engine/types'
 import { ApiError, designerApi } from '../designer/api'
 import { gameBadges, ownerLabel } from '../designer/badges'
+import { useTableStarter } from '../designer/TableSetup'
 import { useAuth } from '../auth/AuthContext'
 import './lobby.css'
 
@@ -72,6 +73,7 @@ export default function LobbyPage() {
   // Custom (designer-made) games
   const [customGames, setCustomGames] = useState<DefinitionSummary[] | null>(null)
   const [customBusyId, setCustomBusyId] = useState<string | null>(null)
+  const tableStarter = useTableStarter()
   const [customError, setCustomError] = useState<{ id: string; message: string } | null>(null)
 
   // Host's pre-game setup choices, keyed by gameId then option key.
@@ -99,8 +101,8 @@ export default function LobbyPage() {
     setCustomBusyId(d.id)
     setCustomError(null)
     try {
-      const room = await designerApi.play(d.id)
-      navigate(`/room/${room.roomId}`)
+      // Games with options or expansions open "Set up the table" first; the others start at once.
+      await tableStarter.begin(d)
     } catch (e) {
       setCustomError({ id: d.id, message: e instanceof ApiError ? e.message : 'Could not create a room.' })
     } finally {
@@ -174,6 +176,7 @@ export default function LobbyPage() {
   const rooms = data?.rooms ?? []
   const games = (data?.games ?? []).filter(g => g.gameId !== 'custom')
   const customList = (customGames ?? [])
+    .filter(d => !d.extends) // an expansion is chosen in "Set up the table", it cannot be started alone
     .filter(d => d.isValid || d.myRole === 'owner' || d.myRole === 'editor')
     .sort((a, b) => Number(b.isExample) - Number(a.isExample))
 
@@ -405,6 +408,7 @@ export default function LobbyPage() {
           )}
         </section>
       </main>
+      {tableStarter.dialog}
     </div>
   )
 }

@@ -54,12 +54,93 @@ export interface GameDefinition {
   phases: PhaseDef[]
   actions: ActionDef[]
   view?: {
-    card?: { label?: Expr; color?: Expr; image?: Expr; outline?: Expr; aspect?: Expr; rotation?: Expr; shape?: Expr }
+    card?: {
+      label?: Expr; color?: Expr; image?: Expr; outline?: Expr; aspect?: Expr; rotation?: Expr; shape?: Expr
+      /** Section 14.4: a list of values drawn as parts of the face (symbols, pips...). */
+      parts?: Expr
+      /** Section 14.4: a lambda text such as `s => "sym-" + s` giving the picture of one part. */
+      partImage?: Expr
+      /** Section 14.4: a lambda text giving the label of one part. */
+      partLabel?: Expr
+    }
     link?: { color?: Expr; label?: Expr }
     status?: Expr
   }
   assets?: AssetRef[]
   style?: StyleDef
+  /** Section 15.4: choices the host makes when a table is created. */
+  options?: OptionDef[]
+  /** Section 16.3: the id of the base game; makes this definition an expansion. */
+  extends?: string
+  /** Section 16.3 (expansions only): base elements taken out, written `section/id`. */
+  remove?: string[]
+}
+
+// ── Options, variants and expansions (sections 15.4, 16) ─────────────────────
+
+export type OptionValue = string | number | boolean
+
+export interface OptionDef {
+  id: string
+  label: string
+  kind: 'choice' | 'number' | 'toggle'
+  /** kind choice */
+  choices?: { value: string; label: string }[]
+  /** kind number */
+  min?: number
+  max?: number
+  default: OptionValue
+}
+
+/** Section 16.4: an expansion the caller may use with a game. */
+export interface ExpansionInfo { id: string; name: string; ownerName: string | null; isValid: boolean }
+
+/** What the host chose when starting a table (section 16.4). */
+export interface TableSetupRequest { options: Record<string, OptionValue>; expansions: string[] }
+
+/** Section 15.1: one thing a player gives when doing an action. */
+export type ParamKind = 'pick' | 'pickMany' | 'order' | 'number' | 'text'
+
+/**
+ * Section 15.1 parameter, as the designer edits it. `ActionDef.params` keeps its older shape
+ * (where `from` is required); the designer reads and writes it through this type.
+ */
+export interface ActionParamDef {
+  name: string
+  label?: string
+  kind?: ParamKind
+  from?: Expr
+  min?: Expr
+  max?: Expr
+  maxLength?: number
+  oneOf?: Expr
+}
+
+/** Section 15.2: named behaviour carried by a piece type or a single item. */
+export type AbilityMap = Record<string, Script | Expr>
+
+export interface PieceRuleDef {
+  id: string
+  on: RuleEvent
+  var?: string
+  action?: string
+  timer?: string
+  if?: Expr
+  do: Script
+  when?: Expr
+}
+
+/** Section 15.2: one named piece inside a piece type (a single card, building...). */
+export interface ItemDef {
+  id: string
+  /** Section 14.3: a property may hold a list (`"symbols": ["sun", "key"]`). */
+  props?: Record<string, PropValue | PropValue[]>
+  /** Copies of this item (default: the piece type's `count`). */
+  count?: number
+  abilities?: AbilityMap
+  rules?: PieceRuleDef[]
+  modifiers?: Record<string, Expr>
+  when?: Expr
 }
 
 export interface AssetRef { name: string; id: string }
@@ -95,6 +176,14 @@ export interface ComponentSet {
   count?: number
   /** One set per player; instances get a read-only `owner` property. */
   perPlayer?: boolean
+  /** Section 15.2: single named pieces of this type, each able to override abilities. */
+  items?: ItemDef[]
+  /** Section 15.2: defaults for every piece of this type. */
+  abilities?: AbilityMap
+  rules?: PieceRuleDef[]
+  modifiers?: Record<string, Expr>
+  /** Section 16.2: only included when this is true. */
+  when?: Expr
 }
 
 export type PropValue = string | number | boolean
@@ -113,6 +202,10 @@ export interface BoardDef {
   aspect?: number
   drawLinks?: boolean
   linkPlaces?: boolean
+  /** Section 15.2: rules of the pieces here are switched on. */
+  live?: boolean
+  /** Section 16.2 */
+  when?: Expr
   generate?: BoardGenerator
   spaces?: { id: string; label?: string; x: number; y: number; w?: number; h?: number; outline?: SpaceOutline; props?: Record<string, PropValue> }[]
   links?: { id?: string; from: string; to: string; kind?: string; oneWay?: boolean; place?: boolean; props?: Record<string, PropValue> }[]
@@ -128,6 +221,10 @@ export interface ZoneDef {
   scope: ZoneScope
   visibility: ZoneVisibility
   layout?: ZoneLayout
+  /** Section 15.2: rules of the pieces here are switched on. */
+  live?: boolean
+  /** Section 16.2 */
+  when?: Expr
 }
 
 export interface VarDef {
@@ -139,6 +236,8 @@ export interface VarDef {
   visibility?: 'public' | 'owner' | 'hidden'
   label?: string
   show?: boolean
+  /** Section 16.2 */
+  when?: Expr
 }
 
 export interface FunctionDef { id: string; params: string[]; body: Expr }
@@ -157,9 +256,15 @@ export interface PhaseDef {
   afterAll?: Script
   resolveOrder?: Expr
   actions?: string[]
+  /** Section 15.3: seconds allowed, as an expression. */
+  timeLimit?: Expr
+  /** Section 15.3: runs when the time limit runs out. */
+  onTimeout?: Script
+  /** Section 16.2 */
+  when?: Expr
 }
 
-export type RuleEvent = 'moved' | 'changed' | 'acted' | 'turn' | 'always'
+export type RuleEvent = 'moved' | 'changed' | 'acted' | 'turn' | 'always' | 'timer'
 
 export interface RuleDef {
   id: string
@@ -168,11 +273,15 @@ export interface RuleDef {
   var?: string
   /** For `acted`: only this action. */
   action?: string
+  /** For `timer` (section 15.3): the clock's name. */
+  timer?: string
   if?: Expr
   do: Script
+  /** Section 16.2 */
+  when?: Expr
 }
 
-export interface ProcedureDef { id: string; params: string[]; body: Script }
+export interface ProcedureDef { id: string; params: string[]; body: Script; /** Section 16.2 */ when?: Expr }
 
 export interface ActionDef {
   id: string
@@ -180,6 +289,8 @@ export interface ActionDef {
   params?: { name: string; label?: string; from: Expr }[]
   require?: { when: Expr; message: string }[]
   effect: Script
+  /** Section 16.2 */
+  when?: Expr
 }
 
 // ── Dispatch envelope and projection (section 3) ─────────────────────────────
@@ -344,6 +455,8 @@ export interface Diagnostic {
   message: string
   line?: number | null
   column?: number | null
+  /** Section 16.2: set when the problem only appears with one option setting. */
+  setting?: { option: string; value: OptionValue }
 }
 
 export interface CatalogParam { name: string; kind: 'expr' | 'lambda' }
@@ -369,6 +482,8 @@ export interface DefinitionSummary {
   allowCopy: boolean
   ownerName: string | null
   myRole: DefinitionRole
+  /** Section 16.3: the base game's id when this is an expansion. */
+  extends?: string | null
 }
 
 export type DefinitionVisibility = 'private' | 'public'
@@ -393,6 +508,10 @@ export interface DefinitionDetail {
   allowCopy: boolean
   ownerName: string | null
   myRole: DefinitionRole
+  /** Section 16.4: declared options (also inside `content.options`). */
+  options?: OptionDef[]
+  /** Section 16.4: expansions the caller may use with this game. */
+  expansions?: ExpansionInfo[]
 }
 
 export interface SimulationReport {

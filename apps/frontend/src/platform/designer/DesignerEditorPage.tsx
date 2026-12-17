@@ -1,10 +1,16 @@
 import { KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import type { Catalog } from '../../engine/types'
+import type { Catalog, DefinitionDetail, GameDefinition, OptionValue, TableSetupRequest } from '../../engine/types'
 import { ApiError, designerApi } from './api'
 import { DesignerContext, TabId, fieldId, tabForPath } from './context'
 import type { FocusRequest } from './context'
+import { PreviewBar } from './PreviewBar'
 import { ProblemsPanel } from './ProblemsPanel'
+import { TableSetupDialog, needsSetup } from './TableSetup'
+import { mergeForNames } from './expansion'
+import { allOptions, defaultValues } from './options'
+import type { OptionValues } from './options'
+import { OptionsTab } from './tabs/OptionsTab'
 import { BasicsTab } from './tabs/BasicsTab'
 import { JsonTab } from './tabs/JsonTab'
 import { LookTab } from './tabs/LookTab'
@@ -18,6 +24,7 @@ import './designer.css'
 
 const ALL_TABS: { id: TabId; label: string }[] = [
   { id: 'basics', label: 'Basics' },
+  { id: 'options', label: 'Options & variants' },
   { id: 'pieces', label: 'Pieces & places' },
   { id: 'rules', label: 'Rules' },
   { id: 'look', label: 'Look & art' },
@@ -59,6 +66,14 @@ export default function DesignerEditorPage() {
   const [moreOpen, setMoreOpen] = useState(false)
   const [conflictBusy, setConflictBusy] = useState(false)
   const [confirmReload, setConfirmReload] = useState(false)
+  const [base, setBase] = useState<GameDefinition | null>(null)
+  const [baseDetail, setBaseDetail] = useState<DefinitionDetail | null>(null)
+  const [baseProblem, setBaseProblem] = useState<string | null>(null)
+  const [previewOverrides, setPreviewOverrides] = useState<OptionValues>({})
+  const [setupOpen, setSetupOpen] = useState(false)
+  const [makingExpansion, setMakingExpansion] = useState(false)
+  const [expansionError, setExpansionError] = useState<string | null>(null)
+  const extendsId = definition?.extends ?? null
   const canShare = editor.myRole === 'owner' || editor.myRole === 'editor'
   const TABS = useMemo(() => ALL_TABS.filter(t => t.id !== 'sharing' || canShare), [canShare])
   const tab = tabFromHash(location.hash, TABS)
@@ -73,6 +88,17 @@ export default function DesignerEditorPage() {
   useEffect(() => {
     designerApi.catalog().then(setCatalog).catch(() => setCatalog(null))
   }, [])
+
+  // An expansion shows its base game's elements (section 16.3).
+  useEffect(() => {
+    setBase(null); setBaseDetail(null); setBaseProblem(null)
+    if (!extendsId) return
+    let cancelled = false
+    designerApi.get(extendsId)
+      .then(d => { if (!cancelled) { setBase(d.content); setBaseDetail(d) } })
+      .catch(() => { if (!cancelled) setBaseProblem('The base game could not be opened, so its parts are not shown. It may have been deleted or made private.') })
+    return () => { cancelled = true }
+  }, [extendsId])
 
   useEffect(() => {
     if (editor.loadState === 'forbidden') navigate('/designer', { replace: true })
@@ -149,7 +175,30 @@ export default function DesignerEditorPage() {
     return () => window.clearTimeout(handle)
   }, [focusRequest])
 
-  async function play(): Promise<void> {
+  const options = useMemo(() => (definition ? allOptions(definition, base) : []), [definition, base])
+  const previewValues = useMemo(() => {
+    const out = defaultValues(options)
+    for (const o of options) if (o.id in previewOverrides) out[o.id] = previewOverrides[o.id]
+    return out
+  }, [options, previewOverrides])
+
+  // An expansion is played together with its base game, so the table is created from the base.
+  const playTarget = definition?.extends ?? id
+  const setupExpansions = useMemo(() => {
+    if (!definition) return []
+    if (!definition.extends) return editor.expansions
+    const list = baseDetail?.expansions ?? []
+    return list.some(e => e.id === id) ? list : [...list, { id, name: definition.meta.name, ownerName: null, isValid: true }]
+  }, [definition, editor.expansions, baseDetail, id])
+
+  function requestPlay(): void {
+    if (!definition) return
+    setPlayError(null)
+    if (definition.extends || needsSetup(options, setupExpansions)) setSetupOpen(true)
+    else void play()
+  }
+
+  async function play(setup?: TableSetupRequest): Promise<void> {
     setPlayError(null)
     setPlaying(true)
     try {
@@ -157,17 +206,31 @@ export default function DesignerEditorPage() {
         const ok = await editor.save()
         if (!ok) { setPlayError('The game could not be saved, so it was not started.'); return }
       }
-      const room = await designerApi.play(id)
+      const room = await designerApi.play(playTarget, setup)
+      setSetupOpen(false)
       navigate(`/room/${room.roomId}`)
     } catch (e) {
       if (e instanceof ApiError && e.status === 400) {
         setPlayError(e.diagnostics[0]?.message ?? e.message)
         try { await editor.validateNow() } catch { /* keep going */ }
-        setProblemsOpen(true)
+        if (!setupOpen) setProblemsOpen(true)
       } else {
         setPlayError(e instanceof Error ? e.message : 'Could not start a room.')
       }
     } finally { setPlaying(false) }
+  }
+
+  async function makeExpansion(): Promise<void> {
+    if (!definition) return
+    setMakingExpansion(true)
+    setExpansionError(null)
+    try {
+      if (dirty && !readOnly && !(await editor.save())) { setExpansionError('The game could not be saved, so no expansion was made.'); return }
+      const { id: newId } = await designerApi.makeExpansion({ id, name: definition.meta.name, minPlayers: definition.meta.minPlayers, maxPlayers: definition.meta.maxPlayers })
+      navigate(`/designer/${newId}#options`)
+    } catch (e) {
+      setExpansionError(e instanceof Error ? e.message : 'Could not make an expansion.')
+    } finally { setMakingExpansion(false) }
   }
 
   async function makeCopy(): Promise<void> {
@@ -180,14 +243,16 @@ export default function DesignerEditorPage() {
   }
 
   const badgeCounts = useMemo(() => {
-    const c: Record<TabId, number> = { basics: 0, pieces: 0, rules: 0, look: 0, test: 0, sharing: 0, json: 0 }
+    const c: Record<TabId, number> = { basics: 0, options: 0, pieces: 0, rules: 0, look: 0, test: 0, sharing: 0, json: 0 }
     for (const d of diagnostics) c[tabForPath(d.path)]++
     return c
   }, [diagnostics])
 
-  const ctx = useMemo(() => (definition ? {
-    definitionId: id, catalog, definition, readOnly, diagnostics, expanded, setExpanded, focusRequest,
-  } : null), [id, catalog, definition, readOnly, diagnostics, expanded, focusRequest])
+  const names = useMemo(() => (definition ? mergeForNames(definition, base) : null), [definition, base])
+  const ctx = useMemo(() => (definition && names ? {
+    definitionId: id, catalog, definition: names, readOnly, diagnostics, expanded, setExpanded, focusRequest,
+    base, baseProblem, options, previewValues,
+  } : null), [id, catalog, definition, names, readOnly, diagnostics, expanded, focusRequest, base, baseProblem, options, previewValues])
 
   if (editor.loadState === 'loading') return <div className="dz-page"><p className="dz-loading" aria-busy="true">Loading game{'\u2026'}</p></div>
   if (editor.loadState === 'error' || !definition || !ctx) {
@@ -203,6 +268,7 @@ export default function DesignerEditorPage() {
 
   const errorCount = diagnostics.filter(d => d.severity === 'error').length
   const playLabel = dirty && !readOnly ? 'Save and play now' : 'Play now'
+  const canMakeExpansion = !definition.extends && (editor.myRole === 'owner' || editor.isExample || editor.allowCopy)
 
   return (
     <DesignerContext.Provider value={ctx}>
@@ -212,6 +278,7 @@ export default function DesignerEditorPage() {
         <header className="dz-editor-header">
           <Link to="/designer" className="dz-back" onClick={e => { if (dirty && !readOnly) { e.preventDefault(); setLeaveTarget('/designer') } }}>{'\u2190'} All games</Link>
           <h1 className="dz-editor-title">{definition.meta.name || 'Untitled game'}</h1>
+          {definition.extends && <span className="dz-tag dz-expansion-tag">Expansion{base ? ` of ${base.meta.name}` : ''}</span>}
           <div className="dz-header-actions">
             {!readOnly && (
               <span className={dirty ? 'dz-dirty dz-dirty-on' : 'dz-dirty'} role="status">
@@ -223,12 +290,12 @@ export default function DesignerEditorPage() {
                 {saveState === 'saving' ? 'Saving\u2026' : 'Save'}
               </button>
             )}
-            <button type="button" className="btn btn-secondary dz-tap dz-wide-only" disabled={playing} onClick={() => void play()}>{playLabel}</button>
+            <button type="button" className="btn btn-secondary dz-tap dz-wide-only" disabled={playing} onClick={requestPlay}>{playLabel}</button>
             <div className="dz-more dz-narrow-only">
               <button type="button" className="btn btn-secondary dz-tap" aria-expanded={moreOpen} aria-haspopup="true" onClick={() => setMoreOpen(o => !o)}>More</button>
               {moreOpen && (
                 <div className="dz-menu" role="group" aria-label="More actions">
-                  <button type="button" className="btn btn-secondary dz-tap" disabled={playing} onClick={() => { setMoreOpen(false); void play() }}>{playLabel}</button>
+                  <button type="button" className="btn btn-secondary dz-tap" disabled={playing} onClick={() => { setMoreOpen(false); requestPlay() }}>{playLabel}</button>
                 </div>
               )}
             </div>
@@ -248,6 +315,9 @@ export default function DesignerEditorPage() {
               : <span>The owner has not allowed copies.</span>}
           </div>
         )}
+
+        <PreviewBar def={definition} options={options} values={previewValues}
+          onChange={(oid: string, v: OptionValue) => setPreviewOverrides(o => ({ ...o, [oid]: v }))} onReset={() => setPreviewOverrides({})} />
 
         {diagnostics.length > 0 && (
           <div className="dz-problems-bar">
@@ -284,12 +354,16 @@ export default function DesignerEditorPage() {
             </div>
             <div id="dz-tabpanel" className="dz-tabpanel" role="tabpanel" aria-labelledby={`dz-tab-${tab}`} tabIndex={-1}>
               {tab === 'basics' && <BasicsTab def={definition} update={editor.setDefinition} />}
+              {tab === 'options' && (
+                <OptionsTab def={definition} update={editor.setDefinition} expansions={editor.expansions} canMakeExpansion={canMakeExpansion}
+                  makingExpansion={makingExpansion} onMakeExpansion={() => void makeExpansion()} expansionError={expansionError} />
+              )}
               {tab === 'pieces' && <PiecesTab def={definition} update={editor.setDefinition} />}
               {tab === 'rules' && <RulesTab def={definition} update={editor.setDefinition} />}
               {tab === 'look' && <LookTab def={definition} update={editor.setDefinition} />}
               {tab === 'test' && (
-                <TestTab def={definition} dirty={dirty} readOnly={readOnly} validateNow={editor.validateNow}
-                  onPlay={play} playing={playing} playError={playError} onJump={jumpTo} announce={announce} />
+                <TestTab def={definition} options={options} dirty={dirty} readOnly={readOnly} validateNow={editor.validateNow}
+                  onPlay={requestPlay} playing={playing} playError={playError} onJump={jumpTo} announce={announce} />
               )}
               {tab === 'sharing' && canShare && (
                 <SharingTab definitionId={id} role={editor.myRole === 'owner' ? 'owner' : 'editor'}
@@ -324,6 +398,20 @@ export default function DesignerEditorPage() {
               )}
             </div>
           </Dialog>
+        )}
+
+        {setupOpen && (
+          <TableSetupDialog
+            gameName={definition.extends ? (base?.meta.name ?? definition.meta.name) : definition.meta.name}
+            options={options}
+            expansions={setupExpansions}
+            lockedExpansions={definition.extends ? [id] : []}
+            intro={definition.extends ? `${definition.meta.name} is an expansion, so it is played together with ${base?.meta.name ?? 'its base game'}.` : undefined}
+            busy={playing}
+            error={playError}
+            onStart={s => void play(s)}
+            onCancel={() => setSetupOpen(false)}
+          />
         )}
 
         {leaveTarget && (
