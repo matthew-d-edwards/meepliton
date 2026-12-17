@@ -170,4 +170,76 @@ public class CustomGameModuleTests
         Pieces(2).Should().Be(1);
         Pieces(4).Should().Be(2);
     }
+
+    // ---- clocks (format reference, 15.3) ----
+
+    private sealed class ManualClock(DateTimeOffset start) : TimeProvider
+    {
+        private DateTimeOffset _now = start;
+        public void Advance(TimeSpan by) => _now += by;
+        public override DateTimeOffset GetUtcNow() => _now;
+    }
+
+    private static JsonDocument FuseOptions() => JsonDocument.Parse("""
+        { "definitionId": "fuse", "definition": {
+          "schemaVersion": 1,
+          "meta": { "name": "Fuse", "minPlayers": 1, "maxPlayers": 2 },
+          "zones": [ { "id": "box", "scope": "shared", "visibility": "public" } ],
+          "vars": [ { "id": "bangs", "initial": 0, "show": true } ],
+          "setup": "startTimer(\"fuse\", 30, \"Fuse\");",
+          "phases": [ { "id": "play", "actions": ["wait"] } ],
+          "actions": [ { "id": "wait", "effect": "log(\"x\");" } ],
+          "rules": [ { "id": "bang", "on": "timer", "timer": "fuse", "do": "bangs += 1;" } ] } }
+        """);
+
+    [Fact]
+    public void Tick_FiresATimerOnlyWhenTheServerClockSaysItIsDue_AndRejectsItBefore()
+    {
+        var clock = new ManualClock(new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var module = new CustomGameModule(clock);
+        var state = module.CreateInitialState(Players(2), FuseOptions());
+        module.ProjectStateForPlayer(state, "user-0")!.RootElement.GetProperty("timers")[0].GetProperty("dueAt").GetString()
+            .Should().Be("2030-01-01T00:00:30.000Z");
+
+        clock.Advance(TimeSpan.FromSeconds(10));
+        module.Handle(Ctx(state, "user-1", "{\"type\":\"$tick\"}")).RejectionReason.Should().Be("Nothing is due yet.");
+
+        // a client cannot fast-forward: a time in the action is ignored
+        clock.Advance(TimeSpan.FromSeconds(2));
+        module.Handle(Ctx(state, "user-1", "{\"type\":\"$tick\",\"params\":{\"now\":\"2040-01-01T00:00:00Z\"}}")).RejectionReason
+            .Should().NotBeNull();
+
+        clock.Advance(TimeSpan.FromSeconds(30));
+        var fired = module.Handle(Ctx(state, "user-1", "{\"type\":\"$tick\"}"));
+        fired.RejectionReason.Should().BeNull();
+        fired.NewState.RootElement.GetProperty("vars").GetProperty("g").GetProperty("bangs").GetInt32().Should().Be(1);
+    }
+
+    [Fact]
+    public void Tick_IsLimitedToOneCheckPerSecondPerRoom_AndOnlyForSeatedPlayers()
+    {
+        var clock = new ManualClock(new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var module = new CustomGameModule(clock);
+        var state = module.CreateInitialState(Players(2), FuseOptions());
+        clock.Advance(TimeSpan.FromSeconds(31));
+
+        module.Handle(Ctx(state, "stranger", "{\"type\":\"$tick\"}")).RejectionReason.Should().Contain("not a player");
+        // the stranger's check was looked at too, so an immediate one from a seated player is turned away
+        module.Handle(Ctx(state, "user-0", "{\"type\":\"$tick\"}")).RejectionReason.Should().Contain("one a second");
+        clock.Advance(TimeSpan.FromMilliseconds(CustomGameModule.MinTickIntervalMs));
+        module.Handle(Ctx(state, "user-0", "{\"type\":\"$tick\"}")).RejectionReason.Should().BeNull();
+        // other rooms are not slowed down by this one
+        module.Handle(new GameContext(state, JsonDocument.Parse("{\"type\":\"$tick\"}"), "user-1", "room-2", 1)).RejectionReason.Should().BeNull();
+    }
+
+    [Fact]
+    public void ANormalActionStillWorksInAGameWithClocks()
+    {
+        var clock = new ManualClock(new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var module = new CustomGameModule(clock);
+        var state = module.CreateInitialState(Players(1), FuseOptions());
+        var result = module.Handle(Ctx(state, "user-0", "{\"type\":\"wait\"}"));
+        result.RejectionReason.Should().BeNull();
+        result.NewState.RootElement.GetProperty("clock").GetProperty("timers").GetArrayLength().Should().Be(1);
+    }
 }
