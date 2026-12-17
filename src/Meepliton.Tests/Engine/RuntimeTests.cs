@@ -59,7 +59,7 @@ public class RuntimeTests
     {
         using var s = NewGame("crazy-eights", 2, 5);
         var keys = s.RootElement.EnumerateObject().Select(p => p.Name).ToArray();
-        Assert.Equal(new[] { "engine", "definition", "players", "phase", "stack", "current", "order", "teams", "zones", "vars", "pieces", "submissions", "rng", "log", "turn", "result" }, keys);
+        Assert.Equal(new[] { "engine", "definition", "players", "phase", "stack", "current", "order", "teams", "zones", "vars", "pieces", "watched", "submissions", "rng", "log", "turn", "result" }, keys);
         Assert.Equal("5", s.RootElement.GetProperty("rng").GetProperty("seed").GetString());
         Assert.Equal(JsonValueKind.Null, s.RootElement.GetProperty("result").ValueKind);
     }

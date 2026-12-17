@@ -90,6 +90,20 @@
     {
       "id": "activeSuit",
       "scope": "global",
+      "type": "choice",
+      "values": [
+        "",
+        "clubs",
+        "diamonds",
+        "hearts",
+        "spades"
+      ],
+      "labels": {
+        "clubs": "Clubs",
+        "diamonds": "Diamonds",
+        "hearts": "Hearts",
+        "spades": "Spades"
+      },
       "initial": "",
       "label": "Suit to match",
       "show": false
@@ -158,6 +172,13 @@
       "on": "always",
       "if": "any(players, p => isEmpty(p.hand))",
       "do": "var winners = filter(players, p => isEmpty(p.hand));\nlog(first(winners).name + \" plays their last card and wins!\");\nendGame(winners);"
+    },
+    {
+      "id": "deckOut",
+      "on": "changed",
+      "of": "count(deck)",
+      "if": "new == 0",
+      "do": "log(\"The draw pile is empty.\");"
     }
   ],
   "actions": [
@@ -171,6 +192,13 @@
           "from": "filter(me.hand, c => c.rank != \"8\")"
         }
       ],
+      "input": {
+        "drag": {
+          "piece": "card",
+          "to": "discard"
+        },
+        "gesture": "doubleClick"
+      },
       "require": [
         {
           "when": "card.suit == activeSuit or card.rank == top(discard).rank",
@@ -194,6 +222,12 @@
           "from": "[\"clubs\", \"diamonds\", \"hearts\", \"spades\"]"
         }
       ],
+      "input": {
+        "drag": {
+          "piece": "card",
+          "to": "discard"
+        }
+      },
       "require": [],
       "effect": "move(card, discard);\nactiveSuit = suit;\nlog(me.name + \" plays an 8 and names \" + suitSymbol(suit) + \".\");\ncurrent = next(me);"
     },
@@ -201,6 +235,9 @@
       "id": "draw",
       "label": "Draw a card",
       "params": [],
+      "input": {
+        "key": "d"
+      },
       "require": [
         {
           "when": "not hasPlay(me)",
@@ -217,6 +254,9 @@
       "id": "pass",
       "label": "Pass",
       "params": [],
+      "input": {
+        "key": "p"
+      },
       "require": [
         {
           "when": "not hasPlay(me)",

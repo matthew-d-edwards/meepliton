@@ -1929,6 +1929,11 @@ keys onto actions; the table offers them only when the action is legal.
     rejects the action: `The watched value of rule 'x' took more than 2,000 steps; watch something simpler.` An error in
     the expression rejects it with `The watched value of rule 'x' could not be worked out: …` (at game creation, the game
     cannot be set up). The limits are `EngineLimits.MaxWatchSteps` and `MaxWatchedExpressions`.
+- Two bundled examples use this section. Checkers declares `king`, `chain` and `quiet`, crowns through a rule on
+  `men.king` (the effect sets the value; the rule puts the crown on and writes the log line, so "… is crowned a king!" now
+  follows the line for the move), and drags a piece to where it lands. Crazy Eights declares the suit to match as a choice,
+  watches `count(deck)` to say when the draw pile is empty, and maps a drag onto the discard pile, a double click, and the
+  keys `d` and `p`.
 - Keys are one lower-case letter or digit, Enter, Space or an arrow. `z`, Escape, Tab and `?` are reserved.
 - A drag's `to` is a parameter, a shared zone id, or `board@space`.
 - A gesture names its piece as the first parameter; the view sends `{kind, piece}`.
