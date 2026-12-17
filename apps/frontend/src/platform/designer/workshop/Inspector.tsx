@@ -2,8 +2,7 @@ import { ReactNode, useId, useState } from 'react'
 import type { GameDefinition } from '../../../engine/types'
 import { DiagnosticList } from '../ui'
 import { BoardFields, PieceTypeFields, VarFields, ZoneFields } from '../tabs/PiecesTab'
-import { FunctionFields, ProcedureFields, StageFields } from '../tabs/RulesTab'
-import { ActionSentenceView, RuleSentenceView } from './RuleCards'
+import { ActionSentenceView, CalcSentenceView, RoutineSentenceView, RuleSentenceView, StageSentenceView } from './RuleCards'
 import { menuTriggerProps, useWorkshop } from './ctx'
 import { KIND_WORD, Thing, indexOfThing, nameOf, splitSpace, thingKey, usesOf } from './model'
 import { KindIcon } from './icons'
@@ -76,11 +75,11 @@ export function Inspector({ update, gameSections }: { update: Update; gameSectio
         break
       }
       case 'value': body = <VarFields def={def} index={i} update={update} />; break
-      case 'stage': body = <StageFields def={def} index={i} update={update} />; break
+      case 'stage': body = <StageSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
       case 'action': body = <ActionSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
       case 'rule': body = <RuleSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
-      case 'routine': body = <ProcedureFields def={def} index={i} update={update} />; break
-      case 'calc': body = <FunctionFields def={def} index={i} update={update} />; break
+      case 'routine': body = <RoutineSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
+      case 'calc': body = <CalcSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
       case 'option': body = gameSections; break
     }
   }

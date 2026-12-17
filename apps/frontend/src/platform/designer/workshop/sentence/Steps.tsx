@@ -10,6 +10,7 @@ import {
 import { Starter, conditionStarters, defaultCondition, freshName, stepStarters } from './defaults'
 import { COMPARATORS, Env, describe, playerish, withNumber, withPiece, withPlayer } from './env'
 import { DraftInput, NumSlot, PickSlot, ValueSlot } from './Slots'
+import { MessageEditor, readMessage } from './LogMessage'
 
 type Set<T> = (n: T) => void
 
@@ -292,7 +293,9 @@ function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, nested: (ste
       }
       case 'log': {
         const t = a.args[0]
-        return a.args.length === 1 && isLit(t) ? <>Write <DraftInput label="Message" value={t.value} disabled={ro} onCommit={v => set({ ...a, args: [lit(v)] })} /> in the game log</> : null
+        if (a.args.length !== 1) return null
+        if (isLit(t)) return <>Write <DraftInput label="Message" value={t.value} disabled={ro} onCommit={v => set({ ...a, args: [lit(v)] })} /> in the game log</>
+        return readMessage(t) ? <>Write the message <MessageEditor node={t} env={env} ro={ro} onChange={n => set({ ...a, args: [n] })} /> in the game log</> : null
       }
       case 'endGame': {
         if (a.args.length !== 1) return null
