@@ -51,13 +51,13 @@ export const PASS_EFFECT = 'current = next(me);'
 
 // ── Adding things (palette, outline, drops) ──────────────────────────────────
 
-/** Make the cards look like cards: rank and suit on the face, red or dark. Only when the table still has the blank game's plain look. */
+/** Make the cards look like cards: rank and suit on the face, red or dark. Only pieces that have a suit and a rank get this look; every other piece keeps its own. Only when the table still has the blank game's plain look. */
 export function withCardLook(def: GameDefinition): GameDefinition {
   const props = knownProps(def)
   if (!props.has('suit') || !props.has('rank')) return def
   const cur = def.view?.card?.label
   if (cur !== undefined && cur !== '"card"' && cur !== '') return def
-  return { ...def, view: { ...(def.view ?? {}), card: { ...(def.view?.card ?? {}), label: 'card.rank + (card.suit == "hearts" ? "\u2665" : card.suit == "diamonds" ? "\u2666" : card.suit == "clubs" ? "\u2663" : "\u2660")', color: 'card.suit == "hearts" or card.suit == "diamonds" ? "red" : "dark"' } } }
+  return { ...def, view: { ...(def.view ?? {}), card: { ...(def.view?.card ?? {}), label: 'card.suit == null or card.rank == null ? null : card.rank + (card.suit == "hearts" ? "\u2665" : card.suit == "diamonds" ? "\u2666" : card.suit == "clubs" ? "\u2663" : "\u2660")', color: 'card.suit == null ? null : (card.suit == "hearts" or card.suit == "diamonds" ? "red" : "dark")' } } }
 }
 
 export interface PiecePreset { id: string; label: string; description: string }

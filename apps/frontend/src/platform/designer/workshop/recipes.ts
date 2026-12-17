@@ -292,9 +292,11 @@ export const RECIPES: Recipe[] = [
           cmd('move', ref('pw'), call('space', ref(board.id), { op: 'lit', value: '0' })),
         ] }],
       })
+      // The end of the track is worked out from the track itself, so changing its length later keeps the game working.
+      const last = `(count(spaces(${board.id})) - 1)`
       const id = uniqueId('roll', ids(d.actions))
-      d = putAction(d, { id, label: 'Roll the die', params: [], require: [], effect: `var steps = random(1, ${sides});\nvar at = spaceOf(me.${vid}).index;\nmove(me.${vid}, space(${board.id}, str(min(at + steps, ${len - 1}))));\nlog(me.name + " rolls " + str(steps) + ".");\n${passS.text}` })
-      const r = addRuleTo(d, { on: 'always', if: `any(players, p => spaceOf(p.${vid}).index == ${len - 1})`, do: `endGame(filter(players, p => spaceOf(p.${vid}).index == ${len - 1}));` }, 'reachTheEnd')
+      d = putAction(d, { id, label: 'Roll the die', params: [], require: [], effect: `var steps = random(1, ${sides});\nvar at = spaceOf(me.${vid}).index;\nmove(me.${vid}, space(${board.id}, str(min(at + steps, ${last}))));\nlog(me.name + " rolls " + str(steps) + ".");\n${passS.text}` })
+      const r = addRuleTo(d, { on: 'always', if: `any(players, p => spaceOf(p.${vid}).index == ${last})`, do: `endGame(filter(players, p => spaceOf(p.${vid}).index == ${last}));` }, 'reachTheEnd')
       return done(r.def, `Added a ${len}-space track, a pawn for each player, and an action to roll a ${sides}-sided die. The first to the last space wins.`, { kind: 'action', id })
     },
   },
