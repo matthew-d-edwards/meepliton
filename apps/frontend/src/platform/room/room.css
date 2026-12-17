@@ -20,6 +20,9 @@
   z-index: 10;
 }
 
+/* The two sticky bars (site header and this one) must not hide what scrolls into view: focus, scrollIntoView and anchors leave room. */
+html:has(.room-subnav) { scroll-padding-top: calc(var(--header-h) + 40px + var(--space-2)); }
+
 .room-subnav__back {
   display: flex;
   align-items: center;

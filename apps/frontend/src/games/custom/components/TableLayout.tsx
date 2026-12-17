@@ -45,6 +45,22 @@ export function TableLayout({ table, items, status, me, players, log, actions, a
   if (actions) builtIns.add('actions')
   const promoted = new Set([...items].filter(([, b]) => b.promoted).map(([n]) => n))
   const resolved = resolveTable({ table, items: [...items.keys()], small, builtIns, promoted })
+  // Wide screens: an action bar the designer did not place sticks to the bottom of the screen, as it does on a phone,
+  // so the page being taller than the window never pushes it out of sight. A form or the result flows under `me` instead.
+  const followsMe = !resolved.cells.some(c => c.name === 'actions')
+  const docked = !phone && followsMe && !actionsFlow && !!actions
+  const dockRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = dockRef.current
+    const parent = el?.parentElement
+    if (!docked || !el || !parent) return
+    const apply = () => parent.style.setProperty('--dock-h', `${el.offsetHeight}px`)
+    apply()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(apply)
+    ro.observe(el)
+    return () => { ro.disconnect(); parent.style.removeProperty('--dock-h') }
+  }, [docked])
 
   // A hidden or counted thing that just became a choice may sit off-screen: bring it into view, once.
   const rootRef = useRef<HTMLDivElement>(null)
@@ -99,14 +115,14 @@ export function TableLayout({ table, items, status, me, players, log, actions, a
     )
   }
 
-  const followsMe = !resolved.cells.some(c => c.name === 'actions')
   return (
+    <>
     <div className={styles.grid} data-layout="grid" ref={rootRef}>
       {(packColumns(resolved.cells) ?? stackColumns(resolved.cells)).map(c => {
         const pos: CSSProperties = { gridColumn: `${c.col} / span ${c.w}`, gridRow: `${c.row} / span ${c.h}` }
         const one = (name: string) => (
           <div key={name} className={`${styles.member} ${name === 'status' ? styles.cellStatus : name === 'players' ? styles.cellPlayers : name === 'me' ? styles.cellMe : ''}`} data-area={name}>
-            {render(name, followsMe)}
+            {render(name, followsMe && !docked)}
           </div>
         )
         // Areas side by side in one line share the column's width on a grid of their own.
@@ -118,5 +134,7 @@ export function TableLayout({ table, items, status, me, players, log, actions, a
         return <div key={c.lines.flat().map(m => m.name).join('|')} className={styles.cell} style={pos} data-stack={c.lines.length > 1 ? 'true' : undefined}>{c.lines.map(line)}</div>
       })}
     </div>
+    {docked && <div className={styles.dock} ref={dockRef}>{actions}</div>}
+    </>
   )
 }

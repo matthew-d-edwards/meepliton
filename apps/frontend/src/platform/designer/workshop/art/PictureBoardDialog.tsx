@@ -80,7 +80,7 @@ export function PictureBoardDialog({ boardId, onClose }: { boardId?: string; onC
       <Dialog title="Put a board on a picture" onClose={onClose}>
         <p>There is no board yet. Add one, then put it on a picture.</p>
         <div className="dz-actions">
-          <button type="button" className="btn btn-primary dz-tap" disabled={ws.readOnly} onClick={() => { ws.commit('Add a map', d => C.addPlace(d, 'map')); onClose(); window.setTimeout(() => ws.openArt({ kind: 'board' }), 50) }}>Add a board</button>
+          <button type="button" className="btn btn-primary dz-tap" disabled={ws.readOnly} onClick={() => { ws.commit('Add a board', d => C.addPlace(d, 'map')); onClose(); window.setTimeout(() => ws.openArt({ kind: 'board' }), 50) }}>Add a board</button>
           <button type="button" className="btn btn-secondary dz-tap" onClick={onClose}>Close</button>
         </div>
       </Dialog>
@@ -251,7 +251,7 @@ export function PictureBoardDialog({ boardId, onClose }: { boardId?: string; onC
 
           {selected && (
             <section className="dz-pb-sel-panel" aria-label={`Space ${selected.id}`}>
-              <h3 className="dz-art-sub">Space {selected.label || selected.id} <span className="dz-hint">(id {selected.id})</span></h3>
+              <h3 className="dz-art-sub">Space {selected.label || selected.id}</h3>
               <div className="dz-pb-fields">
                 <LabelField key={selected.id} value={selected.label ?? ''} disabled={ws.readOnly} onCommit={v => edit(`Name space ${selected.id}`, b => ({ ...b, spaces: (b.spaces ?? []).map(s => (s.id === selected.id ? { ...s, label: v } : s)) }), `Space ${selected.id} is called ${v}.`)} />
                 <DraftNumber id="dz-pb-x" label="Across (%)" value={selected.x} onCommit={n => moveSpace(selected.id, n, selected.y)} />

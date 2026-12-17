@@ -61,6 +61,9 @@
 .actionsSlot > * { order: 0 !important; }
 .actionsSlot:not(.sticky) > * { position: static !important; }
 
+/* Wide screens: the action bar sticks to the bottom of the screen; it is last in the table, so it covers nothing at the end of the page. */
+.dock { position: sticky; bottom: 0; z-index: 5; background: var(--g-overlay); border-radius: var(--radius-md); }
+
 /* Tabs */
 .tabs { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .tabList { display: flex; flex-wrap: wrap; gap: var(--space-1); border-bottom: 1px solid var(--g-edge-strong); }
