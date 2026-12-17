@@ -2,6 +2,7 @@ using Meepliton.Api.Data;
 using Meepliton.Api.Helpers;
 using Meepliton.Api.Hubs;
 using Meepliton.Api.Models;
+using Meepliton.Api.Services;
 using Meepliton.Contracts;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -108,7 +109,8 @@ public static class RoomEndpoints
                 {
                     roomId              = r.Id,
                     gameId              = r.GameId,
-                    gameName            = moduleMap.TryGetValue(r.GameId, out var mod) ? mod.Name : r.GameId,
+                    gameName            = RoomService.ReadCustomMeta(r).Name
+                                          ?? (moduleMap.TryGetValue(r.GameId, out var mod) ? mod.Name : r.GameId),
                     status              = MapStatus(r.Status),
                     playerCount         = roomPlayers.Count,
                     joinCode            = r.JoinCode,
@@ -142,32 +144,37 @@ public static class RoomEndpoints
                 setupOptions = m.SetupOptions,
             })));
 
-        group.MapPost("/rooms", async (CreateRoomRequest req, HttpContext ctx, PlatformDbContext db) =>
+        group.MapPost("/rooms", async (CreateRoomRequest req, HttpContext ctx, RoomService rooms, CancellationToken ct) =>
         {
             var userId = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value!;
-            var code   = GenerateJoinCode();
-            var room   = new Room
-            {
-                GameId      = req.GameId,
-                HostId      = userId,
-                JoinCode    = code,
-                ExpiresAt   = DateTimeOffset.UtcNow.AddHours(48),
-                // AD-9: transport the opaque options blob unchanged into room.GameOptions
-                // so CreateInitialState receives it when the host starts the game.
-                // When req.Options is null the column remains null — backward-safe for
-                // all existing games (FThat, Skyline, LiarsDice, etc.) that pass null.
-                GameOptions = req.Options,
-            };
-            db.Rooms.Add(room);
-            db.RoomPlayers.Add(new RoomPlayer { RoomId = room.Id, UserId = userId, SeatIndex = 0 });
-            await db.SaveChangesAsync();
+            var room   = await rooms.CreateRoomAsync(userId, req.GameId, req.Options, ct);
             return Results.Created($"/api/rooms/{room.Id}", new { roomId = room.Id, joinCode = room.JoinCode });
         });
 
-        group.MapGet("/rooms/{roomId}", async (string roomId, PlatformDbContext db) =>
+        group.MapGet("/rooms/{roomId}", async (string roomId, HttpContext ctx, PlatformDbContext db,
+            IEnumerable<IGameModule> modules, GameDispatcher dispatcher, CancellationToken ct) =>
         {
-            var room = await db.Rooms.FindAsync(roomId);
-            return room is null ? Results.NotFound() : Results.Ok(room);
+            var userId = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value!;
+            var room = await db.Rooms.FindAsync(new object[] { roomId }, ct);
+            if (room is null) return Results.NotFound();
+
+            var module = modules.FirstOrDefault(m => m.GameId == room.GameId);
+            var meta   = RoomService.ReadCustomMeta(room);
+
+            return Results.Ok(new RoomDto(
+                Id:           room.Id,
+                GameId:       room.GameId,
+                HostId:       room.HostId,
+                JoinCode:     room.JoinCode,
+                Status:       room.Status,
+                StateVersion: room.StateVersion,
+                GameState:    room.GameState is null ? null : dispatcher.ProjectStateForPlayerOrFull(room.GameId, room.GameState, userId),
+                CreatedAt:    room.CreatedAt,
+                UpdatedAt:    room.UpdatedAt,
+                ExpiresAt:    room.ExpiresAt,
+                GameName:     meta.Name ?? module?.Name ?? room.GameId,
+                MinPlayers:   meta.MinPlayers ?? module?.MinPlayers ?? 0,
+                MaxPlayers:   meta.MaxPlayers ?? module?.MaxPlayers ?? 0));
         });
 
         group.MapPost("/rooms/join", async (JoinRoomRequest req, HttpContext ctx, PlatformDbContext db, IHubContext<GameHub> hubContext, CancellationToken ct) =>
@@ -227,7 +234,15 @@ public static class RoomEndpoints
                 .Select(p => new PlayerInfo(p.Id, p.DisplayName, AvatarHelper.ResolveAvatarUrl(p.AvatarUrl, p.Email), p.SeatIndex))
                 .ToList();
 
-            room.GameState    = module.CreateInitialState(players, room.GameOptions);
+            try
+            {
+                room.GameState = module.CreateInitialState(players, room.GameOptions);
+            }
+            catch (ArgumentException ex)
+            {
+                // Invalid setup (e.g. player count outside a custom game's range). Room stays Waiting.
+                return Results.BadRequest(new { message = ex.Message });
+            }
             room.Status       = RoomStatus.InProgress;
             room.StateVersion = 1;
             await db.SaveChangesAsync(ct);
@@ -345,12 +360,10 @@ public static class RoomEndpoints
         _                     => status.ToString().ToLowerInvariant(),
     };
 
-    static string GenerateJoinCode()
-    {
-        const string chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // excludes O, I, 0, 1
-        return new string(Enumerable.Range(0, 6).Select(_ => chars[Random.Shared.Next(chars.Length)]).ToArray());
-    }
-
+    record RoomDto(
+        string Id, string GameId, string HostId, string JoinCode, RoomStatus Status, int StateVersion,
+        System.Text.Json.JsonDocument? GameState, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
+        DateTimeOffset? ExpiresAt, string GameName, int MinPlayers, int MaxPlayers);
     record CreateRoomRequest(string GameId, System.Text.Json.JsonDocument? Options = null);
     record JoinRoomRequest(string Code);
     record TransferHostRequest(string TargetUserId);

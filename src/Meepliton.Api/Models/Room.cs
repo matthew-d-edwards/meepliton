@@ -47,3 +47,23 @@ public class Game
     public int     MaxPlayers  { get; set; }
     public string? ThumbnailUrl { get; set; }
 }
+
+/// <summary>
+/// A data-driven ("custom") game definition authored in the designer.
+/// <see cref="Content"/> is an opaque JSON document owned by the engine.
+/// </summary>
+public class GameDefinition
+{
+    public string  Id          { get; set; } = Guid.NewGuid().ToString();
+    public string? OwnerId     { get; set; }          // null for seeded examples
+    public string  Name        { get; set; } = string.Empty;
+    public string  Description { get; set; } = string.Empty;
+    public int     MinPlayers  { get; set; }
+    public int     MaxPlayers  { get; set; }
+    public JsonDocument Content { get; set; } = null!;
+    public int     Revision    { get; set; } = 1;
+    public bool    IsExample   { get; set; }
+    public bool    IsValid     { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}

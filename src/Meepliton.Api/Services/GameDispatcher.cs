@@ -23,6 +23,25 @@ public class GameDispatcher(
         return module.ProjectStateForPlayer(fullState, playerId) ?? fullState;
     }
 
+    /// <summary>
+    /// Runs the handler. Any exception it throws (including JsonException from a malformed action)
+    /// becomes a rejection, so it rolls back, is never retried by the execution strategy and never
+    /// surfaces as a 500. Public so tests can exercise it without a relational database (the InMemory provider has no row locks).
+    /// </summary>
+    public static GameResult InvokeHandler(IGameHandler handler, GameContext ctx, ILogger logger)
+    {
+        try
+        {
+            return handler.Handle(ctx);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Handler for game {GameId} threw in room {RoomId}; action rejected",
+                handler.GameId, ctx.RoomId);
+            return new GameResult(ctx.CurrentState, RejectionReason: "That action could not be processed.");
+        }
+    }
+
     public async Task<GameResult> DispatchAsync(
         string roomId,
         string playerId,
@@ -70,7 +89,7 @@ public class GameDispatcher(
                 StateVersion: room.StateVersion
             );
 
-            result = handler.Handle(ctx);
+            result = InvokeHandler(handler, ctx, logger);
 
             if (result.RejectionReason is not null)
             {

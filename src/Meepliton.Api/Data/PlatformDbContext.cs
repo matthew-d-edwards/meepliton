@@ -14,6 +14,7 @@ public class PlatformDbContext(DbContextOptions<PlatformDbContext> options)
     public DbSet<RoomPlayer> RoomPlayers => Set<RoomPlayer>();
     public DbSet<ActionLog>  ActionLog   => Set<ActionLog>();
     public DbSet<Game>       Games       => Set<Game>();
+    public DbSet<GameDefinition> GameDefinitions => Set<GameDefinition>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -61,5 +62,15 @@ public class PlatformDbContext(DbContextOptions<PlatformDbContext> options)
                  v => JsonDocument.Parse(v));
         });
         builder.Entity<Game>().ToTable("games");
+        builder.Entity<GameDefinition>(e =>
+        {
+            e.ToTable("game_definitions");
+            e.HasIndex(d => d.OwnerId);
+            e.Property(d => d.Content)
+             .HasColumnType("jsonb")
+             .HasConversion(
+                 v => v.RootElement.GetRawText(),
+                 v => JsonDocument.Parse(v));
+        });
     }
 }
