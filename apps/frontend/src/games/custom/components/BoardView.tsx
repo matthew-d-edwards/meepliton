@@ -7,6 +7,8 @@ import { StackPanel } from './StackPanel'
 import { assetUrl, readableOn, validHex } from '../theme'
 import { countPieces, onKey, partKey, walk } from '../targets'
 import { useEditHost } from '../EditHostContext'
+import { DetailText, InfoMark, aboutItem, useAbout } from './Detail'
+import type { AboutItem } from './Detail'
 
 interface Props {
   board: BoardModel
@@ -57,6 +59,26 @@ function contents(cards: CardView[], count?: number): string {
   const carried = cards[cards.length - 1].on?.length ?? 0
   if (cards.length > 1 || total > countPieces(cards)) return `${top} on top of ${Math.max(cards.length, total)} pieces${total > cards.length ? `, ${total} with what they carry` : ''}`
   return carried > 0 ? `${top}, carrying ${total - 1} ${total - 1 === 1 ? 'piece' : 'pieces'}` : top
+}
+
+/** Boards with more spaces than this get a "Skip the board" link, so keyboard users are not walked through every one. */
+const SKIP_OVER = 12
+
+/** "Skip the Board board" reads badly: drop a trailing "board" from the name. */
+function skipText(label: string): string {
+  const name = label.replace(/\s*board$/i, '').trim()
+  return name === '' ? 'Skip the board' : `Skip the ${name} board`
+}
+
+/** The first piece on a place (top first, then what it carries) that has a detail. */
+function aboutOn(cards: CardView[]): AboutItem | null {
+  const top = cards[cards.length - 1]
+  if (!top) return null
+  for (const c of [top, ...(top.on ?? [])]) {
+    const i = aboutItem(c, describeCard(c))
+    if (i) return i
+  }
+  return null
 }
 
 /** Smallest tap target on a board, in px: boards that would draw spaces smaller scroll (or zoom) instead. */
@@ -186,6 +208,9 @@ type Item =
 
 export function BoardView({ board, art, selectable, selectedIds, actionNames, onPick }: Props) {
   const headingId = useId()
+  const endId = useId()
+  const endRef = useRef<HTMLSpanElement>(null)
+  const about = useAbout()
   const editHost = useEditHost()
   const [failedImage, setFailedImage] = useState<string | null>(null)
   const [zoom, setZoom] = useState(1)
@@ -263,6 +288,9 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
   return (
     <section className={`${styles.zone} ${styles.boardZone}`} aria-labelledby={headingId} {...editHost?.attrs('board', board.id)}>
       <h3 id={headingId} className={styles.zoneHeading}>{board.label}</h3>
+      {board.spaces.length > SKIP_OVER && (
+        <a href={`#${endId}`} className={styles.skipLink} onClick={e => { e.preventDefault(); endRef.current?.focus() }}>{skipText(board.label)}</a>
+      )}
       {showZoom && (
         <div className={styles.zoomBar} role="group" aria-label={`${board.label} view`}>
           <button type="button" className={`btn btn-secondary btn-sm ${styles.zoomBtn}`} disabled={zoomIdx <= 0} onClick={() => setZoom(ZOOMS[Math.max(zoomIdx - 1, 0)])}>Zoom out</button>
@@ -318,18 +346,21 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
                 ].join(' ')
                 const vars = { '--x': sp.x, '--y': sp.y, '--w': sp.w, '--h': sp.h, ...fill.vars } as CSSProperties
                 const name = `${sp.label ? `${sp.label}, ` : ''}${contents(sp.cards, sp.count)}`
+                const info = aboutOn(sp.cards)
+                const desc = info ? `${endId}-d-${sp.key.replace(/\s+/g, '_')}` : undefined
                 return (
-                  <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} data-sc={fill.data} {...editHost?.attrs('space', sp.key)} aria-hidden={ch.length === 0 && sp.cards.length === 0 && !sp.count ? true : undefined}>
+                  <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} data-sc={fill.data} {...editHost?.attrs('space', sp.key)} {...about.on(info)} aria-hidden={ch.length === 0 && sp.cards.length === 0 && !sp.count ? true : undefined}>
                     <span className={styles.shape} />
                     {sp.image && <SpaceArt id={sp.image} />}
                     {showNames && sp.label && <span className={styles.spaceName} aria-hidden="true">{sp.label}</span>}
                     {!showNames && sp.label && !DEFAULT_LABEL.test(sp.label) && <span className={styles.spaceLabel} aria-hidden="true">{sp.label}</span>}
                     <CellPieces cards={sp.cards} target={target} selected={selected} count={sp.count} showBadge={!seeable} live={live} />
                     {multi
-                      ? <button type="button" className={styles.hit} aria-expanded={openKey === sp.key} aria-label={`${name}, open to choose between ${ch.length} things${selected ? ', one is selected' : ''}`} onClick={e => openPanel(sp.key, e.currentTarget)} />
+                      ? <button type="button" className={styles.hit} aria-expanded={openKey === sp.key} aria-describedby={desc} aria-label={`${name}, open to choose between ${ch.length} things${selected ? ', one is selected' : ''}`} onClick={e => openPanel(sp.key, e.currentTarget)} />
                       : target === null
                         ? (sp.cards.length > 0 || !!sp.count) && <span className="sr-only">{name}</span>
-                        : <button type="button" className={styles.hit} aria-pressed={selected} aria-label={`${name}${note(target)}`} onClick={() => onPick(target)} />}
+                        : <button type="button" className={styles.hit} aria-pressed={selected} aria-describedby={desc} aria-label={`${name}${note(target)}`} onClick={() => onPick(target)} />}
+                    {info && <><InfoMark /><DetailText id={desc ?? ''} item={info} /></>}
                     {seeable && (
                       <button type="button" className={`${styles.stackBadge} ${styles.seeBtn}`} aria-expanded={openKey === sp.key} aria-label={`See the ${total} pieces on ${sp.label || sp.id}`} onClick={e => openPanel(sp.key, e.currentTarget)}>{total}</button>
                     )}
@@ -373,6 +404,7 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
         </div>
         </div>
       </div>
+      <span ref={endRef} id={endId} tabIndex={-1} className={styles.boardEnd}><span className="sr-only">End of {board.label}</span></span>
       {open && <StackPanel title={open.title} placeKey={open.placeKey} cards={open.cards} onClose={closePanel} />}
     </section>
   )

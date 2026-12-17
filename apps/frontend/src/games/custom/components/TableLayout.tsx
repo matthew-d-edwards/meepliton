@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import type { TableView } from '../../../engine/types'
 import styles from '../layout.module.css'
@@ -43,7 +43,24 @@ export function TableLayout({ table, items, status, me, players, log, actions, a
   if (me) builtIns.add('me')
   if (players) builtIns.add('players')
   if (actions) builtIns.add('actions')
-  const resolved = resolveTable({ table, items: [...items.keys()], small, builtIns })
+  const promoted = new Set([...items].filter(([, b]) => b.promoted).map(([n]) => n))
+  const resolved = resolveTable({ table, items: [...items.keys()], small, builtIns, promoted })
+
+  // A hidden or counted thing that just became a choice may sit off-screen: bring it into view, once.
+  const rootRef = useRef<HTMLDivElement>(null)
+  const seen = useRef<Set<string>>(new Set())
+  const signature = [...promoted].join('|')
+  useEffect(() => {
+    const fresh = [...promoted].filter(n => !seen.current.has(n))
+    seen.current = new Set(promoted)
+    if (fresh.length === 0) return
+    const el = [...(rootRef.current?.querySelectorAll<HTMLElement>('[data-area]') ?? [])].find(e => e.dataset.area === fresh[0])
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    if (r.top >= 0 && r.bottom <= window.innerHeight) return
+    const calm = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    el.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' })
+  }, [signature]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const blockOf = (name: string): Block | null => {
     if (name === 'status') return { label: 'Status', node: status, actionable: false }
@@ -74,17 +91,17 @@ export function TableLayout({ table, items, status, me, players, log, actions, a
       order.splice(at, 0, 'actions')
     }
     return (
-      <div className={styles.phone} data-layout="phone">
+      <div className={styles.phone} data-layout="phone" ref={rootRef}>
         {order.map(name => name === 'actions'
           ? <div key={name} className={`${styles.actionsSlot} ${!listed && !actionsFlow ? styles.sticky : ''}`}>{actions}</div>
-          : <div key={name} className={styles.phoneBlock}>{render(name, false)}</div>)}
+          : <div key={name} className={styles.phoneBlock} data-area={name}>{render(name, false)}</div>)}
       </div>
     )
   }
 
   const followsMe = !resolved.cells.some(c => c.name === 'actions')
   return (
-    <div className={styles.grid} data-layout="grid">
+    <div className={styles.grid} data-layout="grid" ref={rootRef}>
       {resolved.cells.map(c => {
         const pos: CSSProperties = { gridColumn: `${c.col} / span ${c.w}`, gridRow: `${c.row} / span ${c.h}` }
         return (

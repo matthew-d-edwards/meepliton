@@ -26,6 +26,7 @@ import { StyleContext } from '../StyleContext'
 import { useEditHost } from '../EditHostContext'
 import { stageTheme } from '../theme'
 import { joinSentences } from '../text'
+import { AboutProvider, AboutStrip, distinctDetails, useAboutState } from './Detail'
 
 const NO_ZONES: ZoneModel[] = []
 const NO_TARGETS: ReadonlyMap<string, string> = new Map()
@@ -72,7 +73,29 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
 
   // Every action goes out through here so a rejection can be matched to what was sent.
   const lastSent = useRef<unknown>(null)
-  const sendRaw = useCallback((a: unknown) => { lastSent.current = a; dispatch(a) }, [dispatch])
+  // Focus: after the player's own move, form or cancel removes what had focus, put it back somewhere stable (never for others' moves).
+  const actionsRef = useRef<HTMLDivElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const focusWanted = useRef(0)
+  const sendRaw = useCallback((a: unknown) => {
+    lastSent.current = a
+    if ((a as { type?: string } | null)?.type !== '$tick') focusWanted.current = Date.now()
+    dispatch(a)
+  }, [dispatch])
+  useEffect(() => {
+    if (focusWanted.current === 0) return
+    if (Date.now() - focusWanted.current > 4000) { focusWanted.current = 0; return }
+    const active = document.activeElement
+    if (active && active !== document.body) return
+    focusWanted.current = 0
+    ;(actionsRef.current ?? stageRef.current)?.focus({ preventScroll: true })
+  })
+  const cancelPick = () => { focusWanted.current = Date.now(); picker.cancel() }
+  const about = useAboutState()
+  const aboutAll = useMemo(() => distinctDetails([
+    ...view.zones.map(z => z.cards),
+    ...view.boards.flatMap(b => [...b.spaces.map(s => s.cards), ...b.links.map(l => l.cards)]),
+  ], describeCard), [view])
   const picker = useActionPicker(view.legalActions, targetIx, sendRaw)
 
   const selectedLabel = picker.selected.map(s => targetLabels.get(s.key) ?? String(s.value)).join(', ')
@@ -215,7 +238,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
         </p>
       )}
       {picker.form
-        ? <InputForm form={picker.form} ix={targetIx} onChange={picker.setValue} onActive={picker.setActive} onConfirm={picker.confirm} onCancel={picker.cancel} />
+        ? <InputForm form={picker.form} ix={targetIx} onChange={picker.setValue} onActive={picker.setActive} onConfirm={picker.confirm} onCancel={cancelPick} />
         : (
           <ActionBar
             bar={picker.bar}
@@ -223,7 +246,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
             selected={picker.selected}
             selectedLabel={selectedLabel}
             onSend={picker.send}
-            onCancel={picker.cancel}
+            onCancel={cancelPick}
           />
         )}
       </>
@@ -246,14 +269,16 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
       label: b.label,
       actionable,
       small: mode === 'count',
+      promoted: mode !== (b.display ?? 'pieces'),
       node: mode === 'count'
         ? <CountChip label={b.label} count={boardCount(b)} />
         : <BoardView board={b} art={view.style.boards[b.id]} selectable={pickSel} selectedIds={picker.selectedIds} actionNames={canAct ? picker.actionNames : NO_NAMES} onPick={picker.pick} />,
     })
   }
   for (const z of shared) {
-    addItem(z.id, { label: z.label, actionable: zoneActionable(z, pickSel, picker.selectedIds), small: z.display === 'count', node: <ZoneView zone={z} {...zoneProps} /> })
+    addItem(z.id, { label: z.label, actionable: zoneActionable(z, pickSel, picker.selectedIds), small: z.display === 'count', promoted: (view.zones.find(o => o.id === z.id && o.owner === null)?.display ?? 'pieces') !== (z.display ?? 'pieces'), node: <ZoneView zone={z} {...zoneProps} /> })
   }
+  const aboutEl = aboutAll.length > 0 ? <AboutStrip shown={about.shown} all={aboutAll} /> : null
   const notice$ = notice && (
     <p className={styles.softNotice} role="status">
       <span>{notice.text}</span>
@@ -264,11 +289,12 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
   const roundInner = simultaneous && !gameOver ? <RoundStatus view={view} myPlayerId={myPlayerId} nameOf={nameOf} /> : null
 
   if (view.table) {
-    const actions = footer || notice$ ? <div className={styles.footer}>{notice$}{footer}</div> : null
+    const actions = footer || notice$ || aboutEl ? <div className={`${styles.footer} ${styles.footerRegion}`} ref={actionsRef} tabIndex={-1} role="group" aria-label="Actions">{aboutEl && <div className={styles.aboutInline}>{aboutEl}</div>}{notice$}{footer}</div> : null
     return (
       <StyleContext.Provider value={artCtx}>
       <TableContext.Provider value={table}>
-      <div className={styles.stage} data-has={theme.has || undefined} style={theme.vars}>
+      <AboutProvider value={about.api}>
+      <div className={styles.stage} ref={stageRef} tabIndex={-1} data-has={theme.has || undefined} style={theme.vars}>
       <div className={layout.root}>
         <p className="sr-only" role="status" aria-live="polite">{eventText}</p>
         <TableLayout
@@ -281,8 +307,10 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
           actions={actions}
           actionsFlow={picker.form !== null || gameOver}
         />
+        {aboutEl && <div className={styles.aboutDock}>{aboutEl}</div>}
       </div>
       </div>
+      </AboutProvider>
       </TableContext.Provider>
       </StyleContext.Provider>
     )
@@ -291,7 +319,8 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
   return (
     <StyleContext.Provider value={artCtx}>
     <TableContext.Provider value={table}>
-    <div className={styles.stage} data-has={theme.has || undefined} style={theme.vars}>
+    <AboutProvider value={about.api}>
+    <div className={styles.stage} ref={stageRef} tabIndex={-1} data-has={theme.has || undefined} style={theme.vars}>
     <div className={styles.root}>
       <p className="sr-only" role="status" aria-live="polite">{eventText}</p>
       <div className={styles.main}>
@@ -305,8 +334,9 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
         <div className={styles.myArea}>
           <MyArea me={me ? withShownVars(me) : me} zones={me ? zonesOf(me.id) : NO_ZONES} order={playerOrder} {...myZoneProps} />
         </div>
-        {(footer || notice) && (
-          <div className={styles.footer}>
+        {(footer || notice || aboutEl) && (
+          <div className={`${styles.footer} ${styles.footerRegion}`} ref={actionsRef} tabIndex={-1} role="group" aria-label="Actions">
+            {aboutEl}
             {notice$}
             {footer}
           </div>
@@ -318,6 +348,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
       </div>
     </div>
     </div>
+    </AboutProvider>
     </TableContext.Provider>
     </StyleContext.Provider>
   )
