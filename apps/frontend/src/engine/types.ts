@@ -208,6 +208,10 @@ export interface CustomView {
   /** Simultaneous: the viewer's own pending choice. */
   mySubmission: LegalAction | null
   result: { winners: string[]; scores: Record<string, number> | null } | null
+  /** Running clocks (section 15.3). Absent when the game uses none. */
+  timers?: TimerView[]
+  /** When the current phase's time limit runs out (ISO time), if it has one. */
+  phaseDueAt?: string | null
 }
 
 export interface VarView { id: string; label: string; value: Json }
@@ -313,7 +317,24 @@ export interface LegalAction {
   label: string
   params: Record<string, Json>
   paramLabels: Record<string, string>
+  /** Present when the action still needs input that cannot be listed one by one (section 15.1). */
+  inputs?: ActionInput[]
 }
+
+export interface ActionInput {
+  name: string
+  label: string
+  kind: 'pick' | 'pickMany' | 'order' | 'number' | 'text'
+  /** pick, pickMany, order: the values to choose from, with display text. */
+  candidates?: { value: Json; label: string }[]
+  /** pickMany, order: how many; number: the range. */
+  min?: number
+  max?: number
+  /** text */
+  maxLength?: number
+}
+
+export interface TimerView { name: string; label: string; dueAt: string }
 
 // ── Designer API (section 5) ─────────────────────────────────────────────────
 
