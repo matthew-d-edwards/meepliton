@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   DndContext, DragEndEvent, DragOverEvent, DragOverlay, DragStartEvent, KeyboardSensor, MeasuringStrategy, PointerSensor, TouchSensor, useSensor, useSensors,
 } from '@dnd-kit/core'
-import type { Catalog, DefinitionDetail, GameDefinition, TableSetupRequest } from '../../../engine/types'
+import type { Catalog, DefinitionDetail, GameDefinition, OptionValue, TableSetupRequest } from '../../../engine/types'
 import { ApiError, designerApi } from '../api'
 import { DesignerContext, fieldId } from '../context'
 import type { FocusRequest } from '../context'
@@ -45,6 +45,10 @@ import { usePreview } from './usePreview'
 import { TryTable } from './TryTable'
 import { findRename, isIdentifier, renameRefs } from './rename'
 import { useTry } from './useTry'
+import { VariantBar } from './VariantBar'
+import { CheckList } from './CheckPanel'
+import { checkEntries, findStuckGame, useStuckCheck } from './stuckCheck'
+import type { Variant } from './previewApi'
 
 interface MenuState { thing: Thing; at: { x: number; y: number }; opener: HTMLElement | null }
 interface Toast { id: number; text: string }
@@ -432,7 +436,17 @@ export default function WorkshopPage() {
 
   // ── Options, play, expansions (ported from the tabbed editor) ─────────────
   const options = useMemo(() => (definition ? allOptions(definition, base) : []), [definition, base])
-  const previewValues = useMemo(() => defaultValues(options), [options])
+  const [variantValues, setVariantValues] = useState<Record<string, OptionValue>>({})
+  const [addOns, setAddOns] = useState<string[]>([])
+  const previewValues = useMemo(() => {
+    const out = defaultValues(options)
+    for (const o of options) if (o.id in variantValues) out[o.id] = variantValues[o.id]
+    return out
+  }, [options, variantValues])
+  // Add-ons that can be switched on for a base game. An add-on being edited is always on, and the server merges it with its base.
+  const switchable = useMemo(() => (definition?.extends ? [] : editor.expansions), [definition?.extends, editor.expansions])
+  const tickedAddOns = useMemo(() => addOns.filter(a => switchable.some(e => e.id === a && e.isValid)), [addOns, switchable])
+  const variant: Variant = useMemo(() => ({ options: options.length > 0 ? previewValues : {}, expansions: tickedAddOns }), [options, previewValues, tickedAddOns])
   const playTarget = definition?.extends ?? id
   const setupExpansions = useMemo(() => {
     if (!definition) return []
@@ -487,10 +501,55 @@ export default function WorkshopPage() {
 
   // ── The live table ────────────────────────────────────────────────────────
   const seatsWanted = definition ? Math.max(1, Math.min(definition.meta.maxPlayers, Math.max(definition.meta.minPlayers, 2))) : 2
-  const preview = usePreview(definition, seed, seatsWanted, editor.loadState === 'ready')
+  const preview = usePreview(definition, seed, seatsWanted, editor.loadState === 'ready', variant)
   const seats = preview.good?.players ?? seatsWanted
   const [tryIt, setTryIt] = useState(false)
-  const trying = useTry(definition, tryIt, seatsWanted)
+  const [tryPlayers, setTryPlayers] = useState<number | null>(null)
+  const tryCount = Math.max(1, Math.min(definition?.meta.maxPlayers ?? 2, tryPlayers ?? seatsWanted))
+  const trying = useTry(definition, tryIt, tryCount, variant)
+
+  // Can this game get stuck? Checked once edits settle; shown with the other problems.
+  const check = useStuckCheck(definition, variant, editor.loadState === 'ready' && !readOnly && errorCount === 0)
+  const entries = useMemo(() => checkEntries(check), [check])
+  const [finding, setFinding] = useState(false)
+  const [findMessage, setFindMessage] = useState<string | null>(null)
+  const findCtl = useRef<AbortController | null>(null)
+  const problemTotal = diagnostics.length + entries.length
+  const stuckSeen = useRef(false)
+  useEffect(() => {
+    const stuck = entries.some(e => e.kind === 'stuck')
+    if (stuck && !stuckSeen.current) announce('The check found that this game can get stuck. See Problems.')
+    stuckSeen.current = stuck
+  }, [entries, announce])
+  async function showMeOne(players: number): Promise<void> {
+    const d = defRef.current
+    if (!d) return
+    findCtl.current?.abort()
+    const c = new AbortController()
+    findCtl.current = c
+    setFinding(true); setFindMessage(null)
+    try {
+      const found = await findStuckGame(d, players, variant, c.signal)
+      if (!found) { setFindMessage('No stuck game turned up this time. Try again: it can take a few goes.'); return }
+      setTryPlayers(found.players)
+      trying.load(found.seed, found.moves)
+      setProblemsOpen(false)
+      setTryIt(true)
+      window.setTimeout(() => document.getElementById('dz-table-h')?.focus(), 150)
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) setFindMessage('Could not look for a stuck game just now.')
+    } finally { setFinding(false) }
+  }
+  useEffect(() => () => findCtl.current?.abort(), [])
+  // Changing the settings while trying the game starts the try again: the moves made so far may not be possible any more.
+  const variantKey = JSON.stringify(variant)
+  const lastVariant = useRef(variantKey)
+  useEffect(() => {
+    if (lastVariant.current === variantKey) return
+    lastVariant.current = variantKey
+    if (tryIt) trying.startAgain()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [variantKey])
 
   // ── Drag and drop ─────────────────────────────────────────────────────────
   const sensors = useSensors(
@@ -753,12 +812,14 @@ export default function WorkshopPage() {
                 </button>
                 <div className="dz-popwrap">
                   <button type="button" ref={problemsBtn} className="btn btn-secondary btn-sm dz-tap" aria-expanded={problemsOpen} aria-controls="dz-problems-pop" onClick={() => setProblemsOpen(o => !o)}>
-                    <span aria-hidden="true">{errorCount > 0 ? '\u25B2' : diagnostics.length > 0 ? '\u25B3' : '\u2713'} </span>
-                    {diagnostics.length === 0 ? 'No problems' : `${diagnostics.length} problem${diagnostics.length === 1 ? '' : 's'}`}
+                    <span aria-hidden="true">{errorCount > 0 || entries.some(e => e.kind !== 'limit') ? '\u25B2' : problemTotal > 0 ? '\u25B3' : check.state === 'waiting' || check.state === 'running' ? '\u21BB' : '\u2713'} </span>
+                    {problemTotal > 0 ? `${problemTotal} problem${problemTotal === 1 ? '' : 's'}` : check.state === 'waiting' || check.state === 'running' ? 'Checking\u2026' : 'No problems'}
                   </button>
                   {problemsOpen && (
                     <div className="dz-pop dz-pop-wide" id="dz-problems-pop" role="dialog" aria-label="Problems" onKeyDown={e => { if (e.key === 'Escape') setProblemsOpen(false) }}>
-                      {diagnostics.length === 0 ? <p className="dz-hint">Nothing to fix.</p> : <ProblemsList items={diagnostics} onJump={jumpToProblem} />}
+                      {diagnostics.length > 0 && <ProblemsList items={diagnostics} onJump={jumpToProblem} />}
+                      <CheckList check={check} entries={entries} finding={finding} findMessage={findMessage} onShowOne={n => void showMeOne(n)} onStop={() => findCtl.current?.abort()} />
+                      {diagnostics.length === 0 && entries.length === 0 && check.state === 'idle' && <p className="dz-hint">Nothing to fix.</p>}
                     </div>
                   )}
                 </div>
@@ -791,8 +852,18 @@ export default function WorkshopPage() {
                 </div>
               )}
               <main className="dz-centre" id="dz-main">
+                <VariantBar options={options} values={previewValues} onChange={(oid, v) => setVariantValues(x => ({ ...x, [oid]: v }))}
+                  expansions={switchable} ticked={tickedAddOns} onToggleExpansion={a => setAddOns(l => (l.includes(a) ? l.filter(x => x !== a) : [...l, a]))}
+                  note={definition.extends ? `This add-on is always switched on. The table shows it together with ${base?.meta.name ?? 'its base game'}.` : undefined} />
+                {entries.some(e => e.kind === 'stuck') && !tryIt && (
+                  <div className="dz-stale dz-stuckbanner">
+                    <span aria-hidden="true">{'\u2716'} </span><strong>This game can get stuck.</strong> {entries.filter(e => e.kind === 'stuck').map(e => e.text).join(' ')}{' '}
+                    <button type="button" className="dz-link-btn" disabled={finding} onClick={() => void showMeOne(entries.find(e => e.kind === 'stuck')?.players ?? seatsWanted)}>{finding ? 'Looking\u2026' : 'Show me one'}</button>
+                  </div>
+                )}
                 {tryIt
-                  ? <TryTable t={trying} seats={trying.response?.players ?? seatsWanted} onLeave={() => setTryIt(false)} />
+                  ? <TryTable t={trying} seats={trying.response?.players ?? tryCount} onLeave={() => setTryIt(false)}
+                      players={tryCount} playerRange={[definition.meta.minPlayers, definition.meta.maxPlayers]} onPlayers={n => { setTryPlayers(n); trying.startAgain() }} />
                   : <TableCanvas preview={preview} seat={seat} seats={seats} setSeat={setSeat} onReshuffle={() => setSeed(s => s + 1)}
                       onFiles={(files, t) => void handleFiles(files, t)} onShowProblems={() => setProblemsOpen(true)} problemCount={diagnostics.length} onTry={() => { trying.startAgain(); setTryIt(true) }} />}
                 <FlowStrip />

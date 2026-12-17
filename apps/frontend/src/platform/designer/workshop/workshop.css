@@ -270,3 +270,19 @@
 .dz-starters { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--space-2); }
 .dz-try .info-box { color: var(--text-bright); }
 .dz-try-count { margin: 0; }
+
+/* Variant bar: the settings the table is drawn with */
+.dz-variantbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--surface-raised); border: 1px solid var(--edge-subtle); border-radius: var(--radius-md); }
+.dz-variantbar-title { font-family: var(--font-mono); font-size: .78rem; color: var(--text-primary); }
+.dz-chip-toggle { background: var(--surface-float); color: var(--text-primary); border: 1px solid var(--edge-strong); border-radius: var(--radius-pill); padding: var(--space-1) var(--space-3); font-size: .85rem; cursor: pointer; }
+.dz-chip-toggle.dz-on { border-color: var(--accent); color: var(--text-bright); }
+.dz-variant-field { display: inline-flex; align-items: center; gap: var(--space-2); font-size: .85rem; color: var(--text-primary); }
+.dz-variant-field select, .dz-variant-field input { max-width: 9rem; }
+.dz-variant-field input[type='number'] { width: 5rem; }
+.dz-variant-note { margin: 0; }
+
+/* The stuck check */
+.dz-checkpanel { display: flex; flex-direction: column; gap: var(--space-2); }
+.dz-check-entry { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.dz-check-text { flex: 1 1 14rem; padding: var(--space-1) var(--space-2); }
+.dz-stuckbanner { display: block; }

@@ -2,7 +2,7 @@
 // server stays the only place that knows the rules. A refused move is dropped from the list and its reason is kept.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Diagnostic, GameDefinition } from '../../../engine/types'
-import { PreviewResponse, fetchPreview } from './previewApi'
+import { PreviewResponse, Variant, fetchPreview, variantBody } from './previewApi'
 
 export interface PlayedMove { seat: number; action: { type: string; params?: Record<string, unknown> } }
 export interface Refusal { id: number; reason: string }
@@ -17,13 +17,15 @@ export interface TryState {
   stepBack: () => void
   startAgain: () => void
   newShuffle: () => void
+  /** Replay a game that was found elsewhere (the stuck check): same shuffle, same moves. */
+  load: (seed: number, moves: PlayedMove[]) => void
   refusal: Refusal | null
   error: string | null
   diagnostics: Diagnostic[]
   seed: number
 }
 
-export function useTry(def: GameDefinition | null, enabled: boolean, players: number): TryState {
+export function useTry(def: GameDefinition | null, enabled: boolean, players: number, variant?: Variant): TryState {
   const [moves, setMoves] = useState<PlayedMove[]>([])
   const [seed, setSeed] = useState(1)
   const [seat, setSeat] = useState(0)
@@ -39,6 +41,7 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
   /** True from a click until the server has answered, so a quick second click cannot be sent as the wrong seat. */
   const pending = useRef(false)
   const json = def ? JSON.stringify(def) : ''
+  const vjson = JSON.stringify(variantBody(variant))
 
   useEffect(() => {
     if (!enabled || !def) return
@@ -48,7 +51,7 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
       const c = new AbortController()
       ctrl.current = c
       setLoading(true)
-      fetchPreview({ content: def, seed, players, actions: moves, viewSeat: seat }, c.signal).then(out => {
+      fetchPreview({ content: def, seed, players, actions: moves, viewSeat: seat, ...variantBody(variant) }, c.signal).then(out => {
         if (mine !== seq.current) return
         pending.current = false
         setLoading(false)
@@ -76,7 +79,7 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
     }, 120)
     return () => window.clearTimeout(handle)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, json, seed, players, moves])
+  }, [enabled, json, seed, players, moves, vjson])
 
   useEffect(() => () => ctrl.current?.abort(), [])
 
@@ -93,6 +96,7 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
     response, loading, moves, seat, setSeat: (n: number) => { follow.current = false; setSeat(n) }, play, refusal, error, diagnostics, seed,
     stepBack: () => { pending.current = false; follow.current = true; setRefusal(null); setMoves(m => m.slice(0, -1)) },
     startAgain: () => { pending.current = false; follow.current = true; setRefusal(null); setMoves([]) },
+    load: (sd: number, mv: PlayedMove[]) => { pending.current = false; follow.current = true; setRefusal(null); setSeed(sd); setMoves(mv) },
     newShuffle: () => { pending.current = false; follow.current = true; setRefusal(null); setMoves([]); setSeed(s => s + 1) },
   }
 }
