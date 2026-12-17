@@ -167,7 +167,15 @@ internal static class Normalizer
                     w.WritePropertyName("resolveOrder");
                     AstWriter.WriteExpr(w, p.ResolveOrder.Node);
                 }
-                w.WriteStartArray("rules");
+                w.WriteStartArray("actions");
+                foreach (var a in p.Actions) w.WriteStringValue(a);
+                w.WriteEndArray();
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+
+
+            w.WriteStartArray("rules");
             foreach (var r in m.Rules)
             {
                 w.WriteStartObject();
@@ -192,13 +200,6 @@ internal static class Normalizer
                 AstWriter.WriteExpr(w, m.Score.Node);
                 w.WriteEndObject();
             }
-
-            w.WriteStartArray("actions");
-                foreach (var a in p.Actions) w.WriteStringValue(a);
-                w.WriteEndArray();
-                w.WriteEndObject();
-            }
-            w.WriteEndArray();
 
             w.WriteStartArray("actions");
             foreach (var a in m.Actions)
