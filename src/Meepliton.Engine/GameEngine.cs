@@ -188,6 +188,7 @@ public static class GameEngine
             if (request is null) return Rejected("The action must be an object like { \"type\": \"...\", \"params\": { ... } }.");
 
             var current = StateJson.Read(game.Model, state);
+            request = HiddenIds.Unmask(game.Model, current, playerId, request);
             var outcome = GameRunner.Apply(game, current, playerId, request, limits, now, trace);
             if (outcome.State is null) return Rejected(outcome.Rejection ?? "The action was rejected.", outcome.Trace);
 

@@ -76,14 +76,16 @@ internal static class Projection
         WriteStyle(w);
         if (model.Table is { } table) WriteTable(w, table);
 
-        var legal = LegalActions.For(game, state, viewer, limits);
+        var hiddenIds = new HiddenIds(model, state, viewer);
+        var legal = LegalActions.For(game, state, viewer, limits).Select(a => hiddenIds.Mask(a, appearance)).ToList();
         w.WriteStartArray("legalActions");
         foreach (var a in legal) WriteAction(w, a);
         w.WriteEndArray();
 
         w.WritePropertyName("mySubmission");
         if (!state.Submissions.TryGetValue(viewer, out var mine)) w.WriteNullValue();
-        else WriteAction(w, new RunnableAction(mine.Type, model.ActionById[mine.Type].Label, new Dictionary<string, object?>(mine.Params),
+        else WriteAction(w, new RunnableAction(mine.Type, model.ActionById[mine.Type].Label,
+            mine.Params.ToDictionary(kv => kv.Key, kv => hiddenIds.Mask(kv.Value)),
             mine.Params.ToDictionary(kv => kv.Key, kv => LabelOfSubmitted(kv.Value))));
 
         w.WriteStartArray("log");
@@ -158,6 +160,7 @@ internal static class Projection
         // A submitted value is stored as it travelled (keys for places), so places are turned back into references to be labelled.
         string LabelOfSubmitted(object? value) => value switch
         {
+            string id when state.Components.ContainsKey(id) => hiddenIds.Describe(id, appearance),
             List<object?> list => string.Join(", ", list.Select(LabelOfSubmitted)),
             string key when state.Zones.ContainsKey(key) || state.PlaceOf(model, key) is not null =>
                 LegalActions.Describe(Values.FromKey(model, state, key), model, state, appearance),
