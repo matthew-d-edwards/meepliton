@@ -11,7 +11,7 @@
 /* The canvas frame: no title, no extra bar. The box fills it and scrolls inside itself when zoomed. */
 .dz-canvas { position: relative; padding: var(--space-1); gap: var(--space-1); }
 .dz-canvas .dz-table-box { min-height: 0; flex: 1; scrollbar-gutter: stable; }
-.dz-canvas .dz-table-box[data-fit='true'] { overflow: hidden; }
+.dz-canvas .dz-table-box[data-fit='true'] { overflow-x: hidden; overflow-y: auto; }
 .dz-canvas-chip { position: absolute; top: var(--space-2); right: var(--space-3); z-index: 3; background: var(--surface-float); border: 1px solid var(--edge-subtle); border-radius: var(--radius-pill); padding: 0 var(--space-3); color: var(--text-bright); }
 .dz-stage-size { margin: 0 auto; position: relative; }
 .dz-stage-scale { transform-origin: 0 0; }

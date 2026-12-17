@@ -1,4 +1,4 @@
-import { KeyboardEvent, MouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { KeyboardEvent, MouseEvent, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import CustomGame from '../../../games/custom/components/CustomGame'
 import { EditHost, EditHostContext, EditKind } from '../../../games/custom/EditHostContext'
@@ -8,7 +8,7 @@ import { menuTriggerProps, useWorkshop } from './ctx'
 import { Thing, ThingKind, nameOf, pieceTypeOfCard, sameThing, thingKey } from './model'
 import { seatPlayerId } from './previewApi'
 import type { PreviewState } from './usePreview'
-import { useMediaQuery } from '../ui'
+import { TABLE_ZOOMS, TableZoom, useStageScale } from './useStageScale'
 
 const NOOP = (): void => undefined
 const KINDS: ThingKind[] = ['place', 'board', 'space', 'piece', 'game', 'value', 'stage', 'action', 'rule', 'routine', 'calc', 'option', 'prompt']
@@ -64,12 +64,10 @@ function DropLayer({ container }: { container: HTMLElement | null }) {
   )
 }
 
-/** How big the table is drawn: 'fit' fills the space (the whole table visible), a number is a zoom (scrolls inside the canvas). */
-export type TableZoom = 'fit' | number
-export const TABLE_ZOOMS: TableZoom[] = ['fit', 1, 1.25, 1.5, 2]
-/** The renderer's own root is at most 1400px wide, so a wider stage would only add empty space. */
-const MAX_STAGE_W = 1440
-const MIN_FIT = 0.35
+export type { TableZoom }
+export { TABLE_ZOOMS }
+/** Fit never draws the table smaller than this by default: a taller table scrolls inside the canvas instead. */
+const MIN_FIT = 0.6
 
 interface Props {
   preview: PreviewState
@@ -82,22 +80,15 @@ interface Props {
 
 /**
  * The live table, drawn by the game's own renderer. The renderer lays itself out for a width, so it is given a "stage" of a
- * chosen width and the stage is scaled (a CSS transform) to fit the space. In 'fit' mode the scale is set by the height
- * (so the whole table shows), and the stage gets as much width as the scale leaves room for. A number zooms in and the
- * canvas scrolls inside itself. On a phone-width screen the renderer uses its one-column layout, so it is drawn at full
+ * chosen width and the stage is scaled (a CSS transform) to fit the space. In 'fit' mode the scale is the larger of what
+ * the width and the height allow (never below 0.6), so a tall table scrolls inside the canvas rather than shrinking to
+ * unreadable text. A number zooms in and the canvas scrolls inside itself. On a phone-width screen the renderer uses its one-column layout, so it is drawn at full
  * width and scrolls.
  */
 export function TableCanvas({ preview, seat, zoom, onFiles, onShowProblems, problemCount }: Props) {
   const ws = useWorkshop()
-  const boxRef = useRef<HTMLDivElement>(null)
-  const stageRef = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState<HTMLDivElement | null>(null)
   const [fileOver, setFileOver] = useState<Thing | 'table' | null>(null)
-  const [boxSize, setBoxSize] = useState({ w: 0, h: 0 })
-  const [stageH, setStageH] = useState(0)
-  const [stageW, setStageW] = useState(0)
-  const tries = useRef(0)
-  const phoneView = useMediaQuery('(max-width: 699px)')
   const players = preview.good?.players ?? 2
   const raw = preview.good?.views[String(seat)] ?? preview.good?.views['0'] ?? null
   const view: CustomView | null = useMemo(() => (raw ? { ...raw, legalActions: [], activePlayerIds: [] } : null), [raw])
@@ -120,38 +111,8 @@ export function TableCanvas({ preview, seat, zoom, onFiles, onShowProblems, prob
     },
   }), [ws.def, ws.selected, ws.problems, players])
 
-  useEffect(() => setBox(boxRef.current), [])
-
-  // Measure the canvas and the stage.
-  useLayoutEffect(() => {
-    const el = boxRef.current
-    const st = stageRef.current
-    if (!el || !st) return undefined
-    const measure = (): void => {
-      setBoxSize(prev => (prev.w === el.clientWidth && prev.h === el.clientHeight ? prev : { w: el.clientWidth, h: el.clientHeight }))
-      setStageH(st.offsetHeight)
-    }
-    measure()
-    if (typeof ResizeObserver === 'undefined') return undefined
-    const ro = new ResizeObserver(measure)
-    ro.observe(el); ro.observe(st)
-    return () => ro.disconnect()
-  }, [view])
-  useEffect(() => { tries.current = 0 }, [boxSize.w, boxSize.h, zoom, phoneView])
-
-  const fitting = zoom === 'fit' && !phoneView
-  const z = typeof zoom === 'number' ? zoom : 1
-  const avail = Math.max(0, boxSize.h - 2)
-  const fitScale = stageH > 0 && avail > 0 ? Math.min(1, Math.max(MIN_FIT, avail / stageH)) : 1
-  // The width the renderer lays itself out for.
-  const wantW = boxSize.w <= 0 ? 0 : fitting ? Math.max(boxSize.w, Math.min(MAX_STAGE_W, Math.ceil(boxSize.w / fitScale))) : Math.round(boxSize.w / z)
-  useEffect(() => {
-    if (wantW <= 0) return
-    if (!fitting) { setStageW(wantW); return }
-    if (Math.abs(wantW - stageW) > 12 && tries.current < 5) { tries.current += 1; setStageW(wantW) }
-  }, [wantW, fitting, stageW])
-  const layoutW = stageW > 0 ? stageW : boxSize.w
-  const scale = fitting ? Math.min(fitScale, layoutW > 0 ? boxSize.w / layoutW : 1) : z
+  const { boxRef, stageRef, fitting, layoutW, scale, stageH } = useStageScale({ zoom, minFit: MIN_FIT, mode: 'larger', content: view })
+  useEffect(() => setBox(boxRef.current), [boxRef])
 
   function onClick(e: MouseEvent<HTMLDivElement>): void {
     const t = thingFromEl(e.target as Element)

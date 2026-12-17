@@ -102,6 +102,7 @@ export default function WorkshopPage() {
   const { definition, readOnly, dirty, diagnostics, saveState } = editor
   const history = useHistory(definition)
   const wide = useMediaQuery('(min-width: 1101px)')
+  const roomy = useMediaQuery('(min-width: 1500px)')
   const phone = useMediaQuery('(max-width: 699px)')
 
   const [catalog, setCatalog] = useState<Catalog | null>(null)
@@ -976,7 +977,7 @@ export default function WorkshopPage() {
     addFiles: (f, t) => void handleFiles(f, t), openArt: (r: ArtRequest) => setArtReq(r), openRecipes: (r?: string) => setRecipes({ initial: r ?? null }),
     ui: {
       rulesExpanded: ui.rulesExpanded, setRulesExpanded: a => setUi(u => ({ ...u, rulesExpanded: a })),
-      boardListOpen: ui.boardListOpen ?? wide, setBoardListOpen: o => setUi(u => ({ ...u, boardListOpen: o })),
+      boardListOpen: ui.boardListOpen ?? (roomy || (wide && selected.kind !== 'game')), setBoardListOpen: o => setUi(u => ({ ...u, boardListOpen: o })),
     },
     starters: { visible: !starterGone && !readOnly && isBlankTemplate(definition), error: starterError, apply: starterApply, dismiss: dismissStarter },
     tried,
