@@ -11,6 +11,8 @@ import LobbyPage from './lobby/LobbyPage'
 import RoomPage from './room/RoomPage'
 import RoomNotFoundPage from './room/RoomNotFoundPage'
 import ProfilePage from './account/ProfilePage'
+import PlayerProfilePage from './players/PlayerProfilePage'
+import LeaderboardPage from './players/LeaderboardPage'
 import AdminUsersPage from './admin/AdminUsersPage'
 import AdminRoomsPage from './admin/AdminRoomsPage'
 import { ToastProvider } from './admin/ToastContext'
@@ -87,6 +89,8 @@ function AppRoutes() {
       {/* Authenticated pages — wrapped in AppShell */}
       <Route path="/lobby" element={shell(<LobbyPage />)} />
       <Route path="/account" element={shell(<ProfilePage />)} />
+      <Route path="/players/:id" element={shell(<PlayerProfilePage />)} />
+      <Route path="/leaderboard" element={shell(<LeaderboardPage />)} />
       <Route path="/room/:roomId" element={shell(<RoomPage />)} />
       <Route path="/join/:code" element={shell(<RoomPage join />)} />
       <Route path="/designer" element={shell(lazyPage(<DesignerListPage />))} />

@@ -205,6 +205,7 @@ export default function LobbyPage() {
 
         <div className="lobby-design-row">
           <Link to="/designer" className="btn btn-secondary btn-sm">Design a game</Link>
+          <Link to="/leaderboard" className="btn btn-secondary btn-sm">Leaderboard</Link>
         </div>
 
         {/* Join a room */}
