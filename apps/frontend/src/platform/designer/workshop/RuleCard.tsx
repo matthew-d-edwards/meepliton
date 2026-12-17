@@ -10,7 +10,7 @@ import { ActionSentenceView, RuleSentenceView } from './RuleCards'
 import { parseText } from './sentence/ast'
 import { envForAction, type Env } from './sentence/env'
 import { InfoButton } from '../ui'
-import { leadStep, sayExpr, sayStepBrief } from './sentence/words'
+import { sayCondBrief, sayLead } from './sentence/words'
 import type { Thing } from './model'
 
 const lower = (s: string): string => (s ? s[0].toLowerCase() + s.slice(1) : s)
@@ -25,7 +25,7 @@ function useSaidScript(def: GameDefinition, script: Script | undefined, env: (d:
     let live = true
     const done = (steps: Stmt[] | null): void => {
       if (!live) return
-      const next: Said = steps === null ? { first: null, count: -1 } : { first: steps.length > 0 ? sayStepBrief(leadStep(steps) ?? steps[0], env(def)) : null, count: steps.length }
+      const next: Said = steps === null ? { first: null, count: -1 } : { first: steps.length > 0 ? sayLead(steps, env(def)) : null, count: steps.length }
       setSaid(prev => (prev && prev.first === next.first && prev.count === next.count ? prev : next))
     }
     if (script === undefined || script === '' || (Array.isArray(script) && script.length === 0)) done([])
@@ -44,7 +44,7 @@ function useSaidCond(def: GameDefinition, when: unknown, env: (d: GameDefinition
   const key = typeof when === 'string' ? `t:${when}` : `j:${JSON.stringify(when ?? null)}`
   useEffect(() => {
     let live = true
-    const done = (node: unknown): void => { if (live) setText(node === null || node === undefined || node === '' ? null : sayExpr(node as Parameters<typeof sayExpr>[0], env(def))) }
+    const done = (node: unknown): void => { if (live) setText(node === null || node === undefined || node === '' ? null : sayCondBrief(node as Parameters<typeof sayCondBrief>[0], env(def))) }
     if (when === undefined || when === '') done(null)
     else if (typeof when === 'string') void parseText(when, 'expr').then(r => done(r.node))
     else done(when)
