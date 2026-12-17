@@ -165,7 +165,7 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
   if (cmp && COMPARATORS.some(c => c.op === cmp.operator)) {
     const lk = isFormula(cmp.left, env, 'any')
     const rc = classify(cmp.right, env, 'any')
-    const rSimple = rc === 'num' || rc === 'lit' || rc === 'leaf' || rc === 'nothing' || rc === 'bool'
+    const rSimple = rc === 'num' || rc === 'lit' || rc === 'leaf' || rc === 'bool'
     return (
       <span className="dz-sl-group">
         {lk ? <FormulaSlot label="First thing to compare" node={cmp.left} env={env} mode="any" ro={ro} onChange={n => set({ ...cmp, left: n })} /> : <Chip e={cmp.left} env={env} />}
@@ -188,7 +188,8 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
   if (!isBin(core) && !isLambda(core)) {
     return (
       <span className="dz-sl-group">
-        <Chip e={core} env={env} />
+        {classify(core, env, 'any') === 'call' || classify(core, env, 'any') === 'leaf' || classify(core, env, 'any') === 'prop'
+          ? <FormulaSlot label="Yes or no value" node={core} env={env} mode="any" ro={ro} onChange={n => set(neg ? not(n) : n)} /> : <Chip e={core} env={env} />}
         <select className="dz-sl" aria-label="True or not" value={neg ? 'no' : 'yes'} disabled={ro} onChange={ev => set(ev.target.value === 'no' ? not(core) : core)}>
           <option value="yes">is true</option><option value="no">is not true</option>
         </select>

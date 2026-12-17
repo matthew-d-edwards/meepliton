@@ -7,7 +7,9 @@
 .dz-fcond, .dz-flist { padding: var(--space-1) var(--space-2); border: 1px dashed var(--edge-strong); border-radius: var(--radius-md); }
 .dz-fcondin { display: inline-flex; flex-wrap: wrap; align-items: center; max-width: 100%; }
 select.dz-sl { field-sizing: content; }
-.dz-fbox > .dz-sl, .dz-fgroup > .dz-sl, .dz-frow > .dz-sl, .dz-fcondin .dz-sl { width: auto; flex: 0 1 auto; max-width: 100%; }
+.dz-sl-group > .dz-sl, .dz-fbox > .dz-sl, .dz-fgroup > .dz-sl, .dz-frow > .dz-sl, .dz-fcondin .dz-sl { width: auto; flex: 0 1 auto; max-width: 100%; }
 .dz-fstack { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
 .dz-frow { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); max-width: 100%; }
 .dz-sl-name { width: 12ch; min-width: 6ch; }
+.dz-resultcard { display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; }
+.dz-resultkind { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--text-primary); }

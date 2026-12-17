@@ -542,3 +542,15 @@ export function rememberOf(name: string, v: Expr, env: Env): Remembered {
   if (lk === 'call' && elemKindOf(v, env) === 'unknown') return { name, kind: 'number' }
   return { name, kind: 'list', elem: elemKindOf(v, env) }
 }
+
+/** Is this node a list (and not a single value or thing)? */
+export function isListValue(n: Expr | Arg | undefined, env: Env): boolean {
+  if (n === undefined) return false
+  const lk = classifyList(n, env)
+  if (lk === 'chip') return false
+  if (lk === 'choice') return listChoices(env).some(c => keyOf(c.node) === keyOf(n))
+  if (lk === 'call') return elemKindOf(n, env) !== 'unknown'
+  return true
+}
+
+export const defaultListNode = (env: Env): Expr => defaultList(env)

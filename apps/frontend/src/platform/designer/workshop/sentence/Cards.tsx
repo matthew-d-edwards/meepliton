@@ -7,7 +7,8 @@ import { ExprSlot, ScriptSlot } from '../../slots/RuleSlot'
 import { DiagnosticList } from '../../ui'
 import { formatNode, hasComment, parseText, primeParse } from './ast'
 import type { Env } from './env'
-import { FormulaSlot, classify, isFormula } from './Formula'
+import { FormulaSlot, ListSlot, classify, defaultListNode, isFormula, isListValue } from './Formula'
+import { defaultCondition } from './defaults'
 import { Chip } from './Steps'
 import { CondLines, StepList } from './Steps'
 
@@ -149,23 +150,43 @@ export function NumberCard({ value, onChange, ...p }: CardProps & { value: Expr 
   )
 }
 
-/** What a calculation gives back: a yes-or-no test, or a number, word, thing or list worked out with the formula builder. */
+type ResultKind = 'value' | 'yesno' | 'list'
+const RESULT_KINDS: { id: ResultKind; label: string }[] = [
+  { id: 'value', label: 'a number, word, piece, place or player' },
+  { id: 'yesno', label: 'yes or no' },
+  { id: 'list', label: 'a list' },
+]
+
+/** What a calculation gives back: a yes-or-no answer, a list, or a number, word, piece, place or player, each worked out with menus. */
 export function ResultCard({ value, onChange, ...p }: CardProps & { value: Expr | undefined; onChange: (v: Expr | undefined) => void }) {
   const [raw, setRaw] = useState(false)
   const { src, edit } = useSource(value, 'expr', v => onChange(v as Expr | undefined), false)
   const read = src.state === 'ready' ? (src.node as Expr) : null
   const node = read === '' ? null : read
-  const isTest = node !== null && classify(node, p.env, 'any') === 'test'
+  const kind: ResultKind | null = read === '' ? 'yesno' : node === null ? null
+    : classify(node, p.env, 'any') === 'test' || typeof node === 'boolean' ? 'yesno'
+      : isListValue(node, p.env) ? 'list'
+        : isFormula(node, p.env, 'any') ? 'value' : null
+  const pick = (k: ResultKind): void => edit(k === 'yesno' ? defaultCondition(p.env) : k === 'list' ? defaultListNode(p.env) : 0)
   return (
     <CardShell path={p.path} label={p.label} hint={p.hint} raw={raw} setRaw={setRaw} canRaw={!p.ro}>
       {raw ? <ExprSlot path={p.path} label={p.label} value={value} params={p.names} onChange={onChange} />
         : src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading the result{'\u2026'}</p>
         : src.state === 'locked' ? <Locked src={src} />
-        : read === '' ? <CondLines expr={read} env={p.env} ro={p.ro} optional={false} onChange={e => edit(e ?? '')} />
-          : isTest ? <CondLines expr={node as Expr} env={p.env} ro={p.ro} optional={false} onChange={e => edit(e ?? '')} />
-            : node !== null && isFormula(node, p.env, 'any')
-              ? <FormulaSlot label={p.label} node={node} env={p.env} ro={p.ro} mode="any" onChange={n => edit(n)} />
-              : <div className="dz-locked"><p className="dz-hint">{node === null ? 'Nothing here.' : <Chip e={node} env={p.env} />}</p><p className="dz-hint">This result has no sentence yet. Use Edit as blocks or text to change it.</p></div>}
+        : kind === null
+          ? <div className="dz-locked"><p className="dz-hint">{node === null ? 'Nothing here.' : <Chip e={node} env={p.env} />}</p><p className="dz-hint">This result has no sentence yet. Use Edit as blocks or text to change it.</p></div>
+          : (
+            <div className="dz-resultcard">
+              <label className="dz-resultkind">It gives back{' '}
+                <select className="dz-sl" value={kind} disabled={p.ro} onChange={e => pick(e.target.value as ResultKind)}>
+                  {RESULT_KINDS.map(k => <option key={k.id} value={k.id}>{k.label}</option>)}
+                </select>
+              </label>
+              {kind === 'yesno' ? <CondLines expr={node === null ? '' : node} env={p.env} ro={p.ro} optional={false} onChange={e => edit(e ?? '')} />
+                : kind === 'list' ? <ListSlot label="The list" node={node as Expr} env={p.env} ro={p.ro} onChange={n => edit(n)} />
+                  : <FormulaSlot label={p.label} node={node as Expr} env={p.env} ro={p.ro} mode="any" onChange={n => edit(n)} />}
+            </div>
+          )}
     </CardShell>
   )
 }
