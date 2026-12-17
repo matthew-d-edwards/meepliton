@@ -7,6 +7,7 @@ import { ActionFields, FunctionFields, ProcedureFields, StageFields } from '../t
 import { MAX_PARAMS, ParamEditor, paramsOf, withParams } from '../tabs/ParamEditor'
 import { uniqueId } from '../fields'
 import { ActionComfort, StageComfort } from './ComfortCard'
+import { WatchValue } from './WatchValue'
 import { baseEnv } from './sentence/env'
 import { CondCard, ScriptCard } from './sentence/Cards'
 import { envForAction, envForRule } from './sentence/env'
@@ -44,13 +45,9 @@ export function RuleSentenceView({ def, index: i, update, readOnly }: { def: Gam
       <TextField path={`${p}.id`} slug label="Name" value={r.id} onChange={v => upd({ ...r, id: v })} />
       {r.on === 'check' ? <p className="dz-hint">This rule refuses an action when its condition is true.</p> : (
         <SelectField path={`${p}.on`} label="When" value={r.on} options={EVENT_OPTIONS}
-          onChange={v => { const n: RuleDef = { ...r, on: v }; delete n.var; delete n.action; delete n.timer; upd(n) }} />
+          onChange={v => { const n: RuleDef = { ...r, on: v }; delete n.var; delete n.of; delete n.action; delete n.timer; upd(n) }} />
       )}
-      {r.on === 'changed' && (
-        <SelectField path={`${p}.var`} label="Which value" value={r.var ?? ''}
-          options={[{ value: '', label: 'Choose a value' }, ...def.vars.filter(v => v.id).map(v => ({ value: v.id, label: v.label || v.id }))]}
-          onChange={v => upd({ ...r, var: v || undefined })} />
-      )}
+      {r.on === 'changed' && <WatchValue path={p} def={def} rule={r} onChange={upd} mode="sentence" />}
       {(r.on === 'acted' || r.on === 'check') && (
         <SelectField path={`${p}.action`} label="Which action" value={r.action ?? ''}
           options={[{ value: '', label: 'Any action' }, ...def.actions.filter(a => a.id).map(a => ({ value: a.id, label: a.label || a.id }))]}

@@ -55,6 +55,15 @@ function organise(_def: GameDefinition, t: Thing, withPicture: boolean): MenuEnt
   return out
 }
 
+function stateEntries(def: GameDefinition, kind: 'piece' | 'place' | 'board', id: string): MenuEntry[] {
+  const state = kind === 'piece' ? def.components.find(x => x.id === id)?.state : kind === 'place' ? def.zones.find(x => x.id === id)?.state : (def.boards ?? []).find(x => x.id === id)?.state
+  const keys = Object.keys(state ?? {})
+  return [E('whenChanges', 'When one of its values changes...', 'add', {
+    disabled: keys.length === 0 ? `Needs a changeable value first. Use ${kind === 'piece' ? 'Give it a changeable value' : 'Give it a changeable value'}.` : undefined,
+    children: keys.map(k => E(`wc-${k}`, k, 'add', { run: d => C.whenWatched(d, `${id}.${k}`, `${id} ${k}`) })),
+  })]
+}
+
 function placeChoices(def: GameDefinition, play: 'any' | 'player' | 'shared', run: (placeId: string) => C.Cmd): MenuEntry[] {
   return def.zones.filter(z => play === 'any' || z.scope === play).map(z => E(`place-${z.id}`, z.label || z.id, 'add', { run: run(z.id), description: z.scope === 'player' ? 'One for each player' : 'Shared' }))
 }
@@ -72,6 +81,7 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
         E('power', 'Give it a power', 'add', { run: d => C.givePower(d, id), description: 'A named ability you can run from your rules.' }),
         E('sheet', 'Use a sheet...', 'change', { ui: 'sheetUse', description: 'A different picture from one sheet for each piece.' }),
         E('trait', 'Give it numbers or traits', 'add', { run: d => C.addTrait(d, id) }),
+        ...stateEntries(def, 'piece', id),
         E('declared', 'Give it a changeable value...', 'add', { description: 'Something rules can change, such as which way it faces. Say what it can be.', children: C.DECLARED_KINDS.map(k => E(`decl-${k.id}`, k.label, 'add', { run: d => C.addDeclaredValue(d, t, k.id) })) }),
         E('hideit', 'Hide it from other players', 'add', { run: d => C.hidePiece(d, id), description: 'Only its owner can see it once it moves.' }),
         E('startsHere', 'Put some on the table...', 'add', { disabled: needPlace, children: placeChoices(def, 'shared', p => d => C.startHere(d, id, p)) }),
@@ -96,6 +106,7 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
           disabled: def.components.length === 0 ? 'Needs a piece first. Add one from the Add list.' : undefined,
           children: def.components.map(c => E(`with-${c.id}`, c.id, 'add', { run: d => C.startHere(d, c.id, id) })),
         }),
+        ...stateEntries(def, 'place', id),
         E('declared', 'Give it a changeable value...', 'add', { description: 'Something rules can change, such as whether it is open.', children: C.DECLARED_KINDS.map(k => E(`decl-${k.id}`, k.label, 'add', { run: d => C.addDeclaredValue(d, t, k.id) })) }),
         E('shuffle', 'Shuffle it when the game starts', 'add', { run: d => C.shuffleAtStart(d, id) }),
         E('limit', 'Limit how many fit', 'add', { run: d => C.limitPlace(d, id), description: 'A check that refuses a move into a full place.' }),
@@ -103,6 +114,7 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
       ]
     }
     case 'board': return [
+      ...stateEntries(def, 'board', id),
       E('declared', 'Give each space a changeable value...', 'add', { description: 'Something rules can change on a space, such as whether it is flooded.', children: C.DECLARED_KINDS.map(k => E(`decl-${k.id}`, k.label, 'add', { run: d => C.addDeclaredValue(d, t, k.id) })) }),
       E('picture', 'Put it on a picture board...', 'change', { ui: 'boardPicture', description: 'A picture behind the board, with spaces you place by hand.' }),
       ...organise(def, t, false),
@@ -292,6 +304,13 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
         ],
       }),
       ...(def.extends ? [] : [E('addon', 'Make an add-on for this game', 'add', { ui: 'addon' as const, description: 'A new game that adds to this one, or takes parts out, without changing it.' })]),
+      E('watch', 'When a count or calculation changes...', 'add', {
+        description: 'For example when the draw pile runs out.',
+        children: [
+          ...def.zones.filter(z => z.scope === 'shared').map(z => E(`watch-${z.id}`, `The number of pieces in ${z.label || z.id}`, 'add', { run: d => C.whenWatched(d, `count(${z.id})`, `the number in ${z.id}`) })),
+          E('watch-players', 'The number of players', 'add', { run: d => C.whenWatched(d, 'count(players)', 'the number of players') }),
+        ],
+      }),
       E('check', 'Never allow something when...', 'add', { run: d => C.neverAllow(d) }),
       E('question', 'Add a question the game can ask...', 'add', {
         description: 'A question a player answers: pick from choices, pick a piece, a number, text, yes or no.',

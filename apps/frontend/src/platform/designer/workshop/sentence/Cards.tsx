@@ -7,7 +7,9 @@ import { ExprSlot, ScriptSlot } from '../../slots/RuleSlot'
 import { DiagnosticList } from '../../ui'
 import { formatNode, hasComment, parseText, primeParse } from './ast'
 import type { Env } from './env'
+import { NumSlot } from './Slots'
 import { CondLines, StepList } from './Steps'
+import { describe } from './env'
 
 type Source =
   | { state: 'loading' }
@@ -125,6 +127,23 @@ export function CondCard({ value, onChange, ...p }: CardProps & { value: Expr | 
         : src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading the condition{'\u2026'}</p>
         : src.state === 'locked' ? <Locked src={src} />
         : <CondLines expr={src.node as Expr} env={p.env} ro={p.ro} optional={!!p.optional} onChange={e => edit(e ?? '')} />}
+    </CardShell>
+  )
+}
+
+/** A count or calculation shown as "the number of pieces in the draw pile" and so on; anything else is shown as code. */
+export function NumberCard({ value, onChange, ...p }: CardProps & { value: Expr | undefined; onChange: (v: Expr | undefined) => void }) {
+  const [raw, setRaw] = useState(false)
+  const { src, edit } = useSource(value, 'expr', v => onChange(v as Expr | undefined), false)
+  const node = src.state === 'ready' ? (src.node as Expr) : null
+  return (
+    <CardShell path={p.path} label={p.label} hint={p.hint} raw={raw} setRaw={setRaw} canRaw={!p.ro}>
+      {raw ? <ExprSlot path={p.path} label={p.label} value={value} params={p.names} onChange={onChange} />
+        : src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading the calculation{'\u2026'}</p>
+        : src.state === 'locked' ? <Locked src={src} />
+        : node !== null && describe(node, p.env) !== null
+          ? <NumSlot label="Count or calculation" node={node} env={p.env} ro={p.ro} onChange={n => edit(n)} />
+          : <p className="dz-hint">This calculation is shown as code. Use Edit as blocks or text to change it.</p>}
     </CardShell>
   )
 }

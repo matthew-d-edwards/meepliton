@@ -5,6 +5,8 @@ import { fieldId, useDesigner, useFieldDiagnostics } from '../context'
 import { DiagnosticList } from '../ui'
 import { ExprSlot, ScriptSlot } from './RuleSlot'
 import { WhenControl } from './WhenControl'
+import { WatchValue } from '../workshop/WatchValue'
+import { watchKindOf } from '../workshop/sentence/env'
 
 export const EVENTS: { value: Exclude<RuleEvent, 'always'>; label: string }[] = [
   { value: 'moved', label: 'a piece moves' },
@@ -25,10 +27,12 @@ export const EVENT_HELP: Record<RuleEvent, string> = {
 }
 
 /** Names a rule can use, depending on what it reacts to. */
-export function eventNames(rule: { on: RuleEvent; var?: string }, def: GameDefinition): string[] {
+export function eventNames(rule: { on: RuleEvent; var?: string; of?: string }, def: GameDefinition): string[] {
   switch (rule.on) {
     case 'moved': return ['piece', 'from', 'to']
-    case 'changed': return [...(def.vars.find(v => v.id === rule.var)?.scope === 'player' ? ['player'] : []), 'old', 'new']
+    case 'changed': return rule.var === undefined && rule.of !== undefined
+      ? [...(['piece', 'place'].includes(watchKindOf(def, rule.of)) ? ['thing'] : watchKindOf(def, rule.of) === 'player' ? ['thing', 'player'] : []), 'old', 'new']
+      : [...(def.vars.find(v => v.id === rule.var)?.scope === 'player' ? ['player'] : []), 'old', 'new']
     case 'acted': return ['me', 'action']
     case 'turn': return ['previous']
     default: return []
@@ -72,12 +76,8 @@ export function RuleFields<R extends RuleDef | PieceRuleDef>({ path, rule: r, on
     <>
       <TextField path={`${path}.id`} slug label="Name" value={r.id} onChange={v => upd({ ...r, id: v })} />
       <SelectField path={`${path}.on`} label="When" value={r.on} hint={EVENT_HELP[r.on]} options={events}
-        onChange={v => { const n: R = { ...r, on: v }; delete n.var; delete n.action; delete n.timer; upd(n) }} />
-      {r.on === 'changed' && (
-        <SelectField path={`${path}.var`} label="Which value" value={r.var ?? ''}
-          options={[{ value: '', label: 'Choose a value' }, ...definition.vars.filter(v => v.id).map(v => ({ value: v.id, label: v.label ? `${v.label} (${v.id})` : v.id }))]}
-          onChange={v => upd({ ...r, var: v || undefined })} />
-      )}
+        onChange={v => { const n: R = { ...r, on: v }; delete n.var; delete (n as { of?: string }).of; delete n.action; delete n.timer; upd(n) }} />
+      {r.on === 'changed' && <WatchValue path={path} def={definition} rule={r} onChange={upd} mode="text" keepVar={allowAlways} />}
       {r.on === 'acted' && (
         <SelectField path={`${path}.action`} label="Which action" value={r.action ?? ''}
           options={[{ value: '', label: 'Any action' }, ...definition.actions.filter(a => a.id).map(a => ({ value: a.id, label: a.label ? `${a.label} (${a.id})` : a.id }))]}

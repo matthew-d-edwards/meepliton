@@ -18,6 +18,8 @@ export interface Env {
   procedures: { id: string; params: string[] }[]
   /** The steps belong to an answer of a question: "go ahead" and "cancel" make sense. */
   placeVars?: string[]
+  /** The value a change rule watches (its last name): what `old` and `new` can hold. */
+  watchName?: string
   inPrompt?: boolean
   /** These steps are an action's effect: it may begin by asking a question first. */
   canHold?: boolean
@@ -61,6 +63,7 @@ export function envForRule(def: GameDefinition, r: Pick<RuleDef, 'on' | 'var'> &
     playerVars: ev.filter(x => x === 'player' || x === 'previous' || (x === 'thing' && wk === 'player')),
     pieceVars: ev.includes('piece') ? ['piece'] : wk === 'piece' ? ['thing'] : [],
     placeVars: wk === 'place' ? ['thing'] : [],
+    watchName: r.on === 'changed' ? (r.var ?? (r.of !== undefined && wk !== 'expr' ? r.of.slice(r.of.lastIndexOf('.') + 1) : undefined)) : undefined,
   })
 }
 
@@ -267,6 +270,7 @@ function numberChoices(env: Env): Choice[] {
   const out: Choice[] = []
   for (const p of env.params) if (p.numeric) out.push({ node: ref(p.name), label: describe(ref(p.name), env) ?? p.name })
   for (const n of env.numberVars) out.push({ node: ref(n), label: describe(ref(n), env) ?? n })
+  for (const n of env.events) if (n === 'old' || n === 'new') out.push({ node: ref(n), label: describe(ref(n), env) ?? n })
   for (const v of env.def.vars) {
     if (v.scope === 'global') out.push({ node: ref(v.id), label: v.label || v.id })
     else for (const o of [ref('me'), ref('current'), ...env.playerVars.map(ref)]) { const d = describe(get(o, v.id), env); if (d) out.push({ node: get(o, v.id), label: d }) }

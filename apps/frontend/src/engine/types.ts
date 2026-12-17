@@ -143,6 +143,8 @@ export interface PieceRuleDef {
   var?: string
   action?: string
   timer?: string
+  /** Section 21.2: for `changed`, one of the piece's own values. */
+  of?: string
   if?: Expr
   do: Script
   /** Section 15.5: the message when a `check` piece rule refuses an action. */

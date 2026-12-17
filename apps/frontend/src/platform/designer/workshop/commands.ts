@@ -223,6 +223,10 @@ function addRule(def: GameDefinition, rule: Omit<RuleDef, 'id'>, base: string, m
   return { def: { ...def, rules: [...(def.rules ?? []), r] }, select: { kind: 'rule', id }, focus: `rules[${(def.rules ?? []).length}].${focus}`, message }
 }
 
+/** A rule that fires when a declared value of a piece, a place or a space changes, or when a count or calculation does (format reference 21.2). */
+export const whenWatched = (def: GameDefinition, of: string, said: string): CmdResult =>
+  addRule(def, { on: 'changed', of, do: [] }, `when ${said} changes`, `Added rule: when ${said} changes. Choose what happens.`, 'do')
+
 export const whenPieceMoves = (def: GameDefinition, pieceId: string, mode: 'arrives' | 'leaves'): CmdResult =>
   addRule(def, { on: 'moved', if: mode === 'arrives' ? `piece.kind == "${pieceId}"` : `piece.kind == "${pieceId}" and from != null`, do: [] },
     `when ${pieceId} ${mode === 'arrives' ? 'arrives' : 'leaves'}`, `Added rule: when ${pieceId} ${mode === 'arrives' ? 'arrives somewhere' : 'leaves a place'}. Choose what happens.`, 'do')

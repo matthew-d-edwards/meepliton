@@ -738,6 +738,7 @@ export default function WorkshopPage() {
     { id: 'q-text', label: 'Add a question (text)', run: () => commit('Add question', d => P.addPrompt(d, 'text')) },
     { id: 'routine', label: 'Add a routine', run: () => commit('Add routine', d => C.addRoutine(d)) },
     { id: 'calc', label: 'Add a calculation', run: () => commit('Add calculation', d => C.addCalc(d)) },
+    { id: 'watch', label: 'Add a rule for when a count or calculation changes', run: () => commit('Add a change rule', d => C.whenWatched(d, d.zones.some(z => z.scope === 'shared') ? `count(${d.zones.find(z => z.scope === 'shared')?.id})` : 'count(players)', 'a count')) },
     { id: 'always', label: 'Add an always-checked rule', run: () => commit('Add always-checked rule', d => C.asSoonAs(d)) },
     { id: 'art-library', label: 'Art library: add, rename, replace pictures', run: () => setArtReq({ kind: 'library' }) },
     { id: 'art-faces', label: 'Give a piece a picture', run: () => setArtReq({ kind: 'faces', pieceId: selected.kind === 'piece' ? selected.id : undefined }) },
