@@ -9,7 +9,7 @@ namespace Meepliton.Tests.Engine;
 /// <summary>Every kind of answer a prompt can ask for (20.5): several pieces, an order, a number and free text.</summary>
 public class PromptAnswerKindTests
 {
-    private const string Kinds = """
+    internal const string Kinds = """
         "components": [ { "id": "cards", "zone": "pile", "product": { "n": [1, 2, 3, 4, 5] } } ],
         "zones": [ { "id": "pile", "scope": "shared", "visibility": "public" }, { "id": "out", "scope": "shared", "visibility": "public" } ],
         "vars": [ { "id": "got", "initial": "" }, { "id": "total", "initial": 0 }, { "id": "word", "initial": "" } ],

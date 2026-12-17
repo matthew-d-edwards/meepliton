@@ -13,7 +13,7 @@ namespace Meepliton.Tests.Engine;
 /// </summary>
 public class CombinationTests
 {
-    private const string Combo = """
+    internal const string Combo = """
         "meta": { "name": "Combo", "minPlayers": 2, "maxPlayers": 3, "undo": "turn" },
         "components": [ { "id": "units", "zone": "box", "count": 3, "state": { "wounded": { "type": "toggle" } } } ],
         "zones": [ { "id": "box", "scope": "shared", "visibility": "public" }, { "id": "out", "scope": "shared", "visibility": "public" },
@@ -185,7 +185,7 @@ public class CombinationTests
 /// <summary>Held actions (confirmations) together with watched values, change rules, undo and limits.</summary>
 public class HeldActionCombinationTests
 {
-    private const string Held = """
+    internal const string Held = """
         "meta": { "name": "Held", "minPlayers": 2, "maxPlayers": 3, "undo": "turn" },
         "components": [ { "id": "units", "zone": "box", "count": 3, "state": { "wounded": { "type": "toggle" } } } ],
         "zones": [ { "id": "box", "scope": "shared", "visibility": "public" }, { "id": "out", "scope": "shared", "visibility": "public" } ],
@@ -376,7 +376,7 @@ public class HeldActionCombinationTests
 /// <summary>Manual and anytime end of turn, and confirm "last", with change rules, watched values, prompts and undo.</summary>
 public class TurnControlCombinationTests
 {
-    private const string Turns = """
+    internal const string Turns = """
         "meta": { "name": "Turns", "minPlayers": 2, "maxPlayers": 3, "undo": "turn", "confirm": "{{CONFIRM}}" },
         "components": [ { "id": "units", "zone": "box", "count": 3 } ],
         "zones": [ { "id": "box", "scope": "shared", "visibility": "public" }, { "id": "out", "scope": "shared", "visibility": "public" } ],
@@ -949,7 +949,7 @@ public class ExpansionCombinationTests
 /// <summary>Edges of prompts: empty domains, hidden pieces in every kind of answer, several players, and text rules.</summary>
 public class PromptEdgeTests
 {
-    private const string Edge = """
+    internal const string Edge = """
         "components": [ { "id": "cards", "zone": "deck", "product": { "n": [1, 2, 3, 4, 5, 6, 7, 8] } } ],
         "zones": [ { "id": "deck", "scope": "shared", "visibility": "hidden" }, { "id": "hand", "scope": "player", "visibility": "owner" },
                    { "id": "out", "scope": "shared", "visibility": "public" } ],
@@ -1217,7 +1217,7 @@ public class ChangeRuleEdgeTests
 /// <summary>Simultaneous phases with questions, and input mappings next to held actions and open questions.</summary>
 public class SimultaneousAndInputCombinationTests
 {
-    private const string Sim = """
+    internal const string Sim = """
         "meta": { "name": "Sim", "minPlayers": 2, "maxPlayers": 3, "undo": "turn" },
         "vars": [ { "id": "gold", "scope": "player", "initial": 5 }, { "id": "chosen", "initial": 0 }, { "id": "asked", "initial": "" } ],
         "phases": [ { "id": "bid", "mode": "simultaneous", "active": "all", "actions": ["bid"], "afterAll": "goto(\"done\");" },
@@ -1336,5 +1336,86 @@ public class SimultaneousAndInputCombinationTests
         Do(game, ref state, "p1", "play", new { card });
         Assert.True(Do(game, ref state, "p1", "$answer", new { prompt = PromptTests.OpenPromptId(game, state, "p1"), choice = "yes" }).Accepted);
         Assert.Contains(card, Zone(state, "discard"));
+    }
+}
+
+/// <summary>Everything above must survive the normalizer, because a table stores the normalized definition and never reads the game again (16.1).</summary>
+public class NormalizerCombinationTests
+{
+    public static IEnumerable<object[]> Definitions()
+    {
+        yield return ["answer-kinds", PromptAnswerKindTests.Kinds];
+        yield return ["combo", CombinationTests.Combo];
+        yield return ["held", HeldActionCombinationTests.Held];
+        yield return ["turns", TurnControlCombinationTests.Turns.Replace("{{ENDTURN}}", "{ \"mode\": \"manual\", \"anytime\": true, \"do\": \"current = next(me);\" }").Replace("{{CONFIRM}}", "last")];
+        yield return ["edge", PromptEdgeTests.Edge];
+        yield return ["simultaneous", SimultaneousAndInputCombinationTests.Sim];
+    }
+
+    [Theory]
+    [MemberData(nameof(Definitions))]
+    public void Normalizing_twice_gives_the_same_text_and_the_normalized_game_starts_the_same(string name, string sections)
+    {
+        var d = Definition(sections);
+        d["meta"]!["minPlayers"] = 1;
+        d["meta"]!["maxPlayers"] = 4;
+        var first = Validate(d);
+        Assert.True(first.IsValid, name + ": " + string.Join("; ", first.Diagnostics.Select(x => x.Message)));
+        var once = first.Normalized!.RootElement.GetRawText();
+        var second = Validate(once);
+        Assert.True(second.IsValid, name + ": " + string.Join("; ", second.Diagnostics.Select(x => x.Message)));
+        Assert.Equal(once, second.Normalized!.RootElement.GetRawText());
+
+        using var a = GameEngine.Project(first.Game!, Start(first.Game!, 2, 9).RootElement, "p1");
+        using var b = GameEngine.Project(second.Game!, Start(second.Game!, 2, 9).RootElement, "p1");
+        Assert.Equal(a.RootElement.GetRawText(), b.RootElement.GetRawText());
+    }
+
+    [Theory]
+    [MemberData(nameof(Definitions))]
+    public void Random_bots_get_the_same_result_before_and_after_normalizing(string name, string sections)
+    {
+        var d = Definition(sections);
+        d["meta"]!["minPlayers"] = 2;
+        d["meta"]!["maxPlayers"] = 3;
+        var first = Validate(d);
+        var second = Validate(first.Normalized!.RootElement.GetRawText());
+        var one = GameEngine.Simulate(first.Game!, 2, 5, 11, CancellationToken.None);
+        var two = GameEngine.Simulate(second.Game!, 2, 5, 11, CancellationToken.None);
+        // some of these games never finish or let a bot hit a rule error on purpose; what matters is that normalizing changes nothing
+        Assert.Equal((one.Completed, one.DeadEnds, string.Join("|", one.RuleErrors.Select(e => e.ToString()))), (two.Completed, two.DeadEnds, string.Join("|", two.RuleErrors.Select(e => e.ToString()))));
+    }
+}
+
+/// <summary>The random bots must only answer with values the game would accept.</summary>
+public class BotAnswerTests
+{
+    [Fact(Skip = "BUG: bots type 3-8 random letters for a text answer whatever its maxLength, so a prompt entry with a short maxLength is refused and the simulation aborts (ActionInputs.TryRandom).")]
+    public void A_bot_answers_a_text_question_within_its_maximum_length()
+    {
+        var game = Game("""
+            "vars": [ { "id": "said", "initial": 0 } ],
+            "phases": [ { "id": "main", "actions": ["ask"] } ],
+            "actions": [ { "id": "ask", "effect": "prompt(me, \"name\"); said += 1; current = next(me);" } ],
+            "prompts": [ { "id": "name", "text": "\"Name it\"", "entry": { "maxLength": 2 }, "do": "log(picked);" } ],
+            "rules": [ { "id": "end", "on": "always", "if": "said >= 4", "do": "endGame(players);" } ]
+            """, 2, 2);
+        var report = GameEngine.Simulate(game, 2, 20, 3, CancellationToken.None);
+        Assert.Empty(report.RuleErrors);
+        Assert.Equal(20, report.Completed);
+    }
+
+    [Fact(Skip = "BUG: same cause, for a text parameter of an action (maxLength 2).")]
+    public void A_bot_fills_in_a_text_parameter_within_its_maximum_length()
+    {
+        var game = Game("""
+            "vars": [ { "id": "said", "initial": 0 } ],
+            "phases": [ { "id": "main", "actions": ["say"] } ],
+            "actions": [ { "id": "say", "params": [ { "name": "w", "kind": "text", "maxLength": 2 } ], "effect": "said += 1; current = next(me);" } ],
+            "rules": [ { "id": "end", "on": "always", "if": "said >= 4", "do": "endGame(players);" } ]
+            """, 2, 2);
+        var report = GameEngine.Simulate(game, 2, 20, 3, CancellationToken.None);
+        Assert.Empty(report.RuleErrors);
+        Assert.Equal(20, report.Completed);
     }
 }
