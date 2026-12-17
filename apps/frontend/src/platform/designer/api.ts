@@ -1,6 +1,6 @@
 // Typed client for /api/designer (docs/specs/engine-core-format.md section 5).
 import type {
-  AssetInfo, Catalog, DefinitionDetail, DefinitionSummary, Diagnostic, Expr, GameDefinition, SimulationReport, Stmt,
+  AssetInfo, Catalog, DefinitionDetail, DefinitionMember, DefinitionSummary, DefinitionVisibility, Diagnostic, Expr, GameDefinition, SimulationReport, Stmt,
 } from '../../engine/types'
 
 export class ApiError extends Error {
@@ -82,5 +82,12 @@ export const designerApi = {
   },
   deleteAsset: (id: string, assetId: string) =>
     request<void>('DELETE', `/definitions/${encodeURIComponent(id)}/assets/${encodeURIComponent(assetId)}`),
+  setSharing: (id: string, body: { visibility: DefinitionVisibility; allowCopy: boolean }) =>
+    request<void>('PUT', `/definitions/${encodeURIComponent(id)}/sharing`, body),
+  listMembers: (id: string) => request<DefinitionMember[]>('GET', `/definitions/${encodeURIComponent(id)}/members`),
+  addMember: (id: string, body: { email: string; role: 'editor' | 'tester' }) =>
+    request<DefinitionMember>('POST', `/definitions/${encodeURIComponent(id)}/members`, body),
+  removeMember: (id: string, userId: string) =>
+    request<void>('DELETE', `/definitions/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`),
   play: (id: string) => request<PlayResult>('POST', `/definitions/${encodeURIComponent(id)}/play`),
 }

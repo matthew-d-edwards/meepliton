@@ -10,23 +10,25 @@ import { JsonTab } from './tabs/JsonTab'
 import { LookTab } from './tabs/LookTab'
 import { PiecesTab } from './tabs/PiecesTab'
 import { RulesTab } from './tabs/RulesTab'
+import { SharingTab } from './tabs/SharingTab'
 import { TestTab } from './tabs/TestTab'
 import { Dialog } from './ui'
 import { useDefinitionEditor } from './useDefinitionEditor'
 import './designer.css'
 
-const TABS: { id: TabId; label: string }[] = [
+const ALL_TABS: { id: TabId; label: string }[] = [
   { id: 'basics', label: 'Basics' },
   { id: 'pieces', label: 'Pieces' },
   { id: 'rules', label: 'Rules' },
   { id: 'look', label: 'Look & art' },
   { id: 'test', label: 'Test' },
+  { id: 'sharing', label: 'Sharing' },
   { id: 'json', label: 'JSON' },
 ]
 
-function tabFromHash(hash: string): TabId {
+function tabFromHash(hash: string, tabs: { id: TabId }[]): TabId {
   const id = hash.replace('#', '')
-  return TABS.some(t => t.id === id) ? (id as TabId) : 'basics'
+  return tabs.some(t => t.id === id) ? (id as TabId) : 'basics'
 }
 
 function downloadJson(name: string, value: unknown): void {
@@ -57,7 +59,9 @@ export default function DesignerEditorPage() {
   const [moreOpen, setMoreOpen] = useState(false)
   const [conflictBusy, setConflictBusy] = useState(false)
   const [confirmReload, setConfirmReload] = useState(false)
-  const tab = tabFromHash(location.hash)
+  const canShare = editor.myRole === 'owner' || editor.myRole === 'editor'
+  const TABS = useMemo(() => ALL_TABS.filter(t => t.id !== 'sharing' || canShare), [canShare])
+  const tab = tabFromHash(location.hash, TABS)
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({})
   const lastProblemCount = useRef<number | null>(null)
 
@@ -176,7 +180,7 @@ export default function DesignerEditorPage() {
   }
 
   const badgeCounts = useMemo(() => {
-    const c: Record<TabId, number> = { basics: 0, pieces: 0, rules: 0, look: 0, test: 0, json: 0 }
+    const c: Record<TabId, number> = { basics: 0, pieces: 0, rules: 0, look: 0, test: 0, sharing: 0, json: 0 }
     for (const d of diagnostics) c[tabForPath(d.path)]++
     return c
   }, [diagnostics])
@@ -233,8 +237,15 @@ export default function DesignerEditorPage() {
 
         {readOnly && (
           <div className="info-box info-cyan dz-banner" role="note">
-            <b>This is an example.</b> Make a copy to edit it.{' '}
-            <button type="button" className="btn btn-primary btn-sm dz-tap" onClick={() => void makeCopy()}>Make a copy</button>
+            {editor.isExample
+              ? <><b>This is an example.</b> Make a copy to edit it.</>
+              : editor.myRole === 'tester'
+                ? <><b>You are a tester.</b> You can play this game, but only its owner and editors can change it.</>
+                : <><b>You can play this game but not change it.</b>{editor.ownerName ? ` It belongs to ${editor.ownerName}.` : ''}</>}
+            {' '}
+            {(editor.isExample || editor.allowCopy)
+              ? <button type="button" className="btn btn-primary btn-sm dz-tap" onClick={() => void makeCopy()}>Make a copy</button>
+              : <span>The owner has not allowed copies.</span>}
           </div>
         )}
 
@@ -279,6 +290,11 @@ export default function DesignerEditorPage() {
               {tab === 'test' && (
                 <TestTab def={definition} dirty={dirty} readOnly={readOnly} validateNow={editor.validateNow}
                   onPlay={play} playing={playing} playError={playError} onJump={jumpTo} announce={announce} />
+              )}
+              {tab === 'sharing' && canShare && (
+                <SharingTab definitionId={id} role={editor.myRole === 'owner' ? 'owner' : 'editor'}
+                  visibility={editor.visibility} allowCopy={editor.allowCopy} onChanged={editor.setSharingLocal}
+                  dirty={dirty} errorCount={errorCount} announce={announce} />
               )}
               {tab === 'json' && <JsonTab def={definition} readOnly={readOnly} onApply={editor.replaceDefinition} announce={announce} />}
             </div>

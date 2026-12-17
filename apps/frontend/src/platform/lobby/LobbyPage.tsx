@@ -4,6 +4,7 @@ import type { PlayerInfo } from '@meepliton/contracts'
 import { AvatarStrip } from '@meepliton/ui'
 import type { DefinitionSummary } from '../../engine/types'
 import { ApiError, designerApi } from '../designer/api'
+import { gameBadges, ownerLabel } from '../designer/badges'
 import { useAuth } from '../auth/AuthContext'
 import './lobby.css'
 
@@ -172,8 +173,8 @@ export default function LobbyPage() {
 
   const rooms = data?.rooms ?? []
   const games = (data?.games ?? []).filter(g => g.gameId !== 'custom')
-  const customList = (customGames ?? []).filter(d => d.isExample || d.isMine)
-    .filter(d => d.isValid || d.isMine)
+  const customList = (customGames ?? [])
+    .filter(d => d.isValid || d.myRole === 'owner' || d.myRole === 'editor')
     .sort((a, b) => Number(b.isExample) - Number(a.isExample))
 
   return (
@@ -380,10 +381,10 @@ export default function LobbyPage() {
                   <div className="game-card-body">
                     <div className="game-card-name">
                       {d.name}
-                      {d.isExample && <span className="lobby-pill">Example</span>}
+                      {gameBadges(d).map(b => <span key={b} className="lobby-pill">{b}</span>)}
                     </div>
                     <p className="game-card-desc lobby-readable">{d.description}</p>
-                    <div className="game-card-meta lobby-readable">{d.minPlayers}{'\u2013'}{d.maxPlayers} players</div>
+                    <div className="game-card-meta lobby-readable">{d.minPlayers}{'\u2013'}{d.maxPlayers} players{ownerLabel(d) ? ` \u00b7 ${ownerLabel(d)}` : ''}</div>
                     {customError?.id === d.id && <p className="lobby-join-error" role="alert">Error: {customError.message}</p>}
                   </div>
                   <div className="game-card-footer">

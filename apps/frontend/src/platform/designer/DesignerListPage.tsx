@@ -2,8 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import type { DefinitionSummary } from '../../engine/types'
 import { ApiError, designerApi } from './api'
+import { gameBadges, ownerLabel } from './badges'
 import { Dialog } from './ui'
 import './designer.css'
+
+function canEdit(d: DefinitionSummary): boolean {
+  return !d.isExample && (d.myRole === 'owner' || d.myRole === 'editor')
+}
 
 function formatDate(iso: string): string {
   const d = new Date(iso)
@@ -28,8 +33,11 @@ export default function DesignerListPage() {
   }, [])
   useEffect(load, [load])
 
-  const mine = (items ?? []).filter(i => !i.isExample)
-  const examples = (items ?? []).filter(i => i.isExample)
+  const all = items ?? []
+  const mine = all.filter(i => !i.isExample && i.myRole === 'owner')
+  const shared = all.filter(i => !i.isExample && (i.myRole === 'editor' || i.myRole === 'tester'))
+  const publicGames = all.filter(i => !i.isExample && i.myRole !== 'owner' && i.myRole !== 'editor' && i.myRole !== 'tester')
+  const examples = all.filter(i => i.isExample)
 
   async function play(d: DefinitionSummary): Promise<void> {
     setBusyId(d.id)
@@ -72,6 +80,10 @@ export default function DesignerListPage() {
       <li key={d.id} className="dz-def-card">
         <div className="dz-def-body">
           <h3 className="dz-def-name">{d.name || 'Untitled game'}</h3>
+          <p className="dz-def-meta">
+            <span className="dz-badges">{gameBadges(d).map(b => <span key={b} className="dz-tag">{b}</span>)}</span>
+            {ownerLabel(d) && <> <span className="dz-def-owner">{ownerLabel(d)}</span></>}
+          </p>
           <p className="dz-def-desc">{d.description || 'No description yet.'}</p>
           <p className="dz-def-meta">
             {d.minPlayers}{'\u2013'}{d.maxPlayers} players
@@ -81,11 +93,11 @@ export default function DesignerListPage() {
           </p>
         </div>
         <div className="dz-def-actions">
-          <Link to={`/designer/${d.id}`} className="btn btn-secondary btn-sm dz-tap">{d.isExample ? 'View' : 'Edit'}</Link>
+          <Link to={`/designer/${d.id}`} className="btn btn-secondary btn-sm dz-tap">{canEdit(d) ? 'Edit' : 'View'}</Link>
           <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={!d.isValid || busyId === d.id}
             title={d.isValid ? undefined : 'Fix the problems in this game before playing it.'} onClick={() => void play(d)}>Play</button>
-          {d.isExample && <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={busyId === d.id} onClick={() => void copy(d)}>Make a copy</button>}
-          {!d.isExample && <button type="button" className="btn btn-danger btn-sm dz-tap" onClick={() => setToDelete(d)}>Delete</button>}
+          {(d.isExample || d.allowCopy) && !d.isMine && <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={busyId === d.id} onClick={() => void copy(d)}>Make a copy</button>}
+          {!d.isExample && d.myRole === 'owner' && <button type="button" className="btn btn-danger btn-sm dz-tap" onClick={() => setToDelete(d)}>Delete</button>}
         </div>
       </li>
     )
@@ -124,6 +136,18 @@ export default function DesignerListPage() {
               </div>
             ) : <ul className="dz-defs">{mine.map(card)}</ul>}
           </section>
+          {shared.length > 0 && (
+            <section aria-labelledby="dz-shared">
+              <h2 className="dz-section-title" id="dz-shared">Shared with me</h2>
+              <ul className="dz-defs">{shared.map(card)}</ul>
+            </section>
+          )}
+          {publicGames.length > 0 && (
+            <section aria-labelledby="dz-public">
+              <h2 className="dz-section-title" id="dz-public">Public games</h2>
+              <ul className="dz-defs">{publicGames.map(card)}</ul>
+            </section>
+          )}
           <section aria-labelledby="dz-examples">
             <h2 className="dz-section-title" id="dz-examples">Examples</h2>
             <p className="dz-hint">Play these, look at how they work, or make a copy to change.</p>

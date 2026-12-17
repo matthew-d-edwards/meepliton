@@ -124,7 +124,7 @@
   position: absolute; right: 0; top: 100%; z-index: 30; margin-top: var(--space-1); min-width: 200px;
   background: var(--surface-overlay); border: 1px solid var(--edge-strong); border-radius: var(--radius-md); padding: var(--space-2);
 }
-.dz-banner { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.dz-banner { color: var(--text-primary); display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .dz-problems-bar { display: flex; }
 .dz-problems-toggle {
   min-height: 44px; padding: 0 var(--space-3); border: 1px solid var(--status-error); border-radius: var(--radius-md);
@@ -285,3 +285,24 @@
 .dz-picker select { flex: 1; }
 .dz-picker-img { width: 56px; height: 44px; object-fit: contain; background: var(--surface-float); border: 1px solid var(--edge-subtle); border-radius: var(--radius-sm); }
 .dz-section-body { display: flex; flex-direction: column; gap: var(--space-4); }
+
+/* ── sharing ── */
+.dz-sharing { gap: var(--space-6); }
+.dz-share-section { display: flex; flex-direction: column; gap: var(--space-3); }
+.dz-radio-block { align-items: flex-start; padding: var(--space-2) 0; }
+.dz-radio-block b { display: block; color: var(--text-bright); }
+.dz-radio-note { display: block; color: var(--text-primary); font-size: .82rem; line-height: 1.4; }
+.dz-members { list-style: none; display: flex; flex-direction: column; gap: var(--space-2); padding: 0; margin: 0; }
+.dz-member { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--edge-subtle); border-radius: var(--radius-md); background: var(--surface-raised); flex-wrap: wrap; }
+.dz-member-name { flex: 1; min-width: 8rem; color: var(--text-bright); font-size: .9rem; overflow-wrap: anywhere; }
+.dz-member-role { font-family: var(--font-mono); font-size: .78rem; color: var(--text-primary); }
+.dz-add-member { display: grid; grid-template-columns: 1fr; gap: var(--space-3); align-items: end; padding: var(--space-3); border: 1px solid var(--edge-subtle); border-radius: var(--radius-md); background: var(--surface-raised); }
+@media (min-width: 900px) { .dz-add-member { grid-template-columns: 1.4fr 1.4fr auto; } .dz-add-error { grid-column: 1 / -1; } }
+.dz-table-wrap { overflow-x: auto; }
+.dz-roles-table { border-collapse: collapse; width: 100%; font-size: .85rem; color: var(--text-primary); }
+.dz-roles-table th, .dz-roles-table td { text-align: left; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--edge-subtle); }
+.dz-roles-table thead th { font-family: var(--font-mono); font-size: .74rem; color: var(--text-primary); letter-spacing: .04em; }
+.dz-roles-table tbody th { color: var(--text-bright); font-weight: 600; }
+.dz-badges { display: inline-flex; gap: var(--space-2); flex-wrap: wrap; vertical-align: middle; }
+.dz-tag { display: inline-block; padding: 0 var(--space-2); border: 1px solid var(--edge-strong); border-radius: var(--radius-pill); font-family: var(--font-mono); font-size: .68rem; color: var(--text-primary); line-height: 1.6; }
+.dz-def-owner { font-size: .78rem; color: var(--text-primary); }
