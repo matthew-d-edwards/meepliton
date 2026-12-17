@@ -175,3 +175,200 @@ public class PromptTests
         Assert.Equal(0, report.DeadEnds);
     }
 }
+
+/// <summary>Prompts that ask for pieces, several players, stacks, empty questions and time limits.</summary>
+public class PromptFlowTests
+{
+    private static readonly DateTimeOffset T0 = new(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    private const string Offers = """
+        "components": [ { "id": "cards", "zone": "deck", "product": { "n": [1, 2, 3, 4, 5, 6, 7, 8, 9] } } ],
+        "zones": [ { "id": "deck", "scope": "shared", "visibility": "hidden" },
+                   { "id": "hand", "scope": "player", "visibility": "owner" },
+                   { "id": "offer", "scope": "player", "visibility": "owner" },
+                   { "id": "table", "scope": "shared", "visibility": "public" } ],
+        "view": { "card": { "label": "str(card.n)" } },
+        "vars": [ { "id": "votes", "initial": 0 }, { "id": "log2", "initial": "" }, { "id": "stolen", "initial": 0 } ],
+        "setup": "shuffle(deck); foreach (p in players) { moveTop(deck, p.hand, 2); moveTop(deck, p.offer, 3); }",
+        "phases": [ { "id": "main", "actions": ["offerKeep", "askAll", "stack", "steal", "dig", "later"] } ],
+        "actions": [
+          { "id": "offerKeep", "effect": "prompt(me, \"keepOne\");" },
+          { "id": "askAll", "effect": "prompt(players, \"vote\");" },
+          { "id": "stack", "effect": "prompt(me, \"first\");" },
+          { "id": "steal", "params": [ { "name": "victim", "kind": "pick", "from": "without(players, me)" } ], "effect": "prompt(me, \"take\", victim);" },
+          { "id": "dig", "effect": "prompt(me, \"digEmpty\");" },
+          { "id": "later", "effect": "prompt(me, \"slow\");" } ],
+        "prompts": [
+          { "id": "keepOne", "text": "\"Keep one of these\"", "pick": { "from": "me.offer", "count": 1 },
+            "do": "move(picked, me.hand); moveAll(me.offer, table);" },
+          { "id": "vote", "text": "\"Aye or nay?\"", "blocks": true,
+            "choices": [ { "id": "aye", "label": "Aye", "do": "votes += 1;" }, { "id": "nay", "label": "Nay" } ] },
+          { "id": "first", "text": "\"First\"", "choices": [ { "id": "go", "label": "Go on", "do": "prompt(me, \"second\"); log2 = log2 + \"a\";" } ] },
+          { "id": "second", "text": "\"Second\"", "choices": [ { "id": "done", "label": "Done", "do": "log2 = log2 + \"b\";" } ] },
+          { "id": "take", "params": ["victim"], "text": "\"Take one of \" + victim.name + \"'s cards\"", "pick": { "from": "victim.hand", "count": 1 },
+            "do": "move(picked, me.hand); stolen += 1;" },
+          { "id": "digEmpty", "text": "\"Dig\"", "pick": { "from": "table", "count": 1 }, "do": "log(\"never\");", "onEmpty": "log(me.name + \" finds nothing to dig\");" },
+          { "id": "slow", "text": "\"Quick, decide\"", "timeLimit": "20", "onTimeout": "skip",
+            "choices": [ { "id": "act", "label": "Act", "do": "votes += 10;" }, { "id": "skip", "label": "Skip", "do": "votes += 100;" } ] } ]
+        """;
+
+    private static CompiledGame OfferGame() => Game(Offers, 2, 4);
+
+    private static JsonDocument StartAt(CompiledGame game, int players = 2) => GameEngine.CreateInitialState(game, Players(players), 3, T0);
+
+    private static JsonElement View(CompiledGame g, JsonDocument s, string p) => PromptTests.View(g, s, p);
+
+    [Fact]
+    public void A_pick_prompt_shows_real_pieces_to_choose_and_the_answer_moves_the_picked_one()
+    {
+        var game = OfferGame();
+        var state = Start(game);
+        Do(game, ref state, "p1", "offerKeep");
+        var input = View(game, state, "p1").GetProperty("prompts")[0].GetProperty("inputs")[0];
+        Assert.Equal("pick", input.GetProperty("kind").GetString());
+        var candidates = input.GetProperty("candidates").EnumerateArray().ToList();
+        Assert.Equal(3, candidates.Count);
+        var pick = candidates[1].GetProperty("value").GetString();
+
+        var wrong = Do(game, ref state, "p1", "$answer", new { prompt = PromptTests.OpenPromptId(game, state, "p1"), picked = "c999" });
+        Assert.False(wrong.Accepted);
+        Assert.True(Do(game, ref state, "p1", "$answer", new { prompt = PromptTests.OpenPromptId(game, state, "p1"), picked = pick }).Accepted);
+        Assert.Contains(pick, Zone(state, "hand|p1"));
+        Assert.Empty(Zone(state, "offer|p1"));
+        Assert.Equal(2, Zone(state, "table").Length);
+    }
+
+    [Fact]
+    public void A_prompt_that_picks_from_a_hidden_place_never_sends_the_piece_ids_or_labels_and_takes_tokens_back()
+    {
+        var game = OfferGame();
+        var state = Start(game);
+        var secret = Zone(state, "hand|p2");
+        Do(game, ref state, "p1", "steal", new { victim = "p2" });
+        var text = View(game, state, "p1").GetRawText();
+        foreach (var id in secret) Assert.DoesNotContain($"\"{id}\"", text);
+        var input = View(game, state, "p1").GetProperty("prompts")[0].GetProperty("inputs")[0];
+        var candidates = input.GetProperty("candidates").EnumerateArray().ToList();
+        Assert.Equal(2, candidates.Count);
+        foreach (var c in candidates)
+        {
+            Assert.StartsWith("~", c.GetProperty("value").GetString());
+            Assert.Equal("a hidden piece in Player 2's hand", c.GetProperty("label").GetString());
+        }
+        // Others (the victim) see that p2 is waited on but nothing about the question's picks.
+        Assert.DoesNotContain("candidates", View(game, state, "p2").GetRawText());
+
+        var id2 = PromptTests.OpenPromptId(game, state, "p1");
+        Assert.False(Do(game, ref state, "p1", "$answer", new { prompt = id2, picked = secret[0] }).Accepted); // a raw id of a hidden piece is refused
+        Assert.True(Do(game, ref state, "p1", "$answer", new { prompt = id2, picked = candidates[0].GetProperty("value").GetString() }).Accepted);
+        Assert.Equal(1, GlobalVar(state, "stolen").GetInt32());
+        Assert.Equal(3, Zone(state, "hand|p1").Length);
+    }
+
+    [Fact]
+    public void A_prompt_for_several_players_waits_for_each_and_each_answers_their_own()
+    {
+        var game = OfferGame();
+        var state = Start(game, 3);
+        Do(game, ref state, "p1", "askAll");
+        foreach (var p in new[] { "p1", "p2", "p3" }) Assert.Equal(["$answer:aye", "$answer:nay"], PromptTests.LegalTypes(game, state, p));
+        Assert.Equal(2, View(game, state, "p1").GetProperty("waitingOn").GetArrayLength());
+
+        Assert.True(Do(game, ref state, "p3", "$answer", new { prompt = PromptTests.OpenPromptId(game, state, "p3"), choice = "aye" }).Accepted);
+        Assert.True(Do(game, ref state, "p1", "$answer", new { prompt = PromptTests.OpenPromptId(game, state, "p1"), choice = "aye" }).Accepted);
+        Assert.Equal(2, GlobalVar(state, "votes").GetInt32());
+        Assert.Empty(PromptTests.LegalTypes(game, state, "p1").Where(t => t.StartsWith("$answer")));
+        Assert.False(Do(game, ref state, "p1", "stack").Accepted, "p2 has not answered, and the question blocks");
+        Assert.True(Do(game, ref state, "p2", "$answer", new { prompt = PromptTests.OpenPromptId(game, state, "p2"), choice = "nay" }).Accepted);
+        Assert.Contains("stack", PromptTests.LegalTypes(game, state, "p1"));
+    }
+
+    [Fact]
+    public void Prompts_stack_and_the_newest_is_answered_first()
+    {
+        var game = OfferGame();
+        var state = Start(game);
+        Do(game, ref state, "p1", "stack");
+        var first = PromptTests.OpenPromptId(game, state, "p1");
+        Do(game, ref state, "p1", "$answer", new { prompt = first, choice = "go" });
+        var prompts = View(game, state, "p1").GetProperty("prompts").EnumerateArray().ToList();
+        Assert.Single(prompts); // "first" was closed when answered; "second" was asked by its answer
+        Assert.Equal("Second", prompts[0].GetProperty("text").GetString());
+        Assert.Equal("a", GlobalVar(state, "log2").GetString());
+
+        // Two questions open at once for one player: the newest comes first and the older one waits.
+        var two = Edit(state, s =>
+        {
+            var open = s["prompts"]!["open"]!.AsArray();
+            var older = System.Text.Json.Nodes.JsonNode.Parse(open[0]!.ToJsonString())!;
+            older["id"] = "pr0";
+            older["text"] = "Older";
+            open.Insert(0, older);
+        });
+        var view = View(game, two, "p1").GetProperty("prompts").EnumerateArray().Select(p => p.GetProperty("text").GetString()).ToArray();
+        Assert.Equal(["Second", "Older"], view);
+        Assert.Equal("Answer the newest question first.", Do(game, ref two, "p1", "$answer", new { prompt = "pr0", choice = "go" }).Rejection);
+    }
+
+    [Fact]
+    public void A_question_nobody_can_answer_is_closed_at_once_and_its_on_empty_script_runs()
+    {
+        var game = OfferGame();
+        var state = Start(game);
+        Assert.True(Do(game, ref state, "p1", "dig").Accepted);
+        Assert.Empty(View(game, state, "p1").GetProperty("prompts").EnumerateArray());
+        Assert.Contains("Player 1 finds nothing to dig", View(game, state, "p1").GetProperty("log").EnumerateArray().Select(l => l.GetString()));
+    }
+
+    [Fact]
+    public void A_question_with_a_time_limit_takes_its_default_answer_when_the_time_runs_out()
+    {
+        var game = OfferGame();
+        var state = StartAt(game);
+        var result = GameEngine.Apply(game, state.RootElement, "p1", Action("later"), T0);
+        state = result.NewState!;
+        Assert.NotNull(View(game, state, "p1").GetProperty("prompts")[0].GetProperty("dueAt").GetString());
+        Assert.False(GameEngine.Apply(game, state.RootElement, "p2", Action("$tick"), T0.AddSeconds(10)).Accepted);
+        var ticked = GameEngine.Apply(game, state.RootElement, "p2", Action("$tick"), T0.AddSeconds(21));
+        Assert.True(ticked.Accepted, ticked.Rejection);
+        Assert.Equal(100, GlobalVar(ticked.NewState!, "votes").GetInt32());
+        Assert.Empty(View(game, ticked.NewState!, "p1").GetProperty("prompts").EnumerateArray());
+    }
+
+    [Fact]
+    public void The_input_and_values_of_prompts_are_checked_when_the_game_is_validated()
+    {
+        var game = Definition(Offers);
+        game["prompts"]![0]!.AsObject().Remove("do");
+        Assert.Contains("needs a 'do'", Diagnose(game)!);
+        game = Definition(Offers);
+        game["actions"]![4]!["effect"] = "prompt(me, \"nope\");";
+        Assert.Contains("there is no prompt 'nope'", Diagnose(game)!);
+        game = Definition(Offers);
+        game["actions"]![3]!["effect"] = "prompt(me, \"take\");";
+        Assert.Contains("takes 1 value", Diagnose(game)!);
+        game = Definition(Offers);
+        game["actions"]![0]!["effect"] = "log(\"x\"); hold(\"vote\");";
+        Assert.Contains("hold() must be the first statement", Diagnose(game)!);
+    }
+
+    [Fact]
+    public void Random_bots_pick_pieces_answer_everyone_and_finish()
+    {
+        const string Play = """
+            "components": [ { "id": "cards", "zone": "deck", "product": { "n": [1, 2, 3, 4, 5, 6, 7, 8, 9] } } ],
+            "zones": [ { "id": "deck", "scope": "shared", "visibility": "hidden" }, { "id": "offer", "scope": "player", "visibility": "owner" },
+                       { "id": "hand", "scope": "player", "visibility": "owner" }, { "id": "table", "scope": "shared", "visibility": "public" } ],
+            "vars": [ { "id": "rounds", "initial": 0 } ],
+            "setup": "shuffle(deck);",
+            "phases": [ { "id": "main", "actions": ["deal"] } ],
+            "actions": [ { "id": "deal", "effect": "moveTop(deck, me.offer, 3); prompt(me, \"keepOne\"); rounds += 1;" } ],
+            "prompts": [ { "id": "keepOne", "text": "\"Keep one\"", "pick": { "from": "me.offer", "count": 1 },
+                           "do": "move(picked, me.hand); moveAll(me.offer, table); current = next(me);" } ],
+            "rules": [ { "id": "end", "on": "always", "if": "rounds >= 4", "do": "endGame(players);" } ]
+            """;
+        var report = GameEngine.Simulate(Game(Play, 2, 4), 2, 20, 5, CancellationToken.None);
+        Assert.Equal(20, report.Completed);
+        Assert.Empty(report.RuleErrors);
+    }
+}
