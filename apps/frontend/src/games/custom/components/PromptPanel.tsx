@@ -106,21 +106,22 @@ interface SettingsProps {
   /** Single-key shortcuts (including Z for "Take back"): on or off. */
   shortcuts: boolean
   onShortcuts: (on: boolean) => void
+  /** The first switch, so the settings popover can put focus there when it opens. */
+  firstRef?: Ref<HTMLInputElement>
 }
 
-/** The table's personal settings, kept in this browser only. */
-export function TableSettings({ askFirst, onChange, shortcuts, onShortcuts }: SettingsProps) {
+/** The table's personal settings, kept in this browser only. They live in the gear popover, not in the game's layout. */
+export function TableSettings({ askFirst, onChange, shortcuts, onShortcuts, firstRef }: SettingsProps) {
   return (
-    <details className={styles.tableSettings}>
-      <summary>Table settings</summary>
+    <div className={styles.tableSettings}>
       <label className={styles.settingRow}>
-        <input type="checkbox" checked={askFirst} onChange={e => onChange(e.target.checked)} />
+        <input ref={firstRef} type="checkbox" checked={askFirst} onChange={e => onChange(e.target.checked)} />
         <span>Ask me before every move</span>
       </label>
       <label className={styles.settingRow}>
         <input type="checkbox" checked={shortcuts} onChange={e => onShortcuts(e.target.checked)} />
         <span>Keyboard shortcuts</span>
       </label>
-    </details>
+    </div>
   )
 }

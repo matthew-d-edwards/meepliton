@@ -1,0 +1,65 @@
+/* The played table: the stage, the 24 / 8 column grid, the settings gear and the tray. Tokens only. */
+
+.root {
+  position: relative;
+  z-index: 1;
+  max-width: calc(1400px + var(--space-6));
+  margin: 0 auto;
+  padding: var(--space-3);
+  padding-bottom: calc(var(--space-8) + var(--tray-h, 0px));
+  min-width: 0;
+}
+
+/* Skip links on the left, the settings gear on the right: outside the grid. */
+.chrome { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 44px; }
+.skips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+.stage { container-type: inline-size; min-width: 0; }
+.grid {
+  --cols: 24;
+  --cell: calc(min(100cqi, 1400px) / var(--cols));
+  /* Cells are square, but a row is never shorter than a line of text with its padding, so a narrow tablet stays readable. */
+  --row: max(var(--cell), 2.5rem);
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-auto-rows: var(--row);
+  max-width: 1400px;
+  margin: 0 auto;
+  min-width: 0;
+}
+.grid[data-layout='phone'] { --cols: 8; --cell: calc(100cqi / var(--cols)); max-width: none; }
+
+/* The gear */
+.gear { position: relative; margin-left: auto; }
+.gearBtn { min-width: 44px; min-height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.gearIcon { display: block; }
+.gearPanel {
+  position: absolute; top: calc(100% + var(--space-1)); right: 0; z-index: 20;
+  width: min(22rem, calc(100vw - var(--space-6)));
+  max-height: 70vh; overflow: auto;
+  display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3);
+  background: var(--g-overlay); border: 1px solid var(--g-edge-strong); border-radius: var(--radius-lg);
+  box-shadow: var(--glow-md) var(--g-accent-glow);
+}
+.gearPanel[hidden] { display: none; }
+.gearClose { align-self: flex-end; min-height: 44px; }
+
+/* The tray: wide, docked at the bottom centre; phone, a sheet along the bottom edge. */
+.tray {
+  position: fixed; left: 50%; bottom: var(--space-2); transform: translateX(-50%); z-index: 30;
+  width: min(40rem, calc(100vw - var(--space-4)));
+  max-height: 60vh; overflow: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2);
+  background: var(--g-overlay); border: 1px solid var(--g-edge-strong); border-radius: var(--radius-lg);
+  box-shadow: var(--glow-md) var(--g-accent-glow);
+}
+@media (max-width: 43.7rem) {
+  .tray { left: 0; right: 0; bottom: 0; transform: none; width: auto; max-height: 50vh; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+}
+.tray[data-embedded='true'] { position: static; transform: none; width: auto; max-height: none; margin-top: var(--space-3); }
+.turnChip { margin: 0; font-family: var(--g-f-mono); font-size: .85rem; font-weight: 700; color: var(--g-accent); }
+.strays { display: flex; flex-direction: column; gap: var(--space-2); --piece-base: calc(var(--space-12) * 1.4); }
+.trayActions { display: flex; flex-direction: column; gap: var(--space-2); }
+.result { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+.result:focus { outline: none; }
+.showResult { align-self: flex-start; min-height: 44px; }

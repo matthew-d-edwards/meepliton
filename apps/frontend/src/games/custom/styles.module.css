@@ -67,21 +67,6 @@
     var(--g-bg);
 }
 
-.root {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-3);
-  padding-bottom: calc(var(--space-12) + var(--space-8));
-  max-width: 1100px;
-  margin: 0 auto;
-  position: relative;
-  z-index: 1;
-  min-width: 0;
-}
-
-.root > * { min-width: 0; }
-
 .notice {
   padding: var(--space-8);
   text-align: center;
@@ -112,8 +97,6 @@
 .prompt { margin: 0; font-family: var(--g-f-body); font-size: .9rem; color: var(--g-text); }
 
 /* Zones */
-.tableArea { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-start; }
-.tableArea:empty { display: none; }
 .zone { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; flex: 1 1 100%; }
 .zoneCompact { flex: 0 0 auto; align-self: flex-start; max-width: 100%; }
 .zoneHeading { margin: 0; font-family: var(--g-f-mono); font-size: .7rem; font-weight: 400; color: var(--g-text); letter-spacing: .5px; }
@@ -167,7 +150,6 @@
 }
 
 /* Players */
-.opponents { display: flex; flex-direction: column; gap: var(--space-3); }
 .teamGroup { display: flex; flex-direction: column; gap: var(--space-3); }
 .groupHeading { margin: 0; font-family: var(--g-f-mono); font-size: .7rem; font-weight: 400; color: var(--g-text); text-transform: uppercase; letter-spacing: 1px; }
 .panel {
@@ -188,7 +170,6 @@
 .turnTag { font-family: var(--g-f-mono); font-size: .7rem; color: var(--g-cue); border: 1px solid var(--g-cue); border-radius: var(--radius-pill); padding: 0 var(--space-2); }
 
 /* Footer, action bar */
-.footer { display: flex; flex-direction: column; }
 .actionBar {
   display: flex; flex-direction: column; gap: var(--space-2);
   padding: var(--space-3); background: var(--g-overlay);
@@ -208,7 +189,10 @@
 .gameOverHeading:focus-visible { outline: 2px solid var(--g-ring-b); outline-offset: 2px; box-shadow: 0 0 0 2px var(--g-ring-a); }
 .winners { margin: 0; font-family: var(--g-f-body); font-size: 1rem; color: var(--g-bright); }
 
-/* Log */
+/* Log. As a table widget (`logFill`) it fills its box and the list scrolls inside it. */
+.logFill { display: flex; flex-direction: column; max-height: 100%; min-height: 0; }
+.logFill .logList { flex: 1 1 auto; min-height: 0; max-height: none; }
+.keysHeading { margin: 0; font-family: var(--g-f-mono); font-size: .75rem; font-weight: 700; color: var(--g-bright); }
 .log { background: var(--g-raised); border: 1px solid var(--g-edge-subtle); border-radius: var(--radius-md); }
 .logHeading { margin: 0; }
 .logToggle {
@@ -224,46 +208,11 @@
   display: flex; flex-direction: column; gap: var(--space-1);
 }
 
-/* Mobile: one column; main and side dissolve so sections can be ordered:
-   header, shared table, my area, (a form, when one is open), other players, log, and last the action footer.
-   The footer is last in the flow, so at the end of the page nothing is under it. */
-.main, .side { display: contents; }
-.headerArea { order: 1; }
-.tableArea { order: 2; }
-.myArea { order: 3; }
-.opponents { order: 5; }
-.logArea { order: 6; }
-.footer { order: 7; }
-
-@media (max-width: 699px) {
-  .root { padding-bottom: var(--space-4); }
-  .footer { position: sticky; bottom: 0; z-index: 5; background: var(--g-overlay); }
-  /* A form can be taller than the screen: it flows with the page, right under the player's own area. */
-  .footer:has(form), .footer:has(.gameOver) { position: static; order: 4; }
-  .actionBar { border-radius: 0; }
-  .opponents { gap: var(--space-2); }
-}
-
 .zoneEmptyLine { margin: 0; font-family: var(--g-f-mono); font-size: .72rem; color: var(--g-text); }
 .showAll { align-self: flex-start; }
 .panelToggle { margin-left: auto; }
 .panelSummary { margin: 0; font-family: var(--g-f-mono); font-size: .72rem; color: var(--g-text); }
 .panelBody { display: flex; flex-direction: column; gap: var(--space-2); }
-
-@media (min-width: 700px) {
-  .root {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-    align-items: start;
-    padding-bottom: var(--space-8);
-  }
-  .main, .side { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
-  .headerArea, .tableArea, .opponents, .myArea, .footer, .logArea, .footer:has(form) { order: 0; }
-}
-
-@media (min-width: 1100px) {
-  .opponents:has(> :nth-child(5)) { display: grid; grid-template-columns: repeat(2, 1fr); }
-}
 
 /* Prominent game values (running totals, last roll) */
 .stats { display: flex; flex-wrap: wrap; gap: var(--space-3); list-style: none; margin: 0; padding: 0; }
@@ -330,7 +279,7 @@ button.pieceWrap:focus-visible .face { box-shadow: 0 0 0 2px var(--g-ring-a), 0 
 /* ── Boards: spaces and links on a box of the given aspect ── */
 .boardZone { align-items: center; }
 .boardZone > .zoneHeading { align-self: flex-start; }
-.boardBox { width: 100%; max-width: min(100%, var(--board-max, 44rem), calc(80vh * var(--aspect))); margin: 0 auto; }
+.boardBox { width: 100%; max-width: min(100%, var(--board-max, 44rem), calc(var(--fit-h, 80vh) * var(--aspect))); margin: 0 auto; }
 .plane {
   position: relative; width: calc(max(100%, var(--minw, 0px)) * var(--z, 1)); aspect-ratio: var(--aspect); container-type: size;
   background: var(--g-raised); border: 2px solid var(--g-edge-strong); border-radius: var(--radius-md);
@@ -675,20 +624,12 @@ button.pieceRow.selected { transform: none; border-color: var(--g-accent); }
 
 /* The strip stays in view while the player reads or points at pieces higher up the page. */
 @media (pointer: coarse) { .aboutAll summary { min-height: 44px; } }
-@media (min-width: 700px) {
-  .footer:has(> .about) { position: sticky; bottom: 0; z-index: 5; background: var(--g-overlay); border-radius: var(--radius-md); }
-}
-/* Table layout: on a phone the strip rides in the action footer; on wider screens it docks at the bottom of the table. */
-.aboutDock { display: none; }
-@media (min-width: 700px) {
-  .aboutInline { display: none; }
-  .aboutDock { display: block; background: var(--g-overlay); border-radius: var(--radius-md); }
-  /* Idle it is one line in the page flow, so it covers nothing. While a piece is hovered or focused (or the list is open)
-     it sticks to the bottom of the screen; it lets the pointer through so the piece under it stays hovered. */
-  .aboutDock[data-active], .aboutDock:has(details[open]) { position: sticky; bottom: var(--dock-h, 0px); z-index: 3; }
-  .aboutDock[data-active]:not(:has(details[open])) { pointer-events: none; }
-  .aboutDock .about { margin: 0; }
-}
+/* Idle it is one line under the table, so it covers nothing. While a piece is hovered or focused (or the list is open) it sticks to
+   the bottom of the screen above the tray; it lets the pointer through so the piece under it stays hovered. */
+.aboutDock { display: block; margin-top: var(--space-3); background: var(--g-overlay); border-radius: var(--radius-md); }
+.aboutDock[data-active], .aboutDock:has(details[open]) { position: sticky; bottom: var(--tray-h, 0px); z-index: 3; }
+.aboutDock[data-active]:not(:has(details[open])) { pointer-events: none; }
+.aboutDock .about { margin: 0; }
 
 
 /* ═══ Art-led games (section 19): pictures, sheets, full-art faces, icons, picture boards, mats ═══ */
@@ -852,10 +793,6 @@ button.pieceWrap:focus-visible .faceFull, button.pieceWrap:focus-visible .faceFr
 .settingRow { display: flex; align-items: center; gap: var(--space-2); min-height: 32px; font-family: var(--g-f-body); font-size: .85rem; cursor: pointer; }
 .settingRow input { width: 20px; height: 20px; flex: 0 0 auto; }
 @media (pointer: coarse) { .tableSettings summary, .settingRow { min-height: 44px; } .settingRow input { width: 24px; height: 24px; } }
-@media (max-width: 699px) {
-  .footer .promptPanel { max-height: 45vh; overflow-y: auto; border-radius: 0; }
-  .footer .turnControls { border-radius: 0; }
-}
 .promptPanel .actionBtn:focus-visible { outline: 3px solid var(--g-ring-a); outline-offset: 0; box-shadow: 0 0 0 6px var(--g-ring-b); }
 /* The main answer ("Yes", "End turn") is filled, so it is not told apart from the others by colour alone: it also comes first. */
 .stage .primaryBtn.primaryBtn, .stage .primaryBtn.primaryBtn:hover { color: var(--g-on-accent); background: var(--g-accent); border: 2px solid var(--g-bright); font-weight: 700; text-shadow: none; box-shadow: none; }
@@ -891,4 +828,4 @@ button.pieceWrap:focus-visible .faceFull, button.pieceWrap:focus-visible .faceFr
 .keyNote { margin: var(--space-1) 0 0; font-size: .72rem; color: var(--g-text); }
 
 /* Embedded in the Workshop (a scaled or scrolling frame): nothing sticks. */
-[data-embedded='true'] .footer, [data-embedded='true'] .aboutDock { position: static !important; }
+[data-embedded='true'] .aboutDock { position: static !important; }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import type { LegalAction } from '../../../engine/types'
 import styles from '../styles.module.css'
 import { RichText } from '../richText'
@@ -20,6 +20,7 @@ const TAKE_BACK = 'Take back'
 export function KeysPanel({ legal, canTakeBack, enabled = true }: Props) {
   const [seen, setSeen] = useState<Seen>({})
   const [backSeen, setBackSeen] = useState(false)
+  const headingId = useId()
   useEffect(() => {
     setSeen(prev => {
       let next: Seen | null = null
@@ -38,8 +39,8 @@ export function KeysPanel({ legal, canTakeBack, enabled = true }: Props) {
   const keys = Object.keys(seen)
   if (keys.length === 0 && !backSeen) return null
   return (
-    <details className={styles.tableSettings}>
-      <summary>Keys for this game</summary>
+    <section className={styles.tableSettings} aria-labelledby={headingId}>
+      <h3 id={headingId} className={styles.keysHeading}>Keys for this game</h3>
       {!enabled && <p className={styles.keyNote}>Keyboard shortcuts are off. Turn them on in Table settings.</p>}
       <ul className={styles.keyList}>
         {keys.map(k => (
@@ -57,6 +58,6 @@ export function KeysPanel({ legal, canTakeBack, enabled = true }: Props) {
         )}
       </ul>
       <p className={styles.keyNote}>Keys are ignored while you type in a box. All of these can also be done with the buttons and by choosing pieces.</p>
-    </details>
+    </section>
   )
 }
