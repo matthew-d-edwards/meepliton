@@ -264,7 +264,8 @@ export interface PhaseDef {
   when?: Expr
 }
 
-export type RuleEvent = 'moved' | 'changed' | 'acted' | 'turn' | 'always' | 'timer'
+/** `check` (section 15.5): a standing prohibition; it refuses an action when `if` is true, with the `deny` message. */
+export type RuleEvent = 'moved' | 'changed' | 'acted' | 'turn' | 'always' | 'timer' | 'check'
 
 export interface RuleDef {
   id: string
@@ -277,6 +278,8 @@ export interface RuleDef {
   timer?: string
   if?: Expr
   do: Script
+  /** Section 15.5: the message shown when a `check` rule refuses an action. */
+  deny?: string
   /** Section 16.2 */
   when?: Expr
 }

@@ -1,0 +1,812 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import {
+  DndContext, DragEndEvent, DragOverEvent, DragOverlay, DragStartEvent, KeyboardSensor, MeasuringStrategy, PointerSensor, TouchSensor, useSensor, useSensors,
+} from '@dnd-kit/core'
+import type { Catalog, DefinitionDetail, GameDefinition, TableSetupRequest } from '../../../engine/types'
+import { ApiError, designerApi } from '../api'
+import { DesignerContext, fieldId } from '../context'
+import type { FocusRequest } from '../context'
+import { mergeForNames } from '../expansion'
+import { allOptions, defaultValues } from '../options'
+import { ProblemsList } from '../ProblemsPanel'
+import { TableSetupDialog, needsSetup } from '../TableSetup'
+import { useMediaQuery, Dialog } from '../ui'
+import { useDefinitionEditor } from '../useDefinitionEditor'
+import { BasicsTab } from '../tabs/BasicsTab'
+import { JsonTab } from '../tabs/JsonTab'
+import { LookTab } from '../tabs/LookTab'
+import { OptionsTab } from '../tabs/OptionsTab'
+import { SharingTab } from '../tabs/SharingTab'
+import { TestTab } from '../tabs/TestTab'
+import { suggestName } from '../tabs/ArtManager'
+import { ExprSlot, ScriptSlot } from '../slots/RuleSlot'
+import { ASSET_LIMITS } from '../api'
+import '../designer.css'
+import './workshop.css'
+import { ActionMenu } from './ActionMenu'
+import * as C from './commands'
+import { CommandPalette, PaletteCommand } from './CommandPalette'
+import { WorkshopContext, WorkshopCtx } from './ctx'
+import { DragData, DropData, overText, planDrop } from './dnd'
+import { collision, makeKeyboardGetter } from './dndKit'
+import { FlowStrip } from './FlowStrip'
+import { Fold, Inspector } from './Inspector'
+import { AddPalette, Outline } from './LeftRail'
+import { MenuEntry, buildMenu } from './menus'
+import { GAME, Thing, indexOfThing, itemsOfKind, nameOf, pathOfThing, problemsByThing, thingForPath, thingKey, usesOf } from './model'
+import { TableCanvas } from './TableCanvas'
+import { useHistory } from './useHistory'
+import { usePreview } from './usePreview'
+
+interface MenuState { thing: Thing; at: { x: number; y: number }; opener: HTMLElement | null }
+interface Toast { id: number; text: string }
+
+const isEditable = (el: EventTarget | null): boolean => {
+  const n = el as HTMLElement | null
+  return !!n && (n.tagName === 'INPUT' || n.tagName === 'TEXTAREA' || n.tagName === 'SELECT' || n.isContentEditable)
+}
+
+function downloadJson(name: string, value: unknown): void {
+  const blob = new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${(name || 'game').replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}.json`
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+export default function WorkshopPage() {
+  const { id = '' } = useParams()
+  const navigate = useNavigate()
+  const editor = useDefinitionEditor(id)
+  const { definition, readOnly, dirty, diagnostics, saveState } = editor
+  const history = useHistory(definition)
+  const wide = useMediaQuery('(min-width: 1101px)')
+  const phone = useMediaQuery('(max-width: 699px)')
+
+  const [catalog, setCatalog] = useState<Catalog | null>(null)
+  const [expanded, setExpanded] = useState<string | null>(null)
+  const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null)
+  const [selected, setSelected] = useState<Thing>(GAME)
+  const [railTab, setRailTab] = useState<'add' | 'outline'>('outline')
+  const [drawer, setDrawer] = useState<'left' | 'right' | null>(null)
+  const [menu, setMenu] = useState<MenuState | null>(null)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [problemsOpen, setProblemsOpen] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [moveTo, setMoveTo] = useState<Thing | null>(null)
+  const [usesFor, setUsesFor] = useState<Thing | null>(null)
+  const [announcement, setAnnouncement] = useState('')
+  const [toast, setToast] = useState<Toast | null>(null)
+  const [seat, setSeat] = useState(0)
+  const [seed, setSeed] = useState(1)
+  const [dragging, setDragging] = useState<WorkshopCtx['dragging']>(null)
+  const [overCaption, setOverCaption] = useState('')
+  const [playing, setPlaying] = useState(false)
+  const [playError, setPlayError] = useState<string | null>(null)
+  const [setupOpen, setSetupOpen] = useState(false)
+  const [leaveTarget, setLeaveTarget] = useState<string | null>(null)
+  const [conflictBusy, setConflictBusy] = useState(false)
+  const [confirmReload, setConfirmReload] = useState(false)
+  const [base, setBase] = useState<GameDefinition | null>(null)
+  const [baseDetail, setBaseDetail] = useState<DefinitionDetail | null>(null)
+  const [baseProblem, setBaseProblem] = useState<string | null>(null)
+  const [makingExpansion, setMakingExpansion] = useState(false)
+  const [expansionError, setExpansionError] = useState<string | null>(null)
+  const [openFold, setOpenFold] = useState<string>('basics')
+  const [recover, setRecover] = useState<GameDefinition | null>(null)
+  const pictureInput = useRef<HTMLInputElement>(null)
+  const pictureTarget = useRef<Thing | null>(null)
+  const openerRef = useRef<HTMLElement | null>(null)
+  const shiftRef = useRef(false)
+  const toastId = useRef(0)
+
+  const defRef = useRef<GameDefinition | null>(null)
+  defRef.current = definition
+  const extendsId = definition?.extends ?? null
+  const canShare = editor.myRole === 'owner' || editor.myRole === 'editor'
+
+  const announce = useCallback((msg: string) => {
+    setAnnouncement('')
+    window.setTimeout(() => setAnnouncement(msg), 30)
+  }, [])
+  const showToast = useCallback((text: string) => { setToast({ id: ++toastId.current, text }) }, [])
+  useEffect(() => {
+    if (!toast) return
+    const h = window.setTimeout(() => setToast(t => (t && t.id === toast.id ? null : t)), 7000)
+    return () => window.clearTimeout(h)
+  }, [toast])
+
+  useEffect(() => { designerApi.catalog().then(setCatalog).catch(() => setCatalog(null)) }, [])
+  useEffect(() => {
+    setBase(null); setBaseDetail(null); setBaseProblem(null)
+    if (!extendsId) return
+    let cancelled = false
+    designerApi.get(extendsId)
+      .then(d => { if (!cancelled) { setBase(d.content); setBaseDetail(d) } })
+      .catch(() => { if (!cancelled) setBaseProblem('The base game could not be opened, so its parts are not shown. It may have been deleted or made private.') })
+    return () => { cancelled = true }
+  }, [extendsId])
+  useEffect(() => { if (editor.loadState === 'forbidden') navigate('/designer', { replace: true }) }, [editor.loadState, navigate])
+
+  // ── Edits: one door for everything, so everything undoes ──────────────────
+  const applyDef = useCallback((next: GameDefinition, label: string, coalesce?: string): void => {
+    defRef.current = next
+    editor.replaceDefinition(next)
+    history.push(label, next, coalesce)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor.replaceDefinition, history.push])
+
+  const requestFocus = useCallback((path: string): void => setFocusRequest(r => ({ path, nonce: (r?.nonce ?? 0) + 1 })), [])
+
+  const select = useCallback((t: Thing, focus?: string): void => {
+    setSelected(t)
+    if (!wide) setDrawer('right')
+    const d = defRef.current
+    const p = focus ?? (d ? pathOfThing(d, t) : null)
+    if (focus && p) requestFocus(p)
+  }, [wide, requestFocus])
+
+  const commit = useCallback((label: string, cmd: C.Cmd): boolean => {
+    const cur = defRef.current
+    if (!cur || readOnly) return false
+    const res = cmd(cur)
+    if (!res) return false
+    if (res.def !== cur) applyDef(res.def, res.message || label)
+    if (res.select) { setSelected(res.select); if (!wide) setDrawer('right') }
+    if (res.focus) requestFocus(res.focus)
+    announce(`${res.message} Undo with Control Z.`)
+    showToast(res.message)
+    return true
+  }, [readOnly, applyDef, wide, requestFocus, announce, showToast])
+
+  const update = useCallback((fn: (d: GameDefinition) => GameDefinition): void => {
+    const cur = defRef.current
+    if (!cur) return
+    const next = fn(cur)
+    if (next === cur) return
+    applyDef(next, `Edited ${nameOf(next, selected)}`, `edit:${thingKey(selected)}`)
+  }, [applyDef, selected])
+
+  function undo(): void {
+    const label = history.entries[history.index]?.label
+    const e = history.undo()
+    if (!e) return
+    defRef.current = e.def
+    editor.replaceDefinition(e.def)
+    announce(`Undid: ${label}`)
+    showToast(`Undid: ${label}`)
+  }
+  function redo(): void {
+    const e = history.redo()
+    if (!e) return
+    defRef.current = e.def
+    editor.replaceDefinition(e.def)
+    announce(`Redid: ${e.label}`)
+    showToast(`Redid: ${e.label}`)
+  }
+  function jumpHistory(i: number): void {
+    const e = history.jump(i)
+    if (!e) return
+    defRef.current = e.def
+    editor.replaceDefinition(e.def)
+    announce(`Went back to: ${e.label}`)
+    setHistoryOpen(false)
+  }
+
+  // keep the selection valid after undo, delete, rename
+  useEffect(() => {
+    if (!definition) return
+    if (selected.kind !== 'game' && selected.kind !== 'space' && indexOfThing(definition, selected) < 0) setSelected(GAME)
+  }, [definition, selected])
+
+  // ── Menus ─────────────────────────────────────────────────────────────────
+  const stageHint = useMemo(() => {
+    if (!definition) return undefined
+    if (selected.kind === 'stage') return selected.id
+    if (selected.kind === 'action') return definition.phases.find(p => p.actions?.includes(selected.id))?.id
+    return undefined
+  }, [definition, selected])
+
+  const openMenu = useCallback((thing: Thing, at: { x: number; y: number }, opener: HTMLElement | null): void => {
+    openerRef.current = opener
+    setMenu({ thing, at, opener })
+  }, [])
+  const closeMenu = useCallback((): void => {
+    setMenu(null)
+    window.setTimeout(() => { const o = openerRef.current; if (o && document.contains(o)) o.focus(); else document.getElementById('dz-inspector-name')?.focus() }, 0)
+  }, [])
+
+  const handleFiles = useCallback(async (files: File[], target: Thing | null): Promise<void> => {
+    const cur = defRef.current
+    if (!cur || readOnly || files.length === 0) return
+    const images = files.filter(f => ['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(f.type))
+    if (images.length === 0) { announce('That file is not a picture. Use PNG, JPEG, WebP or GIF.'); showToast('That file is not a picture. Use PNG, JPEG, WebP or GIF.'); return }
+    const taken = (cur.assets ?? []).map(a => a.name)
+    const added: { name: string; id: string }[] = []
+    for (const f of images.slice(0, 5)) {
+      if (f.size > ASSET_LIMITS.maxFileBytes) { announce(`${f.name} is too big. Pictures can be up to 512 KB.`); showToast(`${f.name} is too big. Pictures can be up to 512 KB.`); continue }
+      try {
+        const name = suggestName(f.name, [...taken, ...added.map(a => a.name)])
+        const info = await designerApi.uploadAsset(id, f, name)
+        added.push({ name, id: info.id })
+      } catch (e) {
+        announce(e instanceof Error ? e.message : 'The picture could not be uploaded.')
+        showToast(e instanceof Error ? e.message : 'The picture could not be uploaded.')
+      }
+    }
+    if (added.length === 0) return
+    const first = added[0].name
+    commit(`Add picture ${first}`, d => {
+      let next: GameDefinition = { ...d, assets: [...(d.assets ?? []), ...added] }
+      const t = target ?? GAME
+      let msg = `Added picture ${first}.`
+      if (t.kind === 'piece') {
+        const i = d.components.findIndex(c => c.id === t.id)
+        if (i >= 0) {
+          next = { ...next, components: next.components.map((c, j) => (j === i ? { ...c, props: { ...(c.props ?? {}), image: first } } : c)) }
+          if (next.view?.card?.image === undefined) next = { ...next, view: { ...(next.view ?? {}), card: { ...(next.view?.card ?? {}), image: 'card.image' } } }
+          msg = `Picture ${first} is now the picture for ${t.id}.`
+        }
+      } else if (t.kind === 'board') {
+        next = { ...next, style: { ...(next.style ?? {}), boards: { ...(next.style?.boards ?? {}), [t.id]: { ...(next.style?.boards?.[t.id] ?? {}), image: first } } } }
+        msg = `Picture ${first} is now behind ${t.id}.`
+      } else if (t.kind === 'game' || !target) {
+        next = { ...next, style: { ...(next.style ?? {}), backgroundImage: first } }
+        msg = `Picture ${first} is now the table background.`
+      } else msg = `Added picture ${first} to your art. Places cannot show a picture; drop it on a piece, a board or the table.`
+      return { def: next, select: t.kind === 'place' || t.kind === 'space' ? undefined : t, message: msg }
+    })
+  }, [id, readOnly, commit, announce, showToast])
+
+  const runEntry = useCallback((entry: MenuEntry, thing: Thing): void => {
+    const cur = defRef.current
+    if (!cur) return
+    setMenu(null)
+    if (entry.disabled && !entry.children) { announce(entry.disabled); showToast(entry.disabled); return }
+    if (entry.ui === 'rename') { select(thing, `${pathOfThing(cur, thing)}.id`); return }
+    if (entry.ui === 'picture') { pictureTarget.current = thing; pictureInput.current?.click(); return }
+    if (entry.ui === 'moveTo') { setMoveTo(thing); return }
+    if (entry.ui === 'uses') { setUsesFor(thing); return }
+    if (entry.run) {
+      if (!commit(entry.label, entry.run)) { announce(`${entry.label}: nothing to change.`) }
+    }
+  }, [commit, select, announce, showToast])
+
+  const reorder = useCallback((t: Thing, delta: -1 | 1): void => {
+    const cur = defRef.current
+    if (!cur) return
+    const i = indexOfThing(cur, t)
+    if (i < 0) return
+    const res = C.moveThing(cur, t, i + delta)
+    if (!res) { announce(`${t.id} is already ${delta < 0 ? 'first' : 'last'}.`); return }
+    commit('Move', () => res)
+    window.setTimeout(() => (document.querySelector(`[data-dz-focus="${thingKey(t)}"]`) as HTMLElement | null)?.focus(), 30)
+  }, [commit, announce])
+
+  // ── Problems ──────────────────────────────────────────────────────────────
+  const problems = useMemo(() => (definition ? problemsByThing(definition, diagnostics) : new Map()), [definition, diagnostics])
+  const errorCount = diagnostics.filter(d => d.severity === 'error').length
+  const lastCount = useRef<number | null>(null)
+  useEffect(() => {
+    const n = diagnostics.length
+    if (lastCount.current !== null && lastCount.current !== n) {
+      const h = window.setTimeout(() => announce(n === 0 ? 'No problems found' : `${n} problem${n === 1 ? '' : 's'} found`), 2000)
+      lastCount.current = n
+      return () => window.clearTimeout(h)
+    }
+    lastCount.current = n
+    return undefined
+  }, [diagnostics.length, announce])
+
+  const jumpToProblem = useCallback((path: string): void => {
+    const d = defRef.current
+    if (!d) return
+    setProblemsOpen(false)
+    select(thingForPath(d, path), path)
+  }, [select])
+  const problemCursor = useRef(0)
+  const nextProblem = useCallback((): void => {
+    if (diagnostics.length === 0) { announce('No problems.'); return }
+    const d = diagnostics[problemCursor.current % diagnostics.length]
+    problemCursor.current++
+    jumpToProblem(d.path)
+    announce(`Problem ${((problemCursor.current - 1) % diagnostics.length) + 1} of ${diagnostics.length}: ${d.message}`)
+  }, [diagnostics, jumpToProblem, announce])
+
+  // ── Autosave and recovery ─────────────────────────────────────────────────
+  useEffect(() => {
+    if (!dirty || readOnly || saveState === 'saving' || saveState === 'conflict') return
+    const h = window.setTimeout(() => { void editor.save() }, 2000)
+    return () => window.clearTimeout(h)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dirty, readOnly, saveState, definition])
+  useEffect(() => {
+    const flush = (): void => { if (document.visibilityState === 'hidden' && dirty && !readOnly && saveState !== 'saving' && saveState !== 'conflict') void editor.save() }
+    document.addEventListener('visibilitychange', flush)
+    return () => document.removeEventListener('visibilitychange', flush)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dirty, readOnly, saveState])
+  useEffect(() => {
+    if (!dirty || readOnly || !definition) return
+    const h = window.setTimeout(() => { try { localStorage.setItem(`meepliton.workshop.recover.${id}`, JSON.stringify({ revision: editor.revision, def: definition })) } catch { /* storage full or blocked */ } }, 500)
+    return () => window.clearTimeout(h)
+  }, [dirty, readOnly, definition, id, editor.revision])
+  useEffect(() => { if (!dirty) { try { localStorage.removeItem(`meepliton.workshop.recover.${id}`) } catch { /* ignore */ } } }, [dirty, id])
+  const checkedRecover = useRef(false)
+  useEffect(() => {
+    if (editor.loadState !== 'ready' || checkedRecover.current || !definition) return
+    checkedRecover.current = true
+    try {
+      const raw = localStorage.getItem(`meepliton.workshop.recover.${id}`)
+      if (!raw) return
+      const saved = JSON.parse(raw) as { revision: number; def: GameDefinition }
+      if (saved.revision === editor.revision && JSON.stringify(saved.def) !== JSON.stringify(definition)) setRecover(saved.def)
+    } catch { /* ignore */ }
+  }, [editor.loadState, editor.revision, definition, id])
+  useEffect(() => {
+    if (!dirty || readOnly) return
+    const h = (e: BeforeUnloadEvent): void => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', h)
+    return () => window.removeEventListener('beforeunload', h)
+  }, [dirty, readOnly])
+  useEffect(() => { if (saveState === 'failed') announce(editor.saveMessage) }, [saveState, editor.saveMessage, announce])
+
+  // ── Field focus after a command or a jump ─────────────────────────────────
+  useEffect(() => {
+    if (!focusRequest) return
+    const handle = window.setTimeout(() => {
+      let p = focusRequest.path
+      while (p) {
+        const el = document.getElementById(fieldId(p))
+        if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); return }
+        const cut = Math.max(p.lastIndexOf('.'), p.lastIndexOf('['))
+        if (cut <= 0) break
+        p = p.slice(0, cut)
+      }
+      document.getElementById('dz-inspector-name')?.focus()
+    }, 120)
+    return () => window.clearTimeout(handle)
+  }, [focusRequest])
+
+  // ── Options, play, expansions (ported from the tabbed editor) ─────────────
+  const options = useMemo(() => (definition ? allOptions(definition, base) : []), [definition, base])
+  const previewValues = useMemo(() => defaultValues(options), [options])
+  const playTarget = definition?.extends ?? id
+  const setupExpansions = useMemo(() => {
+    if (!definition) return []
+    if (!definition.extends) return editor.expansions
+    const list = baseDetail?.expansions ?? []
+    return list.some(e => e.id === id) ? list : [...list, { id, name: definition.meta.name, ownerName: null, isValid: true }]
+  }, [definition, editor.expansions, baseDetail, id])
+
+  function requestPlay(): void {
+    if (!definition) return
+    setPlayError(null)
+    if (definition.extends || needsSetup(options, setupExpansions)) setSetupOpen(true)
+    else void play()
+  }
+  async function play(setup?: TableSetupRequest): Promise<void> {
+    setPlayError(null)
+    setPlaying(true)
+    try {
+      if (dirty && !readOnly) {
+        const ok = await editor.save()
+        if (!ok) { setPlayError('The game could not be saved, so it was not started.'); return }
+      }
+      const room = await designerApi.play(playTarget, setup)
+      setSetupOpen(false)
+      navigate(`/room/${room.roomId}`)
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 400) {
+        setPlayError(e.diagnostics[0]?.message ?? e.message)
+        try { await editor.validateNow() } catch { /* keep going */ }
+        if (!setupOpen) setProblemsOpen(true)
+      } else setPlayError(e instanceof Error ? e.message : 'Could not start a room.')
+    } finally { setPlaying(false) }
+  }
+  async function makeExpansion(): Promise<void> {
+    if (!definition) return
+    setMakingExpansion(true)
+    setExpansionError(null)
+    try {
+      if (dirty && !readOnly && !(await editor.save())) { setExpansionError('The game could not be saved, so no expansion was made.'); return }
+      const { id: newId } = await designerApi.makeExpansion({ id, name: definition.meta.name, minPlayers: definition.meta.minPlayers, maxPlayers: definition.meta.maxPlayers })
+      navigate(`/designer/${newId}`)
+    } catch (e) {
+      setExpansionError(e instanceof Error ? e.message : 'Could not make an expansion.')
+    } finally { setMakingExpansion(false) }
+  }
+  async function makeCopy(): Promise<void> {
+    try {
+      const { id: copyId } = await designerApi.create({ templateId: id })
+      navigate(`/designer/${copyId}`)
+    } catch (e) { setPlayError(e instanceof Error ? e.message : 'Could not make a copy.') }
+  }
+
+  // ── The live table ────────────────────────────────────────────────────────
+  const seatsWanted = definition ? Math.max(1, Math.min(definition.meta.maxPlayers, Math.max(definition.meta.minPlayers, 2))) : 2
+  const preview = usePreview(definition, seed, seatsWanted, editor.loadState === 'ready')
+  const seats = preview.good?.players ?? seatsWanted
+
+  // ── Drag and drop ─────────────────────────────────────────────────────────
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: makeKeyboardGetter(() => defRef.current as GameDefinition), keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter'] } }),
+  )
+  useEffect(() => {
+    const k = (e: KeyboardEvent): void => { shiftRef.current = e.shiftKey }
+    window.addEventListener('keydown', k); window.addEventListener('keyup', k)
+    return () => { window.removeEventListener('keydown', k); window.removeEventListener('keyup', k) }
+  }, [])
+  const onDragStart = (e: DragStartEvent): void => {
+    const d = e.active.data.current as DragData | undefined
+    if (!d) return
+    setDragging({ kind: d.type === 'preset' ? d.kind : d.thing.kind, label: d.label, data: d })
+    setOverCaption('')
+  }
+  const onDragOver = (e: DragOverEvent): void => {
+    const d = e.active.data.current as DragData | undefined
+    const o = e.over?.data.current as DropData | undefined
+    const cur = defRef.current
+    if (!d || !cur) return
+    const plan = o ? planDrop(cur, d, o, shiftRef.current) : null
+    setOverCaption(plan ? plan.caption : o ? 'Cannot drop here' : '')
+  }
+  const onDragEnd = (e: DragEndEvent): void => {
+    const d = e.active.data.current as DragData | undefined
+    const o = e.over?.data.current as DropData | undefined
+    const cur = defRef.current
+    setDragging(null); setOverCaption('')
+    if (!d || !cur) return
+    if (!o) { announce('Move cancelled. Nothing changed.'); return }
+    const plan = planDrop(cur, d, o, shiftRef.current)
+    if (!plan) { announce('Cannot drop here. Nothing changed.'); return }
+    commit(plan.label, plan.cmd)
+  }
+  const onDragCancel = (): void => { setDragging(null); setOverCaption(''); announce('Move cancelled.') }
+  const announcements = {
+    onDragStart: ({ active }: { active: { data: { current?: unknown } } }): string => `Picked up ${(active.data.current as DragData | undefined)?.label ?? 'item'}. Use the arrow keys to choose where it goes, Space to drop, Escape to cancel.`,
+    onDragOver: ({ active, over }: { active: { data: { current?: unknown } }; over: { data: { current?: unknown } } | null }): string => {
+      const cur = defRef.current
+      return cur ? overText(cur, (active.data.current as DragData | undefined) ?? null, (over?.data.current as DropData | undefined) ?? null) : ''
+    },
+    onDragEnd: (): string => '',
+    onDragCancel: (): string => 'Move cancelled. Nothing changed.',
+  }
+
+  // ── Keyboard ──────────────────────────────────────────────────────────────
+  useEffect(() => {
+    const h = (e: KeyboardEvent): void => {
+      const mod = e.ctrlKey || e.metaKey
+      const k = e.key.toLowerCase()
+      if (mod && k === 'k') { e.preventDefault(); setPaletteOpen(true); return }
+      if (mod && k === 's') { e.preventDefault(); if (!readOnly) void editor.save(); return }
+      if (isEditable(e.target)) return
+      if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return }
+      if (mod && k === 'y') { e.preventDefault(); redo(); return }
+      if (e.key === 'F8') { e.preventDefault(); nextProblem(); return }
+      const inRegion = (e.target as HTMLElement | null)?.closest('.dz-rail, .dz-flow, .dz-table-box, .dz-inspector')
+      if (!inRegion || readOnly) return
+      if (e.key === 'F2' && selected.kind !== 'game') { e.preventDefault(); runEntry({ id: 'rename', label: 'Rename', group: 'change', ui: 'rename' }, selected) }
+      else if (mod && k === 'd' && selected.kind !== 'game') { e.preventDefault(); commit('Duplicate', d => C.duplicateThing(d, selected)) }
+      else if (e.key === 'Delete' && selected.kind !== 'game' && !(e.target as HTMLElement).closest('.dz-inspector-form')) { e.preventDefault(); commit('Delete', d => C.deleteThing(d, selected)) }
+    }
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  })
+  useEffect(() => {
+    const paste = (e: ClipboardEvent): void => {
+      if (isEditable(e.target) || readOnly) return
+      const files = Array.from(e.clipboardData?.files ?? []).filter(f => f.type.startsWith('image/'))
+      if (files.length === 0) return
+      e.preventDefault()
+      void handleFiles(files, selected)
+    }
+    window.addEventListener('paste', paste)
+    return () => window.removeEventListener('paste', paste)
+  }, [handleFiles, readOnly, selected])
+
+  // ── Context handed to every region ────────────────────────────────────────
+  const ws: WorkshopCtx | null = useMemo(() => (definition ? {
+    def: definition, readOnly, selected, select, commit, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, dropFiles: (f, t) => void handleFiles(f, t),
+  } : null), [definition, readOnly, selected, select, commit, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, handleFiles])
+
+  const names = useMemo(() => (definition ? mergeForNames(definition, base) : null), [definition, base])
+  const designerCtx = useMemo(() => (definition && names ? {
+    definitionId: id, catalog, definition: names, readOnly, diagnostics, expanded, setExpanded, focusRequest,
+    base, baseProblem, options, previewValues,
+  } : null), [id, catalog, definition, names, readOnly, diagnostics, expanded, focusRequest, base, baseProblem, options, previewValues])
+
+  if (editor.loadState === 'loading') return <div className="dz-page"><p className="dz-loading" aria-busy="true">Loading game{'\u2026'}</p></div>
+  if (editor.loadState === 'error' || !definition || !ws || !designerCtx) {
+    return (
+      <div className="dz-page">
+        <div className="info-box info-error" role="alert">
+          <b>Could not open this game.</b> {editor.loadError}
+          <p><Link to="/designer" className="btn btn-secondary btn-sm">Back to all games</Link></p>
+        </div>
+      </div>
+    )
+  }
+
+  const canMakeExpansion = !definition.extends && (editor.myRole === 'owner' || editor.isExample || editor.allowCopy)
+  const saveText = readOnly ? 'View only'
+    : saveState === 'saving' ? 'Saving\u2026'
+    : saveState === 'failed' ? 'Could not save. Trying again when you edit.'
+    : saveState === 'conflict' ? 'Changed elsewhere'
+    : dirty ? 'Unsaved changes' : 'All changes saved'
+  const saveIcon = saveState === 'saving' ? '\u21BB' : dirty || saveState === 'failed' || saveState === 'conflict' ? '\u25CF' : '\u2713'
+
+  const commands: PaletteCommand[] = [
+    { id: 'piece', label: 'Add a kind of piece', run: () => commit('Add piece', d => C.addPiece(d, 'blank')) },
+    { id: 'cards', label: 'Add a deck of 52 playing cards', run: () => commit('Add cards', d => C.addPiece(d, 'cards')) },
+    { id: 'hand', label: 'Add a hand for each player', run: () => commit('Add hand', d => C.addPlace(d, 'hand')) },
+    { id: 'place', label: 'Add a place', run: () => commit('Add place', d => C.addPlace(d, 'pile')) },
+    { id: 'board', label: 'Add a board', run: () => commit('Add board', d => C.addPlace(d, 'grid')) },
+    { id: 'value', label: 'Add a value', run: () => commit('Add value', d => C.addValue(d)) },
+    { id: 'stage', label: 'Add a stage', run: () => commit('Add stage', d => C.addStage(d)) },
+    { id: 'action', label: 'Add something players can do', run: () => commit('Add action', d => C.addAction(d, stageHint)) },
+    { id: 'undo', label: 'Undo', hint: 'Ctrl+Z', run: undo },
+    { id: 'redo', label: 'Redo', hint: 'Ctrl+Shift+Z', run: redo },
+    { id: 'problems', label: 'Show problems', hint: `${diagnostics.length}`, run: () => setProblemsOpen(true) },
+    { id: 'next', label: 'Go to the next problem', hint: 'F8', run: nextProblem },
+    { id: 'game', label: 'Open the game settings', run: () => select(GAME) },
+    { id: 'share', label: 'Share this game', run: () => { setOpenFold('share'); select(GAME) } },
+    { id: 'json', label: 'View or edit the JSON', run: () => { setOpenFold('json'); select(GAME) } },
+    { id: 'play', label: 'Play now', run: requestPlay },
+    { id: 'classic', label: 'Switch to the classic editor', run: () => navigate(`/designer/${id}?view=classic`) },
+  ]
+
+  const gameSections = (
+    <>
+      <Fold key={`b${openFold}`} title="The basics" defaultOpen={openFold === 'basics'}><BasicsTab def={definition} update={update} /></Fold>
+      <Fold key={`o${openFold}`} title="Options, variants and expansions" defaultOpen={openFold === 'options' || selected.kind === 'option'}>
+        <OptionsTab def={definition} update={update} expansions={editor.expansions} canMakeExpansion={canMakeExpansion}
+          makingExpansion={makingExpansion} onMakeExpansion={() => void makeExpansion()} expansionError={expansionError} />
+      </Fold>
+      <Fold key={`l${openFold}`} title="Look and art" defaultOpen={openFold === 'look'}><LookTab def={definition} update={update} /></Fold>
+      <Fold key={`s${openFold}`} title="Setup and scoring" defaultOpen={openFold === 'setup'}>
+        <ScriptSlot path="setup" label="Setup steps" optional value={definition.setup} onChange={v => update(d => ({ ...d, setup: v }))} hint="Runs once when the game starts: shuffle, deal, set starting values." />
+        <ExprSlot path="result.score" label="Final score for each player" optional value={definition.result?.score} params={['player']}
+          hint="Optional. Used for rankings, for example player.points"
+          onChange={v => update(d => { const n = { ...d }; if (v === undefined) delete n.result; else n.result = { ...(d.result ?? {}), score: v }; return n })} />
+      </Fold>
+      <Fold key={`t${openFold}`} title="Test and play" defaultOpen={openFold === 'test'}>
+        <TestTab def={definition} options={options} dirty={dirty} readOnly={readOnly} validateNow={editor.validateNow}
+          onPlay={requestPlay} playing={playing} playError={playError} onJump={jumpToProblem} announce={announce} />
+      </Fold>
+      {canShare && (
+        <Fold key={`h${openFold}`} title="Sharing" defaultOpen={openFold === 'share'}>
+          <SharingTab definitionId={id} role={editor.myRole === 'owner' ? 'owner' : 'editor'} visibility={editor.visibility} allowCopy={editor.allowCopy}
+            onChanged={editor.setSharingLocal} dirty={dirty} errorCount={errorCount} announce={announce} />
+        </Fold>
+      )}
+      <Fold key={`j${openFold}`} title="The JSON" defaultOpen={openFold === 'json'}>
+        <JsonTab def={definition} readOnly={readOnly} onApply={d => applyDef(d, 'Edited the JSON')} announce={announce} />
+      </Fold>
+    </>
+  )
+
+  const leftRail = (
+    <aside className="dz-rail" aria-label="Add and outline">
+      <div className="dz-rail-tabs" role="tablist" aria-label="Left panel">
+        {(['outline', 'add'] as const).map(t => (
+          <button key={t} type="button" role="tab" id={`dz-rail-tab-${t}`} aria-selected={railTab === t} aria-controls="dz-rail-panel" tabIndex={railTab === t ? 0 : -1}
+            className={`dz-rail-tab dz-tap${railTab === t ? ' dz-on' : ''}`} onClick={() => setRailTab(t)}
+            onKeyDown={e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); const n = t === 'add' ? 'outline' : 'add'; setRailTab(n); document.getElementById(`dz-rail-tab-${n}`)?.focus() } }}>
+            {t === 'add' ? 'Add' : 'Outline'}
+          </button>
+        ))}
+      </div>
+      <div id="dz-rail-panel" role="tabpanel" aria-labelledby={`dz-rail-tab-${railTab}`} className="dz-rail-panel">
+        {railTab === 'add' ? <AddPalette /> : <Outline />}
+      </div>
+    </aside>
+  )
+
+  const inspector = (
+    <aside className="dz-inspector" aria-label="Details of the selected thing" id="dz-inspector">
+      <Inspector update={update} gameSections={gameSections} />
+    </aside>
+  )
+
+  const closeDrawer = (): void => setDrawer(null)
+
+  return (
+    <WorkshopContext.Provider value={ws}>
+      <DesignerContext.Provider value={designerCtx}>
+        <DndContext
+          sensors={sensors} collisionDetection={collision} measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+          onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={onDragCancel}
+          accessibility={{ announcements, screenReaderInstructions: { draggable: 'Press Space to pick this up. Use the arrow keys to move between places it can go, Space to drop it, Escape to cancel.' } }}
+        >
+          <div className="dz-workshop" data-size={wide ? 'wide' : phone ? 'phone' : 'tablet'}>
+            <nav className="dz-skip" aria-label="Skip to">
+              <a href="#dz-table-h" onClick={e => { e.preventDefault(); document.querySelector<HTMLElement>('.dz-table-box')?.focus() ; document.getElementById('dz-table-h')?.scrollIntoView() }}>Skip to the table</a>
+              <a href="#dz-inspector" onClick={e => { e.preventDefault(); document.getElementById('dz-inspector-name')?.focus() }}>Skip to details</a>
+              <a href="#dz-flow-h" onClick={e => { e.preventDefault(); document.querySelector<HTMLElement>('.dz-stages')?.focus() }}>Skip to the flow of play</a>
+            </nav>
+            <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
+
+            <header className="dz-topbar" role="banner">
+              <Link to="/designer" className="dz-back dz-tap" onClick={e => { if (dirty && !readOnly) { e.preventDefault(); setLeaveTarget('/designer') } }}>{'\u2190'} All games</Link>
+              <h1 className="dz-editor-title dz-topbar-title">{definition.meta.name || 'Untitled game'}</h1>
+              {definition.extends && <span className="dz-tag dz-expansion-tag">Expansion{base ? ` of ${base.meta.name}` : ''}</span>}
+              <span className={`dz-savestate${dirty ? ' dz-dirty-on' : ''}`} role="status" data-state={saveState}><span aria-hidden="true">{saveIcon} </span>{saveText}</span>
+              <div className="dz-topbar-tools">
+                <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={!history.canUndo || readOnly} onClick={undo}
+                  aria-label={history.canUndo ? `Undo: ${history.entries[history.index]?.label}` : 'Undo (nothing to undo)'} title="Undo (Ctrl+Z)">Undo</button>
+                <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={!history.canRedo || readOnly} onClick={redo}
+                  aria-label={history.canRedo ? `Redo: ${history.entries[history.index + 1]?.label}` : 'Redo (nothing to redo)'} title="Redo (Ctrl+Shift+Z)">Redo</button>
+                <div className="dz-popwrap">
+                  <button type="button" className="btn btn-secondary btn-sm dz-tap" aria-expanded={historyOpen} aria-controls="dz-history" onClick={() => setHistoryOpen(o => !o)}>History</button>
+                  {historyOpen && (
+                    <div className="dz-pop" id="dz-history" role="dialog" aria-label="History of changes" onKeyDown={e => { if (e.key === 'Escape') setHistoryOpen(false) }}>
+                      <p className="dz-hint">Click a step to go back to how the game looked then. You can still redo.</p>
+                      <ol className="dz-history-list" reversed>
+                        {history.entries.map((e, i) => (
+                          <li key={`${e.at}-${i}`}>
+                            <button type="button" className={`dz-history-item${i === history.index ? ' dz-on' : ''}`} aria-current={i === history.index ? 'step' : undefined} onClick={() => jumpHistory(i)}>
+                              {e.label}{i === history.index ? ' (now)' : ''}
+                            </button>
+                          </li>
+                        )).reverse()}
+                      </ol>
+                    </div>
+                  )}
+                </div>
+                <button type="button" className="btn btn-secondary btn-sm dz-tap dz-findbtn" onClick={() => setPaletteOpen(true)} aria-keyshortcuts="Control+K Meta+K">
+                  Find or do anything <kbd>Ctrl K</kbd>
+                </button>
+                <div className="dz-popwrap">
+                  <button type="button" className="btn btn-secondary btn-sm dz-tap" aria-expanded={problemsOpen} aria-controls="dz-problems-pop" onClick={() => setProblemsOpen(o => !o)}>
+                    <span aria-hidden="true">{errorCount > 0 ? '\u25B2' : diagnostics.length > 0 ? '\u25B3' : '\u2713'} </span>
+                    {diagnostics.length === 0 ? 'No problems' : `${diagnostics.length} problem${diagnostics.length === 1 ? '' : 's'}`}
+                  </button>
+                  {problemsOpen && (
+                    <div className="dz-pop dz-pop-wide" id="dz-problems-pop" role="dialog" aria-label="Problems" onKeyDown={e => { if (e.key === 'Escape') setProblemsOpen(false) }}>
+                      {diagnostics.length === 0 ? <p className="dz-hint">Nothing to fix.</p> : <ProblemsList items={diagnostics} onJump={jumpToProblem} />}
+                    </div>
+                  )}
+                </div>
+                <button type="button" className="btn btn-primary btn-sm dz-tap" disabled={playing} onClick={requestPlay}>{dirty && !readOnly ? 'Save and play' : 'Play now'}</button>
+                <button type="button" className="btn btn-secondary btn-sm dz-tap" aria-haspopup="menu"
+                  onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openMenu(GAME, { x: r.right - 280, y: r.bottom + 4 }, e.currentTarget) }}>Game {'\u22EF'}</button>
+                <Link to={`/designer/${id}?view=classic`} className="btn btn-secondary btn-sm dz-tap">Classic view</Link>
+              </div>
+            </header>
+
+            {readOnly && (
+              <div className="info-box info-cyan dz-banner" role="note">
+                {editor.isExample ? <><b>This is an example.</b> Make a copy to edit it.</> : editor.myRole === 'tester' ? <><b>You are a tester.</b> You can play this game, but only its owner and editors can change it.</> : <><b>You can play this game but not change it.</b></>}
+                {' '}{(editor.isExample || editor.allowCopy) ? <button type="button" className="btn btn-primary btn-sm dz-tap" onClick={() => void makeCopy()}>Make a copy</button> : <span>The owner has not allowed copies.</span>}
+              </div>
+            )}
+            {recover && !readOnly && (
+              <div className="info-box info-cyan dz-banner" role="alert">
+                <b>Unsaved changes were kept on this device.</b>{' '}
+                <button type="button" className="btn btn-primary btn-sm dz-tap" onClick={() => { applyDef(recover, 'Restored unsaved changes'); setRecover(null) }}>Restore them</button>{' '}
+                <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => { setRecover(null); try { localStorage.removeItem(`meepliton.workshop.recover.${id}`) } catch { /* ignore */ } }}>Throw them away</button>
+              </div>
+            )}
+
+            <div className="dz-workshop-grid">
+              {wide ? leftRail : (
+                <div className={`dz-drawer dz-drawer-left${drawer === 'left' ? ' dz-open' : ''}`} role="dialog" aria-label="Add and outline" hidden={drawer !== 'left'} onKeyDown={e => { if (e.key === 'Escape') closeDrawer() }}>
+                  <button type="button" className="btn btn-secondary btn-sm dz-tap dz-drawer-close" onClick={closeDrawer}>Done</button>
+                  {leftRail}
+                </div>
+              )}
+              <main className="dz-centre" id="dz-main">
+                <TableCanvas preview={preview} seat={seat} seats={seats} setSeat={setSeat} onReshuffle={() => setSeed(s => s + 1)}
+                  onFiles={(files, t) => void handleFiles(files, t)} onShowProblems={() => setProblemsOpen(true)} problemCount={diagnostics.length} />
+                <FlowStrip />
+              </main>
+              {wide ? inspector : (
+                <div className={`dz-drawer dz-drawer-right${drawer === 'right' ? ' dz-open' : ''}`} role="dialog" aria-label="Details" hidden={drawer !== 'right'} onKeyDown={e => { if (e.key === 'Escape') closeDrawer() }}>
+                  <button type="button" className="btn btn-secondary btn-sm dz-tap dz-drawer-close" onClick={closeDrawer}>Done</button>
+                  {inspector}
+                </div>
+              )}
+            </div>
+
+            {!wide && (
+              <nav className="dz-bottombar" aria-label="Panels">
+                <button type="button" className="btn btn-secondary dz-tap" onClick={() => setDrawer('left')}>Add and outline</button>
+                <button type="button" className="btn btn-secondary dz-tap" onClick={() => setDrawer('right')}>Details</button>
+              </nav>
+            )}
+
+            {toast && (
+              <div className="dz-toast" role="status">
+                <span>{toast.text}</span>
+                {history.canUndo && !readOnly && !toast.text.startsWith('Undid') && <button type="button" className="dz-link-btn" onClick={() => { undo(); setToast(null) }}>Undo</button>}
+                <button type="button" className="dz-icon-btn" aria-label="Dismiss" onClick={() => setToast(null)}>{'\u2715'}</button>
+              </div>
+            )}
+
+            <input ref={pictureInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" tabIndex={-1} aria-label="Choose a picture"
+              onChange={e => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) void handleFiles(f, pictureTarget.current) }} />
+
+            {menu && (
+              <ActionMenu title={nameOf(definition, menu.thing)} subtitle={menu.thing.kind === 'game' ? 'The game' : menu.thing.kind} entries={buildMenu(definition, menu.thing, { stage: stageHint })}
+                at={menu.at} onPick={e => { const th = menu.thing; setMenu(null); runEntry(e, th) }} onClose={closeMenu} />
+            )}
+            {paletteOpen && <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />}
+
+            {moveTo && (
+              <Dialog title={`Move ${nameOf(definition, moveTo)} to...`} onClose={() => setMoveTo(null)}>
+                <p className="dz-hint">Choose where it goes in the list.</p>
+                <ol className="dz-moveto">
+                  {(() => {
+                    const rows = itemsOfKind(definition, moveTo.kind)
+                    return rows.map((r, i) => (
+                      <li key={r.id}>
+                        <button type="button" className="btn btn-secondary dz-tap" disabled={r.id === moveTo.id}
+                          onClick={() => { const t = moveTo; setMoveTo(null); commit('Move', d => C.moveThing(d, t, i)) }}>
+                          {r.id === moveTo.id ? `${i + 1}. ${r.id} (where it is now)` : `Position ${i + 1}, where ${r.id} is`}
+                        </button>
+                      </li>
+                    ))
+                  })()}
+                </ol>
+                <div className="dz-actions"><button type="button" className="btn btn-secondary dz-tap" onClick={() => setMoveTo(null)}>Cancel</button></div>
+              </Dialog>
+            )}
+            {usesFor && (
+              <Dialog title={`Where is ${nameOf(definition, usesFor)} used?`} onClose={() => setUsesFor(null)}>
+                {(() => {
+                  const uses = usesOf(definition, usesFor)
+                  return uses.length === 0 ? <p>Nothing else mentions it.</p> : (
+                    <ul className="dz-uselist">{uses.map((u, i) => (
+                      <li key={i}><button type="button" className="dz-use" onClick={() => { setUsesFor(null); select(u.thing, u.path) }}><span className="dz-use-name">{nameOf(definition, u.thing)}</span><code className="dz-use-snippet">{u.snippet}</code></button></li>
+                    ))}</ul>
+                  )
+                })()}
+                <div className="dz-actions"><button type="button" className="btn btn-secondary dz-tap" onClick={() => setUsesFor(null)}>Close</button></div>
+              </Dialog>
+            )}
+            {saveState === 'conflict' && (
+              <Dialog title="This game changed elsewhere" role="alertdialog" onClose={editor.dismissConflict} initialFocusSelector="[data-initial]">
+                <p>A newer version was saved (maybe by you, in another tab). Choose what to do with your changes.</p>
+                <div className="dz-actions dz-actions-col">
+                  <button type="button" data-initial className="btn btn-primary dz-tap" onClick={() => downloadJson(definition.meta.name, definition)}>Download my JSON</button>
+                  <button type="button" className="btn btn-secondary dz-tap" disabled={conflictBusy} onClick={async () => { setConflictBusy(true); try { await editor.keepMine() } finally { setConflictBusy(false) } }}>Keep my version (replaces the other change)</button>
+                  {confirmReload ? (
+                    <p className="dz-confirm-line">This throws away your edits.{' '}
+                      <button type="button" className="btn btn-danger btn-sm dz-tap" onClick={async () => { setConfirmReload(false); await editor.reloadLatest(); history.reset(defRef.current as GameDefinition) }}>Yes, reload</button>{' '}
+                      <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => setConfirmReload(false)}>No</button></p>
+                  ) : <button type="button" className="btn btn-secondary dz-tap" onClick={() => setConfirmReload(true)}>Reload latest (discard my edits)</button>}
+                </div>
+              </Dialog>
+            )}
+            {setupOpen && (
+              <TableSetupDialog gameName={definition.extends ? (base?.meta.name ?? definition.meta.name) : definition.meta.name} options={options} expansions={setupExpansions}
+                lockedExpansions={definition.extends ? [id] : []}
+                intro={definition.extends ? `${definition.meta.name} is an expansion, so it is played together with ${base?.meta.name ?? 'its base game'}.` : undefined}
+                busy={playing} error={playError} onStart={s => void play(s)} onCancel={() => setSetupOpen(false)} />
+            )}
+            {leaveTarget && (
+              <Dialog title="Leave without saving?" onClose={() => setLeaveTarget(null)} initialFocusSelector="[data-initial]">
+                <p>You have changes that are not saved yet.</p>
+                <div className="dz-actions">
+                  <button type="button" data-initial className="btn btn-secondary dz-tap" onClick={() => setLeaveTarget(null)}>Keep editing</button>
+                  <button type="button" className="btn btn-danger dz-tap" onClick={() => navigate(leaveTarget)}>Leave</button>
+                  <button type="button" className="btn btn-primary dz-tap" onClick={async () => { if (await editor.save()) navigate(leaveTarget) }}>Save and leave</button>
+                </div>
+              </Dialog>
+            )}
+          </div>
+          <DragOverlay dropAnimation={null}>
+            {dragging && <div className="dz-dragchip" role="presentation"><strong>{dragging.label}</strong>{overCaption && <span className="dz-dragcaption">{overCaption}</span>}</div>}
+          </DragOverlay>
+        </DndContext>
+      </DesignerContext.Provider>
+    </WorkshopContext.Provider>
+  )
+}
+

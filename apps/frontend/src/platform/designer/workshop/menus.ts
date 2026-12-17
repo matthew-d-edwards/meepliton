@@ -1,0 +1,205 @@
+// What each thing's action menu offers. Entries are phrased as what the designer wants to do.
+import type { GameDefinition } from '../../../engine/types'
+import * as C from './commands'
+import { GAME, Thing, indexOfThing, nameOf, sectionOf, splitSpace } from './model'
+
+export type MenuGroup = 'add' | 'change' | 'organise' | 'remove'
+export type UiVerb = 'rename' | 'picture' | 'moveTo' | 'uses'
+
+export interface MenuEntry {
+  id: string
+  label: string
+  group: MenuGroup
+  /** Why the entry cannot run, or a short explanation. */
+  description?: string
+  /** Set when the entry cannot be used yet; it stays visible and says why. */
+  disabled?: string
+  run?: C.Cmd
+  /** Needs the interface rather than the definition (rename, picture, move to). */
+  ui?: UiVerb
+  /** A second level, shown as a list to drill into. */
+  children?: MenuEntry[]
+  shortcut?: string
+}
+
+export interface MenuContext { stage?: string }
+
+const E = (id: string, label: string, group: MenuGroup, extra: Partial<MenuEntry> = {}): MenuEntry => ({ id, label, group, ...extra })
+
+function organise(_def: GameDefinition, t: Thing, withPicture: boolean): MenuEntry[] {
+  const sec = sectionOf(t.kind)
+  const out: MenuEntry[] = [E('rename', 'Rename...', 'change', { ui: 'rename', shortcut: 'F2' })]
+  if (withPicture) out.push(E('picture', 'Picture...', 'change', { ui: 'picture' }))
+  if (sec) {
+    out.push(E('duplicate', 'Duplicate', 'organise', { run: d => C.duplicateThing(d, t), shortcut: 'Ctrl+D' }))
+    out.push(E('moveTo', 'Move to...', 'organise', { ui: 'moveTo', description: 'Choose a position in the list.' }))
+  }
+  out.push(E('uses', 'Where is this used?', 'organise', { ui: 'uses' }))
+  out.push(E('delete', 'Delete', 'remove', { run: d => C.deleteThing(d, t), shortcut: 'Del' }))
+  return out
+}
+
+function placeChoices(def: GameDefinition, play: 'any' | 'player' | 'shared', run: (placeId: string) => C.Cmd): MenuEntry[] {
+  return def.zones.filter(z => play === 'any' || z.scope === play).map(z => E(`place-${z.id}`, z.label || z.id, 'add', { run: run(z.id), description: z.scope === 'player' ? 'One for each player' : 'Shared' }))
+}
+
+export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}): MenuEntry[] {
+  const id = t.id
+  switch (t.kind) {
+    case 'piece': {
+      const needPlace = def.zones.length === 0 ? 'Needs a place first. Add a place from the Add list.' : undefined
+      return [
+        E('played', 'When this is played...', 'add', { run: d => C.whenPlayed(d, id, ctx.stage), description: 'Adds an action to play it from a hand.' }),
+        E('onlyIf', 'Only allow playing this if...', 'add', { run: d => C.whenPlayed(d, id, ctx.stage, true) }),
+        E('arrives', 'When this arrives somewhere...', 'add', { run: d => C.whenPieceMoves(d, id, 'arrives') }),
+        E('leaves', 'When this leaves a place...', 'add', { run: d => C.whenPieceMoves(d, id, 'leaves') }),
+        E('power', 'Give it a power', 'add', { run: d => C.givePower(d, id), description: 'A named ability you can run from your rules.' }),
+        E('trait', 'Give it numbers or traits', 'add', { run: d => C.addTrait(d, id) }),
+        E('startsHere', 'Put some on the table...', 'add', { disabled: needPlace, children: placeChoices(def, 'shared', p => d => C.startHere(d, id, p)) }),
+        E('deal', 'Give some to each player...', 'add', {
+          disabled: def.zones.some(z => z.scope === 'player') ? undefined : 'Needs a place that belongs to each player, such as a hand.',
+          children: placeChoices(def, 'player', p => d => C.startHere(d, id, p)),
+        }),
+        ...organise(def, t, true),
+      ]
+    }
+    case 'place': {
+      const z = def.zones.find(x => x.id === id)
+      return [
+        E('arrives', 'When something arrives here...', 'add', { run: d => C.whenPlaceChanges(d, id, 'arrives') }),
+        E('leaves', 'When something leaves here...', 'add', { run: d => C.whenPlaceChanges(d, id, 'leaves') }),
+        E('take', 'Players can take from here', 'add', { run: d => C.takeFromHere(d, id, ctx.stage), description: 'Adds an action that moves a piece from here into a hand.' }),
+        E('put', 'Players can put things here', 'add', { run: d => C.putInHere(d, id, ctx.stage) }),
+        E('hide', z?.scope === 'player' ? 'Hide it from other players' : 'Hide what is here from everyone',
+          'add', { run: d => C.setPlace(d, id, { visibility: z?.scope === 'player' ? 'owner' : 'hidden' }, `${id} is now hidden.`) }),
+        E('top', 'Show only the top piece', 'add', { run: d => C.setPlace(d, id, { visibility: 'top', layout: 'pile' }, `${id} now shows only its top piece.`) }),
+        E('setup', 'Set it up with...', 'add', {
+          disabled: def.components.length === 0 ? 'Needs a piece first. Add one from the Add list.' : undefined,
+          children: def.components.map(c => E(`with-${c.id}`, c.id, 'add', { run: d => C.startHere(d, c.id, id) })),
+        }),
+        E('shuffle', 'Shuffle it when the game starts', 'add', { run: d => C.shuffleAtStart(d, id) }),
+        ...organise(def, t, true),
+      ]
+    }
+    case 'board': return [
+      E('picture', 'Picture behind the board...', 'change', { ui: 'picture' }),
+      ...organise(def, t, false).filter(e => e.id !== 'picture'),
+    ]
+    case 'space': {
+      const [b, s] = splitSpace(id)
+      const key = `${b}@${s}`
+      return [
+        E('arrives', 'When a piece lands on this space...', 'add', { run: d => ({ ...C.whenPlaceChanges(d, key, 'arrives'), message: `Added rule: when a piece lands on ${s}. Choose what happens.` }) }),
+        E('leaves', 'When a piece leaves this space...', 'add', { run: d => C.whenPlaceChanges(d, key, 'leaves') }),
+        E('setup', 'Set it up with...', 'add', {
+          disabled: def.components.length === 0 ? 'Needs a piece first.' : undefined,
+          children: def.components.map(c => E(`with-${c.id}`, c.id, 'add', { run: d => C.startHere(d, c.id, key) })),
+        }),
+      ]
+    }
+    case 'value': {
+      const v = def.vars.find(x => x.id === id)
+      const perPlayer = v?.scope === 'player'
+      return [
+        E('reaches', 'When this reaches...', 'add', { run: d => C.whenValueChanges(d, id, true) }),
+        E('changes', 'When this changes...', 'add', { run: d => C.whenValueChanges(d, id, false) }),
+        E('firstTo', 'First to reach a number wins', 'add', { disabled: perPlayer ? undefined : 'Only works for a value each player has.', run: d => C.firstToReach(d, id) }),
+        E('highest', 'Use it as the final score', 'add', { disabled: perPlayer ? undefined : 'Only works for a value each player has.', run: d => C.usePieceAsScore(d, id), description: 'Used for rankings when the game ends.' }),
+        E('start', 'Start at...', 'change', { run: d => C.setValue(d, id, {}, `Choose where ${id} starts.`) }),
+        E('private', perPlayer ? 'Make it private to each player' : 'Hide it from everyone', 'change', { run: d => C.setValue(d, id, { visibility: perPlayer ? 'owner' : 'hidden' }, `${id} is now hidden from other players.`) }),
+        E('public', 'Make it public', 'change', { run: d => C.setValue(d, id, {}, `${id} is public.`, ['visibility']) }),
+        E('show', v?.show ? 'Hide it on the table' : 'Show it on the table', 'change', { run: d => C.setValue(d, id, { show: !v?.show }, v?.show ? `${id} is no longer shown.` : `${id} is now shown on the table.`) }),
+        E('calc', 'Calculate it from other things', 'change', { run: d => C.setValue(d, id, { compute: '' }, `${id} is now calculated. Say how.`, ['initial']) }),
+        ...organise(def, t, false),
+      ]
+    }
+    case 'stage': {
+      const otherActions = def.actions.filter(a => !(def.phases.find(p => p.id === id)?.actions ?? []).includes(a.id))
+      const st = def.phases.find(p => p.id === id)
+      const i = def.phases.findIndex(p => p.id === id)
+      return [
+        E('addAction', 'Add something players can do here', 'add', {
+          children: [
+            E('blank', 'Something else (blank)', 'add', { run: d => C.addAction(d, id, 'blank') }),
+            E('pass', 'Pass', 'add', { run: d => C.addAction(d, id, 'pass') }),
+            E('take', 'Take a card', 'add', { run: d => C.addAction(d, id, 'take') }),
+            E('play', 'Play a card', 'add', { run: d => C.addAction(d, id, 'play') }),
+            ...otherActions.map(a => E(`use-${a.id}`, `Use ${a.label || a.id}`, 'add', { run: d => C.allowInStage(d, a.id, id) })),
+          ],
+        }),
+        E('who', 'Who acts here?', 'add', {
+          children: [
+            E('current', 'The current player', 'add', { run: d => C.setStage(d, id, {}, `${id}: the current player acts.`, undefined, ['active']) }),
+            E('all', 'Everyone', 'add', { run: d => C.setStage(d, id, { active: 'all' }, `${id}: everyone can act.`) }),
+          ],
+        }),
+        E('simul', st?.mode === 'simultaneous' ? 'Take turns one at a time' : 'Everyone chooses at once', 'add', {
+          run: d => st?.mode === 'simultaneous' ? C.setStage(d, id, {}, `${id}: one at a time.`, undefined, ['mode']) : C.setStage(d, id, { mode: 'simultaneous' }, `${id}: everyone chooses in secret, then all are revealed.`, 'afterAll'),
+        }),
+        E('time', 'Give it a time limit', 'add', { run: d => C.setStage(d, id, { timeLimit: '60', onTimeout: '' }, `${id} now has a 60 second limit. Change it if you like.`, 'timeLimit') }),
+        E('enter', 'When this stage starts...', 'add', { run: d => C.setStage(d, id, { onEnter: st?.onEnter ?? '' }, `Say what happens when ${id} starts.`, 'onEnter') }),
+        E('exit', 'When this stage ends...', 'add', { run: d => C.setStage(d, id, { onExit: st?.onExit ?? '' }, `Say what happens when ${id} ends.`, 'onExit') }),
+        E('next', 'Go to the next stage when...', 'add', { disabled: def.phases.length < 2 ? 'Needs a second stage first.' : undefined, run: d => C.goToNextStageWhen(d, id) }),
+        E('after', 'Add a stage after this', 'add', { run: d => C.addStage(d, i + 1) }),
+        E('before', 'Add a stage before this', 'add', { run: d => C.addStage(d, i) }),
+        E('earlier', 'Move earlier', 'organise', { disabled: i === 0 ? 'It is already first.' : undefined, run: d => C.moveThing(d, t, i - 1), shortcut: 'Alt+Left' }),
+        E('later', 'Move later', 'organise', { disabled: i === def.phases.length - 1 ? 'It is already last.' : undefined, run: d => C.moveThing(d, t, i + 1), shortcut: 'Alt+Right' }),
+        ...organise(def, t, false),
+      ]
+    }
+    case 'action': {
+      return [
+        E('allow', 'Allow in stage...', 'add', {
+          disabled: def.phases.length === 0 ? 'Needs a stage first.' : undefined,
+          children: def.phases.map(p => {
+            const on = p.actions?.includes(id) ?? false
+            return E(`stage-${p.id}`, `${on ? 'Allowed in' : 'Allow in'} ${p.label || p.id}`, 'add', { description: on ? 'Choose to take it away.' : undefined, run: d => C.allowInStage(d, id, p.id, !on) })
+          }),
+        }),
+        E('ask', 'Ask the player to choose...', 'add', {
+          children: [
+            E('pick', 'A piece or place', 'add', { run: d => C.addAskToAction(d, id, 'pick') }),
+            E('many', 'Several pieces', 'add', { run: d => C.addAskToAction(d, id, 'pickMany') }),
+            E('num', 'A number', 'add', { run: d => C.addAskToAction(d, id, 'number') }),
+            E('word', 'A word', 'add', { run: d => C.addAskToAction(d, id, 'text') }),
+          ],
+        }),
+        E('onlyIf', 'Only allow this if...', 'add', { run: d => C.addRequire(d, id) }),
+        E('after', 'When this is done...', 'add', { run: d => C.whenActionDone(d, id) }),
+        E('never', 'Never allow this when...', 'add', { run: d => C.neverAllow(d, id), description: 'A check that refuses the action.' }),
+        ...organise(def, t, false),
+      ]
+    }
+    case 'rule': return [
+      E('only', 'Only include this when an option is on...', 'add', { run: d => { const i = indexOfThing(d, t); return i < 0 ? null : { def: d, select: t, focus: `rules[${i}].when`, message: 'Choose which option switches this rule on.' } } }),
+      ...organise(def, t, false),
+    ]
+    case 'game': return [
+      E('end', 'How does it end?', 'add', {
+        children: [
+          ...def.vars.filter(v => v.scope === 'player').map(v => E(`first-${v.id}`, `First to reach a ${v.label || v.id} wins`, 'add', { run: d => C.firstToReach(d, v.id) })),
+          ...def.zones.filter(z => z.scope === 'shared').map(z => E(`empty-${z.id}`, `When ${z.label || z.id} runs out`, 'add', { run: d => C.gameEndsWhenEmpty(d, z.id) })),
+          ...def.zones.filter(z => z.scope === 'player').map(z => E(`hand-${z.id}`, `When someone empties their ${z.label || z.id}`, 'add', { run: d => C.gameEndsWhenHandEmpty(d, z.id) })),
+          E('else', 'Something else (a rule that is checked all the time)', 'add', { run: d => C.asSoonAs(d) }),
+        ],
+      }),
+      E('players', 'How many players?', 'change', { run: d => ({ def: d, select: GAME, focus: 'meta.minPlayers', message: 'Set the fewest and most players.' }) }),
+      E('teams', def.meta.teams === 'seatParity' ? 'Remove teams' : 'Add teams', 'change', { run: d => ({ def: { ...d, meta: { ...d.meta, teams: d.meta.teams === 'seatParity' ? 'none' : 'seatParity' } }, select: GAME, message: d.meta.teams === 'seatParity' ? 'Teams removed.' : 'Players are now in two teams by seat.' }) }),
+      E('option', 'Add an option players can switch on or off', 'add', { run: d => C.addOption(d) }),
+      E('check', 'Never allow something when...', 'add', { run: d => C.neverAllow(d) }),
+      E('piece', 'Add a kind of piece', 'add', { run: d => C.addPiece(d, 'blank') }),
+      E('place', 'Add a place', 'add', { run: d => C.addPlace(d, 'pile') }),
+      E('value', 'Add a value', 'add', { run: d => C.addValue(d) }),
+      E('stage', 'Add a stage', 'add', { run: d => C.addStage(d) }),
+      E('action', 'Add something players can do', 'add', { run: d => C.addAction(d, ctx.stage) }),
+      E('routine', 'Add a routine', 'add', { run: d => C.addRoutine(d) }),
+      E('calc', 'Add a calculation', 'add', { run: d => C.addCalc(d) }),
+    ]
+    default: return organise(def, t, false)
+  }
+}
+
+/** Left out of the menus on purpose; listed in the final report. */
+export function menuTitle(def: GameDefinition, t: Thing): string {
+  return t.kind === 'game' ? nameOf(def, t) : nameOf(def, t)
+}

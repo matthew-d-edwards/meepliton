@@ -1,0 +1,172 @@
+import { KeyboardEvent, useMemo, useRef, useState } from 'react'
+import { useDraggable, useDroppable } from '@dnd-kit/core'
+import * as C from './commands'
+import type { DragData, DropData, PresetKind } from './dnd'
+import { menuTriggerProps, useWorkshop } from './ctx'
+import { KindIcon } from './icons'
+import { SECTIONS, Thing, ThingRow, listThings, sameThing, thingKey } from './model'
+
+export function ProblemBadge({ count, severity = 'error' }: { count: number; severity?: 'error' | 'warning' }) {
+  if (count === 0) return null
+  return (
+    <span className={`dz-wbadge dz-wbadge-${severity}`} aria-label={`${count} ${severity === 'error' ? 'problem' : 'warning'}${count === 1 ? '' : 's'}`}>
+      <span aria-hidden="true">{severity === 'error' ? '\u25B2' : '\u25B3'} {count}</span>
+    </span>
+  )
+}
+
+export function useThingProblems(t: Thing): { errors: number; warnings: number } {
+  const ws = useWorkshop()
+  const list = ws.problems.get(thingKey(t)) ?? []
+  return { errors: list.filter(d => d.severity === 'error').length, warnings: list.filter(d => d.severity !== 'error').length }
+}
+
+// ── Add palette ──────────────────────────────────────────────────────────────
+
+function PaletteItem({ drag, description, onAdd }: { drag: Extract<DragData, { type: 'preset' }>; description: string; onAdd: () => void }) {
+  const ws = useWorkshop()
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `add:${drag.kind}:${drag.preset}`, data: drag, disabled: ws.readOnly })
+  return (
+    <li className="dz-palette-item">
+      <button
+        ref={setNodeRef} type="button" className={`dz-palette-btn${isDragging ? ' dz-dragging' : ''}`} disabled={ws.readOnly}
+        {...attributes} {...listeners} role="button"
+        aria-describedby="dz-palette-help"
+        onClick={onAdd}
+      >
+        <KindIcon kind={drag.kind === 'piece' ? 'piece' : drag.kind === 'place' ? 'place' : drag.kind} />
+        <span className="dz-palette-text">
+          <span className="dz-palette-name">{drag.label}</span>
+          <span className="dz-palette-desc">{description}</span>
+        </span>
+        <span className="dz-grip" aria-hidden="true">{'\u2807'}</span>
+      </button>
+    </li>
+  )
+}
+
+export function AddPalette() {
+  const ws = useWorkshop()
+  const add = (cmd: C.Cmd, label: string): void => { ws.commit(label, cmd) }
+  const preset = (kind: PresetKind, id: string, label: string): Extract<DragData, { type: 'preset' }> => ({ type: 'preset', kind, preset: id, label })
+  return (
+    <div className="dz-palette">
+      <p id="dz-palette-help" className="dz-hint">
+        Press Enter to add. Drag onto the table or the Outline, or press Space to pick up, arrow keys to choose where, Space to drop.
+      </p>
+      <h3 className="dz-rail-group">Pieces</h3>
+      <ul className="dz-palette-list">
+        {C.PIECE_PRESETS.map(p => <PaletteItem key={p.id} drag={preset('piece', p.id, p.label)} description={p.description} onAdd={() => add(d => C.addPiece(d, p.id), `Add ${p.label}`)} />)}
+      </ul>
+      <h3 className="dz-rail-group">Places</h3>
+      <ul className="dz-palette-list">
+        {C.PLACE_PRESETS.map(p => <PaletteItem key={p.id} drag={preset('place', p.id, p.label)} description={p.description} onAdd={() => add(d => C.addPlace(d, p.id), `Add ${p.label}`)} />)}
+      </ul>
+      <h3 className="dz-rail-group">Values, stages and actions</h3>
+      <ul className="dz-palette-list">
+        <PaletteItem drag={preset('value', 'value', 'A value (like score)')} description="A number each player keeps." onAdd={() => add(d => C.addValue(d), 'Add a value')} />
+        <PaletteItem drag={preset('stage', 'stage', 'A stage')} description="A part of a turn or round." onAdd={() => add(d => C.addStage(d), 'Add a stage')} />
+        <PaletteItem drag={preset('action', 'action', 'Something players can do')} description="Drop it on a stage to allow it there." onAdd={() => add(d => C.addAction(d, ws.stageHint), 'Add an action')} />
+      </ul>
+    </div>
+  )
+}
+
+// ── Outline ──────────────────────────────────────────────────────────────────
+
+function OutlineRow({ row, active, setActive, onNav }: { row: ThingRow; active: boolean; setActive: () => void; onNav: (e: KeyboardEvent<HTMLButtonElement>) => void }) {
+  const ws = useWorkshop()
+  const t = row.thing
+  const selected = sameThing(ws.selected, t)
+  const { errors, warnings } = useThingProblems(t)
+  const dragData: DragData = { type: 'thing', thing: t, label: row.name }
+  const drag = useDraggable({ id: `row:${thingKey(t)}`, data: dragData, disabled: ws.readOnly })
+  const dropData: DropData = { type: 'thing', thing: t }
+  const drop = useDroppable({ id: `drop:${thingKey(t)}`, data: dropData })
+  const over = drop.isOver && ws.dragging !== null
+  const trigger = menuTriggerProps(ws, t)
+  const [fileOver, setFileOver] = useState(false)
+  return (
+    <li
+      ref={drop.setNodeRef}
+      onDragOver={e => { if (t.kind === 'piece' || t.kind === 'board') { if (Array.from(e.dataTransfer.types).includes('Files')) { e.preventDefault(); setFileOver(true) } } }}
+      onDragLeave={() => setFileOver(false)}
+      onDrop={e => { setFileOver(false); if (e.dataTransfer.files.length > 0 && (t.kind === 'piece' || t.kind === 'board')) { e.preventDefault(); ws.dropFiles(Array.from(e.dataTransfer.files), t) } }}
+      role="treeitem" aria-selected={selected} aria-level={2}
+      className={`dz-row${fileOver ? ' dz-file-over' : ''}${selected ? ' dz-row-selected' : ''}${over ? ' dz-drop-over' : ''}${drag.isDragging ? ' dz-dragging' : ''}`}
+      data-dz-row={thingKey(t)} data-dz-kind={t.kind} data-dz-id={t.id}
+    >
+      {!ws.readOnly && (
+        <button ref={drag.setNodeRef} type="button" className="dz-handle dz-tap"
+          aria-label={`Drag ${row.name}`} {...drag.attributes} tabIndex={active ? 0 : -1} {...drag.listeners}>
+          <span aria-hidden="true">{'\u283F'}</span>
+        </button>
+      )}
+      <button type="button" className="dz-row-main dz-tap" tabIndex={active ? 0 : -1} data-dz-focus={thingKey(t)}
+        onFocus={setActive} onClick={() => ws.select(t)} {...trigger}
+        onKeyDown={e => { onNav(e); if (!e.defaultPrevented) trigger.onKeyDown(e) }}>
+        <KindIcon kind={t.kind} />
+        <span className="dz-row-name">{row.name}</span>
+        <span className="dz-row-summary">{row.summary}</span>
+        {selected && <span className="dz-selected-tag">Selected</span>}
+        <ProblemBadge count={errors} />
+        <ProblemBadge count={warnings} severity="warning" />
+      </button>
+      <button type="button" className="dz-icon-btn dz-tap dz-row-more" tabIndex={active ? 0 : -1} aria-label={`Actions for ${row.name}`} aria-haspopup="menu"
+        onClick={e => { const r = e.currentTarget.getBoundingClientRect(); ws.openMenu(t, { x: r.left - 220, y: r.bottom }, e.currentTarget) }}>
+        <span aria-hidden="true">{'\u22EF'}</span>
+      </button>
+    </li>
+  )
+}
+
+export function Outline() {
+  const ws = useWorkshop()
+  const [query, setQuery] = useState('')
+  const [activeKey, setActiveKey] = useState<string | null>(null)
+  const listRef = useRef<HTMLUListElement>(null)
+  const root = useDroppable({ id: 'drop:outline', data: { type: 'root', area: 'outline' } satisfies DropData })
+  const rows = useMemo(() => listThings(ws.def), [ws.def])
+  const q = query.trim().toLowerCase()
+  const shown = q ? rows.filter(r => `${r.name} ${r.thing.id} ${r.summary} ${r.group}`.toLowerCase().includes(q)) : rows
+  const activeResolved = activeKey && shown.some(r => thingKey(r.thing) === activeKey) ? activeKey : shown[0] ? thingKey(shown[0].thing) : null
+
+  function nav(e: KeyboardEvent<HTMLButtonElement>): void {
+    if (e.altKey || e.ctrlKey || e.metaKey) return
+    const keys = Array.from(listRef.current?.querySelectorAll<HTMLElement>('[data-dz-focus]') ?? [])
+    const at = keys.indexOf(e.currentTarget)
+    let to = -1
+    if (e.key === 'ArrowDown') to = Math.min(keys.length - 1, at + 1)
+    else if (e.key === 'ArrowUp') to = Math.max(0, at - 1)
+    else if (e.key === 'Home') to = 0
+    else if (e.key === 'End') to = keys.length - 1
+    if (to >= 0) { e.preventDefault(); keys[to].focus() }
+  }
+
+  const groups = SECTIONS.map(s => ({ s, items: shown.filter(r => r.group === s.group) })).filter(g => g.items.length > 0 || (!q && ['Pieces', 'Places', 'Values', 'Stages', 'Actions', 'Rules'].includes(g.s.group)))
+  return (
+    <div className={`dz-outline${root.isOver && ws.dragging ? ' dz-drop-over' : ''}`} ref={root.setNodeRef}>
+      <div className="dz-field dz-search">
+        <label htmlFor="dz-outline-search" className="dz-label">Find in this game</label>
+        <input id="dz-outline-search" type="search" value={query} placeholder="A piece, place, rule..." autoComplete="off" onChange={e => setQuery(e.target.value)} />
+      </div>
+      <p className="sr-only" role="status">{q ? `${shown.length} result${shown.length === 1 ? '' : 's'}` : ''}</p>
+      <button type="button" className={`dz-row-main dz-game-row dz-tap${sameThing(ws.selected, { kind: 'game', id: '' }) ? ' dz-row-selected' : ''}`}
+        onClick={() => ws.select({ kind: 'game', id: '' })} {...menuTriggerProps(ws, { kind: 'game', id: '' })}>
+        <KindIcon kind="game" /><span className="dz-row-name">The game</span><span className="dz-row-summary">name, players, how it ends, options, look</span>
+      </button>
+      <ul ref={listRef} role="tree" aria-label="Everything in this game" className="dz-tree">
+        {groups.map(({ s, items }) => (
+          <li key={s.group} role="treeitem" aria-expanded="true" aria-level={1} aria-selected={false} className="dz-tree-group">
+            <h3 className="dz-rail-group">{s.group} <span className="dz-count-chip">{items.length}</span></h3>
+            <ul role="group">
+              {items.map(r => <OutlineRow key={thingKey(r.thing)} row={r} active={thingKey(r.thing) === activeResolved} setActive={() => setActiveKey(thingKey(r.thing))} onNav={nav} />)}
+              {items.length === 0 && <li role="none" className="dz-hint dz-empty-row">None yet. Add one from the Add list.</li>}
+            </ul>
+          </li>
+        ))}
+      </ul>
+      {q && shown.length === 0 && <p className="dz-hint">Nothing matches {'\u201C'}{query}{'\u201D'}.</p>}
+    </div>
+  )
+}

@@ -937,3 +937,22 @@ New shared platform components (owned by UX, generic props only, no game knowled
 2. Should designers be able to share their own recipes with others (a public gallery), or is that future work?
 3. How much of the trace is it fine to show non-designers who open a shared game in Try it (they may see rule names and hidden state)? Proposal: only editors see "See everything" and the trace.
 4. The ability format in section 15 should be double-checked against the "Give it a power" creator before Phase 1 menus are written; that entry may land in Phase 2 if it needs more than a simple fragment.
+
+---
+
+## Frontend review (phase 1)
+
+Written by the frontend developer. Note: this section was added after the first build pass, not before it.
+
+**Built as specified:** Workshop shell at `/designer/:id` (Outline/Add left, live table centre, inspector right, flow strip below; drawers at tablet and phone widths); the real renderer fed by `POST /api/designer/preview` with a seat switcher, the last good table kept on screen with a note when the game is broken; one action menu (the "..." button, right click, Menu key / Shift+F10, command palette) on every kind of thing; inspector re-housing the existing editors; dnd-kit drag and drop with a "Move to..." menu twin and Alt+arrow reordering; Ctrl+K palette; undo/redo with a history list; autosave; problem badges on the Outline, flow strip and table.
+
+**Changed, and why (contract wins over the plan):**
+- "These start here" writes `components[].zone` (plus `perPlayer` for player places), not a `setup` step. Section 12/17 make the starting zone a field of the piece type.
+- "Give it a power" writes a named entry in `abilities` (section 15.2). The plan's "action `power{Piece}`" does not exist in the contract; abilities are run by rules with `run(piece, "name")`.
+- "Never allow ..." writes `{ on: "check", deny }` (section 15.5). The plan called this an "always" rule; `always` is the standing (win/clean-up) kind. Note: the live engine at the time of writing still rejects `check` and `timer` rules.
+- Pieces are told apart in rules by `piece.kind` (the piece type id). Pictures per piece are `props.image` plus `view.card.image = card.image`; places have no picture field in the contract (only boards and the table do).
+- Options use `when` and `option.*` (section 16.2); parameter kinds are pick, pickMany, order, number, text (15.1).
+- Drops are "drop a thing on a thing" (one table in `dnd.ts`), not dnd-kit sortable lists; reorder = drop on a row of the same kind, or Alt+arrows.
+- Canvas drop targets are measured overlays over the renderer's own elements; the renderer only gained a data-attribute context (`EditHostContext`), no drop logic.
+
+**Deferred:** sentence cards and recipes (phase 2), Try it / trace (phase 3), arrange mode and layout hints, multi-select, CSV import, Blockly split view. Menu entries left out: Score it at the end, Hide it from other players (per piece), Make it stack, Different look when, Players can move things from here, Limit how many fit, Refill when empty, Turn into a map (use the board editor), Connect to..., Change it when..., Who goes first, turn order, Turn into a routine, rename-everywhere (rename edits the id only), delete-with-uses guard (delete is one undoable step), multi-select.

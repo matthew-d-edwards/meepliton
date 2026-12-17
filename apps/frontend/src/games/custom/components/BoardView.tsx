@@ -6,6 +6,7 @@ import { describeCard, Piece } from './Cards'
 import { StackPanel } from './StackPanel'
 import { assetUrl, readableOn, validHex } from '../theme'
 import { countPieces, onKey, partKey, walk } from '../targets'
+import { useEditHost } from '../EditHostContext'
 
 interface Props {
   board: BoardModel
@@ -185,6 +186,7 @@ type Item =
 
 export function BoardView({ board, art, selectable, selectedIds, actionNames, onPick }: Props) {
   const headingId = useId()
+  const editHost = useEditHost()
   const [failedImage, setFailedImage] = useState<string | null>(null)
   const [zoom, setZoom] = useState(1)
   const [openKey, setOpenKey] = useState<string | null>(null)
@@ -259,7 +261,7 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
   const zoomIdx = ZOOMS.indexOf(zoom)
 
   return (
-    <section className={`${styles.zone} ${styles.boardZone}`} aria-labelledby={headingId}>
+    <section className={`${styles.zone} ${styles.boardZone}`} aria-labelledby={headingId} {...editHost?.attrs('board', board.id)}>
       <h3 id={headingId} className={styles.zoneHeading}>{board.label}</h3>
       {showZoom && (
         <div className={styles.zoomBar} role="group" aria-label={`${board.label} view`}>
@@ -317,7 +319,7 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
                 const vars = { '--x': sp.x, '--y': sp.y, '--w': sp.w, '--h': sp.h, ...fill.vars } as CSSProperties
                 const name = `${sp.label ? `${sp.label}, ` : ''}${contents(sp.cards, sp.count)}`
                 return (
-                  <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} data-sc={fill.data} aria-hidden={ch.length === 0 && sp.cards.length === 0 && !sp.count ? true : undefined}>
+                  <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} data-sc={fill.data} {...editHost?.attrs('space', sp.key)} aria-hidden={ch.length === 0 && sp.cards.length === 0 && !sp.count ? true : undefined}>
                     <span className={styles.shape} />
                     {sp.image && <SpaceArt id={sp.image} />}
                     {showNames && sp.label && <span className={styles.spaceName} aria-hidden="true">{sp.label}</span>}
