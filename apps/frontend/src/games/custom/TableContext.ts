@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import type { DragBind } from './useDragInput'
 
 /** What every piece on the table needs to know about the choice being made. */
 export interface TableState {
@@ -14,10 +15,19 @@ export interface TableState {
   onPick: (key: string) => void
   /** "your card", "Bob's card": where a part sits, for accessible names. */
   whose: (owner: string | null) => string
+  /** Section 21.3: the key being dragged, or null. */
+  dragging: string | null
+  /** While dragging: where it may be dropped (piece ids, zone ids, `board@space` keys). */
+  dropTargets: ReadonlySet<string>
+  /** Props that make a piece's button draggable or give it a gesture; undefined when the key has neither. */
+  bind: (key: string) => DragBind | undefined
+  /** Keys that can be picked up now, so a piece's name can say so. */
+  draggable: ReadonlySet<string>
 }
 
 export const TableContext = createContext<TableState>({
   selectable: new Map<string, string>(), selectedIds: new Set<string>(), actionNames: new Map<string, string[]>(), badges: new Map<string, number>(), dimUnselectable: false, keepOpen: false,
   onPick: () => undefined, whose: () => 'the card',
+  dragging: null, dropTargets: new Set<string>(), bind: () => undefined, draggable: new Set<string>(),
 })
 export const useTable = () => useContext(TableContext)

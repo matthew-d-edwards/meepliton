@@ -2,6 +2,7 @@ import type { LegalAction } from '../../../engine/types'
 import type { ActionBarModel, Selection } from '../useActionPicker'
 import styles from '../styles.module.css'
 import { RichText, spoken } from '../richText'
+import { ariaKey, keyCap } from '../inputs'
 
 interface Props {
   bar: ActionBarModel
@@ -22,8 +23,9 @@ export function ActionBar({ bar, targetNoun, selected, selectedLabel, onSend, on
       {bar.buttons.length > 0 && (
         <div className={styles.buttonRow}>
           {bar.buttons.map(b => (
-            <button key={`${b.action.type}|${JSON.stringify(b.action.params)}`} type="button" className={`btn btn-secondary ${styles.actionBtn}`} onClick={() => onSend(b.action)}>
+            <button key={`${b.action.type}|${JSON.stringify(b.action.params)}`} type="button" className={`btn btn-secondary ${styles.actionBtn}`} aria-keyshortcuts={b.action.input?.key ? ariaKey(b.action.input.key) : undefined} onClick={() => onSend(b.action)}>
               <RichText text={b.text} />
+              {b.action.input?.key && <kbd className={styles.keyCap} aria-hidden="true">{keyCap(b.action.input.key)}</kbd>}
             </button>
           ))}
         </div>

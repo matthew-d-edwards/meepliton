@@ -309,6 +309,8 @@ export function useActionPicker(
     setState(s => (s.key === key ? (s.form ? { key, items: [], form: null } : { key, items: s.items.slice(0, -1), form: null }) : s))
   }, [key])
   const clear = useCallback(() => setState({ key, items: [], form: null }), [key])
+  /** Puts the picks a drag, key or gesture already made in place, as if they had been tapped. */
+  const setSelection = useCallback((items: Selection[]) => setState({ key, items, form: null }), [key])
 
   const open = selected.length > 0 || form !== null
   useEffect(() => {
@@ -349,7 +351,7 @@ export function useActionPicker(
     selectable: table?.selectable ?? (form ? new Map<string, string>() : normalSelectable),
     actionNames: table?.names ?? (form ? new Map<string, string[]>() : normalNames),
     badges: table?.badges ?? NO_BADGES,
-    bar, pick, send, cancel, clear,
+    bar, pick, send, cancel, clear, setSelection,
     form, setValue, setActive, confirm, reopen, settle,
   }
 }

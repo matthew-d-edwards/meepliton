@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import type { BoardStyleView, BoardView as BoardModel, CardView, LinkView, SpaceView } from '../../../engine/types'
+import type { BoardStyleView, BoardView as BoardModel, CardView, Json, LinkView, SpaceView } from '../../../engine/types'
 import styles from '../styles.module.css'
 import { describeCard, Piece } from './Cards'
 import { StackPanel } from './StackPanel'
@@ -10,6 +10,7 @@ import { RichText, spoken } from '../richText'
 import { GameImage } from './GameImage'
 import { countPieces, onKey, partKey, walk } from '../targets'
 import { useEditHost } from '../EditHostContext'
+import { useTable } from '../TableContext'
 import { DetailText, InfoMark, aboutItem, useAbout } from './Detail'
 import type { AboutItem } from './Detail'
 
@@ -53,6 +54,12 @@ export function placeTarget(
 ): string | null {
   const c = choicesAt(key, cards, selectable, selectedIds)
   return c.length === 1 ? c[0] : null
+}
+
+/** "open: yes, owner: Bob": a place's changeable values in words (section 21.1). */
+export function stateWords(state: Record<string, Json> | undefined): string {
+  if (!state) return ''
+  return Object.entries(state).map(([k, v]) => `${k}: ${v === true ? 'yes' : v === false ? 'no' : v === null ? 'none' : typeof v === 'object' ? JSON.stringify(v) : String(v)}`).join(', ')
 }
 
 function contents(cards: CardView[], count?: number): string {
@@ -122,7 +129,7 @@ function anySelected(key: string | null, cards: CardView[], selectedIds: Readonl
   return any
 }
 
-function CellPieces({ cards, target, selected, count, showBadge, live }: { cards: CardView[]; target: string | null; selected: boolean; count?: number; showBadge: boolean; live: boolean }) {
+function CellPieces({ cards, target, selected, count, showBadge, live, dropOk = false }: { cards: CardView[]; target: string | null; selected: boolean; count?: number; showBadge: boolean; live: boolean; dropOk?: boolean }) {
   const top = cards[cards.length - 1]
   const total = Math.max(countPieces(cards), count ?? 0)
   const carried = top?.on ?? []
@@ -136,7 +143,8 @@ function CellPieces({ cards, target, selected, count, showBadge, live }: { cards
         </span>
       )}
       {showBadge && total > 1 && <span className={styles.stackBadge} aria-hidden="true">{total}</span>}
-      {target !== null && !selected && cards.length === 0 && <span className={styles.marker} aria-hidden="true" />}
+      {(target !== null && !selected && cards.length === 0 || dropOk && cards.length === 0) && <span className={styles.marker} aria-hidden="true" />}
+      {dropOk && cards.length > 0 && <span className={styles.dropCue} aria-hidden="true">{'\u2193'}</span>}
       {selected && <span className={styles.check} aria-hidden="true">{'\u2713'}</span>}
     </span>
   )
@@ -229,6 +237,7 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
   const endRef = useRef<HTMLSpanElement>(null)
   const about = useAbout()
   const editHost = useEditHost()
+  const table = useTable()
   const [failedImage, setFailedImage] = useState<string | null>(null)
   const [zoom, setZoom] = useState(1)
   const [openKey, setOpenKey] = useState<string | null>(null)
@@ -368,27 +377,32 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
                 const seeable = total > 1 && !multi && sp.cards.length > 0
                 const live = hasLiveParts(sp.cards, selectable, selectedIds)
                 const fill = spaceFill(sp.color)
+                const dropOk = table.dragging !== null && table.dropTargets.has(sp.key)
+                const drag = target !== null && !multi ? table.bind(target) : undefined
+                const dragHint = target !== null && table.draggable.has(target) ? ', or drag it' : ''
+                const stateText = stateWords(sp.state)
                 const cls = [
                   styles.space,
                   fill.data !== undefined ? styles.spaceFill : '',
-                  ch.length > 0 ? styles.spaceTarget : '',
+                  ch.length > 0 || dropOk ? styles.spaceTarget : '',
+                  table.dragging !== null && target === table.dragging ? styles.dragSource : '',
                   selected ? styles.spaceSelected : '',
                 ].join(' ')
                 const vars = { '--x': sp.x, '--y': sp.y, '--w': sp.w, '--h': sp.h, ...fill.vars } as CSSProperties
-                const name = `${sp.label ? `${spoken(sp.label)}, ` : ''}${contents(sp.cards, sp.count)}`
+                const name = `${sp.label ? `${spoken(sp.label)}, ` : ''}${contents(sp.cards, sp.count)}${stateText ? `, ${stateText}` : ''}`
                 const info = aboutOn(sp.cards)
                 const desc = info ? `${endId}-d-${sp.key.replace(/\s+/g, '_')}` : undefined
                 return (
-                  <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} data-sc={fill.data} {...editHost?.attrs('space', sp.key)} {...about.on(info)} aria-hidden={ch.length === 0 && sp.cards.length === 0 && !sp.count ? true : undefined}>
+                  <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} data-sc={fill.data} data-drop={sp.key} data-drop-ok={dropOk ? 'true' : undefined} title={stateText || undefined} {...editHost?.attrs('space', sp.key)} {...about.on(info)} aria-hidden={ch.length === 0 && sp.cards.length === 0 && !sp.count ? true : undefined}>
                     <span className={styles.shape} />
                     {toImageRef(sp.image) && <SpaceArt image={sp.image} />}
                     {showLabels && !showNames && sp.label && !DEFAULT_LABEL.test(sp.label) && <span className={styles.spaceLabel} aria-hidden="true"><RichText text={sp.label} /></span>}
-                    <CellPieces cards={sp.cards} target={target} selected={selected} count={sp.count} showBadge={!seeable} live={live} />
+                    <CellPieces cards={sp.cards} target={target} selected={selected} count={sp.count} showBadge={!seeable} live={live} dropOk={dropOk} />
                     {multi
                       ? <button type="button" className={styles.hit} aria-expanded={openKey === sp.key} aria-describedby={desc} aria-label={`${name}, open to choose between ${ch.length} things${selected ? ', one is selected' : ''}`} onClick={e => openPanel(sp.key, e.currentTarget)} />
                       : target === null
                         ? (sp.cards.length > 0 || !!sp.count) && <span className="sr-only">{name}</span>
-                        : <button type="button" className={styles.hit} aria-pressed={selected} aria-describedby={desc} aria-label={`${name}${note(target)}`} onClick={() => onPick(target)} />}
+                        : <button type="button" className={styles.hit} data-target={target} {...drag} aria-pressed={selected} aria-describedby={desc} aria-label={`${name}${note(target)}${dragHint}`} onClick={() => onPick(target)} />}
                     {info && <><InfoMark /><DetailText id={desc ?? ''} item={info} /></>}
                     {seeable && (
                       <button type="button" className={`${styles.stackBadge} ${styles.seeBtn}`} aria-expanded={openKey === sp.key} aria-label={`See the ${total} pieces on ${spoken(sp.label) || sp.id}`} onClick={e => openPanel(sp.key, e.currentTarget)}>{total}</button>
@@ -410,10 +424,11 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
                 '--x': g.mx, '--y': g.my, '--len': g.len, '--ang': `${g.angle}deg`,
                 '--gap': PARALLEL_GAP,
               } as CSSProperties
-              const cls = [styles.place, g.parallel ? styles.placeParallel : '', ch.length > 0 ? styles.placeTarget : '', selected ? styles.placeSelected : ''].join(' ')
+              const linkDrop = l.key !== null && table.dragging !== null && table.dropTargets.has(l.key)
+              const cls = [styles.place, g.parallel ? styles.placeParallel : '', ch.length > 0 || linkDrop ? styles.placeTarget : '', selected ? styles.placeSelected : ''].join(' ')
               return (
-                <li key={l.key ?? l.id} className={cls} style={vars} aria-hidden={ch.length === 0 && cards.length === 0 ? true : undefined}>
-                  <CellPieces cards={cards} target={target} selected={selected} showBadge={!seeable} live={false} />
+                <li key={l.key ?? l.id} className={cls} style={vars} data-drop={l.key ?? undefined} data-drop-ok={linkDrop ? 'true' : undefined} aria-hidden={ch.length === 0 && cards.length === 0 ? true : undefined}>
+                  <CellPieces cards={cards} target={target} selected={selected} showBadge={!seeable} live={false} dropOk={linkDrop} />
                   {showLabels && l.label && <span className={styles.placeLabel} aria-hidden="true"><RichText text={l.label} /></span>}
                   {multi
                     ? <button type="button" className={styles.linkHit} aria-expanded={openKey === l.key} aria-label={`${name}, open to choose between ${ch.length} things`} onClick={e => l.key !== null && openPanel(l.key, e.currentTarget)} />

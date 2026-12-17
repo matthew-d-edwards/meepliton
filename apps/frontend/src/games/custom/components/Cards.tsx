@@ -289,11 +289,17 @@ export function CardFace({ card, zoneLabel, selectable, selected, dimmed, onPick
   const t = useTable()
   const editHost = useEditHost()
   const edit = editHost?.attrs('piece', card.id)
+  const drag = selectable ? t.bind(card.id) : undefined
+  const dropOk = t.dragging !== null && t.dropTargets.has(card.id)
+  const dragHint = t.draggable.has(card.id) ? ', or drag it' : ''
+  const isSource = t.dragging === card.id
   const cls = [
     styles.pieceWrap,
     withName ? styles.pieceRow : '',
     selectable ? styles.selectable : '',
     selected ? styles.selected : '',
+    dropOk ? styles.dropOk : '',
+    isSource ? styles.dragSource : '',
     dimmed && !selectable && !selected && !(card.parts ?? []).some(p => t.selectable.has(partKey(p.value))) ? styles.dimmed : '',
   ].join(' ')
   const name = describeCard(card)
@@ -311,9 +317,9 @@ export function CardFace({ card, zoneLabel, selectable, selected, dimmed, onPick
   const tapParts = size === 'hand' && (card.parts ?? []).some(p => t.selectable.has(partKey(p.value)) || t.selectedIds.has(partKey(p.value)))
   if (tapParts) {
     return (
-      <div className={`${cls} ${styles.pieceWrapParts}`} {...edit} {...aboutProps}>
+      <div className={`${cls} ${styles.pieceWrapParts}`} data-drop={card.id} {...edit} {...aboutProps}>
         {(selectable || selected) && (
-          <button type="button" className={styles.cardHit} aria-pressed={selected} aria-describedby={desc} aria-label={`${name}, ${zoneLabel}`} onClick={() => onPick(card.id)} />
+          <button type="button" className={styles.cardHit} data-target={card.id} {...drag} aria-pressed={selected} aria-describedby={desc} aria-label={`${name}, ${zoneLabel}${dragHint}`} onClick={() => onPick(card.id)} />
         )}
         <Piece card={card} size={size} where={where} interactiveParts />
         {markEl}
@@ -324,7 +330,7 @@ export function CardFace({ card, zoneLabel, selectable, selected, dimmed, onPick
   }
   if (selectable || selected) {
     return (
-      <button type="button" className={cls} {...edit} {...aboutProps} aria-describedby={desc} aria-pressed={selected} aria-label={`${name}, ${zoneLabel}${t.actionNames.get(card.id) ? ` \u2014 ${t.actionNames.get(card.id)?.join(' or ')}` : ''}`} onClick={() => onPick(card.id)}>
+      <button type="button" className={cls} data-target={card.id} data-drop={card.id} {...edit} {...aboutProps} {...drag} aria-describedby={desc} aria-pressed={selected} aria-label={`${name}, ${zoneLabel}${t.actionNames.get(card.id) ? ` \u2014 ${t.actionNames.get(card.id)?.join(' or ')}` : ''}${dragHint}`} onClick={() => onPick(card.id)}>
         <Piece card={card} size={size} />
         {nameEl}
         {markEl}
@@ -334,7 +340,7 @@ export function CardFace({ card, zoneLabel, selectable, selected, dimmed, onPick
     )
   }
   return (
-    <div className={cls} role="img" aria-label={describeFace(card)} aria-describedby={desc} {...edit} {...aboutProps}>
+    <div className={cls} role="img" data-drop={card.id} aria-label={describeFace(card)} aria-describedby={desc} {...edit} {...aboutProps}>
       <Piece card={card} size={size} />
       {nameEl}
       {badgeEl}
