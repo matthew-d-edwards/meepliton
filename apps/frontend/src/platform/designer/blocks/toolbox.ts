@@ -86,6 +86,16 @@ export function buildToolbox(
     })
   }
 
+  // Any other catalog category (for example Boards) appears automatically.
+  const known = new Set(['Lists', 'Queries', 'Zones', 'Players', 'Math and text', 'Chance'])
+  const extra = [...new Set(catalog.functions.map(f => f.category))].filter(c => !known.has(c))
+  for (const cat of extra) {
+    cats.push({
+      kind: 'category', name: cat, categorystyle: styleForCategory(cat).replace('_blocks', '_category'),
+      contents: catalog.functions.filter(f => f.category === cat).map(f => block(`fn_${f.name}`)),
+    })
+  }
+
   if (kind === 'script') {
     cats.push({
       kind: 'category', name: 'Steps', categorystyle: 'statements_category',
@@ -111,6 +121,8 @@ export function buildToolbox(
   if (vars.length > 0) game.push({ kind: 'label', text: 'Variables' }, ...vars.map(v => refBlock(v.id)))
   const shared = definition.zones.filter(z => z.id && z.scope === 'shared')
   if (shared.length > 0) game.push({ kind: 'label', text: 'Shared zones' }, ...shared.map(z => refBlock(z.id)))
+  const boards = (definition.boards ?? []).filter(b => b.id)
+  if (boards.length > 0) game.push({ kind: 'label', text: 'Boards' }, ...boards.map(b => refBlock(b.id)))
   const playerZones = definition.zones.filter(z => z.id && z.scope === 'player')
   if (playerZones.length > 0) {
     game.push(

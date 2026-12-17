@@ -13,20 +13,12 @@
 @media (orientation: landscape) and (max-height: 520px) {
   .dz-blockly { height: 60vh; }
 }
-.dz-blockly .blocklyText,
-.dz-blockly .blocklyNonEditableField > text,
-.dz-blockly .blocklyEditableField > text,
-.dz-blockly .blocklyEditableText > text,
-.dz-blockly .blocklyNonEditableText > text {
-  fill: var(--surface-base);
+.dz-blockly .blocklySvg .blocklyLabelField > text,
+.dz-blockly .blocklySvg .blocklyNonEditableField > text,
+.dz-blockly .blocklySvg.zelos-renderer .blocklyDropdownText {
+  fill: var(--surface-base) !important;
   font-family: var(--font-mono);
 }
-.dz-blockly .blocklyEditableField > rect,
-.dz-blockly .blocklyEditableText > rect {
-  fill: var(--text-bright);
-  fill-opacity: 1;
-}
-.dz-blockly .blocklyDropdownText { fill: var(--surface-base) !important; }
 .dz-blockly .blocklyTreeLabel { font-family: var(--font-body); color: var(--text-bright); }
 .dz-blockly .blocklyFlyoutLabelText { fill: var(--text-primary); font-family: var(--font-mono); }
 .dz-blockly .blocklyToolbox { background: var(--surface-overlay); }

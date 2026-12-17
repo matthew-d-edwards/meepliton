@@ -428,3 +428,21 @@
 .room-card-content--dimmed {
   opacity: 0.6;
 }
+
+/* ── Custom games / designer entry ── */
+.lobby-design-row { display: flex; gap: var(--space-3); }
+.lobby-pill {
+  display: inline-block;
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--neon-cyan);
+  border-radius: var(--radius-pill);
+  color: var(--neon-cyan);
+  font-family: var(--font-mono);
+  font-size: .62rem;
+  font-weight: 400;
+  vertical-align: middle;
+}
+.game-card-desc.lobby-readable,
+.game-card-meta.lobby-readable,
+.lobby-readable { color: var(--text-primary); }

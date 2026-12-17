@@ -1,4 +1,4 @@
-import { ReactNode } from 'react'
+import { ReactNode, Suspense, lazy } from 'react'
 import { Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth/AuthContext'
 import { AppShell, ThemeToggle } from '@meepliton/ui'
@@ -14,6 +14,14 @@ import ProfilePage from './account/ProfilePage'
 import AdminUsersPage from './admin/AdminUsersPage'
 import AdminRoomsPage from './admin/AdminRoomsPage'
 import { ToastProvider } from './admin/ToastContext'
+
+// The designer (and Blockly inside it) is lazy-loaded so it stays out of the main bundle.
+const DesignerListPage = lazy(() => import('./designer/DesignerListPage'))
+const DesignerEditorPage = lazy(() => import('./designer/DesignerEditorPage'))
+
+function lazyPage(page: ReactNode) {
+  return <Suspense fallback={<p className="dz-loading" aria-busy="true">Loading\u2026</p>}>{page}</Suspense>
+}
 
 function logoLink({ children, className }: { children: ReactNode; className: string }) {
   return (
@@ -81,6 +89,8 @@ function AppRoutes() {
       <Route path="/account" element={shell(<ProfilePage />)} />
       <Route path="/room/:roomId" element={shell(<RoomPage />)} />
       <Route path="/join/:code" element={shell(<RoomPage join />)} />
+      <Route path="/designer" element={shell(lazyPage(<DesignerListPage />))} />
+      <Route path="/designer/:id" element={shell(lazyPage(<DesignerEditorPage />))} />
       <Route path="/room-not-found" element={shell(<RoomNotFoundPage />)} />
 
       {/* Admin pages — requires Admin role */}

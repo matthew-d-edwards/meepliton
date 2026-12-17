@@ -21,7 +21,8 @@ export function styleForCategory(category: string): StyleName {
   switch (category) {
     case 'Lists': return 'lists_blocks'
     case 'Queries': return 'queries_blocks'
-    case 'Zones': return 'zones_blocks'
+    case 'Zones':
+    case 'Boards': return 'zones_blocks'
     case 'Players': return 'players_blocks'
     case 'Math and text':
     case 'Chance': return 'math_blocks'

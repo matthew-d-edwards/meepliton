@@ -1,5 +1,5 @@
 import type { Expr, GameDefinition } from '../../../engine/types'
-import { ExprSlot, ScriptSlot } from '../slots/RuleSlot'
+import { ExprSlot } from '../slots/RuleSlot'
 
 interface Props { def: GameDefinition; update: (fn: (d: GameDefinition) => GameDefinition) => void }
 
@@ -8,7 +8,7 @@ const PALETTE = ['red', 'dark', 'blue', 'green', 'gold', 'plain'] as const
 export function LookTab({ def, update }: Props) {
   const view = def.view ?? {}
   const setView = (patch: Partial<NonNullable<GameDefinition['view']>>): void => update(d => ({ ...d, view: { ...(d.view ?? {}), ...patch } }))
-  const setCard = (patch: { label?: Expr; color?: Expr }): void => setView({ card: { ...(view.card ?? {}), ...patch } })
+  const setCard = (patch: { label?: Expr; color?: Expr; shape?: Expr }): void => setView({ card: { ...(view.card ?? {}), ...patch } })
   return (
     <div className="dz-form">
       <p className="dz-hint">Decide how each piece looks. In these rules the word <code className="dz-name-chip">card</code> means the piece being drawn.</p>
@@ -21,6 +21,8 @@ export function LookTab({ def, update }: Props) {
           <li key={c} className="dz-swatch" data-color={c}><span className="dz-swatch-dot" aria-hidden="true" />{c}</li>
         ))}
       </ul>
+      <ExprSlot path="view.card.shape" label="Shape" optional params={['card']} value={view.card?.shape}
+        hint="Return one of card, disc, tile. Cards are the default." onChange={v => setCard({ shape: v })} />
       <ExprSlot path="view.status" label="Status line" optional value={view.status}
         hint="A headline shown above the table, for example: &quot;Trump: &quot; + trump" onChange={v => setView({ status: v  })} />
     </div>

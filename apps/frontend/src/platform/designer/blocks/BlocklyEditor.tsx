@@ -72,6 +72,7 @@ export default function BlocklyEditor(props: BlocklyEditorProps) {
       readOnly,
       renderer: 'zelos',
       sounds: false,
+      media: '/blockly-media/',
       trashcan: !readOnly,
       move: { scrollbars: true, drag: true, wheel: true },
       zoom: { controls: true, wheel: false, startScale: 0.9, maxScale: 2, minScale: 0.4, scaleSpeed: 1.2 },

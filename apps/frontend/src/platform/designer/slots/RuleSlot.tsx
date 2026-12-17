@@ -13,7 +13,7 @@ type Mode = 'blocks' | 'text'
 const MODE_KEY = 'meepliton.designer.mode'
 
 function readModePref(): Mode {
-  try { return localStorage.getItem(MODE_KEY) === 'blocks' ? 'blocks' : 'text' } catch { return 'text' }
+  try { return localStorage.getItem(MODE_KEY) === 'text' ? 'text' : 'blocks' } catch { return 'blocks' }
 }
 function writeModePref(m: Mode): void {
   try { localStorage.setItem(MODE_KEY, m) } catch { /* private mode */ }
@@ -67,7 +67,7 @@ export interface RuleSlotProps {
 }
 
 export function RuleSlot(props: RuleSlotProps) {
-  const { path, kind, label, value, onChange, params = [], optional, hint } = props
+  const { path, kind, label, value, params = [], optional, hint } = props
   const { expanded, setExpanded, readOnly } = useDesigner()
   const diags = useFieldDiagnostics(path)
   const isOpen = expanded === path

@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import type { ComponentSet, GameDefinition, Json, VarDef, ZoneDef } from '../../../engine/types'
+import type { BoardDef, ComponentSet, GameDefinition, Json, VarDef, ZoneDef } from '../../../engine/types'
 import { CheckField, NumberField, SegField, SelectField, TextField, uniqueId } from '../fields'
 import { useDesigner, fieldId } from '../context'
 import { ChipInput, DiagnosticList, Field, ListItem, Section, moveItem } from '../ui'
@@ -25,6 +25,11 @@ export function setCount(s: ComponentSet): number {
   const lengths = Object.values(s.product ?? {}).map(v => v.length)
   const combos = lengths.reduce((a, b) => a * b, 1)
   return combos * Math.max(0, s.count ?? 1)
+}
+
+/** Pieces for a whole table: per-player sets repeat once for every player (counted at the largest table). */
+function tableCount(s: ComponentSet, players: number): number {
+  return setCount(s) * (s.perPlayer ? players : 1)
 }
 
 function combos(product: Record<string, Scalar[]>, limit: number): Record<string, Scalar>[] {
@@ -120,10 +125,12 @@ function ProductEditor({ path, set, onChange, readOnly }: { path: string; set: C
 
 export function PiecesTab({ def, update }: Props) {
   const { readOnly } = useDesigner()
-  const sharedZones = def.zones.filter(z => z.scope === 'shared' && z.id)
-  const total = def.components.reduce((n, s) => n + setCount(s), 0)
+  const total = def.components.reduce((n, s) => n + tableCount(s, def.meta.maxPlayers), 0)
+  const boards = def.boards ?? []
+  const spaces = boards.reduce((n, b) => n + Math.max(0, b.rows) * Math.max(0, b.cols), 0)
 
   const setComponents = (fn: (l: ComponentSet[]) => ComponentSet[]): void => update(d => ({ ...d, components: fn(d.components) }))
+  const setBoards = (fn: (l: BoardDef[]) => BoardDef[]): void => update(d => ({ ...d, boards: fn(d.boards ?? []) }))
   const setZones = (fn: (l: ZoneDef[]) => ZoneDef[]): void => update(d => ({ ...d, zones: fn(d.zones) }))
   const setVars = (fn: (l: VarDef[]) => VarDef[]): void => update(d => ({ ...d, vars: fn(d.vars) }))
 
@@ -134,18 +141,22 @@ export function PiecesTab({ def, update }: Props) {
           {def.components.map((s, i) => {
             const p = `components[${i}]`
             const upd = (n: ComponentSet): void => setComponents(l => replaceAt(l, i, n))
+            const startZones = def.zones.filter(z => z.scope === (s.perPlayer ? 'player' : 'shared') && z.id)
             return (
-              <ListItem key={i} path={p} noun="set" index={i} count={def.components.length} title={s.id} summary={`${setCount(s)} pieces`}
+              <ListItem key={i} path={p} noun="set" index={i} count={def.components.length} title={s.id} summary={s.perPlayer ? `${setCount(s)} per player` : `${setCount(s)} pieces`}
                 onMove={d => setComponents(l => moveItem(l, i, d))} onRemove={() => setComponents(l => l.filter((_, j) => j !== i))}>
                 <TextField path={`${p}.id`} slug label="Name" value={s.id} onChange={v => upd({ ...s, id: v })} />
+                <CheckField path={`${p}.perPlayer`} label="One set for each player" readOnly={readOnly}
+                  checked={s.perPlayer ?? false} onChange={on => upd({ ...s, perPlayer: on })} />
+                <p className="dz-hint">Each piece then has an owner (the player it was made for). Its starting zone must be a zone that belongs to each player.</p>
                 <SelectField
                   path={`${p}.zone`}
                   label="Starts in zone"
-                  hint="Only shared zones can hold the starting pieces."
+                  hint={s.perPlayer ? 'Choose one of the zones that belong to each player.' : 'Only shared zones can hold the starting pieces.'}
                   value={s.zone}
                   options={[
-                    ...(sharedZones.some(z => z.id === s.zone) ? [] : [{ value: s.zone, label: s.zone || 'Choose a zone' }]),
-                    ...sharedZones.map(z => ({ value: z.id, label: z.label || z.id })),
+                    ...(startZones.some(z => z.id === s.zone) ? [] : [{ value: s.zone, label: s.zone || 'Choose a zone' }]),
+                    ...startZones.map(z => ({ value: z.id, label: z.label || z.id })),
                   ]}
                   onChange={v => upd({ ...s, zone: v })}
                 />
@@ -164,13 +175,44 @@ export function PiecesTab({ def, update }: Props) {
           })}
         </ul>
         {!readOnly && (
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setComponents(l => [...l, { id: uniqueId('set', l.map(x => x.id)), zone: sharedZones[0]?.id ?? '', product: {}, count: 1 }])}>Add a component set</button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setComponents(l => [...l, { id: uniqueId('set', l.map(x => x.id)), zone: def.zones.find(z => z.scope === 'shared' && z.id)?.id ?? '', product: {}, count: 1 }])}>Add a component set</button>
         )}
         <p className={total > 2000 ? 'dz-count dz-count-warn' : 'dz-count'}>
           {total > 2000 && <span aria-hidden="true">{'\u25B2'} </span>}
           {total > 2000 ? `Warning: Over the 2,000 component limit (${total} pieces).` : `${total} pieces in total`}
         </p>
         <DiagnosticList items={useFieldDiagnostics('components')} />
+      </Section>
+
+      <Section title="Boards" hint="A grid of spaces. Every space works like a zone, so pieces can move onto it." paths={['boards']}>
+        <ul className="dz-list">
+          {boards.map((b, i) => {
+            const p = `boards[${i}]`
+            const upd = (n: BoardDef): void => setBoards(l => replaceAt(l, i, n))
+            return (
+              <ListItem key={i} path={p} noun="board" index={i} count={boards.length} title={b.id} summary={`${b.rows} \u00d7 ${b.cols} = ${b.rows * b.cols} spaces`}
+                onMove={d => setBoards(l => moveItem(l, i, d))} onRemove={() => setBoards(l => l.filter((_, j) => j !== i))}>
+                <div className="dz-grid-2">
+                  <TextField path={`${p}.id`} slug label="Name" value={b.id} onChange={v => upd({ ...b, id: v })} />
+                  <TextField path={`${p}.label`} label="Label shown to players" value={b.label ?? ''} onChange={v => upd({ ...b, label: v })} />
+                </div>
+                <div className="dz-grid-2">
+                  <NumberField path={`${p}.rows`} label="Rows" min={1} max={400} value={b.rows} onChange={v => upd({ ...b, rows: v })} />
+                  <NumberField path={`${p}.cols`} label="Columns" min={1} max={400} value={b.cols} onChange={v => upd({ ...b, cols: v })} />
+                </div>
+                <p className="dz-count">Square grid: {b.rows} {'\u00d7'} {b.cols} = {b.rows * b.cols} spaces</p>
+              </ListItem>
+            )
+          })}
+        </ul>
+        {!readOnly && (
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setBoards(l => [...l, { id: uniqueId('board', l.map(x => x.id)), label: 'Board', type: 'grid', rows: 8, cols: 8 }])}>Add a board</button>
+        )}
+        <p className={spaces > 400 ? 'dz-count dz-count-warn' : 'dz-count'}>
+          {spaces > 400 && <span aria-hidden="true">{'\u25B2'} </span>}
+          {spaces > 400 ? `Warning: Over the 400 space limit (${spaces} spaces).` : `${spaces} of 400 spaces used`}
+        </p>
+        <DiagnosticList items={useFieldDiagnostics('boards')} />
       </Section>
 
       <Section title="Zones" hint="Places where pieces can be: a deck, a hand, a table row." paths={['zones']}>
