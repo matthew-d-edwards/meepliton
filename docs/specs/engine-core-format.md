@@ -1688,3 +1688,66 @@ engine features so every game gets them the same way; a designer only switches t
 - Other players see moves as they happen (they are real); when a move is taken back the
   table shows it reverting and the log says "Bob took back: Play 7♠" (public wording never
   reveals hidden information the move itself did not).
+
+### 20.5 Prompts: the game asks, a player answers (supersedes 20.1's client-only confirm)
+
+A confirmation is not a special feature. It is the game putting something in front of a
+player and waiting for a click — which is just another action. Prompts are that general
+mechanism; "Are you sure?", "End turn", "Choose a card to discard", "Use your building's
+power?" and "Which of these two do you keep?" are all prompts.
+
+```jsonc
+"prompts": [
+  { "id": "sure",                                   // asked with ask(me, "sure", { what: "discard your hand" })
+    "text": "\"Really \" + what + \"?\"",
+    "choices": [ { "id": "yes", "label": "Yes", "do": "resume();" },
+                 { "id": "no",  "label": "No",  "do": "cancel();" } ] },
+  { "id": "keepOne",
+    "text": "\"Keep one of these\"",
+    "pick": { "from": "me.offer", "count": 1 },     // the choices are pieces, shown as pieces
+    "do": "move(picked, me.hand); moveAll(me.offer, discard);" },
+  { "id": "usePower",
+    "text": "\"Use \" + building.label + \"?\"",
+    "show": "building",                             // a piece drawn with the question
+    "choices": [ { "id": "use", "label": "Use it", "do": "run(building, \"power\");" },
+                 { "id": "skip", "label": "Not now" } ],
+    "timeLimit": "20", "onTimeout": "skip" }
+]
+```
+
+- **Asking.** The command `prompt(player, "id", { args })` (in any effect, rule, routine or
+  piece ability) puts a prompt on that player's stack and the rest of the current script
+  keeps running to its end as usual; scripts never pause mid-statement. To ask *before*
+  something happens, the asking action does only the asking and the prompt's choice does
+  the work. `prompt(players, …)` asks several players at once (each answers their own).
+- **While a prompt is open** for a player, their only legal actions are that prompt's
+  choices (plus `$undo` when allowed). Other players' turns wait if the prompt is marked
+  `"blocks": true` (default) and carry on if `false`. Prompts stack: an answer may ask again;
+  the newest is answered first.
+- **Answering** is an ordinary action: `{ "type": "$answer", "params": { "prompt": "<instance id>",
+  "choice": "yes" } }` or with `picked` for a `pick` prompt (the same input kinds as 15.1:
+  pick, pickMany, order, number, text). The choice's `do` runs with the prompt's args, the
+  answer, and `me` bound; then React / Settle / Advance run as after any action.
+- **Choices can be pieces.** `pick` shows real pieces from a place (or a list) as the
+  things to click; `show` draws a piece or a place beside the question. A choice may carry
+  `image` (an asset or sheet cell, section 19) so a prompt can be all artwork.
+- **Held actions (confirmation).** `"confirm": <text or true>` on an action is shorthand:
+  when the player takes the action the engine checks it is legal, holds it (nothing
+  happens yet), and opens a built-in yes/no prompt with that text. "Yes" runs the held
+  action exactly as if it had just been taken (it is re-checked; if it is no longer legal
+  the player is told and nothing happens); "No" drops it. `resume()` and `cancel()` do the
+  same from a designer's own prompt opened with `hold("promptId", { args })` as the first
+  statement of an action's effect. `meta.confirm: "last"` keeps its meaning using this.
+- **Ending a turn** (20.3) is the same idea: the pending change is a built-in prompt
+  whose choices are "End turn" and, when allowed, "Take back". A designer may replace it
+  with their own prompt (`"endTurn": { "mode": "manual", "prompt": "myDone" }`).
+- **View.** `prompts: [{ id, promptId, text, show?, choices: [{ id, label, image? }] | input,
+  dueAt? }]` for the asked player (newest first); other players get
+  `waitingOn: [{ player, text? }]` where `text` is present only if the prompt is declared
+  `"public": true`. A prompt never shows a player anything they could not otherwise see
+  unless the designer's own script reveals it.
+- **Undo** treats an answer like any other action; opening a prompt for another player
+  ends the asker's ability to take back.
+- **Limits.** At most 20 open prompts per player and 200 in the room; a prompt nobody can
+  answer (no choices, empty pick) is closed at once and its `onEmpty` script, if any, runs.
+- Clocks: `timeLimit` / `onTimeout` (a choice id or a script) per prompt, using 15.3.
