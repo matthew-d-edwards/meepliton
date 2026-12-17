@@ -59,3 +59,35 @@ export const fourInARow: GameDefinition = {
   ],
   view: { card: { label: '""', color: 'seatColor(card.owner)', shape: '"disc"' } },
 }
+
+// ── Sharing mocks (spec section 9) ───────────────────────────────────────────
+import type { DefinitionDetail, DefinitionMember, DefinitionSummary } from '../../../engine/types'
+
+export const mockMembers: DefinitionMember[] = [
+  { userId: 'u-ada', displayName: 'Ada Lovelace', avatarUrl: null, role: 'editor' },
+  { userId: 'u-grace', displayName: 'Grace Hopper', avatarUrl: null, role: 'tester' },
+]
+
+function summary(id: string, name: string, o: Partial<DefinitionSummary>): DefinitionSummary {
+  return {
+    id, name, description: 'A game made in the designer.', minPlayers: 2, maxPlayers: 4,
+    isExample: false, isMine: false, isValid: true, updatedAt: '2026-12-01T10:00:00Z',
+    visibility: 'private', allowCopy: false, ownerName: 'Me', myRole: 'owner', ...o,
+  }
+}
+
+export const mockSummaries: DefinitionSummary[] = [
+  summary('d-own-priv', 'My secret game', { isMine: true }),
+  summary('d-own-pub', 'My public game', { isMine: true, visibility: 'public', allowCopy: true }),
+  summary('d-shared-ed', 'Grace\u2019s card game', { ownerName: 'Grace Hopper', myRole: 'editor' }),
+  summary('d-shared-te', 'Ada\u2019s race', { ownerName: 'Ada Lovelace', myRole: 'tester' }),
+  summary('d-public', 'Linus\u2019s tiles', { ownerName: 'Linus Torvalds', myRole: 'viewer', visibility: 'public', allowCopy: true }),
+  summary('d-ex', 'Crazy Eights', { isExample: true, ownerName: null, myRole: 'viewer', visibility: 'public', allowCopy: true }),
+]
+
+export function mockDetail(id: string, role: DefinitionDetail['myRole'], extra: Partial<DefinitionDetail> = {}): DefinitionDetail {
+  return {
+    id, name: crazyEights.meta.name, description: crazyEights.meta.description, isExample: false, isMine: role === 'owner',
+    revision: 3, content: crazyEights, visibility: 'private', allowCopy: false, ownerName: 'Me', myRole: role, ...extra,
+  }
+}

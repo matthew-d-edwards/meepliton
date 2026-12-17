@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Diagnostic, GameDefinition } from '../../engine/types'
+import type { DefinitionRole, DefinitionVisibility, Diagnostic, GameDefinition } from '../../engine/types'
 import { ApiError, designerApi } from './api'
 
 export type LoadState = 'loading' | 'ready' | 'forbidden' | 'error'
@@ -10,6 +10,11 @@ export interface DefinitionEditor {
   loadError: string | null
   isExample: boolean
   isMine: boolean
+  myRole: DefinitionRole
+  visibility: DefinitionVisibility
+  allowCopy: boolean
+  ownerName: string | null
+  setSharingLocal: (visibility: DefinitionVisibility, allowCopy: boolean) => void
   readOnly: boolean
   definition: GameDefinition | null
   revision: number
@@ -36,6 +41,10 @@ export function useDefinitionEditor(id: string): DefinitionEditor {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [isExample, setIsExample] = useState(false)
   const [isMine, setIsMine] = useState(false)
+  const [myRole, setMyRole] = useState<DefinitionRole>('viewer')
+  const [visibility, setVisibility] = useState<DefinitionVisibility>('private')
+  const [allowCopy, setAllowCopy] = useState(false)
+  const [ownerName, setOwnerName] = useState<string | null>(null)
   const [definition, setDef] = useState<GameDefinition | null>(null)
   const [revision, setRevision] = useState(0)
   const [savedJson, setSavedJson] = useState('')
@@ -63,6 +72,10 @@ export function useDefinitionEditor(id: string): DefinitionEditor {
         if (cancelled) return
         setIsExample(detail.isExample)
         setIsMine(detail.isMine)
+        setMyRole(detail.myRole)
+        setVisibility(detail.visibility)
+        setAllowCopy(detail.allowCopy)
+        setOwnerName(detail.ownerName)
         apply(detail.content, detail.revision)
         setLoadState('ready')
       })
@@ -148,10 +161,13 @@ export function useDefinitionEditor(id: string): DefinitionEditor {
     return doSave(detail.revision)
   }, [id, doSave])
 
+  const setSharingLocal = useCallback((v: DefinitionVisibility, a: boolean) => { setVisibility(v); setAllowCopy(a) }, [])
+
   const dismissConflict = useCallback(() => setSaveState('idle'), [])
 
   return {
-    loadState, loadError, isExample, isMine, readOnly: isExample || !isMine, definition, revision, dirty, diagnostics,
+    loadState, loadError, isExample, isMine, myRole, visibility, allowCopy, ownerName, setSharingLocal,
+    readOnly: isExample || !(myRole === 'owner' || myRole === 'editor'), definition, revision, dirty, diagnostics,
     saveState, saveMessage, setDefinition, replaceDefinition, save, validateNow, reloadLatest, keepMine, dismissConflict,
   }
 }

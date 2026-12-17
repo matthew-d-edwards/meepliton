@@ -36,7 +36,7 @@ export function fieldId(path: string): string {
   return `dz-f-${path.replace(/[^A-Za-z0-9]+/g, '-').replace(/-$/, '')}`
 }
 
-export type TabId = 'basics' | 'pieces' | 'rules' | 'look' | 'test' | 'json'
+export type TabId = 'basics' | 'pieces' | 'rules' | 'look' | 'test' | 'sharing' | 'json'
 
 export function tabForPath(path: string): TabId {
   const root = path.split(/[.[]/)[0]
