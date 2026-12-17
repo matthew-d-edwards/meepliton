@@ -71,7 +71,7 @@ public class ExampleSimulationTests(ITestOutputHelper output)
     public void Examples_validate_cleanly_have_their_own_theme_and_end_through_a_standing_rule()
     {
         var themes = new List<string>();
-        foreach (var (id, json) in ExampleDefinitions.All)
+        foreach (var (id, json) in ExampleDefinitions.Games)
         {
             var result = Validate(json);
             Assert.True(result.IsValid, id);
@@ -81,5 +81,71 @@ public class ExampleSimulationTests(ITestOutputHelper output)
             Assert.Contains(root.GetProperty("rules").EnumerateArray(), r => r.GetProperty("on").GetString() == "always");
         }
         Assert.Equal(themes.Count, themes.Distinct().Count());
+    }
+
+    private static System.Text.Json.JsonElement[] Expansion(string id) =>
+        [System.Text.Json.JsonDocument.Parse(ExampleDefinitions.Expansions.Single(e => e.Id == id).Json).RootElement];
+
+    private static System.Text.Json.JsonElement Json(string text) => System.Text.Json.JsonDocument.Parse(text).RootElement;
+
+    [Fact]
+    public void The_option_driven_example_validates_under_every_setting_and_runs_clean_at_every_player_count()
+    {
+        var json = ExampleJson("pig-your-way");
+        var result = Validate(json);
+        Assert.True(result.IsValid, string.Join("; ", result.Diagnostics.Select(d => d.Message)));
+        Assert.Empty(result.Diagnostics);
+
+        foreach (var options in new[] { "{}", """{ "target": 30, "dice": "two", "gamble": true }""", """{ "dice": "two" }""", """{ "target": 150, "gamble": true }""" })
+            for (var players = 2; players <= 5; players++)
+            {
+                var report = GameEngine.Simulate(Json(json), [], Json(options), players, 200, 11, CancellationToken.None);
+                output.WriteLine($"pig-your-way {options} x{players}: avg {report.AverageActions:F1}, wins [{string.Join(",", report.WinsBySeat)}]");
+                Assert.Equal(200, report.Completed);
+                Assert.Equal(0, report.DeadEnds + report.LimitHits);
+                Assert.Empty(report.RuleErrors);
+            }
+    }
+
+    [Fact]
+    public void The_options_change_what_the_table_plays()
+    {
+        var json = Json(ExampleJson("pig-your-way"));
+        string[] Actions(string options) => GameEngine.Resolve(json, [], Json(options), 2).Normalized!.RootElement
+            .GetProperty("phases")[0].GetProperty("actions").EnumerateArray().Select(x => x.GetString()!).ToArray();
+        Assert.Equal(["roll", "hold"], Actions("{}"));
+        Assert.Equal(["rollTwo", "hold", "gamble"], Actions("""{ "dice": "two", "gamble": true }"""));
+        var two = GameEngine.Resolve(json, [], Json("""{ "dice": "two" }"""), 2).Game!;
+        using var s = Start(two, 2);
+        Assert.Equal(2, Zone(s, "table").Length);
+    }
+
+    [Fact]
+    public void The_expansion_example_extends_an_example_and_runs_clean_with_it_at_every_player_count()
+    {
+        var (id, expansionJson, baseId) = Assert.Single(ExampleDefinitions.Expansions);
+        Assert.Equal("example-pig", baseId);
+        var baseJson = Json(ExampleJson(baseId["example-".Length..]));
+
+        var pair = GameEngine.Validate(baseJson, Expansion(id), baseId);
+        Assert.True(pair.IsValid, string.Join("; ", pair.Diagnostics.Select(d => d.Message)));
+        Assert.Empty(pair.Diagnostics);
+        Assert.False(Validate(expansionJson).IsValid); // an expansion is not a game of its own
+
+        var merged = GameEngine.Merge(baseJson, Expansion(id), default, baseId).Definition!.RootElement;
+        Assert.DoesNotContain(merged.GetProperty("rules").EnumerateArray(), r => r.GetProperty("id").GetString() == "fifty");
+        Assert.Contains(merged.GetProperty("rules").EnumerateArray(), r => r.GetProperty("id").GetString() == "coinRush");
+        Assert.Equal(["die", "coin"], merged.GetProperty("components").EnumerateArray().Select(c => c.GetProperty("id").GetString()));
+
+        for (var players = 2; players <= 6; players++)
+        {
+            var plain = GameEngine.Simulate(baseJson, [], default, Math.Min(players, 6), 200, 5, CancellationToken.None);
+            var withIt = GameEngine.Simulate(baseJson, Expansion(id), default, players, 200, 5, CancellationToken.None, baseId);
+            output.WriteLine($"pig x{players}: avg {plain.AverageActions:F1}; with coin rush: avg {withIt.AverageActions:F1}");
+            Assert.Equal(200, plain.Completed);
+            Assert.Equal(200, withIt.Completed);
+            Assert.Equal(0, withIt.DeadEnds + withIt.LimitHits);
+            Assert.Empty(withIt.RuleErrors);
+        }
     }
 }

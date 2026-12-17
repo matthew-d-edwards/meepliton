@@ -78,7 +78,7 @@ public class RuntimeTests
     [Fact]
     public void Normalizing_twice_changes_nothing()
     {
-        foreach (var (id, json) in ExampleDefinitions.All)
+        foreach (var (id, json) in ExampleDefinitions.Games)
         {
             var first = Validate(json).Normalized!.RootElement.GetRawText();
             var second = Validate(first).Normalized!.RootElement.GetRawText();

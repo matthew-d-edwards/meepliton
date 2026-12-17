@@ -236,7 +236,7 @@ public class ValidationTests
     [Fact]
     public void The_examples_validate_with_no_errors_or_warnings()
     {
-        foreach (var (id, json) in ExampleDefinitions.All)
+        foreach (var (id, json) in ExampleDefinitions.Games)
         {
             var r = Validate(json);
             Assert.True(r.IsValid, id + ": " + string.Join("; ", r.Diagnostics.Select(d => $"{d.Path} {d.Message}")));
