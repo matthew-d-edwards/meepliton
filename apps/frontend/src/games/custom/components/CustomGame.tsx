@@ -187,9 +187,9 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
 
   const whose = useCallback((owner: string | null) => (owner === null ? 'the card' : owner === myPlayerId ? 'your card' : `${nameOf(owner)}'s card`), [myPlayerId, view.players]) // eslint-disable-line react-hooks/exhaustive-deps
   const table: TableState = {
-    selectable: canAct ? picker.selectable : NO_TARGETS,
+    selectable: canAct && !ask ? picker.selectable : NO_TARGETS,
     selectedIds: picker.selectedIds,
-    actionNames: canAct ? picker.actionNames : NO_NAMES,
+    actionNames: canAct && !ask ? picker.actionNames : NO_NAMES,
     badges: picker.badges,
     dimUnselectable: false,
     keepOpen: picker.form !== null,
@@ -198,7 +198,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
   }
 
   // What is drawn (section 18.1): hidden things come back while they can be chosen.
-  const pickSel = canAct ? picker.selectable : NO_TARGETS
+  const pickSel = canAct && !ask ? picker.selectable : NO_TARGETS
   const shownZones = (list: ZoneModel[]) => list.flatMap(z => { const v = shownZone(z, pickSel, picker.selectedIds); return v ? [v] : [] })
   const shared = shownZones(view.zones.filter(z => z.owner === null))
   const zonesOf = (id: string) => shownZones(view.zones.filter(z => z.owner === id))
@@ -209,7 +209,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
   const playerOrder = view.table?.playerPanel ?? null
 
   const zoneProps = {
-    selectable: canAct ? picker.selectable : NO_TARGETS,
+    selectable: canAct && !ask ? picker.selectable : NO_TARGETS,
     selectedIds: picker.selectedIds,
     dimUnselectable: false,
     onPick: picker.pick,
@@ -425,7 +425,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
       promoted: mode !== (b.display ?? 'pieces'),
       node: mode === 'count'
         ? <CountChip label={b.label} count={boardCount(b)} />
-        : <BoardView board={b} art={view.style.boards[b.id]} selectable={pickSel} selectedIds={picker.selectedIds} actionNames={canAct ? picker.actionNames : NO_NAMES} onPick={picker.pick} />,
+        : <BoardView board={b} art={view.style.boards[b.id]} selectable={pickSel} selectedIds={picker.selectedIds} actionNames={canAct && !ask ? picker.actionNames : NO_NAMES} onPick={picker.pick} />,
     })
   }
   for (const z of shared) {

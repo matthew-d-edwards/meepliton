@@ -237,7 +237,7 @@
 
 @media (max-width: 699px) {
   .root { padding-bottom: var(--space-4); }
-  .footer { position: sticky; bottom: 0; z-index: 2; background: var(--g-overlay); }
+  .footer { position: sticky; bottom: 0; z-index: 5; background: var(--g-overlay); }
   /* A form can be taller than the screen: it flows with the page, right under the player's own area. */
   .footer:has(form), .footer:has(.gameOver) { position: static; order: 4; }
   .actionBar { border-radius: 0; }
@@ -666,7 +666,7 @@ button.pieceRow.selected { transform: none; border-color: var(--g-accent); }
 /* The strip stays in view while the player reads or points at pieces higher up the page. */
 @media (pointer: coarse) { .aboutAll summary { min-height: 44px; } }
 @media (min-width: 700px) {
-  .footer:has(> .about) { position: sticky; bottom: 0; z-index: 2; background: var(--g-overlay); border-radius: var(--radius-md); }
+  .footer:has(> .about) { position: sticky; bottom: 0; z-index: 5; background: var(--g-overlay); border-radius: var(--radius-md); }
 }
 /* Table layout: on a phone the strip rides in the action footer; on wider screens it docks at the bottom of the table. */
 .aboutDock { display: none; }
