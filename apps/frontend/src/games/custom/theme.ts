@@ -25,16 +25,33 @@ function valid(v: string | undefined): string | null {
   return v !== undefined && HEX.test(v) ? v : null
 }
 
-/** Black or near-white, whichever reads better on the given colour (WCAG relative luminance). */
-export function readableOn(hex: string): string {
+function luminance(hex: string): number {
   let h = hex.slice(1)
   if (h.length === 3) h = h.split('').map(c => c + c).join('')
   const lin = (i: number) => {
     const c = parseInt(h.slice(i, i + 2), 16) / 255
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
   }
-  const lum = 0.2126 * lin(0) + 0.7152 * lin(2) + 0.0722 * lin(4)
-  return lum > 0.35 ? '#161616' : '#f6f6f6'
+  return 0.2126 * lin(0) + 0.7152 * lin(2) + 0.0722 * lin(4)
+}
+
+/** WCAG contrast ratio (1 to 21) between two `#rgb` / `#rrggbb` colours. */
+export function contrastRatio(a: string, b: string): number {
+  const la = luminance(a), lb = luminance(b)
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
+}
+
+/**
+ * Black or white, whichever has the higher contrast on the given colour. Pure black and white are
+ * used because anything softer cannot reach 4.5:1 on mid-tone colours (the worst case is 4.58:1).
+ */
+export function readableOn(hex: string): string {
+  return contrastRatio(hex, '#000000') >= contrastRatio(hex, '#ffffff') ? '#000000' : '#ffffff'
+}
+
+/** `wanted` when it reads at 4.5:1 on `bg`, else the better of black and white. */
+export function readableOrFix(wanted: string, bg: string): string {
+  return contrastRatio(wanted, bg) >= 4.5 ? wanted : readableOn(bg)
 }
 
 export interface StageTheme {
@@ -68,7 +85,7 @@ export function stageTheme(style: StyleView): StageTheme {
   else if (textBase) { text = readableOn(textBase); set('text', '--t-text', text) }
   if (accent) set('accent', '--t-accent', accent)
   if (cardFace) set('cardFace', '--t-card-face', cardFace)
-  if (cardText) set('cardText', '--t-card-text', cardText)
+  if (cardText) set('cardText', '--t-card-text', cardFace ? readableOrFix(cardText, cardFace) : cardText)
   else if (cardFace) { cardText = readableOn(cardFace); set('cardText', '--t-card-text', cardText) }
   if (cardBack) { set('cardBack', '--t-card-back', cardBack); out['--t-back-text'] = readableOn(cardBack) }
   const font = t.font ? FONTS[t.font] : undefined

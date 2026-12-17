@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 import type { CardView, ZoneView as ZoneModel } from '../../../engine/types'
 import styles from '../styles.module.css'
 import { CardBack, CardFace } from './Cards'
+import { PieceTree } from './PieceTree'
+import { onKey } from '../targets'
 
 interface Props {
   zone: ZoneModel
@@ -16,17 +18,22 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
   const headingId = useId()
   const { cards, count, label, layout, visibility } = zone
   const noun = count === 1 ? 'card' : 'cards'
-  const renderCard = (c: CardView) => (
-    <CardFace
-      key={c.id}
-      card={c}
-      zoneLabel={label}
-      selectable={selectable.has(c.id)}
-      selected={selectedIds.has(c.id)}
-      dimmed={dimUnselectable}
-      onPick={onPick}
-    />
-  )
+  const renderCard = (c: CardView) => {
+    const carries = (c.on?.length ?? 0) > 0 || selectable.has(onKey(c.id)) || selectedIds.has(onKey(c.id))
+    if (carries) return <PieceTree key={c.id} card={c} zoneLabel={label} owner={zone.owner} dimmed={dimUnselectable} />
+    return (
+      <CardFace
+        key={c.id}
+        card={c}
+        zoneLabel={label}
+        selectable={selectable.has(c.id)}
+        selected={selectedIds.has(c.id)}
+        dimmed={dimUnselectable}
+        onPick={onPick}
+        owner={zone.owner}
+      />
+    )
+  }
 
   let body: ReactNode
   if (cards === null) {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GameContext } from '@meepliton/contracts'
 import type { CustomView, PlayerView, ZoneView as ZoneModel } from '../../../engine/types'
 import styles from '../styles.module.css'
@@ -12,6 +12,11 @@ import { GameOverPanel } from './GameOverPanel'
 import { LogPanel } from './LogPanel'
 import { MyArea, OpponentPanel } from './PlayerPanels'
 import { ZoneView } from './ZoneView'
+import { InputForm } from './InputForm'
+import { Clocks, clockItems, useClocks } from './Clocks'
+import { TableContext } from '../TableContext'
+import type { TableState } from '../TableContext'
+import { collectTargets } from '../targets'
 import { StyleContext } from '../StyleContext'
 import { stageTheme } from '../theme'
 
@@ -19,19 +24,28 @@ const NO_ZONES: ZoneModel[] = []
 const NO_TARGETS: ReadonlyMap<string, string> = new Map()
 const NO_NAMES: ReadonlyMap<string, string[]> = new Map()
 
-export default function CustomGame({ state, myPlayerId, dispatch }: GameContext<CustomView>) {
+/** The server turned an action down. `id` changes for every rejection, so the same text twice still counts. */
+export interface Rejection { id: number | string; reason: string }
+
+/** What the platform hands over, plus the optional rejection feed (the renderer works without it). */
+export type CustomGameProps = GameContext<CustomView> & { rejection?: Rejection | null }
+
+export default function CustomGame({ state, myPlayerId, dispatch, rejection }: CustomGameProps) {
   if (!state) return <p className={styles.notice} role="status">Loading game...</p>
   if (state.engine !== 1) return <p className={styles.notice} role="alert">This game uses a newer engine version.</p>
-  return <Board view={state} myPlayerId={myPlayerId} dispatch={dispatch} />
+  return <Board view={state} myPlayerId={myPlayerId} dispatch={dispatch} rejection={rejection ?? null} />
 }
 
 interface BoardProps {
   view: CustomView
   myPlayerId: string
   dispatch: (action: unknown) => void
+  rejection: Rejection | null
 }
 
-function Board({ view, myPlayerId, dispatch }: BoardProps) {
+const NOTICE_MS = 6000
+
+function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
   const theme = useMemo(() => stageTheme(view.style), [view.style])
   const artCtx = useMemo(() => ({ cardBackImage: view.style.cardBackImage }), [view.style.cardBackImage])
   const me = view.players.find(p => p.id === myPlayerId)
@@ -40,32 +54,57 @@ function Board({ view, myPlayerId, dispatch }: BoardProps) {
   const gameOver = view.result !== null
   const canAct = isActive && !gameOver
 
-  // Targets: every visible card/component id (in zones or on board spaces) and every board space key.
-  const targetLabels = useMemo(() => {
-    const m = new Map<string, string>()
-    for (const z of view.zones) for (const c of z.cards ?? []) m.set(c.id, describeCard(c))
-    for (const b of view.boards) {
-      for (const sp of b.spaces) {
-        m.set(sp.key, sp.label || sp.id)
-        for (const c of sp.cards) m.set(c.id, describeCard(c))
-      }
-      const spaceName = (id: string) => b.spaces.find(s => s.id === id)?.label || id
-      for (const l of b.links) {
-        if (l.key !== null) m.set(l.key, `${spaceName(l.from)} to ${spaceName(l.to)}${l.label ? ` (${l.label})` : ''}`)
-        for (const c of l.cards) m.set(c.id, describeCard(c))
-      }
-    }
-    return m
-  }, [view.zones, view.boards])
-  const targetIds = useMemo(() => new Set(targetLabels.keys()), [targetLabels])
+  // Targets: every visible piece id (nested ones too), place key (`on@<id>` included) and part value.
+  const { labels: targetLabels, index: targetIx } = useMemo(() => collectTargets(view, describeCard), [view])
 
   const hasRoutes = view.boards.some(b => b.links.some(l => l.key !== null))
-  const targetNoun = view.boards.length === 0 ? 'card' : hasRoutes ? 'card, piece, space or route' : 'card, piece or space'
+  const baseNoun = view.boards.length === 0 ? 'card' : hasRoutes ? 'card, piece, space or route' : 'card, piece or space'
+  const targetNoun = targetIx.parts.size > 0 ? `${baseNoun} or part` : baseNoun
   const simultaneous = view.mode === 'simultaneous'
 
-  const picker = useActionPicker(view.legalActions, targetIds, dispatch)
+  // Every action goes out through here so a rejection can be matched to what was sent.
+  const lastSent = useRef<unknown>(null)
+  const sendRaw = useCallback((a: unknown) => { lastSent.current = a; dispatch(a) }, [dispatch])
+  const picker = useActionPicker(view.legalActions, targetIx, sendRaw)
 
-  const selectedLabel = picker.selected.map(s => targetLabels.get(String(s.value)) ?? String(s.value)).join(', ')
+  const selectedLabel = picker.selected.map(s => targetLabels.get(s.key) ?? String(s.value)).join(', ')
+  // A new view means the last action was accepted: nothing left to bring back on a rejection.
+  useEffect(() => { picker.settle() }, [view]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Rejections. In a race (several players may act) being too late is normal: a quiet notice, not an error state.
+  const [notice, setNotice] = useState<{ id: number | string; text: string } | null>(null)
+  const handled = useRef<number | string | null>(rejection?.id ?? null)
+  useEffect(() => {
+    if (!rejection || handled.current === rejection.id) return
+    handled.current = rejection.id
+    const sent = lastSent.current as { type?: string } | null
+    if (sent?.type === '$tick') return // another client's tick got there first: harmless
+    if (picker.reopen(rejection.reason || 'That was not accepted.')) return
+    const race = view.activePlayerIds.length > 1
+    setNotice({ id: rejection.id, text: rejection.reason || (race ? 'Too late \u2014 someone got there first.' : 'That was not accepted.') })
+  }, [rejection]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!notice) return
+    const t = window.setTimeout(() => setNotice(null), NOTICE_MS)
+    return () => window.clearTimeout(t)
+  }, [notice])
+
+  // Clocks: show them; any connected player sends `$tick` when one runs out.
+  const clocks = useMemo(() => clockItems(view), [view])
+  const clockState = useClocks(clocks, me && !gameOver ? sendRaw : null)
+
+  const whose = useCallback((owner: string | null) => (owner === null ? 'the card' : owner === myPlayerId ? 'your card' : `${nameOf(owner)}'s card`), [myPlayerId, view.players]) // eslint-disable-line react-hooks/exhaustive-deps
+  const table: TableState = {
+    selectable: canAct ? picker.selectable : NO_TARGETS,
+    selectedIds: picker.selectedIds,
+    actionNames: canAct ? picker.actionNames : NO_NAMES,
+    badges: picker.badges,
+    dimUnselectable: false,
+    keepOpen: picker.form !== null,
+    onPick: picker.pick,
+    whose,
+  }
+
   const shared = view.zones.filter(z => z.owner === null)
   const zonesOf = (id: string) => view.zones.filter(z => z.owner === id)
   const opponents = view.players.filter(p => p.id !== myPlayerId)
@@ -115,7 +154,7 @@ function Board({ view, myPlayerId, dispatch }: BoardProps) {
     }
     if (fresh.length > 0) setAnnouncement(fresh.join('. '))
   }, [view.log, view.submittedPlayerIds, view.phase, view.mode, view.activePlayerIds])
-  const eventText = picker.selected.length > 0 ? `Selected ${selectedLabel}, choose an option` : announcement
+  const eventText = picker.form ? `${picker.form.action.label}: fill in the details, then confirm` : picker.selected.length > 0 ? `Selected ${selectedLabel}, choose an option` : announcement
 
   // Teams
   const withTeam = view.players.filter(p => p.team !== null).length
@@ -158,14 +197,18 @@ function Board({ view, myPlayerId, dispatch }: BoardProps) {
           {' '}Pick a different move to replace it.
         </p>
       )}
-      <ActionBar
-        bar={picker.bar}
-        targetNoun={targetNoun}
-        selected={picker.selected}
-        selectedLabel={selectedLabel}
-        onSend={picker.send}
-        onCancel={picker.cancel}
-      />
+      {picker.form
+        ? <InputForm form={picker.form} ix={targetIx} onChange={picker.setValue} onActive={picker.setActive} onConfirm={picker.confirm} onCancel={picker.cancel} />
+        : (
+          <ActionBar
+            bar={picker.bar}
+            targetNoun={targetNoun}
+            selected={picker.selected}
+            selectedLabel={selectedLabel}
+            onSend={picker.send}
+            onCancel={picker.cancel}
+          />
+        )}
       </>
     )
   } else if (canAct) {
@@ -177,12 +220,14 @@ function Board({ view, myPlayerId, dispatch }: BoardProps) {
 
   return (
     <StyleContext.Provider value={artCtx}>
+    <TableContext.Provider value={table}>
     <div className={styles.stage} data-has={theme.has || undefined} style={theme.vars}>
     <div className={styles.root}>
       <p className="sr-only" role="status" aria-live="polite">{eventText}</p>
       <div className={styles.main}>
         <div className={styles.headerArea}>
           <GameHeader view={view} isSpectator={!me} isMyTurn={canAct} turnText={turnText} />
+          <Clocks items={clocks} now={clockState.now} spoken={clockState.spoken} />
         </div>
         {simultaneous && !gameOver && <div className={styles.roundArea}><RoundStatus view={view} myPlayerId={myPlayerId} nameOf={nameOf} /></div>}
         <div className={styles.tableArea}>
@@ -202,7 +247,17 @@ function Board({ view, myPlayerId, dispatch }: BoardProps) {
         <div className={styles.myArea}>
           <MyArea me={me} zones={me ? zonesOf(me.id) : NO_ZONES} {...myZoneProps} />
         </div>
-        {footer && <div className={styles.footer}>{footer}</div>}
+        {(footer || notice) && (
+          <div className={styles.footer}>
+            {notice && (
+              <p className={styles.softNotice} role="status">
+                <span>{notice.text}</span>
+                <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} onClick={() => setNotice(null)}>OK</button>
+              </p>
+            )}
+            {footer}
+          </div>
+        )}
       </div>
       <div className={styles.side}>
         <div className={styles.opponents}>{opponentList}</div>
@@ -210,6 +265,7 @@ function Board({ view, myPlayerId, dispatch }: BoardProps) {
       </div>
     </div>
     </div>
+    </TableContext.Provider>
     </StyleContext.Provider>
   )
 }

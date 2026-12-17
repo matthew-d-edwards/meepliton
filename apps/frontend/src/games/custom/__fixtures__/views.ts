@@ -409,3 +409,132 @@ export const reversiBrokenBoard: CustomView = {
   ...reversi,
   style: { theme: {}, backgroundImage: null, cardBackImage: null, boards: { grid: { image: ART.broken, showGrid: false } } },
 }
+
+// ── Parts, pieces on pieces, stacks, richer choices, clocks ─────────────────
+// Original content only. Names and shapes are invented for these tests.
+
+const zoneOf = (key: string, label: string, owner: string | null, layout: ZoneView['layout'], cards: CardView[] | null, visibility: ZoneView['visibility'] = 'public'): ZoneView =>
+  ({ key, id: key.split('|')[0], label, owner, layout, visibility, count: cards?.length ?? 0, cards })
+const part = (value: string, label = value, image: string | null = null) => ({ value, label, image })
+const withParts = (c: CardView, parts: CardView['parts']): CardView => ({ ...c, parts })
+
+/** Two 8-part cards that share exactly one part ("sun"). Anyone can call the match: a race. */
+const SYMBOLS_A = ['sun', 'key', 'leaf', 'wave', 'star', 'cup', 'bolt', 'moon']
+const SYMBOLS_B = ['sun', 'drum', 'kite', 'fern', 'owl', 'pearl', 'lamp', 'bell']
+const symbolCard = (id: string, label: string, symbols: string[], round = true): CardView =>
+  withParts(card(id, label, 'plain', round ? disc : {}), symbols.map(s => part(s, s)))
+export const symbolRace: CustomView = baseView('Symbol race', {
+  prompt: 'Find the one symbol both cards share, then call it.',
+  activePlayerIds: ['p1', 'p2', 'p3'], currentPlayerId: null,
+  players: [player('p1', 'Alice', 0, null), player('p2', 'Bob', 1, null), player('p3', 'Cara', 2, null)],
+  zones: [
+    zoneOf('centre|', 'Centre card', null, 'row', [symbolCard('cardB', 'Centre card', SYMBOLS_B)]),
+    zoneOf('hand|p1', 'Your card', 'p1', 'row', [symbolCard('cardA', 'Your card', SYMBOLS_A)], 'owner'),
+  ],
+  legalActions: [...new Set([...SYMBOLS_A, ...SYMBOLS_B])].map(s => act('callMatch', 'Call match', { symbol: s }, { symbol: s })),
+  log: ['Bob called "key" - not a match.'],
+})
+
+/** Twelve parts on a rectangular card, and two on another (the range the layout has to hold). */
+export const manyParts: CustomView = baseView('Part counts', {
+  prompt: 'Faces with 2 to 12 parts.',
+  zones: [zoneOf('table|', 'Table', null, 'row', [
+    withParts(card('c2', 'Pair', 'plain'), [part('a', 'Ant'), part('b', 'Bee')]),
+    withParts(card('c5', 'Five', 'gold'), ['One', 'Two', 'Three', 'Four', 'Five'].map(x => part(x.toLowerCase(), x))),
+    withParts(card('c12', 'Twelve', 'plain'), 'ABCDEFGHIJKL'.split('').map(x => part(x, `Sym ${x}`))),
+    withParts(card('r9', 'Round nine', 'blue', disc), 'abcdefghi'.split('').map(x => part(x, x.toUpperCase()))),
+  ])],
+})
+
+/** Image parts that cannot load fall back to their label; so does a face image. */
+export const brokenImages: CustomView = baseView('Missing art', {
+  zones: [zoneOf('table|', 'Table', null, 'row', [
+    withArt(card('k1', 'Lantern', 'plain'), 'missing-art-1'),
+    withParts(card('k2', 'Mixed', 'plain', disc), ['rose', 'fern', 'owl', 'bell'].map(x => part(x, x, `missing-${x}`))),
+  ])],
+})
+
+/** Colours that must keep 4.5:1 text on them, palette and hex. */
+export const paletteFaces: CustomView = baseView('Colours', {
+  zones: [zoneOf('table|', 'Faces', null, 'row', [
+    ...['red', 'blue', 'green', 'gold', 'dark', 'plain', 'gray'].map(c => card(`pal-${c}`, c.toUpperCase(), c)),
+    ...['#777777', '#808080', '#ff7a00', '#2a6fdb', '#3c9a4a', '#a0a0ff', '#592d8c', '#ffd24a'].map(h => card(`hex-${h}`, h, h)),
+  ])],
+})
+
+/** An organisation as pieces on pieces: a boss with three reports, each with their own, one with a third level. */
+const person = (id: string, label: string, on: CardView[] = []): CardView => ({ ...card(id, label, 'plain', { aspect: 120 }), on: on.length > 0 ? on : undefined })
+const OFFICE = person('boss', 'Morgan (boss)', [
+  person('ana', 'Ana', [person('ana1', 'Ari'), person('ana2', 'Ash', [person('ana2a', 'Ayo')])]),
+  person('ben', 'Ben', [person('ben1', 'Bo'), person('ben2', 'Bea')]),
+  person('cy', 'Cy', [person('cy1', 'Cleo'), person('cy2', 'Cam')]),
+])
+export const orgTree: CustomView = baseView('Reporting lines', {
+  prompt: 'Move someone to report to someone else.',
+  zones: [zoneOf('office|', 'Office', null, 'row', [OFFICE, person('temp', 'Temp (unassigned)')])],
+  legalActions: [['ana1', 'Ari'], ['ben1', 'Bo'], ['cy1', 'Cleo'], ['temp', 'Temp']].flatMap(([p, n]) =>
+    [['ana', 'Ana'], ['ben', 'Ben'], ['cy', 'Cy'], ['temp', 'Temp']].filter(([t]) => t !== p).map(([t, tn]) =>
+      act('reassign', 'Reassign', { person: p, to: `on@${t}` }, { person: n, to: tn }))),
+})
+
+/** A chain nine pieces long (depth 8): deeper levels collapse behind a count. */
+const chain = (n: number, i = 1): CardView => ({ ...card(`n${i}`, `Level ${i}`, i % 2 ? 'gold' : 'blue', { aspect: 120 }), on: i < n ? [chain(n, i + 1)] : undefined })
+export const deepChain: CustomView = baseView('Deep chain', {
+  zones: [zoneOf('chain|', 'Chain', null, 'row', [chain(9)])],
+  legalActions: [act('pick', 'Choose', { piece: 'n9' }, { piece: 'Level 9' }), act('pick', 'Choose', { piece: 'n5' }, { piece: 'Level 5' })],
+})
+
+const token = (id: string, color: string) => card(id, '', color, { outline: 'round', aspect: 100 })
+const tile = (id: string, label: string, on: CardView[] = []): CardView => ({ ...card(id, label, 'plain', { aspect: 100 }), on: on.length > 0 ? on : undefined })
+/** A tile carrying three tokens, another carrying one, a tall stack, on a 3x3 grid. */
+export const tileTokens: CustomView = baseView('Tiles and tokens', {
+  prompt: 'Put a token on a tile, or take one off.',
+  boards: [gridBoard('b', 'Table', 3, 3, {
+    '1,1': [tile('t1', 'Stone tile', [token('k1', 'red'), token('k2', 'blue'), token('k3', 'gold')])],
+    '0,2': [tile('t2', 'Reed tile', [token('k4', 'green')])],
+    '2,0': [card('s1', 'S1', 'dark', disc), card('s2', 'S2', 'red', disc), card('s3', 'S3', 'blue', disc), card('s4', 'S4', 'green', disc), card('s5', 'S5', 'gold', disc), card('s6', 'S6', 'dark', disc), card('s7', 'S7', 'red', disc)],
+  })],
+  zones: [zoneOf('hand|p1', 'Tokens', 'p1', 'row', [token('k9', 'blue'), token('k10', 'red')], 'owner')],
+  legalActions: [
+    act('addToken', 'Place token', { token: 'k9', to: 'on@t1' }, { token: 'blue token', to: 'on Stone tile' }),
+    act('addToken', 'Place token', { token: 'k9', to: 'on@t2' }, { token: 'blue token', to: 'on Reed tile' }),
+    ...['k1', 'k2', 'k3', 's3', 's7', 's1'].map(p => act('takePiece', 'Take', { piece: p }, { piece: p })),
+  ],
+})
+
+/** A dense 15 x 15 grid: spaces never shrink below 44px, so the board scrolls sideways. */
+export const denseBoard: CustomView = baseView('Dense grid', {
+  prompt: 'Pick a space.',
+  boards: [gridBoard('g', 'Grid', 15, 15, { '7,7': [red('d1', 'Red disc')], '3,4': [blue('d2', 'Blue disc')] })],
+  legalActions: [act('mark', 'Mark', { to: 'g@7,8' }, { to: 'row 8, column 9' }), act('mark', 'Mark', { to: 'g@0,0' }, { to: 'row 1, column 1' })],
+})
+
+const handCard = (id: string, label: string, color: string) => card(id, label, color)
+const choices = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }))
+/** One action each needing pickMany, order, a number and text. */
+export const richInputs: CustomView = baseView('Rich choices', {
+  prompt: 'Each button asks for something different.',
+  zones: [zoneOf('hand|p1', 'Hand', 'p1', 'fan', [
+    handCard('h1', 'Two of spades', 'dark'), handCard('h2', 'Five of hearts', 'red'), handCard('h3', 'Nine of clubs', 'dark'),
+    handCard('h4', 'Jack of hearts', 'red'), handCard('h5', 'Ace of diamonds', 'red'),
+  ], 'owner')],
+  legalActions: [
+    { type: 'discard', label: 'Discard cards', params: {}, paramLabels: {}, inputs: [{ name: 'cards', label: 'Cards to discard', kind: 'pickMany', min: 2, max: 3, candidates: choices({ h1: 'Two of spades', h2: 'Five of hearts', h3: 'Nine of clubs', h4: 'Jack of hearts', h5: 'Ace of diamonds' }) }] },
+    { type: 'pickColors', label: 'Pick colours', params: {}, paramLabels: {}, inputs: [{ name: 'colors', label: 'Colours', kind: 'pickMany', min: 1, max: 2, candidates: choices({ amber: 'Amber', teal: 'Teal', plum: 'Plum', slate: 'Slate' }) }] },
+    { type: 'lineUp', label: 'Line up cards', params: {}, paramLabels: {}, inputs: [{ name: 'order', label: 'Order, first to last', kind: 'order', min: 2, max: 4, candidates: choices({ h1: 'Two of spades', h2: 'Five of hearts', h3: 'Nine of clubs', h4: 'Jack of hearts' }) }] },
+    { type: 'rank', label: 'Rank the routes', params: {}, paramLabels: {}, inputs: [{ name: 'routes', label: 'Routes, best first', kind: 'order', min: 1, max: 3, candidates: choices({ north: 'North pass', coast: 'Coast road', river: 'River path' }) }] },
+    { type: 'bid', label: 'Place a bid', params: {}, paramLabels: {}, inputs: [{ name: 'amount', label: 'Bid', kind: 'number', min: 1, max: 20 }] },
+    { type: 'nameIt', label: 'Name the camp', params: {}, paramLabels: {}, inputs: [{ name: 'name', label: 'Camp name', kind: 'text', maxLength: 12 }] },
+  ],
+})
+
+/** A view with both a phase clock and a named timer. Times are relative to when the fixture is made. */
+export function withClocks(base: CustomView, phaseSeconds: number | null, timerSeconds: number | null): CustomView {
+  const at = (s: number) => new Date(Date.now() + s * 1000).toISOString()
+  return {
+    ...base,
+    phaseDueAt: phaseSeconds === null ? null : at(phaseSeconds),
+    timers: timerSeconds === null ? [] : [{ name: 'bomb', label: 'Fuse', dueAt: at(timerSeconds) }],
+  }
+}
+export const clockView = (phase = 90, timer = 25): CustomView => withClocks(symbolRace, phase, timer)

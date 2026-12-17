@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { CustomAction, Json, LegalAction } from '../../engine/types'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ActionInput, CustomAction, Json, LegalAction } from '../../engine/types'
+import { keyOf, valueOfKey } from './targets'
+import type { TargetIndex } from './targets'
 
-export interface Selection { param: string; value: Json }
+export interface Selection { param: string; value: Json; key: string }
 
 /** A rendered group of choice buttons shown after a target has been picked. */
 export interface ChoiceGroup {
@@ -23,19 +25,15 @@ function deepEqual(a: Json | undefined, b: Json | undefined): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
 }
 
-function isTargetValue(v: Json, targetIds: ReadonlySet<string>): v is string {
-  return typeof v === 'string' && targetIds.has(v)
-}
-
 /** Legal actions consistent with every selection made so far. */
 export function narrowActions(legal: LegalAction[], selected: Selection[]): LegalAction[] {
   return legal.filter(a => selected.every(s => s.param in a.params && deepEqual(a.params[s.param], s.value)))
 }
 
-/** targetId -> param name of the next target parameter of each candidate (parameters are picked in key order, e.g. piece then destination). */
+/** target key -> param name of the next target parameter of each candidate (parameters are picked in key order, e.g. piece then destination). */
 export function selectableTargets(
   candidates: LegalAction[],
-  targetIds: ReadonlySet<string>,
+  ix: TargetIndex,
   selected: Selection[],
 ): Map<string, string> {
   const taken = new Set(selected.map(s => s.param))
@@ -43,8 +41,9 @@ export function selectableTargets(
   for (const a of candidates) {
     for (const [param, value] of Object.entries(a.params)) {
       if (taken.has(param)) continue
-      if (!isTargetValue(value, targetIds)) continue
-      if (!out.has(value)) out.set(value, param)
+      const key = keyOf(value, ix)
+      if (key === null) continue
+      if (!out.has(key)) out.set(key, param)
       break // targets are picked in parameter order: only the next one is offered
     }
   }
@@ -53,41 +52,43 @@ export function selectableTargets(
 
 export interface PickResult {
   selected: Selection[]
-  /** Set when exactly one candidate remains: dispatch it now. */
+  /** Set when exactly one candidate remains: send it now. */
   dispatch: LegalAction | null
 }
 
-/** Pure step for clicking a target (card, piece or space). Clicking a selected target removes it (and any later picks). */
+/** Pure step for clicking a target (piece, place or part). Clicking a selected target removes it (and any later picks). */
 export function pickTarget(
   legal: LegalAction[],
   selected: Selection[],
-  targetId: string,
-  targetIds: ReadonlySet<string>,
+  key: string,
+  ix: TargetIndex,
 ): PickResult {
-  const existing = selected.findIndex(s => s.value === targetId)
+  const existing = selected.findIndex(s => s.key === key)
   if (existing >= 0) return { selected: selected.slice(0, existing), dispatch: null }
   const candidates = narrowActions(legal, selected)
-  const param = selectableTargets(candidates, targetIds, selected).get(targetId)
+  const param = selectableTargets(candidates, ix, selected).get(key)
   if (param === undefined) return { selected, dispatch: null }
-  const next = [...selected, { param, value: targetId }]
+  const next = [...selected, { param, value: valueOfKey(key), key }]
   const remaining = narrowActions(legal, next)
   return { selected: next, dispatch: remaining.length === 1 ? remaining[0] : null }
 }
 
-/** targetId -> distinct labels of the candidate actions it could take part in (for accessible names). */
+/** target key -> distinct labels of the candidate actions it could take part in (for accessible names). */
 export function targetActionNames(
   candidates: LegalAction[],
-  targetIds: ReadonlySet<string>,
+  ix: TargetIndex,
   selected: Selection[],
 ): Map<string, string[]> {
   const taken = new Set(selected.map(s => s.param))
   const out = new Map<string, string[]>()
   for (const a of candidates) {
     for (const [param, value] of Object.entries(a.params)) {
-      if (taken.has(param) || !isTargetValue(value, targetIds)) continue
-      const list = out.get(value) ?? []
+      if (taken.has(param)) continue
+      const key = keyOf(value, ix)
+      if (key === null) continue
+      const list = out.get(key) ?? []
       if (!list.includes(a.label)) list.push(a.label)
-      out.set(value, list)
+      out.set(key, list)
       break
     }
   }
@@ -105,7 +106,7 @@ function joinLabels(action: LegalAction, skip: ReadonlySet<string>): string {
 export function buildActionBar(
   candidates: LegalAction[],
   selected: Selection[],
-  targetIds: ReadonlySet<string>,
+  ix: TargetIndex,
 ): ActionBarModel {
   if (selected.length > 0) {
     const skip = new Set(selected.map(s => s.param))
@@ -120,7 +121,7 @@ export function buildActionBar(
   const buttons: ActionBarModel['buttons'] = []
   const targetLabels: string[] = []
   for (const a of candidates) {
-    if (Object.values(a.params).some(v => isTargetValue(v, targetIds))) {
+    if (Object.values(a.params).some(v => keyOf(v, ix) !== null)) {
       if (!targetLabels.includes(a.label)) targetLabels.push(a.label)
       continue
     }
@@ -130,46 +131,225 @@ export function buildActionBar(
   return { buttons, targetActionLabels: targetLabels, groups: [] }
 }
 
-function legalKey(legal: LegalAction[]): string {
-  return legal.map(a => `${a.type}|${JSON.stringify(a.params)}`).join('\n')
+// ── Richer inputs (section 15.1) ─────────────────────────────────────────────
+
+export const DEFAULT_TEXT_MAX = 40
+
+/** How many a pickMany / order input takes. */
+export function manyBounds(input: ActionInput): { min: number; max: number } {
+  const n = input.candidates?.length ?? 0
+  const max = Math.max(0, Math.min(input.max ?? n, n))
+  const min = Math.max(0, Math.min(input.min ?? 1, max))
+  return { min, max }
 }
+
+export function numberBounds(input: ActionInput): { min: number; max: number } {
+  const min = Number.isFinite(input.min) ? Math.ceil(input.min as number) : Number.MIN_SAFE_INTEGER
+  const max = Number.isFinite(input.max) ? Math.floor(input.max as number) : Number.MAX_SAFE_INTEGER
+  return { min, max: Math.max(min, max) }
+}
+
+export const clampInt = (n: number, min: number, max: number) => Math.min(Math.max(Math.round(n), min), max)
+
+export function initialValue(input: ActionInput): Json | undefined {
+  switch (input.kind) {
+    case 'pickMany':
+    case 'order': return []
+    case 'number': { const b = numberBounds(input); return clampInt(0, b.min, b.max) }
+    case 'text': return ''
+    default: return undefined
+  }
+}
+
+/** Why an input cannot be sent yet, in words; null when it is complete. */
+export function inputProblem(input: ActionInput, value: Json | undefined): string | null {
+  switch (input.kind) {
+    case 'pickMany':
+    case 'order': {
+      const { min, max } = manyBounds(input)
+      const n = Array.isArray(value) ? value.length : 0
+      if (n < min) return `${input.label}: choose at least ${min}`
+      if (n > max) return `${input.label}: choose at most ${max}`
+      return null
+    }
+    case 'number': {
+      const b = numberBounds(input)
+      if (typeof value !== 'number' || !Number.isFinite(value)) return `${input.label}: enter a number`
+      return value < b.min || value > b.max ? `${input.label}: enter a number from ${b.min} to ${b.max}` : null
+    }
+    case 'text': {
+      const max = input.maxLength ?? DEFAULT_TEXT_MAX
+      if (typeof value !== 'string' || value.trim() === '') return `${input.label}: type something`
+      return value.length > max ? `${input.label}: at most ${max} characters` : null
+    }
+    default:
+      return value === undefined ? `${input.label}: choose one` : null
+  }
+}
+
+/** Candidate values toggled in or out of a list, respecting the maximum. Order inputs append. */
+export function toggleValue(input: ActionInput, current: Json[], value: Json): Json[] {
+  const at = current.findIndex(v => deepEqual(v, value))
+  if (at >= 0) return current.filter((_, i) => i !== at)
+  const { max } = manyBounds(input)
+  return current.length >= max ? current : [...current, value]
+}
+
+export function moveValue(list: Json[], from: number, to: number): Json[] {
+  if (to < 0 || to >= list.length) return list
+  const next = [...list]
+  const [x] = next.splice(from, 1)
+  next.splice(to, 0, x)
+  return next
+}
+
+/** pickMany / order inputs whose candidates can be tapped on the table. */
+export function tableInputs(inputs: ActionInput[], ix: TargetIndex): ActionInput[] {
+  return inputs.filter(i => (i.kind === 'pickMany' || i.kind === 'order') && (i.candidates ?? []).some(c => keyOf(c.value, ix) !== null))
+}
+
+export interface FormState {
+  action: LegalAction
+  values: Record<string, Json | undefined>
+  /** The input whose candidates are tappable on the table right now. */
+  active: string | null
+  /** A server rejection to show next to the inputs. */
+  error: string | null
+}
+
+function newForm(action: LegalAction, ix: TargetIndex): FormState {
+  const inputs = action.inputs ?? []
+  const values: Record<string, Json | undefined> = {}
+  for (const i of inputs) values[i.name] = initialValue(i)
+  return { action, values, active: tableInputs(inputs, ix)[0]?.name ?? null, error: null }
+}
+
+function legalKey(legal: LegalAction[]): string {
+  return legal.map(a => `${a.type}|${JSON.stringify(a.params)}|${JSON.stringify(a.inputs ?? null)}`).join('\n')
+}
+
+const NO_BADGES: ReadonlyMap<string, number> = new Map()
 
 export function useActionPicker(
   legal: LegalAction[],
-  targetIds: ReadonlySet<string>,
+  ix: TargetIndex,
   dispatch: (action: unknown) => void,
 ) {
   const key = useMemo(() => legalKey(legal), [legal])
-  const [state, setState] = useState<{ key: string; items: Selection[] }>({ key, items: [] })
-  // A selection belongs to one set of legal actions; a new set discards it.
-  const selected = useMemo(() => (state.key === key ? state.items : []), [state, key])
+  const [state, setState] = useState<{ key: string; items: Selection[]; form: FormState | null }>({ key, items: [], form: null })
+  // A selection or a half-filled form belongs to one set of legal actions; a new set discards it.
+  const fresh = state.key === key
+  const selected = useMemo(() => (fresh ? state.items : []), [state, fresh])
+  const form = fresh ? state.form : null
+  /** The form that was just sent, kept so a rejection can bring it back with its values. */
+  const pending = useRef<FormState | null>(null)
 
   const send = useCallback((a: LegalAction) => {
-    setState({ key, items: [] })
+    if (a.inputs && a.inputs.length > 0) {
+      pending.current = null
+      setState({ key, items: [], form: newForm(a, ix) })
+      return
+    }
+    setState({ key, items: [], form: null })
     dispatch({ type: a.type, params: a.params } satisfies CustomAction)
-  }, [dispatch, key])
+  }, [dispatch, key, ix])
 
-  const pick = useCallback((targetId: string) => {
-    const r = pickTarget(legal, selected, targetId, targetIds)
+  const activeInput = useMemo(
+    () => (form ? (form.action.inputs ?? []).find(i => i.name === form.active) ?? null : null),
+    [form],
+  )
+
+  const setValue = useCallback((name: string, value: Json | undefined) => {
+    setState(s => (s.key === key && s.form ? { ...s, form: { ...s.form, values: { ...s.form.values, [name]: value }, error: null } } : s))
+  }, [key])
+
+  const setActive = useCallback((name: string) => {
+    setState(s => (s.key === key && s.form ? { ...s, form: { ...s.form, active: name } } : s))
+  }, [key])
+
+  const pick = useCallback((target: string) => {
+    if (form) {
+      const input = activeInput
+      if (!input) return
+      const cand = (input.candidates ?? []).find(c => keyOf(c.value, ix) === target)
+      if (!cand) return
+      const cur = Array.isArray(form.values[input.name]) ? (form.values[input.name] as Json[]) : []
+      setValue(input.name, toggleValue(input, cur, cand.value))
+      return
+    }
+    const r = pickTarget(legal, selected, target, ix)
     if (r.dispatch) send(r.dispatch)
-    else setState({ key, items: r.selected })
-  }, [legal, selected, targetIds, send, key])
+    else setState({ key, items: r.selected, form: null })
+  }, [form, activeInput, ix, setValue, legal, selected, send, key])
 
-  const cancel = useCallback(() => setState({ key, items: selected.slice(0, -1) }), [key, selected])
-  const clear = useCallback(() => setState({ key, items: [] }), [key])
+  /** Sends the form. Returns false (and sends nothing) while an input is incomplete. */
+  const confirm = useCallback((): boolean => {
+    if (!form) return false
+    const inputs = form.action.inputs ?? []
+    if (inputs.some(i => inputProblem(i, form.values[i.name]) !== null)) return false
+    const params: Record<string, Json> = { ...form.action.params }
+    for (const i of inputs) params[i.name] = form.values[i.name] as Json
+    pending.current = form
+    setState({ key, items: [], form: null })
+    dispatch({ type: form.action.type, params } satisfies CustomAction)
+    return true
+  }, [form, dispatch, key])
 
+  /** A rejection arrived for the form just sent: bring it back, values intact, with the reason. Returns whether it did. */
+  const reopen = useCallback((message: string): boolean => {
+    const p = pending.current
+    if (!p) return false
+    pending.current = null
+    setState({ key, items: [], form: { ...p, error: message } })
+    return true
+  }, [key])
+  const settle = useCallback(() => { pending.current = null }, [])
+
+  const cancel = useCallback(() => {
+    setState(s => (s.key === key ? (s.form ? { key, items: [], form: null } : { key, items: s.items.slice(0, -1), form: null }) : s))
+  }, [key])
+  const clear = useCallback(() => setState({ key, items: [], form: null }), [key])
+
+  const open = selected.length > 0 || form !== null
   useEffect(() => {
-    if (selected.length === 0) return
+    if (!open) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') clear() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [selected.length, clear])
+  }, [open, clear])
 
   const candidates = useMemo(() => narrowActions(legal, selected), [legal, selected])
-  const selectable = useMemo(() => selectableTargets(candidates, targetIds, selected), [candidates, targetIds, selected])
-  const actionNames = useMemo(() => targetActionNames(candidates, targetIds, selected), [candidates, targetIds, selected])
-  const selectedIds = useMemo(() => new Set(selected.map(s => String(s.value))), [selected])
-  const bar = useMemo(() => buildActionBar(candidates, selected, targetIds), [candidates, selected, targetIds])
+  const normalSelectable = useMemo(() => selectableTargets(candidates, ix, selected), [candidates, ix, selected])
+  const normalNames = useMemo(() => targetActionNames(candidates, ix, selected), [candidates, ix, selected])
+  const normalSelectedIds = useMemo(() => new Set(selected.map(s => s.key)), [selected])
+  const bar = useMemo(() => buildActionBar(candidates, selected, ix), [candidates, selected, ix])
 
-  return { selected, selectedIds, selectable, actionNames, bar, pick, send, cancel, clear }
+  // While a form is open the table offers only the active input's candidates.
+  const table = useMemo(() => {
+    if (!form || !activeInput) return null
+    const chosen = Array.isArray(form.values[activeInput.name]) ? (form.values[activeInput.name] as Json[]) : []
+    const selectable = new Map<string, string>()
+    const names = new Map<string, string[]>()
+    const ids = new Set<string>()
+    const badges = new Map<string, number>()
+    const full = chosen.length >= manyBounds(activeInput).max
+    for (const c of activeInput.candidates ?? []) {
+      const k = keyOf(c.value, ix)
+      if (k === null) continue
+      const at = chosen.findIndex(v => deepEqual(v, c.value))
+      if (at >= 0) { ids.add(k); if (activeInput.kind === 'order') badges.set(k, at + 1) }
+      if (at >= 0 || !full) { selectable.set(k, activeInput.name); names.set(k, [activeInput.label]) }
+    }
+    return { selectable, names, ids, badges }
+  }, [form, activeInput, ix])
+
+  return {
+    selected,
+    selectedIds: table?.ids ?? normalSelectedIds,
+    selectable: table?.selectable ?? (form ? new Map<string, string>() : normalSelectable),
+    actionNames: table?.names ?? (form ? new Map<string, string[]>() : normalNames),
+    badges: table?.badges ?? NO_BADGES,
+    bar, pick, send, cancel, clear,
+    form, setValue, setActive, confirm, reopen, settle,
+  }
 }
