@@ -19,11 +19,21 @@ internal static class StateJson
         foreach (var p in playersInSeatOrder)
             playerVars[p.Id] = model.Vars.Where(v => v.PerPlayer).ToDictionary(v => v.Id, v => v.Initial);
 
+        var list = model.Components;
+        var byId = model.ComponentById;
+        var owned = ComponentLayout.PerPlayer(model.ComponentSets, playersInSeatOrder, model.Components.Count + 1);
+        if (owned.Count > 0)
+        {
+            list = [.. model.Components, .. owned];
+            byId = list.ToDictionary(c => c.Id);
+        }
+
         return new GameState
         {
             Players = [.. playersInSeatOrder],
             PlayerById = playersInSeatOrder.ToDictionary(p => p.Id),
-            Components = model.ComponentById,
+            Components = byId,
+            ComponentList = list,
             Zones = zones,
             Location = [],
             Globals = model.Vars.Where(v => !v.PerPlayer).ToDictionary(v => v.Id, v => v.Initial),
@@ -40,6 +50,11 @@ internal static class StateJson
             if (!z.PerPlayer) yield return z.Id;
             else
                 foreach (var p in players) yield return GameState.ZoneKey(z.Id, p.Id);
+        }
+        foreach (var b in model.Boards)
+        {
+            foreach (var sp in b.Spaces) yield return b.KeyOf(sp);
+            foreach (var l in b.Links.Where(b.IsPlace)) yield return b.KeyOf(l);
         }
     }
 
@@ -97,6 +112,33 @@ internal static class StateJson
                 w.WriteEndObject();
             }
             w.WriteEndObject();
+            w.WriteEndObject();
+
+            w.WriteStartObject("pieces");
+            foreach (var c in s.ComponentList)
+            {
+                if (!s.Pieces.TryGetValue(c.Id, out var info)) continue;
+                w.WriteStartObject(c.Id);
+                if (info.State.Count > 0)
+                {
+                    w.WriteStartObject("state");
+                    foreach (var key in c.StateDefaults.Keys)
+                        if (info.State.TryGetValue(key, out var value))
+                        {
+                            w.WritePropertyName(key);
+                            Normalizer.WriteValue(w, value);
+                        }
+                    w.WriteEndObject();
+                }
+                if (info.Reveal.Count > 0)
+                {
+                    w.WriteStartArray("reveal");
+                    foreach (var p in s.Players.Where(p => info.Reveal.Contains(p.Id))) w.WriteStringValue(p.Id);
+                    w.WriteEndArray();
+                }
+                if (info.Hidden) w.WriteBoolean("hidden", true);
+                w.WriteEndObject();
+            }
             w.WriteEndObject();
 
             w.WriteStartObject("rng");
@@ -173,6 +215,18 @@ internal static class StateJson
                 foreach (var v in model.Vars.Where(v => v.PerPlayer))
                     if (pv.TryGetProperty(v.Id, out var x)) state.PlayerVars[p.Id][v.Id] = ReadValue(x);
             }
+
+            if (root.TryGetProperty("pieces", out var pieces) && pieces.ValueKind == JsonValueKind.Object)
+                foreach (var entry in pieces.EnumerateObject())
+                {
+                    if (!state.Components.ContainsKey(entry.Name)) throw new ArgumentException($"Unknown component '{entry.Name}'.");
+                    var info = state.EditPiece(entry.Name);
+                    if (entry.Value.TryGetProperty("state", out var ps))
+                        foreach (var kv in ps.EnumerateObject()) info.State[kv.Name] = ReadValue(kv.Value);
+                    if (entry.Value.TryGetProperty("reveal", out var rv))
+                        foreach (var id in rv.EnumerateArray()) info.Reveal.Add(id.GetString()!);
+                    info.Hidden = entry.Value.TryGetProperty("hidden", out var hv) && hv.ValueKind == JsonValueKind.True;
+                }
 
             var result = Prop(root, "result");
             if (result.ValueKind == JsonValueKind.Object)

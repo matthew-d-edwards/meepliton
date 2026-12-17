@@ -97,7 +97,12 @@ internal sealed class Interpreter : IRuleEvaluator
                     vars[g.Prop] = CheckStorable(value);
                     return;
                 }
-                throw new RuleException($"Cannot assign to '{g.Prop}': only player variables can be assigned.");
+                if (target is string cid && State.Components.TryGetValue(cid, out var piece) && piece.StateDefaults.ContainsKey(g.Prop))
+                {
+                    State.SetPieceValue(cid, g.Prop, CheckStorable(value));
+                    return;
+                }
+                throw new RuleException($"Cannot assign to '{g.Prop}': only player variables and declared piece state can be assigned.");
             default:
                 throw new RuleException("Only a name or a property can be assigned to.");
         }
@@ -107,7 +112,7 @@ internal sealed class Interpreter : IRuleEvaluator
     {
         if (!Commands.ByName.TryGetValue(d.Fn, out var spec))
             throw new RuleException($"Unknown command '{d.Fn}'.");
-        if (d.Args.Count != spec.Params.Length)
+        if (d.Args.Count < spec.Params.MinArgs() || d.Args.Count > spec.Params.Length)
             throw new RuleException($"{d.Fn}() takes {spec.Params.Length} argument(s), not {d.Args.Count}.");
         var args = new object?[d.Args.Count];
         for (var i = 0; i < args.Length; i++) args[i] = Evaluate(d.Args[i], scope);
@@ -150,6 +155,7 @@ internal sealed class Interpreter : IRuleEvaluator
         }
         if (State.Globals.TryGetValue(name, out var global)) return global;
         if (Model.ZoneById.TryGetValue(name, out var zone) && !zone.PerPlayer) return new ZoneRef(name);
+        if (Model.BoardById.ContainsKey(name)) return new BoardRef(name);
         throw new RuleException($"Unknown name '{name}'.");
     }
 
@@ -171,9 +177,32 @@ internal sealed class Interpreter : IRuleEvaluator
                 throw new RuleException($"Players have no property '{prop}'.");
             }
             if (State.Components.TryGetValue(id, out var component))
-                return component.Props.TryGetValue(prop, out var value) ? value : null;
+            {
+                if (component.Props.TryGetValue(prop, out var value)) return value;
+                return component.StateDefaults.ContainsKey(prop) ? State.PieceValue(id, prop) : null;
+            }
         }
+        if (target is ZoneRef or LinkRef && PlaceProperty(target, prop, out var placeValue)) return placeValue;
         throw new RuleException($"Cannot read '{prop}' of {Values.TypeName(target)}.");
+    }
+
+    /// <summary>Space and link properties: <c>id</c>, <c>label</c>, <c>kind</c>, then the declared props.</summary>
+    private bool PlaceProperty(object target, string prop, out object? value)
+    {
+        value = null;
+        var key = target is ZoneRef z ? z.Key : ((LinkRef)target).Key;
+        if (!Model.PlaceByKey.TryGetValue(key, out var place)) return false;
+        var (id, label, kind, props) = place.Space is { } s
+            ? (s.Id, s.Label, "space", s.Props)
+            : (place.Link!.Id, place.Link.Label, place.Link.Kind, place.Link.Props);
+        value = prop switch
+        {
+            "id" => id,
+            "label" => label,
+            "kind" => kind,
+            _ => props.GetValueOrDefault(prop),
+        };
+        return true;
     }
 
     private static bool Condition(object? v, string where) =>
@@ -258,7 +287,7 @@ internal sealed class Interpreter : IRuleEvaluator
     {
         if (Functions.ByName.TryGetValue(call.Fn, out var spec))
         {
-            if (call.Args.Count != spec.Params.Length)
+            if (call.Args.Count < spec.Params.MinArgs() || call.Args.Count > spec.Params.Length)
                 throw new RuleException($"{call.Fn}() takes {spec.Params.Length} argument(s), not {call.Args.Count}.");
             if (spec.UsesRandom && !AllowRandom)
                 throw new RuleException("random() cannot be used in a condition, choice list or view.");

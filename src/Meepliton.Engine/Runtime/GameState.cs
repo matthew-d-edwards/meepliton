@@ -1,5 +1,21 @@
 namespace Meepliton.Engine;
 
+/// <summary>Per-piece data that differs from the defaults: changeable values and who may see the piece.</summary>
+internal sealed class PieceInfo
+{
+    public Dictionary<string, object?> State { get; init; } = [];
+
+    /// <summary>Players who see the piece wherever it is (<c>reveal</c>).</summary>
+    public List<string> Reveal { get; init; } = [];
+
+    /// <summary>True when the piece is hidden from everyone, even in a public place (<c>hide</c>).</summary>
+    public bool Hidden { get; set; }
+
+    public bool IsDefault => State.Count == 0 && Reveal.Count == 0 && !Hidden;
+
+    public PieceInfo Clone() => new() { State = new Dictionary<string, object?>(State), Reveal = [.. Reveal], Hidden = Hidden };
+}
+
 /// <summary>The mutable working copy of a game's state. Serialization lives in <see cref="StateJson"/>.</summary>
 internal sealed class GameState
 {
@@ -16,6 +32,12 @@ internal sealed class GameState
 
     /// <summary>Every component of this game by id (shared sets plus per-player sets).</summary>
     public required IReadOnlyDictionary<string, ComponentDef> Components { get; init; }
+
+    /// <summary>The same components in id order (the order used whenever state is written).</summary>
+    public required IReadOnlyList<ComponentDef> ComponentList { get; init; }
+
+    /// <summary>Per-piece state and visibility, only for pieces that differ from the defaults.</summary>
+    public Dictionary<string, PieceInfo> Pieces { get; init; } = [];
 
     /// <summary>Where each component currently is (zone key).</summary>
     public required Dictionary<string, string> Location { get; init; }
@@ -72,11 +94,47 @@ internal sealed class GameState
     /// <summary>Moves a component to the top (or bottom) of a zone.</summary>
     public void Move(string component, string toKey, bool toBottom = false)
     {
-        Zones[Location[component]].Remove(component);
+        var fromKey = Location[component];
+        if (fromKey != toKey) ClearVisibility(component);
+        Zones[fromKey].Remove(component);
         var target = Zones[toKey];
         if (toBottom) target.Insert(0, component);
         else target.Add(component);
         Location[component] = toKey;
+    }
+
+    /// <summary>A changeable value of a piece (its declared default until a rule changes it).</summary>
+    public object? PieceValue(string component, string key) =>
+        Pieces.TryGetValue(component, out var info) && info.State.TryGetValue(key, out var v) ? v : Components[component].StateDefaults.GetValueOrDefault(key);
+
+    /// <summary>Sets a changeable value, dropping the entry again when it equals the default so state stays canonical.</summary>
+    public void SetPieceValue(string component, string key, object? value)
+    {
+        var isDefault = Values.Equal(Components[component].StateDefaults.GetValueOrDefault(key), value);
+        if (isDefault)
+        {
+            if (!Pieces.TryGetValue(component, out var existing)) return;
+            existing.State.Remove(key);
+            if (existing.IsDefault) Pieces.Remove(component);
+            return;
+        }
+        if (!Pieces.TryGetValue(component, out var info)) Pieces[component] = info = new PieceInfo();
+        info.State[key] = value;
+    }
+
+    public PieceInfo EditPiece(string component)
+    {
+        if (!Pieces.TryGetValue(component, out var info)) Pieces[component] = info = new PieceInfo();
+        return info;
+    }
+
+    /// <summary>Forgets <c>reveal</c> and <c>hide</c> (a piece that changes place starts fresh).</summary>
+    public void ClearVisibility(string component)
+    {
+        if (!Pieces.TryGetValue(component, out var info)) return;
+        info.Reveal.Clear();
+        info.Hidden = false;
+        if (info.IsDefault) Pieces.Remove(component);
     }
 
     public void AddLog(string line)
@@ -90,6 +148,8 @@ internal sealed class GameState
         Players = Players,
         PlayerById = PlayerById,
         Components = Components,
+        ComponentList = ComponentList,
+        Pieces = Pieces.ToDictionary(kv => kv.Key, kv => kv.Value.Clone()),
         Phase = Phase,
         Current = Current,
         Zones = Zones.ToDictionary(kv => kv.Key, kv => new List<string>(kv.Value)),

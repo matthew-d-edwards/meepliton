@@ -1,7 +1,7 @@
 namespace Meepliton.Engine;
 
 /// <summary>The built-in expression functions: catalog entries and their implementations in one place.</summary>
-internal static class Functions
+internal static partial class Functions
 {
     public static readonly IReadOnlyDictionary<string, FunctionSpec> ByName;
 
@@ -10,6 +10,7 @@ internal static class Functions
 
     private static ParamSpec E(string name) => new(name);
     private static ParamSpec L(string name) => new(name, true);
+    private static ParamSpec O(string name) => new(name, false, true);
 
     static Functions()
     {
@@ -74,6 +75,46 @@ internal static class Functions
                     return result;
                 }),
 
+            new("drop", lists, "The list without its first n items.", [E("list"), E("n")],
+                (it, a, _) => it.AsList(a[0]).Skip((int)Math.Clamp(Num(a[1], "drop"), 0, int.MaxValue)).ToList()),
+            new("without", lists, "The list with the first matching value removed.", [E("list"), E("value")],
+                (it, a, _) =>
+                {
+                    var l = new List<object?>(it.AsList(a[0]));
+                    it.Charge(l.Count);
+                    var i = l.FindIndex(x => Values.Equal(x, a[1]));
+                    if (i >= 0) l.RemoveAt(i);
+                    return l;
+                }),
+            new("setAt", lists, "The list with the item at a 0-based position replaced; an error when out of range.",
+                [E("list"), E("index"), E("value")],
+                (it, a, _) =>
+                {
+                    var l = new List<object?>(it.AsList(a[0]));
+                    var i = Num(a[1], "setAt");
+                    if (i < 0 || i >= l.Count) throw new RuleException($"setAt(): position {i} is outside a list of {l.Count}.");
+                    l[(int)i] = a[2];
+                    return l;
+                }),
+            new("repeat", lists, "A list holding the value n times (at most 1000).", [E("value"), E("n")],
+                (it, a, _) =>
+                {
+                    var n = Num(a[1], "repeat");
+                    if (n < 0 || n > 1000) throw new RuleException("repeat() can make between 0 and 1000 copies.");
+                    it.Charge((int)n);
+                    return Enumerable.Repeat(a[0], (int)n).ToList();
+                }),
+            new("sumOf", lists, "The total of a list of numbers.", [E("list")],
+                (it, a, _) => Numbers(it, a[0], "sumOf").Aggregate(0L, (acc, x) =>
+                {
+                    try { return checked(acc + x); }
+                    catch (OverflowException) { throw new RuleException("Number overflow."); }
+                })),
+            new("minOf", lists, "The smallest number in a list, or nothing when empty.", [E("list")],
+                (it, a, _) => Numbers(it, a[0], "minOf") is { Count: > 0 } n ? n.Min() : null),
+            new("maxOf", lists, "The largest number in a list, or nothing when empty.", [E("list")],
+                (it, a, _) => Numbers(it, a[0], "maxOf") is { Count: > 0 } n ? n.Max() : null),
+
             // ---- queries ----
             new("filter", queries, "The items for which the test is true.", [E("list"), L("where")],
                 (it, a, s) => Loop(it, a, s).Where(x => Test(it.CallLambda(Lambda(a[1]), s, x), "filter")).ToList()),
@@ -121,6 +162,9 @@ internal static class Functions
                 (it, a, _) => Neighbour(it, a[0], +1)),
             new("prev", players, "The previous player in seat order, wrapping around.", [E("player")],
                 (it, a, _) => Neighbour(it, a[0], -1)),
+            new("seatColor", players, "A palette colour for the player's seat: red, blue, green, gold, dark, plain (then repeating).",
+                [E("player")],
+                (it, a, _) => SeatColors[Player(it, a[0], "seatColor").Seat % SeatColors.Length]),
             new("opponents", players, "The players not on the given player's team (everyone else when there are no teams).", [E("player")],
                 (it, a, _) => Others(it, a[0], sameTeam: false)),
             new("teammates", players, "The other players on the given player's team (none when there are no teams).", [E("player")],
@@ -149,8 +193,18 @@ internal static class Functions
                 }, UsesRandom: true),
         ];
 
+        all.InsertRange(all.FindIndex(f => f.Name == "next"), BoardFunctions());
         All = all;
         ByName = all.ToDictionary(f => f.Name);
+    }
+
+    internal static readonly string[] SeatColors = ["red", "blue", "green", "gold", "dark", "plain"];
+
+    private static List<long> Numbers(Interpreter it, object? list, string fn)
+    {
+        var l = it.AsList(list);
+        it.Charge(l.Count);
+        return l.Select(x => Num(x, fn)).ToList();
     }
 
     private static long Num(object? v, string fn) =>

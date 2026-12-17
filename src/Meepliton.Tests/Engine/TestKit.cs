@@ -59,6 +59,44 @@ internal static class TestKit
     }
 
     /// <summary>Runs <c>r = expr;</c> in setup and returns the resulting value of <c>r</c>.</summary>
+    /// <summary>Compiles a definition, failing the test with the diagnostics when it is invalid.</summary>
+    public static CompiledGame Compile(string json) => Compile(Validate(json));
+
+    public static CompiledGame Compile(JsonNode definition) => Compile(Validate(definition));
+
+    private static CompiledGame Compile(ValidationResult result)
+    {
+        Assert.True(result.IsValid, string.Join("; ", result.Diagnostics.Select(d => $"{d.Path}: {d.Message}")));
+        return result.Game!;
+    }
+
+    public static JsonDocument Start(CompiledGame game, int players = 2, ulong seed = 1) =>
+        GameEngine.CreateInitialState(game, Players(players), seed);
+
+    /// <summary>The minimal definition with extra top-level sections merged in, for example <c>"boards": [ ... ]</c>.</summary>
+    public static JsonObject WithSections(string sectionsJson)
+    {
+        var d = MinimalDefinition();
+        foreach (var (k, v) in JsonNode.Parse("{" + sectionsJson + "}")!.AsObject().ToList())
+        {
+            d.Remove(k);
+            d[k] = v?.DeepClone();
+        }
+        return d;
+    }
+
+    /// <summary>Evaluates <c>r = expr;</c> in setup of the minimal definition extended with the given sections.</summary>
+    public static JsonElement EvaluateWith(string sectionsJson, string expr, int players = 2)
+    {
+        var d = WithSections(sectionsJson);
+        d["setup"] = $"r = {expr};";
+        using var state = Start(Compile(d), players);
+        return state.RootElement.GetProperty("vars").GetProperty("g").GetProperty("r").Clone();
+    }
+
+    public static string? Diagnose(JsonNode definition, string severity = "error") =>
+        Validate(definition).Diagnostics.Where(d => d.Severity == severity).Select(d => $"{d.Path}: {d.Message}").FirstOrDefault();
+
     public static JsonElement Evaluate(string expr)
     {
         var result = Validate(WithSetup($"r = {expr};"));

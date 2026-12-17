@@ -1,14 +1,33 @@
+using System.Text.RegularExpressions;
+
 namespace Meepliton.Engine;
 
-/// <summary>Evaluates the <c>view.card</c> expressions for one viewer, caching per component.</summary>
-internal sealed class CardAppearance
+/// <summary>How one piece is drawn for one viewer (format reference, 12.3).</summary>
+/// <param name="Image">An asset id, or null for no image.</param>
+/// <param name="Aspect">Width divided by height, times 100.</param>
+/// <param name="Rotation">Quarter turns clockwise, 0-3.</param>
+internal sealed record Look(string Label, string Color, string? Image, string Outline, int Aspect, int Rotation);
+
+/// <summary>Evaluates the <c>view.card</c> and <c>view.link</c> expressions for one viewer, caching per component.</summary>
+internal sealed partial class CardAppearance
 {
-    private static readonly HashSet<string> Colors = ["red", "dark", "blue", "green", "gold", "plain"];
+    private static readonly HashSet<string> Palette = ["red", "dark", "blue", "green", "gold", "plain", "gray"];
+
+    private static readonly Dictionary<string, (string Outline, int Aspect)> Shapes = new()
+    {
+        ["card"] = ("rect", 70),
+        ["disc"] = ("round", 100),
+        ["tile"] = ("rect", 200),
+        ["square"] = ("rect", 100),
+    };
+
+    [GeneratedRegex("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")]
+    private static partial Regex HexColor();
 
     private readonly GameModel _model;
     private readonly GameState _state;
     private readonly IRuleEvaluator _evaluator;
-    private readonly Dictionary<string, (string Label, string Color)> _cache = [];
+    private readonly Dictionary<string, Look> _cache = [];
 
     public CardAppearance(GameModel model, GameState state, Budget budget, string? viewer)
     {
@@ -17,24 +36,42 @@ internal sealed class CardAppearance
         _evaluator = RuleEvaluators.Create(model, state, budget, viewer, allowRandom: false);
     }
 
-    public (string Label, string Color) Of(string componentId)
+    public Look Of(string componentId)
     {
         if (_cache.TryGetValue(componentId, out var known)) return known;
-        var label = Evaluate(_model.View.CardLabel, componentId) ?? DefaultLabel(componentId);
-        var color = Evaluate(_model.View.CardColor, componentId);
-        var result = (label, color is not null && Colors.Contains(color) ? color : "plain");
-        _cache[componentId] = result;
-        return result;
+        var view = _model.View;
+        var shape = Evaluate(view.CardShape, "card", componentId) is string s && Shapes.TryGetValue(s, out var preset) ? preset : Shapes["card"];
+        var outlineValue = Evaluate(view.CardOutline, "card", componentId);
+        var outline = outlineValue is "round" or "rect" ? (string)outlineValue : shape.Outline;
+        var aspect = Evaluate(view.CardAspect, "card", componentId) is long a && a is >= 10 and <= 1000 ? (int)a : shape.Aspect;
+        var rotation = Evaluate(view.CardRotation, "card", componentId) is long r ? (int)Interpreter.EuclideanModulo(r, 4) : 0;
+        var image = Evaluate(view.CardImage, "card", componentId) is string name && _model.AssetIdByName.TryGetValue(name, out var assetId) ? assetId : null;
+        var look = new Look(
+            Evaluate(view.CardLabel, "card", componentId) is { } label ? Values.Str(label) : DefaultLabel(componentId),
+            ColorOf(Evaluate(view.CardColor, "card", componentId)) ?? "plain",
+            image, outline, aspect, rotation);
+        return _cache[componentId] = look;
     }
 
-    private string? Evaluate(CompiledExpr? expr, string componentId)
+    /// <summary>The drawn colour and label of a link, from <c>view.link</c> (the link's own label when none is given).</summary>
+    public (string? Label, string? Color) OfLink(BoardDef board, LinkDef link)
+    {
+        var value = new LinkRef(board.Id, link.Id);
+        var label = Evaluate(_model.View.LinkLabel, "link", value);
+        return (label is null ? link.Label : Values.Str(label), ColorOf(Evaluate(_model.View.LinkColor, "link", value)));
+    }
+
+    private static string? ColorOf(object? v) =>
+        v is string s && (Palette.Contains(s) || HexColor().IsMatch(s)) ? s : null;
+
+    private object? Evaluate(CompiledExpr? expr, string name, object value)
     {
         if (expr is null) return null;
         try
         {
             var scope = new Scope(null);
-            scope.Declare("card", componentId);
-            return _evaluator.Evaluate(expr.Node, scope) is { } v ? Values.Str(v) : null;
+            scope.Declare(name, value);
+            return _evaluator.Evaluate(expr.Node, scope);
         }
         catch (RuleException)
         {
@@ -44,7 +81,7 @@ internal sealed class CardAppearance
 
     private string DefaultLabel(string componentId)
     {
-        var props = _state.Components[componentId].Props.Select(p => Values.Str(p.Value)).ToList();
+        var props = _state.Components[componentId].Props.Where(p => p.Key != "owner").Select(p => Values.Str(p.Value)).ToList();
         return props.Count == 0 ? componentId : string.Join(" ", props);
     }
 }

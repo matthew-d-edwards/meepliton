@@ -51,6 +51,7 @@ internal sealed class Binder
             if (_model.Zones[i].PerPlayer && PlayerProps.Contains(_model.Zones[i].Id))
                 _bag.Error($"zones[{i}].id", $"'{_model.Zones[i].Id}' is a built-in player property and cannot name a player zone.");
         }
+        for (var i = 0; i < _model.Boards.Count; i++) Claim(_model.Boards[i].Id, "board", $"boards[{i}].id");
         for (var i = 0; i < _model.Vars.Count; i++)
         {
             Claim(_model.Vars[i].Id, _model.Vars[i].PerPlayer ? "player variable" : "global variable", $"vars[{i}].id");
@@ -81,7 +82,9 @@ internal sealed class Binder
             var zone = set.Zone;
             if (!_model.ZoneById.TryGetValue(zone, out var z))
                 _bag.Error($"components[{i}].zone", $"Unknown zone '{zone}'.");
-            else if (z.PerPlayer)
+            else if (set.PerPlayer && !z.PerPlayer)
+                _bag.Error($"components[{i}].zone", $"Per-player pieces must start in a player zone, but '{zone}' is a shared zone.");
+            else if (!set.PerPlayer && z.PerPlayer)
                 _bag.Error($"components[{i}].zone", $"Components must start in a shared zone, but '{zone}' is a player zone.");
         }
         if (_model.Components.Count == 0)
@@ -171,13 +174,13 @@ internal sealed class Binder
             CheckScript(action.Effect, effectCtx);
         }
 
-        foreach (var e in new[] { _model.View.CardLabel, _model.View.CardColor})
-        {
-            if (e is null) continue;
-            var ctx = new RuleContext { Slot = e.Slot, AllowRandom = false };
-            ctx.Scopes[0]["card"] = LocalKind.Parameter;
-            CheckExpr(e.Node, ctx);
-        }
+        foreach (var (names, exprs) in new[] { ("card", _model.View.CardExprs), ("link", _model.View.LinkExprs) })
+            foreach (var e in exprs)
+            {
+                var ctx = new RuleContext { Slot = e.Slot, AllowRandom = false };
+                ctx.Scopes[0][names] = LocalKind.Parameter;
+                CheckExpr(e.Node, ctx);
+            }
         if (_model.View.Status is { } status)
             CheckExpr(status.Node, new RuleContext { Slot = status.Slot, AllowRandom = false });
     }
@@ -257,8 +260,10 @@ internal sealed class Binder
                 break;
             case GetExpr g:
                 CheckExpr(g.Target, ctx);
-                if (!_model.PlayerVarById.ContainsKey(g.Prop))
-                    _bag.Error(ctx.Slot, g, $"'{g.Prop}' is not a player variable, so it cannot be assigned.");
+                if (!_model.PlayerVarById.ContainsKey(g.Prop) && !_model.ComponentSets.Any(set => set.State.Any(st => st.Key == g.Prop)))
+                    _bag.Error(ctx.Slot, g, _model.ComponentSets.Any(set => set.Props.Any(p => p.Key == g.Prop) || set.Product.Any(p => p.Key == g.Prop) || (set.PerPlayer && g.Prop == "owner"))
+                        ? $"'{g.Prop}' is a fixed property of a piece and cannot be assigned; declare it under the set's \"state\" to make it changeable."
+                        : $"'{g.Prop}' is not a player variable or piece state, so it cannot be assigned.");
                 break;
         }
     }
@@ -272,8 +277,8 @@ internal sealed class Binder
                 : $"Unknown command '{d.Fn}'.");
             return;
         }
-        if (d.Args.Count != spec.Params.Length)
-            _bag.Error(ctx.Slot, d, $"{d.Fn}() takes {spec.Params.Length} argument(s) ({string.Join(", ", spec.Params.Select(p => p.Name))}) but {d.Args.Count} were given.");
+        if (d.Args.Count < spec.Params.MinArgs() || d.Args.Count > spec.Params.Length)
+            _bag.Error(ctx.Slot, d, $"{d.Fn}() takes {Arity(spec.Params)} argument(s) ({string.Join(", ", spec.Params.Select(p => p.Name))}) but {d.Args.Count} were given.");
         foreach (var arg in d.Args)
         {
             if (arg is LambdaExpr) _bag.Error(ctx.Slot, arg, "Commands do not take lambdas (x => ...).");
@@ -322,7 +327,7 @@ internal sealed class Binder
     private void CheckRef(RefExpr r, RuleContext ctx)
     {
         var name = r.Name;
-        if (ctx.TryGet(name, out _) || BuiltinValues.Contains(name) || _model.GlobalVarById.ContainsKey(name)) return;
+        if (ctx.TryGet(name, out _) || BuiltinValues.Contains(name) || _model.GlobalVarById.ContainsKey(name) || _model.BoardById.ContainsKey(name)) return;
         if (_model.ZoneById.TryGetValue(name, out var zone))
         {
             if (zone.PerPlayer)
@@ -343,9 +348,9 @@ internal sealed class Binder
         {
             if (spec.UsesRandom && !ctx.AllowRandom)
                 _bag.Error(ctx.Slot, c, "random() cannot be used in a requirement, choice list, view or function, because those must give the same answer every time.");
-            if (c.Args.Count != spec.Params.Length)
+            if (c.Args.Count < spec.Params.MinArgs() || c.Args.Count > spec.Params.Length)
             {
-                _bag.Error(ctx.Slot, c, $"{c.Fn}() takes {spec.Params.Length} argument(s) ({string.Join(", ", spec.Params.Select(p => p.Name))}) but {c.Args.Count} were given.");
+                _bag.Error(ctx.Slot, c, $"{c.Fn}() takes {Arity(spec.Params)} argument(s) ({string.Join(", ", spec.Params.Select(p => p.Name))}) but {c.Args.Count} were given.");
                 foreach (var a in c.Args.Where(a => a is not LambdaExpr)) CheckExpr(a, ctx);
                 return;
             }
@@ -386,6 +391,8 @@ internal sealed class Binder
             : $"Unknown function '{c.Fn}'.");
         foreach (var a in c.Args.Where(a => a is not LambdaExpr)) CheckExpr(a, ctx);
     }
+
+    private static string Arity(ParamSpec[] ps) => ps.MinArgs() == ps.Length ? ps.Length.ToString() : $"{ps.MinArgs()}-{ps.Length}";
 
     private void CheckLambda(LambdaExpr lambda, RuleContext ctx)
     {

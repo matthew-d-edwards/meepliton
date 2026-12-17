@@ -22,6 +22,20 @@ internal static class Normalizer
             w.WriteString("teams", m.Meta.SeatParityTeams ? "seatParity" : "none");
             w.WriteEndObject();
 
+            if (m.Assets.Count > 0)
+            {
+                w.WriteStartArray("assets");
+                foreach (var a in m.Assets)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("name", a.Name);
+                    w.WriteString("id", a.Id);
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
+            }
+            WriteStyle(w, m.Style);
+
             w.WriteStartArray("components");
             foreach (var c in m.ComponentSets)
             {
@@ -49,7 +63,18 @@ internal static class Normalizer
                     }
                     w.WriteEndObject();
                 }
+                if (c.State.Count > 0)
+                {
+                    w.WriteStartObject("state");
+                    foreach (var (key, value) in c.State)
+                    {
+                        w.WritePropertyName(key);
+                        WriteValue(w, value);
+                    }
+                    w.WriteEndObject();
+                }
                 w.WriteNumber("count", c.Count);
+                if (c.PerPlayer) w.WriteBoolean("perPlayer", true);
                 w.WriteEndObject();
             }
             w.WriteEndArray();
@@ -65,6 +90,10 @@ internal static class Normalizer
                 w.WriteString("layout", z.Layout);
                 w.WriteEndObject();
             }
+            w.WriteEndArray();
+
+            w.WriteStartArray("boards");
+            foreach (var b in m.Boards) WriteBoard(w, b);
             w.WriteEndArray();
 
             w.WriteStartArray("vars");
@@ -155,19 +184,127 @@ internal static class Normalizer
             w.WriteEndArray();
 
             w.WriteStartObject("view");
-            if (m.View.CardLabel is not null || m.View.CardColor is not null)
-            {
-                w.WriteStartObject("card");
-                if (m.View.CardLabel is not null) { w.WritePropertyName("label"); AstWriter.WriteExpr(w, m.View.CardLabel.Node); }
-                if (m.View.CardColor is not null) { w.WritePropertyName("color"); AstWriter.WriteExpr(w, m.View.CardColor.Node); }
-                w.WriteEndObject();
-            }
+            WriteLooks(w, "card", [("label", m.View.CardLabel), ("color", m.View.CardColor), ("image", m.View.CardImage),
+                ("outline", m.View.CardOutline), ("aspect", m.View.CardAspect), ("rotation", m.View.CardRotation), ("shape", m.View.CardShape)]);
+            WriteLooks(w, "link", [("color", m.View.LinkColor), ("label", m.View.LinkLabel)]);
             if (m.View.Status is not null) { w.WritePropertyName("status"); AstWriter.WriteExpr(w, m.View.Status.Node); }
             w.WriteEndObject();
 
             w.WriteEndObject();
         }
         return buffer.WrittenSpan.ToArray();
+    }
+
+    private static void WriteLooks(Utf8JsonWriter w, string group, (string Key, CompiledExpr? Expr)[] looks)
+    {
+        if (looks.All(l => l.Expr is null)) return;
+        w.WriteStartObject(group);
+        foreach (var (key, expr) in looks)
+        {
+            if (expr is null) continue;
+            w.WritePropertyName(key);
+            AstWriter.WriteExpr(w, expr.Node);
+        }
+        w.WriteEndObject();
+    }
+
+    private static void WriteStyle(Utf8JsonWriter w, StyleDef style)
+    {
+        if (style.Theme.Count == 0 && style.BackgroundImage is null && style.CardBackImage is null && style.Boards.Count == 0) return;
+        w.WriteStartObject("style");
+        if (style.Theme.Count > 0)
+        {
+            w.WriteStartObject("theme");
+            foreach (var (key, value) in style.Theme) w.WriteString(key, value);
+            w.WriteEndObject();
+        }
+        if (style.BackgroundImage is not null) w.WriteString("backgroundImage", style.BackgroundImage);
+        if (style.CardBackImage is not null) w.WriteString("cardBackImage", style.CardBackImage);
+        if (style.Boards.Count > 0)
+        {
+            w.WriteStartObject("boards");
+            foreach (var (board, bs) in style.Boards)
+            {
+                w.WriteStartObject(board);
+                if (bs.Image is not null) w.WriteString("image", bs.Image);
+                w.WriteBoolean("showGrid", bs.ShowGrid);
+                w.WriteEndObject();
+            }
+            w.WriteEndObject();
+        }
+        w.WriteEndObject();
+    }
+
+    private static void WriteProps(Utf8JsonWriter w, IReadOnlyDictionary<string, object?> props)
+    {
+        if (props.Count == 0) return;
+        w.WriteStartObject("props");
+        foreach (var (key, value) in props)
+        {
+            w.WritePropertyName(key);
+            WriteValue(w, value);
+        }
+        w.WriteEndObject();
+    }
+
+    /// <summary>Boards keep the generator and the hand-written spaces and links, never the expansion.</summary>
+    private static void WriteBoard(Utf8JsonWriter w, BoardDef b)
+    {
+        w.WriteStartObject();
+        w.WriteString("id", b.Id);
+        w.WriteString("label", b.Label);
+        w.WriteNumber("aspect", b.Aspect);
+        w.WriteBoolean("drawLinks", b.DrawLinks);
+        w.WriteBoolean("linkPlaces", b.LinkPlaces);
+        if (b.Generator is { } g)
+        {
+            w.WriteStartObject("generate");
+            w.WriteString("kind", g.Kind);
+            if (g.Kind == "track")
+            {
+                w.WriteNumber("count", g.Count);
+                w.WriteBoolean("loop", g.Loop);
+                w.WriteNumber("perRow", g.PerRow);
+            }
+            else
+            {
+                w.WriteNumber("rows", g.Rows);
+                w.WriteNumber("cols", g.Cols);
+                if (g.Kind == "grid") w.WriteBoolean("diagonals", g.Diagonals);
+            }
+            w.WriteEndObject();
+        }
+        w.WriteStartArray("spaces");
+        foreach (var s in b.HandSpaces)
+        {
+            w.WriteStartObject();
+            w.WriteString("id", s.Id);
+            w.WriteString("label", s.Label);
+            w.WriteNumber("x", s.X);
+            w.WriteNumber("y", s.Y);
+            w.WriteNumber("w", s.W);
+            w.WriteNumber("h", s.H);
+            w.WriteString("outline", s.Outline);
+            WriteProps(w, s.Props);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteStartArray("links");
+        foreach (var l in b.HandLinks)
+        {
+            w.WriteStartObject();
+            w.WriteString("id", l.Id);
+            w.WriteString("from", l.From);
+            w.WriteString("to", l.To);
+            w.WriteString("kind", l.Kind);
+            if (l.Label is not null) w.WriteString("label", l.Label);
+            w.WriteBoolean("oneWay", l.OneWay);
+            w.WriteBoolean("place", l.Place);
+            WriteProps(w, l.Props);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteEndObject();
     }
 
     public static void WriteValue(Utf8JsonWriter w, object? v)

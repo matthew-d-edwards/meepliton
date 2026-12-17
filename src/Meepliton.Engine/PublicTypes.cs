@@ -93,6 +93,12 @@ public sealed record EngineLimits
     /// <summary>Legal actions enumerated per player.</summary>
     public int MaxLegalActions { get; init; } = 500;
 
+    /// <summary>Spaces on one board.</summary>
+    public int MaxSpacesPerBoard { get; init; } = 400;
+
+    /// <summary>Links on one board.</summary>
+    public int MaxLinksPerBoard { get; init; } = 800;
+
     public static EngineLimits Default { get; } = new();
 }
 

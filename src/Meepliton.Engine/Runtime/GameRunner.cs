@@ -28,9 +28,11 @@ internal static class GameRunner
 
         var ordered = players.OrderBy(p => p.Seat).ToList();
         var state = StateJson.Blank(model, ordered, seed);
-        if (ordered.Any(p => model.ComponentById.ContainsKey(p.Id)))
+        if (ordered.Any(p => state.Components.ContainsKey(p.Id)))
             throw new ArgumentException("A player id may not look like a component id (c1, c2, ...).", nameof(players));
-        foreach (var c in model.Components)
+        if (state.ComponentList.Count > limits.MaxComponents)
+            throw new ArgumentException($"{model.Meta.Name} would have {state.ComponentList.Count} pieces with {players.Count} players; the limit is {limits.MaxComponents}.", nameof(players));
+        foreach (var c in state.ComponentList)
         {
             state.Zones[c.StartZone].Add(c.Id);
             state.Location[c.Id] = c.StartZone;
@@ -123,7 +125,7 @@ internal static class GameRunner
 
     /// <summary>A submitted value matches a candidate directly, or by key when the candidate is a zone.</summary>
     private static bool Matches(object? candidate, object? supplied) =>
-        Values.Equal(candidate, supplied) || (candidate is ZoneRef z && supplied is string s && s == z.Key);
+        Values.Equal(candidate, supplied) || supplied is string s && Values.Wire(candidate) is string key && candidate is ZoneRef or LinkRef && s == key;
 
     // ---- legal actions ----
 
@@ -209,6 +211,10 @@ internal static class GameRunner
     {
         switch (value)
         {
+            case ZoneRef z when model.PlaceByKey.TryGetValue(z.Key, out var place) && place.Space is { } space:
+                return space.Label;
+            case LinkRef l when model.BoardById.TryGetValue(l.Board, out var board) && board.LinkById.TryGetValue(l.Id, out var link):
+                return board.SpaceById[link.From].Label + " – " + board.SpaceById[link.To].Label;
             case ZoneRef z:
                 var bar = z.Key.IndexOf('|');
                 var zoneId = bar < 0 ? z.Key : z.Key[..bar];
