@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import type { PlayerInfo } from '@meepliton/contracts'
 import { AvatarStrip } from '@meepliton/ui'
+import type { DefinitionSummary } from '../../engine/types'
+import { ApiError, designerApi } from '../designer/api'
 import { useAuth } from '../auth/AuthContext'
 import './lobby.css'
 
@@ -66,6 +68,11 @@ export default function LobbyPage() {
 
   const [creatingGameId, setCreatingGameId] = useState<string | null>(null)
 
+  // Custom (designer-made) games
+  const [customGames, setCustomGames] = useState<DefinitionSummary[] | null>(null)
+  const [customBusyId, setCustomBusyId] = useState<string | null>(null)
+  const [customError, setCustomError] = useState<{ id: string; message: string } | null>(null)
+
   // Host's pre-game setup choices, keyed by gameId then option key.
   const [setupChoices, setSetupChoices] = useState<Record<string, Record<string, string>>>({})
 
@@ -81,6 +88,24 @@ export default function LobbyPage() {
       .catch(() => setData({ rooms: [], games: [] }))
       .finally(() => setLoadingLobby(false))
   }, [])
+
+  useEffect(() => {
+    designerApi.list().then(setCustomGames).catch(() => setCustomGames([]))
+  }, [])
+
+  async function createCustomRoom(d: DefinitionSummary) {
+    if (customBusyId !== null) return
+    setCustomBusyId(d.id)
+    setCustomError(null)
+    try {
+      const room = await designerApi.play(d.id)
+      navigate(`/room/${room.roomId}`)
+    } catch (e) {
+      setCustomError({ id: d.id, message: e instanceof ApiError ? e.message : 'Could not create a room.' })
+    } finally {
+      setCustomBusyId(null)
+    }
+  }
 
   async function createRoom(game: GameInfo) {
     if (creatingGameId !== null) return
@@ -146,7 +171,10 @@ export default function LobbyPage() {
   }
 
   const rooms = data?.rooms ?? []
-  const games = data?.games ?? []
+  const games = (data?.games ?? []).filter(g => g.gameId !== 'custom')
+  const customList = (customGames ?? []).filter(d => d.isExample || d.isMine)
+    .filter(d => d.isValid || d.isMine)
+    .sort((a, b) => Number(b.isExample) - Number(a.isExample))
 
   return (
     <div className="lobby-page">
@@ -174,6 +202,10 @@ export default function LobbyPage() {
             Admin portal
           </Link>
         )}
+
+        <div className="lobby-design-row">
+          <Link to="/designer" className="btn btn-secondary btn-sm">Design a game</Link>
+        </div>
 
         {/* Join a room */}
         <section aria-label="Join a room">
@@ -324,6 +356,46 @@ export default function LobbyPage() {
                     >
                       {creatingGameId === game.gameId ? 'Creating\u2026' : 'Create room'}
                     </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {/* Custom games */}
+        <section aria-label="Custom games">
+          <h2 className="lobby-section-title">Custom games</h2>
+          {customGames === null ? (
+            <p className="lobby-empty-text">Loading{'\u2026'}</p>
+          ) : customList.length === 0 ? (
+            <div className="lobby-empty">
+              <p className="lobby-empty-text">No custom games yet. <Link to="/designer">Design one.</Link></p>
+            </div>
+          ) : (
+            <ul className="game-catalogue" data-stagger>
+              {customList.map(d => (
+                <li key={d.id} className="game-card">
+                  <div className="game-card-body">
+                    <div className="game-card-name">
+                      {d.name}
+                      {d.isExample && <span className="lobby-pill">Example</span>}
+                    </div>
+                    <p className="game-card-desc lobby-readable">{d.description}</p>
+                    <div className="game-card-meta lobby-readable">{d.minPlayers}{'\u2013'}{d.maxPlayers} players</div>
+                    {customError?.id === d.id && <p className="lobby-join-error" role="alert">Error: {customError.message}</p>}
+                  </div>
+                  <div className="game-card-footer">
+                    {d.isValid ? (
+                      <button className="btn btn-primary btn-full" onClick={() => createCustomRoom(d)} disabled={customBusyId !== null}>
+                        {customBusyId === d.id ? 'Creating\u2026' : 'Create room'}
+                      </button>
+                    ) : (
+                      <>
+                        <span className="lobby-readable">Needs fixes</span>{' '}
+                        <Link to={`/designer/${d.id}`} className="btn btn-secondary btn-sm">Edit</Link>
+                      </>
+                    )}
                   </div>
                 </li>
               ))}

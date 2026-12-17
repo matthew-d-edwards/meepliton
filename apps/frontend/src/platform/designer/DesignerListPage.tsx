@@ -1,0 +1,194 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import type { DefinitionSummary } from '../../engine/types'
+import { ApiError, designerApi } from './api'
+import { Dialog } from './ui'
+import './designer.css'
+
+function formatDate(iso: string): string {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+}
+
+export default function DesignerListPage() {
+  const navigate = useNavigate()
+  const [items, setItems] = useState<DefinitionSummary[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [newOpen, setNewOpen] = useState(false)
+  const [toDelete, setToDelete] = useState<DefinitionSummary | null>(null)
+  const [message, setMessage] = useState('')
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+
+  const load = useCallback(() => {
+    setError(null)
+    setItems(null)
+    designerApi.list().then(setItems).catch(e => setError(e instanceof Error ? e.message : 'Could not load games.'))
+  }, [])
+  useEffect(load, [load])
+
+  const mine = (items ?? []).filter(i => !i.isExample)
+  const examples = (items ?? []).filter(i => i.isExample)
+
+  async function play(d: DefinitionSummary): Promise<void> {
+    setBusyId(d.id)
+    setActionError(null)
+    try {
+      const r = await designerApi.play(d.id)
+      navigate(`/room/${r.roomId}`)
+    } catch (e) {
+      setActionError(e instanceof ApiError ? `${d.name}: ${e.message}` : 'Could not start a room.')
+    } finally { setBusyId(null) }
+  }
+
+  async function copy(d: DefinitionSummary): Promise<void> {
+    setBusyId(d.id)
+    try {
+      const r = await designerApi.create({ templateId: d.id })
+      navigate(`/designer/${r.id}`)
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : 'Could not make a copy.')
+    } finally { setBusyId(null) }
+  }
+
+  async function confirmDelete(): Promise<void> {
+    const d = toDelete
+    if (!d) return
+    try {
+      await designerApi.remove(d.id)
+      setItems(list => (list ?? []).filter(x => x.id !== d.id))
+      setToDelete(null)
+      setMessage(`Deleted ${d.name}`)
+      requestAnimationFrame(() => headingRef.current?.focus())
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : 'Could not delete this game.')
+      setToDelete(null)
+    }
+  }
+
+  function card(d: DefinitionSummary) {
+    return (
+      <li key={d.id} className="dz-def-card">
+        <div className="dz-def-body">
+          <h3 className="dz-def-name">{d.name || 'Untitled game'}</h3>
+          <p className="dz-def-desc">{d.description || 'No description yet.'}</p>
+          <p className="dz-def-meta">
+            {d.minPlayers}{'\u2013'}{d.maxPlayers} players
+            {' \u00b7 '}
+            <span className={d.isValid ? 'dz-valid' : 'dz-invalid'}>{d.isValid ? '\u2714 Valid' : '\u2716 Has errors'}</span>
+            {d.updatedAt && <> {' \u00b7 '} <span className="dz-date">{formatDate(d.updatedAt)}</span></>}
+          </p>
+        </div>
+        <div className="dz-def-actions">
+          <Link to={`/designer/${d.id}`} className="btn btn-secondary btn-sm dz-tap">{d.isExample ? 'View' : 'Edit'}</Link>
+          <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={!d.isValid || busyId === d.id}
+            title={d.isValid ? undefined : 'Fix the problems in this game before playing it.'} onClick={() => void play(d)}>Play</button>
+          {d.isExample && <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={busyId === d.id} onClick={() => void copy(d)}>Make a copy</button>}
+          {!d.isExample && <button type="button" className="btn btn-danger btn-sm dz-tap" onClick={() => setToDelete(d)}>Delete</button>}
+        </div>
+      </li>
+    )
+  }
+
+  return (
+    <div className="dz-page">
+      <p className="sr-only" role="status" aria-live="polite">{message}</p>
+      <div className="dz-list-head">
+        <h1 className="dz-page-title" ref={headingRef} tabIndex={-1}>Game designer</h1>
+        <button type="button" className="btn btn-primary dz-tap" onClick={() => setNewOpen(true)}>New game</button>
+      </div>
+
+      {error && (
+        <div className="info-box info-error" role="alert">
+          <b>Could not load your games.</b> {error}{' '}
+          <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={load}>Retry</button>
+        </div>
+      )}
+      {actionError && <p className="dz-diag dz-diag-error" role="alert"><span aria-hidden="true">{'\u2716'} </span>Error: {actionError}</p>}
+
+      {items === null && !error && (
+        <ul className="dz-defs" aria-busy="true" aria-label="Loading games">
+          {[0, 1, 2].map(i => <li key={i} className="dz-def-card dz-skeleton" />)}
+        </ul>
+      )}
+
+      {items !== null && (
+        <>
+          <section aria-labelledby="dz-mine">
+            <h2 className="dz-section-title" id="dz-mine">My games</h2>
+            {mine.length === 0 ? (
+              <div className="dz-empty">
+                <p>You have not made a game yet.</p>
+                <button type="button" className="btn btn-primary btn-sm dz-tap" onClick={() => setNewOpen(true)}>New game</button>
+              </div>
+            ) : <ul className="dz-defs">{mine.map(card)}</ul>}
+          </section>
+          <section aria-labelledby="dz-examples">
+            <h2 className="dz-section-title" id="dz-examples">Examples</h2>
+            <p className="dz-hint">Play these, look at how they work, or make a copy to change.</p>
+            {examples.length === 0 ? <p className="dz-hint">No examples yet.</p> : <ul className="dz-defs">{examples.map(card)}</ul>}
+          </section>
+        </>
+      )}
+
+      {newOpen && <NewGameDialog examples={examples} onClose={() => setNewOpen(false)} onCreated={id => navigate(`/designer/${id}`)} />}
+
+      {toDelete && (
+        <Dialog title={`Delete ${toDelete.name}?`} onClose={() => setToDelete(null)} initialFocusSelector="[data-initial]">
+          <p>This cannot be undone. Rooms already started keep working.</p>
+          <div className="dz-actions">
+            <button type="button" data-initial className="btn btn-secondary dz-tap" onClick={() => setToDelete(null)}>Cancel</button>
+            <button type="button" className="btn btn-danger dz-tap" onClick={() => void confirmDelete()}>Delete game</button>
+          </div>
+        </Dialog>
+      )}
+    </div>
+  )
+}
+
+function NewGameDialog({ examples, onClose, onCreated }: { examples: DefinitionSummary[]; onClose: () => void; onCreated: (id: string) => void }) {
+  const [template, setTemplate] = useState('')
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  async function create(e: React.FormEvent): Promise<void> {
+    e.preventDefault()
+    setBusy(true)
+    setErr(null)
+    try {
+      const body: { name?: string; templateId?: string } = {}
+      if (name.trim()) body.name = name.trim()
+      if (template) body.templateId = template
+      const r = await designerApi.create(body)
+      onCreated(r.id)
+    } catch (ex) {
+      setErr(ex instanceof Error ? ex.message : 'Could not create the game.')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog title="New game" onClose={onClose}>
+      <form onSubmit={e => void create(e)}>
+        <fieldset className="dz-fieldset">
+          <legend className="dz-label">Start from</legend>
+          <label className="dz-radio"><input type="radio" name="tpl" checked={template === ''} onChange={() => setTemplate('')} /> Blank starter</label>
+          {examples.map(x => (
+            <label key={x.id} className="dz-radio"><input type="radio" name="tpl" checked={template === x.id} onChange={() => setTemplate(x.id)} /> Copy of {x.name}</label>
+          ))}
+        </fieldset>
+        <div className="dz-field">
+          <label className="dz-label" htmlFor="dz-new-name">Name (optional)</label>
+          <input id="dz-new-name" type="text" value={name} onChange={e => setName(e.target.value)} autoComplete="off" />
+        </div>
+        {err && <p className="dz-diag dz-diag-error" role="alert"><span aria-hidden="true">{'\u2716'} </span>Error: {err}</p>}
+        <div className="dz-actions">
+          <button type="button" className="btn btn-secondary dz-tap" onClick={onClose}>Cancel</button>
+          <button type="submit" className="btn btn-primary dz-tap" disabled={busy}>{busy ? 'Creating\u2026' : 'Create'}</button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
