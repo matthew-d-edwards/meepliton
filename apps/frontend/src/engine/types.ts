@@ -44,7 +44,7 @@ export interface BuilderBlock {
   /** The settings the block was made with. */
   set: Record<string, Json>
   /** What the block generated, so it can be replaced in place. `stmts` are setup statement ids like `bld:b3:0`. */
-  owns: { actions?: string[]; rules?: string[]; functions?: string[]; vars?: string[]; stmts?: string[] }
+  owns: { actions?: string[]; rules?: string[]; functions?: string[]; vars?: string[]; stmts?: string[]; /** The block wrote `result.score`. */ result?: boolean }
   /** Hash of the generated output; a mismatch means it was edited by hand. */
   sig: string
 }

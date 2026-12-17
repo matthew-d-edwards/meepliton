@@ -1,0 +1,23 @@
+/* Builder blocks: tiles and cards in Rules, Game end. Tokens only. */
+.dz-bk-wrap { display: flex; flex-direction: column; gap: var(--space-4); }
+.dz-bk-group { display: flex; flex-direction: column; gap: var(--space-2); }
+.dz-bk-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.dz-bk { background: var(--surface-raised); border: 1px solid var(--edge-subtle); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
+.dz-bk[data-status="edited"] { border-color: var(--status-warning); }
+.dz-bk[data-status="broken"], .dz-bk[data-status="unknown"] { border-color: var(--status-error, var(--neon-magenta)); }
+.dz-bk-head { display: flex; align-items: center; gap: var(--space-2); }
+.dz-bk-icon { color: var(--neon-cyan); font-size: 1.125rem; line-height: 1; }
+.dz-bk-title { flex: 1; min-width: 0; font-family: var(--font-body); font-weight: 600; color: var(--text-bright); }
+.dz-bk-chip { font-size: .875rem; color: var(--text-bright); border: 1px solid var(--edge-strong); border-radius: var(--radius-pill); padding: 0 var(--space-2); }
+.dz-bk-set { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; }
+.dz-bk-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: .875rem; color: var(--text-primary); min-width: 0; }
+.dz-bk-field select, .dz-bk-field input { min-height: 44px; box-sizing: border-box; max-width: 100%; }
+.dz-bk-field input[type="number"] { width: 6rem; }
+.dz-bk-fix { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.dz-bk-tiles { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.dz-bk-tile { min-height: 44px; display: inline-flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3); background: var(--surface-raised); color: var(--text-bright); border: 1px solid var(--edge-strong); border-radius: var(--radius-md); font-family: var(--font-body); font-size: .9375rem; font-weight: 600; cursor: pointer; }
+.dz-bk-tile:hover:not(:disabled) { background: var(--surface-float); border-color: var(--neon-cyan); }
+.dz-bk-tile[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--neon-cyan); box-shadow: var(--glow-sm); }
+.dz-bk-tile:disabled { opacity: .45; cursor: not-allowed; }
+.dz-bk-tile:focus-visible, .dz-bk select:focus-visible, .dz-bk input:focus-visible { outline: 2px solid var(--neon-cyan); outline-offset: 2px; }
+.dz-bk-field, .dz-bk-field > span, .dz-bk-field > label { font-family: var(--font-body); text-transform: none; letter-spacing: 0; }

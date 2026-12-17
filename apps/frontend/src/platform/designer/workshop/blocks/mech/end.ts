@@ -1,0 +1,92 @@
+// "Ends when" tiles. Each one writes whole standing rules (`on: always`) that end the game.
+import type { GameDefinition } from '../../../../../engine/types'
+import type { Question } from '../../recipes'
+import type { BlockKind, GenCtx, Output, Settings } from '../types'
+
+export const optionsOf = (list: { id: string; label?: string }[]): { value: string; label: string }[] => list.map(x => ({ value: x.id, label: x.label || x.id }))
+export const sharedPlaces = (d: GameDefinition): { id: string; label?: string }[] => d.zones.filter(z => z.scope === 'shared')
+export const playerPlaces = (d: GameDefinition): { id: string; label?: string }[] => d.zones.filter(z => z.scope === 'player')
+/** Values each player has that a number can be read from. */
+export const playerValues = (d: GameDefinition): { id: string; label?: string }[] => d.vars.filter(v => v.scope === 'player' && (v.type === undefined || v.type === 'number' || v.type === 'any'))
+
+const str = (s: Settings, k: string): string => String(s[k] ?? '')
+const num = (s: Settings, k: string, d: number): number => { const v = Number(s[k]); return Number.isFinite(v) ? Math.trunc(v) : d }
+const text = (s: string): string => JSON.stringify(s)
+const labelOf = (list: { id: string; label?: string }[], id: string): string => list.find(x => x.id === id)?.label || id
+
+/** The end script: a log line, then the winner (the winner block's function, else the default the tile offers). */
+function ending(ctx: GenCtx, lead: string, fallback: string): string {
+  const winners = ctx.winnerFn ? `${ctx.winnerFn}()` : fallback
+  return `${lead}endGame(${winners});`
+}
+
+const pick = (_d: GameDefinition, list: { id: string }[], pref: RegExp): string => (list.find(x => pref.test(x.id)) ?? list[0])?.id ?? ''
+
+export const endPile: BlockKind = {
+  kind: 'end.pile', group: 'end', title: 'Pile empty', icon: '\u25A4', tip: 'The game ends when a shared place has no pieces left', followsWinner: true,
+  start: d => (sharedPlaces(d).length === 0 ? { reason: 'Add a shared place first' } : { set: { place: pick(d, sharedPlaces(d), /deck|draw|pile|stock/i) } }),
+  controls: (d, s): Question[] => [{ id: 'place', label: 'Place', kind: 'choice', options: optionsOf(sharedPlaces(d)), default: str(s, 'place') }],
+  generate(ctx, s): Output | { error: string } {
+    const z = str(s, 'place')
+    if (!ctx.def.zones.some(x => x.id === z)) return { error: 'Pick a place that exists.' }
+    const label = labelOf(ctx.def.zones, z)
+    return { rules: [{ id: ctx.id('rules', 'pileEmpty'), on: 'always', if: `isEmpty(${z})`, do: ending(ctx, `log(${text(`${label} is empty.`)});\n`, '[]') }] }
+  },
+}
+
+export const endHand: BlockKind = {
+  kind: 'end.hand', group: 'end', title: 'Hand empty', icon: '\u25AD', tip: 'The game ends when any player has nothing left in a place of their own', followsWinner: true,
+  start: d => (playerPlaces(d).length === 0 ? { reason: 'Add a place for each player first' } : { set: { place: pick(d, playerPlaces(d), /hand/i) } }),
+  controls: (d, s): Question[] => [{ id: 'place', label: 'Place', kind: 'choice', options: optionsOf(playerPlaces(d)), default: str(s, 'place') }],
+  generate(ctx, s): Output | { error: string } {
+    const z = str(s, 'place')
+    if (!ctx.def.zones.some(x => x.id === z)) return { error: 'Pick a place that exists.' }
+    const label = labelOf(ctx.def.zones, z).toLowerCase()
+    const done = `filter(players, p => isEmpty(p.${z}))`
+    return {
+      rules: [{
+        id: ctx.id('rules', 'handEmpty'), on: 'always', if: `any(players, p => isEmpty(p.${z}))`,
+        do: `var emptied = ${done};\n${ending(ctx, `log(first(emptied).name + ${text(` has no ${label} left.`)});\n`, 'emptied')}`,
+      }],
+    }
+  },
+}
+
+export const endReach: BlockKind = {
+  kind: 'end.reach', group: 'end', title: 'Reaches a number', icon: '\u2691', tip: 'The game ends when a player\u2019s value reaches a number', followsWinner: true,
+  start: d => (playerValues(d).length === 0 ? { reason: 'Add a value for each player first' } : { set: { value: pick(d, playerValues(d), /score|point/i), n: 10 } }),
+  controls: (d, s): Question[] => [
+    { id: 'value', label: 'Value', kind: 'choice', options: optionsOf(playerValues(d)), default: str(s, 'value') },
+    { id: 'n', label: 'At least', kind: 'number', min: -1000000, max: 1000000, default: num(s, 'n', 10) },
+  ],
+  generate(ctx, s): Output | { error: string } {
+    const v = str(s, 'value'); const n = num(s, 'n', 10)
+    if (!ctx.def.vars.some(x => x.id === v && x.scope === 'player')) return { error: 'Pick a value that exists.' }
+    const label = labelOf(ctx.def.vars, v).toLowerCase()
+    return {
+      rules: [{
+        id: ctx.id('rules', 'reachesTarget'), on: 'always', if: `any(players, p => p.${v} >= ${n})`,
+        do: `var reached = filter(players, p => p.${v} >= ${n});\n${ending(ctx, `log(first(reached).name + ${text(` reaches ${n} ${label}.`)});\n`, 'reached')}`,
+      }],
+    }
+  },
+}
+
+export const endTurns: BlockKind = {
+  kind: 'end.turns', group: 'end', title: 'After some turns', icon: '\u21BB', tip: 'The game ends after a number of turns', followsWinner: true,
+  start: () => ({ set: { n: 20 } }),
+  controls: (_d, s): Question[] => [{ id: 'n', label: 'Turns', kind: 'number', min: 1, max: 10000, default: num(s, 'n', 20) }],
+  generate(ctx, s): Output | { error: string } {
+    const n = Math.max(1, num(s, 'n', 20))
+    const counter = ctx.id('vars', 'turnsPlayed')
+    return {
+      vars: [{ id: counter, scope: 'global', initial: 0, label: 'Turns played', show: false }],
+      rules: [
+        { id: ctx.id('rules', 'countTurn'), on: 'turn', do: `${counter} += 1;` },
+        { id: ctx.id('rules', 'turnsUp'), on: 'always', if: `${counter} >= ${n}`, do: ending(ctx, `log(${text(`${n} turns are up.`)});\n`, '[]') },
+      ],
+    }
+  },
+}
+
+export const END_KINDS: BlockKind[] = [endPile, endHand, endReach, endTurns]

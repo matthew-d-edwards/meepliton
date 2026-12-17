@@ -1,0 +1,250 @@
+// Block model: generate, regenerate, detach and "edited by hand". Pure functions, definition in and definition out.
+//
+// A block owns whole things only: whole rules, functions, values, actions, and tagged setup statements. It never edits
+// inside something the designer wrote. Regenerating replaces exactly what the block owns, in place, in one definition
+// (so one undo step). Setup statements are tagged with an `id` of `bld:{block}:{n}` in the JSON form; those ids do not
+// survive rule text, so a tagged statement is never taken through text here.
+import type { BuilderBlock, BuilderMeta, GameDefinition, Json, Stmt } from '../../../../engine/types'
+import { uniqueId } from '../../fields'
+import { kindOf } from './registry'
+import type { BlockKind, BlockStatus, GenCtx, Output, Settings } from './types'
+
+export type Owns = BuilderBlock['owns']
+export type ModelResult = { def: GameDefinition; message: string; blockId?: string } | { error: string }
+type ListKey = 'rules' | 'functions' | 'vars' | 'actions'
+const LISTS: ListKey[] = ['rules', 'functions', 'vars', 'actions']
+
+export const blocksOf = (def: GameDefinition): BuilderBlock[] => def.builder?.blocks ?? []
+export const blockById = (def: GameDefinition, id: string): BuilderBlock | undefined => blocksOf(def).find(b => b.id === id)
+const tag = (blockId: string): string => `bld:${blockId}:`
+
+// ── Hash ──────────────────────────────────────────────────────────────────────
+
+function stable(v: unknown): string {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v) ?? 'null'
+  if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`
+  const o = v as Record<string, unknown>
+  return `{${Object.keys(o).filter(k => o[k] !== undefined).sort().map(k => `${JSON.stringify(k)}:${stable(o[k])}`).join(',')}}`
+}
+
+/** A short hash (FNV-1a, 32 bit) of any JSON, independent of key order. */
+export function hashOf(v: unknown): string {
+  const s = stable(v)
+  let h = 0x811c9dc5
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) }
+  return (h >>> 0).toString(16).padStart(8, '0')
+}
+
+// ── What a block owns, as it stands in the definition ────────────────────────
+
+const tagged = (def: GameDefinition, blockId: string): Stmt[] =>
+  (Array.isArray(def.setup) ? def.setup : []).filter(s => typeof s.id === 'string' && s.id.startsWith(tag(blockId)))
+
+/** The owned things as they are now, plus how many were not found. */
+function snapshot(def: GameDefinition, block: BuilderBlock): { snap: Json; missing: number; stmtsMissing: boolean } {
+  let missing = 0
+  const out: Record<string, Json> = {}
+  for (const k of LISTS) {
+    const ids = block.owns[k] ?? []
+    const list = (def[k] ?? []) as { id: string }[]
+    out[k] = ids.map(id => { const f = list.find(x => x.id === id); if (!f) missing++; return (f ?? null) as Json })
+  }
+  const stmts = tagged(def, block.id)
+  out.stmts = stmts as unknown as Json
+  if (block.owns.result) out.score = (def.result?.score ?? null) as Json
+  return { snap: out, missing, stmtsMissing: stmts.length !== (block.owns.stmts?.length ?? 0) }
+}
+
+export function statusOf(def: GameDefinition, block: BuilderBlock): BlockStatus {
+  if (!kindOf(block.kind)) return 'unknown'
+  const { snap, missing, stmtsMissing } = snapshot(def, block)
+  if (missing > 0) return 'broken'
+  if (stmtsMissing || hashOf(snap) !== block.sig) return 'edited'
+  return 'ok'
+}
+
+// ── Taking output out and putting it in, in place ────────────────────────────
+
+/** Removes the owned things and says where the first of each list was, so the new output can go back there. */
+function removeOwned(def: GameDefinition, owns: Owns, blockId: string): { def: GameDefinition; at: Partial<Record<ListKey | 'setup', number>> } {
+  const at: Partial<Record<ListKey | 'setup', number>> = {}
+  const next: GameDefinition = { ...def }
+  for (const k of LISTS) {
+    const ids = owns[k] ?? []
+    const list = (def[k] ?? []) as { id: string }[]
+    if (list.length === 0) continue
+    const first = list.findIndex(x => ids.includes(x.id))
+    if (first >= 0) at[k] = first
+    const kept = list.filter(x => !ids.includes(x.id))
+    if (kept.length !== list.length) (next as unknown as Record<string, unknown>)[k] = kept
+  }
+  if (Array.isArray(def.setup)) {
+    const first = def.setup.findIndex(s => typeof s.id === 'string' && s.id.startsWith(tag(blockId)))
+    if (first >= 0) at.setup = first
+    next.setup = def.setup.filter(s => !(typeof s.id === 'string' && s.id.startsWith(tag(blockId))))
+  }
+  if (owns.result && def.result) {
+    const { score: _score, ...rest } = def.result
+    void _score
+    if (Object.keys(rest).length > 0) next.result = rest
+    else delete next.result
+  }
+  return { def: next, at }
+}
+
+function insertAt<T>(list: T[], items: T[], at: number | undefined): T[] {
+  const i = at === undefined ? list.length : Math.min(at, list.length)
+  return [...list.slice(0, i), ...items, ...list.slice(i)]
+}
+
+function writeOutput(base: GameDefinition, out: Output, blockId: string, at: Partial<Record<ListKey | 'setup', number>>, hadResult: boolean): { def: GameDefinition; owns: Owns } | { error: string } {
+  const def: GameDefinition = { ...base }
+  const owns: Owns = {}
+  for (const k of LISTS) {
+    const items = (out[k] ?? []) as { id: string }[]
+    if (items.length === 0) continue
+    ;(def as unknown as Record<string, unknown>)[k] = insertAt((def[k] ?? []) as { id: string }[], items, at[k])
+    owns[k] = items.map(x => x.id)
+  }
+  if (out.setup && out.setup.length > 0) {
+    if (typeof def.setup === 'string' && def.setup.trim() !== '') return { error: 'The start steps are written as text, so a block cannot add to them.' }
+    const stmts = out.setup.map((s, i) => ({ ...s, id: `${tag(blockId)}${i}` }))
+    const cur = Array.isArray(def.setup) ? def.setup : []
+    def.setup = insertAt(cur, stmts, at.setup)
+    owns.stmts = stmts.map(s => s.id as string)
+  }
+  // The score is only written when the game has none of its own (or the block wrote the one it has).
+  if (out.score !== undefined && (def.result?.score === undefined || hadResult)) {
+    def.result = { ...(def.result ?? {}), score: out.score }
+    owns.result = true
+  }
+  return { def, owns }
+}
+
+function allocator(def: GameDefinition): GenCtx['id'] {
+  const taken: Record<ListKey, string[]> = {
+    rules: (def.rules ?? []).map(x => x.id), functions: (def.functions ?? []).map(x => x.id),
+    vars: def.vars.map(x => x.id), actions: def.actions.map(x => x.id),
+  }
+  // A function, value or zone may not share a name with another of them (format 2).
+  const shared = (): string[] => [...taken.functions, ...taken.vars, ...def.zones.map(z => z.id), ...(def.boards ?? []).map(b => b.id)]
+  return (list, base) => {
+    const id = uniqueId(base, list === 'functions' || list === 'vars' ? shared() : taken[list])
+    taken[list].push(id)
+    return id
+  }
+}
+
+/** The function the end rules call, when a winner block has written one. By convention it is the first function of the block. */
+export function winnerFnOf(def: GameDefinition): string | null {
+  for (const b of blocksOf(def)) if (kindOf(b.kind)?.group === 'winner') return b.owns.functions?.[0] ?? null
+  return null
+}
+
+function withBlocks(def: GameDefinition, blocks: BuilderBlock[]): GameDefinition {
+  const builder: BuilderMeta = { ...(def.builder ?? { v: 1 }), v: 1, blocks }
+  return { ...def, builder }
+}
+
+/** Generate one block's output into `def` (which has the block's old output already out). Returns the definition and the block entry. */
+function build(def: GameDefinition, id: string, k: BlockKind, set: Settings, at: Partial<Record<ListKey | 'setup', number>>, hadResult: boolean): { def: GameDefinition; block: BuilderBlock } | { error: string } {
+  const ctx: GenCtx = { def, blockId: id, winnerFn: winnerFnOf(def), id: allocator(def) }
+  const out = k.generate(ctx, set)
+  if ('error' in out) return out
+  const w = writeOutput(def, out, id, at, hadResult)
+  if ('error' in w) return w
+  const block: BuilderBlock = { id, kind: k.kind, set, owns: w.owns, sig: '' }
+  block.sig = hashOf(snapshot(w.def, block).snap)
+  return { def: w.def, block }
+}
+
+// ── Operations ────────────────────────────────────────────────────────────────
+
+/** After a winner changes, the end rules that follow it are made again (unless the designer has taken them over). */
+export function reconcile(def: GameDefinition): GameDefinition {
+  let cur = def
+  for (const b of blocksOf(def)) {
+    const k = kindOf(b.kind)
+    if (!k?.followsWinner || statusOf(cur, b) !== 'ok') continue
+    const r = regenerate(cur, b.id, b.set, true)
+    if (!('error' in r)) cur = r.def
+  }
+  return cur
+}
+
+/** Make a regenerated copy of one block. `force` skips the check that nothing was edited by hand (used by Reset). */
+function regenerate(def: GameDefinition, blockId: string, set: Settings, force: boolean): ModelResult {
+  const b = blockById(def, blockId)
+  const k = b ? kindOf(b.kind) : undefined
+  if (!b || !k) return { error: 'That block is not here any more.' }
+  if (!force && statusOf(def, b) !== 'ok') return { error: 'This block was changed by hand.' }
+  const removed = removeOwned(def, b.owns, b.id)
+  const r = build(removed.def, b.id, k, set, removed.at, !!b.owns.result)
+  if ('error' in r) return r
+  return { def: withBlocks(r.def, blocksOf(r.def).map(x => (x.id === b.id ? r.block : x))), message: `Changed ${k.title}.`, blockId: b.id }
+}
+
+export function addBlock(def: GameDefinition, kind: string, set?: Settings): ModelResult {
+  const k = kindOf(kind)
+  if (!k) return { error: 'Unknown block.' }
+  const start = k.start(def)
+  if ('reason' in start) return { error: start.reason }
+  const fresh = nextId(def)
+  const r = build(def, fresh, k, set ?? start.set, {}, false)
+  if ('error' in r) return r
+  const next = withBlocks(r.def, [...blocksOf(r.def), r.block])
+  return { def: k.group === 'winner' ? reconcile(next) : next, message: `Added ${k.title}.`, blockId: fresh }
+}
+
+function nextId(def: GameDefinition): string {
+  const used = blocksOf(def).map(b => b.id)
+  let n = used.length + 1
+  while (used.includes(`b${n}`)) n++
+  return `b${n}`
+}
+
+export function changeSettings(def: GameDefinition, blockId: string, set: Settings): ModelResult {
+  const r = regenerate(def, blockId, set, false)
+  if ('error' in r) return r
+  const k = kindOf(blockById(def, blockId)?.kind ?? '')
+  return { ...r, def: k?.group === 'winner' ? reconcile(r.def) : r.def }
+}
+
+/** Reset: drop what is there and make it again from the block's settings. Also the way to rebuild a broken block. */
+export function resetBlock(def: GameDefinition, blockId: string): ModelResult {
+  const b = blockById(def, blockId)
+  if (!b) return { error: 'That block is not here any more.' }
+  const r = regenerate(def, blockId, b.set, true)
+  if ('error' in r) return r
+  return { ...r, def: reconcile(r.def), message: `Reset ${kindOf(b.kind)?.title ?? 'the block'}.` }
+}
+
+/** Detach: forget the block and keep the ordinary rules it made. */
+export function detachBlock(def: GameDefinition, blockId: string): ModelResult {
+  const b = blockById(def, blockId)
+  if (!b) return { error: 'That block is not here any more.' }
+  const rest = blocksOf(def).filter(x => x.id !== blockId)
+  return { def: withBlocks(def, rest), message: `Kept your edits. ${kindOf(b.kind)?.title ?? 'The block'} is now plain rules.` }
+}
+
+/** Remove the block and everything it made. */
+export function removeBlock(def: GameDefinition, blockId: string): ModelResult {
+  const b = blockById(def, blockId)
+  if (!b) return { error: 'That block is not here any more.' }
+  const removed = removeOwned(def, b.owns, b.id)
+  const rest = blocksOf(def).filter(x => x.id !== blockId)
+  return { def: reconcile(withBlocks(removed.def, rest)), message: `Removed ${kindOf(b.kind)?.title ?? 'the block'}.` }
+}
+
+/** Choose the winner block: any old one goes, and the new one (or none) takes its place. */
+export function setWinner(def: GameDefinition, kind: string | null): ModelResult {
+  let cur = def
+  for (const b of blocksOf(def)) {
+    if (kindOf(b.kind)?.group !== 'winner') continue
+    const r = removeBlock(cur, b.id)
+    if ('error' in r) return r
+    cur = r.def
+  }
+  if (kind === null) return { def: reconcile(cur), message: 'The winner is whoever ends the game.' }
+  return addBlock(cur, kind)
+}

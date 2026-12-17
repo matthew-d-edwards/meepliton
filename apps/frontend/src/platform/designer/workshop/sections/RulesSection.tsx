@@ -16,6 +16,7 @@ import { CalcSentenceView, RoutineSentenceView, RuleSentenceView, StageSentenceV
 import { ActionCard, useStageLine } from '../RuleCard'
 import { RulesList, RulesView, viewKey } from '../RulesList'
 import { GAME, KIND_WORD, Thing, ThingKind, indexOfThing, nameOf, thingKey, usesOf } from '../model'
+import { GameEndBlocks } from '../blocks/GameEnd'
 import { AddMenu } from './AddMenu'
 import { SectionHeader } from './SectionHeader'
 import type { SectionProps } from './index'
@@ -203,6 +204,7 @@ function EndView({ def, back, update }: { def: GameDefinition; back: ReactNode; 
     <>
       <ItemHeader kicker="How the game finishes" title="Game end and scoring" back={back} />
       <div className="dz-rule-body dz-form">
+        <GameEndBlocks />
         <section className="dz-also" aria-label="Rules that end the game">
           <h4 className="dz-ri-sub">Rules that end the game</h4>
           {enders.length === 0

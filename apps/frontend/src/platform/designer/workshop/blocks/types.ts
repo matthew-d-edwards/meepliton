@@ -1,0 +1,48 @@
+// Builder blocks: the shapes shared by the registry, the model and the cards.
+// Plan: docs/ui-plans/workshop-make-by-doing.md, section 1. Format: docs/specs/engine-core-format.md, section 22.
+import type { ActionDef, Expr, FunctionDef, GameDefinition, Json, RuleDef, Stmt, VarDef } from '../../../../engine/types'
+import type { Question } from '../recipes'
+
+export type Settings = Record<string, Json>
+
+/** What a block writes into the definition. The model adds ids to `setup` statements and records everything as owned. */
+export interface Output {
+  rules?: RuleDef[]
+  functions?: FunctionDef[]
+  vars?: VarDef[]
+  actions?: ActionDef[]
+  /** Statements appended to the game's start steps, each tagged `bld:{block}:{n}` in the JSON form. */
+  setup?: Stmt[]
+  /** Written to `result.score` only when the game has none of its own. */
+  score?: Expr
+}
+
+export interface GenCtx {
+  /** The definition with this block's old output already taken out. */
+  def: GameDefinition
+  blockId: string
+  /** The id of a designer-facing "who wins" function when a winner block exists, else null. */
+  winnerFn: string | null
+  /** A fresh id in a list of the definition, kept the same on regeneration. */
+  id: (list: 'rules' | 'functions' | 'vars' | 'actions', base: string) => string
+}
+
+export type BlockGroup = 'end' | 'winner'
+
+export interface BlockKind {
+  kind: string
+  group: BlockGroup
+  title: string
+  /** A single glyph, drawn aria-hidden. */
+  icon: string
+  /** Shown as the tile's tooltip. */
+  tip: string
+  /** The starting settings, or a reason this tile cannot be used yet. */
+  start: (def: GameDefinition) => { set: Settings } | { reason: string }
+  controls: (def: GameDefinition, set: Settings) => Question[]
+  generate: (ctx: GenCtx, set: Settings) => Output | { error: string }
+  /** The end rules read who wins from the winner block, so they follow it. */
+  followsWinner?: boolean
+}
+
+export type BlockStatus = 'ok' | 'edited' | 'broken' | 'unknown'
