@@ -41,6 +41,8 @@ import { GAME, Thing, indexOfThing, itemsOfKind, nameOf, pathOfThing, problemsBy
 import { TableCanvas } from './TableCanvas'
 import { useHistory } from './useHistory'
 import { usePreview } from './usePreview'
+import { TryTable } from './TryTable'
+import { useTry } from './useTry'
 
 interface MenuState { thing: Thing; at: { x: number; y: number }; opener: HTMLElement | null }
 interface Toast { id: number; text: string }
@@ -435,6 +437,8 @@ export default function WorkshopPage() {
   const seatsWanted = definition ? Math.max(1, Math.min(definition.meta.maxPlayers, Math.max(definition.meta.minPlayers, 2))) : 2
   const preview = usePreview(definition, seed, seatsWanted, editor.loadState === 'ready')
   const seats = preview.good?.players ?? seatsWanted
+  const [tryIt, setTryIt] = useState(false)
+  const trying = useTry(definition, tryIt, seatsWanted)
 
   // ── Drag and drop ─────────────────────────────────────────────────────────
   const sensors = useSensors(
@@ -708,8 +712,10 @@ export default function WorkshopPage() {
                 </div>
               )}
               <main className="dz-centre" id="dz-main">
-                <TableCanvas preview={preview} seat={seat} seats={seats} setSeat={setSeat} onReshuffle={() => setSeed(s => s + 1)}
-                  onFiles={(files, t) => void handleFiles(files, t)} onShowProblems={() => setProblemsOpen(true)} problemCount={diagnostics.length} />
+                {tryIt
+                  ? <TryTable t={trying} seats={trying.response?.players ?? seatsWanted} onLeave={() => setTryIt(false)} />
+                  : <TableCanvas preview={preview} seat={seat} seats={seats} setSeat={setSeat} onReshuffle={() => setSeed(s => s + 1)}
+                      onFiles={(files, t) => void handleFiles(files, t)} onShowProblems={() => setProblemsOpen(true)} problemCount={diagnostics.length} onTry={() => { trying.startAgain(); setTryIt(true) }} />}
                 <FlowStrip />
               </main>
               {wide ? inspector : (
