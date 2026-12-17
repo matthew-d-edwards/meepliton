@@ -915,6 +915,53 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
     // ---------------------------------------------------------------- seeder and profile
 
     [Fact]
+    public async Task Seeder_StoresShippedArt_RewritesManifestIds_AndUpdatesChangedBytes_AndCopiesCarryTheArt()
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var seeder = scope.ServiceProvider.GetRequiredService<DefinitionSeeder>();
+        await seeder.SeedAsync();
+        await seeder.SeedAsync();   // twice: still one row per picture
+
+        foreach (var game in new[] { "crazy-eights", "hedgerows", "ridge-lines", "honeycomb-hollow" })
+        {
+            var id = DefinitionSeeder.IdFor(game);
+            var art = ExampleDefinitions.ArtFor(game);
+            art.Should().NotBeEmpty(game);
+            var rows = await db.GameAssets.AsNoTracking().Where(a => a.DefinitionId == id).ToListAsync();
+            rows.Select(r => r.Name).Should().BeEquivalentTo(art.Select(a => a.Name), game);
+            rows.Should().OnlyContain(r => r.Width > 0 && r.Height > 0 && r.Hash.Length == 64 && r.Size <= AssetService.MaxAssetBytes && r.OwnerId == DefinitionSeeder.ArtOwner);
+
+            var def = await db.GameDefinitions.AsNoTracking().SingleAsync(d => d.Id == id);
+            def.IsValid.Should().BeTrue(game);
+            var manifest = def.Content.RootElement.GetProperty("assets").EnumerateArray().ToList();
+            manifest.Should().OnlyContain(m => rows.Any(r => r.Id == m.GetProperty("id").GetString() && r.Name == m.GetProperty("name").GetString()
+                && r.Width == m.GetProperty("width").GetInt32() && r.Height == m.GetProperty("height").GetInt32()));
+        }
+
+        // A changed embedded file is written over the row (simulated by damaging the stored bytes and seeding again).
+        var deck = await db.GameAssets.SingleAsync(a => a.Id == DefinitionSeeder.ArtIdFor(DefinitionSeeder.IdFor("crazy-eights"), "deck"));
+        var good = deck.Hash;
+        (deck.Hash, deck.Data, deck.Size) = ("stale", [1, 2, 3], 3);
+        await db.SaveChangesAsync();
+        await seeder.SeedAsync();
+        await db.Entry(deck).ReloadAsync();
+        (deck.Hash, deck.Size > 1000).Should().Be((good, true));
+
+        // A copy of an example copies its art and keeps the sheet description, pointing at its own copies.
+        var person = await UserAsync("art-copier");
+        var copyId = await CreateAsync(person, null, DefinitionSeeder.IdFor("hedgerows"));
+        var copied = await Json(await person.Client.GetAsync($"/api/designer/definitions/{copyId}/assets"));
+        copied.GetArrayLength().Should().Be(ExampleDefinitions.ArtFor("hedgerows").Count);
+        copied.EnumerateArray().Should().OnlyContain(a => a.GetProperty("width").GetInt32() > 0);
+        var content = (await GetAsync(person, copyId)).GetProperty("content");
+        var tiles = content.GetProperty("assets").EnumerateArray().Single(a => a.GetProperty("name").GetString() == "tiles");
+        tiles.GetProperty("sheet").GetProperty("cols").GetInt32().Should().Be(4);
+        copied.EnumerateArray().Select(a => a.GetProperty("id").GetString()).Should().Contain(tiles.GetProperty("id").GetString());
+        tiles.GetProperty("id").GetString().Should().NotStartWith("example-");
+    }
+
+    [Fact]
     public async Task Seeder_IsIdempotent_UpdatesInPlace()
     {
         using var scope = factory.Services.CreateScope();

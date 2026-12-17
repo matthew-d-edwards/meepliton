@@ -7,7 +7,75 @@
     "maxPlayers": 4,
     "teams": "none"
   },
+  "assets": [
+    {
+      "name": "icons",
+      "id": "icons",
+      "sheet": {
+        "cols": 5,
+        "rows": 2,
+        "names": [
+          "coin",
+          "ribbon",
+          "honey",
+          "wax",
+          "mead",
+          "hive",
+          "point",
+          "hive-clover",
+          "hive-heather",
+          "hive-orchard"
+        ]
+      }
+    },
+    {
+      "name": "cards",
+      "id": "cards",
+      "sheet": {
+        "cols": 6,
+        "rows": 3,
+        "names": [
+          "scout",
+          "smoker",
+          "hawker",
+          "carter",
+          "joiner",
+          "press",
+          "larder",
+          "swarmbox",
+          "cornerstall",
+          "joinery",
+          "tollbridge",
+          "belltower",
+          "charterhouse",
+          "fairbooth",
+          "meadery",
+          "countinghouse",
+          "guildhall",
+          "back"
+        ]
+      }
+    },
+    {
+      "name": "meadow-mat",
+      "id": "meadow-mat"
+    }
+  ],
   "style": {
+    "icons": {
+      "coin": "icons#coin",
+      "ribbon": "icons#ribbon",
+      "honey": "icons#honey",
+      "wax": "icons#wax",
+      "mead": "icons#mead",
+      "hive": "icons#hive",
+      "point": "icons#point"
+    },
+    "zones": {
+      "meadow": {
+        "image": "meadow-mat"
+      }
+    },
     "theme": {
       "background": "#2b1d0e",
       "surface": "#3d2a14",
@@ -151,7 +219,7 @@
             "title": "Honey Press",
             "cost": 3,
             "worth": 1,
-            "power": "clover hives make 1 extra honey"
+            "power": "clover hives make 1 extra :honey:"
           },
           "modifiers": {
             "yield": "v => holderPlayer(self) == at(subject, 0) and at(subject, 1) == \"honey\" and v > 0 ? v + 1 : v"
@@ -187,7 +255,7 @@
             "title": "Corner Stall",
             "cost": 4,
             "worth": 1,
-            "power": "each sale you make pays 2 more"
+            "power": "each sale you make pays 2 more :coin:"
           },
           "modifiers": {
             "takings": "v => holderPlayer(self) == subject ? v + 2 : v"
@@ -211,7 +279,7 @@
             "title": "Toll Bridge",
             "cost": 5,
             "worth": 2,
-            "power": "1 coin whenever a rival delivers to the fair"
+            "power": "1 :coin: whenever a rival delivers to the fair"
           },
           "rules": [
             {
@@ -228,7 +296,7 @@
             "title": "Bell Tower",
             "cost": 5,
             "worth": 2,
-            "power": "1 coin at the start of every round"
+            "power": "1 :coin: at the start of every round"
           },
           "rules": [
             {
@@ -261,7 +329,7 @@
             "title": "Fair Booth",
             "cost": 6,
             "worth": 2,
-            "power": "each delivery you make earns 1 more ribbon"
+            "power": "each delivery you make earns 1 more :ribbon:"
           },
           "modifiers": {
             "ribbons": "v => holderPlayer(self) == subject ? v + 1 : v"
@@ -273,7 +341,7 @@
             "title": "Meadery",
             "cost": 8,
             "worth": 3,
-            "power": "at the end: 1 point per hive you keep"
+            "power": "at the end: 1 point per :hive: you keep"
           },
           "abilities": {
             "bonus": "count(holderPlayer(self).meadow)"
@@ -285,7 +353,7 @@
             "title": "Counting House",
             "cost": 8,
             "worth": 3,
-            "power": "at the end: 1 point per 3 coins"
+            "power": "at the end: 1 point per 3 :coin:"
           },
           "abilities": {
             "bonus": "holderPlayer(self).coins / 3"
@@ -429,7 +497,8 @@
       "initial": 0,
       "label": "Ribbons left",
       "show": true,
-      "display": "none"
+      "display": "none",
+      "icon": "icons#ribbon"
     },
     {
       "id": "jobNow",
@@ -480,21 +549,24 @@
       "scope": "player",
       "initial": 2,
       "label": "Coins",
-      "show": true
+      "show": true,
+      "icon": "icons#coin"
     },
     {
       "id": "ribbons",
       "scope": "player",
       "initial": 0,
       "label": "Ribbons",
-      "show": true
+      "show": true,
+      "icon": "icons#ribbon"
     },
     {
       "id": "points",
       "scope": "player",
       "label": "Points so far",
       "show": true,
-      "compute": "player.ribbons + sum(player.lots, b => b.worth + ask(b, \"bonus\"))"
+      "compute": "player.ribbons + sum(player.lots, b => b.worth + ask(b, \"bonus\"))",
+      "icon": "icons#point"
     }
   ],
   "functions": [
@@ -886,7 +958,9 @@
       "detail": "card.kind == \"job\" ? card.does : card.kind == \"building\" ? card.power : \"\"",
       "color": "card.kind == \"job\" ? (card.taken ? \"dark\" : \"plain\") : card.kind == \"building\" ? \"blue\" : card.kind == \"hive\" ? \"green\" : card.item == \"honey\" ? \"gold\" : card.item == \"wax\" ? \"#f3e3a0\" : \"red\"",
       "outline": "card.kind == \"jar\" ? \"round\" : \"rect\"",
-      "aspect": "card.kind == \"jar\" ? 100 : card.kind == \"hive\" ? 90 : 160"
+      "aspect": "card.kind == \"jar\" ? 100 : card.kind == \"hive\" ? 100 : 160",
+      "image": "card.kind == \"jar\" ? \"icons#\" + card.item : card.kind == \"hive\" ? \"icons#hive-\" + card.item : \"cards#\" + lower(card.item)",
+      "face": "card.kind == \"job\" or card.kind == \"building\" ? \"framed\" : \"art\""
     },
     "status": "\"Round \" + str(round) + (lastRound ? \" (last round)\" : \"\") + (jobNow == \"\" ? \"\" : \"   Job: \" + jobNow + \", picked by \" + chooser.name) + \"   Ribbons left: \" + str(ribbonsLeft)"
   },
