@@ -14,6 +14,8 @@ import type { AddOk } from '../palette/items'
 import type { TableZoom } from '../useStageScale'
 import { defaultSize } from '../../../../games/custom/widgets/inventory'
 import { useMediaQuery } from '../../ui'
+import { useWorkshop } from '../ctx'
+import { opensDrawer } from '../sectionMap'
 import { SeatPicker, ToolsMenu, ZoomControls } from './BoardTools'
 import { SectionHeader } from './SectionHeader'
 import type { SectionProps } from './index'
@@ -39,6 +41,10 @@ export function BoardSection({ section, def, readOnly, commit, table, showProble
   const canvas = useRef<GridCanvasApi>(null)
   const addBtn = useRef<HTMLButtonElement>(null)
   const rail = useMediaQuery('(min-width: 1101px)')
+  const roomy = useMediaQuery('(min-width: 1500px)')
+  const ws = useWorkshop()
+  // Beside the open details there is less room: the palette keeps its words but drops to one column.
+  const slim = !roomy && ws.drawer.open && opensDrawer(ws.selected)
   const phoneWidth = useMediaQuery('(max-width: 699px)')
   const boards = def.boards ?? []
   const onTable = useMemo(() => new Set((def.extends ? [] : G.layoutOf(def, layout)).map(p => p.widget.type).filter(t => SINGLE.includes(t))), [def, layout])
@@ -164,7 +170,7 @@ export function BoardSection({ section, def, readOnly, commit, table, showProble
         </div>
         <LayoutSwitch layout={layout} setLayout={l => { setLayout(l); setSelId(null) }} phoneCustom={custom} wideCustom={wideCustom} onReset={resetLayout} readOnly={readOnly} compact={phoneWidth} />
         {phoneWidth ? (
-          <ToolsMenu label="More">
+          <ToolsMenu label="Tools">
             <div className="dz-board-toolcol">
               <button type="button" className="dz-quiet dz-board-tool-wide" disabled={readOnly} onClick={tidy} title="Pack the widgets upward">Tidy</button>
               {(layout === 'phone' ? custom : wideCustom) && <button type="button" className="dz-quiet dz-board-tool-wide" disabled={readOnly} onClick={resetLayout} title="Back to automatic">Reset to automatic</button>}
@@ -180,7 +186,7 @@ export function BoardSection({ section, def, readOnly, commit, table, showProble
         )}
       </SectionHeader>
       <div className="dz-board-layout" data-rail={rail && railOpen ? 'open' : 'closed'}>
-        {rail && railOpen && <Palette variant="rail" {...pal} />}
+        {rail && railOpen && <Palette variant="rail" slim={slim} {...pal} />}
         <div className="dz-gr-main dz-centre">
           <GridCanvas
             ref={canvas} layout={layout} zoom={zoom} preview={table.preview} seat={table.seat} selId={selId} setSelId={setSelId}

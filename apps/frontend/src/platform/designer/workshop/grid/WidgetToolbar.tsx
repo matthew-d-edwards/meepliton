@@ -31,7 +31,7 @@ interface Props {
   frame?: PxBox
   canvas?: { width: number; height: number }
   view?: { top: number; bottom: number; left: number; right: number }
-  /** A narrow screen: the bar sits at the bottom of the canvas instead of on the widget. */
+  /** A narrow screen: the bar sits at an edge of the canvas instead of on the widget: the one the widget is farthest from. */
   pinned?: boolean
   children?: ReactNode
   /** Focus returns to the frame on Escape. */
@@ -40,6 +40,7 @@ interface Props {
 
 /** The few buttons for the selected widget: Edit, Count, Off, Delete (and Whose, for a per-player place). Nothing else, no menu. */
 export function WidgetToolbar({ name, buttons, seat, frame, canvas, view, pinned, onEscape }: Props) {
+  const edge = pinned && frame && view && frame.top + frame.height / 2 - view.top < (view.bottom - view.top) / 2 ? 'bottom' : 'top'
   const ref = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState<{ left: number; top: number } | null>(null)
   const f = frame
@@ -52,7 +53,7 @@ export function WidgetToolbar({ name, buttons, seat, frame, canvas, view, pinned
   const style = pinned ? undefined : at ? { left: at.left, top: at.top } : { left: 0, top: 0, visibility: 'hidden' as const }
   return (
     <div
-      ref={ref} className="dz-gr-toolbar" data-pinned={pinned ? 'true' : undefined} role="toolbar" aria-label={`${name}: actions`} style={style}
+      ref={ref} className="dz-gr-toolbar" data-pinned={pinned ? 'true' : undefined} data-edge={pinned ? edge : undefined} role="toolbar" aria-label={`${name}: actions`} style={style}
       onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onEscape() } }}
       onPointerDown={e => e.stopPropagation()}
     >

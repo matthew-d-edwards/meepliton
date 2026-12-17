@@ -9,6 +9,8 @@ export type PaletteVariant = 'rail' | 'pop' | 'sheet'
 
 interface Props {
   variant: PaletteVariant
+  /** The rail beside the open details: one column. */
+  slim?: boolean
   readOnly: boolean
   /** Click or Enter: drop at the first free spot. */
   onAdd: (itemId: string) => void
@@ -36,7 +38,7 @@ const GROUPS: PaletteGroup[] = ['Table', 'Game']
  * The only way to add. Tiles (icon and one word) in two groups: parts of the table, and things in the game. A part there is one of, already on the table, shows a tick and a click selects it. Click or Enter puts the item
  * at the first free spot and selects it; drag drops it where the pointer is released.
  */
-export function Palette({ variant, readOnly, onAdd, onHover, onDrop, onClose, onTable }: Props) {
+export function Palette({ variant, slim, readOnly, onAdd, onHover, onDrop, onClose, onTable }: Props) {
   const root = useRef<HTMLDivElement>(null)
   // One tab stop for the whole palette; the arrow keys move between tiles (a long list of tab stops is a long walk).
   const [stop, setStop] = useState(PALETTE_ITEMS[0].id)
@@ -100,7 +102,7 @@ export function Palette({ variant, readOnly, onAdd, onHover, onDrop, onClose, on
     </div>
   )
 
-  if (variant === 'rail') return <nav className="dz-pl dz-pl-rail" aria-label="Add to the table">{body}</nav>
+  if (variant === 'rail') return <nav className="dz-pl dz-pl-rail" data-slim={slim ? 'true' : undefined} aria-label="Add to the table">{body}</nav>
   if (variant === 'pop') return <div className="dz-pl dz-pl-pop" role="group" aria-label="Add to the table">{body}</div>
   return (
     <>

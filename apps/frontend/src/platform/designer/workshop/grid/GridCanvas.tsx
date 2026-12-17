@@ -440,11 +440,19 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
     return list.some(p => p.severity === 'error') ? 'Problem' : 'Warning'
   }
   const detailsWidget = details ? widgetById(details) : undefined
+  const toolbar = selected && !gesture && grabbed === null ? (
+    <WidgetToolbar
+      name={nameOfWidget(selected)} buttons={buttonsFor(selected)} seat={seatOf(selected)} pinned={pinned}
+      frame={frameOf(placed.find(p => p.widget.id === selected.id)?.rect ?? { x: 1, y: 1, w: 1, h: 1 })}
+      canvas={{ width: sizeW, height: sizeH }} view={sight}
+      onEscape={() => focusFrame(selected.id)}
+    />
+  ) : null
 
   return (
     <section className="dz-gr-canvas" aria-label="The table">
       {preview.loading && <span className="dz-loading-chip dz-gr-chip-updating" role="status">Updating{'\u2026'}</span>}
-      {(preview.stale || (preview.message && preview.good)) && (
+      {!blank && (preview.stale || (preview.message && preview.good)) && (
         <div className="dz-stale" role="status">
           <span aria-hidden="true">{'\u25B2'} </span>
           <strong>Showing the last working version.</strong>{' '}
@@ -501,13 +509,7 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
                   )
                 })}
                 {dropGhost && <div className="dz-gr-drop" style={frameOf(dropGhost)}><span>Here</span></div>}
-                {selected && !gesture && grabbed === null && (
-                  <WidgetToolbar
-                    name={nameOfWidget(selected)} buttons={buttonsFor(selected)} seat={seatOf(selected)} pinned={pinned}
-                    frame={frameOf(placed.find(p => p.widget.id === selected.id)?.rect ?? { x: 1, y: 1, w: 1, h: 1 })}
-                    canvas={{ width: sizeW, height: sizeH }} view={sight}
-                    onEscape={() => focusFrame(selected.id)} />
-                )}
+                {!pinned && toolbar}
                 {detailsWidget && !gesture && (
                   <WidgetDetails
                     def={def} widget={detailsWidget} name={nameOfWidget(detailsWidget)} readOnly={readOnly}
@@ -523,6 +525,7 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
           <p className="dz-table-empty" role="status" aria-busy="true">Setting out the table{'\u2026'}</p>
         )}
       </div>
+      {pinned && toolbar}
     </section>
   )
 })

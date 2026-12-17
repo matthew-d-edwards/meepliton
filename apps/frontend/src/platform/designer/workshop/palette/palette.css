@@ -41,3 +41,9 @@
 .dz-pl-on { position: absolute; top: 1px; right: 5px; color: var(--accent); font-size: .75rem; font-weight: 700; line-height: 1; }
 .dz-pl-tile { position: relative; }
 .dz-pl-tile[data-on='true'] { background: var(--surface-raised); border-color: var(--accent); cursor: pointer; }
+
+/* Beside the open details: one column of icon and word. */
+.dz-pl-rail[data-slim='true'] { width: 8.75rem; }
+.dz-pl-rail[data-slim='true'] .dz-pl-grid { grid-template-columns: minmax(0, 1fr); }
+.dz-pl-rail[data-slim='true'] .dz-pl-tile { min-height: 36px; }
+@media (pointer: coarse) { .dz-pl-rail[data-slim='true'] .dz-pl-tile { min-height: 44px; } }

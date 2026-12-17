@@ -6,6 +6,11 @@
 .dz-gr-main { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .dz-gr-done { margin-left: var(--space-2); }
 
+/* The scaled stage Try it draws the table in (TryTable): the box has the scaled size, the stage scales from its top left corner. */
+.dz-stage-size { margin: 0 auto; position: relative; }
+.dz-stage-scale { transform-origin: 0 0; }
+@media (prefers-reduced-motion: reduce) { .dz-stage-scale { transition: none; } }
+
 /* Quiet toolbar controls. */
 .dz-board-seats, .dz-board-zoom { display: inline-flex; align-items: center; gap: var(--space-1); }
 .dz-board-seat-label { color: var(--text-primary); font-size: .875rem; padding-right: var(--space-1); }

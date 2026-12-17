@@ -137,10 +137,10 @@ function open(original: GameDefinition): Work {
 }
 
 /**
- * Rows a per-player zone takes inside the You and Players panels: a count is one line, a heap a row and a half, anything
+ * Rows a per-player zone takes inside the You and Players panels: a count is one line, a heap two rows, anything
  * else (a hand, a row) one row of cards. Measured against the played table at 1280 wide (a hand of cards is 3 rows).
  */
-const zoneRows = (z: { display?: string; layout?: string }): number => (z.display === 'count' ? 1 : z.layout === 'pile' ? 1.5 : 3)
+const zoneRows = (z: { display?: string; layout?: string }): number => (z.display === 'count' ? 1 : z.layout === 'pile' ? 2 : 3)
 /** The name line (with its tag) and one line of values. */
 const PANEL_HEAD = 1.5
 /** The most opponents a Players panel is sized for; a bigger table scrolls inside it. */
@@ -159,8 +159,9 @@ const LOG_MIN = 5
  */
 export function compactWide(def: GameDefinition, widgets: WidgetDef[]): WidgetDef[] {
   const perPlayerZones = def.zones.filter(z => z.scope === 'player')
-  const hasVars = def.vars.some(v => v.scope === 'player')
-  const panelRows = Math.ceil(PANEL_HEAD + perPlayerZones.reduce((n, z) => n + zoneRows(z), 0) + (hasVars ? 0.5 : 0))
+  // Shown values sit in chips, about three to a line.
+  const shownVars = def.vars.filter(v => v.scope === 'player' && v.show !== false && v.display !== 'none').length
+  const panelRows = Math.ceil(PANEL_HEAD + perPlayerZones.reduce((n, z) => n + zoneRows(z), 0) + 0.6 * Math.ceil(shownVars / 3))
   const mineRows = Math.min(7, Math.max(2, panelRows))
   const others = Math.max(1, Math.min(usualSeats(def.meta.minPlayers, def.meta.maxPlayers), SIZED_OTHERS + 1) - 1)
   const heightOf = (w: WidgetDef, h: number): number => {
