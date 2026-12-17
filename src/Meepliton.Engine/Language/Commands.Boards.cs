@@ -81,6 +81,9 @@ internal static partial class Commands
         if (board.Spaces.Count >= it.Limits.MaxSpacesPerBoard)
             throw new RuleException($"Rule limit exceeded: a board can have at most {it.Limits.MaxSpacesPerBoard} spaces.");
 
+        if (it.Model.Boards.Sum(b => it.State.Board(b).Spaces.Count) >= it.Limits.MaxSpacesTotal)
+            throw new RuleException($"Rule limit exceeded: all boards together can have at most {it.Limits.MaxSpacesTotal} spaces.");
+
         var (known, props) = SplitProps(PropsArg(a, 2, "addSpace"), ["label", "x", "y", "w", "h", "outline", "color", "image"], "addSpace");
         var label = Typed(known, "label", id, "addSpace");
         var outline = Typed(known, "outline", "rect", "addSpace");
@@ -112,6 +115,9 @@ internal static partial class Commands
         string from = SpaceId(it, board, a[1], "addLink"), to = SpaceId(it, board, a[2], "addLink");
         if (board.Links.Count >= it.Limits.MaxLinksPerBoard)
             throw new RuleException($"Rule limit exceeded: a board can have at most {it.Limits.MaxLinksPerBoard} links.");
+
+        if (it.Model.Boards.Sum(b => it.State.Board(b).Links.Count) >= it.Limits.MaxLinksTotal)
+            throw new RuleException($"Rule limit exceeded: all boards together can have at most {it.Limits.MaxLinksTotal} links.");
 
         var (known, props) = SplitProps(PropsArg(a, 3, "addLink"), ["kind", "label", "id", "oneWay", "place"], "addLink");
         var kind = Typed(known, "kind", "link", "addLink");

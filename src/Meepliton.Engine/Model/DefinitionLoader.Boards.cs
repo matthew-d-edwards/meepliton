@@ -55,11 +55,23 @@ internal sealed partial class DefinitionLoader
     {
         var boards = new List<BoardDef>();
         var seen = new HashSet<string>();
+        long totalSpaces = 0, totalLinks = 0;
+        var seenBoards = 0;
         foreach (var (el, path) in Items(root, "boards"))
         {
+            if (++seenBoards > _limits.MaxBoards)
+            {
+                _bag.Error("boards", $"A game can have at most {_limits.MaxBoards} boards.");
+                break;
+            }
             WarnUnknown(el, path, "id", "label", "aspect", "drawLinks", "linkPlaces", "generate", "spaces", "links", "live", "view", "display");
             var id = Id(el, path, seen);
             var generator = LoadGenerator(el, path);
+            if (generator is not null && totalSpaces + BoardGenerators.SpaceCount(generator) > _limits.MaxSpacesTotal)
+            {
+                _bag.Error(path, $"All the boards together can have at most {_limits.MaxSpacesTotal} spaces.");
+                break;
+            }
             var spaces = new List<SpaceDef>();
             var links = new List<LinkDef>();
             var aspect = 1.5;
@@ -79,6 +91,19 @@ internal sealed partial class DefinitionLoader
                 _bag.Error(path, $"A board can have at most {_limits.MaxSpacesPerBoard} spaces (this one has {spaces.Count}).");
             if (links.Count > _limits.MaxLinksPerBoard)
                 _bag.Error(path, $"A board can have at most {_limits.MaxLinksPerBoard} links (this one has {links.Count}).");
+
+            totalSpaces += spaces.Count;
+            totalLinks += links.Count;
+            if (totalSpaces > _limits.MaxSpacesTotal)
+            {
+                _bag.Error(path, $"All the boards together can have at most {_limits.MaxSpacesTotal} spaces.");
+                break;
+            }
+            if (totalLinks > _limits.MaxLinksTotal)
+            {
+                _bag.Error(path, $"All the boards together can have at most {_limits.MaxLinksTotal} links.");
+                break;
+            }
 
             if (id is not null && !_bag.HasErrors)
                 boards.Add(new BoardDef(id, OptString(el, "label", path, id), aspect, OptBool(el, "drawLinks", path, false),

@@ -112,6 +112,15 @@ public sealed record EngineLimits
     /// <summary>Links on one board.</summary>
     public int MaxLinksPerBoard { get; init; } = 3_000;
 
+    /// <summary>Boards in one game.</summary>
+    public int MaxBoards { get; init; } = 20;
+
+    /// <summary>Spaces on all boards together, including those added during play.</summary>
+    public int MaxSpacesTotal { get; init; } = 2_000;
+
+    /// <summary>Links on all boards together, including those added during play.</summary>
+    public int MaxLinksTotal { get; init; } = 12_000;
+
     public static EngineLimits Default { get; } = new();
 }
 
