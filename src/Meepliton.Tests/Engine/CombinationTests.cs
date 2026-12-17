@@ -1419,3 +1419,195 @@ public class BotAnswerTests
         Assert.Equal(20, report.Completed);
     }
 }
+
+/// <summary>Values that are computed when a question is asked: the confirm wording and the time limit.</summary>
+public class PromptComputedValueTests
+{
+    private static readonly DateTimeOffset T0 = new(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    private static ApplyResult Try(string actions, string prompts, string act, out CompiledGame game, out JsonDocument state)
+    {
+        game = Game($$"""
+            "vars": [ { "id": "n", "initial": 0 }, { "id": "z", "initial": 0 } ], "phases": [ { "id": "main", "actions": ["go"] } ],
+            "actions": [ {{actions}} ] {{prompts}}
+            """, 2, 2);
+        state = GameEngine.CreateInitialState(game, Players(2), 1, T0);
+        return GameEngine.Apply(game, state.RootElement, "p1", Action(act), T0);
+    }
+
+    [Fact]
+    public void A_confirm_text_that_cannot_be_worked_out_rejects_the_move_and_nothing_is_held()
+    {
+        var r = Try("""{ "id": "go", "confirm": "str(1 / z)", "effect": "n += 1;" }""", "", "go", out var game, out var state);
+        Assert.False(r.Accepted);
+        Assert.Equal("Rule error: Division by zero.", r.Rejection);
+        Assert.Null(r.NewState);
+        Assert.Empty(PromptTests.View(game, state, "p1").GetProperty("prompts").EnumerateArray());
+    }
+
+    [Fact]
+    public void A_confirm_text_that_is_a_number_is_shown_as_text()
+    {
+        var r = Try("""{ "id": "go", "confirm": "42", "effect": "n += 1;" }""", "", "go", out var game, out _);
+        Assert.Equal("42", PromptTests.View(game, r.NewState!, "p1").GetProperty("prompts")[0].GetProperty("text").GetString());
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-5")]
+    [InlineData("86401")]
+    [InlineData("99999999999")]
+    [InlineData("\\\"soon\\\"")]
+    public void A_time_limit_outside_one_second_to_a_day_or_not_a_number_rejects_the_move_that_asks(string limit)
+    {
+        var prompts = ", \"prompts\": [ { \"id\": \"q\", \"text\": \"\\\"?\\\"\", \"timeLimit\": \"" + limit + "\", \"onTimeout\": \"n += 1;\", \"choices\": [ { \"id\": \"a\", \"label\": \"A\" } ] } ]";
+        var r = Try("""{ "id": "go", "effect": "prompt(me, \"q\");" }""", prompts, "go", out _, out _);
+        Assert.False(r.Accepted);
+        Assert.Equal("Rule error: The time limit of prompt 'q' must be a whole number of seconds from 1 to 86,400.", r.Rejection);
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("86400")]
+    public void A_time_limit_at_either_end_of_the_allowed_range_is_asked(string limit)
+    {
+        var prompts = ", \"prompts\": [ { \"id\": \"q\", \"text\": \"\\\"?\\\"\", \"timeLimit\": \"" + limit + "\", \"onTimeout\": \"n += 1;\", \"choices\": [ { \"id\": \"a\", \"label\": \"A\" } ] } ]";
+        var r = Try("""{ "id": "go", "effect": "prompt(me, \"q\");" }""", prompts, "go", out var game, out _);
+        Assert.True(r.Accepted, r.Rejection);
+        var due = PromptTests.View(game, r.NewState!, "p1").GetProperty("prompts")[0].GetProperty("dueAt").GetString();
+        Assert.Equal(T0.AddSeconds(int.Parse(limit)), DateTimeOffset.Parse(due!));
+    }
+
+    [Fact]
+    public void A_time_limit_worked_out_from_the_questions_own_values_is_used()
+    {
+        var prompts = ", \"prompts\": [ { \"id\": \"q\", \"params\": [\"secs\"], \"text\": \"\\\"?\\\"\", \"timeLimit\": \"secs * 2\", \"onTimeout\": \"n += 1;\", \"choices\": [ { \"id\": \"a\", \"label\": \"A\" } ] } ]";
+        var r = Try("""{ "id": "go", "effect": "prompt(me, \"q\", 7);" }""", prompts, "go", out var game, out _);
+        Assert.True(r.Accepted, r.Rejection);
+        Assert.Equal(T0.AddSeconds(14), DateTimeOffset.Parse(PromptTests.View(game, r.NewState!, "p1").GetProperty("prompts")[0].GetProperty("dueAt").GetString()!));
+    }
+
+    [Fact]
+    public void A_time_limit_that_is_nothing_means_no_limit()
+    {
+        var prompts = ", \"prompts\": [ { \"id\": \"q\", \"text\": \"\\\"?\\\"\", \"timeLimit\": \"null\", \"onTimeout\": \"n += 1;\", \"choices\": [ { \"id\": \"a\", \"label\": \"A\" } ] } ]";
+        var r = Try("""{ "id": "go", "effect": "prompt(me, \"q\");" }""", prompts, "go", out var game, out _);
+        Assert.True(r.Accepted, r.Rejection);
+        Assert.False(PromptTests.View(game, r.NewState!, "p1").GetProperty("prompts")[0].TryGetProperty("dueAt", out _));
+    }
+
+    [Fact(Skip = "BUG: a number range wider than 1,000,000 is only found when the question is asked (then the asking move is rejected for everyone); the validator accepts the literal bounds, although 15.1 says the span must be at most 1,000,000.")]
+    public void A_prompt_number_range_wider_than_a_million_is_an_error_when_the_game_is_validated()
+    {
+        var d = Definition("""
+            "vars": [ { "id": "n", "initial": 0 } ], "phases": [ { "id": "main", "actions": ["ask"] } ],
+            "actions": [ { "id": "ask", "effect": "prompt(me, \"q\");" } ],
+            "prompts": [ { "id": "q", "text": "\"?\"", "number": { "min": 0, "max": 2000000000 }, "do": "n += 1;" } ]
+            """);
+        Assert.False(Validate(d).IsValid);
+    }
+
+    [Fact(Skip = "BUG: same gap for an action's number parameter with literal bounds wider than 1,000,000.")]
+    public void An_action_number_range_wider_than_a_million_is_an_error_when_the_game_is_validated()
+    {
+        var d = Definition("""
+            "vars": [ { "id": "n", "initial": 0 } ], "phases": [ { "id": "main", "actions": ["go"] } ],
+            "actions": [ { "id": "go", "params": [ { "name": "k", "kind": "number", "min": "0", "max": "2000000000" } ], "effect": "n += k;" } ]
+            """);
+        Assert.False(Validate(d).IsValid);
+    }
+}
+
+/// <summary>Taking back around answers: an answer is an action like any other, so its side effects count (20.5, 20.6).</summary>
+public class UndoAroundAnswersTests
+{
+    private const string Deck = """
+        "meta": { "name": "Answers", "minPlayers": 2, "maxPlayers": 2, "undo": "turn" },
+        "components": [ { "id": "cards", "zone": "deck", "product": { "n": [1, 2, 3, 4] } }, { "id": "marks", "zone": "left", "product": { "m": [1, 2] } } ],
+        "zones": [ { "id": "deck", "scope": "shared", "visibility": "hidden" }, { "id": "left", "scope": "shared", "visibility": "public" }, { "id": "right", "scope": "shared", "visibility": "public" } ],
+        "vars": [ { "id": "r", "initial": 0 } ],
+        "phases": [ { "id": "main", "actions": ["slide", "rollMarked", "ask"] } ],
+        "actions": [
+          { "id": "slide", "label": "Slide", "params": [ { "name": "mark", "from": "left" } ], "effect": "move(mark, right);" },
+          { "id": "rollMarked", "label": "Roll", "undo": true, "effect": "r = random(1, 6);" },
+          { "id": "ask", "label": "Ask", "effect": "prompt(me, \"q\");" } ],
+        "prompts": [ { "id": "q", "text": "\"Which?\"", "choices": [
+          { "id": "plain", "label": "Plain", "do": "r += 1;" },
+          { "id": "dice", "label": "Dice", "do": "r = random(1, 6);" },
+          { "id": "peek", "label": "Peek", "do": "r = top(deck).n;" },
+          { "id": "pass", "label": "Pass it on", "do": "prompt(next(me), \"q\");" } ] } ]
+        """;
+
+    private static bool CanUndo(CompiledGame game, JsonDocument state, string player = "p1") =>
+        PromptTests.View(game, state, player).GetProperty("undo") is { ValueKind: JsonValueKind.Object } u && u.GetProperty("available").GetBoolean();
+
+    private static (CompiledGame, JsonDocument) Answered(string choice)
+    {
+        var game = Game(Deck, 2, 2);
+        var state = Start(game);
+        Do(game, ref state, "p1", "slide", new { mark = "c5" });
+        Do(game, ref state, "p1", "ask");
+        var r = Do(game, ref state, "p1", "$answer", new { prompt = PromptTests.OpenPromptId(game, state, "p1"), choice });
+        Assert.True(r.Accepted, r.Rejection);
+        return (game, state);
+    }
+
+    [Fact]
+    public void An_action_marked_as_undoable_cannot_override_the_automatic_reasons()
+    {
+        var game = Game(Deck, 2, 2);
+        var state = Start(game);
+        Do(game, ref state, "p1", "rollMarked");
+        Assert.False(CanUndo(game, state));
+    }
+
+    [Fact]
+    public void An_answer_that_only_changes_visible_things_leaves_everything_before_it_takeable_back()
+    {
+        var (game, state) = Answered("plain");
+        Assert.True(CanUndo(game, state));
+        Assert.True(Do(game, ref state, "p1", "$undo").Accepted); // the answer is taken back: the question is open again (only a confirmation goes back past its question)
+        Assert.Equal(0, GlobalVar(state, "r").GetInt32());
+        Assert.Equal("Which?", PromptTests.View(game, state, "p1").GetProperty("prompts")[0].GetProperty("text").GetString());
+        Assert.True(Do(game, ref state, "p1", "$undo").Accepted); // the asking move is taken back: no question
+        Assert.Empty(PromptTests.View(game, state, "p1").GetProperty("prompts").EnumerateArray());
+        Assert.True(Do(game, ref state, "p1", "$undo").Accepted); // and the slide before it
+        Assert.Equal(["c5", "c6"], Zone(state, "left"));
+    }
+
+    [Fact]
+    public void An_answer_that_uses_randomness_cannot_be_taken_back_and_neither_can_the_moves_before_it()
+    {
+        var (game, state) = Answered("dice");
+        Assert.False(CanUndo(game, state));
+    }
+
+    [Fact]
+    public void An_answer_that_reads_a_hidden_card_cannot_be_taken_back_and_neither_can_the_moves_before_it()
+    {
+        var (game, state) = Answered("peek");
+        Assert.False(CanUndo(game, state));
+    }
+
+    [Fact]
+    public void An_answer_that_asks_the_other_player_something_ends_the_chance_to_take_back()
+    {
+        var (game, state) = Answered("pass");
+        Assert.False(CanUndo(game, state));
+        Assert.Equal(["$answer:plain", "$answer:dice", "$answer:peek", "$answer:pass"], PromptTests.LegalTypes(game, state, "p2"));
+    }
+
+    [Fact]
+    public void An_open_question_can_be_taken_back_which_removes_the_question_and_leaves_the_slide()
+    {
+        var game = Game(Deck, 2, 2);
+        var state = Start(game);
+        Do(game, ref state, "p1", "slide", new { mark = "c5" });
+        Do(game, ref state, "p1", "ask");
+        Assert.True(CanUndo(game, state));
+        Assert.Contains("$undo", PromptTests.LegalTypes(game, state, "p1"));
+        Assert.True(Do(game, ref state, "p1", "$undo").Accepted);
+        Assert.Empty(PromptTests.View(game, state, "p1").GetProperty("prompts").EnumerateArray());
+        Assert.Equal(["c6"], Zone(state, "left"));
+    }
+}
