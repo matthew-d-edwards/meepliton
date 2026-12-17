@@ -1340,7 +1340,7 @@ These close points the sections above left open. Each is covered by a test.
 **How spaces look, and merging into generated boards**
 
 - A space may carry `color` (a palette name or `#rgb` / `#rrggbb`) and `image` (an asset name listed in `assets`). A board may carry `"view": { "space": { "color", "image", "label" } }`: expressions with `space` bound, evaluated per viewer when the board is projected. An expression that gives nothing usable (null, or a colour or asset that does not exist) leaves the space's own value in place; `label` replaces the space's label when it gives a value. `SpaceView` carries `color` and `image` (asset id), both null when unset.
-- A hand-written `spaces` entry whose id matches a generated space merges into it: whatever the entry states (label, x, y, w, h, outline, color, image) replaces the generated value, and its `props` are added over the generated ones (so `row` and `col` stay). The same holds for `links` by id (from, to, kind, label, oneWay, place, props). A link written without an id whose `from-to` equals a generated link's id also merges. Two hand-written entries with one id remain an error. Merging an entry's `when` waits for the variants work (16.2).
+- A hand-written `spaces` entry whose id matches a generated space merges into it: whatever the entry states (label, x, y, w, h, outline, color, image) replaces the generated value, and its `props` are added over the generated ones (so `row` and `col` stay). The same holds for `links` by id (from, to, kind, label, oneWay, place, props). A link written without an id whose `from-to` equals a generated link's id also merges. Two hand-written entries with one id remain an error.
 
 **Counts that depend on the table**
 
@@ -1350,6 +1350,19 @@ These close points the sections above left open. Each is covered by a test.
 **Speed (no change in behaviour)**
 
 - Names and calls are resolved once per node and remembered; a lambda called over a list reuses one scope; `ray` only remembers visited spaces on boards where links of that kind can run in a circle; `count`, `isEmpty`, `first`, `last`, `top` and `bottom` read a zone without copying it. Every result, state and step count is unchanged (a 200-game Reversi run takes about half the time).
+
+
+
+**Options, variants and expansions (stage D, sections 15.4 and 16)**
+
+- `when` is honoured on elements of these arrays only: top-level `components`, `zones`, `boards`, `vars`, `functions`, `procedures`, `phases`, `rules`, `actions`; a component's `items` and `rules`; a board's `spaces` and `links`. It is not read on `require` entries (which use `when` as their own condition), abilities, modifiers or options. It sees `option` and `playerCount` only. Entries whose `when` is false are dropped, along with phase `actions` and `style.boards` entries that name them.
+- A `when` on a hand-written space or link entry of a generated board works: the resolver drops the entry before the generated board is merged. `option.*` works in `count` expressions (stage C deferrals closed).
+- `option` is a reserved name only in games that declare options. `option.x` for an unknown option, or bare `option`, is an error. A value from the host that is the wrong type or out of range falls back to the option's default. The resolved definition holds each option's chosen value as its `default`.
+- Merging an expansion: it must have `extends`; a base with `extends` is rejected; an expansion validated alone reports an error at path `extends`. `remove` (entries such as `rules/fifty` or `components/type/item`) is applied first. Elements with a new id are added after the base's, elements with an existing id replace it in place, and two expansions adding the same new id is an error. `setup` is appended (text joined with a newline, otherwise the lists are joined). `style`, `view` and `result` are overlaid; `assets` merge by name; `options` merge by id. Only `meta.minPlayers` and `meta.maxPlayers` are taken from an expansion.
+- Two stages: `GameEngine.Merge` joins and bakes options but keeps every `when`; `GameEngine.Resolve` also decides the `when`s for a player count and compiles. A `CompiledGame` whose `when` reads `playerCount` reports `DependsOnPlayerCount` and builds its table for the real seat count. The platform therefore stores the merged definition (with its `when`s) in the room in that case, and the normalized one otherwise.
+- `GameEngine.Validate` checks a settings matrix: all toggles off and all on, each non-default choice, the smallest and largest number, and each other player count when a `when` reads `playerCount`. Every scenario must be clean. Problems from a non-default scenario are prefixed `With <setting>: ` and carry `Diagnostic.Setting`. Their paths refer to the resolved definition. `GameEngine.Compile` checks only the default setting.
+- Growing boards: `addSpace(board, id, props?)`, `addLink(board, from, to, props?)`, `removeSpace(space)` (the space must be empty; its links go too) and `removeLink(link)`. `props` is a map built with `put(map(), "k", v)`. The edits live in the state under `boardEdits` (written only when there are any), so a saved game replays them. A board may have up to 3,000 links (was 800), enough for a 19 by 19 grid with diagonals.
+- Platform: a room's options are `{ definitionId, expansionIds, options, definition }`. Example expansions extend the example's platform id (`"extends": "example-pig"`).
 
 ## 18. Table layout (how a game arranges itself on screen)
 

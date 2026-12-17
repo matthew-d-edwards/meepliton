@@ -153,4 +153,21 @@ public class CustomGameModuleTests
         var invalid = () => Module.CreateInitialState(Players(2), JsonDocument.Parse("""{"definition":{"schemaVersion":1}}"""));
         invalid.Should().Throw<ArgumentException>().WithMessage("*invalid*");
     }
+
+    [Fact]
+    public void CreateInitialState_BuildsTheTableForTheRealSeatCount_WhenAWhenReadsPlayerCount()
+    {
+        var merged = """
+            { "schemaVersion": 1, "meta": { "name": "Seats", "minPlayers": 2, "maxPlayers": 4 },
+              "zones": [ { "id": "town", "kind": "pile" } ],
+              "components": [ { "id": "chip", "zone": "town", "count": 1 },
+                              { "id": "spare", "zone": "town", "count": 1, "when": "playerCount > 2" } ],
+              "actions": [ { "id": "pass", "label": "Pass", "effect": "log(\"x\");" } ], "phases": [ { "id": "turn", "actions": ["pass"] } ] }
+            """;
+        JsonDocument Room() => JsonDocument.Parse($"{{\"definitionId\":\"seats\",\"expansionIds\":[],\"options\":{{}},\"definition\":{merged}}}");
+        int Pieces(int n) => Module.CreateInitialState(Players(n), Room()).RootElement.GetProperty("zones").GetProperty("town").GetArrayLength();
+
+        Pieces(2).Should().Be(1);
+        Pieces(4).Should().Be(2);
+    }
 }
