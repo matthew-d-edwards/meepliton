@@ -224,12 +224,52 @@ public class CustomGameModuleTests
         clock.Advance(TimeSpan.FromSeconds(31));
 
         module.Handle(Ctx(state, "stranger", "{\"type\":\"$tick\"}")).RejectionReason.Should().Contain("not a player");
-        // the stranger's check was looked at too, so an immediate one from a seated player is turned away
-        module.Handle(Ctx(state, "user-0", "{\"type\":\"$tick\"}")).RejectionReason.Should().Contain("one a second");
+        // a check that was turned away does not use up the room's one a second: the seated player's check goes through
+        var first = module.Handle(Ctx(state, "user-0", "{\"type\":\"$tick\"}"));
+        first.RejectionReason.Should().BeNull();
+        // one that fired something does: the next one in the room waits, whoever sends it
+        module.Handle(Ctx(first.NewState, "user-1", "{\"type\":\"$tick\"}")).RejectionReason.Should().Contain("one a second");
         clock.Advance(TimeSpan.FromMilliseconds(CustomGameModule.MinTickIntervalMs));
-        module.Handle(Ctx(state, "user-0", "{\"type\":\"$tick\"}")).RejectionReason.Should().BeNull();
+        module.Handle(Ctx(first.NewState, "user-1", "{\"type\":\"$tick\"}")).RejectionReason.Should().Be("Nothing is due yet.");
         // other rooms are not slowed down by this one
         module.Handle(new GameContext(state, JsonDocument.Parse("{\"type\":\"$tick\"}"), "user-1", "room-2", 1)).RejectionReason.Should().BeNull();
+    }
+
+    [Fact]
+    public void Tick_ThatWasRefusedJustBeforeTheDeadline_DoesNotMakeAnotherPlayersCheckTooSoon()
+    {
+        var clock = new ManualClock(new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var module = new CustomGameModule(clock);
+        var state = module.CreateInitialState(Players(2), FuseOptions());
+
+        clock.Advance(TimeSpan.FromSeconds(29.9));
+        module.Handle(Ctx(state, "user-0", "{\"type\":\"$tick\"}")).RejectionReason.Should().Be("Nothing is due yet.");
+        clock.Advance(TimeSpan.FromSeconds(0.2)); // the fuse is due now
+        module.Handle(Ctx(state, "user-1", "{\"type\":\"$tick\"}")).RejectionReason.Should().BeNull();
+    }
+
+    [Fact]
+    public void Tick_FromOnePlayerOverAndOver_IsStillLimitedForThatPlayer()
+    {
+        var clock = new ManualClock(new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var module = new CustomGameModule(clock);
+        var state = module.CreateInitialState(Players(2), FuseOptions());
+
+        clock.Advance(TimeSpan.FromSeconds(10));
+        module.Handle(Ctx(state, "user-0", "{\"type\":\"$tick\"}")).RejectionReason.Should().Be("Nothing is due yet.");
+        module.Handle(Ctx(state, "user-0", "{\"type\":\"$tick\"}")).RejectionReason.Should().Contain("one a second");
+    }
+
+    [Fact]
+    public void AnOrdinaryActionAfterATimerRanOut_FiresItFirst()
+    {
+        var clock = new ManualClock(new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var module = new CustomGameModule(clock);
+        var state = module.CreateInitialState(Players(2), FuseOptions());
+        clock.Advance(TimeSpan.FromSeconds(31));
+        var result = module.Handle(Ctx(state, "user-0", "{\"type\":\"wait\"}"));
+        result.RejectionReason.Should().BeNull();
+        result.NewState.RootElement.GetProperty("vars").GetProperty("g").GetProperty("bangs").GetInt32().Should().Be(1);
     }
 
     [Fact]

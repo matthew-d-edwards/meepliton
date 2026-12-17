@@ -8,8 +8,8 @@ internal sealed record UndoInfo(string Label, int Steps);
 /// <summary>
 /// Taking back moves (format reference, 20.2). Before each of the acting player's moves the state is kept as a mark; <c>$undo</c> goes
 /// back to the last one. A mark (and every earlier one) is thrown away as soon as going back would not be honest, which is worked out
-/// by comparing the state before and after the move: randomness used, something newly seen by the player or moved from where
-/// they could not see, another player acting or being asked, the turn changing hands, a timer, the end of the game, or an action
+/// by comparing the state before and after the move, and by noting what its scripts looked at: randomness used, something
+/// newly seen by the player or moved from where they could not see, a hidden piece or variable read by a script, another player acting or being asked, the turn changing hands, a timer, the end of the game, or an action
 /// marked <c>"undo": false</c>.
 /// </summary>
 internal static class Undo
@@ -92,10 +92,18 @@ internal static class Undo
     // ---- keeping marks ----
 
     /// <summary>Called after every accepted action: keeps, extends or throws away the acting player's marks on <paramref name="after"/>.</summary>
-    public static void Record(CompiledGame game, GameState before, GameState after, string player, ActionRequest request, bool onlyAsked)
+    /// <param name="readHidden">True when the move's scripts looked at something the player cannot see (see <see cref="HiddenWatch"/>).</param>
+    public static void Record(CompiledGame game, GameState before, GameState after, string player, ActionRequest request, bool onlyAsked, bool readHidden = false)
     {
         var model = game.Model;
         if (model.Meta.Undo == "none") return;
+        if (readHidden)
+        {
+            // What was read may now be in a value, a log line or the words of a question (even one that was only asked): the player
+            // has learned something, so neither this move nor the ones before it can be taken back.
+            after.Undo = null;
+            return;
+        }
         if (onlyAsked || IsDeclined(before, request))
         {
             after.Undo = before.Undo; // a question was only asked, or turned down: nothing changed
@@ -126,6 +134,7 @@ internal static class Undo
         if (model.PhaseById[before.Phase].Simultaneous) return false; // a submission is withdrawn, not rewound
         if (after.Counter != before.Counter) return false;            // randomness was used
         if (after.Prompts.Any(p => p.Player != player)) return false; // someone else was asked something
+        if (StartedAClock(before, after)) return false;               // going back and doing it again would start the time afresh
         try
         {
             var budget = new Budget(EngineLimits.Default);
@@ -139,6 +148,19 @@ internal static class Undo
         return !LearnedSomething(model, before, after, player);
     }
 
+    /// <summary>
+    /// True when the move started something that runs out: a timer (or started one again), the time limit of a phase, or a question
+    /// with a time limit. Taken back and done again, each would get its full time once more, so a player could put a deadline off
+    /// for ever. Stopping a timer is fine: going back brings it back with the time it always had.
+    /// </summary>
+    private static bool StartedAClock(GameState before, GameState after)
+    {
+        if (after.PhaseDue is { } phase && phase != before.PhaseDue) return true;
+        foreach (var (name, timer) in after.Timers)
+            if (!before.Timers.TryGetValue(name, out var was) || was.Due != timer.Due) return true;
+        return after.Prompts.Any(p => p.DueAt is not null && !before.Prompts.Any(b => b.Id == p.Id));
+    }
+
     /// <summary>The action a move was, looking through an answer to a confirmation to the action it held.</summary>
     private static ActionDef? ActionOf(GameModel model, GameState before, ActionRequest request)
     {
@@ -148,7 +170,7 @@ internal static class Undo
     }
 
     /// <summary>True when the move showed the player something they could not see, or moved a piece out of a place they could not see into.</summary>
-    private static bool LearnedSomething(GameModel model, GameState before, GameState after, string player)
+    internal static bool LearnedSomething(GameModel model, GameState before, GameState after, string player)
     {
         var seenBefore = HiddenIds.VisibleTo(model, before, player);
         foreach (var id in HiddenIds.VisibleTo(model, after, player))

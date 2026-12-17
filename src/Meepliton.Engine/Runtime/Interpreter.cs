@@ -202,6 +202,18 @@ internal sealed partial class Interpreter : IRuleEvaluator
 
     public object? Evaluate(Expr expr, Scope scope)
     {
+        var value = EvaluateNode(expr, scope);
+        // A piece the acting player cannot see, held as a value: the script is looking at it (see HiddenWatch).
+        if (State.Watch is { Read: false } watch)
+        {
+            if (value is string text) watch.Note(text);
+            else if (expr is CallExpr && value is List<object?> list) watch.Note(list);
+        }
+        return value;
+    }
+
+    private object? EvaluateNode(Expr expr, Scope scope)
+    {
         StackGuard.Check();
         _budget.Tick();
         switch (expr)
@@ -238,7 +250,11 @@ internal sealed partial class Interpreter : IRuleEvaluator
             case "order": return State.Order.Select(id => (object?)id).ToList();
             case "option" when Model.Options.Count > 0: return Model.OptionValues;
         }
-        if (State.Globals.TryGetValue(name, out var global)) return ReadGlobal(name, global);
+        if (State.Globals.TryGetValue(name, out var global))
+        {
+            if (State.Watch is { Read: false } watch && Model.GlobalVarById.TryGetValue(name, out var read)) watch.NoteVariable(read, null);
+            return ReadGlobal(name, global);
+        }
         if (Model.GlobalVarById.TryGetValue(name, out var derived) && derived.Compute is not null) return Derive(derived, null);
         if (Model.ZoneById.TryGetValue(name, out var zone) && !zone.PerPlayer) return reference.Fixed = new ZoneRef(name);
         if (Model.BoardById.ContainsKey(name)) return reference.Fixed = new BoardRef(name);
@@ -253,6 +269,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
         {
             if (State.Components.TryGetValue(id, out var component))
             {
+                State.Watch?.Note(id);
                 if (component.Props.TryGetValue(prop, out var value)) return value;
                 if (component.StateDefaults.ContainsKey(prop)) return ReadPieceValue(component, prop, State.PieceValue(id, prop));
                 return prop == "index" ? (long)component.Index : null;   // a property the designer declares wins over the built-in index
@@ -265,7 +282,11 @@ internal sealed partial class Interpreter : IRuleEvaluator
                     case "seat": return (long)player.Seat;
                     case "team": return State.Teams[id];
                 }
-                if (State.PlayerVars[id].TryGetValue(prop, out var v)) return ReadPlayerVar(prop, v);
+                if (State.PlayerVars[id].TryGetValue(prop, out var v))
+                {
+                    if (State.Watch is { Read: false } watch && Model.PlayerVarById.TryGetValue(prop, out var read)) watch.NoteVariable(read, id);
+                    return ReadPlayerVar(prop, v);
+                }
                 if (Model.PlayerVarById.TryGetValue(prop, out var derived) && derived.Compute is not null) return Derive(derived, id);
                 if (Model.ZoneById.TryGetValue(prop, out var z) && z.PerPlayer)
                     return new ZoneRef(GameState.ZoneKey(prop, id));

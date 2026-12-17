@@ -65,6 +65,7 @@ internal sealed partial class Interpreter
     {
         if (!State.Components.TryGetValue(piece, out var component))
             throw new RuleException($"{(piece.Length == 0 ? "A piece" : $"'{piece}'")} is not a piece.");
+        State.Watch?.Note(piece); // what a piece can do says which piece it is
         return component.Kind?.Abilities.GetValueOrDefault(name);
     }
 

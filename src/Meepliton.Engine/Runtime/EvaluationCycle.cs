@@ -52,6 +52,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
     public string? Process(string playerId, ActionRequest request)
     {
         if (request.Type == TickAction) return Tick(playerId);
+        FireDueFirst(playerId); // a deadline that has passed is dealt with before anybody's action (15.3)
         if (request.Type == AnswerAction) return Answer(playerId, request);
         if (request.Type == EndTurnAction) return EndTurnEarly(playerId);
         BeginTurnWatch(playerId);
@@ -63,7 +64,21 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
                 return rejection;
             }
             trace?.Add("check", "accepted", $"{NameOf(playerId)}'s '{action!.Label}' was accepted: every requirement and check rule allows it.", path: ActionPath(action));
-            if (!request.Confirmed && AskFirst(playerId, action!, scope!, request)) { state.Turn++; return null; }
+            BeginHiddenWatch(playerId);
+            if (!request.Confirmed && AskFirst(playerId, action!, scope!, request, out var closed))
+            {
+                // The question could not be asked (nothing to pick) and its onEmpty ran instead: that is a script like any other,
+                // so what it asked for (resume() lets the held action go ahead) and steps 3 to 6 follow.
+                if (closed is not null)
+                {
+                    _watchDirty = true;
+                    if (ApplyRequest(playerId, closed) is { } refused) return refused;
+                    Run();                                                                                 // 3-6
+                    EnsureEndPrompt();
+                }
+                state.Turn++;
+                return null;
+            }
             Do(playerId, action!, scope!);                                                                 // 2
             Run();                                                                                         // 3-6
             EnsureEndPrompt();
@@ -73,6 +88,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
         finally
         {
             state.HoldingFor = null;
+            state.PromptRequest = null;
         }
     }
 

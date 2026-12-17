@@ -22,6 +22,24 @@ internal sealed partial class EvaluationCycle
     /// <summary>True when an action only opened a question and changed nothing else (so there is nothing to take back).</summary>
     public bool OnlyAsked { get; private set; }
 
+    /// <summary>
+    /// True to note whether the move's scripts look at something the acting player cannot see, also in a game without take-back
+    /// (a confirmation's dry run needs to know; see <see cref="WhatWouldEnd"/>).
+    /// </summary>
+    public bool WatchHidden { get; init; }
+
+    /// <summary>True when the move's scripts looked at a piece or variable the acting player cannot see (see <see cref="HiddenWatch"/>).</summary>
+    public bool ReadHidden => state.Watch?.Read == true;
+
+    /// <summary>
+    /// Starts noting what the move's scripts look at. Called once the move has been checked: what a requirement or a list of
+    /// choices reads is already told by which moves are on offer, so it is not part of what the move itself found out.
+    /// </summary>
+    private void BeginHiddenWatch(string playerId)
+    {
+        if (WatchHidden || model.Meta.Undo != "none") state.Watch = HiddenWatch.Start(model, state, playerId);
+    }
+
     /// <summary>Notes who is acting: a manual-end phase starts holding the change of turn, and a rule that waits for the turn to be handed on starts counting.</summary>
     private void BeginTurnWatch(string playerId)
     {
@@ -43,9 +61,14 @@ internal sealed partial class EvaluationCycle
 
     // ---- confirmations ----
 
-    /// <summary>Holds the action behind a question when it asks for one. True means the action was held and nothing else happened.</summary>
-    private bool AskFirst(string playerId, ActionDef action, Scope scope, ActionRequest request)
+    /// <summary>
+    /// Holds the action behind a question when it asks for one. True means the action did not run: it is held behind the question,
+    /// or the question was closed at once because there was nothing to answer, and then <paramref name="closed"/> is that question
+    /// (never on the table), whose <c>onEmpty</c> has run.
+    /// </summary>
+    private bool AskFirst(string playerId, ActionDef action, Scope scope, ActionRequest request, out PromptInstance? closed)
     {
+        closed = null;
         var held = new HeldAction(action.Id, action.Params.ToDictionary(p => p.Name, p => Values.Wire(scope.TryGet(p.Name, out var v) ? v : null)));
         if (action.StartsWithHold)
         {
@@ -57,7 +80,13 @@ internal sealed partial class EvaluationCycle
             if (values.Count - 1 != def.Params.Count)
                 throw new RuleException($"hold(): prompt '{id}' takes {def.Params.Count} value(s) but {values.Count - 1} were given.");
             trace?.Add("do", "hold", $"{NameOf(playerId)}'s '{action.Label}' was held while they answer '{id}'.", path: ActionPath(action));
+            _running = $"prompt '{def.Id}'";
             OnlyAsked = PromptHost.Open(model, state, budget, Evaluator(playerId, allowRandom: true), playerId, def, values.Skip(1).ToList(), held) is not null;
+            if (!OnlyAsked)
+            {
+                trace?.Add("do", "empty", $"There was nothing to answer in '{id}', so it was not asked{(def.OnEmpty is null ? "" : " and its 'onEmpty' script ran")}.");
+                closed = new PromptInstance("", def.Id, playerId, new Dictionary<string, object?>(), "", Blocks: false, Public: false, null, held);
+            }
             return true;
         }
         var text = ConfirmText(playerId, action, scope, request);
@@ -73,8 +102,9 @@ internal sealed partial class EvaluationCycle
         if (action.ConfirmText is { } expression) return Values.Str(Evaluator(playerId, allowRandom: false).Evaluate(expression.Node, scope));
         var phase = model.PhaseById[state.Phase];
         if (!action.ConfirmAlways && (phase.Confirm ?? model.Meta.Confirm) != "last") return null;
-        var ends = action.ConfirmAlways ? null : WhatWouldEnd(playerId, request);
-        if (!action.ConfirmAlways && ends is null) return null;
+        var cannotTell = false;
+        var ends = action.ConfirmAlways ? null : WhatWouldEnd(playerId, request, out cannotTell);
+        if (!action.ConfirmAlways && ends is null && !cannotTell) return null;
         var look = new CardAppearance(model, state, budget, playerId);
         var hidden = new HiddenIds(model, state, playerId); // a piece the player may not see is described by its place only
         var labels = action.Params.Select(p => hidden.Describe(scope.TryGet(p.Name, out var v) ? v : null, look)).ToList();
@@ -85,13 +115,24 @@ internal sealed partial class EvaluationCycle
     /// <summary>
     /// Whether taking the action would end the player's turn or the game, found by trying it on a copy: "the game", "your turn" or
     /// null. An action that cannot be tried (a rule error) gives null, and the real attempt then reports the error.
+    /// <para>
+    /// The copy has the same random stream and the same hidden cards as the real game, so what it finds out is exactly what
+    /// will happen. When that depended on something the player cannot know yet (the try used randomness, moved or showed a
+    /// piece they could not see, or read such a piece or a variable they are not shown), saying "this ends your turn" only when it will would tell them the roll or the card before they
+    /// commit. Then <paramref name="cannotTell"/> is true and nothing is predicted: the plain question is asked, every time
+    /// (format reference, 20.6).
+    /// </para>
     /// </summary>
-    private string? WhatWouldEnd(string playerId, ActionRequest request)
+    private string? WhatWouldEnd(string playerId, ActionRequest request, out bool cannotTell)
     {
+        cannotTell = false;
         var copy = state.Clone();
         try
         {
-            if (new EvaluationCycle(model, copy, new Budget(budget.Limits)).Process(playerId, request with { Confirmed = true }) is not null) return null;
+            var trial = new EvaluationCycle(model, copy, new Budget(budget.Limits)) { WatchHidden = true };
+            var rejected = trial.Process(playerId, request with { Confirmed = true }) is not null;
+            cannotTell = !rejected && (copy.Counter != state.Counter || trial.ReadHidden || Undo.LearnedSomething(model, state, copy, playerId));
+            if (rejected || cannotTell) return null;
             if (copy.IsOver) return "the game";
             return ActivePlayers(model, copy, new Budget(budget.Limits)).Contains(playerId) ? null : "your turn";
         }
@@ -140,6 +181,7 @@ internal sealed partial class EvaluationCycle
         state.HoldingFor = open.PromptId == PromptInstance.EndTurn ? null : HoldsTurnEnd(playerId) ? playerId : null;
         _handedOn = false;
         _activeAtStart = model.HasTurnEndRules ? [.. ActivePlayers()] : null;
+        BeginHiddenWatch(playerId);
         try
         {
             state.PromptRequest = open.PromptId switch { PromptInstance.Confirm => choiceId == "yes" ? "resume" : null, PromptInstance.EndTurn => "endTurn", _ => null };
@@ -173,7 +215,11 @@ internal sealed partial class EvaluationCycle
             case "resume":
                 if (answered.Held is not { } held) throw new RuleException("resume() can only be used in an answer to a held action.");
                 var again = new ActionRequest(held.Action, held.Params, Confirmed: true);
-                if (Check(playerId, again, out var action, out var scope) is { } reason)
+                var watch = state.Watch;
+                state.Watch = null; // checking is not looking (see BeginHiddenWatch)
+                var reason = Check(playerId, again, out var action, out var scope);
+                state.Watch = watch;
+                if (reason is not null)
                 {
                     TraceRefusal(reason);
                     return reason;
@@ -250,7 +296,10 @@ internal sealed partial class EvaluationCycle
         return null;
     }
 
-    /// <summary>A question's time ran out: it is closed, and its <c>onTimeout</c> (an answer to take for the player, or a script) runs.</summary>
+    /// <summary>
+    /// A question's time ran out: it is closed, and its <c>onTimeout</c> (an answer to take for the player, or a script) runs, followed
+    /// by what that script asked for with <c>resume()</c>, <c>cancel()</c> or <c>endTurnNow()</c>.
+    /// </summary>
     private void FirePromptTimeout(string instanceId)
     {
         var open = state.Prompts.First(p => p.Id == instanceId);
@@ -263,6 +312,19 @@ internal sealed partial class EvaluationCycle
         var scope = PromptHost.ArgScope(def, open.Args);
         var script = def.OnTimeoutChoice is { } id ? def.Choices.First(c => c.Id == id).Do : def.OnTimeout;
         if (def.OnTimeoutChoice is { } choice) scope.Declare("answer", choice);
-        if (script is not null) Evaluator(open.Player, allowRandom: true).Execute(script.Statements, new Scope(scope));
+        // The answer is taken for the player, so what it asks for is done as if they had given it: resume() lets the held action
+        // go ahead (when it is no longer allowed it is dropped, as it would be at "Yes"), cancel() drops it, endTurnNow() hands the
+        // turn on. Nothing is left behind for the next question that runs out in the same clock check.
+        state.PromptRequest = null;
+        try
+        {
+            if (script is not null) Evaluator(open.Player, allowRandom: true).Execute(script.Statements, new Scope(scope));
+            if (ApplyRequest(open.Player, open) is { } refused)
+                trace?.Add("do", "skipped", $"{NameOf(open.Player)}'s held action was dropped when the time ran out: {refused}");
+        }
+        finally
+        {
+            state.PromptRequest = null;
+        }
     }
 }

@@ -15,8 +15,9 @@ namespace Meepliton.Games.Custom;
 /// <para>
 /// Clocks (format reference, 15.3): the engine never reads a clock, so this module gives it the time, always from the server's
 /// own <see cref="TimeProvider"/>, never from the client. Any seated player's client may send <c>{ "type": "$tick" }</c> when a
-/// timer it can see has run out; it is only effective when something really is due, and at most one is looked at per second
-/// per room.
+/// timer it can see has run out; it is only effective when something really is due. At most one a second fires per room, and
+/// at most one a second is looked at per player (a check that was turned away does not count against the room). An ordinary
+/// action that arrives after a deadline fires what ran out first, so nobody gains time while a clock check is on its way.
 /// </para>
 /// </summary>
 public sealed class CustomGameModule(TimeProvider clock) : IGameModule, IGameHandler
@@ -92,31 +93,43 @@ public sealed class CustomGameModule(TimeProvider clock) : IGameModule, IGameHan
         action.ValueKind == JsonValueKind.Object && action.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String
         && type.GetString() == "$tick";
 
-    /// <summary>Records a clock check for the room and says whether the previous one was less than <see cref="MinTickIntervalMs"/> ago.</summary>
-    private bool TooSoon(string roomId, DateTimeOffset now)
+    /// <summary>
+    /// Says whether a clock check comes too soon: less than <see cref="MinTickIntervalMs"/> after the last one in this room that
+    /// fired something, or after the last one this same player sent (whatever came of it). A check that was turned away does not
+    /// count against the room, so a player who checks just before a deadline cannot make everyone else's check "too soon" and
+    /// win time; it does count against that player, so nobody can make the server look at checks faster than one a second.
+    /// </summary>
+    private bool TooSoon(string roomId, string playerId, long ms)
     {
-        var ms = now.ToUnixTimeMilliseconds();
         if (_lastTick.Count > MaxTrackedRooms)
-            foreach (var (room, at) in _lastTick)
-                if (ms - at > 60_000) _lastTick.TryRemove(room, out _);
-        if (_lastTick.TryGetValue(roomId, out var previous) && ms - previous < MinTickIntervalMs) return true;
-        _lastTick[roomId] = ms;
+            foreach (var (key, at) in _lastTick)
+                if (ms - at > 60_000) _lastTick.TryRemove(key, out _);
+        if (_lastTick.TryGetValue(roomId, out var fired) && ms - fired < MinTickIntervalMs) return true;
+        var mine = PlayerKey(roomId, playerId);
+        if (_lastTick.TryGetValue(mine, out var sent) && ms - sent < MinTickIntervalMs) return true;
+        _lastTick[mine] = ms;
         return false;
     }
+
+    private static string PlayerKey(string roomId, string playerId) => roomId + "\n" + playerId;
 
     public GameResult Handle(GameContext ctx)
     {
         try
         {
-            var now = clock.GetUtcNow();
-            if (IsTick(ctx.Action.RootElement) && TooSoon(ctx.RoomId, now))
+            var now  = clock.GetUtcNow();
+            var tick = IsTick(ctx.Action.RootElement);
+            if (tick && TooSoon(ctx.RoomId, ctx.PlayerId, now.ToUnixTimeMilliseconds()))
                 return new GameResult(ctx.CurrentState, RejectionReason: "Clock checks are limited to one a second.");
 
+            // Every action is given the server's time: one that arrives after a deadline has what ran out fired first (15.3).
             var game   = GameEngine.LoadFromState(ctx.CurrentState.RootElement);
             var result = GameEngine.Apply(game, ctx.CurrentState.RootElement, ctx.PlayerId, ctx.Action.RootElement, now);
 
             if (result.NewState is null)
                 return new GameResult(ctx.CurrentState, RejectionReason: result.Rejection ?? "The action was rejected.");
+
+            if (tick) _lastTick[ctx.RoomId] = now.ToUnixTimeMilliseconds(); // only a check that fired something counts for the room
 
             if (!result.GameOver)
                 return new GameResult(result.NewState);

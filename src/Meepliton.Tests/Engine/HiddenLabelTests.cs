@@ -98,4 +98,51 @@ public class HiddenLabelTests
         foreach (var id in all.Where(id => !shown.Contains(id)))
             Assert.DoesNotContain($"\"{id}\"", json);
     }
+
+    // ---- ids in values written the old way, with no declared type ----
+
+    private static CompiledGame Leaky() => TestGames.Game("""
+        "meta": { "name": "Leaky", "minPlayers": 2, "maxPlayers": 2 },
+        "components": [ { "id": "cards", "zone": "deck", "product": { "n": [1, 2, 3, 4] } },
+                        { "id": "pawns", "zone": "table", "count": 1, "state": { "aim": null } } ],
+        "zones": [ { "id": "deck", "scope": "shared", "visibility": "hidden" },
+                   { "id": "table", "scope": "shared", "visibility": "public", "state": { "mark": null } },
+                   { "id": "hand", "scope": "player", "visibility": "owner" } ],
+        "vars": [ { "id": "hint", "initial": null, "show": true }, { "id": "hints", "initial": null, "show": true }, { "id": "book", "initial": null, "show": true },
+                  { "id": "mine", "scope": "player", "initial": null, "show": true } ],
+        "phases": [ { "id": "main", "actions": ["peek"] } ],
+        "actions": [ { "id": "peek", "label": "Peek",
+          "effect": "moveTop(deck, me.hand, 1); hint = top(deck); hints = [top(deck), first(me.hand)]; book = put(put(map(), \"a\", top(deck)), top(deck), 1); me.mine = bottom(deck); first(table).aim = top(deck); table.mark = top(deck);" } ]
+        """, 2, 2);
+
+    [Fact]
+    public void A_hidden_piece_kept_in_an_undeclared_value_is_never_sent_by_its_id()
+    {
+        var game = Leaky();
+        var state = Start(game);
+        var done = Do(game, ref state, "p1", "peek");
+        Assert.True(done.Accepted, done.Rejection);
+        var top = Zone(state, "deck")[^1];
+        var bottom = Zone(state, "deck")[0];
+        var drawn = Zone(state, "hand|p1")[0];
+        Assert.Equal(top, GlobalVar(state, "hint").GetString()); // the stored state keeps the real id
+
+        foreach (var viewer in new[] { "p1", "p2" })
+        {
+            using var view = GameEngine.Project(game, state.RootElement, viewer);
+            var text = view.RootElement.GetRawText();
+            // Ids follow the order of the definition, so the id of a card in the hidden deck names the card.
+            Assert.DoesNotContain($"\"{top}\"", text);
+            Assert.DoesNotContain($"\"{bottom}\"", text);
+            var hint = view.RootElement.GetProperty("globals").EnumerateArray().First(v => v.GetProperty("id").GetString() == "hint").GetProperty("value").GetString();
+            Assert.StartsWith("~", hint);
+        }
+        // A piece the viewer can see keeps its id, in the same list: p1 drew it, p2 cannot see it.
+        using var own = GameEngine.Project(game, state.RootElement, "p1");
+        var hints = own.RootElement.GetProperty("globals").EnumerateArray().First(v => v.GetProperty("id").GetString() == "hints").GetProperty("value");
+        Assert.StartsWith("~", hints[0].GetString());
+        Assert.Equal(drawn, hints[1].GetString());
+        using var other = GameEngine.Project(game, state.RootElement, "p2");
+        Assert.DoesNotContain($"\"{drawn}\"", other.RootElement.GetRawText());
+    }
 }
