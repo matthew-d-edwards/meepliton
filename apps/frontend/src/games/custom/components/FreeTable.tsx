@@ -3,7 +3,7 @@ import type { KeyboardEvent, MouseEvent } from 'react'
 import styles from '../styles.module.css'
 import free from './free.module.css'
 import { buildBlocks } from '../widgets/blocks'
-import { BlocksContext, FlowContext, ModelContext } from '../widgets/context'
+import { BlocksContext, ClaimContext, FlowContext, ModelContext, claimedBy } from '../widgets/context'
 import type { LiveWidget } from '../widgets/context'
 import { coverOf } from '../widgets/cover'
 import { phoneSpans, planFlow } from '../widgets/flow'
@@ -72,6 +72,7 @@ export function FreeTable({ model: m, table }: Props) {
   const ordered = useMemo(() => readingOrder(placed), [placed])
   const plan = useMemo(() => (flowing && layout === 'wide' ? planFlow(ordered, table.inventory) : null), [flowing, layout, ordered, table.inventory])
   const spans = useMemo(() => (flowing && layout === 'phone' ? phoneSpans(ordered.map(o => o.rect.w)) : null), [flowing, layout, ordered])
+  const claims = useMemo(() => claimedBy(placed.map(p => p.widget)), [placed])
   const cover = useMemo(() => coverOf(placed), [placed])
   const blocks = buildBlocks(m)
 
@@ -105,6 +106,7 @@ export function FreeTable({ model: m, table }: Props) {
   return (
     <ModelContext.Provider value={m}>
       <BlocksContext.Provider value={blocks}>
+        <ClaimContext.Provider value={claims}>
         <div className={free.chrome}>
           <div className={free.skips}>
             <a href="#actions" className={styles.skipLink} onClick={toActions}>Skip to actions</a>
@@ -137,6 +139,7 @@ export function FreeTable({ model: m, table }: Props) {
           </div>
         </FlowContext.Provider>
         <Tray model={m} blocks={blocks} cover={cover} />
+        </ClaimContext.Provider>
       </BlocksContext.Provider>
     </ModelContext.Provider>
   )

@@ -36,6 +36,7 @@ export const PALETTE_ITEMS: readonly PaletteItem[] = [
   { id: 'button', group: 'Table', label: 'Button', hint: 'One action as a button.', icon: 'M3 8h18v8H3zM9 12h6' },
   { id: 'text', group: 'Table', label: 'Text', hint: 'A note on the table.', icon: 'M6 19l6-14 6 14M8.5 14h7' },
   { id: 'picture', group: 'Table', label: 'Picture', hint: 'A picture on the table.', icon: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M16 9h.01' },
+  { id: 'tabs', group: 'Table', label: 'Tabs', hint: 'Several places or boards in one box, one tab each.', icon: 'M3 8V5h7v3M3 8h18v11H3z' },
 
   { id: 'board', group: 'Game', label: 'Board', hint: 'Spaces to move over. Pick its shape in the details.', icon: 'M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18' },
   { id: 'pile', group: 'Game', label: 'Pile', hint: 'A stack of pieces.', icon: 'M5 8h10v12H5zM9 4h10v12' },
@@ -110,12 +111,44 @@ function thingCmd(def: GameDefinition, id: string): C.CmdResult | null {
 }
 
 /** Table parts there is one of. */
-const SINGLE = ['title', 'turn', 'players', 'me', 'log', 'actions', 'clock', 'values']
+export const SINGLE: readonly string[] = ['title', 'turn', 'players', 'me', 'log', 'actions', 'clock', 'values']
 
 const idsOf = (l: readonly { id: string }[] | undefined): Set<string> => new Set((l ?? []).map(x => x.id))
 const fresh = <T extends { id: string }>(after: readonly T[] | undefined, before: readonly T[] | undefined): T[] => {
   const known = idsOf(before)
   return (after ?? []).filter(x => !known.has(x.id))
+}
+
+/**
+ * Tabs: one box with a tab for each shared place or board. It takes the ones nothing shows yet; when there are fewer than
+ * two of those it takes the ones already on the table (their own widgets go, so nothing is drawn twice). One undo step.
+ */
+function addTabs(d: GameDefinition, where: AddWhere): AddResult {
+  const layout = where.layout ?? 'wide'
+  const widgets = d.table?.widgets ?? []
+  const shown = (x: { display?: string }): boolean => x.display !== 'none'
+  const tabbed = new Set(widgets.filter(w => w.type === 'tabs').flatMap(w => w.show ?? []))
+  const things = [
+    ...(d.boards ?? []).filter(shown).map(b => ({ type: 'board' as const, id: b.id })),
+    ...d.zones.filter(z => z.scope === 'shared' && shown(z)).map(z => ({ type: 'zone' as const, id: z.id })),
+  ].filter(t => !tabbed.has(t.id))
+  const widgetOf = (t: { type: string; id: string }): WidgetDef | undefined => widgets.find(w => w.type === t.type && w.of === t.id)
+  const loose = things.filter(t => widgetOf(t) === undefined)
+  const members = loose.length >= 2 ? loose : things
+  if (members.length < 2) return { ok: false, message: 'Tabs need two places or boards. Add them first.' }
+  let out = d
+  let at = where.at
+  for (const m of members) {
+    const w = widgetOf(m)
+    if (!w) continue
+    const rect = layout === 'wide' ? w.wide : w.phone
+    if (at === undefined && layout === 'wide' && typeof rect === 'object') at = { x: rect.x, y: rect.y }
+    const r = G.deleteWidget(out, w.id)
+    if (r.ok) out = r.def
+  }
+  const r = G.addWidget(out, { type: 'tabs', show: members.map(m => m.id) }, { layout, ...(at ? { at } : {}) })
+  if (!r.ok) return { ok: false, message: r.message }
+  return { ok: true, def: r.def, message: 'Added Tabs.', widgetId: r.id ?? '', pushed: r.pushed }
 }
 
 /**
@@ -141,6 +174,7 @@ export function addItem(def: GameDefinition, itemId: string, where: AddWhere = {
       const back = G.setVisible(d, twin.id, layout, true)
       return back.ok ? { ok: true, def: back.def, message: `${item.label} is back on the table.`, widgetId: twin.id, pushed: [] } : { ok: false, message: back.message }
     }
+    if (itemId === 'tabs') return addTabs(d, where)
     const spec = tableSpec(d, itemId)
     if (!spec) return { ok: false, message: 'That does not fit the game yet.' }
     const r = first(spec, d, where.at)

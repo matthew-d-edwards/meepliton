@@ -101,13 +101,13 @@ export const sharesStart = (def: GameDefinition, piece: string): boolean => {
   return !!me && def.components.some(c => c.id !== piece && c.zone === me.zone)
 }
 
-/** Put the piece type in a place of its own (the same kind of place as before), so placing takes the right pieces. */
+/** Put the piece type in a place of its own (the same kind of place as before; one for each player when the piece is), so placing takes the right pieces. */
 function ownSupply(def: GameDefinition, piece: string): GameDefinition {
   const me = def.components.find(c => c.id === piece)
   if (!me) return def
   const old = def.zones.find(z => z.id === me.zone)
   const id = uniqueId(`${piece}Supply`, takenNames(def))
-  const zone: ZoneDef = { id, label: `${piece} supply`, scope: old?.scope ?? 'shared', visibility: 'public', layout: 'pile' }
+  const zone: ZoneDef = { id, label: `${piece} supply`, scope: me.perPlayer ? 'player' : old?.scope ?? 'shared', visibility: 'public', layout: 'pile' }
   return { ...def, zones: [...def.zones, zone], components: def.components.map(c => (c.id === piece ? { ...c, zone: id } : c)) }
 }
 

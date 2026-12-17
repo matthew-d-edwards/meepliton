@@ -124,7 +124,12 @@ interface Work {
   fresh: boolean
 }
 
-function open(def: GameDefinition): Work {
+/** An expansion (`extends`) carries only what it adds, so some lists are missing; the grid code reads them as empty. */
+const whole = (def: GameDefinition): GameDefinition =>
+  (Array.isArray(def.zones) && Array.isArray(def.vars) && Array.isArray(def.actions) && Array.isArray(def.phases) ? def : { ...def, zones: def.zones ?? [], vars: def.vars ?? [], actions: def.actions ?? [], phases: def.phases ?? [] })
+
+function open(original: GameDefinition): Work {
+  const def = whole(original)
   const list = def.table?.widgets
   if (Array.isArray(list)) return { widgets: list, preferred: [], fresh: false }
   const d = deriveTable(inventoryFromDefinition(def))
@@ -132,20 +137,40 @@ function open(def: GameDefinition): Work {
 }
 
 /**
- * The grid the designer is about to own should be tidy. The derived heights are generous (a panel of one line gets
- * several rows), so the text-only parts are cut to what they hold and the wide layout is packed upward again.
- * Only wide rects of normal-layer widgets change; the derivation itself is not touched.
+ * Rows a per-player zone takes inside the You and Players panels: a count is one line, a heap two rows, anything
+ * else (a hand, a row) one row of cards. Measured against the played table at 1280 wide (a hand of cards is 3 rows).
+ */
+const zoneRows = (z: { display?: string; layout?: string }): number => (z.display === 'count' ? 1 : z.layout === 'pile' ? 2 : 3)
+/** The name line (with its tag) and one line of values. */
+const PANEL_HEAD = 1.5
+/** The most opponents a Players panel is sized for; a bigger table scrolls inside it. */
+const SIZED_OTHERS = 3
+/** A usual table of a game that takes `min` to `max` players: halfway, rounded up (2 to 4 is three at the table). */
+const usualSeats = (min: number, max: number): number => Math.ceil((min + max) / 2)
+/** The log fills the lane beside a tall board, but is never taller than this. */
+const LOG_MAX = 12
+const LOG_MIN = 5
+
+/**
+ * The grid the designer is about to own, and the one the canvas shows before the first edit, must be tidy: the derived
+ * heights are generous (a panel of one line gets several rows), so each box is cut to about what it holds, the wide layout
+ * is packed upward again and the log, which grows as the game goes, fills the lane beside a tall board.
+ * Only wide rects of normal-layer widgets change; the derivation itself is not touched. Pure and deterministic.
  */
 export function compactWide(def: GameDefinition, widgets: WidgetDef[]): WidgetDef[] {
   const perPlayerZones = def.zones.filter(z => z.scope === 'player')
-  const mineRows = Math.min(7, 2 + perPlayerZones.reduce((n, z) => n + (z.display === 'count' ? 1 : 4), 0) + (def.vars.some(v => v.scope === 'player') ? 1 : 0))
-  const others = Math.max(1, def.meta.maxPlayers - 1)
+  // Shown values sit in chips, about three to a line.
+  const shownVars = def.vars.filter(v => v.scope === 'player' && v.show !== false && v.display !== 'none').length
+  const panelRows = Math.ceil(PANEL_HEAD + perPlayerZones.reduce((n, z) => n + zoneRows(z), 0) + 0.6 * Math.ceil(shownVars / 3))
+  const mineRows = Math.min(7, Math.max(2, panelRows))
+  const others = Math.max(1, Math.min(usualSeats(def.meta.minPlayers, def.meta.maxPlayers), SIZED_OTHERS + 1) - 1)
   const heightOf = (w: WidgetDef, h: number): number => {
     switch (w.type) {
       case 'turn': return Math.min(h, 2)
       case 'actions': return Math.min(h, 3)
       case 'me': return Math.min(h, mineRows)
-      case 'players': return Math.min(h, Math.max(2, Math.ceil(others / 2) * Math.max(2, mineRows - 1)))
+      case 'players': return Math.min(h, Math.min(10, Math.max(2, Math.ceil(others / 2) * panelRows)))
+      case 'log': return Math.min(h, LOG_MIN)
       default: return h
     }
   }
@@ -160,7 +185,22 @@ export function compactWide(def: GameDefinition, widgets: WidgetDef[]): WidgetDe
     settled.push(r)
     next.set(it.id, r)
   }
-  return sized.map(w => { const r = next.get(w.id); return r && isRect(w.wide) && w.wide.y !== r.y ? canon({ ...w, wide: r }) : w })
+  // The log fills down to the bottom of whatever stands to its left (a board), when nothing sits under it.
+  for (const it of items) {
+    const w = sized.find(x => x.id === it.id)
+    if (w?.type !== 'log') continue
+    const r = next.get(it.id)!
+    const left = [...next.entries()].filter(([id, o]) => id !== it.id && o.x + o.w <= r.x && o.y <= r.y && bottomOf(o) >= r.y)
+    const target = Math.min(LOG_MAX, left.reduce((m, [, o]) => Math.max(m, bottomOf(o)), 0) - r.y + 1)
+    if (target <= r.h) continue
+    const grown = { ...r, h: target }
+    if ([...next.entries()].some(([id, o]) => id !== it.id && overlaps(o, grown))) continue
+    next.set(it.id, grown)
+  }
+  return sized.map(w => {
+    const r = next.get(w.id)
+    return r && isRect(w.wide) && (w.wide.y !== r.y || w.wide.h !== r.h) ? canon({ ...w, wide: r }) : w
+  })
 }
 
 function write(def: GameDefinition, work: Work, widgets: WidgetDef[], patch: Partial<GameDefinition> = {}): GameDefinition {
@@ -169,8 +209,33 @@ function write(def: GameDefinition, work: Work, widgets: WidgetDef[], patch: Par
   return { ...def, ...patch, table }
 }
 
+/** The turn line on a phone: a pill, the turn text and the status are three rows of a phone cell (the derivation leaves four). */
+const PHONE_TURN_ROWS = 3
+
+/**
+ * The widgets drawn in a layout with their rects. The derived phone layout is tightened (the turn line is cut to what it
+ * holds and everything under it moves up), so the grid shown on Phone and the one written at the first phone edit agree.
+ */
+export function resolveTidy(widgets: readonly WidgetDef[], layout: LayoutName, preferred: readonly string[]): Placed[] {
+  const placed = resolveLayout(widgets, layout, { phonePreferred: preferred }).placed
+  if (layout !== 'phone' || isCustomPhone(widgets)) return placed
+  const order = [...placed].sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x)
+  const moved = new Map<string, WidgetRect>()
+  let bottom = 0
+  let prev: { old: WidgetRect; now: WidgetRect } | null = null
+  for (const p of order) {
+    const h = p.widget.type === 'turn' ? Math.min(p.rect.h, PHONE_TURN_ROWS) : p.rect.h
+    const pairs = prev !== null && p.rect.x === 5 && prev.old.x === 1 && prev.old.y === p.rect.y && prev.old.w === 4
+    const now: WidgetRect = pairs && prev ? { ...p.rect, y: prev.now.y, h } : { ...p.rect, y: bottom + 1, h }
+    moved.set(p.widget.id, now)
+    bottom = Math.max(bottom, bottomOf(now))
+    prev = { old: p.rect, now }
+  }
+  return placed.map(p => ({ ...p, rect: moved.get(p.widget.id) ?? p.rect }))
+}
+
 const rectsOf = (widgets: readonly WidgetDef[], layout: LayoutName, preferred: readonly string[]): Map<string, WidgetRect> =>
-  new Map(resolveLayout(widgets, layout, { phonePreferred: preferred }).placed.map(p => [p.widget.id, p.rect]))
+  new Map(resolveTidy(widgets, layout, preferred).map(p => [p.widget.id, p.rect]))
 
 /** Write the rects that are new or changed; widgets that already had that exact rect are kept as they are. */
 function applyRects(widgets: readonly WidgetDef[], layout: LayoutName, rects: ReadonlyMap<string, WidgetRect>): WidgetDef[] {
@@ -661,7 +726,7 @@ export function tidy(def: GameDefinition, layout: LayoutName): GridResult {
 /** The widgets drawn in a layout with the rects they have there (derived rects included). */
 export function layoutOf(def: GameDefinition, layout: LayoutName): Placed[] {
   const work = open(def)
-  return resolveLayout(work.widgets, layout, { phonePreferred: work.preferred }).placed
+  return resolveTidy(work.widgets, layout, work.preferred)
 }
 
 /** Number of grid columns of a layout (24 wide, 8 phone). */
@@ -677,6 +742,8 @@ export const wideIsCustom = (def: GameDefinition): boolean => Array.isArray(def.
  * not been customised is played in the content-hugging flow; the canvas shows the grid the designer is about to own.
  */
 export function gridPreview(def: GameDefinition): GameDefinition {
+  // An expansion draws the table of the game it extends.
+  if (def.extends) return def
   let d = def
   if (!Array.isArray(d.table?.widgets)) { const m = materialise(d); if (m.ok) d = m.def }
   const p = customisePhoneLayout(d)

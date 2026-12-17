@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest'
+import { loadExamples } from '../../../../../scripts/exampleGames'
+import type { GameDefinition } from '../../../../engine/types'
+import { layoutOf } from '../grid/gridModel'
+import { PALETTE_ITEMS, SINGLE, addItem } from './items'
+
+const examples = loadExamples()
+const clone = <T,>(o: T): T => JSON.parse(JSON.stringify(o)) as T
+const example = (id: string): GameDefinition => clone(examples.get(id)!)
+
+describe('palette items', () => {
+  it('every tile has a one-word name and a tooltip', () => {
+    for (const i of PALETTE_ITEMS) {
+      expect(i.label, i.id).toMatch(/^\S+$/)
+      expect(i.hint.length, i.id).toBeGreaterThan(5)
+    }
+    for (const w of ['Title', 'Turn', 'Players', 'You', 'Log', 'Actions', 'Clock', 'Values', 'Button', 'Text', 'Picture', 'Tabs', 'Board', 'Deck', 'Hand', 'Pile', 'Row', 'Pieces', 'Dice', 'Value']) {
+      expect(PALETTE_ITEMS.map(i => i.label), w).toContain(w)
+    }
+  })
+
+  it('a part there is one of, already on the table, is selected instead of added again', () => {
+    const def = example('crazy-eights')
+    for (const id of SINGLE) {
+      const first = addItem(def, id)
+      if (!first.ok) continue
+      const twice = addItem(first.def, id)
+      expect(twice.ok, id).toBe(true)
+      if (twice.ok) expect(layoutOf(twice.def, 'wide').filter(p => p.widget.type === id).length, id).toBeLessThanOrEqual(1)
+    }
+  })
+
+  it('Tabs gathers the places nothing shows, or else the shared places already on the table, and nothing is drawn twice', () => {
+    const def = example('crazy-eights')
+    const r = addItem(def, 'tabs')
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const widgets = r.def.table?.widgets ?? []
+    const tabs = widgets.filter(w => w.type === 'tabs')
+    expect(tabs).toHaveLength(1)
+    expect((tabs[0].show ?? []).length).toBeGreaterThanOrEqual(2)
+    for (const id of tabs[0].show ?? []) expect(widgets.some(w => w.type === 'zone' && w.of === id), id).toBe(false)
+    // A second Tabs has nothing left to take.
+    expect(addItem(r.def, 'tabs').ok).toBe(false)
+  })
+
+  it('Tabs says so when there is nothing to put in it', () => {
+    const def = example('pig')
+    const r = addItem(def, 'tabs')
+    expect(r.ok).toBe(false)
+  })
+})

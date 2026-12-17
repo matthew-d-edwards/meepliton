@@ -9,6 +9,8 @@ interface Props {
   /** Seen: the short name (shown on the frame while it is selected or dragged). */
   name: string
   box: { left: number; top: number; width: number; height: number }
+  /** The table behind could not be drawn: the frame carries its own name. */
+  blank?: boolean
   selected: boolean
   grabbed: boolean
   moving: boolean
@@ -37,10 +39,10 @@ export function WidgetFrame(p: Props) {
       aria-current={p.selected ? 'true' : undefined} aria-roledescription={p.grabbed ? 'picked up widget' : 'widget'}
       data-wid={p.id} data-type={p.type} data-selected={p.selected ? 'true' : undefined} data-grabbed={p.grabbed ? 'true' : undefined}
       data-moving={p.moving ? 'true' : undefined} data-pushed={p.pushed ? 'true' : undefined} data-missing={p.missing ? 'true' : undefined}
-      data-layer={p.layer} data-dz-focus={p.focusKey}
+      data-blank={p.blank ? 'true' : undefined} data-layer={p.layer} data-dz-focus={p.focusKey}
       onPointerDown={p.onPointerDown} onKeyDown={p.onKeyDown} onFocus={p.onFocus} onBlur={p.onBlur} onDoubleClick={p.onDoubleClick}
     >
-      {(p.grabbed || p.moving || p.pushed || p.missing || p.problem) && (
+      {(p.blank || p.grabbed || p.moving || p.pushed || p.missing || p.problem) && (
         <span className="dz-gr-tag" aria-hidden="true">
           {p.name}
           {p.grabbed ? ' \u2013 picked up' : ''}

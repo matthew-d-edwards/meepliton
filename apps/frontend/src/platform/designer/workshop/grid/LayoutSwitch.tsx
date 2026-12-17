@@ -9,10 +9,12 @@ interface Props {
   wideCustom: boolean
   onReset: () => void
   readOnly: boolean
+  /** A narrow screen: Reset lives in the overflow menu, so the row stays one line. */
+  compact?: boolean
 }
 
 /** Desktop | Phone, and on Phone the word Auto or Custom with Reset. */
-export function LayoutSwitch({ layout, setLayout, phoneCustom, wideCustom, onReset, readOnly }: Props) {
+export function LayoutSwitch({ layout, setLayout, phoneCustom, wideCustom, onReset, readOnly, compact }: Props) {
   return (
     <div className="dz-gr-switchwrap">
       <div className="dz-gr-switch" role="group" aria-label="Layout">
@@ -24,7 +26,7 @@ export function LayoutSwitch({ layout, setLayout, phoneCustom, wideCustom, onRes
         return (
           <>
             <span className="dz-gr-mode" title={custom ? 'Arranged by hand.' : 'Arranged for you until you change it.'}>{custom ? 'Custom' : 'Auto'}</span>
-            {custom && <button type="button" className="dz-quiet dz-gr-reset" disabled={readOnly} onClick={onReset} title="Back to automatic">Reset</button>}
+            {custom && !compact && <button type="button" className="dz-quiet dz-gr-reset" disabled={readOnly} onClick={onReset} title="Back to automatic">Reset</button>}
           </>
         )
       })()}

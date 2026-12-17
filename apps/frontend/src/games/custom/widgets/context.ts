@@ -23,6 +23,29 @@ export interface Blocks { boards: ReadonlyMap<string, Block>; zones: ReadonlyMap
 /** True inside a derived (hugging) table: nothing is fitted to a box, so measuring a box is pointless. */
 export const FlowContext = createContext(false)
 export const useFlow = (): boolean => useContext(FlowContext)
+/**
+ * Per-player places and values that have a widget of their own on the table in this layout. The You and Players widgets
+ * leave them out (a hand is drawn once), unless their `show` list names them on purpose (contract 23.1: `show` orders and
+ * names, it never hides).
+ */
+export interface Claimed { me: ReadonlySet<string>; others: ReadonlySet<string> }
+export const NO_CLAIMS: Claimed = { me: new Set(), others: new Set() }
+
+/** What the placed widgets claim: a `zone` or `value` widget with a seat covers the viewer (`me`, `all`) and/or the others (`others`, `all`). */
+export function claimedBy(widgets: readonly Pick<WidgetDef, 'type' | 'of' | 'seat'>[]): Claimed {
+  const me = new Set<string>()
+  const others = new Set<string>()
+  for (const w of widgets) {
+    if ((w.type !== 'zone' && w.type !== 'value') || w.of === undefined) continue
+    const seat = w.seat ?? 'me'
+    if (seat !== 'others') me.add(w.of)
+    if (seat !== 'me') others.add(w.of)
+  }
+  return { me, others }
+}
+
+export const ClaimContext = createContext<Claimed>(NO_CLAIMS)
+export const useClaims = (): Claimed => useContext(ClaimContext)
 export const ModelContext = createContext<TableModel | null>(null)
 export const BlocksContext = createContext<Blocks | null>(null)
 
