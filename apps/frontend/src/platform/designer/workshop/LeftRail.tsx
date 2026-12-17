@@ -10,7 +10,7 @@ import { menuTriggerProps, useWorkshop } from './ctx'
 import type { ArtRequest } from './ctx'
 import { KindIcon } from './icons'
 import { useDesigner } from '../context'
-import { KIND_WORD, SECTIONS, Thing, ThingRow, listThings, sameThing, thingKey } from './model'
+import { KIND_WORD, SECTIONS, Thing, ThingKind, ThingRow, listThings, sameThing, thingKey } from './model'
 
 export function ProblemBadge({ count, severity = 'error' }: { count: number; severity?: 'error' | 'warning' }) {
   if (count === 0) return null
@@ -52,8 +52,12 @@ function PaletteItem({ drag, description, onAdd }: { drag: Extract<DragData, { t
   )
 }
 
-export function AddPalette() {
+/** The headings of the Add palette, so a section can show only its own. */
+export type AddGroup = 'Ready-made patterns' | 'Pieces' | 'Places' | 'Values, stages and actions' | 'Calculations, routines and rules' | 'How players do it' | 'Questions' | 'Turn comfort' | 'Art'
+
+export function AddPalette({ groups }: { groups?: AddGroup[] } = {}) {
   const ws = useWorkshop()
+  const show = (g: AddGroup): boolean => !groups || groups.includes(g)
   const add = (cmd: C.Cmd, label: string): void => { ws.commit(label, cmd) }
   const preset = (kind: PresetKind, id: string, label: string): Extract<DragData, { type: 'preset' }> => ({ type: 'preset', kind, preset: id, label })
   return (
@@ -61,17 +65,31 @@ export function AddPalette() {
       <p id="dz-palette-help" className="dz-hint">
         Press Enter to add. Drag onto the table or the Outline, or press Space to pick up, arrow keys to choose where, Space to drop.
       </p>
+      {show('Ready-made patterns') && (
+        <>
       <h3 className="dz-rail-group">Ready-made patterns</h3>
       <button type="button" className="btn btn-primary dz-tap" disabled={ws.readOnly} onClick={() => ws.openRecipes()}>Choose a recipe...</button>
       <p className="dz-hint">Deal cards, take turns, draw, play a card, score, bid, roll a die.</p>
+        </>
+      )}
+      {show('Pieces') && (
+        <>
       <h3 className="dz-rail-group">Pieces</h3>
       <ul className="dz-palette-list">
         {C.PIECE_PRESETS.map(p => <PaletteItem key={p.id} drag={preset('piece', p.id, p.label)} description={p.description} onAdd={() => add(d => C.addPiece(d, p.id), `Add ${p.label}`)} />)}
       </ul>
+        </>
+      )}
+      {show('Places') && (
+        <>
       <h3 className="dz-rail-group">Places</h3>
       <ul className="dz-palette-list">
         {C.PLACE_PRESETS.map(p => <PaletteItem key={p.id} drag={preset('place', p.id, p.label)} description={p.description} onAdd={() => add(d => C.addPlace(d, p.id), `Add ${p.label}`)} />)}
       </ul>
+        </>
+      )}
+      {show('Values, stages and actions') && (
+        <>
       <h3 className="dz-rail-group">Values, stages and actions</h3>
       <ul className="dz-palette-list">
         <PaletteItem drag={preset('value', 'value', 'A value (like score)')} description="A number each player keeps." onAdd={() => add(d => C.addValue(d), 'Add a value')} />
@@ -79,6 +97,10 @@ export function AddPalette() {
         <PaletteItem drag={preset('stage', 'stage', 'A stage')} description="A part of a turn or round." onAdd={() => add(d => C.addStage(d), 'Add a stage')} />
         <PaletteItem drag={preset('action', 'action', 'Something players can do')} description="Drop it on a stage to allow it there." onAdd={() => add(d => C.addAction(d, ws.stageHint), 'Add an action')} />
       </ul>
+        </>
+      )}
+      {show('Calculations, routines and rules') && (
+        <>
       <h3 className="dz-rail-group">Calculations, routines and rules</h3>
       <ul className="dz-palette-list">
         <li className="dz-palette-item"><button type="button" className="dz-palette-btn" disabled={ws.readOnly} onClick={() => add(d => C.addCalc(d), 'Add a calculation')}><KindIcon kind="calc" /><span className="dz-palette-text"><span className="dz-palette-name">A calculation</span><span className="dz-palette-desc">A named number worked out from other things.</span></span></button></li>
@@ -86,6 +108,10 @@ export function AddPalette() {
         <li className="dz-palette-item"><button type="button" className="dz-palette-btn" disabled={ws.readOnly} onClick={() => add(d => C.whenWatched(d, d.zones.some(z => z.scope === 'shared') ? `count(${d.zones.find(z => z.scope === 'shared')?.id})` : 'count(players)', 'a count'), 'Add a change rule')}><KindIcon kind="rule" /><span className="dz-palette-text"><span className="dz-palette-name">A rule for when something changes</span><span className="dz-palette-desc">A value of a piece or place, or a count such as a pile running out.</span></span></button></li>
         <li className="dz-palette-item"><button type="button" className="dz-palette-btn" disabled={ws.readOnly} onClick={() => add(d => C.asSoonAs(d), 'Add an always-checked rule')}><KindIcon kind="rule" /><span className="dz-palette-text"><span className="dz-palette-name">An always-checked rule</span><span className="dz-palette-desc">Checked all the time, such as when the game ends.</span></span></button></li>
       </ul>
+        </>
+      )}
+      {show('How players do it') && (
+        <>
       <h3 className="dz-rail-group">How players do it</h3>
       <ul className="dz-palette-list">
         {([
@@ -96,12 +122,20 @@ export function AddPalette() {
           <li key={name} className="dz-palette-item"><button type="button" className="dz-palette-btn" disabled={ws.readOnly || ws.selected.kind !== 'action'} onClick={() => add(d => fn(d, ws.selected.id), name)}><KindIcon kind="action" /><span className="dz-palette-text"><span className="dz-palette-name">{name}</span><span className="dz-palette-desc">{ws.selected.kind === 'action' ? desc : 'Select an action in the Outline first.'}</span></span></button></li>
         ))}
       </ul>
+        </>
+      )}
+      {show('Questions') && (
+        <>
       <h3 className="dz-rail-group">Questions</h3>
       <ul className="dz-palette-list">
         {P.KIND_OPTIONS.map(o => (
           <li key={o.value} className="dz-palette-item"><button type="button" className="dz-palette-btn" disabled={ws.readOnly} onClick={() => add(d => P.addPrompt(d, o.value), `Add a question: ${o.label}`)}><KindIcon kind="prompt" /><span className="dz-palette-text"><span className="dz-palette-name">Question: {o.label.toLowerCase()}</span><span className="dz-palette-desc">{o.hint}</span></span></button></li>
         ))}
       </ul>
+        </>
+      )}
+      {show('Turn comfort') && (
+        <>
       <h3 className="dz-rail-group">Turn comfort</h3>
       <ul className="dz-palette-list">
         {([
@@ -112,6 +146,10 @@ export function AddPalette() {
           <li key={name} className="dz-palette-item"><button type="button" className="dz-palette-btn" disabled={ws.readOnly} onClick={() => add(cmd, name)}><KindIcon kind="game" /><span className="dz-palette-text"><span className="dz-palette-name">{name}</span><span className="dz-palette-desc">{desc}</span></span></button></li>
         ))}
       </ul>
+        </>
+      )}
+      {show('Art') && (
+        <>
       <h3 className="dz-rail-group">Art</h3>
       <ul className="dz-palette-list">
         {([
@@ -125,6 +163,8 @@ export function AddPalette() {
           <li key={name} className="dz-palette-item"><button type="button" className="dz-palette-btn" onClick={() => ws.openArt(req)}><KindIcon kind="piece" /><span className="dz-palette-text"><span className="dz-palette-name">{name}</span><span className="dz-palette-desc">{desc}</span></span></button></li>
         ))}
       </ul>
+        </>
+      )}
     </div>
   )
 }
@@ -216,14 +256,14 @@ function OutlineRow({ row, active, setActive, onNav }: { row: ThingRow; active: 
   )
 }
 
-export function Outline() {
+export function Outline({ kinds, showGame = true }: { kinds?: ThingKind[]; showGame?: boolean } = {}) {
   const ws = useWorkshop()
   const designer = useDesigner()
   const [query, setQuery] = useState('')
   const [activeKey, setActiveKey] = useState<string | null>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const root = useDroppable({ id: 'drop:outline', data: { type: 'root', area: 'outline' } satisfies DropData })
-  const rows = useMemo(() => listThings(ws.def), [ws.def])
+  const rows = useMemo(() => listThings(ws.def).filter(r => !kinds || kinds.includes(r.thing.kind)), [ws.def, kinds])
   const q = query.trim().toLowerCase()
   const shown = q ? rows.filter(r => `${r.name} ${r.thing.id} ${r.summary} ${r.group}`.toLowerCase().includes(q)) : rows
   const activeResolved = activeKey && shown.some(r => thingKey(r.thing) === activeKey) ? activeKey : shown[0] ? thingKey(shown[0].thing) : null
@@ -241,7 +281,7 @@ export function Outline() {
   }
 
   const baseHas = (root: string): boolean => !!(ws.def.extends && designer.base && (((designer.base as unknown as Record<string, unknown[] | undefined>)[root] ?? []).length > 0))
-  const groups = SECTIONS.map(s => ({ s, items: shown.filter(r => r.group === s.group) })).filter(g => g.items.length > 0 || (!q && g.s.kind !== 'option' && baseHas(g.s.root)) || (!q && ['Pieces', 'Places', 'Values', 'Stages', 'Actions', 'Questions', 'Rules'].includes(g.s.group)))
+  const groups = SECTIONS.filter(s => !kinds || kinds.includes(s.kind)).map(s => ({ s, items: shown.filter(r => r.group === s.group) })).filter(g => g.items.length > 0 || (!q && g.s.kind !== 'option' && baseHas(g.s.root)) || (!q && ['Pieces', 'Places', 'Values', 'Stages', 'Actions', 'Questions', 'Rules'].includes(g.s.group)))
   return (
     <div className={`dz-outline${root.isOver && ws.dragging ? ' dz-drop-over' : ''}`} ref={root.setNodeRef}>
       <div className="dz-field dz-search">
@@ -249,10 +289,12 @@ export function Outline() {
         <input id="dz-outline-search" type="search" value={query} placeholder="A piece, place, rule..." autoComplete="off" onChange={e => setQuery(e.target.value)} />
       </div>
       <p className="sr-only" role="status">{q ? `${shown.length} result${shown.length === 1 ? '' : 's'}` : ''}</p>
-      <button type="button" className={`dz-row-main dz-game-row dz-tap${sameThing(ws.selected, { kind: 'game', id: '' }) ? ' dz-row-selected' : ''}`}
-        onClick={() => ws.select({ kind: 'game', id: '' })} {...menuTriggerProps(ws, { kind: 'game', id: '' })}>
-        <KindIcon kind="game" /><span className="dz-row-name">The game</span><span className="dz-row-summary">name, players, how it ends, options, look</span>
-      </button>
+      {showGame && (
+        <button type="button" className={`dz-row-main dz-game-row dz-tap${sameThing(ws.selected, { kind: 'game', id: '' }) ? ' dz-row-selected' : ''}`}
+          onClick={() => ws.select({ kind: 'game', id: '' })} {...menuTriggerProps(ws, { kind: 'game', id: '' })}>
+          <KindIcon kind="game" /><span className="dz-row-name">The game</span><span className="dz-row-summary">name, players, how it ends, options, look</span>
+        </button>
+      )}
       <ul ref={listRef} role="tree" aria-label="Everything in this game" className="dz-tree">
         {groups.map(({ s, items }) => (
           <li key={s.group} role="treeitem" aria-expanded="true" aria-level={1} aria-selected={false} className="dz-tree-group">

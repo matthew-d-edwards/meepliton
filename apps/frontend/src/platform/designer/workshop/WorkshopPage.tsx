@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useTheme } from '@meepliton/ui'
 import {
   DndContext, DragEndEvent, DragOverEvent, DragOverlay, DragStartEvent, KeyboardSensor, MeasuringStrategy, PointerSensor, TouchSensor, useSensor, useSensors,
@@ -10,20 +10,11 @@ import { DesignerContext, fieldId } from '../context'
 import type { FocusRequest } from '../context'
 import { mergeForNames } from '../expansion'
 import { allOptions, defaultValues } from '../options'
-import { ComfortFold, ComfortSettings } from './ComfortCard'
 import { ProblemsList } from '../ProblemsPanel'
 import { TableSetupDialog, needsSetup } from '../TableSetup'
 import { useMediaQuery, Dialog } from '../ui'
 import { useDefinitionEditor } from '../useDefinitionEditor'
-import { BasicsTab } from '../tabs/BasicsTab'
 import { JsonTab } from '../tabs/JsonTab'
-import { LookTab } from '../tabs/LookTab'
-import { OptionsTab } from '../tabs/OptionsTab'
-import { SharingTab } from '../tabs/SharingTab'
-import { TestTab } from '../tabs/TestTab'
-import { ExprSlot } from '../slots/RuleSlot'
-import { ScriptCard } from './sentence/Cards'
-import { baseEnv } from './sentence/env'
 import '../designer.css'
 import './workshop.css'
 import { ActionMenu } from './ActionMenu'
@@ -38,29 +29,27 @@ import { ArtHost } from './art/ArtHost'
 import { uploadFiles } from './art/artApi'
 import { DragData, DropData, overText, planDrop } from './dnd'
 import { collision, makeKeyboardGetter } from './dndKit'
-import { FlowStrip } from './FlowStrip'
-import { Fold, Inspector } from './Inspector'
-import { AddPalette, Outline } from './LeftRail'
+import { Inspector } from './Inspector'
 import { RecipeDialog } from './RecipeDialog'
 import { STARTERS, applyStarter, isBlankTemplate } from './recipes'
 import { MenuEntry, buildMenu } from './menus'
 import { GAME, Thing, indexOfThing, itemsOfKind, nameOf, pathOfThing, problemsByThing, sectionOf, thingForPath, thingKey, usesOf } from './model'
-import { TableCanvas } from './TableCanvas'
 import { useHistory } from './useHistory'
 import { usePreview } from './usePreview'
-import { TryTable } from './TryTable'
 import { findRename, isIdentifier, renameRefs } from './rename'
 import { useTry } from './useTry'
-import { VariantBar } from './VariantBar'
-import { ArrangePanel } from './ArrangePanel'
 import { WorkshopBar } from './WorkshopBar'
 import type { MoreEntryDef } from './WorkshopBar'
 import { CheckList } from './CheckPanel'
 import { checkEntries, findStuckGame, useStuckCheck } from './stuckCheck'
+import { SectionRail } from './SectionRail'
+import { SECTION_IDS, SECTION_META, SectionId, StoredUi, loadUi, opensDrawer, parseSection, saveUi, sectionForPath, sectionForThing, thingFromKey } from './sectionMap'
+import { SectionView } from './sections'
+import type { SectionProps } from './sections'
 import type { Variant } from './previewApi'
 
 interface MenuState { thing: Thing; at: { x: number; y: number }; opener: HTMLElement | null }
-interface Toast { id: number; text: string }
+interface Toast { id: number; text: string; show?: SectionId }
 
 const isEditable = (el: EventTarget | null): boolean => {
   const n = el as HTMLElement | null
@@ -87,6 +76,23 @@ const SHORTCUTS: [string, string][] = [
   ['Space', 'Pick up and drop a thing you are dragging'],
 ]
 
+/** Which sections differ between two definitions (for the "Show" link after undo). */
+function changedSections(a: GameDefinition, b: GameDefinition): SectionId[] {
+  const out: SectionId[] = []
+  const A = a as unknown as Record<string, unknown>
+  const B = b as unknown as Record<string, unknown>
+  const add = (path: string): void => { const s = sectionForPath(path); if (!out.includes(s)) out.push(s) }
+  for (const k of new Set([...Object.keys(A), ...Object.keys(B)])) {
+    if (A[k] === B[k]) continue
+    if (k === 'meta') {
+      const ma = (A[k] ?? {}) as Record<string, unknown>
+      const mb = (B[k] ?? {}) as Record<string, unknown>
+      for (const m of new Set([...Object.keys(ma), ...Object.keys(mb)])) if (JSON.stringify(ma[m]) !== JSON.stringify(mb[m])) add(`meta.${m}`)
+    } else if (JSON.stringify(A[k]) !== JSON.stringify(B[k])) add(k)
+  }
+  return out
+}
+
 const sectionRoot = (k: Thing['kind']): keyof GameDefinition => (sectionOf(k)?.root ?? 'components')
 
 export default function WorkshopPage() {
@@ -102,8 +108,15 @@ export default function WorkshopPage() {
   const [expanded, setExpanded] = useState<string | null>(null)
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null)
   const [selected, setSelected] = useState<Thing>(GAME)
-  const [railTab, setRailTab] = useState<'add' | 'outline'>('outline')
-  const [drawer, setDrawer] = useState<'left' | 'right' | null>(null)
+  const [params, setParams] = useSearchParams()
+  const [ui, setUi] = useState<StoredUi>(() => loadUi(id))
+  const urlSection = parseSection(params.get('section'))
+  const section: SectionId = urlSection ?? ui.section ?? 'start'
+  const sectionRef = useRef<SectionId>(section)
+  sectionRef.current = section
+  const tryIt = section === 'try'
+  const [tried, setTried] = useState(false)
+  const [drawer, setDrawer] = useState<'right' | null>(null)
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [problemsOpen, setProblemsOpen] = useState(false)
@@ -114,6 +127,9 @@ export default function WorkshopPage() {
   const [announcement, setAnnouncement] = useState('')
   const [toast, setToast] = useState<Toast | null>(null)
   const [seat, setSeat] = useState(0)
+  const keepTry = useRef(false)
+  /** How focus should land after the next section change: on the heading (rail, shortcuts, palette), on a row, or not at all (a field request handles it). */
+  const focusOnSwitch = useRef<{ how: 'heading' | 'row' | 'none'; thing?: Thing }>({ how: 'heading' })
   const [seed, setSeed] = useState(1)
   const [dragging, setDragging] = useState<WorkshopCtx['dragging']>(null)
   const [overCaption, setOverCaption] = useState('')
@@ -132,7 +148,6 @@ export default function WorkshopPage() {
   const { theme, toggleTheme } = useTheme()
   const [makingExpansion, setMakingExpansion] = useState(false)
   const [expansionError, setExpansionError] = useState<string | null>(null)
-  const [openFold, setOpenFold] = useState<string>('basics')
   const [recover, setRecover] = useState<GameDefinition | null>(null)
   const [artReq, setArtReq] = useState<ArtRequest | null>(null)
   const pictureInput = useRef<HTMLInputElement>(null)
@@ -185,13 +200,29 @@ export default function WorkshopPage() {
 
   const requestFocus = useCallback((path: string): void => setFocusRequest(r => ({ path, nonce: (r?.nonce ?? 0) + 1 })), [])
 
+  const goSection = useCallback((target: SectionId, thing?: Thing | null): void => {
+    setParams(prev => {
+      const n = new URLSearchParams(prev)
+      n.set('section', target)
+      if (thing && thing.kind !== 'game') n.set('thing', thingKey(thing)); else n.delete('thing')
+      return n
+    }, { replace: true })
+  }, [setParams])
+
   const select = useCallback((t: Thing, focus?: string): void => {
-    setSelected(t)
-    if (!wide) setDrawer('right')
     const d = defRef.current
+    const target = sectionForThing(t, focus)
+    setSelected(t)
+    if (target && t.kind !== 'game') setUi(u => ({ ...u, last: { ...u.last, [target]: thingKey(t) } }))
+    if (opensDrawer(t)) { setUi(u => (u.drawerOpen ? u : { ...u, drawerOpen: true })); if (!wide) setDrawer('right') }
+    if (target && target !== sectionRef.current) {
+      focusOnSwitch.current = focus ? { how: 'none' } : { how: 'row', thing: t }
+      goSection(target, t)
+      announce(`Opened ${SECTION_META[target].label}.`)
+    }
     const p = focus ?? (d ? pathOfThing(d, t) : null)
     if (focus && p) requestFocus(p)
-  }, [wide, requestFocus])
+  }, [wide, requestFocus, goSection, announce])
 
   const commit = useCallback((label: string, cmd: C.Cmd): boolean => {
     const cur = defRef.current
@@ -199,15 +230,15 @@ export default function WorkshopPage() {
     const res = cmd(cur)
     if (!res) return false
     if (res.def !== cur) applyDef(res.def, res.message || label)
-    if (res.select) { setSelected(res.select); if (!wide) setDrawer('right') }
-    if (res.focus) requestFocus(res.focus)
+    if (res.select) select(res.select, res.focus)
+    else if (res.focus) requestFocus(res.focus)
     // The screen-reader announcement carries the text (the toast is not a live region, so it is not read twice);
     // the undo hint is said the first time only, so it does not repeat after every change.
     announce(toldUndo.current ? res.message : `${res.message} Undo with Control Z.`)
     toldUndo.current = true
     showToast(res.message)
     return true
-  }, [readOnly, applyDef, wide, requestFocus, announce, showToast])
+  }, [readOnly, applyDef, select, requestFocus, announce, showToast])
 
   // A rename follows through every rule that names the thing. While someone types a new name the in-between names
   // (empty, or not a valid name yet) change nothing; `applied` is the name the rules currently use.
@@ -258,22 +289,30 @@ export default function WorkshopPage() {
     commit('Delete', d => C.deleteThing(d, t))
   }, [commit])
 
+  /** After undo or redo: if the change is in another section, the toast offers to show it (the view never jumps by itself). */
+  function toastChange(text: string, before: GameDefinition | null, after: GameDefinition): void {
+    const where = before ? changedSections(before, after) : []
+    const away = where.length > 0 && !where.includes(sectionRef.current) ? where[0] : undefined
+    setToast({ id: ++toastId.current, text, show: away })
+  }
   function undo(): void {
     const label = history.entries[history.index]?.label
+    const before = defRef.current
     const e = history.undo()
     if (!e) return
     defRef.current = e.def
     editor.replaceDefinition(e.def)
     announce(`Undid: ${label}`)
-    showToast(`Undid: ${label}`)
+    toastChange(`Undid: ${label}`, before, e.def)
   }
   function redo(): void {
+    const before = defRef.current
     const e = history.redo()
     if (!e) return
     defRef.current = e.def
     editor.replaceDefinition(e.def)
     announce(`Redid: ${e.label}`)
-    showToast(`Redid: ${e.label}`)
+    toastChange(`Redid: ${e.label}`, before, e.def)
   }
   function jumpHistory(i: number): void {
     const e = history.jump(i)
@@ -471,10 +510,82 @@ export default function WorkshopPage() {
         if (cut <= 0) break
         p = p.slice(0, cut)
       }
-      document.getElementById('dz-inspector-name')?.focus()
+      (document.getElementById('dz-inspector-name') ?? document.getElementById('dz-section-h'))?.focus()
     }, 120)
     return () => window.clearTimeout(handle)
   }, [focusRequest])
+
+  // ── Sections: the URL, what is remembered, and where focus lands ──────────────
+  const loaded = editor.loadState === 'ready' && !!definition
+  const startedThing = useRef(false)
+  // First load: a `thing` in the address selects that thing (a deep link). No `section` in the address: write the one in use.
+  useEffect(() => {
+    if (!loaded || startedThing.current) return
+    startedThing.current = true
+    const d = defRef.current
+    const t = thingFromKey(params.get('thing'))
+    if (t && d && (indexOfThing(d, t) >= 0 || t.kind === 'space')) {
+      setSelected(t)
+      if (!urlSection) goSection(sectionForThing(t) ?? section, t)
+    } else if (!urlSection) goSection(section, null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded])
+  // Keep `thing` in the address in step with the selection (replace, so Back leaves the Workshop).
+  useEffect(() => {
+    if (!loaded || !startedThing.current) return
+    const want = selected.kind !== 'game' && sectionForThing(selected) === section ? thingKey(selected) : null
+    if ((params.get('thing') ?? null) === want) return
+    setParams(prev => { const n = new URLSearchParams(prev); if (want) n.set('thing', want); else n.delete('thing'); return n }, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, selected, section])
+  useEffect(() => { saveUi(id, { ...ui, section }) }, [id, ui, section])
+  const prevSection = useRef<SectionId | null>(null)
+  const problemsIn = useMemo(() => {
+    const out: Record<SectionId, number> = { start: 0, board: 0, rules: 0, look: 0, try: 0, share: 0 }
+    for (const d of diagnostics) out[sectionForPath(d.path)]++
+    return out
+  }, [diagnostics])
+  useEffect(() => {
+    if (!loaded) return undefined
+    const first = prevSection.current === null
+    const changed = prevSection.current !== section
+    prevSection.current = section
+    if (!changed) return undefined
+    if (tryIt) setTried(true)
+    // Opening Try it starts trying (unless a found game was just loaded into it).
+    if (tryIt) { if (keepTry.current) keepTry.current = false; else trying.startAgain() }
+    if (first) return undefined
+    const how = focusOnSwitch.current
+    focusOnSwitch.current = { how: 'heading' }
+    if (how.how === 'none') return undefined
+    const h = window.setTimeout(() => {
+      if (how.how === 'row' && how.thing) {
+        const row = document.querySelector<HTMLElement>(`[data-dz-focus="${thingKey(how.thing)}"]`)
+        if (row) { row.focus(); return }
+      }
+      document.getElementById('dz-section-h')?.focus()
+    }, 100)
+    return () => window.clearTimeout(h)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section, loaded])
+  useEffect(() => {
+    if (!definition) return undefined
+    const old = document.title
+    document.title = `${SECTION_META[section].label} \u00B7 ${definition.meta.name || 'Untitled game'} \u00B7 Workshop`
+    return () => { document.title = old }
+  }, [section, definition?.meta.name]) // eslint-disable-line react-hooks/exhaustive-deps
+  /** A person chose a section (rail, shortcut, palette): restore what they had selected there, say where they are, focus its heading. */
+  const pickSection = useCallback((target: SectionId): void => {
+    focusOnSwitch.current = { how: 'heading' }
+    const d = defRef.current
+    const last = thingFromKey(ui.last[target])
+    const keep = last && d && (indexOfThing(d, last) >= 0 || last.kind === 'space') ? last : null
+    if (target !== sectionRef.current) setSelected(keep ?? GAME)
+    goSection(target, keep)
+    const n = problemsIn[target]
+    announce(`${SECTION_META[target].label}.${n > 0 ? ` ${n} problem${n === 1 ? '' : 's'} here.` : ''}`)
+    if (target === sectionRef.current) document.getElementById('dz-section-h')?.focus()
+  }, [ui.last, goSection, problemsIn, announce])
 
   // ── Options, play, expansions (ported from the tabbed editor) ─────────────
   const options = useMemo(() => (definition ? allOptions(definition, base) : []), [definition, base])
@@ -545,7 +656,6 @@ export default function WorkshopPage() {
   const seatsWanted = definition ? Math.max(1, Math.min(definition.meta.maxPlayers, Math.max(definition.meta.minPlayers, 2))) : 2
   const preview = usePreview(definition, seed, seatsWanted, editor.loadState === 'ready', variant)
   const seats = preview.good?.players ?? seatsWanted
-  const [tryIt, setTryIt] = useState(false)
   const [arranging, setArranging] = useState(false)
   const arrangeUpdate = useCallback((fn: (d: GameDefinition) => GameDefinition, label = 'Arranged the table'): void => {
     const cur = defRef.current
@@ -583,7 +693,8 @@ export default function WorkshopPage() {
       setTryPlayers(found.players)
       trying.load(found.seed, found.moves)
       setProblemsOpen(false)
-      setTryIt(true)
+      keepTry.current = true
+      goSection('try')
       window.setTimeout(() => document.getElementById('dz-table-h')?.focus(), 150)
     } catch (e) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) setFindMessage('Could not look for a stuck game just now.')
@@ -654,11 +765,14 @@ export default function WorkshopPage() {
       const k = e.key.toLowerCase()
       if (mod && k === 'k') { e.preventDefault(); setPaletteOpen(true); return }
       if (mod && k === 's') { e.preventDefault(); if (!readOnly) void editor.save(); return }
+      // Ctrl Shift 1 to 6: the sections. Never Cmd (macOS screenshots) and never Alt (browser tabs).
+      if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && /^Digit[1-6]$/.test(e.code)) { e.preventDefault(); pickSection(SECTION_IDS[Number(e.code.slice(5)) - 1]); return }
+      if (e.key === 'F6') { e.preventDefault(); cycleRegion(e.shiftKey ? -1 : 1); return }
       if (isEditable(e.target)) return
       if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return }
       if (mod && k === 'y') { e.preventDefault(); redo(); return }
       if (e.key === 'F8') { e.preventDefault(); nextProblem(); return }
-      const inRegion = (e.target as HTMLElement | null)?.closest('.dz-rail, .dz-flow, .dz-table-box, .dz-inspector')
+      const inRegion = (e.target as HTMLElement | null)?.closest('.dz-rail, .dz-flow, .dz-table-box, .dz-inspector, .dz-things, .dz-rules-list, .dz-rules-main, .dz-drawer')
       if (!inRegion || readOnly) return
       if (e.key === 'F2' && selected.kind !== 'game') { e.preventDefault(); runEntry({ id: 'rename', label: 'Rename', group: 'change', ui: 'rename' }, selected) }
       else if (mod && k === 'd' && selected.kind !== 'game') { e.preventDefault(); commit('Duplicate', d => C.duplicateThing(d, selected)) }
@@ -667,6 +781,19 @@ export default function WorkshopPage() {
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
   })
+  /** F6 / Shift F6: bar, rail, section, details. */
+  function cycleRegion(dir: 1 | -1): void {
+    const regions: [string, () => HTMLElement | null][] = [
+      ['.dz-bar', () => document.querySelector<HTMLElement>('.dz-bar-back')],
+      ['.dz-sections', () => document.querySelector<HTMLElement>('.dz-sections [aria-current="page"]')],
+      ['.dz-section-main', () => document.getElementById('dz-section-h')],
+      ['.dz-inspector', () => document.getElementById('dz-inspector-name')],
+    ]
+    const live = regions.filter(([sel]) => document.querySelector(sel))
+    const at = live.findIndex(([sel]) => document.activeElement?.closest(sel))
+    const next = live[(at < 0 ? (dir > 0 ? 0 : live.length - 1) : (at + dir + live.length) % live.length)]
+    next?.[1]()?.focus()
+  }
   useEffect(() => {
     const paste = (e: ClipboardEvent): void => {
       if (isEditable(e.target) || readOnly) return
@@ -690,7 +817,7 @@ export default function WorkshopPage() {
     drawerOpener.current = null
     if (!o) return undefined
     const h = window.setTimeout(() => {
-      const back = o.isConnected && !o.closest('[hidden]') ? o : document.querySelector<HTMLElement>('.dz-bottombar button')
+      const back = o.isConnected && !o.closest('[hidden]') ? o : document.querySelector<HTMLElement>('.dz-section-main h2')
       back?.focus()
     }, 0)
     return () => window.clearTimeout(h)
@@ -710,7 +837,8 @@ export default function WorkshopPage() {
   const ws: WorkshopCtx | null = useMemo(() => (definition ? {
     def: definition, readOnly, selected, select, commit, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, dropFiles: (f, t) => void handleFiles(f, t), openRecipes: (r?: string) => setRecipes({ initial: r ?? null }),
     openArt: (r: ArtRequest) => setArtReq(r), view: preview.good?.views[String(Math.min(seat, Math.max(0, (preview.good?.players ?? 1) - 1)))] ?? preview.good?.views['0'] ?? null,
-  } : null), [definition, readOnly, selected, select, commit, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, handleFiles, preview.good, seat])
+    section, goSection: pickSection, drawer: { open: wide ? true : drawer === 'right', setOpen: (o: boolean) => setDrawer(o ? 'right' : null) },
+  } : null), [definition, readOnly, selected, select, commit, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, handleFiles, preview.good, seat, section, pickSection, wide, drawer])
 
   const names = useMemo(() => (definition ? mergeForNames(definition, base) : null), [definition, base])
   const designerCtx = useMemo(() => (definition && names ? {
@@ -738,6 +866,9 @@ export default function WorkshopPage() {
     : dirty ? 'Unsaved changes' : 'All changes saved'
   const saveIcon = saveState === 'saving' ? '\u21BB' : dirty || saveState === 'failed' || saveState === 'conflict' ? '\u25CF' : '\u2713'
 
+  /** Art tools live in Look: go there quietly (the dialog takes focus) and open the tool. */
+  const openArtIn = (r: ArtRequest): void => { if (sectionRef.current !== 'look') { focusOnSwitch.current = { how: 'none' }; goSection('look') } setArtReq(r) }
+
   const commands: PaletteCommand[] = [
     { id: 'piece', label: 'Add a kind of piece', run: () => commit('Add piece', d => C.addPiece(d, 'blank')) },
     { id: 'cards', label: 'Add a deck of 52 playing cards', run: () => commit('Add cards', d => C.addPiece(d, 'cards')) },
@@ -757,30 +888,59 @@ export default function WorkshopPage() {
     { id: 'calc', label: 'Add a calculation', run: () => commit('Add calculation', d => C.addCalc(d)) },
     { id: 'watch', label: 'Add a rule for when a count or calculation changes', run: () => commit('Add a change rule', d => C.whenWatched(d, d.zones.some(z => z.scope === 'shared') ? `count(${d.zones.find(z => z.scope === 'shared')?.id})` : 'count(players)', 'a count')) },
     { id: 'always', label: 'Add an always-checked rule', run: () => commit('Add always-checked rule', d => C.asSoonAs(d)) },
-    { id: 'art-library', label: 'Art library: add, rename, replace pictures', run: () => setArtReq({ kind: 'library' }) },
-    { id: 'art-faces', label: 'Give a piece a picture', run: () => setArtReq({ kind: 'faces', pieceId: selected.kind === 'piece' ? selected.id : undefined }) },
-    { id: 'art-sheet', label: 'Use a sheet for a piece', run: () => setArtReq({ kind: 'sheetUse', pieceId: selected.kind === 'piece' ? selected.id : undefined }) },
-    { id: 'art-board', label: 'Put a board on a picture board', run: () => setArtReq({ kind: 'board', boardId: selected.kind === 'board' ? selected.id : undefined }) },
-    { id: 'art-mat', label: 'Give a place a picture (a mat)', run: () => setArtReq({ kind: 'mat', placeId: selected.kind === 'place' ? selected.id : undefined }) },
-    { id: 'art-icons', label: 'Icons for values and words', run: () => setArtReq({ kind: 'icons', valueId: selected.kind === 'value' ? selected.id : undefined }) },
-    { id: 'art-look', label: 'Table background and colours', run: () => setArtReq({ kind: 'look' }) },
-    { id: 'comfort', label: 'Turn comfort: taking moves back, ending a turn, are you sure?', run: () => { setOpenFold('comfort'); select(GAME, 'meta.undo') } },
+    { id: 'art-library', label: 'Art library: add, rename, replace pictures', run: () => openArtIn({ kind: 'library' }) },
+    { id: 'art-faces', label: 'Give a piece a picture', run: () => openArtIn({ kind: 'faces', pieceId: selected.kind === 'piece' ? selected.id : undefined }) },
+    { id: 'art-sheet', label: 'Use a sheet for a piece', run: () => openArtIn({ kind: 'sheetUse', pieceId: selected.kind === 'piece' ? selected.id : undefined }) },
+    { id: 'art-board', label: 'Put a board on a picture board', run: () => openArtIn({ kind: 'board', boardId: selected.kind === 'board' ? selected.id : undefined }) },
+    { id: 'art-mat', label: 'Give a place a picture (a mat)', run: () => openArtIn({ kind: 'mat', placeId: selected.kind === 'place' ? selected.id : undefined }) },
+    { id: 'art-icons', label: 'Icons for values and words', run: () => openArtIn({ kind: 'icons', valueId: selected.kind === 'value' ? selected.id : undefined }) },
+    { id: 'art-look', label: 'Table background and colours', run: () => openArtIn({ kind: 'look' }) },
+    { id: 'comfort', label: 'Turn comfort: taking moves back, ending a turn, are you sure?', run: () => select(GAME, 'meta.undo') },
     { id: 'comfort-undo', label: 'Let players take moves back (the whole turn)', run: () => commit('Players can take moves back', d => K.setUndo(d, 'turn')) },
     { id: 'comfort-end', label: 'Players press End turn to finish their turn', run: () => commit('Players press End turn', d => K.setEndModeAll(d, 'manual')) },
     { id: 'how-key', label: 'Give the selected action a key', run: () => { if (selected.kind === 'action') commit('Add a key', d => I.addKeyInput(d, selected.id)); else announce('Select an action first.') } },
     { id: 'how-drag', label: 'Let players drag a piece to do the selected action', run: () => { if (selected.kind === 'action') commit('Add a drag', d => I.addDragInput(d, selected.id)); else announce('Select an action first.') } },
-    { id: 'arrange', label: 'Arrange the table', run: () => { setTryIt(false); setArranging(true) } },
+    { id: 'arrange', label: 'Arrange the table', run: () => { focusOnSwitch.current = { how: 'none' }; goSection('board'); setArranging(true); window.setTimeout(() => document.getElementById('dz-table-h')?.focus(), 200) } },
     { id: 'recipe', label: 'Add a ready-made pattern (recipe)', run: () => setRecipes({ initial: null }) },
     { id: 'undo', label: 'Undo', hint: 'Ctrl+Z', run: undo },
     { id: 'redo', label: 'Redo', hint: 'Ctrl+Shift+Z', run: redo },
     { id: 'problems', label: 'Show problems', hint: `${diagnostics.length}`, run: () => setProblemsOpen(true) },
     { id: 'next', label: 'Go to the next problem', hint: 'F8', run: nextProblem },
-    { id: 'game', label: 'Open the game settings', run: () => select(GAME) },
-    { id: 'share', label: 'Share this game', run: () => { setOpenFold('share'); select(GAME) } },
-    { id: 'json', label: 'View or edit the JSON', run: () => { setOpenFold('json'); select(GAME) } },
+    { id: 'game', label: 'Open the game settings', run: () => pickSection('start') },
+    { id: 'share', label: 'Share this game', run: () => pickSection('share') },
+    { id: 'json', label: 'View or edit the JSON', run: () => setJsonOpen(true) },
     { id: 'play', label: 'Play now', run: requestPlay },
+    ...SECTION_IDS.map(sid => ({ id: `go-${sid}`, label: `Go to ${SECTION_META[sid].label}`, hint: `Ctrl+Shift+${SECTION_META[sid].shortcut}`, run: () => pickSection(sid) })),
     { id: 'classic', label: 'Switch to the classic editor', run: () => navigate(`/designer/${id}?view=classic`) },
   ]
+
+  const starterApply = (starterId: string): void => {
+    const res = applyStarter(definition, starterId)
+    if ('error' in res) { setStarterError(res.error); return }
+    const title = STARTERS.find(x => x.id === starterId)?.title ?? 'a starter'
+    commit(`Start: ${title}`, () => res)
+    dismissStarter()
+  }
+  const sectionProps: SectionProps = {
+    section, gameId: id, def: definition, base, baseProblem, readOnly, dirty, role: editor.myRole, isExample: editor.isExample, canShare, canMakeAddOn: canMakeExpansion && !readOnly,
+    diagnostics, errorCount, showProblems: () => setProblemsOpen(true), jumpToProblem, validateNow: editor.validateNow,
+    selected, select, goSection: pickSection, drawer: ws.drawer,
+    commit, update, applyDef, announce, toast: showToast,
+    addFiles: (f, t) => void handleFiles(f, t), openArt: (r: ArtRequest) => setArtReq(r), openRecipes: (r?: string) => setRecipes({ initial: r ?? null }),
+    ui: {
+      rulesExpanded: ui.rulesExpanded, setRulesExpanded: a => setUi(u => ({ ...u, rulesExpanded: a })),
+      boardListOpen: ui.boardListOpen ?? wide, setBoardListOpen: o => setUi(u => ({ ...u, boardListOpen: o })),
+    },
+    starters: { visible: !starterGone && !readOnly && isBlankTemplate(definition), error: starterError, apply: starterApply, dismiss: dismissStarter },
+    tried,
+    settings: { options, values: previewValues, setValue: (oid, v) => setVariantValues(x => ({ ...x, [oid]: v })), addOns: switchable, ticked: tickedAddOns, toggleAddOn: a => setAddOns(l => (l.includes(a) ? l.filter(x => x !== a) : [...l, a])) },
+    table: { preview, seat, seats, setSeat, reshuffle: () => setSeed(x => x + 1), arranging, setArranging, arrange: arrangeUpdate },
+    trying: { state: trying, players: tryCount, playerRange: [definition.meta.minPlayers, definition.meta.maxPlayers], setPlayers: n => { setTryPlayers(n); trying.startAgain() }, jumpToSource },
+    check: { check, entries, finding, message: findMessage, showMeOne: n => void showMeOne(n), stop: () => findCtl.current?.abort() },
+    play: { request: requestPlay, playing, error: playError },
+    sharing: { visibility: editor.visibility, allowCopy: editor.allowCopy, setLocal: editor.setSharingLocal },
+    addOn: { expansions: editor.expansions, ask: () => setAddOnAsk(true), make: makeExpansion, making: makingExpansion, error: expansionError },
+  }
 
   const moreEntries: MoreEntryDef[] = [
     { id: 'history', label: 'History\u2026', description: 'Go back to how the game looked at an earlier step.', run: () => setHistoryOpen(true) },
@@ -793,57 +953,9 @@ export default function WorkshopPage() {
     { id: 'account', label: 'Account settings', run: () => { if (dirty && !readOnly) setLeaveTarget('/account'); else navigate('/account') } },
   ]
 
-  const gameSections = (
-    <>
-      <Fold key={`b${openFold}`} title="The basics" defaultOpen={openFold === 'basics'}><BasicsTab def={definition} update={update} /></Fold>
-      <Fold key={`o${openFold}${selected.kind === 'option' ? selected.id : ''}`} title="Options, variants and add-ons" defaultOpen={openFold === 'options' || selected.kind === 'option'}>
-        <OptionsTab def={definition} update={update} expansions={editor.expansions} canMakeExpansion={canMakeExpansion}
-          makingExpansion={makingExpansion} onMakeExpansion={() => void makeExpansion()} expansionError={expansionError} />
-      </Fold>
-      <ComfortFold key={`c${openFold}`} defaultOpen={openFold === 'comfort'}><ComfortSettings def={definition} update={update} /></ComfortFold>
-      <Fold key={`l${openFold}`} title="Look and art" defaultOpen={openFold === 'look'}><LookTab def={definition} update={update} /></Fold>
-      <Fold key={`s${openFold}`} title="Setup and scoring" defaultOpen={openFold === 'setup'}>
-        <ScriptCard path="setup" label="When the game starts" optional env={baseEnv(definition)} ro={readOnly} value={definition.setup} onChange={v => update(d => ({ ...d, setup: v }))} hint="Runs once at the start: shuffle, deal, set starting values." />
-        <ExprSlot path="result.score" label="Final score for each player" optional value={definition.result?.score} params={['player']}
-          hint="Optional. Used for rankings, for example player.points"
-          onChange={v => update(d => { const n = { ...d }; if (v === undefined) delete n.result; else n.result = { ...(d.result ?? {}), score: v }; return n })} />
-      </Fold>
-      <Fold key={`t${openFold}`} title="Test and play" defaultOpen={openFold === 'test'}>
-        <TestTab def={definition} options={options} dirty={dirty} readOnly={readOnly} validateNow={editor.validateNow}
-          onPlay={requestPlay} playing={playing} playError={playError} onJump={jumpToProblem} announce={announce} />
-      </Fold>
-      {canShare && (
-        <Fold key={`h${openFold}`} title="Sharing" defaultOpen={openFold === 'share'}>
-          <SharingTab definitionId={id} role={editor.myRole === 'owner' ? 'owner' : 'editor'} visibility={editor.visibility} allowCopy={editor.allowCopy}
-            onChanged={editor.setSharingLocal} dirty={dirty} errorCount={errorCount} announce={announce} />
-        </Fold>
-      )}
-      <Fold key={`j${openFold}`} title="The JSON" defaultOpen={openFold === 'json'}>
-        <JsonTab def={definition} readOnly={readOnly} onApply={d => applyDef(d, 'Edited the JSON')} announce={announce} />
-      </Fold>
-    </>
-  )
-
-  const leftRail = (
-    <aside className="dz-rail" aria-label="Add and outline">
-      <div className="dz-rail-tabs" role="tablist" aria-label="Left panel">
-        {(['outline', 'add'] as const).map(t => (
-          <button key={t} type="button" role="tab" id={`dz-rail-tab-${t}`} aria-selected={railTab === t} aria-controls="dz-rail-panel" tabIndex={railTab === t ? 0 : -1}
-            className={`dz-rail-tab dz-tap${railTab === t ? ' dz-on' : ''}`} onClick={() => setRailTab(t)}
-            onKeyDown={e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); const n = t === 'add' ? 'outline' : 'add'; setRailTab(n); document.getElementById(`dz-rail-tab-${n}`)?.focus() } }}>
-            {t === 'add' ? 'Add' : 'Outline'}
-          </button>
-        ))}
-      </div>
-      <div id="dz-rail-panel" role="tabpanel" aria-labelledby={`dz-rail-tab-${railTab}`} className="dz-rail-panel">
-        {railTab === 'add' ? <AddPalette /> : <Outline />}
-      </div>
-    </aside>
-  )
-
   const inspector = (
     <aside className="dz-inspector" aria-label="Details of the selected thing" id="dz-inspector">
-      <Inspector update={update} gameSections={gameSections} />
+      <Inspector update={update} />
     </aside>
   )
 
@@ -859,9 +971,8 @@ export default function WorkshopPage() {
         >
           <div className="dz-workshop" data-size={wide ? 'wide' : phone ? 'phone' : 'tablet'}>
             <nav className="dz-skip" aria-label="Skip to">
-              <a href="#dz-table-h" onClick={e => { e.preventDefault(); document.querySelector<HTMLElement>('.dz-table-box')?.focus() ; document.getElementById('dz-table-h')?.scrollIntoView() }}>Skip to the table</a>
+              <a href="#dz-section-h" onClick={e => { e.preventDefault(); document.getElementById('dz-section-h')?.focus() }}>Skip to the section</a>
               <a href="#dz-inspector" onClick={e => { e.preventDefault(); document.getElementById('dz-inspector-name')?.focus() }}>Skip to details</a>
-              <a href="#dz-flow-h" onClick={e => { e.preventDefault(); document.querySelector<HTMLElement>('.dz-stages')?.focus() }}>Skip to the flow of play</a>
             </nav>
             <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
 
@@ -919,31 +1030,11 @@ export default function WorkshopPage() {
               </div>
             )}
 
-            <div className="dz-workshop-grid">
-              {wide ? leftRail : (
-                <div className={`dz-drawer dz-drawer-left${drawer === 'left' ? ' dz-open' : ''}`} role="dialog" aria-label="Add and outline" hidden={drawer !== 'left'} onKeyDown={e => { if (e.key === 'Escape') closeDrawer() }}>
-                  <button type="button" className="btn btn-secondary btn-sm dz-tap dz-drawer-close" onClick={closeDrawer}>Done</button>
-                  {leftRail}
-                </div>
-              )}
-              <main className="dz-centre" id="dz-main">
-                <VariantBar options={options} values={previewValues} onChange={(oid, v) => setVariantValues(x => ({ ...x, [oid]: v }))}
-                  expansions={switchable} ticked={tickedAddOns} onToggleExpansion={a => setAddOns(l => (l.includes(a) ? l.filter(x => x !== a) : [...l, a]))}
-                  note={definition.extends ? `This add-on is always switched on. The table shows it together with ${base?.meta.name ?? 'its base game'}.` : undefined} />
-                {entries.some(e => e.kind === 'stuck') && !tryIt && (
-                  <div className="dz-stale dz-stuckbanner">
-                    <span aria-hidden="true">{'\u2716'} </span><strong>This game can get stuck.</strong> {entries.filter(e => e.kind === 'stuck').map(e => e.text).join(' ')}{' '}
-                    <button type="button" className="dz-link-btn" disabled={finding} onClick={() => void showMeOne(entries.find(e => e.kind === 'stuck')?.players ?? seatsWanted)}>{finding ? 'Looking\u2026' : 'Show me one'}</button>
-                  </div>
-                )}
-                {arranging && !tryIt
-                  ? <ArrangePanel def={definition} update={arrangeUpdate} readOnly={readOnly} onDone={() => { setArranging(false); window.setTimeout(() => document.getElementById('dz-arrange-btn')?.focus(), 80) }} />
-                  : tryIt
-                  ? <TryTable def={definition} t={trying} seats={trying.response?.players ?? tryCount} onLeave={() => setTryIt(false)}
-                      players={tryCount} playerRange={[definition.meta.minPlayers, definition.meta.maxPlayers]} onPlayers={n => { setTryPlayers(n); trying.startAgain() }} onJump={jumpToSource} />
-                  : <TableCanvas preview={preview} seat={seat} seats={seats} setSeat={setSeat} onReshuffle={() => setSeed(s => s + 1)}
-                      onFiles={(files, t) => void handleFiles(files, t)} onShowProblems={() => setProblemsOpen(true)} problemCount={diagnostics.length} onTry={() => { trying.startAgain(); setTryIt(true) }} onArrange={() => { setArranging(true); window.setTimeout(() => document.getElementById('dz-table-h')?.focus(), 50) }} />}
-                <FlowStrip />
+            <div className="dz-shell">
+              <SectionRail current={section} problemsIn={problemsIn} onPick={pickSection}
+                hrefFor={sid => `/designer/${id}?section=${sid}${ui.last[sid] ? `&thing=${encodeURIComponent(ui.last[sid] as string)}` : ''}`} />
+              <main className="dz-section-main" id="dz-main" aria-labelledby="dz-section-h" data-section={section}>
+                <SectionView {...sectionProps} />
               </main>
               {wide ? inspector : (
                 <div className={`dz-drawer dz-drawer-right${drawer === 'right' ? ' dz-open' : ''}`} role="dialog" aria-label="Details" hidden={drawer !== 'right'} onKeyDown={e => { if (e.key === 'Escape') closeDrawer() }}>
@@ -955,7 +1046,6 @@ export default function WorkshopPage() {
 
             {!wide && (
               <nav className="dz-bottombar" aria-label="Panels">
-                <button type="button" className="btn btn-secondary dz-tap" onClick={e => { drawerOpener.current = e.currentTarget; setDrawer('left') }}>Add and outline</button>
                 <button type="button" className="btn btn-secondary dz-tap" onClick={e => { drawerOpener.current = e.currentTarget; setDrawer('right') }}>Details</button>
               </nav>
             )}
@@ -963,7 +1053,8 @@ export default function WorkshopPage() {
             {toast && (
               <div className="dz-toast" role="group" aria-label="Message">
                 <span>{toast.text}</span>
-                {history.canUndo && !readOnly && !toast.text.startsWith('Undid') && <button type="button" className="dz-link-btn" onClick={() => { undo(); setToast(null) }}>Undo</button>}
+                {history.canUndo && !readOnly && !toast.text.startsWith('Undid') && !toast.text.startsWith('Redid') && <button type="button" className="dz-link-btn" onClick={() => { undo(); setToast(null) }}>Undo</button>}
+                {toast.show && <button type="button" className="dz-link-btn" onClick={() => { const to = toast.show as SectionId; setToast(null); pickSection(to) }}>Show in {SECTION_META[toast.show].label}</button>}
                 <button type="button" className="dz-icon-btn" aria-label="Dismiss" onClick={() => setToast(null)}>{'\u2715'}</button>
               </div>
             )}

@@ -4,6 +4,7 @@ import type { Cmd } from './commands'
 import type { MenuEntry } from './menus'
 import type { Thing } from './model'
 import type { DragData } from './dnd'
+import type { SectionId } from './sectionMap'
 
 /** The art tools that open as dialogs (the library, faces, sheets, picture boards, mats, icons, the table's look). */
 export type ArtRequest =
@@ -40,6 +41,12 @@ export interface WorkshopCtx {
   openArt: (req: ArtRequest) => void
   /** The table as the live preview last drew it (the first seat), or null. */
   view: CustomView | null
+  /** The section on screen. */
+  section: SectionId
+  /** Switch section (focus goes to its heading). */
+  goSection: (s: SectionId) => void
+  /** The details drawer: `open` is the person's choice; it only shows while a thing that has details is selected. */
+  drawer: { open: boolean; setOpen: (open: boolean) => void }
 }
 
 export const WorkshopContext = createContext<WorkshopCtx | null>(null)

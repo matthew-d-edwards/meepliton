@@ -55,7 +55,7 @@ function UsedBy({ thing }: { thing: Thing }) {
   )
 }
 
-export function Inspector({ update, gameSections }: { update: Update; gameSections: ReactNode }) {
+export function Inspector({ update }: { update: Update }) {
   const ws = useWorkshop()
   const { def, selected: t } = ws
   const problems = ws.problems.get(thingKey(t)) ?? []
@@ -63,7 +63,7 @@ export function Inspector({ update, gameSections }: { update: Update; gameSectio
   const name = nameOf(def, t)
 
   let body: ReactNode = null
-  if (t.kind === 'game') body = gameSections
+  if (t.kind === 'game' || t.kind === 'option') body = <p className="dz-hint">Pick a piece, place, rule or anything else in the section to see its details here. The game's own settings are in Start, Rules, Look and Share.</p>
   else if (i < 0 && t.kind !== 'space') body = <p className="dz-hint">This {KIND_WORD[t.kind]} no longer exists.</p>
   else {
     switch (t.kind) {
@@ -82,7 +82,6 @@ export function Inspector({ update, gameSections }: { update: Update; gameSectio
       case 'prompt': body = <PromptSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
       case 'routine': body = <RoutineSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
       case 'calc': body = <CalcSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
-      case 'option': body = gameSections; break
     }
   }
   return (
