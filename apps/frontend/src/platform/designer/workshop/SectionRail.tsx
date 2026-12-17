@@ -23,6 +23,7 @@ export function SectionRail({ current, problemsIn, hrefFor, onPick }: {
                 onClick={(e: MouseEvent<HTMLAnchorElement>) => { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); onPick(s) }}>
                 <Icon name={m.icon} />
                 <span className="dz-section-word">{m.label}</span>
+                <span className="dz-section-short" aria-hidden="true">{m.short}</span>
                 {n > 0 && <span className="dz-section-dot" aria-hidden="true">{'\u25B2'} {n}</span>}
                 {n > 0 && <span className="sr-only">, {n} problem{n === 1 ? '' : 's'}</span>}
               </Link>

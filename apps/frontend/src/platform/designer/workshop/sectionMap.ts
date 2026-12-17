@@ -11,6 +11,8 @@ export interface SectionMeta {
   id: SectionId
   /** The words on the rail, the section's h2 and the page title. */
   label: string
+  /** One word for the phone tab row, where six tabs share the width. */
+  short: string
   icon: SectionIconName
   /** Ctrl+Shift+{shortcut} switches to the section. */
   shortcut: number
@@ -19,12 +21,12 @@ export interface SectionMeta {
 }
 
 export const SECTION_META: Record<SectionId, SectionMeta> = {
-  start: { id: 'start', label: 'Start', icon: 'start', shortcut: 1, blurb: 'The basics, ready-made patterns and what is left to do' },
-  board: { id: 'board', label: 'Board & pieces', icon: 'board', shortcut: 2, blurb: 'The table: pieces, places and boards' },
-  rules: { id: 'rules', label: 'Rules', icon: 'rules', shortcut: 3, blurb: 'Stages, actions, rules, values and questions' },
-  look: { id: 'look', label: 'Look', icon: 'look', shortcut: 4, blurb: 'Pictures, colours and icons' },
-  try: { id: 'try', label: 'Try it', icon: 'try', shortcut: 5, blurb: 'Play the game from every seat to test it' },
-  share: { id: 'share', label: 'Share', icon: 'share', shortcut: 6, blurb: 'Who can see it, options and add-ons' },
+  start: { id: 'start', short: 'Start', label: 'Start', icon: 'start', shortcut: 1, blurb: 'The basics, ready-made patterns and what is left to do' },
+  board: { id: 'board', short: 'Board', label: 'Board & pieces', icon: 'board', shortcut: 2, blurb: 'The table: pieces, places and boards' },
+  rules: { id: 'rules', short: 'Rules', label: 'Rules', icon: 'rules', shortcut: 3, blurb: 'Stages, actions, rules, values and questions' },
+  look: { id: 'look', short: 'Look', label: 'Look', icon: 'look', shortcut: 4, blurb: 'Pictures, colours and icons' },
+  try: { id: 'try', short: 'Try it', label: 'Try it', icon: 'try', shortcut: 5, blurb: 'Play the game from every seat to test it' },
+  share: { id: 'share', short: 'Share', label: 'Share', icon: 'share', shortcut: 6, blurb: 'Who can see it, options and add-ons' },
 }
 
 export function parseSection(v: string | null | undefined): SectionId | null {
