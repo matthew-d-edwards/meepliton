@@ -197,6 +197,7 @@ internal static partial class StateJson
 
             WriteBoardEdits(w, model, s);
             WritePlaceState(w, model, s);
+            WriteWatched(w, model, s);
 
             if (s.Spawned > 0 || s.Removed.Count > 0)
             {
@@ -304,6 +305,8 @@ internal static partial class StateJson
                 ReadBoardEdits(model, state, boardEdits);
             if (root.TryGetProperty("places", out var places) && places.ValueKind == JsonValueKind.Object)
                 ReadPlaceState(model, state, places);
+            if (root.TryGetProperty("watched", out var watched) && watched.ValueKind == JsonValueKind.Object)
+                ReadWatched(model, state, watched);
 
             var zones = Prop(root, "zones");
             var keys = state.Zones.Keys.Concat(zones.EnumerateObject().Select(z => z.Name).Where(GameState.IsOnKey)).ToArray();

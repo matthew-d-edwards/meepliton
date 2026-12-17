@@ -1908,10 +1908,27 @@ keys onto actions; the table offers them only when the action is legal.
   run because setup moved a piece, and the first phase's `onEnter`, come after setup: what they change fires.
 - A watched value is checked after each React round in which a script ran, in definition order. A change made and undone
   within one round does not fire.
+  - "A script ran" is read widely: the values are worked out again whenever React has nothing left to do and anything was
+    done since the last time (an effect, a rule, a phase change, a held turn handed on, a clock running out, an answer).
+    Every action starts that way, so a change made outside the cycle (a move taken back, a withdrawn choice) is seen by the
+    next action.
+  - All watched values are worked out first, then the rules of those that changed fire in definition order, each with the
+    `old` and `new` found then. They are checked again after those rules ran. Standing rules wait until no watched value
+    changes. Nothing is checked once the game is over.
+  - A watched value belongs to the game, not to a player or an event: `me` and `random` are validator errors in it, and it
+    sees no event names. Its rule sees `old` and `new` (no `thing`). Only the game's own `rules` may watch an expression.
 - The first value seen is the baseline (taken right after setup). It is stored in `watched`, never shown to players, and
   restored by undo.
+  - State: `"watched": { "<rule id>": value }`, in rule order, only in games that watch something; it is part of every undo
+    mark. A stored state with no value for a rule takes the first value it works out as the baseline, without firing.
+  - The value is kept the way values travel: a place is its key, a piece or player its id. It must be storable (a number,
+    text, true/false, or a list or map of those); a board is a rule error.
 - A watched value may take at most 2,000 steps; at most 40 rules may watch an expression. Firings count towards the
   200 triggered-rule limit.
+  - The 2,000 steps are for each time one value is worked out, and also count towards the action's 100,000. Going over
+    rejects the action: `The watched value of rule 'x' took more than 2,000 steps; watch something simpler.` An error in
+    the expression rejects it with `The watched value of rule 'x' could not be worked out: …` (at game creation, the game
+    cannot be set up). The limits are `EngineLimits.MaxWatchSteps` and `MaxWatchedExpressions`.
 - Keys are one lower-case letter or digit, Enter, Space or an arrow. `z`, Escape, Tab and `?` are reserved.
 - A drag's `to` is a parameter, a shared zone id, or `board@space`.
 - A gesture names its piece as the first parameter; the view sends `{kind, piece}`.

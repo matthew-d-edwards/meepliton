@@ -68,6 +68,7 @@ internal sealed partial class EvaluationCycle
             : $"{NameOf(c.Player)}'s '{c.Var}' changed from {Values.Str(c.Old)} to {Values.Str(c.New)}",
         PieceChanged p => $"{p.Set} {p.Piece}'s {p.Prop} changed from {Values.Str(p.Old)} to {Values.Str(p.New)}",
         PlaceChanged p => $"{PlaceText(p.Key)}'s {p.Prop} changed from {Values.Str(p.Old)} to {Values.Str(p.New)}",
+        WatchChanged w => $"the value it watches changed from {Values.Str(w.Old)} to {Values.Str(w.New)}",
         Acted a => $"{NameOf(a.Player)} did '{(model.ActionById.TryGetValue(a.Action, out var action) ? action.Label : a.Action)}'",
         TurnChanged t => t.Previous is null ? "the turn passed to someone" : $"the turn passed on from {NameOf(t.Previous)}",
         TimerFired f => $"timer '{f.Name}' ran out",

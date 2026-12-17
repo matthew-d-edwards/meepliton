@@ -145,6 +145,7 @@ internal sealed partial class EvaluationCycle
             state.PromptRequest = open.PromptId switch { PromptInstance.Confirm => choiceId == "yes" ? "resume" : null, PromptInstance.EndTurn => "endTurn", _ => null };
             if (script is not null)
             {
+                _watchDirty = true;
                 _running = $"prompt '{open.PromptId}'";
                 Evaluator(playerId, allowRandom: true).Execute(script.Statements, new Scope(scope));
             }
@@ -215,6 +216,7 @@ internal sealed partial class EvaluationCycle
     private void ApplyHold()
     {
         var hold = state.Hold!;
+        _watchDirty = true;
         state.Hold = null;
         state.HoldingFor = null;
         state.Prompts.RemoveAll(p => p.Id == hold.PromptId);
@@ -239,6 +241,7 @@ internal sealed partial class EvaluationCycle
         if (!ActivePlayers().Contains(playerId)) return "It's not your turn.";
         _handedOn = false;
         _activeAtStart = model.HasTurnEndRules ? [.. ActivePlayers()] : null;
+        _watchDirty = true;
         _running = "ending the turn early";
         trace?.Add("do", "endTurn", $"{NameOf(playerId)} ended their turn early.", path: PhasePath(model.PhaseById[state.Phase]) + ".endTurn");
         Evaluator(playerId, allowRandom: true).Execute(end.Do!.Statements, new Scope(null));
@@ -251,6 +254,7 @@ internal sealed partial class EvaluationCycle
     private void FirePromptTimeout(string instanceId)
     {
         var open = state.Prompts.First(p => p.Id == instanceId);
+        _watchDirty = true;
         state.Prompts.Remove(open);
         var def = model.PromptById.GetValueOrDefault(open.PromptId);
         trace?.Add("do", "timeout", $"The time to answer '{def?.Id ?? open.PromptId}' ran out for {NameOf(open.Player)}.");

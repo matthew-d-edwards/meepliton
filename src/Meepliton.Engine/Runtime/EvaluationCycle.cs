@@ -11,7 +11,9 @@ namespace Meepliton.Engine;
 /// 2. Do      turns: run the effect.  simultaneous: store the submission; when everyone is in, resolve them
 ///            in order and run afterAll.
 /// 3. React   run triggered rules for each thing that happened, in the order it happened; for one event,
-///            rules run in definition order. Things that happen during a rule join the queue.
+///            rules run in definition order. Things that happen during a rule join the queue. When the queue is
+///            empty, watched values are worked out again (21.2, see <c>EvaluationCycle.Watches.cs</c>); one that
+///            changed is a thing that happened, so React goes on.
 /// 4. Settle  evaluate standing rules in definition order; when one fires, go back to 3.
 /// 5. Advance apply a pending goto / enter / leave (onExit, then onEnter or onResume) and go back to 3.
 /// 6. Finish  when nothing is pending, save. If endGame was called the game is over.
@@ -41,6 +43,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
                 state.Quiet = false;
             }
         }
+        PrimeWatches(); // how things stand after setup is what watched values are first compared with
         if (state.PendingChange is null && !state.IsOver) state.PendingChange = new PhaseChange(PhaseChangeKind.Goto, model.Phases[0].Id);
         Run();
     }
@@ -132,6 +135,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
 
     private void RunEffect(ActionDef action, Scope scope, string playerId)
     {
+        _watchDirty = true;
         _running = $"action '{action.Id}'";
         trace?.Add("do", "effect", $"{NameOf(playerId)}'s '{action.Label}' ran its effect.", path: ActionPath(action) + ".effect");
         // A leading hold(...) asked its question when the action was taken; by the time the effect runs it has been answered.
@@ -151,6 +155,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
             : [.. state.Order];
         order.AddRange(state.Players.Select(p => p.Id).Where(id => state.Submissions.ContainsKey(id) && !order.Contains(id)));
 
+        _watchDirty = true;
         trace?.Add("do", "resolve", $"Resolving {state.Submissions.Count} locked-in choice(s) in order.", path: PhasePath(phase));
         foreach (var playerId in order)
         {
@@ -187,6 +192,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
         {
             React();                                                    // 3
             if (state.IsOver) break;
+            if (CheckWatches()) continue;                               // 3, again: a watched value changed, so its rule reacts
             if (state.Hold is null && FireFirstStandingRule()) continue; // 4 (paused while a change of turn is held), then back to 3
             if (state.PendingChange is not null) { Advance(); continue; } // 5, then back to 3
             break;
@@ -241,6 +247,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
     {
         var change = state.PendingChange!;
         state.PendingChange = null;
+        _watchDirty = true;
         budget.CountPhaseChange();
 
         var leaving = state.Phase.Length == 0 ? null : model.PhaseById[state.Phase];
@@ -341,8 +348,11 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
 
     private IRuleEvaluator Evaluator(string? me, bool allowRandom) => RuleEvaluators.Create(model, state, budget, me, allowRandom);
 
-    private void Execute(CompiledScript script, Scope scope, string? me) =>
+    private void Execute(CompiledScript script, Scope scope, string? me)
+    {
+        _watchDirty = true;
         Evaluator(me, allowRandom: true).Execute(script.Statements, scope);
+    }
 
     private void RunPhaseScript(CompiledScript? script)
     {
@@ -400,6 +410,10 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
                 scope.Declare("old", Seen(placeValue, p.Old));
                 scope.Declare("new", Seen(placeValue, p.New));
                 return ("changed", scope, null);
+            case WatchChanged w:
+                scope.Declare("old", w.Old);
+                scope.Declare("new", w.New);
+                return ("changed", scope, null);
             case Acted a:
                 scope.Declare("action", a.Action);
                 return ("acted", scope, a.Player);
@@ -436,6 +450,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
         Changed c => model.Changes.Of(rule) is VarTarget v && v.Var == c.Var,
         PieceChanged p => model.Changes.Of(rule) is PieceTarget t && t.Set == p.Set && t.Prop == p.Prop && (!t.OwnOnly || p.Piece == self),
         PlaceChanged p => model.Changes.Of(rule) is PlaceTarget t && t.Owner == p.Owner && t.Prop == p.Prop,
+        WatchChanged w => self is null && rule.Id == w.RuleId && model.Changes.Of(rule) is WatchTarget,
         Acted a => rule.Action is null || rule.Action == a.Action,
         TimerFired f => rule.Timer == f.Name,
         _ => true,

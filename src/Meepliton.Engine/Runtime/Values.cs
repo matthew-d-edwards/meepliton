@@ -215,7 +215,30 @@ internal sealed class Budget
     private readonly long _startTicks = System.Diagnostics.Stopwatch.GetTimestamp();
     private long _steps;
 
-    public Budget(EngineLimits limits) => _limits = limits;
+    private long _ceiling;
+    private string? _capMessage;
+
+    public Budget(EngineLimits limits)
+    {
+        _limits = limits;
+        _ceiling = limits.MaxSteps;
+    }
+
+    /// <summary>
+    /// Starts a stretch of work with a smaller allowance of its own (a watched expression): going over it ends the action with
+    /// <paramref name="message"/>. The steps still count towards the action's total.
+    /// </summary>
+    public void BeginCap(int steps, string message)
+    {
+        _capMessage = message;
+        _ceiling = Math.Min(_limits.MaxSteps, _steps + steps);
+    }
+
+    public void EndCap()
+    {
+        _capMessage = null;
+        _ceiling = _limits.MaxSteps;
+    }
 
     public EngineLimits Limits => _limits;
     public int PhaseChanges { get; private set; }
@@ -252,8 +275,10 @@ internal sealed class Budget
     {
         var before = _steps;
         _steps += units;
-        if (_steps > _limits.MaxSteps)
-            throw new RuleLimitException($"Rule limit exceeded: more than {_limits.MaxSteps:N0} steps in one action.");
+        if (_steps > _ceiling)
+            throw new RuleLimitException(_capMessage is not null && _steps <= _limits.MaxSteps
+                ? _capMessage
+                : $"Rule limit exceeded: more than {_limits.MaxSteps:N0} steps in one action.");
         if ((_steps >> 10) != (before >> 10) &&
             System.Diagnostics.Stopwatch.GetElapsedTime(_startTicks) > _limits.MaxWallClock)
             throw new RuleLimitException($"Rule limit exceeded: the action took longer than {_limits.MaxWallClock.TotalMilliseconds:N0} ms.");

@@ -42,6 +42,26 @@ internal static partial class StateJson
         w.WriteEndObject();
     }
 
+    /// <summary>The last value of each watched expression, in the order the rules are written. Left out by games that watch nothing.</summary>
+    private static void WriteWatched(Utf8JsonWriter w, GameModel model, GameState s)
+    {
+        if (s.Watched.Count == 0) return;
+        w.WriteStartObject("watched");
+        foreach (var rule in model.Changes.WatchedRules)
+            if (s.Watched.TryGetValue(rule.Id, out var value))
+            {
+                w.WritePropertyName(rule.Id);
+                Normalizer.WriteValue(w, value);
+            }
+        w.WriteEndObject();
+    }
+
+    private static void ReadWatched(GameModel model, GameState state, JsonElement watched)
+    {
+        foreach (var rule in model.Changes.WatchedRules)
+            if (watched.TryGetProperty(rule.Id, out var value)) state.Watched[rule.Id] = ReadValue(value);
+    }
+
     private static void ReadPlaceState(GameModel model, GameState state, JsonElement places)
     {
         foreach (var place in places.EnumerateObject())

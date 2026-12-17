@@ -18,6 +18,10 @@ internal sealed record PieceChanged(string Set, string Piece, string Prop, objec
 /// <param name="Key">The place's zone key.</param>
 internal sealed record PlaceChanged(string Owner, string Key, string Prop, object? Old, object? New) : GameEvent;
 
+/// <summary>The value of a watched expression is no longer what it was when it was last worked out (format reference, 21.2).</summary>
+/// <param name="RuleId">The rule that watches it; only that rule reacts.</param>
+internal sealed record WatchChanged(string RuleId, object? Old, object? New) : GameEvent;
+
 /// <summary>An action's effect finished.</summary>
 internal sealed record Acted(string Player, string Action) : GameEvent;
 

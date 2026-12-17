@@ -449,6 +449,13 @@ internal sealed class GameState
         values[prop] = value;
     }
 
+    /// <summary>
+    /// The last value each watched expression had (format reference, 21.2), by the id of the rule that watches it, in the form
+    /// values travel in (a place is its key). Kept with the state so a rule fires for a change whenever it happened, and so
+    /// taking a move back restores it. Never shown to players. Empty in most games.
+    /// </summary>
+    public Dictionary<string, object?> Watched { get; init; } = [];
+
     public PieceInfo EditPiece(string component)
     {
         if (!Pieces.TryGetValue(component, out var info)) Pieces[component] = info = new PieceInfo();
@@ -489,6 +496,7 @@ internal sealed class GameState
             Removed = [.. Removed],
             Pieces = Pieces.ToDictionary(kv => kv.Key, kv => kv.Value.Clone()),
             PlaceState = PlaceState.ToDictionary(kv => kv.Key, kv => new Dictionary<string, object?>(kv.Value)),
+            Watched = new Dictionary<string, object?>(Watched),
             TracksEntry = TracksEntry,
             Entered = new Dictionary<string, long>(Entered),
             EnterSeq = EnterSeq,

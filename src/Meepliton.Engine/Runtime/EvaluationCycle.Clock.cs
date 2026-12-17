@@ -55,6 +55,7 @@ internal sealed partial class EvaluationCycle
 
     private void Fire(Due due)
     {
+        _watchDirty = true;
         if (due.Prompt is not null)
         {
             FirePromptTimeout(due.Prompt);
