@@ -1,4 +1,4 @@
-// "Look at the game as...": the option settings and add-ons the table is drawn with. It sits above the table in Build and in Try it.
+// "Look at the game as...": the option settings and add-ons the table is drawn with. It lives behind "Settings for this test" in Try it.
 import { useId } from 'react'
 import type { ExpansionInfo, OptionDef, OptionValue } from '../../../engine/types'
 import { numberInRange } from '../options'
@@ -16,14 +16,19 @@ interface Props {
   note?: string
 }
 
+/** True when there is something to show: an option, a usable add-on, or a note. */
+export function hasVariants({ options, expansions, note }: Pick<Props, 'options' | 'expansions' | 'note'>): boolean {
+  return options.some(o => o.id) || expansions.some(e => e.isValid) || !!note
+}
+
 export function VariantBar({ options, values, onChange, expansions, ticked, onToggleExpansion, note }: Props) {
   const base = useId()
   const opts = options.filter(o => o.id)
   const usable = expansions.filter(e => e.isValid)
-  if (opts.length === 0 && usable.length === 0 && !note) return null
+  if (!hasVariants({ options, expansions, note })) return null
   return (
-    <div className="dz-variantbar" role="group" aria-label="Look at the game with these settings">
-      <span className="dz-variantbar-title">Look at it with:</span>
+    <div className="dz-variantbar" role="group" aria-label="Settings for this test">
+      <span className="dz-variantbar-title">Try with these settings</span>
       {opts.map(o => {
         const v = values[o.id] ?? o.default
         const name = o.label || o.id
