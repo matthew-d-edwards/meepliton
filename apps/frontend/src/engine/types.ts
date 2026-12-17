@@ -1,0 +1,210 @@
+// Shared TypeScript types for the data-driven game engine.
+// Source of truth: docs/specs/engine-core-format.md — keep the two in step.
+
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
+
+// ── Rule AST (format reference, section 1) ───────────────────────────────────
+
+export type Expr =
+  | number
+  | boolean
+  | null
+  | string // source text (parsed by the server) — string literals are `lit` nodes
+  | { op: 'lit'; value: string; id?: string; note?: string }
+  | { op: 'ref'; name: string; id?: string; note?: string }
+  | { op: 'get'; target: Expr; prop: string; id?: string; note?: string }
+  | { op: 'binary'; operator: string; left: Expr; right: Expr; id?: string; note?: string }
+  | { op: 'unary'; operator: string; operand: Expr; id?: string; note?: string }
+  | { op: 'cond'; if: Expr; then: Expr; else: Expr; id?: string; note?: string }
+  | { op: 'list'; items: Expr[]; id?: string; note?: string }
+  | { op: 'call'; fn: string; args: (Expr | Lambda)[]; id?: string; note?: string }
+
+export interface Lambda { op: 'lambda'; param: string; body: Expr }
+
+export type Stmt =
+  | { op: 'var'; name: string; value: Expr; id?: string; note?: string }
+  | { op: 'assign'; target: Expr; value: Expr; id?: string; note?: string }
+  | { op: 'if'; cond: Expr; then: Stmt[]; else?: Stmt[]; id?: string; note?: string }
+  | { op: 'foreach'; var: string; in: Expr; do: Stmt[]; id?: string; note?: string }
+  | { op: 'do'; fn: string; args: Expr[]; id?: string; note?: string }
+
+/** A script slot holds either an AST statement list or source text. */
+export type Script = Stmt[] | string
+
+// ── Definition (section 2) ───────────────────────────────────────────────────
+
+export interface GameDefinition {
+  schemaVersion: 1
+  meta: {
+    name: string
+    description: string
+    minPlayers: number
+    maxPlayers: number
+    teams?: 'none' | 'seatParity'
+  }
+  components: ComponentSet[]
+  zones: ZoneDef[]
+  vars: VarDef[]
+  functions?: FunctionDef[]
+  setup?: Script
+  phases: PhaseDef[]
+  actions: ActionDef[]
+  view?: { card?: { label?: Expr; color?: Expr }; status?: Expr }
+}
+
+export interface ComponentSet {
+  id: string
+  zone: string
+  product?: Record<string, (string | number | boolean)[]>
+  props?: Record<string, string | number | boolean>
+  count?: number
+}
+
+export type ZoneScope = 'shared' | 'player'
+export type ZoneVisibility = 'public' | 'owner' | 'hidden' | 'top'
+export type ZoneLayout = 'pile' | 'row' | 'fan'
+
+export interface ZoneDef {
+  id: string
+  label?: string
+  scope: ZoneScope
+  visibility: ZoneVisibility
+  layout?: ZoneLayout
+}
+
+export interface VarDef {
+  id: string
+  scope: 'global' | 'player'
+  initial: Json
+  label?: string
+  show?: boolean
+}
+
+export interface FunctionDef { id: string; params: string[]; body: Expr }
+
+export interface PhaseDef {
+  id: string
+  label?: string
+  active?: 'current' | 'all'
+  prompt?: string
+  onEnter?: Script
+  actions?: string[]
+}
+
+export interface ActionDef {
+  id: string
+  label: string
+  params?: { name: string; label?: string; from: Expr }[]
+  require?: { when: Expr; message: string }[]
+  effect: Script
+}
+
+// ── Dispatch envelope and projection (section 3) ─────────────────────────────
+
+export interface CustomAction { type: string; params: Record<string, Json> }
+
+export interface CustomView {
+  engine: 1
+  name: string
+  phase: string
+  phaseLabel: string
+  prompt: string | null
+  currentPlayerId: string | null
+  activePlayerIds: string[]
+  status: string | null
+  players: PlayerView[]
+  globals: VarView[]
+  zones: ZoneView[]
+  legalActions: LegalAction[]
+  log: string[]
+  result: { winners: string[] } | null
+}
+
+export interface VarView { id: string; label: string; value: Json }
+
+export interface PlayerView {
+  id: string
+  name: string
+  seat: number
+  team: number | null
+  vars: VarView[]
+}
+
+export interface ZoneView {
+  key: string
+  id: string
+  label: string
+  owner: string | null
+  layout: ZoneLayout
+  visibility: ZoneVisibility
+  count: number
+  /** bottom → top; null when the viewer may not see the cards. */
+  cards: CardView[] | null
+}
+
+export interface CardView {
+  id: string
+  label: string
+  color: string
+  props: Record<string, Json>
+}
+
+export interface LegalAction {
+  type: string
+  label: string
+  params: Record<string, Json>
+  paramLabels: Record<string, string>
+}
+
+// ── Designer API (section 5) ─────────────────────────────────────────────────
+
+export interface Diagnostic {
+  severity: 'error' | 'warning'
+  path: string
+  message: string
+  line?: number | null
+  column?: number | null
+}
+
+export interface CatalogParam { name: string; kind: 'expr' | 'lambda' }
+
+export interface Catalog {
+  values: { name: string; doc: string }[]
+  operators: { operator: string; kind: 'binary' | 'unary'; doc: string }[]
+  functions: { name: string; category: string; doc: string; params: CatalogParam[] }[]
+  commands: { name: string; category: string; doc: string; params: CatalogParam[] }[]
+}
+
+export interface DefinitionSummary {
+  id: string
+  name: string
+  description: string
+  minPlayers: number
+  maxPlayers: number
+  isExample: boolean
+  isMine: boolean
+  isValid: boolean
+  updatedAt: string
+}
+
+export interface DefinitionDetail {
+  id: string
+  name: string
+  description: string
+  isExample: boolean
+  isMine: boolean
+  revision: number
+  content: GameDefinition
+}
+
+export interface SimulationReport {
+  games: number
+  completed: number
+  deadEnds: number
+  limitHits: number
+  ruleErrors: string[]
+  averageActions: number
+  winsBySeat: number[]
+  draws: number
+  sampleLog: string[]
+}
