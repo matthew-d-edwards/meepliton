@@ -619,3 +619,94 @@ and examples. Summaries and details add `visibility`, `allowCopy`, `ownerName` a
 
 - **Frontend:** `/players/:id` (profile) and `/leaderboard`, linked from the lobby, the
   account page ("View my public profile") and the game-over panel.
+
+---
+
+## 11. Maps, rotating tiles and path calculations
+
+Added so that route-building, network and tile-laying games (the families that
+Ticket to Ride, Power Grid and Carcassonne belong to) use the same building blocks.
+Auctions and price-ladder markets need nothing new: they are phases plus variables.
+
+### 11.1 Map boards (graphs)
+
+```jsonc
+"boards": [
+  { "id": "map", "label": "Map", "type": "graph",
+    "nodes": [ { "id": "amber", "label": "Amberton", "x": 12, "y": 30, "props": { "region": 1 } } ],
+    "edges": [ { "id": "amber-birch", "from": "amber", "to": "birch",
+                 "props": { "length": 3, "color": "red", "cost": 7 } } ] }
+]
+```
+
+- `x` and `y` are percentages (0–100) of the board's box; they only affect drawing.
+- Two nodes may be joined by more than one edge (double routes).
+- Limits: 200 nodes and 400 edges per board.
+- Every node and every edge is a space (a shared, public, stacked zone), so pieces can be
+  placed on places and on connections. Keys: `"<boardId>@n:<nodeId>"` and
+  `"<boardId>@e:<edgeId>"`.
+- A space has read-only properties: `id`, `label`, `kind` (`"cell"`, `"node"` or `"edge"`)
+  and its own `props` (for example `e.length`, `n.region`). Grid cells have `row` and `col`.
+
+| Function | Result |
+|---|---|
+| `nodes(board)`, `edges(board)` | All places / all connections |
+| `node(board, id)`, `edge(board, id)` | One place / connection by id, or `null` |
+| `edgesAt(node)` | Connections touching a place |
+| `ends(edge)` | The two places a connection joins |
+| `neighbors(node)` | Places one connection away (also works on grid cells) |
+| `edgesBetween(a, b)` | Connections joining two places |
+| `reachable(start, e => bool)` | Places reachable from `start` using only connections that pass the test (includes `start`) |
+| `pathCost(from, to, e => int)` | Cheapest total cost of a route between two places, or `null` if none; costs must not be negative |
+| `longestTrail(edges, e => int)` | Greatest total weight of a continuous route through the given connections that uses none twice (at most 60 connections) |
+| `region(start, s => bool)` | On a grid: the orthogonally connected cells around `start` that pass the test (empty if `start` fails) |
+
+These calculations are charged to the step budget like everything else.
+
+### 11.2 Component state and rotation
+
+```jsonc
+"components": [ { "id": "tiles", "zone": "bag", "count": 1,
+                  "product": { "n": ["road", "field"], "e": ["road", "field"] },
+                  "props": { "s": "field", "w": "field" },
+                  "state": { "rotation": 0, "claimedBy": null } } ]
+```
+
+`state` declares per-piece values that rules may change (`tile.rotation = 1;`). They are
+read like properties. Fixed `props` and the `owner` remain read-only.
+`view.card.rotation` is an optional expression yielding quarter turns clockwise (0–3) used
+only for drawing.
+
+### 11.3 More list helpers
+
+`drop(l, n)`, `without(l, v)` (removes the first match), `setAt(l, i, v)`, `repeat(v, n)`
+(n ≤ 1000), `sumOf(l)`, `minOf(l)`, `maxOf(l)` (null for an empty list).
+
+### 11.4 Drawing connections
+
+`view.edge.color` and `view.edge.label` are optional expressions with `edge` bound
+(colour is a palette name, plus `"gray"`).
+
+### 11.5 Projection additions
+
+```ts
+type BoardView = GridBoardView | GraphBoardView
+interface GraphBoardView { id: string; label: string; type: 'graph';
+  nodes: { key: string; id: string; label: string; x: number; y: number; cards: CardView[] }[]
+  edges: { key: string; id: string; from: string; to: string; label: string | null;
+           color: string; cards: CardView[] }[] }                    // from/to are node ids
+interface CardView { /* … */ rotation: number }                      // quarter turns, 0–3
+```
+
+`paramLabels` for a place is its label; for a connection `"A – B"`.
+
+### 11.6 Original example games proving these families
+
+The examples are original designs with their own names, maps and numbers — not
+recreations of published games.
+
+| Id | Family | What it proves |
+|---|---|---|
+| `ridge-lines` | Route claiming | Map board, coloured card sets paid to claim connections, hidden destination goals, longest-route bonus |
+| `brownout` | Auction and network | Auction phase, price-ladder market, connection costs through the cheapest route, income table, turn order recalculated each round |
+| `hedgerows` | Tile laying | Drawing and rotating tiles, edge matching, claiming and scoring connected regions |

@@ -50,7 +50,11 @@ export interface GameDefinition {
   setup?: Script
   phases: PhaseDef[]
   actions: ActionDef[]
-  view?: { card?: { label?: Expr; color?: Expr; shape?: Expr; image?: Expr }; status?: Expr }
+  view?: {
+    card?: { label?: Expr; color?: Expr; shape?: Expr; image?: Expr; rotation?: Expr }
+    edge?: { color?: Expr; label?: Expr }
+    status?: Expr
+  }
   assets?: AssetRef[]
   style?: StyleDef
 }
@@ -83,17 +87,31 @@ export interface ComponentSet {
   zone: string
   product?: Record<string, (string | number | boolean)[]>
   props?: Record<string, string | number | boolean>
+  /** Per-piece values that rules may change. */
+  state?: Record<string, Json>
   count?: number
   /** One set per player; instances get a read-only `owner` property. */
   perPlayer?: boolean
 }
 
-export interface BoardDef {
+export type BoardDef = GridBoardDef | GraphBoardDef
+
+export interface GridBoardDef {
   id: string
   label?: string
   type: 'grid'
   rows: number
   cols: number
+}
+
+export type PropValue = string | number | boolean
+
+export interface GraphBoardDef {
+  id: string
+  label?: string
+  type: 'graph'
+  nodes: { id: string; label?: string; x: number; y: number; props?: Record<string, PropValue> }[]
+  edges: { id: string; from: string; to: string; props?: Record<string, PropValue> }[]
 }
 
 export type ZoneScope = 'shared' | 'player'
@@ -180,7 +198,9 @@ export interface ZoneView {
   cards: CardView[] | null
 }
 
-export interface BoardView {
+export type BoardView = GridBoardView | GraphBoardView
+
+export interface GridBoardView {
   id: string
   label: string
   type: 'grid'
@@ -188,6 +208,15 @@ export interface BoardView {
   cols: number
   /** Row by row. */
   spaces: SpaceView[]
+}
+
+export interface GraphBoardView {
+  id: string
+  label: string
+  type: 'graph'
+  nodes: { key: string; id: string; label: string; x: number; y: number; cards: CardView[] }[]
+  /** `from` / `to` are node ids. */
+  edges: { key: string; id: string; from: string; to: string; label: string | null; color: string; cards: CardView[] }[]
 }
 
 export interface SpaceView {
@@ -215,6 +244,8 @@ export interface CardView {
   shape: CardShape
   /** Asset id, or null for a text-only component. */
   image: string | null
+  /** Quarter turns clockwise, 0–3 (drawing only). */
+  rotation: number
   props: Record<string, Json>
 }
 
