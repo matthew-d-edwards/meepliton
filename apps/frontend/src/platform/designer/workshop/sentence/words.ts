@@ -818,8 +818,8 @@ function composeBrief(b: Brief, level: number): string {
 
 /** A step for a one-line summary: a loop or a test says what it does inside, so it reads as one sentence of at most 14 words. */
 function brief(s: Stmt, cx: Cx): string {
-  if (s.op !== 'if' && s.op !== 'foreach') return withLimit(8, () => cap(step(s, cx, true)))
-  return withLimit(8, () => {
+  if (s.op !== 'if' && s.op !== 'foreach') return withLimit(10, () => cap(step(s, cx, true)))
+  return withLimit(10, () => {
     const parts = briefParts(s, cx)
     for (let level = 0; level < 3; level++) {
       const text = composeBrief(parts, level)
