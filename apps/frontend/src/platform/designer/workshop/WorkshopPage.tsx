@@ -46,6 +46,7 @@ import { TryTable } from './TryTable'
 import { findRename, isIdentifier, renameRefs } from './rename'
 import { useTry } from './useTry'
 import { VariantBar } from './VariantBar'
+import { ArrangePanel } from './ArrangePanel'
 import { CheckList } from './CheckPanel'
 import { checkEntries, findStuckGame, useStuckCheck } from './stuckCheck'
 import type { Variant } from './previewApi'
@@ -506,6 +507,13 @@ export default function WorkshopPage() {
   const preview = usePreview(definition, seed, seatsWanted, editor.loadState === 'ready', variant)
   const seats = preview.good?.players ?? seatsWanted
   const [tryIt, setTryIt] = useState(false)
+  const [arranging, setArranging] = useState(false)
+  const arrangeUpdate = useCallback((fn: (d: GameDefinition) => GameDefinition, label = 'Arranged the table'): void => {
+    const cur = defRef.current
+    if (!cur) return
+    const next = fn(cur)
+    if (next !== cur) applyDef(next, label, `arrange:${label}`)
+  }, [applyDef])
   const [tryPlayers, setTryPlayers] = useState<number | null>(null)
   const tryCount = Math.max(1, Math.min(definition?.meta.maxPlayers ?? 2, tryPlayers ?? seatsWanted))
   const trying = useTry(definition, tryIt, tryCount, variant)
@@ -699,6 +707,7 @@ export default function WorkshopPage() {
     { id: 'value', label: 'Add a value', run: () => commit('Add value', d => C.addValue(d)) },
     { id: 'stage', label: 'Add a stage', run: () => commit('Add stage', d => C.addStage(d)) },
     { id: 'action', label: 'Add something players can do', run: () => commit('Add action', d => C.addAction(d, stageHint)) },
+    { id: 'arrange', label: 'Arrange the table', run: () => { setTryIt(false); setArranging(true) } },
     { id: 'recipe', label: 'Add a ready-made pattern (recipe)', run: () => setRecipes({ initial: null }) },
     { id: 'undo', label: 'Undo', hint: 'Ctrl+Z', run: undo },
     { id: 'redo', label: 'Redo', hint: 'Ctrl+Shift+Z', run: redo },
@@ -863,11 +872,13 @@ export default function WorkshopPage() {
                     <button type="button" className="dz-link-btn" disabled={finding} onClick={() => void showMeOne(entries.find(e => e.kind === 'stuck')?.players ?? seatsWanted)}>{finding ? 'Looking\u2026' : 'Show me one'}</button>
                   </div>
                 )}
-                {tryIt
-                  ? <TryTable t={trying} seats={trying.response?.players ?? tryCount} onLeave={() => setTryIt(false)}
+                {arranging && !tryIt
+                  ? <ArrangePanel def={definition} update={arrangeUpdate} readOnly={readOnly} onDone={() => { setArranging(false); window.setTimeout(() => document.getElementById('dz-arrange-btn')?.focus(), 80) }} />
+                  : tryIt
+                  ? <TryTable def={definition} t={trying} seats={trying.response?.players ?? tryCount} onLeave={() => setTryIt(false)}
                       players={tryCount} playerRange={[definition.meta.minPlayers, definition.meta.maxPlayers]} onPlayers={n => { setTryPlayers(n); trying.startAgain() }} />
                   : <TableCanvas preview={preview} seat={seat} seats={seats} setSeat={setSeat} onReshuffle={() => setSeed(s => s + 1)}
-                      onFiles={(files, t) => void handleFiles(files, t)} onShowProblems={() => setProblemsOpen(true)} problemCount={diagnostics.length} onTry={() => { trying.startAgain(); setTryIt(true) }} />}
+                      onFiles={(files, t) => void handleFiles(files, t)} onShowProblems={() => setProblemsOpen(true)} problemCount={diagnostics.length} onTry={() => { trying.startAgain(); setTryIt(true) }} onArrange={() => { setArranging(true); window.setTimeout(() => document.getElementById('dz-table-h')?.focus(), 50) }} />}
                 <FlowStrip />
               </main>
               {wide ? inspector : (

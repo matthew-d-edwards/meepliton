@@ -1,7 +1,8 @@
 // Try it: the real table, played by the designer from every seat.
 import { useMemo } from 'react'
 import CustomGame from '../../../games/custom/components/CustomGame'
-import type { CustomView } from '../../../engine/types'
+import type { CustomView, GameDefinition } from '../../../engine/types'
+import { withArrangement } from './arrangeModel'
 import { EditHost, EditHostContext } from '../../../games/custom/EditHostContext'
 import { seatPlayerId } from './previewApi'
 import type { TryState } from './useTry'
@@ -9,10 +10,10 @@ import type { TryState } from './useTry'
 const TRY_HOST: EditHost = { attrs: () => undefined, playing: true }
 const text = (x: unknown): string => (typeof x === 'string' ? x : JSON.stringify(x))
 
-interface TryProps { t: TryState; seats: number; onLeave: () => void; players: number; playerRange: [number, number]; onPlayers: (n: number) => void }
+interface TryProps { def: GameDefinition; t: TryState; seats: number; onLeave: () => void; players: number; playerRange: [number, number]; onPlayers: (n: number) => void }
 
-export function TryTable({ t, seats, onLeave, players, playerRange, onPlayers }: TryProps) {
-  const view: CustomView | null = useMemo(() => t.response?.views[String(t.seat)] ?? t.response?.views['0'] ?? null, [t.response, t.seat])
+export function TryTable({ def, t, seats, onLeave, players, playerRange, onPlayers }: TryProps) {
+  const view: CustomView | null = useMemo(() => { const v = t.response?.views[String(t.seat)] ?? t.response?.views['0'] ?? null; return v ? withArrangement(def, v) : null }, [t.response, t.seat, def])
   const rejection = useMemo(() => (t.refusal ? { id: t.refusal.id, reason: t.refusal.reason } : null), [t.refusal])
   const winners = view?.result?.winners.map(id => view.players.find(p => p.id === id)?.name ?? id) ?? []
   const trace = t.response?.trace ?? []
