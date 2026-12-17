@@ -49,6 +49,10 @@ export default function BlocklyEditor(props: BlocklyEditorProps) {
     () => (definition.functions ?? []).filter(f => f.id).map(f => ({ id: f.id, params: f.params })),
     [definition.functions],
   )
+  const userProcs = useMemo(
+    () => (definition.procedures ?? []).filter(f => f.id).map(f => ({ id: f.id, params: f.params })),
+    [definition.procedures],
+  )
   const toolbox = useMemo(
     () => buildToolbox(catalog, definition, kind, { params, allowRandom }),
     [catalog, definition, kind, params, allowRandom],
@@ -61,7 +65,7 @@ export default function BlocklyEditor(props: BlocklyEditorProps) {
   useEffect(() => {
     const host = hostRef.current
     if (!host) return
-    const sigs = inferMissingSignatures(props.initial, kind, signaturesFromCatalog(catalog, userFns))
+    const sigs = inferMissingSignatures(props.initial, kind, signaturesFromCatalog(catalog, userFns, userProcs))
     sigsRef.current = sigs
     registerBlocks(sigs, categoryMap(catalog))
     const keepIds = collectIds(props.initial)

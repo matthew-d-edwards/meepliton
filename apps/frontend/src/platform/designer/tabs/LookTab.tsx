@@ -10,6 +10,12 @@ import { ArtManager, AssetPicker } from './ArtManager'
 interface Props { def: GameDefinition; update: (fn: (d: GameDefinition) => GameDefinition) => void }
 
 const PALETTE = ['red', 'dark', 'blue', 'green', 'gold', 'plain'] as const
+const PRESETS: { value: string; label: string; outline: 'rect' | 'round'; aspect: number }[] = [
+  { value: 'card', label: 'Card (rectangle, taller than wide)', outline: 'rect', aspect: 70 },
+  { value: 'disc', label: 'Disc (round)', outline: 'round', aspect: 100 },
+  { value: 'tile', label: 'Tile (rectangle, twice as wide as tall)', outline: 'rect', aspect: 200 },
+  { value: 'square', label: 'Square', outline: 'rect', aspect: 100 },
+]
 const HEX = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
 
 type ColourKey = Exclude<keyof ThemeDef, 'font'>
@@ -93,7 +99,22 @@ export function LookTab({ def, update }: Props) {
   const boards = def.boards ?? []
   const themeDiags = useFieldDiagnostics('style.theme')
   const setView = (patch: Partial<NonNullable<GameDefinition['view']>>): void => update(d => ({ ...d, view: { ...(d.view ?? {}), ...patch } }))
-  const setCard = (patch: { label?: Expr; color?: Expr; shape?: Expr; image?: Expr }): void => setView({ card: { ...(view.card ?? {}), ...patch } })
+  const setCard = (patch: NonNullable<NonNullable<GameDefinition['view']>['card']>): void => {
+    const next = { ...(view.card ?? {}), ...patch }
+    for (const k of Object.keys(next) as (keyof typeof next)[]) if (next[k] === undefined) delete next[k]
+    setView({ card: next })
+  }
+  const setLinkLook = (patch: { color?: Expr; label?: Expr }): void => {
+    const next = { ...(view.link ?? {}), ...patch }
+    for (const k of Object.keys(next) as (keyof typeof next)[]) if (next[k] === undefined) delete next[k]
+    setView({ link: next })
+  }
+  const drawsLinks = boards.some(b => b.drawLinks)
+  const applyPreset = (name: string): void => {
+    const preset = PRESETS.find(x => x.value === name)
+    if (!preset) return
+    setCard({ outline: { op: 'lit', value: preset.outline }, aspect: preset.aspect, shape: undefined })
+  }
   const setStyle = (patch: Partial<NonNullable<GameDefinition['style']>>): void => update(d => ({ ...d, style: { ...(d.style ?? {}), ...patch } }))
   const setTheme = (patch: Partial<ThemeDef>): void => {
     const next: ThemeDef = { ...theme, ...patch }
@@ -137,21 +158,50 @@ export function LookTab({ def, update }: Props) {
         ))}
       </Section>
 
-      <Section title="Pieces and cards" hint="In these rules the word card means the piece being drawn." paths={['view']}>
-        <ExprSlot path="view.card.label" label="Text on each card" optional params={['card']} value={view.card?.label}
-          hint="For example: card.rank + &quot; of &quot; + card.suit" onChange={v => setCard({ label: v })} />
-        <ExprSlot path="view.card.color" label="Card colour" optional params={['card']} value={view.card?.color}
-          hint="Return one of red, dark, blue, green, gold, plain." onChange={v => setCard({ color: v })} />
+      <Section title="How pieces look" hint="Each piece is drawn from these parts. In these rules the word card means the piece being drawn. Every part is optional." paths={['view.card']}>
+        <SelectField
+          path="view.card.preset"
+          label="Start from a preset"
+          hint="Fills in the outline and the proportions. You can change either one afterwards."
+          value="" 
+          options={[{ value: '', label: 'Choose a preset\u2026' }, ...PRESETS.map(x => ({ value: x.value, label: x.label }))]}
+          onChange={applyPreset}
+        />
+        {view.card?.shape !== undefined && (
+          <p className="dz-hint">This game still uses an older preset shape. Choose a preset above to replace it with an outline and proportions.</p>
+        )}
+        <ExprSlot path="view.card.label" label="Text on each piece" optional params={['card']} value={view.card?.label}
+          hint="Always used as the fallback and for screen readers. For example: card.rank + &quot; of &quot; + card.suit" onChange={v => setCard({ label: v })} />
+        <ExprSlot path="view.card.color" label="Colour" optional params={['card']} value={view.card?.color}
+          hint="A colour name from the list below, or a hex colour such as #1a2b3c." onChange={v => setCard({ color: v })} />
         <ul className="dz-swatches" aria-label="Colours you can use">
           {PALETTE.map(c => (
             <li key={c} className="dz-swatch" data-color={c}><span className="dz-swatch-dot" aria-hidden="true" />{c}</li>
           ))}
         </ul>
-        <ExprSlot path="view.card.shape" label="Shape" optional params={['card']} value={view.card?.shape}
-          hint="Return one of card, disc, tile. Cards are the default." onChange={v => setCard({ shape: v })} />
-        <ExprSlot path="view.card.image" label="Piece picture" optional params={['card']} value={view.card?.image}
-          hint={'Return the name of an uploaded picture, for example: "disc-" + seatColor(card.owner). The text label is still used as a fallback and for screen readers.'}
+        <ExprSlot path="view.card.image" label="Picture" optional params={['card']} value={view.card?.image}
+          hint={'Return the name of an uploaded picture, for example: "disc-" + seatColor(card.owner).'}
           onChange={v => setCard({ image: v })} />
+        <ExprSlot path="view.card.outline" label="Outline" optional params={['card']} value={view.card?.outline}
+          hint={'Return "rect" for a rectangle or "round" for a circle.'} onChange={v => setCard({ outline: v })} />
+        <ExprSlot path="view.card.aspect" label="Proportions" optional params={['card']} value={view.card?.aspect}
+          hint="Width divided by height, times 100, as a whole number: 70 is card shaped, 100 is square or round, 200 is a wide tile."
+          onChange={v => setCard({ aspect: v })} />
+        <ExprSlot path="view.card.rotation" label="Turn" optional params={['card']} value={view.card?.rotation}
+          hint="Quarter turns clockwise: 0, 1, 2 or 3. This only changes how the piece is drawn."
+          onChange={v => setCard({ rotation: v })} />
+      </Section>
+
+      {drawsLinks && (
+        <Section title="How links look" hint="Used for links that are drawn as lines. In these rules the word link means the link being drawn." paths={['view.link']}>
+          <ExprSlot path="view.link.color" label="Colour of a link" optional params={['link']} value={view.link?.color}
+            hint="A colour name or hex colour, or gray. For example: link.color" onChange={v => setLinkLook({ color: v })} />
+          <ExprSlot path="view.link.label" label="Text on a link" optional params={['link']} value={view.link?.label}
+            hint="For example: link.length" onChange={v => setLinkLook({ label: v })} />
+        </Section>
+      )}
+
+      <Section title="Status line" paths={['view.status']}>
         <ExprSlot path="view.status" label="Status line" optional value={view.status}
           hint="A headline shown above the table, for example: &quot;Trump: &quot; + trump" onChange={v => setView({ status: v })} />
       </Section>

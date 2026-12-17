@@ -18,7 +18,7 @@ import './designer.css'
 
 const ALL_TABS: { id: TabId; label: string }[] = [
   { id: 'basics', label: 'Basics' },
-  { id: 'pieces', label: 'Pieces' },
+  { id: 'pieces', label: 'Pieces & places' },
   { id: 'rules', label: 'Rules' },
   { id: 'look', label: 'Look & art' },
   { id: 'test', label: 'Test' },

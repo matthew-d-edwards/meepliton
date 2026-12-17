@@ -48,6 +48,7 @@ export const ROOT_SCRIPT = 'slot_do'
 export function signaturesFromCatalog(
   catalog: Catalog,
   userFunctions: { id: string; params: string[] }[] = [],
+  userProcedures: { id: string; params: string[] }[] = [],
 ): Signatures {
   const functions: Record<string, ParamSig[]> = {}
   const commands: Record<string, ParamSig[]> = {}
@@ -55,6 +56,10 @@ export function signaturesFromCatalog(
   for (const c of catalog.commands) commands[c.name] = c.params.map(p => ({ name: p.name, kind: p.kind }))
   for (const u of userFunctions) {
     if (u.id && !functions[u.id]) functions[u.id] = u.params.map(p => ({ name: p, kind: 'expr' as const }))
+  }
+  // A procedure is called like a command: a `do` node whose `fn` is the procedure id.
+  for (const u of userProcedures) {
+    if (u.id && !commands[u.id]) commands[u.id] = u.params.map(p => ({ name: p, kind: 'expr' as const }))
   }
   return { functions, commands }
 }
