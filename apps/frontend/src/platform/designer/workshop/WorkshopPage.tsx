@@ -212,7 +212,14 @@ export default function WorkshopPage() {
         tr.applied = rn.to
       }
     } else renameTrack.current = null
-    applyDef(next, `Edited ${nameOf(next, selected)}`, `edit:${thingKey(selected)}`)
+    applyDef(next, `Edited ${nameOf(next, selected)}`, `edit:${selected.kind}:${indexOfThing(cur, selected)}`)
+    // Renaming the thing being edited: keep it selected under its new name (otherwise the details jump back to the game).
+    const sec = sectionOf(selected.kind)
+    if (sec) {
+      const i = indexOfThing(cur, selected)
+      const after = ((next[sec.root] as unknown as { id: string }[] | undefined) ?? [])[i]
+      if (i >= 0 && after && after.id !== selected.id) setSelected({ kind: selected.kind, id: after.id })
+    }
   }, [applyDef, selected, showToast, announce])
 
   // Deleting something that rules still mention asks first.
