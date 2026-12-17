@@ -155,8 +155,8 @@ export function NumberCard({ value, onChange, ...p }: CardProps & { value: Expr 
       {raw ? <ExprSlot path={p.path} label={p.label} value={value} params={p.names} onChange={onChange} />
         : src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading the calculation{'\u2026'}</p>
         : src.state === 'locked' ? <Locked src={src} />
-        : node !== null && isFormula(node, p.env, 'number')
-          ? <FormulaSlot label={p.label} node={node} env={p.env} ro={p.ro} onChange={n => edit(n)} />
+        : node !== null && isFormula(node, p.env, 'any')
+          ? <FormulaSlot label={p.label} node={node} env={p.env} ro={p.ro} mode="any" onChange={n => edit(n)} />
           : <div className="dz-locked"><p className="dz-hint">{node === null ? 'Nothing here.' : <Chip e={node} env={p.env} />}</p><p className="dz-hint">This calculation has no sentence yet. Use Edit as blocks or text to change it.</p></div>}
     </CardShell>
   )

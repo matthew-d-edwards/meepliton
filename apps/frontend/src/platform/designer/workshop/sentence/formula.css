@@ -13,3 +13,4 @@ select.dz-sl { field-sizing: content; }
 .dz-sl-name { width: 12ch; min-width: 6ch; }
 .dz-resultcard { display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; }
 .dz-resultkind { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--text-primary); }
+.dz-frow > .dz-fword:first-child { align-self: flex-start; padding-top: var(--space-3); }

@@ -292,6 +292,7 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
       </span>
     )
     case 'nothing': case 'leaf': return <span className="dz-fbox">{kindSelect}</span>
+    case 'list': return <span className="dz-fbox dz-fstack">{kindSelect}<ListSlot label={`${label}: list`} node={node} env={env} ro={ro} depth={depth + 1} onChange={onChange} /></span>
     case 'chip': return <span className="dz-fbox">{kindSelect}<Chip e={node} env={env} /></span>
     case 'text': return <span className="dz-fbox">{kindSelect}<MessageEditor node={node} env={env} ro={ro} onChange={onChange} /></span>
     case 'test': return <span className="dz-fbox">{kindSelect}<CondInline label={`${label}: test`} node={node} env={env} ro={ro} onChange={onChange} /></span>
@@ -345,7 +346,6 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
     )
   }
 
-  if (kind === 'list') return <span className="dz-fbox dz-fstack">{kindSelect}<ListSlot label={`${label}: list`} node={node} env={env} ro={ro} depth={depth + 1} onChange={onChange} /></span>
   if (kind === 'by' && isCall(node)) {
     const lam = c.args[1] as Lambda
     const ek = elemKindOf(c.args[0], env)

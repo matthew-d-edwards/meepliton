@@ -92,6 +92,17 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
   // isEmpty(place) and not isEmpty(place)
   const neg = isNot(e)
   const core = neg ? e.operand : e
+  if (isCall(core, 'isEmpty') && core.args.length === 1 && !describe(core.args[0] as Expr, env) && isFormula(core.args[0], env, 'any')) {
+    const p = core.args[0] as Expr
+    return (
+      <span className="dz-sl-group">
+        <FormulaSlot label="Place or list" node={p} env={env} mode="any" ro={ro} onChange={n => set(neg ? not(call('isEmpty', n)) : call('isEmpty', n))} />
+        <select className="dz-sl" aria-label="Empty or not" value={neg ? 'no' : 'yes'} disabled={ro} onChange={ev => set(ev.target.value === 'no' ? not(call('isEmpty', p)) : call('isEmpty', p))}>
+          <option value="yes">is empty</option><option value="no">is not empty</option>
+        </select>
+      </span>
+    )
+  }
   if (isCall(core, 'isEmpty') && core.args.length === 1 && describe(core.args[0] as Expr, env)) {
     const p = core.args[0] as Expr
     const build = (place: Expr, isNo: boolean): Expr => (isNo ? not(call('isEmpty', place)) : call('isEmpty', place))
@@ -124,7 +135,7 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
         <span>{players ? 'player in' : placeLike ? 'piece in' : `${lam.param} in`}</span>
         {players || placeLike
           ? <PickSlot label="Which group" node={list} env={env} expect={players ? 'players' : 'place'} ro={ro} onChange={n => set(rebuild(q, n, lam.param, lam.body))} />
-          : <Chip e={list} env={env} />}
+          : isList(list, env) ? <ListSlot label="Which group" node={list} env={env} ro={ro} onChange={n => set(rebuild(q, n, lam.param, lam.body))} /> : <Chip e={list} env={env} />}
         <span>where</span>
         {inner}
       </span>
@@ -284,7 +295,7 @@ function winnerEditor(w: Expr, env: Env, set: Set<Expr>, ro: boolean): ReactNode
     const inner = renderCond(lam.body, withPlayer(env, lam.param), b => set(call('filter', ref('players'), lambda(lam.param, b))), ro, 'winners') ?? <Chip e={lam.body} env={withPlayer(env, lam.param)} />
     extra = <span className="dz-quant"><span>players where</span>{inner}</span>
   }
-  if (mode === 'other') extra = <Chip e={w} env={env} />
+  if (mode === 'other') extra = isList(w, env) ? <ListSlot label="Who wins" node={w} env={env} ro={ro} onChange={set} /> : <Chip e={w} env={env} />
   return (
     <>
       <select className="dz-sl" aria-label="Who wins" value={mode} disabled={ro} onChange={e => set(pick(e.target.value))}>
