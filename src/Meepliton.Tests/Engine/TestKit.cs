@@ -1,0 +1,139 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Meepliton.Engine;
+using Xunit;
+
+namespace Meepliton.Tests.Engine;
+
+/// <summary>Shared helpers for engine tests: example loading, tiny definitions and state editing.</summary>
+internal static class TestKit
+{
+    private static readonly Dictionary<string, CompiledGame> Games = [];
+
+    public static List<EnginePlayer> Players(int n) =>
+        Enumerable.Range(1, n).Select(i => new EnginePlayer($"p{i}", $"Player {i}", i - 1)).ToList();
+
+    public static CompiledGame Example(string id)
+    {
+        lock (Games)
+        {
+            if (Games.TryGetValue(id, out var g)) return g;
+            var json = ExampleDefinitions.All.Single(e => e.Id == id).Json;
+            using var doc = JsonDocument.Parse(json);
+            return Games[id] = GameEngine.Compile(doc.RootElement);
+        }
+    }
+
+    public static string ExampleJson(string id) => ExampleDefinitions.All.Single(e => e.Id == id).Json;
+
+    public static ValidationResult Validate(JsonNode definition)
+    {
+        using var doc = JsonDocument.Parse(definition.ToJsonString());
+        return GameEngine.Validate(doc.RootElement);
+    }
+
+    public static ValidationResult Validate(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return GameEngine.Validate(doc.RootElement);
+    }
+
+    /// <summary>A small valid definition to build on: one zone, one variable <c>r</c>, one no-op action.</summary>
+    public static JsonObject MinimalDefinition() => JsonNode.Parse("""
+        {
+          "schemaVersion": 1,
+          "meta": { "name": "Test", "minPlayers": 1, "maxPlayers": 4 },
+          "components": [ { "id": "things", "zone": "box", "product": { "n": [1, 2, 3] } } ],
+          "zones": [ { "id": "box", "scope": "shared", "visibility": "public" } ],
+          "vars": [ { "id": "r", "scope": "global", "initial": null } ],
+          "phases": [ { "id": "main", "actions": ["noop"] } ],
+          "actions": [ { "id": "noop", "effect": "log(\"x\");" } ]
+        }
+        """)!.AsObject();
+
+    public static JsonObject WithSetup(string setup)
+    {
+        var d = MinimalDefinition();
+        d["setup"] = setup;
+        return d;
+    }
+
+    /// <summary>Runs <c>r = expr;</c> in setup and returns the resulting value of <c>r</c>.</summary>
+    public static JsonElement Evaluate(string expr)
+    {
+        var result = Validate(WithSetup($"r = {expr};"));
+        Assert.True(result.IsValid, string.Join("; ", result.Diagnostics.Select(d => d.Message)));
+        using var state = GameEngine.CreateInitialState(result.Game!, Players(2), 1);
+        return state.RootElement.GetProperty("vars").GetProperty("g").GetProperty("r").Clone();
+    }
+
+    public static string? EvaluationError(string expr)
+    {
+        var result = Validate(WithSetup($"r = {expr};"));
+        if (!result.IsValid) return "invalid: " + string.Join("; ", result.Diagnostics.Select(d => d.Message));
+        try
+        {
+            GameEngine.CreateInitialState(result.Game!, Players(2), 1).Dispose();
+            return null;
+        }
+        catch (InvalidOperationException e)
+        {
+            return e.Message;
+        }
+    }
+
+    public static JsonElement Action(string type, object? args = null)
+    {
+        var node = new JsonObject { ["type"] = type };
+        if (args is not null) node["params"] = JsonSerializer.SerializeToNode(args);
+        return JsonSerializer.SerializeToElement(node);
+    }
+
+    public static ApplyResult Do(CompiledGame game, ref JsonDocument state, string player, string type, object? args = null)
+    {
+        var result = GameEngine.Apply(game, state.RootElement, player, Action(type, args));
+        if (result.NewState is not null) state = result.NewState;
+        return result;
+    }
+
+    public static string Current(JsonDocument state) => state.RootElement.GetProperty("current").GetString()!;
+
+    public static string Phase(JsonDocument state) => state.RootElement.GetProperty("phase").GetString()!;
+
+    public static string[] Zone(JsonDocument state, string key) =>
+        state.RootElement.GetProperty("zones").GetProperty(key).EnumerateArray().Select(x => x.GetString()!).ToArray();
+
+    public static JsonElement GlobalVar(JsonDocument state, string name) =>
+        state.RootElement.GetProperty("vars").GetProperty("g").GetProperty(name);
+
+    public static JsonElement PlayerVar(JsonDocument state, string player, string name) =>
+        state.RootElement.GetProperty("vars").GetProperty("p").GetProperty(player).GetProperty(name);
+
+    /// <summary>Rewrites parts of a stored state (zones, variables, phase, current player) for targeted rule tests.</summary>
+    public static JsonDocument Edit(JsonDocument state, Action<JsonObject> edit)
+    {
+        var node = JsonNode.Parse(state.RootElement.GetRawText())!.AsObject();
+        edit(node);
+        return JsonDocument.Parse(node.ToJsonString());
+    }
+
+    /// <summary>Sets the listed zones and moves every component not mentioned into <paramref name="restZone"/>.</summary>
+    public static void Arrange(JsonObject state, string restZone, params (string Zone, string[] Cards)[] zones)
+    {
+        var all = state["zones"]!.AsObject();
+        var assigned = zones.SelectMany(z => z.Cards).ToHashSet();
+        var everything = all.SelectMany(z => z.Value!.AsArray().Select(x => x!.GetValue<string>())).ToList();
+        foreach (var key in all.Select(z => z.Key).ToList()) all[key] = new JsonArray();
+        foreach (var (zone, cards) in zones)
+            all[zone] = new JsonArray(cards.Select(c => (JsonNode)JsonValue.Create(c)!).ToArray());
+        var rest = all[restZone]!.AsArray();
+        foreach (var c in everything.Where(c => !assigned.Contains(c))) rest.Add(c);
+    }
+
+    public static void SetGlobal(JsonObject state, string name, JsonNode? value) => state["vars"]!["g"]![name] = value;
+
+    public static void SetPlayerVar(JsonObject state, string player, string name, JsonNode? value) =>
+        state["vars"]!["p"]![player]![name] = value;
+
+    public static JsonNode? Json(object? value) => JsonSerializer.SerializeToNode(value);
+}

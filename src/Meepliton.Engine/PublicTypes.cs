@@ -1,0 +1,125 @@
+using System.Text.Json;
+
+namespace Meepliton.Engine;
+
+/// <summary>A problem found while validating or parsing a definition.</summary>
+/// <param name="Severity">"error" or "warning".</param>
+/// <param name="Path">JSON path of the offending slot, for example <c>actions[2].effect</c>.</param>
+/// <param name="Message">Human-readable explanation.</param>
+/// <param name="Line">1-based line inside the text slot, when the problem is in rule text.</param>
+/// <param name="Column">1-based column inside the text slot, when the problem is in rule text.</param>
+public sealed record Diagnostic(string Severity, string Path, string Message, int? Line = null, int? Column = null)
+{
+    public const string Error = "error";
+    public const string Warning = "warning";
+}
+
+/// <summary>The outcome of <see cref="GameEngine.Validate"/>.</summary>
+public sealed class ValidationResult
+{
+    internal ValidationResult(IReadOnlyList<Diagnostic> diagnostics, JsonDocument? normalized, CompiledGame? game)
+    {
+        Diagnostics = diagnostics;
+        Normalized = normalized;
+        Game = game;
+    }
+
+    public IReadOnlyList<Diagnostic> Diagnostics { get; }
+
+    /// <summary>True when there are no error diagnostics (warnings are allowed).</summary>
+    public bool IsValid => Game is not null;
+
+    /// <summary>The definition with every text slot replaced by AST; null when there are errors.</summary>
+    public JsonDocument? Normalized { get; }
+
+    /// <summary>The runnable game; null when there are errors.</summary>
+    public CompiledGame? Game { get; }
+}
+
+/// <summary>The outcome of <see cref="GameEngine.ParseText"/>.</summary>
+public sealed class ParseResult
+{
+    internal ParseResult(JsonDocument? node, IReadOnlyList<Diagnostic> diagnostics)
+    {
+        Node = node;
+        Diagnostics = diagnostics;
+    }
+
+    /// <summary>The AST (an expression node, or an array of statements for kind "script"); null on error.</summary>
+    public JsonDocument? Node { get; }
+
+    public IReadOnlyList<Diagnostic> Diagnostics { get; }
+
+    public bool IsValid => Node is not null;
+}
+
+/// <summary>Thrown by <see cref="GameEngine.Compile"/> for an invalid definition.</summary>
+public sealed class DefinitionException(IReadOnlyList<Diagnostic> diagnostics)
+    : Exception("The game definition is invalid: " + FirstError(diagnostics))
+{
+    public IReadOnlyList<Diagnostic> Diagnostics { get; } = diagnostics;
+
+    private static string FirstError(IReadOnlyList<Diagnostic> d)
+    {
+        var first = d.FirstOrDefault(x => x.Severity == Diagnostic.Error);
+        return first is null ? "unknown error" : $"{first.Path}: {first.Message}";
+    }
+}
+
+/// <summary>A player taking part in a game.</summary>
+public sealed record EnginePlayer(string Id, string Name, int Seat);
+
+/// <summary>Resource limits applied to every action. Defaults match the format reference.</summary>
+public sealed record EngineLimits
+{
+    /// <summary>Interpreter steps per action, including phase chains.</summary>
+    public int MaxSteps { get; init; } = 100_000;
+
+    /// <summary>Phase changes allowed without player input.</summary>
+    public int MaxPhaseChanges { get; init; } = 200;
+
+    /// <summary>Component instances in one game.</summary>
+    public int MaxComponents { get; init; } = 2_000;
+
+    /// <summary>Definition size in bytes.</summary>
+    public int MaxDefinitionBytes { get; init; } = 256 * 1024;
+
+    /// <summary>Serialized state size in bytes.</summary>
+    public int MaxStateBytes { get; init; } = 512 * 1024;
+
+    /// <summary>Wall-clock budget per action (checked every 1,024 steps).</summary>
+    public TimeSpan MaxWallClock { get; init; } = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>Legal actions enumerated per player.</summary>
+    public int MaxLegalActions { get; init; } = 500;
+
+    public static EngineLimits Default { get; } = new();
+}
+
+/// <summary>The outcome of applying one action.</summary>
+/// <param name="NewState">The new state; null when the action was rejected.</param>
+/// <param name="Rejection">Why the action was rejected; null on success.</param>
+public sealed record ApplyResult(JsonDocument? NewState, string? Rejection, bool GameOver, IReadOnlyList<string> Winners)
+{
+    public bool Accepted => NewState is not null;
+}
+
+/// <summary>An action a player may take right now.</summary>
+/// <param name="ParamLabels">Display text per parameter: card label, player name, or the value as text.</param>
+public sealed record LegalAction(
+    string Type,
+    string Label,
+    IReadOnlyDictionary<string, JsonElement> Params,
+    IReadOnlyDictionary<string, string> ParamLabels);
+
+/// <summary>Statistics from <see cref="GameEngine.Simulate"/>.</summary>
+public sealed record SimulationReport(
+    int Games,
+    int Completed,
+    int DeadEnds,
+    int LimitHits,
+    IReadOnlyList<string> RuleErrors,
+    double AverageActions,
+    int[] WinsBySeat,
+    int Draws,
+    IReadOnlyList<string> SampleLog);
