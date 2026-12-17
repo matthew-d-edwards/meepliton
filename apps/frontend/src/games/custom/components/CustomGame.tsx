@@ -212,6 +212,29 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
   // Only my own cards are dimmed when not playable; public cards on the table stay at full strength.
   const myZoneProps = { ...zoneProps, dimUnselectable: canAct && pickerLegal.length > 0 }
 
+  // A sticky action bar must not hide what the player is asked to choose. While it sticks, scrolling keeps room for it,
+  // and when a choice opens the first piece that can be chosen is scrolled into view above it.
+  const pickKey = canAct && !ask ? `${prompt?.id ?? ''}|${picker.selectable.size}|${picker.selectedIds.size}` : ''
+  useEffect(() => {
+    if (!pickKey) return
+    let bar: HTMLElement | null = actionsRef.current
+    while (bar && bar !== stageRef.current && getComputedStyle(bar).position !== 'sticky') bar = bar.parentElement
+    const stage = stageRef.current
+    if (!bar || bar === stage || !stage) return
+    const root = document.documentElement
+    const room = bar.offsetHeight + 8
+    root.style.scrollPaddingBottom = `${room}px`
+    const target = [...stage.querySelectorAll<HTMLElement>('[data-target]')].find(e => e.dataset.target !== undefined && picker.selectable.has(e.dataset.target) && e.getClientRects().length > 0)
+    if (target) {
+      const r = target.getBoundingClientRect()
+      const top = parseFloat(getComputedStyle(root).scrollPaddingTop) || 0 // the sticky bars above
+      if (r.bottom > window.innerHeight - room || r.top < top) {
+        target.scrollIntoView({ block: 'nearest', behavior: 'auto' })
+      }
+    }
+    return () => { root.style.scrollPaddingBottom = '' }
+  }, [pickKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Turn text
   const nActive = view.activePlayerIds.length
   const everyoneActive = nActive > 1 && nActive >= view.players.length
