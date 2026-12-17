@@ -169,7 +169,11 @@ builder.Services.AddScoped<TokenService>();
 builder.Services.AddScoped<AdminSeeder>();
 builder.Services.AddScoped<DevSeeder>();
 builder.Services.AddScoped<DefinitionSeeder>();
-builder.Services.AddScoped<DesignerService>();
+builder.Services.AddScoped<DefinitionAccess>();
+builder.Services.AddScoped<DefinitionService>();
+builder.Services.AddScoped<SharingService>();
+builder.Services.AddScoped<AssetService>();
+builder.Services.AddScoped<TryOutService>();
 builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy =>
     {

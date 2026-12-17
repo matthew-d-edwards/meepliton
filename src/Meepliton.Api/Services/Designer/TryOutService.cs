@@ -1,0 +1,106 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using Meepliton.Engine;
+using static Meepliton.Api.Services.DesignerResults;
+
+namespace Meepliton.Api.Services;
+
+/// <summary>Language tools (catalog, validate, parse, format), the simulator and "play this game".</summary>
+public class TryOutService(DefinitionAccess access, RoomService rooms)
+{
+    public const int MaxSimulatedGames = 200;
+    public static readonly TimeSpan SimulationBudget = TimeSpan.FromSeconds(10);
+
+    /// <summary>At most 4 simulations at once per process, and 1 at a time per user.</summary>
+    private static readonly SemaphoreSlim SimulationSlots = new(4, 4);
+    private static readonly ConcurrentDictionary<string, byte> UsersSimulating = new();
+
+    public static IResult Catalog() => Results.Ok(GameEngine.Catalog());
+
+    public static IResult Validate(JsonElement content)
+    {
+        var result = GameEngine.Validate(content);
+        return Results.Ok(new { diagnostics = Diagnostics(result.Diagnostics), normalized = result.Normalized });
+    }
+
+    public static IResult Parse(string? text, string? kind)
+    {
+        if (text is null || !IsKind(kind)) return Results.BadRequest(new { message = "text and kind (\"expr\" or \"script\") are required." });
+        var result = GameEngine.ParseText(text, kind!);
+        return Results.Ok(new { node = result.Node, diagnostics = Diagnostics(result.Diagnostics) });
+    }
+
+    public static IResult Format(JsonElement node, string? kind)
+    {
+        if (!IsKind(kind) || node.ValueKind == JsonValueKind.Undefined)
+            return Results.BadRequest(new { message = "node and kind (\"expr\" or \"script\") are required." });
+        try
+        {
+            return Results.Ok(new { text = GameEngine.FormatText(node, kind!) });
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or JsonException or KeyNotFoundException or FormatException)
+        {
+            return Results.BadRequest(new { message = "That node cannot be written as text: " + ex.Message });
+        }
+    }
+
+    public async Task<IResult> SimulateAsync(DesignerCaller caller, JsonElement content, int players, int games, CancellationToken ct)
+    {
+        if (games < 1 || games > MaxSimulatedGames)
+            return Results.BadRequest(new { message = $"games must be between 1 and {MaxSimulatedGames}." });
+
+        var result = GameEngine.Validate(content);
+        if (!result.IsValid) return Results.BadRequest(new { diagnostics = Diagnostics(result.Diagnostics) });
+        var game = result.Game!;
+        if (players < game.MinPlayers || players > game.MaxPlayers)
+            return Results.BadRequest(new { message = $"{game.Name} needs {game.MinPlayers}-{game.MaxPlayers} players." });
+
+        if (!UsersSimulating.TryAdd(caller.UserId, 0))
+            return Results.Json(new { message = "You already have a simulation running. Wait for it to finish." },
+                statusCode: StatusCodes.Status429TooManyRequests);
+        var gotSlot = false;
+        try
+        {
+            gotSlot = await SimulationSlots.WaitAsync(0, ct);
+            if (!gotSlot)
+                return Results.Json(new { message = "The simulator is busy. Try again in a moment." }, statusCode: StatusCodes.Status429TooManyRequests);
+
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(SimulationBudget);
+            var seed = BitConverter.ToUInt64(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8));
+            try
+            {
+                var report = await Task.Run(() => GameEngine.Simulate(game, players, games, seed, cts.Token), cts.Token);
+                return Results.Ok(report);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                return Results.Json(new { message = $"The simulation took longer than {SimulationBudget.TotalSeconds:0} seconds. Try fewer games." },
+                    statusCode: StatusCodes.Status408RequestTimeout);
+            }
+        }
+        finally
+        {
+            if (gotSlot) SimulationSlots.Release();
+            UsersSimulating.TryRemove(caller.UserId, out _);
+        }
+    }
+
+    public async Task<IResult> PlayAsync(string id, DesignerCaller caller, CancellationToken ct)
+    {
+        var a = await access.LoadAsync(id, caller, ct);
+        if (a is null) return NotFound();
+        if (!a.CanPlay) return Forbidden("You do not have access to play this game.");
+
+        var result = GameEngine.Validate(a.Def.Content.RootElement);
+        if (!result.IsValid || result.Normalized is null)
+            return Results.BadRequest(new { diagnostics = Diagnostics(result.Diagnostics) });
+
+        var options = JsonDocument.Parse(
+            $"{{\"definitionId\":{JsonSerializer.Serialize(a.Def.Id)},\"definition\":{result.Normalized.RootElement.GetRawText()}}}");
+        var room = await rooms.CreateRoomAsync(caller.UserId, "custom", options, ct);
+        return Results.Ok(new { roomId = room.Id, joinCode = room.JoinCode });
+    }
+
+    private static bool IsKind(string? kind) => kind is "expr" or "script";
+}

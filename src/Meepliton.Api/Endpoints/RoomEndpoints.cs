@@ -144,19 +144,28 @@ public static class RoomEndpoints
                 setupOptions = m.SetupOptions,
             })));
 
-        group.MapPost("/rooms", async (CreateRoomRequest req, HttpContext ctx, RoomService rooms, CancellationToken ct) =>
+        group.MapPost("/rooms", async (CreateRoomRequest req, HttpContext ctx, RoomService rooms, DefinitionAccess access, CancellationToken ct) =>
         {
             var userId = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value!;
+
+            // A custom room may only name a definition the caller may play: the name unlocks that game's art
+            // for everyone seated in the room, so it must not be claimable for a game the caller cannot see.
+            if (req.GameId == "custom" && RoomService.ReadDefinitionId(req.Options) is { } definitionId)
+            {
+                var permissions = await access.LoadAsync(definitionId, DesignerCaller.From(ctx.User), ct);
+                if (permissions is null || !permissions.CanPlay) return Results.NotFound(new { message = "Game not found." });
+            }
             var room   = await rooms.CreateRoomAsync(userId, req.GameId, req.Options, ct);
             return Results.Created($"/api/rooms/{room.Id}", new { roomId = room.Id, joinCode = room.JoinCode });
         });
 
-        group.MapGet("/rooms/{roomId}", async (string roomId, HttpContext ctx, PlatformDbContext db,
+        group.MapGet("/rooms/{roomId}", async (string roomId, HttpContext ctx, PlatformDbContext db, DefinitionAccess access,
             IEnumerable<IGameModule> modules, GameDispatcher dispatcher, CancellationToken ct) =>
         {
             var userId = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value!;
             var room = await db.Rooms.FindAsync(new object[] { roomId }, ct);
-            if (room is null) return Results.NotFound();
+            // Only people seated in a room may read it; everyone else gets the same 404 as a missing room.
+            if (room is null || !await access.IsSeatedAsync(roomId, userId, ct)) return Results.NotFound();
 
             var module = modules.FirstOrDefault(m => m.GameId == room.GameId);
             var meta   = RoomService.ReadCustomMeta(room);
@@ -265,8 +274,10 @@ public static class RoomEndpoints
             return Results.NoContent();
         });
 
-        group.MapGet("/rooms/{roomId}/players", async (string roomId, PlatformDbContext db, CancellationToken ct) =>
+        group.MapGet("/rooms/{roomId}/players", async (string roomId, HttpContext ctx, PlatformDbContext db, DefinitionAccess access, CancellationToken ct) =>
         {
+            var callerId = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value!;
+            if (!await access.IsSeatedAsync(roomId, callerId, ct)) return Results.NotFound();
             var rawPlayers = await db.RoomPlayers
                 .Where(rp => rp.RoomId == roomId)
                 .Join(db.Users, rp => rp.UserId, u => u.Id,

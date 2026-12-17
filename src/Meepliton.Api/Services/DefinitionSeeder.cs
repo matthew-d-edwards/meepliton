@@ -34,7 +34,7 @@ public class DefinitionSeeder(PlatformDbContext db, ILogger<DefinitionSeeder> lo
                 continue; // already up to date
             }
 
-            DesignerService.ApplyExampleContent(def, content);
+            DefinitionService.ApplyExampleContent(def, content);
             def.OwnerId    = null;
             def.IsExample  = true;
             def.Visibility = "public";

@@ -1,10 +1,9 @@
-using System.Security.Claims;
 using System.Text.Json;
 using Meepliton.Api.Services;
 
 namespace Meepliton.Api.Endpoints;
 
-/// <summary>Designer API for data-driven games. All logic and permission checks live in <see cref="DesignerService"/>.</summary>
+/// <summary>Designer API for data-driven games. Endpoints only bind and cap the request; logic lives in the designer services and every permission decision in <see cref="DefinitionAccess"/>.</summary>
 public static class DesignerEndpoints
 {
     /// <summary>Definition content is capped at 256 KB; the rest is room for the JSON envelope.</summary>
@@ -18,80 +17,80 @@ public static class DesignerEndpoints
     {
         var g = app.MapGroup("/api/designer").RequireAuthorization();
 
-        g.MapGet("/catalog", () => DesignerService.Catalog());
+        g.MapGet("/catalog", () => TryOutService.Catalog());
 
-        g.MapGet("/definitions", (HttpContext ctx, DesignerService svc, bool? all, CancellationToken ct) =>
+        g.MapGet("/definitions", (HttpContext ctx, DefinitionService svc, bool? all, CancellationToken ct) =>
             svc.ListAsync(Caller(ctx), all == true, ct));
 
-        g.MapPost("/definitions", async (HttpContext ctx, DesignerService svc, CancellationToken ct) =>
+        g.MapPost("/definitions", async (HttpContext ctx, DefinitionService svc, CancellationToken ct) =>
         {
             var (body, error) = await ReadBodyAsync<CreateDefinitionRequest>(ctx.Request, MaxBodyBytes, new CreateDefinitionRequest(), ct);
             return error ?? await svc.CreateAsync(Caller(ctx), body!.Name, body.TemplateId, ct);
         });
 
-        g.MapGet("/definitions/{id}", (string id, HttpContext ctx, DesignerService svc, CancellationToken ct) =>
+        g.MapGet("/definitions/{id}", (string id, HttpContext ctx, DefinitionService svc, CancellationToken ct) =>
             svc.GetAsync(id, Caller(ctx), ct));
 
-        g.MapPut("/definitions/{id}", async (string id, HttpContext ctx, DesignerService svc, CancellationToken ct) =>
+        g.MapPut("/definitions/{id}", async (string id, HttpContext ctx, DefinitionService svc, CancellationToken ct) =>
         {
             var (body, error) = await ReadBodyAsync<SaveDefinitionRequest>(ctx.Request, MaxBodyBytes, null, ct);
             return error ?? await svc.SaveAsync(id, Caller(ctx), body!.Content, body.Revision, ct);
         });
 
-        g.MapDelete("/definitions/{id}", (string id, HttpContext ctx, DesignerService svc, CancellationToken ct) =>
+        g.MapDelete("/definitions/{id}", (string id, HttpContext ctx, DefinitionService svc, CancellationToken ct) =>
             svc.DeleteAsync(id, Caller(ctx), ct));
 
         g.MapPost("/validate", async (HttpContext ctx, CancellationToken ct) =>
         {
             var (body, error) = await ReadBodyAsync<ContentRequest>(ctx.Request, MaxBodyBytes, null, ct);
-            return error ?? DesignerService.Validate(body!.Content);
+            return error ?? TryOutService.Validate(body!.Content);
         });
 
         g.MapPost("/parse", async (HttpContext ctx, CancellationToken ct) =>
         {
             var (body, error) = await ReadBodyAsync<ParseRequest>(ctx.Request, MaxBodyBytes, null, ct);
-            return error ?? DesignerService.Parse(body!.Text, body.Kind);
+            return error ?? TryOutService.Parse(body!.Text, body.Kind);
         });
 
         g.MapPost("/format", async (HttpContext ctx, CancellationToken ct) =>
         {
             var (body, error) = await ReadBodyAsync<FormatRequest>(ctx.Request, MaxBodyBytes, null, ct);
-            return error ?? DesignerService.Format(body!.Node, body.Kind);
+            return error ?? TryOutService.Format(body!.Node, body.Kind);
         });
 
-        g.MapPost("/simulate", async (HttpContext ctx, DesignerService svc, CancellationToken ct) =>
+        g.MapPost("/simulate", async (HttpContext ctx, TryOutService svc, CancellationToken ct) =>
         {
             var (body, error) = await ReadBodyAsync<SimulateRequest>(ctx.Request, MaxBodyBytes, null, ct);
-            return error ?? await svc.SimulateAsync(body!.Content, body.Players, body.Games, ct);
+            return error ?? await svc.SimulateAsync(Caller(ctx), body!.Content, body.Players, body.Games, ct);
         });
 
-        g.MapPost("/definitions/{id}/play", (string id, HttpContext ctx, DesignerService svc, CancellationToken ct) =>
+        g.MapPost("/definitions/{id}/play", (string id, HttpContext ctx, TryOutService svc, CancellationToken ct) =>
             svc.PlayAsync(id, Caller(ctx), ct));
 
-        g.MapPut("/definitions/{id}/sharing", async (string id, HttpContext ctx, DesignerService svc, CancellationToken ct) =>
+        g.MapPut("/definitions/{id}/sharing", async (string id, HttpContext ctx, SharingService svc, CancellationToken ct) =>
         {
             var (body, error) = await ReadBodyAsync<SharingRequest>(ctx.Request, 4096, null, ct);
             return error ?? await svc.SetSharingAsync(id, Caller(ctx), body!.Visibility, body.AllowCopy, ct);
         });
 
-        g.MapGet("/definitions/{id}/members", (string id, HttpContext ctx, DesignerService svc, CancellationToken ct) =>
+        g.MapGet("/definitions/{id}/members", (string id, HttpContext ctx, SharingService svc, CancellationToken ct) =>
             svc.ListMembersAsync(id, Caller(ctx), ct));
 
-        g.MapPost("/definitions/{id}/members", async (string id, HttpContext ctx, DesignerService svc, CancellationToken ct) =>
+        g.MapPost("/definitions/{id}/members", async (string id, HttpContext ctx, SharingService svc, CancellationToken ct) =>
         {
             var (body, error) = await ReadBodyAsync<AddMemberRequest>(ctx.Request, 4096, null, ct);
             return error ?? await svc.AddMemberAsync(id, Caller(ctx), body!.Email, body.Role, ct);
         });
 
-        g.MapDelete("/definitions/{id}/members/{userId}", (string id, string userId, HttpContext ctx, DesignerService svc, CancellationToken ct) =>
+        g.MapDelete("/definitions/{id}/members/{userId}", (string id, string userId, HttpContext ctx, SharingService svc, CancellationToken ct) =>
             svc.RemoveMemberAsync(id, userId, Caller(ctx), ct));
 
-        g.MapGet("/definitions/{id}/assets", (string id, HttpContext ctx, DesignerService svc, CancellationToken ct) =>
+        g.MapGet("/definitions/{id}/assets", (string id, HttpContext ctx, AssetService svc, CancellationToken ct) =>
             svc.ListAssetsAsync(id, Caller(ctx), ct));
 
         // The form is read by hand rather than bound as IFormFile: it avoids the antiforgery
         // requirement of form binding (the session cookie is SameSite=Strict) and lets the size be capped first.
-        g.MapPost("/definitions/{id}/assets", async (string id, HttpContext ctx, DesignerService svc, CancellationToken ct) =>
+        g.MapPost("/definitions/{id}/assets", async (string id, HttpContext ctx, AssetService svc, CancellationToken ct) =>
         {
             var request = ctx.Request;
             if (request.ContentLength > MaxUploadBytes || !request.HasFormContentType)
@@ -111,23 +110,22 @@ public static class DesignerEndpoints
 
             var file = form.Files.GetFile("file");
             if (file is null) return Results.BadRequest(new { message = "The form needs a \"file\" field." });
-            if (file.Length > DesignerService.MaxAssetBytes)
+            if (file.Length > AssetService.MaxAssetBytes)
                 return Results.Json(new { message = "Each image can be at most 512 KB." }, statusCode: StatusCodes.Status413PayloadTooLarge);
 
             using var buffer = new MemoryStream();
             await file.CopyToAsync(buffer, ct);
-            return await svc.UploadAssetAsync(id, Caller(ctx), form["name"].ToString(), file.FileName, buffer.ToArray(), ct);
+            return await svc.UploadAssetAsync(id, Caller(ctx), form["name"].ToString(), buffer.ToArray(), ct);
         });
 
-        g.MapDelete("/definitions/{id}/assets/{assetId}", (string id, string assetId, HttpContext ctx, DesignerService svc, CancellationToken ct) =>
+        g.MapDelete("/definitions/{id}/assets/{assetId}", (string id, string assetId, HttpContext ctx, AssetService svc, CancellationToken ct) =>
             svc.DeleteAssetAsync(id, assetId, Caller(ctx), ct));
 
-        app.MapGet("/api/assets/{assetId}", (string assetId, HttpContext ctx, DesignerService svc, CancellationToken ct) =>
-            svc.GetAssetAsync(assetId, ctx.Response, ct)).RequireAuthorization();
+        app.MapGet("/api/assets/{assetId}", (string assetId, HttpContext ctx, AssetService svc, CancellationToken ct) =>
+            svc.GetAssetAsync(assetId, Caller(ctx), ctx.Response, ct)).RequireAuthorization();
     }
 
-    private static DesignerCaller Caller(HttpContext ctx) =>
-        new(ctx.User.FindFirst(ClaimTypes.NameIdentifier)?.Value!, ctx.User.IsInRole("Admin"));
+    private static DesignerCaller Caller(HttpContext ctx) => DesignerCaller.From(ctx.User);
 
     /// <summary>Reads a JSON body with a hard size cap (413 when exceeded, 400 when malformed).</summary>
     private static async Task<(T? Body, IResult? Error)> ReadBodyAsync<T>(HttpRequest request, int cap, T? whenEmpty, CancellationToken ct)

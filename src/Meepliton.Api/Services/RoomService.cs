@@ -49,4 +49,10 @@ public class RoomService(PlatformDbContext db)
         int? max = meta.TryGetProperty("maxPlayers", out var mx) && mx.ValueKind == JsonValueKind.Number && mx.TryGetInt32(out var b) ? b : null;
         return (name, min, max);
     }
+
+    /// <summary>Reads <c>definitionId</c> from a custom room's options, if present.</summary>
+    public static string? ReadDefinitionId(JsonDocument? options) =>
+        options?.RootElement is { ValueKind: JsonValueKind.Object } root &&
+        root.TryGetProperty("definitionId", out var d) && d.ValueKind == JsonValueKind.String
+            ? d.GetString() : null;
 }

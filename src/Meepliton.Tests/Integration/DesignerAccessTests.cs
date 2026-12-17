@@ -1,0 +1,248 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Reflection;
+using System.Text.Json;
+using System.Collections.Concurrent;
+using FluentAssertions;
+using Meepliton.Api.Data;
+using Meepliton.Api.Identity;
+using Meepliton.Api.Models;
+using Meepliton.Api.Services;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace Meepliton.Tests.Integration;
+
+/// <summary>Art follows game visibility, per-account quotas, and the room/profile/leaderboard leak fixes.</summary>
+public class DesignerAccessTests(AuthApiFactory factory) : IClassFixture<AuthApiFactory>
+{
+    private sealed record Person(HttpClient Client, string Id, string Email);
+
+    private async Task<Person> UserAsync(string name, bool admin = false)
+    {
+        var email = $"{name}-{Guid.NewGuid():N}@test.com";
+        using var scope = factory.Services.CreateScope();
+        var user = await AuthTestHelpers.CreateUserAsync(scope, email, name);
+        if (admin)
+        {
+            var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
+            if (!await roles.RoleExistsAsync("Admin")) await roles.CreateAsync(new IdentityRole("Admin"));
+            (await scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>().AddToRoleAsync(user, "Admin"))
+                .Succeeded.Should().BeTrue();
+        }
+        var client = factory.CreateClient();
+        AuthTestHelpers.SetBearer(client, AuthTestHelpers.MintToken(scope, user));
+        return new Person(client, user.Id, email);
+    }
+
+    private static async Task<JsonElement> Json(HttpResponseMessage res) => await res.Content.ReadFromJsonAsync<JsonElement>();
+
+    private static async Task<string> CreateAsync(Person p, string? name = null, string? templateId = null)
+    {
+        var res = await p.Client.PostAsJsonAsync("/api/designer/definitions", new { name, templateId });
+        res.StatusCode.Should().Be(HttpStatusCode.Created, await res.Content.ReadAsStringAsync());
+        return (await Json(res)).GetProperty("id").GetString()!;
+    }
+
+    private static async Task<string> UploadAsync(Person p, string defId)
+    {
+        var data = new byte[64];
+        new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }.CopyTo(data, 0);
+        var form = new MultipartFormDataContent
+        {
+            { new StringContent("art"), "name" },
+            { new ByteArrayContent(data) { Headers = { ContentType = new MediaTypeHeaderValue("image/png") } }, "file", "x.png" },
+        };
+        var res = await p.Client.PostAsync($"/api/designer/definitions/{defId}/assets", form);
+        res.StatusCode.Should().Be(HttpStatusCode.Created);
+        return (await Json(res)).GetProperty("id").GetString()!;
+    }
+
+    private static Task<HttpResponseMessage> Share(Person owner, string id, string visibility) =>
+        owner.Client.PutAsJsonAsync($"/api/designer/definitions/{id}/sharing", new { visibility, allowCopy = false });
+
+    private static Task<HttpResponseMessage> AddMember(Person owner, string id, Person m, string role) =>
+        owner.Client.PostAsJsonAsync($"/api/designer/definitions/{id}/members", new { email = m.Email, role });
+
+    // ---------------------------------------------------------------- art follows visibility
+
+    [Fact]
+    public async Task Art_IsServedToOwnerMemberAndPublic_NotToStrangers()
+    {
+        var owner = await UserAsync("owner");
+        var tester = await UserAsync("tester");
+        var stranger = await UserAsync("stranger");
+        var admin = await UserAsync("admin", admin: true);
+        var id = await CreateAsync(owner);
+        var art = await UploadAsync(owner, id);
+        (await AddMember(owner, id, tester, "tester")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await owner.Client.GetAsync($"/api/assets/{art}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await tester.Client.GetAsync($"/api/assets/{art}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await admin.Client.GetAsync($"/api/assets/{art}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await stranger.Client.GetAsync($"/api/assets/{art}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        (await Share(owner, id, "public")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await stranger.Client.GetAsync($"/api/assets/{art}")).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Art_IsServedToPlayersSeatedInARoomOfThatGame_UntilTheGameIsDeleted()
+    {
+        var owner = await UserAsync("owner");
+        var guest = await UserAsync("guest");
+        var stranger = await UserAsync("stranger");
+        var id = await CreateAsync(owner);
+        var art = await UploadAsync(owner, id);
+
+        var play = await Json(await owner.Client.PostAsync($"/api/designer/definitions/{id}/play", null));
+        var code = play.GetProperty("joinCode").GetString();
+        (await guest.Client.GetAsync($"/api/assets/{art}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await guest.Client.PostAsJsonAsync("/api/rooms/join", new { code })).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await guest.Client.GetAsync($"/api/assets/{art}")).StatusCode.Should().Be(HttpStatusCode.OK, "seated in a room of the game");
+        (await stranger.Client.GetAsync($"/api/assets/{art}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Deleting the game deletes its art: the room keeps running, the image stops loading.
+        (await owner.Client.DeleteAsync($"/api/designer/definitions/{id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await guest.Client.GetAsync($"/api/assets/{art}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task CreatingACustomRoom_CannotClaimAGameTheCallerCannotPlay()
+    {
+        var owner = await UserAsync("owner");
+        var stranger = await UserAsync("stranger");
+        var id = await CreateAsync(owner);
+        var art = await UploadAsync(owner, id);
+
+        var claim = await stranger.Client.PostAsJsonAsync("/api/rooms",
+            new { gameId = "custom", options = new { definitionId = id, definition = new { meta = new { name = "x" } } } });
+        claim.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await stranger.Client.GetAsync($"/api/assets/{art}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        var mine = await owner.Client.PostAsJsonAsync("/api/rooms",
+            new { gameId = "custom", options = new { definitionId = id, definition = new { meta = new { name = "x" } } } });
+        mine.StatusCode.Should().Be(HttpStatusCode.Created);
+    }
+
+    // ---------------------------------------------------------------- quotas
+
+    [Fact]
+    public async Task OwnedDefinitionQuota_Is50_ForCreateAndCopy_AdminsExempt()
+    {
+        var owner = await UserAsync("hoarder");
+        var source = await CreateAsync(owner, "Source");
+        for (var i = 1; i < DefinitionService.MaxOwnedDefinitions; i++) await CreateAsync(owner, $"G{i}");
+
+        var over = await owner.Client.PostAsJsonAsync("/api/designer/definitions", new { name = "One too many" });
+        over.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await Json(over)).GetProperty("message").GetString().Should().Contain("50");
+        (await owner.Client.PostAsJsonAsync("/api/designer/definitions", new { templateId = source })).StatusCode
+            .Should().Be(HttpStatusCode.Conflict);
+        (await owner.Client.PostAsJsonAsync("/api/designer/definitions", new { templateId = "example-crazy-eights" })).StatusCode
+            .Should().Be(HttpStatusCode.Conflict, "copies count too");
+
+        // Deleting one makes room again.
+        (await owner.Client.DeleteAsync($"/api/designer/definitions/{source}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await CreateAsync(owner, "Fits now");
+
+        var admin = await UserAsync("admin", admin: true);
+        for (var i = 0; i <= DefinitionService.MaxOwnedDefinitions; i++) await CreateAsync(admin, $"A{i}");
+    }
+
+    [Fact]
+    public async Task MemberQuota_Is20PerDefinition()
+    {
+        var owner = await UserAsync("owner");
+        var id = await CreateAsync(owner);
+        for (var i = 0; i < SharingService.MaxMembersPerDefinition; i++)
+            (await AddMember(owner, id, await UserAsync($"m{i}"), "tester")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var extra = await AddMember(owner, id, await UserAsync("extra"), "tester");
+        extra.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await Json(extra)).GetProperty("message").GetString().Should().Contain("20");
+    }
+
+    [Fact]
+    public async Task Simulate_AllowsOneAtATimePerUser()
+    {
+        var u = await UserAsync("sim");
+        var other = await UserAsync("sim2");
+        var id = await CreateAsync(u);
+        var def = await Json(await u.Client.GetAsync($"/api/designer/definitions/{id}"));
+        var content = def.GetProperty("content");
+
+        var field = typeof(TryOutService).GetField("UsersSimulating", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var busy = (ConcurrentDictionary<string, byte>)field.GetValue(null)!;
+        busy[u.Id] = 0; // as if this user already had a simulation running
+        try
+        {
+            var refused = await u.Client.PostAsJsonAsync("/api/designer/simulate", new { content, players = 2, games = 2 });
+            refused.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+            (await Json(refused)).GetProperty("message").GetString().Should().Contain("already");
+            (await other.Client.PostAsJsonAsync("/api/designer/simulate", new { content, players = 2, games = 2 }))
+                .StatusCode.Should().Be(HttpStatusCode.OK, "the limit is per user");
+        }
+        finally { busy.TryRemove(u.Id, out _); }
+
+        (await u.Client.PostAsJsonAsync("/api/designer/simulate", new { content, players = 2, games = 2 }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        busy.ContainsKey(u.Id).Should().BeFalse("the slot is released afterwards");
+    }
+
+    // ---------------------------------------------------------------- room endpoints
+
+    [Fact]
+    public async Task RoomEndpoints_AreForSeatedPlayersOnly()
+    {
+        var owner = await UserAsync("owner");
+        var stranger = await UserAsync("stranger");
+        var id = await CreateAsync(owner);
+        var play = await Json(await owner.Client.PostAsync($"/api/designer/definitions/{id}/play", null));
+        var roomId = play.GetProperty("roomId").GetString();
+
+        (await owner.Client.GetAsync($"/api/rooms/{roomId}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await owner.Client.GetAsync($"/api/rooms/{roomId}/players")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await stranger.Client.GetAsync($"/api/rooms/{roomId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await stranger.Client.GetAsync($"/api/rooms/{roomId}/players")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    // ---------------------------------------------------------------- profile and leaderboard
+
+    private async Task SeedResultsAsync(params (string Player, string Key, string Name)[] rows)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        foreach (var (player, key, name) in rows)
+            db.GameResults.Add(new GameResultRecord { RoomId = Guid.NewGuid().ToString(), PlayerId = player, GameKey = key,
+                GameName = name, Outcome = "win", PlayerCount = 2 });
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task PrivateGameNames_DoNotLeakThroughProfileOrLeaderboard()
+    {
+        var owner = await UserAsync("owner");
+        var viewer = await UserAsync("viewer");
+        var privId = await CreateAsync(owner, "Secret Heist");
+        var pubId = await CreateAsync(owner, "Open Heist");
+        (await Share(owner, pubId, "public")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await SeedResultsAsync((owner.Id, $"custom:{privId}", "Secret Heist"), (owner.Id, $"custom:{pubId}", "Open Heist"));
+
+        var profile = await viewer.Client.GetStringAsync($"/api/players/{owner.Id}");
+        profile.Should().NotContain("Secret Heist").And.NotContain(privId).And.Contain("Open Heist").And.Contain("Private game");
+
+        var board = await viewer.Client.GetStringAsync("/api/leaderboard");
+        board.Should().NotContain("Secret Heist").And.NotContain(privId).And.Contain("Open Heist");
+        var direct = await Json(await viewer.Client.GetAsync($"/api/leaderboard?game=custom:{privId}"));
+        direct.GetProperty("entries").GetArrayLength().Should().Be(0);
+
+        // The owner, and anyone who may see the game, still see its name.
+        (await owner.Client.GetStringAsync($"/api/players/{owner.Id}")).Should().Contain("Secret Heist");
+        (await owner.Client.GetStringAsync("/api/leaderboard")).Should().Contain("Secret Heist");
+    }
+}

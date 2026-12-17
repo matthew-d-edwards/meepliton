@@ -687,15 +687,20 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
         (await other.Client.GetAsync($"/api/designer/definitions/{id}/assets")).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         var served = await other.Client.GetAsync($"/api/assets/{assetId}");
-        served.StatusCode.Should().Be(HttpStatusCode.OK, "any signed-in user may load an asset by its id");
+        served.StatusCode.Should().Be(HttpStatusCode.NotFound, "art follows the game's visibility: a stranger cannot load a private game's image");
+        await ShareAsync(owner, id);
+        served = await other.Client.GetAsync($"/api/assets/{assetId}");
+        served.StatusCode.Should().Be(HttpStatusCode.OK, "a public game's art is visible to any signed-in user");
         served.Content.Headers.ContentType!.MediaType.Should().Be("image/png");
         served.Headers.GetValues("X-Content-Type-Options").Should().Contain("nosniff");
         served.Headers.GetValues("Content-Security-Policy").Should().Contain("sandbox");
         var cache = served.Headers.CacheControl!;
-        cache.MaxAge.Should().Be(TimeSpan.FromDays(365));
-        cache.ToString().Should().Contain("immutable");
+        cache.MaxAge.Should().Be(TimeSpan.FromSeconds(300));
+        cache.Private.Should().BeTrue();
+        cache.ToString().Should().NotContain("immutable");
         (await served.Content.ReadAsByteArrayAsync()).Should().Equal(data);
         (await other.Client.GetAsync("/api/assets/nope")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await ShareAsync(owner, id, "private");
 
         (await other.Client.DeleteAsync($"/api/designer/definitions/{id}/assets/{assetId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await owner.Client.DeleteAsync($"/api/designer/definitions/{id}/assets/{assetId}")).StatusCode.Should().Be(HttpStatusCode.NoContent);

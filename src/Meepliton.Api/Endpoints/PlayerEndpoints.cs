@@ -1,5 +1,7 @@
 using Meepliton.Api.Data;
 using Meepliton.Api.Helpers;
+using Meepliton.Api.Models;
+using Meepliton.Api.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace Meepliton.Api.Endpoints;
@@ -10,7 +12,7 @@ public static class PlayerEndpoints
     {
         var group = app.MapGroup("/api").RequireAuthorization();
 
-        group.MapGet("/players/{id}", async (string id, PlatformDbContext db, CancellationToken ct) =>
+        group.MapGet("/players/{id}", async (string id, HttpContext ctx, PlatformDbContext db, DefinitionAccess access, CancellationToken ct) =>
         {
             var user = await db.Users.AsNoTracking()
                 .Where(u => u.Id == id)
@@ -18,8 +20,16 @@ public static class PlayerEndpoints
                 .FirstOrDefaultAsync(ct);
             if (user is null) return Results.NotFound();
 
-            var results = await db.GameResults.AsNoTracking()
+            var raw = await db.GameResults.AsNoTracking()
                 .Where(r => r.PlayerId == id).ToListAsync(ct);
+
+            // A private game's name must not leak through someone else's profile: custom games the caller
+            // cannot see are shown as one anonymous "Private game" entry.
+            var visible = await access.VisibleCustomKeysAsync(DesignerCaller.From(ctx.User), raw.Select(r => r.GameKey), ct);
+            var results = raw.Select(r => r.GameKey.StartsWith("custom:", StringComparison.Ordinal) && !visible.Contains(r.GameKey)
+                ? new GameResultRecord { Id = r.Id, RoomId = r.RoomId, GameKey = "custom", GameName = "Private game",
+                                         PlayerId = r.PlayerId, Outcome = r.Outcome, PlayerCount = r.PlayerCount, FinishedAt = r.FinishedAt }
+                : r).ToList();
 
             var totals = new
             {
@@ -66,10 +76,16 @@ public static class PlayerEndpoints
             });
         });
 
-        group.MapGet("/leaderboard", async (string? game, PlatformDbContext db, CancellationToken ct) =>
+        group.MapGet("/leaderboard", async (string? game, HttpContext ctx, PlatformDbContext db, DefinitionAccess access, CancellationToken ct) =>
         {
-            var games = (await db.GameResults.AsNoTracking()
-                    .Select(r => new { r.GameKey, r.GameName, r.FinishedAt }).ToListAsync(ct))
+            var allGames = await db.GameResults.AsNoTracking()
+                .Select(r => new { r.GameKey, r.GameName, r.FinishedAt }).ToListAsync(ct);
+
+            // Private custom games are left out of the list, and asking for one by key finds nothing.
+            var visible = await access.VisibleCustomKeysAsync(DesignerCaller.From(ctx.User), allGames.Select(r => r.GameKey), ct);
+            bool Hidden(string key) => key.StartsWith("custom:", StringComparison.Ordinal) && !visible.Contains(key);
+
+            var games = allGames.Where(r => !Hidden(r.GameKey))
                 .GroupBy(r => r.GameKey)
                 .Select(g => new { gameKey = g.Key, gameName = g.OrderByDescending(r => r.FinishedAt).First().GameName })
                 .OrderBy(g => g.gameName)
@@ -77,6 +93,8 @@ public static class PlayerEndpoints
 
             var query = db.GameResults.AsNoTracking().AsQueryable();
             if (!string.IsNullOrEmpty(game)) query = query.Where(r => r.GameKey == game);
+            // The all-games board counts every game, but a hidden key requested directly has no board.
+            if (!string.IsNullOrEmpty(game) && Hidden(game)) query = query.Where(r => false);
 
             var rows = (await query.Select(r => new { r.PlayerId, r.Outcome }).ToListAsync(ct))
                 .GroupBy(r => r.PlayerId)

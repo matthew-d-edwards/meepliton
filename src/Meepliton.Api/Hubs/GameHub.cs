@@ -8,12 +8,17 @@ using Microsoft.AspNetCore.SignalR;
 namespace Meepliton.Api.Hubs;
 
 [Authorize]
-public class GameHub(GameDispatcher dispatcher, PlatformDbContext db, ILogger<GameHub> logger) : Hub
+public class GameHub(GameDispatcher dispatcher, PlatformDbContext db, DefinitionAccess access, ILogger<GameHub> logger) : Hub
 {
     private static readonly ConcurrentDictionary<string, string> _connectionRooms = new();
 
+    /// <summary>A connection may only join, read and act in rooms the user is seated in.</summary>
+    private async Task<bool> IsSeatedAsync(string roomId) =>
+        Context.UserIdentifier is { } userId && await access.IsSeatedAsync(roomId, userId, Context.ConnectionAborted);
+
     public async Task JoinRoom(string roomId)
     {
+        if (!await IsSeatedAsync(roomId)) throw new HubException("Room not found.");
         await Groups.AddToGroupAsync(Context.ConnectionId, roomId);
         _connectionRooms[Context.ConnectionId] = roomId;
 
@@ -41,6 +46,7 @@ public class GameHub(GameDispatcher dispatcher, PlatformDbContext db, ILogger<Ga
     /// </summary>
     public async Task GetState(string roomId)
     {
+        if (!await IsSeatedAsync(roomId)) return;
         var playerId = Context.UserIdentifier!;
         var room = await db.Rooms.FindAsync(roomId);
         if (room?.GameState is not null)
@@ -61,6 +67,7 @@ public class GameHub(GameDispatcher dispatcher, PlatformDbContext db, ILogger<Ga
     {
         var playerId = Context.UserIdentifier
             ?? throw new HubException("Unauthenticated.");
+        if (!await IsSeatedAsync(roomId)) throw new HubException("Room not found.");
 
         var result = await dispatcher.DispatchAsync(roomId, playerId, action);
 
