@@ -136,6 +136,15 @@ internal static class TestKit
 
     public static string Current(JsonDocument state) => state.RootElement.GetProperty("current").GetString()!;
 
+    /// <summary>Whoever has something to do: the current player, or else (a question open for someone else) the first player who has.</summary>
+    public static string Actor(CompiledGame game, JsonDocument state)
+    {
+        var current = Current(state);
+        if (GameEngine.GetLegalActions(game, state.RootElement, current).Count > 0) return current;
+        return state.RootElement.GetProperty("players").EnumerateArray().Select(p => p.GetProperty("id").GetString()!)
+            .FirstOrDefault(id => GameEngine.GetLegalActions(game, state.RootElement, id).Count > 0) ?? current;
+    }
+
     public static string Phase(JsonDocument state) => state.RootElement.GetProperty("phase").GetString()!;
 
     public static string[] Zone(JsonDocument state, string key) =>

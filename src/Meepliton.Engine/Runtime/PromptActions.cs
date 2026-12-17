@@ -30,6 +30,13 @@ internal static class PromptActions
             var budget = new Budget(limits);
             var domain = ActionInputs.Domain(def.Input, RuleEvaluators.Create(model, state, budget, open.Player, allowRandom: false), state, budget, PromptHost.ArgScope(def, open.Args));
             var look = new CardAppearance(model, state, budget, open.Player);
+            if (def.Input.Kind == ParamKind.Pick)
+            {
+                // Choosing one piece is listed once per candidate, like an action with a pick parameter.
+                return domain.Candidates.Take(limits.MaxLegalActions).Select(c => new RunnableAction(
+                    EvaluationCycle.AnswerAction, LegalActions.Describe(c, model, state, look),
+                    new Dictionary<string, object?> { ["prompt"] = open.Id, [PromptDef.InputName] = c }, [])).ToList();
+            }
             var input = Describe(def.Input, domain, model, state, look, limits);
             return [new RunnableAction(EvaluationCycle.AnswerAction, open.Text, new Dictionary<string, object?> { ["prompt"] = open.Id }, [], [input])];
         }

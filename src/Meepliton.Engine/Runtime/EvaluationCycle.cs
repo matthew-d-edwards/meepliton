@@ -278,7 +278,8 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
             return;
         }
         StartPhaseClock();
-        if (model.PhaseById[state.Phase].Actions.Count == 0)
+        // A change of turn that is being held may leave the game in a phase with nothing to do; the held change moves it on.
+        if (state.Hold is null && model.PhaseById[state.Phase].Actions.Count == 0)
             throw new RuleException($"The game is stuck: phase '{state.Phase}' has no actions and did not move on.");
     }
 

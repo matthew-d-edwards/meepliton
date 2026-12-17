@@ -1286,6 +1286,7 @@
     },
     {
       "id": "dropOut",
+      "confirm": true,
       "label": "Drop out",
       "params": [],
       "require": [],
@@ -1293,6 +1294,7 @@
     },
     {
       "id": "scrapGen",
+      "confirm": true,
       "label": "Scrap",
       "params": [
         {

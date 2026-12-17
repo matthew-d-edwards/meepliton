@@ -5,7 +5,8 @@
     "description": "Place a disc so that it traps a straight line of your opponent's discs between the new disc and another of yours; every trapped disc flips to your colour. If you cannot trap anything you must pass. When neither player can move, whoever has more discs wins.",
     "minPlayers": 2,
     "maxPlayers": 2,
-    "teams": "none"
+    "teams": "none",
+    "undo": "turn"
   },
   "style": {
     "theme": {

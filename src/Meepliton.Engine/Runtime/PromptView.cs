@@ -76,7 +76,9 @@ internal static class PromptView
         WriteShow(w, model, state, open, def, look, hidden, budget);
 
         var answers = state.Prompts.Last(p => p.Player == open.Player) == open ? legal.Where(a => a.Type == EvaluationCycle.AnswerAction && (string?)a.Params["prompt"] == open.Id).ToList() : [];
-        if (def?.Input is not null)
+        // "param" names the answer parameter that carries the chosen id: "choice" for buttons, "picked" for pieces and values.
+        w.WriteString("param", def?.Input is null ? "choice" : PromptDef.InputName);
+        if (def?.Input is not null && def.Input.Kind != ParamKind.Pick)
         {
             if (answers.FirstOrDefault()?.Inputs is { } inputs) writeInputs(w, inputs);
         }
@@ -87,7 +89,7 @@ internal static class PromptView
             foreach (var a in answers)
             {
                 w.WriteStartObject();
-                var id = (string)a.Params["choice"]!;
+                var id = Values.Str(Values.Wire(a.Params.TryGetValue("choice", out var c) ? c : a.Params[PromptDef.InputName]));
                 w.WriteString("id", id);
                 w.WriteString("label", a.Label);
                 if (images.GetValueOrDefault(id) is { } image && Images.Resolve(model.AssetByName, image) is { } resolved) resolved.Write(w, "image");

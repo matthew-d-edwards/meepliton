@@ -5,7 +5,8 @@
     "description": "Run a bee-keeping homestead in a shared valley. Each round every player in turn picks one of five jobs (Scout, Smoker, Hawker, Carter, Joiner): the picker gets a perk and any coins waiting on the job, then everyone does that job in order — take a hive, harvest jars into a small pantry, sell jars for coins, deliver jars to the fair crates for ribbons, or buy a building whose power bends one rule in your favour. The last round starts when the ribbons run out, the workshop is empty, someone owns four buildings, or round 12 begins; most points (ribbons plus buildings and their bonuses) wins.",
     "minPlayers": 2,
     "maxPlayers": 4,
-    "teams": "none"
+    "teams": "none",
+    "undo": "turn"
   },
   "assets": [
     {
@@ -243,10 +244,10 @@
             "title": "Swarm Box",
             "cost": 4,
             "worth": 1,
-            "power": "when built: a free hive, the best on offer"
+            "power": "when built: you may take a free hive of your choice"
           },
           "abilities": {
-            "onBuild": "if (count(me.meadow) < plots() and not isEmpty(hiveYard)) {\n  var best = maxBy(hiveYard, h => priceOf(h.makes));\n  move(best, me.meadow);\n  log(\"The Swarm Box brings \" + me.name + \" \" + best.a + \" for free.\");\n} else {\n  log(\"The Swarm Box finds no room for a hive.\");\n}"
+            "onBuild": "prompt(me, \"useBox\", self);"
           }
         },
         {
@@ -831,6 +832,7 @@
     },
     {
       "id": "build",
+      "confirm": "\"Buy the \" + building.title + \" for \" + plural(costFor(me, building), \"coin\") + \"?\"",
       "label": "Buy a building",
       "params": [
         {
@@ -853,6 +855,38 @@
       "params": [],
       "require": [],
       "effect": "log(me.name + \" passes.\");\nstep();"
+    }
+  ],
+  "prompts": [
+    {
+      "id": "useBox",
+      "params": [
+        "building"
+      ],
+      "text": "\"Use the \" + building.title + \" now?\"",
+      "show": "building",
+      "choices": [
+        {
+          "id": "use",
+          "label": "Use it",
+          "do": "prompt(me, \"keepHive\");"
+        },
+        {
+          "id": "skip",
+          "label": "Not now",
+          "do": "log(me.name + \" leaves the \" + building.title + \" idle.\");"
+        }
+      ]
+    },
+    {
+      "id": "keepHive",
+      "text": "\"Keep one of these hives\"",
+      "pick": {
+        "from": "count(me.meadow) < plots() ? map(distinct(map(hiveYard, h => h.item)), i => first(filter(hiveYard, h => h.item == i))) : []",
+        "count": 1
+      },
+      "do": "move(picked, me.meadow);\nlog(\"The Swarm Box brings \" + me.name + \" \" + picked.a + \" for free.\");",
+      "onEmpty": "log(\"The Swarm Box finds no room for a hive.\");"
     }
   ],
   "table": {

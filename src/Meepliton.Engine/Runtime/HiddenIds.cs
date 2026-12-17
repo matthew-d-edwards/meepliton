@@ -106,6 +106,8 @@ internal sealed class HiddenIds
 
     public RunnableAction Mask(RunnableAction a, CardAppearance appearance) => a with
     {
+        // A pick answer is labelled by the piece itself, so the label is described like any other hidden piece.
+        Label = a.Type == EvaluationCycle.AnswerAction && a.Params.TryGetValue(PromptDef.InputName, out var picked) ? Describe(picked, appearance) : a.Label,
         Params = a.Params.ToDictionary(kv => kv.Key, kv => Mask(kv.Value)),
         ParamLabels = a.ParamLabels.ToDictionary(kv => kv.Key, kv => a.Params.TryGetValue(kv.Key, out var v) ? Describe(v, appearance) : kv.Value),
         Inputs = a.Inputs?.Select(i => i with

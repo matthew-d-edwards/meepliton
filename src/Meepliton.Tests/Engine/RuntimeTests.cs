@@ -24,7 +24,7 @@ public class RuntimeTests
             var trace = new List<string> { state.RootElement.GetRawText() };
             for (var step = 0; step < 60; step++)
             {
-                var actor = Current(state);
+                var actor = Actor(game, state);
                 var legal = GameEngine.GetLegalActions(game, state.RootElement, actor);
                 var pick = legal[step % legal.Count];
                 var result = GameEngine.Apply(game, state.RootElement, actor, Action(pick.Type, pick.Params));
@@ -250,7 +250,7 @@ public class RuntimeTests
         var me = Current(state);
         using var view = GameEngine.Project(game, state.RootElement, me);
         var root = view.RootElement;
-        Assert.Equal(new[] { "engine", "name", "phase", "phaseLabel", "prompt", "currentPlayerId", "activePlayerIds", "mode", "submittedPlayerIds", "status", "players", "globals", "zones", "boards", "style", "table", "legalActions", "mySubmission", "log", "result" },
+        Assert.Equal(new[] { "engine", "name", "phase", "phaseLabel", "prompt", "currentPlayerId", "activePlayerIds", "mode", "submittedPlayerIds", "status", "players", "globals", "zones", "boards", "style", "table", "legalActions", "prompts", "waitingOn", "mySubmission", "log", "result" },
             root.EnumerateObject().Select(p => p.Name).ToArray());
         Assert.Equal("bid1", root.GetProperty("phase").GetString());
         Assert.Equal(me, root.GetProperty("currentPlayerId").GetString());
@@ -276,14 +276,14 @@ public class RuntimeTests
         var state = NewGame(example, players, 77);
         for (var step = 0; step < 120 && !state.RootElement.GetProperty("result").ValueKind.Equals(JsonValueKind.Object); step++)
         {
-            var actor = Current(state);
+            var actor = Actor(game, state);
             var legal = GameEngine.GetLegalActions(game, state.RootElement, actor);
             Assert.NotEmpty(legal);
             foreach (var a in legal)
                 Assert.NotNull(GameEngine.Apply(game, state.RootElement, actor, Action(a.Type, a.Params)).NewState);
 
             // Every single-card action not listed must be rejected.
-            foreach (var type in new[] { "playCard", "dealerDiscard" })
+            foreach (var type in new[] { "playCard" })
             {
                 var listed = legal.Where(a => a.Type == type).Select(a => a.Params["card"].GetString()).ToHashSet();
                 for (var i = 1; i <= components; i++)

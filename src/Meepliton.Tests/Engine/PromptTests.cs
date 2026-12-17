@@ -224,11 +224,12 @@ public class PromptFlowTests
         var game = OfferGame();
         var state = Start(game);
         Do(game, ref state, "p1", "offerKeep");
-        var input = View(game, state, "p1").GetProperty("prompts")[0].GetProperty("inputs")[0];
-        Assert.Equal("pick", input.GetProperty("kind").GetString());
-        var candidates = input.GetProperty("candidates").EnumerateArray().ToList();
+        var prompt = View(game, state, "p1").GetProperty("prompts")[0];
+        Assert.Equal("picked", prompt.GetProperty("param").GetString());
+        var candidates = prompt.GetProperty("choices").EnumerateArray().ToList();
         Assert.Equal(3, candidates.Count);
-        var pick = candidates[1].GetProperty("value").GetString();
+        Assert.Equal(["$answer", "$answer", "$answer"], PromptTests.LegalTypes(game, state, "p1"));
+        var pick = candidates[1].GetProperty("id").GetString();
 
         var wrong = Do(game, ref state, "p1", "$answer", new { prompt = PromptTests.OpenPromptId(game, state, "p1"), picked = "c999" });
         Assert.False(wrong.Accepted);
@@ -236,6 +237,27 @@ public class PromptFlowTests
         Assert.Contains(pick, Zone(state, "hand|p1"));
         Assert.Empty(Zone(state, "offer|p1"));
         Assert.Equal(2, Zone(state, "table").Length);
+    }
+
+    [Fact]
+    public void A_prompt_that_asks_for_a_number_describes_it_as_an_input_and_checks_the_range()
+    {
+        var game = Game("""
+            "vars": [ { "id": "total", "initial": 0 } ],
+            "phases": [ { "id": "main", "actions": ["ask"] } ],
+            "actions": [ { "id": "ask", "effect": "prompt(me, \"howMany\", 5);" } ],
+            "prompts": [ { "id": "howMany", "params": ["top"], "text": "\"How many, up to \" + str(top) + \"?\"", "number": { "min": 1, "max": "top" },
+                           "do": "total += picked; current = next(me);" } ]
+            """, 1, 3);
+        var state = Start(game);
+        Do(game, ref state, "p1", "ask");
+        var view = View(game, state, "p1").GetProperty("prompts")[0];
+        Assert.Equal("How many, up to 5?", view.GetProperty("text").GetString());
+        var input = view.GetProperty("inputs")[0];
+        Assert.Equal(("number", 1, 5), (input.GetProperty("kind").GetString(), input.GetProperty("min").GetInt32(), input.GetProperty("max").GetInt32()));
+        Assert.False(Do(game, ref state, "p1", "$answer", new { prompt = view.GetProperty("id").GetString(), picked = 6 }).Accepted);
+        Assert.True(Do(game, ref state, "p1", "$answer", new { prompt = view.GetProperty("id").GetString(), picked = 4 }).Accepted);
+        Assert.Equal(4, GlobalVar(state, "total").GetInt32());
     }
 
     [Fact]
@@ -247,20 +269,19 @@ public class PromptFlowTests
         Do(game, ref state, "p1", "steal", new { victim = "p2" });
         var text = View(game, state, "p1").GetRawText();
         foreach (var id in secret) Assert.DoesNotContain($"\"{id}\"", text);
-        var input = View(game, state, "p1").GetProperty("prompts")[0].GetProperty("inputs")[0];
-        var candidates = input.GetProperty("candidates").EnumerateArray().ToList();
+        var candidates = View(game, state, "p1").GetProperty("prompts")[0].GetProperty("choices").EnumerateArray().ToList();
         Assert.Equal(2, candidates.Count);
         foreach (var c in candidates)
         {
-            Assert.StartsWith("~", c.GetProperty("value").GetString());
+            Assert.StartsWith("~", c.GetProperty("id").GetString());
             Assert.Equal("a hidden piece in Player 2's hand", c.GetProperty("label").GetString());
         }
         // Others (the victim) see that p2 is waited on but nothing about the question's picks.
-        Assert.DoesNotContain("candidates", View(game, state, "p2").GetRawText());
+        Assert.DoesNotContain("~", View(game, state, "p2").GetRawText());
 
         var id2 = PromptTests.OpenPromptId(game, state, "p1");
         Assert.False(Do(game, ref state, "p1", "$answer", new { prompt = id2, picked = secret[0] }).Accepted); // a raw id of a hidden piece is refused
-        Assert.True(Do(game, ref state, "p1", "$answer", new { prompt = id2, picked = candidates[0].GetProperty("value").GetString() }).Accepted);
+        Assert.True(Do(game, ref state, "p1", "$answer", new { prompt = id2, picked = candidates[0].GetProperty("id").GetString() }).Accepted);
         Assert.Equal(1, GlobalVar(state, "stolen").GetInt32());
         Assert.Equal(3, Zone(state, "hand|p1").Length);
     }
