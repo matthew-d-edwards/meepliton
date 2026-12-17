@@ -3,6 +3,7 @@ import type { GameDefinition } from '../../../engine/types'
 import * as C from './commands'
 import * as K from './comfort'
 import * as P from './promptModel'
+import * as I from './inputCmds'
 import { GAME, Thing, indexOfThing, nameOf, sectionOf, splitSpace } from './model'
 
 export type MenuGroup = 'add' | 'change' | 'organise' | 'remove'
@@ -211,6 +212,15 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
             E('many', 'Several pieces', 'add', { run: d => C.addAskToAction(d, id, 'pickMany') }),
             E('num', 'A number', 'add', { run: d => C.addAskToAction(d, id, 'number') }),
             E('word', 'A word', 'add', { run: d => C.addAskToAction(d, id, 'text') }),
+          ],
+        }),
+        E('howDo', 'How players do it...', 'add', {
+          description: 'Drag a piece, press a key, or double click.',
+          children: [
+            E('how-drag', 'Players can drag a piece', 'add', { disabled: I.noPickReason(def.actions.find(a => a.id === id)), run: d => I.addDragInput(d, id) }),
+            E('how-key', 'A key takes the action', 'add', { run: d => I.addKeyInput(d, id) }),
+            E('how-dbl', 'Double click a piece', 'add', { disabled: I.noPickReason(def.actions.find(a => a.id === id)), run: d => I.addGestureInput(d, id, 'doubleClick') }),
+            E('how-long', 'Long press a piece', 'add', { disabled: I.noPickReason(def.actions.find(a => a.id === id)), run: d => I.addGestureInput(d, id, 'longPress') }),
           ],
         }),
         E('askFirst', 'Ask a question first...', 'add', {

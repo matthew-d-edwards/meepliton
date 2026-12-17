@@ -29,6 +29,7 @@ import { ActionMenu } from './ActionMenu'
 import * as C from './commands'
 import * as K from './comfort'
 import * as P from './promptModel'
+import * as I from './inputCmds'
 import { CommandPalette, PaletteCommand } from './CommandPalette'
 import { WorkshopContext, WorkshopCtx } from './ctx'
 import type { ArtRequest } from './ctx'
@@ -750,6 +751,8 @@ export default function WorkshopPage() {
     { id: 'comfort', label: 'Turn comfort: taking moves back, ending a turn, are you sure?', run: () => { setOpenFold('comfort'); select(GAME, 'meta.undo') } },
     { id: 'comfort-undo', label: 'Let players take moves back (the whole turn)', run: () => commit('Players can take moves back', d => K.setUndo(d, 'turn')) },
     { id: 'comfort-end', label: 'Players press End turn to finish their turn', run: () => commit('Players press End turn', d => K.setEndModeAll(d, 'manual')) },
+    { id: 'how-key', label: 'Give the selected action a key', run: () => { if (selected.kind === 'action') commit('Add a key', d => I.addKeyInput(d, selected.id)); else announce('Select an action first.') } },
+    { id: 'how-drag', label: 'Let players drag a piece to do the selected action', run: () => { if (selected.kind === 'action') commit('Add a drag', d => I.addDragInput(d, selected.id)); else announce('Select an action first.') } },
     { id: 'arrange', label: 'Arrange the table', run: () => { setTryIt(false); setArranging(true) } },
     { id: 'recipe', label: 'Add a ready-made pattern (recipe)', run: () => setRecipes({ initial: null }) },
     { id: 'undo', label: 'Undo', hint: 'Ctrl+Z', run: undo },

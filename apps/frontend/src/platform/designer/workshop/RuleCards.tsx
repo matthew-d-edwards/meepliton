@@ -8,6 +8,7 @@ import { MAX_PARAMS, ParamEditor, paramsOf, withParams } from '../tabs/ParamEdit
 import { uniqueId } from '../fields'
 import { ActionComfort, StageComfort } from './ComfortCard'
 import { WatchValue } from './WatchValue'
+import { InputMapping } from './InputMapping'
 import { baseEnv } from './sentence/env'
 import { CondCard, ScriptCard } from './sentence/Cards'
 import { envForAction, envForRule } from './sentence/env'
@@ -95,6 +96,7 @@ export function ActionSentenceView({ def, index: i, update, readOnly }: { def: G
       ))}
       {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => upd({ ...a, require: [...reqs, { when: '', message: 'You cannot do that now.' }] })}>Add a condition for when it is allowed</button>}
       <ScriptCard path={`${p}.effect`} label="What happens" env={env} ro={readOnly} value={a.effect} onChange={v => upd({ ...a, effect: v ?? [] })} />
+      <InputMapping def={def} action={a} index={i} update={update} readOnly={readOnly} />
       <ActionComfort def={def} action={a} index={i} update={update} readOnly={readOnly} params={env.params.map(x => x.name)} />
       <Advanced><ActionFields def={def} index={i} update={update} /></Advanced>
     </>
