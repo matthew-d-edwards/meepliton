@@ -30,6 +30,7 @@ internal sealed partial class Binder
         CheckRules();
         CheckPieces();
         CheckCycles();
+        CheckCountsPerPlayerCount();
     }
 
     // ---- namespace ----
@@ -170,6 +171,9 @@ internal sealed partial class Binder
     {
         public required Slot Slot { get; init; }
         public required bool AllowRandom { get; init; }
+
+        /// <summary>True where only the names declared in the context may be used (no variables, zones, boards or functions).</summary>
+        public bool Isolated { get; init; }
         public string? Function { get; init; }
         public List<Dictionary<string, LocalKind>> Scopes { get; } = [new()];
 
@@ -485,6 +489,11 @@ internal sealed partial class Binder
     {
         var name = r.Name;
         if (ctx.TryGet(name, out _)) return;
+        if (ctx.Isolated)
+        {
+            _bag.Error(ctx.Slot, r, $"'{name}' cannot be used here: a count can only use playerCount and the built-in functions.");
+            return;
+        }
         if (_model.GlobalVarById.TryGetValue(name, out var variable))
         {
             if (variable.Compute is not null && ctx.Function is not null) _callGraph[ctx.Function].Add(name);
@@ -538,7 +547,12 @@ internal sealed partial class Binder
             return;
         }
 
-        if (_model.FunctionById.TryGetValue(c.Fn, out var fn))
+        if (_model.FunctionById.TryGetValue(c.Fn, out var fn) && ctx.Isolated)
+        {
+            _bag.Error(ctx.Slot, c, $"{c.Fn}() cannot be used here: a count can only use playerCount and the built-in functions.");
+            return;
+        }
+        if (_model.FunctionById.TryGetValue(c.Fn, out fn))
         {
             if (ctx.Function is not null) _callGraph[ctx.Function].Add(c.Fn);
             if (c.Args.Count != fn.Params.Count)

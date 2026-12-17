@@ -39,21 +39,23 @@ internal static class ComponentTable
 internal static class ComponentLayout
 {
     /// <summary>Instances of every shared set, ids <c>c1</c>, <c>c2</c>, ... in definition order.</summary>
-    public static List<ComponentDef> Shared(IReadOnlyList<ComponentSetDef> sets)
+    public static List<ComponentDef> Shared(IReadOnlyList<ComponentSetDef> sets, Func<ComponentSetDef, ItemDef?, int>? countOf = null)
     {
         var list = new List<ComponentDef>();
-        foreach (var set in sets.Where(s => !s.PerPlayer)) Expand(set, null, list, set.Zone);
+        foreach (var set in sets.Where(s => !s.PerPlayer)) Expand(set, null, list, set.Zone, countOf: countOf);
         return list;
     }
 
     /// <summary>Instances of the per-player sets: after all shared ones, player by player in seat order.</summary>
-    public static List<ComponentDef> PerPlayer(IReadOnlyList<ComponentSetDef> sets, IReadOnlyList<EnginePlayer> playersInSeatOrder, int firstNumber)
+    public static List<ComponentDef> PerPlayer(
+        IReadOnlyList<ComponentSetDef> sets, IReadOnlyList<EnginePlayer> playersInSeatOrder, int firstNumber,
+        Func<ComponentSetDef, ItemDef?, int>? countOf = null)
     {
         var list = new List<ComponentDef>();
         if (!sets.Any(s => s.PerPlayer)) return list;
         foreach (var p in playersInSeatOrder)
             foreach (var set in sets.Where(s => s.PerPlayer))
-                Expand(set, p.Id, list, GameState.ZoneKey(set.Zone, p.Id), firstNumber);
+                Expand(set, p.Id, list, GameState.ZoneKey(set.Zone, p.Id), firstNumber, countOf);
         return list;
     }
 
@@ -65,14 +67,16 @@ internal static class ComponentLayout
         new(id, type.Id, startZone, ComponentTable.Combinations(type, item)[0], type.State.ToDictionary(s => s.Key, s => s.Initial),
             item?.Id, item?.Kind ?? type.Kind);
 
-    private static void Expand(ComponentSetDef set, string? owner, List<ComponentDef> into, string startZone, int firstNumber = 1)
+    private static void Expand(
+        ComponentSetDef set, string? owner, List<ComponentDef> into, string startZone, int firstNumber = 1, Func<ComponentSetDef, ItemDef?, int>? countOf = null)
     {
         var state = new Dictionary<string, object?>();
         foreach (var (key, initial) in set.State) state[key] = initial;
-        if (set.ItemList.Count == 0) ExpandKind(set, null, set.Count, owner, into, startZone, firstNumber, state);
+        countOf ??= (s, i) => i?.Count ?? s.Count;
+        if (set.ItemList.Count == 0) ExpandKind(set, null, countOf(set, null), owner, into, startZone, firstNumber, state);
         else
             foreach (var item in set.ItemList)
-                ExpandKind(set, item, item.Count ?? set.Count, owner, into, startZone, firstNumber, state);
+                ExpandKind(set, item, countOf(set, item), owner, into, startZone, firstNumber, state);
     }
 
     private static void ExpandKind(
@@ -88,5 +92,26 @@ internal static class ComponentLayout
                 into.Add(new ComponentDef("c" + number, set.Id, startZone, combo, state, item?.Id, item?.Kind ?? set.Kind));
             }
         }
+    }
+}
+
+/// <summary>
+/// Works out how many pieces each set and item makes for a table of a given size: the written number, or its expression
+/// over <c>playerCount</c> (format reference, 15.2 and 16.2).
+/// </summary>
+internal sealed class CountResolver(GameModel model, int playerCount, EngineLimits limits)
+{
+    private readonly GameState _scratch = GameState.Scratch();
+
+    public int Of(ComponentSetDef set, ItemDef? item)
+    {
+        var expr = item?.CountExpr ?? (item?.Count is null ? set.CountExpr : null);
+        if (expr is null) return item?.Count ?? set.Count;
+        var scope = new Scope(null);
+        scope.Declare("playerCount", (long)playerCount);
+        var value = RuleEvaluators.Create(model, _scratch, new Budget(limits), null, allowRandom: false).Evaluate(expr.Node, scope);
+        if (value is not long n || n < 0 || n > limits.MaxComponents)
+            throw new RuleException($"A count must be a whole number from 0 to {limits.MaxComponents}, not {Values.Str(value)} (with {playerCount} players).");
+        return (int)n;
     }
 }

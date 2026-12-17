@@ -7,8 +7,44 @@ internal sealed partial class Binder
     {
         foreach (var set in _model.ComponentSets)
         {
+            CheckCount(set.CountExpr);
+            foreach (var item in set.ItemList) CheckCount(item.CountExpr);
             CheckBehaviour(set.AbilityList, set.RuleList, set.ModifierList);
             foreach (var item in set.ItemList) CheckBehaviour(item.Abilities, item.Rules, item.Modifiers);
+        }
+    }
+
+    private void CheckCount(CompiledExpr? count)
+    {
+        if (count is null) return;
+        var ctx = new RuleContext { Slot = count.Slot, AllowRandom = false, Isolated = true };
+        ctx.Scopes[0]["playerCount"] = LocalKind.Parameter;
+        CheckExpr(count.Node, ctx);
+    }
+
+    /// <summary>
+    /// A count that depends on <c>playerCount</c> is worked out for every number of players the game allows, so a count that
+    /// fails or gives too many pieces is found now and not when a table is created.
+    /// </summary>
+    private void CheckCountsPerPlayerCount()
+    {
+        if (!_model.HasCountExpressions || _bag.HasErrors) return;
+        for (var n = _model.Meta.MinPlayers; n <= _model.Meta.MaxPlayers; n++)
+        {
+            try
+            {
+                var resolver = new CountResolver(_model, n, EngineLimits.Default);
+                var players = Enumerable.Range(1, n).Select(i => new EnginePlayer("p" + i, "P" + i, i - 1)).ToList();
+                var shared = ComponentLayout.Shared(_model.ComponentSets, resolver.Of);
+                var owned = ComponentLayout.PerPlayer(_model.ComponentSets, players, shared.Count + 1, resolver.Of);
+                if (shared.Count + owned.Count > EngineLimits.Default.MaxComponents)
+                    _bag.Error("components", $"With {n} players the game has more than {EngineLimits.Default.MaxComponents} component instances.");
+            }
+            catch (RuleException e)
+            {
+                _bag.Error("components", e.Message);
+                return;
+            }
         }
     }
 

@@ -26,7 +26,7 @@ internal static partial class Normalizer
             }
             WriteKeyed(w, "props", c.Props);
             WriteKeyed(w, "state", c.State.Select(s => (s.Key, s.Initial)).ToList());
-            w.WriteNumber("count", c.Count);
+            WriteCount(w, c.Count, c.CountExpr, always: true);
             if (c.PerPlayer) w.WriteBoolean("perPlayer", true);
             WriteBehaviour(w, c.AbilityList, c.RuleList, c.ModifierList);
             if (c.ItemList.Count > 0)
@@ -36,7 +36,7 @@ internal static partial class Normalizer
                 {
                     w.WriteStartObject();
                     w.WriteString("id", item.Id);
-                    if (item.Count is { } count) w.WriteNumber("count", count);
+                    WriteCount(w, item.Count ?? 0, item.CountExpr, always: item.Count is not null);
                     WriteKeyed(w, "props", item.Props);
                     WriteBehaviour(w, item.Abilities, item.Rules, item.Modifiers);
                     w.WriteEndObject();
@@ -46,6 +46,16 @@ internal static partial class Normalizer
             w.WriteEndObject();
         }
         w.WriteEndArray();
+    }
+
+    private static void WriteCount(Utf8JsonWriter w, int count, CompiledExpr? expr, bool always)
+    {
+        if (expr is not null)
+        {
+            w.WritePropertyName("count");
+            AstWriter.WriteExpr(w, expr.Node);
+        }
+        else if (always) w.WriteNumber("count", count);
     }
 
     private static void WriteKeyed(Utf8JsonWriter w, string name, IReadOnlyList<(string Key, object? Value)> values)

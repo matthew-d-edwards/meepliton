@@ -30,6 +30,9 @@ internal sealed record ComponentSetDef(
 
     /// <summary>What a plain piece of this type can do (null when the type declares nothing). Set by the loader.</summary>
     public PieceKind? Kind { get; init; }
+
+    /// <summary>When the count is written as an expression over <c>playerCount</c>: it replaces <see cref="Count"/> when a table is created.</summary>
+    public CompiledExpr? CountExpr { get; init; }
 }
 
 /// <summary>One component instance (<c>c1</c>, <c>c2</c>, ...). A pure function of the definition and the players.</summary>
@@ -195,6 +198,9 @@ internal sealed class GameModel
 
     /// <summary>Every rule written on a piece type or item (not the definition's own <see cref="Rules"/>), in definition order.</summary>
     public IReadOnlyList<RuleDef> PieceRules { get; init; } = [];
+
+    /// <summary>True when some set or item has a count that depends on the number of players, so pieces are made per table.</summary>
+    public bool HasCountExpressions { get; init; }
 
     /// <summary>True when any piece type or item has rules or modifiers, so the order pieces entered their places matters.</summary>
     public bool HasLivePieces { get; init; }

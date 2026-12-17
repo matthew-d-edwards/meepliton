@@ -22,6 +22,9 @@ internal sealed record ItemDef(
 {
     /// <summary>What a piece of this item can do: the set's behaviour with the item's laid over it. Set by the loader.</summary>
     public PieceKind? Kind { get; init; }
+
+    /// <summary>When the count is written as an expression over <c>playerCount</c>.</summary>
+    public CompiledExpr? CountExpr { get; init; }
 }
 
 /// <summary>

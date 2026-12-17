@@ -21,10 +21,28 @@ internal static class StateJson
 
         var list = model.Components;
         var byId = model.ComponentById;
-        var owned = ComponentLayout.PerPlayer(model.ComponentSets, playersInSeatOrder, model.Components.Count + 1);
+        Func<ComponentSetDef, ItemDef?, int>? countOf = null;
+        List<ComponentDef> owned;
+        if (model.HasCountExpressions)
+        {
+            // How many pieces there are depends on the number of players: decide it now, for this table.
+            var resolver = new CountResolver(model, playersInSeatOrder.Count, EngineLimits.Default);
+            countOf = resolver.Of;
+            try
+            {
+                list = ComponentLayout.Shared(model.ComponentSets, countOf);
+                byId = list.ToDictionary(c => c.Id);
+                owned = ComponentLayout.PerPlayer(model.ComponentSets, playersInSeatOrder, list.Count + 1, countOf);
+            }
+            catch (RuleException e)
+            {
+                throw new ArgumentException(e.Message);
+            }
+        }
+        else owned = ComponentLayout.PerPlayer(model.ComponentSets, playersInSeatOrder, list.Count + 1);
         if (owned.Count > 0)
         {
-            list = [.. model.Components, .. owned];
+            list = [.. list, .. owned];
             byId = list.ToDictionary(c => c.Id);
         }
 

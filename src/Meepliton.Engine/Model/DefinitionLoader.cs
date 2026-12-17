@@ -106,6 +106,7 @@ internal sealed partial class DefinitionLoader
             FunctionById = ToLookup(functions, f => f.Id, "functions"),
             ProcedureById = ToLookup(procedures, f => f.Id, "procedures"),
             PieceRules = sets.SelectMany(s => s.RuleList.Concat(s.ItemList.SelectMany(i => i.Rules))).ToList(),
+            HasCountExpressions = sets.Any(s => s.CountExpr is not null || s.ItemList.Any(i => i.CountExpr is not null)),
             HasLivePieces = sets.Any(s => s.Kind is { } k && (k.Rules.Count > 0 || k.Modifiers.Count > 0)
                                           || s.ItemList.Any(i => i.Kind is { } ik && (ik.Rules.Count > 0 || ik.Modifiers.Count > 0))),
             StandingRules = rules.Where(r => r.IsStanding).ToList(),

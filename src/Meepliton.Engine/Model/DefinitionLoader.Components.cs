@@ -22,8 +22,7 @@ internal sealed partial class DefinitionLoader
             WarnUnknown(el, path, "id", "zone", "product", "props", "count", "perPlayer", "state", "abilities", "rules", "modifiers", "items");
             var id = Id(el, path, seen, forExpressions: false);
             var zone = ReqString(el, "zone", path);
-            var count = Int(el, "count", path, 1) ?? 1;
-            if (count < 0) _bag.Error(Join(path, "count"), "'count' cannot be negative (0 declares a piece type that only create() makes).");
+            var (count, countExpr) = LoadCount(el, path, 1, "(0 declares a piece type that only create() makes)");
 
             var product = LoadProduct(el, path);
             var props = LoadFixedProps(el, path, product);
@@ -40,7 +39,7 @@ internal sealed partial class DefinitionLoader
             var kind = PieceKind.Merge(null, abilities, rules, modifiers);
             var items = LoadItems(el, path, owner, kind, product, props, state);
             if (id is not null && zone is not null)
-                sets.Add(new ComponentSetDef(id, zone, product, props, count, perPlayer, state, abilities, rules, modifiers, items) { Kind = kind });
+                sets.Add(new ComponentSetDef(id, zone, product, props, count, perPlayer, state, abilities, rules, modifiers, items) { Kind = kind, CountExpr = countExpr });
         }
 
         long total = 0;
@@ -49,11 +48,22 @@ internal sealed partial class DefinitionLoader
             long perCopy = 1;
             foreach (var (_, values) in s.Product) perCopy = Math.Min(perCopy * Math.Max(values.Count, 1), _limits.MaxComponents + 1L);
             var copies = s.ItemList.Count == 0 ? s.Count : s.ItemList.Sum(i => (long)(i.Count ?? s.Count));
+            if (s.CountExpr is not null || s.ItemList.Any(i => i.CountExpr is not null)) copies = 1; // checked per player count by the binder
             total += Math.Min(perCopy * copies * (s.PerPlayer ? maxPlayers : 1), _limits.MaxComponents + 1L);
         }
         if (total > _limits.MaxComponents)
             _bag.Error("components", $"The game has more than {_limits.MaxComponents} component instances.");
         return sets;
+    }
+
+    /// <summary>A <c>count</c>: a whole number, or an expression over <c>playerCount</c> worked out when a table is created.</summary>
+    private (int Count, CompiledExpr? Expr) LoadCount(JsonElement el, string path, int fallback, string zeroNote)
+    {
+        if (!el.TryGetProperty("count", out var c) || c.ValueKind == JsonValueKind.Null) return (fallback, null);
+        if (c.ValueKind != JsonValueKind.Number) return (fallback, LoadExpr(c, Join(path, "count")));
+        var count = Int(el, "count", path, fallback) ?? fallback;
+        if (count < 0) _bag.Error(Join(path, "count"), $"'count' cannot be negative {zeroNote}".TrimEnd() + ".");
+        return (count, null);
     }
 
     private List<(string, IReadOnlyList<object?>)> LoadProduct(JsonElement el, string path)
@@ -138,12 +148,8 @@ internal sealed partial class DefinitionLoader
         {
             WarnUnknown(el, ipath, "id", "count", "props", "abilities", "rules", "modifiers");
             var id = Id(el, ipath, seen, forExpressions: false);
-            int? count = null;
-            if (el.TryGetProperty("count", out var c) && c.ValueKind != JsonValueKind.Null)
-            {
-                count = Int(el, "count", ipath, 0);
-                if (count < 0) _bag.Error(Join(ipath, "count"), "'count' cannot be negative.");
-            }
+            var hasCount = el.TryGetProperty("count", out var c) && c.ValueKind != JsonValueKind.Null;
+            var (itemCount, itemCountExpr) = hasCount ? LoadCount(el, ipath, 1, "") : (1, null);
             var props = new List<(string, object?)>();
             if (el.TryGetProperty("props", out var pr) && pr.ValueKind != JsonValueKind.Null)
             {
@@ -162,7 +168,8 @@ internal sealed partial class DefinitionLoader
             var rules = LoadPieceRules(el, ipath, owner + "." + named);
             var modifiers = LoadModifiers(el, ipath);
             if (id is not null)
-                items.Add(new ItemDef(id, count, props, abilities, rules, modifiers) { Kind = PieceKind.Merge(setKind, abilities, rules, modifiers) });
+                items.Add(new ItemDef(id, hasCount ? itemCount : null, props, abilities, rules, modifiers)
+                    { Kind = PieceKind.Merge(setKind, abilities, rules, modifiers), CountExpr = itemCountExpr });
         }
         if (items.Count > 0)
         {

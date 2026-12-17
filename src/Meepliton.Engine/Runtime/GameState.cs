@@ -95,6 +95,13 @@ internal sealed class GameState
 
     public bool IsOver => Winners is not null;
 
+    /// <summary>A state with nothing in it, for evaluating expressions that may not look at the game (counts of pieces).</summary>
+    public static GameState Scratch() => new()
+    {
+        Players = [], PlayerById = [], Zones = [], Components = new Dictionary<string, ComponentDef>(), ComponentList = [],
+        Location = [], Globals = [], PlayerVars = [],
+    };
+
     public static string ZoneKey(string zoneId, string? playerId) => playerId is null ? zoneId : zoneId + "|" + playerId;
 
     /// <summary>Key prefix of the place "on a piece" (<c>on@c17</c>).</summary>
