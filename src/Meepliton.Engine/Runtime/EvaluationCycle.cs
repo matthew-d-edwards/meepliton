@@ -62,11 +62,18 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
         {
             if (!supplied.TryGetValue(p.Name, out var value)) return $"Choose a value for '{p.Label}'.";
             var domain = ActionInputs.Domain(p, check, state, budget, scope);
-            if (!ActionInputs.TryBind(domain, value, state, out var bound, out var problem)) return problem;
+            if (!ActionInputs.TryBind(domain, value, state, StaleReason(action), out var bound, out var problem)) return problem;
             scope.Declare(p.Name, bound);
         }
         return new ActionGate(model, state, check).Refuse(action, scope)?.Message;
     }
+
+    /// <summary>
+    /// What to say when a picked value is no longer a candidate: the action's own <c>stale</c> message, or, when several
+    /// players may act (a race), that the thing is gone.
+    /// </summary>
+    private Func<string?> StaleReason(ActionDef action) =>
+        () => action.Stale ?? (ActivePlayers().Count > 1 ? "Too late — that is no longer available." : null);
 
     // ---- 2. Do ----
 

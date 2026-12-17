@@ -231,6 +231,7 @@ internal static class Normalizer
                 w.WriteEndArray();
                 w.WritePropertyName("effect");
                 AstWriter.WriteScript(w, a.Effect.Statements);
+                if (a.Stale is not null) w.WriteString("stale", a.Stale);
                 w.WriteEndObject();
             }
             w.WriteEndArray();

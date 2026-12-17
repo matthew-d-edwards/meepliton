@@ -77,10 +77,11 @@ internal static class ActionInputs
         || (candidate is ZoneRef or LinkRef && supplied is string key && Values.Wire(candidate) is string candidateKey && key == candidateKey);
 
     /// <summary>
-    /// Checks a submitted value and gives the value rules will see: the candidate itself for a pick, the candidates in
+    /// Checks a submitted value and gives the value rules will see (<paramref name="stale"/> gives the reason to show when a
+    /// picked value is no longer among the candidates, if there is a better one than "not a valid choice"): the candidate itself for a pick, the candidates in
     /// their own order for a pickMany (order does not matter), in the chosen order for an order, a number, or cleaned text.
     /// </summary>
-    public static bool TryBind(ParamDomain d, object? supplied, GameState state, out object? bound, out string message)
+    public static bool TryBind(ParamDomain d, object? supplied, GameState state, Func<string?> stale, out object? bound, out string message)
     {
         var label = d.Def.Label;
         bound = null;
@@ -89,7 +90,7 @@ internal static class ActionInputs
         {
             case ParamKind.Pick:
                 var at = d.Candidates.FindIndex(c => Matches(c, supplied));
-                if (at < 0) { message = $"That is not a valid choice for '{label}'."; return false; }
+                if (at < 0) { message = stale() ?? $"That is not a valid choice for '{label}'."; return false; }
                 bound = d.Candidates[at];
                 return true;
 

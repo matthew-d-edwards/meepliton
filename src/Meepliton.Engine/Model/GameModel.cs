@@ -35,7 +35,8 @@ internal sealed record StyleDef(
     IReadOnlyList<(string Key, string Value)> Theme, string? BackgroundImage, string? CardBackImage,
     IReadOnlyList<(string Board, BoardStyle Style)> Boards);
 
-internal sealed record ZoneDef(string Id, string Label, bool PerPlayer, string Visibility, string Layout);
+/// <param name="Live">True when pieces in this zone are in play: their rules and modifiers count (format reference, 15.2).</param>
+internal sealed record ZoneDef(string Id, string Label, bool PerPlayer, string Visibility, string Layout, bool Live = false);
 
 /// <param name="Compute">When set, the variable is derived: recalculated when read, never stored, never assigned.</param>
 /// <param name="Visibility">"public", "owner" (player variables only) or "hidden"; only affects what clients are shown.</param>
@@ -106,7 +107,8 @@ internal sealed record ActionParamDef(
 internal sealed record RequireDef(CompiledExpr When, string Message);
 
 internal sealed record ActionDef(
-    string Id, string Label, IReadOnlyList<ActionParamDef> Params, IReadOnlyList<RequireDef> Require, CompiledScript Effect);
+    string Id, string Label, IReadOnlyList<ActionParamDef> Params, IReadOnlyList<RequireDef> Require, CompiledScript Effect,
+    string? Stale = null);
 
 /// <summary>The look expressions: <c>card</c> ones have <c>card</c> bound, <c>link</c> ones have <c>link</c> bound.</summary>
 internal sealed record ViewDef(

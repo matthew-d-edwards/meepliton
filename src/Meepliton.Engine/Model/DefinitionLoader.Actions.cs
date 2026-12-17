@@ -13,7 +13,7 @@ internal sealed partial class DefinitionLoader
         var seen = new HashSet<string>();
         foreach (var (el, path) in Items(root, "actions"))
         {
-            WarnUnknown(el, path, "id", "label", "params", "require", "effect");
+            WarnUnknown(el, path, "id", "label", "params", "require", "effect", "stale");
             var id = Id(el, path, seen, forExpressions: false);
             var ps = LoadParams(el, path);
             var requires = LoadRequires(el, path);
@@ -23,7 +23,8 @@ internal sealed partial class DefinitionLoader
             else _bag.Error(Join(path, "effect"), "'effect' is required.");
 
             if (id is not null && effect is not null)
-                actions.Add(new ActionDef(id, OptString(el, "label", path, id), ps, requires, effect));
+                actions.Add(new ActionDef(id, OptString(el, "label", path, id), ps, requires, effect,
+                    el.TryGetProperty("stale", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null));
         }
         return actions;
     }
