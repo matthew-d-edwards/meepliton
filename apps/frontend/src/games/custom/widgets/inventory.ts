@@ -172,19 +172,19 @@ export function inventoryFromDefinition(def: GameDefinition): Inventory {
     aspect: b.aspect ?? (b.generate && b.generate.kind !== 'track' && b.generate.rows > 0 ? b.generate.cols / b.generate.rows : 1.5),
     display: mode(b.display),
   }))
-  const zones: InvZone[] = def.zones.filter(z => z.scope === 'shared' && mode(z.display) !== 'none')
+  const zones: InvZone[] = (def.zones ?? []).filter(z => z.scope === 'shared' && mode(z.display) !== 'none')
     .map(z => ({ id: z.id, label: z.label ?? z.id, layout: z.layout ?? 'pile', display: mode(z.display) }))
   const shown = (v: { show?: boolean; display?: string; visibility?: string }) => v.show !== false && v.display !== 'none' && v.visibility !== 'hidden'
   return {
     boards,
     zones,
-    playerZones: def.zones.filter(z => z.scope === 'player').map(z => z.id),
-    playerVars: def.vars.filter(v => v.scope === 'player' && shown(v)).map(v => v.id),
-    globals: def.vars.filter(v => v.scope === 'global' && shown(v)).map(v => v.id),
-    timers: def.phases.some(p => p.timeLimit !== undefined) || (def.rules ?? []).some(r => r.on === 'timer'),
+    playerZones: (def.zones ?? []).filter(z => z.scope === 'player').map(z => z.id),
+    playerVars: (def.vars ?? []).filter(v => v.scope === 'player' && shown(v)).map(v => v.id),
+    globals: (def.vars ?? []).filter(v => v.scope === 'global' && shown(v)).map(v => v.id),
+    timers: (def.phases ?? []).some(p => p.timeLimit !== undefined) || (def.rules ?? []).some(r => r.on === 'timer'),
     prompts: (def.prompts ?? []).length > 0,
-    undo: def.meta.undo !== undefined && def.meta.undo !== 'none',
-    endTurn: def.phases.some(p => p.endTurn !== undefined),
+    undo: def.meta?.undo !== undefined && def.meta?.undo !== 'none',
+    endTurn: (def.phases ?? []).some(p => p.endTurn !== undefined),
     maxPlayers: def.meta.maxPlayers,
     table: tableViewOf(def.table),
   }
