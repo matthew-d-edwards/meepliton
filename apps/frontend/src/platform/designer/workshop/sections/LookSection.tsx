@@ -35,7 +35,7 @@ export function LookSection({ section, def, update, openArt, readOnly, isExample
 
   const tiles: Tile[] = [
     { id: 'library', title: 'Art library', hint: assets.length === 0 ? 'Add the pictures your game can use.' : `${assets.length} ${assets.length === 1 ? 'picture' : 'pictures'}. Add, rename and replace them.`, req: { kind: 'library' },
-      preview: <Thumbs urls={assets.map(a => assetUrl(a.id))} empty="No pictures yet" /> },
+      preview: <Thumbs urls={assets.map(a => assetUrl(a.id))} empty="Empty" /> },
     { id: 'faces', title: 'Faces for pieces', hint: 'Plain, a picture with the name, or a full picture.', req: { kind: 'faces' },
       preview: <span className="dz-slw-thumb dz-slw-face" style={{ background: theme.cardFace ?? 'var(--surface-float)', color: theme.cardText ?? 'var(--text-bright)' }}>Aa</span> },
     { id: 'sheets', title: 'Picture sheets', hint: sheets.length ? 'Give each piece its own part of a sheet.' : 'Cut one picture into many pieces.', req: { kind: 'sheetUse' },

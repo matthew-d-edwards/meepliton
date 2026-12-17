@@ -1,5 +1,6 @@
 import type { GameDefinition } from '../../../engine/types'
 import { GAME } from './model'
+import { isBlankTemplate } from './recipes'
 import type { SectionProps } from './sections'
 
 export interface ChecklistItem {
@@ -22,12 +23,14 @@ function hasEnd(def: GameDefinition): boolean {
 /** What is left to do, computed from the definition, the problems and whether Try it was opened. No stored state. */
 export function checklistItems(p: Pick<SectionProps, 'def' | 'diagnostics' | 'errorCount' | 'tried' | 'sharing' | 'goSection' | 'select' | 'jumpToProblem'>): ChecklistItem[] {
   const { def } = p
+  /** The blank template carries a placeholder piece and action; they do not count as the person's own work. */
+  const blank = isBlankTemplate(def)
   const firstError = p.diagnostics.find(d => d.severity === 'error')
   const items: ChecklistItem[] = [
     { id: 'name', text: def.meta.name.trim() ? 'Name the game' : 'Give the game a name', done: def.meta.name.trim().length > 0, where: 'the name field', go: () => p.select(GAME, 'meta.name') },
-    { id: 'pieces', text: 'Add a board or pieces', done: def.components.length > 0 || (def.boards ?? []).length > 0, where: 'Board & pieces', go: () => p.goSection('board') },
-    { id: 'action', text: 'Add at least one action', done: def.actions.length > 0, where: 'Rules', go: () => p.goSection('rules') },
-    { id: 'end', text: 'Say how the game ends', done: hasEnd(def), where: 'Rules', go: () => p.goSection('rules') },
+    { id: 'pieces', text: 'Add a board or pieces', done: !blank && (def.components.length > 0 || (def.boards ?? []).length > 0), where: 'Board & pieces', go: () => p.goSection('board') },
+    { id: 'action', text: 'Add at least one action', done: !blank && def.actions.length > 0, where: 'Rules', go: () => p.goSection('rules') },
+    { id: 'end', text: 'Say how the game ends', done: !blank && hasEnd(def), where: 'Rules', go: () => p.goSection('rules') },
     {
       id: 'problems',
       text: p.errorCount === 0 ? 'No problems to fix' : p.errorCount === 1 ? 'Fix 1 problem' : `Fix ${p.errorCount} problems`,
