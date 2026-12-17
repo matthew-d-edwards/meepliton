@@ -2,6 +2,7 @@
 // A command takes a definition and returns the next one, where to land, and a sentence for the live region.
 import type { ActionDef, BoardDef, ComponentSet, GameDefinition, OptionDef, PhaseDef, RuleDef, Script, VarDef, ZoneDef } from '../../../engine/types'
 import { uniqueId } from '../fields'
+import { knownProps } from './sentence/env'
 import { GAME, Thing, indexOfThing, sectionOf, thingForPath } from './model'
 
 export interface CmdResult {
@@ -50,6 +51,15 @@ export const PASS_EFFECT = 'current = next(me);'
 
 // ── Adding things (palette, outline, drops) ──────────────────────────────────
 
+/** Make the cards look like cards: rank and suit on the face, red or dark. Only when the table still has the blank game's plain look. */
+export function withCardLook(def: GameDefinition): GameDefinition {
+  const props = knownProps(def)
+  if (!props.has('suit') || !props.has('rank')) return def
+  const cur = def.view?.card?.label
+  if (cur !== undefined && cur !== '"card"' && cur !== '') return def
+  return { ...def, view: { ...(def.view ?? {}), card: { ...(def.view?.card ?? {}), label: 'card.rank + (card.suit == "hearts" ? "\u2665" : card.suit == "diamonds" ? "\u2666" : card.suit == "clubs" ? "\u2663" : "\u2660")', color: 'card.suit == "hearts" or card.suit == "diamonds" ? "red" : "dark"' } } }
+}
+
 export interface PiecePreset { id: string; label: string; description: string }
 export const PIECE_PRESETS: PiecePreset[] = [
   { id: 'cards', label: 'Deck of 52 playing cards', description: 'Four suits, thirteen ranks.' },
@@ -77,7 +87,7 @@ export function addPiece(def: GameDefinition, preset: string, startPlace?: strin
     : { id, zone: zone ?? '', count: 1 }
   if (target?.scope === 'player') set.perPlayer = true
   const where = startPlace ? ` They start in ${target?.label || startPlace}.` : ''
-  return { def: { ...d, components: [...d.components, set] }, select: { kind: 'piece', id }, focus: `components[${d.components.length}].id`, message: `Added ${preset === 'cards' ? 'a deck of 52 cards' : `piece ${id}`}.${where}` }
+  return { def: withCardLook({ ...d, components: [...d.components, set] }), select: { kind: 'piece', id }, focus: `components[${d.components.length}].id`, message: `Added ${preset === 'cards' ? 'a deck of 52 cards' : `piece ${id}`}.${where}` }
 }
 
 export interface PlacePreset { id: string; label: string; description: string }
@@ -203,6 +213,8 @@ export function moveAction(def: GameDefinition, actionId: string, fromStage: str
 function addRule(def: GameDefinition, rule: Omit<RuleDef, 'id'>, base: string, message: string, focus: 'if' | 'do' | 'deny'): CmdResult {
   const id = uniqueId(slug(base), ids(def.rules))
   const r: RuleDef = { id, ...rule }
+  // A check rule only refuses; the engine rejects one that also has steps.
+  if (rule.on === 'check') delete (r as { do?: unknown }).do
   return { def: { ...def, rules: [...(def.rules ?? []), r] }, select: { kind: 'rule', id }, focus: `rules[${(def.rules ?? []).length}].${focus}`, message }
 }
 
@@ -247,6 +259,80 @@ export function usePieceAsScore(def: GameDefinition, valueId: string): CmdResult
   const v = def.vars.find(x => x.id === valueId)
   if (!v || v.scope !== 'player') return null
   return { def: { ...def, result: { ...(def.result ?? {}), score: `player.${valueId}` } }, select: { kind: 'value', id: valueId }, message: `${valueId} is now each player's final score.` }
+}
+
+// ── More menu entries ────────────────────────────────────────────────────────
+
+/** "Hide it from other players": after one of these moves, only its owner (if it has one) can see it. */
+export function hidePiece(def: GameDefinition, pieceId: string): CmdResult {
+  return addRule(def, {
+    on: 'moved', if: `piece.kind == "${pieceId}" and to != null`,
+    do: 'hide(piece);\nif (owner(piece) != null) {\n  reveal(piece, [owner(piece)]);\n}',
+  }, `hide${cap(pieceId)}`, `Added a rule: ${pieceId} are hidden from other players once they move. Their owner can still see them.`, 'if')
+}
+
+/** "Limit how many fit": a check rule that refuses an action that would add to a full place. */
+export function limitPlace(def: GameDefinition, placeId: string, max = 5): CmdResult {
+  const label = def.zones.find(z => z.id === placeId)?.label || placeId
+  const word = new RegExp(`(^|[^A-Za-z0-9_])${placeId}([^A-Za-z0-9_]|$)`)
+  const filler = def.actions.find(a => typeof a.effect === 'string' && word.test(a.effect))
+  return addRule(def, { on: 'check', ...(filler ? { action: filler.id } : {}), if: `count(${placeId}) >= ${max}`, deny: `${label} is full.`, do: [] },
+    `${placeId}Limit`, `Added a limit: ${label} holds at most ${max}${filler ? `, checked when someone does ${filler.label || filler.id}` : ''}. Change the number if you like.`, 'if')
+}
+
+/** "Change it when...": a rule that adds one to a value after something happens. */
+export function changeValueWhen(def: GameDefinition, valueId: string, when: 'acted' | 'turn' | 'moved'): CmdResult | null {
+  const v = def.vars.find(x => x.id === valueId)
+  if (!v) return null
+  const who = when === 'acted' ? 'me' : when === 'turn' ? 'previous' : ''
+  const target = v.scope === 'player' ? `${who || 'me'}.${valueId}` : valueId
+  if (v.scope === 'player' && when === 'moved') return null
+  const text = `${target} = ${target} + 1;`
+  const label = when === 'acted' ? 'a player does an action' : when === 'turn' ? 'the turn passes' : 'a piece moves'
+  return addRule(def, { on: when, do: text }, `${valueId}Grows`, `Added a rule: when ${label}, ${valueId} goes up by 1. Change what happens or add a condition.`, 'do')
+}
+
+/** "Who goes first?": sets who the current player is when the game starts. */
+export function whoGoesFirst(def: GameDefinition, mode: 'first' | 'random'): CmdResult {
+  const line = mode === 'first' ? 'current = first(players);' : 'current = at(players, random(0, count(players) - 1));'
+  const other = mode === 'first' ? 'current = at(players, random(0, count(players) - 1));' : 'current = first(players);'
+  let setup: Script
+  if (Array.isArray(def.setup)) {
+    const a = mode === 'first' ? { op: 'assign' as const, target: { op: 'ref' as const, name: 'current' }, value: { op: 'call' as const, fn: 'first', args: [{ op: 'ref' as const, name: 'players' }] } }
+      : { op: 'assign' as const, target: { op: 'ref' as const, name: 'current' }, value: { op: 'call' as const, fn: 'at', args: [{ op: 'ref' as const, name: 'players' }, { op: 'call' as const, fn: 'random', args: [0, { op: 'binary' as const, operator: '-', left: { op: 'call' as const, fn: 'count', args: [{ op: 'ref' as const, name: 'players' }] }, right: 1 }] }] } }
+    setup = [...def.setup, a]
+  } else {
+    const t = (def.setup ?? '').replace(other, '').trim()
+    setup = t.includes(line) ? t : t ? `${t}\n${line}` : line
+  }
+  return { def: { ...def, setup }, select: GAME, message: mode === 'first' ? 'The first player goes first.' : 'A random player goes first.' }
+}
+
+/** "Turn into a routine": the steps move into a named routine and the rule or action runs it. Only when the steps use nothing a routine cannot see. */
+export function routineBlocker(def: GameDefinition, t: Thing): string | undefined {
+  const i = indexOfThing(def, t)
+  if (i < 0) return undefined
+  const names: string[] = t.kind === 'rule' ? ['piece', 'from', 'to', 'old', 'new', 'player', 'previous', 'action'] : (def.actions[i].params ?? []).map(p => p.name)
+  const body = t.kind === 'rule' ? (def.rules ?? [])[i].do : def.actions[i].effect
+  if (Array.isArray(body) ? body.length === 0 : !String(body ?? '').trim()) return 'It has no steps yet.'
+  const text = typeof body === 'string' ? body : JSON.stringify(body)
+  const used = names.filter(n => new RegExp(typeof body === 'string' ? `(^|[^A-Za-z0-9_."])${n}([^A-Za-z0-9_"]|$)` : `"name":"${n}"`).test(text))
+  if (used.length > 0) return `Its steps use ${used.join(', ')}, which a routine cannot see.`
+  return undefined
+}
+
+export function turnIntoRoutine(def: GameDefinition, t: Thing): CmdResult | null {
+  const i = indexOfThing(def, t)
+  if (i < 0 || routineBlocker(def, t)) return null
+  const base = `${slug(t.id)}Steps`
+  const id = uniqueId(base, ids(def.procedures))
+  const body = t.kind === 'rule' ? (def.rules ?? [])[i].do : def.actions[i].effect
+  const proc = { id, params: [] as string[], body }
+  const callText = `${id}();`
+  const next: GameDefinition = t.kind === 'rule'
+    ? { ...def, procedures: [...(def.procedures ?? []), proc], rules: (def.rules ?? []).map((r, j) => (j === i ? { ...r, do: callText } : r)) }
+    : { ...def, procedures: [...(def.procedures ?? []), proc], actions: def.actions.map((a, j) => (j === i ? { ...a, effect: callText } : a)) }
+  return { def: next, select: { kind: 'routine', id }, message: `Moved the steps of ${t.id} into a routine called ${id}. ${t.id} now runs it.` }
 }
 
 // ── Pieces ───────────────────────────────────────────────────────────────────

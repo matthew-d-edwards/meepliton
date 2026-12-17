@@ -4,7 +4,7 @@ import * as C from './commands'
 import { GAME, Thing, indexOfThing, nameOf, sectionOf, splitSpace } from './model'
 
 export type MenuGroup = 'add' | 'change' | 'organise' | 'remove'
-export type UiVerb = 'rename' | 'picture' | 'moveTo' | 'uses'
+export type UiVerb = 'rename' | 'picture' | 'moveTo' | 'uses' | 'recipes' | 'delete'
 
 export interface MenuEntry {
   id: string
@@ -35,7 +35,7 @@ function organise(_def: GameDefinition, t: Thing, withPicture: boolean): MenuEnt
     out.push(E('moveTo', 'Move to...', 'organise', { ui: 'moveTo', description: 'Choose a position in the list.' }))
   }
   out.push(E('uses', 'Where is this used?', 'organise', { ui: 'uses' }))
-  out.push(E('delete', 'Delete', 'remove', { run: d => C.deleteThing(d, t), shortcut: 'Del' }))
+  out.push(E('delete', 'Delete', 'remove', { ui: 'delete', shortcut: 'Del' }))
   return out
 }
 
@@ -55,6 +55,7 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
         E('leaves', 'When this leaves a place...', 'add', { run: d => C.whenPieceMoves(d, id, 'leaves') }),
         E('power', 'Give it a power', 'add', { run: d => C.givePower(d, id), description: 'A named ability you can run from your rules.' }),
         E('trait', 'Give it numbers or traits', 'add', { run: d => C.addTrait(d, id) }),
+        E('hideit', 'Hide it from other players', 'add', { run: d => C.hidePiece(d, id), description: 'Only its owner can see it once it moves.' }),
         E('startsHere', 'Put some on the table...', 'add', { disabled: needPlace, children: placeChoices(def, 'shared', p => d => C.startHere(d, id, p)) }),
         E('deal', 'Give some to each player...', 'add', {
           disabled: def.zones.some(z => z.scope === 'player') ? undefined : 'Needs a place that belongs to each player, such as a hand.',
@@ -78,6 +79,7 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
           children: def.components.map(c => E(`with-${c.id}`, c.id, 'add', { run: d => C.startHere(d, c.id, id) })),
         }),
         E('shuffle', 'Shuffle it when the game starts', 'add', { run: d => C.shuffleAtStart(d, id) }),
+        E('limit', 'Limit how many fit', 'add', { run: d => C.limitPlace(d, id), description: 'A check that refuses a move into a full place.' }),
         ...organise(def, t, true),
       ]
     }
@@ -105,6 +107,13 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
         E('changes', 'When this changes...', 'add', { run: d => C.whenValueChanges(d, id, false) }),
         E('firstTo', 'First to reach a number wins', 'add', { disabled: perPlayer ? undefined : 'Only works for a value each player has.', run: d => C.firstToReach(d, id) }),
         E('highest', 'Use it as the final score', 'add', { disabled: perPlayer ? undefined : 'Only works for a value each player has.', run: d => C.usePieceAsScore(d, id), description: 'Used for rankings when the game ends.' }),
+        E('changeWhen', 'Change it when...', 'add', {
+          children: [
+            E('cw-acted', 'A player does an action (adds 1)', 'add', { run: d => C.changeValueWhen(d, id, 'acted') }),
+            E('cw-turn', 'The turn passes (adds 1)', 'add', { run: d => C.changeValueWhen(d, id, 'turn') }),
+            E('cw-moved', 'A piece moves (adds 1)', 'add', { disabled: perPlayer ? 'Only works for a value the whole game shares.' : undefined, run: d => C.changeValueWhen(d, id, 'moved') }),
+          ],
+        }),
         E('start', 'Start at...', 'change', { run: d => C.setValue(d, id, {}, `Choose where ${id} starts.`) }),
         E('private', perPlayer ? 'Make it private to each player' : 'Hide it from everyone', 'change', { run: d => C.setValue(d, id, { visibility: perPlayer ? 'owner' : 'hidden' }, `${id} is now hidden from other players.`) }),
         E('public', 'Make it public', 'change', { run: d => C.setValue(d, id, {}, `${id} is public.`, ['visibility']) }),
@@ -149,6 +158,7 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
     }
     case 'action': {
       return [
+        E('routine', 'Turn its steps into a routine', 'add', { disabled: C.routineBlocker(def, t), run: d => C.turnIntoRoutine(d, t), description: 'Moves the steps into a named routine this action runs.' }),
         E('allow', 'Allow in stage...', 'add', {
           disabled: def.phases.length === 0 ? 'Needs a stage first.' : undefined,
           children: def.phases.map(p => {
@@ -171,16 +181,24 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
       ]
     }
     case 'rule': return [
+      E('routine', 'Turn its steps into a routine', 'add', { disabled: C.routineBlocker(def, t), run: d => C.turnIntoRoutine(d, t), description: 'Moves the steps into a named routine this rule runs.' }),
       E('only', 'Only include this when an option is on...', 'add', { run: d => { const i = indexOfThing(d, t); return i < 0 ? null : { def: d, select: t, focus: `rules[${i}].when`, message: 'Choose which option switches this rule on.' } } }),
       ...organise(def, t, false),
     ]
     case 'game': return [
+      E('recipes', 'Add a ready-made pattern...', 'add', { ui: 'recipes', description: 'Deal cards, take turns, draw, play, score, bid, roll a die.' }),
       E('end', 'How does it end?', 'add', {
         children: [
           ...def.vars.filter(v => v.scope === 'player').map(v => E(`first-${v.id}`, `First to reach a ${v.label || v.id} wins`, 'add', { run: d => C.firstToReach(d, v.id) })),
           ...def.zones.filter(z => z.scope === 'shared').map(z => E(`empty-${z.id}`, `When ${z.label || z.id} runs out`, 'add', { run: d => C.gameEndsWhenEmpty(d, z.id) })),
           ...def.zones.filter(z => z.scope === 'player').map(z => E(`hand-${z.id}`, `When someone empties their ${z.label || z.id}`, 'add', { run: d => C.gameEndsWhenHandEmpty(d, z.id) })),
           E('else', 'Something else (a rule that is checked all the time)', 'add', { run: d => C.asSoonAs(d) }),
+        ],
+      }),
+      E('first', 'Who goes first?', 'change', {
+        children: [
+          E('first-seat', 'The first player (seat 1)', 'change', { run: d => C.whoGoesFirst(d, 'first') }),
+          E('first-random', 'A random player', 'change', { run: d => C.whoGoesFirst(d, 'random') }),
         ],
       }),
       E('players', 'How many players?', 'change', { run: d => ({ def: d, select: GAME, focus: 'meta.minPlayers', message: 'Set the fewest and most players.' }) }),

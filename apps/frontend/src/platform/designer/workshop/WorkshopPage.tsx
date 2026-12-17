@@ -20,7 +20,9 @@ import { OptionsTab } from '../tabs/OptionsTab'
 import { SharingTab } from '../tabs/SharingTab'
 import { TestTab } from '../tabs/TestTab'
 import { suggestName } from '../tabs/ArtManager'
-import { ExprSlot, ScriptSlot } from '../slots/RuleSlot'
+import { ExprSlot } from '../slots/RuleSlot'
+import { ScriptCard } from './sentence/Cards'
+import { baseEnv } from './sentence/env'
 import { ASSET_LIMITS } from '../api'
 import '../designer.css'
 import './workshop.css'
@@ -33,11 +35,16 @@ import { collision, makeKeyboardGetter } from './dndKit'
 import { FlowStrip } from './FlowStrip'
 import { Fold, Inspector } from './Inspector'
 import { AddPalette, Outline } from './LeftRail'
+import { RecipeDialog } from './RecipeDialog'
+import { STARTERS, applyStarter, isBlankTemplate } from './recipes'
 import { MenuEntry, buildMenu } from './menus'
-import { GAME, Thing, indexOfThing, itemsOfKind, nameOf, pathOfThing, problemsByThing, thingForPath, thingKey, usesOf } from './model'
+import { GAME, Thing, indexOfThing, itemsOfKind, nameOf, pathOfThing, problemsByThing, sectionOf, thingForPath, thingKey, usesOf } from './model'
 import { TableCanvas } from './TableCanvas'
 import { useHistory } from './useHistory'
 import { usePreview } from './usePreview'
+import { TryTable } from './TryTable'
+import { findRename, isIdentifier, renameRefs } from './rename'
+import { useTry } from './useTry'
 
 interface MenuState { thing: Thing; at: { x: number; y: number }; opener: HTMLElement | null }
 interface Toast { id: number; text: string }
@@ -56,6 +63,8 @@ function downloadJson(name: string, value: unknown): void {
   a.click()
   URL.revokeObjectURL(url)
 }
+
+const sectionRoot = (k: Thing['kind']): keyof GameDefinition => (sectionOf(k)?.root ?? 'components')
 
 export default function WorkshopPage() {
   const { id = '' } = useParams()
@@ -78,6 +87,7 @@ export default function WorkshopPage() {
   const [historyOpen, setHistoryOpen] = useState(false)
   const [moveTo, setMoveTo] = useState<Thing | null>(null)
   const [usesFor, setUsesFor] = useState<Thing | null>(null)
+  const [recipes, setRecipes] = useState<{ initial: string | null } | null>(null)
   const [announcement, setAnnouncement] = useState('')
   const [toast, setToast] = useState<Toast | null>(null)
   const [seat, setSeat] = useState(0)
@@ -162,13 +172,42 @@ export default function WorkshopPage() {
     return true
   }, [readOnly, applyDef, wide, requestFocus, announce, showToast])
 
+  // A rename follows through every rule that names the thing. While someone types a new name the in-between names
+  // (empty, or not a valid name yet) change nothing; `applied` is the name the rules currently use.
+  const renameTrack = useRef<{ key: string; applied: string } | null>(null)
   const update = useCallback((fn: (d: GameDefinition) => GameDefinition): void => {
     const cur = defRef.current
     if (!cur) return
-    const next = fn(cur)
+    let next = fn(cur)
     if (next === cur) return
+    const rn = findRename(cur, next)
+    if (rn) {
+      const key = `${rn.kind}:${rn.index}`
+      if (renameTrack.current?.key !== key || isIdentifier(rn.from)) renameTrack.current = { key, applied: rn.from }
+      const tr = renameTrack.current
+      const clash = ((next[sectionRoot(rn.kind)] as unknown as { id: string }[]) ?? []).some((x, j) => j !== rn.index && x.id === rn.to)
+      if (isIdentifier(rn.to) && isIdentifier(tr.applied) && !clash) {
+        const res = renameRefs(next, rn.kind, tr.applied, rn.to)
+        if (res.count > 0) { next = res.def; showToast(`Renamed ${tr.applied} to ${rn.to} in ${res.count} place${res.count === 1 ? '' : 's'} in your rules.`) }
+        tr.applied = rn.to
+      }
+    } else renameTrack.current = null
     applyDef(next, `Edited ${nameOf(next, selected)}`, `edit:${thingKey(selected)}`)
-  }, [applyDef, selected])
+  }, [applyDef, selected, showToast])
+
+  // Deleting something that rules still mention asks first.
+  // First run: a brand-new blank game asks how to start.
+  const [starterGone, setStarterGone] = useState<boolean>(() => { try { return localStorage.getItem(`meepliton.workshop.starter.${id}`) === '1' } catch { return false } })
+  const dismissStarter = useCallback((): void => { setStarterGone(true); try { localStorage.setItem(`meepliton.workshop.starter.${id}`, '1') } catch { /* ignore */ } }, [id])
+  const [starterError, setStarterError] = useState<string | null>(null)
+  const [deleteGuard, setDeleteGuard] = useState<{ thing: Thing; uses: ReturnType<typeof usesOf> } | null>(null)
+  const requestDelete = useCallback((t: Thing): void => {
+    const cur = defRef.current
+    if (!cur) return
+    const uses = usesOf(cur, t)
+    if (uses.length > 0) { setDeleteGuard({ thing: t, uses }); return }
+    commit('Delete', d => C.deleteThing(d, t))
+  }, [commit])
 
   function undo(): void {
     const label = history.entries[history.index]?.label
@@ -270,10 +309,12 @@ export default function WorkshopPage() {
     if (entry.ui === 'picture') { pictureTarget.current = thing; pictureInput.current?.click(); return }
     if (entry.ui === 'moveTo') { setMoveTo(thing); return }
     if (entry.ui === 'uses') { setUsesFor(thing); return }
+    if (entry.ui === 'delete') { requestDelete(thing); return }
+    if (entry.ui === 'recipes') { setRecipes({ initial: null }); return }
     if (entry.run) {
       if (!commit(entry.label, entry.run)) { announce(`${entry.label}: nothing to change.`) }
     }
-  }, [commit, select, announce, showToast])
+  }, [commit, select, announce, showToast, requestDelete])
 
   const reorder = useCallback((t: Thing, delta: -1 | 1): void => {
     const cur = defRef.current
@@ -430,6 +471,8 @@ export default function WorkshopPage() {
   const seatsWanted = definition ? Math.max(1, Math.min(definition.meta.maxPlayers, Math.max(definition.meta.minPlayers, 2))) : 2
   const preview = usePreview(definition, seed, seatsWanted, editor.loadState === 'ready')
   const seats = preview.good?.players ?? seatsWanted
+  const [tryIt, setTryIt] = useState(false)
+  const trying = useTry(definition, tryIt, seatsWanted)
 
   // ── Drag and drop ─────────────────────────────────────────────────────────
   const sensors = useSensors(
@@ -493,7 +536,7 @@ export default function WorkshopPage() {
       if (!inRegion || readOnly) return
       if (e.key === 'F2' && selected.kind !== 'game') { e.preventDefault(); runEntry({ id: 'rename', label: 'Rename', group: 'change', ui: 'rename' }, selected) }
       else if (mod && k === 'd' && selected.kind !== 'game') { e.preventDefault(); commit('Duplicate', d => C.duplicateThing(d, selected)) }
-      else if (e.key === 'Delete' && selected.kind !== 'game' && !(e.target as HTMLElement).closest('.dz-inspector-form')) { e.preventDefault(); commit('Delete', d => C.deleteThing(d, selected)) }
+      else if (e.key === 'Delete' && selected.kind !== 'game' && !(e.target as HTMLElement).closest('.dz-inspector-form')) { e.preventDefault(); requestDelete(selected) }
     }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
@@ -512,7 +555,7 @@ export default function WorkshopPage() {
 
   // ── Context handed to every region ────────────────────────────────────────
   const ws: WorkshopCtx | null = useMemo(() => (definition ? {
-    def: definition, readOnly, selected, select, commit, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, dropFiles: (f, t) => void handleFiles(f, t),
+    def: definition, readOnly, selected, select, commit, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, dropFiles: (f, t) => void handleFiles(f, t), openRecipes: (r?: string) => setRecipes({ initial: r ?? null }),
   } : null), [definition, readOnly, selected, select, commit, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, handleFiles])
 
   const names = useMemo(() => (definition ? mergeForNames(definition, base) : null), [definition, base])
@@ -550,6 +593,7 @@ export default function WorkshopPage() {
     { id: 'value', label: 'Add a value', run: () => commit('Add value', d => C.addValue(d)) },
     { id: 'stage', label: 'Add a stage', run: () => commit('Add stage', d => C.addStage(d)) },
     { id: 'action', label: 'Add something players can do', run: () => commit('Add action', d => C.addAction(d, stageHint)) },
+    { id: 'recipe', label: 'Add a ready-made pattern (recipe)', run: () => setRecipes({ initial: null }) },
     { id: 'undo', label: 'Undo', hint: 'Ctrl+Z', run: undo },
     { id: 'redo', label: 'Redo', hint: 'Ctrl+Shift+Z', run: redo },
     { id: 'problems', label: 'Show problems', hint: `${diagnostics.length}`, run: () => setProblemsOpen(true) },
@@ -570,7 +614,7 @@ export default function WorkshopPage() {
       </Fold>
       <Fold key={`l${openFold}`} title="Look and art" defaultOpen={openFold === 'look'}><LookTab def={definition} update={update} /></Fold>
       <Fold key={`s${openFold}`} title="Setup and scoring" defaultOpen={openFold === 'setup'}>
-        <ScriptSlot path="setup" label="Setup steps" optional value={definition.setup} onChange={v => update(d => ({ ...d, setup: v }))} hint="Runs once when the game starts: shuffle, deal, set starting values." />
+        <ScriptCard path="setup" label="When the game starts" optional env={baseEnv(definition)} ro={readOnly} value={definition.setup} onChange={v => update(d => ({ ...d, setup: v }))} hint="Runs once at the start: shuffle, deal, set starting values." />
         <ExprSlot path="result.score" label="Final score for each player" optional value={definition.result?.score} params={['player']}
           hint="Optional. Used for rankings, for example player.points"
           onChange={v => update(d => { const n = { ...d }; if (v === undefined) delete n.result; else n.result = { ...(d.result ?? {}), score: v }; return n })} />
@@ -702,8 +746,10 @@ export default function WorkshopPage() {
                 </div>
               )}
               <main className="dz-centre" id="dz-main">
-                <TableCanvas preview={preview} seat={seat} seats={seats} setSeat={setSeat} onReshuffle={() => setSeed(s => s + 1)}
-                  onFiles={(files, t) => void handleFiles(files, t)} onShowProblems={() => setProblemsOpen(true)} problemCount={diagnostics.length} />
+                {tryIt
+                  ? <TryTable t={trying} seats={trying.response?.players ?? seatsWanted} onLeave={() => setTryIt(false)} />
+                  : <TableCanvas preview={preview} seat={seat} seats={seats} setSeat={setSeat} onReshuffle={() => setSeed(s => s + 1)}
+                      onFiles={(files, t) => void handleFiles(files, t)} onShowProblems={() => setProblemsOpen(true)} problemCount={diagnostics.length} onTry={() => { trying.startAgain(); setTryIt(true) }} />}
                 <FlowStrip />
               </main>
               {wide ? inspector : (
@@ -736,6 +782,7 @@ export default function WorkshopPage() {
               <ActionMenu title={nameOf(definition, menu.thing)} subtitle={menu.thing.kind === 'game' ? 'The game' : menu.thing.kind} entries={buildMenu(definition, menu.thing, { stage: stageHint })}
                 at={menu.at} onPick={e => { const th = menu.thing; setMenu(null); runEntry(e, th) }} onClose={closeMenu} />
             )}
+            {recipes && <RecipeDialog initial={recipes.initial} onClose={() => setRecipes(null)} />}
             {paletteOpen && <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />}
 
             {moveTo && (
@@ -768,6 +815,42 @@ export default function WorkshopPage() {
                   )
                 })()}
                 <div className="dz-actions"><button type="button" className="btn btn-secondary dz-tap" onClick={() => setUsesFor(null)}>Close</button></div>
+              </Dialog>
+            )}
+            {!starterGone && !readOnly && isBlankTemplate(definition) && !recipes && (
+              <Dialog title="How would you like to start?" onClose={dismissStarter}>
+                <p className="dz-hint">Pick one and the table is set up for you. You can change everything afterwards, and undo it.</p>
+                <ul className="dz-starters">
+                  {STARTERS.map(s => (
+                    <li key={s.id}>
+                      <button type="button" className="dz-recipe dz-tap" data-starter={s.id}
+                        onClick={() => {
+                          const res = applyStarter(definition, s.id)
+                          if ('error' in res) { setStarterError(res.error); return }
+                          commit(`Start: ${s.title}`, () => res)
+                          dismissStarter()
+                        }}>
+                        <span className="dz-recipe-title">{s.title}</span>
+                        <span className="dz-recipe-sum">{s.summary}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {starterError && <p className="dz-diag dz-diag-error" role="alert">Error: {starterError}</p>}
+                <div className="dz-actions"><button type="button" className="btn btn-secondary dz-tap" onClick={dismissStarter}>Not now, keep the example</button></div>
+              </Dialog>
+            )}
+            {deleteGuard && (
+              <Dialog title={`${nameOf(definition, deleteGuard.thing)} is still used`} onClose={() => setDeleteGuard(null)} initialFocusSelector="[data-initial]">
+                <p>{nameOf(definition, deleteGuard.thing)} is mentioned in {deleteGuard.uses.length} place{deleteGuard.uses.length === 1 ? '' : 's'}. If you delete it, those places will show problems until you fix them.</p>
+                <ul className="dz-uselist">{deleteGuard.uses.slice(0, 12).map((u, i) => (
+                  <li key={i}><button type="button" className="dz-use" onClick={() => { setDeleteGuard(null); select(u.thing, u.path) }}><span className="dz-use-name">{nameOf(definition, u.thing)}</span><code className="dz-use-snippet">{u.snippet}</code></button></li>
+                ))}</ul>
+                {deleteGuard.uses.length > 12 && <p className="dz-hint">and {deleteGuard.uses.length - 12} more.</p>}
+                <div className="dz-actions">
+                  <button type="button" data-initial className="btn btn-secondary dz-tap" onClick={() => setDeleteGuard(null)}>Keep it</button>
+                  <button type="button" className="btn btn-danger dz-tap" onClick={() => { const t = deleteGuard.thing; setDeleteGuard(null); commit('Delete', d => C.deleteThing(d, t)) }}>Delete anyway</button>
+                </div>
               </Dialog>
             )}
             {saveState === 'conflict' && (

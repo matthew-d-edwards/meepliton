@@ -20,6 +20,9 @@ export interface PreviewResponse {
   log: string[]
   over: boolean
   diagnostics: Diagnostic[]
+  /** Empty for now; shown when the server starts filling them. */
+  trace?: unknown[]
+  explain?: unknown[]
 }
 
 /** The renderer is told who is looking with this id: the preview names its fake players `seat-N`. */

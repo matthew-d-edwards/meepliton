@@ -217,3 +217,51 @@
   .dz-topbar .dz-back { flex: none; }
   .dz-topbar-tools .btn { padding-left: var(--space-2); padding-right: var(--space-2); }
 }
+
+/* ── Sentence cards ─────────────────────────────────────────────────────────── */
+.dz-card { border: 1px solid var(--edge-strong); border-radius: var(--radius-md); background: var(--surface-float); padding: var(--space-3); margin: var(--space-2) 0; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.dz-card-bad { border-color: var(--status-error); }
+.dz-card-label { margin: 0; font-family: var(--font-display); font-size: .74rem; letter-spacing: .06em; text-transform: uppercase; color: var(--text-bright); }
+.dz-steplist, .dz-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.dz-step, .dz-line { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2); border-left: 3px solid var(--neon-cyan); padding: var(--space-1) 0 var(--space-1) var(--space-2); }
+.dz-step-body { display: flex; gap: var(--space-2); flex: 1 1 220px; min-width: 0; }
+.dz-step-word { font-family: var(--font-mono); color: var(--text-bright); min-width: 3em; padding-top: 10px; }
+.dz-step-text, .dz-line-body { flex: 1; min-width: 0; line-height: 2.3; color: var(--text-bright); }
+.dz-step-text > .dz-steps { margin-top: var(--space-1); }
+.dz-step-actions, .dz-line-actions { display: flex; gap: var(--space-1); align-items: center; flex-wrap: wrap; }
+.dz-x { min-width: 44px; min-height: 44px; background: transparent; color: var(--text-primary); border: 1px solid var(--edge-strong); border-radius: var(--radius-sm); cursor: pointer; }
+.dz-x:hover:not(:disabled) { border-color: var(--neon-cyan); color: var(--text-bright); }
+.dz-x:disabled { opacity: .45; cursor: not-allowed; }
+.dz-sl-group, .dz-quant, .dz-or, .dz-and { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); vertical-align: middle; }
+.dz-or-item { display: inline-flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
+.dz-and { border: 1px dashed var(--edge-strong); border-radius: var(--radius-sm); padding: 0 var(--space-1); }
+.dz-joiner { font-family: var(--font-mono); color: var(--accent); margin: 0 var(--space-1); }
+.dz-sl { min-height: 44px; max-width: 100%; background: var(--surface-base); color: var(--text-bright); border: 1px solid var(--neon-cyan); border-radius: var(--radius-sm); padding: 0 var(--space-2); font-size: .9rem; }
+.dz-sl-input { min-width: 8ch; width: 14ch; }
+.dz-sl-num { width: 7ch; min-width: 7ch; }
+.dz-sl:disabled { border-color: var(--edge-strong); }
+.dz-if { font-family: var(--font-mono); color: var(--text-bright); }
+.dz-codeline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.dz-codeline code, .dz-lockedcode { font-family: var(--font-mono); font-size: .8rem; color: var(--text-bright); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.dz-codetag { border: 1px solid var(--edge-strong); border-radius: var(--radius-sm); padding: 0 var(--space-1); font-size: .7rem; }
+.dz-lockedcode { background: var(--surface-base); border: 1px dashed var(--edge-strong); border-radius: var(--radius-sm); padding: var(--space-2); margin: 0; }
+.dz-addstep { align-self: flex-start; }
+.dz-addstep-small { min-height: 44px; }
+.dz-rawbtn { align-self: flex-start; }
+.dz-advanced { margin-top: var(--space-3); border: 1px solid var(--edge-subtle); border-radius: var(--radius-md); }
+.dz-advanced > summary { cursor: pointer; padding: var(--space-2) var(--space-3); min-height: 44px; display: flex; align-items: center; color: var(--text-bright); font-size: .85rem; }
+.dz-advanced-body { padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
+.dz-req { border-top: 1px dashed var(--edge-strong); padding-top: var(--space-2); }
+.dz-summary { list-style: none; padding: 0; margin: 0; font-size: .85rem; }
+.dz-summary code { font-family: var(--font-mono); }
+
+/* ── Recipes and first run ──────────────────────────────────────────────────── */
+.dz-recipes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.dz-recipe { width: 100%; min-height: 56px; text-align: left; display: flex; flex-direction: column; gap: 2px; background: var(--surface-float); color: var(--text-primary); border: 1px solid var(--edge-strong); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); cursor: pointer; }
+.dz-recipe:hover { border-color: var(--neon-cyan); }
+.dz-recipe-title { color: var(--text-bright); font-size: .95rem; }
+.dz-recipe-sum { font-size: .8rem; }
+.dz-check { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; color: var(--text-primary); }
+.dz-starters { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--space-2); }
+.dz-try .info-box { color: var(--text-bright); }
+.dz-try-count { margin: 0; }
