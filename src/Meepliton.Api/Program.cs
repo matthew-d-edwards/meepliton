@@ -174,6 +174,7 @@ builder.Services.AddScoped<DefinitionService>();
 builder.Services.AddScoped<SharingService>();
 builder.Services.AddScoped<AssetService>();
 builder.Services.AddScoped<TryOutService>();
+builder.Services.AddScoped<PreviewService>();
 builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy =>
     {

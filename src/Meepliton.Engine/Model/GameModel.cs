@@ -35,7 +35,8 @@ internal sealed record StyleDef(
     IReadOnlyList<(string Key, string Value)> Theme, string? BackgroundImage, string? CardBackImage,
     IReadOnlyList<(string Board, BoardStyle Style)> Boards);
 
-internal sealed record ZoneDef(string Id, string Label, bool PerPlayer, string Visibility, string Layout);
+/// <param name="Live">True when pieces in this zone are in play: their rules and modifiers count (format reference, 15.2).</param>
+internal sealed record ZoneDef(string Id, string Label, bool PerPlayer, string Visibility, string Layout, bool Live = false);
 
 /// <param name="Compute">When set, the variable is derived: recalculated when read, never stored, never assigned.</param>
 /// <param name="Visibility">"public", "owner" (player variables only) or "hidden"; only affects what clients are shown.</param>
@@ -54,22 +55,60 @@ internal sealed record PhaseDef(
 
 internal sealed record ProcedureDef(string Id, IReadOnlyList<string> Params, CompiledScript Body);
 
-/// <summary>A triggered rule (<c>on</c> is moved, changed, acted or turn) or a standing rule (<c>always</c>).</summary>
+/// <summary>
+/// A triggered rule (<c>on</c> is moved, changed, acted, turn or timer), a standing rule (<c>always</c>) or a check rule
+/// (<c>check</c>: it denies an action instead of doing something).
+/// </summary>
 /// <param name="Var">changed only: the variable watched.</param>
-/// <param name="Action">acted only: the action watched, or null for every action.</param>
-internal sealed record RuleDef(string Id, string On, string? Var, string? Action, CompiledExpr? If, CompiledScript Do)
+/// <param name="Action">acted and check: the action watched, or null for every action.</param>
+/// <param name="Timer">timer only: the name of the timer watched.</param>
+/// <param name="Do">What the rule does; null for a check rule.</param>
+/// <param name="Deny">check only: the message shown when the rule denies an action.</param>
+internal sealed record RuleDef(
+    string Id, string On, string? Var, string? Action, CompiledExpr? If, CompiledScript? Do, string? Deny = null, string? Timer = null)
 {
     public const string Always = "always";
+    public const string Check = "check";
 
     public bool IsStanding => On == Always;
+    public bool IsCheck => On == Check;
 }
 
-internal sealed record ActionParamDef(string Name, string Label, CompiledExpr From);
+/// <summary>What a player gives for one action parameter (format reference, 15.1).</summary>
+internal enum ParamKind { Pick, PickMany, Order, Number, Text }
+
+/// <summary>
+/// One action parameter. <c>pick</c>, <c>pickMany</c> and <c>order</c> choose among the candidates of <see cref="From"/>;
+/// <c>number</c> has <see cref="Min"/> and <see cref="Max"/>; <c>text</c> has <see cref="MaxLength"/> and an optional
+/// <see cref="OneOf"/> word list. <see cref="Min"/> and <see cref="Max"/> are also the counts of a <c>pickMany</c> or <c>order</c>.
+/// </summary>
+internal sealed record ActionParamDef(
+    string Name, string Label, ParamKind Kind, CompiledExpr? From = null, CompiledExpr? Min = null, CompiledExpr? Max = null,
+    int MaxLength = ActionParamDef.DefaultMaxLength, CompiledExpr? OneOf = null)
+{
+    public const int DefaultMaxLength = 40;
+
+    /// <summary>The most parameters one action may take.</summary>
+    public const int MaxPerAction = 6;
+
+    public static string KindName(ParamKind kind) => kind switch
+    {
+        ParamKind.PickMany => "pickMany",
+        ParamKind.Order => "order",
+        ParamKind.Number => "number",
+        ParamKind.Text => "text",
+        _ => "pick",
+    };
+
+    /// <summary>Every expression slot of the parameter, in the order they are written.</summary>
+    public IEnumerable<CompiledExpr> Expressions => new[] { From, Min, Max, OneOf }.OfType<CompiledExpr>();
+}
 
 internal sealed record RequireDef(CompiledExpr When, string Message);
 
 internal sealed record ActionDef(
-    string Id, string Label, IReadOnlyList<ActionParamDef> Params, IReadOnlyList<RequireDef> Require, CompiledScript Effect);
+    string Id, string Label, IReadOnlyList<ActionParamDef> Params, IReadOnlyList<RequireDef> Require, CompiledScript Effect,
+    string? Stale = null);
 
 /// <summary>The look expressions: <c>card</c> ones have <c>card</c> bound, <c>link</c> ones have <c>link</c> bound.</summary>
 internal sealed record ViewDef(
@@ -125,6 +164,9 @@ internal sealed class GameModel
     public IReadOnlyDictionary<string, FunctionDef> FunctionById { get; init; } = new Dictionary<string, FunctionDef>();
     public IReadOnlyDictionary<string, ProcedureDef> ProcedureById { get; init; } = new Dictionary<string, ProcedureDef>();
     public IReadOnlyList<RuleDef> StandingRules { get; init; } = [];
+
+    /// <summary>The rules that deny actions (<c>on: "check"</c>), in definition order.</summary>
+    public IReadOnlyList<RuleDef> CheckRules { get; init; } = [];
 
     /// <summary>Triggered rules by event name (<c>moved</c>, <c>changed</c>, <c>acted</c>, <c>turn</c>), in definition order.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<RuleDef>> TriggeredRules { get; init; } = new Dictionary<string, IReadOnlyList<RuleDef>>();

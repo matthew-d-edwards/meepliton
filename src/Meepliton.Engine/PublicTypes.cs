@@ -120,12 +120,28 @@ public sealed record ApplyResult(JsonDocument? NewState, string? Rejection, bool
 }
 
 /// <summary>An action a player may take right now.</summary>
+/// <param name="Params">Every parameter's value for a plain action; only the picks made so far when <paramref name="Inputs"/> is set.</param>
 /// <param name="ParamLabels">Display text per parameter: card label, player name, or the value as text.</param>
+/// <param name="Inputs">What is left to fill in for an action with a pickMany, order, number or text parameter; null otherwise.</param>
 public sealed record LegalAction(
     string Type,
     string Label,
     IReadOnlyDictionary<string, JsonElement> Params,
-    IReadOnlyDictionary<string, string> ParamLabels);
+    IReadOnlyDictionary<string, string> ParamLabels,
+    IReadOnlyList<LegalInput>? Inputs = null);
+
+/// <summary>One parameter a player still has to fill in.</summary>
+/// <param name="Kind">"pick", "pickMany", "order", "number" or "text".</param>
+/// <param name="Candidates">What may be chosen, or null for numbers and text and when the choice depends on other inputs.</param>
+/// <param name="Min">number: the lowest value; pickMany and order: the fewest items.</param>
+/// <param name="Max">number: the highest value; pickMany and order: the most items.</param>
+/// <param name="MaxLength">text: the most characters.</param>
+public sealed record LegalInput(
+    string Name, string Label, string Kind, IReadOnlyList<LegalCandidate>? Candidates = null,
+    long? Min = null, long? Max = null, int? MaxLength = null);
+
+/// <summary>One thing that may be chosen for a <see cref="LegalInput"/>: the value to send and the text to show.</summary>
+public sealed record LegalCandidate(JsonElement Value, string Label);
 
 /// <summary>Statistics from <see cref="GameEngine.Simulate"/>.</summary>
 public sealed record SimulationReport(

@@ -403,6 +403,7 @@ public static class ExampleDefinitions { public static IReadOnlyList<(string Id,
 | `POST /parse` | `{ text, kind }` → `{ node, diagnostics }` |
 | `POST /format` | `{ node, kind }` → `{ text }` |
 | `POST /simulate` | `{ content, players, games }` (games ≤ 200, 10 s cap) → simulation report (camelCase) |
+| `POST /preview` | `{ content, players?, seed?, actions?: [{ seat, action: { type, params } }], viewSeat? }` → `{ seed, players, applied, rejection: { index, seat, reason } \| null, views: { "<seat>": view }, log, over, result, diagnostics, trace: [], explain: [] }`. Stateless (no database, no room): validates, deals with fake players `seat-0`…, replays up to 500 actions, stops at the first rejection. Errors give 400 `{ diagnostics }` only. 2 s budget (408), 2 concurrent per user and 8 per process (429), 256 KB body (413). `trace` and `explain` are empty until the engine exposes them. |
 | `POST /definitions/{id}/play` | → `{ roomId, joinCode }`, or 400 `{ diagnostics }` |
 
 - **Room options** written by `play`: `{ "definitionId": "…", "definition": { …normalized… } }`.

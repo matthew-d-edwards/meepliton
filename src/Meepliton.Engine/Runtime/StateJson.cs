@@ -365,6 +365,24 @@ internal static class StateJson
     private static JsonElement Prop(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) ? v : throw new KeyNotFoundException($"missing '{name}'");
 
+    private static MapValue ReadMap(JsonElement pairs)
+    {
+        var entries = new List<KeyValuePair<object, object?>>();
+        foreach (var pair in pairs.EnumerateArray())
+        {
+            var key = ReadValue(pair[0]) ?? throw new InvalidOperationException("A map key cannot be empty.");
+            entries.Add(new(MapValue.KeyOf(key), ReadValue(pair[1])));
+        }
+        try
+        {
+            return MapValue.FromSorted(entries);
+        }
+        catch (RuleException e)
+        {
+            throw new InvalidOperationException(e.Message);
+        }
+    }
+
     public static object? ReadValue(JsonElement v) => v.ValueKind switch
     {
         JsonValueKind.Null => null,
@@ -373,6 +391,8 @@ internal static class StateJson
         JsonValueKind.Number => v.GetInt64(),
         JsonValueKind.String => v.GetString(),
         JsonValueKind.Array => v.EnumerateArray().Select(ReadValue).ToList(),
+        JsonValueKind.Object when v.TryGetProperty(Normalizer.MapProperty, out var pairs) && pairs.ValueKind == JsonValueKind.Array =>
+            ReadMap(pairs),
         _ => throw new InvalidOperationException("Unsupported value in state."),
     };
 }

@@ -64,6 +64,12 @@ public static class DesignerEndpoints
             return error ?? await svc.SimulateAsync(Caller(ctx), body!.Content, body.Players, body.Games, ct);
         });
 
+        g.MapPost("/preview", async (HttpContext ctx, PreviewService svc, CancellationToken ct) =>
+        {
+            var (body, error) = await ReadBodyAsync<PreviewService.PreviewRequest>(ctx.Request, MaxBodyBytes, null, ct);
+            return error ?? await svc.RunAsync(Caller(ctx), body!, ct);
+        });
+
         g.MapPost("/definitions/{id}/play", (string id, HttpContext ctx, TryOutService svc, CancellationToken ct) =>
             svc.PlayAsync(id, Caller(ctx), ct));
 

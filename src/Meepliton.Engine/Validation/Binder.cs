@@ -136,7 +136,7 @@ internal sealed class Binder
     private bool SimultaneousPhaseCanEnd(PhaseDef phase) =>
         (phase.AfterAll is not null && CanLeave(phase.AfterAll.Statements))
         || phase.Actions.Any(a => _model.ActionById.TryGetValue(a, out var action) && CanLeave(action.Effect.Statements))
-        || _model.Rules.Any(r => CanLeave(r.Do.Statements));
+        || _model.Rules.Any(r => r.Do is { } body && CanLeave(body.Statements));
 
     /// <summary>True when the script can change phase or end the game, directly or through a procedure it calls.</summary>
     private bool CanLeave(IEnumerable<Stmt> script, HashSet<string>? visiting = null) => script.Any(s => s switch
@@ -225,9 +225,12 @@ internal sealed class Binder
             var seen = new List<string>();
             foreach (var p in action.Params)
             {
-                var ctx = new RuleContext { Slot = p.From.Slot, AllowRandom = false };
-                foreach (var s in seen) ctx.Scopes[0][s] = LocalKind.Parameter;
-                CheckExpr(p.From.Node, ctx);
+                foreach (var e in p.Expressions)
+                {
+                    var ctx = new RuleContext { Slot = e.Slot, AllowRandom = false };
+                    foreach (var s in seen) ctx.Scopes[0][s] = LocalKind.Parameter;
+                    CheckExpr(e.Node, ctx);
+                }
                 seen.Add(p.Name);
             }
             foreach (var r in action.Require)
@@ -271,6 +274,8 @@ internal sealed class Binder
         "changed" => playerVariable ? ["player", "old", "new"] : ["old", "new"],
         "acted" => ["action"],
         "turn" => ["previous"],
+        "timer" => ["timer"],
+        RuleDef.Check => ["action"],
         _ => [],
     };
 
@@ -283,8 +288,16 @@ internal sealed class Binder
             foreach (var name in EventNames(rule.On, playerVariable)) ctx.Scopes[0][name] = LocalKind.Parameter;
             return ctx;
         }
-        if (rule.If is { } condition) CheckExpr(condition.Node, Context(null, condition, allowRandom: false));
-        CheckScript(rule.Do, Context(rule.Do, null, allowRandom: true));
+        RuleContext Condition(CompiledExpr e)
+        {
+            var ctx = Context(null, e, allowRandom: false);
+            // A check rule that names its action sees that action's parameters too.
+            if (rule.IsCheck && rule.Action is not null && _model.ActionById.TryGetValue(rule.Action, out var action))
+                foreach (var p in action.Params) ctx.Scopes[0][p.Name] = LocalKind.Parameter;
+            return ctx;
+        }
+        if (rule.If is { } condition) CheckExpr(condition.Node, Condition(condition));
+        if (rule.Do is { } body) CheckScript(body, Context(body, null, allowRandom: true));
     }
 
     private void DeclareParameter(RuleContext ctx, string name, Node? at)

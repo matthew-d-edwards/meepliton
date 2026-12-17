@@ -109,7 +109,7 @@
 .zoneList { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 
 .cards {
-  display: flex; gap: var(--space-2); padding: var(--space-3) var(--space-2) var(--space-2);
+  display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-3) var(--space-2) var(--space-2);
   overflow-x: auto; scroll-snap-type: x proximity; overscroll-behavior-x: contain; max-width: 100%;
 }
 .cards > * { scroll-snap-align: start; flex: 0 0 auto; }
@@ -131,7 +131,10 @@
 .cardLabel { overflow-wrap: anywhere; }
 
 .card:focus-visible { outline: 2px solid var(--g-ring-b); outline-offset: 2px; box-shadow: 0 0 0 2px var(--g-ring-a); }
-.dimmed { opacity: .7; }
+/* Not playable right now: desaturated with a dashed edge. Text keeps full strength (the saturate filter keeps
+   luminance), so labels stay readable; playable pieces also carry an outline, so this never works alone. */
+.dimmed { filter: saturate(.4); }
+.dimmed .face { border-style: dashed; }
 
 .back { background: var(--g-card-back); border-style: dashed; color: var(--g-back-text); }
 .backCount { font-family: var(--g-f-mono); font-size: 1.4rem; color: var(--g-back-text); }
@@ -210,21 +213,31 @@
   display: flex; flex-direction: column; gap: var(--space-1);
 }
 
-/* Mobile: one column; main and side dissolve so sections can be ordered. */
+/* Mobile: one column; main and side dissolve so sections can be ordered:
+   header, shared table, my area, (a form, when one is open), other players, log, and last the action footer.
+   The footer is last in the flow, so at the end of the page nothing is under it. */
 .main, .side { display: contents; }
 .headerArea { order: 1; }
 .tableArea { order: 2; }
-.opponents { order: 3; }
-.myArea { order: 4; }
-.footer { order: 5; }
+.myArea { order: 3; }
+.opponents { order: 5; }
 .logArea { order: 6; }
+.footer { order: 7; }
 
 @media (max-width: 699px) {
+  .root { padding-bottom: var(--space-4); }
   .footer { position: sticky; bottom: 0; z-index: 2; background: var(--g-overlay); }
-  /* A form can be taller than the screen: it flows with the page instead of covering it. */
-  .footer:has(form) { position: static; }
+  /* A form can be taller than the screen: it flows with the page, right under the player's own area. */
+  .footer:has(form), .footer:has(.gameOver) { position: static; order: 4; }
   .actionBar { border-radius: 0; }
+  .opponents { gap: var(--space-2); }
 }
+
+.zoneEmptyLine { margin: 0; font-family: var(--g-f-mono); font-size: .72rem; color: var(--g-text); }
+.showAll { align-self: flex-start; }
+.panelToggle { margin-left: auto; }
+.panelSummary { margin: 0; font-family: var(--g-f-mono); font-size: .72rem; color: var(--g-text); }
+.panelBody { display: flex; flex-direction: column; gap: var(--space-2); }
 
 @media (min-width: 700px) {
   .root {
@@ -234,7 +247,7 @@
     padding-bottom: var(--space-8);
   }
   .main, .side { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
-  .headerArea, .tableArea, .opponents, .myArea, .footer, .logArea { order: 0; }
+  .headerArea, .tableArea, .opponents, .myArea, .footer, .logArea, .footer:has(form) { order: 0; }
 }
 
 @media (min-width: 1100px) {
@@ -347,8 +360,21 @@ g[data-color='plain'] { --lc: var(--g-text); }
 }
 .planeImage .space { --fill: transparent; --ring: var(--g-edge-strong); }
 .planeBare .space { --fill: transparent; --ring: transparent; }
-.spaceTarget { --ring: var(--neon-cyan); --bw: 3px; filter: drop-shadow(0 0 3px var(--neon-cyan)); z-index: 3; }
-.spaceSelected { --ring: var(--g-accent); --bw: 4px; --fill: var(--g-accent-dim); filter: drop-shadow(0 0 3px var(--g-accent)); z-index: 3; }
+.space.spaceFill { --fill: var(--sfill, var(--g-float)); --ring: var(--sring, var(--g-edge-strong)); --stext: var(--sring, var(--g-bright)); }
+.spaceFill[data-sc='red'] { --sfill: var(--status-error); --sring: #000; }
+.spaceFill[data-sc='blue'] { --sfill: var(--neon-cyan); --sring: #000; }
+.spaceFill[data-sc='green'] { --sfill: var(--status-success); --sring: #000; }
+.spaceFill[data-sc='gold'] { --sfill: var(--accent); --sring: #000; }
+.spaceFill[data-sc='gray'] { --sfill: color-mix(in srgb, var(--text-primary) 62%, var(--surface-base)); --sring: #000; }
+.spaceFill[data-sc='dark'] { --sfill: var(--surface-overlay); --sring: #fff; }
+.spaceFill[data-sc='plain'] { --sfill: var(--g-float); --sring: var(--g-bright); }
+/* Pieces on a coloured space get a two-tone halo so they read on any fill. */
+.spaceFill .face { box-shadow: 0 0 0 1px #fff, 0 0 0 2px #000; }
+.spaceArt { position: absolute; inset: var(--bw, 1px); width: calc(100% - 2 * var(--bw, 1px)); height: calc(100% - 2 * var(--bw, 1px)); object-fit: cover; border-radius: var(--radius-sm); pointer-events: none; }
+.space[data-outline='round'] .spaceArt { border-radius: 50%; }
+.spaceLabel { position: absolute; left: 2px; top: 2px; z-index: 3; max-width: calc(100% - 4px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; padding: 0 3px; border-radius: var(--radius-sm); font-family: var(--g-f-mono); font-size: .6rem; line-height: 1.25; color: var(--g-bright); background: var(--g-overlay); }
+.space.spaceTarget { --ring: var(--neon-cyan); --bw: 3px; filter: drop-shadow(0 0 3px var(--neon-cyan)); z-index: 3; }
+.space.spaceSelected { --ring: var(--g-accent); --bw: 4px; --fill: var(--g-accent-dim); filter: drop-shadow(0 0 3px var(--g-accent)); z-index: 3; }
 .shape, .shape::after { position: absolute; display: block; }
 .shape { inset: 0; background: var(--ring); border-radius: var(--radius-sm); }
 .shape::after { content: ''; inset: var(--bw); background: var(--fill); border-radius: inherit; }
@@ -361,6 +387,9 @@ g[data-color='plain'] { --lc: var(--g-text); }
 .pieces {
   position: absolute; inset: 0; display: grid; place-items: center; container-type: size; pointer-events: none;
 }
+.pieces[data-live] { z-index: 2; }
+.seeBtn { z-index: 4; min-width: 24px; min-height: 24px; padding: 0; cursor: pointer; appearance: none; line-height: 22px; }
+.seeBtn:focus-visible { outline: 3px solid var(--g-ring-a); box-shadow: 0 0 0 6px var(--g-ring-b); }
 .stackBadge {
   position: absolute; right: 0; bottom: 0; min-width: var(--space-4); padding: 0 var(--space-1); text-align: center;
   font-family: var(--g-f-mono); font-size: .65rem; line-height: 1.3; color: var(--g-bright);

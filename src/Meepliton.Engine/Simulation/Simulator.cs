@@ -66,22 +66,37 @@ internal static class Simulator
                 // a choice is possible for real players but pointless for random bots.
                 var waiting = active.Where(id => !state.Submissions.ContainsKey(id)).ToList();
                 foreach (var id in waiting.Count > 0 ? waiting : active)
-                    foreach (var a in GameRunner.Legal(game, state, id, limits, problems))
+                    foreach (var a in LegalActions.For(game, state, id, limits, problems))
                         candidates.Add((id, a));
                 foreach (var (message, isLimit) in problems)
                 {
                     Note(message);
                     if (isLimit) limitHits++;
                 }
-                if (candidates.Count == 0)
+
+                // Pick an action; one whose inputs cannot be filled in validly counts as not available, not as a dead end.
+                string? who = null;
+                RunnableAction? chosen = null;
+                Dictionary<string, object?>? chosenParams = null;
+                while (candidates.Count > 0 && chosen is null)
+                {
+                    var at = (int)bot.Below((ulong)candidates.Count);
+                    var (player, action) = candidates[at];
+                    candidates.RemoveAt(at);
+                    var filled = action.Inputs is null
+                        ? action.Params
+                        : LegalActions.Complete(game, state, player, action, bot.Below, limits, null);
+                    if (filled is null) continue;
+                    (who, chosen, chosenParams) = (player, action, filled);
+                }
+                if (chosen is null)
                 {
                     if (problems.Count == 0) { deadEnds++; Note($"Dead end in phase '{state.Phase}': no active player has a legal action."); }
                     aborted = true;
                     break;
                 }
 
-                var (who, chosen) = candidates[(int)bot.Below((ulong)candidates.Count)];
-                var outcome = GameRunner.Apply(game, state, who, new ActionRequest(chosen.Type, chosen.Params), limits);
+                var outcome = GameRunner.Apply(game, state, who!, new ActionRequest(chosen.Type, chosenParams!), limits);
                 if (outcome.State is null)
                 {
                     Note(outcome.Rejection ?? "An action was rejected.");
