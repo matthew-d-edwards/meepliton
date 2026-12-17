@@ -63,14 +63,15 @@
 .dz-ps-grid thead th { position: sticky; top: 0; z-index: 2; background: var(--surface-raised); color: var(--text-bright); font-family: var(--font-display); font-size: .75rem; cursor: default; }
 .dz-ps-grid .dz-ps-first { position: sticky; left: 0; z-index: 1; background: var(--surface-raised); min-width: 7rem; }
 .dz-ps-grid thead .dz-ps-first { z-index: 3; }
-.dz-ps-grid .dz-ps-in { background: var(--accent-dim); }
+.dz-ps-grid .dz-ps-in { background: color-mix(in srgb, var(--accent) 22%, var(--surface-base)); }
+.dz-ps-grid .dz-ps-first.dz-ps-in { background: color-mix(in srgb, var(--accent) 22%, var(--surface-raised)); }
 .dz-ps-grid .dz-ps-on { outline: 2px solid var(--neon-cyan); outline-offset: -2px; }
 .dz-ps-grid th:focus-visible, .dz-ps-grid td:focus-visible { outline: 2px solid var(--neon-cyan); outline-offset: -2px; }
 .dz-ps-auto { font-style: italic; color: var(--text-primary); }
 .dz-ps-dot, .dz-ps-bad { color: var(--neon-orange); }
 .dz-ps-input {
   box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: var(--surface-overlay); color: var(--text-bright);
-  font: inherit; outline: 2px solid var(--neon-magenta); outline-offset: 2px;
+  font: inherit; border-radius: 0; outline: 2px solid var(--neon-magenta); outline-offset: -2px;
 }
 .dz-ps-hname { overflow: hidden; text-overflow: ellipsis; }
 
@@ -85,7 +86,10 @@
   .dz-ps-per { min-height: 44px; }
 }
 @media (max-width: 480px) {
-  .dz-ps-preview { width: 100%; min-height: 8rem; }
+  .dz-ps-face { flex-wrap: nowrap; }
+  .dz-ps-preview { width: 5.5rem; min-height: 7rem; }
+  .dz-ps-preview .dz-artstage { min-height: 7rem; padding: var(--space-2); }
+  .dz-ps-facectl { flex: 1 1 0; }
   .dz-ps-scroll { max-height: 22rem; }
 }
 @media (prefers-reduced-motion: reduce) { .dz-ps * { transition: none; animation: none; } }

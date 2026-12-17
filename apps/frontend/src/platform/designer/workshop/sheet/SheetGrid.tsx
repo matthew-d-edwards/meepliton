@@ -90,7 +90,7 @@ export function SheetGrid({ label, model, refs, readOnly, sel, setSel, edit, set
         finish(true)
         if (r < 0) move({ r: 0, c }, false)
         else if (e.shiftKey) move({ r: r - 1, c }, false)
-        else if (last && !readOnly) { onAddRow(); move({ r: r + 1, c }, false) } else move({ r: r + 1, c }, false)
+        else if (last && !readOnly) { onAddRow(); pending.current = true; setSel({ a: { r: r + 1, c }, f: { r: r + 1, c } }) } else move({ r: r + 1, c }, false)
       } else if (e.key === 'Tab') {
         e.preventDefault(); e.stopPropagation()
         finish(true)
@@ -197,6 +197,12 @@ export function SheetGrid({ label, model, refs, readOnly, sel, setSel, edit, set
       onKeyDown={onKeyDown}
       onMouseDown={onMouseDown}
       onClick={onClick}
+      onFocus={e => {
+        const cell = e.target as HTMLElement
+        if (cell.dataset.r === undefined) return
+        const p = { r: Number(cell.dataset.r), c: Number(cell.dataset.c) }
+        if (p.r !== sel.f.r || p.c !== sel.f.c) setSel({ a: p, f: p })
+      }}
       onPaste={handlePaste}
       onCopy={handleCopy}
     >

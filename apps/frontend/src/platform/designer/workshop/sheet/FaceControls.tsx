@@ -54,7 +54,7 @@ export function FaceControls({ def, set, model, row, update, readOnly }: { def: 
   const active = model.rows[Math.max(0, Math.min(row, model.rows.length - 1))]
   const card = useMemo(() => {
     const props = { ...(set.props ?? {}), ...(active?.props ?? {}) }
-    const name = active ? (active.id !== '' ? active.id : cols.map(c => textOf(active.props?.[c])).filter(Boolean).join(' ')) : ''
+    const name = active ? (cols.map(c => textOf(active.props?.[c])).filter(Boolean).join(' ') || active.id) : ''
     return previewCard(def, set, name, props)
   }, [def, set, active, cols])
 

@@ -32,7 +32,8 @@ export function labelExpr(cols: string[], suitCols: string[]): string {
 
 export function readLabel(def: GameDefinition, setId: string): LabelState {
   const e = getSlot(def, 'label', setId)
-  if (e === undefined || e.trim() === '' || e.trim() === 'null') return { kind: 'none' }
+  // The blank game's own `"card"` says nothing about this piece, so it counts as no label.
+  if (e === undefined || e.trim() === '' || e.trim() === 'null' || e.trim() === '"card"') return { kind: 'none' }
   if (e === LEGACY_LABEL) return { kind: 'cols', cols: ['rank', 'suit'], join: '' }
   const parts = e.split(SEP)
   const cols: string[] = []
