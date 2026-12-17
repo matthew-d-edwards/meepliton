@@ -121,7 +121,10 @@ public static class GameEngine
     {
         game = game.ForPlayerCount(players.Count);
         var state = GameRunner.Create(game, players, seed, EngineLimits.Default, now);
-        return JsonDocument.Parse(StateJson.Write(game, state));
+        var bytes = StateJson.Write(game, state);
+        if (bytes.Length > EngineLimits.Default.MaxStateBytes)
+            throw new InvalidOperationException($"The game could not be set up: the starting state would be larger than {EngineLimits.Default.MaxStateBytes / 1024} KB.");
+        return JsonDocument.Parse(bytes);
     }
 
     /// <summary>The seed a stored state was created with (the same seed and players give the same starting state).</summary>

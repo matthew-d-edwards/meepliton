@@ -481,3 +481,21 @@ public class SectionCapTests
         Assert.Contains(result.Diagnostics, d => d.Severity == Diagnostic.Error && d.Message.Contains("at most 300 entries"));
     }
 }
+
+public class WrittenOutSizeTests
+{
+    [Fact]
+    public void A_valid_game_always_fits_the_size_limit_in_its_written_out_form()
+    {
+        var boards = string.Join(",", Enumerable.Range(0, 5).Select(i =>
+            $"{{ \"id\": \"b{i}\", \"generate\": {{ \"kind\": \"grid\", \"rows\": 19, \"cols\": 20 }} }}"));
+        var result = TestKit.Validate(TestKit.WithSections($"\"boards\": [{boards}]"));
+        if (result.IsValid)
+        {
+            Assert.True(result.Normalized!.RootElement.GetRawText().Length <= EngineLimits.Default.MaxDefinitionBytes);
+            using var state = TestKit.Start(result.Game!);
+            Assert.True(state.RootElement.GetRawText().Length <= EngineLimits.Default.MaxStateBytes);
+        }
+        else Assert.Contains(result.Diagnostics, d => d.Message.Contains("Written out in full") || d.Message.Contains("together can have"));
+    }
+}

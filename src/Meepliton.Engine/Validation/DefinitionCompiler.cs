@@ -128,6 +128,12 @@ internal static class DefinitionCompiler
         if (model is null || bag.HasErrors) return new ValidationResult(bag.Items, null, null);
 
         var bytes = Normalizer.Write(model);
+        // The written-out form is what every table stores and what is checked again when a room starts, so it has the same limit.
+        if (bytes.Length > limits.MaxDefinitionBytes)
+        {
+            bag.Error("", $"Written out in full (boards, generated spaces and links included) the game is {bytes.Length / 1024} KB, over the {limits.MaxDefinitionBytes / 1024} KB limit. Use fewer or smaller boards.");
+            return new ValidationResult(bag.Items, null, null);
+        }
         return new ValidationResult(bag.Items, JsonDocument.Parse(bytes), new CompiledGame(model, bytes, source));
     }
 }
