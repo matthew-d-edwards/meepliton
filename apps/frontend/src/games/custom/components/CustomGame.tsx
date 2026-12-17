@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GameContext } from '@meepliton/contracts'
-import type { CustomView, PlayerView, ZoneView as ZoneModel } from '../../../engine/types'
+import type { CustomAction, CustomView, PlayerView, ZoneView as ZoneModel } from '../../../engine/types'
 import styles from '../styles.module.css'
 import { useActionPicker } from '../useActionPicker'
 import { describeCard } from './Cards'
@@ -19,6 +19,9 @@ import layout from '../layout.module.css'
 import { boardActionable, boardCount, effectiveMode, shownZone, zoneActionable } from '../display'
 import { InputForm } from './InputForm'
 import { Clocks, clockItems, useClocks } from './Clocks'
+import type { ClockItem } from './Clocks'
+import { PromptPanel, TableSettings, TurnControls } from './PromptPanel'
+import { ANSWER, END_TURN, answerAction, endTurnLine, endTurnAction, ordinaryActions, promptActions, undoAction, useAskBeforeMove, waitingText } from '../prompts'
 import { TableContext } from '../TableContext'
 import type { TableState } from '../TableContext'
 import { collectTargets } from '../targets'
@@ -70,7 +73,13 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
   const nameOf = (id: string | null) => view.players.find(p => p.id === id)?.name ?? 'Unknown player'
   const isActive = view.activePlayerIds.includes(myPlayerId)
   const gameOver = view.result !== null
-  const canAct = isActive && !gameOver
+  // Questions (section 20.5): the newest one is the thing to do. Ordinary actions are not offered while one is open.
+  const prompts = view.prompts ?? []
+  const prompt = gameOver ? undefined : prompts[0]
+  const canAct = (isActive || prompt !== undefined) && !gameOver
+  const ordinary = useMemo(() => ordinaryActions(view.legalActions), [view.legalActions])
+  const pickerLegal = useMemo(() => (prompt ? promptActions(prompt) : ordinary), [prompt, ordinary])
+  const [askFirst, setAskFirst] = useAskBeforeMove()
 
   // Targets: every visible piece id (nested ones too), place key (`on@<id>` included) and part value.
   const { labels: targetLabels, index: targetIx } = useMemo(() => collectTargets(view, describeCard), [view])
@@ -86,11 +95,29 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
   const actionsRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const focusWanted = useRef(0)
+  /** When the player last sent something themselves: a question that opens soon after is theirs, not someone else's. */
+  const lastOwn = useRef(0)
+  const askedYes = useRef(0)
+  const undoSent = useRef(0)
+  const [note, setNote] = useState('')
+  const [ask, setAsk] = useState<{ action: CustomAction; text: string } | null>(null)
   const sendRaw = useCallback((a: unknown) => {
     lastSent.current = a
-    if ((a as { type?: string } | null)?.type !== '$tick') focusWanted.current = Date.now()
+    if ((a as { type?: string } | null)?.type !== '$tick') { focusWanted.current = Date.now(); lastOwn.current = Date.now(); setNote('') }
     dispatch(a)
   }, [dispatch])
+  /** The action picker's way out: with "Ask me before every move" on, an ordinary action waits for a yes first. */
+  const guarded = useCallback((a: unknown) => {
+    const act = a as CustomAction
+    if (askFirst && act.type !== ANSWER && !act.type.startsWith('$')) {
+      const found = view.legalActions.find(l => l.type === act.type && Object.keys(act.params).every(k => JSON.stringify(l.params[k]) === JSON.stringify(act.params[k])))
+        ?? view.legalActions.find(l => l.type === act.type)
+      const what = found ? describeAction({ ...found, params: act.params }) : act.type
+      setAsk({ action: act, text: `Do this? ${found && Object.keys(act.params).length > 0 ? `${found.label}: ` : ''}${what}` })
+      return
+    }
+    sendRaw(a)
+  }, [askFirst, view.legalActions, sendRaw])
   useEffect(() => {
     if (focusWanted.current === 0) return
     if (Date.now() - focusWanted.current > 4000) { focusWanted.current = 0; return }
@@ -123,11 +150,13 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
     ...view.zones.map(z => z.cards),
     ...view.boards.flatMap(b => [...b.spaces.map(s => s.cards), ...b.links.map(l => l.cards)]),
   ], describeCard), [view])
-  const picker = useActionPicker(view.legalActions, targetIx, sendRaw)
+  const picker = useActionPicker(pickerLegal, targetIx, guarded)
 
   const selectedLabel = picker.selected.map(s => targetLabels.get(s.key) ?? String(s.value)).join(', ')
   // A new view means the last action was accepted: nothing left to bring back on a rejection.
   useEffect(() => { picker.settle() }, [view]) // eslint-disable-line react-hooks/exhaustive-deps
+  // A pending "Do this?" belongs to the moves on offer when it was asked.
+  useEffect(() => { if (ask && !canAct) setAsk(null) }, [ask, canAct])
 
   // Rejections. In a race (several players may act) being too late is normal: a quiet notice, not an error state.
   const [notice, setNotice] = useState<{ id: number | string; text: string } | null>(null)
@@ -148,7 +177,12 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
   }, [notice])
 
   // Clocks: show them; any connected player sends `$tick` when one runs out.
-  const clocks = useMemo(() => clockItems(view), [view])
+  const promptClock = useMemo((): ClockItem | null => {
+    const due = prompt?.dueAt ? Date.parse(prompt.dueAt) : NaN
+    return prompt && Number.isFinite(due) ? { id: `prompt|${prompt.id}`, label: 'Time to answer', dueAt: due } : null
+  }, [prompt])
+  const tableClocks = useMemo(() => clockItems(view), [view])
+  const clocks = useMemo(() => (promptClock ? [...tableClocks, promptClock] : tableClocks), [tableClocks, promptClock])
   const clockState = useClocks(clocks, me && !gameOver ? sendRaw : null)
 
   const whose = useCallback((owner: string | null) => (owner === null ? 'the card' : owner === myPlayerId ? 'your card' : `${nameOf(owner)}'s card`), [myPlayerId, view.players]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -181,7 +215,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
     onPick: picker.pick,
   }
   // Only my own cards are dimmed when not playable; public cards on the table stay at full strength.
-  const myZoneProps = { ...zoneProps, dimUnselectable: canAct && view.legalActions.length > 0 }
+  const myZoneProps = { ...zoneProps, dimUnselectable: canAct && pickerLegal.length > 0 }
 
   // Turn text
   const nActive = view.activePlayerIds.length
@@ -196,6 +230,10 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
   else if (isActive) turnText = 'Your turn'
   else if (view.currentPlayerId) turnText = `${nameOf(view.currentPlayerId)}'s turn`
   else turnText = 'Waiting'
+  const waitingLine = gameOver ? null : waitingText(view.waitingOn ?? [], nameOf)
+  const waitingIds = new Set((view.waitingOn ?? []).map(w => w.player))
+  if (waitingLine && !prompt) turnText = isActive ? `${turnText}. ${waitingLine}` : waitingLine
+  if (prompt) turnText = prompt.promptId === '$endTurn' ? endTurnLine(prompt) : 'A question is waiting for you'
 
   // Event announcements: newest log lines since last render, plus selection feedback.
   const prevLog = useRef<{ len: number; last: string | undefined }>({ len: view.log.length, last: view.log[view.log.length - 1] })
@@ -220,7 +258,48 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
     if (fresh.length > 0) setAnnouncement(joinSentences(fresh))
   }, [view.log, view.submittedPlayerIds, view.phase, view.mode, view.activePlayerIds])
   // The designer's preview is redrawn on every edit: it stays silent so the editor's own announcements are heard.
-  const eventText = editHost !== null && !editHost.playing ? '' : spoken(picker.form ? `${picker.form.action.label}: fill in the details, then confirm` : picker.selected.length > 0 ? `Selected ${selectedLabel}, choose an option` : announcement)
+  const eventText = editHost !== null && !editHost.playing ? '' : spoken(note !== '' && !picker.form ? note : picker.form ? `${picker.form.action.label}: fill in the details, then confirm` : picker.selected.length > 0 ? `Selected ${selectedLabel}, choose an option` : announcement)
+
+  // A question opens. Their own move did it: focus goes to the first answer. Someone else's did it: no focus change, one spoken notice.
+  const firstChoice = useRef<HTMLButtonElement>(null)
+  const seenPrompt = useRef<string | null>(prompt?.id ?? null)
+  useEffect(() => {
+    const id = prompt?.id ?? null
+    if (id === seenPrompt.current) return
+    seenPrompt.current = id
+    if (!prompt) return
+    const own = Date.now() - lastOwn.current < 4000
+    if (prompt.promptId === '$confirm' && askedYes.current > 0 && Date.now() - askedYes.current < 4000 && (prompt.choices ?? []).some(c => c.id === 'yes')) {
+      // The player already said yes to "Do this?": do not ask the same thing twice.
+      askedYes.current = 0
+      sendRaw(answerAction(prompt, 'yes'))
+      return
+    }
+    if (!own) { setNote(`Question for you: ${spoken(prompt.text)}`); return }
+    const inputs = prompt.inputs && prompt.inputs.length > 0
+    if (inputs) { picker.send(promptActions(prompt)[0]); return }
+    firstChoice.current?.focus({ preventScroll: false })
+  }, [prompt?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  // After taking a move back: say so once and return to the action region.
+  useEffect(() => {
+    if (undoSent.current === 0) return
+    const fresh = Date.now() - undoSent.current < 4000
+    undoSent.current = 0
+    if (!fresh) return
+    setNote('You took back your move.')
+    ;(actionsRef.current ?? stageRef.current)?.focus({ preventScroll: true })
+  }, [view])
+  useEffect(() => {
+    if (!note) return
+    const t = window.setTimeout(() => setNote(''), 5000)
+    return () => window.clearTimeout(t)
+  }, [note])
+  const takeBack = () => { undoSent.current = Date.now(); sendRaw(undoAction()) }
+  const answer = (choice: string) => {
+    if (!prompt) return
+    if (choice === 'back' && prompt.promptId === '$endTurn') undoSent.current = Date.now()
+    sendRaw(answerAction(prompt, choice))
+  }
 
   // Teams
   const withTeam = view.players.filter(p => p.team !== null).length
@@ -232,8 +311,8 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
       player={p}
       order={playerOrder}
       zones={zonesOf(p.id).length ? zonesOf(p.id) : NO_ZONES}
-      isCurrent={!gameOver && view.activePlayerIds.includes(p.id) && !(simultaneous && view.submittedPlayerIds.includes(p.id))}
-      turnTag={simultaneous ? 'Choosing' : nActive > 1 ? 'Can act' : undefined}
+      isCurrent={!gameOver && (waitingIds.has(p.id) || (view.activePlayerIds.includes(p.id) && !(simultaneous && view.submittedPlayerIds.includes(p.id))))}
+      turnTag={waitingIds.has(p.id) ? 'Deciding' : simultaneous ? 'Choosing' : nActive > 1 ? 'Can act' : undefined}
       isTeammate={myTeam !== null && p.team === myTeam}
       {...zoneProps}
     />
@@ -252,9 +331,50 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
     opponentList = <>{opponents.map(panel)}</>
   }
 
+  const hasControls = view.undo?.available === true || view.legalActions.some(a => a.type === END_TURN)
+  const turnControls = !gameOver && !ask
+    ? <TurnControls undo={view.undo} endTurn={!prompt && view.legalActions.some(a => a.type === END_TURN)} onUndo={takeBack} onEndTurn={() => sendRaw(endTurnAction())} />
+    : null
   let footer: JSX.Element | null = null
   if (view.result) footer = <GameOverPanel winners={view.result.winners} scores={view.result.scores} nameOf={nameOf} />
-  else if (canAct && view.legalActions.length > 0) {
+  else if (ask) {
+    footer = (
+      <PromptPanel
+        prompt={{ id: 'ask', promptId: '$confirm', text: ask.text, param: 'choice', choices: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }] }}
+        more={0}
+        undo={null}
+        clock={null}
+        onTable={false}
+        firstRef={firstChoice}
+        onAnswer={c => {
+          const a = ask.action
+          setAsk(null)
+          if (c === 'yes') { askedYes.current = Date.now(); sendRaw(a) } else focusWanted.current = Date.now()
+        }}
+        onOpenForm={() => undefined}
+      />
+    )
+  } else if (prompt) {
+    footer = (
+      <>
+        {picker.form
+          ? <InputForm form={picker.form} ix={targetIx} onChange={picker.setValue} onActive={picker.setActive} onConfirm={picker.confirm} onCancel={cancelPick} />
+          : (
+            <PromptPanel
+              prompt={prompt}
+              more={prompts.length - 1}
+              undo={view.undo}
+              clock={promptClock ? { item: promptClock, now: clockState.now } : null}
+              onTable={(prompt.choices ?? []).some(c => table.selectable.has(c.id))}
+              firstRef={firstChoice}
+              onAnswer={answer}
+              onOpenForm={() => { const a = promptActions(prompt)[0]; if (a) picker.send(a) }}
+            />
+          )}
+        {prompt.promptId !== '$endTurn' && turnControls}
+      </>
+    )
+  } else if (canAct && (ordinary.length > 0 || hasControls)) {
     const waitingFor = view.activePlayerIds.filter(id => id !== myPlayerId && !view.submittedPlayerIds.includes(id)).length
     footer = (
       <>
@@ -276,6 +396,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
             onCancel={cancelPick}
           />
         )}
+      {turnControls}
       </>
     )
   } else if (canAct && !simultaneous && nActive === 1) {
@@ -285,7 +406,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
     footer = <p className={styles.waiting}>No moves available. The game will continue when others act.</p>
   } else if (me) {
     const who = simultaneous || nActive > 1 ? 'other players' : view.currentPlayerId ? nameOf(view.currentPlayerId) : 'other players'
-    footer = <p className={styles.waiting}>Waiting for {who}...</p>
+    footer = <p className={styles.waiting}>{waitingLine ?? `Waiting for ${who}...`}</p>
   }
 
   // Boards and shared zones as named blocks, in definition order (boards first, as before).
@@ -315,7 +436,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
       <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} onClick={() => setNotice(null)}>OK</button>
     </p>
   )
-  const headerInner = (<><GameHeader view={headerView} isSpectator={!me} isMyTurn={canAct} turnText={turnText} /><Clocks items={clocks} now={clockState.now} spoken={clockState.spoken} /></>)
+  const headerInner = (<><GameHeader view={headerView} isSpectator={!me} isMyTurn={canAct} turnText={turnText} /><Clocks items={tableClocks} now={clockState.now} spoken={clockState.spoken} />{me && !gameOver && <TableSettings askFirst={askFirst} onChange={setAskFirst} />}</>)
   const roundInner = simultaneous && !gameOver ? <RoundStatus view={view} myPlayerId={myPlayerId} nameOf={nameOf} /> : null
 
   if (view.table) {

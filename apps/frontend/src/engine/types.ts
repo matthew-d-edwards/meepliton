@@ -346,7 +346,36 @@ export interface CustomView {
   timers?: TimerView[]
   /** When the current phase's time limit runs out (ISO time), if it has one. */
   phaseDueAt?: string | null
+  /** Section 20.5: the viewer's own open questions, newest first. Only in games that declare prompts; only the newest carries choices or inputs. */
+  prompts?: PromptView[]
+  /** Section 20.5: other players' open questions (what is asked is there only when the prompt is public). */
+  waitingOn?: WaitingOn[]
+  /** Section 20.2: absent without undo; null for a player who is not acting; `available: false` (label null, steps 0) for the acting player with nothing to take back. */
+  undo?: UndoView | null
 }
+
+/** A question the game asks the viewer. Answer with `{ type: '$answer', params: { prompt: id, [param]: <choice id | picked> } }`. */
+export interface PromptView {
+  id: string
+  /** The declared prompt's id; `$confirm` (choices `yes` / `no`) and `$endTurn` (choices `end` / `back`) are built in. */
+  promptId: string
+  text: string
+  dueAt?: string
+  /** A piece (drawn with the question) or a place (named only). */
+  show?: { id?: string; zone?: string; label: string; image?: ImageRef | null }
+  /** The answer parameter that carries the pick: `choice` for buttons, `picked` for pieces and values. */
+  param: 'choice' | 'picked'
+  /** Newest prompt only. A pick prompt lists pieces: `id` is the piece id or an opaque `~token` for a hidden piece. */
+  choices?: PromptChoice[]
+  /** Number, order, text and many-pick prompts (newest only): described like a legal action's inputs. */
+  inputs?: ActionInput[]
+}
+
+export interface PromptChoice { id: string; label: string; image?: ImageRef | null }
+
+export interface WaitingOn { player: string; text?: string }
+
+export interface UndoView { available: boolean; label: string | null; steps: number }
 
 /** One cell of a sheet (section 19.1). `gap` and `margin` are pixels in the source image. */
 export interface ImageCell { col: number; row: number; cols: number; rows: number; gap: number; margin: number }
