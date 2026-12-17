@@ -319,13 +319,15 @@ export interface CustomView {
   /** Simultaneous: the viewer's own pending choice. */
   mySubmission: LegalAction | null
   result: { winners: string[]; scores: Record<string, number> | null } | null
+  /** The designer's arrangement of the table (section 18). Absent = automatic layout. */
+  table?: TableView
   /** Running clocks (section 15.3). Absent when the game uses none. */
   timers?: TimerView[]
   /** When the current phase's time limit runs out (ISO time), if it has one. */
   phaseDueAt?: string | null
 }
 
-export interface VarView { id: string; label: string; value: Json }
+export interface VarView { id: string; label: string; value: Json; display?: 'value' | 'none' }
 
 export interface PlayerView {
   id: string
@@ -342,6 +344,8 @@ export interface ZoneView {
   owner: string | null
   layout: ZoneLayout
   visibility: ZoneVisibility
+  /** How the designer wants it drawn (section 18). Default "pieces". */
+  display?: DisplayMode
   count: number
   /** bottom → top; null when the viewer may not see the cards. */
   cards: CardView[] | null
@@ -350,6 +354,8 @@ export interface ZoneView {
 export interface BoardView {
   id: string
   label: string
+  /** How the designer wants it drawn (section 18). Default "pieces". */
+  display?: DisplayMode
   /** Width ÷ height of the board's box. */
   aspect: number
   spaces: SpaceView[]
@@ -449,6 +455,18 @@ export interface ActionInput {
   max?: number
   /** text */
   maxLength?: number
+}
+
+export type DisplayMode = 'pieces' | 'count' | 'none'
+
+export interface TableView {
+  /** Desktop and tablet: a 12-column grid; rows grow to fit. */
+  areas: { show: string; col: number; row: number; w: number; h: number }[]
+  /** Top-to-bottom order on a phone; null = derive from the areas. */
+  phone: string[] | null
+  /** Order of values and zones inside each player's panel. */
+  playerPanel: string[] | null
+  groups: { id: string; label: string; show: string[]; tabs: boolean }[]
 }
 
 export interface TimerView { name: string; label: string; dueAt: string }
