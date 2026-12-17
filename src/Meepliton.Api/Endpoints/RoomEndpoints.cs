@@ -198,14 +198,34 @@ public static class RoomEndpoints
             if (room.Status == RoomStatus.Finished)
                 return Results.Conflict(new { message = "Room has ended" });
 
-            // Idempotent — return 200 if the caller is already in the room.
-            var alreadyIn = await db.RoomPlayers.AnyAsync(rp => rp.RoomId == room.Id && rp.UserId == userId, ct);
-            if (!alreadyIn)
+            // Idempotent — return 200 if the caller is already in the room. Double-submits (StrictMode, double taps)
+            // are serialised per room in this process; the unique indexes on room_players are the cross-process backstop.
+            int? joinedSeat = null;
+            using (await JoinLocks.EnterAsync(room.Id, ct))
             {
-                var seat = await db.RoomPlayers.CountAsync(rp => rp.RoomId == room.Id, ct);
-                db.RoomPlayers.Add(new RoomPlayer { RoomId = room.Id, UserId = userId, SeatIndex = seat });
-                await db.SaveChangesAsync(ct);
+                for (var attempt = 0; attempt < 3 && joinedSeat is null; attempt++)
+                {
+                    if (await db.RoomPlayers.AnyAsync(rp => rp.RoomId == room.Id && rp.UserId == userId, ct)) break;
 
+                    var seats = await db.RoomPlayers.Where(rp => rp.RoomId == room.Id).Select(rp => rp.SeatIndex).ToListAsync(ct);
+                    var seat = seats.Count == 0 ? 0 : seats.Max() + 1;
+                    var row = new RoomPlayer { RoomId = room.Id, UserId = userId, SeatIndex = seat };
+                    db.RoomPlayers.Add(row);
+                    try
+                    {
+                        await db.SaveChangesAsync(ct);
+                        joinedSeat = seat;
+                    }
+                    catch (DbUpdateException)
+                    {
+                        // Another request got there first (same user, or the same seat): forget our row and look again.
+                        db.Entry(row).State = EntityState.Detached;
+                    }
+                }
+            }
+
+            if (joinedSeat is { } newSeat)
+            {
                 // Notify all players already in the room that a new player joined.
                 var user = await db.Users.FindAsync(new object[] { userId }, ct);
                 if (user is not null)
@@ -215,7 +235,7 @@ public static class RoomEndpoints
                         id          = user.Id,
                         displayName = user.DisplayName,
                         avatarUrl   = AvatarHelper.ResolveAvatarUrl(user.AvatarUrl, user.Email),
-                        seatIndex   = seat,
+                        seatIndex   = newSeat,
                         connected   = true,
                     }, ct);
                 }
@@ -232,7 +252,7 @@ public static class RoomEndpoints
             var module = modules.FirstOrDefault(m => m.GameId == room.GameId);
             if (module is null) return Results.Problem($"Unknown game: {room.GameId}");
 
-            var playerCount = await db.RoomPlayers.CountAsync(rp => rp.RoomId == roomId, ct);
+            var playerCount = await db.RoomPlayers.Where(rp => rp.RoomId == roomId).Select(rp => rp.UserId).Distinct().CountAsync(ct);
             if (playerCount < module.MinPlayers)
                 return Results.BadRequest(new { message = $"Need at least {module.MinPlayers} players to start." });
 
@@ -240,6 +260,8 @@ public static class RoomEndpoints
                 .Where(rp => rp.RoomId == roomId)
                 .Join(db.Users, rp => rp.UserId, u => u.Id, (rp, u) => new { u.Id, u.DisplayName, u.AvatarUrl, u.Email, rp.SeatIndex })
                 .ToListAsync(ct))
+                .OrderBy(p => p.SeatIndex)
+                .GroupBy(p => p.Id).Select(g => g.First()) // defensive: one seat per user, whatever the table holds
                 .Select(p => new PlayerInfo(p.Id, p.DisplayName, AvatarHelper.ResolveAvatarUrl(p.AvatarUrl, p.Email), p.SeatIndex))
                 .ToList();
 
@@ -388,4 +410,23 @@ public static class RoomEndpoints
     record CreateRoomRequest(string GameId, System.Text.Json.JsonDocument? Options = null);
     record JoinRoomRequest(string Code);
     record TransferHostRequest(string TargetUserId);
+}
+
+
+/// <summary>Per-room async locks so concurrent joins to one room run one at a time in this process.</summary>
+internal static class JoinLocks
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Locks = new();
+
+    public static async Task<IDisposable> EnterAsync(string roomId, CancellationToken ct)
+    {
+        var gate = Locks.GetOrAdd(roomId, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        return new Releaser(gate);
+    }
+
+    private sealed class Releaser(SemaphoreSlim gate) : IDisposable
+    {
+        public void Dispose() => gate.Release();
+    }
 }

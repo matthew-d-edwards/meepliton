@@ -161,4 +161,27 @@ public class RoomPlatformTests(PlatformApiFactory factory) : IClassFixture<Platf
         result.RejectionReason.Should().Be("That action could not be processed.");
         result.NewState.Should().BeSameAs(state);
     }
+
+    [Fact]
+    public async Task ConcurrentJoinsByOneUser_SeatThemOnce_AndTheGameStarts()
+    {
+        var (host, _) = await SignInAsync("joinhost@test.com");
+        var (guest, guestId) = await SignInAsync("joinguest@test.com");
+        var roomId = await CreateRoomAsync(host, new { x = 1 });
+        string code;
+        using (var scope = factory.Services.CreateScope())
+            code = (await scope.ServiceProvider.GetRequiredService<PlatformDbContext>().Rooms.FindAsync(roomId))!.JoinCode;
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => guest.PostAsJsonAsync("/api/rooms/join", new { code })));
+        results.Should().OnlyContain(r => r.StatusCode == HttpStatusCode.OK);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            (await db.RoomPlayers.CountAsync(rp => rp.RoomId == roomId && rp.UserId == guestId)).Should().Be(1);
+            (await db.RoomPlayers.Where(rp => rp.RoomId == roomId).Select(rp => rp.SeatIndex).OrderBy(x => x).ToListAsync())
+                .Should().Equal(0, 1);
+        }
+        (await host.PostAsync($"/api/rooms/{roomId}/start", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
 }

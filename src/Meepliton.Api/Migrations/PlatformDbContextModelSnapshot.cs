@@ -404,6 +404,12 @@ namespace Meepliton.Api.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("RoomId", "SeatIndex")
+                        .IsUnique();
+
+                    b.HasIndex("RoomId", "UserId")
+                        .IsUnique();
+
                     b.ToTable("room_players", (string)null);
                 });
 
