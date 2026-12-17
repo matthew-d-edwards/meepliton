@@ -138,14 +138,18 @@ internal sealed partial class DefinitionLoader
     /// <summary>One rule, wherever it is written: the definition's own <c>rules</c> or the rules of a piece.</summary>
     private RuleDef? LoadRule(JsonElement el, string path, string? id)
     {
-        WarnUnknown(el, path, "id", "when", "on", "var", "action", "timer", "if", "do", "deny", "settle");
+        WarnUnknown(el, path, "id", "when", "on", "var", "of", "action", "timer", "if", "do", "deny", "settle");
         var on = Choice(el, "on", path, RuleEvents, "moved");
         if (!el.TryGetProperty("on", out _)) _bag.Error(Join(path, "on"), $"'on' is required: one of {string.Join(", ", RuleEvents)}.");
         var variable = el.TryGetProperty("var", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         var action = el.TryGetProperty("action", out var ac) && ac.ValueKind == JsonValueKind.String ? ac.GetString() : null;
         var timer = el.TryGetProperty("timer", out var tm) && tm.ValueKind == JsonValueKind.String ? tm.GetString() : null;
-        if (on == "changed" && variable is null) _bag.Error(Join(path, "var"), "A 'changed' rule names the variable it watches in 'var'.");
+        var hasOf = el.TryGetProperty("of", out var ofEl) && ofEl.ValueKind != JsonValueKind.Null;
+        var of = hasOf && on == "changed" ? LoadExprProp(el, "of", path, required: false) : null;
+        if (on == "changed" && variable is null && !hasOf) _bag.Error(Join(path, "of"), "A 'changed' rule names the variable or property it watches in 'of' (or 'var').");
+        if (on == "changed" && variable is not null && hasOf) _bag.Error(Join(path, "of"), "Use 'of' or 'var', not both.");
         if (on != "changed" && variable is not null) _bag.Error(Join(path, "var"), "'var' belongs to 'changed' rules.");
+        if (on != "changed" && hasOf) _bag.Error(Join(path, "of"), "'of' belongs to 'changed' rules.");
         if (on is not ("acted" or RuleDef.Check) && action is not null) _bag.Error(Join(path, "action"), "'action' belongs to 'acted' and 'check' rules.");
         if (on == "timer" && timer is null) _bag.Error(Join(path, "timer"), "A 'timer' rule names the timer it watches in 'timer'.");
         if (on != "timer" && timer is not null) _bag.Error(Join(path, "timer"), "'timer' belongs to 'timer' rules.");
@@ -172,7 +176,7 @@ internal sealed partial class DefinitionLoader
             turnEnd = Choice(el, "settle", path, ["always", "turnEnd"], "always") == "turnEnd";
             if (turnEnd && on != RuleDef.Always) _bag.Error(Join(path, "settle"), "'settle' belongs to standing rules (on: \"always\").");
         }
-        return id is not null && (doScript is not null || on == RuleDef.Check) ? new RuleDef(id, on, variable, action, cond, doScript, deny, timer, path, turnEnd) : null;
+        return id is not null && (doScript is not null || on == RuleDef.Check) ? new RuleDef(id, on, variable, action, cond, doScript, deny, timer, path, turnEnd, of) : null;
     }
 
     private CompiledExpr? LoadScore(JsonElement root)

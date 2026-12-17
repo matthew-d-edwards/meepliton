@@ -134,7 +134,7 @@ internal sealed partial class Binder
 
         foreach (var rule in _model.Rules.Concat(_model.PieceRules))
         {
-            if (rule.On == "changed")
+            if (rule.On == "changed" && rule.Var is not null)
             {
                 var variable = _model.Vars.FirstOrDefault(v => v.Id == rule.Var);
                 if (variable is null) _bag.Error(rule.Path + ".var", $"There is no variable '{rule.Var}'.");
@@ -313,9 +313,21 @@ internal sealed partial class Binder
         _ => [],
     };
 
+    /// <summary>
+    /// The names a <c>changed</c> rule sees (format reference, 21.2): <c>old</c> and <c>new</c>, with <c>thing</c> when it is written
+    /// with <c>of</c> and names a property, and <c>player</c> for a player variable. A rule written with <c>var</c> sees what it always did.
+    /// </summary>
+    private string[] ChangeNames(RuleDef rule) => _model.Changes.Of(rule) switch
+    {
+        VarTarget v when rule.Of is null => EventNames("changed", v.PerPlayer),
+        VarTarget v => v.PerPlayer ? ["thing", "player", "old", "new"] : ["thing", "old", "new"],
+        PieceTarget or PlaceTarget => ["thing", "old", "new"],
+        _ => ["old", "new"],
+    };
+
     private void CheckRule(RuleDef rule, bool onPiece = false)
     {
-        var playerVariable = rule.On == "changed" && _model.Vars.Any(v => v.Id == rule.Var && v.PerPlayer);
+        var names = rule.On == "changed" ? ChangeNames(rule) : EventNames(rule.On, playerVariable: false);
         RuleContext Context(CompiledScript? script, CompiledExpr? expr, bool allowRandom)
         {
             var checkedAction = rule.IsCheck && rule.Action is not null && _model.ActionById.TryGetValue(rule.Action, out var named) ? named : null;
@@ -324,7 +336,7 @@ internal sealed partial class Binder
                 Slot = script?.Slot ?? expr!.Slot, AllowRandom = allowRandom,
                 ActionParams = checkedAction is null ? null : [.. checkedAction.Params.Select(p => p.Name)],
             };
-            foreach (var name in EventNames(rule.On, playerVariable)) ctx.Scopes[0][name] = LocalKind.Parameter;
+            foreach (var name in names) ctx.Scopes[0][name] = LocalKind.Parameter;
             if (onPiece) ctx.Scopes[0]["self"] = LocalKind.Parameter;
             return ctx;
         }
@@ -336,9 +348,31 @@ internal sealed partial class Binder
                 foreach (var p in action.Params) ctx.Scopes[0][p.Name] = LocalKind.Parameter;
             return ctx;
         }
+        if (_model.Changes.Of(rule) is WatchTarget watched) CheckWatched(rule, watched.Expr);
         if (rule.If is { } condition) CheckExpr(condition.Node, Condition(condition));
         if (rule.Do is { } body) CheckScript(body, Context(body, null, allowRandom: true));
     }
+
+    /// <summary>A watched expression belongs to the game, not to a player or an event: no <c>random</c>, no <c>me</c>, no event names.</summary>
+    private void CheckWatched(RuleDef rule, CompiledExpr expression)
+    {
+        CheckExpr(expression.Node, new RuleContext { Slot = expression.Slot, AllowRandom = false });
+        if (FindMe(expression.Node) is { } me)
+            _bag.Error(expression.Slot, me, "'me' cannot be used in a watched value: it is worked out for the game, not for one player.");
+    }
+
+    private static RefExpr? FindMe(Expr e) => e switch
+    {
+        RefExpr { Name: "me" } r => r,
+        GetExpr g => FindMe(g.Target),
+        BinaryExpr b => FindMe(b.Left) ?? FindMe(b.Right),
+        UnaryExpr u => FindMe(u.Operand),
+        CondExpr c => FindMe(c.If) ?? FindMe(c.Then) ?? FindMe(c.Else),
+        ListExpr l => l.Items.Select(FindMe).FirstOrDefault(x => x is not null),
+        CallExpr c => c.Args.Select(FindMe).FirstOrDefault(x => x is not null),
+        LambdaExpr l => l.Param == "me" ? null : FindMe(l.Body),
+        _ => null,
+    };
 
     private void DeclareParameter(RuleContext ctx, string name, Node? at)
     {

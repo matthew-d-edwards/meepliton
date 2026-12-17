@@ -9,6 +9,15 @@ internal sealed record Moved(string Piece, string? From, string To) : GameEvent;
 /// <summary>A stored variable changed value. <c>Player</c> is set for player variables.</summary>
 internal sealed record Changed(string Var, string? Player, object? Old, object? New) : GameEvent;
 
+/// <summary>A changeable value of a piece changed (only recorded for values some rule watches).</summary>
+/// <param name="Set">The piece's type.</param>
+internal sealed record PieceChanged(string Set, string Piece, string Prop, object? Old, object? New) : GameEvent;
+
+/// <summary>A changeable value of a zone or board space changed (only recorded for values some rule watches).</summary>
+/// <param name="Owner">The zone's or board's id.</param>
+/// <param name="Key">The place's zone key.</param>
+internal sealed record PlaceChanged(string Owner, string Key, string Prop, object? Old, object? New) : GameEvent;
+
 /// <summary>An action's effect finished.</summary>
 internal sealed record Acted(string Player, string Action) : GameEvent;
 

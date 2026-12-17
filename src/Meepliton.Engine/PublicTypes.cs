@@ -124,6 +124,12 @@ public sealed record EngineLimits
     /// <summary>Links on all boards together, including those added during play.</summary>
     public int MaxLinksTotal { get; init; } = 12_000;
 
+    /// <summary>Rules that may watch an expression (<c>on: "changed"</c> with an expression in <c>of</c>).</summary>
+    public int MaxWatchedExpressions { get; init; } = 40;
+
+    /// <summary>Interpreter steps one watched expression may take each time it is worked out.</summary>
+    public int MaxWatchSteps { get; init; } = 2_000;
+
     public static EngineLimits Default { get; } = new();
 }
 

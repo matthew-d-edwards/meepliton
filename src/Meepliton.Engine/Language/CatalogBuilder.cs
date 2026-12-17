@@ -20,7 +20,7 @@ internal static class CatalogBuilder
     private static readonly (string On, string Doc)[] Events =
     [
         ("moved", "After a piece changes place."),
-        ("changed", "After the variable named in 'var' changes value (player is bound for player variables)."),
+        ("changed", "After the value named in 'of' changes: a variable (game.x, player.x), a property of every piece of a type (units.wounded), of a zone or of a board's spaces (market.open), or an expression such as count(deck) that is worked out again after things happen. thing is what changed (the piece, place or player), with old and new; player is bound for player variables. 'var' is the short way to name a variable. Changes made by setup do not count."),
         ("acted", "After an action's effect; set 'action' to react to one action only. me is the acting player."),
         ("turn", "After the current player changes."),
         ("timer", "When the timer named in 'timer' runs out (see startTimer). The name is bound as timer."),
@@ -82,7 +82,7 @@ internal static class CatalogBuilder
                 w.WriteString("on", on);
                 w.WriteString("doc", doc);
                 w.WriteStartArray("names");
-                foreach (var name in Binder.EventNames(on, playerVariable: on == "changed")) w.WriteStringValue(name);
+                foreach (var name in on == "changed" ? ["thing", "player", "old", "new"] : Binder.EventNames(on, playerVariable: false)) w.WriteStringValue(name);
                 w.WriteEndArray();
                 w.WriteEndObject();
             }

@@ -29,7 +29,18 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
     {
         _running = "setup";
         _handedOn = true;
-        if (model.Setup is { } setup) Execute(setup, new Scope(null), me: null);
+        if (model.Setup is { } setup)
+        {
+            state.Quiet = true; // what setup sets is how the game starts, not a change (21.2); pieces it moves are still reacted to
+            try
+            {
+                Execute(setup, new Scope(null), me: null);
+            }
+            finally
+            {
+                state.Quiet = false;
+            }
+        }
         if (state.PendingChange is null && !state.IsOver) state.PendingChange = new PhaseChange(PhaseChangeKind.Goto, model.Phases[0].Id);
         Run();
     }
@@ -191,11 +202,12 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
             var ev = state.Events.Dequeue();
             budget.Tick();
             if (ev is TurnChanged) _handedOn = true;
+            if (ev is PlaceChanged { Key: var gone } && !state.Zones.ContainsKey(gone)) continue; // the space was taken off its board since
             var (kind, scope, me) = Describe(ev);
             foreach (var (rule, self) in LiveRules.RulesFor(model, state, kind).ToList())
             {
-                if (!StillApplies(self) || !Watches(rule, ev)) continue;
-                var local = WithSelf(scope, self);
+                if (!StillApplies(self) || !Watches(rule, ev, self)) continue;
+                var local = WithSelf(WithThing(scope, rule, ev), self);
                 if (!Holds(rule, local, me)) continue;
                 _running = $"rule '{rule.Id}'";
                 trace?.Add("react", "rule", $"Rule '{rule.Id}' ran because {EventText(ev)}.", rule.Id, rule.Path);
@@ -372,8 +384,21 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
                 return ("moved", scope, null);
             case Changed c:
                 if (c.Player is not null) scope.Declare("player", c.Player);
-                scope.Declare("old", c.Old);
-                scope.Declare("new", c.New);
+                var variable = model.HasPlaceDecls ? (c.Player is null ? model.GlobalVarById : model.PlayerVarById).GetValueOrDefault(c.Var)?.Declaration : null;
+                scope.Declare("old", Seen(variable, c.Old));
+                scope.Declare("new", Seen(variable, c.New));
+                return ("changed", scope, null);
+            case PieceChanged p:
+                var pieceValue = model.HasPlaceDecls ? model.PieceDecl(p.Set, p.Prop) : null;
+                scope.Declare("thing", p.Piece);
+                scope.Declare("old", Seen(pieceValue, p.Old));
+                scope.Declare("new", Seen(pieceValue, p.New));
+                return ("changed", scope, null);
+            case PlaceChanged p:
+                var placeValue = model.HasPlaceDecls ? model.PlaceDecls(p.Key).FirstOrDefault(d => d.Name == p.Prop) : null;
+                scope.Declare("thing", Values.FromKey(model, state, p.Key));
+                scope.Declare("old", Seen(placeValue, p.Old));
+                scope.Declare("new", Seen(placeValue, p.New));
                 return ("changed", scope, null);
             case Acted a:
                 scope.Declare("action", a.Action);
@@ -389,9 +414,28 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
         }
     }
 
-    private static bool Watches(RuleDef rule, GameEvent ev) => ev switch
+    /// <summary>A stored value as rules see it: a place's key becomes the place.</summary>
+    private object? Seen(PropertyDecl? declaration, object? stored) =>
+        declaration is null ? stored : Declared.Read(declaration, stored, state, model);
+
+    /// <summary>
+    /// A rule that names a variable in <c>of</c> also gets <c>thing</c>: the player whose value changed, or nothing for a global one.
+    /// A rule written the short way with <c>var</c> sees exactly the names it always did.
+    /// </summary>
+    private static Scope WithThing(Scope scope, RuleDef rule, GameEvent ev)
     {
-        Changed c => rule.Var == c.Var,
+        if (ev is not Changed c || rule.Of is null) return scope;
+        var inner = new Scope(scope);
+        inner.Declare("thing", c.Player);
+        return inner;
+    }
+
+    /// <summary>True when the rule reacts to this event: for a change, when it is a change of what the rule watches (21.2).</summary>
+    private bool Watches(RuleDef rule, GameEvent ev, string? self) => ev switch
+    {
+        Changed c => model.Changes.Of(rule) is VarTarget v && v.Var == c.Var,
+        PieceChanged p => model.Changes.Of(rule) is PieceTarget t && t.Set == p.Set && t.Prop == p.Prop && (!t.OwnOnly || p.Piece == self),
+        PlaceChanged p => model.Changes.Of(rule) is PlaceTarget t && t.Owner == p.Owner && t.Prop == p.Prop,
         Acted a => rule.Action is null || rule.Action == a.Action,
         TimerFired f => rule.Timer == f.Name,
         _ => true,

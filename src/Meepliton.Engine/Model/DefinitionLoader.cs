@@ -79,6 +79,7 @@ internal sealed partial class DefinitionLoader
         var view = LoadView(root);
         var score = LoadScore(root);
         var table = LoadTable(root, zones, boards, vars);
+        var changes = ResolveChangeTargets(sets, zones, boards, vars, rules); // last: piece rules are read before zones and variables
 
         if (_bag.HasErrors || meta is null) return null;
 
@@ -106,6 +107,7 @@ internal sealed partial class DefinitionLoader
             Functions = functions,
             Procedures = procedures,
             Rules = rules,
+            Changes = changes,
             Score = score,
             Setup = setup,
             Phases = phases,

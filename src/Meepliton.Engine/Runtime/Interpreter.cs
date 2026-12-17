@@ -131,7 +131,8 @@ internal sealed partial class Interpreter : IRuleEvaluator
                 }
                 if (target is string cid && State.Components.TryGetValue(cid, out var piece) && piece.StateDefaults.ContainsKey(g.Prop))
                 {
-                    State.SetPieceValue(cid, g.Prop, Store(Model.PieceDecl(piece.Set, g.Prop) ?? PropertyDecl.Plain(g.Prop, null), value));
+                    State.SetPieceValue(cid, g.Prop, Store(Model.PieceDecl(piece.Set, g.Prop) ?? PropertyDecl.Plain(g.Prop, null), value),
+                        notify: Model.Changes.PieceProps.Contains((piece.Set, g.Prop)));
                     return;
                 }
                 if (target is ZoneRef place && Model.HasPlaceState)
@@ -139,7 +140,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
                     var decls = Model.PlaceDecls(place.Key);
                     if (decls.FirstOrDefault(d => d.Name == g.Prop) is { } placeDecl)
                     {
-                        State.SetPlaceValue(Model, place.Key, g.Prop, Store(placeDecl, value), notify: false);
+                        State.SetPlaceValue(Model, place.Key, g.Prop, Store(placeDecl, value), notify: Model.Changes.PlaceProps.Contains((GameState.PlaceOwner(place.Key), g.Prop)));
                         return;
                     }
                     if (decls.Count > 0) throw new RuleException($"Cannot assign to '{g.Prop}': this place has no changeable value of that name; declare it under 'state'.");

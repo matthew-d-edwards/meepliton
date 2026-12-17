@@ -1887,7 +1887,25 @@ keys onto actions; the table offers them only when the action is legal.
   3. Anything else is a watched expression.
   - Old-way properties can be watched. Piece rules cannot watch expressions.
 - Change rules bind `thing`, `old` and `new`, and fire once for each change, in the order the changes happened.
+  - `thing` is the piece, the place (the zone, a player's copy of a player zone, or the space) or the player; for a global
+    variable it is nothing. `player` is bound as well for a player variable; `old` and `new` are read the way rules read the
+    value (a stored place is the place).
+  - A rule written the short way with `var` sees exactly the names it always did (`old`, `new`, and `player` for a player
+    variable) and no `thing`, so a game with a variable called `thing` is unaffected. `thing` comes with `of`.
+  - A bare name in `of` may also be a player variable (`of: "morale"` is `var: "morale"`). `x.state.p` is the same as `x.p`
+    for every kind word. When a kind word is also the name of a global variable (`leader.score`), `of` is a watched
+    expression.
+  - A kind word without that value is an error at `rules[i].of`: `'units' has no changeable property 'hp'; add it under
+    'state'.` (`There is no player variable 'luck'.` for `player.` and `game.`). `of` and `var` together are an error.
+  - A piece's or place's change is only recorded when some rule watches that value of that kind, so a game that watches
+    nothing does exactly the work it did before. Changes to variables are recorded as they always were.
+  - A change is dropped, and fires nothing, when its piece is destroyed or its space is taken off the board before it is
+    reacted to.
+  - A rule on a piece that names one of its own values hears only about its own piece, and only while the piece is in a live
+    place (15.2). Written as `units.wounded` it hears about every piece of the type.
 - "Setup" means the `setup` script only. Its variable and property changes fire nothing; `moved` still fires.
+  This holds for rules written with `var` too (before section 21 those fired for changes made by setup). Rules that
+  run because setup moved a piece, and the first phase's `onEnter`, come after setup: what they change fires.
 - A watched value is checked after each React round in which a script ran, in definition order. A change made and undone
   within one round does not fire.
 - The first value seen is the baseline (taken right after setup). It is stored in `watched`, never shown to players, and

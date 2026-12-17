@@ -116,7 +116,8 @@ internal sealed record ProcedureDef(string Id, IReadOnlyList<string> Params, Com
 /// A triggered rule (<c>on</c> is moved, changed, acted, turn or timer), a standing rule (<c>always</c>) or a check rule
 /// (<c>check</c>: it denies an action instead of doing something).
 /// </summary>
-/// <param name="Var">changed only: the variable watched.</param>
+/// <param name="Var">changed only: the variable watched (the short way to write <c>of</c> for a variable).</param>
+/// <param name="Of">changed only: what is watched, when not written as <c>var</c>: a variable, a property of a kind of thing, or an expression (21.2).</param>
 /// <param name="Action">acted and check: the action watched, or null for every action.</param>
 /// <param name="Timer">timer only: the name of the timer watched.</param>
 /// <param name="Do">What the rule does; null for a check rule.</param>
@@ -124,7 +125,7 @@ internal sealed record ProcedureDef(string Id, IReadOnlyList<string> Params, Com
 /// <param name="Path">Where the rule is written in the definition, for example <c>rules[2]</c> or <c>components[0].items[1].rules[0]</c>.</param>
 internal sealed record RuleDef(
     string Id, string On, string? Var, string? Action, CompiledExpr? If, CompiledScript? Do, string? Deny = null, string? Timer = null,
-    string Path = "", bool TurnEnd = false)
+    string Path = "", bool TurnEnd = false, CompiledExpr? Of = null)
 {
     public const string Always = "always";
     public const string Check = "check";
@@ -264,6 +265,9 @@ internal sealed class GameModel
 
     /// <summary>Every rule written on a piece type or item (not the definition's own <see cref="Rules"/>), in definition order.</summary>
     public IReadOnlyList<RuleDef> PieceRules { get; init; } = [];
+
+    /// <summary>What each <c>changed</c> rule watches, and which properties anything watches (format reference, 21.2).</summary>
+    public ChangeIndex Changes { get; init; } = ChangeIndex.Empty;
 
     /// <summary>Every declaration of a property name, across variables and piece types (more than one when two kinds use the same name).</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<PropertyDecl>> DeclsByName { get; init; } = new Dictionary<string, IReadOnlyList<PropertyDecl>>();
