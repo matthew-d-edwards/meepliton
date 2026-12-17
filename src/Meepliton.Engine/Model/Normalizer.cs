@@ -20,6 +20,8 @@ internal static partial class Normalizer
             w.WriteNumber("minPlayers", m.Meta.MinPlayers);
             w.WriteNumber("maxPlayers", m.Meta.MaxPlayers);
             w.WriteString("teams", m.Meta.SeatParityTeams ? "seatParity" : "none");
+            if (m.Meta.Undo != "none") w.WriteString("undo", m.Meta.Undo);
+            if (m.Meta.Confirm != "none") w.WriteString("confirm", m.Meta.Confirm);
             w.WriteEndObject();
 
             WriteOptions(w, m.Options);
@@ -144,6 +146,8 @@ internal static partial class Normalizer
                     AstWriter.WriteExpr(w, p.TimeLimit.Node);
                 }
                 if (p.OnTimeout is not null) WriteScript(w, "onTimeout", p.OnTimeout);
+                if (p.Confirm is not null) w.WriteString("confirm", p.Confirm);
+                if (p.EndTurn is { } endTurn) WriteEndTurn(w, endTurn);
                 w.WriteStartArray("actions");
                 foreach (var a in p.Actions) w.WriteStringValue(a);
                 w.WriteEndArray();
@@ -193,9 +197,18 @@ internal static partial class Normalizer
                 w.WritePropertyName("effect");
                 AstWriter.WriteScript(w, a.Effect.Statements);
                 if (a.Stale is not null) w.WriteString("stale", a.Stale);
+                if (a.ConfirmAlways) w.WriteBoolean("confirm", true);
+                else if (a.ConfirmText is not null)
+                {
+                    w.WritePropertyName("confirm");
+                    AstWriter.WriteExpr(w, a.ConfirmText.Node);
+                }
+                if (a.NoUndo) w.WriteBoolean("undo", false);
                 w.WriteEndObject();
             }
             w.WriteEndArray();
+
+            WritePrompts(w, m.Prompts);
 
             w.WriteStartObject("view");
             WriteLooks(w, "card", [("label", m.View.CardLabel), ("color", m.View.CardColor), ("image", m.View.CardImage),

@@ -1,7 +1,8 @@
 namespace Meepliton.Engine;
 
 /// <summary>A request to play an action; parameter values are rule values (or JSON scalars from a client).</summary>
-internal sealed record ActionRequest(string Type, IReadOnlyDictionary<string, object?> Params);
+/// <param name="Confirmed">True when the action is being tried out or has been confirmed, so it is not held for a question again.</param>
+internal sealed record ActionRequest(string Type, IReadOnlyDictionary<string, object?> Params, bool Confirmed = false);
 
 /// <summary>The result of running an action on an in-memory state.</summary>
 internal sealed record Outcome(GameState? State, string? Rejection, bool LimitHit, IReadOnlyList<TraceEntry>? Trace = null);
@@ -57,10 +58,14 @@ internal static class GameRunner
         var work = state.Clone();
         work.SeeTime(now);
         var sink = trace ? new TraceSink() : null;
+        if (request.Type == EvaluationCycle.UndoAction || IsTakeBack(state, playerId, request)) return Undo.Take(game, state, playerId, sink);
         try
         {
-            var rejection = new EvaluationCycle(game.Model, work, new Budget(limits), sink).Process(playerId, request);
-            return rejection is null ? new Outcome(work, null, false, sink?.Entries) : Reject(rejection, sink);
+            var cycle = new EvaluationCycle(game.Model, work, new Budget(limits), sink);
+            var rejection = cycle.Process(playerId, request);
+            if (rejection is not null) return Reject(rejection, sink);
+            Undo.Record(game, state, work, playerId, request, cycle.OnlyAsked);
+            return new Outcome(work, null, false, sink?.Entries);
         }
         catch (RuleLimitException e)
         {
@@ -73,6 +78,11 @@ internal static class GameRunner
             return Reject("Rule error: " + e.Message, sink);
         }
     }
+
+    /// <summary>"Take back" in the end-of-turn question is the same as <c>$undo</c>.</summary>
+    private static bool IsTakeBack(GameState state, string playerId, ActionRequest request) =>
+        request.Type == EvaluationCycle.AnswerAction && request.Params.GetValueOrDefault("choice") as string == PromptActions.BackChoice
+        && state.Prompts.Any(p => p.Id == request.Params.GetValueOrDefault("prompt") as string && p.Player == playerId && p.PromptId == PromptInstance.EndTurn);
 
     private static Outcome Reject(string message, TraceSink? sink = null) => new(null, message, false, sink?.Entries);
 }

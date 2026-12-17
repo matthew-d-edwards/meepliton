@@ -127,6 +127,7 @@ internal static partial class Normalizer
         }
         if (r.Do is not null) WriteScript(w, "do", r.Do);
         if (r.Deny is not null) w.WriteString("deny", r.Deny);
+        if (r.TurnEnd) w.WriteString("settle", "turnEnd");
         w.WriteEndObject();
     }
 }

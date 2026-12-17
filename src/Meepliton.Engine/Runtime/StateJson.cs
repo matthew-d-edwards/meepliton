@@ -80,7 +80,8 @@ internal static partial class StateJson
         }
     }
 
-    public static byte[] Write(CompiledGame game, GameState s)
+    /// <param name="snapshot">True for an undo mark: the definition and the marks themselves are left out.</param>
+    public static byte[] Write(CompiledGame game, GameState s, bool snapshot = false)
     {
         var model = game.Model;
         var buffer = new ArrayBufferWriter<byte>(4096 + game.NormalizedBytes.Length);
@@ -88,8 +89,11 @@ internal static partial class StateJson
         {
             w.WriteStartObject();
             w.WriteNumber("engine", EngineVersion);
-            w.WritePropertyName("definition");
-            w.WriteRawValue(game.NormalizedBytes, skipInputValidation: true);
+            if (!snapshot)
+            {
+                w.WritePropertyName("definition");
+                w.WriteRawValue(game.NormalizedBytes, skipInputValidation: true);
+            }
 
             w.WriteStartArray("players");
             foreach (var p in s.Players)
@@ -231,6 +235,8 @@ internal static partial class StateJson
             w.WriteEndObject();
 
             WriteClock(w, s);
+            WritePrompts(w, s);
+            if (!snapshot) WriteUndo(w, s);
 
             w.WriteStartObject("rng");
             w.WriteString("seed", s.Seed.ToString(CultureInfo.InvariantCulture));
@@ -368,6 +374,7 @@ internal static partial class StateJson
                 }
 
             ReadClock(state, root);
+            ReadPrompts(state, root);
 
             var result = Prop(root, "result");
             if (result.ValueKind == JsonValueKind.Object)

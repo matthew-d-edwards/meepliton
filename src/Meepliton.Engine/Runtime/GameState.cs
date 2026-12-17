@@ -105,6 +105,8 @@ internal sealed class GameState
             long? next = PhaseDue;
             foreach (var t in Timers.Values)
                 if (next is null || t.Due < next) next = t.Due;
+            foreach (var p in Prompts)
+                if (p.DueAt is { } due && (next is null || due < next)) next = due;
             return next;
         }
     }
@@ -155,6 +157,24 @@ internal sealed class GameState
 
     /// <summary>Non-null once the game is over; empty means a draw.</summary>
     public List<string>? Winners { get; set; }
+
+    /// <summary>Questions that are open, oldest first (format reference, 20.5). Empty in most games.</summary>
+    public List<PromptInstance> Prompts { get; init; } = [];
+
+    /// <summary>How many questions have ever been asked; the next is numbered one higher.</summary>
+    public long PromptSeq { get; set; }
+
+    /// <summary>The change of turn waiting for "End turn" (20.3); null when nothing is held.</summary>
+    public TurnHold? Hold { get; set; }
+
+    /// <summary>The marks the acting player can go back to (20.2); null when there are none.</summary>
+    public UndoLog? Undo { get; set; }
+
+    /// <summary>While a player's action runs in a phase with a manual end of turn: that player. Handing the turn on is then held. Never stored.</summary>
+    public string? HoldingFor { get; set; }
+
+    /// <summary>Set by <c>resume()</c> / <c>cancel()</c> / <c>endTurnNow()</c> in a prompt's choice; read by the cycle when the choice's script is done. Never stored.</summary>
+    public string? PromptRequest { get; set; }
 
     /// <summary>A phase change requested by a script, applied after the script finishes.</summary>
     public PhaseChange? PendingChange { get; set; }
@@ -329,6 +349,17 @@ internal sealed class GameState
 
     public void SetCurrent(string? player)
     {
+        if (HoldingFor is not null)
+        {
+            // A manual end of turn: the change waits for "End turn". Reading current meanwhile still gives the player finishing their turn.
+            if (player != (Hold is { HasCurrent: true } ? Hold.Current : Current))
+            {
+                Hold ??= new TurnHold { Player = HoldingFor };
+                Hold.HasCurrent = true;
+                Hold.Current = player;
+            }
+            return;
+        }
         var previous = Current;
         Current = player;
         if (previous != player) Events.Enqueue(new TurnChanged(previous));
@@ -421,6 +452,11 @@ internal sealed class GameState
             EndedBy = EndedBy,
             Winners = Winners is null ? null : new List<string>(Winners),
             PendingChange = PendingChange,
+            Prompts = [.. Prompts],
+            PromptSeq = PromptSeq,
+            Hold = Hold?.Clone(),
+            Undo = Undo is null ? null : new UndoLog(Undo.Player, [.. Undo.Marks]),
+            HoldingFor = HoldingFor,
         };
         foreach (var (board, edits) in BoardEdits) copy.BoardEdits[board] = edits.Clone();
         return copy;

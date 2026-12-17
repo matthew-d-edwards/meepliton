@@ -5,7 +5,8 @@
     "description": "English draughts on an 8x8 board. Move a piece one step diagonally forward, or jump over an enemy piece to capture it; captures are mandatory and a jump must be continued if the same piece can jump again. A piece that reaches the far row is crowned a king and may move both ways. You win when your opponent has no pieces or no legal move left.",
     "minPlayers": 2,
     "maxPlayers": 2,
-    "teams": "none"
+    "teams": "none",
+    "undo": "turn"
   },
   "style": {
     "theme": {
@@ -165,6 +166,7 @@
       "id": "play",
       "label": "Move",
       "active": "current",
+      "endTurn": "manual",
       "prompt": "Move a piece one step diagonally, or jump to capture. If you can capture, you must.",
       "actions": [
         "jump",

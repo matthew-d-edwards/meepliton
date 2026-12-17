@@ -31,6 +31,8 @@ internal static class ActionExplainer
 
         if (state.IsOver) return No("over", "The game is over.");
         if (!state.PlayerById.ContainsKey(playerId)) return No("notActive", "You are not a player in this game.");
+        if (state.Prompts.Any(p => p.Player == playerId)) return No("prompt", "Answer the open question first.");
+        if (state.Prompts.FirstOrDefault(p => p.Blocks) is { } blocking) return No("prompt", $"Waiting for {state.PlayerById[blocking.Player].Name} to answer.");
         if (!phase.Actions.Contains(action.Id)) return No("notInPhase", $"'{action.Label}' is not available in the phase '{phase.Label}'.");
         try
         {

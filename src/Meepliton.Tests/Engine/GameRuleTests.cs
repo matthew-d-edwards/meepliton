@@ -139,18 +139,20 @@ public class GameRuleTests
     }
 
     [Fact]
-    public void Ordering_up_gives_the_dealer_the_card_and_a_discard_phase()
+    public void Ordering_up_gives_the_dealer_the_card_and_asks_them_to_discard_one()
     {
         var state = GameEngine.CreateInitialState(Euchre, Players(4), 21);
         var dealer = GlobalVar(state, "dealer").GetString()!;
         var upcard = Zone(state, "upcard").Single();
         Assert.True(Do(Euchre, ref state, Current(state), "orderUp").Accepted);
-        Assert.Equal("discard", Phase(state));
-        Assert.Equal(dealer, Current(state));
+        Assert.Equal("play", Phase(state));
         Assert.Equal(6, Zone(state, $"hand|{dealer}").Length);
         Assert.Contains(upcard, Zone(state, $"hand|{dealer}"));
+        var asked = GameEngine.Project(Euchre, state.RootElement, dealer).RootElement.GetProperty("prompts")[0];
+        Assert.Equal(6, asked.GetProperty("choices").GetArrayLength());
+        Assert.False(Do(Euchre, ref state, Current(state), "playCard", new { card = Zone(state, $"hand|{Current(state)}")[0] }).Accepted); // the table waits for the discard
         var discard = Zone(state, $"hand|{dealer}")[0];
-        Assert.True(Do(Euchre, ref state, dealer, "dealerDiscard", new { card = discard }).Accepted);
+        Assert.True(Do(Euchre, ref state, dealer, "$answer", new { prompt = asked.GetProperty("id").GetString(), picked = discard }).Accepted);
         Assert.Equal("play", Phase(state));
         Assert.Equal(5, Zone(state, $"hand|{dealer}").Length);
         Assert.Contains(discard, Zone(state, "buried"));

@@ -59,6 +59,13 @@ internal sealed class LegalActions
         CompiledGame game, GameState state, string playerId, EngineLimits limits, List<(string Message, bool IsLimit)>? problems = null)
     {
         if (state.IsOver || !state.PlayerById.ContainsKey(playerId)) return [];
+        if (PromptActions.Newest(state, playerId) is { } open)
+        {
+            var answers = PromptActions.For(game, state, open, limits, problems);
+            if (open.PromptId != PromptInstance.EndTurn) answers.AddRange(Undo.Offer(game, state, playerId));
+            return answers;
+        }
+        if (state.Prompts.Any(p => p.Blocks)) return [.. Undo.Offer(game, state, playerId)];
         try
         {
             if (!EvaluationCycle.ActivePlayers(game.Model, state, new Budget(limits)).Contains(playerId)) return [];
@@ -70,7 +77,15 @@ internal sealed class LegalActions
         }
         var lister = new LegalActions(game, state, playerId, limits, problems);
         lister.ListAll();
+        lister.ListEndTurn();
+        lister._result.AddRange(Undo.Offer(game, state, playerId));
         return lister._result;
+    }
+
+    /// <summary>A phase that lets the player end their turn early offers "End turn" among the choices.</summary>
+    private void ListEndTurn()
+    {
+        if (_model.PhaseById[_state.Phase].EndTurn is { Anytime: true }) _result.Add(new RunnableAction(EvaluationCycle.EndTurnAction, "End turn", [], []));
     }
 
     private bool Full => _result.Count >= _limits.MaxLegalActions;
@@ -286,6 +301,7 @@ internal sealed class LegalActions
         CompiledGame game, GameState state, string playerId, RunnableAction action, Func<ulong, ulong> below, EngineLimits limits,
         List<(string Message, bool IsLimit)>? problems)
     {
+        if (action.Type == EvaluationCycle.AnswerAction) return PromptActions.Complete(game, state, playerId, action, below, limits);
         var def = game.Model.ActionById[action.Type];
         var me = new LegalActions(game, state, playerId, limits, problems);
         var first = 0;

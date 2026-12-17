@@ -16,7 +16,7 @@ internal sealed partial class EvaluationCycle
     /// <summary>What is running now (a rule, an action, a phase script), so the game can say what ended it.</summary>
     private string _running = "setup";
 
-    private readonly record struct Due(bool IsPhase, string Name, long At);
+    private readonly record struct Due(bool IsPhase, string Name, long At, string? Prompt = null);
 
     /// <summary>Processes <c>$tick</c>: fires every timer and phase limit that has run out, one at a time.</summary>
     private string? Tick(string playerId)
@@ -48,11 +48,18 @@ internal sealed partial class EvaluationCycle
         Due? best = state.PhaseDue is { } pd && pd <= now ? new Due(true, "", pd) : null;
         foreach (var (name, timer) in state.Timers.OrderBy(kv => kv.Key, StringComparer.Ordinal))
             if (timer.Due <= now && (best is null || timer.Due < best.Value.At)) best = new Due(false, name, timer.Due);
+        foreach (var prompt in state.Prompts)
+            if (prompt.DueAt is { } at && at <= now && (best is null || at < best.Value.At)) best = new Due(false, "", at, prompt.Id);
         return best;
     }
 
     private void Fire(Due due)
     {
+        if (due.Prompt is not null)
+        {
+            FirePromptTimeout(due.Prompt);
+            return;
+        }
         if (!due.IsPhase)
         {
             state.Timers.Remove(due.Name);
@@ -65,6 +72,13 @@ internal sealed partial class EvaluationCycle
         trace?.Add("do", "timeout", $"The time limit of phase '{phase.Label}' ran out.", path: PhasePath(phase) + ".timeLimit");
         if (phase.Simultaneous) ResolveSubmissions(phase);
         _running = $"time limit of phase '{phase.Id}'";
+        if (state.Hold is not null)
+        {
+            // The player already did their move and only had to say "End turn": time running out says it for them.
+            trace?.Add("do", "timeout", "The time ran out while the turn was waiting to be ended, so it ended.", path: PhasePath(phase) + ".timeLimit");
+            ApplyHold();
+            return;
+        }
         if (phase.OnTimeout is { } script)
         {
             trace?.Add("do", "onTimeout", $"The 'onTimeout' script of phase '{phase.Label}' ran.", path: PhasePath(phase) + ".onTimeout");

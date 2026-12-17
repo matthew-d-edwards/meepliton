@@ -5,7 +5,8 @@
     "description": "Draw a landscape tile and lay it next to the others, turned so that lanes meet lanes, hedges meet hedges and meadow meets meadow. Then you may post one of your four wardens on it to claim its lane, its hedge or its pond. A feature scores when it is finished and the warden comes home; when the stack runs out, unfinished features score a little and the most points wins.",
     "minPlayers": 2,
     "maxPlayers": 4,
-    "teams": "none"
+    "teams": "none",
+    "undo": "turn"
   },
   "assets": [
     {
@@ -706,6 +707,7 @@
       "id": "lay",
       "label": "Lay a tile",
       "active": "current",
+      "endTurn": "manual",
       "prompt": "Lay the drawn tile next to another tile, turned so that every touching edge matches.",
       "onEnter": "drawNext();\nif (not isEmpty(drawn)) {\n  log(current.name + \" draws \" + top(drawn).name + \".\");\n} else if (isEmpty(stack)) {\n  stackDone = true;\n}",
       "actions": [
@@ -717,6 +719,7 @@
       "id": "warden",
       "label": "Post a warden",
       "active": "current",
+      "endTurn": "manual",
       "prompt": "You may post a warden on the tile you just laid to claim its lane, hedge or pond. A lane or hedge is finished when every one of its edges meets another tile; one that runs into the parish boundary stays unfinished.",
       "actions": [
         "postWarden",

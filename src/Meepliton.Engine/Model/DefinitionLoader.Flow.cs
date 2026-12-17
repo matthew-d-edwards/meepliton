@@ -15,7 +15,7 @@ internal sealed partial class DefinitionLoader
         var seen = new HashSet<string>();
         foreach (var (el, path) in Items(root, "phases", required: true))
         {
-            WarnUnknown(el, path, "id", "label", "active", "mode", "prompt", "onEnter", "onExit", "onResume", "afterAll", "resolveOrder", "actions", "timeLimit", "onTimeout");
+            WarnUnknown(el, path, "id", "label", "active", "mode", "prompt", "onEnter", "onExit", "onResume", "afterAll", "resolveOrder", "actions", "timeLimit", "onTimeout", "confirm", "endTurn");
             var id = Id(el, path, seen, forExpressions: false);
             var mode = Choice(el, "mode", path, ["turns", "simultaneous"], "turns");
             var simultaneous = mode == "simultaneous";
@@ -50,13 +50,48 @@ internal sealed partial class DefinitionLoader
             if (timeLimit is not null && onTimeout is null && afterAll is null)
                 _bag.Warning(Join(path, "timeLimit"), "This time limit has no 'onTimeout', so nothing happens when it runs out except that the clock starts again.");
 
+            var confirmMode = el.TryGetProperty("confirm", out _) ? Choice(el, "confirm", path, ["none", "last"], "none") : null;
+            var endTurn = LoadEndTurn(el, path, simultaneous);
             var prompt = el.TryGetProperty("prompt", out var pr) && pr.ValueKind == JsonValueKind.String ? pr.GetString() : null;
             if (id is not null)
                 phases.Add(new PhaseDef(id, OptString(el, "label", path, id), active, simultaneous, prompt,
-                    Script("onEnter"), Script("onExit"), Script("onResume"), afterAll, resolveOrder, actions, timeLimit, onTimeout));
+                    Script("onEnter"), Script("onExit"), Script("onResume"), afterAll, resolveOrder, actions, timeLimit, onTimeout, confirmMode, endTurn));
         }
         if (phases.Count == 0 && !_bag.HasErrors) _bag.Error("phases", "A game needs at least one phase.");
         return phases;
+    }
+
+    /// <summary>A phase's <c>endTurn</c>: <c>"auto"</c>, <c>"manual"</c> or <c>{ mode, anytime, do, prompt }</c> (format reference, 20.3).</summary>
+    private EndTurnDef? LoadEndTurn(JsonElement phase, string path, bool simultaneous)
+    {
+        if (!phase.TryGetProperty("endTurn", out var e) || e.ValueKind == JsonValueKind.Null) return null;
+        var epath = Join(path, "endTurn");
+        bool manual, anytime = false;
+        CompiledScript? doScript = null;
+        string? prompt = null;
+        if (e.ValueKind == JsonValueKind.String)
+        {
+            manual = Choice(phase, "endTurn", path, ["auto", "manual"], "auto") == "manual";
+        }
+        else if (e.ValueKind == JsonValueKind.Object)
+        {
+            WarnUnknown(e, epath, "mode", "anytime", "do", "prompt");
+            manual = Choice(e, "mode", epath, ["auto", "manual"], "manual") == "manual";
+            anytime = OptBool(e, "anytime", epath, false);
+            if (e.TryGetProperty("do", out var d) && d.ValueKind != JsonValueKind.Null) doScript = LoadScript(d, Join(epath, "do"));
+            prompt = e.TryGetProperty("prompt", out var pr) && pr.ValueKind == JsonValueKind.String ? pr.GetString() : null;
+            if (anytime && doScript is null) _bag.Error(epath, "'anytime' needs a 'do': what ending the turn early does.");
+            if (!anytime && doScript is not null) _bag.Warning(Join(epath, "do"), "'do' only runs when 'anytime' is true, and is ignored.");
+            if (prompt is not null && !manual) _bag.Warning(Join(epath, "prompt"), "'prompt' only applies to a manual end of turn and is ignored.");
+        }
+        else
+        {
+            _bag.Error(epath, "'endTurn' must be \"auto\", \"manual\" or an object like { \"mode\": \"manual\", \"anytime\": true, \"do\": \"...\" }.");
+            return null;
+        }
+        if (simultaneous && (manual || anytime))
+            _bag.Error(epath, "A simultaneous phase has no turn to end; use undo to let players withdraw a locked-in choice.");
+        return manual || anytime ? new EndTurnDef(manual, anytime, doScript, prompt) : null;
     }
 
     private List<ProcedureDef> LoadProcedures(JsonElement root)
@@ -103,7 +138,7 @@ internal sealed partial class DefinitionLoader
     /// <summary>One rule, wherever it is written: the definition's own <c>rules</c> or the rules of a piece.</summary>
     private RuleDef? LoadRule(JsonElement el, string path, string? id)
     {
-        WarnUnknown(el, path, "id", "when", "on", "var", "action", "timer", "if", "do", "deny");
+        WarnUnknown(el, path, "id", "when", "on", "var", "action", "timer", "if", "do", "deny", "settle");
         var on = Choice(el, "on", path, RuleEvents, "moved");
         if (!el.TryGetProperty("on", out _)) _bag.Error(Join(path, "on"), $"'on' is required: one of {string.Join(", ", RuleEvents)}.");
         var variable = el.TryGetProperty("var", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
@@ -131,7 +166,13 @@ internal sealed partial class DefinitionLoader
             if (el.TryGetProperty("deny", out _)) _bag.Error(Join(path, "deny"), "'deny' belongs to 'check' rules.");
             if (on == RuleDef.Always && cond is null) _bag.Error(Join(path, "if"), "A standing rule needs an 'if'; without one it would fire forever.");
         }
-        return id is not null && (doScript is not null || on == RuleDef.Check) ? new RuleDef(id, on, variable, action, cond, doScript, deny, timer, path) : null;
+        var turnEnd = false;
+        if (el.TryGetProperty("settle", out _))
+        {
+            turnEnd = Choice(el, "settle", path, ["always", "turnEnd"], "always") == "turnEnd";
+            if (turnEnd && on != RuleDef.Always) _bag.Error(Join(path, "settle"), "'settle' belongs to standing rules (on: \"always\").");
+        }
+        return id is not null && (doScript is not null || on == RuleDef.Check) ? new RuleDef(id, on, variable, action, cond, doScript, deny, timer, path, turnEnd) : null;
     }
 
     private CompiledExpr? LoadScore(JsonElement root)

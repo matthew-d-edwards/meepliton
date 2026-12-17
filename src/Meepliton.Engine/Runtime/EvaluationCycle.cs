@@ -28,6 +28,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
     public void StartGame()
     {
         _running = "setup";
+        _handedOn = true;
         if (model.Setup is { } setup) Execute(setup, new Scope(null), me: null);
         if (state.PendingChange is null && !state.IsOver) state.PendingChange = new PhaseChange(PhaseChangeKind.Goto, model.Phases[0].Id);
         Run();
@@ -37,16 +38,28 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
     public string? Process(string playerId, ActionRequest request)
     {
         if (request.Type == TickAction) return Tick(playerId);
-        if (Check(playerId, request, out var action, out var scope) is { } rejection)                      // 1
+        if (request.Type == AnswerAction) return Answer(playerId, request);
+        if (request.Type == EndTurnAction) return EndTurnEarly(playerId);
+        BeginTurnWatch(playerId);
+        try
         {
-            TraceRefusal(rejection);
-            return rejection;
+            if (Check(playerId, request, out var action, out var scope) is { } rejection)                  // 1
+            {
+                TraceRefusal(rejection);
+                return rejection;
+            }
+            trace?.Add("check", "accepted", $"{NameOf(playerId)}'s '{action!.Label}' was accepted: every requirement and check rule allows it.", path: ActionPath(action));
+            if (!request.Confirmed && AskFirst(playerId, action!, scope!, request)) { state.Turn++; return null; }
+            Do(playerId, action!, scope!);                                                                 // 2
+            Run();                                                                                         // 3-6
+            EnsureEndPrompt();
+            state.Turn++;
+            return null;
         }
-        trace?.Add("check", "accepted", $"{NameOf(playerId)}'s '{action!.Label}' was accepted: every requirement and check rule allows it.", path: ActionPath(action));
-        Do(playerId, action!, scope!);                                                                     // 2
-        Run();                                                                                             // 3-6
-        state.Turn++;
-        return null;
+        finally
+        {
+            state.HoldingFor = null;
+        }
     }
 
     // ---- 1. Check ----
@@ -57,6 +70,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
         scope = null;
         if (state.IsOver) return "The game is over.";
         if (!state.PlayerById.ContainsKey(playerId)) return "You are not a player in this game.";
+        if (PromptBlocks(playerId) is { } waiting) return waiting;
         if (!model.ActionById.TryGetValue(request.Type, out action)) return $"Unknown action '{request.Type}'.";
         if (!model.PhaseById[state.Phase].Actions.Contains(action.Id)) return "That action isn't available right now.";
         if (!ActivePlayers().Contains(playerId)) return "It's not your turn.";
@@ -109,7 +123,8 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
     {
         _running = $"action '{action.Id}'";
         trace?.Add("do", "effect", $"{NameOf(playerId)}'s '{action.Label}' ran its effect.", path: ActionPath(action) + ".effect");
-        Evaluator(playerId, allowRandom: true).Execute(action.Effect.Statements, new Scope(scope));
+        // A leading hold(...) asked its question when the action was taken; by the time the effect runs it has been answered.
+        Evaluator(playerId, allowRandom: true).Execute(action.StartsWithHold ? action.Effect.Statements.Skip(1).ToList() : action.Effect.Statements, new Scope(scope));
         state.Events.Enqueue(new Acted(playerId, action.Id));
     }
 
@@ -161,7 +176,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
         {
             React();                                                    // 3
             if (state.IsOver) break;
-            if (FireFirstStandingRule()) continue;                      // 4, then back to 3
+            if (state.Hold is null && FireFirstStandingRule()) continue; // 4 (paused while a change of turn is held), then back to 3
             if (state.PendingChange is not null) { Advance(); continue; } // 5, then back to 3
             break;
         }
@@ -175,6 +190,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
         {
             var ev = state.Events.Dequeue();
             budget.Tick();
+            if (ev is TurnChanged) _handedOn = true;
             var (kind, scope, me) = Describe(ev);
             foreach (var (rule, self) in LiveRules.RulesFor(model, state, kind).ToList())
             {
@@ -196,6 +212,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
         foreach (var (rule, self) in LiveRules.RulesFor(model, state, RuleDef.Always))
         {
             budget.Tick();
+            if (rule.TurnEnd && !_handedOn) continue; // settle: "turnEnd" rules wait until the turn is handed on
             var scope = WithSelf(new Scope(null), self);
             if (!Holds(rule, scope, me: null)) continue;
             _running = $"rule '{rule.Id}'";
@@ -243,6 +260,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
                 break;
         }
         state.Submissions.Clear(); // a phase change always starts a fresh round of submissions
+        if (model.HasTurnEndRules && !_handedOn && _activeAtStart is { } before && !ActivePlayers().ToHashSet().SetEquals(before)) _handedOn = true;
     }
 
     /// <summary>6. Nothing is pending: the state is ready to save. When the game is over, records the scores.</summary>
@@ -260,7 +278,8 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
             return;
         }
         StartPhaseClock();
-        if (model.PhaseById[state.Phase].Actions.Count == 0)
+        // A change of turn that is being held may leave the game in a phase with nothing to do; the held change moves it on.
+        if (state.Hold is null && model.PhaseById[state.Phase].Actions.Count == 0)
             throw new RuleException($"The game is stuck: phase '{state.Phase}' has no actions and did not move on.");
     }
 
