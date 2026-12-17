@@ -181,6 +181,13 @@ namespace Meepliton.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Height")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text");
@@ -190,6 +197,9 @@ namespace Meepliton.Api.Migrations
                         .HasColumnType("text");
 
                     b.Property<int>("Size")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Width")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");

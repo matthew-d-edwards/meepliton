@@ -84,13 +84,13 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
             var assets = await db.GameAssets.AsNoTracking().Where(a => a.DefinitionId == template.Def.Id).ToListAsync(ct);
             var idMap = new Dictionary<string, string>();
             if (!caller.IsAdmin && await db.GameAssets.AsNoTracking().Where(x => x.OwnerId == caller.UserId).SumAsync(x => (long)x.Size, ct) + assets.Sum(x => (long)x.Size) > AssetService.MaxAssetBytesPerOwner)
-                return Conflict("Copying this game would take your images over 64 MB in total. Delete some art to make room.");
+                return Conflict("Copying this game would take your images over 200 MB in total. Delete some art to make room.");
             foreach (var a in assets)
             {
                 var copy = new GameAsset
                 {
                     DefinitionId = def.Id, OwnerId = caller.UserId, Name = a.Name,
-                    ContentType = a.ContentType, Size = a.Size, Data = a.Data,
+                    ContentType = a.ContentType, Size = a.Size, Data = a.Data, Width = a.Width, Height = a.Height, Hash = a.Hash,
                 };
                 idMap[a.Id] = copy.Id;
                 copiedAssets.Add(copy);

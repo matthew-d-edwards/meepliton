@@ -49,8 +49,7 @@ public class DesignerAccessTests(AuthApiFactory factory) : IClassFixture<AuthApi
 
     private static async Task<string> UploadAsync(Person p, string defId)
     {
-        var data = new byte[64];
-        new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }.CopyTo(data, 0);
+        var data = TestImages.Png();
         var form = new MultipartFormDataContent
         {
             { new StringContent("art"), "name" },
@@ -151,7 +150,7 @@ public class DesignerAccessTests(AuthApiFactory factory) : IClassFixture<AuthApi
         {
             var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
             var other = await CreateAsync(owner, "Elsewhere");
-            db.GameAssets.Add(new GameAsset { DefinitionId = other, OwnerId = owner.Id, Name = "big", ContentType = "image/png", Size = 64 * 1024 * 1024 - 100, Data = [] });
+            db.GameAssets.Add(new GameAsset { DefinitionId = other, OwnerId = owner.Id, Name = "big", ContentType = "image/png", Size = 200 * 1024 * 1024 - 100, Data = [] });
             await db.SaveChangesAsync();
         }
         // 64 bytes of art already exist and 100 bytes of room are left: one more upload fits, a second does not, and a copy (64 bytes) after that does not.
@@ -164,12 +163,12 @@ public class DesignerAccessTests(AuthApiFactory factory) : IClassFixture<AuthApi
     {
         var owner = await UserAsync("parallel");
         var id = await CreateAsync(owner, "Parallel");
-        var results = await Task.WhenAll(Enumerable.Range(0, 55).Select(async i =>
+        var results = await Task.WhenAll(Enumerable.Range(0, 130).Select(async i =>
         {
             var form = new MultipartFormDataContent
             {
                 { new StringContent($"img{i}"), "name" },
-                { new ByteArrayContent(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1 }) { Headers = { ContentType = new MediaTypeHeaderValue("image/png") } }, "file", "x.png" },
+                { new ByteArrayContent(TestImages.Png(40)) { Headers = { ContentType = new MediaTypeHeaderValue("image/png") } }, "file", "x.png" },
             };
             return (await owner.Client.PostAsync($"/api/designer/definitions/{id}/assets", form)).StatusCode;
         }));

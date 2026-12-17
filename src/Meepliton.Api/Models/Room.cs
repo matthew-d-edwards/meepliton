@@ -97,6 +97,13 @@ public class GameAsset
     public string ContentType  { get; set; } = string.Empty;
     public int    Size         { get; set; }
     public byte[] Data         { get; set; } = [];
+
+    /// <summary>Pixel size, read from the file header on upload; 0 for a row that predates the columns until it is next listed.</summary>
+    public int    Width        { get; set; }
+    public int    Height       { get; set; }
+
+    /// <summary>SHA-256 of <see cref="Data"/> in lower-case hex; the strong validator behind the ETag, changed whenever the bytes are.</summary>
+    public string Hash         { get; set; } = string.Empty;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
