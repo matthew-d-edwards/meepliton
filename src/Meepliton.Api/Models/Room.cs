@@ -67,3 +67,16 @@ public class GameDefinition
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
+
+/// <summary>One row per seated player per finished game. Unique on (RoomId, PlayerId).</summary>
+public class GameResultRecord
+{
+    public string Id          { get; set; } = Guid.NewGuid().ToString();
+    public string RoomId      { get; set; } = string.Empty;
+    public string GameKey     { get; set; } = string.Empty;
+    public string GameName    { get; set; } = string.Empty;
+    public string PlayerId    { get; set; } = string.Empty;
+    public string Outcome     { get; set; } = string.Empty; // "win" | "loss" | "draw"
+    public int    PlayerCount { get; set; }
+    public DateTimeOffset FinishedAt { get; set; } = DateTimeOffset.UtcNow;
+}

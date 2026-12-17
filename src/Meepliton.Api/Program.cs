@@ -234,6 +234,7 @@ app.UseAuthorization();
 app.MapDefaultEndpoints();
 app.MapAuthEndpoints();
 app.MapRoomEndpoints();
+app.MapPlayerEndpoints();
 app.MapAdminEndpoints();
 app.MapHub<GameHub>("/hubs/game");
 

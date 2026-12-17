@@ -209,6 +209,49 @@ namespace Meepliton.Api.Migrations
                     b.ToTable("game_definitions", (string)null);
                 });
 
+            modelBuilder.Entity("Meepliton.Api.Models.GameResultRecord", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("FinishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("GameKey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("GameName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("PlayerCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PlayerId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("RoomId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GameKey");
+
+                    b.HasIndex("PlayerId");
+
+                    b.HasIndex("RoomId", "PlayerId")
+                        .IsUnique();
+
+                    b.ToTable("game_results", (string)null);
+                });
+
             modelBuilder.Entity("Meepliton.Api.Models.Room", b =>
                 {
                     b.Property<string>("Id")

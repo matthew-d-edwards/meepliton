@@ -105,8 +105,28 @@ public class GameDispatcher(
             // Apply GameOverEffect status change inside the transaction so the room Status
             // and the new game state are committed atomically.
             var gameOverEffect = result.Effects.OfType<GameOverEffect>().FirstOrDefault();
-            if (gameOverEffect is not null)
+            var resultEffect   = result.Effects.OfType<GameResultEffect>().FirstOrDefault();
+            if (gameOverEffect is not null || resultEffect is not null)
+            {
                 room.Status = RoomStatus.Finished;
+
+                // Record results in the same transaction. The room row is locked, and the
+                // existence check keeps this idempotent if a finished game is somehow re-finished.
+                if (!await db.GameResults.AnyAsync(r => r.RoomId == roomId, ct))
+                {
+                    var playerIds = await db.RoomPlayers
+                        .Where(p => p.RoomId == roomId)
+                        .OrderBy(p => p.SeatIndex)
+                        .Select(p => p.UserId)
+                        .ToListAsync(ct);
+                    var moduleName = modules.FirstOrDefault(m => m.GameId == room.GameId)?.Name ?? room.GameId;
+                    var (gameKey, gameName) = GameResultRecorder.ResolveGame(room, moduleName);
+                    IReadOnlyList<string> winners = resultEffect?.WinnerIds
+                        ?? (gameOverEffect?.WinnerId is { } w ? [w] : []);
+                    db.GameResults.AddRange(GameResultRecorder.BuildRows(
+                        roomId, gameKey, gameName, playerIds, winners, DateTimeOffset.UtcNow));
+                }
+            }
 
             db.ActionLog.Add(new ActionLog
             {

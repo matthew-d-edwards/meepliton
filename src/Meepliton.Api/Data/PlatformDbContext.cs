@@ -15,6 +15,7 @@ public class PlatformDbContext(DbContextOptions<PlatformDbContext> options)
     public DbSet<ActionLog>  ActionLog   => Set<ActionLog>();
     public DbSet<Game>       Games       => Set<Game>();
     public DbSet<GameDefinition> GameDefinitions => Set<GameDefinition>();
+    public DbSet<GameResultRecord> GameResults => Set<GameResultRecord>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -62,6 +63,13 @@ public class PlatformDbContext(DbContextOptions<PlatformDbContext> options)
                  v => JsonDocument.Parse(v));
         });
         builder.Entity<Game>().ToTable("games");
+        builder.Entity<GameResultRecord>(e =>
+        {
+            e.ToTable("game_results");
+            e.HasIndex(r => new { r.RoomId, r.PlayerId }).IsUnique();
+            e.HasIndex(r => r.PlayerId);
+            e.HasIndex(r => r.GameKey);
+        });
         builder.Entity<GameDefinition>(e =>
         {
             e.ToTable("game_definitions");
