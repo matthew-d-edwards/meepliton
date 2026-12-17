@@ -8,6 +8,7 @@ import { menuTriggerProps, useWorkshop } from './ctx'
 import { Thing, ThingKind, nameOf, pieceTypeOfCard, sameThing, thingKey } from './model'
 import { seatPlayerId } from './previewApi'
 import type { PreviewState } from './usePreview'
+import { useMediaQuery } from '../ui'
 
 const NOOP = (): void => undefined
 const KINDS: ThingKind[] = ['place', 'board', 'space', 'piece', 'game', 'value', 'stage', 'action', 'rule', 'routine', 'calc', 'option', 'prompt']
@@ -63,24 +64,40 @@ function DropLayer({ container }: { container: HTMLElement | null }) {
   )
 }
 
+/** How big the table is drawn: 'fit' fills the space (the whole table visible), a number is a zoom (scrolls inside the canvas). */
+export type TableZoom = 'fit' | number
+export const TABLE_ZOOMS: TableZoom[] = ['fit', 1, 1.25, 1.5, 2]
+/** The renderer's own root is at most 1400px wide, so a wider stage would only add empty space. */
+const MAX_STAGE_W = 1440
+const MIN_FIT = 0.35
+
 interface Props {
   preview: PreviewState
   seat: number
-  seats: number
-  setSeat: (n: number) => void
-  onReshuffle: () => void
+  zoom: TableZoom
   onFiles: (files: File[], target: Thing | null) => void
   onShowProblems: () => void
   problemCount: number
-  onTry: () => void
-  onArrange: () => void
 }
 
-export function TableCanvas({ preview, seat, seats, setSeat, onReshuffle, onFiles, onShowProblems, problemCount, onTry, onArrange }: Props) {
+/**
+ * The live table, drawn by the game's own renderer. The renderer lays itself out for a width, so it is given a "stage" of a
+ * chosen width and the stage is scaled (a CSS transform) to fit the space. In 'fit' mode the scale is set by the height
+ * (so the whole table shows), and the stage gets as much width as the scale leaves room for. A number zooms in and the
+ * canvas scrolls inside itself. On a phone-width screen the renderer uses its one-column layout, so it is drawn at full
+ * width and scrolls.
+ */
+export function TableCanvas({ preview, seat, zoom, onFiles, onShowProblems, problemCount }: Props) {
   const ws = useWorkshop()
   const boxRef = useRef<HTMLDivElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState<HTMLDivElement | null>(null)
   const [fileOver, setFileOver] = useState<Thing | 'table' | null>(null)
+  const [boxSize, setBoxSize] = useState({ w: 0, h: 0 })
+  const [stageH, setStageH] = useState(0)
+  const [stageW, setStageW] = useState(0)
+  const tries = useRef(0)
+  const phoneView = useMediaQuery('(max-width: 699px)')
   const players = preview.good?.players ?? 2
   const raw = preview.good?.views[String(seat)] ?? preview.good?.views['0'] ?? null
   const view: CustomView | null = useMemo(() => (raw ? { ...raw, legalActions: [], activePlayerIds: [] } : null), [raw])
@@ -104,6 +121,37 @@ export function TableCanvas({ preview, seat, seats, setSeat, onReshuffle, onFile
   }), [ws.def, ws.selected, ws.problems, players])
 
   useEffect(() => setBox(boxRef.current), [])
+
+  // Measure the canvas and the stage.
+  useLayoutEffect(() => {
+    const el = boxRef.current
+    const st = stageRef.current
+    if (!el || !st) return undefined
+    const measure = (): void => {
+      setBoxSize(prev => (prev.w === el.clientWidth && prev.h === el.clientHeight ? prev : { w: el.clientWidth, h: el.clientHeight }))
+      setStageH(st.offsetHeight)
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const ro = new ResizeObserver(measure)
+    ro.observe(el); ro.observe(st)
+    return () => ro.disconnect()
+  }, [view])
+  useEffect(() => { tries.current = 0 }, [boxSize.w, boxSize.h, zoom, phoneView])
+
+  const fitting = zoom === 'fit' && !phoneView
+  const z = typeof zoom === 'number' ? zoom : 1
+  const avail = Math.max(0, boxSize.h - 2)
+  const fitScale = stageH > 0 && avail > 0 ? Math.min(1, Math.max(MIN_FIT, avail / stageH)) : 1
+  // The width the renderer lays itself out for.
+  const wantW = boxSize.w <= 0 ? 0 : fitting ? Math.max(boxSize.w, Math.min(MAX_STAGE_W, Math.ceil(boxSize.w / fitScale))) : Math.round(boxSize.w / z)
+  useEffect(() => {
+    if (wantW <= 0) return
+    if (!fitting) { setStageW(wantW); return }
+    if (Math.abs(wantW - stageW) > 12 && tries.current < 5) { tries.current += 1; setStageW(wantW) }
+  }, [wantW, fitting, stageW])
+  const layoutW = stageW > 0 ? stageW : boxSize.w
+  const scale = fitting ? Math.min(fitScale, layoutW > 0 ? boxSize.w / layoutW : 1) : z
 
   function onClick(e: MouseEvent<HTMLDivElement>): void {
     const t = thingFromEl(e.target as Element)
@@ -137,21 +185,8 @@ export function TableCanvas({ preview, seat, seats, setSeat, onReshuffle, onFile
   }
 
   return (
-    <section className="dz-table" aria-labelledby="dz-table-h">
-      <div className="dz-table-bar">
-        <h2 id="dz-table-h" className="dz-region-title">The table</h2>
-        {seats > 1 && (
-          <div role="group" aria-label="Whose view of the table" className="dz-seats">
-            {Array.from({ length: seats }, (_, i) => (
-              <button key={i} type="button" className={`btn btn-secondary btn-sm dz-tap${i === seat ? ' dz-on' : ''}`} aria-pressed={i === seat} onClick={() => setSeat(i)}>Seat {i + 1}</button>
-            ))}
-          </div>
-        )}
-        <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={onReshuffle}>Shuffle again</button>
-        <button type="button" id="dz-arrange-btn" className="btn btn-secondary btn-sm dz-tap" disabled={ws.readOnly} onClick={onArrange}>Arrange</button>
-        <button type="button" className="btn btn-primary btn-sm dz-tap" onClick={onTry}>Try it</button>
-        {preview.loading && <span className="dz-loading-chip" role="status">Updating{'\u2026'}</span>}
-      </div>
+    <section className="dz-table dz-canvas" aria-label="The table">
+      {preview.loading && <span className="dz-loading-chip dz-canvas-chip" role="status">Updating{'\u2026'}</span>}
 
       {(preview.stale || (preview.message && preview.good)) && (
         <div className="dz-stale" role="status">
@@ -165,20 +200,25 @@ export function TableCanvas({ preview, seat, seats, setSeat, onReshuffle, onFile
       <div
         ref={boxRef}
         className={`dz-table-box${fileOver ? ' dz-file-over' : ''}`}
+        data-fit={fitting ? 'true' : 'false'}
         onClick={onClick} onContextMenu={onContext} onKeyDown={onKey}
         onDragOver={onDragOver} onDragLeave={() => setFileOver(null)} onDrop={onDrop}
         data-dz-tk="game" data-dz-ti=""
       >
         {fileOver && <p className="dz-file-hint" role="status">Drop the picture to use it for {fileOver === 'table' ? 'the table background' : nameOf(ws.def, fileOver)}</p>}
-        {view ? (
-          <EditHostContext.Provider value={host}>
-            <CustomGame state={view} players={[]} myPlayerId={seatPlayerId(Math.min(seat, Math.max(0, players - 1)))} roomId="workshop-preview" dispatch={NOOP} />
-          </EditHostContext.Provider>
-        ) : preview.message ? (
-          <p className="dz-table-empty" role="alert">{preview.message}</p>
-        ) : (
-          <p className="dz-table-empty" role="status" aria-busy="true">Setting out the table{'\u2026'}</p>
-        )}
+        <div className="dz-stage-size" style={{ width: Math.floor(layoutW * scale), height: stageH > 0 ? Math.ceil(stageH * scale) : undefined }}>
+          <div ref={stageRef} className="dz-stage-scale" style={{ width: layoutW || undefined, transform: scale === 1 ? undefined : `scale(${scale})` }}>
+            {view ? (
+              <EditHostContext.Provider value={host}>
+                <CustomGame state={view} players={[]} myPlayerId={seatPlayerId(Math.min(seat, Math.max(0, players - 1)))} roomId="workshop-preview" dispatch={NOOP} />
+              </EditHostContext.Provider>
+            ) : preview.message ? (
+              <p className="dz-table-empty" role="alert">{preview.message}</p>
+            ) : (
+              <p className="dz-table-empty" role="status" aria-busy="true">Setting out the table{'\u2026'}</p>
+            )}
+          </div>
+        </div>
         <DropLayer container={box} />
       </div>
     </section>
