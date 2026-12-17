@@ -16,6 +16,8 @@ interface Props {
   onActive: (name: string) => void
   onConfirm: () => void
   onCancel: () => void
+  /** Replaces the action's label as the form's heading (a question's text; the buttons then say just "Answer"). */
+  title?: string
 }
 
 const same = (a: Json, b: Json) => JSON.stringify(a) === JSON.stringify(b)
@@ -197,7 +199,7 @@ function Field(props: FieldProps) {
 }
 
 /** Collects the extra input an action needs (several picks, an order, a number, some text) before it is sent. */
-export function InputForm({ form, ix, onChange, onActive, onConfirm, onCancel }: Props) {
+export function InputForm({ form, ix, onChange, onActive, onConfirm, onCancel, title }: Props) {
   const inputs = form.action.inputs ?? []
   const headRef = useRef<HTMLHeadingElement>(null)
   const problems = inputs.map(i => inputProblem(i, form.values[i.name])).filter((p): p is string => p !== null)
@@ -207,7 +209,7 @@ export function InputForm({ form, ix, onChange, onActive, onConfirm, onCancel }:
   const submit = (e: FormEvent) => { e.preventDefault(); onConfirm() }
   return (
     <form className={styles.inputForm} onSubmit={submit} aria-labelledby={`${errId}-h`} noValidate>
-      <h4 id={`${errId}-h`} ref={headRef} tabIndex={-1} className={styles.formTitle}><RichText text={form.action.label} /></h4>
+      <h4 id={`${errId}-h`} ref={headRef} tabIndex={-1} className={styles.formTitle}><RichText text={title ?? form.action.label} /></h4>
       {inputs.map(i => (
         <Field
           key={i.name}

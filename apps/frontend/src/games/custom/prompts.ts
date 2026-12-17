@@ -26,7 +26,7 @@ export const endTurnAction = (): CustomAction => ({ type: END_TURN, params: {} }
 export function promptActions(prompt: PromptView | undefined): LegalAction[] {
   if (!prompt) return []
   if (prompt.inputs && prompt.inputs.length > 0) {
-    return [{ type: ANSWER, label: prompt.text, params: { prompt: prompt.id }, paramLabels: {}, inputs: prompt.inputs }]
+    return [{ type: ANSWER, label: 'Answer', params: { prompt: prompt.id }, paramLabels: {}, inputs: prompt.inputs.map(i => (i.label === i.name ? { ...i, label: 'Your answer' } : i)) }]
   }
   if (prompt.param !== 'picked') return []
   return (prompt.choices ?? []).map(c => ({ type: ANSWER, label: c.label, params: { prompt: prompt.id, picked: c.id }, paramLabels: { picked: c.label } }))

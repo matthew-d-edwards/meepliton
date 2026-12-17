@@ -280,6 +280,8 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
     if (inputs) { picker.send(promptActions(prompt)[0]); return }
     firstChoice.current?.focus({ preventScroll: false })
   }, [prompt?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  // "Do this?" is the player's own doing: focus goes to its first answer.
+  useEffect(() => { if (ask) firstChoice.current?.focus() }, [ask])
   // After taking a move back: say so once and return to the action region.
   useEffect(() => {
     if (undoSent.current === 0) return
@@ -358,7 +360,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
     footer = (
       <>
         {picker.form
-          ? <InputForm form={picker.form} ix={targetIx} onChange={picker.setValue} onActive={picker.setActive} onConfirm={picker.confirm} onCancel={cancelPick} />
+          ? <InputForm form={picker.form} ix={targetIx} onChange={picker.setValue} onActive={picker.setActive} onConfirm={picker.confirm} onCancel={cancelPick} title={prompt.text} />
           : (
             <PromptPanel
               prompt={prompt}
