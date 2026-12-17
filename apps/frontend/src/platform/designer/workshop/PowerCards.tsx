@@ -18,7 +18,9 @@ const text = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify
 
 /** Does any rule in the game ask for this modifier, or run / ask for this ability? */
 function usedBy(def: GameDefinition, call: string): boolean {
-  return JSON.stringify(def).includes(call)
+  // The power's own name is a key in the definition, so look at the values only.
+  const bare = { ...def, components: def.components.map(c => ({ ...c, abilities: Object.values(c.abilities ?? {}), modifiers: Object.values(c.modifiers ?? {}) })) }
+  return JSON.stringify(bare).includes(call)
 }
 
 const LESS = /^\s*(\w+)\s*=>\s*\1\s*([+-])\s*(\d+)\s*$/
