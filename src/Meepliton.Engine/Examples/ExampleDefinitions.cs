@@ -22,6 +22,30 @@ public static class ExampleDefinitions
     public static IReadOnlyList<(string Id, string Json, string BaseId)> Expansions { get; } =
         [.. All.Select(e => (e.Id, e.Json, Base: ExtendsOf(e.Json))).Where(e => e.Base is not null).Select(e => (e.Id, e.Json, e.Base!))];
 
+    private const string ArtPrefix = "Meepliton.Engine.ExampleArt/";
+
+    /// <summary>
+    /// The pictures an example ships with: every file under <c>Examples/art/&lt;exampleId&gt;/</c>, named by its file name without the
+    /// extension (which is the asset name in the example's <c>assets</c> list). Empty for an example with no art.
+    /// </summary>
+    public static IReadOnlyList<ExampleArt> ArtFor(string exampleId)
+    {
+        var assembly = typeof(ExampleDefinitions).Assembly;
+        var folder = ArtPrefix + exampleId + "/";
+        return [.. assembly.GetManifestResourceNames()
+            .Select(n => n.Replace('\\', '/'))
+            .Where(n => n.StartsWith(folder, StringComparison.Ordinal) && n.IndexOf('/', folder.Length) < 0)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .Select(n =>
+            {
+                using var stream = assembly.GetManifestResourceStream(assembly.GetManifestResourceNames().First(r => r.Replace('\\', '/') == n))!;
+                using var copy = new MemoryStream();
+                stream.CopyTo(copy);
+                var file = n[folder.Length..];
+                return new ExampleArt(Path.GetFileNameWithoutExtension(file), file, copy.ToArray());
+            })];
+    }
+
     private static string? ExtendsOf(string json)
     {
         using var doc = JsonDocument.Parse(json);
@@ -45,3 +69,8 @@ public static class ExampleDefinitions
         return reader.ReadToEnd();
     }
 }
+
+/// <summary>One picture an example ships with.</summary>
+/// <param name="Name">The asset name: the file name without its extension.</param>
+/// <param name="FileName">The file name with its extension.</param>
+public sealed record ExampleArt(string Name, string FileName, byte[] Data);

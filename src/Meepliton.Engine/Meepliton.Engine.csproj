@@ -15,6 +15,9 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Examples\*.json" LogicalName="Meepliton.Engine.Examples.%(Filename)%(Extension)" />
+    <!-- Art an example ships with: Examples/art/<exampleId>/<name>.<ext>, embedded as ExampleArt/<exampleId>/<name>.<ext>. -->
+    <EmbeddedResource Include="Examples\art\**\*.png;Examples\art\**\*.jpg;Examples\art\**\*.webp;Examples\art\**\*.gif"
+                      LogicalName="Meepliton.Engine.ExampleArt/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>
