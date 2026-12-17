@@ -1086,3 +1086,119 @@ timed rounds remain a later milestone (13.6).
 |---|---|
 | `magpie` | Race with no turns, many-symbol faces, tap-a-part choices, sets |
 | `lemonade-row` | Private structure of pieces on pieces, joint reveal, structure-driven permissions, training (swap a piece for another from a limited supply), first-to-achieve bonuses, `create`/`destroy` for demand markers |
+
+## 15. Breadth additions from the mechanics audit
+
+`docs/specs/mechanics-coverage.md` checks the model against 120 tabletop mechanics. This
+section adopts its highest-ranked general additions. Everything here is a building block;
+none of it is specific to a game, a shape or a genre.
+
+### 15.1 Richer choices
+
+An action may have up to 6 parameters. Each parameter has a `kind`:
+
+| `kind` | The player gives | Fields |
+|---|---|---|
+| `"pick"` (default) | one candidate | `from` |
+| `"pickMany"` | a set of candidates (no repeats, order ignored) | `from`, `min`, `max` (expressions; defaults 1 and `count(from)`) |
+| `"order"` | some or all candidates in a chosen order | `from`, `min`, `max` |
+| `"number"` | a whole number | `min`, `max` (expressions, both required, span ≤ 1,000,000) |
+| `"text"` | a short line of text | `maxLength` (1–80, default 40), optional `oneOf` (expression: a list of allowed words, compared case-insensitively) |
+
+- In rules the value is a piece/place/value (`pick`), a list (`pickMany`, `order`), a
+  number or a string. Text is trimmed, has control characters removed and is never
+  interpreted as anything but text.
+- `require`s see all parameters as before, so "these cards must form a run", "the bid must
+  beat the high bid" and "the word must use your letters" are ordinary conditions.
+- **Legal actions.** Enumerating every subset or number is impossible, so `LegalAction`
+  becomes a description when an action has a non-`pick` parameter:
+  `{ type, label, params: {…picks so far…}, inputs: [{ name, label, kind, candidates?, min?, max?, maxLength? }] }`.
+  Actions made only of `pick` parameters keep being listed one per combination, as now.
+  The engine guarantees an action is listed only if at least one completion passes every
+  `require` when that can be established within a search budget (2,000 candidate
+  completions); otherwise it is listed and may be rejected on submission.
+- Text helpers: `length(s)`, `lower(s)`, `upper(s)`, `letters(s)` (list of one-character
+  strings), `join(list, sep)`, `startsWith`, `endsWith`, `containsText`.
+- Text typed by players is shown to other players only through `log` or a variable the
+  rules put it in, and is always rendered as plain text.
+
+### 15.2 Rules that live on pieces, and modifiers
+
+Pieces can carry behaviour, so two hundred different cards do not need two hundred `if`s.
+
+```jsonc
+"components": [{ "id": "cards", "kind": "card",
+  "abilities": {                                   // defaults for every piece of this type
+    "onPlay": "",                                  // a script; `self` is the piece, `me` the acting player
+    "worth":  "1" },                               // an expression
+  "items": [
+    { "id": "thief",  "abilities": { "onPlay": "move(top(next(me).hand), me.hand);" } },
+    { "id": "banker", "abilities": { "worth": "count(me.hand)" },
+      "rules": [ { "on": "turn", "if": "holderPlayer(self) == current", "do": "current.coins += 1;" } ],
+      "modifiers": { "cost": "v => v - 1" } } ] }]
+```
+
+- **Abilities** — `run(piece, "name")` runs a script ability (extra arguments are bound as
+  `args`); `ask(piece, "name")` evaluates an expression ability. A missing ability runs
+  nothing / gives `null`. Abilities are declared per type (defaults) and per item (overrides).
+- **Piece rules** — a piece's `rules` use the events of 13.4 and are live only while the
+  piece is in a place whose zone/board is marked `"live": true` (for example the "in play"
+  area; hands and decks normally are not). `self` is the piece. They run after the
+  definition's own rules for the same event, in the order the pieces entered their places.
+- **Modifiers** — `modified("cost", base)` (optionally `modified("cost", base, subject)`
+  with `subject` bound in the modifier) passes `base` through the `cost` modifier of every
+  live piece, in the same order. This is how a piece changes another rule: the rule asks.
+- `holderPlayer(piece)` — the player who owns the place the piece is in (or `null`).
+- Abilities, piece rules and modifiers obey every existing limit and the `random` ban in
+  pure contexts (`ask`, `modified`).
+
+### 15.3 Clocks
+
+- `startTimer("name", seconds)` (1–86,400), `cancelTimer("name")`, `timeLeft("name")`
+  (whole seconds, `null` when not running). A rule with `"on": "timer", "timer": "name"`
+  fires when it runs out.
+- A phase may set `"timeLimit": <expression in seconds>` and `"onTimeout": "<script>"`; the
+  clock starts on entry and restarts when the active players change. In a `simultaneous`
+  phase, running out resolves the submissions that are in.
+- **How time enters a deterministic engine.** `Apply` takes the current time as an input.
+  Timers are stored as due times in the state. Any connected player's client sends the
+  built-in action `{ "type": "$tick" }` when a timer it can see is due; the engine fires
+  every timer whose due time has passed (in due order) and rejects a tick that fires
+  nothing. A game with nobody connected simply waits. No background service is needed.
+- Projection: `timers: { name, dueAt (ISO time), label }[]` and `phaseDueAt`.
+- The simulator advances a virtual clock when no player has a legal action or at random.
+
+### 15.4 Options, and boards that grow
+
+- **Options** — `"options": [ { "id": "length", "label": "Game length", "kind": "choice",
+  "choices": [{ "value": "short", "label": "Short" }, …], "default": "short" } ]`; kinds
+  `choice`, `number` (`min`, `max`) and `toggle`. The host sets them when creating the
+  room; rules read `option.length`. Options may be used in `setup`, `generate` settings,
+  component `count`s, and anywhere else an expression is allowed. Room options carry them
+  as `{ definitionId, definition, options }`; unknown or out-of-range values fall back to
+  the default.
+- **Growing boards** — `addSpace(board, id, props)`, `addLink(board, a, b, props)`,
+  `removeSpace(space)` (must be empty; removes its links), `removeLink(link)`. Spaces added
+  in play take drawing positions from `x`, `y` in `props` when given, otherwise the
+  renderer lays them out. Limits of 12.1 apply to the running total.
+
+### 15.5 Standing prohibitions
+
+A rule with `"on": "check"` is evaluated in step 1 of the cycle for every action (or only
+the one named in `action`): `{ "on": "check", "if": "<condition>", "deny": "message" }`
+rejects the action when the condition is true. `me`, `action` and the action's parameters
+are bound. Piece rules (15.2) may be `check` rules, which is how a piece in play forbids
+something. Replacing or interrupting an effect part-way through is not supported; games
+that need a response window use `enter` / `leave`.
+
+### 15.6 Maps
+
+`map()` makes an empty map; `put(m, key, value)` returns a new map; `m[key]` / `get(m, key)`
+reads (`null` when absent); `keys(m)`, `values(m)`, `has(m, key)`. Keys are strings, numbers,
+players, pieces or places (stored by key). Variables may hold maps.
+
+### 15.7 Still later (recorded in the audit, not in this section)
+
+Automated opponents, per-viewer visibility on every place and private notices, undo,
+spectators and seat replacement, state carried between plays, modules/expansions merged at
+start, replacing an effect mid-way, and anything physical.
