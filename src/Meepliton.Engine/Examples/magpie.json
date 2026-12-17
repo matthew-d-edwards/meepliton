@@ -1,0 +1,604 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Magpie",
+    "description": "There are no turns: every card shows six trinkets, and any two cards share exactly one. Be the first to name the trinket your top card shares with the centre card to take it (it becomes your new top card); a wrong call costs a point. When the deck runs out, the most points (cards taken minus wrong calls) wins.",
+    "minPlayers": 2,
+    "maxPlayers": 6,
+    "teams": "none"
+  },
+  "style": {
+    "theme": {
+      "background": "#f3efe6",
+      "surface": "#e3dccb",
+      "text": "#1c1b22",
+      "accent": "#1f5fd0",
+      "cardFace": "#ffffff",
+      "cardText": "#15141a",
+      "cardBack": "#22223a",
+      "font": "mono"
+    }
+  },
+  "components": [
+    {
+      "id": "card01",
+      "zone": "deck",
+      "props": {
+        "name": "Card 1",
+        "symbols": [
+          "cork",
+          "button",
+          "lens",
+          "acorn",
+          "bell",
+          "mirror"
+        ]
+      }
+    },
+    {
+      "id": "card02",
+      "zone": "deck",
+      "props": {
+        "name": "Card 2",
+        "symbols": [
+          "pin",
+          "shell",
+          "bead",
+          "lens",
+          "clip",
+          "coin"
+        ]
+      }
+    },
+    {
+      "id": "card03",
+      "zone": "deck",
+      "props": {
+        "name": "Card 3",
+        "symbols": [
+          "locket",
+          "lens",
+          "pebble",
+          "key",
+          "marble",
+          "dice"
+        ]
+      }
+    },
+    {
+      "id": "card04",
+      "zone": "deck",
+      "props": {
+        "name": "Card 4",
+        "symbols": [
+          "cog",
+          "lens",
+          "whistle",
+          "spoon",
+          "ring",
+          "ribbon"
+        ]
+      }
+    },
+    {
+      "id": "card05",
+      "zone": "deck",
+      "props": {
+        "name": "Card 5",
+        "symbols": [
+          "foil",
+          "feather",
+          "thread",
+          "lens",
+          "compass",
+          "thimble"
+        ]
+      }
+    },
+    {
+      "id": "card06",
+      "zone": "deck",
+      "props": {
+        "name": "Card 6",
+        "symbols": [
+          "bead",
+          "locket",
+          "button",
+          "ribbon",
+          "chain",
+          "compass"
+        ]
+      }
+    },
+    {
+      "id": "card07",
+      "zone": "deck",
+      "props": {
+        "name": "Card 7",
+        "symbols": [
+          "chain",
+          "cog",
+          "thread",
+          "marble",
+          "cork",
+          "coin"
+        ]
+      }
+    },
+    {
+      "id": "card08",
+      "zone": "deck",
+      "props": {
+        "name": "Card 8",
+        "symbols": [
+          "acorn",
+          "chain",
+          "feather",
+          "key",
+          "clip",
+          "spoon"
+        ]
+      }
+    },
+    {
+      "id": "card09",
+      "zone": "deck",
+      "props": {
+        "name": "Card 9",
+        "symbols": [
+          "chain",
+          "shell",
+          "mirror",
+          "ring",
+          "foil",
+          "dice"
+        ]
+      }
+    },
+    {
+      "id": "card10",
+      "zone": "deck",
+      "props": {
+        "name": "Card 10",
+        "symbols": [
+          "bell",
+          "pebble",
+          "chain",
+          "whistle",
+          "thimble",
+          "pin"
+        ]
+      }
+    },
+    {
+      "id": "card11",
+      "zone": "deck",
+      "props": {
+        "name": "Card 11",
+        "symbols": [
+          "button",
+          "charm",
+          "feather",
+          "shell",
+          "marble",
+          "whistle"
+        ]
+      }
+    },
+    {
+      "id": "card12",
+      "zone": "deck",
+      "props": {
+        "name": "Card 12",
+        "symbols": [
+          "coin",
+          "charm",
+          "spoon",
+          "compass",
+          "pebble",
+          "mirror"
+        ]
+      }
+    },
+    {
+      "id": "card13",
+      "zone": "deck",
+      "props": {
+        "name": "Card 13",
+        "symbols": [
+          "pin",
+          "ribbon",
+          "key",
+          "cork",
+          "charm",
+          "foil"
+        ]
+      }
+    },
+    {
+      "id": "card14",
+      "zone": "deck",
+      "props": {
+        "name": "Card 14",
+        "symbols": [
+          "ring",
+          "bell",
+          "charm",
+          "locket",
+          "thread",
+          "clip"
+        ]
+      }
+    },
+    {
+      "id": "card15",
+      "zone": "deck",
+      "props": {
+        "name": "Card 15",
+        "symbols": [
+          "charm",
+          "bead",
+          "acorn",
+          "thimble",
+          "dice",
+          "cog"
+        ]
+      }
+    },
+    {
+      "id": "card16",
+      "zone": "deck",
+      "props": {
+        "name": "Card 16",
+        "symbols": [
+          "button",
+          "dice",
+          "thread",
+          "nail",
+          "pin",
+          "spoon"
+        ]
+      }
+    },
+    {
+      "id": "card17",
+      "zone": "deck",
+      "props": {
+        "name": "Card 17",
+        "symbols": [
+          "whistle",
+          "acorn",
+          "foil",
+          "locket",
+          "nail",
+          "coin"
+        ]
+      }
+    },
+    {
+      "id": "card18",
+      "zone": "deck",
+      "props": {
+        "name": "Card 18",
+        "symbols": [
+          "bell",
+          "cog",
+          "key",
+          "nail",
+          "shell",
+          "compass"
+        ]
+      }
+    },
+    {
+      "id": "card19",
+      "zone": "deck",
+      "props": {
+        "name": "Card 19",
+        "symbols": [
+          "nail",
+          "bead",
+          "cork",
+          "ring",
+          "pebble",
+          "feather"
+        ]
+      }
+    },
+    {
+      "id": "card20",
+      "zone": "deck",
+      "props": {
+        "name": "Card 20",
+        "symbols": [
+          "thimble",
+          "mirror",
+          "marble",
+          "ribbon",
+          "clip",
+          "nail"
+        ]
+      }
+    },
+    {
+      "id": "card21",
+      "zone": "deck",
+      "props": {
+        "name": "Card 21",
+        "symbols": [
+          "pebble",
+          "clip",
+          "foil",
+          "button",
+          "cog",
+          "pearl"
+        ]
+      }
+    },
+    {
+      "id": "card22",
+      "zone": "deck",
+      "props": {
+        "name": "Card 22",
+        "symbols": [
+          "feather",
+          "ribbon",
+          "pearl",
+          "coin",
+          "dice",
+          "bell"
+        ]
+      }
+    },
+    {
+      "id": "card23",
+      "zone": "deck",
+      "props": {
+        "name": "Card 23",
+        "symbols": [
+          "thread",
+          "key",
+          "whistle",
+          "pearl",
+          "mirror",
+          "bead"
+        ]
+      }
+    },
+    {
+      "id": "card24",
+      "zone": "deck",
+      "props": {
+        "name": "Card 24",
+        "symbols": [
+          "marble",
+          "pin",
+          "ring",
+          "compass",
+          "pearl",
+          "acorn"
+        ]
+      }
+    },
+    {
+      "id": "card25",
+      "zone": "deck",
+      "props": {
+        "name": "Card 25",
+        "symbols": [
+          "cork",
+          "spoon",
+          "thimble",
+          "locket",
+          "pearl",
+          "shell"
+        ]
+      }
+    },
+    {
+      "id": "card26",
+      "zone": "deck",
+      "props": {
+        "name": "Card 26",
+        "symbols": [
+          "button",
+          "star",
+          "coin",
+          "ring",
+          "key",
+          "thimble"
+        ]
+      }
+    },
+    {
+      "id": "card27",
+      "zone": "deck",
+      "props": {
+        "name": "Card 27",
+        "symbols": [
+          "foil",
+          "marble",
+          "spoon",
+          "bell",
+          "star",
+          "bead"
+        ]
+      }
+    },
+    {
+      "id": "card28",
+      "zone": "deck",
+      "props": {
+        "name": "Card 28",
+        "symbols": [
+          "locket",
+          "cog",
+          "feather",
+          "mirror",
+          "star",
+          "pin"
+        ]
+      }
+    },
+    {
+      "id": "card29",
+      "zone": "deck",
+      "props": {
+        "name": "Card 29",
+        "symbols": [
+          "thread",
+          "shell",
+          "ribbon",
+          "acorn",
+          "star",
+          "pebble"
+        ]
+      }
+    },
+    {
+      "id": "card30",
+      "zone": "deck",
+      "props": {
+        "name": "Card 30",
+        "symbols": [
+          "clip",
+          "whistle",
+          "cork",
+          "star",
+          "dice",
+          "compass"
+        ]
+      }
+    },
+    {
+      "id": "card31",
+      "zone": "deck",
+      "props": {
+        "name": "Card 31",
+        "symbols": [
+          "lens",
+          "charm",
+          "chain",
+          "star",
+          "pearl",
+          "nail"
+        ]
+      }
+    }
+  ],
+  "zones": [
+    {
+      "id": "deck",
+      "label": "Deck",
+      "scope": "shared",
+      "visibility": "hidden",
+      "layout": "pile"
+    },
+    {
+      "id": "centre",
+      "label": "Centre card",
+      "scope": "shared",
+      "visibility": "public",
+      "layout": "pile"
+    },
+    {
+      "id": "nest",
+      "label": "Nest (top card is yours to match)",
+      "scope": "player",
+      "visibility": "top",
+      "layout": "pile"
+    }
+  ],
+  "vars": [
+    {
+      "id": "allCards",
+      "scope": "global",
+      "initial": [],
+      "label": "All cards",
+      "show": false
+    },
+    {
+      "id": "misses",
+      "scope": "player",
+      "initial": 0,
+      "label": "Wrong calls",
+      "show": true
+    },
+    {
+      "id": "points",
+      "scope": "player",
+      "label": "Points",
+      "show": true,
+      "compute": "count(player.nest) - 1 - player.misses"
+    }
+  ],
+  "functions": [
+    {
+      "id": "shared",
+      "params": [
+        "a",
+        "b"
+      ],
+      "body": "first(intersect(a.symbols, b.symbols))"
+    }
+  ],
+  "setup": "allCards = map(deck, c => c);\nshuffle(deck);\nforeach (p in players) {\n  move(top(deck), p.nest);\n}\nmove(top(deck), centre);\nlog(\"Everyone starts with one card. \" + str(count(deck)) + \" cards wait in the deck. Go!\");",
+  "phases": [
+    {
+      "id": "spot",
+      "label": "Spot the match",
+      "active": "all",
+      "prompt": "Name the trinket your top card shares with the centre card. Anyone may call at any time.",
+      "actions": [
+        "call"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "call",
+      "label": "Call a trinket",
+      "params": [
+        {
+          "name": "target",
+          "label": "Centre card",
+          "from": "allCards"
+        },
+        {
+          "name": "trinket",
+          "label": "Trinket",
+          "from": "top(me.nest).symbols"
+        }
+      ],
+      "require": [
+        {
+          "when": "not isEmpty(centre) and target == top(centre)",
+          "message": "Too late: that centre card has already been taken."
+        }
+      ],
+      "effect": "if (trinket == shared(top(me.nest), target)) {\n  move(target, me.nest);\n  log(me.name + \" spots the \" + trinket + \" and takes the centre card (\" + str(count(me.nest) - 1) + \" taken).\");\n  if (not isEmpty(deck)) {\n    move(top(deck), centre);\n  }\n} else {\n  me.misses += 1;\n  log(me.name + \" calls \" + trinket + \", which is not on the centre card, and loses a point.\");\n}"
+    }
+  ],
+  "rules": [
+    {
+      "id": "deckOut",
+      "on": "always",
+      "if": "isEmpty(centre)",
+      "do": "var best = maxOf(map(players, p => p.points));\nvar winners = filter(players, p => p.points == best);\nlog(\"The deck has run out. \" + (count(winners) == 1 ? first(winners).name + \" wins\" : \"A shared win\") + \" with \" + str(best) + \" points.\");\nendGame(winners);"
+    }
+  ],
+  "result": {
+    "score": "player.points"
+  },
+  "view": {
+    "card": {
+      "label": "card.name",
+      "color": "\"plain\"",
+      "outline": "\"round\"",
+      "aspect": "100",
+      "parts": "card.symbols",
+      "partLabel": "s => s"
+    },
+    "status": "\"Cards left in the deck: \" + str(count(deck))"
+  }
+}
