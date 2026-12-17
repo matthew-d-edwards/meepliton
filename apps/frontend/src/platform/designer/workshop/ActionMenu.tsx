@@ -9,12 +9,14 @@ interface Props {
   at: { x: number; y: number }
   onPick: (entry: MenuEntry) => void
   onClose: () => void
+  /** Hide the group headings (a short, flat menu such as the bar's More). */
+  plain?: boolean
 }
 
 const GROUP_TITLE: Record<MenuEntry['group'], string> = { add: 'Add', change: 'Change', organise: 'Organise', remove: 'Remove' }
 
 /** One action menu for every kind of thing. Opens at a point; a bottom sheet on narrow screens (see CSS). */
-export function ActionMenu({ title, subtitle, entries, at, onPick, onClose }: Props) {
+export function ActionMenu({ title, subtitle, entries, at, onPick, onClose, plain = false }: Props) {
   const [trail, setTrail] = useState<MenuEntry[]>([])
   const [active, setActive] = useState(0)
   const ref = useRef<HTMLDivElement>(null)
@@ -84,8 +86,8 @@ export function ActionMenu({ title, subtitle, entries, at, onPick, onClose }: Pr
             const list = current.filter(e => e.group === g)
             if (list.length === 0) return null
             return (
-              <div key={g} role="group" aria-label={GROUP_TITLE[g]}>
-                {trail.length === 0 && <p className="dz-actionmenu-group" aria-hidden="true">{GROUP_TITLE[g]}</p>}
+              <div key={g} role="group" aria-label={plain ? undefined : GROUP_TITLE[g]}>
+                {trail.length === 0 && !plain && <p className="dz-actionmenu-group" aria-hidden="true">{GROUP_TITLE[g]}</p>}
                 {list.map(e => {
                   const idx = current.indexOf(e)
                   return (

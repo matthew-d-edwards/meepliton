@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useTheme } from '@meepliton/ui'
 import {
   DndContext, DragEndEvent, DragOverEvent, DragOverlay, DragStartEvent, KeyboardSensor, MeasuringStrategy, PointerSensor, TouchSensor, useSensor, useSensors,
 } from '@dnd-kit/core'
@@ -52,6 +53,8 @@ import { findRename, isIdentifier, renameRefs } from './rename'
 import { useTry } from './useTry'
 import { VariantBar } from './VariantBar'
 import { ArrangePanel } from './ArrangePanel'
+import { WorkshopBar } from './WorkshopBar'
+import type { MoreEntryDef } from './WorkshopBar'
 import { CheckList } from './CheckPanel'
 import { checkEntries, findStuckGame, useStuckCheck } from './stuckCheck'
 import type { Variant } from './previewApi'
@@ -73,6 +76,16 @@ function downloadJson(name: string, value: unknown): void {
   a.click()
   URL.revokeObjectURL(url)
 }
+
+const SHORTCUTS: [string, string][] = [
+  ['Ctrl K', 'Find or do anything'],
+  ['Ctrl Z', 'Undo'], ['Ctrl Shift Z or Ctrl Y', 'Redo'], ['Ctrl S', 'Save now'],
+  ['F8', 'Go to the next problem'],
+  ['F2', 'Rename the selected thing'], ['Ctrl D', 'Duplicate the selected thing'], ['Delete', 'Delete the selected thing'],
+  ['Menu key or Shift F10', 'Open the actions for the selected thing'],
+  ['Alt and the arrow keys', 'Move the selected thing in its list'],
+  ['Space', 'Pick up and drop a thing you are dragging'],
+]
 
 const sectionRoot = (k: Thing['kind']): keyof GameDefinition => (sectionOf(k)?.root ?? 'components')
 
@@ -114,6 +127,9 @@ export default function WorkshopPage() {
   const [baseDetail, setBaseDetail] = useState<DefinitionDetail | null>(null)
   const [baseProblem, setBaseProblem] = useState<string | null>(null)
   const [addOnAsk, setAddOnAsk] = useState(false)
+  const [jsonOpen, setJsonOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const { theme, toggleTheme } = useTheme()
   const [makingExpansion, setMakingExpansion] = useState(false)
   const [expansionError, setExpansionError] = useState<string | null>(null)
   const [openFold, setOpenFold] = useState<string>('basics')
@@ -126,7 +142,7 @@ export default function WorkshopPage() {
   const toastId = useRef(0)
   const toldUndo = useRef(false)
   const drawerOpener = useRef<HTMLElement | null>(null)
-  const historyBtn = useRef<HTMLButtonElement>(null)
+  const moreBtn = useRef<HTMLButtonElement>(null)
   const historyWasOpen = useRef(false)
   const problemsBtn = useRef<HTMLButtonElement>(null)
   const problemsWasOpen = useRef(false)
@@ -681,7 +697,7 @@ export default function WorkshopPage() {
   }, [drawer])
   useEffect(() => {
     if (historyOpen) document.querySelector<HTMLElement>('#dz-history .dz-on, #dz-history button')?.focus()
-    else if (historyWasOpen.current) historyBtn.current?.focus()
+    else if (historyWasOpen.current) moreBtn.current?.focus()
     historyWasOpen.current = historyOpen
   }, [historyOpen])
   useEffect(() => {
@@ -766,6 +782,17 @@ export default function WorkshopPage() {
     { id: 'classic', label: 'Switch to the classic editor', run: () => navigate(`/designer/${id}?view=classic`) },
   ]
 
+  const moreEntries: MoreEntryDef[] = [
+    { id: 'history', label: 'History\u2026', description: 'Go back to how the game looked at an earlier step.', run: () => setHistoryOpen(true) },
+    { id: 'find', label: 'Find or do anything', shortcut: 'Ctrl K', run: () => setPaletteOpen(true) },
+    ...(canMakeExpansion && !readOnly ? [{ id: 'addon', label: 'Make an add-on\u2026', run: () => setAddOnAsk(true) }] : []),
+    { id: 'json', label: 'View or edit the JSON\u2026', run: () => setJsonOpen(true) },
+    { id: 'theme', label: theme === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme', run: toggleTheme },
+    { id: 'classic', label: 'Classic view', description: 'The older tabbed editor.', run: () => navigate(`/designer/${id}?view=classic`) },
+    { id: 'shortcuts', label: 'Keyboard shortcuts', run: () => setShortcutsOpen(true) },
+    { id: 'account', label: 'Account settings', run: () => { if (dirty && !readOnly) setLeaveTarget('/account'); else navigate('/account') } },
+  ]
+
   const gameSections = (
     <>
       <Fold key={`b${openFold}`} title="The basics" defaultOpen={openFold === 'basics'}><BasicsTab def={definition} update={update} /></Fold>
@@ -838,62 +865,52 @@ export default function WorkshopPage() {
             </nav>
             <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
 
-            <header className="dz-topbar" role="banner">
-              <Link to="/designer" className="dz-back dz-tap" onClick={e => { if (dirty && !readOnly) { e.preventDefault(); setLeaveTarget('/designer') } }}>{'\u2190'} All games</Link>
-              <h1 className="dz-editor-title dz-topbar-title">{definition.meta.name || 'Untitled game'}</h1>
-              {definition.extends && <span className="dz-tag dz-expansion-tag">Expansion{base ? ` of ${base.meta.name}` : ''}</span>}
-              <span className={`dz-savestate${dirty ? ' dz-dirty-on' : ''}`} data-state={saveState}><span aria-hidden="true">{saveIcon} </span>{saveText}</span>
-              <div className="dz-topbar-tools">
-                <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={!history.canUndo || readOnly} onClick={undo}
-                  aria-label={history.canUndo ? `Undo: ${history.entries[history.index]?.label}` : 'Undo (nothing to undo)'} title="Undo (Ctrl+Z)">Undo</button>
-                <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={!history.canRedo || readOnly} onClick={redo}
-                  aria-label={history.canRedo ? `Redo: ${history.entries[history.index + 1]?.label}` : 'Redo (nothing to redo)'} title="Redo (Ctrl+Shift+Z)">Redo</button>
-                <div className="dz-popwrap">
-                  <button type="button" ref={historyBtn} className="btn btn-secondary btn-sm dz-tap" aria-expanded={historyOpen} aria-controls="dz-history" onClick={() => setHistoryOpen(o => !o)}>History</button>
-                  {historyOpen && (
-                    <div className="dz-pop" id="dz-history" role="dialog" aria-label="History of changes" onKeyDown={e => { if (e.key === 'Escape') setHistoryOpen(false) }}>
-                      <p className="dz-hint">Choose a step to go back to how the game looked then. You can still redo.</p>
-                      <ol className="dz-history-list" reversed>
-                        {history.entries.map((e, i) => (
-                          <li key={`${e.at}-${i}`}>
-                            <button type="button" className={`dz-history-item${i === history.index ? ' dz-on' : ''}`} aria-current={i === history.index ? 'step' : undefined} onClick={() => jumpHistory(i)}>
-                              {e.label}{i === history.index ? ' (now)' : ''}
-                            </button>
-                          </li>
-                        )).reverse()}
-                      </ol>
-                    </div>
-                  )}
-                </div>
-                <button type="button" className="btn btn-secondary btn-sm dz-tap dz-findbtn" onClick={() => setPaletteOpen(true)} aria-keyshortcuts="Control+K Meta+K">
-                  Find or do anything <kbd>Ctrl K</kbd>
-                </button>
-                <div className="dz-popwrap">
-                  <button type="button" ref={problemsBtn} className="btn btn-secondary btn-sm dz-tap" aria-expanded={problemsOpen} aria-controls="dz-problems-pop" onClick={() => setProblemsOpen(o => !o)}>
-                    <span aria-hidden="true">{errorCount > 0 || entries.some(e => e.kind !== 'limit') ? '\u25B2' : problemTotal > 0 ? '\u25B3' : check.state === 'waiting' || check.state === 'running' ? '\u21BB' : '\u2713'} </span>
-                    {problemTotal > 0 ? `${problemTotal} problem${problemTotal === 1 ? '' : 's'}` : check.state === 'waiting' || check.state === 'running' ? 'Checking\u2026' : 'No problems'}
-                  </button>
-                  {problemsOpen && (
-                    <div className="dz-pop dz-pop-wide" id="dz-problems-pop" role="dialog" aria-label="Problems" onKeyDown={e => { if (e.key === 'Escape') setProblemsOpen(false) }}>
-                      {diagnostics.length > 0 && <ProblemsList items={diagnostics} onJump={jumpToProblem} />}
-                      <CheckList check={check} entries={entries} finding={finding} findMessage={findMessage} onShowOne={n => void showMeOne(n)} onStop={() => findCtl.current?.abort()} />
-                      {diagnostics.length === 0 && entries.length === 0 && check.state === 'idle' && <p className="dz-hint">Nothing to fix.</p>}
-                    </div>
-                  )}
-                </div>
-                <button type="button" className="btn btn-primary btn-sm dz-tap dz-cta" disabled={playing} onClick={requestPlay}>{dirty && !readOnly ? 'Save and play' : 'Play now'}</button>
-                <button type="button" className="btn btn-secondary btn-sm dz-tap" aria-haspopup="menu"
-                  onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openMenu(GAME, { x: r.right - 280, y: r.bottom + 4 }, e.currentTarget) }}>Game <span aria-hidden="true">{'\u22EF'}</span></button>
-                <Link to={`/designer/${id}?view=classic`} className="btn btn-secondary btn-sm dz-tap">Classic view</Link>
-              </div>
-            </header>
+            <WorkshopBar
+              name={definition.meta.name}
+              addOnOf={definition.extends ? (base?.meta.name ?? '') : undefined}
+              chip={readOnly ? {
+                label: editor.isExample ? 'Example' : editor.myRole === 'tester' ? 'Tester' : 'View only',
+                extra: (editor.isExample || editor.allowCopy) ? 'Make a copy' : editor.isExample || editor.myRole === 'tester' ? 'view only' : undefined,
+                copy: editor.isExample || editor.allowCopy,
+                title: editor.isExample ? 'This is an example. Make a copy to edit it.' : editor.myRole === 'tester' ? 'You are a tester. You can play this game, but only its owner and editors can change it.' : (editor.allowCopy ? 'You can play this game but not change it. You can make a copy.' : 'You can play this game but not change it. The owner has not allowed copies.'),
+              } : null}
+              onMakeCopy={() => void makeCopy()}
+              readOnly={readOnly}
+              save={{ text: saveText, icon: saveIcon, state: saveState, dirty }}
+              undo={{ can: history.canUndo && !readOnly, label: history.entries[history.index]?.label ?? '', run: undo }}
+              redo={{ can: history.canRedo && !readOnly, label: history.entries[history.index + 1]?.label ?? '', run: redo }}
+              problems={{
+                total: problemTotal, hasError: errorCount > 0 || entries.some(e => e.kind !== 'limit'), checking: check.state === 'waiting' || check.state === 'running',
+                open: problemsOpen, toggle: () => setProblemsOpen(o => !o), buttonRef: problemsBtn,
+                popover: problemsOpen ? (
+                  <div className="dz-pop dz-pop-wide" id="dz-problems-pop" role="dialog" aria-label="Problems" onKeyDown={e => { if (e.key === 'Escape') setProblemsOpen(false) }}>
+                    {diagnostics.length > 0 && <ProblemsList items={diagnostics} onJump={jumpToProblem} />}
+                    <CheckList check={check} entries={entries} finding={finding} findMessage={findMessage} onShowOne={n => void showMeOne(n)} onStop={() => findCtl.current?.abort()} />
+                    {diagnostics.length === 0 && entries.length === 0 && check.state === 'idle' && <p className="dz-hint">Nothing to fix.</p>}
+                  </div>
+                ) : null,
+              }}
+              play={{ label: dirty && !readOnly ? 'Save and play' : 'Play now', busy: playing, run: requestPlay }}
+              onBack={e => { if (dirty && !readOnly) { e.preventDefault(); setLeaveTarget('/designer') } }}
+              more={{
+                entries: moreEntries, buttonRef: moreBtn,
+                historyPopover: historyOpen ? (
+                  <div className="dz-pop" id="dz-history" role="dialog" aria-label="History of changes" onKeyDown={e => { if (e.key === 'Escape') setHistoryOpen(false) }}>
+                    <p className="dz-hint">Choose a step to go back to how the game looked then. You can still redo.</p>
+                    <ol className="dz-history-list" reversed>
+                      {history.entries.map((e, i) => (
+                        <li key={`${e.at}-${i}`}>
+                          <button type="button" className={`dz-history-item${i === history.index ? ' dz-on' : ''}`} aria-current={i === history.index ? 'step' : undefined} onClick={() => jumpHistory(i)}>
+                            {e.label}{i === history.index ? ' (now)' : ''}
+                          </button>
+                        </li>
+                      )).reverse()}
+                    </ol>
+                  </div>
+                ) : null,
+              }}
+            />
 
-            {readOnly && (
-              <div className="info-box info-cyan dz-banner" role="note">
-                {editor.isExample ? <><b>This is an example.</b> Make a copy to edit it.</> : editor.myRole === 'tester' ? <><b>You are a tester.</b> You can play this game, but only its owner and editors can change it.</> : <><b>You can play this game but not change it.</b></>}
-                {' '}{(editor.isExample || editor.allowCopy) ? <button type="button" className="btn btn-primary btn-sm dz-tap" onClick={() => void makeCopy()}>Make a copy</button> : <span>The owner has not allowed copies.</span>}
-              </div>
-            )}
             {recover && !readOnly && (
               <div className="info-box info-cyan dz-banner" role="alert">
                 <b>Unsaved changes were kept on this device.</b>{' '}
@@ -1015,6 +1032,20 @@ export default function WorkshopPage() {
                 </ul>
                 {starterError && <p className="dz-diag dz-diag-error" role="alert">Error: {starterError}</p>}
                 <div className="dz-actions"><button type="button" className="btn btn-secondary dz-tap" onClick={dismissStarter}>Not now, keep the example</button></div>
+              </Dialog>
+            )}
+            {jsonOpen && (
+              <Dialog title="The JSON" wide onClose={() => setJsonOpen(false)}>
+                <JsonTab def={definition} readOnly={readOnly} onApply={d => { applyDef(d, 'Edited the JSON'); setJsonOpen(false) }} announce={announce} />
+                <div className="dz-actions"><button type="button" className="btn btn-secondary dz-tap" onClick={() => setJsonOpen(false)}>Close</button></div>
+              </Dialog>
+            )}
+            {shortcutsOpen && (
+              <Dialog title="Keyboard shortcuts" onClose={() => setShortcutsOpen(false)}>
+                <dl className="dz-shortcuts">
+                  {SHORTCUTS.map(([k, d]) => (<div key={k}><dt><kbd>{k}</kbd></dt><dd>{d}</dd></div>))}
+                </dl>
+                <div className="dz-actions"><button type="button" className="btn btn-secondary dz-tap" onClick={() => setShortcutsOpen(false)}>Close</button></div>
               </Dialog>
             )}
             {deleteGuard && (
