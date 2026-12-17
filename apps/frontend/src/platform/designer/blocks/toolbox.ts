@@ -130,8 +130,12 @@ export function buildToolbox(
       ...playerZones.map(z => block('get', { inputs: { TARGET: { block: refBlock('me') } }, fields: { PROP: z.id } })),
     )
   }
+  // `order` is the list of players still taking part; offer it even if the catalog is older than the engine.
+  if (!catalog.values.some(v => v.name === 'order')) game.push({ kind: 'label', text: 'Turn order' }, refBlock('order'))
+  const procs = kind === 'script' ? (definition.procedures ?? []).filter(f => f.id) : []
+  if (procs.length > 0) game.push({ kind: 'label', text: 'Your reusable steps' }, ...procs.map(f => block(`cmd_${f.id}`)))
   const fns = (definition.functions ?? []).filter(f => f.id)
-  if (fns.length > 0) game.push({ kind: 'label', text: 'Your functions' }, ...fns.map(f => block(`fn_${f.id}`)))
+  if (fns.length > 0) game.push({ kind: 'label', text: 'Your helpers' }, ...fns.map(f => block(`fn_${f.id}`)))
   cats.push({ kind: 'category', name: 'This game', categorystyle: 'game_category', contents: game })
 
   return { kind: 'categoryToolbox', contents: cats.filter(c => c.contents.length > 0) }

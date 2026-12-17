@@ -4,21 +4,13 @@ import { CheckField, NumberField, SegField, SelectField, TextField, uniqueId } f
 import { useDesigner, fieldId } from '../context'
 import { ChipInput, DiagnosticList, Field, ListItem, Section, moveItem } from '../ui'
 import { useFieldDiagnostics } from '../context'
+import { assetUrl } from '../api'
+import { ExprSlot } from '../slots/RuleSlot'
+import { BoardEditor } from './BoardEditor'
+import { KeyValueRows, parseScalar, renameKey, replaceAt } from './kv'
+import type { Scalar } from './kv'
 
 interface Props { def: GameDefinition; update: (fn: (d: GameDefinition) => GameDefinition) => void }
-
-type Scalar = string | number | boolean
-
-function parseScalar(raw: string): Scalar {
-  if (raw === 'true') return true
-  if (raw === 'false') return false
-  if (/^-?\d+$/.test(raw)) return Number(raw)
-  return raw
-}
-
-function replaceAt<T>(list: T[], i: number, next: T): T[] {
-  return list.map((x, j) => (j === i ? next : x))
-}
 
 /** Number of components one set generates. */
 export function setCount(s: ComponentSet): number {
@@ -32,6 +24,12 @@ function tableCount(s: ComponentSet, players: number): number {
   return setCount(s) * (s.perPlayer ? players : 1)
 }
 
+function onlyScalars(r: Record<string, Json>): Record<string, Scalar> {
+  const out: Record<string, Scalar> = {}
+  for (const [k, v] of Object.entries(r)) if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') out[k] = v
+  return out
+}
+
 function combos(product: Record<string, Scalar[]>, limit: number): Record<string, Scalar>[] {
   const keys = Object.keys(product)
   let out: Record<string, Scalar>[] = [{}]
@@ -41,41 +39,6 @@ function combos(product: Record<string, Scalar[]>, limit: number): Record<string
     out = next.slice(0, limit)
   }
   return out.slice(0, limit)
-}
-
-function renameKey<V>(obj: Record<string, V>, from: string, to: string): Record<string, V> {
-  const out: Record<string, V> = {}
-  for (const [k, v] of Object.entries(obj)) out[k === from ? to : k] = v
-  return out
-}
-
-function KeyValueRows({ path, label, rows, onChange, readOnly, addLabel }: {
-  path: string
-  label: string
-  rows: Record<string, Scalar>
-  onChange: (next: Record<string, Scalar>) => void
-  readOnly: boolean
-  addLabel: string
-}) {
-  const diags = useFieldDiagnostics(path)
-  return (
-    <div className="dz-field" id={fieldId(path)} tabIndex={-1}>
-      <span className="dz-label">{label}</span>
-      <ul className="dz-rows">
-        {Object.entries(rows).map(([k, v]) => (
-          <li key={k} className="dz-row">
-            <input aria-label={`${label}: name`} type="text" value={k} readOnly={readOnly} onChange={e => onChange(renameKey(rows, k, e.target.value))} />
-            <input aria-label={`${label}: value for ${k}`} type="text" value={String(v)} readOnly={readOnly} onChange={e => onChange({ ...rows, [k]: parseScalar(e.target.value) })} />
-            {!readOnly && <button type="button" className="dz-icon-btn" aria-label={`Remove ${k}`} onClick={() => { const n = { ...rows }; delete n[k]; onChange(n) }}>{'\u2715'}</button>}
-          </li>
-        ))}
-      </ul>
-      {!readOnly && (
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onChange({ ...rows, [uniqueId('name', Object.keys(rows))]: '' })}>{addLabel}</button>
-      )}
-      <DiagnosticList items={diags} />
-    </div>
-  )
 }
 
 function ProductEditor({ path, set, onChange, readOnly }: { path: string; set: ComponentSet; onChange: (s: ComponentSet) => void; readOnly: boolean }) {
@@ -127,7 +90,7 @@ export function PiecesTab({ def, update }: Props) {
   const { readOnly } = useDesigner()
   const total = def.components.reduce((n, s) => n + tableCount(s, def.meta.maxPlayers), 0)
   const boards = def.boards ?? []
-  const spaces = boards.reduce((n, b) => n + Math.max(0, b.rows) * Math.max(0, b.cols), 0)
+  const diags = useFieldDiagnostics('boards')
 
   const setComponents = (fn: (l: ComponentSet[]) => ComponentSet[]): void => update(d => ({ ...d, components: fn(d.components) }))
   const setBoards = (fn: (l: BoardDef[]) => BoardDef[]): void => update(d => ({ ...d, boards: fn(d.boards ?? []) }))
@@ -165,10 +128,22 @@ export function PiecesTab({ def, update }: Props) {
                 <KeyValueRows
                   path={`${p}.props`}
                   label="Fixed properties"
+                  hint="Facts about each piece that never change, such as a suit or a point value."
                   addLabel="Add a fixed property"
-                  rows={(s.props ?? {}) as Record<string, Scalar>}
+                  rows={s.props ?? {}}
                   readOnly={readOnly}
-                  onChange={props => upd({ ...s, props })}
+                  onChange={r => upd({ ...s, props: onlyScalars(r) })}
+                />
+                <KeyValueRows
+                  path={`${p}.state`}
+                  label="Changeable values"
+                  hint="Values each piece remembers and your rules can change, such as which way a tile is turned or who has claimed it. Each one has a starting value. Type null for empty."
+                  addLabel="Add a changeable value"
+                  rich
+                  blank={0}
+                  rows={s.state ?? {}}
+                  readOnly={readOnly}
+                  onChange={r => { const n = { ...s }; if (Object.keys(r).length === 0) delete n.state; else n.state = r; upd(n) }}
                 />
               </ListItem>
             )
@@ -184,35 +159,30 @@ export function PiecesTab({ def, update }: Props) {
         <DiagnosticList items={useFieldDiagnostics('components')} />
       </Section>
 
-      <Section title="Boards" hint="A grid of spaces. Every space works like a zone, so pieces can move onto it." paths={['boards']}>
+      <Section title="Boards and maps" hint="A board is a set of spaces joined by links. Start from a ready-made layout (grid, honeycomb, track), draw your own map, or both. Every space works like a zone, so pieces can move onto it." paths={['boards']}>
         <ul className="dz-list">
           {boards.map((b, i) => {
             const p = `boards[${i}]`
-            const upd = (n: BoardDef): void => setBoards(l => replaceAt(l, i, n))
+            const artName = def.style?.boards?.[b.id]?.image
+            const artId = artName ? def.assets?.find(a => a.name === artName)?.id : undefined
+            const edit = (fn: (x: BoardDef) => BoardDef): void => setBoards(l => l.map((x, k) => (k === i ? fn(x) : x)))
+            const own = diags.filter(d => d.path === p)
+            const counted = (b.spaces?.length ?? 0)
             return (
-              <ListItem key={i} path={p} noun="board" index={i} count={boards.length} title={b.id} summary={`${b.rows} \u00d7 ${b.cols} = ${b.rows * b.cols} spaces`}
+              <ListItem key={i} path={p} noun="board" index={i} count={boards.length} title={b.id}
+                summary={`${b.generate ? b.generate.kind : 'hand-made'}${counted ? ` + ${counted} space${counted === 1 ? '' : 's'}` : ''}`}
                 onMove={d => setBoards(l => moveItem(l, i, d))} onRemove={() => setBoards(l => l.filter((_, j) => j !== i))}>
-                <div className="dz-grid-2">
-                  <TextField path={`${p}.id`} slug label="Name" value={b.id} onChange={v => upd({ ...b, id: v })} />
-                  <TextField path={`${p}.label`} label="Label shown to players" value={b.label ?? ''} onChange={v => upd({ ...b, label: v })} />
-                </div>
-                <div className="dz-grid-2">
-                  <NumberField path={`${p}.rows`} label="Rows" min={1} max={400} value={b.rows} onChange={v => upd({ ...b, rows: v })} />
-                  <NumberField path={`${p}.cols`} label="Columns" min={1} max={400} value={b.cols} onChange={v => upd({ ...b, cols: v })} />
-                </div>
-                <p className="dz-count">Square grid: {b.rows} {'\u00d7'} {b.cols} = {b.rows * b.cols} spaces</p>
+                <BoardEditor board={b} index={i} edit={edit} imageUrl={artId ? assetUrl(artId) : null} />
+                <DiagnosticList items={own} />
               </ListItem>
             )
           })}
         </ul>
         {!readOnly && (
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setBoards(l => [...l, { id: uniqueId('board', l.map(x => x.id)), label: 'Board', type: 'grid', rows: 8, cols: 8 }])}>Add a board</button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setBoards(l => [...l, { id: uniqueId('board', l.map(x => x.id)), label: 'Board', generate: { kind: 'grid', rows: 8, cols: 8 } }])}>Add a board</button>
         )}
-        <p className={spaces > 400 ? 'dz-count dz-count-warn' : 'dz-count'}>
-          {spaces > 400 && <span aria-hidden="true">{'\u25B2'} </span>}
-          {spaces > 400 ? `Warning: Over the 400 space limit (${spaces} spaces).` : `${spaces} of 400 spaces used`}
-        </p>
-        <DiagnosticList items={useFieldDiagnostics('boards')} />
+        <p className="dz-hint">To show a picture behind a board, choose one in the Look and art tab.</p>
+        <DiagnosticList items={diags.filter(d => d.path === 'boards')} />
       </Section>
 
       <Section title="Zones" hint="Places where pieces can be: a deck, a hand, a table row." paths={['zones']}>
@@ -273,16 +243,36 @@ export function PiecesTab({ def, update }: Props) {
                 <SegField
                   path={`${p}.scope`} label="Kept for" readOnly={readOnly} value={v.scope}
                   options={[{ value: 'global', label: 'The whole game' }, { value: 'player', label: 'Each player' }]}
-                  onChange={x => upd({ ...v, scope: x })}
+                  onChange={x => upd({ ...v, scope: x, visibility: x === 'global' && v.visibility === 'owner' ? 'public' : v.visibility })}
                 />
-                <div className="dz-grid-2">
-                  <SelectField
-                    path={`${p}.type`} label="Kind of value" value={type}
-                    options={[{ value: 'number', label: 'Number' }, { value: 'text', label: 'Text' }, { value: 'yesno', label: 'Yes or no' }]}
-                    onChange={setType}
-                  />
-                  <InitialValue path={`${p}.initial`} v={v} type={type} onChange={upd} />
-                </div>
+                <CheckField path={`${p}.compute`} label="Worked out automatically (calculated from other values, never set directly)" readOnly={readOnly}
+                  checked={v.compute !== undefined}
+                  onChange={on => { const n = { ...v }; if (on) { delete n.initial; n.compute = '' } else { delete n.compute; n.initial = 0 } upd(n) }} />
+                {v.compute !== undefined ? (
+                  <ExprSlot path={`${p}.compute`} label="How it is worked out" value={v.compute}
+                    params={v.scope === 'player' ? ['player'] : []}
+                    hint={v.scope === 'player' ? 'It is recalculated each time it is read, once for each player. Example: count(player.hand) * 2' : 'It is recalculated each time it is read.'}
+                    onChange={x => upd({ ...v, compute: x ?? '' })} />
+                ) : (
+                  <div className="dz-grid-2">
+                    <SelectField
+                      path={`${p}.type`} label="Kind of value" value={type}
+                      options={[{ value: 'number', label: 'Number' }, { value: 'text', label: 'Text' }, { value: 'yesno', label: 'Yes or no' }]}
+                      onChange={setType}
+                    />
+                    <InitialValue path={`${p}.initial`} v={v} type={type} onChange={upd} />
+                  </div>
+                )}
+                <SelectField
+                  path={`${p}.visibility`} label="Who can see it"
+                  value={v.visibility ?? 'public'}
+                  options={[
+                    { value: 'public', label: 'Everyone' },
+                    { value: 'owner', label: 'Only that player', disabled: v.scope === 'global' },
+                    { value: 'hidden', label: 'Nobody (only the rules can use it)' },
+                  ]}
+                  onChange={x => upd({ ...v, visibility: x === 'public' ? undefined : x })}
+                />
                 <CheckField path={`${p}.show`} label="Show to players" readOnly={readOnly} checked={v.show ?? false} onChange={x => upd({ ...v, show: x })} />
               </ListItem>
             )

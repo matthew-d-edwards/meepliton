@@ -43,7 +43,7 @@ export const crazyEights: GameDefinition = {
 export const fourInARow: GameDefinition = {
   schemaVersion: 1,
   meta: { name: 'Four in a Row', description: 'Drop discs; connect four to win.', minPlayers: 2, maxPlayers: 2, teams: 'none' },
-  boards: [{ id: 'grid', label: 'Board', type: 'grid', rows: 6, cols: 7 }],
+  boards: [{ id: 'grid', label: 'Board', generate: { kind: 'grid', rows: 6, cols: 7 } }],
   components: [{ id: 'discs', zone: 'supply', perPlayer: true, count: 21, props: { kind: 'disc' } }],
   zones: [{ id: 'supply', label: 'Supply', scope: 'player', visibility: 'hidden', layout: 'pile' }],
   vars: [],
@@ -57,7 +57,70 @@ export const fourInARow: GameDefinition = {
       effect: 'move(top(me.supply), target);\ncurrent = next(current);',
     },
   ],
-  view: { card: { label: '""', color: 'seatColor(card.owner)', shape: '"disc"' } },
+  view: { card: { label: '""', color: 'seatColor(card.owner)', outline: '"round"', aspect: '100' } },
+}
+
+/** A hand-drawn map: spaces and links, with links that pieces can sit on. */
+export const routeMap: GameDefinition = {
+  schemaVersion: 1,
+  meta: { name: 'Rail Barons', description: 'Claim routes between towns.', minPlayers: 2, maxPlayers: 4, teams: 'none' },
+  boards: [{
+    id: 'map', label: 'Map', aspect: 1.5, drawLinks: true, linkPlaces: true,
+    spaces: [
+      { id: 'amber', label: 'Amberton', x: 14, y: 30, w: 8, h: 8, outline: 'round', props: { region: 1 } },
+      { id: 'birch', label: 'Birchford', x: 46, y: 18, w: 8, h: 8, outline: 'round', props: { region: 1 } },
+      { id: 'cedar', label: 'Cedar Falls', x: 78, y: 40, w: 8, h: 8, outline: 'round', props: { region: 2 } },
+      { id: 'dune', label: 'Dunmore', x: 40, y: 74, w: 8, h: 8, outline: 'round', props: { region: 2 } },
+    ],
+    links: [
+      { id: 'amber-birch', from: 'amber', to: 'birch', kind: 'rail', props: { length: 3, color: 'red' } },
+      { id: 'birch-cedar', from: 'birch', to: 'cedar', kind: 'rail', props: { length: 4, color: 'blue' } },
+      { id: 'amber-dune', from: 'amber', to: 'dune', kind: 'road', oneWay: true, props: { length: 2, color: 'gray' } },
+      { id: 'dune-cedar', from: 'dune', to: 'cedar', kind: 'rail', props: { length: 5, color: 'green' } },
+    ],
+  }],
+  components: [
+    { id: 'trains', zone: 'depot', perPlayer: true, count: 20, props: { kind: 'train' }, state: { claimed: false } },
+  ],
+  zones: [{ id: 'depot', label: 'Depot', scope: 'player', visibility: 'hidden', layout: 'pile' }],
+  vars: [{ id: 'points', scope: 'player', initial: 0, label: 'Points', show: true }],
+  setup: '',
+  phases: [{ id: 'play', label: 'Claim a route', active: 'current', actions: ['claim'] }],
+  actions: [{
+    id: 'claim', label: 'Claim',
+    params: [{ name: 'route', label: 'Route', from: 'filter(links(map), l => isEmpty(l))' }],
+    require: [],
+    effect: 'move(top(me.depot), route);\nme.points = me.points + route.length;\ncurrent = next(current);',
+  }],
+  view: { card: { label: '""', color: 'seatColor(card.owner)', outline: '"round"', aspect: '100' }, link: { color: 'link.color' } },
+  style: { boards: { map: { showGrid: false } } },
+}
+
+/** Secret simultaneous bids, a triggered rule, a standing rule and a reusable step. */
+export const sealedBids: GameDefinition = {
+  schemaVersion: 1,
+  meta: { name: 'Sealed Bids', description: 'Everyone bids at once; the highest bid wins the round.', minPlayers: 2, maxPlayers: 5, teams: 'none' },
+  components: [],
+  zones: [],
+  vars: [
+    { id: 'coins', scope: 'player', initial: 10, label: 'Coins', show: true },
+    { id: 'wins', scope: 'player', initial: 0, label: 'Rounds won', show: true },
+    { id: 'passed', scope: 'player', initial: false, visibility: 'owner' },
+    { id: 'rich', scope: 'player', compute: 'player.coins >= 20', visibility: 'hidden' },
+  ],
+  functions: [],
+  procedures: [{ id: 'award', params: ['who', 'n'], body: 'who.wins = who.wins + n;' }],
+  rules: [
+    { id: 'logWin', on: 'changed', var: 'wins', if: 'new > old', do: 'log("A round was won");' },
+    { id: 'firstTo3', on: 'always', if: 'any(players, p => p.wins >= 3)', do: 'endGame(filter(players, p => p.wins >= 3));' },
+  ],
+  result: { score: 'player.wins' },
+  setup: '',
+  phases: [{
+    id: 'bid', label: 'Sealed bids', prompt: 'Choose your bid', active: 'filter(order, p => not p.passed)',
+    mode: 'simultaneous', actions: ['bid'], afterAll: 'award(maxBy(players, p => p.coins), 1);', resolveOrder: 'order',
+  }],
+  actions: [{ id: 'bid', label: 'Bid 1 coin', params: [], require: [{ when: 'me.coins >= 1', message: 'You have no coins.' }], effect: 'me.coins = me.coins - 1;' }],
 }
 
 // ── Sharing mocks (spec section 9) ───────────────────────────────────────────

@@ -43,9 +43,13 @@ export function tabForPath(path: string): TabId {
   switch (root) {
     case 'meta': return 'basics'
     case 'components':
+    case 'boards':
     case 'zones':
     case 'vars': return 'pieces'
     case 'functions':
+    case 'procedures':
+    case 'rules':
+    case 'result':
     case 'setup':
     case 'phases':
     case 'actions': return 'rules'

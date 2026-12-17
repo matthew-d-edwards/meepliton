@@ -1,7 +1,7 @@
 import type { Diagnostic } from '../../engine/types'
 import { tabForPath } from './context'
 
-const TAB_NAMES = { basics: 'Basics', pieces: 'Pieces', rules: 'Rules', look: 'Look', test: 'Test', sharing: 'Sharing', json: 'JSON' } as const
+const TAB_NAMES = { basics: 'Basics', pieces: 'Pieces & places', rules: 'Rules', look: 'Look', test: 'Test', sharing: 'Sharing', json: 'JSON' } as const
 
 export function sortDiagnostics(items: Diagnostic[]): Diagnostic[] {
   return items.slice().sort((a, b) => {
