@@ -3,6 +3,8 @@ import type { GameContext } from '@meepliton/contracts'
 import type { CustomView, PlayerView, ZoneView as ZoneModel } from '../../../engine/types'
 import styles from '../styles.module.css'
 import { useActionPicker } from '../useActionPicker'
+import { describeCard } from './Cards'
+import { BoardView } from './BoardView'
 import { ActionBar } from './ActionBar'
 import { GameHeader } from './GameHeader'
 import { GameOverPanel } from './GameOverPanel'
@@ -11,6 +13,8 @@ import { MyArea, OpponentPanel } from './PlayerPanels'
 import { ZoneView } from './ZoneView'
 
 const NO_ZONES: ZoneModel[] = []
+const NO_TARGETS: ReadonlyMap<string, string> = new Map()
+const NO_NAMES: ReadonlyMap<string, string[]> = new Map()
 
 export default function CustomGame({ state, myPlayerId, dispatch }: GameContext<CustomView>) {
   if (!state) return <p className={styles.notice} role="status">Loading game...</p>
@@ -31,27 +35,32 @@ function Board({ view, myPlayerId, dispatch }: BoardProps) {
   const gameOver = view.result !== null
   const canAct = isActive && !gameOver
 
-  const cardIds = useMemo(() => {
-    const ids = new Set<string>()
-    for (const z of view.zones) for (const c of z.cards ?? []) ids.add(c.id)
-    return ids
-  }, [view.zones])
-
-  const picker = useActionPicker(view.legalActions, cardIds, dispatch)
-
-  const cardLabels = useMemo(() => {
+  // Targets: every visible card/component id (in zones or on board spaces) and every board space key.
+  const targetLabels = useMemo(() => {
     const m = new Map<string, string>()
-    for (const z of view.zones) for (const c of z.cards ?? []) m.set(c.id, c.label)
+    for (const z of view.zones) for (const c of z.cards ?? []) m.set(c.id, describeCard(c))
+    for (const b of view.boards) {
+      for (const sp of b.spaces) {
+        m.set(sp.key, `row ${sp.row + 1}, column ${sp.col + 1}`)
+        for (const c of sp.cards) m.set(c.id, describeCard(c))
+      }
+    }
     return m
-  }, [view.zones])
-  const selectedLabel = picker.selected.map(s => cardLabels.get(String(s.value)) ?? String(s.value)).join(', ')
+  }, [view.zones, view.boards])
+  const targetIds = useMemo(() => new Set(targetLabels.keys()), [targetLabels])
 
+  const hasTiles = view.zones.some(z => z.cards?.some(c => c.shape === 'tile'))
+  const targetNoun = view.boards.length > 0 ? 'card, piece or space' : hasTiles ? 'tile' : 'card'
+
+  const picker = useActionPicker(view.legalActions, targetIds, dispatch)
+
+  const selectedLabel = picker.selected.map(s => targetLabels.get(String(s.value)) ?? String(s.value)).join(', ')
   const shared = view.zones.filter(z => z.owner === null)
   const zonesOf = (id: string) => view.zones.filter(z => z.owner === id)
   const opponents = view.players.filter(p => p.id !== myPlayerId)
 
   const zoneProps = {
-    selectable: canAct ? picker.selectable : new Map<string, string>(),
+    selectable: canAct ? picker.selectable : NO_TARGETS,
     selectedIds: picker.selectedIds,
     dimUnselectable: false,
     onPick: picker.pick,
@@ -117,6 +126,7 @@ function Board({ view, myPlayerId, dispatch }: BoardProps) {
     footer = (
       <ActionBar
         bar={picker.bar}
+        targetNoun={targetNoun}
         selected={picker.selected}
         selectedLabel={selectedLabel}
         onSend={picker.send}
@@ -138,6 +148,16 @@ function Board({ view, myPlayerId, dispatch }: BoardProps) {
           <GameHeader view={view} isSpectator={!me} isMyTurn={canAct} turnText={turnText} />
         </div>
         <div className={styles.tableArea}>
+          {view.boards.map(b => (
+            <BoardView
+              key={b.id}
+              board={b}
+              selectable={canAct ? picker.selectable : NO_TARGETS}
+              selectedIds={picker.selectedIds}
+              actionNames={canAct ? picker.actionNames : NO_NAMES}
+              onPick={picker.pick}
+            />
+          ))}
           {shared.map(z => <ZoneView key={z.key} zone={z} {...zoneProps} />)}
         </div>
         <div className={styles.myArea}>

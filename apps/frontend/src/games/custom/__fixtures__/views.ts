@@ -1,9 +1,10 @@
 // Hand-written CustomView projections for exercising the renderer without a backend.
-import type { CardView, CustomView, LegalAction, PlayerView, ZoneView } from '../../../engine/types'
+import type { BoardView, CardView, CustomView, LegalAction, PlayerView, SpaceView, ZoneView } from '../../../engine/types'
 
 export const FIXTURE_ME = 'p1'
 
-const card = (id: string, label: string, color: string): CardView => ({ id, label, color, props: {} })
+const card = (id: string, label: string, color: string, shape: CardView['shape'] = 'card'): CardView =>
+  ({ id, label, color, shape, props: {} })
 const SUITS = ['clubs', 'diamonds', 'hearts', 'spades']
 
 const player = (id: string, name: string, seat: number, team: number | null, vars: PlayerView['vars'] = []): PlayerView =>
@@ -28,6 +29,7 @@ export const crazyEights: CustomView = {
     player('p3', 'Cara', 2, null, [{ id: 'cards', label: 'Cards', value: 6 }]),
   ],
   globals: [],
+  boards: [],
   zones: [
     { key: 'deck', id: 'deck', label: 'Deck', owner: null, layout: 'pile', visibility: 'hidden', count: 24, cards: null },
     { key: 'discard', id: 'discard', label: 'Discard', owner: null, layout: 'pile', visibility: 'top', count: 5, cards: [card('h7', '7 of hearts', 'red')] },
@@ -65,6 +67,7 @@ export const euchre: CustomView = {
     player('p3', 'Cara', 2, 0, [{ id: 'tricks', label: 'Tricks', value: 0 }]),
     player('p4', 'Dev', 3, 1, [{ id: 'tricks', label: 'Tricks', value: 0 }]),
   ],
+  boards: [],
   globals: [{ id: 'teamA', label: 'Team A score', value: 3 }, { id: 'teamB', label: 'Team B score', value: 5 }],
   zones: [
     { key: 'upcard', id: 'upcard', label: 'Upcard', owner: null, layout: 'pile', visibility: 'public', count: 1, cards: [card('hj', 'J of hearts', 'red')] },
@@ -108,3 +111,127 @@ export const finished: CustomView = {
   legalActions: [],
   result: { winners: ['p1', 'p3'] },
 }
+
+// ── Boards, tiles and dice ───────────────────────────────────────────────────
+
+const spaceKey = (board: string, r: number, c: number) => `${board}@${r},${c}`
+const where = (r: number, c: number) => `row ${r + 1}, column ${c + 1}`
+
+/** Builds a board view from a map of "r,c" -> pieces. */
+function makeBoard(id: string, label: string, rows: number, cols: number, pieces: Record<string, CardView[]>): BoardView {
+  const spaces: SpaceView[] = []
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) spaces.push({ key: spaceKey(id, r, c), row: r, col: c, cards: pieces[`${r},${c}`] ?? [] })
+  }
+  return { id, label, type: 'grid', rows, cols, spaces }
+}
+
+const baseView = (name: string, over: Partial<CustomView>): CustomView => ({
+  engine: 1, name, phase: 'play', phaseLabel: 'Play', prompt: null,
+  currentPlayerId: 'p1', activePlayerIds: ['p1'], status: null,
+  players: [player('p1', 'Alice', 0, null), player('p2', 'Bob', 1, null)],
+  globals: [], zones: [], boards: [], legalActions: [], log: [], result: null,
+  ...over,
+})
+
+const red = (id: string, label = 'Red') => card(id, label, 'red', 'disc')
+const blue = (id: string, label = 'Blue') => card(id, label, 'blue', 'disc')
+
+/** Four in a Row mid-game: seven landing spaces to choose from. */
+const fourPieces: Record<string, CardView[]> = {}
+const fourRows = [
+  // [row, col, owner]
+  [5, 3, 'r'], [5, 2, 'b'], [5, 4, 'r'], [4, 3, 'b'], [5, 1, 'b'], [4, 2, 'r'], [3, 3, 'r'], [5, 5, 'b'],
+] as const
+fourRows.forEach(([r, c, o], i) => { fourPieces[`${r},${c}`] = [o === 'r' ? red(`d${i}`, 'Red disc') : blue(`d${i}`, 'Blue disc')] })
+const heights = [0, 1, 1, 3, 1, 1, 0] // pieces per column (bottom up)
+export const fourInARow: CustomView = baseView('Four in a Row', {
+  prompt: 'Choose a column by selecting where your disc lands.',
+  status: 'You are red.',
+  boards: [makeBoard('grid', 'Board', 6, 7, fourPieces)],
+  legalActions: heights.map((h, c) => {
+    const r = 5 - h
+    return act('drop', 'Drop disc', { to: spaceKey('grid', r, c) }, { to: where(r, c) })
+  }),
+  log: ['Bob dropped a disc in column 6.', 'Alice dropped a disc in column 4.'],
+})
+
+/** Checkers: choose one of three movable pieces, then a destination (one piece has two). */
+const man = (id: string, mine: boolean) => card(id, mine ? 'Red man' : 'Blue man', mine ? 'red' : 'blue', 'disc')
+const checkerPieces: Record<string, CardView[]> = {}
+let pid = 0
+for (let r = 0; r < 8; r++) {
+  for (let c = 0; c < 8; c++) {
+    if ((r + c) % 2 !== 1) continue
+    if (r < 3) checkerPieces[`${r},${c}`] = [man(`ck${pid++}`, false)]
+    else if (r > 4) checkerPieces[`${r},${c}`] = [man(`ck${pid++}`, true)]
+  }
+}
+checkerPieces['4,3'] = [man('ckx', true)]
+checkerPieces['3,6'] = [card('kingB', 'Blue king', 'blue', 'disc')]
+delete checkerPieces['2,3']
+const pieceAt = (r: number, c: number) => checkerPieces[`${r},${c}`][0].id
+export const checkers: CustomView = baseView('Checkers', {
+  prompt: 'Select a piece, then where it moves.',
+  boards: [makeBoard('grid', 'Board', 8, 8, checkerPieces)],
+  legalActions: [
+    act('move', 'Move', { piece: 'ckx', to: spaceKey('grid', 3, 2) }, { piece: 'Red man', to: where(3, 2) }),
+    act('move', 'Move', { piece: 'ckx', to: spaceKey('grid', 3, 4) }, { piece: 'Red man', to: where(3, 4) }),
+    act('move', 'Move', { piece: pieceAt(5, 0), to: spaceKey('grid', 4, 1) }, { piece: 'Red man', to: where(4, 1) }),
+    act('move', 'Move', { piece: pieceAt(5, 6), to: spaceKey('grid', 4, 5) }, { piece: 'Red man', to: where(4, 5) }),
+  ],
+  log: ['Bob moved from row 3, column 4 to row 4, column 3.'],
+})
+
+/** Reversi: every legal placement is a space target. */
+const rv: Record<string, CardView[]> = {
+  '3,3': [card('v0', 'White', 'plain', 'disc')], '3,4': [card('v1', 'Black', 'dark', 'disc')],
+  '4,3': [card('v2', 'Black', 'dark', 'disc')], '4,4': [card('v3', 'White', 'plain', 'disc')],
+  '3,5': [card('v4', 'Black', 'dark', 'disc')], '2,4': [card('v5', 'White', 'plain', 'disc')],
+}
+export const reversi: CustomView = baseView('Reversi', {
+  prompt: 'Place a disc to flank your opponent.',
+  status: 'Black 4, White 3',
+  boards: [makeBoard('grid', 'Board', 8, 8, rv)],
+  legalActions: [[1, 4], [2, 3], [2, 5], [3, 6]].map(([r, c]) => act('place', 'Place disc', { to: spaceKey('grid', r, c) }, { to: where(r, c) })),
+  log: ['Bob placed a disc at row 3, column 6.'],
+})
+
+/** Dominoes: a hand of tiles, a played line, a choice of end for tiles that fit both. */
+const dom = (id: string, label: string) => card(id, label, 'plain', 'tile')
+export const dominoes: CustomView = baseView('Dominoes', {
+  prompt: 'Play a tile that matches an open end, or draw.',
+  status: 'Open ends: 3 and 5',
+  players: [player('p1', 'Alice', 0, null), player('p2', 'Bob', 1, null, [{ id: 'tiles', label: 'Tiles', value: 5 }])],
+  zones: [
+    { key: 'boneyard', id: 'boneyard', label: 'Boneyard', owner: null, layout: 'pile', visibility: 'hidden', count: 9, cards: null },
+    { key: 'line', id: 'line', label: 'Line of play', owner: null, layout: 'row', visibility: 'public', count: 5, cards: [
+      dom('t1', '3|6'), dom('t2', '6|6'), dom('t3', '6|1'), dom('t4', '1|4'), dom('t5', '4|5'),
+    ] },
+    { key: 'hand|p1', id: 'hand', label: 'Hand', owner: 'p1', layout: 'row', visibility: 'owner', count: 5, cards: [
+      dom('t6', '3|5'), dom('t7', '5|0'), dom('t8', '2|2'), dom('t9', '3|1'), dom('t10', '0|0'),
+    ] },
+    { key: 'hand|p2', id: 'hand', label: 'Hand', owner: 'p2', layout: 'row', visibility: 'owner', count: 5, cards: null },
+  ],
+  legalActions: [
+    act('play', 'Play tile', { tile: 't6', end: 'left' }, { tile: '3|5', end: 'left end' }),
+    act('play', 'Play tile', { tile: 't6', end: 'right' }, { tile: '3|5', end: 'right end' }),
+    act('play', 'Play tile', { tile: 't7', end: 'right' }, { tile: '5|0', end: 'right end' }),
+    act('play', 'Play tile', { tile: 't9', end: 'left' }, { tile: '3|1', end: 'left end' }),
+    act('draw', 'Draw from boneyard'),
+  ],
+  log: ['Bob played 4|5.'],
+})
+
+/** Pig: no zones, no boards. Just values and two buttons. */
+export const pig: CustomView = baseView('Pig', {
+  prompt: 'Roll again to build your turn total, or hold to bank it.',
+  status: 'First to 100 wins.',
+  players: [
+    player('p1', 'Alice', 0, null, [{ id: 'score', label: 'Score', value: 42 }]),
+    player('p2', 'Bob', 1, null, [{ id: 'score', label: 'Score', value: 57 }]),
+  ],
+  globals: [{ id: 'last', label: 'Last roll', value: 4 }, { id: 'turn', label: 'Turn total', value: 13 }],
+  legalActions: [act('roll', 'Roll'), act('hold', 'Hold')],
+  log: ['Alice rolled a 6.', 'Alice rolled a 3.', 'Alice rolled a 4.'],
+})

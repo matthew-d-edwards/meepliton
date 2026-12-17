@@ -525,3 +525,74 @@ target; its `paramLabels` text is `"row R, column C"` (one-based).
 | `checkers` | Board | Moving pieces, mandatory and multiple jumps, promotion |
 | `dominoes` | Tiles | Hidden tiles, matching open ends, drawing from the boneyard, blocked game |
 | `pig` | Dice | Chance, push-your-luck, running totals |
+
+---
+
+## 8. Style and uploaded art
+
+Each game can define its own look and use uploaded images for pieces, card backs, boards
+and the table background. Everything here is presentation only — it never affects rules.
+
+### 8.1 Definition additions
+
+```jsonc
+"assets": [ { "name": "red-disc", "id": "<assetId>" } ],      // manifest, maintained by the designer on upload
+
+"style": {
+  "theme": { "background": "#0b3d2e", "surface": "#124c3a", "text": "#f5f0e1",
+             "accent": "#e0b040", "cardFace": "#fdfaf0", "cardText": "#1a1a1a",
+             "cardBack": "#7a1f2b", "font": "serif" },         // every key optional
+  "backgroundImage": "felt",                                   // asset name
+  "cardBackImage": "back",                                     // asset name
+  "boards": { "grid": { "image": "board-art", "showGrid": false } }
+},
+
+"view": { "card": { "image": "\"disc-\" + seatColor(card.owner)" } }   // expression → asset name or null
+```
+
+- Colours are `#rgb` or `#rrggbb` only (anything else is a validation error — values are
+  placed into CSS). `font` is one of `sans`, `serif`, `mono`, `display`.
+- Asset names are unique within a definition, 1–40 characters of `a–z 0–9 - _`.
+- A style reference to an asset name that is not in the manifest is a validation error.
+  `view.card.image` yielding an unknown name or `null` simply shows no image.
+- The validator warns when `text` on `background`/`surface`, or `cardText` on `cardFace`,
+  has a contrast ratio below 4.5:1 (computed from whichever of the pair are set).
+- A component with an image still carries its text label (used as alternative text and as
+  the fallback when the image cannot load).
+
+### 8.2 Projection additions
+
+```ts
+interface CustomView { /* … */ style: StyleView }
+interface StyleView {
+  theme: { background?: string; surface?: string; text?: string; accent?: string;
+           cardFace?: string; cardText?: string; cardBack?: string;
+           font?: 'sans' | 'serif' | 'mono' | 'display' }
+  backgroundImage: string | null        // asset id
+  cardBackImage: string | null          // asset id
+  boards: Record<string, { image: string | null; showGrid: boolean }>
+}
+interface CardView { /* … */ image: string | null }            // asset id
+```
+
+The engine resolves names to asset ids through the manifest; the renderer loads
+`/api/assets/{id}`. `showGrid` defaults to `true`.
+
+### 8.3 Asset storage and API
+
+- Table `game_assets`: `Id`, `DefinitionId`, `OwnerId`, `Name`, `ContentType`, `Size`,
+  `Data` (bytea), `CreatedAt`. Database storage is the simple choice for now; moving the
+  bytes to blob storage later does not change the API.
+- Limits: PNG, JPEG, WebP or GIF only (checked by file signature, not just the declared
+  type); 512 KB per file; 40 files and 8 MB per game.
+
+| Endpoint | Body → Response |
+|---|---|
+| `GET /api/designer/definitions/{id}/assets` | → `[{ id, name, contentType, size }]` |
+| `POST /api/designer/definitions/{id}/assets` | multipart form: `file`, `name` → `{ id, name, contentType, size }`; owner only |
+| `DELETE /api/designer/definitions/{id}/assets/{assetId}` | owner only → 204 |
+| `GET /api/assets/{assetId}` | → the image bytes; any signed-in user; `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`, long-lived immutable caching |
+
+Uploading does not change the definition; the designer adds the `{ name, id }` entry to
+`assets` and saves. Copying a definition copies its assets and rewrites the ids in the
+copy. Deleting a definition deletes its assets.
