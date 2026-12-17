@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cellFromStage, neighbour, rectToPx, resizedBy } from './geometry'
+import { TOOLBAR_GAP, cellFromStage, neighbour, placeToolbar, rectToPx, resizedBy } from './geometry'
 
 const geo = { ox: 12, oy: 12, cw: 50, rh: 50, cols: 24 }
 
@@ -31,5 +31,30 @@ describe('geometry', () => {
     expect(neighbour(items, 'a', 'down')).toBe('c')
     expect(neighbour(items, 'a', 'left')).toBeNull()
     expect(neighbour(items, 'b', 'left')).toBe('a')
+  })
+})
+
+describe('placeToolbar', () => {
+  const bar = { width: 300, height: 40 }
+  const canvas = { width: 1000, height: 1200 }
+  const view = { top: 0, bottom: 700 }
+  it('goes above the frame, clear of its handles', () => {
+    const p = placeToolbar({ left: 100, top: 200, width: 300, height: 200 }, bar, canvas, view)
+    expect(p.inside).toBe(false)
+    expect(p.top + bar.height).toBeLessThanOrEqual(200 - TOOLBAR_GAP)
+  })
+  it('goes below when there is no room above', () => {
+    const p = placeToolbar({ left: 100, top: 10, width: 300, height: 200 }, bar, canvas, view)
+    expect(p.top).toBeGreaterThanOrEqual(210 + TOOLBAR_GAP)
+  })
+  it('stays inside the canvas sideways', () => {
+    expect(placeToolbar({ left: 900, top: 300, width: 100, height: 100 }, bar, canvas, view).left).toBe(700)
+    expect(placeToolbar({ left: -20, top: 300, width: 100, height: 100 }, bar, canvas, view).left).toBe(0)
+  })
+  it('goes inside, in sight, for a widget that fills the view', () => {
+    const p = placeToolbar({ left: 0, top: 0, width: 1000, height: 1200 }, bar, canvas, { top: 400, bottom: 1100 })
+    expect(p.inside).toBe(true)
+    expect(p.top).toBeGreaterThanOrEqual(400)
+    expect(p.top + bar.height).toBeLessThanOrEqual(1100)
   })
 })

@@ -12,9 +12,10 @@ import type { PreviewState } from '../usePreview'
 import type { TableZoom } from '../useStageScale'
 import { widgetName } from './box'
 import { Dir, Geo, Handle, cellFromStage, neighbour, rectToPx, resizedBy } from './geometry'
+import { fallbackGeo } from './geometry'
 import * as G from './gridModel'
 import type { LayoutName } from './gridModel'
-import { ToolButton, WidgetToolbar } from './WidgetToolbar'
+import { ToolButton, ToolSeat, WidgetToolbar } from './WidgetToolbar'
 import { WidgetDetails } from './WidgetDetails'
 import { WidgetFrame } from './WidgetFrame'
 import './grid.css'
@@ -25,6 +26,8 @@ const STAGE_W: Record<LayoutName, number> = { wide: 1280, phone: 390 }
 /** Empty rows kept below the last widget, so there is somewhere to drop. */
 const SPARE_ROWS = 4
 const HOLD_MS = 250
+/** On a phone-width screen, which cannot fit the desktop table at a size that can be read, it is drawn at this scale and panned, not shrunk until nothing can be read. */
+const READABLE_SCALE = 0.7
 
 type Op = (d: GameDefinition) => G.GridResult
 interface Draft { def: GameDefinition; ops: Op[]; id: string; pushed: string[]; message: string }
@@ -87,12 +90,14 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
   const ws = useWorkshop()
   const { def, readOnly } = ws
   const docked = useMediaQuery('(min-width: 1101px)')
+  const pinned = useMediaQuery('(max-width: 699px)')
   const boxRef = useRef<HTMLDivElement>(null)
   const sizeRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const [boxW, setBoxW] = useState(0)
   const [geo, setGeo] = useState<Geo | null>(null)
   const [contentH, setContentH] = useState(0)
+  const [sight, setSight] = useState({ top: 0, bottom: 800, left: 0, right: 1200 })
   const [draft, setDraft] = useState<Draft | null>(null)
   const [gesture, setGesture] = useState(false)
   const [grabbed, setGrabbed] = useState<string | null>(null)
@@ -102,10 +107,11 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
   const [fileOver, setFileOver] = useState(false)
 
   const shownDef = draft?.def ?? def
-  const placed = useMemo(() => G.layoutOf(shownDef, layout), [shownDef, layout])
+  const placed = useMemo(() => { try { return G.layoutOf(shownDef, layout) } catch { return [] } }, [shownDef, layout])
   const stageW = STAGE_W[layout]
   const fit = boxW > 0 ? Math.min(1, boxW / stageW) : 1
-  const scale = zoom === 'fit' ? fit : zoom
+  const panned = layout === 'wide' && pinned
+  const scale = zoom === 'fit' ? (panned ? READABLE_SCALE : fit) : zoom
 
   // The view the played table draws: the live preview of the first chosen seat, with nothing playable.
   const players = preview.good?.players ?? 2
@@ -121,6 +127,16 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
+  }, [])
+  useLayoutEffect(() => {
+    const el = boxRef.current
+    if (!el) return undefined
+    const see = (): void => setSight(cur => (cur.top === el.scrollTop && cur.bottom === el.scrollTop + el.clientHeight && cur.left === el.scrollLeft && cur.right === el.scrollLeft + el.clientWidth ? cur : { top: el.scrollTop, bottom: el.scrollTop + el.clientHeight, left: el.scrollLeft, right: el.scrollLeft + el.clientWidth }))
+    see()
+    el.addEventListener('scroll', see, { passive: true })
+    const ro = new ResizeObserver(see)
+    ro.observe(el)
+    return () => { el.removeEventListener('scroll', see); ro.disconnect() }
   }, [])
   const geoKey = useRef('')
   const measureGeo = useCallback((): void => {
@@ -149,14 +165,17 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
     return () => ro.disconnect()
   }, [measureGeo, view])
 
+  // A game whose table could not be drawn still shows its frames, laid out on the same grid the table would use.
+  const blank = !view && !!preview.message
+  const useGeo: Geo | null = blank ? fallbackGeo(layout, stageW) : geo
   const bottomRow = placed.reduce((m, p) => Math.max(m, p.rect.y + p.rect.h - 1), 0)
-  const stageH = geo ? Math.max(contentH, geo.oy + (bottomRow + SPARE_ROWS) * geo.rh + 12) : contentH
+  const stageH = useGeo ? Math.max(blank ? 0 : contentH, useGeo.oy + (bottomRow + SPARE_ROWS) * useGeo.rh + 12) : contentH
   const sizeW = stageW * scale
   const sizeH = stageH * scale
 
   // Everything the handlers need, read at the moment they run.
-  const latest = useRef({ def, layout, geo, scale, placed })
-  latest.current = { def, layout, geo, scale, placed }
+  const latest = useRef({ def, layout, geo: useGeo, scale, placed })
+  latest.current = { def, layout, geo: useGeo, scale, placed }
   const draftRef = useRef<Draft | null>(null)
   draftRef.current = draft
 
@@ -370,7 +389,12 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
       out.push({
         id: 'off', label: layout === 'phone' ? 'Hide' : 'Off', disabled: readOnly,
         title: layout === 'phone' ? 'Hide it on the phone layout' : 'Take it off the table (it goes to the Box)',
-        run: () => { setSelId(null); run(`${layout === 'phone' ? 'Hide' : 'Take off'} ${name}`, d => G.takeOff(d, w.id, layout)) },
+        run: () => {
+          const at = [...placed].sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x).findIndex(p => p.widget.id === w.id)
+          pendingFocus.current = Math.max(0, at)
+          setSelId(null)
+          run(`${layout === 'phone' ? 'Hide' : 'Take off'} ${name}`, d => G.takeOff(d, w.id, layout))
+        },
       })
     }
     out.push({ id: 'delete', label: 'Delete', title: `Delete ${name}`, danger: true, disabled: readOnly, run: () => remove(w) })
@@ -393,12 +417,18 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
 
   // ── Drawing ──
   const showGrid = gesture || grabbed !== null || dropGhost !== null
-  const toolbarStyle = (r: WidgetRect): React.CSSProperties => {
-    if (!geo) return {}
-    const px = rectToPx(geo, scale, r)
-    const below = px.top < 56
+  const frameOf = (r: WidgetRect) => (useGeo ? rectToPx(useGeo, scale, r) : { left: 0, top: 0, width: 0, height: 0 })
+  /** The details popover sits under the widget (or over its top when it fills the view), kept inside the canvas. */
+  const popStyle = (r: WidgetRect): React.CSSProperties => {
+    const px = frameOf(r)
     const left = Math.max(0, Math.min(px.left, Math.max(0, sizeW - 320)))
-    return below ? { left, top: px.top + px.height + 6 } : { left, top: px.top - 6, transform: 'translateY(-100%)' }
+    const under = px.top + px.height + 24
+    return under + 260 <= sizeH ? { left, top: under } : { left, top: Math.max(0, Math.min(px.top + 8, sizeH - 260)) }
+  }
+  const seatOf = (w: WidgetDef): ToolSeat | undefined => {
+    const per = (w.type === 'zone' && def.zones.some(z => z.id === w.of && z.scope === 'player')) || (w.type === 'value' && def.vars.some(v => v.id === w.of && v.scope === 'player'))
+    if (!per) return undefined
+    return { value: w.seat ?? 'me', disabled: readOnly, set: seat => { run(`Show ${seat === 'me' ? 'mine' : seat === 'others' ? 'the others\u2019' : 'everyone\u2019s'} ${nameOfWidget(w)}`, d => G.setProps(d, w.id, { seat })) } }
   }
   const stageStyle = { width: stageW, transform: `scale(${scale})` } as React.CSSProperties
   const order = [...placed].sort((a, b) => (a.widget.layer === 'back' ? 0 : a.widget.layer === 'front' ? 2 : 1) - (b.widget.layer === 'back' ? 0 : b.widget.layer === 'front' ? 2 : 1) || a.rect.y - b.rect.y || a.rect.x - b.rect.x)
@@ -422,22 +452,32 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
           {preview.stale && <button type="button" className="dz-link-btn" onClick={onShowProblems}>See problems</button>}
         </div>
       )}
+      {blank && (
+        <div className="dz-stale" role="alert">
+          <span aria-hidden="true">{'\u25B2'} </span>
+          <strong>The table cannot be drawn yet.</strong> {preview.message}{' '}
+          <button type="button" className="dz-link-btn" onClick={onShowProblems}>See problems</button>
+          <span className="dz-gr-blank-note"> The boxes below show where things go.</span>
+        </div>
+      )}
       <p className="sr-only" role="status" aria-live="polite">{said}</p>
       <div
         ref={boxRef} className="dz-gr-scroller" data-files={fileOver ? 'true' : undefined} tabIndex={-1}
         onDragOver={onFileOver} onDragLeave={() => setFileOver(false)} onDrop={onFileDrop}
         onPointerDown={e => { if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('dz-gr-over')) { setSelId(null); setDetails(null); if (docked && ws.drawer.open && ws.selected.kind !== 'game') ws.select(GAME) } }}
       >
-        {view ? (
-          <div ref={sizeRef} className="dz-gr-size" style={{ width: sizeW, height: sizeH }} data-layout={layout}>
-            <div ref={stageRef} className="dz-gr-stage" style={stageStyle} data-dimmed={gesture || grabbed ? 'true' : undefined}
-              {...({ inert: '' } as Record<string, string>)} aria-hidden="true">
-              <CustomGame state={view} players={[]} myPlayerId={seatPlayerId(Math.min(seat, Math.max(0, players - 1)))} roomId="workshop-preview" dispatch={NOOP} embedded />
-            </div>
-            {geo && (
+        {view || blank ? (
+          <div ref={sizeRef} className="dz-gr-size" style={{ width: sizeW, height: sizeH }} data-layout={layout} data-blank={blank ? 'true' : undefined}>
+            {view && (
+              <div ref={stageRef} className="dz-gr-stage" style={stageStyle} data-dimmed={gesture || grabbed ? 'true' : undefined}
+                {...({ inert: '' } as Record<string, string>)} aria-hidden="true">
+                <CustomGame state={view} players={[]} myPlayerId={seatPlayerId(Math.min(seat, Math.max(0, players - 1)))} roomId="workshop-preview" dispatch={NOOP} embedded />
+              </div>
+            )}
+            {useGeo && (
               <div className="dz-gr-over" data-grid={showGrid ? 'true' : undefined} style={showGrid ? {
-                backgroundSize: `${geo.cw * scale}px ${geo.rh * scale}px`,
-                backgroundPosition: `${geo.ox * scale}px ${geo.oy * scale}px`,
+                backgroundSize: `${useGeo.cw * scale}px ${useGeo.rh * scale}px`,
+                backgroundPosition: `${useGeo.ox * scale}px ${useGeo.oy * scale}px`,
               } : undefined}>
                 {order.map(p => {
                   const w = p.widget
@@ -446,7 +486,7 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
                   const isMoving = draft?.id === w.id
                   return (
                     <WidgetFrame
-                      key={w.id} id={w.id} type={w.type} name={nm} box={rectToPx(geo, scale, p.rect)}
+                      key={w.id} id={w.id} type={w.type} name={nm} box={frameOf(p.rect)} blank={blank}
                       label={`${nm}, column ${p.rect.x}, row ${p.rect.y}, ${p.rect.w} by ${p.rect.h}`}
                       selected={isSel} grabbed={grabbed === w.id} moving={isMoving && gesture} pushed={!!draft?.pushed.includes(w.id)}
                       missing={isMissing(def, w)} layer={w.layer} tabStop={tabStopId === w.id} problem={problemOf(w)}
@@ -460,15 +500,18 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
                     />
                   )
                 })}
-                {dropGhost && <div className="dz-gr-drop" style={rectToPx(geo, scale, dropGhost)}><span>Here</span></div>}
+                {dropGhost && <div className="dz-gr-drop" style={frameOf(dropGhost)}><span>Here</span></div>}
                 {selected && !gesture && grabbed === null && (
-                  <WidgetToolbar name={nameOfWidget(selected)} buttons={buttonsFor(selected)} style={toolbarStyle(placed.find(p => p.widget.id === selected.id)?.rect ?? { x: 1, y: 1, w: 1, h: 1 })}
+                  <WidgetToolbar
+                    name={nameOfWidget(selected)} buttons={buttonsFor(selected)} seat={seatOf(selected)} pinned={pinned}
+                    frame={frameOf(placed.find(p => p.widget.id === selected.id)?.rect ?? { x: 1, y: 1, w: 1, h: 1 })}
+                    canvas={{ width: sizeW, height: sizeH }} view={sight}
                     onEscape={() => focusFrame(selected.id)} />
                 )}
                 {detailsWidget && !gesture && (
                   <WidgetDetails
                     def={def} widget={detailsWidget} name={nameOfWidget(detailsWidget)} readOnly={readOnly}
-                    style={toolbarStyle(placed.find(p => p.widget.id === detailsWidget.id)?.rect ?? { x: 1, y: 1, w: 1, h: 1 })}
+                    style={popStyle(placed.find(p => p.widget.id === detailsWidget.id)?.rect ?? { x: 1, y: 1, w: 1, h: 1 })}
                     apply={(props, label) => { run(label, d => G.setProps(d, detailsWidget.id, props)) }}
                     onClose={() => { setDetails(null); focusFrame(detailsWidget.id) }}
                   />
@@ -476,8 +519,6 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
               </div>
             )}
           </div>
-        ) : preview.message ? (
-          <p className="dz-table-empty" role="alert">{preview.message}</p>
         ) : (
           <p className="dz-table-empty" role="status" aria-busy="true">Setting out the table{'\u2026'}</p>
         )}

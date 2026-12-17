@@ -4,7 +4,7 @@ import css from './widgets.module.css'
 import { MyArea, OpponentPanel } from '../components/PlayerPanels'
 import { actionableIn } from './blocks'
 import { Scroll, WidgetFrame } from './WidgetFrame'
-import { useModel } from './context'
+import { useClaims, useModel } from './context'
 import type { WidgetProps } from './context'
 import { playerStatus } from './Places'
 
@@ -13,12 +13,18 @@ const NO_ZONES: never[] = []
 /** The viewer's own panel: name, values and the zones they hold. */
 export function MeWidget(p: WidgetProps) {
   const m = useModel()
+  const claimed = useClaims().me
   if (!m.me) return null
-  const mine = m.zonesOf(m.me.id)
+  // A place that has its own widget is drawn there, not here again, unless this widget's list asks for it.
+  const asked = new Set(p.def.show ?? [])
+  const left = (id: string): boolean => !claimed.has(id) || asked.has(id)
+  const mine = m.zonesOf(m.me.id).filter(z => left(z.id))
+  const me = m.withShownVars(m.me)
+  const own = me.vars.some(v => !left(v.id)) ? { ...me, vars: me.vars.filter(v => left(v.id)) } : me
   return (
     <WidgetFrame {...p} name={`You, ${m.me.name}`} region={false} hug mine actionable={actionableIn(m, mine)} className={css.meWidget}>
       <Scroll label="Your area">
-        <MyArea me={m.withShownVars(m.me)} zones={mine} order={p.def.show ?? null} {...m.myZoneProps} />
+        <MyArea me={own} zones={mine} order={p.def.show ?? null} {...m.myZoneProps} />
       </Scroll>
     </WidgetFrame>
   )
@@ -27,13 +33,18 @@ export function MeWidget(p: WidgetProps) {
 /** Every other player: one panel each, teammates first. */
 export function PlayersWidget(p: WidgetProps) {
   const m = useModel()
-  const { opponents, teamsInPlay, myTeam, zonesOf } = m
+  const claimed = useClaims().others
+  const { opponents, teamsInPlay, myTeam } = m
   if (opponents.length === 0) return null
+  const asked = new Set(p.def.show ?? [])
+  const left = (id: string): boolean => !claimed.has(id) || asked.has(id)
+  const zonesOf = (id: string) => m.zonesOf(id).filter(z => left(z.id))
   const panel = (pl: PlayerView) => {
     const st = playerStatus(m, pl)
     const zones = zonesOf(pl.id)
+    const shown = pl.vars.some(v => !left(v.id)) ? { ...pl, vars: pl.vars.filter(v => left(v.id)) } : pl
     return (
-      <OpponentPanel key={pl.id} player={pl} order={p.def.show ?? null} zones={zones.length ? zones : NO_ZONES} isCurrent={st.isCurrent} turnTag={st.turnTag === 'Taking turn' ? undefined : st.turnTag} isTeammate={st.isTeammate} {...m.zoneProps} />
+      <OpponentPanel key={pl.id} player={shown} order={p.def.show ?? null} zones={zones.length ? zones : NO_ZONES} isCurrent={st.isCurrent} turnTag={st.turnTag === 'Taking turn' ? undefined : st.turnTag} isTeammate={st.isTeammate} {...m.zoneProps} />
     )
   }
   let list: JSX.Element

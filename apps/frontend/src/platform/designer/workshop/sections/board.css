@@ -16,6 +16,10 @@
 .dz-board-toolcol { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
 
 @media (max-width: 699px) {
+  /* One row: Add, Desktop | Phone, the state word, More. */
+  .dz-section-main[data-section='board'] .dz-section-tools { flex-wrap: nowrap; gap: var(--space-1); }
+  .dz-section-main[data-section='board'] .dz-section-tools > * { flex: none; }
+  .dz-section-main[data-section='board'] .dz-section-tools .dz-quiet { padding-inline: var(--space-2); }
   .dz-section-main[data-section='board'] { padding: var(--space-2); }
   .dz-section-main[data-section='board'] .dz-board-layout { flex: 0 0 auto; }
   .dz-section-main[data-section='board'] .dz-board-layout .dz-gr-canvas { flex: none; height: clamp(360px, 70dvh, 680px); }

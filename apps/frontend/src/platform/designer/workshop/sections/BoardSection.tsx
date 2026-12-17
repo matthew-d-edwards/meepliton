@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BoardEditor } from '../boardEdit/BoardEditor'
 import { SetupEditor } from '../boardEdit/SetupEditor'
 import { Box } from '../grid/Box'
@@ -9,7 +9,7 @@ import type { LayoutName } from '../grid/gridModel'
 import type { BoxChip } from '../grid/box'
 import { GAME } from '../model'
 import { Palette, PaletteIcon } from '../palette/Palette'
-import { addItem, ghostSize, itemById } from '../palette/items'
+import { SINGLE, addItem, ghostSize, itemById } from '../palette/items'
 import type { AddOk } from '../palette/items'
 import type { TableZoom } from '../useStageScale'
 import { defaultSize } from '../../../../games/custom/widgets/inventory'
@@ -29,7 +29,8 @@ const PLUS = 'M12 5v14M5 12h14'
  * for a board are a focused mode with a Done button.
  */
 export function BoardSection({ section, def, readOnly, commit, table, showProblems, diagnostics, announce, select }: SectionProps) {
-  const [layout, setLayout] = useState<LayoutName>('wide')
+  // A narrow screen starts on the layout it would play.
+  const [layout, setLayout] = useState<LayoutName>(() => (typeof window !== 'undefined' && window.matchMedia('(max-width: 699px)').matches ? 'phone' : 'wide'))
   const [zoom, setZoom] = useState<TableZoom>('fit')
   const [selId, setSelId] = useState<string | null>(null)
   const [railOpen, setRailOpen] = useState(true)
@@ -40,6 +41,7 @@ export function BoardSection({ section, def, readOnly, commit, table, showProble
   const rail = useMediaQuery('(min-width: 1101px)')
   const phoneWidth = useMediaQuery('(max-width: 699px)')
   const boards = def.boards ?? []
+  const onTable = useMemo(() => new Set((def.extends ? [] : G.layoutOf(def, layout)).map(p => p.widget.type).filter(t => SINGLE.includes(t))), [def, layout])
   const custom = G.phoneIsCustom(def)
   const wideCustom = G.wideIsCustom(def)
 
@@ -97,9 +99,18 @@ export function BoardSection({ section, def, readOnly, commit, table, showProble
     if (id) window.setTimeout(() => { const w = (def.table?.widgets ?? []).find(x => x.type === 'board' && x.of === id); if (w) canvas.current?.focusWidget(w.id) }, 30)
   }
 
+  if (def.extends) {
+    return (
+      <>
+        <SectionHeader section={section} />
+        <p className="dz-table-empty" role="status">This expansion is played on the table of the game it extends. Change that game&rsquo;s table there.</p>
+      </>
+    )
+  }
+
   const editBoard = edit ? boards.find(b => b.id === edit.boardId) : undefined
   const pal = {
-    readOnly,
+    readOnly, onTable,
     onAdd: (id: string) => add(id, itemById(id)?.label ?? id),
     onHover: (item: { id: string } | null, x: number, y: number) => canvas.current?.showDrop(item ? ghostSize(item.id) : null, x, y),
     onDrop: (item: { id: string; label: string }, x: number, y: number, dropped: boolean) => {
@@ -151,10 +162,22 @@ export function BoardSection({ section, def, readOnly, commit, table, showProble
             <Palette variant="pop" {...pal} onClose={() => { setPopOpen(false); addBtn.current?.focus() }} />
           )}
         </div>
-        <LayoutSwitch layout={layout} setLayout={l => { setLayout(l); setSelId(null) }} phoneCustom={custom} wideCustom={wideCustom} onReset={resetLayout} readOnly={readOnly} />
-        <button type="button" className="dz-quiet" disabled={readOnly} onClick={tidy} title="Pack the widgets upward">Tidy</button>
-        {!phoneWidth && zoomTool}
-        <ToolsMenu><div className="dz-board-toolcol">{seatTool}{shuffleTool}{phoneWidth && zoomTool}</div></ToolsMenu>
+        <LayoutSwitch layout={layout} setLayout={l => { setLayout(l); setSelId(null) }} phoneCustom={custom} wideCustom={wideCustom} onReset={resetLayout} readOnly={readOnly} compact={phoneWidth} />
+        {phoneWidth ? (
+          <ToolsMenu label="More">
+            <div className="dz-board-toolcol">
+              <button type="button" className="dz-quiet dz-board-tool-wide" disabled={readOnly} onClick={tidy} title="Pack the widgets upward">Tidy</button>
+              {(layout === 'phone' ? custom : wideCustom) && <button type="button" className="dz-quiet dz-board-tool-wide" disabled={readOnly} onClick={resetLayout} title="Back to automatic">Reset to automatic</button>}
+              {zoomTool}{seatTool}{shuffleTool}
+            </div>
+          </ToolsMenu>
+        ) : (
+          <>
+            <button type="button" className="dz-quiet" disabled={readOnly} onClick={tidy} title="Pack the widgets upward">Tidy</button>
+            {zoomTool}
+            <ToolsMenu><div className="dz-board-toolcol">{seatTool}{shuffleTool}</div></ToolsMenu>
+          </>
+        )}
       </SectionHeader>
       <div className="dz-board-layout" data-rail={rail && railOpen ? 'open' : 'closed'}>
         {rail && railOpen && <Palette variant="rail" {...pal} />}

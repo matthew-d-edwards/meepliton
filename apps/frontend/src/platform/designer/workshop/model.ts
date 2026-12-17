@@ -126,6 +126,9 @@ export function problemsByThing(def: GameDefinition, diags: Diagnostic[]): Map<s
   return out
 }
 
+/** Keys whose text is a setting, not the id of a thing: a place called `pile` is not used by a place that is laid out as a `pile`. */
+const SETTING_KEYS = /\.(layout|scope|visibility|display|type|frame|fit|seat|layer)$/
+
 /** Roughly where a name is used: the paths of every string in the definition that mentions it as a whole word. */
 export function usesOf(def: GameDefinition, t: Thing): { path: string; thing: Thing; snippet: string }[] {
   if (t.kind === 'game' || t.kind === 'space') return []
@@ -140,7 +143,8 @@ export function usesOf(def: GameDefinition, t: Thing): { path: string; thing: Th
   // Only rules, references and the look of pieces count as uses: not the game's name or description.
   for (const [k, v] of Object.entries(def)) if (k !== 'meta' && k !== 'schemaVersion') walk(v, k)
   const own = pathOfThing(def, t)
-  return out.filter(u => !(own && u.path === `${own}.id`) && !(u.thing.kind === t.kind && u.thing.id === t.id))
+  // The table's own widgets only say where a thing sits; deleting it takes them along, so they are not uses.
+  return out.filter(u => !(own && u.path === `${own}.id`) && !(u.thing.kind === t.kind && u.thing.id === t.id) && !u.path.startsWith('table.widgets') && !SETTING_KEYS.test(u.path))
 }
 
 /** Which piece type a card on the table belongs to. Ids are `c1`, `c2`... in set order, or `type#N` for pieces made in play. */

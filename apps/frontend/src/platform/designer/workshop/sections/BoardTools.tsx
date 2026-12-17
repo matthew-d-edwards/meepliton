@@ -29,7 +29,7 @@ export function ZoomControls({ zoom, setZoom }: { zoom: TableZoom; setZoom: (z: 
 }
 
 /** On a phone the table tools fold into one menu so the canvas keeps the screen. Esc closes it and returns focus to its button. */
-export function ToolsMenu({ children }: { children: React.ReactNode }) {
+export function ToolsMenu({ children, label = 'View' }: { children: React.ReactNode; label?: string }) {
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
   const btn = useRef<HTMLButtonElement>(null)
@@ -44,9 +44,9 @@ export function ToolsMenu({ children }: { children: React.ReactNode }) {
   return (
     <div className="dz-popwrap" ref={wrap}>
       <button type="button" ref={btn} className="dz-quiet" aria-expanded={open} aria-controls="dz-board-tools" onClick={() => setOpen(o => !o)}>
-        View <span aria-hidden="true">{'\u25BE'}</span>
+        {label} <span aria-hidden="true">{'\u25BE'}</span>
       </button>
-      {open && <div className="dz-pop dz-board-toolpop" id="dz-board-tools" role="group" aria-label="View">{children}</div>}
+      {open && <div className="dz-pop dz-board-toolpop" id="dz-board-tools" role="group" aria-label={label}>{children}</div>}
     </div>
   )
 }

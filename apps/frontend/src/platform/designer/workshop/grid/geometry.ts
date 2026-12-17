@@ -62,3 +62,39 @@ export function neighbour(items: readonly { id: string; rect: WidgetRect }[], fr
   }
   return best?.id ?? null
 }
+
+export interface PxBox { left: number; top: number; width: number; height: number }
+
+/** The gap kept between the toolbar and the frame: more than the reach of a resize handle (16 px past the edge). */
+export const TOOLBAR_GAP = 24
+
+/**
+ * Where the toolbar of the selected widget goes, in the canvas's own pixels. Above the frame when there is room in view,
+ * else below it, else inside it at the top left (a widget that fills the canvas). Never over the frame's own handles
+ * (the gap) and never past the canvas edges. `view` is the part of the canvas currently scrolled into sight.
+ */
+export function placeToolbar(frame: PxBox, bar: { width: number; height: number }, canvas: { width: number; height: number }, view: { top: number; bottom: number; left?: number; right?: number }): { left: number; top: number; inside: boolean } {
+  // Sideways: inside the canvas, and in sight when the canvas is wider than the screen (a zoomed or panned table).
+  const lo = Math.max(0, view.left ?? 0)
+  const hi = Math.min(canvas.width, view.right ?? canvas.width) - bar.width
+  const sideways = (x: number): number => Math.max(lo, Math.min(x, Math.max(lo, hi)))
+  const left = sideways(frame.left)
+  const above = frame.top - TOOLBAR_GAP - bar.height
+  if (above >= Math.max(0, view.top)) return { left, top: above, inside: false }
+  const below = frame.top + frame.height + TOOLBAR_GAP
+  if (below + bar.height <= Math.min(view.bottom, canvas.height)) return { left, top: below, inside: false }
+  // Inside, kept clear of the handles by an inset, and in sight.
+  const inset = 14
+  const top = Math.max(frame.top + inset, Math.min(view.top + inset, frame.top + frame.height - bar.height - inset))
+  return { left: sideways(frame.left + inset), top, inside: true }
+}
+
+/**
+ * The grid of a table that could not be drawn: the same numbers the played table has (12 px of padding, 56 px of chrome
+ * above the grid, square cells, a row never under 40 px), so frames sit where they will once the game works again.
+ */
+export function fallbackGeo(layout: LayoutName, stageW: number): Geo {
+  const cols = columnsOf(layout)
+  const cw = (stageW - 24) / cols
+  return { ox: 12, oy: 56, cw, rh: Math.max(cw, 40), cols }
+}
