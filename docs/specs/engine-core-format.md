@@ -827,3 +827,149 @@ interface CardView  { id: string; label: string; color: string; image: string | 
 Generated grid spaces are labelled `"row R, column C"` (one-based). `paramLabels` for a
 space is its label; for a link, `"<from label> – <to label>"`. Links that are neither
 drawn nor places are left out of the projection.
+
+---
+
+## 13. How rules are evaluated (supersedes the phase rules in section 2)
+
+Games differ in *who may act when* and in *what kinds of rule exist*. The engine supports
+them with one evaluation cycle rather than one feature per game style.
+
+### 13.1 Kinds of rule
+
+| Kind | Question it answers | Where it lives |
+|---|---|---|
+| Permission | Who may do this, and when? | A phase's `active` and `actions`; an action's `require` |
+| Effect | What does doing it change? | An action's `effect` |
+| Triggered | When *this happens*, what follows? | `rules` with `on: "moved" \| "changed" \| "acted" \| "turn"` |
+| Standing | Whenever *this is true*, what must happen? (win, lose, clean-up) | `rules` with `on: "always"` |
+| Derived | What is this value right now? | `functions`; variables with `compute` |
+| Structure | What are the stages of play and the order of players? | `setup`, `phases`, `order`, `procedures` |
+| Visibility | Who can see what? | Zone `visibility`, variable `visibility`, `reveal` / `hide` |
+| Outcome | Who won, and with what score? | `endGame`, `result.score` |
+| Chance | What is random? | `shuffle`, `random` |
+
+### 13.2 Phases: who acts, and how
+
+```jsonc
+{ "id": "bid", "label": "Sealed bids", "prompt": "Choose your bid",
+  "active": "filter(order, p => not p.passed)",   // expression: a player or a list of players
+  "mode": "simultaneous",                          // "turns" (default) | "simultaneous"
+  "actions": ["bid", "pass"],
+  "onEnter": "…", "onExit": "…", "onResume": "…",
+  "afterAll": "…",                                 // simultaneous only
+  "resolveOrder": "order" }                        // simultaneous only; default is `order`
+```
+
+- `active` is an expression. The words `"current"` (default) and `"all"` remain as
+  shorthands for `current` and `players`. Only active players have legal actions.
+- **`turns` mode** — an accepted action takes effect immediately. With one active player
+  this is ordinary turn-taking; with several it is "anyone may act, in any order"
+  (trading, reactions, racing to respond).
+- **`simultaneous` mode** — each active player secretly submits one action. A submission is
+  checked against `require` and stored; other players only see *that* it was submitted, and
+  a player may replace their own submission until everyone is in. When every active player
+  has submitted, the submissions are resolved one at a time in `resolveOrder` (each
+  re-checked; one that is no longer allowed is skipped and logged), then `afterAll` runs.
+  If the phase does not change, a new round of submissions begins.
+- "Each player acts once" needs no special mode: mark players done in a player variable
+  and exclude them in `active`.
+
+### 13.3 Moving between phases
+
+| Command | Effect |
+|---|---|
+| `goto("phase")` | Replace the current phase |
+| `enter("phase")` | Start a phase *on top of* the current one (a response window, an auction inside a turn) |
+| `leave()` | End the phase started with `enter` and resume the one beneath (runs its `onResume`, not `onEnter`) |
+
+Phase changes take effect after the running script finishes: the old phase's `onExit`
+runs, then the new phase's `onEnter`. Phases may be stacked at most 8 deep.
+
+### 13.4 Triggered and standing rules
+
+```jsonc
+"rules": [
+  { "id": "ladder", "on": "moved", "if": "to.jump != null", "do": "move(piece, space(track, to.jump));" },
+  { "id": "win",    "on": "always", "if": "any(players, p => p.score >= 10)", "do": "endGame(…);" }
+]
+```
+
+| `on` | Fires | Names bound for `if` / `do` |
+|---|---|---|
+| `"moved"` | After a piece changes place | `piece`, `from`, `to` |
+| `"changed"` | After the variable named in `var` changes value | `player` (player variables), `old`, `new` |
+| `"acted"` | After an action's effect (optionally only the action named in `action`) | `me`, `action` |
+| `"turn"` | After `current` changes | `previous` |
+| `"always"` | Whenever its `if` is true once everything else has finished | — |
+
+A standing rule must make its own condition false (otherwise it fires until the limit).
+
+### 13.5 The evaluation cycle
+
+Every accepted action is processed as one unit:
+
+1. **Check** — the game is not over, the player is active, the phase lists the action,
+   parameters are among the candidates, every `require` holds.
+2. **Do** — `turns`: run the `effect`. `simultaneous`: store the submission; if everyone is
+   in, resolve them in order and run `afterAll`.
+3. **React** — run triggered rules for each thing that happened, in the order it happened;
+   for one event, rules run in definition order. Things that happen during a rule join the queue.
+4. **Settle** — evaluate standing rules in definition order; when one fires, return to step 3.
+5. **Advance** — apply a pending `goto` / `enter` / `leave` (`onExit`, then `onEnter` or
+   `onResume`) and return to step 3.
+6. **Finish** — when nothing is pending, save. If `endGame` was called, the game is over.
+
+If anything fails on the way — a rule error or a limit — the whole action is rejected and
+nothing changes. `setup` followed by the first phase's `onEnter` runs through steps 3–6 too.
+
+Extra limits: 200 triggered-rule firings and 50 standing-rule firings per action.
+
+### 13.6 Procedures, order, teams, derived and hidden values
+
+- **Procedures** — `"procedures": [ { "id": "dealHand", "params": ["n"], "body": "…" } ]`,
+  called as a command (`dealHand(5);`). They may not call themselves, directly or indirectly.
+- **Order** — the built-in `order` is the list of players still taking part, in turn order;
+  it starts as seat order and is assignable (`order = sortBy(players, p => p.score);`,
+  `order = without(order, p);` to eliminate someone). `next(p)` and `prev(p)` follow
+  `order`. `players` is always everyone.
+- **Teams** — `p.team` is a built-in, assignable player value. `meta.teams: "seatParity"`
+  only sets its starting value (`seat % 2`); `teammates(p)` is everyone else with the same
+  non-null team.
+- **Derived variables** — a variable with `"compute": "<expression>"` is recalculated when
+  read and cannot be assigned (`player` is bound for player variables).
+- **Hidden variables** — `"visibility": "public"` (default), `"owner"` (player variables:
+  only that player sees it) or `"hidden"`.
+- **Per-piece visibility** — `reveal(piece, players)` lets those players see a piece
+  wherever it is; `hide(piece)` hides it from everyone, even in a public place;
+  `unhide(piece)` removes both. Moving a piece to a different place clears them.
+- **Scores** — optional `"result": { "score": "player.score" }` records a score per player
+  when the game ends (for rankings).
+- **Clocks** — timed turns and real-time play need a server clock and are a later milestone.
+
+### 13.7 Projection additions
+
+```ts
+interface CustomView { /* … */
+  mode: 'turns' | 'simultaneous'
+  submittedPlayerIds: string[]            // simultaneous: who has locked in a choice
+  mySubmission: LegalAction | null }      // simultaneous: the viewer's own pending choice
+interface Result { winners: string[]; scores: Record<string, number> | null }
+```
+
+In `simultaneous` mode `legalActions` stays populated for an active player after they
+submit, so they can change their choice.
+
+### 13.8 Example games proving the evaluation model
+
+Beyond the families in 11.6 (all original designs unless marked traditional):
+
+| Id | What it proves |
+|---|---|
+| `four-in-a-row`, `reversi`, `checkers` (traditional) | Grid generator, links and rays, moving pieces, multi-step turns |
+| `dominoes` (traditional) | Tiles, hidden hands, blocked-game result |
+| `pig` (traditional) | Chance, push-your-luck |
+| `snakes-and-ladders` (traditional) | Track generator, `moved` triggers |
+| `night-market` | Simultaneous hidden picks, passing hands, set scoring |
+| `tidepools` | Hex generator, `spread` for connected groups |
+| `ridge-lines`, `brownout`, `hedgerows` | See 11.6; `brownout` also uses a sealed simultaneous bid and `enter` / `leave` |

@@ -47,6 +47,9 @@ export interface GameDefinition {
   zones: ZoneDef[]
   vars: VarDef[]
   functions?: FunctionDef[]
+  procedures?: ProcedureDef[]
+  rules?: RuleDef[]
+  result?: { score?: Expr }
   setup?: Script
   phases: PhaseDef[]
   actions: ActionDef[]
@@ -130,7 +133,10 @@ export interface ZoneDef {
 export interface VarDef {
   id: string
   scope: 'global' | 'player'
-  initial: Json
+  initial?: Json
+  /** A derived variable: recalculated when read, never assigned. */
+  compute?: Expr
+  visibility?: 'public' | 'owner' | 'hidden'
   label?: string
   show?: boolean
 }
@@ -140,11 +146,33 @@ export interface FunctionDef { id: string; params: string[]; body: Expr }
 export interface PhaseDef {
   id: string
   label?: string
-  active?: 'current' | 'all'
+  /** An expression yielding a player or a list of players; "current" and "all" are shorthands. */
+  active?: Expr
+  mode?: 'turns' | 'simultaneous'
   prompt?: string
   onEnter?: Script
+  onExit?: Script
+  onResume?: Script
+  /** Simultaneous only. */
+  afterAll?: Script
+  resolveOrder?: Expr
   actions?: string[]
 }
+
+export type RuleEvent = 'moved' | 'changed' | 'acted' | 'turn' | 'always'
+
+export interface RuleDef {
+  id: string
+  on: RuleEvent
+  /** For `changed`: the variable to watch. */
+  var?: string
+  /** For `acted`: only this action. */
+  action?: string
+  if?: Expr
+  do: Script
+}
+
+export interface ProcedureDef { id: string; params: string[]; body: Script }
 
 export interface ActionDef {
   id: string
@@ -174,7 +202,12 @@ export interface CustomView {
   style: StyleView
   legalActions: LegalAction[]
   log: string[]
-  result: { winners: string[] } | null
+  mode: 'turns' | 'simultaneous'
+  /** Simultaneous: who has locked in a choice. */
+  submittedPlayerIds: string[]
+  /** Simultaneous: the viewer's own pending choice. */
+  mySubmission: LegalAction | null
+  result: { winners: string[]; scores: Record<string, number> | null } | null
 }
 
 export interface VarView { id: string; label: string; value: Json }
