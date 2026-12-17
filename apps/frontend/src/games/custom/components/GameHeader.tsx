@@ -1,0 +1,37 @@
+import type { CustomView } from '../../../engine/types'
+import styles from '../styles.module.css'
+
+interface Props {
+  view: CustomView
+  isSpectator: boolean
+  isMyTurn: boolean
+  turnText: string
+}
+
+export function GameHeader({ view, isSpectator, isMyTurn, turnText }: Props) {
+  const shownGlobals = view.globals
+  return (
+    <header className={styles.header}>
+      <div className={styles.titleRow}>
+        <h2 className={styles.title}>{view.name}</h2>
+        <span className={styles.phasePill}>{view.phaseLabel}</span>
+      </div>
+      {view.status && <p className={styles.status}>{view.status}</p>}
+      {shownGlobals.length > 0 && (
+        <ul className={styles.chips} aria-label="Game values">
+          {shownGlobals.map(g => (
+            <li key={g.id} className={styles.chip}>{g.label}: {String(g.value)}</li>
+          ))}
+        </ul>
+      )}
+      <div className={styles.turnBlock} aria-live="polite" aria-atomic="true">
+        <span className="sr-only">{view.phaseLabel}. </span>
+        <p className={`${styles.turnLine} ${isMyTurn ? styles.myTurn : ''}`}>
+          {isMyTurn && <span aria-hidden="true" className={styles.diamond}>{'\u25C6'} </span>}
+          {isSpectator && !view.result ? `Watching. ${turnText}` : turnText}
+        </p>
+        {isMyTurn && view.prompt && <p className={styles.prompt}>{view.prompt}</p>}
+      </div>
+    </header>
+  )
+}

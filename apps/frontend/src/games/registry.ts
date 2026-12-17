@@ -14,4 +14,5 @@ export const gameRegistry: Record<string, () => Promise<{ default: AnyGameModule
   loveletter: () => import('./loveletter'),
   coloretto: () => import('./coloretto'),
   hexescape: () => import('./hexescape'),
+  custom: () => import('./custom'),
 }

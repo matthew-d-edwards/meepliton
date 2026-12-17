@@ -412,3 +412,86 @@ cannot drift:
 | `do` | `cmd_<name>` | value input `ARG<i>` per catalog param |
 
 Statement order is the block chain (`next`). Node `id` maps to the block id.
+
+---
+
+## 7. Boards, player pieces and shapes
+
+Added so that board and tile games use the same building blocks as card games.
+
+### 7.1 Definition additions
+
+```jsonc
+"boards": [ { "id": "grid", "label": "Board", "type": "grid", "rows": 6, "cols": 7 } ],
+
+"components": [
+  { "id": "discs", "zone": "supply", "perPlayer": true, "count": 21, "props": { "kind": "disc" } }
+],
+
+"view": { "card": { "label": "…", "color": "seatColor(card.owner)", "shape": "\"disc\"" } }
+```
+
+- **Boards.** `type` is `"grid"` (hex and free-form graphs come later). Rows and columns are
+  zero-based; row 0 is the top row. A board may have at most 400 spaces. Board ids share the
+  one namespace with variables, zones and functions.
+- **Spaces are zones.** Every space is a shared, public, stacked zone with the key
+  `"<boardId>@<row>,<col>"`. All zone functions and commands work on spaces
+  (`move(piece, s)`, `top(s)`, `count(s)`, `isEmpty(s)`).
+- **Player pieces.** A component set with `"perPlayer": true` is created once for each
+  player; its `zone` must be a player zone, and every instance has the read-only property
+  `owner` (the player). Instance ids for these sets are assigned after all shared sets, in
+  seat order.
+- **Shapes.** `view.card.shape` is an optional expression yielding `"card"` (default),
+  `"disc"` or `"tile"`; it only changes how the renderer draws the component.
+
+### 7.2 Zone references as values
+
+A zone reference (including a space) may be held in local variables, lists and lambda
+parameters, compared with `==` (by key), and used as an action parameter candidate. In the
+action envelope and in `legalActions[].params` it is written as its key string; `Apply`
+resolves each parameter by matching the submitted value against the enumerated candidates,
+so the bound value keeps its real type. Zone references still cannot be stored in game
+variables.
+
+### 7.3 Built-ins
+
+| Function | Result |
+|---|---|
+| `space(board, row, col)` | The space, or `null` when out of bounds |
+| `spaces(board)` | Every space, row by row |
+| `rows(board)`, `cols(board)` | Board size |
+| `row(s)`, `col(s)` | Coordinates of a space |
+| `step(s, dRow, dCol)` | The space that many rows/columns away, or `null` off the board |
+| `line(s, dRow, dCol)` | Spaces from the next one outward in that direction, up to the edge |
+| `neighbors(s)` | Orthogonal neighbours in the order up, right, down, left |
+| `around(s)` | All eight surrounding spaces, clockwise from up |
+| `spaceOf(component)` | The space a component is on, or `null` |
+| `seatColor(p)` | A palette colour for the player's seat: `red`, `blue`, `green`, `gold`, `dark`, `plain` (repeating) |
+
+A board id used as a name resolves to a board reference (only meaningful as an argument to
+these functions).
+
+### 7.4 Projection additions
+
+```ts
+interface CustomView { /* … */ boards: BoardView[] }
+interface BoardView { id: string; label: string; type: 'grid'; rows: number; cols: number;
+                      spaces: SpaceView[] }                  // row by row
+interface SpaceView { key: string; row: number; col: number; cards: CardView[] }   // bottom → top
+interface CardView  { /* … */ shape: 'card' | 'disc' | 'tile' }
+```
+
+Spaces are not repeated in `zones`. A parameter whose value is a space key is a board
+target; its `paramLabels` text is `"row R, column C"` (one-based).
+
+### 7.5 Example games
+
+| Id | Kind | What it proves |
+|---|---|---|
+| `crazy-eights` | Cards | Hidden hands, matching, wild cards with a choice, reshuffle |
+| `euchre` | Cards | Partnerships, bidding, trump, trick-taking, multi-hand scoring |
+| `four-in-a-row` | Board | Gravity placement, line detection, draw |
+| `reversi` | Board | Captures along lines, forced pass, counting |
+| `checkers` | Board | Moving pieces, mandatory and multiple jumps, promotion |
+| `dominoes` | Tiles | Hidden tiles, matching open ends, drawing from the boneyard, blocked game |
+| `pig` | Dice | Chance, push-your-luck, running totals |

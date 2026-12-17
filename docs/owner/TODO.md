@@ -33,6 +33,16 @@ A round-3 UX playtest found the first-game experience has high friction. Highest
 
 ## Needs your decision
 
+Custom game engine (spec: `docs/specs/engine-core.md`). Defaults were chosen while you were away; confirm or change.
+
+- [ ] **2026-12-17** XS is not on the runtime path for untrusted rules (it has no sandbox, compiled delegates cannot be pre-empted, pins old Parlot). Engine uses its own interpreter; Parlot parses a text syntax that is a subset of XS style. Confirm, or discuss an XS "safe mode" / trusted fast path. (analyst)
+- [ ] **2026-12-17** Game id `custom` / name "Custom game" is permanent in room rows once merged. Confirm the naming. (analyst)
+- [ ] **2026-12-17** Any signed-in user may author game definitions (including Google sign-ups). Confirm, or restrict to an allow-list or role. (analyst)
+- [ ] **2026-12-17** Example definitions (Crazy Eights, Euchre) are seeded in every environment including production. Confirm. (analyst)
+- [ ] **2026-12-17** New frontend dependency: Blockly (Apache-2.0, lazy-loaded) for the Scratch-style rule editor. Confirm. (analyst)
+- [ ] **2026-12-17** Hyperbee.Rules as the rule language. You suggested it mid-build. It fits well long term (readable `when / then / because` rules, decision tables, designed for untrusted rules, Parlot-based), but it could not be adopted now: it targets .NET 11 (Meepliton is .NET 10), has no NuGet package or licence file yet, is a 0.2.0 draft, and state/effects/callables (roadmap phase 3+) are not implemented. The engine keeps rule evaluation behind one seam and its text syntax accepts `and` / `or` / `not` / `is` so it can be swapped in later. Decide whether and when to move the rule language to Hyperbee.Rules (needs: a package, a licence, .NET 10 targeting or a Meepliton upgrade, a restricted mode with budgets). (session owner)
+- [ ] **2026-12-17** Catan and Power Grid are commercial games. The engine targets their mechanics, but publishing recreations on a public site is a licensing question; the examples are traditional games for that reason. Decide before any such definition is published. (analyst)
+
 - [x] **2026-03-26** Admin portal — OQ-ADMIN-01: the request said "force reset a user". This spec interprets that as sending an admin-triggered password reset email. If you meant **account deletion** (hard delete or anonymisation), story-031b needs to be redesigned before backend work begins. Confirm: password reset email, or account deletion? — **Resolved 2026-03-26: "Force reset" means password reset email. Account deletion is separately supported via `DELETE /api/admin/users/{userId}`.** (analyst)
 
 - [x] **2026-03-26** Admin portal — OQ-ADMIN-03: how should the first Admin role be granted in production? There is no UI for this. Options: (a) a `dotnet run --admin-seed email@example.com` CLI argument checked at startup, (b) a one-time SQL snippet in a runbook, or (c) a short script in `scripts/`. A documented runbook is required before the portal is usable in production — **Resolved 2026-03-26: seed from `ADMIN_SEED_EMAIL` environment variable. If present at startup, `AdminRoleSeeder` finds or creates the user with that email and assigns the Admin role. Idempotent. No separate CLI or SQL runbook required.** (analyst)

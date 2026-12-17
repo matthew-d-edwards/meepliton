@@ -17,6 +17,9 @@ interface RoomData {
   status: 'Waiting' | 'InProgress' | 'Finished'
   gameState: unknown
   stateVersion: number
+  gameName?: string
+  minPlayers?: number
+  maxPlayers?: number
 }
 
 interface ActionLogEntry {
@@ -84,7 +87,12 @@ export default function RoomPage({ join }: { join?: boolean }) {
           )
           .catch(() => { /* player list is non-fatal — game can still load */ })
 
-        // Load game info to get minPlayers and game name
+        // Prefer server-resolved game info (always present for custom rooms); fall back to the lobby list.
+        if (loadedRoom.gameName !== undefined && loadedRoom.minPlayers !== undefined) {
+          setGameName(loadedRoom.gameName)
+          setMinPlayers(loadedRoom.minPlayers)
+          return
+        }
         fetch('/api/lobby', { credentials: 'include' })
           .then(r => r.json())
           .then((data: { games?: Array<{ gameId: string; minPlayers: number; name: string }> }) => {
