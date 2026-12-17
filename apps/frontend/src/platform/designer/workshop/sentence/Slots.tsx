@@ -1,11 +1,12 @@
 // The editable pieces inside a sentence: a place, a number, a word. Each is a plain labelled control.
 import { useEffect, useRef, useState } from 'react'
 import type { Expr } from '../../../../engine/types'
-import { isLit, isGet, keyOf, ref } from './ast'
+import { bin, isLit, isGet, keyOf, ref } from './ast'
 import { Choice, Env, Expect, choiceLabel, choicesFor, declaredChoices, describe, knownProps, litOrNumber, userCall, valueNameOf } from './env'
 
 const NUMBER = '__number__'
 const WORD = '__word__'
+const CALC = '__calc__'
 
 /** A text or number box that saves when you leave it, press Enter, or pause. */
 export function DraftInput({ value, onCommit, label, type = 'text', disabled, className }: { value: string; onCommit: (v: string) => void; label: string; type?: 'text' | 'number'; disabled?: boolean; className?: string }) {
@@ -103,8 +104,9 @@ export function ValueSlot({ label, node, env, left, onChange, ro }: { label: str
   return (
     <span className="dz-sl-group">
       <select className="dz-sl" aria-label={`${label}: kind`} value={typed ? WORD : String(index)} disabled={ro}
-        onChange={e => { if (e.target.value === WORD) onChange(values.length > 0 ? toNode(String(values[0])) : litOrNumber('1')); else onChange(list[Number(e.target.value)].node) }}>
+        onChange={e => { if (e.target.value === WORD) onChange(values.length > 0 ? toNode(String(values[0])) : litOrNumber('1')); else if (e.target.value === CALC) onChange(bin('+', typeof node === 'number' ? node : 1, 1)); else onChange(list[Number(e.target.value)].node) }}>
         <option value={WORD}>{typeof node === 'number' ? 'a number' : values.length > 0 ? 'a particular one' : 'a word or number'}</option>
+        <option value={CALC}>a calculation (plus, minus, how many...)</option>
         {list.map((c, i) => <option key={`${i}${keyOf(c.node)}`} value={i}>{c.label}</option>)}
       </select>
       {typed && (values.length > 0

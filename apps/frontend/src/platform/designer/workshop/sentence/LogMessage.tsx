@@ -1,8 +1,9 @@
 // A log message made of pieces: words you type and values that fill in ("[your name] draws a card"). It is stored as the
 // text joined with + (values wrapped in str() unless they are already words), which is what the rules language reads.
 import type { Expr } from '../../../../engine/types'
-import { bin, call, get, isBin, isCall, isGet, isLit, keyOf, lit, ref } from './ast'
-import { Choice, Env, choicesFor, describe } from './env'
+import { bin, call, get, isBin, isCall, isGet, isLit, lit, ref } from './ast'
+import { Choice, Env, choicesFor } from './env'
+import { FormulaSlot } from './Formula'
 import { DraftInput } from './Slots'
 
 type Part = { kind: 'text'; value: string } | { kind: 'value'; node: Expr }
@@ -19,6 +20,7 @@ function flatten(e: Expr, out: Part[]): void {
 /** The parts of a message, or null when it is not a plain join of words and values. */
 export function readMessage(e: Expr): Part[] | null {
   if (isLit(e)) return [{ kind: 'text', value: e.value }]
+  if (isCall(e, 'str') && e.args.length === 1) return [{ kind: 'value', node: e.args[0] as Expr }]
   if (!isBin(e, '+')) return null
   const parts: Part[] = []
   flatten(e, parts)
@@ -26,12 +28,20 @@ export function readMessage(e: Expr): Part[] | null {
   return parts
 }
 
-function toNode(p: Part): Expr { return p.kind === 'text' ? lit(p.value) : isWords(p.node) ? p.node : call('str', p.node) }
+/** Is this value already words (so it needs no str() around it)? */
+function isTextNode(n: Expr): boolean {
+  if (isLit(n) || isWords(n) || isCall(n, 'str') || isCall(n, 'join') || isCall(n, 'upper') || isCall(n, 'lower')) return true
+  if (isBin(n, '+')) return isTextNode(n.left) || isTextNode(n.right)
+  if (typeof n === 'object' && n !== null && n.op === 'cond') return isTextNode(n.then) || isTextNode(n.else)
+  return false
+}
+
+function toNode(p: Part): Expr { return p.kind === 'text' ? lit(p.value) : isTextNode(p.node) ? p.node : call('str', p.node) }
 
 export function writeMessage(parts: Part[]): Expr {
   const ps = parts.length === 0 ? [{ kind: 'text', value: '' } as Part] : parts
   // A value first would add numbers, not join words: start with an empty piece of text.
-  const first = ps[0].kind === 'text' ? [] : [lit('')]
+  const first = ps[0].kind === 'text' || isTextNode(ps[0].node) ? [] : [lit('')]
   const nodes = [...first, ...ps.map(toNode)]
   return nodes.slice(1).reduce<Expr>((acc, n) => bin('+', acc, n), nodes[0])
 }
@@ -55,17 +65,7 @@ export function MessageEditor({ node, env, ro, onChange }: { node: Expr; env: En
         <span key={i} className="dz-msg-part">
           {p.kind === 'text'
             ? <DraftInput label={`Words ${i + 1}`} value={p.value} disabled={ro} onCommit={v => set(parts.map((x, j) => (j === i ? { kind: 'text', value: v } : x)))} />
-            : (() => {
-              const known = choices.some(c => keyOf(c.node) === keyOf(p.node))
-              const list = known ? choices : [{ node: p.node, label: describe(p.node, env) ?? 'a value' }, ...choices]
-              return (
-                <select className="dz-sl dz-chip" aria-label={`Value ${i + 1}`} disabled={ro}
-                  value={Math.max(0, list.findIndex(c => keyOf(c.node) === keyOf(p.node)))}
-                  onChange={e => set(parts.map((x, j) => (j === i ? { kind: 'value', node: list[Number(e.target.value)].node } : x)))}>
-                  {list.map((c, k) => <option key={k} value={k}>{c.label}</option>)}
-                </select>
-              )
-            })()}
+            : <FormulaSlot label={`Value ${i + 1}`} node={p.node} env={env} mode="any" ro={ro} depth={1} onChange={n => set(parts.map((x, j) => (j === i ? { kind: 'value', node: n } : x)))} />}
           {!ro && parts.length > 1 && <button type="button" className="dz-icon-btn" aria-label={`Remove part ${i + 1} of the message`} onClick={() => set(parts.filter((_, j) => j !== i))}>{'\u2715'}</button>}
         </span>
       ))}
@@ -73,6 +73,7 @@ export function MessageEditor({ node, env, ro, onChange }: { node: Expr; env: En
         <>
           <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => set([...parts, { kind: 'text', value: ' ' }])}>Add words</button>
           <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => set([...parts, { kind: 'value', node: choices[0].node }])}>Add a value</button>
+          {parts[0]?.kind === 'text' && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => set([{ kind: 'value', node: get(ref('me'), 'name') }, ...parts])}>Add a name at the start</button>}
         </>
       )}
     </span>

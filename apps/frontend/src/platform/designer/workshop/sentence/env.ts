@@ -14,6 +14,10 @@ export interface Env {
   pieceVars: string[]
   /** Names made by a step (a die roll). */
   numberVars: string[]
+  /** Names remembered by earlier steps (remember x = ...). */
+  remembered?: Remembered[]
+  /** Names a calculation or routine is given. */
+  inputVars?: string[]
   /** Routines a step can run. */
   procedures: { id: string; params: string[] }[]
   /** The steps belong to an answer of a question: "go ahead" and "cancel" make sense. */
@@ -24,6 +28,9 @@ export interface Env {
   /** These steps are an action's effect: it may begin by asking a question first. */
   canHold?: boolean
 }
+
+/** A name a step remembered for the steps after it: what kind of thing it holds. */
+export interface Remembered { name: string; kind: 'number' | 'list' | 'piece' | 'player' | 'place'; elem?: 'player' | 'place' | 'piece' | 'unknown' }
 
 export function baseEnv(def: GameDefinition, over: Partial<Env> = {}): Env {
   return { def, params: [], events: [], playerVars: [], pieceVars: [], numberVars: [], procedures: (def.procedures ?? []).map(p => ({ id: p.id, params: p.params })), ...over }
@@ -74,6 +81,7 @@ export function envForAction(def: GameDefinition, a: { params?: { name: string; 
 export const withPlayer = (env: Env, name: string): Env => ({ ...env, playerVars: [...env.playerVars, name] })
 export const withPiece = (env: Env, name: string): Env => ({ ...env, pieceVars: [...env.pieceVars, name] })
 export const withNumber = (env: Env, name: string): Env => ({ ...env, numberVars: [...env.numberVars, name] })
+export const withRemembered = (env: Env, r: Remembered): Env => ({ ...env, numberVars: [...env.numberVars, r.name], remembered: [...(env.remembered ?? []), r] })
 
 // ── Facts about the game ─────────────────────────────────────────────────────
 
@@ -139,6 +147,7 @@ const RANDOM_KEY = keyOf(RANDOM_PLAYER)
 /** Is this node a player? */
 export function playerish(n: unknown, env: Env): boolean {
   if (keyOf(n) === FIRST_KEY || keyOf(n) === RANDOM_KEY) return true
+  if (isRef(n) && env.remembered?.some(r => r.name === n.name && r.kind === 'player')) return true
   if (isRef(n)) return n.name === 'me' || n.name === 'current' || env.playerVars.includes(n.name) || env.events.includes(n.name) && (n.name === 'me' || n.name === 'player' || n.name === 'previous')
   if (isCall(n, 'next') || isCall(n, 'prev')) return n.args.length === 1 && playerish(n.args[0], env)
   if (isCall(n, 'holderPlayer')) return true
@@ -191,8 +200,11 @@ export function describe(n: Expr | Arg, env: Env): string | null {
     if (p) return p.numeric ? `the ${p.label.toLowerCase()} you chose` : `the ${p.label.toLowerCase()} you chose`
     if (nm === 'thing' && env.events.includes('thing')) return 'the thing that changed'
     if (env.playerVars.includes(nm)) return nm === 'player' ? 'the player' : nm === 'previous' ? 'the player whose turn just ended' : 'that player'
-    if (env.pieceVars.includes(nm)) return nm === 'piece' ? 'the piece that moved' : 'that piece'
-    if (env.numberVars.includes(nm)) return `the number rolled (${nm})`
+    if (env.pieceVars.includes(nm)) return nm === 'piece' ? 'the piece that moved' : nm === 'card' ? 'the piece being drawn' : nm === 'link' ? 'the link being drawn' : 'that piece'
+    if (env.placeVars?.includes(nm)) return 'that space'
+    if (env.inputVars?.includes(nm)) return `the given ${nm}`
+    if (env.remembered?.some(r => r.name === nm)) return `${nm} (remembered)`
+    if (env.numberVars.includes(nm)) return env.numberVars.includes(nm) && !env.inputVars?.includes(nm) && /^(roll|die)/.test(nm) ? `the number rolled (${nm})` : `${nm} (remembered)`
     if (env.events.includes(nm) && EVENT_WORDS[nm]) return EVENT_WORDS[nm]
     const v = def.vars.find(x => x.id === nm && x.scope === 'global')
     if (v) return v.label || v.id
@@ -254,8 +266,9 @@ const playerSelves = (env: Env): Expr[] => [ref('me'), ref('current'), call('nex
 /** Every place a rule can name: shared places, and each player's own places seen through a player. */
 function placeChoices(env: Env): Choice[] {
   const out: Choice[] = []
-  const owners = [ref('me'), ref('current'), call('next', ref('me')), ...env.playerVars.map(ref)]
+  const owners = [ref('me'), ref('current'), call('next', ref('me')), ...env.playerVars.map(ref), ...(env.inputVars ?? []).map(ref)]
   for (const pv of env.placeVars ?? []) out.push({ node: ref(pv), label: describe(ref(pv), env) ?? pv })
+  for (const r of env.remembered ?? []) if (r.kind === 'place') out.push({ node: ref(r.name), label: describe(ref(r.name), env) ?? r.name })
   for (const z of env.def.zones) {
     if (z.scope === 'shared') out.push({ node: ref(z.id), label: z.label || z.id })
     else for (const o of owners) { const d = describe(get(o, z.id), env); if (d) out.push({ node: get(o, z.id), label: d }) }
@@ -267,13 +280,16 @@ function pieceChoices(env: Env): Choice[] {
   const out: Choice[] = []
   for (const p of env.params) if (!p.numeric) out.push({ node: ref(p.name), label: describe(ref(p.name), env) ?? p.name })
   for (const p of env.pieceVars) out.push({ node: ref(p), label: describe(ref(p), env) ?? p })
+  for (const r of env.remembered ?? []) if (r.kind === 'piece') out.push({ node: ref(r.name), label: describe(ref(r.name), env) ?? r.name })
   for (const pl of placeChoices(env)) out.push({ node: call('top', pl.node), label: `the top piece of ${pl.label}` })
   return out
 }
 
 function playerChoices(env: Env): Choice[] {
   const out: Choice[] = []
+  for (const nm of env.inputVars ?? []) out.push({ node: ref(nm), label: describe(ref(nm), env) ?? nm })
   for (const n of [...playerSelves(env), FIRST_PLAYER, RANDOM_PLAYER]) { const d = describe(n, env); if (d) out.push({ node: n, label: d }) }
+  for (const r of env.remembered ?? []) if (r.kind === 'player') out.push({ node: ref(r.name), label: describe(ref(r.name), env) ?? r.name })
   for (const e of env.events) if (e === 'player' || e === 'previous') { if (!env.playerVars.includes(e)) out.push({ node: ref(e), label: describe(ref(e), env) ?? e }) }
   return out
 }

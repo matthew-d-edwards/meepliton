@@ -8,6 +8,14 @@ import { useFieldDiagnostics } from '../context'
 import { ArtManager, AssetPicker } from './ArtManager'
 import { PartsPreview } from './PartsPreview'
 import { LambdaField } from '../slots/LambdaField'
+import { FormulaCard } from '../workshop/sentence/Cards'
+import { baseEnv } from '../workshop/sentence/env'
+
+/** A value shown in the game (text on a piece, a colour, the status line) as a sentence: words, values put in, "if ... otherwise ...". */
+function LookFormula({ def, whose, path, label, value, hint, starter, onChange }: { def: GameDefinition; whose: 'card' | 'link' | null; path: string; label: string; value: Expr | undefined; hint: string; starter: Expr; onChange: (v: Expr | undefined) => void }) {
+  const env = baseEnv(def, { pieceVars: whose ? [whose] : [] })
+  return <FormulaCard path={path} label={label} hint={hint} env={env} ro={false} value={value} onChange={onChange} emptyHint="Not set." setLabel="Set this" starter={starter} />
+}
 
 interface Props { def: GameDefinition; update: (fn: (d: GameDefinition) => GameDefinition) => void }
 
@@ -172,24 +180,24 @@ export function LookTab({ def, update }: Props) {
         {view.card?.shape !== undefined && (
           <p className="dz-hint">This game still uses an older preset shape. Choose a preset above to replace it with an outline and proportions.</p>
         )}
-        <ExprSlot path="view.card.label" label="Text on each piece" optional params={['card']} value={view.card?.label}
-          hint="Always used as the fallback and for screen readers. For example: card.rank + &quot; of &quot; + card.suit" onChange={v => setCard({ label: v })} />
-        <ExprSlot path="view.card.color" label="Colour" optional params={['card']} value={view.card?.color}
+        <LookFormula def={def} whose={'card'} starter={{ op: 'lit', value: '' }} path="view.card.label" label="Text on each piece" value={view.card?.label}
+          hint="Always used as the fallback and for screen readers. Mix words with values of the piece, for example its rank, the words “of”, then its suit." onChange={v => setCard({ label: v })} />
+        <LookFormula def={def} whose={'card'} starter={{ op: 'lit', value: 'plain' }} path="view.card.color" label="Colour" value={view.card?.color}
           hint="A colour name from the list below, or a hex colour such as #1a2b3c." onChange={v => setCard({ color: v })} />
         <ul className="dz-swatches" aria-label="Colours you can use">
           {PALETTE.map(c => (
             <li key={c} className="dz-swatch" data-color={c}><span className="dz-swatch-dot" aria-hidden="true" />{c}</li>
           ))}
         </ul>
-        <ExprSlot path="view.card.image" label="Picture" optional params={['card']} value={view.card?.image}
-          hint={'Return the name of an uploaded picture, for example: "disc-" + seatColor(card.owner).'}
+        <LookFormula def={def} whose={'card'} starter={{ op: 'lit', value: '' }} path="view.card.image" label="Picture" value={view.card?.image}
+          hint="The name of an uploaded picture. You can put a value of the piece into the name."
           onChange={v => setCard({ image: v })} />
-        <ExprSlot path="view.card.outline" label="Outline" optional params={['card']} value={view.card?.outline}
-          hint={'Return "rect" for a rectangle or "round" for a circle.'} onChange={v => setCard({ outline: v })} />
-        <ExprSlot path="view.card.aspect" label="Proportions" optional params={['card']} value={view.card?.aspect}
+        <LookFormula def={def} whose={'card'} starter={{ op: 'lit', value: 'rect' }} path="view.card.outline" label="Outline" value={view.card?.outline}
+          hint="The word rect for a rectangle or round for a circle." onChange={v => setCard({ outline: v })} />
+        <LookFormula def={def} whose={'card'} starter={100} path="view.card.aspect" label="Proportions" value={view.card?.aspect}
           hint="Width divided by height, times 100, as a whole number: 70 is card shaped, 100 is square or round, 200 is a wide tile."
           onChange={v => setCard({ aspect: v })} />
-        <ExprSlot path="view.card.rotation" label="Turn" optional params={['card']} value={view.card?.rotation}
+        <LookFormula def={def} whose={'card'} starter={0} path="view.card.rotation" label="Turn" value={view.card?.rotation}
           hint="Quarter turns clockwise: 0, 1, 2 or 3. This only changes how the piece is drawn."
           onChange={v => setCard({ rotation: v })} />
       </Section>
@@ -214,16 +222,16 @@ export function LookTab({ def, update }: Props) {
 
       {drawsLinks && (
         <Section title="How links look" hint="Used for links that are drawn as lines. In these rules the word link means the link being drawn." paths={['view.link']}>
-          <ExprSlot path="view.link.color" label="Colour of a link" optional params={['link']} value={view.link?.color}
-            hint="A colour name or hex colour, or gray. For example: link.color" onChange={v => setLinkLook({ color: v })} />
-          <ExprSlot path="view.link.label" label="Text on a link" optional params={['link']} value={view.link?.label}
-            hint="For example: link.length" onChange={v => setLinkLook({ label: v })} />
+          <LookFormula def={def} whose={'link'} starter={{ op: 'lit', value: 'gray' }} path="view.link.color" label="Colour of a link" value={view.link?.color}
+            hint="A colour name or hex colour, or gray." onChange={v => setLinkLook({ color: v })} />
+          <LookFormula def={def} whose={'link'} starter={{ op: 'lit', value: '' }} path="view.link.label" label="Text on a link" value={view.link?.label}
+            hint="Text drawn on the link, for example one of its values." onChange={v => setLinkLook({ label: v })} />
         </Section>
       )}
 
       <Section title="Status line" paths={['view.status']}>
-        <ExprSlot path="view.status" label="Status line" optional value={view.status}
-          hint="A headline shown above the table, for example: &quot;Trump: &quot; + trump" onChange={v => setView({ status: v })} />
+        <LookFormula def={def} whose={null} starter={{ op: 'lit', value: '' }} path="view.status" label="Status line" value={view.status}
+          hint="A headline shown above the table. Mix words with values of the game, for example the words “Trump:” then the trump suit." onChange={v => setView({ status: v })} />
       </Section>
     </div>
   )
