@@ -365,7 +365,7 @@ g[data-color='plain'] { --lc: var(--g-text); }
   top: min(calc(var(--y) * 1% + var(--h) * .5% + 2px), calc(100% - 2.9em));
   transform: translateX(-50%);
   padding: 1px var(--space-1); border-radius: var(--radius-md); border: 1px solid var(--g-edge-strong);
-  font-family: var(--g-f-mono); font-size: max(.65rem, 2.2cqw); line-height: 1.2; color: var(--g-bright); background: var(--g-overlay);
+  font-family: var(--g-f-mono); font-size: clamp(.65rem, 1.8cqw, 1rem); line-height: 1.2; color: var(--g-bright); background: var(--g-overlay);
 }
 .placeLabel {
   position: absolute; z-index: 2; pointer-events: none; white-space: nowrap;

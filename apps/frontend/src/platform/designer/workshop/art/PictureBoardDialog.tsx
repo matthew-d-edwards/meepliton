@@ -55,8 +55,11 @@ export function PictureBoardDialog({ boardId, onClose }: { boardId?: string; onC
   const board = boardById(def, bid)
   const [tool, setTool] = useState<Tool>('move')
   const [sel, setSel] = useState<string | null>(null)
-  const [drag, setDrag] = useState<{ id: string; x: number; y: number; moved: boolean } | null>(null)
+  const [drag, setDrag] = useState<{ id: string; x: number; y: number } | null>(null)
   const [linkDrag, setLinkDrag] = useState<{ from: string; x: number; y: number } | null>(null)
+  // Pointer events can arrive faster than React re-renders, so what a drag knows lives in refs and the state only draws it.
+  const dragRef = useRef<{ id: string; sx: number; sy: number; ox: number; oy: number; x: number; y: number } | null>(null)
+  const linkRef = useRef<string | null>(null)
   const [confirmDel, setConfirmDel] = useState(false)
   const stage = useRef<HTMLDivElement>(null)
   const [linkTo, setLinkTo] = useState('')
@@ -109,7 +112,7 @@ export function PictureBoardDialog({ boardId, onClose }: { boardId?: string; onC
         const { generate: _g, ...rest } = b
         return {
           ...rest, aspect: b.aspect ?? generated.aspect, drawLinks: b.drawLinks ?? true,
-          spaces: generated.spaces.map(s => ({ id: s.id, label: s.label, x: r1(s.x), y: r1(s.y), w: r1(s.w), h: r1(s.h), outline: s.outline, ...(Object.keys(s.props).length ? { props: s.props } : {}) })),
+          spaces: generated.spaces.map(s => ({ id: s.id, label: s.label, x: r1(s.x), y: r1(s.y), w: r1(Math.min(s.w, defaultSize().w)), h: r1(Math.min(s.h, defaultSize().h)), outline: s.outline, ...(Object.keys(s.props).length ? { props: s.props } : {}) })),
           links: generated.links.map(l => ({ id: l.id, from: l.from, to: l.to, kind: l.kind, ...(l.oneWay ? { oneWay: true } : {}) })),
         }
       }),
@@ -147,23 +150,31 @@ export function PictureBoardDialog({ boardId, onClose }: { boardId?: string; onC
     setSel(s.id); setConfirmDel(false)
     e.currentTarget.setPointerCapture(e.pointerId)
     const p = at(e)
-    if (tool === 'link') setLinkDrag({ from: s.id, ...p })
-    else if (tool === 'move') setDrag({ id: s.id, ...p, moved: false })
+    if (tool === 'link') { linkRef.current = s.id; setLinkDrag({ from: s.id, ...p }) }
+    else if (tool === 'move') { dragRef.current = { id: s.id, sx: p.x, sy: p.y, ox: s.x, oy: s.y, x: s.x, y: s.y }; setDrag({ id: s.id, x: s.x, y: s.y }) }
   }
   function spaceMove(e: PointerEvent<HTMLButtonElement>): void {
-    const p = at(e)
-    if (drag) setDrag({ ...drag, ...p, moved: drag.moved || Math.hypot(p.x - drag.x, p.y - drag.y) > 0.3 })
-    else if (linkDrag) setLinkDrag({ ...linkDrag, ...p })
+    const d = dragRef.current
+    if (d) {
+      const p = at(e)
+      // The space keeps the offset between where it was grabbed and where its centre is.
+      const nx = r1(clamp(d.ox + (p.x - d.sx))), ny = r1(clamp(d.oy + (p.y - d.sy)))
+      dragRef.current = { ...d, x: nx, y: ny }
+      setDrag({ id: d.id, x: nx, y: ny })
+    } else if (linkRef.current) setLinkDrag({ from: linkRef.current, ...at(e) })
   }
   function spaceUp(e: PointerEvent<HTMLButtonElement>, s: Space): void {
-    if (drag && drag.id === s.id) {
-      const p = at(e)
+    const d = dragRef.current
+    if (d && d.id === s.id) {
+      dragRef.current = null
       setDrag(null)
-      if (drag.moved && (p.x !== s.x || p.y !== s.y)) moveSpace(s.id, p.x, p.y)
-    } else if (linkDrag) {
+      if (d.x !== d.ox || d.y !== d.oy) moveSpace(s.id, d.x, d.y)
+    } else if (linkRef.current) {
+      const from = linkRef.current
+      linkRef.current = null
       const target = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest<HTMLElement>('[data-pb-space]')?.dataset.pbSpace
       setLinkDrag(null)
-      if (target && target !== linkDrag.from) addLink(linkDrag.from, target)
+      if (target && target !== from) addLink(from, target)
     }
   }
   function spaceKey(e: KeyboardEvent<HTMLButtonElement>, s: Space): void {

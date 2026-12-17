@@ -1,5 +1,6 @@
 /* Art tools of the Workshop. Tokens only; every control is at least 44px; nothing scrolls the page sideways at 390px. */
-.dz-dialog.dz-dialog-wide { max-width: min(1080px, 100%); }
+.dz-dialog.dz-dialog-wide { max-width: min(1080px, 100%); max-height: calc(100dvh - 130px); }
+@media (max-width: 699px) { .dz-dialog.dz-dialog-wide { max-height: calc(100dvh - 72px); } }
 .dz-art-sub { font-family: var(--font-display); font-size: .9rem; color: var(--text-bright); margin-top: var(--space-2); }
 .dz-check { display: flex; align-items: flex-start; gap: var(--space-2); min-height: 44px; padding: var(--space-1) 0; font-size: .9rem; cursor: pointer; }
 .dz-check input { margin-top: var(--space-1); flex: 0 0 auto; width: 20px; height: 20px; }
@@ -81,7 +82,7 @@
 .dz-pb-line { stroke: #fff; stroke-width: 1.4; stroke-linecap: round; }
 .dz-pb-line-live { stroke: var(--accent); stroke-dasharray: 3 2; }
 .dz-pb-space { position: absolute; transform: translate(-50%, -50%); min-width: 44px; min-height: 44px; display: grid; place-items: center; padding: 0; cursor: grab; touch-action: none; border-radius: 50%;
-  background: color-mix(in srgb, var(--accent) 35%, transparent); border: 2px solid #fff; box-shadow: 0 0 0 2px #000; color: #fff; }
+  background: color-mix(in srgb, var(--accent) 60%, var(--surface-base)); border: 2px solid #fff; box-shadow: 0 0 0 2px #000; color: #fff; }
 .dz-pb-space:active { cursor: grabbing; }
 .dz-pb-space:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .dz-pb-space.dz-pb-sel { background: var(--accent); box-shadow: 0 0 0 2px #000, 0 0 0 5px #fff; }
