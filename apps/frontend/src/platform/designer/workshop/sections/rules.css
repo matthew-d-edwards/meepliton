@@ -74,7 +74,7 @@
 .dz-rcard-chev { flex: none; width: 1em; padding-top: 2px; color: var(--text-bright); font-size: 1.125rem; }
 .dz-rcard-text { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; flex: 1; }
 .dz-rcard-name { display: flex; align-items: center; gap: var(--space-2); font-size: 1.125rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
-.dz-rcard-line { font-size: 1rem; font-weight: 400; line-height: 1.5; color: var(--text-primary); overflow-wrap: anywhere; }
+.dz-rcard-line { font-size: 1rem; font-weight: 400; line-height: 1.5; color: var(--text-primary); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .dz-rcard-only { font-size: .9375rem; }
 .dz-rcard-handle { align-self: center; min-width: 32px; }
 .dz-rcard-more { align-self: center; }
@@ -95,11 +95,13 @@
 @media (min-width: 1100px) {
   /* A label column and the sentence beside it. */
   .dz-rule-body section.dz-card { display: grid; grid-template-columns: 10.5rem minmax(0, 1fr); column-gap: var(--space-4); row-gap: var(--space-3); align-items: start; }
-  .dz-rule-body section.dz-card > .dz-card-label { grid-column: 1; padding-top: var(--space-2); }
-  .dz-rule-body section.dz-card > :not(.dz-card-label) { grid-column: 2; min-width: 0; }
+  .dz-rule-body section.dz-card > .dz-card-label, .dz-rule-body section.dz-card > .dz-card-label-row { grid-column: 1; padding-top: var(--space-2); }
+  .dz-rule-body section.dz-card > :not(.dz-card-label):not(.dz-card-label-row) { grid-column: 2; min-width: 0; }
 }
 
 .dz-also { display: flex; flex-direction: column; gap: var(--space-2); border-top: 1px solid var(--edge-subtle); padding-top: var(--space-3); }
+.dz-card-label-row { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.dz-ri-empty .dz-info, .dz-ri-title .dz-info, .dz-rl-hint .dz-info, .dz-also-title .dz-info { margin-left: var(--space-2); }
 .dz-also-title { margin: 0; font-family: var(--font-body); font-size: 1rem; font-weight: 600; color: var(--text-bright); }
 .dz-also-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .dz-also-btn { width: 100%; min-height: 44px; display: flex; align-items: center; gap: var(--space-2); background: transparent; border: 1px solid var(--edge-subtle); border-radius: var(--radius-sm); color: var(--text-bright); font-family: var(--font-body); font-size: 1rem; text-align: left; cursor: pointer; padding: 0 var(--space-3); }

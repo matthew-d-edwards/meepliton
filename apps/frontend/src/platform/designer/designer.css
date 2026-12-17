@@ -471,5 +471,6 @@
   text-transform: none; box-shadow: var(--glow-sm) var(--accent-glow); white-space: normal;
 }
 .dz-section-title .dz-info { margin-left: var(--space-2); }
+legend.dz-label .dz-info { margin-left: var(--space-2); }
 .dz-basics-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-3); align-items: end; }
 @media (max-width: 699px) { .dz-basics-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .dz-basics-row > :first-child { grid-column: 1 / -1; } }

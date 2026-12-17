@@ -7,6 +7,7 @@ import type { GameDefinition } from '../../../engine/types'
 import * as C from './commands'
 import * as P from './promptModel'
 import type { DragData, DropData } from './dnd'
+import { InfoButton } from '../ui'
 import { menuTriggerProps, useWorkshop } from './ctx'
 import { ProblemBadge, useThingProblems } from './LeftRail'
 import { Thing, ThingKind, ThingRow, listThings, thingKey } from './model'
@@ -22,11 +23,11 @@ export const viewKey = (v: RulesView): string => (v.k === 'thing' ? thingKey(v.t
 interface GroupDef { id: string; title: string; kind: ThingKind; addLabel: string; add: C.Cmd; empty: string }
 
 const GROUPS: GroupDef[] = [
-  { id: 'rules', title: 'Other rules', kind: 'rule', addLabel: 'Add a rule', add: d => C.asSoonAs(d), empty: 'Rules that watch the game, such as when a value changes or when a game should end.' },
-  { id: 'values', title: 'Values', kind: 'value', addLabel: 'Add a value', add: d => C.addValue(d), empty: 'Numbers and choices the game keeps track of, such as a score.' },
-  { id: 'questions', title: 'Questions', kind: 'prompt', addLabel: 'Add a question', add: d => P.addPrompt(d, 'choices'), empty: 'Questions the game asks players, such as \u201CAre you sure?\u201D.' },
-  { id: 'routines', title: 'Routines', kind: 'routine', addLabel: 'Add a routine', add: d => C.addRoutine(d), empty: 'Steps you can run from several places.' },
-  { id: 'calcs', title: 'Calculations', kind: 'calc', addLabel: 'Add a calculation', add: d => C.addCalc(d), empty: 'A named number worked out from other things.' },
+  { id: 'rules', title: 'Other rules', kind: 'rule', addLabel: 'Add rule', add: d => C.asSoonAs(d), empty: 'Rules that watch the game, such as when a value changes or when a game should end.' },
+  { id: 'values', title: 'Values', kind: 'value', addLabel: 'Add value', add: d => C.addValue(d), empty: 'Numbers and choices the game keeps track of, such as a score.' },
+  { id: 'questions', title: 'Questions', kind: 'prompt', addLabel: 'Add question', add: d => P.addPrompt(d, 'choices'), empty: 'Questions the game asks players, such as \u201CAre you sure?\u201D.' },
+  { id: 'routines', title: 'Routines', kind: 'routine', addLabel: 'Add routine', add: d => C.addRoutine(d), empty: 'Steps you can run from several places.' },
+  { id: 'calcs', title: 'Calculations', kind: 'calc', addLabel: 'Add calculation', add: d => C.addCalc(d), empty: 'A named number worked out from other things.' },
 ]
 
 const stageName = (s: GameDefinition['phases'][number]): string => s.label || s.id
@@ -150,7 +151,7 @@ export function RulesList({ def, current, onPick }: { def: GameDefinition; curre
         {def.phases.map((s, i) => <StageRow key={s.id} stage={s} index={i} total={def.phases.length} current={here(thingKey({ kind: 'stage', id: s.id }))} roving={roving} onPick={onPick} />)}
         <UnassignZone />
         {!ws.readOnly && (
-          <li className="dz-rl-addrow"><button type="button" className="dz-quiet dz-rl-add" onClick={() => ws.commit('Add a stage', d => C.addStage(d))}>Add a stage</button></li>
+          <li className="dz-rl-addrow"><button type="button" className="dz-quiet dz-rl-add" onClick={() => ws.commit('Add a stage', d => C.addStage(d))}>Add stage</button></li>
         )}
         <li className="dz-rl-block" role="presentation"><h3 className="dz-rl-title">The whole game</h3></li>
         <PseudoRow k="end" label="Game end and scoring" current={here('pseudo:end')} roving={roving} onPick={onPick} />
@@ -174,7 +175,7 @@ export function RulesList({ def, current, onPick }: { def: GameDefinition; curre
               {isOpen && (
                 <ul id={`dz-rl-g-${g.id}`} className="dz-rl-sub" aria-label={g.title}>
                   {items.map(r => <ThingListRow key={thingKey(r.thing)} row={r} current={here(thingKey(r.thing))} roving={roving} onPick={onPick} />)}
-                  {items.length === 0 && <li className="dz-rl-hint">None yet. {g.empty}</li>}
+                  {items.length === 0 && <li className="dz-rl-hint">None yet<InfoButton label={`About ${g.title.toLowerCase()}`} text={g.empty} /></li>}
                   {!ws.readOnly && <li className="dz-rl-addrow"><button type="button" className="dz-quiet dz-rl-add" onClick={() => ws.commit(g.addLabel, g.add)}>{g.addLabel}</button></li>}
                 </ul>
               )}

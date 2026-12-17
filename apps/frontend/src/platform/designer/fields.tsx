@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useState } from 'react'
-import { DiagnosticList, Field } from './ui'
+import { DiagnosticList, Field, InfoButton } from './ui'
 import { useDesigner, useFieldDiagnostics } from './context'
 import { IconInsert } from './workshop/art/IconInsert'
 
@@ -164,7 +164,7 @@ export function SegField<T extends string>({ path, label, hint, value, options, 
   const name = `seg-${path}`
   return (
     <fieldset className="dz-field dz-fieldset" id={`dz-f-${path.replace(/[^A-Za-z0-9]+/g, '-').replace(/-$/, '')}`} tabIndex={-1}>
-      <legend className="dz-label">{label}</legend>
+      <legend className="dz-label">{label}{hint && <InfoButton text={hint} label={`About ${label}`} />}</legend>
       <div className="dz-seg">
         {options.map(o => (
           <label key={o.value} className={`dz-seg-opt${value === o.value ? ' on' : ''}${o.disabled ? ' off' : ''}`}>
@@ -180,7 +180,6 @@ export function SegField<T extends string>({ path, label, hint, value, options, 
           </label>
         ))}
       </div>
-      {hint && <p className="dz-hint">{hint}</p>}
       <DiagnosticList items={diags} />
     </fieldset>
   )

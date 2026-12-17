@@ -4,7 +4,7 @@ import { ReactNode, useEffect, useRef, useState } from 'react'
 import type { Expr, Script, Stmt } from '../../../../engine/types'
 import { fieldId, useDesigner, useFieldDiagnostics } from '../../context'
 import { ExprSlot, ScriptSlot } from '../../slots/RuleSlot'
-import { DiagnosticList } from '../../ui'
+import { DiagnosticList, InfoButton } from '../../ui'
 import { formatNode, hasComment, parseText, primeParse } from './ast'
 import { formatKeepingNotes, hasNotes, parseScriptKeepingComments } from './comments'
 import type { Env } from './env'
@@ -39,7 +39,7 @@ function useSource(value: SlotValue, kind: 'expr' | 'script', onChange: (v: Slot
     if (typeof value === 'string') {
       wasAst.current = false
       if (hasComment(value)) {
-        const locked = (): void => setSrc({ state: 'locked', reason: 'It has a comment in a place sentences cannot keep. It is left as it is.', text: value })
+        const locked = (): void => setSrc({ state: 'locked', reason: 'It has a comment sentences cannot keep.', text: value })
         if (kind !== 'script') { locked(); return }
         // The comments stay on the steps they sit above, and are written back there.
         void parseScriptKeepingComments(value).then(steps => {
@@ -57,7 +57,7 @@ function useSource(value: SlotValue, kind: 'expr' | 'script', onChange: (v: Slot
     }
     if (typeof value === 'number' || typeof value === 'boolean') { wasAst.current = false; nodeRef.current = value; setSrc({ state: 'ready', node: value }); return }
     if (typeof value === 'object' && value !== null) { wasAst.current = true; nodeRef.current = value as Expr | Stmt[]; setSrc({ state: 'ready', node: value as Expr | Stmt[] }); return }
-    setSrc({ state: 'locked', reason: 'It is not written as a rule.', text: String(value) })
+    setSrc({ state: 'locked', reason: 'Not written as a rule.', text: String(value) })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, kind])
 
@@ -95,13 +95,14 @@ function CardShell({ path, label, hint, children, raw, setRaw, canRaw }: { path:
   const { setExpanded } = useDesigner()
   return (
     <section className={`dz-card${diags.some(d => d.severity === 'error') ? ' dz-card-bad' : ''}`} aria-label={label} id={fieldId(path)} tabIndex={-1}>
-      <h4 className="dz-card-label">{label}</h4>
-      {hint && <p className="dz-hint">{hint}</p>}
+      {hint
+        ? <div className="dz-card-label-row"><h4 className="dz-card-label">{label}</h4><InfoButton label={`About ${label}`} text={hint} /></div>
+        : <h4 className="dz-card-label">{label}</h4>}
       {children}
       {canRaw && (
         <button type="button" className="btn btn-secondary btn-sm dz-tap dz-rawbtn" aria-expanded={raw}
           onClick={() => { if (raw) setExpanded(null); else setExpanded(path); setRaw(!raw) }}>
-          {raw ? 'Back to sentences' : 'Edit as blocks or text'}
+          {raw ? 'Back to sentences' : 'Blocks or text'}
         </button>
       )}
       <DiagnosticList items={diags} />
@@ -124,7 +125,7 @@ export function ScriptCard({ value, onChange, ...p }: CardProps & { value: Scrip
   return (
     <CardShell path={p.path} label={p.label} hint={p.hint} raw={raw} setRaw={setRaw} canRaw={!p.ro}>
       {raw ? <ScriptSlot path={p.path} label={p.label} optional={p.optional} value={value} params={p.names} onChange={onChange} />
-        : src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading the steps{'\u2026'}</p>
+        : src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading{'\u2026'}</p>
         : src.state === 'locked' ? <Locked src={src} />
         : <StepList steps={src.node as Stmt[]} env={p.env} ro={p.ro} onChange={edit} />}
     </CardShell>
@@ -137,7 +138,7 @@ export function CondCard({ value, onChange, ...p }: CardProps & { value: Expr | 
   return (
     <CardShell path={p.path} label={p.label} hint={p.hint} raw={raw} setRaw={setRaw} canRaw={!p.ro}>
       {raw ? <ExprSlot path={p.path} label={p.label} optional={p.optional} value={value} params={p.names} onChange={onChange} />
-        : src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading the condition{'\u2026'}</p>
+        : src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading{'\u2026'}</p>
         : src.state === 'locked' ? <Locked src={src} />
         : <CondLines expr={src.node as Expr} env={p.env} ro={p.ro} optional={!!p.optional} onChange={e => edit(e ?? '')} />}
     </CardShell>
@@ -153,11 +154,11 @@ export function NumberCard({ value, onChange, ...p }: CardProps & { value: Expr 
   return (
     <CardShell path={p.path} label={p.label} hint={p.hint} raw={raw} setRaw={setRaw} canRaw={!p.ro}>
       {raw ? <ExprSlot path={p.path} label={p.label} value={value} params={p.names} onChange={onChange} />
-        : src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading the calculation{'\u2026'}</p>
+        : src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading{'\u2026'}</p>
         : src.state === 'locked' ? <Locked src={src} />
         : node !== null && isFormula(node, p.env, 'any')
           ? <FormulaSlot label={p.label} node={node} env={p.env} ro={p.ro} mode="any" onChange={n => edit(n)} />
-          : <div className="dz-locked"><p className="dz-hint">{node === null ? 'Nothing here.' : <Chip e={node} env={p.env} />}</p><p className="dz-hint">This calculation has no sentence yet. Use Edit as blocks or text to change it.</p></div>}
+          : <div className="dz-locked"><p className="dz-hint">{node === null ? 'Nothing here.' : <Chip e={node} env={p.env} />}</p><p className="dz-hint">No sentence for this yet. Use Blocks or text.</p></div>}
     </CardShell>
   )
 }
@@ -183,13 +184,13 @@ export function ResultCard({ value, onChange, ...p }: CardProps & { value: Expr 
   return (
     <CardShell path={p.path} label={p.label} hint={p.hint} raw={raw} setRaw={setRaw} canRaw={!p.ro}>
       {raw ? <ExprSlot path={p.path} label={p.label} value={value} params={p.names} onChange={onChange} />
-        : src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading the result{'\u2026'}</p>
+        : src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading{'\u2026'}</p>
         : src.state === 'locked' ? <Locked src={src} />
         : kind === null
-          ? <div className="dz-locked"><p className="dz-hint">{node === null ? 'Nothing here.' : <Chip e={node} env={p.env} />}</p><p className="dz-hint">This result has no sentence yet. Use Edit as blocks or text to change it.</p></div>
+          ? <div className="dz-locked"><p className="dz-hint">{node === null ? 'Nothing here.' : <Chip e={node} env={p.env} />}</p><p className="dz-hint">No sentence for this yet. Use Blocks or text.</p></div>
           : (
             <div className="dz-resultcard">
-              <label className="dz-resultkind">It gives back{' '}
+              <label className="dz-resultkind">Gives back{' '}
                 <select className="dz-sl" aria-label="What it gives back" value={kind} disabled={p.ro} onChange={e => pick(e.target.value as ResultKind)}>
                   {RESULT_KINDS.map(k => <option key={k.id} value={k.id}>{k.label}</option>)}
                 </select>
@@ -211,7 +212,7 @@ export function ListCard({ value, onChange, emptyHint, ...p }: CardProps & { val
   return (
     <CardShell path={p.path} label={p.label} hint={p.hint} raw={raw} setRaw={setRaw} canRaw={!p.ro}>
       {raw ? <ExprSlot path={p.path} label={p.label} optional value={value} params={p.names} onChange={onChange} />
-        : src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading the list{'\u2026'}</p>
+        : src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading{'\u2026'}</p>
         : src.state === 'locked' ? <Locked src={src} />
         : read === '' || read === null
           ? (
@@ -224,10 +225,10 @@ export function ListCard({ value, onChange, emptyHint, ...p }: CardProps & { val
             ? (
               <div className="dz-resultcard">
                 <ListSlot label={p.label} node={read} env={p.env} ro={p.ro} onChange={n => edit(n)} />
-                {!p.ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => edit('')}>Go back to the usual way</button>}
+                {!p.ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => edit('')}>Use the usual way</button>}
               </div>
             )
-            : <div className="dz-locked"><p className="dz-hint"><Chip e={read} env={p.env} /></p><p className="dz-hint">This list has no sentence yet. Use Edit as blocks or text to change it.</p></div>}
+            : <div className="dz-locked"><p className="dz-hint"><Chip e={read} env={p.env} /></p><p className="dz-hint">No sentence for this yet. Use Blocks or text.</p></div>}
     </CardShell>
   )
 }
@@ -253,10 +254,10 @@ export function FormulaCard({ value, onChange, emptyHint, setLabel, starter, ...
             ? (
               <div className="dz-resultcard">
                 <FormulaSlot label={p.label} node={read} env={p.env} ro={p.ro} mode="any" onChange={n => edit(n)} />
-                {!p.ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => edit('')}>Clear this</button>}
+                {!p.ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => edit('')}>Clear</button>}
               </div>
             )
-            : <div className="dz-locked"><p className="dz-hint"><Chip e={read} env={p.env} /></p><p className="dz-hint">This has no sentence yet. Use Edit as blocks or text to change it.</p></div>}
+            : <div className="dz-locked"><p className="dz-hint"><Chip e={read} env={p.env} /></p><p className="dz-hint">No sentence for this yet. Use Blocks or text.</p></div>}
     </CardShell>
   )
 }
