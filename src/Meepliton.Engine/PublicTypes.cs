@@ -112,6 +112,9 @@ public sealed record EngineLimits
     /// <summary>Links on one board.</summary>
     public int MaxLinksPerBoard { get; init; } = 3_000;
 
+    /// <summary>Entries in any one top-level list of a definition (zones, vars, actions, phases, functions and so on).</summary>
+    public int MaxItemsPerSection { get; init; } = 300;
+
     /// <summary>Boards in one game.</summary>
     public int MaxBoards { get; init; } = 20;
 

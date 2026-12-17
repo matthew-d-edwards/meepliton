@@ -453,7 +453,7 @@ public class BoardCapTests
     public void Thousands_of_tiny_boards_are_refused_quickly()
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        Assert.Contains(Errors(Boards(3_000, 1, 2)), d => d.Message.Contains("at most 20 boards"));
+        Assert.Contains(Errors(Boards(3_000, 1, 2)), d => d.Message.Contains("at most"));
         Assert.True(watch.ElapsedMilliseconds < 2_000);
     }
 
@@ -468,5 +468,16 @@ public class BoardCapTests
     public void A_few_boards_still_load()
     {
         Assert.Empty(Errors(Boards(5, 10, 10)));
+    }
+}
+
+public class SectionCapTests
+{
+    [Fact]
+    public void A_list_of_thousands_of_zones_is_refused()
+    {
+        var zones = string.Join(",", Enumerable.Range(0, 5_000).Select(i => $"{{ \"id\": \"z{i}\", \"scope\": \"shared\" }}"));
+        var result = TestKit.Validate(TestKit.WithSections($"\"zones\": [{zones}]"));
+        Assert.Contains(result.Diagnostics, d => d.Severity == Diagnostic.Error && d.Message.Contains("at most 300 entries"));
     }
 }
