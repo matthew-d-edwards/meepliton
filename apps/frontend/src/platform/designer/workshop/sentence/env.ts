@@ -5,7 +5,7 @@ import { Arg, bin, call, get, isBin, isCall, isGet, isLambda, isLit, isNot, isRe
 export interface Env {
   def: GameDefinition
   /** Choices an action asks for. */
-  params: { name: string; label: string; numeric?: boolean }[]
+  params: { name: string; label: string; numeric?: boolean; kind?: string }[]
   /** Names the rule's event gives (piece, from, to, old, new, player, me, action, previous). */
   events: string[]
   /** Names bound to a player by a "for each" or a "where". */
@@ -81,7 +81,7 @@ export function envForRule(def: GameDefinition, r: Pick<RuleDef, 'on' | 'var'> &
 }
 
 export function envForAction(def: GameDefinition, a: { params?: { name: string; label?: string; kind?: string }[] }): Env {
-  return baseEnv(def, { params: (a.params ?? []).filter(p => p.name).map(p => ({ name: p.name, label: p.label || p.name, numeric: p.kind === 'number' })), canHold: true })
+  return baseEnv(def, { params: (a.params ?? []).filter(p => p.name).map(p => ({ name: p.name, label: p.label || p.name, numeric: p.kind === 'number', kind: p.kind })), canHold: true })
 }
 
 export const withPlayer = (env: Env, name: string): Env => ({ ...env, playerVars: [...env.playerVars, name] })
@@ -106,6 +106,27 @@ export function knownProps(def: GameDefinition): Map<string, PropValue[]> {
     for (const [k, raw] of Object.entries(c.state ?? {})) { add(k, undefined); for (const x of declaredValues(raw)) add(k, x) }
   }
   return new Map([...out].map(([k, v]) => [k, [...v]]))
+}
+
+/** The piece column that tells pieces apart best (the most different values, such as a card's rank), or undefined when none has two. */
+export function bestColumn(def: GameDefinition): string | undefined {
+  let best: string | undefined
+  let most = 1
+  for (const [k, vs] of knownProps(def)) if (vs.length > most) { best = k; most = vs.length }
+  return best
+}
+
+/** The first value a piece column takes, as a node. */
+export function firstColumnValue(def: GameDefinition, col: string): Expr {
+  const v = knownProps(def).get(col)?.[0]
+  return typeof v === 'number' || typeof v === 'boolean' ? v : lit(v === undefined ? '' : String(v))
+}
+
+/** The fewest and most players the game takes. */
+export function playerRange(def: GameDefinition): { min: number; max: number } {
+  const m = def.meta as Partial<GameDefinition['meta']> | undefined
+  const min = Math.max(1, Math.trunc(m?.minPlayers ?? 2))
+  return { min, max: Math.max(min, Math.trunc(m?.maxPlayers ?? min)) }
 }
 
 /** The choices a declared value may take (format reference 21.1): empty when it is not a declared choice. */

@@ -14,3 +14,41 @@ select.dz-sl { field-sizing: content; }
 .dz-resultcard { display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; }
 .dz-resultkind { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--text-primary); }
 .dz-frow > .dz-fword:first-child { align-self: flex-start; padding-top: var(--space-3); }
+
+/* A slot as a short menu: a button with the current choice, and a list of at most a dozen entries in groups. */
+.dz-tm { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; max-width: 100%; padding: 0 var(--space-2); background: var(--surface-base); color: var(--text-bright); border: 1px solid var(--neon-cyan); border-radius: var(--radius-sm); font: inherit; font-size: .9375rem; text-align: left; cursor: pointer; }
+.dz-tm:hover:not(:disabled) { background: var(--accent-dim); }
+.dz-tm:focus-visible, .dz-chipbtn:focus-visible, .dz-step-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dz-tm:disabled { border-color: var(--edge-strong); cursor: default; }
+.dz-tm-text { min-width: 0; overflow-wrap: anywhere; }
+.dz-tm-caret { color: var(--text-primary); flex: none; }
+.dz-tm-small { min-width: 44px; justify-content: center; padding: 0 var(--space-1); border-color: var(--edge-strong); }
+.dz-tm-layer { position: fixed; inset: 0; z-index: 90; display: block; }
+.dz-tm-scrim { position: absolute; inset: 0; display: block; }
+.dz-tm-pop { position: fixed; display: flex; flex-direction: column; width: min(320px, 92vw); max-height: min(70vh, 480px); overflow: auto; box-sizing: border-box; background: var(--surface-float); border: 1px solid var(--neon-cyan); border-radius: var(--radius-md); box-shadow: var(--glow-md) var(--accent-glow); padding: var(--space-1); }
+.dz-tm-list, .dz-tm-set { display: flex; flex-direction: column; }
+.dz-tm-group { display: block; font-family: var(--font-mono); font-size: .8125rem; color: var(--text-primary); padding: var(--space-2) var(--space-2) var(--space-1); }
+.dz-tm-item { display: block; width: 100%; min-height: 44px; text-align: left; background: transparent; border: 0; border-radius: var(--radius-sm); color: var(--text-bright); padding: var(--space-1) var(--space-2); font: inherit; font-size: .9375rem; cursor: pointer; }
+.dz-tm-item:hover, .dz-tm-item:focus-visible { background: var(--accent-dim); outline: 2px solid var(--accent); outline-offset: -2px; }
+.dz-tm-item.dz-on { box-shadow: inset 3px 0 0 var(--accent); }
+.dz-tm-other { color: var(--text-primary); border-top: 1px solid var(--edge-subtle); border-radius: 0; }
+.dz-tm-search { width: 100%; box-sizing: border-box; margin-bottom: var(--space-1); }
+.dz-tm-more, .dz-tm-none { display: block; font-size: .8125rem; color: var(--text-primary); padding: var(--space-1) var(--space-2); }
+.dz-stepper { display: inline-flex; align-items: center; gap: var(--space-1); }
+.dz-stepper .dz-sl-num { width: 5ch; min-width: 5ch; text-align: center; }
+.dz-step-btn { font-size: 1.125rem; line-height: 1; }
+.dz-chips { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
+.dz-chipbtn { min-height: 44px; padding: 0 var(--space-3); background: var(--surface-base); color: var(--text-bright); border: 1px solid var(--edge-strong); border-radius: var(--radius-pill); font: inherit; font-size: .9375rem; cursor: pointer; }
+.dz-chipbtn:hover:not(:disabled) { border-color: var(--neon-cyan); }
+.dz-chipbtn.dz-on { background: var(--accent-dim); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.dz-chipbtn:disabled { cursor: default; }
+.dz-bycount-k { min-width: 9ch; color: var(--text-primary); }
+@media (max-width: 699px) {
+  .dz-tm-pop { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: 100%; max-height: 80vh; border-radius: var(--radius-xl) var(--radius-xl) 0 0; }
+}
+@media (forced-colors: active) {
+  .dz-chipbtn.dz-on, .dz-tm-item.dz-on { outline: 3px solid Highlight; }
+}
+/* A step keeps room for its sentence: its buttons drop under it before the sentence is squeezed. */
+.dz-step-body { flex-basis: 18rem; }
+.dz-bycount > .dz-frow { flex-wrap: nowrap; }
