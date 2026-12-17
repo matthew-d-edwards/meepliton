@@ -135,7 +135,8 @@ export function usesOf(def: GameDefinition, t: Thing): { path: string; thing: Th
     } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`))
     else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, path ? `${path}.${k}` : k)
   }
-  walk(def, '')
+  // Only rules, references and the look of pieces count as uses: not the game's name or description.
+  for (const [k, v] of Object.entries(def)) if (k !== 'meta' && k !== 'schemaVersion') walk(v, k)
   const own = pathOfThing(def, t)
   return out.filter(u => !(own && u.path === `${own}.id`) && !(u.thing.kind === t.kind && u.thing.id === t.id))
 }

@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useState } from 'react'
 import { DiagnosticList, Field } from './ui'
-import { useFieldDiagnostics } from './context'
+import { useDesigner, useFieldDiagnostics } from './context'
+import { IconInsert } from './workshop/art/IconInsert'
 
 export const SLUG = /^[a-z][A-Za-z0-9]*$/
 
@@ -25,6 +26,7 @@ interface TextProps {
 
 export function TextField({ path, label, hint, value, onChange, placeholder, slug, className }: TextProps) {
   const bad = slug && value !== '' && !SLUG.test(value)
+  const { definition } = useDesigner()
   return (
     <Field path={path} label={label} hint={hint} className={className}>
       {a => (
@@ -41,6 +43,7 @@ export function TextField({ path, label, hint, value, onChange, placeholder, slu
             spellCheck={false}
             onChange={e => onChange(e.target.value)}
           />
+          {!slug && <IconInsert def={definition} inputId={a.id} value={value} onChange={onChange} readOnly={a.readOnly} />}
           {bad && (
             <p className="dz-diag dz-diag-error">
               <span aria-hidden="true">{'\u2716'} </span>Error: Use letters and numbers only, starting with a lower-case letter (for example hand2).
@@ -53,19 +56,23 @@ export function TextField({ path, label, hint, value, onChange, placeholder, slu
 }
 
 export function TextAreaField({ path, label, hint, value, onChange }: Omit<TextProps, 'slug' | 'placeholder'>) {
+  const { definition } = useDesigner()
   return (
     <Field path={path} label={label} hint={hint}>
       {a => (
-        <textarea
-          id={a.id}
-          className="dz-textarea"
-          rows={3}
-          value={value}
-          readOnly={a.readOnly}
-          aria-invalid={a.invalid || undefined}
-          aria-describedby={a.describedBy}
-          onChange={e => onChange(e.target.value)}
-        />
+        <>
+          <textarea
+            id={a.id}
+            className="dz-textarea"
+            rows={3}
+            value={value}
+            readOnly={a.readOnly}
+            aria-invalid={a.invalid || undefined}
+            aria-describedby={a.describedBy}
+            onChange={e => onChange(e.target.value)}
+          />
+          <IconInsert def={definition} inputId={a.id} value={value} onChange={onChange} readOnly={a.readOnly} />
+        </>
       )}
     </Field>
   )

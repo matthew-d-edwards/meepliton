@@ -325,13 +325,15 @@ export const STARTERS: { id: string; title: string; summary: string }[] = [
   { id: 'cards', title: 'Card game', summary: 'A deck, a hand each, a draw pile and a discard pile. Play a card that matches the top card, or draw. First to empty their hand wins.' },
   { id: 'board', title: 'Board game', summary: 'A track with a pawn for each player. Roll the die and race to the last space.' },
   { id: 'dice', title: 'Dice game', summary: 'Roll the die and add it to your score. First to 20 wins.' },
-  { id: 'empty', title: 'Start empty', summary: 'Nothing on the table yet, only a Play stage with a Pass button. Add pieces, places and rules from the Add tab.' },
+  { id: 'empty', title: 'Start empty', summary: 'An empty Table place, and a Play stage with a Pass button. Add pieces, places and rules from the Add tab.' },
 ]
 
 export function applyStarter(def: GameDefinition, id: string): C.CmdResult | { error: string } {
   if (id === 'empty') {
-    const d = putAction(cleared(def, ''), { id: 'pass', label: 'Pass', params: [], require: [], effect: passS.text })
-    return { def: d, message: 'Started with an empty game: one stage and a Pass button. Add pieces and places from the Add tab.', select: undefined }
+    const base = cleared(def, '')
+    const withTable = { ...base, zones: [{ id: 'table', label: 'Table', scope: 'shared' as const, visibility: 'public' as const, layout: 'row' as const }] }
+    const d = putAction(withTable, { id: 'pass', label: 'Pass', params: [], require: [], effect: passS.text })
+    return { def: d, message: 'Started with an empty game: a Table place for pieces, one stage and a Pass button. Add pieces and more places from the Add tab.', select: undefined }
   }
   if (id === 'cards') {
     let d: GameDefinition | { error: string } = cleared(def, 'Play a card that matches the top card, or draw. The first player to empty their hand wins.')

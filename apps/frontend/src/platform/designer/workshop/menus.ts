@@ -4,7 +4,7 @@ import * as C from './commands'
 import { GAME, Thing, indexOfThing, nameOf, sectionOf, splitSpace } from './model'
 
 export type MenuGroup = 'add' | 'change' | 'organise' | 'remove'
-export type UiVerb = 'addon' | 'rename' | 'picture' | 'moveTo' | 'uses' | 'recipes' | 'delete'
+export type UiVerb = 'addon' | 'rename' | 'picture' | 'moveTo' | 'uses' | 'recipes' | 'delete' | 'faces' | 'sheetUse' | 'boardPicture' | 'matPicture' | 'icons' | 'library' | 'look'
 
 export interface MenuEntry {
   id: string
@@ -43,7 +43,7 @@ function organise(_def: GameDefinition, t: Thing, withPicture: boolean): MenuEnt
   const out: MenuEntry[] = [E('rename', 'Rename...', 'change', { ui: 'rename', shortcut: 'F2' })]
   const ow = onlyWith(_def, t)
   if (ow) out.push(ow)
-  if (withPicture) out.push(E('picture', 'Picture...', 'change', { ui: 'picture' }))
+  if (withPicture) out.push(E('picture', 'Give it a picture...', 'change', { ui: t.kind === 'piece' ? 'faces' : 'matPicture', description: t.kind === 'piece' ? 'How it looks: plain, a picture with its name, or a full picture.' : 'A picture behind it, such as a player mat.' }))
   if (sec) {
     out.push(E('duplicate', 'Duplicate', 'organise', { run: d => C.duplicateThing(d, t), shortcut: 'Ctrl+D' }))
     out.push(E('moveTo', 'Move to...', 'organise', { ui: 'moveTo', description: 'Choose a position in the list.' }))
@@ -68,6 +68,7 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
         E('arrives', 'When this arrives somewhere...', 'add', { run: d => C.whenPieceMoves(d, id, 'arrives') }),
         E('leaves', 'When this leaves a place...', 'add', { run: d => C.whenPieceMoves(d, id, 'leaves') }),
         E('power', 'Give it a power', 'add', { run: d => C.givePower(d, id), description: 'A named ability you can run from your rules.' }),
+        E('sheet', 'Use a sheet...', 'change', { ui: 'sheetUse', description: 'A different picture from one sheet for each piece.' }),
         E('trait', 'Give it numbers or traits', 'add', { run: d => C.addTrait(d, id) }),
         E('hideit', 'Hide it from other players', 'add', { run: d => C.hidePiece(d, id), description: 'Only its owner can see it once it moves.' }),
         E('startsHere', 'Put some on the table...', 'add', { disabled: needPlace, children: placeChoices(def, 'shared', p => d => C.startHere(d, id, p)) }),
@@ -98,13 +99,14 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
       ]
     }
     case 'board': return [
-      E('picture', 'Picture behind the board...', 'change', { ui: 'picture' }),
-      ...organise(def, t, false).filter(e => e.id !== 'picture'),
+      E('picture', 'Put it on a picture board...', 'change', { ui: 'boardPicture', description: 'A picture behind the board, with spaces you place by hand.' }),
+      ...organise(def, t, false),
     ]
     case 'space': {
       const [b, s] = splitSpace(id)
       const key = `${b}@${s}`
       return [
+        E('place', 'Place it on the picture...', 'change', { ui: 'boardPicture', description: 'Drag it into position on the board picture.' }),
         E('arrives', 'When a piece lands on this space...', 'add', { run: d => ({ ...C.whenPlaceChanges(d, key, 'arrives'), message: `Added rule: when a piece lands on ${s}. Choose what happens.` }) }),
         E('leaves', 'When a piece leaves this space...', 'add', { run: d => C.whenPlaceChanges(d, key, 'leaves') }),
         E('setup', 'Set it up with...', 'add', {
@@ -128,6 +130,7 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
             E('cw-moved', 'A piece moves (adds 1)', 'add', { disabled: perPlayer ? 'Only works for a value the whole game shares.' : undefined, run: d => C.changeValueWhen(d, id, 'moved') }),
           ],
         }),
+        E('icon', 'Give it an icon...', 'change', { ui: 'icons', description: 'A small picture beside its number.' }),
         E('start', 'Start at...', 'change', { run: d => C.setValue(d, id, {}, `Choose where ${id} starts.`) }),
         E('private', perPlayer ? 'Make it private to each player' : 'Hide it from everyone', 'change', { run: d => C.setValue(d, id, { visibility: perPlayer ? 'owner' : 'hidden' }, `${id} is now hidden from other players.`) }),
         E('public', 'Make it public', 'change', { run: d => C.setValue(d, id, {}, `${id} is public.`, ['visibility']) }),
@@ -199,6 +202,12 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
       ...organise(def, t, false),
     ]
     case 'game': return [
+      E('library', 'Art library...', 'change', { ui: 'library', description: 'All your pictures: add, rename, replace, cut sheets.' }),
+      E('faces', 'Give a piece a picture...', 'change', { ui: 'faces', description: 'Plain, a picture with its name, or a full picture.' }),
+      E('sheetUse', 'Use a sheet for a piece...', 'change', { ui: 'sheetUse', description: 'A different picture from one sheet for each piece.' }),
+      E('boardPicture', 'Put a board on a picture...', 'change', { ui: 'boardPicture', description: 'Place spaces by hand on a map or board picture.' }),
+      E('icons', 'Icons for values and words...', 'change', { ui: 'icons' }),
+      E('look', 'Table background and colours...', 'change', { ui: 'look', description: 'A background picture, colours and lettering.' }),
       E('recipes', 'Add a ready-made pattern...', 'add', { ui: 'recipes', description: 'Deal cards, take turns, draw, play, score, bid, roll a die.' }),
       E('end', 'How does it end?', 'add', {
         children: [
@@ -233,6 +242,7 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
       E('action', 'Add something players can do', 'add', { run: d => C.addAction(d, ctx.stage) }),
       E('routine', 'Add a routine', 'add', { run: d => C.addRoutine(d) }),
       E('calc', 'Add a calculation', 'add', { run: d => C.addCalc(d) }),
+      E('always', 'Add an always-checked rule', 'add', { run: d => C.asSoonAs(d), description: 'A rule that is checked all the time.' }),
     ]
     default: return organise(def, t, false)
   }

@@ -29,7 +29,8 @@ export function CommandPalette({ commands, onClose }: { commands: PaletteCommand
     const raw = q.trim()
     const mode = raw.startsWith('>') ? 'cmd' : raw.startsWith('#') ? 'thing' : 'all'
     const needle = (mode === 'all' ? raw : raw.slice(1)).trim().toLowerCase()
-    const match = (s: string): boolean => needle === '' || s.toLowerCase().includes(needle)
+    const words = needle.split(/\s+/).filter(Boolean)
+    const match = (s: string): boolean => { const l = s.toLowerCase(); return words.every(w => l.includes(w)) }
     const out: Result[] = []
     if (mode !== 'thing') {
       const sel = ws.selected

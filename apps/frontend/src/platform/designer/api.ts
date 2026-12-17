@@ -17,7 +17,7 @@ export class ApiError extends Error {
 const BASE = '/api/designer'
 
 export const ASSET_LIMITS = { maxFileBytes: 3 * 1024 * 1024, maxFiles: 120, maxTotalBytes: 40 * 1024 * 1024 } as const
-export const assetUrl = (assetId: string): string => `/api/assets/${encodeURIComponent(assetId)}`
+export { assetUrl } from '../../games/custom/images'
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {

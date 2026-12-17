@@ -8,8 +8,12 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/
 
 /** URL of an uploaded asset. The id is encoded as well as checked, so it can never break out of a path or CSS url(). */
 export function assetUrl(id: string): string {
-  return `/api/assets/${encodeURIComponent(id)}`
+  const v = versions.get(id)
+  return `/api/assets/${encodeURIComponent(id)}${v ? `?v=${v}` : ''}`
 }
+
+/** Pictures replaced while the page is open: asked for again under a new address, so the old bytes are not shown. */
+const versions = new Map<string, number>()
 
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n)
 
@@ -55,6 +59,14 @@ export function recordSize(id: string, w: number, h: number): void {
   const old = sizes.get(id)
   if (old && old.w === w && old.h === h) return
   sizes.set(id, { w, h })
+  listeners.forEach(l => l())
+}
+
+/** The bytes of a picture changed (the Workshop replaced it): forget what was learned and draw it again. */
+export function refreshAsset(id: string): void {
+  versions.set(id, Date.now())
+  sizes.delete(id)
+  requested.delete(id)
   listeners.forEach(l => l())
 }
 
