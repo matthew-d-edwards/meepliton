@@ -9,13 +9,13 @@ describe('plan 3.1: derived versus customised phone', () => {
   it('no phone key anywhere: every rect is derived', () => {
     const out = resolveLayout(list(), 'phone')
     expect(out.custom).toBe(false)
-    expect(out.placed.map(p => p.rect)).toEqual([{ x: 1, y: 1, w: 4, h: 2 }, { x: 1, y: 3, w: 8, h: 8 }])
+    expect(out.placed.map(p => p.rect)).toEqual([{ x: 1, y: 1, w: 4, h: 2 }, { x: 1, y: 3, w: 8, h: 6 }])
   })
   it('one phone key makes it customised: other widgets use the new-widget rule, the written ones are kept', () => {
     const l = [wd('a', 'title', r(1, 1, 8, 2), { phone: r(1, 5, 8, 2) }), wd('b', 'log', r(1, 3, 8, 8))]
     const out = resolveLayout(l, 'phone')
     expect(out.custom).toBe(true)
-    expect(out.placed.map(p => p.rect)).toEqual([{ x: 1, y: 5, w: 8, h: 2 }, { x: 1, y: 7, w: 8, h: 8 }])
+    expect(out.placed.map(p => p.rect)).toEqual([{ x: 1, y: 5, w: 8, h: 2 }, { x: 1, y: 7, w: 8, h: 6 }])
   })
   it('"hide" counts as a phone key and hides only there', () => {
     const l = [wd('a', 'title', r(1, 1, 8, 2), { phone: 'hide' }), wd('b', 'log', r(1, 3, 8, 8))]
@@ -43,9 +43,9 @@ describe('plan 3.1: derived versus customised phone', () => {
 describe('plan 6.3: a new widget in the other layout', () => {
   it('added on Desktop while Phone is custom: derived size, x1, under everything', () => {
     const existing = [{ x: 1, y: 1, w: 8, h: 4 }, { x: 1, y: 5, w: 4, h: 3 }]
-    expect(placeNewOnPhone(wd('n', 'zone', undefined), { w: 16, h: 5 }, existing)).toEqual({ x: 1, y: 8, w: 8, h: 5 })
+    expect(placeNewOnPhone(wd('n', 'zone', undefined), { w: 16, h: 5 }, existing)).toEqual({ x: 1, y: 8, w: 8, h: 4 })
     expect(placeNewOnPhone(wd('n', 'value', undefined), { w: 4, h: 2 }, existing)).toEqual({ x: 1, y: 8, w: 4, h: 2 })
-    expect(placeNewOnPhone(wd('n', 'log', undefined), { w: 8, h: 8 }, [])).toEqual({ x: 1, y: 1, w: 8, h: 8 })
+    expect(placeNewOnPhone(wd('n', 'log', undefined), { w: 8, h: 8 }, [])).toEqual({ x: 1, y: 1, w: 8, h: 6 })
   })
   it('a wide widget without a phone key in a custom layout gets that rule, in list order', () => {
     const l = [
@@ -53,7 +53,7 @@ describe('plan 6.3: a new widget in the other layout', () => {
       wd('n1', 'zone', r(1, 3, 16, 5)), wd('n2', 'value', r(17, 3, 4, 2)),
     ]
     expect(resolveLayout(l, 'phone').placed.map(p => p.rect)).toEqual([
-      { x: 1, y: 1, w: 8, h: 2 }, { x: 1, y: 3, w: 8, h: 5 }, { x: 1, y: 8, w: 4, h: 2 },
+      { x: 1, y: 1, w: 8, h: 2 }, { x: 1, y: 3, w: 8, h: 4 }, { x: 1, y: 7, w: 4, h: 2 },
     ])
   })
   it('added on Phone: wide rect = default size at the first fit (y from 1, x from 1)', () => {

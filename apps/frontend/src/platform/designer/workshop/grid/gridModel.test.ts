@@ -146,7 +146,7 @@ describe('add (plan 5.2, 6.3)', () => {
     const def = good(G.customisePhoneLayout(base())).def
     const r = good(G.addWidget(def, { type: 'log' }))
     const bottom = Math.max(...list(def).map(w => (w.phone as WidgetRect).y + (w.phone as WidgetRect).h - 1))
-    expect(phoneOf(r.def, r.id!)).toEqual({ x: 1, y: bottom + 1, w: 8, h: 8 })
+    expect(phoneOf(r.def, r.id!)).toEqual({ x: 1, y: bottom + 1, w: 8, h: 6 })
     invariants(r.def, 'phone add')
   })
   it('on Desktop while Phone is automatic, no phone key is written', () => {

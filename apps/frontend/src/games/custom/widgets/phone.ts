@@ -11,9 +11,12 @@ export function phoneSize(widget: WidgetDef, wide: Pick<WidgetRect, 'w' | 'h'>):
   // a pile-like zone (4 wide or less, any height) is: two decks sit side by side.
   const narrow = (wide.w <= 8 && wide.h <= 3 && !(widget.type === 'board' && wide.w > 4)) || (widget.type === 'zone' && wide.w <= 4)
   const w = narrow ? 4 : 8
+  // The turn line is always the full width: it holds a pill, the turn text and the phase's hint, and needs the room.
+  if (widget.type === 'turn') return { w: 8, h: 4 }
   if (narrow) return { w, h: clamp(wide.h, 1, MAX_HEIGHT) }
   const fit = fitOf(widget)
-  const h = fit === 'fit' ? clamp(Math.round((w * wide.h) / wide.w), 2, 40) : clamp(wide.h, 2, 8)
+  // A board keeps two rows for its heading and zoom buttons; a box that scrolls is a little shorter than on the wide table.
+  const h = fit === 'fit' ? clamp(Math.round((w * wide.h) / wide.w) + (widget.type === 'board' ? 2 : 0), 2, 40) : clamp(Math.round(wide.h * 0.75), 3, 8)
   return { w, h }
 }
 

@@ -33,11 +33,15 @@ function makeIds() {
   }
 }
 
+/** The turn line holds a pill, the turn text, the phase's hint and the status: three lines. */
+const TURN_ROWS = 3
+
+/** Shared values wrap: about four of them fit across the whole table, one per line in a narrow column. */
+const valuesHeight = (n: number, w: number): number => Math.max(2, Math.ceil(n / Math.max(1, Math.floor(w / 6))))
+
 /** Case A: a pile-like zone is one card wide and 5 rows tall. */
 const PILE_W = 4
 const PILE_ROWS = 5
-const MAX_FILL_LOG = 8
-const MAX_FILL_ME = 6
 
 type Sized = { type: WidgetType; of?: string }
 
@@ -49,10 +53,10 @@ function caseA(inv: Inventory): WidgetDef[] {
   const idOf = makeIds()
 
   add('title', { type: 'title' }, rect(1, 1, 8, 2))
-  add('turn', { type: 'turn' }, rect(9, 1, inv.timers ? 12 : 16, 2))
+  add('turn', { type: 'turn' }, rect(9, 1, inv.timers ? 12 : 16, TURN_ROWS))
   if (inv.timers) add('clock', { type: 'clock' }, rect(21, 1, 4, 2))
-  let top = 3
-  if (inv.globals.length > 0) { add('values', { type: 'values' }, rect(1, 3, WIDE_COLUMNS, 2)); top = 5 }
+  let top = TURN_ROWS + 1
+  if (inv.globals.length > 0) { add('values', { type: 'values' }, rect(1, top, WIDE_COLUMNS, 2)); top += 2 }
 
   let left = top
   let right = top
@@ -93,9 +97,8 @@ function caseA(inv: Inventory): WidgetDef[] {
   const besideX = pileX
   const besideY = left
   if (pileRow) left += PILE_ROWS
-  let meH = 7
+  const meH = 7
   const actionsH = actionsBeside ? 0 : 4
-  const leftBottom = left + meH + actionsH
 
   counted.forEach((c, i) => {
     if (i % 2 === 0 && i > 0) right += 2
@@ -103,19 +106,15 @@ function caseA(inv: Inventory): WidgetDef[] {
   })
   if (counted.length > 0) right += 2
   const playersAt = right
-  if (inv.maxPlayers > 1) right += 10
+  const playersH = 10
+  if (inv.maxPlayers > 1) right += playersH
   const logAt = right
-  let logH = 8
-  // Both columns end on the same row, so no quarter of the table is left empty: the log (it scrolls) takes up to 8 more
-  // rows when the left column is longer; `me` (it scrolls) takes up to 6 more when the right one is.
-  const diff = leftBottom - (logAt + logH)
-  if (diff > 0) logH += Math.min(diff, MAX_FILL_LOG)
-  else if (diff < 0) meH += Math.min(-diff, MAX_FILL_ME)
+  const logH = 8
 
   add('me', { type: 'me' }, rect(1, left, 16, meH))
   if (actionsBeside) add('actions', { type: 'actions' }, rect(besideX, besideY, 17 - besideX, PILE_ROWS))
   else add('actions', { type: 'actions' }, rect(1, left + meH, 16, actionsH))
-  if (inv.maxPlayers > 1) add('players', { type: 'players' }, rect(17, playersAt, 8, 10))
+  if (inv.maxPlayers > 1) add('players', { type: 'players' }, rect(17, playersAt, 8, playersH))
   add('log', { type: 'log' }, rect(17, logAt, 8, logH))
   return out
 }
@@ -144,8 +143,8 @@ function caseB(inv: Inventory): { widgets: WidgetDef[]; preferred: string[] } {
     const list: { id: string; w: WidgetDef; h: number }[] = []
     const w = cell.w * 2
     if (cell.name === 'status') {
-      list.push(make('title', 'title', 2), make('turn', 'turn', 2))
-      if (inv.globals.length > 0) list.push(make('values', 'values', 2))
+      list.push(make('title', 'title', 2), make('turn', 'turn', w >= 16 ? 2 : 3))
+      if (inv.globals.length > 0) list.push(make('values', 'values', valuesHeight(inv.globals.length, w)))
       if (inv.timers) list.push(make('clock', 'clock', 2))
     } else if (cell.name === 'me') list.push(make('me', 'me', heightFor('me', w), panel ? { show: [...panel] } : {}))
     else if (cell.name === 'players') list.push(make('players', 'players', heightFor('players', w), panel ? { show: [...panel] } : {}))

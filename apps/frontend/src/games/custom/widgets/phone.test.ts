@@ -17,24 +17,29 @@ describe('plan 6.2 steps 2-3: phone size', () => {
   })
   it('a pile-like zone (4 wide or less) is a width-4 widget with its own height; a strip board is not', () => {
     expect(phoneSize(wd('z', 'zone', undefined), { w: 4, h: 5 })).toEqual({ w: 4, h: 5 })
-    expect(phoneSize(wd('z', 'zone', undefined), { w: 5, h: 5 })).toEqual({ w: 8, h: 5 })
-    expect(phoneSize(wd('b', 'board', undefined), { w: 8, h: 3 })).toEqual({ w: 8, h: 3 })
+    expect(phoneSize(wd('z', 'zone', undefined), { w: 5, h: 5 })).toEqual({ w: 8, h: 4 })
+    expect(phoneSize(wd('b', 'board', undefined), { w: 8, h: 3 })).toEqual({ w: 8, h: 5 })
     expect(phoneSize(wd('b', 'board', undefined), { w: 4, h: 2 })).toEqual({ w: 4, h: 2 })
   })
   it('width-4 widgets keep their height', () => {
     expect(phoneSize(wd('a', 'title', undefined), { w: 8, h: 3 })).toEqual({ w: 4, h: 3 })
     expect(phoneSize(wd('a', 'clock', undefined), { w: 4, h: 2 })).toEqual({ w: 4, h: 2 })
   })
-  it('fit widgets keep their aspect: h = clamp(round(8 * h / w), 2, 40)', () => {
-    expect(phoneSize(wd('b', 'board', undefined), { w: 16, h: 16 })).toEqual({ w: 8, h: 8 })
-    expect(phoneSize(wd('b', 'board', undefined), { w: 24, h: 6 })).toEqual({ w: 8, h: 2 })
-    expect(phoneSize(wd('b', 'board', undefined), { w: 9, h: 40 })).toEqual({ w: 8, h: 36 })
+  it('fit widgets keep their aspect: h = clamp(round(8 * h / w), 2, 40); a board keeps two more rows for its heading and zoom buttons', () => {
+    expect(phoneSize(wd('b', 'board', undefined), { w: 16, h: 16 })).toEqual({ w: 8, h: 10 })
+    expect(phoneSize(wd('b', 'board', undefined), { w: 24, h: 6 })).toEqual({ w: 8, h: 4 })
+    expect(phoneSize(wd('b', 'board', undefined), { w: 9, h: 40 })).toEqual({ w: 8, h: 38 })
     expect(phoneSize(wd('b', 'board', undefined), { w: 9, h: 80 })).toEqual({ w: 8, h: 40 })
+    expect(phoneSize(wd('p', 'picture', undefined), { w: 16, h: 16 })).toEqual({ w: 8, h: 8 })
   })
-  it('scroll widgets: h = clamp(h, 2, 8)', () => {
-    expect(phoneSize(wd('z', 'zone', undefined), { w: 16, h: 5 })).toEqual({ w: 8, h: 5 })
+  it('scroll widgets are a little shorter on the phone: h = clamp(round(h * 0.75), 3, 8)', () => {
+    expect(phoneSize(wd('z', 'zone', undefined), { w: 16, h: 5 })).toEqual({ w: 8, h: 4 })
     expect(phoneSize(wd('z', 'players', undefined), { w: 8, h: 10 })).toEqual({ w: 8, h: 8 })
-    expect(phoneSize(wd('z', 'log', undefined), { w: 24, h: 1 })).toEqual({ w: 8, h: 2 })
+    expect(phoneSize(wd('z', 'log', undefined), { w: 24, h: 1 })).toEqual({ w: 8, h: 3 })
+  })
+  it('the turn line is always the full width and four rows', () => {
+    expect(phoneSize(wd('t', 'turn', undefined), { w: 4, h: 2 })).toEqual({ w: 8, h: 4 })
+    expect(phoneSize(wd('t', 'turn', undefined), { w: 16, h: 3 })).toEqual({ w: 8, h: 4 })
   })
   it('an explicit fit overrides the type default', () => {
     expect(phoneSize(wd('z', 'zone', undefined, { fit: 'fit' }), { w: 16, h: 12 })).toEqual({ w: 8, h: 6 })
@@ -114,7 +119,7 @@ describe('plan 6.2 step 4: placing in order', () => {
     ]
     expect(phoneOf(list)).toEqual({
       a: { x: 1, y: 1, w: 4, h: 2 }, b: { x: 5, y: 1, w: 4, h: 2 }, c: { x: 1, y: 3, w: 4, h: 2 },
-      d: { x: 1, y: 5, w: 8, h: 6 }, e: { x: 1, y: 11, w: 4, h: 2 },
+      d: { x: 1, y: 5, w: 8, h: 5 }, e: { x: 1, y: 10, w: 4, h: 2 },
     })
   })
   it('two piles sit side by side on one phone row', () => {
@@ -128,7 +133,7 @@ describe('plan 6.2 step 4: placing in order', () => {
     const list = [wd('a', 'title', r(1, 1, 8, 3)), wd('b', 'value', r(9, 1, 4, 2)), wd('c', 'log', r(1, 4, 12, 4))]
     const p = phoneOf(list)
     expect(p['b']).toEqual({ x: 5, y: 1, w: 4, h: 2 })
-    expect(p['c']).toEqual({ x: 1, y: 4, w: 8, h: 4 })
+    expect(p['c']).toEqual({ x: 1, y: 4, w: 8, h: 3 })
   })
   it('three width-4 in a row: the third starts a new row (the previous one sits at x5)', () => {
     const list = [wd('a', 'value', r(1, 1, 4, 2)), wd('b', 'value', r(5, 1, 4, 2)), wd('c', 'value', r(9, 1, 4, 2))]
@@ -136,7 +141,7 @@ describe('plan 6.2 step 4: placing in order', () => {
   })
   it('hidden on wide and back-layer widgets are hidden on the phone', () => {
     const list = [wd('a', 'title', 'hide'), wd('f', 'picture', r(1, 1, 24, 10), { layer: 'back', image: 'f', alt: '' }), wd('b', 'log', r(1, 1, 8, 4))]
-    expect(phoneOf(list)).toEqual({ a: 'hide', f: 'hide', b: { x: 1, y: 1, w: 8, h: 4 } })
+    expect(phoneOf(list)).toEqual({ a: 'hide', f: 'hide', b: { x: 1, y: 1, w: 8, h: 3 } })
   })
   it('a front widget is an ordinary row on the phone', () => {
     const list = [wd('b', 'board', r(1, 1, 12, 12), { of: 'b' }), wd('s', 'value', r(10, 2, 3, 2), { layer: 'front' })]
