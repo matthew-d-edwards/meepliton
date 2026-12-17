@@ -18,9 +18,12 @@ export function GameHeader({ view, isSpectator, isMyTurn, turnText }: Props) {
       </div>
       {view.status && <p className={styles.status}>{view.status}</p>}
       {shownGlobals.length > 0 && (
-        <ul className={styles.chips} aria-label="Game values">
+        <ul className={styles.stats} aria-label="Game values">
           {shownGlobals.map(g => (
-            <li key={g.id} className={styles.chip}>{g.label}: {String(g.value)}</li>
+            <li key={g.id} className={styles.stat}>
+              <span className={styles.statLabel}>{g.label}: </span>
+              <span className={styles.statValue}>{String(g.value)}</span>
+            </li>
           ))}
         </ul>
       )}

@@ -4,18 +4,19 @@ import styles from '../styles.module.css'
 
 interface Props {
   bar: ActionBarModel
+  targetNoun: string
   selected: Selection[]
   selectedLabel: string
   onSend: (a: LegalAction) => void
   onCancel: () => void
 }
 
-export function ActionBar({ bar, selected, selectedLabel, onSend, onCancel }: Props) {
+export function ActionBar({ bar, targetNoun, selected, selectedLabel, onSend, onCancel }: Props) {
   const multi = bar.groups.length > 1
   return (
     <div className={styles.actionBar}>
-      {selected.length === 0 && bar.cardActionLabels.length > 0 && (
-        <p className={styles.hint}>Choose a card to {bar.cardActionLabels.join(' or ')}</p>
+      {selected.length === 0 && bar.targetActionLabels.length > 0 && (
+        <p className={styles.hint}>Choose a {targetNoun} to {bar.targetActionLabels.join(' or ')}</p>
       )}
       {bar.buttons.length > 0 && (
         <div className={styles.buttonRow}>
