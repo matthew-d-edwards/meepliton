@@ -406,20 +406,28 @@ public static class RoomEndpoints
     /// </summary>
     public static HashSet<long> TakenBack(IEnumerable<(long Id, string UserId, System.Text.Json.JsonDocument Action)> entries)
     {
-        var standing = new Dictionary<string, Stack<long>>();
+        var standing = new Dictionary<string, Stack<List<long>>>();
         var back = new HashSet<long>();
         foreach (var (id, user, action) in entries)
         {
             var root = action.RootElement;
             var type = root.ValueKind == System.Text.Json.JsonValueKind.Object && root.TryGetProperty("type", out var t) ? t.GetString() : null;
             var takesBack = type == "$undo" || (type == "$answer" && root.TryGetProperty("params", out var p) && p.TryGetProperty("choice", out var c) && c.GetString() == "back");
-            if (!standing.TryGetValue(user, out var stack)) standing[user] = stack = new Stack<long>();
+            if (!standing.TryGetValue(user, out var stack)) standing[user] = stack = new Stack<List<long>>();
             if (takesBack && stack.Count > 0)
             {
                 back.Add(id);
-                back.Add(stack.Pop());
+                back.UnionWith(stack.Pop().Where(x => x >= 0));
             }
-            else if (type is not "$tick") stack.Push(id);
+            else if (type == "$answer" && root.TryGetProperty("params", out var q) && q.TryGetProperty("choice", out var yes) && yes.GetString() == "yes"
+                     && stack.Count > 0 && !stack.Peek().Contains(-1))
+            {
+                // Confirming a held move logs two rows (the held request, then the answer); they are taken back together.
+                // A -1 in a group marks it as closed, so a later answer does not join it.
+                stack.Peek().Add(id);
+                stack.Peek().Add(-1);
+            }
+            else if (type is not "$tick") stack.Push(type == "$answer" ? [id, -1] : [id]);
         }
         return back;
     }

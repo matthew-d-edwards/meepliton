@@ -111,6 +111,84 @@ public class DesignerAccessTests(AuthApiFactory factory) : IClassFixture<AuthApi
     }
 
     [Fact]
+    public async Task Art_OfAPrivateExpansion_IsServedToPlayersSeatedInARoomThatUsesIt_AndNoOneElse()
+    {
+        var author = await UserAsync("author");
+        var guest = await UserAsync("guest");
+        var stranger = await UserAsync("stranger");
+        var expansion = (await Json(await author.Client.PostAsJsonAsync("/api/designer/definitions", new { name = "Private Pack" }))).GetProperty("id").GetString()!;
+        var saved = await author.Client.PutAsJsonAsync($"/api/designer/definitions/{expansion}", new
+        {
+            content = JsonSerializer.Deserialize<JsonElement>("""{ "schemaVersion": 1, "extends": "example-pig", "meta": { "name": "Private Pack", "minPlayers": 2, "maxPlayers": 6 } }"""),
+            revision = 1,
+        });
+        saved.StatusCode.Should().Be(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync());
+        var art = await UploadAsync(author, expansion);
+
+        var play = await Json(await author.Client.PostAsJsonAsync("/api/designer/definitions/example-pig/play", new { expansions = new[] { expansion } }));
+        var code = play.GetProperty("joinCode").GetString();
+        (await guest.Client.GetAsync($"/api/assets/{art}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await guest.Client.PostAsJsonAsync("/api/rooms/join", new { code })).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await guest.Client.GetAsync($"/api/assets/{art}")).StatusCode.Should().Be(HttpStatusCode.OK, "seated in a room whose expansions include this one");
+        (await stranger.Client.GetAsync($"/api/assets/{art}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task ListingArt_MarksAnUnreadableOldFileSoItIsNotReloadedEveryTime()
+    {
+        var owner = await UserAsync("oldart");
+        var id = await CreateAsync(owner, "Old");
+        string assetId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var row = new GameAsset { DefinitionId = id, OwnerId = owner.Id, Name = "junk", ContentType = "image/png", Size = 3, Data = [1, 2, 3] };
+            db.GameAssets.Add(row);
+            await db.SaveChangesAsync();
+            assetId = row.Id;
+        }
+        (await owner.Client.GetAsync($"/api/designer/definitions/{id}/assets")).StatusCode.Should().Be(HttpStatusCode.OK);
+        using var check = factory.Services.CreateScope();
+        var saved = await check.ServiceProvider.GetRequiredService<PlatformDbContext>().GameAssets.AsNoTracking().FirstAsync(a => a.Id == assetId);
+        saved.Hash.Should().NotBeEmpty("a file that was looked at once is marked, even when its size could not be read");
+        saved.Width.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ParallelUploads_ToDifferentGamesOfOneOwner_NeverExceedTheOwnerQuota()
+    {
+        var owner = await UserAsync("racer");
+        var games = new List<string>();
+        for (var i = 0; i < 8; i++) games.Add(await CreateAsync(owner, $"Race {i}"));
+        var image = TestImages.Png(40);
+        // Room for exactly three more images of this size.
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            db.GameAssets.Add(new GameAsset
+            {
+                DefinitionId = games[0], OwnerId = owner.Id, Name = "filler", ContentType = "image/png",
+                Size = (int)(AssetService.MaxAssetBytesPerOwner - 3L * image.Length - 1), Data = [],
+            });
+            await db.SaveChangesAsync();
+        }
+        var results = await Task.WhenAll(games.Select(async g =>
+        {
+            var form = new MultipartFormDataContent
+            {
+                { new StringContent("img"), "name" },
+                { new ByteArrayContent(image) { Headers = { ContentType = new MediaTypeHeaderValue("image/png") } }, "file", "x.png" },
+            };
+            return (await owner.Client.PostAsync($"/api/designer/definitions/{g}/assets", form)).StatusCode;
+        }));
+        results.Count(s => s == HttpStatusCode.Created).Should().Be(3);
+        using var check = factory.Services.CreateScope();
+        (await check.ServiceProvider.GetRequiredService<AssetService>().OwnedBytesAsync(owner.Id, default))
+            .Should().BeLessThanOrEqualTo(AssetService.MaxAssetBytesPerOwner);
+    }
+
+    [Fact]
     public async Task CreatingACustomRoom_CannotClaimAGameTheCallerCannotPlay()
     {
         var owner = await UserAsync("owner");

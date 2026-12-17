@@ -57,6 +57,14 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
 
     public async Task<IResult> CreateAsync(DesignerCaller caller, string? name, string? templateId, CancellationToken ct)
     {
+        // A copy duplicates art, so it takes the same per-owner lock as uploads: the quota check and the save must not interleave.
+        if (string.IsNullOrWhiteSpace(templateId)) return await CreateCoreAsync(caller, name, templateId, ct);
+        using var _ = await AssetService.LockOwnerAsync(caller.UserId, ct);
+        return await CreateCoreAsync(caller, name, templateId, ct);
+    }
+
+    private async Task<IResult> CreateCoreAsync(DesignerCaller caller, string? name, string? templateId, CancellationToken ct)
+    {
         if (!caller.IsAdmin &&
             await db.GameDefinitions.CountAsync(d => d.OwnerId == caller.UserId && !d.IsExample, ct) >= MaxOwnedDefinitions)
             return Conflict($"You can own at most {MaxOwnedDefinitions} games. Delete one to make room.");

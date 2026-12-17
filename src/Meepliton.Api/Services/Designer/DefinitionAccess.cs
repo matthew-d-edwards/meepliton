@@ -85,11 +85,32 @@ public class DefinitionAccess(PlatformDbContext db)
     /// </summary>
     public async Task<bool> IsSeatedInRoomOfAsync(string definitionId, string userId, CancellationToken ct)
     {
-        return await db.RoomPlayers.AsNoTracking()
+        var seatedInBase = await db.RoomPlayers.AsNoTracking()
             .Where(rp => rp.UserId == userId)
             .Join(db.Rooms.AsNoTracking().Where(r => r.DefinitionId == definitionId && r.Status != RoomStatus.Closed),
                 rp => rp.RoomId, r => r.Id, (rp, r) => r.Id)
             .AnyAsync(ct);
+        if (seatedInBase) return true;
+
+        // An expansion's art is stored under the expansion's own id, while the room's DefinitionId is the base game. The room keeps the
+        // chosen expansion ids in its options (validated when the room was made), so look there. The stored list is inside JSON, so it
+        // cannot be indexed; the lookup is bounded by the rooms this one user is seated in that are not closed (the RoomPlayers.UserId
+        // lookup narrows it first), and only the small options of custom rooms are read.
+        var options = await db.RoomPlayers.AsNoTracking()
+            .Where(rp => rp.UserId == userId)
+            .Join(db.Rooms.AsNoTracking().Where(r => r.GameId == "custom" && r.Status != RoomStatus.Closed && r.DefinitionId != null),
+                rp => rp.RoomId, r => r.Id, (rp, r) => r.GameOptions)
+            .ToListAsync(ct);
+        return options.Any(o => ReadExpansionIds(o).Contains(definitionId));
+    }
+
+    private static IEnumerable<string> ReadExpansionIds(System.Text.Json.JsonDocument? options)
+    {
+        if (options?.RootElement is not { ValueKind: System.Text.Json.JsonValueKind.Object } root ||
+            !root.TryGetProperty("expansionIds", out var ids) || ids.ValueKind != System.Text.Json.JsonValueKind.Array)
+            yield break;
+        foreach (var id in ids.EnumerateArray())
+            if (id.ValueKind == System.Text.Json.JsonValueKind.String && id.GetString() is { } s) yield return s;
     }
 
     /// <summary>

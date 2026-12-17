@@ -21,6 +21,24 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
     // Count and size are checked and then a row added or changed: two uploads at once could both pass the check, so they take turns per game.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> UploadLocks = new();
 
+    // The owner quota spans all of an owner's games, so it needs its own lock. Fixed order everywhere: owner lock first, then the game lock.
+    // (In-process only, like the game locks: a second API instance would need a database-level guard.)
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> OwnerLocks = new();
+
+    /// <summary>Takes the per-owner art lock; dispose the result to release it. Always take this before any per-game lock.</summary>
+    public static async Task<IDisposable> LockOwnerAsync(string ownerId, CancellationToken ct)
+    {
+        var gate = OwnerLocks.GetOrAdd(ownerId, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        return new Releaser(gate);
+    }
+
+    private sealed class Releaser(SemaphoreSlim gate) : IDisposable
+    {
+        private int _done;
+        public void Dispose() { if (Interlocked.Exchange(ref _done, 1) == 0) gate.Release(); }
+    }
+
     private static readonly System.Text.RegularExpressions.Regex AssetName = new("^[a-z0-9_-]{1,40}$");
 
     public async Task<IResult> ListAssetsAsync(string id, DesignerCaller caller, CancellationToken ct)
@@ -35,10 +53,13 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
         return Results.Ok(assets);
     }
 
-    /// <summary>Art uploaded before sizes were kept has no width and height; read them from the files once.</summary>
+    /// <summary>
+    /// Art uploaded before sizes were kept has no hash, width or height; read them from the files once. The hash marks a row as done,
+    /// so a file whose header cannot be read (width stays 0) is not loaded again on every listing.
+    /// </summary>
     private async Task FillMissingSizesAsync(string definitionId, CancellationToken ct)
     {
-        var old = await db.GameAssets.Where(x => x.DefinitionId == definitionId && (x.Width == 0 || x.Hash == "")).ToListAsync(ct);
+        var old = await db.GameAssets.Where(x => x.DefinitionId == definitionId && x.Hash == "").ToListAsync(ct);
         if (old.Count == 0) return;
         foreach (var asset in old)
         {
@@ -79,6 +100,7 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
         var (contentType, width, height, error) = Inspect(data);
         if (error is not null) return error;
 
+        using var ownerLock = await LockOwnerAsync(caller.UserId, ct);
         var gate = UploadLocks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(ct);
         try
@@ -119,6 +141,10 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
         var (contentType, width, height, error) = Inspect(data);
         if (error is not null) return error;
 
+        // The owner whose quota the bytes count against is the image's first uploader; lock that owner, then the game.
+        var assetOwner = await db.GameAssets.AsNoTracking().Where(x => x.Id == assetId && x.DefinitionId == id).Select(x => x.OwnerId).FirstOrDefaultAsync(ct);
+        if (assetOwner is null) return Results.NotFound(new { message = "Image not found." });
+        using var ownerLock = await LockOwnerAsync(assetOwner, ct);
         var gate = UploadLocks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(ct);
         try

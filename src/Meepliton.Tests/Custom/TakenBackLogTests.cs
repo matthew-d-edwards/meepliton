@@ -24,4 +24,17 @@ public class TakenBackLogTests
         var back = RoomEndpoints.TakenBack(entries);
         Assert.Equal(new long[] { 1, 2, 4, 5 }, back.OrderBy(x => x).ToArray());
     }
+
+    [Fact]
+    public void A_confirmed_move_is_two_rows_and_one_take_back_hides_both()
+    {
+        var entries = new List<(long, string, JsonDocument)>
+        {
+            (1, "a", Act("""{"type":"slide","params":{}}""")),
+            (2, "a", Act("""{"type":"$answer","params":{"prompt":"pr1","choice":"yes"}}""")),
+            (3, "a", Act("""{"type":"$undo"}""")),
+            (4, "a", Act("""{"type":"pass","params":{}}""")),
+        };
+        Assert.Equal(new long[] { 1, 2, 3 }, RoomEndpoints.TakenBack(entries).OrderBy(x => x).ToArray());
+    }
 }
