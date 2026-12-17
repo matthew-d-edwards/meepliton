@@ -36,6 +36,54 @@ internal static partial class Normalizer
             }
             w.WriteEndArray();
         }
+        if (t.Widgets is not null) WriteWidgets(w, t.Widgets, null);
+        w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// The widgets exactly as loaded, no defaults filled. The normalized definition keeps <c>image</c> as the asset name; the
+    /// player view passes <paramref name="resolveImage"/> to send it as the asset reference every other view image uses.
+    /// </summary>
+    internal static void WriteWidgets(Utf8JsonWriter w, IReadOnlyList<TableWidget> widgets, Func<string, ImageRef?>? resolveImage)
+    {
+        w.WriteStartArray("widgets");
+        foreach (var x in widgets)
+        {
+            w.WriteStartObject();
+            w.WriteString("id", x.Id);
+            w.WriteString("type", x.Type);
+            if (x.Of is not null) w.WriteString("of", x.Of);
+            if (x.Seat is not null) w.WriteString("seat", x.Seat);
+            if (x.NoLabel) w.WriteBoolean("label", false);
+            else if (x.Label is not null) w.WriteString("label", x.Label);
+            if (x.Frame is not null) w.WriteString("frame", x.Frame);
+            if (x.Fit is not null) w.WriteString("fit", x.Fit);
+            if (x.Layer is not null) w.WriteString("layer", x.Layer);
+            WritePlace(w, "wide", x.Wide);
+            WritePlace(w, "phone", x.Phone);
+            if (x.Show is not null) WriteNames(w, "show", x.Show);
+            if (x.Status is { } status) w.WriteBoolean("status", status);
+            if (x.Text is not null) w.WriteString("text", x.Text);
+            if (x.Image is not null)
+            {
+                if (resolveImage is null) w.WriteString("image", x.Image);
+                else if (resolveImage(x.Image) is { } image) image.Write(w, "image");
+            }
+            if (x.Alt is not null) w.WriteString("alt", x.Alt);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    }
+
+    private static void WritePlace(Utf8JsonWriter w, string name, WidgetPlace? place)
+    {
+        if (place is null) return;
+        if (place.Rect is not { } r) { w.WriteString(name, "hide"); return; }
+        w.WriteStartObject(name);
+        w.WriteNumber("x", r.X);
+        w.WriteNumber("y", r.Y);
+        w.WriteNumber("w", r.W);
+        w.WriteNumber("h", r.H);
         w.WriteEndObject();
     }
 

@@ -39,6 +39,8 @@ later section wins, and the code and its tests win over both.
 19. Art-led games: sheets, full-art faces, icons, boards as pictures, limits (19.6 settled details)
 20. Turn comfort: confirmations, ending your turn, undo and prompts (20.6 settled details)
 21. Declared properties, change rules on anything and input mappings (21.4 settled details)
+22. Editor data: the `builder` key
+23. The free table: `table.widgets`, two grids, any rectangle anywhere
 
 ---
 
@@ -301,6 +303,7 @@ Rules:
 | Serialized state size | 512 KB |
 | Wall clock per action (checked every 1,024 steps) | 250 ms |
 | Legal actions enumerated per player | 500 |
+| Widgets in `table.widgets` (section 23) | 150 (`EngineLimits.MaxWidgets`); `text` widget text cut at 1,000 characters |
 
 ---
 
@@ -1508,6 +1511,9 @@ list — each with a keyboard and menu equivalent.
 - **`view.card.detail`** is a text expression, evaluated like `label` with `card` bound, projected on each `CardView` as
   `detail` only when it gives a non-empty text. The renderer shows it on focus, hover or tap, apart from the label.
 
+- **Superseded for games that opt in: see section 23.** When `table.widgets` is present the renderer uses only the widgets;
+  `areas`, `group`, `phone` and `playerPanel` are still loaded and passed on (with one warning) but not drawn from.
+
 ## 19. Art-led games (sheets, full-art faces, icons, bigger boards)
 
 Many games are loved for how they look. Section 8 lets a game use single images; this
@@ -2017,3 +2023,94 @@ block produced which rules, with what settings). The engine does not read inside
 - Setup statements (and any other AST node) may carry an `id` such as `"bld:b3:0"` (1.3). It is kept in the normalized AST and
   ignored when playing. Rule text has no place for an id, so `/format` accepts nodes with ids but prints them without, and
   `/parse` gives none; ids live in the AST form only.
+
+## 23. The free table: `table.widgets`
+
+A game may arrange its table as a list of **widgets**: rectangles on a square-cell grid, each showing one thing the player
+view already contains (a board, a zone, a value, the turn line, the log, the action bar, a note, a picture). It is the
+designer's choice per game: a definition without `table.widgets` loads, normalizes, hashes, starts and projects exactly as
+before. Like all of `table`, widgets are **presentation only**: never read by rules, setup, state, legal actions or what a
+view contains. The renderer, the derivation of a layout for games with no widgets, and the Workshop canvas are described in
+`docs/ui-plans/workshop-free-table.md`.
+
+### 23.1 Shape
+
+```jsonc
+"table": {
+  "widgets": [
+    { "id": "hand", "type": "zone", "of": "hand", "seat": "me", "label": "Your hand", "frame": "panel", "fit": "scroll", "layer": "back",
+      "wide":  { "x": 1, "y": 13, "w": 16, "h": 6 },     // or "hide"
+      "phone": { "x": 1, "y": 9,  "w": 8,  "h": 5 } }    // optional: rectangle, "hide", or absent
+  ]
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `id` | Required, unique among widgets, 1-40 characters from `A-Za-z0-9_-`. |
+| `type` | `board`, `zone`, `tabs`, `me`, `players`, `value`, `values`, `turn`, `title`, `clock`, `log`, `actions`, `button`, `text`, `picture`. |
+| `of` | `board`: a board id. `zone`: a zone id (shared, or per-player). `value`: a variable id (global, or per-player). `button`: an action id, or `$undo` / `$endTurn`. Not used by other types. |
+| `seat` | `zone` and `value` only: `me`, `others` or `all`. Meaningful only for a per-player zone or variable, where it defaults to `me`. |
+| `label` | Heading text, or `false` for no visible heading. |
+| `frame`, `fit`, `layer` | `panel` or `plain`; `fit` or `scroll`; `back` or `front` (absent: normal layer). Defaults belong to the renderer. |
+| `wide`, `phone` | A rectangle `{ x, y, w, h }`, or `"hide"` (not drawn in that layout), or absent. |
+| `show` | `tabs`: shared zone and board ids. `me` and `players`: per-player zone and variable ids. `values`: global variable ids. Order is kept; an absent list means "all". |
+| `status` | `turn` only: false hides the status line. |
+| `text` | `text` only, at most 1,000 characters. |
+| `image`, `alt` | `picture` only: an asset (`name` or `sheet#cell`, as everywhere in `style`), and its description (empty for a decoration). |
+| `when` | Like every element (15.4, 16.2): worked out once, when the table is created, from the options and `playerCount` only, then removed. |
+
+Grids: **wide** is 24 columns (`x` 1-24, `w` 1-24, `x + w - 1 <= 24`, `y` 1-400, `h` 1-80). **Phone** is 8 columns (`x` 1-8,
+`w` 1-8, `x + w - 1 <= 8`, `y` 1-600, `h` 1-80). Cells are square in both. At most 150 widgets.
+
+### 23.2 What is an error, what is a warning
+
+- **Errors (shape and size only):** `table.widgets` is not a list; more than 150 widgets. `null` means "no widgets".
+- **Warning, widget dropped:** not an object; `id` missing, malformed or already used by an earlier widget; `type` missing.
+- **Warning, widget kept:** an unknown `type` (a newer client may draw it; this one draws nothing; only `of` and the common keys
+  are kept); `of` naming something that does not exist, or missing where the type needs one (the renderer draws nothing and
+  the Workshop shows a "Missing" ghost to delete); `seat` or other keys that do not belong to the type, and bad values for
+  `seat`, `label`, `frame`, `fit`, `layer`, `status`, `text`, `image`, `alt` or `show` (the key is dropped, the widget stays);
+  unknown names in `show` (dropped); an `image` that names no asset; text over 1,000 characters (cut).
+- **Warning, rectangle fixed:** a number that is not whole is rounded; a rectangle outside its grid is clamped into it (`w`
+  and `h` first, then `x`, moved left if `x + w - 1` is too far right, then `y`) and the warning says where it went. A
+  rectangle missing any of `x`, `y`, `w`, `h` (or not an object or `"hide"`) is dropped: the widget is then "absent" in that
+  layout and the renderer places it.
+- **Warning, overlap:** two normal-layer widgets (no `layer`) sharing cells in the same layout, wide or phone. `back` and
+  `front` widgets may overlap anything. Both are kept as written.
+- **Beside the old settings:** `areas`, `group`, `phone` or `playerPanel` together with `widgets` give one warning,
+  "Ignored: the table uses widgets"; they are still loaded and passed on.
+
+### 23.3 Normalizing, hashing, projecting
+
+- `table.widgets` is written after `groups`/`group`, **only when the definition has the key**, each widget with only the keys
+  it was written with after the fixes in 23.2, in this order: `id`, `type`, `of`, `seat`, `label`, `frame`, `fit`, `layer`,
+  `wide`, `phone`, `show`, `status`, `text`, `image`, `alt`. One default is filled in: a per-player `zone`/`value` with no
+  `seat` gets `"seat": "me"`. A key whose value was invalid is gone. `"hide"` stays `"hide"`; `"label": false` stays false.
+  An empty list stays an empty list ("the designer deleted everything"). Normalizing the result again changes nothing.
+- The normalized definition is hashed and stored like any other part of `table`, so a running table keeps its layout.
+- The player view's `table` gains `widgets` (same shape, same order) **only when the definition has the key**. One
+  difference: a picture's `image` is sent as the asset reference every other view image uses (`{ "id", "cell"? }`), and left
+  out when it names no asset. A widget carries no game data: it names things, the view already holds what they show, and
+  hidden or owner-only zones are masked exactly as without the widget. Two games that differ only in `table.widgets` have the
+  same starting state apart from the embedded definition, the same state after any actions, and the same views apart from `table`.
+
+```ts
+interface TableView { areas: ...; phone: ...; playerPanel: ...; groups: ...; widgets?: WidgetView[] }
+type WidgetRect = { x: number; y: number; w: number; h: number }
+interface WidgetView {
+  id: string; type: string                         // type is a plain string: unknown types are passed on
+  of?: string; seat?: 'me' | 'others' | 'all'
+  label?: string | false; frame?: 'panel' | 'plain'; fit?: 'fit' | 'scroll'; layer?: 'back' | 'front'
+  wide?: WidgetRect | 'hide'; phone?: WidgetRect | 'hide'
+  show?: string[]; status?: boolean; text?: string
+  image?: { id: string; cell?: unknown }; alt?: string
+}
+```
+
+### 23.4 Options and expansions
+
+`when` is allowed on `table.widgets` entries (a widget for a rule option, a different layout per player count). An
+expansion's `table` is overlaid key by key (18.4): one that writes `widgets` replaces the base's list as a whole; one that does
+not keeps the base's, and what it adds appears through the renderer's safety net, not through the engine. To add one widget
+an expansion must repeat the list.

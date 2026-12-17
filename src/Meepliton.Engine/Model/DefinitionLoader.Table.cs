@@ -8,7 +8,7 @@ namespace Meepliton.Engine;
 /// </summary>
 internal sealed partial class DefinitionLoader
 {
-    private TableDef? LoadTable(JsonElement root, IReadOnlyList<ZoneDef> zones, IReadOnlyList<BoardDef> boards, IReadOnlyList<VarDef> vars)
+    private TableDef? LoadTable(JsonElement root, IReadOnlyList<ZoneDef> zones, IReadOnlyList<BoardDef> boards, IReadOnlyList<VarDef> vars, IReadOnlyList<ActionDef> actions)
     {
         if (!root.TryGetProperty("table", out var t) || t.ValueKind == JsonValueKind.Null) return null;
         if (t.ValueKind != JsonValueKind.Object)
@@ -16,7 +16,7 @@ internal sealed partial class DefinitionLoader
             _bag.Error("table", "'table' must be an object like { \"areas\": [ ... ] }.");
             return null;
         }
-        WarnUnknown(t, "table", "areas", "phone", "playerPanel", "group");
+        WarnUnknown(t, "table", "areas", "phone", "playerPanel", "group", "widgets");
 
         var shared = zones.Where(z => !z.PerPlayer).Select(z => z.Id).Concat(boards.Select(b => b.Id)).ToHashSet();
         var playerZones = zones.Where(z => z.PerPlayer).Select(z => z.Id).ToHashSet();
@@ -27,7 +27,10 @@ internal sealed partial class DefinitionLoader
         var areas = LoadTableAreas(t, known, playerZones);
         var phone = LoadNameList(t, "phone", "table", known, "a zone, board, group or built-in area");
         var panel = LoadNameList(t, "playerPanel", "table", playerZones.Concat(playerVars).ToHashSet(), "a per-player zone or a shown per-player value");
-        return new TableDef(areas, phone, panel, groups);
+        var widgets = LoadWidgets(t, zones, boards, vars, actions);
+        if (widgets is not null && (areas.Count > 0 || groups.Count > 0 || phone is not null || panel is not null))
+            _bag.Warning("table", "Ignored: the table uses widgets, so areas, group, phone and playerPanel are not used.");
+        return new TableDef(areas, phone, panel, groups) { Widgets = widgets };
     }
 
     private List<TableArea> LoadTableAreas(JsonElement t, HashSet<string> known, HashSet<string> playerZones)

@@ -133,6 +133,12 @@ public sealed record EngineLimits
     /// <summary>Interpreter steps one watched expression may take each time it is worked out.</summary>
     public int MaxWatchSteps { get; init; } = 2_000;
 
+    /// <summary>Widgets on the free table (section 23).</summary>
+    public int MaxWidgets { get; init; } = 150;
+
+    /// <summary>Characters in one <c>text</c> widget; longer text is cut with a warning.</summary>
+    public int MaxWidgetTextLength { get; init; } = 1_000;
+
     public static EngineLimits Default { get; } = new();
 }
 

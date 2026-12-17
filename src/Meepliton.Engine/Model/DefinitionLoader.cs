@@ -79,7 +79,7 @@ internal sealed partial class DefinitionLoader
         var prompts = LoadPrompts(root);
         var view = LoadView(root);
         var score = LoadScore(root);
-        var table = LoadTable(root, zones, boards, vars);
+        var table = LoadTable(root, zones, boards, vars, actions);
         var changes = ResolveChangeTargets(sets, zones, boards, vars, rules); // last: piece rules are read before zones and variables
 
         if (_bag.HasErrors || meta is null) return null;

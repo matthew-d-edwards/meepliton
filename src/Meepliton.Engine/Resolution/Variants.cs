@@ -37,7 +37,7 @@ internal static class Variants
             }
         }
         if (def["table"] is JsonObject table)
-            foreach (var name in new[] { "areas", "group" })
+            foreach (var name in new[] { "areas", "group", "widgets" })
                 if (table[name] is JsonArray inner) yield return (inner, $"table.{name}", "table");
     }
 

@@ -75,7 +75,7 @@ internal static class Projection
         w.WriteEndArray();
 
         WriteStyle(w);
-        if (model.Table is { } table) WriteTable(w, table);
+        if (model.Table is { } table) WriteTable(w, table, model);
 
         var legal = LegalActions.For(game, state, viewer, limits).Select(a => hiddenIds.Mask(a, appearance)).ToList();
         w.WriteStartArray("legalActions");
@@ -462,7 +462,7 @@ internal static class Projection
     }
 
     /// <summary>The table as the client reads it (<c>TableView</c>): groups are named <c>groups</c>, absent lists are null.</summary>
-    private static void WriteTable(Utf8JsonWriter w, TableDef t)
+    private static void WriteTable(Utf8JsonWriter w, TableDef t, GameModel model)
     {
         w.WriteStartObject("table");
         w.WriteStartArray("areas");
@@ -490,6 +490,7 @@ internal static class Projection
             w.WriteEndObject();
         }
         w.WriteEndArray();
+        if (t.Widgets is not null) Normalizer.WriteWidgets(w, t.Widgets, name => Images.Resolve(model.AssetByName, name));
         w.WriteEndObject();
     }
 
