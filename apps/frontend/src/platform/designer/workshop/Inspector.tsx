@@ -8,6 +8,7 @@ import { KIND_WORD, Thing, indexOfThing, nameOf, splitSpace, thingKey, usesOf } 
 import { Icon, KindIcon } from './icons'
 import { PowersEditor } from './PowerCards'
 import { PromptSentenceView } from './PromptCards'
+import { SubjectTabs } from './blocks/CanDo'
 import { PieceSheet } from './sheet/PieceSheet'
 import { readSheet } from './sheet/sheetModel'
 
@@ -69,8 +70,8 @@ export function Inspector({ update, onClose }: { update: Update; onClose?: () =>
   else if (i < 0 && t.kind !== 'space') body = <p className="dz-hint">Removed</p>
   else {
     switch (t.kind) {
-      case 'piece': body = <><PieceSheet def={def} index={i} update={update} readOnly={ws.readOnly} /><PowersEditor def={def} index={i} update={update} readOnly={ws.readOnly} /><Fold key={t.id} title="Advanced" defaultOpen={readSheet(def.components[i]) === null}><PieceTypeFields def={def} index={i} update={update} /></Fold></>; break
-      case 'place': body = <ZoneFields def={def} index={i} update={update} />; break
+      case 'piece': body = <SubjectTabs key={t.id} subject={{ kind: 'piece', id: t.id }} first="Sheet"><PieceSheet def={def} index={i} update={update} readOnly={ws.readOnly} /><PowersEditor def={def} index={i} update={update} readOnly={ws.readOnly} /><Fold key={t.id} title="Advanced" defaultOpen={readSheet(def.components[i]) === null}><PieceTypeFields def={def} index={i} update={update} /></Fold></SubjectTabs>; break
+      case 'place': body = <SubjectTabs key={t.id} subject={{ kind: 'place', id: t.id }} first="Details"><ZoneFields def={def} index={i} update={update} /></SubjectTabs>; break
       case 'board': body = <BoardFields def={def} index={i} update={update} />; break
       case 'space': {
         const bi = (def.boards ?? []).findIndex(b => b.id === splitSpace(t.id)[0])

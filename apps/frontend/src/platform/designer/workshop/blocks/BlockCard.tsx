@@ -1,5 +1,5 @@
 // One block as a card: icon, title, its settings inline, and what to do when it was edited by hand or is broken.
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import type { BuilderBlock, Json } from '../../../../engine/types'
 import type { Question } from '../recipes'
 import type { BlockKind, BlockStatus, Settings } from './types'
@@ -14,6 +14,8 @@ interface Props {
   onRemove: () => void
   onDetach: () => void
   onReset: () => void
+  /** Extra controls under the settings (the movement painter). */
+  extra?: ReactNode
 }
 
 function NumberField({ q, value, disabled, onCommit }: { q: Extract<Question, { kind: 'number' }>; value: number; disabled: boolean; onCommit: (n: number) => void }) {
@@ -38,7 +40,7 @@ function NumberField({ q, value, disabled, onCommit }: { q: Extract<Question, { 
 
 const STATUS_WORD: Record<Exclude<BlockStatus, 'ok'>, string> = { edited: 'Edited by hand', broken: 'Broken', unknown: 'Unknown block' }
 
-export function BlockCard({ block, kind, status, questions, readOnly, onChange, onRemove, onDetach, onReset }: Props) {
+export function BlockCard({ block, kind, status, questions, readOnly, onChange, onRemove, onDetach, onReset, extra }: Props) {
   const stop = readOnly || status !== 'ok'
   const set = (id: string, v: Json): void => onChange({ ...block.set, [id]: v })
   return (
@@ -54,6 +56,28 @@ export function BlockCard({ block, kind, status, questions, readOnly, onChange, 
       <div className="dz-bk-set">
         {questions.map(q => {
           if (q.kind === 'number') return <NumberField key={q.id} q={q} value={Number(block.set[q.id] ?? q.default)} disabled={stop} onCommit={n => set(q.id, n)} />
+          if (q.kind === 'yesno') {
+            return (
+              <label key={q.id} className="dz-bk-field dz-bk-check">
+                <input type="checkbox" checked={block.set[q.id] === undefined ? q.default : block.set[q.id] === true} disabled={stop} onChange={e => set(q.id, e.target.checked)} />
+                <span>{q.label}</span>
+              </label>
+            )
+          }
+          if (q.kind === 'multi') {
+            const cur = Array.isArray(block.set[q.id]) ? (block.set[q.id] as Json[]).map(String) : q.default
+            return (
+              <fieldset key={q.id} className="dz-bk-field dz-bk-multi" disabled={stop}>
+                <legend>{q.label}</legend>
+                {q.options.map(o => (
+                  <label key={o.value} className="dz-bk-check">
+                    <input type="checkbox" checked={cur.includes(o.value)} onChange={e => set(q.id, q.options.map(x => x.value).filter(v => (v === o.value ? e.target.checked : cur.includes(v))))} />
+                    <span>{o.label}</span>
+                  </label>
+                ))}
+              </fieldset>
+            )
+          }
           if (q.kind !== 'choice') return null
           const cur = String(block.set[q.id] ?? q.default)
           const known = q.options.some(o => o.value === cur)
@@ -68,6 +92,7 @@ export function BlockCard({ block, kind, status, questions, readOnly, onChange, 
           )
         })}
       </div>
+      {extra}
       {!readOnly && status === 'edited' && (
         <div className="dz-bk-fix">
           <button type="button" className="dz-quiet" onClick={onDetach}>Keep my edits</button>
