@@ -5,7 +5,7 @@ import { BoardFields, PieceTypeFields, ZoneFields } from '../tabs/PiecesTab'
 import { ActionSentenceView, CalcSentenceView, RoutineSentenceView, RuleSentenceView, StageSentenceView, ValueSentenceView } from './RuleCards'
 import { menuTriggerProps, useWorkshop } from './ctx'
 import { KIND_WORD, Thing, indexOfThing, nameOf, splitSpace, thingKey, usesOf } from './model'
-import { KindIcon } from './icons'
+import { Icon, KindIcon } from './icons'
 import { PowersEditor } from './PowerCards'
 import { PromptSentenceView } from './PromptCards'
 
@@ -55,7 +55,7 @@ function UsedBy({ thing }: { thing: Thing }) {
   )
 }
 
-export function Inspector({ update, gameSections }: { update: Update; gameSections: ReactNode }) {
+export function Inspector({ update, onClose }: { update: Update; onClose?: () => void }) {
   const ws = useWorkshop()
   const { def, selected: t } = ws
   const problems = ws.problems.get(thingKey(t)) ?? []
@@ -63,7 +63,7 @@ export function Inspector({ update, gameSections }: { update: Update; gameSectio
   const name = nameOf(def, t)
 
   let body: ReactNode = null
-  if (t.kind === 'game') body = gameSections
+  if (t.kind === 'game' || t.kind === 'option') body = <p className="dz-hint">Pick a piece, place, rule or anything else in the section to see its details here. The game's own settings are in Start, Rules, Look and Share.</p>
   else if (i < 0 && t.kind !== 'space') body = <p className="dz-hint">This {KIND_WORD[t.kind]} no longer exists.</p>
   else {
     switch (t.kind) {
@@ -82,7 +82,6 @@ export function Inspector({ update, gameSections }: { update: Update; gameSectio
       case 'prompt': body = <PromptSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
       case 'routine': body = <RoutineSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
       case 'calc': body = <CalcSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
-      case 'option': body = gameSections; break
     }
   }
   return (
@@ -90,12 +89,13 @@ export function Inspector({ update, gameSections }: { update: Update; gameSectio
       <header className="dz-inspector-head">
         <KindIcon kind={t.kind} />
         <div className="dz-inspector-titles">
-          <p className="dz-kicker">{t.kind === 'game' ? 'The game' : `${KIND_WORD[t.kind][0].toUpperCase()}${KIND_WORD[t.kind].slice(1)}`} <span className="dz-selected-tag">Selected</span></p>
+          <p className="dz-kicker">{t.kind === 'game' ? 'The game' : `${KIND_WORD[t.kind][0].toUpperCase()}${KIND_WORD[t.kind].slice(1)}`}</p>
           <h2 className="dz-inspector-name" tabIndex={-1} id="dz-inspector-name">{name}</h2>
         </div>
         <button type="button" className="dz-icon-btn dz-tap" aria-label={`Actions for ${name}`} aria-haspopup="menu"
           onClick={e => { const r = e.currentTarget.getBoundingClientRect(); ws.openMenu(t, { x: r.left - 200, y: r.bottom }, e.currentTarget) }}
           {...(({ onKeyDown }) => ({ onKeyDown }))(menuTriggerProps(ws, t))}>{'\u22EF'}</button>
+        {onClose && <button type="button" className="dz-icon-btn dz-tap dz-drawer-close" aria-label="Close details" title="Close details (Esc)" onClick={onClose}><Icon name="close" /></button>}
       </header>
       {problems.length > 0 && (
         <div className="dz-problems-here" role="group" aria-label="Problems with this">

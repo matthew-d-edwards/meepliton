@@ -39,6 +39,11 @@ interface AppShellProps {
    * If omitted, the avatar renders without a click target.
    */
   onAvatarClick?: () => void
+  /**
+   * Focus mode: omit the platform header and render only the page. Used by full-screen tools (the game Workshop) that
+   * carry their own bar and reach the account and theme through it. Default false.
+   */
+  focus?: boolean
 }
 
 /**
@@ -63,7 +68,10 @@ export function AppShell({
   logoLinkAs: LogoLink,
   themeToggle,
   onAvatarClick,
+  focus = false,
 }: AppShellProps) {
+  if (focus) return <>{children}</>
+
   const logo = LogoLink ? (
     <LogoLink className="meepliton-logo">
       MEEPL<em>ITON</em>

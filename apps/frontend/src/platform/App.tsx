@@ -45,8 +45,11 @@ function AppRoutes() {
     navigate('/sign-in')
   }
 
+  /** The Workshop (`/designer/:id`) runs in focus mode: no site header, it has its own bar. `?view=classic` keeps the header. */
+  const workshopFocus = new URLSearchParams(location.search).get('view') !== 'classic'
+
   /** Wrap a page in AppShell; redirect to /sign-in with ?next= if not authenticated. */
-  function shell(page: ReactNode) {
+  function shell(page: ReactNode, focus = false) {
     if (!user) {
       const next = location.pathname + location.search
       return <Navigate to={`/sign-in?next=${encodeURIComponent(next)}`} replace />
@@ -58,6 +61,7 @@ function AppRoutes() {
         logoLinkAs={logoLink}
         themeToggle={<ThemeToggle />}
         onAvatarClick={() => navigate('/account')}
+        focus={focus}
       >
         {page}
       </AppShell>
@@ -94,7 +98,7 @@ function AppRoutes() {
       <Route path="/room/:roomId" element={shell(<RoomPage />)} />
       <Route path="/join/:code" element={shell(<RoomPage join />)} />
       <Route path="/designer" element={shell(lazyPage(<DesignerListPage />))} />
-      <Route path="/designer/:id" element={shell(lazyPage(<DesignerEditorPage />))} />
+      <Route path="/designer/:id" element={shell(lazyPage(<DesignerEditorPage />), workshopFocus)} />
       <Route path="/room-not-found" element={shell(<RoomNotFoundPage />)} />
 
       {/* Admin pages — requires Admin role */}
