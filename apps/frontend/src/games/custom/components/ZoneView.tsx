@@ -67,6 +67,52 @@ function Spread({ cards, label, className, art, render }: { cards: CardView[]; l
   )
 }
 
+/** The least visible strip a fanned card may leave: a comfortable touch target. */
+const MIN_STRIP = 44
+
+/**
+ * A fan of art cards: the cards overlap only as much as it takes to fit the row, never leaving less than a 44 px strip of
+ * each one. When even that does not fit the hand scrolls sideways, and says so in words (not only a scrollbar).
+ */
+function Fan({ cards, label, className, render }: { cards: CardView[]; label: string; className: string; render: (c: CardView) => ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [fit, setFit] = useState<{ overlap: number; more: boolean }>({ overlap: 0, more: false })
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => {
+      const kids = Array.from(el.children) as HTMLElement[]
+      const n = kids.length
+      if (n < 2) { setFit(f => (f.overlap === 0 && !f.more ? f : { overlap: 0, more: false })); return }
+      const cs = getComputedStyle(el)
+      const room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+      const cardW = kids[0].offsetWidth
+      if (cardW <= 0 || room <= 0) return
+      const gap = 6
+      const wanted = (room - cardW) / (n - 1)
+      const strip = Math.max(MIN_STRIP, Math.min(wanted, cardW + gap))
+      const overlap = Math.max(0, Math.round((cardW - strip) * 10) / 10)
+      const more = cardW + (n - 1) * strip > room + 1
+      setFit(f => (f.overlap === overlap && f.more === more ? f : { overlap, more }))
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [cards.length])
+  const name = `${spoken(label)}, ${cards.length} ${cards.length === 1 ? 'card' : 'cards'}`
+  return (
+    <>
+      <div ref={ref} className={className} data-art="true" data-fit="true" data-more={fit.more || undefined} role="group" tabIndex={0}
+        aria-label={`${name}${fit.more ? ', scrollable' : ''}`} style={{ ['--fan-overlap' as string]: `${fit.overlap}px` }}>
+        {cards.map(render)}
+      </div>
+      {fit.more && <p className={styles.fanHint}><span aria-hidden="true">{'\u2194'} </span>Slide sideways to see all {cards.length} cards.</p>}
+    </>
+  )
+}
+
 export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPick }: Props) {
   const headingId = useId()
   const editHost = useEditHost()
@@ -119,7 +165,9 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
     })
     const cls = `${styles.cards} ${layout === 'fan' ? styles.fan : styles.row}`
     const artAttr = hasArt(cards) ? 'true' : undefined
-    body = layout === 'row' && !interactive && cards.length > 8
+    body = layout === 'fan' && artAttr
+      ? <Fan cards={cards} label={label} className={cls} render={renderCard} />
+      : layout === 'row' && !interactive && cards.length > 8
       ? <Spread cards={cards} label={label} className={cls} art={artAttr} render={renderCard} />
       : (
         <div className={cls} data-art={artAttr} role="group" tabIndex={0} aria-label={`${spoken(label)}, ${cards.length} ${cards.length === 1 ? 'card' : 'cards'}, scrollable`}>

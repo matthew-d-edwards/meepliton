@@ -16,7 +16,7 @@ export class ApiError extends Error {
 
 const BASE = '/api/designer'
 
-export const ASSET_LIMITS = { maxFileBytes: 512 * 1024, maxFiles: 40, maxTotalBytes: 8 * 1024 * 1024 } as const
+export const ASSET_LIMITS = { maxFileBytes: 3 * 1024 * 1024, maxFiles: 120, maxTotalBytes: 40 * 1024 * 1024 } as const
 export const assetUrl = (assetId: string): string => `/api/assets/${encodeURIComponent(assetId)}`
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -80,6 +80,16 @@ export const designerApi = {
     let payload: unknown = null
     try { payload = await res.json() } catch { /* empty */ }
     if (!res.ok) throw new ApiError(res.status, readMessage(payload) ?? `Upload failed (${res.status})`, readDiagnostics(payload))
+    return payload as AssetInfo
+  },
+  /** Replace an image's bytes in place: same id and name, so every reference keeps working. */
+  replaceAsset: async (id: string, assetId: string, file: File): Promise<AssetInfo> => {
+    const form = new FormData()
+    form.append('file', file)
+    const res = await fetch(`${BASE}/definitions/${encodeURIComponent(id)}/assets/${encodeURIComponent(assetId)}`, { method: 'PUT', credentials: 'include', body: form })
+    let payload: unknown = null
+    try { payload = await res.json() } catch { /* empty */ }
+    if (!res.ok) throw new ApiError(res.status, readMessage(payload) ?? `Replacing failed (${res.status})`, readDiagnostics(payload))
     return payload as AssetInfo
   },
   deleteAsset: (id: string, assetId: string) =>

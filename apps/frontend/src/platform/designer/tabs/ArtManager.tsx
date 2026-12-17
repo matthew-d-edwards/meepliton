@@ -58,9 +58,9 @@ export function ArtManager({ def, update }: Props) {
     setFile(f)
     if (!f) return
     if (!TYPES.includes(f.type)) { setError('That file type is not allowed. Use PNG, JPEG, WebP or GIF.'); setFile(null); return }
-    if (f.size > ASSET_LIMITS.maxFileBytes) { setError(`That file is ${kb(f.size)}. Each image can be at most 512 KB.`); setFile(null); return }
-    if (manifest.length >= ASSET_LIMITS.maxFiles) { setError('This game already has 40 images. Delete one to add another.'); setFile(null); return }
-    if (totalBytes + f.size > ASSET_LIMITS.maxTotalBytes) { setError('Adding this would go over the 8 MB limit for this game.'); setFile(null); return }
+    if (f.size > ASSET_LIMITS.maxFileBytes) { setError(`That file is ${kb(f.size)}. Each image can be at most 3 MB.`); setFile(null); return }
+    if (manifest.length >= ASSET_LIMITS.maxFiles) { setError('This game already has 120 images. Delete one to add another.'); setFile(null); return }
+    if (totalBytes + f.size > ASSET_LIMITS.maxTotalBytes) { setError('Adding this would go over the 40 MB limit for this game.'); setFile(null); return }
     setName(suggestName(f.name, manifest.map(m => m.name)))
   }
 
@@ -75,7 +75,7 @@ export function ArtManager({ def, update }: Props) {
     try {
       const info = await designerApi.uploadAsset(definitionId, file, name)
       setInfos(l => [...l, info])
-      update(d => ({ ...d, assets: [...(d.assets ?? []), { name: info.name, id: info.id }] }))
+      update(d => ({ ...d, assets: [...(d.assets ?? []), { name: info.name, id: info.id, ...(info.width && info.height ? { width: info.width, height: info.height } : {}) }] }))
       setMessage(`Uploaded ${info.name}`)
       setFile(null)
       setName('')
@@ -116,8 +116,8 @@ export function ArtManager({ def, update }: Props) {
     <div className="dz-art">
       <p className="sr-only" role="status" aria-live="polite">{message}</p>
       <p className="dz-hint">
-        PNG, JPEG, WebP or GIF. Up to 512 KB each, 40 images and 8 MB per game.
-        {' '}Using {manifest.length} of 40 images, {kb(totalBytes)} of 8 MB.
+        PNG, JPEG, WebP or GIF. Up to 3 MB each, 120 images and 40 MB per game.
+        {' '}Using {manifest.length} of 120 images, {kb(totalBytes)} of 40 MB.
       </p>
       {!readOnly && (
         <form className="dz-upload" onSubmit={e => void upload(e)}>
