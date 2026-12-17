@@ -33,6 +33,7 @@ internal static class DefinitionResolver
             return null;
         }
 
+        merged.Remove("builder"); // editor data never reaches a table
         var baseIds = IdSections.ToDictionary(s => s, s => IdsOf(merged[s] as JsonArray));
         baseIds["options"] = IdsOf(merged["options"] as JsonArray);
         var addedBy = new Dictionary<(string Section, string Id), int>();
@@ -49,6 +50,7 @@ internal static class DefinitionResolver
                 bag.Error($"{path}.extends", "An expansion names the game it extends in 'extends'.");
             else if (baseId is not null && target != baseId)
                 bag.Error($"{path}.extends", $"This expansion extends '{target}', not this game.");
+            node.Remove("builder");
             Remove(merged, node, path, bag);
             foreach (var section in IdSections.Append("options"))
                 AddOrReplace(merged, node, section, i, path, baseIds[section], addedBy, bag);

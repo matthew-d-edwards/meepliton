@@ -223,6 +223,7 @@ for the validator, the block palette and (later) the MCP server:
 ```jsonc
 {
   "schemaVersion": 1,
+  "builder": { "v": 1, "blocks": [] },               // optional editor data, see section 22; never played
   "meta": { "name": "Crazy Eights", "description": "…", "minPlayers": 2, "maxPlayers": 5,
             "teams": "none" },                       // "none" | "seatParity"
 
@@ -296,6 +297,7 @@ Rules:
 | Phase changes without player input | 200 |
 | Component instances | 2,000 |
 | Definition size | 256 KB |
+| `builder` editor data inside a definition (section 22) | 128 KB, 120 levels deep |
 | Serialized state size | 512 KB |
 | Wall clock per action (checked every 1,024 steps) | 250 ms |
 | Legal actions enumerated per player | 500 |
@@ -1994,3 +1996,23 @@ keys onto actions; the table offers them only when the action is legal.
 - Keys are one lower-case letter or digit, Enter, Space or an arrow. `z`, Escape, Tab and `?` are reserved.
 - A drag's `to` is a parameter, a shared zone id, or `board@space`.
 - A gesture names its piece as the first parameter; the view sends `{kind, piece}`.
+
+---
+
+## 22. Editor data: the `builder` key
+
+An optional root key, `builder`, lets the no-code block builder keep its own notes inside a game definition (which visual
+block produced which rules, with what settings). The engine does not read inside it.
+
+- It must be an object when present (`null`, a list, text or a number is an error). Its size is limited to 128 KB
+  (`EngineLimits.MaxBuilderBytes`) and its nesting to 120 levels, the same as rule trees; both give an error in plain words
+  on the path `builder`. It still counts towards the 256 KB limit on the whole definition.
+- It raises no "Unknown property" warning, and nothing in it is loaded, bound, normalized or run. It is therefore absent from
+  the normalized definition, the content hash, the starting state, the stored definition of a table and every player view.
+  Two definitions that differ only in `builder` give the same hash, the same starting state and the same views.
+- Merging (16.3) drops it: neither the base game's nor an expansion's `builder` reaches the merged definition.
+- The designer saves and returns it unchanged for anyone who can edit the game, and "make a copy" keeps it. An expansion
+  starts without one.
+- Setup statements (and any other AST node) may carry an `id` such as `"bld:b3:0"` (1.3). It is kept in the normalized AST and
+  ignored when playing. Rule text has no place for an id, so `/format` accepts nodes with ids but prints them without, and
+  `/parse` gives none; ids live in the AST form only.

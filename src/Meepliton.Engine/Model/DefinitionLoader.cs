@@ -52,7 +52,8 @@ internal sealed partial class DefinitionLoader
             _bag.Error("", "A game definition must be a JSON object.");
             return null;
         }
-        WarnUnknown(root, "", "schemaVersion", "meta", "options", "assets", "style", "components", "zones", "boards", "vars", "functions", "procedures", "setup", "phases", "rules", "actions", "view", "result", "table", "prompts");
+        WarnUnknown(root, "", "schemaVersion", "meta", "options", "assets", "style", "components", "zones", "boards", "vars", "functions", "procedures", "setup", "phases", "rules", "actions", "view", "result", "table", "prompts", "builder");
+        CheckBuilder(root);
 
         if (!root.TryGetProperty("schemaVersion", out var sv) || sv.ValueKind != JsonValueKind.Number || !sv.TryGetInt32(out var version) || version != 1)
             _bag.Error("schemaVersion", "schemaVersion must be 1.");
@@ -151,6 +152,35 @@ internal sealed partial class DefinitionLoader
         var d = new Dictionary<string, T>();
         foreach (var item in items) d.TryAdd(key(item), item); // duplicates were reported while loading
         return d;
+    }
+
+    /// <summary>
+    /// <c>builder</c> is free-form data for the no-code builder (format reference, 22). The engine never reads inside it; it only
+    /// checks that it is an object and not too big or too deeply nested.
+    /// </summary>
+    private void CheckBuilder(JsonElement root)
+    {
+        if (!root.TryGetProperty("builder", out var b)) return;
+        if (b.ValueKind != JsonValueKind.Object)
+        {
+            _bag.Error("builder", "builder must be an object (it holds what the block builder remembers about this game).");
+            return;
+        }
+        if (System.Text.Encoding.UTF8.GetByteCount(b.GetRawText()) > _limits.MaxBuilderBytes)
+            _bag.Error("builder", $"The builder notes are larger than {_limits.MaxBuilderBytes / 1024} KB. Remove some blocks.");
+        else if (JsonDepth(b, 1) > AstReader.MaxDepth)
+            _bag.Error("builder", $"The builder notes are nested too deeply (limit {AstReader.MaxDepth} levels).");
+    }
+
+    private static int JsonDepth(JsonElement el, int depth)
+    {
+        if (depth > AstReader.MaxDepth) return depth;
+        var deepest = depth;
+        if (el.ValueKind == JsonValueKind.Object)
+            foreach (var p in el.EnumerateObject()) deepest = Math.Max(deepest, JsonDepth(p.Value, depth + 1));
+        else if (el.ValueKind == JsonValueKind.Array)
+            foreach (var i in el.EnumerateArray()) deepest = Math.Max(deepest, JsonDepth(i, depth + 1));
+        return deepest;
     }
 
     // ---- helpers ----

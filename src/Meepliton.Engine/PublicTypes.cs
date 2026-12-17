@@ -94,6 +94,9 @@ public sealed record EngineLimits
     /// <summary>Definition size in bytes.</summary>
     public int MaxDefinitionBytes { get; init; } = 256 * 1024;
 
+    /// <summary>Size in bytes of the <c>builder</c> editor data inside a definition (never played; the whole definition is still limited by <see cref="MaxDefinitionBytes"/>).</summary>
+    public int MaxBuilderBytes { get; init; } = 128 * 1024;
+
     /// <summary>Serialized state size in bytes.</summary>
     public int MaxStateBytes { get; init; } = 512 * 1024;
 

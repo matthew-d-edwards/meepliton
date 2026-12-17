@@ -171,6 +171,31 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
     }
 
     [Fact]
+    public async Task Builder_Metadata_IsSavedReturnedAndCopiedVerbatim_AndOversizeIsRejected()
+    {
+        var owner = await UserAsync("owner");
+        var id = await CreateAsync(owner, "Builder game");
+        var content = JsonNode.Parse((await GetAsync(owner, id)).GetProperty("content").GetRawText())!.AsObject();
+        var meta = """{ "v": 1, "blocks": [ { "id": "b1", "kind": "mech.deal", "sig": "5e1c90aa" } ] }""";
+        content["builder"] = JsonNode.Parse(meta);
+        var put = await PutAsync(owner, id, JsonSerializer.SerializeToElement(content), 1);
+        put.StatusCode.Should().Be(HttpStatusCode.OK, await put.Content.ReadAsStringAsync());
+
+        var saved = await GetAsync(owner, id);
+        saved.GetProperty("isValid").GetBoolean().Should().BeTrue();
+        JsonNode.DeepEquals(JsonNode.Parse(saved.GetProperty("content").GetProperty("builder").GetRawText()), JsonNode.Parse(meta)).Should().BeTrue();
+
+        var copyId = await CreateAsync(owner, templateId: id);
+        var copy = await GetAsync(owner, copyId);
+        JsonNode.DeepEquals(JsonNode.Parse(copy.GetProperty("content").GetProperty("builder").GetRawText()), JsonNode.Parse(meta)).Should().BeTrue();
+
+        content["builder"] = new JsonObject { ["blob"] = new string('x', 130 * 1024) };
+        var big = await PutAsync(owner, id, JsonSerializer.SerializeToElement(content), 2);
+        var after = await GetAsync(owner, id);
+        after.GetProperty("isValid").GetBoolean().Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Create_Copy_PermissionMatrix()
     {
         var owner = await UserAsync("owner");
