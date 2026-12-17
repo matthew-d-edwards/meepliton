@@ -7,6 +7,8 @@ import { EditHost, EditHostContext } from '../../../games/custom/EditHostContext
 import { seatPlayerId, type ExplainEntry, type TraceEntry, type TraceStep } from './previewApi'
 import type { TryState } from './useTry'
 import type { JumpToSource } from './TryInsight'
+import { TableZoom, useStageScale } from './useStageScale'
+import { useMediaQuery } from '../ui'
 
 const TRY_HOST: EditHost = { attrs: () => undefined, playing: true }
 
@@ -84,51 +86,81 @@ interface ControlsProps {
   hasClocks: boolean
   nextClock: number | null
   onStartOver: () => void
-  /** The settings, the stuck check and (on a phone) the panel: placed by the section. */
+  /** The settings and the stuck check: placed by the section (laid out in the page when `inline`). */
   children?: ReactNode
+  /** Always visible, after the rest: the zoom and the "What happened" button. */
+  tail?: ReactNode
   /** Stack the controls in a column (the phone sheet). */
   stacked?: boolean
   inline?: boolean
+  /** Short on space: the secondary controls move into one "More tools" menu. */
+  compact?: boolean
 }
 
-export function TryControls({ t, seats, view, follow, onFollow, onSeat, players, playerRange, onPlayers, hasClocks, nextClock, onStartOver, children, stacked = false, inline = false }: ControlsProps) {
+export function TryControls({ t, seats, view, follow, onFollow, onSeat, players, playerRange, onPlayers, hasClocks, nextClock, onStartOver, children, tail, stacked = false, inline = false, compact = false }: ControlsProps) {
+  const seatField = (
+    <label className="try-field">
+      <span>Playing as:</span>
+      <select value={Math.min(t.seat, seats - 1)} onChange={e => onSeat(Number(e.target.value))}>
+        {Array.from({ length: seats }, (_, i) => <option key={i} value={i}>{seatName(view, i)}</option>)}
+      </select>
+    </label>
+  )
+  const followBox = (
+    <label className="try-check">
+      <input type="checkbox" checked={follow} onChange={e => onFollow(e.target.checked)} />
+      <span>Follow whose turn it is</span>
+    </label>
+  )
+  const playersField = playerRange[1] > playerRange[0] && (
+    <label className="try-field">
+      <span>Players</span>
+      <select value={players} onChange={e => onPlayers(Number(e.target.value))}>
+        {Array.from({ length: playerRange[1] - playerRange[0] + 1 }, (_, i) => playerRange[0] + i).map(n => <option key={n} value={n}>{n}</option>)}
+      </select>
+    </label>
+  )
+  const startOver = <button type="button" className="dz-quiet try-btn" onClick={onStartOver}>Start over</button>
+  const stepBack = <button type="button" className="dz-quiet try-btn" disabled={t.moves.length === 0} onClick={t.stepBack}>Step back</button>
+  const timePass = (inl: boolean): ReactNode => hasClocks && (
+    <Pop label="Let time pass" inline={inl}>
+      {close => (
+        <div className="try-menu">
+          <button type="button" className="dz-quiet" onClick={() => { t.letTimePass(10); close() }}>10 seconds</button>
+          <button type="button" className="dz-quiet" onClick={() => { t.letTimePass(60); close() }}>1 minute</button>
+          <button type="button" className="dz-quiet" disabled={nextClock === null} onClick={() => { if (nextClock !== null) t.letTimePass(nextClock); close() }}
+            title={nextClock === null ? 'No clock is running right now.' : undefined}>Until the next clock</button>
+          {nextClock === null && <p className="try-note">No clock is running right now.</p>}
+        </div>
+      )}
+    </Pop>
+  )
+  const loading = t.loading && <span className="dz-loading-chip" role="status">Working{'\u2026'}</span>
+  if (compact && !stacked) {
+    return (
+      <div className="try-controls" role="group" aria-label="Test tools">
+        {seatField}
+        {startOver}
+        {stepBack}
+        {tail}
+        <Pop label="More tools" wide>
+          <div className="try-controls try-stacked">{followBox}{playersField}{timePass(true)}{children}</div>
+        </Pop>
+        {loading}
+      </div>
+    )
+  }
   return (
     <div className={`try-controls${stacked ? ' try-stacked' : ''}`} role="group" aria-label="Test tools">
-      <label className="try-field">
-        <span>Playing as:</span>
-        <select value={Math.min(t.seat, seats - 1)} onChange={e => onSeat(Number(e.target.value))}>
-          {Array.from({ length: seats }, (_, i) => <option key={i} value={i}>{seatName(view, i)}</option>)}
-        </select>
-      </label>
-      <label className="try-check">
-        <input type="checkbox" checked={follow} onChange={e => onFollow(e.target.checked)} />
-        <span>Follow whose turn it is</span>
-      </label>
-      {playerRange[1] > playerRange[0] && (
-        <label className="try-field">
-          <span>Players</span>
-          <select value={players} onChange={e => onPlayers(Number(e.target.value))}>
-            {Array.from({ length: playerRange[1] - playerRange[0] + 1 }, (_, i) => playerRange[0] + i).map(n => <option key={n} value={n}>{n}</option>)}
-          </select>
-        </label>
-      )}
-      <button type="button" className="dz-quiet try-btn" onClick={onStartOver}>Start over</button>
-      <button type="button" className="dz-quiet try-btn" disabled={t.moves.length === 0} onClick={t.stepBack}>Step back</button>
-      {hasClocks && (
-        <Pop label="Let time pass" inline={inline}>
-          {close => (
-            <div className="try-menu">
-              <button type="button" className="dz-quiet" onClick={() => { t.letTimePass(10); close() }}>10 seconds</button>
-              <button type="button" className="dz-quiet" onClick={() => { t.letTimePass(60); close() }}>1 minute</button>
-              <button type="button" className="dz-quiet" disabled={nextClock === null} onClick={() => { if (nextClock !== null) t.letTimePass(nextClock); close() }}
-                title={nextClock === null ? 'No clock is running right now.' : undefined}>Until the next clock</button>
-              {nextClock === null && <p className="try-note">No clock is running right now.</p>}
-            </div>
-          )}
-        </Pop>
-      )}
+      {seatField}
+      {followBox}
+      {playersField}
+      {startOver}
+      {stepBack}
+      {timePass(inline)}
       {children}
-      {t.loading && <span className="dz-loading-chip" role="status">Working{'\u2026'}</span>}
+      {tail}
+      {loading}
     </div>
   )
 }
@@ -206,9 +238,15 @@ interface TableProps {
   onJump: JumpToSource
   onStartOver: () => void
   onShowProblems: () => void
+  zoom: TableZoom
 }
 
-export function TryTable({ t, view, onJump, onStartOver, onShowProblems }: TableProps) {
+/** Whole table visible by default, down to this scale; below it the frame scrolls. */
+const TRY_MIN_FIT = 0.4
+
+export function TryTable({ t, view, onJump, onStartOver, onShowProblems, zoom }: TableProps) {
+  const phone = useMediaQuery('(max-width: 699px)')
+  const { boxRef, stageRef, fitting, layoutW, scale, stageH } = useStageScale({ zoom, minFit: TRY_MIN_FIT, mode: 'whole', content: view })
   const rejection = useMemo(() => (t.refusal ? { id: t.refusal.id, reason: t.refusal.reason } : null), [t.refusal])
   const winners = view?.result?.winners.map(id => view.players.find(p => p.id === id)?.name ?? id) ?? []
   const explain = t.response?.explain ?? []
@@ -245,14 +283,18 @@ export function TryTable({ t, view, onJump, onStartOver, onShowProblems }: Table
           </p>
         </div>
       )}
-      <div className="try-box">
+      <div className="try-box" ref={boxRef} data-fit={fitting ? 'true' : 'false'}>
         <h3 id="dz-table-h" className="sr-only" tabIndex={-1}>The test table</h3>
-        {view ? (
-          <EditHostContext.Provider value={TRY_HOST}>
-            <CustomGame state={view} players={[]} myPlayerId={seatPlayerId(Math.min(t.seat, Math.max(0, (t.response?.players ?? 1) - 1)))} roomId="workshop-try" dispatch={t.play} rejection={rejection} />
-          </EditHostContext.Provider>
-        ) : t.error ? <p className="dz-table-empty">There is no table to show yet.</p>
-          : <p className="dz-table-empty" role="status" aria-busy="true">Setting out the table{'\u2026'}</p>}
+        <div className="dz-stage-size" style={{ width: Math.floor(layoutW * scale), height: stageH > 0 ? Math.ceil(stageH * scale) : undefined }}>
+          <div ref={stageRef} className="dz-stage-scale" style={{ width: layoutW || undefined, transform: scale === 1 ? undefined : `scale(${scale})` }}>
+            {view ? (
+              <EditHostContext.Provider value={TRY_HOST}>
+                <CustomGame state={view} players={[]} myPlayerId={seatPlayerId(Math.min(t.seat, Math.max(0, (t.response?.players ?? 1) - 1)))} roomId="workshop-try" dispatch={t.play} rejection={rejection} embedded={!phone} />
+              </EditHostContext.Provider>
+            ) : t.error ? <p className="dz-table-empty">There is no table to show yet.</p>
+              : <p className="dz-table-empty" role="status" aria-busy="true">Setting out the table{'\u2026'}</p>}
+          </div>
+        </div>
       </div>
     </div>
   )

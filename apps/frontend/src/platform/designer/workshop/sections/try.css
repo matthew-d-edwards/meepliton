@@ -66,3 +66,9 @@
 @media (max-width: 699px) { .dz-workshop .try-stage { min-height: 300px; } .dz-workshop .try-box { min-height: 260px; } }
 @media (forced-colors: active) { .dz-workshop .try-msg, .dz-workshop .try-pop-panel, .dz-workshop .try-sheet { border-color: CanvasText; } }
 .dz-workshop .try-check + .try-field { margin-left: var(--space-3); }
+
+/* The table is drawn on a scaled stage (see useStageScale): in Fit the frame scrolls only up and down, and only if the table is taller than the smallest scale allows. */
+.dz-workshop .try-box { scrollbar-gutter: auto; }
+.dz-workshop .try-box[data-fit='true'] { overflow-x: hidden; overflow-y: auto; }
+.dz-workshop .try-controls .dz-board-zoom { display: inline-flex; }
+.dz-workshop .try-controls.try-stacked .try-field select { max-width: none; }

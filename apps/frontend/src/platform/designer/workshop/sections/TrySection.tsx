@@ -3,6 +3,8 @@ import { TestTab } from '../../tabs/TestTab'
 import { useMediaQuery } from '../../ui'
 import { TryInsightPanel, TryControls, TryTable, Pop, gameHasClocks, insightCount, secondsToNextClock, seatView } from '../TryTable'
 import type { JumpToSource } from '../TryInsight'
+import { TableZoom } from '../useStageScale'
+import { ZoomControls } from './BoardTools'
 import { VariantBar, hasVariants } from '../VariantBar'
 import { SectionHeader } from './SectionHeader'
 import type { SectionProps } from './index'
@@ -39,6 +41,9 @@ export function TrySection({
   const t = trying.state
   const wide = useMediaQuery('(min-width: 1101px)')
   const phone = useMediaQuery('(max-width: 699px)')
+  // Short on width (a laptop): the secondary tools fold into one "More tools" menu so the bar stays on one row.
+  const compact = !useMediaQuery('(min-width: 1500px)')
+  const [zoom, setZoom] = useState<TableZoom>('fit')
   const view = seatView(t)
   const seats = t.response?.players ?? trying.players
   const hasClocks = useMemo(() => gameHasClocks(def, view), [def, view])
@@ -113,17 +118,19 @@ export function TrySection({
   }
 
   const insight = <TryInsightPanel trace={t.response?.trace ?? []} explain={t.response?.explain ?? []} seat={t.seat} moveCount={t.moves.length} onJump={jump} />
+  const panelBtnEl = (
+    <button ref={panelBtn} type="button" className="dz-quiet try-btn" aria-expanded={panelOpen} aria-controls="try-panel" onClick={() => setPanelOpen(o => !o)}>
+      What happened<span className="try-badge">{count}</span>
+    </button>
+  )
   const controls = (inline: boolean): ReactNode => (
     <TryControls t={t} seats={seats} view={view} follow={follow} onFollow={setFollowing} onSeat={pickSeat}
       players={trying.players} playerRange={trying.playerRange} onPlayers={trying.setPlayers}
-      hasClocks={hasClocks} nextClock={nextClock} onStartOver={startOver} stacked={inline} inline={inline}>
-      {settingsPop(inline)}
-      {stuckPop(inline)}
-      {!inline && (
-        <button ref={panelBtn} type="button" className="dz-quiet try-btn" aria-expanded={panelOpen} aria-controls="try-panel" onClick={() => setPanelOpen(o => !o)}>
-          What happened<span className="try-badge">{count}</span>
-        </button>
-      )}
+      hasClocks={hasClocks} nextClock={nextClock} onStartOver={startOver} stacked={inline} inline={inline}
+      compact={!inline && compact}
+      tail={inline ? undefined : <>{<ZoomControls zoom={zoom} setZoom={setZoom} />}{panelBtnEl}</>}>
+      {settingsPop(inline || compact)}
+      {stuckPop(inline || compact)}
     </TryControls>
   )
 
@@ -138,7 +145,7 @@ export function TrySection({
           : controls(false)}
       </SectionHeader>
       <div className="try-stage">
-        <TryTable def={def} t={t} view={view} onJump={jump} onStartOver={startOver} onShowProblems={showProblems} />
+        <TryTable def={def} t={t} view={view} onJump={jump} onStartOver={startOver} onShowProblems={showProblems} zoom={zoom} />
         {panelOpen && wide && !phone && (
           <aside id="try-panel" className="try-panel" aria-label="What happened">
             <div className="try-panel-head">
