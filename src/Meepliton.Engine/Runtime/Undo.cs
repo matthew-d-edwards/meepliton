@@ -148,7 +148,7 @@ internal static class Undo
     }
 
     /// <summary>True when the move showed the player something they could not see, or moved a piece out of a place they could not see into.</summary>
-    private static bool LearnedSomething(GameModel model, GameState before, GameState after, string player)
+    internal static bool LearnedSomething(GameModel model, GameState before, GameState after, string player)
     {
         var seenBefore = HiddenIds.VisibleTo(model, before, player);
         foreach (var id in HiddenIds.VisibleTo(model, after, player))

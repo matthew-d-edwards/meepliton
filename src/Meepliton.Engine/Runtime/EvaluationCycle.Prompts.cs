@@ -73,8 +73,9 @@ internal sealed partial class EvaluationCycle
         if (action.ConfirmText is { } expression) return Values.Str(Evaluator(playerId, allowRandom: false).Evaluate(expression.Node, scope));
         var phase = model.PhaseById[state.Phase];
         if (!action.ConfirmAlways && (phase.Confirm ?? model.Meta.Confirm) != "last") return null;
-        var ends = action.ConfirmAlways ? null : WhatWouldEnd(playerId, request);
-        if (!action.ConfirmAlways && ends is null) return null;
+        var cannotTell = false;
+        var ends = action.ConfirmAlways ? null : WhatWouldEnd(playerId, request, out cannotTell);
+        if (!action.ConfirmAlways && ends is null && !cannotTell) return null;
         var look = new CardAppearance(model, state, budget, playerId);
         var hidden = new HiddenIds(model, state, playerId); // a piece the player may not see is described by its place only
         var labels = action.Params.Select(p => hidden.Describe(scope.TryGet(p.Name, out var v) ? v : null, look)).ToList();
@@ -85,13 +86,23 @@ internal sealed partial class EvaluationCycle
     /// <summary>
     /// Whether taking the action would end the player's turn or the game, found by trying it on a copy: "the game", "your turn" or
     /// null. An action that cannot be tried (a rule error) gives null, and the real attempt then reports the error.
+    /// <para>
+    /// The copy has the same random stream and the same hidden cards as the real game, so what it finds out is exactly what
+    /// will happen. When that depended on something the player cannot know yet (the try used randomness, or moved or showed a
+    /// piece they could not see), saying "this ends your turn" only when it will would tell them the roll or the card before they
+    /// commit. Then <paramref name="cannotTell"/> is true and nothing is predicted: the plain question is asked, every time
+    /// (format reference, 20.6).
+    /// </para>
     /// </summary>
-    private string? WhatWouldEnd(string playerId, ActionRequest request)
+    private string? WhatWouldEnd(string playerId, ActionRequest request, out bool cannotTell)
     {
+        cannotTell = false;
         var copy = state.Clone();
         try
         {
-            if (new EvaluationCycle(model, copy, new Budget(budget.Limits)).Process(playerId, request with { Confirmed = true }) is not null) return null;
+            var rejected = new EvaluationCycle(model, copy, new Budget(budget.Limits)).Process(playerId, request with { Confirmed = true }) is not null;
+            cannotTell = !rejected && (copy.Counter != state.Counter || Undo.LearnedSomething(model, state, copy, playerId));
+            if (rejected || cannotTell) return null;
             if (copy.IsOver) return "the game";
             return ActivePlayers(model, copy, new Budget(budget.Limits)).Contains(playerId) ? null : "your turn";
         }

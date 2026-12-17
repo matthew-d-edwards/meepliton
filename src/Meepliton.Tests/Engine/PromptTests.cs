@@ -469,4 +469,58 @@ public class ConfirmLastTests
         Assert.Contains("a hidden piece in Player 2's hand", text);
         Assert.DoesNotContain(theirs, PromptTests.View(game, state, "p1").GetRawText());
     }
+
+    // ---- the question never tells what the dice or a hidden card will do (20.6) ----
+
+    private static CompiledGame PigWithConfirmLast()
+    {
+        var d = System.Text.Json.Nodes.JsonNode.Parse(ExampleJson("pig-your-way"))!.AsObject();
+        d["meta"]!["confirm"] = "last";
+        return Compile(d);
+    }
+
+    [Fact]
+    public void A_roll_is_asked_about_the_same_way_whether_or_not_it_will_lose_the_turn()
+    {
+        var game = PigWithConfirmLast();
+        int busts = 0, safe = 0;
+        for (ulong seed = 1; seed <= 40; seed++)
+        {
+            var state = Start(game, 2, seed);
+            for (var roll = 0; roll < 4 && Current(state) == "p1" && !state.RootElement.TryGetProperty("winners", out _); roll++)
+            {
+                var asked = Do(game, ref state, "p1", "roll");
+                Assert.True(asked.Accepted, asked.Rejection);
+                var prompts = PromptTests.View(game, state, "p1").GetProperty("prompts");
+                Assert.Equal(1, prompts.GetArrayLength()); // always asked, never only when the roll is a 1
+                Assert.Equal("Roll the die?", prompts[0].GetProperty("text").GetString());
+                var done = Do(game, ref state, "p1", "$answer", new { prompt = PromptTests.OpenPromptId(game, state, "p1"), choice = "yes" });
+                Assert.True(done.Accepted, done.Rejection);
+                if (Current(state) == "p1") safe++; else busts++;
+            }
+        }
+        Assert.True(busts > 0 && safe > 0, $"both outcomes must be covered (busts {busts}, safe {safe})");
+    }
+
+    private const string Bombs = """
+        "meta": { "name": "Bombs", "minPlayers": 2, "maxPlayers": 2, "confirm": "last" },
+        "components": [ { "id": "cards", "zone": "deck", "product": { "bomb": [0, 1] } } ],
+        "zones": [ { "id": "deck", "scope": "shared", "visibility": "hidden" }, { "id": "hand", "scope": "player", "visibility": "owner" } ],
+        "phases": [ { "id": "main", "actions": ["draw"] } ],
+        "actions": [ { "id": "draw", "label": "Draw", "effect": "var c = top(deck); move(c, me.hand); if (c.bomb == 1) { current = next(me); }" } ]
+        """;
+
+    [Theory]
+    [InlineData("c1", "c2")] // the bomb is on top: drawing passes the turn
+    [InlineData("c2", "c1")] // the safe card is on top
+    public void A_hidden_draw_is_asked_about_the_same_way_whatever_the_card_is(string bottom, string top)
+    {
+        var game = Game(Bombs, 2, 2);
+        var state = Edit(Start(game), s => Arrange(s, "deck", ("deck", [bottom, top])));
+        Assert.True(Do(game, ref state, "p1", "draw").Accepted);
+        var prompts = PromptTests.View(game, state, "p1").GetProperty("prompts");
+        Assert.Equal(1, prompts.GetArrayLength());
+        Assert.Equal("Draw?", prompts[0].GetProperty("text").GetString());
+        Assert.Equal(2, Zone(state, "deck").Length); // nothing happened yet
+    }
 }
