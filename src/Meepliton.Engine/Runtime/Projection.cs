@@ -201,8 +201,9 @@ internal static class Projection
             writer.WriteString("visibility", z.Visibility);
             if (z.Display != "pieces") writer.WriteString("display", z.Display);
             writer.WriteNumber("count", cards.Count);
-            // What the place looks like to someone who cannot see its pieces: the back of the top one (format reference, 19.2).
-            if (model.View.CardBack is not null && cards.Count > 0 && appearance.Of(cards[^1]).Back is { } back) back.Write(writer, "back");
+            // What the place's pieces look like face down (format reference, 19.2): their common back, when they all agree.
+            if (model.View.CardBack is not null && cards.Count > 0 && appearance.Of(cards[0]).Back is { } back
+                && cards.All(c => appearance.Of(c).Back == back)) back.Write(writer, "back");
             WriteCards(writer, "cards", z.Visibility, owner, cards);
             writer.WriteEndObject();
         }
@@ -298,7 +299,7 @@ internal static class Projection
             writer.WriteString("id", b.Id);
             writer.WriteString("label", b.Label);
             if (b.Display != "pieces") writer.WriteString("display", b.Display);
-            writer.WriteNumber("aspect", b.Aspect);
+            writer.WriteNumber("aspect", PictureAspect(model, b) ?? b.Aspect);
             writer.WriteStartArray("spaces");
             foreach (var sp in b.Spaces)
             {
@@ -374,10 +375,10 @@ internal static class Projection
                 writer.WriteStartObject(b.Id);
                 ImageRef.Write(writer, "image", Asset(bs.Image));
                 writer.WriteBoolean("showGrid", bs.ShowGrid);
-                writer.WriteString("fit", bs.Fit);
-                writer.WriteString("showSpaces", bs.ShowSpaces);
-                writer.WriteBoolean("showLinks", bs.ShowLinks);
-                writer.WriteBoolean("showLabels", bs.ShowLabels);
+                if (bs.Fit != "contain") writer.WriteString("fit", bs.Fit);
+                if (bs.ShowSpaces != "always") writer.WriteString("showSpaces", bs.ShowSpaces);
+                if (!bs.ShowLinks) writer.WriteBoolean("showLinks", false);
+                if (!bs.ShowLabels) writer.WriteBoolean("showLabels", false);
                 writer.WriteEndObject();
             }
             writer.WriteEndObject();
@@ -386,13 +387,24 @@ internal static class Projection
             {
                 writer.WriteStartObject(zone);
                 ImageRef.Write(writer, "image", Asset(zs.Image));
-                writer.WriteString("fit", zs.Fit);
+                if (zs.Fit != "contain") writer.WriteString("fit", zs.Fit);
                 writer.WriteEndObject();
             }
             writer.WriteEndObject();
             writer.WriteEndObject();
         }
     }
+    /// <summary>
+    /// A board with a whole-image picture takes that picture's shape (width over height, from the size the manifest states), so
+    /// the spaces, which are percentages of the picture, line up. Null when there is no picture or its size is unknown.
+    /// </summary>
+    private static double? PictureAspect(GameModel model, BoardDef b)
+    {
+        var name = model.Style.Boards.FirstOrDefault(x => x.Board == b.Id).Style?.Image;
+        return name is not null && !name.Contains('#') && model.AssetByName.TryGetValue(name, out var a) && a.Width > 0 && a.Height > 0
+            ? (double)a.Width / a.Height : null;
+    }
+
     private static List<string> ActiveFor(GameModel model, GameState state, Budget budget)
     {
         try

@@ -32,6 +32,11 @@ internal static partial class Normalizer
                     w.WriteStartObject();
                     w.WriteString("name", a.Name);
                     w.WriteString("id", a.Id);
+                    if (a.Width > 0)
+                    {
+                        w.WriteNumber("width", a.Width);
+                        w.WriteNumber("height", a.Height);
+                    }
                     if (a.Sheet is { } sheet) WriteSheet(w, sheet);
                     w.WriteEndObject();
                 }

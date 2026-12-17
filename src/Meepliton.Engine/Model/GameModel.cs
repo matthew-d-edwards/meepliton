@@ -48,7 +48,8 @@ internal sealed record ComponentDef(
     string? Item = null, PieceKind? Kind = null, int Index = 0);
 
 /// <summary>A named uploaded image (the id is the platform's asset id); a sheet holds many pictures in a grid (section 19.1).</summary>
-internal sealed record AssetDef(string Name, string Id, SheetDef? Sheet = null);
+/// <param name="Width">The image's width in pixels when the manifest states it (the designer copies it from the upload), else 0.</param>
+internal sealed record AssetDef(string Name, string Id, SheetDef? Sheet = null, int Width = 0, int Height = 0);
 
 /// <param name="Fit">"contain" or "cover".</param>
 /// <param name="ShowSpaces">"always", "hover" or "never".</param>

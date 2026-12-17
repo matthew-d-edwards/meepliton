@@ -187,8 +187,7 @@ public class ArtTests
         def["style"]!["boards"] = new JsonObject();
         var view = Project(def);
         var board = view.GetProperty("style").GetProperty("boards").GetProperty("g");
-        Assert.Equal(("contain", "always", true, true), (board.GetProperty("fit").GetString(), board.GetProperty("showSpaces").GetString(),
-            board.GetProperty("showLinks").GetBoolean(), board.GetProperty("showLabels").GetBoolean()));
+        foreach (var field in new[] { "fit", "showSpaces", "showLinks", "showLabels" }) Assert.False(board.TryGetProperty(field, out _), field);
         var space = view.GetProperty("boards")[0].GetProperty("spaces")[0].GetProperty("image");
         Assert.Equal(1, space.GetProperty("cell").GetProperty("col").GetInt32());
     }
@@ -270,5 +269,37 @@ public class ArtTests
         var cards = Zone(view.RootElement, "box").GetProperty("cards");
         Assert.Equal(5, cards.GetArrayLength());
         Assert.Equal("a-extra", cards[0].GetProperty("image").GetProperty("id").GetString());
+    }
+
+    [Fact]
+    public void A_board_with_a_picture_takes_its_shape_and_a_padded_sheet_carries_its_pixel_size()
+    {
+        var def = WithSections(Art);
+        def["assets"]![2]!["width"] = 1680;   // map
+        def["assets"]![2]!["height"] = 1200;
+        def["assets"]![0]!["width"] = 900;    // deck, which has a gap and margin
+        def["assets"]![0]!["height"] = 500;
+        var view = Project(def);
+        Assert.Equal(1.4, view.GetProperty("boards")[0].GetProperty("aspect").GetDouble(), 3);
+        var cell = Zone(view, "box").GetProperty("cards")[0].GetProperty("image").GetProperty("cell");
+        Assert.Equal((900, 500), (cell.GetProperty("width").GetInt32(), cell.GetProperty("height").GetInt32()));
+        // no gap or margin: no pixel size is sent
+        var plainCell = view.GetProperty("style").GetProperty("icons").GetProperty("coin").GetProperty("cell");
+        Assert.False(plainCell.TryGetProperty("width", out _));
+        // unknown size: the board keeps its own aspect
+        Assert.NotEqual(1.4, Project(WithSections(Art)).GetProperty("boards")[0].GetProperty("aspect").GetDouble());
+        Assert.Contains("give both or neither", Error(d => d["assets"]![2]!["width"] = 10));
+        var again = Validate(Validate(def).Normalized!.RootElement.GetRawText()).Normalized!.RootElement.GetRawText();
+        Assert.Contains("\"width\":1680,\"height\":1200", again);
+    }
+
+    [Fact]
+    public void A_zones_back_is_sent_only_when_all_its_pieces_agree()
+    {
+        var def = WithSections(Art);
+        def["view"]!["card"]!["back"] = "card.index == 0 ? \"back\" : \"deck#1\"";
+        def["zones"]![2]!["visibility"] = "hidden";
+        var pile = Zone(Project(def), "pile");   // four pieces with indexes 0..3: they disagree
+        Assert.False(pile.TryGetProperty("back", out _));
     }
 }

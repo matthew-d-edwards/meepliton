@@ -27,8 +27,16 @@ public class DefinitionSeeder(PlatformDbContext db, ILogger<DefinitionSeeder> lo
         var node = System.Text.Json.Nodes.JsonNode.Parse(json)!;
         if (node["assets"] is System.Text.Json.Nodes.JsonArray manifest)
             foreach (var entry in manifest.OfType<System.Text.Json.Nodes.JsonObject>())
-                if (entry["name"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var name) && art.Any(a => a.Name == name))
+                if (entry["name"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var name) && art.FirstOrDefault(a => a.Name == name) is { } picture)
+                {
                     entry["id"] = ArtIdFor(definitionId, name);
+                    // The manifest states the picture's size, so a board picture's shape and a sheet's pixels are known before it loads.
+                    if (ImageHeader.Read(picture.Data) is var (width, height))
+                    {
+                        entry["width"] = width;
+                        entry["height"] = height;
+                    }
+                }
         return node.ToJsonString();
     }
 

@@ -26,7 +26,7 @@ internal sealed partial class DefinitionLoader
         var names = new HashSet<string>();
         foreach (var (el, path) in Items(root, "assets"))
         {
-            WarnUnknown(el, path, "name", "id", "sheet");
+            WarnUnknown(el, path, "name", "id", "sheet", "width", "height");
             var name = ReqString(el, "name", path);
             var id = ReqString(el, "id", path);
             if (name is not null && !AssetNamePattern().IsMatch(name))
@@ -40,7 +40,14 @@ internal sealed partial class DefinitionLoader
                 name = null;
             }
             var sheet = LoadSheet(el, path);
-            if (name is not null && id is not null) assets.Add(new AssetDef(name, id, sheet));
+            var width = Int(el, "width", path, 0) ?? 0;
+            var height = Int(el, "height", path, 0) ?? 0;
+            if (width < 0 || height < 0 || (width == 0) != (height == 0))
+            {
+                _bag.Error(Join(path, "width"), "'width' and 'height' are the image's size in pixels; give both or neither.");
+                width = height = 0;
+            }
+            if (name is not null && id is not null) assets.Add(new AssetDef(name, id, sheet, width, height));
         }
         return assets;
     }

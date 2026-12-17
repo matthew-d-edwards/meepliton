@@ -24,7 +24,8 @@ internal sealed record SheetDef(int Cols, int Rows, int Gap = 0, int Margin = 0,
 }
 
 /// <summary>Where one picture sits in its sheet.</summary>
-internal sealed record CellRef(int Col, int Row, int Cols, int Rows, int Gap, int Margin);
+/// <param name="Width">The whole sheet image's width in pixels; sent only with a gap or margin, and only when the manifest knows it.</param>
+internal sealed record CellRef(int Col, int Row, int Cols, int Rows, int Gap, int Margin, int Width = 0, int Height = 0);
 
 /// <summary>An image as the client receives it: the asset id, and the cell of the sheet when it is one picture of many.</summary>
 internal sealed record ImageRef(string Id, CellRef? Cell = null)
@@ -42,6 +43,11 @@ internal sealed record ImageRef(string Id, CellRef? Cell = null)
             w.WriteNumber("rows", c.Rows);
             w.WriteNumber("gap", c.Gap);
             w.WriteNumber("margin", c.Margin);
+            if ((c.Gap != 0 || c.Margin != 0) && c.Width > 0)
+            {
+                w.WriteNumber("width", c.Width);
+                w.WriteNumber("height", c.Height);
+            }
             w.WriteEndObject();
         }
         w.WriteEndObject();
@@ -76,7 +82,7 @@ internal static class Images
         if (!assets.TryGetValue(name, out var asset)) return null;
         if (cell is null) return new ImageRef(asset.Id);
         if (asset.Sheet is not { } sheet || sheet.CellOf(cell) is not { } n) return null;
-        return new ImageRef(asset.Id, new CellRef(n % sheet.Cols, n / sheet.Cols, sheet.Cols, sheet.Rows, sheet.Gap, sheet.Margin));
+        return new ImageRef(asset.Id, new CellRef(n % sheet.Cols, n / sheet.Cols, sheet.Cols, sheet.Rows, sheet.Gap, sheet.Margin, asset.Width, asset.Height));
     }
 
     private static (string Name, string? Cell) Split(string text)
