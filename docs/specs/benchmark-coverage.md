@@ -79,18 +79,26 @@ with dev accounts. **Builder**: re-created or edited in the game builder. Blank 
 | Unique staff powers on cards | abilities and modifiers (15.2) | | | |
 | Add-on modules and extra cards | variants and expansions (16) | | | |
 
-## 6. Role selection and buildings → not yet written (needs 15.2)
+## 6. Role selection and buildings → `honeycomb-hollow`
 
-| Mechanic | Needs |
-|---|---|
-| Pick a role; everyone performs it; the picker gets a privilege | phases + `enter`/`leave`, `me == chooser` |
-| Unpicked roles gain a bonus each round | values on pieces |
-| Rotating start player | assignable `order` |
-| Buildings with unique powers that modify other rules | abilities, piece rules, modifiers (15.2) |
-| Workers placed on buildings and fields to activate them | pieces on pieces |
-| Production and constrained shipping (one good per ship, ships fill) | check rules, places with capacity |
-| Limited supplies that trigger the end | standing rules |
-| More buildings as an add-on | expansion (16.3) |
+| Mechanic | How it is expressed | Sim | Site | Builder |
+|---|---|---|---|---|
+| Pick a role; everyone performs it in order from the picker; the picker gets a privilege | job pieces (`items`), one phase per job, a `queue` list, `me == chooser` | ✔ | | |
+| Unpicked roles gain a bonus each round | `state` values on the job pieces | ✔ | | |
+| Rotating start player | assignable `order` | ✔ | | |
+| Buildings bought from a shared supply, each with a unique power | `items` with `abilities`, piece `rules` and `modifiers`; owned buildings sit in a `live` player zone | ✔ | | |
+| A building changes a number another rule uses (cost, yield, storage, sale price, points) | `modified("name", base, subject)` with `holderPlayer(self) == subject` | ✔ | | |
+| A building reacts to events (a rival delivers; a round starts) | piece rules `on: "acted"` and `on: "changed"` | ✔ | | |
+| A building forbids something to rivals | piece rule `on: "check"` | ✔ | | |
+| A building does something once when bought | `run(building, "onBuild")` | ✔ | | |
+| Final scoring with building bonuses | `ask(building, "bonus")` in a derived variable and `result.score` | ✔ | | |
+| Production onto a personal board with limited spaces, from limited stock | jar pieces moved to a player zone, capped by a function (itself modified) | ✔ | | |
+| Sell any number of goods for money, limited demand per round | `number` input (15.1) | ✔ | | |
+| Constrained shipping (one kind per crate, no kind in two crates, crates fill) | `pickMany` input (15.1), `require`s, board spaces with capacity | ✔ | | |
+| Several limited supplies, any of which triggers the end, then the round is finished | standing rule + flag | ✔ | | |
+| Workers placed on buildings and fields to activate them | pieces on pieces — not in this game | | | |
+| Forced shipping and spoilage of what cannot be stored | not in this game (delivering is optional; over-production is simply not made) | | | |
+| More buildings as an add-on | expansion (16.3) | | | |
 
 ## What this checklist is for
 
