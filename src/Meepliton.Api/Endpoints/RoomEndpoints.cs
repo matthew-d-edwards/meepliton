@@ -148,13 +148,12 @@ public static class RoomEndpoints
         {
             var userId = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value!;
 
-            // A custom room may only name a definition the caller may play: the name unlocks that game's art
-            // for everyone seated in the room, so it must not be claimable for a game the caller cannot see.
-            if (req.GameId == "custom" && RoomService.ReadDefinitionId(req.Options) is { } definitionId)
-            {
-                var permissions = await access.LoadAsync(definitionId, DesignerCaller.From(ctx.User), ct);
-                if (permissions is null || !permissions.CanPlay) return Results.NotFound(new { message = "Game not found." });
-            }
+            // Custom rooms are created only by the play endpoint, which validates and size-checks the definition it stores.
+            // Accepting client-written options here would skip all of that.
+            if (req.GameId == "custom")
+                return Results.BadRequest(new { message = "Custom games are started from the game's own page." });
+            if (req.Options is not null && req.Options.RootElement.GetRawText().Length > MaxRoomOptionsChars)
+                return Results.BadRequest(new { message = "The game options are too large." });
             var room   = await rooms.CreateRoomAsync(userId, req.GameId, req.Options, ct);
             return Results.Created($"/api/rooms/{room.Id}", new { roomId = room.Id, joinCode = room.JoinCode });
         });
@@ -407,6 +406,8 @@ public static class RoomEndpoints
         string Id, string GameId, string HostId, string JoinCode, RoomStatus Status, int StateVersion,
         System.Text.Json.JsonDocument? GameState, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
         DateTimeOffset? ExpiresAt, string GameName, int MinPlayers, int MaxPlayers);
+    private const int MaxRoomOptionsChars = 16 * 1024;
+
     record CreateRoomRequest(string GameId, System.Text.Json.JsonDocument? Options = null);
     record JoinRoomRequest(string Code);
     record TransferHostRequest(string TargetUserId);

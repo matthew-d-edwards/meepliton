@@ -113,12 +113,14 @@ public class RoomPlatformTests(PlatformApiFactory factory) : IClassFixture<Platf
     public async Task GetRoom_CustomRoom_ReadsMetaFromDefinitionOptions()
     {
         var (c, _) = await SignInAsync("custom@test.com");
-        var res = await c.PostAsJsonAsync("/api/rooms", new
+        (await c.PostAsJsonAsync("/api/rooms", new { gameId = "custom", options = new { } })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        string roomId;
+        using (var scope = factory.Services.CreateScope())
         {
-            gameId = "custom",
-            options = new { definition = new { meta = new { name = "My Game", minPlayers = 2, maxPlayers = 5 } } },
-        });
-        var roomId = (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("roomId").GetString();
+            var host = (await scope.ServiceProvider.GetRequiredService<PlatformDbContext>().Users.FirstAsync(u => u.Email == "custom@test.com")).Id;
+            var options = JsonDocument.Parse("""{"definition":{"meta":{"name":"My Game","minPlayers":2,"maxPlayers":5}}}""");
+            roomId = (await scope.ServiceProvider.GetRequiredService<RoomService>().CreateRoomAsync(host, "custom", options, CancellationToken.None)).Id;
+        }
 
         var body = await (await c.GetAsync($"/api/rooms/{roomId}")).Content.ReadFromJsonAsync<JsonElement>();
         body.GetProperty("gameName").GetString().Should().Be("My Game");

@@ -121,12 +121,20 @@ public class DesignerAccessTests(AuthApiFactory factory) : IClassFixture<AuthApi
 
         var claim = await stranger.Client.PostAsJsonAsync("/api/rooms",
             new { gameId = "custom", options = new { definitionId = id, definition = new { meta = new { name = "x" } } } });
-        claim.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        claim.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await stranger.Client.GetAsync($"/api/assets/{art}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         var mine = await owner.Client.PostAsJsonAsync("/api/rooms",
             new { gameId = "custom", options = new { definitionId = id, definition = new { meta = new { name = "x" } } } });
-        mine.StatusCode.Should().Be(HttpStatusCode.Created);
+        mine.StatusCode.Should().Be(HttpStatusCode.BadRequest); // only the play endpoint creates custom rooms
+    }
+
+    [Fact]
+    public async Task CreatingARoom_RefusesOversizedOptions_ForAnyGame()
+    {
+        var u = await UserAsync("big");
+        var res = await u.Client.PostAsJsonAsync("/api/rooms", new { gameId = "platform-test", options = new { blob = new string('x', 40_000) } });
+        res.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     // ---------------------------------------------------------------- quotas
