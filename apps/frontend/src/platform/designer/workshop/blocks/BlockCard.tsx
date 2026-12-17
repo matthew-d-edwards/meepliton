@@ -2,6 +2,7 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import type { BuilderBlock, Json } from '../../../../engine/types'
 import type { Question } from '../recipes'
+import '../problems.css'
 import type { BlockKind, BlockStatus, Settings } from './types'
 
 interface Props {
@@ -39,6 +40,23 @@ function NumberField({ q, value, disabled, onCommit }: { q: Extract<Question, { 
 }
 
 const STATUS_WORD: Record<Exclude<BlockStatus, 'ok'>, string> = { edited: 'Edited by hand', broken: 'Broken', unknown: 'Unknown block' }
+/** Said under the title, so the reason is on the screen and not only in a tooltip. */
+const STATUS_WHY: Record<Exclude<BlockStatus, 'ok'>, string> = {
+  edited: 'A rule it made was changed. Keep your changes, or reset to its settings.',
+  broken: 'Something it made is gone.',
+  unknown: 'Made by a newer Workshop.',
+}
+
+/** The small line under a tile: why it is off (with the link that fixes it) or what already does its job (Hand-made). */
+export function TileNote({ id, lead, text, action }: { id: string; lead: string; text?: string; action?: { label: string; run: () => void } }) {
+  return (
+    <p id={id} className="dz-pb-why">
+      <span className="dz-pb-lead">{lead}</span>
+      {text && <span className="dz-pb-text"> {'\u00B7'} {text}</span>}
+      {action && <> <button type="button" className="dz-pb-link" onClick={action.run}>{action.label}</button></>}
+    </p>
+  )
+}
 
 export function BlockCard({ block, kind, status, questions, readOnly, onChange, onRemove, onDetach, onReset, extra }: Props) {
   const stop = readOnly || status !== 'ok'
@@ -53,6 +71,7 @@ export function BlockCard({ block, kind, status, questions, readOnly, onChange, 
           <button type="button" className="dz-icon-btn dz-tap dz-bk-x" aria-label={`Remove ${kind.title}`} title="Remove" onClick={onRemove}><span aria-hidden="true">{'\u00D7'}</span></button>
         )}
       </div>
+      {status !== 'ok' && <p className="dz-pb-why dz-pb-status">{STATUS_WHY[status]}</p>}
       <div className="dz-bk-set">
         {questions.map(q => {
           if (q.kind === 'number') return <NumberField key={q.id} q={q} value={Number(block.set[q.id] ?? q.default)} disabled={stop} onCommit={n => set(q.id, n)} />

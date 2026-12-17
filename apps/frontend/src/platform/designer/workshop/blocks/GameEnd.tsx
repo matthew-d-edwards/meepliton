@@ -2,9 +2,13 @@
 import { useMemo } from 'react'
 import { InfoButton } from '../../ui'
 import { useWorkshop } from '../ctx'
-import { BlockCard } from './BlockCard'
+import type { CmdResult } from '../commands'
+import '../problems.css'
+import { BlockCard, TileNote } from './BlockCard'
 import { addBlock, blocksOf, changeSettings, detachBlock, removeBlock, resetBlock, setWinner, statusOf, type ModelResult } from './blockModel'
+import { handMadeTiles } from './handMade'
 import { kindOf, kindsIn } from './registry'
+import { applyNeed, needOf, type NeedKind } from './tileFix'
 import './blocks.css'
 
 const HELP = 'Pick how the game ends and who wins. Each choice writes ordinary rules, and changing a choice writes them again. '
@@ -17,6 +21,19 @@ export function GameEndBlocks() {
   const ends = blocks.filter(b => kindOf(b.kind)?.group === 'end')
   const winner = blocks.find(b => kindOf(b.kind)?.group === 'winner')
   const startable = useMemo(() => Object.fromEntries([...kindsIn('end'), ...kindsIn('winner')].map(k => [k.kind, k.start(def)])), [def])
+  // What the game already does by hand: such a tile is lit and opens that rule, and is not offered again as a way to add one.
+  const made = useMemo(() => handMadeTiles(def), [def])
+  const madeFor = (kind: string) => (blocks.some(b => b.kind === kind) ? undefined : made.find(h => h.tile === kind))
+  const madeWinner = !winner && ['win.most', 'win.points'].some(k => madeFor(k))
+  const openMade = (kind: string): void => { const h = madeFor(kind); if (h) ws.select(h.thing) }
+  // These fixes make something to fill in, so they go to it; the rest stay here and the tile simply lights up.
+  const GO_THERE: NeedKind[] = ['column', 'toggle']
+  const fix = (kind: NeedKind, label: string): void => {
+    ws.commit(label, d => {
+      const r = applyNeed(d, kind)
+      return r && !GO_THERE.includes(kind) ? ({ def: r.def, message: r.message } satisfies CmdResult) : r
+    })
+  }
 
   const run = (label: string, fn: (d: typeof def) => ModelResult): void => {
     ws.commit(label, d => { const r = fn(d); return 'error' in r ? null : { def: r.def, message: r.message } })
@@ -43,11 +60,18 @@ export function GameEndBlocks() {
             {kindsIn('end').map(k => {
               const s = startable[k.kind]
               const reason = 'reason' in s ? s.reason : null
+              const h = madeFor(k.kind)
+              const need = reason !== null && !h ? needOf(reason) : null
+              const noteId = `dz-pb-note-${k.kind}`
               return (
-                <button key={k.kind} type="button" className="dz-bk-tile" disabled={reason !== null} title={reason ?? k.tip}
-                  onClick={() => run(`Add ${k.title}`, d => addBlock(d, k.kind))}>
-                  <span aria-hidden="true" className="dz-bk-icon">{k.icon}</span>{k.title}
-                </button>
+                <div key={k.kind} className="dz-pb-slot">
+                  <button type="button" className={`dz-bk-tile${h ? ' dz-pb-lit' : ''}`} disabled={reason !== null && !h} aria-describedby={h || need ? noteId : undefined} title={h ? h.note : reason ?? k.tip}
+                    aria-pressed={h ? true : undefined} onClick={() => { if (h) openMade(k.kind); else run(`Add ${k.title}`, d => addBlock(d, k.kind)) }}>
+                    <span aria-hidden="true" className="dz-bk-icon">{k.icon}</span>{k.title}
+                  </button>
+                  {h && <TileNote id={noteId} lead="Hand-made" text={h.note} action={{ label: 'Open the rule', run: () => openMade(k.kind) }} />}
+                  {need && <TileNote id={noteId} lead={need.text} action={need.fix ? { label: need.fix.label, run: () => fix(need.fix!.kind, need.fix!.label) } : undefined} />}
+                </div>
               )
             })}
           </div>
@@ -61,17 +85,26 @@ export function GameEndBlocks() {
               const s = startable[k.kind]
               const reason = 'reason' in s ? s.reason : null
               const on = winner?.kind === k.kind
+              const h = winner ? undefined : madeFor(k.kind)
+              const need = reason !== null && !on && !h ? needOf(reason) : null
+              const noteId = `dz-pb-note-${k.kind}`
               return (
-                <button key={k.kind} type="button" className="dz-bk-tile" aria-pressed={on} disabled={reason !== null && !on} title={reason ?? k.tip}
-                  onClick={() => { if (!on) run(`Winner: ${k.title}`, d => setWinner(d, k.kind)) }}>
-                  <span aria-hidden="true" className="dz-bk-icon">{k.icon}</span>{k.title}
-                </button>
+                <div key={k.kind} className="dz-pb-slot">
+                  <button type="button" className={`dz-bk-tile${h ? ' dz-pb-lit' : ''}`} aria-pressed={on || !!h} disabled={reason !== null && !on && !h} aria-describedby={h || need ? noteId : undefined} title={h ? h.note : reason ?? k.tip}
+                    onClick={() => { if (h) openMade(k.kind); else if (!on) run(`Winner: ${k.title}`, d => setWinner(d, k.kind)) }}>
+                    <span aria-hidden="true" className="dz-bk-icon">{k.icon}</span>{k.title}
+                  </button>
+                  {h && <TileNote id={noteId} lead="Hand-made" text={h.note} action={{ label: h.thing.kind === 'rule' ? 'Open the rule' : 'Open it', run: () => openMade(k.kind) }} />}
+                  {need && <TileNote id={noteId} lead={need.text} action={need.fix ? { label: need.fix.label, run: () => fix(need.fix!.kind, need.fix!.label) } : undefined} />}
+                </div>
               )
             })}
-            <button type="button" className="dz-bk-tile" aria-pressed={!winner} title="Whoever meets the ending wins; no winner when nobody does"
-              onClick={() => { if (winner) run('Winner: whoever ends it', d => setWinner(d, null)) }}>
-              <span aria-hidden="true" className="dz-bk-icon">{'\u2460'}</span>Whoever ends it
-            </button>
+            <div className="dz-pb-slot">
+              <button type="button" className="dz-bk-tile" aria-pressed={!winner && !madeWinner} title="Whoever meets the ending wins; no winner when nobody does"
+                onClick={() => { if (winner) run('Winner: whoever ends it', d => setWinner(d, null)) }}>
+                <span aria-hidden="true" className="dz-bk-icon">{'\u2460'}</span>Whoever ends it
+              </button>
+            </div>
           </div>
         )}
         {winner && <ul className="dz-bk-list" aria-label="Who wins">{card(winner)}</ul>}

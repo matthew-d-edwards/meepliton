@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GameDefinition, SimulationReport } from '../../../engine/types'
 import { Variant, fetchPreview, variantBody } from './previewApi'
+import { plainRuntime } from './problemWords'
 import { fetchSimulate } from './simulateApi'
 import type { PlayedMove } from './useTry'
 
@@ -23,7 +24,7 @@ export interface CheckEntry {
 }
 
 /** The plain-words entries for the Problems area. An empty list means every test game finished or ended normally. */
-export function checkEntries(check: StuckCheck): CheckEntry[] {
+export function checkEntries(check: StuckCheck, def?: GameDefinition | null): CheckEntry[] {
   const out: CheckEntry[] = []
   const several = new Set(check.runs.map(r => r.players)).size > 1
   for (const { players, report } of check.runs) {
@@ -38,7 +39,7 @@ export function checkEntries(check: StuckCheck): CheckEntry[] {
     for (const m of messages) {
       if (/^dead end/i.test(m) || /did not finish within/i.test(m) || seen.has(m)) continue
       seen.add(m)
-      out.push({ id: `rule-${players}-${out.length}`, kind: 'rule', players, text: `A rule failed${who}: ${m}` })
+      out.push({ id: `rule-${players}-${out.length}`, kind: 'rule', players, text: `A rule failed${who}: ${plainRuntime(def ?? null, m)}` })
     }
   }
   return out
