@@ -1086,3 +1086,34 @@ timed rounds remain a later milestone (13.6).
 |---|---|
 | `magpie` | Race with no turns, many-symbol faces, tap-a-part choices, sets |
 | `lemonade-row` | Private structure of pieces on pieces, joint reveal, structure-driven permissions, training (swap a piece for another from a limited supply), first-to-achieve bonuses, `create`/`destroy` for demand markers |
+
+## 15. Settled details (decided while implementing sections 8, 11-13)
+
+These close points the sections above left open. Each is covered by a test.
+
+**Boards and styling**
+
+- Contrast warnings (8.3) are only given when both colours of a pair are set; an unset colour has no default to judge.
+- Generated space labels: "row R, column C" for grid and hex, "space N" for a track. Hand-written spaces default to `x` 50, `y` 50, `w` 6, `h` 6. A link's `label` is optional; `view.link.label` overrides it.
+- Space ids match `^[A-Za-z0-9_][A-Za-z0-9_,.\-]*$`. A board cannot be named like a built-in function (`map` is one).
+- The track generator also accepts `perRow` (layout only, additive). The layout is a snake that starts at the bottom left.
+- `ray` stops before revisiting a space. `linked` has no duplicates. `space(board, row, col)` is accepted as a second form.
+- Limits are 400 spaces and 800 links per board. A 15 by 15 orthogonal grid has 840 links, so it does not fit; raise `EngineLimits.MaxLinksPerBoard` if such a board is wanted.
+- `SpaceView` and `LinkView` carry a `count` of the pieces on them.
+
+**Pieces and projection**
+
+- `reveal` clears a piece's hidden flag and `hide` clears its reveal flag. A hidden or revealed piece makes `cards.length` differ from `count`.
+- Piece `props` in the projection include the current `state` values.
+- Plain zones answer `.id`, `.label` and `.kind` (`"zone"`) like spaces do.
+
+**Evaluation**
+
+- `enter` does not run the covered phase's `onExit`. `leave` runs the leaving phase's `onExit`, then the `onResume` of the phase beneath. A `goto` set during `onExit` applies after the transition in progress.
+- Any phase change clears pending submissions.
+- Phase depth 8 counts the current phase.
+- Submitters missing from `resolveOrder` resolve afterwards in seat order. A skipped submission logs `<Name>'s '<label>' was skipped: <reason>`.
+- Once `endGame` has run, queued events are dropped and nothing else is evaluated. `result.score` is evaluated when the game finishes.
+- `next` and `prev` follow `order`; a player who has left `order` (eliminated) is placed by seat. `teammates` and `opponents` follow `teams`.
+- A procedure used where a value is expected is an error that says so; procedures cannot recurse.
+- State JSON gained `stack`, `order`, `teams`, `pieces` and `submissions`, and `result.scores`.

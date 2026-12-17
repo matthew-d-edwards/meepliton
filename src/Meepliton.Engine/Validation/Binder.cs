@@ -503,7 +503,9 @@ internal sealed class Binder
 
         _bag.Error(ctx.Slot, c, Commands.ByName.ContainsKey(c.Fn)
             ? $"'{c.Fn}' is a command; use it as a statement ending in ';', not inside an expression."
-            : $"Unknown function '{c.Fn}'.");
+            : _model.ProcedureById.ContainsKey(c.Fn)
+                ? $"'{c.Fn}' is a procedure; it does not return a value, so call it as a statement ending in ';'."
+                : $"Unknown function '{c.Fn}'.");
         foreach (var a in c.Args.Where(a => a is not LambdaExpr)) CheckExpr(a, ctx);
     }
 
