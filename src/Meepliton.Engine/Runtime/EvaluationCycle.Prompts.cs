@@ -296,7 +296,10 @@ internal sealed partial class EvaluationCycle
         return null;
     }
 
-    /// <summary>A question's time ran out: it is closed, and its <c>onTimeout</c> (an answer to take for the player, or a script) runs.</summary>
+    /// <summary>
+    /// A question's time ran out: it is closed, and its <c>onTimeout</c> (an answer to take for the player, or a script) runs, followed
+    /// by what that script asked for with <c>resume()</c>, <c>cancel()</c> or <c>endTurnNow()</c>.
+    /// </summary>
     private void FirePromptTimeout(string instanceId)
     {
         var open = state.Prompts.First(p => p.Id == instanceId);
@@ -309,6 +312,19 @@ internal sealed partial class EvaluationCycle
         var scope = PromptHost.ArgScope(def, open.Args);
         var script = def.OnTimeoutChoice is { } id ? def.Choices.First(c => c.Id == id).Do : def.OnTimeout;
         if (def.OnTimeoutChoice is { } choice) scope.Declare("answer", choice);
-        if (script is not null) Evaluator(open.Player, allowRandom: true).Execute(script.Statements, new Scope(scope));
+        // The answer is taken for the player, so what it asks for is done as if they had given it: resume() lets the held action
+        // go ahead (when it is no longer allowed it is dropped, as it would be at "Yes"), cancel() drops it, endTurnNow() hands the
+        // turn on. Nothing is left behind for the next question that runs out in the same clock check.
+        state.PromptRequest = null;
+        try
+        {
+            if (script is not null) Evaluator(open.Player, allowRandom: true).Execute(script.Statements, new Scope(scope));
+            if (ApplyRequest(open.Player, open) is { } refused)
+                trace?.Add("do", "skipped", $"{NameOf(open.Player)}'s held action was dropped when the time ran out: {refused}");
+        }
+        finally
+        {
+            state.PromptRequest = null;
+        }
     }
 }

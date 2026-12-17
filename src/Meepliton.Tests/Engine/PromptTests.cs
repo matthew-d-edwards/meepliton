@@ -444,6 +444,111 @@ public class HeldEmptyPromptTests
     }
 }
 
+/// <summary>A question that runs out of time takes its answer for the player, with everything that answer asks for.</summary>
+public class PromptTimeoutRequestTests
+{
+    private static readonly DateTimeOffset T0 = new(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    private static CompiledGame Slow(string onTimeout, string phase = "\"id\": \"main\", \"active\": \"players\"") => Game($$"""
+        "vars": [ { "id": "n", "initial": 0 }, { "id": "acted", "initial": 0 } ],
+        "phases": [ { {{phase}}, "actions": ["go", "plain"] } ],
+        "actions": [ { "id": "go", "label": "Go", "effect": "hold(\"sure\"); n += 1;" }, { "id": "plain", "effect": "n += 100;" } ],
+        "prompts": [ { "id": "sure", "text": "\"Sure?\"", "blocks": false, "timeLimit": "20", "onTimeout": "{{onTimeout}}",
+                       "choices": [ { "id": "yes", "label": "Yes", "do": "resume();" }, { "id": "no", "label": "No", "do": "cancel();" } ] } ],
+        "rules": [ { "id": "count", "on": "acted", "do": "acted += 1;" } ]
+        """, 2, 2);
+
+    private static ApplyResult At(CompiledGame game, ref JsonDocument state, string player, string type, double seconds)
+    {
+        var result = GameEngine.Apply(game, state.RootElement, player, Action(type), T0.AddSeconds(seconds));
+        if (result.NewState is not null) state = result.NewState;
+        return result;
+    }
+
+    [Fact]
+    public void Running_out_of_time_on_yes_lets_the_held_action_go_ahead()
+    {
+        var game = Slow("yes");
+        var state = GameEngine.CreateInitialState(game, Players(2), 1, T0);
+        Assert.True(At(game, ref state, "p1", "go", 0).Accepted);
+        var tick = At(game, ref state, "p2", "$tick", 21);
+        Assert.True(tick.Accepted, tick.Rejection);
+        Assert.Equal(1, GlobalVar(state, "n").GetInt32());
+        Assert.Equal(1, GlobalVar(state, "acted").GetInt32()); // rules react to it like to any move
+        Assert.Empty(PromptTests.View(game, state, "p1").GetProperty("prompts").EnumerateArray());
+    }
+
+    [Fact]
+    public void Running_out_of_time_on_no_drops_the_held_action_and_leaves_nothing_behind()
+    {
+        var game = Slow("no");
+        var state = GameEngine.CreateInitialState(game, Players(2), 1, T0);
+        Assert.True(At(game, ref state, "p1", "go", 0).Accepted);
+        Assert.True(At(game, ref state, "p2", "$tick", 21).Accepted);
+        Assert.Equal(0, GlobalVar(state, "n").GetInt32());
+        // The next question is answered normally: no request was left over from the timeout.
+        Assert.True(At(game, ref state, "p1", "go", 22).Accepted);
+        var yes = GameEngine.Apply(game, state.RootElement, "p1", Action("$answer", new { prompt = PromptTests.OpenPromptId(game, state, "p1"), choice = "yes" }), T0.AddSeconds(23));
+        Assert.True(yes.Accepted, yes.Rejection);
+        Assert.Equal(1, GlobalVar(yes.NewState!, "n").GetInt32());
+    }
+
+    [Fact]
+    public void Two_held_actions_that_run_out_of_time_in_the_same_clock_check_both_go_ahead()
+    {
+        var game = Slow("yes");
+        var state = GameEngine.CreateInitialState(game, Players(2), 1, T0);
+        Assert.True(At(game, ref state, "p1", "go", 0).Accepted);
+        Assert.True(At(game, ref state, "p2", "go", 1).Accepted);
+        var tick = At(game, ref state, "p1", "$tick", 30);
+        Assert.True(tick.Accepted, tick.Rejection); // was: "an answer can only do one of resume(), cancel() and endTurnNow()"
+        Assert.Equal(2, GlobalVar(state, "n").GetInt32());
+        Assert.Empty(PromptTests.View(game, state, "p1").GetProperty("prompts").EnumerateArray());
+        Assert.Empty(PromptTests.View(game, state, "p2").GetProperty("prompts").EnumerateArray());
+    }
+
+    [Fact]
+    public void A_held_action_that_is_no_longer_allowed_when_time_runs_out_is_dropped_and_the_clock_check_still_counts()
+    {
+        var d = Definition("""
+            "vars": [ { "id": "n", "initial": 0 }, { "id": "locked", "initial": false } ],
+            "phases": [ { "id": "main", "active": "players", "actions": ["go", "lock"] } ],
+            "actions": [ { "id": "go", "label": "Go", "require": [ { "when": "not locked", "message": "Locked." } ], "effect": "hold(\"sure\"); n += 1;" },
+                         { "id": "lock", "effect": "locked = true;" } ],
+            "prompts": [ { "id": "sure", "text": "\"Sure?\"", "blocks": false, "timeLimit": "20", "onTimeout": "yes",
+                           "choices": [ { "id": "yes", "label": "Yes", "do": "resume();" } ] } ]
+            """);
+        d["meta"]!["minPlayers"] = 2;
+        var game = Compile(d);
+        var state = GameEngine.CreateInitialState(game, Players(2), 1, T0);
+        Assert.True(At(game, ref state, "p1", "go", 0).Accepted);
+        Assert.True(At(game, ref state, "p2", "lock", 1).Accepted);
+        var tick = At(game, ref state, "p2", "$tick", 21);
+        Assert.True(tick.Accepted, tick.Rejection);
+        Assert.Equal(0, GlobalVar(state, "n").GetInt32());
+        Assert.Empty(PromptTests.View(game, state, "p1").GetProperty("prompts").EnumerateArray());
+    }
+
+    [Fact]
+    public void An_end_of_turn_question_that_runs_out_of_time_hands_the_turn_on()
+    {
+        var game = Game("""
+            "vars": [ { "id": "n", "initial": 0 } ],
+            "phases": [ { "id": "play", "endTurn": { "mode": "manual", "prompt": "done" }, "actions": ["lay"] } ],
+            "actions": [ { "id": "lay", "effect": "n += 1; current = next(me);" } ],
+            "prompts": [ { "id": "done", "text": "\"Done?\"", "timeLimit": "20", "onTimeout": "yes",
+                           "choices": [ { "id": "yes", "label": "Pass the dice", "do": "endTurnNow();" } ] } ]
+            """, 2, 2);
+        var state = GameEngine.CreateInitialState(game, Players(2), 1, T0);
+        Assert.True(At(game, ref state, "p1", "lay", 0).Accepted);
+        Assert.Equal("p1", Current(state));
+        var tick = At(game, ref state, "p2", "$tick", 21);
+        Assert.True(tick.Accepted, tick.Rejection);
+        Assert.Equal("p2", Current(state));
+        Assert.True(At(game, ref state, "p2", "lay", 22).Accepted);
+    }
+}
+
 /// <summary>Confirming only the moves that end a turn or the game (meta.confirm "last"), and what a confirmation says.</summary>
 public class ConfirmLastTests
 {
