@@ -404,4 +404,84 @@ public class UndoTests
         Assert.False(CanUndo(game, state));
         Assert.DoesNotContain("$undo", PromptTests.LegalTypes(game, state, "p1"));
     }
+
+    // ---- clocks a move started (20.2: taking back must never buy time) ----
+
+    private static readonly DateTimeOffset T0 = new(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    private static CompiledGame Clocked() => Game("""
+        "meta": { "name": "Clocked", "minPlayers": 2, "maxPlayers": 2, "undo": "turn" },
+        "vars": [ { "id": "n", "initial": 0 } ],
+        "setup": "startTimer(\"base\", 300, \"Base\");",
+        "phases": [ { "id": "main", "actions": ["ask", "fuse", "stop", "on", "bump"] },
+                    { "id": "late", "timeLimit": "30", "onTimeout": "current = next(current); goto(\"main\");", "actions": ["bump"] } ],
+        "actions": [
+          { "id": "ask", "label": "Ask", "effect": "prompt(me, \"q\");" },
+          { "id": "fuse", "label": "Light the fuse", "effect": "startTimer(\"fuse\", 30, \"Fuse\");" },
+          { "id": "stop", "label": "Stop the clock", "effect": "cancelTimer(\"base\");" },
+          { "id": "on", "label": "Move on", "effect": "goto(\"late\");" },
+          { "id": "bump", "label": "Bump", "effect": "n += 1;" } ],
+        "prompts": [ { "id": "q", "text": "\"Well?\"", "timeLimit": "20", "onTimeout": "skip",
+                       "choices": [ { "id": "yes", "label": "Yes", "do": "n += 10;" }, { "id": "skip", "label": "Skip", "do": "current = next(me);" } ] } ]
+        """, 2, 2);
+
+    private static ApplyResult At(CompiledGame game, ref JsonDocument state, string type, double seconds, object? args = null, string player = "p1")
+    {
+        var result = GameEngine.Apply(game, state.RootElement, player, Action(type, args), T0.AddSeconds(seconds));
+        if (result.NewState is not null) state = result.NewState;
+        return result;
+    }
+
+    [Fact]
+    public void A_move_that_asked_a_question_with_a_time_limit_cannot_be_taken_back_so_the_limit_cannot_be_started_again()
+    {
+        var game = Clocked();
+        var state = GameEngine.CreateInitialState(game, Players(2), 1, T0);
+        Assert.True(At(game, ref state, "bump", 0).Accepted);
+        Assert.True(CanUndo(game, state));
+        Assert.True(At(game, ref state, "ask", 0).Accepted);
+        var due = PromptTests.View(game, state, "p1").GetProperty("prompts")[0].GetProperty("dueAt").GetString();
+
+        Assert.False(CanUndo(game, state));
+        Assert.DoesNotContain("$undo", PromptTests.LegalTypes(game, state, "p1"));
+        Assert.Equal("There is nothing to take back.", At(game, ref state, "$undo", 19).Rejection);
+        // The reviewer's scenario: undo at 19 s and ask again would have moved the limit to 39 s.
+        Assert.Equal(due, PromptTests.View(game, state, "p1").GetProperty("prompts")[0].GetProperty("dueAt").GetString());
+        var tick = At(game, ref state, "$tick", 25, player: "p2");
+        Assert.True(tick.Accepted, tick.Rejection);
+        Assert.Equal("p2", Current(state));
+    }
+
+    [Fact]
+    public void A_move_that_started_a_timer_or_a_phase_clock_cannot_be_taken_back()
+    {
+        var game = Clocked();
+        var state = GameEngine.CreateInitialState(game, Players(2), 1, T0);
+        Assert.True(At(game, ref state, "bump", 0).Accepted);
+        Assert.True(At(game, ref state, "fuse", 1).Accepted);
+        Assert.False(CanUndo(game, state));
+
+        state = GameEngine.CreateInitialState(game, Players(2), 1, T0);
+        Assert.True(At(game, ref state, "bump", 0).Accepted);
+        Assert.True(At(game, ref state, "on", 1).Accepted); // the next phase has a time limit, which starts now
+        Assert.False(CanUndo(game, state));
+        Assert.Equal("There is nothing to take back.", At(game, ref state, "$undo", 29).Rejection);
+    }
+
+    [Fact]
+    public void Moves_that_start_no_clock_can_be_taken_back_while_clocks_run_and_so_can_stopping_a_timer()
+    {
+        var game = Clocked();
+        var state = GameEngine.CreateInitialState(game, Players(2), 1, T0);
+        Assert.True(At(game, ref state, "on", 0).Accepted);
+        Assert.True(At(game, ref state, "bump", 5).Accepted); // the phase clock and the timer from setup are running, untouched
+        Assert.True(CanUndo(game, state));
+
+        state = GameEngine.CreateInitialState(game, Players(2), 1, T0);
+        Assert.True(At(game, ref state, "stop", 5).Accepted);
+        Assert.True(CanUndo(game, state));
+        Assert.True(At(game, ref state, "$undo", 6).Accepted);
+        // The timer is back with the time it always had: nothing was gained.
+        Assert.Equal("2030-01-01T00:05:00.000Z", PromptTests.View(game, state, "p1").GetProperty("timers")[0].GetProperty("dueAt").GetString());
+    }
 }

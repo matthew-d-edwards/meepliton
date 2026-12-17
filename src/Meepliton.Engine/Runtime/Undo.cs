@@ -134,6 +134,7 @@ internal static class Undo
         if (model.PhaseById[before.Phase].Simultaneous) return false; // a submission is withdrawn, not rewound
         if (after.Counter != before.Counter) return false;            // randomness was used
         if (after.Prompts.Any(p => p.Player != player)) return false; // someone else was asked something
+        if (StartedAClock(before, after)) return false;               // going back and doing it again would start the time afresh
         try
         {
             var budget = new Budget(EngineLimits.Default);
@@ -145,6 +146,19 @@ internal static class Undo
             return false;
         }
         return !LearnedSomething(model, before, after, player);
+    }
+
+    /// <summary>
+    /// True when the move started something that runs out: a timer (or started one again), the time limit of a phase, or a question
+    /// with a time limit. Taken back and done again, each would get its full time once more, so a player could put a deadline off
+    /// for ever. Stopping a timer is fine: going back brings it back with the time it always had.
+    /// </summary>
+    private static bool StartedAClock(GameState before, GameState after)
+    {
+        if (after.PhaseDue is { } phase && phase != before.PhaseDue) return true;
+        foreach (var (name, timer) in after.Timers)
+            if (!before.Timers.TryGetValue(name, out var was) || was.Due != timer.Due) return true;
+        return after.Prompts.Any(p => p.DueAt is not null && !before.Prompts.Any(b => b.Id == p.Id));
     }
 
     /// <summary>The action a move was, looking through an answer to a confirmation to the action it held.</summary>
