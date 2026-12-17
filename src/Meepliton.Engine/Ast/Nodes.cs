@@ -21,6 +21,9 @@ internal sealed class LiteralExpr(object? value) : Expr
 internal sealed class RefExpr(string name) : Expr
 {
     public string Name { get; } = name;
+
+    /// <summary>For a name that stands for a zone or board of the game: the (immutable) value, remembered on first use.</summary>
+    internal volatile object? Fixed;
 }
 
 internal sealed class GetExpr(Expr target, string prop) : Expr
@@ -29,9 +32,19 @@ internal sealed class GetExpr(Expr target, string prop) : Expr
     public string Prop { get; } = prop;
 }
 
+/// <summary>The binary operators, so the interpreter can switch on a number and not compare text for every node it runs.</summary>
+internal enum BinOp { And, Or, Eq, Ne, Lt, Le, Gt, Ge, Add, Sub, Mul, Div, Mod, Unknown }
+
 internal sealed class BinaryExpr(string op, Expr left, Expr right) : Expr
 {
     public string Operator { get; } = op;
+
+    public BinOp Code { get; } = op switch
+    {
+        "&&" => BinOp.And, "||" => BinOp.Or, "==" => BinOp.Eq, "!=" => BinOp.Ne, "<" => BinOp.Lt, "<=" => BinOp.Le,
+        ">" => BinOp.Gt, ">=" => BinOp.Ge, "+" => BinOp.Add, "-" => BinOp.Sub, "*" => BinOp.Mul, "/" => BinOp.Div,
+        "%" => BinOp.Mod, _ => BinOp.Unknown,
+    };
     public Expr Left { get; } = left;
     public Expr Right { get; } = right;
 }
@@ -59,6 +72,9 @@ internal sealed class CallExpr(string fn, IReadOnlyList<Expr> args) : Expr
 {
     public string Fn { get; } = fn;
     public IReadOnlyList<Expr> Args { get; } = args;
+
+    /// <summary>What the name resolved to at run time (a built-in or a function of the game); filled in on first use.</summary>
+    internal volatile object? Target;
 }
 
 internal sealed class LambdaExpr(string param, Expr body) : Expr

@@ -126,19 +126,36 @@ internal static class Values
     }
 }
 
-/// <summary>Lexical scope for local variables, lambda parameters and action parameters.</summary>
+/// <summary>
+/// Lexical scope for local variables, lambda parameters and action parameters. The first three names are kept in fields,
+/// so the usual scope (a lambda parameter, a function's parameters) never allocates a dictionary.
+/// </summary>
 internal sealed class Scope(Scope? parent)
 {
-    private Dictionary<string, object?>? _vars;
+    private string? _n0, _n1, _n2;
+    private object? _v0, _v1, _v2;
+    private Dictionary<string, object?>? _more;
 
     public Scope? Parent { get; } = parent;
 
-    public void Declare(string name, object? value) => (_vars ??= new Dictionary<string, object?>())[name] = value;
+    public void Declare(string name, object? value)
+    {
+        if (_n0 is null || _n0 == name) { _n0 = name; _v0 = value; }
+        else if (_n1 is null || _n1 == name) { _n1 = name; _v1 = value; }
+        else if (_n2 is null || _n2 == name) { _n2 = name; _v2 = value; }
+        else (_more ??= new Dictionary<string, object?>())[name] = value;
+    }
 
     public bool TryGet(string name, out object? value)
     {
         for (var s = this; s is not null; s = s.Parent)
-            if (s._vars is not null && s._vars.TryGetValue(name, out value)) return true;
+        {
+            if (s._n0 is null) continue;
+            if (s._n0 == name) { value = s._v0; return true; }
+            if (s._n1 == name) { value = s._v1; return true; }
+            if (s._n2 == name) { value = s._v2; return true; }
+            if (s._more is not null && s._more.TryGetValue(name, out value)) return true;
+        }
         value = null;
         return false;
     }
@@ -146,11 +163,17 @@ internal sealed class Scope(Scope? parent)
     public bool TrySet(string name, object? value)
     {
         for (var s = this; s is not null; s = s.Parent)
-            if (s._vars is not null && s._vars.ContainsKey(name))
+        {
+            if (s._n0 is null) continue;
+            if (s._n0 == name) { s._v0 = value; return true; }
+            if (s._n1 == name) { s._v1 = value; return true; }
+            if (s._n2 == name) { s._v2 = value; return true; }
+            if (s._more is not null && s._more.ContainsKey(name))
             {
-                s._vars[name] = value;
+                s._more[name] = value;
                 return true;
             }
+        }
         return false;
     }
 }

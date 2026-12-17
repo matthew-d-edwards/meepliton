@@ -1346,3 +1346,7 @@ These close points the sections above left open. Each is covered by a test.
 
 - A set's `count` (and an item's) may be an expression instead of a number. Only `playerCount` and the built-in functions may be used in it: no variables, zones, boards or the designer's own functions. It is worked out once, when the table is created, for shared and per-player sets alike, and must give a whole number from 0 to 2,000. The validator works it out for every player count the game allows and reports a count that fails or makes more than 2,000 pieces in all. `option.*` joins the names allowed here with the options work (15.4).
 - An item without its own `count` uses its set's (number or expression). The normalized definition keeps an expression count as an expression, so a stored table builds the same pieces again.
+
+**Speed (no change in behaviour)**
+
+- Names and calls are resolved once per node and remembered; a lambda called over a list reuses one scope; `ray` only remembers visited spaces on boards where links of that kind can run in a circle; `count`, `isEmpty`, `first`, `last`, `top` and `bottom` read a zone without copying it. Every result, state and step count is unchanged (a 200-game Reversi run takes about half the time).

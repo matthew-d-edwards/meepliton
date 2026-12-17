@@ -51,14 +51,14 @@ internal static partial class Functions
                 (it, a, _) =>
                 {
                     var (b, start) = SpaceArg(it, a[0], "ray");
-                    var seen = new HashSet<string> { start.Id };
+                    var seen = a[1] is string kind && b.IsCircular(kind) ? new HashSet<string> { start.Id } : null;
                     var result = new List<object?>();
                     var current = start;
                     while (result.Count < MaxRay)
                     {
                         it.Charge(1);
                         var next = StepOfKind(b, current, a[1]);
-                        if (next is null || !seen.Add(next.Id)) break;
+                        if (next is null || (seen is not null && !seen.Add(next.Id))) break;
                         result.Add(Ref(b, next));
                         current = next;
                     }
@@ -142,7 +142,7 @@ internal static partial class Functions
 
     // ---- values ----
 
-    private static ZoneRef Ref(BoardDef b, SpaceDef s) => new(b.KeyOf(s));
+    private static ZoneRef Ref(BoardDef b, SpaceDef s) => b.RefOf(s);
     private static LinkRef Ref(BoardDef b, LinkDef l) => new(b.Id, l.Id);
 
     private static object PlaceValue(Place p) => p.Space is { } s ? Ref(p.Board, s) : Ref(p.Board, p.Link!);
@@ -190,12 +190,7 @@ internal static partial class Functions
 
     // ---- links ----
 
-    private static SpaceDef? StepOfKind(BoardDef b, SpaceDef from, object? kind)
-    {
-        foreach (var step in b.Out(from.Id))
-            if (Values.Equal(step.Link.Kind, kind)) return b.SpaceById[step.To];
-        return null;
-    }
+    private static SpaceDef? StepOfKind(BoardDef b, SpaceDef from, object? kind) => kind is string name ? b.Next(from.Id, name) : null;
 
     private static (BoardDef Board, SpaceDef Space)? Go(Interpreter it, object? space, object? kind, string fn)
     {

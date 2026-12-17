@@ -17,6 +17,11 @@ internal sealed partial class Interpreter : IRuleEvaluator
         AllowRandom = allowRandom;
     }
 
+    private Interpreter? _pure;
+
+    /// <summary>The same context with <c>random</c> forbidden: this very interpreter when it already forbids it.</summary>
+    private Interpreter Pure => AllowRandom ? _pure ??= new Interpreter(Model, State, _budget, Me, allowRandom: false) : this;
+
     public GameModel Model { get; }
     public GameState State { get; }
     public string? Me { get; }
@@ -176,7 +181,9 @@ internal sealed partial class Interpreter : IRuleEvaluator
         switch (expr)
         {
             case LiteralExpr l: return l.Value;
-            case RefExpr r: return Resolve(r.Name, scope);
+            case RefExpr r:
+                if (r.Fixed is { } constant && !scope.TryGet(r.Name, out _)) return constant;
+                return Resolve(r, scope);
             case GetExpr g: return GetProperty(Evaluate(g.Target, scope), g.Prop);
             case BinaryExpr b: return EvaluateBinary(b, scope);
             case UnaryExpr u: return EvaluateUnary(u, scope);
@@ -192,8 +199,9 @@ internal sealed partial class Interpreter : IRuleEvaluator
         }
     }
 
-    private object? Resolve(string name, Scope scope)
+    private object? Resolve(RefExpr reference, Scope scope)
     {
+        var name = reference.Name;
         if (scope.TryGet(name, out var local)) return local;
         switch (name)
         {
@@ -205,8 +213,8 @@ internal sealed partial class Interpreter : IRuleEvaluator
         }
         if (State.Globals.TryGetValue(name, out var global)) return global;
         if (Model.GlobalVarById.TryGetValue(name, out var derived) && derived.Compute is not null) return Derive(derived, null);
-        if (Model.ZoneById.TryGetValue(name, out var zone) && !zone.PerPlayer) return new ZoneRef(name);
-        if (Model.BoardById.ContainsKey(name)) return new BoardRef(name);
+        if (Model.ZoneById.TryGetValue(name, out var zone) && !zone.PerPlayer) return reference.Fixed = new ZoneRef(name);
+        if (Model.BoardById.ContainsKey(name)) return reference.Fixed = new BoardRef(name);
         throw new RuleException($"Unknown name '{name}'.");
     }
 
@@ -214,6 +222,11 @@ internal sealed partial class Interpreter : IRuleEvaluator
     {
         if (target is string id)
         {
+            if (State.Components.TryGetValue(id, out var component))
+            {
+                if (component.Props.TryGetValue(prop, out var value)) return value;
+                return component.StateDefaults.ContainsKey(prop) ? State.PieceValue(id, prop) : null;
+            }
             if (State.PlayerById.TryGetValue(id, out var player))
             {
                 switch (prop)
@@ -227,11 +240,6 @@ internal sealed partial class Interpreter : IRuleEvaluator
                 if (Model.ZoneById.TryGetValue(prop, out var z) && z.PerPlayer)
                     return new ZoneRef(GameState.ZoneKey(prop, id));
                 throw new RuleException($"Players have no property '{prop}'.");
-            }
-            if (State.Components.TryGetValue(id, out var component))
-            {
-                if (component.Props.TryGetValue(prop, out var value)) return value;
-                return component.StateDefaults.ContainsKey(prop) ? State.PieceValue(id, prop) : null;
             }
         }
         if (target is ZoneRef or LinkRef && PlaceProperty(target, prop, out var placeValue)) return placeValue;
@@ -251,7 +259,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
         _budget.EnterCall();
         try
         {
-            return new Interpreter(Model, State, _budget, Me, allowRandom: false).Evaluate(body, inner);
+            return Pure.Evaluate(body, inner);
         }
         finally
         {
@@ -310,41 +318,41 @@ internal sealed partial class Interpreter : IRuleEvaluator
 
     private object? EvaluateBinary(BinaryExpr b, Scope scope)
     {
-        switch (b.Operator)
+        switch (b.Code)
         {
-            case "&&":
-                if (!Condition(Evaluate(b.Left, scope), "'and'")) return false;
-                return Condition(Evaluate(b.Right, scope), "'and'");
-            case "||":
-                if (Condition(Evaluate(b.Left, scope), "'or'")) return true;
-                return Condition(Evaluate(b.Right, scope), "'or'");
+            case BinOp.And:
+                if (!Condition(Evaluate(b.Left, scope), "'and'")) return False;
+                return Condition(Evaluate(b.Right, scope), "'and'") ? True : False;
+            case BinOp.Or:
+                if (Condition(Evaluate(b.Left, scope), "'or'")) return True;
+                return Condition(Evaluate(b.Right, scope), "'or'") ? True : False;
         }
         var l = Evaluate(b.Left, scope);
         var r = Evaluate(b.Right, scope);
-        switch (b.Operator)
+        switch (b.Code)
         {
-            case "==": return Values.Equal(l, r);
-            case "!=": return !Values.Equal(l, r);
-            case "<" or "<=" or ">" or ">=":
+            case BinOp.Eq: return Values.Equal(l, r) ? True : False;
+            case BinOp.Ne: return Values.Equal(l, r) ? False : True;
+            case BinOp.Lt or BinOp.Le or BinOp.Gt or BinOp.Ge:
                 int cmp;
                 if (l is long x && r is long y) cmp = x.CompareTo(y);
                 else if (l is string s && r is string t) cmp = string.CompareOrdinal(s, t);
                 else throw new RuleException($"'{b.Operator}' compares two numbers or two texts, not {Values.TypeName(l)} and {Values.TypeName(r)}.");
-                return b.Operator switch { "<" => cmp < 0, "<=" => cmp <= 0, ">" => cmp > 0, _ => cmp >= 0 };
-            case "+" when l is string || r is string:
+                return b.Code switch { BinOp.Lt => cmp < 0, BinOp.Le => cmp <= 0, BinOp.Gt => cmp > 0, _ => cmp >= 0 } ? True : False;
+            case BinOp.Add when l is string || r is string:
                 return Values.Str(l) + Values.Str(r);
         }
         if (l is not long a || r is not long c)
             throw new RuleException($"'{b.Operator}' needs two numbers, not {Values.TypeName(l)} and {Values.TypeName(r)}.");
         try
         {
-            return b.Operator switch
+            return b.Code switch
             {
-                "+" => checked(a + c),
-                "-" => checked(a - c),
-                "*" => checked(a * c),
-                "/" => FloorDivide(a, c),
-                "%" => EuclideanModulo(a, c),
+                BinOp.Add => checked(a + c),
+                BinOp.Sub => checked(a - c),
+                BinOp.Mul => checked(a * c),
+                BinOp.Div => FloorDivide(a, c),
+                BinOp.Mod => EuclideanModulo(a, c),
                 _ => throw new RuleException($"Unknown operator '{b.Operator}'."),
             };
         }
@@ -353,6 +361,9 @@ internal sealed partial class Interpreter : IRuleEvaluator
             throw new RuleException("Number overflow.");
         }
     }
+
+    // Boxed once: comparing and combining true/false is the commonest thing rules do.
+    private static readonly object True = true, False = false;
 
     internal static long FloorDivide(long a, long b)
     {
@@ -375,31 +386,34 @@ internal sealed partial class Interpreter : IRuleEvaluator
 
     private object? Call(CallExpr call, Scope scope)
     {
-        // A function the designer wrote wins over a built-in of the same name.
-        if (!Model.FunctionById.ContainsKey(call.Fn) && Functions.ByName.TryGetValue(call.Fn, out var spec))
+        // A function the designer wrote wins over a built-in of the same name. What a name stands for never changes for a
+        // given definition, so it is looked up once and remembered on the node.
+        var target = call.Target ??= Model.FunctionById.TryGetValue(call.Fn, out var written) ? written
+            : Functions.ByName.TryGetValue(call.Fn, out var builtin) ? builtin : null;
+        switch (target)
         {
-            if (!spec.Params.Accepts(call.Args.Count))
-                throw new RuleException($"{call.Fn}() takes {spec.Params.Arity()} argument(s), not {call.Args.Count}.");
-            if (spec.UsesRandom && !AllowRandom)
-                throw new RuleException("random() cannot be used in a condition, choice list or view.");
-            var args = new object?[call.Args.Count];
-            for (var i = 0; i < args.Length; i++)
-            {
-                args[i] = i < spec.Params.Length && spec.Params[i].IsLambda
-                    ? call.Args[i] as LambdaExpr ?? throw new RuleException($"{call.Fn}() needs a lambda (x => ...) for '{spec.Params[i].Name}'.")
-                    : Evaluate(call.Args[i], scope);
-            }
-            return spec.Run(this, args, scope);
+            case FunctionSpec spec:
+                if (!spec.Params.Accepts(call.Args.Count))
+                    throw new RuleException($"{call.Fn}() takes {spec.Params.Arity()} argument(s), not {call.Args.Count}.");
+                if (spec.UsesRandom && !AllowRandom)
+                    throw new RuleException("random() cannot be used in a condition, choice list or view.");
+                var args = new object?[call.Args.Count];
+                for (var i = 0; i < args.Length; i++)
+                {
+                    args[i] = i < spec.Params.Length && spec.Params[i].IsLambda
+                        ? call.Args[i] as LambdaExpr ?? throw new RuleException($"{call.Fn}() needs a lambda (x => ...) for '{spec.Params[i].Name}'.")
+                        : Evaluate(call.Args[i], scope);
+                }
+                return spec.Run(this, args, scope);
+            case FunctionDef fn:
+                if (call.Args.Count != fn.Params.Count)
+                    throw new RuleException($"{call.Fn}() takes {fn.Params.Count} argument(s), not {call.Args.Count}.");
+                var inner = new Scope(null);
+                for (var i = 0; i < fn.Params.Count; i++) inner.Declare(fn.Params[i], Evaluate(call.Args[i], scope));
+                return EvaluateIsolated(fn.Body.Node, inner);
+            default:
+                throw new RuleException($"Unknown function '{call.Fn}'.");
         }
-        if (Model.FunctionById.TryGetValue(call.Fn, out var fn))
-        {
-            if (call.Args.Count != fn.Params.Count)
-                throw new RuleException($"{call.Fn}() takes {fn.Params.Count} argument(s), not {call.Args.Count}.");
-            var inner = new Scope(null);
-            for (var i = 0; i < fn.Params.Count; i++) inner.Declare(fn.Params[i], Evaluate(call.Args[i], scope));
-            return EvaluateIsolated(fn.Body.Node, inner);
-        }
-        throw new RuleException($"Unknown function '{call.Fn}'.");
     }
 
     /// <summary>The limits this action runs under.</summary>
@@ -407,6 +421,24 @@ internal sealed partial class Interpreter : IRuleEvaluator
 
     /// <summary>Charges extra steps for built-ins that loop over a list.</summary>
     public void Charge(int units) => _budget.Tick(units);
+
+    /// <summary>
+    /// A lambda ready to be called once per item of a list. Its scope is made once and reused: a lambda cannot outlive the
+    /// built-in function it was written for, so nothing can keep hold of the scope.
+    /// </summary>
+    public sealed class LambdaCall(Interpreter it, LambdaExpr lambda, Scope scope)
+    {
+        private readonly Scope _inner = new(scope);
+
+        public object? Invoke(object? arg)
+        {
+            _inner.Declare(lambda.Param, arg);
+            return it.Evaluate(lambda.Body, _inner);
+        }
+    }
+
+    /// <summary>Prepares a lambda for repeated calls (see <see cref="LambdaCall"/>).</summary>
+    public LambdaCall Prepare(LambdaExpr lambda, Scope scope) => new(this, lambda, scope);
 
     /// <summary>Evaluates a lambda body with its parameter bound to <paramref name="arg"/>.</summary>
     public object? CallLambda(LambdaExpr lambda, Scope scope, object? arg)
@@ -418,4 +450,19 @@ internal sealed partial class Interpreter : IRuleEvaluator
 
     /// <summary>The components of a zone (bottom to top) or the items of a list.</summary>
     public List<object?> AsList(object? v) => Values.AsList(State, v);
+
+    /// <summary>How many items a list or zone holds, without copying a zone's pieces.</summary>
+    public int CountOf(object? v) => v is ZoneRef z ? State.Zone(z.Key).Count : AsList(v).Count;
+
+    /// <summary>The first or last item of a list or zone (nothing when empty), without copying a zone's pieces.</summary>
+    public object? EndOf(object? v, bool last)
+    {
+        if (v is ZoneRef z)
+        {
+            var pieces = State.Zone(z.Key);
+            return pieces.Count == 0 ? null : last ? pieces[^1] : pieces[0];
+        }
+        var list = AsList(v);
+        return list.Count == 0 ? null : last ? list[^1] : list[0];
+    }
 }
