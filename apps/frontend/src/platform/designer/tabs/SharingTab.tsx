@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Avatar } from '@meepliton/ui'
 import type { DefinitionMember, DefinitionVisibility } from '../../../engine/types'
 import { ApiError, designerApi } from '../api'
-import { Dialog } from '../ui'
+import { Dialog, InfoButton } from '../ui'
 
 interface Props {
   definitionId: string
@@ -44,8 +44,8 @@ export function SharingTab({ definitionId, role, visibility, allowCopy, onChange
 
   const publicBlocked = errorCount > 0 || dirty
   const blockReason = errorCount > 0
-    ? 'Fix the problems in this game before making it public.'
-    : dirty ? 'Save your changes before making this game public.' : ''
+    ? 'Fix problems first.'
+    : dirty ? 'Save first.' : ''
 
   async function apply(nextVisibility: DefinitionVisibility, nextCopy: boolean): Promise<void> {
     setBusy(true)
@@ -55,12 +55,12 @@ export function SharingTab({ definitionId, role, visibility, allowCopy, onChange
     onChanged(nextVisibility, nextCopy)
     try {
       await designerApi.setSharing(definitionId, { visibility: nextVisibility, allowCopy: nextCopy })
-      setStatus('Sharing settings saved.')
-      announce('Sharing settings saved.')
+      setStatus('Saved')
+      announce('Saved')
     } catch (e) {
       onChanged(prevVisibility, prevCopy)
       setStatusFailed(true)
-      const msg = `Sharing settings were not saved. ${e instanceof Error ? e.message : ''}`.trim()
+      const msg = `Not saved. ${e instanceof Error ? e.message : ''}`.trim()
       setStatus(msg)
       announce(msg)
     } finally { setBusy(false) }
@@ -76,10 +76,10 @@ export function SharingTab({ definitionId, role, visibility, allowCopy, onChange
       const m = await designerApi.addMember(definitionId, { email: address, role: newRole })
       setMembers(list => [...(list ?? []).filter(x => x.userId !== m.userId), m])
       setEmail('')
-      setPeopleStatus(`${m.displayName} added as ${ROLE_TEXT[m.role].toLowerCase()}.`)
+      setPeopleStatus(`${m.displayName} added`)
     } catch (ex) {
       setAddError(ex instanceof ApiError && ex.status === 404
-        ? 'No account uses that email address. Ask them to sign up to Meepliton first, then add them.'
+        ? 'No account uses that email address.'
         : ex instanceof Error ? ex.message : 'Could not add that person.')
       emailRef.current?.focus()
     } finally { setAdding(false) }
@@ -91,7 +91,7 @@ export function SharingTab({ definitionId, role, visibility, allowCopy, onChange
     try {
       await designerApi.removeMember(definitionId, m.userId)
       setMembers(list => (list ?? []).filter(x => x.userId !== m.userId))
-      setPeopleStatus(`${m.displayName} removed.`)
+      setPeopleStatus(`${m.displayName} removed`)
     } catch (ex) {
       setPeopleStatus(`Could not remove ${m.displayName}. ${ex instanceof Error ? ex.message : ''}`.trim())
     } finally { setToRemove(null) }
@@ -102,24 +102,24 @@ export function SharingTab({ definitionId, role, visibility, allowCopy, onChange
   return (
     <div className="dz-form dz-sharing">
       <section className="dz-share-section" aria-labelledby="dz-share-who">
-        <h2 className="dz-section-title" id="dz-share-who">Who can see and play this game</h2>
-        {!isOwner && <p className="dz-hint">Only the owner can change these settings.</p>}
+        <h2 className="dz-section-title" id="dz-share-who">Visibility<InfoButton label="About visibility" text="Private: only you and the people you add can see and play it. Public: anyone with an account can find it in the lobby and play it." /></h2>
+        {!isOwner && <p className="dz-hint">Owner only</p>}
         <fieldset className="dz-fieldset" disabled={locked}>
-          <legend className="dz-label">Visibility</legend>
+          <legend className="sr-only">Visibility</legend>
           <label className="dz-radio dz-radio-block">
             <input type="radio" name="dz-visibility" checked={visibility === 'private'} onChange={() => void apply('private', allowCopy)} />
-            <span><b>Private</b><span className="dz-radio-note">Only you and the people you add below can see and play it.</span></span>
+            <span><b>Private</b></span>
           </label>
           <label className="dz-radio dz-radio-block">
             <input type="radio" name="dz-visibility" checked={visibility === 'public'} aria-describedby="dz-public-block"
               disabled={visibility !== 'public' && publicBlocked} onChange={() => void apply('public', allowCopy)} />
-            <span><b>Public</b><span className="dz-radio-note">Anyone with an account can find it in the lobby and play it.</span></span>
+            <span><b>Public</b></span>
           </label>
           <p className="dz-hint" id="dz-public-block">{visibility !== 'public' && publicBlocked ? blockReason : ''}</p>
         </fieldset>
         <label className="dz-check">
           <input type="checkbox" checked={allowCopy} disabled={locked} onChange={e => void apply(visibility, e.target.checked)} />
-          Let other people make their own copy
+          Allow copies
         </label>
         <p className={statusFailed ? 'dz-diag dz-diag-error' : 'dz-hint'} role="status" aria-live="polite">
           {statusFailed && status ? <span aria-hidden="true">{'\u2716'} </span> : null}{status}
@@ -127,14 +127,13 @@ export function SharingTab({ definitionId, role, visibility, allowCopy, onChange
       </section>
 
       <section className="dz-share-section" aria-labelledby="dz-share-people">
-        <h2 className="dz-section-title" id="dz-share-people">People</h2>
-        <p className="dz-hint">People you add can see this game even while it is private.</p>
+        <h2 className="dz-section-title" id="dz-share-people">People<InfoButton label="About people and roles" text="People you add can see this game even while it is private. Owner: everything. Editor: sees, plays and changes the game. Tester: sees and plays. Anyone else: plays only when it is public." /></h2>
         {membersError && (
           <p className="dz-diag dz-diag-error" role="alert"><span aria-hidden="true">{'\u2716'} </span>Error: {membersError}{' '}
             <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={loadMembers}>Retry</button></p>
         )}
-        {members === null && !membersError && <p className="dz-hint" aria-busy="true">Loading people{'\u2026'}</p>}
-        {members !== null && members.length === 0 && <p className="dz-hint">You have not added anyone yet.</p>}
+        {members === null && !membersError && <p className="dz-hint" aria-busy="true">Loading{'\u2026'}</p>}
+        {members !== null && members.length === 0 && <p className="dz-hint">No one added</p>}
         {members !== null && members.length > 0 && (
           <ul className="dz-members" aria-label="People with access">
             {members.map(m => (
@@ -155,7 +154,7 @@ export function SharingTab({ definitionId, role, visibility, allowCopy, onChange
         {isOwner && (
           <form className="dz-add-member" onSubmit={e => void addMember(e)} noValidate>
             <div className="dz-field">
-              <label className="dz-label" htmlFor="dz-member-email">Email address</label>
+              <label className="dz-label" htmlFor="dz-member-email">Email</label>
               <input id="dz-member-email" ref={emailRef} type="email" value={email} autoComplete="off"
                 aria-invalid={addError ? true : undefined} aria-describedby={addError ? 'dz-member-error' : undefined}
                 onChange={e => setEmail(e.target.value)} />
@@ -163,36 +162,18 @@ export function SharingTab({ definitionId, role, visibility, allowCopy, onChange
             <div className="dz-field">
               <label className="dz-label" htmlFor="dz-member-role">Role</label>
               <select id="dz-member-role" value={newRole} onChange={e => setNewRole(e.target.value as NewRole)}>
-                <option value="editor">Editor {'\u2014'} can change the game</option>
-                <option value="tester">Tester {'\u2014'} can play it</option>
+                <option value="editor">Editor</option>
+                <option value="tester">Tester</option>
               </select>
             </div>
-            <button type="submit" className="btn btn-primary dz-tap" disabled={adding}>{adding ? 'Adding\u2026' : 'Add person'}</button>
+            <button type="submit" className="btn btn-primary dz-tap" disabled={adding}>{adding ? 'Adding\u2026' : 'Add'}</button>
             {addError && <p className="dz-diag dz-diag-error dz-add-error" id="dz-member-error" role="alert"><span aria-hidden="true">{'\u2716'} </span>Error: {addError}</p>}
           </form>
         )}
       </section>
 
-      <section className="dz-share-section" aria-labelledby="dz-share-roles">
-        <h2 className="dz-section-title" id="dz-share-roles">What each role can do</h2>
-        <div className="dz-table-wrap">
-          <table className="dz-roles-table">
-            <thead>
-              <tr><th scope="col">Role</th><th scope="col">See and play</th><th scope="col">Change the game</th><th scope="col">Share and delete</th></tr>
-            </thead>
-            <tbody>
-              <tr><th scope="row">Owner</th><td>Yes</td><td>Yes</td><td>Yes</td></tr>
-              <tr><th scope="row">Editor</th><td>Yes</td><td>Yes</td><td>No</td></tr>
-              <tr><th scope="row">Tester</th><td>Yes</td><td>No</td><td>No</td></tr>
-              <tr><th scope="row">Anyone else</th><td>Only when public</td><td>No</td><td>No</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
       {toRemove && (
         <Dialog title={`Remove ${toRemove.displayName}?`} onClose={() => setToRemove(null)} initialFocusSelector="[data-initial]">
-          <p>They will no longer be able to see this game unless it is public.</p>
           <div className="dz-actions">
             <button type="button" data-initial className="btn btn-secondary dz-tap" onClick={() => setToRemove(null)}>Cancel</button>
             <button type="button" className="btn btn-danger dz-tap" onClick={() => void confirmRemove()}>Remove</button>

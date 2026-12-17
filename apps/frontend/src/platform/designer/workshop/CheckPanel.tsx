@@ -1,4 +1,4 @@
-// The "can this game get stuck?" result, in plain words, with a way to look at one stuck game.
+// The stuck check result, with a way to look at one stuck game.
 import type { CheckEntry, StuckCheck } from './stuckCheck'
 import { CHECK_GAMES } from './stuckCheck'
 
@@ -25,14 +25,14 @@ export function CheckList({ check, entries, finding, findMessage, onShowOne, onS
               </span>
               {e.kind === 'stuck' && (
                 finding
-                  ? <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={onStop}>Stop looking</button>
-                  : <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => onShowOne(e.players)}>Show me one</button>
+                  ? <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={onStop}>Stop</button>
+                  : <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => onShowOne(e.players)}>Show one</button>
               )}
             </li>
           ))}
         </ul>
       )}
-      {finding && <p className="dz-hint" role="status">Playing test games to find a stuck one{'\u2026'}</p>}
+      {finding && <p className="dz-hint" role="status">Looking{'\u2026'}</p>}
       {findMessage && !finding && <p className="dz-hint">{findMessage}</p>}
       {check.state === 'done' && check.runs.map(r => {
         const reasons = Object.entries(r.report.endReasons ?? {}).sort((a, b) => b[1] - a[1])
@@ -40,10 +40,10 @@ export function CheckList({ check, entries, finding, findMessage, onShowOne, onS
         const several = check.runs.length > 1
         return (
           <div key={r.players} className="dz-check-detail">
-            {reasons.length > 0 && <p className="dz-hint">Games ended by{several ? ` (${r.players} players)` : ''}: {reasons.map(([why, n]) => `${why} (${n})`).join(', ')}.</p>}
+            {reasons.length > 0 && <p className="dz-hint">Ended by{several ? ` (${r.players} players)` : ''}: {reasons.map(([why, n]) => `${why} (${n})`).join(', ')}.</p>}
             {log.length > 0 && (
               <details className="dz-advanced">
-                <summary>Read one test game{several ? ` (${r.players} players)` : ''}</summary>
+                <summary>One test game{several ? ` (${r.players} players)` : ''}</summary>
                 <ol className="dz-advanced-body dz-check-log">{log.map((l, i) => <li key={i}>{l}</li>)}</ol>
               </details>
             )}
@@ -52,10 +52,10 @@ export function CheckList({ check, entries, finding, findMessage, onShowOne, onS
       })}
       {entries.length === 0 && (
         <p className="dz-hint">
-          {busy ? `Checking whether the game can get stuck${'\u2026'}`
-            : check.state === 'done' ? `Can it get stuck? No. ${CHECK_GAMES} test games were played${check.runs.length > 1 ? ` at ${check.runs.map(r => r.players).join(' and ')} players` : ''} and each one finished.`
-            : check.state === 'skipped' ? 'The stuck check waits until the problems above are fixed.'
-            : check.state === 'unavailable' ? 'The stuck check could not run just now.'
+          {busy ? `Checking${'\u2026'}`
+            : check.state === 'done' ? `Not stuck (${CHECK_GAMES} games${check.runs.length > 1 ? `, ${check.runs.map(r => r.players).join(' and ')} players` : ''})`
+            : check.state === 'skipped' ? 'Fix problems first'
+            : check.state === 'unavailable' ? 'Check unavailable'
             : ''}
         </p>
       )}

@@ -51,7 +51,7 @@ export function FacesDialog({ pieceId, onClose }: { pieceId?: string; onClose: (
   }, [ws.view, id, def])
 
   if (!id) {
-    return <Dialog title="Give it a picture" onClose={onClose}><p>Add a kind of piece first.</p><div className="dz-actions"><button type="button" className="btn btn-secondary dz-tap" onClick={onClose}>Close</button></div></Dialog>
+    return <Dialog title="Faces" onClose={onClose}><p>No pieces</p><div className="dz-actions"><button type="button" className="btn btn-secondary dz-tap" onClick={onClose}>Close</button></div></Dialog>
   }
 
   const backRef: ImageRef | null = resolveImage(def, backLit ?? undefined) ?? resolveImage(def, def.style?.cardBackImage)
@@ -72,9 +72,9 @@ export function FacesDialog({ pieceId, onClose }: { pieceId?: string; onClose: (
             <legend className="dz-label">The face</legend>
             {LOOKS.map(l => (
               <label key={l.id} className="dz-check"><input type="radio" name="dz-face" checked={face === l.id} disabled={ws.readOnly}
-                onChange={() => setSlot('face', `"${l.id}"`, `${id}: ${l.label.toLowerCase()} face.`)} /> <span><strong>{l.label}</strong> <span className="dz-hint">{l.hint}</span></span></label>
+                onChange={() => setSlot('face', `"${l.id}"`, `${id}: ${l.label.toLowerCase()} face.`)} /> <span title={l.hint}><strong>{l.label}</strong></span></label>
             ))}
-            {face === 'rule' && <p className="dz-hint">The face is chosen by a rule you wrote. Pick one here to replace it.</p>}
+            {face === 'rule' && <p className="dz-hint">Set by a rule. Pick one to replace it.</p>}
           </fieldset>
 
           <PicturePicker def={def} id="dz-faces-pic" label="Picture on the face" value={imageLit ?? undefined} readOnly={ws.readOnly}
@@ -82,9 +82,9 @@ export function FacesDialog({ pieceId, onClose }: { pieceId?: string; onClose: (
             hint={imageLit === null && imageExpr ? `Now: ${describeImageExpr(def, imageExpr)}. Choosing a picture here replaces that.` : undefined}
             onOpenLibrary={() => { onClose(); ws.openArt({ kind: 'library' }) }} />
           <button type="button" className="btn btn-secondary dz-tap dz-su-open" disabled={ws.readOnly || !(def.assets ?? []).some(a => a.sheet)} onClick={() => { onClose(); ws.openArt({ kind: 'sheetUse', pieceId: id }) }}>
-            A different picture for each piece, from a sheet...
+            One picture per piece, from a sheet...
           </button>
-          {!(def.assets ?? []).some(a => a.sheet) && <p className="dz-hint">To give each piece its own picture, first mark an image as a sheet in the Art library.</p>}
+          {!(def.assets ?? []).some(a => a.sheet) && <p className="dz-hint">Mark a sheet in Pictures first</p>}
 
           <fieldset className="dz-su-modes">
             <legend className="dz-label">Size</legend>
@@ -109,7 +109,7 @@ export function FacesDialog({ pieceId, onClose }: { pieceId?: string; onClose: (
               <figure><div className="dz-faces-piece"><CardBack count={1} label="Preview" back={backRef} /></div><figcaption>The back</figcaption></figure>
             </div>
           </ArtStage>
-          {!real && <p className="dz-hint">Your table does not show a piece of this type yet, so this is a sample.</p>}
+          {!real && <p className="dz-hint">Sample</p>}
         </div>
       </div>
       <div className="dz-actions"><button type="button" className="btn btn-primary dz-tap" onClick={onClose}>Done</button></div>

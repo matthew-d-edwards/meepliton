@@ -1,4 +1,4 @@
-// "Look at the game as...": the option settings and add-ons the table is drawn with. It lives behind "Settings for this test" in Try it.
+// The option settings and add-ons the table is drawn with. It lives behind "Test settings" in Try it.
 import { useId } from 'react'
 import type { ExpansionInfo, OptionDef, OptionValue } from '../../../engine/types'
 import { numberInRange } from '../options'
@@ -27,8 +27,7 @@ export function VariantBar({ options, values, onChange, expansions, ticked, onTo
   const usable = expansions.filter(e => e.isValid)
   if (!hasVariants({ options, expansions, note })) return null
   return (
-    <div className="dz-variantbar" role="group" aria-label="Settings for this test">
-      <span className="dz-variantbar-title">Try with these settings</span>
+    <div className="dz-variantbar" role="group" aria-label="Test settings">
       {opts.map(o => {
         const v = values[o.id] ?? o.default
         const name = o.label || o.id

@@ -74,7 +74,7 @@ export function LookDialog({ onClose }: { onClose: () => void }) {
       <section aria-labelledby="dz-look-h1">
         <h3 id="dz-look-h1" className="dz-art-sub">Colours</h3>
         <div className="dz-look-match">
-          <div className="dz-field"><label className="dz-label" htmlFor="dz-look-from">Match my art: take the colours from</label>
+          <div className="dz-field"><label className="dz-label" htmlFor="dz-look-from">Match my art: colours from</label>
             <select id="dz-look-from" value={sampleFrom} onChange={e => setSampleFrom(e.target.value)}>
               {(def.assets ?? []).length === 0 && <option value="">(no pictures yet)</option>}
               {(def.assets ?? []).map(a => <option key={a.id} value={a.name}>{a.name}</option>)}</select></div>
@@ -95,7 +95,7 @@ export function LookDialog({ onClose }: { onClose: () => void }) {
             ))}
           </ul>
         )}
-        {notes.length === 0 && Object.keys(theme).length > 0 && <p className="dz-hint" role="status"><span aria-hidden="true">{'\u2713'} </span>These colours are easy to read.</p>}
+        {notes.length === 0 && Object.keys(theme).length > 0 && <p className="dz-hint" role="status"><span aria-hidden="true">{'\u2713'} </span>Easy to read</p>}
       </section>
       <div className="dz-actions"><button type="button" className="btn btn-primary dz-tap" onClick={onClose}>Done</button></div>
     </Dialog>

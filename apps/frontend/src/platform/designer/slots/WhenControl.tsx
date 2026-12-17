@@ -3,7 +3,7 @@ import type { Expr, OptionDef } from '../../../engine/types'
 import { fieldId, useDesigner, useFieldDiagnostics } from '../context'
 import { readWhen, writeWhen } from '../options'
 import type { WhenChoice } from '../options'
-import { DiagnosticList } from '../ui'
+import { DiagnosticList, InfoButton } from '../ui'
 import { ExprSlot } from './RuleSlot'
 
 interface Props {
@@ -75,17 +75,19 @@ export function WhenControl({ path, when, onChange, noun }: Props) {
 
   return (
     <div className="dz-field dz-when">
-      <label htmlFor={selectId} className="dz-label">Only included when{'\u2026'}</label>
+      <span className="dz-label-row"><label htmlFor={selectId} className="dz-label">Only included when{'\u2026'}</label><InfoButton label="About Only included when" text={declared.length === 0
+          ? `Leave this as Always included, or write a rule. Add options in Share to choose them here.`
+          : `Leave as Always included for a ${noun} every table uses. Choose an option to leave this ${noun} out unless the host picks that setting.`} /></span>
       <select id={selectId} value={encode(choice)} disabled={readOnly} aria-describedby={hintId}
         aria-invalid={diags.some(d => d.severity === 'error') || undefined} onChange={e => pick(e.target.value)}>
         {entries.map(x => <option key={x.value} value={x.value}>{x.label}</option>)}
         {!entries.some(x => x.value === encode(choice)) && <option value={encode(choice)}>{`(an option that no longer exists)`}</option>}
       </select>
-      <p id={hintId} className="dz-hint">
+      <span id={hintId} hidden>
         {declared.length === 0
           ? `Leave this as Always included, or write a rule. Add options in the Options & variants tab to choose them here.`
           : `Leave as Always included for a ${noun} every table uses. Choose an option to leave this ${noun} out unless the host picks that setting.`}
-      </p>
+      </span>
       {choice.kind === 'atLeast' && (
         <div className="dz-field">
           <label htmlFor={`${id}-n`} className="dz-label">{declared.find(o => o.id === choice.option)?.label || choice.option} must be at least</label>

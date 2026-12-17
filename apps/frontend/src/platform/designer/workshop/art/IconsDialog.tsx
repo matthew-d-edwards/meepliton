@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Dialog } from '../../ui'
+import { Dialog, InfoButton } from '../../ui'
 import { useWorkshop } from '../ctx'
 import { PicturePicker } from './PicturePicker'
 import { patchStyle } from './artModel'
@@ -37,9 +37,8 @@ export function IconsDialog({ valueId, onClose }: { valueId?: string; onClose: (
   return (
     <Dialog title="Icons" onClose={onClose} wide initialFocusSelector={valueId ? `#dz-icon-val-${valueId}` : '#dz-icon-word'}>
       <section aria-labelledby="dz-icon-h1">
-        <h3 id="dz-icon-h1" className="dz-art-sub">An icon for a value</h3>
-        <p className="dz-hint">A small picture drawn beside the number, such as a coin beside a score.</p>
-        {def.vars.length === 0 ? <p className="dz-hint">There are no values yet.</p> : (
+        <h3 id="dz-icon-h1" className="dz-art-sub">Value icons<InfoButton label="About value icons" text="A small picture drawn beside the number, such as a coin beside a score." /></h3>
+        {def.vars.length === 0 ? <p className="dz-hint">No values</p> : (
           <ul className="dz-icon-list">
             {def.vars.map(v => (
               <li key={v.id} className="dz-icon-row">
@@ -51,13 +50,12 @@ export function IconsDialog({ valueId, onClose }: { valueId?: string; onClose: (
         )}
       </section>
       <section aria-labelledby="dz-icon-h2">
-        <h3 id="dz-icon-h2" className="dz-art-sub">Icons for words</h3>
-        <p className="dz-hint">Give a word a picture, then type it between colons in any label, question or message: <code>:coin:</code>. Pick one from the Insert icon button next to text boxes.</p>
+        <h3 id="dz-icon-h2" className="dz-art-sub">Word icons<InfoButton label="About word icons" text="Give a word a picture, then type it between colons in any label, question or message, like :coin:. Or pick one from the Insert icon button next to text boxes." /></h3>
         {words.length > 0 && (
           <ul className="dz-icon-list">
             {words.map(w => (
               <li key={w} className="dz-icon-row">
-                <strong className="dz-icon-name"><code>:{w}:</code> <span className="dz-hint">shows as</span> <IconText def={def} text={`:${w}:`} /></strong>
+                <strong className="dz-icon-name"><code>:{w}:</code> <span className="dz-hint">{'\u2192'}</span> <IconText def={def} text={`:${w}:`} /></strong>
                 <PicturePicker def={def} id={`dz-icon-w-${w}`} label={`Picture for :${w}:`} value={icons[w]} onChange={t => setWordIcon(w, t)} readOnly={ws.readOnly} noneLabel="Remove this icon" />
               </li>
             ))}
@@ -68,8 +66,8 @@ export function IconsDialog({ valueId, onClose }: { valueId?: string; onClose: (
             <div className="dz-field"><label className="dz-label" htmlFor="dz-icon-word">A new word</label>
               <input id="dz-icon-word" value={word} autoComplete="off" spellCheck={false} aria-invalid={problem ? true : undefined} aria-describedby={problem ? 'dz-icon-word-err' : undefined} onChange={e => setWord(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '-').slice(0, 40))} />
               {problem && <p id="dz-icon-word-err" className="dz-diag dz-diag-error"><span aria-hidden="true">{'\u2716'} </span>Error: {problem}</p>}</div>
-            <button type="submit" className="btn btn-secondary dz-tap" disabled={!word || !!problem || (def.assets ?? []).length === 0}>Add the word</button>
-            {(def.assets ?? []).length === 0 && <p className="dz-hint">Add a picture to the Art library first.</p>}
+            <button type="submit" className="btn btn-secondary dz-tap" disabled={!word || !!problem || (def.assets ?? []).length === 0}>Add word</button>
+            {(def.assets ?? []).length === 0 && <p className="dz-hint">Add a picture first</p>}
           </form>
         )}
       </section>

@@ -26,8 +26,7 @@ export function MatDialog({ placeId, onClose }: { placeId?: string; onClose: () 
   if (!pid) return <Dialog title="Give a place a picture" onClose={onClose}><p>Add a place first.</p><div className="dz-actions"><button type="button" className="btn btn-secondary dz-tap" onClick={onClose}>Close</button></div></Dialog>
   const z = def.zones.find(x => x.id === pid)
   return (
-    <Dialog title="Give a place a picture" onClose={onClose} initialFocusSelector="#dz-mat-pic">
-      <p className="dz-hint">A picture behind a place, such as a player mat. The pieces in the place are laid out over it.</p>
+    <Dialog title="Mat" onClose={onClose} initialFocusSelector="#dz-mat-pic">
       {def.zones.length > 1 && (
         <div className="dz-field"><label className="dz-label" htmlFor="dz-mat-place">Place</label>
           <select id="dz-mat-place" value={pid} onChange={e => setPid(e.target.value)}>{def.zones.map(x => <option key={x.id} value={x.id}>{x.label || x.id}</option>)}</select></div>

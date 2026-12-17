@@ -507,3 +507,15 @@ button.dz-chip:hover { border-color: var(--neon-cyan); background: var(--surface
 .dz-drawer .dz-inspector-head { padding-bottom: var(--space-3); border-bottom: 1px solid var(--edge-subtle); margin-bottom: var(--space-3); }
 @keyframes dz-drawer-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .dz-drawer-docked, .dz-drawer-overlay { animation: none; } }
+
+/* Terse pass: the "?" row in the Add palette, and tighter section spacing. */
+.dz-palette-top { display: flex; justify-content: flex-end; }
+.dz-slw, .dz-slw-wide { gap: var(--space-3); }
+.dz-panel { padding: var(--space-3); gap: var(--space-2); }
+.dz-legend-info { margin-left: var(--space-1); }
+.dz-workshop .dz-form, .dz-workshop .dz-section-body { gap: var(--space-3); }
+.dz-workshop .dz-sharing { gap: var(--space-4); }
+.dz-workshop .dz-share-section { gap: var(--space-2); }
+.dz-workshop .dz-radio-block { padding: 0; }
+.dz-workshop .dz-sharing .dz-hint:empty, .dz-workshop .dz-sharing [role='status']:empty { display: none; }
+.dz-workshop .dz-section .dz-list:empty { display: none; }

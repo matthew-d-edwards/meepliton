@@ -34,7 +34,7 @@ export function WhatHappened({ trace, moveCount, onJump }: { trace: TraceEntry[]
   const groups = STEP_ORDER.map(step => ({ step, items: last.filter(t => t.step === step) })).filter(g => g.items.length > 0)
   return (
     <details className="dz-advanced dz-insight" open>
-      <summary>What just happened</summary>
+      <summary>What happened</summary>
       <div className="dz-advanced-body">
         {groups.map(g => (
           <section key={g.step} className="dz-insight-group" aria-label={STEP_TITLE[g.step]}>
@@ -62,7 +62,7 @@ export function WhyNot({ explain, seat, onJump }: { explain: ExplainEntry[]; sea
             <span aria-hidden="true">{e.available ? '\u2713' : '\u2715'} </span>
             <strong>{e.label}</strong>{': '}
             {e.available
-              ? <span>possible now.</span>
+              ? <span>possible</span>
               : <Source path={e.path} ruleId={e.ruleId} text={`not possible. ${e.reason ?? e.text}`} onJump={onJump} />}
           </li>
         ))}

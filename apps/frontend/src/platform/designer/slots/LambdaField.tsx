@@ -1,6 +1,6 @@
 import type { Expr } from '../../../engine/types'
 import { fieldId, useDesigner, useFieldDiagnostics } from '../context'
-import { DiagnosticList } from '../ui'
+import { DiagnosticList, InfoButton } from '../ui'
 
 const LAMBDA = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=>\s*([\s\S]*)$/
 
@@ -34,7 +34,7 @@ export function LambdaField({ path, label, hint, value, param, paramHelp, option
   const hintId = `${id}-hint`
   return (
     <div className={`dz-field${diags.some(d => d.severity === 'error') ? ' dz-field-invalid' : ''}`}>
-      <label className="dz-label" htmlFor={id}>{label}</label>
+      <span className="dz-label-row"><label className="dz-label" htmlFor={id}>{label}</label><InfoButton text={`${paramHelp}${hint ? ` ${hint}` : ''}`} label={`About ${label}`} /></span>
       <div className="dz-lambda">
         <code className="dz-name-chip" aria-hidden="true">{name} {'\u2192'}</code>
         <input
@@ -49,7 +49,7 @@ export function LambdaField({ path, label, hint, value, param, paramHelp, option
           }}
         />
       </div>
-      <p id={hintId} className="dz-hint">{paramHelp}{hint ? ` ${hint}` : ''}</p>
+      <span id={hintId} hidden>{paramHelp}{hint ? ` ${hint}` : ''}</span>
       <DiagnosticList items={diags} />
     </div>
   )

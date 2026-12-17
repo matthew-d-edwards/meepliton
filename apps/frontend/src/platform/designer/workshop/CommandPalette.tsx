@@ -37,7 +37,7 @@ export function CommandPalette({ commands, onClose }: { commands: PaletteCommand
       const label = nameOf(ws.def, sel)
       for (const { entry, label: l } of flatten(buildMenu(ws.def, sel, { stage: ws.stageHint }))) {
         if (!match(l)) continue
-        out.push({ id: `menu:${entry.id}:${l}`, group: `For ${sel.kind === 'game' ? 'the game' : label}`, label: l, hint: entry.disabled ?? entry.description ?? '', run: () => { onClose(); ws.runEntry(entry, sel) } })
+        out.push({ id: `menu:${entry.id}:${l}`, group: `For ${sel.kind === 'game' ? 'the game' : label}`, label: l, hint: entry.disabled ?? '', run: () => { onClose(); ws.runEntry(entry, sel) } })
       }
       for (const c of commands) if (match(c.label)) out.push({ id: `cmd:${c.id}`, group: 'Commands', label: c.label, hint: c.hint ?? '', run: () => { onClose(); c.run() } })
     }
@@ -65,11 +65,11 @@ export function CommandPalette({ commands, onClose }: { commands: PaletteCommand
   return (
     <div className="dz-overlay" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
       <div className="dz-dialog dz-palette-dialog" role="dialog" aria-modal="true" aria-label="Find or do anything">
-        <label htmlFor="dz-cmd-input" className="dz-label">Find anything, or do anything</label>
+        <label htmlFor="dz-cmd-input" className="sr-only">Find or do anything</label>
         <input
           id="dz-cmd-input" ref={inputRef} type="text" role="combobox" aria-expanded="true" aria-controls="dz-cmd-list" aria-autocomplete="list"
           aria-activedescendant={results[active] ? `dz-cmd-${active}` : undefined}
-          value={q} placeholder="Type a name, or an action like add a stage. Start with > for commands, # for things." autoComplete="off"
+          value={q} placeholder="Search" autoComplete="off"
           onChange={e => setQ(e.target.value)} onKeyDown={onKey}
         />
         <p className="sr-only" role="status">{results.length} result{results.length === 1 ? '' : 's'}</p>
@@ -89,7 +89,7 @@ export function CommandPalette({ commands, onClose }: { commands: PaletteCommand
               </Fragment>
             )
           })}
-          {results.length === 0 && <li role="presentation" className="dz-hint">Nothing found.</li>}
+          {results.length === 0 && <li role="presentation" className="dz-hint">No results</li>}
         </ul>
       </div>
     </div>

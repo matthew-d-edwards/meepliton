@@ -45,11 +45,11 @@ function UsedBy({ thing }: { thing: Thing }) {
   )
   return (
     <>
-      <Fold title="Rules about this" count={rules.length} defaultOpen={rules.length > 0}>
-        {rules.length === 0 ? <p className="dz-hint">No rules or actions mention {nameOf(ws.def, thing)} yet. Use the {'\u22EF'} menu to add one.</p> : list(rules)}
+      <Fold title="Rules" count={rules.length} defaultOpen={rules.length > 0}>
+        {rules.length === 0 ? <p className="dz-hint">None</p> : list(rules)}
       </Fold>
-      <Fold title="Where is this used?" count={others.length} defaultOpen={false}>
-        {others.length === 0 ? <p className="dz-hint">Nothing else uses it.</p> : list(others)}
+      <Fold title="Used by" count={others.length} defaultOpen={false}>
+        {others.length === 0 ? <p className="dz-hint">None</p> : list(others)}
       </Fold>
     </>
   )
@@ -63,8 +63,8 @@ export function Inspector({ update, onClose }: { update: Update; onClose?: () =>
   const name = nameOf(def, t)
 
   let body: ReactNode = null
-  if (t.kind === 'game' || t.kind === 'option') body = <p className="dz-hint">Pick a piece, place, rule or anything else in the section to see its details here. The game's own settings are in Start, Rules, Look and Share.</p>
-  else if (i < 0 && t.kind !== 'space') body = <p className="dz-hint">This {KIND_WORD[t.kind]} no longer exists.</p>
+  if (t.kind === 'game' || t.kind === 'option') body = <p className="dz-hint">Nothing selected</p>
+  else if (i < 0 && t.kind !== 'space') body = <p className="dz-hint">Removed</p>
   else {
     switch (t.kind) {
       case 'piece': body = <><PowersEditor def={def} index={i} update={update} readOnly={ws.readOnly} /><PieceTypeFields def={def} index={i} update={update} /></>; break
@@ -72,7 +72,7 @@ export function Inspector({ update, onClose }: { update: Update; onClose?: () =>
       case 'board': body = <BoardFields def={def} index={i} update={update} />; break
       case 'space': {
         const bi = (def.boards ?? []).findIndex(b => b.id === splitSpace(t.id)[0])
-        body = bi < 0 ? <p className="dz-hint">This space no longer exists.</p> : <><p className="dz-hint">Spaces are edited with their board. Move them, link them and name them here.</p><BoardFields def={def} index={bi} update={update} /></>
+        body = bi < 0 ? <p className="dz-hint">Removed</p> : <><BoardFields def={def} index={bi} update={update} /></>
         break
       }
       case 'value': body = <ValueSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break

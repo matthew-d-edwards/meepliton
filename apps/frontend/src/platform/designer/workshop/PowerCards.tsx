@@ -5,7 +5,7 @@ import { useState } from 'react'
 import type { ComponentSet, Expr, GameDefinition, PieceRuleDef, Script } from '../../../engine/types'
 import { fieldId, useFieldDiagnostics } from '../context'
 import { SLUG, uniqueId } from '../fields'
-import { DiagnosticList } from '../ui'
+import { DiagnosticList, InfoButton } from '../ui'
 import { inferKind } from '../tabs/BehaviourEditor'
 import { renameKey } from '../tabs/kv'
 import { CondCard, ScriptCard } from './sentence/Cards'
@@ -125,9 +125,8 @@ export function PowersEditor({ def, index: i, update, readOnly }: { def: GameDef
 
   return (
     <section className="dz-powers" id={fieldId(`${p}.powers`)} tabIndex={-1} aria-label={`Powers of ${set.id}`}>
-      <h3 className="dz-subhead">Powers</h3>
-      <p className="dz-hint">A power is something this piece does or changes while the game is played. Pick a ready-made one, then change the details.</p>
-      {nothing && <p className="dz-hint">{set.id} has no powers yet.</p>}
+      <h3 className="dz-subhead">Powers<InfoButton label="About powers" text="A power is something this piece does or changes while the game is played. Pick a ready-made one, then change the details." /></h3>
+      {nothing && <p className="dz-hint">None</p>}
 
       {Object.entries(modifiers).map(([name, f]) => {
         const m = LESS.exec(text(f))
@@ -147,9 +146,9 @@ export function PowersEditor({ def, index: i, update, readOnly }: { def: GameDef
                 <input type="number" className="dz-sl dz-sl-input dz-sl-num" aria-label={`How much ${name} changes by`} value={m[3]} min={0} disabled={readOnly}
                   onChange={e => { const n = Math.max(0, Math.trunc(Number(e.target.value)) || 0); edit(s => ({ ...s, modifiers: { ...modifiers, [name]: `${m[1]} => ${m[1]} ${m[2]} ${n}` } })) }} />
               </div>
-            ) : <p className="dz-hint">It uses a formula: <code>{text(f)}</code>. Edit it in the form below.</p>}
-            {!used && <p className="dz-hint"><span aria-hidden="true">{'\u25B3'} </span>No rule asks for {name} yet, so this changes nothing. In a rule or action, use <code>modified("{name}", number)</code>.</p>}
-            {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => edit(s => { const n = { ...modifiers }; delete n[name]; return clean({ ...s, modifiers: n }) })}>Remove this power<span className="sr-only">: changes {name}</span></button>}
+            ) : <p className="dz-hint">Formula: <code>{text(f)}</code></p>}
+            {!used && <p className="dz-hint"><span aria-hidden="true">{'\u25B3'} </span>Unused: no rule asks for {name}. Use <code>modified("{name}", number)</code>.</p>}
+            {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => edit(s => { const n = { ...modifiers }; delete n[name]; return clean({ ...s, modifiers: n }) })}>Remove<span className="sr-only">: changes {name}</span></button>}
           </section>
         )
       })}
@@ -179,7 +178,7 @@ export function PowersEditor({ def, index: i, update, readOnly }: { def: GameDef
                   </div>
                 )
                 : <CondCard path={`${p}.abilities.${name}`} label="Worked out as" env={env} ro={readOnly} value={value as Expr} onChange={v => edit(s => ({ ...s, abilities: { ...abilities, [name]: v ?? '' } }))} />}
-            {!runs && <p className="dz-hint"><span aria-hidden="true">{'\u25B3'} </span>Nothing {kind === 'script' ? 'runs' : 'asks for'} {name} yet.</p>}
+            {!runs && <p className="dz-hint"><span aria-hidden="true">{'\u25B3'} </span>Unused</p>}
             {kind === 'script' && !runs && !readOnly && actionsWithPiece.length > 0 && (
               <div className="dz-sl-row">
                 <label htmlFor={`${fieldId(`${p}.abilities.${name}`)}-wire`}>Run it when this action is done</label>
@@ -201,7 +200,7 @@ export function PowersEditor({ def, index: i, update, readOnly }: { def: GameDef
                 </select>
               </div>
             )}
-            {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => edit(s => { const n = { ...abilities }; delete n[name]; return clean({ ...s, abilities: n }) })}>Remove this power<span className="sr-only">: {name}</span></button>}
+            {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => edit(s => { const n = { ...abilities }; delete n[name]; return clean({ ...s, abilities: n }) })}>Remove<span className="sr-only">: {name}</span></button>}
           </section>
         )
       })}
@@ -248,7 +247,7 @@ export function PowersEditor({ def, index: i, update, readOnly }: { def: GameDef
                 </div>
               )
               : <ScriptCard path={`${rp}.do`} label="Then" env={renv} ro={readOnly} value={r.do} onChange={v => setRule({ ...r, do: v ?? [] })} />}
-            {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => edit(s => clean({ ...s, rules: (s.rules ?? []).filter((_, j) => j !== k) }))}>Remove this power<span className="sr-only">: {r.id}</span></button>}
+            {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => edit(s => clean({ ...s, rules: (s.rules ?? []).filter((_, j) => j !== k) }))}>Remove<span className="sr-only">: {r.id}</span></button>}
           </section>
         )
       })}
@@ -256,20 +255,20 @@ export function PowersEditor({ def, index: i, update, readOnly }: { def: GameDef
       {rules.length + Object.keys(modifiers).length > 0 && (
         <p className="dz-hint">
           {liveHere.length > 0
-            ? `These only work while ${set.id} is in: ${liveHere.join(', ')}. Choose where in the place's own settings (Live).`
-            : `These only work while ${set.id} is in a place marked as live. No place is marked yet. Open a place and tick Live.`}
+            ? `Live in: ${liveHere.join(', ')}`
+            : `Not live anywhere: tick Live on a place`}
         </p>
       )}
       <DiagnosticList items={diags.filter(d => /abilities|rules|modifiers/.test(d.path))} />
 
       {!readOnly && (
         <div className="dz-field dz-addpower">
-          <label className="dz-label" htmlFor={`${fieldId(`${p}.powers`)}-pick`}>Give it a power</label>
-          <select id={`${fieldId(`${p}.powers`)}-pick`} value={choice} onChange={e => setChoice(e.target.value)} aria-describedby={`${fieldId(`${p}.powers`)}-desc`}>
+          <label className="dz-label" htmlFor={`${fieldId(`${p}.powers`)}-pick`}>Add a power</label>
+          <select id={`${fieldId(`${p}.powers`)}-pick`} value={choice} title={list.find(t => t.id === choice)?.disabled ?? list.find(t => t.id === choice)?.description} onChange={e => setChoice(e.target.value)} aria-describedby={`${fieldId(`${p}.powers`)}-desc`}>
             {list.map(t => <option key={t.id} value={t.id} disabled={!!t.disabled}>{t.title}{t.disabled ? ' (not yet)' : ''}</option>)}
           </select>
-          <p id={`${fieldId(`${p}.powers`)}-desc`} className="dz-hint">{list.find(t => t.id === choice)?.disabled ?? list.find(t => t.id === choice)?.description}</p>
-          <button type="button" className="btn btn-primary btn-sm dz-tap" disabled={!!list.find(t => t.id === choice)?.disabled} onClick={add}>Add this power</button>
+          <span id={`${fieldId(`${p}.powers`)}-desc`} hidden>{list.find(t => t.id === choice)?.disabled ?? list.find(t => t.id === choice)?.description}</span>
+          <button type="button" className="btn btn-primary btn-sm dz-tap" disabled={!!list.find(t => t.id === choice)?.disabled} onClick={add}>Add</button>
           {said && <p className="dz-hint" role="status">{said}</p>}
         </div>
       )}

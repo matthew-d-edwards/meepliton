@@ -108,18 +108,18 @@ export default function DesignerListPage() {
             <span className="dz-badges">{gameBadges(d).map(b => <span key={b} className="dz-tag">{b}</span>)}{d.extends && <span className="dz-tag">Add-on{baseName ? ` of ${baseName}` : ''}</span>}</span>
             {ownerLabel(d) && <> <span className="dz-def-owner">{ownerLabel(d)}</span></>}
           </p>
-          <p className="dz-def-desc">{d.description || 'No description yet.'}</p>
+          {d.description && <p className="dz-def-desc">{d.description}</p>}
           <p className="dz-def-meta">
             {d.minPlayers}{'\u2013'}{d.maxPlayers} players
             {' \u00b7 '}
-            <span className={d.isValid ? 'dz-valid' : 'dz-invalid'}>{d.isValid ? '\u2714 Valid' : '\u2716 Has errors'}</span>
+            <span className={d.isValid ? 'dz-valid' : 'dz-invalid'}>{d.isValid ? '\u2714 Valid' : '\u2716 Errors'}</span>
             {d.updatedAt && <> {' \u00b7 '} <span className="dz-date">{formatDate(d.updatedAt)}</span></>}
           </p>
         </div>
         <div className="dz-def-actions">
           <Link to={`/designer/${d.id}`} className="btn btn-secondary btn-sm dz-tap">{canEdit(d) ? 'Edit' : 'View'}</Link>
           <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={!d.isValid || busyId === d.id}
-            title={d.isValid ? undefined : 'Fix the problems in this game before playing it.'} onClick={() => void play(d)}>{d.extends ? 'Play with its base game' : 'Play'}</button>
+            title={d.isValid ? (d.extends ? 'Play with its base game' : undefined) : 'Fix problems first'} onClick={() => void play(d)}>Play</button>
           {mayCopy && <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={busyId === d.id} onClick={() => void makeExpansion(d)}>Make an add-on<span className="sr-only"> of {d.name}</span></button>}
           {(d.isExample || d.allowCopy) && !d.isMine && <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={busyId === d.id} onClick={() => void copy(d)}>Make a copy</button>}
           {!d.isExample && d.myRole === 'owner' && <button type="button" className="btn btn-danger btn-sm dz-tap" onClick={() => setToDelete(d)}>Delete</button>}
@@ -162,7 +162,7 @@ export default function DesignerListPage() {
             <h2 className="dz-section-title" id="dz-mine">My games</h2>
             {mine.length === 0 ? (
               <div className="dz-empty">
-                <p>You have not made a game yet.</p>
+                <p>No games</p>
                 <button type="button" className="btn btn-primary btn-sm dz-tap" onClick={() => setNewOpen(true)}>New game</button>
               </div>
             ) : <ul className="dz-defs">{group(mine)}</ul>}
@@ -181,8 +181,7 @@ export default function DesignerListPage() {
           )}
           <section aria-labelledby="dz-examples">
             <h2 className="dz-section-title" id="dz-examples">Examples</h2>
-            <p className="dz-hint">Play these, look at how they work, or make a copy to change.</p>
-            {examples.length === 0 ? <p className="dz-hint">No examples yet.</p> : <ul className="dz-defs">{group(examples)}</ul>}
+            {examples.length === 0 ? <p className="dz-hint">No examples</p> : <ul className="dz-defs">{group(examples)}</ul>}
           </section>
         </>
       )}
@@ -192,7 +191,6 @@ export default function DesignerListPage() {
 
       {toDelete && (
         <Dialog title={`Delete ${toDelete.name}?`} onClose={() => setToDelete(null)} initialFocusSelector="[data-initial]">
-          <p>This cannot be undone. Rooms already started keep working.</p>
           <div className="dz-actions">
             <button type="button" data-initial className="btn btn-secondary dz-tap" onClick={() => setToDelete(null)}>Cancel</button>
             <button type="button" className="btn btn-danger dz-tap" onClick={() => void confirmDelete()}>Delete game</button>
@@ -229,14 +227,14 @@ function NewGameDialog({ examples, onClose, onCreated }: { examples: DefinitionS
     <Dialog title="New game" onClose={onClose}>
       <form onSubmit={e => void create(e)}>
         <fieldset className="dz-fieldset">
-          <legend className="dz-label">Start from</legend>
-          <label className="dz-radio"><input type="radio" name="tpl" checked={template === ''} onChange={() => setTemplate('')} /> Blank starter</label>
+          <legend className="sr-only">Start from</legend>
+          <label className="dz-radio"><input type="radio" name="tpl" checked={template === ''} onChange={() => setTemplate('')} /> Blank</label>
           {examples.map(x => (
-            <label key={x.id} className="dz-radio"><input type="radio" name="tpl" checked={template === x.id} onChange={() => setTemplate(x.id)} /> Copy of {x.name}</label>
+            <label key={x.id} className="dz-radio"><input type="radio" name="tpl" checked={template === x.id} onChange={() => setTemplate(x.id)} /> {x.name} (copy)</label>
           ))}
         </fieldset>
         <div className="dz-field">
-          <label className="dz-label" htmlFor="dz-new-name">Name (optional)</label>
+          <label className="dz-label" htmlFor="dz-new-name">Name</label>
           <input id="dz-new-name" type="text" value={name} onChange={e => setName(e.target.value)} autoComplete="off" />
         </div>
         {err && <p className="dz-diag dz-diag-error" role="alert"><span aria-hidden="true">{'\u2716'} </span>Error: {err}</p>}

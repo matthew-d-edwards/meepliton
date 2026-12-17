@@ -12,7 +12,7 @@ import { mergeForNames } from '../expansion'
 import { allOptions, defaultValues } from '../options'
 import { ProblemsList } from '../ProblemsPanel'
 import { TableSetupDialog, needsSetup } from '../TableSetup'
-import { useMediaQuery, Dialog } from '../ui'
+import { useMediaQuery, Dialog, InfoButton } from '../ui'
 import { useDefinitionEditor } from '../useDefinitionEditor'
 import { JsonTab } from '../tabs/JsonTab'
 import '../designer.css'
@@ -112,11 +112,11 @@ export default function WorkshopPage() {
   const [params, setParams] = useSearchParams()
   const [ui, setUi] = useState<StoredUi>(() => loadUi(id))
   const urlSection = parseSection(params.get('section'))
-  const section: SectionId = urlSection ?? ui.section ?? 'start'
+  // A blank game opens on Game (the starters); any other game opens on the table.
+  const section: SectionId = urlSection ?? ui.section ?? (definition && !isBlankTemplate(definition) ? 'board' : 'start')
   const sectionRef = useRef<SectionId>(section)
   sectionRef.current = section
   const tryIt = section === 'try'
-  const [tried, setTried] = useState(false)
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [problemsOpen, setProblemsOpen] = useState(false)
@@ -265,7 +265,7 @@ export default function WorkshopPage() {
     // the undo hint is said the first time only, so it does not repeat after every change.
     announce(toldUndo.current ? res.message : `${res.message} Undo with Control Z.`)
     toldUndo.current = true
-    showToast(res.message)
+    showToast(label)
     return true
   }, [readOnly, applyDef, select, requestFocus, announce, showToast])
 
@@ -288,7 +288,7 @@ export default function WorkshopPage() {
         if (res.count > 0) {
           next = res.def
           const said = `Renamed ${tr.applied} to ${rn.to} in ${res.count} place${res.count === 1 ? '' : 's'} in your rules.`
-          showToast(said)
+          showToast(`Renamed in ${res.count} place${res.count === 1 ? '' : 's'}`)
           announce(said)
         }
         tr.applied = rn.to
@@ -383,7 +383,7 @@ export default function WorkshopPage() {
     const cur = defRef.current
     if (!cur || readOnly || files.length === 0) return
     const images = files.filter(f => ['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(f.type))
-    if (images.length === 0) { announce('That file is not a picture. Use PNG, JPEG, WebP or GIF.'); showToast('That file is not a picture. Use PNG, JPEG, WebP or GIF.'); return }
+    if (images.length === 0) { announce('That file is not a picture. Use PNG, JPEG, WebP or GIF.'); showToast('Not a picture'); return }
     const res = await uploadFiles(id, cur, images.slice(0, 20))
     for (const p of res.problems) { announce(p); showToast(p) }
     const added = res.added
@@ -584,7 +584,6 @@ export default function WorkshopPage() {
     const changed = prevSection.current !== section
     prevSection.current = section
     if (!changed) return undefined
-    if (tryIt) setTried(true)
     // Opening Try it starts trying (unless a found game was just loaded into it).
     // The session stays alive across section switches; it restarts on the first open or when the game changed since.
     if (tryIt) {
@@ -913,9 +912,9 @@ export default function WorkshopPage() {
   const canMakeExpansion = !definition.extends && (editor.myRole === 'owner' || editor.isExample || editor.allowCopy)
   const saveText = readOnly ? 'View only'
     : saveState === 'saving' ? 'Saving\u2026'
-    : saveState === 'failed' ? 'Could not save. Trying again when you edit.'
+    : saveState === 'failed' ? 'Not saved'
     : saveState === 'conflict' ? 'Changed elsewhere'
-    : dirty ? 'Unsaved changes' : 'All changes saved'
+    : dirty ? 'Unsaved' : 'Saved'
   const saveIcon = saveState === 'saving' ? '\u21BB' : dirty || saveState === 'failed' || saveState === 'conflict' ? '\u25CF' : '\u2713'
 
   /** Art tools live in Look: go there quietly (the dialog takes focus) and open the tool. */
@@ -972,6 +971,7 @@ export default function WorkshopPage() {
     const title = STARTERS.find(x => x.id === starterId)?.title ?? 'a starter'
     commit(`Start: ${title}`, () => res)
     dismissStarter()
+    pickSection('board')
   }
   const sectionProps: SectionProps = {
     section, gameId: id, def: definition, base, baseProblem, readOnly, dirty, role: editor.myRole, isExample: editor.isExample, canShare, canMakeAddOn: canMakeExpansion && !readOnly,
@@ -984,7 +984,6 @@ export default function WorkshopPage() {
       boardListOpen: ui.boardListOpen ?? (roomy || (wide && selected.kind !== 'game')), setBoardListOpen: o => setUi(u => ({ ...u, boardListOpen: o })),
     },
     starters: { visible: !starterGone && !readOnly && isBlankTemplate(definition), error: starterError, apply: starterApply, dismiss: dismissStarter },
-    tried,
     settings: { options, values: previewValues, setValue: (oid, v) => setVariantValues(x => ({ ...x, [oid]: v })), addOns: switchable, ticked: tickedAddOns, toggleAddOn: a => setAddOns(l => (l.includes(a) ? l.filter(x => x !== a) : [...l, a])) },
     table: { preview, seat, seats, setSeat, reshuffle: () => setSeed(x => x + 1), arranging, setArranging, arrange: arrangeUpdate },
     trying: { state: trying, players: tryCount, playerRange: [definition.meta.minPlayers, definition.meta.maxPlayers], setPlayers: n => { setTryPlayers(n); trying.startAgain() }, jumpToSource },
@@ -995,12 +994,12 @@ export default function WorkshopPage() {
   }
 
   const moreEntries: MoreEntryDef[] = [
-    { id: 'history', label: 'History\u2026', description: 'Go back to how the game looked at an earlier step.', run: () => setHistoryOpen(true) },
+    { id: 'history', label: 'History\u2026', run: () => setHistoryOpen(true) },
     { id: 'find', label: 'Find or do anything', shortcut: 'Ctrl K', run: () => setPaletteOpen(true) },
     ...(canMakeExpansion && !readOnly ? [{ id: 'addon', label: 'Make an add-on\u2026', run: () => setAddOnAsk(true) }] : []),
     { id: 'json', label: 'View or edit the JSON\u2026', run: () => setJsonOpen(true) },
     { id: 'theme', label: theme === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme', run: toggleTheme },
-    { id: 'classic', label: 'Classic view', description: 'The older tabbed editor.', run: () => navigate(`/designer/${id}?view=classic`) },
+    { id: 'classic', label: 'Classic view', run: () => navigate(`/designer/${id}?view=classic`) },
     { id: 'shortcuts', label: 'Keyboard shortcuts', run: () => setShortcutsOpen(true) },
     { id: 'account', label: 'Account settings', run: () => { if (dirty && !readOnly) setLeaveTarget('/account'); else navigate('/account') } },
   ]
@@ -1052,7 +1051,7 @@ export default function WorkshopPage() {
                   <div className="dz-pop dz-pop-wide" id="dz-problems-pop" role="dialog" aria-label="Problems" onKeyDown={e => { if (e.key === 'Escape') setProblemsOpen(false) }}>
                     {diagnostics.length > 0 && <ProblemsList items={diagnostics} onJump={jumpToProblem} />}
                     <CheckList check={check} entries={entries} finding={finding} findMessage={findMessage} onShowOne={n => void showMeOne(n)} onStop={() => findCtl.current?.abort()} />
-                    {diagnostics.length === 0 && entries.length === 0 && check.state === 'idle' && <p className="dz-hint">Nothing to fix.</p>}
+                    {diagnostics.length === 0 && entries.length === 0 && check.state === 'idle' && <p className="dz-hint">No problems.</p>}
                   </div>
                 ) : null,
               }}
@@ -1062,7 +1061,6 @@ export default function WorkshopPage() {
                 entries: moreEntries, buttonRef: moreBtn,
                 historyPopover: historyOpen ? (
                   <div className="dz-pop" id="dz-history" role="dialog" aria-label="History of changes" onKeyDown={e => { if (e.key === 'Escape') setHistoryOpen(false) }}>
-                    <p className="dz-hint">Choose a step to go back to how the game looked then. You can still redo.</p>
                     <ol className="dz-history-list" reversed>
                       {history.entries.map((e, i) => (
                         <li key={`${e.at}-${i}`}>
@@ -1079,7 +1077,7 @@ export default function WorkshopPage() {
 
             {recover && !readOnly && (
               <div className="info-box info-cyan dz-banner" role="alert">
-                <b>Unsaved changes were kept on this device.</b>{' '}
+                <b>Unsaved changes found.</b>{' '}
                 <button type="button" className="btn btn-primary btn-sm dz-tap" onClick={() => { applyDef(recover, 'Restored unsaved changes'); setRecover(null) }}>Restore them</button>{' '}
                 <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => { setRecover(null); try { localStorage.removeItem(`meepliton.workshop.recover.${id}`) } catch { /* ignore */ } }}>Discard them</button>
               </div>
@@ -1116,7 +1114,7 @@ export default function WorkshopPage() {
               onChange={e => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) void handleFiles(f, pictureTarget.current) }} />
 
             {menu && (
-              <ActionMenu title={nameOf(definition, menu.thing)} subtitle={menu.thing.kind === 'game' ? 'The game' : menu.thing.kind} entries={buildMenu(definition, menu.thing, { stage: stageHint })}
+              <ActionMenu title={nameOf(definition, menu.thing)} entries={buildMenu(definition, menu.thing, { stage: stageHint })}
                 at={menu.at} onPick={e => { const th = menu.thing; closeMenu(); runEntry(e, th) }} onClose={closeMenu} />
             )}
             <ArtHost req={artReq} onClose={() => setArtReq(null)} />
@@ -1125,7 +1123,6 @@ export default function WorkshopPage() {
 
             {moveTo && (
               <Dialog title={`Move ${nameOf(definition, moveTo)} to...`} onClose={() => setMoveTo(null)}>
-                <p className="dz-hint">Choose where it goes in the list.</p>
                 <ol className="dz-moveto">
                   {(() => {
                     const rows = itemsOfKind(definition, moveTo.kind)
@@ -1133,7 +1130,7 @@ export default function WorkshopPage() {
                       <li key={r.id}>
                         <button type="button" className="btn btn-secondary dz-tap" disabled={r.id === moveTo.id}
                           onClick={() => { const t = moveTo; setMoveTo(null); commit('Move', d => C.moveThing(d, t, i)) }}>
-                          {r.id === moveTo.id ? `${i + 1}. ${r.id} (where it is now)` : `Position ${i + 1}, where ${r.id} is`}
+                          {r.id === moveTo.id ? `${i + 1}. ${r.id} (now)` : `${i + 1}. ${r.id}`}
                         </button>
                       </li>
                     ))
@@ -1146,7 +1143,7 @@ export default function WorkshopPage() {
               <Dialog title={`Where is ${nameOf(definition, usesFor)} used?`} onClose={() => setUsesFor(null)}>
                 {(() => {
                   const uses = usesOf(definition, usesFor)
-                  return uses.length === 0 ? <p>Nothing else mentions it.</p> : (
+                  return uses.length === 0 ? <p>Not used.</p> : (
                     <ul className="dz-uselist">{uses.map((u, i) => (
                       <li key={i}><button type="button" className="dz-use" onClick={() => { setUsesFor(null); select(u.thing, u.path) }}><span className="dz-use-name">{nameOf(definition, u.thing)}</span><code className="dz-use-snippet">{u.snippet}</code></button></li>
                     ))}</ul>
@@ -1171,11 +1168,11 @@ export default function WorkshopPage() {
             )}
             {deleteGuard && (
               <Dialog title={`${nameOf(definition, deleteGuard.thing)} is still used`} onClose={() => setDeleteGuard(null)} initialFocusSelector="[data-initial]">
-                <p>{nameOf(definition, deleteGuard.thing)} is mentioned in {deleteGuard.uses.length} place{deleteGuard.uses.length === 1 ? '' : 's'}. If you delete it, those places will show problems until you fix them.</p>
+                <p>Used in {deleteGuard.uses.length} place{deleteGuard.uses.length === 1 ? '' : 's'}.</p>
                 <ul className="dz-uselist">{deleteGuard.uses.slice(0, 12).map((u, i) => (
                   <li key={i}><button type="button" className="dz-use" onClick={() => { setDeleteGuard(null); select(u.thing, u.path) }}><span className="dz-use-name">{nameOf(definition, u.thing)}</span><code className="dz-use-snippet">{u.snippet}</code></button></li>
                 ))}</ul>
-                {deleteGuard.uses.length > 12 && <p className="dz-hint">and {deleteGuard.uses.length - 12} more.</p>}
+                {deleteGuard.uses.length > 12 && <p className="dz-hint">+{deleteGuard.uses.length - 12} more</p>}
                 <div className="dz-actions">
                   <button type="button" data-initial className="btn btn-secondary dz-tap" onClick={() => setDeleteGuard(null)}>Keep it</button>
                   <button type="button" className="btn btn-danger dz-tap" onClick={() => { const t = deleteGuard.thing; setDeleteGuard(null); commit('Delete', d => C.deleteThing(d, t)) }}>Delete anyway</button>
@@ -1184,30 +1181,28 @@ export default function WorkshopPage() {
             )}
             {saveState === 'conflict' && (
               <Dialog title="This game changed elsewhere" role="alertdialog" onClose={editor.dismissConflict} initialFocusSelector="[data-initial]">
-                <p>A newer version was saved (maybe by you, in another tab). Choose what to do with your changes.</p>
+                <p>A newer version was saved.</p>
                 <div className="dz-actions dz-actions-col">
                   <button type="button" data-initial className="btn btn-primary dz-tap" onClick={() => downloadJson(definition.meta.name, definition)}>Download my JSON</button>
-                  <button type="button" className="btn btn-secondary dz-tap" disabled={conflictBusy} onClick={async () => { setConflictBusy(true); try { await editor.keepMine() } finally { setConflictBusy(false) } }}>Keep my version (replaces the other change)</button>
+                  <button type="button" className="btn btn-secondary dz-tap" disabled={conflictBusy} onClick={async () => { setConflictBusy(true); try { await editor.keepMine() } finally { setConflictBusy(false) } }}>Keep mine</button>
                   {confirmReload ? (
-                    <p className="dz-confirm-line">This throws away your edits.{' '}
+                    <p className="dz-confirm-line">Discard your edits?{' '}
                       <button type="button" className="btn btn-danger btn-sm dz-tap" onClick={async () => { setConfirmReload(false); await editor.reloadLatest(); history.reset(defRef.current as GameDefinition) }}>Yes, reload</button>{' '}
                       <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => setConfirmReload(false)}>No</button></p>
-                  ) : <button type="button" className="btn btn-secondary dz-tap" onClick={() => setConfirmReload(true)}>Reload latest (discard my edits)</button>}
+                  ) : <button type="button" className="btn btn-secondary dz-tap" onClick={() => setConfirmReload(true)}>Reload latest</button>}
                 </div>
               </Dialog>
             )}
             {setupOpen && (
               <TableSetupDialog gameName={definition.extends ? (base?.meta.name ?? definition.meta.name) : definition.meta.name} options={options} expansions={setupExpansions}
                 lockedExpansions={definition.extends ? [id] : []}
-                intro={definition.extends ? `${definition.meta.name} is an expansion, so it is played together with ${base?.meta.name ?? 'its base game'}.` : undefined}
-                busy={playing} error={playError} onStart={s => void play(s)} onCancel={() => setSetupOpen(false)} />
+                                busy={playing} error={playError} onStart={s => void play(s)} onCancel={() => setSetupOpen(false)} />
             )}
             {addOnAsk && (
               <Dialog title={`Make an add-on for ${definition.meta.name || 'this game'}`} onClose={() => setAddOnAsk(false)} initialFocusSelector="[data-initial]">
-                <p>An add-on is a new game that is played together with this one. It can add pieces, places, rules and options, replace parts of this game, or take parts out. This game is not changed.</p>
-                <p className="dz-hint">You will be taken to the add-on. The things from this game show greyed out there, and you can only change what the add-on adds.</p>
                 {expansionError && <p className="dz-diag dz-diag-error" role="alert"><span aria-hidden="true">{'\u2716'} </span>Error: {expansionError}</p>}
                 <div className="dz-actions">
+                  <InfoButton label="About add-ons" text="A new game played together with this one. It can add to this game, replace parts of it or take parts out. This game is not changed." />
                   <button type="button" className="btn btn-secondary dz-tap" onClick={() => setAddOnAsk(false)}>Cancel</button>
                   <button type="button" data-initial className="btn btn-primary dz-tap" disabled={makingExpansion} aria-busy={makingExpansion} onClick={() => void makeExpansion().then(() => setAddOnAsk(false))}>
                     {makingExpansion ? 'Making the add-on\u2026' : 'Make the add-on'}
@@ -1217,7 +1212,6 @@ export default function WorkshopPage() {
             )}
             {leaveTarget && (
               <Dialog title="Leave without saving?" onClose={() => setLeaveTarget(null)} initialFocusSelector="[data-initial]">
-                <p>You have changes that are not saved yet.</p>
                 <div className="dz-actions">
                   <button type="button" data-initial className="btn btn-secondary dz-tap" onClick={() => setLeaveTarget(null)}>Keep editing</button>
                   <button type="button" className="btn btn-danger dz-tap" onClick={() => navigate(leaveTarget)}>Leave</button>

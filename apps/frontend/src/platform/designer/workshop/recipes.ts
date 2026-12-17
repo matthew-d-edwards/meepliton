@@ -324,10 +324,10 @@ function run(def: GameDefinition, recipe: string, a: Answers): GameDefinition | 
 }
 
 export const STARTERS: { id: string; title: string; summary: string }[] = [
-  { id: 'cards', title: 'Card game', summary: 'A deck, a hand each, a draw pile and a discard pile. Play a card that matches the top card, or draw. First to empty their hand wins.' },
-  { id: 'board', title: 'Board game', summary: 'A track with a pawn for each player. Roll the die and race to the last space.' },
-  { id: 'dice', title: 'Dice game', summary: 'Roll the die and add it to your score. First to 20 wins.' },
-  { id: 'empty', title: 'Start empty', summary: 'An empty Table place, and a Play stage with a Pass button. Add pieces, places and rules from the Add tab.' },
+  { id: 'cards', title: 'Card game', summary: 'Deck, hands, match or draw' },
+  { id: 'board', title: 'Board game', summary: 'Roll and race' },
+  { id: 'dice', title: 'Dice game', summary: 'Roll to 20' },
+  { id: 'empty', title: 'Start empty', summary: 'Empty table, Pass button' },
 ]
 
 export function applyStarter(def: GameDefinition, id: string): C.CmdResult | { error: string } {

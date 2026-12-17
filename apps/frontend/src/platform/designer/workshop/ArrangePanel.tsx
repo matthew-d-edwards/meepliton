@@ -2,6 +2,7 @@
 // Every pointer action has a keyboard twin (arrow keys on a box) and a menu twin (the box's menu) and a form twin (the numbers below).
 import { KeyboardEvent, PointerEvent, useEffect, useMemo, useRef, useState } from 'react'
 import type { DisplayMode, GameDefinition } from '../../../engine/types'
+import { InfoButton } from '../ui'
 import { ActionMenu } from './ActionMenu'
 import type { MenuEntry } from './menus'
 import * as A from './arrangeModel'
@@ -165,16 +166,12 @@ export function ArrangePanel({ def, update, readOnly, onDone }: Props) {
   return (
     <section className="dz-table dz-arrange" aria-labelledby="dz-table-h">
       <div className="dz-table-bar">
-        <h2 id="dz-table-h" className="dz-region-title" tabIndex={-1}>Arrange the table</h2>
-        <button type="button" className="btn btn-primary btn-sm dz-tap" onClick={onDone}>Done arranging</button>
-        {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => apply(A.autoArrange(def), 'Arrange it for me')}>Arrange it for me</button>}
-        {!readOnly && A.hasTable(def) && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => apply(A.clearTable(def), 'Back to automatic layout')}>Back to the automatic layout</button>}
+        <h2 id="dz-table-h" className="dz-region-title" tabIndex={-1}>Arrange</h2>
+        <button type="button" className="btn btn-primary btn-sm dz-tap" onClick={onDone}>Done</button>
+        {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => apply(A.autoArrange(def), 'Arrange it for me')}>Auto arrange</button>}
+        {!readOnly && A.hasTable(def) && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => apply(A.clearTable(def), 'Back to automatic layout')}>Reset layout</button>}
       </div>
-      <p className="dz-hint">
-        Each box is one part of the table, on a grid {A.COLUMNS} columns wide. Drag a box by its handle, or drag its corner to resize it. With the keyboard, focus a box and use the arrow keys to move it,
-        Shift and the arrow keys to resize it, or the Menu key for more. The numbers below do the same.
-        {!A.hasTable(def) && ' The table is laid out automatically until you change something.'}
-      </p>
+      <InfoButton label="How to arrange" text={`Each box is one part of the table, on a grid ${A.COLUMNS} columns wide. Drag a box by its handle, or drag its corner to resize it. With the keyboard, focus a box and use the arrow keys to move it, Shift and the arrow keys to resize it, or the Menu key for more. The numbers below do the same.${!A.hasTable(def) ? ' The table is laid out automatically until you change something.' : ''}`} />
       <p className="sr-only" role="status">{said}</p>
       {problem && <p className="dz-diag dz-diag-error" role="alert"><span aria-hidden="true">{'\u2716'} </span>{problem}</p>}
 
@@ -226,8 +223,8 @@ export function ArrangePanel({ def, update, readOnly, onDone }: Props) {
           return (
             <li key={t.id} className="dz-arr-item">
               <h4 className="dz-arr-item-name">{label}</h4>
-              {inGroup && <p className="dz-hint">Drawn inside the group {inGroup.label}.</p>}
-              {t.display === 'none' && <p className="dz-hint">Hidden: it is in the game but not drawn.</p>}
+              {inGroup && <p className="dz-hint">In group {inGroup.label}</p>}
+              {t.display === 'none' && <p className="dz-hint">Hidden</p>}
               {c && (
                 <fieldset className="dz-arr-fields" disabled={readOnly}>
                   <legend className="sr-only">Where {label} goes</legend>
@@ -282,10 +279,8 @@ export function ArrangePanel({ def, update, readOnly, onDone }: Props) {
           </div>
         </div>
       )}
-      {(def.table?.group ?? []).length === 0 && !grouping && <p className="dz-hint">A group shows several places or boards in one box, side by side as tabs or stacked.</p>}
 
-      <h3 className="dz-subhead" id="dz-arr-phone-h">Order on a phone</h3>
-      <p className="dz-hint">On a narrow screen everything is one column. This is its order, top to bottom.</p>
+      <h3 className="dz-subhead" id="dz-arr-phone-h">Phone order</h3>
       <ol className="dz-arr-order" aria-labelledby="dz-arr-phone-h">
         {phone.map((n, i) => (
           <li key={n}>
@@ -326,7 +321,7 @@ export function ArrangePanel({ def, update, readOnly, onDone }: Props) {
         </fieldset>
       )}
 
-      {menu && <ActionMenu title={nameOf(menu.name)} subtitle="On the table" entries={menuEntries(menu.name)} at={menu.at} onPick={e => { const n = menu.name; closeMenu(); pick(n, e) }} onClose={closeMenu} />}
+      {menu && <ActionMenu title={nameOf(menu.name)} entries={menuEntries(menu.name)} at={menu.at} onPick={e => { const n = menu.name; closeMenu(); pick(n, e) }} onClose={closeMenu} />}
     </section>
   )
 }

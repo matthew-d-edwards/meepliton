@@ -144,7 +144,7 @@ export function RulesList({ def, current, onPick }: { def: GameDefinition; curre
         <li className="dz-rl-block" role="presentation">
           <h3 className="dz-rl-title" id="dz-rl-stages">Turn order</h3>
           {def.phases.length === 0
-            ? <p className="dz-rl-hint">No stages yet. A stage is a part of a turn, like Draw or Play.</p>
+            ? <p className="dz-rl-hint">No stages</p>
             : <p className="sr-only">Stages, in the order they run. Alt and the up or down arrow moves a stage.</p>}
         </li>
         {def.phases.map((s, i) => <StageRow key={s.id} stage={s} index={i} total={def.phases.length} current={here(thingKey({ kind: 'stage', id: s.id }))} roving={roving} onPick={onPick} />)}

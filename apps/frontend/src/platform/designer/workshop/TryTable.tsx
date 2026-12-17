@@ -100,7 +100,7 @@ interface ControlsProps {
 export function TryControls({ t, seats, view, follow, onFollow, onSeat, players, playerRange, onPlayers, hasClocks, nextClock, onStartOver, children, tail, stacked = false, inline = false, compact = false }: ControlsProps) {
   const seatField = (
     <label className="try-field">
-      <span>Playing as:</span>
+      <span>Seat</span>
       <select value={Math.min(t.seat, seats - 1)} onChange={e => onSeat(Number(e.target.value))}>
         {Array.from({ length: seats }, (_, i) => <option key={i} value={i}>{seatName(view, i)}</option>)}
       </select>
@@ -109,7 +109,7 @@ export function TryControls({ t, seats, view, follow, onFollow, onSeat, players,
   const followBox = (
     <label className="try-check">
       <input type="checkbox" checked={follow} onChange={e => onFollow(e.target.checked)} />
-      <span>Follow whose turn it is</span>
+      <span>Follow turn</span>
     </label>
   )
   const playersField = playerRange[1] > playerRange[0] && (
@@ -123,14 +123,14 @@ export function TryControls({ t, seats, view, follow, onFollow, onSeat, players,
   const startOver = <button type="button" className="dz-quiet try-btn" onClick={onStartOver}>Start over</button>
   const stepBack = <button type="button" className="dz-quiet try-btn" disabled={t.moves.length === 0} onClick={t.stepBack}>Step back</button>
   const timePass = (inl: boolean): ReactNode => hasClocks && (
-    <Pop label="Let time pass" inline={inl}>
+    <Pop label="Time" inline={inl}>
       {close => (
         <div className="try-menu">
-          <button type="button" className="dz-quiet" onClick={() => { t.letTimePass(10); close() }}>10 seconds</button>
-          <button type="button" className="dz-quiet" onClick={() => { t.letTimePass(60); close() }}>1 minute</button>
+          <button type="button" className="dz-quiet" onClick={() => { t.letTimePass(10); close() }}>10 s</button>
+          <button type="button" className="dz-quiet" onClick={() => { t.letTimePass(60); close() }}>1 min</button>
           <button type="button" className="dz-quiet" disabled={nextClock === null} onClick={() => { if (nextClock !== null) t.letTimePass(nextClock); close() }}
-            title={nextClock === null ? 'No clock is running right now.' : undefined}>Until the next clock</button>
-          {nextClock === null && <p className="try-note">No clock is running right now.</p>}
+            title={nextClock === null ? 'No clock running' : undefined}>Next clock</button>
+          {nextClock === null && <p className="try-note">No clock running</p>}
         </div>
       )}
     </Pop>
@@ -201,7 +201,7 @@ export function TryInsightPanel({ trace, explain, seat, moveCount, onJump }: Pan
       <section aria-labelledby="try-wh-h" className="try-insight-sec">
         <h3 id="try-wh-h" className="try-insight-h">What happened</h3>
         {moveCount === 0 || groups.length === 0
-          ? <p className="try-note">Make a move and the rules that ran for it will be listed here.</p>
+          ? <p className="try-note">No moves yet</p>
           : groups.map(g => (
             <div key={g.step} role="group" aria-label={STEP_TITLE[g.step]} className="try-insight-group">
               <h4 className="try-insight-step">{STEP_TITLE[g.step]}</h4>
@@ -212,7 +212,7 @@ export function TryInsightPanel({ trace, explain, seat, moveCount, onJump }: Pan
       <section aria-labelledby="try-why-h" className="try-insight-sec">
         <h3 id="try-why-h" className="try-insight-h">Why can{'\u2019'}t I{'\u2026'}?</h3>
         {mine.length === 0
-          ? <p className="try-note">Nothing to explain yet.</p>
+          ? <p className="try-note">Nothing yet</p>
           : (
             <>
               <p className="try-note">Player {seat + 1}: {yes.length} possible, {no.length} not.</p>
@@ -260,23 +260,23 @@ export function TryTable({ t, view, onJump, onStartOver, onShowProblems, zoom }:
       {/* The table below also says it (in its own live notice), so these are not live regions: they would be read twice. */}
       {t.error && (
         <div className="try-msg try-msg-bad" role="alert">
-          <p><span aria-hidden="true">{'\u25B2'} </span><strong>This game cannot start yet.</strong> {t.diagnostics.find(d => d.severity === 'error')?.message ?? t.error}</p>
-          <p>It has problems to fix first.{' '}<button type="button" className="dz-link-btn" onClick={onShowProblems}>See the problems</button></p>
+          <p><span aria-hidden="true">{'\u25B2'} </span><strong>Cannot start.</strong> {t.diagnostics.find(d => d.severity === 'error')?.message ?? t.error}</p>
+          <p><button type="button" className="dz-link-btn" onClick={onShowProblems}>See problems</button></p>
         </div>
       )}
-      {refusal && nothingDue && <div className="try-msg"><p><span aria-hidden="true">{'\u25B2'} </span><strong>Nothing went off.</strong> No clock had run out by then. Try a longer wait.</p></div>}
+      {refusal && nothingDue && <div className="try-msg"><p><span aria-hidden="true">{'\u25B2'} </span><strong>Nothing due yet.</strong> Try a longer wait.</p></div>}
       {refusal && !nothingDue && (
         <div className={`try-msg${ruleFault ? ' try-msg-bad' : ''}`}>
           <p>
             <span aria-hidden="true">{'\u25B2'} </span>
-            <strong>{ruleFault ? 'A rule in this game could not run.' : 'That move was not allowed.'}</strong> {refusal.reason}{' '}
+            <strong>{ruleFault ? 'A rule could not run.' : 'That move was not allowed.'}</strong> {refusal.reason}{' '}
             {source && <button type="button" className="dz-link-btn" onClick={() => onJump(source.path, source.ruleId)}>Show the rule</button>}
           </p>
         </div>
       )}
       {view?.result && (
         <div className="try-msg try-msg-over">
-          <p><strong>The game is over.</strong> {winners.length > 0 ? `Winner${winners.length > 1 ? 's' : ''}: ${winners.join(', ')}.` : 'Nobody won (a draw).'}</p>
+          <p><strong>Game over.</strong> {winners.length > 0 ? `Winner${winners.length > 1 ? 's' : ''}: ${winners.join(', ')}` : 'Draw'}</p>
           <p>
             <button type="button" className="dz-quiet" onClick={onStartOver}>Start over</button>{' '}
             <button type="button" className="dz-quiet" disabled={t.moves.length === 0} onClick={t.stepBack}>Step back</button>
@@ -291,8 +291,8 @@ export function TryTable({ t, view, onJump, onStartOver, onShowProblems, zoom }:
               <EditHostContext.Provider value={TRY_HOST}>
                 <CustomGame state={view} players={[]} myPlayerId={seatPlayerId(Math.min(t.seat, Math.max(0, (t.response?.players ?? 1) - 1)))} roomId="workshop-try" dispatch={t.play} rejection={rejection} embedded={!phone} />
               </EditHostContext.Provider>
-            ) : t.error ? <p className="dz-table-empty">There is no table to show yet.</p>
-              : <p className="dz-table-empty" role="status" aria-busy="true">Setting out the table{'\u2026'}</p>}
+            ) : t.error ? <p className="dz-table-empty">No table yet</p>
+              : <p className="dz-table-empty" role="status" aria-busy="true">Loading{'\u2026'}</p>}
           </div>
         </div>
       </div>
