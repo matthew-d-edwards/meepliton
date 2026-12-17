@@ -951,7 +951,7 @@ export default function WorkshopPage() {
     { id: 'comfort-end', label: 'Players press End turn to finish their turn', run: () => commit('Players press End turn', d => K.setEndModeAll(d, 'manual')) },
     { id: 'how-key', label: 'Give the selected action a key', run: () => { if (selected.kind === 'action') commit('Add a key', d => I.addKeyInput(d, selected.id)); else announce('Select an action first.') } },
     { id: 'how-drag', label: 'Let players drag a piece to do the selected action', run: () => { if (selected.kind === 'action') commit('Add a drag', d => I.addDragInput(d, selected.id)); else announce('Select an action first.') } },
-    { id: 'arrange', label: 'Arrange the table', run: () => { focusOnSwitch.current = { how: 'none' }; goSection('board'); setArranging(true); window.setTimeout(() => document.getElementById('dz-table-h')?.focus(), 200) } },
+    { id: 'arrange', label: 'Lay out the table', run: () => { focusOnSwitch.current = { how: 'none' }; goSection('board'); setArranging(true); window.setTimeout(() => document.querySelector<HTMLElement>('.dz-pf-area')?.focus(), 200) } },
     { id: 'recipe', label: 'Add a ready-made pattern (recipe)', run: () => setRecipes({ initial: null }) },
     { id: 'undo', label: 'Undo', hint: 'Ctrl+Z', run: undo },
     { id: 'redo', label: 'Redo', hint: 'Ctrl+Shift+Z', run: redo },

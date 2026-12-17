@@ -1,6 +1,7 @@
 // What each drop means. One table, used for the live caption, the announcement and the real change.
 import type { GameDefinition } from '../../../engine/types'
 import * as C from './commands'
+import { putOnSpaceCmd, startInCmd } from './boardEdit/placing'
 import { Thing, indexOfThing, nameOf } from './model'
 
 export type PresetKind = 'piece' | 'place' | 'value' | 'stage' | 'action'
@@ -20,9 +21,16 @@ export interface DropPlan { caption: string; label: string; cmd: C.Cmd }
 export function planDrop(def: GameDefinition, drag: DragData, drop: DropData, shift = false): DropPlan | null {
   if (drag.type === 'preset') {
     if (drag.kind === 'piece') {
-      if (drop.type === 'thing' && (drop.thing.kind === 'place' || drop.thing.kind === 'space')) {
+      if (drop.type === 'thing' && drop.thing.kind === 'place') {
         const key = drop.thing.id
         return { caption: `Start in: ${nameOf(def, drop.thing)}`, label: `Add ${drag.label}`, cmd: d => C.addPiece(d, drag.preset, key) }
+      }
+      if (drop.type === 'thing' && drop.thing.kind === 'space') {
+        const key = drop.thing.id
+        return {
+          caption: `Start on: ${nameOf(def, drop.thing)}`, label: `Add ${drag.label}`,
+          cmd: d => { const made = C.addPiece(d, drag.preset); return made.select ? putOnSpaceCmd(made.def, made.select.id, key) ?? made : made },
+        }
       }
       if (drop.type === 'root') return { caption: `Add: ${drag.label}`, label: `Add ${drag.label}`, cmd: d => C.addPiece(d, drag.preset) }
       return null
@@ -58,8 +66,11 @@ export function planDrop(def: GameDefinition, drag: DragData, drop: DropData, sh
   }
   if (drop.type !== 'thing') return null
   const over = drop.thing
-  if (t.kind === 'piece' && (over.kind === 'place' || over.kind === 'space')) {
-    return { caption: `These start in: ${nameOf(def, over)}`, label: `${t.id} starts in ${over.id}`, cmd: d => C.startHere(d, t.id, over.id) }
+  if (t.kind === 'piece' && over.kind === 'place') {
+    return { caption: `These start in: ${nameOf(def, over)}`, label: `${t.id} starts in ${over.id}`, cmd: d => startInCmd(d, t.id, over.id) }
+  }
+  if (t.kind === 'piece' && over.kind === 'space') {
+    return { caption: `One starts on: ${nameOf(def, over)}`, label: `${t.id} starts on ${over.id}`, cmd: d => putOnSpaceCmd(d, t.id, over.id) }
   }
   if (t.kind === 'action' && over.kind === 'stage') {
     // Dragged out of a stage: it moves (Shift adds it to the new stage as well and leaves it in the old one).

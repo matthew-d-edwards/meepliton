@@ -26,9 +26,16 @@ function unitsAcross(g: BoardGenerator | undefined): number | null {
   return Math.max(1, Math.min(10, g.count))
 }
 
+/** A piece drawn on a space while setting up the start. `seat` picks its colour (null: a shared piece). */
+export interface CellToken { key: string; text: string; title: string; seat: number | null; ghost?: boolean }
+
 interface Props {
   board: BoardDef
   brush: Brush
+  /** 'paint' (the default) paints spaces; 'place' puts pieces on them, so a stroke is only drawn as picked and nothing is painted. */
+  mode?: 'paint' | 'place'
+  /** Pieces to draw on each space (place mode). */
+  tokens?: Map<string, CellToken[]>
   readOnly: boolean
   /** Spaces picked with the keyboard (Shift and arrows, or Ctrl+A). */
   selection: string[]
@@ -47,7 +54,7 @@ interface ResizeStart { x: number; y: number; cell: number; gen: BoardGenerator 
  * preview catches up when the editing stops). One drag is one stroke and one undo step. Cells are buttons with a roving
  * cursor: arrows move it, Space or Enter paints, Shift and arrows pick a box, Ctrl+A picks all, Delete clears paint, F2 renames.
  */
-export function BoardEditLayer({ board, brush, readOnly, selection, setSelection, onPaint, onRename, onResize }: Props) {
+export function BoardEditLayer({ board, brush, mode = 'paint', tokens, readOnly, selection, setSelection, onPaint, onRename, onResize }: Props) {
   const coarse = useMediaQuery('(pointer: coarse)')
   const phone = useMediaQuery('(max-width: 699px)')
   const stageRef = useRef<HTMLDivElement>(null)
@@ -84,9 +91,9 @@ export function BoardEditLayer({ board, brush, readOnly, selection, setSelection
   const shown = useMemo<BoardDef>(() => {
     let b = board
     if (draft) b = { ...b, generate: draft }
-    if (stroke && stroke.ids.length > 0) b = paintBoard(b, stroke.ids, brush)
+    if (mode === 'paint' && stroke && stroke.ids.length > 0) b = paintBoard(b, stroke.ids, brush)
     return b
-  }, [board, draft, stroke, brush])
+  }, [board, draft, stroke, brush, mode])
   const { preview, spaces, aspect } = useMemo(() => resolveSpaces(shown), [shown])
   const byId = useMemo(() => new Map(spaces.map(s => [s.id, s])), [spaces])
   const selected = useMemo(() => new Set(selection), [selection])
@@ -138,7 +145,7 @@ export function BoardEditLayer({ board, brush, readOnly, selection, setSelection
   // ── Keyboard ───────────────────────────────────────────────────────────────
   function startRename(id: string): void {
     const s = byId.get(id)
-    if (!s || readOnly) return
+    if (!s || readOnly || mode === 'place') return
     renameDone.current = false
     renameOpen.current = true
     setRenaming({ id, text: s.plainLabel ? '' : s.label })
@@ -244,7 +251,7 @@ export function BoardEditLayer({ board, brush, readOnly, selection, setSelection
           className="dz-be-frame"
           style={frameStyle}
           role="group"
-          aria-label={`${board.label || board.id}: ${total} spaces. Arrows move, Space paints, Shift and arrows pick a box, F2 renames`}
+          aria-label={`${board.label || board.id}: ${total} spaces. Arrows move, Space ${mode === 'place' ? 'puts the piece here' : 'paints'}, Shift and arrows pick a box, Delete ${mode === 'place' ? 'takes pieces off' : 'clears paint, F2 renames'}`}
           data-painting={stroke ? 'true' : undefined}
           onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel}
           onKeyDown={onKey}
@@ -259,7 +266,7 @@ export function BoardEditLayer({ board, brush, readOnly, selection, setSelection
               })}
             </svg>
           )}
-          {spaces.map(s => <Cell key={s.id} s={s} cursor={s.id === at} picked={selected.has(s.id) || (stroke?.ids.includes(s.id) ?? false)} />)}
+          {spaces.map(s => <Cell key={s.id} s={s} cursor={s.id === at} picked={selected.has(s.id) || (stroke?.ids.includes(s.id) ?? false)} tokens={tokens?.get(s.id)} />)}
           {rename && renaming && (
             <input
               className="dz-be-name" style={{ left: inputLeft, top: `calc(${rename.y}% - 18px)`, width: inputW }}
@@ -275,7 +282,7 @@ export function BoardEditLayer({ board, brush, readOnly, selection, setSelection
               onPointerDown={e => e.stopPropagation()}
             />
           )}
-          {!readOnly && gen && !phone && (
+          {!readOnly && gen && !phone && mode === 'paint' && (
             <button type="button" className="dz-be-handle" tabIndex={-1} aria-hidden="true" onPointerDown={handleDown} onPointerMove={handleMove} onPointerUp={handleUp} onPointerCancel={handleUp} />
           )}
         </div>
@@ -284,11 +291,11 @@ export function BoardEditLayer({ board, brush, readOnly, selection, setSelection
   )
 }
 
-function Cell({ s, cursor, picked }: { s: EditSpace; cursor: boolean; picked: boolean }) {
+function Cell({ s, cursor, picked, tokens }: { s: EditSpace; cursor: boolean; picked: boolean; tokens?: CellToken[] }) {
   const f = fillOf(s.color)
   const off = s.outline === 'none'
   const style = { left: `${s.x}%`, top: `${s.y}%`, width: `${s.w}%`, height: `${s.h}%`, ...f.vars } as CSSProperties
-  const parts = [s.label, s.kind ? s.kind : '', s.color && !s.kind ? s.color : '', off ? 'off' : ''].filter(Boolean)
+  const parts = [s.label, s.kind ? s.kind : '', s.color && !s.kind ? s.color : '', off ? 'off' : '', ...(tokens ?? []).map(t => t.title)].filter(Boolean)
   return (
     <button
       type="button" className="dz-be-cell" style={style} tabIndex={cursor ? 0 : -1}
@@ -297,6 +304,12 @@ function Cell({ s, cursor, picked }: { s: EditSpace; cursor: boolean; picked: bo
     >
       <span className="dz-be-shape" aria-hidden="true" />
       {!s.plainLabel && !DEFAULT_LABEL.test(s.label) && <span className="dz-be-label" aria-hidden="true">{s.label}</span>}
+      {tokens && tokens.length > 0 && (
+        <span className="dz-be-tokens" aria-hidden="true">
+          {tokens.slice(0, 3).map(t => <span key={t.key} className="dz-be-token" data-seat={t.seat ?? 'x'} data-ghost={t.ghost ? 'true' : undefined}>{t.text}</span>)}
+          {tokens.length > 3 && <span className="dz-be-token dz-be-more" data-seat="x">+{tokens.length - 2}</span>}
+        </span>
+      )}
     </button>
   )
 }

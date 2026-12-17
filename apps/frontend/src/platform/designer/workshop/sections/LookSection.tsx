@@ -55,7 +55,7 @@ export function LookSection({ section, def, update, openArt, readOnly, isExample
   return (
     <>
       <SectionHeader section={section}>
-        <button type="button" className="dz-quiet" title="Move things around on the table" disabled={readOnly} onClick={() => { table.setArranging(true); goSection('board') }}>Arrange table</button>
+        <button type="button" className="dz-quiet" title="Move things around on the table" disabled={readOnly} onClick={() => { table.setArranging(true); goSection('board') }}>Table layout</button>
       </SectionHeader>
       <div className="dz-slw dz-slw-wide">
         {readOnly && <p className="dz-slw-note" role="note">{isExample ? 'Example \u2014 make a copy to edit.' : 'Read only.'}</p>}
