@@ -146,7 +146,20 @@ public sealed record LegalAction(
     string Label,
     IReadOnlyDictionary<string, JsonElement> Params,
     IReadOnlyDictionary<string, string> ParamLabels,
-    IReadOnlyList<LegalInput>? Inputs = null);
+    IReadOnlyList<LegalInput>? Inputs = null,
+    LegalInputMap? Input = null);
+
+/// <summary>How an action may be taken other than by its button: dragging, a key, a gesture (format reference, 21.3).</summary>
+/// <param name="Drag">Drag the piece chosen for one parameter onto a target.</param>
+/// <param name="Key">One key: a lower-case letter or digit, Enter, Space or an arrow, such as "ArrowUp".</param>
+/// <param name="Gesture">A double click or long press on a piece.</param>
+public sealed record LegalInputMap(LegalDrag? Drag, string? Key, LegalGesture? Gesture);
+
+/// <summary>Dragging the piece named by <paramref name="Piece"/> (a parameter) onto <paramref name="To"/> (another parameter) or onto <paramref name="Place"/> (a fixed place).</summary>
+public sealed record LegalDrag(string Piece, string? To, string? Place);
+
+/// <summary>A "doubleClick" or "longPress" on the piece chosen for the parameter <paramref name="Piece"/>.</summary>
+public sealed record LegalGesture(string Kind, string Piece);
 
 /// <summary>One parameter a player still has to fill in.</summary>
 /// <param name="Kind">"pick", "pickMany", "order", "number" or "text".</param>

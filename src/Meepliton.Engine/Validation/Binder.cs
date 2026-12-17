@@ -30,6 +30,7 @@ internal sealed partial class Binder
         CheckStructure();
         CheckRules();
         CheckPieces();
+        CheckInputs();
         CheckTimerRules();
         CheckPrompts();
         CheckCycles();

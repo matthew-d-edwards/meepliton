@@ -206,6 +206,20 @@ internal static partial class Normalizer
                     AstWriter.WriteExpr(w, a.ConfirmText.Node);
                 }
                 if (a.NoUndo) w.WriteBoolean("undo", false);
+                if (a.Input is { } input)
+                {
+                    w.WriteStartObject("input");
+                    if (input.Drag is { } drag)
+                    {
+                        w.WriteStartObject("drag");
+                        w.WriteString("piece", drag.Piece);
+                        w.WriteString("to", drag.To);
+                        w.WriteEndObject();
+                    }
+                    if (input.Key is not null) w.WriteString("key", input.Key);
+                    if (input.Gesture is not null) w.WriteString("gesture", input.Gesture);
+                    w.WriteEndObject();
+                }
                 w.WriteEndObject();
             }
             w.WriteEndArray();

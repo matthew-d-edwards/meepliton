@@ -13,7 +13,7 @@ internal sealed partial class DefinitionLoader
         var seen = new HashSet<string>();
         foreach (var (el, path) in Items(root, "actions"))
         {
-            WarnUnknown(el, path, "id", "label", "params", "require", "effect", "stale", "confirm", "undo");
+            WarnUnknown(el, path, "id", "label", "params", "require", "effect", "stale", "confirm", "undo", "input");
             var id = Id(el, path, seen, forExpressions: false);
             var ps = LoadParams(el, path);
             var requires = LoadRequires(el, path);
@@ -24,11 +24,53 @@ internal sealed partial class DefinitionLoader
 
             var (confirmAlways, confirmText) = LoadConfirm(el, path);
             var noUndo = el.TryGetProperty("undo", out _) && !OptBool(el, "undo", path, true);
+            var input = LoadInput(el, path, ps);
             if (id is not null && effect is not null)
                 actions.Add(new ActionDef(id, OptString(el, "label", path, id), ps, requires, effect,
-                    el.TryGetProperty("stale", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null, confirmAlways, confirmText, noUndo));
+                    el.TryGetProperty("stale", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null, confirmAlways, confirmText, noUndo, input));
         }
         return actions;
+    }
+
+    /// <summary>
+    /// An action's <c>input</c> (format reference, 21.3): a drag, a key and a gesture. Which parameters, places and keys are allowed
+    /// is checked by the binder; here only the shape is read. A drag's <c>to</c> is a parameter when it names one, else a place.
+    /// </summary>
+    private InputDef? LoadInput(JsonElement el, string path, List<ActionParamDef> ps)
+    {
+        if (!el.TryGetProperty("input", out var inp) || inp.ValueKind == JsonValueKind.Null) return null;
+        var ipath = Join(path, "input");
+        if (inp.ValueKind != JsonValueKind.Object)
+        {
+            _bag.Error(ipath, "'input' must be an object like { \"drag\": { \"piece\": \"card\", \"to\": \"discard\" }, \"key\": \"e\" }.");
+            return null;
+        }
+        WarnUnknown(inp, ipath, "drag", "key", "gesture");
+        DragDef? drag = null;
+        if (inp.TryGetProperty("drag", out var d) && d.ValueKind != JsonValueKind.Null)
+        {
+            var dpath = Join(ipath, "drag");
+            if (d.ValueKind != JsonValueKind.Object) _bag.Error(dpath, "'drag' must be an object like { \"piece\": \"card\", \"to\": \"discard\" }.");
+            else
+            {
+                WarnUnknown(d, dpath, "piece", "to");
+                var piece = ReqString(d, "piece", dpath);
+                var to = ReqString(d, "to", dpath);
+                if (piece is not null && to is not null)
+                    drag = ps.Any(p => p.Name == to) ? new DragDef(piece, to, null) : new DragDef(piece, null, to);
+            }
+        }
+        var key = OptionalText(inp, "key", ipath);
+        var gesture = OptionalText(inp, "gesture", ipath);
+        return drag is null && key is null && gesture is null ? null : new InputDef(drag, key, gesture);
+    }
+
+    private string? OptionalText(JsonElement el, string prop, string path)
+    {
+        if (!el.TryGetProperty(prop, out var v) || v.ValueKind == JsonValueKind.Null) return null;
+        if (v.ValueKind == JsonValueKind.String) return v.GetString();
+        _bag.Error(Join(path, prop), $"'{prop}' must be text.");
+        return null;
     }
 
     /// <summary>An action's <c>confirm</c>: <c>true</c> (a standard question) or a text expression with the parameters bound (format reference, 20.5).</summary>

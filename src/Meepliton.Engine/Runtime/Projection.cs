@@ -126,6 +126,30 @@ internal static class Projection
             foreach (var (name, label) in a.ParamLabels) w.WriteString(name, label);
             writer.WriteEndObject();
             if (a.Inputs is not null) WriteInputs(writer, a.Inputs);
+            if (InputMap.Of(model, a) is { } map) WriteInputMap(writer, map);
+            writer.WriteEndObject();
+        }
+
+        // How the action may be taken other than by its button; written only when the definition says so (format reference, 21.3).
+        void WriteInputMap(Utf8JsonWriter writer, LegalInputMap map)
+        {
+            writer.WriteStartObject("input");
+            if (map.Drag is { } drag)
+            {
+                writer.WriteStartObject("drag");
+                writer.WriteString("piece", drag.Piece);
+                if (drag.To is not null) writer.WriteString("to", drag.To);
+                if (drag.Place is not null) writer.WriteString("place", drag.Place);
+                writer.WriteEndObject();
+            }
+            if (map.Key is not null) writer.WriteString("key", map.Key);
+            if (map.Gesture is { } gesture)
+            {
+                writer.WriteStartObject("gesture");
+                writer.WriteString("kind", gesture.Kind);
+                writer.WriteString("piece", gesture.Piece);
+                writer.WriteEndObject();
+            }
             writer.WriteEndObject();
         }
 

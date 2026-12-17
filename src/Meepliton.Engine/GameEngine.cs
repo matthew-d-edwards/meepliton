@@ -282,7 +282,8 @@ public static class GameEngine
             a.Inputs?.Select(i => new LegalInput(
                 i.Name, i.Label, ActionParamDef.KindName(i.Kind),
                 i.Candidates?.Select(c => new LegalCandidate(JsonSerializer.SerializeToElement(Values.Wire(c.Value)), c.Label)).ToList(),
-                i.Min, i.Max, i.MaxLength)).ToList())).ToList();
+                i.Min, i.Max, i.MaxLength)).ToList(),
+            InputMap.Of(game.Model, a))).ToList();
     }
 
     /// <summary>

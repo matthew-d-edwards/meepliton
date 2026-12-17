@@ -10,9 +10,10 @@ internal sealed record RunnableInput(
 /// <param name="Params">Every parameter for a plain action; only the picks made so far for an action with <paramref name="Inputs"/>.</param>
 /// <param name="Inputs">The parameters left to fill in, or null for an action that is fully specified.</param>
 /// <param name="Example">One completion found while checking that the action can be done, as wire values.</param>
+/// <param name="Input">How the action may be taken other than by its button (format reference, 21.3); null for most actions and for the platform's own.</param>
 internal sealed record RunnableAction(
     string Type, string Label, Dictionary<string, object?> Params, Dictionary<string, string> ParamLabels,
-    IReadOnlyList<RunnableInput>? Inputs = null, Dictionary<string, object?>? Example = null);
+    IReadOnlyList<RunnableInput>? Inputs = null, Dictionary<string, object?>? Example = null, InputDef? Input = null);
 
 /// <summary>
 /// Lists what a player may do right now. An action made only of <c>pick</c> parameters is listed once per combination;
@@ -118,7 +119,7 @@ internal sealed class LegalActions
         if (index == action.Params.Count)
         {
             if (Guard(() => _gate.Refuse(action, scope) is null))
-                _result.Add(new RunnableAction(action.Id, action.Label, new Dictionary<string, object?>(chosen), Labels(action, chosen)));
+                _result.Add(new RunnableAction(action.Id, action.Label, new Dictionary<string, object?>(chosen), Labels(action, chosen), Input: action.Input));
             return;
         }
 
@@ -187,7 +188,7 @@ internal sealed class LegalActions
         var completion = chosen.ToDictionary(kv => kv.Key, kv => Values.Wire(kv.Value));
         foreach (var (name, value) in example ?? []) completion[name] = value;
         _result.Add(new RunnableAction(action.Id, action.Label, new Dictionary<string, object?>(chosen), Labels(action, chosen), inputs,
-            example is null ? null : completion));
+            example is null ? null : completion, action.Input));
     }
 
     private RunnableInput Describe(ActionParamDef param, ParamDomain? d)
