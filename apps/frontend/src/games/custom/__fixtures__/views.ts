@@ -1,12 +1,18 @@
 // Hand-written CustomView projections for exercising the renderer without a backend.
-import type { BoardView, CardView, CustomView, LegalAction, PlayerView, SpaceView, StyleView, ZoneView } from '../../../engine/types'
+import type { BoardView, CardView, CustomView, LegalAction, LinkView, PlayerView, SpaceView, ZoneView } from '../../../engine/types'
+
+type StyleView = CustomView['style']
 
 export const FIXTURE_ME = 'p1'
 
 export const NO_STYLE: StyleView = { theme: {}, backgroundImage: null, cardBackImage: null, boards: {} }
 
-const card = (id: string, label: string, color: string, shape: CardView['shape'] = 'card'): CardView =>
-  ({ id, label, color, shape, props: {}, image: null })
+/** A piece look is data: outline, aspect (x100), rotation, colour, image, label. Defaults to a playing card. */
+const card = (id: string, label: string, color: string, look: Partial<CardView> = {}): CardView =>
+  ({ id, label, color, image: null, outline: 'rect', aspect: 70, rotation: 0, props: {}, ...look })
+const disc = { outline: 'round', aspect: 100 } as const
+
+const TURNS = { mode: 'turns', submittedPlayerIds: [] as string[], mySubmission: null } as const
 const SUITS = ['clubs', 'diamonds', 'hearts', 'spades']
 
 const player = (id: string, name: string, seat: number, team: number | null, vars: PlayerView['vars'] = []): PlayerView =>
@@ -18,6 +24,7 @@ const act = (type: string, label: string, params: LegalAction['params'] = {}, pa
 /** Crazy Eights mid-game: I hold two eights (suit choice), a playable 7 of hearts and a dead card. */
 export const crazyEights: CustomView = {
   engine: 1,
+  ...TURNS,
   name: 'Crazy Eights',
   phase: 'play',
   phaseLabel: 'Play',
@@ -57,6 +64,7 @@ export const crazyEights: CustomView = {
 /** Euchre: four players in two teams, a trick in progress. */
 export const euchre: CustomView = {
   engine: 1,
+  ...TURNS,
   name: 'Euchre',
   phase: 'tricks',
   phaseLabel: 'Playing tricks',
@@ -113,55 +121,76 @@ export const finished: CustomView = {
   activePlayerIds: [],
   currentPlayerId: null,
   legalActions: [],
-  result: { winners: ['p1', 'p3'] },
+  result: { winners: ['p1', 'p3'], scores: null },
 }
 
-// ── Boards, tiles and dice ───────────────────────────────────────────────────
+// ── Boards: spaces and links, however they were made ─────────────────────────
 
-const spaceKey = (board: string, r: number, c: number) => `${board}@${r},${c}`
-const where = (r: number, c: number) => `row ${r + 1}, column ${c + 1}`
-
-/** Builds a board view from a map of "r,c" -> pieces. */
-function makeBoard(id: string, label: string, rows: number, cols: number, pieces: Record<string, CardView[]>): BoardView {
-  const spaces: SpaceView[] = []
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) spaces.push({ key: spaceKey(id, r, c), row: r, col: c, cards: pieces[`${r},${c}`] ?? [] })
-  }
-  return { id, label, type: 'grid', rows, cols, spaces }
-}
+const SQRT3 = Math.sqrt(3)
+const r1 = (n: number) => Math.round(n * 100) / 100
 
 const baseView = (name: string, over: Partial<CustomView>): CustomView => ({
-  engine: 1, name, phase: 'play', phaseLabel: 'Play', prompt: null,
+  engine: 1, ...TURNS, name, phase: 'play', phaseLabel: 'Play', prompt: null,
   currentPlayerId: 'p1', activePlayerIds: ['p1'], status: null,
   players: [player('p1', 'Alice', 0, null), player('p2', 'Bob', 1, null)],
   globals: [], zones: [], boards: [], style: NO_STYLE, legalActions: [], log: [], result: null,
   ...over,
 })
 
-const red = (id: string, label = 'Red') => card(id, label, 'red', 'disc')
-const blue = (id: string, label = 'Blue') => card(id, label, 'blue', 'disc')
+const space = (board: string, id: string, label: string, x: number, y: number, w: number, h: number, cards: CardView[] = [], outline: SpaceView['outline'] = 'rect'): SpaceView =>
+  ({ key: `${board}@${id}`, id, label, x: r1(x), y: r1(y), w: r1(w), h: r1(h), outline, cards })
 
-/** Four in a Row mid-game: seven landing spaces to choose from. */
+/** What a generated grid writes: "r,c" spaces, row 0 at the top, no drawn links. */
+function gridBoard(id: string, label: string, rows: number, cols: number, pieces: Record<string, CardView[]>): BoardView {
+  const spaces: SpaceView[] = []
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      spaces.push(space(id, `${r},${c}`, `row ${r + 1}, column ${c + 1}`, ((c + 0.5) / cols) * 100, ((r + 0.5) / rows) * 100, 100 / cols, 100 / rows, pieces[`${r},${c}`] ?? []))
+    }
+  }
+  return { id, label, aspect: cols / rows, spaces, links: [] }
+}
+
+/** What a generated hex map writes: pointy-top, odd rows shifted right, hex outlines. */
+function hexBoard(id: string, label: string, rows: number, cols: number, pieces: Record<string, CardView[]>): BoardView {
+  const width = cols * SQRT3 + SQRT3 / 2
+  const height = (rows - 1) * 1.5 + 2
+  const spaces: SpaceView[] = []
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const cx = c * SQRT3 + SQRT3 / 2 + (r % 2 === 1 ? SQRT3 / 2 : 0)
+      spaces.push(space(id, `${r},${c}`, `row ${r + 1}, column ${c + 1}`, (cx / width) * 100, ((r * 1.5 + 1) / height) * 100, (SQRT3 / width) * 100, (2 / height) * 100, pieces[`${r},${c}`] ?? [], 'hex'))
+    }
+  }
+  return { id, label, aspect: r1(width / height), spaces, links: [] }
+}
+
+const where = (r: number, c: number) => `row ${r + 1}, column ${c + 1}`
+const at = (board: string, r: number, c: number) => `${board}@${r},${c}`
+
+const red = (id: string, label = 'Red') => card(id, label, 'red', disc)
+const blue = (id: string, label = 'Blue') => card(id, label, 'blue', disc)
+
+/** A generated grid, drop game: landing spaces are targets. */
 const fourPieces: Record<string, CardView[]> = {}
 const fourRows = [
-  // [row, col, owner]
   [5, 3, 'r'], [5, 2, 'b'], [5, 4, 'r'], [4, 3, 'b'], [5, 1, 'b'], [4, 2, 'r'], [3, 3, 'r'], [5, 5, 'b'],
 ] as const
 fourRows.forEach(([r, c, o], i) => { fourPieces[`${r},${c}`] = [o === 'r' ? red(`d${i}`, 'Red disc') : blue(`d${i}`, 'Blue disc')] })
-const heights = [0, 1, 1, 3, 1, 1, 0] // pieces per column (bottom up)
+const heights = [0, 1, 1, 3, 1, 1, 0]
 export const fourInARow: CustomView = baseView('Four in a Row', {
   prompt: 'Choose a column by selecting where your disc lands.',
   status: 'You are red.',
-  boards: [makeBoard('grid', 'Board', 6, 7, fourPieces)],
+  boards: [gridBoard('grid', 'Board', 6, 7, fourPieces)],
   legalActions: heights.map((h, c) => {
     const r = 5 - h
-    return act('drop', 'Drop disc', { to: spaceKey('grid', r, c) }, { to: where(r, c) })
+    return act('drop', 'Drop disc', { to: at('grid', r, c) }, { to: where(r, c) })
   }),
   log: ['Bob dropped a disc in column 6.', 'Alice dropped a disc in column 4.'],
 })
 
-/** Checkers: choose one of three movable pieces, then a destination (one piece has two). */
-const man = (id: string, mine: boolean) => card(id, mine ? 'Red man' : 'Blue man', mine ? 'red' : 'blue', 'disc')
+/** Generated grid, piece then destination (one piece has two destinations). */
+const man = (id: string, mine: boolean) => card(id, mine ? 'Red man' : 'Blue man', mine ? 'red' : 'blue', disc)
 const checkerPieces: Record<string, CardView[]> = {}
 let pid = 0
 for (let r = 0; r < 8; r++) {
@@ -172,60 +201,150 @@ for (let r = 0; r < 8; r++) {
   }
 }
 checkerPieces['4,3'] = [man('ckx', true)]
-checkerPieces['3,6'] = [card('kingB', 'Blue king', 'blue', 'disc')]
+checkerPieces['3,6'] = [card('kingB', 'Blue king', 'blue', disc)]
 delete checkerPieces['2,3']
 const pieceAt = (r: number, c: number) => checkerPieces[`${r},${c}`][0].id
 export const checkers: CustomView = baseView('Checkers', {
   prompt: 'Select a piece, then where it moves.',
-  boards: [makeBoard('grid', 'Board', 8, 8, checkerPieces)],
+  boards: [gridBoard('grid', 'Board', 8, 8, checkerPieces)],
   legalActions: [
-    act('move', 'Move', { piece: 'ckx', to: spaceKey('grid', 3, 2) }, { piece: 'Red man', to: where(3, 2) }),
-    act('move', 'Move', { piece: 'ckx', to: spaceKey('grid', 3, 4) }, { piece: 'Red man', to: where(3, 4) }),
-    act('move', 'Move', { piece: pieceAt(5, 0), to: spaceKey('grid', 4, 1) }, { piece: 'Red man', to: where(4, 1) }),
-    act('move', 'Move', { piece: pieceAt(5, 6), to: spaceKey('grid', 4, 5) }, { piece: 'Red man', to: where(4, 5) }),
+    act('move', 'Move', { piece: 'ckx', to: at('grid', 3, 2) }, { piece: 'Red man', to: where(3, 2) }),
+    act('move', 'Move', { piece: 'ckx', to: at('grid', 3, 4) }, { piece: 'Red man', to: where(3, 4) }),
+    act('move', 'Move', { piece: pieceAt(5, 0), to: at('grid', 4, 1) }, { piece: 'Red man', to: where(4, 1) }),
+    act('move', 'Move', { piece: pieceAt(5, 6), to: at('grid', 4, 5) }, { piece: 'Red man', to: where(4, 5) }),
   ],
   log: ['Bob moved from row 3, column 4 to row 4, column 3.'],
 })
 
-/** Reversi: every legal placement is a space target. */
+/** Generated grid, plain placement targets. */
 const rv: Record<string, CardView[]> = {
-  '3,3': [card('v0', 'White', 'plain', 'disc')], '3,4': [card('v1', 'Black', 'dark', 'disc')],
-  '4,3': [card('v2', 'Black', 'dark', 'disc')], '4,4': [card('v3', 'White', 'plain', 'disc')],
-  '3,5': [card('v4', 'Black', 'dark', 'disc')], '2,4': [card('v5', 'White', 'plain', 'disc')],
+  '3,3': [card('v0', 'White', 'plain', disc)], '3,4': [card('v1', 'Black', 'dark', disc)],
+  '4,3': [card('v2', 'Black', 'dark', disc)], '4,4': [card('v3', 'White', 'plain', disc)],
+  '3,5': [card('v4', 'Black', 'dark', disc)], '2,4': [card('v5', 'White', 'plain', disc)],
 }
 export const reversi: CustomView = baseView('Reversi', {
   prompt: 'Place a disc to flank your opponent.',
   status: 'Black 4, White 3',
-  boards: [makeBoard('grid', 'Board', 8, 8, rv)],
-  legalActions: [[1, 4], [2, 3], [2, 5], [3, 6]].map(([r, c]) => act('place', 'Place disc', { to: spaceKey('grid', r, c) }, { to: where(r, c) })),
+  boards: [gridBoard('grid', 'Board', 8, 8, rv)],
+  legalActions: [[1, 4], [2, 3], [2, 5], [3, 6]].map(([r, c]) => act('place', 'Place disc', { to: at('grid', r, c) }, { to: where(r, c) })),
   log: ['Bob placed a disc at row 3, column 6.'],
 })
 
-/** Dominoes: a hand of tiles, a played line, a choice of end for tiles that fit both. */
-const dom = (id: string, label: string) => card(id, label, 'plain', 'tile')
-export const dominoes: CustomView = baseView('Dominoes', {
-  prompt: 'Play a tile that matches an open end, or draw.',
-  status: 'Open ends: 3 and 5',
+/** Generated hex map: pieces of both sides, some empty hexes to expand into. */
+const hexPieces: Record<string, CardView[]> = {
+  '1,1': [red('hx1', 'Red camp')], '1,2': [red('hx2', 'Red camp')], '2,1': [red('hx3', 'Red camp')],
+  '3,4': [blue('hx4', 'Blue camp')], '2,4': [blue('hx5', 'Blue camp')], '3,3': [blue('hx6', 'Blue camp')],
+  '0,3': [card('hx7', 'Reef', 'gray', { outline: 'round', aspect: 100 })],
+}
+export const hexMap: CustomView = baseView('Hex territory', {
+  prompt: 'Claim a hex next to your camps.',
+  boards: [hexBoard('hex', 'Territory', 5, 6, hexPieces)],
+  legalActions: [[0, 1], [0, 2], [1, 3], [2, 2], [3, 1], [3, 2]].map(([r, c]) => act('claim', 'Claim hex', { to: at('hex', r, c) }, { to: where(r, c) })),
+  log: ['Bob claimed row 4, column 4.'],
+})
+
+/** A looped track: spaces around a ring, two pieces sharing one space (stack badge). */
+function loopTrack(count: number, pieces: Record<number, CardView[]>): BoardView {
+  const spaces: SpaceView[] = []
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2 - Math.PI / 2
+    spaces.push(space('track', String(i), `step ${i + 1}`, 50 + 41 * Math.cos(a), 50 + 38 * Math.sin(a), 12, 12 * 1.4, pieces[i] ?? [], 'round'))
+  }
+  return { id: 'track', label: 'Track', aspect: 1.4, spaces, links: [] }
+}
+export const track: CustomView = baseView('Race track', {
+  prompt: 'Move a runner ahead.',
+  boards: [loopTrack(12, {
+    0: [red('tr1', 'R1'), blue('tr2', 'B1')], 3: [red('tr3', 'R2')], 7: [blue('tr4', 'B2')],
+  })],
+  legalActions: [
+    act('advance', 'Advance', { piece: 'tr3', to: 'track@4' }, { piece: 'R2', to: 'step 5' }),
+    act('advance', 'Advance', { piece: 'tr3', to: 'track@5' }, { piece: 'R2', to: 'step 6' }),
+    act('advance', 'Advance', { piece: 'tr1', to: 'track@1' }, { piece: 'R1', to: 'step 2' }),
+    act('advance', 'Advance', { piece: 'tr1', to: 'track@2' }, { piece: 'R1', to: 'step 3' }),
+  ],
+  log: ['Bob rolled a 4.'],
+})
+
+/** A hand-placed map with drawn links that are places: claimed, open, and one double route. */
+const train = (id: string, color: string) => card(id, '', color, { aspect: 300 })
+function routeMap(claimed: Record<string, CardView[]>): BoardView {
+  const city = (id: string, label: string, x: number, y: number) => space('map', id, label, x, y, 8, 8 * 1.5, [], 'round')
+  const spaces = [
+    city('amber', 'Amberton', 12, 22), city('birch', 'Birchwood', 42, 14), city('cedar', 'Cedar Falls', 78, 24),
+    city('dune', 'Dunmore', 22, 70), city('elm', 'Elmsford', 58, 62), city('fir', 'Firth', 88, 80),
+  ]
+  const route = (id: string, from: string, to: string, color: string, label: string): LinkView =>
+    ({ key: `map@~${id}`, id, from, to, kind: 'rail', label, color, drawn: true, cards: claimed[id] ?? [] })
+  const links: LinkView[] = [
+    route('amber-birch-r', 'amber', 'birch', 'red', '3'),
+    route('amber-birch-b', 'amber', 'birch', 'blue', '3'),
+    route('birch-cedar', 'birch', 'cedar', 'green', '4'),
+    route('amber-dune', 'amber', 'dune', 'gold', '5'),
+    route('birch-elm', 'birch', 'elm', 'gray', '2'),
+    route('dune-elm', 'dune', 'elm', '#c06020', '4'),
+    route('cedar-fir', 'cedar', 'fir', 'red', '6'),
+    route('elm-fir', 'elm', 'fir', 'blue', '3'),
+  ]
+  return { id: 'map', label: 'Map', aspect: 1.5, spaces, links }
+}
+export const routeMapView: CustomView = baseView('Rail map', {
+  prompt: 'Claim a route.',
+  boards: [routeMap({ 'birch-cedar': [train('w1', 'green'), train('w2', 'green')], 'dune-elm': [train('w3', 'dark')] })],
+  legalActions: [
+    act('claim', 'Claim route', { route: 'map@~amber-birch-r' }, { route: 'Amberton \u2013 Birchwood' }),
+    act('claim', 'Claim route', { route: 'map@~amber-birch-b' }, { route: 'Amberton \u2013 Birchwood' }),
+    act('claim', 'Claim route', { route: 'map@~birch-elm' }, { route: 'Birchwood \u2013 Elmsford' }),
+    act('claim', 'Claim route', { route: 'map@~amber-dune' }, { route: 'Amberton \u2013 Dunmore' }),
+  ],
+  log: ['Bob claimed Birchwood \u2013 Cedar Falls.'],
+})
+
+/** A tile hand (aspect 200) and tiles on a generated grid, one turned a quarter. */
+const dom = (id: string, label: string, rotation = 0) => card(id, label, 'plain', { aspect: 200, rotation })
+export const tileHand: CustomView = baseView('Tile table', {
+  prompt: 'Place a tile on an empty space.',
+  status: 'Tiles left: 9',
   players: [player('p1', 'Alice', 0, null), player('p2', 'Bob', 1, null, [{ id: 'tiles', label: 'Tiles', value: 5 }])],
+  boards: [gridBoard('table', 'Table', 3, 4, {
+    '1,1': [dom('t1', '3|6')], '1,2': [dom('t2', '6|6')], '0,2': [dom('t3', '6|1', 1)], '2,2': [dom('t4', '1|4', 3)],
+  })],
   zones: [
-    { key: 'boneyard', id: 'boneyard', label: 'Boneyard', owner: null, layout: 'pile', visibility: 'hidden', count: 9, cards: null },
-    { key: 'line', id: 'line', label: 'Line of play', owner: null, layout: 'row', visibility: 'public', count: 5, cards: [
-      dom('t1', '3|6'), dom('t2', '6|6'), dom('t3', '6|1'), dom('t4', '1|4'), dom('t5', '4|5'),
-    ] },
     { key: 'hand|p1', id: 'hand', label: 'Hand', owner: 'p1', layout: 'row', visibility: 'owner', count: 5, cards: [
       dom('t6', '3|5'), dom('t7', '5|0'), dom('t8', '2|2'), dom('t9', '3|1'), dom('t10', '0|0'),
     ] },
     { key: 'hand|p2', id: 'hand', label: 'Hand', owner: 'p2', layout: 'row', visibility: 'owner', count: 5, cards: null },
   ],
   legalActions: [
-    act('play', 'Play tile', { tile: 't6', end: 'left' }, { tile: '3|5', end: 'left end' }),
-    act('play', 'Play tile', { tile: 't6', end: 'right' }, { tile: '3|5', end: 'right end' }),
-    act('play', 'Play tile', { tile: 't7', end: 'right' }, { tile: '5|0', end: 'right end' }),
-    act('play', 'Play tile', { tile: 't9', end: 'left' }, { tile: '3|1', end: 'left end' }),
-    act('draw', 'Draw from boneyard'),
+    ...['t6', 't9'].flatMap(t => [[1, 0], [1, 3]].map(([r, c]) => act('place', 'Place tile', { tile: t, to: at('table', r, c) }, { tile: t === 't6' ? '3|5' : '3|1', to: where(r, c) }))),
+    act('draw', 'Draw a tile'),
   ],
-  log: ['Bob played 4|5.'],
+  log: ['Bob placed 1|4.'],
 })
+
+/** Simultaneous round: I have locked in a choice, Bob too, Cara is still choosing. */
+const pickAct = (c: string, label: string) => act('choose', 'Choose', { card: c }, { card: label })
+export const simultaneousView: CustomView = baseView('Sealed bids', {
+  phase: 'bid', phaseLabel: 'Round 2: choose a card', prompt: 'Pick one card to play this round. All choices are revealed together.',
+  mode: 'simultaneous', currentPlayerId: null, activePlayerIds: ['p1', 'p2', 'p3'], submittedPlayerIds: ['p1', 'p2'],
+  mySubmission: pickAct('c7', '7 of clubs'),
+  players: [player('p1', 'Alice', 0, null), player('p2', 'Bob', 1, null), player('p3', 'Cara', 2, null)],
+  zones: [{ key: 'hand|p1', id: 'hand', label: 'Hand', owner: 'p1', layout: 'fan', visibility: 'owner', count: 3, cards: [
+    card('c7', '7 of clubs', 'dark'), card('h9', '9 of hearts', 'red'), card('sk', 'K of spades', 'dark'),
+  ] }],
+  legalActions: [pickAct('c7', '7 of clubs'), pickAct('h9', '9 of hearts'), pickAct('sk', 'K of spades')],
+  log: ['Round 1: Cara won the round with 9 of spades.'],
+})
+
+/** Turns mode where several players may act (all of them). */
+export const anyoneCanAct: CustomView = { ...euchreBidding, activePlayerIds: ['p1', 'p2', 'p3', 'p4'], currentPlayerId: null }
+
+/** Finished game with scores (tie for second). */
+export const finishedScores: CustomView = {
+  ...simultaneousView,
+  mode: 'turns', submittedPlayerIds: [], mySubmission: null, activePlayerIds: [], legalActions: [], phaseLabel: 'Finished',
+  result: { winners: ['p2'], scores: { p1: 21, p2: 34, p3: 21 } },
+}
 
 /** Pig: no zones, no boards. Just values and two buttons. */
 export const pig: CustomView = baseView('Pig', {
@@ -265,8 +384,8 @@ export const crazyEightsFeltArt: CustomView = {
   style: { ...crazyEightsFelt.style, backgroundImage: ART.felt, cardBackImage: ART.back },
 }
 
-const fourArt = (id: string, red: boolean, broken = false): CardView =>
-  withArt(red ? card(id, 'Red disc', 'red', 'disc') : card(id, 'Yellow disc', 'blue', 'disc'), broken ? ART.broken : red ? ART.red : ART.yellow)
+const fourArt = (id: string, isRed: boolean, broken = false): CardView =>
+  withArt(isRed ? card(id, 'Red disc', 'red', disc) : card(id, 'Yellow disc', 'blue', disc), broken ? ART.broken : isRed ? ART.red : ART.yellow)
 const fourArtPieces: Record<string, CardView[]> = {}
 fourRows.forEach(([r, c, o], i) => { fourArtPieces[`${r},${c}`] = [fourArt(`a${i}`, o === 'r', i === 7)] })
 const lightWood = { background: '#e8d3a8', surface: '#d9bd8a', text: '#2b1d0e', accent: '#8a3b12', font: 'sans' as const }
@@ -274,18 +393,18 @@ const lightWood = { background: '#e8d3a8', surface: '#d9bd8a', text: '#2b1d0e', 
 /** Four in a Row on a light wooden board image; one piece image fails and falls back to text. */
 export const fourInARowWood: CustomView = {
   ...fourInARow,
-  boards: [makeBoard('grid', 'Board', 6, 7, fourArtPieces)],
+  boards: [gridBoard('grid', 'Board', 6, 7, fourArtPieces)],
   style: { theme: lightWood, backgroundImage: null, cardBackImage: null, boards: { grid: { image: ART.board, showGrid: true } } },
 }
 
 /** Reversi with a board image and no grid lines. */
 export const reversiBare: CustomView = {
   ...reversi,
-  boards: [makeBoard('grid', 'Board', 8, 8, Object.fromEntries(Object.entries(rv).map(([k, v]) => [k, v.map(c => withArt(c, c.color === 'dark' ? ART.red : ART.yellow))])))],
+  boards: [gridBoard('grid', 'Board', 8, 8, Object.fromEntries(Object.entries(rv).map(([k, v]) => [k, v.map(c => withArt(c, c.color === 'dark' ? ART.red : ART.yellow))])))],
   style: { theme: { ...lightWood, font: 'mono' }, backgroundImage: null, cardBackImage: null, boards: { grid: { image: ART.board, showGrid: false } } },
 }
 
-/** A board image that cannot load: the plain grid must come back. */
+/** A board image that cannot load: the plain board must come back. */
 export const reversiBrokenBoard: CustomView = {
   ...reversi,
   style: { theme: {}, backgroundImage: null, cardBackImage: null, boards: { grid: { image: ART.broken, showGrid: false } } },
