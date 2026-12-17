@@ -27,13 +27,13 @@ const LESS = /^\s*(\w+)\s*=>\s*\1\s*([+-])\s*(\d+)\s*$/
 
 interface Template { id: string; title: string; description: string; disabled?: string; make: (def: GameDefinition, set: ComponentSet) => { patch: Partial<ComponentSet>; live?: boolean; message: string } }
 
-function playerValue(def: GameDefinition): string | undefined { return def.vars.find(v => v.scope === 'player' && v.compute === undefined)?.id }
+function playerValue(def: GameDefinition): string | undefined { return (def.vars ?? []).find(v => v.scope === 'player' && v.compute === undefined)?.id }
 
 function templates(def: GameDefinition, set: ComponentSet): Template[] {
   const action = def.actions[0]?.id ?? ''
   const val = playerValue(def)
-  const stock = def.zones.find(z => z.scope === 'shared')?.id
-  const hand = def.zones.find(z => z.scope === 'player')?.id
+  const stock = (def.zones ?? []).find(z => z.scope === 'shared')?.id
+  const hand = (def.zones ?? []).find(z => z.scope === 'player')?.id
   const name = set.id
   const ids = (l: { id: string }[] | undefined): string[] => (l ?? []).map(x => x.id)
   return [
@@ -79,7 +79,7 @@ function templates(def: GameDefinition, set: ComponentSet): Template[] {
 /** Which place makes the new power work: one that is already live, else the best guess. */
 function pickLive(def: GameDefinition): { zone?: string; board?: string } {
   if (def.zones.some(z => z.live) || (def.boards ?? []).some(b => b.live)) return {}
-  const z = def.zones.find(x => /play|table|field/.test(x.id)) ?? def.zones.find(x => x.scope === 'player') ?? def.zones[0]
+  const z = (def.zones ?? []).find(x => /play|table|field/.test(x.id)) ?? (def.zones ?? []).find(x => x.scope === 'player') ?? (def.zones ?? [])[0]
   return z ? { zone: z.id } : (def.boards ?? [])[0] ? { board: (def.boards ?? [])[0].id } : {}
 }
 
