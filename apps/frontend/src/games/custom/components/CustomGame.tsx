@@ -11,6 +11,8 @@ import { GameOverPanel } from './GameOverPanel'
 import { LogPanel } from './LogPanel'
 import { MyArea, OpponentPanel } from './PlayerPanels'
 import { ZoneView } from './ZoneView'
+import { StyleContext } from '../StyleContext'
+import { stageTheme } from '../theme'
 
 const NO_ZONES: ZoneModel[] = []
 const NO_TARGETS: ReadonlyMap<string, string> = new Map()
@@ -29,6 +31,8 @@ interface BoardProps {
 }
 
 function Board({ view, myPlayerId, dispatch }: BoardProps) {
+  const theme = useMemo(() => stageTheme(view.style), [view.style])
+  const artCtx = useMemo(() => ({ cardBackImage: view.style.cardBackImage }), [view.style.cardBackImage])
   const me = view.players.find(p => p.id === myPlayerId)
   const nameOf = (id: string | null) => view.players.find(p => p.id === id)?.name ?? 'Unknown player'
   const isActive = view.activePlayerIds.includes(myPlayerId)
@@ -141,6 +145,8 @@ function Board({ view, myPlayerId, dispatch }: BoardProps) {
   }
 
   return (
+    <StyleContext.Provider value={artCtx}>
+    <div className={styles.stage} data-has={theme.has || undefined} style={theme.vars}>
     <div className={styles.root}>
       <p className="sr-only" role="status" aria-live="polite">{eventText}</p>
       <div className={styles.main}>
@@ -152,6 +158,7 @@ function Board({ view, myPlayerId, dispatch }: BoardProps) {
             <BoardView
               key={b.id}
               board={b}
+              art={view.style.boards[b.id]}
               selectable={canAct ? picker.selectable : NO_TARGETS}
               selectedIds={picker.selectedIds}
               actionNames={canAct ? picker.actionNames : NO_NAMES}
@@ -170,5 +177,7 @@ function Board({ view, myPlayerId, dispatch }: BoardProps) {
         <div className={styles.logArea}><LogPanel log={view.log} /></div>
       </div>
     </div>
+    </div>
+    </StyleContext.Provider>
   )
 }
