@@ -26,56 +26,56 @@ with dev accounts. **Builder**: re-created or edited in the game builder. Blank 
 
 | Mechanic | How it is expressed | Sim | Site | Builder |
 |---|---|---|---|---|
-| Hand-drawn map; routes are places you can claim | spaces + links with `place: true` | | | |
-| Face-up card market and blind draw | row zone + deck, refill rule | | | |
-| Pay matching cards to claim a route (length, colour, doubles) | action with `require` over hand | | | |
-| Secret goal cards, scored or penalised at the end | owner-visible zone, `reachable` over owned links | | | |
-| Longest continuous trail bonus | `longestTrail` | | | |
-| End trigger then a final round | standing rule + counter | | | |
+| Hand-drawn map; routes are places you can claim | spaces + links with `place: true` | ✔ | ✔ | |
+| Face-up card market and blind draw | row zone + deck, refill rule | ✔ | ✔ | |
+| Pay matching cards to claim a route (length, colour, doubles) | action with `require` over hand | ✔ | ✔ | |
+| Secret goal cards, scored or penalised at the end | owner-visible zone, `reachable` over owned links | ✔ | ✔ | |
+| Longest continuous trail bonus | `longestTrail` | ✔ | ✔ | |
+| End trigger then a final round | standing rule + counter | ✔ | ✔ | |
 | Keep/return goals from a draw (choose several) | `pickMany` (15.1) | | | |
 
 ## 3. Tile laying → `hedgerows`
 
 | Mechanic | How it is expressed | Sim | Site | Builder |
 |---|---|---|---|---|
-| Draw a tile, rotate it, edges must match neighbours | piece `state` rotation, edge properties, link kinds | | | |
+| Draw a tile, rotate it, edges must match neighbours | piece `state` rotation, edge properties, link kinds | ✔ | ✔ | |
 | Board grows from the tiles placed | generated grid as table today; `addSpace` (15.4) later | | | |
-| Place a follower on a tile to claim a feature | piece on piece (`on(tile)`) | | | |
-| Score a feature when completed; return the follower | `spread`/`groups`, triggered rule | | | |
-| End-game scoring of unfinished features | standing rule | | | |
-| Unplaceable tile is discarded and redrawn | effect loop | | | |
+| Place a follower on a tile to claim a feature | piece on piece (`on(tile)`) | ✔ | ✔ | |
+| Score a feature when completed; return the follower | `spread`/`groups`, triggered rule | ✔ | ✔ | |
+| End-game scoring of unfinished features | standing rule | ✔ | ✔ | |
+| Unplaceable tile is discarded and redrawn | effect loop | ✔ | ✔ | |
 
 ## 4. Auction, market and power network → `brownout`
 
 | Mechanic | How it is expressed | Sim | Site | Builder |
 |---|---|---|---|---|
-| Turn order recalculated from standings each round | assignable `order` | ✔ | | |
-| Auction until one bidder remains, inside a turn | `enter` / `leave` nested phase | ✔ | | |
-| Open bids of any amount | fixed-step raises today; `number` input (15.1) pending | part | | |
-| Market whose price rises as stock falls | price ladder boards + function | ✔ | | |
-| Reverse turn order for buying and building | `reverse(order)` | ✔ | | |
-| Cheapest connection cost across the network | `pathCost` over weighted links | ✔ | | |
-| Limited capacity per town, opening up with player count | space property + player count | ✔ | | |
-| Fuel storage limits and burning | counts on places | ✔ | | |
-| Payout table by towns powered | function | ✔ | | |
-| Secret simultaneous choice | `simultaneous` phase | ✔ | | |
-| Game phases that change the rules mid-game ("steps") | variables read by rules | part | | |
+| Turn order recalculated from standings each round | assignable `order` | ✔ | ✔ | |
+| Auction until one bidder remains, inside a turn | `enter` / `leave` nested phase | ✔ | ✔ | |
+| Open bids of any amount | fixed-step raises today; `number` input (15.1) pending | part | part | |
+| Market whose price rises as stock falls | price ladder boards + function | ✔ | ✔ | |
+| Reverse turn order for buying and building | `reverse(order)` | ✔ | ✔ | |
+| Cheapest connection cost across the network | `pathCost` over weighted links | ✔ | ✔ | |
+| Limited capacity per town, opening up with player count | space property + player count | ✔ | ✔ | |
+| Fuel storage limits and burning | counts on places | ✔ | ✔ | |
+| Payout table by towns powered | function | ✔ | ✔ | |
+| Secret simultaneous choice | `simultaneous` phase | ✔ | ✔ | |
+| Game phases that change the rules mid-game ("steps") | variables read by rules | part | part | |
 | Regional maps / choosing regions at setup | options and `when` (16.2) | | | |
 
 ## 5. Company structure → `lemonade-row`
 
 | Mechanic | How it is expressed | Sim | Site | Builder |
 |---|---|---|---|---|
-| Private structure of your own pieces, who works under whom | pieces on pieces, owner-only place | ✔ | | |
-| Everyone reveals together | "ready" flag + standing rule | ✔ | | |
-| The structure decides your actions this round | per-piece `used` state, action per piece type | ✔ | | |
-| Turn order from empty slots | assignable `order` | ✔ | | |
-| Hiring and training from limited supplies | shared zones with fixed counts | ✔ | | |
-| Demand created and consumed on a street map | `create` / `destroy`, distance | ✔ | | |
-| Cheapest seller within reach wins the sale | computed comparison, tie-breaks | ✔ | | |
-| Wages; unpaid staff leave | round-end procedure | ✔ | | |
-| "First to achieve" milestones with permanent effects | player values read by other rules | ✔ | | |
-| Bank runs out → game ends | shared value + standing rule | ✔ | | |
+| Private structure of your own pieces, who works under whom | pieces on pieces, owner-only place | ✔ | ✔ | |
+| Everyone reveals together | "ready" flag + standing rule | ✔ | ✔ | |
+| The structure decides your actions this round | per-piece `used` state, action per piece type | ✔ | ✔ | |
+| Turn order from empty slots | assignable `order` | ✔ | ✔ | |
+| Hiring and training from limited supplies | shared zones with fixed counts | ✔ | ✔ | |
+| Demand created and consumed on a street map | `create` / `destroy`, distance | ✔ | ✔ | |
+| Cheapest seller within reach wins the sale | computed comparison, tie-breaks | ✔ | ✔ | |
+| Wages; unpaid staff leave | round-end procedure | ✔ | ✔ | |
+| "First to achieve" milestones with permanent effects | player values read by other rules | ✔ | ✔ | |
+| Bank runs out → game ends | shared value + standing rule | ✔ | ✔ | |
 | Unique staff powers on cards | abilities and modifiers (15.2) | | | |
 | Add-on modules and extra cards | variants and expansions (16) | | | |
 
