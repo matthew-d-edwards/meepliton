@@ -49,18 +49,36 @@ with dev accounts. **Builder**: re-created or edited in the game builder. Blank 
 
 | Mechanic | How it is expressed | Sim | Site | Builder |
 |---|---|---|---|---|
-| Turn order recalculated from standings each round | assignable `order` | ✔ | ✔ | |
-| Auction until one bidder remains, inside a turn | `enter` / `leave` nested phase | ✔ | ✔ | |
-| Open bids of any amount | fixed-step raises today; `number` input (15.1) not yet used in `brownout` (see `honeycomb-hollow`) | part | part | |
-| Market whose price rises as stock falls | price ladder boards + function | ✔ | ✔ | |
-| Reverse turn order for buying and building | `reverse(order)` | ✔ | ✔ | |
-| Cheapest connection cost across the network | `pathCost` over weighted links | ✔ | ✔ | |
-| Limited capacity per town, opening up with player count | space property + player count | ✔ | ✔ | |
-| Fuel storage limits and burning | counts on places | ✔ | ✔ | |
-| Payout table by towns powered | function | ✔ | ✔ | |
-| Secret simultaneous choice | `simultaneous` phase | ✔ | ✔ | |
-| Game phases that change the rules mid-game ("steps") | variables read by rules | part | part | |
-| Regional maps / choosing regions at setup | options and `when` (16.2); `brownout` declares no options yet | | | |
+| Turn order recalculated from standings each round | assignable `order` | ✔ | ✔ | UI + text: the stage is built by UI, the `sortBy` step is text |
+| Auction until one bidder remains, inside a turn | `enter` / `leave` nested phase | ✔ | ✔ | UI + text: stages, who acts and allowed actions by UI; the `enter`/`leave` steps sit inside text effects |
+| Open bids of any amount | fixed-step raises today; `number` input (15.1) not yet used in `brownout` (see `honeycomb-hollow`) | part | part | part: rebuilt with the same fixed raises (1, 2, 5, 10) as the original; a typed bid was not tried |
+| Market whose price rises as stock falls | price ladder boards + function | ✔ | ✔ | UI + text: both ladders drawn and priced by UI; the price and fill-up formulas are text |
+| Reverse turn order for buying and building | `reverse(order)` | ✔ | ✔ | text: `reverse(order)` lives in a routine |
+| Cheapest connection cost across the network | `pathCost` over weighted links | ✔ | ✔ | UI + text: 14 towns and 28 priced links drawn by UI; `pathCost` is text |
+| Limited capacity per town, opening up with player count | space property + player count | ✔ | ✔ | text: a calculation and a condition |
+| Fuel storage limits and burning | counts on places | ✔ | ✔ | UI + text: fuel pieces and places by UI; limits are a calculation and a routine in text |
+| Payout table by towns powered | function | ✔ | ✔ | text: a list lookup in a calculation |
+| Secret simultaneous choice | `simultaneous` phase | ✔ | ✔ | UI + text: the stage and its mode by UI; the choice list, reveal order and after-all steps are text |
+| Game phases that change the rules mid-game ("steps") | variables read by rules | part | part | part: a final-round flag set by a text rule |
+| Regional maps / choosing regions at setup | options and `when` (16.2); `brownout` declares no options yet | | | not built (the original declares no options either) |
+
+**Builder run, `brownout` (2026-12-17).** Rebuilt from a blank game using only the Workshop in a
+browser: 4 piece types (16 generators entered one by one), 7 places, 3 boards (the 14-town valley
+with 28 priced links, two price ladders), 19 values, 8 stages, 11 actions, 2 rules, theme colours,
+table layout, a tabbed Markets group and the phone order. Problems button: no problems. Played to
+"Game over" on a real table (bob, jan, rick, twice). `tools/gamecheck` on the saved definition gave
+exactly the original's figures at 2, 3 and 4 players (30/30 finished; 179.9, 243.7 and 305.5
+actions on average).
+
+It is **not** a no-code build. Text was typed in 83 places (21 calculations, 11 action effects,
+9 stage hooks, 9 action conditions, 8 computed values, 7 look formulas, 6 routines, 5 action
+choice lists, 4 rule parts, 2 setup/score, 1 reveal order). Four of those conditions were later
+found to be reachable by cards. After three Workshop fixes (a "Choices come from" picker,
+calculations with their inputs usable inside sentence cards and routine steps, and a sentence card
+for computed values) 15 of the 83 were redone without text, leaving 68. Still text: every
+calculation, every script that uses a list function, a lambda, `var` or `else`, setting a yes/no
+value to yes or no, and the status line. The definition id is local to the dev database, so it is
+not linked here.
 
 ## 5. Company structure → `lemonade-row`
 
