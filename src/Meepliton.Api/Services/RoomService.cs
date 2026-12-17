@@ -20,6 +20,11 @@ public class RoomService(PlatformDbContext db)
             // so CreateInitialState receives it when the host starts the game.
             GameOptions = options,
         };
+        if (gameId == "custom")
+        {
+            room.DefinitionId = ReadDefinitionId(options);
+            room.CustomName   = ReadCustomMeta(room).Name;
+        }
         db.Rooms.Add(room);
         db.RoomPlayers.Add(new RoomPlayer { RoomId = room.Id, UserId = hostId, SeatIndex = 0 });
         await db.SaveChangesAsync(ct);

@@ -78,32 +78,31 @@ public static class PlayerEndpoints
 
         group.MapGet("/leaderboard", async (string? game, HttpContext ctx, PlatformDbContext db, DefinitionAccess access, CancellationToken ct) =>
         {
+            // Grouped in the database: one row per game, one row per player, never the whole results table.
             var allGames = await db.GameResults.AsNoTracking()
-                .Select(r => new { r.GameKey, r.GameName, r.FinishedAt }).ToListAsync(ct);
+                .GroupBy(r => r.GameKey)
+                .Select(g => new { GameKey = g.Key, GameName = g.OrderByDescending(r => r.FinishedAt).Select(r => r.GameName).First() })
+                .ToListAsync(ct);
 
             // Private custom games are left out of the list, and asking for one by key finds nothing.
             var visible = await access.VisibleCustomKeysAsync(DesignerCaller.From(ctx.User), allGames.Select(r => r.GameKey), ct);
             bool Hidden(string key) => key.StartsWith("custom:", StringComparison.Ordinal) && !visible.Contains(key);
 
             var games = allGames.Where(r => !Hidden(r.GameKey))
-                .GroupBy(r => r.GameKey)
-                .Select(g => new { gameKey = g.Key, gameName = g.OrderByDescending(r => r.FinishedAt).First().GameName })
+                .Select(r => new { gameKey = r.GameKey, gameName = r.GameName })
                 .OrderBy(g => g.gameName)
                 .ToList();
 
             var query = db.GameResults.AsNoTracking().AsQueryable();
             if (!string.IsNullOrEmpty(game)) query = query.Where(r => r.GameKey == game);
+            // The all-games board counts games with at least two players, so a one-player custom game cannot be used to farm wins.
+            else query = query.Where(r => r.PlayerCount >= 2);
             // The all-games board counts every game, but a hidden key requested directly has no board.
             if (!string.IsNullOrEmpty(game) && Hidden(game)) query = query.Where(r => false);
 
-            var rows = (await query.Select(r => new { r.PlayerId, r.Outcome }).ToListAsync(ct))
-                .GroupBy(r => r.PlayerId)
-                .Select(g => new
-                {
-                    PlayerId = g.Key,
-                    Played   = g.Count(),
-                    Wins     = g.Count(r => r.Outcome == "win"),
-                })
+            var rows = (await query.GroupBy(r => r.PlayerId)
+                .Select(g => new { PlayerId = g.Key, Played = g.Count(), Wins = g.Count(r => r.Outcome == "win") })
+                .ToListAsync(ct))
                 .Select(x => new { x.PlayerId, x.Played, x.Wins, WinRate = (double)x.Wins / x.Played })
                 .OrderByDescending(x => x.Wins).ThenByDescending(x => x.WinRate)
                 .ThenBy(x => x.Played).ThenBy(x => x.PlayerId, StringComparer.Ordinal)

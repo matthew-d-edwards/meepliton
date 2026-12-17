@@ -113,12 +113,14 @@ public class RoomPlatformTests(PlatformApiFactory factory) : IClassFixture<Platf
     public async Task GetRoom_CustomRoom_ReadsMetaFromDefinitionOptions()
     {
         var (c, _) = await SignInAsync("custom@test.com");
-        var res = await c.PostAsJsonAsync("/api/rooms", new
+        (await c.PostAsJsonAsync("/api/rooms", new { gameId = "custom", options = new { } })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        string roomId;
+        using (var scope = factory.Services.CreateScope())
         {
-            gameId = "custom",
-            options = new { definition = new { meta = new { name = "My Game", minPlayers = 2, maxPlayers = 5 } } },
-        });
-        var roomId = (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("roomId").GetString();
+            var host = (await scope.ServiceProvider.GetRequiredService<PlatformDbContext>().Users.FirstAsync(u => u.Email == "custom@test.com")).Id;
+            var options = JsonDocument.Parse("""{"definition":{"meta":{"name":"My Game","minPlayers":2,"maxPlayers":5}}}""");
+            roomId = (await scope.ServiceProvider.GetRequiredService<RoomService>().CreateRoomAsync(host, "custom", options, CancellationToken.None)).Id;
+        }
 
         var body = await (await c.GetAsync($"/api/rooms/{roomId}")).Content.ReadFromJsonAsync<JsonElement>();
         body.GetProperty("gameName").GetString().Should().Be("My Game");
@@ -160,5 +162,59 @@ public class RoomPlatformTests(PlatformApiFactory factory) : IClassFixture<Platf
 
         result.RejectionReason.Should().Be("That action could not be processed.");
         result.NewState.Should().BeSameAs(state);
+    }
+
+    [Fact]
+    public async Task ConcurrentJoinsByOneUser_SeatThemOnce_AndTheGameStarts()
+    {
+        var (host, _) = await SignInAsync("joinhost@test.com");
+        var (guest, guestId) = await SignInAsync("joinguest@test.com");
+        var roomId = await CreateRoomAsync(host, new { x = 1 });
+        string code;
+        using (var scope = factory.Services.CreateScope())
+            code = (await scope.ServiceProvider.GetRequiredService<PlatformDbContext>().Rooms.FindAsync(roomId))!.JoinCode;
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => guest.PostAsJsonAsync("/api/rooms/join", new { code })));
+        results.Should().OnlyContain(r => r.StatusCode == HttpStatusCode.OK);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            (await db.RoomPlayers.CountAsync(rp => rp.RoomId == roomId && rp.UserId == guestId)).Should().Be(1);
+            (await db.RoomPlayers.Where(rp => rp.RoomId == roomId).Select(rp => rp.SeatIndex).OrderBy(x => x).ToListAsync())
+                .Should().Equal(0, 1);
+        }
+        (await host.PostAsync($"/api/rooms/{roomId}/start", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task Join_RefusesAFullRoom_ForABuiltInAndACustomGame()
+    {
+        // built-in: platform-test allows 4
+        var (host, _) = await SignInAsync("fullhost@test.com");
+        var roomId = await CreateRoomAsync(host, new { x = 1 });
+        string code;
+        using (var scope = factory.Services.CreateScope())
+            code = (await scope.ServiceProvider.GetRequiredService<PlatformDbContext>().Rooms.FindAsync(roomId))!.JoinCode;
+        for (var i = 0; i < 3; i++)
+        {
+            var (g, _) = await SignInAsync($"fullguest{i}@test.com");
+            (await g.PostAsJsonAsync("/api/rooms/join", new { code })).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+        var (late, _) = await SignInAsync("fulllate@test.com");
+        (await late.PostAsJsonAsync("/api/rooms/join", new { code })).StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        // custom: the definition says 2
+        string customCode;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var hostId = (await db.Users.FirstAsync(u => u.Email == "fullhost@test.com")).Id;
+            var options = JsonDocument.Parse("""{"definition":{"meta":{"name":"Duo","minPlayers":2,"maxPlayers":2}}}""");
+            customCode = (await scope.ServiceProvider.GetRequiredService<RoomService>().CreateRoomAsync(hostId, "custom", options, CancellationToken.None)).JoinCode;
+        }
+        var (second, _) = await SignInAsync("fullsecond@test.com");
+        (await second.PostAsJsonAsync("/api/rooms/join", new { code = customCode })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await late.PostAsJsonAsync("/api/rooms/join", new { code = customCode })).StatusCode.Should().Be(HttpStatusCode.Conflict);
     }
 }

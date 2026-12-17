@@ -121,7 +121,10 @@ public static class GameEngine
     {
         game = game.ForPlayerCount(players.Count);
         var state = GameRunner.Create(game, players, seed, EngineLimits.Default, now);
-        return JsonDocument.Parse(StateJson.Write(game, state));
+        var bytes = StateJson.Write(game, state);
+        if (bytes.Length > EngineLimits.Default.MaxStateBytes)
+            throw new InvalidOperationException($"The game could not be set up: the starting state would be larger than {EngineLimits.Default.MaxStateBytes / 1024} KB.");
+        return JsonDocument.Parse(bytes);
     }
 
     /// <summary>The seed a stored state was created with (the same seed and players give the same starting state).</summary>
@@ -188,6 +191,7 @@ public static class GameEngine
             if (request is null) return Rejected("The action must be an object like { \"type\": \"...\", \"params\": { ... } }.");
 
             var current = StateJson.Read(game.Model, state);
+            request = HiddenIds.Unmask(game.Model, current, playerId, request);
             var outcome = GameRunner.Apply(game, current, playerId, request, limits, now, trace);
             if (outcome.State is null) return Rejected(outcome.Rejection ?? "The action was rejected.", outcome.Trace);
 

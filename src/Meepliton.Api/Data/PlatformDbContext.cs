@@ -48,13 +48,19 @@ public class PlatformDbContext(DbContextOptions<PlatformDbContext> options)
              .HasConversion(
                  v => v == null ? null : v.RootElement.GetRawText(),
                  v => v == null ? null : JsonDocument.Parse(v));
+            e.HasIndex(r => r.DefinitionId);
             e.Property(r => r.GameOptions)
              .HasColumnType("jsonb")
              .HasConversion(
                  v => v == null ? null : v.RootElement.GetRawText(),
                  v => v == null ? null : JsonDocument.Parse(v));
         });
-        builder.Entity<RoomPlayer>().ToTable("room_players");
+        builder.Entity<RoomPlayer>(e =>
+        {
+            e.ToTable("room_players");
+            e.HasIndex(rp => new { rp.RoomId, rp.UserId }).IsUnique();
+            e.HasIndex(rp => new { rp.RoomId, rp.SeatIndex }).IsUnique();
+        });
         builder.Entity<ActionLog>(e =>
         {
             e.ToTable("action_log");

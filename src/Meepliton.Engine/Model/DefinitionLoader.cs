@@ -211,6 +211,11 @@ internal sealed partial class DefinitionLoader
             _bag.Error(prop, $"'{prop}' must be an array.");
             yield break;
         }
+        if (arr.GetArrayLength() > _limits.MaxItemsPerSection)
+        {
+            _bag.Error(prop, $"'{prop}' can have at most {_limits.MaxItemsPerSection} entries.");
+            yield break;
+        }
         var i = 0;
         foreach (var item in arr.EnumerateArray())
         {

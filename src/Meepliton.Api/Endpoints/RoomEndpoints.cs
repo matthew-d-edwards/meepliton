@@ -24,6 +24,8 @@ public static class RoomEndpoints
                 .Where(rp => rp.UserId == userId)
                 .Join(db.Rooms, rp => rp.RoomId, r => r.Id, (rp, r) => r)
                 .Where(r => r.Status != RoomStatus.Finished)
+                // Not the options: a custom game's definition can be large, and the list only needs its name.
+                .Select(r => new Room { Id = r.Id, GameId = r.GameId, Status = r.Status, JoinCode = r.JoinCode, GameState = r.GameState, CustomName = r.CustomName })
                 .ToListAsync();
 
             // Load players (with user info) for all rooms in one query.
@@ -109,7 +111,7 @@ public static class RoomEndpoints
                 {
                     roomId              = r.Id,
                     gameId              = r.GameId,
-                    gameName            = RoomService.ReadCustomMeta(r).Name
+                    gameName            = r.CustomName
                                           ?? (moduleMap.TryGetValue(r.GameId, out var mod) ? mod.Name : r.GameId),
                     status              = MapStatus(r.Status),
                     playerCount         = roomPlayers.Count,
@@ -148,13 +150,12 @@ public static class RoomEndpoints
         {
             var userId = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value!;
 
-            // A custom room may only name a definition the caller may play: the name unlocks that game's art
-            // for everyone seated in the room, so it must not be claimable for a game the caller cannot see.
-            if (req.GameId == "custom" && RoomService.ReadDefinitionId(req.Options) is { } definitionId)
-            {
-                var permissions = await access.LoadAsync(definitionId, DesignerCaller.From(ctx.User), ct);
-                if (permissions is null || !permissions.CanPlay) return Results.NotFound(new { message = "Game not found." });
-            }
+            // Custom rooms are created only by the play endpoint, which validates and size-checks the definition it stores.
+            // Accepting client-written options here would skip all of that.
+            if (req.GameId == "custom")
+                return Results.BadRequest(new { message = "Custom games are started from the game's own page." });
+            if (req.Options is not null && req.Options.RootElement.GetRawText().Length > MaxRoomOptionsChars)
+                return Results.BadRequest(new { message = "The game options are too large." });
             var room   = await rooms.CreateRoomAsync(userId, req.GameId, req.Options, ct);
             return Results.Created($"/api/rooms/{room.Id}", new { roomId = room.Id, joinCode = room.JoinCode });
         });
@@ -186,7 +187,7 @@ public static class RoomEndpoints
                 MaxPlayers:   meta.MaxPlayers ?? module?.MaxPlayers ?? 0));
         });
 
-        group.MapPost("/rooms/join", async (JoinRoomRequest req, HttpContext ctx, PlatformDbContext db, IHubContext<GameHub> hubContext, CancellationToken ct) =>
+        group.MapPost("/rooms/join", async (JoinRoomRequest req, HttpContext ctx, PlatformDbContext db, IEnumerable<IGameModule> modules, IHubContext<GameHub> hubContext, CancellationToken ct) =>
         {
             var userId = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value!;
             var room   = await db.Rooms.FirstOrDefaultAsync(r => r.JoinCode == req.Code, ct);
@@ -198,14 +199,39 @@ public static class RoomEndpoints
             if (room.Status == RoomStatus.Finished)
                 return Results.Conflict(new { message = "Room has ended" });
 
-            // Idempotent — return 200 if the caller is already in the room.
-            var alreadyIn = await db.RoomPlayers.AnyAsync(rp => rp.RoomId == room.Id && rp.UserId == userId, ct);
-            if (!alreadyIn)
+            // Idempotent — return 200 if the caller is already in the room. Double-submits (StrictMode, double taps)
+            // are serialised per room in this process; the unique indexes on room_players are the cross-process backstop.
+            int? joinedSeat = null;
+            using (await JoinLocks.EnterAsync(room.Id, ct))
             {
-                var seat = await db.RoomPlayers.CountAsync(rp => rp.RoomId == room.Id, ct);
-                db.RoomPlayers.Add(new RoomPlayer { RoomId = room.Id, UserId = userId, SeatIndex = seat });
-                await db.SaveChangesAsync(ct);
+                for (var attempt = 0; attempt < 3 && joinedSeat is null; attempt++)
+                {
+                    if (await db.RoomPlayers.AnyAsync(rp => rp.RoomId == room.Id && rp.UserId == userId, ct)) break;
 
+                    // A full table is refused here, not only when the game starts. A custom game's limit is the one its definition states.
+                    var maxPlayers = RoomService.ReadCustomMeta(room).MaxPlayers ?? modules.FirstOrDefault(m => m.GameId == room.GameId)?.MaxPlayers ?? 0;
+                    if (maxPlayers > 0 && await db.RoomPlayers.CountAsync(rp => rp.RoomId == room.Id, ct) >= maxPlayers)
+                        return Results.Conflict(new { message = "Room is full" });
+
+                    var seats = await db.RoomPlayers.Where(rp => rp.RoomId == room.Id).Select(rp => rp.SeatIndex).ToListAsync(ct);
+                    var seat = seats.Count == 0 ? 0 : seats.Max() + 1;
+                    var row = new RoomPlayer { RoomId = room.Id, UserId = userId, SeatIndex = seat };
+                    db.RoomPlayers.Add(row);
+                    try
+                    {
+                        await db.SaveChangesAsync(ct);
+                        joinedSeat = seat;
+                    }
+                    catch (DbUpdateException)
+                    {
+                        // Another request got there first (same user, or the same seat): forget our row and look again.
+                        db.Entry(row).State = EntityState.Detached;
+                    }
+                }
+            }
+
+            if (joinedSeat is { } newSeat)
+            {
                 // Notify all players already in the room that a new player joined.
                 var user = await db.Users.FindAsync(new object[] { userId }, ct);
                 if (user is not null)
@@ -215,7 +241,7 @@ public static class RoomEndpoints
                         id          = user.Id,
                         displayName = user.DisplayName,
                         avatarUrl   = AvatarHelper.ResolveAvatarUrl(user.AvatarUrl, user.Email),
-                        seatIndex   = seat,
+                        seatIndex   = newSeat,
                         connected   = true,
                     }, ct);
                 }
@@ -232,7 +258,7 @@ public static class RoomEndpoints
             var module = modules.FirstOrDefault(m => m.GameId == room.GameId);
             if (module is null) return Results.Problem($"Unknown game: {room.GameId}");
 
-            var playerCount = await db.RoomPlayers.CountAsync(rp => rp.RoomId == roomId, ct);
+            var playerCount = await db.RoomPlayers.Where(rp => rp.RoomId == roomId).Select(rp => rp.UserId).Distinct().CountAsync(ct);
             if (playerCount < module.MinPlayers)
                 return Results.BadRequest(new { message = $"Need at least {module.MinPlayers} players to start." });
 
@@ -240,6 +266,8 @@ public static class RoomEndpoints
                 .Where(rp => rp.RoomId == roomId)
                 .Join(db.Users, rp => rp.UserId, u => u.Id, (rp, u) => new { u.Id, u.DisplayName, u.AvatarUrl, u.Email, rp.SeatIndex })
                 .ToListAsync(ct))
+                .OrderBy(p => p.SeatIndex)
+                .GroupBy(p => p.Id).Select(g => g.First()) // defensive: one seat per user, whatever the table holds
                 .Select(p => new PlayerInfo(p.Id, p.DisplayName, AvatarHelper.ResolveAvatarUrl(p.AvatarUrl, p.Email), p.SeatIndex))
                 .ToList();
 
@@ -385,7 +413,28 @@ public static class RoomEndpoints
         string Id, string GameId, string HostId, string JoinCode, RoomStatus Status, int StateVersion,
         System.Text.Json.JsonDocument? GameState, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
         DateTimeOffset? ExpiresAt, string GameName, int MinPlayers, int MaxPlayers);
+    private const int MaxRoomOptionsChars = 16 * 1024;
+
     record CreateRoomRequest(string GameId, System.Text.Json.JsonDocument? Options = null);
     record JoinRoomRequest(string Code);
     record TransferHostRequest(string TargetUserId);
+}
+
+
+/// <summary>Per-room async locks so concurrent joins to one room run one at a time in this process.</summary>
+internal static class JoinLocks
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Locks = new();
+
+    public static async Task<IDisposable> EnterAsync(string roomId, CancellationToken ct)
+    {
+        var gate = Locks.GetOrAdd(roomId, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        return new Releaser(gate);
+    }
+
+    private sealed class Releaser(SemaphoreSlim gate) : IDisposable
+    {
+        public void Dispose() => gate.Release();
+    }
 }

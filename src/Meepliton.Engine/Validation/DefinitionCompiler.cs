@@ -57,7 +57,8 @@ internal static class DefinitionCompiler
             var seenTexts = new HashSet<string> { primaryText };
             var seenDiagnostics = diagnostics.Select(d => (d.Severity, d.Path, d.Message)).ToHashSet();
             var failed = false;
-            foreach (var setting in Variants.Matrix(options, usesPlayerCount, min, max))
+            var optionSettings = 0;
+            foreach (var setting in Variants.Matrix(options, usesPlayerCount, min, max).Where(s => s.Players is not null || ++optionSettings <= MaxCheckedSettings))
             {
                 var scenarioBag = new DiagnosticBag();
                 var text = Prepare(node, JsonSerializer.SerializeToElement(setting.Options), setting.Players ?? min, scenarioBag);
@@ -82,6 +83,9 @@ internal static class DefinitionCompiler
             return new ValidationResult(bag.Items, null, null);
         }
     }
+
+    /// <summary>At most this many settings are checked beyond the default one (chosen in a fixed order: toggles, each option's other values, then player counts).</summary>
+    public const int MaxCheckedSettings = 32;
 
     /// <summary>
     /// Builds the game for a table of <paramref name="players"/> from the source a game with player-count-dependent
@@ -124,6 +128,12 @@ internal static class DefinitionCompiler
         if (model is null || bag.HasErrors) return new ValidationResult(bag.Items, null, null);
 
         var bytes = Normalizer.Write(model);
+        // The written-out form is what every table stores and what is checked again when a room starts, so it has the same limit.
+        if (bytes.Length > limits.MaxDefinitionBytes)
+        {
+            bag.Error("", $"Written out in full (boards, generated spaces and links included) the game is {bytes.Length / 1024} KB, over the {limits.MaxDefinitionBytes / 1024} KB limit. Use fewer or smaller boards.");
+            return new ValidationResult(bag.Items, null, null);
+        }
         return new ValidationResult(bag.Items, JsonDocument.Parse(bytes), new CompiledGame(model, bytes, source));
     }
 }

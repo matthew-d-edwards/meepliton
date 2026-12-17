@@ -369,6 +369,7 @@ internal sealed partial class Binder
 
     private void CheckStmt(Stmt stmt, RuleContext ctx)
     {
+        System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
         switch (stmt)
         {
             case VarStmt v:
@@ -463,6 +464,7 @@ internal sealed partial class Binder
 
     private void CheckExpr(Expr e, RuleContext ctx)
     {
+        System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
         switch (e)
         {
             case LiteralExpr:

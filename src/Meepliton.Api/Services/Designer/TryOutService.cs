@@ -56,14 +56,7 @@ public class TryOutService(DefinitionAccess access, RoomService rooms, TableSetu
         if (games < 1 || games > MaxSimulatedGames)
             return Results.BadRequest(new { message = $"games must be between 1 and {MaxSimulatedGames}." });
 
-        var (baseContent, baseId, last, baseError) = await setup.TryOutBaseAsync(caller, content, ct);
-        if (baseError is not null) return baseError;
-        var (table, error) = await setup.PrepareAsync(caller, baseContent, baseId, expansionIds, options, last, ct);
-        if (error is not null) return error;
-        var game = table!.Game;
-        if (players < game.MinPlayers || players > game.MaxPlayers)
-            return Results.BadRequest(new { message = $"{game.Name} needs {game.MinPlayers}-{game.MaxPlayers} players." });
-
+        // The slot comes first: preparing the game (compiling and checking it under every setting) is the costly part.
         if (!UsersSimulating.TryAdd(caller.UserId, 0))
             return Results.Json(new { message = "You already have a simulation running. Wait for it to finish." },
                 statusCode: StatusCodes.Status429TooManyRequests);
@@ -73,6 +66,14 @@ public class TryOutService(DefinitionAccess access, RoomService rooms, TableSetu
             gotSlot = await SimulationSlots.WaitAsync(0, ct);
             if (!gotSlot)
                 return Results.Json(new { message = "The simulator is busy. Try again in a moment." }, statusCode: StatusCodes.Status429TooManyRequests);
+
+            var (baseContent, baseId, last, baseError) = await setup.TryOutBaseAsync(caller, content, ct);
+            if (baseError is not null) return baseError;
+            var (table, error) = await setup.PrepareAsync(caller, baseContent, baseId, expansionIds, options, last, ct);
+            if (error is not null) return error;
+            var game = table!.Game;
+            if (players < game.MinPlayers || players > game.MaxPlayers)
+                return Results.BadRequest(new { message = $"{game.Name} needs {game.MinPlayers}-{game.MaxPlayers} players." });
 
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(SimulationBudget);

@@ -274,6 +274,23 @@ This also required fixing `POST /rooms` to populate `room.GameOptions` from `req
 
 ---
 
+### ADR-014: GameResultEffect carries explicit winners (additive effect)
+
+**Date:** 2026-12-17
+**Status:** Accepted
+
+**Context:** `GameOverEffect(string? WinnerId)` can name at most one winner, and `null` means a draw. Data-driven (custom) games can finish with several winners (teams, ties for first) or with an explicit "nobody wins" outcome, and the platform records one result row per seated player.
+
+**Decision:** Add `GameResultEffect(IReadOnlyList<string> WinnerIds)` to `Meepliton.Contracts` as a new `GameEffect`. It is purely additive: existing games and `GameOverEffect` are unchanged. When a result carries a `GameResultEffect`, the dispatcher marks the room finished and records its `WinnerIds` as the winners (an empty list is a draw); it takes precedence over `GameOverEffect.WinnerId` when both are present. `CustomGameModule` is the first user.
+
+**Rationale:** Widening `GameOverEffect` to a list would break every existing module and the TypeScript mirror; a second effect type keeps the contract backwards compatible and keeps single-winner games simple.
+
+**Consequences:**
+- The platform treats either effect as "game over" and writes `game_results` rows in the same transaction.
+- Game modules that never return it are unaffected; `Meepliton.Contracts` gains one public record.
+
+---
+
 ## 4. User Stories
 
 ### Authentication

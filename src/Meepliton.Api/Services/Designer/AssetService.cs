@@ -12,6 +12,12 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
     public const int MaxAssetsPerGame = 40;
     public const int MaxAssetBytesPerGame = 8 * 1024 * 1024;
 
+    /// <summary>All the art one account owns, across every game they own (a copy duplicates its art).</summary>
+    public const long MaxAssetBytesPerOwner = 64L * 1024 * 1024;
+
+    // Count and size are checked and then a row added: two uploads at once could both pass the check, so they take turns per game.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> UploadLocks = new();
+
     private static readonly System.Text.RegularExpressions.Regex AssetName = new("^[a-z0-9_-]{1,40}$");
 
     public async Task<IResult> ListAssetsAsync(string id, DesignerCaller caller, CancellationToken ct)
@@ -39,12 +45,18 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
         if (contentType is null)
             return Results.BadRequest(new { message = "Only PNG, JPEG, WebP and GIF images are allowed." });
 
+        var gate = UploadLocks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
         var existing = await db.GameAssets.AsNoTracking().Where(x => x.DefinitionId == id)
             .Select(x => new { x.Name, x.Size }).ToListAsync(ct);
         if (existing.Any(x => x.Name == name)) return Conflict($"This game already has an image called \"{name}\".");
         if (existing.Count >= MaxAssetsPerGame) return Conflict($"A game can have at most {MaxAssetsPerGame} images.");
         if (existing.Sum(x => (long)x.Size) + data.Length > MaxAssetBytesPerGame)
             return Conflict("A game's images can use at most 8 MB in total.");
+        if (!caller.IsAdmin && await OwnedBytesAsync(caller.UserId, ct) + data.Length > MaxAssetBytesPerOwner)
+            return Conflict("Your games' images can use at most 64 MB in total. Delete some art to make room.");
 
         var asset = new GameAsset
         {
@@ -55,7 +67,16 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
         await db.SaveChangesAsync(ct);
         return Results.Created($"/api/assets/{asset.Id}",
             new { id = asset.Id, name = asset.Name, contentType = asset.ContentType, size = asset.Size });
+        }
+        finally
+        {
+            gate.Release();
+        }
     }
+
+    /// <summary>Bytes of art owned by an account, summed in the database.</summary>
+    public async Task<long> OwnedBytesAsync(string ownerId, CancellationToken ct) =>
+        await db.GameAssets.AsNoTracking().Where(x => x.OwnerId == ownerId).SumAsync(x => (long)x.Size, ct);
 
     public async Task<IResult> DeleteAssetAsync(string id, string assetId, DesignerCaller caller, CancellationToken ct)
     {
@@ -89,6 +110,7 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
         response.Headers["X-Content-Type-Options"] = "nosniff";
         response.Headers["Content-Security-Policy"] = "sandbox";
         response.Headers["Cache-Control"] = "private, max-age=300";
+        response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
         return Results.Bytes(asset.Data, asset.ContentType);
     }
 

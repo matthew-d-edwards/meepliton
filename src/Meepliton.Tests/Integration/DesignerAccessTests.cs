@@ -121,15 +121,63 @@ public class DesignerAccessTests(AuthApiFactory factory) : IClassFixture<AuthApi
 
         var claim = await stranger.Client.PostAsJsonAsync("/api/rooms",
             new { gameId = "custom", options = new { definitionId = id, definition = new { meta = new { name = "x" } } } });
-        claim.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        claim.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await stranger.Client.GetAsync($"/api/assets/{art}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         var mine = await owner.Client.PostAsJsonAsync("/api/rooms",
             new { gameId = "custom", options = new { definitionId = id, definition = new { meta = new { name = "x" } } } });
-        mine.StatusCode.Should().Be(HttpStatusCode.Created);
+        mine.StatusCode.Should().Be(HttpStatusCode.BadRequest); // only the play endpoint creates custom rooms
+    }
+
+    [Fact]
+    public async Task CreatingARoom_RefusesOversizedOptions_ForAnyGame()
+    {
+        var u = await UserAsync("big");
+        var res = await u.Client.PostAsJsonAsync("/api/rooms", new { gameId = "platform-test", options = new { blob = new string('x', 40_000) } });
+        res.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     // ---------------------------------------------------------------- quotas
+
+    [Fact]
+    public async Task OwnerArtQuota_RefusesUploadsAndArtHeavyCopies_AndAssetsCarryCorpHeader()
+    {
+        var owner = await UserAsync("artist");
+        var id = await CreateAsync(owner, "Art");
+        var art = await UploadAsync(owner, id);
+        (await owner.Client.GetAsync($"/api/assets/{art}")).Headers.GetValues("Cross-Origin-Resource-Policy").Should().Contain("same-origin");
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var other = await CreateAsync(owner, "Elsewhere");
+            db.GameAssets.Add(new GameAsset { DefinitionId = other, OwnerId = owner.Id, Name = "big", ContentType = "image/png", Size = 64 * 1024 * 1024 - 100, Data = [] });
+            await db.SaveChangesAsync();
+        }
+        // 64 bytes of art already exist and 100 bytes of room are left: one more upload fits, a second does not, and a copy (64 bytes) after that does not.
+        (await owner.Client.PostAsJsonAsync("/api/designer/definitions", new { name = "Heavy copy", templateId = id }))
+            .StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    [Fact]
+    public async Task ParallelUploads_NeverExceedTheImageCount()
+    {
+        var owner = await UserAsync("parallel");
+        var id = await CreateAsync(owner, "Parallel");
+        var results = await Task.WhenAll(Enumerable.Range(0, 55).Select(async i =>
+        {
+            var form = new MultipartFormDataContent
+            {
+                { new StringContent($"img{i}"), "name" },
+                { new ByteArrayContent(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1 }) { Headers = { ContentType = new MediaTypeHeaderValue("image/png") } }, "file", "x.png" },
+            };
+            return (await owner.Client.PostAsync($"/api/designer/definitions/{id}/assets", form)).StatusCode;
+        }));
+        results.Count(s => s == HttpStatusCode.Created).Should().Be(AssetService.MaxAssetsPerGame);
+        using var scope = factory.Services.CreateScope();
+        (await scope.ServiceProvider.GetRequiredService<PlatformDbContext>().GameAssets.CountAsync(a => a.DefinitionId == id))
+            .Should().Be(AssetService.MaxAssetsPerGame);
+    }
 
     [Fact]
     public async Task OwnedDefinitionQuota_Is50_ForCreateAndCopy_AdminsExempt()
@@ -221,6 +269,22 @@ public class DesignerAccessTests(AuthApiFactory factory) : IClassFixture<AuthApi
             db.GameResults.Add(new GameResultRecord { RoomId = Guid.NewGuid().ToString(), PlayerId = player, GameKey = key,
                 GameName = name, Outcome = "win", PlayerCount = 2 });
         await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task AllGamesLeaderboard_IgnoresOnePlayerGames()
+    {
+        var farmer = await UserAsync("farmer");
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            for (var i = 0; i < 5; i++)
+                db.GameResults.Add(new GameResultRecord { RoomId = Guid.NewGuid().ToString(), PlayerId = farmer.Id, GameKey = "solo-farm",
+                    GameName = "Solo Farm", Outcome = "win", PlayerCount = 1 });
+            await db.SaveChangesAsync();
+        }
+        var all = await Json(await farmer.Client.GetAsync("/api/leaderboard"));
+        all.GetProperty("entries").EnumerateArray().Should().NotContain(e => e.GetProperty("playerId").GetString() == farmer.Id);
     }
 
     [Fact]

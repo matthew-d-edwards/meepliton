@@ -433,3 +433,69 @@ public class BoardTests
         Assert.Equal(game.ContentHash, GameEngine.Compile(doc.RootElement).ContentHash);
     }
 }
+
+public class BoardCapTests
+{
+    private static string Boards(int count, int rows, int cols) => "\"boards\": [" + string.Join(",", Enumerable.Range(0, count)
+        .Select(i => $"{{ \"id\": \"b{i}\", \"generate\": {{ \"kind\": \"grid\", \"rows\": {rows}, \"cols\": {cols} }} }}")) + "]";
+
+    private static IReadOnlyList<Diagnostic> Errors(string boards) =>
+        TestKit.Validate(TestKit.WithSections(boards)).Diagnostics.Where(d => d.Severity == Diagnostic.Error).ToList();
+
+    [Fact]
+    public void Too_many_boards_are_refused_before_any_is_generated()
+    {
+        var errors = Errors(Boards(21, 1, 2));
+        Assert.Contains(errors, d => d.Message.Contains("at most 20 boards"));
+    }
+
+    [Fact]
+    public void Thousands_of_tiny_boards_are_refused_quickly()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Contains(Errors(Boards(3_000, 1, 2)), d => d.Message.Contains("at most"));
+        Assert.True(watch.ElapsedMilliseconds < 2_000);
+    }
+
+    [Fact]
+    public void Total_spaces_across_boards_are_capped()
+    {
+        // 6 boards of 399 spaces each: every board is legal, together they are 2,394.
+        Assert.Contains(Errors(Boards(6, 19, 21)), d => d.Message.Contains("together can have at most 2000 spaces"));
+    }
+
+    [Fact]
+    public void A_few_boards_still_load()
+    {
+        Assert.Empty(Errors(Boards(5, 10, 10)));
+    }
+}
+
+public class SectionCapTests
+{
+    [Fact]
+    public void A_list_of_thousands_of_zones_is_refused()
+    {
+        var zones = string.Join(",", Enumerable.Range(0, 5_000).Select(i => $"{{ \"id\": \"z{i}\", \"scope\": \"shared\" }}"));
+        var result = TestKit.Validate(TestKit.WithSections($"\"zones\": [{zones}]"));
+        Assert.Contains(result.Diagnostics, d => d.Severity == Diagnostic.Error && d.Message.Contains("at most 300 entries"));
+    }
+}
+
+public class WrittenOutSizeTests
+{
+    [Fact]
+    public void A_valid_game_always_fits_the_size_limit_in_its_written_out_form()
+    {
+        var boards = string.Join(",", Enumerable.Range(0, 5).Select(i =>
+            $"{{ \"id\": \"b{i}\", \"generate\": {{ \"kind\": \"grid\", \"rows\": 19, \"cols\": 20 }} }}"));
+        var result = TestKit.Validate(TestKit.WithSections($"\"boards\": [{boards}]"));
+        if (result.IsValid)
+        {
+            Assert.True(result.Normalized!.RootElement.GetRawText().Length <= EngineLimits.Default.MaxDefinitionBytes);
+            using var state = TestKit.Start(result.Game!);
+            Assert.True(state.RootElement.GetRawText().Length <= EngineLimits.Default.MaxStateBytes);
+        }
+        else Assert.Contains(result.Diagnostics, d => d.Message.Contains("Written out in full") || d.Message.Contains("together can have"));
+    }
+}

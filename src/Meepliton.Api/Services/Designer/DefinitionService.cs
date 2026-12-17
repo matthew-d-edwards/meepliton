@@ -83,6 +83,8 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
             // Duplicate the art and point the copy's manifest at the new ids.
             var assets = await db.GameAssets.AsNoTracking().Where(a => a.DefinitionId == template.Def.Id).ToListAsync(ct);
             var idMap = new Dictionary<string, string>();
+            if (!caller.IsAdmin && await db.GameAssets.AsNoTracking().Where(x => x.OwnerId == caller.UserId).SumAsync(x => (long)x.Size, ct) + assets.Sum(x => (long)x.Size) > AssetService.MaxAssetBytesPerOwner)
+                return Conflict("Copying this game would take your images over 64 MB in total. Delete some art to make room.");
             foreach (var a in assets)
             {
                 var copy = new GameAsset
@@ -103,6 +105,8 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
         }
 
         def.Visibility = "private";
+        if (await ExpansionCapReachedAsync(def, content.RootElement, ct))
+            return Results.BadRequest(new { message = $"That game already has {MaxExpansionsPerGame} expansions." });
         ApplyContent(def, content, await validation.ValidateAsync(content.RootElement, caller, ct), name);
         db.GameDefinitions.Add(def);
         db.GameAssets.AddRange(copiedAssets);
@@ -148,6 +152,7 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
             .Where(m => m.UserId == caller.UserId).Select(m => m.DefinitionId).ToListAsync(ct);
         var rows = await db.GameDefinitions.AsNoTracking()
             .Where(d => d.ExtendsId == game.Id &&
+                        (game.IsExample || game.AllowCopy || d.OwnerId == game.OwnerId) &&
                         (d.OwnerId == caller.UserId || d.IsExample || d.Visibility == "public" || memberOf.Contains(d.Id)))
             .OrderByDescending(d => d.IsExample).ThenBy(d => d.Name)
             .Select(d => new { d.Id, d.Name, d.OwnerId, d.IsValid }).ToListAsync(ct);
@@ -176,6 +181,8 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
         if (a.Def.Revision != revision)
             return Results.Conflict(new { message = "This game was changed elsewhere. Reload it and try again.", revision = a.Def.Revision });
 
+        if (await ExpansionCapReachedAsync(a.Def, content, ct))
+            return Results.BadRequest(new { message = $"That game already has {MaxExpansionsPerGame} expansions." });
         var result = await validation.ValidateAsync(content, caller, ct);
         var doc = JsonDocument.Parse(content.GetRawText());
         ApplyContent(a.Def, doc, result, null);
@@ -220,10 +227,22 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
     {
         if (game.ExtendsId is not null) return;
         foreach (var expansion in await db.GameDefinitions.Where(d => d.ExtendsId == game.Id).ToListAsync(ct))
-            expansion.IsValid = DefinitionValidation.ValidateStored(game, expansion.Content.RootElement).IsValid;
+            expansion.IsValid = DefinitionAccess.MayExtend(game, expansion.OwnerId)
+                && DefinitionValidation.ValidateStored(game, expansion.Content.RootElement).IsValid;
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /// <summary>Every save of a game checks each of its expansions again, so the number of them is bounded.</summary>
+    public const int MaxExpansionsPerGame = 25;
+
+    private async Task<bool> ExpansionCapReachedAsync(GameDefinition def, JsonElement content, CancellationToken ct)
+    {
+        if (content.ValueKind != JsonValueKind.Object) return false;
+        var extends = GameEngine.ReadSetup(content).Extends;
+        if (extends is null || extends == def.ExtendsId) return false;
+        return await db.GameDefinitions.CountAsync(d => d.ExtendsId == extends && d.Id != def.Id, ct) >= MaxExpansionsPerGame;
+    }
 
     internal static string? CleanName(string? name)
     {
@@ -241,7 +260,7 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
     {
         def.Content = content;
         def.IsValid = result.IsValid;
-        def.ExtendsId = GameEngine.ReadSetup(content.RootElement).Extends;
+        def.ExtendsId = result.ExtendsRefused ? null : GameEngine.ReadSetup(content.RootElement).Extends;
         var meta = content.RootElement.TryGetProperty("meta", out var m) && m.ValueKind == JsonValueKind.Object ? m : default;
         string? Str(string key) => meta.ValueKind == JsonValueKind.Object && meta.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         int? Int(string key) => meta.ValueKind == JsonValueKind.Object && meta.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var i) ? i : null;

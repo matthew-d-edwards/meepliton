@@ -71,7 +71,15 @@ public sealed class CustomGameModule(TimeProvider clock) : IGameModule, IGameHan
             .ToList();
 
         var seed = BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(8));
-        return GameEngine.CreateInitialState(game, enginePlayers, seed, clock.GetUtcNow());
+        try
+        {
+            return GameEngine.CreateInitialState(game, enginePlayers, seed, clock.GetUtcNow());
+        }
+        catch (InvalidOperationException ex)
+        {
+            // A rule failed during setup, or the starting state is too large: the room stays waiting and the host is told why.
+            throw new ArgumentException(ex.Message, ex);
+        }
     }
 
     public JsonDocument? ProjectStateForPlayer(JsonDocument fullState, string playerId)

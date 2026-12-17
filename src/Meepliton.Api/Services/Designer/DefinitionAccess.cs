@@ -59,6 +59,13 @@ public sealed record DefinitionPermissions(GameDefinition Def, DesignerCaller Ca
 /// </summary>
 public class DefinitionAccess(PlatformDbContext db)
 {
+    /// <summary>
+    /// Whether the owner of an expansion may build on <paramref name="parent"/> right now: the parent's owner always may, anyone else
+    /// only when the parent is an example or allows copies. Checked when attaching, listing, revalidating and choosing expansions.
+    /// </summary>
+    public static bool MayExtend(GameDefinition parent, string? expansionOwnerId) =>
+        parent.IsExample || parent.AllowCopy || (parent.OwnerId is not null && parent.OwnerId == expansionOwnerId);
+
     /// <summary>Loads the (tracked) definition with the caller's permissions, or null if missing or not visible.</summary>
     public async Task<DefinitionPermissions?> LoadAsync(string id, DesignerCaller caller, CancellationToken ct)
     {
@@ -78,12 +85,11 @@ public class DefinitionAccess(PlatformDbContext db)
     /// </summary>
     public async Task<bool> IsSeatedInRoomOfAsync(string definitionId, string userId, CancellationToken ct)
     {
-        var optionsOfMyRooms = await db.RoomPlayers.AsNoTracking()
+        return await db.RoomPlayers.AsNoTracking()
             .Where(rp => rp.UserId == userId)
-            .Join(db.Rooms.AsNoTracking().Where(r => r.GameId == "custom" && r.Status != RoomStatus.Closed),
-                rp => rp.RoomId, r => r.Id, (rp, r) => r.GameOptions)
-            .ToListAsync(ct);
-        return optionsOfMyRooms.Any(o => RoomService.ReadDefinitionId(o) == definitionId);
+            .Join(db.Rooms.AsNoTracking().Where(r => r.DefinitionId == definitionId && r.Status != RoomStatus.Closed),
+                rp => rp.RoomId, r => r.Id, (rp, r) => r.Id)
+            .AnyAsync(ct);
     }
 
     /// <summary>

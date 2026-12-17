@@ -345,6 +345,12 @@ namespace Meepliton.Api.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("CustomName")
+                        .HasColumnType("text");
+
+                    b.Property<string>("DefinitionId")
+                        .HasColumnType("text");
+
                     b.Property<DateTimeOffset?>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -380,6 +386,8 @@ namespace Meepliton.Api.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("DefinitionId");
+
                     b.ToTable("rooms", (string)null);
                 });
 
@@ -403,6 +411,12 @@ namespace Meepliton.Api.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("RoomId", "SeatIndex")
+                        .IsUnique();
+
+                    b.HasIndex("RoomId", "UserId")
+                        .IsUnique();
 
                     b.ToTable("room_players", (string)null);
                 });
