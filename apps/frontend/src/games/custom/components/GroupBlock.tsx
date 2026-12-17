@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
-import styles from '../layout.module.css'
+import styles from '../widgets/widgets.module.css'
 
 export interface Block { label: string; node: ReactNode; actionable: boolean; /** Compact (a count): packs several to a row when placed automatically. */ small?: boolean; /** Drawn only because it can be chosen right now (it is hidden or a count otherwise). */ promoted?: boolean }
 

@@ -1,0 +1,126 @@
+/* The free table's widgets (plan section 4). Tokens only; the --g-* variables come from .stage in styles.module.css.
+   Each widget is one rectangle on the grid: its place comes from --x --y --w --h, set on the element. */
+
+.widget {
+  grid-column: var(--x) / span var(--w);
+  grid-row: var(--y) / span var(--h);
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-1);
+  box-sizing: border-box;
+}
+.widget[data-layer='back'] { z-index: 0; }
+.widget[data-layer='front'] { z-index: 2; }
+.widget[data-raised='true'] { z-index: 6; }
+.widget:focus { outline: none; }
+.widget:focus-visible { outline: 2px solid var(--g-ring-b); outline-offset: -2px; box-shadow: inset 0 0 0 4px var(--g-ring-a); }
+
+.box {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  border-radius: var(--radius-lg);
+}
+.widget[data-frame='panel'] > .box {
+  padding: var(--space-2);
+  background: var(--g-raised);
+  border: 1px solid var(--g-edge-subtle);
+}
+/* A hugging box is as tall as its content, up to the cell box. */
+.widget[data-hug='true'] { align-items: flex-start; }
+.widget[data-hug='true'] > .box { flex: 0 1 auto; width: 100%; max-height: 100%; }
+.widget[data-hug='true'] .content { flex: 0 1 auto; }
+/* Something here can be chosen right now: a glow and the word, not colour alone. */
+.widget[data-actionable='true'] > .box { border: 2px solid var(--g-cue); box-shadow: var(--glow-sm) var(--g-accent-glow); }
+.badge {
+  position: absolute; top: 0; right: var(--space-2); transform: translateY(-50%); z-index: 3;
+  padding: 0 var(--space-2); font-family: var(--g-f-mono); font-size: .65rem; font-weight: 700; line-height: 1.5;
+  color: var(--g-on-accent); background: var(--g-cue); border-radius: var(--radius-pill);
+}
+.heading {
+  flex: 0 0 auto; margin: 0; font-family: var(--g-f-mono); font-size: .7rem; font-weight: 400;
+  letter-spacing: .5px; color: var(--g-text);
+}
+
+/* What is inside a box fits it or scrolls in it; a widget never grows its row and never overlaps a neighbour. */
+.content { flex: 1 1 auto; min-width: 0; min-height: 0; }
+.scroll { overflow: auto; overscroll-behavior: contain; }
+.scroll:focus-visible { outline: 2px solid var(--g-ring-b); outline-offset: -2px; box-shadow: inset 0 0 0 4px var(--g-ring-a); }
+.cardsBox {
+  container-type: size;
+  --piece-art: min(calc(var(--space-12) * 2.7), max(calc(var(--space-12) * 1.3), calc((100cqh - 4rem) / 2.1)));
+}
+.cardsBox[data-cards='solo'] { --piece-art: min(calc(var(--space-12) * 2.7), max(calc(var(--space-12) * 1.3), calc((100cqh - 4rem) / 1.15))); }
+@media (max-width: 699px) {
+  .cardsBox { --piece-art: min(calc(var(--space-12) * 2.3), max(calc(var(--space-12) * 1.3), calc((100cqh - 4rem) / 2.1))); }
+  .cardsBox[data-cards='solo'] { --piece-art: min(calc(var(--space-12) * 2.3), max(calc(var(--space-12) * 1.3), calc((100cqh - 4rem) / 1.15))); }
+}
+.fit { overflow: hidden; --board-max: 100rem; --fit-h: 100cqh; container-type: size; }
+.center { display: flex; align-items: center; }
+.fit[data-scroll='true'] { overflow: auto; overscroll-behavior: contain; }
+.boardFit { display: flex; justify-content: center; align-items: flex-start; }
+.boardFit > * { min-width: 0; width: 100%; }
+
+.turn { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); min-width: 0; }
+.turnBlock { flex: 1 1 10rem; }
+.turnStatus, .turnRound { flex: 1 0 100%; }
+.stats { gap: var(--space-2); --stat-min: 0px; --stat-pad: var(--space-1) var(--space-3); --stat-font: 1.1rem; }
+.stats > li { flex-direction: row; align-items: baseline; gap: var(--space-1); }
+.text { margin: 0; font-family: var(--g-f-body); font-size: .95rem; line-height: 1.35; color: var(--g-text); overflow-wrap: anywhere; }
+.pictureBox { display: flex; }
+.picture { width: 100%; height: 100%; }
+.buttons { display: flex; align-items: stretch; justify-content: center; gap: var(--space-2); flex-wrap: wrap; }
+.bigBtn { flex: 1 1 8rem; min-height: 44px; white-space: normal; overflow-wrap: anywhere; }
+.logBox { display: flex; flex-direction: column; }
+.logBox > * { flex: 0 1 auto; min-height: 0; }
+
+.seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--space-2); align-items: start; }
+.playerList { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--space-2); align-items: start; }
+.playerList > * { min-width: 0; }
+.meWidget { --piece-base: calc(var(--space-12) * 1.6); }
+.playersWidget { --piece-base: calc(var(--space-12) * 1.2); }
+
+/* The action area: its box is the widget's; taller content pops out below it (never past 70% of the screen). */
+.actionsBox { position: relative; overflow: visible; }
+.actionsPanel { height: 100%; overflow: auto; overscroll-behavior: contain; }
+.actionsPanel[data-pop='true'] {
+  position: absolute; top: 0; left: 0; right: 0; height: auto; max-height: 70vh; z-index: 6;
+  background: var(--g-raised); border: 1px solid var(--g-edge-strong); border-radius: var(--radius-lg);
+  box-shadow: var(--glow-md) var(--g-accent-glow);
+}
+.actionsFlow { display: flow-root; }
+.actionsFlow > * + * { margin-top: var(--space-2); }
+
+/* Tabs (moved here from the old layout): a tab list over panels. */
+.tabs { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.tabList { display: flex; flex-wrap: wrap; gap: var(--space-1); border-bottom: 1px solid var(--g-edge-strong); }
+.tab {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  min-height: 44px; padding: var(--space-1) var(--space-3);
+  font-family: var(--g-f-mono); font-size: .75rem; color: var(--g-text);
+  background: var(--g-float); border: 1px solid var(--g-edge-subtle); border-bottom: 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0; cursor: pointer;
+}
+.tabOn { color: var(--g-bright); background: var(--g-raised); border-color: var(--g-edge-strong); box-shadow: inset 0 -3px 0 var(--g-accent); }
+.tab:focus-visible { outline: 2px solid var(--g-ring-b); outline-offset: 2px; box-shadow: 0 0 0 2px var(--g-ring-a); }
+.tabBadge {
+  font-size: .65rem; font-weight: 700; line-height: 1.4; padding: 0 var(--space-2);
+  color: var(--g-on-accent); background: var(--g-accent); border-radius: var(--radius-pill);
+}
+.tabPanel { min-width: 0; }
+.tabPanel[hidden] { display: none; }
+.stack { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+@media (forced-colors: active) {
+  .tabOn { text-decoration: underline; border-bottom: 3px solid Highlight; }
+  .widget[data-actionable='true'] > .box { border-color: Highlight; }
+}
+@media (pointer: coarse) { .bigBtn { min-height: 48px; } }
+.turnRound > section { padding: 0; background: none; border: 0; }

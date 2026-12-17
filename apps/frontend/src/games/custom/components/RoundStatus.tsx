@@ -11,10 +11,12 @@ interface Props {
   view: CustomView
   myPlayerId: string
   nameOf: (id: string) => string
+  /** In a small box: only the summary shows; the list of who is locked in stays for screen readers. */
+  compact?: boolean
 }
 
 /** Simultaneous rounds: who has locked in, in words. */
-export function RoundStatus({ view, myPlayerId, nameOf }: Props) {
+export function RoundStatus({ view, myPlayerId, nameOf, compact = false }: Props) {
   const waiting = view.activePlayerIds.filter(id => !view.submittedPlayerIds.includes(id))
   return (
     <section className={styles.round} aria-label="Round status">
@@ -23,7 +25,7 @@ export function RoundStatus({ view, myPlayerId, nameOf }: Props) {
           ? 'Everyone has chosen.'
           : `${view.submittedPlayerIds.length} of ${view.activePlayerIds.length} chosen, ${waiting.length} still choosing.`}
       </p>
-      <ul className={styles.roundList}>
+      <ul className={`${styles.roundList} ${compact ? 'sr-only' : ''}`}>
         {view.activePlayerIds.map(id => {
           const locked = view.submittedPlayerIds.includes(id)
           return (
