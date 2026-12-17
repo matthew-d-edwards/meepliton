@@ -14,6 +14,7 @@ internal static class Projection
         var model = game.Model;
         var budget = new Budget(limits);
         var appearance = new CardAppearance(model, state, budget, viewer);
+        var hiddenIds = new HiddenIds(model, state, viewer);
         var phase = model.PhaseById[state.Phase];
         var buffer = new ArrayBufferWriter<byte>(4096);
         using var w = new Utf8JsonWriter(buffer);
@@ -50,7 +51,7 @@ internal static class Projection
             if (state.Teams[p.Id] is { } team) w.WriteNumber("team", team); else w.WriteNull("team");
             w.WriteStartArray("vars");
             foreach (var v in model.Vars.Where(v => v.PerPlayer && v.Show && Visible(v, p.Id)))
-                WriteVar(w, appearance, v, v.Compute is null ? state.PlayerVars[p.Id][v.Id] : Derived(v, p.Id));
+                WriteVar(w, appearance, hiddenIds, v, v.Compute is null ? state.PlayerVars[p.Id][v.Id] : Derived(v, p.Id));
             w.WriteEndArray();
             w.WriteEndObject();
         }
@@ -58,7 +59,7 @@ internal static class Projection
 
         w.WriteStartArray("globals");
         foreach (var v in model.Vars.Where(v => !v.PerPlayer && v.Show && Visible(v, null)))
-            WriteVar(w, appearance, v, v.Compute is null ? state.Globals[v.Id] : Derived(v, null));
+            WriteVar(w, appearance, hiddenIds, v, v.Compute is null ? state.Globals[v.Id] : Derived(v, null));
         w.WriteEndArray();
 
         w.WriteStartArray("zones");
@@ -76,7 +77,6 @@ internal static class Projection
         WriteStyle(w);
         if (model.Table is { } table) WriteTable(w, table);
 
-        var hiddenIds = new HiddenIds(model, state, viewer);
         var legal = LegalActions.For(game, state, viewer, limits).Select(a => hiddenIds.Mask(a, appearance)).ToList();
         w.WriteStartArray("legalActions");
         foreach (var a in legal) WriteAction(w, a);
@@ -266,7 +266,8 @@ internal static class Projection
             foreach (var k in piece.StateDefaults.Keys)
             {
                 writer.WritePropertyName(k);
-                Normalizer.WriteValue(writer, state.PieceValue(id, k));
+                var held = state.PieceValue(id, k);
+                Normalizer.WriteValue(writer, model.PieceDecl(piece.Set, k)?.HoldsPieces == true ? hiddenIds.Mask(held) : held);
             }
             writer.WriteEndObject();
             if (look.Parts is not null)
@@ -459,13 +460,15 @@ internal static class Projection
         w.WriteEndArray();
     }
 
-    private static void WriteVar(Utf8JsonWriter w, CardAppearance appearance, VarDef v, object? value)
+    private static void WriteVar(Utf8JsonWriter w, CardAppearance appearance, HiddenIds hidden, VarDef v, object? value)
     {
         w.WriteStartObject();
         w.WriteString("id", v.Id);
         w.WriteString("label", v.Label);
         w.WritePropertyName("value");
-        Normalizer.WriteValue(w, value);
+        // A piece's id is its identity, so a viewer who may not see the piece is not told which it is.
+        Normalizer.WriteValue(w, v.Declaration.HoldsPieces ? hidden.Mask(value) : value);
+        if (v.Decl is { Type: "choice" } choice && choice.LabelOf(value) is { } valueLabel) w.WriteString("valueLabel", valueLabel);
         if (v.Display != "value") w.WriteString("display", v.Display);
         if (appearance.Image(v.Icon) is { } icon) icon.Write(w, "icon");
         w.WriteEndObject();

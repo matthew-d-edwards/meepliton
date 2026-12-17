@@ -250,6 +250,9 @@ internal sealed class GameModel
     /// <summary>Every declaration of a property name, across variables and piece types (more than one when two kinds use the same name).</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<PropertyDecl>> DeclsByName { get; init; } = new Dictionary<string, IReadOnlyList<PropertyDecl>>();
 
+    /// <summary>True when some declared property holds places (stored as keys), so reads must convert them.</summary>
+    public bool HasPlaceDecls { get; init; }
+
     /// <summary>What a changeable value of a piece type may hold; null when the type has no such value.</summary>
     public PropertyDecl? PieceDecl(string set, string prop) =>
         ComponentSets.FirstOrDefault(s => s.Id == set)?.StateDecls.FirstOrDefault(d => d.Name == prop);

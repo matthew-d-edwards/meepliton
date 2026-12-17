@@ -75,6 +75,19 @@ internal sealed partial class Interpreter : IRuleEvaluator
         return v;
     }
 
+    /// <summary>The value to store for a write to a property: checked against what it was declared to hold.</summary>
+    private object? Store(PropertyDecl declaration, object? value) =>
+        declaration.IsAny ? CheckStorable(value) : Declared.Accept(declaration, value, State, Model);
+
+    private object? ReadGlobal(string name, object? stored) =>
+        Model.HasPlaceDecls && Model.GlobalVarById.TryGetValue(name, out var v) ? Declared.Read(v.Declaration, stored, State, Model) : stored;
+
+    private object? ReadPlayerVar(string name, object? stored) =>
+        Model.HasPlaceDecls && Model.PlayerVarById.TryGetValue(name, out var v) ? Declared.Read(v.Declaration, stored, State, Model) : stored;
+
+    private object? ReadPieceValue(ComponentDef piece, string prop, object? stored) =>
+        Model.HasPlaceDecls && Model.PieceDecl(piece.Set, prop) is { } d ? Declared.Read(d, stored, State, Model) : stored;
+
     private void Assign(AssignStmt a, Scope scope)
     {
         var value = Evaluate(a.Value, scope);
@@ -95,7 +108,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
                 }
                 if (State.Globals.ContainsKey(r.Name))
                 {
-                    State.SetGlobal(r.Name, CheckStorable(value));
+                    State.SetGlobal(r.Name, Store(Model.GlobalVarById[r.Name].Declaration, value));
                     return;
                 }
                 throw new RuleException(Model.GlobalVarById.TryGetValue(r.Name, out var derived) && derived.Compute is not null
@@ -112,13 +125,13 @@ internal sealed partial class Interpreter : IRuleEvaluator
                     }
                     if (State.PlayerVars[pid].ContainsKey(g.Prop))
                     {
-                        State.SetPlayerVar(pid, g.Prop, CheckStorable(value));
+                        State.SetPlayerVar(pid, g.Prop, Store(Model.PlayerVarById[g.Prop].Declaration, value));
                         return;
                     }
                 }
                 if (target is string cid && State.Components.TryGetValue(cid, out var piece) && piece.StateDefaults.ContainsKey(g.Prop))
                 {
-                    State.SetPieceValue(cid, g.Prop, CheckStorable(value));
+                    State.SetPieceValue(cid, g.Prop, Store(Model.PieceDecl(piece.Set, g.Prop) ?? PropertyDecl.Plain(g.Prop, null), value));
                     return;
                 }
                 throw new RuleException($"Cannot assign to '{g.Prop}': only player variables, 'team' and declared piece state can be assigned.");
@@ -214,7 +227,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
             case "order": return State.Order.Select(id => (object?)id).ToList();
             case "option" when Model.Options.Count > 0: return Model.OptionValues;
         }
-        if (State.Globals.TryGetValue(name, out var global)) return global;
+        if (State.Globals.TryGetValue(name, out var global)) return ReadGlobal(name, global);
         if (Model.GlobalVarById.TryGetValue(name, out var derived) && derived.Compute is not null) return Derive(derived, null);
         if (Model.ZoneById.TryGetValue(name, out var zone) && !zone.PerPlayer) return reference.Fixed = new ZoneRef(name);
         if (Model.BoardById.ContainsKey(name)) return reference.Fixed = new BoardRef(name);
@@ -230,7 +243,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
             if (State.Components.TryGetValue(id, out var component))
             {
                 if (component.Props.TryGetValue(prop, out var value)) return value;
-                if (component.StateDefaults.ContainsKey(prop)) return State.PieceValue(id, prop);
+                if (component.StateDefaults.ContainsKey(prop)) return ReadPieceValue(component, prop, State.PieceValue(id, prop));
                 return prop == "index" ? (long)component.Index : null;   // a property the designer declares wins over the built-in index
             }
             if (State.PlayerById.TryGetValue(id, out var player))
@@ -241,7 +254,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
                     case "seat": return (long)player.Seat;
                     case "team": return State.Teams[id];
                 }
-                if (State.PlayerVars[id].TryGetValue(prop, out var v)) return v;
+                if (State.PlayerVars[id].TryGetValue(prop, out var v)) return ReadPlayerVar(prop, v);
                 if (Model.PlayerVarById.TryGetValue(prop, out var derived) && derived.Compute is not null) return Derive(derived, id);
                 if (Model.ZoneById.TryGetValue(prop, out var z) && z.PerPlayer)
                     return new ZoneRef(GameState.ZoneKey(prop, id));
@@ -399,6 +412,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
         switch (target)
         {
             case FunctionSpec spec:
+                if (call.Args.Count == 1 && spec.Name is "next" or "prev" && TryCycle(spec.Name == "next" ? 1 : -1, call.Args[0], scope, out var cycled)) return cycled;
                 if (!spec.Params.Accepts(call.Args.Count))
                     throw new RuleException($"{call.Fn}() takes {spec.Params.Arity()} argument(s), not {call.Args.Count}.");
                 if (spec.UsesRandom && !AllowRandom)
@@ -420,6 +434,55 @@ internal sealed partial class Interpreter : IRuleEvaluator
             default:
                 throw new RuleException($"Unknown function '{call.Fn}'.");
         }
+    }
+
+    /// <summary>True for a declared property whose values can be stepped through: a choice, or a number with both ends.</summary>
+    private static bool CanCycle(PropertyDecl d) => d is { Declared: true } && (d.Type == "choice" || d is { Type: "number", Min: not null, Max: not null });
+
+    /// <summary>
+    /// <c>next(x)</c> / <c>prev(x)</c> where <c>x</c> is a declared choice or bounded number: the following (or preceding) value,
+    /// wrapping around. Anything else is left to the built-in, which steps through players.
+    /// </summary>
+    private bool TryCycle(int step, Expr arg, Scope scope, out object? result)
+    {
+        result = null;
+        PropertyDecl? decl = null;
+        object? current;
+        switch (arg)
+        {
+            case RefExpr r when !scope.TryGet(r.Name, out _):
+                if (!Model.GlobalVarById.TryGetValue(r.Name, out var global) || !CanCycle(global.Declaration)) return false;
+                decl = global.Declaration;
+                current = Evaluate(arg, scope);
+                break;
+            case GetExpr g when Model.DeclsByName.TryGetValue(g.Prop, out var candidates) && candidates.Any(CanCycle):
+                var target = Evaluate(g.Target, scope);
+                if (target is string id && State.PlayerById.ContainsKey(id)) decl = Model.PlayerVarById.GetValueOrDefault(g.Prop)?.Declaration;
+                else if (target is string cid && State.Components.TryGetValue(cid, out var piece)) decl = Model.PieceDecl(piece.Set, g.Prop);
+                if (decl is null || !CanCycle(decl)) return false;
+                current = GetProperty(target, g.Prop);
+                break;
+            default:
+                return false;
+        }
+        result = Cycle(decl, current, step);
+        return true;
+    }
+
+    private static object? Cycle(PropertyDecl d, object? current, int direction)
+    {
+        if (d.Type == "choice")
+        {
+            var values = d.Values!;
+            var at = -1;
+            for (var i = 0; i < values.Count; i++) if (PropertyDecl.Values_Equal(values[i], current)) at = i;
+            if (at < 0) throw new RuleException($"'{d.Name}' does not hold one of its values ({PropertyDecl.Show(current)}), so it has no next or previous.");
+            return values[((at + direction) % values.Count + values.Count) % values.Count];
+        }
+        if (current is not long n) throw new RuleException($"'{d.Name}' is not a number, so it has no next or previous.");
+        var (min, max, step) = (d.Min!.Value, d.Max!.Value, d.Step ?? 1);
+        var moved = direction > 0 ? n + step : n - step;
+        return moved > max ? min : moved < min ? max : moved;
     }
 
     /// <summary>The limits this action runs under.</summary>

@@ -30,6 +30,12 @@ internal sealed record PropertyDecl(
 
     public bool IsAny => Type == "any";
 
+    /// <summary>True when the stored value is a place's key (so it must be turned back into the place when read).</summary>
+    public bool HoldsPlaces => Type == "place" || Of is { Type: "place" };
+
+    /// <summary>True when the value is a piece id, or a list of them (so a viewer who may not see the piece must not be told its id).</summary>
+    public bool HoldsPieces => Type == "piece" || Of is { Type: "piece" };
+
     /// <summary>The starting value when none is written (21.4).</summary>
     public static object? DefaultInitial(PropertyDecl d) => d.Type switch
     {
