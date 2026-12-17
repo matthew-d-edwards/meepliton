@@ -66,8 +66,8 @@ export function sectionForThing(t: Thing, focusPath?: string): SectionId | null 
   return SECTION_OF_KIND[t.kind]
 }
 
-/** Kinds whose details open in the drawer. The game itself and options are edited inline in Start and Share. */
-export const DRAWER_KINDS: ReadonlySet<ThingKind> = new Set<ThingKind>(['piece', 'place', 'board', 'space', 'value', 'stage', 'action', 'rule', 'prompt', 'routine', 'calc'])
+/** Kinds whose details open in the drawer. The game itself and options are edited inline in Start and Share, and everything in Rules is edited in its own wide main area (no drawer there). */
+export const DRAWER_KINDS: ReadonlySet<ThingKind> = new Set<ThingKind>(['piece', 'place', 'board', 'space'])
 export const opensDrawer = (t: Thing): boolean => DRAWER_KINDS.has(t.kind)
 
 const KINDS: ThingKind[] = ['game', 'piece', 'place', 'board', 'space', 'value', 'stage', 'action', 'rule', 'routine', 'calc', 'option', 'prompt']
