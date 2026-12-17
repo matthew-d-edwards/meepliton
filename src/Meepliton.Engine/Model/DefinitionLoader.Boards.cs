@@ -3,22 +3,14 @@ using System.Text.RegularExpressions;
 
 namespace Meepliton.Engine;
 
-/// <summary>Loading of boards (spaces and links), the asset manifest and the style section.</summary>
+/// <summary>Loading of boards (spaces and links).</summary>
 internal sealed partial class DefinitionLoader
 {
     private static readonly string[] Outlines = ["rect", "round", "hex", "none"];
-    private static readonly string[] ThemeKeys = ["background", "surface", "text", "accent", "cardFace", "cardText", "cardBack"];
-    private static readonly string[] Fonts = ["sans", "serif", "mono", "display"];
     private static readonly string[] GeneratorKinds = ["grid", "hex", "track"];
 
     [GeneratedRegex("^[A-Za-z0-9_][A-Za-z0-9_,.\\-]*$")]
     private static partial Regex PlaceIdPattern();
-
-    [GeneratedRegex("^[a-z0-9_-]{1,40}$")]
-    private static partial Regex AssetNamePattern();
-
-    [GeneratedRegex("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")]
-    private static partial Regex ColorPattern();
 
     private double? Double(JsonElement el, string prop, string path, double? fallback, double min = double.MinValue, double max = double.MaxValue)
     {
@@ -180,15 +172,8 @@ internal sealed partial class DefinitionLoader
         return null;
     }
 
-    /// <summary>An asset name that must be listed in 'assets'. Null when absent.</summary>
-    private string? OptAsset(JsonElement el, string path)
-    {
-        if (!el.TryGetProperty("image", out var v) || v.ValueKind == JsonValueKind.Null) return null;
-        var name = v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
-        if (_assetNames.Contains(name)) return name;
-        _bag.Error(Join(path, "image"), v.ValueKind == JsonValueKind.String ? $"There is no asset named '{name}' in 'assets'." : "'image' must be an asset name.");
-        return null;
-    }
+    /// <summary>An image (an asset name, or <c>sheet#cell</c>) that must exist. Null when absent.</summary>
+    private string? OptAsset(JsonElement el, string path) => ImageLiteral(el, "image", path);
 
     /// <summary>
     /// Hand-written spaces. One whose id matches a generated space merges into it: whatever the entry states replaces the
@@ -308,103 +293,5 @@ internal sealed partial class DefinitionLoader
             if (item.ValueKind != JsonValueKind.Object) _bag.Error(path, "Each entry must be an object.");
             else yield return (item, path);
         }
-    }
-
-    // ---- assets and style ----
-
-    private List<AssetDef> LoadAssets(JsonElement root)
-    {
-        var assets = new List<AssetDef>();
-        var names = new HashSet<string>();
-        foreach (var (el, path) in Items(root, "assets"))
-        {
-            WarnUnknown(el, path, "name", "id");
-            var name = ReqString(el, "name", path);
-            var id = ReqString(el, "id", path);
-            if (name is not null && !AssetNamePattern().IsMatch(name))
-            {
-                _bag.Error(Join(path, "name"), "Asset names are 1-40 characters of a-z, 0-9, '-' and '_'.");
-                name = null;
-            }
-            if (name is not null && !names.Add(name))
-            {
-                _bag.Error(Join(path, "name"), $"Duplicate asset name '{name}'.");
-                name = null;
-            }
-            if (name is not null && id is not null) assets.Add(new AssetDef(name, id));
-        }
-        return assets;
-    }
-
-    private StyleDef LoadStyle(JsonElement root, List<AssetDef> assets, List<BoardDef> boards)
-    {
-        var empty = new StyleDef([], null, null, []);
-        if (!root.TryGetProperty("style", out var st) || st.ValueKind == JsonValueKind.Null) return empty;
-        if (st.ValueKind != JsonValueKind.Object)
-        {
-            _bag.Error("style", "'style' must be an object.");
-            return empty;
-        }
-        WarnUnknown(st, "style", "theme", "backgroundImage", "cardBackImage", "boards");
-        var assetNames = assets.Select(a => a.Name).ToHashSet();
-
-        string? AssetRef(JsonElement el, string prop, string path)
-        {
-            if (!el.TryGetProperty(prop, out var v) || v.ValueKind == JsonValueKind.Null) return null;
-            if (v.ValueKind != JsonValueKind.String)
-            {
-                _bag.Error(Join(path, prop), $"'{prop}' must be an asset name.");
-                return null;
-            }
-            var name = v.GetString()!;
-            if (assetNames.Contains(name)) return name;
-            _bag.Error(Join(path, prop), $"There is no asset named '{name}' in 'assets'.");
-            return null;
-        }
-
-        var theme = new List<(string, string)>();
-        if (st.TryGetProperty("theme", out var th) && th.ValueKind != JsonValueKind.Null)
-        {
-            if (th.ValueKind != JsonValueKind.Object) _bag.Error("style.theme", "'theme' must be an object.");
-            else
-            {
-                WarnUnknown(th, "style.theme", [.. ThemeKeys, "font"]);
-                foreach (var key in ThemeKeys)
-                {
-                    if (!th.TryGetProperty(key, out var cv) || cv.ValueKind == JsonValueKind.Null) continue;
-                    var color = cv.ValueKind == JsonValueKind.String ? cv.GetString()! : "";
-                    if (ColorPattern().IsMatch(color)) theme.Add((key, color.ToLowerInvariant()));
-                    else _bag.Error("style.theme." + key, "Colours are written #rgb or #rrggbb.");
-                }
-                if (th.TryGetProperty("font", out var fv) && fv.ValueKind != JsonValueKind.Null)
-                {
-                    var font = fv.ValueKind == JsonValueKind.String ? fv.GetString()! : "";
-                    if (Fonts.Contains(font)) theme.Add(("font", font));
-                    else _bag.Error("style.theme.font", $"'font' must be one of: {string.Join(", ", Fonts)}.");
-                }
-            }
-        }
-        Contrast.Check(theme, _bag);
-
-        var boardStyles = new List<(string, BoardStyle)>();
-        if (st.TryGetProperty("boards", out var bs) && bs.ValueKind != JsonValueKind.Null)
-        {
-            if (bs.ValueKind != JsonValueKind.Object) _bag.Error("style.boards", "'boards' must be an object keyed by board id.");
-            else
-                foreach (var entry in bs.EnumerateObject())
-                {
-                    var bpath = "style.boards." + entry.Name;
-                    if (!boards.Any(b => b.Id == entry.Name) && !_bag.HasErrors)
-                        _bag.Error(bpath, $"There is no board '{entry.Name}'.");
-                    if (entry.Value.ValueKind != JsonValueKind.Object)
-                    {
-                        _bag.Error(bpath, "Each board style must be an object.");
-                        continue;
-                    }
-                    WarnUnknown(entry.Value, bpath, "image", "showGrid");
-                    boardStyles.Add((entry.Name, new BoardStyle(AssetRef(entry.Value, "image", bpath), OptBool(entry.Value, "showGrid", bpath, true))));
-                }
-        }
-        return new StyleDef(theme, AssetRef(st, "backgroundImage", "style"), AssetRef(st, "cardBackImage", "style"), boardStyles);
     }
 }

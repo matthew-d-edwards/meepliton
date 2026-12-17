@@ -50,7 +50,7 @@ internal static class Projection
             if (state.Teams[p.Id] is { } team) w.WriteNumber("team", team); else w.WriteNull("team");
             w.WriteStartArray("vars");
             foreach (var v in model.Vars.Where(v => v.PerPlayer && v.Show && Visible(v, p.Id)))
-                WriteVar(w, v, v.Compute is null ? state.PlayerVars[p.Id][v.Id] : Derived(v, p.Id));
+                WriteVar(w, appearance, v, v.Compute is null ? state.PlayerVars[p.Id][v.Id] : Derived(v, p.Id));
             w.WriteEndArray();
             w.WriteEndObject();
         }
@@ -58,7 +58,7 @@ internal static class Projection
 
         w.WriteStartArray("globals");
         foreach (var v in model.Vars.Where(v => !v.PerPlayer && v.Show && Visible(v, null)))
-            WriteVar(w, v, v.Compute is null ? state.Globals[v.Id] : Derived(v, null));
+            WriteVar(w, appearance, v, v.Compute is null ? state.Globals[v.Id] : Derived(v, null));
         w.WriteEndArray();
 
         w.WriteStartArray("zones");
@@ -201,6 +201,8 @@ internal static class Projection
             writer.WriteString("visibility", z.Visibility);
             if (z.Display != "pieces") writer.WriteString("display", z.Display);
             writer.WriteNumber("count", cards.Count);
+            // What the place looks like to someone who cannot see its pieces: the back of the top one (format reference, 19.2).
+            if (model.View.CardBack is not null && cards.Count > 0 && appearance.Of(cards[^1]).Back is { } back) back.Write(writer, "back");
             WriteCards(writer, "cards", z.Visibility, owner, cards);
             writer.WriteEndObject();
         }
@@ -245,7 +247,10 @@ internal static class Projection
             writer.WriteString("label", look.Label);
             if (look.Detail is not null) writer.WriteString("detail", look.Detail);
             writer.WriteString("color", look.Color);
-            if (look.Image is null) writer.WriteNull("image"); else writer.WriteString("image", look.Image);
+            ImageRef.Write(writer, "image", look.Image);
+            if (look.Face != "plain") writer.WriteString("face", look.Face);
+            if (look.Size != "m") writer.WriteString("size", look.Size);
+            if (look.Back is not null) look.Back.Write(writer, "back");
             writer.WriteString("outline", look.Outline);
             writer.WriteNumber("aspect", look.Aspect);
             writer.WriteNumber("rotation", look.Rotation);
@@ -270,7 +275,7 @@ internal static class Projection
                     writer.WritePropertyName("value");
                     Normalizer.WriteValue(writer, part.Value);
                     writer.WriteString("label", part.Label);
-                    if (part.Image is null) writer.WriteNull("image"); else writer.WriteString("image", part.Image);
+                    ImageRef.Write(writer, "image", part.Image);
                     writer.WriteEndObject();
                 }
                 writer.WriteEndArray();
@@ -309,7 +314,7 @@ internal static class Projection
                 writer.WriteNumber("h", sp.H);
                 writer.WriteString("outline", sp.Outline);
                 if (spaceColor is null) writer.WriteNull("color"); else writer.WriteString("color", spaceColor);
-                if (spaceImage is null) writer.WriteNull("image"); else writer.WriteString("image", spaceImage);
+                ImageRef.Write(writer, "image", spaceImage);
                 writer.WriteNumber("count", state.Zones[key].Count);
                 WriteCards(writer, "cards", "public", null, state.Zones[key]);
                 writer.WriteEndObject();
@@ -347,24 +352,41 @@ internal static class Projection
             writer.WriteEndObject();
         }
 
-        // Theme, art and per-board art. Asset names become asset ids here; the client never sees the manifest.
+        // Theme, art and per-board art. Asset names become asset ids (and sheet cells) here; the client never sees the manifest.
         void WriteStyle(Utf8JsonWriter writer)
         {
-            string? Asset(string? name) => name is not null && model.AssetIdByName.TryGetValue(name, out var id) ? id : null;
+            ImageRef? Asset(string? name) => Images.Resolve(model.AssetByName, name);
             var style = model.Style;
             writer.WriteStartObject("style");
             writer.WriteStartObject("theme");
             foreach (var (key, value) in style.Theme) writer.WriteString(key, value);
             writer.WriteEndObject();
-            if (Asset(style.BackgroundImage) is { } bg) writer.WriteString("backgroundImage", bg); else writer.WriteNull("backgroundImage");
-            if (Asset(style.CardBackImage) is { } back) writer.WriteString("cardBackImage", back); else writer.WriteNull("cardBackImage");
+            ImageRef.Write(writer, "backgroundImage", Asset(style.BackgroundImage));
+            ImageRef.Write(writer, "cardBackImage", Asset(style.CardBackImage));
+            writer.WriteStartObject("icons");
+            foreach (var (word, image) in style.IconList)
+                if (Asset(image) is { } icon) icon.Write(writer, word);
+            writer.WriteEndObject();
             writer.WriteStartObject("boards");
             foreach (var b in model.Boards)
             {
                 var bs = style.Boards.FirstOrDefault(x => x.Board == b.Id).Style ?? new BoardStyle(null, true);
                 writer.WriteStartObject(b.Id);
-                if (Asset(bs.Image) is { } image) writer.WriteString("image", image); else writer.WriteNull("image");
+                ImageRef.Write(writer, "image", Asset(bs.Image));
                 writer.WriteBoolean("showGrid", bs.ShowGrid);
+                writer.WriteString("fit", bs.Fit);
+                writer.WriteString("showSpaces", bs.ShowSpaces);
+                writer.WriteBoolean("showLinks", bs.ShowLinks);
+                writer.WriteBoolean("showLabels", bs.ShowLabels);
+                writer.WriteEndObject();
+            }
+            writer.WriteEndObject();
+            writer.WriteStartObject("zones");
+            foreach (var (zone, zs) in style.ZoneList)
+            {
+                writer.WriteStartObject(zone);
+                ImageRef.Write(writer, "image", Asset(zs.Image));
+                writer.WriteString("fit", zs.Fit);
                 writer.WriteEndObject();
             }
             writer.WriteEndObject();
@@ -423,7 +445,7 @@ internal static class Projection
         w.WriteEndArray();
     }
 
-    private static void WriteVar(Utf8JsonWriter w, VarDef v, object? value)
+    private static void WriteVar(Utf8JsonWriter w, CardAppearance appearance, VarDef v, object? value)
     {
         w.WriteStartObject();
         w.WriteString("id", v.Id);
@@ -431,6 +453,7 @@ internal static class Projection
         w.WritePropertyName("value");
         Normalizer.WriteValue(w, value);
         if (v.Display != "value") w.WriteString("display", v.Display);
+        if (appearance.Image(v.Icon) is { } icon) icon.Write(w, "icon");
         w.WriteEndObject();
     }
 

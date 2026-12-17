@@ -65,7 +65,7 @@ internal static class ComponentLayout
     /// </summary>
     public static ComponentDef Spawn(ComponentSetDef type, ItemDef? item, string id, string startZone) =>
         new(id, type.Id, startZone, ComponentTable.Combinations(type, item)[0], type.State.ToDictionary(s => s.Key, s => s.Initial),
-            item?.Id, item?.Kind ?? type.Kind);
+            item?.Id, item?.Kind ?? type.Kind, item is null ? 0 : type.ItemList.ToList().IndexOf(item));
 
     private static void Expand(
         ComponentSetDef set, string? owner, List<ComponentDef> into, string startZone, int firstNumber = 1, Func<ComponentSetDef, ItemDef?, int>? countOf = null)
@@ -73,15 +73,16 @@ internal static class ComponentLayout
         var state = new Dictionary<string, object?>();
         foreach (var (key, initial) in set.State) state[key] = initial;
         countOf ??= (s, i) => i?.Count ?? s.Count;
-        if (set.ItemList.Count == 0) ExpandKind(set, null, countOf(set, null), owner, into, startZone, firstNumber, state);
+        var index = 0;   // position within the set, across its items
+        if (set.ItemList.Count == 0) ExpandKind(set, null, countOf(set, null), owner, into, startZone, firstNumber, state, ref index);
         else
             foreach (var item in set.ItemList)
-                ExpandKind(set, item, countOf(set, item), owner, into, startZone, firstNumber, state);
+                ExpandKind(set, item, countOf(set, item), owner, into, startZone, firstNumber, state, ref index);
     }
 
     private static void ExpandKind(
         ComponentSetDef set, ItemDef? item, int count, string? owner, List<ComponentDef> into, string startZone, int firstNumber,
-        Dictionary<string, object?> state)
+        Dictionary<string, object?> state, ref int index)
     {
         foreach (var combo in ComponentTable.Combinations(set, item))
         {
@@ -89,7 +90,7 @@ internal static class ComponentLayout
             for (var c = 0; c < count; c++)
             {
                 var number = firstNumber + into.Count;
-                into.Add(new ComponentDef("c" + number, set.Id, startZone, combo, state, item?.Id, item?.Kind ?? set.Kind));
+                into.Add(new ComponentDef("c" + number, set.Id, startZone, combo, state, item?.Id, item?.Kind ?? set.Kind, index++));
             }
         }
     }

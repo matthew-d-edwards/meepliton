@@ -3,14 +3,19 @@ using System.Text.RegularExpressions;
 namespace Meepliton.Engine;
 
 /// <summary>How one piece is drawn for one viewer (format reference, 12.3).</summary>
-/// <param name="Image">An asset id, or null for no image.</param>
+/// <param name="Image">The picture (an asset id, with the sheet cell when it is one picture of many), or null for no image.</param>
+/// <param name="Face">"plain", "framed" or "art" (section 19.2).</param>
+/// <param name="Size">"s", "m", "l" or "xl".</param>
+/// <param name="Back">The picture shown when the viewer cannot see this piece's face, or null for the game's default back.</param>
 /// <param name="Aspect">Width divided by height, times 100.</param>
 /// <param name="Rotation">Quarter turns clockwise, 0-3.</param>
 /// <param name="Parts">What the face is made of (14.4), or null for a face that is one picture or label.</param>
-internal sealed record Look(string Label, string Color, string? Image, string Outline, int Aspect, int Rotation, IReadOnlyList<Part>? Parts, string? Detail = null);
+internal sealed record Look(
+    string Label, string Color, ImageRef? Image, string Outline, int Aspect, int Rotation, IReadOnlyList<Part>? Parts, string? Detail = null,
+    string Face = "plain", string Size = "m", ImageRef? Back = null);
 
 /// <summary>One part of a piece face: the value a player picks, and how it is shown.</summary>
-internal sealed record Part(object? Value, string Label, string? Image);
+internal sealed record Part(object? Value, string Label, ImageRef? Image);
 
 /// <summary>Evaluates the <c>view.card</c> and <c>view.link</c> expressions for one viewer, caching per component.</summary>
 internal sealed partial class CardAppearance
@@ -24,6 +29,9 @@ internal sealed partial class CardAppearance
         ["tile"] = ("rect", 200),
         ["square"] = ("rect", 100),
     };
+
+    private static readonly string[] Faces = ["plain", "framed", "art"];
+    private static readonly string[] Sizes = ["s", "m", "l", "xl"];
 
     [GeneratedRegex("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")]
     private static partial Regex HexColor();
@@ -52,12 +60,15 @@ internal sealed partial class CardAppearance
         var outline = outlineValue is "round" or "rect" ? (string)outlineValue : shape.Outline;
         var aspect = Evaluate(view.CardAspect, "card", componentId) is long a && a is >= 10 and <= 1000 ? (int)a : shape.Aspect;
         var rotation = Evaluate(view.CardRotation, "card", componentId) is long r ? (int)Interpreter.EuclideanModulo(r, 4) : 0;
-        var image = Evaluate(view.CardImage, "card", componentId) is string name && _model.AssetIdByName.TryGetValue(name, out var assetId) ? assetId : null;
+        var image = Image(Evaluate(view.CardImage, "card", componentId));
         var look = new Look(
             Evaluate(view.CardLabel, "card", componentId) is { } label ? Values.Str(label) : DefaultLabel(componentId),
             ColorOf(Evaluate(view.CardColor, "card", componentId)) ?? "plain",
             image, outline, aspect, rotation, PartsOf(componentId),
-            Evaluate(view.CardDetail, "card", componentId) is { } detail && Values.Str(detail) is { Length: > 0 } text ? text : null);
+            Evaluate(view.CardDetail, "card", componentId) is { } detail && Values.Str(detail) is { Length: > 0 } text ? text : null,
+            Evaluate(view.CardFace, "card", componentId) is string face && Faces.Contains(face) ? face : "plain",
+            Evaluate(view.CardSize, "card", componentId) is string size && Sizes.Contains(size) ? size : "m",
+            Image(Evaluate(view.CardBack, "card", componentId)));
         return _cache[componentId] = look;
     }
 
@@ -68,7 +79,7 @@ internal sealed partial class CardAppearance
         return values.Take(MaxParts).Select(v => new Part(
             v,
             EvaluatePart(_model.View.CardPartLabel, componentId, v) is { } label ? Values.Str(label) : Values.Str(v),
-            EvaluatePart(_model.View.CardPartImage, componentId, v) is string name && _model.AssetIdByName.TryGetValue(name, out var id) ? id : null)).ToList();
+            Image(EvaluatePart(_model.View.CardPartImage, componentId, v)))).ToList();
     }
 
     /// <summary>Runs a part lambda such as <c>s =&gt; s</c> with <c>card</c> bound as well.</summary>
@@ -103,20 +114,21 @@ internal sealed partial class CardAppearance
 
     /// <summary>
     /// How a space is drawn: its own colour, image and label, replaced by the board's <c>view.space</c> expressions where
-    /// those give a usable answer. The image is an asset id.
+    /// those give a usable answer.
     /// </summary>
-    public (string Label, string? Color, string? Image) OfSpace(BoardDef board, SpaceDef space)
+    public (string Label, string? Color, ImageRef? Image) OfSpace(BoardDef board, SpaceDef space)
     {
         var look = board.Look;
-        if (look is null) return (space.Label, space.Color, AssetId(space.Image));
+        if (look is null) return (space.Label, space.Color, Image(space.Image));
         var value = new ZoneRef(board.KeyOf(space));
         var label = Evaluate(look.Label, "space", value) is { } l ? Values.Str(l) : space.Label;
         var color = ColorOf(Evaluate(look.Color, "space", value)) ?? space.Color;
-        var image = Evaluate(look.Image, "space", value) is string name ? AssetId(name) ?? AssetId(space.Image) : AssetId(space.Image);
+        var image = Image(Evaluate(look.Image, "space", value)) ?? Image(space.Image);
         return (label, color, image);
     }
 
-    private string? AssetId(string? name) => name is not null && _model.AssetIdByName.TryGetValue(name, out var id) ? id : null;
+    /// <summary>The picture a value names (<c>name</c> or <c>sheet#cell</c>), or null when it names none that exists.</summary>
+    public ImageRef? Image(object? value) => value is string text ? Images.Resolve(_model.AssetByName, text) : null;
 
     private object? Evaluate(CompiledExpr? expr, string name, object value)
     {
