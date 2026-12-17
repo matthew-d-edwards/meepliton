@@ -260,7 +260,7 @@ public class RuntimeTests
         Assert.Equal(new[] { "score", "tricks" }, player.GetProperty("vars").EnumerateArray().Select(v => v.GetProperty("id").GetString()).ToArray());
         Assert.Equal(0, root.GetProperty("globals").GetArrayLength());
         var card = root.GetProperty("zones").EnumerateArray().Single(z => z.GetProperty("key").GetString() == $"hand|{me}").GetProperty("cards")[0];
-        Assert.Equal(new[] { "id", "label", "color", "props" }, card.EnumerateObject().Select(p => p.Name).ToArray());
+        Assert.Equal(new[] { "id", "label", "color", "image", "outline", "aspect", "rotation", "props" }, card.EnumerateObject().Select(p => p.Name).ToArray());
         var legal = root.GetProperty("legalActions")[0];
         Assert.Equal(new[] { "type", "label", "params", "paramLabels" }, legal.EnumerateObject().Select(p => p.Name).ToArray());
     }
