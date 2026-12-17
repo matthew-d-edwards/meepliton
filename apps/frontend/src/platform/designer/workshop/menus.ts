@@ -1,6 +1,9 @@
 // What each thing's action menu offers. Entries are phrased as what the designer wants to do.
 import type { GameDefinition } from '../../../engine/types'
 import * as C from './commands'
+import * as K from './comfort'
+import * as P from './promptModel'
+import * as I from './inputCmds'
 import { GAME, Thing, indexOfThing, nameOf, sectionOf, splitSpace } from './model'
 
 export type MenuGroup = 'add' | 'change' | 'organise' | 'remove'
@@ -53,6 +56,15 @@ function organise(_def: GameDefinition, t: Thing, withPicture: boolean): MenuEnt
   return out
 }
 
+function stateEntries(def: GameDefinition, kind: 'piece' | 'place' | 'board', id: string): MenuEntry[] {
+  const state = kind === 'piece' ? def.components.find(x => x.id === id)?.state : kind === 'place' ? def.zones.find(x => x.id === id)?.state : (def.boards ?? []).find(x => x.id === id)?.state
+  const keys = Object.keys(state ?? {})
+  return [E('whenChanges', 'When one of its values changes...', 'add', {
+    disabled: keys.length === 0 ? `Needs a changeable value first. Use ${kind === 'piece' ? 'Give it a changeable value' : 'Give it a changeable value'}.` : undefined,
+    children: keys.map(k => E(`wc-${k}`, k, 'add', { run: d => C.whenWatched(d, `${id}.${k}`, `${id} ${k}`) })),
+  })]
+}
+
 function placeChoices(def: GameDefinition, play: 'any' | 'player' | 'shared', run: (placeId: string) => C.Cmd): MenuEntry[] {
   return def.zones.filter(z => play === 'any' || z.scope === play).map(z => E(`place-${z.id}`, z.label || z.id, 'add', { run: run(z.id), description: z.scope === 'player' ? 'One for each player' : 'Shared' }))
 }
@@ -70,6 +82,8 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
         E('power', 'Give it a power', 'add', { run: d => C.givePower(d, id), description: 'A named ability you can run from your rules.' }),
         E('sheet', 'Use a sheet...', 'change', { ui: 'sheetUse', description: 'A different picture from one sheet for each piece.' }),
         E('trait', 'Give it numbers or traits', 'add', { run: d => C.addTrait(d, id) }),
+        ...stateEntries(def, 'piece', id),
+        E('declared', 'Give it a changeable value...', 'add', { description: 'Something rules can change, such as which way it faces. Say what it can be.', children: C.DECLARED_KINDS.map(k => E(`decl-${k.id}`, k.label, 'add', { run: d => C.addDeclaredValue(d, t, k.id) })) }),
         E('hideit', 'Hide it from other players', 'add', { run: d => C.hidePiece(d, id), description: 'Only its owner can see it once it moves.' }),
         E('startsHere', 'Put some on the table...', 'add', { disabled: needPlace, children: placeChoices(def, 'shared', p => d => C.startHere(d, id, p)) }),
         E('deal', 'Give some to each player...', 'add', {
@@ -93,12 +107,16 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
           disabled: def.components.length === 0 ? 'Needs a piece first. Add one from the Add list.' : undefined,
           children: def.components.map(c => E(`with-${c.id}`, c.id, 'add', { run: d => C.startHere(d, c.id, id) })),
         }),
+        ...stateEntries(def, 'place', id),
+        E('declared', 'Give it a changeable value...', 'add', { description: 'Something rules can change, such as whether it is open.', children: C.DECLARED_KINDS.map(k => E(`decl-${k.id}`, k.label, 'add', { run: d => C.addDeclaredValue(d, t, k.id) })) }),
         E('shuffle', 'Shuffle it when the game starts', 'add', { run: d => C.shuffleAtStart(d, id) }),
         E('limit', 'Limit how many fit', 'add', { run: d => C.limitPlace(d, id), description: 'A check that refuses a move into a full place.' }),
         ...organise(def, t, true),
       ]
     }
     case 'board': return [
+      ...stateEntries(def, 'board', id),
+      E('declared', 'Give each space a changeable value...', 'add', { description: 'Something rules can change on a space, such as whether it is flooded.', children: C.DECLARED_KINDS.map(k => E(`decl-${k.id}`, k.label, 'add', { run: d => C.addDeclaredValue(d, t, k.id) })) }),
       E('picture', 'Put it on a picture board...', 'change', { ui: 'boardPicture', description: 'A picture behind the board, with spaces you place by hand.' }),
       ...organise(def, t, false),
     ]
@@ -130,6 +148,7 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
             E('cw-moved', 'A piece moves (adds 1)', 'add', { disabled: perPlayer ? 'Only works for a value the whole game shares.' : undefined, run: d => C.changeValueWhen(d, id, 'moved') }),
           ],
         }),
+        E('declare', 'Say what it can be...', 'change', { run: d => ({ def: d, select: t, focus: `vars[${def.vars.findIndex(x => x.id === id)}].type`, message: 'Choose what kind of value it is and what it may be.' }) }),
         E('icon', 'Give it an icon...', 'change', { ui: 'icons', description: 'A small picture beside its number.' }),
         E('start', 'Start at...', 'change', { run: d => C.setValue(d, id, {}, `Choose where ${id} starts.`) }),
         E('private', perPlayer ? 'Make it private to each player' : 'Hide it from everyone', 'change', { run: d => C.setValue(d, id, { visibility: perPlayer ? 'owner' : 'hidden' }, `${id} is now hidden from other players.`) }),
@@ -165,6 +184,10 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
         E('time', 'Give it a time limit', 'add', { run: d => C.setStage(d, id, { timeLimit: '60', onTimeout: '' }, `${id} now has a 60 second limit. Change it if you like.`, 'timeLimit') }),
         E('enter', 'When this stage starts...', 'add', { run: d => C.setStage(d, id, { onEnter: st?.onEnter ?? '' }, `Say what happens when ${id} starts.`, 'onEnter') }),
         E('exit', 'When this stage ends...', 'add', { run: d => C.setStage(d, id, { onExit: st?.onExit ?? '' }, `Say what happens when ${id} ends.`, 'onExit') }),
+        E('endHere', 'How a turn ends here...', 'add', {
+          disabled: st?.mode === 'simultaneous' ? 'Everyone chooses at once here, so there is no turn to end.' : undefined,
+          children: K.END_OPTIONS.map(o => E(`end-${o.value}`, o.label, 'add', { description: o.hint, run: d => K.setEndModeStage(d, id, o.value) })),
+        }),
         E('next', 'Go to the next stage when...', 'add', { disabled: def.phases.length < 2 ? 'Needs a second stage first.' : undefined, run: d => C.goToNextStageWhen(d, id) }),
         E('after', 'Add a stage after this', 'add', { run: d => C.addStage(d, i + 1) }),
         E('before', 'Add a stage before this', 'add', { run: d => C.addStage(d, i) }),
@@ -191,13 +214,61 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
             E('word', 'A word', 'add', { run: d => C.addAskToAction(d, id, 'text') }),
           ],
         }),
+        E('howDo', 'How players do it...', 'add', {
+          description: 'Drag a piece, press a key, or double click.',
+          children: [
+            E('how-drag', 'Players can drag a piece', 'add', { disabled: I.noPickReason(def.actions.find(a => a.id === id)), run: d => I.addDragInput(d, id) }),
+            E('how-key', 'A key takes the action', 'add', { run: d => I.addKeyInput(d, id) }),
+            E('how-dbl', 'Double click a piece', 'add', { disabled: I.noPickReason(def.actions.find(a => a.id === id)), run: d => I.addGestureInput(d, id, 'doubleClick') }),
+            E('how-long', 'Long press a piece', 'add', { disabled: I.noPickReason(def.actions.find(a => a.id === id)), run: d => I.addGestureInput(d, id, 'longPress') }),
+          ],
+        }),
+        E('askFirst', 'Ask a question first...', 'add', {
+          disabled: (def.prompts ?? []).length === 0 ? 'Needs a question first. Add one from the Add list.' : undefined,
+          description: 'The move waits until the player answers.',
+          children: (def.prompts ?? []).map(q => E(`hold-${q.id}`, promptName(q), 'add', { run: d => P.askFromAction(d, id, q.id, true) })),
+        }),
+        E('askAfter', 'Ask a question when this is done...', 'add', {
+          disabled: (def.prompts ?? []).length === 0 ? 'Needs a question first. Add one from the Add list.' : undefined,
+          children: (def.prompts ?? []).map(q => E(`askafter-${q.id}`, promptName(q), 'add', { run: d => P.askFromAction(d, id, q.id, false) })),
+        }),
+        E('sure', def.actions.find(a => a.id === id)?.confirm ? 'Stop asking \u201Care you sure?\u201D first' : 'Ask \u201Care you sure?\u201D first', 'add', {
+          description: 'The player answers Yes or No before this happens.',
+          run: d => K.setActionConfirm(d, id, !d.actions.find(a => a.id === id)?.confirm),
+        }),
+        E('noUndo', def.actions.find(a => a.id === id)?.undo === false ? 'Let players take this back' : 'Never let players take this back', 'add', {
+          run: d => K.setActionUndoable(d, id, d.actions.find(a => a.id === id)?.undo === false),
+        }),
         E('onlyIf', 'Only allow this if...', 'add', { run: d => C.addRequire(d, id) }),
         E('after', 'When this is done...', 'add', { run: d => C.whenActionDone(d, id) }),
         E('never', 'Never allow this when...', 'add', { run: d => C.neverAllow(d, id), description: 'A check that refuses the action.' }),
         ...organise(def, t, false),
       ]
     }
+    case 'prompt': {
+      const q = (def.prompts ?? []).find(x => x.id === id)
+      return [
+        E('fromAction', 'Ask it from an action...', 'add', {
+          disabled: def.actions.length === 0 ? 'Needs an action first.' : undefined,
+          children: def.actions.map(a => E(`from-${a.id}`, a.label || a.id, 'add', { run: d => P.askFromAction(d, a.id, id, false) })),
+        }),
+        E('fromRule', 'Ask it when a rule fires...', 'add', {
+          disabled: (def.rules ?? []).length === 0 ? 'Needs a rule first.' : undefined,
+          children: (def.rules ?? []).map(r => E(`fromr-${r.id}`, r.id, 'add', { run: d => P.askFromRule(d, r.id, id) })),
+        }),
+        E('addAnswer', 'Add an answer', 'add', {
+          disabled: q?.choices ? undefined : 'Only a question with choices has answers to add.',
+          run: d => ({ def: { ...d, prompts: (d.prompts ?? []).map(x => (x.id === id ? { ...x, choices: [...(x.choices ?? []), { id: P.choiceIdFrom('choice', (x.choices ?? []).map(c => c.id)), label: `Choice ${(x.choices ?? []).length + 1}` }] } : x)) }, select: t, message: 'Added an answer. Say what it is called and what it does.' }),
+        }),
+        E('timed', 'Give it a time limit', 'add', { run: d => ({ def: { ...d, prompts: (d.prompts ?? []).map(x => (x.id === id ? { ...x, timeLimit: x.timeLimit ?? '30' } : x)) }, select: t, message: 'The question now has a 30 second limit. Change it if you like.' }) }),
+        ...organise(def, t, false),
+      ]
+    }
     case 'rule': return [
+      E('askRule', 'Ask the current player a question...', 'add', {
+        disabled: (def.prompts ?? []).length === 0 ? 'Needs a question first. Add one from the Add list.' : undefined,
+        children: (def.prompts ?? []).map(q => E(`askr-${q.id}`, promptName(q), 'add', { run: d => P.askFromRule(d, id, q.id) })),
+      }),
       E('routine', 'Turn its steps into a routine', 'add', { disabled: C.routineBlocker(def, t), run: d => C.turnIntoRoutine(d, t), description: 'Moves the steps into a named routine this rule runs.' }),
       ...organise(def, t, false),
     ]
@@ -223,6 +294,15 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
           E('first-random', 'A random player', 'change', { run: d => C.whoGoesFirst(d, 'random') }),
         ],
       }),
+      E('comfortUndo', 'Players can take moves back...', 'change', {
+        children: K.UNDO_OPTIONS.map(o => E(`undo-${o.value}`, `${o.label}${K.undoOf(def) === o.value ? ' (now)' : ''}`, 'change', { description: o.hint, run: d => K.setUndo(d, o.value) })),
+      }),
+      E('comfortEnd', 'How a turn ends...', 'change', {
+        children: K.END_OPTIONS.map(o => E(`end-${o.value}`, `${o.label}${K.gameEndMode(def) === o.value ? ' (now)' : ''}`, 'change', { description: o.hint, run: d => K.setEndModeAll(d, o.value) })),
+      }),
+      E('comfortAsk', 'Ask \u201Care you sure?\u201D before...', 'change', {
+        children: K.CONFIRM_OPTIONS.map(o => E(`ask-${o.value}`, `${o.label}${K.confirmOf(def) === o.value ? ' (now)' : ''}`, 'change', { description: o.hint, run: d => K.setConfirmMeta(d, o.value) })),
+      }),
       E('players', 'How many players?', 'change', { run: d => ({ def: d, select: GAME, focus: 'meta.minPlayers', message: 'Set the fewest and most players.' }) }),
       E('teams', def.meta.teams === 'seatParity' ? 'Remove teams' : 'Add teams', 'change', { run: d => ({ def: { ...d, meta: { ...d.meta, teams: d.meta.teams === 'seatParity' ? 'none' : 'seatParity' } }, select: GAME, message: d.meta.teams === 'seatParity' ? 'Teams removed.' : 'Players are now in two teams by seat.' }) }),
       E('option', 'Add an option...', 'add', {
@@ -234,10 +314,22 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
         ],
       }),
       ...(def.extends ? [] : [E('addon', 'Make an add-on for this game', 'add', { ui: 'addon' as const, description: 'A new game that adds to this one, or takes parts out, without changing it.' })]),
+      E('watch', 'When a count or calculation changes...', 'add', {
+        description: 'For example when the draw pile runs out.',
+        children: [
+          ...def.zones.filter(z => z.scope === 'shared').map(z => E(`watch-${z.id}`, `The number of pieces in ${z.label || z.id}`, 'add', { run: d => C.whenWatched(d, `count(${z.id})`, `the number in ${z.id}`) })),
+          E('watch-players', 'The number of players', 'add', { run: d => C.whenWatched(d, 'count(players)', 'the number of players') }),
+        ],
+      }),
       E('check', 'Never allow something when...', 'add', { run: d => C.neverAllow(d) }),
+      E('question', 'Add a question the game can ask...', 'add', {
+        description: 'A question a player answers: pick from choices, pick a piece, a number, text, yes or no.',
+        children: P.KIND_OPTIONS.map(o => E(`q-${o.value}`, o.label, 'add', { description: o.hint, run: d => P.addPrompt(d, o.value) })),
+      }),
       E('piece', 'Add a kind of piece', 'add', { run: d => C.addPiece(d, 'blank') }),
       E('place', 'Add a place', 'add', { run: d => C.addPlace(d, 'pile') }),
       E('value', 'Add a value', 'add', { run: d => C.addValue(d) }),
+      E('valueChoice', 'Add a value that is one of some choices', 'add', { description: 'Such as the weather or the suit to match, with a word for each choice.', run: d => C.addValue(d, 'global', 'choice') }),
       E('stage', 'Add a stage', 'add', { run: d => C.addStage(d) }),
       E('action', 'Add something players can do', 'add', { run: d => C.addAction(d, ctx.stage) }),
       E('routine', 'Add a routine', 'add', { run: d => C.addRoutine(d) }),
@@ -246,6 +338,11 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
     ]
     default: return organise(def, t, false)
   }
+}
+
+function promptName(q: { id: string; text: unknown }): string {
+  const w = typeof q.text === 'string' ? /^"((?:[^"\\]|\\.)*)"$/.exec(q.text)?.[1] : undefined
+  return w ? `${w.length > 50 ? `${w.slice(0, 47)}...` : w}` : q.id
 }
 
 /** Left out of the menus on purpose; listed in the final report. */

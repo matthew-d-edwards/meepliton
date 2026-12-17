@@ -9,6 +9,7 @@ import { DesignerContext, fieldId } from '../context'
 import type { FocusRequest } from '../context'
 import { mergeForNames } from '../expansion'
 import { allOptions, defaultValues } from '../options'
+import { ComfortFold, ComfortSettings } from './ComfortCard'
 import { ProblemsList } from '../ProblemsPanel'
 import { TableSetupDialog, needsSetup } from '../TableSetup'
 import { useMediaQuery, Dialog } from '../ui'
@@ -26,6 +27,9 @@ import '../designer.css'
 import './workshop.css'
 import { ActionMenu } from './ActionMenu'
 import * as C from './commands'
+import * as K from './comfort'
+import * as P from './promptModel'
+import * as I from './inputCmds'
 import { CommandPalette, PaletteCommand } from './CommandPalette'
 import { WorkshopContext, WorkshopCtx } from './ctx'
 import type { ArtRequest } from './ctx'
@@ -725,10 +729,17 @@ export default function WorkshopPage() {
     { id: 'place', label: 'Add a place', run: () => commit('Add place', d => C.addPlace(d, 'pile')) },
     { id: 'board', label: 'Add a board', run: () => commit('Add board', d => C.addPlace(d, 'grid')) },
     { id: 'value', label: 'Add a value', run: () => commit('Add value', d => C.addValue(d)) },
+    { id: 'value-choice', label: 'Add a value with choices', run: () => commit('Add a value with choices', d => C.addValue(d, 'global', 'choice')) },
     { id: 'stage', label: 'Add a stage', run: () => commit('Add stage', d => C.addStage(d)) },
     { id: 'action', label: 'Add something players can do', run: () => commit('Add action', d => C.addAction(d, stageHint)) },
+    { id: 'q-choices', label: 'Add a question (pick from choices)', run: () => commit('Add question', d => P.addPrompt(d, 'choices')) },
+    { id: 'q-yesno', label: 'Add a question (yes or no)', run: () => commit('Add question', d => P.addPrompt(d, 'yesno')) },
+    { id: 'q-pick', label: 'Add a question (pick a piece)', run: () => commit('Add question', d => P.addPrompt(d, 'pick')) },
+    { id: 'q-number', label: 'Add a question (a number)', run: () => commit('Add question', d => P.addPrompt(d, 'number')) },
+    { id: 'q-text', label: 'Add a question (text)', run: () => commit('Add question', d => P.addPrompt(d, 'text')) },
     { id: 'routine', label: 'Add a routine', run: () => commit('Add routine', d => C.addRoutine(d)) },
     { id: 'calc', label: 'Add a calculation', run: () => commit('Add calculation', d => C.addCalc(d)) },
+    { id: 'watch', label: 'Add a rule for when a count or calculation changes', run: () => commit('Add a change rule', d => C.whenWatched(d, d.zones.some(z => z.scope === 'shared') ? `count(${d.zones.find(z => z.scope === 'shared')?.id})` : 'count(players)', 'a count')) },
     { id: 'always', label: 'Add an always-checked rule', run: () => commit('Add always-checked rule', d => C.asSoonAs(d)) },
     { id: 'art-library', label: 'Art library: add, rename, replace pictures', run: () => setArtReq({ kind: 'library' }) },
     { id: 'art-faces', label: 'Give a piece a picture', run: () => setArtReq({ kind: 'faces', pieceId: selected.kind === 'piece' ? selected.id : undefined }) },
@@ -737,6 +748,11 @@ export default function WorkshopPage() {
     { id: 'art-mat', label: 'Give a place a picture (a mat)', run: () => setArtReq({ kind: 'mat', placeId: selected.kind === 'place' ? selected.id : undefined }) },
     { id: 'art-icons', label: 'Icons for values and words', run: () => setArtReq({ kind: 'icons', valueId: selected.kind === 'value' ? selected.id : undefined }) },
     { id: 'art-look', label: 'Table background and colours', run: () => setArtReq({ kind: 'look' }) },
+    { id: 'comfort', label: 'Turn comfort: taking moves back, ending a turn, are you sure?', run: () => { setOpenFold('comfort'); select(GAME, 'meta.undo') } },
+    { id: 'comfort-undo', label: 'Let players take moves back (the whole turn)', run: () => commit('Players can take moves back', d => K.setUndo(d, 'turn')) },
+    { id: 'comfort-end', label: 'Players press End turn to finish their turn', run: () => commit('Players press End turn', d => K.setEndModeAll(d, 'manual')) },
+    { id: 'how-key', label: 'Give the selected action a key', run: () => { if (selected.kind === 'action') commit('Add a key', d => I.addKeyInput(d, selected.id)); else announce('Select an action first.') } },
+    { id: 'how-drag', label: 'Let players drag a piece to do the selected action', run: () => { if (selected.kind === 'action') commit('Add a drag', d => I.addDragInput(d, selected.id)); else announce('Select an action first.') } },
     { id: 'arrange', label: 'Arrange the table', run: () => { setTryIt(false); setArranging(true) } },
     { id: 'recipe', label: 'Add a ready-made pattern (recipe)', run: () => setRecipes({ initial: null }) },
     { id: 'undo', label: 'Undo', hint: 'Ctrl+Z', run: undo },
@@ -757,6 +773,7 @@ export default function WorkshopPage() {
         <OptionsTab def={definition} update={update} expansions={editor.expansions} canMakeExpansion={canMakeExpansion}
           makingExpansion={makingExpansion} onMakeExpansion={() => void makeExpansion()} expansionError={expansionError} />
       </Fold>
+      <ComfortFold key={`c${openFold}`} defaultOpen={openFold === 'comfort'}><ComfortSettings def={definition} update={update} /></ComfortFold>
       <Fold key={`l${openFold}`} title="Look and art" defaultOpen={openFold === 'look'}><LookTab def={definition} update={update} /></Fold>
       <Fold key={`s${openFold}`} title="Setup and scoring" defaultOpen={openFold === 'setup'}>
         <ScriptCard path="setup" label="When the game starts" optional env={baseEnv(definition)} ro={readOnly} value={definition.setup} onChange={v => update(d => ({ ...d, setup: v }))} hint="Runs once at the start: shuffle, deal, set starting values." />

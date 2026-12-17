@@ -41,6 +41,10 @@ export interface GameDefinition {
     minPlayers: number
     maxPlayers: number
     teams?: 'none' | 'seatParity'
+    /** Section 20.2: taking moves back. */
+    undo?: UndoMode
+    /** Section 20.5: `last` asks only before a move that ends the turn or the game. */
+    confirm?: ConfirmMode
   }
   components: ComponentSet[]
   boards?: BoardDef[]
@@ -48,6 +52,8 @@ export interface GameDefinition {
   vars: VarDef[]
   functions?: FunctionDef[]
   procedures?: ProcedureDef[]
+  /** Section 20.5: questions the game can ask a player. */
+  prompts?: PromptDef[]
   rules?: RuleDef[]
   result?: { score?: Expr }
   setup?: Script
@@ -137,6 +143,8 @@ export interface PieceRuleDef {
   var?: string
   action?: string
   timer?: string
+  /** Section 21.2: for `changed`, one of the piece's own values. */
+  of?: string
   if?: Expr
   do: Script
   /** Section 15.5: the message when a `check` piece rule refuses an action. */
@@ -218,6 +226,58 @@ export interface ComponentSet {
 
 export type PropValue = string | number | boolean
 
+// ── Declared values, questions, turn comfort and input mappings (sections 20, 21) ──
+
+/** Section 21.1: what a changeable value may hold. `any` (the old bare form) has no `type`. */
+export type PropertyType = 'number' | 'choice' | 'toggle' | 'text' | 'player' | 'piece' | 'place' | 'list' | 'any'
+export interface PropertyDecl {
+  type?: PropertyType
+  min?: number
+  max?: number
+  step?: number
+  clamp?: boolean
+  values?: (string | number)[]
+  labels?: Record<string, string>
+  maxLength?: number
+  /** `piece` only: the piece type it must be. */
+  kind?: string
+  /** `list` only: what each entry is, and the most entries. */
+  of?: PropertyType | PropertyDecl
+  initial?: Json
+}
+
+export type UndoMode = 'none' | 'step' | 'turn'
+export type ConfirmMode = 'none' | 'last'
+export type EndTurnDef = 'auto' | 'manual' | { mode?: 'auto' | 'manual'; anytime?: boolean; do?: Script; prompt?: string }
+
+export interface ActionInputDef {
+  drag?: { piece: string; to: string }
+  key?: string
+  gesture?: 'doubleClick' | 'longPress'
+}
+
+export interface PromptChoiceDef { id: string; label?: string; image?: string; do?: Script }
+export interface PromptPickDef { from: Expr; count?: Expr; min?: Expr; max?: Expr }
+/** Section 20.5/20.6: a question the game asks. Either `choices`, or one of `pick`, `order`, `number`, `entry` plus a `do`. */
+export interface PromptDef {
+  id: string
+  params?: string[]
+  text: Expr
+  show?: Expr
+  choices?: PromptChoiceDef[]
+  pick?: PromptPickDef
+  order?: PromptPickDef
+  number?: { min: Expr; max: Expr }
+  entry?: { maxLength?: number; oneOf?: Expr }
+  do?: Script
+  blocks?: boolean
+  public?: boolean
+  timeLimit?: Expr
+  onTimeout?: string | Script
+  onEmpty?: Script
+  when?: Expr
+}
+
 export type BoardGenerator =
   | { kind: 'grid'; rows: number; cols: number; diagonals?: boolean }
   | { kind: 'hex'; rows: number; cols: number }
@@ -238,6 +298,8 @@ export interface BoardDef {
   when?: Expr
   /** Section 18.1: how it is drawn. Default `pieces`. */
   display?: DisplayMode
+  /** Section 21.1: changeable values of each space, declared or bare. */
+  state?: Record<string, Json>
   generate?: BoardGenerator
   spaces?: { id: string; label?: string; x: number; y: number; w?: number; h?: number; outline?: SpaceOutline; props?: Record<string, PropValue> }[]
   links?: { id?: string; from: string; to: string; kind?: string; oneWay?: boolean; place?: boolean; props?: Record<string, PropValue> }[]
@@ -259,9 +321,11 @@ export interface ZoneDef {
   when?: Expr
   /** Section 18.1: how it is drawn. Default `pieces`. */
   display?: DisplayMode
+  /** Section 21.1: changeable values of the place, declared or bare. */
+  state?: Record<string, Json>
 }
 
-export interface VarDef {
+export interface VarDef extends PropertyDecl {
   id: string
   scope: 'global' | 'player'
   initial?: Json
@@ -298,6 +362,10 @@ export interface PhaseDef {
   timeLimit?: Expr
   /** Section 15.3: runs when the time limit runs out. */
   onTimeout?: Script
+  /** Section 20.3: how a turn ends in this stage. */
+  endTurn?: EndTurnDef
+  /** Section 20.5 */
+  confirm?: ConfirmMode
   /** Section 16.2 */
   when?: Expr
 }
@@ -310,6 +378,8 @@ export interface RuleDef {
   on: RuleEvent
   /** For `changed`: the variable to watch. */
   var?: string
+  /** Section 21.2: for `changed`, a declared value (`units.wounded`, `player.morale`) or a watched expression. */
+  of?: string
   /** For `acted`: only this action. */
   action?: string
   /** For `timer` (section 15.3): the clock's name. */
@@ -330,6 +400,12 @@ export interface ActionDef {
   params?: { name: string; label?: string; from: Expr }[]
   require?: { when: Expr; message: string }[]
   effect: Script
+  /** Section 20.1: `true` (a standard question) or a text expression. */
+  confirm?: boolean | Expr
+  /** Section 20.2: `false` means the action can never be taken back. */
+  undo?: boolean
+  /** Section 21.3: how players do it other than pressing its button. */
+  input?: ActionInputDef
   /** Section 16.2 */
   when?: Expr
 }

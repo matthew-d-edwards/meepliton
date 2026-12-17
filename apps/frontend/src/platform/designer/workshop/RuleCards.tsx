@@ -6,6 +6,9 @@ import { RuleFields } from '../slots/RuleFields'
 import { ActionFields, FunctionFields, ProcedureFields, StageFields } from '../tabs/RulesTab'
 import { MAX_PARAMS, ParamEditor, paramsOf, withParams } from '../tabs/ParamEditor'
 import { uniqueId } from '../fields'
+import { ActionComfort, StageComfort } from './ComfortCard'
+import { WatchValue } from './WatchValue'
+import { InputMapping } from './InputMapping'
 import { baseEnv } from './sentence/env'
 import { CondCard, ScriptCard } from './sentence/Cards'
 import { envForAction, envForRule } from './sentence/env'
@@ -43,13 +46,9 @@ export function RuleSentenceView({ def, index: i, update, readOnly }: { def: Gam
       <TextField path={`${p}.id`} slug label="Name" value={r.id} onChange={v => upd({ ...r, id: v })} />
       {r.on === 'check' ? <p className="dz-hint">This rule refuses an action when its condition is true.</p> : (
         <SelectField path={`${p}.on`} label="When" value={r.on} options={EVENT_OPTIONS}
-          onChange={v => { const n: RuleDef = { ...r, on: v }; delete n.var; delete n.action; delete n.timer; upd(n) }} />
+          onChange={v => { const n: RuleDef = { ...r, on: v }; delete n.var; delete n.of; delete n.action; delete n.timer; upd(n) }} />
       )}
-      {r.on === 'changed' && (
-        <SelectField path={`${p}.var`} label="Which value" value={r.var ?? ''}
-          options={[{ value: '', label: 'Choose a value' }, ...def.vars.filter(v => v.id).map(v => ({ value: v.id, label: v.label || v.id }))]}
-          onChange={v => upd({ ...r, var: v || undefined })} />
-      )}
+      {r.on === 'changed' && <WatchValue path={p} def={def} rule={r} onChange={upd} mode="sentence" />}
       {(r.on === 'acted' || r.on === 'check') && (
         <SelectField path={`${p}.action`} label="Which action" value={r.action ?? ''}
           options={[{ value: '', label: 'Any action' }, ...def.actions.filter(a => a.id).map(a => ({ value: a.id, label: a.label || a.id }))]}
@@ -97,6 +96,8 @@ export function ActionSentenceView({ def, index: i, update, readOnly }: { def: G
       ))}
       {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => upd({ ...a, require: [...reqs, { when: '', message: 'You cannot do that now.' }] })}>Add a condition for when it is allowed</button>}
       <ScriptCard path={`${p}.effect`} label="What happens" env={env} ro={readOnly} value={a.effect} onChange={v => upd({ ...a, effect: v ?? [] })} />
+      <InputMapping def={def} action={a} index={i} update={update} readOnly={readOnly} />
+      <ActionComfort def={def} action={a} index={i} update={update} readOnly={readOnly} params={env.params.map(x => x.name)} />
       <Advanced><ActionFields def={def} index={i} update={update} /></Advanced>
     </>
   )
@@ -139,6 +140,7 @@ export function StageSentenceView({ def, index: i, update, readOnly }: { def: Ga
       <ScriptCard path={`${p}.onEnter`} label="When the stage starts" optional env={env} ro={readOnly} value={ph.onEnter} onChange={v => upd({ ...ph, onEnter: v })} />
       <ScriptCard path={`${p}.onExit`} label="When the stage ends" optional env={env} ro={readOnly} value={ph.onExit} onChange={v => upd({ ...ph, onExit: v })} />
       {ph.mode === 'simultaneous' && <ScriptCard path={`${p}.afterAll`} label="After everyone has chosen" optional hint="Runs once all the secret choices have been revealed and carried out." env={env} ro={readOnly} value={ph.afterAll} onChange={v => upd({ ...ph, afterAll: v })} />}
+      <StageComfort def={def} index={i} update={update} readOnly={readOnly} />
       <Advanced title="Name, who acts, actions, clock and the rest" open><StageFields def={def} index={i} update={update} /></Advanced>
     </>
   )
