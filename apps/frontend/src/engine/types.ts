@@ -127,6 +127,8 @@ export interface PieceRuleDef {
   timer?: string
   if?: Expr
   do: Script
+  /** Section 15.5: the message when a `check` piece rule refuses an action. */
+  deny?: string
   when?: Expr
 }
 
@@ -240,7 +242,7 @@ export interface VarDef {
   when?: Expr
 }
 
-export interface FunctionDef { id: string; params: string[]; body: Expr }
+export interface FunctionDef { id: string; params: string[]; body: Expr; /** Section 16.2 */ when?: Expr }
 
 export interface PhaseDef {
   id: string

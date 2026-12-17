@@ -99,7 +99,7 @@ export const designerApi = {
    * create a blank game, then save it with `extends` set and empty sections.
    */
   makeExpansion: async (base: { id: string; name: string; minPlayers: number; maxPlayers: number }): Promise<{ id: string }> => {
-    const name = `${base.name} expansion`
+    const name = `${base.name} add-on`
     const { id } = await request<{ id: string }>('POST', '/definitions', { name })
     const created = await request<DefinitionDetail>('GET', `/definitions/${encodeURIComponent(id)}`)
     const content: GameDefinition = {

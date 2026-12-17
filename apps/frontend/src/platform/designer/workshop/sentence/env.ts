@@ -68,6 +68,7 @@ export function playerish(n: unknown, env: Env): boolean {
   if (keyOf(n) === FIRST_KEY || keyOf(n) === RANDOM_KEY) return true
   if (isRef(n)) return n.name === 'me' || n.name === 'current' || env.playerVars.includes(n.name) || env.events.includes(n.name) && (n.name === 'me' || n.name === 'player' || n.name === 'previous')
   if (isCall(n, 'next') || isCall(n, 'prev')) return n.args.length === 1 && playerish(n.args[0], env)
+  if (isCall(n, 'holderPlayer')) return true
   return false
 }
 
@@ -75,6 +76,7 @@ function possessive(n: unknown, env: Env): string | null {
   if (isRef(n, 'me')) return 'your'
   if (isRef(n, 'current')) return 'the current player\u2019s'
   if (isRef(n) && env.playerVars.includes(n.name)) return n.name === 'player' ? 'the player\u2019s' : n.name === 'previous' ? 'the last player\u2019s' : 'that player\u2019s'
+  if (isCall(n, 'holderPlayer')) return 'the holder\u2019s'
   if (isCall(n, 'next') && playerish(n.args[0], env)) return 'the next player\u2019s'
   if (isCall(n, 'prev') && playerish(n.args[0], env)) return 'the previous player\u2019s'
   return null
@@ -99,6 +101,7 @@ export function describe(n: Expr | Arg, env: Env): string | null {
   if (isRef(n)) {
     const nm = n.name
     if (nm === 'me') return 'you'
+    if (nm === 'self') return 'this piece'
     if (nm === 'current') return 'the current player'
     if (nm === 'players') return 'all players'
     if (nm === 'phase') return 'the current stage'
@@ -135,6 +138,7 @@ export function describe(n: Expr | Arg, env: Env): string | null {
       if (isRef(a0, 'players')) return 'the number of players'
       const d = describe(a0 as Expr, env); return d ? `the number of pieces in ${d}` : null
     }
+    if (n.fn === 'holderPlayer' && n.args.length === 1 && isRef(a0, 'self')) return 'the player holding this piece'
     if ((n.fn === 'next' || n.fn === 'prev') && n.args.length === 1 && playerish(a0, env)) {
       const who = isRef(a0, 'me') || isRef(a0, 'current') ? '' : ` after ${describe(a0 as Expr, env)}`
       return `the ${n.fn === 'next' ? 'next' : 'previous'} player${who}`

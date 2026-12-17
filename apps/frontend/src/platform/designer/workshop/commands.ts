@@ -3,7 +3,7 @@
 import type { ActionDef, BoardDef, ComponentSet, GameDefinition, OptionDef, PhaseDef, RuleDef, Script, VarDef, ZoneDef } from '../../../engine/types'
 import { uniqueId } from '../fields'
 import { knownProps } from './sentence/env'
-import { GAME, Thing, indexOfThing, sectionOf, thingForPath } from './model'
+import { GAME, SECTIONS, Thing, indexOfThing, sectionOf, thingForPath } from './model'
 
 export interface CmdResult {
   def: GameDefinition
@@ -162,10 +162,13 @@ export function addCalc(def: GameDefinition): CmdResult {
   const id = uniqueId('helper', ids(def.functions))
   return { def: { ...def, functions: [...(def.functions ?? []), { id, params: ['x'], body: '' }] }, select: { kind: 'calc', id }, focus: `functions[${(def.functions ?? []).length}].id`, message: `Added calculation ${id}.` }
 }
-export function addOption(def: GameDefinition): CmdResult {
+export function addOption(def: GameDefinition, kind: OptionDef['kind'] = 'toggle'): CmdResult {
   const id = uniqueId('option', ids(def.options))
-  const o: OptionDef = { id, label: 'New option', kind: 'toggle', default: false }
-  return { def: { ...def, options: [...(def.options ?? []), o] }, select: { kind: 'option', id }, focus: `options[${(def.options ?? []).length}].label`, message: `Added option ${id}.` }
+  const o: OptionDef = kind === 'toggle' ? { id, label: 'New option', kind, default: false }
+    : kind === 'number' ? { id, label: 'New option', kind, min: 1, max: 10, default: 1 }
+    : { id, label: 'New option', kind, choices: [{ value: 'a', label: 'First choice' }, { value: 'b', label: 'Second choice' }], default: 'a' }
+  const word = kind === 'toggle' ? 'an on or off option' : kind === 'number' ? 'a number option' : 'a choice option'
+  return { def: { ...def, options: [...(def.options ?? []), o] }, select: { kind: 'option', id }, focus: `options[${(def.options ?? []).length}].label`, message: `Added ${word}. Name it, then use \u201COnly with option\u2026\u201D on any piece, place, rule or action to tie it to this option.` }
 }
 
 // ── Putting things together (drops) ──────────────────────────────────────────
@@ -364,12 +367,7 @@ export function whenPlayed(def: GameDefinition, pieceId: string, stageId?: strin
 export function givePower(def: GameDefinition, pieceId: string): CmdResult | null {
   const i = def.components.findIndex(c => c.id === pieceId)
   if (i < 0) return null
-  const set = def.components[i]
-  const name = uniqueId('power', Object.keys(set.abilities ?? {}))
-  return {
-    def: { ...def, components: def.components.map((c, j) => (j === i ? { ...set, abilities: { ...(set.abilities ?? {}), [name]: '' } } : c)) },
-    select: { kind: 'piece', id: pieceId }, focus: `components[${i}].abilities`, message: `Gave ${pieceId} a power called ${name}. Say what it does.`,
-  }
+  return { def, select: { kind: 'piece', id: pieceId }, focus: `components[${i}].powers`, message: `Choose a power for ${pieceId} under Powers.` }
 }
 
 export function addTrait(def: GameDefinition, pieceId: string): CmdResult | null {
@@ -508,3 +506,34 @@ export function pathOfFocus(def: GameDefinition, focus: string | undefined): Thi
   return focus ? thingForPath(def, focus) : null
 }
 export type { BoardDef }
+
+// ── Add-ons (section 16.3): parts of the base game kept, replaced or taken out ─────────────────────────────────────
+
+type BaseRow = { id: string; label?: string }
+const rowsIn = (d: GameDefinition, root: string): BaseRow[] => (((d as unknown as Record<string, unknown>)[root] as BaseRow[] | undefined) ?? [])
+
+/** Copy a base part into the add-on under the same id, so the add-on's version replaces it whole. */
+export function replaceBasePart(def: GameDefinition, base: GameDefinition, root: string, id: string, noun: string): CmdResult | null {
+  const original = rowsIn(base, root).find(r => r.id === id)
+  if (!original || rowsIn(def, root).some(r => r.id === id)) return null
+  const copy = JSON.parse(JSON.stringify(original)) as BaseRow
+  const kind = SECTIONS.find(s => s.root === root)?.kind
+  return { def: { ...def, [root]: [...rowsIn(def, root), copy] }, select: kind ? { kind, id } : undefined, message: `Copied ${noun} ${id} into this add-on. Change it here; the base game is not touched.` }
+}
+
+/** Take a base part out of the game when this add-on is used. */
+export function removeBasePart(def: GameDefinition, root: string, id: string, noun: string): CmdResult {
+  return { def: { ...def, remove: [...(def.remove ?? []), `${root}/${id}`] }, message: `${noun} ${id} is taken out when this add-on is used.` }
+}
+
+export function bringBackBasePart(def: GameDefinition, root: string, id: string, noun: string): CmdResult {
+  const next = (def.remove ?? []).filter(x => x !== `${root}/${id}`)
+  const n = { ...def }
+  if (next.length === 0) delete n.remove; else n.remove = next
+  return { def: n, message: `${noun} ${id} is kept again.` }
+}
+
+/** Drop this add-on's copy so the base game's version is used again. */
+export function useBasePart(def: GameDefinition, root: string, id: string, noun: string): CmdResult {
+  return { def: { ...def, [root]: rowsIn(def, root).filter(r => r.id !== id) }, message: `The add-on uses the base game\u2019s ${noun} ${id} again.` }
+}

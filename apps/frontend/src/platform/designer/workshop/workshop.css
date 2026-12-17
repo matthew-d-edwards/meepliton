@@ -286,3 +286,13 @@
 .dz-check-entry { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .dz-check-text { flex: 1 1 14rem; padding: var(--space-1) var(--space-2); }
 .dz-stuckbanner { display: block; }
+
+/* Add-ons: the base game's parts, read only */
+.dz-row-base { border: 1px dashed var(--edge-strong); background: var(--surface-base); border-radius: var(--radius-md); flex-wrap: wrap; gap: var(--space-1); padding: var(--space-1) var(--space-2); }
+.dz-row-base .dz-row-main { cursor: default; flex: 1 1 100%; display: flex; align-items: center; gap: var(--space-2); }
+
+/* Piece powers */
+.dz-powers { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--edge-subtle); border-radius: var(--radius-md); background: var(--surface-base); }
+.dz-power { margin: 0; }
+.dz-sl-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.dz-addpower { display: flex; flex-direction: column; gap: var(--space-1); align-items: flex-start; }

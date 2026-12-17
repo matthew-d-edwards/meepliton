@@ -7,6 +7,7 @@ import { ActionSentenceView, RuleSentenceView } from './RuleCards'
 import { menuTriggerProps, useWorkshop } from './ctx'
 import { KIND_WORD, Thing, indexOfThing, nameOf, splitSpace, thingKey, usesOf } from './model'
 import { KindIcon } from './icons'
+import { PowersEditor } from './PowerCards'
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
 
@@ -66,7 +67,7 @@ export function Inspector({ update, gameSections }: { update: Update; gameSectio
   else if (i < 0 && t.kind !== 'space') body = <p className="dz-hint">This {KIND_WORD[t.kind]} no longer exists.</p>
   else {
     switch (t.kind) {
-      case 'piece': body = <PieceTypeFields def={def} index={i} update={update} />; break
+      case 'piece': body = <><PowersEditor def={def} index={i} update={update} readOnly={ws.readOnly} /><PieceTypeFields def={def} index={i} update={update} /></>; break
       case 'place': body = <ZoneFields def={def} index={i} update={update} />; break
       case 'board': body = <BoardFields def={def} index={i} update={update} />; break
       case 'space': {

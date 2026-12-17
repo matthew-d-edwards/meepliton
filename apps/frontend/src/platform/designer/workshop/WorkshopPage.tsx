@@ -107,6 +107,7 @@ export default function WorkshopPage() {
   const [base, setBase] = useState<GameDefinition | null>(null)
   const [baseDetail, setBaseDetail] = useState<DefinitionDetail | null>(null)
   const [baseProblem, setBaseProblem] = useState<string | null>(null)
+  const [addOnAsk, setAddOnAsk] = useState(false)
   const [makingExpansion, setMakingExpansion] = useState(false)
   const [expansionError, setExpansionError] = useState<string | null>(null)
   const [openFold, setOpenFold] = useState<string>('basics')
@@ -333,6 +334,7 @@ export default function WorkshopPage() {
     if (entry.ui === 'uses') { setUsesFor(thing); return }
     if (entry.ui === 'delete') { requestDelete(thing); return }
     if (entry.ui === 'recipes') { setRecipes({ initial: null }); return }
+    if (entry.ui === 'addon') { setAddOnAsk(true); return }
     if (entry.run) {
       if (!commit(entry.label, entry.run)) { announce(`${entry.label}: nothing to change.`) }
     }
@@ -988,6 +990,19 @@ export default function WorkshopPage() {
                 lockedExpansions={definition.extends ? [id] : []}
                 intro={definition.extends ? `${definition.meta.name} is an expansion, so it is played together with ${base?.meta.name ?? 'its base game'}.` : undefined}
                 busy={playing} error={playError} onStart={s => void play(s)} onCancel={() => setSetupOpen(false)} />
+            )}
+            {addOnAsk && (
+              <Dialog title={`Make an add-on for ${definition.meta.name || 'this game'}`} onClose={() => setAddOnAsk(false)} initialFocusSelector="[data-initial]">
+                <p>An add-on is a new game that is played together with this one. It can add pieces, places, rules and options, replace parts of this game, or take parts out. This game is not changed.</p>
+                <p className="dz-hint">You will be taken to the add-on. The things from this game show greyed out there, and you can only change what the add-on adds.</p>
+                {expansionError && <p className="dz-diag dz-diag-error" role="alert"><span aria-hidden="true">{'\u2716'} </span>Error: {expansionError}</p>}
+                <div className="dz-actions">
+                  <button type="button" className="btn btn-secondary dz-tap" onClick={() => setAddOnAsk(false)}>Cancel</button>
+                  <button type="button" data-initial className="btn btn-primary dz-tap" disabled={makingExpansion} aria-busy={makingExpansion} onClick={() => void makeExpansion().then(() => setAddOnAsk(false))}>
+                    {makingExpansion ? 'Making the add-on\u2026' : 'Make the add-on'}
+                  </button>
+                </div>
+              </Dialog>
             )}
             {leaveTarget && (
               <Dialog title="Leave without saving?" onClose={() => setLeaveTarget(null)} initialFocusSelector="[data-initial]">
