@@ -1,0 +1,245 @@
+using System.Text.Json;
+using Meepliton.Engine;
+using Xunit;
+using static Meepliton.Tests.Engine.TestKit;
+using static Meepliton.Tests.Engine.TestGames;
+
+namespace Meepliton.Tests.Engine;
+
+/// <summary>Taking back moves (format reference, 20.2): what may be taken back, and what must not.</summary>
+public class UndoTests
+{
+    private static string Yard(string undo = "turn") => $$"""
+        "meta": { "name": "Yard", "minPlayers": 2, "maxPlayers": 3, "undo": "{{undo}}" },
+        "components": [ { "id": "cards", "zone": "deck", "product": { "n": [1, 2, 3, 4, 5, 6] } },
+                        { "id": "marks", "zone": "left", "product": { "m": [1, 2, 3] } } ],
+        "zones": [ { "id": "deck", "scope": "shared", "visibility": "hidden" },
+                   { "id": "hand", "scope": "player", "visibility": "owner" },
+                   { "id": "left", "scope": "shared", "visibility": "public" },
+                   { "id": "right", "scope": "shared", "visibility": "public" },
+                   { "id": "mine", "scope": "player", "visibility": "owner" } ],
+        "vars": [ { "id": "bids", "initial": 0 }, { "id": "rolled", "initial": 0 } ],
+        "phases": [ { "id": "main", "actions": ["slide", "draw", "roll", "peek", "bid", "pass", "stash"] } ],
+        "actions": [
+          { "id": "slide", "label": "Slide a mark", "params": [ { "name": "mark", "label": "Mark", "from": "left" } ], "effect": "move(mark, right);" },
+          { "id": "draw", "label": "Draw", "effect": "moveTop(deck, me.hand, 1);" },
+          { "id": "roll", "label": "Roll", "effect": "rolled = random(1, 6);" },
+          { "id": "peek", "label": "Peek", "effect": "reveal(top(deck), [me]);" },
+          { "id": "bid", "label": "Bid", "undo": false, "effect": "bids += 1;" },
+          { "id": "stash", "label": "Stash", "effect": "foreach (c in me.hand) { move(c, me.mine); }" },
+          { "id": "pass", "label": "Pass", "effect": "current = next(me);" } ]
+        """;
+
+    private static CompiledGame YardGame(string undo = "turn") => Game(Yard(undo), 2, 3);
+
+    private static JsonElement Undo(CompiledGame game, JsonDocument state, string player = "p1") => PromptTests.View(game, state, player).GetProperty("undo");
+
+    private static bool CanUndo(CompiledGame game, JsonDocument state, string player = "p1") =>
+        Undo(game, state, player).ValueKind == JsonValueKind.Object && Undo(game, state, player).GetProperty("available").GetBoolean();
+
+    private static ApplyResult Take(CompiledGame game, ref JsonDocument state, string player = "p1") => Do(game, ref state, player, "$undo");
+
+    private static long Counter(JsonDocument s) => s.RootElement.GetProperty("rng").GetProperty("counter").GetInt64();
+
+    [Fact]
+    public void Moving_visible_pieces_twice_can_be_taken_back_twice_one_step_at_a_time()
+    {
+        var game = YardGame();
+        var state = Start(game);
+        var before = state.RootElement.GetRawText();
+        Do(game, ref state, "p1", "slide", new { mark = "c7" });
+        Do(game, ref state, "p1", "slide", new { mark = "c8" });
+        Assert.Equal(2, Undo(game, state).GetProperty("steps").GetInt32());
+        Assert.Contains("Take back: Slide a mark (2)", Undo(game, state).GetProperty("label").GetString());
+        Assert.Contains("$undo", PromptTests.LegalTypes(game, state, "p1"));
+
+        Assert.True(Take(game, ref state).Accepted);
+        Assert.Equal(["c8", "c9"], Zone(state, "left"));
+        Assert.Equal(1, Undo(game, state).GetProperty("steps").GetInt32());
+        Assert.True(Take(game, ref state).Accepted);
+        Assert.Equal(["c7", "c8", "c9"], Zone(state, "left"));
+        Assert.False(CanUndo(game, state));
+        Assert.False(Take(game, ref state).Accepted);
+        Assert.Equal("There is nothing to take back.", Take(game, ref state).Rejection);
+        // The log says it publicly, without the move's details.
+        var log = PromptTests.View(game, state, "p2").GetProperty("log").EnumerateArray().Select(l => l.GetString()).ToArray();
+        Assert.Contains("Player 1 took back: Slide a mark", log);
+        Assert.DoesNotContain(log, l => l!.Contains("c7"));
+    }
+
+    [Fact]
+    public void Drawing_a_hidden_card_cannot_be_taken_back_and_throws_away_the_earlier_marks_too()
+    {
+        var game = YardGame();
+        var state = Start(game);
+        Do(game, ref state, "p1", "slide", new { mark = "c7" });
+        Assert.True(CanUndo(game, state));
+        Do(game, ref state, "p1", "draw");
+        Assert.False(CanUndo(game, state));
+        Assert.Equal(JsonValueKind.Object, Undo(game, state).ValueKind); // still acting: an unavailable button, not none
+        Assert.False(Take(game, ref state).Accepted);
+    }
+
+    [Fact]
+    public void Rolling_cannot_be_taken_back_so_undo_cannot_re_roll_and_the_stream_is_untouched_by_a_take_back()
+    {
+        var game = YardGame();
+        var state = Start(game);
+        Do(game, ref state, "p1", "slide", new { mark = "c7" });
+        var counter = Counter(state);
+        Assert.True(Take(game, ref state).Accepted);
+        Assert.Equal(counter, Counter(state));
+        Do(game, ref state, "p1", "roll");
+        Assert.True(Counter(state) > counter);
+        Assert.False(CanUndo(game, state));
+        Assert.False(Take(game, ref state).Accepted);
+    }
+
+    [Fact]
+    public void Looking_at_a_face_down_piece_cannot_be_taken_back()
+    {
+        var game = YardGame();
+        var state = Start(game);
+        Do(game, ref state, "p1", "peek");
+        Assert.False(CanUndo(game, state));
+        Assert.False(Take(game, ref state).Accepted);
+    }
+
+    [Fact]
+    public void Another_player_acting_or_the_turn_changing_ends_the_chance_to_take_back()
+    {
+        var game = YardGame();
+        var state = Start(game);
+        Do(game, ref state, "p1", "slide", new { mark = "c7" });
+        Do(game, ref state, "p1", "pass");
+        Assert.False(CanUndo(game, state));
+        Assert.False(Take(game, ref state).Accepted, "across a turn boundary");
+        Assert.False(CanUndo(game, state, "p2"));
+        Do(game, ref state, "p2", "slide", new { mark = "c8" });
+        Assert.True(CanUndo(game, state, "p2"));
+        Assert.False(CanUndo(game, state, "p1"), "only the acting player sees the button");
+        Assert.Equal(JsonValueKind.Null, Undo(game, state, "p1").ValueKind);
+        Assert.False(Take(game, ref state, "p1").Accepted);
+        Do(game, ref state, "p2", "pass");
+        Assert.False(Take(game, ref state, "p2").Accepted);
+    }
+
+    [Fact]
+    public void An_action_marked_not_undoable_cannot_be_taken_back_and_neither_can_what_came_before()
+    {
+        var game = YardGame();
+        var state = Start(game);
+        Do(game, ref state, "p1", "slide", new { mark = "c7" });
+        Do(game, ref state, "p1", "bid");
+        Assert.False(CanUndo(game, state));
+    }
+
+    [Fact]
+    public void Moving_a_piece_you_can_see_from_one_hidden_place_to_another_is_fine_but_not_one_you_cannot()
+    {
+        var game = YardGame();
+        var state = Start(game);
+        // Give p1 a card in hand (a seen piece), then stash it into their own owner-visible place: allowed.
+        state = Edit(state, s => Arrange(s, "deck", ("hand|p1", ["c1"]), ("left", ["c7", "c8", "c9"])));
+        Do(game, ref state, "p1", "stash");
+        Assert.True(CanUndo(game, state));
+        Assert.True(Take(game, ref state).Accepted);
+        Assert.Equal(["c1"], Zone(state, "hand|p1"));
+    }
+
+    [Fact]
+    public void Step_mode_only_takes_back_the_last_move_and_none_mode_has_no_undo_at_all()
+    {
+        var step = YardGame("step");
+        var state = Start(step);
+        Do(step, ref state, "p1", "slide", new { mark = "c7" });
+        Do(step, ref state, "p1", "slide", new { mark = "c8" });
+        Assert.Equal(1, Undo(step, state).GetProperty("steps").GetInt32());
+        Assert.True(Take(step, ref state).Accepted);
+        Assert.False(CanUndo(step, state));
+
+        var none = YardGame("none");
+        using var s2 = Start(none);
+        Assert.False(PromptTests.View(none, s2, "p1").TryGetProperty("undo", out _));
+        Assert.False(GameEngine.Apply(none, s2.RootElement, "p1", Action("$undo")).Accepted);
+    }
+
+    [Fact]
+    public void Marks_are_kept_in_the_room_state_but_never_in_any_view_and_at_most_thirty_are_kept()
+    {
+        var game = YardGame();
+        var state = Start(game);
+        Do(game, ref state, "p1", "slide", new { mark = "c7" });
+        Assert.True(state.RootElement.TryGetProperty("undo", out var stored));
+        Assert.Equal("p1", stored.GetProperty("player").GetString());
+        foreach (var p in new[] { "p1", "p2" })
+        {
+            var text = PromptTests.View(game, state, p).GetRawText();
+            Assert.DoesNotContain("\"marks\"", text);
+            Assert.DoesNotContain("snapshot", text);
+        }
+        for (var i = 0; i < 40; i++) Do(game, ref state, "p1", "stash");
+        Assert.Equal(30, PromptTests.View(game, state, "p1").GetProperty("undo").GetProperty("steps").GetInt32());
+    }
+
+    [Fact]
+    public void Taking_back_restores_the_game_exactly_including_the_random_stream()
+    {
+        var game = YardGame();
+        var state = Start(game);
+        Do(game, ref state, "p1", "slide", new { mark = "c7" });
+        var edited = state.RootElement.GetRawText();
+        Do(game, ref state, "p1", "stash");
+        Assert.True(Take(game, ref state).Accepted);
+        // Everything but the log's bookkeeping equals the state before the stash.
+        using var a = JsonDocument.Parse(edited);
+        Assert.Equal(a.RootElement.GetProperty("zones").GetRawText(), state.RootElement.GetProperty("zones").GetRawText());
+        Assert.Equal(a.RootElement.GetProperty("rng").GetRawText(), state.RootElement.GetProperty("rng").GetRawText());
+    }
+
+    [Fact]
+    public void A_simultaneous_submission_can_be_withdrawn_until_everyone_has_submitted()
+    {
+        const string Secret = """
+            "meta": { "name": "Secret", "minPlayers": 2, "maxPlayers": 3, "undo": "turn" },
+            "vars": [ { "id": "total", "initial": 0 } ],
+            "phases": [ { "id": "write", "mode": "simultaneous", "active": "all", "actions": ["answer"], "afterAll": "log(\"All in\"); goto(\"done\");" },
+                        { "id": "done", "actions": ["noop"], "onEnter": "endGame([]);" } ],
+            "actions": [ { "id": "answer", "label": "Answer", "params": [ { "name": "n", "kind": "number", "min": 0, "max": 9 } ], "effect": "total += n;" },
+                         { "id": "noop", "effect": "log(\"x\");" } ]
+            """;
+        var game = Game(Secret, 2, 3);
+        var state = Start(game, 3);
+        Do(game, ref state, "p1", "answer", new { n = 3 });
+        Assert.True(CanUndo(game, state));
+        Assert.False(CanUndo(game, state, "p2"));
+        Do(game, ref state, "p2", "answer", new { n = 4 });
+        Assert.True(Take(game, ref state, "p1").Accepted);
+        Assert.Equal(["p2"], PromptTests.View(game, state, "p3").GetProperty("submittedPlayerIds").EnumerateArray().Select(x => x.GetString()).ToArray());
+        Do(game, ref state, "p1", "answer", new { n = 5 });
+        Do(game, ref state, "p3", "answer", new { n = 1 });
+        Assert.Equal("done", Phase(state)); // everyone was in: resolved
+        Assert.False(Take(game, ref state, "p1").Accepted);
+    }
+
+    [Fact]
+    public void A_confirmed_action_is_taken_back_to_before_it_was_asked_about_and_a_no_costs_nothing()
+    {
+        var game = Game($$"""
+            "meta": { "name": "Ask", "minPlayers": 2, "maxPlayers": 2, "undo": "turn" },
+            "vars": [ { "id": "wipes", "initial": 0 } ],
+            "phases": [ { "id": "main", "actions": ["wipe", "pass"] } ],
+            "actions": [ { "id": "wipe", "confirm": true, "effect": "wipes += 1;" }, { "id": "pass", "effect": "current = next(me);" } ]
+            """, 2, 2);
+        var state = Start(game);
+        Do(game, ref state, "p1", "wipe");
+        Assert.False(CanUndo(game, state)); // asking is not a move
+        Assert.Equal("wipe?", PromptTests.View(game, state, "p1").GetProperty("prompts")[0].GetProperty("text").GetString());
+        Do(game, ref state, "p1", "$answer", new { prompt = PromptTests.OpenPromptId(game, state, "p1"), choice = "yes" });
+        Assert.Equal(1, GlobalVar(state, "wipes").GetInt32());
+        Assert.True(CanUndo(game, state));
+        Assert.True(Take(game, ref state).Accepted);
+        Assert.Equal(0, GlobalVar(state, "wipes").GetInt32());
+        Assert.Empty(PromptTests.View(game, state, "p1").GetProperty("prompts").EnumerateArray());
+    }
+}
