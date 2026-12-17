@@ -1,0 +1,230 @@
+// What names mean at one point of a rule, how to say a node in plain words, and what can be chosen for a slot.
+import type { Expr, GameDefinition, RuleDef } from '../../../../engine/types'
+import { Arg, bin, call, get, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lit, ref } from './ast'
+
+export interface Env {
+  def: GameDefinition
+  /** Choices an action asks for. */
+  params: { name: string; label: string; numeric?: boolean }[]
+  /** Names the rule's event gives (piece, from, to, old, new, player, me, action, previous). */
+  events: string[]
+  /** Names bound to a player by a "for each" or a "where". */
+  playerVars: string[]
+  /** Names bound to a piece by a "for each" or a "where". */
+  pieceVars: string[]
+  /** Names made by a step (a die roll). */
+  numberVars: string[]
+  /** Routines a step can run. */
+  procedures: { id: string; params: string[] }[]
+}
+
+export function baseEnv(def: GameDefinition, over: Partial<Env> = {}): Env {
+  return { def, params: [], events: [], playerVars: [], pieceVars: [], numberVars: [], procedures: (def.procedures ?? []).map(p => ({ id: p.id, params: p.params })), ...over }
+}
+
+export function envForRule(def: GameDefinition, r: Pick<RuleDef, 'on' | 'var'>): Env {
+  const ev: string[] = r.on === 'moved' ? ['piece', 'from', 'to']
+    : r.on === 'changed' ? [...(def.vars.find(v => v.id === r.var)?.scope === 'player' ? ['player'] : []), 'old', 'new']
+    : r.on === 'acted' ? ['me', 'action'] : r.on === 'turn' ? ['previous'] : r.on === 'check' ? ['me', 'action'] : []
+  return baseEnv(def, { events: ev, playerVars: ev.filter(e => e === 'player' || e === 'previous'), pieceVars: ev.includes('piece') ? ['piece'] : [] })
+}
+
+export function envForAction(def: GameDefinition, a: { params?: { name: string; label?: string; kind?: string }[] }): Env {
+  return baseEnv(def, { params: (a.params ?? []).filter(p => p.name).map(p => ({ name: p.name, label: p.label || p.name, numeric: p.kind === 'number' })) })
+}
+
+export const withPlayer = (env: Env, name: string): Env => ({ ...env, playerVars: [...env.playerVars, name] })
+export const withPiece = (env: Env, name: string): Env => ({ ...env, pieceVars: [...env.pieceVars, name] })
+export const withNumber = (env: Env, name: string): Env => ({ ...env, numberVars: [...env.numberVars, name] })
+
+// ── Facts about the game ─────────────────────────────────────────────────────
+
+export const zoneLabel = (def: GameDefinition, id: string): string => def.zones.find(z => z.id === id)?.label || id
+export const varLabel = (def: GameDefinition, id: string): string => def.vars.find(v => v.id === id)?.label || id
+
+/** Piece properties used in the game, with the values each can take. */
+export type PropValue = string | number | boolean
+export function knownProps(def: GameDefinition): Map<string, PropValue[]> {
+  const out = new Map<string, Set<PropValue>>()
+  const add = (k: string, v: unknown): void => { if (!out.has(k)) out.set(k, new Set()); if (v !== undefined && (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')) out.get(k)?.add(v) }
+  for (const c of def.components) {
+    for (const [k, vs] of Object.entries(c.product ?? {})) vs.forEach(v => add(k, v))
+    for (const [k, v] of Object.entries(c.props ?? {})) add(k, v)
+    for (const it of c.items ?? []) for (const [k, v] of Object.entries(it.props ?? {})) (Array.isArray(v) ? v : [v]).forEach(x => add(k, x))
+  }
+  return new Map([...out].map(([k, v]) => [k, [...v]]))
+}
+
+const isPlayerVar = (def: GameDefinition, name: string): boolean => def.vars.some(v => v.id === name && v.scope === 'player')
+const isPlayerZone = (def: GameDefinition, name: string): boolean => def.zones.some(z => z.id === name && z.scope === 'player')
+
+/** Is this node a player? */
+export function playerish(n: unknown, env: Env): boolean {
+  if (isRef(n)) return n.name === 'me' || n.name === 'current' || env.playerVars.includes(n.name) || env.events.includes(n.name) && (n.name === 'me' || n.name === 'player' || n.name === 'previous')
+  if (isCall(n, 'next') || isCall(n, 'prev')) return n.args.length === 1 && playerish(n.args[0], env)
+  return false
+}
+
+function possessive(n: unknown, env: Env): string | null {
+  if (isRef(n, 'me')) return 'your'
+  if (isRef(n, 'current')) return 'the current player\u2019s'
+  if (isRef(n) && env.playerVars.includes(n.name)) return n.name === 'player' ? 'the player\u2019s' : n.name === 'previous' ? 'the last player\u2019s' : 'that player\u2019s'
+  if (isCall(n, 'next') && playerish(n.args[0], env)) return 'the next player\u2019s'
+  if (isCall(n, 'prev') && playerish(n.args[0], env)) return 'the previous player\u2019s'
+  return null
+}
+
+const EVENT_WORDS: Record<string, string> = {
+  piece: 'the piece that moved', from: 'the place it came from', to: 'the place it went to', old: 'the old value', new: 'the new value',
+  player: 'the player', previous: 'the player whose turn just ended', action: 'the action that was done',
+}
+
+/** A node in plain words, or null when it has no plain words yet. */
+export function describe(n: Expr | Arg, env: Env): string | null {
+  const def = env.def
+  if (typeof n === 'number') return String(n)
+  if (typeof n === 'boolean') return n ? 'yes' : 'no'
+  if (n === null) return 'nothing'
+  if (typeof n === 'string') return null
+  if (isLambda(n)) return null
+  if (isLit(n)) return `\u201C${n.value}\u201D`
+  if (isRef(n)) {
+    const nm = n.name
+    if (nm === 'me') return 'you'
+    if (nm === 'current') return 'the current player'
+    if (nm === 'players') return 'all players'
+    if (nm === 'phase') return 'the current stage'
+    if (nm === 'order') return 'the players in turn order'
+    const p = env.params.find(x => x.name === nm)
+    if (p) return p.numeric ? `the ${p.label.toLowerCase()} you chose` : `the ${p.label.toLowerCase()} you chose`
+    if (env.playerVars.includes(nm)) return nm === 'player' ? 'the player' : nm === 'previous' ? 'the player whose turn just ended' : 'that player'
+    if (env.pieceVars.includes(nm)) return nm === 'piece' ? 'the piece that moved' : 'that piece'
+    if (env.numberVars.includes(nm)) return `the number rolled (${nm})`
+    if (env.events.includes(nm) && EVENT_WORDS[nm]) return EVENT_WORDS[nm]
+    const v = def.vars.find(x => x.id === nm && x.scope === 'global')
+    if (v) return v.label || v.id
+    const z = def.zones.find(x => x.id === nm && x.scope === 'shared')
+    if (z) return z.label || z.id
+    const b = (def.boards ?? []).find(x => x.id === nm)
+    if (b) return b.label || b.id
+    return null
+  }
+  if (isGet(n)) {
+    const poss = possessive(n.target, env)
+    if (poss) {
+      if (isPlayerVar(def, n.prop)) return `${poss} ${varLabel(def, n.prop)}`
+      if (isPlayerZone(def, n.prop)) return `${poss} ${zoneLabel(def, n.prop)}`
+      if (n.prop === 'name' || n.prop === 'seat') return `${poss} ${n.prop}`
+      return null
+    }
+    const inner = describe(n.target, env)
+    return inner ? `the ${n.prop} of ${inner}` : null
+  }
+  if (isCall(n)) {
+    const a0 = n.args[0] as Expr | undefined
+    if ((n.fn === 'top' || n.fn === 'bottom') && n.args.length === 1) { const d = describe(a0 as Expr, env); return d ? `the ${n.fn} piece of ${d}` : null }
+    if (n.fn === 'count' && n.args.length === 1) {
+      if (isRef(a0, 'players')) return 'the number of players'
+      const d = describe(a0 as Expr, env); return d ? `the number of pieces in ${d}` : null
+    }
+    if ((n.fn === 'next' || n.fn === 'prev') && n.args.length === 1 && playerish(a0, env)) {
+      const who = isRef(a0, 'me') || isRef(a0, 'current') ? '' : ` after ${describe(a0 as Expr, env)}`
+      return `the ${n.fn === 'next' ? 'next' : 'previous'} player${who}`
+    }
+    if (n.fn === 'random' && n.args.length === 2) { const a = describe(n.args[0] as Expr, env); const b = describe(n.args[1] as Expr, env); return a && b ? `a random number from ${a} to ${b}` : null }
+    if ((n.fn === 'min' || n.fn === 'max') && n.args.length === 2) { const a = describe(n.args[0] as Expr, env); const b = describe(n.args[1] as Expr, env); return a && b ? `the ${n.fn === 'min' ? 'smaller' : 'larger'} of ${a} and ${b}` : null }
+    if (n.fn === 'opponents' && n.args.length === 1 && playerish(a0, env)) return isRef(a0, 'me') ? 'the other players' : null
+    return null
+  }
+  if (isBin(n) && ['+', '-', '*'].includes(n.operator)) {
+    const a = describe(n.left, env); const b = describe(n.right, env)
+    if (!a || !b || isBin(n.left) || isBin(n.right)) return null
+    return `${a} ${n.operator === '+' ? 'plus' : n.operator === '-' ? 'minus' : 'times'} ${b}`
+  }
+  return null
+}
+
+// ── What can be chosen for a slot ────────────────────────────────────────────
+
+export type Expect = 'place' | 'piece' | 'player' | 'players' | 'number' | 'any' | 'target'
+export interface Choice { node: Expr; label: string }
+
+const playerSelves = (env: Env): Expr[] => [ref('me'), ref('current'), call('next', ref('me')), call('prev', ref('me')), ...env.playerVars.map(ref)]
+
+/** Every place a rule can name: shared places, and each player's own places seen through a player. */
+function placeChoices(env: Env): Choice[] {
+  const out: Choice[] = []
+  const owners = [ref('me'), ref('current'), call('next', ref('me')), ...env.playerVars.map(ref)]
+  for (const z of env.def.zones) {
+    if (z.scope === 'shared') out.push({ node: ref(z.id), label: z.label || z.id })
+    else for (const o of owners) { const d = describe(get(o, z.id), env); if (d) out.push({ node: get(o, z.id), label: d }) }
+  }
+  return out
+}
+
+function pieceChoices(env: Env): Choice[] {
+  const out: Choice[] = []
+  for (const p of env.params) if (!p.numeric) out.push({ node: ref(p.name), label: describe(ref(p.name), env) ?? p.name })
+  for (const p of env.pieceVars) out.push({ node: ref(p), label: describe(ref(p), env) ?? p })
+  for (const pl of placeChoices(env)) out.push({ node: call('top', pl.node), label: `the top piece of ${pl.label}` })
+  return out
+}
+
+function playerChoices(env: Env): Choice[] {
+  const out: Choice[] = []
+  for (const n of playerSelves(env)) { const d = describe(n, env); if (d) out.push({ node: n, label: d }) }
+  for (const e of env.events) if (e === 'player' || e === 'previous') { if (!env.playerVars.includes(e)) out.push({ node: ref(e), label: describe(ref(e), env) ?? e }) }
+  return out
+}
+
+function numberChoices(env: Env): Choice[] {
+  const out: Choice[] = []
+  for (const p of env.params) if (p.numeric) out.push({ node: ref(p.name), label: describe(ref(p.name), env) ?? p.name })
+  for (const n of env.numberVars) out.push({ node: ref(n), label: describe(ref(n), env) ?? n })
+  for (const v of env.def.vars) {
+    if (v.scope === 'global') out.push({ node: ref(v.id), label: v.label || v.id })
+    else for (const o of [ref('me'), ref('current'), ...env.playerVars.map(ref)]) { const d = describe(get(o, v.id), env); if (d) out.push({ node: get(o, v.id), label: d }) }
+  }
+  for (const pl of placeChoices(env)) out.push({ node: call('count', pl.node), label: `the number of pieces in ${pl.label}` })
+  out.push({ node: call('count', ref('players')), label: 'the number of players' })
+  return out
+}
+
+function propChoices(env: Env): Choice[] {
+  const out: Choice[] = []
+  const props = [...knownProps(env.def).keys()]
+  for (const pc of pieceChoices(env)) for (const p of props) { const n = get(pc.node, p); const d = describe(n, env); if (d) out.push({ node: n, label: d }) }
+  return out
+}
+
+export function choicesFor(env: Env, expect: Expect): Choice[] {
+  switch (expect) {
+    case 'place': return placeChoices(env)
+    case 'piece': return pieceChoices(env)
+    case 'player': return playerChoices(env)
+    case 'players': return [{ node: ref('players'), label: 'all players' }, { node: call('opponents', ref('me')), label: 'the other players' }]
+    case 'number': return numberChoices(env)
+    case 'target': {
+      const out: Choice[] = []
+      for (const v of env.def.vars) {
+        if (v.compute !== undefined) continue
+        if (v.scope === 'global') out.push({ node: ref(v.id), label: v.label || v.id })
+        else for (const o of [ref('me'), ref('current'), ...env.playerVars.map(ref)]) { const d = describe(get(o, v.id), env); if (d) out.push({ node: get(o, v.id), label: d }) }
+      }
+      return out
+    }
+    case 'any': {
+      const seen = new Set<string>(); const out: Choice[] = []
+      for (const c of [...propChoices(env), ...numberChoices(env), ...pieceChoices(env), ...playerChoices(env), ...placeChoices(env)]) { const k = keyOf(c.node); if (!seen.has(k)) { seen.add(k); out.push(c) } }
+      return out
+    }
+  }
+}
+
+export const COMPARATORS: { op: string; label: string }[] = [
+  { op: '==', label: 'is' }, { op: '!=', label: 'is not' }, { op: '<', label: 'is less than' },
+  { op: '<=', label: 'is at most' }, { op: '>', label: 'is more than' }, { op: '>=', label: 'is at least' },
+]
+
+export const litOrNumber = (v: string): Expr => (v.trim() !== '' && /^-?\d+$/.test(v.trim()) ? Number(v.trim()) : lit(v))
+export { bin, isNot }

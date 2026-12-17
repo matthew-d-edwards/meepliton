@@ -20,7 +20,9 @@ import { OptionsTab } from '../tabs/OptionsTab'
 import { SharingTab } from '../tabs/SharingTab'
 import { TestTab } from '../tabs/TestTab'
 import { suggestName } from '../tabs/ArtManager'
-import { ExprSlot, ScriptSlot } from '../slots/RuleSlot'
+import { ExprSlot } from '../slots/RuleSlot'
+import { ScriptCard } from './sentence/Cards'
+import { baseEnv } from './sentence/env'
 import { ASSET_LIMITS } from '../api'
 import '../designer.css'
 import './workshop.css'
@@ -570,7 +572,7 @@ export default function WorkshopPage() {
       </Fold>
       <Fold key={`l${openFold}`} title="Look and art" defaultOpen={openFold === 'look'}><LookTab def={definition} update={update} /></Fold>
       <Fold key={`s${openFold}`} title="Setup and scoring" defaultOpen={openFold === 'setup'}>
-        <ScriptSlot path="setup" label="Setup steps" optional value={definition.setup} onChange={v => update(d => ({ ...d, setup: v }))} hint="Runs once when the game starts: shuffle, deal, set starting values." />
+        <ScriptCard path="setup" label="When the game starts" optional env={baseEnv(definition)} ro={readOnly} value={definition.setup} onChange={v => update(d => ({ ...d, setup: v }))} hint="Runs once at the start: shuffle, deal, set starting values." />
         <ExprSlot path="result.score" label="Final score for each player" optional value={definition.result?.score} params={['player']}
           hint="Optional. Used for rankings, for example player.points"
           onChange={v => update(d => { const n = { ...d }; if (v === undefined) delete n.result; else n.result = { ...(d.result ?? {}), score: v }; return n })} />

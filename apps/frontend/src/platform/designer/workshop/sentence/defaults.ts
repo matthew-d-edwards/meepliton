@@ -1,0 +1,92 @@
+// New steps and conditions the "Add a step" and "Add a condition" menus start from. Each is a whole, valid piece the designer then edits.
+import type { Expr, Stmt } from '../../../../engine/types'
+import { assign, bin, call, cmd, get, isCall, isRef, lambda, lit, not, ref } from './ast'
+import { Env, knownProps, withPiece, withPlayer } from './env'
+
+export interface Starter<T> { id: string; label: string; description?: string; disabled?: string; make?: () => T }
+
+const sharedPlaces = (env: Env): string[] => env.def.zones.filter(z => z.scope === 'shared').map(z => z.id)
+const playerPlaces = (env: Env): string[] => env.def.zones.filter(z => z.scope === 'player').map(z => z.id)
+
+/** The place pieces start in, if that place is shared; else the first shared place. */
+function stockPlace(env: Env): string | undefined {
+  const fromSet = env.def.components.find(c => !c.perPlayer && env.def.zones.some(z => z.id === c.zone && z.scope === 'shared'))?.zone
+  return fromSet ?? sharedPlaces(env)[0]
+}
+function somePlace(env: Env): Expr | undefined {
+  const s = stockPlace(env); if (s) return ref(s)
+  const p = playerPlaces(env)[0]; return p ? get(ref('me'), p) : undefined
+}
+function otherPlace(env: Env, not1: Expr | undefined): Expr | undefined {
+  const own = playerPlaces(env)[0]
+  if (own) return get(ref('me'), own)
+  const sh = sharedPlaces(env).find(id => !(not1 && isRef(not1, id)))
+  return sh ? ref(sh) : undefined
+}
+export function freshName(env: Env, base: string): string {
+  const taken = new Set<string>([...env.playerVars, ...env.pieceVars, ...env.numberVars, ...env.params.map(p => p.name), ...env.events, ...env.def.vars.map(v => v.id), ...env.def.zones.map(z => z.id), 'me', 'current', 'players', 'phase', 'order'])
+  if (!taken.has(base)) return base
+  let n = 2; while (taken.has(`${base}${n}`)) n++
+  return `${base}${n}`
+}
+
+const noPlace = 'Needs a place first. Add one from the Add tab.'
+
+export function stepStarters(env: Env): Starter<Stmt>[] {
+  const a = somePlace(env)
+  const b = a ? otherPlace(env, a) : undefined
+  const piece: Expr | undefined = env.params.find(p => !p.numeric) ? ref(env.params.find(p => !p.numeric)?.name ?? '') : env.pieceVars[0] ? ref(env.pieceVars[0]) : a ? call('top', a) : undefined
+  const v = env.def.vars.find(x => x.compute === undefined)
+  const target: Expr | undefined = v ? (v.scope === 'global' ? ref(v.id) : get(ref('me'), v.id)) : undefined
+  const needValue = 'Needs a value first. Add one from the Add tab.'
+  const mk = <T,>(f: () => T): (() => T) => f
+  return [
+    { id: 'moveTop', label: 'Move the top piece of a place to another place', disabled: a && b ? undefined : noPlace, make: mk(() => cmd('moveTop', a as Expr, b as Expr, 1)) },
+    { id: 'move', label: 'Move one piece to a place', disabled: piece && b ? undefined : noPlace, make: mk(() => cmd('move', piece as Expr, (b ?? a) as Expr)) },
+    { id: 'moveAll', label: 'Move everything from a place to another place', disabled: a && b ? undefined : noPlace, make: mk(() => cmd('moveAll', a as Expr, b as Expr)) },
+    { id: 'shuffle', label: 'Shuffle a place', disabled: a ? undefined : noPlace, make: mk(() => cmd('shuffle', a as Expr)) },
+    { id: 'pass', label: 'Pass the turn to the next player', make: mk(() => assign(ref('current'), call('next', ref('me')))) },
+    { id: 'add', label: 'Add to a value', disabled: target ? undefined : needValue, make: mk(() => assign(target as Expr, bin('+', target as Expr, 1))) },
+    { id: 'set', label: 'Set a value', disabled: target ? undefined : needValue, make: mk(() => assign(target as Expr, 0)) },
+    { id: 'roll', label: 'Roll a die', make: mk(() => ({ op: 'var', name: freshName(env, 'roll'), value: call('random', 1, 6) } as Stmt)) },
+    { id: 'foreach', label: 'Do something for each player', make: mk(() => { const nm = freshName(env, 'p'); return { op: 'foreach', var: nm, in: ref('players'), do: [cmd('log', lit('A player takes part.'))] } as Stmt }) },
+    { id: 'if', label: 'Do something only if…', make: mk(() => ({ op: 'if', cond: defaultCondition(env), then: [cmd('log', lit('That happened.'))] } as Stmt)) },
+    { id: 'end', label: 'End the game', description: 'You win. Change who wins afterwards.', make: mk(() => cmd('endGame', { op: 'list', items: [ref('me')] })) },
+    { id: 'goto', label: 'Go to another stage', disabled: env.def.phases.length > 0 ? undefined : 'Needs a stage first.', make: mk(() => cmd('goto', lit(env.def.phases[0]?.id ?? ''))) },
+    { id: 'log', label: 'Write a message in the game log', make: mk(() => cmd('log', lit('Something happened.'))) },
+    ...env.procedures.map(p => ({ id: `proc-${p.id}`, label: `Run the routine ${p.id}`, make: mk(() => cmd(p.id, ...p.params.map(() => 0 as Expr))) })),
+  ]
+}
+
+export function defaultCondition(env: Env): Expr {
+  const a = somePlace(env)
+  if (a) return not(call('isEmpty', a))
+  const v = env.def.vars.find(x => x.compute === undefined)
+  if (v) return bin('>=', v.scope === 'global' ? ref(v.id) : get(ref('me'), v.id), 1)
+  return bin('==', 1, 1)
+}
+
+export function conditionStarters(env: Env): Starter<Expr>[] {
+  const a = somePlace(env)
+  const props = [...knownProps(env.def).keys()]
+  const piece = env.params.find(p => !p.numeric)?.name ?? env.pieceVars[0]
+  const v = env.def.vars.find(x => x.compute === undefined)
+  const pz = playerPlaces(env)[0]
+  return [
+    { id: 'empty', label: 'A place is empty', disabled: a ? undefined : noPlace, make: () => call('isEmpty', a as Expr) },
+    { id: 'notEmpty', label: 'A place is not empty', disabled: a ? undefined : noPlace, make: () => not(call('isEmpty', a as Expr)) },
+    { id: 'compare', label: 'A value is at least a number', disabled: v ? undefined : 'Needs a value first. Add one from the Add tab.', make: () => bin('>=', (v?.scope === 'global' ? ref(v.id) : get(ref('me'), v?.id ?? '')), 1) },
+    {
+      id: 'match', label: 'A piece matches the top piece of a place',
+      description: 'For example, the same suit.',
+      disabled: !piece ? 'Needs a piece the player chose, or one that moved.' : !a ? noPlace : props.length === 0 ? 'Pieces need something to match, such as a suit.' : undefined,
+      make: () => bin('==', get(ref(piece ?? ''), props[0]), get(call('top', a as Expr), props[0])),
+    },
+    {
+      id: 'anyPlayer', label: 'Any player has an empty place of their own', disabled: pz ? undefined : 'Needs a place that belongs to each player.',
+      make: () => { const nm = freshName(env, 'p'); return call('any', ref('players'), lambda(nm, call('isEmpty', get(ref(nm), pz ?? '')))) },
+    },
+  ]
+}
+
+export { isCall, withPiece, withPlayer }

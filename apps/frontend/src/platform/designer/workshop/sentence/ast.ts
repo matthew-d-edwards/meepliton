@@ -1,0 +1,87 @@
+// Small helpers over the rule AST (docs/specs/engine-core-format.md section 1). The server parses and prints; this file only builds and compares nodes.
+import type { Expr, Lambda, Stmt } from '../../../../engine/types'
+import { designerApi } from '../../api'
+
+export type Node = Exclude<Expr, string | number | boolean | null>
+export type Arg = Expr | Lambda
+
+export const ref = (name: string): Expr => ({ op: 'ref', name })
+export const lit = (value: string): Expr => ({ op: 'lit', value })
+export const get = (target: Expr, prop: string): Expr => ({ op: 'get', target, prop })
+export const call = (fn: string, ...args: Arg[]): Expr => ({ op: 'call', fn, args })
+export const bin = (operator: string, left: Expr, right: Expr): Expr => ({ op: 'binary', operator, left, right })
+export const not = (operand: Expr): Expr => ({ op: 'unary', operator: '!', operand })
+export const lambda = (param: string, body: Expr): Lambda => ({ op: 'lambda', param, body })
+export const cmd = (fn: string, ...args: Expr[]): Stmt => ({ op: 'do', fn, args })
+export const assign = (target: Expr, value: Expr): Stmt => ({ op: 'assign', target, value })
+
+const rec = (n: unknown): Record<string, unknown> | null => (n && typeof n === 'object' ? (n as Record<string, unknown>) : null)
+export const isObj = (n: unknown): n is { op: string } => rec(n)?.op !== undefined
+export const isRef = (n: unknown, name?: string): n is { op: 'ref'; name: string } => rec(n)?.op === 'ref' && (name === undefined || rec(n)?.name === name)
+export const isCall = (n: unknown, fn?: string): n is { op: 'call'; fn: string; args: Arg[] } => rec(n)?.op === 'call' && (fn === undefined || rec(n)?.fn === fn)
+export const isGet = (n: unknown): n is { op: 'get'; target: Expr; prop: string } => rec(n)?.op === 'get'
+export const isLit = (n: unknown): n is { op: 'lit'; value: string } => rec(n)?.op === 'lit'
+export const isBin = (n: unknown, op?: string): n is { op: 'binary'; operator: string; left: Expr; right: Expr } => rec(n)?.op === 'binary' && (op === undefined || rec(n)?.operator === op)
+export const isNot = (n: unknown): n is { op: 'unary'; operator: string; operand: Expr } => rec(n)?.op === 'unary' && rec(n)?.operator === '!'
+export const isLambda = (n: unknown): n is Lambda => rec(n)?.op === 'lambda'
+
+/** Same node without ids and notes, for comparing. */
+export function strip<T>(n: T): T {
+  return JSON.parse(JSON.stringify(n, (k, v) => (k === 'id' || k === 'note' ? undefined : v))) as T
+}
+export const keyOf = (n: unknown): string => JSON.stringify(n, (k, v) => (k === 'id' || k === 'note' ? undefined : v))
+
+// ── Server round trips, cached by text ───────────────────────────────────────
+
+const parseCache = new Map<string, Promise<{ node: Expr | Stmt[] | null; error: string | null }>>()
+const formatCache = new Map<string, Promise<string>>()
+
+export function parseText(text: string, kind: 'expr' | 'script'): Promise<{ node: Expr | Stmt[] | null; error: string | null }> {
+  const k = `${kind}:${text}`
+  let p = parseCache.get(k)
+  if (!p) {
+    p = designerApi.parse(text, kind).then(r => {
+      const err = r.diagnostics.find(d => d.severity === 'error')
+      return { node: err || r.node === null ? null : r.node, error: err ? err.message : r.node === null ? 'This could not be read.' : null }
+    }).catch(() => ({ node: null, error: 'The server could not be reached to read this.' }))
+    if (parseCache.size > 400) parseCache.clear()
+    parseCache.set(k, p)
+  }
+  return p
+}
+
+export function primeParse(text: string, kind: 'expr' | 'script', node: Expr | Stmt[]): void {
+  parseCache.set(`${kind}:${text}`, Promise.resolve({ node, error: null }))
+}
+
+export function formatNode(node: Expr | Stmt[], kind: 'expr' | 'script'): Promise<string> {
+  const k = `${kind}:${JSON.stringify(node)}`
+  let p = formatCache.get(k)
+  if (!p) {
+    p = designerApi.format(node, kind).then(r => r.text)
+    p.catch(() => formatCache.delete(k))
+    if (formatCache.size > 400) formatCache.clear()
+    formatCache.set(k, p)
+  }
+  return p
+}
+
+/** Text that holds a comment cannot go through the AST without losing it, so cards leave it alone. */
+export const hasComment = (text: string): boolean => /\/\//.test(text.replace(/"(?:[^"\\]|\\.)*"/g, '""'))
+
+/** Flatten `a && b && c` into a list. */
+export function andList(e: Expr): Expr[] {
+  if (isBin(e, '&&')) return [...andList(e.left), ...andList(e.right)]
+  return [e]
+}
+export function andJoin(list: Expr[]): Expr {
+  if (list.length === 0) return ''
+  return list.slice(1).reduce<Expr>((acc, x) => bin('&&', acc, x), list[0])
+}
+export function orList(e: Expr): Expr[] {
+  if (isBin(e, '||')) return [...orList(e.left), ...orList(e.right)]
+  return [e]
+}
+export function orJoin(list: Expr[]): Expr {
+  return list.slice(1).reduce<Expr>((acc, x) => bin('||', acc, x), list[0])
+}

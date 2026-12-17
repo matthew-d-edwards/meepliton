@@ -1,13 +1,12 @@
 import { ReactNode, useId, useState } from 'react'
 import type { GameDefinition } from '../../../engine/types'
 import { DiagnosticList } from '../ui'
-import { RuleFields } from '../slots/RuleFields'
 import { BoardFields, PieceTypeFields, VarFields, ZoneFields } from '../tabs/PiecesTab'
-import { ActionFields, FunctionFields, ProcedureFields, StageFields, StandingRuleFields } from '../tabs/RulesTab'
+import { FunctionFields, ProcedureFields, StageFields } from '../tabs/RulesTab'
+import { ActionSentenceView, RuleSentenceView } from './RuleCards'
 import { menuTriggerProps, useWorkshop } from './ctx'
 import { KIND_WORD, Thing, indexOfThing, nameOf, splitSpace, thingKey, usesOf } from './model'
 import { KindIcon } from './icons'
-import type { RuleDef } from '../../../engine/types'
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
 
@@ -77,14 +76,8 @@ export function Inspector({ update, gameSections }: { update: Update; gameSectio
       }
       case 'value': body = <VarFields def={def} index={i} update={update} />; break
       case 'stage': body = <StageFields def={def} index={i} update={update} />; break
-      case 'action': body = <ActionFields def={def} index={i} update={update} />; break
-      case 'rule': {
-        const r = (def.rules ?? [])[i]
-        body = r.on === 'always'
-          ? <StandingRuleFields def={def} index={i} update={update} />
-          : <RuleFields path={`rules[${i}]`} rule={r} onChange={(n: RuleDef) => update(d => ({ ...d, rules: (d.rules ?? []).map((x, j) => (j === i ? n : x)) }))} />
-        break
-      }
+      case 'action': body = <ActionSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
+      case 'rule': body = <RuleSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
       case 'routine': body = <ProcedureFields def={def} index={i} update={update} />; break
       case 'calc': body = <FunctionFields def={def} index={i} update={update} />; break
       case 'option': body = gameSections; break

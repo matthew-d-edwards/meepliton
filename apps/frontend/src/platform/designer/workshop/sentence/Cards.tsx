@@ -1,0 +1,130 @@
+// A rule slot shown as a sentence card. The saved value stays what the format says (text, or AST if it already was AST).
+// Anything this card cannot say in words is kept untouched and shown as code, with a way into the block and text editors.
+import { ReactNode, useEffect, useRef, useState } from 'react'
+import type { Expr, Script, Stmt } from '../../../../engine/types'
+import { fieldId, useDesigner, useFieldDiagnostics } from '../../context'
+import { ExprSlot, ScriptSlot } from '../../slots/RuleSlot'
+import { DiagnosticList } from '../../ui'
+import { formatNode, hasComment, parseText, primeParse } from './ast'
+import type { Env } from './env'
+import { CondLines, StepList } from './Steps'
+
+type Source =
+  | { state: 'loading' }
+  | { state: 'ready'; node: Expr | Stmt[] }
+  | { state: 'locked'; reason: string; text: string }
+
+type SlotValue = Expr | Script | undefined
+
+const isEmptyValue = (v: SlotValue, kind: 'expr' | 'script'): boolean => v === undefined || v === '' || (kind === 'script' && Array.isArray(v) && v.length === 0)
+const keyOfValue = (v: SlotValue): string => (typeof v === 'string' ? `t:${v}` : `j:${JSON.stringify(v ?? null)}`)
+
+function useSource(value: SlotValue, kind: 'expr' | 'script', onChange: (v: SlotValue) => void, optional: boolean) {
+  const [src, setSrc] = useState<Source>({ state: 'loading' })
+  const nodeRef = useRef<Expr | Stmt[] | null>(null)
+  const written = useRef<string | null>(null)
+  const seq = useRef(0)
+  const wasAst = useRef(false)
+  const key = keyOfValue(value)
+
+  useEffect(() => {
+    if (written.current === key) { written.current = null; return }
+    written.current = null
+    const my = ++seq.current
+    if (isEmptyValue(value, kind)) { const n: Expr | Stmt[] = kind === 'script' ? [] : ''; nodeRef.current = n; wasAst.current = false; setSrc({ state: 'ready', node: n }); return }
+    if (typeof value === 'string') {
+      wasAst.current = false
+      if (hasComment(value)) { setSrc({ state: 'locked', reason: 'It has a comment in it, which sentences would lose. It is left as it is.', text: value }); return }
+      parseText(value, kind).then(r => {
+        if (my !== seq.current) return
+        if (r.node === null) setSrc({ state: 'locked', reason: r.error ?? 'It could not be read.', text: value })
+        else { nodeRef.current = r.node; setSrc({ state: 'ready', node: r.node }) }
+      })
+      return
+    }
+    if (typeof value === 'object' && value !== null) { wasAst.current = true; nodeRef.current = value as Expr | Stmt[]; setSrc({ state: 'ready', node: value as Expr | Stmt[] }); return }
+    setSrc({ state: 'locked', reason: 'It is not written as a rule.', text: String(value) })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, kind])
+
+  function edit(next: Expr | Stmt[]): void {
+    nodeRef.current = next
+    setSrc({ state: 'ready', node: next })
+    const my = ++seq.current
+    const empty = kind === 'script' ? Array.isArray(next) && next.length === 0 : next === undefined || next === ''
+    if (empty) { const v: SlotValue = optional ? undefined : kind === 'script' ? [] : ''; wasAst.current = false; written.current = keyOfValue(v); onChange(v); return }
+    if (wasAst.current) { written.current = keyOfValue(next as SlotValue); onChange(next as SlotValue); return }
+    void formatNode(next, kind).then(text => {
+      if (my !== seq.current) return
+      primeParse(text, kind, next)
+      written.current = keyOfValue(text)
+      onChange(text)
+    }).catch(() => { /* leave the old value: nothing was lost */ })
+  }
+  return { src, edit }
+}
+
+interface CardProps {
+  path: string
+  label: string
+  hint?: string
+  env: Env
+  optional?: boolean
+  ro: boolean
+  /** Names for the text and block editors. */
+  names?: string[]
+}
+
+function CardShell({ path, label, hint, children, raw, setRaw, canRaw }: { path: string; label: string; hint?: string; children: ReactNode; raw: boolean; setRaw: (b: boolean) => void; canRaw: boolean }) {
+  const diags = useFieldDiagnostics(path)
+  const { setExpanded } = useDesigner()
+  return (
+    <section className={`dz-card${diags.some(d => d.severity === 'error') ? ' dz-card-bad' : ''}`} aria-label={label} id={fieldId(path)} tabIndex={-1}>
+      <h4 className="dz-card-label">{label}</h4>
+      {hint && <p className="dz-hint">{hint}</p>}
+      {children}
+      {canRaw && (
+        <button type="button" className="btn btn-secondary btn-sm dz-tap dz-rawbtn" aria-expanded={raw}
+          onClick={() => { if (raw) setExpanded(null); else setExpanded(path); setRaw(!raw) }}>
+          {raw ? 'Back to sentences' : 'Edit as blocks or text'}
+        </button>
+      )}
+      <DiagnosticList items={diags} />
+    </section>
+  )
+}
+
+function Locked({ src }: { src: Extract<Source, { state: 'locked' }> }) {
+  return (
+    <div className="dz-locked">
+      <pre className="dz-lockedcode"><code>{src.text || '(empty)'}</code></pre>
+      <p className="dz-hint"><span aria-hidden="true">{'\u25B3'} </span>Shown as code. {src.reason}</p>
+    </div>
+  )
+}
+
+export function ScriptCard({ value, onChange, ...p }: CardProps & { value: Script | undefined; onChange: (v: Script | undefined) => void }) {
+  const [raw, setRaw] = useState(false)
+  const { src, edit } = useSource(value, 'script', v => onChange(v as Script | undefined), !!p.optional)
+  return (
+    <CardShell path={p.path} label={p.label} hint={p.hint} raw={raw} setRaw={setRaw} canRaw={!p.ro}>
+      {raw ? <ScriptSlot path={p.path} label={p.label} optional={p.optional} value={value} params={p.names} onChange={onChange} />
+        : src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading the steps{'\u2026'}</p>
+        : src.state === 'locked' ? <Locked src={src} />
+        : <StepList steps={src.node as Stmt[]} env={p.env} ro={p.ro} onChange={edit} />}
+    </CardShell>
+  )
+}
+
+export function CondCard({ value, onChange, ...p }: CardProps & { value: Expr | undefined; onChange: (v: Expr | undefined) => void }) {
+  const [raw, setRaw] = useState(false)
+  const { src, edit } = useSource(value, 'expr', v => onChange(v as Expr | undefined), !!p.optional)
+  return (
+    <CardShell path={p.path} label={p.label} hint={p.hint} raw={raw} setRaw={setRaw} canRaw={!p.ro}>
+      {raw ? <ExprSlot path={p.path} label={p.label} optional={p.optional} value={value} params={p.names} onChange={onChange} />
+        : src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading the condition{'\u2026'}</p>
+        : src.state === 'locked' ? <Locked src={src} />
+        : <CondLines expr={src.node as Expr} env={p.env} ro={p.ro} optional={!!p.optional} onChange={e => edit(e ?? '')} />}
+    </CardShell>
+  )
+}
