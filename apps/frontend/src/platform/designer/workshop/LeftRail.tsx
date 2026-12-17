@@ -205,7 +205,6 @@ function OutlineRow({ row, active, setActive, onNav }: { row: ThingRow; active: 
         <KindIcon kind={t.kind} />
         <span className="dz-row-name">{row.name}</span>
         <span className="dz-row-summary">{row.summary}{replaces ? ' \u00b7 replaces the base game\u2019s' : ''}</span>
-        {selected && <span className="dz-selected-tag">Selected</span>}
         <ProblemBadge count={errors} />
         <ProblemBadge count={warnings} severity="warning" />
       </button>

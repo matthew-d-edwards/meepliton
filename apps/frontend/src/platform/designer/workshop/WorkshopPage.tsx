@@ -881,7 +881,7 @@ export default function WorkshopPage() {
                     </div>
                   )}
                 </div>
-                <button type="button" className="btn btn-primary btn-sm dz-tap" disabled={playing} onClick={requestPlay}>{dirty && !readOnly ? 'Save and play' : 'Play now'}</button>
+                <button type="button" className="btn btn-primary btn-sm dz-tap dz-cta" disabled={playing} onClick={requestPlay}>{dirty && !readOnly ? 'Save and play' : 'Play now'}</button>
                 <button type="button" className="btn btn-secondary btn-sm dz-tap" aria-haspopup="menu"
                   onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openMenu(GAME, { x: r.right - 280, y: r.bottom + 4 }, e.currentTarget) }}>Game <span aria-hidden="true">{'\u22EF'}</span></button>
                 <Link to={`/designer/${id}?view=classic`} className="btn btn-secondary btn-sm dz-tap">Classic view</Link>

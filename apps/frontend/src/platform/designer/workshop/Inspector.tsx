@@ -90,7 +90,7 @@ export function Inspector({ update, gameSections }: { update: Update; gameSectio
       <header className="dz-inspector-head">
         <KindIcon kind={t.kind} />
         <div className="dz-inspector-titles">
-          <p className="dz-kicker">{t.kind === 'game' ? 'The game' : `${KIND_WORD[t.kind][0].toUpperCase()}${KIND_WORD[t.kind].slice(1)}`} <span className="dz-selected-tag">Selected</span></p>
+          <p className="dz-kicker">{t.kind === 'game' ? 'The game' : `${KIND_WORD[t.kind][0].toUpperCase()}${KIND_WORD[t.kind].slice(1)}`}</p>
           <h2 className="dz-inspector-name" tabIndex={-1} id="dz-inspector-name">{name}</h2>
         </div>
         <button type="button" className="dz-icon-btn dz-tap" aria-label={`Actions for ${name}`} aria-haspopup="menu"
