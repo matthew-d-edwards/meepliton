@@ -34,7 +34,7 @@ public sealed class CompiledGame
 
     /// <summary>
     /// True when some <c>when</c> of the game reads <c>playerCount</c>, so the game differs by table size and its normalized form
-    /// is only for the smallest table. A table for a given size is made by <see cref="GameEngine.CreateInitialState"/>.
+    /// is only for the smallest table. A table for a given size is made by <see cref="GameEngine.CreateInitialState(CompiledGame, IReadOnlyList{EnginePlayer}, ulong)"/>.
     /// </summary>
     public bool DependsOnPlayerCount => _source is not null;
 

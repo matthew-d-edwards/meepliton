@@ -102,16 +102,31 @@ public static class GameEngine
         return new DefinitionSetup(extends, options, bag.Items);
     }
 
-    /// <summary>Creates the starting state: places components, runs setup and enters the first phase.</summary>
-    /// <param name="seed">Seeds the game's random generator; the same seed gives the same game.</param>
+    /// <summary>Creates the starting state: places components, runs setup and enters the first phase. A game that uses clocks needs <see cref="CreateInitialState(CompiledGame, IReadOnlyList{EnginePlayer}, ulong, DateTimeOffset)"/>.</summary>
+    /// <param name="seed">Seeds the game's random generator; the same seed gives the same game. <see cref="ReadSeed"/> reads it back.</param>
     /// <exception cref="ArgumentException">The player count or players are not valid for this game.</exception>
     /// <exception cref="InvalidOperationException">A rule failed during setup.</exception>
-    public static JsonDocument CreateInitialState(CompiledGame game, IReadOnlyList<EnginePlayer> players, ulong seed)
+    public static JsonDocument CreateInitialState(CompiledGame game, IReadOnlyList<EnginePlayer> players, ulong seed) =>
+        CreateInitialState(game, players, seed, null);
+
+    /// <summary>
+    /// Creates the starting state like <see cref="CreateInitialState(CompiledGame, IReadOnlyList{EnginePlayer}, ulong)"/>, telling the
+    /// game the current time so that timers started in <c>setup</c> or a phase's <c>onEnter</c>, and the first phase's time limit,
+    /// start from it (format reference, 15.3). The engine never reads the system clock.
+    /// </summary>
+    public static JsonDocument CreateInitialState(CompiledGame game, IReadOnlyList<EnginePlayer> players, ulong seed, DateTimeOffset now) =>
+        CreateInitialState(game, players, seed, (DateTimeOffset?)now);
+
+    private static JsonDocument CreateInitialState(CompiledGame game, IReadOnlyList<EnginePlayer> players, ulong seed, DateTimeOffset? now)
     {
         game = game.ForPlayerCount(players.Count);
-        var state = GameRunner.Create(game, players, seed, EngineLimits.Default);
+        var state = GameRunner.Create(game, players, seed, EngineLimits.Default, now);
         return JsonDocument.Parse(StateJson.Write(game, state));
     }
+
+    /// <summary>The seed a stored state was created with (the same seed and players give the same starting state).</summary>
+    /// <exception cref="ArgumentException">The state holds no seed.</exception>
+    public static ulong ReadSeed(JsonElement state) => StateJson.ReadSeed(state);
 
     /// <summary>Compiles the definition pinned inside a stored state. Results are cached by content hash.</summary>
     /// <exception cref="ArgumentException">The state holds no valid definition.</exception>
@@ -146,9 +161,25 @@ public static class GameEngine
 
     /// <summary>
     /// Applies an action <c>{ "type": "...", "params": { ... } }</c> for a player. Never throws for bad
-    /// actions or rule errors; it returns a rejection and the caller's state is unchanged.
+    /// actions or rule errors; it returns a rejection and the caller's state is unchanged. A game that uses clocks needs
+    /// the overload that takes the current time.
     /// </summary>
-    public static ApplyResult Apply(CompiledGame game, JsonElement state, string playerId, JsonElement action, EngineLimits? limits = null)
+    public static ApplyResult Apply(CompiledGame game, JsonElement state, string playerId, JsonElement action, EngineLimits? limits = null) =>
+        ApplyCore(game, state, playerId, action, null, limits, trace: false);
+
+    /// <summary>
+    /// Applies an action at a given time (format reference, 15.3). Time is an input: the same state, action and time always give
+    /// the same result, and the engine never reads the system clock. The built-in action <c>{ "type": "$tick" }</c> fires every timer
+    /// and phase limit that has run out by <paramref name="now"/> and is rejected when none has; any seated player may send it.
+    /// </summary>
+    /// <param name="now">The current time, from a clock the caller trusts (a client must never choose it).</param>
+    /// <param name="trace">True to fill <see cref="ApplyResult.Trace"/> with what the evaluation cycle did, also for a rejected action.</param>
+    public static ApplyResult Apply(
+        CompiledGame game, JsonElement state, string playerId, JsonElement action, DateTimeOffset now, EngineLimits? limits = null, bool trace = false) =>
+        ApplyCore(game, state, playerId, action, now, limits, trace);
+
+    private static ApplyResult ApplyCore(
+        CompiledGame game, JsonElement state, string playerId, JsonElement action, DateTimeOffset? now, EngineLimits? limits, bool trace)
     {
         limits ??= EngineLimits.Default;
         try
@@ -157,21 +188,31 @@ public static class GameEngine
             if (request is null) return Rejected("The action must be an object like { \"type\": \"...\", \"params\": { ... } }.");
 
             var current = StateJson.Read(game.Model, state);
-            var outcome = GameRunner.Apply(game, current, playerId, request, limits);
-            if (outcome.State is null) return Rejected(outcome.Rejection ?? "The action was rejected.");
+            var outcome = GameRunner.Apply(game, current, playerId, request, limits, now, trace);
+            if (outcome.State is null) return Rejected(outcome.Rejection ?? "The action was rejected.", outcome.Trace);
 
             var bytes = StateJson.Write(game, outcome.State);
             if (bytes.Length > limits.MaxStateBytes)
-                return Rejected($"Rule limit exceeded: the game state would be larger than {limits.MaxStateBytes / 1024} KB.");
-            return new ApplyResult(JsonDocument.Parse(bytes), null, outcome.State.IsOver, outcome.State.Winners ?? []);
+                return Rejected($"Rule limit exceeded: the game state would be larger than {limits.MaxStateBytes / 1024} KB.", outcome.Trace);
+            return new ApplyResult(JsonDocument.Parse(bytes), null, outcome.State.IsOver, outcome.State.Winners ?? [], outcome.Trace);
         }
         catch (ArgumentException e)
         {
             return Rejected(e.Message);
         }
 
-        static ApplyResult Rejected(string message) => new(null, message, false, []);
+        static ApplyResult Rejected(string message, IReadOnlyList<TraceEntry>? entries = null) => new(null, message, false, [], entries);
     }
+
+    /// <summary>
+    /// Says, for each action the current phase lists (or just <paramref name="actionId"/>, even when the phase does not list it),
+    /// whether <paramref name="playerId"/> can do it right now and, when not, the first thing that stops them: the game is over,
+    /// they are not active, a parameter has nothing to choose from, a <c>require</c> fails (with its message and path) or a
+    /// <c>check</c> rule denies it (with its id). An action with parameters is "available" when some combination of choices passes
+    /// (a bounded search), otherwise the reason given is the one met first. Never throws.
+    /// </summary>
+    public static IReadOnlyList<ActionExplanation> Explain(CompiledGame game, JsonElement state, string playerId, string? actionId = null) =>
+        ActionExplainer.Explain(game, StateJson.Read(game.Model, state), playerId, actionId, EngineLimits.Default);
 
     private static ActionRequest? ReadAction(JsonElement action)
     {

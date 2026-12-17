@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using Meepliton.Api.Endpoints;
@@ -162,6 +163,7 @@ else
     builder.Services.AddTransient<IEmailSender<ApplicationUser>, LoggingEmailSender>();
 
 // Platform services
+builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddScoped<MigrationRunner>();
 builder.Services.AddScoped<GameDispatcher>();
 builder.Services.AddScoped<RoomService>();

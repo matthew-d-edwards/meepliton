@@ -12,7 +12,8 @@ internal sealed record AbilityDef(string Name, CompiledScript? Script, CompiledE
 }
 
 /// <summary>A modifier: a lambda <c>v =&gt; ...</c> that a live piece applies to a value when a rule asks <c>modified("name", v)</c>.</summary>
-internal sealed record ModifierDef(string Name, CompiledExpr Lambda);
+/// <param name="OwnerOnly">True when the modifier only applies where <c>holderPlayer(self)</c> is the <c>subject</c>.</param>
+internal sealed record ModifierDef(string Name, CompiledExpr Lambda, bool OwnerOnly = false);
 
 /// <summary>One kind of piece inside a piece type (<c>items</c> in a component set): its own properties, count and behaviour.</summary>
 /// <param name="Count">How many copies; null means the set's own count.</param>

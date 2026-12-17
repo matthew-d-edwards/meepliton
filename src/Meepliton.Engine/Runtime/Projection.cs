@@ -101,6 +101,7 @@ internal static class Projection
             StateJson.WriteScores(w, state);
             w.WriteEndObject();
         }
+        ClockView.Write(w, state);
         w.WriteEndObject();
         w.Flush();
         return buffer.WrittenSpan.ToArray();

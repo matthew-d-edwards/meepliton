@@ -97,7 +97,16 @@ internal static partial class Normalizer
             foreach (var m in modifiers)
             {
                 w.WritePropertyName(m.Name);
+                if (!m.OwnerOnly)
+                {
+                    AstWriter.WriteExpr(w, m.Lambda.Node);
+                    continue;
+                }
+                w.WriteStartObject();
+                w.WritePropertyName("apply");
                 AstWriter.WriteExpr(w, m.Lambda.Node);
+                w.WriteBoolean("owner", true);
+                w.WriteEndObject();
             }
             w.WriteEndObject();
         }

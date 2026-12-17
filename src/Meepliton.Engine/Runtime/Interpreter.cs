@@ -222,6 +222,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
     public object? GetProperty(object? target, string prop)
     {
         if (target is OptionBag options) return options.Get(prop);
+        if (target is MapValue map) return map.Get(prop);
         if (target is string id)
         {
             if (State.Components.TryGetValue(id, out var component))

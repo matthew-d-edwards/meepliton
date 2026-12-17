@@ -16,14 +16,18 @@ namespace Meepliton.Engine;
 /// 5. Advance apply a pending goto / enter / leave (onExit, then onEnter or onResume) and go back to 3.
 /// 6. Finish  when nothing is pending, save. If endGame was called the game is over.
 /// </code>
+/// The built-in <c>$tick</c> action is not a player's choice but the clock: it fires what has run out (15.3, see
+/// <c>EvaluationCycle.Clock.cs</c>) and then continues with steps 3 to 6. When a <see cref="TraceSink"/> is given, each step
+/// says in it what it did (see <c>EvaluationCycle.Trace.cs</c>).
 /// </summary>
-internal sealed class EvaluationCycle(GameModel model, GameState state, Budget budget)
+internal sealed partial class EvaluationCycle(GameModel model, GameState state, Budget budget, TraceSink? trace = null)
 {
     // ---- entry points ----
 
     /// <summary>Starts a game: setup, then the first phase's onEnter, then steps 3-6 like any action.</summary>
     public void StartGame()
     {
+        _running = "setup";
         if (model.Setup is { } setup) Execute(setup, new Scope(null), me: null);
         if (state.PendingChange is null && !state.IsOver) state.PendingChange = new PhaseChange(PhaseChangeKind.Goto, model.Phases[0].Id);
         Run();
@@ -32,7 +36,13 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
     /// <summary>Processes one player action. Returns why it was rejected, or null when it was accepted.</summary>
     public string? Process(string playerId, ActionRequest request)
     {
-        if (Check(playerId, request, out var action, out var scope) is { } rejection) return rejection;   // 1
+        if (request.Type == TickAction) return Tick(playerId);
+        if (Check(playerId, request, out var action, out var scope) is { } rejection)                      // 1
+        {
+            TraceRefusal(rejection);
+            return rejection;
+        }
+        trace?.Add("check", "accepted", $"{NameOf(playerId)}'s '{action!.Label}' was accepted: every requirement and check rule allows it.", path: ActionPath(action));
         Do(playerId, action!, scope!);                                                                     // 2
         Run();                                                                                             // 3-6
         state.Turn++;
@@ -65,7 +75,8 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
             if (!ActionInputs.TryBind(domain, value, state, StaleReason(action), out var bound, out var problem)) return problem;
             scope.Declare(p.Name, bound);
         }
-        return new ActionGate(model, state, check).Refuse(action, scope)?.Message;
+        _refusal = new ActionGate(model, state, check).Refuse(action, scope);
+        return _refusal?.Message;
     }
 
     /// <summary>
@@ -90,11 +101,14 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
         state.Submissions[playerId] = new Submission(action.Id,
             action.Params.ToDictionary(p => p.Name, p => Values.Wire(scope.TryGet(p.Name, out var v) ? v : null)));
         var active = ActivePlayers();
+        trace?.Add("do", "submission", $"{NameOf(playerId)} locked in '{action.Label}'; {active.Count(id => !state.Submissions.ContainsKey(id))} still to choose.", path: ActionPath(action));
         if (active.All(state.Submissions.ContainsKey)) ResolveSubmissions(phase);
     }
 
     private void RunEffect(ActionDef action, Scope scope, string playerId)
     {
+        _running = $"action '{action.Id}'";
+        trace?.Add("do", "effect", $"{NameOf(playerId)}'s '{action.Label}' ran its effect.", path: ActionPath(action) + ".effect");
         Evaluator(playerId, allowRandom: true).Execute(action.Effect.Statements, new Scope(scope));
         state.Events.Enqueue(new Acted(playerId, action.Id));
     }
@@ -111,6 +125,7 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
             : [.. state.Order];
         order.AddRange(state.Players.Select(p => p.Id).Where(id => state.Submissions.ContainsKey(id) && !order.Contains(id)));
 
+        trace?.Add("do", "resolve", $"Resolving {state.Submissions.Count} locked-in choice(s) in order.", path: PhasePath(phase));
         foreach (var playerId in order)
         {
             if (!state.Submissions.TryGetValue(playerId, out var submission)) continue;
@@ -122,13 +137,19 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
             if (reason is not null)
             {
                 state.AddLog($"{state.PlayerById[playerId].Name}'s '{action.Label}' was skipped: {reason}");
+                trace?.Add("do", "skipped", $"{NameOf(playerId)}'s '{action.Label}' was skipped: {reason}", path: ActionPath(action));
                 continue;
             }
             RunEffect(action, scope!, playerId);
         }
 
         state.Submissions.Clear();
-        if (phase.AfterAll is { } afterAll) Execute(afterAll, new Scope(null), me: null);
+        if (phase.AfterAll is { } afterAll)
+        {
+            _running = $"phase script '{phase.Id}'";
+            trace?.Add("do", "afterAll", $"The 'afterAll' script of phase '{phase.Label}' ran.", path: PhasePath(phase) + ".afterAll");
+            Execute(afterAll, new Scope(null), me: null);
+        }
     }
 
     // ---- 3-6. Run until nothing is left to do ----
@@ -160,6 +181,8 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
                 if (!StillApplies(self) || !Watches(rule, ev)) continue;
                 var local = WithSelf(scope, self);
                 if (!Holds(rule, local, me)) continue;
+                _running = $"rule '{rule.Id}'";
+                trace?.Add("react", "rule", $"Rule '{rule.Id}' ran because {EventText(ev)}.", rule.Id, rule.Path);
                 budget.CountTriggeredFiring();
                 Execute(rule.Do!, new Scope(local), me);
                 if (state.IsOver) return;
@@ -175,6 +198,8 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
             budget.Tick();
             var scope = WithSelf(new Scope(null), self);
             if (!Holds(rule, scope, me: null)) continue;
+            _running = $"rule '{rule.Id}'";
+            trace?.Add("settle", "rule", $"Standing rule '{rule.Id}' ran: its condition is true.", rule.Id, rule.Path);
             budget.CountStandingFiring();
             Execute(rule.Do!, new Scope(scope), me: null);
             return true;
@@ -190,6 +215,8 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
         budget.CountPhaseChange();
 
         var leaving = state.Phase.Length == 0 ? null : model.PhaseById[state.Phase];
+        state.PhaseDue = null; // the new phase's clock starts in step 6
+        TraceAdvance(change, leaving);
         switch (change.Kind)
         {
             case PhaseChangeKind.Goto:
@@ -225,9 +252,14 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
         if (state.IsOver)
         {
             state.PendingChange = null;
+            state.EndedBy ??= _running;
             RecordScores();
+            state.PhaseDue = null;
+            state.Timers.Clear();
+            TraceGameOver();
             return;
         }
+        StartPhaseClock();
         if (model.PhaseById[state.Phase].Actions.Count == 0)
             throw new RuleException($"The game is stuck: phase '{state.Phase}' has no actions and did not move on.");
     }
@@ -283,7 +315,9 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
 
     private void RunPhaseScript(CompiledScript? script)
     {
-        if (script is not null) Execute(script, new Scope(null), me: null);
+        if (script is null) return;
+        _running = $"phase script '{state.Phase}'";
+        Execute(script, new Scope(null), me: null);
     }
 
     /// <summary>A rule written on a piece binds <c>self</c> to it (format reference, 15.2).</summary>
@@ -328,6 +362,9 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
             case TurnChanged t:
                 scope.Declare("previous", t.Previous);
                 return ("turn", scope, null);
+            case TimerFired f:
+                scope.Declare("timer", f.Name);
+                return ("timer", scope, null);
             default:
                 throw new InvalidOperationException("Unknown event.");
         }
@@ -337,6 +374,7 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
     {
         Changed c => rule.Var == c.Var,
         Acted a => rule.Action is null || rule.Action == a.Action,
+        TimerFired f => rule.Timer == f.Name,
         _ => true,
     };
 }

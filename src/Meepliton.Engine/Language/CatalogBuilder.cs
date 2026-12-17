@@ -23,6 +23,8 @@ internal static class CatalogBuilder
         ("changed", "After the variable named in 'var' changes value (player is bound for player variables)."),
         ("acted", "After an action's effect; set 'action' to react to one action only. me is the acting player."),
         ("turn", "After the current player changes."),
+        ("timer", "When the timer named in 'timer' runs out (see startTimer). The name is bound as timer."),
+        (RuleDef.Check, "Not a reaction: it refuses an action. The action is refused with the 'deny' message when 'if' is true; action is bound, and set 'action' to guard one action only."),
         (RuleDef.Always, "Whenever its 'if' is true once everything else has finished (win, lose, clean-up). It must make its own condition false."),
     ];
 

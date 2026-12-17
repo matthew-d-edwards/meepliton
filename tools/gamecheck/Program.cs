@@ -1,7 +1,9 @@
 // Checks a game definition file: validates it, then plays random games and reports problems.
 // Usage: dotnet run --project tools/gamecheck -- <definition.json> [games=100] [seed=1] [--log]
 //          [--expansion <expansion.json>]... [--option name=value]...
-// --log prints the log of the last game of each player count even when everything passed.
+// --log prints the whole log of the first game of each player count even when everything passed (otherwise only the last
+// 25 lines of the log as the first game ended, and only when something failed). The report also counts what ended the games:
+// the rule, action or phase that called endGame.
 // --expansion merges an expansion onto the game (repeat it for several, in order); --option sets an option's value
 // (true, false, a whole number, or text).
 using System.Text.Json;
@@ -63,13 +65,16 @@ for (var players = game.MinPlayers; players <= game.MaxPlayers; players++)
     }
     Console.WriteLine($"{players} players: {r.Completed}/{r.Games} finished, {r.DeadEnds} dead ends, {r.LimitHits} limit hits, " +
                       $"{r.RuleErrors.Count} rule errors, {r.AverageActions:F1} actions on average, wins by seat [{string.Join(", ", r.WinsBySeat)}], {r.Draws} draws");
+    if (r.EndReasons is { Count: > 0 })
+        Console.WriteLine($"  games ended by: {string.Join(", ", r.EndReasons.Select(kv => $"{kv.Key} x{kv.Value}"))}");
     foreach (var e in r.RuleErrors.Distinct().Take(5)) Console.WriteLine($"  rule error: {e}");
     var bad = r.Completed != r.Games || r.DeadEnds > 0 || r.LimitHits > 0 || r.RuleErrors.Count > 0;
     failed |= bad;
     if (bad || showLog)
     {
-        Console.WriteLine("  sample log of the last game:");
-        foreach (var line in r.SampleLog.TakeLast(25)) Console.WriteLine($"    {line}");
+        var lines = showLog ? r.FirstGameLog ?? r.SampleLog : r.SampleLog.TakeLast(25).ToList();
+        Console.WriteLine(showLog ? "  whole log of the first game:" : "  end of the log of the first game:");
+        foreach (var line in lines) Console.WriteLine($"    {line}");
     }
 }
 return failed ? 1 : 0;

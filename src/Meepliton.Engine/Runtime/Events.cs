@@ -24,3 +24,11 @@ internal enum PhaseChangeKind { Goto, Enter, Leave }
 /// <summary>An action a player has locked in during a simultaneous phase.</summary>
 /// <param name="Params">Parameter values as submitted (scalars; zones and links as keys).</param>
 internal sealed record Submission(string Type, IReadOnlyDictionary<string, object?> Params);
+
+/// <summary>A running timer.</summary>
+/// <param name="Due">When it runs out (milliseconds since 1970).</param>
+/// <param name="Label">What the table shows next to the countdown.</param>
+internal sealed record TimerState(long Due, string Label);
+
+/// <summary>A named timer ran out. Rules with <c>on: "timer"</c> react to it.</summary>
+internal sealed record TimerFired(string Name) : GameEvent;

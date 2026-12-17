@@ -103,6 +103,9 @@ public sealed record EngineLimits
     /// <summary>Legal actions enumerated per player.</summary>
     public int MaxLegalActions { get; init; } = 500;
 
+    /// <summary>Timers and phase limits fired by one clock check (<c>$tick</c>).</summary>
+    public int MaxTimerFirings { get; init; } = 50;
+
     /// <summary>Spaces on one board.</summary>
     public int MaxSpacesPerBoard { get; init; } = 400;
 
@@ -115,7 +118,9 @@ public sealed record EngineLimits
 /// <summary>The outcome of applying one action.</summary>
 /// <param name="NewState">The new state; null when the action was rejected.</param>
 /// <param name="Rejection">Why the action was rejected; null on success.</param>
-public sealed record ApplyResult(JsonDocument? NewState, string? Rejection, bool GameOver, IReadOnlyList<string> Winners)
+/// <param name="Trace">What the evaluation cycle did, in order, when a trace was asked for (also for a rejected action, up to the refusal); null otherwise.</param>
+public sealed record ApplyResult(
+    JsonDocument? NewState, string? Rejection, bool GameOver, IReadOnlyList<string> Winners, IReadOnlyList<TraceEntry>? Trace = null)
 {
     public bool Accepted => NewState is not null;
 }
@@ -145,6 +150,9 @@ public sealed record LegalInput(
 public sealed record LegalCandidate(JsonElement Value, string Label);
 
 /// <summary>Statistics from <see cref="GameEngine.Simulate(CompiledGame, int, int, ulong, CancellationToken)"/>.</summary>
+/// <param name="SampleLog">The game log as it stood when the first game ended (the engine keeps the last 50 lines).</param>
+/// <param name="FirstGameLog">Every line the first game logged, from setup to the end (at most 5,000).</param>
+/// <param name="EndReasons">How many finished games each thing ended, for example <c>rule 'win'</c> or <c>action 'call'</c>.</param>
 public sealed record SimulationReport(
     int Games,
     int Completed,
@@ -154,4 +162,6 @@ public sealed record SimulationReport(
     double AverageActions,
     int[] WinsBySeat,
     int Draws,
-    IReadOnlyList<string> SampleLog);
+    IReadOnlyList<string> SampleLog,
+    IReadOnlyList<string>? FirstGameLog = null,
+    IReadOnlyDictionary<string, int>? EndReasons = null);

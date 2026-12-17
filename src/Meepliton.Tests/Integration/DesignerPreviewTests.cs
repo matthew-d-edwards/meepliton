@@ -47,7 +47,7 @@ public class DesignerPreviewTests(AuthApiFactory factory) : IClassFixture<AuthAp
     }
 
     [Fact]
-    public async Task StartingView_ForEverySeat_WithEmptyTraceAndExplain()
+    public async Task StartingView_ForEverySeat_WithEmptyTraceAndExplanationsPerSeat()
     {
         var c = await UserAsync("pv");
         var res = await Post(c, new { content = CrazyEights(), players = 3, seed = 7 });
@@ -59,7 +59,12 @@ public class DesignerPreviewTests(AuthApiFactory factory) : IClassFixture<AuthAp
         body.GetProperty("over").GetBoolean().Should().BeFalse();
         body.GetProperty("views").EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("0", "1", "2");
         body.GetProperty("trace").GetArrayLength().Should().Be(0);
-        body.GetProperty("explain").GetArrayLength().Should().Be(0);
+        var explain = body.GetProperty("explain").EnumerateArray().ToList();
+        explain.Select(e => e.GetProperty("seat").GetInt32()).Distinct().Should().BeEquivalentTo([0, 1, 2]);
+        explain.Should().OnlyContain(e => e.GetProperty("text").GetString()!.Length > 0);
+        explain.Count(e => e.GetProperty("available").GetBoolean()).Should().BeGreaterThan(0);
+        explain.Select(e => e.GetProperty("kind").GetString()).Should().Contain(["notActive", "require"]);
+        explain.Where(e => e.GetProperty("kind").GetString() == "require").Should().OnlyContain(e => e.GetProperty("path").GetString()!.StartsWith("actions["));
         body.GetProperty("diagnostics").ValueKind.Should().Be(JsonValueKind.Array);
         body.GetProperty("log").ValueKind.Should().Be(JsonValueKind.Array);
         // someone has something to do from the start
@@ -191,5 +196,87 @@ public class DesignerPreviewTests(AuthApiFactory factory) : IClassFixture<AuthAp
 
         var huge = new StringContent("{\"content\":{\"x\":\"" + new string('a', 300 * 1024) + "\"}}", Encoding.UTF8, "application/json");
         (await c.PostAsync("/api/designer/preview", huge)).StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
+    }
+
+    [Fact]
+    public async Task Trace_ListsWhatEachActionDid_WithRulePaths()
+    {
+        var c = await UserAsync("trace");
+        var content = CrazyEights();
+        var start = await Json(await Post(c, new { content, players = 2, seed = 11 }));
+        var seat = Enumerable.Range(0, 2).First(s => View(start, s).GetProperty("legalActions").GetArrayLength() > 0);
+        var action = ActionFrom(View(start, seat));
+
+        var body = await Json(await Post(c, new { content, players = 2, seed = 11, actions = new[] { new { seat, action } } }));
+        var trace = body.GetProperty("trace").EnumerateArray().ToList();
+        trace.Should().NotBeEmpty();
+        trace.Should().OnlyContain(t => t.GetProperty("index").GetInt32() == 0 && t.GetProperty("seat").GetInt32() == seat);
+        trace[0].GetProperty("step").GetString().Should().Be("check");
+        trace[0].GetProperty("kind").GetString().Should().Be("accepted");
+        trace[0].GetProperty("path").GetString().Should().StartWith("actions[");
+        trace.Should().OnlyContain(t => t.GetProperty("text").GetString()!.Length > 0);
+    }
+
+    [Fact]
+    public async Task RefusedAction_StillGetsATraceEntry_AndExplainNamesTheSeatsThatCannotAct()
+    {
+        var c = await UserAsync("refused");
+        var content = CrazyEights();
+        var start = await Json(await Post(c, new { content, players = 2, seed = 11 }));
+        var seat = Enumerable.Range(0, 2).First(s => View(start, s).GetProperty("legalActions").GetArrayLength() > 0);
+        var other = 1 - seat;
+        var action = ActionFrom(View(start, seat));
+
+        var body = await Json(await Post(c, new { content, players = 2, seed = 11, actions = new[] { new { seat = other, action } } }));
+        body.GetProperty("applied").GetInt32().Should().Be(0);
+        var trace = body.GetProperty("trace").EnumerateArray().ToList();
+        trace.Should().ContainSingle();
+        trace[0].GetProperty("kind").GetString().Should().Be("refused");
+    }
+
+    private static readonly object Fuse = new
+    {
+        schemaVersion = 1,
+        meta = new { name = "Fuse", minPlayers = 1, maxPlayers = 2 },
+        zones = new object[] { new { id = "box", scope = "shared", visibility = "public" } },
+        vars = new object[] { new { id = "bangs", initial = 0, show = true, label = "Bangs" } },
+        setup = "startTimer(\"fuse\", 30, \"Fuse\");",
+        phases = new object[] { new { id = "play", actions = new[] { "wait" } } },
+        actions = new object[] { new { id = "wait", label = "Wait", effect = "log(\"waiting\");" } },
+        rules = new object[]
+        {
+            new { id = "bang", on = "timer", timer = "fuse", @do = "bangs += 1; startTimer(\"fuse\", 30, \"Fuse\");" },
+        },
+    };
+
+    [Fact]
+    public async Task VirtualTime_LetsAPreviewFireATimerWithoutWaiting()
+    {
+        var c = await UserAsync("clock");
+        var tick = new { type = "$tick" };
+        var wait = new { type = "wait" };
+
+        var start = await Json(await Post(c, new { content = Fuse, players = 1, seed = 5 }));
+        View(start, 0).GetProperty("timers").GetArrayLength().Should().Be(1);
+
+        var early = await Json(await Post(c, new
+        {
+            content = Fuse, players = 1, seed = 5, actions = new[] { new { seat = 0, action = tick, afterSeconds = 29.0 } },
+        }));
+        early.GetProperty("rejection").GetProperty("reason").GetString().Should().Be("Nothing is due yet.");
+
+        var late = await Json(await Post(c, new
+        {
+            content = Fuse, players = 1, seed = 5,
+            actions = new object[] { new { seat = 0, action = wait, afterSeconds = 5.0 }, new { seat = 0, action = tick, afterSeconds = 26.0 } },
+        }));
+        late.GetProperty("applied").GetInt32().Should().Be(2);
+        late.GetProperty("rejection").ValueKind.Should().Be(JsonValueKind.Null);
+        View(late, 0).GetProperty("globals")[0].GetProperty("value").GetInt32().Should().Be(1);
+        late.GetProperty("trace").EnumerateArray().Select(t => t.GetProperty("kind").GetString()).Should().Contain(["tick", "timer", "rule"]);
+        late.GetProperty("now").GetString().Should().NotBeNullOrEmpty();
+
+        var bad = await Post(c, new { content = Fuse, players = 1, actions = new[] { new { seat = 0, action = tick, afterSeconds = -1.0 } } });
+        bad.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 }

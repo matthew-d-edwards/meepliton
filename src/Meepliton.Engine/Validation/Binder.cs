@@ -30,6 +30,7 @@ internal sealed partial class Binder
         CheckStructure();
         CheckRules();
         CheckPieces();
+        CheckTimerRules();
         CheckCycles();
         CheckCountsPerPlayerCount();
     }
@@ -177,6 +178,9 @@ internal sealed partial class Binder
         /// <summary>True where only the names declared in the context may be used (no variables, zones, boards or functions).</summary>
         public bool Isolated { get; init; }
         public string? Function { get; init; }
+
+        /// <summary>The action parameters this rule can see (those of its own action), so only a clash with those is a hidden name.</summary>
+        public HashSet<string>? ActionParams { get; init; }
         public List<Dictionary<string, LocalKind>> Scopes { get; } = [new()];
 
         public void Push() => Scopes.Add(new Dictionary<string, LocalKind>());
@@ -201,6 +205,7 @@ internal sealed partial class Binder
                 if (script is not null) CheckScript(script, new RuleContext { Slot = script.Slot, AllowRandom = true });
             CheckExpr(phase.Active.Node, new RuleContext { Slot = phase.Active.Slot, AllowRandom = false });
             if (phase.ResolveOrder is { } order) CheckExpr(order.Node, new RuleContext { Slot = order.Slot, AllowRandom = false });
+            CheckPhaseClock(phase);
         }
 
         foreach (var p in _model.Procedures)
@@ -246,7 +251,7 @@ internal sealed partial class Binder
             {
                 foreach (var e in p.Expressions)
                 {
-                    var ctx = new RuleContext { Slot = e.Slot, AllowRandom = false };
+                    var ctx = new RuleContext { Slot = e.Slot, AllowRandom = false, ActionParams = [.. seen] };
                     foreach (var s in seen) ctx.Scopes[0][s] = LocalKind.Parameter;
                     CheckExpr(e.Node, ctx);
                 }
@@ -254,11 +259,11 @@ internal sealed partial class Binder
             }
             foreach (var r in action.Require)
             {
-                var ctx = new RuleContext { Slot = r.When.Slot, AllowRandom = false };
+                var ctx = new RuleContext { Slot = r.When.Slot, AllowRandom = false, ActionParams = [.. seen] };
                 foreach (var s in seen) ctx.Scopes[0][s] = LocalKind.Parameter;
                 CheckExpr(r.When.Node, ctx);
             }
-            var effectCtx = new RuleContext { Slot = action.Effect.Slot, AllowRandom = true };
+            var effectCtx = new RuleContext { Slot = action.Effect.Slot, AllowRandom = true, ActionParams = [.. seen] };
             foreach (var s in seen) effectCtx.Scopes[0][s] = LocalKind.Parameter;
             CheckScript(action.Effect, effectCtx);
         }
@@ -309,7 +314,12 @@ internal sealed partial class Binder
         var playerVariable = rule.On == "changed" && _model.Vars.Any(v => v.Id == rule.Var && v.PerPlayer);
         RuleContext Context(CompiledScript? script, CompiledExpr? expr, bool allowRandom)
         {
-            var ctx = new RuleContext { Slot = script?.Slot ?? expr!.Slot, AllowRandom = allowRandom };
+            var checkedAction = rule.IsCheck && rule.Action is not null && _model.ActionById.TryGetValue(rule.Action, out var named) ? named : null;
+            var ctx = new RuleContext
+            {
+                Slot = script?.Slot ?? expr!.Slot, AllowRandom = allowRandom,
+                ActionParams = checkedAction is null ? null : [.. checkedAction.Params.Select(p => p.Name)],
+            };
             foreach (var name in EventNames(rule.On, playerVariable)) ctx.Scopes[0][name] = LocalKind.Parameter;
             if (onPiece) ctx.Scopes[0]["self"] = LocalKind.Parameter;
             return ctx;
@@ -334,8 +344,9 @@ internal sealed partial class Binder
 
     private void WarnShadow(RuleContext ctx, string name, Node? at)
     {
-        // Functions, derived variables and procedures cannot see action parameters, so nothing is hidden there.
-        if (_globalNames.TryGetValue(name, out var kind) && kind != BuiltinFunction && !(ctx.Function is not null && kind == "action parameter"))
+        // An action parameter is only seen by its own action's rules; elsewhere (other actions, functions, derived variables,
+        // procedures) nothing is hidden.
+        if (_globalNames.TryGetValue(name, out var kind) && kind != BuiltinFunction && (kind != "action parameter" || ctx.ActionParams?.Contains(name) == true))
             _bag.Warning(ctx.Slot, at, $"'{name}' hides the {kind} with the same name inside this rule.");
     }
 
@@ -445,6 +456,7 @@ internal sealed partial class Binder
         }
         if (d.Fn == "create") CheckCreate(d, ctx);
         CheckPieceCommand(d, ctx);
+        CheckClockCommand(d, ctx);
         if (d.Fn is "goto" or "enter" && d.Args is [LiteralExpr { Value: string id }] && !_model.PhaseById.ContainsKey(id))
             _bag.Error(ctx.Slot, d, $"{d.Fn}(): there is no phase '{id}'.");
     }
@@ -464,7 +476,9 @@ internal sealed partial class Binder
                 break;
             case GetExpr g:
                 CheckExpr(g.Target, ctx);
-                if (ctx.Function is not null && _model.PlayerVarById.TryGetValue(g.Prop, out var derived) && derived.Compute is not null)
+                // A property read like b.points is not a call to the derived variable when pieces have a property of that name.
+                if (ctx.Function is not null && _model.PlayerVarById.TryGetValue(g.Prop, out var derived) && derived.Compute is not null
+                    && !PieceHasProperty(g.Prop))
                     _callGraph[ctx.Function].Add(g.Prop);
                 break;
             case BinaryExpr b:

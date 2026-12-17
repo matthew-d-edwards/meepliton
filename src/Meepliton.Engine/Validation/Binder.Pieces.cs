@@ -69,6 +69,12 @@ internal sealed partial class Binder
         }
     }
 
+    /// <summary>True when some piece type or item declares a fixed or changeable property with this name.</summary>
+    private bool PieceHasProperty(string name) =>
+        _model.ComponentSets.Any(set =>
+            set.Props.Any(p => p.Key == name) || set.Product.Any(p => p.Key == name) || set.State.Any(st => st.Key == name)
+            || set.ItemList.Any(i => i.Props.Any(p => p.Key == name)));
+
     private IEnumerable<AbilityDef> AllAbilities() =>
         _model.ComponentSets.SelectMany(s => s.AbilityList.Concat(s.ItemList.SelectMany(i => i.Abilities)));
 

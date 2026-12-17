@@ -71,10 +71,12 @@ internal sealed record FunctionDef(string Id, IReadOnlyList<string> Params, Comp
 /// <param name="Active">Expression giving the player or players who may act (the shorthands are already expanded).</param>
 /// <param name="Simultaneous">True when players secretly submit and the submissions resolve together.</param>
 /// <param name="ResolveOrder">Simultaneous only: the order submissions resolve in; null means <c>order</c>.</param>
+/// <param name="TimeLimit">Seconds the active players have, as an expression (format reference, 15.3); null for no limit.</param>
+/// <param name="OnTimeout">Runs when the time limit runs out (after any submissions in have been resolved).</param>
 internal sealed record PhaseDef(
     string Id, string Label, CompiledExpr Active, bool Simultaneous, string? Prompt,
     CompiledScript? OnEnter, CompiledScript? OnExit, CompiledScript? OnResume, CompiledScript? AfterAll,
-    CompiledExpr? ResolveOrder, IReadOnlyList<string> Actions);
+    CompiledExpr? ResolveOrder, IReadOnlyList<string> Actions, CompiledExpr? TimeLimit = null, CompiledScript? OnTimeout = null);
 
 internal sealed record ProcedureDef(string Id, IReadOnlyList<string> Params, CompiledScript Body);
 

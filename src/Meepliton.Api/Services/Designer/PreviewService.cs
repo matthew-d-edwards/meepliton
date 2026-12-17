@@ -11,8 +11,13 @@ namespace Meepliton.Api.Services;
 /// <summary>
 /// Stateless "Try it" preview: compiles an unsaved definition, replays an action list from a seed and returns
 /// every seat's view. Touches no database and keeps nothing between calls.
+/// <para>
+/// Time in a preview is virtual (format reference, 15.3): the game starts at the moment of the request and each action may say how
+/// many seconds passed since the one before (<c>afterSeconds</c>, default 0). A <c>$tick</c> action therefore fires a timer exactly
+/// when the replay says enough time has passed, however fast the request is made.
+/// </para>
 /// </summary>
-public class PreviewService(TableSetup setup)
+public class PreviewService(TableSetup setup, TimeProvider? clock = null)
 {
     public const int MaxActions = 500;
     public static readonly TimeSpan Budget = TimeSpan.FromSeconds(2);
@@ -25,7 +30,10 @@ public class PreviewService(TableSetup setup)
     private static readonly SemaphoreSlim Slots = new(PerProcessLimit, PerProcessLimit);
     private static readonly ConcurrentDictionary<string, int> UserCounts = new();
 
-    public sealed record PreviewAction(int Seat, JsonElement Action);
+    /// <param name="AfterSeconds">Seconds that passed since the previous action (or the start of the game for the first); 0 to 604,800.</param>
+    public sealed record PreviewAction(int Seat, JsonElement Action, double? AfterSeconds = null);
+
+    private const double MaxAfterSeconds = 7 * 86_400;
 
     /// <param name="Options">The host's values for the game's options, like <c>{ "length": "short" }</c>.</param>
     /// <param name="Expansions">Ids of saved expansions to play with; a definition that is itself an expansion is merged onto its base game.</param>
@@ -60,7 +68,7 @@ public class PreviewService(TableSetup setup)
             cts.CancelAfter(Budget);
             try
             {
-                return await Task.Run(() => Run(request, table!, seed, seedEcho, cts.Token), CancellationToken.None);
+                return await Task.Run(() => Run(request, table!, seed, seedEcho, (clock ?? TimeProvider.System).GetUtcNow(), cts.Token), CancellationToken.None);
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
@@ -79,7 +87,7 @@ public class PreviewService(TableSetup setup)
         static IResult Busy(string message) => Results.Json(new { message }, statusCode: StatusCodes.Status429TooManyRequests);
     }
 
-    private static IResult Run(PreviewRequest request, PreparedTable table, ulong seed, JsonElement seedEcho, CancellationToken ct)
+    private static IResult Run(PreviewRequest request, PreparedTable table, ulong seed, JsonElement seedEcho, DateTimeOffset startedAt, CancellationToken ct)
     {
         var game = table.Game;
 
@@ -95,7 +103,7 @@ public class PreviewService(TableSetup setup)
         JsonDocument state;
         try
         {
-            state = GameEngine.CreateInitialState(game, roster, seed);
+            state = GameEngine.CreateInitialState(game, roster, seed, startedAt);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -107,21 +115,29 @@ public class PreviewService(TableSetup setup)
         {
             if (actions[i].Seat < 0 || actions[i].Seat >= players)
                 return Results.BadRequest(new { message = $"actions[{i}].seat must be between 0 and {players - 1}." });
+            if (actions[i].AfterSeconds is { } after && !(after >= 0 && after <= MaxAfterSeconds))
+                return Results.BadRequest(new { message = $"actions[{i}].afterSeconds must be between 0 and {MaxAfterSeconds:N0}." });
         }
 
         var applied = 0;
         object? rejection = null;
-        var results = new List<ApplyResult>();
+        var trace = new List<object>();
+        var now = startedAt;
         foreach (var (a, index) in actions.Select((a, i) => (a, i)))
         {
             ct.ThrowIfCancellationRequested();
-            var result = GameEngine.Apply(game, state.RootElement, PlayerId(a.Seat), a.Action);
+            var at = now.AddSeconds(a.AfterSeconds ?? 0);
+            var result = GameEngine.Apply(game, state.RootElement, PlayerId(a.Seat), a.Action, at, trace: true);
+            trace.AddRange((result.Trace ?? []).Select(t => new
+            {
+                index, seat = a.Seat, step = t.Step, kind = t.Kind, ruleId = t.RuleId, path = t.Path, text = t.Text,
+            }));
             if (!result.Accepted)
             {
                 rejection = new { index, seat = a.Seat, reason = result.Rejection };
                 break;
             }
-            results.Add(result);
+            now = at;
             state.Dispose();
             state = result.NewState!;
             applied++;
@@ -134,26 +150,37 @@ public class PreviewService(TableSetup setup)
             using var view = GameEngine.Project(game, state.RootElement, PlayerId(seat));
             views[seat.ToString(CultureInfo.InvariantCulture)] = view.RootElement.Clone();
         }
+
+        var explain = new List<object>();
+        for (var seat = 0; seat < players; seat++)
+        {
+            ct.ThrowIfCancellationRequested();
+            explain.AddRange(GameEngine.Explain(game, state.RootElement, PlayerId(seat)).Select(e => new
+            {
+                seat, action = e.Action, label = e.Label, available = e.Available, kind = e.Kind, reason = e.Reason,
+                path = e.Path, ruleId = e.RuleId, param = e.Param, text = ExplainText(seat, e),
+            }));
+        }
         state.Dispose();
 
         var own = views[viewSeat.ToString(CultureInfo.InvariantCulture)];
         var log = own.TryGetProperty("log", out var l) ? l : default;
         var over = own.TryGetProperty("result", out var r) && r.ValueKind == JsonValueKind.Object;
 
-        IPreviewInsight insight = EngineInsight.Instance;
         return Results.Ok(new
         {
             seed = seedEcho,
             players,
             applied,
+            now,
             rejection,
             views,
             log = log.ValueKind == JsonValueKind.Undefined ? JsonSerializer.SerializeToElement(Array.Empty<string>()) : log,
             over,
             result = over ? r : (JsonElement?)null,
             diagnostics = Diagnostics(table.Diagnostics),
-            trace = insight.Trace(game, results),
-            explain = insight.Explain(game, players),
+            trace,
+            explain,
         });
     }
 
@@ -187,25 +214,6 @@ public class PreviewService(TableSetup setup)
         }
     }
 
-    // ---------------------------------------------------------------- the seam for engine insight
-
-    /// <summary>
-    /// Where rule traces and "why is this action unavailable" explanations will plug in once the engine
-    /// exposes them (<c>ApplyResult</c> trace, <c>GameEngine.Explain</c>). Both are empty today; nothing is faked.
-    /// </summary>
-    internal interface IPreviewInsight
-    {
-        /// <summary>One entry per applied action.</summary>
-        IReadOnlyList<object> Trace(CompiledGame game, IReadOnlyList<ApplyResult> applied);
-
-        /// <summary>One entry per seat.</summary>
-        IReadOnlyList<object> Explain(CompiledGame game, int players);
-    }
-
-    private sealed class EngineInsight : IPreviewInsight
-    {
-        public static readonly EngineInsight Instance = new();
-        public IReadOnlyList<object> Trace(CompiledGame game, IReadOnlyList<ApplyResult> applied) => [];
-        public IReadOnlyList<object> Explain(CompiledGame game, int players) => [];
-    }
+    private static string ExplainText(int seat, ActionExplanation e) =>
+        e.Available ? $"Seat {seat + 1} can do '{e.Label}'." : $"Seat {seat + 1} cannot do '{e.Label}': {e.Reason}";
 }
