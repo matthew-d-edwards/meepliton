@@ -1751,3 +1751,91 @@ power?" and "Which of these two do you keep?" are all prompts.
 - **Limits.** At most 20 open prompts per player and 200 in the room; a prompt nobody can
   answer (no choices, empty pick) is closed at once and its `onEmpty` script, if any, runs.
 - Clocks: `timeLimit` / `onTimeout` (a choice id or a script) per prompt, using 15.3.
+
+## 21. Properties with declared values, change rules on anything, and input mappings
+
+Game-studio tools work from one idea: every thing has properties, each property has the
+values it may take, and rules run when a value changes; player input arrives through
+gestures and keys. The engine already had the core of this (values, piece state, rules on
+`changed` / `moved`); this section makes it uniform.
+
+### 21.1 Declared properties
+
+Any thing — the game (`vars` global), a player (`vars` player), a piece type
+(`components[].state`), a place (`zones[].state`), a board and its spaces
+(`boards[].state`, `spaces[].state` / `view.space` defaults) — may declare its changeable
+properties with the values they can take:
+
+```jsonc
+"vars": [ { "id": "weather", "scope": "global", "initial": "sun",
+            "type": "choice", "values": ["sun", "rain", "storm"], "labels": { "sun": "Sunny" } },
+          { "id": "morale", "scope": "player", "initial": 5, "type": "number", "min": 0, "max": 10,
+            "clamp": true } ],
+"components": [ { "id": "units", "state": {
+    "facing":  { "type": "choice", "values": ["n","e","s","w"], "initial": "n" },
+    "wounded": { "type": "toggle", "initial": false },
+    "owner":   { "type": "player", "initial": null } } } ]
+```
+
+- `type` is `number` (optional `min`, `max`, `step`, `clamp`), `choice` (`values`, optional
+  `labels`), `toggle`, `text` (optional `maxLength`), `player`, `piece` (optional `kind`),
+  `place`, `list` (`of` another type, optional `max`) or `any` (today's behaviour, the
+  default when a property is written the old way as a bare initial value).
+- Assigning a value outside the declaration is a rule error (`clamp: true` on a number
+  pins it to the range instead). The validator checks literals and initial values.
+- The catalog and the builder use the declaration: a `choice` gets a dropdown wherever it
+  is compared or set, a number gets a bounded field, and "cycle to the next value"
+  (`next(thing.prop)` / `prev`) works on choices and bounded numbers.
+- Fixed properties (`props`, `product`) are unchanged; they never change, so they need no
+  declaration, but may carry one for the builder's benefit.
+
+### 21.2 Change rules on anything
+
+```jsonc
+{ "on": "changed", "of": "units.wounded", "if": "new == true", "do": "…" }   // piece state
+{ "on": "changed", "of": "player.morale", "if": "new == 0", "do": "…" }      // same as var: "morale"
+{ "on": "changed", "of": "market.state.open" }                                 // a place's property
+{ "on": "changed", "of": "count(discard)", "if": "new == 0", "do": "…" }      // a watched expression
+```
+
+- `of` names a declared property of a kind of thing; the rule fires after any thing's
+  value of that property changes, with `thing` (the piece / player / place / space),
+  `old` and `new` bound. `var: "x"` remains as shorthand.
+- `of` may instead be a *watched expression* (at most 40 per game, each cheap): it is
+  re-evaluated at the end of React, and the rule fires when its value differs from the
+  last time it was evaluated. This covers "when the pile runs out", "when anyone's hand
+  reaches 7", "when the number of towns owned changes".
+- Changes made during setup do not fire change rules. Assigning the same value is not a
+  change. The cascade limits (200 triggered firings) apply as for every rule.
+- Piece rules (15.2) may use `on: "changed"` with `of` naming one of their own properties.
+
+### 21.3 Input mappings
+
+Players never send raw mouse or keyboard events: the server decides every move, so input
+always arrives as "this player wants to take this action". A designer maps gestures and
+keys onto actions; the table offers them only when the action is legal.
+
+```jsonc
+"actions": [
+  { "id": "play", "params": [ { "name": "card", "kind": "pick", "from": "me.hand" } ],
+    "input": { "drag": { "piece": "card", "to": "discard" }, "key": "Enter" } },
+  { "id": "move", "params": [ { "name": "unit", … }, { "name": "to", … } ],
+    "input": { "drag": { "piece": "unit", "to": "to" } } },
+  { "id": "endTurn", "input": { "key": "e" } },
+  { "id": "rotate", "params": [ { "name": "tile", … } ], "input": { "key": "r", "gesture": "doubleClick" } }
+]
+```
+
+- `drag`: dragging the piece named by one parameter onto the place, space or piece named
+  by another parameter (or onto a fixed place id) takes the action with those values.
+  Valid drop targets light up while dragging. Every drag has a click path (pick, then
+  pick) and a keyboard path; drag is never the only way.
+- `key`: a single key (letters, digits, `Enter`, `Space`, arrows) takes the action when it
+  is legal and unambiguous; with parameters it applies to the focused or selected piece.
+  Keys reserved by the platform or the browser are refused by the validator. The table
+  shows the key beside the action and lists all keys under "Keys for this game".
+- `gesture`: `"doubleClick"` or `"longPress"` on the piece named by the first parameter.
+- `hover` is not an action: `view.card.detail` (17/18) and `view.space.detail` give the text
+  shown on hover, focus or tap.
+- View: each legal action carries `input?: { drag?, key?, gesture? }` resolved to the
+  parameter names; the client does the rest. Nothing here changes rules or legality.
