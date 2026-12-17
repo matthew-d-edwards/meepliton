@@ -1,7 +1,7 @@
 // What the Workshop calls things, and how a thing maps to a place in the definition.
 import type { Diagnostic, GameDefinition } from '../../../engine/types'
 
-export type ThingKind = 'game' | 'piece' | 'place' | 'board' | 'space' | 'value' | 'stage' | 'action' | 'rule' | 'routine' | 'calc' | 'option'
+export type ThingKind = 'game' | 'piece' | 'place' | 'board' | 'space' | 'value' | 'stage' | 'action' | 'rule' | 'routine' | 'calc' | 'option' | 'prompt'
 
 export interface Thing { kind: ThingKind; id: string }
 
@@ -13,7 +13,7 @@ export const sameThing = (a: Thing | null, b: Thing | null): boolean => !!a && !
 /** Plain words for each kind (the plan's phrasebook). */
 export const KIND_WORD: Record<ThingKind, string> = {
   game: 'game', piece: 'piece', place: 'place', board: 'board', space: 'space', value: 'value', stage: 'stage',
-  action: 'action', rule: 'rule', routine: 'routine', calc: 'calculation', option: 'option',
+  action: 'action', rule: 'rule', routine: 'routine', calc: 'calculation', option: 'option', prompt: 'question',
 }
 
 /** Where each kind lives in the definition, and which groups the Outline shows. */
@@ -26,6 +26,7 @@ export const SECTIONS: Section[] = [
   { kind: 'stage', root: 'phases', group: 'Stages' },
   { kind: 'action', root: 'actions', group: 'Actions' },
   { kind: 'rule', root: 'rules', group: 'Rules' },
+  { kind: 'prompt', root: 'prompts', group: 'Questions' },
   { kind: 'routine', root: 'procedures', group: 'Routines' },
   { kind: 'calc', root: 'functions', group: 'Calculations' },
   { kind: 'option', root: 'options', group: 'Options' },
@@ -100,11 +101,12 @@ export function listThings(def: GameDefinition): ThingRow[] {
   const rows: ThingRow[] = []
   for (const sec of SECTIONS) {
     listOf(def, sec.root).forEach((raw, i) => {
-      const it = raw as Idd & { label?: string; on?: string; scope?: string; zone?: string; count?: number; actions?: string[]; kind?: string }
+      const it = raw as Idd & { label?: string; on?: string; scope?: string; zone?: string; count?: number; actions?: string[]; kind?: string; choices?: unknown[]; pick?: unknown; number?: unknown; entry?: unknown; order?: unknown }
       let summary = ''
       if (sec.kind === 'piece') summary = `starts in ${it.zone || '?'}`
       else if (sec.kind === 'place') summary = it.scope === 'player' ? 'one per player' : 'shared'
       else if (sec.kind === 'value') summary = it.scope === 'player' ? 'each player' : 'whole game'
+      else if (sec.kind === 'prompt') summary = it.choices ? `${it.choices.length} answers` : it.pick ? 'pick a piece' : it.number ? 'a number' : it.entry ? 'text' : it.order ? 'put in order' : ''
       else if (sec.kind === 'stage') summary = `${it.actions?.length ?? 0} actions`
       else if (sec.kind === 'rule') summary = it.on === 'always' ? 'as soon as...' : it.on === 'check' ? 'never allow...' : `when ${it.on}`
       rows.push({ thing: { kind: sec.kind, id: it.id }, name: it.label || it.id, summary, path: `${sec.root}[${i}]`, group: sec.group })

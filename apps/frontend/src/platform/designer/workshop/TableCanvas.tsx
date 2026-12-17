@@ -10,7 +10,7 @@ import { seatPlayerId } from './previewApi'
 import type { PreviewState } from './usePreview'
 
 const NOOP = (): void => undefined
-const KINDS: ThingKind[] = ['place', 'board', 'space', 'piece', 'game', 'value', 'stage', 'action', 'rule', 'routine', 'calc', 'option']
+const KINDS: ThingKind[] = ['place', 'board', 'space', 'piece', 'game', 'value', 'stage', 'action', 'rule', 'routine', 'calc', 'option', 'prompt']
 
 function thingFromEl(el: Element | null): Thing | null {
   const host = el?.closest<HTMLElement>('[data-dz-tk]')

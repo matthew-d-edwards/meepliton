@@ -2,6 +2,7 @@
 import type { Expr, Stmt } from '../../../../engine/types'
 import { assign, bin, call, cmd, get, isCall, isRef, lambda, lit, not, ref } from './ast'
 import { Env, knownProps, withPiece, withPlayer } from './env'
+import { plainWords } from './plainText'
 
 export interface Starter<T> { id: string; label: string; description?: string; disabled?: string; make?: () => T }
 
@@ -54,7 +55,30 @@ export function stepStarters(env: Env): Starter<Stmt>[] {
     { id: 'end', label: 'End the game', description: 'You win. Change who wins afterwards.', make: mk(() => cmd('endGame', { op: 'list', items: [ref('me')] })) },
     { id: 'goto', label: 'Go to another stage', disabled: env.def.phases.length > 0 ? undefined : 'Needs a stage first.', make: mk(() => cmd('goto', lit(env.def.phases[0]?.id ?? ''))) },
     { id: 'log', label: 'Write a message in the game log', make: mk(() => cmd('log', lit('Something happened.'))) },
+    ...questionStarters(env, piece),
+    ...(env.inPrompt ? [
+      { id: 'resume', label: 'Go ahead with the move the player was about to make', description: 'For a question asked before a move.', make: mk(() => cmd('resume')) },
+      { id: 'cancel', label: 'Cancel the move the player was about to make', make: mk(() => cmd('cancel')) },
+    ] : []),
     ...env.procedures.map(p => ({ id: `proc-${p.id}`, label: `Run the routine ${p.id}`, make: mk(() => cmd(p.id, ...p.params.map(() => 0 as Expr))) })),
+  ]
+}
+
+/** "Ask a player a question": one entry for each question the game has. */
+function questionStarters(env: Env, piece: Expr | undefined): Starter<Stmt>[] {
+  const prompts = env.def.prompts ?? []
+  if (prompts.length === 0) return [{ id: 'ask', label: 'Ask a player a question', disabled: 'Needs a question first. Add one from the Add tab.' }]
+  const given = (n: number): Expr[] => Array.from({ length: n }, () => piece ?? 0)
+  const said = (p: { id: string; text: Expr }): string => {
+    const w = plainWords(p.text)
+    return w ? `\u201C${w.length > 50 ? `${w.slice(0, 47)}...` : w}\u201D` : p.id
+  }
+  return [
+    ...prompts.filter(p => p.id).map(p => ({ id: `ask-${p.id}`, label: `Ask the player a question: ${said(p)}`, make: () => cmd('prompt', ref('me'), lit(p.id), ...given((p.params ?? []).length)) } as Starter<Stmt>)),
+    ...(env.canHold ? prompts.filter(p => p.id).map(p => ({
+      id: `hold-${p.id}`, label: `First ask ${said(p)}, then carry on`, description: 'Holds this move until the player answers. It goes first.',
+      make: () => cmd('hold', lit(p.id), ...given((p.params ?? []).length)),
+    } as Starter<Stmt>)) : []),
   ]
 }
 

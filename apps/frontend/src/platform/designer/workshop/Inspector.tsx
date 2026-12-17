@@ -7,6 +7,7 @@ import { menuTriggerProps, useWorkshop } from './ctx'
 import { KIND_WORD, Thing, indexOfThing, nameOf, splitSpace, thingKey, usesOf } from './model'
 import { KindIcon } from './icons'
 import { PowersEditor } from './PowerCards'
+import { PromptSentenceView } from './PromptCards'
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
 
@@ -78,6 +79,7 @@ export function Inspector({ update, gameSections }: { update: Update; gameSectio
       case 'stage': body = <StageSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
       case 'action': body = <ActionSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
       case 'rule': body = <RuleSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
+      case 'prompt': body = <PromptSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
       case 'routine': body = <RoutineSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
       case 'calc': body = <CalcSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
       case 'option': body = gameSections; break

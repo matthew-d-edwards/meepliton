@@ -16,6 +16,10 @@ export interface Env {
   numberVars: string[]
   /** Routines a step can run. */
   procedures: { id: string; params: string[] }[]
+  /** The steps belong to an answer of a question: "go ahead" and "cancel" make sense. */
+  inPrompt?: boolean
+  /** These steps are an action's effect: it may begin by asking a question first. */
+  canHold?: boolean
 }
 
 export function baseEnv(def: GameDefinition, over: Partial<Env> = {}): Env {
@@ -30,7 +34,7 @@ export function envForRule(def: GameDefinition, r: Pick<RuleDef, 'on' | 'var'>):
 }
 
 export function envForAction(def: GameDefinition, a: { params?: { name: string; label?: string; kind?: string }[] }): Env {
-  return baseEnv(def, { params: (a.params ?? []).filter(p => p.name).map(p => ({ name: p.name, label: p.label || p.name, numeric: p.kind === 'number' })) })
+  return baseEnv(def, { params: (a.params ?? []).filter(p => p.name).map(p => ({ name: p.name, label: p.label || p.name, numeric: p.kind === 'number' })), canHold: true })
 }
 
 export const withPlayer = (env: Env, name: string): Env => ({ ...env, playerVars: [...env.playerVars, name] })

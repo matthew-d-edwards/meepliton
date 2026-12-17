@@ -8,7 +8,8 @@ import {
   andJoin, andList, assign, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lambda, lit, not, orJoin, orList, ref,
 } from './ast'
 import { Starter, conditionStarters, defaultCondition, freshName, stepStarters } from './defaults'
-import { COMPARATORS, Env, describe, playerish, withNumber, withPiece, withPlayer } from './env'
+import { COMPARATORS, Env, choicesFor, describe, playerish, withNumber, withPiece, withPlayer } from './env'
+import { plainWords } from './plainText'
 import { DraftInput, NumSlot, PickSlot, ValueSlot } from './Slots'
 import { MessageEditor, readMessage } from './LogMessage'
 import { sayCond, sayExpr, sayStep } from './words'
@@ -287,6 +288,61 @@ function winnerEditor(w: Expr, env: Env, set: Set<Expr>, ro: boolean): ReactNode
   )
 }
 
+/** The values handed to a question, one slot for each thing it is told about. */
+function questionValues(q: { params?: string[] } | undefined, vals: Expr[], env: Env, setVal: (i: number, n: Expr) => void, ro: boolean): ReactNode {
+  return (q?.params ?? []).map((nm, i) => (
+    <span key={nm}> {nm}: <ValueSlot label={`Value of ${nm}`} node={vals[i]} env={env} left={lit('')} ro={ro} onChange={n => setVal(i, n)} /></span>
+  ))
+}
+
+function questionPicker(env: Env, id: string, ro: boolean, onPick: (id: string) => void): ReactNode {
+  const list = env.def.prompts ?? []
+  return (
+    <select className="dz-sl" aria-label="Question to ask" value={id} disabled={ro} onChange={e => onPick(e.target.value)}>
+      {!list.some(p => p.id === id) && <option value={id}>{id || '(choose a question)'}</option>}
+      {list.map(p => <option key={p.id} value={p.id}>{plainWords(p.text) ?? p.id}</option>)}
+    </select>
+  )
+}
+
+/** `prompt(who, "question", values...)`: ask a player a question. */
+function askStep(a: Extract<Stmt, { op: 'do' }>, env: Env, set: Set<Stmt>, ro: boolean): ReactNode | null {
+  if (a.args.length < 2) return null
+  const [who, qid, ...vals] = a.args
+  if (!isLit(qid)) return null
+  const q = (env.def.prompts ?? []).find(p => p.id === qid.value)
+  if (q && vals.length !== (q.params ?? []).length) return null
+  const whoChoices = [...choicesFor(env, 'player'), ...choicesFor(env, 'players')]
+  const known = whoChoices.some(c => keyOf(c.node) === keyOf(who))
+  const setWho = (n: Expr): void => set({ ...a, args: [n, qid, ...vals] })
+  return (
+    <>
+      Ask {known
+        ? <select className="dz-sl" aria-label="Who is asked" value={whoChoices.findIndex(c => keyOf(c.node) === keyOf(who))} disabled={ro} onChange={e => setWho(whoChoices[Number(e.target.value)].node)}>
+          {whoChoices.map((c, i) => <option key={`${i}${keyOf(c.node)}`} value={i}>{c.label}</option>)}
+        </select>
+        : <Chip e={who} env={env} />} the question {questionPicker(env, qid.value, ro, id => set({ ...a, args: [who, lit(id), ...(env.def.prompts ?? []).find(p => p.id === id)?.params?.map(() => 0 as Expr) ?? []] }))}
+      {questionValues(q, vals, env, (i, n) => set({ ...a, args: [who, qid, ...vals.map((x, j) => (j === i ? n : x))] }), ro)}
+    </>
+  )
+}
+
+/** `hold("question", values...)`: the first step of an action; the move waits for the answer. */
+function holdStep(a: Extract<Stmt, { op: 'do' }>, env: Env, set: Set<Stmt>, ro: boolean): ReactNode | null {
+  if (a.args.length < 1) return null
+  const [qid, ...vals] = a.args
+  if (!isLit(qid)) return null
+  const q = (env.def.prompts ?? []).find(p => p.id === qid.value)
+  if (q && vals.length !== (q.params ?? []).length) return null
+  return (
+    <>
+      Before doing the rest, ask the player {questionPicker(env, qid.value, ro, id => set({ ...a, args: [lit(id), ...(env.def.prompts ?? []).find(p => p.id === id)?.params?.map(() => 0 as Expr) ?? []] }))}
+      {questionValues(q, vals, env, (i, n) => set({ ...a, args: [qid, ...vals.map((x, j) => (j === i ? n : x))] }), ro)}
+      {' '}and carry on only if the answer says so
+    </>
+  )
+}
+
 /** One step as a sentence, or null when it has none yet. */
 export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, nested: (steps: Stmt[], env: Env, onChange: Set<Stmt[]>) => ReactNode): ReactNode | null {
   if (s.op === 'do') {
@@ -335,6 +391,10 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
         if (a.args.length !== 1) return null
         return <>End the game; {winnerEditor(a.args[0], env, n => set({ ...a, args: [n] }), ro)}</>
       }
+      case 'prompt': return askStep(a, env, set, ro)
+      case 'hold': return holdStep(a, env, set, ro)
+      case 'resume': return a.args.length === 0 ? <>Go ahead with the move the player was about to make</> : null
+      case 'cancel': return a.args.length === 0 ? <>Cancel the move the player was about to make</> : null
       default: {
         const proc = env.procedures.find(p => p.id === a.fn)
         if (!proc || a.args.length !== proc.params.length) return null
@@ -437,7 +497,7 @@ export function StepList({ steps, env, onChange, ro, addLabel = 'Add a step' }: 
   steps.forEach((s, i) => {
     const here = cur
     const set = (n: Stmt): void => onChange(steps.map((x, j) => (j === i ? n : x)))
-    const body = renderStep(s, here, set, ro, (inner, e2, oc) => <StepList steps={inner} env={e2} onChange={oc} ro={ro} addLabel="Add a step here" />)
+    const body = renderStep(s, here, set, ro, (inner, e2, oc) => <StepList steps={inner} env={{ ...e2, canHold: false }} onChange={oc} ro={ro} addLabel="Add a step here" />)
     if (s.op === 'var') cur = withNumber(cur, s.name)
     items.push(
       <li key={i} className="dz-step">
@@ -462,7 +522,7 @@ export function StepList({ steps, env, onChange, ro, addLabel = 'Add a step' }: 
     <div className="dz-steps">
       {steps.length === 0 && <p className="dz-hint">No steps yet.</p>}
       {steps.length > 0 && <ol className="dz-steplist">{items}</ol>}
-      <AddMenu label={addLabel} title="Add a step" starters={stepStarters(cur)} ro={ro} onPick={n => onChange([...steps, n])} />
+      <AddMenu label={addLabel} title="Add a step" starters={stepStarters(cur)} ro={ro} onPick={n => onChange(n.op === 'do' && n.fn === 'hold' ? [n, ...steps] : [...steps, n])} />
     </div>
   )
 }

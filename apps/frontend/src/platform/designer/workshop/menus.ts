@@ -2,6 +2,7 @@
 import type { GameDefinition } from '../../../engine/types'
 import * as C from './commands'
 import * as K from './comfort'
+import * as P from './promptModel'
 import { GAME, Thing, indexOfThing, nameOf, sectionOf, splitSpace } from './model'
 
 export type MenuGroup = 'add' | 'change' | 'organise' | 'remove'
@@ -196,6 +197,15 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
             E('word', 'A word', 'add', { run: d => C.addAskToAction(d, id, 'text') }),
           ],
         }),
+        E('askFirst', 'Ask a question first...', 'add', {
+          disabled: (def.prompts ?? []).length === 0 ? 'Needs a question first. Add one from the Add list.' : undefined,
+          description: 'The move waits until the player answers.',
+          children: (def.prompts ?? []).map(q => E(`hold-${q.id}`, promptName(q), 'add', { run: d => P.askFromAction(d, id, q.id, true) })),
+        }),
+        E('askAfter', 'Ask a question when this is done...', 'add', {
+          disabled: (def.prompts ?? []).length === 0 ? 'Needs a question first. Add one from the Add list.' : undefined,
+          children: (def.prompts ?? []).map(q => E(`askafter-${q.id}`, promptName(q), 'add', { run: d => P.askFromAction(d, id, q.id, false) })),
+        }),
         E('sure', def.actions.find(a => a.id === id)?.confirm ? 'Stop asking \u201Care you sure?\u201D first' : 'Ask \u201Care you sure?\u201D first', 'add', {
           description: 'The player answers Yes or No before this happens.',
           run: d => K.setActionConfirm(d, id, !d.actions.find(a => a.id === id)?.confirm),
@@ -209,7 +219,30 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
         ...organise(def, t, false),
       ]
     }
+    case 'prompt': {
+      const q = (def.prompts ?? []).find(x => x.id === id)
+      return [
+        E('fromAction', 'Ask it from an action...', 'add', {
+          disabled: def.actions.length === 0 ? 'Needs an action first.' : undefined,
+          children: def.actions.map(a => E(`from-${a.id}`, a.label || a.id, 'add', { run: d => P.askFromAction(d, a.id, id, false) })),
+        }),
+        E('fromRule', 'Ask it when a rule fires...', 'add', {
+          disabled: (def.rules ?? []).length === 0 ? 'Needs a rule first.' : undefined,
+          children: (def.rules ?? []).map(r => E(`fromr-${r.id}`, r.id, 'add', { run: d => P.askFromRule(d, r.id, id) })),
+        }),
+        E('addAnswer', 'Add an answer', 'add', {
+          disabled: q?.choices ? undefined : 'Only a question with choices has answers to add.',
+          run: d => ({ def: { ...d, prompts: (d.prompts ?? []).map(x => (x.id === id ? { ...x, choices: [...(x.choices ?? []), { id: P.choiceIdFrom('choice', (x.choices ?? []).map(c => c.id)), label: `Choice ${(x.choices ?? []).length + 1}` }] } : x)) }, select: t, message: 'Added an answer. Say what it is called and what it does.' }),
+        }),
+        E('timed', 'Give it a time limit', 'add', { run: d => ({ def: { ...d, prompts: (d.prompts ?? []).map(x => (x.id === id ? { ...x, timeLimit: x.timeLimit ?? '30' } : x)) }, select: t, message: 'The question now has a 30 second limit. Change it if you like.' }) }),
+        ...organise(def, t, false),
+      ]
+    }
     case 'rule': return [
+      E('askRule', 'Ask the current player a question...', 'add', {
+        disabled: (def.prompts ?? []).length === 0 ? 'Needs a question first. Add one from the Add list.' : undefined,
+        children: (def.prompts ?? []).map(q => E(`askr-${q.id}`, promptName(q), 'add', { run: d => P.askFromRule(d, id, q.id) })),
+      }),
       E('routine', 'Turn its steps into a routine', 'add', { disabled: C.routineBlocker(def, t), run: d => C.turnIntoRoutine(d, t), description: 'Moves the steps into a named routine this rule runs.' }),
       ...organise(def, t, false),
     ]
@@ -256,6 +289,10 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
       }),
       ...(def.extends ? [] : [E('addon', 'Make an add-on for this game', 'add', { ui: 'addon' as const, description: 'A new game that adds to this one, or takes parts out, without changing it.' })]),
       E('check', 'Never allow something when...', 'add', { run: d => C.neverAllow(d) }),
+      E('question', 'Add a question the game can ask...', 'add', {
+        description: 'A question a player answers: pick from choices, pick a piece, a number, text, yes or no.',
+        children: P.KIND_OPTIONS.map(o => E(`q-${o.value}`, o.label, 'add', { description: o.hint, run: d => P.addPrompt(d, o.value) })),
+      }),
       E('piece', 'Add a kind of piece', 'add', { run: d => C.addPiece(d, 'blank') }),
       E('place', 'Add a place', 'add', { run: d => C.addPlace(d, 'pile') }),
       E('value', 'Add a value', 'add', { run: d => C.addValue(d) }),
@@ -267,6 +304,11 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
     ]
     default: return organise(def, t, false)
   }
+}
+
+function promptName(q: { id: string; text: unknown }): string {
+  const w = typeof q.text === 'string' ? /^"((?:[^"\\]|\\.)*)"$/.exec(q.text)?.[1] : undefined
+  return w ? `${w.length > 50 ? `${w.slice(0, 47)}...` : w}` : q.id
 }
 
 /** Left out of the menus on purpose; listed in the final report. */

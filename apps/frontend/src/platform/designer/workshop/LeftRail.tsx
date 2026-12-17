@@ -2,6 +2,7 @@ import { KeyboardEvent, useMemo, useRef, useState } from 'react'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import * as C from './commands'
 import * as K from './comfort'
+import * as P from './promptModel'
 import type { GameDefinition } from '../../../engine/types'
 import type { DragData, DropData, PresetKind } from './dnd'
 import { menuTriggerProps, useWorkshop } from './ctx'
@@ -81,6 +82,12 @@ export function AddPalette() {
         <li className="dz-palette-item"><button type="button" className="dz-palette-btn" disabled={ws.readOnly} onClick={() => add(d => C.addCalc(d), 'Add a calculation')}><KindIcon kind="calc" /><span className="dz-palette-text"><span className="dz-palette-name">A calculation</span><span className="dz-palette-desc">A named number worked out from other things.</span></span></button></li>
         <li className="dz-palette-item"><button type="button" className="dz-palette-btn" disabled={ws.readOnly} onClick={() => add(d => C.addRoutine(d), 'Add a routine')}><KindIcon kind="routine" /><span className="dz-palette-text"><span className="dz-palette-name">A routine</span><span className="dz-palette-desc">Steps you can run from several places.</span></span></button></li>
         <li className="dz-palette-item"><button type="button" className="dz-palette-btn" disabled={ws.readOnly} onClick={() => add(d => C.asSoonAs(d), 'Add an always-checked rule')}><KindIcon kind="rule" /><span className="dz-palette-text"><span className="dz-palette-name">An always-checked rule</span><span className="dz-palette-desc">Checked all the time, such as when the game ends.</span></span></button></li>
+      </ul>
+      <h3 className="dz-rail-group">Questions</h3>
+      <ul className="dz-palette-list">
+        {P.KIND_OPTIONS.map(o => (
+          <li key={o.value} className="dz-palette-item"><button type="button" className="dz-palette-btn" disabled={ws.readOnly} onClick={() => add(d => P.addPrompt(d, o.value), `Add a question: ${o.label}`)}><KindIcon kind="prompt" /><span className="dz-palette-text"><span className="dz-palette-name">Question: {o.label.toLowerCase()}</span><span className="dz-palette-desc">{o.hint}</span></span></button></li>
+        ))}
       </ul>
       <h3 className="dz-rail-group">Turn comfort</h3>
       <ul className="dz-palette-list">
@@ -222,7 +229,7 @@ export function Outline() {
   }
 
   const baseHas = (root: string): boolean => !!(ws.def.extends && designer.base && (((designer.base as unknown as Record<string, unknown[] | undefined>)[root] ?? []).length > 0))
-  const groups = SECTIONS.map(s => ({ s, items: shown.filter(r => r.group === s.group) })).filter(g => g.items.length > 0 || (!q && g.s.kind !== 'option' && baseHas(g.s.root)) || (!q && ['Pieces', 'Places', 'Values', 'Stages', 'Actions', 'Rules'].includes(g.s.group)))
+  const groups = SECTIONS.map(s => ({ s, items: shown.filter(r => r.group === s.group) })).filter(g => g.items.length > 0 || (!q && g.s.kind !== 'option' && baseHas(g.s.root)) || (!q && ['Pieces', 'Places', 'Values', 'Stages', 'Actions', 'Questions', 'Rules'].includes(g.s.group)))
   return (
     <div className={`dz-outline${root.isOver && ws.dragging ? ' dz-drop-over' : ''}`} ref={root.setNodeRef}>
       <div className="dz-field dz-search">

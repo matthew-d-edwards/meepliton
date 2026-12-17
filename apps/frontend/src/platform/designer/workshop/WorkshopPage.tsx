@@ -28,6 +28,7 @@ import './workshop.css'
 import { ActionMenu } from './ActionMenu'
 import * as C from './commands'
 import * as K from './comfort'
+import * as P from './promptModel'
 import { CommandPalette, PaletteCommand } from './CommandPalette'
 import { WorkshopContext, WorkshopCtx } from './ctx'
 import type { ArtRequest } from './ctx'
@@ -729,6 +730,11 @@ export default function WorkshopPage() {
     { id: 'value', label: 'Add a value', run: () => commit('Add value', d => C.addValue(d)) },
     { id: 'stage', label: 'Add a stage', run: () => commit('Add stage', d => C.addStage(d)) },
     { id: 'action', label: 'Add something players can do', run: () => commit('Add action', d => C.addAction(d, stageHint)) },
+    { id: 'q-choices', label: 'Add a question (pick from choices)', run: () => commit('Add question', d => P.addPrompt(d, 'choices')) },
+    { id: 'q-yesno', label: 'Add a question (yes or no)', run: () => commit('Add question', d => P.addPrompt(d, 'yesno')) },
+    { id: 'q-pick', label: 'Add a question (pick a piece)', run: () => commit('Add question', d => P.addPrompt(d, 'pick')) },
+    { id: 'q-number', label: 'Add a question (a number)', run: () => commit('Add question', d => P.addPrompt(d, 'number')) },
+    { id: 'q-text', label: 'Add a question (text)', run: () => commit('Add question', d => P.addPrompt(d, 'text')) },
     { id: 'routine', label: 'Add a routine', run: () => commit('Add routine', d => C.addRoutine(d)) },
     { id: 'calc', label: 'Add a calculation', run: () => commit('Add calculation', d => C.addCalc(d)) },
     { id: 'always', label: 'Add an always-checked rule', run: () => commit('Add always-checked rule', d => C.asSoonAs(d)) },
