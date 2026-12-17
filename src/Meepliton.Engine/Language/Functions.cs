@@ -215,6 +215,7 @@ internal static partial class Functions
         ];
 
         all.InsertRange(all.FindIndex(f => f.Name == "next"), BoardFunctions());
+        all.InsertRange(all.FindIndex(f => f.Name == "min"), TextFunctions());
         All = all;
         ByName = all.ToDictionary(f => f.Name);
     }

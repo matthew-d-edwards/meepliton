@@ -55,6 +55,7 @@ internal static class Values
     {
         ZoneRef z => z.Key,
         LinkRef l => l.Key,
+        List<object?> list => list.Select(Wire).ToList(),
         _ => v,
     };
 

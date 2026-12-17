@@ -53,7 +53,7 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
         return CheckAction(action, playerId, request.Params, out scope);
     }
 
-    /// <summary>Parameters among the candidates, every require true. Also used to re-check a submission when it resolves.</summary>
+    /// <summary>Parameter values valid for their kind, every require true. Also used to re-check a submission when it resolves.</summary>
     private string? CheckAction(ActionDef action, string playerId, IReadOnlyDictionary<string, object?> supplied, out Scope? scope)
     {
         scope = new Scope(null);
@@ -61,25 +61,12 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
         foreach (var p in action.Params)
         {
             if (!supplied.TryGetValue(p.Name, out var value)) return $"Choose a value for '{p.Label}'.";
-            var candidates = Values.AsList(state, check.Evaluate(p.From.Node, scope));
-            budget.Tick(candidates.Count);
-            var match = candidates.FindIndex(c => Matches(c, value));
-            if (match < 0) return $"That is not a valid choice for '{p.Label}'.";
-            scope.Declare(p.Name, candidates[match]);
+            var domain = ActionInputs.Domain(p, check, state, budget, scope);
+            if (!ActionInputs.TryBind(domain, value, state, out var bound, out var problem)) return problem;
+            scope.Declare(p.Name, bound);
         }
-        foreach (var r in action.Require)
-        {
-            if (check.Evaluate(r.When.Node, scope) is not bool ok)
-                throw new RuleException("A requirement did not give a true/false answer.");
-            if (!ok) return r.Message;
-        }
-        return null;
+        return ActionGate.Refuse(action, check, scope);
     }
-
-    /// <summary>A submitted value matches a candidate directly, or by key when the candidate is a zone, space or link.</summary>
-    private static bool Matches(object? candidate, object? supplied) =>
-        Values.Equal(candidate, supplied)
-        || (candidate is ZoneRef or LinkRef && supplied is string key && Values.Wire(candidate) is string candidateKey && key == candidateKey);
 
     // ---- 2. Do ----
 

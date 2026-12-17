@@ -213,8 +213,7 @@ internal static class Normalizer
                     w.WriteStartObject();
                     w.WriteString("name", p.Name);
                     w.WriteString("label", p.Label);
-                    w.WritePropertyName("from");
-                    AstWriter.WriteExpr(w, p.From.Node);
+                    WriteParamBody(w, p);
                     w.WriteEndObject();
                 }
                 w.WriteEndArray();
@@ -245,6 +244,25 @@ internal static class Normalizer
             w.WriteEndObject();
         }
         return buffer.WrittenSpan.ToArray();
+    }
+
+    /// <summary>The kind and slots of one parameter. A plain <c>pick</c> is written exactly as before the other kinds existed.</summary>
+    private static void WriteParamBody(Utf8JsonWriter w, ActionParamDef p)
+    {
+        if (p.Kind != ParamKind.Pick) w.WriteString("kind", ActionParamDef.KindName(p.Kind));
+        var counts = p.Kind is ParamKind.PickMany or ParamKind.Order or ParamKind.Number;
+        foreach (var (name, expr) in new[]
+                 {
+                     ("from", p.Kind is ParamKind.Number or ParamKind.Text ? null : p.From),
+                     ("min", counts ? p.Min : null), ("max", counts ? p.Max : null),
+                     ("oneOf", p.Kind == ParamKind.Text ? p.OneOf : null),
+                 })
+        {
+            if (expr is null) continue;
+            w.WritePropertyName(name);
+            AstWriter.WriteExpr(w, expr.Node);
+        }
+        if (p.Kind == ParamKind.Text) w.WriteNumber("maxLength", p.MaxLength);
     }
 
     private static void WriteScript(Utf8JsonWriter w, string name, CompiledScript script)

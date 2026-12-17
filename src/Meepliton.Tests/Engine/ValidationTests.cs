@@ -213,8 +213,9 @@ public class ValidationTests
     public void Action_parameters_are_limited_and_may_refer_to_earlier_ones()
     {
         AssertError(Check(d => d["actions"]![0]!["params"] = JsonNode.Parse("""
-            [ { "name": "a", "from": "[1]" }, { "name": "b", "from": "[1]" }, { "name": "c", "from": "[1]" } ]
-            """)), "actions[0].params", "at most 2");
+            [ { "name": "a", "from": "[1]" }, { "name": "b", "from": "[1]" }, { "name": "c", "from": "[1]" },
+              { "name": "d", "from": "[1]" }, { "name": "e", "from": "[1]" }, { "name": "f", "from": "[1]" }, { "name": "g", "from": "[1]" } ]
+            """)), "actions[0].params", "at most 6");
         Assert.True(Check(d => d["actions"]![0]!["params"] = JsonNode.Parse("""
             [ { "name": "a", "from": "[1, 2]" }, { "name": "b", "from": "filter([1, 2, 3], x => x > a)" } ]
             """)).IsValid);

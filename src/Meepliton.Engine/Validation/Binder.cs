@@ -225,9 +225,12 @@ internal sealed class Binder
             var seen = new List<string>();
             foreach (var p in action.Params)
             {
-                var ctx = new RuleContext { Slot = p.From.Slot, AllowRandom = false };
-                foreach (var s in seen) ctx.Scopes[0][s] = LocalKind.Parameter;
-                CheckExpr(p.From.Node, ctx);
+                foreach (var e in p.Expressions)
+                {
+                    var ctx = new RuleContext { Slot = e.Slot, AllowRandom = false };
+                    foreach (var s in seen) ctx.Scopes[0][s] = LocalKind.Parameter;
+                    CheckExpr(e.Node, ctx);
+                }
                 seen.Add(p.Name);
             }
             foreach (var r in action.Require)

@@ -738,7 +738,9 @@ public class EvaluationTests
             var game = Game(sections);
             using var state = Start(game, players, 8);
             var reloaded = GameEngine.LoadFromState(state.RootElement);
-            var (player, action) = AllMoves(reloaded, state, players).First();
+            var plain = AllMoves(reloaded, state, players).Where(m => m.Action.Inputs is null).ToList();
+            if (plain.Count == 0) continue; // every move of this game takes typed input; the input tests cover them
+            var (player, action) = plain[0];
             var result = GameEngine.Apply(reloaded, state.RootElement, player, Action(action.Type, action.Params));
             Assert.True(result.Accepted, name);
             // The new state must itself be loadable: read, write, read.

@@ -75,16 +75,15 @@ internal static class Projection
 
         WriteStyle(w);
 
-        var legal = GameRunner.Legal(game, state, viewer, limits);
+        var legal = LegalActions.For(game, state, viewer, limits);
         w.WriteStartArray("legalActions");
         foreach (var a in legal) WriteAction(w, a);
         w.WriteEndArray();
 
         w.WritePropertyName("mySubmission");
         if (!state.Submissions.TryGetValue(viewer, out var mine)) w.WriteNullValue();
-        else WriteAction(w, legal.FirstOrDefault(a => a.Type == mine.Type && a.Params.All(kv => Values.Wire(kv.Value) is var wire && Values.Equal(wire, mine.Params.GetValueOrDefault(kv.Key))))
-            ?? new RunnableAction(mine.Type, model.ActionById[mine.Type].Label, new Dictionary<string, object?>(mine.Params),
-                mine.Params.ToDictionary(kv => kv.Key, kv => Values.Str(kv.Value))));
+        else WriteAction(w, new RunnableAction(mine.Type, model.ActionById[mine.Type].Label, new Dictionary<string, object?>(mine.Params),
+            mine.Params.ToDictionary(kv => kv.Key, kv => LabelOfSubmitted(kv.Value))));
 
         w.WriteStartArray("log");
         foreach (var line in state.Log) w.WriteStringValue(line);
@@ -120,8 +119,48 @@ internal static class Projection
             writer.WriteStartObject("paramLabels");
             foreach (var (name, label) in a.ParamLabels) w.WriteString(name, label);
             writer.WriteEndObject();
+            if (a.Inputs is not null) WriteInputs(writer, a.Inputs);
             writer.WriteEndObject();
         }
+
+        void WriteInputs(Utf8JsonWriter writer, IReadOnlyList<RunnableInput> inputs)
+        {
+            writer.WriteStartArray("inputs");
+            foreach (var input in inputs)
+            {
+                writer.WriteStartObject();
+                writer.WriteString("name", input.Name);
+                writer.WriteString("label", input.Label);
+                writer.WriteString("kind", ActionParamDef.KindName(input.Kind));
+                if (input.Candidates is not null)
+                {
+                    writer.WriteStartArray("candidates");
+                    foreach (var (value, label) in input.Candidates)
+                    {
+                        writer.WriteStartObject();
+                        writer.WritePropertyName("value");
+                        Normalizer.WriteValue(writer, Values.Wire(value));
+                        writer.WriteString("label", label);
+                        writer.WriteEndObject();
+                    }
+                    writer.WriteEndArray();
+                }
+                if (input.Min is { } min) writer.WriteNumber("min", min);
+                if (input.Max is { } max) writer.WriteNumber("max", max);
+                if (input.MaxLength is { } maxLength) writer.WriteNumber("maxLength", maxLength);
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
+        }
+
+        // A submitted value is stored as it travelled (keys for places), so places are turned back into references to be labelled.
+        string LabelOfSubmitted(object? value) => value switch
+        {
+            List<object?> list => string.Join(", ", list.Select(LabelOfSubmitted)),
+            string key when state.Zones.ContainsKey(key) || model.PlaceByKey.ContainsKey(key) =>
+                LegalActions.Describe(Values.FromKey(model, key), model, state, appearance),
+            _ => LegalActions.Describe(value, model, state, appearance),
+        };
 
         // Variable visibility: "owner" shows a player variable only to that player; "hidden" shows it to nobody.
         bool Visible(VarDef v, string? owner) => v.Visibility switch

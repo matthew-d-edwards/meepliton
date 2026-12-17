@@ -64,7 +64,35 @@ internal sealed record RuleDef(string Id, string On, string? Var, string? Action
     public bool IsStanding => On == Always;
 }
 
-internal sealed record ActionParamDef(string Name, string Label, CompiledExpr From);
+/// <summary>What a player gives for one action parameter (format reference, 15.1).</summary>
+internal enum ParamKind { Pick, PickMany, Order, Number, Text }
+
+/// <summary>
+/// One action parameter. <c>pick</c>, <c>pickMany</c> and <c>order</c> choose among the candidates of <see cref="From"/>;
+/// <c>number</c> has <see cref="Min"/> and <see cref="Max"/>; <c>text</c> has <see cref="MaxLength"/> and an optional
+/// <see cref="OneOf"/> word list. <see cref="Min"/> and <see cref="Max"/> are also the counts of a <c>pickMany</c> or <c>order</c>.
+/// </summary>
+internal sealed record ActionParamDef(
+    string Name, string Label, ParamKind Kind, CompiledExpr? From = null, CompiledExpr? Min = null, CompiledExpr? Max = null,
+    int MaxLength = ActionParamDef.DefaultMaxLength, CompiledExpr? OneOf = null)
+{
+    public const int DefaultMaxLength = 40;
+
+    /// <summary>The most parameters one action may take.</summary>
+    public const int MaxPerAction = 6;
+
+    public static string KindName(ParamKind kind) => kind switch
+    {
+        ParamKind.PickMany => "pickMany",
+        ParamKind.Order => "order",
+        ParamKind.Number => "number",
+        ParamKind.Text => "text",
+        _ => "pick",
+    };
+
+    /// <summary>Every expression slot of the parameter, in the order they are written.</summary>
+    public IEnumerable<CompiledExpr> Expressions => new[] { From, Min, Max, OneOf }.OfType<CompiledExpr>();
+}
 
 internal sealed record RequireDef(CompiledExpr When, string Message);
 
