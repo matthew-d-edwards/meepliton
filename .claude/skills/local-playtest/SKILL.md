@@ -76,3 +76,15 @@ Frontend (TS/React) changes need **no restart** — Vite HMR picks them up; just
 ## 6. Cleanup
 
 `aspire run` writes `aspire.config.json` at the repo root (CLI artifact). Stop the stack with `aspire stop` when done.
+
+## 7. Cloud-session (Linux) playtests
+
+The sections above describe a Windows/Aspire setup. In cloud sessions:
+
+- **Playwright** lives at `/opt/node-tools/node_modules/playwright` (import it from there).
+- **Use `localhost`, not `127.0.0.1`** — the login cookie is host-bound.
+- **Postgres** may be stopped after a pause: `pg_ctlcluster 16 main start`.
+- **Restart the API** after any engine/C# change and to reseed the example games; a running API serves stale engine code.
+- **Run your own Vite on your own port** and stop only that PID (never `pkill node`; other agents share the machine).
+- **Never run replays/playtests in parallel** — browser starvation produces timeouts that look like product bugs. Run them one at a time; re-run a failing one alone before reporting a bug.
+- Report using the three-way split: run on real stack / unit-tested only / unverified.

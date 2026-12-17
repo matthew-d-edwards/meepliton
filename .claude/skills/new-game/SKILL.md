@@ -4,6 +4,8 @@ description: Deep guide for designing and implementing a complete new Meepliton 
 user-invocable: false
 ---
 
+**Originality rule:** example games, seeded demos and test games must be original — no commercial game names, maps, card lists, rules text or art. Use generic stand-ins.
+
 ## Design process
 
 Before writing any code, answer these questions:

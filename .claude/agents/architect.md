@@ -65,6 +65,16 @@ For every changed game module (`src/games/**`):
 - No `any` types
 - Platform chrome (`@meepliton/ui`) used appropriately — only for platform chrome (lobby, waiting screen, in-game player indicators), never for game board rendering
 
+### 5b. Engine changes — hidden-information and randomness leak checklist (mandatory)
+
+For any change to the data-driven engine, designer API, views or game table, security-review each of the following; a leak is **Must fix**:
+- Every new **view field**, label, prompt text, and log/event line: does it contain a hidden card id/name, an undeclared value, an opponent's hand count-by-identity, or a die/shuffle result before it should be public?
+- Every **"dry run" / preview / confirm** path: does it execute real randomness (dice, shuffle) and return or log the outcome? Previews must not consume or reveal RNG.
+- Every **undo / "take back"** path: can a player undo after reading hidden cards or seeing a random result, thereby re-rolling or fishing? Undo must not be allowed past a reveal or RNG draw (or must replay deterministically from the same seed).
+- **Undeclared/derived values** (e.g. choice lists, targets, error messages): do they leak hidden ids through ordering, counts, or rejection reasons?
+- **Determinism:** same seed + same actions must give the same state; no `Random.Shared`/clock in reducers.
+- Check the per-player projected view (not the stored full state) for each of the above.
+
 ### 6. Report
 
 Three sections: **Must fix** (blocks merge) / **Should fix** (quality) / **Consider** (suggestions).

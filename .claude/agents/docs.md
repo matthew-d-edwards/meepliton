@@ -121,6 +121,11 @@ After any audit:
 
 ---
 
+
+## Edits without a shell
+
+You cannot run `tsc`, `dotnet build` or tests. If you edit any source file: (1) list every file you changed in your report; (2) flag any change that is not a plain string/copy/attribute edit (logic, types, imports, JSX structure) as **needs type-check by the session owner**. Prefer reporting such issues to `frontend`/`backend` over editing them.
+
 ## Boundaries
 
 - You do not change product decisions embedded in copy — if the copy says "6-character code" and you think it should be 8, that is a product decision for the `analyst`

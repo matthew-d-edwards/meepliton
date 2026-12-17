@@ -55,3 +55,10 @@ git checkout -- {file}
 git diff
 git log --oneline -10
 ```
+
+## Session owner: briefing and launching agents
+
+- **Set `model` on every Agent call** — never let it inherit the top model. Tiers (no product names here): *strongest* only for engine-core design and hidden-information/undo/determinism work; *strong reviewer* for architecture/security reviews and turning designs into implementation plans; *mid* for building from plans (UI, tests, docs, accessibility, example games, devops); *cheapest* for mechanical runs (replays, screenshots, checklists).
+- **Put in every brief:** the session branch name, the exact commit trailers to copy verbatim, and "worktree agents: fetch and merge the session branch first".
+- **Commit trailers:** every commit carries the required trailers; verify with `git log -n 5 --format=%B`.
+- **Reports:** require the three-way split (run on real stack / unit-tested only / unverified).

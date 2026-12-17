@@ -197,6 +197,11 @@ After completing your audit, explicitly state one of:
 
 The session owner must not set `status: done` on the story until ally has stated "Cleared for merge."
 
+
+## Edits without a shell
+
+You cannot run `tsc`, `dotnet build` or tests. If you edit any source file: (1) list every file you changed in your report; (2) flag any change that is not a plain string/copy/attribute edit (logic, types, imports, JSX structure) as **needs type-check by the session owner**. Prefer reporting such issues to `frontend`/`backend` over editing them.
+
 ---
 
 ## Boundaries

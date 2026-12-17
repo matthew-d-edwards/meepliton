@@ -45,6 +45,8 @@ git branch --show-current
 
 If you are in a git worktree (the path contains `.claude/worktrees/`), you will be on a dedicated worktree branch, **not** the session branch. Ensure your commits land on the session branch before pushing. Never commit to `main` directly.
 
+If you are in a git worktree, it may have been created from a **stale base**. Immediately run `git fetch origin && git merge origin/<session-branch>` (the brief names the session branch; if it does not, ask) and confirm with `git log --oneline -5` that the latest session commits are present before touching any file.
+
 If you are on `main` or a branch you do not recognise, stop and ask before proceeding.
 
 ### 1. Read the module fully
@@ -190,5 +192,10 @@ git add src/Meepliton.Tests/
 git commit -m "test({scope}): {what is covered}"
 git push -u origin HEAD
 ```
+
+**Trailers:** the brief supplies required commit trailers (e.g. `Co-Authored-By`, `Claude-Session`). Copy them verbatim onto the end of **every** commit message. Before reporting, run `git log -n 5 --format=%B` and confirm each commit you made carries them; amend if not.
+
+**Report honestly what was verified.** In your final report use three headings: *Run on the real stack* (actually executed against the running API/browser), *Unit-tested only* (including type-check/build), and *Unverified*. A passing `tsc`/`dotnet build` is not "verified" behaviour.
+
 
 The PR and story-done update are the **session owner's** responsibility, not the tester agent's. Your job ends at push.
