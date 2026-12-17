@@ -382,7 +382,6 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
                   <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} data-sc={fill.data} {...editHost?.attrs('space', sp.key)} {...about.on(info)} aria-hidden={ch.length === 0 && sp.cards.length === 0 && !sp.count ? true : undefined}>
                     <span className={styles.shape} />
                     {toImageRef(sp.image) && <SpaceArt image={sp.image} />}
-                    {showNames && sp.label && <span className={styles.spaceName} aria-hidden="true"><RichText text={sp.label} /></span>}
                     {showLabels && !showNames && sp.label && !DEFAULT_LABEL.test(sp.label) && <span className={styles.spaceLabel} aria-hidden="true"><RichText text={sp.label} /></span>}
                     <CellPieces cards={sp.cards} target={target} selected={selected} count={sp.count} showBadge={!seeable} live={live} />
                     {multi
@@ -431,6 +430,14 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
               <li key={`text|${g.link.id}|${g.link.from}`} className="sr-only">{`${linkName(g.link)}, ${contents(g.link.cards)}`}</li>
             ))}
           </ul>
+          {/* Names sit in a layer of their own above every space, so a neighbour never covers one; they wrap and stay inside the picture. */}
+          {showNames && (
+            <ul className={styles.tags} aria-hidden="true">
+              {board.spaces.filter(sp => sp.label).map(sp => (
+                <li key={sp.key} className={styles.tag} style={{ '--x': sp.x, '--y': sp.y, '--h': sp.h, '--n': Math.min(spoken(sp.label).length, 40) } as CSSProperties}><RichText text={sp.label} /></li>
+              ))}
+            </ul>
+          )}
           </div>
         </div>
         </div>

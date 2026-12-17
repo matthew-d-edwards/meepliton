@@ -19,17 +19,18 @@ import { LookTab } from '../tabs/LookTab'
 import { OptionsTab } from '../tabs/OptionsTab'
 import { SharingTab } from '../tabs/SharingTab'
 import { TestTab } from '../tabs/TestTab'
-import { suggestName } from '../tabs/ArtManager'
 import { ExprSlot } from '../slots/RuleSlot'
 import { ScriptCard } from './sentence/Cards'
 import { baseEnv } from './sentence/env'
-import { ASSET_LIMITS } from '../api'
 import '../designer.css'
 import './workshop.css'
 import { ActionMenu } from './ActionMenu'
 import * as C from './commands'
 import { CommandPalette, PaletteCommand } from './CommandPalette'
 import { WorkshopContext, WorkshopCtx } from './ctx'
+import type { ArtRequest } from './ctx'
+import { ArtHost } from './art/ArtHost'
+import { uploadFiles } from './art/artApi'
 import { DragData, DropData, overText, planDrop } from './dnd'
 import { collision, makeKeyboardGetter } from './dndKit'
 import { FlowStrip } from './FlowStrip'
@@ -113,6 +114,7 @@ export default function WorkshopPage() {
   const [expansionError, setExpansionError] = useState<string | null>(null)
   const [openFold, setOpenFold] = useState<string>('basics')
   const [recover, setRecover] = useState<GameDefinition | null>(null)
+  const [artReq, setArtReq] = useState<ArtRequest | null>(null)
   const pictureInput = useRef<HTMLInputElement>(null)
   const pictureTarget = useRef<Thing | null>(null)
   const openerRef = useRef<HTMLElement | null>(null)
@@ -294,19 +296,9 @@ export default function WorkshopPage() {
     if (!cur || readOnly || files.length === 0) return
     const images = files.filter(f => ['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(f.type))
     if (images.length === 0) { announce('That file is not a picture. Use PNG, JPEG, WebP or GIF.'); showToast('That file is not a picture. Use PNG, JPEG, WebP or GIF.'); return }
-    const taken = (cur.assets ?? []).map(a => a.name)
-    const added: { name: string; id: string }[] = []
-    for (const f of images.slice(0, 5)) {
-      if (f.size > ASSET_LIMITS.maxFileBytes) { announce(`${f.name} is too big. Pictures can be up to 512 KB.`); showToast(`${f.name} is too big. Pictures can be up to 512 KB.`); continue }
-      try {
-        const name = suggestName(f.name, [...taken, ...added.map(a => a.name)])
-        const info = await designerApi.uploadAsset(id, f, name)
-        added.push({ name, id: info.id })
-      } catch (e) {
-        announce(e instanceof Error ? e.message : 'The picture could not be uploaded.')
-        showToast(e instanceof Error ? e.message : 'The picture could not be uploaded.')
-      }
-    }
+    const res = await uploadFiles(id, cur, images.slice(0, 20))
+    for (const p of res.problems) { announce(p); showToast(p) }
+    const added = res.added
     if (added.length === 0) return
     const first = added[0].name
     commit(`Add picture ${first}`, d => {
@@ -338,6 +330,13 @@ export default function WorkshopPage() {
     if (entry.disabled && !entry.children) { announce(entry.disabled); showToast(entry.disabled); return }
     if (entry.ui === 'rename') { select(thing, `${pathOfThing(cur, thing)}.id`); return }
     if (entry.ui === 'picture') { pictureTarget.current = thing; pictureInput.current?.click(); return }
+    if (entry.ui === 'faces') { setArtReq({ kind: 'faces', pieceId: thing.kind === 'piece' ? thing.id : undefined }); return }
+    if (entry.ui === 'sheetUse') { setArtReq({ kind: 'sheetUse', pieceId: thing.kind === 'piece' ? thing.id : undefined }); return }
+    if (entry.ui === 'boardPicture') { setArtReq({ kind: 'board', boardId: thing.kind === 'board' ? thing.id : thing.kind === 'space' ? thing.id.split('@')[0] : undefined }); return }
+    if (entry.ui === 'matPicture') { setArtReq({ kind: 'mat', placeId: thing.kind === 'place' ? thing.id : undefined }); return }
+    if (entry.ui === 'icons') { setArtReq({ kind: 'icons', valueId: thing.kind === 'value' ? thing.id : undefined }); return }
+    if (entry.ui === 'library') { setArtReq({ kind: 'library' }); return }
+    if (entry.ui === 'look') { setArtReq({ kind: 'look' }); return }
     if (entry.ui === 'moveTo') { setMoveTo(thing); return }
     if (entry.ui === 'uses') { setUsesFor(thing); return }
     if (entry.ui === 'delete') { requestDelete(thing); return }
@@ -690,7 +689,8 @@ export default function WorkshopPage() {
   // ── Context handed to every region ────────────────────────────────────────
   const ws: WorkshopCtx | null = useMemo(() => (definition ? {
     def: definition, readOnly, selected, select, commit, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, dropFiles: (f, t) => void handleFiles(f, t), openRecipes: (r?: string) => setRecipes({ initial: r ?? null }),
-  } : null), [definition, readOnly, selected, select, commit, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, handleFiles])
+    openArt: (r: ArtRequest) => setArtReq(r), view: preview.good?.views[String(Math.min(seat, Math.max(0, (preview.good?.players ?? 1) - 1)))] ?? preview.good?.views['0'] ?? null,
+  } : null), [definition, readOnly, selected, select, commit, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, handleFiles, preview.good, seat])
 
   const names = useMemo(() => (definition ? mergeForNames(definition, base) : null), [definition, base])
   const designerCtx = useMemo(() => (definition && names ? {
@@ -727,6 +727,16 @@ export default function WorkshopPage() {
     { id: 'value', label: 'Add a value', run: () => commit('Add value', d => C.addValue(d)) },
     { id: 'stage', label: 'Add a stage', run: () => commit('Add stage', d => C.addStage(d)) },
     { id: 'action', label: 'Add something players can do', run: () => commit('Add action', d => C.addAction(d, stageHint)) },
+    { id: 'routine', label: 'Add a routine', run: () => commit('Add routine', d => C.addRoutine(d)) },
+    { id: 'calc', label: 'Add a calculation', run: () => commit('Add calculation', d => C.addCalc(d)) },
+    { id: 'always', label: 'Add an always-checked rule', run: () => commit('Add always-checked rule', d => C.asSoonAs(d)) },
+    { id: 'art-library', label: 'Art library: add, rename, replace pictures', run: () => setArtReq({ kind: 'library' }) },
+    { id: 'art-faces', label: 'Give a piece a picture', run: () => setArtReq({ kind: 'faces', pieceId: selected.kind === 'piece' ? selected.id : undefined }) },
+    { id: 'art-sheet', label: 'Use a sheet for a piece', run: () => setArtReq({ kind: 'sheetUse', pieceId: selected.kind === 'piece' ? selected.id : undefined }) },
+    { id: 'art-board', label: 'Put a board on a picture board', run: () => setArtReq({ kind: 'board', boardId: selected.kind === 'board' ? selected.id : undefined }) },
+    { id: 'art-mat', label: 'Give a place a picture (a mat)', run: () => setArtReq({ kind: 'mat', placeId: selected.kind === 'place' ? selected.id : undefined }) },
+    { id: 'art-icons', label: 'Icons for values and words', run: () => setArtReq({ kind: 'icons', valueId: selected.kind === 'value' ? selected.id : undefined }) },
+    { id: 'art-look', label: 'Table background and colours', run: () => setArtReq({ kind: 'look' }) },
     { id: 'arrange', label: 'Arrange the table', run: () => { setTryIt(false); setArranging(true) } },
     { id: 'recipe', label: 'Add a ready-made pattern (recipe)', run: () => setRecipes({ initial: null }) },
     { id: 'undo', label: 'Undo', hint: 'Ctrl+Z', run: undo },
@@ -931,6 +941,7 @@ export default function WorkshopPage() {
               <ActionMenu title={nameOf(definition, menu.thing)} subtitle={menu.thing.kind === 'game' ? 'The game' : menu.thing.kind} entries={buildMenu(definition, menu.thing, { stage: stageHint })}
                 at={menu.at} onPick={e => { const th = menu.thing; closeMenu(); runEntry(e, th) }} onClose={closeMenu} />
             )}
+            <ArtHost req={artReq} onClose={() => setArtReq(null)} />
             {recipes && <RecipeDialog initial={recipes.initial} onClose={() => setRecipes(null)} />}
             {paletteOpen && <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />}
 

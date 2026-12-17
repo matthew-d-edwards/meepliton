@@ -55,6 +55,8 @@ export interface GameDefinition {
   actions: ActionDef[]
   view?: {
     card?: {
+      /** Section 19.2: `plain`, `framed` or `art` (or an expression giving one); `back` is the picture of a hidden piece; `size` is s, m, l or xl. */
+      face?: Expr; back?: Expr; size?: Expr
       label?: Expr; color?: Expr; image?: Expr; outline?: Expr; aspect?: Expr; rotation?: Expr; shape?: Expr
       /** Section 14.4: a list of values drawn as parts of the face (symbols, pips...). */
       parts?: Expr
@@ -155,7 +157,10 @@ export interface ItemDef {
   when?: Expr
 }
 
-export interface AssetRef { name: string; id: string }
+/** Section 19.1: one image that holds a grid of pictures. */
+export interface SheetDef { cols: number; rows: number; gap?: number; margin?: number; names?: string[] }
+/** Section 19.6: `width` and `height` are the pixel size of the image, copied by the designer from the upload answer. */
+export interface AssetRef { name: string; id: string; width?: number; height?: number; sheet?: SheetDef }
 
 export type ThemeFont = 'sans' | 'serif' | 'mono' | 'display'
 
@@ -175,7 +180,20 @@ export interface StyleDef {
   /** Asset names (see `assets`). */
   backgroundImage?: string
   cardBackImage?: string
-  boards?: Record<string, { image?: string; showGrid?: boolean }>
+  boards?: Record<string, BoardStyleDef>
+  /** Section 19.3: `:word:` in text is drawn as this picture (`name` or `name#cell`). */
+  icons?: Record<string, string>
+  /** Section 19.4: a mat picture behind a place. */
+  zones?: Record<string, { image?: string; fit?: PictureFit }>
+}
+
+export interface BoardStyleDef {
+  image?: string
+  showGrid?: boolean
+  fit?: PictureFit
+  showSpaces?: 'always' | 'hover' | 'never'
+  showLinks?: boolean
+  showLabels?: boolean
 }
 
 export interface ComponentSet {
@@ -254,6 +272,8 @@ export interface VarDef {
   show?: boolean
   /** Section 18.1: `none` keeps the value in the game but does not draw it. */
   display?: 'value' | 'none'
+  /** Section 19.3: a picture drawn beside the number (`name` or `name#cell`). */
+  icon?: string
   /** Section 16.2 */
   when?: Expr
 }
@@ -349,7 +369,11 @@ export interface CustomView {
 }
 
 /** One cell of a sheet (section 19.1). `gap` and `margin` are pixels in the source image. */
-export interface ImageCell { col: number; row: number; cols: number; rows: number; gap: number; margin: number }
+export interface ImageCell {
+  col: number; row: number; cols: number; rows: number; gap: number; margin: number
+  /** Pixel size of the whole sheet; sent when gap or margin is not 0 so the cell can be placed before the image loads. */
+  width?: number; height?: number
+}
 
 /**
  * A picture in a view (section 19.1): a whole uploaded image, or one cell of a sheet. The renderer also
@@ -619,7 +643,7 @@ export interface SimulationReport {
   endReasons: Record<string, number>
 }
 
-export interface AssetInfo { id: string; name: string; contentType: string; size: number }
+export interface AssetInfo { id: string; name: string; contentType: string; size: number; width?: number; height?: number }
 
 // ── Results, profiles and leaderboards (section 10) ─────────────────────────
 

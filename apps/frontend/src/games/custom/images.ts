@@ -8,8 +8,12 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/
 
 /** URL of an uploaded asset. The id is encoded as well as checked, so it can never break out of a path or CSS url(). */
 export function assetUrl(id: string): string {
-  return `/api/assets/${encodeURIComponent(id)}`
+  const v = versions.get(id)
+  return `/api/assets/${encodeURIComponent(id)}${v ? `?v=${v}` : ''}`
 }
+
+/** Pictures replaced while the page is open: asked for again under a new address, so the old bytes are not shown. */
+const versions = new Map<string, number>()
 
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n)
 
@@ -19,7 +23,10 @@ function cellOf(c: unknown): ImageCell | undefined {
   if (!finite(o.col) || !finite(o.row) || !finite(o.cols) || !finite(o.rows)) return undefined
   const cols = Math.floor(o.cols), rows = Math.floor(o.rows), col = Math.floor(o.col), row = Math.floor(o.row)
   if (cols < 1 || rows < 1 || col < 0 || row < 0 || col >= cols || row >= rows) return undefined
-  return { col, row, cols, rows, gap: finite(o.gap) && o.gap > 0 ? o.gap : 0, margin: finite(o.margin) && o.margin > 0 ? o.margin : 0 }
+  const out: ImageCell = { col, row, cols, rows, gap: finite(o.gap) && o.gap > 0 ? o.gap : 0, margin: finite(o.margin) && o.margin > 0 ? o.margin : 0 }
+  // The whole sheet's pixel size, sent with a padded sheet so it can be placed before the image has loaded.
+  if (finite(o.width) && finite(o.height) && o.width > 0 && o.height > 0) { out.width = o.width; out.height = o.height }
+  return out
 }
 
 /**
@@ -55,6 +62,14 @@ export function recordSize(id: string, w: number, h: number): void {
   listeners.forEach(l => l())
 }
 
+/** The bytes of a picture changed (the Workshop replaced it): forget what was learned and draw it again. */
+export function refreshAsset(id: string): void {
+  versions.set(id, Date.now())
+  sizes.delete(id)
+  requested.delete(id)
+  listeners.forEach(l => l())
+}
+
 /** Natural size of an asset once it has loaded (or been preloaded), else null. Re-renders when it becomes known. */
 export function useImageSize(id: string | null): Size | null {
   const [, tick] = useState(0)
@@ -81,7 +96,8 @@ export interface CellBox {
  * the box, shifted by `leftPct`/`topPct`. All percentages, so it is crisp and exact at any size.
  * Null when gap or margin are set and the sheet's size is not yet known.
  */
-export function cellBox(c: ImageCell, size: Size | null): CellBox | null {
+export function cellBox(c: ImageCell, learned: Size | null): CellBox | null {
+  const size: Size | null = c.width && c.height ? { w: c.width, h: c.height } : learned
   if (!needsSize(c)) {
     return { widthPct: c.cols * 100, heightPct: c.rows * 100, leftPct: -c.col * 100, topPct: -c.row * 100, ratio: size ? (size.w / c.cols) / (size.h / c.rows) : null }
   }
@@ -97,8 +113,8 @@ export function cellBox(c: ImageCell, size: Size | null): CellBox | null {
 /** Width / height of the picture a ref shows (the cell, or the whole image), when known. */
 export function useImageRatio(ref: ImageRef | null): number | null {
   const size = useImageSize(ref?.id ?? null)
-  if (!ref || !size) return null
-  if (!ref.cell) return size.w / size.h
+  if (!ref) return null
+  if (!ref.cell) return size ? size.w / size.h : null
   return cellBox(ref.cell, size)?.ratio ?? null
 }
 

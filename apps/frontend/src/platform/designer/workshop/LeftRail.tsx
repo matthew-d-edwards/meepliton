@@ -3,6 +3,7 @@ import { useDraggable, useDroppable } from '@dnd-kit/core'
 import * as C from './commands'
 import type { DragData, DropData, PresetKind } from './dnd'
 import { menuTriggerProps, useWorkshop } from './ctx'
+import type { ArtRequest } from './ctx'
 import { KindIcon } from './icons'
 import { useDesigner } from '../context'
 import { KIND_WORD, SECTIONS, Thing, ThingRow, listThings, sameThing, thingKey } from './model'
@@ -72,6 +73,25 @@ export function AddPalette() {
         <PaletteItem drag={preset('value', 'value', 'A value (like score)')} description="A number each player keeps." onAdd={() => add(d => C.addValue(d), 'Add a value')} />
         <PaletteItem drag={preset('stage', 'stage', 'A stage')} description="A part of a turn or round." onAdd={() => add(d => C.addStage(d), 'Add a stage')} />
         <PaletteItem drag={preset('action', 'action', 'Something players can do')} description="Drop it on a stage to allow it there." onAdd={() => add(d => C.addAction(d, ws.stageHint), 'Add an action')} />
+      </ul>
+      <h3 className="dz-rail-group">Calculations, routines and rules</h3>
+      <ul className="dz-palette-list">
+        <li className="dz-palette-item"><button type="button" className="dz-palette-btn" disabled={ws.readOnly} onClick={() => add(d => C.addCalc(d), 'Add a calculation')}><KindIcon kind="calc" /><span className="dz-palette-text"><span className="dz-palette-name">A calculation</span><span className="dz-palette-desc">A named number worked out from other things.</span></span></button></li>
+        <li className="dz-palette-item"><button type="button" className="dz-palette-btn" disabled={ws.readOnly} onClick={() => add(d => C.addRoutine(d), 'Add a routine')}><KindIcon kind="routine" /><span className="dz-palette-text"><span className="dz-palette-name">A routine</span><span className="dz-palette-desc">Steps you can run from several places.</span></span></button></li>
+        <li className="dz-palette-item"><button type="button" className="dz-palette-btn" disabled={ws.readOnly} onClick={() => add(d => C.asSoonAs(d), 'Add an always-checked rule')}><KindIcon kind="rule" /><span className="dz-palette-text"><span className="dz-palette-name">An always-checked rule</span><span className="dz-palette-desc">Checked all the time, such as when the game ends.</span></span></button></li>
+      </ul>
+      <h3 className="dz-rail-group">Art</h3>
+      <ul className="dz-palette-list">
+        {([
+          ['Art library...', 'Add, rename and replace pictures; cut sheets.', { kind: 'library' }],
+          ['Give a piece a picture...', 'Plain, picture with name, or full picture.', { kind: 'faces' }],
+          ['Use a sheet for a piece...', 'A different picture for each piece.', { kind: 'sheetUse' }],
+          ['Put a board on a picture...', 'Place spaces by hand on a map.', { kind: 'board' }],
+          ['Icons...', 'Pictures for values and words.', { kind: 'icons' }],
+          ['Table background and colours...', 'Background picture and colours.', { kind: 'look' }],
+        ] as [string, string, ArtRequest][]).map(([name, desc, req]) => (
+          <li key={name} className="dz-palette-item"><button type="button" className="dz-palette-btn" onClick={() => ws.openArt(req)}><KindIcon kind="piece" /><span className="dz-palette-text"><span className="dz-palette-name">{name}</span><span className="dz-palette-desc">{desc}</span></span></button></li>
+        ))}
       </ul>
     </div>
   )

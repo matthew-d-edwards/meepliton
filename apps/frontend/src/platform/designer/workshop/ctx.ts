@@ -1,9 +1,19 @@
 import { KeyboardEvent, MouseEvent, createContext, useContext } from 'react'
-import type { Diagnostic, GameDefinition } from '../../../engine/types'
+import type { CustomView, Diagnostic, GameDefinition } from '../../../engine/types'
 import type { Cmd } from './commands'
 import type { MenuEntry } from './menus'
 import type { Thing } from './model'
 import type { DragData } from './dnd'
+
+/** The art tools that open as dialogs (the library, faces, sheets, picture boards, mats, icons, the table's look). */
+export type ArtRequest =
+  | { kind: 'library'; focusAsset?: string }
+  | { kind: 'faces'; pieceId?: string }
+  | { kind: 'sheetUse'; pieceId?: string; sheet?: string }
+  | { kind: 'board'; boardId?: string }
+  | { kind: 'mat'; placeId?: string }
+  | { kind: 'icons'; valueId?: string }
+  | { kind: 'look' }
 
 export interface WorkshopCtx {
   def: GameDefinition
@@ -26,6 +36,10 @@ export interface WorkshopCtx {
   /** Open the recipe picker, optionally on one recipe. */
   openRecipes: (recipeId?: string) => void
   dragging: { kind: string; label: string; data: DragData } | null
+  /** Open one of the art tools. */
+  openArt: (req: ArtRequest) => void
+  /** The table as the live preview last drew it (the first seat), or null. */
+  view: CustomView | null
 }
 
 export const WorkshopContext = createContext<WorkshopCtx | null>(null)

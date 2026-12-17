@@ -12,11 +12,13 @@ interface DialogProps {
   role?: 'dialog' | 'alertdialog'
   /** Element to focus first; defaults to the first focusable element. */
   initialFocusSelector?: string
+  /** A roomy dialog for editors with pictures in them. */
+  wide?: boolean
 }
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
-export function Dialog({ title, onClose, children, role = 'dialog', initialFocusSelector }: DialogProps) {
+export function Dialog({ title, onClose, children, role = 'dialog', initialFocusSelector, wide = false }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null)
   const titleId = useId()
 
@@ -45,7 +47,7 @@ export function Dialog({ title, onClose, children, role = 'dialog', initialFocus
     <div className="dz-overlay" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
       <div
         ref={ref}
-        className="dz-dialog"
+        className={`dz-dialog${wide ? ' dz-dialog-wide' : ''}`}
         role={role}
         aria-modal="true"
         aria-labelledby={titleId}
