@@ -326,7 +326,7 @@ export interface BoardDef {
   /** Section 21.1: changeable values of each space, declared or bare. */
   state?: Record<string, Json>
   generate?: BoardGenerator
-  spaces?: { id: string; label?: string; x: number; y: number; w?: number; h?: number; outline?: SpaceOutline; props?: Record<string, PropValue> }[]
+  spaces?: { id: string; label?: string; x: number; y: number; w?: number; h?: number; outline?: SpaceOutline; color?: string; props?: Record<string, PropValue> }[]
   links?: { id?: string; from: string; to: string; kind?: string; oneWay?: boolean; place?: boolean; props?: Record<string, PropValue> }[]
 }
 
