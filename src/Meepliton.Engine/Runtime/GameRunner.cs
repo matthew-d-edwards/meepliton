@@ -64,7 +64,8 @@ internal static class GameRunner
             var cycle = new EvaluationCycle(game.Model, work, new Budget(limits), sink);
             var rejection = cycle.Process(playerId, request);
             if (rejection is not null) return Reject(rejection, sink);
-            Undo.Record(game, state, work, playerId, request, cycle.OnlyAsked);
+            Undo.Record(game, state, work, playerId, request, cycle.OnlyAsked, cycle.ReadHidden);
+            work.Watch = null;
             return new Outcome(work, null, false, sink?.Entries);
         }
         catch (RuleLimitException e)

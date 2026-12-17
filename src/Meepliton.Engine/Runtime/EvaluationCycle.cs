@@ -63,6 +63,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
                 return rejection;
             }
             trace?.Add("check", "accepted", $"{NameOf(playerId)}'s '{action!.Label}' was accepted: every requirement and check rule allows it.", path: ActionPath(action));
+            BeginHiddenWatch(playerId);
             if (!request.Confirmed && AskFirst(playerId, action!, scope!, request)) { state.Turn++; return null; }
             Do(playerId, action!, scope!);                                                                 // 2
             Run();                                                                                         // 3-6

@@ -173,6 +173,9 @@ internal sealed class GameState
     /// <summary>While a player's action runs in a phase with a manual end of turn: that player. Handing the turn on is then held. Never stored.</summary>
     public string? HoldingFor { get; set; }
 
+    /// <summary>While a player's move runs: notes whether its scripts looked at something that player cannot see (20.2). Never stored, never copied.</summary>
+    public HiddenWatch? Watch { get; set; }
+
     /// <summary>Set by <c>resume()</c> / <c>cancel()</c> / <c>endTurnNow()</c> in a prompt's choice; read by the cycle when the choice's script is done. Never stored.</summary>
     public string? PromptRequest { get; set; }
 

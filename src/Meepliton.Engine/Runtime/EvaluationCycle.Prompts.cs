@@ -22,6 +22,24 @@ internal sealed partial class EvaluationCycle
     /// <summary>True when an action only opened a question and changed nothing else (so there is nothing to take back).</summary>
     public bool OnlyAsked { get; private set; }
 
+    /// <summary>
+    /// True to note whether the move's scripts look at something the acting player cannot see, also in a game without take-back
+    /// (a confirmation's dry run needs to know; see <see cref="WhatWouldEnd"/>).
+    /// </summary>
+    public bool WatchHidden { get; init; }
+
+    /// <summary>True when the move's scripts looked at a piece or variable the acting player cannot see (see <see cref="HiddenWatch"/>).</summary>
+    public bool ReadHidden => state.Watch?.Read == true;
+
+    /// <summary>
+    /// Starts noting what the move's scripts look at. Called once the move has been checked: what a requirement or a list of
+    /// choices reads is already told by which moves are on offer, so it is not part of what the move itself found out.
+    /// </summary>
+    private void BeginHiddenWatch(string playerId)
+    {
+        if (WatchHidden || model.Meta.Undo != "none") state.Watch = HiddenWatch.Start(model, state, playerId);
+    }
+
     /// <summary>Notes who is acting: a manual-end phase starts holding the change of turn, and a rule that waits for the turn to be handed on starts counting.</summary>
     private void BeginTurnWatch(string playerId)
     {
@@ -88,8 +106,8 @@ internal sealed partial class EvaluationCycle
     /// null. An action that cannot be tried (a rule error) gives null, and the real attempt then reports the error.
     /// <para>
     /// The copy has the same random stream and the same hidden cards as the real game, so what it finds out is exactly what
-    /// will happen. When that depended on something the player cannot know yet (the try used randomness, or moved or showed a
-    /// piece they could not see), saying "this ends your turn" only when it will would tell them the roll or the card before they
+    /// will happen. When that depended on something the player cannot know yet (the try used randomness, moved or showed a
+    /// piece they could not see, or read such a piece or a variable they are not shown), saying "this ends your turn" only when it will would tell them the roll or the card before they
     /// commit. Then <paramref name="cannotTell"/> is true and nothing is predicted: the plain question is asked, every time
     /// (format reference, 20.6).
     /// </para>
@@ -100,8 +118,9 @@ internal sealed partial class EvaluationCycle
         var copy = state.Clone();
         try
         {
-            var rejected = new EvaluationCycle(model, copy, new Budget(budget.Limits)).Process(playerId, request with { Confirmed = true }) is not null;
-            cannotTell = !rejected && (copy.Counter != state.Counter || Undo.LearnedSomething(model, state, copy, playerId));
+            var trial = new EvaluationCycle(model, copy, new Budget(budget.Limits)) { WatchHidden = true };
+            var rejected = trial.Process(playerId, request with { Confirmed = true }) is not null;
+            cannotTell = !rejected && (copy.Counter != state.Counter || trial.ReadHidden || Undo.LearnedSomething(model, state, copy, playerId));
             if (rejected || cannotTell) return null;
             if (copy.IsOver) return "the game";
             return ActivePlayers(model, copy, new Budget(budget.Limits)).Contains(playerId) ? null : "your turn";
@@ -151,6 +170,7 @@ internal sealed partial class EvaluationCycle
         state.HoldingFor = open.PromptId == PromptInstance.EndTurn ? null : HoldsTurnEnd(playerId) ? playerId : null;
         _handedOn = false;
         _activeAtStart = model.HasTurnEndRules ? [.. ActivePlayers()] : null;
+        BeginHiddenWatch(playerId);
         try
         {
             state.PromptRequest = open.PromptId switch { PromptInstance.Confirm => choiceId == "yes" ? "resume" : null, PromptInstance.EndTurn => "endTurn", _ => null };
@@ -184,7 +204,11 @@ internal sealed partial class EvaluationCycle
             case "resume":
                 if (answered.Held is not { } held) throw new RuleException("resume() can only be used in an answer to a held action.");
                 var again = new ActionRequest(held.Action, held.Params, Confirmed: true);
-                if (Check(playerId, again, out var action, out var scope) is { } reason)
+                var watch = state.Watch;
+                state.Watch = null; // checking is not looking (see BeginHiddenWatch)
+                var reason = Check(playerId, again, out var action, out var scope);
+                state.Watch = watch;
+                if (reason is not null)
                 {
                     TraceRefusal(reason);
                     return reason;

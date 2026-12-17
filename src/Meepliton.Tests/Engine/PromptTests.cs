@@ -523,4 +523,19 @@ public class ConfirmLastTests
         Assert.Equal("Draw?", prompts[0].GetProperty("text").GetString());
         Assert.Equal(2, Zone(state, "deck").Length); // nothing happened yet
     }
+
+    [Theory]
+    [InlineData("c1", "c2")]
+    [InlineData("c2", "c1")]
+    public void A_move_decided_by_a_hidden_card_that_stays_where_it_is_is_asked_about_the_same_way(string bottom, string top)
+    {
+        var d = Definition(Bombs);
+        d["actions"]![0]!["effect"] = "if (top(deck).bomb == 1) { current = next(me); }";
+        var game = Compile(d);
+        var state = Edit(Start(game), s => Arrange(s, "deck", ("deck", [bottom, top])));
+        Assert.True(Do(game, ref state, "p1", "draw").Accepted);
+        var prompts = PromptTests.View(game, state, "p1").GetProperty("prompts");
+        Assert.Equal(1, prompts.GetArrayLength());
+        Assert.Equal("Draw?", prompts[0].GetProperty("text").GetString());
+    }
 }

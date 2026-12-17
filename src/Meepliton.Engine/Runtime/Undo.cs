@@ -8,8 +8,8 @@ internal sealed record UndoInfo(string Label, int Steps);
 /// <summary>
 /// Taking back moves (format reference, 20.2). Before each of the acting player's moves the state is kept as a mark; <c>$undo</c> goes
 /// back to the last one. A mark (and every earlier one) is thrown away as soon as going back would not be honest, which is worked out
-/// by comparing the state before and after the move: randomness used, something newly seen by the player or moved from where
-/// they could not see, another player acting or being asked, the turn changing hands, a timer, the end of the game, or an action
+/// by comparing the state before and after the move, and by noting what its scripts looked at: randomness used, something
+/// newly seen by the player or moved from where they could not see, a hidden piece or variable read by a script, another player acting or being asked, the turn changing hands, a timer, the end of the game, or an action
 /// marked <c>"undo": false</c>.
 /// </summary>
 internal static class Undo
@@ -92,10 +92,18 @@ internal static class Undo
     // ---- keeping marks ----
 
     /// <summary>Called after every accepted action: keeps, extends or throws away the acting player's marks on <paramref name="after"/>.</summary>
-    public static void Record(CompiledGame game, GameState before, GameState after, string player, ActionRequest request, bool onlyAsked)
+    /// <param name="readHidden">True when the move's scripts looked at something the player cannot see (see <see cref="HiddenWatch"/>).</param>
+    public static void Record(CompiledGame game, GameState before, GameState after, string player, ActionRequest request, bool onlyAsked, bool readHidden = false)
     {
         var model = game.Model;
         if (model.Meta.Undo == "none") return;
+        if (readHidden)
+        {
+            // What was read may now be in a value, a log line or the words of a question (even one that was only asked): the player
+            // has learned something, so neither this move nor the ones before it can be taken back.
+            after.Undo = null;
+            return;
+        }
         if (onlyAsked || IsDeclined(before, request))
         {
             after.Undo = before.Undo; // a question was only asked, or turned down: nothing changed
