@@ -39,6 +39,29 @@ internal static class Commands
                     it.Charge(moving.Length);
                     foreach (var c in moving) it.State.Move(c, to);
                 }),
+            new("reveal", components, "Let the given players see a piece wherever it is, until it moves to a different place.",
+                [E("piece"), E("players")],
+                (it, a) =>
+                {
+                    var piece = Component(it, a[0], "reveal");
+                    var players = a[1] is string single ? new List<string> { single } : it.PlayersOf(a[1], "reveal() players");
+                    var info = it.State.EditPiece(piece);
+                    info.Hidden = false;
+                    foreach (var p in players)
+                        if (!info.Reveal.Contains(p)) info.Reveal.Add(p);
+                    if (info.IsDefault) it.State.Pieces.Remove(piece);
+                }),
+            new("hide", components, "Hide a piece from everyone, even in a public place, until it moves to a different place.",
+                [E("piece")],
+                (it, a) =>
+                {
+                    var info = it.State.EditPiece(Component(it, a[0], "hide"));
+                    info.Reveal.Clear();
+                    info.Hidden = true;
+                }),
+            new("unhide", components, "Remove reveal and hide from a piece, so its place decides who sees it again.",
+                [E("piece")],
+                (it, a) => it.State.ClearVisibility(Component(it, a[0], "unhide"))),
             new("shuffle", components, "Shuffle a zone using the game's seeded random generator.", [E("zone")],
                 (it, a) =>
                 {
@@ -46,14 +69,15 @@ internal static class Commands
                     it.Charge(cards.Count);
                     it.State.Shuffle(cards);
                 }),
-            new("goto", flow, "Switch to another phase once the current script finishes; that phase's onEnter then runs.",
+            new("goto", flow, "Replace the current phase with another once the running script finishes: the old phase's onExit runs, then the new phase's onEnter.",
                 [E("phase")],
-                (it, a) =>
-                {
-                    if (a[0] is not string id || !it.Model.PhaseById.ContainsKey(id))
-                        throw new RuleException($"goto(): there is no phase '{Values.Str(a[0])}'.");
-                    it.State.PendingGoto = id;
-                }),
+                (it, a) => it.State.PendingChange = new PhaseChange(PhaseChangeKind.Goto, PhaseArg(it, a[0], "goto"))),
+            new("enter", flow, "Start another phase on top of the current one (a response window, an auction inside a turn); leave() returns to the current one.",
+                [E("phase")],
+                (it, a) => it.State.PendingChange = new PhaseChange(PhaseChangeKind.Enter, PhaseArg(it, a[0], "enter"))),
+            new("leave", flow, "End the phase started with enter and resume the one beneath it (its onResume runs, not its onEnter).",
+                [],
+                (it, _) => it.State.PendingChange = new PhaseChange(PhaseChangeKind.Leave, null)),
             new("log", flow, "Add a line to the public game log (the last 50 are kept).", [E("text")],
                 (it, a) => it.State.AddLog(Values.Str(a[0]))),
             new("endGame", flow, "End the game. The winners are a list of players; an empty list is a draw.", [E("winners")],
@@ -68,13 +92,18 @@ internal static class Commands
                         if (!winners.Contains(id)) winners.Add(id);
                     }
                     it.State.Winners = winners;
-                    it.State.PendingGoto = null;
+                    it.State.PendingChange = null;
                 }),
         ];
 
         All = all;
         ByName = all.ToDictionary(c => c.Name);
     }
+
+    private static string PhaseArg(Interpreter it, object? v, string cmd) =>
+        v is string id && it.Model.PhaseById.ContainsKey(id)
+            ? id
+            : throw new RuleException($"{cmd}(): there is no phase '{Values.Str(v)}'.");
 
     private static string Component(Interpreter it, object? v, string cmd) =>
         v is string id && it.State.Location.ContainsKey(id)

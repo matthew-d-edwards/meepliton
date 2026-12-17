@@ -28,11 +28,13 @@ internal static class Projection
         if (current is null) w.WriteNull("currentPlayerId"); else w.WriteString("currentPlayerId", current);
 
         w.WriteStartArray("activePlayerIds");
-        if (!state.IsOver)
-        {
-            if (phase.ActiveAll) foreach (var p in state.Players) w.WriteStringValue(p.Id);
-            else if (state.Current is not null) w.WriteStringValue(state.Current);
-        }
+        foreach (var id in ActiveFor(model, state, budget)) w.WriteStringValue(id);
+        w.WriteEndArray();
+
+        // Simultaneous phases: everyone sees who has locked in a choice, only the chooser sees what it is.
+        w.WriteString("mode", phase.Simultaneous ? "simultaneous" : "turns");
+        w.WriteStartArray("submittedPlayerIds");
+        foreach (var p in state.Players.Where(p => state.Submissions.ContainsKey(p.Id))) w.WriteStringValue(p.Id);
         w.WriteEndArray();
 
         var status = EvaluateStatus(model, state, budget, viewer);
@@ -45,16 +47,18 @@ internal static class Projection
             w.WriteString("id", p.Id);
             w.WriteString("name", p.Name);
             w.WriteNumber("seat", p.Seat);
-            if (model.Meta.SeatParityTeams) w.WriteNumber("team", p.Seat % 2); else w.WriteNull("team");
+            if (state.Teams[p.Id] is { } team) w.WriteNumber("team", team); else w.WriteNull("team");
             w.WriteStartArray("vars");
-            foreach (var v in model.Vars.Where(v => v.PerPlayer && v.Show)) WriteVar(w, v, state.PlayerVars[p.Id][v.Id]);
+            foreach (var v in model.Vars.Where(v => v.PerPlayer && v.Show && Visible(v, p.Id)))
+                WriteVar(w, v, v.Compute is null ? state.PlayerVars[p.Id][v.Id] : Derived(v, p.Id));
             w.WriteEndArray();
             w.WriteEndObject();
         }
         w.WriteEndArray();
 
         w.WriteStartArray("globals");
-        foreach (var v in model.Vars.Where(v => !v.PerPlayer && v.Show)) WriteVar(w, v, state.Globals[v.Id]);
+        foreach (var v in model.Vars.Where(v => !v.PerPlayer && v.Show && Visible(v, null)))
+            WriteVar(w, v, v.Compute is null ? state.Globals[v.Id] : Derived(v, null));
         w.WriteEndArray();
 
         w.WriteStartArray("zones");
@@ -71,25 +75,16 @@ internal static class Projection
 
         WriteStyle(w);
 
+        var legal = GameRunner.Legal(game, state, viewer, limits);
         w.WriteStartArray("legalActions");
-        foreach (var a in GameRunner.Legal(game, state, viewer, limits))
-        {
-            w.WriteStartObject();
-            w.WriteString("type", a.Type);
-            w.WriteString("label", a.Label);
-            w.WriteStartObject("params");
-            foreach (var (name, value) in a.Params)
-            {
-                w.WritePropertyName(name);
-                Normalizer.WriteValue(w, Values.Wire(value));
-            }
-            w.WriteEndObject();
-            w.WriteStartObject("paramLabels");
-            foreach (var (name, label) in a.ParamLabels) w.WriteString(name, label);
-            w.WriteEndObject();
-            w.WriteEndObject();
-        }
+        foreach (var a in legal) WriteAction(w, a);
         w.WriteEndArray();
+
+        w.WritePropertyName("mySubmission");
+        if (!state.Submissions.TryGetValue(viewer, out var mine)) w.WriteNullValue();
+        else WriteAction(w, legal.FirstOrDefault(a => a.Type == mine.Type && a.Params.All(kv => Values.Wire(kv.Value) is var wire && Values.Equal(wire, mine.Params.GetValueOrDefault(kv.Key))))
+            ?? new RunnableAction(mine.Type, model.ActionById[mine.Type].Label, new Dictionary<string, object?>(mine.Params),
+                mine.Params.ToDictionary(kv => kv.Key, kv => Values.Str(kv.Value))));
 
         w.WriteStartArray("log");
         foreach (var line in state.Log) w.WriteStringValue(line);
@@ -103,11 +98,52 @@ internal static class Projection
             w.WriteStartArray("winners");
             foreach (var id in state.Winners) w.WriteStringValue(id);
             w.WriteEndArray();
+            StateJson.WriteScores(w, state);
             w.WriteEndObject();
         }
         w.WriteEndObject();
         w.Flush();
         return buffer.WrittenSpan.ToArray();
+
+        void WriteAction(Utf8JsonWriter writer, RunnableAction a)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("type", a.Type);
+            writer.WriteString("label", a.Label);
+            writer.WriteStartObject("params");
+            foreach (var (name, value) in a.Params)
+            {
+                writer.WritePropertyName(name);
+                Normalizer.WriteValue(writer, Values.Wire(value));
+            }
+            writer.WriteEndObject();
+            writer.WriteStartObject("paramLabels");
+            foreach (var (name, label) in a.ParamLabels) w.WriteString(name, label);
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+        }
+
+        // Variable visibility: "owner" shows a player variable only to that player; "hidden" shows it to nobody.
+        bool Visible(VarDef v, string? owner) => v.Visibility switch
+        {
+            "owner" => owner == viewer,
+            "hidden" => false,
+            _ => true,
+        };
+
+        object? Derived(VarDef v, string? player)
+        {
+            try
+            {
+                var scope = new Scope(null);
+                if (player is not null) scope.Declare("player", player);
+                return RuleEvaluators.Create(model, state, budget, viewer, allowRandom: false).Evaluate(v.Compute!.Node, scope);
+            }
+            catch (RuleException)
+            {
+                return null;
+            }
+        }
 
         void WriteZone(Utf8JsonWriter writer, ZoneDef z, string key, string? owner)
         {
@@ -260,6 +296,18 @@ internal static class Projection
             writer.WriteEndObject();
         }
     }
+    private static List<string> ActiveFor(GameModel model, GameState state, Budget budget)
+    {
+        try
+        {
+            return EvaluationCycle.ActivePlayers(model, state, budget);
+        }
+        catch (RuleException)
+        {
+            return [];
+        }
+    }
+
     private static void WriteVar(Utf8JsonWriter w, VarDef v, object? value)
     {
         w.WriteStartObject();

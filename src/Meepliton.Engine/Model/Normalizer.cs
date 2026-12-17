@@ -102,10 +102,19 @@ internal static class Normalizer
                 w.WriteStartObject();
                 w.WriteString("id", v.Id);
                 w.WriteString("scope", v.PerPlayer ? "player" : "global");
-                w.WritePropertyName("initial");
-                WriteValue(w, v.Initial);
+                if (v.Compute is null)
+                {
+                    w.WritePropertyName("initial");
+                    WriteValue(w, v.Initial);
+                }
+                else
+                {
+                    w.WritePropertyName("compute");
+                    AstWriter.WriteExpr(w, v.Compute.Node);
+                }
                 w.WriteString("label", v.Label);
                 w.WriteBoolean("show", v.Show);
+                w.WriteString("visibility", v.Visibility);
                 w.WriteEndObject();
             }
             w.WriteEndArray();
@@ -124,11 +133,20 @@ internal static class Normalizer
             }
             w.WriteEndArray();
 
-            if (m.Setup is not null)
+            w.WriteStartArray("procedures");
+            foreach (var pr in m.Procedures)
             {
-                w.WritePropertyName("setup");
-                AstWriter.WriteScript(w, m.Setup.Statements);
+                w.WriteStartObject();
+                w.WriteString("id", pr.Id);
+                w.WriteStartArray("params");
+                foreach (var p in pr.Params) w.WriteStringValue(p);
+                w.WriteEndArray();
+                WriteScript(w, "body", pr.Body);
+                w.WriteEndObject();
             }
+            w.WriteEndArray();
+
+            if (m.Setup is not null) WriteScript(w, "setup", m.Setup);
 
             w.WriteStartArray("phases");
             foreach (var p in m.Phases)
@@ -136,14 +154,46 @@ internal static class Normalizer
                 w.WriteStartObject();
                 w.WriteString("id", p.Id);
                 w.WriteString("label", p.Label);
-                w.WriteString("active", p.ActiveAll ? "all" : "current");
+                w.WritePropertyName("active");
+                AstWriter.WriteExpr(w, p.Active.Node);
+                w.WriteString("mode", p.Simultaneous ? "simultaneous" : "turns");
                 if (p.Prompt is not null) w.WriteString("prompt", p.Prompt);
-                if (p.OnEnter is not null)
+                if (p.OnEnter is not null) WriteScript(w, "onEnter", p.OnEnter);
+                if (p.OnExit is not null) WriteScript(w, "onExit", p.OnExit);
+                if (p.OnResume is not null) WriteScript(w, "onResume", p.OnResume);
+                if (p.AfterAll is not null) WriteScript(w, "afterAll", p.AfterAll);
+                if (p.ResolveOrder is not null)
                 {
-                    w.WritePropertyName("onEnter");
-                    AstWriter.WriteScript(w, p.OnEnter.Statements);
+                    w.WritePropertyName("resolveOrder");
+                    AstWriter.WriteExpr(w, p.ResolveOrder.Node);
                 }
-                w.WriteStartArray("actions");
+                w.WriteStartArray("rules");
+            foreach (var r in m.Rules)
+            {
+                w.WriteStartObject();
+                w.WriteString("id", r.Id);
+                w.WriteString("on", r.On);
+                if (r.Var is not null) w.WriteString("var", r.Var);
+                if (r.Action is not null) w.WriteString("action", r.Action);
+                if (r.If is not null)
+                {
+                    w.WritePropertyName("if");
+                    AstWriter.WriteExpr(w, r.If.Node);
+                }
+                WriteScript(w, "do", r.Do);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+
+            if (m.Score is not null)
+            {
+                w.WriteStartObject("result");
+                w.WritePropertyName("score");
+                AstWriter.WriteExpr(w, m.Score.Node);
+                w.WriteEndObject();
+            }
+
+            w.WriteStartArray("actions");
                 foreach (var a in p.Actions) w.WriteStringValue(a);
                 w.WriteEndArray();
                 w.WriteEndObject();
@@ -193,6 +243,12 @@ internal static class Normalizer
             w.WriteEndObject();
         }
         return buffer.WrittenSpan.ToArray();
+    }
+
+    private static void WriteScript(Utf8JsonWriter w, string name, CompiledScript script)
+    {
+        w.WritePropertyName(name);
+        AstWriter.WriteScript(w, script.Statements);
     }
 
     private static void WriteLooks(Utf8JsonWriter w, string group, (string Key, CompiledExpr? Expr)[] looks)

@@ -11,7 +11,18 @@ internal static class CatalogBuilder
         ("me", "The acting or viewing player; nothing in setup and phase onEnter."),
         ("current", "The current player. Assign to it to change whose turn it is: current = next(current);"),
         ("players", "All players in seat order."),
+        ("order", "The players still taking part, in turn order. Starts as seat order; assign to it to re-order players or eliminate one: order = without(order, p);"),
         ("phase", "The id of the current phase."),
+    ];
+
+    /// <summary>Rule events and the names each binds for the rule's 'if' and 'do' (section 13.4).</summary>
+    private static readonly (string On, string Doc)[] Events =
+    [
+        ("moved", "After a piece changes place."),
+        ("changed", "After the variable named in 'var' changes value (player is bound for player variables)."),
+        ("acted", "After an action's effect; set 'action' to react to one action only. me is the acting player."),
+        ("turn", "After the current player changes."),
+        (RuleDef.Always, "Whenever its 'if' is true once everything else has finished (win, lose, clean-up). It must make its own condition false."),
     ];
 
     private static readonly (string Op, string Kind, string Doc)[] Operators =
@@ -61,6 +72,19 @@ internal static class CatalogBuilder
             }
             w.WriteEndArray();
 
+            w.WriteStartArray("events");
+            foreach (var (on, doc) in Events)
+            {
+                w.WriteStartObject();
+                w.WriteString("on", on);
+                w.WriteString("doc", doc);
+                w.WriteStartArray("names");
+                foreach (var name in Binder.EventNames(on, playerVariable: on == "changed")) w.WriteStringValue(name);
+                w.WriteEndArray();
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+
             w.WriteStartArray("functions");
             foreach (var f in Functions.All) WriteEntry(w, f.Name, f.Category, f.Doc, f.Params);
             w.WriteEndArray();
@@ -85,6 +109,7 @@ internal static class CatalogBuilder
             w.WriteStartObject();
             w.WriteString("name", p.Name);
             w.WriteString("kind", p.Kind);
+            if (p.Optional) w.WriteBoolean("optional", true);
             w.WriteEndObject();
         }
         w.WriteEndArray();

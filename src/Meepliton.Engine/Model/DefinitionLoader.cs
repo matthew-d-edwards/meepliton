@@ -50,7 +50,7 @@ internal sealed partial class DefinitionLoader
             _bag.Error("", "A game definition must be a JSON object.");
             return null;
         }
-        WarnUnknown(root, "", "schemaVersion", "meta", "assets", "style", "components", "zones", "boards", "vars", "functions", "setup", "phases", "actions", "view");
+        WarnUnknown(root, "", "schemaVersion", "meta", "assets", "style", "components", "zones", "boards", "vars", "functions", "procedures", "setup", "phases", "rules", "actions", "view", "result");
 
         if (!root.TryGetProperty("schemaVersion", out var sv) || sv.ValueKind != JsonValueKind.Number || !sv.TryGetInt32(out var version) || version != 1)
             _bag.Error("schemaVersion", "schemaVersion must be 1.");
@@ -63,12 +63,15 @@ internal sealed partial class DefinitionLoader
         var style = LoadStyle(root, assets, boards);
         var vars = LoadVars(root);
         var functions = LoadFunctions(root);
+        var procedures = LoadProcedures(root);
         var setup = root.TryGetProperty("setup", out var setupEl) && setupEl.ValueKind != JsonValueKind.Null
             ? LoadScript(setupEl, "setup")
             : null;
         var phases = LoadPhases(root);
+        var rules = LoadRules(root);
         var actions = LoadActions(root);
         var view = LoadView(root);
+        var score = LoadScore(root);
 
         if (_bag.HasErrors || meta is null) return null;
 
@@ -86,6 +89,9 @@ internal sealed partial class DefinitionLoader
             AssetIdByName = ToLookup(assets, a => a.Name, "assets").ToDictionary(kv => kv.Key, kv => kv.Value.Id),
             Vars = vars,
             Functions = functions,
+            Procedures = procedures,
+            Rules = rules,
+            Score = score,
             Setup = setup,
             Phases = phases,
             Actions = actions,
@@ -96,6 +102,9 @@ internal sealed partial class DefinitionLoader
             GlobalVarById = ToLookup(vars.Where(v => !v.PerPlayer), v => v.Id, "vars"),
             PlayerVarById = ToLookup(vars.Where(v => v.PerPlayer), v => v.Id, "vars"),
             FunctionById = ToLookup(functions, f => f.Id, "functions"),
+            ProcedureById = ToLookup(procedures, f => f.Id, "procedures"),
+            StandingRules = rules.Where(r => r.IsStanding).ToList(),
+            TriggeredRules = rules.Where(r => !r.IsStanding).GroupBy(r => r.On).ToDictionary(g => g.Key, g => (IReadOnlyList<RuleDef>)g.ToList()),
             PhaseById = ToLookup(phases, p => p.Id, "phases"),
             ActionById = ToLookup(actions, a => a.Id, "actions"),
         };
@@ -365,7 +374,7 @@ internal sealed partial class DefinitionLoader
         var vars = new List<VarDef>();
         foreach (var (el, path) in Items(root, "vars"))
         {
-            WarnUnknown(el, path, "id", "scope", "initial", "label", "show");
+            WarnUnknown(el, path, "id", "scope", "initial", "label", "show", "compute", "visibility");
             var id = ReqString(el, "id", path);
             if (id is not null && !IsIdentifier(id))
             {
@@ -375,8 +384,15 @@ internal sealed partial class DefinitionLoader
             var scope = Choice(el, "scope", path, ["global", "player"], "global");
             object? initial = null;
             if (el.TryGetProperty("initial", out var iv)) initial = Initial(iv, Join(path, "initial"));
+            var visibility = Choice(el, "visibility", path, ["public", "owner", "hidden"], "public");
+            if (visibility == "owner" && scope != "player")
+                _bag.Error(Join(path, "visibility"), "Only player variables can have 'owner' visibility.");
+            var compute = LoadExprProp(el, "compute", path, required: false);
+            if (compute is not null && el.TryGetProperty("initial", out _))
+                _bag.Warning(Join(path, "initial"), "A derived variable (with 'compute') has no starting value; 'initial' is ignored.");
             if (id is not null)
-                vars.Add(new VarDef(id, scope == "player", initial, OptString(el, "label", path, id), OptBool(el, "show", path, false)));
+                vars.Add(new VarDef(id, scope == "player", compute is null ? initial : null, OptString(el, "label", path, id),
+                    OptBool(el, "show", path, false), compute, visibility));
         }
         return vars;
     }
@@ -413,33 +429,6 @@ internal sealed partial class DefinitionLoader
             if (id is not null && body is not null) functions.Add(new FunctionDef(id, ps, body));
         }
         return functions;
-    }
-
-    private List<PhaseDef> LoadPhases(JsonElement root)
-    {
-        var phases = new List<PhaseDef>();
-        var seen = new HashSet<string>();
-        foreach (var (el, path) in Items(root, "phases", required: true))
-        {
-            WarnUnknown(el, path, "id", "label", "active", "prompt", "onEnter", "actions");
-            var id = Id(el, path, seen, forExpressions: false);
-            var active = Choice(el, "active", path, ["current", "all"], "current");
-            var actions = new List<string>();
-            if (el.TryGetProperty("actions", out var a) && a.ValueKind == JsonValueKind.Array)
-                foreach (var x in a.EnumerateArray())
-                {
-                    if (x.ValueKind == JsonValueKind.String) actions.Add(x.GetString()!);
-                    else _bag.Error(Join(path, "actions"), "Each action must be given by its id.");
-                }
-            else if (a.ValueKind != JsonValueKind.Undefined) _bag.Error(Join(path, "actions"), "'actions' must be an array of action ids.");
-            CompiledScript? onEnter = null;
-            if (el.TryGetProperty("onEnter", out var oe) && oe.ValueKind != JsonValueKind.Null) onEnter = LoadScript(oe, Join(path, "onEnter"));
-            var prompt = el.TryGetProperty("prompt", out var pr) && pr.ValueKind == JsonValueKind.String ? pr.GetString() : null;
-            if (id is not null)
-                phases.Add(new PhaseDef(id, OptString(el, "label", path, id), active == "all", prompt, onEnter, actions));
-        }
-        if (phases.Count == 0 && !_bag.HasErrors) _bag.Error("phases", "A game needs at least one phase.");
-        return phases;
     }
 
     private List<ActionDef> LoadActions(JsonElement root)

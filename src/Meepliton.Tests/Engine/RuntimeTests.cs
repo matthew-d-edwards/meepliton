@@ -59,7 +59,7 @@ public class RuntimeTests
     {
         using var s = NewGame("crazy-eights", 2, 5);
         var keys = s.RootElement.EnumerateObject().Select(p => p.Name).ToArray();
-        Assert.Equal(new[] { "engine", "definition", "players", "phase", "current", "zones", "vars", "pieces", "rng", "log", "turn", "result" }, keys);
+        Assert.Equal(new[] { "engine", "definition", "players", "phase", "stack", "current", "order", "teams", "zones", "vars", "pieces", "submissions", "rng", "log", "turn", "result" }, keys);
         Assert.Equal("5", s.RootElement.GetProperty("rng").GetProperty("seed").GetString());
         Assert.Equal(JsonValueKind.Null, s.RootElement.GetProperty("result").ValueKind);
     }
@@ -250,7 +250,7 @@ public class RuntimeTests
         var me = Current(state);
         using var view = GameEngine.Project(game, state.RootElement, me);
         var root = view.RootElement;
-        Assert.Equal(new[] { "engine", "name", "phase", "phaseLabel", "prompt", "currentPlayerId", "activePlayerIds", "status", "players", "globals", "zones", "boards", "style", "legalActions", "log", "result" },
+        Assert.Equal(new[] { "engine", "name", "phase", "phaseLabel", "prompt", "currentPlayerId", "activePlayerIds", "mode", "submittedPlayerIds", "status", "players", "globals", "zones", "boards", "style", "legalActions", "mySubmission", "log", "result" },
             root.EnumerateObject().Select(p => p.Name).ToArray());
         Assert.Equal("bid1", root.GetProperty("phase").GetString());
         Assert.Equal(me, root.GetProperty("currentPlayerId").GetString());

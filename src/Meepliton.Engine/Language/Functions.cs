@@ -257,20 +257,30 @@ internal static partial class Functions
             ? p
             : throw new RuleException($"{fn}() needs a player, not {Values.TypeName(v)}.");
 
+    /// <summary>
+    /// The next (or previous) player in <c>order</c>, wrapping around. A player who is not in <c>order</c> (for example
+    /// one just eliminated) is placed by seat, so <c>next</c> gives the first player in <c>order</c> seated after them.
+    /// </summary>
     private static object? Neighbour(Interpreter it, object? v, int step)
     {
         var p = Player(it, v, step > 0 ? "next" : "prev");
-        var n = it.State.Players.Count;
-        var index = it.State.Players.FindIndex(x => x.Id == p.Id);
-        return it.State.Players[((index + step) % n + n) % n].Id;
+        var order = it.State.Order;
+        if (order.Count == 0) return null;
+        var index = order.IndexOf(p.Id);
+        if (index >= 0) return order[((index + step) % order.Count + order.Count) % order.Count];
+
+        var seats = order.Select(id => it.State.PlayerById[id].Seat).ToList();
+        var after = step > 0 ? seats.FindIndex(seat => seat > p.Seat) : seats.FindLastIndex(seat => seat < p.Seat);
+        return order[after >= 0 ? after : step > 0 ? 0 : order.Count - 1];
     }
 
+    /// <summary>Opponents are everyone not on the player's team; teammates share their non-null team.</summary>
     private static List<object?> Others(Interpreter it, object? v, bool sameTeam)
     {
         var p = Player(it, v, sameTeam ? "teammates" : "opponents");
-        var teams = it.Model.Meta.SeatParityTeams;
+        var team = it.State.Teams[p.Id];
         return it.State.Players
-            .Where(x => x.Id != p.Id && (!teams ? !sameTeam : (x.Seat % 2 == p.Seat % 2) == sameTeam))
+            .Where(x => x.Id != p.Id && (sameTeam ? team is not null && it.State.Teams[x.Id] == team : team is null || it.State.Teams[x.Id] != team))
             .Select(x => (object?)x.Id)
             .ToList();
     }

@@ -36,12 +36,32 @@ internal sealed record StyleDef(
 
 internal sealed record ZoneDef(string Id, string Label, bool PerPlayer, string Visibility, string Layout);
 
-internal sealed record VarDef(string Id, bool PerPlayer, object? Initial, string Label, bool Show);
+/// <param name="Compute">When set, the variable is derived: recalculated when read, never stored, never assigned.</param>
+/// <param name="Visibility">"public", "owner" (player variables only) or "hidden"; only affects what clients are shown.</param>
+internal sealed record VarDef(
+    string Id, bool PerPlayer, object? Initial, string Label, bool Show, CompiledExpr? Compute = null, string Visibility = "public");
 
 internal sealed record FunctionDef(string Id, IReadOnlyList<string> Params, CompiledExpr Body);
 
+/// <param name="Active">Expression giving the player or players who may act (the shorthands are already expanded).</param>
+/// <param name="Simultaneous">True when players secretly submit and the submissions resolve together.</param>
+/// <param name="ResolveOrder">Simultaneous only: the order submissions resolve in; null means <c>order</c>.</param>
 internal sealed record PhaseDef(
-    string Id, string Label, bool ActiveAll, string? Prompt, CompiledScript? OnEnter, IReadOnlyList<string> Actions);
+    string Id, string Label, CompiledExpr Active, bool Simultaneous, string? Prompt,
+    CompiledScript? OnEnter, CompiledScript? OnExit, CompiledScript? OnResume, CompiledScript? AfterAll,
+    CompiledExpr? ResolveOrder, IReadOnlyList<string> Actions);
+
+internal sealed record ProcedureDef(string Id, IReadOnlyList<string> Params, CompiledScript Body);
+
+/// <summary>A triggered rule (<c>on</c> is moved, changed, acted or turn) or a standing rule (<c>always</c>).</summary>
+/// <param name="Var">changed only: the variable watched.</param>
+/// <param name="Action">acted only: the action watched, or null for every action.</param>
+internal sealed record RuleDef(string Id, string On, string? Var, string? Action, CompiledExpr? If, CompiledScript Do)
+{
+    public const string Always = "always";
+
+    public bool IsStanding => On == Always;
+}
 
 internal sealed record ActionParamDef(string Name, string Label, CompiledExpr From);
 
@@ -75,6 +95,11 @@ internal sealed class GameModel
     public required IReadOnlyList<BoardDef> Boards { get; init; }
     public required IReadOnlyList<VarDef> Vars { get; init; }
     public required IReadOnlyList<FunctionDef> Functions { get; init; }
+    public required IReadOnlyList<ProcedureDef> Procedures { get; init; }
+    public required IReadOnlyList<RuleDef> Rules { get; init; }
+
+    /// <summary><c>result.score</c>: an expression with <c>player</c> bound, evaluated for each player when the game ends.</summary>
+    public CompiledExpr? Score { get; init; }
     public CompiledScript? Setup { get; init; }
     public required IReadOnlyList<PhaseDef> Phases { get; init; }
     public required IReadOnlyList<ActionDef> Actions { get; init; }
@@ -93,6 +118,15 @@ internal sealed class GameModel
     public IReadOnlyDictionary<string, VarDef> GlobalVarById { get; init; } = new Dictionary<string, VarDef>();
     public IReadOnlyDictionary<string, VarDef> PlayerVarById { get; init; } = new Dictionary<string, VarDef>();
     public IReadOnlyDictionary<string, FunctionDef> FunctionById { get; init; } = new Dictionary<string, FunctionDef>();
+    public IReadOnlyDictionary<string, ProcedureDef> ProcedureById { get; init; } = new Dictionary<string, ProcedureDef>();
+    public IReadOnlyList<RuleDef> StandingRules { get; init; } = [];
+
+    /// <summary>Triggered rules by event name (<c>moved</c>, <c>changed</c>, <c>acted</c>, <c>turn</c>), in definition order.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<RuleDef>> TriggeredRules { get; init; } = new Dictionary<string, IReadOnlyList<RuleDef>>();
     public IReadOnlyDictionary<string, PhaseDef> PhaseById { get; init; } = new Dictionary<string, PhaseDef>();
     public IReadOnlyDictionary<string, ActionDef> ActionById { get; init; } = new Dictionary<string, ActionDef>();
+
+    /// <summary>Variables that are stored in game state (derived ones are not).</summary>
+    public IEnumerable<VarDef> StoredGlobals => Vars.Where(v => !v.PerPlayer && v.Compute is null);
+    public IEnumerable<VarDef> StoredPlayerVars => Vars.Where(v => v.PerPlayer && v.Compute is null);
 }

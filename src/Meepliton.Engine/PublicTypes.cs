@@ -78,6 +78,15 @@ public sealed record EngineLimits
     /// <summary>Phase changes allowed without player input.</summary>
     public int MaxPhaseChanges { get; init; } = 200;
 
+    /// <summary>Triggered-rule firings per action.</summary>
+    public int MaxTriggeredFirings { get; init; } = 200;
+
+    /// <summary>Standing-rule firings per action.</summary>
+    public int MaxStandingFirings { get; init; } = 50;
+
+    /// <summary>Phases stacked with <c>enter</c>, counting the current one.</summary>
+    public int MaxPhaseDepth { get; init; } = 8;
+
     /// <summary>Component instances in one game.</summary>
     public int MaxComponents { get; init; } = 2_000;
 

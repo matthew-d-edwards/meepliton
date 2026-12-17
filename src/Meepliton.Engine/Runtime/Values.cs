@@ -44,6 +44,12 @@ internal static class Values
         }
     }
 
+    /// <summary>The value for a zone key: a board space or link when it is one, otherwise a plain zone.</summary>
+    public static object FromKey(GameModel model, string key) =>
+        model.PlaceByKey.TryGetValue(key, out var place) && place.Link is { } link
+            ? new LinkRef(place.Board.Id, link.Id)
+            : new ZoneRef(key);
+
     /// <summary>How a value travels in an action envelope: zones, spaces and links are written as their key.</summary>
     public static object? Wire(object? v) => v switch
     {
@@ -151,6 +157,34 @@ internal sealed class Budget
 
     public EngineLimits Limits => _limits;
     public int PhaseChanges { get; private set; }
+    public int TriggeredFirings { get; private set; }
+    public int StandingFirings { get; private set; }
+
+    private int _callDepth;
+
+    /// <summary>Nested function, derived-variable and procedure calls are capped so a mistake cannot exhaust the stack.</summary>
+    public const int MaxCallDepth = 64;
+
+    public void EnterCall()
+    {
+        if (++_callDepth > MaxCallDepth)
+            throw new RuleLimitException($"Rule limit exceeded: calls are nested more than {MaxCallDepth} deep.");
+    }
+
+    public void ExitCall() => _callDepth--;
+
+    public void CountTriggeredFiring()
+    {
+        if (++TriggeredFirings > _limits.MaxTriggeredFirings)
+            throw new RuleLimitException($"Rule limit exceeded: more than {_limits.MaxTriggeredFirings} triggered rules fired in one action.");
+    }
+
+    public void CountStandingFiring()
+    {
+        if (++StandingFirings > _limits.MaxStandingFirings)
+            throw new RuleLimitException(
+                $"Rule limit exceeded: standing rules fired more than {_limits.MaxStandingFirings} times in one action (a standing rule must make its own condition false).");
+    }
 
     public void Tick(int units = 1)
     {

@@ -37,15 +37,11 @@ internal static class GameRunner
             state.Zones[c.StartZone].Add(c.Id);
             state.Location[c.Id] = c.StartZone;
         }
-        state.Current = ordered[0].Id;
+        state.InitCurrent(ordered[0].Id);
 
-        var budget = new Budget(limits);
         try
         {
-            if (model.Setup is { } setup)
-                RuleEvaluators.Create(model, state, budget, null, allowRandom: true).Execute(setup.Statements, new Scope(null));
-            if (state.PendingGoto is null && !state.IsOver) state.PendingGoto = model.Phases[0].Id;
-            RunPhaseChain(model, state, budget);
+            new EvaluationCycle(model, state, new Budget(limits)).StartGame();
         }
         catch (RuleException e)
         {
@@ -54,62 +50,15 @@ internal static class GameRunner
         return state;
     }
 
-    /// <summary>Applies pending <c>goto</c>s, running each new phase's onEnter, until the phase waits for a player.</summary>
-    public static void RunPhaseChain(GameModel model, GameState state, Budget budget)
-    {
-        while (state.PendingGoto is { } next && !state.IsOver)
-        {
-            budget.CountPhaseChange();
-            state.PendingGoto = null;
-            state.Phase = next;
-            if (model.PhaseById[next].OnEnter is { } onEnter)
-                RuleEvaluators.Create(model, state, budget, null, allowRandom: true).Execute(onEnter.Statements, new Scope(null));
-        }
-        state.PendingGoto = null;
-        if (!state.IsOver && model.PhaseById[state.Phase].Actions.Count == 0)
-            throw new RuleException($"The game is stuck: phase '{state.Phase}' has no actions and did not move on.");
-    }
-
     // ---- applying ----
 
     public static Outcome Apply(CompiledGame game, GameState state, string playerId, ActionRequest request, EngineLimits limits)
     {
-        var model = game.Model;
-        if (state.IsOver) return Reject("The game is over.");
-        if (!state.PlayerById.ContainsKey(playerId)) return Reject("You are not a player in this game.");
-        if (!model.ActionById.TryGetValue(request.Type, out var action)) return Reject($"Unknown action '{request.Type}'.");
-        var phase = model.PhaseById[state.Phase];
-        if (!phase.Actions.Contains(action.Id)) return Reject("That action isn't available right now.");
-        if (!phase.ActiveAll && state.Current != playerId) return Reject("It's not your turn.");
-
         var work = state.Clone();
-        var budget = new Budget(limits);
         try
         {
-            var scope = new Scope(null);
-            var check = RuleEvaluators.Create(model, work, budget, playerId, allowRandom: false);
-
-            foreach (var p in action.Params)
-            {
-                if (!request.Params.TryGetValue(p.Name, out var supplied))
-                    return Reject($"Choose a value for '{p.Label}'.");
-                var candidates = Values.AsList(work, check.Evaluate(p.From.Node, scope));
-                budget.Tick(candidates.Count);
-                var match = candidates.FindIndex(c => Matches(c, supplied));
-                if (match < 0) return Reject($"That is not a valid choice for '{p.Label}'.");
-                scope.Declare(p.Name, candidates[match]);
-            }
-            foreach (var r in action.Require)
-            {
-                if (check.Evaluate(r.When.Node, scope) is not bool ok)
-                    throw new RuleException("A requirement did not give a true/false answer.");
-                if (!ok) return Reject(r.Message);
-            }
-
-            RuleEvaluators.Create(model, work, budget, playerId, allowRandom: true).Execute(action.Effect.Statements, new Scope(scope));
-            RunPhaseChain(model, work, budget);
-            work.Turn++;
-            return new Outcome(work, null, false);
+            var rejection = new EvaluationCycle(game.Model, work, new Budget(limits)).Process(playerId, request);
+            return rejection is null ? new Outcome(work, null, false) : Reject(rejection);
         }
         catch (RuleLimitException e)
         {
@@ -122,10 +71,6 @@ internal static class GameRunner
     }
 
     private static Outcome Reject(string message) => new(null, message, false);
-
-    /// <summary>A submitted value matches a candidate directly, or by key when the candidate is a zone.</summary>
-    private static bool Matches(object? candidate, object? supplied) =>
-        Values.Equal(candidate, supplied) || supplied is string s && Values.Wire(candidate) is string key && candidate is ZoneRef or LinkRef && s == key;
 
     // ---- legal actions ----
 
@@ -140,9 +85,17 @@ internal static class GameRunner
         var result = new List<RunnableAction>();
         if (state.IsOver || !state.PlayerById.ContainsKey(playerId)) return result;
         var phase = model.PhaseById[state.Phase];
-        if (!phase.ActiveAll && state.Current != playerId) return result;
 
         var budget = new Budget(limits);
+        try
+        {
+            if (!EvaluationCycle.ActivePlayers(model, state, budget).Contains(playerId)) return result;
+        }
+        catch (RuleException e)
+        {
+            problems?.Add((e.Message, e is RuleLimitException));
+            return result;
+        }
         var evaluator = RuleEvaluators.Create(model, state, budget, playerId, allowRandom: false);
         var appearance = new CardAppearance(model, state, budget, playerId);
         try

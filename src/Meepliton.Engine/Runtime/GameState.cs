@@ -25,7 +25,26 @@ internal sealed class GameState
     public required List<EnginePlayer> Players { get; init; }
     public required Dictionary<string, EnginePlayer> PlayerById { get; init; }
     public string Phase { get; set; } = "";
-    public string? Current { get; set; }
+
+    /// <summary>The phases suspended beneath the current one by <c>enter</c>, outermost first.</summary>
+    public List<string> Stack { get; init; } = [];
+
+    public string? Current { get; private set; }
+
+    /// <summary>The players still taking part, in turn order. <c>next</c> and <c>prev</c> follow it.</summary>
+    public List<string> Order { get; set; } = [];
+
+    /// <summary>Each player's team, or null for none. Assignable by rules.</summary>
+    public Dictionary<string, long?> Teams { get; init; } = [];
+
+    /// <summary>Choices locked in during a simultaneous phase, by player.</summary>
+    public Dictionary<string, Submission> Submissions { get; init; } = [];
+
+    /// <summary>Scores recorded when the game ended (only when the definition has <c>result.score</c>).</summary>
+    public Dictionary<string, long>? Scores { get; set; }
+
+    /// <summary>Things that happened and have not yet been reacted to. Empty whenever a game is at rest.</summary>
+    public Queue<GameEvent> Events { get; } = new();
 
     /// <summary>Component ids per zone key, bottom to top.</summary>
     public required Dictionary<string, List<string>> Zones { get; init; }
@@ -53,8 +72,8 @@ internal sealed class GameState
     /// <summary>Non-null once the game is over; empty means a draw.</summary>
     public List<string>? Winners { get; set; }
 
-    /// <summary>A phase switch requested by <c>goto</c>, applied after the current script finishes.</summary>
-    public string? PendingGoto { get; set; }
+    /// <summary>A phase change requested by a script, applied after the script finishes.</summary>
+    public PhaseChange? PendingChange { get; set; }
 
     public bool IsOver => Winners is not null;
 
@@ -95,13 +114,42 @@ internal sealed class GameState
     public void Move(string component, string toKey, bool toBottom = false)
     {
         var fromKey = Location[component];
-        if (fromKey != toKey) ClearVisibility(component);
+        if (fromKey != toKey)
+        {
+            ClearVisibility(component);
+            Events.Enqueue(new Moved(component, fromKey, toKey));
+        }
         Zones[fromKey].Remove(component);
         var target = Zones[toKey];
         if (toBottom) target.Insert(0, component);
         else target.Add(component);
         Location[component] = toKey;
     }
+
+    public void SetGlobal(string name, object? value)
+    {
+        var old = Globals[name];
+        Globals[name] = value;
+        if (!Values.Equal(old, value)) Events.Enqueue(new Changed(name, null, old, value));
+    }
+
+    public void SetPlayerVar(string player, string name, object? value)
+    {
+        var vars = PlayerVars[player];
+        var old = vars[name];
+        vars[name] = value;
+        if (!Values.Equal(old, value)) Events.Enqueue(new Changed(name, player, old, value));
+    }
+
+    public void SetCurrent(string? player)
+    {
+        var previous = Current;
+        Current = player;
+        if (previous != player) Events.Enqueue(new TurnChanged(previous));
+    }
+
+    /// <summary>Sets <c>current</c> without recording an event (game creation and stored state).</summary>
+    public void InitCurrent(string? player) => Current = player;
 
     /// <summary>A changeable value of a piece (its declared default until a rule changes it).</summary>
     public object? PieceValue(string component, string key) =>
@@ -151,7 +199,12 @@ internal sealed class GameState
         ComponentList = ComponentList,
         Pieces = Pieces.ToDictionary(kv => kv.Key, kv => kv.Value.Clone()),
         Phase = Phase,
+        Stack = [.. Stack],
         Current = Current,
+        Order = [.. Order],
+        Teams = new Dictionary<string, long?>(Teams),
+        Submissions = new Dictionary<string, Submission>(Submissions),
+        Scores = Scores is null ? null : new Dictionary<string, long>(Scores),
         Zones = Zones.ToDictionary(kv => kv.Key, kv => new List<string>(kv.Value)),
         Location = new Dictionary<string, string>(Location),
         Globals = new Dictionary<string, object?>(Globals),
@@ -161,6 +214,6 @@ internal sealed class GameState
         Log = new List<string>(Log),
         Turn = Turn,
         Winners = Winners is null ? null : new List<string>(Winners),
-        PendingGoto = PendingGoto,
+        PendingChange = PendingChange,
     };
 }
