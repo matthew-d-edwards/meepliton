@@ -158,6 +158,26 @@ internal static class Undo
         return false;
     }
 
+    /// <summary>
+    /// A move's parameter in the words the player knows it by: a piece by its view label, a place or space by its label, a player by name.
+    /// A piece the player cannot see is only "a card", never where it is or what it is.
+    /// </summary>
+    private static string Words(GameModel model, GameState state, HiddenIds hidden, CardAppearance look, object? value) => value switch
+    {
+        List<object?> list => string.Join(", ", list.Select(x => Words(model, state, hidden, look, x))),
+        string s when hidden.IsHiddenPiece(s) => "a card",
+        string s when !state.PlayerById.ContainsKey(s) && !state.Components.ContainsKey(s) && IsPlaceKey(model, state, s)
+            => LegalActions.Describe(new ZoneRef(s), model, state, look),
+        _ => LegalActions.Describe(value, model, state, look),
+    };
+
+    private static bool IsPlaceKey(GameModel model, GameState state, string key)
+    {
+        if (state.PlaceOf(model, key) is not null) return true;
+        var bar = key.IndexOf('|');
+        return model.ZoneById.ContainsKey(bar < 0 ? key : key[..bar]);
+    }
+
     private static Checkpoint Mark(CompiledGame game, GameState before, string player, ActionRequest request, ActionDef? action)
     {
         var model = game.Model;
@@ -172,7 +192,7 @@ internal static class Undo
         var parameters = held?.Held!.Params ?? request.Params;
         var look = new CardAppearance(model, before, new Budget(EngineLimits.Default), player);
         var hidden = new HiddenIds(model, before, player);
-        var words = action is null ? [] : action.Params.Where(p => parameters.ContainsKey(p.Name)).Select(p => hidden.Describe(parameters[p.Name], look)).ToList();
+        var words = action is null ? [] : action.Params.Where(p => parameters.ContainsKey(p.Name)).Select(p => Words(model, before, hidden, look, parameters[p.Name])).ToList();
         var label = action is null ? "answer" : words.Count == 0 ? action.Label : $"{action.Label} ({string.Join(", ", words)})";
         return new Checkpoint(label, action?.Label ?? "an answer", StateJson.Write(game, source, snapshot: true));
     }

@@ -68,6 +68,38 @@ public class UndoTests
     }
 
     [Fact]
+    public void The_take_back_label_uses_the_names_the_player_sees_not_ids()
+    {
+        var game = Example("checkers");
+        var state = Edit(Start(game, 2), s => Arrange(s, "captured", ("crownBox", Enumerable.Range(1, 24).Select(i => "c" + i).ToArray()), ("grid@5,2", ["c25"]), ("grid@1,4", ["c37"])));
+        var r1 = Do(game, ref state, "p1", "step", new { piece = "c25", to = "grid@4,1" }); Assert.True(r1.Accepted, r1.Rejection);
+        var label = Undo(game, state).GetProperty("label").GetString();
+        Assert.Equal("Take back: Move (o, row 5, column 2)", label);
+        Assert.DoesNotContain("grid@", label);
+        Assert.DoesNotContain("c25", label);
+    }
+
+    [Fact]
+    public void The_take_back_label_never_reveals_a_piece_the_player_cannot_see()
+    {
+        var game = Game("""
+            "meta": { "name": "Tag", "minPlayers": 2, "maxPlayers": 2, "undo": "turn" },
+            "components": [ { "id": "cards", "zone": "deck", "product": { "n": [1, 2, 3] } } ],
+            "zones": [ { "id": "deck", "scope": "shared", "visibility": "hidden" } ],
+            "vars": [ { "id": "tags", "initial": 0 } ],
+            "phases": [ { "id": "main", "actions": ["tag"] } ],
+            "actions": [ { "id": "tag", "label": "Tag", "params": [ { "name": "card", "label": "Card", "from": "deck" } ], "effect": "tags += 1;" } ]
+            """, 2, 2);
+        var state = Start(game);
+        using var view = GameEngine.Project(game, state.RootElement, "p1");
+        var pick = view.RootElement.GetProperty("legalActions").EnumerateArray().First(a => a.GetProperty("type").GetString() == "tag").GetProperty("params").GetProperty("card").GetString();
+        Assert.StartsWith("~", pick);
+        var r2 = Do(game, ref state, "p1", "tag", new { card = pick }); Assert.True(r2.Accepted, r2.Rejection + " pick=" + pick);
+        var label = Undo(game, state).GetProperty("label").GetString();
+        Assert.Equal("Take back: Tag (a card)", label);
+    }
+
+    [Fact]
     public void Drawing_a_hidden_card_cannot_be_taken_back_and_throws_away_the_earlier_marks_too()
     {
         var game = YardGame();
