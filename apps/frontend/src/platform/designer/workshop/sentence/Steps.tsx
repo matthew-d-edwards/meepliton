@@ -12,7 +12,7 @@ import { COMPARATORS, Env, choiceLabel, choicesFor, declaredChoices, describe, p
 import { plainWords } from './plainText'
 import { FormulaSlot, ListSlot, bindElem, classify, elemKindOf, isFormula, isList, rememberOf } from './Formula'
 import { DraftInput, NumSlot, PickSlot, ValueSlot } from './Slots'
-import { MessageEditor, readMessage } from './LogMessage'
+import { MessageEditor, readMessage, writeMessage } from './LogMessage'
 import { sayCond, sayExpr, sayStep } from './words'
 
 type Set<T> = (n: T) => void
@@ -184,6 +184,18 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
     return <FormulaSlot label="Calculation" node={cmp} env={env} ro={ro} onChange={n => set(n)} />
   }
 
+  // A list includes something
+  if (isCall(e, 'contains') && e.args.length === 2) {
+    const a = e.args
+    return (
+      <span className="dz-sl-group">
+        <ListSlot label="List" node={a[0] as Expr} env={env} ro={ro} onChange={n => set({ ...e, args: [n, a[1]] })} />
+        <span>includes</span>
+        <FormulaSlot label="Thing to find" node={a[1] as Expr} env={env} mode="any" ro={ro} onChange={n => set({ ...e, args: [a[0], n] })} />
+      </span>
+    )
+  }
+
   // Something that is simply true or not: a yes/no value, or a calculation that answers yes or no
   if (!isBin(core) && !isLambda(core)) {
     return (
@@ -345,8 +357,8 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
     const a = s
     const arg = (i: number): Expr => a.args[i]
     const setArg = (i: number, n: Expr): void => set({ ...a, args: a.args.map((x, j) => (j === i ? n : x)) })
-    const P = (i: number, expect: 'place' | 'piece', label: string): ReactNode => (describe(arg(i), env) !== null
-      ? <PickSlot label={label} node={arg(i)} env={env} expect={expect} ro={ro} onChange={n => setArg(i, n)} /> : <Chip e={arg(i)} env={env} />)
+    const P = (i: number, _expect: 'place' | 'piece', label: string): ReactNode => (isFormula(arg(i), env, 'any')
+      ? <FormulaSlot label={label} node={arg(i)} env={env} mode="any" ro={ro} onChange={n => setArg(i, n)} /> : <Chip e={arg(i)} env={env} />)
     const N = (i: number, label: string): ReactNode => (isFormula(arg(i), env, 'number')
       ? <FormulaSlot label={label} node={arg(i)} env={env} ro={ro} onChange={n => setArg(i, n)} /> : <Chip e={arg(i)} env={env} />)
     switch (a.fn) {
@@ -365,7 +377,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
       case 'goto': {
         const t = a.args[0]
         if (a.args.length !== 1) return null
-        if (!isLit(t)) return <>{a.fn === 'enter' ? 'Start the stage' : 'Go to stage'} <Chip e={t} env={env} /></>
+        if (!isLit(t)) return <>{a.fn === 'enter' ? 'Start the stage' : 'Go to stage'} {isFormula(t, env, 'any') ? <FormulaSlot label="Stage to go to" node={t} env={env} mode="any" ro={ro} onChange={n => set({ ...a, args: [n] })} /> : <Chip e={t} env={env} />}</>
         const stages = env.def.phases
         return (
           <>{a.fn === 'enter' ? 'Start the stage' : 'Go to stage'}{' '}
@@ -380,7 +392,13 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
       case 'log': {
         const t = a.args[0]
         if (a.args.length !== 1) return null
-        if (isLit(t)) return <>Write <DraftInput label="Message" value={t.value} disabled={ro} onCommit={v => set({ ...a, args: [lit(v)] })} /> in the game log</>
+        if (isLit(t)) {
+          return (
+            <>Write <DraftInput label="Message" value={t.value} disabled={ro} onCommit={v => set({ ...a, args: [lit(v)] })} />
+              {!ro && <> <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => set({ ...a, args: [writeMessage([{ kind: 'text', value: t.value }, { kind: 'value', node: choicesFor(env, 'number')[0]?.node ?? 1 }])] })}>Put a value in the message</button></>}
+              {' '}in the game log</>
+          )
+        }
         return readMessage(t) ? <>Write the message <MessageEditor node={t} env={env} ro={ro} onChange={n => set({ ...a, args: [n] })} /> in the game log</> : <>Write the message <Chip e={t} env={env} /> in the game log</>
       }
       case 'endGame': {
@@ -445,7 +463,12 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
     if (isCall(v, 'random') && v.args.length === 2 && v.args[0] === 1) {
       return <>Roll a die with <NumSlot label="Sides on the die" node={v.args[1] as Expr} env={env} ro={ro} onChange={n => set({ ...s, value: call('random', 1, n) })} /> sides and call the result <strong>{s.name}</strong></>
     }
-    return <>Work out <strong>{s.name}</strong> as {isFormula(v, env, 'any') ? <FormulaSlot label={`Value of ${s.name}`} node={v} env={env} ro={ro} mode="any" onChange={n => set({ ...s, value: n })} /> : <Chip e={v} env={env} />}</>
+    return (
+      <>Remember{' '}
+        <DraftInput label="Name to remember it by" value={s.name} disabled={ro} className="dz-sl-name" onCommit={x => { const nm = x.trim().replace(/[^A-Za-z0-9_]/g, ''); if (/^[A-Za-z_]/.test(nm) && nm !== s.name) set({ ...s, name: nm }) }} />{' '}as{' '}
+        {isFormula(v, env, 'any') ? <FormulaSlot label={`Value of ${s.name}`} node={v} env={env} ro={ro} mode="any" onChange={n => set({ ...s, value: n })} /> : <Chip e={v} env={env} />}
+      </>
+    )
   }
   if (s.op === 'foreach') {
     const inList = s.in

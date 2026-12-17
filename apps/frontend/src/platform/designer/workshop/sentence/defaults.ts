@@ -48,6 +48,7 @@ export function stepStarters(env: Env): Starter<Stmt>[] {
     { id: 'shuffle', label: 'Shuffle a place', disabled: a ? undefined : noPlace, make: mk(() => cmd('shuffle', a as Expr)) },
     { id: 'pass', label: 'Pass the turn to the next player', make: mk(() => assign(ref('current'), call('next', ref('me')))) },
     { id: 'add', label: 'Add to a value', disabled: target ? undefined : needValue, make: mk(() => assign(target as Expr, bin('+', target as Expr, 1))) },
+    { id: 'sub', label: 'Take away from a value', disabled: target ? undefined : needValue, make: mk(() => assign(target as Expr, bin('-', target as Expr, 1))) },
     { id: 'set', label: 'Set a value', disabled: target ? undefined : needValue, make: mk(() => assign(target as Expr, firstOf(env, v?.id))) },
     ...setChoiceStarters(env),
     ...setToggleStarters(env),
@@ -101,7 +102,7 @@ function firstOf(env: Env, id: string | undefined): Expr {
 function setToggleStarters(env: Env): Starter<Stmt>[] {
   const target = (x: { id: string; scope: string }): Expr => (x.scope === 'global' ? ref(x.id) : get(ref('me'), x.id))
   return [
-    ...env.def.vars.filter(x => x.compute === undefined && x.type === 'toggle').slice(0, 8).map(x => ({ id: `settoggle-${x.id}`, label: `Set ${x.label || x.id} to yes or no`, make: () => assign(target(x), true) } as Starter<Stmt>)),
+    ...env.def.vars.filter(x => x.compute === undefined && (x.type === 'toggle' || typeof x.initial === 'boolean')).slice(0, 8).map(x => ({ id: `settoggle-${x.id}`, label: `Set ${x.label || x.id} to yes or no`, make: () => assign(target(x), true) } as Starter<Stmt>)),
     ...env.def.vars.filter(x => x.compute === undefined && x.type === 'text' && !declaredChoices(env.def, x.id)).slice(0, 8).map(x => ({ id: `settext-${x.id}`, label: `Set ${x.label || x.id} to some words`, make: () => assign(target(x), lit('')) } as Starter<Stmt>)),
   ]
 }

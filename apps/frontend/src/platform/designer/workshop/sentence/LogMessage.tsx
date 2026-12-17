@@ -41,7 +41,7 @@ function toNode(p: Part): Expr { return p.kind === 'text' ? lit(p.value) : isTex
 export function writeMessage(parts: Part[]): Expr {
   const ps = parts.length === 0 ? [{ kind: 'text', value: '' } as Part] : parts
   // A value first would add numbers, not join words: start with an empty piece of text.
-  const first = ps[0].kind === 'text' ? [] : [lit('')]
+  const first = ps[0].kind === 'text' || isTextNode(ps[0].node) ? [] : [lit('')]
   const nodes = [...first, ...ps.map(toNode)]
   return nodes.slice(1).reduce<Expr>((acc, n) => bin('+', acc, n), nodes[0])
 }
@@ -73,6 +73,7 @@ export function MessageEditor({ node, env, ro, onChange }: { node: Expr; env: En
         <>
           <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => set([...parts, { kind: 'text', value: ' ' }])}>Add words</button>
           <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => set([...parts, { kind: 'value', node: choices[0].node }])}>Add a value</button>
+          {parts[0]?.kind === 'text' && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => set([{ kind: 'value', node: get(ref('me'), 'name') }, ...parts])}>Add a name at the start</button>}
         </>
       )}
     </span>

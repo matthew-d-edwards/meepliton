@@ -55,6 +55,7 @@ function useSource(value: SlotValue, kind: 'expr' | 'script', onChange: (v: Slot
       })
       return
     }
+    if (typeof value === 'number' || typeof value === 'boolean') { wasAst.current = false; nodeRef.current = value; setSrc({ state: 'ready', node: value }); return }
     if (typeof value === 'object' && value !== null) { wasAst.current = true; nodeRef.current = value as Expr | Stmt[]; setSrc({ state: 'ready', node: value as Expr | Stmt[] }); return }
     setSrc({ state: 'locked', reason: 'It is not written as a rule.', text: String(value) })
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -189,7 +190,7 @@ export function ResultCard({ value, onChange, ...p }: CardProps & { value: Expr 
           : (
             <div className="dz-resultcard">
               <label className="dz-resultkind">It gives back{' '}
-                <select className="dz-sl" value={kind} disabled={p.ro} onChange={e => pick(e.target.value as ResultKind)}>
+                <select className="dz-sl" aria-label="What it gives back" value={kind} disabled={p.ro} onChange={e => pick(e.target.value as ResultKind)}>
                   {RESULT_KINDS.map(k => <option key={k.id} value={k.id}>{k.label}</option>)}
                 </select>
               </label>

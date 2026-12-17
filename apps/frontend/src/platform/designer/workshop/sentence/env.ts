@@ -266,7 +266,7 @@ const playerSelves = (env: Env): Expr[] => [ref('me'), ref('current'), call('nex
 /** Every place a rule can name: shared places, and each player's own places seen through a player. */
 function placeChoices(env: Env): Choice[] {
   const out: Choice[] = []
-  const owners = [ref('me'), ref('current'), call('next', ref('me')), ...env.playerVars.map(ref)]
+  const owners = [ref('me'), ref('current'), call('next', ref('me')), ...env.playerVars.map(ref), ...(env.inputVars ?? []).map(ref)]
   for (const pv of env.placeVars ?? []) out.push({ node: ref(pv), label: describe(ref(pv), env) ?? pv })
   for (const r of env.remembered ?? []) if (r.kind === 'place') out.push({ node: ref(r.name), label: describe(ref(r.name), env) ?? r.name })
   for (const z of env.def.zones) {
@@ -287,6 +287,7 @@ function pieceChoices(env: Env): Choice[] {
 
 function playerChoices(env: Env): Choice[] {
   const out: Choice[] = []
+  for (const nm of env.inputVars ?? []) out.push({ node: ref(nm), label: describe(ref(nm), env) ?? nm })
   for (const n of [...playerSelves(env), FIRST_PLAYER, RANDOM_PLAYER]) { const d = describe(n, env); if (d) out.push({ node: n, label: d }) }
   for (const r of env.remembered ?? []) if (r.kind === 'player') out.push({ node: ref(r.name), label: describe(ref(r.name), env) ?? r.name })
   for (const e of env.events) if (e === 'player' || e === 'previous') { if (!env.playerVars.includes(e)) out.push({ node: ref(e), label: describe(ref(e), env) ?? e }) }
