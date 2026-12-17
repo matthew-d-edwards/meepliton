@@ -234,7 +234,7 @@
     "card": {
       "label": "cardName(card)",
       "color": "isRed(card) ? \"red\" : \"dark\"",
-      "image": "\"deck#\" + str(card.index)",
+      "image": "\"deck#\" + str((card.index % 4) * 13 + (card.index - card.index % 4) / 4)",
       "face": "\"art\""
     },
     "status": "\"Suit to match: \" + suitSymbol(activeSuit) + \"   Draw pile: \" + str(count(deck))"
