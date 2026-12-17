@@ -5,6 +5,7 @@ import type { ActionDef, ActionInputDef, GameDefinition } from '../../../engine/
 import { fieldId, useFieldDiagnostics } from '../context'
 import { CheckField, SelectField } from '../fields'
 import { paramsOf } from '../tabs/ParamEditor'
+import { suggestKey } from './inputCmds'
 import { DiagnosticList } from '../ui'
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
@@ -84,7 +85,7 @@ export function InputMapping({ def, action: a, index: i, update, readOnly }: { d
   }
   const pickLabel = (name: string): string => params.find(x => x.name === name)?.label || name
   const targets = (piece: string): { value: string; label: string }[] => [
-    ...picks.filter(x => x.name !== piece).map(x => ({ value: x.name, label: `Wherever the ${pickLabel(x.name).toLowerCase()} is` })),
+    ...picks.filter(x => x.name !== piece).map(x => ({ value: x.name, label: `Onto the ${pickLabel(x.name).toLowerCase()} the player picks` })),
     ...def.zones.filter(z => z.scope === 'shared' && z.id).map(z => ({ value: z.id, label: `Onto ${z.label || z.id}` })),
   ]
   const phases = def.phases.filter(ph => ph.actions?.includes(a.id))
@@ -110,7 +111,7 @@ export function InputMapping({ def, action: a, index: i, update, readOnly }: { d
       {drag && (
         <div className="dz-grid-2">
           <SelectField path={`${p}.drag.piece`} label="Drag which piece" value={drag.piece}
-            options={[...(picks.some(x => x.name === drag.piece) ? [] : [{ value: drag.piece, label: drag.piece || 'Choose a piece' }]), ...picks.map(x => ({ value: x.name, label: `The ${pickLabel(x.name).toLowerCase()} the player picks` }))]}
+            options={[...(picks.some(x => x.name === drag.piece) ? [] : [{ value: drag.piece, label: drag.piece || 'Choose a piece' }]), ...picks.map(x => ({ value: x.name, label: pickLabel(x.name) }))]}
             onChange={v => put({ drag: { ...drag, piece: v, to: drag.to === v ? (targets(v)[0]?.value ?? '') : drag.to } })} />
           <SelectField path={`${p}.drag.to`} label="Drop it" value={drag.to}
             options={[...(opts.some(o => o.value === drag.to) ? [] : [{ value: drag.to, label: drag.to ? (drag.to.includes('@') ? `Onto the space ${drag.to.replace('@', ' / ')}` : drag.to) : 'Choose where' }]), ...opts]}
@@ -119,7 +120,7 @@ export function InputMapping({ def, action: a, index: i, update, readOnly }: { d
       )}
 
       <CheckField path={`${p}.key`} label="A key takes the action" readOnly={readOnly} checked={input.key !== undefined}
-        onChange={on => put({ key: on ? '' : undefined })} />
+        onChange={on => put({ key: on ? suggestKey(def, a) : undefined })} />
       {input.key !== undefined && (
         <KeyCapture path={`${p}.key`} value={input.key} readOnly={readOnly}
           other={sameKey ? `${sameKey.label || sameKey.id} uses the same key in a stage where both can happen; the key does nothing when both are possible.` : null}

@@ -112,7 +112,10 @@ export function conditionStarters(env: Env): Starter<Expr>[] {
   const piece = env.params.find(p => !p.numeric)?.name ?? env.pieceVars[0]
   const v = env.def.vars.find(x => x.compute === undefined)
   const pz = playerPlaces(env)[0]
+  const dc = env.watchName ? declaredChoices(env.def, env.watchName) : null
+  const first: Expr = dc ? (typeof dc.values[0] === 'number' ? dc.values[0] : lit(String(dc.values[0]))) : 0
   return [
+    ...(env.events.includes('new') ? [{ id: 'newIs', label: 'The new value is...', description: 'What the value became.', make: () => bin('==', ref('new'), first) } as Starter<Expr>] : []),
     { id: 'empty', label: 'A place is empty', disabled: a ? undefined : noPlace, make: () => call('isEmpty', a as Expr) },
     { id: 'notEmpty', label: 'A place is not empty', disabled: a ? undefined : noPlace, make: () => not(call('isEmpty', a as Expr)) },
     { id: 'compare', label: 'A value is at least a number', disabled: v ? undefined : 'Needs a value first. Add one from the Add tab.', make: () => bin('>=', (v?.scope === 'global' ? ref(v.id) : get(ref('me'), v?.id ?? '')), 1) },

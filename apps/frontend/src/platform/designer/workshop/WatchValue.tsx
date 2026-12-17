@@ -1,7 +1,9 @@
 // "Which value" of a "when this changes" rule: a game or player value, a value of a piece or a place, or a count or calculation.
 // It writes `of` (format reference 21.2) and keeps the older `var` on rules that already use it.
 import type { GameDefinition, PieceRuleDef, RuleDef } from '../../../engine/types'
+import { useFieldDiagnostics } from '../context'
 import { SelectField } from '../fields'
+import { DiagnosticList } from '../ui'
 import { ExprSlot } from '../slots/RuleSlot'
 import { NumberCard } from './sentence/Cards'
 import { baseEnv, watchChoices, watchKindOf } from './sentence/env'
@@ -37,9 +39,10 @@ export function WatchValue<R extends RuleDef | PieceRuleDef>({ path, def, rule: 
     delete n.var; n.of = c.of; onChange(n)
   }
   const kind = r.var !== undefined ? 'var' : watchKindOf(def, (r as { of?: string }).of)
+  const ofDiags = useFieldDiagnostics(`${path}.of`)
   return (
     <>
-      <SelectField path={`${path}.${r.var !== undefined ? 'var' : 'of'}`} label="Which value" value={cur}
+      <SelectField path={`${path}.${r.var !== undefined ? 'var' : 'ofKind'}`} label="Which value" value={cur}
         hint={kind === 'piece' || kind === 'place' ? 'In the steps, \u201Cthe thing that changed\u201D is the one whose value changed; the old and new values are there too.' : kind === 'player' ? 'In the steps, \u201Cthe player\u201D is the player whose value changed.' : undefined}
         options={[
           { value: '', label: 'Choose a value' },
@@ -47,6 +50,7 @@ export function WatchValue<R extends RuleDef | PieceRuleDef>({ path, def, rule: 
           { value: CALC, label: 'A count or calculation...' },
         ]}
         onChange={pick} />
+      {cur !== CALC && <DiagnosticList items={ofDiags} />}
       {cur === CALC && (
         mode === 'sentence'
           ? <NumberCard path={`${path}.of`} label="Watch this count or calculation" env={baseEnv(def)} ro={false}

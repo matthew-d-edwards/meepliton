@@ -173,9 +173,9 @@ export function PropertyFields({ path, value: d, onChange, startLabel = 'Starts 
       {t === 'choice' && (
         <>
           <ChoiceRows path={path} d={d} onChange={onChange} readOnly={readOnly} />
-          <SelectField path={`${path}.initial`} label={startLabel} value={d.initial === undefined || d.initial === null ? '' : String(d.initial)}
-            options={[{ value: '', label: 'The first choice' }, ...(d.values ?? []).map(v => ({ value: String(v), label: d.labels?.[String(v)] || (String(v) === '' ? '(empty)' : String(v)) }))]}
-            onChange={x => { const v = (d.values ?? []).find(y => String(y) === x); if (x === '') { const n = { ...d }; delete n.initial; onChange(n) } else set({ initial: v ?? x }) }} />
+          <SelectField path={`${path}.initial`} label={startLabel} value={d.initial === undefined || d.initial === null ? 'first' : `v:${String(d.initial)}`}
+            options={[{ value: 'first', label: 'The first choice' }, ...(d.values ?? []).map(v => ({ value: `v:${String(v)}`, label: d.labels?.[String(v)] || (String(v) === '' ? '(empty)' : String(v)) }))]}
+            onChange={x => { if (x === 'first') { const n = { ...d }; delete n.initial; onChange(n) } else { const raw = x.slice(2); set({ initial: (d.values ?? []).find(y => String(y) === raw) ?? raw }) } }} />
         </>
       )}
       {t === 'piece' && (
