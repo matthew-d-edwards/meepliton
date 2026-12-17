@@ -2,9 +2,11 @@
 import { useMemo } from 'react'
 import CustomGame from '../../../games/custom/components/CustomGame'
 import type { CustomView } from '../../../engine/types'
+import { EditHost, EditHostContext } from '../../../games/custom/EditHostContext'
 import { seatPlayerId } from './previewApi'
 import type { TryState } from './useTry'
 
+const TRY_HOST: EditHost = { attrs: () => undefined, playing: true }
 const text = (x: unknown): string => (typeof x === 'string' ? x : JSON.stringify(x))
 
 export function TryTable({ t, seats, onLeave }: { t: TryState; seats: number; onLeave: () => void }) {
@@ -41,7 +43,9 @@ export function TryTable({ t, seats, onLeave }: { t: TryState; seats: number; on
       )}
       <div className="dz-table-box dz-try-box">
         {view ? (
-          <CustomGame state={view} players={[]} myPlayerId={seatPlayerId(Math.min(t.seat, Math.max(0, (t.response?.players ?? 1) - 1)))} roomId="workshop-try" dispatch={t.play} rejection={rejection} />
+          <EditHostContext.Provider value={TRY_HOST}>
+            <CustomGame state={view} players={[]} myPlayerId={seatPlayerId(Math.min(t.seat, Math.max(0, (t.response?.players ?? 1) - 1)))} roomId="workshop-try" dispatch={t.play} rejection={rejection} />
+          </EditHostContext.Provider>
         ) : <p className="dz-table-empty" role="status" aria-busy="true">Setting out the table{'\u2026'}</p>}
       </div>
       {(trace.length > 0 || explain.length > 0) && (

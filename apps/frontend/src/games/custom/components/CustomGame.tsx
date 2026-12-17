@@ -170,7 +170,7 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
     if (fresh.length > 0) setAnnouncement(joinSentences(fresh))
   }, [view.log, view.submittedPlayerIds, view.phase, view.mode, view.activePlayerIds])
   // The designer's preview is redrawn on every edit: it stays silent so the editor's own announcements are heard.
-  const eventText = editHost !== null ? '' : picker.form ? `${picker.form.action.label}: fill in the details, then confirm` : picker.selected.length > 0 ? `Selected ${selectedLabel}, choose an option` : announcement
+  const eventText = editHost !== null && !editHost.playing ? '' : picker.form ? `${picker.form.action.label}: fill in the details, then confirm` : picker.selected.length > 0 ? `Selected ${selectedLabel}, choose an option` : announcement
 
   // Teams
   const withTeam = view.players.filter(p => p.team !== null).length
@@ -228,6 +228,9 @@ function Board({ view, myPlayerId, dispatch, rejection }: BoardProps) {
         )}
       </>
     )
+  } else if (canAct && !simultaneous && nActive === 1) {
+    // It is this player's turn alone and nothing can be done: waiting would never end.
+    footer = <p className={styles.waiting} role="status">This game looks stuck: nobody can move. Tell whoever made the game so they can fix it.</p>
   } else if (canAct) {
     footer = <p className={styles.waiting}>No moves available. The game will continue when others act.</p>
   } else if (me) {
