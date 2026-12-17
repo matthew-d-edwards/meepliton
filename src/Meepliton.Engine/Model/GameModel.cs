@@ -8,6 +8,8 @@ internal sealed record CompiledScript(IReadOnlyList<Stmt> Statements, Slot Slot)
 
 internal sealed record MetaDef(string Name, string Description, int MinPlayers, int MaxPlayers, bool SeatParityTeams);
 
+/// <param name="Abilities">Defaults for every piece of the type (items may replace them); see <see cref="PieceKind"/>.</param>
+/// <param name="Items">Kinds of piece within the type. Empty for a plain set.</param>
 internal sealed record ComponentSetDef(
     string Id,
     string Zone,
@@ -15,15 +17,31 @@ internal sealed record ComponentSetDef(
     IReadOnlyList<(string Key, object? Value)> Props,
     int Count,
     bool PerPlayer,
-    IReadOnlyList<(string Key, object? Initial)> State);
+    IReadOnlyList<(string Key, object? Initial)> State,
+    IReadOnlyList<AbilityDef>? Abilities = null,
+    IReadOnlyList<RuleDef>? Rules = null,
+    IReadOnlyList<ModifierDef>? Modifiers = null,
+    IReadOnlyList<ItemDef>? Items = null)
+{
+    public IReadOnlyList<AbilityDef> AbilityList => Abilities ?? [];
+    public IReadOnlyList<RuleDef> RuleList => Rules ?? [];
+    public IReadOnlyList<ModifierDef> ModifierList => Modifiers ?? [];
+    public IReadOnlyList<ItemDef> ItemList => Items ?? [];
+
+    /// <summary>What a plain piece of this type can do (null when the type declares nothing). Set by the loader.</summary>
+    public PieceKind? Kind { get; init; }
+}
 
 /// <summary>One component instance (<c>c1</c>, <c>c2</c>, ...). A pure function of the definition and the players.</summary>
 /// <param name="Set">The id of the component set (the piece type) it was made from.</param>
 /// <param name="StartZone">The zone key it starts in.</param>
-/// <param name="Props">Fixed properties (including <c>owner</c> for per-player pieces). Never change.</param>
+/// <param name="Props">Fixed properties (including <c>owner</c> for per-player pieces and <c>item</c> for pieces made from an item). Never change.</param>
 /// <param name="StateDefaults">Changeable values and their starting values, in declared order.</param>
+/// <param name="Item">The id of the item it was made from, or null.</param>
+/// <param name="Kind">Its abilities, rules and modifiers; null for a piece with none.</param>
 internal sealed record ComponentDef(
-    string Id, string Set, string StartZone, IReadOnlyDictionary<string, object?> Props, IReadOnlyDictionary<string, object?> StateDefaults);
+    string Id, string Set, string StartZone, IReadOnlyDictionary<string, object?> Props, IReadOnlyDictionary<string, object?> StateDefaults,
+    string? Item = null, PieceKind? Kind = null);
 
 /// <summary>A named uploaded image (the id is the platform's asset id).</summary>
 internal sealed record AssetDef(string Name, string Id);
@@ -64,8 +82,10 @@ internal sealed record ProcedureDef(string Id, IReadOnlyList<string> Params, Com
 /// <param name="Timer">timer only: the name of the timer watched.</param>
 /// <param name="Do">What the rule does; null for a check rule.</param>
 /// <param name="Deny">check only: the message shown when the rule denies an action.</param>
+/// <param name="Path">Where the rule is written in the definition, for example <c>rules[2]</c> or <c>components[0].items[1].rules[0]</c>.</param>
 internal sealed record RuleDef(
-    string Id, string On, string? Var, string? Action, CompiledExpr? If, CompiledScript? Do, string? Deny = null, string? Timer = null)
+    string Id, string On, string? Var, string? Action, CompiledExpr? If, CompiledScript? Do, string? Deny = null, string? Timer = null,
+    string Path = "")
 {
     public const string Always = "always";
     public const string Check = "check";
@@ -172,6 +192,23 @@ internal sealed class GameModel
     public IReadOnlyDictionary<string, IReadOnlyList<RuleDef>> TriggeredRules { get; init; } = new Dictionary<string, IReadOnlyList<RuleDef>>();
     public IReadOnlyDictionary<string, PhaseDef> PhaseById { get; init; } = new Dictionary<string, PhaseDef>();
     public IReadOnlyDictionary<string, ActionDef> ActionById { get; init; } = new Dictionary<string, ActionDef>();
+
+    /// <summary>Every rule written on a piece type or item (not the definition's own <see cref="Rules"/>), in definition order.</summary>
+    public IReadOnlyList<RuleDef> PieceRules { get; init; } = [];
+
+    /// <summary>True when any piece type or item has rules or modifiers, so the order pieces entered their places matters.</summary>
+    public bool HasLivePieces { get; init; }
+
+    /// <summary>A piece type by name (<c>cards</c>) or one of its items (<c>cards/thief</c>); null when there is none.</summary>
+    public (ComponentSetDef Set, ItemDef? Item)? FindPieceType(string spec)
+    {
+        var slash = spec.IndexOf('/');
+        var set = ComponentSets.FirstOrDefault(s => s.Id == (slash < 0 ? spec : spec[..slash]));
+        if (set is null) return null;
+        if (slash < 0) return (set, null);
+        var item = set.ItemList.FirstOrDefault(i => i.Id == spec[(slash + 1)..]);
+        return item is null ? null : (set, item);
+    }
 
     /// <summary>Variables that are stored in game state (derived ones are not).</summary>
     public IEnumerable<VarDef> StoredGlobals => Vars.Where(v => !v.PerPlayer && v.Compute is null);

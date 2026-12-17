@@ -33,8 +33,9 @@ internal sealed class BoardDef
     public BoardDef(
         string id, string label, double aspect, bool drawLinks, bool linkPlaces, GeneratorDef? generator,
         IReadOnlyList<SpaceDef> handSpaces, IReadOnlyList<LinkDef> handLinks,
-        IReadOnlyList<SpaceDef> spaces, IReadOnlyList<LinkDef> links)
+        IReadOnlyList<SpaceDef> spaces, IReadOnlyList<LinkDef> links, bool live = false)
     {
+        Live = live;
         Id = id;
         Label = label;
         Aspect = aspect;
@@ -68,6 +69,9 @@ internal sealed class BoardDef
     public double Aspect { get; }
     public bool DrawLinks { get; }
     public bool LinkPlaces { get; }
+
+    /// <summary>True when pieces on this board are in play: their rules and modifiers count (format reference, 15.2).</summary>
+    public bool Live { get; }
     public GeneratorDef? Generator { get; }
 
     /// <summary>The spaces and links written out in the definition (what the normalized form keeps).</summary>

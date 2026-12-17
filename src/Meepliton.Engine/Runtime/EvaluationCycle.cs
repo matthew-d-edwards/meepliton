@@ -155,12 +155,13 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
             var ev = state.Events.Dequeue();
             budget.Tick();
             var (kind, scope, me) = Describe(ev);
-            if (!model.TriggeredRules.TryGetValue(kind, out var rules)) continue;
-            foreach (var rule in rules)
+            foreach (var (rule, self) in LiveRules.RulesFor(model, state, kind).ToList())
             {
-                if (!Watches(rule, ev) || !Holds(rule, scope, me)) continue;
+                if (!StillApplies(self) || !Watches(rule, ev)) continue;
+                var local = WithSelf(scope, self);
+                if (!Holds(rule, local, me)) continue;
                 budget.CountTriggeredFiring();
-                Execute(rule.Do!, new Scope(scope), me);
+                Execute(rule.Do!, new Scope(local), me);
                 if (state.IsOver) return;
             }
         }
@@ -169,12 +170,13 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
     /// <summary>4. Fires the first standing rule (definition order) whose condition holds; true means "go back to React".</summary>
     private bool FireFirstStandingRule()
     {
-        foreach (var rule in model.StandingRules)
+        foreach (var (rule, self) in LiveRules.RulesFor(model, state, RuleDef.Always))
         {
             budget.Tick();
-            if (!Holds(rule, new Scope(null), me: null)) continue;
+            var scope = WithSelf(new Scope(null), self);
+            if (!Holds(rule, scope, me: null)) continue;
             budget.CountStandingFiring();
-            Execute(rule.Do!, new Scope(null), me: null);
+            Execute(rule.Do!, new Scope(scope), me: null);
             return true;
         }
         return false;
@@ -283,6 +285,19 @@ internal sealed class EvaluationCycle(GameModel model, GameState state, Budget b
     {
         if (script is not null) Execute(script, new Scope(null), me: null);
     }
+
+    /// <summary>A rule written on a piece binds <c>self</c> to it (format reference, 15.2).</summary>
+    private static Scope WithSelf(Scope scope, string? self)
+    {
+        if (self is null) return scope;
+        var inner = new Scope(scope);
+        inner.Declare("self", self);
+        return inner;
+    }
+
+    /// <summary>A piece's rule stops applying when the piece was destroyed or has left play earlier in the same event.</summary>
+    private bool StillApplies(string? self) =>
+        self is null || (state.Location.ContainsKey(self) && LiveRules.IsLive(model, state, self));
 
     private bool Holds(RuleDef rule, Scope scope, string? me)
     {

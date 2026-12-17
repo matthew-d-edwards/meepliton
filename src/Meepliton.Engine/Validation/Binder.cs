@@ -4,7 +4,7 @@ namespace Meepliton.Engine;
 /// Static checks on a loaded model: names, references, arity, lambda placement, where
 /// <c>random</c> is allowed, function recursion, phase wiring and visibility rules.
 /// </summary>
-internal sealed class Binder
+internal sealed partial class Binder
 {
     internal static readonly string[] BuiltinValues = ["me", "current", "players", "phase", "order"];
     private static readonly string[] PlayerProps = ["name", "seat", "team"];
@@ -28,6 +28,7 @@ internal sealed class Binder
         CheckNamespace();
         CheckStructure();
         CheckRules();
+        CheckPieces();
         CheckCycles();
     }
 
@@ -42,11 +43,15 @@ internal sealed class Binder
     /// </summary>
     private void Claim(string name, string kind, string path)
     {
-        if (_globalNames.TryGetValue(name, out var existing) && existing != BuiltinFunction)
+        // Functions and action parameters may also share a built-in command's name: commands only start statements and these
+        // only appear in expressions, and this keeps commands added later from breaking existing games.
+        if (_globalNames.TryGetValue(name, out var existing) && existing != BuiltinFunction
+            && !(existing == "built-in command" && kind is "function" or "action parameter"))
         {
             _bag.Error(path, $"'{name}' is already used by a {existing}; variables, zones, functions, parameters and built-ins share one namespace.");
             return;
         }
+        if (existing == "built-in command") return;
         if (existing == BuiltinFunction && kind == "function")
             _bag.Warning(path, $"'{name}' replaces the built-in function with the same name everywhere in this game.");
         _globalNames[name] = kind;
@@ -82,7 +87,7 @@ internal sealed class Binder
             {
                 var name = _model.Actions[i].Params[j].Name;
                 if (paramNames.Add(name)) Claim(name, "action parameter", $"actions[{i}].params[{j}].name");
-                else if (_globalNames.TryGetValue(name, out var kind) && kind != "action parameter")
+                else if (_globalNames.TryGetValue(name, out var kind) && kind is not ("action parameter" or "built-in command"))
                     _bag.Error($"actions[{i}].params[{j}].name", $"'{name}' is already used by a {kind}.");
             }
     }
@@ -121,17 +126,16 @@ internal sealed class Binder
             if (!referenced.Contains(_model.Actions[i].Id))
                 _bag.Warning($"actions[{i}]", $"Action '{_model.Actions[i].Id}' is not listed in any phase, so it can never be played.");
 
-        for (var i = 0; i < _model.Rules.Count; i++)
+        foreach (var rule in _model.Rules.Concat(_model.PieceRules))
         {
-            var rule = _model.Rules[i];
             if (rule.On == "changed")
             {
                 var variable = _model.Vars.FirstOrDefault(v => v.Id == rule.Var);
-                if (variable is null) _bag.Error($"rules[{i}].var", $"There is no variable '{rule.Var}'.");
-                else if (variable.Compute is not null) _bag.Error($"rules[{i}].var", $"'{rule.Var}' is a derived variable, which cannot change by itself; watch the variables it is computed from.");
+                if (variable is null) _bag.Error(rule.Path + ".var", $"There is no variable '{rule.Var}'.");
+                else if (variable.Compute is not null) _bag.Error(rule.Path + ".var", $"'{rule.Var}' is a derived variable, which cannot change by itself; watch the variables it is computed from.");
             }
             if (rule.Action is not null && !_model.ActionById.ContainsKey(rule.Action))
-                _bag.Error($"rules[{i}].action", $"Unknown action '{rule.Action}'.");
+                _bag.Error(rule.Path + ".action", $"Unknown action '{rule.Action}'.");
         }
         for (var i = 0; i < _model.Vars.Count; i++)
         {
@@ -145,7 +149,7 @@ internal sealed class Binder
     private bool SimultaneousPhaseCanEnd(PhaseDef phase) =>
         (phase.AfterAll is not null && CanLeave(phase.AfterAll.Statements))
         || phase.Actions.Any(a => _model.ActionById.TryGetValue(a, out var action) && CanLeave(action.Effect.Statements))
-        || _model.Rules.Any(r => r.Do is { } body && CanLeave(body.Statements));
+        || _model.Rules.Concat(_model.PieceRules).Any(r => r.Do is { } body && CanLeave(body.Statements));
 
     /// <summary>True when the script can change phase or end the game, directly or through a procedure it calls.</summary>
     private bool CanLeave(IEnumerable<Stmt> script, HashSet<string>? visiting = null) => script.Any(s => s switch
@@ -288,13 +292,14 @@ internal sealed class Binder
         _ => [],
     };
 
-    private void CheckRule(RuleDef rule)
+    private void CheckRule(RuleDef rule, bool onPiece = false)
     {
         var playerVariable = rule.On == "changed" && _model.Vars.Any(v => v.Id == rule.Var && v.PerPlayer);
         RuleContext Context(CompiledScript? script, CompiledExpr? expr, bool allowRandom)
         {
             var ctx = new RuleContext { Slot = script?.Slot ?? expr!.Slot, AllowRandom = allowRandom };
             foreach (var name in EventNames(rule.On, playerVariable)) ctx.Scopes[0][name] = LocalKind.Parameter;
+            if (onPiece) ctx.Scopes[0]["self"] = LocalKind.Parameter;
             return ctx;
         }
         RuleContext Condition(CompiledExpr e)
@@ -317,7 +322,8 @@ internal sealed class Binder
 
     private void WarnShadow(RuleContext ctx, string name, Node? at)
     {
-        if (_globalNames.TryGetValue(name, out var kind) && kind != BuiltinFunction)
+        // Functions, derived variables and procedures cannot see action parameters, so nothing is hidden there.
+        if (_globalNames.TryGetValue(name, out var kind) && kind != BuiltinFunction && !(ctx.Function is not null && kind == "action parameter"))
             _bag.Warning(ctx.Slot, at, $"'{name}' hides the {kind} with the same name inside this rule.");
     }
 
@@ -418,17 +424,15 @@ internal sealed class Binder
                 : $"Unknown command '{d.Fn}'.");
             return;
         }
-        if (d.Args.Count < spec.Params.MinArgs() || d.Args.Count > spec.Params.Length)
-            _bag.Error(ctx.Slot, d, $"{d.Fn}() takes {Arity(spec.Params)} argument(s) ({string.Join(", ", spec.Params.Select(p => p.Name))}) but {d.Args.Count} were given.");
+        if (!spec.Params.Accepts(d.Args.Count))
+            _bag.Error(ctx.Slot, d, $"{d.Fn}() takes {spec.Params.Arity()} argument(s) ({string.Join(", ", spec.Params.Select(p => p.Name))}) but {d.Args.Count} were given.");
         foreach (var arg in d.Args)
         {
             if (arg is LambdaExpr) _bag.Error(ctx.Slot, arg, "Commands do not take lambdas (x => ...).");
             else CheckExpr(arg, ctx);
         }
-        if (d.Fn == "create" && d.Args is [LiteralExpr { Value: string typeId }, ..] && _model.ComponentSets.FirstOrDefault(s => s.Id == typeId) is not { } type)
-            _bag.Error(ctx.Slot, d, $"create(): there is no piece type '{typeId}'.");
-        else if (d.Fn == "create" && d.Args is [LiteralExpr { Value: string madeId }, ..] && _model.ComponentSets.First(s => s.Id == madeId) is { PerPlayer: true } or { Product.Count: > 0 })
-            _bag.Error(ctx.Slot, d, $"create(): '{madeId}' cannot be made during play; use a piece type with no product and no perPlayer.");
+        if (d.Fn == "create") CheckCreate(d, ctx);
+        CheckPieceCommand(d, ctx);
         if (d.Fn is "goto" or "enter" && d.Args is [LiteralExpr { Value: string id }] && !_model.PhaseById.ContainsKey(id))
             _bag.Error(ctx.Slot, d, $"{d.Fn}(): there is no phase '{id}'.");
     }
@@ -501,28 +505,30 @@ internal sealed class Binder
         {
             if (spec.UsesRandom && !ctx.AllowRandom)
                 _bag.Error(ctx.Slot, c, "random() cannot be used in a requirement, choice list, view or function, because those must give the same answer every time.");
-            if (c.Args.Count < spec.Params.MinArgs() || c.Args.Count > spec.Params.Length)
+            if (!spec.Params.Accepts(c.Args.Count))
             {
-                _bag.Error(ctx.Slot, c, $"{c.Fn}() takes {Arity(spec.Params)} argument(s) ({string.Join(", ", spec.Params.Select(p => p.Name))}) but {c.Args.Count} were given.");
+                _bag.Error(ctx.Slot, c, $"{c.Fn}() takes {spec.Params.Arity()} argument(s) ({string.Join(", ", spec.Params.Select(p => p.Name))}) but {c.Args.Count} were given.");
                 foreach (var a in c.Args.Where(a => a is not LambdaExpr)) CheckExpr(a, ctx);
                 return;
             }
             for (var i = 0; i < c.Args.Count; i++)
             {
                 var arg = c.Args[i];
-                if (spec.Params[i].IsLambda)
+                var param = spec.Params[Math.Min(i, spec.Params.Length - 1)];
+                if (param.IsLambda)
                 {
                     if (arg is LambdaExpr lambda) CheckLambda(lambda, ctx);
                     else
                     {
-                        _bag.Error(ctx.Slot, arg, $"{c.Fn}() needs a lambda for '{spec.Params[i].Name}', written like x => expression.");
+                        _bag.Error(ctx.Slot, arg, $"{c.Fn}() needs a lambda for '{param.Name}', written like x => expression.");
                         CheckExpr(arg, ctx);
                     }
                 }
                 else if (arg is LambdaExpr l)
-                    _bag.Error(ctx.Slot, l, $"{c.Fn}() does not take a lambda for '{spec.Params[i].Name}'.");
+                    _bag.Error(ctx.Slot, l, $"{c.Fn}() does not take a lambda for '{param.Name}'.");
                 else CheckExpr(arg, ctx);
             }
+            CheckPieceCall(c, ctx);
             return;
         }
 
@@ -546,8 +552,6 @@ internal sealed class Binder
                 : $"Unknown function '{c.Fn}'.");
         foreach (var a in c.Args.Where(a => a is not LambdaExpr)) CheckExpr(a, ctx);
     }
-
-    private static string Arity(ParamSpec[] ps) => ps.MinArgs() == ps.Length ? ps.Length.ToString() : $"{ps.MinArgs()}-{ps.Length}";
 
     private void CheckLambda(LambdaExpr lambda, RuleContext ctx)
     {

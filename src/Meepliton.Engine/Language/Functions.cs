@@ -252,6 +252,7 @@ internal static partial class Functions
         ];
 
         all.InsertRange(all.FindIndex(f => f.Name == "next"), BoardFunctions());
+        all.InsertRange(all.FindIndex(f => f.Name == "next"), PieceFunctions());
         all.InsertRange(all.FindIndex(f => f.Name == "min"), TextFunctions());
         all.InsertRange(all.FindIndex(f => f.Name == "random"), MapFunctions());
         All = all;

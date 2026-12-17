@@ -4,7 +4,7 @@ namespace Meepliton.Engine;
 /// Budgeted tree-walking interpreter. Every node costs one step; the wall clock is checked every
 /// 1,024 steps. There is no reflection and no way to reach .NET: names resolve only to rule values.
 /// </summary>
-internal sealed class Interpreter : IRuleEvaluator
+internal sealed partial class Interpreter : IRuleEvaluator
 {
     private readonly Budget _budget;
 
@@ -144,8 +144,8 @@ internal sealed class Interpreter : IRuleEvaluator
         }
         if (!Commands.ByName.TryGetValue(d.Fn, out var spec))
             throw new RuleException($"Unknown command '{d.Fn}'.");
-        if (d.Args.Count < spec.Params.MinArgs() || d.Args.Count > spec.Params.Length)
-            throw new RuleException($"{d.Fn}() takes {spec.Params.Length} argument(s), not {d.Args.Count}.");
+        if (!spec.Params.Accepts(d.Args.Count))
+            throw new RuleException($"{d.Fn}() takes {spec.Params.Arity()} argument(s), not {d.Args.Count}.");
         var args = new object?[d.Args.Count];
         for (var i = 0; i < args.Length; i++) args[i] = Evaluate(d.Args[i], scope);
         spec.Run(this, args);
@@ -378,14 +378,14 @@ internal sealed class Interpreter : IRuleEvaluator
         // A function the designer wrote wins over a built-in of the same name.
         if (!Model.FunctionById.ContainsKey(call.Fn) && Functions.ByName.TryGetValue(call.Fn, out var spec))
         {
-            if (call.Args.Count < spec.Params.MinArgs() || call.Args.Count > spec.Params.Length)
-                throw new RuleException($"{call.Fn}() takes {spec.Params.Length} argument(s), not {call.Args.Count}.");
+            if (!spec.Params.Accepts(call.Args.Count))
+                throw new RuleException($"{call.Fn}() takes {spec.Params.Arity()} argument(s), not {call.Args.Count}.");
             if (spec.UsesRandom && !AllowRandom)
                 throw new RuleException("random() cannot be used in a condition, choice list or view.");
             var args = new object?[call.Args.Count];
             for (var i = 0; i < args.Length; i++)
             {
-                args[i] = spec.Params[i].IsLambda
+                args[i] = i < spec.Params.Length && spec.Params[i].IsLambda
                     ? call.Args[i] as LambdaExpr ?? throw new RuleException($"{call.Fn}() needs a lambda (x => ...) for '{spec.Params[i].Name}'.")
                     : Evaluate(call.Args[i], scope);
             }

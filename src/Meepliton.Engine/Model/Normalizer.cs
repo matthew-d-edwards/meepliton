@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace Meepliton.Engine;
 
 /// <summary>Writes a model back out as a definition document with every text slot replaced by AST.</summary>
-internal static class Normalizer
+internal static partial class Normalizer
 {
     public static byte[] Write(GameModel m)
     {
@@ -36,48 +36,7 @@ internal static class Normalizer
             }
             WriteStyle(w, m.Style);
 
-            w.WriteStartArray("components");
-            foreach (var c in m.ComponentSets)
-            {
-                w.WriteStartObject();
-                w.WriteString("id", c.Id);
-                w.WriteString("zone", c.Zone);
-                if (c.Product.Count > 0)
-                {
-                    w.WriteStartObject("product");
-                    foreach (var (key, values) in c.Product)
-                    {
-                        w.WriteStartArray(key);
-                        foreach (var v in values) WriteValue(w, v);
-                        w.WriteEndArray();
-                    }
-                    w.WriteEndObject();
-                }
-                if (c.Props.Count > 0)
-                {
-                    w.WriteStartObject("props");
-                    foreach (var (key, value) in c.Props)
-                    {
-                        w.WritePropertyName(key);
-                        WriteValue(w, value);
-                    }
-                    w.WriteEndObject();
-                }
-                if (c.State.Count > 0)
-                {
-                    w.WriteStartObject("state");
-                    foreach (var (key, value) in c.State)
-                    {
-                        w.WritePropertyName(key);
-                        WriteValue(w, value);
-                    }
-                    w.WriteEndObject();
-                }
-                w.WriteNumber("count", c.Count);
-                if (c.PerPlayer) w.WriteBoolean("perPlayer", true);
-                w.WriteEndObject();
-            }
-            w.WriteEndArray();
+            WriteComponents(w, m.ComponentSets);
 
             w.WriteStartArray("zones");
             foreach (var z in m.Zones)
@@ -88,6 +47,7 @@ internal static class Normalizer
                 w.WriteString("scope", z.PerPlayer ? "player" : "shared");
                 w.WriteString("visibility", z.Visibility);
                 w.WriteString("layout", z.Layout);
+                if (z.Live) w.WriteBoolean("live", true);
                 w.WriteEndObject();
             }
             w.WriteEndArray();
@@ -176,23 +136,7 @@ internal static class Normalizer
 
 
             w.WriteStartArray("rules");
-            foreach (var r in m.Rules)
-            {
-                w.WriteStartObject();
-                w.WriteString("id", r.Id);
-                w.WriteString("on", r.On);
-                if (r.Var is not null) w.WriteString("var", r.Var);
-                if (r.Action is not null) w.WriteString("action", r.Action);
-                if (r.Timer is not null) w.WriteString("timer", r.Timer);
-                if (r.If is not null)
-                {
-                    w.WritePropertyName("if");
-                    AstWriter.WriteExpr(w, r.If.Node);
-                }
-                if (r.Do is not null) WriteScript(w, "do", r.Do);
-                if (r.Deny is not null) w.WriteString("deny", r.Deny);
-                w.WriteEndObject();
-            }
+            foreach (var r in m.Rules) WriteRule(w, r);
             w.WriteEndArray();
 
             if (m.Score is not null)
@@ -335,6 +279,7 @@ internal static class Normalizer
         w.WriteNumber("aspect", b.Aspect);
         w.WriteBoolean("drawLinks", b.DrawLinks);
         w.WriteBoolean("linkPlaces", b.LinkPlaces);
+        if (b.Live) w.WriteBoolean("live", true);
         if (b.Generator is { } g)
         {
             w.WriteStartObject("generate");

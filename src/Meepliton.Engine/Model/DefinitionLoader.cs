@@ -103,6 +103,9 @@ internal sealed partial class DefinitionLoader
             PlayerVarById = ToLookup(vars.Where(v => v.PerPlayer), v => v.Id, "vars"),
             FunctionById = ToLookup(functions, f => f.Id, "functions"),
             ProcedureById = ToLookup(procedures, f => f.Id, "procedures"),
+            PieceRules = sets.SelectMany(s => s.RuleList.Concat(s.ItemList.SelectMany(i => i.Rules))).ToList(),
+            HasLivePieces = sets.Any(s => s.Kind is { } k && (k.Rules.Count > 0 || k.Modifiers.Count > 0)
+                                          || s.ItemList.Any(i => i.Kind is { } ik && (ik.Rules.Count > 0 || ik.Modifiers.Count > 0))),
             StandingRules = rules.Where(r => r.IsStanding).ToList(),
             CheckRules = rules.Where(r => r.IsCheck).ToList(),
             TriggeredRules = rules.Where(r => !r.IsStanding && !r.IsCheck).GroupBy(r => r.On).ToDictionary(g => g.Key, g => (IReadOnlyList<RuleDef>)g.ToList()),
@@ -266,88 +269,6 @@ internal sealed partial class DefinitionLoader
             : new MetaDef(name, OptString(m, "description", "meta", ""), min.Value, max.Value, teams == "seatParity");
     }
 
-    private List<ComponentSetDef> LoadComponentSets(JsonElement root, int maxPlayers)
-    {
-        var sets = new List<ComponentSetDef>();
-        var seen = new HashSet<string>();
-        foreach (var (el, path) in Items(root, "components"))
-        {
-            WarnUnknown(el, path, "id", "zone", "product", "props", "count", "perPlayer", "state");
-            var id = Id(el, path, seen, forExpressions: false);
-            var zone = ReqString(el, "zone", path);
-            var count = Int(el, "count", path, 1) ?? 1;
-            if (count < 0) _bag.Error(Join(path, "count"), "'count' cannot be negative (0 declares a piece type that only create() makes).");
-
-            var product = new List<(string, IReadOnlyList<object?>)>();
-            if (el.TryGetProperty("product", out var p) && p.ValueKind != JsonValueKind.Null)
-            {
-                if (p.ValueKind != JsonValueKind.Object) _bag.Error(Join(path, "product"), "'product' must be an object of lists.");
-                else
-                    foreach (var prop in p.EnumerateObject())
-                    {
-                        var values = new List<object?>();
-                        if (prop.Value.ValueKind != JsonValueKind.Array || prop.Value.GetArrayLength() == 0)
-                            _bag.Error(Join(path, "product." + prop.Name), "Each product entry must be a non-empty list.");
-                        else
-                            foreach (var v in prop.Value.EnumerateArray())
-                                values.Add(Scalar(v, Join(path, "product." + prop.Name), allowBool: false));
-                        product.Add((prop.Name, values));
-                    }
-            }
-            var props = new List<(string, object?)>();
-            if (el.TryGetProperty("props", out var pr) && pr.ValueKind != JsonValueKind.Null)
-            {
-                if (pr.ValueKind != JsonValueKind.Object) _bag.Error(Join(path, "props"), "'props' must be an object.");
-                else
-                    foreach (var prop in pr.EnumerateObject())
-                    {
-                        if (product.Any(x => x.Item1 == prop.Name))
-                            _bag.Error(Join(path, "props." + prop.Name), $"'{prop.Name}' is also a product key.");
-                        props.Add((prop.Name, PropValue(prop.Value, Join(path, "props." + prop.Name))));
-                    }
-            }
-            var perPlayer = OptBool(el, "perPlayer", path, false);
-            var state = new List<(string, object?)>();
-            if (el.TryGetProperty("state", out var st) && st.ValueKind != JsonValueKind.Null)
-            {
-                if (st.ValueKind != JsonValueKind.Object) _bag.Error(Join(path, "state"), "'state' must be an object of starting values.");
-                else
-                    foreach (var prop in st.EnumerateObject())
-                    {
-                        var spath = Join(path, "state." + prop.Name);
-                        if (!IsIdentifier(prop.Name)) _bag.Error(spath, BadName(prop.Name, "state name"));
-                        if (product.Any(x => x.Item1 == prop.Name) || props.Any(x => x.Item1 == prop.Name))
-                            _bag.Error(spath, $"'{prop.Name}' is also a fixed property; a value is either fixed or changeable.");
-                        state.Add((prop.Name, prop.Value.ValueKind == JsonValueKind.Null ? null : Scalar(prop.Value, spath, allowBool: true)));
-                    }
-            }
-            if (perPlayer)
-                foreach (var key in product.Select(x => x.Item1).Concat(props.Select(x => x.Item1)).Concat(state.Select(x => x.Item1)))
-                    if (key == "owner") _bag.Error(path, "Per-player pieces already have a read-only 'owner'; do not define it yourself.");
-            if (id is not null && zone is not null) sets.Add(new ComponentSetDef(id, zone, product, props, count, perPlayer, state));
-        }
-
-        long total = 0;
-        foreach (var s in sets)
-        {
-            long perCopy = 1;
-            foreach (var (_, values) in s.Product) perCopy = Math.Min(perCopy * Math.Max(values.Count, 1), _limits.MaxComponents + 1L);
-            total += Math.Min(perCopy * s.Count * (s.PerPlayer ? maxPlayers : 1), _limits.MaxComponents + 1L);
-        }
-        if (total > _limits.MaxComponents)
-            _bag.Error("components", $"The game has more than {_limits.MaxComponents} component instances.");
-        return sets;
-    }
-
-    /// <summary>A fixed property: a scalar, or a flat list of scalars (such as the symbols on a card).</summary>
-    private object? PropValue(JsonElement v, string path)
-    {
-        if (v.ValueKind != JsonValueKind.Array) return Scalar(v, path, allowBool: true);
-        var list = new List<object?>();
-        foreach (var item in v.EnumerateArray()) list.Add(Scalar(item, path, allowBool: true));
-        return list;
-    }
-
     private object? Scalar(JsonElement v, string path, bool allowBool)
     {
         switch (v.ValueKind)
@@ -367,14 +288,14 @@ internal sealed partial class DefinitionLoader
         var seen = new HashSet<string>();
         foreach (var (el, path) in Items(root, "zones", required: true))
         {
-            WarnUnknown(el, path, "id", "label", "scope", "visibility", "layout");
+            WarnUnknown(el, path, "id", "label", "scope", "visibility", "layout", "live");
             var id = Id(el, path, seen);
             var scope = Choice(el, "scope", path, ["shared", "player"], "shared");
             var visibility = Choice(el, "visibility", path, Visibilities, "public");
             var layout = Choice(el, "layout", path, Layouts, "pile");
             if (visibility == "owner" && scope != "player")
                 _bag.Error(Join(path, "visibility"), "Only player zones can have 'owner' visibility.");
-            if (id is not null) zones.Add(new ZoneDef(id, OptString(el, "label", path, id), scope == "player", visibility, layout));
+            if (id is not null) zones.Add(new ZoneDef(id, OptString(el, "label", path, id), scope == "player", visibility, layout, OptBool(el, "live", path, false)));
         }
         return zones;
     }

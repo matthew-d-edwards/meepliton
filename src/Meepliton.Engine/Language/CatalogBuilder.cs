@@ -110,6 +110,7 @@ internal static class CatalogBuilder
             w.WriteString("name", p.Name);
             w.WriteString("kind", p.Kind);
             if (p.Optional) w.WriteBoolean("optional", true);
+            if (p.Variadic) w.WriteBoolean("variadic", true);
             w.WriteEndObject();
         }
         w.WriteEndArray();

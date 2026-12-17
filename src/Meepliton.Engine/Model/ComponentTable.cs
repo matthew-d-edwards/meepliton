@@ -3,8 +3,11 @@ namespace Meepliton.Engine;
 /// <summary>Expands component sets into property combinations.</summary>
 internal static class ComponentTable
 {
-    /// <summary>The property sets of a component set: one per product combination (last key varies fastest), plus constants.</summary>
-    public static List<Dictionary<string, object?>> Combinations(ComponentSetDef set)
+    /// <summary>
+    /// The property sets of a component set: one per product combination (last key varies fastest), plus the set's constants,
+    /// then the item's own properties and its id (as <c>item</c>) laid over them.
+    /// </summary>
+    public static List<Dictionary<string, object?>> Combinations(ComponentSetDef set, ItemDef? item = null)
     {
         var combos = new List<Dictionary<string, object?>>();
         if (set.Product.Count == 0) combos.Add(new Dictionary<string, object?>());
@@ -22,7 +25,12 @@ internal static class ComponentTable
             }
         }
         foreach (var combo in combos)
+        {
             foreach (var (key, value) in set.Props) combo[key] = value;
+            if (item is null) continue;
+            foreach (var (key, value) in item.Props) combo[key] = value;
+            combo[DefinitionLoader.ItemProperty] = item.Id;
+        }
         return combos;
     }
 }
@@ -49,21 +57,35 @@ internal static class ComponentLayout
         return list;
     }
 
-    /// <summary>A piece made during play from a piece type (a set with no product): its fixed properties and starting values.</summary>
-    public static ComponentDef Spawn(ComponentSetDef type, string id, string startZone) =>
-        new(id, type.Id, startZone, type.Props.ToDictionary(p => p.Key, p => p.Value), type.State.ToDictionary(s => s.Key, s => s.Initial));
+    /// <summary>
+    /// A piece made during play from a piece type (a set with no product), or from one of its items: its fixed properties
+    /// and starting values.
+    /// </summary>
+    public static ComponentDef Spawn(ComponentSetDef type, ItemDef? item, string id, string startZone) =>
+        new(id, type.Id, startZone, ComponentTable.Combinations(type, item)[0], type.State.ToDictionary(s => s.Key, s => s.Initial),
+            item?.Id, item?.Kind ?? type.Kind);
 
     private static void Expand(ComponentSetDef set, string? owner, List<ComponentDef> into, string startZone, int firstNumber = 1)
     {
         var state = new Dictionary<string, object?>();
         foreach (var (key, initial) in set.State) state[key] = initial;
-        foreach (var combo in ComponentTable.Combinations(set))
+        if (set.ItemList.Count == 0) ExpandKind(set, null, set.Count, owner, into, startZone, firstNumber, state);
+        else
+            foreach (var item in set.ItemList)
+                ExpandKind(set, item, item.Count ?? set.Count, owner, into, startZone, firstNumber, state);
+    }
+
+    private static void ExpandKind(
+        ComponentSetDef set, ItemDef? item, int count, string? owner, List<ComponentDef> into, string startZone, int firstNumber,
+        Dictionary<string, object?> state)
+    {
+        foreach (var combo in ComponentTable.Combinations(set, item))
         {
             if (owner is not null) combo["owner"] = owner;
-            for (var c = 0; c < set.Count; c++)
+            for (var c = 0; c < count; c++)
             {
                 var number = firstNumber + into.Count;
-                into.Add(new ComponentDef("c" + number, set.Id, startZone, combo, state));
+                into.Add(new ComponentDef("c" + number, set.Id, startZone, combo, state, item?.Id, item?.Kind ?? set.Kind));
             }
         }
     }

@@ -27,7 +27,16 @@ var failed = false;
 for (var players = game.MinPlayers; players <= game.MaxPlayers; players++)
 {
     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-    var r = GameEngine.Simulate(game, players, games, seed, cts.Token);
+    SimulationReport r;
+    try
+    {
+        r = GameEngine.Simulate(game, players, games, seed, cts.Token);
+    }
+    catch (OperationCanceledException)
+    {
+        Console.WriteLine($"{players} players: stopped after 60 seconds before {games} games finished. Try fewer games, or check whether the game is very slow or never ends.");
+        return 1;
+    }
     Console.WriteLine($"{players} players: {r.Completed}/{r.Games} finished, {r.DeadEnds} dead ends, {r.LimitHits} limit hits, " +
                       $"{r.RuleErrors.Count} rule errors, {r.AverageActions:F1} actions on average, wins by seat [{string.Join(", ", r.WinsBySeat)}], {r.Draws} draws");
     foreach (var e in r.RuleErrors.Distinct().Take(5)) Console.WriteLine($"  rule error: {e}");

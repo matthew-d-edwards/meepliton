@@ -57,7 +57,7 @@ internal sealed partial class DefinitionLoader
         var seen = new HashSet<string>();
         foreach (var (el, path) in Items(root, "boards"))
         {
-            WarnUnknown(el, path, "id", "label", "aspect", "drawLinks", "linkPlaces", "generate", "spaces", "links");
+            WarnUnknown(el, path, "id", "label", "aspect", "drawLinks", "linkPlaces", "generate", "spaces", "links", "live");
             var id = Id(el, path, seen);
             var generator = LoadGenerator(el, path);
             var spaces = new List<SpaceDef>();
@@ -81,7 +81,7 @@ internal sealed partial class DefinitionLoader
 
             if (id is not null && !_bag.HasErrors)
                 boards.Add(new BoardDef(id, OptString(el, "label", path, id), aspect, OptBool(el, "drawLinks", path, false),
-                    OptBool(el, "linkPlaces", path, false), generator, handSpaces, handLinks, spaces, links));
+                    OptBool(el, "linkPlaces", path, false), generator, handSpaces, handLinks, spaces, links, OptBool(el, "live", path, false)));
         }
         return boards;
     }
