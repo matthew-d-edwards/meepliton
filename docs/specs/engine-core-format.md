@@ -1962,6 +1962,7 @@ keys onto actions; the table offers them only when the action is legal.
     reacted to.
   - A rule on a piece that names one of its own values hears only about its own piece, and only while the piece is in a live
     place (15.2). Written as `units.wounded` it hears about every piece of the type.
+- A game that calls `endGame` during `setup` is over at once: its phase is the first phase (which is not entered, so its `onEnter` does not run), the view shows the result, and no actions are legal.
 - "Setup" means the `setup` script only. Its variable and property changes fire nothing; `moved` still fires.
   This holds for rules written with `var` too (before section 21 those fired for changes made by setup). Rules that
   run because setup moved a piece, and the first phase's `onEnter`, come after setup: what they change fires.

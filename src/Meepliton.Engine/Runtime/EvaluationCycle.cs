@@ -305,6 +305,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
         if (state.IsOver)
         {
             state.PendingChange = null;
+            if (state.Phase.Length == 0) state.Phase = model.Phases[0].Id; // ended during setup: rest on the first phase, without entering it
             state.EndedBy ??= _running;
             RecordScores();
             state.PhaseDue = null;
