@@ -64,7 +64,8 @@ public class ValidationTests
         AssertError(Check(d => d["zones"]!.AsArray().Add(JsonNode.Parse("""{ "id": "box" }"""))), "zones[1].id", "Duplicate");
         AssertError(Check(d => d["vars"]!.AsArray().Add(JsonNode.Parse("""{ "id": "box", "initial": 0 }"""))), "vars[1].id", "already used");
         AssertError(Check(d => d["vars"]![0]!["id"] = "me"), "vars[0].id", "already used");
-        AssertError(Check(d => d["vars"]![0]!["id"] = "count"), "vars[0].id", "already used");
+        AssertError(Check(d => d["vars"]![0]!["id"] = "move"), "vars[0].id", "already used"); // a built-in command
+        Assert.True(Check(d => d["vars"]![0]!["id"] = "count").IsValid);                     // a built-in function: only used with brackets
         AssertError(Check(d => d["actions"]!.AsArray().Add(JsonNode.Parse("""{ "id": "noop", "effect": "log(\"y\");" }"""))), "actions[1].id", "Duplicate");
         AssertError(Check(d =>
         {
@@ -97,13 +98,14 @@ public class ValidationTests
     }
 
     [Fact]
-    public void Unreferenced_actions_and_missing_components_are_warnings()
+    public void Unreferenced_actions_are_warnings_and_a_game_may_have_no_pieces()
     {
         var r = Check(d => d["actions"]!.AsArray().Add(JsonNode.Parse("""{ "id": "orphan", "effect": "log(\"y\");" }""")));
         Assert.True(r.IsValid);
         Assert.Contains(r.Diagnostics, x => x.Severity == "warning" && x.Message.Contains("never be played"));
         var r2 = Check(d => d["components"] = new JsonArray());
-        Assert.Contains(r2.Diagnostics, x => x.Severity == "warning");
+        Assert.True(r2.IsValid);
+        Assert.DoesNotContain(r2.Diagnostics, x => x.Message.Contains("no components"));
         var r3 = Check(d => d["flavour"] = "x");
         Assert.Contains(r3.Diagnostics, x => x.Severity == "warning" && x.Path == "flavour");
     }

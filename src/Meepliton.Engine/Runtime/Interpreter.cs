@@ -375,7 +375,8 @@ internal sealed class Interpreter : IRuleEvaluator
 
     private object? Call(CallExpr call, Scope scope)
     {
-        if (Functions.ByName.TryGetValue(call.Fn, out var spec))
+        // A function the designer wrote wins over a built-in of the same name.
+        if (!Model.FunctionById.ContainsKey(call.Fn) && Functions.ByName.TryGetValue(call.Fn, out var spec))
         {
             if (call.Args.Count < spec.Params.MinArgs() || call.Args.Count > spec.Params.Length)
                 throw new RuleException($"{call.Fn}() takes {spec.Params.Length} argument(s), not {call.Args.Count}.");

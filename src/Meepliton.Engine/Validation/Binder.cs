@@ -33,17 +33,29 @@ internal sealed class Binder
 
     // ---- namespace ----
 
+    private const string BuiltinFunction = "built-in function";
+
+    /// <summary>
+    /// Takes a name for something the designer defines. A built-in function's name may be reused, because functions are
+    /// only ever written with brackets; the designer's own thing then wins, so adding a built-in later never breaks a game.
+    /// A function the designer writes with a built-in's name replaces it (with a warning); everything else is a clash.
+    /// </summary>
     private void Claim(string name, string kind, string path)
     {
-        if (_globalNames.TryGetValue(name, out var existing))
+        if (_globalNames.TryGetValue(name, out var existing) && existing != BuiltinFunction)
+        {
             _bag.Error(path, $"'{name}' is already used by a {existing}; variables, zones, functions, parameters and built-ins share one namespace.");
-        else _globalNames[name] = kind;
+            return;
+        }
+        if (existing == BuiltinFunction && kind == "function")
+            _bag.Warning(path, $"'{name}' replaces the built-in function with the same name everywhere in this game.");
+        _globalNames[name] = kind;
     }
 
     private void CheckNamespace()
     {
         foreach (var b in BuiltinValues) _globalNames[b] = "built-in value";
-        foreach (var f in Functions.All) _globalNames[f.Name] = "built-in function";
+        foreach (var f in Functions.All) _globalNames[f.Name] = BuiltinFunction;
         foreach (var c in Commands.All) _globalNames[c.Name] = "built-in command";
 
         for (var i = 0; i < _model.Zones.Count; i++)
@@ -90,9 +102,6 @@ internal sealed class Binder
             else if (!set.PerPlayer && z.PerPlayer)
                 _bag.Error($"components[{i}].zone", $"Components must start in a shared zone, but '{zone}' is a player zone.");
         }
-        if (_model.Components.Count == 0)
-            _bag.Warning("components", "The game has no components.");
-
         var referenced = new HashSet<string>();
         for (var i = 0; i < _model.Phases.Count; i++)
         {
@@ -308,7 +317,7 @@ internal sealed class Binder
 
     private void WarnShadow(RuleContext ctx, string name, Node? at)
     {
-        if (_globalNames.TryGetValue(name, out var kind))
+        if (_globalNames.TryGetValue(name, out var kind) && kind != BuiltinFunction)
             _bag.Warning(ctx.Slot, at, $"'{name}' hides the {kind} with the same name inside this rule.");
     }
 
@@ -488,7 +497,7 @@ internal sealed class Binder
 
     private void CheckCall(CallExpr c, RuleContext ctx)
     {
-        if (Functions.ByName.TryGetValue(c.Fn, out var spec))
+        if (!_model.FunctionById.ContainsKey(c.Fn) && Functions.ByName.TryGetValue(c.Fn, out var spec))
         {
             if (spec.UsesRandom && !ctx.AllowRandom)
                 _bag.Error(ctx.Slot, c, "random() cannot be used in a requirement, choice list, view or function, because those must give the same answer every time.");

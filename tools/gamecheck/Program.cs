@@ -1,11 +1,14 @@
 // Checks a game definition file: validates it, then plays random games and reports problems.
-// Usage: dotnet run --project tools/gamecheck -- <definition.json> [games=100] [seed=1]
+// Usage: dotnet run --project tools/gamecheck -- <definition.json> [games=100] [seed=1] [--log]
+// --log prints the log of the last game of each player count even when everything passed.
 using System.Text.Json;
 using Meepliton.Engine;
 
+var showLog = args.Contains("--log");
+args = args.Where(a => a != "--log").ToArray();
 if (args.Length == 0)
 {
-    Console.Error.WriteLine("Usage: gamecheck <definition.json> [games=100] [seed=1]");
+    Console.Error.WriteLine("Usage: gamecheck <definition.json> [games=100] [seed=1] [--log]");
     return 2;
 }
 
@@ -28,9 +31,10 @@ for (var players = game.MinPlayers; players <= game.MaxPlayers; players++)
     Console.WriteLine($"{players} players: {r.Completed}/{r.Games} finished, {r.DeadEnds} dead ends, {r.LimitHits} limit hits, " +
                       $"{r.RuleErrors.Count} rule errors, {r.AverageActions:F1} actions on average, wins by seat [{string.Join(", ", r.WinsBySeat)}], {r.Draws} draws");
     foreach (var e in r.RuleErrors.Distinct().Take(5)) Console.WriteLine($"  rule error: {e}");
-    if (r.Completed != r.Games || r.DeadEnds > 0 || r.LimitHits > 0 || r.RuleErrors.Count > 0)
+    var bad = r.Completed != r.Games || r.DeadEnds > 0 || r.LimitHits > 0 || r.RuleErrors.Count > 0;
+    failed |= bad;
+    if (bad || showLog)
     {
-        failed = true;
         Console.WriteLine("  sample log of the last game:");
         foreach (var line in r.SampleLog.TakeLast(25)) Console.WriteLine($"    {line}");
     }

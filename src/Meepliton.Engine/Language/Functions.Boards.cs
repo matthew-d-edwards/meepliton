@@ -93,6 +93,9 @@ internal static partial class Functions
             new("spread", boards, "The start space and the linked spaces around it that pass the test, growing outward; empty when the start fails.",
                 [E("start"), L("where")],
                 (it, a, s) => Spread(it, a, s)),
+            new("groups", boards, "Splits the given spaces into connected groups: only spaces that pass the test count, and two are in one group when a chain of links through passing spaces joins them. Each group lists its spaces in the order given; the groups are ordered by their first space.",
+                [E("spaces"), L("where")],
+                (it, a, s) => Groups(it, a, s)),
             new("pathCost", boards, "The cheapest total cost of a route between two spaces, or nothing when there is none. Costs may not be negative.",
                 [E("from"), E("to"), L("cost")],
                 (it, a, s) => PathCost(it, a, s)),
@@ -272,6 +275,49 @@ internal static partial class Functions
                 if (!seen.Contains(step.To) && Passes(step.To) && seen.Add(step.To)) order.Add(step.To);
             }
         return order.Select(id => (object?)Ref(b, b.SpaceById[id])).ToList();
+    }
+
+    private static List<object?> Groups(Interpreter it, object?[] a, Scope scope)
+    {
+        var items = Loop(it, a, scope);
+        var passing = new List<(BoardDef Board, SpaceDef Space, object? Item)>();
+        var index = new Dictionary<string, int>();
+        BoardDef? board = null;
+        foreach (var item in items)
+        {
+            var (b, space) = SpaceArg(it, item, "groups");
+            if (board is not null && board != b) throw new RuleException("groups() needs spaces from a single board.");
+            board = b;
+            if (!Test(it.CallLambda(Lambda(a[1]), scope, item), "groups") || index.ContainsKey(space.Id)) continue;
+            index[space.Id] = passing.Count;
+            passing.Add((b, space, item));
+        }
+
+        // Union-find over the links between passing spaces, so one-way links still join (weak connectivity).
+        var parent = Enumerable.Range(0, passing.Count).ToArray();
+        int Root(int i) => parent[i] == i ? i : parent[i] = Root(parent[i]);
+        for (var i = 0; i < passing.Count; i++)
+            foreach (var step in passing[i].Board.Out(passing[i].Space.Id))
+            {
+                it.Charge(1);
+                if (!index.TryGetValue(step.To, out var j)) continue;
+                int ri = Root(i), rj = Root(j);
+                if (ri != rj) parent[Math.Max(ri, rj)] = Math.Min(ri, rj);
+            }
+
+        var groups = new Dictionary<int, List<object?>>();
+        var result = new List<object?>();
+        for (var i = 0; i < passing.Count; i++)
+        {
+            var root = Root(i);
+            if (!groups.TryGetValue(root, out var group))
+            {
+                groups[root] = group = [];
+                result.Add(group);
+            }
+            group.Add(passing[i].Item);
+        }
+        return result;
     }
 
     private static object? PathCost(Interpreter it, object?[] a, Scope scope)

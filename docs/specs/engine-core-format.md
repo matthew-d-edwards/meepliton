@@ -1310,3 +1310,12 @@ These close points the sections above left open. Each is covered by a test.
 - List-valued piece properties are flat lists of text, numbers or true/false. They are fixed properties: `state` values stay scalar.
 - `partLabel` and `partImage` are the only expressions allowed to be a lambda outside a call; `card` is bound inside them as well. A face has at most 100 parts. `partImage` gives an asset name like `image` does; `partLabel` defaults to the value as text.
 - Races needed nothing new: with `active: "all"` in a `turns` phase the second of two competing actions is rejected by its own `require` (tested with `SymbolRace`).
+
+**Naming, list helpers and races (author requests)**
+
+- A game with no pieces, or only per-player sets, is fine: the validator no longer warns "The game has no components".
+- An id (zone, board, variable, procedure, parameter, function) may share its name with a built-in *function*, because functions are only used with brackets: `count` can be a variable and `count(list)` still calls the built-in. Names of built-in values (`me`, `current`, ...) and built-in commands (`move`, `log`, ...) are still refused, as is a clash between two things the designer wrote. When the designer's own *function* has a built-in's name, theirs wins everywhere in that game and the validator warns at the function's `id`; this means a built-in added later can never change an existing game. Locals that share a built-in function's name no longer draw the "hides" warning.
+- `flatten(lists)` joins a list of lists (or zones) into one list. `allOn(piece)` lists what lies on a piece at every depth, each piece followed by what it carries. `groups(spaces, s => test)` keeps the spaces that pass the test and splits them into connected groups (links in either direction join; spaces must be on one board); groups are ordered by their first space and list their spaces in the order given.
+- A pick that lost a race is reported with the action's `stale` text, or "Too late — that is no longer available." when several players may act in a `turns` phase; otherwise it is "not a valid choice" (tested).
+- Every expression slot already accepts rule text, a parsed tree, or a plain number; part lambdas (`partLabel`, `partImage`) accept text or a `lambda` tree. The same holds for the slots 15.2 adds (see below).
+- `tools/gamecheck` takes `--log` to print the last game's log even when all games finished.

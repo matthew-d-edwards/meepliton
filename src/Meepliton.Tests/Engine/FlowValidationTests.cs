@@ -44,11 +44,11 @@ public class FlowValidationTests
     }
 
     [Fact]
-    public void Procedures_cannot_share_a_name_with_functions_commands_variables_or_boards()
+    public void Procedures_cannot_share_a_name_with_commands_variables_or_boards_but_may_with_built_in_functions()
     {
-        Assert.Contains("already used", Message(Definition("""
+        Assert.True(Validate(Definition("""
             "procedures": [ { "id": "count", "body": "log(\"x\");" } ]
-            """)));
+            """)).IsValid);
         Assert.Contains("already used", Message(Definition("""
             "procedures": [ { "id": "r", "body": "log(\"x\");" } ]
             """)));

@@ -49,6 +49,18 @@ internal static partial class Functions
                 }),
             new("concat", lists, "Two lists joined end to end.", [E("a"), E("b")],
                 (it, a, _) => new List<object?>(it.AsList(a[0]).Concat(it.AsList(a[1])))),
+            new("flatten", lists, "A list of lists (or of zones) joined into one list, in order.", [E("lists")],
+                (it, a, _) =>
+                {
+                    var result = new List<object?>();
+                    foreach (var inner in it.AsList(a[0]))
+                    {
+                        var items = it.AsList(inner);
+                        it.Charge(items.Count);
+                        result.AddRange(items);
+                    }
+                    return result;
+                }),
             new("reverse", lists, "The list in the opposite order.", [E("list")],
                 (it, a, _) => Enumerable.Reverse(it.AsList(a[0])).ToList()),
             new("distinct", lists, "The list without repeated values, keeping the first of each.", [E("list")],
@@ -179,6 +191,25 @@ internal static partial class Functions
                 (it, a, _) => a[0] is string id && it.State.Location.ContainsKey(id)
                     ? it.State.Holder(id)
                     : throw new RuleException($"holder() needs a piece, not {Values.TypeName(a[0])}.")),
+            new("allOn", zones, "Every piece on a piece, and every piece on those, and so on: each piece is followed by what it carries.", [E("piece")],
+                (it, a, _) =>
+                {
+                    var result = new List<object?>();
+                    if (a[0] is not string id || !it.State.Location.ContainsKey(id))
+                        throw new RuleException($"allOn() needs a piece, not {Values.TypeName(a[0])}.");
+                    void Collect(string piece)
+                    {
+                        if (!it.State.Zones.TryGetValue(GameState.OnKey(piece), out var carried)) return;
+                        foreach (var child in carried)
+                        {
+                            result.Add(child);
+                            Collect(child);
+                        }
+                    }
+                    Collect(id);
+                    it.Charge(result.Count);
+                    return result;
+                }),
             new("zoneOf", zones, "The id of the zone a component is in.", [E("component")],
                 (it, a, _) => SplitKey(Location(it, a[0], "zoneOf")).Zone),
             new("owner", zones, "The player whose zone a component is in, or nothing for a shared zone.", [E("component")],
