@@ -19,7 +19,7 @@ const TABS: { id: TabId; label: string }[] = [
   { id: 'basics', label: 'Basics' },
   { id: 'pieces', label: 'Pieces' },
   { id: 'rules', label: 'Rules' },
-  { id: 'look', label: 'Look' },
+  { id: 'look', label: 'Look & art' },
   { id: 'test', label: 'Test' },
   { id: 'json', label: 'JSON' },
 ]
@@ -182,8 +182,8 @@ export default function DesignerEditorPage() {
   }, [diagnostics])
 
   const ctx = useMemo(() => (definition ? {
-    catalog, definition, readOnly, diagnostics, expanded, setExpanded, focusRequest,
-  } : null), [catalog, definition, readOnly, diagnostics, expanded, focusRequest])
+    definitionId: id, catalog, definition, readOnly, diagnostics, expanded, setExpanded, focusRequest,
+  } : null), [id, catalog, definition, readOnly, diagnostics, expanded, focusRequest])
 
   if (editor.loadState === 'loading') return <div className="dz-page"><p className="dz-loading" aria-busy="true">Loading game{'\u2026'}</p></div>
   if (editor.loadState === 'error' || !definition || !ctx) {

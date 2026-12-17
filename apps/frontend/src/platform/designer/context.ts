@@ -4,6 +4,7 @@ import type { Catalog, Diagnostic, GameDefinition } from '../../engine/types'
 export interface FocusRequest { path: string; nonce: number }
 
 export interface DesignerCtx {
+  definitionId: string
   catalog: Catalog | null
   definition: GameDefinition
   readOnly: boolean
@@ -48,7 +49,9 @@ export function tabForPath(path: string): TabId {
     case 'setup':
     case 'phases':
     case 'actions': return 'rules'
-    case 'view': return 'look'
+    case 'view':
+    case 'style':
+    case 'assets': return 'look'
     default: return 'basics'
   }
 }

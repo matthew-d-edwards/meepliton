@@ -1,6 +1,6 @@
 // Typed client for /api/designer (docs/specs/engine-core-format.md section 5).
 import type {
-  Catalog, DefinitionDetail, DefinitionSummary, Diagnostic, Expr, GameDefinition, SimulationReport, Stmt,
+  AssetInfo, Catalog, DefinitionDetail, DefinitionSummary, Diagnostic, Expr, GameDefinition, SimulationReport, Stmt,
 } from '../../engine/types'
 
 export class ApiError extends Error {
@@ -14,6 +14,9 @@ export class ApiError extends Error {
 }
 
 const BASE = '/api/designer'
+
+export const ASSET_LIMITS = { maxFileBytes: 512 * 1024, maxFiles: 40, maxTotalBytes: 8 * 1024 * 1024 } as const
+export const assetUrl = (assetId: string): string => `/api/assets/${encodeURIComponent(assetId)}`
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
@@ -66,5 +69,18 @@ export const designerApi = {
   format: (node: Expr | Stmt[], kind: 'expr' | 'script') => request<{ text: string }>('POST', '/format', { node, kind }),
   simulate: (content: GameDefinition, players: number, games: number) =>
     request<SimulationReport>('POST', '/simulate', { content, players, games }),
+  listAssets: (id: string) => request<AssetInfo[]>('GET', `/definitions/${encodeURIComponent(id)}/assets`),
+  uploadAsset: async (id: string, file: File, name: string): Promise<AssetInfo> => {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('name', name)
+    const res = await fetch(`${BASE}/definitions/${encodeURIComponent(id)}/assets`, { method: 'POST', credentials: 'include', body: form })
+    let payload: unknown = null
+    try { payload = await res.json() } catch { /* empty */ }
+    if (!res.ok) throw new ApiError(res.status, readMessage(payload) ?? `Upload failed (${res.status})`, readDiagnostics(payload))
+    return payload as AssetInfo
+  },
+  deleteAsset: (id: string, assetId: string) =>
+    request<void>('DELETE', `/definitions/${encodeURIComponent(id)}/assets/${encodeURIComponent(assetId)}`),
   play: (id: string) => request<PlayResult>('POST', `/definitions/${encodeURIComponent(id)}/play`),
 }

@@ -191,7 +191,7 @@ export function Section({ title, hint, paths, children }: { title: string; hint?
         </button>
       </h2>
       {hint && <p className="dz-hint">{hint}</p>}
-      {open && <div id={id}>{children}</div>}
+      {open && <div id={id} className="dz-section-body">{children}</div>}
     </section>
   )
 }
