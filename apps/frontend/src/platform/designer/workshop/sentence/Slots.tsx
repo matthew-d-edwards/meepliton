@@ -1,12 +1,6 @@
-// The editable pieces inside a sentence: a place, a number, a word. Each is a plain labelled control.
-import { useEffect, useRef, useState } from 'react'
-import type { Expr } from '../../../../engine/types'
-import { bin, isLit, isGet, keyOf, ref } from './ast'
-import { Choice, Env, Expect, choiceLabel, choicesFor, declaredChoices, describe, knownProps, litOrNumber, userCall, valueNameOf } from './env'
-
-const NUMBER = '__number__'
-const WORD = '__word__'
-const CALC = '__calc__'
+// The small controls inside a sentence: a typed menu, a stepper, a row of value chips, a text box. Each is a plain labelled control.
+import { KeyboardEvent, ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { MENU_CAP, OTHER_ID, SlotItem, matchItems } from './slotTypes'
 
 /** A text or number box that saves when you leave it, press Enter, or pause. */
 export function DraftInput({ value, onCommit, label, type = 'text', disabled, className }: { value: string; onCommit: (v: string) => void; label: string; type?: 'text' | 'number'; disabled?: boolean; className?: string }) {
@@ -32,92 +26,138 @@ export function DraftInput({ value, onCommit, label, type = 'text', disabled, cl
   )
 }
 
-function withCurrent(choices: Choice[], node: Expr, env: Env): { list: Choice[]; index: number } {
-  const k = keyOf(node)
-  const i = choices.findIndex(c => keyOf(c.node) === k)
-  if (i >= 0) return { list: choices, index: i }
-  return { list: [{ node, label: describe(node, env) ?? 'something else' }, ...choices], index: 0 }
-}
-
-/** Choose one thing (a place, a piece, a player...) from a list made from the game. */
-export function PickSlot({ label, node, env, expect, onChange, ro }: { label: string; node: Expr; env: Env; expect: Expect; onChange: (n: Expr) => void; ro: boolean }) {
-  const { list, index } = withCurrent(choicesFor(env, expect), node, env)
+/** A whole number with a button each side. */
+export function Stepper({ label, value, onChange, disabled, min }: { label: string; value: number; onChange: (n: number) => void; disabled?: boolean; min?: number }) {
+  const set = (n: number): void => onChange(min !== undefined ? Math.max(min, n) : n)
   return (
-    <>
-      <select className="dz-sl" aria-label={label} value={index} disabled={ro} onChange={e => onChange(list[Number(e.target.value)].node)}>
-        {list.map((c, i) => <option key={`${i}${keyOf(c.node)}`} value={i}>{c.label}</option>)}
-      </select>
-      <CallArgs node={node} env={env} ro={ro} onChange={onChange} />
-    </>
+    <span className="dz-stepper">
+      <button type="button" className="dz-x dz-step-btn" aria-label={`${label}: one less`} disabled={disabled || (min !== undefined && value <= min)} onClick={() => set(value - 1)}><span aria-hidden="true">{'\u2212'}</span></button>
+      <DraftInput type="number" label={label} value={String(value)} disabled={disabled} onCommit={v => set(Math.trunc(Number(v)))} />
+      <button type="button" className="dz-x dz-step-btn" aria-label={`${label}: one more`} disabled={disabled} onClick={() => set(value + 1)}><span aria-hidden="true">+</span></button>
+    </span>
   )
 }
 
-/** The inputs of one of the game's own calculations, each a choice from the game or a word or number typed in. */
-export function CallArgs({ node, env, onChange, ro }: { node: Expr; env: Env; onChange: (n: Expr) => void; ro: boolean }) {
-  const uc = userCall(node, env)
-  if (!uc || uc.args.length === 0 || !isCallNode(node)) return null
+/** A few values to choose from, side by side. */
+export function ValueChips({ label, values, current, onPick, disabled }: { label: string; values: { id: string; label: string }[]; current: string; onPick: (id: string) => void; disabled?: boolean }) {
   return (
-    <span className="dz-sl-group dz-callargs">
-      {uc.args.map((a, i) => (
-        <span key={i} className="dz-callarg">
-          <span className="dz-callarg-name">{uc.params[i]}:</span>
-          <ValueSlot label={`Input ${uc.params[i]} of ${uc.fn}`} node={a as Expr} env={env} left={ref('_')} ro={ro}
-            onChange={n => onChange({ ...node, args: node.args.map((x, j) => (j === i ? n : x)) })} />
-        </span>
+    <span className="dz-chips" role="radiogroup" aria-label={label}>
+      {values.map(v => (
+        <button key={v.id} type="button" role="radio" aria-checked={v.id === current} disabled={disabled} className={`dz-chipbtn dz-tap${v.id === current ? ' dz-on' : ''}`} onClick={() => onPick(v.id)}>{v.label}</button>
       ))}
     </span>
   )
 }
-const isCallNode = (n: Expr): n is Extract<Expr, { op: 'call' }> => typeof n === 'object' && n !== null && n.op === 'call'
 
+interface MenuProps {
+  /** What the slot is, for a screen reader: "Piece to move". */
+  label: string
+  /** What the slot says now. */
+  text: string
+  items: SlotItem[]
+  currentId: string | null
+  onPick: (item: SlotItem) => void
+  /** Offered as the last entry when given: opens the full list. */
+  onOther?: () => void
+  ro: boolean
+  cap?: number
+  /** A small arrow beside a stepper or a box, not the whole sentence part. */
+  small?: boolean
+}
 
-/** A number typed in, or something that works one out (a value, how many pieces are in a place). */
-export function NumSlot({ label, node, env, onChange, ro }: { label: string; node: Expr; env: Env; onChange: (n: Expr) => void; ro: boolean }) {
-  const isNum = typeof node === 'number'
-  const choices = choicesFor(env, 'number')
-  const { list, index } = isNum ? { list: choices, index: -1 } : withCurrent(choices, node, env)
+/**
+ * One slot as a short menu: the current choice on a button, a list of at most `cap` entries in groups, a search box
+ * when there are more, and "Other…" at the end when the slot has a longer list behind it.
+ */
+export function TypedMenu({ label, text, items, currentId, onPick, onOther, ro, cap = MENU_CAP, small = false }: MenuProps) {
+  const [at, setAt] = useState<DOMRect | null>(null)
+  const btn = useRef<HTMLButtonElement>(null)
+  const close = (): void => { setAt(null); window.setTimeout(() => btn.current?.focus(), 0) }
   return (
-    <span className="dz-sl-group">
-      <select className="dz-sl" aria-label={`${label}: kind`} value={isNum ? NUMBER : String(index)} disabled={ro}
-        onChange={e => { if (e.target.value === NUMBER) onChange(1); else onChange(list[Number(e.target.value)].node) }}>
-        <option value={NUMBER}>a number</option>
-        {list.map((c, i) => <option key={`${i}${keyOf(c.node)}`} value={i}>{c.label}</option>)}
-      </select>
-      {isNum && <DraftInput type="number" label={label} value={String(node)} disabled={ro} onCommit={v => onChange(Math.trunc(Number(v)))} />}
-      <CallArgs node={node} env={env} ro={ro} onChange={onChange} />
-    </span>
+    <>
+      <button ref={btn} type="button" className={`dz-tm${small ? ' dz-tm-small' : ''}`} aria-haspopup="listbox" aria-expanded={at !== null} disabled={ro}
+        aria-label={small ? `${label}: change` : `${label}: ${text}`} onClick={e => setAt(e.currentTarget.getBoundingClientRect())}>
+        {!small && <span className="dz-tm-text">{text}</span>}
+        <span className="dz-tm-caret" aria-hidden="true">{small ? '\u22EF' : '\u25BE'}</span>
+      </button>
+      {at && (
+        <TypedList label={label} items={items} currentId={currentId} cap={cap} anchor={at} hasOther={onOther !== undefined}
+          onPick={it => { setAt(null); window.setTimeout(() => btn.current?.focus(), 0); if (it.id === OTHER_ID) onOther?.(); else onPick(it) }} onClose={close} />
+      )}
+    </>
   )
 }
 
-/** The far side of "is": a piece's property, a value, or a word or number typed in. */
-export function ValueSlot({ label, node, env, left, onChange, ro }: { label: string; node: Expr; env: Env; left: Expr; onChange: (n: Expr) => void; ro: boolean }) {
-  const typed = typeof node === 'number' || isLit(node) || node === null
-  const choices = choicesFor(env, 'any')
-  const { list, index } = typed ? { list: choices, index: -1 } : withCurrent(choices, node, env)
-  const own = valueNameOf(left)
-  const prop = (own === 'new' || own === 'old') && env.watchName ? env.watchName : own
-  const declared = prop ? declaredChoices(env.def, prop) : null
-  const values = declared ? declared.values : own && isGet(left) && prop ? knownProps(env.def).get(prop) ?? [] : []
-  const shown = (v: string | number | boolean): string => (declared && (typeof v === 'string' || typeof v === 'number') ? choiceLabel(declared, v) : String(v))
-  const text = typeof node === 'number' ? String(node) : isLit(node) ? node.value : ''
-  const toNode = (raw: string): Expr => { const v = values.find(x => String(x) === raw); return typeof v === 'number' ? v : typeof v === 'string' ? { op: 'lit', value: v } : litOrNumber(raw) }
+const OTHER_ITEM: SlotItem = { id: OTHER_ID, label: 'Other\u2026', group: '', rank: 99 }
+
+function TypedList({ label, items, currentId, cap, anchor, hasOther, onPick, onClose }: { label: string; items: SlotItem[]; currentId: string | null; cap: number; anchor: DOMRect; hasOther: boolean; onPick: (i: SlotItem) => void; onClose: () => void }) {
+  const [q, setQ] = useState('')
+  const searchable = items.length > cap
+  const shown = matchItems(items, q, cap)
+  const rows: SlotItem[] = hasOther && q.trim() === '' ? [...shown, OTHER_ITEM] : shown
+  const [active, setActive] = useState(() => Math.max(0, rows.findIndex(r => r.id === currentId)))
+  const pop = useRef<HTMLSpanElement>(null)
+  const search = useRef<HTMLInputElement>(null)
+  const [pos, setPos] = useState<{ left: number; top: number }>({ left: anchor.left, top: anchor.bottom + 4 })
+
+  useLayoutEffect(() => {
+    const el = pop.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    const below = anchor.bottom + 4
+    const top = below + r.height > window.innerHeight - 8 ? Math.max(8, anchor.top - 4 - r.height) : below
+    setPos({ left: Math.max(8, Math.min(anchor.left, window.innerWidth - r.width - 8)), top })
+  }, [anchor, rows.length])
+
+  const focusOption = (i: number): void => { window.setTimeout(() => pop.current?.querySelectorAll<HTMLElement>('[role="option"]')[i]?.focus(), 0) }
+  useEffect(() => { if (searchable) search.current?.focus(); else if (rows.length > 0) focusOption(active); else pop.current?.focus() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setActive(a => Math.min(a, Math.max(0, rows.length - 1))) }, [rows.length])
+  useEffect(() => {
+    const down = (e: MouseEvent): void => { if (pop.current && !pop.current.contains(e.target as Node)) onClose() }
+    const esc = (e: globalThis.KeyboardEvent): void => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }
+    document.addEventListener('mousedown', down)
+    document.addEventListener('keydown', esc, true)
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', esc, true) }
+  }, [onClose])
+
+  function onKey(ev: KeyboardEvent): void {
+    const n = rows.length
+    const inSearch = ev.target === search.current
+    const go = (i: number): void => { ev.preventDefault(); setActive(i); focusOption(i) }
+    if (ev.key === 'Tab') { onClose(); return }
+    if (ev.key === 'ArrowDown') go(inSearch ? 0 : (active + 1) % Math.max(1, n))
+    else if (ev.key === 'ArrowUp') go(inSearch ? 0 : (active - 1 + n) % Math.max(1, n))
+    else if (ev.key === 'Home' && !inSearch) go(0)
+    else if (ev.key === 'End' && !inSearch) go(n - 1)
+    else if (ev.key === 'Enter' && inSearch && rows[0]) { ev.preventDefault(); onPick(rows[0]) }
+  }
+
+  const grouped: { name: string; rows: { r: SlotItem; i: number }[] }[] = []
+  rows.forEach((r, i) => {
+    const g = grouped[grouped.length - 1]
+    if (g && g.name === r.group) g.rows.push({ r, i }); else grouped.push({ name: r.group, rows: [{ r, i }] })
+  })
+  const body: ReactNode[] = grouped.map(g => (
+    <span key={g.name} role={g.name ? 'group' : undefined} aria-label={g.name || undefined} className="dz-tm-set">
+      {g.name && <span className="dz-tm-group" aria-hidden="true">{g.name}</span>}
+      {g.rows.map(({ r, i }) => (
+        <button key={r.id} type="button" role="option" aria-selected={r.id === currentId} tabIndex={i === active ? 0 : -1}
+          className={`dz-tm-item${r.id === currentId ? ' dz-on' : ''}${r.id === OTHER_ID ? ' dz-tm-other' : ''}`}
+          onMouseEnter={() => setActive(i)} onClick={() => onPick(r)}>{r.label}</button>
+      ))}
+    </span>
+  ))
   return (
-    <span className="dz-sl-group">
-      <select className="dz-sl" aria-label={`${label}: kind`} value={typed ? WORD : String(index)} disabled={ro}
-        onChange={e => { if (e.target.value === WORD) onChange(values.length > 0 ? toNode(String(values[0])) : litOrNumber('1')); else if (e.target.value === CALC) onChange(bin('+', typeof node === 'number' ? node : 1, 1)); else onChange(list[Number(e.target.value)].node) }}>
-        <option value={WORD}>{typeof node === 'number' ? 'a number' : values.length > 0 ? 'a particular one' : 'a word or number'}</option>
-        <option value={CALC}>a calculation (plus, minus, how many...)</option>
-        {list.map((c, i) => <option key={`${i}${keyOf(c.node)}`} value={i}>{c.label}</option>)}
-      </select>
-      {typed && (values.length > 0
-        ? (
-          <select className="dz-sl" aria-label={label} value={text} disabled={ro} onChange={e => onChange(toNode(e.target.value))}>
-            {!values.some(v => String(v) === text) && <option value={text}>{text || '(nothing)'}</option>}
-            {values.map(v => <option key={String(v)} value={String(v)}>{shown(v)}</option>)}
-          </select>
-        )
-        : <DraftInput label={label} value={text} disabled={ro} onCommit={v => onChange(litOrNumber(v))} />)}
-      <CallArgs node={node} env={env} ro={ro} onChange={onChange} />
+    <span className="dz-tm-layer">
+      <span className="dz-tm-scrim" aria-hidden="true" onClick={onClose} />
+      <span ref={pop} className="dz-tm-pop" style={pos} tabIndex={-1} onKeyDown={onKey}>
+        {searchable && <input ref={search} type="search" className="dz-sl dz-tm-search" aria-label={`Find in ${label}`} placeholder="Find" value={q} autoComplete="off" onChange={e => setQ(e.target.value)} />}
+        <span role="listbox" aria-label={label} className="dz-tm-list">
+          {body}
+          {rows.length === 0 && <span className="dz-tm-none">Nothing found</span>}
+        </span>
+        {searchable && q.trim() === '' && <span className="dz-tm-more">{items.length - shown.length} more: type to find</span>}
+      </span>
     </span>
   )
 }

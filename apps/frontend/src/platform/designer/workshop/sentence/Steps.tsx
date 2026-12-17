@@ -8,10 +8,11 @@ import {
   andJoin, andList, assign, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lambda, lit, not, orJoin, orList, ref,
 } from './ast'
 import { Starter, conditionStarters, defaultCondition, freshName, stepStarters } from './defaults'
-import { COMPARATORS, Env, choiceLabel, choicesFor, declaredChoices, describe, playerish, valueNameOf, withNumber, withPiece, withPlayer, withRemembered } from './env'
+import { Env, choicesFor, describe, playerish, valueNameOf, withNumber, withPiece, withPlayer, withRemembered } from './env'
 import { plainWords } from './plainText'
-import { FormulaSlot, ListSlot, bindElem, classify, elemKindOf, isFormula, isList, rememberOf } from './Formula'
-import { DraftInput, NumSlot, PickSlot, ValueSlot } from './Slots'
+import { FormulaSlot, ListSlot, PickSlot, ValueSlot, bindElem, classify, elemKindOf, isFormula, isList, rememberOf } from './Formula'
+import { DraftInput } from './Slots'
+import { SlotType, firstValueFor, testOptions, typeOf } from './slotTypes'
 import { MessageEditor, readMessage, writeMessage } from './LogMessage'
 import { sayCond, sayExpr, sayStep } from './words'
 
@@ -35,20 +36,26 @@ export function Chip({ e, env }: { e: Expr; env: Env }) {
 
 // ── Add menus ────────────────────────────────────────────────────────────────
 
-function AddMenu<T>({ label, title, starters, onPick, ro, small }: { label: string; title: string; starters: Starter<T>[]; onPick: (n: T) => void; ro: boolean; small?: boolean }) {
+const toEntry = <T,>(s: Starter<T>): MenuEntry => ({ id: s.id, label: s.label, group: 'add', description: s.description, disabled: s.disabled, children: s.children?.map(toEntry) })
+function findStarter<T>(list: Starter<T>[], id: string): Starter<T> | undefined {
+  for (const s of list) { if (s.id === id) return s; const c = s.children ? findStarter(s.children, id) : undefined; if (c) return c }
+  return undefined
+}
+
+function AddMenu<T>({ label, title, starters, onPick, ro, small, name }: { label: string; title: string; starters: Starter<T>[]; onPick: (n: T) => void; ro: boolean; small?: boolean; name?: string }) {
   const [at, setAt] = useState<{ x: number; y: number } | null>(null)
   const btn = useRef<HTMLButtonElement>(null)
   if (ro) return null
-  const entries: MenuEntry[] = starters.map(s => ({ id: s.id, label: s.label, group: 'add', description: s.description, disabled: s.disabled }))
+  const entries: MenuEntry[] = starters.map(toEntry)
   return (
     <>
-      <button ref={btn} type="button" className={`btn btn-secondary btn-sm dz-tap dz-addstep${small ? ' dz-addstep-small' : ''}`} aria-haspopup="menu" aria-expanded={at !== null} aria-label={small ? title : undefined}
+      <button ref={btn} type="button" className={`btn btn-secondary btn-sm dz-tap dz-addstep${small ? ' dz-addstep-small' : ''}`} aria-haspopup="menu" aria-expanded={at !== null} aria-label={name}
         onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setAt({ x: r.left, y: r.bottom + 4 }) }}>
         <span aria-hidden="true">+ </span>{label}
       </button>
       {at && (
         <ActionMenu title={title} entries={entries} at={at}
-          onPick={e => { setAt(null); const s = starters.find(x => x.id === e.id); if (s?.make) onPick(s.make()); window.setTimeout(() => btn.current?.focus(), 0) }}
+          onPick={e => { setAt(null); const s = findStarter(starters, e.id); if (s?.make) onPick(s.make()); window.setTimeout(() => btn.current?.focus(), 0) }}
           onClose={() => { setAt(null); window.setTimeout(() => btn.current?.focus(), 0) }} />
       )}
     </>
@@ -58,6 +65,8 @@ function AddMenu<T>({ label, title, starters, onPick, ro, small }: { label: stri
 // ── Conditions ───────────────────────────────────────────────────────────────
 
 const ARITH = [{ op: '+', label: 'plus' }, { op: '-', label: 'minus' }, { op: '*', label: 'times' }, { op: '/', label: 'divided by' }, { op: '%', label: 'remainder' }]
+const COMPARE_OPS = ['==', '!=', '<', '<=', '>', '>=']
+const COMPARE_LABEL: Record<string, string> = { '==': 'is', '!=': 'is not', '<': 'is less than', '<=': 'is at most', '>': 'is more than', '>=': 'is at least' }
 const QUANT = [{ id: 'any', label: 'Any' }, { id: 'all', label: 'Every' }, { id: 'none', label: 'No' }]
 
 /** One condition as a sentence, or null when it has no sentence yet. */
@@ -89,31 +98,25 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
     return <span className="dz-and">{nodes.map((n, i) => <span key={i}>{i > 0 && <span className="dz-joiner">and</span>}{n}</span>)}</span>
   }
 
-  // isEmpty(place) and not isEmpty(place)
+  // isEmpty(place) and not isEmpty(place): the place, then "is empty" / "is not empty"
   const neg = isNot(e)
   const core = neg ? e.operand : e
-  if (isCall(core, 'isEmpty') && core.args.length === 1 && !describe(core.args[0] as Expr, env) && isFormula(core.args[0], env, 'any')) {
+  if (isCall(core, 'isEmpty') && core.args.length === 1) {
     const p = core.args[0] as Expr
-    return (
-      <span className="dz-sl-group">
-        <FormulaSlot label="Place or list" node={p} env={env} mode="any" ro={ro} onChange={n => set(neg ? not(call('isEmpty', n)) : call('isEmpty', n))} />
-        <select className="dz-sl" aria-label="Empty or not" value={neg ? 'no' : 'yes'} disabled={ro} onChange={ev => set(ev.target.value === 'no' ? not(call('isEmpty', p)) : call('isEmpty', p))}>
-          <option value="yes">is empty</option><option value="no">is not empty</option>
-        </select>
-      </span>
-    )
-  }
-  if (isCall(core, 'isEmpty') && core.args.length === 1 && describe(core.args[0] as Expr, env)) {
-    const p = core.args[0] as Expr
+    const named = describe(p, env) !== null
     const build = (place: Expr, isNo: boolean): Expr => (isNo ? not(call('isEmpty', place)) : call('isEmpty', place))
-    return (
-      <span className="dz-sl-group">
-        <PickSlot label="Place" node={p} env={env} expect="place" ro={ro} onChange={n => set(build(n, neg))} />
-        <select className="dz-sl" aria-label="Empty or not" value={neg ? 'no' : 'yes'} disabled={ro} onChange={ev => set(build(p, ev.target.value === 'no'))}>
-          <option value="yes">is empty</option><option value="no">is not empty</option>
-        </select>
-      </span>
-    )
+    if (named || isFormula(p, env, 'any')) {
+      return (
+        <span className="dz-sl-group">
+          {named
+            ? <PickSlot label="Place" node={p} env={env} expect="place" ro={ro} onChange={n => set(build(n, neg))} />
+            : <FormulaSlot label="Place or list" node={p} env={env} mode="any" want="place" ro={ro} onChange={n => set(build(n, neg))} />}
+          <select className="dz-sl" aria-label="Test" value={neg ? 'notEmpty' : 'empty'} disabled={ro} onChange={ev => set(build(p, ev.target.value === 'notEmpty'))}>
+            <option value="empty">is empty</option><option value="notEmpty">is not empty</option>
+          </select>
+        </span>
+      )
+    }
   }
 
   // any / every / no  player (or piece) in a list where ...
@@ -172,20 +175,27 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
     )
   }
 
-  // A is / is not / is at least B. Each side is a formula: a value, a count, a calculation, or (on the right) a word or number typed in.
-  if (cmp && COMPARATORS.some(c => c.op === cmp.operator)) {
+  // Subject, test, value: "the chosen card's rank" is "2". The subject says which tests there are and which values.
+  if (cmp && COMPARE_OPS.includes(cmp.operator)) {
     const lk = isFormula(cmp.left, env, 'any')
     const rc = classify(cmp.right, env, 'any')
-    const rSimple = rc === 'num' || rc === 'lit' || rc === 'leaf' || rc === 'bool'
+    const subject = typeOf(cmp.left, env)
+    const tests = testOptions(subject)
+    const options = tests.some(t => t.id === cmp.operator) ? tests : [...tests, { id: cmp.operator, label: COMPARE_LABEL[cmp.operator] ?? cmp.operator }]
+    const changeSubject = (n: Expr): void => {
+      const same = valueNameOf(n) === valueNameOf(cmp.left) && typeOf(n, env) === subject
+      const ok = testOptions(typeOf(n, env)).some(t => t.id === cmp.operator)
+      set({ ...cmp, left: n, operator: ok ? cmp.operator : '==', right: same ? cmp.right : firstValueFor(env, n) })
+    }
     return (
       <span className="dz-sl-group">
-        {lk ? <FormulaSlot label="First thing to compare" node={cmp.left} env={env} mode="any" ro={ro} onChange={n => set({ ...cmp, left: n })} /> : <Chip e={cmp.left} env={env} />}
-        <select className="dz-sl" aria-label="How they compare" value={cmp.operator} disabled={ro} onChange={ev => set({ ...cmp, operator: ev.target.value })}>
-          {COMPARATORS.map(c => <option key={c.op} value={c.op}>{c.label}</option>)}
+        {lk ? <FormulaSlot label="First thing to compare" node={cmp.left} env={env} mode="any" want="any" ro={ro} onChange={changeSubject} /> : <Chip e={cmp.left} env={env} />}
+        <select className="dz-sl" aria-label="How they compare" value={cmp.operator} disabled={ro}
+          onChange={ev => { const v = ev.target.value; if (v === 'empty' || v === 'notEmpty') set(v === 'empty' ? call('isEmpty', cmp.left) : not(call('isEmpty', cmp.left))); else set({ ...cmp, operator: v }) }}>
+          {options.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
         </select>
-        {rSimple ? <ValueSlot label="Second thing to compare" node={cmp.right} env={env} left={cmp.left} ro={ro} onChange={n => set({ ...cmp, right: n })} />
-          : rc !== 'chip' ? <FormulaSlot label="Second thing to compare" node={cmp.right} env={env} mode="any" ro={ro} onChange={n => set({ ...cmp, right: n })} />
-            : <Chip e={cmp.right} env={env} />}
+        {rc !== 'chip' ? <ValueSlot label="Second thing to compare" node={cmp.right} env={env} left={cmp.left} ro={ro} onChange={n => set({ ...cmp, right: n })} />
+          : <Chip e={cmp.right} env={env} />}
       </span>
     )
   }
@@ -247,7 +257,7 @@ export function CondLines({ expr, env, onChange, ro, optional }: { expr: Expr | 
               </span>
               {!ro && (
                 <span className="dz-line-actions">
-                  {sent && <AddMenu small label="or another" title="Or another condition" starters={starters} ro={ro} onPick={n => write(lines.map((x, j) => (j === i ? bin('||', x, n) : x)))} />}
+                  {sent && <AddMenu small label="or another" name={`or another, after condition ${i + 1}`} title="Or another condition" starters={starters} ro={ro} onPick={n => write(lines.map((x, j) => (j === i ? bin('||', x, n) : x)))} />}
                   <button type="button" className="dz-x dz-tap" aria-label={`Remove condition ${i + 1}`}
                     onClick={e => { const root = e.currentTarget.closest('.dz-cond'); write(lines.filter((_, j) => j !== i)); window.setTimeout(() => root?.querySelector<HTMLElement>(':scope > .dz-addstep')?.focus(), 0) }}><span aria-hidden="true">{'\u2715'}</span></button>
                 </span>
@@ -295,7 +305,7 @@ function winnerEditor(w: Expr, env: Env, set: Set<Expr>, ro: boolean): ReactNode
     const inner = renderCond(lam.body, withPlayer(env, lam.param), b => set(call('filter', ref('players'), lambda(lam.param, b))), ro, 'winners') ?? <Chip e={lam.body} env={withPlayer(env, lam.param)} />
     extra = <span className="dz-quant"><span>players where</span>{inner}</span>
   }
-  if (mode === 'other') extra = isList(w, env) ? <ListSlot label="Who wins" node={w} env={env} ro={ro} onChange={set} /> : <Chip e={w} env={env} />
+  if (mode === 'other') extra = isList(w, env) ? <ListSlot label="Who wins" node={w} env={env} want="list:player" ro={ro} onChange={set} /> : <Chip e={w} env={env} />
   return (
     <>
       <select className="dz-sl" aria-label="Who wins" value={mode} disabled={ro} onChange={e => set(pick(e.target.value))}>
@@ -310,7 +320,7 @@ function winnerEditor(w: Expr, env: Env, set: Set<Expr>, ro: boolean): ReactNode
 /** The values handed to a question, one slot for each thing it is told about. */
 function questionValues(q: { params?: string[] } | undefined, vals: Expr[], env: Env, setVal: (i: number, n: Expr) => void, ro: boolean): ReactNode {
   return (q?.params ?? []).map((nm, i) => (
-    <span key={nm}> {nm}: <ValueSlot label={`Value of ${nm}`} node={vals[i]} env={env} left={lit('')} ro={ro} onChange={n => setVal(i, n)} /></span>
+    <span key={nm}> {nm}: <FormulaSlot label={`Value of ${nm}`} node={vals[i]} env={env} mode="any" want="any" ro={ro} onChange={n => setVal(i, n)} /></span>
   ))
 }
 
@@ -368,10 +378,10 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
     const a = s
     const arg = (i: number): Expr => a.args[i]
     const setArg = (i: number, n: Expr): void => set({ ...a, args: a.args.map((x, j) => (j === i ? n : x)) })
-    const P = (i: number, _expect: 'place' | 'piece', label: string): ReactNode => (isFormula(arg(i), env, 'any')
-      ? <FormulaSlot label={label} node={arg(i)} env={env} mode="any" ro={ro} onChange={n => setArg(i, n)} /> : <Chip e={arg(i)} env={env} />)
+    const P = (i: number, expect: 'place' | 'piece', label: string): ReactNode => (isFormula(arg(i), env, 'any')
+      ? <FormulaSlot label={label} node={arg(i)} env={env} mode="any" want={expect} ro={ro} onChange={n => setArg(i, n)} /> : <Chip e={arg(i)} env={env} />)
     const N = (i: number, label: string): ReactNode => (isFormula(arg(i), env, 'number')
-      ? <FormulaSlot label={label} node={arg(i)} env={env} ro={ro} onChange={n => setArg(i, n)} /> : <Chip e={arg(i)} env={env} />)
+      ? <FormulaSlot label={label} node={arg(i)} env={env} want="number" ro={ro} onChange={n => setArg(i, n)} /> : <Chip e={arg(i)} env={env} />)
     switch (a.fn) {
       case 'move': return a.args.length === 2 ? <>Move {P(0, 'piece', 'Piece to move')} to {P(1, 'place', 'Place to move it to')}</> : null
       case 'moveToBottom': return a.args.length === 2 ? <>Move {P(0, 'piece', 'Piece to move')} to the bottom of {P(1, 'place', 'Place')}</> : null
@@ -429,7 +439,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
   }
   if (s.op === 'assign') {
     const t = s.target
-    const V = (x: Expr, onC: (n: Expr) => void, label = 'New value'): ReactNode => (isFormula(x, env, 'any') ? <FormulaSlot label={label} node={x} env={env} ro={ro} mode="any" onChange={onC} /> : <Chip e={x} env={env} />)
+    const V = (x: Expr, onC: (n: Expr) => void, label = 'New value', want?: SlotType, left?: Expr): ReactNode => (isFormula(x, env, 'any') ? <FormulaSlot label={label} node={x} env={env} ro={ro} mode="any" left={left} want={want ?? (typeOf(t, env) === 'any' ? undefined : typeOf(t, env))} onChange={onC} /> : <Chip e={x} env={env} />)
     if (isRef(t, 'current')) {
       return describe(s.value, env) !== null && playerish(s.value, env)
         ? <>Pass the turn to <PickSlot label="Who plays next" node={s.value} env={env} expect="player" ro={ro} onChange={n => set({ ...s, value: n })} /></>
@@ -441,38 +451,15 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
     const same = (x: unknown): boolean => keyOf(x) === keyOf(t)
     const val = s.value
     if (isBin(val, '+') && same(val.left))
-      return <>Add {V(val.right, n => set({ ...s, value: bin('+', val.left, n) }), 'Amount to add')} to {T(t, n => set({ ...s, target: n, value: bin('+', n, val.right) }))}</>
+      return <>Add {V(val.right, n => set({ ...s, value: bin('+', val.left, n) }), 'Amount to add', 'number')} to {T(t, n => set({ ...s, target: n, value: bin('+', n, val.right) }))}</>
     if (isBin(val, '-') && same(val.left))
-      return <>Take {V(val.right, n => set({ ...s, value: bin('-', val.left, n) }), 'Amount to take away')} away from {T(t, n => set({ ...s, target: n, value: bin('-', n, val.right) }))}</>
-    const dc = declaredChoices(env.def, valueNameOf(t) ?? '')
-    if (dc && (isLit(val) || typeof val === 'number')) {
-      const cur = isLit(val) ? val.value : String(val)
-      const toNode = (raw: string): Expr => { const v = dc.values.find(x => String(x) === raw); return typeof v === 'number' ? v : lit(raw) }
-      return (
-        <>Set {T(t, n => set({ ...s, target: n }))} to{' '}
-          <select className="dz-sl" aria-label="New value" value={cur} disabled={ro} onChange={ev => set({ ...s, value: toNode(ev.target.value) })}>
-            {!dc.values.some(x => String(x) === cur) && <option value={cur}>{cur || '(nothing)'}</option>}
-            {dc.values.map(x => <option key={String(x)} value={String(x)}>{choiceLabel(dc, x)}</option>)}
-          </select>
-        </>
-      )
-    }
-    if (typeof val === 'boolean') {
-      return (
-        <>Set {T(t, n => set({ ...s, target: n }))} to{' '}
-          <select className="dz-sl" aria-label="New value" value={val ? 'yes' : 'no'} disabled={ro}
-            onChange={ev => set({ ...s, value: ev.target.value === 'test' ? defaultCondition(env) : ev.target.value === 'yes' })}>
-            <option value="yes">yes</option><option value="no">no</option><option value="test">yes when a test is true...</option>
-          </select>
-        </>
-      )
-    }
-    return <>Set {T(t, n => set({ ...s, target: n }))} to {V(s.value, n => set({ ...s, value: n }))}</>
+      return <>Take {V(val.right, n => set({ ...s, value: bin('-', val.left, n) }), 'Amount to take away', 'number')} away from {T(t, n => set({ ...s, target: n, value: bin('-', n, val.right) }))}</>
+    return <>Set {T(t, n => set({ ...s, target: n }))} to {V(s.value, n => set({ ...s, value: n }), 'New value', undefined, t)}</>
   }
   if (s.op === 'var') {
     const v = s.value
     if (isCall(v, 'random') && v.args.length === 2 && v.args[0] === 1) {
-      return <>Roll a die with <NumSlot label="Sides on the die" node={v.args[1] as Expr} env={env} ro={ro} onChange={n => set({ ...s, value: call('random', 1, n) })} /> sides and call the result <strong>{s.name}</strong></>
+      return <>Roll a die with <FormulaSlot label="Sides on the die" node={v.args[1] as Expr} env={env} want="number" ro={ro} onChange={n => set({ ...s, value: call('random', 1, n) })} /> sides and call the result <strong>{s.name}</strong></>
     }
     return (
       <>Remember{' '}
