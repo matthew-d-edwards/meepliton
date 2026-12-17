@@ -282,6 +282,30 @@ export interface CardView {
   /** Quarter turns clockwise, 0–3 (drawing only). */
   rotation: number
   props: Record<string, Json>
+  /** Symbols or other parts shown on the face (section 14.4). Absent when there are none. */
+  parts?: PartView[]
+  /** Pieces sitting on this piece (section 14.1). Absent when there are none. */
+  on?: CardView[]
+}
+
+export interface PartView {
+  value: Json
+  label: string
+  /** Asset id, or null for a text-only part. */
+  image: string | null
+}
+
+export interface StyleView {
+  theme: {
+    background?: string; surface?: string; text?: string; accent?: string
+    cardFace?: string; cardText?: string; cardBack?: string
+    font?: 'sans' | 'serif' | 'mono' | 'display'
+  }
+  /** Asset id. */
+  backgroundImage: string | null
+  /** Asset id. */
+  cardBackImage: string | null
+  boards: Record<string, { image: string | null; showGrid: boolean }>
 }
 
 export interface LegalAction {
