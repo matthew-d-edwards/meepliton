@@ -29,7 +29,7 @@ function refWords(name: string, env: Env): string {
   }
 }
 
-function isTextish(e: Arg): boolean {
+export function isTextish(e: Arg): boolean {
   if (!isNode(e)) return typeof e === 'string'
   if (e.op === 'lit') return true
   if (e.op === 'call') return e.fn === 'str' || e.fn === 'join' || e.fn === 'upper' || e.fn === 'lower'

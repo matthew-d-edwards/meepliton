@@ -14,6 +14,8 @@ export interface Env {
   pieceVars: string[]
   /** Names made by a step (a die roll). */
   numberVars: string[]
+  /** Names a calculation or routine is given. */
+  inputVars?: string[]
   /** Routines a step can run. */
   procedures: { id: string; params: string[] }[]
   /** The steps belong to an answer of a question: "go ahead" and "cancel" make sense. */
@@ -192,7 +194,9 @@ export function describe(n: Expr | Arg, env: Env): string | null {
     if (nm === 'thing' && env.events.includes('thing')) return 'the thing that changed'
     if (env.playerVars.includes(nm)) return nm === 'player' ? 'the player' : nm === 'previous' ? 'the player whose turn just ended' : 'that player'
     if (env.pieceVars.includes(nm)) return nm === 'piece' ? 'the piece that moved' : 'that piece'
-    if (env.numberVars.includes(nm)) return `the number rolled (${nm})`
+    if (env.placeVars?.includes(nm)) return 'that space'
+    if (env.inputVars?.includes(nm)) return `the given ${nm}`
+    if (env.numberVars.includes(nm)) return env.numberVars.includes(nm) && !env.inputVars?.includes(nm) && /^(roll|die)/.test(nm) ? `the number rolled (${nm})` : `${nm} (remembered)`
     if (env.events.includes(nm) && EVENT_WORDS[nm]) return EVENT_WORDS[nm]
     const v = def.vars.find(x => x.id === nm && x.scope === 'global')
     if (v) return v.label || v.id

@@ -10,6 +10,7 @@ import {
 import { Starter, conditionStarters, defaultCondition, freshName, stepStarters } from './defaults'
 import { COMPARATORS, Env, choiceLabel, choicesFor, declaredChoices, describe, playerish, valueNameOf, withNumber, withPiece, withPlayer } from './env'
 import { plainWords } from './plainText'
+import { FormulaSlot, classify, isFormula } from './Formula'
 import { DraftInput, NumSlot, PickSlot, ValueSlot } from './Slots'
 import { MessageEditor, readMessage } from './LogMessage'
 import { sayCond, sayExpr, sayStep } from './words'
@@ -56,12 +57,12 @@ function AddMenu<T>({ label, title, starters, onPick, ro, small }: { label: stri
 
 // ── Conditions ───────────────────────────────────────────────────────────────
 
-const ARITH = [{ op: '+', label: 'plus' }, { op: '-', label: 'minus' }, { op: '*', label: 'times' }]
+const ARITH = [{ op: '+', label: 'plus' }, { op: '-', label: 'minus' }, { op: '*', label: 'times' }, { op: '/', label: 'divided by' }, { op: '%', label: 'remainder' }]
 const QUANT = [{ id: 'any', label: 'Any' }, { id: 'all', label: 'Every' }, { id: 'none', label: 'No' }]
 
 /** One condition as a sentence, or null when it has no sentence yet. */
 export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: string): ReactNode | null {
-  if (typeof e === 'number') return <NumSlot label="Number" node={e} env={env} ro={ro} onChange={n => set(n)} />
+  if (typeof e === 'number') return <FormulaSlot label="Number" node={e} env={env} ro={ro} onChange={n => set(n)} />
   if (typeof e !== 'object' || e === null) return null
   const cmp = isBin(e) ? e : null
 
@@ -160,33 +161,27 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
     )
   }
 
-  // A is / is not / is at least B (a side that has no choice list is shown in words)
+  // A is / is not / is at least B. Each side is a formula: a value, a count, a calculation, or (on the right) a word or number typed in.
   if (cmp && COMPARATORS.some(c => c.op === cmp.operator)) {
-    const lk = describe(cmp.left, env) !== null
-    const rk = describe(cmp.right, env) !== null || isLit(cmp.right)
+    const lk = isFormula(cmp.left, env, 'any')
+    const rc = classify(cmp.right, env, 'any')
+    const rSimple = rc === 'num' || rc === 'lit' || rc === 'leaf' || rc === 'nothing' || rc === 'bool'
     return (
       <span className="dz-sl-group">
-        {lk ? <PickSlot label="First thing to compare" node={cmp.left} env={env} expect="any" ro={ro} onChange={n => set({ ...cmp, left: n })} /> : <Chip e={cmp.left} env={env} />}
+        {lk ? <FormulaSlot label="First thing to compare" node={cmp.left} env={env} mode="any" ro={ro} onChange={n => set({ ...cmp, left: n })} /> : <Chip e={cmp.left} env={env} />}
         <select className="dz-sl" aria-label="How they compare" value={cmp.operator} disabled={ro} onChange={ev => set({ ...cmp, operator: ev.target.value })}>
           {COMPARATORS.map(c => <option key={c.op} value={c.op}>{c.label}</option>)}
         </select>
-        {rk ? <ValueSlot label="Second thing to compare" node={cmp.right} env={env} left={cmp.left} ro={ro} onChange={n => set({ ...cmp, right: n })} /> : <Chip e={cmp.right} env={env} />}
+        {rSimple ? <ValueSlot label="Second thing to compare" node={cmp.right} env={env} left={cmp.left} ro={ro} onChange={n => set({ ...cmp, right: n })} />
+          : rc !== 'chip' ? <FormulaSlot label="Second thing to compare" node={cmp.right} env={env} mode="any" ro={ro} onChange={n => set({ ...cmp, right: n })} />
+            : <Chip e={cmp.right} env={env} />}
       </span>
     )
   }
 
-  // A sum, a difference or a product: each side is a choice or shown in words
-  if (cmp && ARITH.some(c => c.op === cmp.operator)) {
-    const side = (x: Expr, put: (n: Expr) => void, label: string): ReactNode => (describe(x, env) !== null ? <NumSlot label={label} node={x} env={env} ro={ro} onChange={put} /> : <Chip e={x} env={env} />)
-    return (
-      <span className="dz-sl-group">
-        {side(cmp.left, n => set({ ...cmp, left: n }), 'First number')}
-        <select className="dz-sl" aria-label="How they combine" value={cmp.operator} disabled={ro} onChange={ev => set({ ...cmp, operator: ev.target.value })}>
-          {ARITH.map(c => <option key={c.op} value={c.op}>{c.label}</option>)}
-        </select>
-        {side(cmp.right, n => set({ ...cmp, right: n }), 'Second number')}
-      </span>
-    )
+  // A sum, a difference, a product or a share: a formula
+  if (cmp && ARITH.some(c => c.op === cmp.operator) && isFormula(cmp, env, 'number')) {
+    return <FormulaSlot label="Calculation" node={cmp} env={env} ro={ro} onChange={n => set(n)} />
   }
 
   // Something that is simply true or not: a yes/no value, or a calculation that answers yes or no
@@ -351,8 +346,8 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
     const setArg = (i: number, n: Expr): void => set({ ...a, args: a.args.map((x, j) => (j === i ? n : x)) })
     const P = (i: number, expect: 'place' | 'piece', label: string): ReactNode => (describe(arg(i), env) !== null
       ? <PickSlot label={label} node={arg(i)} env={env} expect={expect} ro={ro} onChange={n => setArg(i, n)} /> : <Chip e={arg(i)} env={env} />)
-    const N = (i: number, label: string): ReactNode => (describe(arg(i), env) !== null
-      ? <NumSlot label={label} node={arg(i)} env={env} ro={ro} onChange={n => setArg(i, n)} /> : <Chip e={arg(i)} env={env} />)
+    const N = (i: number, label: string): ReactNode => (isFormula(arg(i), env, 'number')
+      ? <FormulaSlot label={label} node={arg(i)} env={env} ro={ro} onChange={n => setArg(i, n)} /> : <Chip e={arg(i)} env={env} />)
     switch (a.fn) {
       case 'move': return a.args.length === 2 ? <>Move {P(0, 'piece', 'Piece to move')} to {P(1, 'place', 'Place to move it to')}</> : null
       case 'moveToBottom': return a.args.length === 2 ? <>Move {P(0, 'piece', 'Piece to move')} to the bottom of {P(1, 'place', 'Place')}</> : null
@@ -404,7 +399,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
   }
   if (s.op === 'assign') {
     const t = s.target
-    const V = (x: Expr, onC: (n: Expr) => void, label = 'New value'): ReactNode => (describe(x, env) !== null ? <NumSlot label={label} node={x} env={env} ro={ro} onChange={onC} /> : <Chip e={x} env={env} />)
+    const V = (x: Expr, onC: (n: Expr) => void, label = 'New value'): ReactNode => (isFormula(x, env, 'any') ? <FormulaSlot label={label} node={x} env={env} ro={ro} mode="any" onChange={onC} /> : <Chip e={x} env={env} />)
     if (isRef(t, 'current')) {
       return describe(s.value, env) !== null && playerish(s.value, env)
         ? <>Pass the turn to <PickSlot label="Who plays next" node={s.value} env={env} expect="player" ro={ro} onChange={n => set({ ...s, value: n })} /></>
@@ -438,7 +433,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
     if (isCall(v, 'random') && v.args.length === 2 && v.args[0] === 1) {
       return <>Roll a die with <NumSlot label="Sides on the die" node={v.args[1] as Expr} env={env} ro={ro} onChange={n => set({ ...s, value: call('random', 1, n) })} /> sides and call the result <strong>{s.name}</strong></>
     }
-    return <>Work out <strong>{s.name}</strong> as {describe(v, env) !== null ? <NumSlot label={`Value of ${s.name}`} node={v} env={env} ro={ro} onChange={n => set({ ...s, value: n })} /> : <Chip e={v} env={env} />}</>
+    return <>Work out <strong>{s.name}</strong> as {isFormula(v, env, 'any') ? <FormulaSlot label={`Value of ${s.name}`} node={v} env={env} ro={ro} mode="any" onChange={n => set({ ...s, value: n })} /> : <Chip e={v} env={env} />}</>
   }
   if (s.op === 'foreach') {
     const inList = s.in

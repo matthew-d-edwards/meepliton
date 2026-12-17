@@ -12,7 +12,7 @@ import { WatchValue } from './WatchValue'
 import { PickFrom } from './PickFrom'
 import { InputMapping } from './InputMapping'
 import { baseEnv } from './sentence/env'
-import { CondCard, NumberCard, ScriptCard } from './sentence/Cards'
+import { CondCard, NumberCard, ResultCard, ScriptCard } from './sentence/Cards'
 import { envForAction, envForRule } from './sentence/env'
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
@@ -153,7 +153,7 @@ export function StageSentenceView({ def, index: i, update, readOnly }: { def: Ga
 export function RoutineSentenceView({ def, index: i, update, readOnly }: { def: GameDefinition; index: number; update: Update; readOnly: boolean }) {
   const pr = (def.procedures ?? [])[i]
   const p = `procedures[${i}]`
-  const env = baseEnv(def, { numberVars: pr.params })
+  const env = baseEnv(def, { numberVars: pr.params, inputVars: pr.params })
   return (
     <>
       <ScriptCard path={`${p}.body`} label="Steps" env={env} ro={readOnly} value={pr.body}
@@ -168,10 +168,10 @@ export function RoutineSentenceView({ def, index: i, update, readOnly }: { def: 
 export function CalcSentenceView({ def, index: i, update, readOnly }: { def: GameDefinition; index: number; update: Update; readOnly: boolean }) {
   const f = (def.functions ?? [])[i]
   const p = `functions[${i}]`
-  const env = baseEnv(def, { numberVars: f.params })
+  const env = baseEnv(def, { numberVars: f.params, inputVars: f.params })
   return (
     <>
-      <CondCard path={`${p}.body`} label="The result is" env={env} ro={readOnly} value={f.body}
+      <ResultCard path={`${p}.body`} label="The result is" env={env} ro={readOnly} value={f.body}
         hint={f.params.length > 0 ? `It is given: ${f.params.join(', ')}.` : undefined}
         onChange={v => update(d => ({ ...d, functions: (d.functions ?? []).map((x, j) => (j === i ? { ...x, body: v ?? '' } : x)) }))} />
       <Advanced title="Name, inputs and the result as text or blocks"><FunctionFields def={def} index={i} update={update} /></Advanced>
