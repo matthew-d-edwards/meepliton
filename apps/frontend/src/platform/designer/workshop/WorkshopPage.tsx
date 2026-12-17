@@ -17,7 +17,6 @@ import { useDefinitionEditor } from '../useDefinitionEditor'
 import { JsonTab } from '../tabs/JsonTab'
 import '../designer.css'
 import './workshop.css'
-import { ActionMenu } from './ActionMenu'
 import * as C from './commands'
 import * as K from './comfort'
 import * as P from './promptModel'
@@ -35,7 +34,8 @@ import { PALETTE_ITEMS, addCmd } from './palette/items'
 import { Inspector } from './Inspector'
 import { RecipeDialog } from './RecipeDialog'
 import { STARTERS, applyStarter, isBlankTemplate } from './recipes'
-import { MenuEntry, buildMenu } from './menus'
+import type { MenuEntry } from './menus'
+import { moveStage, removeStage } from './flow/flowModel'
 import { GAME, Thing, indexOfThing, itemsOfKind, nameOf, pathOfThing, problemsByThing, sectionOf, thingForPath, thingKey, usesOf } from './model'
 import { useHistory } from './useHistory'
 import { usePreview } from './usePreview'
@@ -51,7 +51,6 @@ import { SectionView } from './sections'
 import type { SectionProps } from './sections'
 import type { Variant } from './previewApi'
 
-interface MenuState { thing: Thing; at: { x: number; y: number }; opener: HTMLElement | null }
 interface Toast { id: number; text: string; show?: SectionId; back?: boolean }
 
 const isEditable = (el: EventTarget | null): boolean => {
@@ -119,7 +118,6 @@ export default function WorkshopPage() {
   const sectionRef = useRef<SectionId>(section)
   sectionRef.current = section
   const tryIt = section === 'try'
-  const [menu, setMenu] = useState<MenuState | null>(null)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [problemsOpen, setProblemsOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -156,7 +154,6 @@ export default function WorkshopPage() {
   const [artReq, setArtReq] = useState<ArtRequest | null>(null)
   const pictureInput = useRef<HTMLInputElement>(null)
   const pictureTarget = useRef<Thing | null>(null)
-  const openerRef = useRef<HTMLElement | null>(null)
   const shiftRef = useRef(false)
   const toastId = useRef(0)
   const toldUndo = useRef(false)
@@ -314,12 +311,21 @@ export default function WorkshopPage() {
   const [deleteGuard, setDeleteGuard] = useState<{ thing: Thing; uses: ReturnType<typeof usesOf>; fromTable: boolean } | null>(null)
   /** `fromTable`: the delete was pressed on the canvas. The table is written out by hand first (one undo step) and nothing is selected afterwards. */
   const doDelete = useCallback((t: Thing, fromTable: boolean): void => {
+    // A stage is taken out the way the turn strip does it: what led to it now leads on, so no stage is left unreachable.
+    if (t.kind === 'stage') {
+      const cur = defRef.current
+      if (!cur) return
+      const first = removeStage(cur, t.id)
+      if (!first.ok) { announce(first.reason); showToast(first.reason); return }
+      commit('Remove a stage', d => { const r = removeStage(d, t.id); return r.ok ? { def: r.def, select: r.stageId ? { kind: 'stage', id: r.stageId } : GAME, message: r.message } : null })
+      return
+    }
     commit('Delete', d => {
       const base = fromTable && !Array.isArray(d.table?.widgets) ? (() => { const m = materialise(d); return m.ok ? m.def : d })() : d
       const r = C.deleteThing(base, t)
       return r && fromTable ? { def: r.def, message: r.message } : r
     })
-  }, [commit])
+  }, [commit, announce, showToast])
   const requestDelete = useCallback((t: Thing, opts?: { fromTable?: boolean }): void => {
     const cur = defRef.current
     if (!cur) return
@@ -377,18 +383,8 @@ export default function WorkshopPage() {
     return undefined
   }, [definition, selected])
 
-  const openMenu = useCallback((thing: Thing, at: { x: number; y: number }, opener: HTMLElement | null): void => {
-    openerRef.current = opener
-    setMenu({ thing, at, opener })
-  }, [])
-  const closeMenu = useCallback((): void => {
-    setMenu(null)
-    window.setTimeout(() => {
-      // Something else already took focus (a dialog the menu item opened): leave it there.
-      const a = document.activeElement
-      if (a && a !== document.body && !a.closest('.dz-menu-layer')) return
-      const o = openerRef.current; if (o && document.contains(o)) o.focus(); else document.getElementById('dz-inspector-name')?.focus() }, 0)
-  }, [])
+  /** There is no pop-up menu. Old callers that ask for one get the thing opened (its details open beside it). */
+  const openMenu = useCallback((thing: Thing): void => { select(thing) }, [select])
 
   const handleFiles = useCallback(async (files: File[], target: Thing | null): Promise<void> => {
     const cur = defRef.current
@@ -425,7 +421,6 @@ export default function WorkshopPage() {
   const runEntry = useCallback((entry: MenuEntry, thing: Thing): void => {
     const cur = defRef.current
     if (!cur) return
-    setMenu(null)
     if (entry.disabled && !entry.children) { announce(entry.disabled); showToast(entry.disabled); return }
     if (entry.ui === 'rename') { select(thing, `${pathOfThing(cur, thing)}.id`); return }
     if (entry.ui === 'picture') { pictureTarget.current = thing; pictureInput.current?.click(); return }
@@ -451,6 +446,13 @@ export default function WorkshopPage() {
     if (!cur) return
     const i = indexOfThing(cur, t)
     if (i < 0) return
+    if (t.kind === 'stage') {
+      const r = moveStage(cur, t.id, delta)
+      if (!r.ok) { announce(r.reason); return }
+      commit('Move', () => ({ def: r.def, select: t, message: r.message }))
+      window.setTimeout(() => (document.querySelector(`[data-dz-focus="${thingKey(t)}"]`) as HTMLElement | null)?.focus(), 30)
+      return
+    }
     const res = C.moveThing(cur, t, i + delta)
     if (!res) { announce(`${t.id} is already ${delta < 0 ? 'first' : 'last'}.`); return }
     commit('Move', () => res)
@@ -837,7 +839,7 @@ export default function WorkshopPage() {
       ['.dz-bar', () => document.querySelector<HTMLElement>('.dz-bar-back')],
       ['.dz-sections', () => document.querySelector<HTMLElement>('.dz-sections [aria-current="page"]')],
       ['.dz-section-main', () => document.getElementById('dz-section-h')],
-      ['.dz-drawer', () => document.getElementById('dz-inspector-name')],
+      ['.dz-drawer', () => document.querySelector<HTMLElement>('.dz-drawer .dz-dr-namefield, #dz-inspector-name')],
     ]
     const live = regions.filter(([sel]) => document.querySelector(sel))
     const at = live.findIndex(([sel]) => document.activeElement?.closest(sel))
@@ -893,8 +895,8 @@ export default function WorkshopPage() {
   const ws: WorkshopCtx | null = useMemo(() => (definition ? {
     def: definition, readOnly, selected, select, commit, requestDelete, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, dropFiles: (f, t) => void handleFiles(f, t), openRecipes: (r?: string) => setRecipes({ initial: r ?? null }),
     openArt: (r: ArtRequest) => setArtReq(r), view: preview.good?.views[String(Math.min(seat, Math.max(0, (preview.good?.players ?? 1) - 1)))] ?? preview.good?.views['0'] ?? null,
-    section, goSection: pickSection, drawer: { open: ui.drawerOpen, setOpen: setDrawerOpen },
-  } : null), [definition, readOnly, selected, select, commit, requestDelete, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, handleFiles, preview.good, seat, section, pickSection, ui.drawerOpen, setDrawerOpen])
+    section, goSection: pickSection, drawer: { open: ui.drawerOpen, setOpen: setDrawerOpen }, preview, seat,
+  } : null), [definition, readOnly, selected, select, commit, requestDelete, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, handleFiles, preview.good, seat, section, pickSection, ui.drawerOpen, setDrawerOpen, preview, seat])
 
   const names = useMemo(() => (definition ? mergeForNames(definition, base) : null), [definition, base])
   const designerCtx = useMemo(() => (definition && names ? {
@@ -1118,10 +1120,6 @@ export default function WorkshopPage() {
             <input ref={pictureInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" tabIndex={-1} aria-label="Choose a picture"
               onChange={e => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) void handleFiles(f, pictureTarget.current) }} />
 
-            {menu && (
-              <ActionMenu title={nameOf(definition, menu.thing)} entries={buildMenu(definition, menu.thing, { stage: stageHint })}
-                at={menu.at} onPick={e => { const th = menu.thing; closeMenu(); runEntry(e, th) }} onClose={closeMenu} />
-            )}
             <ArtHost req={artReq} onClose={() => setArtReq(null)} />
             {recipes && <RecipeDialog initial={recipes.initial} onClose={() => setRecipes(null)} />}
             {paletteOpen && <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />}

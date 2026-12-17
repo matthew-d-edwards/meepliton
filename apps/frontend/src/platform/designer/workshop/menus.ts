@@ -4,6 +4,7 @@ import * as C from './commands'
 import * as K from './comfort'
 import * as P from './promptModel'
 import * as I from './inputCmds'
+import { EditResult, appendAfter, insertBefore, moveStage } from './flow/flowModel'
 import { GAME, Thing, indexOfThing, nameOf, sectionOf, splitSpace } from './model'
 
 export type MenuGroup = 'add' | 'change' | 'organise' | 'remove'
@@ -26,6 +27,12 @@ export interface MenuEntry {
 }
 
 export interface MenuContext { stage?: string }
+
+/** A turn-strip edit as a command: a stage goes in or moves the way the strip does it, so none is left that nothing leads to. A refusal is said, and nothing changes. */
+const viaFlow = (make: (d: GameDefinition) => EditResult): C.Cmd => d => {
+  const r = make(d)
+  return r.ok ? { def: r.def, select: r.stageId ? { kind: 'stage', id: r.stageId } : undefined, message: r.message } : { def: d, message: r.reason }
+}
 
 const E = (id: string, label: string, group: MenuGroup, extra: Partial<MenuEntry> = {}): MenuEntry => ({ id, label, group, ...extra })
 
@@ -189,10 +196,10 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
           children: K.END_OPTIONS.map(o => E(`end-${o.value}`, o.label, 'add', { description: o.hint, run: d => K.setEndModeStage(d, id, o.value) })),
         }),
         E('next', 'Go to the next stage when...', 'add', { disabled: def.phases.length < 2 ? 'Needs a second stage first.' : undefined, run: d => C.goToNextStageWhen(d, id) }),
-        E('after', 'Add a stage after this', 'add', { run: d => C.addStage(d, i + 1) }),
-        E('before', 'Add a stage before this', 'add', { run: d => C.addStage(d, i) }),
-        E('earlier', 'Move earlier', 'organise', { disabled: i === 0 ? 'It is already first.' : undefined, run: d => C.moveThing(d, t, i - 1), shortcut: 'Alt+Left' }),
-        E('later', 'Move later', 'organise', { disabled: i === def.phases.length - 1 ? 'It is already last.' : undefined, run: d => C.moveThing(d, t, i + 1), shortcut: 'Alt+Right' }),
+        E('after', 'Add a stage after this', 'add', { run: viaFlow(d => appendAfter(d, id)) }),
+        E('before', 'Add a stage before this', 'add', { run: viaFlow(d => insertBefore(d, id)) }),
+        E('earlier', 'Move earlier', 'organise', { disabled: i === 0 ? 'It is already first.' : undefined, run: viaFlow(d => moveStage(d, id, -1)), shortcut: 'Alt+Left' }),
+        E('later', 'Move later', 'organise', { disabled: i === def.phases.length - 1 ? 'It is already last.' : undefined, run: viaFlow(d => moveStage(d, id, 1)), shortcut: 'Alt+Right' }),
         ...organise(def, t, false),
       ]
     }

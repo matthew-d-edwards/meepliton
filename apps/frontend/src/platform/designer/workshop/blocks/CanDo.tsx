@@ -1,7 +1,8 @@
 // "Can do": what players can do with a selected piece type or place. Each tile makes a verb block; its settings sit under the tiles.
-import { KeyboardEvent, ReactNode, useId, useMemo, useState } from 'react'
+import { ReactNode, useMemo } from 'react'
 import type { BuilderBlock, GameDefinition } from '../../../../engine/types'
 import { useWorkshop } from '../ctx'
+import { WhenRow } from '../drawer/WhenRow'
 import { BlockCard } from './BlockCard'
 import { addBlock, blocksOf, changeSettings, detachBlock, removeBlock, resetBlock, statusOf, type ModelResult } from './blockModel'
 import { MovePainter } from './MovePainter'
@@ -77,6 +78,7 @@ export function CanDo({ subject }: { subject: Subject }) {
           ))}
         </div>
       )}
+      <WhenRow thing={subject} withChanges />
       {blocks.length > 0 && (
         <ul className="dz-bk-list" aria-label="What it can do">
           {blocks.map(b => {
@@ -114,30 +116,4 @@ function resetFor(def: GameDefinition, b: BuilderBlock, set: Settings): Settings
   const now = boardOfSet(def, String(set.board ?? ''))
   if (was !== now && now) return { ...set, offs: now === 'hex' ? ['nw', 'ne'] : [[-1, 0]], flagOffs: [] }
   return set
-}
-
-/** The two tabs of a selected piece or place: its own details, then what it can do. */
-export function SubjectTabs({ subject, first, children }: { subject: Subject; first: string; children: ReactNode }) {
-  const [tab, setTab] = useState<'details' | 'cando'>('details')
-  const base = useId()
-  const onKey = (e: KeyboardEvent<HTMLButtonElement>): void => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return
-    e.preventDefault(); e.stopPropagation()
-    const next = e.key === 'ArrowLeft' || e.key === 'Home' ? 'details' : 'cando'
-    setTab(next)
-    document.getElementById(`${base}-${next}`)?.focus()
-  }
-  return (
-    <>
-      <div className="dz-cd-tabs" role="tablist" aria-label={`${subject.id}`}>
-        {([['details', first], ['cando', 'Can do']] as const).map(([id, label]) => (
-          <button key={id} type="button" role="tab" id={`${base}-${id}`} className="dz-cd-tab" aria-selected={tab === id} aria-controls={`${base}-panel`} tabIndex={tab === id ? 0 : -1}
-            onClick={() => setTab(id)} onKeyDown={onKey}>{label}</button>
-        ))}
-      </div>
-      <div role="tabpanel" id={`${base}-panel`} aria-labelledby={`${base}-${tab}`}>
-        {tab === 'details' ? children : <CanDo subject={subject} />}
-      </div>
-    </>
-  )
 }

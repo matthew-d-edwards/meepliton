@@ -1,0 +1,76 @@
+// What the place and piece drawers read and write for the switches that used to be menu items: limit, shuffle at start, hidden from others.
+// Each "on" is the very command the old menu item ran, so the saved game is identical; each "off" takes out exactly what that command added.
+import type { GameDefinition, RuleDef, Script } from '../../../../engine/types'
+import * as C from '../commands'
+
+const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+// ── How many fit ─────────────────────────────────────────────────────────────
+
+export interface Limit { ruleId: string; max: number }
+
+/** The "holds at most N" check rule of a place, or null. */
+export function limitOf(def: GameDefinition, placeId: string): Limit | null {
+  const re = new RegExp(`^\\s*count\\(${escape(placeId)}\\)\\s*>=\\s*(\\d+)\\s*$`)
+  for (const r of def.rules ?? []) {
+    if (r.on !== 'check' || typeof r.if !== 'string') continue
+    const m = re.exec(r.if)
+    if (m) return { ruleId: r.id, max: Number(m[1]) }
+  }
+  return null
+}
+
+export function setLimit(def: GameDefinition, placeId: string, max: number | null): GameDefinition {
+  const had = limitOf(def, placeId)
+  if (max === null) return had ? { ...def, rules: (def.rules ?? []).filter(r => r.id !== had.ruleId) } : def
+  if (!had) return C.limitPlace(def, placeId, Math.max(1, max)).def
+  const n = Math.max(1, Math.min(999, Math.round(max)))
+  return { ...def, rules: (def.rules ?? []).map((r: RuleDef) => (r.id === had.ruleId ? { ...r, if: `count(${placeId}) >= ${n}` } : r)) }
+}
+
+// ── Shuffle when the game starts ─────────────────────────────────────────────
+
+const isShuffleStmt = (s: unknown, id: string): boolean => {
+  const o = s as { op?: string; fn?: string; args?: { op?: string; name?: string }[] }
+  return o.op === 'do' && o.fn === 'shuffle' && o.args?.length === 1 && o.args[0].op === 'ref' && o.args[0].name === id
+}
+
+export function shuffleAtStart(def: GameDefinition, placeId: string): boolean {
+  const s = def.setup
+  if (s === undefined) return false
+  if (typeof s === 'string') return s.split('\n').some(l => l.trim() === `shuffle(${placeId});`)
+  return s.some(x => isShuffleStmt(x, placeId))
+}
+
+export function setShuffle(def: GameDefinition, placeId: string, on: boolean): GameDefinition {
+  if (on) return shuffleAtStart(def, placeId) ? def : C.shuffleAtStart(def, placeId).def
+  const s = def.setup
+  if (s === undefined) return def
+  let next: Script
+  if (typeof s === 'string') next = s.split('\n').filter(l => l.trim() !== `shuffle(${placeId});`).join('\n')
+  else next = s.filter(x => !isShuffleStmt(x, placeId))
+  return { ...def, setup: next }
+}
+
+// ── Piece: hidden from other players once it moves ───────────────────────────
+
+/** The rule "Hide it from other players" added for a piece type, or null. */
+export function hiddenRuleOf(def: GameDefinition, pieceId: string): RuleDef | null {
+  return (def.rules ?? []).find(r => r.on === 'moved' && r.if === `piece.kind == "${pieceId}" and to != null` && typeof r.do === 'string' && r.do.startsWith('hide(piece);')) ?? null
+}
+
+export function setPieceHidden(def: GameDefinition, pieceId: string, on: boolean): GameDefinition {
+  const had = hiddenRuleOf(def, pieceId)
+  if (on) return had ? def : C.hidePiece(def, pieceId).def
+  return had ? { ...def, rules: (def.rules ?? []).filter(r => r.id !== had.id) } : def
+}
+
+// ── Seen by ──────────────────────────────────────────────────────────────────
+
+export type Seen = 'public' | 'owner' | 'top' | 'hidden'
+
+/** Show only the top piece also lays the place out as a pile, exactly as the old menu item did. */
+export function setSeen(def: GameDefinition, placeId: string, seen: Seen): GameDefinition {
+  const patch = seen === 'top' ? { visibility: 'top' as const, layout: 'pile' as const } : { visibility: seen }
+  return C.setPlace(def, placeId, patch, '')?.def ?? def
+}

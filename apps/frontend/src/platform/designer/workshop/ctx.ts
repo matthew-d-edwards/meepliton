@@ -1,10 +1,11 @@
-import { KeyboardEvent, MouseEvent, createContext, useContext } from 'react'
+import { KeyboardEvent, createContext, useContext } from 'react'
 import type { CustomView, Diagnostic, GameDefinition } from '../../../engine/types'
 import type { Cmd } from './commands'
 import type { MenuEntry } from './menus'
 import type { Thing } from './model'
 import type { DragData } from './dnd'
 import type { SectionId } from './sectionMap'
+import type { PreviewState } from './usePreview'
 
 /** The art tools that open as dialogs (the library, faces, sheets, picture boards, mats, icons, the table's look). */
 export type ArtRequest =
@@ -25,8 +26,13 @@ export interface WorkshopCtx {
   commit: (label: string, cmd: Cmd) => boolean
   /** Delete a thing the way the Workshop always does: asks first when rules still use it. `fromTable`: pressed on the canvas. */
   requestDelete: (t: Thing, opts?: { fromTable?: boolean }) => void
+  /** Run one command of the command palette's catalogue (`menus.ts`) on a thing. There are no pop-up menus any more. */
   runEntry: (entry: MenuEntry, thing: Thing) => void
+  /** Kept for old callers: there is no menu, so this just opens the thing (and its details). */
   openMenu: (thing: Thing, at: { x: number; y: number }, opener: HTMLElement | null) => void
+  /** The live preview and the seat shown (the drawer's Set up tab draws pieces already on the table). */
+  preview: PreviewState
+  seat: number
   problems: Map<string, Diagnostic[]>
   announce: (msg: string) => void
   /** Reorder within a list: -1 / +1, or an absolute position when `to` is given. */
@@ -58,19 +64,18 @@ export function useWorkshop(): WorkshopCtx {
   return c
 }
 
-/** Props that open a thing's action menu from right-click, long press (the browser's context menu key) and the Menu key. */
+/**
+ * Keyboard shortcuts of a thing's row or chip: Alt and the arrow keys move it earlier or later. There is no pop-up menu: the
+ * context menu key and right-click do what the browser does.
+ */
 export function menuTriggerProps(ctx: WorkshopCtx, thing: Thing): {
-  onContextMenu: (e: MouseEvent<HTMLElement>) => void
+  onContextMenu: undefined
   onKeyDown: (e: KeyboardEvent<HTMLElement>) => void
 } {
   return {
-    onContextMenu: e => { e.preventDefault(); e.stopPropagation(); ctx.openMenu(thing, { x: e.clientX, y: e.clientY }, e.currentTarget) },
+    onContextMenu: undefined,
     onKeyDown: e => {
-      if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
-        e.preventDefault(); e.stopPropagation()
-        const r = e.currentTarget.getBoundingClientRect()
-        ctx.openMenu(thing, { x: r.left + 24, y: r.bottom }, e.currentTarget)
-      } else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowLeft')) { e.preventDefault(); e.stopPropagation(); ctx.reorder(thing, -1) }
+      if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowLeft')) { e.preventDefault(); e.stopPropagation(); ctx.reorder(thing, -1) }
       else if (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowRight')) { e.preventDefault(); e.stopPropagation(); ctx.reorder(thing, 1) }
     },
   }
