@@ -138,6 +138,7 @@ export function StageSentenceView({ def, index: i, update, readOnly }: { def: Ga
     <>
       <ScriptCard path={`${p}.onEnter`} label="When the stage starts" optional env={env} ro={readOnly} value={ph.onEnter} onChange={v => upd({ ...ph, onEnter: v })} />
       <ScriptCard path={`${p}.onExit`} label="When the stage ends" optional env={env} ro={readOnly} value={ph.onExit} onChange={v => upd({ ...ph, onExit: v })} />
+      {ph.mode === 'simultaneous' && <ScriptCard path={`${p}.afterAll`} label="After everyone has chosen" optional hint="Runs once all the secret choices have been revealed and carried out." env={env} ro={readOnly} value={ph.afterAll} onChange={v => upd({ ...ph, afterAll: v })} />}
       <Advanced title="Name, who acts, actions, clock and the rest" open><StageFields def={def} index={i} update={update} /></Advanced>
     </>
   )
