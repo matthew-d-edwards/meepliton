@@ -1751,3 +1751,19 @@ power?" and "Which of these two do you keep?" are all prompts.
 - **Limits.** At most 20 open prompts per player and 200 in the room; a prompt nobody can
   answer (no choices, empty pick) is closed at once and its `onEmpty` script, if any, runs.
 - Clocks: `timeLimit` / `onTimeout` (a choice id or a script) per prompt, using 15.3.
+
+### 20.6 Settled details (decided while implementing)
+
+- `prompt(player, "id", values...)` takes its arguments positionally, matched to the prompt's `params`. The language has no map literal, so the `{ args }` form is not used. The validator checks a literal prompt id exists and the value count equals `params`.
+- A text-entry input is declared with the key `entry` (`text` is the question text).
+- The command for ending your own turn from a script is `endTurnNow()`, because games may already have a procedure called `endTurn`.
+- A pick input with no count (or count 1) is a single choice and is listed as one `$answer` per candidate with params `{ prompt, picked }`. Other inputs are listed once with an `inputs` description.
+- `hold("prompt", values...)` must be the first statement of an effect. The cycle intercepts it before the effect runs. `resume()` re-checks the held action and runs it, `cancel()` drops it. At "Yes" a held action that is no longer legal is refused and the prompt closes.
+- `confirm: "last"` (meta or phase) dry-runs the action on a copy of the state to see whether it would end the game or the player's turn. Only then is the standard confirm prompt asked.
+- Manual end of turn: while a phase with `endTurn: "manual"` has a sole active player, changes of current player, `endGame` and phase changes are recorded as a hold instead of applied, and standing rules are paused. `current` still reads the old value. The first phase change is held only if it changes who is active; once a hold exists all later ones are held. A phase time limit applies the held end and skips `onTimeout`.
+- `pendingEnd` is dropped. The built-in `$endTurn` prompt ("End turn" / "Take back") replaces it. "Take back" is routed to undo.
+- `settle: "turnEnd"` standing rules run only when the turn was handed on.
+- Undo marks live in the room state under `undo` and are never projected. They are dropped when: the random counter changed, the game ended, the action was `$tick` or `$endTurn`, the action says `"undo": false`, the phase is simultaneous, another player now has a prompt open, the active set was not exactly the actor before and after, or the actor learned something (a piece became visible to them, or a piece they could not see moved). At most 30 marks are kept (1 in `step` mode); the oldest are dropped first when the state is too large.
+- Taking back keeps the clock, never lowers the log counters, bumps the turn counter, and adds the public log line "X took back: <action>". A confirmed prompt answer makes the mark the state before the question was asked. Simultaneous phases withdraw the submission.
+- Bots never use `$undo`; they do answer prompts. The action log endpoint hides taken-back moves from everyone but the actor.
+- The view field `undo` is `null` for non-actors. Prompt entries carry `param` (`"choice"` or `"picked"`) naming the answer parameter to send.
