@@ -231,7 +231,7 @@
 .dz-step, .dz-line { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2); border-left: 3px solid var(--neon-cyan); padding: var(--space-1) 0 var(--space-1) var(--space-2); }
 .dz-step-body { display: flex; gap: var(--space-2); flex: 1 1 220px; min-width: 0; }
 .dz-step-word { font-family: var(--font-mono); color: var(--text-bright); min-width: 3em; padding-top: 10px; }
-.dz-step-text, .dz-line-body { flex: 1; min-width: 0; line-height: 2.3; color: var(--text-bright); }
+.dz-step-text, .dz-line-body { flex: 1 1 14rem; min-width: 0; line-height: 2.3; color: var(--text-bright); }
 .dz-step-text > .dz-steps { margin-top: var(--space-1); }
 .dz-step-actions, .dz-line-actions { display: flex; gap: var(--space-1); align-items: center; flex-wrap: wrap; }
 .dz-x { min-width: 44px; min-height: 44px; background: transparent; color: var(--text-primary); border: 1px solid var(--edge-strong); border-radius: var(--radius-sm); cursor: pointer; }
@@ -341,3 +341,9 @@
 /* Try it scrolls as a whole, so the notes below the table never sit on top of the flow strip. */
 .dz-try { overflow: auto; }
 .dz-try .dz-try-box { flex: 1 0 320px; }
+
+/* Rules said in words only */
+.dz-wordsline { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
+.dz-wordstag { font-size: .7rem; padding: 0 var(--space-2); border: 1px solid var(--edge-strong); border-radius: var(--radius-pill); color: var(--text-muted); white-space: nowrap; }
+.dz-words { color: var(--text-primary); overflow-wrap: anywhere; }
+.dz-chipwords { display: inline-block; max-width: 100%; padding: 0 var(--space-2); border: 1px dashed var(--edge-strong); border-radius: var(--radius-sm); color: var(--text-primary); line-height: 1.6; overflow-wrap: anywhere; }
