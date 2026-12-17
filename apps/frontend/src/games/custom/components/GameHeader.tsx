@@ -34,7 +34,7 @@ export function GameHeader({ view, isSpectator, isMyTurn, turnText }: Props) {
         <span className="sr-only">{spoken(view.phaseLabel)}. </span>
         <p className={`${styles.turnLine} ${isMyTurn ? styles.myTurn : ''}`}>
           {isMyTurn && <span aria-hidden="true" className={styles.diamond}>{'\u25C6'} </span>}
-          {isSpectator && !view.result ? `Watching. ${turnText}` : turnText}
+          <RichText text={isSpectator && !view.result ? `Watching. ${turnText}` : turnText} />
         </p>
         {isMyTurn && view.prompt && !repeatsLabel(view.prompt, view.phaseLabel) && <p className={styles.prompt}><RichText text={view.prompt} /></p>}
       </div>

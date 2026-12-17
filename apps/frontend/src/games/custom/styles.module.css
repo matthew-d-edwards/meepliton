@@ -237,7 +237,7 @@
 
 @media (max-width: 699px) {
   .root { padding-bottom: var(--space-4); }
-  .footer { position: sticky; bottom: 0; z-index: 2; background: var(--g-overlay); }
+  .footer { position: sticky; bottom: 0; z-index: 5; background: var(--g-overlay); }
   /* A form can be taller than the screen: it flows with the page, right under the player's own area. */
   .footer:has(form), .footer:has(.gameOver) { position: static; order: 4; }
   .actionBar { border-radius: 0; }
@@ -676,7 +676,7 @@ button.pieceRow.selected { transform: none; border-color: var(--g-accent); }
 /* The strip stays in view while the player reads or points at pieces higher up the page. */
 @media (pointer: coarse) { .aboutAll summary { min-height: 44px; } }
 @media (min-width: 700px) {
-  .footer:has(> .about) { position: sticky; bottom: 0; z-index: 2; background: var(--g-overlay); border-radius: var(--radius-md); }
+  .footer:has(> .about) { position: sticky; bottom: 0; z-index: 5; background: var(--g-overlay); border-radius: var(--radius-md); }
 }
 /* Table layout: on a phone the strip rides in the action footer; on wider screens it docks at the bottom of the table. */
 .aboutDock { display: none; }
@@ -831,3 +831,31 @@ button.pieceWrap:focus-visible .faceFull, button.pieceWrap:focus-visible .faceFr
   .plane[data-spaces='hidden'] .space:hover .shape, .plane[data-spaces='hidden'] .space:focus-within .shape, .plane[data-spaces='hidden'] .space.spaceTarget .shape { outline: 3px solid Highlight; }
   .pickMark { forced-color-adjust: none; }
 }
+
+/* ── Prompts, ending the turn, taking a move back (section 20) ── */
+.promptPanel {
+  display: flex; flex-direction: column; gap: var(--space-2);
+  padding: var(--space-3); background: var(--g-overlay); color: var(--g-text);
+  border: 1px solid var(--g-edge-strong); border-left: 4px solid var(--g-cue); border-radius: var(--radius-md);
+}
+.promptText { margin: 0; font-family: var(--g-f-body); font-size: 1rem; font-weight: 700; color: var(--g-bright); overflow-wrap: anywhere; }
+.promptShow { margin: 0; display: flex; align-items: center; gap: var(--space-3); font-family: var(--g-f-body); color: var(--g-bright); }
+.promptShowImg { width: 64px; height: 64px; flex: 0 0 auto; border-radius: var(--radius-sm); overflow: hidden; }
+.choiceWithImage { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); }
+.choiceImg { width: 40px; height: 40px; flex: 0 0 auto; border-radius: var(--radius-sm); overflow: hidden; }
+.turnControls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3) var(--space-3); background: var(--g-overlay); border-radius: 0 0 var(--radius-md) var(--radius-md); }
+.turnMore { flex: 1 0 100%; font-family: var(--g-f-mono); font-size: .72rem; color: var(--g-text); }
+.tableSettings { font-family: var(--g-f-mono); font-size: .75rem; color: var(--g-text); }
+.tableSettings summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.tableSettings summary:focus-visible { outline: 2px solid var(--g-ring-b); outline-offset: 2px; box-shadow: 0 0 0 2px var(--g-ring-a); }
+.settingRow { display: flex; align-items: center; gap: var(--space-2); min-height: 32px; font-family: var(--g-f-body); font-size: .85rem; cursor: pointer; }
+.settingRow input { width: 20px; height: 20px; flex: 0 0 auto; }
+@media (pointer: coarse) { .tableSettings summary, .settingRow { min-height: 44px; } .settingRow input { width: 24px; height: 24px; } }
+@media (max-width: 699px) {
+  .footer .promptPanel { max-height: 55vh; overflow-y: auto; border-radius: 0; }
+  .footer .turnControls { border-radius: 0; }
+}
+.promptPanel .actionBtn:focus-visible { outline: 3px solid var(--g-ring-a); outline-offset: 0; box-shadow: 0 0 0 6px var(--g-ring-b); }
+/* The main answer ("Yes", "End turn") is filled, so it is not told apart from the others by colour alone: it also comes first. */
+.stage .primaryBtn.primaryBtn, .stage .primaryBtn.primaryBtn:hover { color: var(--g-on-accent); background: var(--g-accent); border: 2px solid var(--g-bright); font-weight: 700; text-shadow: none; box-shadow: none; }
+.stage .primaryBtn.primaryBtn:focus-visible { outline: 3px solid var(--g-ring-a); outline-offset: 2px; box-shadow: 0 0 0 6px var(--g-ring-b); }
