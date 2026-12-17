@@ -39,6 +39,8 @@ export default function RoomPage({ join }: { join?: boolean }) {
   const [players, setPlayers] = useState<PlayerInfo[]>([])
   const [gameState, setGameState] = useState<unknown>(null)
   const [rejectedReason, setRejectedReason] = useState<string | null>(null)
+  // Counts rejections so a game that shows them itself can tell two identical ones apart.
+  const [rejectionId, setRejectionId] = useState(0)
   const [gameTheme, setGameTheme] = useState<string | null>(null)
   const [minPlayers, setMinPlayers] = useState(2)
   const [gameName, setGameName] = useState('')
@@ -120,7 +122,7 @@ export default function RoomPage({ join }: { join?: boolean }) {
     hub.on('StateChanged', () => {
       if (isCurrent) hub.invoke('GetState', roomId).catch(() => { /* ignore — reconnect will recover */ })
     })
-    hub.on('ActionRejected', ({ reason }: { reason: string }) => { if (isCurrent) setRejectedReason(reason) })
+    hub.on('ActionRejected', ({ reason }: { reason: string }) => { if (isCurrent) { setRejectedReason(reason); setRejectionId(n => n + 1) } })
     hub.on('PlayerJoined', (p: PlayerInfo) => { if (isCurrent) setPlayers(prev => [...prev.filter(x => x.id !== p.id), p]) })
     hub.on('PlayerLeft', (playerId: string) => { if (isCurrent) setPlayers(prev => prev.filter(x => x.id !== playerId)) })
     hub.on('PlayerConnected', (playerId: string) => {
@@ -223,6 +225,12 @@ export default function RoomPage({ join }: { join?: boolean }) {
     roomId:     room.id,
     dispatch,
   }
+  // Custom games show rejections next to the choice that caused them, so they receive the
+  // reason directly and the platform toast stays out of the way.
+  const showsOwnRejections = room.gameId === 'custom'
+  const gameProps = showsOwnRejections
+    ? { ...ctx, rejection: rejectedReason ? { id: rejectionId, reason: rejectedReason } : null }
+    : ctx
 
   const currentPlayerId = (ctx.state as Record<string, unknown> | null)?.currentPlayerId as string | null ?? null
 
@@ -230,7 +238,7 @@ export default function RoomPage({ join }: { join?: boolean }) {
     <>
       {subNav}
       <div className="room-page" data-game-theme={gameTheme ?? undefined}>
-      {rejectedReason && (
+      {rejectedReason && !showsOwnRejections && (
         <ActionRejectedToast
           reason={rejectedReason}
           onDismiss={dismissRejection}
@@ -284,7 +292,7 @@ export default function RoomPage({ join }: { join?: boolean }) {
           )}
         </div>
       )}
-      <GameLoader load={loadGame} ctx={ctx} onThemeLoaded={setGameTheme} />
+      <GameLoader load={loadGame} ctx={gameProps} onThemeLoaded={setGameTheme} />
       </div>
     </>
   )
