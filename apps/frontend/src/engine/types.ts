@@ -257,6 +257,12 @@ export interface SpaceView {
   outline: SpaceOutline
   /** bottom → top */
   cards: CardView[]
+  /** How many pieces are here (may exceed `cards.length` when some are hidden). */
+  count?: number
+  /** A palette name or hex colour for the space itself, when the game gives one. */
+  color?: string | null
+  /** Asset id for a picture of the space itself. */
+  image?: string | null
 }
 
 export interface LinkView {
