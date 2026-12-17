@@ -1855,3 +1855,45 @@ keys onto actions; the table offers them only when the action is legal.
   shown on hover, focus or tap.
 - View: each legal action carries `input?: { drag?, key?, gesture? }` resolved to the
   parameter names; the client does the rest. Nothing here changes rules or legality.
+
+### 21.4 Settled details
+
+- A `state` entry or a var is declared when it carries `type`. A bare value means `any`, exactly as before.
+- When `initial` is left out:
+  - number: `min`, else 0, pinned into range
+  - choice: the first value
+  - toggle: false
+  - text: ""
+  - list: []
+  - everything else: null
+- Null is allowed only when `initial` is null.
+- Numbers are whole numbers. `clamp` pins to min/max only; a wrong `step` is always an error.
+- Default `text.maxLength` is 200 (at most 1000). A `list` cannot hold lists; its `of` is a type name or a declaration, and
+  its `max` is the most values it may hold (1 to 1000).
+- A `place` value is stored as its key and read back as the place.
+- `next(x.p)` and `prev(x.p)` wrap around; on a value with no declaration they mean players, as before.
+- Fixed `props` do not take declarations yet.
+- `boards[].state` declares values of each space; `spaces[].state` gives only starting values. Boards themselves have no
+  changeable values. `zones[].state` declares values of the zone (of every player's copy of a player zone).
+- Place values are public to every viewer; keep secrets in hidden variables. `market.state.open` is the same as `market.open`.
+  A place's values appear in the state under `places` (only those that differ from their start) and in the view as `state` on
+  the zone or space (only when it declares some).
+- `piece` values are masked like ids in legal actions.
+- The validator checks literals against every declaration of that name: assigning a literal that fits none is an error;
+  comparing with one is a warning. A name that is also a fixed property somewhere is left alone.
+- How `of` is resolved:
+  1. On a piece rule, a bare name is one of the piece's own properties.
+  2. Otherwise a bare name is a global; `player.x` and `game.x` are variables; `set.x`, `zone.x` and `board.x` are properties.
+  3. Anything else is a watched expression.
+  - Old-way properties can be watched. Piece rules cannot watch expressions.
+- Change rules bind `thing`, `old` and `new`, and fire once for each change, in the order the changes happened.
+- "Setup" means the `setup` script only. Its variable and property changes fire nothing; `moved` still fires.
+- A watched value is checked after each React round in which a script ran, in definition order. A change made and undone
+  within one round does not fire.
+- The first value seen is the baseline (taken right after setup). It is stored in `watched`, never shown to players, and
+  restored by undo.
+- A watched value may take at most 2,000 steps; at most 40 rules may watch an expression. Firings count towards the
+  200 triggered-rule limit.
+- Keys are one lower-case letter or digit, Enter, Space or an arrow. `z`, Escape, Tab and `?` are reserved.
+- A drag's `to` is a parameter, a shared zone id, or `board@space`.
+- A gesture names its piece as the first parameter; the view sends `{kind, piece}`.
