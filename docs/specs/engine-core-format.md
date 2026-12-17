@@ -1475,3 +1475,86 @@ list — each with a keyboard and menu equivalent.
   and an expansion's `table` is overlaid on the base's key by key (a list it writes replaces the base's list).
 - **`view.card.detail`** is a text expression, evaluated like `label` with `card` bound, projected on each `CardView` as
   `detail` only when it gives a non-empty text. The renderer shows it on focus, hover or tap, apart from the label.
+
+## 19. Art-led games (sheets, full-art faces, icons, bigger boards)
+
+Many games are loved for how they look. Section 8 lets a game use single images; this
+section makes it practical to build a game whose pieces and boards are mostly artwork.
+Everything here is presentation only and never affects rules.
+
+### 19.1 Sheets
+
+One uploaded image can hold many faces in a grid (a whole deck, a tile set, a set of icons).
+
+```jsonc
+"assets": [
+  { "name": "deck", "id": "<assetId>", "sheet": { "cols": 13, "rows": 4 } },   // 52 cells
+  { "name": "icons", "id": "<assetId>", "sheet": { "cols": 8, "rows": 1, "names": ["coin","wood","ore"] } }
+]
+```
+
+- `sheet.cols` and `sheet.rows` are 1–40; a sheet has at most 400 cells. Cells are equal
+  rectangles, numbered from 0, left to right then top to bottom. Optional `gap` and
+  `margin` (pixels in the source image, default 0). Optional `names` gives cells names
+  (same character rules as asset names); unnamed cells are addressed by number.
+- Anywhere an asset name is accepted, a cell is written `"deck#17"` or `"icons#coin"`.
+  `view.card.image`, `partImage`, a space's `image`, `style.cardBackImage` and the new
+  icon slots accept it. A cell number out of range, or an unknown cell name, shows no
+  image (a validation error when it is a literal in `style` or on a space).
+- Projection: wherever the view carried an asset id string for an image it now carries
+  an `ImageRef`: `{ id: string, cell?: { col, row, cols, rows, gap, margin } }`. `cell`
+  is absent for a plain image. (This replaces the bare id string in `CardView.image`,
+  `PartView.image`, `SpaceView.image`, `StyleView.backgroundImage`,
+  `StyleView.cardBackImage` and `StyleView.boards[id].image`.)
+
+### 19.2 Full-art faces
+
+```jsonc
+"view": { "card": { "image": "\"deck#\" + card.index", "face": "art" } }
+```
+
+- `face` is `"art"` (the image fills the whole face; the label is not drawn but remains
+  the accessible name and the fallback if the image fails), `"framed"` (image with the
+  label beneath it) or `"plain"` (today's behaviour; the default). It may be an
+  expression returning one of those words.
+- `view.card.back` is an expression giving the image for the piece when the viewer cannot
+  see its face (per piece type card backs); `style.cardBackImage` remains the default.
+- `view.card.size` is `"s" | "m" | "l" | "xl"` or an expression returning one (default
+  `"m"`); it scales the piece relative to its zone's base size. A component set may also
+  state `aspect` as today.
+- `index` is a fixed property on every piece: its position within its component set
+  after `product` expansion, from 0. It is what a deck uses to pick its cell in a sheet.
+
+### 19.3 Icons for values and words
+
+- A variable may carry `"icon": "icons#coin"`. The view's `VarView` gains
+  `icon?: ImageRef`; the renderer draws the icon with the number and keeps the label as
+  the accessible name.
+- `style.icons` maps a word to an image: `{ "coin": "icons#coin" }`. In labels, log lines,
+  prompts and piece `detail`, the token `:coin:` is drawn as that icon with the word as
+  its alternative text. Projection: `StyleView.icons: Record<string, ImageRef>`.
+
+### 19.4 Boards as pictures
+
+- `style.boards[id]` gains `"fit": "contain" | "cover"` (default `contain`),
+  `"showSpaces": "always" | "hover" | "never"` (default `always`; with `never` or `hover`
+  spaces are still focusable and targetable, and get a visible outline on focus, on hover
+  and whenever they are legal targets), `"showLinks": boolean` (default `true`) and
+  `"showLabels": boolean` (default `true`).
+- A board's coordinate space is its picture: hand-placed spaces state `x`, `y` (and `w`,
+  `h`) as percentages of the picture, as today. The board keeps the picture's aspect ratio.
+- A zone may also carry a picture: `style.zones[id] = { "image": "player-mat", "fit" }` —
+  the zone's pieces are laid out over it (a player mat, a market board).
+
+### 19.5 Limits and storage
+
+- One image: 3 MB. Images per game: 120. Total per game: 40 MB. Per owner: 200 MB.
+  Pixel size at most 4096 × 4096 (checked from the header on upload, without decoding the
+  whole image). Types stay PNG, JPEG, GIF and WebP; no SVG.
+- Upload response and the asset list gain `width` and `height`. `PUT
+  /api/designer/definitions/{id}/assets/{assetId}` replaces an image's bytes in place
+  (same id and name), so art can be improved without touching the rules.
+- Asset responses carry a strong `ETag` and `Cache-Control: private, no-cache`, so a
+  replaced image shows at once and an unchanged one costs a 304.
+- Example games may ship art: files under `Examples/art/<gameId>/<name>.<ext>` are seeded
+  as that example's assets.
