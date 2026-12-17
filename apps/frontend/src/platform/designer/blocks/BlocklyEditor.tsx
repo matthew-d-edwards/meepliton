@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import * as Blockly from 'blockly/core'
 import * as En from 'blockly/msg/en'
 import type { Catalog, Expr, GameDefinition, Stmt } from '../../../engine/types'
@@ -9,6 +9,7 @@ import {
 import { registerBlocks, styleForCategory } from './blockDefs'
 import { buildTheme, gridColour } from './theme'
 import { buildToolbox } from './toolbox'
+import type { ToolboxDefinition } from './toolbox'
 import 'blockly/core'
 import './blockly-theme.css'
 
@@ -35,15 +36,43 @@ function categoryMap(catalog: Catalog): Record<string, string> {
   return m
 }
 
+interface SearchEntry { key: string; name: string; group: string; doc: string; state: Blockly.serialization.blocks.State }
+
+/** Everything in the toolbox that is a named function, command or name, so it can be found by typing. */
+function searchEntries(toolbox: ToolboxDefinition, catalog: Catalog): SearchEntry[] {
+  const out: SearchEntry[] = []
+  const seen = new Set<string>()
+  for (const cat of toolbox.contents) {
+    for (const item of cat.contents) {
+      if (item.kind !== 'block') continue
+      let name = ''
+      let doc = ''
+      if (item.type.startsWith('fn_')) { name = item.type.slice(3); doc = catalog.functions.find(f => f.name === name)?.doc ?? '' }
+      else if (item.type.startsWith('cmd_')) { name = item.type.slice(4); doc = catalog.commands.find(c => c.name === name)?.doc ?? '' }
+      else if (item.type === 'ref') name = String(item.fields?.NAME ?? '')
+      else continue
+      if (!name) continue
+      const key = `${cat.name}|${item.type}|${name}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push({ key, name, group: cat.name, doc, state: item as unknown as Blockly.serialization.blocks.State })
+    }
+  }
+  return out
+}
+
 export default function BlocklyEditor(props: BlocklyEditorProps) {
   const { kind, catalog, definition, params, allowRandom, readOnly, label } = props
   const hostRef = useRef<HTMLDivElement>(null)
+  const hostId = useId()
   const wsRef = useRef<Blockly.WorkspaceSvg | null>(null)
   const sigsRef = useRef<Signatures | null>(null)
   const onChangeRef = useRef(props.onChange)
   onChangeRef.current = props.onChange
   const [problems, setProblems] = useState<string[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const [added, setAdded] = useState('')
 
   const userFns = useMemo(
     () => (definition.functions ?? []).filter(f => f.id).map(f => ({ id: f.id, params: f.params })),
@@ -135,6 +164,25 @@ export default function BlocklyEditor(props: BlocklyEditorProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [toolboxKey])
 
+  const entries = useMemo(() => searchEntries(toolbox, catalog), [toolbox, catalog])
+  const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const found = terms.length === 0 ? [] : entries.filter(en => terms.every(t => `${en.name} ${en.doc} ${en.group}`.toLowerCase().includes(t)))
+
+  function addBlock(en: SearchEntry): void {
+    const ws = wsRef.current
+    if (!ws) return
+    const state = { ...en.state } as Blockly.serialization.blocks.State & { kind?: string }
+    delete state.kind
+    const b = Blockly.serialization.blocks.append(state, ws)
+    const m = ws.getMetrics()
+    const x = (m.viewLeft + 32) / ws.scale
+    const y = (m.viewTop + 32) / ws.scale
+    const at = b.getRelativeToSurfaceXY()
+    b.moveBy(x - at.x, y - at.y)
+    if ('select' in b && typeof (b as Blockly.BlockSvg).select === 'function') (b as Blockly.BlockSvg).select()
+    setAdded(`Added the ${en.name} block to the workspace`)
+  }
+
   function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>): void {
     if (e.key === 'Escape' && !e.defaultPrevented) props.onEscape()
   }
@@ -145,6 +193,29 @@ export default function BlocklyEditor(props: BlocklyEditorProps) {
         The block editor has limited screen reader support. Use the Text option for an accessible editor.
       </p>
       <button type="button" className="dz-skip" onClick={props.onSwitchToText}>Switch to text editor</button>
+      {!readOnly && (
+        <div className="dz-block-search">
+          <label className="dz-label" htmlFor={`${hostId}-q`}>Find a block ({entries.length} available)</label>
+          <input id={`${hostId}-q`} type="search" value={query} placeholder="For example: holder, symbol, clock" autoComplete="off"
+            aria-describedby={`${hostId}-c`} onChange={e => setQuery(e.target.value)} />
+          <p id={`${hostId}-c`} className="dz-hint" role="status" aria-live="polite">
+            {added || (terms.length === 0 ? '' : found.length === 0 ? 'Nothing matches.' : `${found.length} match${found.length === 1 ? '' : 'es'}${found.length > 8 ? ', showing the first 8' : ''}.`)}
+          </p>
+          {found.length > 0 && (
+            <ul className="dz-insert-results" aria-label="Matching blocks">
+              {found.slice(0, 8).map(en => (
+                <li key={en.key}>
+                  <button type="button" className="dz-insert-hit" onClick={() => addBlock(en)}>
+                    <span className="dz-insert-name">Add {en.name}</span>
+                    <span className="dz-insert-group">{en.group}</span>
+                    {en.doc && <span className="dz-insert-doc">{en.doc}</span>}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       <div
         ref={hostRef}
         className="dz-blockly"

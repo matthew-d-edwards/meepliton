@@ -6,6 +6,8 @@ import { useDesigner, fieldId } from '../context'
 import { DiagnosticList, Field, Section } from '../ui'
 import { useFieldDiagnostics } from '../context'
 import { ArtManager, AssetPicker } from './ArtManager'
+import { PartsPreview } from './PartsPreview'
+import { LambdaField } from '../slots/LambdaField'
 
 interface Props { def: GameDefinition; update: (fn: (d: GameDefinition) => GameDefinition) => void }
 
@@ -190,6 +192,24 @@ export function LookTab({ def, update }: Props) {
         <ExprSlot path="view.card.rotation" label="Turn" optional params={['card']} value={view.card?.rotation}
           hint="Quarter turns clockwise: 0, 1, 2 or 3. This only changes how the piece is drawn."
           onChange={v => setCard({ rotation: v })} />
+      </Section>
+
+      <Section title="Faces made of many symbols" paths={['view.card.parts', 'view.card.partImage', 'view.card.partLabel']}
+        hint="For pieces whose face shows a list of things, such as the symbols on a card. Give a list; the screen lays the parts out for you, and players can tap a part when an action asks them to choose it. Every part keeps its text label for screen readers.">
+        <ExprSlot path="view.card.parts" label="List of parts on each piece" optional params={['card']} value={view.card?.parts}
+          hint="Work out a list from the piece, for example: card.symbols. Leave empty for a face with no parts."
+          onChange={v => setCard({ parts: v })} />
+        {view.card?.parts !== undefined && view.card.parts !== '' && (
+          <>
+            <LambdaField path="view.card.partImage" label="Picture for each part" optional value={view.card?.partImage} param="part"
+              paramHelp={'part is one value from the list. Give the name of an uploaded picture, for example: "sym-" + part. Leave empty to show text only.'}
+              onChange={v => setCard({ partImage: v })} />
+            <LambdaField path="view.card.partLabel" label="Text for each part" optional value={view.card?.partLabel} param="part"
+              paramHelp="part is one value from the list. This is shown under the picture, and read out by screen readers. Leave empty to use the value itself."
+              onChange={v => setCard({ partLabel: v })} />
+            <PartsPreview def={def} />
+          </>
+        )}
       </Section>
 
       {drawsLinks && (

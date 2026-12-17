@@ -1,6 +1,7 @@
 // Typed client for /api/designer (docs/specs/engine-core-format.md section 5).
 import type {
-  AssetInfo, Catalog, DefinitionDetail, DefinitionMember, DefinitionSummary, DefinitionVisibility, Diagnostic, Expr, GameDefinition, SimulationReport, Stmt,
+  AssetInfo, Catalog, DefinitionDetail, DefinitionMember, DefinitionSummary, DefinitionVisibility, Diagnostic, Expr, GameDefinition,
+  OptionValue, SimulationReport, Stmt, TableSetupRequest,
 } from '../../engine/types'
 
 export class ApiError extends Error {
@@ -67,8 +68,9 @@ export const designerApi = {
   validate: (content: GameDefinition) => request<ValidateResult>('POST', '/validate', { content }),
   parse: (text: string, kind: 'expr' | 'script') => request<ParseResult>('POST', '/parse', { text, kind }),
   format: (node: Expr | Stmt[], kind: 'expr' | 'script') => request<{ text: string }>('POST', '/format', { node, kind }),
-  simulate: (content: GameDefinition, players: number, games: number) =>
-    request<SimulationReport>('POST', '/simulate', { content, players, games }),
+  /** `options` (section 16.2): the option values to test with; omitted when the game declares none. */
+  simulate: (content: GameDefinition, players: number, games: number, options?: Record<string, OptionValue>) =>
+    request<SimulationReport>('POST', '/simulate', options && Object.keys(options).length > 0 ? { content, players, games, options } : { content, players, games }),
   listAssets: (id: string) => request<AssetInfo[]>('GET', `/definitions/${encodeURIComponent(id)}/assets`),
   uploadAsset: async (id: string, file: File, name: string): Promise<AssetInfo> => {
     const form = new FormData()
@@ -89,5 +91,25 @@ export const designerApi = {
     request<DefinitionMember>('POST', `/definitions/${encodeURIComponent(id)}/members`, body),
   removeMember: (id: string, userId: string) =>
     request<void>('DELETE', `/definitions/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`),
-  play: (id: string) => request<PlayResult>('POST', `/definitions/${encodeURIComponent(id)}/play`),
+  /** `setup` (section 16.4) is sent only when the host was asked to set up the table. */
+  play: (id: string, setup?: TableSetupRequest) =>
+    request<PlayResult>('POST', `/definitions/${encodeURIComponent(id)}/play`, setup),
+  /**
+   * Make an expansion of `base` (section 16.3) using only the endpoints that exist:
+   * create a blank game, then save it with `extends` set and empty sections.
+   */
+  makeExpansion: async (base: { id: string; name: string; minPlayers: number; maxPlayers: number }): Promise<{ id: string }> => {
+    const name = `${base.name} expansion`
+    const { id } = await request<{ id: string }>('POST', '/definitions', { name })
+    const created = await request<DefinitionDetail>('GET', `/definitions/${encodeURIComponent(id)}`)
+    const content: GameDefinition = {
+      ...created.content,
+      meta: { ...created.content.meta, name, minPlayers: base.minPlayers, maxPlayers: base.maxPlayers },
+      extends: base.id,
+      components: [], zones: [], vars: [], phases: [], actions: [],
+    }
+    delete content.setup
+    await request<SaveResult>('PUT', `/definitions/${encodeURIComponent(id)}`, { content, revision: created.revision })
+    return { id }
+  },
 }

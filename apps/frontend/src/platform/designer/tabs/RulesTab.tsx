@@ -1,38 +1,17 @@
-import type { ActionDef, Expr, FunctionDef, GameDefinition, PhaseDef, ProcedureDef, RuleDef, RuleEvent } from '../../../engine/types'
+import type { ActionDef, Expr, FunctionDef, GameDefinition, PhaseDef, ProcedureDef, RuleDef } from '../../../engine/types'
 import { CheckField, SegField, SelectField, TextField, uniqueId } from '../fields'
 import { useDesigner, fieldId } from '../context'
 import { ChipInput, Field, ListItem, Section, moveItem } from '../ui'
 import { ExprSlot, ScriptSlot } from '../slots/RuleSlot'
+import { EVENTS, RuleFields } from '../slots/RuleFields'
+import { WhenControl } from '../slots/WhenControl'
+import { BaseElements, replacesTag } from './BaseElements'
+import { MAX_PARAMS, ParamEditor, paramsOf, withParams } from './ParamEditor'
 
 interface Props { def: GameDefinition; update: (fn: (d: GameDefinition) => GameDefinition) => void }
 
 function replaceAt<T>(list: T[], i: number, next: T): T[] {
   return list.map((x, j) => (j === i ? next : x))
-}
-
-const EVENTS: { value: Exclude<RuleEvent, 'always'>; label: string }[] = [
-  { value: 'moved', label: 'a piece moves' },
-  { value: 'changed', label: 'a value changes' },
-  { value: 'acted', label: 'a player does an action' },
-  { value: 'turn', label: 'the turn passes' },
-]
-
-const EVENT_HELP: Record<Exclude<RuleEvent, 'always'>, string> = {
-  moved: 'Runs after any piece changes place. piece is the piece, from is where it was, to is where it is now.',
-  changed: 'Runs after the chosen value changes. old and new are the value before and after.',
-  acted: 'Runs after a player\u2019s action has happened. me is the player, action is the name of the action.',
-  turn: 'Runs after it becomes someone else\u2019s turn. previous is the player whose turn just ended.',
-}
-
-/** Names a rule can use, depending on what it reacts to. */
-function eventNames(rule: RuleDef, def: GameDefinition): string[] {
-  switch (rule.on) {
-    case 'moved': return ['piece', 'from', 'to']
-    case 'changed': return [...(def.vars.find(v => v.id === rule.var)?.scope === 'player' ? ['player'] : []), 'old', 'new']
-    case 'acted': return ['me', 'action']
-    case 'turn': return ['previous']
-    default: return []
-  }
 }
 
 /** Swap within one group of rules (the group is a list of positions in the full list). */
@@ -53,7 +32,7 @@ function activeChoice(a: Expr | undefined): ActiveChoice {
 }
 
 export function RulesTab({ def, update }: Props) {
-  const { readOnly } = useDesigner()
+  const { readOnly, base } = useDesigner()
   const functions = def.functions ?? []
   const setFunctions = (fn: (l: FunctionDef[]) => FunctionDef[]): void => update(d => ({ ...d, functions: fn(d.functions ?? []) }))
   const rules = def.rules ?? []
@@ -62,6 +41,10 @@ export function RulesTab({ def, update }: Props) {
   const setProcedures = (fn: (l: ProcedureDef[]) => ProcedureDef[]): void => update(d => ({ ...d, procedures: fn(d.procedures ?? []) }))
   const triggered = rules.map((_, i) => i).filter(i => rules[i].on !== 'always')
   const standing = rules.map((_, i) => i).filter(i => rules[i].on === 'always')
+  const actionChoices = [
+    ...(def.extends && base ? base.actions.filter(a => !(def.remove ?? []).includes(`actions/${a.id}`) && !def.actions.some(o => o.id === a.id)) : []),
+    ...def.actions,
+  ]
   const setPhases = (fn: (l: PhaseDef[]) => PhaseDef[]): void => update(d => ({ ...d, phases: fn(d.phases) }))
   const setActions = (fn: (l: ActionDef[]) => ActionDef[]): void => update(d => ({ ...d, actions: fn(d.actions) }))
 
@@ -100,7 +83,8 @@ export function RulesTab({ def, update }: Props) {
             const choice = activeChoice(ph.active)
             const simultaneous = ph.mode === 'simultaneous'
             return (
-              <ListItem key={i} path={p} noun="stage" index={i} count={def.phases.length} title={ph.id} summary={ph.label}
+              <ListItem key={i} path={p} noun="stage" index={i} count={def.phases.length} title={ph.id} summary={`${ph.label ?? ''}${ph.timeLimit !== undefined ? ' \u00b7 timed' : ''}`}
+                when={ph.when} tags={replacesTag(def, base, 'phases', ph.id)}
                 onMove={d => setPhases(l => moveItem(l, i, d))} onRemove={() => setPhases(l => l.filter((_, j) => j !== i))}>
                 <div className="dz-grid-2">
                   <TextField path={`${p}.id`} slug label="Name" value={ph.id} onChange={v => upd({ ...ph, id: v })} />
@@ -140,8 +124,8 @@ export function RulesTab({ def, update }: Props) {
                 />
                 <fieldset className="dz-field dz-fieldset" id={fieldId(`${p}.actions`)} tabIndex={-1}>
                   <legend className="dz-label">Actions allowed in this stage</legend>
-                  {def.actions.length === 0 && <p className="dz-hint">Add some actions first.</p>}
-                  {def.actions.map(a => (
+                  {actionChoices.length === 0 && <p className="dz-hint">Add some actions first.</p>}
+                  {actionChoices.map(a => (
                     <CheckField key={a.id} path={`${p}.actions`} label={a.label || a.id} readOnly={readOnly}
                       checked={ph.actions?.includes(a.id) ?? false}
                       onChange={on => upd({ ...ph, actions: on ? [...(ph.actions ?? []), a.id] : (ph.actions ?? []).filter(x => x !== a.id) })} />
@@ -152,6 +136,23 @@ export function RulesTab({ def, update }: Props) {
                 <ScriptSlot path={`${p}.onResume`} label="When the stage resumes" optional value={ph.onResume}
                   hint="Runs when a stage started on top of this one (for example a response window) has finished and play comes back here."
                   onChange={v => upd({ ...ph, onResume: v })} />
+                <fieldset className="dz-field dz-fieldset dz-clock" id={fieldId(`${p}.clock`)} tabIndex={-1}>
+                  <legend className="dz-label">Clock</legend>
+                  <CheckField path={`${p}.timeLimit`} label="This stage has a time limit" readOnly={readOnly}
+                    checked={ph.timeLimit !== undefined}
+                    onChange={on => { const n = { ...ph }; if (on) n.timeLimit = '60'; else { delete n.timeLimit; delete n.onTimeout } upd(n) }} />
+                  <p className="dz-hint">The clock starts when the stage starts, and starts again whenever the players who can act change. When a stage where everyone chooses in secret runs out, the choices already made are carried out.</p>
+                  {ph.timeLimit !== undefined && (
+                    <>
+                      <ExprSlot path={`${p}.timeLimit`} label="Seconds allowed" value={ph.timeLimit}
+                        hint="A number of seconds from 1 to 86,400, or a rule that works one out. For example: 60, or 30 + 10 * count(me.hand)."
+                        onChange={v => upd({ ...ph, timeLimit: v ?? '' })} />
+                      <ScriptSlot path={`${p}.onTimeout`} label="When time runs out" optional value={ph.onTimeout}
+                        hint="Runs when the clock reaches zero, for example passing the turn. Leave empty to do nothing."
+                        onChange={v => upd({ ...ph, onTimeout: v })} />
+                    </>
+                  )}
+                </fieldset>
                 {simultaneous && (
                   <>
                     <ScriptSlot path={`${p}.afterAll`} label="After everyone has chosen" optional value={ph.afterAll}
@@ -162,6 +163,7 @@ export function RulesTab({ def, update }: Props) {
                       onChange={v => upd({ ...ph, resolveOrder: v })} />
                   </>
                 )}
+                <WhenControl path={`${p}.when`} noun="stage" when={ph.when} onChange={v => { const n = { ...ph }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
               </ListItem>
             )
           })}
@@ -169,6 +171,7 @@ export function RulesTab({ def, update }: Props) {
         {!readOnly && (
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPhases(l => [...l, { id: uniqueId('stage', l.map(x => x.id)), label: '', actions: [] }])}>Add a stage</button>
         )}
+        <BaseElements section="phases" noun="stage" def={def} update={update} />
       </Section>
 
       <Section title="Actions" hint="Things a player can do. Each one can ask the player to choose something." paths={['actions']}>
@@ -176,11 +179,12 @@ export function RulesTab({ def, update }: Props) {
           {def.actions.map((a, i) => {
             const p = `actions[${i}]`
             const upd = (n: ActionDef): void => setActions(l => replaceAt(l, i, n))
-            const params = a.params ?? []
+            const params = paramsOf(a)
             const names = params.map(x => x.name).filter(Boolean)
             const reqs = a.require ?? []
             return (
               <ListItem key={i} path={p} noun="action" index={i} count={def.actions.length} title={a.id} summary={a.label}
+                when={a.when} tags={replacesTag(def, base, 'actions', a.id)}
                 onMove={d => setActions(l => moveItem(l, i, d))} onRemove={() => setActions(l => l.filter((_, j) => j !== i))}>
                 <div className="dz-grid-2">
                   <TextField path={`${p}.id`} slug label="Name" value={a.id} onChange={v => renameAction(i, v)} />
@@ -188,25 +192,22 @@ export function RulesTab({ def, update }: Props) {
                 </div>
 
                 <h3 className="dz-subhead">What the player chooses</h3>
+                <p className="dz-hint">Each choice is something the player gives when doing this action: a card, several cards, a number or a word. An action can ask for up to {MAX_PARAMS} choices.</p>
                 <ul className="dz-sublist">
                   {params.map((pr, k) => (
                     <li key={k} className="dz-subitem">
-                      <div className="dz-grid-2">
-                        <TextField path={`${p}.params[${k}].name`} slug label="Name" value={pr.name} onChange={v => upd({ ...a, params: replaceAt(params, k, { ...pr, name: v }) })} />
-                        <TextField path={`${p}.params[${k}].label`} label="Label" value={pr.label ?? ''} onChange={v => upd({ ...a, params: replaceAt(params, k, { ...pr, label: v }) })} />
-                      </div>
-                      <ExprSlot path={`${p}.params[${k}].from`} label="Choices to pick from" value={pr.from}
-                        params={names.slice(0, k)} onChange={v => upd({ ...a, params: replaceAt(params, k, { ...pr, from: v ?? '' }) })} />
-                      {!readOnly && <button type="button" className="btn btn-secondary btn-sm" onClick={() => upd({ ...a, params: params.filter((_, j) => j !== k) })}>Remove this choice</button>}
+                      <ParamEditor path={`${p}.params[${k}]`} param={pr} before={names.slice(0, k)}
+                        onChange={n => upd(withParams(a, replaceAt(params, k, n)))} />
+                      {!readOnly && <button type="button" className="btn btn-secondary btn-sm" onClick={() => upd(withParams(a, params.filter((_, j) => j !== k)))}>Remove this choice<span className="sr-only"> {pr.name}</span></button>}
                     </li>
                   ))}
                 </ul>
                 {!readOnly && (
-                  <button type="button" className="btn btn-secondary btn-sm" disabled={params.length >= 2}
-                    title={params.length >= 2 ? 'An action can ask for at most two choices.' : undefined}
-                    onClick={() => upd({ ...a, params: [...params, { name: uniqueId('choice', names), label: '', from: '' }] })}>Add a choice</button>
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={params.length >= MAX_PARAMS}
+                    title={params.length >= MAX_PARAMS ? `An action can ask for at most ${MAX_PARAMS} choices.` : undefined}
+                    onClick={() => upd(withParams(a, [...params, { name: uniqueId('choice', names), label: '', from: '' }]))}>Add a choice</button>
                 )}
-                {params.length >= 2 && <p className="dz-hint">An action can ask for at most two choices.</p>}
+                {params.length >= MAX_PARAMS && <p className="dz-hint">An action can ask for at most {MAX_PARAMS} choices.</p>}
 
                 <h3 className="dz-subhead">Rules for allowing it</h3>
                 <ul className="dz-sublist">
@@ -224,6 +225,7 @@ export function RulesTab({ def, update }: Props) {
                 )}
 
                 <ScriptSlot path={`${p}.effect`} label="What happens" value={a.effect} params={names} onChange={v => upd({ ...a, effect: v ?? [] })} />
+                <WhenControl path={`${p}.when`} noun="action" when={a.when} onChange={v => { const n = { ...a }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
               </ListItem>
             )
           })}
@@ -231,6 +233,7 @@ export function RulesTab({ def, update }: Props) {
         {!readOnly && (
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => setActions(l => [...l, { id: uniqueId('action', l.map(x => x.id)), label: 'New action', params: [], require: [], effect: [] }])}>Add an action</button>
         )}
+        <BaseElements section="actions" noun="action" def={def} update={update} />
       </Section>
 
       <Section title="When something happens" hint="Rules that react to an event: when a piece moves, a value changes, a player does an action or the turn passes. The rule can also check a condition first." paths={['rules']}>
@@ -239,31 +242,13 @@ export function RulesTab({ def, update }: Props) {
             const r = rules[ri]
             const p = `rules[${ri}]`
             const upd = (n: RuleDef): void => setRules(l => replaceAt(l, ri, n))
-            const names = eventNames(r, def)
             const ev = EVENTS.find(e => e.value === r.on)
-            const watched = r.on === 'changed' ? ` ${r.var || '(choose a value)'}` : r.on === 'acted' && r.action ? ` ${r.action}` : ''
+            const watched = r.on === 'changed' ? ` ${r.var || '(choose a value)'}` : r.on === 'acted' && r.action ? ` ${r.action}` : r.on === 'timer' ? ` ${r.timer || '(name the clock)'}` : ''
             return (
               <ListItem key={ri} path={p} noun="rule" index={pos} count={triggered.length} title={r.id} summary={`when ${ev?.label ?? r.on}${watched}`}
+                when={r.when} tags={replacesTag(def, base, 'rules', r.id)}
                 onMove={d => setRules(l => moveWithin(l, triggered, pos, d))} onRemove={() => setRules(l => l.filter((_, j) => j !== ri))}>
-                <TextField path={`${p}.id`} slug label="Name" value={r.id} onChange={v => upd({ ...r, id: v })} />
-                <SelectField path={`${p}.on`} label="When" value={r.on as Exclude<RuleEvent, 'always'>}
-                  hint={EVENT_HELP[r.on as Exclude<RuleEvent, 'always'>]}
-                  options={EVENTS}
-                  onChange={v => { const n: RuleDef = { ...r, on: v }; delete n.var; delete n.action; upd(n) }} />
-                {r.on === 'changed' && (
-                  <SelectField path={`${p}.var`} label="Which value" value={r.var ?? ''}
-                    options={[{ value: '', label: 'Choose a value' }, ...def.vars.filter(v => v.id).map(v => ({ value: v.id, label: v.label ? `${v.label} (${v.id})` : v.id }))]}
-                    onChange={v => upd({ ...r, var: v || undefined })} />
-                )}
-                {r.on === 'acted' && (
-                  <SelectField path={`${p}.action`} label="Which action" value={r.action ?? ''}
-                    options={[{ value: '', label: 'Any action' }, ...def.actions.filter(a => a.id).map(a => ({ value: a.id, label: a.label ? `${a.label} (${a.id})` : a.id }))]}
-                    onChange={v => upd({ ...r, action: v || undefined })} />
-                )}
-                <ExprSlot path={`${p}.if`} label="Only if (optional)" optional value={r.if} params={names}
-                  hint="Leave empty to run every time this happens."
-                  onChange={v => upd({ ...r, if: v })} />
-                <ScriptSlot path={`${p}.do`} label="Then do" value={r.do} params={names} onChange={v => upd({ ...r, do: v ?? [] })} />
+                <RuleFields path={p} rule={r} onChange={upd} />
               </ListItem>
             )
           })}
@@ -286,11 +271,12 @@ export function RulesTab({ def, update }: Props) {
             const p = `rules[${ri}]`
             const upd = (n: RuleDef): void => setRules(l => replaceAt(l, ri, n))
             return (
-              <ListItem key={ri} path={p} noun="rule" index={pos} count={standing.length} title={r.id} summary="always true"
+              <ListItem key={ri} path={p} noun="rule" index={pos} count={standing.length} title={r.id} summary="always true" when={r.when} tags={replacesTag(def, base, 'rules', r.id)}
                 onMove={d => setRules(l => moveWithin(l, standing, pos, d))} onRemove={() => setRules(l => l.filter((_, j) => j !== ri))}>
                 <TextField path={`${p}.id`} slug label="Name" value={r.id} onChange={v => upd({ ...r, id: v })} />
                 <ExprSlot path={`${p}.if`} label="Whenever this is true" value={r.if} onChange={v => upd({ ...r, if: v ?? '' })} />
                 <ScriptSlot path={`${p}.do`} label="Then do" value={r.do} onChange={v => upd({ ...r, do: v ?? [] })} />
+                <WhenControl path={`${p}.when`} noun="rule" when={r.when} onChange={v => { const n = { ...r }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
               </ListItem>
             )
           })}
@@ -299,6 +285,7 @@ export function RulesTab({ def, update }: Props) {
         {!readOnly && (
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRules(l => [...l, { id: uniqueId('always', l.map(x => x.id)), on: 'always', if: '', do: [] }])}>Add an always-true rule</button>
         )}
+        <BaseElements section="rules" noun="rule" def={def} update={update} />
       </Section>
 
       <Section title="Reusable steps" hint="A named list of steps you can run from any other rule or action, like dealing a hand. Run one by writing its name with its inputs, for example dealHand(5). A reusable step cannot run itself." paths={['procedures']}>
@@ -308,12 +295,14 @@ export function RulesTab({ def, update }: Props) {
             const upd = (n: ProcedureDef): void => setProcedures(l => replaceAt(l, i, n))
             return (
               <ListItem key={i} path={p} noun="reusable step" index={i} count={procedures.length} title={pr.id} summary={`(${pr.params.join(', ')})`}
+                when={pr.when} tags={replacesTag(def, base, 'procedures', pr.id)}
                 onMove={d => setProcedures(l => moveItem(l, i, d))} onRemove={() => setProcedures(l => l.filter((_, j) => j !== i))}>
                 <TextField path={`${p}.id`} slug label="Name" value={pr.id} onChange={v => upd({ ...pr, id: v })} />
                 <Field path={`${p}.params`} label="Inputs">
                   {x => <ChipInput id={x.id} label="Inputs" values={pr.params} readOnly={x.readOnly} describedBy={x.describedBy} placeholder="Type a name and press Enter" onChange={v => upd({ ...pr, params: v })} />}
                 </Field>
                 <ScriptSlot path={`${p}.body`} label="Steps" value={pr.body} params={pr.params} onChange={v => upd({ ...pr, body: v ?? [] })} />
+                <WhenControl path={`${p}.when`} noun="reusable step" when={pr.when} onChange={v => { const n = { ...pr }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
               </ListItem>
             )
           })}
@@ -321,6 +310,7 @@ export function RulesTab({ def, update }: Props) {
         {!readOnly && (
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => setProcedures(l => [...l, { id: uniqueId('steps', l.map(x => x.id)), params: [], body: [] }])}>Add a reusable step</button>
         )}
+        <BaseElements section="procedures" noun="reusable step" def={def} update={update} />
       </Section>
 
       <Section title="Helpers" hint="Reusable calculations. Give a calculation a name, then use it in any rule. A helper works something out; it does not change anything." paths={['functions']}>
@@ -343,6 +333,7 @@ export function RulesTab({ def, update }: Props) {
         {!readOnly && (
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => setFunctions(l => [...l, { id: uniqueId('helper', l.map(x => x.id)), params: ['x'], body: '' }])}>Add a helper</button>
         )}
+        <BaseElements section="functions" noun="helper" def={def} update={update} />
       </Section>
 
       <Section title="Scoring" hint="Optional. Give each player a score when the game ends, used for rankings." paths={['result']}>

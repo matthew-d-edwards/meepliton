@@ -1,6 +1,7 @@
-import { ReactNode, useEffect, useId, useRef, useState } from 'react'
-import type { Diagnostic } from '../../engine/types'
-import { fieldId, useDesigner, useFieldDiagnostics } from './context'
+import { ReactNode, useContext, useEffect, useId, useRef, useState } from 'react'
+import type { Diagnostic, Expr } from '../../engine/types'
+import { DesignerContext, fieldId, useDesigner, useFieldDiagnostics } from './context'
+import { describeWhen, hasWhen, settingText, whenState } from './options'
 
 // ── Dialog ───────────────────────────────────────────────────────────────────
 
@@ -59,6 +60,14 @@ export function Dialog({ title, onClose, children, role = 'dialog', initialFocus
 
 // ── Diagnostics display ──────────────────────────────────────────────────────
 
+/** "(only when Harbour buildings is on)": says which option setting a problem belongs to. */
+export function SettingNote({ d }: { d: Diagnostic }) {
+  const ctx = useContext(DesignerContext)
+  if (!d.setting) return null
+  const o = ctx?.options.find(x => x.id === d.setting?.option)
+  return <> (only when {settingText(o, d.setting.option, d.setting.value)})</>
+}
+
 export function DiagnosticList({ items, id }: { items: Diagnostic[]; id?: string }) {
   const shown = useRef(new Set<string>())
   const keyOf = (d: Diagnostic): string => `${d.severity}|${d.path}|${d.message}`
@@ -74,7 +83,7 @@ export function DiagnosticList({ items, id }: { items: Diagnostic[]; id?: string
           role={fresh.has(keyOf(d)) ? 'alert' : undefined}
         >
           <span aria-hidden="true">{d.severity === 'error' ? '\u2716' : '\u25B2'} </span>
-          {d.severity === 'error' ? 'Error: ' : 'Warning: '}{d.message}
+          {d.severity === 'error' ? 'Error: ' : 'Warning: '}{d.message}<SettingNote d={d} />
           {d.line ? ` (line ${d.line}${d.column ? `, column ${d.column}` : ''})` : ''}
         </li>
       ))}
@@ -124,11 +133,30 @@ interface ListItemProps {
   onMove: (delta: -1 | 1) => void
   onRemove: () => void
   badge?: number
+  /** Section 16.2: shows a "conditional" badge, and greys the item when the preview leaves it out. */
+  when?: Expr
+  /** Extra short labels shown beside the title (for example "Replaces the base game's version"). */
+  tags?: string[]
   children: ReactNode
 }
 
+/** Badge text for an element that carries a `when`, and whether the previewed options leave it out. */
+export function WhenBadge({ when }: { when: Expr | undefined }) {
+  const { options, previewValues } = useDesigner()
+  if (!hasWhen(when)) return null
+  const state = whenState(when, previewValues)
+  const text = describeWhen(when, options)
+  return (
+    <span className="dz-cond-badge" data-state={state}>
+      <span aria-hidden="true">{'\u25D0'} </span>Only when {text}
+      {state === 'excluded' && <span className="dz-cond-out"> {'\u2014'} left out in this preview</span>}
+    </span>
+  )
+}
+
 export function ListItem(p: ListItemProps) {
-  const { readOnly, focusRequest } = useDesigner()
+  const { readOnly, focusRequest, previewValues } = useDesigner()
+  const excluded = hasWhen(p.when) && whenState(p.when, previewValues) === 'excluded'
   const [open, setOpen] = useState(p.defaultOpen ?? false)
   const [confirming, setConfirming] = useState(false)
   const bodyId = useId()
@@ -141,7 +169,7 @@ export function ListItem(p: ListItemProps) {
 
   const name = p.title || `${p.noun} ${p.index + 1}`
   return (
-    <li className="dz-item">
+    <li className={`dz-item${excluded ? ' dz-item-excluded' : ''}`}>
       <div className="dz-item-head">
         <button
           type="button"
@@ -155,6 +183,8 @@ export function ListItem(p: ListItemProps) {
           {p.summary && <span className="dz-item-summary">{p.summary}</span>}
           {p.badge ? <span className="dz-badge" aria-label={`${p.badge} problem${p.badge === 1 ? '' : 's'}`}>{p.badge}</span> : null}
         </button>
+        {(p.tags ?? []).map(t => <span key={t} className="dz-tag">{t}</span>)}
+        {hasWhen(p.when) && <span className="dz-item-when"><WhenBadge when={p.when} /></span>}
         {!readOnly && (
           <div className="dz-item-tools">
             <button type="button" className="dz-icon-btn" aria-label={`Move ${p.noun} ${name} up`} disabled={p.index === 0} onClick={() => p.onMove(-1)}>{'\u2191'}</button>

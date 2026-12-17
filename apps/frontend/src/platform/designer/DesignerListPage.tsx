@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import type { DefinitionSummary } from '../../engine/types'
-import { ApiError, designerApi } from './api'
+import { designerApi } from './api'
 import { gameBadges, ownerLabel } from './badges'
+import { useTableStarter } from './TableSetup'
 import { Dialog } from './ui'
 import './designer.css'
 
@@ -25,6 +26,7 @@ export default function DesignerListPage() {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
+  const starter = useTableStarter()
 
   const load = useCallback(() => {
     setError(null)
@@ -38,15 +40,26 @@ export default function DesignerListPage() {
   const shared = all.filter(i => !i.isExample && (i.myRole === 'editor' || i.myRole === 'tester'))
   const publicGames = all.filter(i => !i.isExample && i.myRole !== 'owner' && i.myRole !== 'editor' && i.myRole !== 'tester')
   const examples = all.filter(i => i.isExample)
+  const byId = new Map(all.map(i => [i.id, i]))
 
   async function play(d: DefinitionSummary): Promise<void> {
     setBusyId(d.id)
     setActionError(null)
     try {
-      const r = await designerApi.play(d.id)
-      navigate(`/room/${r.roomId}`)
+      await starter.begin(d)
     } catch (e) {
-      setActionError(e instanceof ApiError ? `${d.name}: ${e.message}` : 'Could not start a room.')
+      setActionError(e instanceof Error ? `${d.name}: ${e.message}` : 'Could not start a room.')
+    } finally { setBusyId(null) }
+  }
+
+  async function makeExpansion(d: DefinitionSummary): Promise<void> {
+    setBusyId(d.id)
+    setActionError(null)
+    try {
+      const r = await designerApi.makeExpansion(d)
+      navigate(`/designer/${r.id}#options`)
+    } catch (e) {
+      setActionError(e instanceof Error ? `${d.name}: ${e.message}` : 'Could not make an expansion.')
     } finally { setBusyId(null) }
   }
 
@@ -75,13 +88,24 @@ export default function DesignerListPage() {
     }
   }
 
-  function card(d: DefinitionSummary) {
+  /** Section 16.3: expansions are listed under their base game when both are in the same group. */
+  function group(list: DefinitionSummary[]) {
+    const inList = new Set(list.map(i => i.id))
+    const kids = new Map<string, DefinitionSummary[]>()
+    for (const d of list) if (d.extends && inList.has(d.extends)) kids.set(d.extends, [...(kids.get(d.extends) ?? []), d])
+    const roots = list.filter(d => !(d.extends && inList.has(d.extends)))
+    return roots.map(d => card(d, kids.get(d.id) ?? []))
+  }
+
+  function card(d: DefinitionSummary, expansions: DefinitionSummary[] = []) {
+    const baseName = d.extends ? byId.get(d.extends)?.name : undefined
+    const mayCopy = (d.isExample || d.allowCopy || d.myRole === 'owner') && !d.extends
     return (
       <li key={d.id} className="dz-def-card">
         <div className="dz-def-body">
           <h3 className="dz-def-name">{d.name || 'Untitled game'}</h3>
           <p className="dz-def-meta">
-            <span className="dz-badges">{gameBadges(d).map(b => <span key={b} className="dz-tag">{b}</span>)}</span>
+            <span className="dz-badges">{gameBadges(d).map(b => <span key={b} className="dz-tag">{b}</span>)}{d.extends && <span className="dz-tag">Expansion{baseName ? ` of ${baseName}` : ''}</span>}</span>
             {ownerLabel(d) && <> <span className="dz-def-owner">{ownerLabel(d)}</span></>}
           </p>
           <p className="dz-def-desc">{d.description || 'No description yet.'}</p>
@@ -95,10 +119,17 @@ export default function DesignerListPage() {
         <div className="dz-def-actions">
           <Link to={`/designer/${d.id}`} className="btn btn-secondary btn-sm dz-tap">{canEdit(d) ? 'Edit' : 'View'}</Link>
           <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={!d.isValid || busyId === d.id}
-            title={d.isValid ? undefined : 'Fix the problems in this game before playing it.'} onClick={() => void play(d)}>Play</button>
+            title={d.isValid ? undefined : 'Fix the problems in this game before playing it.'} onClick={() => void play(d)}>{d.extends ? 'Play with its base game' : 'Play'}</button>
+          {mayCopy && <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={busyId === d.id} onClick={() => void makeExpansion(d)}>Make an expansion<span className="sr-only"> of {d.name}</span></button>}
           {(d.isExample || d.allowCopy) && !d.isMine && <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={busyId === d.id} onClick={() => void copy(d)}>Make a copy</button>}
           {!d.isExample && d.myRole === 'owner' && <button type="button" className="btn btn-danger btn-sm dz-tap" onClick={() => setToDelete(d)}>Delete</button>}
         </div>
+        {expansions.length > 0 && (
+          <div className="dz-def-expansions">
+            <h4 className="dz-subhead">Expansions ({expansions.length})</h4>
+            <ul className="dz-defs dz-defs-nested" aria-label={`Expansions of ${d.name}`}>{expansions.map(x => card(x))}</ul>
+          </div>
+        )}
       </li>
     )
   }
@@ -134,28 +165,29 @@ export default function DesignerListPage() {
                 <p>You have not made a game yet.</p>
                 <button type="button" className="btn btn-primary btn-sm dz-tap" onClick={() => setNewOpen(true)}>New game</button>
               </div>
-            ) : <ul className="dz-defs">{mine.map(card)}</ul>}
+            ) : <ul className="dz-defs">{group(mine)}</ul>}
           </section>
           {shared.length > 0 && (
             <section aria-labelledby="dz-shared">
               <h2 className="dz-section-title" id="dz-shared">Shared with me</h2>
-              <ul className="dz-defs">{shared.map(card)}</ul>
+              <ul className="dz-defs">{group(shared)}</ul>
             </section>
           )}
           {publicGames.length > 0 && (
             <section aria-labelledby="dz-public">
               <h2 className="dz-section-title" id="dz-public">Public games</h2>
-              <ul className="dz-defs">{publicGames.map(card)}</ul>
+              <ul className="dz-defs">{group(publicGames)}</ul>
             </section>
           )}
           <section aria-labelledby="dz-examples">
             <h2 className="dz-section-title" id="dz-examples">Examples</h2>
             <p className="dz-hint">Play these, look at how they work, or make a copy to change.</p>
-            {examples.length === 0 ? <p className="dz-hint">No examples yet.</p> : <ul className="dz-defs">{examples.map(card)}</ul>}
+            {examples.length === 0 ? <p className="dz-hint">No examples yet.</p> : <ul className="dz-defs">{group(examples)}</ul>}
           </section>
         </>
       )}
 
+      {starter.dialog}
       {newOpen && <NewGameDialog examples={examples} onClose={() => setNewOpen(false)} onCreated={id => navigate(`/designer/${id}`)} />}
 
       {toDelete && (
