@@ -272,8 +272,20 @@ internal sealed partial class DefinitionLoader
                 _bag.Error(mpath, $"'{prop.Name}' is not a valid modifier name: use letters, digits and underscores, starting with a letter.");
                 continue;
             }
-            if (LoadExpr(prop.Value, mpath, allowLambda: true) is not { } lambda) continue;
-            if (lambda.Node is LambdaExpr) modifiers.Add(new ModifierDef(prop.Name, lambda));
+            // A modifier is a lambda, or { "apply": lambda, "owner": true } to apply only to the holder's own subject.
+            var owner = false;
+            var value = prop.Value;
+            if (value.ValueKind == JsonValueKind.Object && value.TryGetProperty("apply", out var apply) && !value.TryGetProperty("op", out _))
+            {
+                WarnUnknown(value, mpath, "apply", "owner");
+                owner = value.TryGetProperty("owner", out var o) && o.ValueKind == JsonValueKind.True;
+                if (value.TryGetProperty("owner", out var ow) && ow.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    _bag.Error(Join(mpath, "owner"), "'owner' must be true or false.");
+                value = apply;
+                mpath = Join(mpath, "apply");
+            }
+            if (LoadExpr(value, mpath, allowLambda: true) is not { } lambda) continue;
+            if (lambda.Node is LambdaExpr) modifiers.Add(new ModifierDef(prop.Name, lambda, owner));
             else _bag.Error(mpath, "A modifier is a lambda written like v => v - 1.");
         }
         return modifiers;

@@ -5,6 +5,15 @@ internal static class Simulator
 {
     public const int MaxActionsPerGame = 5_000;
 
+    /// <summary>Where the virtual clock starts: 2030-01-01 UTC. Simulated games never look at the real time.</summary>
+    private static readonly DateTimeOffset ClockStart = new(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    /// <summary>A bot's action takes between 1 and this many virtual seconds, drawn at random, while any clock is running.</summary>
+    private const int MaxSecondsPerAction = 8;
+
+    /// <summary>The most lines kept of the first game's whole log.</summary>
+    private const int MaxWholeLog = 5_000;
+
     public static SimulationReport Run(CompiledGame game, int playerCount, int games, ulong seed, EngineLimits limits, CancellationToken ct)
     {
         var model = game.Model;
@@ -18,19 +27,35 @@ internal static class Simulator
         int completed = 0, deadEnds = 0, limitHits = 0, draws = 0;
         long totalActions = 0;
         IReadOnlyList<string> sampleLog = [];
+        List<string> firstGame = [];
+        var endReasons = new SortedDictionary<string, int>(StringComparer.Ordinal);
 
         void Note(string message)
         {
             if (!errors.Contains(message) && errors.Count < 20) errors.Add(message);
         }
 
+        bool Tick(ref GameState current, string player, DateTimeOffset at)
+        {
+            var outcome = GameRunner.Apply(game, current, player, new ActionRequest(EvaluationCycle.TickAction, new Dictionary<string, object?>()), limits, at);
+            if (outcome.State is null)
+            {
+                Note(outcome.Rejection ?? "A clock check was rejected.");
+                if (outcome.LimitHit) limitHits++;
+                return false;
+            }
+            current = outcome.State;
+            return true;
+        }
+
         for (var g = 0; g < games; g++)
         {
             ct.ThrowIfCancellationRequested();
             GameState state;
+            var clock = ClockStart;
             try
             {
-                state = GameRunner.Create(game, players, bot.Next(), limits);
+                state = GameRunner.Create(game, players, bot.Next(), limits, clock);
             }
             catch (InvalidOperationException e)
             {
@@ -41,8 +66,30 @@ internal static class Simulator
 
             var actions = 0;
             var aborted = false;
+            var whole = g == 0 ? firstGame : null; // the whole log of the first game, not just the last 50 lines
+            var seen = 0L;
+            void Capture(GameState s)
+            {
+                if (whole is null || whole.Count >= MaxWholeLog) return;
+                var fresh = (int)Math.Min(s.LogTotal - seen, s.Log.Count);
+                whole.AddRange(s.Log.Skip(s.Log.Count - fresh));
+                seen = s.LogTotal;
+            }
             while (!state.IsOver)
             {
+                Capture(state);
+                // Virtual time: while a clock is running each action takes a few seconds, and when something has run out the
+                // first player "sends" the clock check, like a client would. Games without clocks never draw from the bots.
+                if (state.NextDue is not null)
+                {
+                    clock = clock.AddSeconds(1 + (long)bot.Below(MaxSecondsPerAction));
+                    if (state.NextDue <= clock.ToUnixTimeMilliseconds())
+                    {
+                        if (!Tick(ref state, players[0].Id, clock)) { aborted = true; break; }
+                        actions++;
+                        continue;
+                    }
+                }
                 if (actions >= MaxActionsPerGame)
                 {
                     deadEnds++;
@@ -89,6 +136,14 @@ internal static class Simulator
                     if (filled is null) continue;
                     (who, chosen, chosenParams) = (player, action, filled);
                 }
+                if (chosen is null && problems.Count == 0 && state.NextDue is { } due)
+                {
+                    // Nobody can act but a clock is running: time passes until it runs out.
+                    clock = DateTimeOffset.FromUnixTimeMilliseconds(Math.Max(due, clock.ToUnixTimeMilliseconds()));
+                    if (!Tick(ref state, players[0].Id, clock)) { aborted = true; break; }
+                    actions++;
+                    continue;
+                }
                 if (chosen is null)
                 {
                     if (problems.Count == 0) { deadEnds++; Note($"Dead end in phase '{state.Phase}': no active player has a legal action."); }
@@ -96,7 +151,7 @@ internal static class Simulator
                     break;
                 }
 
-                var outcome = GameRunner.Apply(game, state, who!, new ActionRequest(chosen.Type, chosenParams!), limits);
+                var outcome = GameRunner.Apply(game, state, who!, new ActionRequest(chosen.Type, chosenParams!), limits, clock);
                 if (outcome.State is null)
                 {
                     Note(outcome.Rejection ?? "An action was rejected.");
@@ -108,16 +163,19 @@ internal static class Simulator
                 actions++;
             }
 
+            Capture(state);
             if (g == 0) sampleLog = state.Log.ToList();
             if (aborted) continue;
             completed++;
+            var reason = state.EndedBy ?? "unknown";
+            endReasons[reason] = endReasons.GetValueOrDefault(reason) + 1;
             totalActions += actions;
             if (state.Winners!.Count == 0) draws++;
             foreach (var id in state.Winners) wins[state.PlayerById[id].Seat]++;
         }
 
         return new SimulationReport(games, completed, deadEnds, limitHits, errors, completed == 0 ? 0 : (double)totalActions / completed,
-            wins, draws, sampleLog);
+            wins, draws, sampleLog, firstGame, endReasons);
     }
 
     /// <summary>A small SplitMix64 stream for the bots, independent of any game's generator.</summary>

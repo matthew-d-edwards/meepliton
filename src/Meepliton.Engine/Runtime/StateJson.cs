@@ -230,6 +230,8 @@ internal static partial class StateJson
             }
             w.WriteEndObject();
 
+            WriteClock(w, s);
+
             w.WriteStartObject("rng");
             w.WriteString("seed", s.Seed.ToString(CultureInfo.InvariantCulture));
             w.WriteNumber("counter", s.Counter);
@@ -364,6 +366,8 @@ internal static partial class StateJson
                     foreach (var kv in Prop(entry.Value, "params").EnumerateObject()) args[kv.Name] = ReadValue(kv.Value);
                     state.Submissions[entry.Name] = new Submission(Prop(entry.Value, "type").GetString()!, args);
                 }
+
+            ReadClock(state, root);
 
             var result = Prop(root, "result");
             if (result.ValueKind == JsonValueKind.Object)

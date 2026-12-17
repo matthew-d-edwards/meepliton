@@ -40,7 +40,9 @@ internal sealed partial class Interpreter
     {
         foreach (var piece in LiveRules.LivePieces(Model, State, k => k.Modifiers.ContainsKey(name)))
         {
-            var lambda = (LambdaExpr)State.Components[piece].Kind!.Modifiers[name].Lambda.Node;
+            var modifier = State.Components[piece].Kind!.Modifiers[name];
+            if (modifier.OwnerOnly && !Values.Equal(HolderPlayer(piece), subject)) continue;
+            var lambda = (LambdaExpr)modifier.Lambda.Node;
             var scope = new Scope(null);
             scope.Declare("self", piece);
             scope.Declare("subject", subject);
@@ -48,6 +50,15 @@ internal sealed partial class Interpreter
             value = EvaluateIsolated(lambda.Body, scope);
         }
         return value;
+    }
+
+    /// <summary>The player whose place the piece is in, looking through whatever it is stacked on; null for a shared place.</summary>
+    public string? HolderPlayer(string piece)
+    {
+        var key = State.Location[piece];
+        while (GameState.IsOnKey(key)) key = State.Location[key[GameState.OnPrefix.Length..]];
+        var bar = key.IndexOf('|');
+        return bar < 0 ? null : key[(bar + 1)..];
     }
 
     private AbilityDef? FindAbility(string piece, string name)

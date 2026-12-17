@@ -18,13 +18,7 @@ internal static partial class Functions
                 (it, a, _) => it.Modify(AbilityName(a[0], "modified"), a[1], a.Length > 2 ? a[2] : null)),
             new("holderPlayer", pieces, "The player whose place a piece is in (looking through whatever it is stacked on), or nothing for a shared place.",
                 [E("piece")],
-                (it, a, _) =>
-                {
-                    var id = PieceId(a[0], "holderPlayer");
-                    var key = it.State.Location[id];
-                    while (GameState.IsOnKey(key)) key = it.State.Location[key[GameState.OnPrefix.Length..]];
-                    return SplitKey(key).Player;
-                }),
+                (it, a, _) => it.HolderPlayer(PieceId(a[0], "holderPlayer"))),
         ];
     }
 

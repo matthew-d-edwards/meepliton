@@ -76,6 +76,39 @@ internal sealed class GameState
     /// <summary>The last number given out in <see cref="Entered"/>.</summary>
     public long EnterSeq { get; set; }
 
+    /// <summary>
+    /// The latest time the game has been told (milliseconds since 1970). The engine never reads a clock: time is an input
+    /// to <c>Apply</c> (format reference, 15.3). Null until a host has given one.
+    /// </summary>
+    public long? Now { get; set; }
+
+    /// <summary>Named timers that are running, by name. Empty in most games.</summary>
+    public Dictionary<string, TimerState> Timers { get; init; } = [];
+
+    /// <summary>When the current phase's time limit runs out (milliseconds since 1970); null when it has none running.</summary>
+    public long? PhaseDue { get; set; }
+
+    /// <summary>The players the running phase limit was started for; the limit starts again when they change.</summary>
+    public List<string> PhaseActive { get; set; } = [];
+
+    /// <summary>Takes in the time a host gave; time never runs backwards, so an earlier time than one already seen is ignored.</summary>
+    public void SeeTime(DateTimeOffset? now)
+    {
+        if (now is { } n && (Now is null || n.ToUnixTimeMilliseconds() > Now)) Now = n.ToUnixTimeMilliseconds();
+    }
+
+    /// <summary>The earliest time anything is due (the phase limit or a timer), or null when no clock is running.</summary>
+    public long? NextDue
+    {
+        get
+        {
+            long? next = PhaseDue;
+            foreach (var t in Timers.Values)
+                if (next is null || t.Due < next) next = t.Due;
+            return next;
+        }
+    }
+
     /// <summary>Spaces and links added to or removed from boards during play, by board id. Empty in most games.</summary>
     public Dictionary<string, BoardEdits> BoardEdits { get; } = [];
 
@@ -338,8 +371,15 @@ internal sealed class GameState
         if (info.IsDefault) Pieces.Remove(component);
     }
 
+    /// <summary>How many lines have ever been added to the log (the log keeps only the last 50). Not stored; for the simulator.</summary>
+    public long LogTotal { get; set; }
+
+    /// <summary>What was running when the game ended, for example <c>rule 'win'</c>. Not stored; for the simulator.</summary>
+    public string? EndedBy { get; set; }
+
     public void AddLog(string line)
     {
+        LogTotal++;
         Log.Add(line);
         if (Log.Count > MaxLogLines) Log.RemoveRange(0, Log.Count - MaxLogLines);
     }
@@ -369,10 +409,16 @@ internal sealed class GameState
             Location = new Dictionary<string, string>(Location),
             Globals = new Dictionary<string, object?>(Globals),
             PlayerVars = PlayerVars.ToDictionary(kv => kv.Key, kv => new Dictionary<string, object?>(kv.Value)),
+            Now = Now,
+            Timers = new Dictionary<string, TimerState>(Timers),
+            PhaseDue = PhaseDue,
+            PhaseActive = [.. PhaseActive],
             Seed = Seed,
             Counter = Counter,
             Log = new List<string>(Log),
             Turn = Turn,
+            LogTotal = LogTotal,
+            EndedBy = EndedBy,
             Winners = Winners is null ? null : new List<string>(Winners),
             PendingChange = PendingChange,
         };

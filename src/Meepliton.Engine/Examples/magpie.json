@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "meta": {
     "name": "Magpie",
-    "description": "There are no turns: every card shows six trinkets, and any two cards share exactly one. Be the first to name the trinket your top card shares with the centre card to take it (it becomes your new top card); a wrong call costs a point. When the deck runs out, the most points (cards taken minus wrong calls) wins.",
+    "description": "There are no turns: every card shows six trinkets, and any two cards share exactly one. Be the first to name the trinket your top card shares with the centre card to take it (it becomes your new top card); a wrong call costs a point. When the deck runs out, or the ten-minute round clock does, the most points (cards taken minus wrong calls) wins.",
     "minPlayers": 2,
     "maxPlayers": 6,
     "teams": "none"
@@ -542,6 +542,15 @@
       "body": "first(intersect(a.symbols, b.symbols))"
     }
   ],
+  "procedures": [
+    {
+      "id": "scoreRound",
+      "params": [
+        "why"
+      ],
+      "body": "var best = maxOf(map(players, p => p.points));\nvar winners = filter(players, p => p.points == best);\nlog(why + \" \" + (count(winners) == 1 ? first(winners).name + \" wins\" : \"A shared win\") + \" with \" + str(best) + \" points.\");\nendGame(winners);"
+    }
+  ],
   "setup": "allCards = map(deck, c => c);\nshuffle(deck);\nforeach (p in players) {\n  move(top(deck), p.nest);\n}\nmove(top(deck), centre);\nlog(\"Everyone starts with one card. \" + str(count(deck)) + \" cards wait in the deck. Go!\");",
   "phases": [
     {
@@ -549,6 +558,8 @@
       "label": "Spot the match",
       "active": "all",
       "prompt": "Name the trinket your top card shares with the centre card. Anyone may call at any time.",
+      "timeLimit": "600",
+      "onTimeout": "scoreRound(\"Time is up.\");",
       "actions": [
         "call"
       ]
@@ -584,7 +595,7 @@
       "id": "deckOut",
       "on": "always",
       "if": "isEmpty(centre)",
-      "do": "var best = maxOf(map(players, p => p.points));\nvar winners = filter(players, p => p.points == best);\nlog(\"The deck has run out. \" + (count(winners) == 1 ? first(winners).name + \" wins\" : \"A shared win\") + \" with \" + str(best) + \" points.\");\nendGame(winners);"
+      "do": "scoreRound(\"The deck has run out.\");"
     }
   ],
   "result": {

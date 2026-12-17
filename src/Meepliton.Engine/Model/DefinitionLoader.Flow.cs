@@ -15,7 +15,7 @@ internal sealed partial class DefinitionLoader
         var seen = new HashSet<string>();
         foreach (var (el, path) in Items(root, "phases", required: true))
         {
-            WarnUnknown(el, path, "id", "label", "active", "mode", "prompt", "onEnter", "onExit", "onResume", "afterAll", "resolveOrder", "actions");
+            WarnUnknown(el, path, "id", "label", "active", "mode", "prompt", "onEnter", "onExit", "onResume", "afterAll", "resolveOrder", "actions", "timeLimit", "onTimeout");
             var id = Id(el, path, seen, forExpressions: false);
             var mode = Choice(el, "mode", path, ["turns", "simultaneous"], "turns");
             var simultaneous = mode == "simultaneous";
@@ -43,10 +43,17 @@ internal sealed partial class DefinitionLoader
             if (!simultaneous && (afterAll is not null || resolveOrder is not null))
                 _bag.Error(path, "'afterAll' and 'resolveOrder' belong to simultaneous phases (set \"mode\": \"simultaneous\").");
 
+            var timeLimit = LoadExprProp(el, "timeLimit", path, required: false);
+            var onTimeout = Script("onTimeout");
+            if (onTimeout is not null && timeLimit is null)
+                _bag.Error(Join(path, "onTimeout"), "'onTimeout' needs a 'timeLimit': the number of seconds before it runs.");
+            if (timeLimit is not null && onTimeout is null && afterAll is null)
+                _bag.Warning(Join(path, "timeLimit"), "This time limit has no 'onTimeout', so nothing happens when it runs out except that the clock starts again.");
+
             var prompt = el.TryGetProperty("prompt", out var pr) && pr.ValueKind == JsonValueKind.String ? pr.GetString() : null;
             if (id is not null)
                 phases.Add(new PhaseDef(id, OptString(el, "label", path, id), active, simultaneous, prompt,
-                    Script("onEnter"), Script("onExit"), Script("onResume"), afterAll, resolveOrder, actions));
+                    Script("onEnter"), Script("onExit"), Script("onResume"), afterAll, resolveOrder, actions, timeLimit, onTimeout));
         }
         if (phases.Count == 0 && !_bag.HasErrors) _bag.Error("phases", "A game needs at least one phase.");
         return phases;

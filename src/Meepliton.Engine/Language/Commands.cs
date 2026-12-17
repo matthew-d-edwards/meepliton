@@ -120,6 +120,7 @@ internal static partial class Commands
                     it.State.PendingChange = null;
                 }),
             .. BoardCommands(),
+            .. ClockCommands(),
         ];
 
         All = all;

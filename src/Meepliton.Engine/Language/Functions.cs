@@ -283,6 +283,7 @@ internal static partial class Functions
         all.InsertRange(all.FindIndex(f => f.Name == "next"), PieceFunctions());
         all.InsertRange(all.FindIndex(f => f.Name == "min"), TextFunctions());
         all.InsertRange(all.FindIndex(f => f.Name == "random"), MapFunctions());
+        all.InsertRange(all.FindIndex(f => f.Name == "random"), ClockFunctions());
         All = all;
         ByName = all.ToDictionary(f => f.Name);
     }

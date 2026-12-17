@@ -4,14 +4,14 @@ namespace Meepliton.Engine;
 internal sealed record ActionRequest(string Type, IReadOnlyDictionary<string, object?> Params);
 
 /// <summary>The result of running an action on an in-memory state.</summary>
-internal sealed record Outcome(GameState? State, string? Rejection, bool LimitHit);
+internal sealed record Outcome(GameState? State, string? Rejection, bool LimitHit, IReadOnlyList<TraceEntry>? Trace = null);
 
 /// <summary>Game flow: creating a game and applying actions.</summary>
 internal static class GameRunner
 {
     // ---- creation ----
 
-    public static GameState Create(CompiledGame game, IReadOnlyList<EnginePlayer> players, ulong seed, EngineLimits limits)
+    public static GameState Create(CompiledGame game, IReadOnlyList<EnginePlayer> players, ulong seed, EngineLimits limits, DateTimeOffset? now = null)
     {
         var model = game.Model;
         ArgumentNullException.ThrowIfNull(players);
@@ -34,6 +34,7 @@ internal static class GameRunner
             state.Location[c.Id] = c.StartZone;
         }
         state.InitCurrent(ordered[0].Id);
+        state.SeeTime(now);
 
         try
         {
@@ -48,23 +49,30 @@ internal static class GameRunner
 
     // ---- applying ----
 
-    public static Outcome Apply(CompiledGame game, GameState state, string playerId, ActionRequest request, EngineLimits limits)
+    /// <param name="now">The current time, given by the host (format reference, 15.3); null for a game without clocks.</param>
+    /// <param name="trace">True to record what the evaluation cycle did.</param>
+    public static Outcome Apply(
+        CompiledGame game, GameState state, string playerId, ActionRequest request, EngineLimits limits, DateTimeOffset? now = null, bool trace = false)
     {
         var work = state.Clone();
+        work.SeeTime(now);
+        var sink = trace ? new TraceSink() : null;
         try
         {
-            var rejection = new EvaluationCycle(game.Model, work, new Budget(limits)).Process(playerId, request);
-            return rejection is null ? new Outcome(work, null, false) : Reject(rejection);
+            var rejection = new EvaluationCycle(game.Model, work, new Budget(limits), sink).Process(playerId, request);
+            return rejection is null ? new Outcome(work, null, false, sink?.Entries) : Reject(rejection, sink);
         }
         catch (RuleLimitException e)
         {
-            return new Outcome(null, e.Message, true);
+            sink?.Add("finish", "error", e.Message);
+            return new Outcome(null, e.Message, true, sink?.Entries);
         }
         catch (RuleException e)
         {
-            return Reject("Rule error: " + e.Message);
+            sink?.Add("finish", "error", "Rule error: " + e.Message);
+            return Reject("Rule error: " + e.Message, sink);
         }
     }
 
-    private static Outcome Reject(string message) => new(null, message, false);
+    private static Outcome Reject(string message, TraceSink? sink = null) => new(null, message, false, sink?.Entries);
 }

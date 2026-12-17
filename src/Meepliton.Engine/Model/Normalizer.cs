@@ -129,6 +129,12 @@ internal static partial class Normalizer
                     w.WritePropertyName("resolveOrder");
                     AstWriter.WriteExpr(w, p.ResolveOrder.Node);
                 }
+                if (p.TimeLimit is not null)
+                {
+                    w.WritePropertyName("timeLimit");
+                    AstWriter.WriteExpr(w, p.TimeLimit.Node);
+                }
+                if (p.OnTimeout is not null) WriteScript(w, "onTimeout", p.OnTimeout);
                 w.WriteStartArray("actions");
                 foreach (var a in p.Actions) w.WriteStringValue(a);
                 w.WriteEndArray();
