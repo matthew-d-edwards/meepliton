@@ -1,25 +1,31 @@
 import { useState } from 'react'
-import type { Diagnostic, GameDefinition, SimulationReport } from '../../../engine/types'
+import type { Diagnostic, GameDefinition, OptionDef, SimulationReport } from '../../../engine/types'
 import { designerApi } from '../api'
+import { OptionControls } from '../OptionControls'
+import { defaultValues } from '../options'
+import type { OptionValues } from '../options'
 import { ProblemsList } from '../ProblemsPanel'
 
 interface Props {
   def: GameDefinition
+  /** Declared options, including a base game's (section 16.2). */
+  options: OptionDef[]
   dirty: boolean
   readOnly: boolean
   validateNow: () => Promise<Diagnostic[]>
-  onPlay: () => Promise<void>
+  onPlay: () => void
   playing: boolean
   playError: string | null
   onJump: (path: string) => void
   announce: (msg: string) => void
 }
 
-export function TestTab({ def, dirty, readOnly, validateNow, onPlay, playing, playError, onJump, announce }: Props) {
+export function TestTab({ def, options, dirty, readOnly, validateNow, onPlay, playing, playError, onJump, announce }: Props) {
   const [validated, setValidated] = useState<Diagnostic[] | null>(null)
   const [validating, setValidating] = useState(false)
   const [players, setPlayers] = useState(() => Math.max(def.meta.minPlayers, Math.min(def.meta.maxPlayers, 2)))
   const [games, setGames] = useState(20)
+  const [optionValues, setOptionValues] = useState<OptionValues>(() => defaultValues(options))
   const [running, setRunning] = useState(false)
   const [report, setReport] = useState<SimulationReport | null>(null)
   const [simError, setSimError] = useState<string | null>(null)
@@ -41,7 +47,7 @@ export function TestTab({ def, dirty, readOnly, validateNow, onPlay, playing, pl
     setSimError(null)
     setReport(null)
     try {
-      const r = await designerApi.simulate(def, players, games)
+      const r = await designerApi.simulate(def, players, games, options.some(o => o.id) ? { ...defaultValues(options), ...optionValues } : undefined)
       setReport(r)
       announce(`${r.games} games: ${r.completed} completed, ${r.deadEnds + r.limitHits + r.ruleErrors.length} problems`)
     } catch (e) {
@@ -77,6 +83,13 @@ export function TestTab({ def, dirty, readOnly, validateNow, onPlay, playing, pl
             <input id="dz-sim-games" type="number" min={1} max={200} value={games} onChange={e => setGames(Math.min(200, Math.max(1, Math.trunc(Number(e.target.value)) || 1)))} />
           </div>
         </div>
+        {options.some(o => o.id) && (
+          <section aria-label="Options for the test games">
+            <h3 className="dz-subhead">Options for the test games</h3>
+            <p className="dz-hint">The test games use these settings. Run the test again with other settings to try each variant.</p>
+            <OptionControls options={options} values={{ ...defaultValues(options), ...optionValues }} onChange={(id, v) => setOptionValues(x => ({ ...x, [id]: v }))} />
+          </section>
+        )}
         <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => void simulate()} disabled={running} aria-busy={running}>
           {running ? 'Running\u2026' : 'Run test games'}
         </button>
@@ -85,9 +98,9 @@ export function TestTab({ def, dirty, readOnly, validateNow, onPlay, playing, pl
       </section>
 
       <section className="dz-section" aria-labelledby="dz-test-play">
-        <h2 className="dz-section-title" id="dz-test-play">Play it</h2>
-        <p className="dz-hint">Start a real room with this game. You can invite friends or test with other accounts.</p>
-        <button type="button" className="btn btn-primary dz-tap" onClick={() => void onPlay()} disabled={playing} aria-busy={playing}>
+        <h2 className="dz-section-title" id="dz-test-play">Play this game</h2>
+        <p className="dz-hint">Start a real room with this game. You can invite friends or test with other accounts.{options.some(o => o.id) ? ' You will be asked to set up the table first.' : ''}</p>
+        <button type="button" className="btn btn-primary dz-tap" onClick={onPlay} disabled={playing} aria-busy={playing}>
           {playing ? 'Starting\u2026' : dirty && !readOnly ? 'Save and play now' : 'Play now'}
         </button>
         {playError && <p className="dz-diag dz-diag-error" role="alert"><span aria-hidden="true">{'\u2716'} </span>Error: {playError}</p>}

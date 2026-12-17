@@ -1,0 +1,109 @@
+import { useId, useMemo } from 'react'
+import type { GameDefinition, PieceRuleDef, RuleDef, RuleEvent } from '../../../engine/types'
+import { SelectField, TextField } from '../fields'
+import { fieldId, useDesigner, useFieldDiagnostics } from '../context'
+import { DiagnosticList } from '../ui'
+import { ExprSlot, ScriptSlot } from './RuleSlot'
+import { WhenControl } from './WhenControl'
+
+export const EVENTS: { value: Exclude<RuleEvent, 'always'>; label: string }[] = [
+  { value: 'moved', label: 'a piece moves' },
+  { value: 'changed', label: 'a value changes' },
+  { value: 'acted', label: 'a player does an action' },
+  { value: 'turn', label: 'the turn passes' },
+  { value: 'timer', label: 'a clock runs out' },
+]
+
+export const EVENT_HELP: Record<RuleEvent, string> = {
+  moved: 'Runs after any piece changes place. piece is the piece, from is where it was, to is where it is now.',
+  changed: 'Runs after the chosen value changes. old and new are the value before and after.',
+  acted: 'Runs after a player\u2019s action has happened. me is the player, action is the name of the action.',
+  turn: 'Runs after it becomes someone else\u2019s turn. previous is the player whose turn just ended.',
+  timer: 'Runs when a clock you started with startTimer runs out. Give the clock the same name you started it with.',
+  always: 'Runs whenever the condition is true, once everything else has finished.',
+}
+
+/** Names a rule can use, depending on what it reacts to. */
+export function eventNames(rule: { on: RuleEvent; var?: string }, def: GameDefinition): string[] {
+  switch (rule.on) {
+    case 'moved': return ['piece', 'from', 'to']
+    case 'changed': return [...(def.vars.find(v => v.id === rule.var)?.scope === 'player' ? ['player'] : []), 'old', 'new']
+    case 'acted': return ['me', 'action']
+    case 'turn': return ['previous']
+    default: return []
+  }
+}
+
+/** Clock names found in `startTimer("name", …)` calls, as text or as blocks. */
+export function timerNames(def: GameDefinition): string[] {
+  const json = JSON.stringify(def)
+  const out = new Set<string>()
+  for (const m of json.matchAll(/startTimer\(\s*\\"([A-Za-z0-9_]+)\\"/g)) out.add(m[1])
+  for (const m of json.matchAll(/"fn":"startTimer","args":\[\{"op":"lit","value":"([A-Za-z0-9_]+)"/g)) out.add(m[1])
+  return [...out]
+}
+
+interface Props<R extends RuleDef | PieceRuleDef> {
+  path: string
+  rule: R
+  onChange: (r: R) => void
+  /** Extra names the rule can use, for example `self` for a rule that lives on a piece. */
+  extraNames?: string[]
+  /** Piece rules may also be "whenever this is true" rules. */
+  allowAlways?: boolean
+  /** Show the "Only included when" control. */
+  withWhen?: boolean
+  noun?: string
+}
+
+/** One rule: its name, what it reacts to, its condition and its steps. Shared by game rules and piece rules. */
+export function RuleFields<R extends RuleDef | PieceRuleDef>({ path, rule: r, onChange, extraNames = [], allowAlways, withWhen = true, noun = 'rule' }: Props<R>) {
+  const { definition } = useDesigner()
+  const timers = useMemo(() => timerNames(definition), [definition])
+  const listId = useId()
+  const names = [...extraNames, ...eventNames(r, definition)]
+  const upd = (n: R): void => onChange(n)
+  const timerDiags = useFieldDiagnostics(`${path}.timer`)
+  const events: { value: RuleEvent; label: string }[] = allowAlways
+    ? [...EVENTS, { value: 'always', label: 'something is true (checked last)' }]
+    : EVENTS
+  return (
+    <>
+      <TextField path={`${path}.id`} slug label="Name" value={r.id} onChange={v => upd({ ...r, id: v })} />
+      <SelectField path={`${path}.on`} label="When" value={r.on} hint={EVENT_HELP[r.on]} options={events}
+        onChange={v => { const n: R = { ...r, on: v }; delete n.var; delete n.action; delete n.timer; upd(n) }} />
+      {r.on === 'changed' && (
+        <SelectField path={`${path}.var`} label="Which value" value={r.var ?? ''}
+          options={[{ value: '', label: 'Choose a value' }, ...definition.vars.filter(v => v.id).map(v => ({ value: v.id, label: v.label ? `${v.label} (${v.id})` : v.id }))]}
+          onChange={v => upd({ ...r, var: v || undefined })} />
+      )}
+      {r.on === 'acted' && (
+        <SelectField path={`${path}.action`} label="Which action" value={r.action ?? ''}
+          options={[{ value: '', label: 'Any action' }, ...definition.actions.filter(a => a.id).map(a => ({ value: a.id, label: a.label ? `${a.label} (${a.id})` : a.id }))]}
+          onChange={v => upd({ ...r, action: v || undefined })} />
+      )}
+      {r.on === 'timer' && (
+        <div className={`dz-field${timerDiags.some(d => d.severity === 'error') ? ' dz-field-invalid' : ''}`}>
+          <label className="dz-label" htmlFor={fieldId(`${path}.timer`)}>Name of the clock</label>
+          <input id={fieldId(`${path}.timer`)} type="text" list={listId} value={r.timer ?? ''} autoComplete="off" spellCheck={false}
+            aria-describedby={`${fieldId(`${path}.timer`)}-hint`} onChange={e => upd({ ...r, timer: e.target.value || undefined })} />
+          <datalist id={listId}>{timers.map(t => <option key={t} value={t} />)}</datalist>
+          <p id={`${fieldId(`${path}.timer`)}-hint`} className="dz-hint">
+            The name you gave startTimer, for example {'"'}harvest{'"'}.{timers.length > 0 ? ` Clocks started in this game: ${timers.join(', ')}.` : ' No clock is started anywhere in this game yet.'}
+          </p>
+          <DiagnosticList items={timerDiags} />
+        </div>
+      )}
+      {r.on === 'always' ? (
+        <ExprSlot path={`${path}.if`} label="Whenever this is true" value={r.if} params={names} onChange={v => upd({ ...r, if: v ?? '' })} />
+      ) : (
+        <ExprSlot path={`${path}.if`} label="Only if (optional)" optional value={r.if} params={names}
+          hint="Leave empty to run every time this happens." onChange={v => upd({ ...r, if: v })} />
+      )}
+      <ScriptSlot path={`${path}.do`} label="Then do" value={r.do} params={names} onChange={v => upd({ ...r, do: v ?? [] })} />
+      {withWhen && (
+        <WhenControl path={`${path}.when`} noun={noun} when={r.when} onChange={v => { const n: R = { ...r }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
+      )}
+    </>
+  )
+}

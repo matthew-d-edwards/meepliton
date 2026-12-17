@@ -1,7 +1,8 @@
 import type { Diagnostic } from '../../engine/types'
 import { tabForPath } from './context'
+import { SettingNote } from './ui'
 
-const TAB_NAMES = { basics: 'Basics', pieces: 'Pieces & places', rules: 'Rules', look: 'Look', test: 'Test', sharing: 'Sharing', json: 'JSON' } as const
+const TAB_NAMES = { basics: 'Basics', options: 'Options & variants', pieces: 'Pieces & places', rules: 'Rules', look: 'Look', test: 'Test', sharing: 'Sharing', json: 'JSON' } as const
 
 export function sortDiagnostics(items: Diagnostic[]): Diagnostic[] {
   return items.slice().sort((a, b) => {
@@ -21,6 +22,7 @@ export function ProblemsList({ items, onJump }: { items: Diagnostic[]; onJump: (
               {d.severity === 'error' ? 'Error' : 'Warning'} in {d.path ? `${TAB_NAMES[tabForPath(d.path)]}, ${d.path}` : 'the game'}:
             </span>{' '}
             {d.message}
+            <SettingNote d={d} />
           </button>
         </li>
       ))}

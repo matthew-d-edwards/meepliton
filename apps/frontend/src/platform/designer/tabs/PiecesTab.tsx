@@ -3,6 +3,10 @@ import type { BoardDef, ComponentSet, GameDefinition, Json, VarDef, ZoneDef } fr
 import { CheckField, NumberField, SegField, SelectField, TextField, uniqueId } from '../fields'
 import { useDesigner, fieldId } from '../context'
 import { ChipInput, DiagnosticList, Field, ListItem, Section, moveItem } from '../ui'
+import { WhenControl } from '../slots/WhenControl'
+import { BaseElements, replacesTag } from './BaseElements'
+import { BehaviourEditor } from './BehaviourEditor'
+import { ItemsEditor } from './ItemsEditor'
 import { useFieldDiagnostics } from '../context'
 import { assetUrl } from '../api'
 import { ExprSlot } from '../slots/RuleSlot'
@@ -15,8 +19,12 @@ interface Props { def: GameDefinition; update: (fn: (d: GameDefinition) => GameD
 /** Number of components one set generates. */
 export function setCount(s: ComponentSet): number {
   const lengths = Object.values(s.product ?? {}).map(v => v.length)
+  const hasProduct = lengths.length > 0
   const combos = lengths.reduce((a, b) => a * b, 1)
-  return combos * Math.max(0, s.count ?? 1)
+  const items = (s.items ?? []).reduce((n, it) => n + Math.max(0, it.count ?? s.count ?? 1), 0)
+  // With items and no variations the set is just its items; otherwise items come on top of the variations.
+  if (items > 0 && !hasProduct) return items
+  return combos * Math.max(0, s.count ?? 1) + items
 }
 
 /** Pieces for a whole table: per-player sets repeat once for every player (counted at the largest table). */
@@ -47,7 +55,9 @@ function ProductEditor({ path, set, onChange, readOnly }: { path: string; set: C
   const entries = Object.entries(product)
   const total = setCount(set)
   const counts = entries.map(([k, v]) => `${v.length} ${k}`)
-  const line = entries.length === 0
+  const line = entries.length === 0 && (set.items?.length ?? 0) > 0
+    ? `No variations: the pieces come from the ${set.items?.length} items below (${total} pieces)`
+    : entries.length === 0
     ? `${Math.max(0, set.count ?? 1)} component${(set.count ?? 1) === 1 ? '' : 's'}`
     : `${counts.join(' \u00d7 ')}${(set.count ?? 1) !== 1 ? ` \u00d7 ${set.count} copies` : ''} = ${total} components`
   const preview = combos(product, 6)
@@ -87,11 +97,15 @@ function ProductEditor({ path, set, onChange, readOnly }: { path: string; set: C
 }
 
 export function PiecesTab({ def, update }: Props) {
-  const { readOnly } = useDesigner()
+  const { readOnly, base } = useDesigner()
   const total = def.components.reduce((n, s) => n + tableCount(s, def.meta.maxPlayers), 0)
   const boards = def.boards ?? []
   const diags = useFieldDiagnostics('boards')
 
+  const zoneChoices = [
+    ...(def.extends && base ? base.zones.filter(z => !(def.remove ?? []).includes(`zones/${z.id}`) && !def.zones.some(o => o.id === z.id)) : []),
+    ...def.zones,
+  ]
   const setComponents = (fn: (l: ComponentSet[]) => ComponentSet[]): void => update(d => ({ ...d, components: fn(d.components) }))
   const setBoards = (fn: (l: BoardDef[]) => BoardDef[]): void => update(d => ({ ...d, boards: fn(d.boards ?? []) }))
   const setZones = (fn: (l: ZoneDef[]) => ZoneDef[]): void => update(d => ({ ...d, zones: fn(d.zones) }))
@@ -99,14 +113,15 @@ export function PiecesTab({ def, update }: Props) {
 
   return (
     <div className="dz-form">
-      <Section title="Component sets" hint="Cards, tokens, tiles. Describe a set once and the game makes every piece." paths={['components']}>
+      <Section title="Component sets" hint="Cards, tokens, tiles. Describe a set once and the game makes every piece. Name single pieces as items to give each its own properties and abilities." paths={['components']}>
         <ul className="dz-list">
           {def.components.map((s, i) => {
             const p = `components[${i}]`
             const upd = (n: ComponentSet): void => setComponents(l => replaceAt(l, i, n))
-            const startZones = def.zones.filter(z => z.scope === (s.perPlayer ? 'player' : 'shared') && z.id)
+            const startZones = zoneChoices.filter(z => z.scope === (s.perPlayer ? 'player' : 'shared') && z.id)
             return (
               <ListItem key={i} path={p} noun="set" index={i} count={def.components.length} title={s.id} summary={s.perPlayer ? `${setCount(s)} per player` : `${setCount(s)} pieces`}
+                when={s.when} tags={replacesTag(def, base, 'components', s.id)}
                 onMove={d => setComponents(l => moveItem(l, i, d))} onRemove={() => setComponents(l => l.filter((_, j) => j !== i))}>
                 <TextField path={`${p}.id`} slug label="Name" value={s.id} onChange={v => upd({ ...s, id: v })} />
                 <CheckField path={`${p}.perPlayer`} label="One set for each player" readOnly={readOnly}
@@ -125,6 +140,7 @@ export function PiecesTab({ def, update }: Props) {
                 />
                 <NumberField path={`${p}.count`} label="Copies of each" min={1} value={s.count ?? 1} onChange={v => upd({ ...s, count: v })} />
                 <ProductEditor path={`${p}.product`} set={s} readOnly={readOnly} onChange={upd} />
+                <ItemsEditor path={p} set={s} onChange={upd} />
                 <KeyValueRows
                   path={`${p}.props`}
                   label="Fixed properties"
@@ -145,6 +161,16 @@ export function PiecesTab({ def, update }: Props) {
                   readOnly={readOnly}
                   onChange={r => { const n = { ...s }; if (Object.keys(r).length === 0) delete n.state; else n.state = r; upd(n) }}
                 />
+                <BehaviourEditor path={p} scope="type" value={{ abilities: s.abilities, rules: s.rules, modifiers: s.modifiers }}
+                  onChange={b => {
+                    const n: ComponentSet = { ...s }
+                    delete n.abilities; delete n.rules; delete n.modifiers
+                    if (b.abilities) n.abilities = b.abilities
+                    if (b.rules) n.rules = b.rules
+                    if (b.modifiers) n.modifiers = b.modifiers
+                    upd(n)
+                  }} />
+                <WhenControl path={`${p}.when`} noun="piece type" when={s.when} onChange={v => { const n = { ...s }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
               </ListItem>
             )
           })}
@@ -152,6 +178,7 @@ export function PiecesTab({ def, update }: Props) {
         {!readOnly && (
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => setComponents(l => [...l, { id: uniqueId('set', l.map(x => x.id)), zone: def.zones.find(z => z.scope === 'shared' && z.id)?.id ?? '', product: {}, count: 1 }])}>Add a component set</button>
         )}
+        <BaseElements section="components" noun="piece type" def={def} update={update} />
         <p className={total > 2000 ? 'dz-count dz-count-warn' : 'dz-count'}>
           {total > 2000 && <span aria-hidden="true">{'\u25B2'} </span>}
           {total > 2000 ? `Warning: Over the 2,000 component limit (${total} pieces).` : `${total} pieces in total`}
@@ -169,10 +196,13 @@ export function PiecesTab({ def, update }: Props) {
             const own = diags.filter(d => d.path === p)
             const counted = (b.spaces?.length ?? 0)
             return (
-              <ListItem key={i} path={p} noun="board" index={i} count={boards.length} title={b.id}
+              <ListItem key={i} path={p} noun="board" index={i} count={boards.length} title={b.id} when={b.when} tags={replacesTag(def, base, 'boards', b.id)}
                 summary={`${b.generate ? b.generate.kind : 'hand-made'}${counted ? ` + ${counted} space${counted === 1 ? '' : 's'}` : ''}`}
                 onMove={d => setBoards(l => moveItem(l, i, d))} onRemove={() => setBoards(l => l.filter((_, j) => j !== i))}>
+                <CheckField path={`${p}.live`} label="Live: pieces on this board have their rules switched on" readOnly={readOnly}
+                  checked={b.live ?? false} onChange={on => edit(x => { const n = { ...x }; if (on) n.live = true; else delete n.live; return n })} />
                 <BoardEditor board={b} index={i} edit={edit} imageUrl={artId ? assetUrl(artId) : null} />
+                <WhenControl path={`${p}.when`} noun="board" when={b.when} onChange={v => edit(x => { const n = { ...x }; if (v === undefined) delete n.when; else n.when = v; return n })} />
                 <DiagnosticList items={own} />
               </ListItem>
             )
@@ -181,6 +211,7 @@ export function PiecesTab({ def, update }: Props) {
         {!readOnly && (
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => setBoards(l => [...l, { id: uniqueId('board', l.map(x => x.id)), label: 'Board', generate: { kind: 'grid', rows: 8, cols: 8 } }])}>Add a board</button>
         )}
+        <BaseElements section="boards" noun="board" def={def} update={update} />
         <p className="dz-hint">To show a picture behind a board, choose one in the Look and art tab.</p>
         <DiagnosticList items={diags.filter(d => d.path === 'boards')} />
       </Section>
@@ -191,7 +222,8 @@ export function PiecesTab({ def, update }: Props) {
             const p = `zones[${i}]`
             const upd = (n: ZoneDef): void => setZones(l => replaceAt(l, i, n))
             return (
-              <ListItem key={i} path={p} noun="zone" index={i} count={def.zones.length} title={z.id} summary={`${z.scope === 'shared' ? 'shared' : 'each player'} \u00b7 ${z.layout ?? 'pile'}`}
+              <ListItem key={i} path={p} noun="zone" index={i} count={def.zones.length} title={z.id} summary={`${z.scope === 'shared' ? 'shared' : 'each player'} \u00b7 ${z.layout ?? 'pile'}${z.live ? ' \u00b7 live' : ''}`}
+                when={z.when} tags={replacesTag(def, base, 'zones', z.id)}
                 onMove={d => setZones(l => moveItem(l, i, d))} onRemove={() => setZones(l => l.filter((_, j) => j !== i))}>
                 <div className="dz-grid-2">
                   <TextField path={`${p}.id`} slug label="Name" value={z.id} onChange={v => upd({ ...z, id: v })} />
@@ -217,6 +249,10 @@ export function PiecesTab({ def, update }: Props) {
                   options={[{ value: 'pile', label: '\u25A3 Pile' }, { value: 'row', label: '\u25AD\u25AD\u25AD Row' }, { value: 'fan', label: '\u2312 Fan' }]}
                   onChange={v => upd({ ...z, layout: v })}
                 />
+                <CheckField path={`${p}.live`} label="Live: pieces here have their rules switched on" readOnly={readOnly}
+                  checked={z.live ?? false} onChange={on => { const n = { ...z }; if (on) n.live = true; else delete n.live; upd(n) }} />
+                <p className="dz-hint">Piece rules and modifiers only work while the piece is in a live zone or board, for example an area for pieces in play. Hands and decks are usually not live.</p>
+                <WhenControl path={`${p}.when`} noun="zone" when={z.when} onChange={v => { const n = { ...z }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
               </ListItem>
             )
           })}
@@ -225,6 +261,8 @@ export function PiecesTab({ def, update }: Props) {
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => setZones(l => [...l, { id: uniqueId('zone', l.map(x => x.id)), label: '', scope: 'shared', visibility: 'public', layout: 'row' }])}>Add a zone</button>
         )}
       </Section>
+
+      <BaseElements section="zones" noun="zone" def={def} update={update} />
 
       <Section title="Variables" hint="Numbers, words or yes/no values the game remembers, such as score." paths={['vars']}>
         <ul className="dz-list">
@@ -235,6 +273,7 @@ export function PiecesTab({ def, update }: Props) {
             const setType = (t: typeof type): void => upd({ ...v, initial: (t === 'number' ? 0 : t === 'yesno' ? false : '') as Json })
             return (
               <ListItem key={i} path={p} noun="variable" index={i} count={def.vars.length} title={v.id} summary={`${v.scope === 'global' ? 'whole game' : 'each player'}`}
+                when={v.when} tags={replacesTag(def, base, 'vars', v.id)}
                 onMove={d => setVars(l => moveItem(l, i, d))} onRemove={() => setVars(l => l.filter((_, j) => j !== i))}>
                 <div className="dz-grid-2">
                   <TextField path={`${p}.id`} slug label="Name" value={v.id} onChange={x => upd({ ...v, id: x })} />
@@ -274,6 +313,7 @@ export function PiecesTab({ def, update }: Props) {
                   onChange={x => upd({ ...v, visibility: x === 'public' ? undefined : x })}
                 />
                 <CheckField path={`${p}.show`} label="Show to players" readOnly={readOnly} checked={v.show ?? false} onChange={x => upd({ ...v, show: x })} />
+                <WhenControl path={`${p}.when`} noun="variable" when={v.when} onChange={x => { const n = { ...v }; if (x === undefined) delete n.when; else n.when = x; upd(n) }} />
               </ListItem>
             )
           })}
@@ -281,6 +321,7 @@ export function PiecesTab({ def, update }: Props) {
         {!readOnly && (
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => setVars(l => [...l, { id: uniqueId('score', l.map(x => x.id)), label: '', scope: 'player', initial: 0, show: true }])}>Add a variable</button>
         )}
+        <BaseElements section="vars" noun="variable" def={def} update={update} />
       </Section>
     </div>
   )

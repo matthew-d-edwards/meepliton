@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { DefinitionRole, DefinitionVisibility, Diagnostic, GameDefinition } from '../../engine/types'
+import type { DefinitionRole, DefinitionVisibility, Diagnostic, ExpansionInfo, GameDefinition } from '../../engine/types'
 import { ApiError, designerApi } from './api'
 
 export type LoadState = 'loading' | 'ready' | 'forbidden' | 'error'
@@ -14,6 +14,8 @@ export interface DefinitionEditor {
   visibility: DefinitionVisibility
   allowCopy: boolean
   ownerName: string | null
+  /** Expansions of this game the caller may use (section 16.4). */
+  expansions: ExpansionInfo[]
   setSharingLocal: (visibility: DefinitionVisibility, allowCopy: boolean) => void
   readOnly: boolean
   definition: GameDefinition | null
@@ -45,6 +47,7 @@ export function useDefinitionEditor(id: string): DefinitionEditor {
   const [visibility, setVisibility] = useState<DefinitionVisibility>('private')
   const [allowCopy, setAllowCopy] = useState(false)
   const [ownerName, setOwnerName] = useState<string | null>(null)
+  const [expansions, setExpansions] = useState<ExpansionInfo[]>([])
   const [definition, setDef] = useState<GameDefinition | null>(null)
   const [revision, setRevision] = useState(0)
   const [savedJson, setSavedJson] = useState('')
@@ -76,6 +79,7 @@ export function useDefinitionEditor(id: string): DefinitionEditor {
         setVisibility(detail.visibility)
         setAllowCopy(detail.allowCopy)
         setOwnerName(detail.ownerName)
+        setExpansions(detail.expansions ?? [])
         apply(detail.content, detail.revision)
         setLoadState('ready')
       })
@@ -166,7 +170,7 @@ export function useDefinitionEditor(id: string): DefinitionEditor {
   const dismissConflict = useCallback(() => setSaveState('idle'), [])
 
   return {
-    loadState, loadError, isExample, isMine, myRole, visibility, allowCopy, ownerName, setSharingLocal,
+    loadState, loadError, isExample, isMine, myRole, visibility, allowCopy, ownerName, expansions, setSharingLocal,
     readOnly: isExample || !(myRole === 'owner' || myRole === 'editor'), definition, revision, dirty, diagnostics,
     saveState, saveMessage, setDefinition, replaceDefinition, save, validateNow, reloadLatest, keepMine, dismissConflict,
   }
