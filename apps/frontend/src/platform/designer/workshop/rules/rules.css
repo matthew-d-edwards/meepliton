@@ -1,0 +1,63 @@
+/* The rule card (When, If, Do) and the move card (Picks, Allowed if, Does, Feel). One label column on the left, one body on the right;
+   when the pane is narrow the labels sit above their rows. */
+.dz-ru { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; container-type: inline-size; }
+
+.dz-ru.dz-ru > .dz-card, .dz-ru.dz-ru > .dz-ru-req > .dz-card {
+  display: grid; grid-template-columns: 9ch minmax(0, 1fr); column-gap: var(--space-3); row-gap: var(--space-2); align-items: start; margin: 0;
+}
+.dz-ru.dz-ru > .dz-card > .dz-card-label, .dz-ru.dz-ru > .dz-card > .dz-card-label-row,
+.dz-ru.dz-ru > .dz-ru-req > .dz-card > .dz-card-label, .dz-ru.dz-ru > .dz-ru-req > .dz-card > .dz-card-label-row { grid-column: 1; grid-row: 1; }
+.dz-ru.dz-ru > .dz-card > :not(.dz-card-label):not(.dz-card-label-row),
+.dz-ru.dz-ru > .dz-ru-req > .dz-card > :not(.dz-card-label):not(.dz-card-label-row) { grid-column: 2; min-width: 0; }
+.dz-ru .dz-card-label { color: var(--accent); font-size: .8125rem; letter-spacing: .04em; }
+.dz-ru .dz-card-label-row { display: flex; align-items: center; gap: var(--space-1); min-height: 44px; }
+
+/* The "Blocks or text" button of a card sits small under the row's label, out of the sentence's way. */
+.dz-ru.dz-ru > .dz-card > .dz-rawbtn, .dz-ru.dz-ru > .dz-ru-req > .dz-card > .dz-rawbtn { grid-column: 1; grid-row: 2; justify-self: start; align-self: start; font-size: .75rem; min-height: 44px; padding: 0 var(--space-2); }
+.dz-ru.dz-ru > .dz-card > .dz-card-label, .dz-ru.dz-ru > .dz-ru-req > .dz-card > .dz-card-label { align-self: start; min-height: 44px; display: flex; align-items: center; padding-top: 0; }
+
+.dz-ru-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+.dz-ru-line > .dz-sl { max-width: 100%; width: auto; }
+.dz-ru-when .dz-sl-input { width: 16ch; }
+
+.dz-ru-note, .dz-ru-none, .dz-ru-said { margin: 0; font-size: .875rem; color: var(--text-muted); }
+.dz-ru-said { color: var(--text-primary); }
+
+/* Picks: a numbered list, each pick a line that opens into its editor. */
+.dz-ru-picklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.dz-ru-pick { border: 1px solid var(--edge-subtle); border-radius: var(--radius-md); background: var(--surface-base); min-width: 0; }
+.dz-ru-pick-sum { cursor: pointer; display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-3); color: var(--text-bright); min-width: 0; }
+.dz-ru-pick-sum:focus-visible, .dz-ru-fine > summary:focus-visible, .dz-ru-feel > summary:focus-visible { outline: 2px solid var(--neon-cyan); outline-offset: 2px; }
+.dz-ru-n { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: var(--radius-pill); background: var(--accent-dim); color: var(--text-bright); font-size: .8125rem; flex: none; }
+.dz-ru-pick-text { display: flex; flex-direction: column; min-width: 0; padding: var(--space-1) 0; }
+.dz-ru-pick-name { font-weight: 600; overflow-wrap: anywhere; }
+.dz-ru-pick-from { color: var(--text-primary); font-size: .875rem; overflow-wrap: anywhere; }
+.dz-ru-kind { color: var(--text-muted); font-size: .875rem; font-weight: 400; }
+.dz-ru-pick-body { padding: var(--space-2) var(--space-3) var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.dz-ru-add { align-self: flex-start; }
+
+.dz-ru-req { display: flex; flex-direction: column; gap: var(--space-2); }
+.dz-ru-reqfoot, .dz-ru-addrow { display: flex; align-items: flex-end; gap: var(--space-2); flex-wrap: wrap; margin-left: calc(var(--space-4) + 9ch + var(--space-3)); }
+.dz-ru-reqfoot > .dz-field { flex: 1 1 14rem; min-width: 0; }
+
+/* Feel and Fine-tune: folds at the foot, closed until asked for. */
+.dz-ru-feel, .dz-ru-fine { border: 1px solid var(--edge-subtle); border-radius: var(--radius-md); min-width: 0; }
+.dz-ru-feel > summary, .dz-ru-fine > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; padding: 0 var(--space-3); color: var(--text-bright); font-size: .875rem; }
+.dz-ru-feel-body, .dz-ru-fine-body { padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.dz-ru-feel-body > fieldset, .dz-ru-feel-body .dz-card { margin: 0; }
+.dz-ru-fine { margin-top: 0; }
+
+@container (max-width: 34rem) {
+  .dz-ru.dz-ru > .dz-card, .dz-ru.dz-ru > .dz-ru-req > .dz-card { grid-template-columns: minmax(0, 1fr); }
+  .dz-ru.dz-ru > .dz-card > .dz-card-label, .dz-ru.dz-ru > .dz-card > .dz-card-label-row,
+  .dz-ru.dz-ru > .dz-ru-req > .dz-card > .dz-card-label, .dz-ru.dz-ru > .dz-ru-req > .dz-card > .dz-card-label-row { grid-column: 1; grid-row: auto; }
+  .dz-ru.dz-ru > .dz-card > :not(.dz-card-label):not(.dz-card-label-row),
+  .dz-ru.dz-ru > .dz-ru-req > .dz-card > :not(.dz-card-label):not(.dz-card-label-row) { grid-column: 1; }
+  .dz-ru-reqfoot, .dz-ru-addrow { margin-left: 0; }
+  .dz-ru.dz-ru > .dz-card > .dz-rawbtn, .dz-ru.dz-ru > .dz-ru-req > .dz-card > .dz-rawbtn { grid-column: 1; grid-row: auto; }
+}
+
+@media (pointer: coarse) {
+  .dz-ru-feel > summary, .dz-ru-fine > summary, .dz-ru-pick-sum { min-height: 48px; }
+  .dz-ru .dz-sl, .dz-ru .btn { min-height: 48px; }
+}

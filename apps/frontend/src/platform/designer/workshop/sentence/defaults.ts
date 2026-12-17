@@ -1,7 +1,7 @@
 // New steps and conditions the "Add a step" and "Add a condition" menus start from. Each is a whole, valid piece the designer then edits.
 import type { Expr, Stmt } from '../../../../engine/types'
 import { assign, bin, call, cmd, get, isCall, isRef, lambda, lit, not, ref } from './ast'
-import { Env, bestColumn, declaredChoices, describe, firstColumnValue, withPiece, withPlayer, zoneLabel } from './env'
+import { Env, bestColumn, declaredChoices, describe, firstColumnValue, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { varType } from './slotTypes'
 import { plainWords } from './plainText'
 
@@ -43,7 +43,7 @@ function pieceNouns(env: Env): string[] {
  * The steps "Add step" offers: a short list, the common ones first, the rest one level down. Each makes a whole, valid step with
  * nothing in it the designer did not ask for (a step that holds steps starts empty).
  */
-export function stepStarters(env: Env): Starter<Stmt>[] {
+function stepStartersRaw(env: Env): Starter<Stmt>[] {
   const a = somePlace(env)
   const b = a ? otherPlace(env, a) : undefined
   const piece: Expr | undefined = env.params.find(p => !p.numeric) ? ref(env.params.find(p => !p.numeric)?.name ?? '') : env.pieceVars[0] ? ref(env.pieceVars[0]) : a ? call('top', a) : undefined
@@ -146,7 +146,7 @@ function setChoiceStarters(env: Env): Starter<Stmt>[] {
 }
 
 /** A first test to edit: the first piece in hand is a first value of its best column, else the first place is not empty, else a value is at least 1. */
-export function defaultCondition(env: Env): Expr {
+function defaultConditionRaw(env: Env): Expr {
   const noun = pieceNouns(env)[0]
   const col = bestColumn(env.def)
   if (noun && col) return bin('==', get(ref(noun), col), firstColumnValue(env.def, col))
@@ -160,7 +160,7 @@ export function defaultCondition(env: Env): Expr {
 const sentenceCase = (t: string): string => (t.length > 0 ? t[0].toUpperCase() + t.slice(1) : t)
 
 /** The tests "Add condition" offers, each a whole "subject, test, value" sentence that reads in the game's own words. */
-export function conditionStarters(env: Env): Starter<Expr>[] {
+function conditionStartersRaw(env: Env): Starter<Expr>[] {
   const a = somePlace(env)
   const col = bestColumn(env.def)
   const nouns = pieceNouns(env).slice(0, 2)
@@ -182,5 +182,12 @@ export function conditionStarters(env: Env): Starter<Expr>[] {
   if (out.length === 0) out.push({ id: 'compare', label: 'A number is at least\u2026', make: () => bin('>=', 1, 1) })
   return out
 }
+
+function rebindStarters<T>(list: Starter<T>[]): Starter<T>[] {
+  return list.map(s => ({ ...s, label: s.id === 'drawMe' ? s.label.replace(/^You draw/, 'The current player draws') : s.id === 'drawNext' ? s.label.replace(/^Next player draws/, 'The player after them draws') : s.label, ...(s.make ? { make: (): T => rebindMe((s.make as () => T)()) } : {}), ...(s.children ? { children: rebindStarters(s.children) } : {}) }))
+}
+export const stepStarters = (env: Env): Starter<Stmt>[] => (env.noMe ? rebindStarters(stepStartersRaw(env)) : stepStartersRaw(env))
+export const conditionStarters = (env: Env): Starter<Expr>[] => (env.noMe ? rebindStarters(conditionStartersRaw(env)) : conditionStartersRaw(env))
+export const defaultCondition = (env: Env): Expr => (env.noMe ? rebindMe(defaultConditionRaw(env)) : defaultConditionRaw(env))
 
 export { isCall, withPiece, withPlayer }
