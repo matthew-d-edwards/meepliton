@@ -187,7 +187,7 @@ public static class RoomEndpoints
                 MaxPlayers:   meta.MaxPlayers ?? module?.MaxPlayers ?? 0));
         });
 
-        group.MapPost("/rooms/join", async (JoinRoomRequest req, HttpContext ctx, PlatformDbContext db, IHubContext<GameHub> hubContext, CancellationToken ct) =>
+        group.MapPost("/rooms/join", async (JoinRoomRequest req, HttpContext ctx, PlatformDbContext db, IEnumerable<IGameModule> modules, IHubContext<GameHub> hubContext, CancellationToken ct) =>
         {
             var userId = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value!;
             var room   = await db.Rooms.FirstOrDefaultAsync(r => r.JoinCode == req.Code, ct);
@@ -207,6 +207,11 @@ public static class RoomEndpoints
                 for (var attempt = 0; attempt < 3 && joinedSeat is null; attempt++)
                 {
                     if (await db.RoomPlayers.AnyAsync(rp => rp.RoomId == room.Id && rp.UserId == userId, ct)) break;
+
+                    // A full table is refused here, not only when the game starts. A custom game's limit is the one its definition states.
+                    var maxPlayers = RoomService.ReadCustomMeta(room).MaxPlayers ?? modules.FirstOrDefault(m => m.GameId == room.GameId)?.MaxPlayers ?? 0;
+                    if (maxPlayers > 0 && await db.RoomPlayers.CountAsync(rp => rp.RoomId == room.Id, ct) >= maxPlayers)
+                        return Results.Conflict(new { message = "Room is full" });
 
                     var seats = await db.RoomPlayers.Where(rp => rp.RoomId == room.Id).Select(rp => rp.SeatIndex).ToListAsync(ct);
                     var seat = seats.Count == 0 ? 0 : seats.Max() + 1;

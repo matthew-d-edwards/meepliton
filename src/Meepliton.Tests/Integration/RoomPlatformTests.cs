@@ -186,4 +186,35 @@ public class RoomPlatformTests(PlatformApiFactory factory) : IClassFixture<Platf
         }
         (await host.PostAsync($"/api/rooms/{roomId}/start", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
     }
+
+    [Fact]
+    public async Task Join_RefusesAFullRoom_ForABuiltInAndACustomGame()
+    {
+        // built-in: platform-test allows 4
+        var (host, _) = await SignInAsync("fullhost@test.com");
+        var roomId = await CreateRoomAsync(host, new { x = 1 });
+        string code;
+        using (var scope = factory.Services.CreateScope())
+            code = (await scope.ServiceProvider.GetRequiredService<PlatformDbContext>().Rooms.FindAsync(roomId))!.JoinCode;
+        for (var i = 0; i < 3; i++)
+        {
+            var (g, _) = await SignInAsync($"fullguest{i}@test.com");
+            (await g.PostAsJsonAsync("/api/rooms/join", new { code })).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+        var (late, _) = await SignInAsync("fulllate@test.com");
+        (await late.PostAsJsonAsync("/api/rooms/join", new { code })).StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        // custom: the definition says 2
+        string customCode;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var hostId = (await db.Users.FirstAsync(u => u.Email == "fullhost@test.com")).Id;
+            var options = JsonDocument.Parse("""{"definition":{"meta":{"name":"Duo","minPlayers":2,"maxPlayers":2}}}""");
+            customCode = (await scope.ServiceProvider.GetRequiredService<RoomService>().CreateRoomAsync(hostId, "custom", options, CancellationToken.None)).JoinCode;
+        }
+        var (second, _) = await SignInAsync("fullsecond@test.com");
+        (await second.PostAsJsonAsync("/api/rooms/join", new { code = customCode })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await late.PostAsJsonAsync("/api/rooms/join", new { code = customCode })).StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
 }
