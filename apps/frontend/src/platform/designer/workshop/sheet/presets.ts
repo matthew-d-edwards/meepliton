@@ -1,0 +1,57 @@
+// Ready-made tables. Each one is a whole sheet (rows and columns) plus how its pieces look.
+import type { ItemDef, PropValue } from '../../../../engine/types'
+import type { SheetModel } from './sheetModel'
+
+export interface SheetPreset {
+  id: string
+  label: string
+  /** Takes a number (how many). */
+  many?: boolean
+}
+
+export const SHEET_PRESETS: SheetPreset[] = [
+  { id: 'deck52', label: 'Standard 52-card deck' },
+  { id: 'deck24', label: '24-card deck (9 to A)' },
+  { id: 'dominoes', label: 'Dominoes, double six' },
+  { id: 'dice', label: 'Dice', many: true },
+  { id: 'tokens', label: 'Tokens', many: true },
+]
+
+export const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K']
+const SUIT_LIST = ['clubs', 'diamonds', 'hearts', 'spades']
+
+function product(cols: Record<string, PropValue[]>): SheetModel {
+  const keys = Object.keys(cols)
+  let out: Record<string, PropValue>[] = [{}]
+  for (const k of keys) { const next: Record<string, PropValue>[] = []; for (const o of out) for (const v of cols[k]) next.push({ ...o, [k]: v }); out = next }
+  return { origin: 'product', columns: keys, rows: out.map(props => ({ id: '', props })), count: 1 }
+}
+
+export interface PresetResult {
+  model: SheetModel
+  /** The face the preset asks for: columns shown, and a column that sets the colour. */
+  face?: { shows: string[]; colourBy?: { col: string; map: Record<string, string>; rest: string } }
+}
+
+export function buildPreset(id: string, n: number): PresetResult {
+  const cards = (ranks: string[]): PresetResult => ({
+    model: product({ suit: SUIT_LIST, rank: ranks }),
+    face: { shows: ['rank', 'suit'], colourBy: { col: 'suit', map: { hearts: 'red', diamonds: 'red' }, rest: 'dark' } },
+  })
+  switch (id) {
+    case 'deck52': return cards(RANKS)
+    case 'deck24': return cards(['9', '10', 'J', 'Q', 'K', 'A'])
+    case 'dominoes': {
+      const rows: ItemDef[] = []
+      for (let a = 0; a <= 6; a++) for (let b = a; b <= 6; b++) rows.push({ id: `d${a}${b}`, props: { low: a, high: b } })
+      return { model: { origin: 'items', columns: ['low', 'high'], rows, count: 1 }, face: { shows: ['low', 'high'] } }
+    }
+    case 'dice': {
+      const k = Math.max(1, Math.min(n, 50))
+      const rows: ItemDef[] = Array.from({ length: k }, (_, i) => ({ id: `die${i + 1}`, props: { sides: 6 } }))
+      return { model: { origin: 'items', columns: ['sides'], rows, count: 1 }, face: { shows: ['sides'] } }
+    }
+    default:
+      return { model: { origin: 'product', columns: [], rows: [{ id: '' }], count: Math.max(1, Math.min(n, 500)) } }
+  }
+}

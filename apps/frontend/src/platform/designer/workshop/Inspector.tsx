@@ -8,6 +8,8 @@ import { KIND_WORD, Thing, indexOfThing, nameOf, splitSpace, thingKey, usesOf } 
 import { Icon, KindIcon } from './icons'
 import { PowersEditor } from './PowerCards'
 import { PromptSentenceView } from './PromptCards'
+import { PieceSheet } from './sheet/PieceSheet'
+import { readSheet } from './sheet/sheetModel'
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
 
@@ -67,7 +69,7 @@ export function Inspector({ update, onClose }: { update: Update; onClose?: () =>
   else if (i < 0 && t.kind !== 'space') body = <p className="dz-hint">Removed</p>
   else {
     switch (t.kind) {
-      case 'piece': body = <><PowersEditor def={def} index={i} update={update} readOnly={ws.readOnly} /><PieceTypeFields def={def} index={i} update={update} /></>; break
+      case 'piece': body = <><PieceSheet def={def} index={i} update={update} readOnly={ws.readOnly} /><PowersEditor def={def} index={i} update={update} readOnly={ws.readOnly} /><Fold key={t.id} title="Advanced" defaultOpen={readSheet(def.components[i]) === null}><PieceTypeFields def={def} index={i} update={update} /></Fold></>; break
       case 'place': body = <ZoneFields def={def} index={i} update={update} />; break
       case 'board': body = <BoardFields def={def} index={i} update={update} />; break
       case 'space': {
