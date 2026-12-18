@@ -1,8 +1,8 @@
 namespace Meepliton.Engine;
 
 /// <summary>
-/// Budgeted tree-walking interpreter. Every node costs one step; the wall clock is checked every
-/// 1,024 steps. There is no reflection and no way to reach .NET: names resolve only to rule values.
+/// Budgeted tree-walking interpreter. Every node costs one step, and steps are the only limit: no clock is read.
+/// There is no reflection and no way to reach .NET: names resolve only to rule values.
 /// </summary>
 internal sealed partial class Interpreter : IRuleEvaluator
 {

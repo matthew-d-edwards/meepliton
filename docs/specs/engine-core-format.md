@@ -41,6 +41,7 @@ later section wins, and the code and its tests win over both.
 21. Declared properties, change rules on anything and input mappings (21.4 settled details)
 22. Editor data: the `builder` key
 23. The free table: `table.widgets`, two grids, any rectangle anywhere
+24. Lists of moves that are cut short, and limits that never depend on the machine
 
 ---
 
@@ -301,7 +302,7 @@ Rules:
 | Definition size | 256 KB |
 | `builder` editor data inside a definition (section 22) | 128 KB, 120 levels deep |
 | Serialized state size | 512 KB |
-| Wall clock per action (checked every 1,024 steps) | 250 ms |
+| ~~Wall clock per action (checked every 1,024 steps)~~ | ~~250 ms~~ *Superseded: see 24.2. There is no time limit inside the engine; steps are the only measure.* |
 | Legal actions enumerated per player | 500 |
 | Widgets in `table.widgets` (section 23) | 150 (`EngineLimits.MaxWidgets`); `text` widget text cut at 1,000 characters |
 
@@ -2114,3 +2115,51 @@ interface WidgetView {
 expansion's `table` is overlaid key by key (18.4): one that writes `widgets` replaces the base's list as a whole; one that does
 not keeps the base's, and what it adds appears through the renderer's safety net, not through the engine. To add one widget
 an expansion must repeat the list.
+
+## 24. Lists of moves that are cut short, and limits that never depend on the machine
+
+### 24.1 A list of moves says when it is not complete
+
+The list of a player's legal moves holds at most 500 (`EngineLimits.MaxLegalActions`) and is worked out within the action
+step budget (100,000). Before this section both limits cut the list silently.
+
+- **What is cut.** `count`: the list holds 500 moves and at least one more legal move exists (or could not be ruled out before
+  the step budget ran out). `steps`: the step budget ran out before the list held 500. A list of exactly 500 moves with nothing
+  left over is complete and is not marked. The same holds for the candidates of one input (`inputs[].candidates`, 15.1) and for
+  the pieces a question offers (20.5): more than 500 candidates marks the list `count`.
+- **A move that is not listed can still be played.** `Apply` checks the move that was sent against its own parameters'
+  candidates and requirements, never against the list. A cut list hides moves from players and bots; it forbids none.
+- **Engine.** `GameEngine.ListLegalActions(game, state, playerId, limits?)` returns
+  `LegalActionList { Actions, Cut, Message }`: `Cut` is `null`, `"count"` or `"steps"`; `Message` is a sentence for people, null
+  when `Cut` is null. `GetLegalActions` is unchanged and returns `Actions`.
+- **View.** `legalActionsCut: "count" | "steps"` is written right after `legalActions`, **only when that viewer's list was cut**.
+  A view of a complete list is byte-for-byte what it was. It says something about the viewer's own choices only.
+- **Order of the list** is unchanged: actions in the phase's order, candidates in the order `from` gives them, the first
+  parameter varying slowest. The first 500 are therefore always the same 500 for the same state.
+- **Simulator and gamecheck.** `SimulationReport.ListingCuts` counts the lists cut by `count` that the bots were given. It is
+  not a failure (the games go on) and `gamecheck` prints one `note:` line when it is above zero. A list cut by `steps` is, as
+  before, a limit hit: it is reported in `RuleErrors` and `LimitHits`, and the simulated game stops.
+- **Validator.** A warning on `actions[i].params` when the leading `pick` parameters of an action can multiply to more than 500
+  combinations. Only sizes that can be read off the definition count: `spaces(board)`, `links(board)`, `cells(board)`,
+  `corners(board)`, `players`, `order`, a written-out list, `range` between two written numbers, and any of those inside
+  `filter`, `sortBy`, `reverse`, `distinct`, `without` or `take`. A parameter whose size cannot be read off counts as one, and
+  the warning needs at least two countable parameters, so it is never given on a guess. None of the bundled examples draws it.
+- Rule errors met after the list is full are not reported (combinations past the cap were never examined before either).
+
+### 24.2 No clock inside the engine
+
+- The 250 ms wall-clock limit of section 2 is **removed** (`EngineLimits.MaxWallClock` no longer exists, and `Budget` holds no
+  timestamp). It was checked every 1,024 steps on every path that runs rules: `Apply`, game creation, listing moves, `Explain`
+  and views. A move that took 200 ms on one machine and 300 ms on another was accepted on the first and rejected on the second
+  with "the action took longer than 250 ms", which breaks 3 ("the same definition, players, seed and action sequence must
+  produce byte-identical state").
+- **Steps are the only measure.** Every limit that can reject a move, cut a list or end a search is a count: interpreter steps
+  (100,000 per action, shared by everything the action sets off), phase changes, rule firings, watched-value steps, the search
+  budget of 15.1 (2,000 completions) and the trail search bound of 28. The same state and the same action therefore always
+  give the same answer.
+- The engine reads no clock at all. Time for timers is an input (17, "Time is an input").
+- **Hosts may still time out a request** (the preview endpoint's 2 seconds, the simulate endpoint's 10 seconds, `gamecheck`'s
+  60 seconds per player count). Those cancel a request that produces no stored state; they never decide whether a move in a
+  room is legal.
+- Work that built-in functions do in one call is charged in proportion to its size (list functions per item, board searches
+  per link looked at), which is what keeps 100,000 steps a bound on real work.

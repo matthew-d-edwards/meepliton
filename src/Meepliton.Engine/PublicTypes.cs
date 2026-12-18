@@ -100,9 +100,6 @@ public sealed record EngineLimits
     /// <summary>Serialized state size in bytes.</summary>
     public int MaxStateBytes { get; init; } = 512 * 1024;
 
-    /// <summary>Wall-clock budget per action (checked every 1,024 steps).</summary>
-    public TimeSpan MaxWallClock { get; init; } = TimeSpan.FromMilliseconds(250);
-
     /// <summary>Legal actions enumerated per player.</summary>
     public int MaxLegalActions { get; init; } = 500;
 
@@ -164,6 +161,12 @@ public sealed record LegalAction(
     IReadOnlyList<LegalInput>? Inputs = null,
     LegalInputMap? Input = null);
 
+/// <summary>The moves a player may make, and whether the list is complete (format reference, 24.1).</summary>
+/// <param name="Cut">Null when the list is complete. <c>"count"</c>: it stopped at <see cref="EngineLimits.MaxLegalActions"/> with combinations
+/// left unexamined. <c>"steps"</c>: working it out used up the step budget. Moves that are missing can still be played.</param>
+/// <param name="Message">A sentence saying what was cut, for people; null when <paramref name="Cut"/> is null.</param>
+public sealed record LegalActionList(IReadOnlyList<LegalAction> Actions, string? Cut, string? Message);
+
 /// <summary>How an action may be taken other than by its button: dragging, a key, a gesture (format reference, 21.3).</summary>
 /// <param name="Drag">Drag the piece chosen for one parameter onto a target.</param>
 /// <param name="Key">One key: a lower-case letter or digit, Enter, Space or an arrow, such as "ArrowUp".</param>
@@ -193,6 +196,8 @@ public sealed record LegalCandidate(JsonElement Value, string Label);
 /// <param name="SampleLog">The game log as it stood when the first game ended (the engine keeps the last 50 lines).</param>
 /// <param name="FirstGameLog">Every line the first game logged, from setup to the end (at most 5,000).</param>
 /// <param name="EndReasons">How many finished games each thing ended, for example <c>rule 'win'</c> or <c>action 'call'</c>.</param>
+/// <param name="ListingCuts">How many times a player's list of moves was cut short (format reference, 24.1). Not a failure: the games went on.</param>
+/// <param name="SearchCuts">How many times a bounded search (<c>longestTrail</c>) stopped at its bound and gave the best it had found (25.4).</param>
 public sealed record SimulationReport(
     int Games,
     int Completed,
@@ -204,4 +209,6 @@ public sealed record SimulationReport(
     int Draws,
     IReadOnlyList<string> SampleLog,
     IReadOnlyList<string>? FirstGameLog = null,
-    IReadOnlyDictionary<string, int>? EndReasons = null);
+    IReadOnlyDictionary<string, int>? EndReasons = null,
+    int ListingCuts = 0,
+    int SearchCuts = 0);

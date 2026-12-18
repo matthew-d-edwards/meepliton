@@ -24,7 +24,7 @@ internal static class Simulator
         var bot = new SplitMix(seed);
         var errors = new List<string>();
         var wins = new int[playerCount];
-        int completed = 0, deadEnds = 0, limitHits = 0, draws = 0;
+        int completed = 0, deadEnds = 0, limitHits = 0, draws = 0, listingCuts = 0, searchCuts = 0;
         long totalActions = 0;
         IReadOnlyList<string> sampleLog = [];
         List<string> firstGame = [];
@@ -115,8 +115,12 @@ internal static class Simulator
                 // Players who have been asked something answer it, whether or not it is their turn. Bots never take a move back.
                 var askers = state.Prompts.Select(p => p.Player).Distinct().Where(id => !active.Contains(id));
                 foreach (var id in (waiting.Count > 0 ? waiting : active).Concat(askers))
-                    foreach (var a in LegalActions.For(game, state, id, limits, problems).Where(a => a.Type != EvaluationCycle.UndoAction))
+                {
+                    var note = new ListingNote();
+                    foreach (var a in LegalActions.For(game, state, id, limits, problems, note).Where(a => a.Type != EvaluationCycle.UndoAction))
                         candidates.Add((id, a));
+                    if (note.Cut == ListingNote.Count) listingCuts++; // a list that ran out of steps is already a limit hit
+                }
                 foreach (var (message, isLimit) in problems)
                 {
                     Note(message);
@@ -177,7 +181,7 @@ internal static class Simulator
         }
 
         return new SimulationReport(games, completed, deadEnds, limitHits, errors, completed == 0 ? 0 : (double)totalActions / completed,
-            wins, draws, sampleLog, firstGame, endReasons);
+            wins, draws, sampleLog, firstGame, endReasons, listingCuts, searchCuts);
     }
 
     /// <summary>A small SplitMix64 stream for the bots, independent of any game's generator.</summary>

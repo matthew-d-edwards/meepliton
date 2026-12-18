@@ -15,6 +15,31 @@ internal sealed record RunnableAction(
     string Type, string Label, Dictionary<string, object?> Params, Dictionary<string, string> ParamLabels,
     IReadOnlyList<RunnableInput>? Inputs = null, Dictionary<string, object?>? Example = null, InputDef? Input = null);
 
+/// <summary>Filled in by a listing: whether it was cut short, and why (format reference, 24.1).</summary>
+internal sealed class ListingNote
+{
+    public const string Count = "count";
+    public const string Steps = "steps";
+
+    /// <summary>
+    /// Null for a complete list. <see cref="Count"/>: the list is full and at least one more move exists (or could not be ruled out
+    /// within the step budget). <see cref="Steps"/>: the step budget ran out before the list was full.
+    /// </summary>
+    public string? Cut { get; private set; }
+
+    public void Mark(string reason)
+    {
+        if (Cut != Steps) Cut = reason;
+    }
+
+    public static string? Message(string? cut, EngineLimits limits) => cut switch
+    {
+        Count => $"Only the first {limits.MaxLegalActions:N0} moves are listed; there may be more, and a move that is not listed can still be played.",
+        Steps => $"Listing the moves took more than {limits.MaxSteps:N0} steps, so the list stops early; a move that is not listed can still be played.",
+        _ => null,
+    };
+}
+
 /// <summary>
 /// Lists what a player may do right now. An action made only of <c>pick</c> parameters is listed once per combination;
 /// an action with any other kind is listed once, with its <see cref="RunnableAction.Inputs"/>, and only when a completion
@@ -37,10 +62,12 @@ internal sealed class LegalActions
     private readonly ActionGate _gate;
     private readonly string _player;
     private readonly List<(string Message, bool IsLimit)>? _problems;
+    private readonly ListingNote? _note;
     private readonly List<RunnableAction> _result = [];
 
-    private LegalActions(CompiledGame game, GameState state, string player, EngineLimits limits, List<(string, bool)>? problems)
+    private LegalActions(CompiledGame game, GameState state, string player, EngineLimits limits, List<(string, bool)>? problems, ListingNote? note = null)
     {
+        _note = note;
         _model = game.Model;
         _state = state;
         _player = player;
@@ -54,15 +81,16 @@ internal sealed class LegalActions
 
     /// <summary>
     /// The actions <paramref name="playerId"/> may take, capped at the limit. Rule errors and limit hits are reported
-    /// through <paramref name="problems"/>.
+    /// through <paramref name="problems"/>; a list that was cut short is marked on <paramref name="note"/>.
     /// </summary>
     public static List<RunnableAction> For(
-        CompiledGame game, GameState state, string playerId, EngineLimits limits, List<(string Message, bool IsLimit)>? problems = null)
+        CompiledGame game, GameState state, string playerId, EngineLimits limits, List<(string Message, bool IsLimit)>? problems = null,
+        ListingNote? note = null)
     {
         if (state.IsOver || !state.PlayerById.ContainsKey(playerId)) return [];
         if (PromptActions.Newest(state, playerId) is { } open)
         {
-            var answers = PromptActions.For(game, state, open, limits, problems);
+            var answers = PromptActions.For(game, state, open, limits, problems, note);
             if (open.PromptId != PromptInstance.EndTurn) answers.AddRange(Undo.Offer(game, state, playerId));
             return answers;
         }
@@ -76,7 +104,7 @@ internal sealed class LegalActions
             problems?.Add((e.Message, e is RuleLimitException));
             return [];
         }
-        var lister = new LegalActions(game, state, playerId, limits, problems);
+        var lister = new LegalActions(game, state, playerId, limits, problems, note);
         lister.ListAll();
         lister.ListEndTurn();
         lister._result.AddRange(Undo.Offer(game, state, playerId));
@@ -91,26 +119,45 @@ internal sealed class LegalActions
 
     private bool Full => _result.Count >= _limits.MaxLegalActions;
 
+    /// <summary>Set once the list is full and one more legal move has been found: nothing further is looked at.</summary>
+    private bool _stop;
+
+    /// <summary>A rule error met while listing. Once the list is full nothing more is reported: what lies past the cap was never looked at before.</summary>
+    private void Report(string message)
+    {
+        if (!Full) _problems?.Add((message, false));
+    }
+
+    /// <summary>A legal move that does not fit: the list is marked as cut and the listing ends.</summary>
+    private void Overflow()
+    {
+        _note?.Mark(ListingNote.Count);
+        _stop = true;
+    }
+
     private void ListAll()
     {
         try
         {
             foreach (var actionId in _model.PhaseById[_state.Phase].Actions)
-            {
                 Enumerate(_model.ActionById[actionId], 0, new Scope(null), []);
-                if (Full) break;
-            }
         }
         catch (RuleLimitException e)
         {
-            _problems?.Add((e.Message, true));
+            // A full list that ran out of steps while looking for one more move is cut by its size, as it always was: no problem is reported.
+            if (Full) _note?.Mark(ListingNote.Count);
+            else
+            {
+                _problems?.Add((e.Message, true));
+                _note?.Mark(ListingNote.Steps);
+            }
         }
     }
 
     /// <summary>Walks the leading <c>pick</c> parameters one candidate at a time; the first other kind turns the rest into inputs.</summary>
     private void Enumerate(ActionDef action, int index, Scope scope, Dictionary<string, object?> chosen)
     {
-        if (Full) return;
+        if (_stop || (Full && _note is null)) return; // nobody asked whether more exist: stop at the cap, as before
         if (index < action.Params.Count && action.Params[index].Kind != ParamKind.Pick)
         {
             ListWithInputs(action, index, scope, chosen);
@@ -118,8 +165,9 @@ internal sealed class LegalActions
         }
         if (index == action.Params.Count)
         {
-            if (Guard(() => _gate.Refuse(action, scope) is null))
-                _result.Add(new RunnableAction(action.Id, action.Label, new Dictionary<string, object?>(chosen), Labels(action, chosen), Input: action.Input));
+            if (!Guard(() => _gate.Refuse(action, scope) is null)) return;
+            if (Full) Overflow();
+            else _result.Add(new RunnableAction(action.Id, action.Label, new Dictionary<string, object?>(chosen), Labels(action, chosen), Input: action.Input));
             return;
         }
 
@@ -131,7 +179,7 @@ internal sealed class LegalActions
         }
         catch (RuleException e) when (e is not RuleLimitException)
         {
-            _problems?.Add((e.Message, false));
+            Report(e.Message);
             return;
         }
         foreach (var candidate in candidates)
@@ -140,7 +188,7 @@ internal sealed class LegalActions
             inner.Declare(param.Name, candidate);
             chosen[param.Name] = candidate;
             Enumerate(action, index + 1, inner, chosen);
-            if (Full) break;
+            if (_stop || (Full && _note is null)) break;
         }
         chosen.Remove(param.Name);
     }
@@ -154,7 +202,7 @@ internal sealed class LegalActions
         }
         catch (RuleException e) when (e is not RuleLimitException)
         {
-            _problems?.Add((e.Message, false));
+            Report(e.Message);
             return false;
         }
     }
@@ -179,12 +227,17 @@ internal sealed class LegalActions
         }
         catch (RuleException e) when (e is not RuleLimitException)
         {
-            _problems?.Add((e.Message, false));
+            Report(e.Message);
             return;
         }
 
         var search = new Search(this, action);
         if (!search.Run(first, scope, out var example)) return;
+        if (Full)
+        {
+            Overflow();
+            return;
+        }
         var completion = chosen.ToDictionary(kv => kv.Key, kv => Values.Wire(kv.Value));
         foreach (var (name, value) in example ?? []) completion[name] = value;
         _result.Add(new RunnableAction(action.Id, action.Label, new Dictionary<string, object?>(chosen), Labels(action, chosen), inputs,
@@ -198,7 +251,10 @@ internal sealed class LegalActions
         if (d is not null)
         {
             if (param.Kind is ParamKind.Pick or ParamKind.PickMany or ParamKind.Order)
+            {
+                if (d.Candidates.Count > _limits.MaxLegalActions) _note?.Mark(ListingNote.Count);
                 candidates = d.Candidates.Take(_limits.MaxLegalActions).Select(c => (c, Describe(c))).ToList();
+            }
             if (param.Kind is ParamKind.PickMany or ParamKind.Order or ParamKind.Number) (min, max) = (d.Min, d.Max);
         }
         return new RunnableInput(param.Name, param.Label, param.Kind, candidates, min, max, param.Kind == ParamKind.Text ? param.MaxLength : null);
@@ -225,7 +281,7 @@ internal sealed class LegalActions
             }
             if (_error is not null)
             {
-                owner._problems?.Add((_error, false));
+                owner.Report(_error);
                 return false;
             }
             return !_exhaustive;

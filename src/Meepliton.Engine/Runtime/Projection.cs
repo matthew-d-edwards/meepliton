@@ -77,10 +77,12 @@ internal static class Projection
         WriteStyle(w);
         if (model.Table is { } table) WriteTable(w, table, model);
 
-        var legal = LegalActions.For(game, state, viewer, limits).Select(a => hiddenIds.Mask(a, appearance)).ToList();
+        var listing = new ListingNote();
+        var legal = LegalActions.For(game, state, viewer, limits, null, listing).Select(a => hiddenIds.Mask(a, appearance)).ToList();
         w.WriteStartArray("legalActions");
         foreach (var a in legal) WriteAction(w, a);
         w.WriteEndArray();
+        if (listing.Cut is not null) w.WriteString("legalActionsCut", listing.Cut); // only when the list is not complete (24.1)
 
         PromptView.Write(w, model, state, viewer, legal, appearance, hiddenIds, budget, WriteInputs);
 

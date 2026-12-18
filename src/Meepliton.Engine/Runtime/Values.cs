@@ -208,11 +208,13 @@ internal sealed class Scope(Scope? parent)
     }
 }
 
-/// <summary>Counts interpreter steps and wall-clock time for one action.</summary>
+/// <summary>
+/// Counts interpreter steps for one action. Steps are the only measure: the engine never reads a clock to decide a rule outcome
+/// (format reference, 24.2), so the same state and action end the same way on every machine.
+/// </summary>
 internal sealed class Budget
 {
     private readonly EngineLimits _limits;
-    private readonly long _startTicks = System.Diagnostics.Stopwatch.GetTimestamp();
     private long _steps;
 
     private long _ceiling;
@@ -241,6 +243,9 @@ internal sealed class Budget
     }
 
     public EngineLimits Limits => _limits;
+
+    /// <summary>Steps taken so far.</summary>
+    public long Steps => _steps;
     public int PhaseChanges { get; private set; }
     public int TriggeredFirings { get; private set; }
     public int StandingFirings { get; private set; }
@@ -273,15 +278,11 @@ internal sealed class Budget
 
     public void Tick(int units = 1)
     {
-        var before = _steps;
         _steps += units;
         if (_steps > _ceiling)
             throw new RuleLimitException(_capMessage is not null && _steps <= _limits.MaxSteps
                 ? _capMessage
                 : $"Rule limit exceeded: more than {_limits.MaxSteps:N0} steps in one action.");
-        if ((_steps >> 10) != (before >> 10) &&
-            System.Diagnostics.Stopwatch.GetElapsedTime(_startTicks) > _limits.MaxWallClock)
-            throw new RuleLimitException($"Rule limit exceeded: the action took longer than {_limits.MaxWallClock.TotalMilliseconds:N0} ms.");
     }
 
     public void CountPhaseChange()
