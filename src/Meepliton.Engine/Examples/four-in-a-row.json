@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "meta": {
     "name": "Four in a Row",
     "description": "Take turns dropping a disc into one of the seven columns; it falls to the lowest empty space. Be the first to line up four of your discs in a row, across, up and down, or diagonally. If the board fills up first, the game is a draw.",
@@ -29,7 +29,7 @@
     {
       "id": "disc",
       "zone": "supply",
-      "perPlayer": true,
+      "scope": "player",
       "count": 21,
       "props": {
         "kind": "disc"
@@ -156,7 +156,7 @@
   "vars": [
     {
       "id": "lastDisc",
-      "scope": "global",
+      "scope": "shared",
       "initial": null,
       "label": "Last disc",
       "show": false

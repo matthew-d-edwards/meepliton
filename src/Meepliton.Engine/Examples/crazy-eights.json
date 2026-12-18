@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "meta": {
     "name": "Crazy Eights",
     "description": "Be first to empty your hand. Match the top card by suit or rank; eights are wild.",
@@ -89,7 +89,7 @@
   "vars": [
     {
       "id": "activeSuit",
-      "scope": "global",
+      "scope": "shared",
       "type": "choice",
       "values": [
         "",

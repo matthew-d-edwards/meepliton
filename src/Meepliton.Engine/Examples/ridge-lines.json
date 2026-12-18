@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "meta": {
     "name": "Ridge Lines",
     "description": "Collect coloured trail cards and spend matching sets to claim paths between the hill places, marking them with your cairns. Link the two places on each of your secret goal cards, and build the longest continuous trail. When someone is down to two cairns everyone gets one last turn; the most points wins.",
@@ -254,7 +254,7 @@
     {
       "id": "cairn",
       "zone": "cairns",
-      "perPlayer": true,
+      "scope": "player",
       "count": 16,
       "props": {
         "kind": "cairn"
@@ -843,28 +843,28 @@
   "vars": [
     {
       "id": "drawn",
-      "scope": "global",
+      "scope": "shared",
       "initial": 0,
       "label": "Cards taken this turn",
       "show": false
     },
     {
       "id": "passes",
-      "scope": "global",
+      "scope": "shared",
       "initial": 0,
       "label": "Passes in a row",
       "show": false
     },
     {
       "id": "finalLeft",
-      "scope": "global",
+      "scope": "shared",
       "initial": -1,
       "label": "Last turns left",
       "show": false
     },
     {
       "id": "walkOver",
-      "scope": "global",
+      "scope": "shared",
       "initial": false,
       "label": "Walk over",
       "show": false

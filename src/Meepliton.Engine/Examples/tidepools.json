@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "meta": {
     "name": "Tidepools",
     "description": "Take turns placing one of your creatures on an empty space next to a rock or another creature. Urchins may not touch another urchin, and a starfish needs at least two occupied neighbours. When nobody can place, creatures in colonies of two or more score 1 each (your largest colony counts double), urchins score for rival neighbours, each starfish scores 1 for every different kind of thing next to it, each rock gives 3 to whoever has the most creatures around it, and players in the later half of the turn order get 1 point.",
@@ -43,7 +43,7 @@
     {
       "id": "limpets",
       "zone": "supply",
-      "perPlayer": true,
+      "scope": "player",
       "count": 8,
       "props": {
         "kind": "limpet",
@@ -53,7 +53,7 @@
     {
       "id": "urchins",
       "zone": "supply",
-      "perPlayer": true,
+      "scope": "player",
       "count": 4,
       "props": {
         "kind": "urchin",
@@ -63,7 +63,7 @@
     {
       "id": "starfish",
       "zone": "supply",
-      "perPlayer": true,
+      "scope": "player",
       "count": 4,
       "props": {
         "kind": "starfish",
@@ -97,7 +97,7 @@
     },
     {
       "id": "tideIn",
-      "scope": "global",
+      "scope": "shared",
       "initial": false,
       "label": "Tide is in",
       "show": false

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "meta": {
     "name": "Euchre",
     "description": "Four players in two partnerships bid for trump and take tricks. First team to 10 points wins.",
@@ -83,35 +83,35 @@
   "vars": [
     {
       "id": "trump",
-      "scope": "global",
+      "scope": "shared",
       "initial": "",
       "label": "Trump",
       "show": false
     },
     {
       "id": "turned",
-      "scope": "global",
+      "scope": "shared",
       "initial": "",
       "label": "Turned suit",
       "show": false
     },
     {
       "id": "led",
-      "scope": "global",
+      "scope": "shared",
       "initial": "",
       "label": "Led suit",
       "show": false
     },
     {
       "id": "dealer",
-      "scope": "global",
+      "scope": "shared",
       "initial": "",
       "label": "Dealer",
       "show": false
     },
     {
       "id": "maker",
-      "scope": "global",
+      "scope": "shared",
       "initial": "",
       "label": "Maker",
       "show": false
