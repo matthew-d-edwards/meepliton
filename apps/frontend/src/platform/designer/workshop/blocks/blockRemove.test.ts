@@ -60,3 +60,45 @@ describe('blocks on a game whose start steps are text', () => {
     expect(r.message).toMatch(/start steps/i)
   })
 })
+
+describe('block removal and detach: edges', () => {
+  it('says the block is gone for an id it does not have', () => {
+    const d = table()
+    expect(detachBlock(d, 'nope')).toEqual({ error: 'That block is not here any more.' })
+    expect(removeBlock(d, 'nope')).toEqual({ error: 'That block is not here any more.' })
+  })
+  it('Detach leaves the block list without that block and does not touch the others', () => {
+    const a = add(table(), 'mech.tricks')
+    const b = add(a.def, 'mech.drawup')
+    const r = detachBlock(b.def, a.id)
+    if ('error' in r) throw new Error(r.error)
+    expect(blocksOf(r.def).map(x => x.id)).toEqual([b.id])
+    expect(r.message).toMatch(/plain rules/)
+  })
+  it('a detached block is no longer reported as owning anything, so nothing reads as used', () => {
+    const a = add(table(), 'mech.tricks')
+    const r = detachBlock(a.def, a.id)
+    if ('error' in r) throw new Error(r.error)
+    expect(blocksOf(r.def)).toEqual([])
+  })
+  it('removing a block takes away what it made', () => {
+    const a = add(table(), 'mech.tricks')
+    expect(a.def.vars.length).toBeGreaterThan(0)
+    const r = removeBlock(a.def, a.id)
+    if ('error' in r) throw new Error(r.error)
+    expect(blocksOf(r.def)).toEqual([])
+    expect(r.def.vars.length).toBeLessThan(a.def.vars.length)
+    expect(r.message).toMatch(/^Removed /)
+  })
+  it('a hand-written rule that does not mention what the block made does not make removal risky', () => {
+    const a = add(table(), 'mech.tricks')
+    const harmless = { ...a.def, rules: [...(a.def.rules ?? []), { id: 'mine', on: 'always', if: 'true', do: 'log("x");' }] } as unknown as GameDefinition
+    expect(removalRisk(harmless, blocksOf(harmless)[0])).toBeNull()
+  })
+  it('a longer name that merely contains a made name does not count as using it (whole words only)', () => {
+    const a = add(table(), 'mech.tricks')
+    const owned = blocksOf(a.def)[0].owns.vars?.[0] as string
+    const other = { ...a.def, rules: [...(a.def.rules ?? []), { id: 'mine', on: 'always', if: `${owned}Extra == 1`, do: '' }] } as unknown as GameDefinition
+    expect(removalRisk(other, blocksOf(other)[0])).toBeNull()
+  })
+})

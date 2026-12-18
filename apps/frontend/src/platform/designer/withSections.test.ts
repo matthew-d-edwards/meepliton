@@ -35,3 +35,36 @@ describe('withSections', () => {
     expect('zones' in out).toBe(false)
   })
 })
+
+describe('withSections edge cases', () => {
+  it('treats a list that is not an array as missing, and replaces it with an empty one', () => {
+    const d = raw({ schemaVersion: 1, meta: { name: 'x' }, components: [], zones: null, vars: {}, phases: [], actions: 'no' })
+    expect(absentSections(d)).toEqual(['zones', 'vars', 'actions'])
+    const out = withSections(d)
+    expect(out.zones).toEqual([])
+    expect(out.vars).toEqual([])
+    expect(out.actions).toEqual([])
+  })
+  it('does not change the definition it was given, and keeps lists already there', () => {
+    const d = raw({ schemaVersion: 1, meta: { name: 'x' }, zones: [{ id: 'z' }] })
+    const before = JSON.stringify(d)
+    const out = withSections(d)
+    expect(JSON.stringify(d)).toBe(before)
+    expect(out.zones).toEqual([{ id: 'z' }])
+    expect(out).not.toBe(d)
+  })
+  it('lists the missing lists in the fixed order', () => {
+    expect(absentSections(raw({ schemaVersion: 1, meta: { name: 'x' } }))).toEqual(['components', 'zones', 'vars', 'phases', 'actions'])
+  })
+  it('stripAbsent returns the same object when nothing was absent or nothing is empty any more', () => {
+    const d = raw({ schemaVersion: 1, meta: { name: 'x' }, vars: [{ id: 'a' }] })
+    expect(stripAbsent(d, [])).toBe(d)
+    expect(stripAbsent(d, ['vars'])).toBe(d)
+  })
+  it('stripAbsent never drops a list that was not marked absent, even when empty', () => {
+    const d = raw({ schemaVersion: 1, meta: { name: 'x' }, vars: [], zones: [] })
+    const out = stripAbsent(d, ['vars'])
+    expect('vars' in out).toBe(false)
+    expect(out.zones).toEqual([])
+  })
+})
