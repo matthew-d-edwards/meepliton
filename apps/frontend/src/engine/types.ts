@@ -353,11 +353,15 @@ export interface PromptDef {
 }
 
 export type BoardGenerator =
-  | { kind: 'grid'; rows: number; cols: number; diagonals?: boolean }
-  | { kind: 'hex'; rows: number; cols: number }
+  | { kind: 'grid'; rows: number; cols: number; diagonals?: boolean; corners?: boolean; sides?: boolean }
+  | { kind: 'hex'; rows: number; cols: number; corners?: boolean; sides?: boolean }
   | { kind: 'track'; count: number; loop?: boolean }
 
-export type SpaceOutline = 'rect' | 'round' | 'hex' | 'none'
+/** `point` (section 27.5): a small round target drawn above the area spaces; corners of a generated board. */
+export type SpaceOutline = 'rect' | 'round' | 'hex' | 'none' | 'point'
+
+/** Section 26: `{ id, off: true }` in a board's `spaces` or `links` takes a generated space or link out (nothing else on the entry counts). */
+export interface HoleEntry { id: string; off: true }
 
 /** A board is spaces and links; generators only write them for you (section 12). */
 export interface BoardDef {
@@ -374,9 +378,13 @@ export interface BoardDef {
   display?: DisplayMode
   /** Section 21.1: changeable values of each space, declared or bare. */
   state?: Record<string, Json>
+  /** Section 25.1: changeable values of each link, declared or bare. */
+  linkState?: Record<string, Json>
   generate?: BoardGenerator
+  /** Entries `{ id, off: true }` switch a generated space off (section 26); see `HoleEntry`. */
   spaces?: { id: string; label?: string; x: number; y: number; w?: number; h?: number; outline?: SpaceOutline; color?: string; props?: Record<string, PropValue> }[]
-  links?: { id?: string; from: string; to: string; kind?: string; oneWay?: boolean; place?: boolean; props?: Record<string, PropValue> }[]
+  /** `draw` says whether this link is drawn (section 25.4); `state` its starting values (section 25.1). */
+  links?: { id?: string; from: string; to: string; draw?: boolean; kind?: string; oneWay?: boolean; place?: boolean; props?: Record<string, PropValue>; state?: Record<string, Json> }[]
 }
 
 export type ZoneScope = 'shared' | 'player'
@@ -503,6 +511,8 @@ export interface CustomView {
   boards: BoardView[]
   style: StyleView
   legalActions: LegalAction[]
+  /** Section 24: present only when this viewer's list of moves was cut short. */
+  legalActionsCut?: 'count' | 'steps'
   log: string[]
   mode: 'turns' | 'simultaneous'
   /** Simultaneous: who has locked in a choice. */
@@ -635,8 +645,11 @@ export interface LinkView {
   kind: string
   label: string | null
   color: string | null
+  /** Section 25.4: this link's own answer (a board's sides are drawn while its cell links are not). */
   drawn: boolean
   cards: CardView[]
+  /** Section 25.3: the link's declared values; present only when its board declares `linkState`. Public. */
+  state?: Record<string, Json>
 }
 
 export interface CardView {

@@ -2,13 +2,14 @@
 import type { GameDefinition } from '../../../../engine/types'
 import { BoardFields } from '../../tabs/PiecesTab'
 import { BoardEditor } from '../boardEdit/BoardEditor'
+import { fits, setCornersAndSides, withCorners } from '../boardEdit/tools'
 import { SetupEditor } from '../boardEdit/SetupEditor'
 import * as C from '../commands'
 import { useWorkshop } from '../ctx'
 import { Fold } from './Fold'
 import { splitSpace } from '../model'
 import { DrawerTab, DrawerTabs } from './DrawerTabs'
-import { Group, Pick } from './controls'
+import { Group, Pick, Switch } from './controls'
 import { LookTab } from './LookTab'
 import { ValuesBlock } from './PlaceDetails'
 import { WhenRow } from './WhenRow'
@@ -20,6 +21,8 @@ export function BoardTabs({ def, index: i, update }: { def: GameDefinition; inde
   const ws = useWorkshop()
   const boards = def.boards ?? []
   const b = boards[i]
+  const quiet = useEdit().quiet
+  const gen = b.generate
   const edit = (fn: (x: typeof b) => typeof b): void => update(d => ({ ...d, boards: (d.boards ?? []).map((x, k) => (k === i ? fn(x) : x)) }))
   const tabs: DrawerTab[] = [
     {
@@ -40,8 +43,18 @@ export function BoardTabs({ def, index: i, update }: { def: GameDefinition; inde
       id: 'details', label: 'Details', body: (
         <>
           <WhenRow thing={{ kind: 'board', id: b.id }} withChanges />
+          {gen && gen.kind !== 'track' && (
+            <Group title="Corners and sides">
+              <Switch label="Corners" on={gen.corners === true} disabled={ws.readOnly || (gen.corners !== true && !fits(withCorners(gen, true)))} title="A point where cells meet, to put pieces on"
+                onChange={on => quiet(on ? 'Turn corners on' : 'Turn corners off', d => setCornersAndSides(d, b.id, { corners: on }))} />
+              <Switch label="Sides" on={gen.sides === true} disabled={ws.readOnly || gen.corners !== true} title={gen.corners === true ? 'An edge between two corners, to put pieces on' : 'Needs corners'}
+                onChange={on => quiet(on ? 'Turn sides on' : 'Turn sides off', d => setCornersAndSides(d, b.id, { sides: on }))} />
+            </Group>
+          )}
           <ValuesBlock def={def} kind="board" id={b.id} state={b.state}
             onState={r => edit(x => { const n = { ...x }; if (Object.keys(r).length === 0) delete n.state; else n.state = r; return n })} />
+          <ValuesBlock def={def} kind="board" id={b.id} state={b.linkState} field="linkState"
+            onState={r => edit(x => { const n = { ...x }; if (Object.keys(r).length === 0) delete n.linkState; else n.linkState = r; return n })} />
           <Fold title="Advanced" defaultOpen={false}><BoardFields def={def} index={i} update={update} /></Fold>
         </>
       ),

@@ -8,7 +8,7 @@ import './boardEdit.css'
 const PALETTE_NAMES = new Set(['red', 'blue', 'green', 'gold', 'dark', 'plain', 'gray'])
 const MAX_CELL = 120
 const HANDLE_PAD = 20
-const DEFAULT_LABEL = /^(row \d+, column \d+|step \d+|space \d+)$/i
+const DEFAULT_LABEL = /^(row \d+, column \d+|step \d+|space \d+|corner \d+, \d+|side between .*)$/i
 
 /** Fill and ring colours for a space: a palette name is styled in CSS, a hex colour in line. */
 function fillOf(color: string | null): { data: string | undefined; vars: Record<string, string> } {
@@ -95,12 +95,16 @@ export function BoardEditLayer({ board, brush, mode = 'paint', tokens, readOnly,
     if (mode === 'paint' && stroke && stroke.ids.length > 0) b = paintBoard(b, stroke.ids, brush)
     return b
   }, [board, draft, stroke, brush, mode])
-  const { preview, spaces, aspect } = useMemo(() => resolveSpaces(shown), [shown])
+  const resolved = useMemo(() => resolveSpaces(shown), [shown])
+  const { preview, aspect } = resolved
+  // Painting reaches the cells (holes too, so they can be painted back); setting up also reaches the corners and sides, but not holes.
+  const spaces = useMemo(() => (mode === 'place' ? [...resolved.spaces.filter(s => !s.off), ...resolved.extras] : resolved.spaces), [resolved, mode])
   const byId = useMemo(() => new Map(spaces.map(s => [s.id, s])), [spaces])
   const selected = useMemo(() => new Set(selection), [selection])
 
   const units = unitsAcross(shown.generate)
-  const minCell = coarse ? 44 : 28
+  // With corners to set pieces on, a cell is drawn bigger so its corners are not on top of each other; the stage scrolls.
+  const minCell = (coarse ? 44 : 28) + (mode === 'place' && resolved.extras.length > 0 ? 28 : 0)
   const fitCell = units && avail.w > 0 && avail.h > 0 ? Math.min(MAX_CELL, Math.max(minCell, Math.min(avail.w / units, (avail.h * aspect) / units))) : 0
   const cell = frozen ?? fitCell
   const frameW = units ? Math.round(cell * units) : Math.round(Math.max(0, Math.min(avail.w, avail.h * aspect)))
@@ -234,7 +238,7 @@ export function BoardEditLayer({ board, brush, mode = 'paint', tokens, readOnly,
 
   const tooBig = preview.skipped
   const gen = board.generate
-  const total = spaces.length
+  const total = resolved.spaces.filter(s => !s.off).length
   const frameStyle: CSSProperties = { width: frameW || undefined, height: frameH || undefined }
   const rename = renaming ? byId.get(renaming.id) : undefined
   const inputW = 128
@@ -260,6 +264,15 @@ export function BoardEditLayer({ board, brush, mode = 'paint', tokens, readOnly,
           onDoubleClick={e => { const id = cellAt(e.clientX, e.clientY); if (id) startRename(id) }}
         >
           <span id={helpId} className="sr-only">{`Arrows move, Space ${mode === 'place' ? 'puts the piece here' : 'paints'}, Shift and arrows pick a box, Delete ${mode === 'place' ? 'takes pieces off' : 'clears paint, F2 renames'}`}</span>
+          {resolved.extras.some(x => x.type === 'side') && (
+            <svg className="dz-be-links dz-be-sides" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              {resolved.extras.filter(x => x.type === 'side' && x.ends).map(x => {
+                const a = resolved.extras.find(c => c.id === x.ends?.[0])
+                const c = resolved.extras.find(k => k.id === x.ends?.[1])
+                return a && c ? <line key={x.id} x1={a.x} y1={a.y} x2={c.x} y2={c.y} /> : null
+              })}
+            </svg>
+          )}
           {(shown.links ?? []).length > 0 && (
             <svg className="dz-be-links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
               {(shown.links ?? []).map((l, i) => {
@@ -270,6 +283,7 @@ export function BoardEditLayer({ board, brush, mode = 'paint', tokens, readOnly,
             </svg>
           )}
           {spaces.map(s => <Cell key={s.id} s={s} cursor={s.id === at} picked={selected.has(s.id) || (stroke?.ids.includes(s.id) ?? false)} tokens={tokens?.get(s.id)} />)}
+          {mode !== 'place' && resolved.extras.filter(x => x.type === 'corner').map(x => <span key={x.id} className="dz-be-dot-corner" style={{ left: `${x.x}%`, top: `${x.y}%` }} aria-hidden="true" />)}
           {rename && renaming && (
             <input
               className="dz-be-name" style={{ left: inputLeft, top: `calc(${rename.y}% - 18px)`, width: inputW }}
@@ -296,17 +310,17 @@ export function BoardEditLayer({ board, brush, mode = 'paint', tokens, readOnly,
 
 function Cell({ s, cursor, picked, tokens }: { s: EditSpace; cursor: boolean; picked: boolean; tokens?: CellToken[] }) {
   const f = fillOf(s.color)
-  const off = s.outline === 'none'
-  const style = { left: `${s.x}%`, top: `${s.y}%`, width: `${s.w}%`, height: `${s.h}%`, ...f.vars } as CSSProperties
+  const off = s.off || s.outline === 'none'
+  const style = (s.type === 'cell' ? { left: `${s.x}%`, top: `${s.y}%`, width: `${s.w}%`, height: `${s.h}%`, ...f.vars } : { left: `${s.x}%`, top: `${s.y}%` }) as CSSProperties
   const parts = [s.label, s.kind ? s.kind : '', s.color && !s.kind ? s.color : '', off ? 'off' : '', ...(tokens ?? []).map(t => t.title), picked ? 'selected' : ''].filter(Boolean)
   return (
     <button
       type="button" className="dz-be-cell" style={style} tabIndex={cursor ? 0 : -1}
-      data-be-id={s.id} data-outline={s.outline} data-c={f.data} data-cursor={cursor ? 'true' : undefined} data-picked={picked ? 'true' : undefined}
+      data-be-id={s.id} data-outline={s.type === 'cell' ? s.outline : 'point'} data-type={s.type === 'cell' ? undefined : s.type} data-off={s.off ? 'true' : undefined} data-c={f.data} data-cursor={cursor ? 'true' : undefined} data-picked={picked ? 'true' : undefined}
       aria-label={parts.join(', ')}
     >
       <span className="dz-be-shape" aria-hidden="true" />
-      {!s.plainLabel && !DEFAULT_LABEL.test(s.label) && <span className="dz-be-label" aria-hidden="true">{s.label}</span>}
+      {s.type === 'cell' && !s.plainLabel && !DEFAULT_LABEL.test(s.label) && <span className="dz-be-label" aria-hidden="true">{s.label}</span>}
       {tokens && tokens.length > 0 && (
         <span className="dz-be-tokens" aria-hidden="true">
           {tokens.slice(0, 3).map(t => <span key={t.key} className="dz-be-token" data-seat={t.seat ?? 'x'} data-ghost={t.ghost ? 'true' : undefined}>{t.text}</span>)}

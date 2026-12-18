@@ -28,3 +28,20 @@ describe('a piece that starts in a place of its own', () => {
     expect(r.def.zones.find(z => z.id === home)?.scope).toBe('shared')
   })
 })
+
+describe('a piece that starts on a corner or a side', () => {
+  it('is found with space() for a corner and link() for a side, in separate steps', () => {
+    const r = placeOn(base(), { piece: 'tokens', owner: 'none', board: 'b', ids: ['v0,0', 'v0,0-v0,1'] })
+    if ('error' in r) throw new Error(r.error)
+    const text = JSON.stringify(r.def.setup)
+    expect(text).toContain('"fn":"space"')
+    expect(text).toContain('"fn":"link"')
+    expect(Array.isArray(r.def.setup) ? r.def.setup.length : 0).toBe(2)
+  })
+  it('writes the same single step as before when no side is placed', () => {
+    const r = placeOn(base(), { piece: 'tokens', owner: 'none', board: 'b', ids: ['0,0', 'v0,0'] })
+    if ('error' in r) throw new Error(r.error)
+    expect(JSON.stringify(r.def.setup)).not.toContain('"fn":"link"')
+    expect(Array.isArray(r.def.setup) ? r.def.setup.length : 0).toBe(1)
+  })
+})

@@ -5,7 +5,7 @@ import { radioArrows, useRadioStops } from '../radioGroup'
 import { BoardEditLayer } from './BoardEditLayer'
 import {
   Brush, DEFAULT_BRUSHES, ERASE_BRUSH, OFF_BRUSH, PALETTE, SHAPES, ShapeKind, brushesOf, checkerIds, editBoard, makeBrush, paintBoard, renameSpace,
-  resolveSpaces, reshape, resized, shapeOf, withGenerator,
+  fits, resolveSpaces, reshape, resized, setCornersAndSides, shapeOf, withGenerator, withCorners,
 } from './tools'
 
 interface Props {
@@ -32,7 +32,7 @@ const swatch = (color: string | undefined): string | undefined => (color && PALE
 
 function BrushChip({ brush, on, onPick }: { brush: Brush; on: boolean; onPick: () => void }) {
   return (
-    <button type="button" className="dz-quiet dz-be-chip" aria-pressed={on} onClick={onPick} title={brush.erase ? 'Take paint off' : brush.off ? 'Switch spaces off (hidden)' : undefined}>
+    <button type="button" className="dz-quiet dz-be-chip" aria-pressed={on} onClick={onPick} title={brush.erase ? 'Take paint off' : brush.off ? 'Switch spaces off: a hole in the board' : undefined}>
       <span className="dz-be-dot" data-c={swatch(brush.color)} data-off={brush.off ? 'true' : undefined} aria-hidden="true" />
       {brush.label}
     </button>
@@ -85,6 +85,8 @@ export function BoardEditor({ board, boards, setBoardId, readOnly, commit }: Pro
       return next === d ? null : { def: next, message: `${what}.` }
     })
   }
+  const toggleCorners = (on: boolean): void => { commit(on ? 'Turned corners on' : 'Turned corners off', d => setCornersAndSides(d, board.id, { corners: on })) }
+  const toggleSides = (on: boolean): void => { commit(on ? 'Turned sides on' : 'Turned sides off', d => setCornersAndSides(d, board.id, { sides: on })) }
   const pickShape = (s: ShapeKind): void => {
     if (readOnly || s === shape) return
     setGenerator(reshape(gen, s), `Changed the board to a ${s}`)
@@ -130,11 +132,19 @@ export function BoardEditor({ board, boards, setBoardId, readOnly, commit }: Pro
             </div>
             {gen.kind === 'grid' || gen.kind === 'hex' ? (
               <>
-                <Stepper label="Rows" value={gen.rows} min={1} canGrow={!readOnly && (gen.rows + 1) * gen.cols <= 400} onChange={n => size({ rows: n })} />
-                <Stepper label="Columns" value={gen.cols} min={1} canGrow={!readOnly && gen.rows * (gen.cols + 1) <= 400} onChange={n => size({ cols: n })} />
+                <Stepper label="Rows" value={gen.rows} min={1} canGrow={!readOnly && fits({ ...gen, rows: gen.rows + 1 })} onChange={n => size({ rows: n })} />
+                <Stepper label="Columns" value={gen.cols} min={1} canGrow={!readOnly && fits({ ...gen, cols: gen.cols + 1 })} onChange={n => size({ cols: n })} />
               </>
             ) : (
               <Stepper label="Spaces" value={gen.count} min={1} canGrow={!readOnly && gen.count < 400} onChange={n => size({ count: n })} />
+            )}
+            {gen.kind !== 'track' && (
+              <>
+                <button type="button" className="dz-quiet dz-be-chip" aria-pressed={gen.corners === true} disabled={readOnly || (gen.corners !== true && !fits(withCorners(gen, true)))}
+                  onClick={() => toggleCorners(gen.corners !== true)}>Corners</button>
+                <button type="button" className="dz-quiet dz-be-chip" aria-pressed={gen.sides === true} disabled={readOnly || gen.corners !== true}
+                  onClick={() => toggleSides(gen.sides !== true)}>Sides</button>
+              </>
             )}
             {gen.kind === 'grid' && (
               <button type="button" className="dz-quiet dz-be-chip" aria-pressed={gen.diagonals === true} disabled={readOnly}

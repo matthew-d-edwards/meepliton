@@ -13,21 +13,21 @@ import { useEdit } from './useEdit'
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
 
 /** "Add value": the kinds a changeable value can be, then the list of them. Used by places and boards (pieces keep theirs in Advanced). */
-export function ValuesBlock({ def, kind, id, state, onState }: { def: GameDefinition; kind: 'place' | 'board'; id: string; state: Record<string, Json> | undefined; onState: (r: Record<string, Json>) => void }) {
+export function ValuesBlock({ def, kind, id, state, onState, field = 'state' }: { def: GameDefinition; kind: 'place' | 'board'; id: string; state: Record<string, Json> | undefined; onState: (r: Record<string, Json>) => void; /** `linkState`: the values of a board's links, not its spaces (section 25). */ field?: 'state' | 'linkState' }) {
   const ws = useWorkshop()
   const edit = useEdit()
   const [open, setOpen] = useState(false)
   const n = Object.keys(state ?? {}).length
   return (
-    <Group title="Values">
+    <Group title={field === 'linkState' ? 'Link values' : 'Values'}>
       {!ws.readOnly && (
         <Pick label="Add" value="" options={[{ value: '', label: 'Choose...' }, ...C.DECLARED_KINDS.map(k => ({ value: k.id, label: k.label }))]}
-          onChange={v => { if (v) { setOpen(true); edit.quiet('Add a value', d => C.addDeclaredValue(d, { kind, id }, v as (typeof C.DECLARED_KINDS)[number]['id'])) } }} />
+          onChange={v => { if (v) { setOpen(true); edit.quiet(field === 'linkState' ? 'Add a link value' : 'Add a value', d => C.addDeclaredValue(d, { kind, id }, v as (typeof C.DECLARED_KINDS)[number]['id'], field)) } }} />
       )}
       {n > 0 && (
         <Fold title="Edit" count={n} defaultOpen={false} open={open || undefined} onToggle={setOpen}>
-          <DeclaredValues path={`${kind === 'place' ? 'zones' : 'boards'}[${(kind === 'place' ? def.zones : def.boards ?? []).findIndex(x => x.id === id)}].state`}
-            label="Changeable values" hint="" addLabel="Add a number" rows={state ?? {}} def={def} onChange={onState} />
+          <DeclaredValues path={`${kind === 'place' ? 'zones' : 'boards'}[${(kind === 'place' ? def.zones : def.boards ?? []).findIndex(x => x.id === id)}].${field}`}
+            label={field === 'linkState' ? 'Link values' : 'Changeable values'} hint="" addLabel="Add a number" rows={state ?? {}} def={def} onChange={onState} />
         </Fold>
       )}
     </Group>

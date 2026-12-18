@@ -10,6 +10,9 @@ export type OwnerKey = string
 export const seatOwner = (seat: number): OwnerKey => `seat:${seat}`
 export const seatOf = (owner: OwnerKey): number | null => { const m = /^seat:(\d+)$/.exec(owner); return m ? Number(m[1]) : null }
 
+/** The id a generated side has: two corner ids (section 27.2). */
+export const isSide = (id: string): boolean => /^v\d+,\d+-v\d+,\d+$/.test(id)
+
 export interface PlaceSet { piece: string; owner: OwnerKey; board: string; at: string[] }
 
 export function readPlace(s: Settings): PlaceSet {
@@ -35,20 +38,26 @@ export function placeKind(): BlockKind {
       const seat = seatOf(p.owner)
       if (comp.perPlayer === true ? !(seat !== null || p.owner === 'each') : p.owner !== 'none') return { error: 'That owner does not fit this piece.' }
 
-      const source = (who: Expr): Stmt => cmd('move', call('top', get(who, comp.zone)), call('space', ref(p.board), ref('pos')))
-      const perSpace = (body: Stmt): Stmt => ({ op: 'foreach', var: 'pos', in: { op: 'list', items: p.at.map(lit) }, do: [body] })
+      // A side (section 27) is a link, found with `link`; every other place is a space.
+      const sides = p.at.filter(isSide)
+      const spaces = p.at.filter(id => !isSide(id))
+      const find = (fn: 'space' | 'link') => call(fn, ref(p.board), ref('pos'))
+      const source = (who: Expr, fn: 'space' | 'link'): Stmt => cmd('move', call('top', get(who, comp.zone)), find(fn))
+      const perSpace = (ids: string[], body: Stmt): Stmt => ({ op: 'foreach', var: 'pos', in: { op: 'list', items: ids.map(lit) }, do: [body] })
+      const all: { fn: 'space' | 'link'; ids: string[] }[] = [{ fn: 'space', ids: spaces }, { fn: 'link', ids: sides }]
+      const groups = all.filter(g => g.ids.length > 0)
 
-      let stmt: Stmt
-      if (seat !== null) {
-        const mine = perSpace(source(call('at', ref('players'), seat - 1)))
-        // A seat the smallest table does not have is only filled when someone sits there.
-        stmt = seat > ctx.def.meta.minPlayers ? { op: 'if', cond: bin('>', call('count', ref('players')), seat - 1), then: [mine] } : mine
-      } else if (p.owner === 'each') {
-        stmt = { op: 'foreach', var: 'who', in: ref('players'), do: [perSpace(source(ref('who')))] }
-      } else {
-        stmt = perSpace(cmd('move', call('top', ref(comp.zone)), call('space', ref(p.board), ref('pos'))))
+      const make = (g: { fn: 'space' | 'link'; ids: string[] }): Stmt => {
+        if (seat !== null) {
+          const mine = perSpace(g.ids, source(call('at', ref('players'), seat - 1), g.fn))
+          // A seat the smallest table does not have is only filled when someone sits there.
+          return seat > ctx.def.meta.minPlayers ? { op: 'if', cond: bin('>', call('count', ref('players')), seat - 1), then: [mine] } : mine
+        }
+        if (p.owner === 'each') return { op: 'foreach', var: 'who', in: ref('players'), do: [perSpace(g.ids, source(ref('who'), g.fn))] }
+        return perSpace(g.ids, cmd('move', call('top', ref(comp.zone)), find(g.fn)))
       }
-      return { setup: [stmt] }
+      const stmts = groups.map(make)
+      return { setup: stmts }
     },
   }
 }

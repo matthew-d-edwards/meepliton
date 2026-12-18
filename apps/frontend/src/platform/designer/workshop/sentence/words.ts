@@ -102,8 +102,8 @@ const withName = (cx: Cx, name: string, local: Local): Cx => ({ ...cx, names: ne
 const rememberedKind = (k: 'number' | 'list' | 'piece' | 'player' | 'place'): Kind | null => (k === 'list' ? null : k === 'place' ? 'space' : k)
 
 const ZONE_CALLS = new Set(['allOn'])
-const SPACE_CALLS = new Set(['spaces', 'linked', 'neighbors', 'ray', 'around', 'reachable', 'spread', 'line'])
-const LINK_CALLS = new Set(['links', 'linksAt', 'linksBetween'])
+const SPACE_CALLS = new Set(['spaces', 'cells', 'corners', 'beside', 'linked', 'neighbors', 'ray', 'around', 'reachable', 'spread', 'line'])
+const LINK_CALLS = new Set(['links', 'linksAt', 'linksBetween', 'linksWithin'])
 const KEEP_KIND_CALLS = new Set(['filter', 'sortBy', 'take', 'drop', 'reverse', 'distinct', 'without', 'concat', 'union', 'intersect', 'minBy', 'maxBy', 'first', 'last', 'top', 'bottom'])
 
 /** What the members of a list are, when that can be told from how the list is made. */
@@ -568,7 +568,11 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
     case 'modified': { const x = a(0); const n = a(1); return wrap(x, n)(() => `${n} after ${x} changes`) }
     // boards
     case 'spaces': { const x = a(0); return wrap(x)(() => `every space of ${x}`) }
-    case 'links': { const x = a(0); return wrap(x)(() => `every link of ${x}`) }
+    case 'cells': { const x = a(0); return wrap(x)(() => `every cell of ${x}`) }
+    case 'corners': { const x = a(0); return wrap(x)(() => `every corner of ${x}`) }
+    case 'beside': { const x = a(0); const k = args[1] === undefined ? '' : a(1); return wrap(x, k)(() => `the spaces beside ${x}${k ? ` (${k})` : ''}`) }
+    case 'linksWithin': { const x = a(0); const k = args[1] === undefined ? '' : a(1); return wrap(x, k)(() => `the ${k ? `${k} ` : ''}links inside ${x}`) }
+    case 'links': { const x = a(0); const k = args[1] === undefined ? '' : a(1); return wrap(x, k)(() => `every ${k ? `${k} ` : ''}link of ${x}`) }
     case 'space': case 'cell': {
       const board = a(0)
       if (args.length >= 3) { const r = a(1); const c = a(2); return wrap(board, r, c)(() => `the space of ${board} in row ${r} and column ${c}`) }
@@ -578,7 +582,7 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
     case 'linked': case 'neighbors': { const x = a(0); return wrap(x)(() => `the spaces next to ${x}`) }
     case 'go': { const x = a(0); const k = args[1] === undefined ? '' : a(1); return wrap(x, k)(() => `the space reached from ${x}${k ? ` going ${k}` : ''}`) }
     case 'ray': { const x = a(0); const k = args[1] === undefined ? '' : a(1); return wrap(x, k)(() => `the spaces in a line from ${x}${k ? ` going ${k}` : ''}`) }
-    case 'linksAt': { const x = a(0); return wrap(x)(() => `the links touching ${x}`) }
+    case 'linksAt': { const x = a(0); const k = args[1] === undefined ? '' : a(1); return wrap(x, k)(() => `the ${k ? `${k} ` : ''}links touching ${x}`) }
     case 'ends': { const x = a(0); return wrap(x)(() => `the two spaces ${x} joins`) }
     case 'linksBetween': { const x = a(0); const n = a(1); return wrap(x, n)(() => `the links between ${x} and ${n}`) }
     case 'distance': { const x = a(0); const n = a(1); return wrap(x, n)(() => `the fewest steps from ${x} to ${n}`) }

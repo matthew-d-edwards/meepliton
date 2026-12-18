@@ -21,7 +21,7 @@ export function buildBlocks(m: TableModel): Blocks {
       actionable,
       node: mode === 'count'
         ? <CountChip label={b.label} count={boardCount(b)} />
-        : <BoardView board={b} art={view.style.boards[b.id]} selectable={pickSel} selectedIds={picker.selectedIds} actionNames={canAct && !ask ? picker.actionNames : NO_NAMES} onPick={picker.pick} />,
+        : <BoardView board={b} art={view.style.boards[b.id]} selectable={pickSel} selectedIds={picker.selectedIds} actionNames={canAct && !ask ? picker.actionNames : NO_NAMES} onPick={picker.pick} players={view.players} />,
     })
   }
   const zones = new Map<string, Block>()

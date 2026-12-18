@@ -96,7 +96,7 @@ function columnType(def: GameDefinition, prop: string): SlotType {
 const NUMBER_FNS = new Set(['count', 'countWhere', 'sum', 'sumOf', 'minOf', 'maxOf', 'min', 'max', 'abs', 'random', 'length', 'rows', 'cols', 'row', 'col', 'indexOf', 'pathCost', 'floor', 'ceil', 'round', 'seat'])
 const BOOL_FNS = new Set(['any', 'all', 'isEmpty', 'contains', 'containsText', 'startsWith', 'endsWith', 'has'])
 const TEXT_FNS = new Set(['str', 'join', 'upper', 'lower', 'seatColor'])
-const LIST_SPACE_FNS = new Set(['spaces', 'linked', 'neighbors', 'ray', 'around', 'reachable', 'line', 'linksAt'])
+const LIST_SPACE_FNS = new Set(['spaces', 'linked', 'neighbors', 'ray', 'around', 'reachable', 'line', 'linksAt', 'cells', 'corners', 'beside', 'linksWithin'])
 
 /** What a node gives: a number, a piece, a place... `any` when it cannot be told. */
 export function typeOf(n: Expr | Arg | undefined, env: Env, depth = 0): SlotType {
@@ -226,8 +226,12 @@ export function callWants(fn: string, count: number, env: Env): SlotType[] {
     case 'next': case 'prev': case 'seatColor': case 'opponents': case 'teammates': return fill('player')
     case 'holderPlayer': case 'zoneOf': case 'spaceOf': case 'owner': return fill('piece')
     case 'isEmpty': return fill('list')
-    case 'on': case 'row': case 'col': case 'around': case 'allOn': case 'linksAt': return fill('space')
-    case 'rows': case 'cols': case 'spaces': return fill('board')
+    case 'on': case 'row': case 'col': case 'around': case 'allOn': return fill('space')
+    case 'linksAt': return fill('space', 'text')
+    case 'rows': case 'cols': case 'spaces': case 'cells': case 'corners': return fill('board')
+    case 'beside': return fill('any', 'text')
+    case 'linksWithin': return fill('list', 'text')
+    case 'longestTrail': return fill('list', 'number', 'bool')
     case 'ends': return fill('any')
     case 'containsText': case 'startsWith': case 'endsWith': return fill('text', 'text')
     default: return fill()

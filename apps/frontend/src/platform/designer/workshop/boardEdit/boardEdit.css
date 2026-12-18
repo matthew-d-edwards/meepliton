@@ -120,3 +120,15 @@
 .dz-su-swatch + * { margin-left: 0; }
 .dz-su-over { border-color: var(--accent); background: var(--accent-dim); }
 .dz-su .dz-be-cell { cursor: copy; }
+
+/* Corners and sides (section 27): drawn faintly while painting; buttons of their own while setting up, never smaller than a finger. */
+.dz-be-sides line { stroke: var(--edge-subtle); stroke-width: 3; }
+.dz-be-dot-corner { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: var(--edge-strong); transform: translate(-50%, -50%); pointer-events: none; }
+.dz-be-cell[data-type] { width: 28px; height: 28px; transform: translate(-50%, -50%); z-index: 2; }
+@media (pointer: coarse) { .dz-be-cell[data-type] { width: 44px; height: 44px; } }
+.dz-be-cell[data-type] .dz-be-shape { inset: auto; left: 50%; top: 50%; width: 12px; height: 12px; border-radius: 50%; transform: translate(-50%, -50%); }
+.dz-be-cell[data-type] .dz-be-shape::after { border-radius: 50%; }
+.dz-be-cell[data-type='side'] .dz-be-shape { width: 16px; height: 8px; border-radius: 4px; }
+.dz-be-cell[data-type] .dz-be-tokens { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.dz-be-cell[data-off='true'] .dz-be-shape { background: transparent; border: 1px dashed var(--edge-strong); box-sizing: border-box; opacity: .7; }
+.dz-be-cell[data-off='true'] .dz-be-shape::after { display: none; }

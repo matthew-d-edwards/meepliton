@@ -301,6 +301,14 @@ g[data-color='dark'] { --lc: var(--text-bright); }
 g[data-color='plain'] { --lc: var(--g-text); }
 .lineTarget { stroke-width: 2.4; stroke-dasharray: 6 3; }
 .lineSelected { stroke: var(--g-accent); stroke-width: 3; stroke-dasharray: none; }
+.lineOwned { stroke-width: 4; }
+.lineOwned.lineTarget { stroke-width: 4; }
+.linkValue {
+  position: absolute; z-index: 3; pointer-events: none; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); transform: translate(-50%, calc(-50% - 14px));
+  min-width: var(--space-4); padding: 0 var(--space-1); text-align: center;
+  font-family: var(--g-f-mono); font-size: .65rem; line-height: 1.3; color: var(--g-bright);
+  background: var(--g-overlay); border: 1px solid var(--g-edge-strong); border-radius: var(--radius-pill);
+}
 .linkLabel {
   position: absolute; left: 50%; top: 100%; transform: translateX(-50%); z-index: 1; pointer-events: none; white-space: nowrap;
   padding: 0 var(--space-1); border-radius: var(--radius-sm);
@@ -383,6 +391,25 @@ g[data-color='plain'] { --lc: var(--g-text); }
   width: var(--space-12); height: var(--space-12); transform: translate(-50%, -50%); pointer-events: none;
 }
 .place:has(.linkHit) { z-index: 2; }
+/* A side: its pieces lie along it, and it stays above the cells it borders so it can be chosen. */
+.place[data-kind='side']:has(.linkHit) { z-index: 4; }
+.place[data-kind='side'] .pieces { transform: rotate(var(--up)); }
+.place[data-kind='side'] .check { transform: rotate(calc(var(--up) * -1)); }
+
+/* A corner (section 27.5): a dot drawn above the cells and the sides; its tap target never drops below 44px however small the dot. */
+.space[data-outline='point'] {
+  z-index: 5; width: max(calc(var(--w) * 1%), 44px); height: max(calc(var(--h) * 1%), 44px);
+  --ring: var(--g-edge-strong); --fill: var(--g-edge-strong); --bw: 0px;
+}
+.space[data-outline='point'] .shape, .space[data-outline='point'] .shape::after { border-radius: 50%; }
+.space[data-outline='point'] .shape { inset: auto; left: 50%; top: 50%; width: 8px; height: 8px; transform: translate(-50%, -50%); opacity: .55; }
+.space[data-outline='point'].spaceTarget .shape, .space[data-outline='point'].spaceSelected .shape { display: block; width: 18px; height: 18px; opacity: 1; --bw: 3px; }
+.space[data-outline='point'].spaceTarget { z-index: 6; --ring: var(--g-cue); --fill: var(--g-cue); }
+.space[data-outline='point'].spaceSelected { --ring: var(--g-accent); --fill: var(--g-accent); }
+.space[data-outline='point'] .pieces { inset: auto; left: 50%; top: 50%; width: 28px; height: 28px; transform: translate(-50%, -50%); }
+.space[data-outline='point'] .marker { display: none; }
+.space[data-outline='point'] { pointer-events: none; }
+.space[data-outline='point'] .hit, .space[data-outline='point'] .seeBtn { pointer-events: auto; border-radius: 50%; }
 .place .marker { width: 50%; }
 .placeParallel { width: var(--space-8); height: var(--space-8); }
 .placeTarget .placeLabel, .placeSelected .placeLabel { border-color: var(--g-cue); }

@@ -409,17 +409,20 @@ function newDecl(kind: (typeof DECLARED_KINDS)[number]['id']): Json {
   }
 }
 
-/** Give a piece type, a place or a board's spaces a changeable value that says what it may be. */
-export function addDeclaredValue(def: GameDefinition, target: Thing, kind: (typeof DECLARED_KINDS)[number]['id']): CmdResult | null {
+/** Give a piece type, a place or a board's spaces (or, with `field: 'linkState'`, a board's links) a changeable value that says what it may be. */
+export function addDeclaredValue(def: GameDefinition, target: Thing, kind: (typeof DECLARED_KINDS)[number]['id'], field: 'state' | 'linkState' = 'state'): CmdResult | null {
   const word = DECLARED_KINDS.find(k => k.id === kind)?.word ?? 'value'
   const sec = target.kind === 'piece' ? 'components' : target.kind === 'place' ? 'zones' : target.kind === 'board' ? 'boards' : null
-  if (!sec) return null
-  const list = (def[sec] as unknown as { id: string; state?: Record<string, Json> }[] | undefined) ?? []
+  if (!sec || (field === 'linkState' && sec !== 'boards')) return null
+  const list = (def[sec] as unknown as ({ id: string; state?: Record<string, Json>; linkState?: Record<string, Json> })[] | undefined) ?? []
   const i = list.findIndex(x => x.id === target.id)
   if (i < 0) return null
-  const name = uniqueId(word, Object.keys(list[i].state ?? {}))
-  const next = list.map((x, j) => (j === i ? { ...x, state: { ...(x.state ?? {}), [name]: newDecl(kind) } } : x))
-  return { def: { ...def, [sec]: next }, select: target, focus: `${sec}[${i}].state`, message: `Gave ${target.id} a changeable value called ${name}. Say what it can be.` }
+  // A name means one thing on a board: a value of its spaces and a value of its links never share one (section 25.1).
+  const taken = [...Object.keys(list[i].state ?? {}), ...Object.keys(list[i].linkState ?? {})]
+  const name = uniqueId(word, taken)
+  const next = list.map((x, j) => (j === i ? { ...x, [field]: { ...(x[field] ?? {}), [name]: newDecl(kind) } } : x))
+  const what = field === 'linkState' ? 'a changeable value on each link' : 'a changeable value'
+  return { def: { ...def, [sec]: next }, select: target, focus: `${sec}[${i}].${field}`, message: `Gave ${target.id} ${what} called ${name}. Say what it can be.` }
 }
 
 // ── Places, values, stages ───────────────────────────────────────────────────

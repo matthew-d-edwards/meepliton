@@ -95,6 +95,7 @@ export function ActionsBody({ m, kind, covered = NONE }: BodyProps): ReactNode {
     case 'actions':
       return (
         <>
+          {view.legalActionsCut && <p className={styles.hint} role="status" data-cut={view.legalActionsCut}>{cutNotice(view.legalActionsCut)}</p>}
           {simultaneous && view.mySubmission && (
             <p className={styles.chosen} role="status">
               You chose {describeAction(view.mySubmission)} {'\u2014'} waiting for {waitingFor} {waitingFor === 1 ? 'other' : 'others'}.
@@ -130,6 +131,9 @@ export function ActionsBody({ m, kind, covered = NONE }: BodyProps): ReactNode {
       return null
   }
 }
+
+/** Section 24: the list of moves was cut short; one line, nothing else. */
+export const cutNotice = (cut: 'count' | 'steps'): string => cut === 'count' ? 'Only the first 500 moves are listed.' : 'The list of moves is cut short.'
 
 /** The action area. When its content is taller than its box it pops out below its edge (scrolling inside, never past 70% of the screen). */
 export function ActionsWidget(p: WidgetProps) {
