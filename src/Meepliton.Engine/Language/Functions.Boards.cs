@@ -17,35 +17,26 @@ internal static partial class Functions
         return
         [
             new("spaces", boards, "Every space on a board, in the order they were defined.", [E("board")],
-                (it, a, _) =>
-                {
-                    var b = Board(it, a[0], "spaces");
-                    return b.Spaces.Select(s => (object?)Ref(b, s)).ToList();
-                }),
+                (it, a, _) => Spaces(it, a[0], "spaces", null)),
             new("links", boards, "Every link on a board, optionally only those of one kind, like links(board, \"side\").", [E("board"), O("kind")],
                 (it, a, _) =>
                 {
                     var b = Board(it, a[0], "links");
                     it.Charge(b.Links.Count / 32);
-                    return b.Links.Where(l => a.Length < 2 || a[1] is null || Values.Equal(l.Kind, a[1])).Select(l => (object?)Ref(b, l)).ToList();
+                    return b.Links.Where(l => OfKind(l, a)).Select(l => (object?)Ref(b, l)).ToList();
                 }),
             new("cells", boards, "The spaces of a board that have row and col properties: the cells of a grid or hex board, without its corners.", [E("board")],
-                (it, a, _) =>
-                {
-                    var b = Board(it, a[0], "cells");
-                    it.Charge(b.Spaces.Count / 32);
-                    return b.Spaces.Where(s => s.Props.GetValueOrDefault("row") is long && s.Props.GetValueOrDefault("col") is long).Select(s => (object?)Ref(b, s)).ToList();
-                }),
+                (it, a, _) => Spaces(it, a[0], "cells", s => s.Props.GetValueOrDefault("row") is long && s.Props.GetValueOrDefault("col") is long)),
             new("corners", boards, "The spaces of a board whose corner property is true: the corners a grid or hex board was generated with, or spaces marked that way by hand.", [E("board")],
-                (it, a, _) =>
-                {
-                    var b = Board(it, a[0], "corners");
-                    it.Charge(b.Spaces.Count / 32);
-                    return b.Spaces.Where(s => s.Props.GetValueOrDefault(BoardGenerators.CornerProp) is true).Select(s => (object?)Ref(b, s)).ToList();
-                }),
+                (it, a, _) => Spaces(it, a[0], "corners", s => s.Props.GetValueOrDefault(BoardGenerators.CornerProp) is true)),
             new("space", boards, "A space by id, or nothing. With three arguments, space(board, row, col) finds a space by its row and col properties.",
                 [E("board"), E("id"), O("col")],
-                (it, a, _) => a.Length == 3 ? CellAt(it, a[0], a[1], a[2], "space") : SpaceById(it, a[0], a[1], "space")),
+                (it, a, _) =>
+                {
+                    var b = Board(it, a[0], "space");
+                    var found = a.Length == 3 ? b.Cell(Num(a[1], "space"), Num(a[2], "space")) : a[1] is string id ? b.SpaceById.GetValueOrDefault(id) : null;
+                    return found is null ? null : Ref(b, found);
+                }),
             new("link", boards, "A link by id, or nothing.", [E("board"), E("id")],
                 (it, a, _) =>
                 {
@@ -55,7 +46,7 @@ internal static partial class Functions
             new("linked", boards, "The spaces one link away, optionally only along links of one kind.", [E("space"), O("kind")],
                 (it, a, _) => Linked(it, a[0], a.Length > 1 ? a[1] : null, "linked")),
             new("go", boards, "The space reached along a link of the given kind, or nothing.", [E("space"), E("kind")],
-                (it, a, _) => Go(it, a[0], a[1], "go") is { } r ? Ref(r.Board, r.Space) : null),
+                (it, a, _) => SpaceArg(it, a[0], "go") is var (b, s) && StepOfKind(b, s, a[1]) is { } next ? Ref(b, next) : null),
             new("ray", boards, "The spaces reached by repeating go(kind) until it runs out or comes back to a space already passed (at most 400).",
                 [E("space"), E("kind")],
                 (it, a, _) =>
@@ -78,7 +69,7 @@ internal static partial class Functions
                 (it, a, _) =>
                 {
                     var (b, s) = SpaceArg(it, a[0], "linksAt");
-                    return b.Incident(s.Id).Where(l => a.Length < 2 || a[1] is null || Values.Equal(l.Kind, a[1])).Select(l => (object?)Ref(b, l)).ToList();
+                    return b.Incident(s.Id).Where(l => OfKind(l, a)).Select(l => (object?)Ref(b, l)).ToList();
                 }),
             new("beside", boards, "The spaces linked to both ends of a link, optionally only along links of one kind. For a side of a board with corners, beside(side, \"corner\") is the one or two cells it runs along.",
                 [E("link"), O("kind")],
@@ -188,17 +179,16 @@ internal static partial class Functions
             ? (b, link)
             : throw new RuleException($"{fn}() needs a link, not {Values.TypeName(v)}.");
 
-    private static object? SpaceById(Interpreter it, object? board, object? id, string fn)
+    /// <summary>The spaces of a board that pass a test on how they were defined, in the order they were defined.</summary>
+    private static List<object?> Spaces(Interpreter it, object? board, string fn, Func<SpaceDef, bool>? keep)
     {
         var b = Board(it, board, fn);
-        return id is string s && b.SpaceById.TryGetValue(s, out var space) ? Ref(b, space) : null;
+        if (keep is not null) it.Charge(b.Spaces.Count / 32);
+        return b.Spaces.Where(s => keep is null || keep(s)).Select(s => (object?)Ref(b, s)).ToList();
     }
 
-    private static object? CellAt(Interpreter it, object? board, object? row, object? col, string fn)
-    {
-        var b = Board(it, board, fn);
-        return b.Cell(Num(row, fn), Num(col, fn)) is { } s ? Ref(b, s) : null;
-    }
+    /// <summary>True when a link is of the kind given as the optional second argument (or none was given).</summary>
+    private static bool OfKind(LinkDef link, object?[] a) => a.Length < 2 || a[1] is null || Values.Equal(link.Kind, a[1]);
 
     // ---- row and column shorthands ----
 
@@ -213,12 +203,6 @@ internal static partial class Functions
     // ---- links ----
 
     private static SpaceDef? StepOfKind(BoardDef b, SpaceDef from, object? kind) => kind is string name ? b.Next(from.Id, name) : null;
-
-    private static (BoardDef Board, SpaceDef Space)? Go(Interpreter it, object? space, object? kind, string fn)
-    {
-        var (b, s) = SpaceArg(it, space, fn);
-        return StepOfKind(b, s, kind) is { } next ? (b, next) : null;
-    }
 
     private static List<object?> Linked(Interpreter it, object? space, object? kind, string fn)
     {

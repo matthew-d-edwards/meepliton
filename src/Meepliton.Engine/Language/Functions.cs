@@ -20,15 +20,7 @@ internal static partial class Functions
             // ---- lists ----
             new("count", lists, "The number of items in a list, or pieces in a place. With a test, like count(hand, c => c.suit == \"hearts\"), how many items the test is true for.",
                 [E("list"), new ParamSpec("where", IsLambda: true, Optional: true)],
-                (it, a, s) =>
-                {
-                    if (a.Length < 2 || a[1] is null) return (long)it.CountOf(a[0]);
-                    var call = it.Prepare(Lambda(a[1]), s);
-                    long n = 0;
-                    foreach (var x in Loop(it, a, s))
-                        if (Test(call.Invoke(x), "count")) n++;
-                    return n;
-                }),
+                (it, a, s) => (long)(a.Length < 2 || a[1] is null ? it.CountOf(a[0]) : Passing(it, a, s, "count").Count())),
             new("isEmpty", lists, "True when the list or zone has nothing in it.", [E("list")],
                 (it, a, _) => it.CountOf(a[0]) == 0),
             new("first", lists, "The first item (the bottom piece of a place), or nothing when empty.", [E("list")],
@@ -139,14 +131,7 @@ internal static partial class Functions
 
             // ---- queries ----
             new("filter", queries, "The items for which the test is true.", [E("list"), L("where")],
-                (it, a, s) =>
-                {
-                    var call = it.Prepare(Lambda(a[1]), s);
-                    var kept = new List<object?>();
-                    foreach (var x in Loop(it, a, s))
-                        if (Test(call.Invoke(x), "filter")) kept.Add(x);
-                    return kept;
-                }),
+                (it, a, s) => Passing(it, a, s, "filter").ToList()),
             new("map", queries, "With a list and an expression: a new list with the expression applied to each item. With nothing in the brackets: an empty map (see put, get, has, keys, values).",
                 [new ParamSpec("list", Optional: true), new ParamSpec("value", IsLambda: true, Optional: true)],
                 (it, a, s) => a.Length switch
@@ -156,13 +141,7 @@ internal static partial class Functions
                     _ => throw new RuleException("map() takes either nothing (an empty map) or a list and an expression."),
                 }),
             new("any", queries, "True when the test is true for at least one item.", [E("list"), L("where")],
-                (it, a, s) =>
-                {
-                    var call = it.Prepare(Lambda(a[1]), s);
-                    foreach (var x in Loop(it, a, s))
-                        if (Test(call.Invoke(x), "any")) return true;
-                    return false;
-                }),
+                (it, a, s) => Passing(it, a, s, "any").Any()),
             new("all", queries, "True when the test is true for every item.", [E("list"), L("where")],
                 (it, a, s) =>
                 {
@@ -302,6 +281,14 @@ internal static partial class Functions
         var l = it.AsList(a[0]);
         it.Charge(l.Count);
         return l;
+    }
+
+    /// <summary>The items the test of a query is true for, asked one at a time as they are taken.</summary>
+    private static IEnumerable<object?> Passing(Interpreter it, object?[] a, Scope s, string fn)
+    {
+        var call = it.Prepare(Lambda(a[1]), s);
+        foreach (var x in Loop(it, a, s))
+            if (Test(call.Invoke(x), fn)) yield return x;
     }
 
     private static List<object?> Mapped(Interpreter it, object?[] a, Scope s)

@@ -8,8 +8,8 @@ namespace Meepliton.Engine;
 /// </summary>
 internal sealed class RuleSpelling
 {
-    /// <summary>One old spelling: the last version that had it, and the same thing written with what stays.</summary>
-    internal sealed record Row(int Until, string Old, bool Command, string Now, Func<IReadOnlyList<Expr>, Node?> To);
+    /// <summary>One old spelling: the last version that had it, the same thing written with what stays, and the built-in that now calls.</summary>
+    internal sealed record Row(int Until, string Old, bool Command, string Now, string? Calls, Func<IReadOnlyList<Expr>, Node?> To);
 
     public static readonly IReadOnlyList<Row> Rows =
     [
@@ -23,15 +23,15 @@ internal sealed class RuleSpelling
         Renamed("cell", "space"),
         Renamed("pathCost", "distance"),
         Renamed("holderPlayer", "owner"),
-        new(3, "row", false, "space.row", a => a.Count == 1 ? new GetExpr(a[0], "row") : null),
-        new(3, "col", false, "space.col", a => a.Count == 1 ? new GetExpr(a[0], "col") : null),
-        new(3, "spread", false, "reachable(start, null, s => test)", a => a.Count == 2 ? Call("reachable", a[0], new LiteralExpr(null), a[1]) : null),
-        new(3, "moveToBottom", true, "move(piece, place, \"bottom\")", a => a.Count == 2 ? new DoStmt("move", [a[0], a[1], new LiteralExpr("bottom")]) : null),
+        new(3, "row", false, "space.row", null, a => a.Count == 1 ? new GetExpr(a[0], "row") : null),
+        new(3, "col", false, "space.col", null, a => a.Count == 1 ? new GetExpr(a[0], "col") : null),
+        new(3, "spread", false, "reachable(start, null, s => test)", "reachable",
+            a => a.Count == 2 ? new CallExpr("reachable", [a[0], new LiteralExpr(null), a[1]]) : null),
+        new(3, "moveToBottom", true, "move(piece, place, \"bottom\")", null,
+            a => a.Count == 2 ? new DoStmt("move", [a[0], a[1], new LiteralExpr("bottom")]) : null),
     ];
 
-    private static Row Renamed(string old, string now) => new(3, old, false, now + "(...)", a => new CallExpr(now, a));
-
-    private static CallExpr Call(string fn, params Expr[] args) => new(fn, args);
+    private static Row Renamed(string old, string now) => new(3, old, false, now + "(...)", now, a => new CallExpr(now, a));
 
     private static readonly ILookup<string, Row> ByOld = Rows.ToLookup(r => r.Old);
 
@@ -63,20 +63,10 @@ internal sealed class RuleSpelling
     {
         if (_own.Contains(fn) || ByOld[fn].FirstOrDefault(r => r.Command == command && r.Until >= _written) is not { } row) return null;
         if (row.To(args) is not { } now) return null; // the wrong number of arguments: left as written, and reported as such
-        // what the row itself calls (worked out on empty arguments, so nothing the rule wrote is counted)
-        if (Calls(row.To([.. args.Select(Expr (_) => new LiteralExpr(null))])!).FirstOrDefault(_own.Contains) is { } taken)
-            error($"{fn}() is now written {row.Now}, but this game has its own '{taken}'. Give that another name.");
+        if (row.Calls is { } target && _own.Contains(target))
+            error($"{fn}() is now written {row.Now}, but this game has its own '{target}'. Give that another name.");
         return Changed(now, was);
     }
-
-    private static IEnumerable<string> Calls(Node n) => n switch
-    {
-        DoStmt d => [d.Fn],
-        CallExpr c => c.Args.SelectMany(Calls).Prepend(c.Fn),
-        GetExpr g => Calls(g.Target),
-        ListExpr l => l.Items.SelectMany(Calls),
-        _ => [],
-    };
 
     public IReadOnlyList<Stmt> Script(IReadOnlyList<Stmt> script, Action<string> error) => [.. script.Select(s => Statement(s, error))];
 

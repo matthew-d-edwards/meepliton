@@ -36,13 +36,14 @@ internal static class SchemaUpgrade
     /// <param name="written">The version the definition says it is written in: the one its rule text is read as (<see cref="RuleSpelling"/>).</param>
     public static JsonDocument? Upgrade(JsonElement definition, DiagnosticBag bag, out int written)
     {
-        written = VersionOf(definition) ?? Current;
+        written = Current;
         if (definition.ValueKind != JsonValueKind.Object) return null;
         try
         {
             var root = new JsonObject();
             foreach (var p in definition.EnumerateObject())
                 if (p.Name != "builder") root[p.Name] = JsonNode.Parse(p.Value.GetRawText(), documentOptions: Deep);
+            written = Written(root);
             if (!Run(root, bag, "")) return null;
 
             var buffer = new System.Buffers.ArrayBufferWriter<byte>();
@@ -66,16 +67,15 @@ internal static class SchemaUpgrade
         }
     }
 
-    /// <summary>The version a definition states, when it is one this engine reads.</summary>
-    public static int? VersionOf(JsonElement definition) =>
-        definition.ValueKind == JsonValueKind.Object && definition.TryGetProperty("schemaVersion", out var v) && v.ValueKind == JsonValueKind.Number
-        && v.TryGetInt32(out var n) && n >= 1 && n <= Current ? n : null;
+    /// <summary>The version a definition states, which its rules are spelled in; the current one when it states none this engine reads.</summary>
+    public static int Written(JsonObject definition) =>
+        definition["schemaVersion"] is JsonValue v && v.TryGetValue<int>(out var n) && n >= 1 && n <= Current ? n : Current;
 
     /// <summary>Brings a definition (or an expansion) to the current version where it stands. True when anything changed.</summary>
     /// <param name="prefix">Put before every path reported, for example <c>expansions[0].</c>.</param>
     public static bool Run(JsonObject root, DiagnosticBag bag, string prefix)
     {
-        if (root["schemaVersion"] is not JsonValue v || !v.TryGetValue<int>(out var version) || version < 1 || version > Current) return false;
+        if (root["schemaVersion"] is not JsonValue v || !v.TryGetValue<int>(out var version) || version != Written(root)) return false;
         var changed = version != Current;
         foreach (var (from, apply) in Steps)
         {
@@ -191,22 +191,23 @@ internal static class SchemaUpgrade
     /// </summary>
     private static void WalkedOrders(JsonObject root, List<Respelled> changes)
     {
-        static void Start(JsonObject route)
+        void Walked(JsonObject route, string path, string was)
         {
-            if (!route.ContainsKey("from") || route.ContainsKey("start")) return;
-            var from = route["from"];
-            route.Remove("from");
-            route["start"] = from;
+            if (route.ContainsKey("from") && !route.ContainsKey("start"))
+            {
+                var from = route["from"];
+                route.Remove("from");
+                route["start"] = from;
+            }
+            changes.Add(new(path, was, "\"order\" with \"start\" in place of \"from\""));
         }
         Each(root, "actions", (action, path) =>
         {
-            if (action["params"] is not JsonArray list) return;
-            for (var i = 0; i < list.Count; i++)
+            for (var i = 0; action["params"] is JsonArray list && i < list.Count; i++)
             {
                 if (list[i] is not JsonObject p || p["kind"] is not JsonValue k || !k.TryGetValue<string>(out var kind) || kind != "route") continue;
                 p["kind"] = "order";
-                Start(p);
-                changes.Add(new($"{path}.params[{i}].kind", "\"kind\": \"route\"", "\"kind\": \"order\" with \"start\" in place of \"from\""));
+                Walked(p, $"{path}.params[{i}].kind", "\"kind\": \"route\"");
             }
         });
         Each(root, "prompts", (prompt, path) =>
@@ -214,8 +215,7 @@ internal static class SchemaUpgrade
             if (prompt["route"] is not JsonObject route || prompt.ContainsKey("order")) return;
             prompt.Remove("route");
             prompt["order"] = route;
-            Start(route);
-            changes.Add(new(path + ".route", "\"route\"", "\"order\" with \"start\" in place of \"from\""));
+            Walked(route, path + ".route", "\"route\"");
         });
     }
 }

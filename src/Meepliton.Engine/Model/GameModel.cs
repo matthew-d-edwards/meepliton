@@ -175,15 +175,10 @@ internal sealed record ActionParamDef(
     /// <summary>The most parameters one action may take.</summary>
     public const int MaxPerAction = 6;
 
-    public static string KindName(ParamKind kind) => kind switch
-    {
-        ParamKind.PickMany => "pickMany",
-        ParamKind.Order => "order",
-        ParamKind.Number => "number",
-        ParamKind.Text => "text",
-        ParamKind.Amounts => "amounts",
-        _ => "pick",
-    };
+    /// <summary>The kinds as a definition and a view name them, in the order of <see cref="ParamKind"/>.</summary>
+    public static readonly string[] Kinds = ["pick", "pickMany", "order", "number", "text", "amounts"];
+
+    public static string KindName(ParamKind kind) => Kinds[(int)kind];
 
     /// <summary>Every expression slot of the parameter, in the order they are written.</summary>
     public IEnumerable<CompiledExpr> Expressions => new[] { From, Start, Min, Max, OneOf, Via, Next, Stop, End, EachMin, EachMax }.OfType<CompiledExpr>();

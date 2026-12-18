@@ -136,8 +136,7 @@ internal static class Variants
     }
 
     /// <summary>A <c>when</c> is rule text like any other: it is read in the spelling of the version its definition states (format reference, 34).</summary>
-    private static AstReader Reader(JsonObject def, DiagnosticBag bag) =>
-        new(bag, RuleSpelling.For(def["schemaVersion"] is JsonValue v && v.TryGetValue<int>(out var written) && written >= 1 ? written : SchemaUpgrade.Current, []));
+    private static AstReader Reader(JsonObject def, DiagnosticBag bag) => new(bag, RuleSpelling.For(SchemaUpgrade.Written(def), []));
 
     private static bool? Evaluate(JsonObject def, JsonNode when, string path, OptionBag options, int playerCount, DiagnosticBag bag)
     {

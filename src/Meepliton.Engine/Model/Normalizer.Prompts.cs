@@ -89,22 +89,9 @@ internal static partial class Normalizer
     /// <summary>A prompt's input in the form the loader reads: <c>pick</c> / <c>order</c> / <c>number</c> / <c>entry</c>.</summary>
     private static void WriteInput(Utf8JsonWriter w, ActionParamDef p)
     {
-        if (p.Kind == ParamKind.Amounts || p.Start is not null)
-        {
-            // written as the action parameter of that kind is, without its name, label and kind
-            w.WriteStartObject(ActionParamDef.KindName(p.Kind));
-            WriteParamSlots(w, p);
-            w.WriteEndObject();
-            return;
-        }
-        w.WriteStartObject(p.Kind switch { ParamKind.Text => "entry", ParamKind.Number => "number", ParamKind.Order => "order", _ => "pick" });
-        foreach (var (name, expr) in new (string, CompiledExpr?)[] { ("from", p.From), ("min", p.Min), ("max", p.Max), ("oneOf", p.OneOf) })
-        {
-            if (expr is null) continue;
-            w.WritePropertyName(name);
-            AstWriter.WriteExpr(w, expr.Node);
-        }
-        if (p.Kind == ParamKind.Text) w.WriteNumber("maxLength", p.MaxLength);
+        // the slots are written as the action parameter of that kind writes them, without its name, label and kind
+        w.WriteStartObject(p.Kind switch { ParamKind.Text => "entry", ParamKind.Number => "number", ParamKind.Order => "order", ParamKind.Amounts => "amounts", _ => "pick" });
+        WriteParamSlots(w, p);
         w.WriteEndObject();
     }
 }

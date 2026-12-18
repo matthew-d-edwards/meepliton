@@ -36,7 +36,7 @@ internal static class DefinitionResolver
         merged.Remove("builder"); // editor data never reaches a table
         // The base and each expansion may be of different versions: each is brought up to date, then they merge as one.
         var baseVersion = merged["schemaVersion"]?.DeepClone();
-        var oldest = Version(merged);
+        var oldest = SchemaUpgrade.Written(merged);
         SchemaUpgrade.Run(merged, bag, "");
         var baseIds = IdSections.ToDictionary(s => s, s => IdsOf(merged[s] as JsonArray));
         baseIds["options"] = IdsOf(merged["options"] as JsonArray);
@@ -56,7 +56,7 @@ internal static class DefinitionResolver
                 bag.Error($"{path}.extends", $"This expansion extends '{target}', not this game.");
             node.Remove("builder");
             node["schemaVersion"] ??= baseVersion?.DeepClone(); // an expansion that states no version is written like its base
-            oldest = Math.Min(oldest, Version(node));
+            oldest = Math.Min(oldest, SchemaUpgrade.Written(node));
             SchemaUpgrade.Run(node, bag, path + ".");
             Remove(merged, node, path, bag);
             foreach (var section in IdSections.Append("options"))
@@ -78,9 +78,6 @@ internal static class DefinitionResolver
         Variants.BakeOptions(merged, options);
         return merged;
     }
-
-    private static int Version(JsonObject definition) =>
-        definition["schemaVersion"] is JsonValue v && v.TryGetValue<int>(out var n) && n >= 1 ? n : SchemaUpgrade.Current;
 
     private static HashSet<string> IdsOf(JsonArray? array) =>
         array is null ? [] : [.. array.OfType<JsonObject>().Select(o => o["id"]?.GetValue<string>() ?? "")];

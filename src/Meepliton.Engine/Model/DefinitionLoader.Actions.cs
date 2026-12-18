@@ -5,7 +5,6 @@ namespace Meepliton.Engine;
 /// <summary>Loading of actions: their parameters (format reference, 15.1), requirements and effect.</summary>
 internal sealed partial class DefinitionLoader
 {
-    private static readonly string[] ParamKinds = ["pick", "pickMany", "order", "number", "text", "amounts"];
 
     private List<ActionDef> LoadActions(JsonElement root)
     {
@@ -124,10 +123,11 @@ internal sealed partial class DefinitionLoader
         return ps;
     }
 
-    private ActionParamDef? LoadParam(JsonElement x, string ppath, HashSet<string> names)
+    /// <param name="asked">For a prompt's input: its kind. It has no name, label or kind of its own; it is called <c>picked</c>.</param>
+    private ActionParamDef? LoadParam(JsonElement x, string ppath, HashSet<string> names, string? asked = null)
     {
         WarnUnknown(x, ppath, "name", "label", "kind", "from", "start", "min", "max", "maxLength", "oneOf", "via", "next", "stop", "end", "revisit", "each");
-        var name = ReqString(x, "name", ppath);
+        var name = asked is null ? ReqString(x, "name", ppath) : PromptDef.InputName;
         if (name is not null && !IsIdentifier(name))
         {
             _bag.Error(Join(ppath, "name"), BadName(name, "parameter name"));
@@ -136,8 +136,8 @@ internal sealed partial class DefinitionLoader
         if (name is not null && !names.Add(name))
             _bag.Error(Join(ppath, "name"), $"Two parameters of one action are both called '{name}'.");
 
-        var kindName = Choice(x, "kind", ppath, ParamKinds, "pick");
-        var kind = (ParamKind)Array.IndexOf(ParamKinds, kindName);
+        var kindName = asked ?? Choice(x, "kind", ppath, ActionParamDef.Kinds, "pick");
+        var kind = (ParamKind)Array.IndexOf(ActionParamDef.Kinds, kindName);
         // An order with a 'start' is walked (a route, 29): each pick follows from the one before, so it has steps and no candidates.
         var walked = kind == ParamKind.Order && x.TryGetProperty("start", out var st) && st.ValueKind != JsonValueKind.Null;
         var start = walked ? LoadExprProp(x, "start", ppath, required: true) : null;
@@ -160,7 +160,7 @@ internal sealed partial class DefinitionLoader
 
         var route = LoadRouteSlots(x, ppath, walked);
         var each = LoadAmountSlots(x, ppath, kind == ParamKind.Amounts, max);
-        return name is null ? null : new ActionParamDef(name, OptString(x, "label", ppath, name), kind, from, min, max, maxLength, oneOf,
+        return name is null ? null : new ActionParamDef(name, asked is null ? OptString(x, "label", ppath, name) : name, kind, from, min, max, maxLength, oneOf,
             route.Via, route.Stop, route.End, route.Revisit, each.Min, each.Max, start, route.Next);
     }
 

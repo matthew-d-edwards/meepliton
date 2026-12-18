@@ -106,14 +106,9 @@ internal sealed partial class DefinitionLoader
         if (kind == "amounts" || spec.TryGetProperty("start", out _))
         {
             // The same slots as the action parameter of that kind (a walked order 29.2, amounts 30.1), read by the same code.
-            using var doc = JsonDocument.Parse("{\"name\":\"" + name + "\",\"kind\":\"" + kind + "\"}");
-            var merged = new Dictionary<string, JsonElement> { ["name"] = doc.RootElement.GetProperty("name").Clone(), ["kind"] = doc.RootElement.GetProperty("kind").Clone() };
-            foreach (var prop in spec.EnumerateObject())
-            {
-                if (prop.Name is "name" or "kind" or "label") _bag.Warning(Join(spath, prop.Name), $"Unknown property '{prop.Name}' is ignored.");
-                else merged[prop.Name] = prop.Value;
-            }
-            return LoadParam(JsonSerializer.SerializeToElement(merged), spath, []);
+            foreach (var extra in new[] { "name", "kind", "label" }.Where(extra => spec.TryGetProperty(extra, out _)))
+                _bag.Warning(Join(spath, extra), $"Unknown property '{extra}' is ignored.");
+            return LoadParam(spec, spath, [], kind);
         }
         WarnUnknown(spec, spath, "from", "count", "min", "max");
         var from = LoadExprProp(spec, "from", spath, required: true);
