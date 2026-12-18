@@ -8,11 +8,11 @@ namespace Meepliton.Tests.Engine;
 
 /// <summary>
 /// Freezes the bundled examples in one set of files for each <c>schemaVersion</c>.
-/// <para><c>Golden/*.json</c> (version 1) and <c>Golden/v2/*.json</c> (version 2) were written by the engine when that was its
-/// version and are never rewritten: each holds a definition of that version and the saved games made from it. They prove that
-/// a stored game of an older version still loads, looks and starts exactly as it did, with its definition handed on byte for
-/// byte (format reference, 32).</para>
-/// <para><c>Golden/v3/*.json</c> freeze the examples as the engine writes them now: the normalized definition, the starting state
+/// <para><c>Golden/*.json</c> (version 1), <c>Golden/v2/*.json</c> and <c>Golden/v3/*.json</c> were written by the engine when
+/// that was its version and are never rewritten: each holds a definition of that version and the saved games made from it. They
+/// prove that a stored game of an older version still loads, looks and starts exactly as it did, with its definition handed on
+/// byte for byte (format reference, 32). The version 3 files also hold rule text in the spelling version 4 folded away (34.1).</para>
+/// <para><c>Golden/v4/*.json</c> freeze the examples as the engine writes them now: the normalized definition, the starting state
 /// (seed 7, two to four players) and seat 1's view. Set <c>ENGINE_GOLDEN_UPDATE=1</c> to rewrite these (only when a change is meant).</para>
 /// </summary>
 public class BackCompatGoldenTests

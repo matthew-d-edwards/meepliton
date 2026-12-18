@@ -46,11 +46,12 @@ later section wins, and the code and its tests win over both.
 26. Holes: switching generated spaces and links off
 27. Corners and sides on generated grid and hex boards
 28. Trails that a space can break, and a trail search with a fixed bound
-29. Routes: the path itself (`route`, `trail`), and a route a player builds link by link
+29. Routes: the path itself (`route`, `trail`), and an order a player walks pick by pick
 30. Amounts: choosing how many of each kind, and moving pieces by kind
 31. Decisions open out of turn: a phase's `also` list
 32. Schema versions and the upgrade pass; the one place container (whose a place is, who sees into it)
 33. One value declaration (`vars` on every thing) and one visibility rule (pieces, counts and values)
+34. Rule text is upgraded too; one search; one name for each question
 
 ---
 
@@ -191,11 +192,11 @@ Lambdas are marked `x => …`.
 
 | Category | Functions |
 |---|---|
-| Lists | `count(l)`, `isEmpty(l)`, `first(l)`, `last(l)`, `at(l, i)`, `indexOf(l, v)`, `contains(l, v)`, `concat(a, b)`, `reverse(l)`, `distinct(l)`, `take(l, n)`, `range(a, b)` (inclusive, span ≤ 1000) |
-| Queries | `filter(l, x => bool)`, `map(l, x => v)`, `any(l, x => bool)`, `all(l, x => bool)`, `sum(l, x => int)`, `maxBy(l, x => int)`, `minBy(l, x => int)`, `sortBy(l, x => int)` (stable) |
-| Zones | `top(zone)` (last component or `null`), `bottom(zone)`, `zoneOf(component)` (zone id string), `owner(component)` (player owning the zone it is in, or `null`) |
+| Lists | `count(l)` (with a test, `count(l, x => bool)`: how many pass), `isEmpty(l)`, `first(l)`, `last(l)`, `at(l, i)`, `indexOf(l, v)`, `contains(l, v)`, `concat(a, b)`, `reverse(l)`, `distinct(l)`, `take(l, n)`, `range(a, b)` (inclusive, span ≤ 1000) |
+| Queries | `filter(l, x => bool)`, `map(l, x => v)`, `any(l, x => bool)`, `all(l, x => bool)`, `sum(l)` / `sum(l, x => int)`, `maxBy(l, x => int)`, `minBy(l, x => int)`, `sortBy(l, x => int)` (stable) |
+| Zones | `last(zone)` is the top piece and `first(zone)` the bottom one (a place is a list, bottom first); `zoneOf(piece)` (the key of the place it is in), `owner(piece or place)` (the player whose place it is, or `null`; 34.3) |
 | Players | `next(p)`, `prev(p)` (seat order, wrapping), `opponents(p)`, `teammates(p)` (excluding `p`) |
-| Math and text | `min(a, b)`, `max(a, b)`, `abs(n)`, `str(v)` |
+| Math and text | `min(a, b)`, `max(a, b)` (with one list: its smallest / largest number, `null` when empty), `abs(n)`, `str(v)` |
 | Chance | `random(min, max)` — inclusive; **not allowed** in `require`, `from`, `view` or functions |
 
 `maxBy` / `minBy` return the first element with the extreme key, or `null` for an empty list.
@@ -204,8 +205,7 @@ Lambdas are marked `x => …`.
 
 | Command | Effect |
 |---|---|
-| `move(component, zone)` | Move to the top of `zone` |
-| `moveToBottom(component, zone)` | Move to the bottom of `zone` |
+| `move(component, zone)` | Move to the top of `zone`; `move(component, zone, "bottom")` to the bottom |
 | `moveTop(from, to, n)` | Move up to `n` components, one at a time, from the top of `from` to the top of `to` |
 | `moveAll(from, to)` | Move everything, preserving order |
 | `shuffle(zone)` | Fisher–Yates with the game's seeded generator |
@@ -224,7 +224,8 @@ for the validator, the block palette and (later) the MCP server:
   "functions": [{ "name": "filter", "category": "Queries", "doc": "…",
                   "params": [{ "name": "list", "kind": "expr" }, { "name": "where", "kind": "lambda" }] }],
   "commands":  [{ "name": "move", "category": "Components", "doc": "…",
-                  "params": [{ "name": "component", "kind": "expr" }, { "name": "zone", "kind": "expr" }] }]
+                  "params": [{ "name": "component", "kind": "expr" }, { "name": "zone", "kind": "expr" }] }],
+  "respelled": [{ "name": "top", "kind": "function", "until": 3, "now": "last(...)" }]   // 34.1
 }
 ```
 
@@ -511,7 +512,7 @@ Added so that board and tile games use the same building blocks as card games.
   one namespace with variables, zones and functions.
 - **Spaces are places.** Every space is a stacked place with the key
   `"<boardId>@<row>,<col>"`; whose it is and who sees into it are the board's settings (32.2).
-  All zone functions and commands work on spaces (`move(piece, s)`, `top(s)`, `count(s)`, `isEmpty(s)`).
+  All zone functions and commands work on spaces (`move(piece, s)`, `last(s)`, `count(s)`, `isEmpty(s)`).
 - **Player pieces.** A component set with `"scope": "player"` (version 1 wrote
   `"perPlayer": true`) is created once for each player; its `zone` must be a player zone, and every instance has the read-only property
   `owner` (the player). Instance ids for these sets are assigned after all shared sets, player by
@@ -535,7 +536,6 @@ variables.
 | `space(board, row, col)` | The space, or `null` when out of bounds |
 | `spaces(board)` | Every space, row by row |
 | `rows(board)`, `cols(board)` | Board size |
-| `row(s)`, `col(s)` | Coordinates of a space |
 | `step(s, dRow, dCol)` | The space that many rows/columns away, or `null` off the board |
 | `line(s, dRow, dCol)` | Spaces from the next one outward in that direction, up to the edge |
 | `around(s)` | All eight surrounding spaces, clockwise from up |
@@ -547,16 +547,7 @@ these functions).
 
 ### 7.4 Projection additions
 
-```ts
-interface CustomView { /* … */ boards: BoardView[] }
-interface BoardView { id: string; label: string; type: 'grid'; rows: number; cols: number;
-                      spaces: SpaceView[] }                  // row by row
-interface SpaceView { key: string; row: number; col: number; cards: CardView[] }   // bottom → top
-interface CardView  { /* … */ shape: 'card' | 'disc' | 'tile' }
-```
-
-Spaces are not repeated in `zones`. A parameter whose value is a space key is a board
-target; its `paramLabels` text is `"row R, column C"` (one-based).
+Replaced by 12.4.
 
 ### 7.5 Example games
 
@@ -704,38 +695,7 @@ Auctions and price-ladder markets need nothing new: they are phases plus variabl
 
 ### 11.1 Map boards (graphs)
 
-```jsonc
-"boards": [
-  { "id": "map", "label": "Map", "type": "graph",
-    "nodes": [ { "id": "amber", "label": "Amberton", "x": 12, "y": 30, "props": { "region": 1 } } ],
-    "edges": [ { "id": "amber-birch", "from": "amber", "to": "birch",
-                 "props": { "length": 3, "color": "red", "cost": 7 } } ] }
-]
-```
-
-- `x` and `y` are percentages (0–100) of the board's box; they only affect drawing.
-- Two nodes may be joined by more than one edge (double routes).
-- Limits: 200 nodes and 400 edges per board.
-- Every node and every edge is a space (a shared, public, stacked zone), so pieces can be
-  placed on places and on connections. Keys: `"<boardId>@n:<nodeId>"` and
-  `"<boardId>@e:<edgeId>"`.
-- A space has read-only properties: `id`, `label`, `kind` (`"cell"`, `"node"` or `"edge"`)
-  and its own `props` (for example `e.length`, `n.region`). Grid cells have `row` and `col`.
-
-| Function | Result |
-|---|---|
-| `nodes(board)`, `edges(board)` | All places / all connections |
-| `node(board, id)`, `edge(board, id)` | One place / connection by id, or `null` |
-| `edgesAt(node)` | Connections touching a place |
-| `ends(edge)` | The two places a connection joins |
-| `neighbors(node)` | Places one connection away (also works on grid cells) |
-| `edgesBetween(a, b)` | Connections joining two places |
-| `reachable(start, e => bool)` | Places reachable from `start` using only connections that pass the test (includes `start`) |
-| `pathCost(from, to, e => int)` | Cheapest total cost of a route between two places, or `null` if none; costs must not be negative |
-| `longestTrail(edges, e => int)` | Greatest total weight of a continuous route through the given connections that uses none twice (at most 60 connections; superseded: see 28) |
-| `region(start, s => bool)` | On a grid: the orthogonally connected cells around `start` that pass the test (empty if `start` fails) |
-
-These calculations are charged to the step budget like everything else.
+Replaced by 12.1 (a map is a board of `spaces` and `links`) and 12.2 (its functions). The `nodes` / `edges` form is no longer read.
 
 ### 11.2 Component state and rotation
 
@@ -748,25 +708,11 @@ only for drawing.
 ### 11.3 More list helpers
 
 `drop(l, n)`, `without(l, v)` (removes the first match), `setAt(l, i, v)`, `repeat(v, n)`
-(n ≤ 1000), `sumOf(l)`, `minOf(l)`, `maxOf(l)` (null for an empty list).
+(n ≤ 1000). `sum(l)`, `min(l)` and `max(l)` take a list of numbers (1.8).
 
-### 11.4 Drawing connections
+### 11.4 Drawing connections, 11.5 Projection additions
 
-`view.edge.color` and `view.edge.label` are optional expressions with `edge` bound
-(colour is a palette name, plus `"gray"`).
-
-### 11.5 Projection additions
-
-```ts
-type BoardView = GridBoardView | GraphBoardView
-interface GraphBoardView { id: string; label: string; type: 'graph';
-  nodes: { key: string; id: string; label: string; x: number; y: number; cards: CardView[] }[]
-  edges: { key: string; id: string; from: string; to: string; label: string | null;
-           color: string; cards: CardView[] }[] }                    // from/to are node ids
-interface CardView { /* … */ rotation: number }                      // quarter turns, 0–3
-```
-
-`paramLabels` for a place is its label; for a connection `"A – B"`.
+Replaced by 12.3 and 12.4.
 
 ### 11.6 Original example games proving these families
 
@@ -844,18 +790,13 @@ A space or link value has read-only properties: `id`, `label`, `kind`
 | `linksAt(s)` | Links touching a space |
 | `ends(link)` | The two spaces a link joins (`from`, then `to`) |
 | `linksBetween(a, b)` | Links joining two spaces |
-| `distance(a, b)` | Fewest links between two spaces, or `null` |
-| `reachable(start, l => bool)` | Spaces reachable from `start` along links that pass the test (includes `start`) |
-| `spread(start, s => bool)` | `start` and the linked spaces around it that pass the test, growing outward (empty when `start` fails) |
-| `pathCost(from, to, l => int)` | Cheapest total cost of a route, or `null`; costs must not be negative (a cost of nothing closes the link: see 29.1) |
+| `distance(a, b)` / `distance(a, b, l => int)` | Fewest links between two spaces, or with a cost the cheapest total, or `null`; costs must not be negative, and a cost of nothing closes the link (29.1) |
+| `reachable(start, l => bool, s => bool)` | `start` and the spaces reachable from it, nearest first. Both tests are optional (`null` skips the first): which links may be used, which spaces may be entered (empty when `start` fails it) |
 | `longestTrail(links, l => int)` | Greatest total weight of a continuous route through those links using none twice (at most 60 links; superseded: see 28) |
 | `spaceOf(piece)` | The space or link a piece is on, or `null` |
 
-**Shorthands** kept for convenience; each is defined by the generic model and works on any
-board whose spaces carry `row` and `col` props: `cell(board, row, col)` (also accepted as
-`space(board, row, col)`), `row(s)`, `col(s)`, `step(s, dRow, dCol)`, `line(s, dRow, dCol)`,
-`rows(board)`, `cols(board)`. `neighbors(s)` is `linked(s)`. `around(s)` is the up-to-eight
-spaces at row/column offsets of one.
+**Shorthands** for a board whose spaces carry `row` and `col` props (read as `s.row`, `s.col`) are in 7.3:
+`space(board, row, col)`, `rows`, `cols`, `step`, `line` and `around`.
 
 ### 12.3 Piece looks
 
@@ -1087,8 +1028,8 @@ Limited supplies stay what they were: a zone with a fixed number of pieces in it
 
 ### 14.3 Sets
 
-`intersect(a, b)`, `union(a, b)` (both keep first-seen order, no duplicates) and
-`countWhere(list, x => …)` join the list functions; `distinct` and `without` exist. Piece
+`intersect(a, b)` and `union(a, b)` (both keep first-seen order, no duplicates) join the list
+functions; `distinct` and `without` exist. Piece
 properties may be lists (`"symbols": ["sun","key","leaf"]`), so "the one symbol these two
 cards share" is `first(intersect(a.symbols, b.symbols))`.
 
@@ -1137,7 +1078,7 @@ An action may have up to 6 parameters. Each parameter has a `kind`:
 |---|---|---|
 | `"pick"` (default) | one candidate | `from` |
 | `"pickMany"` | a set of candidates (no repeats, order ignored) | `from`, `min`, `max` (expressions; defaults 1 and `count(from)`) |
-| `"order"` | some or all candidates in a chosen order | `from`, `min`, `max` |
+| `"order"` | some or all candidates in a chosen order; with `start` in place of `from`, picks that each depend on the one before (29.2) | `from`, `min`, `max` |
 | `"number"` | a whole number | `min`, `max` (expressions, both required, span ≤ 1,000,000) |
 | `"text"` | a short line of text | `maxLength` (1–80, default 40), optional `oneOf` (expression: a list of allowed words, compared case-insensitively) |
 
@@ -1168,9 +1109,9 @@ Pieces can carry behaviour, so two hundred different cards do not need two hundr
     "onPlay": "",                                  // a script; `self` is the piece, `me` the acting player
     "worth":  "1" },                               // an expression
   "items": [
-    { "id": "thief",  "abilities": { "onPlay": "move(top(next(me).hand), me.hand);" } },
+    { "id": "thief",  "abilities": { "onPlay": "move(last(next(me).hand), me.hand);" } },
     { "id": "banker", "abilities": { "worth": "count(me.hand)" },
-      "rules": [ { "on": "turn", "if": "holderPlayer(self) == current", "do": "current.coins += 1;" } ],
+      "rules": [ { "on": "turn", "if": "owner(self) == current", "do": "current.coins += 1;" } ],
       "modifiers": { "cost": "v => v - 1" } } ] }]
 ```
 
@@ -1184,7 +1125,7 @@ Pieces can carry behaviour, so two hundred different cards do not need two hundr
 - **Modifiers** — `modified("cost", base)` (optionally `modified("cost", base, subject)`
   with `subject` bound in the modifier) passes `base` through the `cost` modifier of every
   live piece, in the same order. This is how a piece changes another rule: the rule asks.
-- `holderPlayer(piece)` — the player who owns the place the piece is in (or `null`).
+- `owner(piece)` — the player who owns the place the piece is in (or `null`).
 - Abilities, piece rules and modifiers obey every existing limit and the `random` ban in
   pure contexts (`ask`, `modified`).
 
@@ -1362,7 +1303,7 @@ These close points the sections above left open. Each is covered by a test.
 - Abilities and modifiers of an item replace those of the set with the same name; rules add up (the set's first, then the item's). Piece rules may omit `id` (they are named `<set>.<item>.rule<n>`); ids of piece rules must be unique among piece rules.
 - An ability written as text is a script when it parses as one (empty text is an empty script) and an expression otherwise. A parsed tree is a script when it is an array and an expression otherwise (an object, or a plain number or true/false). Modifiers are lambdas, as text or as a `lambda` tree. The normalized form keeps abilities as trees, so it loads again to the same thing.
 - `run(piece, "name", args...)` runs a script ability and `ask(piece, "name", args...)` reads an expression ability. `self` is the piece and `args` the extra values. Abilities see none of the caller's local names (like procedures), count as nested calls, and may not use `random` when they are expressions. A piece without the ability does nothing (`ask` gives nothing); using the wrong one of `run` and `ask` is a rule error. A literal name that no type or item declares is a validation error for `run` and `ask`, and a warning for `modified`.
-- `modified("name", value, subject?)` passes the value through the modifier of that name on every live piece, in entry order; `self` and `subject` are bound in the modifier. `holderPlayer(piece)` is the player whose place the piece is in, looking through whatever it is stacked on.
+- `modified("name", value, subject?)` passes the value through the modifier of that name on every live piece, in entry order; `self` and `subject` are bound in the modifier. `owner(piece)` is the player whose place the piece is in, looking through whatever it is stacked on.
 - A piece is live when the zone or board it is in has `"live": true`; a piece on another piece is live where the outermost piece is. Piece rules run after the definition's rules for the same event, in the order the pieces entered their places (ties in definition order); a rule whose piece was destroyed or left play earlier in the same event is skipped. `check` and `always` rules on pieces work the same way.
 - State keeps the order pieces entered places as `entered` (piece id to a rising number), only in games where some type or item has rules or modifiers, only when non-empty, and only changed when a piece changes place. Pieces that never moved come first, in definition order.
 - `create("set/item", place)` makes a piece of an item; naming just the set is an error when the set has items. The state's `supply.created` entries gain `item` when there is one.
@@ -1420,7 +1361,7 @@ These close points the sections above left open. Each is covered by a test.
 
 - A property read such as `b.points` no longer counts as a call to a derived variable called `points` when some piece type or item has a property of that name (so `points` can be both). A true cycle between derived variables with no such piece property is still an error.
 - The "hides an action parameter" warning is given only inside the action that has the parameter (its parameter lists, requirements and effect, and check rules that name it); a `var goods` in another action no longer warns.
-- A modifier may be written `{ "apply": "v => ...", "owner": true }`: it then only applies where `holderPlayer(self)` is the `subject` given to `modified`. Plain lambdas are unchanged. The subject may be a map, whose fields are read as `subject.name`; `map.name` now works for any map value.
+- A modifier may be written `{ "apply": "v => ...", "owner": true }`: it then only applies where `owner(self)` is the `subject` given to `modified`. Plain lambdas are unchanged. The subject may be a map, whose fields are read as `subject.name`; `map.name` now works for any map value.
 - `number` inputs do not consult `check` rules when listing ranges: `min` and `max` are the declared range, and a number that a `check` rule refuses is refused when it is sent (the same message as for any refused action). An author who wants the range trimmed writes it into `max`.
 
 ## 18. Table layout (how a game arranges itself on screen)
@@ -1815,7 +1756,7 @@ power?" and "Which of these two do you keep?" are all prompts.
 - `settle: "turnEnd"` standing rules run only when the turn was handed on.
 - Undo marks live in the room state under `undo` and are never projected. They are dropped when: the random counter changed, the game ended, the action was `$tick` or `$endTurn`, the action says `"undo": false`, the phase is simultaneous, another player now has a prompt open, the active set was not exactly the actor before and after, or the actor learned something (a piece became visible to them, a piece they could not see moved, or a script read something they cannot see; see below). At most 30 marks are kept (1 in `step` mode); the oldest are dropped first when the state is too large.
 - "Learned something" also covers values (20.2: "a piece or value newly visible"). While a move runs, the interpreter notes whether a script looked at something the acting player cannot see, and a move that did cannot be taken back (nor the moves before it):
-  - a piece the player could not see when the move began, held as a value by a script (`top(deck)`, the item of a `filter` or `foreach` over a hidden place, a hidden piece picked as a parameter and then named in the effect), one of its properties, or one of its abilities;
+  - a piece the player could not see when the move began, held as a value by a script (`last(deck)`, the item of a `filter` or `foreach` over a hidden place, a hidden piece picked as a parameter and then named in the effect), one of its properties, or one of its abilities;
   - a list of such pieces given by a function (`filter(deck, c => true)`);
   - a variable with `"visibility": "hidden"`, or another player's `"visibility": "owner"` variable.
   - What was read may reach the player as a public value, a log line, the words of a question or just which way an `if` went, so the read itself is what counts, wherever the result goes and whether or not it is used. This holds for a move that only asked a question too (its words may come from hidden data).
@@ -2296,7 +2237,7 @@ Functions added or widened for this, all general (they work on any board, hand-d
 Things to know on a board with corners:
 
 - `spaces(board)` is cells **and** corners; use `cells(board)` or `corners(board)`.
-- `linked(s)`, `neighbors(s)`, `distance`, `reachable`, `spread`, `groups` and `pathCost` follow every link, so without a kind
+- `linked(s)`, `distance`, `reachable` and `groups` follow every link, so without a kind
   or a test they step from a cell onto its corners. Name the kind (`linked(cell, "e")`), or test the link or space.
 - Pieces sit on a corner as on any space (`move(hut, corner)`) and on a side as on any link that is a place (`move(road, side)`,
   `isEmpty(side)`, `spaceOf(road)` gives the side).
@@ -2356,17 +2297,16 @@ the search refused more than 60 links outright while having no bound of its own 
 - A loop that leaves a blocked space and comes back to it is a trail (it starts and ends there).
 - Without the third argument every space can be passed, which is the behaviour before this section; every existing definition
   gives the same result as before.
-- The usual use: `longestTrail(filter(links(map, "side"), l => l.owner == me), l => 1, s => count(s) == 0 or owner(top(s)) == me)`.
+- The usual use: `longestTrail(filter(links(map, "side"), l => l.owner == me), l => 1, s => count(s) == 0 or owner(last(s)) == me)`.
   The test is an ordinary expression, so "what blocks" is the game's business: a piece, a declared value on the space, a
   property.
 
 ### 28.3 The bound
 
-- The 60-link cap is **removed** (the rule error "longestTrail() takes at most 60 links" no longer exists). The size of the
-  list is limited only by how many links a board can have.
+- There is no cap on the number of links other than how many a board can have.
 - The search is depth-first and tries starting spaces in the order the links first name them, and at each space the links in
   list order. One **search step** is one arrival at a space (including each start).
-- One call takes at most **10,000 search steps** (`EngineLimits.MaxTrailSteps`). When the bound is reached the search stops
+- One call takes at most **10,000 search steps** (`EngineLimits.MaxSearchSteps`, the one bound of every trail search: 34.2). When the bound is reached the search stops
   and the call gives **the best weight found so far**. That is always the weight of a real trail, so it is never too high; it
   may be lower than the true longest.
 - **The move is not rejected** and nothing is reported to the player. The step count depends only on the links, their order
@@ -2385,24 +2325,16 @@ the search refused more than 60 links outright while having no bound of its own 
   or building a view are cut the same way but not reported.
 - Nothing is stored: the count of cuts is not part of the saved state, the view or the content hash.
 
-### 28.4 Normalized form, hashing, expansions
-
-`longestTrail` is a function, so the definition format, the normalized form and its key order do not change, and no existing
-definition's content hash changes. An expansion uses it like any function. The function catalogue lists it with two required
-parameters and one optional.
-
 ---
 
-## 29. Routes: the path itself, and a route a player builds link by link
+## 29. Routes: the path itself, and an order a player walks pick by pick
 
-`pathCost` says what the cheapest way costs but not which way it is, and a player could not choose a way through a network:
+`distance` says what the cheapest way costs but not which way it is, and a player could not choose a way through a network:
 only single spaces or links. Both are general questions about any board of spaces and links (a delivery over track, a ship's
-course, a pipe, a knight's tour).
+course, a pipe, a knight's tour, a piece that jumps and jumps again).
 
-A chosen route is **an ordered pick of links in which what may be picked next depends on the picks so far**. Its value, its
-wire form and its place in an action are those of an `order` parameter (15.1). The dependency is written with the fixed tests
-of 29.2 so that a view can describe it without listing every route (29.5). Folding it into `order` under one general "next"
-rule is an open reshaping; the value and the wire form will not change when that happens.
+A chosen route is **an `order` in which what may be picked next depends on the picks so far**: an `order` with a `start`
+(29.2). Until version 3 it was a kind of its own, `"kind": "route"` (32.1).
 
 ### 29.1 Functions
 
@@ -2411,50 +2343,59 @@ rule is an open reshaping; the value and the wire form will not change when that
 | `route(from, to, l => cost)` | The links of the cheapest route from one space to another, in walking order; `[]` from a space to itself; `null` when there is none |
 | `trail(start, links)` | The spaces a list of links passes when walked from `start`, the start first (one more than the links); `null` when the links do not follow on from one another |
 
-- `route` takes the same arguments as `pathCost`, makes the same checks with the same messages, and finds the same cost:
-  `sum(route(a, b, f), f)` equals `pathCost(a, b, f)`. Among routes of equal cost the one found first is given: spaces are
+- `route` takes the same arguments as `distance`, makes the same checks with the same messages, and finds the same cost:
+  `sum(route(a, b, f), f)` equals `distance(a, b, f)`. Among routes of equal cost the one found first is given: spaces are
   settled in order of cost and then in the order they were reached, and links are tried in the board's link order. The same
   state gives the same route on every machine.
 - **A cost of nothing closes the link.** When the cost lambda gives `null` for a link, that link cannot be used, in `route`
-  and in `pathCost` alike. (Before this section a `null` cost was a rule error, so no working definition changes.) A negative
-  cost stays a rule error.
+  and in `distance` alike. A negative cost is a rule error.
 - A one-way link is walked from `from` to `to` only.
 - `trail` walks each link from the space reached so far to its other end. A link that does not touch that space, a one-way
   link taken backwards, or anything that is not a link of the start's board gives `null`. `trail(s, [])` is `[s]`.
 - Each link looked at costs one interpreter step.
 
-### 29.2 The `route` parameter
+### 29.2 A walked order: `start`
 
 ```jsonc
-{ "name": "path", "label": "Route", "kind": "route",
-  "from": "spaceOf(cube)",                 // required: the space the route starts at
-  "via": "l => l.owner != null",           // optional: which links may be used
-  "stop": "s => s.town == true",           // optional: spaces a route may arrive at but not leave
-  "end": "s => s.color == cube.color",     // optional: spaces a route may finish at
-  "min": 1, "max": "me.engine",            // optional: fewest and most links
-  "revisit": false }                       // optional: may a space be passed more than once
+{ "name": "path", "label": "Route", "kind": "order",
+  "start": "spaceOf(cube)",                // required: where the walk starts (in place of an order's "from")
+  "via": "l => l.owner != null",           // optional: which links of the start's board may be used
+  "stop": "s => s.town == true",           // optional: positions a walk may arrive at but not leave
+  "end": "s => s.color == cube.color",     // optional: positions a walk may finish at
+  "min": 1, "max": "me.engine",            // optional: fewest and most picks
+  "revisit": false }                       // optional: may a position be passed more than once
+
+{ "name": "jumps", "kind": "order", "start": "spaceOf(piece)", "next": "s => landings(s)" }   // the game's own steps
 ```
 
 | Key | Meaning | Default |
 |---|---|---|
-| `from` | Expression giving one board space. `null` means there is no route to choose (29.4) | required |
-| `via` | Lambda over a link: true when the route may use it. Asked once per link | every link |
-| `stop` | Lambda over a space. A route that arrives at such a space ends there. The start may always be left | no space stops |
-| `end` | Lambda over a space: true when a route may finish there | anywhere |
-| `min` | Fewest links, a whole number of 0 or more | 1 |
-| `max` | Most links. Never more than **60** (`EngineLimits.MaxRouteLinks`); a larger value counts as 60 | 60 |
-| `revisit` | `true`: a space may be passed any number of times. `false`: every space, the start included, at most once | `false` |
+| `start` | Expression giving the position the walk starts at: a board space, or with `next` any value. `null` means there is nothing to choose (29.4) | required |
+| `via` | Lambda over a link: true when the walk may use it. Asked once per link | every link |
+| `next` | In place of `via`: lambda over a position giving the list of values that may be picked from it. **The value picked is the position reached.** Asked once per position | the board's links |
+| `stop` | Lambda over a position. A walk that arrives there ends there. The start may always be left | nothing stops |
+| `end` | Lambda over a position: true when a walk may finish there | anywhere |
+| `min` | Fewest picks, a whole number of 0 or more | 1 |
+| `max` | Most picks. Never more than **60** (`EngineLimits.MaxRouteLinks`); a larger value counts as 60 | 60 |
+| `revisit` | `true`: a position may be passed any number of times. `false`: every position, the start included, at most once | `false` |
 
-- The same link is never used twice, whatever `revisit` says. A one-way link is walked forwards only.
-- `via`, `stop` and `end` must be written as lambdas ("'via' is a test written as a lambda, like l => l.built."). They see
-  the acting player and the parameters before this one, like any parameter slot. On a parameter of another kind each is ignored
-  with a warning ("'stop' only applies to a 'route' parameter and is ignored."), as is `revisit`.
-- Rule errors while working the choice out: "The 'from' of '<label>' must give a board space, not <type>.", "The 'via' of
-  '<label>' must give true or false." (and `stop`, `end`), "The min of '<label>' must be a whole number." (and `max`).
-- **Value.** In rules the parameter is a list of links in walking order, usable with `foreach`, `count`, `map`, `trail`.
-- **Wire.** The player sends a list of link keys (`"<board>@~<link>"`, 25): `{ "path": ["map@~ab", "map@~bc"] }`. A held or
-  submitted action stores it the same way.
-- A prompt takes the same input as `"route": { "from": …, "via": …, … }`; its value is `picked` (20.5).
+- Without `next` the picks are links of the start's board, walked from the space reached to their other end (a one-way link
+  forwards only). With `next` they are whatever the game gives: spaces to land on, cards that may follow a card, numbers.
+- The same link, and with `next` the same value, is never picked twice, whatever `revisit` says.
+- `next` sees the game as it is before the move, not as the picks so far would leave it: a rule such as "the piece jumped is
+  gone, so it cannot be jumped again" is the action's own `require`, checked on the whole walk.
+- `via`, `next`, `stop` and `end` are written as lambdas ("'via' is a test written as a lambda, like l => l.built."; "'next' is
+  written as a lambda that gives what may be picked from a position, like s => linked(s)."). They see the acting player and
+  the parameters before this one. `via` and `next` together are an error. On anything but an order with a `start` each is
+  ignored with a warning ("'stop' only applies to an order with a 'start' and is ignored."), as is `revisit`; `from` and
+  `start` together are an error.
+- Rule errors while working the choice out: "The 'start' of '<label>' must give a board space, not <type>." (without `next`),
+  "The 'via' of '<label>' must give true or false." (and `stop`, `end`), "The min of '<label>' must be a whole number." (and `max`).
+- **Value.** In rules the parameter is the list of picks in walking order: links (usable with `trail`), or with `next` the
+  positions reached.
+- **Wire.** The player sends the picks as any `order` is sent: link keys (`"<board>@~<link>"`, 25) as in
+  `{ "path": ["map@~ab", "map@~bc"] }`, or with `next` the values (a space as its key, `"grid@3,2"`).
+- A prompt takes the same input as `"order": { "start": …, "via": …, … }`; its value is `picked` (20.5).
 
 ### 29.3 Checking a route that was sent
 
@@ -2463,7 +2404,7 @@ order, with the message of the first that fails:
 
 | Check | Message |
 |---|---|
-| `from` gave nothing, or `min` is above `max` | "There is no route to choose for '<label>'." |
+| `start` gave nothing, or `min` is above `max` | "There is no route to choose for '<label>'." |
 | Not a list | "Choose a list of links for '<label>'." |
 | Length outside `min` to `max` | "'<label>' must be from <min> to <max> links long." |
 | Then for each link in turn: it is not a link of the board | "That is not a link '<label>' can use." |
@@ -2472,21 +2413,22 @@ order, with the message of the first that fails:
 | … it touches that space but fails `via` | "That is not a link '<label>' can use." |
 | … it was used already | "'<label>' cannot use the same link twice." |
 | … it arrives at a space already passed, without `revisit` | "'<label>' cannot pass <space label> twice." |
+| With `next`: a pick is not among what `next` gives where the walk stands; a pick comes twice | "That is not a valid choice for '<label>'."; "Choose each item only once for '<label>'." |
 | Finally: the last space fails `end` | "'<label>' cannot finish at <space label>." |
 
 The action's own `require` list is then checked as for any action.
 
 ### 29.4 Listing, and the bound
 
-- **The steps.** Two breadth-first passes over the links that pass `via` give the **steps**: every (link, direction) that a
-  walk of at most `max` links from the start can take without leaving a stop, and from whose far end a space that passes `end`
+- **The steps.** Two nearest-first searches (34.2), out from the start and back from the ends, give the **steps**: every pick that a
+  walk of at most `max` picks from the start can take without leaving a stop, and from whose far end a position that passes `end`
   is still near enough. Without `revisit`, steps back into the start are left out. The work grows with the number of links,
   never with the number of routes; every link looked at is one interpreter step. The steps are a superset: every legal route
   is made of them, but not every chain of steps is a legal route (a space may come twice). The client rules of 29.5 and the
   check of 29.3 settle that.
 - **Is the action offered?** With no step and no empty route allowed, it is not. Otherwise routes are tried depth-first, steps
   in the order found, shorter prefixes first, until one passes every requirement of the action. One **search step** is one
-  step taken; at most **10,000** are taken for one parameter (`EngineLimits.MaxRouteSteps`), each also one interpreter step.
+  step taken; at most **10,000** are taken for one parameter (`EngineLimits.MaxSearchSteps`), each also one interpreter step.
   If a passing route is found the action is listed. If all routes were tried and none passes, it is not. **If the bound is
   reached first the action is listed** (unproven): a player may then build a route that is refused with the game's own
   message. A move is never refused, and nothing is left out, on a basis that depends on the machine.
@@ -2498,10 +2440,11 @@ The action's own `require` list is then checked as for any action.
 
 ### 29.5 View
 
-A route input is written like the other inputs of 15.1, with these keys after `name`, `label` and `kind`:
+A walked order's input is written like the other inputs of 15.1, with these keys after `name`, `label` and `kind` (which is
+`"order"`; it has `steps` where a plain order has `candidates`):
 
 ```jsonc
-{ "name": "path", "label": "Route", "kind": "route", "min": 1, "max": 4,
+{ "name": "path", "label": "Route", "kind": "order", "min": 1, "max": 4,
   "from": "map@a",
   "steps": [ { "link": "map@~ab", "from": "map@a", "to": "map@b", "label": "A – B" },
              { "link": "map@~bc", "from": "map@b", "to": "map@c", "label": "B – C" } ],
@@ -2510,9 +2453,9 @@ A route input is written like the other inputs of 15.1, with these keys after `n
   "revisit": true }
 ```
 
-- `min`, `max`: the length in links, after the cap. `from`: the key of the starting space.
+- `min`, `max`: the number of picks, after the cap. `from`: the key of the starting space (with `next`, of the starting value).
 - `steps`: in the order found. A two-way link that can be walked both ways appears twice, once per direction. `label` is
-  the link's label. At most 500 steps are written; beyond that the list is cut and `legalActionsCut` is `"count"` (24.1).
+  the link's label. With `next`, `link` is the value to send (the position reached, so it equals `to`). At most 500 steps are written; beyond that the list is cut and `legalActionsCut` is `"count"` (24.1).
 - `stops`: the spaces among those reached that end a route. Always present, possibly empty.
 - `ends`: the spaces among those reached where a route may finish. **Absent** when the parameter has no `end` (anywhere).
 - `revisit`: written only when `true`.
@@ -2528,13 +2471,10 @@ A route input is written like the other inputs of 15.1, with these keys after `n
 
 ### 29.6 Normalized form, hashing, limits, expansions
 
-- Parameter key order: `name`, `label`, `kind`, `from`, `min`, `max`, `via`, `stop`, `end`, `revisit`. Absent slots are not
-  written; `revisit` only when `true`. Slots are written in the tree form like every expression.
-- A definition without a route parameter normalizes and hashes as before. `route` and `trail` are functions and change no
-  normalized form.
-- Limits: 60 links per route, 10,000 search steps per parameter when listing, 500 steps in a view.
+- Parameter key order: `name`, `label`, `kind`, `from`, `start`, `min`, `max`, `oneOf`, `via`, `next`, `stop`, `end`, `revisit`.
+  Absent slots are not written; `revisit` only when `true`. Slots are written in the tree form like every expression.
+- Limits: 60 picks per walk, 10,000 search steps per parameter when listing, 500 steps in a view.
 - Nothing is stored for a route beyond the action's parameters where those were stored already (a held action, a submission).
-- An expansion adds or replaces an action with a route parameter like any other action.
 
 ---
 
@@ -2549,7 +2489,7 @@ some kinds**. It is the fourth cardinality of the one choice concept, next to on
 ```jsonc
 { "name": "pay", "label": "Payment", "kind": "amounts",
   "from": "kindsOf(\"goods\", \"kind\")",                       // required: the kinds
-  "each": "k => countWhere(me.hand, c => c.kind == k)",          // the most of one kind
+  "each": "k => count(me.hand, c => c.kind == k)",          // the most of one kind
   "min": 2, "max": 2 }                                           // what the amounts add up to
 ```
 
@@ -2754,12 +2694,12 @@ everybody else, in seat order.
 
 ### 32.1 `schemaVersion` and the upgrade pass
 
-The current `schemaVersion` is **3**. A definition of an older version is still accepted everywhere a definition is
+The current `schemaVersion` is **4**. A definition of an older version is still accepted everywhere a definition is
 (validate, save, publish, expansions, the definition a table carries): it is brought up to date **in memory** before it is
 read, by a list of small steps, one for each change of shape (`SchemaUpgrade.Steps`). Nothing that is stored is rewritten.
 
 - The normalized form, and so `ContentHash`, is always written in the current version. A definition of an older version and the same
-  game written in version 3 normalize to the same bytes. A new table stores that normalized form.
+  game written in version 4 normalize to the same bytes. A new table stores that normalized form.
 - A table already in play keeps the definition it stores, byte for byte, whatever its version (`LoadFromState` upgrades a
   copy to run it, and `ContentHash` is the hash of what is stored). The state's own `engine` number is still 1.
 - A base game and each expansion are upgraded separately before merging, so they may be of different versions; an expansion
@@ -2775,9 +2715,10 @@ read, by a list of small steps, one for each change of shape (`SchemaUpgrade.Ste
 | 2 | a declaration in `state`: `{ "hp": { "type": "number", "max": 9 } }` | `{ "id": "hp", "type": "number", "max": 9 }` |
 | 2 | `boards[i].linkState: { "toll": 2 }` | an entry of the board's `vars` with `"on": "link"`, after the space values |
 | 2 | `spaces[j].state`, `links[j].state` (starting values of one space or link) | `spaces[j].initial`, `links[j].initial` |
-| 2 | `neighbors(s)` in a rule | `linked(s)`: respelled when the rule is checked, in any version, unless the game has a function of that name |
+| 3 | `params[j]: { "kind": "route", "from": … }`, a prompt's `"route": { "from": … }` | `"kind": "order"` with `"start"` (a prompt: `"order": { "start": … }`), 29.2 |
+| 3 | a built-in function or command in rule text that was folded into another | the table of 34.1 |
 
-In the prose of earlier sections a "global" is a shared variable. Rule text is unchanged: `game.x`, `player.x`, and the
+In the prose of earlier sections a "global" is a shared variable, and a `route` parameter is a walked order. Rule text is unchanged: `game.x`, `player.x`, and the
 view's `globals` list keep their names.
 
 ### 32.2 One place container
@@ -2805,7 +2746,7 @@ not public a viewer is told *where* pieces are, not *which*.
   a space is `<container key>@<space>`, a link `<container key>@~<link>`: `mat|<player>@0,1`. State `zones`, place values
   and `boardEdits` (keyed by container key) use these. A board key is split at the first `|`, a place key at the last `@`.
 - **Rules.** A per-player container is named through its player, exactly as a player zone is: `me.mat`, `p.mat`,
-  `spaces(me.mat)`, `space(p.mat, 0, 0)`. A bare `mat` is an error that says to say whose. `owner(place)` is the player.
+  `spaces(me.mat)`, `space(p.mat, 0, 0)`. A bare `mat` is an error that says to say whose. `owner(place)` is the player (34.3).
   A board that grows (15.4) grows one player's copy.
 - **View.** One `BoardView` for each copy, in declared order then seat order, with `key` and `owner`; `visibility` is sent
   when it is not public, and then a space's or link's `cards` is `null` for a viewer who may not look (`count` is still
@@ -2866,3 +2807,60 @@ Who is shown a thing is one question with one answer, `Sight.Shows(visibility, o
   read what its player is not shown cannot be undone (20.2). `view.status`, derived values, `from` and `require` are not filtered.
 - **The trace** names a place whose counts are not public by its board only, and a non-public value without old and new.
 - **Not added.** `"everyone but the owner"`, team visibility, values on a board itself, and a private log line.
+
+---
+
+## 34. Rule text is upgraded too; one search; one name for each question
+
+### 34.1 Old spellings in rules
+
+The upgrade pass of 32.1 works on JSON and cannot see inside a rule. A rule is therefore upgraded where every rule becomes a
+tree: when a slot of a definition **that states an older `schemaVersion`** is read (text or tree alike), each call below is
+rebuilt as what the right-hand column says (`RuleSpelling.Rows`). The catalog lists the same rows as `respelled`.
+
+| Until | Wrote | Now written |
+|---|---|---|
+| 3 | `neighbors(s)` | `linked(s)` |
+| 3 | `top(place)`, `bottom(place)` | `last(place)`, `first(place)` |
+| 3 | `countWhere(list, x => test)` | `count(list, x => test)` |
+| 3 | `sumOf(list)`, `minOf(list)`, `maxOf(list)` | `sum(list)`, `min(list)`, `max(list)` |
+| 3 | `cell(board, row, col)` | `space(board, row, col)` |
+| 3 | `row(s)`, `col(s)` | `s.row`, `s.col` |
+| 3 | `pathCost(from, to, l => cost)` | `distance(from, to, l => cost)` |
+| 3 | `spread(start, s => test)` | `reachable(start, null, s => test)` |
+| 3 | `holderPlayer(piece)` | `owner(piece)` |
+| 3 | `moveToBottom(piece, place);` | `move(piece, place, "bottom");` |
+
+- **Exact.** Only a call is rebuilt, by name and number of arguments; its arguments, ids, notes and place in the text are
+  kept. Each row gives the same answer and the same errors, bar the function name in an error's text.
+- **A game's own name wins.** A call to a function or procedure the game declares is never taken for a built-in. If the game
+  declares the *new* name, the old call is an error: "top() is now written last(...), but this game has its own 'last'. Give
+  that another name."
+- **A current definition** that uses an old name gets an error naming the new one: "top() is how schemaVersion 3 wrote this.
+  Write last(...), or set schemaVersion back to 3." The same sentence is given for `"kind": "route"`.
+- **What is stored and shown.** The stored definition is never rewritten, so its rule text keeps the spelling it was written
+  in, with its `schemaVersion`. The normalized form (trees, always the current version) carries only the new spelling, and so
+  do `ContentHash`, traces and `FormatText` of a normalized tree. `ParseText` is plain parsing: it does not respell.
+- **Merged games.** A base and its expansions are merged as written, and the merged definition takes the oldest
+  `schemaVersion` among them, so every old spelling in any of them is read (a newer part may then use one without the
+  error above). Variant `when` expressions (16.2) are respelled the same way.
+
+### 34.2 One search
+
+Every path and group question is one of two searches (`Runtime/Search.cs`); the caller says what the steps out of a position are.
+
+- **Nearest first** (`Search.Nearest`): positions settled once each, in order of cost and then of discovery. Behind
+  `distance`, `route`, `reachable`, `groups` and the steps of a walked order (29.4). Every step looked at is one interpreter step.
+- **Trails** (`Search.Trails`): every walk that takes no step twice, depth first. Behind `longestTrail` (28) and the listing
+  of a walked order (29.4), under one bound, `EngineLimits.MaxSearchSteps` (10,000; was `MaxTrailSteps` and `MaxRouteSteps`).
+
+### 34.3 Where a piece is, and whose
+
+- `owner(x)` takes a piece or a place and gives the player whose place it is (a piece on a piece: the place its outermost
+  piece is in), or `null`. `piece.owner` is a different thing: the player a `scope: "player"` piece was made for.
+- Three functions still say where a piece is, because they answer in three forms and each gives nothing where another
+  answers: `zoneOf(piece)` is the key of its place as text (also for a space, `mat@0,1`, and a piece, `on@c1`); `spaceOf(piece)`
+  is the space or link as a value, and `null` in an ordinary zone; `holder(piece)` is the piece it sits on, or `null`.
+- **Changed in version 4, with no row:** `owner(piece)` for a piece on another piece gave `null`; it now gives the player of
+  the place the outermost piece is in, as `holderPlayer` did.
+- `var:` stays the short form of `of:` (33.1): it does not bind `thing`, so rewriting it would hide a game's own `thing`.
