@@ -410,9 +410,18 @@ function newDecl(kind: (typeof DECLARED_KINDS)[number]['id']): Omit<ValueDef, 'i
   }
 }
 
+/** A game value (`scope: 'shared'`) or a player value (`'player'`) of the chosen kind: the same declaration every value has, kept in the game's own list. */
+export function addGameValue(def: GameDefinition, scope: 'shared' | 'player', kind: (typeof DECLARED_KINDS)[number]['id']): CmdResult {
+  const word = DECLARED_KINDS.find(k => k.id === kind)?.word ?? 'value'
+  const id = uniqueId(word, ids(def.vars))
+  const v: VarDef = { id, label: cap(id), scope, show: true, ...newDecl(kind) }
+  return { def: { ...def, vars: [...def.vars, v] }, select: { kind: 'value', id }, focus: `vars[${def.vars.length}].label`, message: `Added value ${id}.` }
+}
+
 /** Give a piece type, a place or a board (its spaces, or with `on: 'link'` its links) a changeable value that says what it may be. */
 export function addDeclaredValue(def: GameDefinition, thing: Thing, kind: (typeof DECLARED_KINDS)[number]['id'], on?: 'link'): CmdResult | null {
   const word = DECLARED_KINDS.find(k => k.id === kind)?.word ?? 'value'
+  if (thing.kind === 'game' && on === undefined) return addGameValue(def, thing.id === 'player' ? 'player' : 'shared', kind)
   if (thing.kind !== 'piece' && thing.kind !== 'place' && thing.kind !== 'board') return null
   const target: ValueOwner = { kind: thing.kind, id: thing.id }
   if (on === 'link' && target.kind !== 'board') return null

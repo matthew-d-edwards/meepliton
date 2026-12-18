@@ -40,10 +40,10 @@ export function Stepper({ label, value, min = 0, max = 999, format, onChange, di
 
 export interface Opt<T extends string> { value: T; label: string; disabled?: boolean; title?: string }
 
-export function Seg<T extends string>({ label, value, options, onChange, disabled }: { label: string; value: T; options: Opt<T>[]; onChange: (v: T) => void; disabled?: boolean }) {
+export function Seg<T extends string>({ label, name, value, options, onChange, disabled }: { label: string; /** What it is about, said to a screen reader after the label when the same label repeats. */ name?: string; value: T; options: Opt<T>[]; onChange: (v: T) => void; disabled?: boolean }) {
   const ref = useRadioStops<HTMLSpanElement>()
   return (
-    <div className="dz-dr-row dz-dr-rowstack" role="radiogroup" aria-label={label}>
+    <div className="dz-dr-row dz-dr-rowstack" role="radiogroup" aria-label={name ? `${label}, ${name}` : label}>
       <span className="dz-dr-label" aria-hidden="true">{label}</span>
       <span className="dz-dr-seg" ref={ref} onKeyDown={radioArrows}>
         {options.map(o => (

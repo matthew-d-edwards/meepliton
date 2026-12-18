@@ -1,4 +1,4 @@
-import type { BoardDef, ComponentSet, GameDefinition, Json, VarDef, ZoneDef } from '../../../engine/types'
+import type { BoardDef, ComponentSet, GameDefinition, Json, ZoneDef } from '../../../engine/types'
 import { CheckField, NumberField, SegField, SelectField, TextField, uniqueId } from '../fields'
 import { useDesigner, fieldId } from '../context'
 import { ChipInput, DiagnosticList, ListItem, Section, moveItem } from '../ui'
@@ -8,12 +8,10 @@ import { BehaviourEditor } from './BehaviourEditor'
 import { ItemsEditor } from './ItemsEditor'
 import { useFieldDiagnostics } from '../context'
 import { assetUrl } from '../api'
-import { ExprSlot } from '../slots/RuleSlot'
 import { BoardEditor } from './BoardEditor'
 import { KeyValueRows, parseScalar, renameKey, replaceAt } from './kv'
-import { PropertyFields, stripDecl } from './PropertyDecl'
 import { ValueList } from './ValueList'
-import { SeenBy, WhoSees, countsAfterWhose, seenAfterWhose } from '../workshop/drawer/WhoSees'
+import { WhoSees, countsAfterWhose, seenAfterWhose } from '../workshop/drawer/WhoSees'
 import { withBoardWho, withZoneWho } from '../../../engine/values'
 import type { Scalar } from './kv'
 
@@ -113,7 +111,6 @@ export function PiecesTab({ def, update }: Props) {
   const setComponents = (fn: (l: ComponentSet[]) => ComponentSet[]): void => update(d => ({ ...d, components: fn(d.components) }))
   const setBoards = (fn: (l: BoardDef[]) => BoardDef[]): void => update(d => ({ ...d, boards: fn(d.boards ?? []) }))
   const setZones = (fn: (l: ZoneDef[]) => ZoneDef[]): void => update(d => ({ ...d, zones: fn(d.zones) }))
-  const setVars = (fn: (l: VarDef[]) => VarDef[]): void => update(d => ({ ...d, vars: fn(d.vars) }))
 
   return (
     <div className="dz-form">
@@ -183,23 +180,10 @@ export function PiecesTab({ def, update }: Props) {
 
       <BaseElements section="zones" noun="zone" def={def} update={update} />
 
-      <Section title="Variables" hint="Numbers, words or yes/no values the game remembers, such as score." paths={['vars']}>
-        <ul className="dz-list">
-          {def.vars.map((v, i) => {
-            const p = `vars[${i}]`
-            return (
-              <ListItem key={i} path={p} noun="variable" index={i} count={def.vars.length} title={v.id} summary={`${v.scope === 'shared' ? 'whole game' : 'each player'}`}
-                when={v.when} tags={replacesTag(def, base, 'vars', v.id)}
-                onMove={d => setVars(l => moveItem(l, i, d))} onRemove={() => setVars(l => l.filter((_, j) => j !== i))}>
-                <VarFields def={def} index={i} update={update} />
-              </ListItem>
-            )
-          })}
-        </ul>
-        {!readOnly && (
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setVars(l => [...l, { id: uniqueId('score', l.map(x => x.id)), label: '', scope: 'player', initial: 0, show: true }])}>Add a variable</button>
-        )}
-        <BaseElements section="vars" noun="variable" def={def} update={update} />
+      <Section title="Values" hint="Numbers, words or yes/no values the game remembers, such as score." paths={['vars']}>
+        <ValueList path="vars" def={def} owner={{ kind: 'game', id: 'shared' }} update={update} title="Game" />
+        <ValueList path="vars" def={def} owner={{ kind: 'game', id: 'player' }} update={update} title="Each player" />
+        <BaseElements section="vars" noun="value" def={def} update={update} />
       </Section>
     </div>
   )
@@ -315,42 +299,6 @@ export function ZoneFields({ def, index: i, update }: ItemProps) {
         <p className="dz-hint">Piece rules and modifiers only work while the piece is in a live zone or board, for example an area for pieces in play. Hands and decks are usually not live.</p>
         <ValueList path={`${p}.vars`} def={def} owner={{ kind: 'place', id: z.id }} whose={z.scope} update={update} />
         <WhenControl path={`${p}.when`} noun="zone" when={z.when} onChange={v => { const n = { ...z }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
-    </>
-  )
-}
-
-/** The editing form of one variable (a value). */
-export function VarFields({ def, index: i, update }: ItemProps) {
-  const { readOnly } = useDesigner()
-  const v = def.vars[i]
-  const p = `vars[${i}]`
-  const upd = (n: VarDef): void => update(d => ({ ...d, vars: replaceAt(d.vars, i, n) }))
-  return (
-    <>
-        <div className="dz-grid-2">
-          <TextField path={`${p}.id`} slug label="Name" value={v.id} onChange={x => upd({ ...v, id: x })} />
-          <TextField path={`${p}.label`} label="Label shown to players" value={v.label ?? ''} onChange={x => upd({ ...v, label: x })} />
-        </div>
-        <SegField
-          path={`${p}.scope`} label="Kept for" readOnly={readOnly} value={v.scope}
-          options={[{ value: 'shared', label: 'The whole game' }, { value: 'player', label: 'Each player' }]}
-          onChange={x => upd({ ...v, scope: x, visibility: x === 'shared' && v.visibility === 'owner' ? 'public' : v.visibility })}
-        />
-        <CheckField path={`${p}.compute`} label="Worked out automatically (calculated from other values, never set directly)" readOnly={readOnly}
-          checked={v.compute !== undefined}
-          onChange={on => { const n = { ...v }; if (on) { delete n.initial; n.compute = '' } else { delete n.compute; n.initial = 0 } upd(n) }} />
-        {v.compute !== undefined ? (
-          <ExprSlot path={`${p}.compute`} label="How it is worked out" value={v.compute}
-            params={v.scope === 'player' ? ['player'] : []}
-            hint={v.scope === 'player' ? 'It is recalculated each time it is read, once for each player. Example: count(player.hand) * 2' : 'It is recalculated each time it is read.'}
-            onChange={x => upd({ ...v, compute: x ?? '' })} />
-        ) : (
-          <PropertyFields path={p} value={v} noun="value" readOnly={readOnly} def={def}
-            onChange={n => upd({ ...stripDecl(v), ...n })} />
-        )}
-        <SeenBy seen={v.visibility ?? 'public'} canOwn={v.scope === 'player'} disabled={readOnly} onSeen={x => upd({ ...v, visibility: x === 'public' ? undefined : x })} />
-        <CheckField path={`${p}.show`} label="Show to players" readOnly={readOnly} checked={v.show ?? false} onChange={x => upd({ ...v, show: x })} />
-        <WhenControl path={`${p}.when`} noun="variable" when={v.when} onChange={x => { const n = { ...v }; if (x === undefined) delete n.when; else n.when = x; upd(n) }} />
     </>
   )
 }

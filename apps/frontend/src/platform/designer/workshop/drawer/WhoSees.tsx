@@ -12,10 +12,10 @@ export const seenAfterWhose = (whose: Whose, seen: Seen): Seen => (whose === 'sh
 export const countsAfterWhose = (whose: Whose, counts: ValueVisibility): ValueVisibility => (whose === 'shared' && counts === 'owner' ? 'public' : counts)
 
 /** Seen by: everyone, only the owner, or nobody. `canOwn` says whether there is an owner to mean (a shared thing has none). */
-export function SeenBy({ label = 'Seen by', seen, canOwn, disabled, onSeen }: { label?: string; seen: ValueVisibility; canOwn: boolean; disabled?: boolean; onSeen: (v: ValueVisibility) => void }) {
+export function SeenBy({ label = 'Seen by', name, seen, canOwn, disabled, onSeen }: { label?: string; name?: string; seen: ValueVisibility; canOwn: boolean; disabled?: boolean; onSeen: (v: ValueVisibility) => void }) {
   return (
-    <Seg<ValueVisibility> label={label} value={seen} disabled={disabled}
-      options={[{ value: 'public', label: 'All' }, { value: 'owner', label: 'Owner', disabled: !canOwn }, { value: 'hidden', label: 'None' }]}
+    <Seg<ValueVisibility> label={label} name={name} value={seen} disabled={disabled}
+      options={[{ value: 'public', label: 'All' }, ...(canOwn || seen === 'owner' ? [{ value: 'owner' as const, label: 'Owner' }] : []), { value: 'hidden', label: 'None' }]}
       onChange={onSeen} />
   )
 }
@@ -28,7 +28,7 @@ export function WhoSees({ whose, seen, counts, disabled, onWhose, onSeen, onCoun
     <Group title="Who sees">
       <Seg label="Whose" value={whose} disabled={disabled} options={[{ value: 'shared', label: 'Shared' }, { value: 'player', label: 'Each player' }]} onChange={onWhose} />
       <Seg<Seen> label="Seen by" value={seen} disabled={disabled}
-        options={[{ value: 'public', label: 'All' }, { value: 'owner', label: 'Owner', disabled: whose === 'shared' }, { value: 'top', label: 'Top only' }, { value: 'hidden', label: 'None' }]}
+        options={[{ value: 'public', label: 'All' }, ...(whose === 'player' || seen === 'owner' ? [{ value: 'owner' as const, label: 'Owner' }] : []), { value: 'top', label: 'Top only' }, { value: 'hidden', label: 'None' }]}
         onChange={onSeen} />
       {onCounts && <SeenBy label="Counts seen by" seen={counts ?? 'public'} canOwn={whose === 'player'} disabled={disabled} onSeen={onCounts} />}
       {children}

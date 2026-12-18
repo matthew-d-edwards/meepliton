@@ -2,13 +2,13 @@
 import { ReactNode } from 'react'
 import type { GameDefinition, PhaseRuleDef } from '../../../engine/types'
 import { FunctionFields, ProcedureFields, StageFields } from '../tabs/RulesTab'
-import { VarFields } from '../tabs/PiecesTab'
+import { ValueList } from '../tabs/ValueList'
 import { StageComfort } from './ComfortCard'
 import { MoveCard } from './rules/MoveCard'
 import { RuleUnit } from './rules/RuleUnit'
 import { FineScope, FineTune } from './sentence/FineTune'
 import { baseEnv } from './sentence/env'
-import { ListCard, NumberCard, ResultCard, ScriptCard } from './sentence/Cards'
+import { ListCard, ResultCard, ScriptCard } from './sentence/Cards'
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
 
@@ -86,19 +86,8 @@ export function CalcSentenceView({ def, index: i, update, readOnly }: { def: Gam
   )
 }
 
-/** A value: when it is worked out from other things, its formula is a sentence card (a count, a value, or a calculation with its inputs). */
-export function ValueSentenceView({ def, index: i, update, readOnly }: { def: GameDefinition; index: number; update: Update; readOnly: boolean }) {
+/** A value: its list of values, open. One list serves the game's values, each player's, and a piece's, a place's or a board's. */
+export function ValueSentenceView({ def, index: i, update }: { def: GameDefinition; index: number; update: Update; readOnly?: boolean }) {
   const v = def.vars[i]
-  const env = baseEnv(def, { playerVars: v.scope === 'player' ? ['player'] : [] })
-  const formula = v.compute !== undefined
-    ? <NumberCard path={`vars[${i}].compute`} label="Formula" env={env} ro={readOnly} value={v.compute}
-      hint="A number, a value, a count, or one of your calculations with its inputs filled in."
-      onChange={x => update(d => ({ ...d, vars: d.vars.map((y, j) => (j === i ? { ...y, compute: x ?? '' } : y)) }))} />
-    : null
-  return (
-    <FineScope>
-      {formula}
-      {formula ? <FineTune focusPath={`vars[${i}].compute`}><VarFields def={def} index={i} update={update} /></FineTune> : <VarFields def={def} index={i} update={update} />}
-    </FineScope>
-  )
+  return <ValueList path="vars" def={def} owner={{ kind: 'game', id: v.scope }} update={update} startOpen title={v.scope === 'player' ? 'Each player' : 'Game'} />
 }

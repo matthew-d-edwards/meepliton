@@ -1,5 +1,5 @@
 // Reading the one value declaration (format reference, 33.1): every thing lists its values in a `vars` list.
-import type { BoardDef, GameDefinition, ValueDef, ValueVisibility, ZoneDef, ZoneScope, ZoneVisibility } from './types'
+import type { BoardDef, GameDefinition, ValueDef, VarDef, ValueVisibility, ZoneDef, ZoneScope, ZoneVisibility } from './types'
 
 /** Names of the values on a piece type, a zone or a board (`on` narrows a board to its spaces or its links). */
 export function valueIds(vars: readonly ValueDef[] | undefined, on?: 'space' | 'link'): string[] {
@@ -22,19 +22,27 @@ export function spacesThenLinks(vars: readonly ValueDef[]): ValueDef[] {
   return [...vars.filter(v => v.on !== 'link'), ...vars.filter(v => v.on === 'link')]
 }
 
-/** The thing a value list belongs to: a piece type, a zone (`place`) or a board. */
-export interface ValueOwner { kind: 'piece' | 'place' | 'board'; id: string }
+/** The thing a value list belongs to: a piece type, a zone (`place`), a board, or the game itself (`game`, whose `id` is `shared` or `player`). */
+export interface ValueOwner { kind: 'piece' | 'place' | 'board' | 'game'; id: string }
 
 type Holder = { id: string; vars?: ValueDef[] }
-const holders = (def: GameDefinition, o: ValueOwner): Holder[] => (o.kind === 'piece' ? def.components : o.kind === 'place' ? def.zones : def.boards ?? [])
+const holders = (def: GameDefinition, o: Exclude<ValueOwner, { kind: 'game' }>): Holder[] => (o.kind === 'piece' ? def.components : o.kind === 'place' ? def.zones : def.boards ?? [])
 
 /** The values of one piece type, zone or board. */
 export function valuesOf(def: GameDefinition, o: ValueOwner): ValueDef[] {
+  if (o.kind === 'game') return def.vars.filter(v => v.scope === o.id) as ValueDef[]
   return holders(def, o).find(h => h.id === o.id)?.vars ?? []
 }
 
 /** The definition with that thing's values replaced; an empty list is left unwritten. A board keeps space values before link values. */
 export function withValues(def: GameDefinition, o: ValueOwner, vars: ValueDef[]): GameDefinition {
+  if (o.kind === 'game') {
+    // The list keeps its place among the game's values; entries added after it go last.
+    const mine = vars as VarDef[]
+    let k = 0
+    const kept = def.vars.flatMap(v => (v.scope !== o.id ? [v] : k < mine.length ? [mine[k++]] : []))
+    return { ...def, vars: [...kept, ...mine.slice(k)].map(v => ({ ...v, scope: v.scope ?? (o.id as VarDef['scope']) })) }
+  }
   const list = o.kind === 'board' ? spacesThenLinks(vars) : vars
   const put = <T extends Holder>(items: T[]): T[] => items.map(h => {
     if (h.id !== o.id) return h

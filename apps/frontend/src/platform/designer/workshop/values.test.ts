@@ -56,3 +56,19 @@ describe('who sees', () => {
     expect(shared.vars).toEqual([{ id: 'x' }])
   })
 })
+
+describe('the game\'s own values', () => {
+  const g = { ...def, vars: [{ id: 'round', scope: 'shared', initial: 1, label: 'Round', show: true }, { id: 'score', scope: 'player', initial: 0 }, { id: 'turns', scope: 'shared', initial: 0 }] } as GameDefinition
+  it('lists game and player values apart, in the one list', () => {
+    expect(valueIds(valuesOf(g, { kind: 'game', id: 'shared' }))).toEqual(['round', 'turns'])
+    expect(valueIds(valuesOf(g, { kind: 'game', id: 'player' }))).toEqual(['score'])
+  })
+  it('writes one scope back without touching the other', () => {
+    const next = withValues(g, { kind: 'game', id: 'shared' }, [{ id: 'turns', initial: 0 }])
+    expect(next.vars.map(v => [v.id, v.scope])).toEqual([['turns', 'shared'], ['score', 'player']])
+  })
+  it('adds a player value with its scope', () => {
+    const r = addDeclaredValue(g, { kind: 'game', id: 'player' }, 'toggle')!
+    expect(r.def.vars.at(-1)).toMatchObject({ scope: 'player', type: 'toggle', show: true })
+  })
+})
