@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "meta": {
     "name": "Snakes and Ladders",
     "description": "Race your pawn from the start to square 50. Roll the die and move that many squares; land on the foot of a ladder to climb it, or the head of a snake to slide down. You must reach square 50 exactly: a roll that is too high bounces you back.",
@@ -1205,7 +1205,7 @@
       "show": false
     }
   ],
-  "setup": "foreach (p in players) {\n  var pw = top(p.home);\n  p.pawnId = pw;\n  move(pw, space(track, \"S\"));\n}\nlog(first(players).name + \" rolls first.\");",
+  "setup": "foreach (p in players) {\n  var pw = last(p.home);\n  p.pawnId = pw;\n  move(pw, space(track, \"S\"));\n}\nlog(first(players).name + \" rolls first.\");",
   "phases": [
     {
       "id": "race",
@@ -1237,7 +1237,7 @@
       "label": "Roll the die",
       "params": [],
       "require": [],
-      "effect": "var r = random(1, 6);\ntop(table).face = r;\nvar from = spaceOf(me.pawnId).index;\nvar t = from + r;\nif (t > 49) {\n  t = 98 - t;\n  log(me.name + \" rolls a \" + str(r) + \", overshoots square 50 and bounces back to \" + str(t + 1) + \".\");\n} else {\n  log(me.name + \" rolls a \" + str(r) + \" and moves to \" + str(t + 1) + \".\");\n}\nmove(me.pawnId, space(track, str(t)));\ncurrent = next(me);"
+      "effect": "var r = random(1, 6);\nlast(table).face = r;\nvar from = spaceOf(me.pawnId).index;\nvar t = from + r;\nif (t > 49) {\n  t = 98 - t;\n  log(me.name + \" rolls a \" + str(r) + \", overshoots square 50 and bounces back to \" + str(t + 1) + \".\");\n} else {\n  log(me.name + \" rolls a \" + str(r) + \" and moves to \" + str(t + 1) + \".\");\n}\nmove(me.pawnId, space(track, str(t)));\ncurrent = next(me);"
     }
   ],
   "result": {

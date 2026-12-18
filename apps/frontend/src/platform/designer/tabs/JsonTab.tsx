@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { GameDefinition } from '../../../engine/types'
-import { upgradeDefinition } from '../../../engine/upgrade'
+import { upgraded } from '../api'
 import { withSections } from '../withSections'
 
 interface Props {
@@ -30,13 +30,14 @@ export function JsonTab({ def, readOnly, onApply, announce }: Props) {
     if (!edited) setText(pretty)
   }, [pretty, edited])
 
-  function apply(): void {
+  async function apply(): Promise<void> {
     try {
       const parsed: unknown = JSON.parse(text)
       if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('The game must be a JSON object.')
+      const next = await upgraded(parsed as GameDefinition)
       setError(null)
       setEdited(false)
-      onApply(withSections(upgradeDefinition(parsed as GameDefinition)))
+      onApply(withSections(next))
       announce('Changes applied')
     } catch (e) {
       setError(describeError(text, e))
@@ -76,7 +77,7 @@ export function JsonTab({ def, readOnly, onApply, announce }: Props) {
         {error && <p id="dz-json-err" className="dz-diag dz-diag-error" role="alert"><span aria-hidden="true">{'\u2716'} </span>Error: {error}</p>}
       </div>
       <div className="dz-actions">
-        {!readOnly && <button type="button" className="btn btn-primary btn-sm dz-tap" onClick={apply} disabled={!edited}>Apply changes</button>}
+        {!readOnly && <button type="button" className="btn btn-primary btn-sm dz-tap" onClick={() => void apply()} disabled={!edited}>Apply changes</button>}
         <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => void copy()}>Copy JSON</button>
         <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={download}>Download</button>
       </div>

@@ -6,7 +6,7 @@ import type { TargetIndex } from './targets'
 // The view of RouteTests: A-B-C and a way round B-E-F-D, with towns C and D that stop a route.
 const step = (link: string, from: string, to: string) => ({ link: `map@~${link}`, from: `map@${from}`, to: `map@${to}`, label: `${from} - ${to}` })
 const input: ActionInput = {
-  name: 'path', label: 'Route', kind: 'route', min: 1, max: 4, from: 'map@a',
+  name: 'path', label: 'Route', kind: 'order', min: 1, max: 4, from: 'map@a',
   steps: [step('ab', 'a', 'b'), step('bc', 'b', 'c'), step('be', 'b', 'e'), step('be', 'e', 'b'), step('ef', 'e', 'f'), step('fd', 'f', 'd')],
   stops: ['map@c', 'map@d'], ends: ['map@c', 'map@d'],
 }
@@ -59,7 +59,7 @@ describe('sending a route', () => {
   })
 
   it('says briefly why not', () => {
-    expect(routeProblem(input, [])).toBe('Route: at least 1 link')
+    expect(routeProblem(input, [])).toBe('Route: at least 1 step')
     expect(routeProblem(input, [ab])).toBe('Route: not at an end yet')
     expect(routeProblem(input, [ab, bc])).toBeNull()
   })

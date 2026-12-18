@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "meta": {
     "name": "Honeycomb Hollow",
     "description": "Run a bee-keeping homestead in a shared valley. Each round every player in turn picks one of five jobs (Scout, Smoker, Hawker, Carter, Joiner): the picker gets a perk and any coins waiting on the job, then everyone does that job in order — take a hive, harvest jars into a small pantry, sell jars for coins, deliver jars to the fair crates for ribbons, or buy a building whose power bends one rule in your favour. The last round starts when the ribbons run out, the workshop is empty, someone owns four buildings, or round 12 begins; most points (ribbons plus buildings and their bonuses) wins.",
@@ -229,7 +229,7 @@
             "power": "clover hives make 1 extra :honey:"
           },
           "modifiers": {
-            "yield": "v => holderPlayer(self) == at(subject, 0) and at(subject, 1) == \"honey\" and v > 0 ? v + 1 : v"
+            "yield": "v => owner(self) == at(subject, 0) and at(subject, 1) == \"honey\" and v > 0 ? v + 1 : v"
           }
         },
         {
@@ -241,7 +241,7 @@
             "power": "pantry holds 3 more jars"
           },
           "modifiers": {
-            "shelf": "v => holderPlayer(self) == subject ? v + 3 : v"
+            "shelf": "v => owner(self) == subject ? v + 3 : v"
           }
         },
         {
@@ -265,7 +265,7 @@
             "power": "each sale you make pays 2 more :coin:"
           },
           "modifiers": {
-            "takings": "v => holderPlayer(self) == subject ? v + 2 : v"
+            "takings": "v => owner(self) == subject ? v + 2 : v"
           }
         },
         {
@@ -277,7 +277,7 @@
             "power": "later buildings cost you 1 less"
           },
           "modifiers": {
-            "cost": "v => holderPlayer(self) == subject ? v - 1 : v"
+            "cost": "v => owner(self) == subject ? v - 1 : v"
           }
         },
         {
@@ -292,8 +292,8 @@
             {
               "on": "acted",
               "action": "deliver",
-              "if": "me != holderPlayer(self)",
-              "do": "holderPlayer(self).coins += 1;\nlog(holderPlayer(self).name + \" collects 1 coin at the Toll Bridge.\");"
+              "if": "me != owner(self)",
+              "do": "owner(self).coins += 1;\nlog(owner(self).name + \" collects 1 coin at the Toll Bridge.\");"
             }
           ]
         },
@@ -309,7 +309,7 @@
             {
               "on": "changed",
               "var": "round",
-              "do": "holderPlayer(self).coins += 1;\nlog(\"The Bell Tower rings in 1 coin for \" + holderPlayer(self).name + \".\");"
+              "do": "owner(self).coins += 1;\nlog(\"The Bell Tower rings in 1 coin for \" + owner(self).name + \".\");"
             }
           ]
         },
@@ -325,7 +325,7 @@
             {
               "on": "check",
               "action": "sell",
-              "if": "me != holderPlayer(self) and amount > 2",
+              "if": "me != owner(self) and amount > 2",
               "deny": "The Charter House limits other sellers to 2 jars in one sale."
             }
           ]
@@ -339,7 +339,7 @@
             "power": "each delivery you make earns 1 more :ribbon:"
           },
           "modifiers": {
-            "ribbons": "v => holderPlayer(self) == subject ? v + 1 : v"
+            "ribbons": "v => owner(self) == subject ? v + 1 : v"
           }
         },
         {
@@ -351,7 +351,7 @@
             "power": "at the end: 1 point per :hive: you keep"
           },
           "abilities": {
-            "bonus": "count(holderPlayer(self).meadow)"
+            "bonus": "count(owner(self).meadow)"
           }
         },
         {
@@ -363,7 +363,7 @@
             "power": "at the end: 1 point per 3 :coin:"
           },
           "abilities": {
-            "bonus": "holderPlayer(self).coins / 3"
+            "bonus": "owner(self).coins / 3"
           }
         },
         {
@@ -375,7 +375,7 @@
             "power": "at the end: 1 point per building you own"
           },
           "abilities": {
-            "bonus": "count(holderPlayer(self).lots)"
+            "bonus": "count(owner(self).lots)"
           }
         }
       ]
@@ -752,7 +752,7 @@
       "id": "finalScore",
       "on": "always",
       "if": "scoring",
-      "do": "scoring = false;\nforeach (p in players) {\n  var fromBuildings = sum(p.lots, b => b.worth);\n  var fromBonuses = sum(p.lots, b => ask(b, \"bonus\"));\n  log(p.name + \" scores \" + str(p.points) + \": \" + plural(p.ribbons, \"ribbon\") + \", \" + str(fromBuildings) + \" for buildings, \" + str(fromBonuses) + \" in building bonuses.\");\n  foreach (b in filter(p.lots, x => ask(x, \"bonus\") > 0)) {\n    log(\"  \" + b.title + \" adds \" + str(ask(b, \"bonus\")) + \".\");\n  }\n}\n// Most points wins; a tie goes to the most coins and jars together.\nvar best = maxOf(map(players, p => p.points));\nvar leaders = filter(players, p => p.points == best);\nvar richest = maxOf(map(leaders, p => p.coins + count(p.pantry)));\nvar winners = filter(leaders, p => p.coins + count(p.pantry) == richest);\nlog(names(winners) + (count(winners) == 1 ? \" wins!\" : \" share the win!\"));\nendGame(winners);"
+      "do": "scoring = false;\nforeach (p in players) {\n  var fromBuildings = sum(p.lots, b => b.worth);\n  var fromBonuses = sum(p.lots, b => ask(b, \"bonus\"));\n  log(p.name + \" scores \" + str(p.points) + \": \" + plural(p.ribbons, \"ribbon\") + \", \" + str(fromBuildings) + \" for buildings, \" + str(fromBonuses) + \" in building bonuses.\");\n  foreach (b in filter(p.lots, x => ask(x, \"bonus\") > 0)) {\n    log(\"  \" + b.title + \" adds \" + str(ask(b, \"bonus\")) + \".\");\n  }\n}\n// Most points wins; a tie goes to the most coins and jars together.\nvar best = max(map(players, p => p.points));\nvar leaders = filter(players, p => p.points == best);\nvar richest = max(map(leaders, p => p.coins + count(p.pantry)));\nvar winners = filter(leaders, p => p.coins + count(p.pantry) == richest);\nlog(names(winners) + (count(winners) == 1 ? \" wins!\" : \" share the win!\"));\nendGame(winners);"
     }
   ],
   "actions": [

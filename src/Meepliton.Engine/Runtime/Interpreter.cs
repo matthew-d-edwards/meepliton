@@ -483,7 +483,8 @@ internal sealed partial class Interpreter : IRuleEvaluator
                 for (var i = 0; i < args.Length; i++)
                 {
                     args[i] = i < spec.Params.Length && spec.Params[i].IsLambda
-                        ? call.Args[i] as LambdaExpr ?? throw new RuleException($"{call.Fn}() needs a lambda (x => ...) for '{spec.Params[i].Name}'.")
+                        ? spec.Params[i].Optional && call.Args[i] is LiteralExpr { Value: null } ? null
+                        : call.Args[i] as LambdaExpr ?? throw new RuleException($"{call.Fn}() needs a lambda (x => ...) for '{spec.Params[i].Name}'.")
                         : Evaluate(call.Args[i], scope);
                 }
                 return spec.Run(this, args, scope);
@@ -494,7 +495,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
                 for (var i = 0; i < fn.Params.Count; i++) inner.Declare(fn.Params[i], Evaluate(call.Args[i], scope));
                 return EvaluateIsolated(fn.Body.Node, inner);
             default:
-                throw new RuleException($"Unknown function '{call.Fn}'.");
+                throw new RuleException(RuleSpelling.Hint(call.Fn, command: false) ?? $"Unknown function '{call.Fn}'.");
         }
     }
 

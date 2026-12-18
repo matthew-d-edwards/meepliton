@@ -3,7 +3,7 @@
 import type { GameDefinition } from '../../../engine/types'
 
 export const crazyEights: GameDefinition = {
-  schemaVersion: 3,
+  schemaVersion: 4,
   meta: { name: 'Crazy Eights', description: 'Match the suit or rank; eights are wild.', minPlayers: 2, maxPlayers: 5, teams: 'none' },
   components: [
     { id: 'cards', zone: 'deck', product: { suit: ['clubs', 'diamonds', 'hearts', 'spades'], rank: ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'] }, props: { kind: 'card' }, count: 1 },
@@ -15,7 +15,7 @@ export const crazyEights: GameDefinition = {
   ],
   vars: [{ id: 'suit', scope: 'shared', initial: '', label: 'Suit', show: true }],
   functions: [{ id: 'isRed', params: ['c'], body: 'c.suit == "hearts" || c.suit == "diamonds"' }],
-  setup: 'shuffle(deck);\nforeach (p in players) {\n  moveTop(deck, p.hand, 5);\n}\nmoveTop(deck, discard, 1);\nsuit = top(discard).suit;',
+  setup: 'shuffle(deck);\nforeach (p in players) {\n  moveTop(deck, p.hand, 5);\n}\nmoveTop(deck, discard, 1);\nsuit = last(discard).suit;',
   phases: [{ id: 'play', label: 'Play', active: 'current', prompt: 'Play a card or draw', actions: ['playCard', 'draw'] }],
   actions: [
     {
@@ -35,13 +35,13 @@ export const crazyEights: GameDefinition = {
         },
       ],
     },
-    { id: 'draw', label: 'Draw', params: [], require: [], effect: 'move(top(deck), me.hand);' },
+    { id: 'draw', label: 'Draw', params: [], require: [], effect: 'move(last(deck), me.hand);' },
   ],
   view: { card: { label: 'card.rank + " " + card.suit', color: 'isRed(card) ? "red" : "dark"' }, status: '"Suit: " + suit' },
 }
 
 export const fourInARow: GameDefinition = {
-  schemaVersion: 3,
+  schemaVersion: 4,
   meta: { name: 'Four in a Row', description: 'Drop discs; connect four to win.', minPlayers: 2, maxPlayers: 2, teams: 'none' },
   boards: [{ id: 'grid', label: 'Board', generate: { kind: 'grid', rows: 6, cols: 7 } }],
   components: [{ id: 'discs', zone: 'supply', scope: 'player', count: 21, props: { kind: 'disc' } }],
@@ -52,9 +52,9 @@ export const fourInARow: GameDefinition = {
   actions: [
     {
       id: 'drop', label: 'Drop',
-      params: [{ name: 'target', label: 'Column', from: 'filter(spaces(grid), s => row(s) == 0 && isEmpty(s))' }],
+      params: [{ name: 'target', label: 'Column', from: 'filter(spaces(grid), s => s.row == 0 && isEmpty(s))' }],
       require: [],
-      effect: 'move(top(me.supply), target);\ncurrent = next(current);',
+      effect: 'move(last(me.supply), target);\ncurrent = next(current);',
     },
   ],
   view: { card: { label: '""', color: 'seatColor(card.owner)', outline: '"round"', aspect: '100' } },
@@ -62,7 +62,7 @@ export const fourInARow: GameDefinition = {
 
 /** A hand-drawn map: spaces and links, with links that pieces can sit on. */
 export const routeMap: GameDefinition = {
-  schemaVersion: 3,
+  schemaVersion: 4,
   meta: { name: 'Rail Barons', description: 'Claim routes between towns.', minPlayers: 2, maxPlayers: 4, teams: 'none' },
   boards: [{
     id: 'map', label: 'Map', aspect: 1.5, drawLinks: true, linkPlaces: true,
@@ -90,7 +90,7 @@ export const routeMap: GameDefinition = {
     id: 'claim', label: 'Claim',
     params: [{ name: 'route', label: 'Route', from: 'filter(links(map), l => isEmpty(l))' }],
     require: [],
-    effect: 'move(top(me.depot), route);\nme.points = me.points + route.length;\ncurrent = next(current);',
+    effect: 'move(last(me.depot), route);\nme.points = me.points + route.length;\ncurrent = next(current);',
   }],
   view: { card: { label: '""', color: 'seatColor(card.owner)', outline: '"round"', aspect: '100' }, link: { color: 'link.color' } },
   style: { boards: { map: { showGrid: false } } },
@@ -98,7 +98,7 @@ export const routeMap: GameDefinition = {
 
 /** Secret simultaneous bids, a triggered rule, a standing rule and a reusable step. */
 export const sealedBids: GameDefinition = {
-  schemaVersion: 3,
+  schemaVersion: 4,
   meta: { name: 'Sealed Bids', description: 'Everyone bids at once; the highest bid wins the round.', minPlayers: 2, maxPlayers: 5, teams: 'none' },
   components: [],
   zones: [],

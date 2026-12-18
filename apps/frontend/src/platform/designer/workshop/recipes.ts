@@ -162,7 +162,7 @@ const RECIPES: Recipe[] = [
       const ends = yes(a, 'ends')
       const playRule = yes(a, 'onlyStuck') ? playRuleFor(h.def, h.id) : null
       const lines: string[] = []
-      if (refill) lines.push(`if (isEmpty(${from.id}) and count(${refill}) > 1) {\n  var keep = top(${refill});\n  moveAll(${refill}, ${from.id});\n  move(keep, ${refill});\n  shuffle(${from.id});\n}`)
+      if (refill) lines.push(`if (isEmpty(${from.id}) and count(${refill}) > 1) {\n  var keep = last(${refill});\n  moveAll(${refill}, ${from.id});\n  move(keep, ${refill});\n  shuffle(${from.id});\n}`)
       if (ends) {
         lines.push(`if (isEmpty(${from.id})) {\n  log(me.name + " has nothing to draw.");\n} else {\n  moveTop(${from.id}, me.${h.id}, 1);\n}`)
         lines.push(passS.text)
@@ -197,7 +197,7 @@ const RECIPES: Recipe[] = [
       let d = pile.def
       const pz = d.zones.find(z => z.id === pile.id)
       const props = list(a, 'match')
-      const matches = props.map(k => `card.${k} == top(${pile.id}).${k}`)
+      const matches = props.map(k => `card.${k} == last(${pile.id}).${k}`)
       const id = uniqueId('playCard', ids(d.actions))
       const action: ActionDef = {
         id, label: 'Play a card', params: [{ name: 'card', label: 'Card', from: `me.${h.id}` }],
@@ -254,7 +254,7 @@ const RECIPES: Recipe[] = [
       const vid = uniqueId('pawn', ids(d.vars))
       d = { ...d, vars: [...d.vars, { id: vid, label: 'Pawn', scope: 'player', initial: null, show: false }] }
       d = addSetup(d, {
-        text: `foreach (var p in players) {\n  var pw = top(p.${homeId});\n  p.${vid} = pw;\n  move(pw, space(${board.id}, "0"));\n}`,
+        text: `foreach (var p in players) {\n  var pw = last(p.${homeId});\n  p.${vid} = pw;\n  move(pw, space(${board.id}, "0"));\n}`,
         ast: [{ op: 'foreach', var: 'p', in: ref('players'), do: [
           { op: 'var', name: 'pw', value: call('top', { op: 'get', target: ref('p'), prop: homeId }) },
           assign({ op: 'get', target: ref('p'), prop: vid }, ref('pw')),

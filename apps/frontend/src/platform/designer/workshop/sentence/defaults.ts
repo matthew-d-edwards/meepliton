@@ -47,7 +47,7 @@ function pieceNouns(env: Env): string[] {
 function stepStartersRaw(env: Env): Starter<Stmt>[] {
   const a = somePlace(env)
   const b = a ? otherPlace(env, a) : undefined
-  const piece: Expr | undefined = env.params.find(p => !p.numeric) ? ref(env.params.find(p => !p.numeric)?.name ?? '') : env.pieceVars[0] ? ref(env.pieceVars[0]) : a ? call('top', a) : undefined
+  const piece: Expr | undefined = env.params.find(p => !p.numeric) ? ref(env.params.find(p => !p.numeric)?.name ?? '') : env.pieceVars[0] ? ref(env.pieceVars[0]) : a ? call('last', a) : undefined
   const v = env.def.vars.find(x => x.compute === undefined)
   const target: Expr | undefined = v ? (v.scope === 'shared' ? ref(v.id) : get(ref('me'), v.id)) : undefined
   const needValue = 'Needs a value first. Add one from the Add tab.'

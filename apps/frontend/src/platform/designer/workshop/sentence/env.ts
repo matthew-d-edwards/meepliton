@@ -223,7 +223,14 @@ export function playerish(n: unknown, env: Env): boolean {
   if (isRef(n) && env.remembered?.some(r => r.name === n.name && r.kind === 'player')) return true
   if (isRef(n)) return n.name === 'me' || n.name === 'current' || env.playerVars.includes(n.name) || env.events.includes(n.name) && (n.name === 'me' || n.name === 'player' || n.name === 'previous')
   if (isCall(n, 'next') || isCall(n, 'prev')) return n.args.length === 1 && playerish(n.args[0], env)
-  if (isCall(n, 'holderPlayer')) return true
+  if (isCall(n, 'owner')) return true
+  return false
+}
+
+/** A place itself (a zone, or a space held in a name), as opposed to a list: its last piece is the top one. */
+export function isPlaceNode(n: unknown, env: Env): boolean {
+  if (isRef(n)) return env.placeVars?.includes(n.name) === true || env.remembered?.some(r => r.name === n.name && r.kind === 'place') === true || env.def.zones.some(z => z.id === n.name)
+  if (isGet(n)) return env.def.zones.some(z => z.id === n.prop)
   return false
 }
 
@@ -231,7 +238,7 @@ function possessive(n: unknown, env: Env): string | null {
   if (isRef(n, 'me')) return 'your'
   if (isRef(n, 'current')) return 'the current player\u2019s'
   if (isRef(n) && env.playerVars.includes(n.name)) return n.name === 'player' ? 'the player\u2019s' : n.name === 'previous' ? 'the last player\u2019s' : 'that player\u2019s'
-  if (isCall(n, 'holderPlayer')) return 'the holder\u2019s'
+  if (isCall(n, 'owner')) return 'the holder\u2019s'
   if (isCall(n, 'next') && playerish(n.args[0], env)) return 'the next player\u2019s'
   if (isCall(n, 'prev') && playerish(n.args[0], env)) return 'the previous player\u2019s'
   return null
@@ -324,12 +331,12 @@ function describeOwn(n: Expr | Arg, env: Env): string | null {
   }
   if (isCall(n)) {
     const a0 = n.args[0] as Expr | undefined
-    if ((n.fn === 'top' || n.fn === 'bottom') && n.args.length === 1) { const d = describe(a0 as Expr, env); return d ? `the ${n.fn} piece of ${d}` : null }
+    if ((n.fn === 'last' || n.fn === 'first') && n.args.length === 1 && isPlaceNode(a0, env)) { const d = describe(a0 as Expr, env); return d ? `the ${n.fn === 'last' ? 'top' : 'bottom'} piece of ${d}` : null }
     if (n.fn === 'count' && n.args.length === 1) {
       if (isRef(a0, 'players')) return 'the number of players'
       const d = describe(a0 as Expr, env); return d ? `the number of pieces in ${d}` : null
     }
-    if (n.fn === 'holderPlayer' && n.args.length === 1 && isRef(a0, 'self')) return 'the player holding this piece'
+    if (n.fn === 'owner' && n.args.length === 1 && isRef(a0, 'self')) return 'the player holding this piece'
     if ((n.fn === 'next' || n.fn === 'prev') && n.args.length === 1 && playerish(a0, env)) {
       const who = isRef(a0, 'me') || isRef(a0, 'current') ? '' : ` after ${describe(a0 as Expr, env)}`
       return `the ${n.fn === 'next' ? 'next' : 'previous'} player${who}`
@@ -378,7 +385,7 @@ function pieceChoices(env: Env): Choice[] {
   for (const p of env.params) if (!p.numeric) out.push({ node: ref(p.name), label: describe(ref(p.name), env) ?? p.name })
   for (const p of env.pieceVars) out.push({ node: ref(p), label: describe(ref(p), env) ?? p })
   for (const r of env.remembered ?? []) if (r.kind === 'piece') out.push({ node: ref(r.name), label: describe(ref(r.name), env) ?? r.name })
-  for (const pl of placeChoices(env)) out.push({ node: call('top', pl.node), label: `the top piece of ${pl.label}` })
+  for (const pl of placeChoices(env)) out.push({ node: call('last', pl.node), label: `the top piece of ${pl.label}` })
   return out
 }
 

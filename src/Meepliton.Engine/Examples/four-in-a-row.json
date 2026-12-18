@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "meta": {
     "name": "Four in a Row",
     "description": "Take turns dropping a disc into one of the seven columns; it falls to the lowest empty space. Be the first to line up four of your discs in a row, across, up and down, or diagonally. If the board fills up first, the game is a draw.",
@@ -78,7 +78,7 @@
         "s",
         "p"
       ],
-      "body": "top(s) != null and top(s).owner == p"
+      "body": "last(s) != null and last(s).owner == p"
     },
     {
       "id": "run",
@@ -102,14 +102,14 @@
       "params": [
         "c"
       ],
-      "body": "isEmpty(cell(grid, 0, c - 1))"
+      "body": "isEmpty(space(grid, 0, c - 1))"
     },
     {
       "id": "landingRow",
       "params": [
         "c"
       ],
-      "body": "first(filter(reverse(range(0, 5)), r => isEmpty(cell(grid, r, c - 1))))"
+      "body": "first(filter(reverse(range(0, 5)), r => isEmpty(space(grid, r, c - 1))))"
     }
   ],
   "phases": [
@@ -141,7 +141,7 @@
           "message": "That column is full. Choose another one."
         }
       ],
-      "effect": "var d = top(me.supply);\nmove(d, cell(grid, landingRow(column), column - 1));\nlastDisc = d;\nlog(me.name + \" drops a disc in column \" + str(column) + \".\");\ncurrent = next(me);"
+      "effect": "var d = last(me.supply);\nmove(d, space(grid, landingRow(column), column - 1));\nlastDisc = d;\nlog(me.name + \" drops a disc in column \" + str(column) + \".\");\ncurrent = next(me);"
     }
   ],
   "view": {

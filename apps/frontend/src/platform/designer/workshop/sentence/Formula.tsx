@@ -5,7 +5,7 @@ import { ReactNode, useState } from 'react'
 import type { Expr, Lambda } from '../../../../engine/types'
 import { Arg, call, get, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lambda, lit, ref, bin } from './ast'
 import { conditionStarters, freshName } from './defaults'
-import { Choice, DeclaredChoices, Env, Expect, Remembered, choiceLabel, choicesFor, declaredChoices, describe, knownProps, litOrNumber, playerish, userCall, valueNameOf } from './env'
+import { Choice, DeclaredChoices, Env, Expect, Remembered, choiceLabel, choicesFor, declaredChoices, describe, isPlaceNode, knownProps, litOrNumber, playerish, userCall, valueNameOf } from './env'
 import { MessageEditor, readMessage } from './LogMessage'
 import { DraftInput, Stepper, TypedMenu, ValueChips } from './Slots'
 import {
@@ -20,7 +20,7 @@ export { bindElem, elemKindOf, listChoices }
 
 export type FKind =
   | 'num' | 'lit' | 'bool' | 'nothing' | 'leaf' | 'arith' | 'min' | 'max' | 'minOf' | 'maxOf' | 'sumOf' | 'count' | 'countWhere' | 'sum'
-  | 'prop' | 'call' | 'cond' | 'test' | 'text' | 'first' | 'last' | 'top' | 'at' | 'indexOf' | 'unary' | 'pathCost' | 'by' | 'go' | 'join' | 'list' | 'chip'
+  | 'prop' | 'call' | 'cond' | 'test' | 'text' | 'first' | 'last' | 'at' | 'indexOf' | 'unary' | 'distance' | 'by' | 'go' | 'join' | 'list' | 'chip'
 
 export type FMode = 'number' | 'any'
 
@@ -31,8 +31,8 @@ const COMPARE_OPS = ['==', '!=', '<', '<=', '>', '>=', '&&', '||']
 const MAX_DEPTH = 4
 /** Built-in lookups with one input: the words that read before it. */
 const UNARY: Record<string, string> = {
-  seatColor: 'the seat colour of', holderPlayer: 'the player holding', abs: 'the size, without its sign, of', on: 'the place on top of', zoneOf: 'the place that holds',
-  spaceOf: 'the space that holds', row: 'the row of', col: 'the column of', rows: 'the number of rows of', cols: 'the number of columns of', length: 'the length of',
+  seatColor: 'the seat colour of', owner: 'the player holding', abs: 'the size, without its sign, of', on: 'the place on top of', zoneOf: 'the place that holds',
+  spaceOf: 'the space that holds', rows: 'the number of rows of', cols: 'the number of columns of', length: 'the length of',
 }
 /** Built-in lookups with one input that give back a list. */
 const UNARY_LIST: Record<string, string> = { opponents: 'the opponents of', teammates: 'the teammates of', around: 'the spaces all around', allOn: 'every piece on', linksAt: 'the links touching', ends: 'the two spaces joined by' }
@@ -78,7 +78,6 @@ export function classify(n: Expr | Arg | undefined, env: Env, mode: FMode = 'any
   if (isLit(n)) return 'lit'
   if (isNodeExpr(n) && n.op === 'list') return mode === 'any' ? 'list' : 'chip'
   if (isCall(n, 'count') && n.args.length === 1 && !isLambda(n.args[0])) return 'count'
-  if (isCall(n, 'top') && n.args.length === 1 && !isLambda(n.args[0])) return 'top'
   const k = keyOf(n)
   if (leafChoices(env, 'any').some(c => keyOf(c.node) === k)) return 'leaf'
   if (isRef(n)) return 'leaf'
@@ -96,19 +95,18 @@ export function classify(n: Expr | Arg | undefined, env: Env, mode: FMode = 'any
     if (userCall(n, env)) return 'call'
     const lam = (i: number): boolean => a[i] !== undefined && isLambda(a[i])
     switch (n.fn) {
-      case 'min': case 'max': return a.length === 2 && !lam(0) && !lam(1) ? n.fn : 'chip'
-      case 'minOf': case 'maxOf': case 'sumOf': return a.length === 1 && !lam(0) ? n.fn : 'chip'
-      case 'count': return a.length === 1 && !lam(0) ? 'count' : 'chip'
-      case 'countWhere': return a.length === 2 && lam(1) ? 'countWhere' : 'chip'
-      case 'sum': return a.length === 2 && lam(1) ? 'sum' : 'chip'
-      case 'first': case 'last': case 'top': return a.length === 1 && !lam(0) ? n.fn : 'chip'
+      // One word, two shapes: min(a, b) or min(list); count(list) or count(list, test); sum(list) or sum(list, value).
+      case 'min': case 'max': return a.length === 2 && !lam(0) && !lam(1) ? n.fn : a.length === 1 && !lam(0) ? (n.fn === 'min' ? 'minOf' : 'maxOf') : 'chip'
+      case 'count': return a.length === 1 && !lam(0) ? 'count' : a.length === 2 && lam(1) ? 'countWhere' : 'chip'
+      case 'sum': return a.length === 1 && !lam(0) ? 'sumOf' : a.length === 2 && lam(1) ? 'sum' : 'chip'
+      case 'first': case 'last': return a.length === 1 && !lam(0) ? n.fn : 'chip'
       case 'at': return a.length === 2 && !lam(0) && !lam(1) ? 'at' : 'chip'
       case 'indexOf': return a.length === 2 && !lam(0) && !lam(1) ? 'indexOf' : 'chip'
       case 'str': return readMessage(n) ? 'text' : 'chip'
       case 'minBy': case 'maxBy': return a.length === 2 && !lam(0) && lam(1) ? 'by' : 'chip'
       case 'go': return a.length === 2 && !lam(0) && !lam(1) ? 'go' : 'chip'
       case 'join': return a.length === 2 && !lam(0) && !lam(1) ? 'join' : 'chip'
-      case 'pathCost': return a.length === 3 && !lam(0) && !lam(1) && lam(2) ? 'pathCost' : 'chip'
+      case 'distance': return (a.length === 2 || (a.length === 3 && lam(2))) && !lam(0) && !lam(1) ? 'distance' : 'chip'
       case 'any': case 'all': case 'isEmpty': case 'contains': case 'containsText': case 'startsWith': case 'endsWith': case 'has': return mode === 'any' ? 'test' : 'chip'
       default:
         if (n.fn in UNARY) return a.length === 1 && !lam(0) ? 'unary' : 'chip'
@@ -152,13 +150,9 @@ function kindDefs(env: Env): KindDef[] {
     { id: 'max', label: 'the larger of', group: 'Work something out', compound: true, make: (_e, cur) => call('max', aNumber(cur, env), 0) },
     { id: 'count', label: 'how many are in', group: 'Count and add up', compound: true, make: () => call('count', L) },
     { id: 'sum', label: 'the total of', group: 'Count and add up', compound: true, make: () => { const nm = freshName(env, NAME_BASE[k]); return call('sum', L, lambda(nm, defaultBody(bindElem(env, nm, k), nm, k))) } },
-    { id: 'sumOf', label: 'the total of the numbers in', group: 'Count and add up', compound: true, make: () => call('sumOf', listOver(env, k, L, (nm, e2) => defaultBody(e2, nm, k))) },
-    { id: 'minOf', label: 'the smallest of', group: 'Count and add up', compound: true, make: () => call('minOf', listOver(env, k, L, (nm, e2) => defaultBody(e2, nm, k))) },
-    { id: 'maxOf', label: 'the largest of', group: 'Count and add up', compound: true, make: () => call('maxOf', listOver(env, k, L, (nm, e2) => defaultBody(e2, nm, k))) },
     { id: 'prop', label: 'the value named', group: 'A value of something', compound: true, make: () => { const t = defThing(); return get(t, defProp(t)) } },
-    { id: 'first', label: 'the first of', group: 'One from a list', anyOnly: true, compound: true, make: () => call('first', L) },
-    { id: 'last', label: 'the last of', group: 'One from a list', anyOnly: true, compound: true, make: () => call('last', L) },
-    { id: 'top', label: 'the top piece of', group: 'One from a list', anyOnly: true, compound: true, make: () => call('top', L) },
+    { id: 'first', label: 'the first (bottom) of', group: 'One from a list', anyOnly: true, compound: true, make: () => call('first', L) },
+    { id: 'last', label: 'the last (top) of', group: 'One from a list', anyOnly: true, compound: true, make: () => call('last', L) },
     { id: 'at', label: 'the item at position', group: 'One from a list', anyOnly: true, compound: true, make: () => call('at', L, 0) },
     { id: 'indexOf', label: 'the position of', group: 'One from a list', compound: true, make: () => call('indexOf', L, defThing()) },
     { id: 'list', label: 'a list', group: 'A number or a word', anyOnly: true, compound: true, make: () => L },
@@ -167,7 +161,7 @@ function kindDefs(env: Env): KindDef[] {
     { id: 'go', label: 'the space reached from', group: 'Look something up', anyOnly: true, compound: true, make: () => call('go', defThing(), lit('n')) },
     { id: 'join', label: 'a list written out as words', group: 'A number or a word', anyOnly: true, compound: true, make: () => call('join', L, lit(', ')) },
     ...Object.entries(UNARY).map(([fn, label]) => ({ id: `un:${fn}`, label, group: 'Look something up', anyOnly: true, compound: true, make: (_e: Env, cur: Expr) => call(fn, fn === 'abs' ? aNumber(cur, env) : defThing()) })),
-    { id: 'pathCost', label: 'the cheapest route cost from', group: 'Look something up', anyOnly: true, compound: true, make: () => { const nm = freshName(env, 'l'); return call('pathCost', defThing(), defThing(), lambda(nm, 1)) } },
+    { id: 'distance', label: 'the distance from', group: 'Look something up', anyOnly: true, compound: true, make: () => call('distance', defThing(), defThing()) },
     { id: 'cond', label: 'if', group: 'Choose between two answers', compound: true, make: (_e, cur) => ({ op: 'cond', if: formulaCondition(env), then: aNumber(cur, env), else: 0 }) },
     { id: 'test', label: 'a yes-or-no test', group: 'A number or a word', anyOnly: true, compound: true, make: () => formulaCondition(env) },
     ...fns.map(f => ({ id: `call:${f.id}`, label: spaced(f.id), group: 'My calculations', compound: true, make: () => call(f.id, ...f.params.map(() => 0 as Expr)) })),
@@ -175,8 +169,8 @@ function kindDefs(env: Env): KindDef[] {
 }
 
 const KIND_OF_OPTION: Partial<Record<FKind, string>> = {
-  num: 'num', lit: 'lit', bool: 'bool', nothing: 'nothing', text: 'text', min: 'min', max: 'max', minOf: 'minOf', maxOf: 'maxOf', sumOf: 'sumOf', count: 'count', countWhere: 'count',
-  sum: 'sum', pathCost: 'pathCost', list: 'list', go: 'go', join: 'join', prop: 'prop', first: 'first', last: 'last', top: 'top', at: 'at', indexOf: 'indexOf', cond: 'cond', test: 'test',
+  num: 'num', lit: 'lit', bool: 'bool', nothing: 'nothing', text: 'text', min: 'min', max: 'max', minOf: 'min', maxOf: 'max', sumOf: 'sum', count: 'count', countWhere: 'count',
+  sum: 'sum', distance: 'distance', list: 'list', go: 'go', join: 'join', prop: 'prop', first: 'first', last: 'last', at: 'at', indexOf: 'indexOf', cond: 'cond', test: 'test',
 }
 
 // ── The slot ─────────────────────────────────────────────────────────────────
@@ -392,6 +386,10 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
         {sub('first', ex(c.args[0]), v => setArg(0, v), 'number', env, 'number')}
         <span className="dz-fword">and</span>
         {sub('second', ex(c.args[1]), v => setArg(1, v), 'number', env, 'number')}
+        {!ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => {
+          const L = defaultList(env); const k = elemKindOf(L, env)
+          onChange(call(kind, listOver(env, k, L, (nm, e2) => defaultBody(e2, nm, k))))
+        }}>of a list instead</button>}
       </span>
     )
   }
@@ -423,14 +421,18 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
   if (kind === 'unary') {
     return <span className="dz-fbox">{kindMenu}{sub('input', ex(c.args[0]), v => setArg(0, v), 'any', env, cw[0])}</span>
   }
-  if (kind === 'pathCost') {
-    const lam = c.args[2] as Lambda
-    const e2 = bindElem(env, lam.param, 'piece')
+  if (kind === 'distance') {
+    const lam = c.args[2] !== undefined && isLambda(c.args[2]) ? c.args[2] : null
+    const e2 = lam ? bindElem(env, lam.param, 'piece') : env
     return (
       <span className="dz-fbox dz-fstack">
-        <span className="dz-frow">{kindMenu}{sub('from', ex(c.args[0]), v => setArg(0, v), 'any', env, 'space')}<span className="dz-fword">to</span>{sub('to', ex(c.args[1]), v => setArg(1, v), 'any', env, 'space')}</span>
-        <span className="dz-frow"><span className="dz-fword">where each step along a link <strong>{lam.param}</strong> costs</span>
-          <FormulaSlot label={`${label}: cost of a step`} node={lam.body} env={e2} ro={ro} depth={depth + 1} onChange={v => setArg(2, lambda(lam.param, v))} /></span>
+        <span className="dz-frow">{kindMenu}{sub('from', ex(c.args[0]), v => setArg(0, v), 'any', env, 'space')}<span className="dz-fword">to</span>{sub('to', ex(c.args[1]), v => setArg(1, v), 'any', env, 'space')}
+          {!lam && !ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => onChange(call('distance', c.args[0], c.args[1], lambda(freshName(env, 'l'), 1)))}>give each step a cost</button>}</span>
+        {lam && (
+          <span className="dz-frow"><span className="dz-fword">each step along a link <strong>{lam.param}</strong> costs</span>
+            <FormulaSlot label={`${label}: cost of a step`} node={lam.body} env={e2} ro={ro} depth={depth + 1} onChange={v => setArg(2, lambda(lam.param, v))} />
+            {!ro && <button type="button" className="dz-x dz-tap" aria-label="Count every step as one instead" onClick={() => onChange(call('distance', c.args[0], c.args[1]))}><span aria-hidden="true">{'\u2715'}</span></button>}</span>
+        )}
       </span>
     )
   }
@@ -447,14 +449,15 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
     )
   }
 
-  if (kind === 'count' || kind === 'minOf' || kind === 'maxOf' || kind === 'sumOf' || kind === 'first' || kind === 'last' || kind === 'top') {
+  if (kind === 'count' || kind === 'minOf' || kind === 'maxOf' || kind === 'sumOf' || kind === 'first' || kind === 'last') {
     return (
       <span className="dz-fbox dz-fstack"><span className="dz-frow">{kindMenu}
         <ListSlot label={`${label}: list`} node={ex(c.args[0])} env={env} ro={ro} depth={depth + 1} onChange={v => setArg(0, v)} /></span>
         {kind === 'count' && !ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => {
           const nm = freshName(env, NAME_BASE[elemKindOf(c.args[0], env)])
-          onChange(call('countWhere', c.args[0], lambda(nm, formulaCondition(bindElem(env, nm, elemKindOf(c.args[0], env))))))
+          onChange(call('count', c.args[0], lambda(nm, formulaCondition(bindElem(env, nm, elemKindOf(c.args[0], env))))))
         }}>only those that match a test</button>}
+        {(kind === 'minOf' || kind === 'maxOf') && !ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => onChange(call(kind === 'minOf' ? 'min' : 'max', 0, 0))}>of two numbers instead</button>}
       </span>
     )
   }
@@ -737,9 +740,9 @@ function PickBoard({ label, node, env, onChange, ro }: { label: string; node: Ex
 /** What kind of thing a "remember" step holds, so later steps can offer it where that kind is wanted. */
 export function rememberOf(name: string, v: Expr, env: Env): Remembered {
   if (isCall(v) && v.args.length >= 1 && !isLambda(v.args[0])) {
-    if (v.fn === 'top') return { name, kind: 'piece' }
     if (v.fn === 'first' || v.fn === 'last' || v.fn === 'at') {
       const ek = elemKindOf(v.args[0], env)
+      if (v.fn !== 'at' && isPlaceNode(v.args[0], env)) return { name, kind: 'piece' }
       return ek === 'unknown' ? { name, kind: 'number' } : { name, kind: ek }
     }
   }

@@ -5,9 +5,8 @@ import { useTheme } from '@meepliton/ui'
 import {
   DndContext, DragEndEvent, DragOverEvent, DragOverlay, DragStartEvent, KeyboardSensor, MeasuringStrategy, PointerSensor, TouchSensor, useSensor, useSensors,
 } from '@dnd-kit/core'
-import { upgradeDefinition } from '../../../engine/upgrade'
 import type { Catalog, DefinitionDetail, GameDefinition, OptionValue, TableSetupRequest } from '../../../engine/types'
-import { ApiError, designerApi } from '../api'
+import { ApiError, designerApi, upgraded } from '../api'
 import { DesignerContext, fieldId } from '../context'
 import type { FocusRequest } from '../context'
 import { mergeForNames } from '../expansion'
@@ -523,13 +522,16 @@ export default function WorkshopPage() {
   useEffect(() => {
     if (editor.loadState !== 'ready' || checkedRecover.current || !definition) return
     checkedRecover.current = true
-    try {
-      const raw = localStorage.getItem(`meepliton.workshop.recover.${id}`)
-      if (!raw) return
-      const saved = JSON.parse(raw) as { revision: number; def: GameDefinition }
-      const recovered = upgradeDefinition(saved.def)
-      if (saved.revision === editor.revision && JSON.stringify(recovered) !== JSON.stringify(definition)) setRecover(recovered)
-    } catch { /* ignore */ }
+    void (async () => {
+      try {
+        const raw = localStorage.getItem(`meepliton.workshop.recover.${id}`)
+        if (!raw) return
+        const saved = JSON.parse(raw) as { revision: number; def: GameDefinition }
+        if (saved.revision !== editor.revision) return
+        const recovered = await upgraded(saved.def)
+        if (JSON.stringify(recovered) !== JSON.stringify(definition)) setRecover(recovered)
+      } catch { /* ignore */ }
+    })()
   }, [editor.loadState, editor.revision, definition, id])
   useEffect(() => {
     if (!dirty || readOnly) return

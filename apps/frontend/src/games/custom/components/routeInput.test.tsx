@@ -20,7 +20,7 @@ const board: BoardView = {
 const step = (id: string, from: string, to: string) => ({ link: `map@~${id}`, from: `map@${from}`, to: `map@${to}`, label: `${from} - ${to}` })
 const deliver: LegalAction = {
   type: 'deliver', label: 'Deliver', params: {}, paramLabels: {},
-  inputs: [{ name: 'path', label: 'Route', kind: 'route', min: 2, max: 3, from: 'map@a', stops: ['map@d'], ends: ['map@c', 'map@d'],
+  inputs: [{ name: 'path', label: 'Route', kind: 'order', min: 2, max: 3, from: 'map@a', stops: ['map@d'], ends: ['map@c', 'map@d'],
     steps: [step('ab', 'a', 'b'), step('bc', 'b', 'c'), step('cd', 'c', 'd')] }],
 }
 const view: CustomView = {

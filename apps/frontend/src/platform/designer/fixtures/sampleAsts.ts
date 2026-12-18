@@ -77,13 +77,11 @@ export const sampleCatalog: Catalog = {
     { name: 'ends', category: 'Boards', doc: 'The two spaces a link joins.', params: [e('link')] },
     { name: 'distance', category: 'Boards', doc: 'Fewest links between two spaces.', params: [e('a'), e('b')] },
     { name: 'reachable', category: 'Boards', doc: 'Spaces reachable along links that pass a test.', params: [e('start'), l('where')] },
-    { name: 'pathCost', category: 'Boards', doc: 'Cheapest total cost of a route.', params: [e('from'), e('to'), l('cost')] },
     { name: 'longestTrail', category: 'Boards', doc: 'Greatest total weight of a continuous route. An optional third test says which spaces a route may pass through.', params: [e('links'), l('weight')] },
     { name: 'random', category: 'Chance', doc: 'Random whole number.', params: [e('min'), e('max')] },
   ],
   commands: [
     { name: 'move', category: 'Components', doc: 'Move to the top of a zone.', params: [e('component'), e('zone')] },
-    { name: 'moveToBottom', category: 'Components', doc: 'Move to the bottom.', params: [e('component'), e('zone')] },
     { name: 'moveTop', category: 'Components', doc: 'Move n from the top.', params: [e('from'), e('to'), e('n')] },
     { name: 'moveAll', category: 'Components', doc: 'Move everything.', params: [e('from'), e('to')] },
     { name: 'shuffle', category: 'Components', doc: 'Shuffle a zone.', params: [e('zone')] },
@@ -126,7 +124,7 @@ export const sampleAsts: Sample[] = [
   { name: 'five-item list', kind: 'expr', node: { op: 'list', items: [1, lit('a'), true, null, { op: 'list', items: [2, 3] }] } },
   { name: 'call with lambda', kind: 'expr', node: { op: 'call', fn: 'filter', args: [get(ref('me'), 'hand'), { op: 'lambda', param: 'c', body: { op: 'binary', operator: '==', left: get(ref('c'), 'suit'), right: ref('trump') } }] } },
   { name: 'nested lambdas', kind: 'expr', node: { op: 'call', fn: 'any', args: [ref('players'), { op: 'lambda', param: 'p', body: { op: 'call', fn: 'all', args: [get(ref('p'), 'hand'), { op: 'lambda', param: 'c', body: { op: 'binary', operator: '>', left: get(ref('c'), 'rank'), right: 3 } }] } }] } },
-  { name: 'user function call', kind: 'expr', node: { op: 'call', fn: 'isRed', args: [{ op: 'call', fn: 'top', args: [ref('discard')] }] } },
+  { name: 'user function call', kind: 'expr', node: { op: 'call', fn: 'isRed', args: [{ op: 'call', fn: 'last', args: [ref('discard')] }] } },
   { name: 'node with id and note', kind: 'expr', node: { op: 'binary', operator: '+', id: 'n1', note: 'adds two', left: { op: 'ref', name: 'a', id: 'n2' }, right: 1 } },
   { name: 'empty script', kind: 'script', node: [] },
   { name: 'var and assign', kind: 'script', node: [
@@ -137,7 +135,7 @@ export const sampleAsts: Sample[] = [
   { name: 'if with foreach and move inside', kind: 'script', node: [
     { op: 'if', cond: { op: 'binary', operator: '>', left: { op: 'call', fn: 'count', args: [ref('deck')] }, right: 0 }, then: [
       { op: 'foreach', var: 'p', in: ref('players'), do: [
-        { op: 'do', fn: 'move', args: [{ op: 'call', fn: 'top', args: [ref('deck')] }, get(ref('p'), 'hand')] },
+        { op: 'do', fn: 'move', args: [{ op: 'call', fn: 'last', args: [ref('deck')] }, get(ref('p'), 'hand')] },
       ] },
     ] },
   ] },

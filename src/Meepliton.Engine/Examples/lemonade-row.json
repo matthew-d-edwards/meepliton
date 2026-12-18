@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "meta": {
     "name": "Lemonade Row",
     "description": "Run a lemonade stall on a busy street. Each round everyone privately stacks their staff under their boss (managers hold two workers each) and picks a price, then all plans are revealed: each working member of staff gives one action (brew, advertise, hire or train), customers buy from the cheapest stall that can reach them, and wages are paid. The game ends when the bank runs dry (or after round 12, the safety limit); the richest stall wins, and a tie goes to the bigger staff.",
@@ -456,7 +456,7 @@
       "params": [
         "s"
       ],
-      "body": "countWhere(s, c => c.kind == \"demand\")"
+      "body": "count(s, c => c.kind == \"demand\")"
     },
     {
       "id": "idle",
@@ -535,7 +535,7 @@
       "id": "takings",
       "on": "always",
       "if": "summerOver",
-      "do": "summerOver = false;\n// Richest wins; a tie goes to the stall that still employs the most staff.\nvar richest = maxOf(map(players, p => p.money));\nvar wealthy = filter(players, p => p.money == richest);\nvar biggest = maxOf(map(wealthy, p => count(p.bench)));\nvar winners = filter(wealthy, p => count(p.bench) == biggest);\nforeach (p in players) {\n  log(p.name + \" finishes with \" + str(p.money) + \" and \" + str(count(p.bench)) + \" staff.\");\n}\nforeach (p in winners) {\n  log(p.name + \" wins!\");\n}\nendGame(winners);"
+      "do": "summerOver = false;\n// Richest wins; a tie goes to the stall that still employs the most staff.\nvar richest = max(map(players, p => p.money));\nvar wealthy = filter(players, p => p.money == richest);\nvar biggest = max(map(wealthy, p => count(p.bench)));\nvar winners = filter(wealthy, p => count(p.bench) == biggest);\nforeach (p in players) {\n  log(p.name + \" finishes with \" + str(p.money) + \" and \" + str(count(p.bench)) + \" staff.\");\n}\nforeach (p in winners) {\n  log(p.name + \" wins!\");\n}\nendGame(winners);"
     },
     {
       "id": "reveal",

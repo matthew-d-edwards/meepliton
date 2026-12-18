@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "meta": {
     "name": "Magpie",
     "description": "There are no turns: every card shows six trinkets, and any two cards share exactly one. Be the first to name the trinket your top card shares with the centre card to take it (it becomes your new top card); a wrong call costs a point. When the deck runs out, or the ten-minute round clock does, the most points (cards taken minus wrong calls) wins.",
@@ -548,10 +548,10 @@
       "params": [
         "why"
       ],
-      "body": "var best = maxOf(map(players, p => p.points));\nvar winners = filter(players, p => p.points == best);\nlog(why + \" \" + (count(winners) == 1 ? first(winners).name + \" wins\" : \"A shared win\") + \" with \" + str(best) + \" points.\");\nendGame(winners);"
+      "body": "var best = max(map(players, p => p.points));\nvar winners = filter(players, p => p.points == best);\nlog(why + \" \" + (count(winners) == 1 ? first(winners).name + \" wins\" : \"A shared win\") + \" with \" + str(best) + \" points.\");\nendGame(winners);"
     }
   ],
-  "setup": "allCards = map(deck, c => c);\nshuffle(deck);\nforeach (p in players) {\n  move(top(deck), p.nest);\n}\nmove(top(deck), centre);\nlog(\"Everyone starts with one card. \" + str(count(deck)) + \" cards wait in the deck. Go!\");",
+  "setup": "allCards = map(deck, c => c);\nshuffle(deck);\nforeach (p in players) {\n  move(last(deck), p.nest);\n}\nmove(last(deck), centre);\nlog(\"Everyone starts with one card. \" + str(count(deck)) + \" cards wait in the deck. Go!\");",
   "phases": [
     {
       "id": "spot",
@@ -578,16 +578,16 @@
         {
           "name": "trinket",
           "label": "Trinket",
-          "from": "top(me.nest).symbols"
+          "from": "last(me.nest).symbols"
         }
       ],
       "require": [
         {
-          "when": "not isEmpty(centre) and target == top(centre)",
+          "when": "not isEmpty(centre) and target == last(centre)",
           "message": "Too late: that centre card has already been taken."
         }
       ],
-      "effect": "if (trinket == shared(top(me.nest), target)) {\n  move(target, me.nest);\n  log(me.name + \" spots the \" + trinket + \" and takes the centre card (\" + str(count(me.nest) - 1) + \" taken).\");\n  if (not isEmpty(deck)) {\n    move(top(deck), centre);\n  }\n} else {\n  me.misses += 1;\n  log(me.name + \" calls \" + trinket + \", which is not on the centre card, and loses a point.\");\n}"
+      "effect": "if (trinket == shared(last(me.nest), target)) {\n  move(target, me.nest);\n  log(me.name + \" spots the \" + trinket + \" and takes the centre card (\" + str(count(me.nest) - 1) + \" taken).\");\n  if (not isEmpty(deck)) {\n    move(last(deck), centre);\n  }\n} else {\n  me.misses += 1;\n  log(me.name + \" calls \" + trinket + \", which is not on the centre card, and loses a point.\");\n}"
     }
   ],
   "rules": [

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "extends": "example-pig",
   "meta": {
     "name": "Pig: Coin Rush",
@@ -54,7 +54,7 @@
         { "when": "count(pot) > 0", "message": "The coin pot is empty." },
         { "when": "turnTotal == 0", "message": "Hold or lose your turn total before shopping." }
       ],
-      "effect": "me.score -= 10;\nmove(top(pot), me.purse);\nlog(me.name + \" buys a coin and has \" + str(count(me.purse)) + \".\");"
+      "effect": "me.score -= 10;\nmove(last(pot), me.purse);\nlog(me.name + \" buys a coin and has \" + str(count(me.purse)) + \".\");"
     }
   ],
   "view": {

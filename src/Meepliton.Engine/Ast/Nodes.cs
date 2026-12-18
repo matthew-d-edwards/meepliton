@@ -3,11 +3,11 @@ namespace Meepliton.Engine;
 /// <summary>Base of every AST node. <see cref="Id"/> and <see cref="Note"/> are preserved but never interpreted.</summary>
 internal abstract class Node
 {
-    public string? Id { get; init; }
-    public string? Note { get; init; }
+    public string? Id { get; set; }
+    public string? Note { get; set; }
 
     /// <summary>Offset into the source text this node was parsed from, or -1 when it came from JSON.</summary>
-    public int Offset { get; init; } = -1;
+    public int Offset { get; set; } = -1;
 }
 
 internal abstract class Expr : Node;
@@ -70,8 +70,7 @@ internal sealed class ListExpr(IReadOnlyList<Expr> items) : Expr
 /// <summary>A call; arguments may be <see cref="LambdaExpr"/> where the callee's catalog entry says so.</summary>
 internal sealed class CallExpr(string fn, IReadOnlyList<Expr> args) : Expr
 {
-    /// <summary>The function called. The binder respells an old built-in name (<see cref="SchemaUpgrade.OldFunctions"/>) once, before anything runs.</summary>
-    public string Fn { get; internal set; } = fn;
+    public string Fn { get; } = fn;
     public IReadOnlyList<Expr> Args { get; } = args;
 
     /// <summary>What the name resolved to at run time (a built-in or a function of the game); filled in on first use.</summary>

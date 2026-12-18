@@ -118,8 +118,8 @@ function generateMove(ctx: GenCtx, s: Settings): Output | { error: string } {
     : hex ? `map(${offs}(c), d => c.owner == at(players, 0) ? d : d == "ne" ? "se" : d == "se" ? "ne" : d == "nw" ? "sw" : d == "sw" ? "nw" : d)`
       : `map(${offs}(c), d => [at(d, 0) * (c.owner == at(players, 0) ? 1 : -1), at(d, 1)])`)
   fn(nb, ['s', 'd'], hex ? 'go(s, d)' : 'step(s, at(d, 0), at(d, 1))')
-  fn(foes, ['c', 's'], 'not isEmpty(s) and top(s).owner != c.owner')
-  fn(own, ['pl'], `map(filter(spaces(${board.id}), s => not isEmpty(s)${owned ? ' and top(s).owner == pl' : ''}${kindTest(def, comp, 'top(s)')}), s => top(s))`)
+  fn(foes, ['c', 's'], 'not isEmpty(s) and last(s).owner != c.owner')
+  fn(own, ['pl'], `map(filter(spaces(${board.id}), s => not isEmpty(s)${owned ? ' and last(s).owner == pl' : ''}${kindTest(def, comp, 'last(s)')}), s => last(s))`)
   if (m.slide) {
     const ln = `${line}(c, d)`
     fn(line, ['c', 'd'], hex ? 'ray(spaceOf(c), d)' : 'line(spaceOf(c), at(d, 0), at(d, 1))')
@@ -152,7 +152,7 @@ function generateMove(ctx: GenCtx, s: Settings): Output | { error: string } {
   const stepFrom = must ? `${anyJump}(me) ? [] : filter(${own}(me), c => not isEmpty(${steps}(c)))`
     : chain ? `${chainId} != null ? [] : filter(${own}(me), c => not isEmpty(${steps}(c)))`
       : `filter(${own}(me), c => not isEmpty(${steps}(c)))`
-  const grab = foe ? `if (not isEmpty(to)) {\n  move(top(to), ${m.taken});\n  log(me.name + " captures a piece.");\n}\n` : ''
+  const grab = foe ? `if (not isEmpty(to)) {\n  move(last(to), ${m.taken});\n  log(me.name + " captures a piece.");\n}\n` : ''
   const actions = [{
     id: moveId, label: word,
     params: [{ name: 'piece', label: 'Piece', from: stepFrom }, { name: 'to', label: 'Move to', from: `${steps}(piece)` }],
@@ -170,7 +170,7 @@ function generateMove(ctx: GenCtx, s: Settings): Output | { error: string } {
         { name: 'to', label: 'Land on', from: `${jumps}(piece)` },
       ],
       input: drag, require: [],
-      effect: `var start = spaceOf(piece);\nvar dir = first(filter(${dirs}(piece), d => ${land}(piece, d) == to));\nmove(top(${nb}(start, dir)), ${m.taken});\nmove(piece, to);\nlog(me.name + " jumps to " + to.label + " and captures a piece.");${after}`,
+      effect: `var start = spaceOf(piece);\nvar dir = first(filter(${dirs}(piece), d => ${land}(piece, d) == to));\nmove(last(${nb}(start, dir)), ${m.taken});\nmove(piece, to);\nlog(me.name + " jumps to " + to.label + " and captures a piece.");${after}`,
     })
   }
   return { functions, vars, actions }
@@ -242,7 +242,7 @@ export const promoteKind: BlockKind = {
     return {
       rules: [{
         id: ctx.id('rules', `${comp.id}Promote`), on: 'moved',
-        if: `spaceOf(piece) != null${kindTest(ctx.def, comp, 'piece')} and not piece.${flag} and row(spaceOf(piece)) == (${far})`,
+        if: `spaceOf(piece) != null${kindTest(ctx.def, comp, 'piece')} and not piece.${flag} and spaceOf(piece).row == (${far})`,
         do: `piece.${flag} = true;\nlog(piece.owner.name + " promotes a piece.");`,
       }],
     }
@@ -312,9 +312,9 @@ export const playKind: BlockKind = {
     const activeFn = names ? ctx.id('functions', `${id}Active`) : ''
     const named = names ? ctx.id('vars', `${id}Named`) : ''
     const functions: { id: string; params: string[]; body: string }[] = []
-    if (names) functions.push({ id: activeFn, params: [], body: `${named} == "" ? top(${onto.id}).${names} : ${named}` })
+    if (names) functions.push({ id: activeFn, params: [], body: `${named} == "" ? last(${onto.id}).${names} : ${named}` })
     if (wild) functions.push({ id: wildFn, params: ['c'], body: `str(c.${p.wildProp}) == ${text(p.wildIs)}` })
-    const same = (k: string): string => (k === names ? `c.${k} == ${activeFn}()` : `c.${k} == top(${onto.id}).${k}`)
+    const same = (k: string): string => (k === names ? `c.${k} == ${activeFn}()` : `c.${k} == last(${onto.id}).${k}`)
     const body = match.length === 0 ? 'true' : [
       `isEmpty(${onto.id})`,
       ...(wild ? [`${wildFn}(c)`] : []),
@@ -384,7 +384,7 @@ export const drawKind: BlockKind = {
     const ends = bool(s, 'endsTurn', true)
     const fits = bool(s, 'onlyStuck', false) ? playFnFor(def, to.id) : null
     const lines: string[] = []
-    if (refill) lines.push(`if (isEmpty(${from.id}) and count(${refill}) > 1) {\n  var keep = top(${refill});\n  moveAll(${refill}, ${from.id});\n  move(keep, ${refill});\n  shuffle(${from.id});\n}`)
+    if (refill) lines.push(`if (isEmpty(${from.id}) and count(${refill}) > 1) {\n  var keep = last(${refill});\n  moveAll(${refill}, ${from.id});\n  move(keep, ${refill});\n  shuffle(${from.id});\n}`)
     if (ends) lines.push(`if (isEmpty(${from.id})) {\n  log(me.name + " has nothing to draw.");\n} else {\n  moveTop(${from.id}, me.${to.id}, 1);\n  log(me.name + " draws a card.");\n}`, 'current = next(me);')
     else lines.push(`moveTop(${from.id}, me.${to.id}, 1);\nlog(me.name + " draws a card.");`)
     const need = refill ? `not isEmpty(${from.id}) or count(${refill}) > 1` : `not isEmpty(${from.id})`

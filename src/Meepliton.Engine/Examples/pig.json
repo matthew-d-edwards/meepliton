@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "meta": {
     "name": "Pig",
     "description": "Roll one die as many times as you dare, adding each roll to your turn total. Roll a 1 and you lose the whole turn total; hold to bank it. The first player to bank 50 points wins.",
@@ -86,7 +86,7 @@
       "label": "Roll the die",
       "params": [],
       "require": [],
-      "effect": "var r = random(1, 6);\ntop(table).face = r;\nif (r == 1) {\n  log(me.name + \" rolls a 1 and loses \" + str(turnTotal) + \".\");\n  turnTotal = 0;\n  current = next(me);\n} else {\n  turnTotal += r;\n  log(me.name + \" rolls a \" + str(r) + \". Turn total \" + str(turnTotal) + \".\");\n}"
+      "effect": "var r = random(1, 6);\nlast(table).face = r;\nif (r == 1) {\n  log(me.name + \" rolls a 1 and loses \" + str(turnTotal) + \".\");\n  turnTotal = 0;\n  current = next(me);\n} else {\n  turnTotal += r;\n  log(me.name + \" rolls a \" + str(r) + \". Turn total \" + str(turnTotal) + \".\");\n}"
     },
     {
       "id": "hold",
@@ -98,7 +98,7 @@
           "message": "Roll at least once before you hold."
         }
       ],
-      "effect": "me.score += turnTotal;\nlog(me.name + \" holds and banks \" + str(turnTotal) + \" for \" + str(me.score) + \".\");\nturnTotal = 0;\ntop(table).face = 0;\ncurrent = next(me);"
+      "effect": "me.score += turnTotal;\nlog(me.name + \" holds and banks \" + str(turnTotal) + \" for \" + str(me.score) + \".\");\nturnTotal = 0;\nlast(table).face = 0;\ncurrent = next(me);"
     }
   ],
   "result": {

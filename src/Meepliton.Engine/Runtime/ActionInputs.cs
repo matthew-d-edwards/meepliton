@@ -20,7 +20,7 @@ internal sealed class ParamDomain(ActionParamDef def)
     /// <summary>text: the allowed words, or null for free text.</summary>
     public IReadOnlyList<string>? Words { get; init; }
 
-    /// <summary>route: where it starts and the steps it can take; null when there is no space to start at.</summary>
+    /// <summary>A walked order: where it starts and the steps it can take; null when there is nowhere to start (or the order is not walked).</summary>
     public RouteDomain? Route { get; init; }
 
     /// <summary>amounts: the kinds and how many of each may be given.</summary>
@@ -29,7 +29,7 @@ internal sealed class ParamDomain(ActionParamDef def)
     /// <summary>True when nothing can satisfy the parameter (for example a range with min above max).</summary>
     public bool IsEmpty => Def.Kind switch
     {
-        ParamKind.Route => Route is null || Route.IsEmpty,
+        ParamKind.Order when Def.Start is not null => Route is null || Route.IsEmpty,
         ParamKind.Amounts => Amounts!.IsEmpty,
         ParamKind.Pick => Candidates.Count == 0,
         ParamKind.PickMany or ParamKind.Order or ParamKind.Number => Min > Max,
@@ -50,7 +50,7 @@ internal static class ActionInputs
     {
         switch (p.Kind)
         {
-            case ParamKind.Route:
+            case ParamKind.Order when p.Start is not null:
                 var route = RouteDomain.Build(p, evaluator, model, state, budget, scope);
                 return new ParamDomain(p) { Route = route, Min = route?.Min ?? 1, Max = route?.Max ?? 0 };
             case ParamKind.Amounts:
@@ -102,7 +102,7 @@ internal static class ActionInputs
         message = "";
         switch (d.Def.Kind)
         {
-            case ParamKind.Route:
+            case ParamKind.Order when d.Def.Start is not null:
                 if (d.Route is null) { message = $"There is no route to choose for '{label}'."; return false; }
                 return d.Route.TryBind(label, supplied, out bound, out message);
 
@@ -192,9 +192,9 @@ internal static class ActionInputs
         {
             ParamKind.Pick => d.Candidates,
             ParamKind.PickMany => Subsets(d.Candidates, (int)d.Min, (int)d.Max).Select(s => (object?)s),
+            ParamKind.Order when d.Route is not null => d.Route.Routes(),
             ParamKind.Order => Subsets(d.Candidates, (int)d.Min, (int)d.Max).SelectMany(Permutations).Select(s => (object?)s),
             ParamKind.Number => Range(d.Min, d.Max).Select(n => (object?)n),
-            ParamKind.Route => d.Route!.Routes(),
             ParamKind.Amounts => d.Amounts!.All(),
             _ => d.Words is null ? ["a"] : d.Words.Select(w => (object?)w),
         };
@@ -207,7 +207,7 @@ internal static class ActionInputs
     public static bool IsExhaustive(ParamDomain d) => d.Def.Kind switch
     {
         ParamKind.Text => d.Words is not null,
-        ParamKind.Route => d.Route?.Cut != true,
+        ParamKind.Order => d.Route?.Cut != true,
         _ => true,
     };
 
@@ -259,8 +259,8 @@ internal static class ActionInputs
         if (d.IsEmpty) return false;
         switch (d.Def.Kind)
         {
-            case ParamKind.Route:
-                return d.Route!.TryRandom(below, out value);
+            case ParamKind.Order when d.Route is not null:
+                return d.Route.TryRandom(below, out value);
             case ParamKind.Amounts:
                 return d.Amounts!.TryRandom(below, out value);
             case ParamKind.Pick:

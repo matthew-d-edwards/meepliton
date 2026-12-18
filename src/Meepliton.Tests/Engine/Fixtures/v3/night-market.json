@@ -1,0 +1,372 @@
+{
+  "schemaVersion": 3,
+  "meta": {
+    "name": "Night Market",
+    "description": "Everyone secretly keeps one card from their hand at the same time, then the hands pass to the left; repeat until the hands run out, three rounds in all. Skewers score in pairs, teas score for different flavours, the loudest drums win a prize, honey glaze doubles your best buns, and lanterns are kept all game: most lanterns gains 8, fewest loses 5. Highest total wins.",
+    "minPlayers": 2,
+    "maxPlayers": 5,
+    "teams": "none",
+    "confirm": "last"
+  },
+  "style": {
+    "theme": {
+      "background": "#1a1030",
+      "surface": "#2b1a4a",
+      "text": "#fbeedd",
+      "accent": "#ff8a3d",
+      "cardFace": "#fff7e6",
+      "cardText": "#2a1508",
+      "cardBack": "#b3261e",
+      "font": "display"
+    }
+  },
+  "components": [
+    {
+      "id": "skewers",
+      "zone": "deck",
+      "count": 12,
+      "props": {
+        "kind": "skewer",
+        "name": "Charcoal skewer",
+        "n": 0
+      }
+    },
+    {
+      "id": "tea_jasmine",
+      "zone": "deck",
+      "count": 3,
+      "props": {
+        "kind": "tea",
+        "name": "Jasmine tea",
+        "n": 0,
+        "flavour": "jasmine"
+      }
+    },
+    {
+      "id": "tea_ginger",
+      "zone": "deck",
+      "count": 3,
+      "props": {
+        "kind": "tea",
+        "name": "Ginger tea",
+        "n": 0,
+        "flavour": "ginger"
+      }
+    },
+    {
+      "id": "tea_plum",
+      "zone": "deck",
+      "count": 3,
+      "props": {
+        "kind": "tea",
+        "name": "Plum tea",
+        "n": 0,
+        "flavour": "plum"
+      }
+    },
+    {
+      "id": "tea_smoke",
+      "zone": "deck",
+      "count": 3,
+      "props": {
+        "kind": "tea",
+        "name": "Smoked tea",
+        "n": 0,
+        "flavour": "smoke"
+      }
+    },
+    {
+      "id": "drum1",
+      "zone": "deck",
+      "count": 4,
+      "props": {
+        "kind": "drum",
+        "name": "Festival drum ♪",
+        "n": 1
+      }
+    },
+    {
+      "id": "drum2",
+      "zone": "deck",
+      "count": 4,
+      "props": {
+        "kind": "drum",
+        "name": "Festival drum ♪♪",
+        "n": 2
+      }
+    },
+    {
+      "id": "drum3",
+      "zone": "deck",
+      "count": 4,
+      "props": {
+        "kind": "drum",
+        "name": "Festival drum ♪♪♪",
+        "n": 3
+      }
+    },
+    {
+      "id": "bun1",
+      "zone": "deck",
+      "count": 4,
+      "props": {
+        "kind": "bun",
+        "name": "Steamed bun (1)",
+        "n": 1
+      }
+    },
+    {
+      "id": "bun2",
+      "zone": "deck",
+      "count": 4,
+      "props": {
+        "kind": "bun",
+        "name": "Steamed bun (2)",
+        "n": 2
+      }
+    },
+    {
+      "id": "bun3",
+      "zone": "deck",
+      "count": 4,
+      "props": {
+        "kind": "bun",
+        "name": "Steamed bun (3)",
+        "n": 3
+      }
+    },
+    {
+      "id": "glaze",
+      "zone": "deck",
+      "count": 6,
+      "props": {
+        "kind": "glaze",
+        "name": "Honey glaze",
+        "n": 0
+      }
+    },
+    {
+      "id": "lanterns",
+      "zone": "deck",
+      "count": 10,
+      "props": {
+        "kind": "lantern",
+        "name": "Paper lantern",
+        "n": 0
+      }
+    }
+  ],
+  "zones": [
+    {
+      "id": "deck",
+      "label": "Market deck",
+      "scope": "shared",
+      "visibility": "hidden",
+      "layout": "pile"
+    },
+    {
+      "id": "hand",
+      "label": "Hand",
+      "scope": "player",
+      "visibility": "owner",
+      "layout": "fan"
+    },
+    {
+      "id": "stall",
+      "label": "Stall (kept this round)",
+      "scope": "player",
+      "visibility": "public",
+      "layout": "row"
+    },
+    {
+      "id": "lanterns",
+      "label": "Lanterns (kept all game)",
+      "scope": "player",
+      "visibility": "public",
+      "layout": "row"
+    },
+    {
+      "id": "passing",
+      "label": "Being passed",
+      "scope": "player",
+      "visibility": "hidden",
+      "layout": "pile"
+    }
+  ],
+  "vars": [
+    {
+      "id": "round",
+      "scope": "shared",
+      "initial": 0,
+      "label": "Round",
+      "show": true
+    },
+    {
+      "id": "closed",
+      "scope": "shared",
+      "initial": false,
+      "label": "Market closed",
+      "show": false
+    },
+    {
+      "id": "score",
+      "scope": "player",
+      "initial": 0,
+      "label": "Score",
+      "show": true
+    }
+  ],
+  "functions": [
+    {
+      "id": "kindCount",
+      "params": [
+        "p",
+        "k"
+      ],
+      "body": "countWhere(p.stall, c => c.kind == k)"
+    },
+    {
+      "id": "skewerPoints",
+      "params": [
+        "p"
+      ],
+      "body": "kindCount(p, \"skewer\") / 2 * 5 + kindCount(p, \"skewer\") % 2"
+    },
+    {
+      "id": "teaPoints",
+      "params": [
+        "p"
+      ],
+      "body": "at([0, 1, 3, 6, 10], count(distinct(map(filter(p.stall, c => c.kind == \"tea\"), c => c.flavour))))"
+    },
+    {
+      "id": "beats",
+      "params": [
+        "p"
+      ],
+      "body": "sum(filter(p.stall, c => c.kind == \"drum\"), c => c.n)"
+    },
+    {
+      "id": "mostBeats",
+      "params": [],
+      "body": "maxOf(map(players, q => beats(q)))"
+    },
+    {
+      "id": "nextBeats",
+      "params": [],
+      "body": "maxOf(filter(map(players, q => beats(q)), b => b < mostBeats()))"
+    },
+    {
+      "id": "drumPoints",
+      "params": [
+        "p"
+      ],
+      "body": "beats(p) == 0 ? 0 : beats(p) == mostBeats() ? 6 : count(players) >= 3 and beats(p) == nextBeats() ? 3 : 0"
+    },
+    {
+      "id": "bunValues",
+      "params": [
+        "p"
+      ],
+      "body": "reverse(sortBy(map(filter(p.stall, c => c.kind == \"bun\"), c => c.n), v => v))"
+    },
+    {
+      "id": "bunPoints",
+      "params": [
+        "p"
+      ],
+      "body": "sumOf(bunValues(p)) + sumOf(take(bunValues(p), kindCount(p, \"glaze\")))"
+    },
+    {
+      "id": "roundPoints",
+      "params": [
+        "p"
+      ],
+      "body": "skewerPoints(p) + teaPoints(p) + drumPoints(p) + bunPoints(p)"
+    },
+    {
+      "id": "mostLanterns",
+      "params": [],
+      "body": "maxOf(map(players, q => count(q.lanterns)))"
+    },
+    {
+      "id": "fewestLanterns",
+      "params": [],
+      "body": "minOf(map(players, q => count(q.lanterns)))"
+    },
+    {
+      "id": "lanternPoints",
+      "params": [
+        "p"
+      ],
+      "body": "mostLanterns() == fewestLanterns() ? 0 : count(p.lanterns) == mostLanterns() ? 8 : count(p.lanterns) == fewestLanterns() ? -5 : 0"
+    }
+  ],
+  "setup": "round = 0;",
+  "phases": [
+    {
+      "id": "deal",
+      "label": "Setting out the stalls",
+      "active": "all",
+      "actions": [],
+      "onEnter": "round += 1;\nforeach (p in players) {\n  moveAll(p.stall, deck);\n  moveAll(p.hand, deck);\n}\nshuffle(deck);\nforeach (p in players) {\n  moveTop(deck, p.hand, 11 - count(players));\n}\nlog(\"Round \" + str(round) + \" of 3: everyone is dealt \" + str(11 - count(players)) + \" cards.\");\ngoto(\"pick\");"
+    },
+    {
+      "id": "pick",
+      "label": "Choose a card",
+      "mode": "simultaneous",
+      "active": "all",
+      "prompt": "Secretly choose one card to keep. The rest of your hand passes to the left.",
+      "actions": [
+        "keep"
+      ],
+      "afterAll": "if (all(players, p => isEmpty(p.hand))) {\n  goto(\"tally\");\n} else {\n  foreach (p in players) {\n    moveAll(p.hand, next(p).passing);\n  }\n  foreach (p in players) {\n    moveAll(p.passing, p.hand);\n  }\n  log(\"Hands pass to the left.\");\n}"
+    },
+    {
+      "id": "tally",
+      "label": "Counting up",
+      "active": "all",
+      "actions": [],
+      "onEnter": "foreach (p in players) {\n  var pts = roundPoints(p);\n  log(p.name + \" scores \" + str(pts) + \" in round \" + str(round) + \": skewers \" + str(skewerPoints(p)) + \", tea \" + str(teaPoints(p)) + \", drums \" + str(drumPoints(p)) + \", buns \" + str(bunPoints(p)) + \".\");\n  p.score += pts;\n}\nif (round < 3) {\n  goto(\"deal\");\n} else {\n  closed = true;\n}"
+    }
+  ],
+  "rules": [
+    {
+      "id": "marketCloses",
+      "on": "always",
+      "if": "closed",
+      "do": "foreach (p in players) {\n  var bonus = lanternPoints(p);\n  log(p.name + \" has \" + str(count(p.lanterns)) + \" lanterns: \" + (bonus > 0 ? \"+8 for the most.\" : bonus < 0 ? \"-5 for the fewest.\" : \"no bonus.\"));\n  p.score += bonus;\n}\nvar best = maxOf(map(players, p => p.score));\nvar winners = filter(players, p => p.score == best);\nlog((count(winners) == 1 ? first(winners).name + \" wins\" : \"A shared win\") + \" with \" + str(best) + \" points.\");\nendGame(winners);"
+    }
+  ],
+  "actions": [
+    {
+      "id": "keep",
+      "label": "Keep this card",
+      "params": [
+        {
+          "name": "card",
+          "label": "Card",
+          "from": "me.hand"
+        }
+      ],
+      "require": [
+        {
+          "when": "zoneOf(card) == \"hand\" and owner(card) == me",
+          "message": "That card is no longer in your hand."
+        }
+      ],
+      "effect": "if (card.kind == \"lantern\") {\n  move(card, me.lanterns);\n} else {\n  move(card, me.stall);\n}\nlog(me.name + \" keeps \" + card.name + \".\");"
+    }
+  ],
+  "result": {
+    "score": "player.score"
+  },
+  "view": {
+    "card": {
+      "label": "card.name",
+      "color": "card.kind == \"skewer\" ? \"red\" : card.kind == \"tea\" ? \"green\" : card.kind == \"drum\" ? \"blue\" : card.kind == \"bun\" ? \"plain\" : card.kind == \"glaze\" ? \"gold\" : \"#7c3aed\"",
+      "shape": "\"card\""
+    },
+    "status": "round == 0 ? \"Setting up\" : \"Round \" + str(round) + \" of 3\""
+  }
+}

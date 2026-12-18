@@ -541,7 +541,7 @@ internal sealed partial class Binder
         {
             _bag.Error(ctx.Slot, d, Functions.ByName.ContainsKey(d.Fn) || _model.FunctionById.ContainsKey(d.Fn)
                 ? $"'{d.Fn}' is a function that returns a value; it cannot be used as a command."
-                : $"Unknown command '{d.Fn}'.");
+                : RuleSpelling.Hint(d.Fn, command: true) ?? $"Unknown command '{d.Fn}'.");
             return;
         }
         if (!spec.Params.Accepts(d.Args.Count))
@@ -641,7 +641,6 @@ internal sealed partial class Binder
 
     private void CheckCall(CallExpr c, RuleContext ctx)
     {
-        if (SchemaUpgrade.OldFunctions.TryGetValue(c.Fn, out var now) && !_model.FunctionById.ContainsKey(c.Fn)) c.Fn = now;
         if (!_model.FunctionById.ContainsKey(c.Fn) && Functions.ByName.TryGetValue(c.Fn, out var spec))
         {
             if (spec.UsesRandom && !ctx.AllowRandom)
@@ -659,6 +658,7 @@ internal sealed partial class Binder
                 if (param.IsLambda)
                 {
                     if (arg is LambdaExpr lambda) CheckLambda(lambda, ctx);
+                    else if (param.Optional && arg is LiteralExpr { Value: null }) { } // an optional test left out, to give one after it
                     else
                     {
                         _bag.Error(ctx.Slot, arg, $"{c.Fn}() needs a lambda for '{param.Name}', written like x => expression.");
@@ -695,7 +695,7 @@ internal sealed partial class Binder
             ? $"'{c.Fn}' is a command; use it as a statement ending in ';', not inside an expression."
             : _model.ProcedureById.ContainsKey(c.Fn)
                 ? $"'{c.Fn}' is a procedure; it does not return a value, so call it as a statement ending in ';'."
-                : $"Unknown function '{c.Fn}'.");
+                : RuleSpelling.Hint(c.Fn, command: false) ?? $"Unknown function '{c.Fn}'.");
         foreach (var a in c.Args.Where(a => a is not LambdaExpr)) CheckExpr(a, ctx);
     }
 

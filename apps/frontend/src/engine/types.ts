@@ -57,7 +57,7 @@ export interface BuilderMeta {
 }
 
 export interface GameDefinition {
-  schemaVersion: 3
+  schemaVersion: 4
   /** Section 22. Never played; absent from what a table stores. */
   builder?: BuilderMeta
   meta: {
@@ -206,6 +206,13 @@ export interface ActionParamDef {
   max?: Expr
   maxLength?: number
   oneOf?: Expr
+  /** A walked order (29.2): `start` in place of `from`; `next` in place of `via`. */
+  start?: Expr
+  via?: Expr
+  next?: Expr
+  stop?: Expr
+  end?: Expr
+  revisit?: boolean
 }
 
 /** Section 15.2: named behaviour carried by a piece type or a single item. */
@@ -764,23 +771,23 @@ export interface LegalInputMap {
 export interface ActionInput {
   name: string
   label: string
-  kind: 'pick' | 'pickMany' | 'order' | 'number' | 'text' | 'route' | 'amounts'
+  kind: 'pick' | 'pickMany' | 'order' | 'number' | 'text' | 'amounts'
   /** pick, pickMany, order: the values to choose from, with display text. amounts: the kinds, each with its own range. */
   candidates?: { value: Json; label: string; min?: number; max?: number }[]
-  /** pickMany, order: how many; number: the range; route: links; amounts: the total. */
+  /** pickMany, order: how many; number: the range; walked order: picks; amounts: the total. */
   min?: number
   max?: number
   /** text */
   maxLength?: number
-  /** route (section 29.5): the key of the starting space. */
+  /** Walked order (section 29.5; an order with `steps`, no `candidates`): the key of the starting space or value. */
   from?: string
-  /** route: every (link, direction) a route may take, in the order found. */
+  /** Walked order: every pick (and direction) a walk may take, in the order found. With `next`, `link` is the value to send. */
   steps?: RouteStep[]
-  /** route: spaces that end a route that arrives there. */
+  /** Walked order: spaces that end a route that arrives there. */
   stops?: string[]
-  /** route: spaces a route may finish at; absent = anywhere. */
+  /** Walked order: spaces a walk may finish at; absent = anywhere. */
   ends?: string[]
-  /** route: written only when true. */
+  /** Walked order: written only when true. */
   revisit?: boolean
 }
 
@@ -821,6 +828,8 @@ export interface Catalog {
   operators: { operator: string; kind: 'binary' | 'unary'; doc: string }[]
   functions: { name: string; category: string; doc: string; params: CatalogParam[] }[]
   commands: { name: string; category: string; doc: string; params: CatalogParam[] }[]
+  /** Old spellings of rules and what they are written as now (34.1). */
+  respelled?: { name: string; kind: string; until: number; now: string }[]
 }
 
 export interface DefinitionSummary {

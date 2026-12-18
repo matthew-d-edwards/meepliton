@@ -19,6 +19,15 @@ public static class GameEngine
     private static readonly Lock CacheLock = new();
     private static readonly Lazy<JsonDocument> CatalogDocument = new(CatalogBuilder.Build);
 
+    /// <summary>The <c>schemaVersion</c> this engine writes; it reads every version up to it (format reference, 32).</summary>
+    public const int SchemaVersion = SchemaUpgrade.Current;
+
+    /// <summary>
+    /// A definition of any version this engine reads, as its author would write it today: current keys, every rule respelled,
+    /// text still text and trees still trees, nothing filled in or reordered (format reference, 34.4). Never throws.
+    /// </summary>
+    public static UpgradeResult UpgradeDefinition(JsonElement definition) => RuleSpelling.Upgrade(definition);
+
     /// <summary>Checks a definition. Never throws: problems come back as diagnostics.</summary>
     public static ValidationResult Validate(JsonElement definition) => DefinitionCompiler.Validate(definition, EngineLimits.Default);
 
@@ -312,8 +321,7 @@ public static class GameEngine
                     JsonSerializer.SerializeToElement(Values.Wire(c.Value)), c.Label, i.Bounds?[at].Min, i.Bounds?[at].Max)).ToList(),
                 i.Min, i.Max, i.MaxLength,
                 i.Route is { } r
-                    ? new LegalRoute(r.From.Key, r.Steps.Select(s => new LegalRouteStep(s.Link.Key, s.From.Key, s.To.Key, s.Label)).ToList(),
-                        r.Stops.Select(s => s.Key).ToList(), r.Ends?.Select(s => s.Key).ToList(), r.Revisit)
+                    ? new LegalRoute(r.From, r.Steps.Select(s => new LegalRouteStep(s.Link, s.From, s.To, s.Label)).ToList(), r.Stops, r.Ends, r.Revisit)
                     : null)).ToList(),
             InputMap.Of(game.Model, a), a.Side)).ToList();
         return new LegalActionList(actions, note.Cut, ListingNote.Message(note.Cut, used));

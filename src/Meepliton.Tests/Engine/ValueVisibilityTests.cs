@@ -241,7 +241,7 @@ public class ValueVisibilityTests
         var first = Validate(Game());
         Assert.True(first.IsValid, Diagnose(Game()));
         var n = first.Normalized!.RootElement;
-        Assert.Equal(3, n.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(4, n.GetProperty("schemaVersion").GetInt32());
         Assert.Equal("""[{"id":"rank","initial":0,"type":"number","min":0,"max":9999,"visibility":"owner"}]""",
             n.GetProperty("components")[0].GetProperty("vars").GetRawText());
         var sea = n.GetProperty("boards")[0];

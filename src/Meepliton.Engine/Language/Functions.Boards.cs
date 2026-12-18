@@ -17,37 +17,26 @@ internal static partial class Functions
         return
         [
             new("spaces", boards, "Every space on a board, in the order they were defined.", [E("board")],
-                (it, a, _) =>
-                {
-                    var b = Board(it, a[0], "spaces");
-                    return b.Spaces.Select(s => (object?)Ref(b, s)).ToList();
-                }),
+                (it, a, _) => Spaces(it, a[0], "spaces", null)),
             new("links", boards, "Every link on a board, optionally only those of one kind, like links(board, \"side\").", [E("board"), O("kind")],
                 (it, a, _) =>
                 {
                     var b = Board(it, a[0], "links");
                     it.Charge(b.Links.Count / 32);
-                    return b.Links.Where(l => a.Length < 2 || a[1] is null || Values.Equal(l.Kind, a[1])).Select(l => (object?)Ref(b, l)).ToList();
+                    return b.Links.Where(l => OfKind(l, a)).Select(l => (object?)Ref(b, l)).ToList();
                 }),
             new("cells", boards, "The spaces of a board that have row and col properties: the cells of a grid or hex board, without its corners.", [E("board")],
-                (it, a, _) =>
-                {
-                    var b = Board(it, a[0], "cells");
-                    it.Charge(b.Spaces.Count / 32);
-                    return b.Spaces.Where(s => s.Props.GetValueOrDefault("row") is long && s.Props.GetValueOrDefault("col") is long).Select(s => (object?)Ref(b, s)).ToList();
-                }),
+                (it, a, _) => Spaces(it, a[0], "cells", s => s.Props.GetValueOrDefault("row") is long && s.Props.GetValueOrDefault("col") is long)),
             new("corners", boards, "The spaces of a board whose corner property is true: the corners a grid or hex board was generated with, or spaces marked that way by hand.", [E("board")],
-                (it, a, _) =>
-                {
-                    var b = Board(it, a[0], "corners");
-                    it.Charge(b.Spaces.Count / 32);
-                    return b.Spaces.Where(s => s.Props.GetValueOrDefault(BoardGenerators.CornerProp) is true).Select(s => (object?)Ref(b, s)).ToList();
-                }),
+                (it, a, _) => Spaces(it, a[0], "corners", s => s.Props.GetValueOrDefault(BoardGenerators.CornerProp) is true)),
             new("space", boards, "A space by id, or nothing. With three arguments, space(board, row, col) finds a space by its row and col properties.",
                 [E("board"), E("id"), O("col")],
-                (it, a, _) => a.Length == 3 ? CellAt(it, a[0], a[1], a[2], "space") : SpaceById(it, a[0], a[1], "space")),
-            new("cell", boards, "The space whose row and col properties are these, or nothing.", [E("board"), E("row"), E("col")],
-                (it, a, _) => CellAt(it, a[0], a[1], a[2], "cell")),
+                (it, a, _) =>
+                {
+                    var b = Board(it, a[0], "space");
+                    var found = a.Length == 3 ? b.Cell(Num(a[1], "space"), Num(a[2], "space")) : a[1] is string id ? b.SpaceById.GetValueOrDefault(id) : null;
+                    return found is null ? null : Ref(b, found);
+                }),
             new("link", boards, "A link by id, or nothing.", [E("board"), E("id")],
                 (it, a, _) =>
                 {
@@ -57,7 +46,7 @@ internal static partial class Functions
             new("linked", boards, "The spaces one link away, optionally only along links of one kind.", [E("space"), O("kind")],
                 (it, a, _) => Linked(it, a[0], a.Length > 1 ? a[1] : null, "linked")),
             new("go", boards, "The space reached along a link of the given kind, or nothing.", [E("space"), E("kind")],
-                (it, a, _) => Go(it, a[0], a[1], "go") is { } r ? Ref(r.Board, r.Space) : null),
+                (it, a, _) => SpaceArg(it, a[0], "go") is var (b, s) && StepOfKind(b, s, a[1]) is { } next ? Ref(b, next) : null),
             new("ray", boards, "The spaces reached by repeating go(kind) until it runs out or comes back to a space already passed (at most 400).",
                 [E("space"), E("kind")],
                 (it, a, _) =>
@@ -80,7 +69,7 @@ internal static partial class Functions
                 (it, a, _) =>
                 {
                     var (b, s) = SpaceArg(it, a[0], "linksAt");
-                    return b.Incident(s.Id).Where(l => a.Length < 2 || a[1] is null || Values.Equal(l.Kind, a[1])).Select(l => (object?)Ref(b, l)).ToList();
+                    return b.Incident(s.Id).Where(l => OfKind(l, a)).Select(l => (object?)Ref(b, l)).ToList();
                 }),
             new("beside", boards, "The spaces linked to both ends of a link, optionally only along links of one kind. For a side of a board with corners, beside(side, \"corner\") is the one or two cells it runs along.",
                 [E("link"), O("kind")],
@@ -103,23 +92,34 @@ internal static partial class Functions
                         .Where(l => (l.From == from.Id && l.To == to.Id) || (l.From == to.Id && l.To == from.Id))
                         .Select(l => (object?)Ref(b, l)).ToList();
                 }),
-            new("distance", boards, "The fewest links between two spaces, or nothing when they are not connected.", [E("from"), E("to")],
-                (it, a, _) => Distance(it, a[0], a[1])),
-            new("reachable", boards, "The spaces reachable from a start space (included) using only links that pass the test.",
-                [E("start"), L("where")],
-                (it, a, s) => Reachable(it, a, s)),
-            new("spread", boards, "The start space and the linked spaces around it that pass the test, growing outward; empty when the start fails.",
-                [E("start"), L("where")],
-                (it, a, s) => Spread(it, a, s)),
+            new("distance", boards, "The fewest links between two spaces, or nothing when they are not connected. With a cost, like distance(a, b, l => l.toll), the cheapest total: costs may not be negative, and a link whose cost is nothing cannot be used.",
+                [E("from"), E("to"), new ParamSpec("cost", IsLambda: true, Optional: true)],
+                (it, a, s) => Cheapest(it, a, s, "distance") is { } way ? way.Cost[way.Order[^1]] : null),
+            new("route", boards, "The links of the cheapest route between two spaces, in the order they are walked, or nothing when there is none. Costs work as in distance(), like route(a, b, l => l.owner == me ? 1 : null); without one every link costs 1. From a space to itself the route is empty.",
+                [E("from"), E("to"), new ParamSpec("cost", IsLambda: true, Optional: true)],
+                (it, a, s) =>
+                {
+                    if (Cheapest(it, a, s, "route") is not { } way) return null;
+                    var (b, _) = SpaceArg(it, a[0], "route");
+                    var links = new List<object?>();
+                    for (var at = way.Order[^1]; way.By.TryGetValue(at, out var by); at = by.From) links.Add(Ref(b, by.Link));
+                    links.Reverse();
+                    return links;
+                }),
+            new("reachable", boards, "The spaces that can be reached from a start space (included), nearest first. The first test says which links may be used, like reachable(s, l => l.built); the second which spaces may be entered, like reachable(s, null, x => isEmpty(x)), and gives nothing at all when the start fails it.",
+                [E("start"), new ParamSpec("via", IsLambda: true, Optional: true), new ParamSpec("where", IsLambda: true, Optional: true)],
+                (it, a, s) =>
+                {
+                    var (b, start) = SpaceArg(it, a[0], "reachable");
+                    var via = a.Length > 1 ? a[1] : null;
+                    var found = Search.Nearest([start.Id], b.Out, () => it.Charge(1),
+                        via is null ? null : Memo<LinkDef>(l => Test(it.CallLambda(Lambda(via), s, Ref(b, l)), "reachable") ? 0 : null),
+                        enter: a.Length > 2 && a[2] is { } where ? Inside(it, b, where, s, "reachable") : null);
+                    return found.Order.Select(id => (object?)Ref(b, b.SpaceById[id])).ToList();
+                }),
             new("groups", boards, "Splits the given spaces into connected groups: only spaces that pass the test count, and two are in one group when a chain of links through passing spaces joins them. Each group lists its spaces in the order given; the groups are ordered by their first space.",
                 [E("spaces"), L("where")],
                 (it, a, s) => Groups(it, a, s)),
-            new("pathCost", boards, "The cheapest total cost of a route between two spaces, or nothing when there is none. Costs may not be negative; a link whose cost is nothing cannot be used.",
-                [E("from"), E("to"), L("cost")],
-                (it, a, s) => Cheapest(it, a, s, "pathCost").Cost),
-            new("route", boards, "The links of the cheapest route between two spaces, in the order they are walked, or nothing when there is none. Costs may not be negative; a link whose cost is nothing cannot be used, like route(a, b, l => l.owner == me ? 1 : null). From a space to itself the route is empty.",
-                [E("from"), E("to"), L("cost")],
-                (it, a, s) => Cheapest(it, a, s, "route").Links),
             new("trail", boards, "The spaces a list of links passes when walked one after the other from a start space: the start first, then the far end of each link. Nothing when a link does not go on from where the one before it ended.",
                 [E("start"), E("links")],
                 (it, a, _) => Trail(it, a[0], a[1])),
@@ -127,15 +127,12 @@ internal static partial class Functions
                 [E("links"), L("weight"), new ParamSpec("through", IsLambda: true, Optional: true)],
                 (it, a, s) => LongestTrail(it, a, s)),
             new("spaceOf", boards, "The space or link a piece is on, or nothing when it is in an ordinary zone.", [E("piece")],
-                (it, a, _) =>
+                (it, a, _) => it.State.PlaceOf(it.Model, Location(it, a[0], "spaceOf")) switch
                 {
-                    var key = a[0] is string id && it.State.Location.TryGetValue(id, out var k)
-                        ? k
-                        : throw new RuleException($"spaceOf() needs a piece, not {Values.TypeName(a[0])}.");
-                    return it.State.PlaceOf(it.Model, key) is { } place ? PlaceValue(place) : null;
+                    { Space: { } space } place => Ref(place.Board, space),
+                    { } place => Ref(place.Board, place.Link!),
+                    null => null,
                 }),
-            new("row", boards, "The row property of a space.", [E("space")], (it, a, _) => Coordinate(it, a[0], "row")),
-            new("col", boards, "The col property of a space.", [E("space")], (it, a, _) => Coordinate(it, a[0], "col")),
             new("rows", boards, "One more than the largest row property of the board's spaces.", [E("board")],
                 (it, a, _) => Board(it, a[0], "rows").Extent(rows: true)),
             new("cols", boards, "One more than the largest col property of the board's spaces.", [E("board")],
@@ -169,8 +166,6 @@ internal static partial class Functions
     private static ZoneRef Ref(BoardDef b, SpaceDef s) => b.RefOf(s);
     private static LinkRef Ref(BoardDef b, LinkDef l) => new(b.Key, l.Id);
 
-    private static object PlaceValue(Place p) => p.Space is { } s ? Ref(p.Board, s) : Ref(p.Board, p.Link!);
-
     private static BoardDef Board(Interpreter it, object? v, string fn) =>
         v is BoardRef b && it.State.BoardAt(it.Model, b.Key) is { } board ? board : throw new RuleException($"{fn}() needs a board, not {Values.TypeName(v)}.");
 
@@ -184,25 +179,18 @@ internal static partial class Functions
             ? (b, link)
             : throw new RuleException($"{fn}() needs a link, not {Values.TypeName(v)}.");
 
-    private static object? SpaceById(Interpreter it, object? board, object? id, string fn)
+    /// <summary>The spaces of a board that pass a test on how they were defined, in the order they were defined.</summary>
+    private static List<object?> Spaces(Interpreter it, object? board, string fn, Func<SpaceDef, bool>? keep)
     {
         var b = Board(it, board, fn);
-        return id is string s && b.SpaceById.TryGetValue(s, out var space) ? Ref(b, space) : null;
+        if (keep is not null) it.Charge(b.Spaces.Count / 32);
+        return b.Spaces.Where(s => keep is null || keep(s)).Select(s => (object?)Ref(b, s)).ToList();
     }
 
-    private static object? CellAt(Interpreter it, object? board, object? row, object? col, string fn)
-    {
-        var b = Board(it, board, fn);
-        return b.Cell(Num(row, fn), Num(col, fn)) is { } s ? Ref(b, s) : null;
-    }
+    /// <summary>True when a link is of the kind given as the optional second argument (or none was given).</summary>
+    private static bool OfKind(LinkDef link, object?[] a) => a.Length < 2 || a[1] is null || Values.Equal(link.Kind, a[1]);
 
     // ---- row and column shorthands ----
-
-    private static long Coordinate(Interpreter it, object? space, string prop)
-    {
-        var (_, s) = SpaceArg(it, space, prop);
-        return s.Props.GetValueOrDefault(prop) as long? ?? throw new RuleException($"{prop}() needs a space with a numeric '{prop}' property.");
-    }
 
     private static object? Offset(Interpreter it, object? space, long dRow, long dCol, string fn)
     {
@@ -216,44 +204,24 @@ internal static partial class Functions
 
     private static SpaceDef? StepOfKind(BoardDef b, SpaceDef from, object? kind) => kind is string name ? b.Next(from.Id, name) : null;
 
-    private static (BoardDef Board, SpaceDef Space)? Go(Interpreter it, object? space, object? kind, string fn)
-    {
-        var (b, s) = SpaceArg(it, space, fn);
-        return StepOfKind(b, s, kind) is { } next ? (b, next) : null;
-    }
-
     private static List<object?> Linked(Interpreter it, object? space, object? kind, string fn)
     {
         var (b, s) = SpaceArg(it, space, fn);
-        var seen = new HashSet<string>();
-        var result = new List<object?>();
-        foreach (var step in b.Out(s.Id))
-        {
-            if (kind is not null && !Values.Equal(step.Link.Kind, kind)) continue;
-            if (seen.Add(step.To)) result.Add(Ref(b, b.SpaceById[step.To]));
-        }
-        return result;
+        return b.Out(s.Id).Where(step => kind is null || Values.Equal(step.Link.Kind, kind)).Select(step => step.To).Distinct()
+            .Select(to => (object?)Ref(b, b.SpaceById[to])).ToList();
     }
 
     /// <summary>Spaces one link away from both ends of a link (not the ends themselves), in the order the first end lists them.</summary>
     private static List<object?> Beside(Interpreter it, object? link, object? kind)
     {
         var (b, l) = LinkArg(it, link, "beside");
-        var far = new HashSet<string>();
-        foreach (var step in b.Out(l.To))
+        IEnumerable<string> Near(string end) => b.Out(end).Where(step =>
         {
             it.Charge(1);
-            if (kind is null || Values.Equal(step.Link.Kind, kind)) far.Add(step.To);
-        }
-        var seen = new HashSet<string> { l.From, l.To };
-        var result = new List<object?>();
-        foreach (var step in b.Out(l.From))
-        {
-            it.Charge(1);
-            if (kind is not null && !Values.Equal(step.Link.Kind, kind)) continue;
-            if (far.Contains(step.To) && seen.Add(step.To)) result.Add(Ref(b, b.SpaceById[step.To]));
-        }
-        return result;
+            return kind is null || Values.Equal(step.Link.Kind, kind);
+        }).Select(step => step.To);
+        var far = Near(l.To).ToHashSet();
+        return Near(l.From).Where(to => to != l.From && to != l.To && far.Contains(to)).Distinct().Select(to => (object?)Ref(b, b.SpaceById[to])).ToList();
     }
 
     /// <summary>Links with both ends among the given spaces of one board, in board order.</summary>
@@ -279,163 +247,61 @@ internal static partial class Functions
         return board.Links.Where(l => found.Contains(l.Id)).Select(l => (object?)Ref(board, l)).ToList();
     }
 
-    // ---- path calculations (every step is charged to the budget) ----
+    // ---- path and group questions: every one is a use of Search (every step is charged to the budget) ----
 
-    private static object? Distance(Interpreter it, object? from, object? to)
+    /// <summary>Asks a question of each thing once, however often the search comes back to it.</summary>
+    private static Func<T, long?> Memo<T>(Func<T, long?> ask) where T : notnull
     {
-        var (b, start) = SpaceArg(it, from, "distance");
-        var (_, goal) = SpaceArg(it, to, "distance");
-        var dist = new Dictionary<string, long> { [start.Id] = 0 };
-        var queue = new Queue<string>([start.Id]);
-        while (queue.Count > 0)
-        {
-            var current = queue.Dequeue();
-            if (current == goal.Id) return dist[current];
-            foreach (var step in b.Out(current))
-            {
-                it.Charge(1);
-                if (dist.TryAdd(step.To, dist[current] + 1)) queue.Enqueue(step.To);
-            }
-        }
-        return null;
+        var asked = new Dictionary<T, long?>();
+        return x => asked.TryGetValue(x, out var answer) ? answer : asked[x] = ask(x);
     }
 
-    private static List<object?> Reachable(Interpreter it, object?[] a, Scope scope)
+    private static Func<string, bool> Inside(Interpreter it, BoardDef b, object test, Scope scope, string fn)
     {
-        var (b, start) = SpaceArg(it, a[0], "reachable");
-        var allowed = new Dictionary<string, bool>();
-        var seen = new HashSet<string> { start.Id };
-        var order = new List<string> { start.Id };
-        for (var i = 0; i < order.Count; i++)
-            foreach (var step in b.Out(order[i]))
-            {
-                it.Charge(1);
-                if (seen.Contains(step.To)) continue;
-                if (!allowed.TryGetValue(step.Link.Id, out var ok))
-                    allowed[step.Link.Id] = ok = Test(it.CallLambda(Lambda(a[1]), scope, Ref(b, step.Link)), "reachable");
-                if (ok && seen.Add(step.To)) order.Add(step.To);
-            }
-        return order.Select(id => (object?)Ref(b, b.SpaceById[id])).ToList();
+        var asked = Memo<string>(id => Test(it.CallLambda(Lambda(test), scope, Ref(b, b.SpaceById[id])), fn) ? 1 : null);
+        return id => asked(id) is not null;
     }
 
-    private static List<object?> Spread(Interpreter it, object?[] a, Scope scope)
+    /// <summary>The search from one space until another is settled; null when it cannot be reached.</summary>
+    private static Reach? Cheapest(Interpreter it, object?[] a, Scope scope, string fn)
     {
-        var (b, start) = SpaceArg(it, a[0], "spread");
-        var passes = new Dictionary<string, bool>();
-        bool Passes(string id)
+        var (b, start) = SpaceArg(it, a[0], fn);
+        var (_, goal) = SpaceArg(it, a[1], fn);
+        var cost = a.Length > 2 ? a[2] : null;
+        var way = Search.Nearest([start.Id], b.Out, () => it.Charge(1), cost is null ? null : Memo<LinkDef>(link =>
         {
-            if (!passes.TryGetValue(id, out var ok))
-                passes[id] = ok = Test(it.CallLambda(Lambda(a[1]), scope, Ref(b, b.SpaceById[id])), "spread");
-            return ok;
-        }
-        if (!Passes(start.Id)) return [];
-        var seen = new HashSet<string> { start.Id };
-        var order = new List<string> { start.Id };
-        for (var i = 0; i < order.Count; i++)
-            foreach (var step in b.Out(order[i]))
-            {
-                it.Charge(1);
-                if (!seen.Contains(step.To) && Passes(step.To) && seen.Add(step.To)) order.Add(step.To);
-            }
-        return order.Select(id => (object?)Ref(b, b.SpaceById[id])).ToList();
+            var value = it.CallLambda(Lambda(cost), scope, Ref(b, link));
+            if (value is null) return null;
+            return Num(value, fn) is var c && c < 0 ? throw new RuleException($"{fn}(): costs must not be negative.") : c;
+        }), weighted: cost is not null, goal: goal.Id);
+        return way.Order[^1] == goal.Id ? way : null;
     }
 
     private static List<object?> Groups(Interpreter it, object?[] a, Scope scope)
     {
-        var items = Loop(it, a, scope);
-        var passing = new List<(BoardDef Board, SpaceDef Space, object? Item)>();
+        var passing = new List<object?>();
         var index = new Dictionary<string, int>();
         BoardDef? board = null;
-        foreach (var item in items)
+        foreach (var item in Loop(it, a, scope))
         {
             var (b, space) = SpaceArg(it, item, "groups");
             if (board is not null && board != b) throw new RuleException("groups() needs spaces from a single board.");
             board = b;
-            if (!Test(it.CallLambda(Lambda(a[1]), scope, item), "groups") || index.ContainsKey(space.Id)) continue;
-            index[space.Id] = passing.Count;
-            passing.Add((b, space, item));
+            if (!Test(it.CallLambda(Lambda(a[1]), scope, item), "groups") || !index.TryAdd(space.Id, passing.Count)) continue;
+            passing.Add(item);
         }
 
-        // Union-find over the links between passing spaces, so one-way links still join (weak connectivity).
-        var parent = Enumerable.Range(0, passing.Count).ToArray();
-        int Root(int i) => parent[i] == i ? i : parent[i] = Root(parent[i]);
-        for (var i = 0; i < passing.Count; i++)
-            foreach (var step in passing[i].Board.Out(passing[i].Space.Id))
-            {
-                it.Charge(1);
-                if (!index.TryGetValue(step.To, out var j)) continue;
-                int ri = Root(i), rj = Root(j);
-                if (ri != rj) parent[Math.Max(ri, rj)] = Math.Min(ri, rj);
-            }
-
-        var groups = new Dictionary<int, List<object?>>();
+        // One search from each space not yet in a group, along links whichever way they point, so one-way links still join.
         var result = new List<object?>();
-        for (var i = 0; i < passing.Count; i++)
+        var grouped = new HashSet<string>();
+        foreach (var id in index.Keys)
         {
-            var root = Root(i);
-            if (!groups.TryGetValue(root, out var group))
-            {
-                groups[root] = group = [];
-                result.Add(group);
-            }
-            group.Add(passing[i].Item);
+            if (grouped.Contains(id)) continue;
+            var group = Search.Nearest([id], s => board!.Incident(s).Select(l => new Step(l, l.From == s ? l.To : l.From)), () => it.Charge(1), enter: index.ContainsKey);
+            grouped.UnionWith(group.Order);
+            result.Add(group.Order.Select(s => index[s]).Order().Select(i => passing[i]).ToList());
         }
         return result;
-    }
-
-    /// <summary>
-    /// The cheapest way between two spaces (Dijkstra): its cost, and its links in walking order. Of two ways that cost the same,
-    /// the one found first is kept, and spaces are tried in the order they were reached, so the answer is the same on every machine.
-    /// A link whose cost is nothing cannot be used.
-    /// </summary>
-    private static (object? Cost, object? Links) Cheapest(Interpreter it, object?[] a, Scope scope, string fn)
-    {
-        var (b, start) = SpaceArg(it, a[0], fn);
-        var (_, goal) = SpaceArg(it, a[1], fn);
-        var costs = new Dictionary<string, long?>();
-        long? Cost(LinkDef link)
-        {
-            if (costs.TryGetValue(link.Id, out var c)) return c;
-            var value = it.CallLambda(Lambda(a[2]), scope, Ref(b, link));
-            c = value is null ? null : Num(value, fn);
-            if (c < 0) throw new RuleException($"{fn}(): costs must not be negative.");
-            return costs[link.Id] = c;
-        }
-
-        var best = new Dictionary<string, long> { [start.Id] = 0 };
-        var cameBy = new Dictionary<string, Step>();
-        var cameFrom = new Dictionary<string, string>();
-        var done = new HashSet<string>();
-        var queue = new PriorityQueue<string, (long Cost, long Order)>();
-        long order = 0;
-        queue.Enqueue(start.Id, (0, order++));
-        while (queue.TryDequeue(out var current, out var priority))
-        {
-            if (!done.Add(current)) continue;
-            if (current == goal.Id)
-            {
-                var links = new List<object?>();
-                for (var at = current; cameBy.TryGetValue(at, out var step); at = cameFrom[at]) links.Add(Ref(b, step.Link));
-                links.Reverse();
-                return (priority.Cost, links);
-            }
-            foreach (var step in b.Out(current))
-            {
-                it.Charge(1);
-                if (done.Contains(step.To) || Cost(step.Link) is not { } cost) continue;
-                long total;
-                try { total = checked(priority.Cost + cost); }
-                catch (OverflowException) { throw new RuleException("Number overflow."); }
-                if (!best.TryGetValue(step.To, out var known) || total < known)
-                {
-                    best[step.To] = total;
-                    cameBy[step.To] = step;
-                    cameFrom[step.To] = current;
-                    queue.Enqueue(step.To, (total, order++));
-                }
-            }
-        }
-        return (null, null);
     }
 
     /// <summary>The spaces a list of links passes when walked in order from a start, or nothing when they do not chain.</summary>
@@ -460,92 +326,49 @@ internal static partial class Functions
 
     /// <summary>
     /// The heaviest trail through the given links: a walk that uses no link twice (format reference, 28). With a third argument, a
-    /// space that fails the test can start or end a trail but cannot be passed through. The search tries every trail in a fixed
-    /// order (starting spaces in the order the links first name them, links in the order given) and is bounded by
-    /// <see cref="EngineLimits.MaxTrailSteps"/>: at the bound it stops and gives the best it has found, which is always the weight
-    /// of a real trail. The bound is a count of steps, so the answer is the same on every machine.
+    /// space that fails the test can start or end a trail but cannot be passed through. Every trail is tried in a fixed order
+    /// (starting spaces in the order the links first name them, links in the order given) up to
+    /// <see cref="EngineLimits.MaxSearchSteps"/>: at the bound the search stops and gives the best it has found, which is always the
+    /// weight of a real trail. The bound is a count of steps, so the answer is the same on every machine.
     /// </summary>
     private static object? LongestTrail(Interpreter it, object?[] a, Scope scope)
     {
-        var list = it.AsList(a[0]);
-        if (list.Count == 0) return 0L;
-
-        var links = new List<LinkDef>();
-        var listed = new HashSet<string>();
+        var weights = new Dictionary<LinkDef, long>(ReferenceEqualityComparer.Instance);
+        var at = new Dictionary<string, List<Step>>();
         BoardDef? board = null;
-        foreach (var item in list)
+        foreach (var item in it.AsList(a[0]))
         {
             var (b, l) = LinkArg(it, item, "longestTrail");
             if (board is not null && board != b) throw new RuleException("longestTrail() needs links from a single board.");
             board = b;
-            if (listed.Add(l.Id)) links.Add(l); // a link named twice is still one link
-        }
-        var weights = links.Select(l => Num(it.CallLambda(Lambda(a[1]), scope, Ref(board!, l)), "longestTrail")).ToArray();
-        var at = new Dictionary<string, List<int>>();
-        var order = new List<string>();
-        void Touch(string vertex, int link)
-        {
-            if (!at.TryGetValue(vertex, out var here))
+            if (!weights.TryAdd(l, 0)) continue; // a link named twice is still one link
+            foreach (var (from, to) in new[] { (l.From, l.To), (l.To, l.From) }.Distinct())
             {
-                at[vertex] = here = [];
-                order.Add(vertex);
+                if (!at.TryGetValue(from, out var here)) at[from] = here = [];
+                if (from == l.From || !l.OneWay) here.Add(new Step(l, to));
             }
-            here.Add(link);
         }
-        for (var i = 0; i < links.Count; i++)
-        {
-            Touch(links[i].From, i);
-            if (links[i].To != links[i].From) Touch(links[i].To, i);
-        }
+        if (board is null) return 0L;
+        foreach (var l in weights.Keys.ToList()) weights[l] = Num(it.CallLambda(Lambda(a[1]), scope, Ref(board, l)), "longestTrail");
 
         // Which spaces a trail may pass through; asked once for each space, in the order the links first name them.
-        var open = new Dictionary<string, bool>();
-        if (a.Length > 2 && a[2] is not null)
-            foreach (var vertex in order)
-                open[vertex] = Test(it.CallLambda(Lambda(a[2]), scope, Ref(board!, board!.SpaceById[vertex])), "longestTrail");
-
-        var used = new bool[links.Count];
-        long best = long.MinValue;
-        long steps = 0, bound = it.Limits.MaxTrailSteps;
-        var cut = false;
-
-        void Walk(string vertex, long total, bool mayLeave)
-        {
-            if (cut) return;
-            if (++steps > bound)
-            {
-                cut = true;
-                return;
-            }
-            it.Charge(1);
-            if (total > best) best = total;
-            if (!mayLeave) return; // a trail may end here, but not go on through
-            foreach (var i in at[vertex])
-            {
-                if (used[i]) continue;
-                var l = links[i];
-                string? next = l.From == vertex ? l.To : l.OneWay ? null : l.From;
-                if (next is null) continue;
-                used[i] = true;
-                Walk(next, checked(total + weights[i]), open.Count == 0 || open[next]);
-                used[i] = false;
-                if (cut) return;
-            }
-        }
-
+        var open = a.Length > 2 && a[2] is { } through
+            ? at.Keys.ToDictionary(v => v, v => Test(it.CallLambda(Lambda(through), scope, Ref(board, board.SpaceById[v])), "longestTrail"))
+            : null;
+        var bound = new SearchBound(it.Limits.MaxSearchSteps, () => it.Charge(1));
+        var taken = new List<Step>();
+        long best = 0;
         try
         {
-            foreach (var vertex in order)
-            {
-                Walk(vertex, 0, mayLeave: true); // a trail may start anywhere, also at a space it could not pass through
-                if (cut) break;
-            }
+            foreach (var start in at.Keys) // a trail may start anywhere, also at a space it could not pass through
+                foreach (var _ in Search.Trails(start, v => open is null || taken.Count == 0 || open[v] ? at[v] : [], taken, bound))
+                    best = Math.Max(best, taken.Aggregate(0L, (sum, step) => checked(sum + weights[step.Link])));
         }
         catch (OverflowException)
         {
             throw new RuleException("Number overflow.");
         }
-        if (cut) it.State.SearchCuts++;
+        if (bound.Cut) it.State.SearchCuts++;
         return best;
     }
 }

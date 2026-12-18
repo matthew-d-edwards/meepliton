@@ -154,12 +154,12 @@ export function numberBounds(input: ActionInput): { min: number; max: number } {
 export const clampInt = (n: number, min: number, max: number) => Math.min(Math.max(Math.round(n), min), max)
 
 export function initialValue(input: ActionInput): Json | undefined {
+  if (isRoute(input)) return []
   switch (input.kind) {
     case 'pickMany':
     case 'order': return []
     case 'number': { const b = numberBounds(input); return clampInt(0, b.min, b.max) }
     case 'text': return ''
-    case 'route': return []
     case 'amounts': return initialAmounts(input)
     default: return undefined
   }
@@ -167,6 +167,7 @@ export function initialValue(input: ActionInput): Json | undefined {
 
 /** Why an input cannot be sent yet, in words; null when it is complete. */
 export function inputProblem(input: ActionInput, value: Json | undefined): string | null {
+  if (isRoute(input)) return routeProblem(input, value)
   switch (input.kind) {
     case 'pickMany':
     case 'order': {
@@ -186,7 +187,6 @@ export function inputProblem(input: ActionInput, value: Json | undefined): strin
       if (typeof value !== 'string' || value.trim() === '') return `${input.label}: type something`
       return value.length > max ? `${input.label}: at most ${max} characters` : null
     }
-    case 'route': return routeProblem(input, value)
     case 'amounts': return amountsProblem(input, value)
     default:
       return value === undefined ? `${input.label}: choose one` : null
@@ -211,7 +211,7 @@ export function moveValue(list: Json[], from: number, to: number): Json[] {
 
 /** pickMany / order inputs whose candidates can be tapped on the table, and routes whose links are on it. */
 export function tableInputs(inputs: ActionInput[], ix: TargetIndex): ActionInput[] {
-  return inputs.filter(i => i.kind === 'route'
+  return inputs.filter(i => isRoute(i)
     ? (i.steps ?? []).some(s => keyOf(s.link, ix) !== null || keyOf(s.to, ix) !== null)
     : (i.kind === 'pickMany' || i.kind === 'order') && (i.candidates ?? []).some(c => keyOf(c.value, ix) !== null))
 }

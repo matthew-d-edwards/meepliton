@@ -12,7 +12,7 @@ namespace Meepliton.Engine;
 internal static class SchemaUpgrade
 {
     /// <summary>The version the loader reads and the normalized form is written in.</summary>
-    public const int Current = 3;
+    public const int Current = 4;
 
     /// <summary>One old spelling a step met: where it is, how it was written and how it is written now.</summary>
     internal sealed record Respelled(string Path, string Was, string Now);
@@ -22,30 +22,28 @@ internal static class SchemaUpgrade
     [
         (1, PlaceSettings),
         (2, ValueDeclarations),
+        (3, WalkedOrders),
     ];
 
-    /// <summary>
-    /// Built-in functions that were a second name for one that stays. A rule is text the steps cannot read, so the binder respells
-    /// such a call where it meets one (never a function of that name the game wrote itself); the normalized form has the new name.
-    /// </summary>
-    public static readonly IReadOnlyDictionary<string, string> OldFunctions = new Dictionary<string, string> { ["neighbors"] = "linked" };
-
     /// <summary>Rule trees nest deeply (the AST limit is 120 levels, each a few levels of JSON), so the default depth of 64 is not enough.</summary>
-    private static readonly JsonDocumentOptions Deep = new() { MaxDepth = 1024 };
+    internal static readonly JsonDocumentOptions Deep = new() { MaxDepth = 1024 };
 
     /// <summary>
     /// The definition at the current version, or null when it already is (or has no version the engine knows, which the loader
     /// reports). An old spelling in a definition that claims a newer version is an error: nothing but this pass reads it.
     /// <c>builder</c> is editor data the engine never reads (22): it is carried across untouched, however it is nested.
     /// </summary>
-    public static JsonDocument? Upgrade(JsonElement definition, DiagnosticBag bag)
+    /// <param name="written">The version the definition says it is written in: the one its rule text is read as (<see cref="RuleSpelling"/>).</param>
+    public static JsonDocument? Upgrade(JsonElement definition, DiagnosticBag bag, out int written)
     {
+        written = Current;
         if (definition.ValueKind != JsonValueKind.Object) return null;
         try
         {
             var root = new JsonObject();
             foreach (var p in definition.EnumerateObject())
                 if (p.Name != "builder") root[p.Name] = JsonNode.Parse(p.Value.GetRawText(), documentOptions: Deep);
+            written = Written(root);
             if (!Run(root, bag, "")) return null;
 
             var buffer = new System.Buffers.ArrayBufferWriter<byte>();
@@ -69,11 +67,15 @@ internal static class SchemaUpgrade
         }
     }
 
+    /// <summary>The version a definition states, which its rules are spelled in; the current one when it states none this engine reads.</summary>
+    public static int Written(JsonObject definition) =>
+        definition["schemaVersion"] is JsonValue v && v.TryGetValue<int>(out var n) && n >= 1 && n <= Current ? n : Current;
+
     /// <summary>Brings a definition (or an expansion) to the current version where it stands. True when anything changed.</summary>
     /// <param name="prefix">Put before every path reported, for example <c>expansions[0].</c>.</param>
     public static bool Run(JsonObject root, DiagnosticBag bag, string prefix)
     {
-        if (root["schemaVersion"] is not JsonValue v || !v.TryGetValue<int>(out var version) || version < 1 || version > Current) return false;
+        if (root["schemaVersion"] is not JsonValue v || !v.TryGetValue<int>(out var version) || version != Written(root)) return false;
         var changed = version != Current;
         foreach (var (from, apply) in Steps)
         {
@@ -177,6 +179,43 @@ internal static class SchemaUpgrade
             Declare(entry, path, "linkState", "link");
             Starts(entry, path, "spaces");
             Starts(entry, path, "links");
+        });
+    }
+
+    // ---- version 3 to 4: a route is an order that is walked (format reference, 29.2) ----
+
+    /// <summary>
+    /// Version 3 had a seventh kind of choice, <c>route</c>, whose <c>from</c> was the space it started at. It is an <c>order</c>
+    /// whose picks follow from one another, and says where it starts with <c>start</c>. (The same version's old function names are
+    /// in rule text, which this pass cannot read: see <see cref="RuleSpelling"/>.)
+    /// </summary>
+    private static void WalkedOrders(JsonObject root, List<Respelled> changes)
+    {
+        void Walked(JsonObject route, string path, string key)
+        {
+            if (route.ContainsKey("from") && !route.ContainsKey("start"))
+            {
+                var from = route["from"];
+                route.Remove("from");
+                route["start"] = from;
+            }
+            changes.Add(new(path, key + "\"route\"", key + "\"order\" with \"start\" in place of \"from\""));
+        }
+        Each(root, "actions", (action, path) =>
+        {
+            for (var i = 0; action["params"] is JsonArray list && i < list.Count; i++)
+            {
+                if (list[i] is not JsonObject p || p["kind"] is not JsonValue k || !k.TryGetValue<string>(out var kind) || kind != "route") continue;
+                p["kind"] = "order";
+                Walked(p, $"{path}.params[{i}].kind", "\"kind\": ");
+            }
+        });
+        Each(root, "prompts", (prompt, path) =>
+        {
+            if (prompt["route"] is not JsonObject route || prompt.ContainsKey("order")) return;
+            prompt.Remove("route");
+            prompt["order"] = route;
+            Walked(route, path + ".route", "");
         });
     }
 }

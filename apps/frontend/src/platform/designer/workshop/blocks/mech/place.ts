@@ -42,7 +42,7 @@ export function placeKind(): BlockKind {
       const sides = p.at.filter(isSide)
       const spaces = p.at.filter(id => !isSide(id))
       const find = (fn: 'space' | 'link') => call(fn, ref(p.board), ref('pos'))
-      const source = (who: Expr, fn: 'space' | 'link'): Stmt => cmd('move', call('top', get(who, comp.zone)), find(fn))
+      const source = (who: Expr, fn: 'space' | 'link'): Stmt => cmd('move', call('last', get(who, comp.zone)), find(fn))
       const perSpace = (ids: string[], body: Stmt): Stmt => ({ op: 'foreach', var: 'pos', in: { op: 'list', items: ids.map(lit) }, do: [body] })
       const all: { fn: 'space' | 'link'; ids: string[] }[] = [{ fn: 'space', ids: spaces }, { fn: 'link', ids: sides }]
       const groups = all.filter(g => g.ids.length > 0)
@@ -54,7 +54,7 @@ export function placeKind(): BlockKind {
           return seat > ctx.def.meta.minPlayers ? { op: 'if', cond: bin('>', call('count', ref('players')), seat - 1), then: [mine] } : mine
         }
         if (p.owner === 'each') return { op: 'foreach', var: 'who', in: ref('players'), do: [perSpace(g.ids, source(ref('who'), g.fn))] }
-        return perSpace(g.ids, cmd('move', call('top', ref(comp.zone)), find(g.fn)))
+        return perSpace(g.ids, cmd('move', call('last', ref(comp.zone)), find(g.fn)))
       }
       const stmts = groups.map(make)
       return { setup: stmts }

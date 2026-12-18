@@ -188,25 +188,25 @@ internal static class Projection
                 if (input.Route is { } route)
                 {
                     // route (29.5): everything a client needs to let the player choose the next link, with no further question to the server
-                    writer.WriteString("from", route.From.Key);
+                    writer.WriteString("from", route.From);
                     writer.WriteStartArray("steps");
                     foreach (var (link, from, to, label) in route.Steps)
                     {
                         writer.WriteStartObject();
-                        writer.WriteString("link", link.Key);
-                        writer.WriteString("from", from.Key);
-                        writer.WriteString("to", to.Key);
+                        writer.WriteString("link", link);
+                        writer.WriteString("from", from);
+                        writer.WriteString("to", to);
                         writer.WriteString("label", label);
                         writer.WriteEndObject();
                     }
                     writer.WriteEndArray();
                     writer.WriteStartArray("stops");
-                    foreach (var stop in route.Stops) writer.WriteStringValue(stop.Key);
+                    foreach (var stop in route.Stops) writer.WriteStringValue(stop);
                     writer.WriteEndArray();
                     if (route.Ends is not null)
                     {
                         writer.WriteStartArray("ends");
-                        foreach (var end in route.Ends) writer.WriteStringValue(end.Key);
+                        foreach (var end in route.Ends) writer.WriteStringValue(end);
                         writer.WriteEndArray();
                     }
                     if (route.Revisit) writer.WriteBoolean("revisit", true);

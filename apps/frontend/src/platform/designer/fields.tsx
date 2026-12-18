@@ -185,13 +185,13 @@ export function SegField<T extends string>({ path, label, hint, value, options, 
   )
 }
 
-export function CheckField({ path, label, checked, onChange, readOnly }: {
-  path: string; label: string; checked: boolean; onChange: (v: boolean) => void; readOnly: boolean
+export function CheckField({ path, label, title, checked, onChange, readOnly }: {
+  path: string; label: string; /** The long form, shown on hover. */ title?: string; checked: boolean; onChange: (v: boolean) => void; readOnly: boolean
 }) {
   const diags = useFieldDiagnostics(path)
   return (
     <div className="dz-field">
-      <label className="dz-check">
+      <label className="dz-check" title={title}>
         <input type="checkbox" checked={checked} disabled={readOnly} onChange={e => onChange(e.target.checked)} />
         <span>{label}</span>
       </label>

@@ -163,7 +163,7 @@ public class RouteTests
         using var view = GameEngine.Project(game, state.RootElement, "p1");
         var go = view.RootElement.GetProperty("legalActions").EnumerateArray().Single(a => a.GetProperty("type").GetString() == "go");
         Assert.Equal("""
-            [{"name":"path","label":"Route","kind":"route","min":1,"max":4,"from":"map@a","steps":[{"link":"map@~ab","from":"map@a","to":"map@b","label":"A \u2013 B"},{"link":"map@~bc","from":"map@b","to":"map@c","label":"B \u2013 C"},{"link":"map@~be","from":"map@b","to":"map@e","label":"B \u2013 E"},{"link":"map@~be","from":"map@e","to":"map@b","label":"B \u2013 E"},{"link":"map@~ef","from":"map@e","to":"map@f","label":"E \u2013 F"},{"link":"map@~fd","from":"map@f","to":"map@d","label":"F \u2013 D"}],"stops":["map@c","map@d"],"ends":["map@c","map@d"]}]
+            [{"name":"path","label":"Route","kind":"order","min":1,"max":4,"from":"map@a","steps":[{"link":"map@~ab","from":"map@a","to":"map@b","label":"A \u2013 B"},{"link":"map@~bc","from":"map@b","to":"map@c","label":"B \u2013 C"},{"link":"map@~be","from":"map@b","to":"map@e","label":"B \u2013 E"},{"link":"map@~be","from":"map@e","to":"map@b","label":"B \u2013 E"},{"link":"map@~ef","from":"map@e","to":"map@f","label":"E \u2013 F"},{"link":"map@~fd","from":"map@f","to":"map@d","label":"F \u2013 D"}],"stops":["map@c","map@d"],"ends":["map@c","map@d"]}]
             """.Trim(), go.GetProperty("inputs").GetRawText());
     }
 
@@ -202,7 +202,7 @@ public class RouteTests
     {
         var game = Compile(Def(Plain, require: "last(trail(space(map, \"a\"), path)).id == \"f\""));
         using var state = Start(game);
-        var tight = EngineLimits.Default with { MaxRouteSteps = 2 };
+        var tight = EngineLimits.Default with { MaxSearchSteps = 2 };
         // two search steps cannot reach F: it is not proven that no route passes, so the action stays on offer
         var listed = GameEngine.ListLegalActions(game, state.RootElement, "p1", tight);
         Assert.Contains(listed.Actions, a => a.Type == "go");
@@ -252,7 +252,8 @@ public class RouteTests
         var first = Validate(Def(ToTown.Replace("\"max\": 4,", "\"max\": 4, \"revisit\": true, \"min\": 2,")));
         Assert.True(first.IsValid);
         var param = first.Normalized!.RootElement.GetProperty("actions")[2].GetProperty("params")[0];
-        Assert.Equal(["name", "label", "kind", "from", "min", "max", "via", "stop", "end", "revisit"], param.EnumerateObject().Select(p => p.Name));
+        Assert.Equal("order", param.GetProperty("kind").GetString());
+        Assert.Equal(["name", "label", "kind", "start", "min", "max", "via", "stop", "end", "revisit"], param.EnumerateObject().Select(p => p.Name));
         var second = Validate(first.Normalized.RootElement.GetRawText());
         Assert.Equal(first.Normalized.RootElement.GetRawText(), second.Normalized!.RootElement.GetRawText());
     }
@@ -264,7 +265,7 @@ public class RouteTests
             Diagnose(Def("""{ "name": "path", "kind": "route" }""")));
         Assert.Equal("actions[2].params[0].via: 'via' is a test written as a lambda, like l => l.built.",
             Diagnose(Def("""{ "name": "path", "kind": "route", "from": "space(map, \"a\")", "via": "true" }""")));
-        Assert.Equal("actions[2].params[0].stop: 'stop' only applies to a 'route' parameter and is ignored.",
+        Assert.Equal("actions[2].params[0].stop: 'stop' only applies to an order with a 'start' and is ignored.",
             Diagnose(Def("""{ "name": "path", "from": "spaces(map)", "stop": "s => true" }""", effect: "r = path;"), "warning"));
         Assert.Contains("Unknown name 'nope'", Diagnose(Def("""{ "name": "path", "kind": "route", "from": "space(map, \"a\")", "end": "s => nope" }""")));
     }
@@ -282,7 +283,7 @@ public class RouteTests
         Assert.Null(Do(game, ref state, "p1", "noop").Rejection);
         using var view = GameEngine.Project(game, state.RootElement, "p1");
         var asked = view.RootElement.GetProperty("prompts")[0];
-        Assert.Equal("route", asked.GetProperty("inputs")[0].GetProperty("kind").GetString());
+        Assert.Equal("order", asked.GetProperty("inputs")[0].GetProperty("kind").GetString());
         Assert.Equal("map@a", asked.GetProperty("inputs")[0].GetProperty("from").GetString());
         var id = asked.GetProperty("id").GetString();
         Assert.Null(Do(game, ref state, "p1", "$answer", new { prompt = id, picked = Keys("ab", "bc") }).Rejection);

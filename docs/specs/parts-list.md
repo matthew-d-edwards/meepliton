@@ -183,10 +183,10 @@ Each is a builder recipe filled in from section 1, never an engine feature.
 | Board | Partly | generators 12.1; drawn maps 12.1; grows 15.4, 17; holes 26; corners and sides 27 | Shared only (12.1): no per-seat or per-piece board (E1 not in the contract); no board values (21.4) |
 | Link | **Split** | 12.1 (kind, `oneWay`, places), 25 (values), 27 (sides) | `nodes/edges/edgesAt/edgesBetween/neighbors` (11.1) duplicate `spaces/links/linksAt/linksBetween/linked` (12.2) |
 | Direction | **Missing** | — | Link kinds have no order (12.1); `step`, `line`, `around` read `row`/`col` (7.3, 12.2), so are wrong on hex |
-| Path | **Split** | `go`, `ray` 12.2; `step`, `line` 7.3; `distance`, `reachable`, `pathCost` 12.2; `longestTrail` 28; `route`, `trail` 29.1 | Tests differ: `reachable` and `pathCost` test links, `longestTrail` links and spaces (28.1) |
-| Group | **Split** | `spread` 12.2; `groups` 17; `region` 11.1 (grid only) | Three functions for one question; boundary and enclosure are compositions |
+| Path | Partly (merge 5 landed: one search, 34.2) | `go`, `ray` 12.2; `step`, `line` 7.3; `distance`, `reachable` 12.2; `longestTrail` 28; `route`, `trail` 29.1 | `pathCost` is `distance` with a cost; `reachable` takes a link test and a space test; `step`/`line`/`around` still read `row`/`col` |
+| Group | Partly (merge 5 landed) | `reachable` with a space test 12.2 (was `spread`); `groups` 17 | Boundary and enclosure are compositions |
 | Shape | **Missing** | — | Offsets kept as flat list props (17) and covered cells in space `state` by hand |
-| Choose | **Split** | action params `pick/pickMany/order/number/text` 15.1; `route` 29.2; `amounts` 30.1; prompt inputs 20.5, `entry` 20.6; `confirm`/`hold` 20.5 | `route` is its own kind; 29 itself calls folding it into `order` an open reshaping |
+| Choose | **Split** | action params `pick/pickMany/order/number/text` 15.1; `route` 29.2; `amounts` 30.1; prompt inputs 20.5, `entry` 20.6; `confirm`/`hold` 20.5 | Merge 6 landed in `schemaVersion` 4: a route is an `order` with a `start` (29.2); a plain `order` and a walked one still list and check their candidates in separate code |
 | Window | **Split** (wording only) | `active` and `mode` 13.2; `enter`/`leave` 13.3; races 14.5; prompts `blocks` 20.5; end-turn hold 20.3, 20.6; `also` 31 | Works as one concept; documented as five |
 | Order | Present | 1.6, 13.6 | — |
 | Phase | Present | 13.2, 13.3 (stack of 8, 17) | — |

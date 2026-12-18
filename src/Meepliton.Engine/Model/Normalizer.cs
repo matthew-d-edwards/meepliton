@@ -223,7 +223,7 @@ internal static partial class Normalizer
 
     /// <summary>
     /// The kind and slots of one parameter. A plain <c>pick</c> is written exactly as before the other kinds existed, and each
-    /// older kind exactly as before <c>route</c> and <c>amounts</c> did. Also used for the <c>route</c> and <c>amounts</c> of a prompt.
+    /// older kind exactly as before walked orders and <c>amounts</c> did. Also used for the walked <c>order</c> and <c>amounts</c> of a prompt.
     /// </summary>
     private static void WriteParamBody(Utf8JsonWriter w, ActionParamDef p)
     {
@@ -233,13 +233,13 @@ internal static partial class Normalizer
 
     private static void WriteParamSlots(Utf8JsonWriter w, ActionParamDef p)
     {
-        var counts = p.Kind is ParamKind.PickMany or ParamKind.Order or ParamKind.Number or ParamKind.Route or ParamKind.Amounts;
+        var counts = p.Kind is ParamKind.PickMany or ParamKind.Order or ParamKind.Number or ParamKind.Amounts;
         foreach (var (name, expr) in new[]
                  {
-                     ("from", p.Kind is ParamKind.Number or ParamKind.Text ? null : p.From),
+                     ("from", p.Kind is ParamKind.Number or ParamKind.Text ? null : p.From), ("start", p.Start),
                      ("min", counts ? p.Min : null), ("max", counts ? p.Max : null),
                      ("oneOf", p.Kind == ParamKind.Text ? p.OneOf : null),
-                     ("via", p.Via), ("stop", p.Stop), ("end", p.End),
+                     ("via", p.Via), ("next", p.Next), ("stop", p.Stop), ("end", p.End),
                  })
         {
             if (expr is null) continue;

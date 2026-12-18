@@ -142,9 +142,9 @@ public class TrailTests
         }
 
         // A wider bound can only find as much or more; a narrow one still answers.
-        var wide = GameEngine.Apply(game, state.RootElement, "p1", Action("noop"), new EngineLimits { MaxTrailSteps = 60_000 });
+        var wide = GameEngine.Apply(game, state.RootElement, "p1", Action("noop"), new EngineLimits { MaxSearchSteps = 60_000 });
         Assert.True(GlobalVar(wide.NewState!, "r").GetInt64() >= answer);
-        var narrow = GameEngine.Apply(game, state.RootElement, "p1", Action("noop"), new EngineLimits { MaxTrailSteps = 50 });
+        var narrow = GameEngine.Apply(game, state.RootElement, "p1", Action("noop"), new EngineLimits { MaxSearchSteps = 50 });
         Assert.Null(narrow.Rejection);
         Assert.InRange(GlobalVar(narrow.NewState!, "r").GetInt64(), 1, answer);
     }

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "meta": {
     "name": "Crazy Eights",
     "description": "Be first to empty your hand. Match the top card by suit or rank; eights are wild.",
@@ -136,7 +136,7 @@
       "params": [
         "c"
       ],
-      "body": "c.rank == \"8\" or c.suit == activeSuit or c.rank == top(discard).rank"
+      "body": "c.rank == \"8\" or c.suit == activeSuit or c.rank == last(discard).rank"
     },
     {
       "id": "hasPlay",
@@ -151,7 +151,7 @@
       "body": "not isEmpty(deck) or count(discard) > 1"
     }
   ],
-  "setup": "shuffle(deck);\nforeach (p in players) {\n  moveTop(deck, p.hand, count(players) == 2 ? 7 : 5);\n}\nmoveTop(deck, discard, 1);\n// An eight cannot start the game: bury it under the draw pile and turn another card.\nforeach (attempt in range(1, 4)) {\n  if (top(discard).rank == \"8\") {\n    moveToBottom(top(discard), deck);\n    moveTop(deck, discard, 1);\n  }\n}\nactiveSuit = top(discard).suit;\nlog(\"The starter card is \" + cardName(top(discard)) + \".\");",
+  "setup": "shuffle(deck);\nforeach (p in players) {\n  moveTop(deck, p.hand, count(players) == 2 ? 7 : 5);\n}\nmoveTop(deck, discard, 1);\n// An eight cannot start the game: bury it under the draw pile and turn another card.\nforeach (attempt in range(1, 4)) {\n  if (last(discard).rank == \"8\") {\n    move(last(discard), deck, \"bottom\");\n    moveTop(deck, discard, 1);\n  }\n}\nactiveSuit = last(discard).suit;\nlog(\"The starter card is \" + cardName(last(discard)) + \".\");",
   "phases": [
     {
       "id": "play",
@@ -201,7 +201,7 @@
       },
       "require": [
         {
-          "when": "card.suit == activeSuit or card.rank == top(discard).rank",
+          "when": "card.suit == activeSuit or card.rank == last(discard).rank",
           "message": "That card doesn't match the suit or rank. Eights are wild."
         }
       ],
@@ -248,7 +248,7 @@
           "message": "There is nothing left to draw."
         }
       ],
-      "effect": "if (isEmpty(deck)) {\n  var keep = top(discard);\n  moveAll(discard, deck);\n  move(keep, discard);\n  shuffle(deck);\n  log(\"The discard pile is shuffled into a new draw pile.\");\n}\nmoveTop(deck, me.hand, 1);\nlog(me.name + \" draws a card.\");\ncurrent = next(me);"
+      "effect": "if (isEmpty(deck)) {\n  var keep = last(discard);\n  moveAll(discard, deck);\n  move(keep, discard);\n  shuffle(deck);\n  log(\"The discard pile is shuffled into a new draw pile.\");\n}\nmoveTop(deck, me.hand, 1);\nlog(me.name + \" draws a card.\");\ncurrent = next(me);"
     },
     {
       "id": "pass",

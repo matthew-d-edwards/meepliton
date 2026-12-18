@@ -10,7 +10,7 @@ import type { TargetIndex } from '../targets'
 import { RichText, spoken } from '../richText'
 import { amountKinds, amountTotal, amountTotals, amountValues, roomFor, withAmount } from '../amounts'
 import type { Kind } from '../amounts'
-import { canSendRoute, nextSteps, pickedLinks, routeTrail } from '../routes'
+import { canSendRoute, isRoute, nextSteps, pickedLinks, routeTrail } from '../routes'
 
 interface Props {
   form: FormState
@@ -283,17 +283,18 @@ const NO_NAMES: ReadonlyMap<string, string> = new Map()
 
 function Field(props: FieldProps & { names: ReadonlyMap<string, string> }) {
   const { input, tableToggle, tapsOnTable } = props
-  const body = input.kind === 'pickMany' ? <PickMany {...props} />
-    : input.kind === 'order' ? <Order {...props} />
-      : input.kind === 'number' ? <NumberField {...props} />
-        : input.kind === 'amounts' ? <AmountsField {...props} />
-          : input.kind === 'route' ? <RouteField {...props} />
+  const walked = isRoute(input)
+  const body = walked ? <RouteField {...props} />
+    : input.kind === 'pickMany' ? <PickMany {...props} />
+      : input.kind === 'order' ? <Order {...props} />
+        : input.kind === 'number' ? <NumberField {...props} />
+          : input.kind === 'amounts' ? <AmountsField {...props} />
             : input.kind === 'text' ? <TextField {...props} />
               : <PickOne {...props} />
   return (
     <fieldset className={styles.field}>
       <legend className={styles.fieldLegend}><RichText text={input.label} /></legend>
-      {tapsOnTable && input.kind !== 'route' && (
+      {tapsOnTable && !walked && (
         tableToggle
           ? <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} aria-pressed={tableToggle.active} onClick={tableToggle.onActive}>
               {tableToggle.active ? 'Choosing on the table' : 'Choose on the table'}

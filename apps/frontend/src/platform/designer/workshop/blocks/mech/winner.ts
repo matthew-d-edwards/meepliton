@@ -22,13 +22,13 @@ export function numberProps(d: GameDefinition): string[] {
 }
 
 /** Winners are those whose score is the highest (or lowest), then, if asked, those among them with the best tie-break. */
-function winnersBody(score: string, best: 'maxOf' | 'minOf', tie: string | null): string {
+function winnersBody(score: string, best: 'max' | 'min', tie: string | null): string {
   const top = `filter(players, p => ${score}(p) == ${best}(map(players, q => ${score}(q))))`
   if (!tie) return top
-  return `filter(${top}, p => ${tie}(p) == maxOf(map(${top}, q => ${tie}(q))))`
+  return `filter(${top}, p => ${tie}(p) == max(map(${top}, q => ${tie}(q))))`
 }
 
-function build(ctx: GenCtx, score: string, best: 'maxOf' | 'minOf', scoreBody: string, tieBody: string | null): Output {
+function build(ctx: GenCtx, score: string, best: 'max' | 'min', scoreBody: string, tieBody: string | null): Output {
   const who = ctx.id('functions', 'gameWinners')
   const scoreId = ctx.id('functions', score)
   const tieId = tieBody ? ctx.id('functions', 'tieBreak') : null
@@ -61,7 +61,7 @@ export const winMost: BlockKind = {
     const v = str(s, 'value'); const t = str(s, 'tie')
     if (!hasValue(ctx.def, v)) return { error: 'Pick a value that exists.' }
     if (t && !hasValue(ctx.def, t)) return { error: 'Pick a tie value that exists.' }
-    return build(ctx, 'playerScore', 'maxOf', `p.${v}`, t ? `p.${t}` : null)
+    return build(ctx, 'playerScore', 'max', `p.${v}`, t ? `p.${t}` : null)
   },
 }
 
@@ -76,7 +76,7 @@ export const winFewest: BlockKind = {
     const v = str(s, 'value'); const t = str(s, 'tie')
     if (!hasValue(ctx.def, v)) return { error: 'Pick a value that exists.' }
     if (t && !hasValue(ctx.def, t)) return { error: 'Pick a tie value that exists.' }
-    return build(ctx, 'playerScore', 'minOf', `p.${v}`, t ? `p.${t}` : null)
+    return build(ctx, 'playerScore', 'min', `p.${v}`, t ? `p.${t}` : null)
   },
 }
 
@@ -96,7 +96,7 @@ export const winPoints: BlockKind = {
     const z = str(s, 'place'); const prop = str(s, 'prop')
     if (!(ctx.def.zones ?? []).some(x => x.id === z && x.scope === 'player')) return { error: 'Pick a place that exists.' }
     if (!prop) return { error: 'Pick a property.' }
-    return build(ctx, 'playerScore', 'maxOf', `sum(p.${z}, c => c.${prop})`, null)
+    return build(ctx, 'playerScore', 'max', `sum(p.${z}, c => c.${prop})`, null)
   },
 }
 
