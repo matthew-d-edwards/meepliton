@@ -23,7 +23,7 @@ public class BackCompatGoldenTests
     private const int Current = 4;
 
     /// <summary>Examples written after version 2 was frozen: they have a version 3 golden only (there is no older file to keep).</summary>
-    private static readonly HashSet<string> WrittenInVersion3 = ["cut-and-carry"];
+    private static readonly HashSet<string> WrittenInVersion3 = ["cut-and-carry", "fenlight"];
 
     private static int FirstVersion(string id) => WrittenInVersion3.Contains(id) ? 3 : 1;
 
@@ -161,7 +161,7 @@ public class BackCompatGoldenTests
     [Fact]
     public void Every_example_has_a_golden()
     {
-        Assert.Equal(19, ExampleDefinitions.All.Count);
+        Assert.Equal(20, ExampleDefinitions.All.Count);
         foreach (var (id, _) in ExampleDefinitions.All)
         {
             for (var version = FirstVersion(id); version <= Current; version++)

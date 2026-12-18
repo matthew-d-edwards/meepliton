@@ -15,7 +15,7 @@ const line = (w: WidgetDef, r: { x: number; y: number; w: number; h: number }) =
 
 describe('the example games', () => {
   it('there are 19 (the expansion is resolved against its base: lists merged by id, table overlaid)', () => {
-    expect(examples.size).toBe(19)
+    expect(examples.size).toBe(20)
     expect(examples.get('pig-coin-rush')?.zones.map(z => z.id)).toEqual(['table', 'pot', 'purse'])
   })
 
@@ -109,5 +109,23 @@ describe('small boards keep their shape', () => {
   it('honeycomb-hollow: the 3:1 fair board is not forced up to 8 rows', () => {
     const w = deriveTable(inventoryFromDefinition(examples.get('honeycomb-hollow')!)).widgets.find(x => x.of === 'fair')!
     expect(w.wide).toMatchObject({ w: 8, h: 3 })
+  })
+})
+
+describe('fenlight: the first example whose table is written widget by widget', () => {
+  const def = examples.get('fenlight')!
+  const widgets = def.table?.widgets ?? []
+  it('has both grids written out, every widget in the wide grid and in the phone grid or hidden on purpose', () => {
+    expect(widgets.length).toBeGreaterThan(8)
+    for (const w of widgets) expect(w.wide, w.id).toBeDefined()
+    expect(widgets.filter(w => w.phone === undefined)).toEqual([])
+  })
+  it.each(['wide', 'phone'] as const)('has no overlaps and every widget inside the %s grid', grid => {
+    const { placed } = resolveLayout(widgets, grid)
+    expect(problems(placed, grid)).toEqual([])
+  })
+  it('shows the board, the hand, the turn, the actions, the players and the log', () => {
+    const types = new Set(widgets.map(w => w.type))
+    for (const t of ['board', 'me', 'turn', 'actions', 'players', 'log']) expect(types.has(t), t).toBe(true)
   })
 })

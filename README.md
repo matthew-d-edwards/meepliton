@@ -59,7 +59,7 @@ src/                        .NET solution
   Meepliton.AppHost/        Local dev orchestration (.NET Aspire)
   Meepliton.Api/            ASP.NET Core API + SignalR hub
   Meepliton.Contracts/      IGameModule, IGameHandler, shared types
-  Meepliton.Engine/         Data-driven game engine, rules language, 19 example games
+  Meepliton.Engine/         Data-driven game engine, rules language, 20 example games
   Meepliton.Tests/          xUnit tests
   games/
     Meepliton.Games.Skyline/ First game module

@@ -170,3 +170,48 @@ and `patch_game` edits definitions this size. Check `simulate_games` (10 s cap) 
 - Steps taken by `longestTrail` on a looped network, and listing time on the canal map (nothing was run).
 - Whether 200 simulated games fit the 10 s simulate cap.
 - Whether the Question editor can set a pick count from a formula without Fine-tune (assumed not).
+
+## Findings from building `fenlight`
+
+`fenlight` (hex island, dice-fed beds, corners and sides, mixed-goods costs, anyone-can-trade, blocker piece,
+longest chain, points target, 2 to 4 players) is written as data only: 25 functions, 3 procedures, 8 phases, about
+11 KB of rule text in a 38 KB file, and a hand-placed `table.widgets` layout for desktop and phone. gamecheck, seed 7,
+200 games per count: 2 players 200 of 200 finished, 491 actions on average, wins by seat 88/112; 3 players 200 of 200,
+478 actions, 74/64/62; 4 players 200 of 200, 512 actions, 43/59/48/50. No dead ends, limit hits or rule errors.
+
+What the engine did without help: generated hex board with `off` holes, corner and side places, `longestTrail`,
+`amounts` for every payment, give-back and trade, `also` side moves for trades on anyone's turn, hidden charms with
+`visibility`, per-space `vars` for the bed kind, number disc and shore flag.
+
+Gaps and awkward spots, most costly first (cost is rule text the designer must write by hand):
+
+1. **Trade has no building block.** Offers are two per-player maps (`offerGive`, `offerWant`), an `offer`, a `take`
+   and a `withdraw` action, a clearing step in `done` and an `offerText` function. About 40 lines. A built-in "open
+   offer to the table" would remove most of it.
+2. **Cost shapes need functions.** "At least one of this kind, any others" (plank), "three different kinds" (hut) and
+   "four goods including a tallow and an eel" (hall) are validated with hand-written predicates over the chosen
+   amounts. `amounts` only knows per-kind `min`/`max` and a total; a `rules` clause such as "total 4, each at least,
+   distinct kinds" would cover all three.
+3. **Spots a player may build on are computed by frontier functions** (`hutSpots`, `hallSpots`, `plankSpots`,
+   `openCorners`): neighbouring corners, a rival's building breaking a chain, "own network reaches here". Each is 6 to
+   12 lines of set arithmetic. A `reaches` / `adjacent corners` helper over corners and sides would shrink them.
+4. **Piece types are not names.** A rule cannot say `heron` for the piece type; it needs a shared var `heronPiece`
+   set in setup. Same for any single-piece blocker.
+5. **Number discs are assigned by a loop with `without(list, v)`.** There is no "deal these values to those spaces at
+   random" in setup, so the disc layout costs a small loop and a throwaway list.
+6. **A function parameter may not share the name of a function** (`total` had to become `tot`). The message is clear
+   but the rule is easy to trip over.
+7. **Tall amounts forms overflow their widget.** The offer form (two lists of five kinds with steppers) is taller than an
+   8-row actions widget and scrolls inside it; browser automation sees the stepper as not stable while the page
+   scrolls to it. Giving the actions widget 11 rows fixes the desktop table; the phone needs 8. The widget could size
+   to its form.
+8. **Phone board.** A board with corner and side targets is scaled so targets stay 44 px, so the phone board scrolls
+   sideways; piece labels on corners and sides truncate (a round piece named Heron wraps to "He-ron").
+9. **Board tooltips show raw var names** for space vars (`good`, `num`, `shore`) when a space has no `view.space` text;
+   the label expression covers the visible text only.
+10. **Amounts forms start at their minimums**, so a script or a player who wants a specific mix must step up one kind
+    at a time; there is no "type a number" box in the form.
+11. **Example fixtures live in two places** (`sentence/fixtures/example-asts.json`, generated; and
+    `sentence/__fixtures__/example-asts.json`, a different shape with no generator). Adding an example means
+    hand-converting the second. The golden test also demanded v1 and v2 goldens for every example; it now asks for them
+    only for the 18 written before schema 3.

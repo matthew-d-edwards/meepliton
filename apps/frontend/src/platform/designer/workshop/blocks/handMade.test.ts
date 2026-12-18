@@ -17,6 +17,7 @@ const EXPECTED: Record<string, string[]> = {
   'crazy-eights': ['end.hand'],
   dominoes: ['end.hand', 'win.most'],
   euchre: ['end.reach'],
+  fenlight: [],
   'four-in-a-row': [],
   hedgerows: ['win.most'],
   'honeycomb-hollow': ['win.most'],

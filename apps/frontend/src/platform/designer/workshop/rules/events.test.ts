@@ -10,7 +10,7 @@ const rules = [...examples].flatMap(([game, def]) => (def.rules ?? []).map(r => 
 
 describe('the 19 example games', () => {
   it('has the rules the tests expect', () => {
-    expect(examples.size).toBe(19)
+    expect(examples.size).toBe(20)
     expect(rules.length).toBeGreaterThan(20)
   })
 

@@ -1,4 +1,4 @@
-// Typed slots: every slot of every formula and step in the 18 example games has a type; reading a node into slots and writing each
+// Typed slots: every slot of every formula and step in the 19 example games has a type; reading a node into slots and writing each
 // slot back gives the same node; and the short menus are short and offer only things of the right type.
 // The rules of the examples are text in the game files; `__fixtures__/example-asts.json` holds what the server's parser makes of them
 // (ids and notes left out), so these tests need no server.
@@ -87,9 +87,9 @@ function checkSteps(steps: Stmt[], env: Env, t: Tally): void {
   }
 }
 
-describe('slot types over the 18 example games', () => {
+describe('slot types over the 19 example games', () => {
   const tally: Tally = { slots: 0, byType: new Map(), unknown: 0, menus: 0, widest: 0, checked: new Set() }
-  it('has the rules of all 18 games', () => {
+  it('has the rules of all 19 games', () => {
     expect(new Set(items.map(i => i.game)).size).toBe(18)
     expect(items.length).toBeGreaterThan(400)
   })

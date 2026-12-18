@@ -42,6 +42,18 @@ bid2 -> play, bid2?, deal?
 play -> deal?"
 `;
 
+exports[`the flow of the 18 examples > fenlight: drawn, nothing falsely Not reached, nothing stuck 1`] = `
+"order: found > foundWalk > roll > giveBack > main > heron > steal > crew
+found -> foundWalk  [first]
+foundWalk -> roll?, found?
+roll -> giveBack?, heron?, main?
+giveBack -> heron?  [who:some]
+heron -> main?, steal?
+steal -> main
+main -> heron, crew, roll
+crew -> main"
+`;
+
 exports[`the flow of the 18 examples > four-in-a-row: drawn, nothing falsely Not reached, nothing stuck 1`] = `
 "order: play
 play -> (none)  [first]"

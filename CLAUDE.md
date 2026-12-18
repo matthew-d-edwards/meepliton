@@ -33,7 +33,7 @@ dotnet run --project src/Meepliton.AppHost
 src/Meepliton.Api/              API + SignalR hub + auth endpoints
 src/Meepliton.Contracts/        IGameModule, IGameHandler, GameContext, GameResult
 src/games/                      One C# project per game (Meepliton.Games.Custom hosts Workshop games)
-src/Meepliton.Engine/           Data-driven game engine and 19 example games (Examples/)
+src/Meepliton.Engine/           Data-driven game engine and 20 example games (Examples/)
 apps/frontend/src/games/custom/ Generic table for Workshop games
 apps/frontend/src/platform/designer/workshop/   The Workshop, the no-code game builder
 tools/gamecheck/                CLI that plays random games of a definition and reports dead ends

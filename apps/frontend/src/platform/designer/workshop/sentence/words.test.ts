@@ -179,7 +179,7 @@ function labelled(def: GameDefinition): { id: string; label: string }[] {
 
 describe('every rule of the 19 examples', () => {
   it('covers all 19 games and some hundreds of rules', () => {
-    expect(examples.size).toBe(19)
+    expect(examples.size).toBe(20)
     expect(pieces.length).toBeGreaterThan(400)
   })
 
