@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { GameDefinition } from './types'
-import { spacesThenLinks, valueIds, valuesAfterWhose, valuesOf, withBoardWho, withValues } from './values'
-import { addDeclaredValue, setBoardWho } from '../platform/designer/workshop/commands'
+import type { GameDefinition } from '../../../engine/types'
+import { spacesThenLinks, valueIds, valuesAfterWhose, valuesOf, withBoardWho, withValues } from '../../../engine/values'
+import { addDeclaredValue, setBoardWho } from './commands'
 
 const def = {
   schemaVersion: 4, meta: { name: 'T' },
