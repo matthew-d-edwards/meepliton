@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "meta": {
     "name": "Magpie",
     "description": "There are no turns: every card shows six trinkets, and any two cards share exactly one. Be the first to name the trinket your top card shares with the centre card to take it (it becomes your new top card); a wrong call costs a point. When the deck runs out, or the ten-minute round clock does, the most points (cards taken minus wrong calls) wins.",
@@ -512,7 +512,7 @@
   "vars": [
     {
       "id": "allCards",
-      "scope": "global",
+      "scope": "shared",
       "initial": [],
       "label": "All cards",
       "show": false

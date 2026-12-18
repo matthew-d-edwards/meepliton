@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "meta": {
     "name": "Checkers",
     "description": "English draughts on an 8x8 board. Move a piece one step diagonally forward, or jump over an enemy piece to capture it; captures are mandatory and a jump must be continued if the same piece can jump again. A piece that reaches the far row is crowned a king and may move both ways. You win when your opponent has no pieces or no legal move left.",
@@ -24,7 +24,7 @@
     {
       "id": "men",
       "zone": "reserve",
-      "perPlayer": true,
+      "scope": "player",
       "count": 12,
       "props": {
         "kind": "man"
@@ -83,7 +83,7 @@
   "vars": [
     {
       "id": "chain",
-      "scope": "global",
+      "scope": "shared",
       "initial": null,
       "type": "piece",
       "kind": "men",
@@ -92,7 +92,7 @@
     },
     {
       "id": "quiet",
-      "scope": "global",
+      "scope": "shared",
       "initial": 0,
       "type": "number",
       "min": 0,

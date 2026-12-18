@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "meta": {
     "name": "Dominoes",
     "description": "The classic draw game with a double-six set. Play a tile that matches a number at either end of the line; if you cannot, draw from the boneyard until you can, and pass when it is empty. The round ends when someone plays their last tile (they score the pips left in the others' hands) or when nobody can play, when the lowest pip total wins.",
@@ -355,21 +355,21 @@
   "vars": [
     {
       "id": "leftEnd",
-      "scope": "global",
+      "scope": "shared",
       "initial": null,
       "label": "Left end",
       "show": false
     },
     {
       "id": "rightEnd",
-      "scope": "global",
+      "scope": "shared",
       "initial": null,
       "label": "Right end",
       "show": false
     },
     {
       "id": "passes",
-      "scope": "global",
+      "scope": "shared",
       "initial": 0,
       "label": "Passes in a row",
       "show": false

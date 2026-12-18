@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "meta": {
     "name": "Honeycomb Hollow",
     "description": "Run a bee-keeping homestead in a shared valley. Each round every player in turn picks one of five jobs (Scout, Smoker, Hawker, Carter, Joiner): the picker gets a perk and any coins waiting on the job, then everyone does that job in order — take a hive, harvest jars into a small pantry, sell jars for coins, deliver jars to the fair crates for ribbons, or buy a building whose power bends one rule in your favour. The last round starts when the ribbons run out, the workshop is empty, someone owns four buildings, or round 12 begins; most points (ribbons plus buildings and their bonuses) wins.",
@@ -486,7 +486,7 @@
   "vars": [
     {
       "id": "round",
-      "scope": "global",
+      "scope": "shared",
       "initial": 1,
       "label": "Round",
       "show": true,
@@ -494,7 +494,7 @@
     },
     {
       "id": "ribbonsLeft",
-      "scope": "global",
+      "scope": "shared",
       "initial": 0,
       "label": "Ribbons left",
       "show": true,
@@ -503,7 +503,7 @@
     },
     {
       "id": "jobNow",
-      "scope": "global",
+      "scope": "shared",
       "initial": "",
       "label": "Job being done",
       "show": true,
@@ -511,28 +511,28 @@
     },
     {
       "id": "chooser",
-      "scope": "global",
+      "scope": "shared",
       "initial": null,
       "label": "Picked by",
       "show": false
     },
     {
       "id": "queue",
-      "scope": "global",
+      "scope": "shared",
       "initial": [],
       "label": "Still to do the job",
       "show": false
     },
     {
       "id": "pickers",
-      "scope": "global",
+      "scope": "shared",
       "initial": [],
       "label": "Still to pick a job",
       "show": false
     },
     {
       "id": "lastRound",
-      "scope": "global",
+      "scope": "shared",
       "initial": false,
       "label": "Last round",
       "show": true,
@@ -540,7 +540,7 @@
     },
     {
       "id": "scoring",
-      "scope": "global",
+      "scope": "shared",
       "initial": false,
       "label": "Scoring",
       "show": false

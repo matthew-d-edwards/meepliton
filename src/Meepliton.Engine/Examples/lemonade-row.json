@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "meta": {
     "name": "Lemonade Row",
     "description": "Run a lemonade stall on a busy street. Each round everyone privately stacks their staff under their boss (managers hold two workers each) and picks a price, then all plans are revealed: each working member of staff gives one action (brew, advertise, hire or train), customers buy from the cheapest stall that can reach them, and wages are paid. The game ends when the bank runs dry (or after round 12, the safety limit); the richest stall wins, and a tie goes to the bigger staff.",
@@ -171,13 +171,13 @@
       "state": {
         "used": false
       },
-      "perPlayer": true
+      "scope": "player"
     },
     {
       "id": "cart",
       "zone": "garage",
       "count": 1,
-      "perPlayer": true,
+      "scope": "player",
       "props": {
         "kind": "cart"
       }
@@ -250,42 +250,42 @@
   "vars": [
     {
       "id": "round",
-      "scope": "global",
+      "scope": "shared",
       "initial": 0,
       "label": "Round",
       "show": true
     },
     {
       "id": "bank",
-      "scope": "global",
+      "scope": "shared",
       "initial": 0,
       "label": "Bank",
       "show": true
     },
     {
       "id": "summerOver",
-      "scope": "global",
+      "scope": "shared",
       "initial": false,
       "label": "The game is being scored",
       "show": false
     },
     {
       "id": "queueAward",
-      "scope": "global",
+      "scope": "shared",
       "initial": "unclaimed",
       "label": "Queue round the block (first to sell 3 jugs in a round: +1 reach)",
       "show": true
     },
     {
       "id": "businessAward",
-      "scope": "global",
+      "scope": "shared",
       "initial": "unclaimed",
       "label": "A proper business (first to train a manager: first wage each round is free)",
       "show": true
     },
     {
       "id": "crewAward",
-      "scope": "global",
+      "scope": "shared",
       "initial": "unclaimed",
       "label": "Big crew (first to employ 5 staff: boss holds 1 more)",
       "show": true

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "meta": {
     "name": "Brownout",
     "description": "Bid for generators, stock up on fuel while it is cheap, and wire up the towns of the valley. Every round runs auction, fuel market, building, then everyone secretly chooses which generators to run and is paid for the towns they light. When someone has connected the target number of towns (or after round 14, the safety limit), whoever powers the most towns that round wins; money breaks ties.",
@@ -217,7 +217,7 @@
     {
       "id": "substation",
       "zone": "yard",
-      "perPlayer": true,
+      "scope": "player",
       "count": 14,
       "props": {
         "kind": "substation"
@@ -802,7 +802,7 @@
   "vars": [
     {
       "id": "round",
-      "scope": "global",
+      "scope": "shared",
       "initial": 0,
       "label": "Round",
       "show": true,
@@ -810,14 +810,14 @@
     },
     {
       "id": "target",
-      "scope": "global",
+      "scope": "shared",
       "label": "Towns that end the game",
       "show": true,
       "compute": "count(players) == 2 ? 9 : count(players) == 3 ? 8 : 7"
     },
     {
       "id": "coalStock",
-      "scope": "global",
+      "scope": "shared",
       "label": "Coal in the market",
       "show": true,
       "compute": "sum(spaces(coalMarket), s => count(s))",
@@ -825,14 +825,14 @@
     },
     {
       "id": "coalPrice",
-      "scope": "global",
+      "scope": "shared",
       "label": "Coal price (0 when sold out)",
       "show": true,
       "compute": "priceAt(coalMarket)"
     },
     {
       "id": "gasStock",
-      "scope": "global",
+      "scope": "shared",
       "label": "Gas in the market",
       "show": true,
       "compute": "sum(spaces(gasMarket), s => count(s))",
@@ -840,49 +840,49 @@
     },
     {
       "id": "gasPrice",
-      "scope": "global",
+      "scope": "shared",
       "label": "Gas price (0 when sold out)",
       "show": true,
       "compute": "priceAt(gasMarket)"
     },
     {
       "id": "lot",
-      "scope": "global",
+      "scope": "shared",
       "initial": null,
       "label": "Generator being auctioned",
       "show": false
     },
     {
       "id": "bid",
-      "scope": "global",
+      "scope": "shared",
       "initial": 0,
       "label": "Current bid",
       "show": false
     },
     {
       "id": "highBidder",
-      "scope": "global",
+      "scope": "shared",
       "initial": null,
       "label": "High bidder",
       "show": false
     },
     {
       "id": "bidders",
-      "scope": "global",
+      "scope": "shared",
       "initial": [],
       "label": "Still bidding",
       "show": false
     },
     {
       "id": "finalRound",
-      "scope": "global",
+      "scope": "shared",
       "initial": false,
       "label": "Final round",
       "show": false
     },
     {
       "id": "closing",
-      "scope": "global",
+      "scope": "shared",
       "initial": false,
       "label": "Game is being scored",
       "show": false

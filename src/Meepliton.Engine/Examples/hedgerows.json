@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "meta": {
     "name": "Hedgerows",
     "description": "Draw a landscape tile and lay it next to the others on a parish that grows with every tile, turned so that lanes meet lanes, hedges meet hedges and meadow meets meadow. Then you may post one of your four wardens on it to claim its lane, its hedge or its pond. A feature scores when it is finished and the warden comes home; when the stack runs out, unfinished features score a little and the most points wins.",
@@ -391,7 +391,7 @@
     {
       "id": "warden",
       "zone": "wardens",
-      "perPlayer": true,
+      "scope": "player",
       "count": 4,
       "props": {
         "kind": "warden"
@@ -457,21 +457,21 @@
   "vars": [
     {
       "id": "placed",
-      "scope": "global",
+      "scope": "shared",
       "initial": null,
       "label": "Tile just laid",
       "show": false
     },
     {
       "id": "stackDone",
-      "scope": "global",
+      "scope": "shared",
       "initial": false,
       "label": "Stack finished",
       "show": false
     },
     {
       "id": "spots",
-      "scope": "global",
+      "scope": "shared",
       "initial": [],
       "label": "Where the drawn tile fits",
       "show": false

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "meta": {
     "name": "Reversi",
     "description": "Place a disc so that it traps a straight line of your opponent's discs between the new disc and another of yours; every trapped disc flips to your colour. If you cannot trap anything you must pass. When neither player can move, whoever has more discs wins.",
@@ -204,7 +204,7 @@
   "vars": [
     {
       "id": "over",
-      "scope": "global",
+      "scope": "shared",
       "initial": false,
       "label": "Game over",
       "show": false
