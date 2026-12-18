@@ -6,7 +6,7 @@ namespace Meepliton.Engine;
 /// rule becomes, for a definition written in a version that still had it. Nothing else in the engine knows an old name: a
 /// current definition that uses one is told the new spelling (<see cref="Hint"/>).
 /// </summary>
-internal sealed class RuleSpelling
+internal sealed partial class RuleSpelling
 {
     /// <summary>One old spelling: the last version that had it, the same thing written with what stays, and the built-in that now calls.</summary>
     internal sealed record Row(int Until, string Old, bool Command, string Now, string? Calls, Func<IReadOnlyList<Expr>, Node?> To);
@@ -53,12 +53,13 @@ internal sealed class RuleSpelling
     public static RuleSpelling? For(int written, IEnumerable<string> own) =>
         written >= SchemaUpgrade.Current ? null : new RuleSpelling(written, [.. own]);
 
-    private Node? Respelled(string fn, bool command, IReadOnlyList<Expr> args, Action<string> error)
+    private Node? Respelled(Node was, string fn, bool command, IReadOnlyList<Expr> args, Action<string> error)
     {
         if (_own.Contains(fn) || ByOld[fn].FirstOrDefault(r => r.Command == command && r.Until >= _written) is not { } row) return null;
         if (row.To(args) is not { } now) return null; // the wrong number of arguments: left as written, and reported as such
         if (row.Calls is { } target && _own.Contains(target))
             error($"{fn}() is now written {row.Now}, but this game has its own '{target}'. Give that another name.");
+        _log?.Add((was, now));
         return now;
     }
 
@@ -74,14 +75,14 @@ internal sealed class RuleSpelling
             AssignStmt a => new AssignStmt(E(a.Target), E(a.Value)),
             IfStmt i => new IfStmt(E(i.Cond), Script(i.Then, error), i.Else is null ? null : Script(i.Else, error)),
             ForeachStmt f => new ForeachStmt(f.Var, E(f.In), Script(f.Do, error)),
-            DoStmt d when d.Args.Select(E).ToList() is var args => Respelled(d.Fn, true, args, error) ?? new DoStmt(d.Fn, args),
+            DoStmt d when d.Args.Select(E).ToList() is var args => Respelled(rule, d.Fn, true, args, error) ?? new DoStmt(d.Fn, args),
             GetExpr g => new GetExpr(E(g.Target), g.Prop),
             BinaryExpr b => new BinaryExpr(b.Operator, E(b.Left), E(b.Right)),
             UnaryExpr u => new UnaryExpr(u.Operator, E(u.Operand)),
             CondExpr c => new CondExpr(E(c.If), E(c.Then), E(c.Else)),
             ListExpr l => new ListExpr([.. l.Items.Select(E)]),
             LambdaExpr l => new LambdaExpr(l.Param, E(l.Body)),
-            CallExpr c when c.Args.Select(E).ToList() is var args => Respelled(c.Fn, false, args, error) ?? new CallExpr(c.Fn, args),
+            CallExpr c when c.Args.Select(E).ToList() is var args => Respelled(rule, c.Fn, false, args, error) ?? new CallExpr(c.Fn, args),
             _ => rule,
         };
         (now.Id, now.Note, now.Offset) = (rule.Id, rule.Note, rule.Offset);

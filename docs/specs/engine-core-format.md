@@ -51,7 +51,7 @@ later section wins, and the code and its tests win over both.
 31. Decisions open out of turn: a phase's `also` list
 32. Schema versions and the upgrade pass; the one place container (whose a place is, who sees into it)
 33. One value declaration (`vars` on every thing) and one visibility rule (pieces, counts and values)
-34. Rule text is upgraded too; one search; one name for each question
+34. Rule text is upgraded too; one search; one name for each question; a definition rewritten for today (`POST /api/designer/upgrade`)
 
 ---
 
@@ -1621,7 +1621,7 @@ engine features so every game gets them the same way; a designer only switches t
   timers and the random stream — and removes that action's log lines. *Superseded in part: see 20.6. The clock is kept, not restored, and the log gains the line "X took back: …".*
 - A checkpoint is dropped, and with it every earlier one, as soon as the action could not
   honestly be taken back, which the engine detects by itself:
-  - the action (or a rule it set off) used randomness: `shuffle`, `roll`, `random`, or
+  - the action (or a rule it set off) used randomness: `shuffle`, `random`, or
     drawing from a place whose order the player cannot see;
   - it showed the player something they could not see before (a piece or value newly
     visible to them);
@@ -2748,9 +2748,9 @@ not public a viewer is told *where* pieces are, not *which*.
 - **Rules.** A per-player container is named through its player, exactly as a player zone is: `me.mat`, `p.mat`,
   `spaces(me.mat)`, `space(p.mat, 0, 0)`. A bare `mat` is an error that says to say whose. `owner(place)` is the player (34.3).
   A board that grows (15.4) grows one player's copy.
-- **View.** One `BoardView` for each copy, in declared order then seat order, with `key` and `owner`; `visibility` is sent
-  when it is not public, and then a space's or link's `cards` is `null` for a viewer who may not look (`count` is still
-  sent). Shared public boards are sent exactly as before. On the free table (23) a per-player board takes `seat` as a
+- **View.** One `BoardView` for each copy, in declared order then seat order. A player's copy carries `key` and `owner`; a
+  shared board carries neither. `visibility` is sent when it is not public, and then a space's or link's `cards` is `null`
+  for a viewer who may not look (`count` is still sent). On the free table (23) a per-player board takes `seat` as a
   per-player zone does.
 - **Not added.** Team-owned containers, and boards declared on a piece type, are not part of this.
 
@@ -2864,3 +2864,24 @@ Every path and group question is one of two searches (`Runtime/Search.cs`); the 
 - **Changed in version 4, with no row:** `owner(piece)` for a piece on another piece gave `null`; it now gives the player of
   the place the outermost piece is in, as `holderPlayer` did.
 - `var:` stays the short form of `of:` (33.1): it does not bind `thing`, so rewriting it would hide a game's own `thing`.
+
+### 34.4 A definition rewritten for today: `GameEngine.UpgradeDefinition`, `POST /api/designer/upgrade`
+
+Gives a definition of any version back **as its author would write it now**: `schemaVersion` current, keys through the steps
+of 32.1, every rule through the rows of 34.1. It is not the normalized form: nothing is filled in and nothing is reordered.
+
+- **Text stays text.** A call that only changed its name has the name replaced where it stands, so comments and layout stay.
+  A call that changed shape (`row(s)`, `col(s)`, `spread`, `moveToBottom`) is printed afresh from its name to its closing
+  bracket: comments and layout inside those brackets are lost. **Trees stay trees**, with ids and notes; a tree in which a
+  call changed is written in the canonical key order, and text inside it becomes tree.
+- **Finding rules.** A part under a `when` or an expansion cannot be loaded alone, so a rule is found by what it is: a JSON
+  string that parses as a rule and calls an old built-in, or an object that reads as a rule tree. A label that is exactly
+  such a call (`"label": "top(deck)"`) would be respelled too. An expansion is upgraded without its base, so a base
+  function with an old built-in's name is not known to it.
+- **Unchanged.** A current definition comes back byte for byte from the engine. An older one is written compactly (white
+  space between tokens is not kept); `builder` is carried byte for byte. Upgrading twice is upgrading once.
+- **Errors** are those of validation, at the same paths: an old key in a definition claiming a newer version, the name clash
+  of 34.1, a `schemaVersion` that is not 1 to the current one, a definition over 256 KB.
+- **API.** `POST /api/designer/upgrade` with `{ "definition": {…} }` (signed in; the body limit of `validate`; no database)
+  answers `200 { "definition": {…}, "from": 3, "to": 4 }`, or `400 { "message": "…", "diagnostics": [ … ] }` in the shape
+  `validate` gives diagnostics. The response is ordinary JSON, so byte equality holds for the value, not the white space.

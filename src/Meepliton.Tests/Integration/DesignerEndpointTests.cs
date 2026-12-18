@@ -1066,6 +1066,41 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
     }
 
     [Fact]
+    public async Task Upgrade_ReturnsTheDefinitionInTodaysSpelling_AndProblemsWith400()
+    {
+        var u = await UserAsync("upgrader");
+        var old = JsonNode.Parse(ExampleDefinitions.All.Single(e => e.Id == "pig").Json)!.AsObject();
+        old["schemaVersion"] = 3;
+        old["setup"] = "// first\nlog(str(countWhere(players, p => true)));";
+
+        var res = await u.Client.PostAsJsonAsync("/api/designer/upgrade", new { definition = old });
+        res.StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = await Json(res);
+        body.GetProperty("from").GetInt32().Should().Be(3);
+        body.GetProperty("to").GetInt32().Should().Be(GameEngine.SchemaVersion);
+        var now = body.GetProperty("definition");
+        now.GetProperty("schemaVersion").GetInt32().Should().Be(GameEngine.SchemaVersion);
+        now.GetProperty("setup").GetString().Should().Be("// first\nlog(str(count(players, p => true)));");
+        var check = await Json(await u.Client.PostAsJsonAsync("/api/designer/validate", new { content = now }));
+        check.GetProperty("diagnostics").EnumerateArray().Should().NotContain(d => d.GetProperty("severity").GetString() == "error");
+
+        // already current: the same definition, from == to
+        var again = await Json(await u.Client.PostAsJsonAsync("/api/designer/upgrade", new { definition = now }));
+        again.GetProperty("from").GetInt32().Should().Be(GameEngine.SchemaVersion);
+        JsonNode.DeepEquals(JsonNode.Parse(again.GetProperty("definition").GetRawText()), JsonNode.Parse(now.GetRawText())).Should().BeTrue();
+
+        var bad = await u.Client.PostAsJsonAsync("/api/designer/upgrade", new { definition = new { schemaVersion = 99 } });
+        bad.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var problems = await Json(bad);
+        problems.GetProperty("message").GetString().Should().NotBeNullOrEmpty();
+        problems.GetProperty("diagnostics")[0].GetProperty("path").GetString().Should().Be("schemaVersion");
+        (await u.Client.PostAsJsonAsync("/api/designer/upgrade", new { })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        using var anonymous = factory.CreateClient();
+        (await anonymous.PostAsJsonAsync("/api/designer/upgrade", new { definition = old })).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task Profile_Designed_ListsOnlyPublicValidNonExampleGames()
     {
         var owner = await UserAsync("designer");

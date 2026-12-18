@@ -495,7 +495,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
                 for (var i = 0; i < fn.Params.Count; i++) inner.Declare(fn.Params[i], Evaluate(call.Args[i], scope));
                 return EvaluateIsolated(fn.Body.Node, inner);
             default:
-                throw new RuleException($"Unknown function '{call.Fn}'.");
+                throw new RuleException(RuleSpelling.Hint(call.Fn, command: false) ?? $"Unknown function '{call.Fn}'.");
         }
     }
 
