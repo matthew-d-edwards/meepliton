@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { loadExampleFiles } from '../../../../../../scripts/exampleGames'
 import type { GameDefinition } from '../../../../../engine/types'
-import { addBlock, blocksOf, changeSettings, removeBlock, resetBlock, statusOf } from '../blockModel'
+import { addBlock, blocksOf, changeSettings, ownerOf, removeBlock, resetBlock, statusOf } from '../blockModel'
 import { kindOf } from '../registry'
 import type { Settings } from '../types'
 
@@ -75,6 +75,9 @@ describe('every mechanic: add, change a setting, remove', () => {
     expect(a.def.vars.map(v => v.id)).toEqual(['led', 'trickCard', 'tricks'])
     expect(a.def.functions!.map(f => f.id)).toEqual(['trickPower'])
     expect(actionIds(a.def)).toEqual(['playTrick'])
+    expect(ownerOf(a.def, 'actions', 'playTrick')?.id).toBe(a.id)
+    expect(ownerOf(a.def, 'vars', 'tricks')?.id).toBe(a.id)
+    expect(ownerOf(before, 'actions', 'playTrick')).toBeUndefined()
     expect(a.def.functions![0].body).toContain('indexOf(["2"')
     expect(a.def.actions[0].effect).toContain('destroy(c)')
     const c = change(a.def, a.id, { ...blocksOf(a.def)[0].set, trump: 'spades', taken: 'discard' })
@@ -112,6 +115,8 @@ describe('every mechanic: add, change a setting, remove', () => {
     const t = add(add(table(), 'mech.tricks').def, 'mech.turns')
     expect(blocksOf(t.def)[1].set.actions).toEqual([])
     expect(blocksOf(t.def)[1].set.pass).toBe(true)
+    // Its own Pass button is not offered as an action to pass after.
+    expect(kindOf('mech.turns')?.controls(t.def, blocksOf(t.def)[1].set).some(q => q.id === 'actions')).toBe(false)
   })
   it('Points per piece', () => {
     const before = table()

@@ -7,7 +7,9 @@ import { bool, choice, mine, opts, str, strs, text, yesno } from './kit'
 
 /** An action that already moves the turn on (its own `current = ...`, a `next(...)`, or a goto) is left alone, so nobody goes twice. */
 const movesTurn = (a: ActionDef): boolean => /current\s*=|next\(|prev\(|"fn":"(next|prev)"|"name":"current"/.test(typeof a.effect === 'string' ? a.effect : JSON.stringify(a.effect))
-const eligible = (d: GameDefinition): ActionDef[] => (d.actions ?? []).filter(a => !movesTurn(a))
+/** What the Pass button this block makes does; an action that does only this is that button, and is not offered as something to pass after. */
+const PASS_EFFECT = 'log(me.name + " passes.");'
+const eligible = (d: GameDefinition): ActionDef[] => (d.actions ?? []).filter(a => !movesTurn(a) && a.effect !== PASS_EFFECT)
 
 export const turns: BlockKind = {
   kind: 'mech.turns', group: 'mech', lib: 'turns', title: 'Take turns', icon: '\u21BB', tip: 'After an action the next player goes',
@@ -27,7 +29,7 @@ export const turns: BlockKind = {
     const out: Output = {}
     if (bool(s, 'pass', false)) {
       const id = ctx.id('actions', 'pass')
-      out.actions = [{ id, label: 'Pass', params: [], require: [], effect: 'log(me.name + " passes.");' }]
+      out.actions = [{ id, label: 'Pass', params: [], require: [], effect: PASS_EFFECT }]
       chosen.push(id)
     }
     if (chosen.length === 0) return { error: 'Pick an action that ends a turn, or add a Pass button.' }

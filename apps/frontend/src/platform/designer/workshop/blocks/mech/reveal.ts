@@ -19,8 +19,8 @@ export const reveal: BlockKind = {
     const picked = ctx.id('vars', 'picked')
     const shown = ctx.id('vars', 'revealed')
     const vars: VarDef[] = [
-      { id: picked, label: 'Picked', scope: 'player', initial: null, visibility: 'owner', show: false },
-      { id: shown, label: 'Revealed', scope: 'player', initial: null, show: false },
+      { id: picked, label: 'Picked', scope: 'player', type: 'piece', initial: null, visibility: 'owner', show: false },
+      { id: shown, label: 'Revealed', scope: 'player', type: 'piece', initial: null, show: false },
     ]
     const action: ActionDef = {
       id: ctx.id('actions', 'pick'), label: 'Pick', params: [{ name: 'card', label: 'Piece', from: `me.${from}` }], require: [],

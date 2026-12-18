@@ -52,9 +52,9 @@ export const tricks: BlockKind = {
 
     const led = ctx.id('vars', 'led'); const played = ctx.id('vars', 'trickCard'); const won = ctx.id('vars', 'tricks')
     const vars: VarDef[] = [
-      { id: led, label: 'Led suit', scope: 'global', initial: '', show: false },
-      { id: played, label: 'Played', scope: 'player', initial: null, show: false },
-      { id: won, label: 'Tricks', scope: 'player', initial: 0, show: true },
+      { id: led, label: 'Led suit', scope: 'global', type: 'text', initial: '', show: false },
+      { id: played, label: 'Played', scope: 'player', type: 'piece', initial: null, show: false },
+      { id: won, label: 'Tricks', scope: 'player', type: 'number', initial: 0, show: true },
     ]
     const power = ctx.id('functions', 'trickPower')
     const base = `indexOf([${steps.map(lit).join(', ')}], c.${rank})`
