@@ -12,7 +12,7 @@ namespace Meepliton.Engine;
 internal static class SchemaUpgrade
 {
     /// <summary>The version the loader reads and the normalized form is written in.</summary>
-    public const int Current = 2;
+    public const int Current = 3;
 
     /// <summary>One old spelling a step met: where it is, how it was written and how it is written now.</summary>
     internal sealed record Respelled(string Path, string Was, string Now);
@@ -21,7 +21,14 @@ internal static class SchemaUpgrade
     private static readonly (int From, Action<JsonObject, List<Respelled>> Apply)[] Steps =
     [
         (1, PlaceSettings),
+        (2, ValueDeclarations),
     ];
+
+    /// <summary>
+    /// Built-in functions that were a second name for one that stays. A rule is text the steps cannot read, so the binder respells
+    /// such a call where it meets one (never a function of that name the game wrote itself); the normalized form has the new name.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> OldFunctions = new Dictionary<string, string> { ["neighbors"] = "linked" };
 
     /// <summary>Rule trees nest deeply (the AST limit is 120 levels, each a few levels of JSON), so the default depth of 64 is not enough.</summary>
     private static readonly JsonDocumentOptions Deep = new() { MaxDepth = 1024 };
@@ -113,6 +120,63 @@ internal static class SchemaUpgrade
             }
             else if (written is not null) entry["scope"] = written.DeepClone(); // not true or false: the loader says so, about 'scope'
             changes.Add(new(path + ".perPlayer", "\"perPlayer\": true", "\"scope\": \"player\""));
+        });
+    }
+
+    // ---- version 2 to 3: one value declaration (format reference, 33.1) ----
+
+    /// <summary>
+    /// Every thing declares its values in a <c>vars</c> list. Version 2 wrote those of a piece type, a zone and a board's spaces
+    /// as a <c>state</c> object, those of a board's links as <c>linkState</c>, and a space's or link's own starting values as
+    /// <c>state</c> too.
+    /// </summary>
+    private static void ValueDeclarations(JsonObject root, List<Respelled> changes)
+    {
+        void Declare(JsonObject entry, string path, string key, string? on)
+        {
+            if (!entry.ContainsKey(key)) return;
+            var written = entry[key];
+            entry.Remove(key);
+            changes.Add(new(path + "." + key, $"\"{key}\"", on is null ? "a \"vars\" list of { \"id\", \"initial\" }" : "a \"vars\" entry with \"on\": \"link\""));
+            if (written is null) return;
+            if (written is not JsonObject values)
+            {
+                entry["vars"] ??= written.DeepClone(); // not an object: the loader says so, about 'vars'
+                return;
+            }
+            if (entry["vars"] is not JsonArray list) entry["vars"] = list = new JsonArray();
+            foreach (var (name, value) in values)
+            {
+                var declared = new JsonObject { ["id"] = name };
+                if (on is not null) declared["on"] = on;
+                if (value is JsonObject decl && decl.ContainsKey("type"))
+                    foreach (var (k, v) in decl) { if (k is not ("id" or "on")) declared[k] = v?.DeepClone(); }
+                else declared["initial"] = value?.DeepClone();
+                list.Add(declared);
+            }
+        }
+
+        void Starts(JsonObject board, string path, string section)
+        {
+            if (board[section] is not JsonArray places) return;
+            for (var i = 0; i < places.Count; i++)
+            {
+                if (places[i] is not JsonObject place || !place.ContainsKey("state")) continue;
+                var written = place["state"];
+                place.Remove("state");
+                place["initial"] = written;
+                changes.Add(new($"{path}.{section}[{i}].state", "\"state\"", "\"initial\""));
+            }
+        }
+
+        Each(root, "components", (entry, path) => Declare(entry, path, "state", null));
+        Each(root, "zones", (entry, path) => Declare(entry, path, "state", null));
+        Each(root, "boards", (entry, path) =>
+        {
+            Declare(entry, path, "state", null);
+            Declare(entry, path, "linkState", "link");
+            Starts(entry, path, "spaces");
+            Starts(entry, path, "links");
         });
     }
 }

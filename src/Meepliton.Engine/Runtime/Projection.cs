@@ -50,7 +50,7 @@ internal static class Projection
             w.WriteNumber("seat", p.Seat);
             if (state.Teams[p.Id] is { } team) w.WriteNumber("team", team); else w.WriteNull("team");
             w.WriteStartArray("vars");
-            foreach (var v in model.Vars.Where(v => v.PerPlayer && v.Show && Sight.Shows(v.Visibility, p.Id, viewer)))
+            foreach (var v in model.Vars.Where(v => v.PerPlayer && v.Show && hiddenIds.SeesValue(new Owner(Owner.Player, p.Id), v)))
                 WriteVar(w, appearance, hiddenIds, v, v.Compute is null ? state.PlayerVars[p.Id][v.Id] : Derived(v, p.Id));
             w.WriteEndArray();
             w.WriteEndObject();
@@ -58,7 +58,7 @@ internal static class Projection
         w.WriteEndArray();
 
         w.WriteStartArray("globals");
-        foreach (var v in model.Vars.Where(v => !v.PerPlayer && v.Show && Sight.Shows(v.Visibility, null, viewer)))
+        foreach (var v in model.Vars.Where(v => !v.PerPlayer && v.Show && hiddenIds.SeesValue(Owner.TheGame, v)))
             WriteVar(w, appearance, hiddenIds, v, v.Compute is null ? state.Globals[v.Id] : Derived(v, null));
         w.WriteEndArray();
 
@@ -252,7 +252,7 @@ internal static class Projection
             writer.WriteString("layout", z.Layout);
             writer.WriteString("visibility", z.Visibility);
             if (z.Display != "pieces") writer.WriteString("display", z.Display);
-            writer.WriteNumber("count", cards.Count);
+            WriteCount(writer, z, owner, cards);
             WritePlaceValues(writer, key);
             // What the place's pieces look like face down (format reference, 19.2): their common back, when they all agree.
             if (model.View.CardBack is not null && cards.Count > 0 && appearance.Of(cards[0]).Back is { } back
@@ -299,12 +299,7 @@ internal static class Projection
                 writer.WritePropertyName(k);
                 Normalizer.WriteValue(writer, v);
             }
-            foreach (var k in piece.StateDefaults.Keys)
-            {
-                writer.WritePropertyName(k);
-                var held = state.PieceValue(id, k);
-                Normalizer.WriteValue(writer, hiddenIds.Mask(held)); // declared to hold pieces or not (20.6)
-            }
+            WriteValues(writer, new Owner(Owner.Piece, id), model.SetById[piece.Set].Vars);
             writer.WriteEndObject();
             if (look.Parts is not null)
             {
@@ -330,19 +325,33 @@ internal static class Projection
             writer.WriteEndObject();
         }
 
-        // The changeable values of a place (public to every viewer: keep secrets in hidden variables), written only when it declares some.
+        // The values of a place, written only when it declares some.
         void WritePlaceValues(Utf8JsonWriter writer, string key)
         {
-            var decls = model.PlaceDecls(key);
-            if (decls.Count == 0) return;
+            var vars = model.PlaceVars(key);
+            if (vars.Count == 0) return;
             writer.WriteStartObject("state");
-            foreach (var d in decls)
-            {
-                var value = state.PlaceValue(model, key, d.Name);
-                writer.WritePropertyName(d.Name);
-                Normalizer.WriteValue(writer, hiddenIds.Mask(value));
-            }
+            WriteValues(writer, new Owner(Owner.Place, key), vars);
             writer.WriteEndObject();
+        }
+
+        // The one writer of a thing's values: each by name, left out when this viewer is not shown it (33.2). The id of a piece
+        // the viewer cannot see is masked whether or not the value was declared to hold pieces (20.6).
+        void WriteValues(Utf8JsonWriter writer, Owner owner, IReadOnlyList<VarDef> vars)
+        {
+            foreach (var v in vars)
+            {
+                if (!hiddenIds.SeesValue(owner, v)) continue;
+                writer.WritePropertyName(v.Id);
+                Normalizer.WriteValue(writer, hiddenIds.Mask(state.Value(model, owner, v.Id)));
+            }
+        }
+
+        // How many pieces a place holds: the built-in value "count", null for a viewer who is not shown it.
+        void WriteCount(Utf8JsonWriter writer, PlaceContainer container, string? owner, List<string> cards)
+        {
+            if (hiddenIds.SeesCount(container, owner)) writer.WriteNumber("count", cards.Count);
+            else writer.WriteNull("count");
         }
 
         void WriteBoard(Utf8JsonWriter writer, BoardDef b)
@@ -371,7 +380,7 @@ internal static class Projection
                 writer.WriteString("outline", sp.Outline);
                 if (spaceColor is null) writer.WriteNull("color"); else writer.WriteString("color", spaceColor);
                 ImageRef.Write(writer, "image", spaceImage);
-                writer.WriteNumber("count", state.Zones[key].Count);
+                WriteCount(writer, b, b.Owner, state.Zones[key]);
                 WritePlaceValues(writer, key);
                 WriteCards(writer, b, b.Owner, state.Zones[key]);
                 writer.WriteEndObject();
@@ -396,7 +405,7 @@ internal static class Projection
                 WritePlaceValues(writer, b.KeyOf(l)); // a link's changeable values (25), only on a board that declares some
                 if (isPlace)
                 {
-                    writer.WriteNumber("count", state.Zones[b.KeyOf(l)].Count);
+                    WriteCount(writer, b, b.Owner, state.Zones[b.KeyOf(l)]);
                     WriteCards(writer, b, b.Owner, state.Zones[b.KeyOf(l)]);
                 }
                 else

@@ -59,7 +59,7 @@ internal sealed partial class DefinitionLoader
 
         // An older version has been brought up to date before it gets here (SchemaUpgrade); only the current spelling is read below.
         if (!root.TryGetProperty("schemaVersion", out var sv) || sv.ValueKind != JsonValueKind.Number || !sv.TryGetInt32(out var version) || version != SchemaUpgrade.Current)
-            _bag.Error("schemaVersion", $"schemaVersion must be {SchemaUpgrade.Current} (1 is still read, and brought up to date in memory).");
+            _bag.Error("schemaVersion", $"schemaVersion must be {SchemaUpgrade.Current} (older versions are still read, and brought up to date in memory).");
 
         var meta = LoadMeta(root);
         var options = OptionReader.Read(root, _bag);
@@ -70,7 +70,7 @@ internal sealed partial class DefinitionLoader
         var zones = LoadZones(root);
         var boards = LoadBoards(root);
         var style = LoadStyle(root, boards, zones);
-        var vars = LoadVars(root);
+        var vars = LoadVars(root, "", VarDef.Game);
         var functions = LoadFunctions(root);
         var procedures = LoadProcedures(root);
         var setup = root.TryGetProperty("setup", out var setupEl) && setupEl.ValueKind != JsonValueKind.Null
@@ -88,6 +88,9 @@ internal sealed partial class DefinitionLoader
         if (_bag.HasErrors || meta is null) return null;
 
         var components = ComponentLayout.Shared(sets);
+        var containers = zones.Cast<PlaceContainer>().Concat(boards).ToList();
+        var allVars = vars.Concat(sets.SelectMany(s => s.Vars)).Concat(containers.SelectMany(c => c.Vars)).ToList();
+        var stored = allVars.Where(v => v.Compute is null).ToList();
         return new GameModel
         {
             Meta = meta,
@@ -104,12 +107,11 @@ internal sealed partial class DefinitionLoader
             PlaceByKey = BuildPlaces(boards.Where(b => !b.PerPlayer)),
             AssetByName = _assetByName,
             Vars = vars,
-            DeclsByName = vars.Where(v => v.Compute is null).Select(v => v.Declaration).Concat(sets.SelectMany(x => x.StateDecls))
-                .Concat(zones.SelectMany(z => z.StateDecls)).Concat(boards.SelectMany(b => b.StateDecls.Concat(b.LinkStateDecls)))
-                .GroupBy(d => d.Name).ToDictionary(g => g.Key, g => (IReadOnlyList<PropertyDecl>)g.ToList()),
-            HasPlaceDecls = vars.Any(v => v.Declaration.HoldsPlaces) || sets.Any(x => x.StateDecls.Any(d => d.HoldsPlaces))
-                || zones.Any(z => z.StateDecls.Any(d => d.HoldsPlaces)) || boards.Any(b => b.StateDecls.Concat(b.LinkStateDecls).Any(d => d.HoldsPlaces)),
-            HasPlaceState = zones.Any(z => z.StateDecls.Count > 0) || boards.Any(b => b.StateDecls.Count > 0 || b.LinkStateDecls.Count > 0),
+            DeclsByName = stored.Select(v => v.Declaration).GroupBy(d => d.Name).ToDictionary(g => g.Key, g => (IReadOnlyList<PropertyDecl>)g.ToList()),
+            HasPlaceDecls = stored.Any(v => v.Declaration.HoldsPlaces),
+            HasPlaceState = containers.Any(c => c.Vars.Count > 0),
+            HasHidden = allVars.Any(v => v.Visibility != "public") || containers.Any(c => c.CountVisibility != "public"),
+            SetById = ToLookup(sets, s => s.Id, "components"),
             Functions = functions,
             Procedures = procedures,
             Rules = rules,
@@ -353,52 +355,81 @@ internal sealed partial class DefinitionLoader
         {
             WarnUnknown(el, path, [.. ContainerKeys, "layout"]);
             var id = Id(el, path, seen);
-            var (perPlayer, visibility, live, display, state) = LoadContainer(el, path, "zones");
+            var (perPlayer, visibility, live, display, state, count) = LoadContainer(el, path, "zones");
             var layout = Choice(el, "layout", path, Layouts, "pile");
-            if (id is not null) zones.Add(new ZoneDef(id, OptString(el, "label", path, id), perPlayer, visibility, layout, live, display, state));
+            if (id is not null) zones.Add(new ZoneDef(id, OptString(el, "label", path, id), perPlayer, visibility, layout, live, display, state, count));
         }
         return zones;
     }
 
     /// <summary>The keys every container takes, a zone and a board alike (format reference, 32.2).</summary>
-    private static readonly string[] ContainerKeys = ["id", "label", "scope", "visibility", "live", "display", "state"];
+    private static readonly string[] ContainerKeys = ["id", "label", "scope", "visibility", "counts", "live", "display", "vars"];
 
     /// <summary>
     /// What every container says about itself: whose it is (<c>scope</c>), who sees into it (<c>visibility</c>), whether pieces in
-    /// it are in play (<c>live</c>), how it is drawn (<c>display</c>) and the changeable values of its places (<c>state</c>).
+    /// who is told how many pieces its places hold (<c>counts</c>), whether pieces in it are in play (<c>live</c>), how it is
+    /// drawn (<c>display</c>) and the values of its places (<c>vars</c>).
     /// </summary>
     /// <param name="noun">"zones" or "boards", for the one message that names the kind.</param>
-    private (bool PerPlayer, string Visibility, bool Live, string Display, IReadOnlyList<PropertyDecl> State) LoadContainer(JsonElement el, string path, string noun)
+    private (bool PerPlayer, string Visibility, bool Live, string Display, List<VarDef> Vars, string Count) LoadContainer(JsonElement el, string path, string noun)
     {
         var perPlayer = Choice(el, "scope", path, Scopes, PlaceContainer.Shared) == PlaceContainer.Player;
         var visibility = Choice(el, "visibility", path, Visibilities, "public");
         if (visibility == "owner" && !perPlayer)
             _bag.Error(Join(path, "visibility"), $"Only player {noun} can have 'owner' visibility.");
-        return (perPlayer, visibility, OptBool(el, "live", path, false), Choice(el, "display", path, Displays, "pieces"), LoadPlaceState(el, path));
+        var counts = Choice(el, "counts", path, ["public", "owner", "hidden"], "public");
+        if (counts == "owner" && !perPlayer)
+            _bag.Error(Join(path, "counts"), $"Only player {noun} can show their counts to the 'owner' only.");
+        return (perPlayer, visibility, OptBool(el, "live", path, false), Choice(el, "display", path, Displays, "pieces"),
+            LoadVars(el, path, noun == "zones" ? VarDef.Zone : VarDef.Space, perPlayer), counts);
     }
 
-    private List<VarDef> LoadVars(JsonElement root)
+    /// <summary>
+    /// The one reader of value declarations (format reference, 33.1): the <c>vars</c> of the definition (the game's and each
+    /// player's), of a piece type, of a zone and of a board (its spaces' and its links'). An entry is its <c>id</c> with a bare
+    /// <c>initial</c> (any value) or a declaration holding <c>type</c>, and who sees it.
+    /// </summary>
+    /// <param name="on">Whose the values are when an entry does not say: the definition's say with <c>scope</c>, a board's with <c>on</c>.</param>
+    /// <param name="owned">True when each thing that has the value belongs to a player, so "owner" visibility means something.</param>
+    /// <param name="clash">Gives the error for a name that is taken by something else on the same thing.</param>
+    private List<VarDef> LoadVars(JsonElement owner, string ownerPath, string on, bool owned = false, Func<string, string?>? clash = null)
     {
         var vars = new List<VarDef>();
-        foreach (var (el, path) in Items(root, "vars"))
+        var top = on == VarDef.Game;
+        var onBoard = on == VarDef.Space;
+        foreach (var (el, path) in top ? Items(owner, "vars") : Items(owner, ownerPath, "vars"))
         {
-            WarnUnknown(el, path, ["id", "scope", "initial", "label", "show", "compute", "visibility", "display", "icon", .. DeclKeys]);
+            WarnUnknown(el, path, ["id", top ? "scope" : onBoard ? "on" : "id", "initial", "label", "show", "compute", "visibility", "display", "icon", .. DeclKeys]);
             var id = ReqString(el, "id", path);
             if (id is not null && !IsIdentifier(id))
             {
                 _bag.Error(Join(path, "id"), BadName(id, "name"));
                 id = null;
             }
-            var scope = Choice(el, "scope", path, Scopes, "shared");
+            var whose = top ? (Choice(el, "scope", path, Scopes, "shared") == "player" ? VarDef.Player : VarDef.Game)
+                : onBoard ? Choice(el, "on", path, [VarDef.Space, VarDef.Link], VarDef.Space) : on;
+            var visibility = Choice(el, "visibility", path, ["public", "owner", "hidden"], "public");
+            if (visibility == "owner" && !(owned || whose is VarDef.Player or VarDef.Piece))
+                _bag.Error(Join(path, "visibility"), top ? "Only player variables can have 'owner' visibility."
+                    : "Only a value of a player's zone or board can have 'owner' visibility.");
+            if (!top && id is not null)
+            {
+                if (vars.Any(v => v.Id == id)) _bag.Error(Join(path, "id"), $"Duplicate id '{id}'.");
+                var built = whose is VarDef.Zone or VarDef.Space or VarDef.Link && id is "id" or "label" or "kind" or "state"
+                    ? $"'{id}' is a built-in property of {(whose == VarDef.Link ? "links" : "places")} and cannot be a changeable value." : null;
+                if ((built ?? clash?.Invoke(id)) is { } problem) _bag.Error(Join(path, "id"), problem);
+            }
             object? initial = null;
             PropertyDecl? decl = null;
             if (IsDeclaration(el)) decl = LoadDecl(el, path, id ?? "?");
             if (decl is not null) initial = decl.Initial;
             else if (el.TryGetProperty("initial", out var iv)) initial = Initial(iv, Join(path, "initial"));
-            var visibility = Choice(el, "visibility", path, ["public", "owner", "hidden"], "public");
-            if (visibility == "owner" && scope != "player")
-                _bag.Error(Join(path, "visibility"), "Only player variables can have 'owner' visibility.");
             var compute = LoadExprProp(el, "compute", path, required: false);
+            if (compute is not null && !top)
+            {
+                _bag.Error(Join(path, "compute"), "Only a value of the game or of a player can be worked out with 'compute'.");
+                compute = null;
+            }
             if (compute is not null && el.TryGetProperty("initial", out _))
                 _bag.Warning(Join(path, "initial"), "A derived variable (with 'compute') has no starting value; 'initial' is ignored.");
             if (compute is not null && decl is not null)
@@ -407,11 +438,44 @@ internal sealed partial class DefinitionLoader
                 decl = null;
             }
             if (id is not null)
-                vars.Add(new VarDef(id, scope == "player", compute is null ? initial : null, OptString(el, "label", path, id),
+                vars.Add(new VarDef(id, whose, compute is null ? initial : null, OptString(el, "label", path, id),
                     OptBool(el, "show", path, false), compute, visibility, Choice(el, "display", path, ["value", "none"], "value"),
                     ImageLiteral(el, "icon", path), decl ?? PropertyDecl.Plain(id, compute is null ? initial : null)));
         }
         return vars;
+    }
+
+    /// <summary>
+    /// A space's or link's own <c>initial</c>: starting values for the values its board declares, where they differ from the
+    /// board's; null when it gives none.
+    /// </summary>
+    private Dictionary<string, object?>? LoadStarts(JsonElement el, string path, IReadOnlyList<VarDef> vars, string what)
+    {
+        if (!el.TryGetProperty("initial", out var st) || st.ValueKind == JsonValueKind.Null) return null;
+        if (st.ValueKind != JsonValueKind.Object)
+        {
+            _bag.Error(Join(path, "initial"), "'initial' must be an object of starting values.");
+            return null;
+        }
+        var starts = new Dictionary<string, object?>();
+        foreach (var prop in st.EnumerateObject())
+        {
+            var spath = Join(path, "initial." + prop.Name);
+            var decl = vars.FirstOrDefault(v => v.Id == prop.Name)?.Declaration;
+            if (decl is null)
+            {
+                _bag.Error(spath, $"'initial' on a {what} gives starting values for the board's values; '{prop.Name}' is not one of the board's 'vars' on a {what}.");
+                continue;
+            }
+            var value = Initial(prop.Value, spath);
+            if (InitialProblem(decl, value) is not null)
+            {
+                _bag.Error(spath, $"The starting value {PropertyDecl.Show(value)} is not allowed for '{prop.Name}': it must be {decl.Expectation()}.");
+                continue;
+            }
+            starts[prop.Name] = value;
+        }
+        return starts.Count == 0 ? null : starts;
     }
 
     private object? Initial(JsonElement v, string path)

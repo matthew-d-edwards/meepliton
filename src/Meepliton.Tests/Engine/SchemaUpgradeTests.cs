@@ -30,21 +30,21 @@ public class SchemaUpgradeTests
     }
 
     [Fact]
-    public void Version_1_and_2_are_both_read_and_normalize_to_the_same_version_2()
+    public void Version_1_and_2_are_both_read_and_normalize_to_the_same_current_version()
     {
         var one = Validate(V1());
         var two = Validate(V2());
         Assert.True(one.IsValid);
         Assert.True(two.IsValid);
         Assert.Equal(two.Normalized!.RootElement.GetRawText(), one.Normalized!.RootElement.GetRawText());
-        Assert.Equal(2, one.Normalized.RootElement.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(3, one.Normalized.RootElement.GetProperty("schemaVersion").GetInt32());
         Assert.Equal(one.Game!.ContentHash, two.Game!.ContentHash);
     }
 
     [Fact]
     public void A_version_the_engine_does_not_know_is_an_error()
     {
-        foreach (var version in new[] { 0, 3 })
+        foreach (var version in new[] { 0, 4 })
         {
             var d = V2();
             d["schemaVersion"] = version;

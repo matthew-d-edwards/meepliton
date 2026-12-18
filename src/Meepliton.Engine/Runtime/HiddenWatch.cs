@@ -35,9 +35,10 @@ internal sealed class HiddenWatch(string actor, HashSet<string> seen, IReadOnlyD
         }
     }
 
-    /// <summary>A variable was read: one the player is not shown is noted.</summary>
-    public void NoteVariable(VarDef variable, string? owner)
+    /// <summary>A value or a count was read: one the player is not shown is noted.</summary>
+    /// <param name="owner">The player the thing that has it belongs to; null for a shared thing.</param>
+    public void NoteValue(string visibility, string? owner)
     {
-        if (!Sight.Shows(variable.Visibility, owner, actor)) Read = true;
+        if (!Sight.Shows(visibility, owner, actor)) Read = true;
     }
 }

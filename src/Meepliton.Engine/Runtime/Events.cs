@@ -6,17 +6,16 @@ internal abstract record GameEvent;
 /// <summary>A piece changed place (<c>from</c> and <c>to</c> are zone keys; <c>from</c> is null for a piece that was just created).</summary>
 internal sealed record Moved(string Piece, string? From, string To) : GameEvent;
 
-/// <summary>A stored variable changed value. <c>Player</c> is set for player variables.</summary>
-internal sealed record Changed(string Var, string? Player, object? Old, object? New) : GameEvent;
+/// <summary>Whose a value is: the game, a player, a piece or a place (a zone, a space or a link, by its key).</summary>
+internal readonly record struct Owner(char Kind, string Id)
+{
+    public const char Game = 'g', Player = 'p', Piece = 'c', Place = 'z';
+    public static readonly Owner TheGame = new(Game, "");
+}
 
-/// <summary>A changeable value of a piece changed (only recorded for values some rule watches).</summary>
-/// <param name="Set">The piece's type.</param>
-internal sealed record PieceChanged(string Set, string Piece, string Prop, object? Old, object? New) : GameEvent;
-
-/// <summary>A changeable value of a zone or board space changed (only recorded for values some rule watches).</summary>
-/// <param name="Owner">The zone's or board's id.</param>
-/// <param name="Key">The place's zone key.</param>
-internal sealed record PlaceChanged(string Owner, string Key, string Prop, object? Old, object? New) : GameEvent;
+/// <summary>A value changed (format reference, 33.1). Only recorded for values some rule watches.</summary>
+/// <param name="Old">The value before and <c>New</c> the value after, as stored (a place is its key).</param>
+internal sealed record Changed(Owner Owner, string Name, object? Old, object? New) : GameEvent;
 
 /// <summary>The value of a watched expression is no longer what it was when it was last worked out (format reference, 21.2).</summary>
 /// <param name="RuleId">The rule that watches it; only that rule reacts.</param>

@@ -63,11 +63,15 @@ internal sealed partial class EvaluationCycle
         Moved m => m.From is null
             ? $"{PieceText(m.Piece)} was made on {PlaceText(m.To)}"
             : $"{PieceText(m.Piece)} moved from {PlaceText(m.From)} to {PlaceText(m.To)}",
-        Changed c => c.Player is null
-            ? $"'{c.Var}' changed from {Values.Str(c.Old)} to {Values.Str(c.New)}"
-            : $"{NameOf(c.Player)}'s '{c.Var}' changed from {Values.Str(c.Old)} to {Values.Str(c.New)}",
-        PieceChanged p => $"{p.Set} {p.Piece}'s {p.Prop} changed from {Values.Str(p.Old)} to {Values.Str(p.New)}",
-        PlaceChanged p => $"{PlaceText(p.Key)}'s {p.Prop} changed from {Values.Str(p.Old)} to {Values.Str(p.New)}",
+        Changed c => (c.Owner.Kind switch
+        {
+            Owner.Game => $"'{c.Name}'",
+            Owner.Player => $"{NameOf(c.Owner.Id)}'s '{c.Name}'",
+            Owner.Piece => $"{state.Components[c.Owner.Id].Set} {c.Owner.Id}'s {c.Name}",
+            _ => $"{PlaceText(c.Owner.Id)}'s {c.Name}",
+        }) + (model.Var(state, c.Owner, c.Name) is { Visibility: not "public" }
+            ? " changed" // a value that is not shown to everybody is not spelt out here either
+            : $" changed from {Values.Str(c.Old)} to {Values.Str(c.New)}"),
         WatchChanged w => $"the value it watches changed from {Values.Str(w.Old)} to {Values.Str(w.New)}",
         Acted a => $"{NameOf(a.Player)} did '{(model.ActionById.TryGetValue(a.Action, out var action) ? action.Label : a.Action)}'",
         TurnChanged t => t.Previous is null ? "the turn passed to someone" : $"the turn passed on from {NameOf(t.Previous)}",
@@ -77,9 +81,12 @@ internal sealed partial class EvaluationCycle
 
     private string PlaceText(string key)
     {
-        if (state.PlaceOf(model, key) is { Space: { } space }) return space.Label;
-        if (state.PlaceOf(model, key) is { Link: { } link }) return "link " + link.Id;
         var (container, owner) = model.Where(key);
+        if (container is not { CountVisibility: not "public" }) // where a piece is on a board that hides its counts is not spelt out
+        {
+            if (state.PlaceOf(model, key) is { Space: { } space }) return space.Label;
+            if (state.PlaceOf(model, key) is { Link: { } link }) return "link " + link.Id;
+        }
         var label = container?.Label ?? key;
         return owner is null ? label : $"{label} of {NameOf(owner)}";
     }

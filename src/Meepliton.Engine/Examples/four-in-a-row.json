@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "meta": {
     "name": "Four in a Row",
     "description": "Take turns dropping a disc into one of the seven columns; it falls to the lowest empty space. Be the first to line up four of your discs in a row, across, up and down, or diagonally. If the board fills up first, the game is a draw.",

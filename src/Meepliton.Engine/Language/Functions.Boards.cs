@@ -56,8 +56,6 @@ internal static partial class Functions
                 }),
             new("linked", boards, "The spaces one link away, optionally only along links of one kind.", [E("space"), O("kind")],
                 (it, a, _) => Linked(it, a[0], a.Length > 1 ? a[1] : null, "linked")),
-            new("neighbors", boards, "The spaces one link away (the same as linked).", [E("space")],
-                (it, a, _) => Linked(it, a[0], null, "neighbors")),
             new("go", boards, "The space reached along a link of the given kind, or nothing.", [E("space"), E("kind")],
                 (it, a, _) => Go(it, a[0], a[1], "go") is { } r ? Ref(r.Board, r.Space) : null),
             new("ray", boards, "The spaces reached by repeating go(kind) until it runs out or comes back to a space already passed (at most 400).",

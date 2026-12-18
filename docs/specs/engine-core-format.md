@@ -12,7 +12,7 @@ and runs definitions. The **custom module** (`GameId = "custom"`) hosts the engi
 existing `IGameModule` / `IGameHandler` contracts, which are not changed.
 
 **How to read this document.** It grows by appending. Later sections and the "Settled details"
-lists (17, 18.4, 19.6, 20.6, 21.4) and sections 24 to 32 overrule earlier text where they disagree. Earlier text is kept
+lists (17, 18.4, 19.6, 20.6, 21.4) and sections 24 to 33 overrule earlier text where they disagree. Earlier text is kept
 for history and marked "Superseded: see …" where a later part replaces it. When in doubt, the
 later section wins, and the code and its tests win over both.
 
@@ -38,11 +38,11 @@ later section wins, and the code and its tests win over both.
 18. Table layout (areas, groups, display; 18.4 settled details)
 19. Art-led games: sheets, full-art faces, icons, boards as pictures, limits (19.6 settled details)
 20. Turn comfort: confirmations, ending your turn, undo and prompts (20.6 settled details)
-21. Declared properties, change rules on anything and input mappings (21.4 settled details)
+21. Value types, change rules on anything and input mappings (21.4 settled details; declared as in 33)
 22. Editor data: the `builder` key
 23. The free table: `table.widgets`, two grids, any rectangle anywhere
 24. Lists of moves that are cut short, and limits that never depend on the machine
-25. Values on links: `linkState`, and drawing one link
+25. Values on links (declared as in 33), and drawing one link
 26. Holes: switching generated spaces and links off
 27. Corners and sides on generated grid and hex boards
 28. Trails that a space can break, and a trail search with a fixed bound
@@ -50,6 +50,7 @@ later section wins, and the code and its tests win over both.
 30. Amounts: choosing how many of each kind, and moving pieces by kind
 31. Decisions open out of turn: a phase's `also` list
 32. Schema versions and the upgrade pass; the one place container (whose a place is, who sees into it)
+33. One value declaration (`vars` on every thing) and one visibility rule (pieces, counts and values)
 
 ---
 
@@ -233,7 +234,7 @@ for the validator, the block palette and (later) the MCP server:
 
 ```jsonc
 {
-  "schemaVersion": 2,                                // 1 is still read: section 32.1
+  "schemaVersion": 3,                                // 1 and 2 are still read: section 32.1
   "builder": { "v": 1, "blocks": [] },               // optional editor data, see section 22; never played
   "meta": { "name": "Crazy Eights", "description": "…", "minPlayers": 2, "maxPlayers": 5,
             "teams": "none" },                       // "none" | "seatParity"
@@ -290,7 +291,8 @@ Rules:
   within a product, keys in declared order with the last key varying fastest; the copies of one
   combination are consecutive). They are a pure function of the definition (and, for per-player
   sets, the players) and are not stored in state.
-- `scope` and `visibility` mean the same on a zone, a board and a variable: section 32.2.
+- `scope` and `visibility` mean the same on a zone, a board and a variable (32.2); a piece type, a zone and a board declare
+  values of their own in a `vars` list like this one (33.1).
 - Each action parameter's `from` is an expression yielding a finite list of candidates
   (a zone reference counts). A later parameter's `from` may refer to earlier parameters.
 - Implicit requirements on every action: the game is not over, the current phase lists the
@@ -536,7 +538,6 @@ variables.
 | `row(s)`, `col(s)` | Coordinates of a space |
 | `step(s, dRow, dCol)` | The space that many rows/columns away, or `null` off the board |
 | `line(s, dRow, dCol)` | Spaces from the next one outward in that direction, up to the edge |
-| `neighbors(s)` | Orthogonal neighbours in the order up, right, down, left |
 | `around(s)` | All eight surrounding spaces, clockwise from up |
 | `spaceOf(component)` | The space a component is on, or `null` |
 | `seatColor(p)` | A palette colour for the player's seat: `red`, `blue`, `green`, `gold`, `dark`, `plain` (repeating) |
@@ -738,14 +739,8 @@ These calculations are charged to the step budget like everything else.
 
 ### 11.2 Component state and rotation
 
-```jsonc
-"components": [ { "id": "tiles", "zone": "bag", "count": 1,
-                  "product": { "n": ["road", "field"], "e": ["road", "field"] },
-                  "props": { "s": "field", "w": "field" },
-                  "state": { "rotation": 0, "claimedBy": null } } ]
-```
-
-`state` declares per-piece values that rules may change (`tile.rotation = 1;`). They are
+A piece type's `vars` (33.1; written as `state` until version 2) are per-piece values that rules may change
+(`tile.rotation = 1;`). They are
 read like properties. Fixed `props` and the `owner` remain read-only.
 `view.card.rotation` is an optional expression yielding quarter turns clockwise (0–3) used
 only for drawing.
@@ -920,7 +915,7 @@ them with one evaluation cycle rather than one feature per game style.
 | Standing | Whenever *this is true*, what must happen? (win, lose, clean-up) | `rules` with `on: "always"` |
 | Derived | What is this value right now? | `functions`; variables with `compute` |
 | Structure | What are the stages of play and the order of players? | `setup`, `phases`, `order`, `procedures` |
-| Visibility | Who can see what? | Zone `visibility`, variable `visibility`, `reveal` / `hide` |
+| Visibility | Who can see what? | One rule (33.2): `visibility` on containers and values, `counts`, `reveal` / `hide` |
 | Outcome | Who won, and with what score? | `endGame`, `result.score` |
 | Chance | What is random? | `shuffle`, `random` |
 
@@ -1013,10 +1008,7 @@ Extra limits: 200 triggered-rule firings and 50 standing-rule firings per action
   non-null team.
 - **Derived variables** — a variable with `"compute": "<expression>"` is recalculated when
   read and cannot be assigned (`player` is bound for player variables).
-- **Hidden variables** — `"visibility"`: `"public"` (default), `"owner"` or `"hidden"`, by the one rule in 32.2.
-- **Per-piece visibility** — `reveal(piece, players)` lets those players see a piece
-  wherever it is; `hide(piece)` hides it from everyone, even in a public place;
-  `unhide(piece)` removes both. Moving a piece to a different place clears them.
+- **Hidden values, and `reveal` / `hide` / `unhide`** — one rule, section 33.2.
 - **Scores** — optional `"result": { "score": "player.score" }` records a score per player
   when the game ends (for rankings).
 - **Clocks** — timed turns and real-time play need a server clock and are a later milestone.
@@ -1851,40 +1843,24 @@ gestures and keys. The engine already had the core of this (values, piece state,
 
 ### 21.1 Declared properties
 
-Any thing — the game (`vars` global), a player (`vars` player), a piece type
-(`components[].state`), a place (`zones[].state`), a board and its spaces
-(`boards[].state`, `spaces[].state` / `view.space` defaults) — may declare its changeable
-properties with the values they can take:
-
-```jsonc
-"vars": [ { "id": "weather", "scope": "shared", "initial": "sun",
-            "type": "choice", "values": ["sun", "rain", "storm"], "labels": { "sun": "Sunny" } },
-          { "id": "morale", "scope": "player", "initial": 5, "type": "number", "min": 0, "max": 10,
-            "clamp": true } ],
-"components": [ { "id": "units", "state": {
-    "facing":  { "type": "choice", "values": ["n","e","s","w"], "initial": "n" },
-    "wounded": { "type": "toggle", "initial": false },
-    "owner":   { "type": "player", "initial": null } } } ]
-```
+*Where a value is declared is section 33.1: one `vars` list on every thing. This section keeps what a declaration may say.*
 
 - `type` is `number` (optional `min`, `max`, `step`, `clamp`), `choice` (`values`, optional
   `labels`), `toggle`, `text` (optional `maxLength`), `player`, `piece` (optional `kind`),
-  `place`, `list` (`of` another type, optional `max`) or `any` (today's behaviour, the
-  default when a property is written the old way as a bare initial value).
+  `place`, `list` (`of` another type, optional `max`) or `any` (the default when an entry
+  gives only a bare `initial`).
 - Assigning a value outside the declaration is a rule error (`clamp: true` on a number
   pins it to the range instead). The validator checks literals and initial values.
 - The catalog and the builder use the declaration: a `choice` gets a dropdown wherever it
   is compared or set, a number gets a bounded field, and "cycle to the next value"
-  (`next(thing.prop)` / `prev`) works on choices and bounded numbers.
-- Fixed properties (`props`, `product`) are unchanged; they never change, so they need no
-  declaration, but may carry one for the builder's benefit. *Superseded: see 21.4, fixed `props` do not take declarations yet.*
+  (`next(thing.prop)` / `prev`) works on choices and bounded numbers, whatever the thing is.
 
 ### 21.2 Change rules on anything
 
 ```jsonc
 { "on": "changed", "of": "units.wounded", "if": "new == true", "do": "…" }   // piece state
 { "on": "changed", "of": "player.morale", "if": "new == 0", "do": "…" }      // same as var: "morale"
-{ "on": "changed", "of": "market.state.open" }                                 // a place's property
+{ "on": "changed", "of": "market.open" }                                       // a place's value (a zone, a space or a link)
 { "on": "changed", "of": "count(discard)", "if": "new == 0", "do": "…" }      // a watched expression
 ```
 
@@ -1932,14 +1908,9 @@ keys onto actions; the table offers them only when the action is legal.
 
 ### 21.4 Settled details
 
-- A `state` entry or a var is declared when it carries `type`. A bare value means `any`, exactly as before.
-- When `initial` is left out:
-  - number: `min`, else 0, pinned into range
-  - choice: the first value
-  - toggle: false
-  - text: ""
-  - list: []
-  - everything else: null
+- A `vars` entry is declared when it carries `type`. A bare `initial` means `any`, exactly as before.
+- When `initial` is left out: a number starts at `min`, else 0, pinned into range; a choice at its first value; a toggle false;
+  text ""; a list []; everything else null.
 - Null is allowed only when `initial` is null.
 - Numbers are whole numbers. `clamp` pins to min/max only; a wrong `step` is always an error.
 - Default `text.maxLength` is 200 (at most 1000). A `list` cannot hold lists; its `of` is a type name or a declaration, and
@@ -1947,9 +1918,10 @@ keys onto actions; the table offers them only when the action is legal.
 - A `place` value is stored as its key and read back as the place.
 - `next(x.p)` and `prev(x.p)` wrap around; on a value with no declaration they mean players, as before.
 - Fixed `props` do not take declarations yet.
-- `boards[].state` declares values of each space; `spaces[].state` gives only starting values. Boards themselves have no
-  changeable values. `zones[].state` declares values of the zone (of every player's copy of a player zone).
-- Place values are public to every viewer; keep secrets in hidden variables. `market.state.open` is the same as `market.open`.
+- A board's `vars` are values of each space, or of each link with `"on": "link"`; a space's or link's own `initial` gives only
+  starting values. Boards themselves have no values. A zone's `vars` are values of the zone (of every player's copy of a
+  player zone).
+- Who sees a place's value is its `visibility` (33.2). `market.state.open` is the same as `market.open`.
   A place's values appear in the state under `places` (only those that differ from their start) and in the view as `state` on
   the zone or space (only when it declares some).
 - `piece` values are masked like ids in legal actions. So is every other projected value, declared or not: wherever a view shows the value of a variable, of a piece's `state` or of a place's `state`, the id of a piece the viewer cannot see is replaced by its `~` token, also inside lists and maps (values and keys). A value written the old way, with no `type`, can hold a piece just the same (`hint = top(deck)`), and ids follow definition order, so an id names the card. Ids of pieces the viewer can see are sent as they are. The stored state always keeps the real ids. A text value that happens to equal the id of a hidden piece (`"c4"`) is masked too; keep such text in a form that is not a piece id.
@@ -1970,9 +1942,9 @@ keys onto actions; the table offers them only when the action is legal.
     for every kind word. When a kind word is also the name of a global variable (`leader.score`), `of` is a watched
     expression.
   - A kind word without that value is an error at `rules[i].of`: `'units' has no changeable property 'hp'; add it under
-    'state'.` (`There is no player variable 'luck'.` for `player.` and `game.`). `of` and `var` together are an error.
-  - A piece's or place's change is only recorded when some rule watches that value of that kind, so a game that watches
-    nothing does exactly the work it did before. Changes to variables are recorded as they always were.
+    its 'vars'.` (`There is no player variable 'luck'.` for `player.` and `game.`). `of` and `var` together are an error.
+  - A change is only recorded when some rule watches that value of that kind of thing (33.1), so a game that watches
+    nothing does no work for it.
   - A change is dropped, and fires nothing, when its piece is destroyed or its space is taken off the board before it is
     reacted to.
   - A rule on a piece that names one of its own values hears only about its own piece, and only while the piece is in a live
@@ -2174,49 +2146,23 @@ step budget (100,000). Before this section both limits cut the list silently.
 
 ## 25. Values on links
 
-A link can hold declared values exactly as a space can (21.1, 21.4): who owns it, how much of it is built, what it costs to
-pass. Nothing here is specific to a kind of game; a link's values are the link-side twin of a board's `state`.
-
-### 25.1 Shape
-
-```jsonc
-"boards": [ { "id": "map", "drawLinks": true,
-    "state":     { "level": { "type": "number", "min": 0, "max": 5 } },          // values of each space (21.1)
-    "linkState": { "owner": { "type": "player" },                                // values of each link
-                   "built": { "type": "number", "min": 0, "max": 3 }, "toll": 2 },
-    "spaces": [ { "id": "a" }, { "id": "b" } ],
-    "links":  [ { "id": "ab", "from": "a", "to": "b", "props": { "length": 3 },
-                  "state": { "built": 1 },                                       // this link's own starting values
-                  "draw": true } ] } ]                                           // 25.4
-```
-
-- `boards[].linkState` is declared like `state`: each entry is a bare starting value (type `any`) or a declaration with `type`
-  (every type of 21.1, the same defaults when `initial` is left out). It declares the values of **every link of that board**,
-  whether or not the link is a place, generated, hand-written or added in play.
-- `links[].state` gives only starting values for that link, as `spaces[].state` does for a space. A name not declared under
-  `linkState`, or a value that does not fit its declaration, is an error at `boards[i].links[j].state.<name>`.
-- **Errors:** a name that is `id`, `label`, `kind` or `state`; a name that is not an identifier; a name declared under both
-  `state` and `linkState` of one board ("declared under both"), so that `board.name` always means one thing; a name that is also
-  a fixed `props` key of one of the board's links ("a value is either fixed or changeable").
-- A hand-written link that merges into a generated one (17) may give `state`; its values are laid over the generated link's.
+A link holds values exactly as a space does. They are declared in the board's `vars` with `"on": "link"`, and one link's own
+starting values are its `initial` (33.1); they are the values of **every link of that board**, whether or not the link is a
+place, generated, hand-written or added in play. A hand-written link that merges into a generated one (17) may give `initial`;
+its values are laid over the generated link's.
 
 ### 25.2 In rules
 
-- **Read:** `l.owner`, `l.built`; `l.state.built` is the same as `l.built`. A link reads `id`, `label` and `kind` first, then
-  its fixed `props`, then its changeable values; a name it has none of reads as nothing (null), as on a space.
-- **Assign:** `l.owner = me;`, `l.built += 1;`. The value is checked against the declaration (`clamp` pins a number), and a
-  value outside it is a rule error. Assigning a name the board does not declare is a rule error ("declare it under the board's
-  'linkState'"), and a validator error when it can be seen in the text. Assigning to a link that has been removed is a rule
-  error.
+- **Read and assign:** `l.owner`, `l.built += 1;` (`l.state.built` is the same as `l.built`). A link reads `id`, `label` and
+  `kind` first, then its fixed `props`, then its values; a name it has none of reads as nothing (null), as on a space.
+  Assigning a name the board does not declare is a rule error ("declare it under 'vars'"), as is assigning to a link that has
+  been removed.
 - **Change rules (21.2):** `{ "on": "changed", "of": "map.owner", ... }` fires for every link of `map` whose `owner` changes,
-  with `thing` bound to the link, `old` and `new`. `map.state.owner` is accepted too. Because a name belongs to the spaces or to
-  the links of a board, never both, `board.name` needs no extra word. As for spaces, a change is only recorded when a rule
-  watches that value, changes made by `setup` fire nothing, and a change is dropped when its link is removed before it is
-  reacted to.
+  with `thing` bound to the link. A name belongs to the spaces or to the links of a board, never both (ids in one `vars` list
+  are unique), so `board.name` needs no extra word. A change is dropped when its link is removed before it is reacted to.
 - `removeLink` (and `removeSpace`, for the links it takes with it) forgets the link's values. A link added in play with
   `addLink` starts from the declared values; `addLink`'s map may not set a name that is a changeable value (rule error: set it
   after adding).
-- A `place` value may hold a link, as before (21.4).
 
 ### 25.3 State, undo, view
 
@@ -2224,16 +2170,12 @@ pass. Nothing here is specific to a kind of game; a link's values are the link-s
   (the key a link has as a place, used here for every link). Only values that differ from their start are written, so a link
   set back to its start disappears and `places` itself is absent when nothing differs. **Order of `places`:** zones (player
   zones per seat), then for each board its spaces and its links that are places, as always; then for each board that declares
-  `linkState`, its other links in board order. Inside one entry, values are in declared order.
-- **Older saved states** have no link keys and need none: a key that is absent means "all at their start". A `places` key that
-  names neither a place nor a link of the board as it now is refuses the state, as before.
-- **Undo.** A mark is a whole saved state (20.2, 20.6), so link values go back with everything else.
-- **View.** A `LinkView` gains `state: Record<string, Json>` with every declared value in declared order, **only on a board that
-  declares `linkState`**, written after `drawn`. Link values are public to every viewer, like place values (21.4); the id of a
-  piece the viewer cannot see is masked with its `~` token, as in every projected value. A link that is in no view (neither
-  drawn nor a place, 12.4) shows no values: keep it drawn, or make it a place, when players must see them.
-- **Normalized form.** `linkState` is written directly after `state` on the board, only when it declares something. A link's
-  `state` is written after its `props`, only when it has starting values. Definitions without either are byte-for-byte unchanged.
+  link values, its other links in board order. Inside one entry, values are in declared order.
+- A key that is absent means "all at their start"; one that names neither a place nor a link of the board refuses the state.
+- **View.** A `LinkView` gains `state: Record<string, Json>` with the link's values in declared order, **only on a board that
+  declares link values**, written after `drawn`; a value the viewer is not shown is left out (33.2), and the id of a piece the
+  viewer cannot see is masked with its `~` token, as in every projected value. A link that is in no view (neither drawn nor a
+  place, 12.4) shows no values: keep it drawn, or make it a place, when players must see them.
 
 ### 25.4 Drawing one link
 
@@ -2323,7 +2265,7 @@ two-way, **a place** (`place: true`, key `"<board>@~<id>"`) and **drawn** (`draw
 
 A hand-written entry with the id of a generated corner or side merges into it like into any generated space or link (17): that
 is how a corner gets a label, a colour or a property (a harbour), and a side a property (a river). Sides take the board's
-`linkState` (25) like every link.
+link values (25) like every link.
 
 ### 27.3 Asking about them
 
@@ -2375,7 +2317,7 @@ Nothing is added to the shape of the view; corners and sides arrive through what
   `"point"` means: a small round target drawn **above** the area spaces of the board. It is also accepted on hand-written
   spaces and by `addSpace`.
 - A side is a `LinkView` with `kind: "side"`, a `key` (it is a place), `drawn: true`, `from` and `to` naming its two corner
-  spaces, `count` and `cards`, and `state` when the board declares `linkState` (25.3). The renderer draws it as the segment
+  spaces, `count` and `cards`, and `state` when the board declares link values (25.3). The renderer draws it as the segment
   between its two corners' centres and makes that segment the click target for the key.
 - Cell-to-corner links are not in the view (12.4: neither drawn nor a place).
 
@@ -2812,12 +2754,12 @@ everybody else, in seat order.
 
 ### 32.1 `schemaVersion` and the upgrade pass
 
-The current `schemaVersion` is **2**. A definition of an older version is still accepted everywhere a definition is
+The current `schemaVersion` is **3**. A definition of an older version is still accepted everywhere a definition is
 (validate, save, publish, expansions, the definition a table carries): it is brought up to date **in memory** before it is
 read, by a list of small steps, one for each change of shape (`SchemaUpgrade.Steps`). Nothing that is stored is rewritten.
 
-- The normalized form, and so `ContentHash`, is always written in the current version. A version 1 definition and the same
-  game written in version 2 normalize to the same bytes. A new table stores that normalized form.
+- The normalized form, and so `ContentHash`, is always written in the current version. A definition of an older version and the same
+  game written in version 3 normalize to the same bytes. A new table stores that normalized form.
 - A table already in play keeps the definition it stores, byte for byte, whatever its version (`LoadFromState` upgrades a
   copy to run it, and `ContentHash` is the hash of what is stored). The state's own `engine` number is still 1.
 - A base game and each expansion are upgraded separately before merging, so they may be of different versions; an expansion
@@ -2825,10 +2767,15 @@ read, by a list of small steps, one for each change of shape (`SchemaUpgrade.Ste
 - An old spelling inside a current definition is an error at its path that names the new spelling. An unknown version is an
   error. `builder` is never read or changed by the pass.
 
-| Version 1 wrote | Version 2 writes |
-|---|---|
-| `vars[i].scope: "global"` | `vars[i].scope: "shared"` |
-| `components[i].perPlayer: true` | `components[i].scope: "player"` (`false` or absent: leave `scope` out, or `"shared"`) |
+| Until | Wrote | Now written |
+|---|---|---|
+| 1 | `vars[i].scope: "global"` | `vars[i].scope: "shared"` |
+| 1 | `components[i].perPlayer: true` | `components[i].scope: "player"` (`false` or absent: leave `scope` out, or `"shared"`) |
+| 2 | `components[i].state: { "king": false }`, `zones[i].state`, `boards[i].state` | `vars: [ { "id": "king", "initial": false } ]` on the same thing (33.1) |
+| 2 | a declaration in `state`: `{ "hp": { "type": "number", "max": 9 } }` | `{ "id": "hp", "type": "number", "max": 9 }` |
+| 2 | `boards[i].linkState: { "toll": 2 }` | an entry of the board's `vars` with `"on": "link"`, after the space values |
+| 2 | `spaces[j].state`, `links[j].state` (starting values of one space or link) | `spaces[j].initial`, `links[j].initial` |
+| 2 | `neighbors(s)` in a rule | `linked(s)`: respelled when the rule is checked, in any version, unless the game has a function of that name |
 
 In the prose of earlier sections a "global" is a shared variable. Rule text is unchanged: `game.x`, `player.x`, and the
 view's `globals` list keep their names.
@@ -2844,10 +2791,10 @@ takes the same two settings, read by one loader and answered by one rule:
 |---|---|---|
 | `scope` | `"shared"` (default), `"player"` | Whose it is: one copy for the table, or a copy for each player. Also on `vars` and `components`. |
 | `visibility` | `"public"` (default), `"owner"`, `"hidden"`, `"top"` | Who sees the pieces (or the value): everyone; only the owner (`scope: "player"` only); nobody; everyone, the top piece of each place only (not on variables). |
+| `counts` | `"public"` (default), `"owner"`, `"hidden"` | Who is told how many pieces each place holds (33.2). Containers only. |
 
-Containers also share `live` (15.2), `display` (18.1) and `state` (21.1). The number of pieces in a place is always public,
-as are a place's `state` values; on a board that is not public a viewer is therefore told *where* pieces are, not *which*.
-`reveal` / `hide` (13.6) work the same in every container.
+Containers also share `live` (15.2), `display` (18.1) and `vars` (33.1). Unless `counts` says otherwise, on a board that is
+not public a viewer is told *where* pieces are, not *which*.
 
 ```jsonc
 "boards": [ { "id": "mat", "label": "Mat", "scope": "player", "visibility": "owner",
@@ -2864,5 +2811,58 @@ as are a place's `state` values; on a board that is not public a viewer is there
   when it is not public, and then a space's or link's `cards` is `null` for a viewer who may not look (`count` is still
   sent). Shared public boards are sent exactly as before. On the free table (23) a per-player board takes `seat` as a
   per-player zone does.
-- **Not added.** Team-owned containers, and boards declared on a piece type, are not part of this; nor is hiding counts or
-  place values.
+- **Not added.** Team-owned containers, and boards declared on a piece type, are not part of this.
+
+---
+
+## 33. One value declaration and one visibility rule
+
+### 33.1 One value declaration
+
+A **value** is a named value on a thing. Every thing declares its values the same way, in a `vars` list read by one loader:
+the definition's `vars` are the game's (`scope: "shared"`) and each player's (`"player"`); a piece type's are each piece's; a
+zone's are the zone's; a board's are each space's, or each link's with `"on": "link"`.
+
+```jsonc
+"vars":       [ { "id": "score", "scope": "player", "initial": 0, "label": "Score", "show": true } ],
+"components": [ { "id": "units", "zone": "box", "scope": "player",
+                  "vars": [ { "id": "king", "initial": false },                                    // bare start: any value
+                            { "id": "rank", "type": "number", "min": 1, "max": 9, "visibility": "owner" } ] } ],
+"boards":     [ { "id": "sea", "scope": "player", "visibility": "owner", "counts": "owner",
+                  "vars": [ { "id": "shot", "type": "choice", "values": ["none", "miss", "hit"] },
+                            { "id": "toll", "on": "link", "initial": 2 } ],
+                  "spaces": [ { "id": "a", "initial": { "shot": "miss" } } ] } ]                    // one space's own start
+```
+
+- **An entry** is `id`, then a bare `initial` or a declaration with `type` (21.1, 21.4), then `visibility` (33.2). `label`,
+  `show`, `display`, `icon` and `compute` are read on the definition's own list; `compute` elsewhere is an error.
+- **Names.** Ids in one list are unique; a fixed property's name, or `id`, `label`, `kind`, `state` on a place, is an error.
+  An error in an older definition is reported at the path the current spelling has (`components[0].vars[1].initial`).
+- **In rules** one path reads and one writes: `x.name` and `x.name = v`, where `x` is nothing (the game), a player, a piece or
+  a place. `next(x.name)` / `prev` step a declared choice or bounded number on any of them.
+- **One change event.** `{ "on": "changed", "of": … }` hears every value alike (`weather`, `player.nerve`, `units.rank`,
+  `sea.shot`, 21.2), with `thing` (nothing for the game), `old` and `new`, and `player` for a player's value. `var` is still
+  the short form for the definition's own values.
+- **State and view keep their keys**: `vars.g`, `vars.p`, `pieces[id].state`, `places[key]`; `props` on a piece, `state` on a
+  place. The normalized form writes a nested list only when it has entries, and in an entry only what is not the default.
+
+### 33.2 One visibility rule
+
+Who is shown a thing is one question with one answer, `Sight.Shows(visibility, owner, viewer)`: `"public"` everyone,
+`"owner"` the player it belongs to, `"hidden"` nobody (`"top"`: everyone, the top piece only).
+
+| Asked of | Setting | Belongs to | A viewer who is not shown it gets |
+|---|---|---|---|
+| The pieces in a place | container `visibility` | the player whose copy the container is | `cards: null` |
+| How many pieces a place holds | container `counts` | the same | `count: null` (with a hidden `visibility`, *where* pieces are is hidden) |
+| A value | its `visibility` | the player; a piece's `owner`, else the player whose place it is in; the player whose copy a place is in | the name left out of `vars`, `globals`, `props` or `state` |
+
+- **`hide` / `reveal` / `unhide`** set one piece's own exception to that answer, forgotten when the piece moves to a different
+  place: `hide(piece)` hides it from everybody; `reveal(piece, players)` shows those players the piece *and its values*
+  whatever the settings say; each clears the other. The same function answers: the setting first, then the exception.
+- **`"owner"`** needs an owner: a player's value, a piece's value, or a value or `counts` of a per-player zone or board.
+- **Looks** (`view.card`, `view.space`, `view.link`) are worked out for their viewer: a value they are not shown reads as
+  nothing, and a place whose count they are not shown holds only the pieces they see. Other rules read everything; a move that
+  read what its player is not shown cannot be undone (20.2). `view.status`, derived values, `from` and `require` are not filtered.
+- **The trace** names a place whose counts are not public by its board only, and a non-public value without old and new.
+- **Not added.** `"everyone but the owner"`, team visibility, values on a board itself, and a private log line.

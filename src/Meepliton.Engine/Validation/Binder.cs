@@ -372,9 +372,8 @@ internal sealed partial class Binder
     /// </summary>
     private string[] ChangeNames(RuleDef rule) => _model.Changes.Of(rule) switch
     {
-        VarTarget v when rule.Of is null => EventNames("changed", v.PerPlayer),
-        VarTarget v => v.PerPlayer ? ["thing", "player", "old", "new"] : ["thing", "old", "new"],
-        PieceTarget or PlaceTarget => ["thing", "old", "new"],
+        ValueTarget v when rule.Of is null => EventNames("changed", v.PerPlayer),
+        ValueTarget v => v.PerPlayer ? ["thing", "player", "old", "new"] : ["thing", "old", "new"],
         _ => ["old", "new"],
     };
 
@@ -492,7 +491,7 @@ internal sealed partial class Binder
 
     /// <summary>True when some zone or board declares a changeable value of this name (format reference, 21.1).</summary>
     private bool PlaceHasValue(string name) =>
-        _model.HasPlaceState && _model.Containers.Any(c => c.StateDecls.Any(d => d.Name == name) || c is BoardDef b && b.LinkStateDecls.Any(d => d.Name == name));
+        _model.HasPlaceState && _model.Containers.Any(c => c.Vars.Any(v => v.Id == name));
 
     private void CheckAssignTarget(AssignStmt a, RuleContext ctx)
     {
@@ -515,10 +514,10 @@ internal sealed partial class Binder
                 if (g.Prop == "team") break;
                 if (_model.PlayerVarById.TryGetValue(g.Prop, out var playerVar) && playerVar.Compute is not null)
                     _bag.Error(ctx.Slot, g, $"'{g.Prop}' is a derived variable (it has a 'compute') and cannot be assigned.");
-                else if (!_model.PlayerVarById.ContainsKey(g.Prop) && !_model.ComponentSets.Any(set => set.State.Any(st => st.Key == g.Prop))
+                else if (!_model.PlayerVarById.ContainsKey(g.Prop) && !_model.ComponentSets.Any(set => set.Vars.Any(v => v.Id == g.Prop))
                          && !PlaceHasValue(g.Prop))
                     _bag.Error(ctx.Slot, g, _model.ComponentSets.Any(set => set.Props.Any(p => p.Key == g.Prop) || set.Product.Any(p => p.Key == g.Prop) || (set.PerPlayer && g.Prop == "owner"))
-                        ? $"'{g.Prop}' is a fixed property of a piece and cannot be assigned; declare it under the set's \"state\" to make it changeable."
+                        ? $"'{g.Prop}' is a fixed property of a piece and cannot be assigned; declare it under the set's \"vars\" to make it changeable."
                         : $"'{g.Prop}' is not a player variable or piece state, so it cannot be assigned.");
                 break;
         }
@@ -642,6 +641,7 @@ internal sealed partial class Binder
 
     private void CheckCall(CallExpr c, RuleContext ctx)
     {
+        if (SchemaUpgrade.OldFunctions.TryGetValue(c.Fn, out var now) && !_model.FunctionById.ContainsKey(c.Fn)) c.Fn = now;
         if (!_model.FunctionById.ContainsKey(c.Fn) && Functions.ByName.TryGetValue(c.Fn, out var spec))
         {
             if (spec.UsesRandom && !ctx.AllowRandom)

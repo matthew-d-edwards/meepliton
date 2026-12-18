@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "meta": {
     "name": "Pig",
     "description": "Roll one die as many times as you dare, adding each roll to your turn total. Roll a 1 and you lose the whole turn total; hold to bank it. The first player to bank 50 points wins.",
@@ -26,9 +26,12 @@
       "props": {
         "kind": "die"
       },
-      "state": {
-        "face": 0
-      }
+      "vars": [
+        {
+          "id": "face",
+          "initial": 0
+        }
+      ]
     }
   ],
   "zones": [
