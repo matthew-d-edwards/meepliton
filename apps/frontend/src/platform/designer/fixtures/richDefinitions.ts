@@ -6,7 +6,6 @@ import { withParams } from '../tabs/ParamEditor'
 import { sampleCatalog } from './sampleAsts'
 
 const e = (name: string): { name: string; kind: 'expr' } => ({ name, kind: 'expr' })
-const l = (name: string): { name: string; kind: 'lambda' } => ({ name, kind: 'lambda' })
 
 /** The catalog plus what sections 14, 15.1, 15.2 and 15.3 add: a much bigger palette. */
 export const richCatalog: Catalog = {
@@ -15,10 +14,9 @@ export const richCatalog: Catalog = {
     ...sampleCatalog.functions,
     { name: 'on', category: 'Pieces on pieces', doc: 'The place on top of a piece. Pieces can be moved onto it.', params: [e('piece')] },
     { name: 'holder', category: 'Pieces on pieces', doc: 'The piece this piece sits on, or null.', params: [e('piece')] },
-    { name: 'holderPlayer', category: 'Pieces on pieces', doc: 'The player who owns the place the piece is in.', params: [e('piece')] },
+    { name: 'owner', category: 'Pieces on pieces', doc: 'The player who owns the place the piece is in.', params: [e('piece')] },
     { name: 'intersect', category: 'Sets', doc: 'The values two lists share, in first-seen order.', params: [e('a'), e('b')] },
     { name: 'union', category: 'Sets', doc: 'Every value from either list, without repeats.', params: [e('a'), e('b')] },
-    { name: 'countWhere', category: 'Sets', doc: 'How many items pass a test.', params: [e('list'), l('where')] },
     { name: 'ask', category: 'Abilities', doc: 'Works out an expression ability of a piece.', params: [e('piece'), e('name')] },
     { name: 'modified', category: 'Abilities', doc: 'Passes a value through the modifiers of every live piece.', params: [e('name'), e('base')] },
     { name: 'timeLeft', category: 'Clocks', doc: 'Whole seconds left on a clock, or null when it is not running.', params: [e('name')] },
@@ -62,10 +60,10 @@ export const harbourTown: GameDefinition = {
       id: 'buildings', zone: 'market', count: 1,
       abilities: { onBuild: '', worth: '1' },
       modifiers: { cost: 'v => v' },
-      rules: [{ id: 'taxWeek', on: 'turn', if: 'holderPlayer(self) == current', do: 'current.coins += 1;' }],
+      rules: [{ id: 'taxWeek', on: 'turn', if: 'owner(self) == current', do: 'current.coins += 1;' }],
       items: [
         { id: 'mill', props: { cost: 2, tags: ['wood', 'farm'] }, abilities: { worth: 'count(me.hand)' } },
-        { id: 'forge', props: { cost: 4, tags: ['stone'] }, abilities: { onBuild: 'move(top(deck), me.hand);' }, modifiers: { cost: 'v => v - 1' } },
+        { id: 'forge', props: { cost: 4, tags: ['stone'] }, abilities: { onBuild: 'move(last(deck), me.hand);' }, modifiers: { cost: 'v => v - 1' } },
         { id: 'lighthouse', props: { cost: 5, tags: ['harbour', 'stone'] }, when: 'option.harbour' },
         { id: 'pier', props: { cost: 3, tags: ['harbour', 'wood'] }, when: 'option.harbour' },
         ...Array.from({ length: 58 }, (_, i) => building(i + 1)),

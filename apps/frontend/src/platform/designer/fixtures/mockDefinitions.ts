@@ -15,7 +15,7 @@ export const crazyEights: GameDefinition = {
   ],
   vars: [{ id: 'suit', scope: 'shared', initial: '', label: 'Suit', show: true }],
   functions: [{ id: 'isRed', params: ['c'], body: 'c.suit == "hearts" || c.suit == "diamonds"' }],
-  setup: 'shuffle(deck);\nforeach (p in players) {\n  moveTop(deck, p.hand, 5);\n}\nmoveTop(deck, discard, 1);\nsuit = top(discard).suit;',
+  setup: 'shuffle(deck);\nforeach (p in players) {\n  moveTop(deck, p.hand, 5);\n}\nmoveTop(deck, discard, 1);\nsuit = last(discard).suit;',
   phases: [{ id: 'play', label: 'Play', active: 'current', prompt: 'Play a card or draw', actions: ['playCard', 'draw'] }],
   actions: [
     {
@@ -35,7 +35,7 @@ export const crazyEights: GameDefinition = {
         },
       ],
     },
-    { id: 'draw', label: 'Draw', params: [], require: [], effect: 'move(top(deck), me.hand);' },
+    { id: 'draw', label: 'Draw', params: [], require: [], effect: 'move(last(deck), me.hand);' },
   ],
   view: { card: { label: 'card.rank + " " + card.suit', color: 'isRed(card) ? "red" : "dark"' }, status: '"Suit: " + suit' },
 }
@@ -52,9 +52,9 @@ export const fourInARow: GameDefinition = {
   actions: [
     {
       id: 'drop', label: 'Drop',
-      params: [{ name: 'target', label: 'Column', from: 'filter(spaces(grid), s => row(s) == 0 && isEmpty(s))' }],
+      params: [{ name: 'target', label: 'Column', from: 'filter(spaces(grid), s => s.row == 0 && isEmpty(s))' }],
       require: [],
-      effect: 'move(top(me.supply), target);\ncurrent = next(current);',
+      effect: 'move(last(me.supply), target);\ncurrent = next(current);',
     },
   ],
   view: { card: { label: '""', color: 'seatColor(card.owner)', outline: '"round"', aspect: '100' } },

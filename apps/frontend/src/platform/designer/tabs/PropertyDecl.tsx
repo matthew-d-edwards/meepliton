@@ -134,14 +134,14 @@ export function PropertyFields({ path, value: d, onChange, startLabel = 'Starts 
         <>
           <NumberField path={`${path}.initial`} label={startLabel} value={initialNum} onChange={n => set({ initial: n })} />
           <div className="dz-grid-2">
-            {optNum('min', 'Smallest allowed (optional)')}
-            {optNum('max', 'Largest allowed (optional)')}
+            {optNum('min', 'Smallest')}
+            {optNum('max', 'Largest')}
           </div>
           {(d.min !== undefined || d.max !== undefined) && (
-            <CheckField path={`${path}.clamp`} label="Stop at the limits (a bigger number becomes the largest) instead of refusing it" readOnly={readOnly}
+            <CheckField path={`${path}.clamp`} label="Stop at the limits" title="A bigger number becomes the largest, instead of being refused" readOnly={readOnly}
               checked={d.clamp === true} onChange={on => numberLimits({ clamp: on ? true : undefined })} />
           )}
-          {optNum('step', 'Moves in steps of (optional)', 'For example 5 allows 0, 5, 10.')}
+          {optNum('step', 'Steps of', 'For example 5 allows 0, 5, 10.')}
         </>
       )}
       {t === 'toggle' && (
@@ -150,9 +150,9 @@ export function PropertyFields({ path, value: d, onChange, startLabel = 'Starts 
       {t === 'text' && (
         <>
           <TextField path={`${path}.initial`} label={startLabel} value={typeof d.initial === 'string' ? d.initial : ''} onChange={x => set({ initial: x })} />
-          <NumberField path={`${path}.maxLength`} label="Longest allowed, in letters (optional)" min={1} max={1000} value={d.maxLength ?? 200}
-            hint="Text can be up to 200 letters long unless you set a lower limit here." onChange={n => set({ maxLength: n, type: 'text' })} />
-          {d.type === 'text' && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => { const n = { ...d }; delete n.type; delete n.maxLength; onChange(n) }}>Remove the length limit</button>}
+          <NumberField path={`${path}.maxLength`} label="Longest, in letters" min={1} max={1000} value={d.maxLength ?? 200}
+            hint="Text can be up to 200 letters long unless you set a lower limit here (optional)." onChange={n => set({ maxLength: n, type: 'text' })} />
+          {d.type === 'text' && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => { const n = { ...d }; delete n.type; delete n.maxLength; onChange(n) }}>No length limit</button>}
         </>
       )}
       {t === 'choice' && (
@@ -170,7 +170,7 @@ export function PropertyFields({ path, value: d, onChange, startLabel = 'Starts 
         <>
           <SelectField path={`${path}.of`} label="What the list holds" value={typeof d.of === 'string' ? d.of : 'number'}
             options={(['number', 'text', 'toggle', 'player', 'piece', 'place'] as const).map(v => ({ value: v, label: UI_TYPES.find(u => u.value === v)?.label ?? v }))} onChange={x => set({ of: x as PropertyType })} />
-          <NumberField path={`${path}.max`} label="Most entries it can hold (optional)" min={1} max={1000} value={d.max ?? 100} onChange={n => set({ max: n })} />
+          <NumberField path={`${path}.max`} label="Most entries" min={1} max={1000} value={d.max ?? 100} onChange={n => set({ max: n })} />
         </>
       )}
       {t === 'any' && (
