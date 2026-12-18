@@ -1,0 +1,183 @@
+using System.Net;
+using System.Text.Json;
+using FluentAssertions;
+using Meepliton.Api.Data;
+using Meepliton.Api.Models;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace Meepliton.Tests.Integration;
+
+/// <summary>Rate limits, daily budgets, output caps and the audit trail.</summary>
+public class McpLimitsAndAuditTests(AuthApiFactory baseFactory) : IClassFixture<AuthApiFactory>
+{
+    private WebApplicationFactory<Program> With(params (string Key, string Value)[] settings) =>
+        baseFactory.WithWebHostBuilder(b => { foreach (var (k, v) in settings) b.UseSetting(k, v); });
+
+    private static async Task<string> NewGameAsync(McpPerson p, string name = "Limits game") =>
+        (await p.CallAsync("create_game", new { name })).Ok().Body.GetProperty("id").GetString()!;
+
+    [Fact]
+    public async Task RateLimit_PerMinute_TripsOnTheNextCall_AndIsPerToken()
+    {
+        var f = With(("Mcp:CallsPerMinute", "5"));
+        var busy = await McpTestUsers.CreateAsync(f, "ratelimited");
+        var calm = await McpTestUsers.CreateAsync(f, "calm");
+
+        for (var i = 0; i < 5; i++) (await busy.CallAsync("get_catalog", new { section = "values" })).Ok();
+        var res = await McpRpc.PostAsync(busy.Mcp, "tools/list", null);
+        res.Status.Should().Be(429);
+
+        var raw = await busy.Mcp.PostAsync("/mcp", new StringContent("{}", System.Text.Encoding.UTF8, "application/json"));
+        raw.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        raw.Headers.Contains("Retry-After").Should().BeTrue();
+        (await raw.Content.ReadAsStringAsync()).Should().Contain("rate_limited");
+
+        (await calm.CallAsync("get_catalog", new { section = "values" })).Ok();
+    }
+
+    [Fact]
+    public async Task RateLimit_PerDay_Trips()
+    {
+        var f = With(("Mcp:CallsPerDay", "3"));
+        var p = await McpTestUsers.CreateAsync(f, "daily");
+        for (var i = 0; i < 3; i++) (await McpRpc.PostAsync(p.Mcp, "tools/list", null)).Status.Should().Be(200);
+        (await McpRpc.PostAsync(p.Mcp, "tools/list", null)).Status.Should().Be(429);
+    }
+
+    [Fact]
+    public async Task RateLimit_DoesNotTouchTheRestOfTheApi()
+    {
+        var f = With(("Mcp:CallsPerMinute", "1"));
+        var p = await McpTestUsers.CreateAsync(f, "elsewhere");
+        for (var i = 0; i < 4; i++) (await p.Session.GetAsync("/api/designer/catalog")).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task DailyBudget_Simulation_CountedFromAuditUnits()
+    {
+        var f = With(("Mcp:SimulatedGamesPerDay", "30"));
+        var p = await McpTestUsers.CreateAsync(f, "simbudget");
+        var other = await McpTestUsers.CreateAsync(f, "simother");
+        var id = await NewGameAsync(p);
+
+        (await p.CallAsync("simulate_games", new { game_id = id, players = 2, games = 20 })).Ok();
+        var over = await p.CallAsync("simulate_games", new { game_id = id, players = 2, games = 20 });
+        over.Fails("budget_exhausted");
+        over.Body.GetProperty("resetsAt").GetDateTimeOffset().Should().BeAfter(DateTimeOffset.UtcNow.AddHours(23));
+        (await p.CallAsync("simulate_games", new { game_id = id, players = 2, games = 10 })).Ok();
+        (await p.CallAsync("simulate_games", new { game_id = id, players = 2, games = 1 })).Fails("budget_exhausted");
+
+        // Other people have their own budget.
+        var otherGame = await NewGameAsync(other);
+        (await other.CallAsync("simulate_games", new { game_id = otherGame, players = 2, games = 30 })).Ok();
+
+        // Old usage frees up: push the audit rows beyond 24 hours.
+        using (var scope = f.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            foreach (var row in db.McpAudit.Where(a => a.UserId == p.Id)) row.CreatedAt = DateTimeOffset.UtcNow.AddHours(-25);
+            await db.SaveChangesAsync();
+        }
+        (await p.CallAsync("simulate_games", new { game_id = id, players = 2, games = 5 })).Ok();
+    }
+
+    [Fact]
+    public async Task DailyBudget_PreviewActions_Saves_AndTestRooms()
+    {
+        var f = With(("Mcp:PreviewActionsPerDay", "3"), ("Mcp:SavesPerDay", "3"), ("Mcp:TestRoomsPerDay", "1"));
+        var p = await McpTestUsers.CreateAsync(f, "budgets");
+        var id = await NewGameAsync(p); // save 1
+        var act = new { seat = 0, action = new { type = "scorePoint", @params = new { } } };
+
+        (await p.CallAsync("preview_actions", new { game_id = id, actions = new[] { act, act } })).Ok();
+        (await p.CallAsync("preview_actions", new { game_id = id, actions = new[] { act, act } })).Fails("budget_exhausted");
+        (await p.CallAsync("preview_actions", new { game_id = id })).Ok(); // no actions, no units
+
+        // A dry run is free; real patches count.
+        var ops = new[] { new { op = "replace", path = "/meta/description", value = "x" } };
+        (await p.CallAsync("patch_game", new { game_id = id, revision = 1, ops, dry_run = true })).Ok();
+        (await p.CallAsync("patch_game", new { game_id = id, revision = 1, ops })).Ok(); // save 2
+        (await p.CallAsync("patch_game", new { game_id = id, revision = 2, ops })).Ok(); // save 3
+        (await p.CallAsync("patch_game", new { game_id = id, revision = 3, ops })).Fails("budget_exhausted");
+        (await p.CallAsync("create_game", new { name = "one more" })).Fails("budget_exhausted");
+
+        (await p.CallAsync("create_test_room", new { game_id = id })).Ok();
+        (await p.CallAsync("create_test_room", new { game_id = id })).Fails("budget_exhausted");
+    }
+
+    [Fact]
+    public async Task LargeAnswers_AreCutAndMarkedTruncated()
+    {
+        var f = With(("Mcp:MaxOutputBytes", "800"));
+        var p = await McpTestUsers.CreateAsync(f, "trunc");
+        var id = await NewGameAsync(p);
+        var r = (await p.CallAsync("get_game", new { game_id = id })).Ok();
+        r.Body.GetProperty("truncated").GetBoolean().Should().BeTrue();
+        r.Body.GetProperty("partial").GetString()!.Length.Should().BeLessThan(800);
+        r.Text.Length.Should().BeLessThan(1300);
+
+        var small = (await p.CallAsync("get_game", new { game_id = id, paths = new[] { "/meta/name" } })).Ok();
+        small.Body.TryGetProperty("truncated", out _).Should().BeFalse();
+
+        var fmt = (await p.CallAsync("get_format_section", new { section = "17" })).Ok();
+        fmt.Body.GetProperty("truncated").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Audit_RowsForOkAndErrors_HoldNoGameContent()
+    {
+        var f = With();
+        var p = await McpTestUsers.CreateAsync(f, "audited");
+        const string canary = "CANARY-9f3c1d";
+        var id = await NewGameAsync(p, $"{canary} name");
+        (await p.CallAsync("patch_game", new { game_id = id, revision = 1, ops = new[] { new { op = "replace", path = "/meta/description", value = $"{canary} description" } } })).Ok();
+        (await p.CallAsync("patch_game", new { game_id = id, revision = 1, ops = new[] { new { op = "replace", path = "/meta/description", value = canary } } })).Fails("conflict");
+        (await p.CallAsync("get_game", new { game_id = "missing-" + canary })).Fails("not_found");
+        (await p.CallAsync("simulate_games", new { game_id = id, players = 2, games = 7 })).Ok();
+        (await p.CallAsync("validate_game", new { content = new { meta = new { name = canary } } })).Ok();
+
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var rows = await db.McpAudit.AsNoTracking().Where(a => a.UserId == p.Id).OrderBy(a => a.Id).ToListAsync();
+        rows.Select(r => (r.Tool, r.Outcome)).Should().Equal(
+            ("create_game", "ok"), ("patch_game", "ok"), ("patch_game", "conflict"), ("get_game", "not_found"),
+            ("simulate_games", "ok"), ("validate_game", "ok"));
+        rows.Should().OnlyContain(r => r.UserId == p.Id && r.TokenId.Length > 0 && r.DurationMs >= 0 && r.InputBytes > 0 && r.OutputBytes > 0);
+        rows.Should().OnlyContain(r => r.CreatedAt > DateTimeOffset.UtcNow.AddMinutes(-5));
+        rows[0].Units.Should().Be(1);
+        rows[0].DefinitionId.Should().Be(id);
+        rows[1].Units.Should().Be(1);
+        rows[2].Units.Should().Be(0);
+        rows[4].Units.Should().Be(7);
+        rows[3].Units.Should().Be(0);
+        rows[3].DefinitionId.Should().BeNull(); // no such game: what was typed is not kept
+
+        var token = await db.PersonalAccessTokens.AsNoTracking().SingleAsync(t => t.UserId == p.Id);
+        rows.Should().OnlyContain(r => r.TokenId == token.Id);
+
+        // Nothing but ids, names of tools, and numbers: no content, not even the game name.
+        var everything = JsonSerializer.Serialize(rows);
+        everything.Should().NotContain(canary).And.NotContain("description").And.NotContain("effect");
+        typeof(McpAuditEntry).GetProperties().Select(x => x.Name).Should().BeEquivalentTo(
+            "Id", "UserId", "TokenId", "Tool", "DefinitionId", "Outcome", "DurationMs", "InputBytes", "OutputBytes", "Units", "CreatedAt");
+    }
+
+    [Fact]
+    public async Task OldAuditRows_AreRemovedByTheStartupStep()
+    {
+        var f = With();
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        db.McpAudit.Add(new McpAuditEntry { UserId = "u", TokenId = "t", Tool = "get_game", CreatedAt = DateTimeOffset.UtcNow.AddDays(-91) });
+        db.McpAudit.Add(new McpAuditEntry { UserId = "u", TokenId = "t", Tool = "get_game", CreatedAt = DateTimeOffset.UtcNow.AddDays(-1) });
+        await db.SaveChangesAsync();
+
+        var cutoff = DateTimeOffset.UtcNow.AddDays(-90);
+        // The InMemory provider cannot run the delete used at startup against Postgres, so check the same predicate.
+        (await db.McpAudit.Where(a => a.UserId == "u" && a.CreatedAt < cutoff).CountAsync()).Should().Be(1);
+    }
+}

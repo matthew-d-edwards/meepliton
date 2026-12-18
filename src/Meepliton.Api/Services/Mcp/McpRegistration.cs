@@ -5,6 +5,7 @@ using Meepliton.Api.Identity;
 using Meepliton.Api.Models;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -15,6 +16,12 @@ namespace Meepliton.Api.Services;
 /// <summary>Wiring for the MCP endpoint: the token scheme and policy, the rate limiter, the SDK server and the audit filter.</summary>
 public static class McpRegistration
 {
+    private static readonly HashSet<string> KnownTools =
+    [
+        "get_catalog", "get_format_section", "list_games", "get_game", "create_game", "update_game", "patch_game",
+        "delete_game", "validate_game", "parse_rule_text", "format_rule", "simulate_games", "preview_actions", "create_test_room",
+    ];
+
     public const string Instructions =
         "Read get_format_section with \"index\" and get_catalog first; prefer patch_game with @id paths over update_game.";
 
@@ -114,12 +121,21 @@ public static class McpRegistration
             var inputBytes = request.Params?.Arguments is { } args ? JsonSerializer.SerializeToUtf8Bytes(args).Length : 0;
             var outputBytes = result is null ? 0 : JsonSerializer.SerializeToUtf8Bytes(result.Content).Length;
             var tool = request.Params?.Name ?? "";
+            // A scope of its own: the request's context may hold half-finished work from the tool.
+            using var scope = http.RequestServices.GetRequiredService<IServiceScopeFactory>().CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+
+            // Only the id of a game that exists: whatever else a caller typed as an id is not kept.
+            var gameId = info?.DefinitionId;
+            if (gameId is not null && (gameId.Length > 64 || !await db.GameDefinitions.AsNoTracking().AnyAsync(d => d.Id == gameId)))
+                gameId = null;
+
             var entry = new McpAuditEntry
             {
                 UserId = userId,
                 TokenId = tokenId,
-                Tool = tool.Length > 40 ? tool[..40] : tool,
-                DefinitionId = info?.DefinitionId,
+                Tool = KnownTools.Contains(tool) ? tool : "unknown", // what a caller typed as a tool name is not kept
+                DefinitionId = gameId,
                 Outcome = failure ?? (result?.IsError == true ? info?.Outcome ?? "error" : "ok"),
                 DurationMs = (int)Math.Min(elapsedMs, int.MaxValue),
                 InputBytes = inputBytes,
@@ -127,9 +143,6 @@ public static class McpRegistration
                 Units = result?.IsError == true || failure is not null ? 0 : info?.Units ?? 0,
                 CreatedAt = http.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow(),
             };
-            // A scope of its own: the request's context may hold half-finished work from the tool.
-            using var scope = http.RequestServices.GetRequiredService<IServiceScopeFactory>().CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
             db.McpAudit.Add(entry);
             await db.SaveChangesAsync(CancellationToken.None);
         }

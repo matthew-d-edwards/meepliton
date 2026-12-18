@@ -311,9 +311,9 @@ public sealed class McpTools(
                 if (error is not null)
                 {
                     var (status, errBody) = McpResultMapper.Read(error);
-                    if (status == 400 && errBody?["diagnostics"] is { } diag)
-                        foreach (var p in McpProblems.Shape(diag, Node(c))) if (p is not null) problems.Add(p.DeepClone());
-                    else throw McpResultMapper.Error(status, errBody);
+                    if (status != 400 || errBody?["diagnostics"] is not { } diag) throw McpResultMapper.Error(status, errBody);
+                    foreach (var p in McpProblems.Shape(diag, Node(c)))
+                        if (p is not null) problems.Add(p.DeepClone());
                 }
             }
             return (object)new JsonObject { ["valid"] = !McpProblems.HasErrors(problems), ["problems"] = problems };
