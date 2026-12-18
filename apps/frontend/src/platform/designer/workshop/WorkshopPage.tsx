@@ -31,7 +31,6 @@ import { gridPreview, materialise, resetPhone as resetPhoneLayout, tidy as tidyT
 import { addBoardShape } from './boardEdit/tools'
 import { PALETTE_ITEMS, addCmd } from './palette/items'
 import { Inspector } from './Inspector'
-import { RecipeDialog } from './RecipeDialog'
 import { STARTERS, applyStarter, isBlankTemplate } from './recipes'
 import type { MenuEntry } from './menus'
 import { moveStage, removeStage } from './flow/flowModel'
@@ -123,7 +122,6 @@ export default function WorkshopPage() {
   const [historyOpen, setHistoryOpen] = useState(false)
   const [moveTo, setMoveTo] = useState<Thing | null>(null)
   const [usesFor, setUsesFor] = useState<Thing | null>(null)
-  const [recipes, setRecipes] = useState<{ initial: string | null } | null>(null)
   const [announcement, setAnnouncement] = useState('')
   const [toast, setToast] = useState<Toast | null>(null)
   const [seat, setSeat] = useState(0)
@@ -434,7 +432,6 @@ export default function WorkshopPage() {
     if (entry.ui === 'moveTo') { setMoveTo(thing); return }
     if (entry.ui === 'uses') { setUsesFor(thing); return }
     if (entry.ui === 'delete') { requestDelete(thing); return }
-    if (entry.ui === 'recipes') { setRecipes({ initial: null }); return }
     if (entry.ui === 'addon') { setAddOnAsk(true); return }
     if (entry.run) {
       if (!commit(entry.label, entry.run)) { announce(`${entry.label}: nothing to change.`) }
@@ -894,7 +891,7 @@ export default function WorkshopPage() {
 
   // ── Context handed to every region ────────────────────────────────────────
   const ws: WorkshopCtx | null = useMemo(() => (definition ? {
-    def: definition, readOnly, selected, select, commit, requestDelete, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, dropFiles: (f, t) => void handleFiles(f, t), openRecipes: (r?: string) => setRecipes({ initial: r ?? null }),
+    def: definition, readOnly, selected, select, commit, requestDelete, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, dropFiles: (f, t) => void handleFiles(f, t),
     openArt: (r: ArtRequest) => setArtReq(r), view: preview.good?.views[String(Math.min(seat, Math.max(0, (preview.good?.players ?? 1) - 1)))] ?? preview.good?.views['0'] ?? null,
     section, goSection: pickSection, drawer: { open: ui.drawerOpen, setOpen: setDrawerOpen }, preview, seat,
   } : null), [definition, readOnly, selected, select, commit, requestDelete, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, handleFiles, preview.good, seat, section, pickSection, ui.drawerOpen, setDrawerOpen, preview, seat])
@@ -961,7 +958,6 @@ export default function WorkshopPage() {
     { id: 'arrange', label: 'Lay out the table', run: () => { focusOnSwitch.current = { how: 'none' }; goSection('board'); window.setTimeout(() => document.querySelector<HTMLElement>('.dz-gr-frame')?.focus(), 250) } },
     { id: 'tidy', label: 'Tidy the table (desktop layout)', run: () => commit('Tidy the table', d => { const r = tidyTable(d, 'wide'); return r.ok ? { def: r.def, message: r.message } : null }) },
     { id: 'reset-phone', label: 'Reset the phone layout', run: () => commit('Reset the phone layout', d => { const r = resetPhoneLayout(d); return r.ok ? { def: r.def, message: r.message } : null }) },
-    { id: 'recipe', label: 'Add a ready-made pattern (recipe)', run: () => setRecipes({ initial: null }) },
     { id: 'undo', label: 'Undo', hint: 'Ctrl+Z', run: undo },
     { id: 'redo', label: 'Redo', hint: 'Ctrl+Shift+Z', run: redo },
     { id: 'problems', label: 'Show problems', hint: `${diagnostics.length}`, run: () => setProblemsOpen(true) },
@@ -987,7 +983,7 @@ export default function WorkshopPage() {
     diagnostics, errorCount, showProblems: () => setProblemsOpen(true), jumpToProblem, validateNow: editor.validateNow,
     selected, select, goSection: pickSection, drawer: ws.drawer,
     commit, update, applyDef, announce, toast: showToast,
-    addFiles: (f, t) => void handleFiles(f, t), openArt: (r: ArtRequest) => setArtReq(r), openRecipes: (r?: string) => setRecipes({ initial: r ?? null }),
+    addFiles: (f, t) => void handleFiles(f, t), openArt: (r: ArtRequest) => setArtReq(r),
     ui: {
       rulesExpanded: ui.rulesExpanded, setRulesExpanded: a => setUi(u => ({ ...u, rulesExpanded: a })),
     },
@@ -1122,7 +1118,6 @@ export default function WorkshopPage() {
               onChange={e => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) void handleFiles(f, pictureTarget.current) }} />
 
             <ArtHost req={artReq} onClose={() => setArtReq(null)} />
-            {recipes && <RecipeDialog initial={recipes.initial} onClose={() => setRecipes(null)} />}
             {paletteOpen && <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />}
 
             {moveTo && (

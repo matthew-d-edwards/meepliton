@@ -9,6 +9,8 @@ interface Props {
   block: BuilderBlock
   kind: BlockKind
   status: BlockStatus
+  /** Why removing it in one tap would lose something: it was edited by hand, or rules written by hand read what it made. */
+  risk?: 'edited' | 'used' | null
   questions: Question[]
   readOnly: boolean
   onChange: (set: Settings) => void
@@ -58,8 +60,9 @@ export function TileNote({ id, lead, text, action }: { id: string; lead: string;
   )
 }
 
-export function BlockCard({ block, kind, status, questions, readOnly, onChange, onRemove, onDetach, onReset, extra }: Props) {
+export function BlockCard({ block, kind, status, risk, questions, readOnly, onChange, onRemove, onDetach, onReset, extra }: Props) {
   const stop = readOnly || status !== 'ok'
+  const [sure, setSure] = useState(false)
   const set = (id: string, v: Json): void => onChange({ ...block.set, [id]: v })
   return (
     <li className="dz-bk" data-status={status} data-dz-focus={`block:${block.id}`} tabIndex={-1}>
@@ -68,7 +71,7 @@ export function BlockCard({ block, kind, status, questions, readOnly, onChange, 
         <span className="dz-bk-title">{kind.title}</span>
         {status !== 'ok' && <span className="dz-bk-chip" role="status">{STATUS_WORD[status]}</span>}
         {!readOnly && (
-          <button type="button" className="dz-icon-btn dz-tap dz-bk-x" aria-label={`Remove ${kind.title}`} title="Remove" onClick={onRemove}><span aria-hidden="true">{'\u00D7'}</span></button>
+          <button type="button" className="dz-icon-btn dz-tap dz-bk-x" aria-label={`Remove ${kind.title}`} title="Remove" onClick={risk ? () => setSure(true) : onRemove}><span aria-hidden="true">{'\u00D7'}</span></button>
         )}
       </div>
       {status !== 'ok' && <p className="dz-pb-why dz-pb-status">{STATUS_WHY[status]}</p>}
@@ -112,6 +115,14 @@ export function BlockCard({ block, kind, status, questions, readOnly, onChange, 
         })}
       </div>
       {extra}
+      {!readOnly && sure && risk && (
+        <div className="dz-bk-fix" role="group" aria-label={`Remove ${kind.title}`}>
+          <span className="dz-pb-why">{risk === 'edited' ? 'Edited by hand.' : 'Your rules use what it made.'}</span>
+          <button type="button" className="dz-quiet" onClick={() => { setSure(false); onDetach() }}>Detach</button>
+          <button type="button" className="dz-quiet" onClick={() => { setSure(false); onRemove() }}>Remove</button>
+          <button type="button" className="dz-quiet" onClick={() => setSure(false)}>Cancel</button>
+        </div>
+      )}
       {!readOnly && status === 'edited' && (
         <div className="dz-bk-fix">
           <button type="button" className="dz-quiet" onClick={onDetach}>Keep my edits</button>

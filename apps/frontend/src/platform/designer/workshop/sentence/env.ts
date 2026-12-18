@@ -32,8 +32,11 @@ export interface Env {
   inPrompt?: boolean
   /** These steps are an action's effect: it may begin by asking a question first. */
   canHold?: boolean
-  /** The moves of this game pass the turn in their own steps, so by the time a rule reacts to a move `current` is already the player after the one who moved. */
-  turnPassed?: boolean
+  /**
+   * For a rule that reacts to a move: do the moves that cause this rule's event pass the turn in their own steps (`yes`, so `current` is
+   * already the player after the one who moved), leave it (`no`), or is it mixed or unknown (`mixed`)? Undefined for other rules.
+   */
+  turnPassed?: 'yes' | 'no' | 'mixed'
 }
 
 /** A name a step remembered for the steps after it: what kind of thing it holds. */
@@ -70,22 +73,40 @@ export function watchKindOf(def: GameDefinition, of: string | undefined): WatchK
   return watchChoices(def).find(c => c.of === of)?.kind ?? 'expr'
 }
 
-/** Does some move of the game set `current` in its own steps (text or blocks)? Then a rule that reacts to the move sees the turn already passed on. */
-export function movesPassTheTurn(def: GameDefinition): boolean {
-  const walk = (n: unknown): boolean => {
-    if (typeof n === 'string') return /(^|[^\w.])current\s*=(?!=)/.test(n)
-    if (Array.isArray(n)) return n.some(walk)
-    if (n !== null && typeof n === 'object') {
-      const o = n as Record<string, unknown>
-      if (o['op'] === 'assign' && isRef(o['target'], 'current')) return true
-      return Object.values(o).some(walk)
-    }
-    return false
+/** Does this script (text or steps) set `current`? */
+function setsCurrent(n: unknown): boolean {
+  if (typeof n === 'string') return /(^|[^\w.])current\s*=(?!=)/.test(n)
+  if (Array.isArray(n)) return n.some(setsCurrent)
+  if (n !== null && typeof n === 'object') {
+    const o = n as Record<string, unknown>
+    if (o['op'] === 'assign' && isRef(o['target'], 'current')) return true
+    return Object.values(o).some(setsCurrent)
   }
-  return (def.actions ?? []).some(a => walk(a.effect))
+  return false
 }
 
-export function envForRule(def: GameDefinition, r: Pick<RuleDef, 'on' | 'var'> & { of?: string }): Env {
+const asText = (n: unknown): string => (typeof n === 'string' ? n : JSON.stringify(n ?? ''))
+const MOVES = /\b(move|moveTop|moveAll|deal|place|draw)\b/
+
+/** The moves that can cause a "when a piece moves" rule's event: those that move a piece, to the place the rule's test names when it names one. */
+export function movesCausing(def: GameDefinition, test: unknown): GameDefinition['actions'] {
+  const t = asText(test)
+  const named = (def.zones ?? []).filter(z => new RegExp(`(^|[^\\w])${z.id}($|[^\\w])`).test(t)).map(z => z.id)
+  return (def.actions ?? []).filter(a => {
+    const e = asText(a.effect)
+    return MOVES.test(e) && (named.length === 0 || named.some(z => new RegExp(`(^|[^\\w])${z}($|[^\\w])`).test(e)))
+  })
+}
+
+/** Do the moves that cause this rule's event pass the turn? Mixed when they disagree or none can be told. */
+export function turnPassedFor(def: GameDefinition, test: unknown): 'yes' | 'no' | 'mixed' {
+  const causes = movesCausing(def, test)
+  if (causes.length === 0) return 'mixed'
+  const passes = causes.map(a => setsCurrent(a.effect))
+  return passes.every(Boolean) ? 'yes' : passes.some(Boolean) ? 'mixed' : 'no'
+}
+
+export function envForRule(def: GameDefinition, r: Pick<RuleDef, 'on' | 'var'> & { of?: string; if?: unknown }): Env {
   const wk = r.on === 'changed' && r.var === undefined && r.of !== undefined ? watchKindOf(def, r.of) : 'none'
   const changed = r.on !== 'changed' ? [] : r.var !== undefined || r.of === undefined
     ? [...(def.vars.find(v => v.id === r.var)?.scope === 'player' ? ['player'] : []), 'old', 'new']
@@ -96,7 +117,7 @@ export function envForRule(def: GameDefinition, r: Pick<RuleDef, 'on' | 'var'> &
   return baseEnv(def, {
     events: ev,
     noMe: r.on !== 'acted' && r.on !== 'check',
-    turnPassed: r.on === 'moved' && movesPassTheTurn(def),
+    turnPassed: r.on === 'moved' ? turnPassedFor(def, r.if) : undefined,
     playerVars: ev.filter(x => x === 'player' || x === 'previous' || (x === 'thing' && wk === 'player')),
     pieceVars: ev.includes('piece') ? ['piece'] : wk === 'piece' ? ['thing'] : [],
     placeVars: wk === 'place' ? ['thing'] : [],

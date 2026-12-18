@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest'
+import { loadExampleFiles } from '../../../../../scripts/exampleGames'
+import type { GameDefinition, Stmt } from '../../../../engine/types'
+import { addBlock, blocksOf, detachBlock, isSetupTextError, removalRisk, removeBlock } from './blockModel'
+
+function table(): GameDefinition {
+  const d = structuredClone(loadExampleFiles().get('crazy-eights') as GameDefinition)
+  return { ...d, vars: [], functions: [], rules: [], actions: [], setup: '', prompts: [], phases: [{ id: 'play', label: 'Play', active: 'current', actions: [] }] }
+}
+const add = (def: GameDefinition, kind: string, steps?: Stmt[]): { def: GameDefinition; id: string } => {
+  const r = addBlock(steps ? { ...def, setup: steps } : def, kind)
+  if ('error' in r) throw new Error(r.error)
+  return { def: r.def, id: r.blockId as string }
+}
+
+describe('removing a block', () => {
+  it('is one tap when nothing was edited and nothing else reads what it made', () => {
+    const a = add(table(), 'mech.drawup')
+    expect(removalRisk(a.def, blocksOf(a.def)[0])).toBeNull()
+  })
+  it('is not one tap for a block edited by hand', () => {
+    const a = add(table(), 'mech.drawup')
+    const edited = { ...a.def, actions: a.def.actions.map(x => ({ ...x, label: 'Mine' })) }
+    expect(removalRisk(edited, blocksOf(edited)[0])).toBe('edited')
+  })
+  it('is not one tap when a hand-written rule reads a value the block made', () => {
+    const a = add(table(), 'mech.tricks')
+    const owned = blocksOf(a.def)[0].owns.vars?.[0] as string
+    const used = { ...a.def, rules: [...(a.def.rules ?? []), { id: 'mine', on: 'always', if: `${owned} == 1`, do: 'log("x");' }] } as unknown as GameDefinition
+    expect(removalRisk(used, blocksOf(used)[0])).toBe('used')
+  })
+  it('Detach keeps what the block wrote and drops the block', () => {
+    const a = add(table(), 'mech.tricks')
+    const r = detachBlock(a.def, a.id)
+    if ('error' in r) throw new Error(r.error)
+    expect(blocksOf(r.def)).toEqual([])
+    expect(r.def.vars.length).toBe(a.def.vars.length)
+  })
+})
+
+describe('blocks on a game whose start steps are text', () => {
+  const text = (): GameDefinition => ({ ...table(), setup: 'log("hello");' })
+  it('asks for the text to be read into steps first', () => {
+    const r = addBlock(text(), 'mech.deal')
+    expect('error' in r && isSetupTextError(r)).toBe(true)
+  })
+  it('adds to the steps once they are read, keeping what was there', () => {
+    const steps: Stmt[] = [{ op: 'do', fn: 'log', args: [{ op: 'lit', value: 'hello' }] }]
+    const a = add(text(), 'mech.deal', steps)
+    expect(Array.isArray(a.def.setup) && a.def.setup.length).toBeGreaterThan(1)
+    expect(JSON.stringify(a.def.setup)).toContain('hello')
+  })
+  it('says so when the steps it wrote were turned back into text', () => {
+    const steps: Stmt[] = []
+    const a = add(table(), 'mech.deal', steps)
+    const asText = { ...a.def, setup: 'moveTop(deck, me.hand, 5);' }
+    expect(removalRisk(asText, blocksOf(asText)[0])).toBe('edited')
+    const r = removeBlock(asText, a.id)
+    if ('error' in r) throw new Error(r.error)
+    expect(r.message).toMatch(/start steps/i)
+  })
+})

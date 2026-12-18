@@ -7,7 +7,8 @@ import { useWorkshop } from '../ctx'
 import type { CmdResult } from '../commands'
 import '../problems.css'
 import { BlockCard, TileNote } from './BlockCard'
-import { addBlock, blocksOf, changeSettings, detachBlock, removeBlock, resetBlock, statusOf, type ModelResult } from './blockModel'
+import { commitBlock } from './commitBlock'
+import { addBlock, blocksOf, changeSettings, detachBlock, removeBlock, removalRisk, resetBlock, statusOf, type ModelResult } from './blockModel'
 import { kindOf, kindsIn } from './registry'
 import { applyNeed, needOf, type NeedKind } from './tileFix'
 import type { LibTag } from './types'
@@ -36,7 +37,7 @@ function Tiles({ onDone, start }: { onDone: () => void; start: LibTag | null }) 
     })
   }
   const add = (kind: string, title: string): void => {
-    const ok = ws.commit(`Add ${title}`, d => { const r = addBlock(d, kind); return 'error' in r ? null : { def: r.def, message: r.message } })
+    const ok = commitBlock(ws, `Add ${title}`, d => addBlock(d, kind))
     if (ok) onDone()
   }
   return (
@@ -78,7 +79,7 @@ export function Library({ button = false }: { /** Show a "+ Mechanic" button of 
 
   const placed = blocksOf(def).filter(b => kindOf(b.kind)?.group === 'mech')
   const run = (label: string, fn: (d: typeof def) => ModelResult): void => {
-    ws.commit(label, d => { const r = fn(d); return 'error' in r ? null : { def: r.def, message: r.message } })
+    commitBlock(ws, label, fn)
   }
   return (
     <section className="dz-lib" aria-label="Mechanics">
@@ -88,7 +89,7 @@ export function Library({ button = false }: { /** Show a "+ Mechanic" button of 
             const k = kindOf(b.kind)
             if (!k) return null
             return (
-              <BlockCard key={b.id} block={b} kind={k} status={statusOf(def, b)} questions={k.controls(def, b.set)} readOnly={readOnly}
+              <BlockCard key={b.id} block={b} kind={k} status={statusOf(def, b)} risk={removalRisk(def, b)} questions={k.controls(def, b.set)} readOnly={readOnly}
                 onChange={set => run(`Change ${k.title}`, d => changeSettings(d, b.id, set))}
                 onRemove={() => run(`Remove ${k.title}`, d => removeBlock(d, b.id))}
                 onDetach={() => run('Keep my edits', d => detachBlock(d, b.id))}

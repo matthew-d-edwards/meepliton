@@ -19,7 +19,6 @@
 .dz-rl-stage .dz-rl-main { flex-wrap: wrap; row-gap: 0; }
 .dz-rl-stage .dz-rl-name { flex: 1 1 0; }
 .dz-rl-stage .dz-rl-sum { flex: 1 0 100%; order: 3; text-align: left; padding-left: calc(1.6em + var(--space-2)); }
-.dz-rl-stage .dz-stage-num { flex: none; }
 .dz-rl-grouphead { width: 100%; min-height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: var(--space-2); background: transparent; border: 0; border-radius: var(--radius-sm); padding: 0 var(--space-2); cursor: pointer; color: var(--text-bright); font-family: var(--font-body); font-size: 1rem; font-weight: 600; text-align: left; }
 .dz-rl-grouphead:hover { background: var(--accent-dim); }
 .dz-rl-grouphead .dz-rl-name { flex: 1; }
@@ -93,12 +92,8 @@
 
 .dz-also { display: flex; flex-direction: column; gap: var(--space-2); border-top: 1px solid var(--edge-subtle); padding-top: var(--space-3); }
 .dz-card-label-row { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
-.dz-ri-empty .dz-info, .dz-ri-title .dz-info, .dz-rl-hint .dz-info, .dz-also-title .dz-info { margin-left: var(--space-2); }
-.dz-also-title { margin: 0; font-family: var(--font-body); font-size: 1rem; font-weight: 600; color: var(--text-bright); }
+.dz-ri-empty .dz-info, .dz-ri-title .dz-info, .dz-rl-hint .dz-info { margin-left: var(--space-2); }
 .dz-also-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-.dz-also-btn { width: 100%; min-height: 44px; display: flex; align-items: center; gap: var(--space-2); background: transparent; border: 1px solid var(--edge-subtle); border-radius: var(--radius-sm); color: var(--text-bright); font-family: var(--font-body); font-size: 1rem; text-align: left; cursor: pointer; padding: 0 var(--space-3); }
-.dz-also-btn:hover { border-color: var(--neon-cyan); }
-.dz-also-body { padding: var(--space-3) 0 0 var(--space-3); }
 
 /* ── One pane at a time on a phone and a narrow window: the list first, the editor when something is chosen ── */
 @media (max-width: 899px) {

@@ -187,6 +187,6 @@ describe('taking an ask away', () => {
     const change = await P.editSite(site, steps => P.removeAsk(steps, site.asks[0].at), async () => '')
     expect(JSON.stringify(change(withAsk))).toBe(JSON.stringify(d))
     // A script changed by someone else in the meantime is left alone.
-    expect(change(P.setAt(withAsk, step.path, 'log("x");'))).toEqual(P.setAt(withAsk, step.path, 'log("x");'))
+    expect(change(P.setAt(withAsk, step.path, 'log("x");'))).toBeNull()
   })
 })

@@ -55,10 +55,6 @@
 
 /* Can do (dz-cd-). */
 .dz-cd { display: flex; flex-direction: column; gap: var(--space-3); }
-.dz-cd-tabs { display: flex; gap: var(--space-1); border-bottom: 1px solid var(--edge-subtle); }
-.dz-cd-tab { min-height: 44px; padding: 0 var(--space-4); background: transparent; color: var(--text-primary); border: 0; border-bottom: 2px solid transparent; font-family: var(--font-body); font-weight: 600; cursor: pointer; }
-.dz-cd-tab[aria-selected="true"] { color: var(--text-bright); border-bottom-color: var(--neon-cyan); }
-.dz-cd-tab:focus-visible { outline: 2px solid var(--neon-cyan); outline-offset: -2px; }
 .dz-cd-ask { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--surface-raised); border: 1px solid var(--edge-strong); border-radius: var(--radius-md); }
 .dz-cd-already { color: var(--text-bright); font-size: .9375rem; overflow-wrap: anywhere; }
 .dz-cd-askbtns { display: flex; flex-wrap: wrap; gap: var(--space-2); }

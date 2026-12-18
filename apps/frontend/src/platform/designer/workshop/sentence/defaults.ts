@@ -54,15 +54,34 @@ function stepStartersRaw(env: Env): Starter<Stmt>[] {
   const mk = <T,>(f: () => T): (() => T) => f
   const stock = stockPlace(env)
   const own = playerPlaces(env)[0]
-  // A rule that reacts to a move runs after the move's own steps; when those passed the turn, "the player after them" is whoever is current now.
-  const after = (): Expr => (env.noMe && env.turnPassed ? ref('me') : call('next', ref('me')))
-  const nextWord = env.noMe && env.turnPassed ? 'The next player draws' : 'Next player draws'
-  const draws: Starter<Stmt>[] = stock && own ? [
-    { id: 'drawMe', label: `You draw from ${zoneLabel(env.def, stock)}`, make: mk(() => cmd('moveTop', ref(stock), get(ref('me'), own), 1)) },
-    { id: 'drawNext', label: `${nextWord} from ${zoneLabel(env.def, stock)}`, make: mk(() => cmd('moveTop', ref(stock), get(after(), own), 1)) },
-    // The count is part of the entry for the usual case, so "the next player draws 2" is one pick, not a pick and a stepper press.
-    { id: 'drawNext2', label: `${nextWord} 2 from ${zoneLabel(env.def, stock)}`, make: mk(() => cmd('moveTop', ref(stock), get(after(), own), 2)) },
-  ] : []
+  // A rule that reacts to a move runs after the move's own steps. When those passed the turn, `current` is already the player after the
+  // one who played; when they did not, it is still the one who played; when it depends on the move, both are offered.
+  const draws: Starter<Stmt>[] = []
+  if (stock && own) {
+    const from = zoneLabel(env.def, stock)
+    const draw = (id: string, label: string, who: () => Expr, n: number): void => { draws.push({ id, label, make: mk(() => cmd('moveTop', ref(stock), get(who(), own), n)) }) }
+    const me = (): Expr => ref('me')
+    if (env.noMe && env.turnPassed !== undefined) {
+      const kept = (suffix: string, id: string): void => {
+        draw(`drawPlayed${id}`, `The player who played draws${suffix} from ${from}`, me, 1)
+        draw(`drawNext${id}`, `The player whose turn is next draws${suffix} from ${from}`, () => call('next', ref('me')), 1)
+        draw(`drawNext2${id}`, `The player whose turn is next draws${suffix} 2 from ${from}`, () => call('next', ref('me')), 2)
+      }
+      const passed = (suffix: string, id: string): void => {
+        draw(`drawPlayed${id}`, `The player who played draws${suffix} from ${from}`, () => call('prev', ref('me')), 1)
+        draw(`drawNext${id}`, `The player whose turn is next draws${suffix} from ${from}`, me, 1)
+        draw(`drawNext2${id}`, `The player whose turn is next draws${suffix} 2 from ${from}`, me, 2)
+      }
+      if (env.turnPassed === 'yes') passed('', '')
+      else if (env.turnPassed === 'no') kept('', '')
+      else { kept(' (the move leaves the turn)', ''); passed(' (the move passes the turn)', 'P') }
+    } else {
+      draw('drawMe', `You draw from ${from}`, me, 1)
+      draw('drawNext', `Next player draws from ${from}`, () => call('next', ref('me')), 1)
+      // The count is part of the entry for the usual case, so "the next player draws 2" is one pick, not a pick and a stepper press.
+      draw('drawNext2', `Next player draws 2 from ${from}`, () => call('next', ref('me')), 2)
+    }
+  }
   const group = (id: string, label: string, children: Starter<Stmt>[]): Starter<Stmt>[] => (children.length > 0 ? [{ id, label: `${label}\u2026`, children }] : [])
   return [
     ...draws,

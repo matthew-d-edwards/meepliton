@@ -6,18 +6,22 @@
 // survive rule text, so a tagged statement is never taken through text here.
 import type { BuilderBlock, BuilderMeta, GameDefinition, Json, Stmt } from '../../../../engine/types'
 import { uniqueId } from '../../fields'
+import { validBlocks } from './blockRead'
 import { kindOf } from './registry'
 import type { BlockKind, BlockStatus, GenCtx, Output, Settings } from './types'
 
 export type Owns = BuilderBlock['owns']
+/** What `addBlock` says when the start steps are text: they have to be read into steps first (see `commitBlock`). */
+export const SETUP_TEXT = 'The start steps are written as text, so a block cannot add to them.'
+export const isSetupTextError = (r: ModelResult): boolean => 'error' in r && r.error === SETUP_TEXT
 export type ModelResult = { def: GameDefinition; message: string; blockId?: string } | { error: string }
 type ListKey = 'rules' | 'functions' | 'vars' | 'actions'
 const LISTS: ListKey[] = ['rules', 'functions', 'vars', 'actions']
 
-export const blocksOf = (def: GameDefinition): BuilderBlock[] => def.builder?.blocks ?? []
+export const blocksOf = (def: GameDefinition): BuilderBlock[] => validBlocks(def)
 export const blockById = (def: GameDefinition, id: string): BuilderBlock | undefined => blocksOf(def).find(b => b.id === id)
 /** The block that made a rule, function, value or action, so the Index can mark it (and hide it unless Fine-tune only is on). */
-export const ownerOf = (def: GameDefinition, list: ListKey, id: string): BuilderBlock | undefined => blocksOf(def).find(b => (b.owns[list] ?? []).includes(id))
+export const ownerOf = (def: GameDefinition, list: ListKey, id: string): BuilderBlock | undefined => blocksOf(def).find(b => ((b.owns ?? {})[list] ?? []).includes(id))
 const tag = (blockId: string): string => `bld:${blockId}:`
 
 // ── Hash ──────────────────────────────────────────────────────────────────────
@@ -130,7 +134,7 @@ function writeOutput(base: GameDefinition, out: Output, blockId: string, at: Par
     def.phases = phases
   }
   if (out.setup && out.setup.length > 0) {
-    if (typeof def.setup === 'string' && def.setup.trim() !== '') return { error: 'The start steps are written as text, so a block cannot add to them.' }
+    if (typeof def.setup === 'string' && def.setup.trim() !== '') return { error: SETUP_TEXT }
     const stmts = out.setup.map((s, i) => ({ ...s, id: `${tag(blockId)}${i}` }))
     const cur = Array.isArray(def.setup) ? def.setup : []
     def.setup = insertAt(cur, stmts, at.setup)
@@ -250,13 +254,52 @@ export function detachBlock(def: GameDefinition, blockId: string): ModelResult {
   return { def: withBlocks(def, rest), message: `Kept your edits. ${kindOf(b.kind)?.title ?? 'The block'} is now plain rules.` }
 }
 
+/** Names used by anything that is not made by a block, as whole words. */
+function handWrittenWords(def: GameDefinition): Set<string> {
+  const words = new Set<string>()
+  const WORD = /[A-Za-z_][A-Za-z0-9_]*/g
+  const walk = (v: unknown): void => {
+    if (typeof v === 'string') { for (const m of v.matchAll(WORD)) words.add(m[0]) }
+    else if (Array.isArray(v)) v.forEach(walk)
+    else if (v !== null && typeof v === 'object') for (const x of Object.values(v)) walk(x)
+  }
+  const madeByBlock = (list: ListKey, id: unknown): boolean => typeof id === 'string' && blocksOf(def).some(b => (b.owns[list] ?? []).includes(id))
+  for (const [k, v] of Object.entries(def)) {
+    if (k === 'meta' || k === 'schemaVersion' || k === 'builder') continue
+    if (k === 'phases' && Array.isArray(v)) { for (const p of v as Record<string, unknown>[]) { const { actions: _a, ...rest } = p; void _a; walk(rest) } continue }
+    if ((k === 'rules' || k === 'functions' || k === 'vars' || k === 'actions') && Array.isArray(v)) {
+      for (const x of v as { id?: unknown }[]) if (!madeByBlock(k, x?.id)) walk(x)
+      continue
+    }
+    if (k === 'setup' && Array.isArray(v)) { for (const st of v as Stmt[]) if (!(typeof st.id === 'string' && st.id.startsWith('bld:'))) walk(st); continue }
+    if (k === 'result' && blocksOf(def).some(b => b.owns.result)) continue
+    walk(v)
+  }
+  return words
+}
+
+/**
+ * Why removing a block in one tap would lose something: `edited` (it was changed by hand, or its start steps were turned into text,
+ * so removing it would drop or leave behind work) or `used` (rules written by hand read what it made). Null when it is safe.
+ */
+export function removalRisk(def: GameDefinition, b: BuilderBlock): 'edited' | 'used' | null {
+  if (statusOf(def, b) === 'edited') return 'edited'
+  const owned = new Set<string>([...(b.owns.vars ?? []), ...(b.owns.functions ?? []), ...(b.owns.actions ?? [])])
+  if (owned.size === 0) return null
+  const used = handWrittenWords(def)
+  return [...owned].some(id => used.has(id)) ? 'used' : null
+}
+
 /** Remove the block and everything it made. */
 export function removeBlock(def: GameDefinition, blockId: string): ModelResult {
   const b = blockById(def, blockId)
   if (!b) return { error: 'That block is not here any more.' }
   const removed = removeOwned(def, b.owns, b.id)
   const rest = blocksOf(def).filter(x => x.id !== blockId)
-  return { def: reconcile(withBlocks(removed.def, rest)), message: `Removed ${kindOf(b.kind)?.title ?? 'the block'}.` }
+  const title = kindOf(b.kind)?.title ?? 'the block'
+  // The start steps it wrote were turned into text, so the tags that find them are gone and they stay as they are.
+  const stays = (b.owns.stmts ?? []).length > 0 && typeof def.setup === 'string'
+  return { def: reconcile(withBlocks(removed.def, rest)), message: stays ? `Removed ${title}. Its start steps were edited as text, so they stay in the start steps.` : `Removed ${title}.` }
 }
 
 /** Choose the winner block: any old one goes, and the new one (or none) takes its place. */

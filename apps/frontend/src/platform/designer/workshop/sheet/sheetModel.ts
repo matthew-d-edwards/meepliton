@@ -64,7 +64,7 @@ export function readSheet(set: ComponentSet): SheetModel | null {
 
 // ── Cells ────────────────────────────────────────────────────────────────────
 
-export function rawCell(m: SheetModel, r: number, ref: ColRef): Cell | number {
+function rawCell(m: SheetModel, r: number, ref: ColRef): Cell | number {
   const row = m.rows[r]
   if (!row) return undefined
   if (ref.k === 'name') return row.id === '' ? undefined : row.id
@@ -111,7 +111,7 @@ export function coerceLike(text: string, samples: Cell[]): PropValue | PropValue
 }
 
 /** A column of pasted text becomes numbers when every filled cell is a number, yes/no when all are, else words. */
-export function inferColumn(texts: string[]): (PropValue | undefined)[] {
+function inferColumn(texts: string[]): (PropValue | undefined)[] {
   const filled = texts.map(t => t.trim()).filter(t => t !== '')
   const nums = filled.length > 0 && filled.every(t => NUM.test(t))
   const bools = filled.length > 0 && filled.every(t => t === 'true' || t === 'false')
@@ -162,7 +162,7 @@ function setProp(row: ItemDef, name: string, v: Cell): ItemDef {
 }
 
 /** Put a raw value into a cell. */
-export function setRaw(m: SheetModel, r: number, ref: ColRef, v: Cell | number): SheetModel {
+function setRaw(m: SheetModel, r: number, ref: ColRef, v: Cell | number): SheetModel {
   if (ref.k === 'name') return withRow(m, r, row => ({ ...row, id: typeof v === 'string' ? v : '' }))
   if (ref.k === 'count') {
     if (typeof v !== 'number' || !Number.isFinite(v)) return m

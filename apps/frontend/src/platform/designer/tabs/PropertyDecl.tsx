@@ -3,7 +3,7 @@
 import type { GameDefinition, Json, PropertyDecl, PropertyType } from '../../../engine/types'
 import { CheckField, NumberField, SelectField, TextField, uniqueId } from '../fields'
 import { useDesigner } from '../context'
-import { DiagnosticList } from '../ui'
+import { DiagnosticList, InfoButton } from '../ui'
 import { fieldId, useFieldDiagnostics } from '../context'
 import { parseJson } from './kv'
 
@@ -85,8 +85,7 @@ function ChoiceRows({ path, d, onChange, readOnly }: { path: string; d: Decl; on
   }
   return (
     <div className="dz-field" id={fieldId(`${path}.values`)} tabIndex={-1}>
-      <span className="dz-label">The choices</span>
-      <p className="dz-hint">What it can be. The words players see are optional; without them the choice itself is shown.</p>
+      <span className="dz-label">The choices <InfoButton label="About the choices" text="What it can be. The words players see are optional; without them the choice itself is shown." /></span>
       <ul className="dz-rows">
         {values.map((v, k) => (
           <li key={k} className="dz-row">
@@ -134,10 +133,9 @@ export function PropertyFields({ path, value: d, onChange, startLabel = 'Starts 
   }
   const optNum = (key: 'min' | 'max' | 'step', label: string, hint?: string): JSX.Element => (
     <div className="dz-field">
-      <label className="dz-label" htmlFor={fieldId(`${path}.${key}`)}>{label}</label>
+      <span className="dz-label-row"><label className="dz-label" htmlFor={fieldId(`${path}.${key}`)}>{label}</label>{hint && <InfoButton label={`About ${label}`} text={hint} />}</span>
       <input id={fieldId(`${path}.${key}`)} type="number" inputMode="numeric" value={d[key] ?? ''} readOnly={readOnly} placeholder="No limit"
         onChange={e => numberLimits({ [key]: e.target.value === '' || !Number.isFinite(Number(e.target.value)) ? undefined : Math.trunc(Number(e.target.value)) })} />
-      {hint && <p className="dz-hint">{hint}</p>}
     </div>
   )
   const comps = def.components.map(c => c.id).filter(Boolean)
@@ -188,13 +186,11 @@ export function PropertyFields({ path, value: d, onChange, startLabel = 'Starts 
           <NumberField path={`${path}.max`} label="Most entries it can hold (optional)" min={1} max={1000} value={d.max ?? 100} onChange={n => set({ max: n })} />
         </>
       )}
-      {(t === 'player' || t === 'piece' || t === 'place') && <p className="dz-hint">It starts empty (nobody, no piece or no place) until a rule sets it.</p>}
       {t === 'any' && (
         <div className="dz-field">
-          <label className="dz-label" htmlFor={fieldId(`${path}.initial`)}>{startLabel}</label>
+          <span className="dz-label-row"><label className="dz-label" htmlFor={fieldId(`${path}.initial`)}>{startLabel}</label><InfoButton label="About the starting value" text="A plain value is not checked for mistakes. Type null to leave it empty." /></span>
           <input id={fieldId(`${path}.initial`)} type="text" value={d.initial === null || d.initial === undefined ? 'null' : typeof d.initial === 'object' ? JSON.stringify(d.initial) : String(d.initial)} readOnly={readOnly}
             onChange={e => set({ initial: parseJson(e.target.value) })} />
-          <p className="dz-hint">A plain value is not checked for mistakes. Type null to leave it empty.</p>
         </div>
       )}
       <DiagnosticList items={diags} />
@@ -216,8 +212,7 @@ export function DeclaredValues({ path, label, hint, addLabel, rows, onChange, de
   }
   return (
     <div className="dz-field" id={fieldId(path)} tabIndex={-1}>
-      <span className="dz-label">{label}</span>
-      <p className="dz-hint">{hint}</p>
+      <span className="dz-label">{label} <InfoButton label={`About ${label}`} text={hint} /></span>
       <ul className="dz-sublist">
         {names.map(k => {
           const d = declOf(rows[k])

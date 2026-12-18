@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DefinitionRole, DefinitionVisibility, Diagnostic, ExpansionInfo, GameDefinition } from '../../engine/types'
 import { ApiError, designerApi } from './api'
+import { SectionKey, absentSections, stripAbsent, withSections } from './withSections'
 
 export type LoadState = 'loading' | 'ready' | 'forbidden' | 'error'
 export type SaveState = 'idle' | 'saving' | 'saved' | 'failed' | 'conflict'
@@ -60,9 +61,12 @@ export function useDefinitionEditor(id: string): DefinitionEditor {
   defRef.current = definition
   revRef.current = revision
   const validateSeq = useRef(0)
+  /** Lists the stored definition leaves out (an add-on): given empty lists while editing, dropped again when still empty. */
+  const absentRef = useRef<SectionKey[]>([])
 
   const apply = useCallback((d: GameDefinition, rev: number) => {
-    setDef(d)
+    absentRef.current = absentSections(d)
+    setDef(withSections(d))
     setRevision(rev)
     setSavedJson(JSON.stringify(d))
   }, [])
@@ -92,7 +96,7 @@ export function useDefinitionEditor(id: string): DefinitionEditor {
     return () => { cancelled = true }
   }, [id, apply])
 
-  const json = useMemo(() => (definition ? JSON.stringify(definition) : ''), [definition])
+  const json = useMemo(() => (definition ? JSON.stringify(stripAbsent(definition, absentRef.current)) : ''), [definition])
   const dirty = definition !== null && json !== savedJson
 
   // Debounced validation; the latest response wins.
@@ -100,7 +104,7 @@ export function useDefinitionEditor(id: string): DefinitionEditor {
     if (!definition || loadState !== 'ready') return
     const seq = ++validateSeq.current
     const handle = window.setTimeout(() => {
-      designerApi.validate(definition)
+      designerApi.validate(stripAbsent(definition, absentRef.current))
         .then(r => { if (seq === validateSeq.current) setDiagnostics(r.diagnostics) })
         .catch(() => { /* leave the previous diagnostics in place */ })
     }, VALIDATE_DEBOUNCE_MS)
@@ -116,8 +120,9 @@ export function useDefinitionEditor(id: string): DefinitionEditor {
   const replaceDefinition = useCallback((d: GameDefinition) => setDef(d), [])
 
   const doSave = useCallback(async (rev: number): Promise<boolean> => {
-    const def = defRef.current
-    if (!def) return false
+    const current = defRef.current
+    if (!current) return false
+    const def = stripAbsent(current, absentRef.current)
     setSaveState('saving')
     validateSeq.current++ // drop in-flight validations; the save response carries fresh diagnostics
     try {
@@ -143,10 +148,10 @@ export function useDefinitionEditor(id: string): DefinitionEditor {
   const save = useCallback(() => doSave(revRef.current), [doSave])
 
   const validateNow = useCallback(async (): Promise<Diagnostic[]> => {
-    const def = defRef.current
-    if (!def) return []
+    const current = defRef.current
+    if (!current) return []
     const seq = ++validateSeq.current
-    const r = await designerApi.validate(def)
+    const r = await designerApi.validate(stripAbsent(current, absentRef.current))
     if (seq === validateSeq.current) setDiagnostics(r.diagnostics)
     return r.diagnostics
   }, [])

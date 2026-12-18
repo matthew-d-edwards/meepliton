@@ -5,10 +5,11 @@ import { deleteThing } from '../commands'
 import { useWorkshop } from '../ctx'
 import { WhenRow } from '../drawer/WhenRow'
 import { BlockCard } from './BlockCard'
-import { addBlock, blocksOf, changeSettings, detachBlock, removeBlock, resetBlock, statusOf, type ModelResult } from './blockModel'
+import { commitBlock } from './commitBlock'
+import { addBlock, blocksOf, changeSettings, detachBlock, removeBlock, removalRisk, resetBlock, statusOf, type ModelResult } from './blockModel'
 import { MoveCard } from '../rules/MoveCard'
 import { MovePainter } from './MovePainter'
-import { otherMoves, verbOf, type Subject } from './movesOf'
+import { canReplace, otherMoves, verbOf, type Subject } from './movesOf'
 import { boardKindOf, boardOfSet, playFnFor, propsOf, readMove, togglesOf, type Offset } from './mech/verbs'
 import { kindOf, kindsIn } from './registry'
 import type { Settings } from './types'
@@ -70,7 +71,7 @@ export function CanDo({ subject }: { subject: Subject }) {
   const [asking, setAsking] = useState<{ kind: string; same: ActionDef[] } | null>(null)
 
   const run = (label: string, fn: (d: GameDefinition) => ModelResult): void => {
-    ws.commit(label, d => { const r = fn(d); if ('error' in r) { ws.announce(r.error); return null } return { def: r.def, message: r.message } })
+    commitBlock(ws, label, fn)
   }
   /** Adds a verb block aimed at the subject. `replace` are hand-made moves of the same verb that go first. */
   const add = (kind: string, title: string, replace: string[]): void => {
@@ -103,7 +104,7 @@ export function CanDo({ subject }: { subject: Subject }) {
         <div className="dz-cd-ask" role="group" aria-label={`${asked.title} is already here`}>
           <span className="dz-cd-already">Already: {asking.same.map(a => a.label || a.id).join(', ')} (hand-made)</span>
           <div className="dz-cd-askbtns">
-            <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => add(asking.kind, asked.title, asking.same.map(a => a.id))}>Replace them</button>
+            {asking.same.every(a => canReplace(def, a)) && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => add(asking.kind, asked.title, asking.same.map(a => a.id))}>Replace them</button>}
             <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => add(asking.kind, asked.title, [])}>Add alongside</button>
             <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => setAsking(null)}>Cancel</button>
           </div>
@@ -128,7 +129,7 @@ export function CanDo({ subject }: { subject: Subject }) {
               }
             }
             return (
-              <BlockCard key={b.id} block={b} kind={k} status={status} questions={k.controls(def, b.set)} readOnly={readOnly} extra={extra}
+              <BlockCard key={b.id} block={b} kind={k} status={status} risk={removalRisk(def, b)} questions={k.controls(def, b.set)} readOnly={readOnly} extra={extra}
                 onChange={set => run(`Change ${k.title}`, d => changeSettings(d, b.id, resetFor(d, b, set)))}
                 onRemove={() => run(`Remove ${k.title}`, d => removeBlock(d, b.id))}
                 onDetach={() => run('Keep my edits', d => detachBlock(d, b.id))}

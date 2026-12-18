@@ -5,7 +5,8 @@ import { useWorkshop } from '../ctx'
 import type { CmdResult } from '../commands'
 import '../problems.css'
 import { BlockCard, TileNote } from './BlockCard'
-import { addBlock, blocksOf, changeSettings, detachBlock, removeBlock, resetBlock, setWinner, statusOf, type ModelResult } from './blockModel'
+import { commitBlock } from './commitBlock'
+import { addBlock, blocksOf, changeSettings, detachBlock, removeBlock, removalRisk, resetBlock, setWinner, statusOf, type ModelResult } from './blockModel'
 import { handMadeTiles } from './handMade'
 import { kindOf, kindsIn } from './registry'
 import { applyNeed, needOf, type NeedKind } from './tileFix'
@@ -36,13 +37,13 @@ export function GameEndBlocks() {
   }
 
   const run = (label: string, fn: (d: typeof def) => ModelResult): void => {
-    ws.commit(label, d => { const r = fn(d); return 'error' in r ? null : { def: r.def, message: r.message } })
+    commitBlock(ws, label, fn)
   }
   const card = (b: (typeof blocks)[number]) => {
     const k = kindOf(b.kind)
     if (!k) return null
     return (
-      <BlockCard key={b.id} block={b} kind={k} status={statusOf(def, b)} questions={k.controls(def, b.set)} readOnly={readOnly}
+      <BlockCard key={b.id} block={b} kind={k} status={statusOf(def, b)} risk={removalRisk(def, b)} questions={k.controls(def, b.set)} readOnly={readOnly}
         onChange={set => run(`Change ${k.title}`, d => changeSettings(d, b.id, set))}
         onRemove={() => run(`Remove ${k.title}`, d => removeBlock(d, b.id))}
         onDetach={() => run('Keep my edits', d => detachBlock(d, b.id))}

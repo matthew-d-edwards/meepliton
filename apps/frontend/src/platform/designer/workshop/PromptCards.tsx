@@ -194,8 +194,13 @@ function AskedBy({ part, def, p, sites, pending, setPending, update, ro }: {
   const live = rows.filter(r => !r.ask.held)
   const only = live.length === 1 ? live[0] : null
   const say = (r: { site: P.Site; ask: P.Ask }): string => (r.ask.target === undefined ? '' : sayExpr(r.ask.target, baseEnv(def)))
-  const retarget = (r: { site: P.Site; ask: P.Ask }, w: Who): void => { void P.editSite(r.site, steps => P.setAskTarget(steps, r.ask.at, P.whoExpr(w, r.site.ctx))).then(fn => update(fn)) }
-  const remove = (r: { site: P.Site; ask: P.Ask }): void => { void P.editSite(r.site, steps => P.removeAsk(steps, r.ask.at)).then(fn => update(fn)) }
+  /** Applies a script change; when the script was changed by someone else since it was read, nothing is written and the designer is told. */
+  const applyEdit = (fn: (d: GameDefinition) => GameDefinition | null): void => {
+    if (fn(ws.def) === null) { ws.announce('That step changed meanwhile. Nothing was changed; try again.'); return }
+    update(d => fn(d) ?? d)
+  }
+  const retarget = (r: { site: P.Site; ask: P.Ask }, w: Who): void => { void P.editSite(r.site, steps => P.setAskTarget(steps, r.ask.at, P.whoExpr(w, r.site.ctx))).then(applyEdit) }
+  const remove = (r: { site: P.Site; ask: P.Ask }): void => { void P.editSite(r.site, steps => P.removeAsk(steps, r.ask.at)).then(applyEdit) }
   const ask = (place: P.AskPlace): void => update(d => P.askFrom(d, place, p.id, pending)?.def ?? d)
   const moves = places.filter(x => x.kind === 'move')
   const rules = places.filter(x => x.kind === 'rule')

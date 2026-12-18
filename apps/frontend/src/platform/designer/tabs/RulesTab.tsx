@@ -1,7 +1,7 @@
 import type { ActionDef, Expr, FunctionDef, GameDefinition, PhaseDef, ProcedureDef, RuleDef } from '../../../engine/types'
 import { CheckField, SegField, SelectField, TextField, uniqueId } from '../fields'
 import { useDesigner, fieldId } from '../context'
-import { ChipInput, Field, ListItem, Section, moveItem } from '../ui'
+import { ChipInput, Field, InfoButton, ListItem, Section, moveItem } from '../ui'
 import { ExprSlot, ScriptSlot } from '../slots/RuleSlot'
 import { EVENTS, RuleFields } from '../slots/RuleFields'
 import { WhenControl } from '../slots/WhenControl'
@@ -262,11 +262,10 @@ export function StageFields({ def, index: i, update }: ItemProps) {
           hint="Runs when a stage started on top of this one (for example a response window) has finished and play comes back here."
           onChange={v => upd({ ...ph, onResume: v })} />
         <fieldset className="dz-field dz-fieldset dz-clock" id={fieldId(`${p}.clock`)} tabIndex={-1}>
-          <legend className="dz-label">Clock</legend>
+          <legend className="dz-label">Clock <InfoButton label="About the clock" text="The clock starts when the stage starts, and starts again whenever the players who can act change. When a stage where everyone chooses in secret runs out, the choices already made are carried out." /></legend>
           <CheckField path={`${p}.timeLimit`} label="This stage has a time limit" readOnly={readOnly}
             checked={ph.timeLimit !== undefined}
             onChange={on => { const n = { ...ph }; if (on) n.timeLimit = '60'; else { delete n.timeLimit; delete n.onTimeout } upd(n) }} />
-          <p className="dz-hint">The clock starts when the stage starts, and starts again whenever the players who can act change. When a stage where everyone chooses in secret runs out, the choices already made are carried out.</p>
           {ph.timeLimit !== undefined && (
             <>
               <ExprSlot path={`${p}.timeLimit`} label="Seconds allowed" value={ph.timeLimit}
@@ -319,8 +318,7 @@ export function ActionFields({ def, index: i, update }: ItemProps) {
           <TextField path={`${p}.label`} label="Button text" value={a.label} onChange={v => upd({ ...a, label: v })} />
         </div>
 
-        <h3 className="dz-subhead">What the player chooses</h3>
-        <p className="dz-hint">Each choice is something the player gives when doing this action: a card, several cards, a number or a word. An action can ask for up to {MAX_PARAMS} choices.</p>
+        <h3 className="dz-subhead">What the player chooses <InfoButton label="About choices" text={`Each choice is something the player gives when doing this action: a card, several cards, a number or a word. An action can ask for up to ${MAX_PARAMS} choices.`} /></h3>
         <ul className="dz-sublist">
           {params.map((pr, k) => (
             <li key={k} className="dz-subitem">
@@ -335,7 +333,6 @@ export function ActionFields({ def, index: i, update }: ItemProps) {
             title={params.length >= MAX_PARAMS ? `An action can ask for at most ${MAX_PARAMS} choices.` : undefined}
             onClick={() => upd(withParams(a, [...params, { name: uniqueId('choice', names), label: '', from: '' }]))}>Add a choice</button>
         )}
-        {params.length >= MAX_PARAMS && <p className="dz-hint">An action can ask for at most {MAX_PARAMS} choices.</p>}
 
         <h3 className="dz-subhead">Rules for allowing it</h3>
         <ul className="dz-sublist">

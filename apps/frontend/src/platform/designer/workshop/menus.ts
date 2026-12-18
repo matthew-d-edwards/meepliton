@@ -8,7 +8,7 @@ import { EditResult, appendAfter, insertBefore, moveStage } from './flow/flowMod
 import { GAME, Thing, indexOfThing, nameOf, sectionOf, splitSpace } from './model'
 
 export type MenuGroup = 'add' | 'change' | 'organise' | 'remove'
-export type UiVerb = 'addon' | 'rename' | 'picture' | 'moveTo' | 'uses' | 'recipes' | 'delete' | 'faces' | 'sheetUse' | 'boardPicture' | 'matPicture' | 'icons' | 'library' | 'look'
+export type UiVerb = 'addon' | 'rename' | 'picture' | 'moveTo' | 'uses' | 'delete' | 'faces' | 'sheetUse' | 'boardPicture' | 'matPicture' | 'icons' | 'library' | 'look'
 
 export interface MenuEntry {
   id: string
@@ -286,7 +286,6 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
       E('boardPicture', 'Put a board on a picture...', 'change', { ui: 'boardPicture', description: 'Place spaces by hand on a map or board picture.' }),
       E('icons', 'Icons for values and words...', 'change', { ui: 'icons' }),
       E('look', 'Table background and colours...', 'change', { ui: 'look', description: 'A background picture, colours and lettering.' }),
-      E('recipes', 'Add a ready-made pattern...', 'add', { ui: 'recipes', description: 'Deal cards, take turns, draw, play, score, bid, roll a die.' }),
       E('end', 'How does it end?', 'add', {
         children: [
           ...def.vars.filter(v => v.scope === 'player').map(v => E(`first-${v.id}`, `First to reach a ${v.label || v.id} wins`, 'add', { run: d => C.firstToReach(d, v.id) })),

@@ -54,7 +54,7 @@ function useSaidCond(def: GameDefinition, when: unknown, env: (d: GameDefinition
 }
 
 /** "Move the chosen card to your hand, and 2 more steps" for a script. */
-export function sayScript(said: Said | null): string {
+function sayScript(said: Said | null): string {
   if (!said) return '\u2026'
   if (said.count < 0) return 'Shown as code.'
   if (said.count === 0 || said.first === null) return 'Does nothing yet.'
@@ -63,7 +63,7 @@ export function sayScript(said: Said | null): string {
 }
 
 /** What an action does, in a line: its first step, and when it is allowed. */
-export function useActionSummary(def: GameDefinition, a: ActionDef): { does: string; only: string | null } {
+function useActionSummary(def: GameDefinition, a: ActionDef): { does: string; only: string | null } {
   const env = (d: GameDefinition): Env => envForAction(d, a as { params?: { name: string; label?: string; kind?: string }[] })
   const said = useSaidScript(def, a.effect, env)
   const reqs = a.require ?? []

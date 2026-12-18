@@ -27,12 +27,16 @@ export function readNext(def: GameDefinition, m: FlowModel, id: string): NextRea
   }
   if (s.leaves) return { kind: 'back' }
   if (s.ends) return { kind: 'end' }
+  // A step that only enters another one has a way on; it is shown, never rewritten.
+  const enters = [...new Set(s.out.filter(o => o.kind === 'enter').map(o => o.to))]
+  if (enters.length > 0) return { kind: 'many', to: enters }
   void def
   return { kind: 'none' }
 }
 
 const goto = (id: string): string => `goto(${JSON.stringify(id)});`
-function withGoto(script: Script | undefined, id: string): Script {
+/** Add a `goto` after what a script already does, in the form it is written in. */
+export function withGoto(script: Script | undefined, id: string): Script {
   if (Array.isArray(script)) return [...script, { op: 'do', fn: 'goto', args: [{ op: 'lit', value: id }] }]
   const t = (script ?? '').trimEnd()
   return t === '' ? goto(id) : `${t}\n${goto(id)}`
