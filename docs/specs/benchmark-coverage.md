@@ -1,6 +1,6 @@
 # Benchmark coverage: proving the platform with original stand-in games
 
-**Status:** living checklist · **Updated:** 2026-12-17
+**Status:** living checklist · **Updated:** 2026-12-18
 
 The owner named six well-known games as the bar the platform must clear. Those titles are
 not recreated here. Each is represented by an **original game** that must exercise every
@@ -11,6 +11,10 @@ Legend — **Sim**: passed 200 random games at every player count with no dead e
 hits or rule errors (`tools/gamecheck`). **Site**: played to the end through the real site
 with dev accounts. **Builder**: re-created or edited in the game builder. Blank = not yet.
 
+Rule spellings in this file are those of `schemaVersion` 5 (`engine-core-format.md` 32 to 35). The older names
+(`pathCost`, `spread`, `holderPlayer`, `isEmpty`, `countWhere`, `moveTop`) are now `distance`, `reachable`, `owner`,
+`count(x) == 0`, `count` and `move(take(...))`.
+
 ## 1. Symbol-spotting race → `magpie`
 
 | Mechanic | How it is expressed | Sim | Site | Builder |
@@ -20,7 +24,7 @@ with dev accounts. **Builder**: re-created or edited in the game builder. Blank 
 | First correct claim wins; late claims fail harmlessly | `require` on the current centre card; engine applies in arrival order | ✔ | ✔ | |
 | Tap a symbol on a card | part targets in the renderer | n/a | ✔ | |
 | Penalty for a wrong call | loose `require`, effect penalises | ✔ | ✔ | |
-| Timed rounds | phase `timeLimit` and `onTimeout` (15.3); the example has a ten-minute round clock | | | |
+| Timed rounds | phase `timeLimit` and a `timeout` rule on the phase (15.3, 35.3); the example has a ten-minute round clock | | | |
 
 ## 2. Route claiming on a map → `ridge-lines`
 
@@ -41,7 +45,7 @@ with dev accounts. **Builder**: re-created or edited in the game builder. Blank 
 | Draw a tile, rotate it, edges must match neighbours | piece `state` rotation, edge properties, link kinds | ✔ | ✔ | |
 | Board grows from the tiles placed, no fixed edge | starts as the green's space; after each tile a procedure `addSpace`s the missing neighbours and `addLink`s all four sides both ways (kinds `n`/`e`/`s`/`w`); spaces named `row,col`, laid out at x = col, y = row | ✔ | | |
 | Place a follower on a tile to claim a feature | piece on piece (`on(tile)`) | ✔ | ✔ | |
-| Score a feature when completed; return the follower | `spread`/`groups`, triggered rule | ✔ | ✔ | |
+| Score a feature when completed; return the follower | `reachable`/`groups`, triggered rule | ✔ | ✔ | |
 | End-game scoring of unfinished features | standing rule | ✔ | ✔ | |
 | Unplaceable tile is discarded and redrawn | effect loop | ✔ | ✔ | |
 
@@ -54,7 +58,7 @@ with dev accounts. **Builder**: re-created or edited in the game builder. Blank 
 | Open bids of any amount | fixed-step raises today; `number` input (15.1) not yet used in `brownout` (see `honeycomb-hollow`) | part | part | part: rebuilt with the same fixed raises (1, 2, 5, 10) as the original; a typed bid was not tried |
 | Market whose price rises as stock falls | price ladder boards + function | ✔ | ✔ | UI + text: both ladders drawn and priced by UI; the price and fill-up formulas are text |
 | Reverse turn order for buying and building | `reverse(order)` | ✔ | ✔ | text: `reverse(order)` lives in a routine |
-| Cheapest connection cost across the network | `pathCost` over weighted links | ✔ | ✔ | UI + text: 14 towns and 28 priced links drawn by UI; `pathCost` is text |
+| Cheapest connection cost across the network | `distance` over weighted links | ✔ | ✔ | UI + text: 14 towns and 28 priced links drawn by UI; `distance` is text |
 | Limited capacity per town, opening up with player count | space property + player count | ✔ | ✔ | text: a calculation and a condition |
 | Fuel storage limits and burning | counts on places | ✔ | ✔ | UI + text: fuel pieces and places by UI; limits are a calculation and a routine in text |
 | Payout table by towns powered | function | ✔ | ✔ | text: a list lookup in a calculation |
@@ -72,8 +76,9 @@ actions on average).
 
 It is **not** a no-code build. Text was typed in 83 places (21 calculations, 11 action effects,
 9 stage hooks, 9 action conditions, 8 computed values, 7 look formulas, 6 routines, 5 action
-choice lists, 4 rule parts, 2 setup/score, 1 reveal order). Four of those conditions were later
-found to be reachable by cards. After three Workshop fixes (a "Choices come from" picker,
+choice lists, 4 rule parts, 2 setup/score, 1 reveal order). (At the time of the run a stage's start,
+end and timeout steps were a separate "stage hook" editor. Since `schemaVersion` 5 they are ordinary rule cards, 35.3.) Four of those
+conditions were later found to be reachable by cards. After three Workshop fixes (a "Choices come from" picker,
 calculations with their inputs usable inside sentence cards and routine steps, and a sentence card
 for computed values) 15 of the 83 were redone without text, leaving 68. Still text: every
 calculation, every script that uses a list function, a lambda, `var` or `else`, setting a yes/no
@@ -105,7 +110,7 @@ not linked here.
 | Unpicked roles gain a bonus each round | `state` values on the job pieces | ✔ | ✔ | |
 | Rotating start player | assignable `order` | ✔ | ✔ | |
 | Buildings bought from a shared supply, each with a unique power | `items` with `abilities`, piece `rules` and `modifiers`; owned buildings sit in a `live` player zone | ✔ | ✔ | |
-| A building changes a number another rule uses (cost, yield, storage, sale price, points) | `modified("name", base, subject)` with `holderPlayer(self) == subject` | ✔ | ✔ | |
+| A building changes a number another rule uses (cost, yield, storage, sale price, points) | `modified("name", base, subject)` with `owner(self) == subject` | ✔ | ✔ | |
 | A building reacts to events (a rival delivers; a round starts) | piece rules `on: "acted"` and `on: "changed"` | ✔ | ✔ | |
 | A building forbids something to rivals | piece rule `on: "check"` | ✔ | ✔ | |
 | A building does something once when bought | `run(building, "onBuild")` | ✔ | ✔ | |
@@ -120,18 +125,19 @@ not linked here.
 
 Site tick basis: one three-player game played to the end through the real site with random legal clicks (482 clicks, no page errors). That shows the game runs and finishes in the real UI; it does not confirm each building power was seen on screen.
 
-## The 19 example games
+## The 20 example games
 
 Every example ships in `src/Meepliton.Engine/Examples/` and is seeded at startup. The first
 six are the stand-ins above. The other twelve are small or classic games that each prove a
-group of features on their own.
+group of features on their own. The last two (`cut-and-carry`, `fenlight`) are the two heavier
+families of sections 7 and 8.
 
 | Example | What it exercises |
 |---|---|
 | `magpie` | no turns, list-valued properties, part faces, phase time limit |
 | `ridge-lines` | map board with claimable links, picture board, sheet art and icons, secret goals, `longestTrail`, simultaneous phase |
 | `hedgerows` | tile rotation, a board that grows with every tile (`addSpace`, `addLink`), pieces on pieces, sheet art, undo, manual end of turn |
-| `brownout` | nested auction phases, derived turn order, `pathCost`, simultaneous choice, confirmations, table layout |
+| `brownout` | nested auction phases, derived turn order, `distance`, simultaneous choice, confirmations, table layout |
 | `lemonade-row` | pieces on pieces, `create` and `destroy`, distance on a map, round-end procedures, table layout |
 | `honeycomb-hollow` | piece abilities, rules and modifiers, prompts, confirmations, undo, `number` and `pickMany` inputs, sheet art, icons, table layout |
 | `pig` | dice, push-your-luck turn |
@@ -146,13 +152,14 @@ group of features on their own.
 | `tidepools` | placing on a board, group scoring with `groups` |
 | `euchre` | teams, bidding, prompts, confirmations, table layout |
 | `night-market` | simultaneous choice, passing hands, `confirm: "last"` |
-| `cut-and-carry` | table widgets (the first example to write its own), values on links, routes chosen link by link over rivals' canals, side moves, a sealed turn-order bid, loans taken inside a payment, a piece carrying pieces (goods shown on a town), standing end rule |
+| `cut-and-carry` | table widgets (the first example to write its own), values on links, routes chosen link by link over rivals' canals (a walked order), side moves, a sealed turn-order bid, loans taken inside a payment, a piece carrying pieces (goods shown on a town), standing end rule |
+| `fenlight` | generated hex board with holes, corners and sides, dice production, mixed-cost payments and trades by `amounts`, open trading on anyone's turn (`also` side moves), a blocker piece, hidden cards, longest-chain award, hand-placed table widgets |
 
 ## Built in the Workshop
 
 Added 2026-12-17. Two games were built from start to finish through the Workshop with no
 text editing at all: one small game ("Coin Garden duel") and one art-led game ("Gem Garden").
-They are not stand-ins for the six benchmark games, so the **Builder** column below stays empty.
+They are not stand-ins for the six benchmark games, so the **Builder** column above stays empty.
 None of the six heavy stand-ins has yet been rebuilt through the Workshop.
 
 ## What this checklist is for
@@ -162,49 +169,55 @@ A row is only finished when all three columns are ticked. Rows marked "part" or 
 empty everywhere on purpose: none of the six stand-in games has yet been built through the
 Workshop, which is the real test of "no code".
 
-## Planned: two heavier families (not built yet)
+## Two heavier families: built as original stand-ins (2026-12-18)
 
-Added 2026-12-18 at the owner's request. Neither stand-in exists yet, so **Sim**, **Site** and **Builder** are empty
-on every row. "How it is expressed" says what the engine can do **today**, citing the format reference
-(`engine-core-format.md`) and an example that already does it. G-numbers are engine gaps and B-numbers builder
-additions, both listed in `docs/specs/heavy-games-gaps.md`, which also holds the rules of the two stand-ins.
+Both stand-ins now exist as data-only definitions, were run through `tools/gamecheck`, and were played on the site.
+They are original games: no published game's names, maps, cards or numbers are used. The mechanic lists below say how
+each is expressed **today**, citing the format reference (`engine-core-format.md`). G-numbers (engine gaps) and
+B-numbers (builder additions) refer to `docs/specs/heavy-games-gaps.md`, which says which are closed. **Builder** is
+empty on every row: neither game has been rebuilt in the Workshop.
 
-### 7. Hex-island settling and trading → `fenlight` (planned)
+### 7. Hex-island settling and trading → `fenlight`
 
-| Mechanic | How it is expressed | Sim | Site | Builder |
-|---|---|---|---|---|
-| Board of hex tiles, number tokens on them | hex generator (12.1) plus space `state` for terrain and number (21.1, 21.4); `tidepools` uses the hex generator | | | Paint draws hexes; terrain and numbers as space values need B1 |
-| Non-rectangular island | **awkward**: the generator only makes rows × columns; the Workshop's "Off" brush only hides the outline, so the space and its links stay and every rule must skip it by a painted property. Needs G2 (`off`) | | | needs B1 |
-| Buildings on hex corners | **awkward**: no generator makes corners. Today a hand-drawn board (picture board, 12.1) of about 70 corner spaces plus 150 hidden cell-to-corner links, all placed by hand. Needs G1 | | | needs B1 |
-| Roads on hex edges | **awkward**: same as corners; a side is a link between two corners with `place: true` (12.1). Needs G1 | | | needs B1 |
-| Distance rule between buildings | `all(linked(c, "side"), n => isEmpty(n))` once G1 exists (12.2) | | | needs B2 |
-| Two dice; every tile with that number pays each adjacent building | `random` + `foreach` over spaces and `linked(cell, "corner")` (1.8, 12.2); needs G1 for "adjacent" | | | needs B3 |
-| Blocker piece stops a tile and steals a random card | a piece on a space (12.1); `random` pick from a hidden hand (1.8). Undo is correctly lost (20.6) | | | text only today |
-| Discard half on a certain roll | `prompt(players, …)` with a `pick` whose `count` is an expression (20.5, 20.6), when resources are pieces; `honeycomb-hollow` uses prompts | | | partly: a Question, the count is text |
-| Trade with the bank at 4:1, better through harbours | `pickMany` from your hand with a `require` (15.1) and a ratio function over owned harbour corners (or a modifier, 15.2) | | | needs B4 |
-| Open offers, counter-offers, anyone may accept, during another player's turn | **awkward**: `active` = everyone in a `turns` phase (13.2) with `require me == current` on turn moves. That turns off manual end of turn and undo for the turn player (20.6) and floods the bots. "What I want" cannot be picked from others' hidden hands. Needs G3 (side moves) and G4 (amounts) | | | needs B4 |
-| Development cards bought face-down, playable from next turn | hidden deck, owner-only zone, piece `state` holding the round bought (11.2, 21.1); round counter by an `on: "turn"` rule | | | text for the "not this turn" test |
-| Hidden point cards that can end the game | owner zone read by a standing rule (13.4). Not checked: whether that read stops every move being taken back (20.6 "learned something") | | | |
-| Longest road, broken by a rival building | **awkward**: `longestTrail` (12.2) cannot refuse to pass through a space; rival buildings must be faked by dropping links. Needs G5 | | | needs B5 |
-| Awards that move between players | a single award piece moved to the new leader by a rule on `moved` (13.4); keeps the holder on a tie. `lemonade-row` has first-to awards that never move | | | needs B5 |
-| Variable set-up | shuffle terrain and number pieces in `setup`, then place them (14.1, 1.9); options (15.4) for a fixed starter map | | | partly: Set up places fixed pieces only |
-| Snake-order first placement | a `queue` list variable read by the phase, as in `honeycomb-hollow` (13.6) | | | needs B6 |
-
-### 8. Railway-style network and delivery → `cut-and-carry` (built 2026-12-18, an original game; see `src/Meepliton.Engine/Examples/cut-and-carry.json`)
+Sim figures (seed 7, 200 games per player count): 2 players 200 of 200 finished, 491 actions on average; 3 players 200 of
+200, 478; 4 players 200 of 200, 512. No dead ends, limit hits or rule errors.
 
 | Mechanic | How it is expressed | Sim | Site | Builder |
 |---|---|---|---|---|
-| Large map, towns of different colours | hand-drawn board, about 36 towns and 80 links (12.1); well inside 400 spaces and 3,000 links | | | picture board draws it; colours by Paint |
-| Building a link over several turns, terrain costs | **awkward**: a link cannot hold values (21.4: "boards themselves have no changeable values", links none). Today: segment pieces on the link place, count them against `l.length`, owner from the pieces. Needs G6 | | | needs B2 |
-| Goods seeded in towns | `create` or `moveTop` from a shuffled bag (14.2, 1.9); `lemonade-row` creates demand markers | | | Set up places fixed pieces only |
-| Deliver along several links to a town of the cube's colour, not passing a matching town | **awkward**: `pathCost` and `reachable` give a cost or a set, not the path; the player must choose the path because owners score. Today: an `order` input over all links (15.1) with a long `require` testing that they chain. Needs G7 | | | needs B9 |
-| One point to each link's owner | `foreach` over the chosen links (1.3) once the path exists | | | |
-| Barge class limits how many links a delivery may use | player value read in the route's `max` (G7) | | | |
-| Borrowing when money is short, interest each round, points lost at the end | signed integers, a procedure that borrows inside the paying move, a round-end procedure, `result.score` (13.6). Borrowing on another player's turn needs G3 | | | needs B10 |
-| Income that rises then falls with score | a list lookup in a function; `brownout` pays out from a table | | | text: a calculation |
-| Auction for first player each round | `enter` / `leave` bidding phase (13.3) as in `brownout` | | | UI + text, as in `brownout` |
-| Three action rounds per turn from a menu | a phase counter and `current = next(current)` after each action (13.2, 13.6) | | | needs B8 |
-| One-off operation cards | piece abilities run once (`run`, 15.2), as `honeycomb-hollow`'s buildings | | | Power cards (Workshop) |
-| "First to do X" awards | player values and a standing rule, as `lemonade-row` | | | text |
-| Secret personal goals | owner zone plus `reachable` over owned links, as `ridge-lines` | | | text |
-| Game ends when N towns are empty | standing rule with `countWhere` (13.4, 14.3) | | | Game end has no "N places empty" choice |
+| Board of hex tiles, number tokens on them | hex generator (12.1) with per-space values for terrain, number and shore (33.1) | ✔ | ✔ | Paint draws hexes; painting space values is not yet in the builder (B1) |
+| Non-rectangular island | holes switch generated spaces off with their links (26) | ✔ | ✔ | needs B1 |
+| Buildings on hex corners, roads on hex edges | corners and sides on a generated board (27); a side is a link that holds pieces | ✔ | ✔ | needs B1 |
+| Distance rule between buildings | `linked(c, "side")` over corners, with `count(x) == 0` | ✔ | ✔ | needs B2 |
+| Two dice; every tile with that number pays each adjacent building | `random`, `foreach` over spaces and `linked(bed, "corner")`; 1 per hut, 2 per hall | ✔ | ✔ | needs B3 |
+| Blocker piece stops a tile and steals a random card | a piece on a space; `random` pick from a hidden hand. Undo is correctly lost (20.6) | ✔ | ✔ | text only today |
+| Discard half on a certain roll | a prompt with an `amounts` pick (30) | ✔ | ✔ | partly: a Question; the pick is text |
+| Mixed-cost building and bank trade | `amounts` input with per-kind limits and a total (30); cost shapes are checked by hand-written functions | ✔ | ✔ | needs B4 |
+| Open offers, counter-offers, anyone may accept, during another player's turn | `also` side moves (31): they leave the turn player's clock and undo alone | ✔ | ✔ | needs B4 |
+| Development cards bought face-down, playable from next turn | hidden deck, owner-only zone, piece value holding the round bought | ✔ | ✔ | text for the "not this turn" test |
+| Hidden point cards that can end the game | owner-visible zone read by a standing rule; visibility rules of 33.2 apply | ✔ | ✔ | |
+| Longest road, broken by a rival building | `longestTrail` with a space that breaks the trail (28) | ✔ | ✔ | needs B5 |
+| Awards that move between players | two 2-point lanterns (longest boardwalk, most kinds of bed touched) held by one player each and passed on a strict beat | ✔ | ✔ | needs B5 |
+| Variable set-up | bed kinds and number discs are dealt in `setup` by a loop and a throwaway list (no "deal these values to those spaces" step); one option, "Points to win" (7 to 15, default 11) | ✔ | ✔ | partly: Set up places fixed pieces only |
+| Snake-order first placement | not confirmed in the built game; the planned design was a `queue` list value read by the phase, as in `honeycomb-hollow` | | | needs B6 |
+
+### 8. Railway-style network and delivery → `cut-and-carry`
+
+Sim figures were not written into the docs; run `tools/gamecheck` at 2 to 5 players for current numbers.
+
+| Mechanic | How it is expressed | Sim | Site | Builder |
+|---|---|---|---|---|
+| Large map, towns of different colours | hand-drawn board, 17 towns and 32 links (12.1); well inside 400 spaces and 3,000 links | ✔ | ✔ | picture board draws it; colours by Paint |
+| Cutting a canal, terrain costs | values on links: `owner`, `built`, `silt` and a cost by terrain (25); a cut is paid in one move | ✔ | ✔ | needs B2 |
+| Goods seeded in towns | `create` from a shuffled bag, topped up each round (14.2, 1.9) | ✔ | ✔ | Set up places fixed pieces only |
+| Deliver along several links to a town that wants the goods, not passing one | a walked order (`order` with a `start`, `via`, `stop` and `end`, 29.2, 35.1): the player picks link by link | ✔ | ✔ | the builder cannot create a walk from scratch (unconfirmed) |
+| Rivals pay the link owner | `foreach` over the chosen links charges a toll to each rival owner; the carrier scores a point per link | ✔ | ✔ | |
+| Barge class limits how many links a delivery may use | player value read in the walk's `max` (`2 + me.barge`) | ✔ | ✔ | |
+| Borrowing when money is short, interest each round, points lost at the end | notes: `borrow` and `repay` are `also` side moves (31); a round-end rule charges interest; notes count against the final score | ✔ | ✔ | needs B10 |
+| Bid for turn order each round | a sealed, simultaneous bid of 0 to 4 coins, every bid paid, then `order` is sorted by bids | ✔ | ✔ | UI + text, as in `brownout` |
+| Three moves per turn from a menu | a player value (`ap`) counted down by a procedure; "N moves then pass" has no building block | ✔ | ✔ | needs B8 |
+| Goods age and spoil | a value on each good, raised at round end; spoiled goods are destroyed | ✔ | ✔ | text |
+| Canals silt up with traffic | a link value raised by each delivery; a link at 3 silt cannot be used until dredged | ✔ | ✔ | text |
+| Game ends after a round limit or when 5 towns hold no goods | a round-end rule sets a flag; a standing rule scores | ✔ | ✔ | Game end has no "N places empty" choice |
+
+Not in the built game (they were in the plan): one-off operation cards, "first to do X" awards, secret personal goals, and an income
+track that rises then falls. Round-end income is a flat 4 coins.

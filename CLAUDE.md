@@ -38,6 +38,7 @@ apps/frontend/src/games/custom/ Generic table for Workshop games
 apps/frontend/src/platform/designer/workshop/   The Workshop, the no-code game builder
 tools/gamecheck/                CLI that plays random games of a definition and reports dead ends
 tools/art/                      Generators for example-game art
+tools/upgrade-db/               Rewrites stored game definitions to the current format (dry run unless --write)
 apps/frontend/src/games/        One React module per game
 apps/frontend/src/games/registry.ts   ← only file edited when adding a game
 packages/ui/src/                Platform chrome components (lobby, room screens)

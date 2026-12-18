@@ -18,11 +18,11 @@ Open **Game designer** from the menu, then choose **New game**. Start from a sta
 ## What a game is made of
 
 - **Pieces** are the things you play with: cards, tokens, tiles, dice.
-- **Places** are where pieces sit: a draw pile, a hand, a discard pile. A place belongs to the whole table or to each player.
-- **Boards** are places made of spaces joined by links: a grid, a hex board, a track or a ring.
-- **Values** are numbers or words the game remembers, such as a score.
+- **Places** are where pieces sit: a draw pile, a hand, a discard pile. A place is shared by the whole table, or each player has their own.
+- **Boards** are places made of spaces joined by links: a grid, a hex board, a track or a ring. A board can be shared, or each player can have their own, such as a player mat. Several pieces can sit on one space. The table draws them side by side.
+- **Values** are numbers or words the game remembers, such as a score. Pieces, places and boards can all have values. On a board, a value can belong to each space or to each link, such as a toll on a road.
 - **Moves** are what players can do: draw, play a card, pass.
-- **Steps** are the parts of a turn. Each step says who acts and which moves are allowed.
+- **Steps** are the parts of a turn. Each step says who acts and which moves are allowed. The Workshop also calls a step a **stage**.
 
 ## Make a card game in ten clicks
 
@@ -61,6 +61,32 @@ Select a thing to edit it in the drawer. Every thing has the same few tabs.
 - **Can do** shows what players can do with the thing, as tiles such as Move, Play and Draw.
 - The drawer's footer has **Used in** (where the thing is used), **Copy** and **Delete**.
 
+### Values
+
+A piece, a place or a board keeps its values in one list. Under **Values**, use **Add** to make one, then **Edit** to change it. Each value has:
+
+- **Name** and a kind, such as a number, a choice or yes/no.
+- **Seen by**: **All**, **Owner** or **None**. **Owner** is for things that belong to one player. A shared place or board has no owner, so **Owner** is off there.
+- **On**, for boards only: **Spaces** or **Links**. A value on spaces is one for each space. A value on links is one for each link.
+
+### Who sees a place or board
+
+Places and boards have the same **Who sees** settings:
+
+| Setting | Choices | What it does |
+|---|---|---|
+| **Whose** | Shared, Each player | One copy for the table, or one copy for each player. A board that is **Each player** is a player mat. |
+| **Seen by** | All, Owner, Top only, None | Who sees the pieces. **Owner** is for **Each player** only. **Top only** shows everyone just the top piece of each place. |
+| **Counts seen by** | All, Owner, None | Who is told how many pieces a place holds. |
+
+On a board that is not seen by **All**, players still learn where pieces are, but not which pieces they are. Set **Counts seen by** to hide how many as well.
+
+If you switch a place or board from **Each player** back to **Shared**, any **Owner** setting goes back to **All**.
+
+Status lines and calculated values show each player only what that player may see. A total that adds up other players' hidden values shows nothing to a player who cannot see all of them. To show a total to everyone, keep it in a value that a rule updates.
+
+Show or hide a single piece with the **Hide** and **Show** steps in a rule. They are one step with three forms: hide it from everyone, show it to chosen players, or let its place decide again. A piece forgets this when it moves to another place.
+
 ## Make a rule
 
 In **Rules**, the **Turn** is a picture of play: a start, your steps in order, and an end. Select a step to see:
@@ -74,6 +100,38 @@ A rule is a card that reads **When**, **If**, **Do**: when a card is played, if 
 
 **Add** also makes a **Move**, a **Step**, a **Question** or a **Value**.
 
+### Rules for a stage
+
+A stage has no separate editor for what happens when it starts or ends. Its rules are ordinary **When / If / Do** cards. In **When…**, under **A stage**, choose one of:
+
+| When | It runs |
+|---|---|
+| **The stage starts** | When play arrives at the stage |
+| **The stage ends** | When play leaves the stage for another |
+| **The stage is back in play** | When a stage that was paused comes back |
+| **Everyone has chosen** | After everyone who chose in secret has chosen, and the picks are carried out. Only for stages where everyone acts at once. |
+| **Time runs out** | When the stage's clock runs out. Only for stages with a time limit. |
+
+You can add several cards for one event. They run in the order you list them. A rule written on a stage only concerns that stage. The Rules list may also describe these as "starts", "ends", "resolves" and "times out".
+
+### Common steps
+
+When you build a rule or a move, the **Do** menu offers steps such as these:
+
+- **Move to a place** moves a piece, or a whole pile, to a place. It is the one step for every kind of move, including moving a number of pieces off the top of a pile and moving everything at once.
+- **Shuffle a place**, **Add to a value**, **Set a value**, **Roll a die** and **Write a message in the game log**.
+- **Hide** and **Show** a piece, as described under Who sees a place or board.
+
+### Picks that follow each other
+
+A move can ask a player to pick several things. Two kinds exist:
+
+- **Several pieces**: the player picks any number from a list. In **Ask the player to choose**, this is **Several pieces**. A question can also ask for pieces **in order**, and the order reaches the rules.
+- **A walk**: each pick depends on the one before. Routes along a map and chains of jumps work this way. The player picks one link or jump at a time.
+
+Both are part of the engine. To see a walk, open **Cut-and-Carry** from the examples: players choose a route link by link.
+
+**Not yet in the builder.** The engine also has payment-style picks, where the player chooses how many of each kind, such as 2 clay and 1 reed. The builder cannot create these yet. **Fenlight** uses them for payments and trades. You can open and play that game, but you cannot add a new payment pick from scratch.
 ### Mechanics
 
 **Add**, then **Mechanic**, opens ready-made parts. Each asks a few questions and keeps its settings, so you can change them later.
@@ -113,6 +171,7 @@ Each rule card has one **Fine-tune** fold. It is the only place that shows the r
 Some common things are not ready-made yet:
 
 - **Roll and move along a track** is a starter on the **Game** screen, not a mechanic. It writes ordinary rules once. Change the track length later by editing those rules in Fine-tune.
+- **Trading between players, loans and "a set number of moves, then pass"** are not mechanics.
 - **Auction order** (who bids first) is not a mechanic. Bid gives you the bidding. Turn order from a value, such as fewest towns first, needs Fine-tune.
 - **Deal** works only at the start of the game. Dealing again each round needs a rule.
 - **Rounds, push your luck, drafting and tile matching** are not mechanics. Build them from When cards, or use Fine-tune.

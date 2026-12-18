@@ -1,79 +1,45 @@
 # Heavy games: engine and builder gaps
 
-**Status:** analysis, not started · **Date:** 2026-12-18
+**Status:** both stand-ins built and playtested; engine gaps closed; builder gaps and a short list of recipe gaps remain · **Updated:** 2026-12-18
 
 Families: hex-island settling and trading, and railway-style network building and delivery. Mechanic-by-mechanic tables
 are in `benchmark-coverage.md` (sections 7 and 8). Section numbers below are those of `engine-core-format.md`. No published
 game's names, maps, cards or numbers are used.
 
-## Engine gaps (G)
+The analysis written before building named eight engine gaps (G1 to G8) and twelve builder additions (B1 to B12). Both original stand-ins
+were then built as data only: `fenlight` (`src/Meepliton.Engine/Examples/fenlight.json`) and `cut-and-carry`
+(`src/Meepliton.Engine/Examples/cut-and-carry.json`). Rule spellings are those of `schemaVersion` 5.
 
-Each addition is a general building block, not a feature for one kind of game.
+## Engine gaps (G): closed
 
-**G1. Corners and sides on generated boards.** Generators make cells and cell-to-cell links only (12.1). Today corners
-mean hand-drawing about 70 spaces and 250 links. Sketch:
+Each addition was a general building block, not a feature for one kind of game.
 
-```jsonc
-"generate": { "kind": "hex", "rows": 5, "cols": 5, "corners": true, "sides": true }
-```
+| | Gap | Closed by |
+|---|---|---|
+| G1 | Corners and sides on generated boards | 27: `corners` and `sides` on a generator; `linked(cell, "corner")`, `linked(corner, "side")` |
+| G2 | Removing generated spaces | 26: holes switch generated spaces and their links off |
+| G3 | Side moves outside your turn | 31: a phase's `also` list; they leave the turn player's undo and clock alone |
+| G4 | Choosing how many of each kind | 30: the `amounts` parameter and `moveAmounts` |
+| G5 | A trail that a space can break | 28: `longestTrail` with a space test and a fixed bound |
+| G6 | Values on links | 25: a board's `vars` with `"on": "link"` |
+| G7 | Routes: the path itself | 29 and 35.1: `route`, `trail` and a walked `order` with a `start` |
+| G8 | Listing cut short with no warning | 24.1: a list of moves says when it is not complete |
 
-- `corners`: one space per lattice corner (ids `v1`… in reading order, prop `corner: true`), joined to its cells by hidden
-  two-way links of kind `corner`.
-- `sides`: a drawn link of kind `side` between neighbouring corners, which is a place (`board@~s12`).
-- No new functions: `linked(cell, "corner")`, `linked(corner, "corner")`, `linked(corner, "side")`, `linksAt` (12.2).
-- The same flags on `grid` give fences, walls and intersections; nothing here is hex-specific.
+Other gaps closed since the analysis:
 
-**G2. Removing generated spaces.** `{ "id": "0,4", "off": true }` drops a generated space with its links (and corners and
-sides touching only removed cells). The Workshop's "Off" brush today only hides the outline (`boardEdit/tools.ts`); the space
-stays in play.
-
-**G3. Side moves outside your turn.** Making everyone active (13.2) costs the turn player manual end of turn and undo (both
-need a sole active player, 20.6), restarts the phase clock, and lets bots trade endlessly. Sketch:
-
-```jsonc
-{ "id": "main", "active": "current", "endTurn": "manual", "actions": ["build", "buy", "roll"],
-  "side": { "who": "opponents(current)", "actions": ["offer", "accept", "withdraw"] } }
-```
-
-- Applied in arrival order (14.5); they change neither the active players, the phase clock nor a held end of turn.
-  `current` is unchanged; `me` is the side player. Not in `simultaneous` phases or under a blocking prompt.
-- A side move ends the turn player's undo, as any other player's move does (20.6). Bots weight side moves low.
-
-**G4. Amounts input (`counts`).** Offers and mixed payments need "how many of each kind"; a pick cannot say "2 clay" when
-the clay is in a rival's hidden hand. Sketch:
-
-```jsonc
-{ "name": "want", "kind": "counts", "of": "[\"reed\",\"peat\",\"eel\",\"clay\",\"wax\"]",
-  "max": "k => 9", "total": { "min": 1, "max": 9 } }
-```
-
-The value is a map key → number (15.6), listed as an input description like `number` (15.1); prompts accept it too.
-
-**G5. `longestTrail` that a space can break.** `longestTrail(links, l => 1, s => passable)`: a trail may end at a failing
-space but not pass through it. The search is exhaustive (≤ 60 links) and running over budget rejects the move (1.7), so a
-standing rule using it could make a game unplayable; gamecheck needs a looped-network test.
-
-**G6. Values on links.** Spaces and zones hold declared values (21.1); links cannot (`GameModel.PlaceDecls`). Sketch:
-`boards[].linkState` declared like `state`, used as `l.owner`, `l.built`, watchable, stored under `places` by link key.
-Covers multi-turn building, ownership and tolls without stand-in pieces.
-
-**G7. Routes.** `pathCost` and `reachable` give a cost or a set, never the path, and the player's chosen path decides who
-scores. Sketch:
-
-- `trail(start, links)`: the spaces passed in order, or null when the links do not chain from `start`.
-- Parameter kind `route`: `{ "kind": "route", "from": "spaceOf(cube)", "via": "l => l.built == l.length", "max":
-  "me.barge", "stop": "s => s.color == cube.color" }`; value is a list of links chosen one at a time on the map; `stop`
-  spaces end a route and cannot be passed. Listing uses a bounded search over (space, steps), polynomial on big maps.
-
-**G8. Silent listing cut-off.** Listing stops at 500 moves or the shared 100,000-step budget (`LegalActions.Full`) with no
-warning, so a pick × pick move on a big map (cube × town) loses moves unseen. Report it in `problems` and gamecheck; warn in
-the validator. The 250 ms wall-clock limit can also pass a move on one machine and fail it on another.
-
-Everything else in both families is expressible today; see the tables.
+- **Several pieces on one space.** A board space can hold several pieces. The table draws them side by side.
+- **Stage start, end and timeout events.** A stage's rules are ordinary rule cards with the events `entered`, `left`, `resumed`,
+  `resolved` and `timeout` (35.3). There is no separate stage-hook editor.
+- **Status and derived values and hidden information.** A look, a status line or a derived value is worked out for its viewer, and
+  reads nothing for a value that viewer may not see (33.2). A public total of private values cannot leak.
+- **One place container and one value declaration** (32 and 33): per-player boards (player mats), one `vars` list on every thing,
+  and one rule for who sees what.
 
 ## Builder gaps (B)
 
-Each removes Fine-tune text (`workshop/blocks/mech/`, `boardEdit/`).
+Each addition would remove Fine-tune text (`workshop/blocks/mech/`, `boardEdit/`). The status of B1 to B12 is **unconfirmed** unless
+stated; this file was not re-checked against the builder item by item. One gap is confirmed: **the builder cannot create payment
+picks (`amounts`)**. Players can open and play `fenlight`, but a designer cannot add a new payment pick without Fine-tune.
 
 | | Addition | Replaces text for |
 |---|---|---|
@@ -84,134 +50,65 @@ Each removes Fine-tune text (`workshop/blocks/mech/`, `boardEdit/`).
 | B5 | Mechanic **Leader award**: per-player calculation (trail, G5), minimum, points, tie keeps holder | longest road, largest army, most deliveries |
 | B6 | **Take turns**: a "snake" order for a set-up round | snake placement |
 | B7 | Mechanic **Auction**: open bidding until one player is left, and what the winner gets | first-player auction (`brownout` still uses text) |
-| B8 | Mechanic **Action rounds**: N moves per turn from a menu, then the round ends | three-action turns |
+| B8 | Mechanic **Action rounds**: N moves per turn from a menu, then the round ends | three-move turns |
 | B9 | Mechanic **Deliver**: a piece travels a route (G7) to a matching space, pays each link owner | deliveries |
 | B10 | Mechanic **Loans**: borrow when short or at any time, interest per round, points lost at the end | debt |
 | B11 | Calculation card **Look up in a table** (value to value) | income track, payout tables |
 | B12 | Game end **N places empty** | end trigger |
 
-## Stand-in 1: `fenlight` (hex settling and trading)
+## The two stand-ins
 
-Lantern-keepers settle a reed fen. 3–4 players. Board: 5 × 5 hex fen, 3 cells removed for open water (22 beds), corners and
-sides on (about 70 corners, 95 sides).
+**`fenlight`** (hex settling and trading, 2 to 4 players). A hex fen with holes, corners and sides; two dice feed beds that pay
+the huts and halls on their corners; a heron blocks a bed; boardwalks, huts and halls cost mixed goods; anyone may trade on the turn
+player's turn; hidden charms; two 2-point lanterns for the longest boardwalk and the most kinds of bed touched; first to the target
+(an option, 7 to 15) wins. Data only: 25 functions, 3 procedures, 8 phases, about 11 KB of rule text in a 38 KB file, and a
+hand-placed `table.widgets` layout for desktop and phone. gamecheck, seed 7, 200 games per count: 2 players 200 of 200 finished,
+491 actions on average, wins by seat 88/112; 3 players 200 of 200, 478 actions, 74/64/62; 4 players 200 of 200, 512 actions,
+43/59/48/50. No dead ends, limit hits or rule errors.
 
-1. Beds: reed, peat, eel, clay, wax, plus 2 barren mires. Beds and 20 number discs (2–10) are shuffled on at set-up; a
-   "starter fen" option fixes them.
-2. In snake order each player places a hut on a corner and a boardwalk on a touching side, twice; the second hut collects
-   from its beds.
-3. No two buildings on neighbouring corners.
-4. Roll a d6 and a d4: each bed showing the sum pays 1 per adjacent hut, 2 per hall, unless the heron stands on it.
-5. Doubles produce nothing: anyone over 8 cards gives back half (their choice); you move the heron and take a random card
-   from a player beside it.
-6. Build boardwalk, hut, hall (upgrade) or a charm card, each for its own mix of goods.
-7. During your turn anyone may post give/want offers or counter; any eligible player accepts; every trade includes you;
-   offers lapse when your turn ends.
-8. Bank 4:1; a coastal jetty gives its owner 3:1, or 2:1 in its kind.
-9. Charms are hidden, playable from your next turn, one per turn: Heron-shoo, Boardwalk crew, Market day, Lantern song
-   (hidden point), Tithe (each rival gives you a card of their choice).
-10. Longest boardwalk (≥ 5, broken by a rival building) and Most herons shooed (≥ 3), 2 points each, pass only on a strict
-    beat.
-11. First to 11 points on their own turn wins.
+**`cut-and-carry`** (network building and delivery). Canal companies cut links between towns, carry goods along a walked route,
+pay tolls to rival owners, borrow with notes at any time (`also` side moves), bid secretly for turn order and take three moves a
+turn. Goods age and spoil, canals silt up with traffic and are dredged. gamecheck figures for this game are not recorded here.
 
-Pieces: 22 beds, 20 discs, 100 goods cards, 24 charms, heron, 2 awards, 6 jetties; each player 5 huts, 4 halls, 14
-boardwalks. Uses G1–G5.
+What the engine did without help in `fenlight`: generated hex board with holes, corner and side places, `longestTrail`, `amounts`
+for every payment, give-back and trade, `also` side moves for trades on anyone's turn, hidden charms with `visibility`, and
+per-space values for the bed kind, number disc and shore flag.
 
-## Stand-in 2: `cut-and-carry` (network building and delivery)
+## Remaining gaps, ranked
 
-Canal companies dig cuts between market towns and carry crates by barge. 2–5 players. Board: 36 towns (6 grey, 30 in five
-colours), about 80 canal links of length 1–3, some over hills.
+Cost is rule text the designer must write by hand. Most costly first.
 
-1. Each coloured town gets 2–3 crates from a bag of 100; each player keeps 1 of 2 secret patron cards.
-2. Each round opens with an open auction for start player.
-3. Then 3 action rounds in turn order: Dig, Deliver, Upgrade barge, Found a wharf (grey town gains a colour and 2 crates),
-   or Take a contract.
-4. Dig up to 3 segments (2 each, 4 on hills); a link may stay unfinished between turns, and only its digger continues it.
-5. Deliver one crate over finished links, at most your barge class (1–6), ending at the first town of its colour; each
-   link's owner scores 1.
-6. Upgrade: new class × 2.
-7. Short of money at any moment, even off-turn: take a note for 5; 1 interest per round, −1 point at the end.
-8. Round-end income from a track rising to +8 at 20 points, falling to +2 near 50.
-9. Contracts are one-off bonuses (free hill segment, +1 delivery link, free upgrade).
-10. First-to awards: link into the capital, barge class 4, a 5-link delivery.
-11. Patrons score at the end (e.g. your links joining two named towns).
-12. The game ends after the round in which the 5th town (4 with 2–3 players) runs out of crates.
+1. **No trade or offer recipe.** Offers are two per-player maps, an `offer`, a `take` and a `withdraw` action, a clearing step and a
+   text function: about 40 lines. A built-in "open offer to the table" would remove most of it.
+2. **Mixed-cost constraints on payments.** "At least one of this kind, any others", "three different kinds" and "four goods
+   including a tallow and an eel" are checked with hand-written functions. `amounts` only knows per-kind `min` and `max` and a total.
+3. **No "N moves, then pass".** `cut-and-carry` counts moves with a player value and a procedure. See B8.
+4. **No credit or loan recipe.** Notes, interest and end-of-game penalties are hand-written. See B10.
+5. **No "deal these values to those spaces" at setup.** Number discs and bed kinds are assigned by a loop and a throwaway list.
+6. **Piece types are not names in rules.** A rule cannot say `heron` for a piece type; a shared value set in setup holds the piece.
+   The same applies to any single-piece blocker.
+7. **Payment forms overflow fixed-height widgets.** The offer form (two lists of five kinds with steppers) is taller than an
+   8-row actions widget and scrolls inside it. Giving the widget 11 rows fixes the desktop table. The phone needs 8. The widget
+   could size itself to its form.
+8. **The builder cannot create payment picks.** See above.
 
-Pieces: 100 crates, 30 contracts, 12 patrons, 3 awards, 6 wharves; each player 40 segments and a barge marker; notes are
-created (14.2). Uses G3, G6–G8.
+Smaller points found while building `fenlight`:
 
-## Order of work
-
-Risk is to determinism (D), hidden information (H) and undo (U).
-
-| # | Item | Size | Risk |
-|---|---|---|---|
-| 1 | G8 listing limits reported (problems, gamecheck, validator warning) | S | none |
-| 2 | G6 values on links | S | U: must ride undo marks like place state; D: stored order of `places` |
-| 3 | G2 `off` on generated spaces | S | none; layout only, at load time |
-| 4 | G1 corners and sides; renderer draws corners and side places | M | D: ids must come from geometry with exact rounding, tested on both generators |
-| 5 | G5 `longestTrail` through-test plus a looped-network budget test | S | D: the budget may reject a legal move on big networks; must be measured |
-| 6 | G7 `trail()` and the `route` input, with step-by-step choosing on the map | M | H: routes through hidden-owner links must not leak; listing budget |
-| 7 | G4 `counts` input for actions and prompts | M | bots need a fair random completion |
-| 8 | G3 side moves | M–L | U: ends the turn player's undo; clocks; prompts; bot weighting; races (14.5) |
-| 9 | B1, B2, B6, B12 (board, Build, snake order, end trigger) | M | none |
-| 10 | B3, B4, B5 (produce, trade, award) | M each | B4 depends on 7 and 8 |
-| 11 | B7–B11 (auction, action rounds, deliver, loans, table lookup) | M each | B9 depends on 6 |
-| 12 | `fenlight`; gamecheck 200 games at 3 and 4 players; a looped-boardwalk stress game | M | |
-| 13 | `cut-and-carry`; gamecheck at 2–5 players; record move and listing times | M | |
-| 14 | Site playtests of both with dev accounts | S each | |
-| 15 | Rebuild both in the Workshop, counting Fine-tune texts (as for `brownout`) | L | |
-
-The MCP server (`mcp-server.md`) needs no new tool: new functions reach it through the catalog and `get_format_section`,
-and `patch_game` edits definitions this size. Check `simulate_games` (10 s cap) against both stand-ins.
+- Spots a player may build on are found by frontier functions (6 to 12 lines each). A `reaches` or "adjacent corners" helper
+  would shorten them.
+- A function parameter may not share the name of a function (`total` had to become `tot`). The message is clear but the rule is easy to trip over.
+- On a phone, a board with corner and side targets scrolls sideways, and piece labels on corners and sides truncate.
+- Board tooltips show raw value names (`good`, `num`, `shore`) when a space has no `view.space` text.
+- Amounts forms start at their minimums, and there is no "type a number" box in the form.
+- Example fixtures live in two places (`sentence/fixtures/example-asts.json`, generated, and `sentence/__fixtures__/example-asts.json`,
+  hand-converted). Adding an example means converting the second by hand. The golden test asks for version 1 and 2 goldens only
+  for the 18 examples written before schema 3.
 
 ## Not settled by reading
 
 - Whether a standing rule reading rivals' hidden point cards blocks all undo (20.6 "learned something").
-- Steps taken by `longestTrail` on a looped network, and listing time on the canal map (nothing was run).
-- Whether 200 simulated games fit the 10 s simulate cap.
+- Steps taken by `longestTrail` on a looped network, and listing time on the canal map for each player count.
+- Whether 200 simulated games fit the 10 s simulate cap of the MCP server (`mcp-server.md`).
 - Whether the Question editor can set a pick count from a formula without Fine-tune (assumed not).
-
-## Findings from building `fenlight`
-
-`fenlight` (hex island, dice-fed beds, corners and sides, mixed-goods costs, anyone-can-trade, blocker piece,
-longest chain, points target, 2 to 4 players) is written as data only: 25 functions, 3 procedures, 8 phases, about
-11 KB of rule text in a 38 KB file, and a hand-placed `table.widgets` layout for desktop and phone. gamecheck, seed 7,
-200 games per count: 2 players 200 of 200 finished, 491 actions on average, wins by seat 88/112; 3 players 200 of 200,
-478 actions, 74/64/62; 4 players 200 of 200, 512 actions, 43/59/48/50. No dead ends, limit hits or rule errors.
-
-What the engine did without help: generated hex board with `off` holes, corner and side places, `longestTrail`,
-`amounts` for every payment, give-back and trade, `also` side moves for trades on anyone's turn, hidden charms with
-`visibility`, per-space `vars` for the bed kind, number disc and shore flag.
-
-Gaps and awkward spots, most costly first (cost is rule text the designer must write by hand):
-
-1. **Trade has no building block.** Offers are two per-player maps (`offerGive`, `offerWant`), an `offer`, a `take`
-   and a `withdraw` action, a clearing step in `done` and an `offerText` function. About 40 lines. A built-in "open
-   offer to the table" would remove most of it.
-2. **Cost shapes need functions.** "At least one of this kind, any others" (plank), "three different kinds" (hut) and
-   "four goods including a tallow and an eel" (hall) are validated with hand-written predicates over the chosen
-   amounts. `amounts` only knows per-kind `min`/`max` and a total; a `rules` clause such as "total 4, each at least,
-   distinct kinds" would cover all three.
-3. **Spots a player may build on are computed by frontier functions** (`hutSpots`, `hallSpots`, `plankSpots`,
-   `openCorners`): neighbouring corners, a rival's building breaking a chain, "own network reaches here". Each is 6 to
-   12 lines of set arithmetic. A `reaches` / `adjacent corners` helper over corners and sides would shrink them.
-4. **Piece types are not names.** A rule cannot say `heron` for the piece type; it needs a shared var `heronPiece`
-   set in setup. Same for any single-piece blocker.
-5. **Number discs are assigned by a loop with `without(list, v)`.** There is no "deal these values to those spaces at
-   random" in setup, so the disc layout costs a small loop and a throwaway list.
-6. **A function parameter may not share the name of a function** (`total` had to become `tot`). The message is clear
-   but the rule is easy to trip over.
-7. **Tall amounts forms overflow their widget.** The offer form (two lists of five kinds with steppers) is taller than an
-   8-row actions widget and scrolls inside it; browser automation sees the stepper as not stable while the page
-   scrolls to it. Giving the actions widget 11 rows fixes the desktop table; the phone needs 8. The widget could size
-   to its form.
-8. **Phone board.** A board with corner and side targets is scaled so targets stay 44 px, so the phone board scrolls
-   sideways; piece labels on corners and sides truncate (a round piece named Heron wraps to "He-ron").
-9. **Board tooltips show raw var names** for space vars (`good`, `num`, `shore`) when a space has no `view.space` text;
-   the label expression covers the visible text only.
-10. **Amounts forms start at their minimums**, so a script or a player who wants a specific mix must step up one kind
-    at a time; there is no "type a number" box in the form.
-11. **Example fixtures live in two places** (`sentence/fixtures/example-asts.json`, generated; and
-    `sentence/__fixtures__/example-asts.json`, a different shape with no generator). Adding an example means
-    hand-converting the second. The golden test also demanded v1 and v2 goldens for every example; it now asks for them
-    only for the 18 written before schema 3.
+- How `cut-and-carry` performs under `tools/gamecheck` at 2 to 5 players (no figures are recorded).
+- Neither stand-in has been rebuilt in the Workshop, so the Fine-tune text count is unknown.
