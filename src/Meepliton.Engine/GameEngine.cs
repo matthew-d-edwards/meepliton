@@ -22,6 +22,12 @@ public static class GameEngine
     /// <summary>The <c>schemaVersion</c> this engine writes; it reads every version up to it (format reference, 32).</summary>
     public const int SchemaVersion = SchemaUpgrade.Current;
 
+    /// <summary>
+    /// A definition of any version this engine reads, as its author would write it today: current keys, every rule respelled,
+    /// text still text and trees still trees, nothing filled in or reordered (format reference, 34.4). Never throws.
+    /// </summary>
+    public static UpgradeResult UpgradeDefinition(JsonElement definition) => RuleSpelling.Upgrade(definition);
+
     /// <summary>Checks a definition. Never throws: problems come back as diagnostics.</summary>
     public static ValidationResult Validate(JsonElement definition) => DefinitionCompiler.Validate(definition, EngineLimits.Default);
 

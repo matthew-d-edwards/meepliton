@@ -26,7 +26,7 @@ internal static class SchemaUpgrade
     ];
 
     /// <summary>Rule trees nest deeply (the AST limit is 120 levels, each a few levels of JSON), so the default depth of 64 is not enough.</summary>
-    private static readonly JsonDocumentOptions Deep = new() { MaxDepth = 1024 };
+    internal static readonly JsonDocumentOptions Deep = new() { MaxDepth = 1024 };
 
     /// <summary>
     /// The definition at the current version, or null when it already is (or has no version the engine knows, which the loader

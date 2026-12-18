@@ -46,6 +46,12 @@ public static class DesignerEndpoints
             return error ?? await svc.ValidateAsync(Caller(ctx), body!.Content, ct);
         });
 
+        g.MapPost("/upgrade", async (HttpContext ctx, CancellationToken ct) =>
+        {
+            var (body, error) = await ReadBodyAsync<UpgradeRequest>(ctx.Request, MaxBodyBytes, null, ct);
+            return error ?? TryOutService.Upgrade(body!.Definition);
+        });
+
         g.MapPost("/parse", async (HttpContext ctx, CancellationToken ct) =>
         {
             var (body, error) = await ReadBodyAsync<ParseRequest>(ctx.Request, MaxBodyBytes, null, ct);
@@ -181,6 +187,7 @@ public static class DesignerEndpoints
     public sealed record CreateDefinitionRequest(string? Name = null, string? TemplateId = null);
     public sealed record SaveDefinitionRequest(JsonElement Content, int Revision);
     public sealed record ContentRequest(JsonElement Content);
+    public sealed record UpgradeRequest(JsonElement Definition);
     public sealed record ParseRequest(string? Text, string? Kind);
     public sealed record FormatRequest(JsonElement Node, string? Kind);
     public sealed record SimulateRequest(JsonElement Content, int Players, int Games, JsonElement Options = default, List<string>? Expansions = null);
