@@ -23,6 +23,7 @@ import '../problems.css'
 import { ValueDetails } from '../drawer/ValueDetails'
 import { Glyph } from '../drawer/Glyph'
 import { SectionHeader } from './SectionHeader'
+import { StepNext, StepWho } from './StepPanel'
 import type { SectionProps } from './index'
 import './rules.css'
 
@@ -128,6 +129,7 @@ function StageView({ def, stageId, back, props }: { def: GameDefinition; stageId
           {endLine && <li><span className="dz-stage-lead">At end:</span> {endLine}</li>}
         </ul>
       )}
+      <StepWho def={def} stageId={stageId} update={update} readOnly={readOnly} />
       <h4 className="dz-ri-sub" id={`${selectId}-h`}>Moves</h4>
       {actions.length > 0 && (
         <ol className="dz-rcards" aria-labelledby={`${selectId}-h`}>
@@ -148,8 +150,9 @@ function StageView({ def, stageId, back, props }: { def: GameDefinition; stageId
           )}
         </div>
       )}
+      <StepNext def={def} stageId={stageId} update={update} readOnly={readOnly} />
       <details className="dz-stage-settings" open={actions.length === 0 || undefined}>
-        <summary>Settings</summary>
+        <summary>When</summary>
         <div className="dz-rule-body dz-form"><StageSentenceView def={def} index={i} update={update} readOnly={readOnly} /></div>
       </details>
       <WhereUsed thing={t} />

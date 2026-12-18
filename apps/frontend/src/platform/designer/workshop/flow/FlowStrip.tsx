@@ -183,10 +183,11 @@ export function FlowStrip({ def, model, current, roving, onPick }: { def: GameDe
     else if (e.key === 'ArrowLeft' && at > 0) { e.preventDefault(); items[at - 1].focus() }
   }
 
-  const tools = (s: StageFlow): ReactNode => (ws.readOnly || current !== thingKey({ kind: 'stage', id: s.id }) ? null : (
+  // With one step there is nothing to move and nothing to remove, so no tools at all (a lone remove button was all that showed).
+  const tools = (s: StageFlow): ReactNode => (ws.readOnly || model.stages.length < 2 || current !== thingKey({ kind: 'stage', id: s.id }) ? null : (
     <div className="dz-fl-tools" role="toolbar" aria-label={`${s.name}: move or remove`}>
-      {model.stages.length > 1 && <button type="button" className="dz-icon-btn dz-tap" aria-label={`Move ${s.name} earlier`} title="Earlier (Alt and left arrow)" onClick={() => move(s.id, -1)}><Glyph name="left" /></button>}
-      {model.stages.length > 1 && <button type="button" className="dz-icon-btn dz-tap" aria-label={`Move ${s.name} later`} title="Later (Alt and right arrow)" onClick={() => move(s.id, 1)}><Glyph name="right" /></button>}
+      <button type="button" className="dz-icon-btn dz-tap" aria-label={`Move ${s.name} earlier`} title="Earlier (Alt and left arrow)" onClick={() => move(s.id, -1)}><Glyph name="left" /></button>
+      <button type="button" className="dz-icon-btn dz-tap" aria-label={`Move ${s.name} later`} title="Later (Alt and right arrow)" onClick={() => move(s.id, 1)}><Glyph name="right" /></button>
       <button type="button" className="dz-icon-btn dz-tap" aria-label={`Remove ${s.name}`} title="Remove (Delete)" onClick={() => remove(s.id)}><Glyph name="remove" /></button>
     </div>
   ))

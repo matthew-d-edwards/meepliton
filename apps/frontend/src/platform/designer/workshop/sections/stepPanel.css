@@ -1,0 +1,8 @@
+/* The step's Who, Clock and Next rows: one label column, chips beside it. Tokens only. */
+.dz-sp { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.dz-sp-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); min-width: 0; }
+.dz-sp-label { flex: none; width: 5ch; font-size: .8125rem; font-weight: 600; letter-spacing: .04em; color: var(--accent); }
+.dz-sp-text { color: var(--text-bright); font-size: 1rem; }
+.dz-sp-next { max-width: 100%; min-height: 44px; }
+.dz-sp .dz-chips { min-width: 0; }
+@media (max-width: 520px) { .dz-sp-label { width: 100%; } }

@@ -396,8 +396,10 @@ button.dz-chip:hover { border-color: var(--neon-cyan); background: var(--surface
 @media (max-width: 699px) {
   .dz-bar { gap: var(--space-1); padding: 0 var(--space-1); }
   .dz-bar .dz-savestate-text, .dz-chip-addon, .dz-chip-extra { display: none; }
-  .dz-bar-title { min-width: 3.5rem; font-size: .9375rem; }
-  .dz-play { padding-left: var(--space-3); padding-right: var(--space-3); }
+  /* Everything to the right of the name keeps its size (and its 44 px target); the name is what gives way, down to a few letters. */
+  .dz-bar-title { min-width: 0; font-size: .9375rem; flex: 1 1 0; }
+  .dz-bar-spacer { display: none; }
+  .dz-play { padding-left: var(--space-2); padding-right: var(--space-2); }
 }
 @media (pointer: coarse) { .dz-bar .dz-icon-btn, .dz-bar .dz-quiet { min-width: 44px; min-height: 44px; } }
 

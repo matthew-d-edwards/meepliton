@@ -54,11 +54,14 @@ function stepStartersRaw(env: Env): Starter<Stmt>[] {
   const mk = <T,>(f: () => T): (() => T) => f
   const stock = stockPlace(env)
   const own = playerPlaces(env)[0]
+  // A rule that reacts to a move runs after the move's own steps; when those passed the turn, "the player after them" is whoever is current now.
+  const after = (): Expr => (env.noMe && env.turnPassed ? ref('me') : call('next', ref('me')))
+  const nextWord = env.noMe && env.turnPassed ? 'The next player draws' : 'Next player draws'
   const draws: Starter<Stmt>[] = stock && own ? [
     { id: 'drawMe', label: `You draw from ${zoneLabel(env.def, stock)}`, make: mk(() => cmd('moveTop', ref(stock), get(ref('me'), own), 1)) },
-    { id: 'drawNext', label: `Next player draws from ${zoneLabel(env.def, stock)}`, make: mk(() => cmd('moveTop', ref(stock), get(call('next', ref('me')), own), 1)) },
+    { id: 'drawNext', label: `${nextWord} from ${zoneLabel(env.def, stock)}`, make: mk(() => cmd('moveTop', ref(stock), get(after(), own), 1)) },
     // The count is part of the entry for the usual case, so "the next player draws 2" is one pick, not a pick and a stepper press.
-    { id: 'drawNext2', label: `Next player draws 2 from ${zoneLabel(env.def, stock)}`, make: mk(() => cmd('moveTop', ref(stock), get(call('next', ref('me')), own), 2)) },
+    { id: 'drawNext2', label: `${nextWord} 2 from ${zoneLabel(env.def, stock)}`, make: mk(() => cmd('moveTop', ref(stock), get(after(), own), 2)) },
   ] : []
   const group = (id: string, label: string, children: Starter<Stmt>[]): Starter<Stmt>[] => (children.length > 0 ? [{ id, label: `${label}\u2026`, children }] : [])
   return [

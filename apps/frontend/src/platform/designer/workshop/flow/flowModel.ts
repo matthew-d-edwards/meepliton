@@ -17,7 +17,7 @@ export type Site =
   | { kind: 'text'; path: Path; start: number; end: number }
   | { kind: 'ast'; path: Path }
 
-const siteKey = (s: Site): string => JSON.stringify(s.kind === 'text' ? [s.kind, s.path, s.start] : [s.kind, s.path])
+export const siteKey = (s: Site): string => JSON.stringify(s.kind === 'text' ? [s.kind, s.path, s.start] : [s.kind, s.path])
 
 // ── Reading scripts ──────────────────────────────────────────────────────────
 
@@ -375,7 +375,7 @@ function updateIn(root: unknown, path: Path, f: (v: unknown) => unknown): unknow
 }
 
 /** Write a new stage id into every literal in `sites`. Nothing else changes. */
-function rewrite(def: GameDefinition, sites: Site[], id: string): GameDefinition {
+export function rewrite(def: GameDefinition, sites: Site[], id: string): GameDefinition {
   let next: unknown = def
   const text = new Map<string, Extract<Site, { kind: 'text' }>[]>()
   const seen = new Set<string>()

@@ -32,6 +32,8 @@ export interface Env {
   inPrompt?: boolean
   /** These steps are an action's effect: it may begin by asking a question first. */
   canHold?: boolean
+  /** The moves of this game pass the turn in their own steps, so by the time a rule reacts to a move `current` is already the player after the one who moved. */
+  turnPassed?: boolean
 }
 
 /** A name a step remembered for the steps after it: what kind of thing it holds. */
@@ -68,6 +70,21 @@ export function watchKindOf(def: GameDefinition, of: string | undefined): WatchK
   return watchChoices(def).find(c => c.of === of)?.kind ?? 'expr'
 }
 
+/** Does some move of the game set `current` in its own steps (text or blocks)? Then a rule that reacts to the move sees the turn already passed on. */
+export function movesPassTheTurn(def: GameDefinition): boolean {
+  const walk = (n: unknown): boolean => {
+    if (typeof n === 'string') return /(^|[^\w.])current\s*=(?!=)/.test(n)
+    if (Array.isArray(n)) return n.some(walk)
+    if (n !== null && typeof n === 'object') {
+      const o = n as Record<string, unknown>
+      if (o['op'] === 'assign' && isRef(o['target'], 'current')) return true
+      return Object.values(o).some(walk)
+    }
+    return false
+  }
+  return (def.actions ?? []).some(a => walk(a.effect))
+}
+
 export function envForRule(def: GameDefinition, r: Pick<RuleDef, 'on' | 'var'> & { of?: string }): Env {
   const wk = r.on === 'changed' && r.var === undefined && r.of !== undefined ? watchKindOf(def, r.of) : 'none'
   const changed = r.on !== 'changed' ? [] : r.var !== undefined || r.of === undefined
@@ -79,6 +96,7 @@ export function envForRule(def: GameDefinition, r: Pick<RuleDef, 'on' | 'var'> &
   return baseEnv(def, {
     events: ev,
     noMe: r.on !== 'acted' && r.on !== 'check',
+    turnPassed: r.on === 'moved' && movesPassTheTurn(def),
     playerVars: ev.filter(x => x === 'player' || x === 'previous' || (x === 'thing' && wk === 'player')),
     pieceVars: ev.includes('piece') ? ['piece'] : wk === 'piece' ? ['thing'] : [],
     placeVars: wk === 'place' ? ['thing'] : [],
