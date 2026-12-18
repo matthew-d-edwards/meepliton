@@ -135,6 +135,8 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
         d.GetProperty("allowCopy").GetBoolean().Should().BeFalse();
         d.GetProperty("myRole").GetString().Should().Be("owner");
         d.GetProperty("content").GetProperty("meta").GetProperty("name").GetString().Should().Be("My Race");
+        // a new game is written as the engine writes today, so it never passes through the upgrade
+        d.GetProperty("content").GetProperty("schemaVersion").GetInt32().Should().Be(GameEngine.SchemaVersion);
 
         var check = await Json(await owner.Client.PostAsJsonAsync("/api/designer/validate", new { content = d.GetProperty("content") }));
         check.GetProperty("diagnostics").GetArrayLength().Should().Be(0, check.GetProperty("diagnostics").GetRawText());

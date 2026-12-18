@@ -301,8 +301,7 @@ public class DesignerAccessTests(AuthApiFactory factory) : IClassFixture<AuthApi
         var def = await Json(await u.Client.GetAsync($"/api/designer/definitions/{id}"));
         var content = def.GetProperty("content");
 
-        var field = typeof(TryOutService).GetField("UsersSimulating", BindingFlags.NonPublic | BindingFlags.Static)!;
-        var busy = (ConcurrentDictionary<string, byte>)field.GetValue(null)!;
+        var busy = factory.Services.GetRequiredService<SimulationGate>().Users;
         busy[u.Id] = 0; // as if this user already had a simulation running
         try
         {

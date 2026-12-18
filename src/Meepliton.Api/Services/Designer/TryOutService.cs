@@ -6,19 +6,24 @@ using static Meepliton.Api.Services.DesignerResults;
 
 namespace Meepliton.Api.Services;
 
-/// <summary>Language tools (catalog, validate, parse, format), the simulator and "play this game".</summary>
 /// <summary>Registered by tests to shorten the simulation time budget.</summary>
 public sealed record SimulationBudgetOverride(TimeSpan Value);
 
-public class TryOutService(DefinitionAccess access, RoomService rooms, TableSetup setup, DefinitionValidation validation, SimulationBudgetOverride? budgetOverride = null)
+/// <summary>Who is simulating, one per host: at most 4 simulations at once, and 1 at a time per user.</summary>
+public sealed class SimulationGate
+{
+    public SemaphoreSlim Slots { get; } = new(4, 4);
+    public ConcurrentDictionary<string, byte> Users { get; } = new();
+}
+
+/// <summary>Language tools (catalog, validate, parse, format), the simulator and "play this game".</summary>
+public class TryOutService(
+    DefinitionAccess access, RoomService rooms, TableSetup setup, DefinitionValidation validation, SimulationGate gate,
+    SimulationBudgetOverride? budgetOverride = null)
 {
     private TimeSpan Budget => budgetOverride?.Value ?? SimulationBudget;
     public const int MaxSimulatedGames = 200;
     public static readonly TimeSpan SimulationBudget = TimeSpan.FromSeconds(10);
-
-    /// <summary>At most 4 simulations at once per process, and 1 at a time per user.</summary>
-    private static readonly SemaphoreSlim SimulationSlots = new(4, 4);
-    private static readonly ConcurrentDictionary<string, byte> UsersSimulating = new();
 
     public static IResult Catalog() => Results.Ok(GameEngine.Catalog());
 
@@ -33,9 +38,10 @@ public class TryOutService(DefinitionAccess access, RoomService rooms, TableSetu
     public static IResult Upgrade(JsonElement definition)
     {
         var result = GameEngine.UpgradeDefinition(definition);
-        return result.Definition is null
+        using var upgraded = result.Definition;
+        return upgraded is null
             ? Results.BadRequest(new { message = "That definition cannot be brought up to date.", diagnostics = Diagnostics(result.Diagnostics) })
-            : Results.Ok(new { definition = result.Definition, from = result.From, to = result.To });
+            : Results.Ok(new { definition = upgraded.RootElement.Clone(), from = result.From, to = result.To });
     }
 
     public static IResult Parse(string? text, string? kind)
@@ -70,13 +76,13 @@ public class TryOutService(DefinitionAccess access, RoomService rooms, TableSetu
             return Results.BadRequest(new { message = $"games must be between 1 and {MaxSimulatedGames}." });
 
         // The slot comes first: preparing the game (compiling and checking it under every setting) is the costly part.
-        if (!UsersSimulating.TryAdd(caller.UserId, 0))
+        if (!gate.Users.TryAdd(caller.UserId, 0))
             return Results.Json(new { message = "You already have a simulation running. Wait for it to finish." },
                 statusCode: StatusCodes.Status429TooManyRequests);
         var gotSlot = false;
         try
         {
-            gotSlot = await SimulationSlots.WaitAsync(0, ct);
+            gotSlot = await gate.Slots.WaitAsync(0, ct);
             if (!gotSlot)
                 return Results.Json(new { message = "The simulator is busy. Try again in a moment." }, statusCode: StatusCodes.Status429TooManyRequests);
 
@@ -89,7 +95,9 @@ public class TryOutService(DefinitionAccess access, RoomService rooms, TableSetu
                 return Results.BadRequest(new { message = $"{game.Name} needs {game.MinPlayers}-{game.MaxPlayers} players." });
 
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(Budget);
+            // No time at all is said at once: a timer of zero is still a timer, and may fire after a short simulation is done.
+            if (Budget <= TimeSpan.Zero) cts.Cancel();
+            else cts.CancelAfter(Budget);
             var seed = BitConverter.ToUInt64(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8));
             try
             {
@@ -104,8 +112,8 @@ public class TryOutService(DefinitionAccess access, RoomService rooms, TableSetu
         }
         finally
         {
-            if (gotSlot) SimulationSlots.Release();
-            UsersSimulating.TryRemove(caller.UserId, out _);
+            if (gotSlot) gate.Slots.Release();
+            gate.Users.TryRemove(caller.UserId, out _);
         }
     }
 

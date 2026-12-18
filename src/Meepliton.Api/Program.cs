@@ -181,6 +181,7 @@ builder.Services.AddScoped<SharingService>();
 builder.Services.AddScoped<AssetService>();
 builder.Services.AddScoped<TableSetup>();
 builder.Services.AddScoped<DefinitionValidation>();
+builder.Services.AddSingleton<SimulationGate>();
 builder.Services.AddScoped<TryOutService>();
 builder.Services.AddScoped<PreviewService>();
 builder.Services.AddCors(options =>

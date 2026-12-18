@@ -37,9 +37,10 @@ internal sealed partial class RuleSpelling
         var raw = definition.GetRawText();
         if (Encoding.UTF8.GetByteCount(raw) > EngineLimits.Default.MaxDefinitionBytes)
             return Failed(from, "", $"The definition is larger than {EngineLimits.Default.MaxDefinitionBytes / 1024} KB.");
-        if (from == SchemaUpgrade.Current) return new UpgradeResult(JsonDocument.Parse(raw, SchemaUpgrade.Deep), from, from, []);
-
+        // The key steps run on a current definition too: an old key in it is an error, as it is to the validator.
         using var keys = SchemaUpgrade.Upgrade(definition, bag, out _);
+        if (bag.HasErrors) return Failed(from);
+        if (from == SchemaUpgrade.Current) return new UpgradeResult(JsonDocument.Parse(raw, SchemaUpgrade.Deep), from, from, []);
         if (keys is null) return Failed(from, "", "The definition could not be read: a key is written twice in one object, or it is nested too deeply.");
         var rules = new RuleSpelling(from, [.. DefinitionLoader.OwnNames(definition)]) { _log = [] };
         JsonDocument Written(DiagnosticBag errors)

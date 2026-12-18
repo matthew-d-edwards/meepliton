@@ -190,4 +190,20 @@ public class UpgradeDefinitionTests
         Assert.Contains(Validate(d).Diagnostics, x => x.Path == "zones[2].when" && x.Message.Contains("could not be worked out"));
         Assert.Equal("maxOf([1, 2]) == 2", Up(d).GetProperty("zones")[2].GetProperty("when").GetString());
     }
+
+    /// <summary>34.4: a definition that says it is current is not passed through unread. An old key in it is the validator's error, at its path.</summary>
+    [Fact]
+    public void A_current_definition_with_an_old_key_is_an_error_not_an_upgrade()
+    {
+        var d = MinimalDefinition();
+        d["schemaVersion"] = GameEngine.SchemaVersion;
+        d["vars"]![0]!["scope"] = "shared";
+        d["phases"]![0]!["onEnter"] = "log(\"x\");";
+        using var doc = JsonDocument.Parse(d.ToJsonString());
+        var result = GameEngine.UpgradeDefinition(doc.RootElement);
+        Assert.Null(result.Definition);
+        var said = Assert.Single(result.Diagnostics);
+        Assert.Equal(("phases[0].onEnter", Diagnose(d)), (said.Path, $"{said.Path}: {said.Message}"));
+        Assert.Contains("is how schemaVersion 4 wrote this", said.Message);
+    }
 }

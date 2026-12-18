@@ -294,12 +294,7 @@ public class McpSecurityTests(AuthApiFactory baseFactory) : IClassFixture<AuthAp
         var f = baseFactory.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton(new SimulationBudgetOverride(TimeSpan.Zero))));
         var p = await McpTestUsers.CreateAsync(f, "timeout");
         var id = await NewGameAsync(p);
-        // The simulator's four slots are shared by every test running at once; a "busy" answer is tried again.
-        McpReply first;
-        var tries = 0;
-        do { first = await p.CallAsync("simulate_games", new { game_id = id, players = 2, games = 200 }); }
-        while (first.IsError && first.Code != "timeout" && ++tries < 50 && await Task.Delay(100).ContinueWith(_ => true));
-        first.Fails("timeout");
+        (await p.CallAsync("simulate_games", new { game_id = id, players = 2, games = 200 })).Fails("timeout");
         (await p.CallAsync("simulate_games", new { game_id = id, players = 9, games = 5 })).Fails("invalid_input");
 
         using var scope = f.Services.CreateScope();
