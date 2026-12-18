@@ -89,8 +89,6 @@ export interface SectionProps {
   addFiles: (files: File[], target: Thing | null) => void
   /** Open one of the art dialogs. */
   openArt: (req: ArtRequest) => void
-  /** Open the ready-made patterns dialog, optionally on one pattern. */
-  openRecipes: (recipeId?: string) => void
 
   // ── Remembered per game, per browser (saved for you) ──
   ui: {

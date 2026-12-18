@@ -1,13 +1,12 @@
-// Recipes: whole working patterns added in one undoable step. Each asks at most three plain questions and only ever adds
-// (it never overwrites what the designer already made). Every result is checked against the real validator when it is applied.
+// The starting points of a new game (`STARTERS`) and the small patterns they are put together from. There is no recipe picker any more.
 import type { ActionDef, BoardDef, ComponentSet, GameDefinition, PhaseDef, RuleDef, Script, Stmt, VarDef, ZoneDef } from '../../../engine/types'
 import { uniqueId } from '../fields'
 import * as C from './commands'
 import { assign, call, cmd, ref } from './sentence/ast'
 import { knownProps } from './sentence/env'
 
-export type Answer = string | number | boolean | string[]
-export type Answers = Record<string, Answer>
+type Answer = string | number | boolean | string[]
+type Answers = Record<string, Answer>
 
 export type Question =
   | { id: string; label: string; kind: 'choice'; options: { value: string; label: string }[]; default: string; hint?: string }
@@ -15,7 +14,7 @@ export type Question =
   | { id: string; label: string; kind: 'multi'; options: { value: string; label: string }[]; default: string[]; hint?: string }
   | { id: string; label: string; kind: 'yesno'; default: boolean; hint?: string }
 
-export interface Recipe {
+interface Recipe {
   id: string
   title: string
   summary: string
@@ -120,7 +119,7 @@ const done = (def: GameDefinition, message: string, select?: C.CmdResult['select
 
 const stockOf = (d: GameDefinition): string | undefined => d.components.find(c => !c.perPlayer && d.zones.some(z => z.id === c.zone && z.scope === 'shared'))?.zone
 
-export const RECIPES: Recipe[] = [
+const RECIPES: Recipe[] = [
   {
     id: 'deal', title: 'Deal cards to each player at the start', summary: 'Shuffles the pieces and gives every player the same number.',
     questions: d => [
@@ -138,22 +137,6 @@ export const RECIPES: Recipe[] = [
       let d = addSetup(h.def, shuffleS(draw.id))
       d = addSetup(d, dealS(draw.id, h.id, n))
       return done(d, `Added: shuffle ${draw.label || draw.id}, then deal ${n} to each player's ${d.zones.find(z => z.id === h.id)?.label ?? h.id}.`, { kind: 'place', id: h.id })
-    },
-  },
-  {
-    id: 'turns', title: 'Take turns clockwise', summary: 'After a player acts, the next player goes.',
-    questions: d => [
-      { id: 'actions', label: 'Which actions end a turn?', kind: 'multi', options: d.actions.map(x => ({ value: x.id, label: x.label || x.id })), default: d.actions.map(x => x.id), hint: d.actions.length === 0 ? 'There are no actions yet. A Pass button will be added.' : undefined },
-      { id: 'pass', label: 'Add a Pass button?', kind: 'yesno', default: d.actions.length === 0 },
-    ],
-    apply(def, a) {
-      let d = ensureStage(def).def
-      const chosen = new Set(list(a, 'actions'))
-      d = { ...d, actions: d.actions.map(x => (chosen.has(x.id) && !(typeof x.effect === 'string' ? /next\(/.test(x.effect) : JSON.stringify(x.effect).includes('"next"')) ? { ...x, effect: appendScript(x.effect, passS.text, passS.ast) } : x)) }
-      if (yes(a, 'pass')) d = putAction(d, { id: uniqueId('pass', ids(d.actions)), label: 'Pass', params: [], require: [], effect: passS.text })
-      if (d === def) return { error: 'Choose at least one action, or add a Pass button.' }
-      d = { ...d, phases: d.phases.map((p, i) => (i === 0 && p.active === undefined ? { ...p, active: 'current' } : p)) }
-      return done(d, 'Players now take turns. After each chosen action the next player goes.')
     },
   },
   {
@@ -252,20 +235,6 @@ export const RECIPES: Recipe[] = [
     },
   },
   {
-    id: 'bid', title: 'Bid a number', summary: 'Each player chooses a number, which is kept as a value.',
-    questions: d => [
-      { id: 'max', label: 'The highest bid allowed', kind: 'number', min: 1, max: 1000, default: 10 },
-      { id: 'value', label: 'Keep the bid in which value?', kind: 'choice', options: [...varOpts(d), { value: NEW, label: 'A new value called Bid' }], default: NEW },
-    ],
-    apply(def, a) {
-      const v = valueFor(def, str(a, 'value'), 'bid', 'Bid')
-      const max = Math.max(1, num(a, 'max', 10))
-      const id = uniqueId('bid', ids(v.def.actions))
-      const action = { id, label: 'Bid', params: [{ name: 'amount', label: 'Your bid', kind: 'number', min: '0', max: String(max) }], require: [], effect: `me.${v.id} = amount;\n${passS.text}` } as unknown as ActionDef
-      return done(putAction(v.def, action), `Added an action: bid a number from 0 to ${max}, kept in ${v.id}.`, { kind: 'action', id })
-    },
-  },
-  {
     id: 'race', title: 'Roll a die and move along a track', summary: 'Each player has a pawn; on your turn you roll and move forward. First to the end wins.',
     questions: () => [
       { id: 'sides', label: 'How many sides on the die?', kind: 'number', min: 2, max: 20, default: 6 },
@@ -302,7 +271,7 @@ export const RECIPES: Recipe[] = [
   },
 ]
 
-export const recipeById = (id: string): Recipe | undefined => RECIPES.find(r => r.id === id)
+const recipeById = (id: string): Recipe | undefined => RECIPES.find(r => r.id === id)
 
 // ── First run ────────────────────────────────────────────────────────────────
 
