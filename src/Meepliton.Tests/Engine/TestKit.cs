@@ -38,18 +38,27 @@ internal static class TestKit
         return GameEngine.Validate(doc.RootElement);
     }
 
-    /// <summary>A small valid definition to build on: one zone, one variable <c>r</c>, one no-op action.</summary>
-    public static JsonObject MinimalDefinition() => JsonNode.Parse("""
+    /// <summary>A small valid definition to build on, in the version and spelling the engine writes: one zone, one variable <c>r</c>, one no-op action.</summary>
+    public static JsonObject MinimalDefinition() => JsonNode.Parse($$"""
         {
-          "schemaVersion": 1,
+          "schemaVersion": {{GameEngine.SchemaVersion}},
           "meta": { "name": "Test", "minPlayers": 1, "maxPlayers": 4 },
           "components": [ { "id": "things", "zone": "box", "product": { "n": [1, 2, 3] } } ],
           "zones": [ { "id": "box", "scope": "shared", "visibility": "public" } ],
-          "vars": [ { "id": "r", "scope": "global", "initial": null } ],
+          "vars": [ { "id": "r", "scope": "shared", "initial": null } ],
           "phases": [ { "id": "main", "actions": ["noop"] } ],
           "actions": [ { "id": "noop", "effect": "log(\"x\");" } ]
         }
         """)!.AsObject();
+
+    /// <summary>The same definition as <c>schemaVersion</c> 1 wrote it (a "global" value), for tests about the upgrade.</summary>
+    public static JsonObject MinimalDefinitionV1()
+    {
+        var d = MinimalDefinition();
+        d["schemaVersion"] = 1;
+        d["vars"]![0]!["scope"] = "global";
+        return d;
+    }
 
     public static JsonObject WithSetup(string setup)
     {

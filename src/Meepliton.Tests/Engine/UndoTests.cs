@@ -22,9 +22,9 @@ public class UndoTests
         "phases": [ { "id": "main", "actions": ["slide", "draw", "roll", "peek", "bid", "pass", "stash"] } ],
         "actions": [
           { "id": "slide", "label": "Slide a mark", "params": [ { "name": "mark", "label": "Mark", "from": "left" } ], "effect": "move(mark, right);" },
-          { "id": "draw", "label": "Draw", "effect": "moveTop(deck, me.hand, 1);" },
+          { "id": "draw", "label": "Draw", "effect": "move(take(reverse(deck), 1), me.hand);" },
           { "id": "roll", "label": "Roll", "effect": "rolled = random(1, 6);" },
-          { "id": "peek", "label": "Peek", "effect": "reveal(top(deck), [me]);" },
+          { "id": "peek", "label": "Peek", "effect": "reveal(last(deck), [me]);" },
           { "id": "bid", "label": "Bid", "undo": false, "effect": "bids += 1;" },
           { "id": "stash", "label": "Stash", "effect": "foreach (c in me.hand) { move(c, me.mine); }" },
           { "id": "pass", "label": "Pass", "effect": "current = next(me);" } ]
@@ -278,8 +278,8 @@ public class UndoTests
         const string Secret = """
             "meta": { "name": "Secret", "minPlayers": 2, "maxPlayers": 3, "undo": "turn" },
             "vars": [ { "id": "total", "initial": 0 } ],
-            "phases": [ { "id": "write", "mode": "simultaneous", "active": "all", "actions": ["answer"], "afterAll": "log(\"All in\"); goto(\"done\");" },
-                        { "id": "done", "actions": ["noop"], "onEnter": "endGame([]);" } ],
+            "phases": [ { "id": "write", "mode": "simultaneous", "active": "all", "actions": ["answer"], "rules": [ { "on": "resolved", "do": "log(\"All in\"); goto(\"done\");" } ] },
+                        { "id": "done", "actions": ["noop"], "rules": [ { "on": "entered", "do": "endGame([]);" } ] } ],
             "actions": [ { "id": "answer", "label": "Answer", "params": [ { "name": "n", "kind": "number", "min": 0, "max": 9 } ], "effect": "total += n;" },
                          { "id": "noop", "effect": "log(\"x\");" } ]
             """;
@@ -323,7 +323,7 @@ public class UndoTests
     private static CompiledGame Peeks(string effect, string extra = "") => Game($$"""
         "meta": { "name": "Peeks", "minPlayers": 2, "maxPlayers": 2, "undo": "turn" },
         "components": [ { "id": "cards", "zone": "deck", "product": { "n": [1, 2, 3, 4] } },
-                        { "id": "own", "zone": "hand", "perPlayer": true, "product": { "n": [7, 8] } } ],
+                        { "id": "own", "zone": "hand", "scope": "player", "product": { "n": [7, 8] } } ],
         "zones": [ { "id": "deck", "scope": "shared", "visibility": "hidden" },
                    { "id": "pile", "scope": "shared", "visibility": "hidden" },
                    { "id": "hand", "scope": "player", "visibility": "owner" } ],
@@ -336,11 +336,11 @@ public class UndoTests
         """, 2, 2);
 
     [Theory]
-    [InlineData("hint = top(deck).n;")]                                   // a property of a hidden piece, kept in a public value
-    [InlineData("hint = top(deck);")]                                     // which piece it is
+    [InlineData("hint = last(deck).n;")]                                   // a property of a hidden piece, kept in a public value
+    [InlineData("hint = last(deck);")]                                     // which piece it is
     [InlineData("hint = filter(deck, c => true);")]                       // which pieces they are
-    [InlineData("log(\\\"Top is \\\" + str(top(deck).n));")]                // a log line built from it
-    [InlineData("if (top(deck).n > 2) { hint = 1; } else { hint = 2; }")] // a choice made on it
+    [InlineData("log(\\\"Top is \\\" + str(last(deck).n));")]                // a log line built from it
+    [InlineData("if (last(deck).n > 2) { hint = 1; } else { hint = 2; }")] // a choice made on it
     [InlineData("hint = sum(deck, c => c.n);")]                           // through a query
     [InlineData("hint = secret;")]                                        // a variable nobody is shown
     [InlineData("hint = first(without(players, me)).plan;")]              // another player's own variable
@@ -358,7 +358,7 @@ public class UndoTests
     [Fact]
     public void Reading_hidden_things_also_ends_the_take_back_of_the_moves_before_it()
     {
-        var game = Peeks("hint = top(deck).n;");
+        var game = Peeks("hint = last(deck).n;");
         var state = Start(game);
         Assert.True(Do(game, ref state, "p1", "count").Accepted);
         Assert.True(CanUndo(game, state));
@@ -394,7 +394,7 @@ public class UndoTests
     public void A_question_whose_words_come_from_a_hidden_piece_ends_the_take_back_even_though_nothing_else_happened()
     {
         var game = Peeks("hold(\\\"sure\\\"); hint = 9;", """
-            , "prompts": [ { "id": "sure", "text": "\"Take the \" + str(top(deck).n) + \"?\"",
+            , "prompts": [ { "id": "sure", "text": "\"Take the \" + str(last(deck).n) + \"?\"",
                              "choices": [ { "id": "yes", "label": "Yes", "do": "resume();" }, { "id": "no", "label": "No", "do": "cancel();" } ] } ]
             """);
         var state = Start(game);
@@ -414,7 +414,7 @@ public class UndoTests
         "vars": [ { "id": "n", "initial": 0 } ],
         "setup": "startTimer(\"base\", 300, \"Base\");",
         "phases": [ { "id": "main", "actions": ["ask", "fuse", "stop", "on", "bump"] },
-                    { "id": "late", "timeLimit": "30", "onTimeout": "current = next(current); goto(\"main\");", "actions": ["bump"] } ],
+                    { "id": "late", "timeLimit": "30", "rules": [ { "on": "timeout", "do": "current = next(current); goto(\"main\");" } ], "actions": ["bump"] } ],
         "actions": [
           { "id": "ask", "label": "Ask", "effect": "prompt(me, \"q\");" },
           { "id": "fuse", "label": "Light the fuse", "effect": "startTimer(\"fuse\", 30, \"Fuse\");" },

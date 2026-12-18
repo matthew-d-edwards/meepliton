@@ -17,8 +17,8 @@ public class TableLayoutTests
           { "id": "hand", "scope": "player", "visibility": "owner" } ],
         "boards": [ { "id": "map", "display": "count", "generate": { "kind": "grid", "rows": 2, "cols": 2 } } ],
         "vars": [
-          { "id": "r", "scope": "global", "initial": null },
-          { "id": "round", "scope": "global", "initial": 1, "show": true, "display": "none" },
+          { "id": "r", "scope": "shared", "initial": null },
+          { "id": "round", "scope": "shared", "initial": 1, "show": true, "display": "none" },
           { "id": "money", "scope": "player", "initial": 0, "show": true } ],
         "options": [ { "id": "extras", "label": "Extras", "kind": "toggle", "default": false } ]
         """;

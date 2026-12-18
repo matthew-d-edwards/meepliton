@@ -19,7 +19,7 @@ public class PlaceContainerTests
     /// </summary>
     private const string SecretSquares = """
         {
-          "schemaVersion": 2,
+          "schemaVersion": 5,
           "meta": { "name": "Secret Squares", "minPlayers": 2, "maxPlayers": 4 },
           "components": [ { "id": "tiles", "zone": "hand", "scope": "player", "product": { "n": [1, 2, 3] } } ],
           "zones": [ { "id": "hand", "scope": "player", "visibility": "owner" } ],
@@ -30,10 +30,10 @@ public class PlaceContainerTests
           "phases": [ { "id": "play", "actions": ["place"] } ],
           "actions": [ { "id": "place",
             "params": [ { "name": "tile", "from": "me.hand" },
-                        { "name": "space", "from": "filter(spaces(me.mat), s => isEmpty(s))" } ],
+                        { "name": "space", "from": "filter(spaces(me.mat), s => count(s) == 0)" } ],
             "effect": "move(tile, space); lastOwner = owner(tile); lastPlace = zoneOf(tile); current = next(current);" } ],
-          "rules": [ { "id": "done", "on": "always", "if": "all(players, p => isEmpty(p.hand))",
-                       "do": "endGame([maxBy(players, p => isEmpty(space(p.mat, 0, 0)) ? 0 : top(space(p.mat, 0, 0)).n)]);" } ]
+          "rules": [ { "id": "done", "on": "always", "if": "all(players, p => count(p.hand) == 0)",
+                       "do": "endGame([maxBy(players, p => count(space(p.mat, 0, 0)) == 0 ? 0 : last(space(p.mat, 0, 0)).n)]);" } ]
         }
         """;
 
@@ -143,7 +143,7 @@ public class PlaceContainerTests
             "boards": [ { "id": "stacks", "visibility": "top", "generate": { "kind": "track", "count": 2 } },
                         { "id": "vault", "visibility": "hidden", "generate": { "kind": "track", "count": 2 } } ]
             """);
-        d["setup"] = "moveTop(box, space(stacks, \"0\"), 2); moveTop(box, space(vault, \"1\"), 1);";
+        d["setup"] = "move(take(reverse(box), 2), space(stacks, \"0\")); move(take(reverse(box), 1), space(vault, \"1\"));";
         var game = Compile(d);
         using var state = Start(game);
         var boards = View(game, state, "p1").GetProperty("boards");

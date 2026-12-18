@@ -18,11 +18,11 @@ public class TableWidgetTests
         "components": [
           { "id": "things", "zone": "box", "product": { "n": [1, 2, 3] } },
           { "id": "secret", "zone": "pile", "product": { "n": [7, 8, 9] } },
-          { "id": "mine", "zone": "hand", "perPlayer": true, "count": 2 } ],
+          { "id": "mine", "zone": "hand", "scope": "player", "count": 2 } ],
         "boards": [ { "id": "map", "generate": { "kind": "grid", "rows": 2, "cols": 2 } } ],
         "vars": [
-          { "id": "r", "scope": "global", "initial": null },
-          { "id": "round", "scope": "global", "initial": 1, "show": true },
+          { "id": "r", "scope": "shared", "initial": null },
+          { "id": "round", "scope": "shared", "initial": 1, "show": true },
           { "id": "score", "scope": "player", "initial": 0, "show": true } ],
         "options": [ { "id": "extras", "label": "Extras", "kind": "toggle", "default": false } ],
         "phases": [ { "id": "main", "actions": ["noop", "gain"] } ],
@@ -438,10 +438,10 @@ public class TableWidgetTests
 
     private const string Base = """
         {
-          "schemaVersion": 1, "id": "base", "meta": { "name": "Base", "minPlayers": 1, "maxPlayers": 4 },
+          "schemaVersion": 5, "id": "base", "meta": { "name": "Base", "minPlayers": 1, "maxPlayers": 4 },
           "zones": [ { "id": "box", "scope": "shared", "visibility": "public" } ],
           "components": [ { "id": "things", "zone": "box", "product": { "n": [1, 2] } } ],
-          "vars": [ { "id": "r", "scope": "global", "initial": null } ],
+          "vars": [ { "id": "r", "scope": "shared", "initial": null } ],
           "phases": [ { "id": "main", "actions": ["noop"] } ],
           "actions": [ { "id": "noop", "effect": "log(\"x\");" } ],
           "table": { "areas": [ { "show": "box", "col": 1, "row": 1 } ],

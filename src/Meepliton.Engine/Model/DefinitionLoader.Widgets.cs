@@ -231,7 +231,7 @@ internal sealed partial class DefinitionLoader
         var (what, accepts) = type switch
         {
             "tabs" => ("a shared zone or board", (Func<string, bool>)(n => containerById.TryGetValue(n, out var c) && !c.PerPlayer)),
-            "values" => ("a global value", n => varById.TryGetValue(n, out var v) && !v.PerPlayer),
+            "values" => ("a shared value", n => varById.TryGetValue(n, out var v) && !v.PerPlayer),
             _ => ("a per-player zone or value", n => containerById.TryGetValue(n, out var c) && c.PerPlayer || varById.TryGetValue(n, out var v) && v.PerPlayer),
         };
         var names = new List<string>();

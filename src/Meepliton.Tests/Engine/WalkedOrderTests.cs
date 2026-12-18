@@ -22,10 +22,9 @@ public class WalkedOrderTests
             "boards": [ { "id": "grid", "generate": { "kind": "grid", "rows": 6, "cols": 6, "diagonals": true } } ],
             "vars": [ { "id": "r", "initial": null } ],
             "functions": [
-              { "id": "hops", "params": [ "s" ], "body": "map(filter([\"ne\", \"nw\", \"se\", \"sw\"], k => go(s, k) != null and not isEmpty(go(s, k)) and last(go(s, k)).owner != me and go(go(s, k), k) != null and isEmpty(go(go(s, k), k))), k => go(go(s, k), k))" },
+              { "id": "hops", "params": [ "s" ], "body": "map(filter([\"ne\", \"nw\", \"se\", \"sw\"], k => go(s, k) != null and count(go(s, k)) > 0 and last(go(s, k)).owner != me and go(go(s, k), k) != null and count(go(go(s, k), k)) == 0), k => go(go(s, k), k))" },
               { "id": "between", "params": [ "a", "b" ], "body": "space(grid, (a.row + b.row) / 2, (a.col + b.col) / 2)" } ]
             """);
-        d["schemaVersion"] = 4;
         d["setup"] = """
             var a = at(players, 0); var b = at(players, 1);
             move(last(a.reserve), space(grid, 5, 0));
@@ -33,7 +32,7 @@ public class WalkedOrderTests
             """;
         d["actions"] = JsonNode.Parse($$"""
             [ { "id": "capture",
-                "params": [ { "name": "piece", "from": "filter(map(filter(spaces(grid), s => not isEmpty(s)), s => last(s)), c => c.owner == me)" },
+                "params": [ { "name": "piece", "from": "filter(map(filter(spaces(grid), s => count(s) > 0), s => last(s)), c => c.owner == me)" },
                             { "name": "path", "label": "Jumps", "kind": "order", "start": "spaceOf(piece)", "next": "s => hops(s)" {{extra}} } ],
                 "effect": "var here = spaceOf(piece); foreach (to in path) { move(last(between(here, to)), captured); move(piece, to); here = to; } r = [count(captured), spaceOf(piece).id];" } ]
             """);
@@ -118,8 +117,8 @@ public class WalkedOrderTests
     }
 
     /// <summary>
-    /// A plain order is the same walk with nothing to follow (35.1): "anything in <c>from</c> not yet picked". Its legal answers are
-    /// exactly those the separate code it replaced gave: every arrangement of every subset of the allowed sizes, and nothing else.
+    /// An order without a start is a pickMany whose order matters (35.1): it is listed, checked and drawn by the code that serves
+    /// pickMany. Its legal answers are every arrangement of every subset of the allowed sizes, and nothing else.
     /// </summary>
     [Fact]
     public void A_plain_order_accepts_exactly_every_arrangement_of_every_subset()
@@ -143,5 +142,64 @@ public class WalkedOrderTests
         Assert.Null(input.Route); // told as candidates and counts, as before
         Assert.Equal(words, input.Candidates!.Select(c => c.Value!.ToString()));
         Assert.Equal((2L, 3L), (input.Min, input.Max));
+    }
+
+    private static CompiledGame Picking(string kind, string from, string counts = "")
+    {
+        var d = WithSections($$"""
+            "actions": [ { "id": "take", "params": [ { "name": "xs", "label": "Things", "kind": "{{kind}}", "from": {{JsonSerializer.Serialize(from)}} {{counts}} } ],
+                           "effect": "r = xs;" } ],
+            "phases": [ { "id": "main", "actions": [ "take" ] } ],
+            "rules": [ { "id": "end", "on": "always", "if": "r != null", "do": "endGame([]);" } ]
+            """);
+        return Compile(d);
+    }
+
+    /// <summary>Picks are told apart by where they stand among the candidates, not by their value.</summary>
+    [Theory]
+    [InlineData("order", "[3, 3, 5]", "[3,5,3]", "[3,5,3]", null)]
+    [InlineData("pickMany", "[3, 3, 5]", "[5,3,3]", "[3,3,5]", null)] // a pickMany comes in the candidates' order
+    [InlineData("order", "[3, 3, 5]", "[3,3,3]", null, "Choose each item only once for 'Things'.")]
+    [InlineData("order", "[1, \"1\"]", "[\"1\",1]", "[\"1\",1]", null)] // the number and the text are two candidates
+    [InlineData("order", "[1, \"1\"]", "[1,1]", null, "Choose each item only once for 'Things'.")]
+    [InlineData("order", "[1, 2]", "[1,2,1]", null, "Choose between 1 and 2 for 'Things'.")] // the count is checked first
+    public void A_candidate_that_comes_twice_may_be_picked_twice(string kind, string from, string sent, string? bound, string? message)
+    {
+        var game = Picking(kind, from);
+        var state = Start(game);
+        Assert.Equal(message, Do(game, ref state, "p1", "take", new { xs = JsonNode.Parse(sent) }).Rejection);
+        if (bound is not null) Assert.Equal(bound, GlobalVar(state, "r").GetRawText());
+    }
+
+    /// <summary>However many are picked, listing nests no calls and every candidate looked at is charged to the action.</summary>
+    [Theory]
+    [InlineData("order")]
+    [InlineData("pickMany")]
+    public void A_very_long_pick_is_listed_and_drawn_without_deep_recursion(string kind)
+    {
+        var game = Picking(kind, "flatten([range(1, 1000), range(1, 1000), range(1, 1000)])", """, "min": 3000 """);
+        using var state = Start(game);
+        var listed = GameEngine.ListLegalActions(game, state.RootElement, "p1");
+        var input = listed.Actions.Single().Inputs!.Single();
+        Assert.Equal((3000L, 3000L, 500), (input.Min, input.Max, input.Candidates!.Count));
+        var report = GameEngine.Simulate(game, 1, 1, 3, CancellationToken.None);
+        Assert.Empty(report.RuleErrors);
+        Assert.Equal(0, report.DeadEnds);
+    }
+
+    [Fact]
+    public void Listing_a_pick_that_nothing_satisfies_is_charged_and_stops_at_the_step_limit()
+    {
+        var d = WithSections("""
+            "actions": [ { "id": "take", "params": [ { "name": "xs", "kind": "order", "from": "range(1, 9)", "min": 9 } ],
+                           "require": [ { "when": "false", "message": "Never." } ], "effect": "r = xs;" } ],
+            "phases": [ { "id": "main", "actions": [ "take" ] } ]
+            """);
+        var game = Compile(d);
+        using var state = Start(game);
+        // 362,880 arrangements: the search of 2,000 completions ends first and lists the action unproven, as for any input
+        Assert.Single(GameEngine.ListLegalActions(game, state.RootElement, "p1").Actions);
+        var tight = GameEngine.ListLegalActions(game, state.RootElement, "p1", new EngineLimits { MaxSteps = 500 });
+        Assert.Equal(("steps", 0), (tight.Cut, tight.Actions.Count));
     }
 }

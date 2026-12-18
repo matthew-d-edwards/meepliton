@@ -12,7 +12,7 @@ public class VariantTests
     /// <summary>A small game that changes with its options and the number of players.</summary>
     internal const string Harbour = """
         {
-          "schemaVersion": 1,
+          "schemaVersion": 5,
           "meta": { "name": "Harbour", "minPlayers": 2, "maxPlayers": 4 },
           "options": [
             { "id": "harbour", "label": "Harbour buildings", "kind": "toggle", "default": false },
@@ -114,11 +114,11 @@ public class VariantTests
         Assert.Contains("stands for the table's settings", Diagnose(d)!);
 
         var plain = MinimalDefinition();
-        plain["vars"]!.AsArray().Add(JsonNode.Parse("""{ "id": "option", "scope": "global", "initial": 7 }"""));
+        plain["vars"]!.AsArray().Add(JsonNode.Parse("""{ "id": "option", "scope": "shared", "initial": 7 }"""));
         plain["setup"] = "r = option;";
         Assert.True(Validate(plain).IsValid);
 
-        d["vars"]!.AsArray().Add(JsonNode.Parse("""{ "id": "option", "scope": "global", "initial": 7 }"""));
+        d["vars"]!.AsArray().Add(JsonNode.Parse("""{ "id": "option", "scope": "shared", "initial": 7 }"""));
         d["setup"] = "";
         Assert.Contains("built-in value", Diagnose(d)!);
     }
@@ -261,7 +261,7 @@ public class VariantTests
 
     private const string Cards = """
         {
-          "schemaVersion": 1,
+          "schemaVersion": 5,
           "meta": { "name": "Cards", "minPlayers": 2, "maxPlayers": 3 },
           "assets": [ { "name": "art", "id": "a1" } ],
           "style": { "theme": { "accent": "#ff0000", "background": "#101010" } },
@@ -281,7 +281,7 @@ public class VariantTests
 
     private const string Tricks = """
         {
-          "schemaVersion": 1, "extends": "cards",
+          "schemaVersion": 5, "extends": "cards",
           "meta": { "name": "Tricks", "minPlayers": 2, "maxPlayers": 3 },
           "assets": [ { "name": "trick", "id": "a2" } ],
           "style": { "theme": { "accent": "#00ff00" } },
@@ -296,7 +296,7 @@ public class VariantTests
 
     private const string Swap = """
         {
-          "schemaVersion": 1, "extends": "cards",
+          "schemaVersion": 5, "extends": "cards",
           "meta": { "name": "Swap", "minPlayers": 2, "maxPlayers": 3 },
           "remove": [ "components/joker" ],
           "actions": [ { "id": "draw", "label": "Draw two", "effect": "hits += 20; current = next(me);" } ]

@@ -12,7 +12,7 @@ namespace Meepliton.Tests.Engine;
 /// </summary>
 public class SchemaUpgradeTests
 {
-    private static JsonObject V1() => MinimalDefinition(); // schemaVersion 1, a "global" value
+    private static JsonObject V1() => MinimalDefinitionV1(); // schemaVersion 1, a "global" value
 
     private static JsonObject V2()
     {

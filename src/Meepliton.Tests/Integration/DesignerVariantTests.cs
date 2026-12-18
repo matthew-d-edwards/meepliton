@@ -68,7 +68,7 @@ public class DesignerVariantTests(AuthApiFactory factory) : IClassFixture<AuthAp
         JsonNode.Parse((await Content(p, id)).GetRawText())!;
 
     private static JsonNode Expansion(string extends, string name, string extra = "") => JsonNode.Parse($$"""
-        { "schemaVersion": 1, "extends": "{{extends}}", "meta": { "name": "{{name}}", "minPlayers": 2, "maxPlayers": 6 }{{extra}} }
+        { "schemaVersion": 5, "extends": "{{extends}}", "meta": { "name": "{{name}}", "minPlayers": 2, "maxPlayers": 6 }{{extra}} }
         """)!;
 
     // ---------------------------------------------------------------- what a game offers
@@ -375,7 +375,7 @@ public class ExpansionAccessTests(AuthApiFactory factory) : IClassFixture<AuthAp
     }
 
     private static JsonNode Expansion(string extends, string name) => JsonNode.Parse($$"""
-        { "schemaVersion": 1, "extends": "{{extends}}", "meta": { "name": "{{name}}", "minPlayers": 2, "maxPlayers": 6 } }
+        { "schemaVersion": 5, "extends": "{{extends}}", "meta": { "name": "{{name}}", "minPlayers": 2, "maxPlayers": 6 } }
         """)!;
 
     private static async Task<string> PublicBaseAsync(Person owner, bool allowCopy)

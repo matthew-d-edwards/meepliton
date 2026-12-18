@@ -169,7 +169,7 @@ public class DesignerPreviewTests(AuthApiFactory factory) : IClassFixture<AuthAp
     public async Task InvalidDefinition_ReturnsDiagnosticsOnly()
     {
         var c = await UserAsync("inv");
-        var res = await Post(c, new { content = new { schemaVersion = 1 } });
+        var res = await Post(c, new { content = new { schemaVersion = 5 } });
         res.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         var body = await Json(res);
         body.GetProperty("diagnostics").GetArrayLength().Should().BeGreaterThan(0);
@@ -249,7 +249,7 @@ public class DesignerPreviewTests(AuthApiFactory factory) : IClassFixture<AuthAp
 
     private static readonly object Fuse = new
     {
-        schemaVersion = 1,
+        schemaVersion = 5,
         meta = new { name = "Fuse", minPlayers = 1, maxPlayers = 2 },
         zones = new object[] { new { id = "box", scope = "shared", visibility = "public" } },
         vars = new object[] { new { id = "bangs", initial = 0, show = true, label = "Bangs" } },

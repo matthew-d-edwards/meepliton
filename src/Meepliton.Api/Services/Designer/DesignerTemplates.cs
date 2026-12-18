@@ -1,17 +1,18 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Meepliton.Engine;
 
 namespace Meepliton.Api.Services;
 
 /// <summary>Starter content for new games.</summary>
 public static class DesignerTemplates
 {
-    /// <summary>A tiny, valid, playable race to five points. Validates with no warnings.</summary>
+    /// <summary>A tiny, valid, playable race to five points, written in the version and spelling the engine writes. Validates with no warnings.</summary>
     public static JsonDocument Blank(string name)
     {
-        var node = JsonNode.Parse("""
+        var node = JsonNode.Parse($$"""
         {
-          "schemaVersion": 1,
+          "schemaVersion": {{GameEngine.SchemaVersion}},
           "meta": { "name": "", "description": "A blank game to start from: take turns scoring points, first to 5 wins.",
                     "minPlayers": 2, "maxPlayers": 4, "teams": "none" },
           "components": [ { "id": "tokens", "zone": "table", "props": { "kind": "token" }, "count": 3 } ],

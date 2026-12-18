@@ -22,7 +22,7 @@ public class ValueVisibilityTests
     /// </summary>
     private const string DepthCharge = """
         {
-          "schemaVersion": 3,
+          "schemaVersion": 5,
           "meta": { "name": "Depth Charge", "minPlayers": 2, "maxPlayers": 4 },
           "components": [ { "id": "subs", "zone": "dock", "scope": "player", "count": 2,
                             "vars": [ { "id": "rank", "type": "number", "min": 0, "max": 9999, "visibility": "owner" } ] } ],
@@ -31,24 +31,24 @@ public class ValueVisibilityTests
                         "generate": { "kind": "grid", "rows": 2, "cols": 3 },
                         "vars": [ { "id": "shot", "type": "choice", "values": ["none", "miss", "hit"] },
                                   { "id": "depth", "initial": 0, "visibility": "owner" } ],
-                        "view": { "space": { "label": "isEmpty(space) ? \"open\" : \"sub at \" + str(space.depth)" } } } ],
+                        "view": { "space": { "label": "count(space) == 0 ? \"open\" : \"sub at \" + str(space.depth)" } } } ],
           "vars": [ { "id": "hits", "scope": "player", "initial": 0, "show": true },
                     { "id": "heard", "scope": "shared", "initial": 0 } ],
           "phases": [ { "id": "sink", "actions": ["sink"] }, { "id": "fire", "actions": ["fire"] } ],
           "actions": [
             { "id": "sink",
               "params": [ { "name": "sub", "from": "me.dock" },
-                          { "name": "space", "from": "filter(spaces(me.sea), s => isEmpty(s))" } ],
-              "effect": "sub.rank = random(7001, 7009); space.depth = sub.rank + 1000; move(sub, space); current = next(current); if (all(players, p => isEmpty(p.dock))) { goto(\"fire\"); }" },
+                          { "name": "space", "from": "filter(spaces(me.sea), s => count(s) == 0)" } ],
+              "effect": "sub.rank = random(7001, 7009); space.depth = sub.rank + 1000; move(sub, space); current = next(current); if (all(players, p => count(p.dock) == 0)) { goto(\"fire\"); }" },
             { "id": "fire",
               "params": [ { "name": "who", "from": "opponents(me)" },
                           { "name": "space", "from": "filter(spaces(who.sea), s => s.shot == \"none\")" } ],
-              "effect": "if (isEmpty(space)) { space.shot = \"miss\"; } else { space.shot = \"hit\"; reveal(top(space), players); me.hits += 1; } current = next(current);" } ],
+              "effect": "if (count(space) == 0) { space.shot = \"miss\"; } else { space.shot = \"hit\"; reveal(last(space), players); me.hits += 1; } current = next(current);" } ],
           "rules": [
             { "id": "ranked", "on": "changed", "of": "subs.rank", "do": "heard += 1;" },
             { "id": "sounded", "on": "changed", "of": "sea.depth", "do": "heard += 1;" },
             { "id": "down", "on": "moved", "if": "to.kind == \"space\"", "do": "heard += 1;" },
-            { "id": "over", "on": "always", "if": "phase == \"fire\" and any(players, p => all(spaces(p.sea), s => isEmpty(s) or s.shot == \"hit\"))",
+            { "id": "over", "on": "always", "if": "phase == \"fire\" and any(players, p => all(spaces(p.sea), s => count(s) == 0 or s.shot == \"hit\"))",
               "do": "endGame([maxBy(players, p => p.hits)]);" } ],
           "view": { "card": { "label": "\"Sub \" + str(card.rank)" } }
         }
@@ -210,7 +210,7 @@ public class ValueVisibilityTests
         def["actions"]!.AsArray().Add(JsonNode.Parse("""{ "id": "ownDepth", "effect": "heard = space(me.sea, 0, 1).depth + count(space(me.sea, 0, 1));" }"""));
         def["actions"]!.AsArray().Add(JsonNode.Parse("""{ "id": "count", "effect": "heard = count(space(next(me).sea, 0, 1));" }"""));
         def["actions"]!.AsArray().Add(JsonNode.Parse("""{ "id": "depth", "effect": "heard = space(next(me).sea, 1, 2).depth;" }"""));
-        def["actions"]!.AsArray().Add(JsonNode.Parse("""{ "id": "rank", "effect": "heard = top(next(me).dock).rank;" }"""));
+        def["actions"]!.AsArray().Add(JsonNode.Parse("""{ "id": "rank", "effect": "heard = last(next(me).dock).rank;" }"""));
         def["phases"]![0]!["actions"] = JsonNode.Parse("""["sink", "idle", "ownDepth", "count", "depth", "rank"]""");
         var game = Compile(def);
         var state = Start(game, 2);
@@ -303,14 +303,14 @@ public class ValueVisibilityTests
                       { "id": "nerve", "scope": "player", "type": "choice", "values": ["steady", "shaky"] },
                       { "id": "seen", "initial": [] } ],
             "phases": [ { "id": "main", "actions": ["step"] } ],
-            "actions": [ { "id": "step", "effect": "weather = next(weather); me.nerve = next(me.nerve); top(pool).mood = next(top(pool).mood); pool.tide = next(pool.tide); space(map, \"a\").light = next(space(map, \"a\").light); link(map, \"ab\").gate = next(link(map, \"ab\").gate);" } ],
+            "actions": [ { "id": "step", "effect": "weather = next(weather); me.nerve = next(me.nerve); last(pool).mood = next(last(pool).mood); pool.tide = next(pool.tide); space(map, \"a\").light = next(space(map, \"a\").light); link(map, \"ab\").gate = next(link(map, \"ab\").gate);" } ],
             "rules": [
-              { "id": "r1", "on": "changed", "of": "weather", "do": "seen = concat(seen, [str(thing) + \":\" + old + \" to \" + new]);" },
-              { "id": "r2", "on": "changed", "of": "player.nerve", "do": "seen = concat(seen, [thing + \":\" + old + \" to \" + new]);" },
-              { "id": "r3", "on": "changed", "of": "units.mood", "do": "seen = concat(seen, [thing + \":\" + old + \" to \" + new]);" },
-              { "id": "r4", "on": "changed", "of": "pool.tide", "do": "seen = concat(seen, [thing.id + \":\" + old + \" to \" + new]);" },
-              { "id": "r5", "on": "changed", "of": "map.light", "do": "seen = concat(seen, [thing.id + \":\" + old + \" to \" + new]);" },
-              { "id": "r6", "on": "changed", "of": "map.gate", "do": "seen = concat(seen, [thing.id + \":\" + old + \" to \" + new]);" } ]
+              { "id": "r1", "on": "changed", "of": "weather", "do": "seen = flatten([seen, [str(thing) + \":\" + old + \" to \" + new]]);" },
+              { "id": "r2", "on": "changed", "of": "player.nerve", "do": "seen = flatten([seen, [thing + \":\" + old + \" to \" + new]]);" },
+              { "id": "r3", "on": "changed", "of": "units.mood", "do": "seen = flatten([seen, [thing + \":\" + old + \" to \" + new]]);" },
+              { "id": "r4", "on": "changed", "of": "pool.tide", "do": "seen = flatten([seen, [thing.id + \":\" + old + \" to \" + new]]);" },
+              { "id": "r5", "on": "changed", "of": "map.light", "do": "seen = flatten([seen, [thing.id + \":\" + old + \" to \" + new]]);" },
+              { "id": "r6", "on": "changed", "of": "map.gate", "do": "seen = flatten([seen, [thing.id + \":\" + old + \" to \" + new]]);" } ]
             """);
         var game = Compile(def);
         var state = Start(game);
@@ -323,6 +323,7 @@ public class ValueVisibilityTests
     public void An_old_function_name_is_respelled_unless_the_game_wrote_one_of_that_name()
     {
         const string board = """
+            "schemaVersion": 3,
             "boards": [ { "id": "g", "generate": { "kind": "grid", "rows": 3, "cols": 3 } } ],
             "vars": [ { "id": "n", "initial": 0 } ], "phases": [ { "id": "main", "actions": ["go"] } ],
             "actions": [ { "id": "go", "effect": "n = count(neighbors(space(g, 1, 1)));" } ]
@@ -342,5 +343,32 @@ public class ValueVisibilityTests
         Do(own.Game!, ref state, "p1", "go");
         Assert.Equal(1, GlobalVar(state, "n").GetInt32());
         Assert.DoesNotContain(GameEngine.Catalog().RootElement.GetProperty("functions").EnumerateArray(), f => f.GetProperty("name").GetString() == "neighbors");
+    }
+
+    /// <summary>The status line and worked-out values are looks (33.2): they cannot say what the view itself withholds.</summary>
+    [Fact]
+    public void The_status_line_and_a_derived_value_read_nothing_the_viewer_is_not_shown()
+    {
+        var d = Game();
+        d["view"]!["status"] = "\"P1 sea \" + str(count(filter(spaces(first(players).sea), s => count(s) > 0))) + \" depth \" + str(space(first(players).sea, 0, 1).depth)";
+        d["vars"]!.AsArray().Add(JsonNode.Parse("""{ "id": "sunk", "scope": "player", "show": true, "compute": "sum(spaces(player.sea), s => count(s))" }"""));
+        d["vars"]!.AsArray().Add(JsonNode.Parse("""{ "id": "deepest", "scope": "shared", "show": true, "compute": "space(first(players).sea, 0, 1).depth" }"""));
+        var game = Compile(d);
+        var state = Start(game, 2);
+        Assert.Null(Do(game, ref state, "p1", "sink", new { sub = "c1", space = "sea|p1@0,1" }).Rejection);
+        var depth = Secrets(state, "c1", "sea|p1@0,1").Depth;
+
+        string Var(JsonElement vars, string id) => vars.EnumerateArray().Single(v => v.GetProperty("id").GetString() == id).GetProperty("value").GetRawText();
+        string Sunk(string viewer) => Var(View(game, state, viewer).GetProperty("players")[0].GetProperty("vars"), "sunk");
+
+        Assert.Equal($"P1 sea 1 depth {depth}", View(game, state, "p1").GetProperty("status").GetString());
+        Assert.Equal("1", Sunk("p1"));
+        Assert.Equal(depth.ToString(), Var(View(game, state, "p1").GetProperty("globals"), "deepest"));
+
+        var theirs = View(game, state, "p2");
+        Assert.Equal("P1 sea 0 depth ", theirs.GetProperty("status").GetString());
+        Assert.Equal("0", Sunk("p2"));
+        Assert.Equal("null", Var(theirs.GetProperty("globals"), "deepest"));
+        Assert.DoesNotContain(depth.ToString(), theirs.GetRawText());
     }
 }

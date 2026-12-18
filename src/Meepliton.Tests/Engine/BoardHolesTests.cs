@@ -24,13 +24,13 @@ public class BoardHolesTests
         var ids = Ids(EvaluateWith(sections, "map(spaces(b), s => s.id)"));
         Assert.Equal(["0,0", "0,1", "0,2", "1,0", "1,2", "2,0", "2,1", "2,2"], ids);
         Assert.Equal(JsonValueKind.Null, EvaluateWith(sections, "space(b, \"1,1\")").ValueKind);
-        Assert.Equal(JsonValueKind.Null, EvaluateWith(sections, "cell(b, 1, 1)").ValueKind);
+        Assert.Equal(JsonValueKind.Null, EvaluateWith(sections, "space(b, 1, 1)").ValueKind);
         Assert.Equal(JsonValueKind.Null, EvaluateWith(sections, "go(space(b, \"0,1\"), \"s\")").ValueKind);
         Assert.Equal(["0,2", "0,0"], Ids(EvaluateWith(sections, "map(linked(space(b, \"0,1\")), s => s.id)")));
         // 24 links on a full 3 by 3 board; the middle cell had 4 out and 4 in.
         Assert.Equal(16, EvaluateWith(sections, "count(links(b))").GetInt32());
         // A line stops at the hole; the far side is still there, at the place it always had.
-        Assert.Empty(Ids(EvaluateWith(sections, "map(line(space(b, \"1,0\"), 0, 1), s => s.id)")));
+        Assert.Empty(Ids(EvaluateWith(sections, "map(ray(space(b, \"1,0\"), x => space(x.board, x.row + 0, x.col + 1)), s => s.id)")));
         Assert.Equal(3, EvaluateWith(sections, "rows(b)").GetInt32());
     }
 

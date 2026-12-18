@@ -20,7 +20,7 @@ internal static class FreightGame
                        { "id": "bank", "scope": "shared", "visibility": "hidden" },
                        { "id": "hand", "scope": "player", "visibility": "owner" } ],
             "components": [ { "id": "goods", "zone": "supply", "product": { "kind": ["wood", "clay", "reed"], "n": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] } } ],
-            "boards": [ { "id": "map", "drawLinks": true, "linkState": { "owner": { "type": "player" } },
+            "boards": [ { "id": "map", "drawLinks": true, "vars": [ { "id": "owner", "on": "link", "type": "player" } ],
                 "spaces": [ { "id": "a", "label": "A" }, { "id": "b", "label": "B" }, { "id": "c", "label": "C", "props": { "town": true } },
                             { "id": "d", "label": "D", "props": { "town": true } }, { "id": "e", "label": "E" }, { "id": "f", "label": "F" } ],
                 "links": [ { "id": "ab", "from": "a", "to": "b" }, { "id": "bc", "from": "b", "to": "c" }, { "id": "cd", "from": "c", "to": "d" },
@@ -34,15 +34,15 @@ internal static class FreightGame
               { "id": "build", "label": "Build",
                 "params": [ { "name": "track", "label": "Track", "from": "filter(links(map), l => l.owner == null)" },
                             { "name": "pay", "label": "Payment", "kind": "amounts", "from": "{{Esc(Kinds)}}",
-                              "each": "k => countWhere(me.hand, c => c.kind == k)", "min": 2, "max": 2 } ],
+                              "each": "k => count(me.hand, c => c.kind == k)", "min": 2, "max": 2 } ],
                 "effect": "moveAmounts(me.hand, bank, pay, \"kind\"); track.owner = me;" },
               { "id": "deliver", "label": "Deliver",
-                "params": [ { "name": "path", "label": "Route", "kind": "route", "from": "space(map, \"a\")", "via": "l => l.owner != null",
+                "params": [ { "name": "path", "label": "Route", "kind": "order", "start": "space(map, \"a\")", "via": "l => l.owner != null",
                               "stop": "s => s.town == true", "end": "s => s.town == true", "max": 4 } ],
                 "effect": "foreach (l in path) { l.owner.score += 1; } me.score += 2; delivered = map(path, l => l.id);" },
               { "id": "offer", "label": "Offer a swap", {{offerExtra}}
                 "params": [ { "name": "mine", "label": "You give", "kind": "amounts", "from": "{{Esc(Kinds)}}",
-                              "each": "k => countWhere(me.hand, c => c.kind == k)", "min": 1, "max": 2 },
+                              "each": "k => count(me.hand, c => c.kind == k)", "min": 1, "max": 2 },
                             { "name": "theirs", "label": "You get", "kind": "amounts", "from": "{{Esc(Kinds)}}", "each": { "max": 2 }, "min": 1, "max": 2 } ],
                 "require": [ { "when": "offerBy == null", "message": "There is already an offer." } ],
                 "effect": "offerBy = me; give = mine; want = theirs; log(me.name + \" offers a swap.\");" },
@@ -53,8 +53,8 @@ internal static class FreightGame
               { "id": "decline", "label": "Decline the offer",
                 "require": [ { "when": "offerBy != null", "message": "Nobody has offered anything." } ],
                 "effect": "offerBy = null; give = null; want = null;" },
-              { "id": "pass", "label": "Pass", "effect": "moveTop(supply, me.hand, 1); offerBy = null; give = null; want = null; turns += 1; current = next(me);" } ],
-            "rules": [ { "id": "end", "on": "always", "if": "turns >= 24 || any(players, p => p.score >= 8)", "do": "endGame(filter(players, p => p.score == maxOf(map(players, q => q.score))));" } ]
+              { "id": "pass", "label": "Pass", "effect": "move(take(reverse(supply), 1), me.hand); offerBy = null; give = null; want = null; turns += 1; current = next(me);" } ],
+            "rules": [ { "id": "end", "on": "always", "if": "turns >= 24 || any(players, p => p.score >= 8)", "do": "endGame(filter(players, p => p.score == max(map(players, q => q.score))));" } ]
             """);
         d["meta"]!["minPlayers"] = 2;
         d["meta"]!["maxPlayers"] = 4;

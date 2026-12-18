@@ -13,8 +13,8 @@ public class DeclaredLiteralTests
         var d = WithSections($$"""
             "zones": [ { "id": "box", "scope": "shared" } ],
             "components": [
-              { "id": "units", "zone": "box", "count": 1, "state": { "mood": { "type": "choice", "values": ["calm", "angry"] }, "wounded": { "type": "toggle" } } },
-              { "id": "gems", "zone": "box", "count": 1, "state": { "mood": { "type": "choice", "values": ["bright", "dull"] } } }{{extraComponents}} ],
+              { "id": "units", "zone": "box", "count": 1, "vars": [ { "id": "mood", "type": "choice", "values": ["calm", "angry"] }, { "id": "wounded", "type": "toggle" } ] },
+              { "id": "gems", "zone": "box", "count": 1, "vars": [ { "id": "mood", "type": "choice", "values": ["bright", "dull"] } ] }{{extraComponents}} ],
             "vars": [ { "id": "weather", "type": "choice", "values": ["sun", "rain", "storm"] },
                       { "id": "morale", "scope": "player", "type": "number", "min": 0, "max": 10, "initial": 5 },
                       { "id": "tide", "type": "number", "min": 0, "max": 9, "clamp": true },

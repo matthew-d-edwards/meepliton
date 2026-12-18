@@ -19,7 +19,7 @@ public class BuilderAndWidgetLimitTests
           { "id": "hand", "scope": "player", "visibility": "owner" } ],
         "components": [ { "id": "things", "zone": "box", "product": { "n": [1, 2, 3] } } ],
         "boards": [ { "id": "map", "generate": { "kind": "grid", "rows": 2, "cols": 2 } } ],
-        "vars": [ { "id": "round", "scope": "global", "initial": 1, "show": true } ],
+        "vars": [ { "id": "round", "scope": "shared", "initial": 1, "show": true } ],
         "options": [ { "id": "extras", "label": "Extras", "kind": "toggle", "default": false } ],
         "phases": [ { "id": "main", "actions": ["noop"] } ],
         "actions": [ { "id": "noop", "effect": "log(\"x\");" } ]
@@ -137,7 +137,7 @@ public class BuilderAndWidgetLimitTests
         baseDef["id"] = "base";
         baseDef["builder"] = JsonNode.Parse("""{ "v": 1, "blocks": [ { "id": "b1" } ] }""");
         var expansion = JsonNode.Parse("""
-            { "schemaVersion": 1, "extends": "base", "meta": { "name": "Exp" }, "builder": { "v": 1, "secret": "expansion-notes" } }
+            { "schemaVersion": 5, "extends": "base", "meta": { "name": "Exp" }, "builder": { "v": 1, "secret": "expansion-notes" } }
             """)!;
         using var b = JsonDocument.Parse(baseDef.ToJsonString());
         using var e = JsonDocument.Parse(expansion.ToJsonString());
@@ -405,10 +405,10 @@ public class BuilderAndWidgetLimitTests
     public void An_expansion_cannot_add_a_widget_by_name_without_repeating_the_list_and_never_appends()
     {
         const string BaseJson = """
-            { "schemaVersion": 1, "id": "base", "meta": { "name": "Base", "minPlayers": 1, "maxPlayers": 4 },
+            { "schemaVersion": 5, "id": "base", "meta": { "name": "Base", "minPlayers": 1, "maxPlayers": 4 },
               "zones": [ { "id": "box", "scope": "shared", "visibility": "public" } ],
               "components": [ { "id": "things", "zone": "box", "product": { "n": [1, 2] } } ],
-              "vars": [ { "id": "r", "scope": "global", "initial": null } ],
+              "vars": [ { "id": "r", "scope": "shared", "initial": null } ],
               "phases": [ { "id": "main", "actions": ["noop"] } ],
               "actions": [ { "id": "noop", "effect": "log(\"x\");" } ],
               "table": { "widgets": [ { "id": "a", "type": "log" }, { "id": "b", "type": "turn" } ] } }

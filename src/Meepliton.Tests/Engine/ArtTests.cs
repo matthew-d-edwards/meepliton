@@ -22,9 +22,9 @@ public class ArtTests
         "components": [
           { "id": "cards", "zone": "box", "count": 2, "items": [ { "id": "ace" }, { "id": "king" }, { "id": "joker", "count": 1 } ] },
           { "id": "grid", "zone": "pile", "product": { "a": [1, 2], "b": ["x", "y"] } },
-          { "id": "mine", "zone": "hand", "perPlayer": true, "count": 2 } ],
+          { "id": "mine", "zone": "hand", "scope": "player", "count": 2 } ],
         "vars": [ { "id": "gold", "scope": "player", "initial": 0, "show": true, "icon": "icons#coin" },
-                  { "id": "round", "scope": "global", "initial": 1, "show": true } ],
+                  { "id": "round", "scope": "shared", "initial": 1, "show": true } ],
         "style": {
           "backgroundImage": "map", "cardBackImage": "back",
           "icons": { "coin": "icons#coin", "wood": "icons#1" },
@@ -243,7 +243,7 @@ public class ArtTests
     public void An_expansion_brings_its_own_sheet_and_art()
     {
         const string baseGame = """
-            { "schemaVersion": 1, "meta": { "name": "Base", "minPlayers": 1, "maxPlayers": 2 },
+            { "schemaVersion": 5, "meta": { "name": "Base", "minPlayers": 1, "maxPlayers": 2 },
               "assets": [ { "name": "deck", "id": "a-deck", "sheet": { "cols": 2, "rows": 1 } } ],
               "zones": [ { "id": "box", "scope": "shared", "visibility": "public" } ],
               "components": [ { "id": "cards", "zone": "box", "count": 2 } ],

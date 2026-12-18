@@ -35,12 +35,12 @@ public class PieceRuleTests
         "actions": [
           { "id": "play", "params": [ { "name": "card", "from": "me.hand" } ], "effect": "move(card, table); run(card, \"onPlay\"); turns += 1;" },
           { "id": "pass", "effect": "turns += 1;" },
-          { "id": "draw", "require": [ { "when": "count(deck) > 0", "message": "Empty." } ], "effect": "move(top(deck), me.hand); turns += 1;" },
+          { "id": "draw", "require": [ { "when": "count(deck) > 0", "message": "Empty." } ], "effect": "move(last(deck), me.hand); turns += 1;" },
           { "id": "appraise", "params": [ { "name": "card", "from": "me.hand" } ], "effect": "worthSeen = ask(card, \"worth\"); turns += 1;" },
           { "id": "quote", "effect": "quoted = modified(\"cost\", 5); turns += 1;" },
           { "id": "tuck", "params": [ { "name": "card", "from": "me.hand" }, { "name": "base", "from": "me.hand" } ],
             "require": [ { "when": "card != base", "message": "Pick two cards." } ],
-            "effect": "move(card, on(base)); owned = holderPlayer(card); turns += 1;" } ],
+            "effect": "move(card, on(base)); owned = owner(card); turns += 1;" } ],
         "rules": [ { "id": "end", "on": "always", "if": "turns >= 8", "do": "endGame(players);" } ]
         """;
 
@@ -265,13 +265,13 @@ public class PieceRuleTests
     public void Run_and_ask_take_any_number_of_extra_values_as_args()
     {
         var d = Definition("""
-            "components": [ { "id": "c", "zone": "box", "abilities": { "add": "me2 + sumOf(args)" } } ],
+            "components": [ { "id": "c", "zone": "box", "abilities": { "add": "me2 + sum(args)" } } ],
             "setup": "r = ask(first(box), \"add\", 1, 2, 3);"
             """);
         d["functions"] = JsonNode.Parse("""[]""");
         // 'me2' does not exist: the error proves the ability is checked; fix it and the sum of the extras comes out.
         Assert.Contains("Unknown name", Diagnose(d)!);
-        d["components"]![0]!["abilities"]!["add"] = "sumOf(args)";
+        d["components"]![0]!["abilities"]!["add"] = "sum(args)";
         Assert.Equal(6, EvaluateWith(d["components"]!.ToJsonString().Insert(0, "\"components\": "), "ask(first(box), \"add\", 1, 2, 3)").GetInt32());
     }
 

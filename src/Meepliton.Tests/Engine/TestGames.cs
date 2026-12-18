@@ -34,8 +34,8 @@ internal static class TestGames
         "vars": [ { "id": "best", "initial": -1 }, { "id": "leader", "initial": null },
                   { "id": "gold", "scope": "player", "initial": 10, "label": "Gold", "show": true } ],
         "phases": [ { "id": "bid", "label": "Sealed bids", "mode": "simultaneous", "active": "all", "actions": ["bid"],
-                      "afterAll": "log(leader.name + \" wins\"); goto(\"done\");" },
-                    { "id": "done", "actions": ["noop"], "onEnter": "endGame([leader]);" } ],
+                      "rules": [ { "on": "resolved", "do": "log(leader.name + \" wins\"); goto(\"done\");" } ] },
+                    { "id": "done", "actions": ["noop"], "rules": [ { "on": "entered", "do": "endGame([leader]);" } ] } ],
         "actions": [ { "id": "bid", "label": "Bid", "params": [ { "name": "amount", "label": "Bid", "from": "range(0, me.gold)" } ],
                        "effect": "me.gold -= amount; if (amount > best) { best = amount; leader = me; }" },
                      { "id": "noop", "effect": "log(\"x\");" } ]
@@ -45,8 +45,8 @@ internal static class TestGames
         "vars": [ { "id": "best", "initial": -1 }, { "id": "leader", "initial": null },
                   { "id": "gold", "scope": "player", "initial": 10 } ],
         "phases": [ { "id": "bid", "mode": "simultaneous", "active": "all", "resolveOrder": "reverse(order)", "actions": ["bid"],
-                      "afterAll": "goto(\"done\");" },
-                    { "id": "done", "actions": ["noop"], "onEnter": "endGame([leader]);" } ],
+                      "rules": [ { "on": "resolved", "do": "goto(\"done\");" } ] },
+                    { "id": "done", "actions": ["noop"], "rules": [ { "on": "entered", "do": "endGame([leader]);" } ] } ],
         "actions": [ { "id": "bid", "params": [ { "name": "amount", "from": "range(0, me.gold)" } ],
                        "effect": "me.gold -= amount; if (amount > best) { best = amount; leader = me; }" },
                      { "id": "noop", "effect": "log(\"x\");" } ]
@@ -55,8 +55,8 @@ internal static class TestGames
     /// <summary>Two players race for one item; whichever submission resolves second is skipped and logged.</summary>
     public const string Skip = """
         "vars": [ { "id": "stock", "initial": 1 }, { "id": "took", "scope": "player", "initial": 0 } ],
-        "phases": [ { "id": "grab", "mode": "simultaneous", "active": "all", "actions": ["take"], "afterAll": "goto(\"end\");" },
-                    { "id": "end", "actions": ["noop"], "onEnter": "endGame([]);" } ],
+        "phases": [ { "id": "grab", "mode": "simultaneous", "active": "all", "actions": ["take"], "rules": [ { "on": "resolved", "do": "goto(\"end\");" } ] },
+                    { "id": "end", "actions": ["noop"], "rules": [ { "on": "entered", "do": "endGame([]);" } ] } ],
         "actions": [ { "id": "take", "require": [ { "when": "stock > 0", "message": "Gone." } ], "effect": "stock -= 1; me.took += 1;" },
                      { "id": "noop", "effect": "log(\"x\");" } ]
         """;
@@ -66,10 +66,10 @@ internal static class TestGames
         "vars": [ { "id": "entered", "initial": 0 }, { "id": "resumed", "initial": 0 }, { "id": "plays", "initial": 0 },
                   { "id": "blocked", "initial": 0 } ],
         "phases": [
-          { "id": "main", "actions": ["play"], "onEnter": "entered += 1;", "onResume": "resumed += 1; current = next(current);",
-            "onExit": "log(\"main exit\");" },
+          { "id": "main", "actions": ["play"], "rules": [ { "on": "entered", "do": "entered += 1;" }, { "on": "resumed", "do": "resumed += 1; current = next(current);" },
+            { "on": "left", "do": "log(\"main exit\");" } ] },
           { "id": "respond", "active": "[next(current)]", "actions": ["block", "allow"],
-            "onEnter": "log(\"window opens\");", "onExit": "log(\"window closes\");" } ],
+            "rules": [ { "on": "entered", "do": "log(\"window opens\");" }, { "on": "left", "do": "log(\"window closes\");" } ] } ],
         "actions": [ { "id": "play", "effect": "plays += 1; log(\"played\"); enter(\"respond\");" },
                      { "id": "block", "effect": "blocked += 1; leave();" },
                      { "id": "allow", "effect": "leave();" } ],
@@ -83,10 +83,10 @@ internal static class TestGames
         "phases": [ { "id": "main", "actions": ["bump", "score"] } ],
         "actions": [ { "id": "bump", "effect": "a += 1;" }, { "id": "score", "effect": "me.score += 2;" } ],
         "rules": [
-          { "id": "r1", "on": "changed", "var": "a", "do": "b = new + 1;" },
-          { "id": "r2", "on": "changed", "var": "b", "do": "c = new * 2;" },
-          { "id": "r3", "on": "changed", "var": "c", "do": "log(\"c is \" + str(new) + \" (was \" + str(old) + \")\");" },
-          { "id": "r4", "on": "changed", "var": "score", "do": "log(player.name + \" scores \" + str(new - old));" },
+          { "id": "r1", "on": "changed", "of": "a", "do": "b = new + 1;" },
+          { "id": "r2", "on": "changed", "of": "b", "do": "c = new * 2;" },
+          { "id": "r3", "on": "changed", "of": "c", "do": "log(\"c is \" + str(new) + \" (was \" + str(old) + \")\");" },
+          { "id": "r4", "on": "changed", "of": "score", "do": "log(player.name + \" scores \" + str(new - old));" },
           { "id": "end", "on": "always", "if": "a >= 3", "do": "endGame([]);" } ]
         """;
 
@@ -111,8 +111,8 @@ internal static class TestGames
         "vars": [
           { "id": "gold", "scope": "player", "initial": 4, "label": "Gold", "show": true, "visibility": "owner" },
           { "id": "rich", "scope": "player", "label": "Rich", "show": true, "compute": "player.gold > 5" },
-          { "id": "total", "scope": "global", "label": "Total", "show": true, "compute": "sum(players, p => p.gold)" },
-          { "id": "secret", "scope": "global", "initial": "TOPSECRET", "label": "Secret", "show": true, "visibility": "hidden" } ],
+          { "id": "total", "scope": "shared", "label": "Total", "show": true, "compute": "sum(players, p => p.gold)" },
+          { "id": "secret", "scope": "shared", "initial": "TOPSECRET", "label": "Secret", "show": true, "visibility": "hidden" } ],
         "phases": [ { "id": "main", "actions": ["earn"] } ],
         "actions": [ { "id": "earn", "effect": "me.gold += 2; current = next(me);" } ],
         "rules": [ { "id": "end", "on": "always", "if": "total >= 40", "do": "endGame([]);" } ]
@@ -122,7 +122,7 @@ internal static class TestGames
     public const string PeekGame = """
         "zones": [ { "id": "box", "scope": "shared", "visibility": "public" }, { "id": "deck", "scope": "shared", "visibility": "hidden" } ],
         "vars": [ { "id": "n", "initial": 0 } ],
-        "setup": "moveAll(box, deck); reveal(first(deck), [at(players, 1)]); hide(last(deck));",
+        "setup": "move(box, deck); reveal(first(deck), [at(players, 1)]); reveal(last(deck), \"nobody\");",
         "phases": [ { "id": "main", "actions": ["draw"] } ],
         "actions": [ { "id": "draw", "effect": "n += 1; move(last(deck), box);" } ],
         "rules": [ { "id": "end", "on": "always", "if": "n >= 3", "do": "endGame([]);" } ]
@@ -131,7 +131,7 @@ internal static class TestGames
     /// <summary>A rotating tile with changeable state; the game ends after a few turns.</summary>
     public const string Tiles = """
         "components": [ { "id": "tiles", "zone": "bag", "product": { "n": ["road", "field"] },
-                          "state": { "rotation": 0, "claimedBy": null } } ],
+                          "vars": [ { "id": "rotation", "initial": 0 }, { "id": "claimedBy", "initial": null } ] } ],
         "zones": [ { "id": "bag", "scope": "shared", "visibility": "public" } ],
         "vars": [ { "id": "moves", "initial": 0 } ],
         "phases": [ { "id": "main", "actions": ["rotate", "claim"] } ],
@@ -148,9 +148,9 @@ internal static class TestGames
         "boards": [ { "id": "net", "linkPlaces": true, "spaces": [ { "id": "A", "label": "Amberton" }, { "id": "B", "label": "Birch" }, { "id": "C", "label": "Cedar" } ],
                       "links": [ { "id": "ab", "from": "A", "to": "B" }, { "id": "bc", "from": "B", "to": "C" } ] } ],
         "phases": [ { "id": "main", "actions": ["claim"] } ],
-        "actions": [ { "id": "claim", "params": [ { "name": "route", "label": "Route", "from": "filter(links(net), l => isEmpty(l))" } ],
-          "effect": "move(top(box), route);" } ],
-        "rules": [ { "id": "full", "on": "always", "if": "all(links(net), l => not isEmpty(l))", "do": "endGame([]);" } ]
+        "actions": [ { "id": "claim", "params": [ { "name": "route", "label": "Route", "from": "filter(links(net), l => count(l) == 0)" } ],
+          "effect": "move(last(box), route);" } ],
+        "rules": [ { "id": "full", "on": "always", "if": "all(links(net), l => count(l) > 0)", "do": "endGame([]);" } ]
         """;
 
     /// <summary>Anyone may act, in any order: the first claim wins and the second fails its own require.</summary>
@@ -186,16 +186,16 @@ internal static class TestGames
         "setup": "move(first(deck), left); move(first(deck), right);",
         "phases": [ { "id": "spot", "active": "all", "actions": ["claim"] } ],
         "actions": [ { "id": "claim", "label": "Spot it", "params": [ { "name": "symbol", "from": "[\"sun\", \"key\", \"leaf\", \"owl\", \"fish\", \"star\"]" } ],
-          "require": [ { "when": "count(left) > 0 and first(intersect(top(left).symbols, top(right).symbols)) == symbol", "message": "Not the shared symbol." } ],
-          "effect": "move(top(left), me.won); if (count(deck) > 0) { move(top(deck), left); }" } ],
-        "rules": [ { "id": "done", "on": "always", "if": "isEmpty(left)", "do": "endGame([maxBy(players, p => count(p.won))]);" } ],
+          "require": [ { "when": "count(left) > 0 and first(intersect(last(left).symbols, last(right).symbols)) == symbol", "message": "Not the shared symbol." } ],
+          "effect": "move(last(left), me.won); if (count(deck) > 0) { move(last(deck), left); }" } ],
+        "rules": [ { "id": "done", "on": "always", "if": "count(left) == 0", "do": "endGame([maxBy(players, p => count(p.won))]);" } ],
         "view": { "card": { "parts": "card.symbols", "partLabel": "s => s", "partImage": "s => s" } }
         """;
 
     /// <summary>Pieces on pieces: nine units that can be stacked, a piece type only <c>create</c> makes, and a hidden zone.</summary>
     public const string Structure = """
         "components": [ { "id": "unit", "zone": "pool", "count": 9 },
-                        { "id": "flag", "zone": "pool", "count": 0, "state": { "hits": 0 } } ],
+                        { "id": "flag", "zone": "pool", "count": 0, "vars": [ { "id": "hits", "initial": 0 } ] } ],
         "zones": [ { "id": "pool", "scope": "shared", "visibility": "public" },
                    { "id": "camp", "scope": "shared", "visibility": "public" },
                    { "id": "vault", "scope": "shared", "visibility": "hidden" } ],

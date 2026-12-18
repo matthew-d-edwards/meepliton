@@ -30,12 +30,12 @@ public class CornerAndSideTests
     public void A_square_board_gets_its_lattice_points_and_the_lines_between_them()
     {
         var s = Board("grid", 2, 3);
-        Assert.Equal(6, EvaluateWith(s, "count(cells(b))").GetInt32());
-        Assert.Equal(12, EvaluateWith(s, "count(corners(b))").GetInt32());        // 3 x 4 lattice points
+        Assert.Equal(6, EvaluateWith(s, "count(filter(spaces(b), s => s.row != null and s.col != null))").GetInt32());
+        Assert.Equal(12, EvaluateWith(s, "count(filter(spaces(b), s => s.corner == true))").GetInt32());        // 3 x 4 lattice points
         Assert.Equal(17, EvaluateWith(s, "count(links(b, \"side\"))").GetInt32()); // 3 x 3 across + 2 x 4 down
         Assert.Equal(18, EvaluateWith(s, "count(spaces(b))").GetInt32());
         // A cell's corners, clockwise from the top left; a corner's cells in board order.
-        Assert.Equal(["v0,1", "v0,2", "v1,2", "v1,1"], Ids(EvaluateWith(s, "map(linked(cell(b, 0, 1), \"corner\"), c => c.id)")));
+        Assert.Equal(["v0,1", "v0,2", "v1,2", "v1,1"], Ids(EvaluateWith(s, "map(linked(space(b, 0, 1), \"corner\"), c => c.id)")));
         Assert.Equal(["0,0", "0,1", "1,0", "1,1"], Ids(EvaluateWith(s, "map(linked(space(b, \"v1,1\"), \"corner\"), c => c.id)")));
         Assert.Equal(["0,2"], Ids(EvaluateWith(s, "map(linked(space(b, \"v0,3\"), \"corner\"), c => c.id)")));
         // Corner to corner along the sides.
@@ -46,15 +46,15 @@ public class CornerAndSideTests
         Assert.Equal(["0,0"], Ids(EvaluateWith(s, "map(beside(link(b, \"v0,0-v0,1\"), \"corner\"), c => c.id)")));
         // A cell's sides, and the side two cells share (a wall between them).
         Assert.Equal(["v0,1-v0,2", "v0,1-v1,1", "v0,2-v1,2", "v1,1-v1,2"],
-            Ids(EvaluateWith(s, "map(linksWithin(linked(cell(b, 0, 1), \"corner\"), \"side\"), l => l.id)")));
+            Ids(EvaluateWith(s, "map(linksWithin(linked(space(b, 0, 1), \"corner\"), \"side\"), l => l.id)")));
         Assert.Equal(["v0,1-v1,1"],
-            Ids(EvaluateWith(s, "map(linksWithin(intersect(linked(cell(b, 0, 0), \"corner\"), linked(cell(b, 0, 1), \"corner\")), \"side\"), l => l.id)")));
+            Ids(EvaluateWith(s, "map(linksWithin(intersect(linked(space(b, 0, 0), \"corner\"), linked(space(b, 0, 1), \"corner\")), \"side\"), l => l.id)")));
         Assert.Equal(["v0,1-v1,1", "v1,0-v1,1", "v1,1-v1,2", "v1,1-v2,1"], Ids(EvaluateWith(s, "map(linksAt(space(b, \"v1,1\"), \"side\"), l => l.id)")));
         // Corners are marked, cells are not; the row and column shorthands still see only cells.
         Assert.True(EvaluateWith(s, "space(b, \"v0,0\").corner").GetBoolean());
-        Assert.Equal(JsonValueKind.Null, EvaluateWith(s, "cell(b, 0, 0).corner").ValueKind);
+        Assert.Equal(JsonValueKind.Null, EvaluateWith(s, "space(b, 0, 0).corner").ValueKind);
         Assert.Equal(2, EvaluateWith(s, "rows(b)").GetInt32());
-        Assert.Equal(["0,1"], Ids(EvaluateWith(s, "map(linked(cell(b, 0, 0), \"e\"), c => c.id)")));
+        Assert.Equal(["0,1"], Ids(EvaluateWith(s, "map(linked(space(b, 0, 0), \"e\"), c => c.id)")));
     }
 
     [Theory]
@@ -109,7 +109,7 @@ public class CornerAndSideTests
         var s = Board("hex", 5, 5);
         var result = Validate(WithSections(s));
         Assert.True(result.IsValid, string.Join("; ", result.Diagnostics.Select(d => d.Message)));
-        var corners = EvaluateWith(s, "count(corners(b))").GetInt32();
+        var corners = EvaluateWith(s, "count(filter(spaces(b), s => s.corner == true))").GetInt32();
         var sides = EvaluateWith(s, "count(links(b, \"side\"))").GetInt32();
         var links = EvaluateWith(s, "count(links(b))").GetInt32();
         Assert.Equal(70, corners);
@@ -152,11 +152,11 @@ public class CornerAndSideTests
     {
         // A 1 x 2 square board: removing the right cell leaves the left cell's 4 corners and 4 sides.
         var s = Board("grid", 1, 2, """, "spaces": [ { "id": "0,1", "off": true } ]""");
-        Assert.Equal(["v0,0", "v0,1", "v1,0", "v1,1"], Ids(EvaluateWith(s, "map(corners(b), c => c.id)")));
+        Assert.Equal(["v0,0", "v0,1", "v1,0", "v1,1"], Ids(EvaluateWith(s, "map(filter(spaces(b), s => s.corner == true), c => c.id)")));
         Assert.Equal(["v0,0-v0,1", "v0,0-v1,0", "v0,1-v1,1", "v1,0-v1,1"], Ids(EvaluateWith(s, "map(links(b, \"side\"), l => l.id)")));
         // A hole in the middle keeps the corners and sides around it: they still belong to the cells beside it.
         var ring = Board("grid", 3, 3, """, "spaces": [ { "id": "1,1", "off": true } ]""");
-        Assert.Equal(16, EvaluateWith(ring, "count(corners(b))").GetInt32());
+        Assert.Equal(16, EvaluateWith(ring, "count(filter(spaces(b), s => s.corner == true))").GetInt32());
         Assert.Equal(24, EvaluateWith(ring, "count(links(b, \"side\"))").GetInt32());
         // A corner or a side can be switched off by hand like any generated space or link.
         var cut = Board("grid", 1, 1, """, "spaces": [ { "id": "v0,0", "off": true } ]""");
@@ -168,9 +168,9 @@ public class CornerAndSideTests
     {
         var d = WithSections(Board("hex", 2, 2));
         d["actions"] = JsonNode.Parse("""
-            [ { "id": "build", "params": [ { "name": "at", "from": "filter(corners(b), c => isEmpty(c) and all(linked(c, \"side\"), n => isEmpty(n)))" },
-                                           { "name": "road", "from": "filter(linksAt(at, \"side\"), l => isEmpty(l))" } ],
-                "effect": "move(top(box), at); move(top(box), road); r = [spaceOf(top(at)).id, spaceOf(top(road)).id, count(road)];" } ]
+            [ { "id": "build", "params": [ { "name": "at", "from": "filter(filter(spaces(b), s => s.corner == true), c => count(c) == 0 and all(linked(c, \"side\"), n => count(n) == 0))" },
+                                           { "name": "road", "from": "filter(linksAt(at, \"side\"), l => count(l) == 0)" } ],
+                "effect": "move(last(box), at); move(last(box), road); r = [spaceOf(last(at)).id, spaceOf(last(road)).id, count(road)];" } ]
             """);
         d["phases"] = JsonNode.Parse("""[ { "id": "main", "actions": [ "build" ] } ]""");
         var game = Compile(d);
@@ -200,7 +200,7 @@ public class CornerAndSideTests
         var cornersOnly = Validate(WithSections(Board("grid", 2, 2, sides: false))).Normalized!.RootElement.GetProperty("boards")[0].GetProperty("generate").GetRawText();
         Assert.Equal("""{"kind":"grid","rows":2,"cols":2,"diagonals":false,"corners":true}""", cornersOnly);
         Assert.Equal(0, EvaluateWith(Board("grid", 2, 2, sides: false), "count(links(b, \"side\"))").GetInt32());
-        Assert.Equal(9, EvaluateWith(Board("grid", 2, 2, sides: false), "count(corners(b))").GetInt32());
+        Assert.Equal(9, EvaluateWith(Board("grid", 2, 2, sides: false), "count(filter(spaces(b), s => s.corner == true))").GetInt32());
     }
 
     [Theory]
@@ -220,7 +220,7 @@ public class CornerAndSideTests
     public void A_hand_written_entry_can_dress_a_corner_or_a_side()
     {
         var s = Board("grid", 1, 1, """
-            , "linkState": { "owner": { "type": "player" } },
+            , "vars": [ { "id": "owner", "on": "link", "type": "player" } ],
               "spaces": [ { "id": "v0,0", "label": "Jetty", "props": { "jetty": "reed" } } ],
               "links": [ { "id": "v0,0-v0,1", "label": "Quay", "props": { "length": 2 } } ]
             """);

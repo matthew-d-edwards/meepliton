@@ -56,14 +56,14 @@ public class EvaluationTests
         "components": [ { "id": "t", "zone": "box", "product": { "n": [1, 2, 3] } } ],
         "zones": [ { "id": "box", "scope": "shared", "visibility": "public" }, { "id": "out", "scope": "shared", "visibility": "public" } ],
         "vars": [ { "id": "flag", "initial": false } ],
-        "phases": [ { "id": "a", "actions": ["go"], "onExit": "log(\"exit a\");" },
-                    { "id": "b", "actions": ["go"], "onEnter": "log(\"enter b\"); move(top(box), out);" } ],
-        "actions": [ { "id": "go", "effect": "moveTop(box, out, 2); log(\"effect\"); if (phase == \"a\") { goto(\"b\"); }" } ],
+        "phases": [ { "id": "a", "actions": ["go"], "rules": [ { "on": "left", "do": "log(\"exit a\");" } ] },
+                    { "id": "b", "actions": ["go"], "rules": [ { "on": "entered", "do": "log(\"enter b\"); move(last(box), out);" } ] } ],
+        "actions": [ { "id": "go", "effect": "move(take(reverse(box), 2), out); log(\"effect\"); if (phase == \"a\") { goto(\"b\"); }" } ],
         "rules": [
           { "id": "r1", "on": "moved", "do": "log(\"r1 \" + piece);" },
           { "id": "r2", "on": "moved", "do": "log(\"r2 \" + piece);" },
           { "id": "r3", "on": "acted", "do": "log(\"acted \" + action);" },
-          { "id": "r4", "on": "changed", "var": "flag", "do": "log(\"flag changed\");" },
+          { "id": "r4", "on": "changed", "of": "flag", "do": "log(\"flag changed\");" },
           { "id": "s", "on": "always", "if": "not flag and count(out) >= 2", "do": "flag = true; log(\"standing\");" } ]
         """;
 
@@ -88,8 +88,8 @@ public class EvaluationTests
     public void Setup_and_the_first_phase_enter_run_through_the_same_cycle()
     {
         var d = WithSections(Order);
-        d["setup"] = "move(top(box), out);";
-        d["phases"]![0]!["onEnter"] = "log(\"enter a\");";
+        d["setup"] = "move(last(box), out);";
+        d["phases"]![0]!["rules"] = JsonNode.Parse("""[ { "on": "entered", "do": "log(\"enter a\");" } ]""");
         using var state = Start(Compile(d), 1);
         Assert.Equal(["r1 c3", "r2 c3", "enter a"], Log(state));
     }
@@ -115,7 +115,7 @@ public class EvaluationTests
             "vars": [ { "id": "x", "initial": 1 } ],
             "phases": [ { "id": "main", "actions": ["same"] } ],
             "actions": [ { "id": "same", "effect": "x = 1;" } ],
-            "rules": [ { "id": "r", "on": "changed", "var": "x", "do": "log(\"changed\");" } ]
+            "rules": [ { "id": "r", "on": "changed", "of": "x", "do": "log(\"changed\");" } ]
             """;
         var game = Game(sections);
         var state = Start(game, 1);
@@ -173,7 +173,7 @@ public class EvaluationTests
             "vars": [ { "id": "x", "initial": 0 } ],
             "phases": [ { "id": "main", "actions": ["go"] } ],
             "actions": [ { "id": "go", "effect": "x += 1;" } ],
-            "rules": [ { "id": "loop", "on": "changed", "var": "x", "do": "x += 1;" } ]
+            "rules": [ { "id": "loop", "on": "changed", "of": "x", "do": "x += 1;" } ]
             """;
         var game = Game(sections);
         var state = Start(game, 1);
@@ -195,7 +195,7 @@ public class EvaluationTests
     {
         const string sections = """
             "zones": [ { "id": "box", "scope": "shared" }, { "id": "hand", "scope": "player", "visibility": "owner" } ],
-            "procedures": [ { "id": "give", "params": ["p", "n"], "body": "moveTop(box, p.hand, n); log(p.name + \" gets \" + str(n));" } ],
+            "procedures": [ { "id": "give", "params": ["p", "n"], "body": "move(take(reverse(box), n), p.hand); log(p.name + \" gets \" + str(n));" } ],
             "setup": "foreach (p in players) { give(p, 1); }"
             """;
         using var state = Start(Game(sections), 2);
@@ -235,7 +235,7 @@ public class EvaluationTests
     public void Phases_can_be_stacked_at_most_eight_deep_and_leave_needs_something_beneath()
     {
         const string deep = """
-            "phases": [ { "id": "nest", "actions": ["noop"], "onEnter": "enter(\"nest\");" } ]
+            "phases": [ { "id": "nest", "actions": ["noop"], "rules": [ { "on": "entered", "do": "enter(\"nest\");" } ] } ]
             """;
         var e = Assert.Throws<InvalidOperationException>(() => Start(Game(deep), 1));
         Assert.Contains("more than 8 deep", e.Message);
@@ -398,7 +398,7 @@ public class EvaluationTests
     {
         const string sections = """
             "vars": [ { "id": "rounds", "initial": 0 } ],
-            "phases": [ { "id": "round", "mode": "simultaneous", "active": "all", "actions": ["pick"], "afterAll": "rounds += 1;" } ],
+            "phases": [ { "id": "round", "mode": "simultaneous", "active": "all", "actions": ["pick"], "rules": [ { "on": "resolved", "do": "rounds += 1;" } ] } ],
             "actions": [ { "id": "pick", "effect": "log(\"pick\");" } ],
             "rules": [ { "id": "end", "on": "always", "if": "rounds >= 2", "do": "endGame([]);" } ]
             """;
@@ -465,7 +465,7 @@ public class EvaluationTests
     {
         var d = WithSections(""" "meta": { "name": "T", "minPlayers": 1, "maxPlayers": 4, "teams": "seatParity" } """);
         d["setup"] = "r = [at(players, 0).team, at(players, 1).team, count(teammates(at(players, 0)))]; at(players, 1).team = 0; "
-            + "r = concat(r, [count(teammates(at(players, 0))), count(opponents(at(players, 0)))]);";
+            + "r = flatten([r, [count(teammates(at(players, 0))), count(opponents(at(players, 0)))]]);";
         using var s = Start(Compile(d), 4);
         Assert.Equal("[0,1,1,2,1]", GlobalVar(s, "r").GetRawText());
 
@@ -490,14 +490,17 @@ public class EvaluationTests
         Assert.False(state.RootElement.GetProperty("vars").GetProperty("g").TryGetProperty("total", out _));
         Assert.False(state.RootElement.GetProperty("vars").GetProperty("p").GetProperty("p1").TryGetProperty("rich", out _));
 
+        // A derived value is worked out for its viewer (33.2). Gold is the owner's alone, so player 1 is told whether they are
+        // rich themselves, and neither whether player 2 is nor the total, from which player 2's gold could be worked out.
+        static string Value(JsonElement vars, string id) => vars.EnumerateArray().Single(v => v.GetProperty("id").GetString() == id).GetProperty("value").GetRawText();
         using (var view = View(game, state, "p1"))
-            Assert.Equal(8, view.RootElement.GetProperty("globals").EnumerateArray().Single(g => g.GetProperty("id").GetString() == "total").GetProperty("value").GetInt32());
+            Assert.Equal("false", Value(view.RootElement.GetProperty("players")[0].GetProperty("vars"), "rich"));
         Do(game, ref state, "p1", "earn");
         Do(game, ref state, "p2", "earn");
         using var after = View(game, state, "p1");
-        Assert.Equal(12, after.RootElement.GetProperty("globals").EnumerateArray().Single(g => g.GetProperty("id").GetString() == "total").GetProperty("value").GetInt32());
-        var rich = after.RootElement.GetProperty("players")[0].GetProperty("vars").EnumerateArray().Single(v => v.GetProperty("id").GetString() == "rich");
-        Assert.True(rich.GetProperty("value").GetBoolean());
+        Assert.Equal("true", Value(after.RootElement.GetProperty("players")[0].GetProperty("vars"), "rich"));
+        Assert.Equal("null", Value(after.RootElement.GetProperty("players")[1].GetProperty("vars"), "rich"));
+        Assert.Equal("null", Value(after.RootElement.GetProperty("globals"), "total"));
     }
 
     [Fact]
@@ -564,9 +567,9 @@ public class EvaluationTests
     public void A_hidden_piece_is_hidden_even_in_a_public_place_and_unhide_restores_it()
     {
         const string sections = """
-            "setup": "hide(first(box));",
+            "setup": "reveal(first(box), \"nobody\");",
             "phases": [ { "id": "main", "actions": ["show"] } ],
-            "actions": [ { "id": "show", "effect": "unhide(first(box));" } ]
+            "actions": [ { "id": "show", "effect": "reveal(first(box), \"place\");" } ]
             """;
         var game = Game(sections);
         var state = Start(game, 2);

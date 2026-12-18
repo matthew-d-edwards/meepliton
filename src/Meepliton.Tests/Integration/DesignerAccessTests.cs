@@ -119,7 +119,7 @@ public class DesignerAccessTests(AuthApiFactory factory) : IClassFixture<AuthApi
         var expansion = (await Json(await author.Client.PostAsJsonAsync("/api/designer/definitions", new { name = "Private Pack" }))).GetProperty("id").GetString()!;
         var saved = await author.Client.PutAsJsonAsync($"/api/designer/definitions/{expansion}", new
         {
-            content = JsonSerializer.Deserialize<JsonElement>("""{ "schemaVersion": 1, "extends": "example-pig", "meta": { "name": "Private Pack", "minPlayers": 2, "maxPlayers": 6 } }"""),
+            content = JsonSerializer.Deserialize<JsonElement>("""{ "schemaVersion": 5, "extends": "example-pig", "meta": { "name": "Private Pack", "minPlayers": 2, "maxPlayers": 6 } }"""),
             revision = 1,
         });
         saved.StatusCode.Should().Be(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync());
@@ -301,8 +301,7 @@ public class DesignerAccessTests(AuthApiFactory factory) : IClassFixture<AuthApi
         var def = await Json(await u.Client.GetAsync($"/api/designer/definitions/{id}"));
         var content = def.GetProperty("content");
 
-        var field = typeof(TryOutService).GetField("UsersSimulating", BindingFlags.NonPublic | BindingFlags.Static)!;
-        var busy = (ConcurrentDictionary<string, byte>)field.GetValue(null)!;
+        var busy = factory.Services.GetRequiredService<SimulationGate>().Users;
         busy[u.Id] = 0; // as if this user already had a simulation running
         try
         {

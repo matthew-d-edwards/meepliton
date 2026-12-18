@@ -14,27 +14,24 @@ public class DeclaredRuntimeTests
                    { "id": "vault", "scope": "shared", "visibility": "hidden" },
                    { "id": "hand", "scope": "player", "visibility": "owner" } ],
         "components": [
-          { "id": "units", "zone": "box", "count": 2, "state": {
-              "wounded": { "type": "toggle" },
-              "facing": { "type": "choice", "values": ["n", "e", "s", "w"], "labels": { "n": "North" } },
-              "target": { "type": "piece", "kind": "units" } } },
+          { "id": "units", "zone": "box", "count": 2, "vars": [ { "id": "wounded", "type": "toggle" }, { "id": "facing", "type": "choice", "values": ["n", "e", "s", "w"], "labels": { "n": "North" } }, { "id": "target", "type": "piece", "kind": "units" } ] },
           { "id": "gems", "zone": "vault", "count": 2, "props": { "kind": "gem" } } ],
         "vars": [
-          { "id": "weather", "scope": "global", "type": "choice", "values": ["sun", "rain", "storm"], "labels": { "rain": "Rainy" }, "show": true },
+          { "id": "weather", "scope": "shared", "type": "choice", "values": ["sun", "rain", "storm"], "labels": { "rain": "Rainy" }, "show": true },
           { "id": "morale", "scope": "player", "type": "number", "min": 0, "max": 10, "initial": 5, "show": true },
-          { "id": "tide", "scope": "global", "type": "number", "min": 0, "max": 9, "step": 3, "clamp": true },
-          { "id": "dial", "scope": "global", "type": "number", "min": 1, "max": 3 },
-          { "id": "note", "scope": "global", "type": "text", "maxLength": 5 },
-          { "id": "flag", "scope": "global", "type": "toggle" },
-          { "id": "boss", "scope": "global", "type": "player" },
-          { "id": "pick", "scope": "global", "type": "piece", "show": true },
-          { "id": "picks", "scope": "global", "type": "list", "of": "piece", "max": 2, "show": true },
-          { "id": "spot", "scope": "global", "type": "place" },
-          { "id": "spots", "scope": "global", "type": "list", "of": "place" },
-          { "id": "hand7", "scope": "global", "type": "list", "of": "number", "max": 2 },
-          { "id": "seen", "scope": "global", "initial": null },
-          { "id": "dealer", "scope": "global", "initial": null },
-          { "id": "old", "scope": "global", "initial": 0 } ],
+          { "id": "tide", "scope": "shared", "type": "number", "min": 0, "max": 9, "step": 3, "clamp": true },
+          { "id": "dial", "scope": "shared", "type": "number", "min": 1, "max": 3 },
+          { "id": "note", "scope": "shared", "type": "text", "maxLength": 5 },
+          { "id": "flag", "scope": "shared", "type": "toggle" },
+          { "id": "boss", "scope": "shared", "type": "player" },
+          { "id": "pick", "scope": "shared", "type": "piece", "show": true },
+          { "id": "picks", "scope": "shared", "type": "list", "of": "piece", "max": 2, "show": true },
+          { "id": "spot", "scope": "shared", "type": "place" },
+          { "id": "spots", "scope": "shared", "type": "list", "of": "place" },
+          { "id": "hand7", "scope": "shared", "type": "list", "of": "number", "max": 2 },
+          { "id": "seen", "scope": "shared", "initial": null },
+          { "id": "dealer", "scope": "shared", "initial": null },
+          { "id": "old", "scope": "shared", "initial": 0 } ],
         "setup": "dealer = first(players);",
         "phases": [ { "id": "main", "actions": ["go"] } ],
         "actions": [ { "id": "go", "effect": {{System.Text.Json.JsonSerializer.Serialize("var u1 = at(box, 0); var u2 = at(box, 1); var g1 = at(vault, 0); var g2 = at(vault, 1); var snow = \"snow\"; var up = \"up\"; var big = 11; var one = 1; var nobody = \"nobody\"; var zzz = \"zzz\"; var toolong = \"toolong\"; var nothing = null; " + effect)}} } ]
@@ -109,7 +106,7 @@ public class DeclaredRuntimeTests
     public void Pinning_to_the_value_it_already_has_is_not_a_change()
     {
         var game = Game(Sections("tide = 99;").Replace("\"phases\"", """
-            "rules": [ { "id": "seen", "on": "changed", "var": "tide", "do": "log(\"tide changed\");" } ], "phases"
+            "rules": [ { "id": "seen", "on": "changed", "of": "tide", "do": "log(\"tide changed\");" } ], "phases"
             """), 2, 3);
         var state = Start(game, 2);
         Assert.True(Do(game, ref state, "p1", "go").Accepted);

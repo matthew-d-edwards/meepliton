@@ -16,10 +16,20 @@ public class DeclarationTests
         return d;
     }
 
+    /// <summary>A piece type with the given values, written short as name: declaration (or name: starting value).</summary>
     private static JsonObject WithState(string stateJson)
     {
         var d = MinimalDefinition();
-        d["components"] = JsonNode.Parse("[ { \"id\": \"things\", \"zone\": \"box\", \"count\": 1, \"state\": " + stateJson + " }, { \"id\": \"units\", \"zone\": \"box\", \"count\": 1, \"items\": [ { \"id\": \"knight\" } ] } ]");
+        d["components"] = JsonNode.Parse("""[ { "id": "things", "zone": "box", "count": 1 }, { "id": "units", "zone": "box", "count": 1, "items": [ { "id": "knight" } ] } ]""");
+        var vars = new JsonArray();
+        foreach (var (name, value) in JsonNode.Parse(stateJson)!.AsObject())
+        {
+            var declared = new JsonObject { ["id"] = name };
+            if (value is JsonObject { } o && o.ContainsKey("type")) foreach (var (k, v) in o) declared[k] = v?.DeepClone();
+            else declared["initial"] = value?.DeepClone();
+            vars.Add(declared);
+        }
+        d["components"]![0]!["vars"] = vars;
         return d;
     }
 

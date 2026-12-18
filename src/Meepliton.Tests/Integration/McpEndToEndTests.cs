@@ -58,7 +58,7 @@ public class McpEndToEndTests(AuthApiFactory factory) : IClassFixture<AuthApiFac
             new { op = "add", path = "/components/-", value = new { id = "cards", zone = "deck", product = new { suit = new[] { "sun", "moon" }, rank = new[] { "1", "2", "3", "4", "5", "6" } } } },
             new { op = "add", path = "/zones/-", value = new { id = "deck", label = "Deck", scope = "shared", visibility = "hidden", layout = "pile" } },
             new { op = "add", path = "/zones/-", value = new { id = "hand", label = "Hand", scope = "player", visibility = "owner", layout = "fan" } },
-            new { op = "replace", path = "/setup", value = "shuffle(deck); foreach (p in players) { moveTop(deck, p.hand, 3); } log(\"Cards dealt.\");" },
+            new { op = "replace", path = "/setup", value = "shuffle(deck); foreach (p in players) { move(take(reverse(deck), 3), p.hand); } log(\"Cards dealt.\");" },
             new
             {
                 op = "add", path = "/actions/-",
@@ -67,7 +67,7 @@ public class McpEndToEndTests(AuthApiFactory factory) : IClassFixture<AuthApiFac
                     id = "play", label = "Play a card",
                     @params = new[] { new { name = "card", label = "Card", from = "me.hand" } },
                     require = Array.Empty<object>(),
-                    effect = "move(card, table); me.score += 1; log(me.name + \" plays \" + str(card.rank) + \".\"); if (isEmpty(me.hand)) { endGame([me]); } else { current = next(me); }",
+                    effect = "move(card, table); me.score += 1; log(me.name + \" plays \" + str(card.rank) + \".\"); if (count(me.hand) == 0) { endGame([me]); } else { current = next(me); }",
                 },
             },
             new { op = "add", path = "/phases/@play/actions/-", value = "play" },

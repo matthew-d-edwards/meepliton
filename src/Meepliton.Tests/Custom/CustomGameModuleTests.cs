@@ -150,7 +150,7 @@ public class CustomGameModuleTests
         var noDef = () => Module.CreateInitialState(Players(2), JsonDocument.Parse("{}"));
         noDef.Should().Throw<ArgumentException>();
 
-        var invalid = () => Module.CreateInitialState(Players(2), JsonDocument.Parse("""{"definition":{"schemaVersion":1}}"""));
+        var invalid = () => Module.CreateInitialState(Players(2), JsonDocument.Parse("""{"definition":{"schemaVersion":5}}"""));
         invalid.Should().Throw<ArgumentException>().WithMessage("*invalid*");
     }
 
@@ -158,7 +158,7 @@ public class CustomGameModuleTests
     public void CreateInitialState_BuildsTheTableForTheRealSeatCount_WhenAWhenReadsPlayerCount()
     {
         var merged = """
-            { "schemaVersion": 1, "meta": { "name": "Seats", "minPlayers": 2, "maxPlayers": 4 },
+            { "schemaVersion": 5, "meta": { "name": "Seats", "minPlayers": 2, "maxPlayers": 4 },
               "zones": [ { "id": "town", "kind": "pile" } ],
               "components": [ { "id": "chip", "zone": "town", "count": 1 },
                               { "id": "spare", "zone": "town", "count": 1, "when": "playerCount > 2" } ],
@@ -182,7 +182,7 @@ public class CustomGameModuleTests
 
     private static JsonDocument FuseOptions() => JsonDocument.Parse("""
         { "definitionId": "fuse", "definition": {
-          "schemaVersion": 1,
+          "schemaVersion": 5,
           "meta": { "name": "Fuse", "minPlayers": 1, "maxPlayers": 2 },
           "zones": [ { "id": "box", "scope": "shared", "visibility": "public" } ],
           "vars": [ { "id": "bangs", "initial": 0, "show": true } ],

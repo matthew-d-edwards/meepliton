@@ -107,6 +107,8 @@ internal sealed class HiddenIds
         _ => LegalActions.Describe(value, _model, _state, appearance),
     };
 
+    private string Key(string position) => IsHiddenPiece(position) ? Token(position) : position;
+
     private string Place(string id)
     {
         if (!_state.Location.TryGetValue(id, out var key) || GameState.IsOnKey(key)) return "a hidden piece";
@@ -125,6 +127,12 @@ internal sealed class HiddenIds
         Inputs = a.Inputs?.Select(i => i with
         {
             Candidates = i.Candidates?.Select(c => (Mask(c.Value), Describe(c.Value, appearance))).ToList(),
+            // A walk whose 'next' gives pieces names them as positions: masked like candidates, so the picks sent back are tokens too.
+            Route = i.Route is not { } r ? null : r with
+            {
+                From = Key(r.From), Stops = r.Stops.Select(Key).ToList(), Ends = r.Ends?.Select(Key).ToList(),
+                Steps = r.Steps.Select(s => (Key(s.Link), Key(s.From), Key(s.To), IsHiddenPiece(s.Link) ? Place(s.Link) : s.Label)).ToList(),
+            },
         }).ToList(),
         Example = null,
     };

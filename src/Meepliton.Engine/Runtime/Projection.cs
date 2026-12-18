@@ -13,8 +13,8 @@ internal static class Projection
     {
         var model = game.Model;
         var budget = new Budget(limits);
-        var appearance = new CardAppearance(model, state, budget, viewer);
         var hiddenIds = new HiddenIds(model, state, viewer);
+        var appearance = new CardAppearance(model, state, budget, viewer, hiddenIds);
         var phase = model.PhaseById[state.Phase];
         var buffer = new ArrayBufferWriter<byte>(4096);
         using var w = new Utf8JsonWriter(buffer);
@@ -38,7 +38,7 @@ internal static class Projection
         foreach (var p in state.Players.Where(p => state.Submissions.ContainsKey(p.Id))) w.WriteStringValue(p.Id);
         w.WriteEndArray();
 
-        var status = EvaluateStatus(model, state, budget, viewer);
+        var status = model.View.Status is { } text && Shown(text.Node, new Scope(null)) is { } said ? Values.Str(said) : null;
         if (status is null) w.WriteNull("status"); else w.WriteString("status", status);
 
         w.WriteStartArray("players");
@@ -228,11 +228,18 @@ internal static class Projection
 
         object? Derived(VarDef v, string? player)
         {
+            var scope = new Scope(null);
+            if (player is not null) scope.Declare("player", player);
+            return Shown(v.Compute!.Node, scope);
+        }
+
+        // What the status line and a worked-out value say to this viewer: like a look, they read as nothing what the viewer is
+        // not shown (33.2). A rule error gives nothing.
+        object? Shown(Expr rule, Scope scope)
+        {
             try
             {
-                var scope = new Scope(null);
-                if (player is not null) scope.Declare("player", player);
-                return RuleEvaluators.Create(model, state, budget, viewer, allowRandom: false).Evaluate(v.Compute!.Node, scope);
+                return appearance.Evaluator.Evaluate(rule, scope);
             }
             catch (RuleException)
             {
@@ -538,19 +545,5 @@ internal static class Projection
         if (v.Display != "value") w.WriteString("display", v.Display);
         if (appearance.Image(v.Icon) is { } icon) icon.Write(w, "icon");
         w.WriteEndObject();
-    }
-
-    private static string? EvaluateStatus(GameModel model, GameState state, Budget budget, string viewer)
-    {
-        if (model.View.Status is not { } status) return null;
-        try
-        {
-            var v = RuleEvaluators.Create(model, state, budget, viewer, allowRandom: false).Evaluate(status.Node, new Scope(null));
-            return v is null ? null : Values.Str(v);
-        }
-        catch (RuleException)
-        {
-            return null;
-        }
     }
 }

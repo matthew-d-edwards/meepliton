@@ -11,8 +11,8 @@ internal static class InputGames
                    { "id": "table", "scope": "shared", "visibility": "public" } ],
         "vars": [ { "id": "melded", "scope": "player", "initial": 0, "show": true } ],
         "functions": [ { "id": "isRun", "params": ["cs"],
-                         "body": "count(distinct(map(cs, c => c.n))) == count(cs) and maxOf(map(cs, c => c.n)) - minOf(map(cs, c => c.n)) == count(cs) - 1" } ],
-        "setup": "shuffle(deck); foreach (p in players) { moveTop(deck, p.hand, 3); }",
+                         "body": "count(distinct(map(cs, c => c.n))) == count(cs) and max(map(cs, c => c.n)) - min(map(cs, c => c.n)) == count(cs) - 1" } ],
+        "setup": "shuffle(deck); foreach (p in players) { move(take(reverse(deck), 3), p.hand); }",
         "phases": [ { "id": "play", "actions": ["meld", "discard"] } ],
         "actions": [
           { "id": "meld", "label": "Meld", "params": [ { "name": "cards", "label": "Cards", "kind": "pickMany", "from": "me.hand", "min": 3, "max": 8 } ],
@@ -20,8 +20,8 @@ internal static class InputGames
             "effect": "foreach (c in cards) { move(c, table); } me.melded += count(cards); log(me.name + \" melds \" + join(map(cards, c => c.n), \",\")); current = next(me);" },
           { "id": "discard", "params": [ { "name": "c", "label": "Card", "from": "me.hand" } ],
             "effect": "move(c, table); current = next(me);" } ],
-        "rules": [ { "id": "out", "on": "always", "if": "any(players, p => isEmpty(p.hand))",
-                     "do": "endGame([first(filter(players, p => isEmpty(p.hand)))]);" } ]
+        "rules": [ { "id": "out", "on": "always", "if": "any(players, p => count(p.hand) == 0)",
+                     "do": "endGame([first(filter(players, p => count(p.hand) == 0))]);" } ]
         """;
 
     /// <summary>An open bid: the amount is a number that has to beat the high bid and be affordable.</summary>
@@ -64,8 +64,8 @@ internal static class InputGames
     public const string SecretNotes = """
         "vars": [ { "id": "total", "initial": 0 } ],
         "phases": [ { "id": "write", "mode": "simultaneous", "active": "all", "actions": ["answer"],
-                      "afterAll": "log(\"All notes in\"); goto(\"done\");" },
-                    { "id": "done", "actions": ["noop"], "onEnter": "endGame([]);" } ],
+                      "rules": [ { "on": "resolved", "do": "log(\"All notes in\"); goto(\"done\");" } ] },
+                    { "id": "done", "actions": ["noop"], "rules": [ { "on": "entered", "do": "endGame([]);" } ] } ],
         "actions": [
           { "id": "answer", "params": [ { "name": "n", "label": "Number", "kind": "number", "min": 0, "max": 9 },
                                         { "name": "note", "label": "Note", "kind": "text", "maxLength": 12 } ],

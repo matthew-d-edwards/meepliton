@@ -14,7 +14,7 @@ public class InputMappingTests
                    { "id": "deck", "scope": "shared", "visibility": "hidden" },
                    { "id": "discard", "scope": "shared", "visibility": "public" },
                    { "id": "mine", "scope": "player", "visibility": "public" } ],
-        "components": [ { "id": "cards", "zone": "hand", "perPlayer": true, "count": 2 } ],
+        "components": [ { "id": "cards", "zone": "hand", "scope": "player", "count": 2 } ],
         "boards": [ { "id": "map", "spaces": [ { "id": "a" }, { "id": "b" } ] } ],
         "vars": [ { "id": "r", "initial": 0 } ],
         "phases": [ { "id": "main", "actions": ["play", "swap", "draw", "pass", "walk"] } ],
@@ -142,7 +142,7 @@ public class InputMappingTests
     {
         var d = WithSections("""
             "zones": [ { "id": "hand", "scope": "player", "visibility": "owner" }, { "id": "discard", "scope": "shared", "visibility": "public" } ],
-            "components": [ { "id": "cards", "zone": "hand", "perPlayer": true, "count": 2 } ],
+            "components": [ { "id": "cards", "zone": "hand", "scope": "player", "count": 2 } ],
             "phases": [ { "id": "main", "actions": ["steal"] } ],
             "actions": [ { "id": "steal", "params": [ { "name": "card", "from": "first(opponents(me)).hand" } ], "effect": "move(card, discard);",
               "input": { "drag": { "piece": "card", "to": "discard" } } } ]

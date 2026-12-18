@@ -166,7 +166,7 @@ public class SideMoveTests
     [Fact]
     public void A_side_move_does_not_start_the_clock_of_the_phase_again()
     {
-        var game = Freight(phaseExtra: "\"timeLimit\": \"20\", \"onTimeout\": \"turns += 1; current = next(current);\",");
+        var game = Freight(phaseExtra: """  "timeLimit": "20", "rules": [ { "on": "timeout", "do": "turns += 1; current = next(current);" } ], """);
         var state = GameEngine.CreateInitialState(game, Players(3), 1, T0);
         Assert.Equal("2030-01-01T00:00:20.000Z", View(game, state, "p1").GetProperty("phaseDueAt").GetString());
         var result = GameEngine.Apply(game, state.RootElement, "p2", Action("offer", OneWoodForOneClay), T0.AddSeconds(8));

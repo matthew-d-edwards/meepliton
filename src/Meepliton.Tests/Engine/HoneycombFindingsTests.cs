@@ -122,7 +122,7 @@ public class HoneycombFindingsTests
             """, 1, 2);
         Assert.Equal(5, GameEngine.Simulate(game, 1, 5, 1, CancellationToken.None).EndReasons!["action 'quit'"]);
         var entered = Game("""
-            "phases": [ { "id": "main", "onEnter": "endGame(players);", "actions": ["noop"] } ]
+            "phases": [ { "id": "main", "rules": [ { "on": "entered", "do": "endGame(players);" } ], "actions": ["noop"] } ]
             """, 1, 2);
         Assert.Equal(2, GameEngine.Simulate(entered, 1, 2, 1, CancellationToken.None).EndReasons!["phase script 'main'"]);
     }

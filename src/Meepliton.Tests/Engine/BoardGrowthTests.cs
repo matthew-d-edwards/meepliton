@@ -42,7 +42,7 @@ public class BoardGrowthTests
     [Fact]
     public void Spaces_and_links_added_in_play_are_part_of_the_board_and_path_functions_see_them()
     {
-        var game = Compile(Def("r = pathCost(space(map, \"a\"), space(map, \"b\"), l => l.len);"));
+        var game = Compile(Def("r = distance(space(map, \"a\"), space(map, \"b\"), l => l.len);"));
         var state = Start(game, 1);
         Assert.Equal(4, GlobalVar(state, "r").GetInt32());
         Assert.False(state.RootElement.TryGetProperty("boardEdits", out _));
@@ -67,7 +67,7 @@ public class BoardGrowthTests
     public void A_growing_board_costs_routes_over_the_new_links()
     {
         var withCost = Compile(Def().AsObject().Also(d => d["actions"]!.AsArray().Add(JsonNode.Parse(
-            """{ "id": "cost", "effect": "r = pathCost(space(map, \"a\"), space(map, \"c\"), l => l.len);" }"""))).Also(d => d["phases"]![0]!["actions"]!.AsArray().Add("cost")));
+            """{ "id": "cost", "effect": "r = distance(space(map, \"a\"), space(map, \"c\"), l => l.len);" }"""))).Also(d => d["phases"]![0]!["actions"]!.AsArray().Add("cost")));
         var state = Start(withCost, 1);
 
         var (before, _) = Play(withCost, state, "cost");
@@ -177,7 +177,7 @@ public class BoardGrowthTests
     {
         var d = Def();
         d["vars"] = JsonNode.Parse("""
-            [ { "id": "spot", "scope": "global", "type": "place" }, { "id": "spots", "scope": "global", "type": "list", "of": "place" },
+            [ { "id": "spot", "scope": "shared", "type": "place" }, { "id": "spots", "scope": "shared", "type": "list", "of": "place" },
               { "id": "r", "initial": null } ]
             """);
         d["actions"]!.AsArray().Add(JsonNode.Parse("""{ "id": "mark", "effect": "spot = space(map, \"b\"); spots = [space(map, \"a\"), space(map, \"b\")];" }"""));

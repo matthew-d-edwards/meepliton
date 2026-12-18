@@ -19,7 +19,7 @@ internal static partial class Commands
                     var pieces = it.State.Zone(from);
                     it.Charge(pieces.Count + wanted.Count);
                     // Decide every piece first, so that either all of it moves or none does. The pieces are never held by the
-                    // script as values: like moveTop, this moves without looking.
+                    // script as values: like a move of the top pieces, this moves without looking.
                     var left = wanted.Entries.ToDictionary(e => AmountDomain.KeyText(e.Key), e => (long)e.Value!);
                     var moving = new List<string>();
                     foreach (var id in pieces)

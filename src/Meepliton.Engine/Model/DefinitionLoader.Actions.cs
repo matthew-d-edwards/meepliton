@@ -182,7 +182,7 @@ internal sealed partial class DefinitionLoader
             if (loaded is null || loaded.Node is LambdaExpr) return loaded;
             _bag.Error(Join(ppath, prop), prop == "next"
                 ? "'next' is written as a lambda that gives what may be picked from a position, like s => linked(s)."
-                : $"'{prop}' is a test written as a lambda, like {(prop == "via" ? "l => l.built" : "s => isEmpty(s)")}.");
+                : $"'{prop}' is a test written as a lambda, like {(prop == "via" ? "l => l.built" : "s => count(s) == 0")}.");
             return null;
         }
         var via = Test("via");

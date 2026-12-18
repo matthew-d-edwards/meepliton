@@ -23,10 +23,10 @@ public class WatchTests
         "phases": [ { "id": "main", "actions": ["take", "bounce", "noop", "pass", "mix"] } ],
         "actions": [
           { "id": "noop", "effect": "n += 1;" },
-          { "id": "take", "effect": "move(top(pile), me.hand);" },
-          { "id": "bounce", "effect": "var c = top(pile); move(c, me.hand); move(c, pile);" },
-          { "id": "pass", "effect": "move(top(pile), me.hand); current = next(current);" },
-          { "id": "mix", "effect": "shuffle(pile); move(top(pile), me.hand);" } ],
+          { "id": "take", "effect": "move(last(pile), me.hand);" },
+          { "id": "bounce", "effect": "var c = last(pile); move(c, me.hand); move(c, pile);" },
+          { "id": "pass", "effect": "move(last(pile), me.hand); current = next(current);" },
+          { "id": "mix", "effect": "shuffle(pile); move(last(pile), me.hand);" } ],
         "rules": [
           { "id": "out", "on": "changed", "of": "count(pile)", "if": "new == 0", "do": "trail += \"out:\" + old + \">\" + new + \";\";" },
           { "id": "any", "on": "changed", "of": "count(pile)", "do": "trail += \"n:\" + old + \">\" + new + \";\";" } ]
@@ -66,7 +66,7 @@ public class WatchTests
     [Fact]
     public void What_the_first_onEnter_changes_fires()
     {
-        var game = GameOf(d => d["phases"]![0]!["onEnter"] = "move(top(pile), first(players).hand);");
+        var game = GameOf(d => d["phases"]![0]!["rules"] = JsonNode.Parse("""[ { "on": "entered", "do": "move(last(pile), first(players).hand);" } ]"""));
         var state = Start(game, 2);
         Assert.Equal("n:3>2;", Trail(state));
     }

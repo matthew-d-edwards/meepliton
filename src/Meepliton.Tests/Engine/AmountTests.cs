@@ -165,7 +165,7 @@ public class AmountTests
     {
         var d = FreightGame.Definition();
         d["prompts"] = JsonNode.Parse("""
-            [ { "id": "toll", "text": "\"Pay a toll of one.\"", "amounts": { "from": "kindsOf(\"goods\", \"kind\")", "each": "k => countWhere(me.hand, c => c.kind == k)", "min": 1, "max": 1 },
+            [ { "id": "toll", "text": "\"Pay a toll of one.\"", "amounts": { "from": "kindsOf(\"goods\", \"kind\")", "each": "k => count(me.hand, c => c.kind == k)", "min": 1, "max": 1 },
                 "do": "moveAmounts(me.hand, bank, picked, \"kind\");" } ]
             """);
         d["actions"]![5]!["effect"] = "prompt(me, \"toll\");";
