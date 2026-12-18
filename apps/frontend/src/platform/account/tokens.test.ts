@@ -8,7 +8,7 @@ describe('tokens helpers', () => {
     expect(mcpUrl('https://x.test/')).toBe('https://x.test/api/mcp')
   })
   it('builds a snippet with url and bearer header', () => {
-    const s = JSON.parse(buildSnippet('https://x.test/mcp', 'DUMMY')) as {
+    const s = JSON.parse(buildSnippet('https://x.test/api/mcp', 'DUMMY')) as {
       mcpServers: { meepliton: { type: string; url: string; headers: { Authorization: string } } }
     }
     expect(s.mcpServers.meepliton.type).toBe('http')
