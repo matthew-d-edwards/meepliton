@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import type { ActionDef, ActionParamDef, Expr, GameDefinition } from '../../../../engine/types'
 import { TextField, uniqueId } from '../../fields'
-import { MAX_PARAMS, ParamEditor, paramsOf, withParams } from '../../tabs/ParamEditor'
+import { MAX_PARAMS, ParamEditor, isWalk, paramsOf, withParams } from '../../tabs/ParamEditor'
 import { ActionFields } from '../../tabs/RulesTab'
 import { ActionComfort, StageComfort } from '../ComfortCard'
 import { InputMapping } from '../InputMapping'
@@ -17,7 +17,7 @@ import './rules.css'
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
 
-const KIND_WORDS: Record<string, string> = { pick: 'one thing', pickMany: 'several things', order: 'things in an order', number: 'a number', text: 'some text' }
+const KIND_WORDS: Record<string, string> = { pick: 'one thing', pickMany: 'several things', order: 'things in an order', number: 'a number', amounts: 'amounts', text: 'some text' }
 const kindWord = (k: string | undefined): string => KIND_WORDS[k ?? 'pick'] ?? 'one thing'
 
 /** A list that is just a place ("Hand") or one of your own places ("me.hand"), or a typed short list: the picker already says it. */
@@ -68,7 +68,7 @@ function Pick({ def, path, pick: pr, index: k, before, env, readOnly, onChange, 
   onChange: (p: ActionParamDef) => void; onRemove: () => void
 }) {
   const kind = pr.kind ?? 'pick'
-  const lists = kind === 'pick' || kind === 'pickMany' || kind === 'order'
+  const lists = kind === 'pick' || kind === 'pickMany' || (kind === 'order' && !isWalk(pr))
   const said = useSaid(lists && !isPlain(def, pr.from) ? pr.from : undefined, env)
   const from = lists ? fromWords(def, pr.from, said) : null
   return (
