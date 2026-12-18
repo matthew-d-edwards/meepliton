@@ -31,7 +31,8 @@ export function placeKind(): BlockKind {
       const p = readPlace(s)
       const comp = (ctx.def.components ?? []).find(c => c.id === p.piece)
       if (!comp) return { error: 'That piece is not here any more.' }
-      if (!(ctx.def.boards ?? []).some(b => b.id === p.board)) return { error: 'That board is not here any more.' }
+      const board = (ctx.def.boards ?? []).find(b => b.id === p.board)
+      if (!board) return { error: 'That board is not here any more.' }
       if (p.at.length === 0) return { error: 'Pick at least one space.' }
       const zone = (ctx.def.zones ?? []).find(z => z.id === comp.zone)
       if (!zone) return { error: 'The piece has nowhere to start.' }
@@ -41,8 +42,11 @@ export function placeKind(): BlockKind {
       // A side (section 27) is a link, found with `link`; every other place is a space.
       const sides = p.at.filter(isSide)
       const spaces = p.at.filter(id => !isSide(id))
-      const find = (fn: 'space' | 'link') => call(fn, ref(p.board), ref('pos'))
-      const source = (who: Expr, fn: 'space' | 'link'): Stmt => cmd('move', call('last', get(who, comp.zone)), find(fn))
+      // A board each player has is that player's own copy (`who.mat`): the pieces of a seat go on that seat's.
+      const mats = board.scope === 'player'
+      if (mats && comp.scope !== 'player') return { error: 'A board each player has takes pieces each player has.' }
+      const find = (fn: 'space' | 'link', who?: Expr) => call(fn, mats && who ? get(who, p.board) : ref(p.board), ref('pos'))
+      const source = (who: Expr, fn: 'space' | 'link'): Stmt => cmd('move', call('last', get(who, comp.zone)), find(fn, who))
       const perSpace = (ids: string[], body: Stmt): Stmt => ({ op: 'foreach', var: 'pos', in: { op: 'list', items: ids.map(lit) }, do: [body] })
       const all: { fn: 'space' | 'link'; ids: string[] }[] = [{ fn: 'space', ids: spaces }, { fn: 'link', ids: sides }]
       const groups = all.filter(g => g.ids.length > 0)

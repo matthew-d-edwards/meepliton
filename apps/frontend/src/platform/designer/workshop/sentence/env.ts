@@ -211,6 +211,8 @@ export const choiceLabel = (c: DeclaredChoices, v: string | number): string => c
 
 const isPlayerVar = (def: GameDefinition, name: string): boolean => def.vars.some(v => v.id === name && v.scope === 'player')
 const isPlayerZone = (def: GameDefinition, name: string): boolean => def.zones.some(z => z.id === name && z.scope === 'player')
+/** A board each player has (`me.mat`): it is named through its player, as a player's zone is. */
+export const isPlayerBoard = (def: GameDefinition, name: string): boolean => (def.boards ?? []).some(b => b.id === name && b.scope === 'player')
 
 export const FIRST_PLAYER: Expr = call('first', ref('players'))
 export const RANDOM_PLAYER: Expr = call('at', ref('players'), call('random', 0, bin('-', call('count', ref('players')), 1)))
@@ -323,6 +325,7 @@ function describeOwn(n: Expr | Arg, env: Env): string | null {
     if (poss) {
       if (isPlayerVar(def, n.prop)) return `${poss} ${varLabel(def, n.prop)}`
       if (isPlayerZone(def, n.prop)) return `${poss} ${zoneLabel(def, n.prop)}`
+      if (isPlayerBoard(def, n.prop)) return `${poss} ${(def.boards ?? []).find(b => b.id === n.prop)?.label || n.prop}`
       if (n.prop === 'name' || n.prop === 'seat') return `${poss} ${n.prop}`
       return null
     }
@@ -376,6 +379,18 @@ function placeChoices(env: Env): Choice[] {
   for (const z of env.def.zones) {
     if (z.scope === 'shared') out.push({ node: ref(z.id), label: z.label || z.id })
     else for (const o of owners) { const d = describe(get(o, z.id), env); if (d) out.push({ node: get(o, z.id), label: d }) }
+  }
+  return out
+}
+
+/** The boards a rule may name: a shared one as it is, a per-player one through each player in reach (`me.mat`). */
+export function boardChoices(env: Env): Choice[] {
+  const out: Choice[] = []
+  const owners = [ref('me'), ref('current'), call('next', ref('me')), ...env.playerVars.map(ref), ...(env.inputVars ?? []).map(ref)]
+  for (const b of env.def.boards ?? []) {
+    if (!b.id) continue
+    if (b.scope !== 'player') out.push({ node: ref(b.id), label: b.label || b.id })
+    else for (const o of owners) { const d = describe(get(o, b.id), env); if (d) out.push({ node: get(o, b.id), label: d }) }
   }
   return out
 }
@@ -467,8 +482,7 @@ function choicesForRaw(env: Env, expect: Expect): Choice[] {
     }
     case 'any': {
       const seen = new Set<string>(); const out: Choice[] = []
-      const boardChoices: Choice[] = (env.def.boards ?? []).filter(b => b.id).map(b => ({ node: ref(b.id), label: b.label || b.id }))
-      for (const c of [...propChoices(env), ...numberChoices(env), ...pieceChoices(env), ...playerChoices(env), ...placeChoices(env), ...boardChoices]) { const k = keyOf(c.node); if (!seen.has(k)) { seen.add(k); out.push(c) } }
+      for (const c of [...propChoices(env), ...numberChoices(env), ...pieceChoices(env), ...playerChoices(env), ...placeChoices(env), ...boardChoices(env)]) { const k = keyOf(c.node); if (!seen.has(k)) { seen.add(k); out.push(c) } }
       return out
     }
   }

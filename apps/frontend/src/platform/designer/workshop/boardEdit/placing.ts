@@ -147,7 +147,9 @@ export interface PlaceArgs { piece: string; owner: string; board: string; ids: s
 export function placeOn(def: GameDefinition, a: PlaceArgs): Edit {
   const comp = def.components.find(c => c.id === a.piece)
   if (!comp) return { error: 'That piece is not here any more.' }
-  if (!(def.boards ?? []).some(b => b.id === a.board)) return { error: 'That board is not here any more.' }
+  const target = (def.boards ?? []).find(b => b.id === a.board)
+  if (!target) return { error: 'That board is not here any more.' }
+  if (target.scope === 'player' && comp.scope !== 'player') return { error: 'Use a piece each player has.' }
   const read = withSteps(def, a.steps ?? null)
   if (!read) return { error: 'The start steps are written in a way the table cannot add to. They stay as they are; change them in Rules.' }
   let cur: GameDefinition = read
@@ -158,7 +160,7 @@ export function placeOn(def: GameDefinition, a: PlaceArgs): Edit {
   if (mine && !mine.editable) return { error: 'This part of the start was changed by hand in Rules, so the table leaves it alone.' }
   // The other owner's pieces of this type give way on these spaces.
   for (const p of placementsOf(cur)) {
-    if (p.piece !== a.piece || p.owner === a.owner || p.board !== a.board || !p.editable) continue
+    if (p.piece !== a.piece || p.owner === a.owner || p.board !== a.board || !p.editable || target.scope === 'player') continue
     if (!p.at.some(id => a.ids.includes(id))) continue
     const left = p.at.filter(id => !a.ids.includes(id))
     const r: ModelResult = left.length === 0 ? removeBlock(cur, p.blockId) : changeSettings(cur, p.blockId, { piece: p.piece, owner: p.owner, board: p.board, at: left })

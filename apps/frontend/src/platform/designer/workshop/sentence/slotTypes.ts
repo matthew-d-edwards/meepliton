@@ -3,7 +3,7 @@
 // Pure functions over the rule AST and an Env; the menus and steppers that show them live in Slots.tsx and Formula.tsx.
 import type { Expr, GameDefinition, Lambda, Stmt, VarDef } from '../../../../engine/types'
 import { Arg, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lit, ref } from './ast'
-import { Choice, Env, choicesFor, describe, knownProps, playerRange, playerish, withNumber, withPiece, withPlayer } from './env'
+import { Choice, Env, boardChoices, choicesFor, isPlayerBoard, describe, knownProps, playerRange, playerish, withNumber, withPiece, withPlayer } from './env'
 
 /**
  * `unknown` means the type cannot be told: the slot offers its short menu and "Other…" (the full list).
@@ -112,6 +112,7 @@ export function typeOf(n: Expr | Arg | undefined, env: Env, depth = 0): SlotType
       const v = env.def.vars.find(x => x.id === n.prop && x.scope === 'player')
       if (v) return varType(v)
       if (env.def.zones.some(z => z.id === n.prop && z.scope === 'player')) return 'place'
+      if (isPlayerBoard(env.def, n.prop)) return 'board'
       return n.prop === 'name' ? 'text' : n.prop === 'seat' ? 'number' : 'any'
     }
     return columnType(env.def, n.prop)
@@ -465,7 +466,7 @@ function leafItems(env: Env, want: SlotType): SlotItem[] {
     case 'piece': for (const c of choicesFor(env, 'piece')) if (!isCall(c.node, 'last')) add(c, 'This rule', 0); break
     case 'place': for (const c of choicesFor(env, 'place')) add(c, isRef(c.node) && env.def.zones.some(z => z.id === (c.node as { name: string }).name) ? 'The game' : 'This rule', 0); break
     case 'space': for (const pv of env.placeVars ?? []) add({ node: ref(pv), label: describe(ref(pv), env) ?? pv }, 'This rule', 0); break
-    case 'board': for (const b of env.def.boards ?? []) if (b.id) add({ node: ref(b.id), label: b.label || b.id }, 'The game', 0); break
+    case 'board': for (const c of boardChoices(env)) add(c, isRef(c.node) ? 'The game' : 'This rule', 0); break
     case 'player': for (const c of choicesFor(env, 'player')) add(c, 'Players', 0); break
     case 'list': case 'list:player': case 'list:piece': case 'list:space':
       for (const c of listChoices(env)) { const ek = elemKindOf(c.node, env); if (want === 'list' || ek === 'unknown' || ek === elemOfType(want)) add(c, 'Lists', 0) }

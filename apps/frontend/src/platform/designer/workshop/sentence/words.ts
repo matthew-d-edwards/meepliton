@@ -63,7 +63,7 @@ const mid = (label: string): string => lowerFirst(label).replace(/^your /, '')
 function declared(def: GameDefinition, id: string): { phrase: string; kind: 'var' | 'zone' | 'board'; player: boolean } | null {
   const v = varOf(def, id); if (v) return { phrase: labelOf(v.label, id), kind: 'var', player: v.scope === 'player' }
   const z = zoneOf(def, id); if (z) return { phrase: labelOf(z.label, id), kind: 'zone', player: z.scope === 'player' }
-  const b = boardOf(def, id); if (b) return { phrase: labelOf(b.label, id), kind: 'board', player: false }
+  const b = boardOf(def, id); if (b) return { phrase: labelOf(b.label, id), kind: 'board', player: b.scope === 'player' }
   return null
 }
 
@@ -355,7 +355,7 @@ function possessive(target: Expr, cx: Cx): string {
 
 function propWords(prop: string, cx: Cx, ownedByPlayer: boolean): string {
   const d = declared(cx.env.def, prop)
-  if (d && d.kind !== 'board') return ownedByPlayer ? mid(d.phrase) : d.phrase
+  if (d && (d.kind !== 'board' || d.player)) return ownedByPlayer ? mid(d.phrase) : d.phrase
   return spaced(prop)
 }
 
@@ -371,7 +371,7 @@ function sayGet(e: Extract<Node, { op: 'get' }>, cx: Cx): string {
   if (simple) {
     const who = possessive(t, cx)
     const d = declared(cx.env.def, prop)
-    return `${who} ${d && (d.kind !== 'board') ? (d.player || t.name === 'me' ? mid(d.phrase) : d.phrase) : prop === 'name' || prop === 'seat' ? prop : spaced(prop)}`
+    return `${who} ${d && (d.kind !== 'board' || d.player) ? (d.player || t.name === 'me' ? mid(d.phrase) : d.phrase) : prop === 'name' || prop === 'seat' ? prop : spaced(prop)}`
   }
   const inner = say(t, cx)
   return fit([inner], () => `the ${propWords(prop, cx, false)} of ${inner}`, e)

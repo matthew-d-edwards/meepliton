@@ -5,7 +5,7 @@ import { ReactNode, useState } from 'react'
 import type { Expr, Lambda } from '../../../../engine/types'
 import { Arg, call, get, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lambda, lit, ref, bin } from './ast'
 import { conditionStarters, freshName } from './defaults'
-import { Choice, DeclaredChoices, Env, Expect, Remembered, choiceLabel, choicesFor, declaredChoices, describe, isPlaceNode, knownProps, litOrNumber, playerish, userCall, valueNameOf } from './env'
+import { Choice, DeclaredChoices, Env, Expect, Remembered, boardChoices, choiceLabel, choicesFor, declaredChoices, describe, isPlaceNode, knownProps, litOrNumber, playerish, userCall, valueNameOf } from './env'
 import { MessageEditor, readMessage } from './LogMessage'
 import { DraftInput, Stepper, TypedMenu, ValueChips } from './Slots'
 import {
@@ -583,7 +583,7 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want }: { 
   const choices = listChoices(env)
   const k = keyOf(node)
   const idx = kind === 'choice' ? choices.findIndex(c => keyOf(c.node) === k) : -1
-  const boards = (env.def.boards ?? []).filter(b => b.id)
+  const boards = boardChoices(env)
   const fns = (env.def.functions ?? []).filter(f => f.id)
   const ek = elemKindOf(node, env)
   const nest = depth < MAX_DEPTH
@@ -594,9 +594,9 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want }: { 
     if (v === 'chip' || v === 'l:cur') return
     if (v.startsWith('l:')) { onChange(choices[Number(v.slice(2))].node); return }
     if (v.startsWith('call:')) { const f = fns.find(x => x.id === v.slice(5)); if (f) onChange(call(f.id, ...f.params.map(() => 0 as Expr))); return }
-    if (v.startsWith('un:')) { onChange(call(v.slice(3), ref(env.def.boards?.[0]?.id ?? 'me'))); return }
+    if (v.startsWith('un:')) { onChange(call(v.slice(3), boards[0]?.node ?? ref('me'))); return }
     if (v === 'k:sortBy') { onChange(wrap((inner, nm, e2) => call('sortBy', inner, lambda(nm, defaultBody(e2, nm, ek))))()); return }
-    if (v === 'k:spaces') { onChange(call('spaces', ref(boards[0].id))); return }
+    if (v === 'k:spaces') { onChange(call('spaces', boards[0].node)); return }
     if (v === 'k:filter') { onChange(wrap((inner, nm, e2) => call('filter', inner, lambda(nm, formulaCondition(e2))))()); return }
     if (v === 'k:map') { onChange(wrap((inner, nm, e2) => call('map', inner, lambda(nm, defaultBody(e2, nm, ek))))()); return }
     if (v === 'k:take') onChange(call('take', node, 1))
@@ -726,12 +726,12 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want }: { 
 }
 
 function PickBoard({ label, node, env, onChange, ro }: { label: string; node: Expr; env: Env; onChange: (n: Expr) => void; ro: boolean }) {
-  const boards = (env.def.boards ?? []).filter(b => b.id)
-  const cur = isRef(node) ? node.name : ''
+  const boards = boardChoices(env)
+  const cur = keyOf(node)
   return (
-    <select className="dz-sl" aria-label={`${label}: board`} value={cur} disabled={ro} onChange={e => onChange(ref(e.target.value))}>
-      {!boards.some(b => b.id === cur) && <option value={cur}>{cur || '(choose a board)'}</option>}
-      {boards.map(b => <option key={b.id} value={b.id}>{b.label || b.id}</option>)}
+    <select className="dz-sl" aria-label={`${label}: board`} value={cur} disabled={ro} onChange={e => { const c = boards.find(x => keyOf(x.node) === e.target.value); if (c) onChange(c.node) }}>
+      {!boards.some(b => keyOf(b.node) === cur) && <option value={cur}>{isRef(node) ? node.name : cur || '(choose a board)'}</option>}
+      {boards.map(b => <option key={keyOf(b.node)} value={keyOf(b.node)}>{b.label}</option>)}
     </select>
   )
 }

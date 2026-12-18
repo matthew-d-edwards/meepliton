@@ -45,3 +45,16 @@ describe('a piece that starts on a corner or a side', () => {
     expect(Array.isArray(r.def.setup) ? r.def.setup.length : 0).toBe(1)
   })
 })
+
+describe('a board each player has', () => {
+  const mats = (): GameDefinition => ({ ...base(), boards: [{ id: 'mat', label: 'Mat', scope: 'player', generate: { kind: 'grid', rows: 2, cols: 2 } }] } as unknown as GameDefinition)
+  it('takes a seat\'s pieces onto that seat\'s own copy', () => {
+    const r = placeOn(mats(), { piece: 'mine', owner: 'each', board: 'mat', ids: ['0,0'] })
+    if ('error' in r) throw new Error(r.error)
+    const text = JSON.stringify(r.def.setup)
+    expect(text).toContain('"prop":"mat"')
+  })
+  it('does not take a shared piece', () => {
+    expect('error' in placeOn(mats(), { piece: 'tokens', owner: 'none', board: 'mat', ids: ['0,0'] })).toBe(true)
+  })
+})
