@@ -3,6 +3,7 @@
 import type { BoardDef, ComponentSet, GameDefinition, Json, ZoneDef } from '../../../../../engine/types'
 import type { Question } from '../../recipes'
 import { readSheet } from '../../sheet/sheetModel'
+import { validBlocks } from '../blockRead'
 import type { BlockKind, GenCtx, Output, Settings } from '../types'
 
 const text = (s: string): string => JSON.stringify(s)
@@ -256,7 +257,7 @@ export function readPlay(s: Settings): PlaySet {
 
 /** The condition function of a Play block for a hand, so Draw can ask "is anything playable?". */
 export function playFnFor(def: GameDefinition, hand: string): string | null {
-  for (const b of def.builder?.blocks ?? []) if (b.kind === 'verb.play' && b.set.from === hand) return b.owns.functions?.[0] ?? null
+  for (const b of validBlocks(def)) if (b.kind === 'verb.play' && b.set.from === hand) return b.owns.functions?.[0] ?? null
   return null
 }
 

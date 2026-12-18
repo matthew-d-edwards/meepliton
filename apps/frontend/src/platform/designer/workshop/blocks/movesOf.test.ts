@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { loadExamples } from '../../../../../scripts/exampleGames'
 import type { ActionDef, GameDefinition } from '../../../../engine/types'
-import { movesTouching, namesIn, otherMoves, verbOf } from './movesOf'
+import { canReplace, movesTouching, namesIn, otherMoves, ownerOf, verbOf } from './movesOf'
 import { addBlock, blocksOf } from './blockModel'
 import { readMove } from './mech/verbs'
 import astFixtures from '../sentence/fixtures/example-asts.json'
@@ -126,4 +126,39 @@ describe('range on a move', () => {
   })
 
   it('a range only counts while it slides', () => { expect(readMove({ mode: 'step', range: 3 }).range).toBe(0) })
+})
+
+describe('canReplace: swapping a hand-made move for a block', () => {
+  const base = (effect: string, extra: Partial<GameDefinition> = {}): GameDefinition => ({
+    schemaVersion: 1, meta: { name: 'T', description: '', minPlayers: 2, maxPlayers: 2 }, components: [], zones: [], vars: [],
+    phases: [{ id: 'play', label: 'Play', active: 'current', actions: ['drawCard'] }],
+    actions: [{ id: 'drawCard', label: 'Draw a card', params: [], require: [], effect }], ...extra,
+  }) as unknown as GameDefinition
+  const act = (d: GameDefinition): ActionDef => d.actions[0]
+  it('allows a plain move that nothing else reads', () => {
+    const d = base('moveTop(stock, me.hand, 1);')
+    expect(canReplace(d, act(d))).toBe(true)
+  })
+  it('refuses a move that changes the stage, the turn or the end', () => {
+    for (const e of ['moveTop(stock, me.hand, 1); goto("play");', 'enter("sub");', 'endGame([me]);', 'current = next(current);']) {
+      const d = base(e)
+      expect(canReplace(d, act(d))).toBe(false)
+    }
+  })
+  it('refuses a move that something else refers to', () => {
+    const d = base('moveTop(stock, me.hand, 1);', { rules: [{ id: 'r', on: 'acted', action: 'drawCard', do: '' }] } as unknown as Partial<GameDefinition>)
+    expect(canReplace(d, act(d))).toBe(false)
+  })
+})
+
+describe('a malformed builder', () => {
+  it('is ignored on read', () => {
+    const d = clone(get('crazy-eights'))
+    d.builder = { v: 1, blocks: [{ id: 'b1', kind: 'verb.draw', set: {} }, null, 'x', { id: 'b2' }] } as unknown as GameDefinition['builder']
+    expect(blocksOf(d)).toEqual([])
+    expect(ownerOf(d, 'draw')).toBeNull()
+    expect(otherMoves(d, { kind: 'place', id: 'stock' }).length).toBeGreaterThanOrEqual(0)
+    d.builder = { v: 1, blocks: 'nope' } as unknown as GameDefinition['builder']
+    expect(blocksOf(d)).toEqual([])
+  })
 })

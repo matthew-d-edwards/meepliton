@@ -3,6 +3,8 @@
 // so both forms are read. A move touches a thing when its picks, its "allowed if" tests, its effect or its drag mapping name the thing,
 // directly or through a calculation or routine it calls.
 import type { ActionDef, GameDefinition } from '../../../../engine/types'
+import { validBlocks } from './blockRead'
+import { usesOf } from '../model'
 
 export type Subject = { kind: 'piece' | 'place'; id: string }
 
@@ -84,7 +86,7 @@ export function movesTouching(def: GameDefinition, who: Subject): ActionDef[] {
 
 /** The moves a builder block wrote, by block id (any kind of block). */
 export function ownerOf(def: GameDefinition, actionId: string): { blockId: string; kind: string } | null {
-  const b = (def.builder?.blocks ?? []).find(x => x.owns.actions?.includes(actionId))
+  const b = validBlocks(def).find(x => (x.owns.actions ?? []).includes(actionId))
   return b ? { blockId: b.id, kind: b.kind } : null
 }
 
@@ -107,4 +109,15 @@ export function verbOf(a: ActionDef): 'verb.move' | 'verb.play' | 'verb.draw' | 
   if (/^(draw|take|pick up)/.test(label) || (/moveTop\(/.test(effect) && (a.params ?? []).length === 0)) return 'verb.draw'
   if (/^(move|jump|slide|step|go|walk|capture)/.test(label)) return 'verb.move'
   return null
+}
+
+/**
+ * May a hand-made move be swapped for a block? Only when it plays no part in the flow of the game (it never changes the stage, the
+ * turn or the end) and nothing else reads it: replacing it would otherwise break what the designer built around it.
+ */
+export function canReplace(def: GameDefinition, a: ActionDef): boolean {
+  const e = typeof a.effect === 'string' ? a.effect : JSON.stringify(a.effect ?? '')
+  if (/\b(goto|enter|endGame)\b|"fn":"(goto|enter|endGame)"|(^|[^\w.])current\s*=(?!=)|"target":\{"op":"ref","name":"current"\}/.test(e)) return false
+  const uses = usesOf(def, { kind: 'action', id: a.id }).filter(u => !/^phases\[\d+\]\.actions\[\d+\]$/.test(u.path))
+  return uses.length === 0
 }

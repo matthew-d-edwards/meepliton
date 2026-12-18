@@ -6,6 +6,7 @@
 // survive rule text, so a tagged statement is never taken through text here.
 import type { BuilderBlock, BuilderMeta, GameDefinition, Json, Stmt } from '../../../../engine/types'
 import { uniqueId } from '../../fields'
+import { validBlocks } from './blockRead'
 import { kindOf } from './registry'
 import type { BlockKind, BlockStatus, GenCtx, Output, Settings } from './types'
 
@@ -14,10 +15,10 @@ export type ModelResult = { def: GameDefinition; message: string; blockId?: stri
 type ListKey = 'rules' | 'functions' | 'vars' | 'actions'
 const LISTS: ListKey[] = ['rules', 'functions', 'vars', 'actions']
 
-export const blocksOf = (def: GameDefinition): BuilderBlock[] => def.builder?.blocks ?? []
+export const blocksOf = (def: GameDefinition): BuilderBlock[] => validBlocks(def)
 export const blockById = (def: GameDefinition, id: string): BuilderBlock | undefined => blocksOf(def).find(b => b.id === id)
 /** The block that made a rule, function, value or action, so the Index can mark it (and hide it unless Fine-tune only is on). */
-export const ownerOf = (def: GameDefinition, list: ListKey, id: string): BuilderBlock | undefined => blocksOf(def).find(b => (b.owns[list] ?? []).includes(id))
+export const ownerOf = (def: GameDefinition, list: ListKey, id: string): BuilderBlock | undefined => blocksOf(def).find(b => ((b.owns ?? {})[list] ?? []).includes(id))
 const tag = (blockId: string): string => `bld:${blockId}:`
 
 // ── Hash ──────────────────────────────────────────────────────────────────────

@@ -8,7 +8,7 @@ import { BlockCard } from './BlockCard'
 import { addBlock, blocksOf, changeSettings, detachBlock, removeBlock, resetBlock, statusOf, type ModelResult } from './blockModel'
 import { MoveCard } from '../rules/MoveCard'
 import { MovePainter } from './MovePainter'
-import { otherMoves, verbOf, type Subject } from './movesOf'
+import { canReplace, otherMoves, verbOf, type Subject } from './movesOf'
 import { boardKindOf, boardOfSet, playFnFor, propsOf, readMove, togglesOf, type Offset } from './mech/verbs'
 import { kindOf, kindsIn } from './registry'
 import type { Settings } from './types'
@@ -103,7 +103,7 @@ export function CanDo({ subject }: { subject: Subject }) {
         <div className="dz-cd-ask" role="group" aria-label={`${asked.title} is already here`}>
           <span className="dz-cd-already">Already: {asking.same.map(a => a.label || a.id).join(', ')} (hand-made)</span>
           <div className="dz-cd-askbtns">
-            <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => add(asking.kind, asked.title, asking.same.map(a => a.id))}>Replace them</button>
+            {asking.same.every(a => canReplace(def, a)) && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => add(asking.kind, asked.title, asking.same.map(a => a.id))}>Replace them</button>}
             <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => add(asking.kind, asked.title, [])}>Add alongside</button>
             <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => setAsking(null)}>Cancel</button>
           </div>
