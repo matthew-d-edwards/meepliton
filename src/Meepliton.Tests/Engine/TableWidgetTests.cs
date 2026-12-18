@@ -269,6 +269,27 @@ public class TableWidgetTests
     }
 
     [Fact]
+    public void An_unknown_type_keeps_only_of_and_the_common_keys()
+    {
+        var d = Def("""
+            [ { "id": "a", "type": "gizmo", "of": "x", "label": "L", "frame": "panel", "fit": "scroll", "layer": "back",
+                "wide": { "x": 1, "y": 1, "w": 2, "h": 2 }, "seat": "me", "status": true, "text": "t", "image": "n", "alt": "a", "show": ["z"] } ]
+            """);
+        var warnings = Warnings(d);
+        foreach (var key in new[] { "seat", "status", "text", "image", "alt", "show" })
+            Assert.Contains(warnings, w => w.StartsWith($"table.widgets[0].{key}:") && w.Contains("does not take"));
+        var w0 = Widget(d, "a");
+        foreach (var key in new[] { "seat", "status", "text", "image", "alt", "show" })
+            Assert.False(w0.TryGetProperty(key, out _), key);
+        Assert.Equal("x", w0.GetProperty("of").GetString());
+        Assert.Equal("L", w0.GetProperty("label").GetString());
+        Assert.Equal("panel", w0.GetProperty("frame").GetString());
+        Assert.Equal("scroll", w0.GetProperty("fit").GetString());
+        Assert.Equal("back", w0.GetProperty("layer").GetString());
+        Assert.True(w0.TryGetProperty("wide", out _));
+    }
+
+    [Fact]
     public void Seat_is_ignored_on_shared_things_and_defaults_to_me_on_per_player_ones()
     {
         var d = Def("""

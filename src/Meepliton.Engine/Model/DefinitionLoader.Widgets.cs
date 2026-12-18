@@ -108,7 +108,7 @@ internal sealed partial class DefinitionLoader
         string? seat = null;
         if (el.TryGetProperty("seat", out var seatEl) && seatEl.ValueKind != JsonValueKind.Null)
         {
-            if (known && type is not ("zone" or "value"))
+            if (type is not ("zone" or "value"))
                 _bag.Warning(Join(path, "seat"), $"A '{type}' widget does not take 'seat'. It is ignored.");
             else if (seatEl.ValueKind != JsonValueKind.String || !WidgetSeats.Contains(seatEl.GetString()))
                 _bag.Warning(Join(path, "seat"), $"'seat' must be one of: {string.Join(", ", WidgetSeats)}. It is ignored.");
@@ -137,7 +137,7 @@ internal sealed partial class DefinitionLoader
         bool? status = null;
         if (el.TryGetProperty("status", out var statusEl) && statusEl.ValueKind != JsonValueKind.Null)
         {
-            if (known && type != "turn") _bag.Warning(Join(path, "status"), $"A '{type}' widget does not take 'status'. It is ignored.");
+            if (type != "turn") _bag.Warning(Join(path, "status"), $"A '{type}' widget does not take 'status'. It is ignored.");
             else if (statusEl.ValueKind is JsonValueKind.True or JsonValueKind.False) status = statusEl.GetBoolean();
             else _bag.Warning(Join(path, "status"), "'status' must be true or false. It is ignored.");
         }
@@ -145,7 +145,7 @@ internal sealed partial class DefinitionLoader
         string? text = null;
         if (el.TryGetProperty("text", out var textEl) && textEl.ValueKind != JsonValueKind.Null)
         {
-            if (known && type != "text") _bag.Warning(Join(path, "text"), $"A '{type}' widget does not take 'text'. It is ignored.");
+            if (type != "text") _bag.Warning(Join(path, "text"), $"A '{type}' widget does not take 'text'. It is ignored.");
             else if (textEl.ValueKind != JsonValueKind.String) _bag.Warning(Join(path, "text"), "'text' must be text. It is ignored.");
             else
             {
@@ -163,7 +163,7 @@ internal sealed partial class DefinitionLoader
         string? image = null;
         if (el.TryGetProperty("image", out var imageEl) && imageEl.ValueKind != JsonValueKind.Null)
         {
-            if (known && type != "picture") _bag.Warning(Join(path, "image"), $"A '{type}' widget does not take 'image'. It is ignored.");
+            if (type != "picture") _bag.Warning(Join(path, "image"), $"A '{type}' widget does not take 'image'. It is ignored.");
             else if (imageEl.ValueKind != JsonValueKind.String || imageEl.GetString() is not { Length: > 0 } name)
                 _bag.Warning(Join(path, "image"), "'image' must be the name of an asset. It is ignored.");
             else
@@ -176,7 +176,7 @@ internal sealed partial class DefinitionLoader
         string? alt = null;
         if (el.TryGetProperty("alt", out var altEl) && altEl.ValueKind != JsonValueKind.Null)
         {
-            if (known && type != "picture") _bag.Warning(Join(path, "alt"), $"A '{type}' widget does not take 'alt'. It is ignored.");
+            if (type != "picture") _bag.Warning(Join(path, "alt"), $"A '{type}' widget does not take 'alt'. It is ignored.");
             else if (altEl.ValueKind != JsonValueKind.String) _bag.Warning(Join(path, "alt"), "'alt' must be text (empty for a decoration). It is ignored.");
             else alt = altEl.GetString();
         }
@@ -217,7 +217,7 @@ internal sealed partial class DefinitionLoader
     {
         if (!el.TryGetProperty("show", out var list) || list.ValueKind == JsonValueKind.Null) return null;
         var spath = Join(path, "show");
-        if (known && type is not ("tabs" or "me" or "players" or "values"))
+        if (type is not ("tabs" or "me" or "players" or "values"))
         {
             _bag.Warning(spath, $"A '{type}' widget does not take 'show'. It is ignored.");
             return null;
