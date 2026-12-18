@@ -160,3 +160,50 @@ A row is only finished when all three columns are ticked. Rows marked "part" or 
 **Sim** point at engine work still to land (sections 15–16). The **Builder** column is
 empty everywhere on purpose: none of the six stand-in games has yet been built through the
 Workshop, which is the real test of "no code".
+
+## Planned: two heavier families (not built yet)
+
+Added 2026-12-18 at the owner's request. Neither stand-in exists yet, so **Sim**, **Site** and **Builder** are empty
+on every row. "How it is expressed" says what the engine can do **today**, citing the format reference
+(`engine-core-format.md`) and an example that already does it. G-numbers are engine gaps and B-numbers builder
+additions, both listed in `docs/specs/heavy-games-gaps.md`, which also holds the rules of the two stand-ins.
+
+### 7. Hex-island settling and trading → `fenlight` (planned)
+
+| Mechanic | How it is expressed | Sim | Site | Builder |
+|---|---|---|---|---|
+| Board of hex tiles, number tokens on them | hex generator (12.1) plus space `state` for terrain and number (21.1, 21.4); `tidepools` uses the hex generator | | | Paint draws hexes; terrain and numbers as space values need B1 |
+| Non-rectangular island | **awkward**: the generator only makes rows × columns; the Workshop's "Off" brush only hides the outline, so the space and its links stay and every rule must skip it by a painted property. Needs G2 (`off`) | | | needs B1 |
+| Buildings on hex corners | **awkward**: no generator makes corners. Today a hand-drawn board (picture board, 12.1) of about 70 corner spaces plus 150 hidden cell-to-corner links, all placed by hand. Needs G1 | | | needs B1 |
+| Roads on hex edges | **awkward**: same as corners; a side is a link between two corners with `place: true` (12.1). Needs G1 | | | needs B1 |
+| Distance rule between buildings | `all(linked(c, "side"), n => isEmpty(n))` once G1 exists (12.2) | | | needs B2 |
+| Two dice; every tile with that number pays each adjacent building | `random` + `foreach` over spaces and `linked(cell, "corner")` (1.8, 12.2); needs G1 for "adjacent" | | | needs B3 |
+| Blocker piece stops a tile and steals a random card | a piece on a space (12.1); `random` pick from a hidden hand (1.8). Undo is correctly lost (20.6) | | | text only today |
+| Discard half on a certain roll | `prompt(players, …)` with a `pick` whose `count` is an expression (20.5, 20.6), when resources are pieces; `honeycomb-hollow` uses prompts | | | partly: a Question, the count is text |
+| Trade with the bank at 4:1, better through harbours | `pickMany` from your hand with a `require` (15.1) and a ratio function over owned harbour corners (or a modifier, 15.2) | | | needs B4 |
+| Open offers, counter-offers, anyone may accept, during another player's turn | **awkward**: `active` = everyone in a `turns` phase (13.2) with `require me == current` on turn moves. That turns off manual end of turn and undo for the turn player (20.6) and floods the bots. "What I want" cannot be picked from others' hidden hands. Needs G3 (side moves) and G4 (amounts) | | | needs B4 |
+| Development cards bought face-down, playable from next turn | hidden deck, owner-only zone, piece `state` holding the round bought (11.2, 21.1); round counter by an `on: "turn"` rule | | | text for the "not this turn" test |
+| Hidden point cards that can end the game | owner zone read by a standing rule (13.4). Not checked: whether that read stops every move being taken back (20.6 "learned something") | | | |
+| Longest road, broken by a rival building | **awkward**: `longestTrail` (12.2) cannot refuse to pass through a space; rival buildings must be faked by dropping links. Needs G5 | | | needs B5 |
+| Awards that move between players | a single award piece moved to the new leader by a rule on `moved` (13.4); keeps the holder on a tie. `lemonade-row` has first-to awards that never move | | | needs B5 |
+| Variable set-up | shuffle terrain and number pieces in `setup`, then place them (14.1, 1.9); options (15.4) for a fixed starter map | | | partly: Set up places fixed pieces only |
+| Snake-order first placement | a `queue` list variable read by the phase, as in `honeycomb-hollow` (13.6) | | | needs B6 |
+
+### 8. Railway-style network and delivery → `cut-and-carry` (planned)
+
+| Mechanic | How it is expressed | Sim | Site | Builder |
+|---|---|---|---|---|
+| Large map, towns of different colours | hand-drawn board, about 36 towns and 80 links (12.1); well inside 400 spaces and 3,000 links | | | picture board draws it; colours by Paint |
+| Building a link over several turns, terrain costs | **awkward**: a link cannot hold values (21.4: "boards themselves have no changeable values", links none). Today: segment pieces on the link place, count them against `l.length`, owner from the pieces. Needs G6 | | | needs B2 |
+| Goods seeded in towns | `create` or `moveTop` from a shuffled bag (14.2, 1.9); `lemonade-row` creates demand markers | | | Set up places fixed pieces only |
+| Deliver along several links to a town of the cube's colour, not passing a matching town | **awkward**: `pathCost` and `reachable` give a cost or a set, not the path; the player must choose the path because owners score. Today: an `order` input over all links (15.1) with a long `require` testing that they chain. Needs G7 | | | needs B9 |
+| One point to each link's owner | `foreach` over the chosen links (1.3) once the path exists | | | |
+| Barge class limits how many links a delivery may use | player value read in the route's `max` (G7) | | | |
+| Borrowing when money is short, interest each round, points lost at the end | signed integers, a procedure that borrows inside the paying move, a round-end procedure, `result.score` (13.6). Borrowing on another player's turn needs G3 | | | needs B10 |
+| Income that rises then falls with score | a list lookup in a function; `brownout` pays out from a table | | | text: a calculation |
+| Auction for first player each round | `enter` / `leave` bidding phase (13.3) as in `brownout` | | | UI + text, as in `brownout` |
+| Three action rounds per turn from a menu | a phase counter and `current = next(current)` after each action (13.2, 13.6) | | | needs B8 |
+| One-off operation cards | piece abilities run once (`run`, 15.2), as `honeycomb-hollow`'s buildings | | | Power cards (Workshop) |
+| "First to do X" awards | player values and a standing rule, as `lemonade-row` | | | text |
+| Secret personal goals | owner zone plus `reachable` over owned links, as `ridge-lines` | | | text |
+| Game ends when N towns are empty | standing rule with `countWhere` (13.4, 14.3) | | | Game end has no "N places empty" choice |
