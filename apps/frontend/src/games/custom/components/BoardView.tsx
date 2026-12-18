@@ -99,6 +99,8 @@ function aboutOn(cards: CardView[]): AboutItem | null {
 /** The fitted view never draws spaces smaller than this (px); below it the board scrolls instead, and the zoom buttons appear. */
 const FLOOR = 26
 const MAX_PLANE = 2400
+/** The shortest side of a board with sides is drawn at least this long (px), so the corners at its ends leave its middle free to tap. */
+const MIN_SIDE = 64
 const ZOOMS = [1, 1.5, 2, 3, 4]
 
 /** Where the picture sits inside the board's box, in percent of the box. */
@@ -124,6 +126,16 @@ function planeMinWidth(board: BoardModel, tap: number, rect: Rect = WHOLE): numb
     if (s.w > 0) need = Math.max(need, (tap * 100 * 100) / (s.w * rect.w))
     if (s.h > 0) need = Math.max(need, (tap * aspect * 100 * 100) / (s.h * rect.h))
   }
+  // Sides are chosen at their middle, and a corner's tap box (44px) must not cover it: the shortest side is drawn at least MIN_SIDE long.
+  const pos = new Map(board.spaces.map(s => [s.id, s] as const))
+  let shortest = Infinity
+  for (const l of board.links) {
+    if (l.kind !== 'side' || l.key === null) continue
+    const a = pos.get(l.from), b = pos.get(l.to)
+    if (!a || !b) continue
+    shortest = Math.min(shortest, Math.hypot(((b.x - a.x) / 100) * (rect.w / 100), (((b.y - a.y) / 100) * (rect.h / 100)) / aspect))
+  }
+  if (Number.isFinite(shortest) && shortest > 0) need = Math.max(need, MIN_SIDE / shortest)
   return Math.min(Math.ceil(need), MAX_PLANE)
 }
 
@@ -342,25 +354,31 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
         </div>
       )}
       <div className={styles.boardBox} style={planeVars}>
-        <div className={styles.boardScroll} ref={scroller} tabIndex={scaled || zoom > 1 ? 0 : undefined} role={scaled || zoom > 1 ? 'region' : undefined} aria-label={scaled || zoom > 1 ? `${board.label}, scrollable` : undefined}>
+        <div className={styles.boardScroll} ref={scroller} data-points={board.spaces.some(isPoint) ? 'true' : undefined} tabIndex={scaled || zoom > 1 ? 0 : undefined} role={scaled || zoom > 1 ? 'region' : undefined} aria-label={scaled || zoom > 1 ? `${board.label}, scrollable` : undefined}>
         <div className={planeCls} role="group" aria-labelledby={headingId} data-spaces={hideSpaces ? 'hidden' : undefined} data-crop={rect.w > 100 || rect.h > 100 ? 'true' : undefined}>
           <div className={styles.picture} style={layerStyle}>
           {image && <GameImage className={styles.boardArt} image={image} alt="" decorative fit="fill" eager onFail={() => setFailedImage(refKey(image))} />}
-          <svg className={styles.linkLayer} viewBox={`0 0 ${aspect * 100} 100`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
-            {lines.map(g => {
-              const target = g.link.key === null ? null : placeTarget(g.link.key, g.link.cards, selectable, selectedIds)
-              const lv = linkValues(g.link, players)
-              const { data, vars } = colorProps(lv.owner ?? g.link.color)
-              const cls = [styles.line, lv.owner !== null ? styles.lineOwned : '', target !== null ? styles.lineTarget : '', picked(target) ? styles.lineSelected : ''].join(' ')
-              const x1 = g.x1 * aspect, x2 = g.x2 * aspect
-              return (
-                <g key={`${g.link.id}|${g.link.from}|${g.link.to}`} data-color={data} style={vars as CSSProperties}>
-                  <line className={styles.lineCase} x1={x1} y1={g.y1} x2={x2} y2={g.y2} />
-                  <line className={cls} x1={x1} y1={g.y1} x2={x2} y2={g.y2} />
-                </g>
-              )
-            })}
-          </svg>
+          {[false, true].map(over => {
+            // Sides are drawn above the cells (a cell's fill would hide half of an edge it shares); every other link below them.
+            const mine = lines.filter(g => (g.link.kind === 'side') === over)
+            return mine.length === 0 && over ? null : (
+              <svg key={over ? 'over' : 'under'} className={`${styles.linkLayer} ${over ? styles.linkLayerOver : ''}`} viewBox={`0 0 ${aspect * 100} 100`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                {mine.map(g => {
+                  const target = g.link.key === null ? null : placeTarget(g.link.key, g.link.cards, selectable, selectedIds)
+                  const lv = linkValues(g.link, players)
+                  const { data, vars } = colorProps(lv.owner ?? g.link.color)
+                  const cls = [styles.line, lv.owner !== null ? styles.lineOwned : '', target !== null ? styles.lineTarget : '', picked(target) ? styles.lineSelected : ''].join(' ')
+                  const x1 = g.x1 * aspect, x2 = g.x2 * aspect
+                  return (
+                    <g key={`${g.link.id}|${g.link.from}|${g.link.to}`} data-color={data} style={vars as CSSProperties}>
+                      <line className={styles.lineCase} x1={x1} y1={g.y1} x2={x2} y2={g.y2} />
+                      <line className={cls} x1={x1} y1={g.y1} x2={x2} y2={g.y2} />
+                    </g>
+                  )
+                })}
+              </svg>
+            )
+          })}
           {/* Links drawn without being places: their label is text on the line. */}
           {showLabels && lines.filter(g => g.link.key === null && g.link.label).map(g => (
             <span
