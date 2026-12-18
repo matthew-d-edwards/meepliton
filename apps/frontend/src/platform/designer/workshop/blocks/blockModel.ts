@@ -16,6 +16,8 @@ const LISTS: ListKey[] = ['rules', 'functions', 'vars', 'actions']
 
 export const blocksOf = (def: GameDefinition): BuilderBlock[] => def.builder?.blocks ?? []
 export const blockById = (def: GameDefinition, id: string): BuilderBlock | undefined => blocksOf(def).find(b => b.id === id)
+/** The block that made a rule, function, value or action, so the Index can mark it (and hide it unless Fine-tune only is on). */
+export const ownerOf = (def: GameDefinition, list: ListKey, id: string): BuilderBlock | undefined => blocksOf(def).find(b => (b.owns[list] ?? []).includes(id))
 const tag = (blockId: string): string => `bld:${blockId}:`
 
 // ── Hash ──────────────────────────────────────────────────────────────────────
@@ -72,7 +74,7 @@ function removeOwned(def: GameDefinition, owns: Owns, blockId: string): { def: G
   const next: GameDefinition = { ...def }
   // An action the block made is taken out of the stages that allow it; it goes back to the same stage when made again.
   if ((owns.actions ?? []).length > 0) {
-    next.phases = def.phases.map(p => {
+    next.phases = (def.phases ?? []).map(p => {
       if (!Array.isArray(p.actions) || !p.actions.some(a => (owns.actions ?? []).includes(a))) return p
       for (const a of p.actions) if ((owns.actions ?? []).includes(a)) stages[a] = p.id
       return { ...p, actions: p.actions.filter(a => !(owns.actions ?? []).includes(a)) }
@@ -90,7 +92,9 @@ function removeOwned(def: GameDefinition, owns: Owns, blockId: string): { def: G
   if (Array.isArray(def.setup)) {
     const first = def.setup.findIndex(s => typeof s.id === 'string' && s.id.startsWith(tag(blockId)))
     if (first >= 0) at.setup = first
-    next.setup = def.setup.filter(s => !(typeof s.id === 'string' && s.id.startsWith(tag(blockId))))
+    const kept = def.setup.filter(s => !(typeof s.id === 'string' && s.id.startsWith(tag(blockId))))
+    // With nothing left the start steps are empty text again, as a new game has them.
+    next.setup = kept.length === 0 && kept.length !== def.setup.length ? '' : kept
   }
   if (owns.result && def.result) {
     const { score: _score, ...rest } = def.result
@@ -117,7 +121,7 @@ function writeOutput(base: GameDefinition, out: Output, blockId: string, at: Par
   }
   // Actions the block made are allowed in a stage: the one they were in, else the one asked for, else the first (made if there is none).
   if (owns.actions && owns.actions.length > 0) {
-    let phases = def.phases.map(p => ({ ...p }))
+    let phases = (def.phases ?? []).map(p => ({ ...p }))
     if (phases.length === 0) phases = [{ id: 'play', label: 'Play', active: 'current', actions: [] }]
     for (const a of owns.actions) {
       const target = phases.find(p => p.id === stages[a]) ?? phases.find(p => p.id === stage) ?? phases[0]
