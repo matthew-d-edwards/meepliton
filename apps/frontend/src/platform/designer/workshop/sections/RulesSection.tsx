@@ -16,6 +16,8 @@ import { ActionCard, useStageLine } from '../RuleCard'
 import { RulesList, RulesView, viewKey } from '../RulesList'
 import { GAME, KIND_WORD, Thing, ThingKind, indexOfThing, nameOf, thingKey, usesOf } from '../model'
 import { GameEndBlocks } from '../blocks/GameEnd'
+import { Library, openLibrary } from '../blocks/Library'
+import { ownerOf } from '../blocks/blockModel'
 import { RulesAdd } from '../drawer/RulesAdd'
 import { humanName } from '../rules/addWhen'
 import { applyFix, problemsOf } from '../problemWords'
@@ -95,7 +97,7 @@ function StageView({ def, stageId, back, props }: { def: GameDefinition; stageId
   const ws = useWorkshop()
   if (!ph) return <p className="dz-hint">This step no longer exists.</p>
   const t: Thing = { kind: 'stage', id: ph.id }
-  const actions = (ph.actions ?? []).map(id => def.actions.find(a => a.id === id)).filter((a): a is GameDefinition['actions'][number] => !!a)
+  const actions = (ph.actions ?? []).map(id => def.actions.find(a => a.id === id)).filter((a): a is GameDefinition['actions'][number] => !!a && !ownerOf(def, 'actions', a.id))
   const others = def.actions.filter(a => !ph.actions?.includes(a.id))
   const stageKey = thingKey({ kind: 'stage', id: stageId })
   const diags = ws.problems.get(stageKey)
@@ -139,6 +141,7 @@ function StageView({ def, stageId, back, props }: { def: GameDefinition; stageId
       {!readOnly && (
         <div className={`dz-ri-adds${actions.length === 0 ? ' dz-ri-adds-empty' : ''}`}>
           <button type="button" className={actions.length === 0 ? 'btn btn-secondary dz-tap' : 'dz-quiet'} onClick={() => commit('Add a move', d => C.addAction(d, ph.id))}>Add move</button>
+          <button type="button" className="dz-quiet" onClick={() => openLibrary()}>Mechanic</button>
           {others.length > 0 && (
             <div className="dz-allow">
               <label htmlFor={selectId} className="sr-only">Allow an existing move here</label>
@@ -363,6 +366,7 @@ export function RulesSection(props: SectionProps) {
       <SectionHeader section={section}>
         <RulesAdd />
       </SectionHeader>
+      <Library />
       <div className="dz-rules-split" data-pane={pane}>
         <RulesList def={def} current={currentKey} onPick={pick} />
         <div className="dz-rules-main dz-ri" ref={mainRef} role="region" aria-label="Selected item">{main}</div>

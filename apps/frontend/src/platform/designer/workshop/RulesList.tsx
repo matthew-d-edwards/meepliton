@@ -11,6 +11,7 @@ import { ProblemBadge, useThingProblems } from './LeftRail'
 import { KindIcon } from './icons'
 import { Thing, ThingKind, ThingRow, listThings, thingKey } from './model'
 import { humanName } from './rules/addWhen'
+import { ownerOf } from './blocks/blockModel'
 import { Roving, useRovingList } from './useRovingList'
 import { FlowStrip } from './flow/FlowStrip'
 import { buildFlow } from './flow/flowModel'
@@ -48,7 +49,7 @@ function PseudoRow({ k, label, summary, current, roving, onPick }: { k: 'setup' 
   )
 }
 
-function ThingListRow({ row, current, roving, onPick }: { row: ThingRow; current: boolean; roving: Roving<HTMLUListElement>; onPick: (v: RulesView) => void }) {
+function ThingListRow({ row, tag, current, roving, onPick }: { row: ThingRow; tag?: string | null; current: boolean; roving: Roving<HTMLUListElement>; onPick: (v: RulesView) => void }) {
   const ws = useWorkshop()
   const t = row.thing
   const key = thingKey(t)
@@ -62,7 +63,7 @@ function ThingListRow({ row, current, roving, onPick }: { row: ThingRow; current
         onKeyDown={(e: KeyboardEvent<HTMLButtonElement>) => { roving.onKeyDown(e); if (!e.defaultPrevented) trigger.onKeyDown(e) }}>
         {(t.kind === 'routine' || t.kind === 'calc') && <KindIcon kind={t.kind} />}
         <span className="dz-rl-name">{rowName(row)}</span>
-        {row.summary && t.kind !== 'rule' && <span className="dz-rl-sum">{row.summary}</span>}
+        {tag ? <span className="dz-rl-sum">{tag}</span> : row.summary && t.kind !== 'rule' && <span className="dz-rl-sum">{row.summary}</span>}
         <ProblemBadge count={errors} /><ProblemBadge count={warnings} severity="warning" />
       </button>
     </li>
@@ -88,13 +89,19 @@ export function RulesList({ def, current, onPick }: { def: GameDefinition; curre
   const [chip, setChip] = useState<Chip>('when')
   const flow = useMemo(() => buildFlow(def), [def])
   const looseCount = def.actions.filter(a => !def.phases.some(p => p.actions?.includes(a.id))).length
-  const chipRows = (c: Chip): ThingRow[] => rows.filter(r => (CHIPS.find(x => x.id === c)?.kinds ?? []).includes(r.thing.kind))
+  // What a mechanic block wrote is not a loose rule: it shows only under Fine-tune, tagged with the block's name.
+  const ownerName = (r: ThingRow): string | null => {
+    const list = r.thing.kind === 'rule' ? 'rules' : r.thing.kind === 'value' ? 'vars' : r.thing.kind === 'calc' ? 'functions' : null
+    return list ? ownerOf(def, list, r.thing.id)?.kind ?? null : null
+  }
+  const chipRows = (c: Chip): ThingRow[] => rows.filter(r => (c === 'fine' ? (CHIPS[3].kinds.includes(r.thing.kind) || ownerName(r) !== null) : (CHIPS.find(x => x.id === c)?.kinds ?? []).includes(r.thing.kind) && ownerName(r) === null))
   const shown = chipRows(chip)
 
   // The Index opens on the chip that holds the current row, so the row can be seen.
   useEffect(() => {
     if (!current) return
-    const c = chipOf(current)
+    const row = rows.find(r => thingKey(r.thing) === current)
+    const c = row && ownerName(row) !== null ? 'fine' : chipOf(current)
     if (c) { setOpen(true); setChip(c) }
   }, [current])
 
@@ -137,7 +144,7 @@ export function RulesList({ def, current, onPick }: { def: GameDefinition; curre
                 ))}
               </div>
               <ul className="dz-rl-sub" aria-label={CHIPS.find(c => c.id === chip)?.label}>
-                {shown.map(r => <ThingListRow key={thingKey(r.thing)} row={r} current={here(thingKey(r.thing))} roving={roving} onPick={onPick} />)}
+                {shown.map(r => <ThingListRow key={thingKey(r.thing)} row={r} tag={ownerName(r)} current={here(thingKey(r.thing))} roving={roving} onPick={onPick} />)}
                 {shown.length === 0 && <li className="dz-rl-hint">None</li>}
                 {chip === 'fine' && !ws.readOnly && (
                   <li className="dz-rl-addrow dz-rl-addpair">

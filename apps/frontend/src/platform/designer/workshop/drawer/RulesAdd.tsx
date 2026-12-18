@@ -6,6 +6,7 @@ import { useWorkshop } from '../ctx'
 import { appendAfter, buildFlow } from '../flow/flowModel'
 import * as P from '../promptModel'
 import { addWhenRule } from '../rules/addWhen'
+import { openLibrary } from '../blocks/Library'
 
 export function RulesAdd() {
   const ws = useWorkshop()
@@ -37,7 +38,7 @@ export function RulesAdd() {
     },
     { label: 'Question', title: 'A question a player answers', run: () => ws.commit('Add a question', d => P.addPrompt(d, 'choices')) },
     { label: 'Value', title: 'A number the game keeps', run: () => ws.commit('Add a value', d => C.addValue(d)) },
-    { label: 'Recipe', title: 'A ready-made pattern', run: () => ws.openRecipes() },
+    { label: 'Mechanic', title: 'A ready-made part of the game', run: () => { btn.current?.focus(); openLibrary() } },
   ]
   return (
     <div className="dz-popwrap" ref={wrap}>
