@@ -57,8 +57,7 @@ internal sealed partial class Interpreter
     {
         var key = State.Location[piece];
         while (GameState.IsOnKey(key)) key = State.Location[key[GameState.OnPrefix.Length..]];
-        var bar = key.IndexOf('|');
-        return bar < 0 ? null : key[(bar + 1)..];
+        return Model.Where(key).Owner;
     }
 
     private AbilityDef? FindAbility(string piece, string name)

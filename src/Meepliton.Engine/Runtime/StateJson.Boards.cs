@@ -9,10 +9,10 @@ internal static partial class StateJson
     {
         if (s.BoardEdits.Values.All(e => e.IsEmpty)) return;
         w.WriteStartObject("boardEdits");
-        foreach (var board in model.Boards)
+        foreach (var board in s.Boards(model))
         {
-            if (!s.BoardEdits.TryGetValue(board.Id, out var edits) || edits.IsEmpty) continue;
-            w.WriteStartObject(board.Id);
+            if (!s.BoardEdits.TryGetValue(board.Key, out var edits) || edits.IsEmpty) continue;
+            w.WriteStartObject(board.Key);
             WriteList(w, "addSpaces", edits.AddedSpaces, Normalizer.WriteSpace);
             WriteList(w, "addLinks", edits.AddedLinks, Normalizer.WriteLink);
             WriteList(w, "removeSpaces", edits.RemovedSpaces, (writer, id) => writer.WriteStringValue(id));
@@ -49,10 +49,9 @@ internal static partial class StateJson
     private static IEnumerable<string> ValueKeys(GameModel model, GameState s)
     {
         foreach (var key in ZoneKeys(model, s.Players, s)) yield return key;
-        foreach (var declared in model.Boards)
+        foreach (var b in s.Boards(model))
         {
-            if (declared.LinkStateDecls.Count == 0) continue;
-            var b = s.Board(declared);
+            if (b.LinkStateDecls.Count == 0) continue;
             foreach (var l in b.Links)
                 if (!b.IsPlace(l)) yield return b.KeyOf(l);
         }
@@ -108,15 +107,14 @@ internal static partial class StateJson
     {
         foreach (var entry in edits.EnumerateObject())
         {
-            if (!model.BoardById.TryGetValue(entry.Name, out var declared)) throw new ArgumentException($"Unknown board '{entry.Name}'.");
-            var changes = state.EditBoard(declared.Id);
+            var before = state.BoardAt(model, entry.Name) ?? throw new ArgumentException($"Unknown board '{entry.Name}'.");
+            var changes = state.EditBoard(before.Key);
             foreach (var s in OptionalArray(entry.Value, "addSpaces")) changes.AddedSpaces.Add(ReadSpace(s));
             foreach (var l in OptionalArray(entry.Value, "addLinks")) changes.AddedLinks.Add(ReadLink(l));
             changes.RemovedSpaces.AddRange(OptionalStrings(entry.Value, "removeSpaces"));
             changes.RemovedLinks.AddRange(OptionalStrings(entry.Value, "removeLinks"));
 
-            var before = declared;
-            var after = state.Board(declared);
+            var after = state.BoardAt(model, before.Key)!;
             foreach (var key in before.Spaces.Select(before.KeyOf).Concat(before.Links.Where(before.IsPlace).Select(before.KeyOf)))
                 state.Zones.Remove(key);
             foreach (var key in after.Spaces.Select(after.KeyOf).Concat(after.Links.Where(after.IsPlace).Select(after.KeyOf)))

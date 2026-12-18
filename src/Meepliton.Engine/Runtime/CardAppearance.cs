@@ -102,7 +102,7 @@ internal sealed partial class CardAppearance
     /// <summary>The drawn colour and label of a link, from <c>view.link</c> (the link's own label when none is given).</summary>
     public (string? Label, string? Color) OfLink(BoardDef board, LinkDef link)
     {
-        var value = new LinkRef(board.Id, link.Id);
+        var value = new LinkRef(board.Key, link.Id);
         var label = Evaluate(_model.View.LinkLabel, "link", value);
         return (label is null ? link.Label : Values.Str(label), ColorOf(Evaluate(_model.View.LinkColor, "link", value)));
     }

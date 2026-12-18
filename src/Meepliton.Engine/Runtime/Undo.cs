@@ -195,9 +195,7 @@ internal static class Undo
 
     private static bool IsPlaceKey(GameModel model, GameState state, string key)
     {
-        if (state.PlaceOf(model, key) is not null) return true;
-        var bar = key.IndexOf('|');
-        return model.ZoneById.ContainsKey(bar < 0 ? key : key[..bar]);
+        return model.Where(key).Container is ZoneDef || state.PlaceOf(model, key) is not null;
     }
 
     private static Checkpoint Mark(CompiledGame game, GameState before, string player, ActionRequest request, ActionDef? action)

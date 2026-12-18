@@ -98,13 +98,8 @@ internal sealed partial class Binder
         foreach (var f in Functions.All) _globalNames[f.Name] = BuiltinFunction;
         foreach (var c in Commands.All) _globalNames[c.Name] = "built-in command";
 
-        for (var i = 0; i < _model.Zones.Count; i++)
-        {
-            Claim(_model.Zones[i].Id, "zone", $"zones[{i}].id");
-            if (_model.Zones[i].PerPlayer && PlayerProps.Contains(_model.Zones[i].Id))
-                _bag.Error($"zones[{i}].id", $"'{_model.Zones[i].Id}' is a built-in player property and cannot name a player zone.");
-        }
-        for (var i = 0; i < _model.Boards.Count; i++) Claim(_model.Boards[i].Id, "board", $"boards[{i}].id");
+        ClaimContainers(_model.Zones, "zone", "zones");
+        ClaimContainers(_model.Boards, "board", "boards");
         for (var i = 0; i < _model.Vars.Count; i++)
         {
             Claim(_model.Vars[i].Id, _model.Vars[i].PerPlayer ? "player variable" : "global variable", $"vars[{i}].id");
@@ -125,6 +120,17 @@ internal sealed partial class Binder
                 else if (_globalNames.TryGetValue(name, out var kind) && kind is not ("action parameter" or "built-in command"))
                     _bag.Error($"actions[{i}].params[{j}].name", $"'{name}' is already used by a {kind}.");
             }
+    }
+
+    /// <summary>Zones and boards are named the same way: one namespace, and a per-player one is read as a property of its player.</summary>
+    private void ClaimContainers(IReadOnlyList<PlaceContainer> containers, string kind, string section)
+    {
+        for (var i = 0; i < containers.Count; i++)
+        {
+            Claim(containers[i].Id, kind, $"{section}[{i}].id");
+            if (containers[i].PerPlayer && PlayerProps.Contains(containers[i].Id))
+                _bag.Error($"{section}[{i}].id", $"'{containers[i].Id}' is a built-in player property and cannot name a player {kind}.");
+        }
     }
 
     // ---- structure ----
@@ -486,7 +492,7 @@ internal sealed partial class Binder
 
     /// <summary>True when some zone or board declares a changeable value of this name (format reference, 21.1).</summary>
     private bool PlaceHasValue(string name) =>
-        _model.HasPlaceState && (_model.Zones.Any(z => z.StateDeclList.Any(d => d.Name == name)) || _model.Boards.Any(b => b.StateDecls.Any(d => d.Name == name) || b.LinkStateDecls.Any(d => d.Name == name)));
+        _model.HasPlaceState && _model.Containers.Any(c => c.StateDecls.Any(d => d.Name == name) || c is BoardDef b && b.LinkStateDecls.Any(d => d.Name == name));
 
     private void CheckAssignTarget(AssignStmt a, RuleContext ctx)
     {
@@ -619,11 +625,11 @@ internal sealed partial class Binder
             if (variable.Compute is not null && ctx.Function is not null) _callGraph[ctx.Function].Add(name);
             return;
         }
-        if (BuiltinValues.Contains(name) || _model.BoardById.ContainsKey(name)) return;
-        if (_model.ZoneById.TryGetValue(name, out var zone))
+        if (BuiltinValues.Contains(name)) return;
+        if (_model.ContainerById.TryGetValue(name, out var container))
         {
-            if (zone.PerPlayer)
-                _bag.Error(ctx.Slot, r, $"'{name}' is a player zone; say whose, for example me.{name}.");
+            if (container.PerPlayer)
+                _bag.Error(ctx.Slot, r, $"'{name}' is a player {(container is BoardDef ? "board" : "zone")}; say whose, for example me.{name}.");
             return;
         }
         var message = _model.PlayerVarById.ContainsKey(name)

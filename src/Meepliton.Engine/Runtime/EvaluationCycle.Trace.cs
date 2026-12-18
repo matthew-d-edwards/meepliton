@@ -79,10 +79,9 @@ internal sealed partial class EvaluationCycle
     {
         if (state.PlaceOf(model, key) is { Space: { } space }) return space.Label;
         if (state.PlaceOf(model, key) is { Link: { } link }) return "link " + link.Id;
-        var bar = key.IndexOf('|');
-        var zoneId = bar < 0 ? key : key[..bar];
-        var label = model.ZoneById.TryGetValue(zoneId, out var zone) ? zone.Label : key;
-        return bar < 0 ? label : $"{label} of {NameOf(key[(bar + 1)..])}";
+        var (container, owner) = model.Where(key);
+        var label = container?.Label ?? key;
+        return owner is null ? label : $"{label} of {NameOf(owner)}";
     }
 
     /// <summary>A piece by its look when that can be worked out, otherwise by its id.</summary>

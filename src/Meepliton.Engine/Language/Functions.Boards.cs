@@ -169,12 +169,12 @@ internal static partial class Functions
     // ---- values ----
 
     private static ZoneRef Ref(BoardDef b, SpaceDef s) => b.RefOf(s);
-    private static LinkRef Ref(BoardDef b, LinkDef l) => new(b.Id, l.Id);
+    private static LinkRef Ref(BoardDef b, LinkDef l) => new(b.Key, l.Id);
 
     private static object PlaceValue(Place p) => p.Space is { } s ? Ref(p.Board, s) : Ref(p.Board, p.Link!);
 
     private static BoardDef Board(Interpreter it, object? v, string fn) =>
-        v is BoardRef b ? it.State.Board(it.Model.BoardById[b.Id]) : throw new RuleException($"{fn}() needs a board, not {Values.TypeName(v)}.");
+        v is BoardRef b && it.State.BoardAt(it.Model, b.Key) is { } board ? board : throw new RuleException($"{fn}() needs a board, not {Values.TypeName(v)}.");
 
     private static (BoardDef Board, SpaceDef Space) SpaceArg(Interpreter it, object? v, string fn) =>
         v is ZoneRef z && it.State.PlaceOf(it.Model, z.Key) is { Space: { } s } p
@@ -182,7 +182,7 @@ internal static partial class Functions
             : throw new RuleException($"{fn}() needs a board space, not {Values.TypeName(v)}.");
 
     private static (BoardDef Board, LinkDef Link) LinkArg(Interpreter it, object? v, string fn) =>
-        v is LinkRef l && it.Model.BoardById.TryGetValue(l.Board, out var declared) && it.State.Board(declared) is var b && b.LinkById.TryGetValue(l.Id, out var link)
+        v is LinkRef l && it.State.BoardAt(it.Model, l.Board) is { } b && b.LinkById.TryGetValue(l.Id, out var link)
             ? (b, link)
             : throw new RuleException($"{fn}() needs a link, not {Values.TypeName(v)}.");
 

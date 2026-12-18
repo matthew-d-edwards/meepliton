@@ -32,28 +32,13 @@ internal sealed class HiddenIds
         foreach (var (key, cards) in state.Zones)
         {
             if (GameState.IsOnKey(key)) continue; // carried pieces follow the piece that carries them
-            string visibility;
-            string? owner = null;
-            if (state.PlaceOf(model, key) is not null) visibility = "public";
-            else
-            {
-                var bar = key.IndexOf('|');
-                var zoneId = bar < 0 ? key : key[..bar];
-                if (!model.ZoneById.TryGetValue(zoneId, out var zone)) continue;
-                visibility = zone.Visibility;
-                if (bar >= 0) owner = key[(bar + 1)..];
-            }
+            var (container, owner) = model.Where(key);
+            if (container is null) continue;
             for (var i = 0; i < cards.Count; i++)
             {
                 var info = state.Pieces.GetValueOrDefault(cards[i]);
                 if (info?.Hidden == true) continue;
-                var byPlace = visibility switch
-                {
-                    "public" => true,
-                    "top" => i == cards.Count - 1,
-                    "owner" => owner == viewer,
-                    _ => false,
-                };
+                var byPlace = Sight.Shows(container.Visibility, owner, viewer, top: i == cards.Count - 1);
                 if (byPlace || info?.Reveal.Contains(viewer) == true) AddWithCarried(cards[i], byPlace);
             }
         }
@@ -69,6 +54,9 @@ internal sealed class HiddenIds
             }
         }
     }
+
+    /// <summary>True when this viewer may see the piece: its place shows it, or it was revealed to them (and it is not hidden).</summary>
+    internal bool Sees(string piece) => _visible.Contains(piece);
 
     internal bool IsHiddenPiece(object? v) => v is string s && _state.Components.ContainsKey(s) && !_visible.Contains(s);
 
@@ -109,10 +97,9 @@ internal sealed class HiddenIds
     private string Place(string id)
     {
         if (!_state.Location.TryGetValue(id, out var key) || GameState.IsOnKey(key)) return "a hidden piece";
-        var bar = key.IndexOf('|');
-        var zoneId = bar < 0 ? key : key[..bar];
-        var zone = _model.ZoneById.TryGetValue(zoneId, out var z) ? z.Label : "a hidden place";
-        if (bar >= 0 && _state.PlayerById.TryGetValue(key[(bar + 1)..], out var player)) return $"a hidden piece in {player.Name}'s {zone}";
+        var (container, owner) = _model.Where(key);
+        var zone = container?.Label ?? "a hidden place";
+        if (owner is not null && _state.PlayerById.TryGetValue(owner, out var player)) return $"a hidden piece in {player.Name}'s {zone}";
         return $"a hidden piece in {zone}";
     }
 

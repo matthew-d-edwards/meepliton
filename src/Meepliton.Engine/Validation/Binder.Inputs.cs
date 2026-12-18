@@ -56,9 +56,12 @@ internal sealed partial class Binder
 
     private bool IsSharedPlace(string place)
     {
-        var at = place.IndexOf('@');
-        if (at < 0) return _model.ZoneById.TryGetValue(place, out var zone) && !zone.PerPlayer;
-        return _model.BoardById.TryGetValue(place[..at], out var board) && board.SpaceById.ContainsKey(place[(at + 1)..]);
+        return _model.Where(place).Container switch
+        {
+            { PerPlayer: true } or null => false,
+            BoardDef board => place.IndexOf('@') is var at && at > 0 && board.SpaceById.ContainsKey(place[(at + 1)..]),
+            var zone => place == zone.Id,
+        };
     }
 
     private void CheckGesture(ActionDef action, string gesture, string path)

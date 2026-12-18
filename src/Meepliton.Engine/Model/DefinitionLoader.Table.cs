@@ -18,8 +18,9 @@ internal sealed partial class DefinitionLoader
         }
         WarnUnknown(t, "table", "areas", "phone", "playerPanel", "group", "widgets");
 
-        var shared = zones.Where(z => !z.PerPlayer).Select(z => z.Id).Concat(boards.Select(b => b.Id)).ToHashSet();
-        var playerZones = zones.Where(z => z.PerPlayer).Select(z => z.Id).ToHashSet();
+        var containers = zones.Cast<PlaceContainer>().Concat(boards).ToList();
+        var shared = containers.Where(c => !c.PerPlayer).Select(c => c.Id).ToHashSet();
+        var playerZones = containers.Where(c => c.PerPlayer).Select(c => c.Id).ToHashSet();
         var playerVars = vars.Where(v => v.PerPlayer && v.Show).Select(v => v.Id).ToHashSet();
         var groups = LoadTableGroups(t, shared, playerZones, playerVars);
         var known = shared.Concat(groups.Select(g => g.Id)).Concat(TableDef.BuiltIns).ToHashSet();

@@ -55,7 +55,7 @@ internal static class ComponentLayout
         if (!sets.Any(s => s.PerPlayer)) return list;
         foreach (var p in playersInSeatOrder)
             foreach (var set in sets.Where(s => s.PerPlayer))
-                Expand(set, p.Id, list, GameState.ZoneKey(set.Zone, p.Id), firstNumber, countOf);
+                Expand(set, p.Id, list, PlaceContainer.KeyOf(set.Zone, p.Id), firstNumber, countOf);
         return list;
     }
 

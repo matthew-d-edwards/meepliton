@@ -5,15 +5,15 @@ namespace Meepliton.Engine;
 /// <summary>A reference to a zone or board space. Zone references cannot be stored in variables.</summary>
 internal sealed record ZoneRef(string Key);
 
-/// <summary>A reference to a board link (which is a place only when the board or the link says so).</summary>
+/// <summary>A reference to a board link (which is a place only when the board or the link says so). <c>Board</c> is the board's key.</summary>
 internal sealed record LinkRef(string Board, string Id)
 {
     /// <summary>The zone key the link has when it is a place.</summary>
     public string Key => BoardDef.LinkKey(Board, Id);
 }
 
-/// <summary>A reference to a board, only meaningful as an argument to the board functions.</summary>
-internal sealed record BoardRef(string Id);
+/// <summary>A reference to a board by its key (<c>map</c>, or <c>mat|player</c>), only meaningful as an argument to the board functions.</summary>
+internal sealed record BoardRef(string Key);
 
 /// <summary>A rule error: the action is rejected with this message and state is unchanged.</summary>
 internal class RuleException(string message) : Exception(message);
@@ -63,7 +63,7 @@ internal static class Values
     /// <summary>The value for a zone key: a board space or link when it is one, otherwise a plain zone.</summary>
     public static object FromKey(GameModel model, GameState state, string key) =>
         state.PlaceOf(model, key) is { Link: { } link } place
-            ? new LinkRef(place.Board.Id, link.Id)
+            ? new LinkRef(place.Board.Key, link.Id)
             : new ZoneRef(key);
 
     /// <summary>How a value travels in an action envelope: zones, spaces and links are written as their key.</summary>
@@ -93,7 +93,7 @@ internal static class Values
         string s => s,
         ZoneRef z => "zone " + z.Key,
         LinkRef l => "link " + l.Id,
-        BoardRef b => "board " + b.Id,
+        BoardRef b => "board " + b.Key,
         List<object?> l => "[" + string.Join(", ", l.Select(Str)) + "]",
         MapValue m => "{" + string.Join(", ", m.Entries.Select(e => Str(e.Key) + ": " + Str(e.Value))) + "}",
         _ => v.ToString() ?? "",

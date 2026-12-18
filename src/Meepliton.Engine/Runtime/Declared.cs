@@ -76,8 +76,7 @@ internal static class Declared
     /// <summary>The place a stored key names; nothing (null) when it names a space or link a rule has since removed.</summary>
     private static object? PlaceFromKey(GameModel model, GameState state, string key)
     {
-        var at = key.IndexOf('@');
-        if (at > 0 && model.BoardById.ContainsKey(key[..at]) && state.PlaceOf(model, key) is null) return null;
+        if (model.Where(key).Container is BoardDef && state.PlaceOf(model, key) is null) return null;
         return Values.FromKey(model, state, key);
     }
 }

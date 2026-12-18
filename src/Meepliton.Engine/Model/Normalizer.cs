@@ -59,7 +59,7 @@ internal static partial class Normalizer
                 w.WriteString("layout", z.Layout);
                 if (z.Live) w.WriteBoolean("live", true);
                 if (z.Display != "pieces") w.WriteString("display", z.Display);
-                WriteStateDecls(w, z.StateDeclList);
+                WriteStateDecls(w, z.StateDecls);
                 w.WriteEndObject();
             }
             w.WriteEndArray();
@@ -390,6 +390,8 @@ internal static partial class Normalizer
         w.WriteNumber("aspect", b.Aspect);
         w.WriteBoolean("drawLinks", b.DrawLinks);
         w.WriteBoolean("linkPlaces", b.LinkPlaces);
+        if (b.PerPlayer) w.WriteString("scope", PlaceContainer.Player);
+        if (b.Visibility != "public") w.WriteString("visibility", b.Visibility);
         if (b.Live) w.WriteBoolean("live", true);
         if (b.Display != "pieces") w.WriteString("display", b.Display);
         if (b.Generator is { } g)

@@ -111,7 +111,7 @@ internal sealed partial class DefinitionLoader
                 if (zones.FirstOrDefault(z => z.Id == owner) is { } zone)
                 {
                     isKind = true;
-                    if (zone.StateDeclList.Any(d => d.Name == prop)) return new PlaceTarget(zone.Id, prop, IsSpace: false);
+                    if (zone.StateDecls.Any(d => d.Name == prop)) return new PlaceTarget(zone.Id, prop, IsSpace: false);
                 }
                 if (boards.FirstOrDefault(b => b.Id == owner) is { } board)
                 {

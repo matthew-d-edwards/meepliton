@@ -298,7 +298,7 @@ internal sealed class LegalActions
                     Space(r.Start),
                     r.Steps.Take(limits.MaxLegalActions).Select(s =>
                     {
-                        var link = new LinkRef(r.Board.Id, s.Link.Id);
+                        var link = new LinkRef(r.Board.Key, s.Link.Id);
                         return (link, Space(s.From), Space(s.To), describe(link));
                     }).ToList(),
                     r.Stops.Select(Space).ToList(), r.Ends?.Select(Space).ToList(), r.Revisit);
@@ -383,12 +383,10 @@ internal sealed class LegalActions
         {
             case ZoneRef z when state.PlaceOf(model, z.Key) is { Space: { } space }:
                 return space.Label;
-            case LinkRef l when model.BoardById.TryGetValue(l.Board, out var declared) && state.Board(declared) is var board && board.LinkById.TryGetValue(l.Id, out var link):
+            case LinkRef l when state.BoardAt(model, l.Board) is { } board && board.LinkById.TryGetValue(l.Id, out var link):
                 return board.SpaceById[link.From].Label + " – " + board.SpaceById[link.To].Label;
             case ZoneRef z:
-                var bar = z.Key.IndexOf('|');
-                var zoneId = bar < 0 ? z.Key : z.Key[..bar];
-                return model.ZoneById.TryGetValue(zoneId, out var zone) ? zone.Label : z.Key;
+                return model.Where(z.Key).Container?.Label ?? z.Key;
             case string s when state.PlayerById.TryGetValue(s, out var player): return player.Name;
             case string s when state.Components.ContainsKey(s): return appearance.Of(s).Label;
             case List<object?> list: return string.Join(", ", list.Select(x => Describe(x, model, state, appearance)));

@@ -33,8 +33,8 @@ internal static partial class Commands
     }
 
     private static BoardDef GrowingBoard(Interpreter it, object? v, string cmd) =>
-        v is BoardRef b && it.Model.BoardById.TryGetValue(b.Id, out var declared)
-            ? declared
+        v is BoardRef b && it.State.BoardAt(it.Model, b.Key) is { } board
+            ? board
             : throw new RuleException($"{cmd}() needs a board, not {Values.TypeName(v)}.");
 
     private static MapValue? PropsArg(object?[] a, int index, string cmd) =>
@@ -73,15 +73,14 @@ internal static partial class Commands
 
     private static void AddSpace(Interpreter it, object?[] a)
     {
-        var declared = GrowingBoard(it, a[0], "addSpace");
-        var board = it.State.Board(declared);
+        var board = GrowingBoard(it, a[0], "addSpace");
         var id = a[1] as string ?? throw new RuleException($"addSpace() needs the new space's id as text, not {Values.TypeName(a[1])}.");
         if (!PlaceId().IsMatch(id)) throw new RuleException($"addSpace(): '{id}' is not a valid space id; use letters, digits, '_', '-', ',' and '.'.");
-        if (board.SpaceById.ContainsKey(id)) throw new RuleException($"addSpace(): '{declared.Id}' already has a space '{id}'.");
+        if (board.SpaceById.ContainsKey(id)) throw new RuleException($"addSpace(): '{board.Id}' already has a space '{id}'.");
         if (board.Spaces.Count >= it.Limits.MaxSpacesPerBoard)
             throw new RuleException($"Rule limit exceeded: a board can have at most {it.Limits.MaxSpacesPerBoard} spaces.");
 
-        if (it.Model.Boards.Sum(b => it.State.Board(b).Spaces.Count) >= it.Limits.MaxSpacesTotal)
+        if (it.State.Boards(it.Model).Sum(b => b.Spaces.Count) >= it.Limits.MaxSpacesTotal)
             throw new RuleException($"Rule limit exceeded: all boards together can have at most {it.Limits.MaxSpacesTotal} spaces.");
 
         var (known, props) = SplitProps(PropsArg(a, 2, "addSpace"), ["label", "x", "y", "w", "h", "outline", "color", "image"], "addSpace");
@@ -97,30 +96,29 @@ internal static partial class Commands
             id, label, Percent(known, "x", 50, 0, 100, "addSpace"), Percent(known, "y", 50, 0, 100, "addSpace"),
             Percent(known, "w", 6, 1, 100, "addSpace"), Percent(known, "h", 6, 1, 100, "addSpace"), outline, props, color, image);
         it.Charge(1);
-        it.State.EditBoard(declared.Id).AddedSpaces.Add(space);
-        it.State.Zones[BoardDef.SpaceKey(declared.Id, id)] = [];
+        it.State.EditBoard(board.Key).AddedSpaces.Add(space);
+        it.State.Zones[BoardDef.SpaceKey(board.Key, id)] = [];
     }
 
     private static string SpaceId(Interpreter it, BoardDef board, object? v, string cmd) => v switch
     {
         string id when board.SpaceById.ContainsKey(id) => id,
-        ZoneRef z when it.State.PlaceOf(it.Model, z.Key) is { Space: { } s } p && p.Board.Id == board.Id => s.Id,
+        ZoneRef z when it.State.PlaceOf(it.Model, z.Key) is { Space: { } s } p && p.Board.Key == board.Key => s.Id,
         _ => throw new RuleException($"{cmd}() needs a space of '{board.Id}', not {Values.Str(v)}."),
     };
 
     private static void AddLink(Interpreter it, object?[] a)
     {
-        var declared = GrowingBoard(it, a[0], "addLink");
-        var board = it.State.Board(declared);
+        var board = GrowingBoard(it, a[0], "addLink");
         string from = SpaceId(it, board, a[1], "addLink"), to = SpaceId(it, board, a[2], "addLink");
         if (board.Links.Count >= it.Limits.MaxLinksPerBoard)
             throw new RuleException($"Rule limit exceeded: a board can have at most {it.Limits.MaxLinksPerBoard} links.");
 
-        if (it.Model.Boards.Sum(b => it.State.Board(b).Links.Count) >= it.Limits.MaxLinksTotal)
+        if (it.State.Boards(it.Model).Sum(b => b.Links.Count) >= it.Limits.MaxLinksTotal)
             throw new RuleException($"Rule limit exceeded: all boards together can have at most {it.Limits.MaxLinksTotal} links.");
 
         var (known, props) = SplitProps(PropsArg(a, 3, "addLink"), ["kind", "label", "id", "oneWay", "place", "draw"], "addLink");
-        if (props.Keys.FirstOrDefault(k => declared.LinkStateDecls.Any(d => d.Name == k)) is { } changeable)
+        if (props.Keys.FirstOrDefault(k => board.LinkStateDecls.Any(d => d.Name == k)) is { } changeable)
             throw new RuleException($"addLink(): '{changeable}' is a changeable value of this board's links; set it on the link after adding it.");
         var kind = Typed(known, "kind", "link", "addLink");
         if (kind.Length == 0) throw new RuleException("addLink(): 'kind' cannot be empty.");
@@ -131,13 +129,13 @@ internal static partial class Commands
             for (var n = 2; board.LinkById.ContainsKey(id); n++) id = $"{from}-{to}#{n}";
         }
         else if (!PlaceId().IsMatch(id)) throw new RuleException($"addLink(): '{id}' is not a valid link id; use letters, digits, '_', '-', ',' and '.'.");
-        else if (board.LinkById.ContainsKey(id)) throw new RuleException($"addLink(): '{declared.Id}' already has a link '{id}'.");
+        else if (board.LinkById.ContainsKey(id)) throw new RuleException($"addLink(): '{board.Id}' already has a link '{id}'.");
 
         var link = new LinkDef(id, from, to, kind, Typed<string?>(known, "label", null, "addLink"),
             Typed(known, "oneWay", false, "addLink"), Typed(known, "place", false, "addLink"), props, Draw: Typed<bool?>(known, "draw", null, "addLink"));
         it.Charge(1);
-        it.State.EditBoard(declared.Id).AddedLinks.Add(link);
-        if (board.IsPlace(link)) it.State.Zones[BoardDef.LinkKey(declared.Id, id)] = [];
+        it.State.EditBoard(board.Key).AddedLinks.Add(link);
+        if (board.IsPlace(link)) it.State.Zones[BoardDef.LinkKey(board.Key, id)] = [];
     }
 
     private static void RemoveSpace(Interpreter it, object? v)
@@ -153,7 +151,7 @@ internal static partial class Commands
                 throw new RuleException($"removeSpace(): a link of '{space.Label}' still has pieces on it.");
 
         it.Charge(1 + links.Count);
-        var edits = it.State.EditBoard(board.Id);
+        var edits = it.State.EditBoard(board.Key);
         foreach (var link in links.ToList()) Forget(it, board, edits, link);
         if (edits.AddedSpaces.RemoveAll(s => s.Id == space.Id) == 0) edits.RemovedSpaces.Add(space.Id);
         it.State.Zones.Remove(board.KeyOf(space));
@@ -162,13 +160,12 @@ internal static partial class Commands
 
     private static void RemoveLink(Interpreter it, object? v)
     {
-        if (v is not LinkRef l || !it.Model.BoardById.TryGetValue(l.Board, out var declared))
+        if (v is not LinkRef l || it.State.BoardAt(it.Model, l.Board) is not { } board)
             throw new RuleException($"removeLink() needs a link, not {Values.TypeName(v)}.");
-        var board = it.State.Board(declared);
         if (!board.LinkById.TryGetValue(l.Id, out var link)) throw new RuleException("removeLink(): that link is no longer on the board.");
         if (board.IsPlace(link) && it.State.Zone(l.Key).Count > 0) throw new RuleException("removeLink(): that link still has pieces on it.");
         it.Charge(1);
-        Forget(it, board, it.State.EditBoard(declared.Id), link);
+        Forget(it, board, it.State.EditBoard(board.Key), link);
     }
 
     private static void Forget(Interpreter it, BoardDef board, BoardEdits edits, LinkDef link)
