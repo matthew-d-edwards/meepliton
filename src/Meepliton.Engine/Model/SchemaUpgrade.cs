@@ -191,7 +191,7 @@ internal static class SchemaUpgrade
     /// </summary>
     private static void WalkedOrders(JsonObject root, List<Respelled> changes)
     {
-        void Walked(JsonObject route, string path, string was)
+        void Walked(JsonObject route, string path, string key)
         {
             if (route.ContainsKey("from") && !route.ContainsKey("start"))
             {
@@ -199,7 +199,7 @@ internal static class SchemaUpgrade
                 route.Remove("from");
                 route["start"] = from;
             }
-            changes.Add(new(path, was, "\"order\" with \"start\" in place of \"from\""));
+            changes.Add(new(path, key + "\"route\"", key + "\"order\" with \"start\" in place of \"from\""));
         }
         Each(root, "actions", (action, path) =>
         {
@@ -207,7 +207,7 @@ internal static class SchemaUpgrade
             {
                 if (list[i] is not JsonObject p || p["kind"] is not JsonValue k || !k.TryGetValue<string>(out var kind) || kind != "route") continue;
                 p["kind"] = "order";
-                Walked(p, $"{path}.params[{i}].kind", "\"kind\": \"route\"");
+                Walked(p, $"{path}.params[{i}].kind", "\"kind\": ");
             }
         });
         Each(root, "prompts", (prompt, path) =>
@@ -215,7 +215,7 @@ internal static class SchemaUpgrade
             if (prompt["route"] is not JsonObject route || prompt.ContainsKey("order")) return;
             prompt.Remove("route");
             prompt["order"] = route;
-            Walked(route, path + ".route", "\"route\"");
+            Walked(route, path + ".route", "");
         });
     }
 }

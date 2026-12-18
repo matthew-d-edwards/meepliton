@@ -50,10 +50,12 @@ internal sealed class RouteDomain
     /// <summary>What picking a step gives a rule: the link, or the position reached.</summary>
     public object? ValueOf(LinkDef step) => Board is null ? _values[step.To] : new LinkRef(Board.Key, step.Id);
 
+    private object? At(string position) => Board is { } b ? b.RefOf(b.SpaceById[position]) : _values[position];
+
     /// <summary>A position as a view names it.</summary>
     public string KeyOf(string position) => Board is null ? position : Board.KeyOf(Board.SpaceById[position]);
 
-    private string LabelOf(string position) => Board is null ? Values.Str(_values[position]) : Board.SpaceById[position].Label;
+    private Func<string, string> LabelOf { get; init; } = position => position;
 
     private string NotUsable(string label) => Board is null ? $"That is not a valid choice for '{label}'." : $"That is not a link '{label}' can use.";
 
@@ -74,9 +76,11 @@ internal sealed class RouteDomain
             evaluator.Evaluate(expr.Node, scope) as long? ?? throw new RuleException($"The {what} of '{p.Label}' must be a whole number.");
         var min = Math.Max(p.Min is null ? 1 : Whole(p.Min, "min"), 0);
         var max = Math.Min(p.Max is null ? budget.Limits.MaxRouteLinks : Whole(p.Max, "max"), budget.Limits.MaxRouteLinks);
-        var d = new RouteDomain
+        RouteDomain? d = null;
+        d = new RouteDomain
         {
             Board = p.Next is null ? place!.Board : null, Limits = budget.Limits, Tick = () => budget.Tick(), Min = min, Max = max, Revisit = p.Revisit,
+            LabelOf = position => d!.At(position) is ZoneRef at && state.PlaceOf(model, at.Key)?.Space is { } space ? space.Label : Values.Str(d.At(position)),
         };
         string Position(object? value)
         {
@@ -96,12 +100,11 @@ internal sealed class RouteDomain
         }
         bool Test(CompiledExpr? test, object? arg, string what) =>
             Ask(test, arg) as bool? ?? throw new RuleException($"The '{what}' of '{p.Label}' must give true or false.");
-        object? At(string position) => d.Board is { } b ? b.RefOf(b.SpaceById[position]) : d._values[position];
 
         // The steps out of a position: the board's links, or one made for each thing 'next' says may be picked there.
         IEnumerable<Step> StepsFrom(string here) => d.Board is { } b
             ? b.Out(here)
-            : Values.AsList(state, Ask(p.Next, At(here))).Select(Position).Distinct().Select(to => new Step(new LinkDef(to, here, to, "", null, true, false, NoProps), to)).ToList();
+            : Values.AsList(state, Ask(p.Next, d.At(here))).Select(Position).Distinct().Select(to => new Step(new LinkDef(to, here, to, "", null, true, false, NoProps), to)).ToList();
 
         // Forward: the positions a walk can reach, with the fewest picks it takes. A stop is reached but not left (the start always is).
         var usable = new Dictionary<LinkDef, bool>(ReferenceEqualityComparer.Instance);
@@ -114,7 +117,7 @@ internal sealed class RouteDomain
             },
             leave: here =>
             {
-                if (p.Stop is null || !Test(p.Stop, At(here), "stop")) return true;
+                if (p.Stop is null || !Test(p.Stop, d.At(here), "stop")) return true;
                 d.Stops.Add(here);
                 return here == d.Start;
             },
@@ -124,7 +127,7 @@ internal sealed class RouteDomain
         if (p.End is null) d.ToEnd = forward.Order.ToDictionary(position => position, _ => 0L);
         else
         {
-            d.Ends = [.. forward.Order.Where(position => Test(p.End, At(position), "end"))];
+            d.Ends = [.. forward.Order.Where(position => Test(p.End, d.At(position), "end"))];
             var into = ordered.ToLookup(step => step.To, step => new Step(step.Link, step.From));
             d.ToEnd = Search.Nearest(d.Ends, to => into[to], d.Tick).Cost;
         }

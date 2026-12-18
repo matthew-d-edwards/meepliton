@@ -19,6 +19,9 @@ public static class GameEngine
     private static readonly Lock CacheLock = new();
     private static readonly Lazy<JsonDocument> CatalogDocument = new(CatalogBuilder.Build);
 
+    /// <summary>The <c>schemaVersion</c> this engine writes; it reads every version up to it (format reference, 32).</summary>
+    public const int SchemaVersion = SchemaUpgrade.Current;
+
     /// <summary>Checks a definition. Never throws: problems come back as diagnostics.</summary>
     public static ValidationResult Validate(JsonElement definition) => DefinitionCompiler.Validate(definition, EngineLimits.Default);
 

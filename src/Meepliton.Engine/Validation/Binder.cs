@@ -695,7 +695,7 @@ internal sealed partial class Binder
             ? $"'{c.Fn}' is a command; use it as a statement ending in ';', not inside an expression."
             : _model.ProcedureById.ContainsKey(c.Fn)
                 ? $"'{c.Fn}' is a procedure; it does not return a value, so call it as a statement ending in ';'."
-                : $"Unknown function '{c.Fn}'.");
+                : RuleSpelling.Hint(c.Fn, command: false) ?? $"Unknown function '{c.Fn}'.");
         foreach (var a in c.Args.Where(a => a is not LambdaExpr)) CheckExpr(a, ctx);
     }
 

@@ -1031,6 +1031,41 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
     }
 
     [Fact]
+    public async Task Seeder_LeavesAnExampleStoredByANewerBuildAlone()
+    {
+        string id = DefinitionSeeder.IdFor("pig-your-way");
+        var newer = "{\"schemaVersion\":" + (GameEngine.SchemaVersion + 1) + ",\"meta\":{\"name\":\"From a newer build\"}}";
+        try
+        {
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var row = await db.GameDefinitions.FirstAsync(d => d.Id == id);
+            var revision = row.Revision;
+            row.Name = "From a newer build";
+            row.Content = JsonDocument.Parse(newer);
+            await db.SaveChangesAsync();
+            await scope.ServiceProvider.GetRequiredService<DefinitionSeeder>().SeedAsync();
+
+            using var check = factory.Services.CreateScope();
+            var after = await check.ServiceProvider.GetRequiredService<PlatformDbContext>().GameDefinitions.AsNoTracking().SingleAsync(d => d.Id == id);
+            after.Name.Should().Be("From a newer build");
+            after.Content.RootElement.GetRawText().Should().Be(newer);
+            after.Revision.Should().Be(revision);
+        }
+        finally
+        {
+            // Put this build's example back for the other tests: a row of this build's version or older is refreshed as before.
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var row = await db.GameDefinitions.FirstAsync(d => d.Id == id);
+            row.Content = JsonDocument.Parse("""{"schemaVersion":1,"meta":{"name":"Older"}}""");
+            await db.SaveChangesAsync();
+            await scope.ServiceProvider.GetRequiredService<DefinitionSeeder>().SeedAsync();
+            (await db.GameDefinitions.AsNoTracking().SingleAsync(d => d.Id == id)).Name.Should().Be("Pig, Your Way");
+        }
+    }
+
+    [Fact]
     public async Task Profile_Designed_ListsOnlyPublicValidNonExampleGames()
     {
         var owner = await UserAsync("designer");
