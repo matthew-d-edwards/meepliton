@@ -58,6 +58,8 @@ dotnet ef database update \
 
 ### Local Aspire issues
 
+In cloud containers (no Docker/Aspire) see the `local-playtest` skill section 7. Use your own database and ports; never restart or reseed the owner's.
+
 ```bash
 # Restart
 dotnet run --project src/Meepliton.AppHost

@@ -75,6 +75,15 @@ For any change to the data-driven engine, designer API, views or game table, sec
 - **Determinism:** same seed + same actions must give the same state; no `Random.Shared`/clock in reducers.
 - Check the per-player projected view (not the stored full state) for each of the above.
 
+### 5c. Reduction and drift checklist (mandatory for engine/Workshop/custom-table changes)
+
+- **Old beside new:** is the superseded concept, key, function, or component still present next to its replacement? Flag as **Must fix** unless a deployed version needs it.
+- **Compatibility for undeployed formats** (migrations, shims, aliases, per-version goldens): **Must fix**, delete (nothing is deployed unless `git log origin/main` shows it).
+- **Near-duplicates:** two helpers or parts doing almost the same job; name the common building block (`docs/specs/parts-list.md`). Ask for lines added vs deleted.
+- **Viewer-filtered evaluation:** anything shown to a player (status lines, derived values, prompts, walked-pick routes) must be evaluated with the viewer's filtered view, not full state.
+- **C#/TS drift:** definition/view types in the engine, Workshop, and `games/custom` agree after the change, and the frontend change landed in the same PR.
+- **Verification claims:** the report says what ran on the real stack; UI changes have browser screenshots.
+
 ### 6. Report
 
 Three sections: **Must fix** (blocks merge) / **Should fix** (quality) / **Consider** (suggestions).

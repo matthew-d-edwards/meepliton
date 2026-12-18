@@ -67,6 +67,14 @@ e.Property(r => r.MyJsonProp)
 ```
 Npgsql handles `JsonDocument` natively even when the value arrives as a string, so this converter is transparent to production. It is not optional — add it when you define the property in the model.
 
+## Working rules (engine, Workshop, custom table)
+
+- **Reductive, not additive.** Before adding a function, key, or component, find the common building block and extend it. Merge near-duplicates in the same change. Report lines added and deleted; a "reduction" round that grows the code is a failed round (`docs/specs/parts-list.md`).
+- **No compatibility for undeployed work.** Nothing here is deployed (check `git log origin/main`, or ask). Do not write upgrade paths, shims, aliases, or per-version goldens for definition formats; change the format and fix the examples.
+- **Own resources.** Use your own database, ports, and a scratch subfolder. Never reseed or reuse the owner's database or ports, and never push a worktree branch (push only the session branch, as CLAUDE.md says). Stop only the processes you started, by PID. Do not run `dotnet test` or builds while a replay or playtest is using the API. See the `local-playtest` skill.
+- **C#/TS land together.** An engine or definition/view type change and the matching `apps/frontend` change ship in the same change; update `types.ts` and Workshop types, then re-check both sides.
+- **Nothing shown to a player bypasses the viewer.** Status lines, derived values, prompts, and route/pick evaluation use the viewer's filtered view, not the full state.
+
 ## Workflow
 
 ### 0. Verify your branch
@@ -77,7 +85,7 @@ Before touching any file, confirm you are on the session branch (not `main` or a
 git branch --show-current
 ```
 
-If you are in a git worktree (the path contains `.claude/worktrees/`), you will be on a dedicated worktree branch, **not** the session branch. You must still target the session branch for your commit. Cherry-pick or merge your worktree commit onto the session branch before pushing, or ask the session owner to do so. Never commit to `main` directly.
+If you are in a git worktree (the path contains `.claude/worktrees/`), you will be on a dedicated worktree branch, **not** the session branch. You must still target the session branch for your commit. Cherry-pick or merge your worktree commit onto the session branch, or ask the session owner to do so. Never commit to `main` directly.
 
 If you are in a git worktree, it may have been created from a **stale base**. Immediately run `git fetch origin && git merge origin/<session-branch>` (the brief names the session branch; if it does not, ask) and confirm with `git log --oneline -5` that the latest session commits are present before touching any file.
 
@@ -145,7 +153,7 @@ Check: no new warnings · game projects don't reference `Meepliton.Api` · TypeS
 ```bash
 git add {specific files}
 git commit -m "feat(backend): {description}"
-git push -u origin HEAD
+git push -u origin HEAD   # session branch only; never push a worktree branch
 ```
 
 **Trailers:** the brief supplies required commit trailers (e.g. `Co-Authored-By`, `Claude-Session`). Copy them verbatim onto the end of **every** commit message. Before reporting, run `git log -n 5 --format=%B` and confirm each commit you made carries them; amend if not.

@@ -83,7 +83,10 @@ The sections above describe a Windows/Aspire setup. In cloud sessions:
 
 - **Playwright** lives at `/opt/node-tools/node_modules/playwright` (import it from there).
 - **Use `localhost`, not `127.0.0.1`** — the login cookie is host-bound.
-- **Postgres** may be stopped after a pause: `pg_ctlcluster 16 main start`.
+- **No Docker/Aspire in the container.** Start Postgres with `pg_ctlcluster 16 main start`; create **your own database** and never reseed the shared one.
+- **API:** `dotnet run --no-launch-profile --urls http://localhost:<your-port> --project src/Meepliton.Api` with env `ASPNETCORE_ENVIRONMENT=Development` and `ConnectionStrings__meepliton=<your db>` (replaces the fixed `:5000` above).
+- **Vite:** `services__api__http__0=http://localhost:<your-api-port>` in the env of your own Vite on your own port.
+- **Scratch files** go in your own subfolder, not the shared scratch root. Never push a worktree branch; never run `dotnet test`/builds while the API is serving a replay.
 - **Restart the API** after any engine/C# change and to reseed the example games; a running API serves stale engine code.
 - **Run your own Vite on your own port** and stop only that PID (never `pkill node`; other agents share the machine).
 - **Never run replays/playtests in parallel** — browser starvation produces timeouts that look like product bugs. Run them one at a time; re-run a failing one alone before reporting a bug.

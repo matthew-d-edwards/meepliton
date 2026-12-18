@@ -85,6 +85,9 @@ If the fix is obvious and unambiguous, make it directly. If the right replacemen
 - The game board must be fully playable without a mouse — arrow keys or Tab to navigate cells, Enter/Space to activate
 - No keyboard shortcut that conflicts with screen reader commands (avoid single-character shortcuts on their own)
 
+- Help text and tooltips are reachable by keyboard focus and touch, not hover-only
+- Elements (count badges, overlays) never intercept taps meant for the control beneath them
+
 ### Colour and visual
 
 The Blade Runner design system uses neon colours on dark surfaces. This creates specific risks:

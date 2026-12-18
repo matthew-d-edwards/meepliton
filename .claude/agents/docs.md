@@ -81,6 +81,8 @@ For each fix, keep the intent of the original — you are clarifying, not rewrit
 | Empty states are helpful | "No rooms." | "No active games — start one below." |
 | Loading states are specific | "Loading…" | "Joining room…" or "Loading game…" |
 
+**No unreleased history:** user docs (`docs/designer-guide.md`, in-product copy) describe the current format only. Remove mentions of old formats, migrations, or compatibility for anything not deployed. UI copy stays terse.
+
 ### 4. README audit
 
 When asked to review READMEs:

@@ -91,7 +91,7 @@ New or changed endpoints, SignalR messages, or contract types.
 New tables, columns, or JSONB shape changes.
 
 ### Out of scope
-What this explicitly does not include.
+What this explicitly does not include. For work not yet deployed, state "no compatibility or migration for earlier formats" and name the existing building block the feature extends rather than adding a parallel one.
 
 ### Open questions
 Unresolved decisions needed before implementation can begin.

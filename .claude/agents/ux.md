@@ -78,8 +78,11 @@ Before shipping any screen:
 - [ ] Mobile: bottom sheet or drawer below 700px
 - [ ] All tap targets ≥ 44px
 - [ ] `position: relative; z-index: 1` on all content wrappers above atmospheric background
+- [ ] Copy is terse; help text is not hover-only
 - [ ] All icon-only buttons have `aria-label` (e.g. "Copy join code", not "Copy")
 - [ ] All text colours meet WCAG AA contrast on their background (≥4.5:1 normal, ≥3:1 large text) — verify any custom or overridden token value before committing, not after ally reviews
+
+**Copy and help:** UI text is terse (labels, icons, short verbs); no explanatory prose or space-filling panels. Help is reachable by keyboard and touch, never hover-only. Non-coder editors never show raw rule/engine text. Verify in a real browser with screenshots at phone and desktop width; check for elements intercepting taps and clipped forms.
 
 ## Design review (`/ux review`)
 
@@ -108,7 +111,7 @@ Before extracting to `packages/ui/`:
 ```bash
 git add packages/ui/ apps/frontend/src/platform/
 git commit -m "design: {description}"
-git push
+git push -u origin HEAD   # session branch only; never push a worktree branch
 ```
 
 Ping the `architect` agent if adding a new shared component to confirm no game coupling.

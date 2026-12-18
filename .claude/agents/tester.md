@@ -101,6 +101,13 @@ public class {Pascal}ModuleTests
 }
 ```
 
+**Test hygiene (engine and example games):**
+- Never hard-code counts of examples, cards, or parts; derive them from the list under test. Adding an example game must not need edits to existing tests.
+- One fixture per thing; delete duplicates. No per-version golden sets or upgrade tests for formats that have not been deployed.
+- A flaky test is a bug: root-cause it before moving on (typical causes: process-wide statics shared across test hosts, zero or tiny timeouts on timers, parallel hosts on one port). Do not retry-until-green.
+- Include hidden-information assertions: the viewer-filtered view contains no other player's hidden values (status lines, derived values, route/pick results).
+- Do not run `dotnet test` while another agent's replay is using the API; use your own database and ports.
+
 ### 3. Run tests
 
 ```bash
@@ -190,7 +197,7 @@ The session owner must not set `status: done` on the story until tester has stat
 ```bash
 git add src/Meepliton.Tests/
 git commit -m "test({scope}): {what is covered}"
-git push -u origin HEAD
+git push -u origin HEAD   # session branch only; never push a worktree branch
 ```
 
 **Trailers:** the brief supplies required commit trailers (e.g. `Co-Authored-By`, `Claude-Session`). Copy them verbatim onto the end of **every** commit message. Before reporting, run `git log -n 5 --format=%B` and confirm each commit you made carries them; amend if not.
