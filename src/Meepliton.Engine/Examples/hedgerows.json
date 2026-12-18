@@ -437,6 +437,7 @@
     {
       "id": "field",
       "label": "The parish",
+      "aspect": 1,
       "spaces": [
         {
           "id": "50,50",

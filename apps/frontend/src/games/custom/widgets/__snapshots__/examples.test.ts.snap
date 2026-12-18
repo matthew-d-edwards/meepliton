@@ -138,28 +138,28 @@ log          log                   x1 y36 8x6"
 
 exports[`the example games > hedgerows > matches its snapshot 1`] = `
 "WIDE
-field        board    field        x1 y1 16x11
+field        board    field        x1 y1 16x16
 title        title                 x17 y1 8x2
 turn         turn                  x17 y3 8x3
 drawn        zone     drawn        x17 y6 8x5
 stack        zone     stack        x17 y11 4x2
 aside        zone     aside        x21 y11 4x2
-me           me                    x1 y12 16x7
 players      players               x17 y13 8x10
-actions      actions               x1 y19 16x4
-log          log                   x1 y23 24x8
+me           me                    x1 y17 16x7
+actions      actions               x1 y24 16x4
+log          log                   x1 y28 24x8
 
 PHONE
 title        title                 x1 y1 4x2
 turn         turn                  x1 y3 8x4
-field        board    field        x1 y7 8x8
-drawn        zone     drawn        x1 y15 8x4
-me           me                    x1 y19 8x5
-actions      actions               x1 y24 8x3
-stack        zone     stack        x1 y27 4x2
-aside        zone     aside        x5 y27 4x2
-players      players               x1 y29 8x8
-log          log                   x1 y37 8x6"
+field        board    field        x1 y7 8x10
+drawn        zone     drawn        x1 y17 8x4
+me           me                    x1 y21 8x5
+actions      actions               x1 y26 8x3
+stack        zone     stack        x1 y29 4x2
+aside        zone     aside        x5 y29 4x2
+players      players               x1 y31 8x8
+log          log                   x1 y39 8x6"
 `;
 
 exports[`the example games > honeycomb-hollow > matches its snapshot 1`] = `

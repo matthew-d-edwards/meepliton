@@ -291,7 +291,7 @@ public class McpSecurityTests(AuthApiFactory baseFactory) : IClassFixture<AuthAp
     [Fact]
     public async Task TimedOutSimulation_IsCharged_ButAValidationFailureIsNot()
     {
-        var f = baseFactory.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton(new SimulationBudgetOverride(TimeSpan.FromMilliseconds(1)))));
+        var f = baseFactory.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton(new SimulationBudgetOverride(TimeSpan.Zero))));
         var p = await McpTestUsers.CreateAsync(f, "timeout");
         var id = await NewGameAsync(p);
         (await p.CallAsync("simulate_games", new { game_id = id, players = 2, games = 200 })).Fails("timeout");
