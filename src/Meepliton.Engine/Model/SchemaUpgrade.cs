@@ -1,0 +1,118 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Meepliton.Engine;
+
+/// <summary>
+/// The only place that reads the spellings of an older <c>schemaVersion</c> (format reference, 32). A definition is brought to
+/// <see cref="Current"/> in memory before anything loads it; what is stored (a saved game, a table's pinned copy) is never
+/// rewritten. Each change of shape is one step here with its own test, and the loader, the binder and the runtime know only the
+/// current spelling.
+/// </summary>
+internal static class SchemaUpgrade
+{
+    /// <summary>The version the loader reads and the normalized form is written in.</summary>
+    public const int Current = 2;
+
+    /// <summary>One old spelling a step met: where it is, how it was written and how it is written now.</summary>
+    internal sealed record Respelled(string Path, string Was, string Now);
+
+    /// <summary>A step turns the spellings of version <c>From</c> into those of the next version, noting each one it changed.</summary>
+    private static readonly (int From, Action<JsonObject, List<Respelled>> Apply)[] Steps =
+    [
+        (1, PlaceSettings),
+    ];
+
+    /// <summary>Rule trees nest deeply (the AST limit is 120 levels, each a few levels of JSON), so the default depth of 64 is not enough.</summary>
+    private static readonly JsonDocumentOptions Deep = new() { MaxDepth = 1024 };
+
+    /// <summary>
+    /// The definition at the current version, or null when it already is (or has no version the engine knows, which the loader
+    /// reports). An old spelling in a definition that claims a newer version is an error: nothing but this pass reads it.
+    /// <c>builder</c> is editor data the engine never reads (22): it is carried across untouched, however it is nested.
+    /// </summary>
+    public static JsonDocument? Upgrade(JsonElement definition, DiagnosticBag bag)
+    {
+        if (definition.ValueKind != JsonValueKind.Object) return null;
+        try
+        {
+            var root = new JsonObject();
+            foreach (var p in definition.EnumerateObject())
+                if (p.Name != "builder") root[p.Name] = JsonNode.Parse(p.Value.GetRawText(), documentOptions: Deep);
+            if (!Run(root, bag, "")) return null;
+
+            var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+            using (var w = new Utf8JsonWriter(buffer))
+            {
+                w.WriteStartObject();
+                foreach (var p in definition.EnumerateObject())
+                {
+                    w.WritePropertyName(p.Name);
+                    if (p.Name == "builder") w.WriteRawValue(p.Value.GetRawText(), skipInputValidation: true);
+                    else if (root[p.Name] is { } node) node.WriteTo(w);
+                    else w.WriteNullValue();
+                }
+                w.WriteEndObject();
+            }
+            return JsonDocument.Parse(buffer.WrittenMemory, Deep);
+        }
+        catch (Exception e) when (e is ArgumentException or JsonException or InvalidOperationException)
+        {
+            return null; // the same key twice in one object, or nesting beyond any use: left as written, for the loader to judge
+        }
+    }
+
+    /// <summary>Brings a definition (or an expansion) to the current version where it stands. True when anything changed.</summary>
+    /// <param name="prefix">Put before every path reported, for example <c>expansions[0].</c>.</param>
+    public static bool Run(JsonObject root, DiagnosticBag bag, string prefix)
+    {
+        if (root["schemaVersion"] is not JsonValue v || !v.TryGetValue<int>(out var version) || version < 1 || version > Current) return false;
+        var changed = version != Current;
+        foreach (var (from, apply) in Steps)
+        {
+            var changes = new List<Respelled>();
+            apply(root, changes);
+            changed |= changes.Count > 0;
+            if (from >= version) continue;
+            foreach (var c in changes)
+                bag.Error(prefix + c.Path, $"{c.Was} is how schemaVersion {from} wrote this. Write {c.Now}, or set schemaVersion back to {from}.");
+        }
+        if (version != Current) root["schemaVersion"] = Current;
+        return changed;
+    }
+
+    private static void Each(JsonObject root, string section, Action<JsonObject, string> visit)
+    {
+        if (root[section] is not JsonArray list) return;
+        for (var i = 0; i < list.Count; i++)
+            if (list[i] is JsonObject entry) visit(entry, $"{section}[{i}]");
+    }
+
+    // ---- version 1 to 2: one place container (format reference, 32.2) ----
+
+    /// <summary>
+    /// Whose a thing is has one word everywhere: <c>"scope": "shared" | "player"</c>. Version 1 wrote a value for the whole game as
+    /// <c>"global"</c> and pieces made for each player as <c>"perPlayer": true</c>.
+    /// </summary>
+    private static void PlaceSettings(JsonObject root, List<Respelled> changes)
+    {
+        Each(root, "vars", (entry, path) =>
+        {
+            if (entry["scope"] is not JsonValue s || !s.TryGetValue<string>(out var scope) || scope != "global") return;
+            entry["scope"] = "shared";
+            changes.Add(new(path + ".scope", "\"scope\": \"global\"", "\"scope\": \"shared\""));
+        });
+        Each(root, "components", (entry, path) =>
+        {
+            if (!entry.ContainsKey("perPlayer")) return;
+            var written = entry["perPlayer"];
+            entry.Remove("perPlayer");
+            if (written is JsonValue b && b.TryGetValue<bool>(out var each))
+            {
+                if (each) entry["scope"] = "player";
+            }
+            else if (written is not null) entry["scope"] = written.DeepClone(); // not true or false: the loader says so, about 'scope'
+            changes.Add(new(path + ".perPlayer", "\"perPlayer\": true", "\"scope\": \"player\""));
+        });
+    }
+}

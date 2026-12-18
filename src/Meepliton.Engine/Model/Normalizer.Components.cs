@@ -27,7 +27,7 @@ internal static partial class Normalizer
             WriteKeyed(w, "props", c.Props);
             WriteState(w, c);
             WriteCount(w, c.Count, c.CountExpr, always: true);
-            if (c.PerPlayer) w.WriteBoolean("perPlayer", true);
+            if (c.PerPlayer) w.WriteString("scope", "player");
             WriteBehaviour(w, c.AbilityList, c.RuleList, c.ModifierList);
             if (c.ItemList.Count > 0)
             {

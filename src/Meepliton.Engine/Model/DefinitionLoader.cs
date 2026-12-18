@@ -11,6 +11,8 @@ internal sealed partial class DefinitionLoader
 {
     public const int MaxPlayersCap = 8;
 
+    /// <summary>Whose a thing is: one for everybody, or one for each player. The same two words on zones, boards, values and pieces.</summary>
+    private static readonly string[] Scopes = ["shared", "player"];
     private static readonly string[] Visibilities = ["public", "owner", "hidden", "top"];
     private static readonly string[] Layouts = ["pile", "row", "fan"];
     private static readonly string[] Displays = ["pieces", "count", "none"];
@@ -55,8 +57,9 @@ internal sealed partial class DefinitionLoader
         WarnUnknown(root, "", "schemaVersion", "meta", "options", "assets", "style", "components", "zones", "boards", "vars", "functions", "procedures", "setup", "phases", "rules", "actions", "view", "result", "table", "prompts", "builder");
         CheckBuilder(root);
 
-        if (!root.TryGetProperty("schemaVersion", out var sv) || sv.ValueKind != JsonValueKind.Number || !sv.TryGetInt32(out var version) || version != 1)
-            _bag.Error("schemaVersion", "schemaVersion must be 1.");
+        // An older version has been brought up to date before it gets here (SchemaUpgrade); only the current spelling is read below.
+        if (!root.TryGetProperty("schemaVersion", out var sv) || sv.ValueKind != JsonValueKind.Number || !sv.TryGetInt32(out var version) || version != SchemaUpgrade.Current)
+            _bag.Error("schemaVersion", $"schemaVersion must be {SchemaUpgrade.Current} (1 is still read, and brought up to date in memory).");
 
         var meta = LoadMeta(root);
         var options = OptionReader.Read(root, _bag);
@@ -348,7 +351,7 @@ internal sealed partial class DefinitionLoader
         {
             WarnUnknown(el, path, "id", "label", "scope", "visibility", "layout", "live", "display", "state");
             var id = Id(el, path, seen);
-            var scope = Choice(el, "scope", path, ["shared", "player"], "shared");
+            var scope = Choice(el, "scope", path, Scopes, "shared");
             var visibility = Choice(el, "visibility", path, Visibilities, "public");
             var layout = Choice(el, "layout", path, Layouts, "pile");
             var display = Choice(el, "display", path, Displays, "pieces");
@@ -371,7 +374,7 @@ internal sealed partial class DefinitionLoader
                 _bag.Error(Join(path, "id"), BadName(id, "name"));
                 id = null;
             }
-            var scope = Choice(el, "scope", path, ["global", "player"], "global");
+            var scope = Choice(el, "scope", path, Scopes, "shared");
             object? initial = null;
             PropertyDecl? decl = null;
             if (IsDeclaration(el)) decl = LoadDecl(el, path, id ?? "?");

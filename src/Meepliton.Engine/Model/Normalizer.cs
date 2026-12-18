@@ -12,7 +12,7 @@ internal static partial class Normalizer
         using (var w = new Utf8JsonWriter(buffer))
         {
             w.WriteStartObject();
-            w.WriteNumber("schemaVersion", 1);
+            w.WriteNumber("schemaVersion", SchemaUpgrade.Current);
 
             w.WriteStartObject("meta");
             w.WriteString("name", m.Meta.Name);
@@ -73,7 +73,7 @@ internal static partial class Normalizer
             {
                 w.WriteStartObject();
                 w.WriteString("id", v.Id);
-                w.WriteString("scope", v.PerPlayer ? "player" : "global");
+                w.WriteString("scope", v.PerPlayer ? "player" : "shared");
                 if (v.Compute is null)
                 {
                     w.WritePropertyName("initial");

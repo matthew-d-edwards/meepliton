@@ -70,7 +70,7 @@ internal static partial class Commands
                     if (found is not { } made) throw new RuleException($"create(): there is no piece type '{Values.Str(a[0])}'.");
                     var (type, item) = made;
                     if (type.PerPlayer || type.Product.Count > 0)
-                        throw new RuleException($"create(): '{type.Id}' cannot be made during play; use a piece type with no product and no perPlayer.");
+                        throw new RuleException($"create(): '{type.Id}' cannot be made during play; use a piece type with no product that is not made for each player.");
                     if (item is null && type.ItemList.Count > 0)
                         throw new RuleException($"create(): '{type.Id}' has items; say which one, for example \"{type.Id}/{type.ItemList[0].Id}\".");
                     var place = Zone(it, a[1], "create").Key;
