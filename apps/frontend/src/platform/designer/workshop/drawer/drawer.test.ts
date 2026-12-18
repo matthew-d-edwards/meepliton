@@ -64,3 +64,15 @@ describe('the When tiles', () => {
     expect((r?.def.rules ?? []).length).toBe((d.rules ?? []).length + 1)
   })
 })
+
+describe('whose a board is and who sees it', () => {
+  const withBoard = (): GameDefinition => ({ ...crazy(), boards: [{ id: 'mat', generate: { kind: 'grid', rows: 2, cols: 2 } }] })
+  it('writes the two settings like a zone and leaves the defaults unwritten', () => {
+    const d = withBoard()
+    const mine = C.setBoardWho(d, 'mat', 'player', 'owner')?.def.boards?.[0]
+    expect(mine).toMatchObject({ id: 'mat', scope: 'player', visibility: 'owner' })
+    const back = C.setBoardWho(C.setBoardWho(d, 'mat', 'player', 'owner')?.def ?? d, 'mat', 'shared', 'public')?.def
+    expect(back?.boards?.[0]).toEqual(d.boards?.[0])
+    expect(C.setBoardWho(d, 'nope', 'player', 'owner')).toBeNull()
+  })
+})

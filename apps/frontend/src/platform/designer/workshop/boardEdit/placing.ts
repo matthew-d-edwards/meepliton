@@ -46,7 +46,7 @@ export function usedBy(def: GameDefinition, piece: string, seat: number | null, 
 export function mostUsed(def: GameDefinition, piece: string, seats: number): number {
   const comp = def.components.find(c => c.id === piece)
   if (!comp) return 0
-  if (comp.perPlayer !== true) return usedBy(def, piece, null)
+  if (comp.scope !== 'player') return usedBy(def, piece, null)
   let best = 0
   for (let k = 1; k <= seats; k++) best = Math.max(best, usedBy(def, piece, k))
   return best
@@ -107,7 +107,7 @@ function ownSupply(def: GameDefinition, piece: string): GameDefinition {
   if (!me) return def
   const old = def.zones.find(z => z.id === me.zone)
   const id = uniqueId(`${piece}Supply`, takenNames(def))
-  const zone: ZoneDef = { id, label: `${piece} supply`, scope: me.perPlayer ? 'player' : old?.scope ?? 'shared', visibility: 'public', layout: 'pile' }
+  const zone: ZoneDef = { id, label: `${piece} supply`, scope: me.scope === 'player' ? 'player' : old?.scope ?? 'shared', visibility: 'public', layout: 'pile' }
   return { ...def, zones: [...def.zones, zone], components: def.components.map(c => (c.id === piece ? { ...c, zone: id } : c)) }
 }
 
@@ -133,7 +133,7 @@ export function startIn(def: GameDefinition, piece: string, placeId: string): Ed
   for (const p of placementsOf(cur)) {
     if (p.piece !== piece) continue
     const comp = cur.components.find(c => c.id === piece)
-    const fits = comp?.perPlayer === true ? p.owner !== 'none' : p.owner === 'none'
+    const fits = comp?.scope === 'player' ? p.owner !== 'none' : p.owner === 'none'
     if (!fits && p.editable) { const x: ModelResult = removeBlock(cur, p.blockId); if (!('error' in x)) { cur = x.def; dropped = true } }
   }
   return { def: reconcilePlacing(cur), message: `${r.message}${dropped ? ' The spaces it had are cleared.' : ''}` }
@@ -205,7 +205,7 @@ export const needsSteps = (def: GameDefinition): boolean => typeof def.setup ===
 // ── Drops from the Things list ───────────────────────────────────────────────
 
 /** The owner a piece gets when none is chosen: the first seat for a per-player piece, nobody for a shared one. */
-export const defaultOwner = (def: GameDefinition, piece: string): string => (def.components.find(c => c.id === piece)?.perPlayer === true ? seatOwner(1) : 'none')
+export const defaultOwner = (def: GameDefinition, piece: string): string => (def.components.find(c => c.id === piece)?.scope === 'player' ? seatOwner(1) : 'none')
 
 /** "Start in this place" as a command (the Things list drops use it). */
 export function startInCmd(def: GameDefinition, piece: string, placeId: string): C.CmdResult | null {

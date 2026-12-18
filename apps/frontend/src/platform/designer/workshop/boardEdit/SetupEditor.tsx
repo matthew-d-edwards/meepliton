@@ -38,7 +38,7 @@ export function SetupEditor({ def, board, boards, setBoardId, readOnly, commit, 
 
   // A piece that is gone is put down; a piece picked up takes its natural owner.
   useEffect(() => { if (piece && piece !== OFF && !def.components.some(c => c.id === piece)) setPiece(null) }, [def.components, piece])
-  useEffect(() => { if (hand) setOwner(o => (hand.perPlayer === true ? (o === 'none' ? defaultOwner(def, hand.id) : o) : 'none')) }, [hand?.id, hand?.perPlayer]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (hand) setOwner(o => (hand.scope === 'player' ? (o === 'none' ? defaultOwner(def, hand.id) : o) : 'none')) }, [hand?.id, hand?.scope]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setSelection([]) }, [board?.id])
 
   const seats = Math.max(1, Math.min(6, def.meta.maxPlayers))
@@ -63,7 +63,7 @@ export function SetupEditor({ def, board, boards, setBoardId, readOnly, commit, 
       const v = preview.good?.views[String(seat)] ?? preview.good?.views['0']
       const live = v?.boards.find(b => b.id === board.id)
       for (const sp of live?.spaces ?? []) {
-        if (out.has(sp.id) || sp.cards.length === 0) continue
+        if (out.has(sp.id) || !sp.cards || sp.cards.length === 0) continue
         out.set(sp.id, sp.cards.slice(-3).map(c => ({ key: c.id, text: initial(typeof c.props.kind === 'string' ? c.props.kind : c.label), title: typeof c.props.kind === 'string' ? c.props.kind : c.label, seat: null, ghost: true })))
       }
     }

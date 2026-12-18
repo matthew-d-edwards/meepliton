@@ -96,7 +96,7 @@ function generateMove(ctx: GenCtx, s: Settings): Output | { error: string } {
   if (!board || !boardKindOf(board)) return { error: 'Pick a grid or hex board.' }
   const hex = boardKindOf(board) === 'hex'
   if (m.offs.length === 0) return { error: 'Paint at least one square.' }
-  const owned = comp.perPlayer === true
+  const owned = comp.scope === 'player'
   const jump = m.capture === 'jump' && owned && !m.slide
   const foe = m.onto === 'foe' && owned
   const takes = jump || foe
@@ -140,7 +140,7 @@ function generateMove(ctx: GenCtx, s: Settings): Output | { error: string } {
     fn(anyJump, ['pl'], `any(${own}(pl), c => not isEmpty(${jumps}(c)))`)
   }
 
-  const vars = chain ? [{ id: ctx.id('vars', `${p}Chain`), scope: 'global' as const, initial: null, type: 'piece' as const, kind: comp.id, label: `${p} that must keep jumping`, show: false }] : []
+  const vars = chain ? [{ id: ctx.id('vars', `${p}Chain`), scope: 'shared' as const, initial: null, type: 'piece' as const, kind: comp.id, label: `${p} that must keep jumping`, show: false }] : []
   const chainId = vars[0]?.id ?? ''
   const moveId = ctx.id('actions', `${p}Move`)
   const jumpId = jump ? ctx.id('actions', `${p}Jump`) : ''
@@ -180,15 +180,15 @@ export const moveKind: BlockKind = {
   start(d) {
     const board = stepBoards(d)[0]
     if (!board) return { reason: 'Add a grid or hex board first' }
-    const comp = (d.components ?? []).find(c => c.perPlayer) ?? (d.components ?? [])[0]
+    const comp = (d.components ?? []).find(c => c.scope === 'player') ?? (d.components ?? [])[0]
     if (!comp) return { reason: 'Add a piece first' }
     const hex = boardKindOf(board) === 'hex'
-    return { set: { piece: comp.id, board: board.id, offs: hex ? ['nw', 'ne'] : [[-1, 0]], flag: '', flagOffs: [], mode: 'step', onto: 'empty', capture: 'none', must: true, chain: true, taken: pickShared(d, comp.zone)?.id ?? '', endsTurn: true, mirror: comp.perPlayer === true } }
+    return { set: { piece: comp.id, board: board.id, offs: hex ? ['nw', 'ne'] : [[-1, 0]], flag: '', flagOffs: [], mode: 'step', onto: 'empty', capture: 'none', must: true, chain: true, taken: pickShared(d, comp.zone)?.id ?? '', endsTurn: true, mirror: comp.scope === 'player' } }
   },
   controls(d, s) {
     const m = readMove(s)
     const comp = compOf(d, m.piece)
-    const owned = comp?.perPlayer === true
+    const owned = comp?.scope === 'player'
     const q: Question[] = [
       { id: 'piece', label: 'Piece', kind: 'choice', options: opts(d.components ?? []), default: m.piece },
       { id: 'board', label: 'Board', kind: 'choice', options: opts(stepBoards(d)), default: m.board },
@@ -217,7 +217,7 @@ export const promoteKind: BlockKind = {
   kind: 'verb.promote', group: 'verb', title: 'Promote', icon: '\u265B', tip: 'A piece that reaches the far row gets a yes/no value switched on',
   start(d) {
     const board = stepBoards(d)[0]
-    const comp = (d.components ?? []).find(c => c.perPlayer === true && togglesOf(c).length > 0)
+    const comp = (d.components ?? []).find(c => c.scope === 'player' && togglesOf(c).length > 0)
     if (!board) return { reason: 'Add a grid or hex board first' }
     if (!comp) return { reason: 'Give a player piece a yes/no value first' }
     return { set: { piece: comp.id, board: board.id, flag: togglesOf(comp)[0] } }
@@ -225,7 +225,7 @@ export const promoteKind: BlockKind = {
   controls(d, s) {
     const comp = compOf(d, str(s, 'piece'))
     return [
-      { id: 'piece', label: 'Piece', kind: 'choice', options: opts((d.components ?? []).filter(c => c.perPlayer === true)), default: str(s, 'piece') },
+      { id: 'piece', label: 'Piece', kind: 'choice', options: opts((d.components ?? []).filter(c => c.scope === 'player')), default: str(s, 'piece') },
       { id: 'board', label: 'Board', kind: 'choice', options: opts(stepBoards(d)), default: str(s, 'board') },
       { id: 'flag', label: 'Reaching the far row sets', kind: 'choice', options: togglesOf(comp).map(t => ({ value: t, label: t })), default: str(s, 'flag') },
     ]
@@ -234,7 +234,7 @@ export const promoteKind: BlockKind = {
     const comp = compOf(ctx.def, str(s, 'piece'))
     const board = boardOf(ctx.def, str(s, 'board'))
     const flag = str(s, 'flag')
-    if (!comp || comp.perPlayer !== true) return { error: 'Pick a piece that belongs to a player.' }
+    if (!comp || comp.scope !== 'player') return { error: 'Pick a piece that belongs to a player.' }
     if (!board || !boardKindOf(board)) return { error: 'Pick a grid or hex board.' }
     if (!togglesOf(comp).includes(flag)) return { error: 'Pick a yes/no value of the piece.' }
     const far = `piece.owner == at(players, 0) ? 0 : rows(${board.id}) - 1`
@@ -265,7 +265,7 @@ export const playKind: BlockKind = {
   kind: 'verb.play', group: 'verb', title: 'Play', icon: '\u25B6', tip: 'Put a card from a hand onto a pile',
   start(d) {
     if (mine(d).length === 0 || shared(d).length === 0) return { reason: 'Add a hand and a pile first' }
-    const comp = (d.components ?? []).find(c => !c.perPlayer && propsOf(c).length > 0) ?? (d.components ?? []).find(c => !c.perPlayer) ?? (d.components ?? [])[0]
+    const comp = (d.components ?? []).find(c => c.scope !== 'player' && propsOf(c).length > 0) ?? (d.components ?? []).find(c => c.scope !== 'player') ?? (d.components ?? [])[0]
     if (!comp) return { reason: 'Add pieces first' }
     const pile = pickShared(d, comp.zone) ?? shared(d)[0]
     const props = propsOf(comp)
@@ -332,7 +332,7 @@ export const playKind: BlockKind = {
       require: match.length > 0 ? [{ when: `${fits}(card)`, message: msg }] : [],
       effect: `move(card, ${onto.id});\n${remember}log(me.name + " plays " + ${label} + ".");${pass}`,
     }]
-    const vars = names ? [{ id: named, scope: 'global' as const, initial: '', type: 'text' as const, label: `${names} to match`, show: false }] : []
+    const vars = names ? [{ id: named, scope: 'shared' as const, initial: '', type: 'text' as const, label: `${names} to match`, show: false }] : []
     if (wild && names) {
       const wid = ctx.id('actions', `${id}PlayWild`)
       actions.push({
@@ -356,7 +356,7 @@ export const drawKind: BlockKind = {
   kind: 'verb.draw', group: 'verb', title: 'Draw', icon: '\u25BC', tip: 'Take the top piece of a place into a hand',
   start(d) {
     if (mine(d).length === 0 || shared(d).length === 0) return { reason: 'Add a hand and a pile first' }
-    const stock = (d.components ?? []).find(c => !c.perPlayer && shared(d).some(z => z.id === c.zone))?.zone ?? shared(d)[0].id
+    const stock = (d.components ?? []).find(c => c.scope !== 'player' && shared(d).some(z => z.id === c.zone))?.zone ?? shared(d)[0].id
     const hand = (mine(d).find(z => /hand/i.test(z.id)) ?? mine(d)[0]).id
     const other = pickShared(d, stock)
     return { set: { from: stock, to: hand, endsTurn: true, onlyStuck: playFnFor(d, hand) !== null, refill: other?.id ?? '' } }

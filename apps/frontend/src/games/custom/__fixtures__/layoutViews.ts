@@ -32,7 +32,7 @@ function valley(owners: Record<string, string>): BoardView {
     }
   })
   const links: LinkView[] = LINKS.map(([a, b, cost]) => ({ key: null, id: `${slug(a)}-${slug(b)}`, from: slug(a), to: slug(b), kind: 'link', label: cost, color: null, drawn: true, cards: [] }))
-  return { id: 'valley', label: 'The valley', aspect: 1.5, spaces, links }
+  return { key: 'valley', id: 'valley', owner: null, label: 'The valley', aspect: 1.5, spaces, links }
 }
 
 function market(id: string, label: string, kind: 'coal' | 'gas', prices: number[], stock: number[]): BoardView {
@@ -40,7 +40,7 @@ function market(id: string, label: string, kind: 'coal' | 'gas', prices: number[
     key: `${id}@${p}`, id: String(p), label: `${kind} at ${p}`, x: ((i + 0.5) / prices.length) * 100, y: 50, w: 100 / prices.length - 2, h: 80, outline: 'rect',
     cards: Array.from({ length: stock[i] }, (_, n) => fuel(`${id}-${p}-${n}`, kind)),
   }))
-  return { id, label, aspect: 4.2, spaces, links: [] }
+  return { key: id, id, owner: null, label, aspect: 4.2, spaces, links: [] }
 }
 
 const pile = (id: string, label: string, count: number, display?: ZoneView['display'], cards: CardView[] | null = null, owner: string | null = null): ZoneView =>

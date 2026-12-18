@@ -117,13 +117,13 @@ const done = (def: GameDefinition, message: string, select?: C.CmdResult['select
 
 // ── The recipes ──────────────────────────────────────────────────────────────
 
-const stockOf = (d: GameDefinition): string | undefined => d.components.find(c => !c.perPlayer && d.zones.some(z => z.id === c.zone && z.scope === 'shared'))?.zone
+const stockOf = (d: GameDefinition): string | undefined => d.components.find(c => c.scope !== 'player' && d.zones.some(z => z.id === c.zone && z.scope === 'shared'))?.zone
 
 const RECIPES: Recipe[] = [
   {
     id: 'deal', title: 'Deal cards to each player at the start', summary: 'Shuffles the pieces and gives every player the same number.',
     questions: d => [
-      { id: 'piece', label: 'Which pieces are dealt?', kind: 'choice', options: [...d.components.filter(c => !c.perPlayer).map(c => ({ value: c.id, label: c.id })), { value: NEW, label: 'A new deck of 52 playing cards' }], default: d.components.find(c => !c.perPlayer)?.id ?? NEW },
+      { id: 'piece', label: 'Which pieces are dealt?', kind: 'choice', options: [...d.components.filter(c => c.scope !== 'player').map(c => ({ value: c.id, label: c.id })), { value: NEW, label: 'A new deck of 52 playing cards' }], default: d.components.find(c => c.scope !== 'player')?.id ?? NEW },
       { id: 'count', label: 'How many does each player get?', kind: 'number', min: 1, max: 30, default: 5 },
       { id: 'hand', label: 'Where do they go?', kind: 'choice', options: [...playerPlaces(d).map(placeOpt), { value: NEW, label: 'A new hand for each player' }], default: playerPlaces(d)[0]?.id ?? NEW },
     ],
@@ -250,7 +250,7 @@ const RECIPES: Recipe[] = [
       const homeId = uniqueId('home', ids(d.zones))
       d = { ...d, zones: [...d.zones, { id: homeId, label: 'Pawn', scope: 'player', visibility: 'public', layout: 'row' }] }
       const pawnId = uniqueId('pawns', ids(d.components))
-      d = { ...d, components: [...d.components, { id: pawnId, zone: homeId, perPlayer: true, count: 1, props: { kind: 'pawn' } }] }
+      d = { ...d, components: [...d.components, { id: pawnId, zone: homeId, scope: 'player', count: 1, props: { kind: 'pawn' } }] }
       const vid = uniqueId('pawn', ids(d.vars))
       d = { ...d, vars: [...d.vars, { id: vid, label: 'Pawn', scope: 'player', initial: null, show: false }] }
       d = addSetup(d, {

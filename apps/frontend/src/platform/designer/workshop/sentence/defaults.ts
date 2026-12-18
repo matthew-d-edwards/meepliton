@@ -13,7 +13,7 @@ const playerPlaces = (env: Env): string[] => env.def.zones.filter(z => z.scope =
 
 /** The place pieces start in, if that place is shared; else the first shared place. */
 function stockPlace(env: Env): string | undefined {
-  const fromSet = env.def.components.find(c => !c.perPlayer && env.def.zones.some(z => z.id === c.zone && z.scope === 'shared'))?.zone
+  const fromSet = env.def.components.find(c => c.scope !== 'player' && env.def.zones.some(z => z.id === c.zone && z.scope === 'shared'))?.zone
   return fromSet ?? sharedPlaces(env)[0]
 }
 function somePlace(env: Env): Expr | undefined {
@@ -49,7 +49,7 @@ function stepStartersRaw(env: Env): Starter<Stmt>[] {
   const b = a ? otherPlace(env, a) : undefined
   const piece: Expr | undefined = env.params.find(p => !p.numeric) ? ref(env.params.find(p => !p.numeric)?.name ?? '') : env.pieceVars[0] ? ref(env.pieceVars[0]) : a ? call('top', a) : undefined
   const v = env.def.vars.find(x => x.compute === undefined)
-  const target: Expr | undefined = v ? (v.scope === 'global' ? ref(v.id) : get(ref('me'), v.id)) : undefined
+  const target: Expr | undefined = v ? (v.scope === 'shared' ? ref(v.id) : get(ref('me'), v.id)) : undefined
   const needValue = 'Needs a value first. Add one from the Add tab.'
   const mk = <T,>(f: () => T): (() => T) => f
   const stock = stockPlace(env)
@@ -155,7 +155,7 @@ function firstOf(env: Env, id: string | undefined): Expr {
 
 /** One "Set <value> to yes" entry for each yes-or-no value, and one for each text value. */
 function setToggleStarters(env: Env): Starter<Stmt>[] {
-  const target = (x: { id: string; scope: string }): Expr => (x.scope === 'global' ? ref(x.id) : get(ref('me'), x.id))
+  const target = (x: { id: string; scope: string }): Expr => (x.scope === 'shared' ? ref(x.id) : get(ref('me'), x.id))
   return [
     ...env.def.vars.filter(x => x.compute === undefined && (x.type === 'toggle' || typeof x.initial === 'boolean')).slice(0, 8).map(x => ({ id: `settoggle-${x.id}`, label: `Set ${x.label || x.id} to yes or no`, make: () => assign(target(x), true) } as Starter<Stmt>)),
     ...env.def.vars.filter(x => x.compute === undefined && x.type === 'text' && !declaredChoices(env.def, x.id)).slice(0, 8).map(x => ({ id: `settext-${x.id}`, label: `Set ${x.label || x.id} to some words`, make: () => assign(target(x), lit('')) } as Starter<Stmt>)),
@@ -166,7 +166,7 @@ function setToggleStarters(env: Env): Starter<Stmt>[] {
 function setChoiceStarters(env: Env): Starter<Stmt>[] {
   return env.def.vars.filter(x => x.compute === undefined && declaredChoices(env.def, x.id)).slice(0, 8).map(x => ({
     id: `setchoice-${x.id}`, label: `Set ${x.label || x.id} to one of its choices`,
-    make: () => assign(x.scope === 'global' ? ref(x.id) : get(ref('me'), x.id), firstOf(env, x.id)),
+    make: () => assign(x.scope === 'shared' ? ref(x.id) : get(ref('me'), x.id), firstOf(env, x.id)),
   } as Starter<Stmt>))
 }
 
@@ -178,7 +178,7 @@ function defaultConditionRaw(env: Env): Expr {
   const a = somePlace(env)
   if (a) return not(call('isEmpty', a))
   const v = env.def.vars.find(x => x.compute === undefined)
-  if (v) return bin('>=', v.scope === 'global' ? ref(v.id) : get(ref('me'), v.id), 1)
+  if (v) return bin('>=', v.scope === 'shared' ? ref(v.id) : get(ref('me'), v.id), 1)
   return bin('==', 1, 1)
 }
 
@@ -215,7 +215,7 @@ function conditionStartersRaw(env: Env): Starter<Expr>[] {
     out.push({ id: 'empty', label: `${sentenceCase(said(a))} is empty`, make: () => call('isEmpty', a) })
     out.push({ id: 'notEmpty', label: `${sentenceCase(said(a))} is not empty`, make: () => not(call('isEmpty', a)) })
   }
-  if (nv) { const sv = nv.scope === 'global' ? ref(nv.id) : get(ref('me'), nv.id); out.push({ id: 'compare', label: `${sentenceCase(said(sv))} is at least\u2026`, make: () => bin('>=', sv, 1) }) }
+  if (nv) { const sv = nv.scope === 'shared' ? ref(nv.id) : get(ref('me'), nv.id); out.push({ id: 'compare', label: `${sentenceCase(said(sv))} is at least\u2026`, make: () => bin('>=', sv, 1) }) }
   if (pz) out.push({ id: 'anyPlayer', label: `Any player has an empty ${zoneLabel(env.def, pz)}`, make: () => { const nm = freshName(env, 'p'); return call('any', ref('players'), lambda(nm, call('isEmpty', get(ref(nm), pz)))) } })
   if (out.length === 0) out.push({ id: 'compare', label: 'A number is at least\u2026', make: () => bin('>=', 1, 1) })
   if (out.length <= CONDITION_CAP) return out

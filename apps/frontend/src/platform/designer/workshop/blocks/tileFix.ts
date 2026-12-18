@@ -27,7 +27,7 @@ export function needOf(reason: string): TileNeed {
 
 /** Put a number column on the first piece type that is not per-player, as the piece sheet writes it. */
 function addNumberColumn(def: GameDefinition): C.CmdResult | null {
-  const i = Math.max(0, def.components.findIndex(c => !c.perPlayer))
+  const i = Math.max(0, def.components.findIndex(c => c.scope !== 'player'))
   const set = def.components[i]
   if (!set) return null
   const m = readSheet(set)
@@ -55,7 +55,7 @@ export function applyNeed(def: GameDefinition, kind: NeedKind): C.CmdResult | nu
     case 'board': return C.addPlace(def, 'grid')
     case 'piece': return C.addPiece(def, 'tokens')
     case 'toggle': {
-      const piece = def.components.find(c => c.perPlayer) ?? def.components[0]
+      const piece = def.components.find(c => c.scope === 'player') ?? def.components[0]
       return piece ? C.addDeclaredValue(def, { kind: 'piece', id: piece.id }, 'toggle') : null
     }
     case 'handAndPile': {

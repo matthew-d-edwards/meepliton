@@ -148,7 +148,7 @@ function gridBoard(id: string, label: string, rows: number, cols: number, pieces
       spaces.push(space(id, `${r},${c}`, `row ${r + 1}, column ${c + 1}`, ((c + 0.5) / cols) * 100, ((r + 0.5) / rows) * 100, 100 / cols, 100 / rows, pieces[`${r},${c}`] ?? []))
     }
   }
-  return { id, label, aspect: cols / rows, spaces, links: [] }
+  return { key: id, id, owner: null, label, aspect: cols / rows, spaces, links: [] }
 }
 
 /** What a generated hex map writes: pointy-top, odd rows shifted right, hex outlines. */
@@ -162,7 +162,7 @@ function hexBoard(id: string, label: string, rows: number, cols: number, pieces:
       spaces.push(space(id, `${r},${c}`, `row ${r + 1}, column ${c + 1}`, (cx / width) * 100, ((r * 1.5 + 1) / height) * 100, (SQRT3 / width) * 100, (2 / height) * 100, pieces[`${r},${c}`] ?? [], 'hex'))
     }
   }
-  return { id, label, aspect: r1(width / height), spaces, links: [] }
+  return { key: id, id, owner: null, label, aspect: r1(width / height), spaces, links: [] }
 }
 
 const where = (r: number, c: number) => `row ${r + 1}, column ${c + 1}`
@@ -250,7 +250,7 @@ function loopTrack(count: number, pieces: Record<number, CardView[]>): BoardView
     const a = (i / count) * Math.PI * 2 - Math.PI / 2
     spaces.push(space('track', String(i), `step ${i + 1}`, 50 + 41 * Math.cos(a), 50 + 38 * Math.sin(a), 12, 12 * 1.4, pieces[i] ?? [], 'round'))
   }
-  return { id: 'track', label: 'Track', aspect: 1.4, spaces, links: [] }
+  return { key: 'track', id: 'track', owner: null, label: 'Track', aspect: 1.4, spaces, links: [] }
 }
 export const track: CustomView = baseView('Race track', {
   prompt: 'Move a runner ahead.',
@@ -286,7 +286,7 @@ function routeMap(claimed: Record<string, CardView[]>): BoardView {
     route('cedar-fir', 'cedar', 'fir', 'red', '6'),
     route('elm-fir', 'elm', 'fir', 'blue', '3'),
   ]
-  return { id: 'map', label: 'Map', aspect: 1.5, spaces, links }
+  return { key: 'map', id: 'map', owner: null, label: 'Map', aspect: 1.5, spaces, links }
 }
 export const routeMapView: CustomView = baseView('Rail map', {
   prompt: 'Claim a route.',

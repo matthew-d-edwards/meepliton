@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import type { BoardStyleView, BoardView as BoardModel, CardView, Json, LinkView, PlayerView, SpaceView } from '../../../engine/types'
+import type { BoardStyleView, BoardView as BoardModel, CardView, Json, LinkView as RawLink, PlayerView, SpaceView as RawSpace } from '../../../engine/types'
 import styles from '../styles.module.css'
 import { describeCard, Piece } from './Cards'
 import { StackPanel } from './StackPanel'
@@ -15,6 +15,16 @@ import { DetailText, InfoMark, aboutItem, useAbout } from './Detail'
 import type { AboutItem } from './Detail'
 import { MIN_TAP, PLANE, contentFrame, fitSpaces, isPlane, isPoint, linkSpeech, linkValues, unionFrame, uprightAngle } from '../boardGeometry'
 import type { Frame } from '../boardGeometry'
+
+/** The board as drawn: a place the viewer may not look at (`cards` null, `count` still sent) is drawn as holding nothing but face-down pieces. */
+type Open<T extends { cards: CardView[] | null }> = Omit<T, 'cards'> & { cards: CardView[] }
+type SpaceView = Open<RawSpace>
+type LinkView = Open<RawLink>
+interface OpenBoard extends Omit<BoardModel, 'spaces' | 'links'> { spaces: SpaceView[]; links: LinkView[] }
+
+function opened(b: BoardModel): OpenBoard {
+  return { ...b, spaces: b.spaces.map(sp => ({ ...sp, cards: sp.cards ?? [] })), links: b.links.map(l => ({ ...l, cards: l.cards ?? [] })) }
+}
 
 interface Props {
   board: BoardModel
@@ -69,7 +79,7 @@ export function stateWords(state: Record<string, Json> | undefined): string {
 }
 
 function contents(cards: CardView[], count?: number): string {
-  if (cards.length === 0) return count ? `${count} ${count === 1 ? 'piece' : 'pieces'}` : 'empty'
+  if (cards.length === 0) return count ? `${count} ${count === 1 ? 'piece' : 'pieces'}, face down` : 'empty'
   const top = describeCard(cards[cards.length - 1])
   const total = Math.max(countPieces(cards), count ?? 0)
   const carried = cards[cards.length - 1].on?.length ?? 0
@@ -118,7 +128,7 @@ export function pictureRect(boxAspect: number, picAspect: number | null, fit: 'c
   return { l: (100 - w) / 2, t: (100 - h) / 2, w, h }
 }
 
-function planeMinWidth(board: BoardModel, tap: number, rect: Rect = WHOLE): number {
+function planeMinWidth(board: OpenBoard, tap: number, rect: Rect = WHOLE): number {
   const aspect = board.aspect > 0 ? board.aspect : 1
   let need = 0
   for (const s of board.spaces) {
@@ -151,16 +161,19 @@ function CellPieces({ cards, target, selected, count, showBadge, live, dropOk = 
   const top = cards[cards.length - 1]
   const total = Math.max(countPieces(cards), count ?? 0)
   const carried = top?.on ?? []
+  // A place the viewer may not look into still says how many pieces it holds: drawn face down.
+  const faceDown = cards.length === 0 && (count ?? 0) > 0
   return (
     <span className={styles.pieces} data-live={live ? 'true' : undefined} aria-hidden={live ? undefined : 'true'}>
       {top && <Piece card={top} size="fit" interactiveParts={live} />}
+      {faceDown && <span className={styles.faceDown}>{total}</span>}
       {carried.length > 0 && (
         <span className={styles.tokens} aria-hidden="true">
           {carried.slice(0, 3).map(c => <span key={c.id} className={styles.token}><Piece card={c} size="fit" /></span>)}
           {carried.length > 3 && <span className={styles.tokenMore}>+{carried.length - 3}</span>}
         </span>
       )}
-      {showBadge && total > 1 && <span className={styles.stackBadge} aria-hidden="true">{total}</span>}
+      {showBadge && !faceDown && total > 1 && <span className={styles.stackBadge} aria-hidden="true">{total}</span>}
       {(target !== null && !selected && cards.length === 0 || dropOk && cards.length === 0) && <span className={styles.marker} aria-hidden="true" />}
       {dropOk && cards.length > 0 && <span className={styles.dropCue} aria-hidden="true">{'\u2193'}</span>}
       {selected && <span className={styles.check} aria-hidden="true">{'\u2713'}</span>}
@@ -203,7 +216,7 @@ interface LinkGeometry {
 }
 
 /** Positions every link, offsetting links that join the same two spaces so each stays visible. */
-function layoutLinks(board: BoardModel, spaceBy: ReadonlyMap<string, SpaceView>, aspect: number): LinkGeometry[] {
+function layoutLinks(board: OpenBoard, spaceBy: ReadonlyMap<string, SpaceView>, aspect: number): LinkGeometry[] {
   const groups = new Map<string, LinkView[]>()
   for (const l of board.links) {
     const key = l.from < l.to ? `${l.from}\u0000${l.to}` : `${l.to}\u0000${l.from}`
@@ -249,7 +262,8 @@ type Item =
   | { kind: 'space'; x: number; y: number; space: SpaceView }
   | { kind: 'link'; x: number; y: number; geo: LinkGeometry }
 
-export function BoardView({ board: source, art, selectable, selectedIds, actionNames, onPick, players = NO_PLAYERS }: Props) {
+export function BoardView({ board: raw, art, selectable, selectedIds, actionNames, onPick, players = NO_PLAYERS }: Props) {
+  const source = useMemo(() => opened(raw), [raw])
   const headingId = useId()
   const endId = useId()
   const endRef = useRef<HTMLSpanElement>(null)
@@ -287,7 +301,7 @@ export function BoardView({ board: source, art, selectable, selectedIds, actionN
   const frame = zoom === 1 ? wanted : unionFrame(frameRef.current, wanted)
   frameRef.current = frame
   const fitted = fitSpaces(source.spaces, frame, source.aspect > 0 ? source.aspect : 1)
-  const board: BoardModel = fitted.spaces === source.spaces ? source : { ...source, aspect: fitted.aspect, spaces: fitted.spaces }
+  const board: OpenBoard = fitted.spaces === source.spaces ? source : { ...source, aspect: fitted.aspect, spaces: fitted.spaces }
   const growing = !isPlane(frame)
   const picRatio = useImageRatio(image)
   const showGrid = art?.showGrid ?? true
@@ -461,7 +475,7 @@ export function BoardView({ board: source, art, selectable, selectedIds, actionN
               const selected = multi ? anySelected(l.key, cards, selectedIds) : picked(target)
               const total = countPieces(cards)
               const seeable = total > 1 && !multi && l.key !== null
-              const name = `${linkName(l)}, ${contents(cards)}`
+              const name = `${linkName(l)}, ${contents(cards, l.count)}`
               // A link that is held (an owner, a count) is said aloud even when empty and not choosable; links that merely have values at rest are not.
               const lv = linkValues(l, players)
               const held = lv.owner !== null || lv.chip !== null
@@ -472,13 +486,13 @@ export function BoardView({ board: source, art, selectable, selectedIds, actionN
               const linkDrop = l.key !== null && table.dragging !== null && table.dropTargets.has(l.key)
               const cls = [styles.place, g.parallel ? styles.placeParallel : '', ch.length > 0 || linkDrop ? styles.placeTarget : '', selected ? styles.placeSelected : ''].join(' ')
               return (
-                <li key={l.key ?? l.id} className={cls} style={vars} data-kind={l.kind === 'side' ? 'side' : undefined} data-drop={l.key ?? undefined} data-drop-ok={linkDrop ? 'true' : undefined} aria-hidden={ch.length === 0 && cards.length === 0 && !held ? true : undefined}>
-                  <CellPieces cards={cards} target={target} selected={selected} showBadge={!seeable} live={false} dropOk={linkDrop} />
+                <li key={l.key ?? l.id} className={cls} style={vars} data-kind={l.kind === 'side' ? 'side' : undefined} data-drop={l.key ?? undefined} data-drop-ok={linkDrop ? 'true' : undefined} aria-hidden={ch.length === 0 && cards.length === 0 && !l.count && !held ? true : undefined}>
+                  <CellPieces cards={cards} target={target} selected={selected} count={l.count} showBadge={!seeable} live={false} dropOk={linkDrop} />
                   {showLabels && l.label && <span className={styles.placeLabel} aria-hidden="true"><RichText text={l.label} /></span>}
                   {multi
                     ? <button type="button" className={styles.linkHit} aria-expanded={openKey === l.key} aria-label={`${name}, open to choose between ${ch.length} things`} onClick={e => l.key !== null && openPanel(l.key, e.currentTarget)} />
                     : target === null
-                      ? (cards.length > 0 || held) && <span className="sr-only">{name}</span>
+                      ? (cards.length > 0 || !!l.count || held) && <span className="sr-only">{name}</span>
                       : <button type="button" className={styles.linkHit} aria-pressed={selected} aria-label={`${name}${note(target)}`} onClick={() => onPick(target)} />}
                   {seeable && (
                     <button type="button" className={`${styles.stackBadge} ${styles.seeBtn}`} aria-expanded={openKey === l.key} aria-label={`See the ${total} pieces on ${linkName(l)}`} onClick={e => l.key !== null && openPanel(l.key, e.currentTarget)}>{total}</button>

@@ -39,7 +39,7 @@ function PlaceChip({ id, label, count, scope, disabled, onPick }: { id: string; 
 /** The tray: pick a piece and who owns it, how strokes fill, and drop it into a place. Everything else is the canvas. */
 export function Tray({ def, readOnly, piece, setPiece, owner, setOwner, pattern, setPattern, seats, hasBoard, onStartIn }: Props) {
   const chosen = def.components.find(c => c.id === piece)
-  const perPlayer = chosen?.perPlayer === true
+  const perPlayer = chosen?.scope === 'player'
   const startsIn = (zoneId: string): number => def.components.filter(c => c.zone === zoneId).reduce((n, c) => n + pieceTotal(c), 0)
   const patterns: { id: Pattern; label: string; tip: string }[] = [
     { id: 'all', label: 'Every square', tip: 'Every space the stroke crosses' },
@@ -55,8 +55,8 @@ export function Tray({ def, readOnly, piece, setPiece, owner, setOwner, pattern,
           const used = mostUsed(def, c.id, seats)
           return (
             <button key={c.id} type="button" className="dz-quiet dz-su-chip" aria-pressed={piece === c.id} disabled={readOnly} onClick={() => setPiece(piece === c.id ? null : c.id)}
-              title={`${c.id}${c.perPlayer ? ', one set for each player' : ''}`}>
-              <span className="dz-be-token dz-su-swatch" data-seat={c.perPlayer ? '0' : 'x'} aria-hidden="true">{initial(c.id)}</span>
+              title={`${c.id}${c.scope === 'player' ? ', one set for each player' : ''}`}>
+              <span className="dz-be-token dz-su-swatch" data-seat={c.scope === 'player' ? '0' : 'x'} aria-hidden="true">{initial(c.id)}</span>
               {c.id}
               {!countIsComputed(c) && <span className="dz-su-count"><span aria-hidden="true">{used}/{total}</span><span className="sr-only">{`, ${used} of ${total} on the board`}</span></span>}
             </button>

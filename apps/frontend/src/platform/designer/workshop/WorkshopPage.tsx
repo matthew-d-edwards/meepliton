@@ -5,6 +5,7 @@ import { useTheme } from '@meepliton/ui'
 import {
   DndContext, DragEndEvent, DragOverEvent, DragOverlay, DragStartEvent, KeyboardSensor, MeasuringStrategy, PointerSensor, TouchSensor, useSensor, useSensors,
 } from '@dnd-kit/core'
+import { upgradeDefinition } from '../../../engine/upgrade'
 import type { Catalog, DefinitionDetail, GameDefinition, OptionValue, TableSetupRequest } from '../../../engine/types'
 import { ApiError, designerApi } from '../api'
 import { DesignerContext, fieldId } from '../context'
@@ -526,7 +527,8 @@ export default function WorkshopPage() {
       const raw = localStorage.getItem(`meepliton.workshop.recover.${id}`)
       if (!raw) return
       const saved = JSON.parse(raw) as { revision: number; def: GameDefinition }
-      if (saved.revision === editor.revision && JSON.stringify(saved.def) !== JSON.stringify(definition)) setRecover(saved.def)
+      const recovered = upgradeDefinition(saved.def)
+      if (saved.revision === editor.revision && JSON.stringify(recovered) !== JSON.stringify(definition)) setRecover(recovered)
     } catch { /* ignore */ }
   }, [editor.loadState, editor.revision, definition, id])
   useEffect(() => {
@@ -927,7 +929,7 @@ export default function WorkshopPage() {
 
   const commands: PaletteCommand[] = [
     ...PALETTE_ITEMS.map(it => ({ id: `add-${it.id}`, label: it.group === 'Table' ? `Add ${it.label} to the table` : `Add ${it.label}`, run: () => commit(`Add ${it.label}`, addCmd(it.id)) })),
-    { id: 'value-choice', label: 'Add a value with choices', run: () => commit('Add a value with choices', d => C.addValue(d, 'global', 'choice')) },
+    { id: 'value-choice', label: 'Add a value with choices', run: () => commit('Add a value with choices', d => C.addValue(d, 'shared', 'choice')) },
     { id: 'board-hex', label: 'Add a hex board', run: () => commit('Add hex board', d => { const r = addBoardShape(d, 'hex'); return r }) },
     { id: 'board-track', label: 'Add a track', run: () => commit('Add track', d => addBoardShape(d, 'track')) },
     { id: 'board-ring', label: 'Add a ring board', run: () => commit('Add ring board', d => addBoardShape(d, 'ring')) },

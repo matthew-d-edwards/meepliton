@@ -98,8 +98,8 @@ describe('moves made by a tile are not listed twice', () => {
 
 describe('range on a move', () => {
   const grid: GameDefinition = {
-    schemaVersion: 1, meta: { name: 'T', minPlayers: 2, maxPlayers: 2 },
-    components: [{ id: 'rook', zone: 'bag', perPlayer: true, count: 2 }],
+    schemaVersion: 2, meta: { name: 'T', minPlayers: 2, maxPlayers: 2 },
+    components: [{ id: 'rook', zone: 'bag', scope: 'player', count: 2 }],
     boards: [{ id: 'board', generate: { kind: 'grid', rows: 5, cols: 5 } }],
     zones: [{ id: 'bag', scope: 'player', visibility: 'public' }, { id: 'out', scope: 'shared', visibility: 'public' }],
     vars: [], functions: [], procedures: [], prompts: [], rules: [], phases: [{ id: 'play', actions: [] }], actions: [],
@@ -130,7 +130,7 @@ describe('range on a move', () => {
 
 describe('canReplace: swapping a hand-made move for a block', () => {
   const base = (effect: string, extra: Partial<GameDefinition> = {}): GameDefinition => ({
-    schemaVersion: 1, meta: { name: 'T', description: '', minPlayers: 2, maxPlayers: 2 }, components: [], zones: [], vars: [],
+    schemaVersion: 2, meta: { name: 'T', description: '', minPlayers: 2, maxPlayers: 2 }, components: [], zones: [], vars: [],
     phases: [{ id: 'play', label: 'Play', active: 'current', actions: ['drawCard'] }],
     actions: [{ id: 'drawCard', label: 'Draw a card', params: [], require: [], effect }], ...extra,
   }) as unknown as GameDefinition

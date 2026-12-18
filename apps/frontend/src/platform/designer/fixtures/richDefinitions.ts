@@ -50,7 +50,7 @@ function building(i: number): ItemDef {
 
 /** A game that uses everything: options, items, abilities, clocks, all kinds of choices and a many-symbol face. */
 export const harbourTown: GameDefinition = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   meta: { name: 'Harbour Town', description: 'Build a busy town. Add the harbour for more buildings.', minPlayers: 2, maxPlayers: 4, teams: 'none' },
   options: [
     { id: 'harbour', label: 'Harbour buildings', kind: 'toggle', default: false },
@@ -89,7 +89,7 @@ export const harbourTown: GameDefinition = {
   ],
   vars: [
     { id: 'coins', scope: 'player', initial: 5, label: 'Coins', show: true },
-    { id: 'tide', scope: 'global', initial: 0, label: 'Tide', when: 'option.harbour' },
+    { id: 'tide', scope: 'shared', initial: 0, label: 'Tide', when: 'option.harbour' },
   ],
   rules: [
     { id: 'harvest', on: 'timer', timer: 'harvest', do: 'log("The harvest is in");' },
@@ -116,7 +116,7 @@ export const harbourTown: GameDefinition = {
 
 /** An expansion of Harbour Town: it adds, replaces and removes (section 16.3). */
 export const harbourExpansion: GameDefinition = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   meta: { name: 'Harbour Town: Night Market', description: 'Adds a night market.', minPlayers: 2, maxPlayers: 4, teams: 'none' },
   extends: 'd-harbour',
   components: [],

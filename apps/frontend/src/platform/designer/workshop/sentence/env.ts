@@ -302,7 +302,7 @@ function describeOwn(n: Expr | Arg, env: Env): string | null {
     if (env.remembered?.some(r => r.name === nm)) return `${nm} (remembered)`
     if (env.numberVars.includes(nm)) return env.numberVars.includes(nm) && !env.inputVars?.includes(nm) && /^(roll|die)/.test(nm) ? `the number rolled (${nm})` : `${nm} (remembered)`
     if (env.events.includes(nm) && EVENT_WORDS[nm]) return EVENT_WORDS[nm]
-    const v = def.vars.find(x => x.id === nm && x.scope === 'global')
+    const v = def.vars.find(x => x.id === nm && x.scope === 'shared')
     if (v) return v.label || v.id
     const z = def.zones.find(x => x.id === nm && x.scope === 'shared')
     if (z) return z.label || z.id
@@ -396,7 +396,7 @@ function numberChoices(env: Env): Choice[] {
   for (const n of env.numberVars) out.push({ node: ref(n), label: describe(ref(n), env) ?? n })
   for (const n of env.events) if (n === 'old' || n === 'new') out.push({ node: ref(n), label: describe(ref(n), env) ?? n })
   for (const v of env.def.vars) {
-    if (v.scope === 'global') out.push({ node: ref(v.id), label: v.label || v.id })
+    if (v.scope === 'shared') out.push({ node: ref(v.id), label: v.label || v.id })
     else for (const o of [ref('me'), ref('current'), ...env.playerVars.map(ref)]) { const d = describe(get(o, v.id), env); if (d) out.push({ node: get(o, v.id), label: d }) }
   }
   for (const pl of placeChoices(env)) out.push({ node: call('count', pl.node), label: `the number of pieces in ${pl.label}` })
@@ -452,7 +452,7 @@ function choicesForRaw(env: Env, expect: Expect): Choice[] {
       const out: Choice[] = []
       for (const v of env.def.vars) {
         if (v.compute !== undefined) continue
-        if (v.scope === 'global') out.push({ node: ref(v.id), label: v.label || v.id })
+        if (v.scope === 'shared') out.push({ node: ref(v.id), label: v.label || v.id })
         else for (const o of [ref('me'), ref('current'), ...env.playerVars.map(ref)]) { const d = describe(get(o, v.id), env); if (d) out.push({ node: get(o, v.id), label: d }) }
       }
       return out

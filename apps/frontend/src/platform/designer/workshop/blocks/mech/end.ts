@@ -80,7 +80,7 @@ export const endTurns: BlockKind = {
     const n = Math.max(1, num(s, 'n', 20))
     const counter = ctx.id('vars', 'turnsPlayed')
     return {
-      vars: [{ id: counter, scope: 'global', initial: 0, label: 'Turns played', show: false }],
+      vars: [{ id: counter, scope: 'shared', initial: 0, label: 'Turns played', show: false }],
       rules: [
         { id: ctx.id('rules', 'countTurn'), on: 'turn', do: `${counter} += 1;` },
         { id: ctx.id('rules', 'turnsUp'), on: 'always', if: `${counter} >= ${n}`, do: ending(ctx, `log(${text(`${n} turns are up.`)});\n`, '[]') },

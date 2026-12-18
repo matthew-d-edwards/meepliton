@@ -42,7 +42,7 @@ export function shownZone(z: ZoneView, selectable: Keys, selectedIds: Picked): Z
 /** How many pieces a board holds, in numbers. */
 export function boardCount(b: BoardView): number {
   let n = 0
-  for (const sp of b.spaces) { let k = 0; walk(sp.cards, () => { k++ }); n += Math.max(k, sp.count ?? 0) }
-  for (const l of b.links) walk(l.cards, () => { n++ })
+  for (const sp of b.spaces) { let k = 0; walk(sp.cards ?? [], () => { k++ }); n += Math.max(k, sp.count ?? 0) }
+  for (const l of b.links) walk(l.cards ?? [], () => { n++ })
   return n
 }

@@ -181,7 +181,7 @@ describe('edits on a definition with scripts in the AST form', () => {
   const lit = (value: string) => ({ op: 'lit' as const, value })
   const go = (fn: string, ...to: string[]) => ({ op: 'do' as const, fn, args: to.map(lit) })
   const base = (): GameDefinition => ({
-    schemaVersion: 1,
+    schemaVersion: 2,
     meta: { name: 't', description: '', minPlayers: 2, maxPlayers: 2 },
     components: [], zones: [], vars: [], actions: [{ id: 'pass', label: 'Pass', effect: [{ op: 'if', cond: true, then: [go('goto', 'b')] }] }],
     phases: [
@@ -215,7 +215,7 @@ describe('edits on a definition with scripts in the AST form', () => {
 
 describe('a blank game', () => {
   const blank = (): GameDefinition => ({
-    schemaVersion: 1,
+    schemaVersion: 2,
     meta: { name: 't', description: '', minPlayers: 2, maxPlayers: 2 },
     components: [], zones: [], vars: [], actions: [{ id: 'pass', label: 'Pass', effect: 'current = next(me);' }],
     phases: [{ id: 'play', label: 'Play', active: 'current', actions: ['pass'] }],

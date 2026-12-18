@@ -13,7 +13,7 @@ describe('Per player', () => {
   })
   it('says plainly when a per-player piece starts in a shared place', () => {
     const d = def([{ id: 'table', scope: 'shared' }])
-    expect(startsWrong(d, { ...piece, perPlayer: true })).toMatch(/shared place/)
+    expect(startsWrong(d, { ...piece, scope: 'player' })).toMatch(/shared place/)
     expect(startsWrong(d, piece)).toBeNull()
   })
   it('an add-on with no places at all does not fail', () => {

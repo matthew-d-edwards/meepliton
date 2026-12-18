@@ -4,19 +4,21 @@ import { CountChip } from '../components/CountChip'
 import { ZoneView } from '../components/ZoneView'
 import { boardActionable, boardCount, effectiveMode, zoneActionable } from '../display'
 import type { TableModel } from '../useTableModel'
-import type { Block, Blocks } from './context'
+import type { Block, BoardBlock, Blocks } from './context'
 
 const NO_NAMES: ReadonlyMap<string, string[]> = new Map()
 
 /** Every board and shared zone the player can see now, drawn once (a hidden one comes back while it can be chosen). */
 export function buildBlocks(m: TableModel): Blocks {
   const { view, pickSel, picker, canAct, ask, zoneProps, shared } = m
-  const boards = new Map<string, Block>()
+  const copies: BoardBlock[] = []
   for (const b of view.boards) {
     const actionable = boardActionable(b, pickSel, picker.selectedIds)
     const mode = effectiveMode(b.display, actionable)
     if (mode === 'none') continue
-    boards.set(b.id, {
+    copies.push({
+      id: b.id,
+      owner: b.owner,
       label: b.label,
       actionable,
       node: mode === 'count'
@@ -24,11 +26,14 @@ export function buildBlocks(m: TableModel): Blocks {
         : <BoardView board={b} art={view.style.boards[b.id]} selectable={pickSel} selectedIds={picker.selectedIds} actionNames={canAct && !ask ? picker.actionNames : NO_NAMES} onPick={picker.pick} players={view.players} />,
     })
   }
+  // By id, the viewer's own copy of a per-player board (a spectator sees the first).
+  const boards = new Map<string, Block>()
+  for (const c of copies) if (!boards.has(c.id) || c.owner === m.me?.id) boards.set(c.id, c)
   const zones = new Map<string, Block>()
   for (const z of shared) {
     zones.set(z.id, { label: z.label, actionable: zoneActionable(z, pickSel, picker.selectedIds), node: <ZoneView zone={z} {...zoneProps} /> })
   }
-  return { boards, zones }
+  return { boards, copies, zones }
 }
 
 /** The zones one player holds, with the same hiding rule. */

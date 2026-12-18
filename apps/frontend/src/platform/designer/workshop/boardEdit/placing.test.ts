@@ -6,7 +6,7 @@ const base = (): GameDefinition => ({
   engine: 1, meta: { name: 'T', minPlayers: 2, maxPlayers: 2 }, vars: [],
   zones: [{ id: 'table', label: 'Table', scope: 'shared', visibility: 'public', layout: 'pile' }],
   boards: [{ id: 'b', label: 'Board', generate: { kind: 'grid', rows: 3, cols: 3 } }],
-  components: [{ id: 'tokens', zone: 'table', count: 3 }, { id: 'mine', zone: 'table', perPlayer: true, count: 2 }],
+  components: [{ id: 'tokens', zone: 'table', count: 3 }, { id: 'mine', zone: 'table', scope: 'player', count: 2 }],
   phases: [], actions: [], rules: [],
 } as unknown as GameDefinition)
 

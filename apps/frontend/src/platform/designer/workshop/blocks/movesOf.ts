@@ -73,7 +73,7 @@ function aliasesOf(def: GameDefinition, who: Subject): string[] {
   for (const o of others) for (const k of ownNames(o)) taken.add(k)
   for (const k of ownNames(comp)) if (!taken.has(k)) out.push(k)
   for (const v of def.vars ?? []) if (v.type === 'piece' && v.kind === who.id) out.push(v.id)
-  if (!others.some(o => (o.perPlayer === true) === (comp.perPlayer === true))) {
+  if (!others.some(o => (o.scope === 'player') === (comp.scope === 'player'))) {
     for (const z of def.zones ?? []) if (z.id !== 'table' && !comps.some(c => c.zone === z.id)) out.push(z.id)
   }
   return out

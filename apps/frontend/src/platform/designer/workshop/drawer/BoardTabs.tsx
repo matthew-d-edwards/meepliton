@@ -13,6 +13,7 @@ import { Group, Pick, Switch } from './controls'
 import { LookTab } from './LookTab'
 import { ValuesBlock } from './PlaceDetails'
 import { WhenRow } from './WhenRow'
+import { WhoSees, seenAfterWhose } from './WhoSees'
 import { useEdit } from './useEdit'
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
@@ -43,6 +44,9 @@ export function BoardTabs({ def, index: i, update }: { def: GameDefinition; inde
       id: 'details', label: 'Details', body: (
         <>
           <WhenRow thing={{ kind: 'board', id: b.id }} withChanges />
+          <WhoSees whose={b.scope ?? 'shared'} seen={b.visibility ?? 'public'} disabled={ws.readOnly}
+            onWhose={v => quiet('Change whose it is', d => C.setBoardWho(d, b.id, v, seenAfterWhose(v, b.visibility ?? 'public')))}
+            onSeen={v => quiet('Change who sees it', d => C.setBoardWho(d, b.id, b.scope ?? 'shared', v))} />
           {gen && gen.kind !== 'track' && (
             <Group title="Corners and sides">
               <Switch label="Corners" on={gen.corners === true} disabled={ws.readOnly || (gen.corners !== true && !fits(withCorners(gen, true)))} title="A point where cells meet, to put pieces on"

@@ -16,6 +16,9 @@ export interface Cover {
   mine: (id: string) => boolean
   /** One of the other players' per-player zones is drawn by a widget. */
   others: (id: string) => boolean
+  /** My own copy, or the others' copies, of a per-player board is drawn by a board widget with that seat. */
+  mineBoard: (id: string) => boolean
+  othersBoard: (id: string) => boolean
 }
 
 const shows = (w: WidgetDef, id: string): boolean => w.show === undefined || w.show.includes(id)
@@ -29,6 +32,8 @@ export function coverOf(placed: readonly Placed[]): Cover {
     buttons: new Set(defs.flatMap(w => (w.type === 'button' && w.of ? [w.of] : []))),
     shared: id => defs.some(w => ((w.type === 'board' || w.type === 'zone') && w.of === id) || (w.type === 'tabs' && (w.show ?? []).includes(id))),
     mine: id => defs.some(w => w.type === 'me' ? shows(w, id) : w.type === 'zone' && w.of === id && seatOf(w) !== 'others'),
+    mineBoard: id => defs.some(w => w.type === 'board' && w.of === id && seatOf(w) !== 'others'),
+    othersBoard: id => defs.some(w => w.type === 'board' && w.of === id && (seatOf(w) === 'others' || seatOf(w) === 'all')),
     others: id => defs.some(w => w.type === 'players' ? shows(w, id) : w.type === 'zone' && w.of === id && (seatOf(w) === 'others' || seatOf(w) === 'all')),
   }
 }

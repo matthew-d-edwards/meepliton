@@ -105,7 +105,7 @@ function thingCmd(def: GameDefinition, id: string): C.CmdResult | null {
     case 'tokens': return C.addPiece(def, 'tokens')
     case 'dice': return addDice(def)
     case 'piece': return C.addPiece(def, 'blank')
-    case 'value': return C.addValue(def, 'global')
+    case 'value': return C.addValue(def, 'shared')
     default: return null
   }
 }

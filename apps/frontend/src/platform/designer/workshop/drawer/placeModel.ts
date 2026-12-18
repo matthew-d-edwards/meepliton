@@ -1,6 +1,6 @@
 // What the place and piece drawers read and write for the switches that used to be menu items: limit, shuffle at start, hidden from others.
 // Each "on" is the very command the old menu item ran, so the saved game is identical; each "off" takes out exactly what that command added.
-import type { GameDefinition, RuleDef, Script } from '../../../../engine/types'
+import type { GameDefinition, RuleDef, Script, ZoneVisibility } from '../../../../engine/types'
 import * as C from '../commands'
 
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -67,7 +67,7 @@ export function setPieceHidden(def: GameDefinition, pieceId: string, on: boolean
 
 // ── Seen by ──────────────────────────────────────────────────────────────────
 
-export type Seen = 'public' | 'owner' | 'top' | 'hidden'
+export type Seen = ZoneVisibility
 
 /** Show only the top piece also lays the place out as a pile, exactly as the old menu item did. */
 export function setSeen(def: GameDefinition, placeId: string, seen: Seen): GameDefinition {

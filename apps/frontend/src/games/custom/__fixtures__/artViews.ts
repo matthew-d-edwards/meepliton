@@ -76,14 +76,14 @@ function tileBoard(): BoardView {
       cards: placed ? [TILE(t % 4, Math.floor((t * 3) / 4) % 2, t % 4, `t${t}`)] : [],
     })
   }
-  return { id: 'map', label: 'The lands', aspect: cols / rows, spaces, links: [] }
+  return { key: 'map', id: 'map', owner: null, label: 'The lands', aspect: cols / rows, spaces, links: [] }
 }
 const tb = tileBoard()
 export const artTiles: CustomView = view('Roadways', {
   prompt: 'Place your tile on a free space.',
   boards: [tb],
   zones: [zone('hand', 'Next tile', 'p1', 'row', 'owner', [TILE(3, 0, 0, 'next')])],
-  legalActions: tb.spaces.filter(s => s.cards.length === 0).map(s => act('place', 'Place tile', { to: s.key }, { to: s.label })),
+  legalActions: tb.spaces.filter(s => (s.cards ?? []).length === 0).map(s => act('place', 'Place tile', { to: s.key }, { to: s.label })),
   style: { ...STYLE, boards: { map: { image: null, showGrid: true } } },
 })
 
@@ -92,7 +92,7 @@ function islandBoard(aspect: number): BoardView {
   const spaces: SpaceView[] = towns.towns.map((t, i) => ({
     key: `island@${t.id}`, id: t.id, label: t.label, x: t.x, y: t.y, w: 9, h: 13, outline: 'round', cards: i === 0 ? [base('r1', 'Red token', { color: 'red', outline: 'round', aspect: 100 })] : i === 4 ? [base('b1', 'Blue token', { color: 'blue', outline: 'round', aspect: 100 })] : [],
   }))
-  return { id: 'island', label: 'The island', aspect, spaces, links: [] }
+  return { key: 'island', id: 'island', owner: null, label: 'The island', aspect, spaces, links: [] }
 }
 const islandStyle = (fit: 'contain' | 'cover', showSpaces: 'hover' | 'never' | 'always' = 'hover'): StyleView => ({
   ...STYLE, boards: { island: { image: { id: 'board' }, showGrid: false, fit, showSpaces, showLinks: false, showLabels: false } },

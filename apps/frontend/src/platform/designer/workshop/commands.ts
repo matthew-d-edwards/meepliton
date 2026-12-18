@@ -1,6 +1,6 @@
 // The command layer: every edit the Workshop makes on its own (menus, palette, drops) is one of these.
 // A command takes a definition and returns the next one, where to land, and a sentence for the live region.
-import type { ActionDef, BoardDef, ComponentSet, GameDefinition, Json, OptionDef, PhaseDef, RuleDef, Script, VarDef, ZoneDef } from '../../../engine/types'
+import type { ActionDef, BoardDef, ComponentSet, GameDefinition, Json, OptionDef, PhaseDef, RuleDef, Script, VarDef, ZoneDef, ZoneScope, ZoneVisibility } from '../../../engine/types'
 import { uniqueId } from '../fields'
 import { knownProps } from './sentence/env'
 import { dropWidgetsOf } from './grid/gridModel'
@@ -86,7 +86,7 @@ export function addPiece(def: GameDefinition, preset: string, startPlace?: strin
     ? { id, zone: zone ?? '', product: { suit: ['clubs', 'diamonds', 'hearts', 'spades'], rank: ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'] }, count: 1 }
     : preset === 'tokens' ? { id, zone: zone ?? '', count: 10, props: { kind: 'token' } }
     : { id, zone: zone ?? '', count: 1 }
-  if (target?.scope === 'player') set.perPlayer = true
+  if (target?.scope === 'player') set.scope = 'player'
   const where = startPlace ? ` They start in ${target?.label || startPlace}.` : ''
   return { def: withCardLook({ ...d, components: [...d.components, set] }), select: { kind: 'piece', id }, focus: `components[${d.components.length}].id`, message: `Added ${preset === 'cards' ? 'a deck of 52 cards' : `piece ${id}`}.${where}` }
 }
@@ -119,7 +119,7 @@ export function addPlace(def: GameDefinition, preset: string): CmdResult {
   return { def: { ...def, zones: [...def.zones, zone] }, select: { kind: 'place', id }, focus: `zones[${def.zones.length}].label`, message: `Added ${zone.label?.toLowerCase()} ${id}.` }
 }
 
-export function addValue(def: GameDefinition, scope: 'player' | 'global' = 'player', kind: 'number' | 'choice' | 'toggle' = 'number'): CmdResult {
+export function addValue(def: GameDefinition, scope: 'player' | 'shared' = 'player', kind: 'number' | 'choice' | 'toggle' = 'number'): CmdResult {
   const id = uniqueId(kind === 'choice' ? 'mode' : kind === 'toggle' ? 'flag' : scope === 'player' ? 'score' : 'round', ids(def.vars))
   const v: VarDef = kind === 'choice' ? { id, label: cap(id), scope, type: 'choice', values: ['first', 'second'], initial: 'first', show: true }
     : kind === 'toggle' ? { id, label: cap(id), scope, type: 'toggle', initial: false, show: true }
@@ -182,8 +182,8 @@ export function startHere(def: GameDefinition, pieceId: string, placeKey: string
   if (i < 0) return null
   const zone = def.zones.find(z => z.id === placeKey)
   const set: ComponentSet = { ...def.components[i], zone: placeKey }
-  if (zone?.scope === 'player') set.perPlayer = true
-  else if (zone) delete set.perPlayer
+  if (zone?.scope === 'player') set.scope = 'player'
+  else if (zone) delete set.scope
   const label = zone?.label || placeKey
   return {
     def: { ...def, components: def.components.map((c, j) => (j === i ? set : c)) },
@@ -457,6 +457,17 @@ export function setPlace<K extends keyof ZoneDef>(def: GameDefinition, placeId: 
   const i = def.zones.findIndex(z => z.id === placeId)
   if (i < 0) return null
   return { def: { ...def, zones: def.zones.map((z, j) => (j === i ? { ...z, ...patch } : z)) }, select: { kind: 'place', id: placeId }, message }
+}
+
+/** Whose a board is and who sees its pieces: the same two settings as a zone. The defaults (shared, all) are left unwritten. */
+export function setBoardWho(def: GameDefinition, boardId: string, scope: ZoneScope, visibility: ZoneVisibility): CmdResult | null {
+  const boards = def.boards ?? []
+  const i = boards.findIndex(b => b.id === boardId)
+  if (i < 0) return null
+  const next: BoardDef = { ...boards[i] }
+  if (scope === 'shared') delete next.scope; else next.scope = scope
+  if (visibility === 'public') delete next.visibility; else next.visibility = visibility
+  return { def: { ...def, boards: boards.map((b, j) => (j === i ? next : b)) }, select: { kind: 'board', id: boardId }, message: '' }
 }
 
 export function setValue(def: GameDefinition, valueId: string, patch: Partial<VarDef>, message: string, drop: (keyof VarDef)[] = []): CmdResult | null {

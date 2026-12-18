@@ -184,7 +184,7 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
     { id: 'count', label: showCount ? 'Count (shown)' : 'Count', disabled: showCount, onSelect: () => { setCountOn(true); setStatus('Count column shown') } },
   ]
 
-  const zones = (def.zones ?? []).filter(z => z.scope === (set.perPlayer ? 'player' : 'shared') && z.id)
+  const zones = (def.zones ?? []).filter(z => z.scope === (set.scope === 'player' ? 'player' : 'shared') && z.id)
   const total = setCount(set)
   const blocked = perPlayerBlock(def, set)
   const note = startsWrong(def, set) ?? blocked
@@ -234,13 +234,13 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
           {zones.map(z => <option key={z.id} value={z.id}>{z.label || z.id}</option>)}
         </select>
         <label className="dz-check dz-ps-per" title="Each player gets their own set">
-          <input type="checkbox" checked={set.perPlayer ?? false} disabled={readOnly || (blocked !== null)} aria-describedby={note ? 'dz-ps-note' : undefined}
+          <input type="checkbox" checked={set.scope === 'player'} disabled={readOnly || (blocked !== null)} aria-describedby={note ? 'dz-ps-note' : undefined}
             onChange={e => update(d => ({
               ...d,
               components: d.components.map((s, i) => {
                 if (i !== index) return s
                 const n = { ...s }
-                if (e.target.checked) n.perPlayer = true; else delete n.perPlayer
+                if (e.target.checked) n.scope = 'player'; else delete n.scope
                 const ok = (d.zones ?? []).find(z => z.id === s.zone && z.scope === (e.target.checked ? 'player' : 'shared'))
                 const fallback = (d.zones ?? []).find(z => z.scope === (e.target.checked ? 'player' : 'shared'))
                 if (!ok && fallback) n.zone = fallback.id

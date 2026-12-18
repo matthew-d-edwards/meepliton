@@ -57,7 +57,7 @@ export interface BuilderMeta {
 }
 
 export interface GameDefinition {
-  schemaVersion: 1
+  schemaVersion: 2
   /** Section 22. Never played; absent from what a table stores. */
   builder?: BuilderMeta
   meta: {
@@ -286,8 +286,8 @@ export interface ComponentSet {
   /** Per-piece values that rules may change. */
   state?: Record<string, Json>
   count?: number
-  /** One set per player; instances get a read-only `owner` property. */
-  perPlayer?: boolean
+  /** `player`: one set per player; instances get a read-only `owner` property. */
+  scope?: ZoneScope
   /** Section 15.2: single named pieces of this type, each able to override abilities. */
   items?: ItemDef[]
   /** Section 15.2: defaults for every piece of this type. */
@@ -370,6 +370,9 @@ export interface BoardDef {
   aspect?: number
   drawLinks?: boolean
   linkPlaces?: boolean
+  /** Section 32.2: whose it is, and who sees the pieces; the same two settings as a zone. Default `shared`, `public`. */
+  scope?: ZoneScope
+  visibility?: ZoneVisibility
   /** Section 15.2: rules of the pieces here are switched on. */
   live?: boolean
   /** Section 16.2 */
@@ -409,7 +412,7 @@ export interface ZoneDef {
 
 export interface VarDef extends PropertyDecl {
   id: string
-  scope: 'global' | 'player'
+  scope: ZoneScope
   initial?: Json
   /** A derived variable: recalculated when read, never assigned. */
   compute?: Expr
@@ -603,7 +606,13 @@ export interface ZoneView {
 }
 
 export interface BoardView {
+  /** The container's key: its id, or `id|<player>` for one player's copy (section 32.2). */
+  key: string
   id: string
+  /** The player whose copy this is; null for a shared board. */
+  owner: string | null
+  /** Sent when not public; then a space's or link's `cards` may be null for a viewer who may not look. */
+  visibility?: ZoneVisibility
   label: string
   /** How the designer wants it drawn (section 18). Default "pieces". */
   display?: DisplayMode
@@ -623,8 +632,8 @@ export interface SpaceView {
   w: number
   h: number
   outline: SpaceOutline
-  /** bottom → top */
-  cards: CardView[]
+  /** bottom → top; null when the viewer may not see the pieces (the count is still sent). */
+  cards: CardView[] | null
   /** How many pieces are here (may exceed `cards.length` when some are hidden). */
   count?: number
   /** A palette name or hex colour for the space itself, when the game gives one. */
@@ -647,7 +656,9 @@ export interface LinkView {
   color: string | null
   /** Section 25.4: this link's own answer (a board's sides are drawn while its cell links are not). */
   drawn: boolean
-  cards: CardView[]
+  /** null when the viewer may not see the pieces. */
+  cards: CardView[] | null
+  count?: number
   /** Section 25.3: the link's declared values; present only when its board declares `linkState`. Public. */
   state?: Record<string, Json>
 }

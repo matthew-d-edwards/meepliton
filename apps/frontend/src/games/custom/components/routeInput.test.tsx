@@ -13,7 +13,7 @@ import type { BoardView, CustomView, LegalAction, LinkView, SpaceView } from '..
 const sp = (id: string, label: string, x: number): SpaceView => ({ key: `map@${id}`, id, label, x, y: 50, w: 12, h: 24, outline: 'round', cards: [] })
 const ln = (id: string, from: string, to: string): LinkView => ({ key: `map@~${id}`, id, from, to, kind: 'rail', label: `${from} - ${to}`, color: null, drawn: true, cards: [] })
 const board: BoardView = {
-  id: 'map', label: 'Map', aspect: 2,
+  key: 'map', owner: null, id: 'map', label: 'Map', aspect: 2,
   spaces: [sp('a', 'Ayr', 10), sp('b', 'Bath', 40), sp('c', 'Crewe', 70), sp('d', 'Deal', 90)],
   links: [ln('ab', 'a', 'b'), ln('bc', 'b', 'c'), ln('cd', 'c', 'd')],
 }

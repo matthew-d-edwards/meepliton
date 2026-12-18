@@ -37,7 +37,10 @@ export function Tray({ model: m, blocks, cover }: Props) {
   const picked = m.picker.selectedIds
   const strays: JSX.Element[] = []
   for (const z of m.shared) if (!cover.shared(z.id) && zoneActionable(z, m.pickSel, picked)) strays.push(<ZoneView key={`s|${z.id}`} zone={z} {...m.zoneProps} />)
-  for (const [id, b] of blocks.boards) if (!cover.shared(id) && b.actionable) strays.push(<div key={`b|${id}`}>{b.node}</div>)
+  for (const b of blocks.copies) {
+    const covered = b.owner === null ? cover.shared(b.id) : b.owner === m.me?.id ? cover.mineBoard(b.id) : cover.othersBoard(b.id)
+    if (!covered && b.actionable) strays.push(<div key={`b|${b.owner ?? ''}|${b.id}`}>{b.node}</div>)
+  }
   if (m.me) for (const z of m.zonesOf(m.me.id)) if (!cover.mine(z.id) && zoneActionable(z, m.pickSel, picked)) strays.push(<ZoneView key={`m|${z.key}`} zone={z} {...m.myZoneProps} />)
   for (const o of m.opponents) for (const z of m.zonesOf(o.id)) if (!cover.others(z.id) && zoneActionable(z, m.pickSel, picked)) strays.push(<ZoneView key={`o|${z.key}`} zone={z} {...m.zoneProps} />)
 

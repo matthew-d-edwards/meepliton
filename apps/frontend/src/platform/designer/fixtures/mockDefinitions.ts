@@ -3,7 +3,7 @@
 import type { GameDefinition } from '../../../engine/types'
 
 export const crazyEights: GameDefinition = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   meta: { name: 'Crazy Eights', description: 'Match the suit or rank; eights are wild.', minPlayers: 2, maxPlayers: 5, teams: 'none' },
   components: [
     { id: 'cards', zone: 'deck', product: { suit: ['clubs', 'diamonds', 'hearts', 'spades'], rank: ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'] }, props: { kind: 'card' }, count: 1 },
@@ -13,7 +13,7 @@ export const crazyEights: GameDefinition = {
     { id: 'discard', label: 'Discard', scope: 'shared', visibility: 'top', layout: 'pile' },
     { id: 'hand', label: 'Hand', scope: 'player', visibility: 'owner', layout: 'fan' },
   ],
-  vars: [{ id: 'suit', scope: 'global', initial: '', label: 'Suit', show: true }],
+  vars: [{ id: 'suit', scope: 'shared', initial: '', label: 'Suit', show: true }],
   functions: [{ id: 'isRed', params: ['c'], body: 'c.suit == "hearts" || c.suit == "diamonds"' }],
   setup: 'shuffle(deck);\nforeach (p in players) {\n  moveTop(deck, p.hand, 5);\n}\nmoveTop(deck, discard, 1);\nsuit = top(discard).suit;',
   phases: [{ id: 'play', label: 'Play', active: 'current', prompt: 'Play a card or draw', actions: ['playCard', 'draw'] }],
@@ -41,10 +41,10 @@ export const crazyEights: GameDefinition = {
 }
 
 export const fourInARow: GameDefinition = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   meta: { name: 'Four in a Row', description: 'Drop discs; connect four to win.', minPlayers: 2, maxPlayers: 2, teams: 'none' },
   boards: [{ id: 'grid', label: 'Board', generate: { kind: 'grid', rows: 6, cols: 7 } }],
-  components: [{ id: 'discs', zone: 'supply', perPlayer: true, count: 21, props: { kind: 'disc' } }],
+  components: [{ id: 'discs', zone: 'supply', scope: 'player', count: 21, props: { kind: 'disc' } }],
   zones: [{ id: 'supply', label: 'Supply', scope: 'player', visibility: 'hidden', layout: 'pile' }],
   vars: [],
   setup: '',
@@ -62,7 +62,7 @@ export const fourInARow: GameDefinition = {
 
 /** A hand-drawn map: spaces and links, with links that pieces can sit on. */
 export const routeMap: GameDefinition = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   meta: { name: 'Rail Barons', description: 'Claim routes between towns.', minPlayers: 2, maxPlayers: 4, teams: 'none' },
   boards: [{
     id: 'map', label: 'Map', aspect: 1.5, drawLinks: true, linkPlaces: true,
@@ -80,7 +80,7 @@ export const routeMap: GameDefinition = {
     ],
   }],
   components: [
-    { id: 'trains', zone: 'depot', perPlayer: true, count: 20, props: { kind: 'train' }, state: { claimed: false } },
+    { id: 'trains', zone: 'depot', scope: 'player', count: 20, props: { kind: 'train' }, state: { claimed: false } },
   ],
   zones: [{ id: 'depot', label: 'Depot', scope: 'player', visibility: 'hidden', layout: 'pile' }],
   vars: [{ id: 'points', scope: 'player', initial: 0, label: 'Points', show: true }],
@@ -98,7 +98,7 @@ export const routeMap: GameDefinition = {
 
 /** Secret simultaneous bids, a triggered rule, a standing rule and a reusable step. */
 export const sealedBids: GameDefinition = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   meta: { name: 'Sealed Bids', description: 'Everyone bids at once; the highest bid wins the round.', minPlayers: 2, maxPlayers: 5, teams: 'none' },
   components: [],
   zones: [],

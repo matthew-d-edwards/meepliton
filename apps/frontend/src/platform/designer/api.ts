@@ -3,6 +3,7 @@ import type {
   AssetInfo, Catalog, DefinitionDetail, DefinitionMember, DefinitionSummary, DefinitionVisibility, Diagnostic, Expr, GameDefinition,
   OptionValue, SimulationReport, Stmt, TableSetupRequest,
 } from '../../engine/types'
+import { upgradeDefinition } from '../../engine/upgrade'
 
 export class ApiError extends Error {
   readonly status: number
@@ -61,7 +62,11 @@ export const designerApi = {
   catalog: () => request<Catalog>('GET', '/catalog'),
   list: () => request<DefinitionSummary[]>('GET', '/definitions'),
   create: (input: { name?: string; templateId?: string }) => request<{ id: string }>('POST', '/definitions', input),
-  get: (id: string) => request<DefinitionDetail>('GET', `/definitions/${encodeURIComponent(id)}`),
+  /** The one place a stored definition comes in: a game saved in an older version is upgraded here (engine/upgrade.ts). */
+  get: async (id: string): Promise<DefinitionDetail> => {
+    const detail = await request<DefinitionDetail>('GET', `/definitions/${encodeURIComponent(id)}`)
+    return { ...detail, content: upgradeDefinition(detail.content) }
+  },
   save: (id: string, content: GameDefinition, revision: number) =>
     request<SaveResult>('PUT', `/definitions/${encodeURIComponent(id)}`, { content, revision }),
   remove: (id: string) => request<void>('DELETE', `/definitions/${encodeURIComponent(id)}`),

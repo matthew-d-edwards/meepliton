@@ -3,7 +3,7 @@ import type { GameDefinition, Script } from '../../../../engine/types'
 import { buildFlow } from './flowModel'
 import { canSetNext, readNext, setNext, withGoto } from './nextModel'
 
-const game = (phases: unknown[], actions: unknown[] = []): GameDefinition => ({ schemaVersion: 1, meta: { name: 'B', description: '', minPlayers: 2, maxPlayers: 2 }, components: [], zones: [], vars: [], actions, phases }) as unknown as GameDefinition
+const game = (phases: unknown[], actions: unknown[] = []): GameDefinition => ({ schemaVersion: 2, meta: { name: 'B', description: '', minPlayers: 2, maxPlayers: 2 }, components: [], zones: [], vars: [], actions, phases }) as unknown as GameDefinition
 const ph = (id: string, extra: Record<string, unknown> = {}) => ({ id, label: id.toUpperCase(), active: 'current', actions: [], ...extra })
 const read = (d: GameDefinition, id: string) => readNext(d, buildFlow(d), id)
 

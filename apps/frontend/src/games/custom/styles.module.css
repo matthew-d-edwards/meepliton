@@ -384,6 +384,11 @@ g[data-color='plain'] { --lc: var(--g-text); }
   font-family: var(--g-f-mono); font-size: .65rem; line-height: 1.3; color: var(--g-bright);
   background: var(--g-overlay); border: 1px solid var(--g-edge-strong); border-radius: var(--radius-pill);
 }
+.faceDown {
+  display: grid; place-items: center; width: 62%; aspect-ratio: 5 / 7; max-height: 80%; box-sizing: border-box;
+  background: var(--g-card-back); color: var(--g-back-text); border: 1px dashed var(--g-edge-strong); border-radius: var(--radius-sm);
+  font-family: var(--g-f-mono); font-size: .7rem; line-height: 1;
+}
 .marker { width: 30%; aspect-ratio: 1; border-radius: 50%; border: 2px dashed var(--g-cue); }
 .check {
   position: absolute; left: 0; top: 0; min-width: var(--space-4); text-align: center; font-size: .7rem; line-height: 1.3;

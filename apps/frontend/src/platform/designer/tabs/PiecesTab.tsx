@@ -1,4 +1,4 @@
-import type { BoardDef, ComponentSet, GameDefinition, Json, VarDef, ZoneDef } from '../../../engine/types'
+import type { BoardDef, ComponentSet, GameDefinition, Json, VarDef, ZoneDef, ZoneScope, ZoneVisibility } from '../../../engine/types'
 import { CheckField, NumberField, SegField, SelectField, TextField, uniqueId } from '../fields'
 import { useDesigner, fieldId } from '../context'
 import { ChipInput, DiagnosticList, ListItem, Section, moveItem } from '../ui'
@@ -27,9 +27,14 @@ export function setCount(s: ComponentSet): number {
   return combos * Math.max(0, s.count ?? 1) + items
 }
 
+function omitScope(s: ComponentSet): ComponentSet {
+  const { scope: _scope, ...rest } = s
+  return rest
+}
+
 /** Pieces for a whole table: per-player sets repeat once for every player (counted at the largest table). */
 function tableCount(s: ComponentSet, players: number): number {
-  return setCount(s) * (s.perPlayer ? players : 1)
+  return setCount(s) * (s.scope === 'player' ? players : 1)
 }
 
 function onlyScalars(r: Record<string, Json>): Record<string, Scalar> {
@@ -114,7 +119,7 @@ export function PiecesTab({ def, update }: Props) {
           {def.components.map((s, i) => {
             const p = `components[${i}]`
             return (
-              <ListItem key={i} path={p} noun="set" index={i} count={def.components.length} title={s.id} summary={s.perPlayer ? `${setCount(s)} per player` : `${setCount(s)} pieces`}
+              <ListItem key={i} path={p} noun="set" index={i} count={def.components.length} title={s.id} summary={s.scope === 'player' ? `${setCount(s)} per player` : `${setCount(s)} pieces`}
                 when={s.when} tags={replacesTag(def, base, 'components', s.id)}
                 onMove={d => setComponents(l => moveItem(l, i, d))} onRemove={() => setComponents(l => l.filter((_, j) => j !== i))}>
                 <PieceTypeFields def={def} index={i} update={update} />
@@ -180,7 +185,7 @@ export function PiecesTab({ def, update }: Props) {
           {def.vars.map((v, i) => {
             const p = `vars[${i}]`
             return (
-              <ListItem key={i} path={p} noun="variable" index={i} count={def.vars.length} title={v.id} summary={`${v.scope === 'global' ? 'whole game' : 'each player'}`}
+              <ListItem key={i} path={p} noun="variable" index={i} count={def.vars.length} title={v.id} summary={`${v.scope === 'shared' ? 'whole game' : 'each player'}`}
                 when={v.when} tags={replacesTag(def, base, 'vars', v.id)}
                 onMove={d => setVars(l => moveItem(l, i, d))} onRemove={() => setVars(l => l.filter((_, j) => j !== i))}>
                 <VarFields def={def} index={i} update={update} />
@@ -210,17 +215,17 @@ export function PieceTypeFields({ def, index: i, update }: ItemProps) {
     ...(def.extends && base ? base.zones.filter(z => !(def.remove ?? []).includes(`zones/${z.id}`) && !def.zones.some(o => o.id === z.id)) : []),
     ...def.zones,
   ]
-  const startZones = zoneChoices.filter(z => z.scope === (s.perPlayer ? 'player' : 'shared') && z.id)
+  const startZones = zoneChoices.filter(z => z.scope === (s.scope === 'player' ? 'player' : 'shared') && z.id)
   return (
     <>
         <TextField path={`${p}.id`} slug label="Name" value={s.id} onChange={v => upd({ ...s, id: v })} />
-        <CheckField path={`${p}.perPlayer`} label="One set for each player" readOnly={readOnly}
-          checked={s.perPlayer ?? false} onChange={on => upd({ ...s, perPlayer: on })} />
+        <CheckField path={`${p}.scope`} label="One set for each player" readOnly={readOnly}
+          checked={s.scope === 'player'} onChange={on => upd(on ? { ...s, scope: 'player' } : omitScope(s))} />
         <p className="dz-hint">Each piece then has an owner (the player it was made for). Its starting zone must be a zone that belongs to each player.</p>
         <SelectField
           path={`${p}.zone`}
           label="Starts in zone"
-          hint={s.perPlayer ? 'Choose one of the zones that belong to each player.' : 'Only shared zones can hold the starting pieces.'}
+          hint={s.scope === 'player' ? 'Choose one of the zones that belong to each player.' : 'Only shared zones can hold the starting pieces.'}
           value={s.zone}
           options={[
             ...(startZones.some(z => z.id === s.zone) ? [] : [{ value: s.zone, label: s.zone || 'Choose a zone' }]),
@@ -264,6 +269,30 @@ export function PieceTypeFields({ def, index: i, update }: ItemProps) {
 }
 
 /** The editing form of one board (spaces, links, picture). */
+/** Whose a place container is and who sees its pieces: the same two fields for a zone and for a board. */
+function WhoFields({ path, noun, scope, visibility, onChange }: { path: string; noun: 'zone' | 'board'; scope: ZoneScope; visibility: ZoneVisibility; onChange: (scope: ZoneScope, visibility: ZoneVisibility) => void }) {
+  const { readOnly } = useDesigner()
+  return (
+    <>
+      <SegField
+        path={`${path}.scope`} label={`Whose ${noun} is it?`} readOnly={readOnly} value={scope}
+        options={[{ value: 'shared', label: 'Shared by everyone' }, { value: 'player', label: 'One for each player' }]}
+        onChange={v => onChange(v, v === 'shared' && visibility === 'owner' ? 'public' : visibility)}
+      />
+      <SelectField
+        path={`${path}.visibility`} label="Who sees the cards?" value={visibility}
+        options={[
+          { value: 'public', label: 'Everyone sees all cards' },
+          { value: 'owner', label: 'Only the owner', disabled: scope === 'shared' },
+          { value: 'hidden', label: 'Nobody (face down)' },
+          { value: 'top', label: 'Only the top card' },
+        ]}
+        onChange={v => onChange(scope, v)}
+      />
+    </>
+  )
+}
+
 export function BoardFields({ def, index: i, update }: ItemProps) {
   const { readOnly } = useDesigner()
   const diags = useFieldDiagnostics('boards')
@@ -275,6 +304,8 @@ export function BoardFields({ def, index: i, update }: ItemProps) {
   const own = diags.filter(d => d.path === p)
   return (
     <>
+        <WhoFields path={p} noun="board" scope={b.scope ?? 'shared'} visibility={b.visibility ?? 'public'}
+          onChange={(scope, visibility) => edit(x => { const n = { ...x }; if (scope === 'shared') delete n.scope; else n.scope = scope; if (visibility === 'public') delete n.visibility; else n.visibility = visibility; return n })} />
         <CheckField path={`${p}.live`} label="Live: pieces on this board have their rules switched on" readOnly={readOnly}
           checked={b.live ?? false} onChange={on => edit(x => { const n = { ...x }; if (on) n.live = true; else delete n.live; return n })} />
         <BoardEditor board={b} index={i} edit={edit} imageUrl={artId ? assetUrl(artId) : null} />
@@ -305,21 +336,7 @@ export function ZoneFields({ def, index: i, update }: ItemProps) {
           <TextField path={`${p}.id`} slug label="Name" value={z.id} onChange={v => upd({ ...z, id: v })} />
           <TextField path={`${p}.label`} label="Label shown to players" value={z.label ?? ''} onChange={v => upd({ ...z, label: v })} />
         </div>
-        <SegField
-          path={`${p}.scope`} label="Whose zone is it?" readOnly={readOnly} value={z.scope}
-          options={[{ value: 'shared', label: 'Shared by everyone' }, { value: 'player', label: 'One for each player' }]}
-          onChange={v => upd({ ...z, scope: v, visibility: v === 'shared' && z.visibility === 'owner' ? 'public' : z.visibility })}
-        />
-        <SelectField
-          path={`${p}.visibility`} label="Who sees the cards?" value={z.visibility}
-          options={[
-            { value: 'public', label: 'Everyone sees all cards' },
-            { value: 'owner', label: 'Only the owner', disabled: z.scope === 'shared' },
-            { value: 'hidden', label: 'Nobody (face down)' },
-            { value: 'top', label: 'Only the top card' },
-          ]}
-          onChange={v => upd({ ...z, visibility: v })}
-        />
+        <WhoFields path={p} noun="zone" scope={z.scope} visibility={z.visibility} onChange={(scope, visibility) => upd({ ...z, scope, visibility })} />
         <SegField
           path={`${p}.layout`} label="Layout" readOnly={readOnly} value={z.layout ?? 'pile'}
           options={[{ value: 'pile', label: '\u25A3 Pile' }, { value: 'row', label: '\u25AD\u25AD\u25AD Row' }, { value: 'fan', label: '\u2312 Fan' }]}
@@ -356,8 +373,8 @@ export function VarFields({ def, index: i, update }: ItemProps) {
         </div>
         <SegField
           path={`${p}.scope`} label="Kept for" readOnly={readOnly} value={v.scope}
-          options={[{ value: 'global', label: 'The whole game' }, { value: 'player', label: 'Each player' }]}
-          onChange={x => upd({ ...v, scope: x, visibility: x === 'global' && v.visibility === 'owner' ? 'public' : v.visibility })}
+          options={[{ value: 'shared', label: 'The whole game' }, { value: 'player', label: 'Each player' }]}
+          onChange={x => upd({ ...v, scope: x, visibility: x === 'shared' && v.visibility === 'owner' ? 'public' : v.visibility })}
         />
         <CheckField path={`${p}.compute`} label="Worked out automatically (calculated from other values, never set directly)" readOnly={readOnly}
           checked={v.compute !== undefined}
@@ -376,7 +393,7 @@ export function VarFields({ def, index: i, update }: ItemProps) {
           value={v.visibility ?? 'public'}
           options={[
             { value: 'public', label: 'Everyone' },
-            { value: 'owner', label: 'Only that player', disabled: v.scope === 'global' },
+            { value: 'owner', label: 'Only that player', disabled: v.scope === 'shared' },
             { value: 'hidden', label: 'Nobody (only the rules can use it)' },
           ]}
           onChange={x => upd({ ...v, visibility: x === 'public' ? undefined : x })}

@@ -374,7 +374,7 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
     setDetails(w.id)
   }
   const countOf = (w: WidgetDef): boolean => (w.type === 'board' ? (def.boards ?? []).find(b => b.id === w.of)?.display : def.zones.find(z => z.id === w.of)?.display) === 'count'
-  const sharedThing = (w: WidgetDef): boolean => (w.type === 'board' && thingOf(def, w) !== null) || (w.type === 'zone' && def.zones.some(z => z.id === w.of && z.scope === 'shared'))
+  const sharedThing = (w: WidgetDef): boolean => (w.type === 'board' && thingOf(def, w) !== null && !(def.boards ?? []).some(b => b.id === w.of && b.scope === 'player')) || (w.type === 'zone' && def.zones.some(z => z.id === w.of && z.scope === 'shared'))
 
   const buttonsFor = (w: WidgetDef): ToolButton[] => {
     const name = nameOfWidget(w)
@@ -425,7 +425,7 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
     return under + 260 <= sizeH ? { left, top: under } : { left, top: Math.max(0, Math.min(px.top + 8, sizeH - 260)) }
   }
   const seatOf = (w: WidgetDef): ToolSeat | undefined => {
-    const per = (w.type === 'zone' && def.zones.some(z => z.id === w.of && z.scope === 'player')) || (w.type === 'value' && def.vars.some(v => v.id === w.of && v.scope === 'player'))
+    const per = (w.type === 'zone' && def.zones.some(z => z.id === w.of && z.scope === 'player')) || (w.type === 'board' && (def.boards ?? []).some(b => b.id === w.of && b.scope === 'player')) || (w.type === 'value' && def.vars.some(v => v.id === w.of && v.scope === 'player'))
     if (!per) return undefined
     return { value: w.seat ?? 'me', disabled: readOnly, set: seat => { run(`Show ${seat === 'me' ? 'mine' : seat === 'others' ? 'the others\u2019' : 'everyone\u2019s'} ${nameOfWidget(w)}`, d => G.setProps(d, w.id, { seat })) } }
   }

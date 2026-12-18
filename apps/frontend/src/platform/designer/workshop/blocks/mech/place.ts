@@ -36,7 +36,7 @@ export function placeKind(): BlockKind {
       const zone = (ctx.def.zones ?? []).find(z => z.id === comp.zone)
       if (!zone) return { error: 'The piece has nowhere to start.' }
       const seat = seatOf(p.owner)
-      if (comp.perPlayer === true ? !(seat !== null || p.owner === 'each') : p.owner !== 'none') return { error: 'That owner does not fit this piece.' }
+      if (comp.scope === 'player' ? !(seat !== null || p.owner === 'each') : p.owner !== 'none') return { error: 'That owner does not fit this piece.' }
 
       // A side (section 27) is a link, found with `link`; every other place is a space.
       const sides = p.at.filter(isSide)

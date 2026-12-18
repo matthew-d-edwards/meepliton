@@ -202,10 +202,10 @@ describe('slot typing for every node kind the sentence model has', () => {
     expect(callWants('somethingTheGameMade', 3, env)).toEqual(['any', 'any', 'any'])
   })
   it('a declared value types as what it holds', () => {
-    expect(varType({ id: 'a', scope: 'global', type: 'toggle' })).toBe('bool')
-    expect(varType({ id: 'a', scope: 'global', type: 'choice' })).toBe('text')
-    expect(varType({ id: 'a', scope: 'global', initial: 3 })).toBe('number')
-    expect(varType({ id: 'a', scope: 'global' })).toBe('any')
+    expect(varType({ id: 'a', scope: 'shared', type: 'toggle' })).toBe('bool')
+    expect(varType({ id: 'a', scope: 'shared', type: 'choice' })).toBe('text')
+    expect(varType({ id: 'a', scope: 'shared', initial: 3 })).toBe('number')
+    expect(varType({ id: 'a', scope: 'shared' })).toBe('any')
   })
 })
 

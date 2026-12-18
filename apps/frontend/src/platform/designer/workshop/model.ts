@@ -161,12 +161,12 @@ export function pieceTypeOfCard(def: GameDefinition, cardId: string, players: nu
     return items > 0 && lens.length === 0 ? items : combos * Math.max(0, s.count ?? 1) + items
   }
   let at = 0
-  for (const s of def.components.filter(x => !x.perPlayer)) {
+  for (const s of def.components.filter(x => x.scope !== 'player')) {
     const size = sizeOf(s)
     if (n <= at + size) return s.id
     at += size
   }
-  const per = def.components.filter(x => x.perPlayer)
+  const per = def.components.filter(x => x.scope === 'player')
   for (let p = 0; p < Math.max(players, 1); p++) {
     for (const s of per) {
       const size = sizeOf(s)

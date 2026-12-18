@@ -260,7 +260,7 @@ const get = (target: Expr, prop: string): Expr => ({ op: 'get', target, prop })
 const lit = (value: string): Expr => ({ op: 'lit', value })
 
 const RACE = {
-  schemaVersion: 1, meta: { name: 'Race', description: '', minPlayers: 2, maxPlayers: 4 }, components: [], zones: [], phases: [], actions: [],
+  schemaVersion: 2, meta: { name: 'Race', description: '', minPlayers: 2, maxPlayers: 4 }, components: [], zones: [], phases: [], actions: [],
   boards: [{ id: 'track', label: 'Track', generate: { kind: 'track', count: 20 } }],
   vars: [{ id: 'pawn', label: 'Pawn', scope: 'player', initial: null }],
 } as unknown as GameDefinition

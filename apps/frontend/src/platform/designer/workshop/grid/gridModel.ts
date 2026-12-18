@@ -81,7 +81,7 @@ const thingExists = (def: GameDefinition, type: string, of: string): boolean => 
 }
 const needsOf = (type: string): boolean => THING_TYPES.includes(type) || type === 'button'
 const isPerPlayer = (def: GameDefinition, type: string, of: string | undefined): boolean =>
-  of !== undefined && ((type === 'zone' && def.zones.some(z => z.id === of && z.scope === 'player')) || (type === 'value' && def.vars.some(v => v.id === of && v.scope === 'player')))
+  of !== undefined && ((type === 'zone' && def.zones.some(z => z.id === of && z.scope === 'player')) || (type === 'board' && (def.boards ?? []).some(b => b.id === of && b.scope === 'player')) || (type === 'value' && def.vars.some(v => v.id === of && v.scope === 'player')))
 /** A thing the Box can hold: shared, so `display: none` is its way of being off the table. */
 const isSharedThing = (def: GameDefinition, w: WidgetDef): boolean =>
   w.of !== undefined && THING_TYPES.includes(w.type) && !isPerPlayer(def, w.type, w.of) && thingExists(def, w.type, w.of)
@@ -95,7 +95,7 @@ function showableIds(def: GameDefinition, type: string): Set<string> {
     for (const z of def.zones) if (z.scope === 'player') ids.add(z.id)
     for (const v of def.vars) if (v.scope === 'player') ids.add(v.id)
   } else if (type === 'values') {
-    for (const v of def.vars) if (v.scope === 'global') ids.add(v.id)
+    for (const v of def.vars) if (v.scope === 'shared') ids.add(v.id)
   }
   return ids
 }

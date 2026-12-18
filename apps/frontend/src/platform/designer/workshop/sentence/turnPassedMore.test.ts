@@ -4,7 +4,7 @@ import { envForRule, movesCausing, turnPassedFor } from './env'
 
 type Act = { id: string; effect: unknown }
 const game = (actions: Act[]): GameDefinition => ({
-  schemaVersion: 1, meta: { name: 'T', description: '', minPlayers: 2, maxPlayers: 4 }, components: [],
+  schemaVersion: 2, meta: { name: 'T', description: '', minPlayers: 2, maxPlayers: 4 }, components: [],
   zones: [{ id: 'stock', scope: 'shared' }, { id: 'discard', scope: 'shared' }, { id: 'hand', scope: 'player' }],
   vars: [], phases: [], actions: actions.map(a => ({ id: a.id, label: a.id, params: [], require: [], effect: a.effect })),
 }) as unknown as GameDefinition

@@ -65,10 +65,10 @@ export function collectTargets(view: CustomView, describe: (c: CardView) => stri
   for (const z of view.zones) addCards(z.cards ?? [])
   for (const b of view.boards) {
     const spaceName = (id: string) => b.spaces.find(s => s.id === id)?.label || id
-    for (const sp of b.spaces) { labels.set(sp.key, sp.label || sp.id); addCards(sp.cards) }
+    for (const sp of b.spaces) { labels.set(sp.key, sp.label || sp.id); addCards(sp.cards ?? []) }
     for (const l of b.links) {
       if (l.key !== null) labels.set(l.key, `${spaceName(l.from)} to ${spaceName(l.to)}${l.label ? ` (${l.label})` : ''}`)
-      addCards(l.cards)
+      addCards(l.cards ?? [])
     }
   }
   const ids = new Set<string>()

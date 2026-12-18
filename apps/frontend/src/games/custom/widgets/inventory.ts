@@ -147,7 +147,7 @@ export function inventoryFromView(view: CustomView, timers = false): Inventory {
   }
   const me = view.players[0]
   return {
-    boards: view.boards.filter(b => mode(b.display) !== 'none').map(b => ({ id: b.id, label: b.label, aspect: b.aspect, display: mode(b.display) })),
+    boards: view.boards.filter((b, i) => mode(b.display) !== 'none' && view.boards.findIndex(x => x.id === b.id) === i).map(b => ({ id: b.id, label: b.label, aspect: b.aspect, display: mode(b.display) })),
     zones,
     playerZones,
     playerVars: (me?.vars ?? []).filter(v => v.display !== 'none').map(v => v.id),
@@ -180,7 +180,7 @@ export function inventoryFromDefinition(def: GameDefinition): Inventory {
     zones,
     playerZones: (def.zones ?? []).filter(z => z.scope === 'player').map(z => z.id),
     playerVars: (def.vars ?? []).filter(v => v.scope === 'player' && shown(v)).map(v => v.id),
-    globals: (def.vars ?? []).filter(v => v.scope === 'global' && shown(v)).map(v => v.id),
+    globals: (def.vars ?? []).filter(v => v.scope === 'shared' && shown(v)).map(v => v.id),
     timers: (def.phases ?? []).some(p => p.timeLimit !== undefined) || (def.rules ?? []).some(r => r.on === 'timer'),
     prompts: (def.prompts ?? []).length > 0,
     undo: def.meta?.undo !== undefined && def.meta?.undo !== 'none',

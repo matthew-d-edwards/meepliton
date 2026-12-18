@@ -18,7 +18,15 @@ export interface WidgetProps { def: LiveWidget; place: Place }
 
 /** A board or shared zone, drawn once, ready to sit in a widget or a tab. */
 export interface Block { label: string; node: ReactNode; actionable: boolean }
-export interface Blocks { boards: ReadonlyMap<string, Block>; zones: ReadonlyMap<string, Block> }
+/** One copy of a board: the shared one, or one player's. */
+export interface BoardBlock extends Block { id: string; owner: string | null }
+export interface Blocks {
+  /** By board id: the shared board, or the viewer's own copy of a per-player one. */
+  boards: ReadonlyMap<string, Block>
+  /** Every copy in view order (a per-player board has one for each player). */
+  copies: readonly BoardBlock[]
+  zones: ReadonlyMap<string, Block>
+}
 
 /** True inside a derived (hugging) table: nothing is fitted to a box, so measuring a box is pointless. */
 export const FlowContext = createContext(false)

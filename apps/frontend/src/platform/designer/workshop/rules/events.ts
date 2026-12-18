@@ -273,7 +273,7 @@ export function defaultPlace(def: GameDefinition, leaving = false): string {
   const ids = sharedZones(def)
   const played = ids.find(id => /discard|played|play|table|centre|center|trick|pile/i.test(id))
   if (!leaving && played) return played
-  const stock = def.components.find(c => !c.perPlayer && ids.includes(c.zone))?.zone
+  const stock = def.components.find(c => c.scope !== 'player' && ids.includes(c.zone))?.zone
   return (leaving ? stock : ids.find(id => id !== stock)) ?? ids[0] ?? ''
 }
 

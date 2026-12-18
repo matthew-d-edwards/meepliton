@@ -8,7 +8,7 @@ const zonesOf = (def: GameDefinition): { id: string; scope: string }[] => (def.z
 
 /** Why the Per player tick cannot be flipped, or null when it can. */
 export function perPlayerBlock(def: GameDefinition, set: ComponentSet): string | null {
-  const want = set.perPlayer === true ? 'shared' : 'player'
+  const want = set.scope === 'player' ? 'shared' : 'player'
   if (zonesOf(def).some(z => z.scope === want)) return null
   return want === 'player' ? 'Add a place each player has first' : 'Add a shared place first'
 }
@@ -17,8 +17,8 @@ export function perPlayerBlock(def: GameDefinition, set: ComponentSet): string |
 export function startsWrong(def: GameDefinition, set: ComponentSet): string | null {
   const z = zonesOf(def).find(x => x.id === set.zone)
   if (!z) return null
-  if (set.perPlayer === true && z.scope !== 'player') return 'Starts in a shared place: choose one each player has'
-  if (set.perPlayer !== true && z.scope === 'player') return 'Starts in a place each player has: choose a shared one'
+  if (set.scope === 'player' && z.scope !== 'player') return 'Starts in a shared place: choose one each player has'
+  if (set.scope !== 'player' && z.scope === 'player') return 'Starts in a place each player has: choose a shared one'
   return null
 }
 

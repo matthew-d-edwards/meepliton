@@ -4,7 +4,7 @@ import { envForRule } from './env'
 import { stepStarters } from './defaults'
 
 const game = (actions: { id: string; effect: string }[]): GameDefinition => ({
-  schemaVersion: 1, meta: { name: 'T', description: '', minPlayers: 2, maxPlayers: 4 },
+  schemaVersion: 2, meta: { name: 'T', description: '', minPlayers: 2, maxPlayers: 4 },
   components: [{ id: 'card', zone: 'stock', count: 10 }],
   zones: [{ id: 'stock', label: 'Stock', scope: 'shared', visibility: 'hidden', layout: 'stack' }, { id: 'discard', label: 'Discard', scope: 'shared', visibility: 'public', layout: 'stack' }, { id: 'hand', label: 'Hand', scope: 'player', visibility: 'owner', layout: 'row' }],
   vars: [], phases: [{ id: 'play', label: 'Play', active: 'current', actions: actions.map(a => a.id) }],

@@ -7,8 +7,9 @@ import { useWorkshop } from '../ctx'
 import * as C from '../commands'
 import { Fold } from './Fold'
 import { Group, Pick, Seg, Stepper, Switch, Text } from './controls'
-import { Seen, limitOf, setLimit, setSeen, setShuffle, shuffleAtStart } from './placeModel'
+import { limitOf, setLimit, setSeen, setShuffle, shuffleAtStart } from './placeModel'
 import { useEdit } from './useEdit'
+import { WhoSees, seenAfterWhose } from './WhoSees'
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
 
@@ -46,15 +47,11 @@ export function PlaceDetails({ def, index: i, update }: { def: GameDefinition; i
   return (
     <>
       <Text label="Label" value={z.label ?? ''} disabled={ro} onChange={v => upd({ ...z, label: v })} />
-      <Group title="Who sees">
-        <Seg label="Whose" value={z.scope} disabled={ro} options={[{ value: 'shared', label: 'Shared' }, { value: 'player', label: 'Each player' }]}
-          onChange={v => upd({ ...z, scope: v, visibility: v === 'shared' && z.visibility === 'owner' ? 'public' : z.visibility })} />
-        <Seg<Seen> label="Seen by" value={z.visibility} disabled={ro}
-          options={[{ value: 'public', label: 'All' }, { value: 'owner', label: 'Owner', disabled: z.scope === 'shared' }, { value: 'top', label: 'Top only' }, { value: 'hidden', label: 'None' }]}
-          onChange={v => edit.set('Change who sees it', d => setSeen(d, z.id, v))} />
+      <WhoSees whose={z.scope} seen={z.visibility} disabled={ro} onWhose={v => upd({ ...z, scope: v, visibility: seenAfterWhose(v, z.visibility) })}
+        onSeen={v => edit.set('Change who sees it', d => setSeen(d, z.id, v))}>
         <Seg label="Layout" value={z.layout ?? 'pile'} disabled={ro} options={[{ value: 'pile', label: 'Pile' }, { value: 'row', label: 'Row' }, { value: 'fan', label: 'Fan' }]}
           onChange={v => upd({ ...z, layout: v })} />
-      </Group>
+      </WhoSees>
       <Group title="Holds">
         <Switch label="Limit" on={limit !== null} disabled={ro} onChange={on => edit.set(on ? 'Limit how many fit' : 'No limit', d => setLimit(d, z.id, on ? 5 : null))} />
         {limit && <Stepper label="Fits" value={limit.max} min={1} max={999} disabled={ro} onChange={n => edit.set('Change the limit', d => setLimit(d, z.id, n))} />}

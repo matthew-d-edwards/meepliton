@@ -174,7 +174,7 @@ function refType(name: string, env: Env): SlotType {
     if (name === 'action') return 'text'
     return 'any'
   }
-  const v = env.def.vars.find(x => x.id === name && x.scope === 'global')
+  const v = env.def.vars.find(x => x.id === name && x.scope === 'shared')
   if (v) return varType(v)
   if (env.def.zones.some(z => z.id === name)) return 'place'
   if ((env.def.boards ?? []).some(b => b.id === name)) return 'board'

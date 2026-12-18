@@ -41,4 +41,12 @@ describe('plan 4.4: what a widget in the layout already covers', () => {
     expect(coverOf(placed(wd('z', 'zone', undefined, { of: 'hand', seat: 'others' }))).others('hand')).toBe(true)
     expect(coverOf(placed(wd('z', 'zone', undefined, { of: 'hand', seat: 'me' }))).others('hand')).toBe(false)
   })
+  it('a per-player board is covered by a board widget for its seat; a me or players widget does not draw boards', () => {
+    expect(coverOf(placed(wd('b', 'board', undefined, { of: 'mat' }))).mineBoard('mat')).toBe(true) // seat defaults to me
+    expect(coverOf(placed(wd('b', 'board', undefined, { of: 'mat' }))).othersBoard('mat')).toBe(false)
+    expect(coverOf(placed(wd('b', 'board', undefined, { of: 'mat', seat: 'all' }))).othersBoard('mat')).toBe(true)
+    expect(coverOf(placed(wd('b', 'board', undefined, { of: 'mat', seat: 'others' }))).mineBoard('mat')).toBe(false)
+    const none = coverOf(placed(wd('m', 'me', undefined), wd('p', 'players', undefined)))
+    expect([none.mineBoard('mat'), none.othersBoard('mat')]).toEqual([false, false])
+  })
 })

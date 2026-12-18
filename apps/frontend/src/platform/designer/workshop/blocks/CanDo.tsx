@@ -28,11 +28,11 @@ function seed(def: GameDefinition, kind: string, who: Subject): Settings | strin
     const comp = (def.components ?? []).find(c => c.id === who.id)
     if (!comp) return 'Removed'
     if (kind === 'verb.move' || kind === 'verb.promote') {
-      if (kind === 'verb.promote' && (comp.perPlayer !== true || togglesOf(comp).length === 0)) return 'Give the piece a yes/no value first'
+      if (kind === 'verb.promote' && (comp.scope !== 'player' || togglesOf(comp).length === 0)) return 'Give the piece a yes/no value first'
       set.piece = comp.id
       if (kind === 'verb.move') {
-        set.mirror = comp.perPlayer === true
-        if (comp.perPlayer !== true) { set.onto = 'empty'; set.capture = 'none' }
+        set.mirror = comp.scope === 'player'
+        if (comp.scope !== 'player') { set.onto = 'empty'; set.capture = 'none' }
       } else set.flag = togglesOf(comp)[0]
     } else if (kind === 'verb.play') {
       set.piece = comp.id

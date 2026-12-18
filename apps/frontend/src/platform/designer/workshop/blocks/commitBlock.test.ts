@@ -27,7 +27,7 @@ function workshop(def: GameDefinition) {
   }
   return { ws, state }
 }
-const base = (setup: unknown): GameDefinition => ({ schemaVersion: 1, meta: { name: 'T' }, components: [], zones: [], vars: [], actions: [], phases: [], setup }) as unknown as GameDefinition
+const base = (setup: unknown): GameDefinition => ({ schemaVersion: 2, meta: { name: 'T' }, components: [], zones: [], vars: [], actions: [], phases: [], setup }) as unknown as GameDefinition
 const SAY: Stmt[] = [{ op: 'do', fn: 'log', args: [{ op: 'lit', value: 'hi' }] }]
 
 beforeEach(() => { reader.calls.length = 0; reader.impl = () => Promise.resolve(null) })
