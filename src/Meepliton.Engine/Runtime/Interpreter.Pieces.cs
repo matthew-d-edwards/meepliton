@@ -53,12 +53,7 @@ internal sealed partial class Interpreter
     }
 
     /// <summary>The player whose place the piece is in, looking through whatever it is stacked on; null for a shared place.</summary>
-    public string? HolderPlayer(string piece)
-    {
-        var key = State.Location[piece];
-        while (GameState.IsOnKey(key)) key = State.Location[key[GameState.OnPrefix.Length..]];
-        return Model.Where(key).Owner;
-    }
+    public string? HolderPlayer(string piece) => Model.PlayerOf(State, new Owner(Owner.Place, State.Location[piece]));
 
     private AbilityDef? FindAbility(string piece, string name)
     {

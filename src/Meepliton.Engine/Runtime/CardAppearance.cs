@@ -48,9 +48,10 @@ internal sealed partial class CardAppearance
     {
         _model = model;
         _state = state;
-        // A look is worked out for its viewer: what they are not shown reads as nothing in it (format reference, 33.2).
+        // A look is worked out for its viewer: what they are not shown reads as nothing in it (format reference, 33.2). With no
+        // viewer (the trace) it is the look for somebody who is shown only what everybody is.
         _evaluator = new Interpreter(model, state, budget, viewer, allowRandom: false)
-            { Viewer = viewer is not null && model.HasHidden ? new HiddenIds(model, state, viewer) : null };
+            { Viewer = model.HasHidden ? new HiddenIds(model, state, viewer ?? "") : null };
     }
 
     public Look Of(string componentId)
