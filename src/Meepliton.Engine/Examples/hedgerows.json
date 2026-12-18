@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "meta": {
     "name": "Hedgerows",
-    "description": "Draw a landscape tile and lay it next to the others, turned so that lanes meet lanes, hedges meet hedges and meadow meets meadow. Then you may post one of your four wardens on it to claim its lane, its hedge or its pond. A feature scores when it is finished and the warden comes home; when the stack runs out, unfinished features score a little and the most points wins.",
+    "description": "Draw a landscape tile and lay it next to the others on a parish that grows with every tile, turned so that lanes meet lanes, hedges meet hedges and meadow meets meadow. Then you may post one of your four wardens on it to claim its lane, its hedge or its pond. A feature scores when it is finished and the warden comes home; when the stack runs out, unfinished features score a little and the most points wins.",
     "minPlayers": 2,
     "maxPlayers": 4,
     "teams": "none",
@@ -437,11 +437,20 @@
     {
       "id": "field",
       "label": "The parish",
-      "generate": {
-        "kind": "grid",
-        "rows": 9,
-        "cols": 9
-      }
+      "spaces": [
+        {
+          "id": "50,50",
+          "label": "(0, 0)",
+          "x": 50,
+          "y": 50,
+          "w": 1,
+          "h": 1,
+          "props": {
+            "row": 50,
+            "col": 50
+          }
+        }
+      ]
     }
   ],
   "vars": [
@@ -575,6 +584,14 @@
       "body": "any(ways, edges => all(range(0, 3), d => at(need, d) == null or at(need, d) == at(edges, d)))"
     },
     {
+      "id": "spaceProps",
+      "params": [
+        "r",
+        "c"
+      ],
+      "body": "put(put(put(put(put(put(map(), \"row\", r), \"col\", c), \"x\", c), \"y\", r), \"w\", 1), \"h\", 1)"
+    },
+    {
       "id": "frontier",
       "params": [],
       "body": "filter(spaces(field), s => isEmpty(s) and any(linked(s), x => not isEmpty(x)))"
@@ -654,7 +671,7 @@
       "params": [
         "s"
       ],
-      "body": "all(around(s), x => not isEmpty(x))"
+      "body": "count(around(s)) == 8 and all(around(s), x => not isEmpty(x))"
     },
     {
       "id": "pondWorth",
@@ -672,6 +689,13 @@
     }
   ],
   "procedures": [
+    {
+      "id": "open",
+      "params": [
+        "s"
+      ],
+      "body": "// The parish has no edge: a space is added for every side of a tile that has nothing beside it yet, and linked both ways.\n// Spaces are named \"row,col\" and laid out at x = col, y = row (percent of the board), the start tile at 50,50.\nvar r = row(s);\nvar c = col(s);\nforeach (d in range(0, 3)) {\n  var dr = at([-1, 0, 1, 0], d);\n  var dc = at([0, 1, 0, -1], d);\n  var beside = space(field, r + dr, c + dc);\n  if (beside == null) {\n    addSpace(field, str(r + dr) + \",\" + str(c + dc), put(spaceProps(r + dr, c + dc), \"label\", \"(\" + str(c + dc - 50) + \", \" + str(50 - r - dr) + \")\"));\n    beside = space(field, r + dr, c + dc);\n  }\n  if (go(s, at(dirs(), d)) == null) {\n    addLink(field, s, beside, put(put(map(), \"kind\", at(dirs(), d)), \"oneWay\", true));\n    addLink(field, beside, s, put(put(map(), \"kind\", at(dirs(), (d + 2) % 4)), \"oneWay\", true));\n  }\n}"
+    },
     {
       "id": "drawNext",
       "params": [],
@@ -701,7 +725,7 @@
       "body": "foreach (k in kinds()) {\n  if (hasEdge(t, k)) {\n    var group = stretch(t, k);\n    if (closed(group, k) and claimed(group, k)) {\n      payOut(group, k, true);\n    }\n  }\n}\n// A pond is finished when every space around it is filled.\nforeach (s in concat([spaceOf(t)], around(spaceOf(t)))) {\n  if (not isEmpty(s) and top(s).pond and pondFull(s)) {\n    payPond(s);\n  }\n}"
     }
   ],
-  "setup": "move(first(drawn), space(field, 4, 4));\nshuffle(stack);\ncurrent = at(players, random(0, count(players) - 1));\nlog(\"The village green is laid in the middle of the parish. \" + current.name + \" lays the first tile.\");",
+  "setup": "move(first(drawn), space(field, 50, 50));\nopen(space(field, 50, 50));\nshuffle(stack);\ncurrent = at(players, random(0, count(players) - 1));\nlog(\"The village green is laid at the heart of the parish. \" + current.name + \" lays the first tile.\");",
   "phases": [
     {
       "id": "lay",
@@ -720,7 +744,7 @@
       "label": "Post a warden",
       "active": "current",
       "endTurn": "manual",
-      "prompt": "You may post a warden on the tile you just laid to claim its lane, hedge or pond. A lane or hedge is finished when every one of its edges meets another tile; one that runs into the parish boundary stays unfinished.",
+      "prompt": "You may post a warden on the tile you just laid to claim its lane, hedge or pond. A lane or hedge is finished when every one of its edges meets another tile; one that still runs out to an empty space stays unfinished.",
       "actions": [
         "postWarden",
         "noWarden"
@@ -759,7 +783,7 @@
         }
       ],
       "require": [],
-      "effect": "var t = top(drawn);\nt.rotation = indexOf(turnNames(), turn);\nmove(t, spot);\nplaced = t;\nlog(me.name + \" lays \" + t.name + \" at \" + spot.label + \", \" + turn + \".\");\nif (not isEmpty(me.wardens) and not isEmpty(openClaims(t))) {\n  goto(\"warden\");\n} else {\n  goto(\"upkeep\");\n}"
+      "effect": "var t = top(drawn);\nt.rotation = indexOf(turnNames(), turn);\nmove(t, spot);\nplaced = t;\nopen(spaceOf(t));\nlog(me.name + \" lays \" + t.name + \" at \" + spot.label + \", \" + turn + \".\");\nif (not isEmpty(me.wardens) and not isEmpty(openClaims(t))) {\n  goto(\"warden\");\n} else {\n  goto(\"upkeep\");\n}"
     },
     {
       "id": "drawAgain",
