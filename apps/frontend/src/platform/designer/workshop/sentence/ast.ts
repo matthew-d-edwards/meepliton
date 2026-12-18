@@ -13,6 +13,22 @@ export const bin = (operator: string, left: Expr, right: Expr): Expr => ({ op: '
 export const not = (operand: Expr): Expr => ({ op: 'unary', operator: '!', operand })
 export const lambda = (param: string, body: Expr): Lambda => ({ op: 'lambda', param, body })
 export const cmd = (fn: string, ...args: Expr[]): Stmt => ({ op: 'do', fn, args })
+/** Move the top `n` of a pile (its last ones) to a place: `move(take(reverse(from), n), to)`. */
+export const moveTop = (from: Expr, to: Expr, n: Expr): Stmt => cmd('move', call('take', call('reverse', from), n), to)
+/** A place with nothing in it, and one with something in it: `count(place) == 0` and `count(place) > 0`. */
+export const isNothing = (place: Expr): Expr => bin('==', call('count', place), 0)
+export const isSomething = (place: Expr): Expr => bin('>', call('count', place), 0)
+/** The place of a test that was made by `isNothing` or `isSomething`, and which of the two it was. */
+export function readEmptiness(n: unknown): { place: Expr; empty: boolean } | null {
+  if (isBin(n, '==') && isCall(n.left, 'count') && n.left.args.length === 1 && n.right === 0) return { place: n.left.args[0] as Expr, empty: true }
+  if (isBin(n, '>') && isCall(n.left, 'count') && n.left.args.length === 1 && n.right === 0) return { place: n.left.args[0] as Expr, empty: false }
+  return null
+}
+/** The pile and the count of `move(take(reverse(pile), n), ...)`, the top `n` of a pile. */
+export function readTop(n: unknown): { from: Expr; n: Expr } | null {
+  if (!isCall(n, 'take') || n.args.length !== 2 || !isCall(n.args[0], 'reverse') || n.args[0].args.length !== 1) return null
+  return { from: n.args[0].args[0] as Expr, n: n.args[1] as Expr }
+}
 export const assign = (target: Expr, value: Expr): Stmt => ({ op: 'assign', target, value })
 
 const rec = (n: unknown): Record<string, unknown> | null => (n && typeof n === 'object' ? (n as Record<string, unknown>) : null)

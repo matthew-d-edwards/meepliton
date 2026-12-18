@@ -3,7 +3,7 @@ import type { GameDefinition, Script } from '../../../../engine/types'
 import { buildFlow } from './flowModel'
 import { canSetNext, readNext, setNext, withGoto } from './nextModel'
 
-const game = (phases: unknown[], actions: unknown[] = []): GameDefinition => ({ schemaVersion: 4, meta: { name: 'B', description: '', minPlayers: 2, maxPlayers: 2 }, components: [], zones: [], vars: [], actions, phases }) as unknown as GameDefinition
+const game = (phases: unknown[], actions: unknown[] = []): GameDefinition => ({ schemaVersion: 5, meta: { name: 'B', description: '', minPlayers: 2, maxPlayers: 2 }, components: [], zones: [], vars: [], actions, phases }) as unknown as GameDefinition
 const ph = (id: string, extra: Record<string, unknown> = {}) => ({ id, label: id.toUpperCase(), active: 'current', actions: [], ...extra })
 const read = (d: GameDefinition, id: string) => readNext(d, buildFlow(d), id)
 
@@ -13,29 +13,29 @@ describe('readNext', () => {
     expect(read(d, 'zzz')).toEqual({ kind: 'none' })
   })
   it('reads a single literal goto as one editable way on', () => {
-    const d = game([ph('a', { onEnter: 'goto("b");' }), ph('b', { onEnter: 'goto("a");' })])
+    const d = game([ph('a', { rules: [{ on: 'entered', do: 'goto("b");' }] }), ph('b', { rules: [{ on: 'entered', do: 'goto("a");' }] })])
     expect(read(d, 'a')).toEqual({ kind: 'one', to: 'b', editable: true })
   })
   it('reads two different targets as many, in the order found, without repeats', () => {
-    const d = game([ph('a', { onEnter: 'goto("b"); goto("c"); goto("b");' }), ph('b', { onEnter: 'goto("a");' }), ph('c', { onEnter: 'goto("a");' })])
+    const d = game([ph('a', { rules: [{ on: 'entered', do: 'goto("b"); goto("c"); goto("b");' }] }), ph('b', { rules: [{ on: 'entered', do: 'goto("a");' }] }), ph('c', { rules: [{ on: 'entered', do: 'goto("a");' }] })])
     const r = read(d, 'a')
     expect(r.kind).toBe('many')
     if (r.kind === 'many') expect([...r.to].sort()).toEqual(['b', 'c'])
   })
   it('says the game ends for a step that only ends the game', () => {
-    const d = game([ph('a', { onEnter: 'endGame();' })])
+    const d = game([ph('a', { rules: [{ on: 'entered', do: 'endGame();' }] })])
     expect(read(d, 'a').kind).toBe('end')
   })
   it('says back for a step that leaves to the one before', () => {
-    const d = game([ph('a', { onEnter: 'enter("b");' }), ph('b', { onEnter: 'leave();' })])
+    const d = game([ph('a', { rules: [{ on: 'entered', do: 'enter("b");' }] }), ph('b', { rules: [{ on: 'entered', do: 'leave();' }] })])
     expect(read(d, 'b').kind).toBe('back')
   })
   it('does not call a worked-out target a literal one', () => {
-    const d = game([ph('a', { onEnter: 'goto(pick());' }), ph('b')])
+    const d = game([ph('a', { rules: [{ on: 'entered', do: 'goto(pick());' }] }), ph('b')])
     expect(read(d, 'a').kind).toBe('rule')
   })
   it('is not editable when a target is on an add-on game (only part of its steps are known)', () => {
-    const d = { ...game([ph('a', { onEnter: 'goto("b");' }), ph('b')]), extends: 'base' } as GameDefinition
+    const d = { ...game([ph('a', { rules: [{ on: 'entered', do: 'goto("b");' }] }), ph('b')]), extends: 'base' } as GameDefinition
     const r = read(d, 'a')
     expect(r.kind === 'one' && r.editable).toBe(false)
   })
@@ -53,11 +53,11 @@ describe('readNext', () => {
 })
 
 describe('setNext', () => {
-  const two = (): GameDefinition => game([ph('a', { onEnter: 'goto("b");' }), ph('b', { onEnter: 'goto("a");' }), ph('c')])
+  const two = (): GameDefinition => game([ph('a', { rules: [{ on: 'entered', do: 'goto("b");' }] }), ph('b', { rules: [{ on: 'entered', do: 'goto("a");' }] }), ph('c')])
   it('rewrites the one literal goto in place', () => {
     const out = setNext(two(), 'a', 'c')
-    expect(out?.phases[0].onEnter).toBe('goto("c");')
-    expect(out?.phases[1].onEnter).toBe('goto("a");')
+    expect(out?.phases[0].rules?.[0].do).toBe('goto("c");')
+    expect(out?.phases[1].rules?.[0].do).toBe('goto("a");')
   })
   it('does not change the definition it was given', () => {
     const d = two()
@@ -73,12 +73,12 @@ describe('setNext', () => {
     expect(setNext({ ...two(), extends: 'base' } as GameDefinition, 'a', 'c')).toBeNull()
   })
   it('refuses a step with several ways on, and one that ends the game', () => {
-    const many = game([ph('a', { onEnter: 'goto("b"); goto("c");' }), ph('b'), ph('c')])
+    const many = game([ph('a', { rules: [{ on: 'entered', do: 'goto("b"); goto("c");' }] }), ph('b'), ph('c')])
     expect(setNext(many, 'a', 'c')).toBeNull()
-    expect(setNext(game([ph('a', { onEnter: 'endGame();' }), ph('b')]), 'a', 'b')).toBeNull()
+    expect(setNext(game([ph('a', { rules: [{ on: 'entered', do: 'endGame();' }] }), ph('b')]), 'a', 'b')).toBeNull()
   })
   it('adds a goto to the one move of a step that has no way on', () => {
-    const d = game([ph('a', { actions: ['go'] }), ph('b', { onEnter: 'goto("a");' })], [{ id: 'go', label: 'Go', params: [], require: [], effect: 'log("x");' }])
+    const d = game([ph('a', { actions: ['go'] }), ph('b', { rules: [{ on: 'entered', do: 'goto("a");' }] })], [{ id: 'go', label: 'Go', params: [], require: [], effect: 'log("x");' }])
     const out = setNext(d, 'a', 'b')
     expect(out?.actions[0].effect).toBe('log("x");\ngoto("b");')
   })

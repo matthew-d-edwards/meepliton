@@ -1,7 +1,8 @@
 // One card for every standing rule, in three rows: When (an event from a short menu), If (subject, test, value) and Do (the steps).
 // The event says what the rule reacts to and what it can see; "a card is played" is a `moved` rule, so If and Do can use the card.
 import { useMemo } from 'react'
-import type { GameDefinition, RuleDef } from '../../../../engine/types'
+import { isPhaseEvent, phaseEventsFor } from '../../../../engine/phaseRules'
+import type { GameDefinition, PhaseDef, PhaseRuleDef, RuleDef } from '../../../../engine/types'
 import { fieldId, useFieldDiagnostics } from '../../context'
 import { RuleFields, timerNames } from '../../slots/RuleFields'
 import { DiagnosticList, InfoButton } from '../../ui'
@@ -16,19 +17,18 @@ import {
 } from './events'
 import './rules.css'
 
-type Update = (fn: (d: GameDefinition) => GameDefinition) => void
-
 export { FineTune }
 
 const GROUPS = [...new Set(EVENT_MENU.map(e => e.group))]
 
-export function RuleUnit({ def, index: i, update, readOnly }: { def: GameDefinition; index: number; update: Update; readOnly: boolean }) {
-  const r = (def.rules ?? [])[i]
-  const p = `rules[${i}]`
+/** One rule, whoever it belongs to: a game rule, or a rule written on a stage (`phase`, which allows only that stage's own events). */
+export function RuleUnit({ def, path: p, rule, phase, onChange: upd, readOnly }: {
+  def: GameDefinition; path: string; rule: RuleDef | PhaseRuleDef; phase?: PhaseDef; onChange: (r: RuleDef) => void; readOnly: boolean
+}) {
+  const r = rule as RuleDef
   const noun = pieceNoun(def)
   const ev = useMemo(() => readEvent(def, r), [def, r])
   const timers = useMemo(() => timerNames(def), [def])
-  const upd = (n: RuleDef): void => update(d => ({ ...d, rules: (d.rules ?? []).map((x, j) => (j === i ? n : x)) }))
   const env = { ...envForRule(def, r), eventWords: eventWordsFor(ev.id, noun) }
   const known = ev.id !== 'other'
   // The condition rows write through the event, so the event's own part of `if` is kept.
@@ -38,20 +38,20 @@ export function RuleUnit({ def, index: i, update, readOnly }: { def: GameDefinit
   const isCheck = ev.id === 'refuse' || r.on === 'check'
   return (
     <FineScope><div className="dz-ru">
-      <WhenRow path={p} def={def} rule={r} ev={ev} noun={noun} timers={timers} readOnly={readOnly} onPick={pick} onRule={upd} />
+      <WhenRow path={p} def={def} rule={r} ev={ev} noun={noun} timers={timers} phase={phase} readOnly={readOnly} onPick={pick} onRule={upd} />
       <CondCard path={`${p}.if`} label="If" optional={!isAlways && !isCheck} env={env} ro={readOnly}
         hint={isAlways ? 'Checked all the time. The Do steps must make it false again, or it fires until a limit is reached.' : isCheck ? 'The move is refused while this is true.' : undefined}
         value={ev.rest} onChange={v => setRest(v)} />
       {isCheck
         ? <TextField path={`${p}.deny`} label="Refuse with" value={r.deny ?? ''} onChange={v => upd({ ...r, deny: v })} />
         : <ScriptCard path={`${p}.do`} label="Do" env={env} ro={readOnly} value={r.do} onChange={v => upd({ ...r, do: v ?? [] })} />}
-      <FineTune open={!known} focusPath={known ? `${p}.do` : undefined}><RuleFields path={p} rule={r} onChange={upd} /></FineTune>
+      <FineTune open={!known} focusPath={known ? `${p}.do` : undefined}><RuleFields path={p} rule={r} phase={phase} onChange={upd} /></FineTune>
     </div></FineScope>
   )
 }
 
-function WhenRow({ path: p, def, rule: r, ev, noun, timers, readOnly, onPick, onRule }: {
-  path: string; def: GameDefinition; rule: RuleDef; ev: EventRead; noun: string; timers: string[]; readOnly: boolean
+function WhenRow({ path: p, def, rule: r, ev, noun, timers, phase, readOnly, onPick, onRule }: {
+  path: string; def: GameDefinition; rule: RuleDef; ev: EventRead; noun: string; timers: string[]; phase?: PhaseDef; readOnly: boolean
   onPick: (c: EventChoice) => void; onRule: (r: RuleDef) => void
 }) {
   const onDiags = useFieldDiagnostics(`${p}.on`)
@@ -60,7 +60,7 @@ function WhenRow({ path: p, def, rule: r, ev, noun, timers, readOnly, onPick, on
   const props = spaceProps(def)
   const places = def.zones.filter(z => z.scope === 'shared' && z.id)
   const cur = choiceOf(ev)
-  const menu = EVENT_MENU.filter(m => m.id !== 'lands' || props.length > 0 || ev.id === 'lands')
+  const menu = EVENT_MENU.filter(m => m.id === ev.id || (phase ? isPhaseEvent(m.id) && phaseEventsFor(phase).includes(m.id) : m.id !== 'lands' || props.length > 0))
   return (
     <section className={`dz-card dz-ru-when${bad ? ' dz-card-bad' : ''}`} aria-label="When">
       <div className="dz-card-label-row"><h4 className="dz-card-label">When</h4><InfoButton label="About this event" text={providesText(ev.id, noun)} /></div>
@@ -91,6 +91,12 @@ function WhenRow({ path: p, def, rule: r, ev, noun, timers, readOnly, onPick, on
             <option value="">Any move</option>
             {!def.actions.some(a => a.id === cur.action) && cur.action && <option value={cur.action}>{cur.action}</option>}
             {def.actions.filter(a => a.id).map(a => <option key={a.id} value={a.id}>{a.label || a.id}</option>)}
+          </select>
+        )}
+        {isPhaseEvent(ev.id) && !phase && (
+          <select className="dz-sl" aria-label="Which stage" disabled={readOnly} value={r.phase ?? ''} onChange={e => { const n = { ...r }; if (e.target.value) n.phase = e.target.value; else delete n.phase; onRule(n) }}>
+            <option value="">Any stage</option>
+            {def.phases.map(x => <option key={x.id} value={x.id}>{x.label || x.id}</option>)}
           </select>
         )}
         {ev.id === 'clock' && (

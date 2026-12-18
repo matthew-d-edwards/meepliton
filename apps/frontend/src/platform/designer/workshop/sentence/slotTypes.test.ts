@@ -1,34 +1,20 @@
-// Typed slots: every slot of every formula and step in the 19 example games has a type; reading a node into slots and writing each
+// Typed slots: every slot of every formula and step in the example games has a type; reading a node into slots and writing each
 // slot back gives the same node; and the short menus are short and offer only things of the right type.
-// The rules of the examples are text in the game files; `__fixtures__/example-asts.json` holds what the server's parser makes of them
-// (ids and notes left out), so these tests need no server.
+// The rules of the examples are text in the game files; `fixtures/example-asts.json` holds what the server's parser makes of them,
+// so these tests need no server.
 import { describe, expect, it } from 'vitest'
 import type { Expr, GameDefinition, Stmt } from '../../../../engine/types'
 import { loadExamples } from '../../../../../scripts/exampleGames'
-import fixture from './__fixtures__/example-asts.json'
+import { examplePieces, nodeOf } from './exampleAsts'
 import { Arg, bin, call, cmd, get, isCall, lambda, lit, ref } from './ast'
-import { Env, baseEnv, envForAction, envForRule, withNumber, withRemembered } from './env'
+import { Env, baseEnv, envForAction, withNumber, withRemembered } from './env'
 import {
   MENU_CAP, SLOT_TYPES, SlotType, afterStep, bindElem, callWants, childSlots, childWants, elemKindOf, leafId, makeByCount, matchItems, readByCount, slotItems, stmtSlots,
   testOptions, typeOf, varType, visibleItems, writeByCount,
 } from './slotTypes'
 
 const examples = loadExamples()
-type Item = { game: string; where: string; kind: 'expr' | 'script'; key: string }
-const items = (fixture as unknown as { items: Item[] }).items
-const texts = (fixture as unknown as { texts: Record<string, Expr | Stmt[]> }).texts
-
-/** The names a rule or action can see where this text sits. */
-function envFor(def: GameDefinition, where: string): Env {
-  const [head] = where.split('.')
-  const [kind, id] = head.split(':')
-  if (kind === 'action') { const a = def.actions.find(x => x.id === id); if (a) return envForAction(def, a as unknown as Parameters<typeof envForAction>[1]) }
-  if (kind === 'rule') { const r = (def.rules ?? []).find(x => x.id === id); if (r) return envForRule(def, r) }
-  if (kind === 'function') { const f = (def.functions ?? []).find(x => x.id === id); if (f) return baseEnv(def, { inputVars: f.params }) }
-  if (kind === 'procedure') { const p = (def.procedures ?? []).find(x => x.id === id); if (p) return baseEnv(def, { inputVars: p.params, numberVars: [] }) }
-  if (kind === 'prompt') return baseEnv(def, { inPrompt: true })
-  return baseEnv(def)
-}
+const pieces = examplePieces(examples)
 
 interface Tally { slots: number; byType: Map<SlotType, number>; unknown: number; menus: number; widest: number; checked: Set<string> }
 
@@ -87,24 +73,17 @@ function checkSteps(steps: Stmt[], env: Env, t: Tally): void {
   }
 }
 
-describe('slot types over the 19 example games', () => {
+describe('slot types over the example games', () => {
   const tally: Tally = { slots: 0, byType: new Map(), unknown: 0, menus: 0, widest: 0, checked: new Set() }
-  it('has the rules of all 19 games', () => {
-    expect(new Set(items.map(i => i.game)).size).toBe(18)
-    expect(items.length).toBeGreaterThan(400)
+  it('has the rules of every example game', () => {
+    expect(new Set(pieces.map(i => i.game)).size).toBe(examples.size)
+    expect(pieces.length).toBeGreaterThan(400)
   })
-  it.each([...new Set(items.map(i => i.game))])('%s: every slot has a type, reads and writes back the same, and has a short menu', game => {
-    const def = examples.get(game)
-    expect(def).toBeDefined()
-    for (const it of items.filter(x => x.game === game)) {
-      const node = texts[it.key]
-      const env = envFor(def as GameDefinition, it.where)
-      if (it.kind === 'expr') {
-        expect(typeof node === 'object' || typeof node !== 'undefined').toBe(true)
-        checkExpr(node as Expr, env, tally)
-      } else {
-        checkSteps(node as Stmt[], env, tally)
-      }
+  it.each([...examples.keys()])('%s: every slot has a type, reads and writes back the same, and has a short menu', game => {
+    for (const p of pieces.filter(x => x.game === game)) {
+      const node = nodeOf(p)
+      if (p.kind === 'expr') checkExpr(node as Expr, p.env, tally)
+      else checkSteps(node as Stmt[], p.env, tally)
     }
   })
   it('every slot got a type, and none is left unknown', () => {
@@ -145,14 +124,14 @@ describe('slot typing for every node kind the sentence model has', () => {
     ['distance', n('distance', ref('a'), ref('b'), lambda('l', 1)), 'number', ['space', 'space', 'number']], ['distance by steps', n('distance', ref('a'), ref('b')), 'number', ['space', 'space']],
     ['reachable', n('reachable', ref('s'), null, lambda('t', true)), 'list:space', ['space', 'bool', 'bool']],
     ['any', n('any', ref('players'), lambda('p', true)), 'bool', ['list', 'bool']], ['all', n('all', ref('players'), lambda('p', true)), 'bool', ['list', 'bool']],
-    ['isEmpty', n('isEmpty', ref('deck')), 'bool', ['list']], ['contains', n('contains', ref('players'), ref('me')), 'bool', ['list', 'any']],
+    ['count of nothing', bin('==', n('count', ref('deck')), 0), 'bool', ['any', 'number']], ['contains', n('contains', ref('players'), ref('me')), 'bool', ['list', 'any']],
     ['containsText', n('containsText', lit('a'), lit('b')), 'bool', ['text', 'text']], ['startsWith', n('startsWith', lit('a'), lit('b')), 'bool', ['text', 'text']],
     ['next', n('next', ref('me')), 'player', ['player']], ['prev', n('prev', ref('me')), 'player', ['player']], ['owner', n('owner', c), 'player', ['piece']],
     ['abs', n('abs', 1), 'number', ['number']], ['seatColor', n('seatColor', ref('me')), 'text', ['player']], ['zoneOf', n('zoneOf', c), 'place', ['piece']],
     ['spaceOf', n('spaceOf', c), 'space', ['piece']], ['row of a space', get(ref('s'), 'row'), 'number', ['any']], ['column of a space', get(ref('s'), 'col'), 'number', ['any']],
     ['rows', n('rows', ref('b')), 'number', ['board']], ['cols', n('cols', ref('b')), 'number', ['board']], ['length', n('length', ref('players')), 'number', ['list']],
     ['opponents', n('opponents', ref('me')), 'list:player', ['player']], ['teammates', n('teammates', ref('me')), 'list:player', ['player']],
-    ['around', n('around', ref('s')), 'list:space', ['space']], ['allOn', n('allOn', ref('s')), 'list:piece', ['space']], ['linksAt', n('linksAt', ref('s')), 'list:space', ['space']],
+    ['directions', n('directions', ref('grid')), 'list', ['board']], ['turn', n('turn', ref('grid'), lit('n'), 1), 'text', ['board', 'text', 'number']], ['allOn', n('allOn', ref('s')), 'list:piece', ['space']], ['linksAt', n('linksAt', ref('s')), 'list:space', ['space']],
     ['filter', n('filter', ref('players'), lambda('p', true)), 'list:player', ['list', 'bool']], ['map', n('map', ref('players'), lambda('p', 1)), 'list', ['list', 'bool']],
     ['without', n('without', ref('players'), ref('me')), 'list:player', ['list', 'any']], ['reverse', n('reverse', ref('players')), 'list:player', ['list']],
     ['take', n('take', ref('players'), 1), 'list:player', ['list', 'number']], ['drop', n('drop', ref('players'), 1), 'list:player', ['list', 'number']],
@@ -170,9 +149,8 @@ describe('slot typing for every node kind the sentence model has', () => {
   })
 
   const stmts: [string, Stmt, SlotType[]][] = [
-    ['move', cmd('move', c, ref('discard')), ['piece', 'place']], ['move to the bottom', cmd('move', c, ref('discard'), lit('bottom')), ['piece', 'place', 'text']],
-    ['moveTop', cmd('moveTop', ref('deck'), ref('discard'), 1), ['place', 'place', 'number']], ['moveAll', cmd('moveAll', ref('deck'), ref('discard')), ['place', 'place']],
-    ['hide', cmd('hide', c), ['piece']], ['unhide', cmd('unhide', c), ['piece']], ['shuffle', cmd('shuffle', ref('deck')), ['place']], ['destroy', cmd('destroy', c), ['piece']],
+    ['move', cmd('move', c, ref('discard')), ['any', 'place']], ['move to the bottom', cmd('move', c, ref('discard'), lit('bottom')), ['any', 'place', 'text']],
+    ['reveal', cmd('reveal', c, lit('nobody')), ['any', 'any']], ['shuffle', cmd('shuffle', ref('deck')), ['place']], ['destroy', cmd('destroy', c), ['piece']],
     ['create', cmd('create', lit('cards'), ref('deck'), 2), ['text', 'place', 'number']], ['leave', cmd('leave'), []], ['enter', cmd('enter', lit('play')), ['text']],
     ['goto', cmd('goto', lit('play')), ['text']], ['log', cmd('log', lit('hi')), ['text']], ['endGame', cmd('endGame', ref('players')), ['list:player']],
     ['prompt', cmd('prompt', ref('me'), lit('q')), ['player', 'text']], ['hold', cmd('hold', lit('q')), ['text']], ['resume', cmd('resume'), []], ['cancel', cmd('cancel'), []],

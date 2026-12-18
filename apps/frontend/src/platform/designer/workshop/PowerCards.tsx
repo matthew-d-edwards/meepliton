@@ -49,7 +49,7 @@ function templates(def: GameDefinition, set: ComponentSet): Template[] {
       id: 'played', title: 'When played, draw a card',
       description: 'Something that happens when this piece is played. An action has to run it.',
       disabled: stock && hand ? undefined : 'Needs a shared place and a place for each player first.',
-      make: () => { const k = uniqueId('onPlay', Object.keys(set.abilities ?? {})); return { patch: { abilities: { ...(set.abilities ?? {}), [k]: `moveTop(${stock}, me.${hand}, 1);` } }, message: `${name} now has a power, ${k}. Choose which action runs it.` } },
+      make: () => { const k = uniqueId('onPlay', Object.keys(set.abilities ?? {})); return { patch: { abilities: { ...(set.abilities ?? {}), [k]: `move(take(reverse(${stock}), 1), me.${hand});` } }, message: `${name} now has a power, ${k}. Choose which action runs it.` } },
     },
     {
       id: 'earn', title: 'Earn 1 when another player acts',

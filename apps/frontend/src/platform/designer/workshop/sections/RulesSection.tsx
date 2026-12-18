@@ -1,4 +1,5 @@
 import { ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { phaseScript } from '../../../../engine/phaseRules'
 import type { Expr, GameDefinition } from '../../../../engine/types'
 import { NumberCard, ScriptCard } from '../sentence/Cards'
 import { baseEnv } from '../sentence/env'
@@ -92,8 +93,8 @@ function StageView({ def, stageId, back, props }: { def: GameDefinition; stageId
   const ph = def.phases[i]
   const selectId = useId()
   const env = (d: GameDefinition) => baseEnv(d)
-  const startLine = useStageLine(def, ph?.onEnter, env)
-  const endLine = useStageLine(def, ph?.onExit, env)
+  const startLine = useStageLine(def, phaseScript(ph, 'entered'), env)
+  const endLine = useStageLine(def, phaseScript(ph, 'left'), env)
   const ws = useWorkshop()
   if (!ph) return <p className="dz-hint">This step no longer exists.</p>
   const t: Thing = { kind: 'stage', id: ph.id }

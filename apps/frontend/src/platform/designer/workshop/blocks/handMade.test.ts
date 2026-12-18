@@ -9,7 +9,7 @@ import { addBlock } from './blockModel'
 const examples = loadExampleFiles()
 const lit = (id: string): string[] => handMadeTiles(examples.get(id) as GameDefinition).map(h => h.tile).sort()
 
-// Which tiles light as Hand-made for which of the 19 examples. A tile lights only for a rule or final score of exactly that shape.
+// Which tiles light as Hand-made for which of the examples. A tile lights only for a rule or final score of exactly that shape.
 const EXPECTED: Record<string, string[]> = {
   brownout: ['win.most'],
   checkers: [],
@@ -33,8 +33,8 @@ const EXPECTED: Record<string, string[]> = {
   tidepools: ['win.most'],
 }
 
-describe('hand-made End and Winner tiles in the 19 examples', () => {
-  it('knows all 19', () => { expect([...examples.keys()].sort()).toEqual(Object.keys(EXPECTED).sort()) })
+describe('hand-made End and Winner tiles in the examples', () => {
+  it('knows every example', () => { expect([...examples.keys()].sort()).toEqual(Object.keys(EXPECTED).sort()) })
   for (const [id, tiles] of Object.entries(EXPECTED)) it(`${id}: ${tiles.join(', ') || 'nothing lit'}`, () => { expect(lit(id)).toEqual(tiles) })
 
   it('Crazy Eights: "Hand empty" points at the rule that ends the game', () => {
@@ -57,7 +57,7 @@ describe('hand-made End and Winner tiles in the 19 examples', () => {
 
   it('reads a rule stored as a syntax tree the same as its text', () => {
     const d = JSON.parse(JSON.stringify(examples.get('crazy-eights'))) as GameDefinition
-    const ast = { op: 'call', fn: 'any', args: [{ op: 'ref', name: 'players' }, { op: 'lambda', param: 'p', body: { op: 'call', fn: 'isEmpty', args: [{ op: 'get', target: { op: 'ref', name: 'p' }, prop: 'hand' }] } }] }
+    const ast = { op: 'call', fn: 'any', args: [{ op: 'ref', name: 'players' }, { op: 'lambda', param: 'p', body: { op: 'binary', operator: '==', left: { op: 'call', fn: 'count', args: [{ op: 'get', target: { op: 'ref', name: 'p' }, prop: 'hand' }] }, right: 0 } }] }
     const end: Stmt[] = [{ op: 'do', fn: 'endGame', args: [{ op: 'list', items: [] } as never] }]
     d.rules = (d.rules ?? []).map(r => (r.id === 'emptyHand' ? { ...r, if: ast as never, do: end } : r))
     expect(handMadeTiles(d).map(h => h.tile)).toEqual(['end.hand'])

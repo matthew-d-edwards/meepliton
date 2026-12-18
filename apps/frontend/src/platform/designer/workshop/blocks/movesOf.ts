@@ -106,7 +106,7 @@ export function verbOf(a: ActionDef): 'verb.move' | 'verb.play' | 'verb.draw' | 
   const label = (a.label || a.id).toLowerCase()
   const effect = JSON.stringify(a.effect ?? '')
   if (/^(play|put|lay|discard)/.test(label)) return 'verb.play'
-  if (/^(draw|take|pick up)/.test(label) || (/moveTop\(/.test(effect) && (a.params ?? []).length === 0)) return 'verb.draw'
+  if (/^(draw|take|pick up)/.test(label) || (/take\(reverse\(/.test(effect) && (a.params ?? []).length === 0)) return 'verb.draw'
   if (/^(move|jump|slide|step|go|walk|capture)/.test(label)) return 'verb.move'
   return null
 }

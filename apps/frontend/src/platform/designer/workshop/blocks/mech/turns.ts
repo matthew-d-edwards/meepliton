@@ -39,7 +39,7 @@ export const turns: BlockKind = {
     if (!zoneOk) return { error: 'Pick a place that exists.' }
     const go = skip === ''
       ? `current = ${step}(me);`
-      : `var who = ${step}(me);\nforeach (i in range(1, count(players))) {\n  if (isEmpty(who.${skip})) {\n    who = ${step}(who);\n  }\n}\ncurrent = who;`
+      : `var who = ${step}(me);\nforeach (i in range(1, count(players))) {\n  if (count(who.${skip}) == 0) {\n    who = ${step}(who);\n  }\n}\ncurrent = who;`
     const rule: RuleDef = { id: ctx.id('rules', 'nextTurn'), on: 'acted', if: `contains([${chosen.map(text).join(', ')}], action)`, do: go }
     out.rules = [rule]
     return out

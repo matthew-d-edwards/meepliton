@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`the flow of the 18 examples > brownout: drawn, nothing falsely Not reached, nothing stuck 1`] = `
+exports[`the flow of the examples > brownout: drawn, nothing falsely Not reached, nothing stuck 1`] = `
 "order: turnOrder > auction > fuel > build > supply > upkeep > scrap > bidding
 turnOrder -> auction  [first passes-through]
 auction -> enter scrap?, fuel?, enter bidding?
@@ -12,29 +12,29 @@ supply -> upkeep?  [who:all secret]
 upkeep -> turnOrder  [passes-through]"
 `;
 
-exports[`the flow of the 18 examples > checkers: drawn, nothing falsely Not reached, nothing stuck 1`] = `
+exports[`the flow of the examples > checkers: drawn, nothing falsely Not reached, nothing stuck 1`] = `
 "order: play
 play -> (none)  [first]"
 `;
 
-exports[`the flow of the 18 examples > crazy-eights: drawn, nothing falsely Not reached, nothing stuck 1`] = `
+exports[`the flow of the examples > crazy-eights: drawn, nothing falsely Not reached, nothing stuck 1`] = `
 "order: play
 play -> (none)  [first]"
 `;
 
-exports[`the flow of the 18 examples > cut-and-carry: drawn, nothing falsely Not reached, nothing stuck 1`] = `
+exports[`the flow of the examples > cut-and-carry: drawn, nothing falsely Not reached, nothing stuck 1`] = `
 "order: bid > act > upkeep
 bid -> act  [first who:all secret]
 act -> upkeep?
 upkeep -> bid?  [who:all]"
 `;
 
-exports[`the flow of the 18 examples > dominoes: drawn, nothing falsely Not reached, nothing stuck 1`] = `
+exports[`the flow of the examples > dominoes: drawn, nothing falsely Not reached, nothing stuck 1`] = `
 "order: play
 play -> (none)  [first]"
 `;
 
-exports[`the flow of the 18 examples > euchre: drawn, nothing falsely Not reached, nothing stuck 1`] = `
+exports[`the flow of the examples > euchre: drawn, nothing falsely Not reached, nothing stuck 1`] = `
 "order: deal > bid1 > bid2 > play
 deal -> bid1  [first passes-through]
 bid1 -> play, bid2?, deal?
@@ -42,7 +42,7 @@ bid2 -> play, bid2?, deal?
 play -> deal?"
 `;
 
-exports[`the flow of the 18 examples > fenlight: drawn, nothing falsely Not reached, nothing stuck 1`] = `
+exports[`the flow of the examples > fenlight: drawn, nothing falsely Not reached, nothing stuck 1`] = `
 "order: found > foundWalk > roll > giveBack > main > heron > steal > crew
 found -> foundWalk  [first]
 foundWalk -> roll?, found?
@@ -54,19 +54,19 @@ main -> heron, crew, roll
 crew -> main"
 `;
 
-exports[`the flow of the 18 examples > four-in-a-row: drawn, nothing falsely Not reached, nothing stuck 1`] = `
+exports[`the flow of the examples > four-in-a-row: drawn, nothing falsely Not reached, nothing stuck 1`] = `
 "order: play
 play -> (none)  [first]"
 `;
 
-exports[`the flow of the 18 examples > hedgerows: drawn, nothing falsely Not reached, nothing stuck 1`] = `
+exports[`the flow of the examples > hedgerows: drawn, nothing falsely Not reached, nothing stuck 1`] = `
 "order: lay > warden > upkeep
 lay -> warden?, upkeep?, lay  [first]
 warden -> upkeep
 upkeep -> lay  [passes-through]"
 `;
 
-exports[`the flow of the 18 examples > honeycomb-hollow: drawn, nothing falsely Not reached, nothing stuck 1`] = `
+exports[`the flow of the examples > honeycomb-hollow: drawn, nothing falsely Not reached, nothing stuck 1`] = `
 "order: choose > roundEnd > scout > hawker > carter > joiner
 choose -> roundEnd?, choose?  [first computed-out]
 scout -> roundEnd?, choose?  [reached:maybe]
@@ -76,57 +76,57 @@ joiner -> roundEnd?, choose?  [reached:maybe]
 roundEnd -> choose?"
 `;
 
-exports[`the flow of the 18 examples > lemonade-row: drawn, nothing falsely Not reached, nothing stuck 1`] = `
+exports[`the flow of the examples > lemonade-row: drawn, nothing falsely Not reached, nothing stuck 1`] = `
 "order: plan > work > market
 plan -> (none)  [first who:some]
 work -> market?  [from-rule]
 market -> plan?"
 `;
 
-exports[`the flow of the 18 examples > magpie: drawn, nothing falsely Not reached, nothing stuck 1`] = `
+exports[`the flow of the examples > magpie: drawn, nothing falsely Not reached, nothing stuck 1`] = `
 "order: spot
 spot -> (none)  [first who:all ends]"
 `;
 
-exports[`the flow of the 18 examples > night-market: drawn, nothing falsely Not reached, nothing stuck 1`] = `
+exports[`the flow of the examples > night-market: drawn, nothing falsely Not reached, nothing stuck 1`] = `
 "order: deal > pick > tally
 deal -> pick  [first who:all passes-through]
 pick -> tally?  [who:all secret]
 tally -> deal?  [who:all]"
 `;
 
-exports[`the flow of the 18 examples > pig: drawn, nothing falsely Not reached, nothing stuck 1`] = `
+exports[`the flow of the examples > pig: drawn, nothing falsely Not reached, nothing stuck 1`] = `
 "order: turn
 turn -> (none)  [first]"
 `;
 
-exports[`the flow of the 18 examples > pig-coin-rush: drawn, nothing falsely Not reached, nothing stuck 1`] = `
+exports[`the flow of the examples > pig-coin-rush: drawn, nothing falsely Not reached, nothing stuck 1`] = `
 "order: turn
 turn -> (none)  [first]"
 `;
 
-exports[`the flow of the 18 examples > pig-your-way: drawn, nothing falsely Not reached, nothing stuck 1`] = `
+exports[`the flow of the examples > pig-your-way: drawn, nothing falsely Not reached, nothing stuck 1`] = `
 "order: turn
 turn -> (none)  [first]"
 `;
 
-exports[`the flow of the 18 examples > reversi: drawn, nothing falsely Not reached, nothing stuck 1`] = `
+exports[`the flow of the examples > reversi: drawn, nothing falsely Not reached, nothing stuck 1`] = `
 "order: play
 play -> (none)  [first]"
 `;
 
-exports[`the flow of the 18 examples > ridge-lines: drawn, nothing falsely Not reached, nothing stuck 1`] = `
+exports[`the flow of the examples > ridge-lines: drawn, nothing falsely Not reached, nothing stuck 1`] = `
 "order: plan > walk
 plan -> walk  [first who:all secret]
 walk -> (none)"
 `;
 
-exports[`the flow of the 18 examples > snakes-and-ladders: drawn, nothing falsely Not reached, nothing stuck 1`] = `
+exports[`the flow of the examples > snakes-and-ladders: drawn, nothing falsely Not reached, nothing stuck 1`] = `
 "order: race
 race -> (none)  [first]"
 `;
 
-exports[`the flow of the 18 examples > tidepools: drawn, nothing falsely Not reached, nothing stuck 1`] = `
+exports[`the flow of the examples > tidepools: drawn, nothing falsely Not reached, nothing stuck 1`] = `
 "order: place
 place -> (none)  [first]"
 `;

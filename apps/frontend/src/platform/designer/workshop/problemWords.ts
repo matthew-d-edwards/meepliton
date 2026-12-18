@@ -5,6 +5,7 @@
 // is one message template of `src/Meepliton.Engine` (`Validation/Binder*.cs`, `Model/DefinitionLoader*.cs`, the script parser...) with
 // the sentence it becomes. A message nobody has met yet falls back to the server's words with the names put in for the ids, and the
 // raw message is always kept in `details`.
+import { phaseScript, withPhaseScript } from '../../../engine/phaseRules'
 import type { ActionDef, BuilderBlock, Diagnostic, GameDefinition, PhaseDef } from '../../../engine/types'
 import * as C from './commands'
 import { buildFlow } from './flow/flowModel'
@@ -85,12 +86,11 @@ function thingLabel(def: GameDefinition, t: Thing): string {
 
 const FIELD_WORDS: Record<string, string> = {
   effect: 'what it does', require: 'when it is allowed', params: 'what the player picks', input: 'how players do it', confirm: 'asking first',
-  onEnter: 'when the stage starts', onExit: 'when the stage ends', onResume: 'when the stage is back', afterAll: 'once everyone has chosen',
-  onTimeout: 'when time runs out', timeLimit: 'the time limit', actions: 'moves', active: 'who plays', endTurn: 'how a turn ends', resolveOrder: 'the order of reveals',
+  rules: 'its rules', onTimeout: 'when time runs out', timeLimit: 'the time limit', actions: 'moves', active: 'who plays', endTurn: 'how a turn ends', resolveOrder: 'the order of reveals',
   if: 'the condition', do: 'what happens', on: 'when it runs', compute: 'how it is worked out', initial: 'the starting value', zone: 'where it starts',
   body: 'what it works out', choices: 'the answers', pick: 'what is picked', number: 'the number', entry: 'the text', vars: 'its values', counts: 'who is told how many',
   props: 'its properties', product: 'its columns', items: 'its rows', count: 'how many', scope: 'who has it', visibility: 'who sees it', label: 'the name',
-  image: 'the picture', color: 'the colour', min: 'the lowest', max: 'the highest', default: 'the starting choice', score: 'the final score', var: 'the value it watches',
+  image: 'the picture', color: 'the colour', min: 'the lowest', max: 'the highest', default: 'the starting choice', score: 'the final score',
   of: 'what it watches', action: 'the move it watches', timer: 'the timer', prompt: 'the question', settle: 'when it settles', deny: 'the refusal',
 }
 
@@ -130,17 +130,18 @@ const say = (text: string, fix?: ProblemFix): Said => ({ text, fix })
 /** Only when nothing in the stage's start script already moves on, so the fix never writes over what the designer wrote. */
 function canSendOn(def: GameDefinition, id: string): PhaseDef | undefined {
   const stage = def.phases.find(p => p.id === id)
-  if (!stage || (stage.onEnter !== undefined && !(typeof stage.onEnter === 'string' && stage.onEnter.trim() === '') && !(Array.isArray(stage.onEnter) && stage.onEnter.length === 0))) return undefined
+  const start = phaseScript(stage, 'entered')
+  if (!stage || (start !== undefined && !(typeof start === 'string' && start.trim() === '') && !(Array.isArray(start) && start.length === 0))) return undefined
   return nextOther(def, id)
 }
 
 export const CATALOGUE: Entry[] = [
   // Stages and how play moves on
-  { code: 'stage-no-way-on', re: /^Phase '([^']+)' has no actions, so its onEnter must move on/, say: c => {
+  { code: 'stage-no-way-on', re: /^Phase '([^']+)' has no actions, so its 'entered' rule must move on/, say: c => {
     const to = canSendOn(c.def, c.m[1])
     return say('Has no moves and nowhere to go next', to ? { kind: 'sendOn', label: `Send on to ${labelOfId(c.def, to.id)}`, arg: c.m[1] } : undefined)
   } },
-  { code: 'stage-simultaneous-stuck', re: /^Simultaneous phase '([^']+)' has no afterAll/, say: () => say('Everyone chooses, but nothing moves on') },
+  { code: 'stage-simultaneous-stuck', re: /^Simultaneous phase '([^']+)' has no 'resolved' rule/, say: () => say('Everyone chooses, but nothing moves on') },
   { code: 'stage-unknown-move', re: /^Unknown action '([^']+)'\.$/, say: c => (/\.actions$/.test(c.path)
     ? say(`Allows ${q(humanId(c.m[1]))}, which no longer exists`, { kind: 'dropMissing', label: 'Remove it' })
     : say(`Watches ${q(humanId(c.m[1]))}, which no longer exists`)) },
@@ -150,9 +151,9 @@ export const CATALOGUE: Entry[] = [
   } },
   { code: 'no-stage', re: /^A game needs at least one phase/, say: () => say('The game needs at least one stage', { kind: 'addStage', label: 'Add a stage' }) },
   { code: 'goto-unknown-stage', re: /^(goto|enter)\(\): there is no phase '([^']+)'/, say: c => say(`Goes to ${q(humanId(c.m[2]))}, which is not a stage`) },
-  { code: 'timeout-needs-limit', re: /^'onTimeout' needs a 'timeLimit'/, say: () => say('Has time-out steps but no time limit') },
-  { code: 'limit-no-timeout', re: /time limit has no 'onTimeout'|prompt has a time limit but no 'onTimeout'/, say: () => say('Nothing happens when time runs out') },
-  { code: 'reveal-needs-everyone', re: /^'afterAll' and 'resolveOrder' belong to simultaneous/, say: () => say('Reveal steps need everyone to choose at once') },
+  { code: 'timeout-needs-limit', re: /^A 'timeout' rule needs the phase to have a 'timeLimit'/, say: () => say('Has time-out steps but no time limit') },
+  { code: 'limit-no-timeout', re: /time limit has no 'timeout' rule|prompt has a time limit but no 'onTimeout'/, say: () => say('Nothing happens when time runs out') },
+  { code: 'reveal-needs-everyone', re: /^A 'resolved' rule and 'resolveOrder' belong to simultaneous/, say: () => say('Reveal steps need everyone to choose at once') },
   { code: 'end-turn-early-needs-steps', re: /^'anytime' needs a 'do'/, say: () => say('Ending the turn early needs steps') },
   { code: 'end-turn-ignored', re: /^'do' only runs when 'anytime'|^'prompt' only applies to a manual end of turn/, say: () => say('Part of how a turn ends is ignored') },
   { code: 'end-turn-shape', re: /^'endTurn' must be/, say: () => say('How a turn ends is not set up right') },
@@ -176,6 +177,7 @@ export const CATALOGUE: Entry[] = [
   { code: 'calc-no-values', re: /^'([^']+)' is a function; call it like/, say: c => say(`Uses ${q(c.name(c.m[1]))} without giving it values`) },
   { code: 'calc-unknown', re: /^Unknown function '([^']+)'\.$/, say: c => say(`Uses ${q(humanId(c.m[1]))}, which does not exist`) },
   { code: 'step-unknown', re: /^Unknown command '([^']+)'\.$/, say: c => say(`Does ${q(humanId(c.m[1]))}, which the game does not know`) },
+  { code: 'old-key', re: /^"(\w+)" is how schemaVersion \d+ wrote this/, say: () => say('Uses an old spelling') },
   { code: 'old-spelling', re: /^(\w+)\(\) is how schemaVersion \d+ wrote this\. Write ([^,]+?), or set schemaVersion/, say: c => say(`Uses ${c.m[1]}, now written ${c.m[2]}`) },
   { code: 'builtin-hidden', re: /^(\w+)\(\) is now written .+?, but this game has its own '([^']+)'/, say: c => say(`Its own ${q(humanId(c.m[2]))} hides a built-in; rename it`) },
   { code: 'calc-as-step', re: /is a function that returns a value; it cannot be used as a command/, say: () => say('Uses a calculation where a step is needed') },
@@ -237,7 +239,7 @@ export const CATALOGUE: Entry[] = [
   { code: 'requirement-shape', re: /^Each requirement must be|^'require' must be/, say: () => say('When this is allowed is not set up right') },
   { code: 'pick-shape', re: /^Each parameter must be|^An action can have at most|^'params' must|does not apply to a '.+' parameter|only applies to an? ('text' parameter|'order' parameter|order with a 'start')|^An order has either 'from'|^A walked order follows|is written as a lambda that gives|is a test written as a lambda/, say: () => say('What the player picks is not set up right') },
   { code: 'move-needs-effect', re: /^'effect' is required/, say: () => say('A move needs something to do') },
-  { code: 'rule-event', re: /^'on' is required|^A 'changed' rule|^Use 'of' or 'var'|belongs to '.+' rules|^A 'timer' rule names|^A 'check' rule|^A standing rule needs/, say: () => say('A rule is missing a part it needs') },
+  { code: 'rule-event', re: /^'on' is required|^A 'changed' rule|belongs to '.+' rules|^A 'timer' rule names|^A 'check' rule|^A standing rule needs/, say: () => say('A rule is missing a part it needs') },
   { code: 'rule-needs-steps', re: /^'do' is required/, say: () => say('A rule needs something to do') },
   { code: 'routine-needs-body', re: /^'body' is required/, say: () => say('A routine or calculation needs a body') },
   { code: 'result-shape', re: /^'result' must be/, say: () => say('The final score is not set up right') },
@@ -412,7 +414,7 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
       const to = labelOfId(def, id)
       const from = labelOfId(def, c.from.id)
       if (c.where === 'start') {
-        return { def: { ...def, phases: def.phases.map(s => (s.id === c.from.id ? { ...s, onEnter: withGoto(s.onEnter, id) } : s)) }, select: { kind: 'stage', id }, message: `${from} now leads to ${to}.` }
+        return { def: { ...def, phases: def.phases.map(s => (s.id === c.from.id ? withPhaseScript(s, 'entered', withGoto(phaseScript(s, 'entered'), id)) : s)) }, select: { kind: 'stage', id }, message: `${from} now leads to ${to}.` }
       }
       const next = def.actions.map((a): ActionDef => (a.id === c.actionId ? { ...a, effect: withGoto(a.effect, id) } : a))
       return { def: { ...def, actions: next }, select: { kind: 'stage', id }, message: `${from} now leads to ${to}.` }
@@ -421,7 +423,7 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
       const id = fix.arg ?? ''
       const to = canSendOn(def, id)
       if (!to) return null
-      return { def: { ...def, phases: def.phases.map(s => (s.id === id ? { ...s, onEnter: withGoto(undefined, to.id) } : s)) }, select: { kind: 'stage', id }, message: `${labelOfId(def, id)} now goes on to ${labelOfId(def, to.id)}.` }
+      return { def: { ...def, phases: def.phases.map(s => (s.id === id ? withPhaseScript(s, 'entered', withGoto(undefined, to.id)) : s)) }, select: { kind: 'stage', id }, message: `${labelOfId(def, id)} now goes on to ${labelOfId(def, to.id)}.` }
     }
     case 'allowIn': return C.allowInStage(def, fix.arg ?? '', def.phases[0]?.id ?? '')
     case 'dropMissing': {

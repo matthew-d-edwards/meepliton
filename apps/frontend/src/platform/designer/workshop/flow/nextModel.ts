@@ -1,6 +1,7 @@
 // "Next" for one step: where play goes after it, read from the scripts (flowModel) and changed in the one place that is safe to change.
 // It rewrites a literal `goto("x")` only when no other step shares it, or adds one to the step's start (no moves) or its only move.
 import type { GameDefinition, PhaseDef, Script } from '../../../../engine/types'
+import { phaseScript, withPhaseScript } from '../../../../engine/phaseRules'
 import { FlowModel, buildFlow, rewrite, siteKey } from './flowModel'
 
 export type NextRead =
@@ -63,7 +64,7 @@ export function setNext(def: GameDefinition, id: string, to: string): GameDefini
   }
   if (r.kind !== 'none') return null
   const acts = ph.actions ?? []
-  if (acts.length === 0) return { ...def, phases: def.phases.map(p => (p.id === id ? { ...p, onEnter: withGoto(p.onEnter, to) } : p)) }
+  if (acts.length === 0) return { ...def, phases: def.phases.map(p => (p.id === id ? withPhaseScript(p, 'entered', withGoto(phaseScript(p, 'entered'), to)) : p)) }
   if (!canSetNext(def, ph)) return null
   return { ...def, actions: def.actions.map(a => (a.id === acts[0] ? { ...a, effect: withGoto(a.effect, to) } : a)) }
 }

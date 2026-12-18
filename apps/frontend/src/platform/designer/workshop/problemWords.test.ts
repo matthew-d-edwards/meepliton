@@ -17,7 +17,7 @@ const S = (code: string, path: string, message: string, say: RegExp, extra: Part
 
 const SAMPLES: Sample[] = [
   // The ten the Workshop meets most
-  S('stage-no-way-on', 'phases[0]', "Phase 'play' has no actions, so its onEnter must move on with goto(...), enter(...), leave() or end the game.", /^Has no moves and nowhere to go next$/),
+  S('stage-no-way-on', 'phases[0]', "Phase 'play' has no actions, so its 'entered' rule must move on with goto(...), enter(...), leave() or end the game.", /^Has no moves and nowhere to go next$/),
   S('unknown-name', 'rules[0].if', "Unknown name 'discard'.", /^Uses \u201Cdiscard\u201D, which no longer exists$/, { section: 'Rules' }),
   S('stage-unknown-move', 'phases[0].actions', "Unknown action 'sneak'.", /^Allows \u201Csneak\u201D, which no longer exists$/, { fix: 'Remove it' }),
   S('move-in-no-stage', 'actions[3]', "Action 'pass' is not listed in any phase, so it can never be played.", /^Cannot be played: no stage allows it$/, { fix: 'Allow in Play' }),
@@ -26,15 +26,17 @@ const SAMPLES: Sample[] = [
   S('wrong-count', 'rules[0].if', 'count() takes 1 argument(s) (items) but 2 were given.', /^Gives \u201Ccount\u201D the wrong number of values$/),
   S('player-place-whose', 'rules[0].do', "'hand' is a player zone; say whose, for example me.hand.", /^Needs to say whose \u201CHand\u201D it means$/),
   S('counted-never-shown', 'vars[0]', "Derived variable 'activeSuit' is neither shown nor public, so nothing displays it.", /^Is counted but never shown to anyone$/, { fix: 'Show it' }),
-  S('goto-unknown-stage', 'phases[0].onEnter', "goto(): there is no phase 'bidding'.", /^Goes to \u201Cbidding\u201D, which is not a stage$/),
+  S('goto-unknown-stage', 'phases[0].rules[0].do', "goto(): there is no phase 'bidding'.", /^Goes to \u201Cbidding\u201D, which is not a stage$/),
 
   // Stages and flow
-  S('stage-simultaneous-stuck', 'phases[0]', "Simultaneous phase 'play' has no afterAll, and no action or rule can leave it, so players would submit forever.", /^Everyone chooses, but nothing moves on$/),
+  S('stage-simultaneous-stuck', 'phases[0]', "Simultaneous phase 'play' has no 'resolved' rule, and no action or rule can leave it, so players would submit forever.", /^Everyone chooses, but nothing moves on$/),
   S('no-stage', 'phases', 'A game needs at least one phase.', /^The game needs at least one stage$/, { fix: 'Add a stage' }),
-  S('timeout-needs-limit', 'phases[0].onTimeout', "'onTimeout' needs a 'timeLimit': the number of seconds before it runs.", /^Has time-out steps but no time limit$/),
-  S('limit-no-timeout', 'phases[0].timeLimit', "This time limit has no 'onTimeout', so nothing happens when it runs out except that the clock starts again.", /^Nothing happens when time runs out$/),
+  S('timeout-needs-limit', 'phases[0].rules[0]', "A 'timeout' rule needs the phase to have a 'timeLimit': the number of seconds before it runs.", /^Has time-out steps but no time limit$/),
+  S('limit-no-timeout', 'phases[0].timeLimit', "This time limit has no 'timeout' rule, so nothing happens when it runs out except that the clock starts again.", /^Nothing happens when time runs out$/),
   S('limit-no-timeout', 'prompts[0].timeLimit', 'This prompt has a time limit but no \'onTimeout\', so it is simply closed when the time runs out.', /^Nothing happens when time runs out$/),
-  S('reveal-needs-everyone', 'phases[0]', "'afterAll' and 'resolveOrder' belong to simultaneous phases (set \"mode\": \"simultaneous\").", /^Reveal steps need everyone to choose at once$/),
+  S('old-key', 'phases[0].onEnter', '"onEnter" is how schemaVersion 4 wrote this. Write a rule in the phase\'s "rules": { "on": "entered", "do": … }, or set schemaVersion back to 4.', /^Uses an old spelling$/),
+  S('rule-event', 'rules[0].of', "A 'changed' rule names the variable or property it watches in 'of'.", /^A rule is missing a part it needs$/),
+  S('reveal-needs-everyone', 'phases[0]', "A 'resolved' rule and 'resolveOrder' belong to simultaneous phases (set \"mode\": \"simultaneous\").", /^Reveal steps need everyone to choose at once$/),
   S('end-turn-early-needs-steps', 'phases[0].endTurn', "'anytime' needs a 'do': what ending the turn early does.", /^Ending the turn early needs steps$/),
   S('end-turn-ignored', 'phases[0].endTurn.do', "'do' only runs when 'anytime' is true, and is ignored.", /^Part of how a turn ends is ignored$/),
   S('end-turn-ignored', 'phases[0].endTurn.prompt', "'prompt' only applies to a manual end of turn and is ignored.", /^Part of how a turn ends is ignored$/),
@@ -196,7 +198,7 @@ describe('every message the server can send becomes a sentence', () => {
   }
 
   it('names the thing by its label and never by its id', () => {
-    const p = explain(crazy, { severity: 'error', path: 'phases[0]', message: "Phase 'play' has no actions, so its onEnter must move on with goto(...), enter(...), leave() or end the game." })
+    const p = explain(crazy, { severity: 'error', path: 'phases[0]', message: "Phase 'play' has no actions, so its 'entered' rule must move on with goto(...), enter(...), leave() or end the game." })
     expect(p.thing).toBe('Play')
     expect(p.sentence).toBe('Play \u00B7 Has no moves and nowhere to go next')
     const q = explain(crazy, { severity: 'warning', path: 'actions[1]', message: "Action 'playEight' is not listed in any phase, so it can never be played." })
@@ -234,7 +236,7 @@ describe('every message the server can send becomes a sentence', () => {
 })
 
 describe('what the Workshop works out itself', () => {
-  const blankWith = (effect: string): GameDefinition => ({ schemaVersion: 4, meta: { name: 'Blank', description: '', minPlayers: 2, maxPlayers: 2 }, components: [], zones: [], vars: [],
+  const blankWith = (effect: string): GameDefinition => ({ schemaVersion: 5, meta: { name: 'Blank', description: '', minPlayers: 2, maxPlayers: 2 }, components: [], zones: [], vars: [],
     phases: [{ id: 'play', label: 'Play', active: 'current', actions: ['score'] }],
     actions: [{ id: 'score', label: 'Score a point', params: [], require: [], effect }] } as unknown as GameDefinition)
 
@@ -274,27 +276,27 @@ describe('what the Workshop works out itself', () => {
   it('offers "Send on to" for a stage with no moves, and it clears the problem', () => {
     const d = clone(crazy)
     d.phases = [...d.phases, { id: 'extra', label: 'Extra', active: 'current', actions: [] }]
-    const p = explain(d, { severity: 'error', path: 'phases[1]', message: "Phase 'extra' has no actions, so its onEnter must move on with goto(...), enter(...), leave() or end the game." })
+    const p = explain(d, { severity: 'error', path: 'phases[1]', message: "Phase 'extra' has no actions, so its 'entered' rule must move on with goto(...), enter(...), leave() or end the game." })
     expect(p.fix).toEqual({ kind: 'sendOn', label: 'Send on to Play', arg: 'extra' })
     const r = applyFix(d, p)
-    expect(r?.def.phases[1].onEnter).toBe('goto("play");')
+    expect(r?.def.phases[1].rules?.[0].do).toBe('goto("play");')
   })
 
   it('sends a stage on to the one after it, wrapping to the first from the last', () => {
     const d = clone(crazy)
-    d.phases = [{ id: 'a', label: 'A', active: 'current', actions: [], onEnter: 'goto("b");' }, { id: 'b', label: 'B', active: 'current', actions: [] }, { id: 'c', label: 'C', active: 'current', actions: [] }]
-    const msg = (id: string): string => `Phase '${id}' has no actions, so its onEnter must move on with goto(...), enter(...), leave() or end the game.`
+    d.phases = [{ id: 'a', label: 'A', active: 'current', actions: [], rules: [{ on: 'entered', do: 'goto("b");' }] }, { id: 'b', label: 'B', active: 'current', actions: [] }, { id: 'c', label: 'C', active: 'current', actions: [] }]
+    const msg = (id: string): string => `Phase '${id}' has no actions, so its 'entered' rule must move on with goto(...), enter(...), leave() or end the game.`
     const pb = explain(d, { severity: 'error', path: 'phases[1]', message: msg('b') })
     expect(pb.fix).toEqual({ kind: 'sendOn', label: 'Send on to C', arg: 'b' })
-    expect(applyFix(d, pb)?.def.phases[1].onEnter).toBe('goto("c");')
+    expect(applyFix(d, pb)?.def.phases[1].rules?.[0].do).toBe('goto("c");')
     const pc = explain(d, { severity: 'error', path: 'phases[2]', message: msg('c') })
     expect(pc.fix).toEqual({ kind: 'sendOn', label: 'Send on to A', arg: 'c' })
   })
 
   it('never writes over a stage start script that is already there', () => {
     const d = clone(crazy)
-    d.phases = [...d.phases, { id: 'extra', label: 'Extra', active: 'current', actions: [], onEnter: 'log("hi");' }]
-    const p = explain(d, { severity: 'error', path: 'phases[1]', message: "Phase 'extra' has no actions, so its onEnter must move on with goto(...), enter(...), leave() or end the game." })
+    d.phases = [...d.phases, { id: 'extra', label: 'Extra', active: 'current', actions: [], rules: [{ on: 'entered', do: 'log("hi");' }] }]
+    const p = explain(d, { severity: 'error', path: 'phases[1]', message: "Phase 'extra' has no actions, so its 'entered' rule must move on with goto(...), enter(...), leave() or end the game." })
     expect(p.fix).toBeNull()
   })
 
@@ -332,7 +334,7 @@ describe('what the Workshop works out itself', () => {
     expect(list.map(p => `${p.thing} \u00B7 ${p.text}${p.count > 1 ? ` x${p.count}` : ''}`)).toEqual(['Game start \u00B7 Uses \u201Cdiscard\u201D, which no longer exists x2', 'Final score \u00B7 Uses \u201Cpoints\u201D, which no longer exists'])
   })
 
-  it('finds no problem of its own in any of the 18 examples', () => {
+  it('finds no problem of its own in any of the examples', () => {
     for (const [id, def] of examples) expect(ownProblems(def).map(p => p.sentence), id).toEqual([])
   })
 

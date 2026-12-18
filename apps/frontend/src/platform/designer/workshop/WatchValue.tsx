@@ -1,5 +1,5 @@
 // "Which value" of a "when this changes" rule: a game or player value, a value of a piece or a place, or a count or calculation.
-// It writes `of` (format reference 21.2) and keeps the older `var` on rules that already use it.
+// It writes `of` (format reference 21.2).
 import type { GameDefinition, PieceRuleDef, RuleDef } from '../../../engine/types'
 import { useFieldDiagnostics } from '../context'
 import { SelectField } from '../fields'
@@ -16,33 +16,30 @@ function starterCalc(def: GameDefinition): string {
   return z ? (z.scope === 'shared' ? `count(${z.id})` : `count(me.${z.id})`) : 'count(players)'
 }
 
-type Watchable = Pick<RuleDef, 'var' | 'of'>
+type Watchable = Pick<RuleDef, 'of'>
 
 /** The value a rule shows as chosen. */
 function currentOf(def: GameDefinition, r: Watchable): string {
-  if (r.var !== undefined) { const v = def.vars.find(x => x.id === r.var); return v?.scope === 'player' ? `player.${r.var}` : r.var }
   if (r.of === undefined) return ''
   return watchChoices(def).some(c => c.value === r.of) ? r.of : CALC
 }
 
-export function WatchValue<R extends RuleDef | PieceRuleDef>({ path, def, rule: r, onChange, mode, keepVar }: { path: string; def: GameDefinition; rule: R; onChange: (r: R) => void; mode: 'sentence' | 'text'; keepVar?: boolean }) {
+export function WatchValue<R extends RuleDef | PieceRuleDef>({ path, def, rule: r, onChange, mode }: { path: string; def: GameDefinition; rule: R; onChange: (r: R) => void; mode: 'sentence' | 'text' }) {
   const watched = r as unknown as Watchable
   const choices = watchChoices(def)
   const cur = currentOf(def, watched)
   const pick = (v: string): void => {
-    const n = { ...r } as R & { of?: string; var?: string }
-    if (v === '') { delete n.of; delete n.var; onChange(n); return }
-    if (v === CALC) { delete n.var; n.of = starterCalc(def); onChange(n); return }
+    const n = { ...r } as R & { of?: string }
+    if (v === '') { delete n.of; onChange(n); return }
+    if (v === CALC) { n.of = starterCalc(def); onChange(n); return }
     const c = choices.find(x => x.value === v)
-    if (!c) return
-    if ((n.var !== undefined || keepVar) && (c.kind === 'var' || c.kind === 'player')) { n.var = c.of.replace(/^player\./, ''); delete n.of; onChange(n); return }
-    delete n.var; n.of = c.of; onChange(n)
+    if (c) { n.of = c.of; onChange(n) }
   }
-  const kind = r.var !== undefined ? 'var' : watchKindOf(def, (r as { of?: string }).of)
+  const kind = watchKindOf(def, (r as { of?: string }).of)
   const ofDiags = useFieldDiagnostics(`${path}.of`)
   return (
     <>
-      <SelectField path={`${path}.${r.var !== undefined ? 'var' : 'ofKind'}`} label="Which value" value={cur}
+      <SelectField path={`${path}.ofKind`} label="Which value" value={cur}
         hint={kind === 'piece' || kind === 'place' ? 'In the steps, \u201Cthe thing that changed\u201D is the one whose value changed; the old and new values are there too.' : kind === 'player' ? 'In the steps, \u201Cthe player\u201D is the player whose value changed.' : undefined}
         options={[
           { value: '', label: 'Choose a value' },

@@ -1,5 +1,6 @@
 // Questions the game can ask (format reference, 20.5 and 20.6), in the words the builder uses.
-import type { ActionDef, Expr, GameDefinition, PromptChoiceDef, PromptDef, RuleDef, Script, Stmt } from '../../../engine/types'
+import { withPhaseScript } from '../../../engine/phaseRules'
+import type { ActionDef, Expr, GameDefinition, PhaseEvent, PromptChoiceDef, PromptDef, RuleDef, Script, Stmt } from '../../../engine/types'
 import { uniqueId } from '../fields'
 import { textExpr } from './sentence/plainText'
 import type { CmdResult } from './commands'
@@ -168,6 +169,8 @@ export function changeTile(p: PromptDef, tile: TileKind): PromptDef {
 
 export type Path = (string | number)[]
 
+const WHEN_WORD: Record<PhaseEvent, string> = { entered: 'starts', left: 'ends', resumed: 'resumes', resolved: 'resolves', timeout: 'times out' }
+
 export const getAt = (root: unknown, path: Path): unknown =>
   path.reduce<unknown>((o, k) => (o === null || typeof o !== 'object' ? undefined : (o as Record<string | number, unknown>)[k]), root)
 
@@ -188,7 +191,7 @@ export function unsetAt<T>(root: T, path: Path): T {
 
 const STMT_OPS = ['var', 'assign', 'if', 'foreach', 'do']
 const isStmtList = (v: unknown): v is Stmt[] => Array.isArray(v) && v.length > 0 && v.every(x => isObj(x) && STMT_OPS.includes(x.op))
-const SCRIPT_KEY = /^(effect|do|body|setup|afterAll|on[A-Z]\w*)$/
+const SCRIPT_KEY = /^(effect|do|body|setup|on[A-Z]\w*)$/
 
 /** Every script in the game (text or steps) with where it lives. Steps are not entered: a script is one slot. */
 export function collectScripts(def: GameDefinition): { path: Path; value: Script }[] {
@@ -261,7 +264,8 @@ export function describeSlot(def: GameDefinition, path: Path): SlotInfo {
   }
   if (head === 'phases' && idx >= 0) {
     const ph = def.phases[idx]
-    const when = key === 'onEnter' ? 'starts' : key === 'onExit' ? 'ends' : key === 'onResume' ? 'resumes' : String(key)
+    const on = path[2] === 'rules' ? ph?.rules?.[Number(path[3])]?.on : undefined
+    const when = on === undefined ? String(key) : WHEN_WORD[on]
     return { path, kind: 'step', thing: ph ? { kind: 'stage', id: ph.id } : null, label: ph ? `${nameOf(def, { kind: 'stage', id: ph.id })} ${when}` : 'A step', ctx: ctxFor(def, 'step') }
   }
   if (head === 'prompts' && idx >= 0) {
@@ -434,9 +438,23 @@ export async function editSite(site: Site, change: (steps: Stmt[]) => Stmt[], pr
   const value: Script = wasText ? await print(next) : next
   if (wasText && !hasNotes(next)) primeParse(value as string, 'script', next)
   const before = JSON.stringify(site.text)
-  // A start or end script that is left with nothing goes away, as it was before anything was asked there.
-  const gone = (typeof value === 'string' ? value.trim() === '' : value.length === 0) && /^(on[A-Z]\w*|afterAll)$/.test(String(site.path[site.path.length - 1]))
-  return d => (JSON.stringify(getAt(d, site.path)) === before ? (gone ? unsetAt(d, site.path) : setAt(d, site.path, value)) : null)
+  // A time-out or empty-question script that is left with nothing goes away, as it was before anything was asked there.
+  const blank = typeof value === 'string' ? value.trim() === '' : value.length === 0
+  const gone = blank && /^on[A-Z]\w*$/.test(String(site.path[site.path.length - 1]))
+  return d => {
+    if (JSON.stringify(getAt(d, site.path)) !== before) return null
+    if (gone) return unsetAt(d, site.path)
+    return blank && isBareStageRule(d, site.path) ? withoutStageRule(d, Number(site.path[1]), Number(site.path[3])) : setAt(d, site.path, value)
+  }
+}
+
+/** Is this the `do` of a rule written on a stage that says nothing but its event? */
+const isBareStageRule = (d: GameDefinition, path: Path): boolean =>
+  path.length === 5 && path[0] === 'phases' && path[2] === 'rules' && path[4] === 'do' && Object.keys(getAt(d, path.slice(0, 4)) as object).every(k => k === 'on' || k === 'do')
+
+/** The definition with that stage rule taken out, and the stage's `rules` with it when it was the last. */
+function withoutStageRule(d: GameDefinition, stage: number, rule: number): GameDefinition {
+  return { ...d, phases: d.phases.map((ph, i) => (i === stage ? (({ rules: _all, ...rest }) => ({ ...rest, ...((ph.rules ?? []).length > 1 ? { rules: (ph.rules ?? []).filter((_, j) => j !== rule) } : {}) }))(ph) : ph)) }
 }
 
 // Asking from somewhere ---------------------------------------------------------
@@ -448,7 +466,10 @@ export function askPlaces(def: GameDefinition): AskPlace[] {
   const out: AskPlace[] = []
   def.actions.forEach((a, i) => out.push({ kind: 'move', id: a.id, label: a.label || a.id, path: ['actions', i, 'effect'], ctx: describeSlot(def, ['actions', i, 'effect']).ctx }))
   ;(def.rules ?? []).forEach((r, i) => { if (r.on !== 'check') out.push({ kind: 'rule', id: r.id, label: nameOf(def, { kind: 'rule', id: r.id }), path: ['rules', i, 'do'], ctx: describeSlot(def, ['rules', i, 'do']).ctx }) })
-  def.phases.forEach((ph, i) => out.push({ kind: 'step', id: ph.id, label: nameOf(def, { kind: 'stage', id: ph.id }), path: ['phases', i, 'onEnter'], ctx: describeSlot(def, ['phases', i, 'onEnter']).ctx }))
+  def.phases.forEach((ph, i) => {
+    const path: Path = ['phases', i, 'rules', Math.max(0, (ph.rules ?? []).findIndex(r => r.on === 'entered')), 'do']
+    out.push({ kind: 'step', id: ph.id, label: nameOf(def, { kind: 'stage', id: ph.id }), path, ctx: describeSlot(def, path).ctx })
+  })
   return out
 }
 
@@ -462,5 +483,8 @@ export function askFrom(def: GameDefinition, place: AskPlace, promptId: string, 
   const line = `prompt(${whoText(w, ctx)}, "${promptId}"${argsFor(q) ? `, ${argsFor(q)}` : ''});`
   const stmt: Stmt = { op: 'do', fn: 'prompt', args: [whoExpr(w, ctx), { op: 'lit', value: promptId }, ...vals] }
   const cur = getAt(def, place.path) as Script | undefined
-  return { def: setAt(def, place.path, appendStep(cur, line, stmt, false)), message: `${place.label} now asks the question.` }
+  const asked = appendStep(cur, line, stmt, false)
+  // A stage with no start rule yet gets one.
+  if (place.kind === 'step') return { def: { ...def, phases: def.phases.map(ph => (ph.id === place.id ? withPhaseScript(ph, 'entered', asked) : ph)) }, message: `${place.label} now asks the question.` }
+  return { def: setAt(def, place.path, asked), message: `${place.label} now asks the question.` }
 }

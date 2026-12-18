@@ -1,12 +1,13 @@
 // The "When" of a rule: about nine plain events, each mapped both ways to the engine trigger (format reference 13.4, 15.3, 15.5, 21.2).
 // "A card is played" is written as a `moved` rule (`piece`, `from`, `to` are bound), never as an `acted` rule, so the rule can see the card.
 // Nothing here rewrites a rule on its own: a rule is read into an event, and written only when the designer changes the event.
-import type { Expr, GameDefinition, RuleDef } from '../../../../engine/types'
+import { PHASE_EVENTS, PHASE_EVENT_WORDS, isPhaseEvent } from '../../../../engine/phaseRules'
+import type { Expr, GameDefinition, PhaseEvent, RuleDef } from '../../../../engine/types'
 import { valueIds } from '../../../../engine/values'
 import { andJoin, andList, bin, get, isBin, isGet, isLit, isRef, lit, ref } from '../sentence/ast'
 import { watchChoices } from '../sentence/env'
 
-export type EventId = 'arrives' | 'leaves' | 'lands' | 'moves' | 'done' | 'changes' | 'turn' | 'clock' | 'always' | 'refuse' | 'other'
+export type EventId = 'arrives' | 'leaves' | 'lands' | 'moves' | 'done' | 'changes' | 'turn' | 'clock' | 'always' | 'refuse' | PhaseEvent | 'other'
 
 /** What the designer picked: an event and the thing it concerns. */
 export interface EventChoice {
@@ -17,9 +18,8 @@ export interface EventChoice {
   prop?: string
   /** done / refuse: the move ('' means any move). */
   action?: string
-  /** changes: the watched value (`of`), or the older `var`. */
+  /** changes: the watched value (`of`). */
   of?: string
-  var?: string
   /** clock: the clock's name. */
   timer?: string
 }
@@ -43,11 +43,13 @@ export const EVENT_MENU: EventMeta[] = [
   { id: 'clock', group: 'Time', needs: 'clock' },
   { id: 'always', group: 'Becomes true', needs: 'none' },
   { id: 'refuse', group: 'Refuse', needs: 'action' },
+  ...PHASE_EVENTS.map((id): EventMeta => ({ id, group: 'A stage', needs: 'none' })),
 ]
 
 /** What the engine trigger of each event is, for the tests and for Fine-tune. */
 export const TRIGGER_OF: Record<Exclude<EventId, 'other'>, string> = {
   arrives: 'moved', leaves: 'moved', lands: 'moved', moves: 'moved', done: 'acted', changes: 'changed', turn: 'turn', clock: 'timer', always: 'always', refuse: 'check',
+  entered: 'entered', left: 'left', resumed: 'resumed', resolved: 'resolved', timeout: 'timeout',
 }
 
 /** The noun the game uses for its pieces: "card" for a card game, else "piece". */
@@ -69,6 +71,7 @@ export function eventLabel(id: EventId, noun: string): string {
     case 'always': return 'It becomes true that'
     case 'refuse': return 'A player tries a move'
     case 'other': return 'Another trigger'
+    default: return PHASE_EVENT_WORDS[id]
   }
 }
 
@@ -82,6 +85,7 @@ export function providesText(id: EventId, noun: string): string {
     case 'clock': return 'Runs when the clock you started with a timer step runs out.'
     case 'always': return 'Checked after everything else has happened. Make it false again in Do, or it keeps firing.'
     case 'other': return 'This rule has a trigger the menu does not list. Change it in Fine-tune.'
+    default: return 'Runs when it happens. Nothing is passed on to If and Do.'
   }
 }
 
@@ -186,21 +190,22 @@ const has = (v: unknown): boolean => v !== undefined
 export function readEvent(def: GameDefinition, r: RuleDef): EventRead {
   const other: EventRead = { id: 'other', rest: r.if }
   const extra = (...keys: (keyof RuleDef)[]): boolean => keys.some(k => has(r[k]))
+  if (isPhaseEvent(r.on)) return extra('of', 'action', 'timer') ? other : { id: r.on, rest: r.if }
   switch (r.on) {
     case 'moved': {
-      if (extra('var', 'of', 'action', 'timer')) return other
+      if (extra('of', 'action', 'timer')) return other
       const { lead, rest } = splitMoved(def, r.if)
       if (!lead) return { id: 'moves', rest }
       return lead.id === 'lands' ? { id: 'lands', prop: lead.prop, rest } : { id: lead.id, place: lead.place, rest }
     }
     case 'changed':
       if (extra('action', 'timer')) return other
-      return { id: 'changes', ...(r.var !== undefined ? { var: r.var } : {}), ...(r.of !== undefined ? { of: r.of } : {}), rest: r.if }
-    case 'acted': return extra('var', 'of', 'timer') ? other : { id: 'done', action: r.action ?? '', rest: r.if }
-    case 'turn': return extra('var', 'of', 'action', 'timer') ? other : { id: 'turn', rest: r.if }
-    case 'timer': return extra('var', 'of', 'action') ? other : { id: 'clock', timer: r.timer ?? '', rest: r.if }
-    case 'always': return extra('var', 'of', 'action', 'timer') ? other : { id: 'always', rest: r.if }
-    case 'check': return extra('var', 'of', 'timer') ? other : { id: 'refuse', action: r.action ?? '', rest: r.if }
+      return { id: 'changes', ...(r.of !== undefined ? { of: r.of } : {}), rest: r.if }
+    case 'acted': return extra('of', 'timer') ? other : { id: 'done', action: r.action ?? '', rest: r.if }
+    case 'turn': return extra('of', 'action', 'timer') ? other : { id: 'turn', rest: r.if }
+    case 'timer': return extra('of', 'action') ? other : { id: 'clock', timer: r.timer ?? '', rest: r.if }
+    case 'always': return extra('of', 'action', 'timer') ? other : { id: 'always', rest: r.if }
+    case 'check': return extra('of', 'timer') ? other : { id: 'refuse', action: r.action ?? '', rest: r.if }
     default: return other
   }
 }
@@ -238,24 +243,25 @@ function composeIf(c: EventChoice, rest: Expr | undefined, wasAst: boolean): Exp
 /** Moving between events of one family keeps the condition; moving to another family drops it (its words would not mean the same). */
 export function sameFamily(a: EventId, b: EventId): boolean {
   const moved: EventId[] = ['arrives', 'leaves', 'lands', 'moves']
-  return a === b || (moved.includes(a) && moved.includes(b)) || ((a === 'done' || a === 'refuse') && (b === 'done' || b === 'refuse'))
+  return a === b || (isPhaseEvent(a) && isPhaseEvent(b)) || (moved.includes(a) && moved.includes(b)) || ((a === 'done' || a === 'refuse') && (b === 'done' || b === 'refuse'))
 }
 
 /** The rule with this event written into it. `rest` is the rest of the condition (the If row). Everything else on the rule is kept. */
 export function writeEvent(rule: RuleDef, c: EventChoice, rest: Expr | undefined): RuleDef {
   const out: RuleDef = { ...rule }
-  delete out.var; delete out.of; delete out.action; delete out.timer
+  delete out.of; delete out.thing; delete out.action; delete out.timer
   if (c.id !== 'refuse') delete out.deny
   const wasAst = typeof rule.if === 'object' && rule.if !== null
   switch (c.id) {
     case 'arrives': case 'leaves': case 'lands': case 'moves': out.on = 'moved'; break
     case 'done': out.on = 'acted'; if (c.action) out.action = c.action; break
-    case 'changes': out.on = 'changed'; if (c.var !== undefined) out.var = c.var; else if (c.of !== undefined) out.of = c.of; break
+    case 'changes': out.on = 'changed'; if (c.of !== undefined) out.of = c.of; break
     case 'turn': out.on = 'turn'; break
     case 'clock': out.on = 'timer'; if (c.timer) out.timer = c.timer; break
     case 'always': out.on = 'always'; break
     case 'refuse': out.on = 'check'; if (c.action) out.action = c.action; if (out.deny === undefined) out.deny = 'That is not allowed right now.'; break
     case 'other': return rule
+    default: out.on = c.id
   }
   const cond = composeIf(c, rest, wasAst)
   if (cond === undefined) { if (c.id === 'always' || c.id === 'refuse') out.if = ''; else delete out.if } else out.if = cond
@@ -310,6 +316,6 @@ const ON_WORDS: Record<string, string> = {
 /** The trigger in plain words, for a rule the menu cannot show. */
 export function otherWords(r: RuleDef): string {
   const base = ON_WORDS[String(r.on)] ?? `\u201C${String(r.on)}\u201D`
-  const extras = ([['var', 'a value'], ['of', 'something watched'], ['action', 'one move'], ['timer', 'a named clock']] as const).filter(([k]) => has(r[k])).map(([, w]) => w)
+  const extras = ([['of', 'something watched'], ['action', 'one move'], ['timer', 'a named clock']] as const).filter(([k]) => has(r[k])).map(([, w]) => w)
   return extras.length > 0 ? `${base}, with ${extras.join(' and ')} that this menu does not use` : base
 }

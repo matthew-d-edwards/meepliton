@@ -1,4 +1,4 @@
-// Plain words: a table of what the example games' rules read as, and a sweep over every rule of all 19 examples.
+// Plain words: a table of what the example games' rules read as, and a sweep over every rule of the examples.
 // The parsed rules come from fixtures/example-asts.json (made by scripts/genExampleAsts.ts); nothing here needs the server.
 import { describe, expect, it } from 'vitest'
 import type { Expr, GameDefinition, Stmt } from '../../../../engine/types'
@@ -35,7 +35,7 @@ const TABLE: [game: string, where: string, words: string][] = [
   ["brownout", "action buyGas only if 0", "Gas in the market is more than 0"],
   ["brownout", "action connect only if 0", "your money is at least build cost for you and the chosen town"],
   ["brownout", "rule lastRound if", "not Final round and worked out by hand"],
-  ["brownout", "stage build onEnter", "For each player, set that player’s finished this step to no, and 1 more step"],
+  ["brownout", "stage build rule 0 do", "For each player, set that player’s finished this step to no, and 1 more step"],
   ["brownout", "calc payout", "the item at position that one of a list of 15 things"],
   ["brownout", "value coalPrice", "price at Coal market"],
   ["brownout", "value coal", "held for the player and “coal”"],
@@ -88,7 +88,7 @@ const TABLE: [game: string, where: string, words: string][] = [
   ["dominoes", "action pass only if 1", "Boneyard is empty"],
   ["dominoes", "rule outOfTiles if", "some player where that player’s hand is empty"],
   ["euchre", "rule gameOver do", "Write “Game over!” in the game log, and 1 more step"],
-  ["euchre", "stage bid1 onEnter", "Pass the turn to the player after Dealer"],
+  ["euchre", "stage bid1 rule 0 do", "Pass the turn to the player after Dealer"],
   ["euchre", "calc rankIdx", "the position of that piece’s rank in a list of 6 things"],
   ["four-in-a-row", "action drop effect", "Move that piece to worked out by hand, and 4 more steps"],
   ["four-in-a-row", "action drop pick 0", "the numbers from 1 to 7 where column open for that number"],
@@ -101,7 +101,7 @@ const TABLE: [game: string, where: string, words: string][] = [
   ["four-in-a-row", "calc columnOpen", "the space of Board in row 0 and column one less than that number is empty"],
   ["four-in-a-row", "calc landingRow", "the first of worked out by hand"],
   ["four-in-a-row", "setup", "Write “… moves first.” in the game log"],
-  ["hedgerows", "stage lay onEnter", "Run draw next, and 1 more step"],
+  ["hedgerows", "stage lay rule 0 do", "Run draw next, and 1 more step"],
   ["hedgerows", "calc turnNames", "the list “as drawn”, “a quarter turn”, “a half turn”, “three quarter turns”"],
   ["hedgerows", "calc toward", "the space reached from that space going the item at position that one of directions"],
   ["hedgerows", "calc stretch", "the spaces reachable from the space that piece is on"],
@@ -177,9 +177,8 @@ function labelled(def: GameDefinition): { id: string; label: string }[] {
   return out
 }
 
-describe('every rule of the 19 examples', () => {
-  it('covers all 19 games and some hundreds of rules', () => {
-    expect(examples.size).toBe(20)
+describe('every rule of the examples', () => {
+  it('covers every game and some hundreds of rules', () => {
     expect(pieces.length).toBeGreaterThan(400)
   })
 

@@ -1,6 +1,7 @@
 // The rows of a selected step that used to hide in Settings: Who acts (radio chips), Clock (a time limit, one pick) and Next (where play goes after).
 // Each is a plain choice; the scripts behind them stay in the step's When and Fine-tune.
 import { useId, useMemo } from 'react'
+import { phaseScript, withPhaseScript } from '../../../../engine/phaseRules'
 import type { GameDefinition, PhaseDef } from '../../../../engine/types'
 import { buildFlow } from '../flow/flowModel'
 import { canSetNext, readNext, setNext } from '../flow/nextModel'
@@ -51,10 +52,9 @@ export function clockOf(p: PhaseDef): number | null | 'rule' {
 /** The step with a time limit of `secs` seconds (the turn passes on when it runs out), or with none. */
 export function withClock(p: PhaseDef, secs: number | null): PhaseDef {
   const n: PhaseDef = { ...p }
-  if (secs === null) { delete n.timeLimit; delete n.onTimeout; return n }
+  if (secs === null) return withPhaseScript((delete n.timeLimit, n), 'timeout', undefined)
   n.timeLimit = String(secs)
-  if (n.onTimeout === undefined) n.onTimeout = p.mode === 'simultaneous' ? '' : PASS_ON_TIMEOUT
-  return n
+  return phaseScript(n, 'timeout') === undefined ? withPhaseScript(n, 'timeout', p.mode === 'simultaneous' ? '' : PASS_ON_TIMEOUT) : n
 }
 
 function Chips({ label, children }: { label: string; children: React.ReactNode }) {

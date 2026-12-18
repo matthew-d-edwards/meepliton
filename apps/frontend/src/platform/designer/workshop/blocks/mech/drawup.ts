@@ -22,9 +22,9 @@ export const drawUp: BlockKind = {
       id: ctx.id('actions', 'drawUp'), label: `Draw up to ${n}`, params: [],
       require: [
         { when: `count(me.${to}) < ${n}`, message: `${labelOf(ctx.def.zones ?? [], to)} is full.` },
-        { when: `not isEmpty(${from})`, message: `${labelOf(ctx.def.zones ?? [], from)} is empty.` },
+        { when: `count(${from}) > 0`, message: `${labelOf(ctx.def.zones ?? [], from)} is empty.` },
       ],
-      effect: `moveTop(${from}, me.${to}, ${n} - count(me.${to}));`,
+      effect: `move(take(reverse(${from}), ${n} - count(me.${to})), me.${to});`,
     }
     return { actions: [action] }
   },

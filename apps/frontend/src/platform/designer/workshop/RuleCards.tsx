@@ -1,6 +1,6 @@
 // The sentence view of a rule and of an action: what the Inspector shows first. The full text/blocks form stays one click away.
 import { ReactNode } from 'react'
-import type { GameDefinition } from '../../../engine/types'
+import type { GameDefinition, PhaseRuleDef } from '../../../engine/types'
 import { FunctionFields, ProcedureFields, StageFields } from '../tabs/RulesTab'
 import { VarFields } from '../tabs/PiecesTab'
 import { StageComfort } from './ComfortCard'
@@ -22,8 +22,9 @@ export function Advanced({ title = 'Advanced', open, children }: { title?: strin
 }
 
 /** A rule: When, If, Do (see rules/RuleUnit). */
-export function RuleSentenceView(props: { def: GameDefinition; index: number; update: Update; readOnly: boolean }) {
-  return <RuleUnit {...props} />
+export function RuleSentenceView({ def, index: i, update, readOnly }: { def: GameDefinition; index: number; update: Update; readOnly: boolean }) {
+  const rule = (def.rules ?? [])[i]
+  return <RuleUnit def={def} path={`rules[${i}]`} rule={rule} readOnly={readOnly} onChange={n => update(d => ({ ...d, rules: (d.rules ?? []).map((x, j) => (j === i ? n : x)) }))} />
 }
 
 /** An action: Picks, Allowed if, Does, Feel (see rules/MoveCard). */
@@ -31,19 +32,23 @@ export function ActionSentenceView(props: { def: GameDefinition; index: number; 
   return <MoveCard {...props} />
 }
 
-/** A stage: the sentences for what happens when it starts, ends and resumes. The rest of the stage stays in the form below. */
+/** A stage: its rules (the same cards as any rule, with the events of a stage), and the rest of the stage. */
 export function StageSentenceView({ def, index: i, update, readOnly }: { def: GameDefinition; index: number; update: Update; readOnly: boolean }) {
   const ph = def.phases[i]
   const p = `phases[${i}]`
   const env = baseEnv(def)
   const upd = (n: typeof ph): void => update(d => ({ ...d, phases: d.phases.map((x, j) => (j === i ? n : x)) }))
+  const rules = ph.rules ?? []
+  const setRules = (next: PhaseRuleDef[]): void => upd(next.length > 0 ? { ...ph, rules: next } : (({ rules: _gone, ...rest }) => rest)(ph))
   return (
     <FineScope>
-      <ScriptCard path={`${p}.onEnter`} label="When the stage starts" optional env={env} ro={readOnly} value={ph.onEnter} onChange={v => upd({ ...ph, onEnter: v })} />
-      <ScriptCard path={`${p}.onExit`} label="When the stage ends" optional env={env} ro={readOnly} value={ph.onExit} onChange={v => upd({ ...ph, onExit: v })} />
-      <ScriptCard path={`${p}.onResume`} label="When the stage resumes" optional hint="Runs when a stage started on top of this one has finished and play comes back here." env={env} ro={readOnly} value={ph.onResume} onChange={v => upd({ ...ph, onResume: v })} />
-      {ph.timeLimit !== undefined && <ScriptCard path={`${p}.onTimeout`} label="When time runs out" optional hint="Runs when the clock reaches zero, for example passing the turn." env={env} ro={readOnly} value={ph.onTimeout} onChange={v => upd({ ...ph, onTimeout: v })} />}
-      {ph.mode === 'simultaneous' && <ScriptCard path={`${p}.afterAll`} label="After everyone has chosen" optional hint="Runs once all the secret choices have been revealed and carried out." env={env} ro={readOnly} value={ph.afterAll} onChange={v => upd({ ...ph, afterAll: v })} />}
+      {rules.map((r, j) => (
+        <div key={j} className="dz-stage-rule">
+          <RuleUnit def={def} path={`${p}.rules[${j}]`} rule={r} phase={ph} readOnly={readOnly} onChange={n => setRules(rules.map((x, k) => (k === j ? (n as PhaseRuleDef) : x)))} />
+          {!readOnly && <button type="button" className="dz-quiet" onClick={() => setRules(rules.filter((_, k) => k !== j))}>Remove this rule</button>}
+        </div>
+      ))}
+      {!readOnly && <button type="button" className="dz-quiet" onClick={() => setRules([...rules, { on: 'entered', do: [] }])}>Add rule</button>}
       {ph.mode === 'simultaneous' && <ListCard path={`${p}.resolveOrder`} label="Order to reveal in" emptyHint="No order chosen: the choices are carried out in turn order." env={env} ro={readOnly} value={ph.resolveOrder} onChange={v => upd({ ...ph, resolveOrder: v })} />}
       <StageComfort def={def} index={i} update={update} readOnly={readOnly} />
       <FineTune><StageFields def={def} index={i} update={update} /></FineTune>

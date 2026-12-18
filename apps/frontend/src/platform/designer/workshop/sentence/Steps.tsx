@@ -5,7 +5,7 @@ import { ActionMenu } from '../ActionMenu'
 import type { MenuEntry } from '../menus'
 import { WorkshopContext } from '../ctx'
 import {
-  andJoin, andList, assign, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lambda, lit, not, orJoin, orList, ref,
+  andJoin, andList, assign, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isNothing, isRef, isSomething, keyOf, lambda, lit, not, orJoin, orList, readEmptiness, readTop, ref,
 } from './ast'
 import { Starter, conditionStarters, defaultCondition, freshName, stepStarters } from './defaults'
 import { Env, choicesFor, describe, playerish, valueNameOf, withNumber, withPiece, withPlayer, withRemembered } from './env'
@@ -98,20 +98,22 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
     return <span className="dz-and">{nodes.map((n, i) => <span key={i}>{i > 0 && <span className="dz-joiner">and</span>}{n}</span>)}</span>
   }
 
-  // isEmpty(place) and not isEmpty(place): the place, then "is empty" / "is not empty"
+  // count(place) == 0 and count(place) > 0: the place, then "is empty" / "is not empty"
   const neg = isNot(e)
   const core = neg ? e.operand : e
-  if (isCall(core, 'isEmpty') && core.args.length === 1) {
-    const p = core.args[0] as Expr
+  const emptiness = readEmptiness(e)
+  if (emptiness) {
+    const p = emptiness.place
+    const none = !emptiness.empty
     const named = describe(p, env) !== null
-    const build = (place: Expr, isNo: boolean): Expr => (isNo ? not(call('isEmpty', place)) : call('isEmpty', place))
+    const build = (place: Expr, isNo: boolean): Expr => (isNo ? isSomething(place) : isNothing(place))
     if (named || isFormula(p, env, 'any')) {
       return (
         <span className="dz-sl-group">
           {named
-            ? <PickSlot label="Place" node={p} env={env} expect="place" ro={ro} onChange={n => set(build(n, neg))} />
-            : <FormulaSlot label="Place or list" node={p} env={env} mode="any" want="place" ro={ro} onChange={n => set(build(n, neg))} />}
-          <select className="dz-sl" aria-label="Test" value={neg ? 'notEmpty' : 'empty'} disabled={ro} onChange={ev => set(build(p, ev.target.value === 'notEmpty'))}>
+            ? <PickSlot label="Place" node={p} env={env} expect="place" ro={ro} onChange={n => set(build(n, none))} />
+            : <FormulaSlot label="Place or list" node={p} env={env} mode="any" want="place" ro={ro} onChange={n => set(build(n, none))} />}
+          <select className="dz-sl" aria-label="Test" value={none ? 'notEmpty' : 'empty'} disabled={ro} onChange={ev => set(build(p, ev.target.value === 'notEmpty'))}>
             <option value="empty">is empty</option><option value="notEmpty">is not empty</option>
           </select>
         </span>
@@ -191,7 +193,7 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
       <span className="dz-sl-group">
         {lk ? <FormulaSlot label="First thing to compare" node={cmp.left} env={env} mode="any" want="any" ro={ro} onChange={changeSubject} /> : <Chip e={cmp.left} env={env} />}
         <select className="dz-sl" aria-label="How they compare" value={cmp.operator} disabled={ro}
-          onChange={ev => { const v = ev.target.value; if (v === 'empty' || v === 'notEmpty') set(v === 'empty' ? call('isEmpty', cmp.left) : not(call('isEmpty', cmp.left))); else set({ ...cmp, operator: v }) }}>
+          onChange={ev => { const v = ev.target.value; if (v === 'empty' || v === 'notEmpty') set(v === 'empty' ? isNothing(cmp.left) : isSomething(cmp.left)); else set({ ...cmp, operator: v }) }}>
           {options.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
         </select>
         {rc !== 'chip' ? <ValueSlot label="Second thing to compare" node={cmp.right} env={env} left={cmp.left} ro={ro} onChange={n => set({ ...cmp, right: n })} />
@@ -296,7 +298,7 @@ function winnerEditor(w: Expr, env: Env, set: Set<Expr>, ro: boolean): ReactNode
     if (m === 'player') return { op: 'list', items: [ref('me')] }
     const nm = freshName(env, 'p')
     const z = env.def.zones.find(x => x.scope === 'player')
-    return call('filter', ref('players'), lambda(nm, z ? call('isEmpty', { op: 'get', target: ref(nm), prop: z.id }) : bin('==', 1, 1)))
+    return call('filter', ref('players'), lambda(nm, z ? isNothing({ op: 'get', target: ref(nm), prop: z.id }) : bin('==', 1, 1)))
   }
   let extra: ReactNode = null
   if (mode === 'player' && typeof w === 'object' && w !== null && w.op === 'list') extra = <PickSlot label="Who wins" node={w.items[0]} env={env} expect="player" ro={ro} onChange={n => set({ op: 'list', items: [n] })} />
@@ -386,13 +388,17 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
       case 'move': {
         const end = a.args[2]
         if (a.args.length === 3 && isLit(end) && end.value === 'bottom') return <>Move {P(0, 'piece', 'Piece to move')} to the bottom of {P(1, 'place', 'Place')}</>
-        return a.args.length === 2 ? <>Move {P(0, 'piece', 'Piece to move')} to {P(1, 'place', 'Place to move it to')}</> : null
+        if (a.args.length !== 2) return null
+        const top = readTop(a.args[0])
+        if (top) {
+          const again = (t: { from: Expr; n: Expr }): void => setArg(0, call('take', call('reverse', t.from), t.n))
+          const slot = (node: Expr, label: string, want: 'number' | 'place', put: (n: Expr) => void): ReactNode => (isFormula(node, env, 'any')
+            ? <FormulaSlot label={label} node={node} env={env} mode="any" want={want} ro={ro} onChange={put} /> : <Chip e={node} env={env} />)
+          return <>Move the top {slot(top.n, 'How many pieces', 'number', n => again({ ...top, n }))} piece(s) of {slot(top.from, 'Place to take from', 'place', n => again({ ...top, from: n }))} to {P(1, 'place', 'Place to move them to')}</>
+        }
+        return <>Move {P(0, 'piece', 'Piece or place to move')} to {P(1, 'place', 'Place to move it to')}</>
       }
-      case 'moveTop': return a.args.length === 3
-        ? <>Move the top {N(2, 'How many pieces')} piece(s) of {P(0, 'place', 'Place to take from')} to {P(1, 'place', 'Place to move them to')}</> : null
-      case 'moveAll': return a.args.length === 2 ? <>Move everything from {P(0, 'place', 'Place to take from')} to {P(1, 'place', 'Place to move to')}</> : null
-      case 'hide': return a.args.length === 1 ? <>Hide {P(0, 'piece', 'Piece to hide')} from everyone</> : null
-      case 'unhide': return a.args.length === 1 ? <>Show {P(0, 'piece', 'Piece to show')} to everyone again</> : null
+      case 'reveal': return a.args.length === 2 && (a.args[1] === 'nobody' || a.args[1] === 'place') ? <>{a.args[1] === 'nobody' ? 'Hide' : 'Show'} {P(0, 'piece', 'Piece')} {a.args[1] === 'nobody' ? 'from everyone' : 'as its place does again'}</> : null
       case 'shuffle': return a.args.length === 1 ? <>Shuffle {P(0, 'place', 'Place to shuffle')}</> : null
       case 'destroy': return a.args.length === 1 ? <>Take {P(0, 'piece', 'Piece to remove')} out of the game</> : null
       case 'create': return a.args.length >= 2 ? <>Make {a.args.length > 2 ? N(2, 'How many') : 'one'} new <Chip e={arg(0)} env={env} /> in {P(1, 'place', 'Place to put them in')}</> : null

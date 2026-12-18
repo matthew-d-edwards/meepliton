@@ -20,8 +20,7 @@ const ok = (r: EditResult): Extract<EditResult, { ok: true }> => {
   return r
 }
 
-describe('the flow of the 18 examples', () => {
-  it('there are 19', () => { expect(examples.size).toBe(20) })
+describe('the flow of the examples', () => {
 
   for (const [id, def] of examples) {
     it(`${id}: drawn, nothing falsely Not reached, nothing stuck`, () => {
@@ -181,13 +180,13 @@ describe('edits on a definition with scripts in the AST form', () => {
   const lit = (value: string) => ({ op: 'lit' as const, value })
   const go = (fn: string, ...to: string[]) => ({ op: 'do' as const, fn, args: to.map(lit) })
   const base = (): GameDefinition => ({
-    schemaVersion: 4,
+    schemaVersion: 5,
     meta: { name: 't', description: '', minPlayers: 2, maxPlayers: 2 },
     components: [], zones: [], vars: [], actions: [{ id: 'pass', label: 'Pass', effect: [{ op: 'if', cond: true, then: [go('goto', 'b')] }] }],
     phases: [
       { id: 'a', actions: ['pass'] },
-      { id: 'b', onEnter: [go('goto', 'c')] },
-      { id: 'c', onEnter: [go('endGame')] },
+      { id: 'b', rules: [{ on: 'entered', do: [go('goto', 'c')] }] },
+      { id: 'c', rules: [{ on: 'entered', do: [go('endGame')] }] },
     ] as PhaseDef[],
   })
 
@@ -215,7 +214,7 @@ describe('edits on a definition with scripts in the AST form', () => {
 
 describe('a blank game', () => {
   const blank = (): GameDefinition => ({
-    schemaVersion: 4,
+    schemaVersion: 5,
     meta: { name: 't', description: '', minPlayers: 2, maxPlayers: 2 },
     components: [], zones: [], vars: [], actions: [{ id: 'pass', label: 'Pass', effect: 'current = next(me);' }],
     phases: [{ id: 'play', label: 'Play', active: 'current', actions: ['pass'] }],

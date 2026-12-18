@@ -53,12 +53,9 @@ const scriptText = (s: Script | undefined): string => (Array.isArray(s) ? s.map(
 
 // ── The shapes ───────────────────────────────────────────────────────────────
 
-const HAND_EMPTY = [
-  /^any\(players,(\w+)=>isEmpty\(\1\.(\w+)\)\)$/,
-  /^any\(players,(\w+)=>count\(\1\.(\w+)\)==0\)$/,
-]
+const HAND_EMPTY = /^any\(players,(\w+)=>count\(\1\.(\w+)\)==0\)$/
 const REACHES = /^any\(players,(\w+)=>\1\.(\w+)>=(-?\d+|option\.\w+)\)$/
-const PILE_EMPTY = /^isEmpty\((\w+)\)$/
+const PILE_EMPTY = /^count\((\w+)\)==0$/
 const FINAL_SCORE = /^player\.(\w+)$/
 const FINAL_SUM = /^sum\(player\.(\w+),(\w+)=>\2\.(\w+)\)$/
 
@@ -76,10 +73,8 @@ export function handMadeTiles(def: GameDefinition): HandMade[] {
     if (!scriptText(r.do).includes('endGame(')) continue
     const cond = exprText(r.if as Expr)
     const thing: Thing = { kind: 'rule', id: r.id }
-    for (const re of HAND_EMPTY) {
-      const m = re.exec(cond)
-      if (m && def.zones.some(z => z.id === m[2] && z.scope === 'player')) add({ tile: 'end.hand', thing, note: `Ends when a player's ${labelOf(def.zones, m[2]).toLowerCase()} is empty` })
-    }
+    const hand = HAND_EMPTY.exec(cond)
+    if (hand && def.zones.some(z => z.id === hand[2] && z.scope === 'player')) add({ tile: 'end.hand', thing, note: `Ends when a player's ${labelOf(def.zones, hand[2]).toLowerCase()} is empty` })
     const reach = REACHES.exec(cond)
     if (reach && def.vars.some(v => v.id === reach[2] && v.scope === 'player')) {
       add({ tile: 'end.reach', thing, note: `Ends when ${labelOf(def.vars, reach[2]).toLowerCase()} reaches ${reach[3].startsWith('option.') ? 'a number chosen at the table' : reach[3]}` })

@@ -1,9 +1,11 @@
-import type { ActionDef, Expr, FunctionDef, GameDefinition, PhaseDef, ProcedureDef, RuleDef } from '../../../engine/types'
+import { PHASE_EVENT_WORDS } from '../../../engine/phaseRules'
+import type { ActionDef, Expr, FunctionDef, GameDefinition, PhaseDef, PhaseRuleDef, ProcedureDef, RuleDef } from '../../../engine/types'
 import { CheckField, SegField, SelectField, TextField, uniqueId } from '../fields'
 import { useDesigner, fieldId } from '../context'
 import { ChipInput, Field, InfoButton, ListItem, Section, moveItem } from '../ui'
 import { ExprSlot, ScriptSlot } from '../slots/RuleSlot'
 import { EVENTS, RuleFields } from '../slots/RuleFields'
+import { withClock } from '../workshop/sections/StepPanel'
 import { WhenControl } from '../slots/WhenControl'
 import { BaseElements, replacesTag } from './BaseElements'
 import { MAX_PARAMS, ParamEditor, paramsOf, withParams } from './ParamEditor'
@@ -106,7 +108,7 @@ export function RulesTab({ def, update }: Props) {
             const p = `rules[${ri}]`
             const upd = (n: RuleDef): void => setRules(l => replaceAt(l, ri, n))
             const ev = EVENTS.find(e => e.value === r.on)
-            const watched = r.on === 'changed' ? ` ${r.var || '(choose a value)'}` : r.on === 'acted' && r.action ? ` ${r.action}` : r.on === 'timer' ? ` ${r.timer || '(name the clock)'}` : ''
+            const watched = r.on === 'changed' ? ` ${r.of || '(choose a value)'}` : r.on === 'acted' && r.action ? ` ${r.action}` : r.on === 'timer' ? ` ${r.timer || '(name the clock)'}` : ''
             return (
               <ListItem key={ri} path={p} noun="rule" index={pos} count={triggered.length} title={r.id} summary={`when ${ev?.label ?? r.on}${watched}`}
                 when={r.when} tags={replacesTag(def, base, 'rules', r.id)}
@@ -256,36 +258,38 @@ export function StageFields({ def, index: i, update }: ItemProps) {
               onChange={on => upd({ ...ph, actions: on ? [...(ph.actions ?? []), a.id] : (ph.actions ?? []).filter(x => x !== a.id) })} />
           ))}
         </fieldset>
-        <ScriptSlot path={`${p}.onEnter`} label="When the stage starts" optional value={ph.onEnter} onChange={v => upd({ ...ph, onEnter: v })} />
-        <ScriptSlot path={`${p}.onExit`} label="When the stage ends" optional value={ph.onExit} onChange={v => upd({ ...ph, onExit: v })} />
-        <ScriptSlot path={`${p}.onResume`} label="When the stage resumes" optional value={ph.onResume}
-          hint="Runs when a stage started on top of this one (for example a response window) has finished and play comes back here."
-          onChange={v => upd({ ...ph, onResume: v })} />
         <fieldset className="dz-field dz-fieldset dz-clock" id={fieldId(`${p}.clock`)} tabIndex={-1}>
           <legend className="dz-label">Clock <InfoButton label="About the clock" text="The clock starts when the stage starts, and starts again whenever the players who can act change. When a stage where everyone chooses in secret runs out, the choices already made are carried out." /></legend>
           <CheckField path={`${p}.timeLimit`} label="This stage has a time limit" readOnly={readOnly}
             checked={ph.timeLimit !== undefined}
-            onChange={on => { const n = { ...ph }; if (on) n.timeLimit = '60'; else { delete n.timeLimit; delete n.onTimeout } upd(n) }} />
+            onChange={on => upd(withClock(ph, on ? 60 : null))} />
           {ph.timeLimit !== undefined && (
-            <>
-              <ExprSlot path={`${p}.timeLimit`} label="Seconds allowed" value={ph.timeLimit}
-                hint="A number of seconds from 1 to 86,400, or a rule that works one out. For example: 60, or 30 + 10 * count(me.hand)."
-                onChange={v => upd({ ...ph, timeLimit: v ?? '' })} />
-              <ScriptSlot path={`${p}.onTimeout`} label="When time runs out" optional value={ph.onTimeout}
-                hint="Runs when the clock reaches zero, for example passing the turn. Leave empty to do nothing."
-                onChange={v => upd({ ...ph, onTimeout: v })} />
-            </>
+            <ExprSlot path={`${p}.timeLimit`} label="Seconds allowed" value={ph.timeLimit}
+              hint="A number of seconds from 1 to 86,400, or a rule that works one out. For example: 60, or 30 + 10 * count(me.hand)."
+              onChange={v => upd({ ...ph, timeLimit: v ?? '' })} />
           )}
         </fieldset>
         {simultaneous && (
           <>
-            <ScriptSlot path={`${p}.afterAll`} label="After everyone has chosen" optional value={ph.afterAll}
-              hint="Runs once all the secret choices have been revealed and carried out."
-              onChange={v => upd({ ...ph, afterAll: v })} />
             <ExprSlot path={`${p}.resolveOrder`} label="Order to reveal in" optional value={ph.resolveOrder}
               hint="A list of players. Leave empty to follow the turn order."
               onChange={v => upd({ ...ph, resolveOrder: v })} />
           </>
+        )}
+        <ul className="dz-list">
+          {(ph.rules ?? []).map((r, ri) => {
+            const rp = `${p}.rules[${ri}]`
+            const setRules = (rules: PhaseRuleDef[]): void => upd({ ...ph, rules })
+            return (
+              <ListItem key={ri} path={rp} noun="rule" index={ri} count={ph.rules?.length ?? 0} title={r.id ?? `${ph.id}.${r.on}`} summary={`when ${PHASE_EVENT_WORDS[r.on].toLowerCase()}`}
+                onMove={d => setRules(moveItem(ph.rules ?? [], ri, d))} onRemove={() => setRules((ph.rules ?? []).filter((_, j) => j !== ri))}>
+                <RuleFields path={rp} phase={ph} rule={r as RuleDef} onChange={n => setRules((ph.rules ?? []).map((x, j) => (j === ri ? (n as PhaseRuleDef) : x)))} withWhen={false} />
+              </ListItem>
+            )
+          })}
+        </ul>
+        {!readOnly && (
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => upd({ ...ph, rules: [...(ph.rules ?? []), { on: 'entered', do: [] }] })}>Add a rule to this stage</button>
         )}
         <WhenControl path={`${p}.when`} noun="stage" when={ph.when} onChange={v => { const n = { ...ph }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
     </>

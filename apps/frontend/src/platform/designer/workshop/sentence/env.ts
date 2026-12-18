@@ -87,7 +87,7 @@ function setsCurrent(n: unknown): boolean {
 }
 
 const asText = (n: unknown): string => (typeof n === 'string' ? n : JSON.stringify(n ?? ''))
-const MOVES = /\b(move|moveTop|moveAll|deal|place|draw)\b/
+const MOVES = /\b(move|deal|place|draw)\b/
 
 /** The moves that can cause a "when a piece moves" rule's event: those that move a piece, to the place the rule's test names when it names one. */
 export function movesCausing(def: GameDefinition, test: unknown): GameDefinition['actions'] {
@@ -107,10 +107,10 @@ export function turnPassedFor(def: GameDefinition, test: unknown): 'yes' | 'no' 
   return passes.every(Boolean) ? 'yes' : passes.some(Boolean) ? 'mixed' : 'no'
 }
 
-export function envForRule(def: GameDefinition, r: Pick<RuleDef, 'on' | 'var'> & { of?: string; if?: unknown }): Env {
-  const wk = r.on === 'changed' && r.var === undefined && r.of !== undefined ? watchKindOf(def, r.of) : 'none'
-  const changed = r.on !== 'changed' ? [] : r.var !== undefined || r.of === undefined
-    ? [...(def.vars.find(v => v.id === r.var)?.scope === 'player' ? ['player'] : []), 'old', 'new']
+export function envForRule(def: GameDefinition, r: Pick<RuleDef, 'on' | 'thing'> & { of?: string; if?: unknown }): Env {
+  const wk = r.on === 'changed' && r.of !== undefined ? watchKindOf(def, r.of) : 'none'
+  const changed = r.on !== 'changed' ? [] : r.thing === false || r.of === undefined
+    ? ['old', 'new']
     : wk === 'piece' || wk === 'place' ? ['thing', 'old', 'new'] : wk === 'player' ? ['thing', 'player', 'old', 'new'] : ['old', 'new']
   const ev: string[] = r.on === 'moved' ? ['piece', 'from', 'to']
     : r.on === 'changed' ? changed
@@ -122,7 +122,7 @@ export function envForRule(def: GameDefinition, r: Pick<RuleDef, 'on' | 'var'> &
     playerVars: ev.filter(x => x === 'player' || x === 'previous' || (x === 'thing' && wk === 'player')),
     pieceVars: ev.includes('piece') ? ['piece'] : wk === 'piece' ? ['thing'] : [],
     placeVars: wk === 'place' ? ['thing'] : [],
-    watchName: r.on === 'changed' ? (r.var ?? (r.of !== undefined && wk !== 'expr' ? r.of.slice(r.of.lastIndexOf('.') + 1) : undefined)) : undefined,
+    watchName: r.on === 'changed' && r.of !== undefined && wk !== 'expr' ? r.of.slice(r.of.lastIndexOf('.') + 1) : undefined,
   })
 }
 
