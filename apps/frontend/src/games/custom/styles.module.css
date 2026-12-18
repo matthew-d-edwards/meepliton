@@ -868,3 +868,9 @@ button.pieceWrap:focus-visible .faceFull, button.pieceWrap:focus-visible .faceFr
 
 /* Embedded in the Workshop (a scaled or scrolling frame): nothing sticks. */
 [data-embedded='true'] .aboutDock { position: static !important; }
+
+/* A board drawn around the spaces that exist re-fits smoothly as the map grows. */
+@media (prefers-reduced-motion: no-preference) {
+  .plane[data-grow] { transition: aspect-ratio 250ms ease; }
+  .plane[data-grow] .space, .plane[data-grow] .place { transition: left 250ms ease, top 250ms ease, width 250ms ease, height 250ms ease; }
+}
