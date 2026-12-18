@@ -5,14 +5,14 @@ const now = new Date('2026-01-01T00:00:00Z')
 
 describe('tokens helpers', () => {
   it('builds the mcp url without double slashes', () => {
-    expect(mcpUrl('https://x.test/')).toBe('https://x.test/mcp')
+    expect(mcpUrl('https://x.test/')).toBe('https://x.test/api/mcp')
   })
   it('builds a snippet with url and bearer header', () => {
     const s = JSON.parse(buildSnippet('https://x.test/mcp', 'DUMMY')) as {
       mcpServers: { meepliton: { type: string; url: string; headers: { Authorization: string } } }
     }
     expect(s.mcpServers.meepliton.type).toBe('http')
-    expect(s.mcpServers.meepliton.url).toBe('https://x.test/mcp')
+    expect(s.mcpServers.meepliton.url).toBe('https://x.test/api/mcp')
     expect(s.mcpServers.meepliton.headers.Authorization).toBe('Bearer DUMMY')
   })
   it('masks a token', () => {

@@ -23,7 +23,7 @@ export const NAME_MAX = 60
 const DAY_MS = 86_400_000
 
 export function mcpUrl(origin: string): string {
-  return `${origin.replace(/\/+$/, '')}/mcp`
+  return `${origin.replace(/\/+$/, '')}/api/mcp`
 }
 
 /** JSON config for an MCP client using HTTP transport with a bearer header. */
