@@ -105,7 +105,7 @@ internal sealed partial class DefinitionLoader
                 // A variable of that name is a value like any other (leader.score): the expression is watched.
                 if (!isKind || vars.Any(x => x.Id == owner && !x.PerPlayer)) break;
                 _bag.Error(path, owner is "player" or "game" && !sets.Any(s => s.Id == owner) && !zones.Any(z => z.Id == owner) && !boards.Any(b => b.Id == owner)
-                    ? $"There is no {(owner == "player" ? "player" : "global")} variable '{prop}'."
+                    ? $"There is no {(owner == "player" ? "player" : "shared")} variable '{prop}'."
                     : $"'{owner}' has no changeable property '{prop}'; add it under its 'vars'.");
                 return null;
         }

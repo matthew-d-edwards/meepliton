@@ -227,7 +227,7 @@ public class ChangeRuleTests
             Error("""{ "id": "r", "on": "changed", "of": "units.hp", "do": "log(\"x\");" }"""));
         Assert.Contains("'market' has no changeable property 'shut'", Error("""{ "id": "r", "on": "changed", "of": "market.state.shut", "do": "log(\"x\");" }"""));
         Assert.Contains("There is no player variable 'luck'.", Error("""{ "id": "r", "on": "changed", "of": "player.luck", "do": "log(\"x\");" }"""));
-        Assert.Contains("There is no global variable 'morale'.", Error("""{ "id": "r", "on": "changed", "of": "game.morale", "do": "log(\"x\");" }"""));
+        Assert.Contains("There is no shared variable 'morale'.", Error("""{ "id": "r", "on": "changed", "of": "game.morale", "do": "log(\"x\");" }"""));
     }
 
     [Fact]

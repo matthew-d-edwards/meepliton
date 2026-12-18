@@ -152,7 +152,7 @@ Notes on the text form:
 ### 1.6 Name resolution
 
 In order: lambda parameters and local variables → action parameters → built-in values →
-global variables → shared zones → error. Ids of variables, zones, functions, action
+shared variables → shared zones → error. Ids of variables, zones, functions, action
 parameters and built-ins share one namespace; the validator rejects collisions.
 
 Built-in values: `me` (the acting or viewing player; `null` in setup and in a phase's rules),
@@ -511,8 +511,7 @@ Added so that board and tile games use the same building blocks as card games.
 - **Spaces are places.** Every space is a stacked place with the key
   `"<boardId>@<row>,<col>"`; whose it is and who sees into it are the board's settings (32.2).
   All zone functions and commands work on spaces (`move(piece, s)`, `last(s)`, `count(s)`).
-- **Player pieces.** A component set with `"scope": "player"` (version 1 wrote
-  `"perPlayer": true`) is created once for each player; its `zone` must be a player zone, and every instance has the read-only property
+- **Player pieces.** A component set with `"scope": "player"` is created once for each player; its `zone` must be a player zone, and every instance has the read-only property
   `owner` (the player). Instance ids for these sets are assigned after all shared sets, player by
   player in seat order (for each player, each per-player set in definition order).
 - **Shapes.** `view.card.shape` is an optional expression yielding `"card"` (default),
@@ -1257,7 +1256,7 @@ These close points the sections above left open. Each is covered by a test.
 **Pieces and projection**
 
 - `reveal(piece, players)` clears a piece's hidden flag and `reveal(piece, "nobody")` clears its reveal flag. A hidden or revealed piece makes `cards.length` differ from `count`.
-- Piece `props` in the projection include the current `state` values.
+- Piece `props` in the projection include the current values of the piece's `vars`.
 - Plain zones answer `.id`, `.label` and `.kind` (`"zone"`) like spaces do.
 
 **Evaluation**
@@ -1274,14 +1273,14 @@ These close points the sections above left open. Each is covered by a test.
 **Pieces on pieces, creating and destroying (section 14)**
 
 - A "piece type" for `create` is a component set. `count: 0` declares a type that only `create` makes. A set with a `product`, or one made for each player, cannot be created from; this is an error in the validator when the type is written as text, and a rule error otherwise.
-- New pieces start with their set's fixed properties and `state` defaults. Ids are `type#N`; `N` counts every piece ever created in the game and is never reused, even after a `destroy`.
+- New pieces start with their set's fixed properties and the starting values of its `vars`. Ids are `type#N`; `N` counts every piece ever created in the game and is never reused, even after a `destroy`.
 - Each created piece fires `moved` with `from` null, and triggered rules see it like any other move, so they count towards the limit of 200 triggered firings per action. A rule that must run once per batch should act on the batch (or `create` fewer pieces per action).
 - `destroy` works on any piece, including those from the definition. Moved events still waiting for a destroyed piece are dropped.
 - State gains a `supply` object (`spawned`, `created`, `destroyed`) only once a game has created or destroyed something, so the state of other games is unchanged. Places on pieces appear in `zones` as `on@<pieceId>` only while they hold something.
 - Stacking depth counts the outermost piece (8 pieces in all). Moving a stack counts what it carries. A stored state that stacks pieces in a loop, or deeper than 8, is refused.
 - The place on a piece answers `id` (the piece's id), `kind` (`"piece"`) and no `label`.
 - What lies on a piece is shown to a viewer whenever the outermost piece is shown by its place. `reveal` on the carried piece still applies.
-- List-valued piece properties are flat lists of text, numbers or true/false. They are fixed properties: `state` values stay scalar.
+- List-valued piece properties are flat lists of text, numbers or true/false. They are fixed properties, not values under `vars`.
 - `partLabel` and `partImage` are the only expressions allowed to be a lambda outside a call; `card` is bound inside them as well. A face has at most 100 parts. `partImage` gives an asset name like `image` does; `partLabel` defaults to the value as text.
 - Races needed nothing new: with `active: "all"` in a `turns` phase the second of two competing actions is rejected by its own `require` (tested with `SymbolRace`).
 
@@ -1344,7 +1343,7 @@ These close points the sections above left open. Each is covered by a test.
 - **State.** `clock: { now, phaseDue?, phaseActive?, timers: [ { name, due, label } ] }`, times in milliseconds since 1970, written only while a timer or phase limit is running (other games' state is unchanged). Timers are listed by due time, then name. When the game ends all timers and the phase limit are dropped.
 - **Commands and functions.** `startTimer(name, seconds, label?)`: name is text of 1-40 characters, seconds a whole number 1 to 86,400, label (default: the name) up to 40 characters; starting a running timer restarts it from the time the game was last told; at most 20 timers run at once. `cancelTimer(name)` does nothing for a timer that is not running. `timeLeft(name)` gives whole seconds rounded up (never negative) measured at the time the game was last told, or nothing; a view therefore shows `timeLeft` as of the last action or clock check, and clients count down from the due times in `timers`. All three work anywhere a command or function works (`timeLeft` also in views and requirements).
 - **Rules.** `{ "on": "timer", "timer": "name", "do": ... }` runs when the timer runs out; `timer` is bound to the name. Rules on pieces may use it too. A timer that runs out is removed before its rules run, so a rule that wants a repeating timer calls `startTimer` again (the new time is counted from the time of the clock check, not from the old due time, so a late check never loops). The validator warns when no script starts a timer of that name (skipped when some `startTimer` has a computed name) and errors on literal seconds or names out of range.
-- **Phase limits.** `timeLimit` (expression in seconds, evaluated with no names but variables and functions; nothing means no limit) and a `timeout` rule (35.3). The clock starts when the phase becomes the current one (also when `leave` resumes it) and starts again whenever the set of players who may act changes (typically each turn); it does not restart when the same players keep acting. When it runs out: in a `simultaneous` phase the submissions that are in are resolved first (in `resolveOrder`, then `afterAll`, even with none in), then `onTimeout` runs; then standing rules and a requested phase change are handled as usual, and if the phase did not change the clock starts again. `onTimeout` without `timeLimit` is an error; `timeLimit` with neither `onTimeout` nor `afterAll` is a warning.
+- **Phase limits.** `timeLimit` (expression in seconds, evaluated with no names but variables and functions; nothing means no limit) and a `timeout` rule (35.3). The clock starts when the phase becomes the current one (also when `leave` resumes it) and starts again whenever the set of players who may act changes (typically each turn); it does not restart when the same players keep acting. When it runs out: in a `simultaneous` phase the submissions that are in are resolved first (in `resolveOrder`, then the `resolved` rules, even with none in), then the `timeout` rules run; then standing rules and a requested phase change are handled as usual, and if the phase did not change the clock starts again. A `timeout` rule on a phase without `timeLimit` is an error; `timeLimit` with neither a `timeout` nor a `resolved` rule is a warning.
 - **`$tick`.** The built-in action `{ "type": "$tick" }` (no params; any params are ignored) is accepted from any seated player and rejected with "Nothing is due yet." unless a timer or phase limit is due at the time the host gave. It fires what is due in due order (a tie: the phase limit, then timers by name), running steps 3 to 6 of the cycle after each, at most `EngineLimits.MaxTimerFirings` (50) per check. ~~Ordinary actions do not fire due timers; only a clock check does.~~ (Superseded by 20.6: every action first fires what has run out.) It is never listed in `legalActions`.
 - **Projection.** `timers: { name, label, dueAt }[]` (ISO 8601 UTC with milliseconds, only when some run) and `phaseDueAt` (only when the phase limit is running). Clocks are public to every viewer.
 - **Simulator.** Games without clocks are simulated exactly as before (the virtual clock draws nothing from the bots). While any clock runs, the virtual clock starts at 2030-01-01 UTC, each bot action takes 1 to 8 seconds (drawn from the bots' own stream), whatever has run out is fired by a `$tick` from the first player before the next action, and when nobody has a legal action but a clock is running time jumps to the earliest due time (so "waiting it out" is not a dead end). Same seed, same games.
@@ -1748,7 +1747,7 @@ power?" and "Which of these two do you keep?" are all prompts.
 - A bot (simulator) answering free text keeps to `maxLength` and, when `oneOf` is given, picks one of those words.
 - `confirm: "last"` (meta or phase) dry-runs the action on a copy of the state to see whether it would end the game or the player's turn. Only then is the standard confirm prompt asked.
   - The question never depends on randomness or on anything the player has not seen. The copy has the same random stream and the same hidden pieces as the real game, so its answer is what will really happen. When the dry run used randomness, or moved or showed a piece the player could not see, nothing is predicted: the plain question ("Roll the die?") is asked every time the action is taken, with no "This ends ..." clause, whether or not the turn would end. A game where rolling may lose the turn therefore asks before every roll; a designer who does not want that sets `"confirm": "none"` on the phase or leaves `confirm: "last"` off.
-- Manual end of turn: while a phase with `endTurn: "manual"` has a sole active player, changes of current player, `endGame` and phase changes are recorded as a hold instead of applied, and standing rules are paused. `current` still reads the old value. The first phase change is held only if it changes who is active; once a hold exists all later ones are held. A phase time limit applies the held end and skips `onTimeout`.
+- Manual end of turn: while a phase with `endTurn: "manual"` has a sole active player, changes of current player, `endGame` and phase changes are recorded as a hold instead of applied, and standing rules are paused. `current` still reads the old value. The first phase change is held only if it changes who is active; once a hold exists all later ones are held. A phase time limit applies the held end and skips the phase's `timeout` rules.
 - `pendingEnd` is dropped. The built-in `$endTurn` prompt ("End turn" / "Take back") replaces it. "Take back" is routed to undo.
 - `settle: "turnEnd"` standing rules run only when the turn was handed on.
 - Undo marks live in the room state under `undo` and are never projected. They are dropped when: the random counter changed, the game ended, the action was `$tick` or `$endTurn`, the action says `"undo": false`, the phase is simultaneous, another player now has a prompt open, the active set was not exactly the actor before and after, or the actor learned something (a piece became visible to them, a piece they could not see moved, or a script read something they cannot see; see below). At most 30 marks are kept (1 in `step` mode); the oldest are dropped first when the state is too large.
@@ -1862,7 +1861,7 @@ keys onto actions; the table offers them only when the action is legal.
 - Who sees a place's value is its `visibility` (33.2). `market.state.open` is the same as `market.open`.
   A place's values appear in the state under `places` (only those that differ from their start) and in the view as `state` on
   the zone or space (only when it declares some).
-- `piece` values are masked like ids in legal actions. So is every other projected value, declared or not: wherever a view shows the value of a variable, of a piece's `state` or of a place's `state`, the id of a piece the viewer cannot see is replaced by its `~` token, also inside lists and maps (values and keys). A value written the old way, with no `type`, can hold a piece just the same (`hint = top(deck)`), and ids follow definition order, so an id names the card. Ids of pieces the viewer can see are sent as they are. The stored state always keeps the real ids. A text value that happens to equal the id of a hidden piece (`"c4"`) is masked too; keep such text in a form that is not a piece id.
+- `piece` values are masked like ids in legal actions. So is every other projected value, declared or not: wherever a view shows the value of a variable, of a piece's `state` or of a place's `state`, the id of a piece the viewer cannot see is replaced by its `~` token, also inside lists and maps (values and keys). A value written the old way, with no `type`, can hold a piece just the same (`hint = last(deck)`), and ids follow definition order, so an id names the card. Ids of pieces the viewer can see are sent as they are. The stored state always keeps the real ids. A text value that happens to equal the id of a hidden piece (`"c4"`) is masked too; keep such text in a form that is not a piece id.
 - The validator checks literals against every declaration of that name: assigning a literal that fits none is an error;
   comparing with one is a warning. A name that is also a fixed property somewhere is left alone.
 - How `of` is resolved:
@@ -1877,7 +1876,7 @@ keys onto actions; the table offers them only when the action is legal.
   - `"thing": false` on the rule binds no `thing`, for a game that has a value of its own called `thing` (the upgrade writes
     it on such a rule that was written with `var`, 35.3).
   - A bare name in `of` may also be a player variable (`of: "morale"`). `x.state.p` is the same as `x.p`
-    for every kind word. When a kind word is also the name of a global variable (`leader.score`), `of` is a watched
+    for every kind word. When a kind word is also the name of a shared variable (`leader.score`), `of` is a watched
     expression.
   - A kind word without that value is an error at `rules[i].of`: `'units' has no changeable property 'hp'; add it under
     its 'vars'.` (`There is no player variable 'luck'.` for `player.` and `game.`). A bare name that is nothing is `Unknown name 'zzz'.`
@@ -1972,7 +1971,7 @@ view contains. The renderer, the derivation of a layout for games with no widget
 | `label` | Heading text, or `false` for no visible heading. |
 | `frame`, `fit`, `layer` | `panel` or `plain`; `fit` or `scroll`; `back` or `front` (absent: normal layer). Defaults belong to the renderer. |
 | `wide`, `phone` | A rectangle `{ x, y, w, h }`, or `"hide"` (not drawn in that layout), or absent. |
-| `show` | `tabs`: shared zone and board ids. `me` and `players`: per-player zone and variable ids. `values`: global variable ids. Order is kept; an absent list means "all". |
+| `show` | `tabs`: shared zone and board ids. `me` and `players`: per-player zone and variable ids. `values`: shared variable ids. Order is kept; an absent list means "all". |
 | `status` | `turn` only: false hides the status line. |
 | `text` | `text` only, at most 1,000 characters. |
 | `image`, `alt` | `picture` only: an asset (`name` or `sheet#cell`, as everywhere in `style`), and its description (empty for a decoration). |

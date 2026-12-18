@@ -85,7 +85,7 @@ public class AuthorRequestTests
     {
         Assert.Contains("already used by a built-in value", Diagnose(WithSections(""" "zones": [ { "id": "box" }, { "id": "me" } ] """))!);
         Assert.Contains("already used by a built-in command", Diagnose(WithSections(""" "vars": [ { "id": "r", "initial": 0 }, { "id": "move", "initial": 0 } ] """))!);
-        Assert.Contains("already used by a global variable", Diagnose(WithSections(
+        Assert.Contains("already used by a shared variable", Diagnose(WithSections(
             """ "vars": [ { "id": "r", "initial": 0 }, { "id": "take", "initial": 0 } ], "functions": [ { "id": "take", "params": [], "body": "1" } ] """))!);
     }
 

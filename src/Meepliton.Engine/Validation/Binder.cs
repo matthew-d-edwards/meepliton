@@ -102,7 +102,7 @@ internal sealed partial class Binder
         ClaimContainers(_model.Boards, "board", "boards");
         for (var i = 0; i < _model.Vars.Count; i++)
         {
-            Claim(_model.Vars[i].Id, _model.Vars[i].PerPlayer ? "player variable" : "global variable", $"vars[{i}].id");
+            Claim(_model.Vars[i].Id, _model.Vars[i].PerPlayer ? "player variable" : "shared variable", $"vars[{i}].id");
             if (_model.Vars[i].PerPlayer && PlayerProps.Contains(_model.Vars[i].Id))
                 _bag.Error($"vars[{i}].id", $"'{_model.Vars[i].Id}' is a built-in player property and cannot name a player variable.");
         }
