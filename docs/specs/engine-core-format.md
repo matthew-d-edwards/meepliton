@@ -2458,6 +2458,9 @@ A walked order's input is written like the other inputs of 15.1, with these keys
   passed (unless `revisit`), provided the space reached is not in `stops` (unless nothing is picked yet). The route may be
   sent when its length is at least `min` and the space reached is in `ends` (or there is no `ends`). Stop at `max` links.
   The server checks again (29.3), so a client that offers too much only earns the player a refusal.
+- With `next`, a position that is a piece the viewer cannot see is written as its `~` token wherever it stands (`from`,
+  `link`, `to`, `stops`, `ends`), labelled by its place ("a hidden piece in Ann's Hand") like a hidden candidate (20.6); the
+  picks are sent back as those tokens.
 - The input tells a viewer nothing they could not work out from `via`, `stop` and `end`, which they may already evaluate
   through legal actions. Like any candidate list it is evaluated for the viewer, so a test that reads something the viewer
   cannot see shows through it: write the tests over things the player can see (the validator's hidden-read warnings of 20.6
@@ -2797,9 +2800,15 @@ Who is shown a thing is one question with one answer, `Sight.Shows(visibility, o
   place: `reveal(piece, "nobody")` hides it from everybody; `reveal(piece, players)` shows those players the piece *and its values*
   whatever the settings say; each clears the other, and `reveal(piece, "place")` clears both. The same function answers: the setting first, then the exception.
 - **`"owner"`** needs an owner: a player's value, a piece's value, or a value or `counts` of a per-player zone or board.
-- **Looks** (`view.card`, `view.space`, `view.link`) are worked out for their viewer: a value they are not shown reads as
-  nothing, and a place whose count they are not shown holds only the pieces they see. Other rules read everything; a move that
-  read what its player is not shown cannot be undone (20.2). `view.status`, derived values, `from` and `require` are not filtered.
+- **Looks** (`view.card`, `view.space`, `view.link`, `view.status`, and a derived value (`compute`) as a view shows it) are
+  worked out for their viewer: a value they are not shown reads as nothing, and a place whose count they are not shown holds
+  only the pieces they see. So a public status or derived value cannot publish a total of private values: it reads `null`
+  (or fails, and shows nothing) for whoever is not shown a part of it. To publish a summary, keep it in a public value that
+  rules update. Other rules read everything, a derived value read by a rule included; a move that read what its player is
+  not shown cannot be undone (20.2).
+- **Not filtered.** The `from`, `require` and labels of a player's moves are worked out for that player and only sent to
+  them, reading everything (the validator's hidden-read warnings of 20.6 apply). A log line and the text of a public
+  question are text made when the rule ran, the same for everybody: a rule that logs a private value has published it.
 - **The trace** names a place whose counts are not public by its board only, and a non-public value without old and new.
 - **Not added.** `"everyone but the owner"`, team visibility, values on a board itself, and a private log line.
 
@@ -2905,16 +2914,26 @@ Version 5 removes parts; it adds two functions (`directions`, `turn`), one place
 
 ### 35.1 One order
 
-An `order` without a `start` is the walk of 29.2 in which **anything in `from` not yet picked may follow**: it is listed,
-checked and picked at random by the same code as a walked order (`RouteDomain`). Nothing a player may send changed: every
-arrangement of every subset of `min` to `max` candidates is accepted, and nothing else.
+There is one kind for a list picked in sequence, `order`, in two forms that share nothing but the name:
 
-- **Listing** is depth first under the bound of 29.4 (10,000 steps), then `ListingCut` (24.1): shorter orders come before
-  the longer ones that start the same way. Before, every size was listed in turn. A bot draws its random order differently
-  (same seed, another order).
-- **View** unchanged: `candidates`, `min`, `max`, and no `route` object (that is a walked order's, 29.5).
-- **Errors** unchanged in wording ("Choose a list of items for …", "Choose exactly N for …"); the count is checked before
-  the picks, so an answer wrong in both ways now gets the count message.
+- **With a `start`** it is the walk of 29: each pick depends on where the last one led (`RouteDomain`).
+- **Without**, it is a `pickMany` whose order matters: any `min` to `max` of the candidates in `from`, in any sequence. It
+  is listed, checked and drawn at random by the code that serves `pickMany`; the one difference is that the picks reach the
+  rules in the order sent, not in the candidates' order.
+
+For both `pickMany` and an order without a start:
+
+- **Picks are told apart by where they stand among the candidates**, not by value: with `"from": "[3, 3, 5]"` the answer
+  `[3, 3]` is two picks, and `1` and `"1"` are two candidates. A value sent more often than it is on offer gets "Choose
+  each item only once for …".
+- **Checks**, in order: a list ("Choose a list of items for …"), the count ("Choose exactly N for …", "Choose between N and
+  M for …", "There is nothing valid to choose for …"), then each pick ("That is not a valid choice for …", "Choose each
+  item only once for …"). An answer wrong in count and in a pick gets the count message.
+- **Listing** tries the smallest picks first, each size in the candidates' order (for an order: every sequence of it), until
+  one passes the action's requirements, within the 2,000 completions of 15.1. No call is nested however long the pick, and
+  every candidate looked at or given is one interpreter step.
+- **Bots** draw the number of picks evenly from `min` to `max`, then that many candidates without putting any back.
+- **View**: `candidates`, `min`, `max` (at most 500 candidates, 24.1), and no route keys (those are a walked order's, 29.5).
 
 ### 35.2 Directions
 

@@ -490,14 +490,17 @@ public class EvaluationTests
         Assert.False(state.RootElement.GetProperty("vars").GetProperty("g").TryGetProperty("total", out _));
         Assert.False(state.RootElement.GetProperty("vars").GetProperty("p").GetProperty("p1").TryGetProperty("rich", out _));
 
+        // A derived value is worked out for its viewer (33.2). Gold is the owner's alone, so player 1 is told whether they are
+        // rich themselves, and neither whether player 2 is nor the total, from which player 2's gold could be worked out.
+        static string Value(JsonElement vars, string id) => vars.EnumerateArray().Single(v => v.GetProperty("id").GetString() == id).GetProperty("value").GetRawText();
         using (var view = View(game, state, "p1"))
-            Assert.Equal(8, view.RootElement.GetProperty("globals").EnumerateArray().Single(g => g.GetProperty("id").GetString() == "total").GetProperty("value").GetInt32());
+            Assert.Equal("false", Value(view.RootElement.GetProperty("players")[0].GetProperty("vars"), "rich"));
         Do(game, ref state, "p1", "earn");
         Do(game, ref state, "p2", "earn");
         using var after = View(game, state, "p1");
-        Assert.Equal(12, after.RootElement.GetProperty("globals").EnumerateArray().Single(g => g.GetProperty("id").GetString() == "total").GetProperty("value").GetInt32());
-        var rich = after.RootElement.GetProperty("players")[0].GetProperty("vars").EnumerateArray().Single(v => v.GetProperty("id").GetString() == "rich");
-        Assert.True(rich.GetProperty("value").GetBoolean());
+        Assert.Equal("true", Value(after.RootElement.GetProperty("players")[0].GetProperty("vars"), "rich"));
+        Assert.Equal("null", Value(after.RootElement.GetProperty("players")[1].GetProperty("vars"), "rich"));
+        Assert.Equal("null", Value(after.RootElement.GetProperty("globals"), "total"));
     }
 
     [Fact]

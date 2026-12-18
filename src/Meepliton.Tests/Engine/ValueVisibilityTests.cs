@@ -343,4 +343,31 @@ public class ValueVisibilityTests
         Assert.Equal(1, GlobalVar(state, "n").GetInt32());
         Assert.DoesNotContain(GameEngine.Catalog().RootElement.GetProperty("functions").EnumerateArray(), f => f.GetProperty("name").GetString() == "neighbors");
     }
+
+    /// <summary>The status line and worked-out values are looks (33.2): they cannot say what the view itself withholds.</summary>
+    [Fact]
+    public void The_status_line_and_a_derived_value_read_nothing_the_viewer_is_not_shown()
+    {
+        var d = Game();
+        d["view"]!["status"] = "\"P1 sea \" + str(count(filter(spaces(first(players).sea), s => count(s) > 0))) + \" depth \" + str(space(first(players).sea, 0, 1).depth)";
+        d["vars"]!.AsArray().Add(JsonNode.Parse("""{ "id": "sunk", "scope": "player", "show": true, "compute": "sum(spaces(player.sea), s => count(s))" }"""));
+        d["vars"]!.AsArray().Add(JsonNode.Parse("""{ "id": "deepest", "scope": "shared", "show": true, "compute": "space(first(players).sea, 0, 1).depth" }"""));
+        var game = Compile(d);
+        var state = Start(game, 2);
+        Assert.Null(Do(game, ref state, "p1", "sink", new { sub = "c1", space = "sea|p1@0,1" }).Rejection);
+        var depth = Secrets(state, "c1", "sea|p1@0,1").Depth;
+
+        string Var(JsonElement vars, string id) => vars.EnumerateArray().Single(v => v.GetProperty("id").GetString() == id).GetProperty("value").GetRawText();
+        string Sunk(string viewer) => Var(View(game, state, viewer).GetProperty("players")[0].GetProperty("vars"), "sunk");
+
+        Assert.Equal($"P1 sea 1 depth {depth}", View(game, state, "p1").GetProperty("status").GetString());
+        Assert.Equal("1", Sunk("p1"));
+        Assert.Equal(depth.ToString(), Var(View(game, state, "p1").GetProperty("globals"), "deepest"));
+
+        var theirs = View(game, state, "p2");
+        Assert.Equal("P1 sea 0 depth ", theirs.GetProperty("status").GetString());
+        Assert.Equal("0", Sunk("p2"));
+        Assert.Equal("null", Var(theirs.GetProperty("globals"), "deepest"));
+        Assert.DoesNotContain(depth.ToString(), theirs.GetRawText());
+    }
 }

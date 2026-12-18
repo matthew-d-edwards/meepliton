@@ -44,14 +44,17 @@ internal sealed partial class CardAppearance
     private readonly IRuleEvaluator _evaluator;
     private readonly Dictionary<string, Look> _cache = [];
 
-    public CardAppearance(GameModel model, GameState state, Budget budget, string? viewer)
+    /// <summary>The evaluator of a look: what its viewer is not shown reads as nothing.</summary>
+    public IRuleEvaluator Evaluator => _evaluator;
+
+    public CardAppearance(GameModel model, GameState state, Budget budget, string? viewer, HiddenIds? sight = null)
     {
         _model = model;
         _state = state;
         // A look is worked out for its viewer: what they are not shown reads as nothing in it (format reference, 33.2). With no
         // viewer (the trace) it is the look for somebody who is shown only what everybody is.
         _evaluator = new Interpreter(model, state, budget, viewer, allowRandom: false)
-            { Viewer = model.HasHidden ? new HiddenIds(model, state, viewer ?? "") : null };
+            { Viewer = model.HasHidden ? sight ?? new HiddenIds(model, state, viewer ?? "") : null };
     }
 
     public Look Of(string componentId)
