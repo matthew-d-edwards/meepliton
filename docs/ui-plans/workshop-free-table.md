@@ -1,6 +1,13 @@
 # UI plan: the free table (Workshop, third pass)
 
-Status: plan, not built. Owner: ux. Builds on `docs/ui-plans/workshop-make-by-doing.md` (builder blocks, Can do) and replaces
+Status (checked against the code, 2026-12-18): built. Contract section 23 and the engine; `FreeTable`, `Tray`, derived layouts and
+the stage gear button in `games/custom`; the Workshop's one canvas with Desktop | Phone, Auto | Custom, Reset and Tidy; the
+toolbar; the Box; the one palette (`palette/Palette.tsx`); the drawer with tabs and no "⋯". `PlaceFrame`, `PhoneLayout`,
+`ShapeMenu` and `AddMenu` are gone. Differs from the plan: the palette has two groups, **Table parts** and **Game things**
+(no Pieces or Rules group; Rules has its own **Add** menu); the toolbar has an extra **Whose** pick for per-player places;
+the board drawer's tabs are Paint, Set up, Details and Look, with Can do on pieces and places only. Not checked here: skip
+links, the Order aid, and Ctrl+D on widgets. Build step 11 (docs) is done by this status and `docs/designer-guide.md`.
+Original header: owner ux. Builds on `docs/ui-plans/workshop-make-by-doing.md` (builder blocks, Can do) and replaces
 the table-layout parts of `docs/ui-plans/workshop-sections.md` and contract section 18.2 for games that opt in.
 
 Words used in this plan, kept apart on purpose:

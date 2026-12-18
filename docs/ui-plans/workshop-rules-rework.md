@@ -1,6 +1,14 @@
 # UI plan: rules on the things, the turn as a picture (Workshop, rules pass)
 
-Status: plan, not built. Owner: ux. Builds on `workshop-make-by-doing.md` (builder blocks, verbs, mechanics library,
+Status (checked against the code, 2026-12-18): mostly built. Built: the Turn picture (`flow/FlowStrip.tsx`, `flowModel.ts`,
+`nextModel.ts`) with a step panel (Who, Clock, Next), When ▸ If ▸ Do cards (`rules/RuleUnit.tsx`, `events.ts`, `addWhen.ts`)
+and Move cards, typed slots (`sentence/slotTypes.ts`), one Add menu in Rules (`drawer/RulesAdd.tsx`: When…, Move, Step,
+Question, Value, Mechanic), the mechanics library (Deal, Draw up to, Tricks, Secret pick, Take turns, Points per piece, Bid),
+Game end and Winner tiles with Hand-made recognition, the Index with filter chips, the Question drawer with Asked by,
+Fine-tune as one fold per card, `problemWords.ts` with Show and fix buttons, Can do listing existing moves, and a Range
+control on the move painter. Not built, or not found in the code: the Roll and move and Auction order mechanics (race
+stays a one-shot starter in `recipes.ts`), the "fired N×" and "Never fired" badges and Open links on Try it's What happened,
+and the optional declarative `next` key (step 12). Not checked: each task's click targets. Original header: owner ux. Builds on `workshop-make-by-doing.md` (builder blocks, verbs, mechanics library,
 turn-flow picture, value builder) and `workshop-free-table.md` (one palette, small toolbar, drawer as the only deep
 editor, no "⋯", a "When" row in Can do). It finishes the parts of those plans that touch rules and replaces the
 Rules section's list-of-arrays model. Evidence: a first-time-designer run of six tasks on the live build (17 Dec 2026),

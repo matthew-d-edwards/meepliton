@@ -291,6 +291,44 @@ This also required fixing `POST /rooms` to populate `room.GameOptions` from `req
 
 ---
 
+### ADR-015: The custom-game table is a free grid of widgets
+
+**Date:** 2026-12-18
+**Status:** Accepted
+
+**Context:** The table for custom games was a fixed skeleton (status, your area, players, log and actions) with shared places slotted around it on a 12-column grid. Designers could hide or reorder parts but could not place them, and the Workshop needed four separate canvases and several "⋯" menus to edit one table.
+
+**Decision:** A custom game arranges its table as a list of **widgets** in `table.widgets` (contract section 23). A widget is a rectangle on a square-cell grid that shows one thing the player view already holds: a board, a place, a value, the turn line, the log, the action bar, a note or a picture. The table has no fixed layout and no built-in parts: nothing is drawn that the designer did not place, except a small tray that appears only when play would otherwise be stuck (a question, Undo, the game-over result) and the screen-reader live region. There are two layouts of the same widgets: desktop (24 columns, used from 700 px wide) and phone (8 columns). A phone layout is derived automatically until the designer edits it. Games with no `table.widgets` (the 18 examples) are laid out by derivation in the renderer and load, hash and play exactly as before. In the Workshop, one canvas shows the real table in edit mode, one palette adds, a small toolbar acts on the selected widget, and one drawer edits it. Things in the game but not on the table sit in the Box. There are no "⋯" menus; the command palette (Ctrl+K) keeps the full catalogue for expert users.
+
+**Rationale:** What the designer sees is what players get. One way to add, one way to act and one place for depth is easier to learn than five menus that each show a different list. Widgets are presentation only, so hidden information is unaffected.
+
+**Consequences:**
+- Widgets never enter rules, setup, state, legal actions or projection. A widget on another player's owner-only place shows backs or counts, as the view already projects them.
+- `table.widgets` is part of the normalized definition and the content hash, so a running table keeps its layout.
+- The older `areas`, `group`, `phone` and `playerPanel` keys are still loaded, but ignored (with one warning) when widgets are present.
+- Plan and build status: `docs/ui-plans/workshop-free-table.md`.
+
+---
+
+### ADR-016: Editor data stays out of rooms, and rules are authored as structured cards
+
+**Date:** 2026-12-18
+**Status:** Accepted
+
+**Context:** The no-code builder needs to remember which ready-made block wrote which rules, with what settings, so it can change them later. It also needs designers to write rules without learning an expression language. Rules had been edited as sentences built from one menu of every function and value.
+
+**Decision:** (1) The optional root key `builder` (contract section 22) holds editor data. The designer saves and returns it with the definition, and a copy keeps it. The engine never loads or normalizes it, so it is absent from the content hash, the starting state, a room's stored definition and every player view, and merging drops it. (2) Designers write rules as structured cards: **When**, **If**, **Do** for a rule, and **Picks**, **Allowed if**, **Does** for a move. Slots are typed menus, chips and steppers, not free formulas. The Rules section shows the turn as a picture of steps, and a library of ready-made mechanics writes ordinary rules and keeps its settings in `builder`. Typed text and blocks stay as an escape hatch: one **Fine-tune** fold per card is the only place that edits text. Rule text is never removed from the format.
+
+**Rationale:** Keeping editor data out of the hash means editing it never changes a running game. Cards that write the same ordinary rules mean the engine, the examples and expert users are unaffected, and anything a card cannot say is still reachable through Fine-tune.
+
+**Consequences:**
+- Existing games open unchanged and are never rewritten on open. The 18 examples keep their hand-written rules; the Workshop marks what it recognises as **Hand-made**.
+- A ready-made block owns whole rules only. Editing one by hand shows "Edited by hand", with a choice to keep the edit or reset.
+- Some mechanics are still starters or need Fine-tune; `docs/designer-guide.md` lists them.
+- Plan and build status: `docs/ui-plans/workshop-rules-rework.md` and `docs/ui-plans/workshop-make-by-doing.md`.
+
+---
+
 ## 4. User Stories
 
 ### Authentication
@@ -1269,8 +1307,8 @@ Documents:
 - [Designer guide](designer-guide.md): a plain-English guide for people building games in the Workshop.
 - [Benchmark coverage](specs/benchmark-coverage.md): which mechanics the original stand-in games prove, and which games were built through the Workshop.
 - Background: [engine core](specs/engine-core.md) and [mechanics coverage](specs/mechanics-coverage.md).
-- UI plans: [custom games](ui-plans/custom-games.md) and [game builder](ui-plans/game-builder.md).
-- ADRs recorded so far that apply to custom games: ADR-010 (per-player projection of hidden information), ADR-012 (generic setup options), ADR-013 (injected framework abstractions) and ADR-014 (`GameResultEffect` with explicit winners). No ADR yet records the choice to build a data-driven engine; add one if that decision is revisited.
+- UI plans: [custom games](ui-plans/custom-games.md) and [game builder](ui-plans/game-builder.md). The Workshop's current design is in [the free table](ui-plans/workshop-free-table.md), [rules rework](ui-plans/workshop-rules-rework.md) and [make by doing](ui-plans/workshop-make-by-doing.md), each with a status line.
+- ADRs recorded so far that apply to custom games: ADR-010 (per-player projection of hidden information), ADR-012 (generic setup options), ADR-013 (injected framework abstractions), ADR-014 (`GameResultEffect` with explicit winners), ADR-015 (the free widget table) and ADR-016 (editor data and structured rule cards). No ADR yet records the choice to build a data-driven engine; add one if that decision is revisited.
 
 ---
 

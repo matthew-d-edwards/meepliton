@@ -1,6 +1,13 @@
 # UI plan: make the game by doing (Workshop, second pass)
 
-Status: proposed (ux). Follows `workshop-sections.md` (built). Scope: `apps/frontend/src/platform/designer/workshop/**`, plus one additive format change (section 1). The text-cutting pass is separate and not planned here.
+Status (checked against the code, 2026-12-18): partly built. Built: the `builder` key (contract section 22), piece sheet,
+blocks core with Game end and Winner tiles, board shapes and paint, setup by placing (`blocks/mech/place.ts`), Can do with
+Move, Play, Draw and Promote and the move painter, and the first mechanics (Deal, Draw up to, Tricks, Secret pick, Take
+turns, Points per piece, Bid). The places-on-canvas step is done by the free table. Not built, or not found in the code:
+recipes as regenerable blocks (the recipe dialog is gone, but Roll and move and the Start starters are still one-shot),
+Roll and move, Auction order, Push your luck, Capture variants, Draft, Market, Network, Open row and Tile matching
+mechanics, the value builder, "by player count" on numbers, links drawing and the free map on a picture, and teach by
+example. Original header: proposed (ux). Follows `workshop-sections.md` (built). Scope: `apps/frontend/src/platform/designer/workshop/**`, plus one additive format change (section 1). The text-cutting pass is separate and not planned here.
 
 **Principle.** You make the game by doing things to it: shape the board, place the pieces, fill in a sheet, click what a piece can do. The sentence cards stay, as **Fine-tune**.
 
