@@ -375,6 +375,7 @@ export function CardBack({ count, label, back, spread = false }: BackProps) {
   const art = useBack(back)
   if (count === 0) return <div className={styles.empty}>Empty</div>
   const name = count === null ? `${spoken(label)}: face down` : `${spoken(label)}: ${count} ${count === 1 ? 'card' : 'cards'}, face down`
+  const num = count !== null && <span className={art.ref ? styles.artCount : styles.backCount} aria-hidden="true">{count}</span>
   if (art.ref && spread && count !== null && count > 1) {
     const shown = Math.min(count, MAX_SPREAD)
     return (
@@ -384,7 +385,7 @@ export function CardBack({ count, label, back, spread = false }: BackProps) {
             <GameImage className={styles.fillBox} image={art.ref} alt="" decorative fit="cover" onFail={art.fail} />
           </span>
         ))}
-        {count !== null && <span className={styles.artCount} aria-hidden="true">{count}</span>}
+        {num}
       </div>
     )
   }
@@ -395,7 +396,7 @@ export function CardBack({ count, label, back, spread = false }: BackProps) {
       aria-label={name}
     >
       {art.ref && <GameImage className={styles.fillBox} image={art.ref} alt="" decorative fit="cover" onFail={art.fail} />}
-      {count !== null && <span className={art.ref ? styles.artCount : styles.backCount} aria-hidden="true">{count}</span>}
+      {num}
     </div>
   )
 }
