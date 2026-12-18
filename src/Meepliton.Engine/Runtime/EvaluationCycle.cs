@@ -224,7 +224,8 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
             var ev = state.Events.Dequeue();
             budget.Tick();
             if (ev is TurnChanged) _handedOn = true;
-            if (ev is PlaceChanged { Key: var gone } && !state.Zones.ContainsKey(gone)) continue; // the space was taken off its board since
+            if (ev is PlaceChanged { Key: var gone } && !state.Zones.ContainsKey(gone) && state.PlaceOf(model, gone) is not { Link: not null })
+                continue; // the space or link was taken off its board since
             var (kind, scope, me) = Describe(ev);
             foreach (var (rule, self) in LiveRules.RulesFor(model, state, kind).ToList())
             {

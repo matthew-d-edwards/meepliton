@@ -100,11 +100,11 @@ internal sealed partial class DefinitionLoader
             AssetByName = _assetByName,
             Vars = vars,
             DeclsByName = vars.Where(v => v.Compute is null).Select(v => v.Declaration).Concat(sets.SelectMany(x => x.StateDecls))
-                .Concat(zones.SelectMany(z => z.StateDeclList)).Concat(boards.SelectMany(b => b.StateDecls))
+                .Concat(zones.SelectMany(z => z.StateDeclList)).Concat(boards.SelectMany(b => b.StateDecls.Concat(b.LinkStateDecls)))
                 .GroupBy(d => d.Name).ToDictionary(g => g.Key, g => (IReadOnlyList<PropertyDecl>)g.ToList()),
             HasPlaceDecls = vars.Any(v => v.Declaration.HoldsPlaces) || sets.Any(x => x.StateDecls.Any(d => d.HoldsPlaces))
-                || zones.Any(z => z.StateDeclList.Any(d => d.HoldsPlaces)) || boards.Any(b => b.StateDecls.Any(d => d.HoldsPlaces)),
-            HasPlaceState = zones.Any(z => z.StateDeclList.Count > 0) || boards.Any(b => b.StateDecls.Count > 0),
+                || zones.Any(z => z.StateDeclList.Any(d => d.HoldsPlaces)) || boards.Any(b => b.StateDecls.Concat(b.LinkStateDecls).Any(d => d.HoldsPlaces)),
+            HasPlaceState = zones.Any(z => z.StateDeclList.Count > 0) || boards.Any(b => b.StateDecls.Count > 0 || b.LinkStateDecls.Count > 0),
             Functions = functions,
             Procedures = procedures,
             Rules = rules,

@@ -20,7 +20,7 @@ internal static partial class Commands
                 [E("board"), E("id"), new ParamSpec("props", Optional: true)],
                 (it, a) => AddSpace(it, a)),
             new("addLink", boards,
-                "Join two spaces of a board with a new link while the game is being played. The optional map can set kind (default \"link\"), label, id, oneWay, place (true to let pieces sit on the link) and any other value to keep on the link.",
+                "Join two spaces of a board with a new link while the game is being played. The optional map can set kind (default \"link\"), label, id, oneWay, place (true to let pieces sit on the link), draw (true or false: whether this link is drawn as a line, whatever the board says) and any other value to keep on the link.",
                 [E("board"), E("from"), E("to"), new ParamSpec("props", Optional: true)],
                 (it, a) => AddLink(it, a)),
             new("removeSpace", boards,
@@ -119,7 +119,9 @@ internal static partial class Commands
         if (it.Model.Boards.Sum(b => it.State.Board(b).Links.Count) >= it.Limits.MaxLinksTotal)
             throw new RuleException($"Rule limit exceeded: all boards together can have at most {it.Limits.MaxLinksTotal} links.");
 
-        var (known, props) = SplitProps(PropsArg(a, 3, "addLink"), ["kind", "label", "id", "oneWay", "place"], "addLink");
+        var (known, props) = SplitProps(PropsArg(a, 3, "addLink"), ["kind", "label", "id", "oneWay", "place", "draw"], "addLink");
+        if (props.Keys.FirstOrDefault(k => declared.LinkStateDecls.Any(d => d.Name == k)) is { } changeable)
+            throw new RuleException($"addLink(): '{changeable}' is a changeable value of this board's links; set it on the link after adding it.");
         var kind = Typed(known, "kind", "link", "addLink");
         if (kind.Length == 0) throw new RuleException("addLink(): 'kind' cannot be empty.");
         var id = Typed(known, "id", "", "addLink");
@@ -132,7 +134,7 @@ internal static partial class Commands
         else if (board.LinkById.ContainsKey(id)) throw new RuleException($"addLink(): '{declared.Id}' already has a link '{id}'.");
 
         var link = new LinkDef(id, from, to, kind, Typed<string?>(known, "label", null, "addLink"),
-            Typed(known, "oneWay", false, "addLink"), Typed(known, "place", false, "addLink"), props);
+            Typed(known, "oneWay", false, "addLink"), Typed(known, "place", false, "addLink"), props, Draw: Typed<bool?>(known, "draw", null, "addLink"));
         it.Charge(1);
         it.State.EditBoard(declared.Id).AddedLinks.Add(link);
         if (board.IsPlace(link)) it.State.Zones[BoardDef.LinkKey(declared.Id, id)] = [];
@@ -173,5 +175,6 @@ internal static partial class Commands
     {
         if (edits.AddedLinks.RemoveAll(x => x.Id == link.Id) == 0) edits.RemovedLinks.Add(link.Id);
         it.State.Zones.Remove(board.KeyOf(link));
+        it.State.PlaceState.Remove(board.KeyOf(link));
     }
 }

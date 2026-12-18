@@ -422,7 +422,8 @@ internal sealed class GameState
     /// <summary>The value a place's changeable value has when no rule has changed it: the space's own start, else the declared one.</summary>
     private object? PlaceStart(GameModel model, string key, string prop)
     {
-        if (PlaceOf(model, key) is { Space.StateInitial: { } starts } && starts.TryGetValue(prop, out var own)) return own;
+        var place = PlaceOf(model, key);
+        if ((place?.Space?.StateInitial ?? place?.Link?.StateInitial) is { } starts && starts.TryGetValue(prop, out var own)) return own;
         return model.PlaceDecls(key).FirstOrDefault(d => d.Name == prop)?.Initial;
     }
 

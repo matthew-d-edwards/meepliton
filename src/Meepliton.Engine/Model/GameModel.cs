@@ -278,13 +278,18 @@ internal sealed class GameModel
     /// <summary>True when some zone or board has changeable values of its own.</summary>
     public bool HasPlaceState { get; init; }
 
-    /// <summary>The changeable values of the place a zone key stands for: a zone (every copy of a per-player one) or a board space. None for a link or a piece's own place.</summary>
+    /// <summary>
+    /// The changeable values of the thing a key stands for: a zone (every copy of a per-player one), a board space, or a board link
+    /// (<c>board@~link</c>, whether or not the link is a place). None for a piece's own place.
+    /// </summary>
     public IReadOnlyList<PropertyDecl> PlaceDecls(string key)
     {
         var at = key.IndexOf('@');
         if (at >= 0)
-            return key.StartsWith(GameState.OnPrefix, StringComparison.Ordinal) || key.Length > at + 1 && key[at + 1] == '~' || !BoardById.TryGetValue(key[..at], out var board)
-                ? [] : board.StateDecls;
+        {
+            if (key.StartsWith(GameState.OnPrefix, StringComparison.Ordinal) || !BoardById.TryGetValue(key[..at], out var board)) return [];
+            return key.Length > at + 1 && key[at + 1] == '~' ? board.LinkStateDecls : board.StateDecls;
+        }
         var bar = key.IndexOf('|');
         return ZoneById.TryGetValue(bar < 0 ? key : key[..bar], out var zone) ? zone.StateDeclList : [];
     }

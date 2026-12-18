@@ -389,6 +389,7 @@ internal static partial class Normalizer
             w.WriteEndObject();
         }
         WriteStateDecls(w, b.StateDecls);
+        WriteStateDecls(w, b.LinkStateDecls, "linkState");
         w.WriteStartArray("spaces");
         foreach (var s in b.HandSpaces) WriteSpace(w, s);
         w.WriteEndArray();
@@ -417,15 +418,19 @@ internal static partial class Normalizer
         if (s.Color is not null) w.WriteString("color", s.Color);
         if (s.Image is not null) w.WriteString("image", s.Image);
         WriteProps(w, s.Props);
-        if (s.StateInitial is { Count: > 0 } starts)
+        WriteStarts(w, s.StateInitial);
+        w.WriteEndObject();
+    }
+
+    /// <summary>A space's or link's own starting values, only when it has some.</summary>
+    private static void WriteStarts(Utf8JsonWriter w, IReadOnlyDictionary<string, object?>? starts)
+    {
+        if (starts is not { Count: > 0 }) return;
+        w.WriteStartObject("state");
+        foreach (var (key, value) in starts)
         {
-            w.WriteStartObject("state");
-            foreach (var (key, value) in starts)
-            {
-                w.WritePropertyName(key);
-                WriteValue(w, value);
-            }
-            w.WriteEndObject();
+            w.WritePropertyName(key);
+            WriteValue(w, value);
         }
         w.WriteEndObject();
     }
@@ -440,7 +445,9 @@ internal static partial class Normalizer
         if (l.Label is not null) w.WriteString("label", l.Label);
         w.WriteBoolean("oneWay", l.OneWay);
         w.WriteBoolean("place", l.Place);
+        if (l.Draw is { } draw) w.WriteBoolean("draw", draw);
         WriteProps(w, l.Props);
+        WriteStarts(w, l.StateInitial);
         w.WriteEndObject();
     }
 

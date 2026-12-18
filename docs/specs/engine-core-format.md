@@ -42,6 +42,7 @@ later section wins, and the code and its tests win over both.
 22. Editor data: the `builder` key
 23. The free table: `table.widgets`, two grids, any rectangle anywhere
 24. Lists of moves that are cut short, and limits that never depend on the machine
+25. Values on links: `linkState`, and drawing one link
 
 ---
 
@@ -2163,3 +2164,74 @@ step budget (100,000). Before this section both limits cut the list silently.
   room is legal.
 - Work that built-in functions do in one call is charged in proportion to its size (list functions per item, board searches
   per link looked at), which is what keeps 100,000 steps a bound on real work.
+
+## 25. Values on links
+
+A link can hold declared values exactly as a space can (21.1, 21.4): who owns it, how much of it is built, what it costs to
+pass. Nothing here is specific to a kind of game; a link's values are the link-side twin of a board's `state`.
+
+### 25.1 Shape
+
+```jsonc
+"boards": [ { "id": "map", "drawLinks": true,
+    "state":     { "level": { "type": "number", "min": 0, "max": 5 } },          // values of each space (21.1)
+    "linkState": { "owner": { "type": "player" },                                // values of each link
+                   "built": { "type": "number", "min": 0, "max": 3 }, "toll": 2 },
+    "spaces": [ { "id": "a" }, { "id": "b" } ],
+    "links":  [ { "id": "ab", "from": "a", "to": "b", "props": { "length": 3 },
+                  "state": { "built": 1 },                                       // this link's own starting values
+                  "draw": true } ] } ]                                           // 25.4
+```
+
+- `boards[].linkState` is declared like `state`: each entry is a bare starting value (type `any`) or a declaration with `type`
+  (every type of 21.1, the same defaults when `initial` is left out). It declares the values of **every link of that board**,
+  whether or not the link is a place, generated, hand-written or added in play.
+- `links[].state` gives only starting values for that link, as `spaces[].state` does for a space. A name not declared under
+  `linkState`, or a value that does not fit its declaration, is an error at `boards[i].links[j].state.<name>`.
+- **Errors:** a name that is `id`, `label`, `kind` or `state`; a name that is not an identifier; a name declared under both
+  `state` and `linkState` of one board ("declared under both"), so that `board.name` always means one thing; a name that is also
+  a fixed `props` key of one of the board's links ("a value is either fixed or changeable").
+- A hand-written link that merges into a generated one (17) may give `state`; its values are laid over the generated link's.
+
+### 25.2 In rules
+
+- **Read:** `l.owner`, `l.built`; `l.state.built` is the same as `l.built`. A link reads `id`, `label` and `kind` first, then
+  its fixed `props`, then its changeable values; a name it has none of reads as nothing (null), as on a space.
+- **Assign:** `l.owner = me;`, `l.built += 1;`. The value is checked against the declaration (`clamp` pins a number), and a
+  value outside it is a rule error. Assigning a name the board does not declare is a rule error ("declare it under the board's
+  'linkState'"), and a validator error when it can be seen in the text. Assigning to a link that has been removed is a rule
+  error.
+- **Change rules (21.2):** `{ "on": "changed", "of": "map.owner", ... }` fires for every link of `map` whose `owner` changes,
+  with `thing` bound to the link, `old` and `new`. `map.state.owner` is accepted too. Because a name belongs to the spaces or to
+  the links of a board, never both, `board.name` needs no extra word. As for spaces, a change is only recorded when a rule
+  watches that value, changes made by `setup` fire nothing, and a change is dropped when its link is removed before it is
+  reacted to.
+- `removeLink` (and `removeSpace`, for the links it takes with it) forgets the link's values. A link added in play with
+  `addLink` starts from the declared values; `addLink`'s map may not set a name that is a changeable value (rule error: set it
+  after adding).
+- A `place` value may hold a link, as before (21.4).
+
+### 25.3 State, undo, view
+
+- **State.** Link values live in `places`, next to the values of zones and spaces, under the link's key `"<board>@~<link>"`
+  (the key a link has as a place, used here for every link). Only values that differ from their start are written, so a link
+  set back to its start disappears and `places` itself is absent when nothing differs. **Order of `places`:** zones (player
+  zones per seat), then for each board its spaces and its links that are places, as always; then for each board that declares
+  `linkState`, its other links in board order. Inside one entry, values are in declared order.
+- **Older saved states** have no link keys and need none: a key that is absent means "all at their start". A `places` key that
+  names neither a place nor a link of the board as it now is refuses the state, as before.
+- **Undo.** A mark is a whole saved state (20.2, 20.6), so link values go back with everything else.
+- **View.** A `LinkView` gains `state: Record<string, Json>` with every declared value in declared order, **only on a board that
+  declares `linkState`**, written after `drawn`. Link values are public to every viewer, like place values (21.4); the id of a
+  piece the viewer cannot see is masked with its `~` token, as in every projected value. A link that is in no view (neither
+  drawn nor a place, 12.4) shows no values: keep it drawn, or make it a place, when players must see them.
+- **Normalized form.** `linkState` is written directly after `state` on the board, only when it declares something. A link's
+  `state` is written after its `props`, only when it has starting values. Definitions without either are byte-for-byte unchanged.
+
+### 25.4 Drawing one link
+
+`"draw": true | false` on a link says whether that link is drawn as a line, whatever the board's `drawLinks` says; left out,
+the link follows the board. `LinkView.drawn` is now this per-link answer (it was the board's `drawLinks` on every link), and a
+link is left out of the view only when it is neither drawn nor a place. `draw` is written in the normalized form after `place`,
+only when the link states it. `addLink`'s map accepts `draw`. Generated sides (27) use it so that a board's sides are drawn
+while its cell-to-cell links are not.

@@ -17,9 +17,11 @@ internal sealed record SpaceLook(CompiledExpr? Color, CompiledExpr? Image, Compi
 }
 
 /// <summary>A link between two spaces. It is a place too when the board or the link says so.</summary>
+/// <param name="StateInitial">Starting values of this link's changeable values (format reference, 25), for those that differ from the board's.</param>
+/// <param name="Draw">Whether this link is drawn as a line, when it says so itself; null follows the board's <c>drawLinks</c>.</param>
 internal sealed record LinkDef(
     string Id, string From, string To, string Kind, string? Label, bool OneWay, bool Place,
-    IReadOnlyDictionary<string, object?> Props);
+    IReadOnlyDictionary<string, object?> Props, IReadOnlyDictionary<string, object?>? StateInitial = null, bool? Draw = null);
 
 /// <summary>A generator request. Generators only write spaces and links; the engine never sees "a grid".</summary>
 internal sealed record GeneratorDef(string Kind, int Rows, int Cols, bool Diagonals, int Count, bool Loop, int PerRow);
@@ -47,9 +49,10 @@ internal sealed partial class BoardDef
         string id, string label, double aspect, bool drawLinks, bool linkPlaces, GeneratorDef? generator,
         IReadOnlyList<SpaceDef> handSpaces, IReadOnlyList<LinkDef> handLinks,
         IReadOnlyList<SpaceDef> spaces, IReadOnlyList<LinkDef> links, bool live = false, SpaceLook? look = null, string display = "pieces",
-        IReadOnlyList<PropertyDecl>? stateDecls = null)
+        IReadOnlyList<PropertyDecl>? stateDecls = null, IReadOnlyList<PropertyDecl>? linkStateDecls = null)
     {
         StateDecls = stateDecls ?? [];
+        LinkStateDecls = linkStateDecls ?? [];
         Live = live;
         Display = display;
         Look = look;
@@ -94,6 +97,9 @@ internal sealed partial class BoardDef
 
     /// <summary>The changeable values every space of the board has (format reference, 21.1), in declared order.</summary>
     public IReadOnlyList<PropertyDecl> StateDecls { get; }
+
+    /// <summary>The changeable values every link of the board has (format reference, 25), in declared order.</summary>
+    public IReadOnlyList<PropertyDecl> LinkStateDecls { get; }
     public string Label { get; }
     public double Aspect { get; }
     public bool DrawLinks { get; }
@@ -158,6 +164,9 @@ internal sealed partial class BoardDef
     public string KeyOf(LinkDef l) => LinkKey(Id, l.Id);
 
     public bool IsPlace(LinkDef l) => LinkPlaces || l.Place;
+
+    /// <summary>True when the link is drawn as a line: what the link says, else the board's <c>drawLinks</c>.</summary>
+    public bool IsDrawn(LinkDef l) => l.Draw ?? DrawLinks;
 
     /// <summary>Ways out of a space, in link order (a two-way link also leaves from its far end).</summary>
     public IReadOnlyList<Step> Out(string space) => _out[space];
