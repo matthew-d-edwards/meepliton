@@ -34,8 +34,12 @@ internal sealed partial class Binder
     /// <summary>The most candidates an expression can give, when that can be read off the definition; null otherwise.</summary>
     private long? MostCandidates(Expr e) => e switch
     {
+        CallExpr { Fn: "cells", Args: [RefExpr b] } when _model.BoardById.TryGetValue(b.Name, out var board) =>
+            board.Spaces.Count(s => s.Props.ContainsKey("row") && s.Props.ContainsKey("col")),
+        CallExpr { Fn: "corners", Args: [RefExpr b] } when _model.BoardById.TryGetValue(b.Name, out var board) =>
+            board.Spaces.Count(s => s.Props.GetValueOrDefault(BoardGenerators.CornerProp) is true),
         CallExpr { Fn: "spaces", Args: [RefExpr b] } when _model.BoardById.TryGetValue(b.Name, out var board) => board.Spaces.Count,
-        CallExpr { Fn: "links", Args: [RefExpr b] } when _model.BoardById.TryGetValue(b.Name, out var board) => board.Links.Count,
+        CallExpr { Fn: "links", Args: [RefExpr b, ..] } when _model.BoardById.TryGetValue(b.Name, out var board) => board.Links.Count,
         CallExpr { Fn: "range", Args: [LiteralExpr { Value: long from }, LiteralExpr { Value: long to }] } => Math.Max(0, to - from + 1),
         CallExpr c when SameSizeOrSmaller.Contains(c.Fn) && c.Args.Count > 0 && !_model.FunctionById.ContainsKey(c.Fn) => MostCandidates(c.Args[0]),
         RefExpr { Name: "players" or "order" } => _model.Meta.MaxPlayers,

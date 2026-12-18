@@ -6,7 +6,7 @@ namespace Meepliton.Engine;
 /// <summary>Loading of boards (spaces and links).</summary>
 internal sealed partial class DefinitionLoader
 {
-    private static readonly string[] Outlines = ["rect", "round", "hex", "none"];
+    private static readonly string[] Outlines = ["rect", "round", "hex", "none", "point"];
     private static readonly string[] GeneratorKinds = ["grid", "hex", "track"];
 
     [GeneratedRegex("^[A-Za-z0-9_][A-Za-z0-9_,.\\-]*$")]
@@ -78,12 +78,22 @@ internal sealed partial class DefinitionLoader
 
             var look = LoadSpaceLook(el, path);
             var stateDecls = LoadPlaceState(el, path);
-            var handSpaces = LoadSpaces(el, path, spaces, stateDecls);
+            var offSpaces = new List<string>();
+            var offLinks = new List<string>();
+            var handSpaces = LoadSpaces(el, path, spaces, stateDecls, offSpaces);
+            if (offSpaces.Count > 0)
+            {
+                // A switched-off space goes with every link that touches it (format reference, 26); nothing else moves or is renamed.
+                var gone = offSpaces.ToHashSet();
+                spaces.RemoveAll(s => gone.Contains(s.Id));
+                links.RemoveAll(l => gone.Contains(l.From) || gone.Contains(l.To));
+                if (generator is { Corners: true }) BoardGenerators.Prune(spaces, links);
+            }
             foreach (var decl in stateDecls)
                 if (spaces.Any(s => s.Props.ContainsKey(decl.Name)))
                     _bag.Error(Join(path, "state." + decl.Name), $"'{decl.Name}' is also a fixed property of this board's spaces; a value is either fixed or changeable.");
             var linkStateDecls = LoadLinkState(el, path, stateDecls);
-            var handLinks = LoadLinks(el, path, spaces, links, linkStateDecls);
+            var handLinks = LoadLinks(el, path, spaces, links, linkStateDecls, offLinks);
             foreach (var decl in linkStateDecls)
                 if (links.Any(l => l.Props.ContainsKey(decl.Name)))
                     _bag.Error(Join(path, "linkState." + decl.Name), $"'{decl.Name}' is also a fixed property of this board's links; a value is either fixed or changeable.");
@@ -108,7 +118,7 @@ internal sealed partial class DefinitionLoader
             if (id is not null && !_bag.HasErrors)
                 boards.Add(new BoardDef(id, OptString(el, "label", path, id), aspect, OptBool(el, "drawLinks", path, false),
                     OptBool(el, "linkPlaces", path, false), generator, handSpaces, handLinks, spaces, links, OptBool(el, "live", path, false), look,
-                    Choice(el, "display", path, Displays, "pieces"), stateDecls, linkStateDecls));
+                    Choice(el, "display", path, Displays, "pieces"), stateDecls, linkStateDecls) { OffSpaces = offSpaces, OffLinks = offLinks });
         }
         return boards;
     }
@@ -122,7 +132,7 @@ internal sealed partial class DefinitionLoader
             _bag.Error(gpath, "'generate' must be an object like { \"kind\": \"grid\", \"rows\": 3, \"cols\": 3 }.");
             return null;
         }
-        WarnUnknown(g, gpath, "kind", "rows", "cols", "diagonals", "count", "loop", "perRow");
+        WarnUnknown(g, gpath, "kind", "rows", "cols", "diagonals", "count", "loop", "perRow", "corners", "sides");
         var kind = Choice(g, "kind", gpath, GeneratorKinds, "grid");
         int rows = 0, cols = 0, count = 0, perRow = 0;
         var loop = false;
@@ -141,7 +151,12 @@ internal sealed partial class DefinitionLoader
             cols = Int(g, "cols", gpath, null) ?? 0;
             if (rows < 1 || cols < 1) _bag.Error(gpath, "'rows' and 'cols' must be at least 1.");
         }
-        var def = new GeneratorDef(kind, rows, cols, kind == "grid" && OptBool(g, "diagonals", gpath, false), count, loop, perRow);
+        bool corners = OptBool(g, "corners", gpath, false), sides = OptBool(g, "sides", gpath, false);
+        if (kind == "track" && (corners || sides))
+            _bag.Error(Join(gpath, corners ? "corners" : "sides"), "Only grid and hex boards have corners and sides; a track has neither.");
+        else if (sides && !corners)
+            _bag.Error(Join(gpath, "sides"), "'sides' needs 'corners': a side is the link between two corners. Add \"corners\": true.");
+        var def = new GeneratorDef(kind, rows, cols, kind == "grid" && OptBool(g, "diagonals", gpath, false), count, loop, perRow, corners, sides);
         if (BoardGenerators.SpaceCount(def) > _limits.MaxSpacesPerBoard)
         {
             _bag.Error(gpath, $"A board can have at most {_limits.MaxSpacesPerBoard} spaces.");
@@ -187,15 +202,29 @@ internal sealed partial class DefinitionLoader
     /// Hand-written spaces. One whose id matches a generated space merges into it: whatever the entry states replaces the
     /// generated value, props are added over the generated ones. Two hand-written entries with one id are an error.
     /// </summary>
-    private List<SpaceDef> LoadSpaces(JsonElement board, string path, List<SpaceDef> all, IReadOnlyList<PropertyDecl> stateDecls)
+    private List<SpaceDef> LoadSpaces(JsonElement board, string path, List<SpaceDef> all, IReadOnlyList<PropertyDecl> stateDecls, List<string> off)
     {
         var hand = new List<SpaceDef>();
         var handIds = new HashSet<string>();
         var index = all.Select((s, i) => (s.Id, i)).ToDictionary(x => x.Id, x => x.i);
         foreach (var (el, spath) in Items(board, path, "spaces"))
         {
-            WarnUnknown(el, spath, "id", "label", "x", "y", "w", "h", "outline", "props", "color", "image", "state");
+            WarnUnknown(el, spath, "id", "label", "x", "y", "w", "h", "outline", "props", "color", "image", "state", "off");
             var id = ReqString(el, "id", spath);
+            if (OptBool(el, "off", spath, false))
+            {
+                // Takes a generated space out of the board (format reference, 26). The entry says nothing else.
+                if (id is null) continue;
+                if (!handIds.Add(id)) _bag.Error(Join(spath, "id"), $"Duplicate space id '{id}'.");
+                else if (!index.ContainsKey(id) || off.Contains(id))
+                    _bag.Error(Join(spath, "off"), $"'off' takes a generated space out of the board, and '{id}' is not one the generator makes. Leave a hand-written space out instead.");
+                else
+                {
+                    WarnIgnoredWithOff(el, spath, "space");
+                    off.Add(id);
+                }
+                continue;
+            }
             if (id is not null && !PlaceIdPattern().IsMatch(id))
             {
                 _bag.Error(Join(spath, "id"), $"'{id}' is not a valid space id: use letters, digits, '_', '-', ',' and '.'.");
@@ -241,7 +270,7 @@ internal sealed partial class DefinitionLoader
     }
 
     /// <summary>Hand-written links. One whose id matches a generated link merges into it like a space does.</summary>
-    private List<LinkDef> LoadLinks(JsonElement board, string path, List<SpaceDef> spaces, List<LinkDef> all, IReadOnlyList<PropertyDecl> stateDecls)
+    private List<LinkDef> LoadLinks(JsonElement board, string path, List<SpaceDef> spaces, List<LinkDef> all, IReadOnlyList<PropertyDecl> stateDecls, List<string> off)
     {
         var hand = new List<LinkDef>();
         var spaceIds = spaces.Select(s => s.Id).ToHashSet();
@@ -249,8 +278,23 @@ internal sealed partial class DefinitionLoader
         var index = all.Select((l, i) => (l.Id, i)).ToDictionary(x => x.Id, x => x.i);
         foreach (var (el, lpath) in Items(board, path, "links"))
         {
-            WarnUnknown(el, lpath, "id", "from", "to", "kind", "label", "oneWay", "place", "props", "state", "draw");
+            WarnUnknown(el, lpath, "id", "from", "to", "kind", "label", "oneWay", "place", "props", "state", "draw", "off");
             var explicitId = el.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.String ? idEl.GetString() : null;
+            if (OptBool(el, "off", lpath, false))
+            {
+                // Takes a generated link out of the board (format reference, 26): named by its id, or by from and to.
+                var offId = explicitId ?? (OptString(el, "from", lpath, "") is { Length: > 0 } f && OptString(el, "to", lpath, "") is { Length: > 0 } t ? f + "-" + t : null);
+                if (offId is null) _bag.Error(lpath, "An 'off' link needs the 'id' of the link to take out (or its 'from' and 'to').");
+                else if (!handIds.Add(offId)) _bag.Error(Join(lpath, "id"), $"Duplicate link id '{offId}'; give links between the same two spaces an explicit id.");
+                else if (!index.ContainsKey(offId) || off.Contains(offId))
+                    _bag.Error(Join(lpath, "off"), $"'off' takes a generated link out of the board, and '{offId}' is not one the generator makes. Leave a hand-written link out instead.");
+                else
+                {
+                    WarnIgnoredWithOff(el, lpath, "link");
+                    off.Add(offId);
+                }
+                continue;
+            }
             var existing = explicitId is not null && index.TryGetValue(explicitId, out var found) ? all[found] : null;
             var from = existing is not null && !el.TryGetProperty("from", out _) ? existing.From : ReqString(el, "from", lpath);
             var to = existing is not null && !el.TryGetProperty("to", out _) ? existing.To : ReqString(el, "to", lpath);
@@ -297,7 +341,20 @@ internal sealed partial class DefinitionLoader
                 all.Add(link);
             }
         }
+        if (off.Count > 0)
+        {
+            var gone = off.ToHashSet();
+            all.RemoveAll(l => gone.Contains(l.Id));
+        }
         return hand;
+    }
+
+    /// <summary>An entry that switches something off says only which one; anything else it carries is ignored, with a warning.</summary>
+    private void WarnIgnoredWithOff(JsonElement el, string path, string what)
+    {
+        var extra = el.EnumerateObject().Select(p => p.Name).Where(n => n is not ("id" or "off" or "from" or "to")).ToList();
+        if (extra.Count > 0)
+            _bag.Warning(path, $"This {what} is switched off, so {string.Join(", ", extra.Select(n => $"'{n}'"))} {(extra.Count == 1 ? "is" : "are")} ignored.");
     }
 
     private IEnumerable<(JsonElement Item, string Path)> Items(JsonElement parent, string parentPath, string prop)

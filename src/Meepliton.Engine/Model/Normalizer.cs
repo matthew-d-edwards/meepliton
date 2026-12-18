@@ -385,6 +385,8 @@ internal static partial class Normalizer
                 w.WriteNumber("rows", g.Rows);
                 w.WriteNumber("cols", g.Cols);
                 if (g.Kind == "grid") w.WriteBoolean("diagonals", g.Diagonals);
+                if (g.Corners) w.WriteBoolean("corners", true);
+                if (g.Sides) w.WriteBoolean("sides", true);
             }
             w.WriteEndObject();
         }
@@ -392,6 +394,7 @@ internal static partial class Normalizer
         WriteStateDecls(w, b.LinkStateDecls, "linkState");
         w.WriteStartArray("spaces");
         foreach (var s in b.HandSpaces) WriteSpace(w, s);
+        foreach (var id in b.OffSpaces) WriteOff(w, id);
         w.WriteEndArray();
         if (b.Look is { } look)
         {
@@ -401,7 +404,17 @@ internal static partial class Normalizer
         }
         w.WriteStartArray("links");
         foreach (var l in b.HandLinks) WriteLink(w, l);
+        foreach (var id in b.OffLinks) WriteOff(w, id);
         w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    /// <summary>A generated space or link the definition switched off (26): only its id, after the entries that describe something.</summary>
+    private static void WriteOff(Utf8JsonWriter w, string id)
+    {
+        w.WriteStartObject();
+        w.WriteString("id", id);
+        w.WriteBoolean("off", true);
         w.WriteEndObject();
     }
 

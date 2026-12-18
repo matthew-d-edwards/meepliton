@@ -23,11 +23,26 @@ internal static partial class Functions
                     var b = Board(it, a[0], "spaces");
                     return b.Spaces.Select(s => (object?)Ref(b, s)).ToList();
                 }),
-            new("links", boards, "Every link on a board.", [E("board")],
+            new("links", boards, "Every link on a board, optionally only those of one kind, like links(board, \"side\").", [E("board"), O("kind")],
                 (it, a, _) =>
                 {
                     var b = Board(it, a[0], "links");
-                    return b.Links.Select(l => (object?)Ref(b, l)).ToList();
+                    it.Charge(b.Links.Count / 32);
+                    return b.Links.Where(l => a.Length < 2 || a[1] is null || Values.Equal(l.Kind, a[1])).Select(l => (object?)Ref(b, l)).ToList();
+                }),
+            new("cells", boards, "The spaces of a board that have row and col properties: the cells of a grid or hex board, without its corners.", [E("board")],
+                (it, a, _) =>
+                {
+                    var b = Board(it, a[0], "cells");
+                    it.Charge(b.Spaces.Count / 32);
+                    return b.Spaces.Where(s => s.Props.GetValueOrDefault("row") is long && s.Props.GetValueOrDefault("col") is long).Select(s => (object?)Ref(b, s)).ToList();
+                }),
+            new("corners", boards, "The spaces of a board whose corner property is true: the corners a grid or hex board was generated with, or spaces marked that way by hand.", [E("board")],
+                (it, a, _) =>
+                {
+                    var b = Board(it, a[0], "corners");
+                    it.Charge(b.Spaces.Count / 32);
+                    return b.Spaces.Where(s => s.Props.GetValueOrDefault(BoardGenerators.CornerProp) is true).Select(s => (object?)Ref(b, s)).ToList();
                 }),
             new("space", boards, "A space by id, or nothing. With three arguments, space(board, row, col) finds a space by its row and col properties.",
                 [E("board"), E("id"), O("col")],
@@ -64,12 +79,18 @@ internal static partial class Functions
                     }
                     return result;
                 }),
-            new("linksAt", boards, "The links touching a space, whichever way they point.", [E("space")],
+            new("linksAt", boards, "The links touching a space, whichever way they point, optionally only those of one kind, like linksAt(corner, \"side\").", [E("space"), O("kind")],
                 (it, a, _) =>
                 {
                     var (b, s) = SpaceArg(it, a[0], "linksAt");
-                    return b.Incident(s.Id).Select(l => (object?)Ref(b, l)).ToList();
+                    return b.Incident(s.Id).Where(l => a.Length < 2 || a[1] is null || Values.Equal(l.Kind, a[1])).Select(l => (object?)Ref(b, l)).ToList();
                 }),
+            new("beside", boards, "The spaces linked to both ends of a link, optionally only along links of one kind. For a side of a board with corners, beside(side, \"corner\") is the one or two cells it runs along.",
+                [E("link"), O("kind")],
+                (it, a, _) => Beside(it, a[0], a.Length > 1 ? a[1] : null)),
+            new("linksWithin", boards, "The links whose two ends are both among the given spaces, optionally only those of one kind. With a cell's corners, linksWithin(linked(cell, \"corner\"), \"side\") is the cell's sides.",
+                [E("spaces"), O("kind")],
+                (it, a, _) => LinksWithin(it, a[0], a.Length > 1 ? a[1] : null)),
             new("ends", boards, "The two spaces a link joins: where it starts, then where it ends.", [E("link")],
                 (it, a, _) =>
                 {
@@ -209,6 +230,50 @@ internal static partial class Functions
             if (seen.Add(step.To)) result.Add(Ref(b, b.SpaceById[step.To]));
         }
         return result;
+    }
+
+    /// <summary>Spaces one link away from both ends of a link (not the ends themselves), in the order the first end lists them.</summary>
+    private static List<object?> Beside(Interpreter it, object? link, object? kind)
+    {
+        var (b, l) = LinkArg(it, link, "beside");
+        var far = new HashSet<string>();
+        foreach (var step in b.Out(l.To))
+        {
+            it.Charge(1);
+            if (kind is null || Values.Equal(step.Link.Kind, kind)) far.Add(step.To);
+        }
+        var seen = new HashSet<string> { l.From, l.To };
+        var result = new List<object?>();
+        foreach (var step in b.Out(l.From))
+        {
+            it.Charge(1);
+            if (kind is not null && !Values.Equal(step.Link.Kind, kind)) continue;
+            if (far.Contains(step.To) && seen.Add(step.To)) result.Add(Ref(b, b.SpaceById[step.To]));
+        }
+        return result;
+    }
+
+    /// <summary>Links with both ends among the given spaces of one board, in board order.</summary>
+    private static List<object?> LinksWithin(Interpreter it, object? spaces, object? kind)
+    {
+        var inside = new HashSet<string>();
+        BoardDef? board = null;
+        foreach (var item in it.AsList(spaces))
+        {
+            var (b, s) = SpaceArg(it, item, "linksWithin");
+            if (board is not null && board != b) throw new RuleException("linksWithin() needs spaces from a single board.");
+            board = b;
+            inside.Add(s.Id);
+        }
+        var found = new HashSet<string>();
+        if (board is null) return [];
+        foreach (var id in inside)
+            foreach (var l in board.Incident(id))
+            {
+                it.Charge(1);
+                if (inside.Contains(l.From) && inside.Contains(l.To) && (kind is null || Values.Equal(l.Kind, kind))) found.Add(l.Id);
+            }
+        return board.Links.Where(l => found.Contains(l.Id)).Select(l => (object?)Ref(board, l)).ToList();
     }
 
     // ---- path calculations (every step is charged to the budget) ----

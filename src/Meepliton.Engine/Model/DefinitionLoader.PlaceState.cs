@@ -39,7 +39,7 @@ internal sealed partial class DefinitionLoader
             var decl = decls.FirstOrDefault(d => d.Name == prop.Name);
             if (decl is null)
             {
-                _bag.Error(spath, $"'state' on a {what} gives starting values for the board's declared values; '{prop.Name}' is not declared under the board's '{where}'.");
+                _bag.Error(spath, $"'state' on a {what} gives starting values for the board's declared state; '{prop.Name}' is not declared under the board's '{where}'.");
                 continue;
             }
             var value = Initial(prop.Value, spath);

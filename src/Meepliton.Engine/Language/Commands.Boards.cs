@@ -5,7 +5,7 @@ namespace Meepliton.Engine;
 /// <summary>Commands that change the shape of a board during play (format reference, 15.4).</summary>
 internal static partial class Commands
 {
-    private static readonly string[] SpaceOutlines = ["rect", "round", "hex", "none"];
+    private static readonly string[] SpaceOutlines = ["rect", "round", "hex", "none", "point"];
 
     [GeneratedRegex("^[A-Za-z0-9_][A-Za-z0-9_,.\\-]*$")]
     private static partial Regex PlaceId();
@@ -16,7 +16,7 @@ internal static partial class Commands
         return
         [
             new("addSpace", boards,
-                "Add a space to a board while the game is being played. The optional map can set label, x, y, w and h (a position and size as percentages of the board), outline (rect, round, hex or none), color, image (an uploaded picture's name, or a cell of a sheet written like \"deck#17\"), and any other value to keep on the space, like put(map(), \"row\", 3). A space needs an id that is not in use on the board.",
+                "Add a space to a board while the game is being played. The optional map can set label, x, y, w and h (a position and size as percentages of the board), outline (rect, round, hex, none or point), color, image (an uploaded picture's name, or a cell of a sheet written like \"deck#17\"), and any other value to keep on the space, like put(map(), \"row\", 3). A space needs an id that is not in use on the board.",
                 [E("board"), E("id"), new ParamSpec("props", Optional: true)],
                 (it, a) => AddSpace(it, a)),
             new("addLink", boards,

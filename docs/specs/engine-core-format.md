@@ -43,6 +43,8 @@ later section wins, and the code and its tests win over both.
 23. The free table: `table.widgets`, two grids, any rectangle anywhere
 24. Lists of moves that are cut short, and limits that never depend on the machine
 25. Values on links: `linkState`, and drawing one link
+26. Holes: switching generated spaces and links off
+27. Corners and sides on generated grid and hex boards
 
 ---
 
@@ -2235,3 +2237,147 @@ the link follows the board. `LinkView.drawn` is now this per-link answer (it was
 link is left out of the view only when it is neither drawn nor a place. `draw` is written in the normalized form after `place`,
 only when the link states it. `addLink`'s map accepts `draw`. Generated sides (27) use it so that a board's sides are drawn
 while its cell-to-cell links are not.
+
+## 26. Holes: switching generated spaces and links off
+
+A generator makes a full rectangle. `off` takes pieces of it out, so a map can have any outline and holes in it.
+
+```jsonc
+{ "id": "fen", "generate": { "kind": "hex", "rows": 5, "cols": 5 },
+  "spaces": [ { "id": "0,4", "off": true }, { "id": "2,2", "off": true, "when": "option.lake" } ],
+  "links":  [ { "id": "1,0-1,1", "off": true } ] }
+```
+
+- **A `spaces` entry with `"off": true`** names a generated space by `id`. That space is not made, and neither is any link that
+  touches it. It has no place key, holds no pieces, is in no view and is found by no function: `space`, `cell`, `go`, `linked`,
+  `ray`, `line` and the path functions behave as at the edge of the board (`line` and `ray` stop at a hole).
+- **A `links` entry with `"off": true`** names a generated link by `id` (or by `from` and `to`, which give the id `from-to`). Only
+  that link goes; its spaces stay. Generated grid, hex and track links are one-way, one per direction (12.1), so a wall between
+  two cells takes two entries.
+- **Nothing else changes.** Every other space and link keeps its id, label, position, size, properties and its place in the
+  order of `spaces(board)` and `links(board)`. The board's `aspect` is unchanged.
+- `rows(board)` and `cols(board)` are still "one more than the largest `row` / `col` left", so they shrink only when a whole
+  last row or column is switched off.
+- **Errors.** `off` on an id the generator does not make, or that was already switched off (path `…spaces[i].off`: "not one the
+  generator makes"; a hand-written space or link is simply left out instead); the same id in an `off` entry and another entry
+  ("Duplicate space id"); `off` that is not true or false; an `off` link with neither `id` nor `from` and `to`. A hand-written
+  link to a switched-off space is "Unknown space", and a piece set cannot start on one.
+- **Warning.** An `off` entry says only which one: any other key on it (`label`, `props`, …) is ignored with a warning naming it.
+  `"off": false` is the same as leaving `off` out.
+- **`when`** (16.2) works on an `off` entry like on any element of `spaces` and `links`: when it is false the entry is dropped
+  and the space stays. This is how one definition holds several maps.
+- **Limits.** The generator's cells must fit a board before anything is switched off (`rows × cols` ≤ 400); the board's and the
+  game's totals of spaces and links are counted after.
+- **In play.** A switched-off id is free: `addSpace(board, "0,4")` may add a space with that id later (15.4). `removeSpace` and
+  `removeLink` are unchanged; they are for changes during play and are stored in the state, `off` is part of the definition.
+- **Normalized form.** `off` entries are written as `{ "id": "…", "off": true }` and nothing else, after the other entries of
+  `spaces` (and of `links`), in the order written. Normalizing the result again changes nothing. A board with no `off` entry is
+  byte-for-byte what it was.
+- **State and view.** Nothing new: a switched-off space is simply absent from `zones` and from `BoardView.spaces`.
+
+## 27. Corners and sides on generated boards
+
+Pieces often sit not in a cell but on a corner where cells meet, or along a side between two corners: buildings and roads,
+fences and walls, stones on the points of a grid. The `grid` and `hex` generators can write these out. They are ordinary
+spaces and links (12.1); nothing in the engine knows what a corner is.
+
+### 27.1 Shape
+
+```jsonc
+"generate": { "kind": "hex", "rows": 5, "cols": 5, "corners": true, "sides": true }
+```
+
+- `corners` (default false): one space for every corner of the cells, and one hidden link from each cell to each of its corners.
+- `sides` (default false): one link between the two corners of every side of a cell. `sides` needs `corners` (error at
+  `generate.sides`). Both are errors on a `track` ("Only grid and hex boards have corners and sides").
+- **Normalized form:** `corners` and `sides` are written after `cols` (after `diagonals` on a grid), each **only when true**.
+
+### 27.2 What is generated
+
+**Corners.** Id `v<a>,<b>`, where `a` and `b` are whole-number lattice coordinates worked out from the cells (never from rounded
+positions), so a corner has one id whichever cell it is reached from:
+
+| Board | `a` | `b` | Corners of cell (`r`, `c`), clockwise |
+|---|---|---|---|
+| `grid` | lattice row, 0 … `rows` | lattice column, 0 … `cols` | from the top left: `v r,c` · `v r,c+1` · `v r+1,c+1` · `v r+1,c` |
+| `hex` | the zigzag line of corners, 0 … `2·rows+1`, from the top | half hex widths from the left edge, 0 … `2·cols+1` | with `x = 2c + 1` (`+ 1` on odd rows), from the top: `v 2r,x` · `v 2r+1,x+1` · `v 2r+2,x+1` · `v 2r+3,x` · `v 2r+2,x-1` · `v 2r+1,x-1` |
+
+- A corner space has the fixed property `corner: true` (cells have no `corner` property, so it reads as nothing), label
+  `"corner <a+1>, <b+1>"`, outline `"point"` and no `row` or `col` (so `cell`, `step`, `line`, `around`, `rows` and `cols` see
+  cells only). Its position is the exact corner of its cells' outlines, rounded to two decimals like every generated position;
+  its size is 0.3 of a cell's width, the same on both axes.
+- Corner spaces come after the cells in `spaces(board)`, ordered by `a`, then `b`.
+
+**Cell-to-corner links.** Kind `corner`, id `<cell id>-<corner id>` (for example `0,0-v0,1`), from the cell to the corner,
+two-way, not a place, never drawn (`draw: false`), so they are in no view. They come after the cell-to-cell links, cell by cell,
+each cell's corners clockwise as in the table.
+
+**Sides.** Kind `side`, id `<from>-<to>` with the two corner ids in lattice order (`a`, then `b`; for example `v0,1-v1,2`),
+two-way, **a place** (`place: true`, key `"<board>@~<id>"`) and **drawn** (`draw: true`) whatever the board's `linkPlaces` and
+`drawLinks` say. They come last in `links(board)`, ordered by `from`, then `to`.
+
+A hand-written entry with the id of a generated corner or side merges into it like into any generated space or link (17): that
+is how a corner gets a label, a colour or a property (a harbour), and a side a property (a river). Sides take the board's
+`linkState` (25) like every link.
+
+### 27.3 Asking about them
+
+No function is specific to corners or sides. The kinds do the work:
+
+| Question | Expression |
+|---|---|
+| The corners of a cell (clockwise) | `linked(cell, "corner")` |
+| The cells at a corner (board order) | `linked(corner, "corner")` |
+| The corners one side away | `linked(corner, "side")` |
+| The sides at a corner | `linksAt(corner, "side")` |
+| The two corners of a side | `ends(side)` |
+| The one or two cells a side runs along | `beside(side, "corner")` |
+| The sides of a cell | `linksWithin(linked(cell, "corner"), "side")` |
+| The side between two cells | `linksWithin(intersect(linked(a, "corner"), linked(b, "corner")), "side")` |
+
+Functions added or widened for this, all general (they work on any board, hand-drawn ones included):
+
+| Function | Result |
+|---|---|
+| `cells(board)` | The spaces that have `row` and `col` properties, in board order |
+| `corners(board)` | The spaces whose `corner` property is true, in board order (generated, or marked so by hand) |
+| `links(board, kind)` | `links(board)` narrowed to one kind (`kind` is optional) |
+| `linksAt(space, kind)` | `linksAt(space)` narrowed to one kind (`kind` is optional) |
+| `beside(link)` / `beside(link, kind)` | The spaces one link away from **both** ends of the link (optionally only along links of that kind), not counting the ends, in the order the link's `from` end lists them |
+| `linksWithin(spaces)` / `linksWithin(spaces, kind)` | The links whose two ends are both among the given spaces (of one board), in board order |
+
+Things to know on a board with corners:
+
+- `spaces(board)` is cells **and** corners; use `cells(board)` or `corners(board)`.
+- `linked(s)`, `neighbors(s)`, `distance`, `reachable`, `spread`, `groups` and `pathCost` follow every link, so without a kind
+  or a test they step from a cell onto its corners. Name the kind (`linked(cell, "e")`), or test the link or space.
+- Pieces sit on a corner as on any space (`move(hut, corner)`) and on a side as on any link that is a place (`move(road, side)`,
+  `isEmpty(side)`, `spaceOf(road)` gives the side).
+- A parameter's label for a corner is its label; for a side, `"corner 1, 2 – corner 2, 3"` (12.4).
+
+### 27.4 Corners, sides and holes
+
+When cells are switched off (26): a generated corner that no remaining cell has is removed with its links, and a generated side
+that no remaining cell runs along is removed. A corner or side on the edge of a hole stays, because a remaining cell still has
+it. What remains keeps its id, position and order (ids are lattice coordinates, not counters). A corner or a side can also be
+switched off by hand like any generated space or link; switching a corner off takes its sides with it.
+
+### 27.5 View
+
+Nothing is added to the shape of the view; corners and sides arrive through what is already there.
+
+- A corner is a `SpaceView` with `outline: "point"` (a new value of `outline`), its centre in `x`, `y` and its size in `w`, `h`.
+  `"point"` means: a small round target drawn **above** the area spaces of the board. It is also accepted on hand-written
+  spaces and by `addSpace`.
+- A side is a `LinkView` with `kind: "side"`, a `key` (it is a place), `drawn: true`, `from` and `to` naming its two corner
+  spaces, `count` and `cards`, and `state` when the board declares `linkState` (25.3). The renderer draws it as the segment
+  between its two corners' centres and makes that segment the click target for the key.
+- Cell-to-corner links are not in the view (12.4: neither drawn nor a place).
+
+### 27.6 Limits
+
+No limit is raised. Corners count towards the 400 spaces of a board and the 2,000 of a game, and corner links and sides towards
+3,000 and 12,000 links, because the state keeps a key for every space and every link that is a place, and every view lists
+them. What fits: a square board up to 13 × 13 (169 cells + 196 corners), a hex board up to 10 × 10 (100 cells + 240 corners).
+A 5 × 5 hex board with corners and sides has 25 cells, 70 corners, 94 sides and 150 cell-to-corner links: 95 spaces and well
+under 400 links. A bigger board says "A board can have at most 400 spaces (this one has 481)".
