@@ -53,11 +53,9 @@
 .dz-dr-paint .dz-be { padding: var(--space-1); }
 .dz-dr-paint .dz-be-stage { min-height: 260px; }
 
-.dz-dr-addpop { display: flex; flex-direction: column; gap: var(--space-1); min-width: 10rem; padding: var(--space-2); }
+.dz-dr-addpop { display: flex; flex-direction: column; gap: var(--space-1); min-width: 10rem; max-width: calc(100vw - var(--space-4)); box-sizing: border-box; padding: var(--space-2); }
 .dz-workshop .dz-dr-additem { justify-content: flex-start; width: 100%; }
 .dz-ri-tools { display: flex; gap: var(--space-1); flex: none; }
 
 @media (pointer: coarse) { .dz-dr-segbtn { min-height: 44px; } }
 
-/* There are no per-item pop-up menus. The two buttons below still exist in RulesList.tsx and RuleCard.tsx (owned elsewhere) and only select the item; hidden until those lines are deleted. */
-.dz-workshop .dz-rl-more, .dz-workshop .dz-rcard-more { display: none; }

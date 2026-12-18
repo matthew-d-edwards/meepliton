@@ -26,13 +26,6 @@
 .dz-rl-sub { list-style: none; margin: 0 0 var(--space-2); padding: 0 0 0 var(--space-3); display: flex; flex-direction: column; gap: 2px; }
 .dz-rl-addrow { list-style: none; padding: var(--space-1) var(--space-2); }
 .dz-rl-add { width: 100%; justify-content: center; }
-.dz-rl-handle { flex: none; width: 28px; min-width: 28px; padding: 0; }
-.dz-rl-more { flex: none; width: 36px; min-width: 36px; padding: 0; }
-/* The drag handle and the ⋯ stay in the DOM but rest invisible: they show on hover, on focus inside the row and on the current row. */
-.dz-rl-row .dz-rl-handle, .dz-rl-row .dz-rl-more { opacity: 0; transition: opacity 200ms ease; }
-.dz-rl-row:focus-within .dz-rl-handle, .dz-rl-row:focus-within .dz-rl-more, .dz-rl-current .dz-rl-handle, .dz-rl-current .dz-rl-more { opacity: 1; }
-@media (hover: hover) { .dz-rl-row:hover .dz-rl-handle, .dz-rl-row:hover .dz-rl-more { opacity: 1; } }
-@media (pointer: coarse) { .dz-rl-handle, .dz-rl-more { min-width: 44px; width: 44px; } }
 .dz-rl-unassign { list-style: none; margin: var(--space-1) 0; padding: var(--space-2); border: 2px dashed var(--status-warning); border-radius: var(--radius-sm); font-size: .875rem; color: var(--text-bright); text-align: center; }
 
 /* ── The editor beside it ───────────────────────────────────────────────────── */
@@ -77,9 +70,8 @@
 .dz-rcard-line { font-size: 1rem; font-weight: 400; line-height: 1.5; color: var(--text-primary); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .dz-rcard-only { font-size: .9375rem; }
 .dz-rcard-handle { align-self: center; min-width: 32px; }
-.dz-rcard-more { align-self: center; }
-.dz-rcard-handle, .dz-rcard-more { opacity: .55; transition: opacity 200ms ease; }
-.dz-rcard:hover .dz-rcard-handle, .dz-rcard:hover .dz-rcard-more, .dz-rcard:focus-within .dz-rcard-handle, .dz-rcard:focus-within .dz-rcard-more, .dz-rcard-open .dz-rcard-handle, .dz-rcard-open .dz-rcard-more { opacity: 1; }
+.dz-rcard-handle { opacity: .55; transition: opacity 200ms ease; }
+.dz-rcard:hover .dz-rcard-handle, .dz-rcard:focus-within .dz-rcard-handle, .dz-rcard-open .dz-rcard-handle { opacity: 1; }
 .dz-rcard-body { border-top: 1px solid var(--edge-subtle); padding: var(--space-4); }
 
 /* Inside the editor: sentences get room. */
@@ -121,3 +113,16 @@
 @media (forced-colors: active) {
   .dz-rl-current, .dz-rcard-open { outline: 2px solid Highlight; }
 }
+
+/* ── The Index, and a step nothing leads to ─────────────────────────────────── */
+.dz-rl-index { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-1) 0 var(--space-2); }
+.dz-rl-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); padding: 0 var(--space-2); }
+.dz-rl-chip { min-height: 36px; display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-3); background: var(--surface-base); color: var(--text-primary); border: 1px solid var(--edge-strong); border-radius: var(--radius-pill); font-family: var(--font-body); font-size: .875rem; font-weight: 600; cursor: pointer; }
+.dz-rl-chip[aria-pressed='true'] { background: var(--accent-dim); border-color: var(--neon-cyan); color: var(--text-bright); }
+.dz-rl-chip:focus-visible { outline: 2px solid var(--neon-cyan); outline-offset: 1px; }
+.dz-rl-chipn { font-family: var(--font-mono); font-size: .8125rem; color: var(--text-bright); }
+.dz-rl-addpair { display: flex; gap: var(--space-2); }
+.dz-rl-addpair .dz-rl-add { flex: 1; width: auto; }
+@media (pointer: coarse) { .dz-rl-chip { min-height: 44px; } }
+.dz-ri-lost { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-2) var(--space-3); border: 1px dashed var(--status-warning); border-radius: var(--radius-md); color: var(--text-bright); font-weight: 600; }
+.dz-ri-adds-empty { padding: var(--space-4); border: 1px dashed var(--edge-strong); border-radius: var(--radius-md); }
