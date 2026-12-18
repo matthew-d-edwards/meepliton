@@ -3,7 +3,7 @@
 // the picks live in values the block makes (`picked` while hidden, `revealed` after, so rules can compare them).
 import type { ActionDef, VarDef } from '../../../../../engine/types'
 import type { BlockKind, Output } from '../types'
-import { choice, hasZone, labelOf, mine, opts, pickZone, shared, str } from './kit'
+import { choice, hasZone, labelOf, mine, opts, pickZone, shared, str, text } from './kit'
 
 export const reveal: BlockKind = {
   kind: 'mech.reveal', group: 'mech', lib: 'turns', title: 'Secret pick', icon: '\u25C8', tip: 'Everyone picks a piece in secret; all are revealed together',
@@ -32,7 +32,7 @@ export const reveal: BlockKind = {
         `    move(p.${picked}, ${to});`,
         `    p.${picked} = null;`,
         '  }',
-        `  log("Everyone reveals their pick in ${labelOf(ctx.def.zones ?? [], to).replace(/"/g, '')}.");`,
+        `  log(${text(`Everyone reveals their pick in ${labelOf(ctx.def.zones ?? [], to)}.`)});`,
         '} else {',
         '  log(me.name + " has picked.");',
         '}',

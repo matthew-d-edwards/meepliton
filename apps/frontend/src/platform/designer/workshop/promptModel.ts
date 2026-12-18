@@ -426,9 +426,9 @@ export async function readSites(def: GameDefinition, promptId: string, parse: Pa
   return out
 }
 
-/** A change to one script as a function of the game: it applies only when the script is still what was read. */
-export async function editSite(site: Site, change: (steps: Stmt[]) => Stmt[], print: Printer = serverPrinter): Promise<(d: GameDefinition) => GameDefinition> {
-  if (!site.steps) return d => d
+/** A change to one script as a function of the game: it applies only when the script is still what was read, and is null when it is not. */
+export async function editSite(site: Site, change: (steps: Stmt[]) => Stmt[], print: Printer = serverPrinter): Promise<(d: GameDefinition) => GameDefinition | null> {
+  if (!site.steps) return () => null
   const next = change(site.steps)
   const wasText = typeof site.text === 'string'
   const value: Script = wasText ? await print(next) : next
@@ -436,7 +436,7 @@ export async function editSite(site: Site, change: (steps: Stmt[]) => Stmt[], pr
   const before = JSON.stringify(site.text)
   // A start or end script that is left with nothing goes away, as it was before anything was asked there.
   const gone = (typeof value === 'string' ? value.trim() === '' : value.length === 0) && /^(on[A-Z]\w*|afterAll)$/.test(String(site.path[site.path.length - 1]))
-  return d => (JSON.stringify(getAt(d, site.path)) === before ? (gone ? unsetAt(d, site.path) : setAt(d, site.path, value)) : d)
+  return d => (JSON.stringify(getAt(d, site.path)) === before ? (gone ? unsetAt(d, site.path) : setAt(d, site.path, value)) : null)
 }
 
 // Asking from somewhere ---------------------------------------------------------

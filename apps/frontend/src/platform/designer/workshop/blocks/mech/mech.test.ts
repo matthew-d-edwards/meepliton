@@ -171,3 +171,12 @@ describe('every mechanic: add, change a setting, remove', () => {
     expect('error' in r).toBe(false)
   })
 })
+
+describe('text a mechanic writes into a script', () => {
+  it('keeps a quote in a place name, escaped, in the reveal message', () => {
+    const d = table()
+    const zones = d.zones.map(z => (z.id === 'discard' ? { ...z, label: 'The "Pit"' } : z))
+    const a = add({ ...d, zones }, 'mech.reveal', { from: 'hand', to: 'discard' })
+    expect(String(a.def.actions[0].effect)).toContain('log("Everyone reveals their pick in The \\"Pit\\"."')
+  })
+})
