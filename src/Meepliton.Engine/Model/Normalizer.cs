@@ -150,6 +150,7 @@ internal static partial class Normalizer
                 if (p.OnTimeout is not null) WriteScript(w, "onTimeout", p.OnTimeout);
                 if (p.Confirm is not null) w.WriteString("confirm", p.Confirm);
                 if (p.EndTurn is { } endTurn) WriteEndTurn(w, endTurn);
+                if (p.Side is { } side) WriteSide(w, side);
                 w.WriteStartArray("actions");
                 foreach (var a in p.Actions) w.WriteStringValue(a);
                 w.WriteEndArray();
@@ -243,16 +244,25 @@ internal static partial class Normalizer
         return buffer.WrittenSpan.ToArray();
     }
 
-    /// <summary>The kind and slots of one parameter. A plain <c>pick</c> is written exactly as before the other kinds existed.</summary>
+    /// <summary>
+    /// The kind and slots of one parameter. A plain <c>pick</c> is written exactly as before the other kinds existed, and each
+    /// older kind exactly as before <c>route</c> and <c>amounts</c> did. Also used for the <c>route</c> and <c>amounts</c> of a prompt.
+    /// </summary>
     private static void WriteParamBody(Utf8JsonWriter w, ActionParamDef p)
     {
         if (p.Kind != ParamKind.Pick) w.WriteString("kind", ActionParamDef.KindName(p.Kind));
-        var counts = p.Kind is ParamKind.PickMany or ParamKind.Order or ParamKind.Number;
+        WriteParamSlots(w, p);
+    }
+
+    private static void WriteParamSlots(Utf8JsonWriter w, ActionParamDef p)
+    {
+        var counts = p.Kind is ParamKind.PickMany or ParamKind.Order or ParamKind.Number or ParamKind.Route or ParamKind.Amounts;
         foreach (var (name, expr) in new[]
                  {
                      ("from", p.Kind is ParamKind.Number or ParamKind.Text ? null : p.From),
                      ("min", counts ? p.Min : null), ("max", counts ? p.Max : null),
                      ("oneOf", p.Kind == ParamKind.Text ? p.OneOf : null),
+                     ("via", p.Via), ("stop", p.Stop), ("end", p.End),
                  })
         {
             if (expr is null) continue;
@@ -260,6 +270,18 @@ internal static partial class Normalizer
             AstWriter.WriteExpr(w, expr.Node);
         }
         if (p.Kind == ParamKind.Text) w.WriteNumber("maxLength", p.MaxLength);
+        if (p.Revisit) w.WriteBoolean("revisit", true);
+        if (p.EachMin is not null || p.EachMax is not null)
+        {
+            w.WriteStartObject("each");
+            foreach (var (name, expr) in new[] { ("min", p.EachMin), ("max", p.EachMax) })
+            {
+                if (expr is null) continue;
+                w.WritePropertyName(name);
+                AstWriter.WriteExpr(w, expr.Node);
+            }
+            w.WriteEndObject();
+        }
     }
 
     private static void WriteScript(Utf8JsonWriter w, string name, CompiledScript script)

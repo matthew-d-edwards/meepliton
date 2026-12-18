@@ -12,7 +12,7 @@ and runs definitions. The **custom module** (`GameId = "custom"`) hosts the engi
 existing `IGameModule` / `IGameHandler` contracts, which are not changed.
 
 **How to read this document.** It grows by appending. Later sections and the "Settled details"
-lists (17, 18.4, 19.6, 20.6, 21.4) and sections 24 to 28 overrule earlier text where they disagree. Earlier text is kept
+lists (17, 18.4, 19.6, 20.6, 21.4) and sections 24 to 31 overrule earlier text where they disagree. Earlier text is kept
 for history and marked "Superseded: see …" where a later part replaces it. When in doubt, the
 later section wins, and the code and its tests win over both.
 
@@ -46,6 +46,9 @@ later section wins, and the code and its tests win over both.
 26. Holes: switching generated spaces and links off
 27. Corners and sides on generated grid and hex boards
 28. Trails that a space can break, and a trail search with a fixed bound
+29. Routes: the path itself (`route`, `trail`), and a route a player builds link by link
+30. Amounts: choosing how many of each kind, and moving pieces by kind
+31. Decisions open out of turn: a phase's `also` list
 
 ---
 
@@ -849,7 +852,7 @@ A space or link value has read-only properties: `id`, `label`, `kind`
 | `distance(a, b)` | Fewest links between two spaces, or `null` |
 | `reachable(start, l => bool)` | Spaces reachable from `start` along links that pass the test (includes `start`) |
 | `spread(start, s => bool)` | `start` and the linked spaces around it that pass the test, growing outward (empty when `start` fails) |
-| `pathCost(from, to, l => int)` | Cheapest total cost of a route, or `null`; costs must not be negative |
+| `pathCost(from, to, l => int)` | Cheapest total cost of a route, or `null`; costs must not be negative (a cost of nothing closes the link: see 29.1) |
 | `longestTrail(links, l => int)` | Greatest total weight of a continuous route through those links using none twice (at most 60 links; superseded: see 28) |
 | `spaceOf(piece)` | The space or link a piece is on, or `null` |
 
@@ -2444,3 +2447,360 @@ the search refused more than 60 links outright while having no bound of its own 
 `longestTrail` is a function, so the definition format, the normalized form and its key order do not change, and no existing
 definition's content hash changes. An expansion uses it like any function. The function catalogue lists it with two required
 parameters and one optional.
+
+---
+
+## 29. Routes: the path itself, and a route a player builds link by link
+
+`pathCost` says what the cheapest way costs but not which way it is, and a player could not choose a way through a network:
+only single spaces or links. Both are general questions about any board of spaces and links (a delivery over track, a ship's
+course, a pipe, a knight's tour).
+
+A chosen route is **an ordered pick of links in which what may be picked next depends on the picks so far**. Its value, its
+wire form and its place in an action are those of an `order` parameter (15.1). The dependency is written with the fixed tests
+of 29.2 so that a view can describe it without listing every route (29.5). Folding it into `order` under one general "next"
+rule is an open reshaping; the value and the wire form will not change when that happens.
+
+### 29.1 Functions
+
+| Function | Result |
+|---|---|
+| `route(from, to, l => cost)` | The links of the cheapest route from one space to another, in walking order; `[]` from a space to itself; `null` when there is none |
+| `trail(start, links)` | The spaces a list of links passes when walked from `start`, the start first (one more than the links); `null` when the links do not follow on from one another |
+
+- `route` takes the same arguments as `pathCost`, makes the same checks with the same messages, and finds the same cost:
+  `sum(route(a, b, f), f)` equals `pathCost(a, b, f)`. Among routes of equal cost the one found first is given: spaces are
+  settled in order of cost and then in the order they were reached, and links are tried in the board's link order. The same
+  state gives the same route on every machine.
+- **A cost of nothing closes the link.** When the cost lambda gives `null` for a link, that link cannot be used, in `route`
+  and in `pathCost` alike. (Before this section a `null` cost was a rule error, so no working definition changes.) A negative
+  cost stays a rule error.
+- A one-way link is walked from `from` to `to` only.
+- `trail` walks each link from the space reached so far to its other end. A link that does not touch that space, a one-way
+  link taken backwards, or anything that is not a link of the start's board gives `null`. `trail(s, [])` is `[s]`.
+- Each link looked at costs one interpreter step.
+
+### 29.2 The `route` parameter
+
+```jsonc
+{ "name": "path", "label": "Route", "kind": "route",
+  "from": "spaceOf(cube)",                 // required: the space the route starts at
+  "via": "l => l.owner != null",           // optional: which links may be used
+  "stop": "s => s.town == true",           // optional: spaces a route may arrive at but not leave
+  "end": "s => s.color == cube.color",     // optional: spaces a route may finish at
+  "min": 1, "max": "me.engine",            // optional: fewest and most links
+  "revisit": false }                       // optional: may a space be passed more than once
+```
+
+| Key | Meaning | Default |
+|---|---|---|
+| `from` | Expression giving one board space. `null` means there is no route to choose (29.4) | required |
+| `via` | Lambda over a link: true when the route may use it. Asked once per link | every link |
+| `stop` | Lambda over a space. A route that arrives at such a space ends there. The start may always be left | no space stops |
+| `end` | Lambda over a space: true when a route may finish there | anywhere |
+| `min` | Fewest links, a whole number of 0 or more | 1 |
+| `max` | Most links. Never more than **60** (`EngineLimits.MaxRouteLinks`); a larger value counts as 60 | 60 |
+| `revisit` | `true`: a space may be passed any number of times. `false`: every space, the start included, at most once | `false` |
+
+- The same link is never used twice, whatever `revisit` says. A one-way link is walked forwards only.
+- `via`, `stop` and `end` must be written as lambdas ("'via' is a test written as a lambda, like l => l.built."). They see
+  the acting player and the parameters before this one, like any parameter slot. On a parameter of another kind each is ignored
+  with a warning ("'stop' only applies to a 'route' parameter and is ignored."), as is `revisit`.
+- Rule errors while working the choice out: "The 'from' of '<label>' must give a board space, not <type>.", "The 'via' of
+  '<label>' must give true or false." (and `stop`, `end`), "The min of '<label>' must be a whole number." (and `max`).
+- **Value.** In rules the parameter is a list of links in walking order, usable with `foreach`, `count`, `map`, `trail`.
+- **Wire.** The player sends a list of link keys (`"<board>@~<link>"`, 25): `{ "path": ["map@~ab", "map@~bc"] }`. A held or
+  submitted action stores it the same way.
+- A prompt takes the same input as `"route": { "from": …, "via": …, … }`; its value is `picked` (20.5).
+
+### 29.3 Checking a route that was sent
+
+A sent route is judged **exactly, by walking it**: no search is involved, so the answer never depends on a bound. Checks, in
+order, with the message of the first that fails:
+
+| Check | Message |
+|---|---|
+| `from` gave nothing, or `min` is above `max` | "There is no route to choose for '<label>'." |
+| Not a list | "Choose a list of links for '<label>'." |
+| Length outside `min` to `max` | "'<label>' must be from <min> to <max> links long." |
+| Then for each link in turn: it is not a link of the board | "That is not a link '<label>' can use." |
+| … it leaves a `stop` space that is not the start | "'<label>' cannot go on past <space label>." |
+| … it does not touch the space reached so far, or is one-way the other way | "'<label>' must go on from <space label>." |
+| … it touches that space but fails `via` | "That is not a link '<label>' can use." |
+| … it was used already | "'<label>' cannot use the same link twice." |
+| … it arrives at a space already passed, without `revisit` | "'<label>' cannot pass <space label> twice." |
+| Finally: the last space fails `end` | "'<label>' cannot finish at <space label>." |
+
+The action's own `require` list is then checked as for any action.
+
+### 29.4 Listing, and the bound
+
+- **The steps.** Two breadth-first passes over the links that pass `via` give the **steps**: every (link, direction) that a
+  walk of at most `max` links from the start can take without leaving a stop, and from whose far end a space that passes `end`
+  is still near enough. Without `revisit`, steps back into the start are left out. The work grows with the number of links,
+  never with the number of routes; every link looked at is one interpreter step. The steps are a superset: every legal route
+  is made of them, but not every chain of steps is a legal route (a space may come twice). The client rules of 29.5 and the
+  check of 29.3 settle that.
+- **Is the action offered?** With no step and no empty route allowed, it is not. Otherwise routes are tried depth-first, steps
+  in the order found, shorter prefixes first, until one passes every requirement of the action. One **search step** is one
+  step taken; at most **10,000** are taken for one parameter (`EngineLimits.MaxRouteSteps`), each also one interpreter step.
+  If a passing route is found the action is listed. If all routes were tried and none passes, it is not. **If the bound is
+  reached first the action is listed** (unproven): a player may then build a route that is refused with the game's own
+  message. A move is never refused, and nothing is left out, on a basis that depends on the machine.
+- The route is listed as **one** legal action with an input (below), whatever the number of routes: it cannot fill the
+  500-action list.
+- **Bots** build a route by a random walk with the seeded generator: at each space they choose evenly among the steps open to
+  them and, when the route may finish here, finishing. A walk that ends where it may not finish is thrown away and another is
+  drawn, within the usual 40 attempts per action; after that the route the listing found is used.
+
+### 29.5 View
+
+A route input is written like the other inputs of 15.1, with these keys after `name`, `label` and `kind`:
+
+```jsonc
+{ "name": "path", "label": "Route", "kind": "route", "min": 1, "max": 4,
+  "from": "map@a",
+  "steps": [ { "link": "map@~ab", "from": "map@a", "to": "map@b", "label": "A – B" },
+             { "link": "map@~bc", "from": "map@b", "to": "map@c", "label": "B – C" } ],
+  "stops": ["map@c"],
+  "ends": ["map@c", "map@d"],
+  "revisit": true }
+```
+
+- `min`, `max`: the length in links, after the cap. `from`: the key of the starting space.
+- `steps`: in the order found. A two-way link that can be walked both ways appears twice, once per direction. `label` is
+  the link's label. At most 500 steps are written; beyond that the list is cut and `legalActionsCut` is `"count"` (24.1).
+- `stops`: the spaces among those reached that end a route. Always present, possibly empty.
+- `ends`: the spaces among those reached where a route may finish. **Absent** when the parameter has no `end` (anywhere).
+- `revisit`: written only when `true`.
+- **Building the route in a client.** Keep the list of links picked and the space reached (first `from`). The links that may
+  be picked next are the `steps` whose `from` is the space reached, whose `link` is not yet picked, whose `to` has not been
+  passed (unless `revisit`), provided the space reached is not in `stops` (unless nothing is picked yet). The route may be
+  sent when its length is at least `min` and the space reached is in `ends` (or there is no `ends`). Stop at `max` links.
+  The server checks again (29.3), so a client that offers too much only earns the player a refusal.
+- The input tells a viewer nothing they could not work out from `via`, `stop` and `end`, which they may already evaluate
+  through legal actions. Like any candidate list it is evaluated for the viewer, so a test that reads something the viewer
+  cannot see shows through it: write the tests over things the player can see (the validator's hidden-read warnings of 20.6
+  apply to these slots as to `from`).
+
+### 29.6 Normalized form, hashing, limits, expansions
+
+- Parameter key order: `name`, `label`, `kind`, `from`, `min`, `max`, `via`, `stop`, `end`, `revisit`. Absent slots are not
+  written; `revisit` only when `true`. Slots are written in the tree form like every expression.
+- A definition without a route parameter normalizes and hashes as before. `route` and `trail` are functions and change no
+  normalized form.
+- Limits: 60 links per route, 10,000 search steps per parameter when listing, 500 steps in a view.
+- Nothing is stored for a route beyond the action's parameters where those were stored already (a held action, a submission).
+- An expansion adds or replaces an action with a route parameter like any other action.
+
+---
+
+## 30. Amounts: choosing how many of each kind
+
+"Pay two wood and a clay", "take any three goods", "bid so many of each colour" are one choice: **a whole number for each of
+some kinds**. It is the fourth cardinality of the one choice concept, next to one (`pick`), a set (`pickMany`) and a sequence
+(`order`), and uses their keys: `from` for what is chosen among, `min` and `max` for how much in all.
+
+### 30.1 The `amounts` parameter
+
+```jsonc
+{ "name": "pay", "label": "Payment", "kind": "amounts",
+  "from": "kindsOf(\"goods\", \"kind\")",                       // required: the kinds
+  "each": "k => countWhere(me.hand, c => c.kind == k)",          // the most of one kind
+  "min": 2, "max": 2 }                                           // what the amounts add up to
+```
+
+| Key | Meaning | Default |
+|---|---|---|
+| `from` | Expression giving the list of kinds: text or numbers, no two alike, at most **40** (`EngineLimits.MaxAmountKinds`) | required |
+| `each` | The most of one kind: one expression for all kinds, or a lambda over the kind. Or `{ "min": …, "max": … }`, each written either way, to give a least as well | least 0; most = `max` |
+| `min` | The least the amounts may add up to | 0 |
+| `max` | The most they may add up to | the sum of the most of every kind |
+
+- One of `each` (with a most) and `max` is required: "An 'amounts' parameter needs an 'each' (the most of one kind) or a
+  'max' (the most they may add up to)."
+- A kind is a plain value. It may be a piece type's id, the values of a property (`kindsOf`, 30.4), or a list written out:
+  `"[\"wood\", \"clay\"]"`. Pieces and places are not kinds.
+- Rule errors while working the choice out: "'<label>' offers <n> kinds; the most is 40.", "The kinds of '<label>' must be
+  text or numbers (not pieces or places), but one is <type>.", "The kinds of '<label>' name '<kind>' twice.", "The most of
+  a kind of '<label>' must be a whole number." (and "least of a kind", "min", "max"), "'<label>' allows more than 1,000,000
+  of one kind."
+- A least below 0 counts as 0. The total range actually open is `max(min, sum of leasts)` to `min(max, sum of mosts)`.
+- `each` on a parameter of another kind is ignored with a warning.
+- **Value.** In rules the parameter is a map from kind to number holding **every** kind, with 0 for those not given (a map keeps its
+  keys in its own fixed order, numbers before text). `get(pay, "wood")`, `keys`, `values` and `sum(values(pay), n => n)` work on it.
+- A prompt takes the same input as `"amounts": { "from": …, "each": …, "min": …, "max": … }`; its value is `picked`.
+
+### 30.2 Wire form and checks
+
+The player sends a plain object from kind to whole number; kinds left out are 0: `{ "pay": { "wood": 1, "reed": 1 } }`.
+A number kind is written as its digits. Where an action's parameters are stored or shown back (a held action, a submission,
+`mySubmission`), the value is written in the stored form of a map, `{ "$map": [["clay", 0], ["reed", 1], ["wood", 1]] }` (every kind, in the map's own order).
+
+| Check | Message |
+|---|---|
+| Not an object | "Give an amount for each kind of '<label>', like { "wood": 2 }." |
+| A kind that is not in `from` | "'<kind>' is not one of the kinds of '<label>'." |
+| An amount that is not a whole number | "The amount of '<kind>' must be a whole number." |
+| No total is possible at all | "There is nothing to choose for '<label>'." |
+| An amount outside the range of its kind | "'<label>' takes from <least> to <most> of '<kind>'." |
+| The sum outside the total range | "'<label>' must add up to exactly <n>." or "'<label>' must add up to between <min> and <max>." |
+
+A fraction, or an object nested deeper, is refused as a malformed action like any other malformed parameter.
+
+### 30.3 Listing, bots and view
+
+- The parameter is listed as **one** legal action with an input. The action is offered when some set of amounts passes its
+  requirements: sets are tried in a fixed order (the first kinds lowest first) within the completion budget of 15.1; when the
+  budget ends first the action is listed unproven, as there.
+- **Bots** draw the total evenly from the totals that are open, give every kind its least, and hand the rest out one unit at
+  a time to a kind drawn evenly from those that can still take one, so no kind is favoured by its position. All draws come
+  from the seeded generator.
+- **View.** The input carries the kinds as candidates, each with its own range, and the total range as `min` and `max`:
+
+```jsonc
+{ "name": "pay", "label": "Payment", "kind": "amounts",
+  "candidates": [ { "value": "wood", "label": "wood", "min": 0, "max": 0 },
+                  { "value": "clay", "label": "clay", "min": 0, "max": 2 },
+                  { "value": "reed", "label": "reed", "min": 0, "max": 2 } ],
+  "min": 2, "max": 2 }
+```
+
+  `min` and `max` on a candidate are written only for an `amounts` input. The ranges are evaluated for the viewer, so a
+  range that counts the viewer's own hidden hand is theirs to see; do not write a range over something they cannot see.
+
+### 30.4 Functions
+
+| Function | Result |
+|---|---|
+| `tally(list, x => key)` | A map from key to how many items of the list (or place) give that key. Keys must be text or numbers. `tally([], x => x)` is the empty map |
+| `kindsOf(type, property)` | The different values the pieces of a type have for a property (fixed, or the declared default of a changeable one), in the order of the definition |
+| `hasAmounts(place, amounts)` / `hasAmounts(place, amounts, property)` | True when the place holds, for every kind in the map, at least that many pieces of the kind |
+
+A piece's **kind** is its type's id, or with a property named, the value of that property (text or a number; a piece with
+any other value is of no kind). `hasAmounts` counts as looking at every piece of the place for the undo rule of 20.6, so
+asking it about a place the player cannot see ends what they can take back.
+
+### 30.5 Moving amounts
+
+`moveAmounts(from, to, amounts);` and `moveAmounts(from, to, amounts, property);`
+
+- For every kind in the map, that many pieces of the kind move from one place to the top of the other, taking **the lowest
+  pieces of the kind first**; the pieces arrive in the order they lay in. Kinds with 0 move nothing.
+- **All or nothing.** When the place holds too few of any kind nothing moves and the action fails with "moveAmounts(): the
+  place does not hold those amounts." The message names neither a kind nor a number, so it tells nothing about a hidden
+  place. Guard with `hasAmounts` in a requirement when the place is the player's own.
+- The script never holds the pieces as values, so like `moveTop` this is **moving without looking**: it does not by itself
+  count as reading hidden pieces. The ordinary rule still applies to the result: a piece that moves out of a place the
+  acting player could not see into, or becomes visible to them, ends what they can take back (20.6). Paying from your own
+  hand into a place you can see into, or a hidden bank, can be taken back.
+- Each piece moved raises the usual `moved` event. Amounts must be whole numbers of 0 or more ("moveAmounts(): the amount
+  of '<kind>' must be a whole number, 0 or more.").
+- Taking from another player's hidden hand shows the pieces only to those who can see the place they arrive in. No view,
+  log line or trace entry of the engine names them.
+
+### 30.6 Normalized form, hashing, limits, expansions
+
+- Parameter key order: `name`, `label`, `kind`, `from`, `min`, `max`, `each`. `each` is always written as an object with
+  `min` and then `max`, whichever are present, whatever form it was given in.
+- A definition without an amounts parameter normalizes and hashes as before. The functions and the command change no
+  normalized form; the catalogue lists `moveAmounts` after `endTurnNow`.
+- Limits: 40 kinds, 1,000,000 of one kind.
+- Nothing new is stored in the state.
+
+---
+
+## 31. Decisions open out of turn: a phase's `also` list
+
+A phase says who holds the turn (`active`) and what they may do (`actions`). Some decisions are open to a seat that does
+**not** hold the turn: offering a trade, playing a reaction, calling out. That is the same thing as a question asked with
+`"blocks": false` (20.5), except that the player opens it themselves. It is declared on the phase and follows the rules a
+non-blocking question already has; nothing about the turn is new.
+
+### 31.1 Shape
+
+```jsonc
+{ "id": "main", "actions": ["build", "accept", "pass"],
+  "also": [ { "actions": ["offer"] },
+            { "who": "filter(players, p => p.guard > 0)", "actions": ["block"] } ] }
+```
+
+| Key | Meaning | Default |
+|---|---|---|
+| `also` | A list of entries | none |
+| `who` | Expression giving a player or a list of players: who the entry is open to | every player |
+| `actions` | Ids of actions, at least one. They need not be in the phase's own `actions` | required |
+
+- An entry is **never** open to a player who is active in the phase, whoever `who` names: an active player has the phase's
+  own `actions`. To let the active player do the same thing, list the action there too.
+- `who` belongs to the game, not to a viewer: `me` in it is an error ("'me' cannot be used in a side move's 'who': it says
+  who may act, so there is no acting player yet. Use 'current'."). It is evaluated on the state as it is when asked.
+- A player's side actions are those of every entry open to them, in the order written, each once.
+- Errors: "'also' must be a list of entries like { "who": "opponents(current)", "actions": ["offer"] }.", "Unknown action
+  '<id>'.", "An entry of 'also' needs at least one action.", and on a simultaneous phase "A simultaneous phase has no side
+  moves: everybody who may choose is already active."
+- Warning: an action in `also` that has a `confirm` or starts with `hold()` ("Side action '<id>' asks a question first, and
+  nobody can move until it is answered: a player whose turn it is not could hold the game up."), because a held action's
+  question blocks (20.5).
+- An action used only in `also` counts as used.
+
+### 31.2 What a side move does
+
+A move by a non-active player with one of their side actions is called a side move.
+
+- It runs the **whole** evaluation cycle of section 13: checks, effect, triggered and standing rules, settling, the end of
+  the game. In it `me` is the player who moved; `current` is not touched by the engine.
+- **The turn does not move** unless the action's own effect or a rule moves it. A phase's manual end of turn (20.3) stays
+  with the active player: a side move never raises the end-of-turn hold, never counts as "the last move of the turn", and
+  with `meta.confirm: "last"` the side player is never asked whether to end a turn.
+- **The phase clock is not started again** (it starts again only when the set of active players changes, 15.3).
+- **Blocking questions come first.** While any blocking question is open (a `prompt` that blocks, a confirmation, the
+  end-of-turn hold) nobody makes a side move: "Waiting for <name> to answer." or, for the player asked, "Answer the open
+  question first." A question the side move itself asks with `prompt(me, …)` goes to the side player.
+- **Undo (20.2, 20.6).** The rule is the one for any accepted move by a player who is not the one active player: **all marks
+  are thrown away and none is made.** So the active player cannot take back anything from before the side move (going back
+  would wipe out what the other player did, and what they offered is information the active player has now seen), and the
+  side player has nothing to take back. Moves the active player makes afterwards can be taken back as usual, back to the
+  side move and no further.
+- Refusals: for an action that is in the phase but not open to this player, "It's not your turn."; for an action the phase
+  does not have at all, "That action isn't available right now."; an active player sending an action that is only in `also`
+  gets the latter. When a picked value is no longer a candidate, a side move is refused with the action's `stale` message or
+  "Too late — that is no longer available." (two players may reach for the same thing).
+- With `trace: true` a side move adds an entry with step `check` and kind `also`.
+
+### 31.3 Legal actions and view
+
+- A non-active player's legal actions are exactly their side actions, listed like any others (parameters, inputs, the
+  500 cap of 24.1). They are never offered `$endTurn`, and `$undo` never.
+- Each such action carries `"also": true`, written last, after `inputs`:
+
+```jsonc
+{ "type": "offer", "label": "Offer a swap", "params": {}, "paramLabels": {}, "inputs": [ … ], "also": true }
+```
+
+  The key is absent on every other action, so existing views are unchanged. A client should show these apart from the
+  moves of the turn ("while you wait"), and must not present them as the player's turn. `LegalAction.Also` is the same flag.
+- The active player's list is unchanged by `also`. The game being over, or a blocking question, empties every list as before.
+- `Explain` for a non-active player covers their side actions, and gives "It's not your turn." for the rest.
+- Visibility is unchanged: a side move's effects, log lines and questions follow the ordinary rules of who sees what.
+
+### 31.4 Bots
+
+When a phase has `also`, the simulator gathers the moves of the active players and, apart from them, the side moves of
+everybody else, in seat order.
+
+- If no active player can move and there are side moves, one is taken.
+- Otherwise a side move is taken **one time in four**, and never more than **three in a row**; the count starts again with
+  each move that is not a side move. So a game whose turn-holder can always move goes on, however many side moves are open.
+- A game in which only side moves are ever possible is bounded by the simulator's usual limit on actions.
+- The extra random draw is made only in phases with `also`, so every existing game plays the same games for the same seed.
+
+### 31.5 Normalized form, hashing, state, expansions
+
+- `also` is written in a phase after `endTurn` and before `actions`; each entry is `who` (when given) then `actions`. A phase
+  without it is written as before, so existing content hashes do not change.
+- **Nothing is stored.** The state has no key for side moves; a state saved before this section loads and plays unchanged.
+- An expansion that removes an action removes it from every `also` list as well as from `actions`; an entry left with no
+  action is an error of the merged definition.
+- No change is needed outside the engine: the custom game module and the hub pass any seated player's action to the engine,
+  which decides.

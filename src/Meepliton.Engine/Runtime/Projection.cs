@@ -129,6 +129,7 @@ internal static class Projection
             writer.WriteEndObject();
             if (a.Inputs is not null) WriteInputs(writer, a.Inputs);
             if (InputMap.Of(model, a) is { } map) WriteInputMap(writer, map);
+            if (a.Side) writer.WriteBoolean("also", true); // a side move (31): it is not this player's turn
             writer.WriteEndObject();
         }
 
@@ -167,12 +168,19 @@ internal static class Projection
                 if (input.Candidates is not null)
                 {
                     writer.WriteStartArray("candidates");
-                    foreach (var (value, label) in input.Candidates)
+                    for (var i = 0; i < input.Candidates.Count; i++)
                     {
+                        var (value, label) = input.Candidates[i];
                         writer.WriteStartObject();
                         writer.WritePropertyName("value");
                         Normalizer.WriteValue(writer, Values.Wire(value));
                         writer.WriteString("label", label);
+                        if (input.Bounds is { } bounds)
+                        {
+                            // amounts (30.4): the least and the most of this kind
+                            writer.WriteNumber("min", bounds[i].Min);
+                            writer.WriteNumber("max", bounds[i].Max);
+                        }
                         writer.WriteEndObject();
                     }
                     writer.WriteEndArray();
@@ -180,6 +188,32 @@ internal static class Projection
                 if (input.Min is { } min) writer.WriteNumber("min", min);
                 if (input.Max is { } max) writer.WriteNumber("max", max);
                 if (input.MaxLength is { } maxLength) writer.WriteNumber("maxLength", maxLength);
+                if (input.Route is { } route)
+                {
+                    // route (29.5): everything a client needs to let the player choose the next link, with no further question to the server
+                    writer.WriteString("from", route.From.Key);
+                    writer.WriteStartArray("steps");
+                    foreach (var (link, from, to, label) in route.Steps)
+                    {
+                        writer.WriteStartObject();
+                        writer.WriteString("link", link.Key);
+                        writer.WriteString("from", from.Key);
+                        writer.WriteString("to", to.Key);
+                        writer.WriteString("label", label);
+                        writer.WriteEndObject();
+                    }
+                    writer.WriteEndArray();
+                    writer.WriteStartArray("stops");
+                    foreach (var stop in route.Stops) writer.WriteStringValue(stop.Key);
+                    writer.WriteEndArray();
+                    if (route.Ends is not null)
+                    {
+                        writer.WriteStartArray("ends");
+                        foreach (var end in route.Ends) writer.WriteStringValue(end.Key);
+                        writer.WriteEndArray();
+                    }
+                    if (route.Revisit) writer.WriteBoolean("revisit", true);
+                }
                 writer.WriteEndObject();
             }
             writer.WriteEndArray();

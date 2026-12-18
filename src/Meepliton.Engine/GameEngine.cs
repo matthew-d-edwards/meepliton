@@ -239,7 +239,10 @@ public static class GameEngine
         return new ActionRequest(type.GetString()!, args);
     }
 
-    /// <summary>A parameter value: a scalar, or a list of scalars (for pickMany and order). Fractions are refused.</summary>
+    /// <summary>
+    /// A parameter value: a scalar, a list of scalars (for pickMany, order and route), or an object of whole numbers by kind
+    /// (for amounts, 30.3). Fractions are refused.
+    /// </summary>
     private static (bool Ok, object? Value) ReadParam(JsonElement v)
     {
         switch (v.ValueKind)
@@ -258,6 +261,17 @@ public static class GameEngine
                     items.Add(read.Value);
                 }
                 return (true, items);
+            case JsonValueKind.Object:
+                var amounts = MapValue.Empty;
+                var kinds = 0;
+                foreach (var kind in v.EnumerateObject())
+                {
+                    if (++kinds > MapValue.MaxEntries || kind.Value.ValueKind is JsonValueKind.Array or JsonValueKind.Object) return (false, null);
+                    var amount = ReadParam(kind.Value); // anything but a whole number is refused by the parameter, in its own words
+                    if (!amount.Ok) return (false, null);
+                    amounts = amounts.Put(kind.Name, amount.Value);
+                }
+                return (true, amounts);
             default:
                 return (false, null);
         }
@@ -290,9 +304,14 @@ public static class GameEngine
             a.ParamLabels,
             a.Inputs?.Select(i => new LegalInput(
                 i.Name, i.Label, ActionParamDef.KindName(i.Kind),
-                i.Candidates?.Select(c => new LegalCandidate(JsonSerializer.SerializeToElement(Values.Wire(c.Value)), c.Label)).ToList(),
-                i.Min, i.Max, i.MaxLength)).ToList(),
-            InputMap.Of(game.Model, a))).ToList();
+                i.Candidates?.Select((c, at) => new LegalCandidate(
+                    JsonSerializer.SerializeToElement(Values.Wire(c.Value)), c.Label, i.Bounds?[at].Min, i.Bounds?[at].Max)).ToList(),
+                i.Min, i.Max, i.MaxLength,
+                i.Route is { } r
+                    ? new LegalRoute(r.From.Key, r.Steps.Select(s => new LegalRouteStep(s.Link.Key, s.From.Key, s.To.Key, s.Label)).ToList(),
+                        r.Stops.Select(s => s.Key).ToList(), r.Ends?.Select(s => s.Key).ToList(), r.Revisit)
+                    : null)).ToList(),
+            InputMap.Of(game.Model, a), a.Side)).ToList();
         return new LegalActionList(actions, note.Cut, ListingNote.Message(note.Cut, used));
     }
 

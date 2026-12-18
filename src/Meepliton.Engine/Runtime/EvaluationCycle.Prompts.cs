@@ -141,12 +141,13 @@ internal sealed partial class EvaluationCycle
         var copy = state.Clone();
         try
         {
+            var mine = ActivePlayers().Contains(playerId); // a side move has no turn of its own to end
             var trial = new EvaluationCycle(model, copy, new Budget(budget.Limits)) { WatchHidden = true };
             var rejected = trial.Process(playerId, request with { Confirmed = true }) is not null;
             cannotTell = !rejected && (copy.Counter != state.Counter || trial.ReadHidden || Undo.LearnedSomething(model, state, copy, playerId));
             if (rejected || cannotTell) return null;
             if (copy.IsOver) return "the game";
-            return ActivePlayers(model, copy, new Budget(budget.Limits)).Contains(playerId) ? null : "your turn";
+            return !mine || ActivePlayers(model, copy, new Budget(budget.Limits)).Contains(playerId) ? null : "your turn";
         }
         catch (RuleException e) when (e is not RuleLimitException)
         {
@@ -176,7 +177,7 @@ internal sealed partial class EvaluationCycle
         if (open.PromptId == PromptInstance.EndTurn && choiceId != "end") return "The only answer is to end your turn (or take the move back).";
         if (def is { Input: { } input })
         {
-            var domain = ActionInputs.Domain(input, Evaluator(playerId, allowRandom: false), state, budget, scope);
+            var domain = ActionInputs.Domain(input, Evaluator(playerId, allowRandom: false), model, state, budget, scope);
             if (!ActionInputs.TryBind(domain, request.Params.GetValueOrDefault(PromptDef.InputName), state, () => null, out picked, out var problem)) return problem;
             scope.Declare(PromptDef.InputName, picked);
         }

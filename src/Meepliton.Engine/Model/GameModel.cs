@@ -108,7 +108,17 @@ internal sealed record PhaseDef(
     string Id, string Label, CompiledExpr Active, bool Simultaneous, string? Prompt,
     CompiledScript? OnEnter, CompiledScript? OnExit, CompiledScript? OnResume, CompiledScript? AfterAll,
     CompiledExpr? ResolveOrder, IReadOnlyList<string> Actions, CompiledExpr? TimeLimit = null, CompiledScript? OnTimeout = null,
-    string? Confirm = null, EndTurnDef? EndTurn = null);
+    string? Confirm = null, EndTurnDef? EndTurn = null, IReadOnlyList<SideDef>? Side = null)
+{
+    /// <summary>The side moves of the phase (format reference, 31), in the order written; empty for most phases.</summary>
+    public IReadOnlyList<SideDef> SideList => Side ?? [];
+}
+
+/// <summary>
+/// Actions that players who are not active may take in a phase without the turn changing hands (format reference, 31).
+/// </summary>
+/// <param name="Who">The player or players it is for; null means everybody. A player who is active is never a side player.</param>
+internal sealed record SideDef(CompiledExpr? Who, IReadOnlyList<string> Actions);
 
 internal sealed record ProcedureDef(string Id, IReadOnlyList<string> Params, CompiledScript Body);
 
@@ -135,16 +145,22 @@ internal sealed record RuleDef(
 }
 
 /// <summary>What a player gives for one action parameter (format reference, 15.1).</summary>
-internal enum ParamKind { Pick, PickMany, Order, Number, Text }
+internal enum ParamKind { Pick, PickMany, Order, Number, Text, Route, Amounts }
 
 /// <summary>
 /// One action parameter. <c>pick</c>, <c>pickMany</c> and <c>order</c> choose among the candidates of <see cref="From"/>;
 /// <c>number</c> has <see cref="Min"/> and <see cref="Max"/>; <c>text</c> has <see cref="MaxLength"/> and an optional
 /// <see cref="OneOf"/> word list. <see cref="Min"/> and <see cref="Max"/> are also the counts of a <c>pickMany</c> or <c>order</c>.
+/// <c>route</c> (format reference, 29) starts at the space <see cref="From"/> gives and is <see cref="Min"/> to <see cref="Max"/> links
+/// long; <see cref="Via"/>, <see cref="Stop"/> and <see cref="End"/> are lambdas. <c>amounts</c> (30) gives a number for each kind
+/// in <see cref="From"/>; there <see cref="Min"/> and <see cref="Max"/> are for the sum, as they count the items of a
+/// <c>pickMany</c>, and <see cref="EachMin"/> and <see cref="EachMax"/> for one kind (a lambda over the kind, or one value for all).
 /// </summary>
 internal sealed record ActionParamDef(
     string Name, string Label, ParamKind Kind, CompiledExpr? From = null, CompiledExpr? Min = null, CompiledExpr? Max = null,
-    int MaxLength = ActionParamDef.DefaultMaxLength, CompiledExpr? OneOf = null)
+    int MaxLength = ActionParamDef.DefaultMaxLength, CompiledExpr? OneOf = null,
+    CompiledExpr? Via = null, CompiledExpr? Stop = null, CompiledExpr? End = null, bool Revisit = false,
+    CompiledExpr? EachMin = null, CompiledExpr? EachMax = null)
 {
     public const int DefaultMaxLength = 40;
 
@@ -157,11 +173,13 @@ internal sealed record ActionParamDef(
         ParamKind.Order => "order",
         ParamKind.Number => "number",
         ParamKind.Text => "text",
+        ParamKind.Route => "route",
+        ParamKind.Amounts => "amounts",
         _ => "pick",
     };
 
     /// <summary>Every expression slot of the parameter, in the order they are written.</summary>
-    public IEnumerable<CompiledExpr> Expressions => new[] { From, Min, Max, OneOf }.OfType<CompiledExpr>();
+    public IEnumerable<CompiledExpr> Expressions => new[] { From, Min, Max, OneOf, Via, Stop, End, EachMin, EachMax }.OfType<CompiledExpr>();
 }
 
 internal sealed record RequireDef(CompiledExpr When, string Message);

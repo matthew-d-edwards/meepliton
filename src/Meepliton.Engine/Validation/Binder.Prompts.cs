@@ -17,7 +17,7 @@ internal sealed partial class Binder
             if (prompt.Show is { } show) CheckExpr(show.Node, Context(show.Slot, false));
             if (prompt.TimeLimit is { } limit) CheckExpr(limit.Node, Context(limit.Slot, false));
             if (prompt.Input is { } input)
-                foreach (var e in input.Expressions) CheckExpr(e.Node, Context(e.Slot, false));
+                foreach (var e in input.Expressions) CheckSlot(e, Context(e.Slot, false));
             foreach (var script in prompt.Choices.Select(c => c.Do).Append(prompt.OnTimeout).Append(prompt.OnEmpty))
                 if (script is not null) CheckScript(script, Context(script.Slot, true, "answer"));
             if (prompt.Do is { } doScript) CheckScript(doScript, Context(doScript.Slot, true, PromptDef.InputName));

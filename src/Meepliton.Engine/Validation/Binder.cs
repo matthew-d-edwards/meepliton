@@ -151,6 +151,18 @@ internal sealed partial class Binder
                 if (!_model.ActionById.ContainsKey(a)) _bag.Error($"phases[{i}].actions", $"Unknown action '{a}'.");
                 else referenced.Add(a);
             }
+            for (var j = 0; j < phase.SideList.Count; j++)
+                foreach (var a in phase.SideList[j].Actions)
+                {
+                    if (!_model.ActionById.TryGetValue(a, out var sideAction))
+                    {
+                        _bag.Error($"phases[{i}].also[{j}].actions", $"Unknown action '{a}'.");
+                        continue;
+                    }
+                    referenced.Add(a);
+                    if (sideAction.HasConfirm || sideAction.StartsWithHold)
+                        _bag.Warning($"phases[{i}].also[{j}].actions", $"Side action '{a}' asks a question first, and nobody can move until it is answered: a player whose turn it is not could hold the game up.");
+                }
             if (phase.Actions.Count == 0 && (phase.OnEnter is null || !CanLeave(phase.OnEnter.Statements)))
                 _bag.Error($"phases[{i}]", $"Phase '{phase.Id}' has no actions, so its onEnter must move on with goto(...), enter(...), leave() or end the game.");
             if (phase.Simultaneous && !SimultaneousPhaseCanEnd(phase))
@@ -236,6 +248,12 @@ internal sealed partial class Binder
                 if (script is not null) CheckScript(script, new RuleContext { Slot = script.Slot, AllowRandom = true });
             CheckExpr(phase.Active.Node, new RuleContext { Slot = phase.Active.Slot, AllowRandom = false });
             if (phase.ResolveOrder is { } order) CheckExpr(order.Node, new RuleContext { Slot = order.Slot, AllowRandom = false });
+            foreach (var who in phase.SideList.Select(s => s.Who).OfType<CompiledExpr>())
+            {
+                // who may act on the side belongs to the game, not to a viewer: 'me' has no meaning in it
+                if (FindMe(who.Node) is { } me) _bag.Error(who.Slot, me, "'me' cannot be used in a side move's 'who': it says who may act, so there is no acting player yet. Use 'current'.");
+                CheckExpr(who.Node, new RuleContext { Slot = who.Slot, AllowRandom = false });
+            }
             CheckPhaseClock(phase);
         }
 
@@ -284,7 +302,7 @@ internal sealed partial class Binder
                 {
                     var ctx = new RuleContext { Slot = e.Slot, AllowRandom = false, ActionParams = [.. seen] };
                     foreach (var s in seen) ctx.Scopes[0][s] = LocalKind.Parameter;
-                    CheckExpr(e.Node, ctx);
+                    CheckSlot(e, ctx);
                 }
                 seen.Add(p.Name);
             }
@@ -673,6 +691,13 @@ internal sealed partial class Binder
                 ? $"'{c.Fn}' is a procedure; it does not return a value, so call it as a statement ending in ';'."
                 : $"Unknown function '{c.Fn}'.");
         foreach (var a in c.Args.Where(a => a is not LambdaExpr)) CheckExpr(a, ctx);
+    }
+
+    /// <summary>A parameter's slot: an expression, or (the tests of a route, the amounts of a kind) a lambda written like <c>x =&gt; ...</c>.</summary>
+    private void CheckSlot(CompiledExpr e, RuleContext ctx)
+    {
+        if (e.Node is LambdaExpr lambda) CheckLambda(lambda, ctx);
+        else CheckExpr(e.Node, ctx);
     }
 
     private void CheckLambda(LambdaExpr lambda, RuleContext ctx)

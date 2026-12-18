@@ -116,9 +116,15 @@ internal static partial class Functions
             new("groups", boards, "Splits the given spaces into connected groups: only spaces that pass the test count, and two are in one group when a chain of links through passing spaces joins them. Each group lists its spaces in the order given; the groups are ordered by their first space.",
                 [E("spaces"), L("where")],
                 (it, a, s) => Groups(it, a, s)),
-            new("pathCost", boards, "The cheapest total cost of a route between two spaces, or nothing when there is none. Costs may not be negative.",
+            new("pathCost", boards, "The cheapest total cost of a route between two spaces, or nothing when there is none. Costs may not be negative; a link whose cost is nothing cannot be used.",
                 [E("from"), E("to"), L("cost")],
-                (it, a, s) => PathCost(it, a, s)),
+                (it, a, s) => Cheapest(it, a, s, "pathCost").Cost),
+            new("route", boards, "The links of the cheapest route between two spaces, in the order they are walked, or nothing when there is none. Costs may not be negative; a link whose cost is nothing cannot be used, like route(a, b, l => l.owner == me ? 1 : null). From a space to itself the route is empty.",
+                [E("from"), E("to"), L("cost")],
+                (it, a, s) => Cheapest(it, a, s, "route").Links),
+            new("trail", boards, "The spaces a list of links passes when walked one after the other from a start space: the start first, then the far end of each link. Nothing when a link does not go on from where the one before it ended.",
+                [E("start"), E("links")],
+                (it, a, _) => Trail(it, a[0], a[1])),
             new("longestTrail", boards, "The greatest total weight of a continuous route through the given links that uses none twice. With a third argument, like longestTrail(links, l => 1, s => isEmpty(s)), a space that fails the test can start or end the route but cannot be passed through. On a network with very many loops the search stops at a fixed number of steps and gives the best route it found.",
                 [E("links"), L("weight"), new ParamSpec("through", IsLambda: true, Optional: true)],
                 (it, a, s) => LongestTrail(it, a, s)),
@@ -379,20 +385,28 @@ internal static partial class Functions
         return result;
     }
 
-    private static object? PathCost(Interpreter it, object?[] a, Scope scope)
+    /// <summary>
+    /// The cheapest way between two spaces (Dijkstra): its cost, and its links in walking order. Of two ways that cost the same,
+    /// the one found first is kept, and spaces are tried in the order they were reached, so the answer is the same on every machine.
+    /// A link whose cost is nothing cannot be used.
+    /// </summary>
+    private static (object? Cost, object? Links) Cheapest(Interpreter it, object?[] a, Scope scope, string fn)
     {
-        var (b, start) = SpaceArg(it, a[0], "pathCost");
-        var (_, goal) = SpaceArg(it, a[1], "pathCost");
-        var costs = new Dictionary<string, long>();
-        long Cost(LinkDef link)
+        var (b, start) = SpaceArg(it, a[0], fn);
+        var (_, goal) = SpaceArg(it, a[1], fn);
+        var costs = new Dictionary<string, long?>();
+        long? Cost(LinkDef link)
         {
             if (costs.TryGetValue(link.Id, out var c)) return c;
-            c = Num(it.CallLambda(Lambda(a[2]), scope, Ref(b, link)), "pathCost");
-            if (c < 0) throw new RuleException("pathCost(): costs must not be negative.");
+            var value = it.CallLambda(Lambda(a[2]), scope, Ref(b, link));
+            c = value is null ? null : Num(value, fn);
+            if (c < 0) throw new RuleException($"{fn}(): costs must not be negative.");
             return costs[link.Id] = c;
         }
 
         var best = new Dictionary<string, long> { [start.Id] = 0 };
+        var cameBy = new Dictionary<string, Step>();
+        var cameFrom = new Dictionary<string, string>();
         var done = new HashSet<string>();
         var queue = new PriorityQueue<string, (long Cost, long Order)>();
         long order = 0;
@@ -400,22 +414,50 @@ internal static partial class Functions
         while (queue.TryDequeue(out var current, out var priority))
         {
             if (!done.Add(current)) continue;
-            if (current == goal.Id) return priority.Cost;
+            if (current == goal.Id)
+            {
+                var links = new List<object?>();
+                for (var at = current; cameBy.TryGetValue(at, out var step); at = cameFrom[at]) links.Add(Ref(b, step.Link));
+                links.Reverse();
+                return (priority.Cost, links);
+            }
             foreach (var step in b.Out(current))
             {
                 it.Charge(1);
-                if (done.Contains(step.To)) continue;
+                if (done.Contains(step.To) || Cost(step.Link) is not { } cost) continue;
                 long total;
-                try { total = checked(priority.Cost + Cost(step.Link)); }
+                try { total = checked(priority.Cost + cost); }
                 catch (OverflowException) { throw new RuleException("Number overflow."); }
                 if (!best.TryGetValue(step.To, out var known) || total < known)
                 {
                     best[step.To] = total;
+                    cameBy[step.To] = step;
+                    cameFrom[step.To] = current;
                     queue.Enqueue(step.To, (total, order++));
                 }
             }
         }
-        return null;
+        return (null, null);
+    }
+
+    /// <summary>The spaces a list of links passes when walked in order from a start, or nothing when they do not chain.</summary>
+    private static object? Trail(Interpreter it, object? start, object? links)
+    {
+        var (b, here) = SpaceArg(it, start, "trail");
+        var list = it.AsList(links);
+        it.Charge(list.Count);
+        var passed = new List<object?> { Ref(b, here) };
+        var at = here.Id;
+        foreach (var item in list)
+        {
+            var (board, link) = LinkArg(it, item, "trail");
+            if (board != b) return null;
+            if (link.From == at) at = link.To;
+            else if (!link.OneWay && link.To == at) at = link.From;
+            else return null;
+            passed.Add(Ref(b, b.SpaceById[at]));
+        }
+        return passed;
     }
 
     /// <summary>

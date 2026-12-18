@@ -5,7 +5,7 @@ namespace Meepliton.Engine;
 /// <summary>Loading of actions: their parameters (format reference, 15.1), requirements and effect.</summary>
 internal sealed partial class DefinitionLoader
 {
-    private static readonly string[] ParamKinds = ["pick", "pickMany", "order", "number", "text"];
+    private static readonly string[] ParamKinds = ["pick", "pickMany", "order", "number", "text", "route", "amounts"];
 
     private List<ActionDef> LoadActions(JsonElement root)
     {
@@ -126,7 +126,7 @@ internal sealed partial class DefinitionLoader
 
     private ActionParamDef? LoadParam(JsonElement x, string ppath, HashSet<string> names)
     {
-        WarnUnknown(x, ppath, "name", "label", "kind", "from", "min", "max", "maxLength", "oneOf");
+        WarnUnknown(x, ppath, "name", "label", "kind", "from", "min", "max", "maxLength", "oneOf", "via", "stop", "end", "revisit", "each");
         var name = ReqString(x, "name", ppath);
         if (name is not null && !IsIdentifier(name))
         {
@@ -139,7 +139,7 @@ internal sealed partial class DefinitionLoader
         var kindName = Choice(x, "kind", ppath, ParamKinds, "pick");
         var kind = (ParamKind)Array.IndexOf(ParamKinds, kindName);
         var chooses = kind is ParamKind.Pick or ParamKind.PickMany or ParamKind.Order;
-        var from = LoadExprProp(x, "from", ppath, required: chooses);
+        var from = LoadExprProp(x, "from", ppath, required: chooses || kind is ParamKind.Route or ParamKind.Amounts);
         var min = LoadExprProp(x, "min", ppath, required: kind == ParamKind.Number);
         var max = LoadExprProp(x, "max", ppath, required: kind == ParamKind.Number);
         var oneOf = LoadExprProp(x, "oneOf", ppath, required: false);
@@ -148,13 +148,74 @@ internal sealed partial class DefinitionLoader
         if (kind == ParamKind.Text && maxLength is < 1 or > 80)
             _bag.Error(Join(ppath, "maxLength"), "'maxLength' must be from 1 to 80.");
 
-        if (from is not null && !chooses) _bag.Warning(Join(ppath, "from"), $"'from' does not apply to a '{kindName}' parameter and is ignored.");
+        if (from is not null && kind is ParamKind.Number or ParamKind.Text) _bag.Warning(Join(ppath, "from"), $"'from' does not apply to a '{kindName}' parameter and is ignored.");
         if (min is not null && kind is ParamKind.Pick or ParamKind.Text) _bag.Warning(Join(ppath, "min"), $"'min' does not apply to a '{kindName}' parameter and is ignored.");
         if (max is not null && kind is ParamKind.Pick or ParamKind.Text) _bag.Warning(Join(ppath, "max"), $"'max' does not apply to a '{kindName}' parameter and is ignored.");
         if (oneOf is not null && kind != ParamKind.Text) _bag.Warning(Join(ppath, "oneOf"), $"'oneOf' only applies to a 'text' parameter and is ignored.");
         if (x.TryGetProperty("maxLength", out _) && kind != ParamKind.Text) _bag.Warning(Join(ppath, "maxLength"), "'maxLength' only applies to a 'text' parameter and is ignored.");
 
-        return name is null ? null : new ActionParamDef(name, OptString(x, "label", ppath, name), kind, from, min, max, maxLength, oneOf);
+        var route = LoadRouteSlots(x, ppath, kind == ParamKind.Route, kindName);
+        var each = LoadAmountSlots(x, ppath, kind == ParamKind.Amounts, max);
+        return name is null ? null : new ActionParamDef(name, OptString(x, "label", ppath, name), kind, from, min, max, maxLength, oneOf,
+            route.Via, route.Stop, route.End, route.Revisit, each.Min, each.Max);
+    }
+
+    /// <summary>
+    /// The slots only a <c>route</c> has (format reference, 29.2): the lambdas <c>via</c> (over a link), <c>stop</c> and <c>end</c>
+    /// (over a space), and <c>revisit</c>. On another kind they are ignored with a warning.
+    /// </summary>
+    private (CompiledExpr? Via, CompiledExpr? Stop, CompiledExpr? End, bool Revisit) LoadRouteSlots(JsonElement x, string ppath, bool isRoute, string kindName)
+    {
+        CompiledExpr? Test(string prop)
+        {
+            if (!x.TryGetProperty(prop, out var v) || v.ValueKind == JsonValueKind.Null) return null;
+            if (!isRoute)
+            {
+                _bag.Warning(Join(ppath, prop), $"'{prop}' only applies to a 'route' parameter and is ignored.");
+                return null;
+            }
+            var loaded = LoadExpr(v, Join(ppath, prop), allowLambda: true);
+            if (loaded is null || loaded.Node is LambdaExpr) return loaded;
+            _bag.Error(Join(ppath, prop), $"'{prop}' is a test written as a lambda, like {(prop == "via" ? "l => l.built" : "s => isEmpty(s)")}.");
+            return null;
+        }
+        var via = Test("via");
+        var stop = Test("stop");
+        var end = Test("end");
+        var revisit = false;
+        if (x.TryGetProperty("revisit", out _))
+        {
+            if (isRoute) revisit = OptBool(x, "revisit", ppath, false);
+            else _bag.Warning(Join(ppath, "revisit"), "'revisit' only applies to a 'route' parameter and is ignored.");
+        }
+        return (via, stop, end, revisit);
+    }
+
+    /// <summary>
+    /// The slot only an <c>amounts</c> has (format reference, 30.1): <c>each</c>, how many of one kind. It is the most of a kind
+    /// (one value for all, or a lambda over the kind), or <c>{ "min": ..., "max": ... }</c> with either written the same way.
+    /// An amount needs a ceiling: <c>each</c>, or else <c>max</c>, the most they may add up to.
+    /// </summary>
+    private (CompiledExpr? Min, CompiledExpr? Max) LoadAmountSlots(JsonElement x, string ppath, bool isAmounts, CompiledExpr? max)
+    {
+        var has = x.TryGetProperty("each", out var each) && each.ValueKind != JsonValueKind.Null;
+        if (!isAmounts)
+        {
+            if (has) _bag.Warning(Join(ppath, "each"), "'each' only applies to an 'amounts' parameter and is ignored.");
+            return (null, null);
+        }
+        CompiledExpr? eachMin = null, eachMax = null;
+        if (has && each.ValueKind == JsonValueKind.Object && !each.TryGetProperty("op", out _))
+        {
+            var epath = Join(ppath, "each");
+            WarnUnknown(each, epath, "min", "max");
+            eachMin = LoadExprProp(each, "min", epath, required: false, allowLambda: true);
+            eachMax = LoadExprProp(each, "max", epath, required: false, allowLambda: true);
+        }
+        else if (has) eachMax = LoadExpr(each, Join(ppath, "each"), allowLambda: true);
+        if (max is null && eachMax is null)
+            _bag.Error(ppath, "An 'amounts' parameter needs an 'each' (the most of one kind) or a 'max' (the most they may add up to).");
+        return (eachMin, eachMax);
     }
 
     /// <summary>A number range written with plain numbers must not span more than a million (format reference, 15.1).</summary>

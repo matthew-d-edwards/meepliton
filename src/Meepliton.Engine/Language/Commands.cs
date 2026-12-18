@@ -121,6 +121,7 @@ internal static partial class Commands
             .. BoardCommands(),
             .. ClockCommands(),
             .. PromptCommands(),
+            .. AmountCommands(),
         ];
 
         All = all;

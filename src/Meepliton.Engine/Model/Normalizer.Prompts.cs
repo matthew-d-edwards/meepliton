@@ -14,6 +14,26 @@ internal static partial class Normalizer
         w.WriteEndObject();
     }
 
+    /// <summary>A phase's side moves (31): always a list, each entry with <c>who</c> (when it has one) and then <c>actions</c>.</summary>
+    private static void WriteSide(Utf8JsonWriter w, IReadOnlyList<SideDef> side)
+    {
+        w.WriteStartArray("also");
+        foreach (var entry in side)
+        {
+            w.WriteStartObject();
+            if (entry.Who is not null)
+            {
+                w.WritePropertyName("who");
+                AstWriter.WriteExpr(w, entry.Who.Node);
+            }
+            w.WriteStartArray("actions");
+            foreach (var a in entry.Actions) w.WriteStringValue(a);
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    }
+
     private static void WritePrompts(Utf8JsonWriter w, IReadOnlyList<PromptDef> prompts)
     {
         if (prompts.Count == 0) return;
@@ -69,6 +89,14 @@ internal static partial class Normalizer
     /// <summary>A prompt's input in the form the loader reads: <c>pick</c> / <c>order</c> / <c>number</c> / <c>entry</c>.</summary>
     private static void WriteInput(Utf8JsonWriter w, ActionParamDef p)
     {
+        if (p.Kind is ParamKind.Route or ParamKind.Amounts)
+        {
+            // written as the action parameter of that kind is, without its name, label and kind
+            w.WriteStartObject(ActionParamDef.KindName(p.Kind));
+            WriteParamSlots(w, p);
+            w.WriteEndObject();
+            return;
+        }
         w.WriteStartObject(p.Kind switch { ParamKind.Text => "entry", ParamKind.Number => "number", ParamKind.Order => "order", _ => "pick" });
         foreach (var (name, expr) in new (string, CompiledExpr?)[] { ("from", p.From), ("min", p.Min), ("max", p.Max), ("oneOf", p.OneOf) })
         {

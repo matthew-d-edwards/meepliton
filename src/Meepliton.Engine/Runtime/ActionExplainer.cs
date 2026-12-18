@@ -10,7 +10,7 @@ internal static class ActionExplainer
     {
         var model = game.Model;
         var phase = model.PhaseById[state.Phase];
-        List<string> ids = actionId is null ? [.. phase.Actions] : [actionId];
+        List<string> ids = actionId is null ? [.. phase.Actions, .. SideOf(model, state, playerId, limits).Where(a => !phase.Actions.Contains(a))] : [actionId];
         var result = new List<ActionExplanation>();
         foreach (var id in ids)
         {
@@ -24,6 +24,21 @@ internal static class ActionExplainer
         return result;
     }
 
+    /// <summary>What the phase lets this player do on the side; nothing for an active player or when it cannot be worked out.</summary>
+    private static IReadOnlyList<string> SideOf(GameModel model, GameState state, string playerId, EngineLimits limits)
+    {
+        if (model.PhaseById[state.Phase].Side is null || !state.PlayerById.ContainsKey(playerId)) return [];
+        try
+        {
+            var budget = new Budget(limits);
+            return EvaluationCycle.ActivePlayers(model, state, budget).Contains(playerId) ? [] : EvaluationCycle.SideActions(model, state, budget, playerId);
+        }
+        catch (RuleException)
+        {
+            return [];
+        }
+    }
+
     private static ActionExplanation ExplainOne(GameModel model, GameState state, string playerId, PhaseDef phase, ActionDef action, EngineLimits limits)
     {
         ActionExplanation No(string kind, string reason, string? path = null, string? ruleId = null, string? param = null) =>
@@ -33,10 +48,14 @@ internal static class ActionExplainer
         if (!state.PlayerById.ContainsKey(playerId)) return No("notActive", "You are not a player in this game.");
         if (state.Prompts.Any(p => p.Player == playerId)) return No("prompt", "Answer the open question first.");
         if (state.Prompts.FirstOrDefault(p => p.Blocks) is { } blocking) return No("prompt", $"Waiting for {state.PlayerById[blocking.Player].Name} to answer.");
-        if (!phase.Actions.Contains(action.Id)) return No("notInPhase", $"'{action.Label}' is not available in the phase '{phase.Label}'.");
+        var listed = phase.Actions.Contains(action.Id);
+        if (!listed && !phase.SideList.Any(s => s.Actions.Contains(action.Id))) return No("notInPhase", $"'{action.Label}' is not available in the phase '{phase.Label}'.");
         try
         {
-            if (!EvaluationCycle.ActivePlayers(model, state, new Budget(limits)).Contains(playerId))
+            // An active player may do what the phase lists; anybody else only what it lets them do on the side (31).
+            var active = EvaluationCycle.ActivePlayers(model, state, new Budget(limits)).Contains(playerId);
+            if (active && !listed) return No("notInPhase", $"'{action.Label}' is not available in the phase '{phase.Label}'.");
+            if (!active && !EvaluationCycle.SideActions(model, state, new Budget(limits), playerId).Contains(action.Id))
                 return No("notActive", "It's not your turn.");
 
             var budget = new Budget(limits);
@@ -71,7 +90,7 @@ internal static class ActionExplainer
                 return refusal is null;
             }
             var param = action.Params[index];
-            var domain = ActionInputs.Domain(param, evaluator, state, budget, scope);
+            var domain = ActionInputs.Domain(param, evaluator, model, state, budget, scope);
             if (domain.IsEmpty)
             {
                 EmptyParam ??= param.Label;

@@ -20,9 +20,17 @@ internal sealed class ParamDomain(ActionParamDef def)
     /// <summary>text: the allowed words, or null for free text.</summary>
     public IReadOnlyList<string>? Words { get; init; }
 
+    /// <summary>route: where it starts and the steps it can take; null when there is no space to start at.</summary>
+    public RouteDomain? Route { get; init; }
+
+    /// <summary>amounts: the kinds and how many of each may be given.</summary>
+    public AmountDomain? Amounts { get; init; }
+
     /// <summary>True when nothing can satisfy the parameter (for example a range with min above max).</summary>
     public bool IsEmpty => Def.Kind switch
     {
+        ParamKind.Route => Route is null || Route.IsEmpty,
+        ParamKind.Amounts => Amounts!.IsEmpty,
         ParamKind.Pick => Candidates.Count == 0,
         ParamKind.PickMany or ParamKind.Order or ParamKind.Number => Min > Max,
         _ => Words is { Count: 0 },
@@ -38,10 +46,16 @@ internal static class ActionInputs
     /// <summary>The widest range a number parameter may span.</summary>
     public const long MaxNumberSpan = 1_000_000;
 
-    public static ParamDomain Domain(ActionParamDef p, IRuleEvaluator evaluator, GameState state, Budget budget, Scope scope)
+    public static ParamDomain Domain(ActionParamDef p, IRuleEvaluator evaluator, GameModel model, GameState state, Budget budget, Scope scope)
     {
         switch (p.Kind)
         {
+            case ParamKind.Route:
+                var route = RouteDomain.Build(p, evaluator, model, state, budget, scope);
+                return new ParamDomain(p) { Route = route, Min = route?.Min ?? 1, Max = route?.Max ?? 0 };
+            case ParamKind.Amounts:
+                var amounts = AmountDomain.Build(p, evaluator, state, budget, scope);
+                return new ParamDomain(p) { Amounts = amounts, Min = amounts.TotalMin, Max = amounts.TotalMax };
             case ParamKind.Number:
                 long lo = Whole(evaluator, p.Min!, scope, p, "min"), hi = Whole(evaluator, p.Max!, scope, p, "max");
                 if (hi >= lo && hi - lo > MaxNumberSpan)
@@ -88,6 +102,13 @@ internal static class ActionInputs
         message = "";
         switch (d.Def.Kind)
         {
+            case ParamKind.Route:
+                if (d.Route is null) { message = $"There is no route to choose for '{label}'."; return false; }
+                return d.Route.TryBind(label, supplied, out bound, out message);
+
+            case ParamKind.Amounts:
+                return d.Amounts!.TryBind(label, supplied, out bound, out message);
+
             case ParamKind.Pick:
                 var at = d.Candidates.FindIndex(c => Matches(c, supplied));
                 if (at < 0) { message = stale() ?? $"That is not a valid choice for '{label}'."; return false; }
@@ -173,12 +194,22 @@ internal static class ActionInputs
             ParamKind.PickMany => Subsets(d.Candidates, (int)d.Min, (int)d.Max).Select(s => (object?)s),
             ParamKind.Order => Subsets(d.Candidates, (int)d.Min, (int)d.Max).SelectMany(Permutations).Select(s => (object?)s),
             ParamKind.Number => Range(d.Min, d.Max).Select(n => (object?)n),
+            ParamKind.Route => d.Route!.Routes(),
+            ParamKind.Amounts => d.Amounts!.All(),
             _ => d.Words is null ? ["a"] : d.Words.Select(w => (object?)w),
         };
     }
 
-    /// <summary>False when <see cref="Samples"/> cannot list every value (free text).</summary>
-    public static bool IsExhaustive(ParamDomain d) => d.Def.Kind != ParamKind.Text || d.Words is not null;
+    /// <summary>
+    /// False when <see cref="Samples"/> cannot list every value: free text, or a listing of routes that stopped at its bound
+    /// (known only once the samples have been gone through).
+    /// </summary>
+    public static bool IsExhaustive(ParamDomain d) => d.Def.Kind switch
+    {
+        ParamKind.Text => d.Words is not null,
+        ParamKind.Route => d.Route?.Cut != true,
+        _ => true,
+    };
 
     private static IEnumerable<long> Range(long min, long max)
     {
@@ -228,6 +259,10 @@ internal static class ActionInputs
         if (d.IsEmpty) return false;
         switch (d.Def.Kind)
         {
+            case ParamKind.Route:
+                return d.Route!.TryRandom(below, out value);
+            case ParamKind.Amounts:
+                return d.Amounts!.TryRandom(below, out value);
             case ParamKind.Pick:
                 value = d.Candidates[(int)below((ulong)d.Candidates.Count)];
                 return true;
