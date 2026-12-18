@@ -68,7 +68,7 @@ export function TrySection({
   const jump: JumpToSource = (path, ruleId) => trying.jumpToSource(path, ruleId)
 
   const startOver = (): void => { t.newShuffle(); announce('Started over') }
-  const count = insightCount(t)
+  const count = insightCount(def, t)
   const stuckEntries = check.entries.filter(e => e.kind === 'stuck' || e.kind === 'limit')
 
   const settingsPop = (inline: boolean): ReactNode => (
@@ -117,7 +117,7 @@ export function TrySection({
     )
   }
 
-  const insight = <TryInsightPanel trace={t.response?.trace ?? []} explain={t.response?.explain ?? []} seat={t.seat} moveCount={t.moves.length} onJump={jump} />
+  const insight = <TryInsightPanel def={def} trace={t.response?.trace ?? []} explain={t.response?.explain ?? []} seat={t.seat} moveCount={t.moves.length} onJump={jump} />
   const panelBtnEl = (
     <button ref={panelBtn} type="button" className="dz-quiet try-btn" aria-expanded={panelOpen} aria-controls="try-panel" onClick={() => setPanelOpen(o => !o)}>
       What happened<span className="try-badge">{count}</span>
