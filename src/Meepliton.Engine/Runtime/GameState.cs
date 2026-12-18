@@ -353,31 +353,16 @@ internal sealed class GameState
         }
         Components = Components.Where(kv => !gone.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
         ComponentList = ComponentList.Where(c => !gone.Contains(c.Id)).ToList();
-        var pending = Events.Where(e => e switch { Moved m => !gone.Contains(m.Piece), PieceChanged c => !gone.Contains(c.Piece), _ => true }).ToList();
+        var pending = Events.Where(e => e switch { Moved m => !gone.Contains(m.Piece), Changed { Owner.Kind: Owner.Piece } c => !gone.Contains(c.Owner.Id), _ => true }).ToList();
         Events.Clear();
         foreach (var e in pending) Events.Enqueue(e);
     }
 
     /// <summary>
-    /// True while the <c>setup</c> script runs: changes of variables and values are then not reported to <c>changed</c> rules (format
+    /// True while the <c>setup</c> script runs: changes of values are then not reported to <c>changed</c> rules (format
     /// reference, 21.2); pieces changing place still are. Never stored.
     /// </summary>
     public bool Quiet { get; set; }
-
-    public void SetGlobal(string name, object? value)
-    {
-        var old = Globals[name];
-        Globals[name] = value;
-        if (!Quiet && !Values.Equal(old, value)) Events.Enqueue(new Changed(name, null, old, value));
-    }
-
-    public void SetPlayerVar(string player, string name, object? value)
-    {
-        var vars = PlayerVars[player];
-        var old = vars[name];
-        vars[name] = value;
-        if (!Quiet && !Values.Equal(old, value)) Events.Enqueue(new Changed(name, player, old, value));
-    }
 
     public void SetCurrent(string? player)
     {
@@ -400,71 +385,58 @@ internal sealed class GameState
     /// <summary>Sets <c>current</c> without recording an event (game creation and stored state).</summary>
     public void InitCurrent(string? player) => Current = player;
 
-    /// <summary>A changeable value of a piece (its declared default until a rule changes it).</summary>
-    public object? PieceValue(string component, string key) =>
-        Pieces.TryGetValue(component, out var info) && info.State.TryGetValue(key, out var v) ? v : Components[component].StateDefaults.GetValueOrDefault(key);
-
     /// <summary>
-    /// Sets a changeable value, dropping the entry again when it equals the default so state stays canonical.
-    /// <paramref name="notify"/> says whether some rule watches the value, so a change is reported.
-    /// </summary>
-    public void SetPieceValue(string component, string key, object? value, bool notify = false)
-    {
-        if (notify && !Quiet)
-        {
-            var old = PieceValue(component, key);
-            if (!Values.Equal(old, value)) Events.Enqueue(new PieceChanged(Components[component].Set, component, key, old, value));
-        }
-        var isDefault = Values.Equal(Components[component].StateDefaults.GetValueOrDefault(key), value);
-        if (isDefault)
-        {
-            if (!Pieces.TryGetValue(component, out var existing)) return;
-            existing.State.Remove(key);
-            if (existing.IsDefault) Pieces.Remove(component);
-            return;
-        }
-        if (!Pieces.TryGetValue(component, out var info)) Pieces[component] = info = new PieceInfo();
-        info.State[key] = value;
-    }
-
-    /// <summary>
-    /// Changeable values of places (format reference, 21.1), by zone key then name: only those that differ from their starting
-    /// value, so state stays canonical. Empty in most games.
+    /// Values of places (format reference, 33.1), by place key then name: only those that differ from their starting value, so
+    /// state stays canonical. Empty in most games.
     /// </summary>
     public Dictionary<string, Dictionary<string, object?>> PlaceState { get; init; } = [];
 
-    /// <summary>The value a place's changeable value has when no rule has changed it: the space's own start, else the declared one.</summary>
-    private object? PlaceStart(GameModel model, string key, string prop)
+    /// <summary>
+    /// Where an owner's values are kept. The game's and the players' are all kept; a piece's and a place's only where they differ
+    /// from the start, so there may be nothing kept yet (it is made when <paramref name="make"/> is set).
+    /// </summary>
+    private Dictionary<string, object?>? Held(Owner owner, bool make = false) => owner.Kind switch
     {
-        var place = PlaceOf(model, key);
-        if ((place?.Space?.StateInitial ?? place?.Link?.StateInitial) is { } starts && starts.TryGetValue(prop, out var own)) return own;
-        return model.PlaceDecls(key).FirstOrDefault(d => d.Name == prop)?.Initial;
+        Owner.Game => Globals,
+        Owner.Player => PlayerVars[owner.Id],
+        Owner.Piece => Pieces.TryGetValue(owner.Id, out var info) ? info.State : make ? EditPiece(owner.Id).State : null,
+        _ => PlaceState.TryGetValue(owner.Id, out var values) ? values : make ? PlaceState[owner.Id] = [] : null,
+    };
+
+    /// <summary>The value a piece's or a place's value has until a rule changes it: the space's or link's own start, else the declared one.</summary>
+    private object? Start(GameModel model, Owner owner, string name)
+    {
+        if (owner.Kind == Owner.Piece) return Components[owner.Id].StateDefaults.GetValueOrDefault(name);
+        var place = PlaceOf(model, owner.Id);
+        if ((place?.Space?.StateInitial ?? place?.Link?.StateInitial) is { } starts && starts.TryGetValue(name, out var own)) return own;
+        return model.PlaceVars(owner.Id).FirstOrDefault(v => v.Id == name)?.Initial;
     }
 
-    /// <summary>A changeable value of a place (its starting value until a rule changes it), as stored.</summary>
-    public object? PlaceValue(GameModel model, string key, string prop) =>
-        PlaceState.TryGetValue(key, out var values) && values.TryGetValue(prop, out var v) ? v : PlaceStart(model, key, prop);
+    /// <summary>The one read of a stored value, whoever owns it (as stored: a place is its key).</summary>
+    public object? Value(GameModel model, Owner owner, string name) =>
+        Held(owner) is { } held && held.TryGetValue(name, out var value) ? value
+        : owner.Kind is Owner.Piece or Owner.Place ? Start(model, owner, name) : null;
 
     /// <summary>
-    /// Sets a changeable value of a place, dropping the entry again when it equals the starting value so state stays canonical.
-    /// <paramref name="notify"/> says whether the change is reported to rules that watch it.
+    /// The one write of a stored value. A change is reported when some rule watches that value (and not during setup). A piece's
+    /// or place's value that is back at its start is dropped again, so state stays canonical.
     /// </summary>
-    public void SetPlaceValue(GameModel model, string key, string prop, object? value, bool notify = false)
+    public void SetValue(GameModel model, Owner owner, string name, object? value)
     {
-        if (notify && !Quiet)
+        if (!Quiet && model.Changes.Heard.Contains((owner.Kind, model.DeclaredOn(this, owner), name)))
         {
-            var old = PlaceValue(model, key, prop);
-            if (!Values.Equal(old, value)) Events.Enqueue(new PlaceChanged(model.Where(key).Container?.Id ?? key, key, prop, old, value));
+            var old = Value(model, owner, name);
+            if (!Values.Equal(old, value)) Events.Enqueue(new Changed(owner, name, old, value));
         }
-        if (Values.Equal(PlaceStart(model, key, prop), value))
+        if (owner.Kind is Owner.Game or Owner.Player || !Values.Equal(Start(model, owner, name), value))
         {
-            if (!PlaceState.TryGetValue(key, out var existing)) return;
-            existing.Remove(prop);
-            if (existing.Count == 0) PlaceState.Remove(key);
+            Held(owner, make: true)![name] = value;
             return;
         }
-        if (!PlaceState.TryGetValue(key, out var values)) PlaceState[key] = values = [];
-        values[prop] = value;
+        if (Held(owner) is not { } held) return;
+        held.Remove(name);
+        if (owner.Kind == Owner.Place ? held.Count == 0 : Pieces[owner.Id].IsDefault)
+            _ = owner.Kind == Owner.Place ? PlaceState.Remove(owner.Id) : Pieces.Remove(owner.Id);
     }
 
     /// <summary>

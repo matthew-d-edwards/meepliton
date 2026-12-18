@@ -79,14 +79,47 @@ internal sealed partial class Interpreter : IRuleEvaluator
     private object? Store(PropertyDecl declaration, object? value) =>
         declaration.IsAny ? CheckStorable(value) : Declared.Accept(declaration, value, State, Model);
 
-    private object? ReadGlobal(string name, object? stored) =>
-        Model.HasPlaceDecls && Model.GlobalVarById.TryGetValue(name, out var v) ? Declared.Read(v.Declaration, stored, State, Model) : stored;
+    /// <summary>Whose values a rule value can hold: a player, a piece or a place. Null for anything else.</summary>
+    private Owner? OwnerOf(object? target) => target switch
+    {
+        string id when State.PlayerById.ContainsKey(id) => new Owner(Owner.Player, id),
+        string id when State.Components.ContainsKey(id) => new Owner(Owner.Piece, id),
+        ZoneRef z => new Owner(Owner.Place, z.Key),
+        LinkRef l => new Owner(Owner.Place, l.Key),
+        _ => null,
+    };
 
-    private object? ReadPlayerVar(string name, object? stored) =>
-        Model.HasPlaceDecls && Model.PlayerVarById.TryGetValue(name, out var v) ? Declared.Read(v.Declaration, stored, State, Model) : stored;
+    /// <summary>
+    /// When set, the rules run to draw the table for this viewer (a look): a value or a count the viewer is not shown reads as
+    /// nothing, so a look cannot give away what the view itself withholds (format reference, 33.2).
+    /// </summary>
+    public HiddenIds? Viewer { get; init; }
 
-    private object? ReadPieceValue(ComponentDef piece, string prop, object? stored) =>
-        Model.HasPlaceDecls && Model.PieceDecl(piece.Set, prop) is { } d ? Declared.Read(d, stored, State, Model) : stored;
+    /// <summary>
+    /// The one read of a value, whoever owns it: a stored place's key becomes the place again, a value the viewer is not shown
+    /// reads as nothing in a look, and a value the acting player is not shown is noted (see <see cref="HiddenWatch"/>).
+    /// </summary>
+    private object? Read(Owner owner, string name, object? stored)
+    {
+        if (!Model.HasPlaceDecls && !Model.HasHidden) return stored;
+        if (Model.Var(State, owner, name) is not { } v) return stored;
+        if (v.Visibility != "public")
+        {
+            if (Viewer is { } sight && !sight.SeesValue(owner, v)) return null;
+            if (State.Watch is { Read: false } watch) watch.NoteValue(v.Visibility, Model.PlayerOf(State, owner));
+        }
+        return Model.HasPlaceDecls ? Declared.Read(v.Declaration, stored, State, Model) : stored;
+    }
+
+    /// <summary>The pieces of a place as a rule may count them: only those the viewer sees when a look asks about a place whose count they are not shown.</summary>
+    private bool CountHidden(ZoneRef place)
+    {
+        if (!Model.HasHidden) return false;
+        var (container, owner) = Model.Where(place.Key);
+        if (container is null || container.CountVisibility == "public") return false;
+        if (State.Watch is { Read: false } watch) watch.NoteValue(container.CountVisibility, owner);
+        return Viewer is { } sight && !sight.SeesCount(container, owner);
+    }
 
     private void Assign(AssignStmt a, Scope scope)
     {
@@ -108,7 +141,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
                 }
                 if (State.Globals.ContainsKey(r.Name))
                 {
-                    State.SetGlobal(r.Name, Store(Model.GlobalVarById[r.Name].Declaration, value));
+                    State.SetValue(Model, Owner.TheGame, r.Name, Store(Model.GlobalVarById[r.Name].Declaration, value));
                     return;
                 }
                 throw new RuleException(Model.GlobalVarById.TryGetValue(r.Name, out var derived) && derived.Compute is not null
@@ -123,33 +156,17 @@ internal sealed partial class Interpreter : IRuleEvaluator
                         State.Teams[pid] = value as long? ?? (value is null ? null : throw new RuleException($"A team must be a number or nothing, not {Values.TypeName(value)}."));
                         return;
                     }
-                    if (State.PlayerVars[pid].ContainsKey(g.Prop))
+                }
+                if (OwnerOf(target) is { } owner)
+                {
+                    if (target is LinkRef && Model.HasPlaceState && State.PlaceOf(Model, owner.Id) is null) throw new RuleException("That link is no longer on the board.");
+                    if (Model.Var(State, owner, g.Prop) is { Compute: null } declared)
                     {
-                        State.SetPlayerVar(pid, g.Prop, Store(Model.PlayerVarById[g.Prop].Declaration, value));
+                        State.SetValue(Model, owner, g.Prop, Store(declared.Declaration, value));
                         return;
                     }
-                }
-                if (target is string cid && State.Components.TryGetValue(cid, out var piece) && piece.StateDefaults.ContainsKey(g.Prop))
-                {
-                    State.SetPieceValue(cid, g.Prop, Store(Model.PieceDecl(piece.Set, g.Prop) ?? PropertyDecl.Plain(g.Prop, null), value),
-                        notify: Model.Changes.PieceProps.Contains((piece.Set, g.Prop)));
-                    return;
-                }
-                if (target is ZoneRef or LinkRef && Model.HasPlaceState)
-                {
-                    var isLink = target is LinkRef;
-                    var placeKey = isLink ? ((LinkRef)target).Key : ((ZoneRef)target).Key;
-                    if (isLink && State.PlaceOf(Model, placeKey) is null) throw new RuleException("That link is no longer on the board.");
-                    var decls = Model.PlaceDecls(placeKey);
-                    if (decls.FirstOrDefault(d => d.Name == g.Prop) is { } placeDecl)
-                    {
-                        State.SetPlaceValue(Model, placeKey, g.Prop, Store(placeDecl, value), notify: Model.Changes.PlaceProps.Contains((Model.Where(placeKey).Container?.Id ?? placeKey, g.Prop)));
-                        return;
-                    }
-                    if (decls.Count > 0)
-                        throw new RuleException(isLink
-                            ? $"Cannot assign to '{g.Prop}': this link has no changeable value of that name; declare it under the board's 'linkState'."
-                            : $"Cannot assign to '{g.Prop}': this place has no changeable value of that name; declare it under 'state'.");
+                    if (owner.Kind == Owner.Place && Model.HasPlaceState && Model.PlaceVars(owner.Id).Count > 0)
+                        throw new RuleException($"Cannot assign to '{g.Prop}': this {(target is LinkRef ? "link" : "place")} has no changeable value of that name; declare it under 'vars'.");
                 }
                 throw new RuleException($"Cannot assign to '{g.Prop}': only player variables, 'team' and declared piece state can be assigned.");
             default:
@@ -256,11 +273,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
             case "order": return State.Order.Select(id => (object?)id).ToList();
             case "option" when Model.Options.Count > 0: return Model.OptionValues;
         }
-        if (State.Globals.TryGetValue(name, out var global))
-        {
-            if (State.Watch is { Read: false } watch && Model.GlobalVarById.TryGetValue(name, out var read)) watch.NoteVariable(read, null);
-            return ReadGlobal(name, global);
-        }
+        if (State.Globals.TryGetValue(name, out var global)) return Read(Owner.TheGame, name, global);
         if (Model.GlobalVarById.TryGetValue(name, out var derived) && derived.Compute is not null) return Derive(derived, null);
         if (Model.ContainerById.TryGetValue(name, out var container) && !container.PerPlayer) return reference.Fixed = ContainerValue(container, null);
         throw new RuleException($"Unknown name '{name}'.");
@@ -276,7 +289,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
             {
                 State.Watch?.Note(id);
                 if (component.Props.TryGetValue(prop, out var value)) return value;
-                if (component.StateDefaults.ContainsKey(prop)) return ReadPieceValue(component, prop, State.PieceValue(id, prop));
+                if (component.StateDefaults.ContainsKey(prop)) return Read(new Owner(Owner.Piece, id), prop, State.Value(Model, new Owner(Owner.Piece, id), prop));
                 return prop == "index" ? (long)component.Index : null;   // a property the designer declares wins over the built-in index
             }
             if (State.PlayerById.TryGetValue(id, out var player))
@@ -287,11 +300,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
                     case "seat": return (long)player.Seat;
                     case "team": return State.Teams[id];
                 }
-                if (State.PlayerVars[id].TryGetValue(prop, out var v))
-                {
-                    if (State.Watch is { Read: false } watch && Model.PlayerVarById.TryGetValue(prop, out var read)) watch.NoteVariable(read, id);
-                    return ReadPlayerVar(prop, v);
-                }
+                if (State.PlayerVars[id].TryGetValue(prop, out var v)) return Read(new Owner(Owner.Player, id), prop, v);
                 if (Model.PlayerVarById.TryGetValue(prop, out var derived) && derived.Compute is not null) return Derive(derived, id);
                 if (Model.ContainerById.TryGetValue(prop, out var own) && own.PerPlayer) return ContainerValue(own, id);
                 throw new RuleException($"Players have no property '{prop}'.");
@@ -362,18 +371,17 @@ internal sealed partial class Interpreter : IRuleEvaluator
     }
 
     /// <summary>
-    /// A changeable value of a place (format reference, 21.1). <c>market.state</c> is the place itself, so
-    /// <c>market.state.open</c> reads the same as <c>market.open</c>. Anything the place does not declare reads as nothing.
+    /// A value of a place (format reference, 33.1). <c>market.state</c> is the place itself, so <c>market.state.open</c> reads
+    /// the same as <c>market.open</c>. Anything the place does not declare reads as nothing.
     /// </summary>
     private object? ChangeableValue(object target, string key, string prop)
     {
         if (!Model.HasPlaceState) return null;
-        var decls = Model.PlaceDecls(key);
-        if (decls.Count == 0) return null;
-        var decl = decls.FirstOrDefault(d => d.Name == prop);
-        if (decl is null) return prop == "state" ? target : null;
-        var stored = State.PlaceValue(Model, key, prop);
-        return Model.HasPlaceDecls ? Declared.Read(decl, stored, State, Model) : stored;
+        var vars = Model.PlaceVars(key);
+        if (vars.Count == 0) return null;
+        if (!vars.Any(v => v.Id == prop)) return prop == "state" ? target : null;
+        var owner = new Owner(Owner.Place, key);
+        return Read(owner, prop, State.Value(Model, owner, prop));
     }
 
     private static bool Condition(object? v, string where) =>
@@ -500,7 +508,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
     private bool TryCycle(int step, Expr arg, Scope scope, out object? result)
     {
         result = null;
-        PropertyDecl? decl = null;
+        PropertyDecl? decl;
         object? current;
         switch (arg)
         {
@@ -511,8 +519,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
                 break;
             case GetExpr g when Model.DeclsByName.TryGetValue(g.Prop, out var candidates) && candidates.Any(CanCycle):
                 var target = Evaluate(g.Target, scope);
-                if (target is string id && State.PlayerById.ContainsKey(id)) decl = Model.PlayerVarById.GetValueOrDefault(g.Prop)?.Declaration;
-                else if (target is string cid && State.Components.TryGetValue(cid, out var piece)) decl = Model.PieceDecl(piece.Set, g.Prop);
+                decl = OwnerOf(target) is { } owner ? Model.Var(State, owner, g.Prop)?.Declaration : null;
                 if (decl is null || !CanCycle(decl)) return false;
                 current = GetProperty(target, g.Prop);
                 break;
@@ -572,15 +579,16 @@ internal sealed partial class Interpreter : IRuleEvaluator
     }
 
     /// <summary>The components of a zone (bottom to top) or the items of a list.</summary>
-    public List<object?> AsList(object? v) => Values.AsList(State, v);
+    public List<object?> AsList(object? v) =>
+        v is ZoneRef z && CountHidden(z) ? [.. State.Zone(z.Key).Where(Viewer!.Sees)] : Values.AsList(State, v);
 
     /// <summary>How many items a list or zone holds, without copying a zone's pieces.</summary>
-    public int CountOf(object? v) => v is ZoneRef z ? State.Zone(z.Key).Count : AsList(v).Count;
+    public int CountOf(object? v) => v is ZoneRef z && !CountHidden(z) ? State.Zone(z.Key).Count : AsList(v).Count;
 
     /// <summary>The first or last item of a list or zone (nothing when empty), without copying a zone's pieces.</summary>
     public object? EndOf(object? v, bool last)
     {
-        if (v is ZoneRef z)
+        if (v is ZoneRef z && !CountHidden(z))
         {
             var pieces = State.Zone(z.Key);
             return pieces.Count == 0 ? null : last ? pieces[^1] : pieces[0];

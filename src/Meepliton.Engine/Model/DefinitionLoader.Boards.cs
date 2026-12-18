@@ -56,7 +56,7 @@ internal sealed partial class DefinitionLoader
                 _bag.Error("boards", $"A game can have at most {_limits.MaxBoards} boards.");
                 break;
             }
-            WarnUnknown(el, path, [.. ContainerKeys, "aspect", "drawLinks", "linkPlaces", "generate", "spaces", "links", "view", "linkState"]);
+            WarnUnknown(el, path, [.. ContainerKeys, "aspect", "drawLinks", "linkPlaces", "generate", "spaces", "links", "view"]);
             var id = Id(el, path, seen);
             var generator = LoadGenerator(el, path);
             if (generator is not null && totalSpaces + BoardGenerators.SpaceCount(generator) > _limits.MaxSpacesTotal)
@@ -77,7 +77,9 @@ internal sealed partial class DefinitionLoader
             aspect = Double(el, "aspect", path, aspect, 0.01, 100) ?? aspect;
 
             var look = LoadSpaceLook(el, path);
-            var (perPlayer, visibility, live, display, stateDecls) = LoadContainer(el, path, "boards");
+            var (perPlayer, visibility, live, display, vars, count) = LoadContainer(el, path, "boards");
+            var stateDecls = vars.Where(v => v.On == VarDef.Space).ToList();
+            var linkStateDecls = vars.Where(v => v.On == VarDef.Link).ToList();
             var offSpaces = new List<string>();
             var offLinks = new List<string>();
             var handSpaces = LoadSpaces(el, path, spaces, stateDecls, offSpaces);
@@ -89,14 +91,10 @@ internal sealed partial class DefinitionLoader
                 links.RemoveAll(l => gone.Contains(l.From) || gone.Contains(l.To));
                 if (generator is { Corners: true }) BoardGenerators.Prune(spaces, links);
             }
-            foreach (var decl in stateDecls)
-                if (spaces.Any(s => s.Props.ContainsKey(decl.Name)))
-                    _bag.Error(Join(path, "state." + decl.Name), $"'{decl.Name}' is also a fixed property of this board's spaces; a value is either fixed or changeable.");
-            var linkStateDecls = LoadLinkState(el, path, stateDecls);
             var handLinks = LoadLinks(el, path, spaces, links, linkStateDecls, offLinks);
-            foreach (var decl in linkStateDecls)
-                if (links.Any(l => l.Props.ContainsKey(decl.Name)))
-                    _bag.Error(Join(path, "linkState." + decl.Name), $"'{decl.Name}' is also a fixed property of this board's links; a value is either fixed or changeable.");
+            for (var v = 0; v < vars.Count; v++)
+                if (vars[v].On == VarDef.Link ? links.Any(l => l.Props.ContainsKey(vars[v].Id)) : spaces.Any(s => s.Props.ContainsKey(vars[v].Id)))
+                    _bag.Error(Join(path, $"vars[{v}].id"), $"'{vars[v].Id}' is also a fixed property of this board's {vars[v].On}s; a value is either fixed or changeable.");
             if (spaces.Count > _limits.MaxSpacesPerBoard)
                 _bag.Error(path, $"A board can have at most {_limits.MaxSpacesPerBoard} spaces (this one has {spaces.Count}).");
             if (links.Count > _limits.MaxLinksPerBoard)
@@ -118,7 +116,7 @@ internal sealed partial class DefinitionLoader
             if (id is not null && !_bag.HasErrors)
                 boards.Add(new BoardDef(id, OptString(el, "label", path, id), aspect, OptBool(el, "drawLinks", path, false),
                     OptBool(el, "linkPlaces", path, false), generator, handSpaces, handLinks, spaces, links, live, look,
-                    display, stateDecls, linkStateDecls, perPlayer, visibility) { OffSpaces = offSpaces, OffLinks = offLinks });
+                    display, vars, perPlayer, visibility, countVisibility: count) { OffSpaces = offSpaces, OffLinks = offLinks });
         }
         return boards;
     }
@@ -202,14 +200,14 @@ internal sealed partial class DefinitionLoader
     /// Hand-written spaces. One whose id matches a generated space merges into it: whatever the entry states replaces the
     /// generated value, props are added over the generated ones. Two hand-written entries with one id are an error.
     /// </summary>
-    private List<SpaceDef> LoadSpaces(JsonElement board, string path, List<SpaceDef> all, IReadOnlyList<PropertyDecl> stateDecls, List<string> off)
+    private List<SpaceDef> LoadSpaces(JsonElement board, string path, List<SpaceDef> all, IReadOnlyList<VarDef> stateDecls, List<string> off)
     {
         var hand = new List<SpaceDef>();
         var handIds = new HashSet<string>();
         var index = all.Select((s, i) => (s.Id, i)).ToDictionary(x => x.Id, x => x.i);
         foreach (var (el, spath) in Items(board, path, "spaces"))
         {
-            WarnUnknown(el, spath, "id", "label", "x", "y", "w", "h", "outline", "props", "color", "image", "state", "off");
+            WarnUnknown(el, spath, "id", "label", "x", "y", "w", "h", "outline", "props", "color", "image", "initial", "off");
             var id = ReqString(el, "id", spath);
             if (OptBool(el, "off", spath, false))
             {
@@ -242,7 +240,7 @@ internal sealed partial class DefinitionLoader
             var h = Double(el, "h", spath, existing?.H ?? 6, 0.1, 100) ?? 6;
             var outline = Choice(el, "outline", spath, Outlines, existing?.Outline ?? "rect");
             var props = LoadProps(el, spath);
-            var starts = LoadSpaceState(el, spath, stateDecls);
+            var starts = LoadStarts(el, spath, stateDecls, "space");
             if (id is null) continue;
             if (existing is not null)
             {
@@ -270,7 +268,7 @@ internal sealed partial class DefinitionLoader
     }
 
     /// <summary>Hand-written links. One whose id matches a generated link merges into it like a space does.</summary>
-    private List<LinkDef> LoadLinks(JsonElement board, string path, List<SpaceDef> spaces, List<LinkDef> all, IReadOnlyList<PropertyDecl> stateDecls, List<string> off)
+    private List<LinkDef> LoadLinks(JsonElement board, string path, List<SpaceDef> spaces, List<LinkDef> all, IReadOnlyList<VarDef> stateDecls, List<string> off)
     {
         var hand = new List<LinkDef>();
         var spaceIds = spaces.Select(s => s.Id).ToHashSet();
@@ -278,7 +276,7 @@ internal sealed partial class DefinitionLoader
         var index = all.Select((l, i) => (l.Id, i)).ToDictionary(x => x.Id, x => x.i);
         foreach (var (el, lpath) in Items(board, path, "links"))
         {
-            WarnUnknown(el, lpath, "id", "from", "to", "kind", "label", "oneWay", "place", "props", "state", "draw", "off");
+            WarnUnknown(el, lpath, "id", "from", "to", "kind", "label", "oneWay", "place", "props", "initial", "draw", "off");
             var explicitId = el.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.String ? idEl.GetString() : null;
             if (OptBool(el, "off", lpath, false))
             {
@@ -316,7 +314,7 @@ internal sealed partial class DefinitionLoader
             if (kind.Length == 0) _bag.Error(Join(lpath, "kind"), "'kind' cannot be empty.");
             var label = el.TryGetProperty("label", out var lb) && lb.ValueKind == JsonValueKind.String ? lb.GetString() : existing?.Label;
             var props = LoadProps(el, lpath);
-            var starts = LoadSpaceState(el, lpath, stateDecls, "link", "linkState");
+            var starts = LoadStarts(el, lpath, stateDecls, "link");
             bool? draw = el.TryGetProperty("draw", out var drawEl) && drawEl.ValueKind != JsonValueKind.Null ? OptBool(el, "draw", lpath, true) : existing?.Draw;
             if (from is null || to is null || id.Length == 0) continue;
             if (existing is not null)

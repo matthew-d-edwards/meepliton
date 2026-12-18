@@ -25,7 +25,7 @@ internal static partial class Normalizer
                 w.WriteEndObject();
             }
             WriteKeyed(w, "props", c.Props);
-            WriteState(w, c);
+            WriteVars(w, c.Vars);
             WriteCount(w, c.Count, c.CountExpr, always: true);
             if (c.PerPlayer) w.WriteString("scope", "player");
             WriteBehaviour(w, c.AbilityList, c.RuleList, c.ModifierList);
@@ -48,48 +48,39 @@ internal static partial class Normalizer
         w.WriteEndArray();
     }
 
-    /// <summary>Changeable values: a bare starting value, or for a declared property an object holding its declaration and <c>initial</c>.</summary>
-    private static void WriteState(Utf8JsonWriter w, ComponentSetDef c)
+    /// <summary>
+    /// The one writer of value declarations (format reference, 33.1). The definition's own list is always written, with every
+    /// setting; a list on a piece type, a zone or a board is written only when it has something, and says only what is not the default.
+    /// </summary>
+    private static void WriteVars(Utf8JsonWriter w, IReadOnlyList<VarDef> vars, bool top = false)
     {
-        if (c.State.Count == 0) return;
-        w.WriteStartObject("state");
-        for (var i = 0; i < c.State.Count; i++)
+        if (!top && vars.Count == 0) return;
+        w.WriteStartArray("vars");
+        foreach (var v in vars)
         {
-            var (key, initial) = c.State[i];
-            w.WritePropertyName(key);
-            if (i < c.StateDecls.Count && c.StateDecls[i] is { Declared: true } decl)
-            {
-                w.WriteStartObject();
-                WriteDeclKeys(w, decl);
-                w.WritePropertyName("initial");
-                WriteValue(w, initial);
-                w.WriteEndObject();
-            }
-            else WriteValue(w, initial);
-        }
-        w.WriteEndObject();
-    }
-
-    /// <summary>A place's changeable values (a zone's or a board's <c>state</c>), only when it has some.</summary>
-    private static void WriteStateDecls(Utf8JsonWriter w, IReadOnlyList<PropertyDecl> decls, string key = "state")
-    {
-        if (decls.Count == 0) return;
-        w.WriteStartObject(key);
-        foreach (var d in decls)
-        {
-            w.WritePropertyName(d.Name);
-            if (!d.Declared)
-            {
-                WriteValue(w, d.Initial);
-                continue;
-            }
             w.WriteStartObject();
-            WriteDeclKeys(w, d);
-            w.WritePropertyName("initial");
-            WriteValue(w, d.Initial);
+            w.WriteString("id", v.Id);
+            if (top) w.WriteString("scope", v.PerPlayer ? "player" : "shared");
+            else if (v.On == VarDef.Link) w.WriteString("on", v.On);
+            if (v.Compute is null)
+            {
+                w.WritePropertyName("initial");
+                WriteValue(w, v.Initial);
+                if (v.Decl is { Declared: true } decl) WriteDeclKeys(w, decl);
+            }
+            else
+            {
+                w.WritePropertyName("compute");
+                AstWriter.WriteExpr(w, v.Compute.Node);
+            }
+            if (top || v.Label != v.Id) w.WriteString("label", v.Label);
+            if (top || v.Show) w.WriteBoolean("show", v.Show);
+            if (top || v.Visibility != "public") w.WriteString("visibility", v.Visibility);
+            if (v.Display != "value") w.WriteString("display", v.Display);
+            if (v.Icon is not null) w.WriteString("icon", v.Icon);
             w.WriteEndObject();
         }
-        w.WriteEndObject();
+        w.WriteEndArray();
     }
 
     /// <summary>The keys of a declaration, in a fixed order: type, values, labels, min, max, step, clamp, maxLength, kind, of, then a list's max.</summary>

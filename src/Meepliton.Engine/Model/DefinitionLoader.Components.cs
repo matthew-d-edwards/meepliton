@@ -19,7 +19,7 @@ internal sealed partial class DefinitionLoader
         var seen = new HashSet<string>();
         foreach (var (el, path) in Items(root, "components"))
         {
-            WarnUnknown(el, path, "id", "zone", "product", "props", "count", "scope", "state", "abilities", "rules", "modifiers", "items");
+            WarnUnknown(el, path, "id", "zone", "product", "props", "count", "scope", "vars", "abilities", "rules", "modifiers", "items");
             var id = Id(el, path, seen, forExpressions: false);
             var zone = ReqString(el, "zone", path);
             var (count, countExpr) = LoadCount(el, path, 1, "(0 declares a piece type that only create() makes)");
@@ -27,9 +27,11 @@ internal sealed partial class DefinitionLoader
             var product = LoadProduct(el, path);
             var props = LoadFixedProps(el, path, product);
             var perPlayer = Choice(el, "scope", path, Scopes, "shared") == "player";
-            var (state, stateDecls) = LoadStateDefaults(el, path, product, props);
+            var vars = LoadVars(el, path, VarDef.Piece, clash: name => product.Any(x => x.Item1 == name) || props.Any(x => x.Item1 == name)
+                ? $"'{name}' is also a fixed property; a value is either fixed or changeable." : null);
+            var state = vars.Select(v => v.Id).ToList();
             if (perPlayer)
-                foreach (var key in product.Select(x => x.Item1).Concat(props.Select(x => x.Item1)).Concat(state.Select(x => x.Item1)))
+                foreach (var key in product.Select(x => x.Item1).Concat(props.Select(x => x.Item1)).Concat(state))
                     if (key == "owner") _bag.Error(path, "Per-player pieces already have a read-only 'owner'; do not define it yourself.");
 
             var owner = id ?? "piece";
@@ -39,7 +41,7 @@ internal sealed partial class DefinitionLoader
             var kind = PieceKind.Merge(null, abilities, rules, modifiers);
             var items = LoadItems(el, path, owner, kind, product, props, state);
             if (id is not null && zone is not null)
-                sets.Add(new ComponentSetDef(id, zone, product, props, count, perPlayer, state, abilities, rules, modifiers, items) { Kind = kind, CountExpr = countExpr, StateDecls = stateDecls });
+                sets.Add(new ComponentSetDef(id, zone, product, props, count, perPlayer, abilities, rules, modifiers, items) { Kind = kind, CountExpr = countExpr, Vars = vars });
         }
 
         long total = 0;
@@ -106,44 +108,6 @@ internal sealed partial class DefinitionLoader
         return props;
     }
 
-    private (List<(string, object?)> State, List<PropertyDecl> Decls) LoadStateDefaults(
-        JsonElement el, string path, List<(string, IReadOnlyList<object?>)> product, List<(string, object?)> props)
-    {
-        var decls = LoadStateDecls(el, path, name =>
-            product.Any(x => x.Item1 == name) || props.Any(x => x.Item1 == name)
-                ? $"'{name}' is also a fixed property; a value is either fixed or changeable." : null);
-        return ([.. decls.Select(d => (d.Name, d.Initial))], decls);
-    }
-
-    /// <summary>
-    /// A <c>state</c> object: each changeable value is written as a bare starting value (any type, the old way) or as a
-    /// declaration holding <c>type</c> (format reference, 21.1). <paramref name="clash"/> gives the error for a name that is not free.
-    /// </summary>
-    private List<PropertyDecl> LoadStateDecls(JsonElement el, string path, Func<string, string?> clash, string key = "state")
-    {
-        var decls = new List<PropertyDecl>();
-        if (!el.TryGetProperty(key, out var st) || st.ValueKind == JsonValueKind.Null) return decls;
-        if (st.ValueKind != JsonValueKind.Object)
-        {
-            _bag.Error(Join(path, key), $"'{key}' must be an object of starting values.");
-            return decls;
-        }
-        foreach (var prop in st.EnumerateObject())
-        {
-            var spath = Join(path, key + "." + prop.Name);
-            if (!IsIdentifier(prop.Name)) _bag.Error(spath, BadName(prop.Name, "state name"));
-            if (clash(prop.Name) is { } problem) _bag.Error(spath, problem);
-            if (IsDeclaration(prop.Value))
-            {
-                WarnUnknown(prop.Value, spath, [.. DeclKeys, "initial"]);
-                decls.Add(LoadDecl(prop.Value, spath, prop.Name) ?? PropertyDecl.Plain(prop.Name, null));
-                continue;
-            }
-            decls.Add(PropertyDecl.Plain(prop.Name, prop.Value.ValueKind == JsonValueKind.Null ? null : Scalar(prop.Value, spath, allowBool: true)));
-        }
-        return decls;
-    }
-
     /// <summary>A fixed property: a scalar, or a flat list of scalars (such as the symbols on a card).</summary>
     private object? PropValue(JsonElement v, string path)
     {
@@ -157,7 +121,7 @@ internal sealed partial class DefinitionLoader
 
     private List<ItemDef> LoadItems(
         JsonElement set, string path, string owner, PieceKind? setKind,
-        List<(string, IReadOnlyList<object?>)> product, List<(string, object?)> setProps, List<(string, object?)> state)
+        List<(string, IReadOnlyList<object?>)> product, List<(string, object?)> setProps, List<string> state)
     {
         var items = new List<ItemDef>();
         var seen = new HashSet<string>();
@@ -175,7 +139,7 @@ internal sealed partial class DefinitionLoader
                     foreach (var prop in pr.EnumerateObject())
                     {
                         var ppath = Join(ipath, "props." + prop.Name);
-                        if (product.Any(x => x.Item1 == prop.Name) || state.Any(x => x.Item1 == prop.Name))
+                        if (product.Any(x => x.Item1 == prop.Name) || state.Contains(prop.Name))
                             _bag.Error(ppath, $"'{prop.Name}' is a product key or changeable value of the type; an item can only set fixed properties.");
                         props.Add((prop.Name, PropValue(prop.Value, ppath)));
                     }
@@ -190,7 +154,7 @@ internal sealed partial class DefinitionLoader
         }
         if (items.Count > 0)
         {
-            var taken = product.Select(x => x.Item1).Concat(setProps.Select(x => x.Item1)).Concat(state.Select(x => x.Item1))
+            var taken = product.Select(x => x.Item1).Concat(setProps.Select(x => x.Item1)).Concat(state)
                 .Concat(items.SelectMany(i => i.Props.Select(x => x.Key)));
             if (taken.Contains(ItemProperty))
                 _bag.Error(Join(path, "items"), $"'{ItemProperty}' is set for you on pieces made from items (it holds the item's id); do not define it yourself.");

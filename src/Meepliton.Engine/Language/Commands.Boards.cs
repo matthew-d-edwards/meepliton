@@ -118,7 +118,7 @@ internal static partial class Commands
             throw new RuleException($"Rule limit exceeded: all boards together can have at most {it.Limits.MaxLinksTotal} links.");
 
         var (known, props) = SplitProps(PropsArg(a, 3, "addLink"), ["kind", "label", "id", "oneWay", "place", "draw"], "addLink");
-        if (props.Keys.FirstOrDefault(k => board.LinkStateDecls.Any(d => d.Name == k)) is { } changeable)
+        if (props.Keys.FirstOrDefault(k => board.LinkVars.Any(d => d.Id == k)) is { } changeable)
             throw new RuleException($"addLink(): '{changeable}' is a changeable value of this board's links; set it on the link after adding it.");
         var kind = Typed(known, "kind", "link", "addLink");
         if (kind.Length == 0) throw new RuleException("addLink(): 'kind' cannot be empty.");

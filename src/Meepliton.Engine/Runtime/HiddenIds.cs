@@ -17,11 +17,13 @@ internal sealed class HiddenIds
     private readonly GameModel _model;
     private readonly GameState _state;
     private readonly HashSet<string> _visible;
+    private readonly string _viewer;
 
     public HiddenIds(GameModel model, GameState state, string viewer)
     {
         _model = model;
         _state = state;
+        _viewer = viewer;
         _visible = VisibleTo(model, state, viewer);
     }
 
@@ -36,10 +38,8 @@ internal sealed class HiddenIds
             if (container is null) continue;
             for (var i = 0; i < cards.Count; i++)
             {
-                var info = state.Pieces.GetValueOrDefault(cards[i]);
-                if (info?.Hidden == true) continue;
                 var byPlace = Sight.Shows(container.Visibility, owner, viewer, top: i == cards.Count - 1);
-                if (byPlace || info?.Reveal.Contains(viewer) == true) AddWithCarried(cards[i], byPlace);
+                if (Sight.Shows(byPlace, state.Pieces.GetValueOrDefault(cards[i]), viewer)) AddWithCarried(cards[i], byPlace);
             }
         }
         return visible;
@@ -49,14 +49,27 @@ internal sealed class HiddenIds
             visible.Add(id);
             foreach (var c in state.Zones.GetValueOrDefault(GameState.OnKey(id)) ?? [])
             {
-                var info = state.Pieces.GetValueOrDefault(c);
-                if (info?.Hidden != true && (open || info?.Reveal.Contains(viewer) == true)) AddWithCarried(c, open);
+                if (Sight.Shows(open, state.Pieces.GetValueOrDefault(c), viewer)) AddWithCarried(c, open);
             }
         }
     }
 
     /// <summary>True when this viewer may see the piece: its place shows it, or it was revealed to them (and it is not hidden).</summary>
     internal bool Sees(string piece) => _visible.Contains(piece);
+
+    /// <summary>
+    /// True when this viewer is shown a value (format reference, 33.2): its declared visibility, asked of the player its owner
+    /// belongs to. A value on a piece needs the piece to be seen, and is shown to a player the piece was revealed to.
+    /// </summary>
+    internal bool SeesValue(Owner owner, VarDef v)
+    {
+        if (v.Visibility == "public") return true;
+        var bySetting = Sight.Shows(v.Visibility, _model.PlayerOf(_state, owner), _viewer);
+        return owner.Kind != Owner.Piece ? bySetting : Sees(owner.Id) && Sight.Shows(bySetting, _state.Pieces.GetValueOrDefault(owner.Id), _viewer);
+    }
+
+    /// <summary>True when this viewer is told how many pieces the places of a container hold (the built-in value <c>count</c>).</summary>
+    internal bool SeesCount(PlaceContainer container, string? owner) => Sight.Shows(container.CountVisibility, owner, _viewer);
 
     internal bool IsHiddenPiece(object? v) => v is string s && _state.Components.ContainsKey(s) && !_visible.Contains(s);
 

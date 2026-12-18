@@ -31,10 +31,10 @@ internal static partial class StateJson
         {
             if (!s.PlaceState.TryGetValue(key, out var values)) continue;
             w.WriteStartObject(key);
-            foreach (var decl in model.PlaceDecls(key))
-                if (values.TryGetValue(decl.Name, out var value))
+            foreach (var decl in model.PlaceVars(key))
+                if (values.TryGetValue(decl.Id, out var value))
                 {
-                    w.WritePropertyName(decl.Name);
+                    w.WritePropertyName(decl.Id);
                     Normalizer.WriteValue(w, value);
                 }
             w.WriteEndObject();
@@ -51,7 +51,7 @@ internal static partial class StateJson
         foreach (var key in ZoneKeys(model, s.Players, s)) yield return key;
         foreach (var b in s.Boards(model))
         {
-            if (b.LinkStateDecls.Count == 0) continue;
+            if (b.LinkVars.Count == 0) continue;
             foreach (var l in b.Links)
                 if (!b.IsPlace(l)) yield return b.KeyOf(l);
         }
@@ -83,11 +83,11 @@ internal static partial class StateJson
         {
             if (!state.Zones.ContainsKey(place.Name) && state.PlaceOf(model, place.Name) is not { Link: not null })
                 throw new ArgumentException($"Unknown place '{place.Name}'.");
-            var decls = model.PlaceDecls(place.Name);
+            var decls = model.PlaceVars(place.Name);
             var values = new Dictionary<string, object?>();
             foreach (var v in place.Value.EnumerateObject())
             {
-                if (!decls.Any(d => d.Name == v.Name)) throw new ArgumentException($"Unknown value '{v.Name}' of place '{place.Name}'.");
+                if (!decls.Any(d => d.Id == v.Name)) throw new ArgumentException($"Unknown value '{v.Name}' of place '{place.Name}'.");
                 values[v.Name] = ReadValue(v.Value);
             }
             if (values.Count > 0) state.PlaceState[place.Name] = values;

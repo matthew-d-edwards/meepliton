@@ -7,12 +7,14 @@ namespace Meepliton.Engine;
 /// declaration: it belongs to its piece and is seen as the place its outermost piece is in.)
 /// </summary>
 /// <param name="perPlayer">Whose: false for one copy everybody shares, true for a copy for each player.</param>
-/// <param name="visibility">Who sees the pieces in it: "public", "owner" (per-player only), "hidden" or "top". Counts are always public.</param>
+/// <param name="visibility">Who sees the pieces in it: "public", "owner" (per-player only), "hidden" or "top".</param>
 /// <param name="live">True when pieces here are in play: their rules and modifiers count (15.2).</param>
 /// <param name="display">"pieces", "count" or "none" (18.1); how the client draws it, never who may see it.</param>
-/// <param name="stateDecls">The changeable values each of its places has, in declared order.</param>
+/// <param name="vars">The values its places have, in declared order (33.1). A board's say whether they are on a space or a link.</param>
+/// <param name="countVisibility">Who is told how many pieces each place holds (<c>counts</c>): "public", "owner" (per-player only) or "hidden".</param>
 internal abstract class PlaceContainer(
-    string id, string label, bool perPlayer, string visibility, bool live, string display, IReadOnlyList<PropertyDecl>? stateDecls)
+    string id, string label, bool perPlayer, string visibility, bool live, string display, IReadOnlyList<VarDef>? vars,
+    string countVisibility = "public")
 {
     public const string Shared = "shared", Player = "player";
 
@@ -22,7 +24,8 @@ internal abstract class PlaceContainer(
     public string Visibility { get; } = visibility;
     public bool Live { get; } = live;
     public string Display { get; } = display;
-    public IReadOnlyList<PropertyDecl> StateDecls { get; } = stateDecls ?? [];
+    public IReadOnlyList<VarDef> Vars { get; } = vars ?? [];
+    public string CountVisibility { get; } = countVisibility;
 
     /// <summary>The key of the container itself: its id, or <c>id|player</c> for one player's copy.</summary>
     public static string KeyOf(string id, string? owner) => owner is null ? id : id + "|" + owner;
@@ -43,4 +46,11 @@ internal static class Sight
         "owner" => owner == viewer,
         _ => false,
     };
+
+    /// <summary>
+    /// The same answer for one piece, after the exception <c>hide</c> and <c>reveal</c> made for it in play (forgotten when it
+    /// moves): hidden from everybody, or shown to the players named whatever the setting says. A value on a piece is asked the same way.
+    /// </summary>
+    public static bool Shows(bool bySetting, PieceInfo? own, string viewer) =>
+        own is not { Hidden: true } && (bySetting || own?.Reveal.Contains(viewer) == true);
 }

@@ -64,14 +64,14 @@ internal static class ComponentLayout
     /// and starting values.
     /// </summary>
     public static ComponentDef Spawn(ComponentSetDef type, ItemDef? item, string id, string startZone) =>
-        new(id, type.Id, startZone, ComponentTable.Combinations(type, item)[0], type.State.ToDictionary(s => s.Key, s => s.Initial),
+        new(id, type.Id, startZone, ComponentTable.Combinations(type, item)[0], type.Vars.ToDictionary(v => v.Id, v => v.Initial),
             item?.Id, item?.Kind ?? type.Kind, item is null ? 0 : type.ItemList.ToList().IndexOf(item));
 
     private static void Expand(
         ComponentSetDef set, string? owner, List<ComponentDef> into, string startZone, int firstNumber = 1, Func<ComponentSetDef, ItemDef?, int>? countOf = null)
     {
         var state = new Dictionary<string, object?>();
-        foreach (var (key, initial) in set.State) state[key] = initial;
+        foreach (var v in set.Vars) state[v.Id] = v.Initial;
         countOf ??= (s, i) => i?.Count ?? s.Count;
         var index = 0;   // position within the set, across its items
         if (set.ItemList.Count == 0) ExpandKind(set, null, countOf(set, null), owner, into, startZone, firstNumber, state, ref index);

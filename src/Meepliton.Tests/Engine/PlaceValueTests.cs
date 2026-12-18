@@ -166,7 +166,7 @@ public class PlaceValueTests
             "boards": [ { "id": "map", "state": { "owner": { "type": "player" } }, "spaces": [ { "id": "a", "props": { "owner": 1 } } ] } ]
             """);
         var result = Validate(d);
-        Assert.Contains(result.Diagnostics, x => x.Severity == "error" && x.Path == "boards[0].state.owner"
+        Assert.Contains(result.Diagnostics, x => x.Severity == "error" && x.Path == "boards[0].vars[0].id"
             && x.Message == "'owner' is also a fixed property of this board's spaces; a value is either fixed or changeable.");
     }
 
@@ -177,8 +177,8 @@ public class PlaceValueTests
             "boards": [ { "id": "map", "state": { "owner": { "type": "player" } }, "spaces": [ { "id": "a", "state": { "mood": "grim" } } ] } ]
             """);
         var result = Validate(d);
-        Assert.Contains(result.Diagnostics, x => x.Severity == "error" && x.Path == "boards[0].spaces[0].state.mood"
-            && x.Message == "'state' on a space gives starting values for the board's declared state; 'mood' is not declared under the board's 'state'.");
+        Assert.Contains(result.Diagnostics, x => x.Severity == "error" && x.Path == "boards[0].spaces[0].initial.mood"
+            && x.Message == "'initial' on a space gives starting values for the board's values; 'mood' is not one of the board's 'vars' on a space.");
     }
 
     [Fact]

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "meta": {
     "name": "Brownout",
     "description": "Bid for generators, stock up on fuel while it is cheap, and wire up the towns of the valley. Every round runs auction, fuel market, building, then everyone secretly chooses which generators to run and is paid for the towns they light. When someone has connected the target number of towns (or after round 14, the safety limit), whoever powers the most towns that round wins; money breaks ties.",

@@ -86,7 +86,7 @@ public class DeclarationTests
     [Fact]
     public void A_piece_kind_must_exist()
     {
-        AssertError(WithState("""{ "target": { "type": "piece", "kind": "ghost" } }"""), "components[0].state.target.kind",
+        AssertError(WithState("""{ "target": { "type": "piece", "kind": "ghost" } }"""), "components[0].vars[0].kind",
             "'kind' must name a piece type or type/item: there is no 'ghost'.");
         Assert.True(Validate(WithState("""{ "a": { "type": "piece", "kind": "units" }, "b": { "type": "piece", "kind": "units/knight" } }""")).IsValid);
         AssertError(WithState("""{ "a": { "type": "piece", "kind": "units/dragon" } }"""), "kind", "there is no 'units/dragon'");
@@ -118,7 +118,7 @@ public class DeclarationTests
             "The starting value 11 is not allowed for 'morale': it must be a whole number from 0 to 10.");
         AssertError(WithVar("""{ "id": "w", "type": "choice", "values": ["a", "b"], "initial": "c" }"""), "vars[0].initial",
             "The starting value \"c\" is not allowed for 'w': it must be one of a, b.");
-        AssertError(WithState("""{ "wounded": { "type": "toggle", "initial": "yes" } }"""), "components[0].state.wounded.initial",
+        AssertError(WithState("""{ "wounded": { "type": "toggle", "initial": "yes" } }"""), "components[0].vars[0].initial",
             "it must be true or false.");
     }
 
@@ -130,7 +130,7 @@ public class DeclarationTests
               "t": { "type": "toggle" }, "s": { "type": "text" }, "l": { "type": "list", "of": "number" },
               "p": { "type": "player" }, "e": { "type": "piece" }, "q": { "type": "place" }, "a": { "type": "any" } }
             """);
-        var state = JsonNode.Parse(Normalized(def))!["components"]![0]!["state"]!;
+        var state = JsonNode.Parse(Normalized(def))!["components"]![0]!["vars"]!.AsArray().ToDictionary(v => (string)v!["id"]!, v => v);
         Assert.Equal(0, (int)state["n"]!["initial"]!);
         Assert.Equal(3, (int)state["m"]!["initial"]!);
         Assert.Equal("x", (string)state["c"]!["initial"]!);
@@ -157,8 +157,8 @@ public class DeclarationTests
         var def = WithVar("""{ "id": "w", "type": "choice", "labels": { "sun": "Sunny" }, "initial": "rain", "values": ["sun", "rain"] }""");
         var v = JsonNode.Parse(Normalized(def))!["vars"]![0]!.AsObject();
         Assert.Equal(["id", "scope", "initial", "type", "values", "labels", "label", "show", "visibility"], v.Select(p => p.Key).ToArray());
-        var state = JsonNode.Parse(Normalized(WithState("""{ "m": { "initial": 4, "clamp": true, "max": 9, "type": "number", "min": 1, "step": 3 } }""")))!["components"]![0]!["state"]!["m"]!.AsObject();
-        Assert.Equal(["type", "min", "max", "step", "clamp", "initial"], state.Select(p => p.Key).ToArray());
+        var state = JsonNode.Parse(Normalized(WithState("""{ "m": { "initial": 4, "clamp": true, "max": 9, "type": "number", "min": 1, "step": 3 } }""")))!["components"]![0]!["vars"]![0]!.AsObject();
+        Assert.Equal(["id", "initial", "type", "min", "max", "step", "clamp"], state.Select(p => p.Key).ToArray());
     }
 
     [Fact]
@@ -182,9 +182,8 @@ public class DeclarationTests
     public void An_old_style_definition_normalizes_without_declarations()
     {
         var def = WithState("""{ "hp": 3, "tag": "x" }""");
-        var state = JsonNode.Parse(Normalized(def))!["components"]![0]!["state"]!;
-        Assert.Equal(3, (int)state["hp"]!);
-        Assert.Equal("x", (string)state["tag"]!);
+        var state = JsonNode.Parse(Normalized(def))!["components"]![0]!["vars"]!;
+        Assert.Equal("""[{"id":"hp","initial":3},{"id":"tag","initial":"x"}]""", state.ToJsonString());
     }
 
     [Fact]

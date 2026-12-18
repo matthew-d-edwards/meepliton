@@ -7,11 +7,12 @@ using Xunit;
 namespace Meepliton.Tests.Engine;
 
 /// <summary>
-/// Freezes the bundled examples in two sets of files.
-/// <para><c>Golden/*.json</c> were written by the engine when <c>schemaVersion</c> was 1 and are never rewritten: each holds a
-/// version 1 definition and the saved games made from it. They prove that a stored version 1 game still loads, looks and starts
-/// exactly as it did, with its definition handed on byte for byte (format reference, 32).</para>
-/// <para><c>Golden/v2/*.json</c> freeze the examples as the engine writes them now: the normalized definition, the starting state
+/// Freezes the bundled examples in one set of files for each <c>schemaVersion</c>.
+/// <para><c>Golden/*.json</c> (version 1) and <c>Golden/v2/*.json</c> (version 2) were written by the engine when that was its
+/// version and are never rewritten: each holds a definition of that version and the saved games made from it. They prove that
+/// a stored game of an older version still loads, looks and starts exactly as it did, with its definition handed on byte for
+/// byte (format reference, 32).</para>
+/// <para><c>Golden/v3/*.json</c> freeze the examples as the engine writes them now: the normalized definition, the starting state
 /// (seed 7, two to four players) and seat 1's view. Set <c>ENGINE_GOLDEN_UPDATE=1</c> to rewrite these (only when a change is meant).</para>
 /// </summary>
 public class BackCompatGoldenTests
@@ -19,7 +20,15 @@ public class BackCompatGoldenTests
     private static string Dir([CallerFilePath] string here = "") => Path.Combine(Path.GetDirectoryName(here)!, "Golden");
     private static readonly DateTimeOffset Start = new(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
+    private const int Current = 3;
+
     public static IEnumerable<object[]> Ids() => ExampleDefinitions.All.Select(e => new object[] { e.Id });
+
+    /// <summary>Every example in every older version it was frozen in.</summary>
+    public static IEnumerable<object[]> Stored() =>
+        from version in Enumerable.Range(1, Current - 1) from e in ExampleDefinitions.All select new object[] { e.Id, version };
+
+    private static string Frozen(string id, int version) => Path.Combine(Dir(), version == 1 ? "" : "v" + version, id + ".json");
 
     /// <summary>An expansion cannot be checked alone, so it is checked merged onto its base game.</summary>
     private static ValidationResult Validated(string id)
@@ -68,7 +77,7 @@ public class BackCompatGoldenTests
     public void Example_is_unchanged(string id)
     {
         var actual = Build(id);
-        var path = Path.Combine(Dir(), "v2", id + ".json");
+        var path = Frozen(id, Current);
         if (Environment.GetEnvironmentVariable("ENGINE_GOLDEN_UPDATE") == "1")
         {
             File.WriteAllText(path, actual);
@@ -79,21 +88,21 @@ public class BackCompatGoldenTests
     }
 
     /// <summary>
-    /// The version 1 files, as version 1 input. A saved game is loaded through the upgrade pass and must give seat 1 the same view
+    /// The files of an older version, as input of that version. A saved game is loaded through the upgrade pass and must give seat 1 the same view
     /// byte for byte; a table started from it must be the saved state byte for byte, definition included (it is carried on as
     /// stored, never rewritten). The definition on its own is still a valid game, and a new table made from it differs from the
     /// saved one only in the definition it stores.
     /// </summary>
     [Theory]
-    [MemberData(nameof(Ids))]
-    public void Version_1_saved_game_loads_and_plays_the_same(string id)
+    [MemberData(nameof(Stored))]
+    public void An_older_saved_game_loads_and_plays_the_same(string id, int version)
     {
-        using var golden = JsonDocument.Parse(File.ReadAllText(Path.Combine(Dir(), id + ".json")));
+        using var golden = JsonDocument.Parse(File.ReadAllText(Frozen(id, version)));
         var definition = golden.RootElement.GetProperty("normalized");
-        Assert.Equal(1, definition.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(version, definition.GetProperty("schemaVersion").GetInt32());
         var fresh = GameEngine.Validate(definition);
         Assert.True(fresh.IsValid, string.Join("; ", fresh.Diagnostics.Where(d => d.Severity == Diagnostic.Error).Select(d => $"{d.Path}: {d.Message}")));
-        Assert.Equal(2, fresh.Normalized!.RootElement.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(Current, fresh.Normalized!.RootElement.GetProperty("schemaVersion").GetInt32());
 
         foreach (var table in golden.RootElement.GetProperty("tables").EnumerateArray())
         {
@@ -109,18 +118,18 @@ public class BackCompatGoldenTests
 
             using var made = GameEngine.CreateInitialState(fresh.Game!, players, 7, Start);
             Assert.True(WithoutDefinition(saved) == WithoutDefinition(made.RootElement), $"'{id}': a table made from the upgraded definition differs from the version 1 one.");
-            Assert.Equal(2, made.RootElement.GetProperty("definition").GetProperty("schemaVersion").GetInt32());
+            Assert.Equal(Current, made.RootElement.GetProperty("definition").GetProperty("schemaVersion").GetInt32());
             using var madeView = GameEngine.Project(fresh.Game!, made.RootElement, "p1");
             Assert.True(table.GetProperty("view").GetRawText() == madeView.RootElement.GetRawText(), $"'{id}': the view of a table made from the upgraded definition changed.");
         }
     }
 
-    /// <summary>Playing on from a version 1 saved game never rewrites the definition it carries.</summary>
+    /// <summary>Playing on from a saved game of an older version never rewrites the definition it carries.</summary>
     [Theory]
-    [MemberData(nameof(Ids))]
-    public void Version_1_definition_is_carried_on_as_stored(string id)
+    [MemberData(nameof(Stored))]
+    public void An_older_definition_is_carried_on_as_stored(string id, int version)
     {
-        using var golden = JsonDocument.Parse(File.ReadAllText(Path.Combine(Dir(), id + ".json")));
+        using var golden = JsonDocument.Parse(File.ReadAllText(Frozen(id, version)));
         var table = golden.RootElement.GetProperty("tables")[0];
         var state = table.GetProperty("state").Clone();
         var stored = state.GetProperty("definition").GetRawText();
@@ -149,8 +158,8 @@ public class BackCompatGoldenTests
         Assert.Equal(18, ExampleDefinitions.All.Count);
         foreach (var (id, _) in ExampleDefinitions.All)
         {
-            Assert.True(File.Exists(Path.Combine(Dir(), id + ".json")), $"No version 1 golden for '{id}'.");
-            Assert.True(File.Exists(Path.Combine(Dir(), "v2", id + ".json")), $"No golden for '{id}'.");
+            for (var version = 1; version <= Current; version++)
+                Assert.True(File.Exists(Frozen(id, version)), $"No version {version} golden for '{id}'.");
         }
     }
 }

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "meta": {
     "name": "Crazy Eights",
     "description": "Be first to empty your hand. Match the top card by suit or rank; eights are wild.",

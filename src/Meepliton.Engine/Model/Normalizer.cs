@@ -59,7 +59,8 @@ internal static partial class Normalizer
                 w.WriteString("layout", z.Layout);
                 if (z.Live) w.WriteBoolean("live", true);
                 if (z.Display != "pieces") w.WriteString("display", z.Display);
-                WriteStateDecls(w, z.StateDecls);
+                if (z.CountVisibility != "public") w.WriteString("counts", z.CountVisibility);
+                WriteVars(w, z.Vars);
                 w.WriteEndObject();
             }
             w.WriteEndArray();
@@ -68,31 +69,7 @@ internal static partial class Normalizer
             foreach (var b in m.Boards) WriteBoard(w, b);
             w.WriteEndArray();
 
-            w.WriteStartArray("vars");
-            foreach (var v in m.Vars)
-            {
-                w.WriteStartObject();
-                w.WriteString("id", v.Id);
-                w.WriteString("scope", v.PerPlayer ? "player" : "shared");
-                if (v.Compute is null)
-                {
-                    w.WritePropertyName("initial");
-                    WriteValue(w, v.Initial);
-                    if (v.Decl is { Declared: true } decl) WriteDeclKeys(w, decl);
-                }
-                else
-                {
-                    w.WritePropertyName("compute");
-                    AstWriter.WriteExpr(w, v.Compute.Node);
-                }
-                w.WriteString("label", v.Label);
-                w.WriteBoolean("show", v.Show);
-                w.WriteString("visibility", v.Visibility);
-                if (v.Display != "value") w.WriteString("display", v.Display);
-                if (v.Icon is not null) w.WriteString("icon", v.Icon);
-                w.WriteEndObject();
-            }
-            w.WriteEndArray();
+            WriteVars(w, m.Vars, top: true);
 
             w.WriteStartArray("functions");
             foreach (var f in m.Functions)
@@ -414,8 +391,8 @@ internal static partial class Normalizer
             }
             w.WriteEndObject();
         }
-        WriteStateDecls(w, b.StateDecls);
-        WriteStateDecls(w, b.LinkStateDecls, "linkState");
+        if (b.CountVisibility != "public") w.WriteString("counts", b.CountVisibility);
+        WriteVars(w, b.Vars);
         w.WriteStartArray("spaces");
         foreach (var s in b.HandSpaces) WriteSpace(w, s);
         foreach (var id in b.OffSpaces) WriteOff(w, id);
@@ -463,7 +440,7 @@ internal static partial class Normalizer
     private static void WriteStarts(Utf8JsonWriter w, IReadOnlyDictionary<string, object?>? starts)
     {
         if (starts is not { Count: > 0 }) return;
-        w.WriteStartObject("state");
+        w.WriteStartObject("initial");
         foreach (var (key, value) in starts)
         {
             w.WritePropertyName(key);

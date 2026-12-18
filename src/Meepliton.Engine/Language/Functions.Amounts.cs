@@ -38,7 +38,7 @@ internal static partial class Functions
                         foreach (var id in pieces) watch.Note(id);
                     var have = new Dictionary<string, long>();
                     foreach (var id in pieces)
-                        if (KindOf(it.State, id, prop) is { } kind) have[kind] = have.GetValueOrDefault(kind) + 1;
+                        if (KindOf(it.Model, it.State, id, prop) is { } kind) have[kind] = have.GetValueOrDefault(kind) + 1;
                     return wanted.Entries.All(e => (e.Value as long? ?? 0) <= have.GetValueOrDefault(AmountDomain.KeyText(e.Key)));
                 }),
             new("kindsOf", amounts, "The different values the pieces of a type have for a property, in the order of the definition, like kindsOf(\"goods\", \"kind\"): a ready list of kinds for an amounts choice.",
@@ -85,12 +85,12 @@ internal static partial class Functions
     /// What kind a piece is, as the key an amount is given under: its type when no property is named, otherwise the value of that
     /// property (fixed or changeable) when it is text or a number. Read straight from the state: no script comes to hold the piece.
     /// </summary>
-    internal static string? KindOf(GameState state, string id, string? prop)
+    internal static string? KindOf(GameModel model, GameState state, string id, string? prop)
     {
         var piece = state.Components[id];
         if (prop is null) return piece.Set;
         var value = piece.Props.TryGetValue(prop, out var fixedValue) ? fixedValue
-            : piece.StateDefaults.ContainsKey(prop) ? state.PieceValue(id, prop) : null;
+            : piece.StateDefaults.ContainsKey(prop) ? state.Value(model, new Owner(Owner.Piece, id), prop) : null;
         return value is string or long ? AmountDomain.KeyText(value) : null;
     }
 }

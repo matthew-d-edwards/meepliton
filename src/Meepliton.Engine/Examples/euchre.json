@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "meta": {
     "name": "Euchre",
     "description": "Four players in two partnerships bid for trump and take tricks. First team to 10 points wins.",

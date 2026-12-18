@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "meta": {
     "name": "Honeycomb Hollow",
     "description": "Run a bee-keeping homestead in a shared valley. Each round every player in turn picks one of five jobs (Scout, Smoker, Hawker, Carter, Joiner): the picker gets a perk and any coins waiting on the job, then everyone does that job in order — take a hive, harvest jars into a small pantry, sell jars for coins, deliver jars to the fair crates for ribbons, or buy a building whose power bends one rule in your favour. The last round starts when the ribbons run out, the workshop is empty, someone owns four buildings, or round 12 begins; most points (ribbons plus buildings and their bonuses) wins.",
@@ -96,10 +96,16 @@
       "props": {
         "kind": "job"
       },
-      "state": {
-        "bonus": 0,
-        "taken": false
-      },
+      "vars": [
+        {
+          "id": "bonus",
+          "initial": 0
+        },
+        {
+          "id": "taken",
+          "initial": false
+        }
+      ],
       "items": [
         {
           "id": "scout",

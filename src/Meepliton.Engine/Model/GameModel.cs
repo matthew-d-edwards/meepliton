@@ -19,7 +19,6 @@ internal sealed record ComponentSetDef(
     IReadOnlyList<(string Key, object? Value)> Props,
     int Count,
     bool PerPlayer,
-    IReadOnlyList<(string Key, object? Initial)> State,
     IReadOnlyList<AbilityDef>? Abilities = null,
     IReadOnlyList<RuleDef>? Rules = null,
     IReadOnlyList<ModifierDef>? Modifiers = null,
@@ -30,8 +29,8 @@ internal sealed record ComponentSetDef(
     public IReadOnlyList<ModifierDef> ModifierList => Modifiers ?? [];
     public IReadOnlyList<ItemDef> ItemList => Items ?? [];
 
-    /// <summary>What each changeable value may hold, in declared order (same keys as <see cref="State"/>). Set by the loader.</summary>
-    public IReadOnlyList<PropertyDecl> StateDecls { get; init; } = [];
+    /// <summary>The values each piece of the type has, in declared order (format reference, 33.1). Set by the loader.</summary>
+    public IReadOnlyList<VarDef> Vars { get; init; } = [];
 
     /// <summary>What a plain piece of this type can do (null when the type declares nothing). Set by the loader.</summary>
     public PieceKind? Kind { get; init; }
@@ -79,20 +78,29 @@ internal sealed record StyleDef(
 /// <param name="layout">"pile", "row" or "fan": how the client lays its pieces out.</param>
 internal sealed class ZoneDef(
     string id, string label, bool perPlayer, string visibility, string layout, bool live = false, string display = "pieces",
-    IReadOnlyList<PropertyDecl>? stateDecls = null) : PlaceContainer(id, label, perPlayer, visibility, live, display, stateDecls)
+    IReadOnlyList<VarDef>? vars = null, string countVisibility = "public") : PlaceContainer(id, label, perPlayer, visibility, live, display, vars, countVisibility)
 {
     public string Layout { get; } = layout;
 }
 
-/// <param name="Compute">When set, the variable is derived: recalculated when read, never stored, never assigned.</param>
-/// <param name="Visibility">"public", "owner" (player variables only) or "hidden"; only affects what clients are shown.</param>
+/// <summary>
+/// A value some thing has (format reference, 33.1). Every owner declares its values this way: the game and each player under the
+/// definition's <c>vars</c>, each piece of a type, a zone, and each space or link of a board under their own <c>vars</c>.
+/// </summary>
+/// <param name="On">Whose it is: <see cref="Game"/>, <see cref="Player"/>, <see cref="Piece"/>, <see cref="Zone"/>, <see cref="Space"/> or <see cref="Link"/>.</param>
+/// <param name="Compute">When set, the value is worked out when read: never stored, never assigned (the game and players only).</param>
+/// <param name="Visibility">"public", "owner" or "hidden": who is shown the value, by the rule every container uses (<see cref="Sight"/>).</param>
 /// <param name="Display">"value" or "none" (section 18.1); a value that is sent but not drawn.</param>
 /// <param name="Icon">An image (an asset name or <c>sheet#cell</c>) drawn beside the value; null for none.</param>
 internal sealed record VarDef(
-    string Id, bool PerPlayer, object? Initial, string Label, bool Show, CompiledExpr? Compute = null, string Visibility = "public", string Display = "value",
+    string Id, string On, object? Initial, string Label, bool Show, CompiledExpr? Compute = null, string Visibility = "public", string Display = "value",
     string? Icon = null, PropertyDecl? Decl = null)
 {
-    /// <summary>What the variable may hold; a variable written the old way is <c>any</c>.</summary>
+    public const string Game = "game", Player = "player", Piece = "piece", Zone = "zone", Space = "space", Link = "link";
+
+    public bool PerPlayer => On == Player;
+
+    /// <summary>What the value may hold; one written as a bare starting value is <c>any</c>.</summary>
     public PropertyDecl Declaration => Decl ?? PropertyDecl.Plain(Id, Initial);
 }
 
@@ -317,23 +325,65 @@ internal sealed class GameModel
     /// <summary>True when some declared property holds places (stored as keys), so reads must convert them.</summary>
     public bool HasPlaceDecls { get; init; }
 
-    /// <summary>True when some zone or board has changeable values of its own.</summary>
+    /// <summary>True when some zone or board has values of its own.</summary>
     public bool HasPlaceState { get; init; }
 
+    /// <summary>True when some value or count is not shown to everybody, so who is looking matters when one is read.</summary>
+    public bool HasHidden { get; init; }
+
     /// <summary>
-    /// The changeable values of the thing a key stands for: a zone (every copy of a per-player one), a board space, or a board link
-    /// (<c>board@~link</c>, whether or not the link is a place). None for a piece's own place.
+    /// The values of the place a key stands for: a zone (every copy of a per-player one), a board space, or a board link
+    /// (<c>board@~link</c>, whether or not the link takes pieces). None for a piece's own place.
     /// </summary>
-    public IReadOnlyList<PropertyDecl> PlaceDecls(string key) => Where(key).Container switch
+    public IReadOnlyList<VarDef> PlaceVars(string key) => Where(key).Container switch
     {
-        BoardDef board => BoardDef.IsLinkKey(key) ? board.LinkStateDecls : board.StateDecls,
-        { } zone => zone.StateDecls,
+        BoardDef board => BoardDef.IsLinkKey(key) ? board.LinkVars : board.SpaceVars,
+        { } zone => zone.Vars,
         null => [],
     };
 
-    /// <summary>What a changeable value of a piece type may hold; null when the type has no such value.</summary>
-    public PropertyDecl? PieceDecl(string set, string prop) =>
-        ComponentSets.FirstOrDefault(s => s.Id == set)?.StateDecls.FirstOrDefault(d => d.Name == prop);
+    /// <summary>The one lookup of a value's declaration, whoever owns it; null when the owner has no value of that name.</summary>
+    public VarDef? Var(GameState state, Owner owner, string name) => owner.Kind switch
+    {
+        Owner.Game => GlobalVarById.GetValueOrDefault(name),
+        Owner.Player => PlayerVarById.GetValueOrDefault(name),
+        Owner.Piece => state.Components.TryGetValue(owner.Id, out var piece) ? Find(SetById[piece.Set].Vars, name) : null,
+        _ => HasPlaceState ? Find(PlaceVars(owner.Id), name) : null,
+    };
+
+    private static VarDef? Find(IReadOnlyList<VarDef> vars, string name)
+    {
+        foreach (var v in vars) if (v.Id == name) return v;
+        return null;
+    }
+
+    /// <summary>What a value is declared on: the piece type or the zone or board (nothing for the game and players). Rules watch values by this.</summary>
+    public string DeclaredOn(GameState state, Owner owner) => owner.Kind switch
+    {
+        Owner.Piece => state.Components[owner.Id].Set,
+        Owner.Place => Where(owner.Id).Container?.Id ?? owner.Id,
+        _ => "",
+    };
+
+    /// <summary>
+    /// The player a thing belongs to, for <c>"visibility": "owner"</c>: the player; a piece's <c>owner</c>, else whoever's place it
+    /// is in (looking through what it is stacked on); the player whose copy of a zone or board a place is in. Null for the game
+    /// and for shared things.
+    /// </summary>
+    public string? PlayerOf(GameState state, Owner owner)
+    {
+        if (owner.Kind is Owner.Game or Owner.Player) return owner.Kind == Owner.Player ? owner.Id : null;
+        var key = owner.Id;
+        if (owner.Kind == Owner.Piece)
+        {
+            if (state.Components[key].Props.GetValueOrDefault("owner") is string whose) return whose;
+            key = state.Location[key];
+        }
+        while (GameState.IsOnKey(key)) key = state.Location[key[GameState.OnPrefix.Length..]];
+        return Where(key).Owner;
+    }
+
+    public IReadOnlyDictionary<string, ComponentSetDef> SetById { get; init; } = new Dictionary<string, ComponentSetDef>();
 
     /// <summary>True when some set or item has a count that depends on the number of players, so pieces are made per table.</summary>
     public bool HasCountExpressions { get; init; }

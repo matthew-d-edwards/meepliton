@@ -48,7 +48,9 @@ internal sealed partial class CardAppearance
     {
         _model = model;
         _state = state;
-        _evaluator = RuleEvaluators.Create(model, state, budget, viewer, allowRandom: false);
+        // A look is worked out for its viewer: what they are not shown reads as nothing in it (format reference, 33.2).
+        _evaluator = new Interpreter(model, state, budget, viewer, allowRandom: false)
+            { Viewer = viewer is not null && model.HasHidden ? new HiddenIds(model, state, viewer) : null };
     }
 
     public Look Of(string componentId)

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "meta": {
     "name": "Hedgerows",
     "description": "Draw a landscape tile and lay it next to the others on a parish that grows with every tile, turned so that lanes meet lanes, hedges meet hedges and meadow meets meadow. Then you may post one of your four wardens on it to claim its lane, its hedge or its pond. A feature scores when it is finished and the warden comes home; when the stack runs out, unfinished features score a little and the most points wins.",
@@ -99,9 +99,12 @@
         "pond": false,
         "looks": 4
       },
-      "state": {
-        "rotation": 0
-      }
+      "vars": [
+        {
+          "id": "rotation",
+          "initial": 0
+        }
+      ]
     },
     {
       "id": "straightLane",
@@ -118,9 +121,12 @@
         "pond": false,
         "looks": 2
       },
-      "state": {
-        "rotation": 0
-      }
+      "vars": [
+        {
+          "id": "rotation",
+          "initial": 0
+        }
+      ]
     },
     {
       "id": "laneBend",
@@ -137,9 +143,12 @@
         "pond": false,
         "looks": 4
       },
-      "state": {
-        "rotation": 0
-      }
+      "vars": [
+        {
+          "id": "rotation",
+          "initial": 0
+        }
+      ]
     },
     {
       "id": "laneEnd",
@@ -156,9 +165,12 @@
         "pond": false,
         "looks": 4
       },
-      "state": {
-        "rotation": 0
-      }
+      "vars": [
+        {
+          "id": "rotation",
+          "initial": 0
+        }
+      ]
     },
     {
       "id": "laneFork",
@@ -175,9 +187,12 @@
         "pond": false,
         "looks": 4
       },
-      "state": {
-        "rotation": 0
-      }
+      "vars": [
+        {
+          "id": "rotation",
+          "initial": 0
+        }
+      ]
     },
     {
       "id": "crossroads",
@@ -194,9 +209,12 @@
         "pond": false,
         "looks": 1
       },
-      "state": {
-        "rotation": 0
-      }
+      "vars": [
+        {
+          "id": "rotation",
+          "initial": 0
+        }
+      ]
     },
     {
       "id": "hedgeSide",
@@ -213,9 +231,12 @@
         "pond": false,
         "looks": 4
       },
-      "state": {
-        "rotation": 0
-      }
+      "vars": [
+        {
+          "id": "rotation",
+          "initial": 0
+        }
+      ]
     },
     {
       "id": "hedgeCorner",
@@ -232,9 +253,12 @@
         "pond": false,
         "looks": 4
       },
-      "state": {
-        "rotation": 0
-      }
+      "vars": [
+        {
+          "id": "rotation",
+          "initial": 0
+        }
+      ]
     },
     {
       "id": "hedgeRows",
@@ -251,9 +275,12 @@
         "pond": false,
         "looks": 2
       },
-      "state": {
-        "rotation": 0
-      }
+      "vars": [
+        {
+          "id": "rotation",
+          "initial": 0
+        }
+      ]
     },
     {
       "id": "paddock",
@@ -270,9 +297,12 @@
         "pond": false,
         "looks": 4
       },
-      "state": {
-        "rotation": 0
-      }
+      "vars": [
+        {
+          "id": "rotation",
+          "initial": 0
+        }
+      ]
     },
     {
       "id": "hedgedLane",
@@ -289,9 +319,12 @@
         "pond": false,
         "looks": 4
       },
-      "state": {
-        "rotation": 0
-      }
+      "vars": [
+        {
+          "id": "rotation",
+          "initial": 0
+        }
+      ]
     },
     {
       "id": "sunkenLane",
@@ -308,9 +341,12 @@
         "pond": false,
         "looks": 2
       },
-      "state": {
-        "rotation": 0
-      }
+      "vars": [
+        {
+          "id": "rotation",
+          "initial": 0
+        }
+      ]
     },
     {
       "id": "cornerLane",
@@ -327,9 +363,12 @@
         "pond": false,
         "looks": 4
       },
-      "state": {
-        "rotation": 0
-      }
+      "vars": [
+        {
+          "id": "rotation",
+          "initial": 0
+        }
+      ]
     },
     {
       "id": "stile",
@@ -346,9 +385,12 @@
         "pond": false,
         "looks": 4
       },
-      "state": {
-        "rotation": 0
-      }
+      "vars": [
+        {
+          "id": "rotation",
+          "initial": 0
+        }
+      ]
     },
     {
       "id": "dewPond",
@@ -365,9 +407,12 @@
         "pond": true,
         "looks": 1
       },
-      "state": {
-        "rotation": 0
-      }
+      "vars": [
+        {
+          "id": "rotation",
+          "initial": 0
+        }
+      ]
     },
     {
       "id": "pondLane",
@@ -384,9 +429,12 @@
         "pond": true,
         "looks": 4
       },
-      "state": {
-        "rotation": 0
-      }
+      "vars": [
+        {
+          "id": "rotation",
+          "initial": 0
+        }
+      ]
     },
     {
       "id": "warden",
@@ -396,9 +444,12 @@
       "props": {
         "kind": "warden"
       },
-      "state": {
-        "claim": ""
-      }
+      "vars": [
+        {
+          "id": "claim",
+          "initial": ""
+        }
+      ]
     }
   ],
   "zones": [

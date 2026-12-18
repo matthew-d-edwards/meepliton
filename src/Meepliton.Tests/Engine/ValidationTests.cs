@@ -47,7 +47,7 @@ public class ValidationTests
     [Fact]
     public void Structure_errors_carry_json_paths()
     {
-        AssertError(Check(d => d["schemaVersion"] = 3), "schemaVersion", "must be 2");
+        AssertError(Check(d => d["schemaVersion"] = 4), "schemaVersion", "must be 3");
         AssertError(Check(d => d["meta"]!["maxPlayers"] = 0), "meta", "player counts");
         AssertError(Check(d => d["meta"]!["teams"] = "royal"), "meta.teams", "one of");
         AssertError(Check(d => d["zones"]![0]!["visibility"] = "owner"), "zones[0].visibility", "player zones");

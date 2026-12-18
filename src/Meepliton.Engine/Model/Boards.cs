@@ -4,7 +4,7 @@ namespace Meepliton.Engine;
 /// <param name="X">Centre, as a percentage of the board box. Position, size and outline only affect drawing.</param>
 /// <param name="Color">A palette colour or #hex the space is filled with, or null.</param>
 /// <param name="Image">The name of an asset drawn on the space, or null.</param>
-/// <param name="StateInitial">Starting values of this space's changeable values (format reference, 21.1), for those that differ from the board's.</param>
+/// <param name="StateInitial">This space's own starting values (<c>initial</c>, format reference 33.1), for those that differ from the board's.</param>
 internal sealed record SpaceDef(
     string Id, string Label, double X, double Y, double W, double H, string Outline,
     IReadOnlyDictionary<string, object?> Props, string? Color = null, string? Image = null,
@@ -17,7 +17,7 @@ internal sealed record SpaceLook(CompiledExpr? Color, CompiledExpr? Image, Compi
 }
 
 /// <summary>A link between two spaces. It is a place too when the board or the link says so.</summary>
-/// <param name="StateInitial">Starting values of this link's changeable values (format reference, 25), for those that differ from the board's.</param>
+/// <param name="StateInitial">This link's own starting values (<c>initial</c>, format reference 33.1), for those that differ from the board's.</param>
 /// <param name="Draw">Whether this link is drawn as a line, when it says so itself; null follows the board's <c>drawLinks</c>.</param>
 internal sealed record LinkDef(
     string Id, string From, string To, string Kind, string? Label, bool OneWay, bool Place,
@@ -51,11 +51,12 @@ internal sealed partial class BoardDef : PlaceContainer
         string id, string label, double aspect, bool drawLinks, bool linkPlaces, GeneratorDef? generator,
         IReadOnlyList<SpaceDef> handSpaces, IReadOnlyList<LinkDef> handLinks,
         IReadOnlyList<SpaceDef> spaces, IReadOnlyList<LinkDef> links, bool live = false, SpaceLook? look = null, string display = "pieces",
-        IReadOnlyList<PropertyDecl>? stateDecls = null, IReadOnlyList<PropertyDecl>? linkStateDecls = null,
-        bool perPlayer = false, string visibility = "public", string? owner = null)
-        : base(id, label, perPlayer, visibility, live, display, stateDecls)
+        IReadOnlyList<VarDef>? vars = null,
+        bool perPlayer = false, string visibility = "public", string? owner = null, string countVisibility = "public")
+        : base(id, label, perPlayer, visibility, live, display, vars, countVisibility)
     {
-        LinkStateDecls = linkStateDecls ?? [];
+        SpaceVars = [.. Vars.Where(v => v.On != VarDef.Link)];
+        LinkVars = [.. Vars.Where(v => v.On == VarDef.Link)];
         Look = look;
         Owner = owner;
         Key = KeyOf(id, owner);
@@ -100,8 +101,9 @@ internal sealed partial class BoardDef : PlaceContainer
     /// <summary>The key of this board: its id, or <c>id|player</c> for one player's copy. Its places' keys start with it.</summary>
     public string Key { get; }
 
-    /// <summary>The changeable values every link of the board has (format reference, 25), in declared order.</summary>
-    public IReadOnlyList<PropertyDecl> LinkStateDecls { get; }
+    /// <summary>The values every space, and every link, of the board has (format reference, 33.1), in declared order.</summary>
+    public IReadOnlyList<VarDef> SpaceVars { get; }
+    public IReadOnlyList<VarDef> LinkVars { get; }
     public double Aspect { get; }
     public bool DrawLinks { get; }
     public bool LinkPlaces { get; }
@@ -134,8 +136,8 @@ internal sealed partial class BoardDef : PlaceContainer
 
     /// <summary>The board with other spaces and links, or as another player's copy; everything it declares stays as it is.</summary>
     private BoardDef With(IReadOnlyList<SpaceDef> spaces, IReadOnlyList<LinkDef> links, string? owner) =>
-        new(Id, Label, Aspect, DrawLinks, LinkPlaces, Generator, HandSpaces, HandLinks, spaces, links, Live, Look, Display, StateDecls, LinkStateDecls,
-            PerPlayer, Visibility, owner) { OffSpaces = OffSpaces, OffLinks = OffLinks };
+        new(Id, Label, Aspect, DrawLinks, LinkPlaces, Generator, HandSpaces, HandLinks, spaces, links, Live, Look, Display, Vars,
+            PerPlayer, Visibility, owner, CountVisibility) { OffSpaces = OffSpaces, OffLinks = OffLinks };
 
     /// <summary>One player's copy of a per-player board: the same spaces and links under that player's keys.</summary>
     public BoardDef OwnedBy(string owner) => With(Spaces, Links, owner);

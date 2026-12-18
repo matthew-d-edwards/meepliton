@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "meta": {
     "name": "Lemonade Row",
     "description": "Run a lemonade stall on a busy street. Each round everyone privately stacks their staff under their boss (managers hold two workers each) and picks a price, then all plans are revealed: each working member of staff gives one action (brew, advertise, hire or train), customers buy from the cheapest stall that can reach them, and wages are paid. The game ends when the bank runs dry (or after round 12, the safety limit); the richest stall wins, and a tie goes to the bigger staff.",
@@ -34,9 +34,12 @@
         "wage": 1,
         "works": true
       },
-      "state": {
-        "used": false
-      }
+      "vars": [
+        {
+          "id": "used",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "crier",
@@ -52,9 +55,12 @@
         "wage": 1,
         "works": true
       },
-      "state": {
-        "used": false
-      }
+      "vars": [
+        {
+          "id": "used",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "recruiter",
@@ -70,9 +76,12 @@
         "wage": 1,
         "works": true
       },
-      "state": {
-        "used": false
-      }
+      "vars": [
+        {
+          "id": "used",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "coach",
@@ -88,9 +97,12 @@
         "wage": 1,
         "works": true
       },
-      "state": {
-        "used": false
-      }
+      "vars": [
+        {
+          "id": "used",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "masterBrewer",
@@ -106,9 +118,12 @@
         "wage": 2,
         "works": true
       },
-      "state": {
-        "used": false
-      }
+      "vars": [
+        {
+          "id": "used",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "barker",
@@ -124,9 +139,12 @@
         "wage": 2,
         "works": true
       },
-      "state": {
-        "used": false
-      }
+      "vars": [
+        {
+          "id": "used",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "manager",
@@ -142,9 +160,12 @@
         "wage": 2,
         "works": false
       },
-      "state": {
-        "used": false
-      }
+      "vars": [
+        {
+          "id": "used",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "demand",
@@ -168,9 +189,12 @@
         "wage": 0,
         "works": true
       },
-      "state": {
-        "used": false
-      },
+      "vars": [
+        {
+          "id": "used",
+          "initial": false
+        }
+      ],
       "scope": "player"
     },
     {

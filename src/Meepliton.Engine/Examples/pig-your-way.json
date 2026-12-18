@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "meta": {
     "name": "Pig, Your Way",
     "description": "A push-your-luck dice game with settings. Roll to build a turn total, hold to bank it, and a 1 loses the turn. Choose the score to reach, one die or two, and whether to allow a gamble.",
@@ -51,7 +51,7 @@
       "zone": "table",
       "count": "option.dice == \"two\" ? 2 : 1",
       "props": { "kind": "die" },
-      "state": { "face": 0 }
+      "vars": [ { "id": "face", "initial": 0 } ]
     }
   ],
   "zones": [

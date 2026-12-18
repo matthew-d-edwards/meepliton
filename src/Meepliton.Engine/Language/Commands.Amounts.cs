@@ -24,7 +24,7 @@ internal static partial class Commands
                     var moving = new List<string>();
                     foreach (var id in pieces)
                     {
-                        if (Functions.KindOf(it.State, id, prop) is not { } kind || left.GetValueOrDefault(kind) <= 0) continue;
+                        if (Functions.KindOf(it.Model, it.State, id, prop) is not { } kind || left.GetValueOrDefault(kind) <= 0) continue;
                         left[kind]--;
                         moving.Add(id);
                     }

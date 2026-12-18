@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "meta": {
     "name": "Dominoes",
     "description": "The classic draw game with a double-six set. Play a tile that matches a number at either end of the line; if you cannot, draw from the boneyard until you can, and pass when it is empty. The round ends when someone plays their last tile (they score the pips left in the others' hands) or when nobody can play, when the lowest pip total wins.",
@@ -27,9 +27,12 @@
         "a": 0,
         "b": 0
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t01",
@@ -38,9 +41,12 @@
         "a": 0,
         "b": 1
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t02",
@@ -49,9 +55,12 @@
         "a": 0,
         "b": 2
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t03",
@@ -60,9 +69,12 @@
         "a": 0,
         "b": 3
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t04",
@@ -71,9 +83,12 @@
         "a": 0,
         "b": 4
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t05",
@@ -82,9 +97,12 @@
         "a": 0,
         "b": 5
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t06",
@@ -93,9 +111,12 @@
         "a": 0,
         "b": 6
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t11",
@@ -104,9 +125,12 @@
         "a": 1,
         "b": 1
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t12",
@@ -115,9 +139,12 @@
         "a": 1,
         "b": 2
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t13",
@@ -126,9 +153,12 @@
         "a": 1,
         "b": 3
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t14",
@@ -137,9 +167,12 @@
         "a": 1,
         "b": 4
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t15",
@@ -148,9 +181,12 @@
         "a": 1,
         "b": 5
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t16",
@@ -159,9 +195,12 @@
         "a": 1,
         "b": 6
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t22",
@@ -170,9 +209,12 @@
         "a": 2,
         "b": 2
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t23",
@@ -181,9 +223,12 @@
         "a": 2,
         "b": 3
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t24",
@@ -192,9 +237,12 @@
         "a": 2,
         "b": 4
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t25",
@@ -203,9 +251,12 @@
         "a": 2,
         "b": 5
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t26",
@@ -214,9 +265,12 @@
         "a": 2,
         "b": 6
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t33",
@@ -225,9 +279,12 @@
         "a": 3,
         "b": 3
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t34",
@@ -236,9 +293,12 @@
         "a": 3,
         "b": 4
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t35",
@@ -247,9 +307,12 @@
         "a": 3,
         "b": 5
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t36",
@@ -258,9 +321,12 @@
         "a": 3,
         "b": 6
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t44",
@@ -269,9 +335,12 @@
         "a": 4,
         "b": 4
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t45",
@@ -280,9 +349,12 @@
         "a": 4,
         "b": 5
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t46",
@@ -291,9 +363,12 @@
         "a": 4,
         "b": 6
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t55",
@@ -302,9 +377,12 @@
         "a": 5,
         "b": 5
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t56",
@@ -313,9 +391,12 @@
         "a": 5,
         "b": 6
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     },
     {
       "id": "t66",
@@ -324,9 +405,12 @@
         "a": 6,
         "b": 6
       },
-      "state": {
-        "flip": false
-      }
+      "vars": [
+        {
+          "id": "flip",
+          "initial": false
+        }
+      ]
     }
   ],
   "zones": [

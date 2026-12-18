@@ -166,10 +166,11 @@ public class LinkValueTests
         var first = Validate(Def());
         Assert.True(first.IsValid);
         var board = first.Normalized!.RootElement.GetProperty("boards")[0];
-        var keys = board.EnumerateObject().Select(p => p.Name).ToList();
-        Assert.Equal(keys.IndexOf("state") + 1, keys.IndexOf("linkState"));
-        Assert.Equal("{\"built\":1}", board.GetProperty("links")[0].GetProperty("state").GetRawText());
-        Assert.False(board.GetProperty("links")[1].TryGetProperty("state", out _));
+        // One list for the board: the values of its spaces as written, then those of its links, each saying "on": "link".
+        Assert.Equal(["level", "owner", "built", "toll"], board.GetProperty("vars").EnumerateArray().Select(v => v.GetProperty("id").GetString()).ToArray());
+        Assert.Equal([false, true, true, true], board.GetProperty("vars").EnumerateArray().Select(v => v.TryGetProperty("on", out var on) && on.GetString() == "link").ToArray());
+        Assert.Equal("{\"built\":1}", board.GetProperty("links")[0].GetProperty("initial").GetRawText());
+        Assert.False(board.GetProperty("links")[1].TryGetProperty("initial", out _));
         Assert.False(board.GetProperty("links")[0].TryGetProperty("draw", out _));
         Assert.False(board.GetProperty("links")[2].GetProperty("draw").GetBoolean());
         var second = Validate(first.Normalized.RootElement.GetRawText());
@@ -177,7 +178,7 @@ public class LinkValueTests
     }
 
     [Theory]
-    [InlineData("\"linkState\": { \"level\": 1 }", "both")]
+    [InlineData("\"linkState\": { \"level\": 1 }", "Duplicate id 'level'")]
     [InlineData("\"linkState\": { \"length\": 1 }", "fixed property")]
     [InlineData("\"linkState\": { \"kind\": 1 }", "built-in")]
     public void A_link_value_name_must_be_free(string linkState, string expected)
@@ -193,8 +194,8 @@ public class LinkValueTests
         var d = Def();
         d["boards"]![0]!["links"]![0]!["state"] = JsonNode.Parse("""{ "built": 9, "speed": 1 }""");
         var errors = Validate(d).Diagnostics.Where(x => x.Severity == Diagnostic.Error).Select(x => x.Path).ToList();
-        Assert.Contains("boards[0].links[0].state.built", errors);
-        Assert.Contains("boards[0].links[0].state.speed", errors);
+        Assert.Contains("boards[0].links[0].initial.built", errors);
+        Assert.Contains("boards[0].links[0].initial.speed", errors);
     }
 
     [Fact]
