@@ -21,6 +21,17 @@ export function Tray({ model: m, blocks, cover }: Props) {
   const over = kind === 'over' && !cover.actions
   const [resultShown, setResultShown] = useState(true)
   useEffect(() => { if (kind === 'over') setResultShown(true) }, [kind])
+  // Focus follows the result: into it when it opens, onto "Show result" when it is put away (the button that had focus is gone).
+  const resultRef = useRef<HTMLDivElement>(null)
+  const showRef = useRef<HTMLButtonElement>(null)
+  const putAway = useRef(false)
+  const closeResult = (): void => { putAway.current = true; setResultShown(false) }
+  const overNow = kind === 'over' && !cover.actions
+  useEffect(() => {
+    if (!overNow) { putAway.current = false; return }
+    if (resultShown) { putAway.current = false; resultRef.current?.focus() }
+    else if (putAway.current) { putAway.current = false; showRef.current?.focus() }
+  }, [overNow, resultShown])
   const showActions = stuff && !over
 
   const picked = m.picker.selectedIds
@@ -69,12 +80,12 @@ export function Tray({ model: m, blocks, cover }: Props) {
       {over && (
         resultShown
           ? (
-            <div className={free.result} role="dialog" aria-label="Game over" data-skip="actions" tabIndex={-1} onKeyDown={e => { if (e.key === 'Escape') setResultShown(false) }}>
+            <div className={free.result} ref={resultRef} role="dialog" aria-label="Game over" data-skip="actions" tabIndex={-1} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); closeResult() } }}>
               {ActionsBody({ m, kind: 'over' })}
-              <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} onClick={() => setResultShown(false)}>Close</button>
+              <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} onClick={closeResult}>Close</button>
             </div>
           )
-          : <button type="button" className={`btn btn-primary ${styles.primaryBtn} ${free.showResult}`} onClick={() => setResultShown(true)}>Show result</button>
+          : <button type="button" ref={showRef} className={`btn btn-primary ${styles.primaryBtn} ${free.showResult}`} onClick={() => setResultShown(true)}>Show result</button>
       )}
     </div>
   )

@@ -57,7 +57,7 @@
 /* A space that is switched off is only a faint ghost here, so it can be painted back. */
 .dz-be-cell[data-outline='none'] .dz-be-shape { background: transparent; border: 1px dashed var(--edge-strong); box-sizing: border-box; opacity: .7; }
 .dz-be-cell[data-outline='none'] .dz-be-shape::after { display: none; }
-.dz-be-label { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; font-size: .6rem; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; padding: 0 2px; pointer-events: none; }
+.dz-be-label { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; font-size: .75rem; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; padding: 0 2px; pointer-events: none; }
 .dz-be-cell[data-outline='none'] .dz-be-label { color: var(--text-primary); }
 
 /* The cursor, the picked spaces and the keyboard focus ring: visible on every outline, hexes included. */
@@ -67,6 +67,7 @@
 .dz-be-cell:focus-visible { outline: none; z-index: 3; filter: drop-shadow(0 0 2px var(--neon-cyan)) drop-shadow(0 0 2px var(--neon-cyan)); }
 .dz-be-cell:focus-visible .dz-be-shape { background: var(--neon-cyan); }
 .dz-be-cell:focus-visible { --be-bw: 3px; }
+@media (forced-colors: active) { .dz-be-cell:focus-visible { outline: 3px solid Highlight; outline-offset: 2px; } .dz-be-cell[data-picked='true'] { outline: 2px dashed Highlight; outline-offset: 1px; } }
 .dz-be-frame:not(:focus-within) .dz-be-cell[data-cursor='true']:not([data-picked='true']) .dz-be-shape { background: var(--be-ring); }
 .dz-be-cell[data-cursor='true'] { --be-bw: 3px; }
 

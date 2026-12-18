@@ -1,5 +1,6 @@
 // The few control kinds the drawer is made of: a heading, a switch, a stepper, a segmented choice, a select, a tile. One or two words each.
 import { ReactNode, useId } from 'react'
+import { radioArrows, useRadioStops } from '../radioGroup'
 import './drawer.css'
 
 export function Group({ title, children }: { title?: string; children: ReactNode }) {
@@ -40,10 +41,11 @@ export function Stepper({ label, value, min = 0, max = 999, format, onChange, di
 export interface Opt<T extends string> { value: T; label: string; disabled?: boolean; title?: string }
 
 export function Seg<T extends string>({ label, value, options, onChange, disabled }: { label: string; value: T; options: Opt<T>[]; onChange: (v: T) => void; disabled?: boolean }) {
+  const ref = useRadioStops<HTMLSpanElement>()
   return (
     <div className="dz-dr-row dz-dr-rowstack" role="radiogroup" aria-label={label}>
       <span className="dz-dr-label" aria-hidden="true">{label}</span>
-      <span className="dz-dr-seg">
+      <span className="dz-dr-seg" ref={ref} onKeyDown={radioArrows}>
         {options.map(o => (
           <button key={o.value} type="button" role="radio" aria-checked={value === o.value} className="dz-dr-segbtn" disabled={disabled || o.disabled} title={o.title}
             onClick={() => { if (value !== o.value) onChange(o.value) }}>{o.label}</button>

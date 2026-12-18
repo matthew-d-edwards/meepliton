@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { BoardDef, BoardGenerator } from '../../../../engine/types'
 import type { Cmd } from '../commands'
+import { radioArrows, useRadioStops } from '../radioGroup'
 import { BoardEditLayer } from './BoardEditLayer'
 import {
   Brush, DEFAULT_BRUSHES, ERASE_BRUSH, OFF_BRUSH, PALETTE, SHAPES, ShapeKind, brushesOf, checkerIds, editBoard, makeBrush, paintBoard, renameSpace,
@@ -50,6 +51,7 @@ export function BoardEditor({ board, boards, setBoardId, readOnly, commit }: Pro
   const [kindName, setKindName] = useState('')
   const [kindColor, setKindColor] = useState<string>('dark')
   const nameRef = useRef<HTMLInputElement>(null)
+  const swatchRef = useRadioStops<HTMLDivElement>()
   useEffect(() => { if (adding) nameRef.current?.focus() }, [adding])
   useEffect(() => { setSelection([]) }, [board.id])
 
@@ -149,7 +151,7 @@ export function BoardEditor({ board, boards, setBoardId, readOnly, commit }: Pro
           {adding ? (
             <form className="dz-be-newkind" onSubmit={e => { e.preventDefault(); addKind() }} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setAdding(false) } }}>
               <input ref={nameRef} className="dz-be-kindname" value={kindName} maxLength={24} aria-label="Name of the new kind" placeholder="Name" onChange={e => setKindName(e.target.value)} />
-              <div role="radiogroup" aria-label="Colour" className="dz-be-swatches">
+              <div role="radiogroup" aria-label="Colour" className="dz-be-swatches" ref={swatchRef} onKeyDown={radioArrows}>
                 {['none', ...PALETTE].map(c => (
                   <button key={c} type="button" role="radio" aria-checked={kindColor === c} aria-label={c === 'none' ? 'No colour' : c} className="dz-be-swatch" data-c={c === 'none' ? undefined : c} data-none={c === 'none' ? 'true' : undefined} onClick={() => setKindColor(c)} />
                 ))}

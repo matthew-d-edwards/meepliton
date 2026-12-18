@@ -65,10 +65,10 @@ export function ZoneWidget(p: WidgetProps) {
             const body = <ZoneView zone={zone} {...(own ? m.myZoneProps : m.zoneProps)} />
             if (solo) return <div key={pl.id}>{body}</div>
             return (
-              <section key={pl.id} className={`${styles.panel} ${st.isCurrent ? styles.panelActive : ''}`} aria-label={own ? `You, ${pl.name}` : pl.name}>
+              <section key={pl.id} className={`${styles.panel} ${st.isCurrent ? styles.panelActive : ''}`} aria-label={own ? `You, ${pl.name}` : pl.name} aria-current={st.isCurrent ? 'true' : undefined}>
                 <div className={styles.panelHead}>
                   <h4 className={styles.playerName}>{own ? `You (${pl.name})` : pl.name}</h4>
-                  {st.isCurrent && !own && <span className={styles.turnTag}>{st.turnTag}</span>}
+                  {st.isCurrent && <span className={styles.turnTag}>{own ? 'Your turn' : st.turnTag}</span>}
                 </div>
                 {body}
               </section>

@@ -31,7 +31,7 @@
 .dz-sheet-img { display: block; width: 100%; height: 100%; object-fit: fill; }
 .dz-sheet-overlay { position: absolute; inset: 0; pointer-events: none; }
 .dz-sheet-cell { position: absolute; box-sizing: border-box; border: 1px solid #fff; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000; display: block; }
-.dz-sheet-num { position: absolute; left: 2px; top: 2px; font: 700 .65rem var(--font-mono); line-height: 1; padding: 1px 3px; background: #000; color: #fff; border-radius: 2px; }
+.dz-sheet-num { position: absolute; left: 2px; top: 2px; font: 700 .75rem var(--font-mono); line-height: 1; padding: 1px 3px; background: #000; color: #fff; border-radius: 2px; }
 .dz-sheet-strip { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .dz-sheet-chip { width: 72px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .72rem; }
 .dz-sheet-chip-img { position: relative; display: block; width: 100%; height: 96px; border: 1px solid var(--edge-strong); background: var(--surface-float); }
@@ -86,7 +86,7 @@
 .dz-pb-space:active { cursor: grabbing; }
 .dz-pb-space:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .dz-pb-space.dz-pb-sel { background: var(--accent); box-shadow: 0 0 0 2px #000, 0 0 0 5px #fff; }
-.dz-pb-tag { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 2px; max-width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 .65rem var(--font-mono); padding: 1px 4px; background: #000; color: #fff; border-radius: var(--radius-sm); pointer-events: none; }
+.dz-pb-tag { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 2px; max-width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 .75rem var(--font-mono); padding: 1px 4px; background: #000; color: #fff; border-radius: var(--radius-sm); pointer-events: none; }
 .dz-pb-sel-panel { border: 1px solid var(--edge-strong); border-radius: var(--radius-md); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); background: var(--surface-raised); }
 .dz-pb-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: var(--space-2); }
 .dz-pb-linkrow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }

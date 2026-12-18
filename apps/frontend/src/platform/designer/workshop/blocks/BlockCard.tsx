@@ -1,5 +1,5 @@
 // One block as a card: icon, title, its settings inline, and what to do when it was edited by hand or is broken.
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { BuilderBlock, Json } from '../../../../engine/types'
 import type { Question } from '../recipes'
 import '../problems.css'
@@ -63,6 +63,10 @@ export function TileNote({ id, lead, text, action }: { id: string; lead: string;
 export function BlockCard({ block, kind, status, risk, questions, readOnly, onChange, onRemove, onDetach, onReset, extra }: Props) {
   const stop = readOnly || status !== 'ok'
   const [sure, setSure] = useState(false)
+  const fix = useRef<HTMLDivElement>(null)
+  const removeBtn = useRef<HTMLButtonElement>(null)
+  // The confirmation takes focus when it appears; Cancel hands it back to the button that asked.
+  useEffect(() => { if (sure) fix.current?.querySelector<HTMLElement>('button')?.focus() }, [sure])
   const set = (id: string, v: Json): void => onChange({ ...block.set, [id]: v })
   return (
     <li className="dz-bk" data-status={status} data-dz-focus={`block:${block.id}`} tabIndex={-1}>
@@ -71,7 +75,7 @@ export function BlockCard({ block, kind, status, risk, questions, readOnly, onCh
         <span className="dz-bk-title">{kind.title}</span>
         {status !== 'ok' && <span className="dz-bk-chip" role="status">{STATUS_WORD[status]}</span>}
         {!readOnly && (
-          <button type="button" className="dz-icon-btn dz-tap dz-bk-x" aria-label={`Remove ${kind.title}`} title="Remove" onClick={risk ? () => setSure(true) : onRemove}><span aria-hidden="true">{'\u00D7'}</span></button>
+          <button type="button" ref={removeBtn} className="dz-icon-btn dz-tap dz-bk-x" aria-label={`Remove ${kind.title}`} title="Remove" onClick={risk ? () => setSure(true) : onRemove}><span aria-hidden="true">{'\u00D7'}</span></button>
         )}
       </div>
       {status !== 'ok' && <p className="dz-pb-why dz-pb-status">{STATUS_WHY[status]}</p>}
@@ -116,11 +120,11 @@ export function BlockCard({ block, kind, status, risk, questions, readOnly, onCh
       </div>
       {extra}
       {!readOnly && sure && risk && (
-        <div className="dz-bk-fix" role="group" aria-label={`Remove ${kind.title}`}>
+        <div className="dz-bk-fix" ref={fix} role="group" aria-label={`Remove ${kind.title}`}>
           <span className="dz-pb-why">{risk === 'edited' ? 'Edited by hand.' : 'Your rules use what it made.'}</span>
           <button type="button" className="dz-quiet" onClick={() => { setSure(false); onDetach() }}>Detach</button>
           <button type="button" className="dz-quiet" onClick={() => { setSure(false); onRemove() }}>Remove</button>
-          <button type="button" className="dz-quiet" onClick={() => setSure(false)}>Cancel</button>
+          <button type="button" className="dz-quiet" onClick={() => { setSure(false); removeBtn.current?.focus() }}>Cancel</button>
         </div>
       )}
       {!readOnly && status === 'edited' && (

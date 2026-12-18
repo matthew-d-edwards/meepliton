@@ -1,4 +1,4 @@
-import { CSSProperties, KeyboardEvent, PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { CSSProperties, KeyboardEvent, PointerEvent, useEffect, useLayoutEffect, useId, useMemo, useRef, useState } from 'react'
 import type { BoardDef, BoardGenerator } from '../../../../engine/types'
 import { readableOn, validHex } from '../../../../games/custom/theme'
 import { useMediaQuery } from '../../ui'
@@ -57,6 +57,7 @@ interface ResizeStart { x: number; y: number; cell: number; gen: BoardGenerator 
 export function BoardEditLayer({ board, brush, mode = 'paint', tokens, readOnly, selection, setSelection, onPaint, onRename, onResize }: Props) {
   const coarse = useMediaQuery('(pointer: coarse)')
   const phone = useMediaQuery('(max-width: 699px)')
+  const helpId = useId()
   const stageRef = useRef<HTMLDivElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const [avail, setAvail] = useState({ w: 0, h: 0 })
@@ -251,12 +252,14 @@ export function BoardEditLayer({ board, brush, mode = 'paint', tokens, readOnly,
           className="dz-be-frame"
           style={frameStyle}
           role="group"
-          aria-label={`${board.label || board.id}: ${total} spaces. Arrows move, Space ${mode === 'place' ? 'puts the piece here' : 'paints'}, Shift and arrows pick a box, Delete ${mode === 'place' ? 'takes pieces off' : 'clears paint, F2 renames'}`}
+          aria-label={`${board.label || board.id}: ${total} spaces`}
+          aria-describedby={helpId}
           data-painting={stroke ? 'true' : undefined}
           onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel}
           onKeyDown={onKey}
           onDoubleClick={e => { const id = cellAt(e.clientX, e.clientY); if (id) startRename(id) }}
         >
+          <span id={helpId} className="sr-only">{`Arrows move, Space ${mode === 'place' ? 'puts the piece here' : 'paints'}, Shift and arrows pick a box, Delete ${mode === 'place' ? 'takes pieces off' : 'clears paint, F2 renames'}`}</span>
           {(shown.links ?? []).length > 0 && (
             <svg className="dz-be-links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
               {(shown.links ?? []).map((l, i) => {
