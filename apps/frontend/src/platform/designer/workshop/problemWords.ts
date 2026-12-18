@@ -5,7 +5,7 @@
 // is one message template of `src/Meepliton.Engine` (`Validation/Binder*.cs`, `Model/DefinitionLoader*.cs`, the script parser...) with
 // the sentence it becomes. A message nobody has met yet falls back to the server's words with the names put in for the ids, and the
 // raw message is always kept in `details`.
-import type { ActionDef, BuilderBlock, Diagnostic, GameDefinition, PhaseDef, Script } from '../../../engine/types'
+import type { ActionDef, BuilderBlock, Diagnostic, GameDefinition, PhaseDef } from '../../../engine/types'
 import * as C from './commands'
 import { buildFlow } from './flow/flowModel'
 import { withGoto } from './flow/nextModel'

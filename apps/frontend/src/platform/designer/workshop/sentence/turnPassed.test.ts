@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest'
+import type { GameDefinition, RuleDef } from '../../../../engine/types'
+import { envForRule } from './env'
+import { stepStarters } from './defaults'
+
+const game = (actions: { id: string; effect: string }[]): GameDefinition => ({
+  schemaVersion: 1, meta: { name: 'T', description: '', minPlayers: 2, maxPlayers: 4 },
+  components: [{ id: 'card', zone: 'stock', count: 10 }],
+  zones: [{ id: 'stock', label: 'Stock', scope: 'shared', visibility: 'hidden', layout: 'stack' }, { id: 'discard', label: 'Discard', scope: 'shared', visibility: 'public', layout: 'stack' }, { id: 'hand', label: 'Hand', scope: 'player', visibility: 'owner', layout: 'row' }],
+  vars: [], phases: [{ id: 'play', label: 'Play', active: 'current', actions: actions.map(a => a.id) }],
+  actions: actions.map(a => ({ id: a.id, label: a.id, params: [], require: [], effect: a.effect })),
+}) as unknown as GameDefinition
+
+const rule = (cond: string): RuleDef => ({ id: 'r', on: 'moved', if: cond, do: '' }) as unknown as RuleDef
+const labels = (def: GameDefinition, r: RuleDef): string[] => stepStarters(envForRule(def, r)).map(s => s.label)
+
+describe('whether the turn has passed when a rule reacts to a move', () => {
+  const pass = 'move(card, discard); current = next(current);'
+  const keep = 'move(card, discard);'
+  const draw = 'moveTop(stock, me.hand, 1);'
+  it('is decided by the actions that move a piece to this rule\u2019s place', () => {
+    const d = game([{ id: 'play', effect: pass }, { id: 'draw', effect: draw }])
+    expect(envForRule(d, rule('to == discard')).turnPassed).toBe('yes')
+    expect(envForRule(game([{ id: 'play', effect: keep }, { id: 'draw', effect: 'moveTop(stock, me.hand, 1); current = next(current);' }]), rule('to == discard')).turnPassed).toBe('no')
+  })
+  it('is mixed when the actions that cause the event disagree, and when none can be found', () => {
+    const mixed = game([{ id: 'play', effect: pass }, { id: 'play2', effect: keep }])
+    expect(envForRule(mixed, rule('to == discard')).turnPassed).toBe('mixed')
+    expect(envForRule(game([{ id: 'x', effect: 'log("hi");' }]), rule('to == discard')).turnPassed).toBe('mixed')
+  })
+  it('words the entries so the player who played and the player whose turn is next differ', () => {
+    const yes = labels(game([{ id: 'play', effect: pass }]), rule('to == discard'))
+    expect(yes.some(l => /^The player who played draws/.test(l))).toBe(true)
+    expect(yes.some(l => /^The player whose turn is next draws/.test(l))).toBe(true)
+    const both = labels(game([{ id: 'play', effect: pass }, { id: 'play2', effect: keep }]), rule('to == discard'))
+    expect(both.filter(l => /^The player who played draws/.test(l)).length).toBeGreaterThan(1)
+  })
+  it('leaves other rules and action effects with their old words', () => {
+    const d = game([{ id: 'play', effect: pass }])
+    expect(envForRule(d, { id: 'r', on: 'turn', do: '' } as unknown as RuleDef).turnPassed).toBeUndefined()
+    expect(labels(d, { id: 'r', on: 'turn', do: '' } as unknown as RuleDef).some(l => /^The current player draws/.test(l))).toBe(true)
+  })
+})
