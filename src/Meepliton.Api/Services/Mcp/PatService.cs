@@ -25,6 +25,11 @@ public class PatService(PlatformDbContext db, TimeProvider clock)
 
     public async Task<(CreateOutcome Outcome, Created? Created)> CreateAsync(string userId, string name, int expiresInDays, CancellationToken ct)
     {
+        return await UserLock.RunAsync(db, "pat", userId, () => CreateLockedAsync(userId, name, expiresInDays, ct), ct);
+    }
+
+    private async Task<(CreateOutcome Outcome, Created? Created)> CreateLockedAsync(string userId, string name, int expiresInDays, CancellationToken ct)
+    {
         var now = clock.GetUtcNow();
         var active = await db.PersonalAccessTokens
             .CountAsync(t => t.UserId == userId && t.RevokedAt == null && t.ExpiresAt > now, ct);
@@ -62,6 +67,16 @@ public class PatService(PlatformDbContext db, TimeProvider clock)
         token.RevokedAt ??= clock.GetUtcNow();
         await db.SaveChangesAsync(ct);
         return true;
+    }
+
+    /// <summary>Revokes every active token of the user (a password reset or change, or "sign out everywhere"). Returns how many.</summary>
+    public async Task<int> RevokeAllAsync(string userId, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var active = await db.PersonalAccessTokens.Where(t => t.UserId == userId && t.RevokedAt == null).ToListAsync(ct);
+        foreach (var t in active) t.RevokedAt = now;
+        if (active.Count > 0) await db.SaveChangesAsync(ct);
+        return active.Count;
     }
 
     private static string Base64Url(byte[] bytes) =>

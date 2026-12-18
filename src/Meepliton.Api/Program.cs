@@ -244,7 +244,21 @@ using (var scope = app.Services.CreateScope())
 }
 
 // Middleware
+// Behind a proxy the client address comes from X-Forwarded-For, but only from proxies the deployment names
+// (ForwardedHeaders:KnownNetworks, comma-separated CIDRs). With none named, only loopback is trusted and the header is ignored.
+var forwarded = new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
+{
+    ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor,
+    ForwardLimit = 1,
+};
+foreach (var cidr in (app.Configuration["ForwardedHeaders:KnownNetworks"] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+{
+    var parts = cidr.Split('/');
+    forwarded.KnownIPNetworks.Add(new System.Net.IPNetwork(System.Net.IPAddress.Parse(parts[0]), int.Parse(parts[1])));
+}
+app.UseForwardedHeaders(forwarded);
 app.UseCors();
+app.UseMcpFailureLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
@@ -252,7 +266,7 @@ app.UseRateLimiter();
 // /mcp takes a definition (256 KB) plus the JSON-RPC envelope, and no more.
 app.Use(async (ctx, next) =>
 {
-    if (ctx.Request.Path.StartsWithSegments("/mcp"))
+    if (McpRegistration.IsMcpPath(ctx.Request.Path))
     {
         var cap = ctx.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<McpOptions>>().Value.MaxRequestBytes;
         if (ctx.Request.ContentLength > cap)
@@ -276,6 +290,7 @@ app.MapDesignerEndpoints();
 app.MapAdminEndpoints();
 app.MapTokenEndpoints();
 app.MapMcp("/mcp").RequireAuthorization(PatAuthenticationHandler.PolicyName);
+app.MapMcp("/api/mcp").RequireAuthorization(PatAuthenticationHandler.PolicyName);
 app.MapHub<GameHub>("/hubs/game");
 
 app.Run();

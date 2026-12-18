@@ -96,7 +96,7 @@ public class McpAuthTests(AuthApiFactory factory) : IClassFixture<AuthApiFactory
     }
 
     [Fact]
-    public async Task LockedOutUser_TokenIsRejected()
+    public async Task FailedLoginLockout_DoesNotDisableTokens()
     {
         var p = await McpTestUsers.CreateAsync(factory, "locked");
         using (var scope = factory.Services.CreateScope())
@@ -106,7 +106,7 @@ public class McpAuthTests(AuthApiFactory factory) : IClassFixture<AuthApiFactory
             await users.SetLockoutEnabledAsync(user, true);
             await users.SetLockoutEndDateAsync(user, DateTimeOffset.UtcNow.AddHours(1));
         }
-        (await McpRpc.PostAsync(p.Mcp, "initialize", InitParams)).Status.Should().Be(401);
+        (await McpRpc.PostAsync(p.Mcp, "initialize", InitParams)).Status.Should().Be(200);
     }
 
     [Fact]

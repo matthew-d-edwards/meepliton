@@ -7,8 +7,12 @@ using static Meepliton.Api.Services.DesignerResults;
 namespace Meepliton.Api.Services;
 
 /// <summary>Language tools (catalog, validate, parse, format), the simulator and "play this game".</summary>
-public class TryOutService(DefinitionAccess access, RoomService rooms, TableSetup setup, DefinitionValidation validation)
+/// <summary>Registered by tests to shorten the simulation time budget.</summary>
+public sealed record SimulationBudgetOverride(TimeSpan Value);
+
+public class TryOutService(DefinitionAccess access, RoomService rooms, TableSetup setup, DefinitionValidation validation, SimulationBudgetOverride? budgetOverride = null)
 {
+    private TimeSpan Budget => budgetOverride?.Value ?? SimulationBudget;
     public const int MaxSimulatedGames = 200;
     public static readonly TimeSpan SimulationBudget = TimeSpan.FromSeconds(10);
 
@@ -76,7 +80,7 @@ public class TryOutService(DefinitionAccess access, RoomService rooms, TableSetu
                 return Results.BadRequest(new { message = $"{game.Name} needs {game.MinPlayers}-{game.MaxPlayers} players." });
 
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(SimulationBudget);
+            cts.CancelAfter(Budget);
             var seed = BitConverter.ToUInt64(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8));
             try
             {
@@ -85,7 +89,7 @@ public class TryOutService(DefinitionAccess access, RoomService rooms, TableSetu
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
-                return Results.Json(new { message = $"The simulation took longer than {SimulationBudget.TotalSeconds:0} seconds. Try fewer games." },
+                return Results.Json(new { message = $"The simulation took longer than {Budget.TotalSeconds:0.#} seconds. Try fewer games." },
                     statusCode: StatusCodes.Status408RequestTimeout);
             }
         }

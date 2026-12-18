@@ -8,7 +8,8 @@ namespace Meepliton.Api.Services;
 public class MigrationRunner(
     PlatformDbContext platformContext,
     IEnumerable<IGameDbContext> gameContexts,
-    ILogger<MigrationRunner> logger)
+    ILogger<MigrationRunner> logger,
+    Microsoft.Extensions.Options.IOptions<McpOptions>? mcpOptions = null)
 {
     public virtual async Task RunAllAsync(CancellationToken ct = default)
     {
@@ -25,14 +26,14 @@ public class MigrationRunner(
         }
     }
 
-    /// <summary>MCP audit rows are kept for 90 days.</summary>
+    /// <summary>MCP audit rows are kept for <see cref="McpOptions.AuditRetentionDays"/> days (a hosted service repeats this daily).</summary>
     private async Task PurgeOldAuditAsync(CancellationToken ct)
     {
         try
         {
-            var cutoff = DateTimeOffset.UtcNow.AddDays(-90);
-            var removed = await platformContext.McpAudit.Where(a => a.CreatedAt < cutoff).ExecuteDeleteAsync(ct);
-            if (removed > 0) logger.LogInformation("Removed {Count} MCP audit rows older than 90 days.", removed);
+            var days = mcpOptions?.Value.AuditRetentionDays ?? new McpOptions().AuditRetentionDays;
+            var removed = await McpAuditPurger.PurgeAsync(platformContext, days, DateTimeOffset.UtcNow, ct);
+            if (removed > 0) logger.LogInformation("Removed {Count} MCP audit rows older than {Days} days.", removed, days);
         }
         catch (Exception ex)
         {

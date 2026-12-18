@@ -112,13 +112,17 @@ public static class AuthEndpoints
 
         group.MapPost("/reset-password", async (
             ResetPasswordRequest req,
-            UserManager<ApplicationUser> userManager) =>
+            UserManager<ApplicationUser> userManager,
+            PatService pats,
+            CancellationToken ct) =>
         {
             var user = await userManager.FindByIdAsync(req.UserId);
             if (user is null) return Results.NoContent(); // silent
             var token = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(req.Token));
             var result = await userManager.ResetPasswordAsync(user, token, req.NewPassword);
-            return result.Succeeded ? Results.NoContent() : Results.BadRequest(result.Errors);
+            if (!result.Succeeded) return Results.BadRequest(result.Errors);
+            await pats.RevokeAllAsync(user.Id, ct); // a new password ends every assistant connection
+            return Results.NoContent();
         });
 
         // Login
@@ -300,7 +304,9 @@ public static class AuthEndpoints
         group.MapPost("/add-password", async (
             AddPasswordRequest req,
             HttpContext ctx,
-            UserManager<ApplicationUser> userManager) =>
+            UserManager<ApplicationUser> userManager,
+            PatService pats,
+            CancellationToken ct) =>
         {
             var userId = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)
                       ?? ctx.User.FindFirstValue("sub");
@@ -321,6 +327,7 @@ public static class AuthEndpoints
                 return Results.ValidationProblem(errors);
             }
 
+            await pats.RevokeAllAsync(user.Id, ct);
             return Results.NoContent();
         }).RequireAuthorization();
 

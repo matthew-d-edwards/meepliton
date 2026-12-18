@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Meepliton.Api.Services;
+using Microsoft.Extensions.Options;
 
 namespace Meepliton.Api.Endpoints;
 
@@ -37,6 +38,15 @@ public static class TokenEndpoints
             var t = created!.Token;
             return Results.Created($"/api/auth/me/tokens/{t.Id}",
                 new { id = t.Id, name = t.Name, prefix = t.Prefix, expiresAt = t.ExpiresAt, token = created.Secret });
+        });
+
+        group.MapGet("/info", (IOptions<McpOptions> options) =>
+            Results.Ok(new { mcpUrl = string.IsNullOrWhiteSpace(options.Value.PublicUrl) ? null : options.Value.PublicUrl }));
+
+        group.MapDelete("/", async (HttpContext ctx, PatService pats, CancellationToken ct) =>
+        {
+            await pats.RevokeAllAsync(UserId(ctx), ct);
+            return Results.NoContent();
         });
 
         group.MapDelete("/{id}", async (string id, HttpContext ctx, PatService pats, CancellationToken ct) =>

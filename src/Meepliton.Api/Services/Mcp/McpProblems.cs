@@ -12,11 +12,23 @@ public static partial class McpProblems
     [GeneratedRegex(@"([^.\[\]]+)|\[(\d+)\]")]
     private static partial Regex Segment();
 
+    /// <summary>The most problems one answer lists; the rest are counted in a closing note.</summary>
+    public const int MaxProblems = 50;
+
     public static JsonArray Shape(JsonNode? diagnostics, JsonNode? content)
     {
         var result = new JsonArray();
-        if (diagnostics is not JsonArray list) return result;
-        foreach (var d in list.OfType<JsonObject>())
+        if (diagnostics is not JsonArray all) return result;
+        var list = all.OfType<JsonObject>().ToList();
+        var omitted = 0;
+        if (list.Count > MaxProblems)
+        {
+            // Errors first, so a cap never hides the reason a game is invalid.
+            var ordered = list.OrderBy(d => d["severity"]?.GetValue<string>() == "error" ? 0 : 1).ToList();
+            omitted = ordered.Count - MaxProblems;
+            list = ordered.Take(MaxProblems).ToList();
+        }
+        foreach (var d in list)
         {
             var path = d["path"]?.GetValue<string>() ?? "";
             var problem = new JsonObject
@@ -30,6 +42,13 @@ public static partial class McpProblems
                 if (d[key] is { } v) problem[key] = v.DeepClone();
             result.Add(problem);
         }
+        if (omitted > 0)
+            result.Add(new JsonObject
+            {
+                ["severity"] = "warning", ["path"] = "", ["thing"] = null,
+                ["message"] = $"{omitted} more problems are not shown. Fix these first and check again.",
+                ["omitted"] = omitted,
+            });
         return result;
     }
 
