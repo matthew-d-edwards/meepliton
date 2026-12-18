@@ -4,7 +4,7 @@ import type { TraceEntry } from '../previewApi'
 import { ruleName, traceWords } from './traceWords'
 
 const def = (extra: Record<string, unknown> = {}): GameDefinition => ({
-  schemaVersion: 2, meta: { name: 'T' }, components: [], zones: [], vars: [], phases: [],
+  schemaVersion: 3, meta: { name: 'T' }, components: [], zones: [], vars: [], phases: [],
   actions: [{ id: 'playCard', label: 'Play', params: [], require: [], effect: '' }],
   rules: [{ id: 'draw_two', on: 'turn', do: '' }],
   ...extra,

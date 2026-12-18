@@ -1,6 +1,7 @@
 // "Can do" verbs: Move, Play, Draw and Promote. Each one is a block that writes whole actions, functions, values and rules.
 // Plan: docs/ui-plans/workshop-make-by-doing.md, 3.1 to 3.3. The generated text reads like the example games (checkers, crazy-eights).
 import type { BoardDef, ComponentSet, GameDefinition, Json, ZoneDef } from '../../../../../engine/types'
+import { isToggleValue } from '../../../../../engine/values'
 import type { Question } from '../../recipes'
 import { readSheet } from '../../sheet/sheetModel'
 import { validBlocks } from '../blockRead'
@@ -28,7 +29,7 @@ const mine = (d: GameDefinition): ZoneDef[] => (d.zones ?? []).filter(z => z.sco
 
 /** Yes/no values a piece type carries (`state`): what Promote sets and Move can key a second pattern on. */
 export function togglesOf(set: ComponentSet | undefined): string[] {
-  return Object.entries(set?.state ?? {}).filter(([, v]) => typeof v === 'boolean' || (typeof v === 'object' && v !== null && !Array.isArray(v) && (v as { type?: Json }).type === 'toggle')).map(([k]) => k)
+  return (set?.vars ?? []).filter(isToggleValue).map(v => v.id)
 }
 
 /** The value columns of a piece type (suit, rank...). */

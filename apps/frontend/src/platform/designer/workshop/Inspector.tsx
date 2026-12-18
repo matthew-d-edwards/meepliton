@@ -90,8 +90,8 @@ function PieceTabs({ i, id, update }: { i: number; id: string; update: Update })
         <>
           <PieceSheet def={def} index={i} update={update} readOnly={ws.readOnly} />
           <PowersEditor def={def} index={i} update={update} readOnly={ws.readOnly} />
-          <PieceExtras def={def} index={i} openValues={() => setAdv(true)} />
-          <Fold key={id} title="Advanced" defaultOpen={readSheet(def.components[i]) === null} open={adv} onToggle={setAdv}><PieceTypeFields def={def} index={i} update={update} /></Fold>
+          <PieceExtras def={def} index={i} update={update} />
+          <Fold key={id} title="Advanced" defaultOpen={readSheet(def.components[i]) === null} open={adv} onToggle={setAdv}><PieceTypeFields def={def} index={i} update={update} inDrawer /></Fold>
         </>
       ),
     },

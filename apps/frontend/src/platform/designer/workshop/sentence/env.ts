@@ -1,5 +1,6 @@
 // What names mean at one point of a rule, how to say a node in plain words, and what can be chosen for a slot.
 import type { Expr, GameDefinition, RuleDef } from '../../../../engine/types'
+import { valueIds, valueNamed } from '../../../../engine/values'
 import { HAND, sayExpr, spaced } from './words'
 import { Arg, bin, call, get, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lit, ref } from './ast'
 
@@ -61,9 +62,9 @@ export interface WatchChoice { value: string; label: string; kind: WatchKind; of
 export function watchChoices(def: GameDefinition): WatchChoice[] {
   const out: WatchChoice[] = []
   for (const v of def.vars) if (v.id && v.compute === undefined) out.push(v.scope === 'player' ? { value: `player.${v.id}`, label: `Each player\u2019s ${v.label || v.id}`, kind: 'player', of: `player.${v.id}` } : { value: v.id, label: v.label || v.id, kind: 'var', of: v.id })
-  for (const c of def.components) for (const k of Object.keys(c.state ?? {})) out.push({ value: `${c.id}.${k}`, label: `${c.id}: ${k}`, kind: 'piece', of: `${c.id}.${k}` })
-  for (const z of def.zones) for (const k of Object.keys(z.state ?? {})) out.push({ value: `${z.id}.${k}`, label: `${z.label || z.id}: ${k}`, kind: 'place', of: `${z.id}.${k}` })
-  for (const b of def.boards ?? []) for (const k of Object.keys(b.state ?? {})) out.push({ value: `${b.id}.${k}`, label: `${b.label || b.id} (each space): ${k}`, kind: 'place', of: `${b.id}.${k}` })
+  for (const c of def.components) for (const k of valueIds(c.vars)) out.push({ value: `${c.id}.${k}`, label: `${c.id}: ${k}`, kind: 'piece', of: `${c.id}.${k}` })
+  for (const z of def.zones) for (const k of valueIds(z.vars)) out.push({ value: `${z.id}.${k}`, label: `${z.label || z.id}: ${k}`, kind: 'place', of: `${z.id}.${k}` })
+  for (const b of def.boards ?? []) for (const k of valueIds(b.vars, 'space')) out.push({ value: `${b.id}.${k}`, label: `${b.label || b.id} (each space): ${k}`, kind: 'place', of: `${b.id}.${k}` })
   return out
 }
 
@@ -148,7 +149,7 @@ export function knownProps(def: GameDefinition): Map<string, PropValue[]> {
     for (const [k, vs] of Object.entries(c.product ?? {})) vs.forEach(v => add(k, v))
     for (const [k, v] of Object.entries(c.props ?? {})) add(k, v)
     for (const it of c.items ?? []) for (const [k, v] of Object.entries(it.props ?? {})) (Array.isArray(v) ? v : [v]).forEach(x => add(k, x))
-    for (const [k, raw] of Object.entries(c.state ?? {})) { add(k, undefined); for (const x of declaredValues(raw)) add(k, x) }
+    for (const raw of c.vars ?? []) { add(raw.id, undefined); for (const x of declaredValues(raw)) add(raw.id, x) }
   }
   return new Map([...out].map(([k, v]) => [k, [...v]]))
 }
@@ -193,9 +194,9 @@ export function declaredChoices(def: GameDefinition, name: string): DeclaredChoi
     if (l && declaredValues(raw).length > 0) Object.assign(labels, l)
   }
   for (const v of def.vars) if (v.id === name) take(v)
-  for (const c of def.components) take((c.state ?? {})[name])
-  for (const z of def.zones) take((z.state ?? {})[name])
-  for (const b of def.boards ?? []) take((b.state ?? {})[name])
+  for (const c of def.components) take(valueNamed(c.vars, name))
+  for (const z of def.zones) take(valueNamed(z.vars, name))
+  for (const b of def.boards ?? []) take(valueNamed(b.vars, name))
   return values.length > 0 ? { values, labels } : null
 }
 

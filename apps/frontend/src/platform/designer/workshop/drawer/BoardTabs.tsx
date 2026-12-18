@@ -11,9 +11,9 @@ import { splitSpace } from '../model'
 import { DrawerTab, DrawerTabs } from './DrawerTabs'
 import { Group, Pick, Switch } from './controls'
 import { LookTab } from './LookTab'
-import { ValuesBlock } from './PlaceDetails'
+import { ValueList } from '../../tabs/ValueList'
 import { WhenRow } from './WhenRow'
-import { WhoSees, seenAfterWhose } from './WhoSees'
+import { WhoSees, countsAfterWhose, seenAfterWhose } from './WhoSees'
 import { useEdit } from './useEdit'
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
@@ -24,7 +24,6 @@ export function BoardTabs({ def, index: i, update }: { def: GameDefinition; inde
   const b = boards[i]
   const quiet = useEdit().quiet
   const gen = b.generate
-  const edit = (fn: (x: typeof b) => typeof b): void => update(d => ({ ...d, boards: (d.boards ?? []).map((x, k) => (k === i ? fn(x) : x)) }))
   const tabs: DrawerTab[] = [
     {
       id: 'paint', label: 'Paint', body: (
@@ -44,9 +43,10 @@ export function BoardTabs({ def, index: i, update }: { def: GameDefinition; inde
       id: 'details', label: 'Details', body: (
         <>
           <WhenRow thing={{ kind: 'board', id: b.id }} withChanges />
-          <WhoSees whose={b.scope ?? 'shared'} seen={b.visibility ?? 'public'} disabled={ws.readOnly}
-            onWhose={v => quiet('Change whose it is', d => C.setBoardWho(d, b.id, v, seenAfterWhose(v, b.visibility ?? 'public')))}
-            onSeen={v => quiet('Change who sees it', d => C.setBoardWho(d, b.id, b.scope ?? 'shared', v))} />
+          <WhoSees whose={b.scope ?? 'shared'} seen={b.visibility ?? 'public'} counts={b.counts ?? 'public'} disabled={ws.readOnly}
+            onWhose={v => quiet('Change whose it is', d => C.setBoardWho(d, b.id, v, seenAfterWhose(v, b.visibility ?? 'public'), countsAfterWhose(v, b.counts ?? 'public')))}
+            onSeen={v => quiet('Change who sees it', d => C.setBoardWho(d, b.id, b.scope ?? 'shared', v))}
+            onCounts={v => quiet('Change who sees the counts', d => C.setBoardWho(d, b.id, b.scope ?? 'shared', b.visibility ?? 'public', v))} />
           {gen && gen.kind !== 'track' && (
             <Group title="Corners and sides">
               <Switch label="Corners" on={gen.corners === true} disabled={ws.readOnly || (gen.corners !== true && !fits(withCorners(gen, true)))} title="A point where cells meet, to put pieces on"
@@ -55,11 +55,8 @@ export function BoardTabs({ def, index: i, update }: { def: GameDefinition; inde
                 onChange={on => quiet(on ? 'Turn sides on' : 'Turn sides off', d => setCornersAndSides(d, b.id, { sides: on }))} />
             </Group>
           )}
-          <ValuesBlock def={def} kind="board" id={b.id} state={b.state}
-            onState={r => edit(x => { const n = { ...x }; if (Object.keys(r).length === 0) delete n.state; else n.state = r; return n })} />
-          <ValuesBlock def={def} kind="board" id={b.id} state={b.linkState} field="linkState"
-            onState={r => edit(x => { const n = { ...x }; if (Object.keys(r).length === 0) delete n.linkState; else n.linkState = r; return n })} />
-          <Fold title="Advanced" defaultOpen={false}><BoardFields def={def} index={i} update={update} /></Fold>
+          <ValueList path={`boards[${i}].vars`} def={def} owner={{ kind: 'board', id: b.id }} whose={b.scope ?? 'shared'} update={update} />
+          <Fold title="Advanced" defaultOpen={false}><BoardFields def={def} index={i} update={update} inDrawer /></Fold>
         </>
       ),
     },

@@ -1,7 +1,8 @@
 // Two small rules of the piece sheet's footer: the "Per player" tick (it needs a place of the right kind to start in), and yes/no values
 // ("crowned", "revealed") that a piece type carries and rules can switch. A yes/no value is a declared `state` entry, so it is the same
 // thing the Promote tile and rule cards already read.
-import type { ComponentSet, GameDefinition, Json } from '../../../../engine/types'
+import type { ComponentSet, GameDefinition } from '../../../../engine/types'
+import { isToggleValue, valueIds } from '../../../../engine/values'
 import { sanitizeProp } from './sheetModel'
 
 const zonesOf = (def: GameDefinition): { id: string; scope: string }[] => (def.zones ?? []).filter(z => z.id)
@@ -26,21 +27,20 @@ const RESERVED = new Set(['owner', 'id', 'zone', 'count', 'name'])
 
 /** The yes/no values of a piece type. */
 export function flagsOf(set: ComponentSet): string[] {
-  return Object.entries(set.state ?? {}).filter(([, v]) => v === true || v === false || (typeof v === 'object' && v !== null && !Array.isArray(v) && (v as { type?: Json }).type === 'toggle')).map(([k]) => k)
+  return (set.vars ?? []).filter(isToggleValue).map(v => v.id)
 }
 
 /** Adds a yes/no value that starts as "no". An error is a plain reason. */
 export function addFlag(set: ComponentSet, text: string, columns: string[]): { set: ComponentSet } | { error: string } {
   const name = sanitizeProp(text)
   if (name === '') return { error: 'Give it a name' }
-  if (RESERVED.has(name) || columns.includes(name) || name in (set.state ?? {})) return { error: 'That name is taken' }
-  return { set: { ...set, state: { ...(set.state ?? {}), [name]: { type: 'toggle', initial: false } } } }
+  if (RESERVED.has(name) || columns.includes(name) || valueIds(set.vars).includes(name)) return { error: 'That name is taken' }
+  return { set: { ...set, vars: [...(set.vars ?? []), { id: name, type: 'toggle', initial: false }] } }
 }
 
 export function removeFlag(set: ComponentSet, name: string): ComponentSet {
-  const state = { ...(set.state ?? {}) }
-  delete state[name]
-  const n: ComponentSet = { ...set, state }
-  if (Object.keys(state).length === 0) delete n.state
+  const vars = (set.vars ?? []).filter(v => v.id !== name)
+  const n: ComponentSet = { ...set, vars }
+  if (vars.length === 0) delete n.vars
   return n
 }

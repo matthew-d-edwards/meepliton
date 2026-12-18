@@ -1,5 +1,6 @@
 // The "When" row: a few tiles that each make the same rule the old menu item made, and a list of the rules a thing already has.
 import type { GameDefinition } from '../../../../engine/types'
+import { valueIds } from '../../../../engine/values'
 import * as C from '../commands'
 import { Thing, splitSpace, usesOf } from '../model'
 
@@ -13,10 +14,10 @@ export interface WhenTile {
 
 /** The declared changeable values of a piece type, a place or a board. */
 export function stateKeys(def: GameDefinition, t: Thing): string[] {
-  const state = t.kind === 'piece' ? def.components.find(x => x.id === t.id)?.state
-    : t.kind === 'place' ? def.zones.find(x => x.id === t.id)?.state
-    : t.kind === 'board' ? (def.boards ?? []).find(x => x.id === t.id)?.state : undefined
-  return Object.keys(state ?? {})
+  const vars = t.kind === 'piece' ? def.components.find(x => x.id === t.id)?.vars
+    : t.kind === 'place' ? def.zones.find(x => x.id === t.id)?.vars
+    : t.kind === 'board' ? (def.boards ?? []).find(x => x.id === t.id)?.vars : undefined
+  return valueIds(vars)
 }
 
 /** "Changes" for something with changeable values: the rule for one value. With none yet, it gives the thing a yes/no value first. */

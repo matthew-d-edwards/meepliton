@@ -362,7 +362,8 @@ function useBack(back: ImageRef | string | null | undefined): { ref: ImageRef | 
 const MAX_SPREAD = 9
 
 interface BackProps {
-  count: number
+  /** null: the viewer is not shown how many, so the pile is drawn face down without a number. */
+  count: number | null
   label: string
   /** The zone's own back picture. */
   back?: ImageRef | string | null
@@ -373,8 +374,8 @@ interface BackProps {
 export function CardBack({ count, label, back, spread = false }: BackProps) {
   const art = useBack(back)
   if (count === 0) return <div className={styles.empty}>Empty</div>
-  const name = `${spoken(label)}: ${count} ${count === 1 ? 'card' : 'cards'}, face down`
-  if (art.ref && spread && count > 1) {
+  const name = count === null ? `${spoken(label)}: face down` : `${spoken(label)}: ${count} ${count === 1 ? 'card' : 'cards'}, face down`
+  if (art.ref && spread && count !== null && count > 1) {
     const shown = Math.min(count, MAX_SPREAD)
     return (
       <div className={styles.backFan} role="group" aria-label={name}>
@@ -383,18 +384,18 @@ export function CardBack({ count, label, back, spread = false }: BackProps) {
             <GameImage className={styles.fillBox} image={art.ref} alt="" decorative fit="cover" onFail={art.fail} />
           </span>
         ))}
-        <span className={styles.artCount} aria-hidden="true">{count}</span>
+        {count !== null && <span className={styles.artCount} aria-hidden="true">{count}</span>}
       </div>
     )
   }
   return (
     <div
-      className={`${styles.card} ${styles.back} ${art.ref ? styles.withArt : ''} ${count > 1 ? styles.stacked : ''}`}
+      className={`${styles.card} ${styles.back} ${art.ref ? styles.withArt : ''} ${count !== null && count > 1 ? styles.stacked : ''}`}
       role="group"
       aria-label={name}
     >
       {art.ref && <GameImage className={styles.fillBox} image={art.ref} alt="" decorative fit="cover" onFail={art.fail} />}
-      <span className={art.ref ? styles.artCount : styles.backCount} aria-hidden="true">{count}</span>
+      {count !== null && <span className={art.ref ? styles.artCount : styles.backCount} aria-hidden="true">{count}</span>}
     </div>
   )
 }

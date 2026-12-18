@@ -60,7 +60,7 @@ describe('the When tiles', () => {
     const id = d.zones[0].id
     const r = whenChanges(d, { kind: 'place', id })
     expect(r).not.toBeNull()
-    expect(Object.keys(r?.def.zones.find(z => z.id === id)?.state ?? {}).length).toBe(1)
+    expect((r?.def.zones.find(z => z.id === id)?.vars ?? []).length).toBe(1)
     expect((r?.def.rules ?? []).length).toBe((d.rules ?? []).length + 1)
   })
 })

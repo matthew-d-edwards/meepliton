@@ -61,7 +61,6 @@ export const sampleCatalog: Catalog = {
     { name: 'col', category: 'Boards', doc: 'Column of a space.', params: [e('space')] },
     { name: 'step', category: 'Boards', doc: 'Space some steps away.', params: [e('space'), e('dRow'), e('dCol')] },
     { name: 'line', category: 'Boards', doc: 'Spaces in a direction.', params: [e('space'), e('dRow'), e('dCol')] },
-    { name: 'neighbors', category: 'Boards', doc: 'Orthogonal neighbours.', params: [e('space')] },
     { name: 'around', category: 'Boards', doc: 'Eight surrounding spaces.', params: [e('space')] },
     { name: 'spaceOf', category: 'Boards', doc: 'Space a piece is on.', params: [e('component')] },
     { name: 'seatColor', category: 'Boards', doc: 'Colour for a seat.', params: [e('player')] },

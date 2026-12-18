@@ -38,7 +38,7 @@ export function elemKindOf(list: Arg | undefined, env: Env, depth = 0): Elem {
   if (isRef(list, 'players') || isRef(list, 'order')) return 'player'
   if (isCall(list, 'opponents') || isCall(list, 'teammates')) return 'player'
   if (isCall(list)) {
-    if (['spaces', 'linked', 'neighbors', 'ray', 'around', 'reachable', 'line'].includes(list.fn)) return 'place'
+    if (['spaces', 'linked', 'ray', 'around', 'reachable', 'line'].includes(list.fn)) return 'place'
     if (['filter', 'sortBy', 'reverse', 'take', 'drop', 'distinct', 'without', 'concat'].includes(list.fn)) return elemKindOf(list.args[0], env, depth + 1)
     const f = (env.def.functions ?? []).find(x => x.id === list.fn)
     if (f) return elemKindOf(f.body, env, depth + 1)
@@ -96,7 +96,7 @@ function columnType(def: GameDefinition, prop: string): SlotType {
 const NUMBER_FNS = new Set(['count', 'countWhere', 'sum', 'sumOf', 'minOf', 'maxOf', 'min', 'max', 'abs', 'random', 'length', 'rows', 'cols', 'row', 'col', 'indexOf', 'pathCost', 'floor', 'ceil', 'round', 'seat'])
 const BOOL_FNS = new Set(['any', 'all', 'isEmpty', 'contains', 'containsText', 'startsWith', 'endsWith', 'has'])
 const TEXT_FNS = new Set(['str', 'join', 'upper', 'lower', 'seatColor'])
-const LIST_SPACE_FNS = new Set(['spaces', 'linked', 'neighbors', 'ray', 'around', 'reachable', 'line', 'linksAt', 'cells', 'corners', 'beside', 'linksWithin'])
+const LIST_SPACE_FNS = new Set(['spaces', 'linked', 'ray', 'around', 'reachable', 'line', 'linksAt', 'cells', 'corners', 'beside', 'linksWithin'])
 
 /** What a node gives: a number, a piece, a place... `any` when it cannot be told. */
 export function typeOf(n: Expr | Arg | undefined, env: Env, depth = 0): SlotType {

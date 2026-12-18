@@ -1,6 +1,7 @@
 // Art tools, the pure part: names of pictures and sheet cells, where a picture is used, and the expressions the Workshop
 // writes so the designer never has to type `"deck#" + ...`. Everything here takes a definition and returns the next one.
 import type { AssetRef, BoardDef, ComponentSet, GameDefinition, ImageCell, SheetDef } from '../../../../engine/types'
+import { valueIds } from '../../../../engine/values'
 import type { Cmd, CmdResult } from '../commands'
 import type { Thing } from '../model'
 import { thingForPath } from '../model'
@@ -199,7 +200,7 @@ export function discriminator(def: GameDefinition): { prop: string; valueOf: (se
   const sets = def.components
   if (sets.length <= 1) return null
   for (const prop of ['kind', 'piece', 'type', 'pieceType']) {
-    const clash = sets.some(s => Object.keys(s.product ?? {}).includes(prop) || Object.keys(s.state ?? {}).includes(prop) || (s.items ?? []).some(i => i.props && prop in i.props))
+    const clash = sets.some(s => Object.keys(s.product ?? {}).includes(prop) || valueIds(s.vars).includes(prop) || (s.items ?? []).some(i => i.props && prop in i.props))
     if (clash) continue
     const values = sets.map(s => (s.props && prop in s.props ? String(s.props[prop]) : s.id))
     if (new Set(values).size !== values.length) continue

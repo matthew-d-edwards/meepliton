@@ -1,6 +1,7 @@
 // "Winner" tiles. Each one writes small functions: the first is `who wins` (a list of players, called by the end rules),
 // then a score for one player. When the game has no score of its own the same score becomes `result.score`.
 import type { GameDefinition } from '../../../../../engine/types'
+import { isNumberValue } from '../../../../../engine/values'
 import type { Question } from '../../recipes'
 import type { BlockKind, GenCtx, Output, Settings } from '../types'
 import { optionsOf, playerPlaces, playerValues } from './end'
@@ -15,7 +16,7 @@ export function numberProps(d: GameDefinition): string[] {
     scan(c.props)
     scan(c.product as Record<string, unknown> | undefined)
     for (const it of c.items ?? []) scan(it.props as Record<string, unknown> | undefined)
-    for (const [k, v] of Object.entries(c.state ?? {})) if (typeof v === 'number') out.add(k)
+    for (const v of c.vars ?? []) if (isNumberValue(v)) out.add(v.id)
   }
   return [...out]
 }

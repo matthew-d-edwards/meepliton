@@ -3,7 +3,7 @@ import type { GameDefinition } from '../../../../engine/types'
 import { buildFlow } from './flowModel'
 import { readNext, setNext } from './nextModel'
 
-const game = (phases: unknown[]): GameDefinition => ({ schemaVersion: 2, meta: { name: 'B', description: '', minPlayers: 2, maxPlayers: 2 }, components: [], zones: [], vars: [], actions: [], phases }) as unknown as GameDefinition
+const game = (phases: unknown[]): GameDefinition => ({ schemaVersion: 3, meta: { name: 'B', description: '', minPlayers: 2, maxPlayers: 2 }, components: [], zones: [], vars: [], actions: [], phases }) as unknown as GameDefinition
 
 describe('setNext', () => {
   it('treats a step whose only exit is enter(...) as read-only, not as none', () => {

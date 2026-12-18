@@ -78,7 +78,7 @@ export function stateWords(state: Record<string, Json> | undefined): string {
   return Object.entries(state).map(([k, v]) => `${k}: ${v === true ? 'yes' : v === false ? 'no' : v === null ? 'none' : typeof v === 'object' ? JSON.stringify(v) : String(v)}`).join(', ')
 }
 
-function contents(cards: CardView[], count?: number): string {
+function contents(cards: CardView[], count?: number | null): string {
   if (cards.length === 0) return count ? `${count} ${count === 1 ? 'piece' : 'pieces'}, face down` : 'empty'
   const top = describeCard(cards[cards.length - 1])
   const total = Math.max(countPieces(cards), count ?? 0)
@@ -157,7 +157,7 @@ function anySelected(key: string | null, cards: CardView[], selectedIds: Readonl
   return any
 }
 
-function CellPieces({ cards, target, selected, count, showBadge, live, dropOk = false }: { cards: CardView[]; target: string | null; selected: boolean; count?: number; showBadge: boolean; live: boolean; dropOk?: boolean }) {
+function CellPieces({ cards, target, selected, count, showBadge, live, dropOk = false }: { cards: CardView[]; target: string | null; selected: boolean; count?: number | null; showBadge: boolean; live: boolean; dropOk?: boolean }) {
   const top = cards[cards.length - 1]
   const total = Math.max(countPieces(cards), count ?? 0)
   const carried = top?.on ?? []

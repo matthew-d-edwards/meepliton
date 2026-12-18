@@ -1,5 +1,6 @@
 // What each thing's action menu offers. Entries are phrased as what the designer wants to do.
 import type { GameDefinition } from '../../../engine/types'
+import { valueIds } from '../../../engine/values'
 import * as C from './commands'
 import * as K from './comfort'
 import * as P from './promptModel'
@@ -64,8 +65,8 @@ function organise(_def: GameDefinition, t: Thing, withPicture: boolean): MenuEnt
 }
 
 function stateEntries(def: GameDefinition, kind: 'piece' | 'place' | 'board', id: string): MenuEntry[] {
-  const state = kind === 'piece' ? def.components.find(x => x.id === id)?.state : kind === 'place' ? def.zones.find(x => x.id === id)?.state : (def.boards ?? []).find(x => x.id === id)?.state
-  const keys = Object.keys(state ?? {})
+  const vars = kind === 'piece' ? def.components.find(x => x.id === id)?.vars : kind === 'place' ? def.zones.find(x => x.id === id)?.vars : (def.boards ?? []).find(x => x.id === id)?.vars
+  const keys = valueIds(vars)
   return [E('whenChanges', 'When one of its values changes...', 'add', {
     disabled: keys.length === 0 ? `Needs a changeable value first. Use ${kind === 'piece' ? 'Give it a changeable value' : 'Give it a changeable value'}.` : undefined,
     children: keys.map(k => E(`wc-${k}`, k, 'add', { run: d => C.whenWatched(d, `${id}.${k}`, `${id} ${k}`) })),

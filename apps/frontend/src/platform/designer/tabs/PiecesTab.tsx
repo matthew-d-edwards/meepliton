@@ -1,4 +1,4 @@
-import type { BoardDef, ComponentSet, GameDefinition, Json, VarDef, ZoneDef, ZoneScope, ZoneVisibility } from '../../../engine/types'
+import type { BoardDef, ComponentSet, GameDefinition, Json, VarDef, ZoneDef } from '../../../engine/types'
 import { CheckField, NumberField, SegField, SelectField, TextField, uniqueId } from '../fields'
 import { useDesigner, fieldId } from '../context'
 import { ChipInput, DiagnosticList, ListItem, Section, moveItem } from '../ui'
@@ -11,7 +11,10 @@ import { assetUrl } from '../api'
 import { ExprSlot } from '../slots/RuleSlot'
 import { BoardEditor } from './BoardEditor'
 import { KeyValueRows, parseScalar, renameKey, replaceAt } from './kv'
-import { DeclaredValues, PropertyFields, stripDecl } from './PropertyDecl'
+import { PropertyFields, stripDecl } from './PropertyDecl'
+import { ValueList } from './ValueList'
+import { SeenBy, WhoSees, countsAfterWhose, seenAfterWhose } from '../workshop/drawer/WhoSees'
+import { withBoardWho, withZoneWho } from '../../../engine/values'
 import type { Scalar } from './kv'
 
 interface Props { def: GameDefinition; update: (fn: (d: GameDefinition) => GameDefinition) => void }
@@ -206,7 +209,7 @@ type UpdateFn = (fn: (d: GameDefinition) => GameDefinition) => void
 interface ItemProps { def: GameDefinition; index: number; update: UpdateFn }
 
 /** The editing form of one piece type (a component set). Shared by the tabbed editor and the Workshop inspector. */
-export function PieceTypeFields({ def, index: i, update }: ItemProps) {
+export function PieceTypeFields({ def, index: i, update, inDrawer = false }: ItemProps & { inDrawer?: boolean }) {
   const { readOnly, base } = useDesigner()
   const s = def.components[i]
   const p = `components[${i}]`
@@ -245,15 +248,7 @@ export function PieceTypeFields({ def, index: i, update }: ItemProps) {
           readOnly={readOnly}
           onChange={r => upd({ ...s, props: onlyScalars(r) })}
         />
-        <DeclaredValues
-          path={`${p}.state`}
-          label="Changeable values"
-          hint="Values each piece remembers and your rules can change, such as which way a tile is turned or whether it is wounded. Say what each can be, and where it starts."
-          addLabel="Add a changeable value"
-          rows={s.state ?? {}}
-          def={def}
-          onChange={r => { const n = { ...s }; if (Object.keys(r).length === 0) delete n.state; else n.state = r; upd(n) }}
-        />
+        {!inDrawer && <ValueList path={`${p}.vars`} def={def} owner={{ kind: 'piece', id: s.id }} update={update} />}
         <BehaviourEditor path={p} scope="type" value={{ abilities: s.abilities, rules: s.rules, modifiers: s.modifiers }}
           onChange={b => {
             const n: ComponentSet = { ...s }
@@ -269,31 +264,7 @@ export function PieceTypeFields({ def, index: i, update }: ItemProps) {
 }
 
 /** The editing form of one board (spaces, links, picture). */
-/** Whose a place container is and who sees its pieces: the same two fields for a zone and for a board. */
-function WhoFields({ path, noun, scope, visibility, onChange }: { path: string; noun: 'zone' | 'board'; scope: ZoneScope; visibility: ZoneVisibility; onChange: (scope: ZoneScope, visibility: ZoneVisibility) => void }) {
-  const { readOnly } = useDesigner()
-  return (
-    <>
-      <SegField
-        path={`${path}.scope`} label={`Whose ${noun} is it?`} readOnly={readOnly} value={scope}
-        options={[{ value: 'shared', label: 'Shared by everyone' }, { value: 'player', label: 'One for each player' }]}
-        onChange={v => onChange(v, v === 'shared' && visibility === 'owner' ? 'public' : visibility)}
-      />
-      <SelectField
-        path={`${path}.visibility`} label="Who sees the cards?" value={visibility}
-        options={[
-          { value: 'public', label: 'Everyone sees all cards' },
-          { value: 'owner', label: 'Only the owner', disabled: scope === 'shared' },
-          { value: 'hidden', label: 'Nobody (face down)' },
-          { value: 'top', label: 'Only the top card' },
-        ]}
-        onChange={v => onChange(scope, v)}
-      />
-    </>
-  )
-}
-
-export function BoardFields({ def, index: i, update }: ItemProps) {
+export function BoardFields({ def, index: i, update, inDrawer = false }: ItemProps & { inDrawer?: boolean }) {
   const { readOnly } = useDesigner()
   const diags = useFieldDiagnostics('boards')
   const b = (def.boards ?? [])[i]
@@ -304,20 +275,14 @@ export function BoardFields({ def, index: i, update }: ItemProps) {
   const own = diags.filter(d => d.path === p)
   return (
     <>
-        <WhoFields path={p} noun="board" scope={b.scope ?? 'shared'} visibility={b.visibility ?? 'public'}
-          onChange={(scope, visibility) => edit(x => { const n = { ...x }; if (scope === 'shared') delete n.scope; else n.scope = scope; if (visibility === 'public') delete n.visibility; else n.visibility = visibility; return n })} />
+        {!inDrawer && <WhoSees whose={b.scope ?? 'shared'} seen={b.visibility ?? 'public'} counts={b.counts ?? 'public'} disabled={readOnly}
+          onWhose={v => edit(x => withBoardWho(x, v, seenAfterWhose(v, x.visibility ?? 'public'), countsAfterWhose(v, x.counts ?? 'public')))}
+          onSeen={v => edit(x => withBoardWho(x, x.scope ?? 'shared', v, x.counts ?? 'public'))}
+          onCounts={v => edit(x => withBoardWho(x, x.scope ?? 'shared', x.visibility ?? 'public', v))} />}
         <CheckField path={`${p}.live`} label="Live: pieces on this board have their rules switched on" readOnly={readOnly}
           checked={b.live ?? false} onChange={on => edit(x => { const n = { ...x }; if (on) n.live = true; else delete n.live; return n })} />
         <BoardEditor board={b} index={i} edit={edit} imageUrl={artId ? assetUrl(artId) : null} />
-        <DeclaredValues
-          path={`${p}.state`}
-          label="Changeable values of each space"
-          hint="Facts every space of this board remembers, such as whether it is flooded. Each space starts with the value given here."
-          addLabel="Add a changeable value"
-          rows={b.state ?? {}}
-          def={def}
-          onChange={r => edit(x => { const n = { ...x }; if (Object.keys(r).length === 0) delete n.state; else n.state = r; return n })}
-        />
+        {!inDrawer && <ValueList path={`${p}.vars`} def={def} owner={{ kind: 'board', id: b.id }} whose={b.scope ?? 'shared'} update={update} />}
         <WhenControl path={`${p}.when`} noun="board" when={b.when} onChange={v => edit(x => { const n = { ...x }; if (v === undefined) delete n.when; else n.when = v; return n })} />
         <DiagnosticList items={own} />
     </>
@@ -336,7 +301,10 @@ export function ZoneFields({ def, index: i, update }: ItemProps) {
           <TextField path={`${p}.id`} slug label="Name" value={z.id} onChange={v => upd({ ...z, id: v })} />
           <TextField path={`${p}.label`} label="Label shown to players" value={z.label ?? ''} onChange={v => upd({ ...z, label: v })} />
         </div>
-        <WhoFields path={p} noun="zone" scope={z.scope} visibility={z.visibility} onChange={(scope, visibility) => upd({ ...z, scope, visibility })} />
+        <WhoSees whose={z.scope} seen={z.visibility} counts={z.counts ?? 'public'} disabled={readOnly}
+          onWhose={v => upd(withZoneWho({ ...z, scope: v, visibility: seenAfterWhose(v, z.visibility), counts: countsAfterWhose(v, z.counts ?? 'public') }))}
+          onSeen={v => upd(withZoneWho({ ...z, visibility: v }))}
+          onCounts={v => upd(withZoneWho({ ...z, counts: v }))} />
         <SegField
           path={`${p}.layout`} label="Layout" readOnly={readOnly} value={z.layout ?? 'pile'}
           options={[{ value: 'pile', label: '\u25A3 Pile' }, { value: 'row', label: '\u25AD\u25AD\u25AD Row' }, { value: 'fan', label: '\u2312 Fan' }]}
@@ -345,15 +313,7 @@ export function ZoneFields({ def, index: i, update }: ItemProps) {
         <CheckField path={`${p}.live`} label="Live: pieces here have their rules switched on" readOnly={readOnly}
           checked={z.live ?? false} onChange={on => { const n = { ...z }; if (on) n.live = true; else delete n.live; upd(n) }} />
         <p className="dz-hint">Piece rules and modifiers only work while the piece is in a live zone or board, for example an area for pieces in play. Hands and decks are usually not live.</p>
-        <DeclaredValues
-          path={`${p}.state`}
-          label="Changeable values of this place"
-          hint="Facts about the place itself that rules can change, such as whether a market is open. Everyone can see them."
-          addLabel="Add a changeable value"
-          rows={z.state ?? {}}
-          def={def}
-          onChange={r => { const n = { ...z }; if (Object.keys(r).length === 0) delete n.state; else n.state = r; upd(n) }}
-        />
+        <ValueList path={`${p}.vars`} def={def} owner={{ kind: 'place', id: z.id }} whose={z.scope} update={update} />
         <WhenControl path={`${p}.when`} noun="zone" when={z.when} onChange={v => { const n = { ...z }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
     </>
   )
@@ -388,16 +348,7 @@ export function VarFields({ def, index: i, update }: ItemProps) {
           <PropertyFields path={p} value={v} noun="value" readOnly={readOnly} def={def}
             onChange={n => upd({ ...stripDecl(v), ...n })} />
         )}
-        <SelectField
-          path={`${p}.visibility`} label="Who can see it"
-          value={v.visibility ?? 'public'}
-          options={[
-            { value: 'public', label: 'Everyone' },
-            { value: 'owner', label: 'Only that player', disabled: v.scope === 'shared' },
-            { value: 'hidden', label: 'Nobody (only the rules can use it)' },
-          ]}
-          onChange={x => upd({ ...v, visibility: x === 'public' ? undefined : x })}
-        />
+        <SeenBy seen={v.visibility ?? 'public'} canOwn={v.scope === 'player'} disabled={readOnly} onSeen={x => upd({ ...v, visibility: x === 'public' ? undefined : x })} />
         <CheckField path={`${p}.show`} label="Show to players" readOnly={readOnly} checked={v.show ?? false} onChange={x => upd({ ...v, show: x })} />
         <WhenControl path={`${p}.when`} noun="variable" when={v.when} onChange={x => { const n = { ...v }; if (x === undefined) delete n.when; else n.when = x; upd(n) }} />
     </>

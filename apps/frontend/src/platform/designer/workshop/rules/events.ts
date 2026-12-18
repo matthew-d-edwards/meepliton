@@ -2,6 +2,7 @@
 // "A card is played" is written as a `moved` rule (`piece`, `from`, `to` are bound), never as an `acted` rule, so the rule can see the card.
 // Nothing here rewrites a rule on its own: a rule is read into an event, and written only when the designer changes the event.
 import type { Expr, GameDefinition, RuleDef } from '../../../../engine/types'
+import { valueIds } from '../../../../engine/values'
 import { andJoin, andList, bin, get, isBin, isGet, isLit, isRef, lit, ref } from '../sentence/ast'
 import { watchChoices } from '../sentence/env'
 
@@ -282,7 +283,7 @@ export function spaceProps(def: GameDefinition): string[] {
   const out = new Set<string>()
   for (const b of def.boards ?? []) {
     for (const s of b.spaces ?? []) for (const k of Object.keys(s.props ?? {})) if (k !== 'index') out.add(k)
-    for (const k of Object.keys(b.state ?? {})) out.add(k)
+    for (const k of valueIds(b.vars, 'space')) out.add(k)
   }
   return [...out]
 }

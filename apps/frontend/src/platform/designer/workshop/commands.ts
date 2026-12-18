@@ -1,6 +1,7 @@
 // The command layer: every edit the Workshop makes on its own (menus, palette, drops) is one of these.
 // A command takes a definition and returns the next one, where to land, and a sentence for the live region.
-import type { ActionDef, BoardDef, ComponentSet, GameDefinition, Json, OptionDef, PhaseDef, RuleDef, Script, VarDef, ZoneDef, ZoneScope, ZoneVisibility } from '../../../engine/types'
+import type { ActionDef, BoardDef, ComponentSet, GameDefinition, OptionDef, PhaseDef, RuleDef, Script, VarDef, ValueDef, ValueVisibility, ZoneDef, ZoneScope, ZoneVisibility } from '../../../engine/types'
+import { ValueOwner, valueIds, valuesOf, withBoardWho, withValues } from '../../../engine/values'
 import { uniqueId } from '../fields'
 import { knownProps } from './sentence/env'
 import { dropWidgetsOf } from './grid/gridModel'
@@ -398,7 +399,7 @@ export const DECLARED_KINDS: { id: 'choice' | 'toggle' | 'number' | 'text' | 'pl
   { id: 'piece', label: 'A piece', word: 'target' },
 ]
 
-function newDecl(kind: (typeof DECLARED_KINDS)[number]['id']): Json {
+function newDecl(kind: (typeof DECLARED_KINDS)[number]['id']): Omit<ValueDef, 'id'> {
   switch (kind) {
     case 'choice': return { type: 'choice', values: ['first', 'second'], initial: 'first' }
     case 'toggle': return { type: 'toggle', initial: false }
@@ -409,20 +410,22 @@ function newDecl(kind: (typeof DECLARED_KINDS)[number]['id']): Json {
   }
 }
 
-/** Give a piece type, a place or a board's spaces (or, with `field: 'linkState'`, a board's links) a changeable value that says what it may be. */
-export function addDeclaredValue(def: GameDefinition, target: Thing, kind: (typeof DECLARED_KINDS)[number]['id'], field: 'state' | 'linkState' = 'state'): CmdResult | null {
+/** Give a piece type, a place or a board (its spaces, or with `on: 'link'` its links) a changeable value that says what it may be. */
+export function addDeclaredValue(def: GameDefinition, thing: Thing, kind: (typeof DECLARED_KINDS)[number]['id'], on?: 'link'): CmdResult | null {
   const word = DECLARED_KINDS.find(k => k.id === kind)?.word ?? 'value'
-  const sec = target.kind === 'piece' ? 'components' : target.kind === 'place' ? 'zones' : target.kind === 'board' ? 'boards' : null
-  if (!sec || (field === 'linkState' && sec !== 'boards')) return null
-  const list = (def[sec] as unknown as ({ id: string; state?: Record<string, Json>; linkState?: Record<string, Json> })[] | undefined) ?? []
-  const i = list.findIndex(x => x.id === target.id)
-  if (i < 0) return null
-  // A name means one thing on a board: a value of its spaces and a value of its links never share one (section 25.1).
-  const taken = [...Object.keys(list[i].state ?? {}), ...Object.keys(list[i].linkState ?? {})]
-  const name = uniqueId(word, taken)
-  const next = list.map((x, j) => (j === i ? { ...x, [field]: { ...(x[field] ?? {}), [name]: newDecl(kind) } } : x))
-  const what = field === 'linkState' ? 'a changeable value on each link' : 'a changeable value'
-  return { def: { ...def, [sec]: next }, select: target, focus: `${sec}[${i}].${field}`, message: `Gave ${target.id} ${what} called ${name}. Say what it can be.` }
+  if (thing.kind !== 'piece' && thing.kind !== 'place' && thing.kind !== 'board') return null
+  const target: ValueOwner = { kind: thing.kind, id: thing.id }
+  if (on === 'link' && target.kind !== 'board') return null
+  const holder = (target.kind === 'piece' ? def.components : target.kind === 'place' ? def.zones : def.boards ?? []).find(x => x.id === target.id)
+  if (!holder) return null
+  // One name means one value on a thing: a value of a board's spaces and a value of its links never share one.
+  const vars = valuesOf(def, target)
+  const name = uniqueId(word, valueIds(vars))
+  const entry: ValueDef = { id: name, ...(on ? { on } : {}), ...newDecl(kind) }
+  const sec = target.kind === 'piece' ? 'components' : target.kind === 'place' ? 'zones' : 'boards'
+  const i = (def[sec] as { id: string }[] | undefined ?? []).findIndex(x => x.id === target.id)
+  const what = on === 'link' ? 'a changeable value on each link' : 'a changeable value'
+  return { def: withValues(def, target, [...vars, entry]), select: target, focus: `${sec}[${i}].vars`, message: `Gave ${target.id} ${what} called ${name}. Say what it can be.` }
 }
 
 // ── Places, values, stages ───────────────────────────────────────────────────
@@ -460,15 +463,15 @@ export function setPlace<K extends keyof ZoneDef>(def: GameDefinition, placeId: 
 }
 
 /** Whose a board is and who sees its pieces: the same two settings as a zone. The defaults (shared, all) are left unwritten. */
-export function setBoardWho(def: GameDefinition, boardId: string, scope: ZoneScope, visibility: ZoneVisibility): CmdResult | null {
+export function setBoardWho(def: GameDefinition, boardId: string, scope: ZoneScope, visibility: ZoneVisibility, counts: ValueVisibility = boardCounts(def, boardId)): CmdResult | null {
   const boards = def.boards ?? []
   const i = boards.findIndex(b => b.id === boardId)
   if (i < 0) return null
-  const next: BoardDef = { ...boards[i] }
-  if (scope === 'shared') delete next.scope; else next.scope = scope
-  if (visibility === 'public') delete next.visibility; else next.visibility = visibility
+  const next = withBoardWho(boards[i], scope, visibility, scope === 'shared' && counts === 'owner' ? 'public' : counts)
   return { def: { ...def, boards: boards.map((b, j) => (j === i ? next : b)) }, select: { kind: 'board', id: boardId }, message: '' }
 }
+
+const boardCounts = (def: GameDefinition, boardId: string): ValueVisibility => (def.boards ?? []).find(b => b.id === boardId)?.counts ?? 'public'
 
 export function setValue(def: GameDefinition, valueId: string, patch: Partial<VarDef>, message: string, drop: (keyof VarDef)[] = []): CmdResult | null {
   const i = def.vars.findIndex(v => v.id === valueId)

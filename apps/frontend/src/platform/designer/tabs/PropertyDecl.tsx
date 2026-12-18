@@ -1,8 +1,7 @@
 // Declaring a changeable value: what kind it is and what it may be (format reference, section 21.1).
-// One editor for a game value, a player value, a piece's values, a place's values and a board's space values.
+// The kind editor shared by every value (a game's, a player's, a piece's, a zone's, a board's); the list of them is ValueList.
 import type { GameDefinition, Json, PropertyDecl, PropertyType } from '../../../engine/types'
 import { CheckField, NumberField, SelectField, TextField, uniqueId } from '../fields'
-import { useDesigner } from '../context'
 import { DiagnosticList, InfoButton } from '../ui'
 import { fieldId, useFieldDiagnostics } from '../context'
 import { parseJson } from './kv'
@@ -31,18 +30,6 @@ export function uiTypeOf(d: Decl): UiType {
   if (typeof d.initial === 'boolean') return 'toggle'
   if (typeof d.initial === 'string') return 'text'
   return 'any'
-}
-
-/** A starting value in the engine's own words ("true", "null", a list) is read back; anything else is text. */
-export function declOf(raw: Json | undefined): Decl {
-  if (raw !== null && typeof raw === 'object' && !Array.isArray(raw) && typeof (raw as { type?: Json }).type === 'string') return raw as unknown as Decl
-  return { initial: raw === undefined ? null : raw }
-}
-
-/** The JSON for a value: its declaration, or just the starting value when nothing is declared. */
-export function rawOf(d: Decl): Json {
-  const clean = Object.fromEntries(Object.entries(d).filter(([, v]) => v !== undefined))
-  return d.type === undefined ? (d.initial === undefined ? null : d.initial) : (clean as unknown as Json)
 }
 
 const CHECKED = ['choice', 'player', 'piece', 'place', 'list']
@@ -195,40 +182,6 @@ export function PropertyFields({ path, value: d, onChange, startLabel = 'Starts 
       )}
       <DiagnosticList items={diags} />
     </>
-  )
-}
-
-/** A list of named values, each with its kind (for a piece type, a place, or the spaces of a board). */
-export function DeclaredValues({ path, label, hint, addLabel, rows, onChange, def }: {
-  path: string; label: string; hint: string; addLabel: string; rows: Record<string, Json>; onChange: (r: Record<string, Json>) => void; def: GameDefinition
-}) {
-  const { readOnly } = useDesigner()
-  const diags = useFieldDiagnostics(path)
-  const names = Object.keys(rows)
-  const rename = (from: string, to: string): void => {
-    const out: Record<string, Json> = {}
-    for (const [k, v] of Object.entries(rows)) out[k === from ? to : k] = v
-    onChange(out)
-  }
-  return (
-    <div className="dz-field" id={fieldId(path)} tabIndex={-1}>
-      <span className="dz-label">{label} <InfoButton label={`About ${label}`} text={hint} /></span>
-      <ul className="dz-sublist">
-        {names.map(k => {
-          const d = declOf(rows[k])
-          return (
-            <li key={k} className="dz-subitem">
-              <TextField path={`${path}.${k}.name`} slug label="Name" value={k} onChange={v => { if (v !== k) rename(k, v) }} />
-              <PropertyFields path={`${path}.${k}`} value={d} noun="value" readOnly={readOnly} def={def}
-                onChange={n => onChange({ ...rows, [k]: rawOf(n) })} />
-              {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => { const n = { ...rows }; delete n[k]; onChange(n) }}>Remove {k}</button>}
-            </li>
-          )
-        })}
-      </ul>
-      {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => onChange({ ...rows, [uniqueId('value', names)]: 0 })}>{addLabel}</button>}
-      <DiagnosticList items={diags} />
-    </div>
   )
 }
 

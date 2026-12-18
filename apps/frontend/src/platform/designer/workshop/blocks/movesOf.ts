@@ -50,8 +50,8 @@ function reachable(def: GameDefinition, a: ActionDef): Set<string> {
 }
 
 /** The values a piece type declares itself (a yes/no, a column, a fixed value), as names. */
-function ownNames(c: { state?: object; props?: object; product?: object; items?: { props?: object }[] }): Set<string> {
-  const out = new Set<string>([...Object.keys(c.state ?? {}), ...Object.keys(c.props ?? {}), ...Object.keys(c.product ?? {})])
+function ownNames(c: { vars?: { id: string }[]; props?: object; product?: object; items?: { props?: object }[] }): Set<string> {
+  const out = new Set<string>([...(c.vars ?? []).map(v => v.id), ...Object.keys(c.props ?? {}), ...Object.keys(c.product ?? {})])
   for (const it of c.items ?? []) for (const k of Object.keys(it.props ?? {})) out.add(k)
   return out
 }

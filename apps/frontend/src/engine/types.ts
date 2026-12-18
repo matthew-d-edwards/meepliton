@@ -57,7 +57,7 @@ export interface BuilderMeta {
 }
 
 export interface GameDefinition {
-  schemaVersion: 2
+  schemaVersion: 3
   /** Section 22. Never played; absent from what a table stores. */
   builder?: BuilderMeta
   meta: {
@@ -283,8 +283,8 @@ export interface ComponentSet {
   zone: string
   product?: Record<string, (string | number | boolean)[]>
   props?: Record<string, string | number | boolean>
-  /** Per-piece values that rules may change. */
-  state?: Record<string, Json>
+  /** Per-piece values that rules may change (section 33.1). */
+  vars?: ValueDef[]
   count?: number
   /** `player`: one set per player; instances get a read-only `owner` property. */
   scope?: ZoneScope
@@ -379,15 +379,15 @@ export interface BoardDef {
   when?: Expr
   /** Section 18.1: how it is drawn. Default `pieces`. */
   display?: DisplayMode
-  /** Section 21.1: changeable values of each space, declared or bare. */
-  state?: Record<string, Json>
-  /** Section 25.1: changeable values of each link, declared or bare. */
-  linkState?: Record<string, Json>
+  /** Section 33.1: changeable values of each space, and of each link with `on: 'link'` (after the space values). */
+  vars?: ValueDef[]
+  /** Section 33.2: who is told how many pieces each place holds. */
+  counts?: ValueVisibility
   generate?: BoardGenerator
   /** Entries `{ id, off: true }` switch a generated space off (section 26); see `HoleEntry`. */
-  spaces?: { id: string; label?: string; x: number; y: number; w?: number; h?: number; outline?: SpaceOutline; color?: string; props?: Record<string, PropValue> }[]
-  /** `draw` says whether this link is drawn (section 25.4); `state` its starting values (section 25.1). */
-  links?: { id?: string; from: string; to: string; draw?: boolean; kind?: string; oneWay?: boolean; place?: boolean; props?: Record<string, PropValue>; state?: Record<string, Json> }[]
+  spaces?: { id: string; label?: string; x: number; y: number; w?: number; h?: number; outline?: SpaceOutline; color?: string; props?: Record<string, PropValue>; initial?: Record<string, Json> }[]
+  /** `draw` says whether this link is drawn (section 25.4); `initial` its starting values (section 33.1). */
+  links?: { id?: string; from: string; to: string; draw?: boolean; kind?: string; oneWay?: boolean; place?: boolean; props?: Record<string, PropValue>; initial?: Record<string, Json> }[]
 }
 
 export type ZoneScope = 'shared' | 'player'
@@ -406,8 +406,19 @@ export interface ZoneDef {
   when?: Expr
   /** Section 18.1: how it is drawn. Default `pieces`. */
   display?: DisplayMode
-  /** Section 21.1: changeable values of the place, declared or bare. */
-  state?: Record<string, Json>
+  /** Section 33.1: changeable values of the place. */
+  vars?: ValueDef[]
+  /** Section 33.2: who is told how many pieces it holds. */
+  counts?: ValueVisibility
+}
+
+export type ValueVisibility = 'public' | 'owner' | 'hidden'
+
+/** Section 33.1: one value on a piece type, a zone or a board; `on: 'link'` (boards only) makes it a value of each link. */
+export interface ValueDef extends PropertyDecl {
+  id: string
+  on?: 'space' | 'link'
+  visibility?: ValueVisibility
 }
 
 export interface VarDef extends PropertyDecl {
@@ -416,7 +427,7 @@ export interface VarDef extends PropertyDecl {
   initial?: Json
   /** A derived variable: recalculated when read, never assigned. */
   compute?: Expr
-  visibility?: 'public' | 'owner' | 'hidden'
+  visibility?: ValueVisibility
   label?: string
   show?: boolean
   /** Section 18.1: `none` keeps the value in the game but does not draw it. */
@@ -596,12 +607,13 @@ export interface ZoneView {
   visibility: ZoneVisibility
   /** How the designer wants it drawn (section 18). Default "pieces". */
   display?: DisplayMode
-  count: number
+  /** null when the viewer is not shown the count. */
+  count: number | null
   /** bottom → top; null when the viewer may not see the cards. */
   cards: CardView[] | null
   /** Proposed (not in the spec yet): the back picture for this zone's hidden pieces; else `style.cardBackImage`. */
   back?: ImageRef
-  /** Section 21.1: the zone's changeable values; present only when the zone declares some. Public to every viewer. */
+  /** Section 21.1: the zone's changeable values; only those this viewer is shown. */
   state?: Record<string, Json>
 }
 
@@ -634,8 +646,8 @@ export interface SpaceView {
   outline: SpaceOutline
   /** bottom → top; null when the viewer may not see the pieces (the count is still sent). */
   cards: CardView[] | null
-  /** How many pieces are here (may exceed `cards.length` when some are hidden). */
-  count?: number
+  /** How many pieces are here (may exceed `cards.length` when some are hidden); null when the viewer is not shown it. */
+  count?: number | null
   /** A palette name or hex colour for the space itself, when the game gives one. */
   color?: string | null
   /** Picture of the space itself. */
@@ -658,8 +670,8 @@ export interface LinkView {
   drawn: boolean
   /** null when the viewer may not see the pieces. */
   cards: CardView[] | null
-  count?: number
-  /** Section 25.3: the link's declared values; present only when its board declares `linkState`. Public. */
+  count?: number | null
+  /** Section 25.3: the link's declared values this viewer is shown. */
   state?: Record<string, Json>
 }
 

@@ -28,7 +28,7 @@ describe('yes/no values', () => {
     if ('error' in r) throw new Error(r.error)
     expect(flagsOf(r.set)).toEqual(['Crowned'])
     expect(togglesOf(r.set)).toEqual(['Crowned'])
-    expect(removeFlag(r.set, 'Crowned').state).toBeUndefined()
+    expect(removeFlag(r.set, 'Crowned').vars).toBeUndefined()
   })
   it('refuses empty, taken and reserved names', () => {
     expect(addFlag(piece, ' ', [])).toEqual({ error: 'Give it a name' })

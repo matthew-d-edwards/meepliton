@@ -5,6 +5,7 @@
 //   - a name a step made up ("work out the roll") reads as what it is for, or as a tidy version of the name.
 // The words are read-only; changing them goes through the editors.
 import type { Expr, GameDefinition, Lambda, Stmt } from '../../../../engine/types'
+import { isToggleValue, valueNamed } from '../../../../engine/values'
 import { Arg, isLambda, keyOf } from './ast'
 import { type Env, knownProps } from './env'
 
@@ -69,8 +70,8 @@ function declared(def: GameDefinition, id: string): { phrase: string; kind: 'var
 /** True when a name of a piece property is an on/off switch in the game ("king", "faceUp"). */
 function isSwitch(def: GameDefinition, prop: string): boolean {
   for (const c of def.components) {
-    const s = (c.state ?? {})[prop] as { type?: string; initial?: unknown } | undefined
-    if (s && (s.type === 'toggle' || typeof s.initial === 'boolean')) return true
+    const s = valueNamed(c.vars, prop)
+    if (s && isToggleValue(s)) return true
   }
   const v = varOf(def, prop)
   return v !== undefined && typeof v.initial === 'boolean'
@@ -102,7 +103,7 @@ const withName = (cx: Cx, name: string, local: Local): Cx => ({ ...cx, names: ne
 const rememberedKind = (k: 'number' | 'list' | 'piece' | 'player' | 'place'): Kind | null => (k === 'list' ? null : k === 'place' ? 'space' : k)
 
 const ZONE_CALLS = new Set(['allOn'])
-const SPACE_CALLS = new Set(['spaces', 'cells', 'corners', 'beside', 'linked', 'neighbors', 'ray', 'around', 'reachable', 'spread', 'line'])
+const SPACE_CALLS = new Set(['spaces', 'cells', 'corners', 'beside', 'linked', 'ray', 'around', 'reachable', 'spread', 'line'])
 const LINK_CALLS = new Set(['links', 'linksAt', 'linksBetween', 'linksWithin'])
 const KEEP_KIND_CALLS = new Set(['filter', 'sortBy', 'take', 'drop', 'reverse', 'distinct', 'without', 'concat', 'union', 'intersect', 'minBy', 'maxBy', 'first', 'last', 'top', 'bottom'])
 
@@ -184,7 +185,7 @@ function usageKind(name: string, body: unknown, cx: Cx): Kind | null {
     if (n.op === 'binary' && ['+', '-', '*', '/', '%', '<', '>', '<=', '>='].includes(n.operator) && [n.left, n.right].some(x => isNode(x) && x.op === 'ref' && x.name === name)) found = 'number'
     if (n.op === 'call' && n.args.some(a => isNode(a) && a.op === 'ref' && a.name === name)) {
       if (['spaceOf', 'owner', 'holderPlayer', 'zoneOf', 'holder'].includes(n.fn)) found = 'piece'
-      else if (['row', 'col', 'linked', 'neighbors', 'around'].includes(n.fn)) found = 'space'
+      else if (['row', 'col', 'linked', 'around'].includes(n.fn)) found = 'space'
       else if (['next', 'prev', 'opponents', 'teammates'].includes(n.fn)) found = 'player'
     }
   })
@@ -579,7 +580,7 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
       const n = a(1); return wrap(board, n)(() => `space ${n} of ${board}`)
     }
     case 'link': { const x = a(0); const n = a(1); return wrap(x, n)(() => `link ${n} of ${x}`) }
-    case 'linked': case 'neighbors': { const x = a(0); return wrap(x)(() => `the spaces next to ${x}`) }
+    case 'linked': { const x = a(0); return wrap(x)(() => `the spaces next to ${x}`) }
     case 'go': { const x = a(0); const k = args[1] === undefined ? '' : a(1); return wrap(x, k)(() => `the space reached from ${x}${k ? ` going ${k}` : ''}`) }
     case 'ray': { const x = a(0); const k = args[1] === undefined ? '' : a(1); return wrap(x, k)(() => `the spaces in a line from ${x}${k ? ` going ${k}` : ''}`) }
     case 'linksAt': { const x = a(0); const k = args[1] === undefined ? '' : a(1); return wrap(x, k)(() => `the ${k ? `${k} ` : ''}links touching ${x}`) }

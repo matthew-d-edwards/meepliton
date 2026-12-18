@@ -70,7 +70,7 @@ const SAMPLES: Sample[] = [
   S('lambda-misplaced', 'rules[0].if', "filter() needs a lambda for 'test', written like x => expression.", /^Has a calculation in the wrong place$/),
   S('counted-assign', 'actions[0].effect', "'playable' is a derived variable (it has a 'compute') and cannot be assigned.", /^Tries to set a counted value$/),
   S('counted-watched', 'rules[1].var', "'activeSuit' is a derived variable, which cannot change by itself; watch the variables it is computed from.", /^Watches \u201CSuit to match\u201D, which is counted, not stored$/),
-  S('assign-fixed', 'actions[0].effect', "'rank' is a fixed property of a piece and cannot be assigned; declare it under the set's \"state\" to make it changeable.", /^\u201Crank\u201D is fixed and cannot be changed$/),
+  S('assign-fixed', 'actions[0].effect', "'rank' is a fixed property of a piece and cannot be assigned; declare it under the set's \"vars\" to make it changeable.", /^\u201Crank\u201D is fixed and cannot be changed$/),
   S('assign-not-changeable', 'actions[0].effect', "'hand' is not a player variable or piece state, so it cannot be assigned.", /^\u201CHand\u201D cannot be changed$/),
   S('assign-not-changeable', 'actions[0].effect', "Cannot assign to 'x': only local variables, global variables, 'current' and player variables can be assigned.", /^Sets \u201Cx\u201D, which no longer exists$/),
   S('assign-parameter', 'procedures[0].body', "'n' is a parameter and cannot be assigned to.", /^Tries to change something it was handed$/),
@@ -106,10 +106,15 @@ const SAMPLES: Sample[] = [
   S('over-limit', 'boards', 'A game can have at most 8 boards.', /^Goes over a size limit of the game$/),
   S('over-limit', 'boards[0]', 'A board can have at most 400 spaces (this one has 900).', /^Goes over a size limit of the game$/),
   S('start-value-not-allowed', 'actions[0].effect', "'purple' can never be a value of 'colour': it takes red, green or blue.", /^A value here can never be that$/),
-  S('start-value-not-allowed', 'components[0].state.level', "The starting value 12 is not allowed for 'level': it must be a number from 0 to 10.", /^A value here can never be that$/),
+  S('start-value-not-allowed', 'components[0].vars[0].initial', "The starting value 12 is not allowed for 'level': it must be a number from 0 to 10.", /^A value here can never be that$/),
   S('owner-visibility', 'zones[1].visibility', "Only player zones can have 'owner' visibility.", /^Only a per-player place can be private$/),
+  S('owner-visibility', 'boards[0].vars[0].visibility', "Only a value of a player's zone or board can have 'owner' visibility.", /^Only a per-player place can be private$/),
+  S('owner-counts', 'zones[1].counts', "Only player zones can show their counts to the 'owner' only.", /^Only a per-player place can show its count to its owner$/),
+  S('compute-elsewhere', 'components[0].vars[0].compute', "Only a value of the game or of a player can be worked out with 'compute'.", /^Only a game or player value can be worked out$/),
+  S('start-not-a-value', 'boards[0].spaces[0].initial.owned', "'initial' on a space gives starting values for the board's values; 'owned' is not one of the board's 'vars' on a space.", /^Starts a value the board does not have$/),
+  S('state-vs-fixed', 'components[0].vars[0].id', "'id' is a built-in property of places and cannot be a changeable value.", /^A column and a changeable value share a name$/),
   S('counted-no-start', 'vars[0].initial', "A derived variable (with 'compute') has no starting value; 'initial' is ignored.", /^A counted value has no starting value$/),
-  S('state-vs-fixed', 'boards[0].state.cost', "'cost' is also a fixed property of this board's spaces; a value is either fixed or changeable.", /^A column and a changeable value share a name$/),
+  S('state-vs-fixed', 'boards[0].vars[0].id', "'cost' is also a fixed property of this board's spaces; a value is either fixed or changeable.", /^A column and a changeable value share a name$/),
   S('sheet-limits', 'assets[0].sheet', "A sheet can have at most 1024 cells; 40 x 40 is 1600.", /^The picture sheet has a wrong size$/),
   S('board-generate', 'boards[0].generate', 'A track needs at least 2 spaces.', /^The board\u2019s size is not set right$/),
   S('board-colour', 'boards[0].view.space.color', 'A colour is a palette name (red, dark, blue, green, gold, plain, gray) or written #rgb or #rrggbb.', /^A colour is not written right$/),
@@ -225,7 +230,7 @@ describe('every message the server can send becomes a sentence', () => {
 })
 
 describe('what the Workshop works out itself', () => {
-  const blankWith = (effect: string): GameDefinition => ({ schemaVersion: 2, meta: { name: 'Blank', description: '', minPlayers: 2, maxPlayers: 2 }, components: [], zones: [], vars: [],
+  const blankWith = (effect: string): GameDefinition => ({ schemaVersion: 3, meta: { name: 'Blank', description: '', minPlayers: 2, maxPlayers: 2 }, components: [], zones: [], vars: [],
     phases: [{ id: 'play', label: 'Play', active: 'current', actions: ['score'] }],
     actions: [{ id: 'score', label: 'Score a point', params: [], require: [], effect }] } as unknown as GameDefinition)
 

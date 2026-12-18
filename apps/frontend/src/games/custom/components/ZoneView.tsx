@@ -127,7 +127,9 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
   const dropAttrs = zone.owner === null ? { 'data-drop': zone.id, 'data-drop-ok': dropOk ? 'true' : undefined } : {}
   const stateText = stateWords(zone.state)
   if (zone.display === 'count') return <CountChip label={label} count={count} />
-  const noun = count === 1 ? 'card' : 'cards'
+  // A count the viewer is not shown: the cards they do see are what there is to count.
+  const shown: number | null = count ?? (cards === null ? null : cards.length)
+  const noun = shown === 1 ? 'card' : 'cards'
   const renderCard = (c: CardView) => {
     const carries = (c.on?.length ?? 0) > 0 || selectable.has(onKey(c.id)) || selectedIds.has(onKey(c.id))
     if (carries) return <PieceTree key={c.id} card={c} zoneLabel={label} owner={zone.owner} dimmed={dimUnselectable} />
@@ -154,13 +156,13 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
     const top = cards[cards.length - 1]
     body = (
       <div
-        className={`${styles.pile} ${count > 1 ? styles.stacked : ''}`}
+        className={`${styles.pile} ${(shown ?? 0) > 1 ? styles.stacked : ''}`}
         data-art={hasArt([top]) ? 'true' : undefined}
         role="group"
-        aria-label={`${spoken(label)}: top card ${describeCard(top)},${count} ${noun}`}
+        aria-label={`${spoken(label)}: top card ${describeCard(top)},${shown} ${noun}`}
       >
         {renderCard(top)}
-        {count > 1 && <span className={styles.badge} aria-hidden="true">{count}</span>}
+        {(shown ?? 0) > 1 && <span className={styles.badge} aria-hidden="true">{shown}</span>}
       </div>
     )
   } else {
@@ -189,7 +191,7 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
   const fit = zoneArt[zone.id]?.fit === 'cover' ? 'cover' : 'contain'
   return (
     <section className={`${styles.zone} ${compact ? styles.zoneCompact : ''}`} aria-labelledby={headingId} {...dropAttrs} {...editHost?.attrs('place', zone.id)}>
-      <h3 id={headingId} className={styles.zoneHeading}><RichText text={label} /> ({count}){dropOk && <strong className={styles.dropWord}> {'\u2193'} Drop here</strong>}</h3>
+      <h3 id={headingId} className={styles.zoneHeading}><RichText text={label} />{shown !== null && <> ({shown})</>}{dropOk && <strong className={styles.dropWord}> {'\u2193'} Drop here</strong>}</h3>
       {stateText && <p className={styles.zoneState}>{stateText}</p>}
       {mat
         ? (
