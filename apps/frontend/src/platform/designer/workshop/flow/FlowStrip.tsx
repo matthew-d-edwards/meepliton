@@ -74,13 +74,15 @@ function Chip({ s, n, total, model, current, roving, tags, tools, onPick, onKey,
     s.passThrough ? 'Moves on at once.' : '',
     s.out.length ? `Goes to ${s.out.map(o => `${nameOf(o.to)}${o.kind === 'enter' ? ' on top' : ''}${o.conditional ? ' sometimes' : ''}`).join(', ')}.` : '',
     s.computedOut ? 'Where it goes next is decided by a rule.' : '',
+    errors > 0 ? `${errors} problem${errors === 1 ? '' : 's'}.` : '',
+    warnings > 0 ? `${warnings} warning${warnings === 1 ? '' : 's'}.` : '',
   ].filter(Boolean).join(' ')
   void model
   return (
     <li ref={drop.setNodeRef} className={`dz-fl-item${drop.isOver && ws.dragging ? ' dz-drop-over' : ''}`}>
       <button type="button" data-dz-focus={key} data-dz-fl={key}
         className={`dz-fl-chip${current ? ' dz-fl-current' : ''}${notReached ? ' dz-fl-lost' : ''}${s.stuck && !notReached ? ' dz-fl-stuck' : ''}${s.passThrough ? ' dz-fl-pass' : ''}`}
-        tabIndex={roving.tabIndex(key)} aria-current={current ? 'true' : undefined} aria-label={sentence} title={sentence}
+        tabIndex={roving.tabIndex(key)} aria-current={current ? 'true' : undefined} aria-label={sentence} aria-describedby="dz-fl-keys" title={sentence}
         onFocus={roving.onFocusRow(key)} onClick={() => onPick(t)} {...trigger}
         onKeyDown={e => { onKey(e, s); if (!e.defaultPrevented) trigger.onKeyDown(e) }}>
         <span className="dz-fl-line" aria-hidden="true">

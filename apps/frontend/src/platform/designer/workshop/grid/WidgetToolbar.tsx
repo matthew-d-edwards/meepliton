@@ -54,7 +54,16 @@ export function WidgetToolbar({ name, buttons, seat, frame, canvas, view, pinned
   return (
     <div
       ref={ref} className="dz-gr-toolbar" data-pinned={pinned ? 'true' : undefined} data-edge={pinned ? edge : undefined} role="toolbar" aria-label={`${name}: actions`} style={style}
-      onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onEscape() } }}
+      onKeyDown={e => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onEscape(); return }
+        const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+        if (step === 0 || (e.target as HTMLElement).tagName === 'SELECT') return
+        const list = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled)'))
+        const at = list.indexOf(e.target as HTMLElement)
+        if (at < 0 || list.length === 0) return
+        e.preventDefault(); e.stopPropagation()
+        list[(at + step + list.length) % list.length].focus()
+      }}
       onPointerDown={e => e.stopPropagation()}
     >
       <span className="dz-gr-toolname">{name}</span>
@@ -68,7 +77,7 @@ export function WidgetToolbar({ name, buttons, seat, frame, canvas, view, pinned
       )}
       {buttons.map(b => (
         <button
-          key={b.id} type="button" className={`dz-gr-toolbtn${b.danger ? ' dz-gr-danger' : ''}`} title={b.title} aria-label={`${b.label} ${name}`}
+          key={b.id} type="button" className={`dz-gr-toolbtn${b.danger ? ' dz-gr-danger' : ''}`} title={b.title} aria-label={b.title === b.label || b.title.startsWith(`${b.label} `) ? `${b.label} ${name}` : `${b.label} ${name}: ${b.title}`}
           aria-pressed={b.pressed} disabled={b.disabled} onClick={b.run}
         >{b.label}</button>
       ))}

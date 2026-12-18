@@ -469,6 +469,7 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
         </div>
       )}
       <p className="sr-only" role="status" aria-live="polite">{said}</p>
+      <p className="sr-only" id="dz-gr-keys">{readOnly ? 'Arrow keys go to the next widget.' : 'Arrow keys go to the next widget. Enter picks it up to move or resize. Delete removes it.'}</p>
       <div
         ref={boxRef} className="dz-gr-scroller" data-files={fileOver ? 'true' : undefined} tabIndex={-1}
         onDragOver={onFileOver} onDragLeave={() => setFileOver(false)} onDrop={onFileDrop}
@@ -495,7 +496,8 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
                   return (
                     <WidgetFrame
                       key={w.id} id={w.id} type={w.type} name={nm} box={frameOf(p.rect)} blank={blank}
-                      label={`${nm}, column ${p.rect.x}, row ${p.rect.y}, ${p.rect.w} by ${p.rect.h}`}
+                      label={`${nm}, column ${p.rect.x}, row ${p.rect.y}, ${p.rect.w} by ${p.rect.h}${isMissing(def, w) ? ', missing' : ''}${(() => { const pr = problemOf(w); return pr ? `, ${pr.toLowerCase()}` : '' })()}`}
+                      describedBy="dz-gr-keys"
                       selected={isSel} grabbed={grabbed === w.id} moving={isMoving && gesture} pushed={!!draft?.pushed.includes(w.id)}
                       missing={isMissing(def, w)} layer={w.layer} tabStop={tabStopId === w.id} problem={problemOf(w)}
                       focusKey={(() => { const t = thingOf(def, w); return t ? thingKey(t) : undefined })()}

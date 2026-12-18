@@ -295,7 +295,7 @@ function Cell({ s, cursor, picked, tokens }: { s: EditSpace; cursor: boolean; pi
   const f = fillOf(s.color)
   const off = s.outline === 'none'
   const style = { left: `${s.x}%`, top: `${s.y}%`, width: `${s.w}%`, height: `${s.h}%`, ...f.vars } as CSSProperties
-  const parts = [s.label, s.kind ? s.kind : '', s.color && !s.kind ? s.color : '', off ? 'off' : '', ...(tokens ?? []).map(t => t.title)].filter(Boolean)
+  const parts = [s.label, s.kind ? s.kind : '', s.color && !s.kind ? s.color : '', off ? 'off' : '', ...(tokens ?? []).map(t => t.title), picked ? 'selected' : ''].filter(Boolean)
   return (
     <button
       type="button" className="dz-be-cell" style={style} tabIndex={cursor ? 0 : -1}

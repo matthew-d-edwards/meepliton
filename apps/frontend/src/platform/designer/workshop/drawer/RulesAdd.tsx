@@ -46,9 +46,17 @@ export function RulesAdd() {
         Add <span aria-hidden="true">{'\u25BE'}</span>
       </button>
       {open && (
-        <div className="dz-pop dz-dr-addpop" id="dz-rules-add" role="group" aria-label="Add">
+        <div className="dz-pop dz-dr-addpop" id="dz-rules-add" role="group" aria-label="Add"
+          onKeyDown={e => {
+            const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0
+            if (step === 0) return
+            const list = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button'))
+            const at = list.indexOf(document.activeElement as HTMLElement)
+            e.preventDefault()
+            list[(Math.max(0, at) + step + list.length) % list.length]?.focus()
+          }}>
           {items.map(it => (
-            <button key={it.label} type="button" className="dz-quiet dz-dr-additem" title={it.title} onClick={() => { setOpen(false); it.run() }}>{it.label}</button>
+            <button key={it.label} type="button" className="dz-quiet dz-dr-additem" title={it.title} onClick={() => { setOpen(false); btn.current?.focus(); it.run() }}>{it.label}</button>
           ))}
         </div>
       )}

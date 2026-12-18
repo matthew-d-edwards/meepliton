@@ -58,7 +58,7 @@ export function Tray({ def, readOnly, piece, setPiece, owner, setOwner, pattern,
               title={`${c.id}${c.perPlayer ? ', one set for each player' : ''}`}>
               <span className="dz-be-token dz-su-swatch" data-seat={c.perPlayer ? '0' : 'x'} aria-hidden="true">{initial(c.id)}</span>
               {c.id}
-              {!countIsComputed(c) && <span className="dz-su-count" aria-label={`${used} of ${total} on the board`}>{used}/{total}</span>}
+              {!countIsComputed(c) && <span className="dz-su-count"><span aria-hidden="true">{used}/{total}</span><span className="sr-only">{`, ${used} of ${total} on the board`}</span></span>}
             </button>
           )
         })}

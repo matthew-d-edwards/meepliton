@@ -141,7 +141,7 @@ function StageView({ def, stageId, back, props }: { def: GameDefinition; stageId
       {!readOnly && (
         <div className={`dz-ri-adds${actions.length === 0 ? ' dz-ri-adds-empty' : ''}`}>
           <button type="button" className={actions.length === 0 ? 'btn btn-secondary dz-tap' : 'dz-quiet'} onClick={() => commit('Add a move', d => C.addAction(d, ph.id))}>Add move</button>
-          <button type="button" className="dz-quiet" onClick={() => openLibrary()}>Mechanic</button>
+          <button type="button" className="dz-quiet" onClick={() => openLibrary()}><span className="sr-only">Add a </span>Mechanic</button>
           {others.length > 0 && (
             <div className="dz-allow">
               <label htmlFor={selectId} className="sr-only">Allow an existing move here</label>

@@ -45,10 +45,22 @@ export function Stepper({ label, value, onChange, disabled, min }: { label: stri
 
 /** A few values to choose from, side by side. */
 export function ValueChips({ label, values, current, onPick, disabled }: { label: string; values: { id: string; label: string }[]; current: string; onPick: (id: string) => void; disabled?: boolean }) {
+  // One tab stop; the arrow keys move to and choose the next value, as a radio group does.
+  const stop = values.some(v => v.id === current) ? current : values[0]?.id
+  const arrow = (e: KeyboardEvent<HTMLSpanElement>): void => {
+    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+    if (step === 0 || disabled || values.length === 0) return
+    e.preventDefault()
+    const at = values.findIndex(v => v.id === current)
+    const next = values[(Math.max(0, at) + step + values.length) % values.length]
+    onPick(next.id)
+    const radios = e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')
+    window.setTimeout(() => radios[values.indexOf(next)]?.focus(), 0)
+  }
   return (
-    <span className="dz-chips" role="radiogroup" aria-label={label}>
+    <span className="dz-chips" role="radiogroup" aria-label={label} onKeyDown={arrow}>
       {values.map(v => (
-        <button key={v.id} type="button" role="radio" aria-checked={v.id === current} disabled={disabled} className={`dz-chipbtn dz-tap${v.id === current ? ' dz-on' : ''}`} onClick={() => onPick(v.id)}>{v.label}</button>
+        <button key={v.id} type="button" role="radio" aria-checked={v.id === current} tabIndex={v.id === stop ? 0 : -1} disabled={disabled} className={`dz-chipbtn dz-tap${v.id === current ? ' dz-on' : ''}`} onClick={() => onPick(v.id)}>{v.label}</button>
       ))}
     </span>
   )

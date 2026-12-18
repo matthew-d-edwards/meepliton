@@ -139,7 +139,7 @@ export function RulesList({ def, current, onPick }: { def: GameDefinition; curre
               <div className="dz-rl-chips" role="group" aria-label="Show in the Index">
                 {CHIPS.map(c => (
                   <button key={c.id} type="button" className="dz-rl-chip dz-tap" aria-pressed={chip === c.id} onClick={() => setChip(c.id)}>
-                    {c.label}<span className="dz-rl-chipn">{chipRows(c.id).length}</span>
+                    {c.label}<span className="sr-only">, </span><span className="dz-rl-chipn">{chipRows(c.id).length}</span>
                   </button>
                 ))}
               </div>
@@ -148,8 +148,8 @@ export function RulesList({ def, current, onPick }: { def: GameDefinition; curre
                 {shown.length === 0 && <li className="dz-rl-hint">None</li>}
                 {chip === 'fine' && !ws.readOnly && (
                   <li className="dz-rl-addrow dz-rl-addpair">
-                    <button type="button" className="dz-quiet dz-rl-add" onClick={() => ws.commit('Add a calculation', d => C.addCalc(d))}>Calculation</button>
-                    <button type="button" className="dz-quiet dz-rl-add" onClick={() => ws.commit('Add a routine', d => C.addRoutine(d))}>Routine</button>
+                    <button type="button" className="dz-quiet dz-rl-add" onClick={() => ws.commit('Add a calculation', d => C.addCalc(d))}><span className="sr-only">Add a </span>Calculation</button>
+                    <button type="button" className="dz-quiet dz-rl-add" onClick={() => ws.commit('Add a routine', d => C.addRoutine(d))}><span className="sr-only">Add a </span>Routine</button>
                   </li>
                 )}
               </ul>

@@ -107,7 +107,7 @@ export function Palette({ variant, slim, readOnly, onAdd, onHover, onDrop, onClo
   return (
     <>
       <div className="dz-pl-scrim" aria-hidden="true" onClick={onClose} />
-      <div className="dz-pl dz-pl-sheet" role="dialog" aria-label="Add to the table">
+      <div className="dz-pl dz-pl-sheet" role="dialog" aria-modal="true" aria-label="Add to the table">
         <div className="dz-pl-sheet-head">
           <h3 className="dz-pl-sheet-title">Add</h3>
           <button type="button" className="dz-quiet" onClick={onClose}>Close</button>

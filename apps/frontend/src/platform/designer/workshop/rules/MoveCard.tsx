@@ -144,7 +144,7 @@ export function MoveCard({ def, index: i, update, readOnly }: { def: GameDefinit
       {!readOnly && (
         <div className="dz-ru-addrow">
           <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => upd({ ...a, require: [...reqs, { when: '', message: 'You cannot do that now.' }] })}>
-            {reqs.length === 0 ? 'Add \u201Callowed if\u201D' : 'Add another'}
+            {reqs.length === 0 ? 'Add \u201Callowed if\u201D' : <>Add another<span className="sr-only"> condition</span></>}
           </button>
         </div>
       )}

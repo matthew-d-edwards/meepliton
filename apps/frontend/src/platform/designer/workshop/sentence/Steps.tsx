@@ -85,7 +85,7 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
           <span key={i} className="dz-or-item">
             {i > 0 && <span className="dz-joiner">or</span>}
             {n}
-            {!ro && parts.length > 1 && <button type="button" className="dz-x" aria-label={`Remove this part of the ${key} condition`} onClick={() => set(orJoin(parts.filter((_, j) => j !== i)))}>{'\u2715'}</button>}
+            {!ro && parts.length > 1 && <button type="button" className="dz-x" aria-label={`Remove \u201Cor\u201D part ${i + 1} of ${parts.length}`} onClick={() => set(orJoin(parts.filter((_, j) => j !== i)))}><span aria-hidden="true">{'\u2715'}</span></button>}
           </span>
         ))}
       </span>
@@ -416,7 +416,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
         if (isLit(t)) {
           return (
             <>Write <DraftInput label="Message" value={t.value} disabled={ro} onCommit={v => set({ ...a, args: [lit(v)] })} />
-              {!ro && <> <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => set({ ...a, args: [writeMessage([{ kind: 'text', value: t.value }, { kind: 'value', node: choicesFor(env, 'number')[0]?.node ?? 1 }])] })}>Add a value</button></>}
+              {!ro && <> <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => set({ ...a, args: [writeMessage([{ kind: 'text', value: t.value }, { kind: 'value', node: choicesFor(env, 'number')[0]?.node ?? 1 }])] })}>Add a value<span className="sr-only"> to the message</span></button></>}
               {' '}in the game log</>
           )
         }

@@ -1,11 +1,12 @@
 // Yes/no values on the piece sheet: the chips it has, and one field to add another ("crowned").
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { ComponentSet } from '../../../../engine/types'
 import { addFlag, flagsOf, removeFlag } from './pieceFlags'
 
 export function FlagBar({ set, columns, readOnly, onChange }: { set: ComponentSet; columns: string[]; readOnly: boolean; onChange: (next: ComponentSet, said: string) => void }) {
   const [text, setText] = useState('')
   const [problem, setProblem] = useState('')
+  const noteId = useId()
   const flags = flagsOf(set)
   const add = (): void => {
     if (text.trim() === '') return
@@ -26,11 +27,11 @@ export function FlagBar({ set, columns, readOnly, onChange }: { set: ComponentSe
       ))}
       {!readOnly && (
         <>
-          <input className="dz-ps-flagin" value={text} placeholder="crowned" aria-label="New yes/no value" aria-invalid={problem !== '' || undefined}
+          <input className="dz-ps-flagin" value={text} placeholder="crowned" aria-label="New yes/no value" aria-invalid={problem !== '' || undefined} aria-describedby={problem !== '' ? noteId : undefined}
             onChange={e => { setText(e.target.value); setProblem('') }}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add() } }} />
-          <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={text.trim() === ''} onClick={add}>Add</button>
-          {problem !== '' && <span className="dz-ps-note" role="status">{problem}</span>}
+          <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={text.trim() === ''} onClick={add}>Add<span className="sr-only"> yes/no value</span></button>
+          {problem !== '' && <span className="dz-ps-note" id={noteId} role="status">{problem}</span>}
         </>
       )}
     </div>

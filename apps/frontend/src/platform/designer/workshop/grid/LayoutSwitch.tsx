@@ -26,7 +26,7 @@ export function LayoutSwitch({ layout, setLayout, phoneCustom, wideCustom, onRes
         return (
           <>
             <span className="dz-gr-mode" title={custom ? 'Arranged by hand.' : 'Arranged for you until you change it.'}>{custom ? 'Custom' : 'Auto'}</span>
-            {custom && !compact && <button type="button" className="dz-quiet dz-gr-reset" disabled={readOnly} onClick={onReset} title="Back to automatic">Reset</button>}
+            {custom && !compact && <button type="button" className="dz-quiet dz-gr-reset" disabled={readOnly} onClick={onReset} title="Back to automatic" aria-label="Reset layout to automatic">Reset</button>}
           </>
         )
       })()}

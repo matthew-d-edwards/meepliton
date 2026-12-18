@@ -56,12 +56,25 @@ export function withClock(p: PhaseDef, secs: number | null): PhaseDef {
   return n
 }
 
+/** Arrow keys in a row of radio chips move to the next one that can be chosen and choose it. */
+function chipArrows(e: React.KeyboardEvent<HTMLElement>): void {
+  const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+  if (step === 0) return
+  const radios = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]:not(:disabled)'))
+  if (radios.length === 0) return
+  e.preventDefault()
+  const at = radios.indexOf(document.activeElement as HTMLButtonElement)
+  const next = radios[(Math.max(0, at) + step + radios.length) % radios.length]
+  next.focus()
+  next.click()
+}
+
 function Chips({ label, children }: { label: string; children: React.ReactNode }) {
   const id = useId()
   return (
     <div className="dz-sp-row">
       <span className="dz-sp-label" id={id}>{label}</span>
-      <span className="dz-sp-chips" role="radiogroup" aria-labelledby={id}>{children}</span>
+      <span className="dz-sp-chips" role="radiogroup" aria-labelledby={id} onKeyDown={chipArrows}>{children}</span>
     </div>
   )
 }

@@ -79,7 +79,7 @@ export function ActionMenu({ title, entries, at, onPick, onClose, plain = false 
             <p className="dz-actionmenu-title">{heading}</p>
           </div>
         </div>
-        <div role="menu" aria-label={`Actions for ${title}`} className="dz-actionmenu-list">
+        <div role="menu" aria-label={heading} className="dz-actionmenu-list">
           {groups.map(g => {
             const list = current.filter(e => e.group === g)
             if (list.length === 0) return null

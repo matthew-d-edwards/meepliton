@@ -45,7 +45,7 @@ export function ProblemList({ def, items, jump, commit, readOnly }: ListProps) {
                   <span aria-hidden="true">{p.severity === 'error' ? '\u2716 ' : '\u25B2 '}</span>
                   <span className="sr-only">{p.severity === 'error' ? 'Problem: ' : 'Warning: '}</span>
                   <strong className="dz-pb-thing">{p.thing}</strong> {'\u00B7'} {p.text}
-                  {p.count > 1 && <span className="dz-pb-count"> {'\u00D7'}{p.count}</span>}
+                  {p.count > 1 && <span className="dz-pb-count"><span aria-hidden="true"> {'\u00D7'}{p.count}</span><span className="sr-only">{`, ${p.count} times`}</span></span>}
                 </span>
                 <span className="dz-pb-acts">
                   <button type="button" className="btn btn-secondary btn-sm dz-tap" aria-label={`Show ${p.thing}: ${p.text}`} onClick={() => show(p)}>Show</button>
@@ -91,8 +91,8 @@ export function CheckList({ check, entries, finding, findMessage, onShowOne, onS
               </span>
               {e.kind === 'stuck' && (
                 finding
-                  ? <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={onStop}>Stop</button>
-                  : <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => onShowOne(e.players)}>Show one</button>
+                  ? <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={onStop}>Stop<span className="sr-only"> looking</span></button>
+                  : <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => onShowOne(e.players)}>Show one<span className="sr-only"> stuck game</span></button>
               )}
             </li>
           ))}
@@ -117,7 +117,7 @@ export function CheckList({ check, entries, finding, findMessage, onShowOne, onS
         )
       })}
       {entries.length === 0 && (
-        <p className="dz-hint">
+        <p className="dz-hint" role="status">
           {busy ? `Checking${'\u2026'}`
             : check.state === 'done' ? `Not stuck (${CHECK_GAMES} games${check.runs.length > 1 ? `, ${check.runs.map(r => r.players).join(' and ')} players` : ''})`
             : check.state === 'skipped' ? 'Fix problems first'

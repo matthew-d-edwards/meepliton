@@ -41,6 +41,8 @@ select.dz-sl { field-sizing: content; }
 .dz-chipbtn { min-height: 44px; padding: 0 var(--space-3); background: var(--surface-base); color: var(--text-bright); border: 1px solid var(--edge-strong); border-radius: var(--radius-pill); font: inherit; font-size: .9375rem; cursor: pointer; }
 .dz-chipbtn:hover:not(:disabled) { border-color: var(--neon-cyan); }
 .dz-chipbtn.dz-on { background: var(--accent-dim); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+/* The chosen chip carries a tick too, so the choice is not shown by colour alone. */
+.dz-chipbtn.dz-on::before { content: '\2713'; margin-right: var(--space-1); font-weight: 700; }
 .dz-chipbtn:disabled { cursor: default; }
 .dz-bycount-k { min-width: 9ch; color: var(--text-primary); }
 @media (max-width: 699px) {

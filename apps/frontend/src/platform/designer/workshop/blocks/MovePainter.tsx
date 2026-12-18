@@ -24,7 +24,7 @@ function RangeRow({ slide, range, disabled, onRange }: Pick<Props, 'slide' | 'ra
   const set = (n: number): void => onRange({ mode: 'slide', range: Math.max(2, Math.min(MAX_RANGE, n)) })
   return (
     <div className="dz-mp-range" role="group" aria-label="Range">
-      <button type="button" className="dz-mp-tab" aria-pressed={!slide} disabled={disabled} onClick={() => onRange({ mode: 'step', range: 0 })}>1</button>
+      <button type="button" className="dz-mp-tab" aria-pressed={!slide} disabled={disabled} onClick={() => onRange({ mode: 'step', range: 0 })} aria-label="1 square">1</button>
       <span className="dz-mp-upto" data-on={upTo || undefined}>
         <button type="button" className="dz-mp-tab" aria-pressed={upTo} disabled={disabled} onClick={() => { if (!upTo) set(2) }}>Up to{upTo ? ` ${range}` : ''}</button>
         {upTo && (
@@ -34,7 +34,7 @@ function RangeRow({ slide, range, disabled, onRange }: Pick<Props, 'slide' | 'ra
           </>
         )}
       </span>
-      <button type="button" className="dz-mp-tab" aria-pressed={slide && range === 0} disabled={disabled} onClick={() => onRange({ mode: 'slide', range: 0 })}>Any</button>
+      <button type="button" className="dz-mp-tab" aria-pressed={slide && range === 0} disabled={disabled} onClick={() => onRange({ mode: 'slide', range: 0 })} aria-label="Any distance">Any</button>
     </div>
   )
 }
@@ -60,8 +60,10 @@ export function MovePainter({ kind, offs, flag, flagOffs, slide, range, disabled
     const step = d[e.key]
     if (!step) return
     e.preventDefault(); e.stopPropagation()
-    const r = Number(e.currentTarget.dataset.r) + step[0]
-    const c = Number(e.currentTarget.dataset.c) + step[1]
+    let r = Number(e.currentTarget.dataset.r) + step[0]
+    let c = Number(e.currentTarget.dataset.c) + step[1]
+    // The piece's own square is not a button: step over it.
+    if (r === 0 && c === 0) { r += step[0]; c += step[1] }
     e.currentTarget.closest('.dz-mp-board')?.querySelector<HTMLButtonElement>(`[data-r="${r}"][data-c="${c}"]`)?.focus()
   }
 
@@ -81,7 +83,7 @@ export function MovePainter({ kind, offs, flag, flagOffs, slide, range, disabled
     }
   }
   return (
-    <div className="dz-mp" role="group" aria-label="Where it can go">
+    <div className="dz-mp" role="group" aria-label="Where it can go. Up is forward for the first seat.">
       {flag !== '' && (
         <div className="dz-mp-tabs" role="group" aria-label="Pattern">
           <button type="button" className="dz-mp-tab" aria-pressed={active === 'offs'} onClick={() => setWhich('offs')}>Normal</button>

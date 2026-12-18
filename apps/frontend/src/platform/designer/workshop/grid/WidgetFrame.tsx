@@ -21,6 +21,8 @@ interface Props {
   problem: string | null
   /** Focus return key for the drawer (`data-dz-focus`). */
   focusKey: string | undefined
+  /** Id of the spoken keyboard hint. */
+  describedBy?: string
   children?: ReactNode
   onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => void
   onHandleDown: (e: ReactPointerEvent<HTMLElement>, h: Handle) => void
@@ -35,7 +37,7 @@ export function WidgetFrame(p: Props) {
   const style: CSSProperties = { left: p.box.left, top: p.box.top, width: p.box.width, height: p.box.height }
   return (
     <div
-      className="dz-gr-frame" style={style} role="button" tabIndex={p.tabStop ? 0 : -1} aria-label={p.label}
+      className="dz-gr-frame" style={style} role="button" tabIndex={p.tabStop ? 0 : -1} aria-label={p.label} aria-describedby={p.describedBy}
       aria-current={p.selected ? 'true' : undefined} aria-roledescription={p.grabbed ? 'picked up widget' : 'widget'}
       data-wid={p.id} data-type={p.type} data-selected={p.selected ? 'true' : undefined} data-grabbed={p.grabbed ? 'true' : undefined}
       data-moving={p.moving ? 'true' : undefined} data-pushed={p.pushed ? 'true' : undefined} data-missing={p.missing ? 'true' : undefined}
