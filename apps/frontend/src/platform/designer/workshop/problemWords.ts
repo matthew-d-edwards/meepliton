@@ -8,7 +8,8 @@
 import type { ActionDef, BuilderBlock, Diagnostic, GameDefinition, PhaseDef, Script } from '../../../engine/types'
 import * as C from './commands'
 import { buildFlow } from './flow/flowModel'
-import { blocksOf, resetBlock, statusOf } from './blocks/blockModel'
+import { withGoto } from './flow/nextModel'
+import { blocksOf, ownerOf, resetBlock, statusOf } from './blocks/blockModel'
 import { kindOf } from './blocks/registry'
 import { GAME, Thing, nameOf, thingForPath, thingKey } from './model'
 import { SECTION_META, SectionId, sectionForPath } from './sectionMap'
@@ -119,14 +120,18 @@ interface Ctx { def: GameDefinition; d: Diagnostic; path: string; m: RegExpExecA
 
 interface Entry { code: string; re: RegExp; say: (c: Ctx) => Said }
 
-const firstOther = (def: GameDefinition, id: string): PhaseDef | undefined => def.phases.find(p => p.id !== id)
+/** The stage after this one in the list, wrapping round to the first; none when it is the only one. */
+const nextOther = (def: GameDefinition, id: string): PhaseDef | undefined => {
+  const at = def.phases.findIndex(p => p.id === id)
+  return at < 0 || def.phases.length < 2 ? undefined : def.phases[(at + 1) % def.phases.length]
+}
 const say = (text: string, fix?: ProblemFix): Said => ({ text, fix })
 
 /** Only when nothing in the stage's start script already moves on, so the fix never writes over what the designer wrote. */
 function canSendOn(def: GameDefinition, id: string): PhaseDef | undefined {
   const stage = def.phases.find(p => p.id === id)
   if (!stage || (stage.onEnter !== undefined && !(typeof stage.onEnter === 'string' && stage.onEnter.trim() === '') && !(Array.isArray(stage.onEnter) && stage.onEnter.length === 0))) return undefined
-  return firstOther(def, id)
+  return nextOther(def, id)
 }
 
 export const CATALOGUE: Entry[] = [
@@ -308,12 +313,13 @@ export function connectFrom(def: GameDefinition, id: string): { from: PhaseDef; 
   const stage = pick && def.phases.find(p => p.id === pick.id)
   if (!stage) return null
   const sf = reached.find(s => s.id === stage.id)
-  if (!sf || sf.computedOut) return null
+  // Only a stage with no way out: the engine keeps the last stage change asked for, so an added goto would override an existing one.
+  if (!sf || sf.computedOut || sf.out.length > 0 || sf.leaves || sf.ends) return null
   const acts = stage.actions ?? []
   if (acts.length === 0) return { from: stage, where: 'start' }
   if (acts.length === 1) {
     const used = def.phases.filter(p => (p.actions ?? []).includes(acts[0])).length
-    return used === 1 && def.actions.some(a => a.id === acts[0]) ? { from: stage, where: 'move', actionId: acts[0] } : null
+    return used === 1 && def.actions.some(a => a.id === acts[0]) && !ownerOf(def, 'actions', acts[0]) ? { from: stage, where: 'move', actionId: acts[0] } : null
   }
   return null
 }
@@ -388,14 +394,6 @@ export function groupProblems(list: Problem[]): ProblemGroup[] {
 
 // ── Fixes ────────────────────────────────────────────────────────────────────
 
-const goto = (id: string): string => `goto(${JSON.stringify(id)});`
-
-/** Add a `goto` after what a script already does, in the form it is written in. */
-function withGoto(script: Script | undefined, id: string): Script {
-  if (Array.isArray(script)) return [...script, { op: 'do', fn: 'goto', args: [{ op: 'lit', value: id }] }]
-  const t = (script ?? '').trimEnd()
-  return t === '' ? goto(id) : `${t}\n${goto(id)}`
-}
 
 /** What a problem's fix does to the definition, as a command (one undo step), or null when it no longer applies. */
 export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
@@ -418,7 +416,7 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
       const id = fix.arg ?? ''
       const to = canSendOn(def, id)
       if (!to) return null
-      return { def: { ...def, phases: def.phases.map(s => (s.id === id ? { ...s, onEnter: goto(to.id) } : s)) }, select: { kind: 'stage', id }, message: `${labelOfId(def, id)} now goes on to ${labelOfId(def, to.id)}.` }
+      return { def: { ...def, phases: def.phases.map(s => (s.id === id ? { ...s, onEnter: withGoto(undefined, to.id) } : s)) }, select: { kind: 'stage', id }, message: `${labelOfId(def, id)} now goes on to ${labelOfId(def, to.id)}.` }
     }
     case 'allowIn': return C.allowInStage(def, fix.arg ?? '', def.phases[0]?.id ?? '')
     case 'dropMissing': {

@@ -225,10 +225,12 @@ describe('every message the server can send becomes a sentence', () => {
 })
 
 describe('what the Workshop works out itself', () => {
+  const blankWith = (effect: string): GameDefinition => ({ schemaVersion: 1, meta: { name: 'Blank', description: '', minPlayers: 2, maxPlayers: 2 }, components: [], zones: [], vars: [],
+    phases: [{ id: 'play', label: 'Play', active: 'current', actions: ['score'] }],
+    actions: [{ id: 'score', label: 'Score a point', params: [], require: [], effect }] } as unknown as GameDefinition)
+
   it('reads "Not reached" for a stage nothing leads to, and Connect clears it', () => {
-    const blank = { schemaVersion: 1, meta: { name: 'Blank', description: '', minPlayers: 2, maxPlayers: 2 }, components: [], zones: [], vars: [],
-      phases: [{ id: 'play', label: 'Play', active: 'current', actions: ['score'] }],
-      actions: [{ id: 'score', label: 'Score a point', params: [], require: [], effect: 'me.score += 1; if (me.score >= 5) { endGame([me]); } else { current = next(current); }' }] } as unknown as GameDefinition
+    const blank = blankWith('me.score += 1;')
     const added = appendAfter(blank, 'play')
     if (!added.ok) throw new Error(added.reason)
     const own = ownProblems(added.def)
@@ -240,8 +242,24 @@ describe('what the Workshop works out itself', () => {
     expect(fixed).not.toBeNull()
     expect(ownProblems(fixed!.def)).toEqual([])
     expect(buildFlow(fixed!.def).stages.every(s => s.reached === 'yes')).toBe(true)
-    // nothing was written over: the old effect is still there, with one step added after it
-    expect(fixed!.def.actions[0].effect).toContain('endGame([me])')
+    expect(fixed!.def.actions[0].effect).toContain('me.score += 1;')
+  })
+
+  it('does not offer Connect when the stage before already has a way out, so a goto is never overridden', () => {
+    for (const effect of ['me.score += 1; if (me.score >= 5) { goto("play"); }', 'endGame([me]);', 'leave();']) {
+      const added = appendAfter(blankWith(effect), 'play')
+      if (!added.ok) throw new Error(added.reason)
+      const own = ownProblems(added.def).filter(p => p.code === 'stage-not-reached')
+      expect(own.every(p => p.fix === null)).toBe(true)
+    }
+  })
+
+  it('does not offer Connect when the move it would edit belongs to a block', () => {
+    const d = blankWith('me.score += 1;')
+    d.builder = { blocks: [{ id: 'b1', kind: 'x', set: {}, owns: { actions: ['score'] }, sig: '' }] } as unknown as GameDefinition['builder']
+    const added = appendAfter(d, 'play')
+    if (!added.ok) throw new Error(added.reason)
+    expect(ownProblems(added.def).filter(p => p.code === 'stage-not-reached').every(p => p.fix === null)).toBe(true)
   })
 
   it('offers "Send on to" for a stage with no moves, and it clears the problem', () => {
@@ -251,6 +269,17 @@ describe('what the Workshop works out itself', () => {
     expect(p.fix).toEqual({ kind: 'sendOn', label: 'Send on to Play', arg: 'extra' })
     const r = applyFix(d, p)
     expect(r?.def.phases[1].onEnter).toBe('goto("play");')
+  })
+
+  it('sends a stage on to the one after it, wrapping to the first from the last', () => {
+    const d = clone(crazy)
+    d.phases = [{ id: 'a', label: 'A', active: 'current', actions: [], onEnter: 'goto("b");' }, { id: 'b', label: 'B', active: 'current', actions: [] }, { id: 'c', label: 'C', active: 'current', actions: [] }]
+    const msg = (id: string): string => `Phase '${id}' has no actions, so its onEnter must move on with goto(...), enter(...), leave() or end the game.`
+    const pb = explain(d, { severity: 'error', path: 'phases[1]', message: msg('b') })
+    expect(pb.fix).toEqual({ kind: 'sendOn', label: 'Send on to C', arg: 'b' })
+    expect(applyFix(d, pb)?.def.phases[1].onEnter).toBe('goto("c");')
+    const pc = explain(d, { severity: 'error', path: 'phases[2]', message: msg('c') })
+    expect(pc.fix).toEqual({ kind: 'sendOn', label: 'Send on to A', arg: 'c' })
   })
 
   it('never writes over a stage start script that is already there', () => {

@@ -32,7 +32,8 @@ export function readNext(def: GameDefinition, m: FlowModel, id: string): NextRea
 }
 
 const goto = (id: string): string => `goto(${JSON.stringify(id)});`
-function withGoto(script: Script | undefined, id: string): Script {
+/** Add a `goto` after what a script already does, in the form it is written in. */
+export function withGoto(script: Script | undefined, id: string): Script {
   if (Array.isArray(script)) return [...script, { op: 'do', fn: 'goto', args: [{ op: 'lit', value: id }] }]
   const t = (script ?? '').trimEnd()
   return t === '' ? goto(id) : `${t}\n${goto(id)}`
