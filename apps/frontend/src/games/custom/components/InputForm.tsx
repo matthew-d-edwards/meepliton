@@ -85,8 +85,8 @@ function Order({ input, value, onChange }: FieldProps) {
             <li key={JSON.stringify(v)} className={styles.orderRow}>
               <span className={styles.orderNo} aria-hidden="true">{i + 1}</span>
               <span className={styles.orderName}>{name}</span>
-              <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} disabled={i === 0} aria-label={`Move ${name} up, now ${i + 1} of ${chosen.length}`} onClick={() => onChange(moveValue(chosen, i, i - 1))}>Up</button>
-              <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} disabled={i === chosen.length - 1} aria-label={`Move ${name} down, now ${i + 1} of ${chosen.length}`} onClick={() => onChange(moveValue(chosen, i, i + 1))}>Down</button>
+              <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} aria-disabled={i === 0 || undefined} aria-label={`Move ${name} up, now ${i + 1} of ${chosen.length}`} onClick={() => { if (i > 0) onChange(moveValue(chosen, i, i - 1)) }}>Up</button>
+              <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} aria-disabled={i === chosen.length - 1 || undefined} aria-label={`Move ${name} down, now ${i + 1} of ${chosen.length}`} onClick={() => { if (i < chosen.length - 1) onChange(moveValue(chosen, i, i + 1)) }}>Down</button>
               <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} aria-label={`Remove ${name}`} onClick={() => onChange(chosen.filter((_, j) => j !== i))}>Remove</button>
             </li>
           )
@@ -127,7 +127,7 @@ function Stepper({ label, value, min, max, bounded, hint, onSet }: StepperProps)
   const set = (n: number) => { const c = clampInt(n, min, max); setDraft(String(c)); onSet(c) }
   return (
     <div className={styles.stepper}>
-      <button type="button" className={`btn btn-secondary ${styles.stepBtn}`} aria-label={`Decrease ${label}`} disabled={value !== null && value <= min} onClick={() => set((value ?? min) - 1)}>{'\u2212'}</button>
+      <button type="button" className={`btn btn-secondary ${styles.stepBtn}`} aria-label={`Decrease ${label}`} aria-disabled={(value !== null && value <= min) || undefined} onClick={() => { if (value === null || value > min) set((value ?? min) - 1) }}>{'\u2212'}</button>
       <input
         className={styles.numInput}
         type="number"
@@ -146,7 +146,7 @@ function Stepper({ label, value, min, max, bounded, hint, onSet }: StepperProps)
         }}
         onBlur={() => { if (value !== null) setDraft(String(value)) }}
       />
-      <button type="button" className={`btn btn-secondary ${styles.stepBtn}`} aria-label={`Increase ${label}`} disabled={value !== null && value >= max} onClick={() => set((value ?? min) + 1)}>+</button>
+      <button type="button" className={`btn btn-secondary ${styles.stepBtn}`} aria-label={`Increase ${label}`} aria-disabled={(value !== null && value >= max) || undefined} onClick={() => { if (value === null || value < max) set((value ?? min) + 1) }}>+</button>
       {hint && <span id={`${id}-range`} className={styles.formHint}>{hint}</span>}
     </div>
   )
@@ -231,8 +231,8 @@ function RouteField({ input, value, onChange, names }: FieldProps & { names: Rea
         </div>
       )}
       <div className={styles.buttonRow}>
-        <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} disabled={picked.length === 0} aria-label="Back one step" onClick={() => onChange(picked.slice(0, -1))}>Back</button>
-        <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} disabled={picked.length === 0} aria-label="Clear the route" onClick={() => onChange([])}>Clear</button>
+        <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} aria-disabled={picked.length === 0 || undefined} aria-label="Back one step" onClick={() => { if (picked.length > 0) onChange(picked.slice(0, -1)) }}>Back</button>
+        <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} aria-disabled={picked.length === 0 || undefined} aria-label="Clear the route" onClick={() => { if (picked.length > 0) onChange([]) }}>Clear</button>
       </div>
     </>
   )

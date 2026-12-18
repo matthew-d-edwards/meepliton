@@ -1,5 +1,6 @@
 // The few control kinds the drawer is made of: a heading, a switch, a stepper, a segmented choice, a select, a tile. One or two words each.
 import { ReactNode, useId } from 'react'
+import { useHelp } from '../../helpText'
 import { radioArrows, useRadioStops } from '../radioGroup'
 import './drawer.css'
 
@@ -14,13 +15,15 @@ export function Group({ title, children }: { title?: string; children: ReactNode
 }
 
 export function Switch({ label, on, onChange, disabled, title }: { label: string; on: boolean; onChange: (on: boolean) => void; disabled?: boolean; title?: string }) {
+  const help = useHelp(title)
   return (
     <div className="dz-dr-row">
       <span className="dz-dr-label" aria-hidden="true">{label}</span>
-      <button type="button" role="switch" aria-checked={on} aria-label={label} className="dz-dr-switch" disabled={disabled} title={title} onClick={() => onChange(!on)}>
+      <button type="button" role="switch" aria-checked={on} aria-label={label} className="dz-dr-switch" disabled={disabled} title={title} aria-describedby={help.id} onClick={() => onChange(!on)}>
         <span className="dz-dr-knob" aria-hidden="true" />
         <span className="dz-dr-state" aria-hidden="true">{on ? 'On' : 'Off'}</span>
       </button>
+      {help.node}
     </div>
   )
 }
@@ -84,9 +87,13 @@ export function Tiles({ label, children }: { label: string; children: ReactNode 
 }
 
 export function Tile({ label, title, onClick, disabled, icon }: { label: string; title?: string; onClick: () => void; disabled?: boolean; icon?: string }) {
+  const help = useHelp(title)
   return (
-    <button type="button" className="dz-bk-tile dz-dr-tile" title={title} disabled={disabled} onClick={onClick}>
-      {icon && <span aria-hidden="true" className="dz-bk-icon">{icon}</span>}{label}
-    </button>
+    <>
+      <button type="button" className="dz-bk-tile dz-dr-tile" title={title} disabled={disabled} aria-describedby={help.id} onClick={onClick}>
+        {icon && <span aria-hidden="true" className="dz-bk-icon">{icon}</span>}{label}
+      </button>
+      {help.node}
+    </>
   )
 }

@@ -178,7 +178,7 @@ export const CATALOGUE: Entry[] = [
   { code: 'calc-unknown', re: /^Unknown function '([^']+)'\.$/, say: c => say(`Uses ${q(humanId(c.m[1]))}, which does not exist`) },
   { code: 'step-unknown', re: /^Unknown command '([^']+)'\.$/, say: c => say(`Does ${q(humanId(c.m[1]))}, which the game does not know`) },
   { code: 'old-key', re: /^"(\w+)" is how schemaVersion \d+ wrote this/, say: () => say('Uses an old spelling') },
-  { code: 'old-spelling', re: /^(\w+)\(\) is how schemaVersion \d+ wrote this\. Write ([^,]+?), or set schemaVersion/, say: c => say(`Uses ${c.m[1]}, now written ${c.m[2]}`) },
+  { code: 'old-spelling', re: /^(\w+)\(\) is how schemaVersion \d+ wrote this\. Write ([^,]+?), or set schemaVersion/, say: c => say(`Uses ${q(humanId(c.m[1]))}, which is written another way now`) },
   { code: 'builtin-hidden', re: /^(\w+)\(\) is now written .+?, but this game has its own '([^']+)'/, say: c => say(`Its own ${q(humanId(c.m[2]))} hides a built-in; rename it`) },
   { code: 'calc-as-step', re: /is a function that returns a value; it cannot be used as a command/, say: () => say('Uses a calculation where a step is needed') },
   { code: 'step-as-value', re: /is a command; use it as a statement/, say: () => say('Uses a step where a value is needed') },
@@ -272,6 +272,7 @@ export const CODE_COUNT = CATALOGUE.length
 /** The message with names for ids, and `phase` said as `stage`: the fallback sentence. */
 function translated(def: GameDefinition, d: Diagnostic): string {
   let t = d.message.replace(/'([A-Za-z_][\w.\-]*)'/g, (all, id: string) => (everyNamed(def).some(x => x.id === id) ? q(labelOfId(def, id)) : all))
+  t = t.replace(/\blambdas?\b/gi, 'calculation').replace(/\bschemaVersion\b/g, 'game version').replace(/\bparam(eter)?s\b/gi, 'picks').replace(/\bparam(eter)?\b/gi, 'pick')
   t = t.replace(/\bphases\b/gi, 'stages').replace(/\bphase\b/gi, 'stage').replace(/\bgoto\b/g, 'move on').replace(/\bexpression\b/gi, 'calculation')
   return t.replace(/\b[a-z]+[A-Z][A-Za-z]*\b/g, w => humanId(w))
 }

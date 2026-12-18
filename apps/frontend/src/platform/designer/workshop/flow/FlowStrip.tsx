@@ -1,6 +1,7 @@
 // The turn as a picture: the stages as chips in the order play reaches them, with arrows, a "+" on each arrow to put a stage there, and
 // a way to move or remove the selected stage. It reads the flow from the scripts (flowModel.ts); it never guesses a computed one.
 // Arrow keys move along it, Enter opens a stage, Alt and the arrows move it, "+" adds a stage after it, Delete takes it out.
+import { useHelp } from '../../helpText'
 import { KeyboardEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import type { GameDefinition } from '../../../../engine/types'
@@ -78,11 +79,12 @@ function Chip({ s, n, total, model, current, roving, tags, tools, onPick, onKey,
     warnings > 0 ? `${warnings} warning${warnings === 1 ? '' : 's'}.` : '',
   ].filter(Boolean).join(' ')
   void model
+  const tagHelp = useHelp(tags.map(g => g.title).filter(Boolean).join('. '))
   return (
     <li ref={drop.setNodeRef} className={`dz-fl-item${drop.isOver && ws.dragging ? ' dz-drop-over' : ''}`}>
       <button type="button" data-dz-focus={key} data-dz-fl={key}
         className={`dz-fl-chip${current ? ' dz-fl-current' : ''}${notReached ? ' dz-fl-lost' : ''}${s.stuck && !notReached ? ' dz-fl-stuck' : ''}${s.passThrough ? ' dz-fl-pass' : ''}`}
-        tabIndex={roving.tabIndex(key)} aria-current={current ? 'true' : undefined} aria-label={sentence} aria-describedby="dz-fl-keys" title={sentence}
+        tabIndex={roving.tabIndex(key)} aria-current={current ? 'true' : undefined} aria-label={sentence} aria-describedby={['dz-fl-keys', tagHelp.id].filter(Boolean).join(' ')} title={sentence}
         onFocus={roving.onFocusRow(key)} onClick={() => onPick(t)} {...trigger}
         onKeyDown={e => { onKey(e, s); if (!e.defaultPrevented) trigger.onKeyDown(e) }}>
         <span className="dz-fl-line" aria-hidden="true">
@@ -105,6 +107,7 @@ function Chip({ s, n, total, model, current, roving, tags, tools, onPick, onKey,
           </span>
         )}
       </button>
+      {tagHelp.node}
       {tools}
     </li>
   )

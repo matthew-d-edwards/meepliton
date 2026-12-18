@@ -1,5 +1,6 @@
 // The face of a piece type, beside the table: a real piece drawn from the active row, and three controls
 // (what it shows, what colours it, which column holds its picture) that write into `view.card`.
+import { useHelp } from '../../helpText'
 import { useMemo } from 'react'
 import type { ComponentSet, GameDefinition } from '../../../../engine/types'
 import { CardFace } from '../../../../games/custom/components/Cards'
@@ -58,6 +59,7 @@ export function FaceControls({ def, set, model, row, update, readOnly }: { def: 
     return previewCard(def, set, name, props)
   }, [def, set, active, cols])
 
+  const ruleHelp = useHelp('Written as a rule. Reset to choose columns.')
   const colourValues = colour.kind === 'by' ? values(colour.col) : []
 
   return (
@@ -75,7 +77,8 @@ export function FaceControls({ def, set, model, row, update, readOnly }: { def: 
             {cols.map(c => (
               <button key={c} type="button" className="dz-ps-chip" aria-pressed={shown.includes(c)} disabled={readOnly} onClick={() => toggle(c)}>{c}</button>
             ))}
-            {label.kind === 'custom' && !readOnly && <button type="button" className="dz-ps-chip" onClick={() => update(d => writeLabel(d, set.id, [], []))} title="Written as a rule. Reset to choose columns.">rule {'\u2715'}</button>}
+            {label.kind === 'custom' && !readOnly && <button type="button" className="dz-ps-chip" onClick={() => update(d => writeLabel(d, set.id, [], []))} title="Written as a rule. Reset to choose columns." aria-describedby={ruleHelp.id}>rule {'\u2715'}</button>}
+            {ruleHelp.node}
           </div>
         </div>
         <div className="dz-ps-ctl" role="group" aria-label="Colour">

@@ -1,6 +1,7 @@
+import { useHelp } from './helpText'
 import { ReactNode, useEffect, useState } from 'react'
 import { DiagnosticList, Field, InfoButton } from './ui'
-import { fieldId, useDesigner, useFieldDiagnostics } from './context'
+import { useDesigner, useFieldDiagnostics } from './context'
 import { IconInsert } from './workshop/art/IconInsert'
 
 export const SLUG = /^[a-z][A-Za-z0-9]*$/
@@ -186,16 +187,17 @@ export function SegField<T extends string>({ path, label, hint, value, options, 
 }
 
 export function CheckField({ path, label, title, checked, onChange, readOnly }: {
-  path: string; label: string; /** The long form, shown on hover. */ title?: string; checked: boolean; onChange: (v: boolean) => void; readOnly: boolean
+  path: string; label: string; /** The long form, shown on hover and read after the label. */ title?: string; checked: boolean; onChange: (v: boolean) => void; readOnly: boolean
 }) {
   const diags = useFieldDiagnostics(path)
+  const help = useHelp(title)
   return (
     <div className="dz-field">
       <label className="dz-check" title={title}>
-        <input type="checkbox" checked={checked} disabled={readOnly} aria-describedby={title ? `${fieldId(path)}-why` : undefined} onChange={e => onChange(e.target.checked)} />
+        <input type="checkbox" checked={checked} disabled={readOnly} aria-describedby={help.id} onChange={e => onChange(e.target.checked)} />
         <span>{label}</span>
       </label>
-      {title && <span id={`${fieldId(path)}-why`} className="sr-only">{title}</span>}
+      {help.node}
       <DiagnosticList items={diags} />
     </div>
   )

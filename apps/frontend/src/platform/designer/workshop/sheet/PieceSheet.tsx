@@ -1,5 +1,6 @@
 // The piece sheet: a piece type as a table (one row per piece, one column per value), with a live face beside it.
 // It writes the definition's existing format only: `product` when the rows are every combination, otherwise `items`.
+import { useHelp } from '../../helpText'
 import { useMemo, useRef, useState } from 'react'
 import type { GameDefinition } from '../../../../engine/types'
 import { useWorkshop } from '../ctx'
@@ -187,6 +188,8 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
   const total = setCount(set)
   const blocked = perPlayerBlock(def, set)
   const note = startsWrong(def, set) ?? blocked
+  const perHelp = useHelp('Each player gets their own set')
+  const startHelp = useHelp('Where the pieces start')
 
   return (
     <div className="dz-ps" data-readonly={readOnly || undefined}>
@@ -227,13 +230,14 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
 
       <div className="dz-ps-foot">
         <label className="dz-ps-ctl-name" htmlFor="dz-ps-zone" title="Where the pieces start">Starts in</label>
-        <select id="dz-ps-zone" className="dz-ps-sel" value={set.zone} disabled={readOnly}
+        {startHelp.node}
+        <select id="dz-ps-zone" className="dz-ps-sel" aria-describedby={startHelp.id} value={set.zone} disabled={readOnly}
           onChange={e => update(d => ({ ...d, components: d.components.map((s, i) => (i === index ? { ...s, zone: e.target.value } : s)) }))}>
           {!zones.some(z => z.id === set.zone) && <option value={set.zone}>{set.zone || '\u2014'}</option>}
           {zones.map(z => <option key={z.id} value={z.id}>{z.label || z.id}</option>)}
         </select>
         <label className="dz-check dz-ps-per" title="Each player gets their own set">
-          <input type="checkbox" checked={set.scope === 'player'} disabled={readOnly || (blocked !== null)} aria-describedby={note ? 'dz-ps-note' : undefined}
+          <input type="checkbox" checked={set.scope === 'player'} disabled={readOnly || (blocked !== null)} aria-describedby={[perHelp.id, note ? 'dz-ps-note' : undefined].filter(Boolean).join(' ') || undefined}
             onChange={e => update(d => ({
               ...d,
               components: d.components.map((s, i) => {
@@ -247,6 +251,7 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
               }),
             }))} /> Per player
         </label>
+        {perHelp.node}
         {note && <span id="dz-ps-note" className="dz-ps-note" role="status">{note}</span>}
       </div>
 

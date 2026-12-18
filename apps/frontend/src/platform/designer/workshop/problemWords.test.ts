@@ -61,7 +61,7 @@ const SAMPLES: Sample[] = [
   S('player-value-assign', 'actions[0].effect', "'activeSuit' is a player variable; write it as player.activeSuit, for example me.activeSuit.", /^Needs to say whose \u201CSuit to match\u201D to change$/),
   S('calc-no-values', 'rules[0].if', "'hasPlay' is a function; call it like hasPlay(...).", /^Uses \u201C[A-Za-z ]+\u201D without giving it values$/),
   S('calc-unknown', 'rules[0].if', "Unknown function 'frobnicate'.", /^Uses \u201Cfrobnicate\u201D, which does not exist$/),
-  S('old-spelling', 'actions[0].effect', "top() is how schemaVersion 3 wrote this. Write last(...), or set schemaVersion back to 3.", /^Uses top, now written last\(\.\.\.\)$/),
+  S('old-spelling', 'actions[0].effect', "top() is how schemaVersion 3 wrote this. Write last(...), or set schemaVersion back to 3.", /^Uses \u201Ctop\u201D, which is written another way now$/),
   S('builtin-hidden', 'actions[0].effect', "top() is now written last(...), but this game has its own 'last'. Give that another name.", /^Its own \u201Clast\u201D hides a built-in; rename it$/),
   S('pick-shape', 'actions[0].params[0]', "'revisit' only applies to an order with a 'start' and is ignored.", /^What the player picks is not set up right$/),
   S('pick-shape', 'actions[0].params[0]', "An order has either 'from' (the things to put in order) or 'start' (where a route begins), not both.", /^What the player picks is not set up right$/),
@@ -218,6 +218,11 @@ describe('every message the server can send becomes a sentence', () => {
     expect(p.text).toContain('\u201CPlay\u201D')
     expect(p.text).toContain('(line 2, column 4)')
     expect(p.details).toContain('phases[3]')
+  })
+
+  it('keeps engine words out of the fallback', () => {
+    const p = explain(crazy, { severity: 'error', path: 'actions[0].effect', message: 'A lambda is not allowed here; set schemaVersion back, or give the param a value.' })
+    expect(p.text).not.toMatch(/lambda|schemaVersion|schema version|param/i)
   })
 
   it('points at the exact place: section, thing and field', () => {

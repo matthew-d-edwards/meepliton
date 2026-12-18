@@ -1,3 +1,4 @@
+import { useHelp } from '../../helpText'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { WidgetSeat } from '../../../../engine/types'
@@ -40,6 +41,7 @@ interface Props {
 
 /** The few buttons for the selected widget: Edit, Count, Off, Delete (and Whose, for a per-player place). Nothing else, no menu. */
 export function WidgetToolbar({ name, buttons, seat, frame, canvas, view, pinned, onEscape }: Props) {
+  const seatHelp = useHelp("Whose to show: yours, everyone else's, or all")
   const edge = pinned && frame && view && frame.top + frame.height / 2 - view.top < (view.bottom - view.top) / 2 ? 'bottom' : 'top'
   const ref = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState<{ left: number; top: number } | null>(null)
@@ -70,9 +72,10 @@ export function WidgetToolbar({ name, buttons, seat, frame, canvas, view, pinned
       {seat && (
         <label className="dz-gr-toolseat" title="Whose to show: yours, everyone else's, or all">
           <span className="dz-gr-toolseat-word">Whose</span>
-          <select aria-label={`${name}: whose to show`} value={seat.value} disabled={seat.disabled} onChange={e => seat.set(e.target.value as WidgetSeat)}>
+          <select aria-label={`${name}: whose to show`} aria-describedby={seatHelp.id} value={seat.value} disabled={seat.disabled} onChange={e => seat.set(e.target.value as WidgetSeat)}>
             {SEATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
+          {seatHelp.node}
         </label>
       )}
       {buttons.map(b => (

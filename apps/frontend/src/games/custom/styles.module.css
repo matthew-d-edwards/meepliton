@@ -380,6 +380,8 @@ g[data-color='plain'] { --lc: var(--g-text); }
 .pieces > .badge { top: auto; right: calc(var(--space-2) * -1); bottom: calc(var(--space-2) * -1); min-width: var(--space-4); padding: 0 var(--space-1); font-size: .65rem; line-height: 1.3; z-index: 4; }
 .seeBtn, .slotHit { pointer-events: auto; cursor: pointer; appearance: none; }
 .seeBtn { min-width: 20px; min-height: 20px; padding: 0; line-height: 18px; }
+/* The badge is drawn small, but its hit area is 44px: it reaches out from the badge, away from the space's middle, which selects the space. */
+.seeBtn::after { content: ''; position: absolute; left: 0; top: 0; width: 44px; height: 44px; }
 .seeBtn:focus-visible, .slotHit:focus-visible { outline: 3px solid var(--g-ring-a); box-shadow: 0 0 0 6px var(--g-ring-b); }
 /* One piece fills its place; several sit side by side in a grid of equal cells; what a piece carries lies along its lower edge. */
 .slot { position: relative; display: grid; place-items: center; width: 100%; height: 100%; container-type: size; }
@@ -579,6 +581,7 @@ button.pieceRow.selected { transform: none; border-color: var(--g-accent); }
 .orderName { flex: 1 1 4rem; min-width: 0; font-family: var(--g-f-body); color: var(--g-bright); overflow-wrap: anywhere; }
 .miniBtn { min-height: 44px; min-width: 44px; padding: 0 var(--space-2); letter-spacing: 0; text-transform: none; font-size: .78rem; }
 .stepper { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.miniBtn[aria-disabled='true'], .stepBtn[aria-disabled='true'] { opacity: .35; cursor: not-allowed; }
 .stepBtn { min-width: 44px; min-height: 44px; font-size: 1.2rem; }
 .numInput, .textInput { box-sizing: border-box; min-height: 44px; padding: var(--space-1) var(--space-3); font-family: var(--g-f-mono); font-size: 1rem; color: var(--g-bright); background: var(--g-bg); border: 1px solid var(--g-edge-strong); border-radius: var(--radius-md); }
 .kindList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
