@@ -336,6 +336,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection }: TableMo
     dimUnselectable: false,
     keepOpen: picker.form !== null,
     onPick: picker.pick,
+    players: view.players,
     whose,
     dragging: drag.dragging,
     dropTargets: drag.targets,

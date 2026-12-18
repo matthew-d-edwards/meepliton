@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import type { PlayerView } from '../../engine/types'
 import type { DragBind } from './useDragInput'
 
 /** What every piece on the table needs to know about the choice being made. */
@@ -13,6 +14,8 @@ export interface TableState {
   /** True while several picks are being collected: a stack panel stays open between them. */
   keepOpen: boolean
   onPick: (key: string) => void
+  /** Who is at the table, to name a player a value holds. */
+  players: readonly PlayerView[]
   /** "your card", "Bob's card": where a part sits, for accessible names. */
   whose: (owner: string | null) => string
   /** Section 21.3: the key being dragged, or null. */
@@ -26,7 +29,7 @@ export interface TableState {
 }
 
 export const TableContext = createContext<TableState>({
-  selectable: new Map<string, string>(), selectedIds: new Set<string>(), actionNames: new Map<string, string[]>(), badges: new Map<string, number>(), dimUnselectable: false, keepOpen: false,
+  selectable: new Map<string, string>(), selectedIds: new Set<string>(), actionNames: new Map<string, string[]>(), badges: new Map<string, number>(), dimUnselectable: false, keepOpen: false, players: [],
   onPick: () => undefined, whose: () => 'the card',
   dragging: null, dropTargets: new Set<string>(), bind: () => undefined, draggable: new Set<string>(),
 })

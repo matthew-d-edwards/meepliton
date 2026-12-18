@@ -2,13 +2,15 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import type { CSSProperties } from 'react'
 import type { BoardStyleView, BoardView as BoardModel, CardView, Json, LinkView as RawLink, PlayerView, SpaceView as RawSpace } from '../../../engine/types'
 import styles from '../styles.module.css'
-import { describeCard, Piece } from './Cards'
+import { describeCard } from './Cards'
+import { PlacePieces } from './PlacePieces'
+import type { Tap } from './PlacePieces'
 import { StackPanel } from './StackPanel'
 import { readableOn, validHex } from '../theme'
 import { refKey, toImageRef, useImageRatio } from '../images'
 import { RichText, spoken } from '../richText'
 import { GameImage } from './GameImage'
-import { countPieces, onKey, partKey, walk } from '../targets'
+import { onKey, partKey, walk } from '../targets'
 import { useEditHost } from '../EditHostContext'
 import { useTable } from '../TableContext'
 import { DetailText, InfoMark, aboutItem, useAbout } from './Detail'
@@ -72,19 +74,18 @@ export function placeTarget(
   return c.length === 1 ? c[0] : null
 }
 
-/** "open: yes, owner: Bob": a place's changeable values in words (section 21.1). */
-export function stateWords(state: Record<string, Json> | undefined): string {
-  if (!state) return ''
-  return Object.entries(state).map(([k, v]) => `${k}: ${v === true ? 'yes' : v === false ? 'no' : v === null ? 'none' : typeof v === 'object' ? JSON.stringify(v) : String(v)}`).join(', ')
+/** "open: yes, owner: Bob": a place's changeable values in words (section 21.1); a value holding a player names them, as on a link. */
+export function stateWords(state: Record<string, Json> | undefined, players: readonly PlayerView[] = NO_PLAYERS): string {
+  return linkValues({ state }, players).words
 }
 
 function contents(cards: CardView[], count?: number | null): string {
   if (cards.length === 0) return count ? `${count} ${count === 1 ? 'piece' : 'pieces'}, face down` : 'empty'
-  const top = describeCard(cards[cards.length - 1])
-  const total = Math.max(countPieces(cards), count ?? 0)
-  const carried = cards[cards.length - 1].on?.length ?? 0
-  if (cards.length > 1 || total > countPieces(cards)) return `${top} on top of ${Math.max(cards.length, total)} pieces${total > cards.length ? `, ${total} with what they carry` : ''}`
-  return carried > 0 ? `${top}, carrying ${total - 1} ${total - 1 === 1 ? 'piece' : 'pieces'}` : top
+  const top = cards[cards.length - 1]
+  const n = Math.max(cards.length, count ?? 0)
+  const carried = top.on ?? []
+  const base = n > 1 ? `${describeCard(top)} on top of ${n} pieces` : describeCard(top)
+  return carried.length > 0 ? `${base}, carrying ${carried.slice(0, 6).map(describeCard).join(', ')}${carried.length > 6 ? ` and ${carried.length - 6} more` : ''}` : base
 }
 
 /** Boards with more spaces than this get a "Skip the board" link, so keyboard users are not walked through every one. */
@@ -107,8 +108,10 @@ function aboutOn(cards: CardView[]): AboutItem | null {
   return null
 }
 
-/** The fitted view never draws spaces smaller than this (px); below it the board scrolls instead, and the zoom buttons appear. */
+/** The fitted view never draws spaces smaller than this (px; MIN_TAP on a phone); below it the board scrolls instead, and the zoom buttons appear. */
 const FLOOR = 26
+/** A board shown narrower than this (px) is on a phone: its spaces are never drawn smaller than a fingertip; the board is wider than the screen and pans. */
+const PHONE_W = 520
 const MAX_PLANE = 2400
 /** The shortest side of a board with sides is drawn at least this long (px), so the corners at its ends leave its middle free to tap. */
 const MIN_SIDE = 64
@@ -157,27 +160,14 @@ function anySelected(key: string | null, cards: CardView[], selectedIds: Readonl
   return any
 }
 
-function CellPieces({ cards, target, selected, count, showBadge, live, dropOk = false }: { cards: CardView[]; target: string | null; selected: boolean; count?: number | null; showBadge: boolean; live: boolean; dropOk?: boolean }) {
-  const top = cards[cards.length - 1]
-  const total = Math.max(countPieces(cards), count ?? 0)
-  const carried = top?.on ?? []
-  // A place the viewer may not look into still says how many pieces it holds: drawn face down.
-  const faceDown = cards.length === 0 && (count ?? 0) > 0
+/** The marks drawn over a place's pieces: where a piece could go, where one may be dropped, that it is chosen. */
+function CellMarks({ target, selected, empty, dropOk }: { target: string | null; selected: boolean; empty: boolean; dropOk: boolean }) {
   return (
-    <span className={styles.pieces} data-live={live ? 'true' : undefined} aria-hidden={live ? undefined : 'true'}>
-      {top && <Piece card={top} size="fit" interactiveParts={live} />}
-      {faceDown && <span className={styles.faceDown}>{total}</span>}
-      {carried.length > 0 && (
-        <span className={styles.tokens} aria-hidden="true">
-          {carried.slice(0, 3).map(c => <span key={c.id} className={styles.token}><Piece card={c} size="fit" /></span>)}
-          {carried.length > 3 && <span className={styles.tokenMore}>+{carried.length - 3}</span>}
-        </span>
-      )}
-      {showBadge && !faceDown && total > 1 && <span className={styles.stackBadge} aria-hidden="true">{total}</span>}
-      {(target !== null && !selected && cards.length === 0 || dropOk && cards.length === 0) && <span className={styles.marker} aria-hidden="true" />}
-      {dropOk && cards.length > 0 && <span className={styles.dropCue} aria-hidden="true">{'\u2193'}</span>}
+    <>
+      {(target !== null && !selected && empty || dropOk && empty) && <span className={styles.marker} aria-hidden="true" />}
+      {dropOk && !empty && <span className={styles.dropCue} aria-hidden="true">{'\u2193'}</span>}
       {selected && <span className={styles.check} aria-hidden="true">{'\u2713'}</span>}
-    </span>
+    </>
   )
 }
 
@@ -315,7 +305,7 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
   const spaceBy = new Map(board.spaces.map(s => [s.id, s] as const))
   const geos = layoutLinks(board, spaceBy, aspect)
   // The board is fitted to its area by default. It only scrolls when fitting would draw spaces smaller than FLOOR.
-  const minW = planeMinWidth(board, growing ? MIN_TAP : FLOOR, rect)
+  const minW = planeMinWidth(board, growing || (viewW > 0 && viewW < PHONE_W) ? MIN_TAP : FLOOR, rect)
   const scaled = viewW > 0 && minW > viewW
   // Zoom controls only when the board does not fit (it would scroll) or the player already zoomed: a board that fits shows no chrome.
   const showZoom = scaled || zoom > 1
@@ -336,6 +326,13 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
     if (picked(target)) return ', selected'
     const a = actionNames.get(target)?.join(' or ')
     return a ? `, ${a}` : ''
+  }
+  /** A piece drawn on a place that holds several choices can be chosen right there, when it is exactly one of them. */
+  const tapOf = (c: CardView): Tap | null => {
+    const ids = [c.id, onKey(c.id)].filter(k => selectable.has(k) || selectedIds.has(k))
+    if (ids.length !== 1) return null
+    const id = ids[0]
+    return { target: id, selected: picked(id), cue: selectable.has(id), label: `${id === c.id ? '' : 'On '}${describeCard(c)}${note(id)}` }
   }
   /** What opens when a place holding several pieces is tapped. */
   const panelFor = (key: string, cards: CardView[], placeKey: string | null, title: string) => ({ key, cards, placeKey, title })
@@ -429,14 +426,12 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
                 const multi = ch.length > 1
                 const target = ch.length === 1 ? ch[0] : null
                 const selected = multi ? anySelected(sp.key, sp.cards, selectedIds) : picked(target)
-                const total = Math.max(countPieces(sp.cards), sp.count ?? 0)
-                const seeable = total > 1 && !multi && sp.cards.length > 0
                 const live = hasLiveParts(sp.cards, selectable, selectedIds)
                 const fill = spaceFill(sp.color)
                 const dropOk = table.dragging !== null && table.dropTargets.has(sp.key)
                 const drag = target !== null && !multi ? table.bind(target) : undefined
                 const dragHint = target !== null && table.draggable.has(target) ? ', or drag it' : ''
-                const stateText = stateWords(sp.state)
+                const stateText = stateWords(sp.state, players)
                 const cls = [
                   styles.space,
                   fill.data !== undefined ? styles.spaceFill : '',
@@ -449,20 +444,19 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
                 const info = aboutOn(sp.cards)
                 const desc = info ? `${endId}-d-${sp.key.replace(/\s+/g, '_')}` : undefined
                 return (
-                  <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} data-sc={fill.data} data-drop={sp.key} data-drop-ok={dropOk ? 'true' : undefined} title={stateText || undefined} {...editHost?.attrs('space', sp.key)} {...about.on(info)} aria-hidden={ch.length === 0 && sp.cards.length === 0 && !sp.count ? true : undefined}>
+                  <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} data-sc={fill.data} data-drop={sp.key} data-drop-ok={dropOk ? 'true' : undefined} {...editHost?.attrs('space', sp.key)} {...about.on(info)} aria-hidden={ch.length === 0 && sp.cards.length === 0 && !sp.count ? true : undefined}>
                     <span className={styles.shape} />
                     {toImageRef(sp.image) && <SpaceArt image={sp.image} />}
                     {showLabels && !showNames && !isPoint(sp) && sp.label && !DEFAULT_LABEL.test(sp.label) && <span className={styles.spaceLabel} aria-hidden="true"><RichText text={sp.label} /></span>}
-                    <CellPieces cards={sp.cards} target={target} selected={selected} count={sp.count} showBadge={!seeable} live={live} dropOk={dropOk} />
+                    <PlacePieces cards={sp.cards} count={sp.count} live={live} taps={multi ? tapOf : undefined} onTap={onPick} onSee={multi ? undefined : el => openPanel(sp.key, el)} seeLabel={n => `See the ${n} pieces on ${spoken(sp.label) || sp.id}`}>
+                      <CellMarks target={target} selected={selected} empty={sp.cards.length === 0} dropOk={dropOk} />
+                    </PlacePieces>
                     {multi
-                      ? <button type="button" className={styles.hit} aria-expanded={openKey === sp.key} aria-describedby={desc} aria-label={`${name}, open to choose between ${ch.length} things${selected ? ', one is selected' : ''}`} onClick={e => openPanel(sp.key, e.currentTarget)} />
+                      ? <button type="button" className={styles.hit} aria-expanded={openKey === sp.key} aria-describedby={desc} aria-label={`${name}, open to choose between ${ch.length} things${selected ? ', one is selected' : ''}`} title={name} onClick={e => openPanel(sp.key, e.currentTarget)} />
                       : target === null
                         ? (sp.cards.length > 0 || !!sp.count) && <span className="sr-only">{name}</span>
-                        : <button type="button" className={styles.hit} data-target={target} {...drag} aria-pressed={selected} aria-describedby={desc} aria-label={`${name}${note(target)}${dragHint}`} onClick={() => onPick(target)} />}
+                        : <button type="button" className={styles.hit} data-target={target} {...drag} aria-pressed={selected} aria-describedby={desc} title={name} aria-label={`${name}${note(target)}${dragHint}`} onClick={() => onPick(target)} />}
                     {info && <><InfoMark /><DetailText id={desc ?? ''} item={info} /></>}
-                    {seeable && (
-                      <button type="button" className={`${styles.stackBadge} ${styles.seeBtn}`} aria-expanded={openKey === sp.key} aria-label={`See the ${total} pieces on ${spoken(sp.label) || sp.id}`} onClick={e => openPanel(sp.key, e.currentTarget)}>{total}</button>
-                    )}
                   </li>
                 )
               }
@@ -473,8 +467,6 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
               const multi = l.key !== null && ch.length > 1
               const target = ch.length === 1 ? ch[0] : null
               const selected = multi ? anySelected(l.key, cards, selectedIds) : picked(target)
-              const total = countPieces(cards)
-              const seeable = total > 1 && !multi && l.key !== null
               const name = `${linkName(l)}, ${contents(cards, l.count)}`
               // A link that is held (an owner, a count) is said aloud even when empty and not choosable; links that merely have values at rest are not.
               const lv = linkValues(l, players)
@@ -487,16 +479,15 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
               const cls = [styles.place, g.parallel ? styles.placeParallel : '', ch.length > 0 || linkDrop ? styles.placeTarget : '', selected ? styles.placeSelected : ''].join(' ')
               return (
                 <li key={l.key ?? l.id} className={cls} style={vars} data-kind={l.kind === 'side' ? 'side' : undefined} data-drop={l.key ?? undefined} data-drop-ok={linkDrop ? 'true' : undefined} aria-hidden={ch.length === 0 && cards.length === 0 && !l.count && !held ? true : undefined}>
-                  <CellPieces cards={cards} target={target} selected={selected} count={l.count} showBadge={!seeable} live={false} dropOk={linkDrop} />
+                  <PlacePieces cards={cards} count={l.count} taps={multi ? tapOf : undefined} onTap={onPick} onSee={multi || l.key === null ? undefined : el => l.key !== null && openPanel(l.key, el)} seeLabel={n => `See the ${n} pieces on ${linkName(l)}`}>
+                    <CellMarks target={target} selected={selected} empty={cards.length === 0} dropOk={linkDrop} />
+                  </PlacePieces>
                   {showLabels && l.label && <span className={styles.placeLabel} aria-hidden="true"><RichText text={l.label} /></span>}
                   {multi
                     ? <button type="button" className={styles.linkHit} aria-expanded={openKey === l.key} aria-label={`${name}, open to choose between ${ch.length} things`} onClick={e => l.key !== null && openPanel(l.key, e.currentTarget)} />
                     : target === null
                       ? (cards.length > 0 || !!l.count || held) && <span className="sr-only">{name}</span>
                       : <button type="button" className={styles.linkHit} aria-pressed={selected} aria-label={`${name}${note(target)}`} onClick={() => onPick(target)} />}
-                  {seeable && (
-                    <button type="button" className={`${styles.stackBadge} ${styles.seeBtn}`} aria-expanded={openKey === l.key} aria-label={`See the ${total} pieces on ${linkName(l)}`} onClick={e => l.key !== null && openPanel(l.key, e.currentTarget)}>{total}</button>
-                  )}
                 </li>
               )
             })}
