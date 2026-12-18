@@ -13,10 +13,10 @@ public class LinkValueTests
         "zones": [ { "id": "box", "scope": "shared" } ],
         "components": [ { "id": "men", "zone": "box", "count": 2 } ],
         "boards": [ { "id": "map", "drawLinks": true,
-            "state": { "level": { "type": "number", "min": 0, "max": 5 } },
-            "linkState": { "owner": { "type": "player" }, "built": { "type": "number", "min": 0, "max": 3 }, "toll": 2 },
+            "vars": [ { "id": "level", "type": "number", "min": 0, "max": 5 },
+            { "id": "owner", "on": "link", "type": "player" }, { "id": "built", "on": "link", "type": "number", "min": 0, "max": 3 }, { "id": "toll", "on": "link", "initial": 2 } ],
             "spaces": [ { "id": "a" }, { "id": "b" }, { "id": "c" } ],
-            "links": [ { "id": "ab", "from": "a", "to": "b", "props": { "length": 3 }, "state": { "built": 1 } },
+            "links": [ { "id": "ab", "from": "a", "to": "b", "props": { "length": 3 }, "initial": { "built": 1 } },
                        { "id": "bc", "from": "b", "to": "c", "place": true },
                        { "id": "ca", "from": "c", "to": "a", "draw": false } ] } ],
         "vars": [ { "id": "r", "initial": null }, { "id": "heard", "initial": "" } ],
@@ -148,9 +148,7 @@ public class LinkValueTests
     [Fact]
     public void A_board_without_link_values_shows_no_state_on_links()
     {
-        var d = Def();
-        d["boards"]![0]!.AsObject().Remove("linkState");
-        foreach (var l in d["boards"]![0]!["links"]!.AsArray()) l!.AsObject().Remove("state");
+        var d = WithoutLinkValues();
         d["rules"] = new JsonArray();
         d["actions"] = JsonNode.Parse("""[ { "id": "noop", "effect": "log(\"x\");" } ]""");
         d["phases"] = JsonNode.Parse("""[ { "id": "main", "actions": [ "noop" ] } ]""");
@@ -178,21 +176,31 @@ public class LinkValueTests
     }
 
     [Theory]
-    [InlineData("\"linkState\": { \"level\": 1 }", "Duplicate id 'level'")]
-    [InlineData("\"linkState\": { \"length\": 1 }", "fixed property")]
-    [InlineData("\"linkState\": { \"kind\": 1 }", "built-in")]
-    public void A_link_value_name_must_be_free(string linkState, string expected)
+    [InlineData("level", "Duplicate id 'level'")]
+    [InlineData("length", "fixed property")]
+    [InlineData("kind", "built-in")]
+    public void A_link_value_name_must_be_free(string name, string expected)
+    {
+        var d = WithoutLinkValues();
+        d["boards"]![0]!["vars"]!.AsArray().Add(new JsonObject { ["id"] = name, ["on"] = "link", ["initial"] = 1 });
+        Assert.Contains(Validate(d).Diagnostics, x => x.Severity == Diagnostic.Error && x.Message.Contains(expected));
+    }
+
+    /// <summary>The board with its values on spaces only, and no link starting with any.</summary>
+    private static JsonObject WithoutLinkValues()
     {
         var d = Def();
-        var text = d.ToJsonString().Replace("\"linkState\":{\"owner\":{\"type\":\"player\"},\"built\":{\"type\":\"number\",\"min\":0,\"max\":3},\"toll\":2}", linkState);
-        Assert.Contains(Validate(text).Diagnostics, x => x.Severity == Diagnostic.Error && x.Message.Contains(expected));
+        var board = d["boards"]![0]!.AsObject();
+        board["vars"] = new JsonArray(board["vars"]!.AsArray().Where(v => v!["on"] is null).Select(v => v!.DeepClone()).ToArray());
+        foreach (var l in board["links"]!.AsArray()) l!.AsObject().Remove("initial");
+        return d;
     }
 
     [Fact]
     public void A_starting_value_must_be_declared_and_fit()
     {
         var d = Def();
-        d["boards"]![0]!["links"]![0]!["state"] = JsonNode.Parse("""{ "built": 9, "speed": 1 }""");
+        d["boards"]![0]!["links"]![0]!["initial"] = JsonNode.Parse("""{ "built": 9, "speed": 1 }""");
         var errors = Validate(d).Diagnostics.Where(x => x.Severity == Diagnostic.Error).Select(x => x.Path).ToList();
         Assert.Contains("boards[0].links[0].initial.built", errors);
         Assert.Contains("boards[0].links[0].initial.speed", errors);
@@ -201,10 +209,9 @@ public class LinkValueTests
     [Fact]
     public void A_state_saved_before_links_had_values_still_loads()
     {
-        // The same board without linkState, as an older definition would have had it: its saved state has no link keys.
-        var old = Def();
-        old["boards"]![0]!.AsObject().Remove("linkState");
-        foreach (var l in old["boards"]![0]!["links"]!.AsArray()) { l!.AsObject().Remove("state"); l.AsObject().Remove("draw"); }
+        // The same board without link values, as an older definition would have had it: its saved state has no link keys.
+        var old = WithoutLinkValues();
+        foreach (var l in old["boards"]![0]!["links"]!.AsArray()) l!.AsObject().Remove("draw");
         old["rules"] = new JsonArray();
         old["actions"] = JsonNode.Parse("""[ { "id": "noop", "effect": "space(map, \"a\").level = 2;" } ]""");
         old["phases"] = JsonNode.Parse("""[ { "id": "main", "actions": [ "noop" ] } ]""");

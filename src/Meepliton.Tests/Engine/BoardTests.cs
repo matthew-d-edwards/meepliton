@@ -90,10 +90,10 @@ public class BoardTests
         const string hex = """ "boards": [ { "id": "h", "generate": { "kind": "hex", "rows": 3, "cols": 3 } } ] """;
         var d = WithSections(hex);
         d["setup"] = """
-            foreach (id in ["0,0", "0,1", "2,2"]) { move(top(box), space(h, id)); }
-            r = [count(spread(space(h, "0,0"), s => not isEmpty(s))),
-                 count(spread(space(h, "2,2"), s => not isEmpty(s))),
-                 count(spread(space(h, "1,1"), s => not isEmpty(s)))];
+            foreach (id in ["0,0", "0,1", "2,2"]) { move(last(box), space(h, id)); }
+            r = [count(reachable(space(h, "0,0"), null, s => count(s) > 0)),
+                 count(reachable(space(h, "2,2"), null, s => count(s) > 0)),
+                 count(reachable(space(h, "1,1"), null, s => count(s) > 0))];
             """;
         using var state = Start(Compile(d));
         Assert.Equal("[2,1,0]", GlobalVar(state, "r").GetRawText());
@@ -104,7 +104,7 @@ public class BoardTests
     {
         const string sections = """
             "boards": [ { "id": "t", "generate": { "kind": "track", "count": 8, "loop": true } } ],
-            "vars": [ { "id": "pawn", "scope": "global", "initial": null } ],
+            "vars": [ { "id": "pawn", "scope": "shared", "initial": null } ],
             "setup": "pawn = first(box); move(pawn, space(t, \"0\"));",
             "phases": [ { "id": "main", "actions": ["advance"] } ],
             "actions": [ { "id": "advance", "params": [ { "name": "n", "from": "[1, 2, 3]" } ],
@@ -140,9 +140,9 @@ public class BoardTests
     [Fact]
     public void Path_calculations_use_the_cheapest_route_and_report_unreachable()
     {
-        Assert.Equal(8L, EvaluateWith(Map, "pathCost(space(net, \"A\"), space(net, \"D\"), l => l.length)").GetInt64());
-        Assert.Equal(0L, EvaluateWith(Map, "pathCost(space(net, \"A\"), space(net, \"A\"), l => l.length)").GetInt64());
-        Assert.Equal(JsonValueKind.Null, EvaluateWith(Map, "pathCost(space(net, \"A\"), space(net, \"E\"), l => l.length)").ValueKind);
+        Assert.Equal(8L, EvaluateWith(Map, "distance(space(net, \"A\"), space(net, \"D\"), l => l.length)").GetInt64());
+        Assert.Equal(0L, EvaluateWith(Map, "distance(space(net, \"A\"), space(net, \"A\"), l => l.length)").GetInt64());
+        Assert.Equal(JsonValueKind.Null, EvaluateWith(Map, "distance(space(net, \"A\"), space(net, \"E\"), l => l.length)").ValueKind);
         Assert.Equal(2L, EvaluateWith(Map, "distance(space(net, \"A\"), space(net, \"D\"))").GetInt64());
         Assert.Equal(JsonValueKind.Null, EvaluateWith(Map, "distance(space(net, \"A\"), space(net, \"E\"))").ValueKind);
         Assert.Equal(3L, EvaluateWith(Map, "count(reachable(space(net, \"A\"), l => l.length <= 3))").GetInt64());
@@ -163,7 +163,7 @@ public class BoardTests
     [Fact]
     public void Pathfinding_rejects_negative_costs()
     {
-        Assert.Contains("negative", EvaluationErrorWith(Map, "pathCost(space(net, \"A\"), space(net, \"D\"), l => 0 - 1)"));
+        Assert.Contains("negative", EvaluationErrorWith(Map, "distance(space(net, \"A\"), space(net, \"D\"), l => 0 - 1)"));
     }
 
     [Fact]
@@ -200,8 +200,8 @@ public class BoardTests
         "boards": [ { "id": "net", "linkPlaces": true, "spaces": [ { "id": "A", "label": "Amberton" }, { "id": "B", "label": "Birch" }, { "id": "C", "label": "Cedar" } ],
                       "links": [ { "id": "ab", "from": "A", "to": "B" }, { "id": "bc", "from": "B", "to": "C" } ] } ],
         "phases": [ { "id": "main", "actions": ["claim"] } ],
-        "actions": [ { "id": "claim", "params": [ { "name": "route", "label": "Route", "from": "filter(links(net), l => isEmpty(l))" } ],
-          "effect": "move(top(box), route);" } ]
+        "actions": [ { "id": "claim", "params": [ { "name": "route", "label": "Route", "from": "filter(links(net), l => count(l) == 0)" } ],
+          "effect": "move(last(box), route);" } ]
         """;
 
     [Fact]
@@ -252,18 +252,16 @@ public class BoardTests
     [Fact]
     public void Row_and_column_shorthands_are_defined_by_props()
     {
-        Assert.Equal("1,2", EvaluateWith(Grid3, "cell(g, 1, 2).id").GetString());
+        Assert.Equal("1,2", EvaluateWith(Grid3, "space(g, 1, 2).id").GetString());
         Assert.Equal("1,1", EvaluateWith(Grid3, "space(g, 1, 1).id").GetString());
-        Assert.Equal("0,1", EvaluateWith(Grid3, "step(space(g, \"1,1\"), -1, 0).id").GetString());
-        Assert.Equal(JsonValueKind.Null, EvaluateWith(Grid3, "step(space(g, \"0,0\"), -1, 0)").ValueKind);
-        Assert.Equal("1,1;2,2", Ids(EvaluateWith(Grid3, "map(line(space(g, \"0,0\"), 1, 1), s => s.id)")));
-        Assert.Equal(2L, EvaluateWith(Grid3, "count(line(space(g, \"0,0\"), 1, 1))").GetInt64());
-        Assert.Equal(8L, EvaluateWith(Grid3, "count(around(space(g, \"1,1\")))").GetInt64());
-        Assert.Equal(3L, EvaluateWith(Grid3, "count(around(space(g, \"0,0\")))").GetInt64());
+        Assert.Equal("0,1", EvaluateWith(Grid3, "space(space(g, \"1,1\").board, space(g, \"1,1\").row + -1, space(g, \"1,1\").col + 0).id").GetString());
+        Assert.Equal(JsonValueKind.Null, EvaluateWith(Grid3, "space(space(g, \"0,0\").board, space(g, \"0,0\").row + -1, space(g, \"0,0\").col + 0)").ValueKind);
+        Assert.Equal("1,1;2,2", Ids(EvaluateWith(Grid3, "map(ray(space(g, \"0,0\"), x => space(x.board, x.row + 1, x.col + 1)), s => s.id)")));
+        Assert.Equal(2L, EvaluateWith(Grid3, "count(ray(space(g, \"0,0\"), x => space(x.board, x.row + 1, x.col + 1)))").GetInt64());
         Assert.Equal(3L, EvaluateWith(Grid3, "rows(g)").GetInt64());
         Assert.Equal(3L, EvaluateWith(Grid3, "cols(g)").GetInt64());
-        Assert.Equal(2L, EvaluateWith(Grid3, "col(space(g, \"0,2\"))").GetInt64());
-        Assert.Equal(4L, EvaluateWith(Grid3, "count(neighbors(space(g, \"1,1\")))").GetInt64());
+        Assert.Equal(2L, EvaluateWith(Grid3, "space(g, \"0,2\").col").GetInt64());
+        Assert.Equal(4L, EvaluateWith(Grid3, "count(linked(space(g, \"1,1\")))").GetInt64());
     }
 
     [Fact]
@@ -272,9 +270,9 @@ public class BoardTests
         const string sections = """
             "boards": [ { "id": "b", "spaces": [ { "id": "p", "props": { "row": 0, "col": 0 } }, { "id": "q", "props": { "row": 0, "col": 1 } }, { "id": "z" } ] } ]
             """;
-        Assert.Equal("q", EvaluateWith(sections, "step(space(b, \"p\"), 0, 1).id").GetString());
+        Assert.Equal("q", EvaluateWith(sections, "space(space(b, \"p\").board, space(b, \"p\").row + 0, space(b, \"p\").col + 1).id").GetString());
         Assert.Equal(1L, EvaluateWith(sections, "rows(b)").GetInt64());
-        Assert.Contains("'+' needs", EvaluationErrorWith(sections, "step(space(b, \"z\"), 0, 1)"));
+        Assert.Contains("'+' needs", EvaluationErrorWith(sections, "space(space(b, \"z\").board, space(b, \"z\").row + 0, space(b, \"z\").col + 1)"));
         Assert.Equal(0L, EvaluateWith("""  "boards": [ { "id": "b", "spaces": [ { "id": "z" } ] } ] """, "rows(b)").GetInt64());
     }
 
@@ -282,13 +280,13 @@ public class BoardTests
 
     private const string ThreeInARow = """
         {
-          "schemaVersion": 1,
+          "schemaVersion": 5,
           "meta": { "name": "Three", "minPlayers": 2, "maxPlayers": 2 },
-          "components": [ { "id": "mark", "zone": "supply", "perPlayer": true, "count": 5, "props": { "kind": "disc" } } ],
+          "components": [ { "id": "mark", "zone": "supply", "scope": "player", "count": 5, "props": { "kind": "disc" } } ],
           "zones": [ { "id": "supply", "scope": "player", "visibility": "hidden" } ],
           "boards": [ { "id": "g", "generate": { "kind": "grid", "rows": 3, "cols": 3, "diagonals": true } } ],
           "functions": [
-            { "id": "mine", "params": ["s"], "body": "not isEmpty(s) and top(s).owner == me" },
+            { "id": "mine", "params": ["s"], "body": "count(s) > 0 and last(s).owner == me" },
             { "id": "run", "params": ["s", "k"],
               "body": "count(filter(range(1, 2), i => count(ray(s, k)) >= i and all(take(ray(s, k), i), c => mine(c))))" },
             { "id": "wins", "params": ["s"],
@@ -296,8 +294,8 @@ public class BoardTests
           ],
           "phases": [ { "id": "play", "actions": ["place"] } ],
           "actions": [ { "id": "place", "label": "Place",
-            "params": [ { "name": "target", "label": "Space", "from": "filter(spaces(g), s => isEmpty(s))" } ],
-            "effect": "move(top(me.supply), target); if (wins(target)) { endGame([me]); } else if (count(filter(spaces(g), s => isEmpty(s))) == 0) { endGame([]); } else { current = next(me); }" } ],
+            "params": [ { "name": "target", "label": "Space", "from": "filter(spaces(g), s => count(s) == 0)" } ],
+            "effect": "move(last(me.supply), target); if (wins(target)) { endGame([me]); } else if (count(filter(spaces(g), s => count(s) == 0)) == 0) { endGame([]); } else { current = next(me); }" } ],
           "view": { "card": { "label": "str(card.owner)", "color": "seatColor(card.owner)", "shape": "\"disc\"" } }
         }
         """;

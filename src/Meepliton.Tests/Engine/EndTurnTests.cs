@@ -116,7 +116,7 @@ public class EndTurnTests
         var game = Game("""
             "meta": { "name": "Timed", "minPlayers": 2, "maxPlayers": 2 },
             "vars": [ { "id": "timeouts", "initial": 0 } ],
-            "phases": [ { "id": "play", "endTurn": "manual", "timeLimit": "30", "onTimeout": "timeouts += 1; current = next(me);", "actions": ["lay"] } ],
+            "phases": [ { "id": "play", "endTurn": "manual", "timeLimit": "30", "rules": [ { "on": "timeout", "do": "timeouts += 1; current = next(me);" } ], "actions": ["lay"] } ],
             "actions": [ { "id": "lay", "effect": "current = next(me);" } ]
             """, 2, 2);
         var state = GameEngine.CreateInitialState(game, Players(2), 1, T0);

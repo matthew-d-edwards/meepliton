@@ -22,7 +22,7 @@ public class HiddenLabelTests
               { "id": "steal", "label": "Steal", "params": [ { "name": "card", "label": "Card", "from": "first(filter(players, q => q != me)).hand" } ], "effect": "move(card, me.hand);" },
               { "id": "peek", "label": "Peek", "params": [ { "name": "card", "label": "Card", "from": "pile" } ], "effect": "log(\"peek\");" } ]
             """);
-        d["setup"] = "foreach (p in players) { moveTop(deck, p.hand, 2); } moveTop(deck, pile, 2);";
+        d["setup"] = "foreach (p in players) { move(take(reverse(deck), 2), p.hand); } move(take(reverse(deck), 2), pile);";
         d["phases"] = JsonNode.Parse("""[ { "id": "main", "actions": [ "noop", "steal", "peek" ] } ]""");
         return d;
     }
@@ -104,15 +104,15 @@ public class HiddenLabelTests
     private static CompiledGame Leaky() => TestGames.Game("""
         "meta": { "name": "Leaky", "minPlayers": 2, "maxPlayers": 2 },
         "components": [ { "id": "cards", "zone": "deck", "product": { "n": [1, 2, 3, 4] } },
-                        { "id": "pawns", "zone": "table", "count": 1, "state": { "aim": null } } ],
+                        { "id": "pawns", "zone": "table", "count": 1, "vars": [ { "id": "aim", "initial": null } ] } ],
         "zones": [ { "id": "deck", "scope": "shared", "visibility": "hidden" },
-                   { "id": "table", "scope": "shared", "visibility": "public", "state": { "mark": null } },
+                   { "id": "table", "scope": "shared", "visibility": "public", "vars": [ { "id": "mark", "initial": null } ] },
                    { "id": "hand", "scope": "player", "visibility": "owner" } ],
         "vars": [ { "id": "hint", "initial": null, "show": true }, { "id": "hints", "initial": null, "show": true }, { "id": "book", "initial": null, "show": true },
                   { "id": "mine", "scope": "player", "initial": null, "show": true } ],
         "phases": [ { "id": "main", "actions": ["peek"] } ],
         "actions": [ { "id": "peek", "label": "Peek",
-          "effect": "moveTop(deck, me.hand, 1); hint = top(deck); hints = [top(deck), first(me.hand)]; book = put(put(map(), \"a\", top(deck)), top(deck), 1); me.mine = bottom(deck); first(table).aim = top(deck); table.mark = top(deck);" } ]
+          "effect": "move(take(reverse(deck), 1), me.hand); hint = last(deck); hints = [last(deck), first(me.hand)]; book = put(put(map(), \"a\", last(deck)), last(deck), 1); me.mine = first(deck); first(table).aim = last(deck); table.mark = last(deck);" } ]
         """, 2, 2);
 
     [Fact]

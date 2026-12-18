@@ -41,7 +41,7 @@ public class StructureTests
     [Fact]
     public void Places_on_pieces_work_like_any_place_and_holder_names_the_piece_below()
     {
-        var game = Game(StructureWith("move(c2, on(c1)); move(c3, on(c1)); r = [holder(c2), holder(c1), count(on(c1)), top(on(c1)), str(zoneOf(c2))];"));
+        var game = Game(StructureWith("move(c2, on(c1)); move(c3, on(c1)); r = [holder(c2), holder(c1), count(on(c1)), last(on(c1)), str(zoneOf(c2))];"));
         using var state = Start(game);
         Assert.Equal("""["c1",null,2,"c3","on@c1"]""", Var(state, "r").GetRawText().Replace(" ", ""));
     }
@@ -49,9 +49,9 @@ public class StructureTests
     [Fact]
     public void Move_top_shuffle_and_move_all_accept_places_on_pieces()
     {
-        using var stacked = Run("moveTop(pool, on(c1), 3); shuffle(on(c1));");
+        using var stacked = Run("move(take(reverse(pool), 3), on(c1)); shuffle(on(c1));");
         Assert.Equal(["c7", "c8", "c9"], Zone(stacked, "on@c1").OrderBy(x => x).ToArray());
-        using var emptied = Run("moveTop(pool, on(c1), 3); moveAll(on(c1), camp);");
+        using var emptied = Run("move(take(reverse(pool), 3), on(c1)); move(on(c1), camp);");
         Assert.Equal(["c9", "c8", "c7"], Zone(emptied, "camp"));
         Assert.False(emptied.RootElement.GetProperty("zones").TryGetProperty("on@c1", out _));
     }
@@ -102,7 +102,7 @@ public class StructureTests
     [Fact]
     public void What_lies_on_a_piece_follows_the_visibility_of_the_place_it_is_in()
     {
-        var game = Game(StructureWith("move(c2, on(c1)); move(c1, vault); move(c4, on(c3)); move(c3, camp); move(c5, on(c3)); hide(c5);"));
+        var game = Game(StructureWith("move(c2, on(c1)); move(c1, vault); move(c4, on(c3)); move(c3, camp); move(c5, on(c3)); reveal(c5, \"nobody\");"));
         using var state = Start(game);
         using var view = GameEngine.Project(game, state.RootElement, "p1");
         var zones = view.RootElement.GetProperty("zones").EnumerateArray().ToDictionary(z => z.GetProperty("id").GetString()!);
@@ -129,7 +129,7 @@ public class StructureTests
     [Fact]
     public void Created_pieces_have_their_declared_state_and_can_be_changed_and_saved()
     {
-        var game = Game(StructureWith("create(\"flag\", camp); top(camp).hits += 2; r = top(camp).hits;"));
+        var game = Game(StructureWith("create(\"flag\", camp); last(camp).hits += 2; r = last(camp).hits;"));
         using var state = Start(game);
         Assert.Equal(2, Var(state, "r").GetInt32());
         using var again = JsonDocument.Parse(state.RootElement.GetRawText());
@@ -159,7 +159,7 @@ public class StructureTests
     [Fact]
     public void Destroying_a_created_piece_leaves_no_trace_but_its_number_is_not_reused()
     {
-        var game = Game(StructureWith("create(\"flag\", camp, 2); destroy(top(camp)); create(\"flag\", camp);"));
+        var game = Game(StructureWith("create(\"flag\", camp, 2); destroy(last(camp)); create(\"flag\", camp);"));
         using var state = Start(game);
         Assert.Equal(["flag#1", "flag#3"], Zone(state, "camp"));
         Assert.Empty(state.RootElement.GetProperty("supply").GetProperty("destroyed").EnumerateArray());
@@ -191,7 +191,7 @@ public class StructureTests
         d["setup"] = "create(\"nothing\", camp);";
         Assert.Contains("there is no piece type 'nothing'", Diagnose(d));
         d = WithSections("""
-            "components": [ { "id": "grid", "zone": "box", "product": { "n": [1, 2] } }, { "id": "mine", "zone": "own", "perPlayer": true } ],
+            "components": [ { "id": "grid", "zone": "box", "product": { "n": [1, 2] } }, { "id": "mine", "zone": "own", "scope": "player" } ],
             "zones": [ { "id": "box", "scope": "shared" }, { "id": "own", "scope": "player" } ]
             """);
         d["setup"] = "create(\"grid\", box);";
@@ -206,8 +206,8 @@ public class StructureTests
     [InlineData("intersect([1, 2, 3, 2], [3, 2, 5])", "[2,3]")]
     [InlineData("intersect([\"a\"], [])", "[]")]
     [InlineData("union([1, 2, 2], [2, 3, 1])", "[1,2,3]")]
-    [InlineData("countWhere([1, 2, 3, 4], x => x > 2)", "2")]
-    [InlineData("countWhere([], x => true)", "0")]
+    [InlineData("count([1, 2, 3, 4], x => x > 2)", "2")]
+    [InlineData("count([], x => true)", "0")]
     public void Set_functions_keep_first_seen_order_without_repeats(string expression, string expected)
     {
         Assert.Equal(expected, Evaluate(expression).GetRawText().Replace(" ", ""));

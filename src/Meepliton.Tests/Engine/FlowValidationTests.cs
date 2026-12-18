@@ -35,7 +35,7 @@ public class FlowValidationTests
     public void Event_names_are_only_available_to_rules_for_that_event(string on, string name, bool known)
     {
         var rule = on == "changed"
-            ? $$"""{ "id": "r1", "on": "changed", "var": "r", "do": "log(str({{name}}));" }"""
+            ? $$"""{ "id": "r1", "on": "changed", "of": "r", "do": "log(str({{name}}));" }"""
             : $$"""{ "id": "r1", "on": "{{on}}", "do": "log(str({{name}}));" }""";
         var d = Definition($"\"rules\": [ {rule} ]");
         var diagnostics = Validate(d).Diagnostics.Where(x => x.Severity == "error").ToList();
@@ -81,7 +81,7 @@ public class FlowValidationTests
             """)));
         Assert.Contains("random() cannot", Message(Definition("""
             "phases": [ { "id": "main", "mode": "simultaneous", "active": "all", "actions": ["noop"],
-                          "resolveOrder": "[at(players, random(1, 2))]", "afterAll": "goto(\"main\");" } ]
+                          "resolveOrder": "[at(players, random(1, 2))]", "rules": [ { "on": "resolved", "do": "goto(\"main\");" } ] } ]
             """)));
         Assert.Contains("random() cannot", Message(Definition("""
             "result": { "score": "random(1, 5)" }
@@ -101,7 +101,7 @@ public class FlowValidationTests
         Assert.Contains("simultaneous", Message(Definition(phase), "warning"), StringComparison.OrdinalIgnoreCase);
 
         var withAfterAll = Definition("""
-            "phases": [ { "id": "main", "mode": "simultaneous", "active": "all", "actions": ["noop"], "afterAll": "endGame([]);" } ]
+            "phases": [ { "id": "main", "mode": "simultaneous", "active": "all", "actions": ["noop"], "rules": [ { "on": "resolved", "do": "endGame([]);" } ] } ]
             """);
         Assert.Empty(Validate(withAfterAll).Diagnostics);
 
@@ -118,7 +118,7 @@ public class FlowValidationTests
             """);
         Assert.Contains("derived variable", Message(derived));
         var owner = Definition("""
-            "components": [ { "id": "c", "zone": "box", "perPlayer": true, "product": {} } ],
+            "components": [ { "id": "c", "zone": "box", "scope": "player", "product": {} } ],
             "setup": "first(box).owner = me;"
             """);
         Assert.NotEqual("(no diagnostic)", Message(owner));
@@ -151,7 +151,7 @@ public class FlowValidationTests
             "rules": [ { "id": "r1", "on": "changed", "do": "log(\"x\");" } ]
             """)));
         Assert.Contains("Unknown name 'zzz'", Message(Definition("""
-            "rules": [ { "id": "r1", "on": "changed", "var": "zzz", "do": "log(\"x\");" } ]
+            "rules": [ { "id": "r1", "on": "changed", "of": "zzz", "do": "log(\"x\");" } ]
             """)));
         Assert.Contains("Unknown action", Message(Definition("""
             "rules": [ { "id": "r1", "on": "acted", "action": "zzz", "do": "log(\"x\");" } ]
@@ -165,7 +165,7 @@ public class FlowValidationTests
     public void Simultaneous_only_fields_on_a_turns_phase_and_unknown_phase_targets_are_errors()
     {
         var m = Message(Definition("""
-            "phases": [ { "id": "main", "actions": ["noop"], "afterAll": "log(\"x\");" } ]
+            "phases": [ { "id": "main", "actions": ["noop"], "rules": [ { "on": "resolved", "do": "log(\"x\");" } ] } ]
             """));
         Assert.StartsWith("phases[0]:", m);
         Assert.Contains("simultaneous", m);

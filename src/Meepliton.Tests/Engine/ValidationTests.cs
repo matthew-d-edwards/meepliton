@@ -93,8 +93,8 @@ public class ValidationTests
     public void A_phase_without_actions_must_leave_in_onEnter()
     {
         AssertError(Check(d => { d["phases"] = JsonNode.Parse("""[ { "id": "a" } ]"""); }), "phases[0]", "no actions");
-        AssertError(Check(d => { d["phases"] = JsonNode.Parse("""[ { "id": "a", "onEnter": "log(\"hi\");" } ]"""); }), "phases[0]", "no actions");
-        Assert.True(Check(d => { d["phases"] = JsonNode.Parse("""[ { "id": "a", "onEnter": "if (true) { endGame([]); }" } ]"""); }).IsValid);
+        AssertError(Check(d => { d["phases"] = JsonNode.Parse("""[ { "id": "a", "rules": [ { "on": "entered", "do": "log(\"hi\");" } ] } ]"""); }), "phases[0]", "no actions");
+        Assert.True(Check(d => { d["phases"] = JsonNode.Parse("""[ { "id": "a", "rules": [ { "on": "entered", "do": "if (true) { endGame([]); }" } ] } ]"""); }).IsValid);
     }
 
     [Fact]

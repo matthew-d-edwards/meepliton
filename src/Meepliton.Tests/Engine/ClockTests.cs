@@ -247,7 +247,7 @@ public class ClockTests
     private const string TurnClock = """
         "vars": [ { "id": "late", "initial": 0 }, { "id": "moves", "initial": 0 } ],
         "phases": [ { "id": "turn", "active": "current", "timeLimit": "20", "actions": ["move"],
-                      "onTimeout": "late += 1; current = next(current);" } ],
+                      "rules": [ { "on": "timeout", "do": "late += 1; current = next(current);" } ] } ],
         "actions": [ { "id": "move", "effect": "moves += 1; current = next(me);" } ]
         """;
 
@@ -276,7 +276,7 @@ public class ClockTests
 
         var everyone = Game("""
             "vars": [ { "id": "moves", "initial": 0 } ],
-            "phases": [ { "id": "free", "active": "all", "timeLimit": "20", "onTimeout": "moves = 100;", "actions": ["act"] } ],
+            "phases": [ { "id": "free", "active": "all", "timeLimit": "20", "rules": [ { "on": "timeout", "do": "moves = 100;" } ], "actions": ["act"] } ],
             "actions": [ { "id": "act", "effect": "moves += 1;" } ]
             """, 2, 2);
         var s2 = StartAt(everyone, T0);
@@ -289,7 +289,7 @@ public class ClockTests
     {
         var game = Game("""
             "vars": [ { "id": "n", "initial": 0 } ],
-            "phases": [ { "id": "main", "timeLimit": "n > 0 ? 30 : null", "onTimeout": "n = 0;", "actions": ["bump"] } ],
+            "phases": [ { "id": "main", "timeLimit": "n > 0 ? 30 : null", "rules": [ { "on": "timeout", "do": "n = 0;" } ], "actions": ["bump"] } ],
             "actions": [ { "id": "bump", "effect": "n = 1; current = next(me);" } ]
             """, 2, 2);
         var state = StartAt(game, T0);
@@ -304,8 +304,8 @@ public class ClockTests
         var game = Game("""
             "vars": [ { "id": "best", "initial": -1 }, { "id": "leader", "initial": null }, { "id": "rounds", "initial": 0 } ],
             "phases": [ { "id": "bid", "mode": "simultaneous", "active": "all", "timeLimit": "30", "actions": ["bid"],
-                          "afterAll": "rounds += 1; if (rounds >= 2) { endGame([leader]); }",
-                          "onTimeout": "log(\"Time!\");" } ],
+                          "rules": [ { "on": "resolved", "do": "rounds += 1; if (rounds >= 2) { endGame([leader]); }" },
+                          { "on": "timeout", "do": "log(\"Time!\");" } ] } ],
             "actions": [ { "id": "bid", "params": [ { "name": "amount", "from": "[3, 5]" } ],
                            "effect": "if (amount > best) { best = amount; leader = me; }" } ]
             """, 3, 3);
@@ -328,7 +328,7 @@ public class ClockTests
     {
         var game = Game("""
             "phases": [
-              { "id": "a", "timeLimit": "10", "onTimeout": "goto(\"b\");", "actions": ["noop"] },
+              { "id": "a", "timeLimit": "10", "rules": [ { "on": "timeout", "do": "goto(\"b\");" } ], "actions": ["noop"] },
               { "id": "b", "actions": ["back"] } ],
             "actions": [ { "id": "noop", "effect": "log(\"x\");" }, { "id": "back", "effect": "goto(\"a\");" } ]
             """, 1, 2);
@@ -351,9 +351,9 @@ public class ClockTests
     [Fact]
     public void Time_limits_and_timers_are_checked_with_paths()
     {
-        Assert.Contains("phases[0].timeLimit", Problem(""" "phases": [ { "id": "main", "timeLimit": "0", "onTimeout": "log(\"x\");", "actions": ["noop"] } ] """)!);
-        Assert.Contains("phases[0].timeLimit", Problem(""" "phases": [ { "id": "main", "timeLimit": "99999", "onTimeout": "log(\"x\");", "actions": ["noop"] } ] """)!);
-        Assert.Contains("phases[0].rules[0]: A 'timeout' rule needs the phase to have a 'timeLimit'", Problem(""" "phases": [ { "id": "main", "onTimeout": "log(\"x\");", "actions": ["noop"] } ] """)!);
+        Assert.Contains("phases[0].timeLimit", Problem(""" "phases": [ { "id": "main", "timeLimit": "0", "rules": [ { "on": "timeout", "do": "log(\"x\");" } ], "actions": ["noop"] } ] """)!);
+        Assert.Contains("phases[0].timeLimit", Problem(""" "phases": [ { "id": "main", "timeLimit": "99999", "rules": [ { "on": "timeout", "do": "log(\"x\");" } ], "actions": ["noop"] } ] """)!);
+        Assert.Contains("phases[0].rules[0]: A 'timeout' rule needs the phase to have a 'timeLimit'", Problem(""" "phases": [ { "id": "main", "rules": [ { "on": "timeout", "do": "log(\"x\");" } ], "actions": ["noop"] } ] """)!);
         Assert.Contains("startTimer", Problem(""" "setup": "startTimer(\"a\", 0);" """)!);
         Assert.Contains("startTimer", Problem(""" "setup": "startTimer(\"\", 5);" """)!);
         Assert.Contains("takes 2-3 argument", Problem(""" "setup": "startTimer(\"a\");" """)!);
@@ -400,7 +400,7 @@ public class ClockTests
     public void The_simulator_runs_a_virtual_clock_so_games_that_only_end_by_time_finish()
     {
         var game = Game("""
-            "phases": [ { "id": "main", "timeLimit": "60", "onTimeout": "endGame(players);", "actions": ["never"] } ],
+            "phases": [ { "id": "main", "timeLimit": "60", "rules": [ { "on": "timeout", "do": "endGame(players);" } ], "actions": ["never"] } ],
             "actions": [ { "id": "never", "require": [ { "when": "false", "message": "No." } ], "effect": "log(\"x\");" } ]
             """, 1, 3);
         foreach (var players in new[] { 1, 2, 3 })
@@ -442,7 +442,7 @@ public class ClockTests
         "meta": { "name": "Timed", "minPlayers": 2, "maxPlayers": 2, "undo": "turn" },
         "vars": [ { "id": "n", "initial": 0 }, { "id": "bangs", "initial": 0 }, { "id": "late", "initial": 0 } ],
         "setup": "startTimer(\"fuse\", 100, \"Fuse\");",
-        "phases": [ { "id": "turn", "active": "current", "timeLimit": "30", "onTimeout": "late += 1; current = next(current);",
+        "phases": [ { "id": "turn", "active": "current", "timeLimit": "30", "rules": [ { "on": "timeout", "do": "late += 1; current = next(current);" } ],
                       "endTurn": { "mode": "auto", "anytime": true, "do": "current = next(me);" }, "actions": ["bump", "ask"] } ],
         "actions": [ { "id": "bump", "label": "Bump", "effect": "n += 1;" },
                      { "id": "ask", "label": "Ask", "effect": "prompt(me, \"q\");" } ],
@@ -485,7 +485,7 @@ public class ClockTests
     {
         var d = Definition(Timed);
         d["phases"]![0]!.AsObject().Remove("timeLimit");
-        d["phases"]![0]!.AsObject().Remove("onTimeout");
+        d["phases"]![0]!.AsObject().Remove("rules");
         var game = Compile(d);
         var state = StartAt(game, T0);
         Assert.True(At(game, ref state, "p1", "bump", T0.AddSeconds(1)).Accepted);
@@ -505,7 +505,7 @@ public class ClockTests
     {
         var d = Definition(Timed);
         d["phases"]![0]!.AsObject().Remove("timeLimit");
-        d["phases"]![0]!.AsObject().Remove("onTimeout");
+        d["phases"]![0]!.AsObject().Remove("rules");
         var game = Compile(d);
         var state = StartAt(game, T0);
         Assert.True(At(game, ref state, "p1", "ask", T0).Accepted);

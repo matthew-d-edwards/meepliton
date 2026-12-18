@@ -25,7 +25,7 @@ public class AuthorRequestTests
     public void A_game_whose_only_sets_are_per_player_has_components()
     {
         var d = WithSections("""
-            "components": [ { "id": "tokens", "zone": "hand", "perPlayer": true, "count": 2 } ],
+            "components": [ { "id": "tokens", "zone": "hand", "scope": "player", "count": 2 } ],
             "zones": [ { "id": "hand", "scope": "player", "visibility": "owner" } ]
             """);
         Assert.DoesNotContain(Validate(d).Diagnostics, x => x.Message.Contains("no components"));
@@ -77,7 +77,7 @@ public class AuthorRequestTests
     {
         var result = Validate(WithSections(Reused));
         Assert.Contains(result.Diagnostics, d => d.Severity == "warning" && d.Path == "functions[0].id" && d.Message.Contains("replaces the built-in"));
-        Assert.Equal(8, EvaluateWith(""" "functions": [ { "id": "sumOf", "params": ["n"], "body": "n * 2" } ] """, "sumOf(4)").GetInt32());
+        Assert.Equal(8, EvaluateWith(""" "functions": [ { "id": "sum", "params": ["n"], "body": "n * 2" } ] """, "sum(4)").GetInt32());
     }
 
     [Fact]
@@ -157,7 +157,7 @@ public class AuthorRequestTests
         "actions": [
           { "id": "grab", "params": [ { "name": "gem", "label": "Gem", "from": "pool" } ], "effect": "move(gem, bag);" },
           { "id": "grabSure", "stale": "Someone beat you to it.", "params": [ { "name": "gem", "label": "Gem", "from": "pool" } ], "effect": "move(gem, bag);" } ],
-        "rules": [ { "id": "empty", "on": "always", "if": "isEmpty(pool)", "do": "endGame(players);" } ]
+        "rules": [ { "id": "empty", "on": "always", "if": "count(pool) == 0", "do": "endGame(players);" } ]
         """;
 
     [Fact]

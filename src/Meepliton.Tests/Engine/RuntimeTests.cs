@@ -92,7 +92,7 @@ public class RuntimeTests
     public void A_heavy_loop_is_rejected_with_a_limit_message_and_state_is_unchanged()
     {
         var d = MinimalDefinition();
-        d["vars"]!.AsArray().Add(JsonNode.Parse("""{ "id": "x", "scope": "global", "initial": 0 }"""));
+        d["vars"]!.AsArray().Add(JsonNode.Parse("""{ "id": "x", "scope": "shared", "initial": 0 }"""));
         d["actions"]![0]!["effect"] = "x = 1; foreach (i in range(1, 1000)) { foreach (j in range(1, 1000)) { x += 1; } }";
         var game = Validate(d).Game!;
         using var state = GameEngine.CreateInitialState(game, Players(1), 1);
@@ -130,8 +130,8 @@ public class RuntimeTests
     {
         var d = MinimalDefinition();
         d["phases"] = JsonNode.Parse("""
-            [ { "id": "a", "onEnter": "goto(\"b\");" },
-              { "id": "b", "onEnter": "goto(\"a\");" } ]
+            [ { "id": "a", "rules": [ { "on": "entered", "do": "goto(\"b\");" } ] },
+              { "id": "b", "rules": [ { "on": "entered", "do": "goto(\"a\");" } ] } ]
             """);
         d["actions"] = new JsonArray();
         var v = Validate(d);
@@ -146,7 +146,7 @@ public class RuntimeTests
     public void A_rule_error_rejects_and_leaves_state_unchanged()
     {
         var d = MinimalDefinition();
-        d["vars"]!.AsArray().Add(JsonNode.Parse("""{ "id": "x", "scope": "global", "initial": 0 }"""));
+        d["vars"]!.AsArray().Add(JsonNode.Parse("""{ "id": "x", "scope": "shared", "initial": 0 }"""));
         d["actions"]![0]!["effect"] = "x = 5; x = 1 / 0;";
         var game = Validate(d).Game!;
         using var state = GameEngine.CreateInitialState(game, Players(1), 1);

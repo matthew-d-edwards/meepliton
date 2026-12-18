@@ -122,7 +122,13 @@ public class RuleSpellingTests
         using var catalog = GameEngine.Catalog();
         var rows = catalog.RootElement.GetProperty("respelled").EnumerateArray()
             .Select(r => $"{r.GetProperty("kind").GetString()} {r.GetProperty("name").GetString()} until {r.GetProperty("until").GetInt32()}").ToList();
-        Assert.Equal(25, rows.Count);
+        // every old name the catalog lists is tried by a row of the two theories above
+        var tried = typeof(RuleSpellingTests).GetMethods().Where(m => m.Name.EndsWith("_rule_is_read_as_the_rule_written_now"))
+            .SelectMany(m => m.GetCustomAttributesData()).Where(a => a.AttributeType == typeof(InlineDataAttribute))
+            .Select(a => (string)((IReadOnlyCollection<System.Reflection.CustomAttributeTypedArgument>)a.ConstructorArguments[0].Value!).First().Value!).ToList();
+        Assert.NotEmpty(rows);
+        Assert.All(catalog.RootElement.GetProperty("respelled").EnumerateArray().Select(r => r.GetProperty("name").GetString()!),
+            name => Assert.Contains(tried, text => System.Text.RegularExpressions.Regex.IsMatch(text, $@"\b{name}\(")));
         Assert.Contains("function isEmpty until 4", rows);
         Assert.Contains("command moveAll until 4", rows);
         Assert.Contains("function top until 3", rows);

@@ -15,10 +15,10 @@ public class CombinationTests
 {
     internal const string Combo = """
         "meta": { "name": "Combo", "minPlayers": 2, "maxPlayers": 3, "undo": "turn" },
-        "components": [ { "id": "units", "zone": "box", "count": 3, "state": { "wounded": { "type": "toggle" } } } ],
+        "components": [ { "id": "units", "zone": "box", "count": 3, "vars": [ { "id": "wounded", "type": "toggle" } ] } ],
         "zones": [ { "id": "box", "scope": "shared", "visibility": "public" }, { "id": "out", "scope": "shared", "visibility": "public" },
-                   { "id": "vault", "scope": "shared", "visibility": "hidden", "state": { "open": { "type": "toggle" } } } ],
-        "vars": [ { "id": "weather", "scope": "global", "type": "choice", "values": ["sun", "rain", "storm"], "initial": "sun", "show": true },
+                   { "id": "vault", "scope": "shared", "visibility": "hidden", "vars": [ { "id": "open", "type": "toggle" } ] } ],
+        "vars": [ { "id": "weather", "scope": "shared", "type": "choice", "values": ["sun", "rain", "storm"], "initial": "sun", "show": true },
                   { "id": "chain", "initial": 0 }, { "id": "hits", "initial": 0 }, { "id": "emptied", "initial": 0 }, { "id": "shelter", "initial": "" },
                   { "id": "morale", "scope": "player", "type": "number", "min": 0, "max": 10, "initial": 5, "clamp": true, "show": true } ],
         "phases": [ { "id": "main", "actions": ["rain", "storm", "sun", "hurt", "clear", "sweep", "pass", "nudge"] } ],
@@ -28,7 +28,7 @@ public class CombinationTests
           { "id": "sun", "label": "Sun", "effect": "weather = \"sun\";" },
           { "id": "hurt", "label": "Hurt", "params": [ { "name": "u", "from": "box" } ], "effect": "u.wounded = true;" },
           { "id": "clear", "label": "Clear", "params": [ { "name": "u", "from": "box" } ], "effect": "move(u, out);" },
-          { "id": "sweep", "label": "Sweep", "effect": "moveAll(box, out);" },
+          { "id": "sweep", "label": "Sweep", "effect": "move(box, out);" },
           { "id": "nudge", "label": "Nudge", "effect": "me.morale += 20;" },
           { "id": "pass", "label": "Pass", "effect": "current = next(me);" } ],
         "rules": [
@@ -187,7 +187,7 @@ public class HeldActionCombinationTests
 {
     internal const string Held = """
         "meta": { "name": "Held", "minPlayers": 2, "maxPlayers": 3, "undo": "turn" },
-        "components": [ { "id": "units", "zone": "box", "count": 3, "state": { "wounded": { "type": "toggle" } } } ],
+        "components": [ { "id": "units", "zone": "box", "count": 3, "vars": [ { "id": "wounded", "type": "toggle" } ] } ],
         "zones": [ { "id": "box", "scope": "shared", "visibility": "public" }, { "id": "out", "scope": "shared", "visibility": "public" } ],
         "vars": [ { "id": "seen", "initial": "" }, { "id": "hits", "initial": 0 }, { "id": "locked", "initial": false } ],
         "phases": [ { "id": "main", "actions": ["take", "takeHeld", "wound"] } ],
@@ -380,7 +380,7 @@ public class TurnControlCombinationTests
         "meta": { "name": "Turns", "minPlayers": 2, "maxPlayers": 3, "undo": "turn", "confirm": "{{CONFIRM}}" },
         "components": [ { "id": "units", "zone": "box", "count": 3 } ],
         "zones": [ { "id": "box", "scope": "shared", "visibility": "public" }, { "id": "out", "scope": "shared", "visibility": "public" } ],
-        "vars": [ { "id": "weather", "scope": "global", "type": "choice", "values": ["sun", "rain", "storm"], "initial": "sun" },
+        "vars": [ { "id": "weather", "scope": "shared", "type": "choice", "values": ["sun", "rain", "storm"], "initial": "sun" },
                   { "id": "chain", "initial": 0 }, { "id": "seen", "initial": "" }, { "id": "ended", "initial": 0 }, { "id": "ans", "initial": "" } ],
         "phases": [ { "id": "main", "endTurn": {{ENDTURN}}, "actions": ["rain", "storm", "move", "shift", "linger"] } ],
         "actions": [
@@ -602,8 +602,8 @@ public class UndoThroughRulesTests
                         { "id": "marks", "zone": "left", "product": { "m": [1, 2, 3] } } ],
         "zones": [ { "id": "deck", "scope": "shared", "visibility": "hidden" }, { "id": "left", "scope": "shared", "visibility": "public" },
                    { "id": "right", "scope": "shared", "visibility": "public" }, { "id": "hand", "scope": "player", "visibility": "owner" } ],
-        "vars": [ { "id": "weather", "scope": "global", "type": "choice", "values": ["sun", "rain"], "initial": "sun" },
-                  { "id": "r", "initial": 0 }, { "id": "peeked", "initial": 0 }, { "id": "secret", "scope": "global", "visibility": "hidden", "initial": 7 } ],
+        "vars": [ { "id": "weather", "scope": "shared", "type": "choice", "values": ["sun", "rain"], "initial": "sun" },
+                  { "id": "r", "initial": 0 }, { "id": "peeked", "initial": 0 }, { "id": "secret", "scope": "shared", "visibility": "hidden", "initial": 7 } ],
         "phases": [ { "id": "main", "actions": ["rain", "slide"] } ],
         "actions": [
           { "id": "rain", "label": "Rain", "effect": "weather = \"rain\";" },
@@ -652,7 +652,7 @@ public class UndoThroughRulesTests
     [Fact]
     public void A_change_rule_that_reads_a_hidden_piece_ends_the_chance_to_take_back_even_when_it_keeps_the_answer_to_itself()
     {
-        var (game, state) = After("""{ "id": "x", "on": "changed", "of": "weather", "do": "if (top(deck).n > 3) { r = 1; }" }""");
+        var (game, state) = After("""{ "id": "x", "on": "changed", "of": "weather", "do": "if (last(deck).n > 3) { r = 1; }" }""");
         Assert.False(CanUndo(game, state));
     }
 
@@ -673,7 +673,7 @@ public class UndoThroughRulesTests
     [Fact]
     public void A_change_rule_that_deals_hidden_cards_to_the_player_ends_the_chance_to_take_back()
     {
-        var (game, state) = After("""{ "id": "x", "on": "changed", "of": "weather", "do": "moveTop(deck, p1.hand, 1);" }""".Replace("p1.hand", "first(players).hand"));
+        var (game, state) = After("""{ "id": "x", "on": "changed", "of": "weather", "do": "move(take(reverse(deck), 1), p1.hand);" }""".Replace("p1.hand", "first(players).hand"));
         Assert.False(CanUndo(game, state));
     }
 
@@ -681,7 +681,7 @@ public class UndoThroughRulesTests
     public void A_watched_value_that_reads_a_hidden_piece_ends_the_chance_to_take_back()
     {
         // the watched value is worked out after every move, so a game that watches the top of its deck reads it all the time
-        var game = Game(Rules("""{ "id": "w", "on": "changed", "of": "top(deck).n > 3", "do": "r += 1;" }"""), 2, 2);
+        var game = Game(Rules("""{ "id": "w", "on": "changed", "of": "last(deck).n > 3", "do": "r += 1;" }"""), 2, 2);
         var state = Start(game);
         Do(game, ref state, "p1", "slide", new { mark = "c7" });
         Assert.False(CanUndo(game, state), "reading the hidden top card to work out a watched value is a read of something the player cannot see");
@@ -701,8 +701,8 @@ public class UndoThroughRulesTests
     {
         var game = Game($$"""
             "meta": { "name": "Piece", "minPlayers": 2, "maxPlayers": 2, "undo": "turn" },
-            "components": [ { "id": "units", "zone": "box", "count": 2, "state": { "hp": { "type": "number", "min": 0, "max": 5, "initial": 3 } } } ],
-            "zones": [ { "id": "box", "scope": "shared", "visibility": "public", "state": { "open": { "type": "toggle" } } } ],
+            "components": [ { "id": "units", "zone": "box", "count": 2, "vars": [ { "id": "hp", "type": "number", "min": 0, "max": 5, "initial": 3 } ] } ],
+            "zones": [ { "id": "box", "scope": "shared", "visibility": "public", "vars": [ { "id": "open", "type": "toggle" } ] } ],
             "vars": [ { "id": "dead", "initial": 0 }, { "id": "opened", "initial": 0 } ],
             "phases": [ { "id": "main", "actions": ["hit", "open"] } ],
             "actions": [ { "id": "hit", "params": [ { "name": "u", "from": "box" } ], "effect": "u.hp -= 3;" },
@@ -729,12 +729,12 @@ public class ExpansionCombinationTests
 {
     private const string Base = """
         {
-          "schemaVersion": 1,
+          "schemaVersion": 5,
           "meta": { "name": "Quest", "minPlayers": 2, "maxPlayers": 3, "undo": "turn" },
           "options": [ { "id": "omens", "label": "Omens", "kind": "toggle", "default": false } ],
-          "components": [ { "id": "units", "zone": "box", "count": 2, "state": { "hurt": { "type": "toggle" } } } ],
+          "components": [ { "id": "units", "zone": "box", "count": 2, "vars": [ { "id": "hurt", "type": "toggle" } ] } ],
           "zones": [ { "id": "box", "scope": "shared", "visibility": "public" } ],
-          "vars": [ { "id": "weather", "scope": "global", "type": "choice", "values": ["sun", "rain"], "initial": "sun" },
+          "vars": [ { "id": "weather", "scope": "shared", "type": "choice", "values": ["sun", "rain"], "initial": "sun" },
                     { "id": "chain", "initial": 0 } ],
           "phases": [ { "id": "main", "actions": ["rain", "hurt", "hello"] } ],
           "actions": [ { "id": "rain", "label": "Rain", "effect": "weather = \"rain\";" },
@@ -747,9 +747,9 @@ public class ExpansionCombinationTests
 
     private const string Omens = """
         {
-          "schemaVersion": 1, "extends": "quest",
+          "schemaVersion": 5, "extends": "quest",
           "meta": { "name": "Omens", "minPlayers": 2, "maxPlayers": 3 },
-          "vars": [ { "id": "weather", "scope": "global", "type": "choice", "values": ["sun", "rain", "storm"], "initial": "sun" },
+          "vars": [ { "id": "weather", "scope": "shared", "type": "choice", "values": ["sun", "rain", "storm"], "initial": "sun" },
                     { "id": "luck", "scope": "player", "type": "number", "min": 0, "max": 3, "initial": 1, "clamp": true },
                     { "id": "warned", "initial": "" } ],
           "phases": [ { "id": "main", "actions": ["rain", "hurt", "storm", "boost"] } ],
@@ -820,7 +820,7 @@ public class ExpansionCombinationTests
     public void An_expansion_that_replaces_a_prompt_replaces_all_of_it()
     {
         const string Louder = """
-            { "schemaVersion": 1, "extends": "quest", "meta": { "name": "Louder", "minPlayers": 2, "maxPlayers": 3 },
+            { "schemaVersion": 5, "extends": "quest", "meta": { "name": "Louder", "minPlayers": 2, "maxPlayers": 3 },
               "prompts": [ { "id": "greet", "text": "\"Run!\"", "choices": [ { "id": "go", "label": "Go", "do": "chain = 9;" }, { "id": "stay", "label": "Stay" } ] } ] }
             """;
         var game = Game(Base, [Louder]);
@@ -834,7 +834,7 @@ public class ExpansionCombinationTests
     public void Two_expansions_that_both_add_the_same_prompt_are_refused_before_the_table_is_made()
     {
         const string Other = """
-            { "schemaVersion": 1, "extends": "quest", "meta": { "name": "Other", "minPlayers": 2, "maxPlayers": 3 },
+            { "schemaVersion": 5, "extends": "quest", "meta": { "name": "Other", "minPlayers": 2, "maxPlayers": 3 },
               "prompts": [ { "id": "shelter", "text": "\"Hide\"", "choices": [ { "id": "ok", "label": "OK" } ] } ] }
             """;
         var r = Resolve(Base, [Omens, Other]);
@@ -846,7 +846,7 @@ public class ExpansionCombinationTests
     public void An_expansion_that_removes_the_prompt_a_rule_asks_leaves_a_game_that_does_not_validate()
     {
         const string Gagged = """
-            { "schemaVersion": 1, "extends": "quest", "meta": { "name": "Gagged", "minPlayers": 2, "maxPlayers": 3 }, "remove": [ "prompts/shelter" ] }
+            { "schemaVersion": 5, "extends": "quest", "meta": { "name": "Gagged", "minPlayers": 2, "maxPlayers": 3 }, "remove": [ "prompts/shelter" ] }
             """;
         var r = Resolve(Base, [Omens, Gagged]);
         Assert.False(r.IsValid);
@@ -857,7 +857,7 @@ public class ExpansionCombinationTests
     public void An_expansion_can_remove_a_change_rule_and_the_game_no_longer_reacts()
     {
         const string Quiet = """
-            { "schemaVersion": 1, "extends": "quest", "meta": { "name": "Quiet", "minPlayers": 2, "maxPlayers": 3 }, "remove": [ "rules/onRain" ] }
+            { "schemaVersion": 5, "extends": "quest", "meta": { "name": "Quiet", "minPlayers": 2, "maxPlayers": 3 }, "remove": [ "rules/onRain" ] }
             """;
         var game = Game(Base, [Quiet]);
         var state = Start(game);
@@ -869,7 +869,7 @@ public class ExpansionCombinationTests
     public void An_expansion_that_watches_a_piece_value_the_base_never_declared_is_told_to_declare_it()
     {
         const string Bad = """
-            { "schemaVersion": 1, "extends": "quest", "meta": { "name": "Bad", "minPlayers": 2, "maxPlayers": 3 },
+            { "schemaVersion": 5, "extends": "quest", "meta": { "name": "Bad", "minPlayers": 2, "maxPlayers": 3 },
               "rules": [ { "id": "limp", "on": "changed", "of": "units.limp", "do": "log(\"x\");" } ] }
             """;
         var r = Resolve(Base, [Bad]);
@@ -881,8 +881,8 @@ public class ExpansionCombinationTests
     public void An_expansion_that_replaces_a_piece_type_to_add_the_value_can_have_its_rule_in_the_same_merge()
     {
         const string Good = """
-            { "schemaVersion": 1, "extends": "quest", "meta": { "name": "Good", "minPlayers": 2, "maxPlayers": 3 },
-              "components": [ { "id": "units", "zone": "box", "count": 2, "state": { "hurt": { "type": "toggle" }, "limp": { "type": "toggle" } } } ],
+            { "schemaVersion": 5, "extends": "quest", "meta": { "name": "Good", "minPlayers": 2, "maxPlayers": 3 },
+              "components": [ { "id": "units", "zone": "box", "count": 2, "vars": [ { "id": "hurt", "type": "toggle" }, { "id": "limp", "type": "toggle" } ] } ],
               "rules": [ { "id": "limp", "on": "changed", "of": "units.limp", "do": "chain += 5;" } ],
               "actions": [ { "id": "hobble", "label": "Hobble", "params": [ { "name": "u", "from": "box" } ], "effect": "u.limp = true;" } ],
               "phases": [ { "id": "main", "actions": ["rain", "hurt", "hobble"] } ] }
@@ -897,12 +897,12 @@ public class ExpansionCombinationTests
 
     private const string Optional = """
         {
-          "schemaVersion": 1,
+          "schemaVersion": 5,
           "meta": { "name": "Optional", "minPlayers": 2, "maxPlayers": 2 },
           "zones": [ { "id": "box", "scope": "shared", "visibility": "public" } ],
           "options": [ { "id": "omens", "label": "Omens", "kind": "toggle", "default": false } ],
-          "vars": [ { "id": "w", "scope": "global", "initial": 0 }, { "id": "log2", "initial": "" },
-                    { "id": "mood", "scope": "global", "type": "choice", "values": ["calm", "grim"], "initial": "calm", "when": "option.omens" } ],
+          "vars": [ { "id": "w", "scope": "shared", "initial": 0 }, { "id": "log2", "initial": "" },
+                    { "id": "mood", "scope": "shared", "type": "choice", "values": ["calm", "grim"], "initial": "calm", "when": "option.omens" } ],
           "phases": [ { "id": "main", "actions": ["bump"] } ],
           "actions": [ { "id": "bump", "label": "Bump", "effect": "w += 1;" } ],
           "rules": [ { "id": "onBump", "when": "option.omens", "on": "changed", "of": "w", "do": "prompt(current, \"omen\");" } ],
@@ -955,7 +955,7 @@ public class PromptEdgeTests
                    { "id": "out", "scope": "shared", "visibility": "public" } ],
         "view": { "card": { "label": "\"Card \" + str(card.n)" } },
         "vars": [ { "id": "empties", "initial": "" }, { "id": "word", "initial": "" }, { "id": "got", "initial": "" } ],
-        "setup": "foreach (p in players) { moveTop(deck, p.hand, 3); }",
+        "setup": "foreach (p in players) { move(take(reverse(deck), 3), p.hand); }",
         "phases": [ { "id": "main", "actions": ["many", "sort", "everyone", "range", "say", "look"] } ],
         "actions": [
           { "id": "many", "effect": "prompt(me, \"takeTwo\");" },
@@ -970,7 +970,7 @@ public class PromptEdgeTests
           { "id": "dig", "text": "\"Dig\"", "pick": { "from": "out", "count": 1 }, "do": "log(\"never\");", "onEmpty": "empties = empties + \"x\";" },
           { "id": "backwards", "text": "\"Backwards\"", "number": { "min": 5, "max": 2 }, "do": "log(\"never\");", "onEmpty": "empties = empties + \"n\";" },
           { "id": "magic", "text": "\"The word\"", "entry": { "maxLength": 10, "oneOf": "[\"Please\", \"Thanks\"]" }, "do": "word = picked;" },
-          { "id": "gaze", "text": "\"Look\"", "show": "top(deck)", "choices": [ { "id": "ok", "label": "OK" } ] } ]
+          { "id": "gaze", "text": "\"Look\"", "show": "last(deck)", "choices": [ { "id": "ok", "label": "OK" } ] } ]
         """;
 
     private static CompiledGame EdgeGame() => Game(Edge, 2, 3);
@@ -1106,11 +1106,11 @@ public class ChangeRuleEdgeTests
         "meta": { "name": "Edge", "minPlayers": 2, "maxPlayers": 2, "undo": "turn" },
         "zones": [ { "id": "box", "scope": "shared", "visibility": "public" },
                    { "id": "limbo", "scope": "shared", "visibility": "public", "live": false },
-                   { "id": "vault", "scope": "shared", "visibility": "public", "state": { "tag": { "type": "text", "maxLength": 6, "initial": "none" } } } ],
-        "components": [ { "id": "units", "zone": "box", "count": 2, "state": { "hp": { "type": "number", "min": 0, "max": 9, "initial": 5 } } } ],
+                   { "id": "vault", "scope": "shared", "visibility": "public", "vars": [ { "id": "tag", "type": "text", "maxLength": 6, "initial": "none" } ] } ],
+        "components": [ { "id": "units", "zone": "box", "count": 2, "vars": [ { "id": "hp", "type": "number", "min": 0, "max": 9, "initial": 5 } ] } ],
         "boards": [ { "id": "map", "spaces": [ { "id": "a" }, { "id": "b" } ], "links": [ { "id": "ab", "from": "a", "to": "b" } ],
-                     "state": { "heat": { "type": "number", "min": 0, "max": 9, "initial": 0 } } } ],
-        "vars": [ { "id": "fired", "initial": "" }, { "id": "spot", "scope": "global", "type": "place" }, { "id": "seen", "initial": "" } ],
+                     "vars": [ { "id": "heat", "type": "number", "min": 0, "max": 9, "initial": 0 } ] } ],
+        "vars": [ { "id": "fired", "initial": "" }, { "id": "spot", "scope": "shared", "type": "place" }, { "id": "seen", "initial": "" } ],
         "phases": [ { "id": "main", "actions": ["spawn", "kill", "warm", "mark", "dropB", "setSpot", "readSpot", "tag", "shelve"] } ],
         "actions": [
           { "id": "spawn", "label": "Spawn", "effect": "create(\"units\", box); last(box).hp = 8;" },
@@ -1220,8 +1220,8 @@ public class SimultaneousAndInputCombinationTests
     internal const string Sim = """
         "meta": { "name": "Sim", "minPlayers": 2, "maxPlayers": 3, "undo": "turn" },
         "vars": [ { "id": "gold", "scope": "player", "initial": 5 }, { "id": "chosen", "initial": 0 }, { "id": "asked", "initial": "" } ],
-        "phases": [ { "id": "bid", "mode": "simultaneous", "active": "all", "actions": ["bid"], "afterAll": "goto(\"done\");" },
-                    { "id": "done", "actions": ["noop"], "onEnter": "log(\"resolved\");" } ],
+        "phases": [ { "id": "bid", "mode": "simultaneous", "active": "all", "actions": ["bid"], "rules": [ { "on": "resolved", "do": "goto(\"done\");" } ] },
+                    { "id": "done", "actions": ["noop"], "rules": [ { "on": "entered", "do": "log(\"resolved\");" } ] } ],
         "actions": [ { "id": "bid", "params": [ { "name": "amount", "from": "range(0, 3)" } ], "effect": "me.gold -= amount; prompt(me, \"sure\", amount);" },
                      { "id": "noop", "effect": "log(\"x\");" } ],
         "prompts": [ { "id": "sure", "params": ["amount"], "text": "\"Sure about \" + str(amount) + \"?\"",
@@ -1286,7 +1286,7 @@ public class SimultaneousAndInputCombinationTests
 
     private const string Mapped = """
         "zones": [ { "id": "hand", "scope": "player", "visibility": "owner" }, { "id": "discard", "scope": "shared", "visibility": "public" } ],
-        "components": [ { "id": "cards", "zone": "hand", "perPlayer": true, "count": 2 } ],
+        "components": [ { "id": "cards", "zone": "hand", "scope": "player", "count": 2 } ],
         "vars": [ { "id": "r", "initial": 0 } ],
         "phases": [ { "id": "a", "actions": ["play", "go"] }, { "id": "b", "actions": ["bump"] } ],
         "actions": [
@@ -1534,7 +1534,7 @@ public class UndoAroundAnswersTests
         "prompts": [ { "id": "q", "text": "\"Which?\"", "choices": [
           { "id": "plain", "label": "Plain", "do": "r += 1;" },
           { "id": "dice", "label": "Dice", "do": "r = random(1, 6);" },
-          { "id": "peek", "label": "Peek", "do": "r = top(deck).n;" },
+          { "id": "peek", "label": "Peek", "do": "r = last(deck).n;" },
           { "id": "pass", "label": "Pass it on", "do": "prompt(next(me), \"q\");" } ] } ]
         """;
 

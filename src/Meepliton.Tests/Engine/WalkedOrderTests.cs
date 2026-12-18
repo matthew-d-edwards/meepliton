@@ -22,10 +22,9 @@ public class WalkedOrderTests
             "boards": [ { "id": "grid", "generate": { "kind": "grid", "rows": 6, "cols": 6, "diagonals": true } } ],
             "vars": [ { "id": "r", "initial": null } ],
             "functions": [
-              { "id": "hops", "params": [ "s" ], "body": "map(filter([\"ne\", \"nw\", \"se\", \"sw\"], k => go(s, k) != null and not isEmpty(go(s, k)) and last(go(s, k)).owner != me and go(go(s, k), k) != null and isEmpty(go(go(s, k), k))), k => go(go(s, k), k))" },
+              { "id": "hops", "params": [ "s" ], "body": "map(filter([\"ne\", \"nw\", \"se\", \"sw\"], k => go(s, k) != null and count(go(s, k)) > 0 and last(go(s, k)).owner != me and go(go(s, k), k) != null and count(go(go(s, k), k)) == 0), k => go(go(s, k), k))" },
               { "id": "between", "params": [ "a", "b" ], "body": "space(grid, (a.row + b.row) / 2, (a.col + b.col) / 2)" } ]
             """);
-        d["schemaVersion"] = 4;
         d["setup"] = """
             var a = at(players, 0); var b = at(players, 1);
             move(last(a.reserve), space(grid, 5, 0));
@@ -33,7 +32,7 @@ public class WalkedOrderTests
             """;
         d["actions"] = JsonNode.Parse($$"""
             [ { "id": "capture",
-                "params": [ { "name": "piece", "from": "filter(map(filter(spaces(grid), s => not isEmpty(s)), s => last(s)), c => c.owner == me)" },
+                "params": [ { "name": "piece", "from": "filter(map(filter(spaces(grid), s => count(s) > 0), s => last(s)), c => c.owner == me)" },
                             { "name": "path", "label": "Jumps", "kind": "order", "start": "spaceOf(piece)", "next": "s => hops(s)" {{extra}} } ],
                 "effect": "var here = spaceOf(piece); foreach (to in path) { move(last(between(here, to)), captured); move(piece, to); here = to; } r = [count(captured), spaceOf(piece).id];" } ]
             """);

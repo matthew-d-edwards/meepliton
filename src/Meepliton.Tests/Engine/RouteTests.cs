@@ -16,12 +16,12 @@ public class RouteTests
         "zones": [ { "id": "box", "scope": "shared" } ],
         "components": [ { "id": "men", "zone": "box", "count": 1 } ],
         "boards": [ { "id": "map", "drawLinks": true,
-            "linkState": { "built": { "type": "toggle", "initial": true }, "owner": { "type": "player" } },
+            "vars": [ { "id": "built", "on": "link", "type": "toggle", "initial": true }, { "id": "owner", "on": "link", "type": "player" } ],
             "spaces": [ { "id": "a", "label": "A" }, { "id": "b", "label": "B" }, { "id": "c", "label": "C", "props": { "town": true } },
                         { "id": "d", "label": "D", "props": { "town": true } }, { "id": "e", "label": "E" }, { "id": "f", "label": "F" } ],
             "links": [ { "id": "ab", "from": "a", "to": "b" }, { "id": "bc", "from": "b", "to": "c" }, { "id": "cd", "from": "c", "to": "d" },
                        { "id": "be", "from": "b", "to": "e" }, { "id": "ef", "from": "e", "to": "f" }, { "id": "fd", "from": "f", "to": "d" },
-                       { "id": "one", "from": "d", "to": "a", "oneWay": true, "state": { "built": false } } ] } ],
+                       { "id": "one", "from": "d", "to": "a", "oneWay": true, "initial": { "built": false } } ] } ],
         "vars": [ { "id": "r", "initial": null }, { "id": "limit", "initial": 3 }, { "id": "score", "scope": "player", "initial": 0 } ]
         """;
 
@@ -38,10 +38,10 @@ public class RouteTests
         return d;
     }
 
-    private const string Plain = """{ "name": "path", "kind": "route", "from": "space(map, \"a\")", "via": "l => l.built", "max": "limit" }""";
+    private const string Plain = """{ "name": "path", "kind": "order", "start": "space(map, \"a\")", "via": "l => l.built", "max": "limit" }""";
 
     private const string ToTown = """
-        { "name": "path", "label": "Route", "kind": "route", "from": "space(map, \"a\")", "via": "l => l.built", "max": 4,
+        { "name": "path", "label": "Route", "kind": "order", "start": "space(map, \"a\")", "via": "l => l.built", "max": 4,
           "stop": "s => s.town == true", "end": "s => s.town == true" }
         """;
 
@@ -54,7 +54,7 @@ public class RouteTests
     {
         Assert.Equal("[\"ab\",\"bc\",\"cd\"]", EvaluateWith(Sections, "map(route(space(map, \"a\"), space(map, \"d\"), l => 1), l => l.id)").GetRawText());
         // the same cost as pathCost gives
-        Assert.Equal(3, EvaluateWith(Sections, "pathCost(space(map, \"a\"), space(map, \"d\"), l => 1)").GetInt64());
+        Assert.Equal(3, EvaluateWith(Sections, "distance(space(map, \"a\"), space(map, \"d\"), l => 1)").GetInt64());
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public class RouteTests
     {
         const string cost = "l => l.id == \"bc\" ? null : 1";
         Assert.Equal("[\"ab\",\"be\",\"ef\",\"fd\"]", EvaluateWith(Sections, $"map(route(space(map, \"a\"), space(map, \"d\"), {cost}), l => l.id)").GetRawText());
-        Assert.Equal(4, EvaluateWith(Sections, $"pathCost(space(map, \"a\"), space(map, \"d\"), {cost})").GetInt64());
+        Assert.Equal(4, EvaluateWith(Sections, $"distance(space(map, \"a\"), space(map, \"d\"), {cost})").GetInt64());
     }
 
     [Fact]
@@ -70,7 +70,7 @@ public class RouteTests
     {
         Assert.Equal(JsonValueKind.Null, EvaluateWith(Sections, "route(space(map, \"a\"), space(map, \"d\"), l => l.id == \"ab\" ? null : 1)").ValueKind);
         Assert.Equal("[]", EvaluateWith(Sections, "route(space(map, \"a\"), space(map, \"a\"), l => 1)").GetRawText());
-        Assert.Equal(JsonValueKind.Null, EvaluateWith(Sections, "pathCost(space(map, \"a\"), space(map, \"d\"), l => l.id == \"ab\" ? null : 1)").ValueKind);
+        Assert.Equal(JsonValueKind.Null, EvaluateWith(Sections, "distance(space(map, \"a\"), space(map, \"d\"), l => l.id == \"ab\" ? null : 1)").ValueKind);
     }
 
     [Fact]
@@ -121,11 +121,11 @@ public class RouteTests
     public void A_route_cannot_pass_a_space_twice_unless_revisit_says_so()
     {
         var loop = Keys("ab", "bc", "cd", "fd", "ef", "be");
-        var game = Compile(Def("""{ "name": "path", "kind": "route", "from": "space(map, \"a\")", "max": 6 }"""));
+        var game = Compile(Def("""{ "name": "path", "kind": "order", "start": "space(map, \"a\")", "max": 6 }"""));
         var state = Start(game);
         Assert.Equal("'path' cannot pass B twice.", Do(game, ref state, "p1", "go", new { path = loop }).Rejection);
 
-        game = Compile(Def("""{ "name": "path", "kind": "route", "from": "space(map, \"a\")", "max": 6, "revisit": true }"""));
+        game = Compile(Def("""{ "name": "path", "kind": "order", "start": "space(map, \"a\")", "max": 6, "revisit": true }"""));
         state = Start(game);
         Assert.Null(Do(game, ref state, "p1", "go", new { path = loop }).Rejection);
     }
@@ -139,7 +139,7 @@ public class RouteTests
         Assert.Equal("That is not a link 'path' can use.", Do(game, ref state, "p1", "go", new { path = Keys("ab", "bc") }).Rejection);
         Assert.Null(Do(game, ref state, "p1", "go", new { path = Keys("ab", "be") }).Rejection);
 
-        game = Compile(Def("""{ "name": "path", "kind": "route", "from": "space(map, \"a\")", "max": 2 }"""));
+        game = Compile(Def("""{ "name": "path", "kind": "order", "start": "space(map, \"a\")", "max": 2 }"""));
         state = Start(game);
         Assert.Equal("'path' must go on from A.", Do(game, ref state, "p1", "go", new { path = Keys("one") }).Rejection);
     }
@@ -262,12 +262,12 @@ public class RouteTests
     public void The_validator_explains_a_badly_written_route()
     {
         Assert.Equal("actions[2].params[0].from: 'from' is required.",
-            Diagnose(Def("""{ "name": "path", "kind": "route" }""")));
+            Diagnose(Def("""{ "name": "path", "kind": "order" }""")));
         Assert.Equal("actions[2].params[0].via: 'via' is a test written as a lambda, like l => l.built.",
-            Diagnose(Def("""{ "name": "path", "kind": "route", "from": "space(map, \"a\")", "via": "true" }""")));
+            Diagnose(Def("""{ "name": "path", "kind": "order", "start": "space(map, \"a\")", "via": "true" }""")));
         Assert.Equal("actions[2].params[0].stop: 'stop' only applies to an order with a 'start' and is ignored.",
             Diagnose(Def("""{ "name": "path", "from": "spaces(map)", "stop": "s => true" }""", effect: "r = path;"), "warning"));
-        Assert.Contains("Unknown name 'nope'", Diagnose(Def("""{ "name": "path", "kind": "route", "from": "space(map, \"a\")", "end": "s => nope" }""")));
+        Assert.Contains("Unknown name 'nope'", Diagnose(Def("""{ "name": "path", "kind": "order", "start": "space(map, \"a\")", "end": "s => nope" }""")));
     }
 
     [Fact]
@@ -275,7 +275,7 @@ public class RouteTests
     {
         var d = Def(Plain);
         d["prompts"] = JsonNode.Parse("""
-            [ { "id": "where", "text": "\"Which way?\"", "route": { "from": "space(map, \"a\")", "max": 2 }, "do": "r = map(picked, l => l.id);" } ]
+            [ { "id": "where", "text": "\"Which way?\"", "order": { "start": "space(map, \"a\")", "max": 2 }, "do": "r = map(picked, l => l.id);" } ]
             """);
         d["actions"]![0]!["effect"] = "prompt(me, \"where\");";
         var game = Compile(d);

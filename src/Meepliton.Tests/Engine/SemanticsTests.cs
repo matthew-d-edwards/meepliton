@@ -82,8 +82,8 @@ public class SemanticsTests
         Assert.Equal(3, Evaluate("count(box)").GetInt64());
         Assert.Equal("c1", Evaluate("first(box)").GetString());
         Assert.Equal("c3", Evaluate("last(box)").GetString());
-        Assert.Equal("c3", Evaluate("top(box)").GetString());
-        Assert.Equal("c1", Evaluate("bottom(box)").GetString());
+        Assert.Equal("c3", Evaluate("last(box)").GetString());
+        Assert.Equal("c1", Evaluate("first(box)").GetString());
         Assert.Equal(JsonValueKind.Array, Evaluate("filter(box, c => true)").ValueKind);
         Assert.Equal(2, Evaluate("sum(box, c => 1) - 1").GetInt64());
     }
@@ -131,7 +131,7 @@ public class SemanticsTests
         Assert.Equal("[1,2]", Evaluate("take([1, 2, 3], 2)").GetRawText());
         Assert.Equal("[1,2,3,4]", Evaluate("range(1, 4)").GetRawText());
         Assert.Equal("[]", Evaluate("range(4, 1)").GetRawText());
-        Assert.Equal("[1,2,3]", Evaluate("concat([1], [2, 3])").GetRawText());
+        Assert.Equal("[1,2,3]", Evaluate("flatten([[1], [2, 3]])").GetRawText());
         Assert.Equal(1, Evaluate("indexOf([5, 6, 7], 6)").GetInt64());
         Assert.Equal(-1, Evaluate("indexOf([5, 6, 7], 9)").GetInt64());
         Assert.True(Evaluate("contains([5, 6], 6)").GetBoolean());
@@ -234,9 +234,9 @@ public class SemanticsTests
         d["zones"]!.AsArray().Add(JsonNode.Parse("""{ "id": "a", "scope": "shared", "visibility": "public" }"""));
         d["zones"]!.AsArray().Add(JsonNode.Parse("""{ "id": "b", "scope": "shared", "visibility": "public" }"""));
         d["setup"] = """
-            moveTop(box, a, 2);
-            moveToBottom(first(a), b);
-            move(top(a), b);
+            move(take(reverse(box), 2), a);
+            move(first(a), b, "bottom");
+            move(last(a), b);
             """;
         var v = Validate(d);
         Assert.True(v.IsValid);
@@ -252,7 +252,7 @@ public class SemanticsTests
     {
         var d = MinimalDefinition();
         d["zones"]!.AsArray().Add(JsonNode.Parse("""{ "id": "a", "scope": "shared", "visibility": "public" }"""));
-        d["setup"] = "moveAll(box, a);";
+        d["setup"] = "move(box, a);";
         using var s = GameEngine.CreateInitialState(Validate(d).Game!, Players(1), 1);
         Assert.Equal(new[] { "c1", "c2", "c3" }, Zone(s, "a"));
     }

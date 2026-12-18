@@ -11,7 +11,7 @@ public class CountExpressionTests
         "zones": [ { "id": "box", "scope": "shared" }, { "id": "hand", "scope": "player", "visibility": "owner" } ],
         "components": [
           { "id": "things", "zone": "box", "count": "playerCount + 1" },
-          { "id": "own", "zone": "hand", "perPlayer": true, "count": "max(1, 5 - playerCount)" },
+          { "id": "own", "zone": "hand", "scope": "player", "count": "max(1, 5 - playerCount)" },
           { "id": "mixed", "zone": "box", "count": 1, "items": [ { "id": "a", "count": "playerCount * 2" }, { "id": "b" } ] } ],
         "vars": [ { "id": "n", "initial": 0 } ],
         "setup": "n = count(box);"

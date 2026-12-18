@@ -10,13 +10,13 @@ namespace Meepliton.Tests.Engine;
 public class PlaceValueTests
 {
     private const string Sections = """
-        "zones": [ { "id": "market", "scope": "shared", "state": { "open": { "type": "toggle" }, "stock": 3 } },
-                   { "id": "hand", "scope": "player", "state": { "tapped": { "type": "toggle", "initial": false } } },
+        "zones": [ { "id": "market", "scope": "shared", "vars": [ { "id": "open", "type": "toggle" }, { "id": "stock", "initial": 3 } ] },
+                   { "id": "hand", "scope": "player", "vars": [ { "id": "tapped", "type": "toggle", "initial": false } ] },
                    { "id": "box", "scope": "shared" } ],
         "components": [ { "id": "men", "zone": "box", "count": 2 } ],
         "boards": [ { "id": "map", "linkPlaces": true,
-            "state": { "owner": { "type": "player" }, "level": { "type": "number", "min": 0, "max": 5, "initial": 1 } },
-            "spaces": [ { "id": "a", "state": { "level": 4 } }, { "id": "b" } ],
+            "vars": [ { "id": "owner", "type": "player" }, { "id": "level", "type": "number", "min": 0, "max": 5, "initial": 1 } ],
+            "spaces": [ { "id": "a", "initial": { "level": 4 } }, { "id": "b" } ],
             "links": [ { "id": "ab", "from": "a", "to": "b" } ] } ],
         "vars": [ { "id": "r", "initial": null } ],
         "actions": [
@@ -163,7 +163,7 @@ public class PlaceValueTests
     public void A_value_cannot_be_both_fixed_and_changeable_on_a_board()
     {
         var d = WithSections("""
-            "boards": [ { "id": "map", "state": { "owner": { "type": "player" } }, "spaces": [ { "id": "a", "props": { "owner": 1 } } ] } ]
+            "boards": [ { "id": "map", "vars": [ { "id": "owner", "type": "player" } ], "spaces": [ { "id": "a", "props": { "owner": 1 } } ] } ]
             """);
         var result = Validate(d);
         Assert.Contains(result.Diagnostics, x => x.Severity == "error" && x.Path == "boards[0].vars[0].id"
@@ -174,7 +174,7 @@ public class PlaceValueTests
     public void A_space_may_only_start_values_the_board_declares()
     {
         var d = WithSections("""
-            "boards": [ { "id": "map", "state": { "owner": { "type": "player" } }, "spaces": [ { "id": "a", "state": { "mood": "grim" } } ] } ]
+            "boards": [ { "id": "map", "vars": [ { "id": "owner", "type": "player" } ], "spaces": [ { "id": "a", "initial": { "mood": "grim" } } ] } ]
             """);
         var result = Validate(d);
         Assert.Contains(result.Diagnostics, x => x.Severity == "error" && x.Path == "boards[0].spaces[0].initial.mood"

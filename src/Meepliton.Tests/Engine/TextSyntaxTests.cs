@@ -234,7 +234,7 @@ public class TextSyntaxTests
     {
         if (root.TryGetProperty("setup", out var setup)) yield return setup;
         foreach (var p in root.GetProperty("phases").EnumerateArray())
-            if (p.TryGetProperty("onEnter", out var oe)) yield return oe;
+            foreach (var r in p.TryGetProperty("rules", out var rules) ? rules.EnumerateArray() : []) yield return r.GetProperty("do");
         foreach (var a in root.GetProperty("actions").EnumerateArray())
             yield return a.GetProperty("effect");
     }

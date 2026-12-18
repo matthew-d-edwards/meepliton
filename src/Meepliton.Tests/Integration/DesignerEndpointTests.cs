@@ -475,7 +475,7 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
     {
         var u = await UserAsync("tools");
 
-        var bad = await Json(await u.Client.PostAsJsonAsync("/api/designer/validate", new { content = new { schemaVersion = 1 } }));
+        var bad = await Json(await u.Client.PostAsJsonAsync("/api/designer/validate", new { content = new { schemaVersion = 5 } }));
         bad.GetProperty("normalized").ValueKind.Should().Be(JsonValueKind.Null);
         bad.GetProperty("diagnostics").GetArrayLength().Should().BeGreaterThan(0);
 
@@ -515,7 +515,7 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
         (await u.Client.PostAsJsonAsync("/api/designer/simulate", new { content, players = 9, games = 2 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await u.Client.PostAsJsonAsync("/api/designer/simulate", new { content, players = 1, games = 2 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
-        var invalid = await u.Client.PostAsJsonAsync("/api/designer/simulate", new { content = new { schemaVersion = 1 }, players = 2, games = 2 });
+        var invalid = await u.Client.PostAsJsonAsync("/api/designer/simulate", new { content = new { schemaVersion = 5 }, players = 2, games = 2 });
         invalid.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await Json(invalid)).GetProperty("diagnostics").GetArrayLength().Should().BeGreaterThan(0);
     }
@@ -1073,7 +1073,7 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
         var u = await UserAsync("upgrader");
         var old = JsonNode.Parse(ExampleDefinitions.All.Single(e => e.Id == "pig").Json)!.AsObject();
         old["schemaVersion"] = 3;
-        old["setup"] = "// first\nlog(str(countWhere(players, p => true)));";
+        old["setup"] = "// first\nlog(str(count(players, p => true)));";
 
         var res = await u.Client.PostAsJsonAsync("/api/designer/upgrade", new { definition = old });
         res.StatusCode.Should().Be(HttpStatusCode.OK);

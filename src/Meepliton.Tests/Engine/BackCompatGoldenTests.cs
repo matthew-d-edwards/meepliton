@@ -20,7 +20,7 @@ public class BackCompatGoldenTests
     private static string Dir([CallerFilePath] string here = "") => Path.Combine(Path.GetDirectoryName(here)!, "Golden");
     private static readonly DateTimeOffset Start = new(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-    private const int Current = 5;
+    private const int Current = GameEngine.SchemaVersion;
 
     /// <summary>Examples written after version 1: the first version each was frozen in (there is no older file to keep).</summary>
     private static readonly Dictionary<string, int> FirstFrozen = new() { ["cut-and-carry"] = 3, ["fenlight"] = 3 };
@@ -161,7 +161,9 @@ public class BackCompatGoldenTests
     [Fact]
     public void Every_example_has_a_golden()
     {
-        Assert.Equal(20, ExampleDefinitions.All.Count);
+        // the current goldens are the examples, no more and no fewer
+        Assert.Equal(ExampleDefinitions.All.Select(e => e.Id).Order(),
+            Directory.GetFiles(Path.GetDirectoryName(Frozen("any", Current))!, "*.json").Select(Path.GetFileNameWithoutExtension).Order());
         foreach (var (id, _) in ExampleDefinitions.All)
         {
             for (var version = FirstVersion(id); version <= Current; version++)

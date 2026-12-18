@@ -17,8 +17,8 @@ public class PieceAndStyleTests
 
     private const string Discs = """
         "components": [ { "id": "shared", "zone": "box", "count": 2 },
-                        { "id": "discs", "zone": "supply", "perPlayer": true, "count": 2, "props": { "kind": "disc" } },
-                        { "id": "cubes", "zone": "supply", "perPlayer": true, "product": { "size": [1, 2] } } ],
+                        { "id": "discs", "zone": "supply", "scope": "player", "count": 2, "props": { "kind": "disc" } },
+                        { "id": "cubes", "zone": "supply", "scope": "player", "product": { "size": [1, 2] } } ],
         "zones": [ { "id": "box", "scope": "shared" }, { "id": "supply", "scope": "player", "visibility": "public" } ]
         """;
 
@@ -60,7 +60,7 @@ public class PieceAndStyleTests
     public void The_component_limit_counts_pieces_for_every_player()
     {
         var d = WithSections("""
-            "components": [ { "id": "discs", "zone": "supply", "perPlayer": true, "count": 300 } ],
+            "components": [ { "id": "discs", "zone": "supply", "scope": "player", "count": 300 } ],
             "zones": [ { "id": "supply", "scope": "player" } ]
             """);
         d["meta"]!["maxPlayers"] = 8;
@@ -78,7 +78,7 @@ public class PieceAndStyleTests
 
     private const string Tiles = """
         "components": [ { "id": "tiles", "zone": "bag", "product": { "n": ["road", "field"] },
-                          "state": { "rotation": 0, "claimedBy": null } } ],
+                          "vars": [ { "id": "rotation", "initial": 0 }, { "id": "claimedBy", "initial": null } ] } ],
         "zones": [ { "id": "bag", "scope": "shared", "visibility": "public" } ],
         "phases": [ { "id": "main", "actions": ["rotate", "claim"] } ],
         "actions": [ { "id": "rotate", "params": [ { "name": "t", "from": "bag" } ], "effect": "t.rotation = (t.rotation + 1) % 4;" },
@@ -140,7 +140,7 @@ public class PieceAndStyleTests
     public void State_names_may_not_repeat_a_fixed_property()
     {
         var d = WithSections(Tiles);
-        d["components"]![0]!["state"] = JsonNode.Parse("""{ "n": 1 }""");
+        d["components"]![0]!["vars"] = JsonNode.Parse("""[ { "id": "n", "initial": 1 } ]""");
         Assert.Contains("also a fixed property", Diagnose(d));
     }
 

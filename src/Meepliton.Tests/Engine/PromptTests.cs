@@ -189,7 +189,7 @@ public class PromptFlowTests
                    { "id": "table", "scope": "shared", "visibility": "public" } ],
         "view": { "card": { "label": "str(card.n)" } },
         "vars": [ { "id": "votes", "initial": 0 }, { "id": "log2", "initial": "" }, { "id": "stolen", "initial": 0 } ],
-        "setup": "shuffle(deck); foreach (p in players) { moveTop(deck, p.hand, 2); moveTop(deck, p.offer, 3); }",
+        "setup": "shuffle(deck); foreach (p in players) { move(take(reverse(deck), 2), p.hand); move(take(reverse(deck), 3), p.offer); }",
         "phases": [ { "id": "main", "actions": ["offerKeep", "askAll", "stack", "steal", "dig", "later"] } ],
         "actions": [
           { "id": "offerKeep", "effect": "prompt(me, \"keepOne\");" },
@@ -200,7 +200,7 @@ public class PromptFlowTests
           { "id": "later", "effect": "prompt(me, \"slow\");" } ],
         "prompts": [
           { "id": "keepOne", "text": "\"Keep one of these\"", "pick": { "from": "me.offer", "count": 1 },
-            "do": "move(picked, me.hand); moveAll(me.offer, table);" },
+            "do": "move(picked, me.hand); move(me.offer, table);" },
           { "id": "vote", "text": "\"Aye or nay?\"", "blocks": true,
             "choices": [ { "id": "aye", "label": "Aye", "do": "votes += 1;" }, { "id": "nay", "label": "Nay" } ] },
           { "id": "first", "text": "\"First\"", "choices": [ { "id": "go", "label": "Go on", "do": "prompt(me, \"second\"); log2 = log2 + \"a\";" } ] },
@@ -383,9 +383,9 @@ public class PromptFlowTests
             "vars": [ { "id": "rounds", "initial": 0 } ],
             "setup": "shuffle(deck);",
             "phases": [ { "id": "main", "actions": ["deal"] } ],
-            "actions": [ { "id": "deal", "effect": "moveTop(deck, me.offer, 3); prompt(me, \"keepOne\"); rounds += 1;" } ],
+            "actions": [ { "id": "deal", "effect": "move(take(reverse(deck), 3), me.offer); prompt(me, \"keepOne\"); rounds += 1;" } ],
             "prompts": [ { "id": "keepOne", "text": "\"Keep one\"", "pick": { "from": "me.offer", "count": 1 },
-                           "do": "move(picked, me.hand); moveAll(me.offer, table); current = next(me);" } ],
+                           "do": "move(picked, me.hand); move(me.offer, table); current = next(me);" } ],
             "rules": [ { "id": "end", "on": "always", "if": "rounds >= 4", "do": "endGame(players);" } ]
             """;
         var report = GameEngine.Simulate(Game(Play, 2, 4), 2, 20, 5, CancellationToken.None);
@@ -400,7 +400,7 @@ public class HeldEmptyPromptTests
     private static CompiledGame Empty(string onEmpty) => Game($$"""
         "zones": [ { "id": "box", "scope": "shared", "visibility": "public" }, { "id": "offer", "scope": "shared", "visibility": "public" } ],
         "vars": [ { "id": "n", "initial": 0 }, { "id": "seen", "initial": 0 }, { "id": "acted", "initial": 0 } ],
-        "phases": [ { "id": "one", "actions": ["take"] }, { "id": "two", "onEnter": "seen += 1;", "actions": ["take"] } ],
+        "phases": [ { "id": "one", "actions": ["take"] }, { "id": "two", "rules": [ { "on": "entered", "do": "seen += 1;" } ], "actions": ["take"] } ],
         "actions": [ { "id": "take", "label": "Take", "effect": "hold(\"which\"); n += 1;" } ],
         "prompts": [ { "id": "which", "text": "\"Which?\"", "pick": { "from": "offer", "count": 1 }, "do": "resume();", "onEmpty": "{{onEmpty}}" } ],
         "rules": [ { "id": "over", "on": "always", "if": "n >= 10", "do": "endGame(players);" },
@@ -554,7 +554,7 @@ public class ConfirmLastTests
 {
     private const string Market = """
         "meta": { "name": "Market", "minPlayers": 2, "maxPlayers": 3, "confirm": "last" },
-        "components": [ { "id": "cards", "zone": "hand", "perPlayer": true, "product": { "n": [1, 2, 3] } } ],
+        "components": [ { "id": "cards", "zone": "hand", "scope": "player", "product": { "n": [1, 2, 3] } } ],
         "zones": [ { "id": "hand", "scope": "player", "visibility": "owner" }, { "id": "table", "scope": "shared", "visibility": "public" } ],
         "view": { "card": { "label": "\"Card \" + str(card.n)" } },
         "vars": [ { "id": "coins", "initial": 0 }, { "id": "plays", "initial": 0 } ],
@@ -688,7 +688,7 @@ public class ConfirmLastTests
         "components": [ { "id": "cards", "zone": "deck", "product": { "bomb": [0, 1] } } ],
         "zones": [ { "id": "deck", "scope": "shared", "visibility": "hidden" }, { "id": "hand", "scope": "player", "visibility": "owner" } ],
         "phases": [ { "id": "main", "actions": ["draw"] } ],
-        "actions": [ { "id": "draw", "label": "Draw", "effect": "var c = top(deck); move(c, me.hand); if (c.bomb == 1) { current = next(me); }" } ]
+        "actions": [ { "id": "draw", "label": "Draw", "effect": "var c = last(deck); move(c, me.hand); if (c.bomb == 1) { current = next(me); }" } ]
         """;
 
     [Theory]
@@ -711,7 +711,7 @@ public class ConfirmLastTests
     public void A_move_decided_by_a_hidden_card_that_stays_where_it_is_is_asked_about_the_same_way(string bottom, string top)
     {
         var d = Definition(Bombs);
-        d["actions"]![0]!["effect"] = "if (top(deck).bomb == 1) { current = next(me); }";
+        d["actions"]![0]!["effect"] = "if (last(deck).bomb == 1) { current = next(me); }";
         var game = Compile(d);
         var state = Edit(Start(game), s => Arrange(s, "deck", ("deck", [bottom, top])));
         Assert.True(Do(game, ref state, "p1", "draw").Accepted);

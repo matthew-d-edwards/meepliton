@@ -106,7 +106,7 @@ public class BuilderKeyTests
     {
         var baseDef = WithBuilder(Parsed(Meta));
         var exp = Parsed("""
-            { "schemaVersion": 1, "extends": "base", "meta": { "name": "Exp" }, "builder": { "v": 1, "blocks": [] },
+            { "schemaVersion": 5, "extends": "base", "meta": { "name": "Exp" }, "builder": { "v": 1, "blocks": [] },
               "zones": [ { "id": "extra", "scope": "shared" } ] }
             """);
         using var b = JsonDocument.Parse(baseDef.ToJsonString());

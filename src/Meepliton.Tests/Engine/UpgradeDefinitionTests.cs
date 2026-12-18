@@ -119,7 +119,7 @@ public class UpgradeDefinitionTests
     [Fact]
     public void Old_keys_are_written_in_todays_spelling_and_editor_data_is_carried_byte_for_byte()
     {
-        var d = MinimalDefinition(); // version 1, "scope": "global"
+        var d = MinimalDefinitionV1(); // version 1, "scope": "global"
         d["setup"] = "r = top(box).n;";
         const string builder = """{ "v": 1,  "blocks": [ "top(box)" ] }""";
         var raw = d.ToJsonString().TrimEnd('}') + ",\"builder\":" + builder + "}";
@@ -196,8 +196,6 @@ public class UpgradeDefinitionTests
     public void A_current_definition_with_an_old_key_is_an_error_not_an_upgrade()
     {
         var d = MinimalDefinition();
-        d["schemaVersion"] = GameEngine.SchemaVersion;
-        d["vars"]![0]!["scope"] = "shared";
         d["phases"]![0]!["onEnter"] = "log(\"x\");";
         using var doc = JsonDocument.Parse(d.ToJsonString());
         var result = GameEngine.UpgradeDefinition(doc.RootElement);

@@ -17,26 +17,26 @@ public class ChangeRuleTests
     private const string Sections = """
         "zones": [ { "id": "box", "scope": "shared" },
                    { "id": "table", "scope": "shared", "live": true },
-                   { "id": "market", "scope": "shared", "state": { "open": { "type": "toggle" } } },
-                   { "id": "hand", "scope": "player", "state": { "tapped": { "type": "toggle" } } } ],
-        "boards": [ { "id": "map", "state": { "level": { "type": "number", "min": 0, "max": 5, "initial": 1 } },
+                   { "id": "market", "scope": "shared", "vars": [ { "id": "open", "type": "toggle" } ] },
+                   { "id": "hand", "scope": "player", "vars": [ { "id": "tapped", "type": "toggle" } ] } ],
+        "boards": [ { "id": "map", "vars": [ { "id": "level", "type": "number", "min": 0, "max": 5, "initial": 1 } ],
                       "spaces": [ { "id": "a" }, { "id": "b" } ] } ],
         "components": [ { "id": "units", "zone": "box", "count": 3,
-            "state": { "wounded": { "type": "toggle" }, "hp": 3 },
+            "vars": [ { "id": "wounded", "type": "toggle" }, { "id": "hp", "initial": 3 } ],
             "rules": [ { "on": "changed", "of": "hp", "do": "trail += \"own:\" + self + \":\" + old + \">\" + new + \";\";" } ] } ],
         "vars": [ { "id": "trail", "initial": "" },
                   { "id": "weather", "type": "choice", "values": ["sun", "rain"] },
                   { "id": "morale", "scope": "player", "type": "number", "min": 0, "max": 9, "initial": 5 } ],
-        "setup": "weather = \"rain\"; first(players).morale = 6; move(top(box), table); move(top(box), table); first(table).hp = 3; first(box).wounded = true;",
-        "phases": [ { "id": "main", "onEnter": "first(players).morale = 4;",
+        "setup": "weather = \"rain\"; first(players).morale = 6; move(last(box), table); move(last(box), table); first(table).hp = 3; first(box).wounded = true;",
+        "phases": [ { "id": "main", "rules": [ { "on": "entered", "do": "first(players).morale = 4;" } ],
                       "actions": ["wound", "same", "moveThenWound", "twice", "boxed", "morale", "weather", "open", "tap", "level", "sink", "noop"] } ],
         "actions": [
           { "id": "noop", "effect": "log(\"x\");" },
-          { "id": "wound", "effect": "var u = top(table); u.wounded = true;" },
-          { "id": "same", "effect": "var u = top(table); u.wounded = false; weather = \"rain\"; me.morale = 4; market.open = false;" },
-          { "id": "moveThenWound", "effect": "var u = top(table); move(u, box); u.wounded = true;" },
-          { "id": "twice", "effect": "var u = top(table); u.hp = 2; u.hp = 1;" },
-          { "id": "boxed", "effect": "var u = top(box); u.hp = 0; u.wounded = false;" },
+          { "id": "wound", "effect": "var u = last(table); u.wounded = true;" },
+          { "id": "same", "effect": "var u = last(table); u.wounded = false; weather = \"rain\"; me.morale = 4; market.open = false;" },
+          { "id": "moveThenWound", "effect": "var u = last(table); move(u, box); u.wounded = true;" },
+          { "id": "twice", "effect": "var u = last(table); u.hp = 2; u.hp = 1;" },
+          { "id": "boxed", "effect": "var u = last(box); u.hp = 0; u.wounded = false;" },
           { "id": "morale", "effect": "me.morale = 2;" },
           { "id": "weather", "effect": "weather = \"sun\";" },
           { "id": "open", "effect": "market.open = true;" },
@@ -69,8 +69,8 @@ public class ChangeRuleTests
     }
 
     private static string? Error(string rule, string extra = "") => Diagnose(Definition($$"""
-        "zones": [ { "id": "box", "scope": "shared" }, { "id": "market", "scope": "shared", "state": { "open": { "type": "toggle" } } } ],
-        "components": [ { "id": "units", "zone": "box", "count": 2, "state": { "wounded": { "type": "toggle" } } {{extra}} } ],
+        "zones": [ { "id": "box", "scope": "shared" }, { "id": "market", "scope": "shared", "vars": [ { "id": "open", "type": "toggle" } ] } ],
+        "components": [ { "id": "units", "zone": "box", "count": 2, "vars": [ { "id": "wounded", "type": "toggle" } ] {{extra}} } ],
         "vars": [ { "id": "n", "initial": 0 }, { "id": "double", "compute": "n * 2" }, { "id": "morale", "scope": "player", "initial": 5 } ],
         "rules": [ {{rule}} ]
         """));
@@ -151,15 +151,15 @@ public class ChangeRuleTests
         Assert.Contains(result.Trace!, t => t.RuleId == "w" && t.Text.Contains("units c2's wounded changed from false to true"));
     }
 
-    // ---- rules written the short way keep working exactly as they did ----
+    // ---- a rule that watches a variable by its bare name ----
 
     [Fact]
-    public void A_var_rule_sees_old_new_and_player_and_no_thing()
+    public void A_rule_told_to_bind_no_thing_sees_old_new_and_player_and_the_games_own_thing()
     {
         var game = Game("""
             "vars": [ { "id": "thing", "initial": "mine" }, { "id": "seen", "initial": "" }, { "id": "coins", "scope": "player", "initial": 0 } ],
             "actions": [ { "id": "noop", "effect": "me.coins = 3;" } ],
-            "rules": [ { "id": "c", "on": "changed", "var": "coins", "do": "seen = thing + \":\" + player + \":\" + old + \">\" + new;" } ]
+            "rules": [ { "id": "c", "on": "changed", "of": "coins", "thing": false, "do": "seen = thing + \":\" + player + \":\" + old + \">\" + new;" } ]
             """);
         var state = Start(game, 2);
         Assert.True(Do(game, ref state, "p1", "noop").Accepted);
@@ -186,8 +186,8 @@ public class ChangeRuleTests
     {
         const string Common = """
             "zones": [ { "id": "box", "scope": "shared" } ],
-            "components": [ { "id": "units", "zone": "box", "count": 2, "state": { "wounded": false, "hp": 3 } } ],
-            "actions": [ { "id": "noop", "effect": "top(box).wounded = true; top(box).hp = 2;" } ]
+            "components": [ { "id": "units", "zone": "box", "count": 2, "vars": [ { "id": "wounded", "initial": false }, { "id": "hp", "initial": 3 } ] } ],
+            "actions": [ { "id": "noop", "effect": "last(box).wounded = true; last(box).hp = 2;" } ]
             """;
         var plain = Game(Common);
         var watching = Game(Common + """, "rules": [ { "id": "w", "on": "changed", "of": "units.wounded", "do": "log(\"hit\");" } ]""");
@@ -251,8 +251,8 @@ public class ChangeRuleTests
         // A property rule has thing, old and new; it has no 'player'.
         Assert.Null(Error("""{ "id": "r", "on": "changed", "of": "units.wounded", "if": "new && !old", "do": "log(str(thing));" }"""));
         Assert.Contains("Unknown name 'player'", Error("""{ "id": "r", "on": "changed", "of": "units.wounded", "do": "log(str(player));" }"""));
-        // A rule written with 'var' has no 'thing'.
-        Assert.Contains("Unknown name 'thing'", Error("""{ "id": "r", "on": "changed", "var": "n", "do": "log(str(thing));" }"""));
+        // A rule that says "thing": false has no 'thing'.
+        Assert.Contains("Unknown name 'thing'", Error("""{ "id": "r", "on": "changed", "of": "n", "thing": false, "do": "log(str(thing));" }"""));
         Assert.Null(Error("""{ "id": "r", "on": "changed", "of": "player.morale", "do": "log(str(thing == player));" }"""));
     }
 

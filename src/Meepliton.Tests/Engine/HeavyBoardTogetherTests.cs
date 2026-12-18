@@ -18,22 +18,22 @@ public class HeavyBoardTogetherTests
         var d = WithSections("""
             "meta": { "name": "Crossroads", "minPlayers": 2, "maxPlayers": 3 },
             "zones": [ { "id": "supply", "scope": "player", "visibility": "public" } ],
-            "components": [ { "id": "hut", "zone": "supply", "perPlayer": true, "count": 3 } ],
+            "components": [ { "id": "hut", "zone": "supply", "scope": "player", "count": 3 } ],
             "boards": [ { "id": "b",
                 "generate": { "kind": "hex", "rows": 3, "cols": 3, "corners": true, "sides": true },
-                "linkState": { "owner": { "type": "player" } },
+                "vars": [ { "id": "owner", "on": "link", "type": "player" } ],
                 "spaces": [ { "id": "1,1", "off": true } ] } ],
             "vars": [ { "id": "r", "initial": null }, { "id": "turns", "initial": 0 } ],
             "functions": [
-              { "id": "open", "params": ["s", "p"], "body": "isEmpty(s) or top(s).owner == p" },
+              { "id": "open", "params": ["s", "p"], "body": "count(s) == 0 or last(s).owner == p" },
               { "id": "road", "params": ["p"], "body": "longestTrail(filter(links(b, \"side\"), l => l.owner == p), l => 1, s => open(s, p))" } ],
             "phases": [ { "id": "main", "active": "current", "actions": [ "build", "settle" ] } ],
             "actions": [
               { "id": "build", "params": [ { "name": "side", "from": "filter(links(b, \"side\"), l => l.owner == null)" } ],
                 "effect": "side.owner = me; turns += 1; r = map(players, p => road(p)); current = next(me);" },
-              { "id": "settle", "params": [ { "name": "corner", "from": "filter(corners(b), c => isEmpty(c))" } ],
+              { "id": "settle", "params": [ { "name": "corner", "from": "filter(filter(spaces(b), s => s.corner == true), c => count(c) == 0)" } ],
                 "require": [ { "when": "count(me.supply) > 0", "message": "No huts left." } ],
-                "effect": "move(top(me.supply), corner); turns += 1; r = map(players, p => road(p)); current = next(me);" } ],
+                "effect": "move(last(me.supply), corner); turns += 1; r = map(players, p => road(p)); current = next(me);" } ],
             "rules": [ { "id": "done", "on": "always", "if": "turns >= 30",
                 "do": "endGame(filter(players, p => all(players, q => road(p) >= road(q))));" } ]
             """);
@@ -175,7 +175,7 @@ public class HeavyBoardTogetherTests
         var d = WithSections($$"""
             "meta": { "name": "Rails", "minPlayers": 2, "maxPlayers": 4 },
             "zones": [ { "id": "box", "scope": "shared" } ],
-            "boards": [ { "id": "map", "linkState": { "owner": { "type": "player" }, "track": { "type": "number", "min": 0, "max": 4 } },
+            "boards": [ { "id": "map", "vars": [ { "id": "owner", "on": "link", "type": "player" }, { "id": "track", "on": "link", "type": "number", "min": 0, "max": 4 } ],
                 "spaces": [ {{towns}} ], "links": [ {{routes}} ] } ],
             "vars": [ { "id": "r", "initial": null }, { "id": "turns", "initial": 0 } ],
             "phases": [ { "id": "main", "active": "current", "actions": [ "lay" ] } ],

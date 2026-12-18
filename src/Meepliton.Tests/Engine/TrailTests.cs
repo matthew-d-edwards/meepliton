@@ -43,7 +43,7 @@ public class TrailTests
     public void A_rivals_piece_breaks_a_road()
     {
         var d = WithSections(Line);
-        d["setup"] = "move(top(box), space(net, \"c\")); r = [longestTrail(links(net), l => 1), longestTrail(links(net), l => 1, s => isEmpty(s))];";
+        d["setup"] = "move(last(box), space(net, \"c\")); r = [longestTrail(links(net), l => 1), longestTrail(links(net), l => 1, s => count(s) == 0)];";
         using var state = Start(Compile(d));
         Assert.Equal("[7,3]", GlobalVar(state, "r").GetRawText());
     }
@@ -154,7 +154,7 @@ public class TrailTests
     {
         // Four players' worth of the worst case in one move: 4 x 10,000 search steps, well inside the 100,000 of an action.
         var d = WithSections(Lattice("hex", 3, 3));
-        d["actions"]![0]!["effect"] = "r = map(players, p => longestTrail(links(b, \"side\"), l => 1)) ; r = concat(r, r);";
+        d["actions"]![0]!["effect"] = "r = map(players, p => longestTrail(links(b, \"side\"), l => 1)) ; r = flatten([r, r]);";
         var game = Compile(d);
         using var state = Start(game, 4);
         var result = GameEngine.Apply(game, state.RootElement, "p1", Action("noop"));

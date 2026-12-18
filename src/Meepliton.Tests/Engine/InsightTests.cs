@@ -17,7 +17,7 @@ public class InsightTests
         "phases": [ { "id": "a", "label": "Start", "actions": ["go"] }, { "id": "b", "label": "Finish", "actions": ["noop"] } ],
         "actions": [ { "id": "go", "label": "Go", "effect": "n = 1;" }, { "id": "noop", "effect": "log(\"x\");" } ],
         "rules": [
-          { "id": "watch", "on": "changed", "var": "n", "do": "log(\"n changed\");" },
+          { "id": "watch", "on": "changed", "of": "n", "do": "log(\"n changed\");" },
           { "id": "leave", "on": "always", "if": "n == 1", "do": "n = 2; goto(\"b\");" },
           { "id": "end", "on": "always", "if": "phase == \"b\"", "do": "endGame(players);" } ]
         """;
