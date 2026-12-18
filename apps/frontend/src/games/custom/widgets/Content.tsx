@@ -43,7 +43,7 @@ export function ButtonWidget(p: WidgetProps) {
   const free = canAct && !prompt && !ask && picker.form === null
   let buttons: { key: string; text: string; on: boolean; go: () => void; primary?: boolean }[] = []
   if (of === UNDO) {
-    const t = view.undo?.available ? undoText(view.undo) : null
+    const t = view.undo?.available && !m.sideOnly ? undoText(view.undo) : null
     buttons = [{ key: 'undo', text: t?.label ?? 'Take back', on: t !== null && m.takeBackKey !== null, go: m.takeBack }]
   } else if (of === END_TURN) {
     buttons = [{ key: 'end', text: 'End turn', on: free && m.hasEndTurn, go: m.endTurn, primary: true }]

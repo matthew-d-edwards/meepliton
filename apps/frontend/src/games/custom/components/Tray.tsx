@@ -41,7 +41,7 @@ export function Tray({ model: m, blocks, cover }: Props) {
   if (m.me) for (const z of m.zonesOf(m.me.id)) if (!cover.mine(z.id) && zoneActionable(z, m.pickSel, picked)) strays.push(<ZoneView key={`m|${z.key}`} zone={z} {...m.myZoneProps} />)
   for (const o of m.opponents) for (const z of m.zonesOf(o.id)) if (!cover.others(z.id) && zoneActionable(z, m.pickSel, picked)) strays.push(<ZoneView key={`o|${z.key}`} zone={z} {...m.zoneProps} />)
 
-  const yourTurn = m.canAct && !m.gameOver && !cover.turn
+  const yourTurn = m.yourTurn && !cover.turn
   const toast = m.notice
   const needed = showActions || over || strays.length > 0 || yourTurn || toast !== null
 

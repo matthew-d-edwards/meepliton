@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import type { ActionInput, Json } from '../../../engine/types'
+import type { ActionInput, Json, RouteStep } from '../../../engine/types'
 import styles from '../styles.module.css'
 import {
   DEFAULT_TEXT_MAX, clampInt, inputProblem, manyBounds, moveValue, numberBounds, tableInputs, toggleValue,
@@ -8,6 +8,9 @@ import {
 import type { FormState } from '../useActionPicker'
 import type { TargetIndex } from '../targets'
 import { RichText, spoken } from '../richText'
+import { amountKinds, amountTotal, amountTotals, amountValues, roomFor, withAmount } from '../amounts'
+import type { Kind } from '../amounts'
+import { canSendRoute, nextSteps, pickedLinks, routeTrail } from '../routes'
 
 interface Props {
   form: FormState
@@ -16,6 +19,8 @@ interface Props {
   onActive: (name: string) => void
   onConfirm: () => void
   onCancel: () => void
+  /** What the table calls things (spaces and links by key), so a route can be read as places. */
+  names?: ReadonlyMap<string, string>
   /** Replaces the action's label as the form's heading (a question's text; the buttons then say just "Answer"). */
   title?: string
 }
@@ -100,38 +105,136 @@ function Order({ input, value, onChange }: FieldProps) {
   )
 }
 
-function NumberField({ input, value, onChange }: FieldProps) {
+interface StepperProps {
+  label: string
+  /** Null: nothing entered yet. */
+  value: number | null
+  min: number
+  max: number
+  /** Show the range to the browser (a number with no limits has none). */
+  bounded: boolean
+  /** Text under the box saying the range. */
+  hint?: string
+  onSet: (n: number | undefined) => void
+}
+
+/** A whole number with a minus and a plus (44 px targets): the number input, and one row of an amounts input. */
+function Stepper({ label, value, min, max, bounded, hint, onSet }: StepperProps) {
   const id = useId()
-  const b = numberBounds(input)
-  const bounded = Number.isFinite(input.min) && Number.isFinite(input.max)
-  const current = typeof value === 'number' ? value : null
-  const [draft, setDraft] = useState<string>(current === null ? '' : String(current))
-  const set = (n: number) => { const c = clampInt(n, b.min, b.max); setDraft(String(c)); onChange(c) }
+  const [draft, setDraft] = useState<string>(value === null ? '' : String(value))
+  // The value can change from outside (a total used up elsewhere): the box follows unless it is being typed into.
+  useEffect(() => { if (value !== null && Number(draft) !== value) setDraft(String(value)) }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
+  const set = (n: number) => { const c = clampInt(n, min, max); setDraft(String(c)); onSet(c) }
   return (
     <div className={styles.stepper}>
-      <button type="button" className={`btn btn-secondary ${styles.stepBtn}`} aria-label={`Decrease ${input.label}`} disabled={current !== null && current <= b.min} onClick={() => set((current ?? b.min) - 1)}>{'\u2212'}</button>
+      <button type="button" className={`btn btn-secondary ${styles.stepBtn}`} aria-label={`Decrease ${label}`} disabled={value !== null && value <= min} onClick={() => set((value ?? min) - 1)}>{'\u2212'}</button>
       <input
-        id={id}
         className={styles.numInput}
         type="number"
         inputMode="numeric"
         step={1}
-        min={bounded ? b.min : undefined}
-        max={bounded ? b.max : undefined}
+        min={bounded ? min : undefined}
+        max={bounded ? max : undefined}
         value={draft}
-        aria-label={input.label}
-        aria-describedby={`${id}-range`}
+        aria-label={label}
+        aria-describedby={hint ? `${id}-range` : undefined}
         onChange={e => {
           setDraft(e.target.value)
           const n = e.target.valueAsNumber
-          if (Number.isFinite(n)) onChange(clampInt(n, b.min, b.max))
-          else onChange(undefined)
+          if (Number.isFinite(n)) onSet(clampInt(n, min, max))
+          else onSet(undefined)
         }}
-        onBlur={() => { if (current !== null) setDraft(String(current)) }}
+        onBlur={() => { if (value !== null) setDraft(String(value)) }}
       />
-      <button type="button" className={`btn btn-secondary ${styles.stepBtn}`} aria-label={`Increase ${input.label}`} disabled={current !== null && current >= b.max} onClick={() => set((current ?? b.min) + 1)}>+</button>
-      <span id={`${id}-range`} className={styles.formHint}>{bounded ? `From ${b.min} to ${b.max}` : 'A whole number'}</span>
+      <button type="button" className={`btn btn-secondary ${styles.stepBtn}`} aria-label={`Increase ${label}`} disabled={value !== null && value >= max} onClick={() => set((value ?? min) + 1)}>+</button>
+      {hint && <span id={`${id}-range`} className={styles.formHint}>{hint}</span>}
     </div>
+  )
+}
+
+function NumberField({ input, value, onChange }: FieldProps) {
+  const b = numberBounds(input)
+  const bounded = Number.isFinite(input.min) && Number.isFinite(input.max)
+  return (
+    <Stepper
+      label={input.label}
+      value={typeof value === 'number' ? value : null}
+      min={b.min}
+      max={b.max}
+      bounded={bounded}
+      hint={bounded ? `From ${b.min} to ${b.max}` : 'A whole number'}
+      onSet={onChange}
+    />
+  )
+}
+
+/** Amounts (section 30): one stepper for each kind, and a running total against what it must come to. */
+function AmountsField({ input, value, onChange }: FieldProps) {
+  const kinds = amountKinds(input)
+  const { min, max } = amountTotals(input, kinds)
+  const total = amountTotal(value)
+  const have = amountValues(value)
+  const goal = min === max ? String(max) : `${min}\u2013${max}`
+  return (
+    <>
+      <p className={styles.formCount} role="status">{total} of {goal}</p>
+      <ul className={styles.kindList}>
+        {kinds.map((k: Kind) => {
+          const n = have[k.key] ?? 0
+          return (
+            <li key={k.key} className={styles.kindRow}>
+              <span className={styles.kindName}><RichText text={k.label} /></span>
+              <Stepper
+                label={spoken(k.label)}
+                value={n}
+                min={k.min}
+                max={n + roomFor(input, value, k)}
+                bounded
+                onSet={v => onChange(withAmount(value, k, v ?? 0))}
+              />
+            </li>
+          )
+        })}
+      </ul>
+    </>
+  )
+}
+
+/** The text on a next-step button: where it leads, with the link's name when two links lead to the same place. */
+function stepText(step: RouteStep, all: readonly RouteStep[], names: ReadonlyMap<string, string>): string {
+  const to = names.get(step.to) ?? step.to
+  const twin = all.some(o => o !== step && o.to === step.to)
+  return twin && step.label ? `${to} (${step.label})` : to
+}
+
+/** A route (section 29): the places so far, the links that can come next as buttons, a step back, and a clear. On the table the links can be tapped instead. */
+function RouteField({ input, value, onChange, names }: FieldProps & { names: ReadonlyMap<string, string> }) {
+  const picked = pickedLinks(value)
+  const trail = routeTrail(input, picked) ?? [input.from ?? '']
+  const next = nextSteps(input, picked)
+  const placeName = (k: string) => spoken(names.get(k) ?? k)
+  const ready = canSendRoute(input, picked)
+  const line = trail.map(placeName).join(' \u2192 ')
+  return (
+    <>
+      <p className={styles.formCount} role="status" aria-live="polite">{line}{ready ? '. Ready' : ''}</p>
+      {next.length > 0 && (
+        <div className={styles.buttonRow} role="group" aria-label={`Next on ${input.label}`}>
+          {next.map(step => {
+            const text = stepText(step, next, names)
+            return (
+              <button key={`${step.link}|${step.to}`} type="button" className={`btn btn-secondary ${styles.miniBtn}`} aria-label={`Go on to ${spoken(text)}`} onClick={() => onChange([...picked, step.link])}>
+                {'\u2192'} <RichText text={text} />
+              </button>
+            )
+          })}
+        </div>
+      )}
+      <div className={styles.buttonRow}>
+        <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} disabled={picked.length === 0} onClick={() => onChange(picked.slice(0, -1))}>Back</button>
+        <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} disabled={picked.length === 0} onClick={() => onChange([])}>Clear</button>
+      </div>
+    </>
   )
 }
 
@@ -176,17 +279,21 @@ function PickOne({ input, value, onChange }: FieldProps) {
   )
 }
 
-function Field(props: FieldProps) {
+const NO_NAMES: ReadonlyMap<string, string> = new Map()
+
+function Field(props: FieldProps & { names: ReadonlyMap<string, string> }) {
   const { input, tableToggle, tapsOnTable } = props
   const body = input.kind === 'pickMany' ? <PickMany {...props} />
     : input.kind === 'order' ? <Order {...props} />
       : input.kind === 'number' ? <NumberField {...props} />
-        : input.kind === 'text' ? <TextField {...props} />
-          : <PickOne {...props} />
+        : input.kind === 'amounts' ? <AmountsField {...props} />
+          : input.kind === 'route' ? <RouteField {...props} />
+            : input.kind === 'text' ? <TextField {...props} />
+              : <PickOne {...props} />
   return (
     <fieldset className={styles.field}>
       <legend className={styles.fieldLegend}><RichText text={input.label} /></legend>
-      {tapsOnTable && (
+      {tapsOnTable && input.kind !== 'route' && (
         tableToggle
           ? <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} aria-pressed={tableToggle.active} onClick={tableToggle.onActive}>
               {tableToggle.active ? 'Choosing on the table' : 'Choose on the table'}
@@ -199,7 +306,7 @@ function Field(props: FieldProps) {
 }
 
 /** Collects the extra input an action needs (several picks, an order, a number, some text) before it is sent. */
-export function InputForm({ form, ix, onChange, onActive, onConfirm, onCancel, title }: Props) {
+export function InputForm({ form, ix, names = NO_NAMES, onChange, onActive, onConfirm, onCancel, title }: Props) {
   const inputs = form.action.inputs ?? []
   const headRef = useRef<HTMLHeadingElement>(null)
   const problems = inputs.map(i => inputProblem(i, form.values[i.name])).filter((p): p is string => p !== null)
@@ -214,6 +321,7 @@ export function InputForm({ form, ix, onChange, onActive, onConfirm, onCancel, t
         <Field
           key={i.name}
           input={i}
+          names={names}
           value={form.values[i.name]}
           onChange={v => onChange(i.name, v)}
           tapsOnTable={onTable.some(t => t.name === i.name)}

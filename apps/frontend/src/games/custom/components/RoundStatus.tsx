@@ -1,9 +1,17 @@
-import type { CustomView, LegalAction } from '../../../engine/types'
+import type { CustomView, Json, LegalAction } from '../../../engine/types'
 import styles from '../styles.module.css'
+import { amountsText } from '../amounts'
+
+/** A parameter's value in words: a list by its items, amounts as "clay 1, reed 1", a place or link by the table's name for it. */
+export function paramText(v: Json, names?: ReadonlyMap<string, string>): string {
+  if (Array.isArray(v)) return v.map(x => paramText(x, names)).join(', ')
+  if (v !== null && typeof v === 'object') return amountsText(v) ?? JSON.stringify(v)
+  return typeof v === 'string' ? names?.get(v) ?? v : String(v)
+}
 
 /** What the player chose, in words: the parameter labels when there are any, else the action label. */
-export function describeAction(a: LegalAction): string {
-  const parts = Object.keys(a.params).map(k => a.paramLabels[k] ?? String(a.params[k]))
+export function describeAction(a: LegalAction, names?: ReadonlyMap<string, string>): string {
+  const parts = Object.keys(a.params).map(k => a.paramLabels[k] ?? paramText(a.params[k], names))
   return parts.length > 0 ? parts.join(', ') : a.label
 }
 

@@ -579,6 +579,9 @@ button.pieceRow.selected { transform: none; border-color: var(--g-accent); }
 .stepper { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .stepBtn { min-width: 44px; min-height: 44px; font-size: 1.2rem; }
 .numInput, .textInput { box-sizing: border-box; min-height: 44px; padding: var(--space-1) var(--space-3); font-family: var(--g-f-mono); font-size: 1rem; color: var(--g-bright); background: var(--g-bg); border: 1px solid var(--g-edge-strong); border-radius: var(--radius-md); }
+.kindList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.kindRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.kindName { min-width: 5rem; font-family: var(--g-f-mono); font-size: .85rem; color: var(--g-bright); }
 .numInput { width: 6rem; text-align: center; }
 .textInput { width: 100%; }
 .numInput:focus-visible, .textInput:focus-visible { outline: 3px solid var(--g-ring-a); box-shadow: 0 0 0 6px var(--g-ring-b); }

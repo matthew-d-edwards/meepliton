@@ -55,8 +55,11 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection }: TableMo
   // Questions (section 20.5): the newest one is the thing to do. Ordinary actions are not offered while one is open.
   const prompts = view.prompts ?? []
   const prompt = gameOver ? undefined : prompts[0]
-  const canAct = (isActive || prompt !== undefined) && !gameOver
   const ordinary = useMemo(() => ordinaryActions(view.legalActions), [view.legalActions])
+  // Whose turn it is and whether anything can be done are different questions (section 31): a seat out of turn may hold side moves.
+  const yourTurn = (isActive || prompt !== undefined) && !gameOver
+  const sideOnly = !yourTurn && !gameOver && ordinary.some(a => a.also === true)
+  const canAct = yourTurn || sideOnly
   const pickerLegal = useMemo(() => (prompt ? promptActions(prompt) : ordinary), [prompt, ordinary])
   const [askFirst, setAskFirst] = useAskBeforeMove()
   const [shortcutsOn, setShortcutsOn] = useKeyboardShortcuts()
@@ -92,7 +95,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection }: TableMo
     if (askFirst && act.type !== ANSWER && !act.type.startsWith('$')) {
       const found = view.legalActions.find(l => l.type === act.type && Object.keys(act.params).every(k => JSON.stringify(l.params[k]) === JSON.stringify(act.params[k])))
         ?? view.legalActions.find(l => l.type === act.type)
-      const what = found ? describeAction({ ...found, params: act.params }) : act.type
+      const what = found ? describeAction({ ...found, params: act.params }, targetLabels) : act.type
       setAsk({ action: act, text: `Do this? ${found && Object.keys(act.params).length > 0 ? `${found.label}: ` : ''}${what}` })
       return
     }
@@ -319,7 +322,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection }: TableMo
       return false
     },
   })
-  const backOn = !gameOver && !ask && picker.form === null && me !== undefined
+  const backOn = !gameOver && !sideOnly && !ask && picker.form === null && me !== undefined
   const takeBackKey = !backOn ? null
     : prompt ? (prompt.promptId === '$endTurn' && (prompt.choices ?? []).some(c => c.id === 'back') ? () => answer('back') : view.undo?.available && prompt.promptId !== '$endTurn' ? takeBack : null)
     : view.undo?.available ? takeBack : null
@@ -346,8 +349,8 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection }: TableMo
   const teamsInPlay = withTeam >= 2
   const myTeam = me?.team ?? null
 
-  const hasControls = view.undo?.available === true || view.legalActions.some(a => a.type === END_TURN)
-  const hasEndTurn = view.legalActions.some(a => a.type === END_TURN)
+  const hasControls = !sideOnly && (view.undo?.available === true || view.legalActions.some(a => a.type === END_TURN))
+  const hasEndTurn = !sideOnly && view.legalActions.some(a => a.type === END_TURN)
   const endTurn = () => sendRaw(endTurnAction())
   /** The question's "open the form" button: sends the question's own input action. */
   const openPromptForm = () => { const a = prompt ? promptActions(prompt)[0] : undefined; if (a) picker.send(a) }
@@ -362,7 +365,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection }: TableMo
 
   return {
     // the view and the seat
-    view, me, myPlayerId, nameOf, whose, isActive, gameOver, canAct, simultaneous, nActive,
+    view, me, myPlayerId, nameOf, whose, isActive, gameOver, canAct, yourTurn, sideOnly, simultaneous, nActive,
     theme, artCtx, editHost,
     // turn
     turnText, waitingLine, waitingIds, waitingFor, hasControls, hasEndTurn,

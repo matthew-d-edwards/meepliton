@@ -42,7 +42,7 @@ export function needsActions(m: TableModel, kind: FooterKind, covered: Covered =
   const { picker, view, hasEndTurn, prompt } = m
   if (picker.form !== null || picker.selected.length > 0 || picker.bar.groups.length > 0) return true
   if (picker.bar.buttons.some(b => !covered.has(b.action.type))) return true
-  if (view.undo?.available === true && !covered.has(UNDO)) return true
+  if (view.undo?.available === true && !m.sideOnly && !covered.has(UNDO)) return true
   if (hasEndTurn && !prompt && !covered.has(END_TURN)) return true
   if (m.simultaneous && view.mySubmission) return true
   return false
@@ -54,7 +54,7 @@ interface BodyProps { m: TableModel; kind: FooterKind; covered?: Covered }
 export function ActionsBody({ m, kind, covered = NONE }: BodyProps): ReactNode {
   const { view, ask, prompt, prompts, picker, targetIx, cancelPick, firstChoice, promptClock, clockState, answer, answerAsk, openPromptForm, table, nameOf, me, nActive, simultaneous, waitingLine, waitingFor, hasEndTurn, gameOver, targetNoun, selectedLabel, shortcutsOn } = m
   const turnControls = !gameOver && !ask
-    ? <TurnControls undo={covered.has(UNDO) ? null : view.undo} endTurn={!prompt && hasEndTurn && !covered.has(END_TURN)} onUndo={m.takeBack} onEndTurn={m.endTurn} />
+    ? <TurnControls undo={covered.has(UNDO) || m.sideOnly ? null : view.undo} endTurn={!prompt && hasEndTurn && !covered.has(END_TURN)} onUndo={m.takeBack} onEndTurn={m.endTurn} />
     : null
   switch (kind) {
     case 'over':
@@ -76,7 +76,7 @@ export function ActionsBody({ m, kind, covered = NONE }: BodyProps): ReactNode {
       return prompt ? (
         <>
           {picker.form
-            ? <InputForm form={picker.form} ix={targetIx} onChange={picker.setValue} onActive={picker.setActive} onConfirm={picker.confirm} onCancel={cancelPick} title={prompt.text} />
+            ? <InputForm form={picker.form} ix={targetIx} names={m.targetLabels} onChange={picker.setValue} onActive={picker.setActive} onConfirm={picker.confirm} onCancel={cancelPick} title={prompt.text} />
             : (
               <PromptPanel
                 prompt={prompt}
@@ -95,6 +95,7 @@ export function ActionsBody({ m, kind, covered = NONE }: BodyProps): ReactNode {
     case 'actions':
       return (
         <>
+          {m.sideOnly && <p className={styles.hint}>While you wait</p>}
           {view.legalActionsCut && <p className={styles.hint} role="status" data-cut={view.legalActionsCut}>{cutNotice(view.legalActionsCut)}</p>}
           {simultaneous && view.mySubmission && (
             <p className={styles.chosen} role="status">
@@ -103,7 +104,7 @@ export function ActionsBody({ m, kind, covered = NONE }: BodyProps): ReactNode {
             </p>
           )}
           {picker.form
-            ? <InputForm form={picker.form} ix={targetIx} onChange={picker.setValue} onActive={picker.setActive} onConfirm={picker.confirm} onCancel={cancelPick} />
+            ? <InputForm form={picker.form} ix={targetIx} names={m.targetLabels} onChange={picker.setValue} onActive={picker.setActive} onConfirm={picker.confirm} onCancel={cancelPick} />
             : (
               <ActionBar
                 bar={covered.size === 0 ? picker.bar : { ...picker.bar, buttons: picker.bar.buttons.filter(b => !covered.has(b.action.type)) }}

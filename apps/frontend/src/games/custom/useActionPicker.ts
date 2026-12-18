@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ActionInput, CustomAction, Json, LegalAction } from '../../engine/types'
 import { keyOf, valueOfKey } from './targets'
 import type { TargetIndex } from './targets'
+import { amountsProblem, initialAmounts } from './amounts'
+import { isRoute, pickedLinks, routeProblem, routeTable, routeTap } from './routes'
 
 export interface Selection { param: string; value: Json; key: string }
 
@@ -157,6 +159,8 @@ export function initialValue(input: ActionInput): Json | undefined {
     case 'order': return []
     case 'number': { const b = numberBounds(input); return clampInt(0, b.min, b.max) }
     case 'text': return ''
+    case 'route': return []
+    case 'amounts': return initialAmounts(input)
     default: return undefined
   }
 }
@@ -182,6 +186,8 @@ export function inputProblem(input: ActionInput, value: Json | undefined): strin
       if (typeof value !== 'string' || value.trim() === '') return `${input.label}: type something`
       return value.length > max ? `${input.label}: at most ${max} characters` : null
     }
+    case 'route': return routeProblem(input, value)
+    case 'amounts': return amountsProblem(input, value)
     default:
       return value === undefined ? `${input.label}: choose one` : null
   }
@@ -203,9 +209,11 @@ export function moveValue(list: Json[], from: number, to: number): Json[] {
   return next
 }
 
-/** pickMany / order inputs whose candidates can be tapped on the table. */
+/** pickMany / order inputs whose candidates can be tapped on the table, and routes whose links are on it. */
 export function tableInputs(inputs: ActionInput[], ix: TargetIndex): ActionInput[] {
-  return inputs.filter(i => (i.kind === 'pickMany' || i.kind === 'order') && (i.candidates ?? []).some(c => keyOf(c.value, ix) !== null))
+  return inputs.filter(i => i.kind === 'route'
+    ? (i.steps ?? []).some(s => keyOf(s.link, ix) !== null)
+    : (i.kind === 'pickMany' || i.kind === 'order') && (i.candidates ?? []).some(c => keyOf(c.value, ix) !== null))
 }
 
 export interface FormState {
@@ -271,6 +279,7 @@ export function useActionPicker(
     if (form) {
       const input = activeInput
       if (!input) return
+      if (isRoute(input)) { setValue(input.name, routeTap(input, pickedLinks(form.values[input.name]), target, ix)); return }
       const cand = (input.candidates ?? []).find(c => keyOf(c.value, ix) === target)
       if (!cand) return
       const cur = Array.isArray(form.values[input.name]) ? (form.values[input.name] as Json[]) : []
@@ -329,6 +338,13 @@ export function useActionPicker(
   // While a form is open the table offers only the active input's candidates.
   const table = useMemo(() => {
     if (!form || !activeInput) return null
+    if (isRoute(activeInput)) {
+      const rt = routeTable(activeInput, pickedLinks(form.values[activeInput.name]), ix)
+      const selectable = new Map<string, string>()
+      const names = new Map<string, string[]>()
+      for (const k of rt.taps.keys()) { selectable.set(k, activeInput.name); names.set(k, [rt.ids.has(k) ? `back to here` : `add to ${activeInput.label}`]) }
+      return { selectable, names, ids: rt.ids, badges: NO_BADGES }
+    }
     const chosen = Array.isArray(form.values[activeInput.name]) ? (form.values[activeInput.name] as Json[]) : []
     const selectable = new Map<string, string>()
     const names = new Map<string, string[]>()

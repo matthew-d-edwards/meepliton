@@ -725,6 +725,8 @@ export interface LegalAction {
   inputs?: ActionInput[]
   /** Section 21.3: how the designer maps drag, a key and a gesture onto this action. Written only when declared. */
   input?: LegalInputMap
+  /** Section 31.3: a side move, open to a seat that does not hold the turn. Absent on every other action. */
+  also?: boolean
 }
 
 /** Section 21.3: resolved to this action's parameter names. Nothing here changes legality. */
@@ -739,15 +741,27 @@ export interface LegalInputMap {
 export interface ActionInput {
   name: string
   label: string
-  kind: 'pick' | 'pickMany' | 'order' | 'number' | 'text'
-  /** pick, pickMany, order: the values to choose from, with display text. */
-  candidates?: { value: Json; label: string }[]
-  /** pickMany, order: how many; number: the range. */
+  kind: 'pick' | 'pickMany' | 'order' | 'number' | 'text' | 'route' | 'amounts'
+  /** pick, pickMany, order: the values to choose from, with display text. amounts: the kinds, each with its own range. */
+  candidates?: { value: Json; label: string; min?: number; max?: number }[]
+  /** pickMany, order: how many; number: the range; route: links; amounts: the total. */
   min?: number
   max?: number
   /** text */
   maxLength?: number
+  /** route (section 29.5): the key of the starting space. */
+  from?: string
+  /** route: every (link, direction) a route may take, in the order found. */
+  steps?: RouteStep[]
+  /** route: spaces that end a route that arrives there. */
+  stops?: string[]
+  /** route: spaces a route may finish at; absent = anywhere. */
+  ends?: string[]
+  /** route: written only when true. */
+  revisit?: boolean
 }
+
+export interface RouteStep { link: string; from: string; to: string; label?: string | null }
 
 export type DisplayMode = 'pieces' | 'count' | 'none'
 
