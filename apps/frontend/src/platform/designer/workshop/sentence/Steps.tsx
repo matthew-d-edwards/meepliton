@@ -219,6 +219,18 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
     )
   }
 
+  // A place holds the amounts a player chose
+  if (isCall(e, 'hasAmounts') && (e.args.length === 2 || e.args.length === 3)) {
+    const a = e.args
+    return (
+      <span className="dz-sl-group">
+        <FormulaSlot label="Place" node={a[0] as Expr} env={env} mode="any" want="place" ro={ro} onChange={n => set({ ...e, args: [n, ...a.slice(1)] })} />
+        <span>holds</span>
+        <FormulaSlot label="Amounts" node={a[1] as Expr} env={env} mode="any" want="amounts" ro={ro} onChange={n => set({ ...e, args: [a[0], n, ...a.slice(2)] })} />
+      </span>
+    )
+  }
+
   // Something that is simply true or not: a yes/no value, or a calculation that answers yes or no
   if (!isBin(core) && !isLambda(core)) {
     return (
@@ -240,14 +252,14 @@ function rebuild(q: 'any' | 'all' | 'none', list: Expr, param: string, body: Exp
 }
 
 /** The lines of a condition: top-level "and" parts, each a sentence or a code line. */
-export function CondLines({ expr, env, onChange, ro, optional }: { expr: Expr | undefined; env: Env; onChange: (e: Expr | undefined) => void; ro: boolean; optional: boolean }) {
+export function CondLines({ expr, env, onChange, ro, optional, none }: { expr: Expr | undefined; env: Env; onChange: (e: Expr | undefined) => void; ro: boolean; optional: boolean; /** What an empty condition says. */ none?: string }) {
   const empty = expr === undefined || expr === '' || expr === null
   const lines = empty ? [] : andList(expr)
   const starters = conditionStarters(env)
   const write = (list: Expr[]): void => onChange(list.length === 0 ? (optional ? undefined : '') : andJoin(list))
   return (
     <div className="dz-cond">
-      {empty && <p className="dz-hint">{optional ? 'No condition: always.' : 'No condition yet.'}</p>}
+      {empty && <p className="dz-hint">{none ?? (optional ? 'No condition: always.' : 'No condition yet.')}</p>}
       <ol className="dz-lines">
         {lines.map((l, i) => {
           const sent = renderCond(l, env, n => write(lines.map((x, j) => (j === i ? n : x))), ro, `line ${i + 1}`)
@@ -399,6 +411,12 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
         return <>Move {P(0, 'piece', 'Piece or place to move')} to {P(1, 'place', 'Place to move it to')}</>
       }
       case 'reveal': return a.args.length === 2 && (a.args[1] === 'nobody' || a.args[1] === 'place') ? <>{a.args[1] === 'nobody' ? 'Hide' : 'Show'} {P(0, 'piece', 'Piece')} {a.args[1] === 'nobody' ? 'from everyone' : 'as its place does again'}</> : null
+      case 'moveAmounts': {
+        if (a.args.length < 3 || a.args.length > 4) return null
+        const amounts = isFormula(arg(2), env, 'any')
+          ? <FormulaSlot label="Amounts to move" node={arg(2)} env={env} mode="any" want="amounts" ro={ro} onChange={n => setArg(2, n)} /> : <Chip e={arg(2)} env={env} />
+        return <>Move {amounts} from {P(0, 'place', 'Place to take from')} to {P(1, 'place', 'Place to move them to')}</>
+      }
       case 'shuffle': return a.args.length === 1 ? <>Shuffle {P(0, 'place', 'Place to shuffle')}</> : null
       case 'destroy': return a.args.length === 1 ? <>Take {P(0, 'piece', 'Piece to remove')} out of the game</> : null
       case 'create': return a.args.length >= 2 ? <>Make {a.args.length > 2 ? N(2, 'How many') : 'one'} new <Chip e={arg(0)} env={env} /> in {P(1, 'place', 'Place to put them in')}</> : null

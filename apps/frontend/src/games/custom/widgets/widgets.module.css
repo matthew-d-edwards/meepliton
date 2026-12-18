@@ -127,6 +127,16 @@
   background: var(--g-raised); border: 1px solid var(--g-edge-strong); border-radius: var(--radius-lg);
   box-shadow: var(--glow-md) var(--g-accent-glow);
 }
+/* An open form is a sheet like the tray: docked at the bottom centre; phone, full width along the bottom edge. */
+.actionsPanel[data-form='true'] {
+  position: fixed; top: auto; left: 50%; right: auto; bottom: var(--space-2); transform: translateX(-50%); z-index: 30;
+  width: min(40rem, calc(100vw - var(--space-4))); height: auto; max-height: 90vh; padding: var(--space-2);
+  background: var(--g-overlay); border: 1px solid var(--g-edge-strong); border-radius: var(--radius-lg);
+  box-shadow: var(--glow-md) var(--g-accent-glow);
+}
+@media (max-width: 43.7rem) {
+  .actionsPanel[data-form='true'] { left: 0; right: 0; bottom: 0; transform: none; width: auto; max-height: 90vh; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+}
 .actionsFlow { display: flow-root; }
 .actionsFlow > * + * { margin-top: var(--space-2); }
 

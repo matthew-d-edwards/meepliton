@@ -3,7 +3,7 @@
 // Painting writes override entries into `boards[i].spaces`; an entry whose id matches a generated space merges into it (format 17),
 // so an entry that states no x/y only changes what it states.
 import type { BoardDef, BoardGenerator, GameDefinition, PropValue, SpaceOutline } from '../../../../engine/types'
-import { uniqueId } from '../../fields'
+import { uniqueId, uniqueLabel } from '../../fields'
 import { MAX_SPACES, Preview, PreviewSpace, previewGenerator } from '../../boardGen'
 import type { CmdResult } from '../commands'
 import { takeOff } from './placing'
@@ -310,9 +310,10 @@ export function neighbour(spaces: EditSpace[], from: EditSpace, dir: 'left' | 'r
 export function addBoardShape(def: GameDefinition, shape: ShapeKind): CmdResult & { boardId: string } {
   const boards = def.boards ?? []
   const id = uniqueId(shape === 'grid' || shape === 'hex' ? 'board' : shape, boards.map(b => b.id))
-  const label = SHAPES.find(s => s.id === shape)?.label ?? 'Board'
-  const board: BoardDef = { id, label: boards.length === 0 && (shape === 'grid' || shape === 'hex') ? 'Board' : label, generate: defaultGenerator(shape) }
-  return { def: { ...def, boards: [...boards, board] }, message: `Added a ${label.toLowerCase()} board.`, boardId: id }
+  const base = SHAPES.find(s => s.id === shape)?.label ?? 'Board'
+  const label = uniqueLabel(boards.length === 0 && (shape === 'grid' || shape === 'hex') ? 'Board' : base, boards.map(b => b.label))
+  const board: BoardDef = { id, label, generate: defaultGenerator(shape) }
+  return { def: { ...def, boards: [...boards, board] }, message: `Added a ${base.toLowerCase()} board.`, boardId: id }
 }
 
 export function editBoard(def: GameDefinition, boardId: string, fn: (b: BoardDef) => BoardDef): GameDefinition {

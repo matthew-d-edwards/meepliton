@@ -7,7 +7,7 @@ import { MAX_PARAMS, ParamEditor, isWalk, paramsOf, withParams } from '../../tab
 import { ActionFields } from '../../tabs/RulesTab'
 import { ActionComfort, StageComfort } from '../ComfortCard'
 import { InputMapping } from '../InputMapping'
-import { PickFrom, readList } from '../PickFrom'
+import { PickFrom, boardLists, readList } from '../PickFrom'
 import { parseText } from '../sentence/ast'
 import { CondCard, ScriptCard } from '../sentence/Cards'
 import { Env, envForAction } from '../sentence/env'
@@ -26,6 +26,7 @@ function isPlain(def: GameDefinition, from: Expr | undefined): boolean {
   if (typeof from !== 'string') return false
   const t = from.trim()
   if (def.zones.some(z => z.id === t && z.scope === 'shared')) return true
+  if (boardLists(def).some(b => b.value === t) || (def.boards ?? []).some(b => b.id === t)) return true
   const own = /^me\.(\w+)$/.exec(t)
   if (own && def.zones.some(z => z.id === own[1] && z.scope === 'player')) return true
   return /^\[.*\]$/s.test(t)
@@ -54,6 +55,8 @@ function fromWords(def: GameDefinition, from: Expr | undefined, said: string | n
     const t = from.trim()
     const z = def.zones.find(x => x.id === t && x.scope === 'shared')
     if (z) return z.label || z.id
+    const bl = boardLists(def).find(b => b.value === t)
+    if (bl) return bl.label.toLowerCase()
     const own = /^me\.(\w+)$/.exec(t)
     const oz = own ? def.zones.find(x => x.id === own[1] && x.scope === 'player') : undefined
     if (oz) return `your ${(oz.label || oz.id).toLowerCase()}`
@@ -63,8 +66,8 @@ function fromWords(def: GameDefinition, from: Expr | undefined, said: string | n
   return said ?? '\u2026'
 }
 
-function Pick({ def, path, pick: pr, index: k, before, env, readOnly, onChange, onRemove }: {
-  def: GameDefinition; path: string; pick: ActionParamDef; index: number; before: string[]; env: Env; readOnly: boolean
+function Pick({ def, path, pick: pr, index: k, earlier, env, readOnly, onChange, onRemove }: {
+  def: GameDefinition; path: string; pick: ActionParamDef; index: number; earlier: ActionParamDef[]; env: Env; readOnly: boolean
   onChange: (p: ActionParamDef) => void; onRemove: () => void
 }) {
   const kind = pr.kind ?? 'pick'
@@ -84,14 +87,14 @@ function Pick({ def, path, pick: pr, index: k, before, env, readOnly, onChange, 
           </span>
         </summary>
         <div className="dz-ru-pick-body">
-          <ParamEditor path={path} param={pr} before={before} onChange={onChange}
+          <ParamEditor path={path} param={pr} earlier={earlier} onChange={onChange}
             fromSlot={set => (isPlain(def, pr.from)
-              ? <PickFrom path={`${path}.from`} def={def} value={pr.from} params={before} readOnly={readOnly} onChange={set} />
+              ? <PickFrom path={`${path}.from`} def={def} value={pr.from} params={earlier.map(x => x.name)} readOnly={readOnly} onChange={set} />
               : (
                 <div className="dz-field">
                   <span className="dz-label">Choices come from</span>
                   <p className="dz-ru-said">{said ?? '\u2026'}</p>
-                  <FineTune><PickFrom path={`${path}.from`} def={def} value={pr.from} params={before} readOnly={readOnly} onChange={set} /></FineTune>
+                  <FineTune><PickFrom path={`${path}.from`} def={def} value={pr.from} params={earlier.map(x => x.name)} readOnly={readOnly} onChange={set} /></FineTune>
                 </div>
               ))} />
           {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={onRemove}>Remove<span className="sr-only"> pick {pr.label || pr.name}</span></button>}
@@ -121,7 +124,7 @@ export function MoveCard({ def, index: i, update, readOnly }: { def: GameDefinit
         {picks.length > 0 && (
           <ol className="dz-ru-picklist">
             {picks.map((pr, k) => (
-              <Pick key={k} def={def} path={`${p}.params[${k}]`} pick={pr} index={k} before={names.slice(0, k)} env={env} readOnly={readOnly}
+              <Pick key={k} def={def} path={`${p}.params[${k}]`} pick={pr} index={k} earlier={picks.slice(0, k)} env={env} readOnly={readOnly}
                 onChange={n => upd(withParams(a, picks.map((x, j) => (j === k ? n : x))))}
                 onRemove={() => upd(withParams(a, picks.filter((_, j) => j !== k)))} />
             ))}
@@ -162,7 +165,7 @@ export function MoveCard({ def, index: i, update, readOnly }: { def: GameDefinit
         </div>
       </details>
 
-      <FineTune focusPath={`${p}.effect`}><ActionFields def={def} index={i} update={update} /></FineTune>
+      <FineTune focusPath={`${p}.effect`}><ActionFields def={def} index={i} update={update} picks={false} /></FineTune>
     </div></FineScope>
   )
 }

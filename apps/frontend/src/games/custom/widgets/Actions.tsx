@@ -164,11 +164,12 @@ export function ActionsWidget(p: WidgetProps) {
     if (r.bottom > window.innerHeight || r.top < 0) el.scrollIntoView({ block: 'nearest' })
   }, [pop, kind])
   return (
-    <WidgetFrame {...p} name="Actions" region={false} raised={pop} className={css.actionsWidget}>
+    <WidgetFrame {...p} name="Actions" region={false} raised={pop || m.picker.form !== null} className={css.actionsWidget}>
       <div className={`${css.content} ${css.actionsBox}`} ref={boxRef}>
         <div
           className={`${styles.footerRegion} ${css.actionsPanel}`}
           data-pop={pop ? 'true' : undefined}
+          data-form={m.picker.form !== null ? 'true' : undefined}
           ref={m.actionsRef}
           tabIndex={-1}
           role="group"

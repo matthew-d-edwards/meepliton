@@ -2,7 +2,7 @@
 // A command takes a definition and returns the next one, where to land, and a sentence for the live region.
 import type { ActionDef, BoardDef, ComponentSet, GameDefinition, OptionDef, PhaseDef, PhaseEvent, RuleDef, Script, VarDef, ValueDef, ValueVisibility, ZoneDef, ZoneScope, ZoneVisibility } from '../../../engine/types'
 import { ValueOwner, valueIds, valuesOf, withBoardWho, withValues } from '../../../engine/values'
-import { uniqueId } from '../fields'
+import { uniqueId, uniqueLabel } from '../fields'
 import { knownProps } from './sentence/env'
 import { dropWidgetsOf } from './grid/gridModel'
 import { GAME, SECTIONS, Thing, indexOfThing, sectionOf, thingForPath } from './model'
@@ -30,7 +30,7 @@ function withZone(def: GameDefinition, preset: 'hand' | 'shared'): { def: GameDe
   const found = def.zones.find(z => (preset === 'hand' ? z.scope === 'player' : z.scope === 'shared'))
   if (found) return { def, zone: found, made: false }
   const zone: ZoneDef = preset === 'hand'
-    ? { id: uniqueId('hand', ids(def.zones)), label: 'Hand', scope: 'player', visibility: 'owner', layout: 'fan' }
+    ? { id: uniqueId('hand', ids(def.zones)), label: uniqueLabel('Hand', def.zones.map(z => z.label)), scope: 'player', visibility: 'owner', layout: 'fan' }
     : { id: uniqueId('table', ids(def.zones)), label: 'Table', scope: 'shared', visibility: 'public', layout: 'row' }
   return { def: { ...def, zones: [...def.zones, zone] }, zone, made: true }
 }
@@ -106,17 +106,19 @@ export const PLACE_PRESETS: PlacePreset[] = [
 export function addPlace(def: GameDefinition, preset: string): CmdResult {
   if (preset === 'grid' || preset === 'track' || preset === 'map') {
     const id = uniqueId(preset === 'map' ? 'map' : preset === 'grid' ? 'board' : 'track', ids(def.boards))
-    const board: BoardDef = preset === 'grid' ? { id, label: 'Board', generate: { kind: 'grid', rows: 8, cols: 8 } }
-      : preset === 'track' ? { id, label: 'Track', generate: { kind: 'track', count: 20 } }
-      : { id, label: 'Map', aspect: 1.5, drawLinks: true, spaces: [{ id: 'a', label: 'Start', x: 25, y: 50 }, { id: 'b', label: 'End', x: 75, y: 50 }], links: [{ from: 'a', to: 'b' }] }
+    const lab = (base: string): string => uniqueLabel(base, (def.boards ?? []).map(b => b.label))
+    const board: BoardDef = preset === 'grid' ? { id, label: lab('Board'), generate: { kind: 'grid', rows: 8, cols: 8 } }
+      : preset === 'track' ? { id, label: lab('Track'), generate: { kind: 'track', count: 20 } }
+      : { id, label: lab('Map'), aspect: 1.5, drawLinks: true, spaces: [{ id: 'a', label: 'Start', x: 25, y: 50 }, { id: 'b', label: 'End', x: 75, y: 50 }], links: [{ from: 'a', to: 'b' }] }
     return { def: { ...def, boards: [...(def.boards ?? []), board] }, select: { kind: 'board', id }, focus: `boards[${(def.boards ?? []).length}]`, message: `Added ${board.label?.toLowerCase()} ${id}.` }
   }
   const base = preset === 'hand' ? 'hand' : preset === 'tableau' ? 'area' : preset === 'row' ? 'row' : 'pile'
   const id = uniqueId(base, ids(def.zones))
-  const zone: ZoneDef = preset === 'hand' ? { id, label: 'Hand', scope: 'player', visibility: 'owner', layout: 'fan' }
-    : preset === 'tableau' ? { id, label: 'Player area', scope: 'player', visibility: 'public', layout: 'row' }
-    : preset === 'row' ? { id, label: 'Row', scope: 'shared', visibility: 'public', layout: 'row' }
-    : { id, label: 'Pile', scope: 'shared', visibility: 'public', layout: 'pile' }
+  const zlab = (base: string): string => uniqueLabel(base, def.zones.map(z => z.label))
+  const zone: ZoneDef = preset === 'hand' ? { id, label: zlab('Hand'), scope: 'player', visibility: 'owner', layout: 'fan' }
+    : preset === 'tableau' ? { id, label: zlab('Player area'), scope: 'player', visibility: 'public', layout: 'row' }
+    : preset === 'row' ? { id, label: zlab('Row'), scope: 'shared', visibility: 'public', layout: 'row' }
+    : { id, label: zlab('Pile'), scope: 'shared', visibility: 'public', layout: 'pile' }
   return { def: { ...def, zones: [...def.zones, zone] }, select: { kind: 'place', id }, focus: `zones[${def.zones.length}].label`, message: `Added ${zone.label?.toLowerCase()} ${id}.` }
 }
 

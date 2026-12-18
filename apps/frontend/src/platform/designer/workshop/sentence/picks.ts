@@ -1,0 +1,113 @@
+// What a move's picks are when a rule names them: one thing, several, an order, a walk, amounts, a number, some words.
+// Pure functions over the pick as the definition stores it (rule text, or a rule tree) and the game.
+import type { Expr, GameDefinition } from '../../../../engine/types'
+import { Arg, call, isCall, isGet, isLit, isRef, lit, ref } from './ast'
+
+/** One pick as the sentence layer sees it. `from`, `start`, `via` and `next` are kept as stored. */
+export interface EnvParam {
+  name: string; label: string; numeric?: boolean; kind?: string
+  from?: Expr; start?: Expr; via?: Expr; next?: Expr
+}
+
+/** What one item of a pick is: a space, a piece, a player, a number, some words, or not known. */
+export type Of = 'space' | 'piece' | 'player' | 'number' | 'text' | 'unknown'
+
+export type PickClass = 'one' | 'many' | 'order' | 'walk' | 'amounts' | 'number' | 'text'
+
+export function pickClass(p: Pick<EnvParam, 'kind' | 'start'>): PickClass {
+  switch (p.kind) {
+    case 'pickMany': return 'many'
+    case 'order': return p.start !== undefined ? 'walk' : 'order'
+    case 'amounts': return 'amounts'
+    case 'number': return 'number'
+    case 'text': return 'text'
+    default: return 'one'
+  }
+}
+
+/** Picks that are a list of things in rules. */
+export const isListPick = (p: EnvParam): boolean => ['many', 'order', 'walk'].includes(pickClass(p))
+
+const SPACE_FNS = ['spaces', 'linked', 'ray', 'reachable', 'beside', 'ends']
+
+/** What the items of a list are, from the list as it is written (text or tree). */
+export function itemsOf(from: Expr | undefined, def: GameDefinition): Of {
+  if (from === undefined || from === '') return 'unknown'
+  if (typeof from === 'string') {
+    const t = from.trim()
+    if (new RegExp(`^(${SPACE_FNS.join('|')})\\s*\\(`).test(t)) return 'space'
+    if (/^(players|opponents\s*\(|teammates\s*\()/.test(t)) return 'player'
+    if (def.zones.some(z => z.id === t) || /^me\.\w+$/.test(t)) return 'piece'
+    const m = /^\[(.*)\]$/s.exec(t)
+    if (m) { const inner = m[1].trim(); return inner === '' ? 'unknown' : inner.split(',').every(s => /^\s*-?\d+\s*$/.test(s)) ? 'number' : 'text' }
+    return 'piece'
+  }
+  if (typeof from !== 'object' || from === null) return 'unknown'
+  if (isCall(from)) {
+    if (SPACE_FNS.includes(from.fn)) return 'space'
+    if (from.fn === 'opponents' || from.fn === 'teammates') return 'player'
+    return 'piece'
+  }
+  if (isRef(from)) return from.name === 'players' || from.name === 'order' ? 'player' : 'piece'
+  if (isGet(from)) return 'piece'
+  if ((from as { op?: string }).op === 'list') {
+    const items = (from as unknown as { items: Arg[] }).items
+    return items.length > 0 && items.every(i => typeof i === 'number') ? 'number' : items.length > 0 && items.every(i => isLit(i)) ? 'text' : 'unknown'
+  }
+  return 'unknown'
+}
+
+/** What one pick of a walk reaches: the spaces it lands on (a walk with its own steps) or the links it follows. */
+export function walkItems(p: EnvParam): 'link' | 'space' { return p.next !== undefined ? 'space' : 'link' }
+
+/** The kinds an amounts pick offers, when they can be told from how they are written; `by` is the column the kinds are values of. */
+export function amountKinds(p: EnvParam, def: GameDefinition): { kinds: string[]; by?: string } | null {
+  const f = p.from
+  if (f === undefined || f === '') return null
+  if (typeof f === 'string') {
+    const t = f.trim()
+    const list = /^\[(.*)\]$/s.exec(t)
+    if (list) return { kinds: splitList(list[1]) }
+    const ko = /^kindsOf\(\s*"([^"]*)"\s*,\s*"([^"]*)"\s*\)$/.exec(t)
+    if (ko) return { kinds: valuesOfColumn(def, ko[1], ko[2]), by: ko[2] }
+    return null
+  }
+  if (isCall(f, 'kindsOf') && f.args.length === 2 && isLit(f.args[0]) && isLit(f.args[1])) return { kinds: valuesOfColumn(def, f.args[0].value, f.args[1].value), by: f.args[1].value }
+  if ((f as { op?: string }).op === 'list') {
+    const items = (f as unknown as { items: Arg[] }).items
+    if (items.every(i => isLit(i) || typeof i === 'number')) return { kinds: items.map(i => (isLit(i) ? i.value : String(i))) }
+  }
+  return null
+}
+
+function splitList(inner: string): string[] {
+  const t = inner.trim()
+  if (t === '') return []
+  return t.split(',').map(s => s.trim().replace(/^"(.*)"$/, '$1'))
+}
+
+function valuesOfColumn(def: GameDefinition, type: string, col: string): string[] {
+  const c = def.components.find(x => x.id === type)
+  if (!c) return []
+  const fromProduct = c.product?.[col]
+  if (fromProduct) return fromProduct.map(String)
+  const out = new Set<string>()
+  const own = c.props?.[col]
+  if (own !== undefined) out.add(String(own))
+  for (const it of c.items ?? []) { const v = it.props?.[col]; if (v !== undefined) (Array.isArray(v) ? v : [v]).forEach(x => out.add(String(x))) }
+  return [...out]
+}
+
+/** Where a walk starts, as a rule tree, when it can be told: a name, the space of a name, or a fixed space of a board. */
+export function startNode(start: Expr | undefined): Expr | null {
+  if (start === undefined || start === '') return null
+  if (typeof start === 'object' && start !== null) return start
+  if (typeof start !== 'string') return null
+  const t = start.trim()
+  const so = /^spaceOf\(\s*(\w+)\s*\)$/.exec(t)
+  if (so) return call('spaceOf', ref(so[1]))
+  if (/^\w+$/.test(t) && t !== 'null') return ref(t)
+  const sp = /^space\(\s*(\w+)\s*,\s*"([^"]*)"\s*\)$/.exec(t)
+  if (sp) return call('space', ref(sp[1]), lit(sp[2]))
+  return null
+}

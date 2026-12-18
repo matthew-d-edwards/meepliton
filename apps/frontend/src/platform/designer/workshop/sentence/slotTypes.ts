@@ -3,7 +3,8 @@
 // Pure functions over the rule AST and an Env; the menus and steppers that show them live in Slots.tsx and Formula.tsx.
 import type { Expr, GameDefinition, Lambda, Stmt, VarDef } from '../../../../engine/types'
 import { Arg, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lit, ref } from './ast'
-import { Choice, Env, boardChoices, choicesFor, isPlayerBoard, describe, knownProps, playerRange, playerish, withNumber, withPiece, withPlayer } from './env'
+import { Choice, Env, amountPicks, boardChoices, choicesFor, isPlayerBoard, describe, knownProps, listPicks, playerRange, playerish, withNumber, withPiece, withPlayer } from './env'
+import { EnvParam, itemsOf, pickClass, walkItems } from './picks'
 
 /**
  * `unknown` means the type cannot be told: the slot offers its short menu and "Other…" (the full list).
@@ -11,10 +12,10 @@ import { Choice, Env, boardChoices, choicesFor, isPlayerBoard, describe, knownPr
  */
 export type SlotType =
   | 'number' | 'bool' | 'text' | 'piece' | 'place' | 'space' | 'board' | 'player'
-  | 'list' | 'list:player' | 'list:space' | 'list:piece'
+  | 'list' | 'list:player' | 'list:space' | 'list:piece' | 'amounts'
   | 'any' | 'unknown'
 
-export const SLOT_TYPES: readonly SlotType[] = ['number', 'bool', 'text', 'piece', 'place', 'space', 'board', 'player', 'list', 'list:player', 'list:space', 'list:piece', 'any', 'unknown']
+export const SLOT_TYPES: readonly SlotType[] = ['number', 'bool', 'text', 'piece', 'place', 'space', 'board', 'player', 'list', 'list:player', 'list:space', 'list:piece', 'amounts', 'any', 'unknown']
 
 /** Menus show at most this many entries at a time; more are found by typing. */
 export const MENU_CAP = 12
@@ -30,6 +31,21 @@ export const typeOfElem = (e: Elem): SlotType => (e === 'player' ? 'list:player'
 
 const isNodeExpr = (n: unknown): n is Exclude<Expr, string | number | boolean | null> => typeof n === 'object' && n !== null && 'op' in (n as object)
 
+// ── Picks: what a name the player chose is ───────────────────────────────────
+
+/** The type of a pick named in a rule. */
+export function pickType(p: EnvParam, env: Env): SlotType {
+  if (p.numeric) return 'number'
+  switch (pickClass(p)) {
+    case 'number': return 'number'
+    case 'text': return 'text'
+    case 'amounts': return 'amounts'
+    case 'walk': return walkItems(p) === 'space' ? 'list:space' : 'list'
+    case 'many': case 'order': { const it = itemsOf(p.from, env.def); return it === 'space' ? 'list:space' : it === 'player' ? 'list:player' : it === 'piece' ? 'list:piece' : 'list' }
+    default: { const it = itemsOf(p.from, env.def); return it === 'space' ? 'space' : it === 'player' ? 'player' : it === 'text' ? 'text' : 'piece' }
+  }
+}
+
 // ── Lists: what kind of thing a list holds ───────────────────────────────────
 
 /** Is the list made of players, spaces or pieces? "unknown" when it cannot be told. */
@@ -38,13 +54,19 @@ export function elemKindOf(list: Arg | undefined, env: Env, depth = 0): Elem {
   if (isRef(list, 'players') || isRef(list, 'order')) return 'player'
   if (isCall(list, 'opponents') || isCall(list, 'teammates')) return 'player'
   if (isCall(list)) {
-    if (['spaces', 'linked', 'ray', 'reachable'].includes(list.fn)) return 'place'
+    if (['spaces', 'linked', 'ray', 'reachable', 'trail'].includes(list.fn)) return 'place'
     if (['filter', 'sortBy', 'reverse', 'take', 'drop', 'distinct', 'without'].includes(list.fn)) return elemKindOf(list.args[0], env, depth + 1)
     const f = (env.def.functions ?? []).find(x => x.id === list.fn)
     if (f) return elemKindOf(f.body, env, depth + 1)
     return 'unknown'
   }
   if (isRef(list)) {
+    const pk = env.params.find(x => x.name === list.name)
+    if (pk && listPicks(env).includes(pk)) {
+      if (pickClass(pk) === 'walk') return walkItems(pk) === 'space' ? 'place' : 'unknown'
+      const it = itemsOf(pk.from, env.def)
+      return it === 'space' ? 'place' : it === 'player' ? 'player' : it === 'piece' ? 'piece' : 'unknown'
+    }
     const r = env.remembered?.find(x => x.name === list.name)
     if (r) return r.kind === 'list' ? r.elem ?? 'unknown' : r.kind === 'place' ? 'piece' : 'unknown'
   }
@@ -57,6 +79,7 @@ export function elemKindOf(list: Arg | undefined, env: Env, depth = 0): Elem {
 export function listChoices(env: Env): Choice[] {
   const out: Choice[] = [...choicesFor(env, 'place'), ...choicesFor(env, 'players')]
   out.push({ node: ref('order'), label: 'the players in turn order' })
+  for (const p of listPicks(env)) out.push({ node: ref(p.name), label: describe(ref(p.name), env) ?? p.name })
   for (const r of env.remembered ?? []) if (r.kind === 'list' || r.kind === 'place') out.push({ node: ref(r.name), label: describe(ref(r.name), env) ?? r.name })
   for (const nm of env.inputVars ?? []) out.push({ node: ref(nm), label: describe(ref(nm), env) ?? nm })
   return out
@@ -94,7 +117,7 @@ function columnType(def: GameDefinition, prop: string): SlotType {
 }
 
 const NUMBER_FNS = new Set(['count', 'sum', 'min', 'max', 'abs', 'random', 'length', 'rows', 'cols', 'indexOf', 'distance', 'floor', 'ceil', 'round', 'seat'])
-const BOOL_FNS = new Set(['any', 'all', 'contains', 'containsText', 'startsWith', 'endsWith', 'has'])
+const BOOL_FNS = new Set(['any', 'all', 'contains', 'containsText', 'startsWith', 'endsWith', 'has', 'hasAmounts'])
 const TEXT_FNS = new Set(['str', 'join', 'upper', 'lower', 'seatColor'])
 const LIST_SPACE_FNS = new Set(['spaces', 'linked', 'ray', 'reachable', 'linksAt', 'beside', 'linksWithin'])
 
@@ -108,6 +131,10 @@ export function typeOf(n: Expr | Arg | undefined, env: Env, depth = 0): SlotType
   if (isLit(n)) return 'text'
   if (isRef(n)) return refType(n.name, env)
   if (isGet(n)) {
+    if (isRef(n.target) && env.subjects?.[n.target.name]) {
+      const bv = (env.def.boards ?? []).flatMap(b => b.vars ?? []).find(v => v.id === n.prop)
+      return bv ? varType(bv as unknown as VarDef) : n.prop === 'kind' ? 'text' : 'any'
+    }
     if (playerish(n.target, env)) {
       const v = env.def.vars.find(x => x.id === n.prop && x.scope === 'player')
       if (v) return varType(v)
@@ -146,6 +173,9 @@ export function typeOf(n: Expr | Arg | undefined, env: Env, depth = 0): SlotType
     }
     case 'allOn': return 'list:piece'
     case 'go': case 'spaceOf': return 'space'
+    case 'trail': return 'list:space'
+    case 'values': case 'kindsOf': return 'list'
+    case 'get': return typeOf(a0, env, depth + 1) === 'amounts' ? 'number' : 'any'
     case 'turn': return 'text'
     case 'directions': return 'list'
     case 'zoneOf': case 'on': return 'place'
@@ -166,7 +196,7 @@ function refType(name: string, env: Env): SlotType {
   const r = env.remembered?.find(x => x.name === name)
   if (r) return r.kind === 'list' ? typeOfElem(r.elem ?? 'unknown') : r.kind === 'number' ? 'number' : r.kind === 'piece' ? 'piece' : r.kind === 'player' ? 'player' : 'place'
   const p = env.params.find(x => x.name === name)
-  if (p) return p.numeric ? 'number' : p.kind === 'text' ? 'text' : 'piece'
+  if (p) return pickType(p, env)
   if (env.playerVars.includes(name)) return 'player'
   if (env.pieceVars.includes(name)) return 'piece'
   if (env.placeVars?.includes(name)) return 'space'
@@ -239,6 +269,8 @@ export function callWants(fn: string, count: number, env: Env): SlotType[] {
     case 'linksWithin': return fill('list', 'text')
     case 'longestTrail': return fill('list', 'number', 'bool')
     case 'ends': return fill('any')
+    case 'trail': return fill('space', 'list')
+    case 'hasAmounts': return fill('place', 'amounts', 'text')
     case 'containsText': case 'startsWith': case 'endsWith': return fill('text', 'text')
     default: return fill()
   }
@@ -255,6 +287,7 @@ export function stepWants(s: { op: string } & Record<string, unknown>, env: Env)
         case 'move': return fill('any', 'place', 'text')
         case 'destroy': return fill('piece')
         case 'shuffle': return fill('place')
+        case 'moveAmounts': return fill('place', 'place', 'amounts', 'text')
         case 'create': return fill('text', 'place', 'number')
         case 'goto': case 'enter': case 'log': return fill('text')
         case 'endGame': return fill('list:player')
@@ -465,7 +498,11 @@ function leafItems(env: Env, want: SlotType): SlotItem[] {
       break
     case 'piece': for (const c of choicesFor(env, 'piece')) if (!isCall(c.node, 'last')) add(c, 'This rule', 0); break
     case 'place': for (const c of choicesFor(env, 'place')) add(c, isRef(c.node) && env.def.zones.some(z => z.id === (c.node as { name: string }).name) ? 'The game' : 'This rule', 0); break
-    case 'space': for (const pv of env.placeVars ?? []) add({ node: ref(pv), label: describe(ref(pv), env) ?? pv }, 'This rule', 0); break
+    case 'space':
+      for (const pv of env.placeVars ?? []) add({ node: ref(pv), label: describe(ref(pv), env) ?? pv }, 'This rule', 0)
+      for (const c of choicesFor(env, 'place')) if (typeOf(c.node, env) === 'space') add(c, 'This rule', 0)
+      break
+    case 'amounts': for (const p of amountPicks(env)) add({ node: ref(p.name), label: describe(ref(p.name), env) ?? p.name }, 'This rule', 0); break
     case 'board': for (const c of boardChoices(env)) add(c, isRef(c.node) ? 'The game' : 'This rule', 0); break
     case 'player': for (const c of choicesFor(env, 'player')) add(c, 'Players', 0); break
     case 'list': case 'list:player': case 'list:piece': case 'list:space':
