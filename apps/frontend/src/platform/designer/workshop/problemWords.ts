@@ -39,6 +39,10 @@ export interface Problem {
   text: string
   /** `thing · text`, as one string. */
   sentence: string
+  /** How many identical problems this row stands for (a deleted place is "used" in many scripts). */
+  count: number
+  /** The `data-dz-focus` keys Show should focus, in preference order, when the thing is not enough to say. */
+  focus?: string[]
   /** The heading it is listed under: Game, Board & pieces, Rules... */
   group: string
   target: ProblemTarget
@@ -95,10 +99,17 @@ function fieldOf(path: string): string | null {
   return null
 }
 
+/** What the parts of the game that are not a list are called on screen. */
+const ROOT_LABEL: Record<string, string> = {
+  setup: 'Game start', result: 'Final score', table: 'The table', style: 'Look', view: 'How pieces look', assets: 'Pictures', builder: 'The blocks', extends: 'The add-on', remove: 'The add-on', meta: 'The game',
+}
+
 function targetOf(def: GameDefinition, path: string): { target: ProblemTarget; label: string } {
   const thing = path === '' ? GAME : thingForPath(def, path)
   const section = path === '' ? 'start' : sectionForPath(path)
-  return { target: { section: thing.kind === 'game' ? section : sectionForPath(path), thing, path, field: fieldOf(path) }, label: thingLabel(def, thing) }
+  const root = /^[A-Za-z]+/.exec(path)?.[0] ?? ''
+  const label = thing.kind === 'game' ? (ROOT_LABEL[root] ?? 'The game') : thingLabel(def, thing)
+  return { target: { section, thing, path, field: fieldOf(path) }, label }
 }
 
 // ── The catalogue ────────────────────────────────────────────────────────────
@@ -171,7 +182,10 @@ export const CATALOGUE: Entry[] = [
   { code: 'counted-watched', re: /^'([^']+)' is a derived variable, which cannot change by itself/, say: c => say(`Watches ${q(c.name(c.m[1]))}, which is counted, not stored`) },
   { code: 'value-unknown', re: /^There is no variable '([^']+)'\.$/, say: c => say(`Watches ${q(humanId(c.m[1]))}, which no longer exists`) },
   { code: 'assign-fixed', re: /^'([^']+)' is a fixed property of a piece and cannot be assigned/, say: c => say(`${q(humanId(c.m[1]))} is fixed and cannot be changed`) },
-  { code: 'assign-not-changeable', re: /^'([^']+)' is not a player variable or piece state, so it cannot be assigned|^Cannot assign to '([^']+)'/, say: c => say(`${q(humanId(c.m[1] ?? c.m[2]))} cannot be changed`) },
+  { code: 'assign-not-changeable', re: /^'([^']+)' is not a player variable or piece state, so it cannot be assigned|^Cannot assign to '([^']+)'/, say: c => {
+    const id = c.m[1] ?? c.m[2]
+    return everyNamed(c.def).some(x => x.id === id) ? say(`${q(c.name(id))} cannot be changed`) : say(`Sets ${q(humanId(id))}, which no longer exists`)
+  } },
   { code: 'assign-parameter', re: /is a parameter and cannot be assigned to/, say: () => say('Tries to change something it was handed') },
   { code: 'assign-target', re: /^An assignment target must be/, say: () => say('Changes something that cannot be changed') },
   { code: 'reserved-name', re: /^'([^']+)' is (?:a reserved word|a built-in player property)/, say: c => say(`${q(humanId(c.m[1]))} is a word the game keeps for itself`) },
@@ -208,6 +222,7 @@ export const CATALOGUE: Entry[] = [
   { code: 'theme-font', re: /^'font' must be one of/, say: () => say('The font is not one the game has') },
   { code: 'key-reserved', re: /is kept for|cannot be a key|Write letter keys/, say: () => say('That key cannot be used') },
   { code: 'key-shared', re: /both use '.+' in phase/, say: () => say('Two moves share a key') },
+  { code: 'drag-target-gone', re: /^'drag\.to' must name/, say: () => say('Drags onto a place that is not there') },
   { code: 'drag-shape', re: /^'drag\.|^'gesture' must be|^A gesture acts on/, say: () => say('How players do this is not set up right') },
   { code: 'requirement-shape', re: /^Each requirement must be|^'require' must be/, say: () => say('When this is allowed is not set up right') },
   { code: 'pick-shape', re: /^Each parameter must be|^An action can have at most|^'params' must|does not apply to a '.+' parameter|only applies to a 'text' parameter/, say: () => say('What the player picks is not set up right') },
@@ -267,18 +282,19 @@ export function explain(def: GameDefinition, d: Diagnostic, index = 0): Problem 
   const group = SECTION_META[target.section].label
   const line = d.line ? ` (line ${d.line}${d.column ? `, column ${d.column}` : ''})` : ''
   return {
-    id: `s${index}:${d.path}:${code}`, code, severity: d.severity, thing: label, text: text + (said ? '' : line), sentence: `${label} \u00B7 ${text}`, group, target,
+    id: `s${index}:${d.path}:${code}`, code, severity: d.severity, thing: label, text: text + (said ? '' : line), count: 1, sentence: `${label} \u00B7 ${text}`, group, target,
     fix: said?.fix ?? null, details: d.message + (d.setting ? ` (only with ${d.setting})` : '') + line, source: 'server',
   }
 }
 
 // ── What the Workshop works out for itself ──────────────────────────────────
 
-function stageProblem(def: GameDefinition, id: string, text: string, code: string, fix: ProblemFix | null): Problem {
-  const path = `phases[${def.phases.findIndex(p => p.id === id)}]`
+function ownProblem(def: GameDefinition, path: string, id: string, text: string, code: string, fix: ProblemFix | null): Problem {
   const { target, label } = targetOf(def, path)
-  return { id: `f:${code}:${id}`, code, severity: 'warning', thing: label, text, sentence: `${label} \u00B7 ${text}`, group: SECTION_META[target.section].label, target, fix, details: text, source: 'flow' }
+  return { id: `f:${code}:${id}`, code, severity: 'warning', thing: label, text, count: 1, sentence: `${label} \u00B7 ${text}`, group: SECTION_META[target.section].label, target, fix, details: text, source: 'flow' }
 }
+const stageProblem = (def: GameDefinition, id: string, text: string, code: string, fix: ProblemFix | null): Problem =>
+  ownProblem(def, `phases[${def.phases.findIndex(p => p.id === id)}]`, id, text, code, fix)
 
 /** Where a way in can be added for a stage nothing leads to: the stage before it in the picture, when it has one clear way to go on. */
 export function connectFrom(def: GameDefinition, id: string): { from: PhaseDef; where: 'start' | 'move'; actionId?: string } | null {
@@ -312,19 +328,31 @@ export function ownProblems(def: GameDefinition): Problem[] {
       out.push(stageProblem(def, s.id, 'Not reached \u00B7 nothing leads here', 'stage-not-reached', connectFrom(def, s.id) ? { kind: 'connect', label: 'Connect', arg: s.id } : null))
     }
   }
+  def.actions.forEach((a, i) => {
+    const e = a.effect
+    if (e === undefined || (typeof e === 'string' && e.trim() === '') || (Array.isArray(e) && e.length === 0)) out.push(ownProblem(def, `actions[${i}].effect`, a.id, 'Does nothing yet', 'move-does-nothing', null))
+  })
   for (const b of blocksOf(def)) {
-    const words = blockWords(def, b)
-    if (!words || words.status !== 'broken') continue
     const k = kindOf(b.kind)
-    const section: SectionId = k?.group === 'verb' || k?.group === 'place' ? 'board' : 'rules'
-    const owned: [string, string | undefined][] = [['rules', b.owns.rules?.[0]], ['actions', b.owns.actions?.[0]], ['vars', b.owns.vars?.[0]], ['functions', b.owns.functions?.[0]]]
-    const [root, id] = owned.find(([, x]) => x !== undefined) ?? ['', undefined]
-    const at = id === undefined ? -1 : ((def as unknown as Record<string, { id: string }[] | undefined>)[root] ?? []).findIndex(x => x.id === id)
-    const path = at >= 0 ? `${root}[${at}]` : ''
-    out.push({
-      id: `b:${b.id}`, code: 'block-broken', severity: 'warning', thing: words.title, text: words.text, sentence: `${words.title} \u00B7 ${words.text}`, group: SECTION_META[section].label,
-      target: { section, thing: path ? thingForPath(def, path) : GAME, path, field: null }, fix: { kind: 'rebuild', label: 'Rebuild', arg: b.id }, details: words.text, source: 'block',
-    })
+    if (!k) continue
+    const group = k.group
+    const section: SectionId = group === 'verb' || group === 'place' ? 'board' : 'rules'
+    const piece = typeof b.set.piece === 'string' ? def.components.findIndex(c => c.id === b.set.piece) : -1
+    // Game end and Winner live under Rules (the final score is where they are); the others sit on their piece.
+    const path = section === 'rules' ? 'result' : piece >= 0 ? `components[${piece}]` : ''
+    const at = (): Pick<Problem, 'target' | 'group' | 'focus'> => ({ target: { section, thing: path ? thingForPath(def, path) : GAME, path, field: null }, group: SECTION_META[section].label, focus: [`block:${b.id}`] })
+    const words = blockWords(def, b)
+    if (words && words.status === 'broken') {
+      out.push({ id: `b:${b.id}`, code: 'block-broken', severity: 'warning', thing: words.title, text: words.text, count: 1, sentence: `${words.title} \u00B7 ${words.text}`, ...at(), fix: { kind: 'rebuild', label: 'Rebuild', arg: b.id }, details: words.text, source: 'block' })
+      continue
+    }
+    for (const qn of k.controls(def, b.set)) {
+      if (qn.kind !== 'choice') continue
+      const cur = String(b.set[qn.id] ?? qn.default)
+      if (cur === '' || qn.options.some(o => o.value === cur)) continue
+      const text = `Uses ${q(humanId(cur))}, which no longer exists`
+      out.push({ id: `b:${b.id}:${qn.id}`, code: 'block-missing-thing', severity: 'warning', thing: k.title, text, count: 1, sentence: `${k.title} \u00B7 ${text}`, ...at(), fix: null, details: text, source: 'block' })
+    }
   }
   return out
 }
@@ -340,8 +368,12 @@ export function blockWords(def: GameDefinition, b: BuilderBlock): { status: 'edi
 
 /** Every problem to list: the server's, then the Workshop's own. Errors first, then in the order the game reads. */
 export function problemsOf(def: GameDefinition, diags: Diagnostic[]): Problem[] {
-  const all = [...diags.map((d, i) => explain(def, d, i)), ...ownProblems(def)]
-  return all.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'error' ? -1 : 1))
+  const merged: Problem[] = []
+  for (const p of [...diags.map((d, i) => explain(def, d, i)), ...ownProblems(def)]) {
+    const same = merged.find(m => m.severity === p.severity && m.thing === p.thing && m.text === p.text && m.target.section === p.target.section)
+    if (same) same.count += 1; else merged.push(p)
+  }
+  return merged.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'error' ? -1 : 1))
 }
 
 export interface ProblemGroup { heading: string; section: SectionId; items: Problem[] }
@@ -405,8 +437,14 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
 
 /** The key of the element Show should focus once the section is open, in preference order. */
 export function focusKeys(p: Problem): string[] {
+  if (p.focus) return p.focus
   const t = p.target.thing
-  return t.kind === 'game' ? [] : [thingKey(t)]
+  if (t.kind !== 'game') return [thingKey(t)]
+  const root = /^[A-Za-z]+/.exec(p.target.path)?.[0] ?? ''
+  if (root === 'setup') return ['pseudo:setup']
+  if (root === 'result') return ['pseudo:end']
+  if (root === 'meta' && /\.(undo|confirm|endTurn|endMode)\b/.test(p.target.path)) return ['pseudo:comfort']
+  return []
 }
 
 // ── Messages from the checks that play test games ───────────────────────────

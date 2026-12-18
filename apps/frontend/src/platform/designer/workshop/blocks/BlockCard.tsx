@@ -62,7 +62,7 @@ export function BlockCard({ block, kind, status, questions, readOnly, onChange, 
   const stop = readOnly || status !== 'ok'
   const set = (id: string, v: Json): void => onChange({ ...block.set, [id]: v })
   return (
-    <li className="dz-bk" data-status={status}>
+    <li className="dz-bk" data-status={status} data-dz-focus={`block:${block.id}`} tabIndex={-1}>
       <div className="dz-bk-head">
         <span className="dz-bk-icon" aria-hidden="true">{kind.icon}</span>
         <span className="dz-bk-title">{kind.title}</span>

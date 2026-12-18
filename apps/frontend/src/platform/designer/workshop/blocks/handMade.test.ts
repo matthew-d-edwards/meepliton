@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { loadExamples } from '../../../../../scripts/exampleGames'
+import { loadExampleFiles } from '../../../../../scripts/exampleGames'
 import type { GameDefinition, Stmt } from '../../../../engine/types'
 import { handMadeTiles } from './handMade'
 import { needOf, applyNeed } from './tileFix'
 import { addBlock } from './blockModel'
 
-const examples = loadExamples()
+// As the Workshop sees them: an add-on is just its own parts (what it builds on is not in the definition it opens).
+const examples = loadExampleFiles()
 const lit = (id: string): string[] => handMadeTiles(examples.get(id) as GameDefinition).map(h => h.tile).sort()
 
 // Which tiles light as Hand-made for which of the 18 examples. A tile lights only for a rule or final score of exactly that shape.
@@ -21,7 +22,7 @@ const EXPECTED: Record<string, string[]> = {
   'lemonade-row': ['win.most'],
   magpie: ['win.most'],
   'night-market': ['win.most'],
-  'pig-coin-rush': ['end.reach', 'win.most'],  // the add-on inherits Pig's own rules
+  'pig-coin-rush': [],  // an add-on: Pig's rules are in the base game, not here
   'pig-your-way': ['end.reach', 'win.most'],
   pig: ['end.reach', 'win.most'],
   reversi: [],

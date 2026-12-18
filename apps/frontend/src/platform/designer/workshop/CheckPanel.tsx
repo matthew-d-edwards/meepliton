@@ -45,6 +45,7 @@ export function ProblemList({ def, items, jump, commit, readOnly }: ListProps) {
                   <span aria-hidden="true">{p.severity === 'error' ? '\u2716 ' : '\u25B2 '}</span>
                   <span className="sr-only">{p.severity === 'error' ? 'Problem: ' : 'Warning: '}</span>
                   <strong className="dz-pb-thing">{p.thing}</strong> {'\u00B7'} {p.text}
+                  {p.count > 1 && <span className="dz-pb-count"> {'\u00D7'}{p.count}</span>}
                 </span>
                 <span className="dz-pb-acts">
                   <button type="button" className="btn btn-secondary btn-sm dz-tap" aria-label={`Show ${p.thing}: ${p.text}`} onClick={() => show(p)}>Show</button>

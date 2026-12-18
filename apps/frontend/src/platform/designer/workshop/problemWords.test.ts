@@ -4,6 +4,7 @@ import type { Diagnostic, GameDefinition } from '../../../engine/types'
 import { appendAfter } from './flow/flowModel'
 import { CATALOGUE, CODE_COUNT, applyFix, blockWords, explain, groupProblems, humanId, ownProblems, plainRuntime, problemsOf } from './problemWords'
 import { buildFlow } from './flow/flowModel'
+import { addBlock } from './blocks/blockModel'
 
 const examples = loadExamples()
 const crazy = examples.get('crazy-eights') as GameDefinition
@@ -70,8 +71,8 @@ const SAMPLES: Sample[] = [
   S('counted-assign', 'actions[0].effect', "'playable' is a derived variable (it has a 'compute') and cannot be assigned.", /^Tries to set a counted value$/),
   S('counted-watched', 'rules[1].var', "'activeSuit' is a derived variable, which cannot change by itself; watch the variables it is computed from.", /^Watches \u201CSuit to match\u201D, which is counted, not stored$/),
   S('assign-fixed', 'actions[0].effect', "'rank' is a fixed property of a piece and cannot be assigned; declare it under the set's \"state\" to make it changeable.", /^\u201Crank\u201D is fixed and cannot be changed$/),
-  S('assign-not-changeable', 'actions[0].effect', "'colour' is not a player variable or piece state, so it cannot be assigned.", /^\u201Ccolour\u201D cannot be changed$/),
-  S('assign-not-changeable', 'actions[0].effect', "Cannot assign to 'x': only local variables, global variables, 'current' and player variables can be assigned.", /^\u201Cx\u201D cannot be changed$/),
+  S('assign-not-changeable', 'actions[0].effect', "'hand' is not a player variable or piece state, so it cannot be assigned.", /^\u201CHand\u201D cannot be changed$/),
+  S('assign-not-changeable', 'actions[0].effect', "Cannot assign to 'x': only local variables, global variables, 'current' and player variables can be assigned.", /^Sets \u201Cx\u201D, which no longer exists$/),
   S('assign-parameter', 'procedures[0].body', "'n' is a parameter and cannot be assigned to.", /^Tries to change something it was handed$/),
   S('assign-target', 'actions[0].effect', 'An assignment target must be a name or a property.', /^Changes something that cannot be changed$/),
   S('reserved-name', 'vars[0].id', "'foreach' is a reserved word and cannot be used as a name.", /^\u201Cforeach\u201D is a word the game keeps for itself$/),
@@ -116,6 +117,7 @@ const SAMPLES: Sample[] = [
   S('theme-font', 'style.theme.font', "'font' must be one of: sans, serif, mono.", /^The font is not one the game has$/),
   S('key-reserved', 'actions[0].input.key', "'z' is kept for undo; choose another key.", /^That key cannot be used$/),
   S('key-shared', 'actions[1].input.key', "Actions 'playCard' and 'draw' both use 'e' in phase 'play'; the key does nothing when both are possible.", /^Two moves share a key$/),
+  S('drag-target-gone', 'actions[0].input.drag.to', "'drag.to' must name another pick parameter, a shared zone, or a space written board@space.", /^Drags onto a place that is not there$/),
   S('drag-shape', 'actions[0].input.drag.piece', "'drag.piece' must name one of this action's pick parameters.", /^How players do this is not set up right$/),
   S('requirement-shape', 'actions[0].require', "Each requirement must be an object.", /^When this is allowed is not set up right$/),
   S('pick-shape', 'actions[0].params[0]', "'min' does not apply to a 'pick' parameter and is ignored.", /^What the player picks is not set up right$/),
@@ -275,6 +277,23 @@ describe('what the Workshop works out itself', () => {
     expect(applyFix(d, p)?.def.vars[0].show).toBe(true)
   })
 
+  it('says a move with no steps does nothing yet, and names it by its label', () => {
+    const d = clone(crazy)
+    d.actions = [...d.actions, { id: 'blankMove', label: 'New action', params: [], require: [], effect: [] }]
+    expect(ownProblems(d).map(p => p.sentence)).toEqual(['New action \u00B7 Does nothing yet'])
+    expect(ownProblems(d)[0].target).toEqual({ section: 'rules', thing: { kind: 'action', id: 'blankMove' }, path: 'actions[4].effect', field: 'what it does' })
+  })
+
+  it('names the parts of the game that are not a list, and folds repeats into one row', () => {
+    const d = clone(crazy)
+    const list = problemsOf(d, [
+      { severity: 'error', path: 'setup', message: "Unknown name 'discard'." },
+      { severity: 'error', path: 'setup', message: "Unknown name 'discard'." },
+      { severity: 'error', path: 'result.score', message: "Unknown name 'points'." },
+    ])
+    expect(list.map(p => `${p.thing} \u00B7 ${p.text}${p.count > 1 ? ` x${p.count}` : ''}`)).toEqual(['Game start \u00B7 Uses \u201Cdiscard\u201D, which no longer exists x2', 'Final score \u00B7 Uses \u201Cpoints\u201D, which no longer exists'])
+  })
+
   it('finds no problem of its own in any of the 18 examples', () => {
     for (const [id, def] of examples) expect(ownProblems(def).map(p => p.sentence), id).toEqual([])
   })
@@ -286,6 +305,20 @@ describe('what the Workshop works out itself', () => {
     expect(w).toEqual({ status: 'broken', title: 'Hand empty', text: 'Something it made is gone \u00B7 rebuild' })
     expect(ownProblems(d).map(p => p.sentence)).toEqual(['Hand empty \u00B7 Something it made is gone \u00B7 rebuild'])
     expect(blockWords(d, { ...b, kind: 'nope' })?.status).toBe('unknown')
+  })
+})
+
+describe('a block whose value was deleted', () => {
+  it('says what it lost and points at the block, under Rules', () => {
+    const d = { ...clone(crazy), vars: [{ id: 'score', label: 'Score', scope: 'player', initial: 0 }] } as unknown as GameDefinition
+    const made = addBlock(d, 'win.most')
+    if ('error' in made) throw new Error(made.error)
+    const gone = { ...made.def, vars: [] }
+    const [p] = ownProblems(gone)
+    expect(p.sentence).toBe('Most \u00B7 Uses \u201Cscore\u201D, which no longer exists')
+    expect(p.target.section).toBe('rules')
+    expect(p.focus).toEqual([`block:${made.blockId}`])
+    expect(ownProblems(made.def)).toEqual([])
   })
 })
 
