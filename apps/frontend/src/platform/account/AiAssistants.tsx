@@ -66,8 +66,15 @@ export default function AiAssistants() {
     if (formOpen) nameRef.current?.focus()
   }, [formOpen])
 
+  const hadPanel = useRef(false)
   useEffect(() => {
-    if (created) panelRef.current?.focus()
+    if (created) {
+      hadPanel.current = true
+      panelRef.current?.focus()
+    } else if (hadPanel.current) {
+      hadPanel.current = false
+      newBtnRef.current?.focus()
+    }
   }, [created])
 
   useEffect(() => {
@@ -124,7 +131,6 @@ export default function AiAssistants() {
   function closePanel() {
     setCreated(null)
     setStatus('Token hidden.')
-    newBtnRef.current?.focus()
   }
 
   async function copy(text: string, label: string) {
