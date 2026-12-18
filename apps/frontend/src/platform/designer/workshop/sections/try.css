@@ -72,3 +72,12 @@
 .dz-workshop .try-box[data-fit='true'] { overflow-x: hidden; overflow-y: auto; }
 .dz-workshop .try-controls .dz-board-zoom { display: inline-flex; }
 .dz-workshop .try-controls.try-stacked .try-field select { max-width: none; }
+
+/* "What happened": one plain line per thing that happened. The kind shows as the edge colour and a word, never as an id. */
+.dz-workshop .try-words .try-line { flex-direction: row; align-items: baseline; flex-wrap: wrap; overflow-wrap: anywhere; min-width: 0; }
+.dz-workshop .try-words .try-w-btn { text-align: left; overflow-wrap: anywhere; min-height: 44px; display: inline-flex; align-items: center; }
+.dz-workshop .try-words .try-w-move { border-left-color: var(--edge-strong); font-weight: 600; }
+.dz-workshop .try-words .try-w-rule { border-left-color: var(--accent); }
+.dz-workshop .try-words .try-w-step { border-left-color: var(--neon-cyan); }
+.dz-workshop .try-words .try-w-end { border-left-color: var(--neon-magenta); font-weight: 600; }
+.dz-workshop .try-words .try-w-refused { border-left-color: var(--neon-orange); }
