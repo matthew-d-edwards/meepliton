@@ -24,12 +24,17 @@ public static class UserLock
         {
             if (!db.Database.IsNpgsql()) return await body();
 
-            await using var tx = await db.Database.BeginTransactionAsync(ct);
-            var key = BitConverter.ToInt64(hash, 8);
-            await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock({0})", [key], ct);
-            var result = await body();
-            await tx.CommitAsync(ct);
-            return result;
+            // The retrying execution strategy refuses transactions it did not start, so the whole unit runs inside it.
+            var strategy = db.Database.CreateExecutionStrategy();
+            return await strategy.ExecuteAsync(async () =>
+            {
+                await using var tx = await db.Database.BeginTransactionAsync(ct);
+                var key = BitConverter.ToInt64(hash, 8);
+                await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock({0})", [key], ct);
+                var result = await body();
+                await tx.CommitAsync(ct);
+                return result;
+            });
         }
         finally
         {
