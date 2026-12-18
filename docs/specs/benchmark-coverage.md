@@ -120,7 +120,7 @@ not linked here.
 
 Site tick basis: one three-player game played to the end through the real site with random legal clicks (482 clicks, no page errors). That shows the game runs and finishes in the real UI; it does not confirm each building power was seen on screen.
 
-## The 18 example games
+## The 19 example games
 
 Every example ships in `src/Meepliton.Engine/Examples/` and is seeded at startup. The first
 six are the stand-ins above. The other twelve are small or classic games that each prove a
@@ -146,6 +146,7 @@ group of features on their own.
 | `tidepools` | placing on a board, group scoring with `groups` |
 | `euchre` | teams, bidding, prompts, confirmations, table layout |
 | `night-market` | simultaneous choice, passing hands, `confirm: "last"` |
+| `cut-and-carry` | table widgets (the first example to write its own), values on links, routes chosen link by link over rivals' canals, side moves, a sealed turn-order bid, loans taken inside a payment, a piece carrying pieces (goods shown on a town), standing end rule |
 
 ## Built in the Workshop
 
@@ -189,7 +190,7 @@ additions, both listed in `docs/specs/heavy-games-gaps.md`, which also holds the
 | Variable set-up | shuffle terrain and number pieces in `setup`, then place them (14.1, 1.9); options (15.4) for a fixed starter map | | | partly: Set up places fixed pieces only |
 | Snake-order first placement | a `queue` list variable read by the phase, as in `honeycomb-hollow` (13.6) | | | needs B6 |
 
-### 8. Railway-style network and delivery → `cut-and-carry` (planned)
+### 8. Railway-style network and delivery → `cut-and-carry` (built 2026-12-18, an original game; see `src/Meepliton.Engine/Examples/cut-and-carry.json`)
 
 | Mechanic | How it is expressed | Sim | Site | Builder |
 |---|---|---|---|---|

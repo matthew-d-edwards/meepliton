@@ -1,4 +1,4 @@
-// Plain words: a table of what the example games' rules read as, and a sweep over every rule of all 18 examples.
+// Plain words: a table of what the example games' rules read as, and a sweep over every rule of all 19 examples.
 // The parsed rules come from fixtures/example-asts.json (made by scripts/genExampleAsts.ts); nothing here needs the server.
 import { describe, expect, it } from 'vitest'
 import type { Expr, GameDefinition, Stmt } from '../../../../engine/types'
@@ -177,9 +177,9 @@ function labelled(def: GameDefinition): { id: string; label: string }[] {
   return out
 }
 
-describe('every rule of the 18 examples', () => {
-  it('covers all 18 games and some hundreds of rules', () => {
-    expect(examples.size).toBe(18)
+describe('every rule of the 19 examples', () => {
+  it('covers all 19 games and some hundreds of rules', () => {
+    expect(examples.size).toBe(19)
     expect(pieces.length).toBeGreaterThan(400)
   })
 

@@ -1,0 +1,1192 @@
+{
+  "schemaVersion": 3,
+  "meta": {
+    "name": "Cut-and-Carry",
+    "description": "Canal companies cut waterways between the market towns of the Sallow Basin and carry crates of coal, salt, plums and fish to towns that want them. Rivals pay you a toll to use your canals, but heavy traffic silts a canal up, and goods ripen to a better price before they spoil. Bid for turn order, borrow when you must, build wharves, and finish with the most points.",
+    "minPlayers": 2,
+    "maxPlayers": 4,
+    "teams": "none",
+    "undo": "turn"
+  },
+  "style": {
+    "theme": {
+      "background": "#13262b",
+      "surface": "#1f3a40",
+      "text": "#eef3f2",
+      "accent": "#f2b84b",
+      "cardFace": "#f3efe3",
+      "cardText": "#1a2326",
+      "cardBack": "#3d6b73",
+      "font": "display"
+    }
+  },
+  "components": [
+    {
+      "id": "cube",
+      "zone": "bag",
+      "product": {
+        "good": [
+          "coal",
+          "salt",
+          "plum",
+          "fish"
+        ]
+      },
+      "count": 20,
+      "props": {
+        "kind": "cube"
+      },
+      "vars": [
+        {
+          "id": "age",
+          "initial": 0
+        }
+      ]
+    },
+    {
+      "id": "dock",
+      "zone": "yard",
+      "count": 17,
+      "props": {
+        "kind": "dock"
+      },
+      "vars": [
+        {
+          "id": "wharf",
+          "type": "player"
+        },
+        {
+          "id": "also",
+          "initial": null
+        }
+      ]
+    }
+  ],
+  "zones": [
+    {
+      "id": "bag",
+      "label": "Goods bag",
+      "scope": "shared",
+      "visibility": "hidden",
+      "layout": "pile",
+      "display": "none"
+    },
+    {
+      "id": "yard",
+      "label": "Docks",
+      "scope": "shared",
+      "visibility": "hidden",
+      "layout": "pile",
+      "display": "none"
+    }
+  ],
+  "boards": [
+    {
+      "id": "map",
+      "label": "The Sallow Basin",
+      "aspect": 1.45,
+      "drawLinks": true,
+      "linkPlaces": true,
+      "vars": [
+        {
+          "id": "owner",
+          "on": "link",
+          "type": "player"
+        },
+        {
+          "id": "built",
+          "on": "link",
+          "initial": false
+        },
+        {
+          "id": "silt",
+          "on": "link",
+          "type": "number",
+          "min": 0,
+          "max": 9,
+          "initial": 0
+        }
+      ],
+      "view": {
+        "space": {
+          "color": "top(space).wharf == null ? null : seatColor(top(space).wharf)"
+        }
+      },
+      "spaces": [
+        {
+          "id": "sallowby",
+          "label": "Sallowby",
+          "x": 9,
+          "y": 22.3,
+          "w": 7,
+          "h": 12,
+          "outline": "round",
+          "props": {
+            "want": "salt"
+          }
+        },
+        {
+          "id": "pennick",
+          "label": "Pennick",
+          "x": 28,
+          "y": 11.9,
+          "w": 7,
+          "h": 12,
+          "outline": "round",
+          "props": {
+            "want": "coal"
+          }
+        },
+        {
+          "id": "tarnmouth",
+          "label": "Tarnmouth",
+          "x": 48,
+          "y": 16.6,
+          "w": 7,
+          "h": 12,
+          "outline": "round",
+          "props": {
+            "want": "plum"
+          }
+        },
+        {
+          "id": "quillbrook",
+          "label": "Quillbrook",
+          "x": 68,
+          "y": 11.9,
+          "w": 7,
+          "h": 12,
+          "outline": "round",
+          "props": {
+            "want": "fish"
+          }
+        },
+        {
+          "id": "dunmere",
+          "label": "Dunmere",
+          "x": 91,
+          "y": 20.4,
+          "w": 7,
+          "h": 12,
+          "outline": "round",
+          "props": {
+            "want": "coal"
+          }
+        },
+        {
+          "id": "orrel",
+          "label": "Orrel",
+          "x": 15,
+          "y": 45.8,
+          "w": 7,
+          "h": 12,
+          "outline": "round",
+          "props": {
+            "want": "fish"
+          }
+        },
+        {
+          "id": "hobsgate",
+          "label": "Hobsgate",
+          "x": 36,
+          "y": 39.2,
+          "w": 7,
+          "h": 12,
+          "outline": "round",
+          "props": {
+            "want": "salt"
+          }
+        },
+        {
+          "id": "larkwater",
+          "label": "Larkwater",
+          "x": 57,
+          "y": 34.5,
+          "w": 7,
+          "h": 12,
+          "outline": "round",
+          "props": {
+            "want": "plum"
+          }
+        },
+        {
+          "id": "mudge",
+          "label": "Mudge Cross",
+          "x": 79,
+          "y": 43.9,
+          "w": 7,
+          "h": 12,
+          "outline": "round",
+          "props": {
+            "want": "salt"
+          }
+        },
+        {
+          "id": "nessholt",
+          "label": "Nessholt",
+          "x": 8,
+          "y": 73.0,
+          "w": 7,
+          "h": 12,
+          "outline": "round",
+          "props": {
+            "want": "plum"
+          }
+        },
+        {
+          "id": "wrenfield",
+          "label": "Wrenfield",
+          "x": 27,
+          "y": 63.6,
+          "w": 7,
+          "h": 12,
+          "outline": "round",
+          "props": {
+            "want": "coal"
+          }
+        },
+        {
+          "id": "cobble",
+          "label": "Cobble End",
+          "x": 47,
+          "y": 58.0,
+          "w": 7,
+          "h": 12,
+          "outline": "round",
+          "props": {
+            "want": "fish"
+          }
+        },
+        {
+          "id": "ashby",
+          "label": "Ashby Lock",
+          "x": 68,
+          "y": 65.5,
+          "w": 7,
+          "h": 12,
+          "outline": "round",
+          "props": {
+            "want": "coal"
+          }
+        },
+        {
+          "id": "yarrow",
+          "label": "Yarrowmouth",
+          "x": 91,
+          "y": 71.2,
+          "w": 7,
+          "h": 12,
+          "outline": "round",
+          "props": {
+            "want": "plum"
+          }
+        },
+        {
+          "id": "thistle",
+          "label": "Thistledown",
+          "x": 19,
+          "y": 88.1,
+          "w": 7,
+          "h": 12,
+          "outline": "round",
+          "props": {
+            "want": "salt"
+          }
+        },
+        {
+          "id": "gorsey",
+          "label": "Gorsey Quay",
+          "x": 49,
+          "y": 85.3,
+          "w": 7,
+          "h": 12,
+          "outline": "round",
+          "props": {
+            "want": "coal"
+          }
+        },
+        {
+          "id": "pike",
+          "label": "Pike Staithe",
+          "x": 81,
+          "y": 88.1,
+          "w": 7,
+          "h": 12,
+          "outline": "round",
+          "props": {
+            "want": "fish"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "sallowby-pennick",
+          "from": "sallowby",
+          "to": "pennick",
+          "kind": "fen",
+          "props": {
+            "cost": 3,
+            "terrain": "fen"
+          }
+        },
+        {
+          "id": "sallowby-orrel",
+          "from": "sallowby",
+          "to": "orrel",
+          "kind": "meadow",
+          "props": {
+            "cost": 4,
+            "terrain": "meadow"
+          }
+        },
+        {
+          "id": "pennick-tarnmouth",
+          "from": "pennick",
+          "to": "tarnmouth",
+          "kind": "meadow",
+          "props": {
+            "cost": 4,
+            "terrain": "meadow"
+          }
+        },
+        {
+          "id": "pennick-hobsgate",
+          "from": "pennick",
+          "to": "hobsgate",
+          "kind": "hill",
+          "props": {
+            "cost": 7,
+            "terrain": "hill"
+          }
+        },
+        {
+          "id": "tarnmouth-quillbrook",
+          "from": "tarnmouth",
+          "to": "quillbrook",
+          "kind": "fen",
+          "props": {
+            "cost": 3,
+            "terrain": "fen"
+          }
+        },
+        {
+          "id": "tarnmouth-hobsgate",
+          "from": "tarnmouth",
+          "to": "hobsgate",
+          "kind": "heath",
+          "props": {
+            "cost": 5,
+            "terrain": "heath"
+          }
+        },
+        {
+          "id": "tarnmouth-larkwater",
+          "from": "tarnmouth",
+          "to": "larkwater",
+          "kind": "meadow",
+          "props": {
+            "cost": 4,
+            "terrain": "meadow"
+          }
+        },
+        {
+          "id": "quillbrook-dunmere",
+          "from": "quillbrook",
+          "to": "dunmere",
+          "kind": "fen",
+          "props": {
+            "cost": 3,
+            "terrain": "fen"
+          }
+        },
+        {
+          "id": "quillbrook-larkwater",
+          "from": "quillbrook",
+          "to": "larkwater",
+          "kind": "heath",
+          "props": {
+            "cost": 5,
+            "terrain": "heath"
+          }
+        },
+        {
+          "id": "quillbrook-mudge",
+          "from": "quillbrook",
+          "to": "mudge",
+          "kind": "hill",
+          "props": {
+            "cost": 7,
+            "terrain": "hill"
+          }
+        },
+        {
+          "id": "dunmere-mudge",
+          "from": "dunmere",
+          "to": "mudge",
+          "kind": "meadow",
+          "props": {
+            "cost": 4,
+            "terrain": "meadow"
+          }
+        },
+        {
+          "id": "orrel-hobsgate",
+          "from": "orrel",
+          "to": "hobsgate",
+          "kind": "fen",
+          "props": {
+            "cost": 3,
+            "terrain": "fen"
+          },
+          "initial": {
+            "built": true
+          }
+        },
+        {
+          "id": "orrel-wrenfield",
+          "from": "orrel",
+          "to": "wrenfield",
+          "kind": "meadow",
+          "props": {
+            "cost": 4,
+            "terrain": "meadow"
+          }
+        },
+        {
+          "id": "orrel-nessholt",
+          "from": "orrel",
+          "to": "nessholt",
+          "kind": "hill",
+          "props": {
+            "cost": 7,
+            "terrain": "hill"
+          }
+        },
+        {
+          "id": "hobsgate-larkwater",
+          "from": "hobsgate",
+          "to": "larkwater",
+          "kind": "meadow",
+          "props": {
+            "cost": 4,
+            "terrain": "meadow"
+          },
+          "initial": {
+            "built": true
+          }
+        },
+        {
+          "id": "hobsgate-wrenfield",
+          "from": "hobsgate",
+          "to": "wrenfield",
+          "kind": "heath",
+          "props": {
+            "cost": 5,
+            "terrain": "heath"
+          }
+        },
+        {
+          "id": "hobsgate-cobble",
+          "from": "hobsgate",
+          "to": "cobble",
+          "kind": "hill",
+          "props": {
+            "cost": 7,
+            "terrain": "hill"
+          }
+        },
+        {
+          "id": "larkwater-mudge",
+          "from": "larkwater",
+          "to": "mudge",
+          "kind": "fen",
+          "props": {
+            "cost": 3,
+            "terrain": "fen"
+          },
+          "initial": {
+            "built": true
+          }
+        },
+        {
+          "id": "larkwater-cobble",
+          "from": "larkwater",
+          "to": "cobble",
+          "kind": "heath",
+          "props": {
+            "cost": 5,
+            "terrain": "heath"
+          }
+        },
+        {
+          "id": "mudge-ashby",
+          "from": "mudge",
+          "to": "ashby",
+          "kind": "heath",
+          "props": {
+            "cost": 5,
+            "terrain": "heath"
+          }
+        },
+        {
+          "id": "mudge-yarrow",
+          "from": "mudge",
+          "to": "yarrow",
+          "kind": "hill",
+          "props": {
+            "cost": 7,
+            "terrain": "hill"
+          }
+        },
+        {
+          "id": "nessholt-wrenfield",
+          "from": "nessholt",
+          "to": "wrenfield",
+          "kind": "fen",
+          "props": {
+            "cost": 3,
+            "terrain": "fen"
+          }
+        },
+        {
+          "id": "nessholt-thistle",
+          "from": "nessholt",
+          "to": "thistle",
+          "kind": "meadow",
+          "props": {
+            "cost": 4,
+            "terrain": "meadow"
+          }
+        },
+        {
+          "id": "wrenfield-cobble",
+          "from": "wrenfield",
+          "to": "cobble",
+          "kind": "meadow",
+          "props": {
+            "cost": 4,
+            "terrain": "meadow"
+          }
+        },
+        {
+          "id": "wrenfield-thistle",
+          "from": "wrenfield",
+          "to": "thistle",
+          "kind": "heath",
+          "props": {
+            "cost": 5,
+            "terrain": "heath"
+          }
+        },
+        {
+          "id": "cobble-ashby",
+          "from": "cobble",
+          "to": "ashby",
+          "kind": "fen",
+          "props": {
+            "cost": 3,
+            "terrain": "fen"
+          },
+          "initial": {
+            "built": true
+          }
+        },
+        {
+          "id": "cobble-gorsey",
+          "from": "cobble",
+          "to": "gorsey",
+          "kind": "heath",
+          "props": {
+            "cost": 5,
+            "terrain": "heath"
+          }
+        },
+        {
+          "id": "ashby-yarrow",
+          "from": "ashby",
+          "to": "yarrow",
+          "kind": "meadow",
+          "props": {
+            "cost": 4,
+            "terrain": "meadow"
+          }
+        },
+        {
+          "id": "ashby-pike",
+          "from": "ashby",
+          "to": "pike",
+          "kind": "meadow",
+          "props": {
+            "cost": 4,
+            "terrain": "meadow"
+          }
+        },
+        {
+          "id": "thistle-gorsey",
+          "from": "thistle",
+          "to": "gorsey",
+          "kind": "meadow",
+          "props": {
+            "cost": 4,
+            "terrain": "meadow"
+          }
+        },
+        {
+          "id": "gorsey-pike",
+          "from": "gorsey",
+          "to": "pike",
+          "kind": "fen",
+          "props": {
+            "cost": 3,
+            "terrain": "fen"
+          }
+        },
+        {
+          "id": "yarrow-pike",
+          "from": "yarrow",
+          "to": "pike",
+          "kind": "heath",
+          "props": {
+            "cost": 5,
+            "terrain": "heath"
+          }
+        }
+      ]
+    }
+  ],
+  "vars": [
+    {
+      "id": "round",
+      "scope": "shared",
+      "initial": 1,
+      "label": "Round",
+      "show": true
+    },
+    {
+      "id": "maxRounds",
+      "scope": "shared",
+      "label": "Rounds",
+      "show": true,
+      "compute": "count(players) == 4 ? 5 : 6",
+      "display": "none"
+    },
+    {
+      "id": "delivered",
+      "scope": "shared",
+      "initial": 0,
+      "label": "Deliveries made",
+      "show": true
+    },
+    {
+      "id": "spoiled",
+      "scope": "shared",
+      "initial": 0,
+      "label": "Goods spoiled",
+      "show": true
+    },
+    {
+      "id": "closing",
+      "scope": "shared",
+      "initial": false,
+      "label": "Game is being scored",
+      "show": false
+    },
+    {
+      "id": "money",
+      "scope": "player",
+      "initial": 16,
+      "label": "Coins",
+      "show": true
+    },
+    {
+      "id": "vp",
+      "scope": "player",
+      "initial": 0,
+      "label": "Points",
+      "show": true
+    },
+    {
+      "id": "loans",
+      "scope": "player",
+      "initial": 0,
+      "label": "Notes owed",
+      "show": true
+    },
+    {
+      "id": "barge",
+      "scope": "player",
+      "initial": 1,
+      "label": "Barge class",
+      "show": true
+    },
+    {
+      "id": "ap",
+      "scope": "player",
+      "initial": 0,
+      "label": "Moves left",
+      "show": true
+    },
+    {
+      "id": "score",
+      "scope": "player",
+      "label": "Score now",
+      "show": true,
+      "compute": "finalScore(player)"
+    },
+    {
+      "id": "bid",
+      "scope": "player",
+      "initial": 0,
+      "label": "Bid",
+      "show": false
+    },
+    {
+      "id": "acted",
+      "scope": "player",
+      "initial": false,
+      "label": "Done this round",
+      "show": false
+    }
+  ],
+  "functions": [
+    {
+      "id": "goodHex",
+      "params": [
+        "g"
+      ],
+      "body": "g == \"coal\" ? \"#2f3640\" : g == \"salt\" ? \"#f5f1e6\" : g == \"plum\" ? \"#9b59d0\" : \"#f48fb1\""
+    },
+    {
+      "id": "takes",
+      "params": [
+        "s",
+        "g"
+      ],
+      "body": "s.want == g or top(s).also == g"
+    },
+    {
+      "id": "cubes",
+      "params": [],
+      "body": "flatten(map(spaces(map), s => allOn(top(s))))"
+    },
+    {
+      "id": "reach",
+      "params": [
+        "p"
+      ],
+      "body": "p.money + 6 * (5 - p.loans)"
+    },
+    {
+      "id": "tolls",
+      "params": [
+        "p",
+        "path"
+      ],
+      "body": "2 * count(filter(path, l => l.owner != null and l.owner != p))"
+    },
+    {
+      "id": "wharves",
+      "params": [
+        "p"
+      ],
+      "body": "count(filter(spaces(map), s => top(s).wharf == p))"
+    },
+    {
+      "id": "finalScore",
+      "params": [
+        "p"
+      ],
+      "body": "p.vp + 2 * wharves(p) - 3 * p.loans + p.money / 6"
+    },
+    {
+      "id": "bargeCost",
+      "params": [
+        "p"
+      ],
+      "body": "p.barge == 1 ? 6 : 9"
+    },
+    {
+      "id": "goods",
+      "params": [],
+      "body": "[\"coal\", \"salt\", \"plum\", \"fish\"]"
+    }
+  ],
+  "procedures": [
+    {
+      "id": "charge",
+      "params": [
+        "p",
+        "amt"
+      ],
+      "body": "// Pay the bank. Short of coins, a company takes a note (6 coins now, 1 interest a round, 3 points lost at the end).\nvar need = amt;\nforeach (i in range(1, 5)) {\n  if (p.money < need and p.loans < 5) {\n    p.loans += 1;\n    p.money += 6;\n    log(p.name + \" takes a note to cover the bill.\");\n  }\n}\nif (p.money < need) {\n  p.vp -= need - p.money;\n  need = p.money;\n}\np.money -= need;"
+    },
+    {
+      "id": "passTurn",
+      "params": [
+        "p"
+      ],
+      "body": "p.acted = true;\nvar waiting = filter(order, q => not q.acted);\nif (isEmpty(waiting)) {\n  goto(\"upkeep\");\n} else {\n  current = first(waiting);\n}"
+    },
+    {
+      "id": "spend",
+      "params": [
+        "p"
+      ],
+      "body": "p.ap -= 1;\nif (p.ap <= 0) {\n  passTurn(p);\n}"
+    },
+    {
+      "id": "refill",
+      "params": [
+        "s",
+        "n"
+      ],
+      "body": "foreach (i in range(1, n)) {\n  var c = first(filter(bag, x => x.good != s.want));\n  if (c != null and count(on(top(s))) < 3) {\n    move(c, on(top(s)));\n  }\n}"
+    },
+    {
+      "id": "finish",
+      "params": [],
+      "body": "foreach (p in players) {\n  log(p.name + \": \" + str(p.vp) + \" points, \" + str(wharves(p)) + \" wharves, \" + str(p.money) + \" coins, \" + str(p.loans) + \" notes = \" + str(p.score) + \".\");\n}\nvar best = maxOf(map(players, p => p.score));\nvar leaders = filter(players, p => p.score == best);\nvar richest = maxOf(map(leaders, p => p.money));\nvar winners = filter(leaders, p => p.money == richest);\nforeach (w in winners) {\n  log(w.name + \" wins!\");\n}\nendGame(winners);"
+    }
+  ],
+  "setup": "shuffle(bag);\nforeach (s in spaces(map)) {\n  move(first(yard), s);\n  refill(s, 2);\n}\nlog(\"The Sallow Basin: cut canals, carry goods, and make your rivals pay to use them.\");",
+  "phases": [
+    {
+      "id": "bid",
+      "label": "Turn-order bid",
+      "active": "all",
+      "mode": "simultaneous",
+      "prompt": "Secretly bid 0 to 4 coins for first turn. Highest goes first; every bid is paid.",
+      "onEnter": "foreach (p in players) {\n  p.bid = 0;\n  p.acted = false;\n  p.ap = 3;\n}\nlog(\"Round \" + str(round) + \" of \" + str(maxRounds) + \". Bids for turn order.\");",
+      "afterAll": "order = sortBy(order, p => 0 - p.bid);\nvar names = \"\";\nforeach (p in order) {\n  names = names + (names == \"\" ? \"\" : \", \") + p.name + \" (\" + str(p.bid) + \")\";\n}\nlog(\"Turn order: \" + names + \".\");\ncurrent = first(order);\ngoto(\"act\");",
+      "actions": [
+        "bidFor"
+      ]
+    },
+    {
+      "id": "act",
+      "label": "Canals and cargo",
+      "active": "current",
+      "prompt": "3 moves: cut a canal, carry goods, build a wharf, bigger barge or dredge. Notes are free.",
+      "also": [
+        {
+          "actions": [
+            "borrow",
+            "repay"
+          ]
+        }
+      ],
+      "actions": [
+        "dig",
+        "deliver",
+        "wharf",
+        "barge",
+        "dredge",
+        "borrow",
+        "repay",
+        "done"
+      ]
+    },
+    {
+      "id": "upkeep",
+      "label": "Round end",
+      "active": "all",
+      "actions": [],
+      "onEnter": "foreach (p in players) {\n  if (p.loans > 0) {\n    charge(p, p.loans);\n  }\n  p.money += 4;\n}\nforeach (c in cubes()) {\n  c.age += 1;\n  if (c.age >= 4) {\n    destroy(c);\n    spoiled += 1;\n  }\n}\nforeach (s in spaces(map)) {\n  refill(s, 1);\n}\nvar bare = count(filter(spaces(map), s => isEmpty(on(top(s)))));\nlog(\"Round \" + str(round) + \" ends: interest paid, 4 coins of dues, goods age. \" + str(bare) + \" towns hold no goods.\");\nif (round >= maxRounds or bare >= 5) {\n  closing = true;\n} else {\n  round += 1;\n  goto(\"bid\");\n}"
+    }
+  ],
+  "rules": [
+    {
+      "id": "scoring",
+      "on": "always",
+      "if": "closing",
+      "do": "closing = false;\nfinish();"
+    }
+  ],
+  "actions": [
+    {
+      "id": "bidFor",
+      "label": "Bid for turn order",
+      "params": [
+        {
+          "name": "amount",
+          "label": "Coins to bid",
+          "kind": "number",
+          "min": "0",
+          "max": "min(4, me.money)"
+        }
+      ],
+      "require": [
+        {
+          "when": "me.money >= amount",
+          "message": "You do not have that many coins."
+        }
+      ],
+      "effect": "me.bid = amount;\nme.money -= amount;\nlog(me.name + \" bids \" + str(amount) + \".\");"
+    },
+    {
+      "id": "dig",
+      "label": "Cut a canal",
+      "params": [
+        {
+          "name": "track",
+          "label": "Link",
+          "from": "filter(links(map), l => not l.built)"
+        }
+      ],
+      "require": [
+        {
+          "when": "reach(me) >= track.cost",
+          "message": "You cannot raise the cost of that cut."
+        }
+      ],
+      "effect": "var ends = ends(track);\ncharge(me, track.cost);\ntrack.built = true;\ntrack.owner = me;\nlog(me.name + \" cuts \" + at(ends, 0).label + \" - \" + at(ends, 1).label + \" (\" + track.terrain + \", \" + str(track.cost) + \").\");\nspend(me);"
+    },
+    {
+      "id": "deliver",
+      "label": "Carry goods",
+      "params": [
+        {
+          "name": "cube",
+          "label": "Goods",
+          "from": "cubes()"
+        },
+        {
+          "name": "path",
+          "label": "Route",
+          "kind": "route",
+          "from": "spaceOf(holder(cube))",
+          "via": "l => l.built and l.silt < 3",
+          "stop": "s => takes(s, cube.good)",
+          "end": "s => takes(s, cube.good)",
+          "min": 1,
+          "max": "2 + me.barge"
+        }
+      ],
+      "require": [
+        {
+          "when": "reach(me) >= tolls(me, path)",
+          "message": "You cannot raise the tolls on that route."
+        }
+      ],
+      "effect": "var town = last(trail(spaceOf(holder(cube)), path));\nvar fee = 2 + cube.age;\nvar paid = 0;\nforeach (l in path) {\n  if (l.owner != null and l.owner != me) {\n    charge(me, 2);\n    l.owner.money += 2;\n    paid += 2;\n  }\n  l.silt += 1;\n}\nme.money += fee;\nme.vp += count(path);\nif (top(town).wharf != null) {\n  top(town).wharf.money += 2;\n}\nlog(me.name + \" carries \" + cube.good + \" (age \" + str(cube.age) + \") \" + str(count(path)) + \" links to \" + town.label + \" for \" + str(fee) + \" coins, paying \" + str(paid) + \" in tolls.\");\ndestroy(cube);\ndelivered += 1;\nspend(me);"
+    },
+    {
+      "id": "wharf",
+      "label": "Build a wharf",
+      "params": [
+        {
+          "name": "town",
+          "label": "Town",
+          "from": "filter(spaces(map), s => top(s).wharf == null and any(linksAt(s), l => l.owner == me))"
+        },
+        {
+          "name": "extra",
+          "label": "Also takes",
+          "from": "filter(goods(), g => g != town.want)"
+        }
+      ],
+      "require": [
+        {
+          "when": "reach(me) >= 6",
+          "message": "A wharf costs 6 coins."
+        }
+      ],
+      "effect": "charge(me, 6);\ntop(town).wharf = me;\ntop(town).also = extra;\nlog(me.name + \" builds a wharf at \" + town.label + \", which now also takes \" + extra + \".\");\nspend(me);"
+    },
+    {
+      "id": "barge",
+      "label": "Bigger barge",
+      "params": [],
+      "require": [
+        {
+          "when": "me.barge < 3",
+          "message": "Your barge is as big as they come."
+        },
+        {
+          "when": "reach(me) >= bargeCost(me)",
+          "message": "You cannot raise the price of a bigger barge."
+        }
+      ],
+      "effect": "charge(me, bargeCost(me));\nme.barge += 1;\nlog(me.name + \" launches a class \" + str(me.barge) + \" barge.\");\nspend(me);"
+    },
+    {
+      "id": "dredge",
+      "label": "Dredge a canal",
+      "params": [
+        {
+          "name": "track",
+          "label": "Link",
+          "from": "filter(links(map), l => l.built and l.silt > 0 and (l.owner == me or l.owner == null))"
+        }
+      ],
+      "require": [
+        {
+          "when": "reach(me) >= 2",
+          "message": "Dredging costs 2 coins."
+        }
+      ],
+      "effect": "charge(me, 2);\ntrack.silt = 0;\nlog(me.name + \" dredges a canal clear.\");\nspend(me);"
+    },
+    {
+      "id": "borrow",
+      "label": "Take a note (6 coins)",
+      "params": [],
+      "require": [
+        {
+          "when": "me.loans < 5",
+          "message": "No lender will take another note from you."
+        }
+      ],
+      "effect": "me.loans += 1;\nme.money += 6;\nlog(me.name + \" takes a note.\");"
+    },
+    {
+      "id": "repay",
+      "label": "Repay a note (6 coins)",
+      "params": [],
+      "require": [
+        {
+          "when": "me.loans > 0",
+          "message": "You owe no notes."
+        },
+        {
+          "when": "me.money >= 6",
+          "message": "You need 6 coins."
+        }
+      ],
+      "effect": "me.loans -= 1;\nme.money -= 6;\nlog(me.name + \" repays a note.\");"
+    },
+    {
+      "id": "done",
+      "label": "End turn",
+      "params": [],
+      "require": [],
+      "effect": "log(me.name + \" ends the turn.\");\nme.ap = 0;\npassTurn(me);"
+    }
+  ],
+  "view": {
+    "card": {
+      "label": "card.kind == \"cube\" ? upper(at(letters(card.good), 0)) + str(card.age) : spaceOf(card).want + (card.also != null ? \"/\" + card.also : \"\") + (card.wharf != null ? \" (wharf)\" : \"\")",
+      "color": "card.kind == \"cube\" ? goodHex(card.good) : goodHex(spaceOf(card).want)",
+      "shape": "card.kind == \"cube\" ? (card.age >= 2 ? \"square\" : \"disc\") : \"tile\"",
+      "detail": "card.kind == \"cube\" ? card.good + \", waited \" + str(card.age) + \" rounds. Pays \" + str(2 + card.age) + \" coins; square means ripe (2+ rounds), and it spoils at 4.\" : null"
+    },
+    "link": {
+      "color": "link.built ? \"plain\" : \"dark\"",
+      "label": "link.built ? (link.silt >= 3 ? \"silted\" : null) : str(link.cost)"
+    },
+    "status": "\"Round \" + str(round) + \" of \" + str(maxRounds) + \"    Deliveries: \" + str(delivered) + \"    Goods in the bag: \" + str(count(bag))"
+  },
+  "result": {
+    "score": "player.score"
+  },
+  "table": {
+    "widgets": [
+      {
+        "id": "map",
+        "type": "board",
+        "of": "map",
+        "label": false,
+        "frame": "plain",
+        "wide": {
+          "x": 1,
+          "y": 1,
+          "w": 17,
+          "h": 12
+        },
+        "phone": {
+          "x": 1,
+          "y": 4,
+          "w": 8,
+          "h": 12
+        }
+      },
+      {
+        "id": "turn",
+        "type": "turn",
+        "label": false,
+        "wide": {
+          "x": 18,
+          "y": 1,
+          "w": 7,
+          "h": 3
+        },
+        "phone": {
+          "x": 1,
+          "y": 1,
+          "w": 8,
+          "h": 3
+        }
+      },
+      {
+        "id": "bar",
+        "type": "actions",
+        "label": false,
+        "wide": {
+          "x": 18,
+          "y": 4,
+          "w": 7,
+          "h": 6
+        },
+        "phone": {
+          "x": 1,
+          "y": 16,
+          "w": 8,
+          "h": 5
+        }
+      },
+      {
+        "id": "me",
+        "type": "me",
+        "label": false,
+        "wide": {
+          "x": 18,
+          "y": 10,
+          "w": 7,
+          "h": 3
+        },
+        "phone": {
+          "x": 1,
+          "y": 21,
+          "w": 8,
+          "h": 3
+        }
+      },
+      {
+        "id": "rivals",
+        "type": "players",
+        "label": false,
+        "fit": "scroll",
+        "wide": {
+          "x": 1,
+          "y": 13,
+          "w": 17,
+          "h": 4
+        },
+        "phone": {
+          "x": 1,
+          "y": 24,
+          "w": 8,
+          "h": 5
+        }
+      },
+      {
+        "id": "log",
+        "type": "log",
+        "label": "Log",
+        "fit": "scroll",
+        "wide": {
+          "x": 18,
+          "y": 13,
+          "w": 7,
+          "h": 4
+        },
+        "phone": {
+          "x": 1,
+          "y": 29,
+          "w": 8,
+          "h": 4
+        }
+      }
+    ]
+  }
+}

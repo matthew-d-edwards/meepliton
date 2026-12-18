@@ -21,7 +21,7 @@ const ok = (r: EditResult): Extract<EditResult, { ok: true }> => {
 }
 
 describe('the flow of the 18 examples', () => {
-  it('there are 18', () => { expect(examples.size).toBe(18) })
+  it('there are 19', () => { expect(examples.size).toBe(19) })
 
   for (const [id, def] of examples) {
     it(`${id}: drawn, nothing falsely Not reached, nothing stuck`, () => {

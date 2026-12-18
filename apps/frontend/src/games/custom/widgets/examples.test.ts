@@ -1,4 +1,4 @@
-// All 18 example games, read from disk: derive the wide and phone layouts and check what must always hold.
+// All 19 example games, read from disk: derive the wide and phone layouts and check what must always hold.
 import { describe, expect, it } from 'vitest'
 import { checkers, clockView, crazyEights, euchre, withClocks } from '../__fixtures__/views'
 import { loadExamples } from '../../../../scripts/exampleGames'
@@ -14,8 +14,8 @@ const line = (w: WidgetDef, r: { x: number; y: number; w: number; h: number }) =
   `${w.id.padEnd(12)} ${w.type.padEnd(8)} ${(w.of ?? '').padEnd(12)} x${r.x} y${r.y} ${r.w}x${r.h}`
 
 describe('the example games', () => {
-  it('there are 18 (the expansion is resolved against its base: lists merged by id, table overlaid)', () => {
-    expect(examples.size).toBe(18)
+  it('there are 19 (the expansion is resolved against its base: lists merged by id, table overlaid)', () => {
+    expect(examples.size).toBe(19)
     expect(examples.get('pig-coin-rush')?.zones.map(z => z.id)).toEqual(['table', 'pot', 'purse'])
   })
 

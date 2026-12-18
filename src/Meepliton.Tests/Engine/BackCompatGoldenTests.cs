@@ -22,11 +22,16 @@ public class BackCompatGoldenTests
 
     private const int Current = 3;
 
+    /// <summary>Examples written after version 2 was frozen: they have a version 3 golden only (there is no older file to keep).</summary>
+    private static readonly HashSet<string> WrittenInVersion3 = ["cut-and-carry"];
+
+    private static int FirstVersion(string id) => WrittenInVersion3.Contains(id) ? Current : 1;
+
     public static IEnumerable<object[]> Ids() => ExampleDefinitions.All.Select(e => new object[] { e.Id });
 
     /// <summary>Every example in every older version it was frozen in.</summary>
     public static IEnumerable<object[]> Stored() =>
-        from version in Enumerable.Range(1, Current - 1) from e in ExampleDefinitions.All select new object[] { e.Id, version };
+        from e in ExampleDefinitions.All from version in Enumerable.Range(FirstVersion(e.Id), Current - FirstVersion(e.Id)) select new object[] { e.Id, version };
 
     private static string Frozen(string id, int version) => Path.Combine(Dir(), version == 1 ? "" : "v" + version, id + ".json");
 
@@ -155,10 +160,10 @@ public class BackCompatGoldenTests
     [Fact]
     public void Every_example_has_a_golden()
     {
-        Assert.Equal(18, ExampleDefinitions.All.Count);
+        Assert.Equal(19, ExampleDefinitions.All.Count);
         foreach (var (id, _) in ExampleDefinitions.All)
         {
-            for (var version = 1; version <= Current; version++)
+            for (var version = FirstVersion(id); version <= Current; version++)
                 Assert.True(File.Exists(Frozen(id, version)), $"No version {version} golden for '{id}'.");
         }
     }

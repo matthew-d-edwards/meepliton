@@ -13,12 +13,12 @@ const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T
 
 /** Moves that work on values or the turn only (a bid, a Pass), so they hang on no piece and no place. They stay in the Rules section. */
 const ON_NO_THING: Record<string, string[]> = {
-  brownout: ['raise', 'doneFuel', 'doneBuilding'], euchre: ['pass'], hedgerows: ['noWarden'], 'lemonade-row': ['openStall', 'finishWork'],
+  brownout: ['raise', 'doneFuel', 'doneBuilding'], 'cut-and-carry': ['bidFor', 'dig', 'barge', 'dredge', 'borrow', 'repay', 'done'], euchre: ['pass'], hedgerows: ['noWarden'], 'lemonade-row': ['openStall', 'finishWork'],
   'pig-your-way': ['gamble'], 'ridge-lines': ['keepGoals'], 'honeycomb-hollow': ['pass'],
 }
 
-describe('which moves touch a thing, in the 18 examples', () => {
-  it('there are 18', () => { expect(examples.size).toBe(18) })
+describe('which moves touch a thing, in the 19 examples', () => {
+  it('there are 19', () => { expect(examples.size).toBe(19) })
 
   for (const [id, def] of examples) {
     it(`${id}: never changes the definition, and only value-only moves hang on nothing`, () => {
