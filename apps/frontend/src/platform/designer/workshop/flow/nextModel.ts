@@ -27,6 +27,9 @@ export function readNext(def: GameDefinition, m: FlowModel, id: string): NextRea
   }
   if (s.leaves) return { kind: 'back' }
   if (s.ends) return { kind: 'end' }
+  // A step that only enters another one has a way on; it is shown, never rewritten.
+  const enters = [...new Set(s.out.filter(o => o.kind === 'enter').map(o => o.to))]
+  if (enters.length > 0) return { kind: 'many', to: enters }
   void def
   return { kind: 'none' }
 }
