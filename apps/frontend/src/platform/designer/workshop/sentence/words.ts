@@ -766,8 +766,6 @@ export function sayStep(s: Stmt, env: Env): string {
   return step(s, newCx(env, s), false)
 }
 
-export const canSayStep = (): boolean => true
-export const canSayCond = (): boolean => true
 
 /** The step that stands for a script in a one-line summary: the first that is not just "work out x". */
 export function leadStep(steps: Stmt[]): Stmt | null {
