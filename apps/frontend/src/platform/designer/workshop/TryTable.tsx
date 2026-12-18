@@ -4,9 +4,10 @@ import { ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState
 import CustomGame from '../../../games/custom/components/CustomGame'
 import type { CustomView, GameDefinition } from '../../../engine/types'
 import { EditHost, EditHostContext } from '../../../games/custom/EditHostContext'
-import { seatPlayerId, type ExplainEntry, type TraceEntry, type TraceStep } from './previewApi'
+import { seatPlayerId, type ExplainEntry, type TraceEntry } from './previewApi'
 import type { TryState } from './useTry'
 import type { JumpToSource } from './TryInsight'
+import { traceWords } from './try/traceWords'
 import { TableZoom, useStageScale } from './useStageScale'
 import { useMediaQuery } from '../ui'
 
@@ -166,8 +167,6 @@ export function TryControls({ t, seats, view, follow, onFollow, onSeat, players,
 }
 
 // ── What happened / Why can't I...? ──
-const STEP_TITLE: Record<TraceStep, string> = { check: 'Checking the move', do: 'What it did', react: 'Rules that reacted', settle: 'Tidying up', advance: 'Moving on', finish: 'Ending the game' }
-const STEP_ORDER: TraceStep[] = ['check', 'do', 'react', 'settle', 'advance', 'finish']
 
 /** The lines of the last move. */
 export function lastMoveTrace(trace: TraceEntry[]): TraceEntry[] {
@@ -189,10 +188,9 @@ function Line({ text, path, ruleId, onJump, className }: { text: string; path: s
   )
 }
 
-interface PanelProps { trace: TraceEntry[]; explain: ExplainEntry[]; seat: number; moveCount: number; onJump: JumpToSource }
-export function TryInsightPanel({ trace, explain, seat, moveCount, onJump }: PanelProps) {
-  const last = useMemo(() => lastMoveTrace(trace), [trace])
-  const groups = STEP_ORDER.map(step => ({ step, items: last.filter(x => x.step === step) })).filter(g => g.items.length > 0)
+interface PanelProps { def: GameDefinition; trace: TraceEntry[]; explain: ExplainEntry[]; seat: number; moveCount: number; onJump: JumpToSource }
+export function TryInsightPanel({ def, trace, explain, seat, moveCount, onJump }: PanelProps) {
+  const lines = useMemo(() => traceWords(def, lastMoveTrace(trace)), [def, trace])
   const mine = explain.filter(e => e.seat === seat)
   const no = mine.filter(e => !e.available)
   const yes = mine.filter(e => e.available)
@@ -200,14 +198,19 @@ export function TryInsightPanel({ trace, explain, seat, moveCount, onJump }: Pan
     <div className="try-insight">
       <section aria-labelledby="try-wh-h" className="try-insight-sec">
         <h3 id="try-wh-h" className="try-insight-h">What happened</h3>
-        {moveCount === 0 || groups.length === 0
+        {moveCount === 0 || lines.length === 0
           ? <p className="try-note">No moves yet</p>
-          : groups.map(g => (
-            <div key={g.step} role="group" aria-label={STEP_TITLE[g.step]} className="try-insight-group">
-              <h4 className="try-insight-step">{STEP_TITLE[g.step]}</h4>
-              <ul className="try-lines">{g.items.map((x, i) => <Line key={i} text={x.text} path={x.path} ruleId={x.ruleId} onJump={onJump} />)}</ul>
-            </div>
-          ))}
+          : (
+            <ul className="try-lines try-words">
+              {lines.map((x, i) => (
+                <li key={i} className={`try-line try-w-${x.kind}`}>
+                  {x.path || x.ruleId
+                    ? <button type="button" className="dz-link-btn try-w-btn" onClick={() => onJump(x.path, x.ruleId)}>{x.text}<span className="sr-only"> (open it)</span></button>
+                    : <span className="try-line-text">{x.text}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
       </section>
       <section aria-labelledby="try-why-h" className="try-insight-sec">
         <h3 id="try-why-h" className="try-insight-h">Why can{'\u2019'}t I{'\u2026'}?</h3>
@@ -228,7 +231,7 @@ export function TryInsightPanel({ trace, explain, seat, moveCount, onJump }: Pan
 }
 
 /** The number to show on the "What happened" button. */
-export function insightCount(t: TryState): number { return lastMoveTrace(t.response?.trace ?? []).length }
+export function insightCount(def: GameDefinition, t: TryState): number { return traceWords(def, lastMoveTrace(t.response?.trace ?? [])).length }
 
 // ── The table and its state messages ──
 interface TableProps {
