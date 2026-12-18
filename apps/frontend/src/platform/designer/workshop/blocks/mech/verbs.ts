@@ -68,7 +68,8 @@ export interface MoveSet {
   /** Squares the piece may go to, as (row, column) from the piece with up as -1; on a hex board, the link names. */
   offs: Offset[]
   flag: string; flagOffs: Offset[]
-  slide: boolean; onto: 'empty' | 'foe'; capture: 'none' | 'jump'
+  /** Slides along each painted direction, as far as it can go (`range` 0) or at most `range` squares. */
+  slide: boolean; range: number; onto: 'empty' | 'foe'; capture: 'none' | 'jump'
   must: boolean; chain: boolean; taken: string; endsTurn: boolean; mirror: boolean
 }
 
@@ -77,7 +78,7 @@ const asOffs = (v: Json | undefined): Offset[] => (Array.isArray(v) ? v.flatMap(
 export function readMove(s: Settings): MoveSet {
   return {
     piece: str(s, 'piece'), board: str(s, 'board'), offs: asOffs(s.offs), flag: str(s, 'flag'), flagOffs: asOffs(s.flagOffs),
-    slide: s.mode === 'slide', onto: s.onto === 'foe' ? 'foe' : 'empty', capture: s.capture === 'jump' ? 'jump' : 'none',
+    slide: s.mode === 'slide', range: s.mode === 'slide' && typeof s.range === 'number' && s.range >= 2 ? Math.floor(s.range) : 0, onto: s.onto === 'foe' ? 'foe' : 'empty', capture: s.capture === 'jump' ? 'jump' : 'none',
     must: bool(s, 'must', true), chain: bool(s, 'chain', true), taken: str(s, 'taken'), endsTurn: bool(s, 'endsTurn', true), mirror: bool(s, 'mirror', true),
   }
 }
@@ -121,9 +122,12 @@ function generateMove(ctx: GenCtx, s: Settings): Output | { error: string } {
     const ln = `${line}(c, d)`
     fn(line, ['c', 'd'], hex ? 'ray(spaceOf(c), d)' : 'line(spaceOf(c), at(d, 0), at(d, 1))')
     fn(cut, ['c', 'd'], `indexOf(map(${ln}, s => isEmpty(s) ? 0 : 1), 1) < 0 ? count(${ln}) : indexOf(map(${ln}, s => isEmpty(s) ? 0 : 1), 1)`)
+    // With a range, only the first `range` squares count: the blocked square is reachable (to take) only when it is within reach.
+    const reach = m.range > 0 ? `min(${cut}(c, d), ${m.range})` : `${cut}(c, d)`
+    const within = m.range > 0 ? ` and ${cut}(c, d) < ${m.range}` : ''
     fn(run, ['c', 'd'], foe
-      ? `concat(take(${ln}, ${cut}(c, d)), ${cut}(c, d) < count(${ln}) and ${foes}(c, at(${ln}, ${cut}(c, d))) ? [at(${ln}, ${cut}(c, d))] : [])`
-      : `take(${ln}, ${cut}(c, d))`)
+      ? `concat(take(${ln}, ${reach}), ${cut}(c, d) < count(${ln})${within} and ${foes}(c, at(${ln}, ${cut}(c, d))) ? [at(${ln}, ${cut}(c, d))] : [])`
+      : `take(${ln}, ${reach})`)
     fn(steps, ['c'], `flatten(map(${dirs}(c), d => ${run}(c, d)))`)
   } else {
     fn(steps, ['c'], `filter(map(${dirs}(c), d => ${nb}(spaceOf(c), d)), s => s != null and (isEmpty(s)${foe ? ` or ${foes}(c, s)` : ''}))`)
@@ -185,9 +189,8 @@ export const moveKind: BlockKind = {
     const comp = compOf(d, m.piece)
     const owned = comp?.perPlayer === true
     const q: Question[] = [
-      { id: 'piece', label: 'Piece', kind: 'choice', options: opts(d.components), default: m.piece },
+      { id: 'piece', label: 'Piece', kind: 'choice', options: opts(d.components ?? []), default: m.piece },
       { id: 'board', label: 'Board', kind: 'choice', options: opts(stepBoards(d)), default: m.board },
-      { id: 'mode', label: 'Goes', kind: 'choice', options: [{ value: 'step', label: 'Painted squares' }, { value: 'slide', label: 'Slides until blocked' }], default: m.slide ? 'slide' : 'step' },
     ]
     if (owned) {
       q.push({ id: 'onto', label: 'Onto', kind: 'choice', options: [{ value: 'empty', label: 'Empty' }, { value: 'foe', label: 'Empty or opponent (takes it)' }], default: m.onto })
@@ -272,7 +275,7 @@ export const playKind: BlockKind = {
     const comp = compOf(d, p.piece)
     const props = propsOf(comp)
     const q: Question[] = [
-      { id: 'piece', label: 'Piece', kind: 'choice', options: opts(d.components), default: p.piece },
+      { id: 'piece', label: 'Piece', kind: 'choice', options: opts(d.components ?? []), default: p.piece },
       { id: 'from', label: 'From', kind: 'choice', options: opts(mine(d)), default: p.from },
       { id: 'onto', label: 'Onto', kind: 'choice', options: opts(shared(d)), default: p.onto },
     ]
