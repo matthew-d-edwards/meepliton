@@ -61,7 +61,7 @@ function Chips({ label, children }: { label: string; children: React.ReactNode }
   return (
     <div className="dz-sp-row">
       <span className="dz-sp-label" id={id}>{label}</span>
-      <span className="dz-chips" role="radiogroup" aria-labelledby={id}>{children}</span>
+      <span className="dz-sp-chips" role="radiogroup" aria-labelledby={id}>{children}</span>
     </div>
   )
 }
@@ -98,7 +98,7 @@ export function StepNext({ def, stageId, update, readOnly }: { def: GameDefiniti
   const id = useId()
   const model = useMemo(() => buildFlow(def), [def])
   const ph = def.phases.find(p => p.id === stageId)
-  if (!ph) return null
+  if (!ph || def.phases.length < 2) return null
   const read = readNext(def, model, stageId)
   const name = (x: string): string => def.phases.find(p => p.id === x)?.label || x
   const others = def.phases.filter(p => p.id !== stageId)

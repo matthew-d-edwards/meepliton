@@ -4,5 +4,5 @@
 .dz-sp-label { flex: none; width: 5ch; font-size: .8125rem; font-weight: 600; letter-spacing: .04em; color: var(--accent); }
 .dz-sp-text { color: var(--text-bright); font-size: 1rem; }
 .dz-sp-next { max-width: 100%; min-height: 44px; }
-.dz-sp .dz-chips { min-width: 0; }
+.dz-sp-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); min-width: 0; flex: 1 1 0; }
 @media (max-width: 520px) { .dz-sp-label { width: 100%; } }
