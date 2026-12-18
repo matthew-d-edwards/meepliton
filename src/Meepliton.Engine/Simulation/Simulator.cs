@@ -11,6 +11,14 @@ internal static class Simulator
     /// <summary>A bot's action takes between 1 and this many virtual seconds, drawn at random, while any clock is running.</summary>
     private const int MaxSecondsPerAction = 8;
 
+    /// <summary>
+    /// Side moves (format reference, 31.6): while a player whose turn it is can move, a bot takes a side move one time in this many,
+    /// and never more than <see cref="MaxSideRun"/> in a row, so offers and counter-offers cannot go round for ever.
+    /// </summary>
+    private const int SideOdds = 4;
+
+    private const int MaxSideRun = 3;
+
     /// <summary>The most lines kept of the first game's whole log.</summary>
     private const int MaxWholeLog = 5_000;
 
@@ -65,6 +73,7 @@ internal static class Simulator
             }
 
             var actions = 0;
+            var sideRun = 0; // side moves taken since the last move that was not one
             var aborted = false;
             var whole = g == 0 ? firstGame : null; // the whole log of the first game, not just the last 50 lines
             var seen = 0L;
@@ -121,10 +130,28 @@ internal static class Simulator
                         candidates.Add((id, a));
                     if (note.Cut == ListingNote.Count) listingCuts++; // a list that ran out of steps is already a limit hit
                 }
+                // Side moves (31): what the players who are not active may do. They are kept apart from the moves of the players
+                // whose turn it is, and nothing is drawn for them in a phase that has none, so other games play exactly as before.
+                var sideMoves = new List<(string Player, RunnableAction Action)>();
+                if (model.PhaseById[state.Phase].Side is not null && !state.Prompts.Any(p => p.Blocks))
+                    foreach (var p in state.Players.Where(p => !active.Contains(p.Id) && !state.Prompts.Any(q => q.Player == p.Id)))
+                    {
+                        var note = new ListingNote();
+                        foreach (var a in LegalActions.For(game, state, p.Id, limits, problems, note).Where(a => a.Side))
+                            sideMoves.Add((p.Id, a));
+                        if (note.Cut == ListingNote.Count) listingCuts++;
+                    }
                 foreach (var (message, isLimit) in problems)
                 {
                     Note(message);
                     if (isLimit) limitHits++;
+                }
+                var takeSide = false;
+                if (sideMoves.Count > 0)
+                {
+                    // With nothing else to do a side move is the only way on; otherwise it is the rarer choice, and only so many in a row.
+                    takeSide = candidates.Count == 0 || (sideRun < MaxSideRun && bot.Below(SideOdds) == 0);
+                    if (takeSide) candidates = sideMoves;
                 }
 
                 // Pick an action; one whose inputs cannot be filled in validly counts as not available, not as a dead end.
@@ -169,6 +196,7 @@ internal static class Simulator
                 }
                 state = outcome.State;
                 actions++;
+                sideRun = takeSide ? sideRun + 1 : 0;
             }
 
             Capture(state);

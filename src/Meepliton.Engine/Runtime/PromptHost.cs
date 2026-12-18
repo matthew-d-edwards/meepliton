@@ -57,7 +57,7 @@ internal static class PromptHost
         }
         var scope = ArgScope(def, args);
         var asker = RuleEvaluators.Create(model, state, budget, player, allowRandom: false);
-        if (def.Input is { } input && ActionInputs.Domain(input, asker, state, budget, scope).IsEmpty)
+        if (def.Input is { } input && ActionInputs.Domain(input, asker, model, state, budget, scope).IsEmpty)
         {
             if (def.OnEmpty is { } onEmpty) runner.Execute(onEmpty.Statements, new Scope(scope));
             return null;

@@ -123,9 +123,14 @@ internal static class Variants
     {
         if (section == "actions" && def["phases"] is JsonArray phases)
             foreach (var phase in phases.OfType<JsonObject>())
-                if (phase["actions"] is JsonArray list)
+            {
+                // the phase's own list, and the lists of its side moves (31)
+                var lists = new List<JsonNode?> { phase["actions"] };
+                if (phase["also"] is JsonArray several) lists.AddRange(several.OfType<JsonObject>().Select(e => e["actions"]));
+                foreach (var list in lists.OfType<JsonArray>())
                     for (var i = list.Count - 1; i >= 0; i--)
                         if (list[i] is JsonValue v && v.TryGetValue<string>(out var a) && a == id) list.RemoveAt(i);
+            }
         if (section == "boards" && def["style"]?["boards"] is JsonObject boards) boards.Remove(id);
         if (section == "zones" && def["style"]?["zones"] is JsonObject zones) zones.Remove(id);
     }

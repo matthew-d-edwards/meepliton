@@ -15,7 +15,7 @@ internal sealed partial class DefinitionLoader
         var seen = new HashSet<string>();
         foreach (var (el, path) in Items(root, "phases", required: true))
         {
-            WarnUnknown(el, path, "id", "label", "active", "mode", "prompt", "onEnter", "onExit", "onResume", "afterAll", "resolveOrder", "actions", "timeLimit", "onTimeout", "confirm", "endTurn");
+            WarnUnknown(el, path, "id", "label", "active", "mode", "prompt", "onEnter", "onExit", "onResume", "afterAll", "resolveOrder", "actions", "timeLimit", "onTimeout", "confirm", "endTurn", "also");
             var id = Id(el, path, seen, forExpressions: false);
             var mode = Choice(el, "mode", path, ["turns", "simultaneous"], "turns");
             var simultaneous = mode == "simultaneous";
@@ -53,12 +53,48 @@ internal sealed partial class DefinitionLoader
             var confirmMode = el.TryGetProperty("confirm", out _) ? Choice(el, "confirm", path, ["none", "last"], "none") : null;
             var endTurn = LoadEndTurn(el, path, simultaneous);
             var prompt = el.TryGetProperty("prompt", out var pr) && pr.ValueKind == JsonValueKind.String ? pr.GetString() : null;
+            var side = LoadSide(el, path, simultaneous);
             if (id is not null)
                 phases.Add(new PhaseDef(id, OptString(el, "label", path, id), active, simultaneous, prompt,
-                    Script("onEnter"), Script("onExit"), Script("onResume"), afterAll, resolveOrder, actions, timeLimit, onTimeout, confirmMode, endTurn));
+                    Script("onEnter"), Script("onExit"), Script("onResume"), afterAll, resolveOrder, actions, timeLimit, onTimeout, confirmMode, endTurn, side));
         }
         if (phases.Count == 0 && !_bag.HasErrors) _bag.Error("phases", "A game needs at least one phase.");
         return phases;
+    }
+
+    /// <summary>
+    /// A phase's <c>also</c> (format reference, 31): a list of <c>{ who, actions }</c>. Null when the phase has none.
+    /// </summary>
+    private List<SideDef>? LoadSide(JsonElement phase, string path, bool simultaneous)
+    {
+        if (!phase.TryGetProperty("also", out var s) || s.ValueKind == JsonValueKind.Null) return null;
+        var spath = Join(path, "also");
+        if (s.ValueKind != JsonValueKind.Array)
+        {
+            _bag.Error(spath, "'also' must be a list of entries like { \"who\": \"opponents(current)\", \"actions\": [\"offer\"] }.");
+            return null;
+        }
+        if (simultaneous) _bag.Error(spath, "A simultaneous phase has no side moves: everybody who may choose is already active.");
+        var entries = new List<SideDef>();
+        var i = 0;
+        foreach (var e in s.EnumerateArray())
+        {
+            var epath = $"{spath}[{i++}]";
+            if (e.ValueKind != JsonValueKind.Object) { _bag.Error(epath, "Each entry of 'also' must be an object with 'actions'."); continue; }
+            WarnUnknown(e, epath, "who", "actions");
+            var who = LoadExprProp(e, "who", epath, required: false);
+            var actions = new List<string>();
+            if (e.TryGetProperty("actions", out var a) && a.ValueKind == JsonValueKind.Array)
+                foreach (var x in a.EnumerateArray())
+                {
+                    if (x.ValueKind == JsonValueKind.String) actions.Add(x.GetString()!);
+                    else _bag.Error(Join(epath, "actions"), "Each action must be given by its id.");
+                }
+            else _bag.Error(Join(epath, "actions"), "'actions' must be an array of action ids.");
+            if (actions.Count == 0 && a.ValueKind == JsonValueKind.Array) _bag.Error(Join(epath, "actions"), "An entry of 'also' needs at least one action.");
+            entries.Add(new SideDef(who, actions));
+        }
+        return entries.Count == 0 ? null : entries;
     }
 
     /// <summary>A phase's <c>endTurn</c>: <c>"auto"</c>, <c>"manual"</c> or <c>{ mode, anytime, do, prompt }</c> (format reference, 20.3).</summary>

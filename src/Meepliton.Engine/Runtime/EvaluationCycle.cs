@@ -64,6 +64,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
                 return rejection;
             }
             trace?.Add("check", "accepted", $"{NameOf(playerId)}'s '{action!.Label}' was accepted: every requirement and check rule allows it.", path: ActionPath(action));
+            if (_sideMove) trace?.Add("check", "also", $"It is not {NameOf(playerId)}'s turn: '{action!.Label}' is a side move, so whose turn it is does not change.", path: PhasePath(model.PhaseById[state.Phase]) + ".also");
             BeginHiddenWatch(playerId);
             if (!request.Confirmed && AskFirst(playerId, action!, scope!, request, out var closed))
             {
@@ -102,8 +103,22 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
         if (!state.PlayerById.ContainsKey(playerId)) return "You are not a player in this game.";
         if (PromptBlocks(playerId) is { } waiting) return waiting;
         if (!model.ActionById.TryGetValue(request.Type, out action)) return $"Unknown action '{request.Type}'.";
-        if (!model.PhaseById[state.Phase].Actions.Contains(action.Id)) return "That action isn't available right now.";
-        if (!ActivePlayers().Contains(playerId)) return "It's not your turn.";
+        var phase = model.PhaseById[state.Phase];
+        _sideMove = false;
+        if (phase.Side is null)
+        {
+            if (!phase.Actions.Contains(action.Id)) return "That action isn't available right now.";
+            if (!ActivePlayers().Contains(playerId)) return "It's not your turn.";
+        }
+        else if (!ActivePlayers().Contains(playerId))
+        {
+            // Not their turn: the phase may still let them do this on the side (31).
+            var wanted = action.Id;
+            if (!SideActions(model, state, budget, playerId).Contains(wanted))
+                return phase.Actions.Contains(wanted) || phase.Side.Any(s => s.Actions.Contains(wanted)) ? "It's not your turn." : "That action isn't available right now.";
+            _sideMove = true;
+        }
+        else if (!phase.Actions.Contains(action.Id)) return "That action isn't available right now.";
         return CheckAction(action, playerId, request.Params, out scope);
     }
 
@@ -115,7 +130,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
         foreach (var p in action.Params)
         {
             if (!supplied.TryGetValue(p.Name, out var value)) return $"Choose a value for '{p.Label}'.";
-            var domain = ActionInputs.Domain(p, check, state, budget, scope);
+            var domain = ActionInputs.Domain(p, check, model, state, budget, scope);
             if (!ActionInputs.TryBind(domain, value, state, StaleReason(action), out var bound, out var problem)) return problem;
             scope.Declare(p.Name, bound);
         }
@@ -128,7 +143,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
     /// players may act in turn-free order (a race, not a simultaneous phase), that the thing is gone.
     /// </summary>
     private Func<string?> StaleReason(ActionDef action) =>
-        () => action.Stale ?? (!model.PhaseById[state.Phase].Simultaneous && ActivePlayers().Count > 1 ? "Too late — that is no longer available." : null);
+        () => action.Stale ?? (!model.PhaseById[state.Phase].Simultaneous && (_sideMove || ActivePlayers().Count > 1) ? "Too late — that is no longer available." : null);
 
     // ---- 2. Do ----
 
@@ -336,6 +351,34 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
     }
 
     // ---- who may act ----
+
+    /// <summary>True while the action being processed is a side move: taken by a player who is not active (31).</summary>
+    private bool _sideMove;
+
+    /// <summary>
+    /// The actions a player who is not active may take in the current phase (format reference, 31): those of every <c>side</c> entry
+    /// whose <c>who</c> names them, in the order written, each once. Empty for an active player, in a phase without side moves and
+    /// once the game is over.
+    /// </summary>
+    public static IReadOnlyList<string> SideActions(GameModel model, GameState state, Budget budget, string playerId)
+    {
+        if (state.IsOver || model.PhaseById[state.Phase].Side is not { } side) return [];
+        var actions = new List<string>();
+        IRuleEvaluator? evaluator = null;
+        foreach (var entry in side)
+        {
+            if (entry.Who is not null)
+            {
+                evaluator ??= RuleEvaluators.Create(model, state, budget, null, allowRandom: false);
+                var value = evaluator.Evaluate(entry.Who.Node, new Scope(null));
+                if (value is null) continue;
+                if (!PlayerList(state, value is string id ? new List<object?> { id } : value, "A side move's 'who'").Contains(playerId)) continue;
+            }
+            foreach (var action in entry.Actions)
+                if (!actions.Contains(action)) actions.Add(action);
+        }
+        return actions;
+    }
 
     /// <summary>The players who may act in the current phase: its <c>active</c> expression, as player ids.</summary>
     public List<string> ActivePlayers() => ActivePlayers(model, state, budget);

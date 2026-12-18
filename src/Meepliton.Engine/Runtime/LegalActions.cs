@@ -3,17 +3,26 @@ namespace Meepliton.Engine;
 /// <summary>One thing a player still has to give for an action that cannot be listed one button per combination.</summary>
 /// <param name="Candidates">What may be chosen (value and display text), or null when the choice is not a list or depends on other inputs.</param>
 /// <param name="Min">number: lowest value; pickMany and order: fewest items. Null when it depends on other inputs.</param>
+/// <param name="Bounds">amounts: the least and most of each candidate (kind), in the candidates' order.</param>
+/// <param name="Route">route: where it starts and the steps it can be built from.</param>
 internal sealed record RunnableInput(
-    string Name, string Label, ParamKind Kind, IReadOnlyList<(object? Value, string Label)>? Candidates, long? Min, long? Max, int? MaxLength);
+    string Name, string Label, ParamKind Kind, IReadOnlyList<(object? Value, string Label)>? Candidates, long? Min, long? Max, int? MaxLength,
+    IReadOnlyList<(long Min, long Max)>? Bounds = null, RunnableRoute? Route = null);
+
+/// <summary>What a client needs to build a route link by link (format reference, 29.5): the start, the steps, where it stops and may finish.</summary>
+internal sealed record RunnableRoute(
+    ZoneRef From, IReadOnlyList<(LinkRef Link, ZoneRef From, ZoneRef To, string Label)> Steps, IReadOnlyList<ZoneRef> Stops,
+    IReadOnlyList<ZoneRef>? Ends, bool Revisit);
 
 /// <summary>An action a player may take, with rule-typed parameter values.</summary>
 /// <param name="Params">Every parameter for a plain action; only the picks made so far for an action with <paramref name="Inputs"/>.</param>
 /// <param name="Inputs">The parameters left to fill in, or null for an action that is fully specified.</param>
 /// <param name="Example">One completion found while checking that the action can be done, as wire values.</param>
 /// <param name="Input">How the action may be taken other than by its button (format reference, 21.3); null for most actions and for the platform's own.</param>
+/// <param name="Side">True for a side move: the player is not active, and the phase lets them do this anyway (31).</param>
 internal sealed record RunnableAction(
     string Type, string Label, Dictionary<string, object?> Params, Dictionary<string, string> ParamLabels,
-    IReadOnlyList<RunnableInput>? Inputs = null, Dictionary<string, object?>? Example = null, InputDef? Input = null);
+    IReadOnlyList<RunnableInput>? Inputs = null, Dictionary<string, object?>? Example = null, InputDef? Input = null, bool Side = false);
 
 /// <summary>Filled in by a listing: whether it was cut short, and why (format reference, 24.1).</summary>
 internal sealed class ListingNote
@@ -95,9 +104,16 @@ internal sealed class LegalActions
             return answers;
         }
         if (state.Prompts.Any(p => p.Blocks)) return [.. Undo.Offer(game, state, playerId)];
+        IReadOnlyList<string>? side = null;
         try
         {
-            if (!EvaluationCycle.ActivePlayers(game.Model, state, new Budget(limits)).Contains(playerId)) return [];
+            var budget = new Budget(limits);
+            if (!EvaluationCycle.ActivePlayers(game.Model, state, budget).Contains(playerId))
+            {
+                // Not their turn: only what the phase lets them do on the side (31), and never "End turn" or "Take back".
+                side = EvaluationCycle.SideActions(game.Model, state, budget, playerId);
+                if (side.Count == 0) return [];
+            }
         }
         catch (RuleException e)
         {
@@ -105,7 +121,12 @@ internal sealed class LegalActions
             return [];
         }
         var lister = new LegalActions(game, state, playerId, limits, problems, note);
-        lister.ListAll();
+        if (side is not null)
+        {
+            lister.ListAll(side);
+            return lister._result.Select(a => a with { Side = true }).ToList();
+        }
+        lister.ListAll(game.Model.PhaseById[state.Phase].Actions);
         lister.ListEndTurn();
         lister._result.AddRange(Undo.Offer(game, state, playerId));
         return lister._result;
@@ -135,11 +156,11 @@ internal sealed class LegalActions
         _stop = true;
     }
 
-    private void ListAll()
+    private void ListAll(IReadOnlyList<string> actions)
     {
         try
         {
-            foreach (var actionId in _model.PhaseById[_state.Phase].Actions)
+            foreach (var actionId in actions)
                 Enumerate(_model.ActionById[actionId], 0, new Scope(null), []);
         }
         catch (RuleLimitException e)
@@ -175,7 +196,7 @@ internal sealed class LegalActions
         List<object?> candidates;
         try
         {
-            candidates = ActionInputs.Domain(param, _evaluator, _state, _budget, scope).Candidates;
+            candidates = ActionInputs.Domain(param, _evaluator, _model, _state, _budget, scope).Candidates;
         }
         catch (RuleException e) when (e is not RuleLimitException)
         {
@@ -222,7 +243,7 @@ internal sealed class LegalActions
             {
                 var param = action.Params[i];
                 var dependsOnInput = AstNames.Referenced(param.Expressions.Select(e => e.Node)).Overlaps(pending);
-                inputs.Add(dependsOnInput ? Describe(param, null) : Describe(param, ActionInputs.Domain(param, _evaluator, _state, _budget, scope)));
+                inputs.Add(dependsOnInput ? Describe(param, null) : Describe(param, ActionInputs.Domain(param, _evaluator, _model, _state, _budget, scope)));
             }
         }
         catch (RuleException e) when (e is not RuleLimitException)
@@ -244,20 +265,46 @@ internal sealed class LegalActions
             example is null ? null : completion, action.Input));
     }
 
-    private RunnableInput Describe(ActionParamDef param, ParamDomain? d)
+    private RunnableInput Describe(ActionParamDef param, ParamDomain? d) => DescribeInput(param, d, Describe, _limits, _note);
+
+    /// <summary>
+    /// What a client is told about one input: its candidates, counts or range, the kinds and bounds of an <c>amounts</c>, the steps of
+    /// a <c>route</c>. With no domain (it depends on inputs not yet given) only the name and kind are told.
+    /// </summary>
+    public static RunnableInput DescribeInput(ActionParamDef param, ParamDomain? d, Func<object?, string> describe, EngineLimits limits, ListingNote? note)
     {
         IReadOnlyList<(object?, string)>? candidates = null;
+        IReadOnlyList<(long, long)>? bounds = null;
+        RunnableRoute? route = null;
         long? min = null, max = null;
         if (d is not null)
         {
             if (param.Kind is ParamKind.Pick or ParamKind.PickMany or ParamKind.Order)
             {
-                if (d.Candidates.Count > _limits.MaxLegalActions) _note?.Mark(ListingNote.Count);
-                candidates = d.Candidates.Take(_limits.MaxLegalActions).Select(c => (c, Describe(c))).ToList();
+                if (d.Candidates.Count > limits.MaxLegalActions) note?.Mark(ListingNote.Count);
+                candidates = d.Candidates.Take(limits.MaxLegalActions).Select(c => (c, describe(c))).ToList();
             }
-            if (param.Kind is ParamKind.PickMany or ParamKind.Order or ParamKind.Number) (min, max) = (d.Min, d.Max);
+            if (param.Kind is ParamKind.PickMany or ParamKind.Order or ParamKind.Number or ParamKind.Route or ParamKind.Amounts) (min, max) = (d.Min, d.Max);
+            if (d.Amounts is { } amounts)
+            {
+                candidates = amounts.Keys.Select(k => (k, describe(k))).ToList();
+                bounds = amounts.Keys.Select((_, i) => (amounts.Min[i], amounts.Max[i])).ToList();
+            }
+            if (d.Route is { } r)
+            {
+                if (r.Steps.Count > limits.MaxLegalActions) note?.Mark(ListingNote.Count);
+                ZoneRef Space(string id) => r.Board.RefOf(r.Board.SpaceById[id]);
+                route = new RunnableRoute(
+                    Space(r.Start),
+                    r.Steps.Take(limits.MaxLegalActions).Select(s =>
+                    {
+                        var link = new LinkRef(r.Board.Id, s.Link.Id);
+                        return (link, Space(s.From), Space(s.To), describe(link));
+                    }).ToList(),
+                    r.Stops.Select(Space).ToList(), r.Ends?.Select(Space).ToList(), r.Revisit);
+            }
         }
-        return new RunnableInput(param.Name, param.Label, param.Kind, candidates, min, max, param.Kind == ParamKind.Text ? param.MaxLength : null);
+        return new RunnableInput(param.Name, param.Label, param.Kind, candidates, min, max, param.Kind == ParamKind.Text ? param.MaxLength : null, bounds, route);
     }
 
     /// <summary>
@@ -303,7 +350,7 @@ internal sealed class LegalActions
                 }
             }
             var param = action.Params[index];
-            var domain = ActionInputs.Domain(param, owner._evaluator, owner._state, owner._budget, scope);
+            var domain = ActionInputs.Domain(param, owner._evaluator, owner._model, owner._state, owner._budget, scope);
             if (!ActionInputs.IsExhaustive(domain)) _exhaustive = false;
             foreach (var value in ActionInputs.Samples(domain))
             {
@@ -320,6 +367,7 @@ internal sealed class LegalActions
                     return false;
                 }
             }
+            if (!ActionInputs.IsExhaustive(domain)) _exhaustive = false; // a listing of routes that stopped at its bound
             return false;
         }
     }
@@ -362,7 +410,7 @@ internal sealed class LegalActions
         var def = game.Model.ActionById[action.Type];
         var me = new LegalActions(game, state, playerId, limits, problems);
         var first = 0;
-        while (def.Params[first].Kind == ParamKind.Pick) first++;
+        while (first < def.Params.Count && def.Params[first].Kind == ParamKind.Pick) first++;
         for (var attempt = 0; attempt < RandomAttempts; attempt++)
         {
             var scope = new Scope(null);
@@ -371,7 +419,7 @@ internal sealed class LegalActions
             var ok = true;
             for (var i = first; ok && i < def.Params.Count; i++)
             {
-                var domain = ActionInputs.Domain(def.Params[i], me._evaluator, state, me._budget, scope);
+                var domain = ActionInputs.Domain(def.Params[i], me._evaluator, game.Model, state, me._budget, scope);
                 ok = ActionInputs.TryRandom(domain, below, state, out var value);
                 scope.Declare(def.Params[i].Name, value);
                 values[def.Params[i].Name] = value;
