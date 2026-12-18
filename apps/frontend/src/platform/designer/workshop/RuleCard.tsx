@@ -1,15 +1,14 @@
 // One action in a stage, as a wide card. Collapsed it says in one plain line what the action does; expanded (one at a time)
-// it is the full sentence view. Rules that fire when this action is done are listed under it and open in place.
+// it is the full sentence view. Rules that react to things are in the Index of Rules.
 import { ReactNode, useEffect, useId, useState } from 'react'
 import { useDraggable } from '@dnd-kit/core'
-import type { ActionDef, GameDefinition, RuleDef, Script, Stmt } from '../../../engine/types'
+import type { ActionDef, GameDefinition, Script, Stmt } from '../../../engine/types'
 import type { DragData } from './dnd'
 import { menuTriggerProps, useWorkshop } from './ctx'
 import { ProblemBadge, useThingProblems } from './LeftRail'
-import { ActionSentenceView, RuleSentenceView } from './RuleCards'
+import { ActionSentenceView } from './RuleCards'
 import { parseText } from './sentence/ast'
 import { envForAction, type Env } from './sentence/env'
-import { InfoButton } from '../ui'
 import { sayCondBrief, sayLead } from './sentence/words'
 import type { Thing } from './model'
 
@@ -80,21 +79,6 @@ export function useStageLine(def: GameDefinition, script: Script | undefined, en
   return sayScript(said)
 }
 
-function AlsoRule({ def, rule, index, update, readOnly }: { def: GameDefinition; rule: RuleDef; index: number; update: (fn: (d: GameDefinition) => GameDefinition) => void; readOnly: boolean }) {
-  const [open, setOpen] = useState(false)
-  const id = useId()
-  const t: Thing = { kind: 'rule', id: rule.id }
-  const { errors } = useThingProblems(t)
-  return (
-    <li className="dz-also-item">
-      <button type="button" className="dz-also-btn dz-tap" aria-expanded={open} aria-controls={id} onClick={() => setOpen(o => !o)}>
-        <span aria-hidden="true">{open ? '\u25BE' : '\u25B8'}</span><span className="dz-also-name">{rule.id}</span><ProblemBadge count={errors} />
-      </button>
-      {open && <div id={id} className="dz-also-body dz-form"><RuleSentenceView def={def} index={index} update={update} readOnly={readOnly} /></div>}
-    </li>
-  )
-}
-
 export interface ActionCardProps {
   def: GameDefinition
   action: ActionDef
@@ -117,16 +101,9 @@ export function ActionCard({ def, action: a, stage, expanded, onToggle, update, 
   const { errors, warnings } = useThingProblems(t)
   const summary = useActionSummary(def, a)
   const trigger = menuTriggerProps(ws, t)
-  const also = (def.rules ?? []).map((r, i) => ({ r, i })).filter(x => x.r.on === 'acted' && x.r.action === a.id)
   const body: ReactNode = expanded && index >= 0 && (
     <div id={bodyId} className="dz-rcard-body dz-rule-body dz-form">
       <ActionSentenceView def={def} index={index} update={update} readOnly={readOnly} />
-      <section className="dz-also" aria-label={`Also when ${name} happens`}>
-        <h5 className="dz-also-title">Also when done<InfoButton label="About rules that react to this action" text={<>Other rules can react when this action is done. To add one, use the {'\u22EF'} menu, {'\u201C'}When this is done{'\u201D'}.</>} /></h5>
-        {also.length === 0
-          ? <p className="dz-hint">None.</p>
-          : <ul className="dz-also-list">{also.map(x => <AlsoRule key={x.r.id} def={def} rule={x.r} index={x.i} update={update} readOnly={readOnly} />)}</ul>}
-      </section>
     </div>
   )
   return (
@@ -152,8 +129,6 @@ export function ActionCard({ def, action: a, stage, expanded, onToggle, update, 
             </span>
           </button>
         </h4>
-        <button type="button" className="dz-icon-btn dz-rcard-more dz-tap" aria-label={`Actions for ${name}`} aria-haspopup="menu"
-          onClick={e => { const r = e.currentTarget.getBoundingClientRect(); ws.openMenu(t, { x: r.left - 200, y: r.bottom }, e.currentTarget) }}><span aria-hidden="true">{'\u22EF'}</span></button>
       </div>
       {body}
     </li>

@@ -1,15 +1,16 @@
-// The list on the left of Rules (about 280px): Game start, the Turn (the stages as a picture of the flow, see flow/FlowStrip.tsx), Game end and
-// scoring, Turn comfort, then Other rules, Values, Questions, Routines and Calculations. A stage chip accepts actions dragged onto it.
+// The list on the left of Rules (about 280px): Game start, the Turn (the steps as a picture of the flow, see flow/FlowStrip.tsx), Game end and
+// scoring, Turn comfort, then the Index: one fold with chips for When, Values, Questions and Fine-tune (calculations and routines, which a designer
+// seldom needs). A step chip accepts moves dragged onto it. New things are added from the Add button in the header, not from here.
 import { KeyboardEvent, useEffect, useMemo, useState } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import type { GameDefinition } from '../../../engine/types'
 import * as C from './commands'
-import * as P from './promptModel'
 import type { DropData } from './dnd'
-import { InfoButton } from '../ui'
 import { menuTriggerProps, useWorkshop } from './ctx'
 import { ProblemBadge, useThingProblems } from './LeftRail'
+import { KindIcon } from './icons'
 import { Thing, ThingKind, ThingRow, listThings, thingKey } from './model'
+import { humanName } from './rules/addWhen'
 import { Roving, useRovingList } from './useRovingList'
 import { FlowStrip } from './flow/FlowStrip'
 import { buildFlow } from './flow/flowModel'
@@ -21,15 +22,16 @@ export type RulesView =
 
 export const viewKey = (v: RulesView): string => (v.k === 'thing' ? thingKey(v.thing) : `pseudo:${v.k}`)
 
-interface GroupDef { id: string; title: string; kind: ThingKind; addLabel: string; add: C.Cmd; empty: string }
-
-const GROUPS: GroupDef[] = [
-  { id: 'rules', title: 'Other rules', kind: 'rule', addLabel: 'Add rule', add: d => C.asSoonAs(d), empty: 'Rules that watch the game, such as when a value changes or when a game should end.' },
-  { id: 'values', title: 'Values', kind: 'value', addLabel: 'Add value', add: d => C.addValue(d), empty: 'Numbers and choices the game keeps track of, such as a score.' },
-  { id: 'questions', title: 'Questions', kind: 'prompt', addLabel: 'Add question', add: d => P.addPrompt(d, 'choices'), empty: 'Questions the game asks players, such as \u201CAre you sure?\u201D.' },
-  { id: 'routines', title: 'Routines', kind: 'routine', addLabel: 'Add routine', add: d => C.addRoutine(d), empty: 'Steps you can run from several places.' },
-  { id: 'calcs', title: 'Calculations', kind: 'calc', addLabel: 'Add calculation', add: d => C.addCalc(d), empty: 'A named number worked out from other things.' },
+/** The Index chips. `Fine-tune` holds what a designer rarely needs: routines and calculations. */
+type Chip = 'when' | 'values' | 'questions' | 'fine'
+const CHIPS: { id: Chip; label: string; kinds: ThingKind[] }[] = [
+  { id: 'when', label: 'When', kinds: ['rule'] },
+  { id: 'values', label: 'Values', kinds: ['value'] },
+  { id: 'questions', label: 'Questions', kinds: ['prompt'] },
+  { id: 'fine', label: 'Fine-tune', kinds: ['routine', 'calc'] },
 ]
+const chipOf = (key: string): Chip | null => CHIPS.find(c => c.kinds.some(k => key.startsWith(`${k}:`)))?.id ?? null
+const rowName = (r: ThingRow): string => (r.thing.kind === 'rule' ? humanName(r.name) : r.name)
 
 const stageName = (s: GameDefinition['phases'][number]): string => s.label || s.id
 
@@ -58,12 +60,11 @@ function ThingListRow({ row, current, roving, onPick }: { row: ThingRow; current
       <button type="button" className="dz-rl-main dz-tap" data-dz-focus={key} tabIndex={active} aria-current={current ? 'true' : undefined}
         onFocus={roving.onFocusRow(key)} onClick={() => onPick({ k: 'thing', thing: t })} {...trigger}
         onKeyDown={(e: KeyboardEvent<HTMLButtonElement>) => { roving.onKeyDown(e); if (!e.defaultPrevented) trigger.onKeyDown(e) }}>
-        <span className="dz-rl-name">{row.name}</span>
-        {row.summary && <span className="dz-rl-sum">{row.summary}</span>}
+        {(t.kind === 'routine' || t.kind === 'calc') && <KindIcon kind={t.kind} />}
+        <span className="dz-rl-name">{rowName(row)}</span>
+        {row.summary && t.kind !== 'rule' && <span className="dz-rl-sum">{row.summary}</span>}
         <ProblemBadge count={errors} /><ProblemBadge count={warnings} severity="warning" />
       </button>
-      <button type="button" className="dz-icon-btn dz-rl-more dz-tap" tabIndex={active} aria-label={`Actions for ${row.name}`} aria-haspopup="menu"
-        onClick={e => { const r = e.currentTarget.getBoundingClientRect(); ws.openMenu(t, { x: r.left - 200, y: r.bottom }, e.currentTarget) }}><span aria-hidden="true">{'\u22EF'}</span></button>
     </li>
   )
 }
@@ -83,27 +84,30 @@ export function RulesList({ def, current, onPick }: { def: GameDefinition; curre
   const ws = useWorkshop()
   const root = useDroppable({ id: 'drop:flow', data: { type: 'root', area: 'flow' } satisfies DropData })
   const rows = useMemo(() => listThings(def), [def])
-  const byKind = (k: ThingKind): ThingRow[] => rows.filter(r => r.thing.kind === k)
-  const [open, setOpen] = useState<Set<string>>(new Set())
+  const [open, setOpen] = useState(false)
+  const [chip, setChip] = useState<Chip>('when')
   const flow = useMemo(() => buildFlow(def), [def])
   const looseCount = def.actions.filter(a => !def.phases.some(p => p.actions?.includes(a.id))).length
+  const chipRows = (c: Chip): ThingRow[] => rows.filter(r => (CHIPS.find(x => x.id === c)?.kinds ?? []).includes(r.thing.kind))
+  const shown = chipRows(chip)
 
-  // The group that holds the current row is opened, so the row can be seen.
+  // The Index opens on the chip that holds the current row, so the row can be seen.
   useEffect(() => {
     if (!current) return
-    const g = GROUPS.find(x => current.startsWith(`${x.kind}:`))
-    if (g) setOpen(o => (o.has(g.id) ? o : new Set(o).add(g.id)))
+    const c = chipOf(current)
+    if (c) { setOpen(true); setChip(c) }
   }, [current])
-  const toggle = (id: string): void => setOpen(o => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n })
 
   // Everything with a focus target, in the order shown (the roving tab stop).
   const keys = [
     'pseudo:setup', ...flow.order.map(id => thingKey({ kind: 'stage', id })), 'pseudo:end', 'pseudo:comfort',
     ...(looseCount > 0 ? ['pseudo:loose'] : []),
-    ...GROUPS.flatMap(g => [`group:${g.id}`, ...(open.has(g.id) ? byKind(g.kind).map(r => thingKey(r.thing)) : [])]),
+    'group:index', ...(open ? shown.map(r => thingKey(r.thing)) : []),
   ]
   const roving = useRovingList<HTMLUListElement>(keys)
   const here = (k: string): boolean => current === k
+  const errsIn = (c: Chip): number => chipRows(c).reduce((n, r) => n + (ws.problems.get(thingKey(r.thing)) ?? []).filter(d => d.severity === 'error').length, 0)
+  const total = rows.filter(r => CHIPS.some(c => c.kinds.includes(r.thing.kind))).length
 
   return (
     <nav className={`dz-rules-list dz-rl${root.isOver && ws.dragging ? ' dz-drop-over' : ''}`} aria-label="Rules" ref={root.setNodeRef}>
@@ -115,31 +119,36 @@ export function RulesList({ def, current, onPick }: { def: GameDefinition; curre
         <PseudoRow k="end" label="Game end and scoring" current={here('pseudo:end')} roving={roving} onPick={onPick} />
         <PseudoRow k="comfort" label="Turn comfort" current={here('pseudo:comfort')} roving={roving} onPick={onPick} />
         {looseCount > 0 && <PseudoRow k="loose" label="Actions not in a stage" summary={String(looseCount)} current={here('pseudo:loose')} roving={roving} onPick={onPick} />}
-        <li className="dz-rl-block" role="presentation"><h3 className="dz-rl-title">More</h3></li>
-        {GROUPS.map(g => {
-          const items = byKind(g.kind)
-          const isOpen = open.has(g.id)
-          const gkey = `group:${g.id}`
-          const errs = items.reduce((n, r) => n + (ws.problems.get(thingKey(r.thing)) ?? []).filter(d => d.severity === 'error').length, 0)
-          return (
-            <li key={g.id} className="dz-rl-group">
-              <button type="button" className="dz-rl-grouphead dz-tap" data-dz-focus={gkey} tabIndex={roving.tabIndex(gkey)} aria-expanded={isOpen} aria-controls={`dz-rl-g-${g.id}`}
-                onFocus={roving.onFocusRow(gkey)} onKeyDown={roving.onKeyDown} onClick={() => toggle(g.id)}>
-                <span aria-hidden="true">{isOpen ? '\u25BE' : '\u25B8'}</span>
-                <span className="dz-rl-name">{g.title}</span>
-                <span className="dz-count-chip">{items.length}</span>
-                <ProblemBadge count={errs} />
-              </button>
-              {isOpen && (
-                <ul id={`dz-rl-g-${g.id}`} className="dz-rl-sub" aria-label={g.title}>
-                  {items.map(r => <ThingListRow key={thingKey(r.thing)} row={r} current={here(thingKey(r.thing))} roving={roving} onPick={onPick} />)}
-                  {items.length === 0 && <li className="dz-rl-hint">None yet<InfoButton label={`About ${g.title.toLowerCase()}`} text={g.empty} /></li>}
-                  {!ws.readOnly && <li className="dz-rl-addrow"><button type="button" className="dz-quiet dz-rl-add" onClick={() => ws.commit(g.addLabel, g.add)}>{g.addLabel}</button></li>}
-                </ul>
-              )}
-            </li>
-          )
-        })}
+        <li className="dz-rl-group">
+          <button type="button" className="dz-rl-grouphead dz-tap" data-dz-focus="group:index" tabIndex={roving.tabIndex('group:index')} aria-expanded={open} aria-controls="dz-rl-index"
+            onFocus={roving.onFocusRow('group:index')} onKeyDown={roving.onKeyDown} onClick={() => setOpen(o => !o)}>
+            <span aria-hidden="true">{open ? '\u25BE' : '\u25B8'}</span>
+            <span className="dz-rl-name">Index</span>
+            <span className="dz-count-chip">{total}</span>
+            <ProblemBadge count={CHIPS.reduce((n, c) => n + errsIn(c.id), 0)} />
+          </button>
+          {open && (
+            <div id="dz-rl-index" className="dz-rl-index">
+              <div className="dz-rl-chips" role="group" aria-label="Show in the Index">
+                {CHIPS.map(c => (
+                  <button key={c.id} type="button" className="dz-rl-chip dz-tap" aria-pressed={chip === c.id} onClick={() => setChip(c.id)}>
+                    {c.label}<span className="dz-rl-chipn">{chipRows(c.id).length}</span>
+                  </button>
+                ))}
+              </div>
+              <ul className="dz-rl-sub" aria-label={CHIPS.find(c => c.id === chip)?.label}>
+                {shown.map(r => <ThingListRow key={thingKey(r.thing)} row={r} current={here(thingKey(r.thing))} roving={roving} onPick={onPick} />)}
+                {shown.length === 0 && <li className="dz-rl-hint">None</li>}
+                {chip === 'fine' && !ws.readOnly && (
+                  <li className="dz-rl-addrow dz-rl-addpair">
+                    <button type="button" className="dz-quiet dz-rl-add" onClick={() => ws.commit('Add a calculation', d => C.addCalc(d))}>Calculation</button>
+                    <button type="button" className="dz-quiet dz-rl-add" onClick={() => ws.commit('Add a routine', d => C.addRoutine(d))}>Routine</button>
+                  </li>
+                )}
+              </ul>
+            </div>
+          )}
+        </li>
       </ul>
     </nav>
   )

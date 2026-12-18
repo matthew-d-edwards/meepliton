@@ -1,9 +1,11 @@
-// The Rules header's one add button: six plain entries, nothing nested. Everything else is still in the command palette (Ctrl+K).
+// The Rules header's one add button: plain entries, nothing nested. "When..." makes a rule that reacts to a piece moving and opens it on the
+// When, If, Do card. Everything else is still in the command palette (Ctrl+K).
 import { useEffect, useRef, useState } from 'react'
 import * as C from '../commands'
 import { useWorkshop } from '../ctx'
 import { appendAfter, buildFlow } from '../flow/flowModel'
 import * as P from '../promptModel'
+import { addWhenRule } from '../rules/addWhen'
 
 export function RulesAdd() {
   const ws = useWorkshop()
@@ -21,19 +23,19 @@ export function RulesAdd() {
   useEffect(() => { if (open) wrap.current?.querySelector<HTMLElement>('.dz-dr-addpop button')?.focus() }, [open])
 
   const items: { label: string; title: string; run: () => void }[] = [
+    { label: 'When\u2026', title: 'Something happens, then something else does', run: () => ws.commit('Add a When', d => addWhenRule(d)) },
+    { label: 'Move', title: 'Something players can do', run: () => ws.commit('Add a move', d => C.addAction(d, ws.stageHint)) },
     {
-      label: 'Stage', title: 'A part of a turn',
-      run: () => ws.commit('Add a stage', d => {
-        // After the last stage in the turn's order, so nothing is left that play never reaches; the first stage goes in as it is.
+      label: 'Step', title: 'A part of a turn',
+      run: () => ws.commit('Add a step', d => {
+        // After the last step in the turn's order, so nothing is left that play never reaches; the first step goes in as it is.
         const order = buildFlow(d).order
         const last = order[order.length - 1]
         const r = last ? appendAfter(d, last) : null
         return r?.ok ? { def: r.def, select: { kind: 'stage', id: r.stageId }, message: r.message } : C.addStage(d)
       }),
     },
-    { label: 'Action', title: 'Something players can do', run: () => ws.commit('Add an action', d => C.addAction(d, ws.stageHint)) },
     { label: 'Question', title: 'A question a player answers', run: () => ws.commit('Add a question', d => P.addPrompt(d, 'choices')) },
-    { label: 'Rule', title: 'Checked all the time, such as when the game ends', run: () => ws.commit('Add a rule', d => C.asSoonAs(d)) },
     { label: 'Value', title: 'A number the game keeps', run: () => ws.commit('Add a value', d => C.addValue(d)) },
     { label: 'Recipe', title: 'A ready-made pattern', run: () => ws.openRecipes() },
   ]
