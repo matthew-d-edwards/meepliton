@@ -12,7 +12,7 @@ import { parseText } from '../sentence/ast'
 import { CondCard, ScriptCard } from '../sentence/Cards'
 import { Env, envForAction } from '../sentence/env'
 import { HAND, sayExpr } from '../sentence/words'
-import { FineTune } from './RuleUnit'
+import { FineScope, FineTune } from '../sentence/FineTune'
 import './rules.css'
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
@@ -109,7 +109,7 @@ export function MoveCard({ def, index: i, update, readOnly }: { def: GameDefinit
   const reqs = a.require ?? []
   const stageIdx = def.phases.map((ph, k) => ({ ph, k })).filter(x => x.ph.actions?.includes(a.id))
   return (
-    <div className="dz-ru">
+    <FineScope><div className="dz-ru">
       <TextField path={`${p}.label`} label="Button text" value={a.label} onChange={v => upd({ ...a, label: v })} />
       {stageIdx.length === 0 && <p className="dz-ru-note">In no stage yet</p>}
 
@@ -160,7 +160,7 @@ export function MoveCard({ def, index: i, update, readOnly }: { def: GameDefinit
         </div>
       </details>
 
-      <FineTune><ActionFields def={def} index={i} update={update} /></FineTune>
-    </div>
+      <FineTune focusPath={`${p}.effect`}><ActionFields def={def} index={i} update={update} /></FineTune>
+    </div></FineScope>
   )
 }

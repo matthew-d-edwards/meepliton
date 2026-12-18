@@ -11,27 +11,27 @@ import { Starter, conditionStarters, defaultCondition, freshName, stepStarters }
 import { Env, choicesFor, describe, playerish, valueNameOf, withNumber, withPiece, withPlayer, withRemembered } from './env'
 import { plainWords } from './plainText'
 import { FormulaSlot, ListSlot, PickSlot, ValueSlot, bindElem, classify, elemKindOf, isFormula, isList, rememberOf } from './Formula'
-import { DraftInput } from './Slots'
+import { DraftInput, openNextValueMenu } from './Slots'
 import { SlotType, firstValueFor, testOptions, typeOf } from './slotTypes'
 import { MessageEditor, readMessage, writeMessage } from './LogMessage'
 import { sayCond, sayExpr, sayStep } from './words'
 
 type Set<T> = (n: T) => void
 
-/** A rule said in plain words only: read it here, change it with Blocks or text. */
+/** A rule said in plain words only: read it here, change it in Fine-tune. */
 function WordsLine({ text }: { text: string }) {
   return (
     <span className="dz-wordsline">
       <span className="dz-tag dz-wordstag">Read only</span>
       <span className="dz-words">{text}</span>
-      <span className="sr-only"> This is read-only. Use Blocks or text to change it.</span>
+      <span className="sr-only"> This is read-only. Change it in Fine-tune.</span>
     </span>
   )
 }
 
 /** One part of a sentence that is shown in words and cannot be changed in place. */
 export function Chip({ e, env }: { e: Expr; env: Env }) {
-  return <span className="dz-chipwords">{sayExpr(e, env)}<span className="sr-only"> (read-only: change it with Blocks or text)</span></span>
+  return <span className="dz-chipwords">{sayExpr(e, env)}<span className="sr-only"> (read-only: change it in Fine-tune)</span></span>
 }
 
 // ── Add menus ────────────────────────────────────────────────────────────────
@@ -55,7 +55,7 @@ function AddMenu<T>({ label, title, starters, onPick, ro, small, name }: { label
       </button>
       {at && (
         <ActionMenu title={title} entries={entries} at={at}
-          onPick={e => { setAt(null); const s = findStarter(starters, e.id); if (s?.make) onPick(s.make()); window.setTimeout(() => btn.current?.focus(), 0) }}
+          onPick={e => { setAt(null); const s = findStarter(starters, e.id); if (s?.opensValue) openNextValueMenu(); if (s?.make) onPick(s.make()); window.setTimeout(() => btn.current?.focus(), 0) }}
           onClose={() => { setAt(null); window.setTimeout(() => btn.current?.focus(), 0) }} />
       )}
     </>

@@ -1,11 +1,12 @@
 // New steps and conditions the "Add a step" and "Add a condition" menus start from. Each is a whole, valid piece the designer then edits.
 import type { Expr, Stmt } from '../../../../engine/types'
 import { assign, bin, call, cmd, get, isCall, isRef, lambda, lit, not, ref } from './ast'
-import { Env, bestColumn, declaredChoices, describe, firstColumnValue, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
+import { Env, bestColumn, declaredChoices, describe, firstColumnValue, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
+import { spaced } from './words'
 import { varType } from './slotTypes'
 import { plainWords } from './plainText'
 
-export interface Starter<T> { id: string; label: string; description?: string; disabled?: string; make?: () => T; /** A second level: this entry opens a short list of its own. */ children?: Starter<T>[] }
+export interface Starter<T> { id: string; label: string; description?: string; disabled?: string; make?: () => T; /** Picking it opens the value list of the new line straight away. */ opensValue?: boolean; /** A second level: this entry opens a short list of its own. */ children?: Starter<T>[] }
 
 const sharedPlaces = (env: Env): string[] => env.def.zones.filter(z => z.scope === 'shared').map(z => z.id)
 const playerPlaces = (env: Env): string[] => env.def.zones.filter(z => z.scope === 'player').map(z => z.id)
@@ -56,6 +57,8 @@ function stepStartersRaw(env: Env): Starter<Stmt>[] {
   const draws: Starter<Stmt>[] = stock && own ? [
     { id: 'drawMe', label: `You draw from ${zoneLabel(env.def, stock)}`, make: mk(() => cmd('moveTop', ref(stock), get(ref('me'), own), 1)) },
     { id: 'drawNext', label: `Next player draws from ${zoneLabel(env.def, stock)}`, make: mk(() => cmd('moveTop', ref(stock), get(call('next', ref('me')), own), 1)) },
+    // The count is part of the entry for the usual case, so "the next player draws 2" is one pick, not a pick and a stepper press.
+    { id: 'drawNext2', label: `Next player draws 2 from ${zoneLabel(env.def, stock)}`, make: mk(() => cmd('moveTop', ref(stock), get(call('next', ref('me')), own), 2)) },
   ] : []
   const group = (id: string, label: string, children: Starter<Stmt>[]): Starter<Stmt>[] => (children.length > 0 ? [{ id, label: `${label}\u2026`, children }] : [])
   return [
@@ -159,10 +162,22 @@ function defaultConditionRaw(env: Env): Expr {
 
 const sentenceCase = (t: string): string => (t.length > 0 ? t[0].toUpperCase() + t.slice(1) : t)
 
-/** The tests "Add condition" offers, each a whole "subject, test, value" sentence that reads in the game's own words. */
+/** The most entries "Add condition" shows at once; the rest sit behind "More\u2026". */
+export const CONDITION_CAP = 8
+
+/** Piece columns that tell pieces apart (two or more values), the most telling first. */
+function tellingColumns(def: Env['def']): string[] {
+  return [...knownProps(def)].filter(([, vs]) => vs.length > 1).sort((a, b) => b[1].length - a[1].length).map(([k]) => k)
+}
+
+/**
+ * The tests "Add condition" offers, each a whole "subject, test, value" sentence in the game's own words, typed to what the rule is about:
+ * a rule about a piece (a card played, a card chosen) offers that piece's columns first, a rule about a changed value offers the new value first.
+ * Past `CONDITION_CAP` the rest go behind "More\u2026".
+ */
 function conditionStartersRaw(env: Env): Starter<Expr>[] {
   const a = somePlace(env)
-  const col = bestColumn(env.def)
+  const cols = tellingColumns(env.def)
   const nouns = pieceNouns(env).slice(0, 2)
   const nv = env.def.vars.find(x => x.compute === undefined && varType(x) === 'number')
   const pz = playerPlaces(env)[0]
@@ -170,9 +185,10 @@ function conditionStartersRaw(env: Env): Starter<Expr>[] {
   const first: Expr = dc ? (typeof dc.values[0] === 'number' ? dc.values[0] : lit(String(dc.values[0]))) : 0
   const said = (n: Expr): string => describe(n, env) ?? 'it'
   const out: Starter<Expr>[] = []
-  if (env.events.includes('new')) out.push({ id: 'newIs', label: 'The new value is\u2026', make: () => bin('==', ref('new'), first) })
-  if (col) for (const nm of nouns) out.push({ id: `is-${nm}`, label: `${sentenceCase(said(ref(nm)))}\u2019s ${col} is\u2026`, make: () => bin('==', get(ref(nm), col), firstColumnValue(env.def, col)) })
-  if (col && nouns[0] && a) out.push({ id: 'match', label: `${sentenceCase(said(ref(nouns[0])))}\u2019s ${col} is the same as ${said(a)}\u2019s top piece`, make: () => bin('==', get(ref(nouns[0]), col), get(call('top', a), col)) })
+  if (env.events.includes('new')) out.push({ id: 'newIs', label: 'The new value is\u2026', opensValue: true, make: () => bin('==', ref('new'), first) })
+  for (const nm of nouns) for (const col of cols.slice(0, 3)) out.push({ id: `is-${nm}-${col}`, label: `${sentenceCase(said(ref(nm)))}\u2019s ${spaced(col)} is\u2026`, opensValue: true, make: () => bin('==', get(ref(nm), col), firstColumnValue(env.def, col)) })
+  const col0 = cols[0]
+  if (col0 && nouns[0] && a) out.push({ id: 'match', label: `${sentenceCase(said(ref(nouns[0])))}\u2019s ${spaced(col0)} is the same as ${said(a)}\u2019s top piece`, make: () => bin('==', get(ref(nouns[0]), col0), get(call('top', a), col0)) })
   if (a) {
     out.push({ id: 'empty', label: `${sentenceCase(said(a))} is empty`, make: () => call('isEmpty', a) })
     out.push({ id: 'notEmpty', label: `${sentenceCase(said(a))} is not empty`, make: () => not(call('isEmpty', a)) })
@@ -180,11 +196,12 @@ function conditionStartersRaw(env: Env): Starter<Expr>[] {
   if (nv) { const sv = nv.scope === 'global' ? ref(nv.id) : get(ref('me'), nv.id); out.push({ id: 'compare', label: `${sentenceCase(said(sv))} is at least\u2026`, make: () => bin('>=', sv, 1) }) }
   if (pz) out.push({ id: 'anyPlayer', label: `Any player has an empty ${zoneLabel(env.def, pz)}`, make: () => { const nm = freshName(env, 'p'); return call('any', ref('players'), lambda(nm, call('isEmpty', get(ref(nm), pz)))) } })
   if (out.length === 0) out.push({ id: 'compare', label: 'A number is at least\u2026', make: () => bin('>=', 1, 1) })
-  return out
+  if (out.length <= CONDITION_CAP) return out
+  return [...out.slice(0, CONDITION_CAP - 1), { id: 'more', label: 'More\u2026', children: out.slice(CONDITION_CAP - 1) }]
 }
 
 function rebindStarters<T>(list: Starter<T>[]): Starter<T>[] {
-  return list.map(s => ({ ...s, label: s.id === 'drawMe' ? s.label.replace(/^You draw/, 'The current player draws') : s.id === 'drawNext' ? s.label.replace(/^Next player draws/, 'The player after them draws') : s.label, ...(s.make ? { make: (): T => rebindMe((s.make as () => T)()) } : {}), ...(s.children ? { children: rebindStarters(s.children) } : {}) }))
+  return list.map(s => ({ ...s, label: s.id === 'drawMe' ? s.label.replace(/^You draw/, 'The current player draws') : s.id === 'drawNext' || s.id === 'drawNext2' ? s.label.replace(/^Next player draws/, 'The player after them draws') : s.label, ...(s.make ? { make: (): T => rebindMe((s.make as () => T)()) } : {}), ...(s.children ? { children: rebindStarters(s.children) } : {}) }))
 }
 export const stepStarters = (env: Env): Starter<Stmt>[] => (env.noMe ? rebindStarters(stepStartersRaw(env)) : stepStartersRaw(env))
 export const conditionStarters = (env: Env): Starter<Expr>[] => (env.noMe ? rebindStarters(conditionStartersRaw(env)) : conditionStartersRaw(env))

@@ -1,5 +1,6 @@
 // What names mean at one point of a rule, how to say a node in plain words, and what can be chosen for a slot.
 import type { Expr, GameDefinition, RuleDef } from '../../../../engine/types'
+import { HAND, sayExpr, spaced } from './words'
 import { Arg, bin, call, get, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lit, ref } from './ast'
 
 export interface Env {
@@ -221,7 +222,18 @@ export function choiceWords(label: string): string {
   return plain ? `the chosen ${label.trim().toLowerCase()}` : `the \u201C${label.trim()}\u201D choice`
 }
 
+/**
+ * A node in plain words, or null when it has no plain words yet. Whatever there are words for is said the way the read-only sentences
+ * say it (words.ts), so a chip reads the same as the rule's summary; only a part words.ts leaves as "worked out by hand" keeps the older phrase.
+ */
 export function describe(n: Expr | Arg, env: Env): string | null {
+  const own = describeOwn(n, env)
+  if (own === null || typeof n !== 'object' || n === null || isLambda(n)) return own
+  const said = sayExpr(n as Expr, env)
+  return said === HAND ? own : said
+}
+
+function describeOwn(n: Expr | Arg, env: Env): string | null {
   const def = env.def
   if (typeof n === 'number') return String(n)
   if (typeof n === 'boolean') return n ? 'yes' : 'no'
@@ -350,7 +362,7 @@ function numberChoices(env: Env): Choice[] {
   }
   for (const pl of placeChoices(env)) out.push({ node: call('count', pl.node), label: `the number of pieces in ${pl.label}` })
   out.push({ node: call('count', ref('players')), label: 'the number of players' })
-  for (const f of env.def.functions ?? []) if (f.id) out.push({ node: call(f.id, ...f.params.map(() => 0 as Expr)), label: `the result of ${f.id} (then say what to give it)` })
+  for (const f of env.def.functions ?? []) if (f.id) out.push({ node: call(f.id, ...f.params.map(() => 0 as Expr)), label: spaced(f.id) })
   return out
 }
 

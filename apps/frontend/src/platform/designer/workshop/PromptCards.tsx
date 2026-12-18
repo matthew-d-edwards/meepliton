@@ -9,7 +9,7 @@ import { WhenControl } from '../slots/WhenControl'
 import { useWorkshop } from './ctx'
 import { Pick, Seg, Switch } from './drawer/controls'
 import { Fold } from './drawer/Fold'
-import { Advanced } from './RuleCards'
+import { FineScope, FineTune } from './sentence/FineTune'
 import { formatNode, parseText } from './sentence/ast'
 import { ScriptCard } from './sentence/Cards'
 import { baseEnv } from './sentence/env'
@@ -378,7 +378,7 @@ export function PromptSentenceView({ def, index: i, update, readOnly }: { def: G
   const playerPicks = P.PLAYER_PICKS(teams)
   const pickFrom = typeof p.pick?.from === 'string' ? p.pick.from : ''
   return (
-    <div className="dz-qu">
+    <FineScope><div className="dz-qu">
       {p.text !== undefined && <QuestionText path={`${path}.text`} text={p.text} env={env} ro={readOnly} onChange={t => upd({ ...p, text: t })} />}
       <AskedBy part="who" def={def} p={p} sites={sites} pending={pending} setPending={setPending} update={update} ro={readOnly} />
 
@@ -466,10 +466,8 @@ export function PromptSentenceView({ def, index: i, update, readOnly }: { def: G
             onChange={v => { const n = { ...p }; if (v === undefined) delete n.onEmpty; else n.onEmpty = v; upd(n) }} />
         )}
         <WhenControl path={`${path}.when`} noun="question" when={p.when} onChange={v => { const n = { ...p }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
-        <Advanced title="Edit this question as text">
-          <PromptText prompt={p} onApply={n => upd(n)} />
-        </Advanced>
       </Fold>
-    </div>
+      <FineTune><PromptText prompt={p} onApply={n => upd(n)} /></FineTune>
+    </div></FineScope>
   )
 }

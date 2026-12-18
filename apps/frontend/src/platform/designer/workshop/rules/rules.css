@@ -12,8 +12,6 @@
 .dz-ru .dz-card-label { color: var(--accent); font-size: .8125rem; letter-spacing: .04em; }
 .dz-ru .dz-card-label-row { display: flex; align-items: center; gap: var(--space-1); min-height: 44px; }
 
-/* The "Blocks or text" button of a card sits small under the row's label, out of the sentence's way. */
-.dz-ru.dz-ru > .dz-card > .dz-rawbtn, .dz-ru.dz-ru > .dz-ru-req > .dz-card > .dz-rawbtn { grid-column: 1; grid-row: 2; justify-self: start; align-self: start; font-size: .75rem; min-height: 44px; padding: 0 var(--space-2); }
 .dz-ru.dz-ru > .dz-card > .dz-card-label, .dz-ru.dz-ru > .dz-ru-req > .dz-card > .dz-card-label { align-self: start; min-height: 44px; display: flex; align-items: center; padding-top: 0; }
 
 .dz-ru-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
@@ -54,7 +52,6 @@
   .dz-ru.dz-ru > .dz-card > :not(.dz-card-label):not(.dz-card-label-row),
   .dz-ru.dz-ru > .dz-ru-req > .dz-card > :not(.dz-card-label):not(.dz-card-label-row) { grid-column: 1; }
   .dz-ru-reqfoot, .dz-ru-addrow { margin-left: 0; }
-  .dz-ru.dz-ru > .dz-card > .dz-rawbtn, .dz-ru.dz-ru > .dz-ru-req > .dz-card > .dz-rawbtn { grid-column: 1; grid-row: auto; }
 }
 
 @media (pointer: coarse) {

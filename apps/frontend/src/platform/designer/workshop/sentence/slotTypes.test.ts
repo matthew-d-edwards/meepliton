@@ -217,7 +217,7 @@ describe('the short menus', () => {
 
   it('a place slot in Crazy Eights offers the game\u2019s own places, not 84 entries', () => {
     const l = labels('place')
-    expect(l).toEqual(expect.arrayContaining(['Draw pile', 'Discard pile', 'your Hand']))
+    expect(l).toEqual(expect.arrayContaining(['Draw pile', 'Discard pile', 'your hand']))
     expect(l.length).toBeLessThanOrEqual(8)
   })
   it('a number slot offers a number, by player count, and a few ways to work one out first', () => {
@@ -231,7 +231,7 @@ describe('the short menus', () => {
   })
   it('the game\u2019s own things come first, named by their labels', () => {
     const l = labels('any')
-    expect(l).toEqual(expect.arrayContaining(['the chosen card', 'the rank of the chosen card']))
+    expect(l).toEqual(expect.arrayContaining(['the chosen card', 'the chosen card\u2019s rank']))
   })
   it('a piece slot offers the chosen card and the top-of-a-place way, with no list of every top piece', () => {
     const l = labels('piece')

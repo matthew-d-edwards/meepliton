@@ -2,6 +2,11 @@
 import { KeyboardEvent, ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { MENU_CAP, OTHER_ID, SlotItem, matchItems } from './slotTypes'
 
+let openAt = 0
+/** The next value menu that appears (within a moment) opens itself: a condition was just added and needs its value. */
+export function openNextValueMenu(): void { openAt = Date.now() + 1500 }
+function takeOpenRequest(): boolean { if (openAt > Date.now()) { openAt = 0; return true } return false }
+
 /** A text or number box that saves when you leave it, press Enter, or pause. */
 export function DraftInput({ value, onCommit, label, type = 'text', disabled, className }: { value: string; onCommit: (v: string) => void; label: string; type?: 'text' | 'number'; disabled?: boolean; className?: string }) {
   const [draft, setDraft] = useState(value)
@@ -63,15 +68,18 @@ interface MenuProps {
   cap?: number
   /** A small arrow beside a stepper or a box, not the whole sentence part. */
   small?: boolean
+  /** Open the list as soon as this menu appears, when a condition was just added (see `openNextValueMenu`). */
+  openOnAdd?: boolean
 }
 
 /**
  * One slot as a short menu: the current choice on a button, a list of at most `cap` entries in groups, a search box
  * when there are more, and "Other…" at the end when the slot has a longer list behind it.
  */
-export function TypedMenu({ label, text, items, currentId, onPick, onOther, ro, cap = MENU_CAP, small = false }: MenuProps) {
+export function TypedMenu({ label, text, items, currentId, onPick, onOther, ro, cap = MENU_CAP, small = false, openOnAdd = false }: MenuProps) {
   const [at, setAt] = useState<DOMRect | null>(null)
   const btn = useRef<HTMLButtonElement>(null)
+  useEffect(() => { if (openOnAdd && !ro && takeOpenRequest() && btn.current) setAt(btn.current.getBoundingClientRect()) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const close = (): void => { setAt(null); window.setTimeout(() => btn.current?.focus(), 0) }
   return (
     <>

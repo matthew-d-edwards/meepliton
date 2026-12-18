@@ -13,7 +13,7 @@ import {
   slotItems, typeOf, typeOfElem, writeByCount,
 } from './slotTypes'
 import { Chip, renderCond } from './Steps'
-import { isTextish, sayExpr } from './words'
+import { isTextish, sayExpr, spaced } from './words'
 import './formula.css'
 
 export { bindElem, elemKindOf, listChoices }
@@ -170,7 +170,7 @@ function kindDefs(env: Env): KindDef[] {
     { id: 'pathCost', label: 'the cheapest route cost from', group: 'Look something up', anyOnly: true, compound: true, make: () => { const nm = freshName(env, 'l'); return call('pathCost', defThing(), defThing(), lambda(nm, 1)) } },
     { id: 'cond', label: 'if', group: 'Choose between two answers', compound: true, make: (_e, cur) => ({ op: 'cond', if: formulaCondition(env), then: aNumber(cur, env), else: 0 }) },
     { id: 'test', label: 'a yes-or-no test', group: 'A number or a word', anyOnly: true, compound: true, make: () => formulaCondition(env) },
-    ...fns.map(f => ({ id: `call:${f.id}`, label: `the result of ${f.id}`, group: 'My calculations', compound: true, make: () => call(f.id, ...f.params.map(() => 0 as Expr)) })),
+    ...fns.map(f => ({ id: `call:${f.id}`, label: spaced(f.id), group: 'My calculations', compound: true, make: () => call(f.id, ...f.params.map(() => 0 as Expr)) })),
   ]
 }
 
@@ -513,7 +513,7 @@ function valueChoice(label: string, values: PropValue[], declared: DeclaredChoic
   const all = values.some(v => String(v) === cur) ? values : [cur, ...values]
   if (all.length <= 6) return <ValueChips label={label} values={all.map(v => ({ id: String(v), label: shownAs(v) }))} current={cur} disabled={ro} onPick={onPick} />
   const items: SlotItem[] = all.map((v, i) => ({ id: String(v), label: shownAs(v), group: 'Values', rank: i, op: `v:${String(v)}` }))
-  return <TypedMenu label={label} text={shownAs(cur)} items={items} currentId={cur} ro={ro} cap={VALUE_CAP} onPick={it => onPick(it.id)} />
+  return <TypedMenu label={label} text={shownAs(cur)} items={items} currentId={cur} ro={ro} cap={VALUE_CAP} openOnAdd onPick={it => onPick(it.id)} />
 }
 
 /** One condition inside a formula, as a sentence (or words when it has none). */
@@ -611,7 +611,7 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want }: { 
         <optgroup label="Where the list comes from">
           {choices.map((c, i) => <option key={`${i}${keyOf(c.node)}`} value={`l:${i}`}>{c.label}</option>)}
           {boards.length > 0 && <option value="k:spaces">every space of a board</option>}
-          {fns.map(f => <option key={f.id} value={`call:${f.id}`}>the result of {f.id}</option>)}
+          {fns.map(f => <option key={f.id} value={`call:${f.id}`}>{spaced(f.id)}</option>)}
         </optgroup>
         {nest && kind !== 'chip' && (
           <optgroup label="Change a list">

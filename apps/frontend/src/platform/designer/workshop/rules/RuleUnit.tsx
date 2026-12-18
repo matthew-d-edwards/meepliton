@@ -1,6 +1,6 @@
 // One card for every standing rule, in three rows: When (an event from a short menu), If (subject, test, value) and Do (the steps).
 // The event says what the rule reacts to and what it can see; "a card is played" is a `moved` rule, so If and Do can use the card.
-import { ReactNode, useMemo } from 'react'
+import { useMemo } from 'react'
 import type { GameDefinition, RuleDef } from '../../../../engine/types'
 import { fieldId, useFieldDiagnostics } from '../../context'
 import { RuleFields, timerNames } from '../../slots/RuleFields'
@@ -8,6 +8,7 @@ import { DiagnosticList, InfoButton } from '../../ui'
 import { TextField } from '../../fields'
 import { WatchValue } from '../WatchValue'
 import { CondCard, ScriptCard } from '../sentence/Cards'
+import { FineScope, FineTune } from '../sentence/FineTune'
 import { envForRule } from '../sentence/env'
 import { spaced } from '../sentence/words'
 import {
@@ -17,15 +18,7 @@ import './rules.css'
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
 
-/** The fold at the foot of a card: the old form with every field. Closed unless the card has a trigger the menu cannot show. */
-export function FineTune({ open, children }: { open?: boolean; children: ReactNode }) {
-  return (
-    <details className="dz-ru-fine" open={open}>
-      <summary>Fine-tune</summary>
-      <div className="dz-ru-fine-body">{children}</div>
-    </details>
-  )
-}
+export { FineTune }
 
 const GROUPS = [...new Set(EVENT_MENU.map(e => e.group))]
 
@@ -44,7 +37,7 @@ export function RuleUnit({ def, index: i, update, readOnly }: { def: GameDefinit
   const isAlways = ev.id === 'always' || r.on === 'always'
   const isCheck = ev.id === 'refuse' || r.on === 'check'
   return (
-    <div className="dz-ru">
+    <FineScope><div className="dz-ru">
       <WhenRow path={p} def={def} rule={r} ev={ev} noun={noun} timers={timers} readOnly={readOnly} onPick={pick} onRule={upd} />
       <CondCard path={`${p}.if`} label="If" optional={!isAlways && !isCheck} env={env} ro={readOnly}
         hint={isAlways ? 'Checked all the time. The Do steps must make it false again, or it fires until a limit is reached.' : isCheck ? 'The move is refused while this is true.' : undefined}
@@ -52,8 +45,8 @@ export function RuleUnit({ def, index: i, update, readOnly }: { def: GameDefinit
       {isCheck
         ? <TextField path={`${p}.deny`} label="Refuse with" value={r.deny ?? ''} onChange={v => upd({ ...r, deny: v })} />
         : <ScriptCard path={`${p}.do`} label="Do" env={env} ro={readOnly} value={r.do} onChange={v => upd({ ...r, do: v ?? [] })} />}
-      <FineTune open={!known}><RuleFields path={p} rule={r} onChange={upd} /></FineTune>
-    </div>
+      <FineTune open={!known} focusPath={known ? `${p}.do` : undefined}><RuleFields path={p} rule={r} onChange={upd} /></FineTune>
+    </div></FineScope>
   )
 }
 
