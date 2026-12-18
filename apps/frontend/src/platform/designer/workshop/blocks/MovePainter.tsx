@@ -9,8 +9,34 @@ interface Props {
   flag: string
   flagOffs: Offset[]
   slide: boolean
+  /** With `slide`: the most squares it goes along a painted direction, or 0 for as far as it can. */
+  range: number
   disabled: boolean
   onChange: (which: 'offs' | 'flagOffs', next: Offset[]) => void
+  onRange: (next: { mode: 'step' | 'slide'; range: number }) => void
+}
+
+const MAX_RANGE = 12
+
+/** How far it goes: one square of the pattern, up to some number along each direction, or as far as it can. */
+function RangeRow({ slide, range, disabled, onRange }: Pick<Props, 'slide' | 'range' | 'disabled' | 'onRange'>) {
+  const upTo = slide && range >= 2
+  const set = (n: number): void => onRange({ mode: 'slide', range: Math.max(2, Math.min(MAX_RANGE, n)) })
+  return (
+    <div className="dz-mp-range" role="group" aria-label="Range">
+      <button type="button" className="dz-mp-tab" aria-pressed={!slide} disabled={disabled} onClick={() => onRange({ mode: 'step', range: 0 })}>1</button>
+      <span className="dz-mp-upto" data-on={upTo || undefined}>
+        <button type="button" className="dz-mp-tab" aria-pressed={upTo} disabled={disabled} onClick={() => { if (!upTo) set(2) }}>Up to{upTo ? ` ${range}` : ''}</button>
+        {upTo && (
+          <>
+            <button type="button" className="dz-mp-step" disabled={disabled || range <= 2} aria-label="Fewer squares" onClick={() => set(range - 1)}>{'\u2212'}</button>
+            <button type="button" className="dz-mp-step" disabled={disabled || range >= MAX_RANGE} aria-label="More squares" onClick={() => set(range + 1)}>+</button>
+          </>
+        )}
+      </span>
+      <button type="button" className="dz-mp-tab" aria-pressed={slide && range === 0} disabled={disabled} onClick={() => onRange({ mode: 'slide', range: 0 })}>Any</button>
+    </div>
+  )
 }
 
 const R = 2
@@ -23,7 +49,7 @@ function cellName(dr: number, dc: number): string {
   return [v, h].filter(Boolean).join(', ')
 }
 
-export function MovePainter({ kind, offs, flag, flagOffs, slide, disabled, onChange }: Props) {
+export function MovePainter({ kind, offs, flag, flagOffs, slide, range, disabled, onChange, onRange }: Props) {
   const [which, setWhich] = useState<'offs' | 'flagOffs'>('offs')
   const active = flag !== '' && which === 'flagOffs' ? 'flagOffs' : 'offs'
   const list = active === 'offs' ? offs : flagOffs
@@ -79,6 +105,7 @@ export function MovePainter({ kind, offs, flag, flagOffs, slide, disabled, onCha
           ))}
         </div>
       )}
+      <RangeRow slide={slide} range={range} disabled={disabled} onRange={onRange} />
       <span className="dz-mp-fwd" aria-hidden="true" title="Forward for the first seat">{'\u2191'}</span>
     </div>
   )

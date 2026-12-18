@@ -10,6 +10,8 @@ import { parseTsv, toTsv } from './paste'
 import { buildPreset, SHEET_PRESETS } from './presets'
 import { SheetGrid, rangeOf } from './SheetGrid'
 import type { Edit, Sel } from './SheetGrid'
+import { FlagBar } from './FlagBar'
+import { perPlayerBlock, startsWrong } from './pieceFlags'
 import { IconBtn, PasteBox, PopList } from './SheetBits'
 import type { MenuItem } from './SheetBits'
 import type { SheetModel } from './sheetModel'
@@ -182,8 +184,10 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
     { id: 'count', label: showCount ? 'Count (shown)' : 'Count', disabled: showCount, onSelect: () => { setCountOn(true); setStatus('Count column shown') } },
   ]
 
-  const zones = def.zones.filter(z => z.scope === (set.perPlayer ? 'player' : 'shared') && z.id)
+  const zones = (def.zones ?? []).filter(z => z.scope === (set.perPlayer ? 'player' : 'shared') && z.id)
   const total = setCount(set)
+  const blocked = perPlayerBlock(def, set)
+  const note = startsWrong(def, set) ?? blocked
 
   return (
     <div className="dz-ps" data-readonly={readOnly || undefined}>
@@ -230,21 +234,24 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
           {zones.map(z => <option key={z.id} value={z.id}>{z.label || z.id}</option>)}
         </select>
         <label className="dz-check dz-ps-per" title="Each player gets their own set">
-          <input type="checkbox" checked={set.perPlayer ?? false} disabled={readOnly}
+          <input type="checkbox" checked={set.perPlayer ?? false} disabled={readOnly || (blocked !== null)} aria-describedby={note ? 'dz-ps-note' : undefined}
             onChange={e => update(d => ({
               ...d,
               components: d.components.map((s, i) => {
                 if (i !== index) return s
                 const n = { ...s }
                 if (e.target.checked) n.perPlayer = true; else delete n.perPlayer
-                const ok = d.zones.find(z => z.id === s.zone && z.scope === (e.target.checked ? 'player' : 'shared'))
-                const fallback = d.zones.find(z => z.scope === (e.target.checked ? 'player' : 'shared'))
+                const ok = (d.zones ?? []).find(z => z.id === s.zone && z.scope === (e.target.checked ? 'player' : 'shared'))
+                const fallback = (d.zones ?? []).find(z => z.scope === (e.target.checked ? 'player' : 'shared'))
                 if (!ok && fallback) n.zone = fallback.id
                 return n
               }),
             }))} /> Per player
         </label>
+        {note && <span id="dz-ps-note" className="dz-ps-note" role="status">{note}</span>}
       </div>
+      <FlagBar set={set} columns={model.columns} readOnly={readOnly}
+        onChange={(next, said) => { update(d => ({ ...d, components: d.components.map((s, i) => (i === index ? next : s)) })); setStatus(said) }} />
 
       <p className="sr-only" role="status" aria-live="polite">{status}</p>
       {pasteOpen && (

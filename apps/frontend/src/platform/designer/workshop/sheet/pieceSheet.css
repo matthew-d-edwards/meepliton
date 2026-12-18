@@ -93,3 +93,10 @@
   .dz-ps-scroll { max-height: 22rem; }
 }
 @media (prefers-reduced-motion: reduce) { .dz-ps * { transition: none; animation: none; } }
+
+.dz-ps-note { font-size: .875rem; color: var(--text-primary); }
+.dz-ps-flags { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.dz-ps-flag { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-2); background: var(--surface-raised); border: 1px solid var(--edge-strong); border-radius: var(--radius-pill); color: var(--text-bright); font-size: .9375rem; }
+.dz-ps-flagx { min-width: 44px; min-height: 44px; margin: -6px -6px -6px 0; background: transparent; border: 0; color: var(--text-primary); font-size: 1.125rem; cursor: pointer; }
+.dz-ps-flagx:focus-visible, .dz-ps-flagin:focus-visible { outline: 2px solid var(--neon-cyan); outline-offset: 2px; }
+.dz-ps-flagin { min-height: 44px; box-sizing: border-box; width: 9rem; max-width: 100%; padding: 0 var(--space-2); background: var(--surface-base); color: var(--text-bright); border: 1px solid var(--edge-strong); border-radius: var(--radius-sm); font-family: var(--font-body); }
