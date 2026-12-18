@@ -4,6 +4,8 @@
 // --log prints the whole log of the first game of each player count even when everything passed (otherwise only the last
 // 25 lines of the log as the first game ended, and only when something failed). The report also counts what ended the games:
 // the rule, action or phase that called endGame.
+// When a player's list of moves was cut short, or longestTrail() stopped at its search bound, a "note:" line says how often;
+// neither makes the check fail.
 // --expansion merges an expansion onto the game (repeat it for several, in order); --option sets an option's value
 // (true, false, a whole number, or text).
 using System.Text.Json;
@@ -68,6 +70,11 @@ for (var players = game.MinPlayers; players <= game.MaxPlayers; players++)
     if (r.EndReasons is { Count: > 0 })
         Console.WriteLine($"  games ended by: {string.Join(", ", r.EndReasons.Select(kv => $"{kv.Key} x{kv.Value}"))}");
     foreach (var e in r.RuleErrors.Distinct().Take(5)) Console.WriteLine($"  rule error: {e}");
+    // Not failures, but worth knowing (format reference, 24.1 and 25.4). Printed only when they happened.
+    if (r.ListingCuts > 0)
+        Console.WriteLine($"  note: a player's list of moves was cut short {r.ListingCuts} time(s) (more than 500 moves); the moves left out could still be played, but nobody was offered them.");
+    if (r.SearchCuts > 0)
+        Console.WriteLine($"  note: longestTrail() stopped at its search bound {r.SearchCuts} time(s) and gave the best trail it had found, which may be short of the longest.");
     var bad = r.Completed != r.Games || r.DeadEnds > 0 || r.LimitHits > 0 || r.RuleErrors.Count > 0;
     failed |= bad;
     if (bad || showLog)

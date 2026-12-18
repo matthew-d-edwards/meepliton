@@ -422,7 +422,8 @@ internal sealed class GameState
     /// <summary>The value a place's changeable value has when no rule has changed it: the space's own start, else the declared one.</summary>
     private object? PlaceStart(GameModel model, string key, string prop)
     {
-        if (PlaceOf(model, key) is { Space.StateInitial: { } starts } && starts.TryGetValue(prop, out var own)) return own;
+        var place = PlaceOf(model, key);
+        if ((place?.Space?.StateInitial ?? place?.Link?.StateInitial) is { } starts && starts.TryGetValue(prop, out var own)) return own;
         return model.PlaceDecls(key).FirstOrDefault(d => d.Name == prop)?.Initial;
     }
 
@@ -477,6 +478,9 @@ internal sealed class GameState
     /// <summary>How many lines have ever been added to the log (the log keeps only the last 50). Not stored; for the simulator.</summary>
     public long LogTotal { get; set; }
 
+    /// <summary>How many times a bounded search stopped at its bound (format reference, 28.3). Not stored; for the trace and the simulator.</summary>
+    public long SearchCuts { get; set; }
+
     /// <summary>What was running when the game ended, for example <c>rule 'win'</c>. Not stored; for the simulator.</summary>
     public string? EndedBy { get; set; }
 
@@ -524,6 +528,7 @@ internal sealed class GameState
             Turn = Turn,
             LogTotal = LogTotal,
             EndedBy = EndedBy,
+            SearchCuts = SearchCuts,
             Winners = Winners is null ? null : new List<string>(Winners),
             PendingChange = PendingChange,
             Prompts = [.. Prompts],

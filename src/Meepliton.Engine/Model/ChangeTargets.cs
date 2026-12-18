@@ -117,6 +117,7 @@ internal sealed partial class DefinitionLoader
                 {
                     isKind = true;
                     if (board.StateDecls.Any(d => d.Name == prop)) return new PlaceTarget(board.Id, prop, IsSpace: true);
+                    if (board.LinkStateDecls.Any(d => d.Name == prop)) return new PlaceTarget(board.Id, prop, IsSpace: false); // a link's value (25)
                 }
                 // A variable of that name is a value like any other (leader.score): the expression is watched.
                 if (!isKind || vars.Any(x => x.Id == owner && !x.PerPlayer)) break;

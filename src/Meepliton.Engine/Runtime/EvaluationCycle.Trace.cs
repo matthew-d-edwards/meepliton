@@ -78,6 +78,7 @@ internal sealed partial class EvaluationCycle
     private string PlaceText(string key)
     {
         if (state.PlaceOf(model, key) is { Space: { } space }) return space.Label;
+        if (state.PlaceOf(model, key) is { Link: { } link }) return "link " + link.Id;
         var bar = key.IndexOf('|');
         var zoneId = bar < 0 ? key : key[..bar];
         var label = model.ZoneById.TryGetValue(zoneId, out var zone) ? zone.Label : key;

@@ -27,7 +27,7 @@ internal static partial class StateJson
     {
         if (s.PlaceState.Count == 0) return;
         w.WriteStartObject("places");
-        foreach (var key in ZoneKeys(model, s.Players, s))
+        foreach (var key in ValueKeys(model, s))
         {
             if (!s.PlaceState.TryGetValue(key, out var values)) continue;
             w.WriteStartObject(key);
@@ -40,6 +40,22 @@ internal static partial class StateJson
             w.WriteEndObject();
         }
         w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// Every key that can hold changeable values, in the order they are written: the zone keys (zones, then each board's spaces and
+    /// its links that are places), then each board's other links in board order (a link holds values whether or not it is a place).
+    /// </summary>
+    private static IEnumerable<string> ValueKeys(GameModel model, GameState s)
+    {
+        foreach (var key in ZoneKeys(model, s.Players, s)) yield return key;
+        foreach (var declared in model.Boards)
+        {
+            if (declared.LinkStateDecls.Count == 0) continue;
+            var b = s.Board(declared);
+            foreach (var l in b.Links)
+                if (!b.IsPlace(l)) yield return b.KeyOf(l);
+        }
     }
 
     /// <summary>The last value of each watched expression, in the order the rules are written. Left out by games that watch nothing.</summary>
@@ -66,7 +82,8 @@ internal static partial class StateJson
     {
         foreach (var place in places.EnumerateObject())
         {
-            if (!state.Zones.ContainsKey(place.Name)) throw new ArgumentException($"Unknown place '{place.Name}'.");
+            if (!state.Zones.ContainsKey(place.Name) && state.PlaceOf(model, place.Name) is not { Link: not null })
+                throw new ArgumentException($"Unknown place '{place.Name}'.");
             var decls = model.PlaceDecls(place.Name);
             var values = new Dictionary<string, object?>();
             foreach (var v in place.Value.EnumerateObject())
@@ -128,5 +145,6 @@ internal static partial class StateJson
 
     private static LinkDef ReadLink(JsonElement e) => new(
         Prop(e, "id").GetString()!, Prop(e, "from").GetString()!, Prop(e, "to").GetString()!, Prop(e, "kind").GetString()!,
-        OptionalString(e, "label"), Prop(e, "oneWay").GetBoolean(), Prop(e, "place").GetBoolean(), ReadProps(e));
+        OptionalString(e, "label"), Prop(e, "oneWay").GetBoolean(), Prop(e, "place").GetBoolean(), ReadProps(e),
+        Draw: e.TryGetProperty("draw", out var draw) && draw.ValueKind is JsonValueKind.True or JsonValueKind.False ? draw.GetBoolean() : null);
 }

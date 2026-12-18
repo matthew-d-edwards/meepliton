@@ -32,6 +32,7 @@ internal sealed partial class Binder
         CheckRules();
         CheckPieces();
         CheckInputs();
+        CheckListingSize();
         CheckTimerRules();
         CheckPrompts();
         CheckCycles();
@@ -467,7 +468,7 @@ internal sealed partial class Binder
 
     /// <summary>True when some zone or board declares a changeable value of this name (format reference, 21.1).</summary>
     private bool PlaceHasValue(string name) =>
-        _model.HasPlaceState && (_model.Zones.Any(z => z.StateDeclList.Any(d => d.Name == name)) || _model.Boards.Any(b => b.StateDecls.Any(d => d.Name == name)));
+        _model.HasPlaceState && (_model.Zones.Any(z => z.StateDeclList.Any(d => d.Name == name)) || _model.Boards.Any(b => b.StateDecls.Any(d => d.Name == name) || b.LinkStateDecls.Any(d => d.Name == name)));
 
     private void CheckAssignTarget(AssignStmt a, RuleContext ctx)
     {

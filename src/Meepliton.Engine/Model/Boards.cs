@@ -17,12 +17,16 @@ internal sealed record SpaceLook(CompiledExpr? Color, CompiledExpr? Image, Compi
 }
 
 /// <summary>A link between two spaces. It is a place too when the board or the link says so.</summary>
+/// <param name="StateInitial">Starting values of this link's changeable values (format reference, 25), for those that differ from the board's.</param>
+/// <param name="Draw">Whether this link is drawn as a line, when it says so itself; null follows the board's <c>drawLinks</c>.</param>
 internal sealed record LinkDef(
     string Id, string From, string To, string Kind, string? Label, bool OneWay, bool Place,
-    IReadOnlyDictionary<string, object?> Props);
+    IReadOnlyDictionary<string, object?> Props, IReadOnlyDictionary<string, object?>? StateInitial = null, bool? Draw = null);
 
 /// <summary>A generator request. Generators only write spaces and links; the engine never sees "a grid".</summary>
-internal sealed record GeneratorDef(string Kind, int Rows, int Cols, bool Diagonals, int Count, bool Loop, int PerRow);
+/// <param name="Corners">grid and hex: also make a space at every corner of the cells, linked to its cells (format reference, 27).</param>
+/// <param name="Sides">grid and hex, with corners: also make a link along every side of the cells, between its two corners.</param>
+internal sealed record GeneratorDef(string Kind, int Rows, int Cols, bool Diagonals, int Count, bool Loop, int PerRow, bool Corners = false, bool Sides = false);
 
 /// <summary>One way of leaving a space: the link used and the space it leads to.</summary>
 internal readonly record struct Step(LinkDef Link, string To);
@@ -47,9 +51,10 @@ internal sealed partial class BoardDef
         string id, string label, double aspect, bool drawLinks, bool linkPlaces, GeneratorDef? generator,
         IReadOnlyList<SpaceDef> handSpaces, IReadOnlyList<LinkDef> handLinks,
         IReadOnlyList<SpaceDef> spaces, IReadOnlyList<LinkDef> links, bool live = false, SpaceLook? look = null, string display = "pieces",
-        IReadOnlyList<PropertyDecl>? stateDecls = null)
+        IReadOnlyList<PropertyDecl>? stateDecls = null, IReadOnlyList<PropertyDecl>? linkStateDecls = null)
     {
         StateDecls = stateDecls ?? [];
+        LinkStateDecls = linkStateDecls ?? [];
         Live = live;
         Display = display;
         Look = look;
@@ -94,6 +99,9 @@ internal sealed partial class BoardDef
 
     /// <summary>The changeable values every space of the board has (format reference, 21.1), in declared order.</summary>
     public IReadOnlyList<PropertyDecl> StateDecls { get; }
+
+    /// <summary>The changeable values every link of the board has (format reference, 25), in declared order.</summary>
+    public IReadOnlyList<PropertyDecl> LinkStateDecls { get; }
     public string Label { get; }
     public double Aspect { get; }
     public bool DrawLinks { get; }
@@ -112,6 +120,12 @@ internal sealed partial class BoardDef
     /// <summary>The spaces and links written out in the definition (what the normalized form keeps).</summary>
     public IReadOnlyList<SpaceDef> HandSpaces { get; }
     public IReadOnlyList<LinkDef> HandLinks { get; }
+
+    /// <summary>Ids of generated spaces the definition switched off (format reference, 26), in the order written.</summary>
+    public IReadOnlyList<string> OffSpaces { get; init; } = [];
+
+    /// <summary>Ids of generated links the definition switched off, in the order written.</summary>
+    public IReadOnlyList<string> OffLinks { get; init; } = [];
 
     /// <summary>Every space and link: generated first, then hand-written.</summary>
     public IReadOnlyList<SpaceDef> Spaces { get; }
@@ -159,6 +173,9 @@ internal sealed partial class BoardDef
 
     public bool IsPlace(LinkDef l) => LinkPlaces || l.Place;
 
+    /// <summary>True when the link is drawn as a line: what the link says, else the board's <c>drawLinks</c>.</summary>
+    public bool IsDrawn(LinkDef l) => l.Draw ?? DrawLinks;
+
     /// <summary>Ways out of a space, in link order (a two-way link also leaves from its far end).</summary>
     public IReadOnlyList<Step> Out(string space) => _out[space];
 
@@ -191,7 +208,83 @@ internal static class BoardGenerators
         _ => Track(g),
     };
 
+    // ---- corners and sides (format reference, 27) ----
+
+    public const string CornerKind = "corner";
+    public const string SideKind = "side";
+    public const string CornerProp = "corner";
+    public const string PointOutline = "point";
+
+    /// <summary>A corner's place on the lattice of its board: whole numbers worked out from the cells, never from rounded positions.</summary>
+    private readonly record struct Corner(int A, int B) : IComparable<Corner>
+    {
+        public string Id => "v" + A + "," + B;
+        public int CompareTo(Corner other) => A != other.A ? A.CompareTo(other.A) : B.CompareTo(other.B);
+    }
+
+    /// <summary>
+    /// Adds a space for every corner of the cells, a hidden two-way <c>corner</c> link from each cell to each of its corners and,
+    /// when asked, a <c>side</c> link (a place, drawn) between the two corners of every side. <paramref name="cornersOf"/> gives a
+    /// cell's corners going round clockwise, so consecutive ones bound a side. Ids come from the lattice, so they are the same
+    /// whichever cell a corner is reached from and do not change when cells are removed.
+    /// </summary>
+    private static void AddCornersAndSides(
+        GeneratorDef g, List<SpaceDef> spaces, List<LinkDef> links, Func<int, int, Corner[]> cornersOf, Func<Corner, (double X, double Y)> position,
+        double w, double h)
+    {
+        var none = new Dictionary<string, object?>();
+        var corners = new SortedSet<Corner>();
+        var sides = new SortedSet<(Corner From, Corner To)>();
+        var cornerLinks = new List<LinkDef>();
+        for (var r = 0; r < g.Rows; r++)
+            for (var c = 0; c < g.Cols; c++)
+            {
+                var own = cornersOf(r, c);
+                for (var i = 0; i < own.Length; i++)
+                {
+                    corners.Add(own[i]);
+                    cornerLinks.Add(new LinkDef(CellId(r, c) + "-" + own[i].Id, CellId(r, c), own[i].Id, CornerKind, null, OneWay: false, Place: false, none, Draw: false));
+                    var next = own[(i + 1) % own.Length];
+                    sides.Add(own[i].CompareTo(next) < 0 ? (own[i], next) : (next, own[i]));
+                }
+            }
+        foreach (var corner in corners)
+        {
+            var (x, y) = position(corner);
+            spaces.Add(new SpaceDef(corner.Id, $"corner {corner.A + 1}, {corner.B + 1}", Round(x), Round(y), Round(w), Round(h), PointOutline,
+                new Dictionary<string, object?> { [CornerProp] = true }));
+        }
+        links.AddRange(cornerLinks);
+        if (!g.Sides) return;
+        foreach (var (from, to) in sides)
+            links.Add(new LinkDef(from.Id + "-" + to.Id, from.Id, to.Id, SideKind, null, OneWay: false, Place: true, none, Draw: true));
+    }
+
+    /// <summary>
+    /// After cells were switched off (26): a generated corner no remaining cell has goes, with its links; a generated side that
+    /// no remaining cell runs along goes too. What is left keeps its id, place and order.
+    /// </summary>
+    public static void Prune(List<SpaceDef> spaces, List<LinkDef> links)
+    {
+        var cellsAt = new Dictionary<string, HashSet<string>>();
+        foreach (var l in links)
+            if (l.Kind == CornerKind && IsGeneratedCorner(l.To))
+            {
+                if (!cellsAt.TryGetValue(l.To, out var cells)) cellsAt[l.To] = cells = [];
+                cells.Add(l.From);
+            }
+        var orphans = spaces.Where(s => IsGeneratedCorner(s.Id) && s.Outline == PointOutline && !cellsAt.ContainsKey(s.Id)).Select(s => s.Id).ToHashSet();
+        spaces.RemoveAll(s => orphans.Contains(s.Id));
+        links.RemoveAll(l => orphans.Contains(l.From) || orphans.Contains(l.To)
+            || (l.Kind == SideKind && IsGeneratedCorner(l.From) && IsGeneratedCorner(l.To) && !cellsAt[l.From].Overlaps(cellsAt[l.To])));
+    }
+
+    private static bool IsGeneratedCorner(string id) => id.Length > 1 && id[0] == 'v' && char.IsAsciiDigit(id[1]);
+
     private static double Round(double v) => Math.Round(v, 2);
+
+    /// <summary>How big a corner is drawn, as a share of a cell's width.</summary>
+    private const double PointSize = 0.3;
 
     private static IReadOnlyDictionary<string, object?> Props(params (string, long)[] items)
     {
@@ -223,6 +316,12 @@ internal static class BoardGenerators
                     int nr = r + dr, nc = c + dc;
                     if (nr >= 0 && nr < g.Rows && nc >= 0 && nc < g.Cols) links.Add(Link(CellId(r, c), CellId(nr, nc), kind));
                 }
+        if (g.Corners)
+            // Lattice point (a, b) is the top-left corner of cell (a, b). Clockwise from the top left.
+            AddCornersAndSides(g, spaces, links,
+                (r, c) => [new(r, c), new(r, c + 1), new(r + 1, c + 1), new(r + 1, c)],
+                corner => ((double)corner.B / g.Cols * 100, (double)corner.A / g.Rows * 100),
+                PointSize * 100 / g.Cols, PointSize * 100 / g.Rows);
         return (spaces, links, Round((double)g.Cols / g.Rows));
     }
 
@@ -259,6 +358,18 @@ internal static class BoardGenerators
                     if (nr >= 0 && nr < g.Rows && nc >= 0 && nc < g.Cols) links.Add(Link(CellId(r, c), CellId(nr, nc), kind));
                 }
             }
+        if (g.Corners)
+            // B counts half hex widths from the left edge; A counts the zigzag lines of corners from the top: line 2r holds the
+            // top corners of row r, line 2r + 1 its upper side corners (which are also row r - 1's bottom corners), and so on.
+            // Clockwise from the top.
+            AddCornersAndSides(g, spaces, links,
+                (r, c) =>
+                {
+                    var x = 2 * c + 1 + r % 2;
+                    return [new(2 * r, x), new(2 * r + 1, x + 1), new(2 * r + 2, x + 1), new(2 * r + 3, x), new(2 * r + 2, x - 1), new(2 * r + 1, x - 1)];
+                },
+                corner => (corner.B / 2.0 / totalW * 100, (corner.A / 2 * 3 + corner.A % 2) * (hexHeight / 4) / totalH * 100),
+                PointSize * 100 / totalW, PointSize * 100 / totalH);
         return (spaces, links, Round(totalW / totalH));
     }
 

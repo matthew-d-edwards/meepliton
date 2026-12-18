@@ -156,7 +156,8 @@ public class BoardTests
         Assert.Equal(19L, EvaluateWith(Map, "longestTrail(links(net), l => l.length)").GetInt64());
         Assert.Equal(0L, EvaluateWith(Map, "longestTrail([], l => l.length)").GetInt64());
         Assert.Equal(3L, EvaluateWith(Map, "longestTrail([link(net, \"ab\"), link(net, \"ab2\")], l => l.length)").GetInt64());
-        Assert.Contains("at most 60", EvaluationErrorWith(Map, "longestTrail(map(range(1, 61), i => link(net, \"ab\")), l => 1)"));
+        // A link named many times is still one link, and there is no cap on how many links may be given (format reference, 28).
+        Assert.Equal(1L, EvaluateWith(Map, "longestTrail(map(range(1, 61), i => link(net, \"ab\")), l => 1)").GetInt64());
     }
 
     [Fact]

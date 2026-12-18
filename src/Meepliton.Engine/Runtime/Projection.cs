@@ -77,10 +77,12 @@ internal static class Projection
         WriteStyle(w);
         if (model.Table is { } table) WriteTable(w, table, model);
 
-        var legal = LegalActions.For(game, state, viewer, limits).Select(a => hiddenIds.Mask(a, appearance)).ToList();
+        var listing = new ListingNote();
+        var legal = LegalActions.For(game, state, viewer, limits, null, listing).Select(a => hiddenIds.Mask(a, appearance)).ToList();
         w.WriteStartArray("legalActions");
         foreach (var a in legal) WriteAction(w, a);
         w.WriteEndArray();
+        if (listing.Cut is not null) w.WriteString("legalActionsCut", listing.Cut); // only when the list is not complete (24.1)
 
         PromptView.Write(w, model, state, viewer, legal, appearance, hiddenIds, budget, WriteInputs);
 
@@ -369,7 +371,8 @@ internal static class Projection
             foreach (var l in b.Links)
             {
                 var isPlace = b.IsPlace(l);
-                if (!isPlace && !b.DrawLinks) continue; // neither drawn nor a place: nothing for a client to show
+                var drawn = b.IsDrawn(l);
+                if (!isPlace && !drawn) continue; // neither drawn nor a place: nothing for a client to show
                 var (label, color) = appearance.OfLink(b, l);
                 writer.WriteStartObject();
                 if (isPlace) writer.WriteString("key", b.KeyOf(l)); else writer.WriteNull("key");
@@ -379,7 +382,8 @@ internal static class Projection
                 writer.WriteString("kind", l.Kind);
                 if (label is null) writer.WriteNull("label"); else writer.WriteString("label", label);
                 if (color is null) writer.WriteNull("color"); else writer.WriteString("color", color);
-                writer.WriteBoolean("drawn", b.DrawLinks);
+                writer.WriteBoolean("drawn", drawn);
+                WritePlaceValues(writer, b.KeyOf(l)); // a link's changeable values (25), only on a board that declares some
                 if (isPlace)
                 {
                     writer.WriteNumber("count", state.Zones[b.KeyOf(l)].Count);

@@ -71,10 +71,10 @@ internal static partial class Normalizer
     }
 
     /// <summary>A place's changeable values (a zone's or a board's <c>state</c>), only when it has some.</summary>
-    private static void WriteStateDecls(Utf8JsonWriter w, IReadOnlyList<PropertyDecl> decls)
+    private static void WriteStateDecls(Utf8JsonWriter w, IReadOnlyList<PropertyDecl> decls, string key = "state")
     {
         if (decls.Count == 0) return;
-        w.WriteStartObject("state");
+        w.WriteStartObject(key);
         foreach (var d in decls)
         {
             w.WritePropertyName(d.Name);

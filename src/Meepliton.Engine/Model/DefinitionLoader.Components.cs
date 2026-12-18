@@ -119,18 +119,18 @@ internal sealed partial class DefinitionLoader
     /// A <c>state</c> object: each changeable value is written as a bare starting value (any type, the old way) or as a
     /// declaration holding <c>type</c> (format reference, 21.1). <paramref name="clash"/> gives the error for a name that is not free.
     /// </summary>
-    private List<PropertyDecl> LoadStateDecls(JsonElement el, string path, Func<string, string?> clash)
+    private List<PropertyDecl> LoadStateDecls(JsonElement el, string path, Func<string, string?> clash, string key = "state")
     {
         var decls = new List<PropertyDecl>();
-        if (!el.TryGetProperty("state", out var st) || st.ValueKind == JsonValueKind.Null) return decls;
+        if (!el.TryGetProperty(key, out var st) || st.ValueKind == JsonValueKind.Null) return decls;
         if (st.ValueKind != JsonValueKind.Object)
         {
-            _bag.Error(Join(path, "state"), "'state' must be an object of starting values.");
+            _bag.Error(Join(path, key), $"'{key}' must be an object of starting values.");
             return decls;
         }
         foreach (var prop in st.EnumerateObject())
         {
-            var spath = Join(path, "state." + prop.Name);
+            var spath = Join(path, key + "." + prop.Name);
             if (!IsIdentifier(prop.Name)) _bag.Error(spath, BadName(prop.Name, "state name"));
             if (clash(prop.Name) is { } problem) _bag.Error(spath, problem);
             if (IsDeclaration(prop.Value))

@@ -12,7 +12,7 @@ and runs definitions. The **custom module** (`GameId = "custom"`) hosts the engi
 existing `IGameModule` / `IGameHandler` contracts, which are not changed.
 
 **How to read this document.** It grows by appending. Later sections and the "Settled details"
-lists (17, 18.4, 19.6, 20.6, 21.4) overrule earlier text where they disagree. Earlier text is kept
+lists (17, 18.4, 19.6, 20.6, 21.4) and sections 24 to 28 overrule earlier text where they disagree. Earlier text is kept
 for history and marked "Superseded: see …" where a later part replaces it. When in doubt, the
 later section wins, and the code and its tests win over both.
 
@@ -41,6 +41,11 @@ later section wins, and the code and its tests win over both.
 21. Declared properties, change rules on anything and input mappings (21.4 settled details)
 22. Editor data: the `builder` key
 23. The free table: `table.widgets`, two grids, any rectangle anywhere
+24. Lists of moves that are cut short, and limits that never depend on the machine
+25. Values on links: `linkState`, and drawing one link
+26. Holes: switching generated spaces and links off
+27. Corners and sides on generated grid and hex boards
+28. Trails that a space can break, and a trail search with a fixed bound
 
 ---
 
@@ -301,7 +306,7 @@ Rules:
 | Definition size | 256 KB |
 | `builder` editor data inside a definition (section 22) | 128 KB, 120 levels deep |
 | Serialized state size | 512 KB |
-| Wall clock per action (checked every 1,024 steps) | 250 ms |
+| ~~Wall clock per action (checked every 1,024 steps)~~ | ~~250 ms~~ *Superseded: see 24.2. There is no time limit inside the engine; steps are the only measure.* |
 | Legal actions enumerated per player | 500 |
 | Widgets in `table.widgets` (section 23) | 150 (`EngineLimits.MaxWidgets`); `text` widget text cut at 1,000 characters |
 
@@ -723,7 +728,7 @@ Auctions and price-ladder markets need nothing new: they are phases plus variabl
 | `edgesBetween(a, b)` | Connections joining two places |
 | `reachable(start, e => bool)` | Places reachable from `start` using only connections that pass the test (includes `start`) |
 | `pathCost(from, to, e => int)` | Cheapest total cost of a route between two places, or `null` if none; costs must not be negative |
-| `longestTrail(edges, e => int)` | Greatest total weight of a continuous route through the given connections that uses none twice (at most 60 connections) |
+| `longestTrail(edges, e => int)` | Greatest total weight of a continuous route through the given connections that uses none twice (at most 60 connections; superseded: see 28) |
 | `region(start, s => bool)` | On a grid: the orthogonally connected cells around `start` that pass the test (empty if `start` fails) |
 
 These calculations are charged to the step budget like everything else.
@@ -845,7 +850,7 @@ A space or link value has read-only properties: `id`, `label`, `kind`
 | `reachable(start, l => bool)` | Spaces reachable from `start` along links that pass the test (includes `start`) |
 | `spread(start, s => bool)` | `start` and the linked spaces around it that pass the test, growing outward (empty when `start` fails) |
 | `pathCost(from, to, l => int)` | Cheapest total cost of a route, or `null`; costs must not be negative |
-| `longestTrail(links, l => int)` | Greatest total weight of a continuous route through those links using none twice (at most 60 links) |
+| `longestTrail(links, l => int)` | Greatest total weight of a continuous route through those links using none twice (at most 60 links; superseded: see 28) |
 | `spaceOf(piece)` | The space or link a piece is on, or `null` |
 
 **Shorthands** kept for convenience; each is defined by the generic model and works on any
@@ -2114,3 +2119,328 @@ interface WidgetView {
 expansion's `table` is overlaid key by key (18.4): one that writes `widgets` replaces the base's list as a whole; one that does
 not keeps the base's, and what it adds appears through the renderer's safety net, not through the engine. To add one widget
 an expansion must repeat the list.
+
+## 24. Lists of moves that are cut short, and limits that never depend on the machine
+
+### 24.1 A list of moves says when it is not complete
+
+The list of a player's legal moves holds at most 500 (`EngineLimits.MaxLegalActions`) and is worked out within the action
+step budget (100,000). Before this section both limits cut the list silently.
+
+- **What is cut.** `count`: the list holds 500 moves and at least one more legal move exists (or could not be ruled out before
+  the step budget ran out). `steps`: the step budget ran out before the list held 500. A list of exactly 500 moves with nothing
+  left over is complete and is not marked. The same holds for the candidates of one input (`inputs[].candidates`, 15.1) and for
+  the pieces a question offers (20.5): more than 500 candidates marks the list `count`.
+- **A move that is not listed can still be played.** `Apply` checks the move that was sent against its own parameters'
+  candidates and requirements, never against the list. A cut list hides moves from players and bots; it forbids none.
+- **Engine.** `GameEngine.ListLegalActions(game, state, playerId, limits?)` returns
+  `LegalActionList { Actions, Cut, Message }`: `Cut` is `null`, `"count"` or `"steps"`; `Message` is a sentence for people, null
+  when `Cut` is null. `GetLegalActions` is unchanged and returns `Actions`.
+- **View.** `legalActionsCut: "count" | "steps"` is written right after `legalActions`, **only when that viewer's list was cut**.
+  A view of a complete list is byte-for-byte what it was. It says something about the viewer's own choices only.
+- **Order of the list** is unchanged: actions in the phase's order, candidates in the order `from` gives them, the first
+  parameter varying slowest. The first 500 are therefore always the same 500 for the same state.
+- **Simulator and gamecheck.** `SimulationReport.ListingCuts` counts the lists cut by `count` that the bots were given. It is
+  not a failure (the games go on) and `gamecheck` prints one `note:` line when it is above zero. A list cut by `steps` is, as
+  before, a limit hit: it is reported in `RuleErrors` and `LimitHits`, and the simulated game stops.
+- **Validator.** A warning on `actions[i].params` when the leading `pick` parameters of an action can multiply to more than 500
+  combinations. Only sizes that can be read off the definition count: `spaces(board)`, `links(board)`, `cells(board)`,
+  `corners(board)`, `players`, `order`, a written-out list, `range` between two written numbers, and any of those inside
+  `filter`, `sortBy`, `reverse`, `distinct`, `without` or `take`. A parameter whose size cannot be read off counts as one, and
+  the warning needs at least two countable parameters, so it is never given on a guess. None of the bundled examples draws it.
+- Rule errors met after the list is full are not reported (combinations past the cap were never examined before either).
+
+### 24.2 No clock inside the engine
+
+- The 250 ms wall-clock limit of section 2 is **removed** (`EngineLimits.MaxWallClock` no longer exists, and `Budget` holds no
+  timestamp). It was checked every 1,024 steps on every path that runs rules: `Apply`, game creation, listing moves, `Explain`
+  and views. A move that took 200 ms on one machine and 300 ms on another was accepted on the first and rejected on the second
+  with "the action took longer than 250 ms", which breaks 3 ("the same definition, players, seed and action sequence must
+  produce byte-identical state").
+- **Steps are the only measure.** Every limit that can reject a move, cut a list or end a search is a count: interpreter steps
+  (100,000 per action, shared by everything the action sets off), phase changes, rule firings, watched-value steps, the search
+  budget of 15.1 (2,000 completions) and the trail search bound of 28. The same state and the same action therefore always
+  give the same answer.
+- The engine reads no clock at all. Time for timers is an input (17, "Time is an input").
+- **Hosts may still time out a request** (the preview endpoint's 2 seconds, the simulate endpoint's 10 seconds, `gamecheck`'s
+  60 seconds per player count). Those cancel a request that produces no stored state; they never decide whether a move in a
+  room is legal.
+- Work that built-in functions do in one call is charged in proportion to its size (list functions per item, board searches
+  per link looked at), which is what keeps 100,000 steps a bound on real work.
+
+## 25. Values on links
+
+A link can hold declared values exactly as a space can (21.1, 21.4): who owns it, how much of it is built, what it costs to
+pass. Nothing here is specific to a kind of game; a link's values are the link-side twin of a board's `state`.
+
+### 25.1 Shape
+
+```jsonc
+"boards": [ { "id": "map", "drawLinks": true,
+    "state":     { "level": { "type": "number", "min": 0, "max": 5 } },          // values of each space (21.1)
+    "linkState": { "owner": { "type": "player" },                                // values of each link
+                   "built": { "type": "number", "min": 0, "max": 3 }, "toll": 2 },
+    "spaces": [ { "id": "a" }, { "id": "b" } ],
+    "links":  [ { "id": "ab", "from": "a", "to": "b", "props": { "length": 3 },
+                  "state": { "built": 1 },                                       // this link's own starting values
+                  "draw": true } ] } ]                                           // 25.4
+```
+
+- `boards[].linkState` is declared like `state`: each entry is a bare starting value (type `any`) or a declaration with `type`
+  (every type of 21.1, the same defaults when `initial` is left out). It declares the values of **every link of that board**,
+  whether or not the link is a place, generated, hand-written or added in play.
+- `links[].state` gives only starting values for that link, as `spaces[].state` does for a space. A name not declared under
+  `linkState`, or a value that does not fit its declaration, is an error at `boards[i].links[j].state.<name>`.
+- **Errors:** a name that is `id`, `label`, `kind` or `state`; a name that is not an identifier; a name declared under both
+  `state` and `linkState` of one board ("declared under both"), so that `board.name` always means one thing; a name that is also
+  a fixed `props` key of one of the board's links ("a value is either fixed or changeable").
+- A hand-written link that merges into a generated one (17) may give `state`; its values are laid over the generated link's.
+
+### 25.2 In rules
+
+- **Read:** `l.owner`, `l.built`; `l.state.built` is the same as `l.built`. A link reads `id`, `label` and `kind` first, then
+  its fixed `props`, then its changeable values; a name it has none of reads as nothing (null), as on a space.
+- **Assign:** `l.owner = me;`, `l.built += 1;`. The value is checked against the declaration (`clamp` pins a number), and a
+  value outside it is a rule error. Assigning a name the board does not declare is a rule error ("declare it under the board's
+  'linkState'"), and a validator error when it can be seen in the text. Assigning to a link that has been removed is a rule
+  error.
+- **Change rules (21.2):** `{ "on": "changed", "of": "map.owner", ... }` fires for every link of `map` whose `owner` changes,
+  with `thing` bound to the link, `old` and `new`. `map.state.owner` is accepted too. Because a name belongs to the spaces or to
+  the links of a board, never both, `board.name` needs no extra word. As for spaces, a change is only recorded when a rule
+  watches that value, changes made by `setup` fire nothing, and a change is dropped when its link is removed before it is
+  reacted to.
+- `removeLink` (and `removeSpace`, for the links it takes with it) forgets the link's values. A link added in play with
+  `addLink` starts from the declared values; `addLink`'s map may not set a name that is a changeable value (rule error: set it
+  after adding).
+- A `place` value may hold a link, as before (21.4).
+
+### 25.3 State, undo, view
+
+- **State.** Link values live in `places`, next to the values of zones and spaces, under the link's key `"<board>@~<link>"`
+  (the key a link has as a place, used here for every link). Only values that differ from their start are written, so a link
+  set back to its start disappears and `places` itself is absent when nothing differs. **Order of `places`:** zones (player
+  zones per seat), then for each board its spaces and its links that are places, as always; then for each board that declares
+  `linkState`, its other links in board order. Inside one entry, values are in declared order.
+- **Older saved states** have no link keys and need none: a key that is absent means "all at their start". A `places` key that
+  names neither a place nor a link of the board as it now is refuses the state, as before.
+- **Undo.** A mark is a whole saved state (20.2, 20.6), so link values go back with everything else.
+- **View.** A `LinkView` gains `state: Record<string, Json>` with every declared value in declared order, **only on a board that
+  declares `linkState`**, written after `drawn`. Link values are public to every viewer, like place values (21.4); the id of a
+  piece the viewer cannot see is masked with its `~` token, as in every projected value. A link that is in no view (neither
+  drawn nor a place, 12.4) shows no values: keep it drawn, or make it a place, when players must see them.
+- **Normalized form.** `linkState` is written directly after `state` on the board, only when it declares something. A link's
+  `state` is written after its `props`, only when it has starting values. Definitions without either are byte-for-byte unchanged.
+
+### 25.4 Drawing one link
+
+`"draw": true | false` on a link says whether that link is drawn as a line, whatever the board's `drawLinks` says; left out,
+the link follows the board. `LinkView.drawn` is now this per-link answer (it was the board's `drawLinks` on every link), and a
+link is left out of the view only when it is neither drawn nor a place. `draw` is written in the normalized form after `place`,
+only when the link states it. `addLink`'s map accepts `draw`. Generated sides (27) use it so that a board's sides are drawn
+while its cell-to-cell links are not.
+
+## 26. Holes: switching generated spaces and links off
+
+A generator makes a full rectangle. `off` takes pieces of it out, so a map can have any outline and holes in it.
+
+```jsonc
+{ "id": "fen", "generate": { "kind": "hex", "rows": 5, "cols": 5 },
+  "spaces": [ { "id": "0,4", "off": true }, { "id": "2,2", "off": true, "when": "option.lake" } ],
+  "links":  [ { "id": "1,0-1,1", "off": true } ] }
+```
+
+- **A `spaces` entry with `"off": true`** names a generated space by `id`. That space is not made, and neither is any link that
+  touches it. It has no place key, holds no pieces, is in no view and is found by no function: `space`, `cell`, `go`, `linked`,
+  `ray`, `line` and the path functions behave as at the edge of the board (`line` and `ray` stop at a hole).
+- **A `links` entry with `"off": true`** names a generated link by `id` (or by `from` and `to`, which give the id `from-to`). Only
+  that link goes; its spaces stay. Generated grid, hex and track links are one-way, one per direction (12.1), so a wall between
+  two cells takes two entries.
+- **Nothing else changes.** Every other space and link keeps its id, label, position, size, properties and its place in the
+  order of `spaces(board)` and `links(board)`. The board's `aspect` is unchanged.
+- `rows(board)` and `cols(board)` are still "one more than the largest `row` / `col` left", so they shrink only when a whole
+  last row or column is switched off.
+- **Errors.** `off` on an id the generator does not make, or that was already switched off (path `…spaces[i].off`: "not one the
+  generator makes"; a hand-written space or link is simply left out instead); the same id in an `off` entry and another entry
+  ("Duplicate space id"); `off` that is not true or false; an `off` link with neither `id` nor `from` and `to`. A hand-written
+  link to a switched-off space is "Unknown space".
+- **Warning.** An `off` entry says only which one: any other key on it (`label`, `props`, …) is ignored with a warning naming it.
+  `"off": false` is the same as leaving `off` out.
+- **`when`** (16.2) works on an `off` entry like on any element of `spaces` and `links`: when it is false the entry is dropped
+  and the space stays. This is how one definition holds several maps.
+- **Limits.** The generator's cells must fit a board before anything is switched off (`rows × cols` ≤ 400); the board's and the
+  game's totals of spaces and links are counted after.
+- **In play.** A switched-off id is free: `addSpace(board, "0,4")` may add a space with that id later (15.4). `removeSpace` and
+  `removeLink` are unchanged; they are for changes during play and are stored in the state, `off` is part of the definition.
+- **Normalized form.** `off` entries are written as `{ "id": "…", "off": true }` and nothing else, after the other entries of
+  `spaces` (and of `links`), in the order written. Normalizing the result again changes nothing. A board with no `off` entry is
+  byte-for-byte what it was.
+- **State and view.** Nothing new: a switched-off space is simply absent from `zones` and from `BoardView.spaces`.
+
+## 27. Corners and sides on generated boards
+
+Pieces often sit not in a cell but on a corner where cells meet, or along a side between two corners: buildings and roads,
+fences and walls, stones on the points of a grid. The `grid` and `hex` generators can write these out. They are ordinary
+spaces and links (12.1); nothing in the engine knows what a corner is.
+
+### 27.1 Shape
+
+```jsonc
+"generate": { "kind": "hex", "rows": 5, "cols": 5, "corners": true, "sides": true }
+```
+
+- `corners` (default false): one space for every corner of the cells, and one hidden link from each cell to each of its corners.
+- `sides` (default false): one link between the two corners of every side of a cell. `sides` needs `corners` (error at
+  `generate.sides`). Both are errors on a `track` ("Only grid and hex boards have corners and sides").
+- **Normalized form:** `corners` and `sides` are written after `cols` (after `diagonals` on a grid), each **only when true**.
+
+### 27.2 What is generated
+
+**Corners.** Id `v<a>,<b>`, where `a` and `b` are whole-number lattice coordinates worked out from the cells (never from rounded
+positions), so a corner has one id whichever cell it is reached from:
+
+| Board | `a` | `b` | Corners of cell (`r`, `c`), clockwise |
+|---|---|---|---|
+| `grid` | lattice row, 0 … `rows` | lattice column, 0 … `cols` | from the top left: `v r,c` · `v r,c+1` · `v r+1,c+1` · `v r+1,c` |
+| `hex` | the zigzag line of corners, 0 … `2·rows+1`, from the top | half hex widths from the left edge, 0 … `2·cols+1` | with `x = 2c + 1` (`+ 1` on odd rows), from the top: `v 2r,x` · `v 2r+1,x+1` · `v 2r+2,x+1` · `v 2r+3,x` · `v 2r+2,x-1` · `v 2r+1,x-1` |
+
+- A corner space has the fixed property `corner: true` (cells have no `corner` property, so it reads as nothing), label
+  `"corner <a+1>, <b+1>"`, outline `"point"` and no `row` or `col` (so `cell`, `step`, `line`, `around`, `rows` and `cols` see
+  cells only). Its position is the exact corner of its cells' outlines, rounded to two decimals like every generated position;
+  its size is 0.3 of a cell's width, the same on both axes.
+- Corner spaces come after the cells in `spaces(board)`, ordered by `a`, then `b`.
+
+**Cell-to-corner links.** Kind `corner`, id `<cell id>-<corner id>` (for example `0,0-v0,1`), from the cell to the corner,
+two-way, not a place, never drawn (`draw: false`), so they are in no view. They come after the cell-to-cell links, cell by cell,
+each cell's corners clockwise as in the table.
+
+**Sides.** Kind `side`, id `<from>-<to>` with the two corner ids in lattice order (`a`, then `b`; for example `v0,1-v1,2`),
+two-way, **a place** (`place: true`, key `"<board>@~<id>"`) and **drawn** (`draw: true`) whatever the board's `linkPlaces` and
+`drawLinks` say. They come last in `links(board)`, ordered by `from`, then `to`.
+
+A hand-written entry with the id of a generated corner or side merges into it like into any generated space or link (17): that
+is how a corner gets a label, a colour or a property (a harbour), and a side a property (a river). Sides take the board's
+`linkState` (25) like every link.
+
+### 27.3 Asking about them
+
+No function is specific to corners or sides. The kinds do the work:
+
+| Question | Expression |
+|---|---|
+| The corners of a cell (clockwise) | `linked(cell, "corner")` |
+| The cells at a corner (board order) | `linked(corner, "corner")` |
+| The corners one side away | `linked(corner, "side")` |
+| The sides at a corner | `linksAt(corner, "side")` |
+| The two corners of a side | `ends(side)` |
+| The one or two cells a side runs along | `beside(side, "corner")` |
+| The sides of a cell | `linksWithin(linked(cell, "corner"), "side")` |
+| The side between two cells | `linksWithin(intersect(linked(a, "corner"), linked(b, "corner")), "side")` |
+
+Functions added or widened for this, all general (they work on any board, hand-drawn ones included):
+
+| Function | Result |
+|---|---|
+| `cells(board)` | The spaces that have `row` and `col` properties, in board order |
+| `corners(board)` | The spaces whose `corner` property is true, in board order (generated, or marked so by hand) |
+| `links(board, kind)` | `links(board)` narrowed to one kind (`kind` is optional) |
+| `linksAt(space, kind)` | `linksAt(space)` narrowed to one kind (`kind` is optional) |
+| `beside(link)` / `beside(link, kind)` | The spaces one link away from **both** ends of the link (optionally only along links of that kind), not counting the ends, in the order the link's `from` end lists them |
+| `linksWithin(spaces)` / `linksWithin(spaces, kind)` | The links whose two ends are both among the given spaces (of one board), in board order |
+
+Things to know on a board with corners:
+
+- `spaces(board)` is cells **and** corners; use `cells(board)` or `corners(board)`.
+- `linked(s)`, `neighbors(s)`, `distance`, `reachable`, `spread`, `groups` and `pathCost` follow every link, so without a kind
+  or a test they step from a cell onto its corners. Name the kind (`linked(cell, "e")`), or test the link or space.
+- Pieces sit on a corner as on any space (`move(hut, corner)`) and on a side as on any link that is a place (`move(road, side)`,
+  `isEmpty(side)`, `spaceOf(road)` gives the side).
+- A parameter's label for a corner is its label; for a side, `"corner 1, 2 – corner 2, 3"` (12.4).
+
+### 27.4 Corners, sides and holes
+
+When cells are switched off (26): a generated corner that no remaining cell has is removed with its links, and a generated side
+that no remaining cell runs along is removed. A corner or side on the edge of a hole stays, because a remaining cell still has
+it. What remains keeps its id, position and order (ids are lattice coordinates, not counters). A corner or a side can also be
+switched off by hand like any generated space or link; switching a corner off takes its sides with it.
+
+### 27.5 View
+
+Nothing is added to the shape of the view; corners and sides arrive through what is already there.
+
+- A corner is a `SpaceView` with `outline: "point"` (a new value of `outline`), its centre in `x`, `y` and its size in `w`, `h`.
+  `"point"` means: a small round target drawn **above** the area spaces of the board. It is also accepted on hand-written
+  spaces and by `addSpace`.
+- A side is a `LinkView` with `kind: "side"`, a `key` (it is a place), `drawn: true`, `from` and `to` naming its two corner
+  spaces, `count` and `cards`, and `state` when the board declares `linkState` (25.3). The renderer draws it as the segment
+  between its two corners' centres and makes that segment the click target for the key.
+- Cell-to-corner links are not in the view (12.4: neither drawn nor a place).
+
+### 27.6 Limits
+
+No limit is raised. Corners count towards the 400 spaces of a board and the 2,000 of a game, and corner links and sides towards
+3,000 and 12,000 links, because the state keeps a key for every space and every link that is a place, and every view lists
+them. What fits: a square board up to 13 × 13 (169 cells + 196 corners), a hex board up to 10 × 10 (100 cells + 240 corners).
+A 5 × 5 hex board with corners and sides has 25 cells, 70 corners, 94 sides and 150 cell-to-corner links: 95 spaces and well
+under 400 links. A bigger board says "A board can have at most 400 spaces (this one has 481)".
+
+## 28. Trails that a space can break, and a trail search with a fixed bound
+
+"The longest road" is a general question about any network: the heaviest route through a set of links that uses no link twice.
+Two things were missing. A space on the way could not break the route (a rival's piece on a junction cuts a road in two), and
+the search refused more than 60 links outright while having no bound of its own on a looped network below 60.
+
+### 28.1 Shape
+
+`longestTrail(links, l => int)` and `longestTrail(links, l => int, s => yes/no)`.
+
+- `links`: a list of links of one board ("longestTrail() needs links from a single board."; anything that is not a link is a
+  rule error). A link named more than once counts once, at its first position. An empty list gives 0.
+- The second argument gives each link's weight, asked once per link, in list order. Weights may be any whole number.
+- The third argument is optional. It is asked once for each space the links touch, in the order the links first name them
+  (`from` before `to`), and answers whether a trail may **pass through** that space.
+- The result is a whole number, never less than 0 (a trail with no links weighs 0).
+- A one-way link is walked from `from` to `to` only, as before.
+
+### 28.2 What breaks a trail
+
+- A trail is a walk from space to space along the given links that uses no link twice. It may visit a space more than once.
+- A space that fails the third argument can be the **first** or the **last** space of a trail but never one in the middle: a
+  trail that arrives there ends there. So a blocked junction splits a road into the parts on either side of it, and each part
+  still counts up to and including the link that reaches the junction.
+- A loop that leaves a blocked space and comes back to it is a trail (it starts and ends there).
+- Without the third argument every space can be passed, which is the behaviour before this section; every existing definition
+  gives the same result as before.
+- The usual use: `longestTrail(filter(links(map, "side"), l => l.owner == me), l => 1, s => count(s) == 0 or owner(top(s)) == me)`.
+  The test is an ordinary expression, so "what blocks" is the game's business: a piece, a declared value on the space, a
+  property.
+
+### 28.3 The bound
+
+- The 60-link cap is **removed** (the rule error "longestTrail() takes at most 60 links" no longer exists). The size of the
+  list is limited only by how many links a board can have.
+- The search is depth-first and tries starting spaces in the order the links first name them, and at each space the links in
+  list order. One **search step** is one arrival at a space (including each start).
+- One call takes at most **10,000 search steps** (`EngineLimits.MaxTrailSteps`). When the bound is reached the search stops
+  and the call gives **the best weight found so far**. That is always the weight of a real trail, so it is never too high; it
+  may be lower than the true longest.
+- **The move is not rejected** and nothing is reported to the player. The step count depends only on the links, their order
+  and the test, so the same state gives the same answer on every machine and on every replay.
+- Each search step is also one interpreter step of the action (100,000, section 2). Several calls in one move, one per player
+  say, therefore fit: four calls at the bound use 40,000. If the action's own budget runs out the action fails with the
+  step-limit error as for any other work, which is equally deterministic.
+- What fits inside the bound, measured on every side of a generated board taken as one network with no blocked space (the
+  worst case: one owner, every loop closed): 19 links (hex 2 × 2) take 4,286 steps and 12 links (grid 2 × 2) 2,069; 17 links on
+  a grid 2 × 3 need 17,524 and are cut, as is anything denser. Real networks are far sparser than a full lattice: the
+  ridge-lines example never passes 129 steps in 3,600 calls. Fifteen links on a hex map close at most
+  three loops, which is part of the 19-link case, so a game with about that many roads per player is searched in full.
+- **Seeing it.** `Apply` with `trace: true` adds one entry with step `finish` and kind `searchCut` when a search stopped at the
+  bound during the move, saying how many times. `SimulationReport.SearchCuts` counts them over the simulated games and
+  `gamecheck` prints a `note:` line when it is not 0; it is not a failure. Searches made while listing moves, explaining
+  or building a view are cut the same way but not reported.
+- Nothing is stored: the count of cuts is not part of the saved state, the view or the content hash.
+
+### 28.4 Normalized form, hashing, expansions
+
+`longestTrail` is a function, so the definition format, the normalized form and its key order do not change, and no existing
+definition's content hash changes. An expansion uses it like any function. The function catalogue lists it with two required
+parameters and one optional.

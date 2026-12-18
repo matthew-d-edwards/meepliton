@@ -1,8 +1,8 @@
 namespace Meepliton.Engine;
 
 /// <summary>
-/// Budgeted tree-walking interpreter. Every node costs one step; the wall clock is checked every
-/// 1,024 steps. There is no reflection and no way to reach .NET: names resolve only to rule values.
+/// Budgeted tree-walking interpreter. Every node costs one step, and steps are the only limit: no clock is read.
+/// There is no reflection and no way to reach .NET: names resolve only to rule values.
 /// </summary>
 internal sealed partial class Interpreter : IRuleEvaluator
 {
@@ -135,15 +135,21 @@ internal sealed partial class Interpreter : IRuleEvaluator
                         notify: Model.Changes.PieceProps.Contains((piece.Set, g.Prop)));
                     return;
                 }
-                if (target is ZoneRef place && Model.HasPlaceState)
+                if (target is ZoneRef or LinkRef && Model.HasPlaceState)
                 {
-                    var decls = Model.PlaceDecls(place.Key);
+                    var isLink = target is LinkRef;
+                    var placeKey = isLink ? ((LinkRef)target).Key : ((ZoneRef)target).Key;
+                    if (isLink && State.PlaceOf(Model, placeKey) is null) throw new RuleException("That link is no longer on the board.");
+                    var decls = Model.PlaceDecls(placeKey);
                     if (decls.FirstOrDefault(d => d.Name == g.Prop) is { } placeDecl)
                     {
-                        State.SetPlaceValue(Model, place.Key, g.Prop, Store(placeDecl, value), notify: Model.Changes.PlaceProps.Contains((GameState.PlaceOwner(place.Key), g.Prop)));
+                        State.SetPlaceValue(Model, placeKey, g.Prop, Store(placeDecl, value), notify: Model.Changes.PlaceProps.Contains((GameState.PlaceOwner(placeKey), g.Prop)));
                         return;
                     }
-                    if (decls.Count > 0) throw new RuleException($"Cannot assign to '{g.Prop}': this place has no changeable value of that name; declare it under 'state'.");
+                    if (decls.Count > 0)
+                        throw new RuleException(isLink
+                            ? $"Cannot assign to '{g.Prop}': this link has no changeable value of that name; declare it under the board's 'linkState'."
+                            : $"Cannot assign to '{g.Prop}': this place has no changeable value of that name; declare it under 'state'.");
                 }
                 throw new RuleException($"Cannot assign to '{g.Prop}': only player variables, 'team' and declared piece state can be assigned.");
             default:

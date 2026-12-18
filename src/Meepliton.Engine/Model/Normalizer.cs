@@ -385,12 +385,16 @@ internal static partial class Normalizer
                 w.WriteNumber("rows", g.Rows);
                 w.WriteNumber("cols", g.Cols);
                 if (g.Kind == "grid") w.WriteBoolean("diagonals", g.Diagonals);
+                if (g.Corners) w.WriteBoolean("corners", true);
+                if (g.Sides) w.WriteBoolean("sides", true);
             }
             w.WriteEndObject();
         }
         WriteStateDecls(w, b.StateDecls);
+        WriteStateDecls(w, b.LinkStateDecls, "linkState");
         w.WriteStartArray("spaces");
         foreach (var s in b.HandSpaces) WriteSpace(w, s);
+        foreach (var id in b.OffSpaces) WriteOff(w, id);
         w.WriteEndArray();
         if (b.Look is { } look)
         {
@@ -400,7 +404,17 @@ internal static partial class Normalizer
         }
         w.WriteStartArray("links");
         foreach (var l in b.HandLinks) WriteLink(w, l);
+        foreach (var id in b.OffLinks) WriteOff(w, id);
         w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    /// <summary>A generated space or link the definition switched off (26): only its id, after the entries that describe something.</summary>
+    private static void WriteOff(Utf8JsonWriter w, string id)
+    {
+        w.WriteStartObject();
+        w.WriteString("id", id);
+        w.WriteBoolean("off", true);
         w.WriteEndObject();
     }
 
@@ -417,15 +431,19 @@ internal static partial class Normalizer
         if (s.Color is not null) w.WriteString("color", s.Color);
         if (s.Image is not null) w.WriteString("image", s.Image);
         WriteProps(w, s.Props);
-        if (s.StateInitial is { Count: > 0 } starts)
+        WriteStarts(w, s.StateInitial);
+        w.WriteEndObject();
+    }
+
+    /// <summary>A space's or link's own starting values, only when it has some.</summary>
+    private static void WriteStarts(Utf8JsonWriter w, IReadOnlyDictionary<string, object?>? starts)
+    {
+        if (starts is not { Count: > 0 }) return;
+        w.WriteStartObject("state");
+        foreach (var (key, value) in starts)
         {
-            w.WriteStartObject("state");
-            foreach (var (key, value) in starts)
-            {
-                w.WritePropertyName(key);
-                WriteValue(w, value);
-            }
-            w.WriteEndObject();
+            w.WritePropertyName(key);
+            WriteValue(w, value);
         }
         w.WriteEndObject();
     }
@@ -440,7 +458,9 @@ internal static partial class Normalizer
         if (l.Label is not null) w.WriteString("label", l.Label);
         w.WriteBoolean("oneWay", l.OneWay);
         w.WriteBoolean("place", l.Place);
+        if (l.Draw is { } draw) w.WriteBoolean("draw", draw);
         WriteProps(w, l.Props);
+        WriteStarts(w, l.StateInitial);
         w.WriteEndObject();
     }
 

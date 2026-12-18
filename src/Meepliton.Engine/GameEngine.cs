@@ -271,10 +271,19 @@ public static class GameEngine
     /// Lists what <paramref name="playerId"/> may do right now (at most 500 actions). An action with a pickMany, order,
     /// number or text parameter is listed once, with <see cref="LegalAction.Inputs"/> describing what is left to fill in.
     /// </summary>
-    public static IReadOnlyList<LegalAction> GetLegalActions(CompiledGame game, JsonElement state, string playerId)
+    public static IReadOnlyList<LegalAction> GetLegalActions(CompiledGame game, JsonElement state, string playerId) =>
+        ListLegalActions(game, state, playerId).Actions;
+
+    /// <summary>
+    /// The moves a player may make, with a note when the list was cut short at the cap or by the step budget (format reference, 24.1).
+    /// The cut depends only on the state, never on how fast the machine is.
+    /// </summary>
+    public static LegalActionList ListLegalActions(CompiledGame game, JsonElement state, string playerId, EngineLimits? limits = null)
     {
         var current = StateJson.Read(game.Model, state);
-        return LegalActions.For(game, current, playerId, EngineLimits.Default).Select(a => new LegalAction(
+        var note = new ListingNote();
+        var used = limits ?? EngineLimits.Default;
+        var actions = LegalActions.For(game, current, playerId, used, null, note).Select(a => new LegalAction(
             a.Type,
             a.Label,
             a.Params.ToDictionary(kv => kv.Key, kv => JsonSerializer.SerializeToElement(Values.Wire(kv.Value))),
@@ -284,6 +293,7 @@ public static class GameEngine
                 i.Candidates?.Select(c => new LegalCandidate(JsonSerializer.SerializeToElement(Values.Wire(c.Value)), c.Label)).ToList(),
                 i.Min, i.Max, i.MaxLength)).ToList(),
             InputMap.Of(game.Model, a))).ToList();
+        return new LegalActionList(actions, note.Cut, ListingNote.Message(note.Cut, used));
     }
 
     /// <summary>

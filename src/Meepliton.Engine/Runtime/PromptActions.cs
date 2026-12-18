@@ -10,7 +10,8 @@ internal static class PromptActions
     public static PromptInstance? Newest(GameState state, string player) => state.Prompts.LastOrDefault(p => p.Player == player);
 
     /// <summary>The answers on offer for an open question. A question that asks for a value is one action with <see cref="RunnableAction.Inputs"/>.</summary>
-    public static List<RunnableAction> For(CompiledGame game, GameState state, PromptInstance open, EngineLimits limits, List<(string Message, bool IsLimit)>? problems)
+    public static List<RunnableAction> For(CompiledGame game, GameState state, PromptInstance open, EngineLimits limits, List<(string Message, bool IsLimit)>? problems,
+        ListingNote? note = null)
     {
         var model = game.Model;
         RunnableAction Answer(string choice, string label) =>
@@ -30,6 +31,8 @@ internal static class PromptActions
             var budget = new Budget(limits);
             var domain = ActionInputs.Domain(def.Input, RuleEvaluators.Create(model, state, budget, open.Player, allowRandom: false), state, budget, PromptHost.ArgScope(def, open.Args));
             var look = new CardAppearance(model, state, budget, open.Player);
+            if (def.Input.Kind is ParamKind.Pick or ParamKind.PickMany or ParamKind.Order && domain.Candidates.Count > limits.MaxLegalActions)
+                note?.Mark(ListingNote.Count);
             if (def.Input.Kind == ParamKind.Pick)
             {
                 // Choosing one piece is listed once per candidate, like an action with a pick parameter.
