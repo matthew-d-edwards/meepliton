@@ -217,7 +217,7 @@ function RouteField({ input, value, onChange, names }: FieldProps & { names: Rea
   const line = trail.map(placeName).join(' \u2192 ')
   return (
     <>
-      <p className={styles.formCount} role="status" aria-live="polite">{line}{ready ? '. Ready' : ''}</p>
+      <p className={styles.formCount} role="status" aria-live="polite" aria-atomic="true">{line}{ready ? '. Ready' : ''}</p>
       {next.length > 0 && (
         <div className={styles.buttonRow} role="group" aria-label={`Next on ${input.label}`}>
           {next.map(step => {
@@ -231,8 +231,8 @@ function RouteField({ input, value, onChange, names }: FieldProps & { names: Rea
         </div>
       )}
       <div className={styles.buttonRow}>
-        <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} disabled={picked.length === 0} onClick={() => onChange(picked.slice(0, -1))}>Back</button>
-        <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} disabled={picked.length === 0} onClick={() => onChange([])}>Clear</button>
+        <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} disabled={picked.length === 0} aria-label="Back one step" onClick={() => onChange(picked.slice(0, -1))}>Back</button>
+        <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} disabled={picked.length === 0} aria-label="Clear the route" onClick={() => onChange([])}>Clear</button>
       </div>
     </>
   )

@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useState } from 'react'
 import { DiagnosticList, Field, InfoButton } from './ui'
-import { useDesigner, useFieldDiagnostics } from './context'
+import { fieldId, useDesigner, useFieldDiagnostics } from './context'
 import { IconInsert } from './workshop/art/IconInsert'
 
 export const SLUG = /^[a-z][A-Za-z0-9]*$/
@@ -192,9 +192,10 @@ export function CheckField({ path, label, title, checked, onChange, readOnly }: 
   return (
     <div className="dz-field">
       <label className="dz-check" title={title}>
-        <input type="checkbox" checked={checked} disabled={readOnly} onChange={e => onChange(e.target.checked)} />
+        <input type="checkbox" checked={checked} disabled={readOnly} aria-describedby={title ? `${fieldId(path)}-why` : undefined} onChange={e => onChange(e.target.checked)} />
         <span>{label}</span>
       </label>
+      {title && <span id={`${fieldId(path)}-why`} className="sr-only">{title}</span>}
       <DiagnosticList items={diags} />
     </div>
   )
