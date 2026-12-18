@@ -12,7 +12,7 @@ namespace Meepliton.Engine;
 internal static class SchemaUpgrade
 {
     /// <summary>The version the loader reads and the normalized form is written in.</summary>
-    public const int Current = 4;
+    public const int Current = 5;
 
     /// <summary>One old spelling a step met: where it is, how it was written and how it is written now.</summary>
     internal sealed record Respelled(string Path, string Was, string Now);
@@ -23,6 +23,7 @@ internal static class SchemaUpgrade
         (1, PlaceSettings),
         (2, ValueDeclarations),
         (3, WalkedOrders),
+        (4, OneRule),
     ];
 
     /// <summary>Rule trees nest deeply (the AST limit is 120 levels, each a few levels of JSON), so the default depth of 64 is not enough.</summary>
@@ -218,4 +219,58 @@ internal static class SchemaUpgrade
             Walked(route, path + ".route", "");
         });
     }
+
+    // ---- version 4 to 5: one rule model (format reference, 35.3) ----
+
+    private static readonly (string Hook, string On)[] Hooks =
+        [("onEnter", "entered"), ("onExit", "left"), ("onResume", "resumed"), ("afterAll", "resolved"), ("onTimeout", "timeout")];
+
+    /// <summary>
+    /// Version 4 gave a phase five scripts of its own (<c>onEnter</c> and the rest). Each is a rule on the phase, hearing one of its
+    /// events, and takes the place its script had. A <c>changed</c> rule named a variable with <c>var</c>: that is <c>of</c>, which
+    /// also binds <c>thing</c>, so a rule that says <c>thing</c> itself (it meant something of its own) is marked <c>"thing": false</c>.
+    /// </summary>
+    private static void OneRule(JsonObject root, List<Respelled> changes)
+    {
+        Each(root, "phases", (phase, path) =>
+        {
+            foreach (var (hook, on) in Hooks)
+            {
+                if (!phase.ContainsKey(hook)) continue;
+                var at = phase.IndexOf(hook);
+                var script = phase[hook];
+                phase.Remove(hook);
+                changes.Add(new($"{path}.{hook}", $"\"{hook}\"", $"a rule in the phase's \"rules\": {{ \"on\": \"{on}\", \"do\": … }}"));
+                if (script is null) continue;
+                if (phase["rules"] is not JsonArray list) phase.Insert(at, "rules", list = new JsonArray());
+                list.Add(new JsonObject { ["on"] = on, ["do"] = script });
+            }
+        });
+
+        var players = root["vars"] is JsonArray vars
+            ? vars.OfType<JsonObject>().Where(v => Text(v["scope"]) == "player").Select(v => Text(v["id"])).ToHashSet() : [];
+        void Watched(JsonNode? rules, string path, JsonNode? own)
+        {
+            for (var i = 0; rules is JsonArray list && i < list.Count; i++)
+            {
+                if (list[i] is not JsonObject rule || Text(rule["var"]) is not { } name || rule.ContainsKey("of")) continue;
+                var at = rule.IndexOf("var");
+                rule.Remove("var");
+                // On a piece that has a value of the same name, a bare name would be the piece's own: say whose it is.
+                var shadowed = own is JsonArray mine && mine.OfType<JsonObject>().Any(v => Text(v["id"]) == name);
+                rule.Insert(at, "of", shadowed ? (players.Contains(name) ? "player." : "game.") + name : name);
+                if (System.Text.RegularExpressions.Regex.IsMatch(rule.ToJsonString(), @"\bthing\b")) rule.Insert(at + 1, "thing", false);
+                changes.Add(new($"{path}[{i}].var", "\"var\"", "\"of\""));
+            }
+        }
+        Watched(root["rules"], "rules", null);
+        Each(root, "components", (set, path) =>
+        {
+            Watched(set["rules"], path + ".rules", set["vars"]);
+            for (var j = 0; set["items"] is JsonArray items && j < items.Count; j++)
+                if (items[j] is JsonObject item) Watched(item["rules"], $"{path}.items[{j}].rules", set["vars"]);
+        });
+    }
+
+    private static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
 }

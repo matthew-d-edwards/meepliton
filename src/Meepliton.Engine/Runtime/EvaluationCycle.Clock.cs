@@ -107,11 +107,7 @@ internal sealed partial class EvaluationCycle
             ApplyHold();
             return;
         }
-        if (phase.OnTimeout is { } script)
-        {
-            trace?.Add("do", "onTimeout", $"The 'onTimeout' script of phase '{phase.Label}' ran.", path: PhasePath(phase) + ".onTimeout");
-            Execute(script, new Scope(null), me: null);
-        }
+        Fire(RuleDef.Timeout, phase, timeLimit: true);
     }
 
     /// <summary>

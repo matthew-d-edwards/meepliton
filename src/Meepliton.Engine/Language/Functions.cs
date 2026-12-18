@@ -18,11 +18,9 @@ internal static partial class Functions
         List<FunctionSpec> all =
         [
             // ---- lists ----
-            new("count", lists, "The number of items in a list, or pieces in a place. With a test, like count(hand, c => c.suit == \"hearts\"), how many items the test is true for.",
+            new("count", lists, "The number of items in a list, or pieces in a place or on a board. With a test, like count(hand, c => c.suit == \"hearts\"), how many items the test is true for.",
                 [E("list"), new ParamSpec("where", IsLambda: true, Optional: true)],
                 (it, a, s) => (long)(a.Length < 2 || a[1] is null ? it.CountOf(a[0]) : Passing(it, a, s, "count").Count())),
-            new("isEmpty", lists, "True when the list or zone has nothing in it.", [E("list")],
-                (it, a, _) => it.CountOf(a[0]) == 0),
             new("first", lists, "The first item (the bottom piece of a place), or nothing when empty.", [E("list")],
                 (it, a, _) => it.EndOf(a[0], last: false)),
             new("last", lists, "The last item (the top piece of a place), or nothing when empty.", [E("list")],
@@ -48,9 +46,7 @@ internal static partial class Functions
                     it.Charge(l.Count);
                     return l.Any(x => Values.Equal(x, a[1]));
                 }),
-            new("concat", lists, "Two lists joined end to end.", [E("a"), E("b")],
-                (it, a, _) => new List<object?>(it.AsList(a[0]).Concat(it.AsList(a[1])))),
-            new("flatten", lists, "A list of lists (or of zones) joined into one list, in order.", [E("lists")],
+            new("flatten", lists, "A list of lists (or of places) joined into one list, in order, like flatten([hand, [extra]]).", [E("lists")],
                 (it, a, _) =>
                 {
                     var result = new List<object?>();

@@ -110,10 +110,12 @@ internal static partial class Normalizer
                 AstWriter.WriteExpr(w, p.Active.Node);
                 w.WriteString("mode", p.Simultaneous ? "simultaneous" : "turns");
                 if (p.Prompt is not null) w.WriteString("prompt", p.Prompt);
-                if (p.OnEnter is not null) WriteScript(w, "onEnter", p.OnEnter);
-                if (p.OnExit is not null) WriteScript(w, "onExit", p.OnExit);
-                if (p.OnResume is not null) WriteScript(w, "onResume", p.OnResume);
-                if (p.AfterAll is not null) WriteScript(w, "afterAll", p.AfterAll);
+                if (p.Rules.Count > 0)
+                {
+                    w.WriteStartArray("rules");
+                    foreach (var r in p.Rules) WriteRule(w, r, onPhase: true);
+                    w.WriteEndArray();
+                }
                 if (p.ResolveOrder is not null)
                 {
                     w.WritePropertyName("resolveOrder");
@@ -124,7 +126,6 @@ internal static partial class Normalizer
                     w.WritePropertyName("timeLimit");
                     AstWriter.WriteExpr(w, p.TimeLimit.Node);
                 }
-                if (p.OnTimeout is not null) WriteScript(w, "onTimeout", p.OnTimeout);
                 if (p.Confirm is not null) w.WriteString("confirm", p.Confirm);
                 if (p.EndTurn is { } endTurn) WriteEndTurn(w, endTurn);
                 if (p.Side is { } side) WriteSide(w, side);
@@ -367,6 +368,12 @@ internal static partial class Normalizer
         w.WriteNumber("aspect", b.Aspect);
         w.WriteBoolean("drawLinks", b.DrawLinks);
         w.WriteBoolean("linkPlaces", b.LinkPlaces);
+        if (!b.Directions.SequenceEqual(BoardGenerators.Ring(b.Generator)))
+        {
+            w.WriteStartArray("directions");
+            foreach (var d in b.Directions) w.WriteStringValue(d);
+            w.WriteEndArray();
+        }
         if (b.PerPlayer) w.WriteString("scope", PlaceContainer.Player);
         if (b.Visibility != "public") w.WriteString("visibility", b.Visibility);
         if (b.Live) w.WriteBoolean("live", true);

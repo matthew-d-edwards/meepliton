@@ -8,6 +8,9 @@ namespace Meepliton.Engine;
 /// </summary>
 internal sealed class AstReader(DiagnosticBag bag, RuleSpelling? old = null)
 {
+    /// <summary>When set, the path of every slot read is noted here: where the rules of a definition sit (34.4).</summary>
+    public HashSet<string>? Slots { get; init; }
+
     public const int MaxDepth = 120;
 
     internal static readonly HashSet<string> BinaryOperators =
@@ -17,6 +20,7 @@ internal sealed class AstReader(DiagnosticBag bag, RuleSpelling? old = null)
     public Expr? ReadExprSlot(JsonElement el, string path, out Slot slot, bool allowLambda = false)
     {
         slot = new Slot(path, el.ValueKind == JsonValueKind.String ? el.GetString() : null);
+        Slots?.Add(path);
         var before = bag.Items.Count;
         var expr = Current(ReadExpr(el, path, 0, allowLambda), path);
         return HasNewErrors(before) ? null : expr;
@@ -26,6 +30,7 @@ internal sealed class AstReader(DiagnosticBag bag, RuleSpelling? old = null)
     public IReadOnlyList<Stmt>? ReadScriptSlot(JsonElement el, string path, out Slot slot)
     {
         slot = new Slot(path, el.ValueKind == JsonValueKind.String ? el.GetString() : null);
+        Slots?.Add(path);
         var before = bag.Items.Count;
         var script = Current(ReadScript(el, path, 0), path);
         return HasNewErrors(before) ? null : script;

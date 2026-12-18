@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "meta": {
     "name": "Snakes and Ladders",
     "description": "Race your pawn from the start to square 50. Roll the die and move that many squares; land on the foot of a ladder to climb it, or the head of a snake to slide down. You must reach square 50 exactly: a roll that is too high bounces you back.",

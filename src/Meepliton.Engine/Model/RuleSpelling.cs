@@ -29,7 +29,43 @@ internal sealed partial class RuleSpelling
             a => a.Count == 2 ? new CallExpr("reachable", [a[0], new LiteralExpr(null), a[1]]) : null),
         new(3, "moveToBottom", true, "move(piece, place, \"bottom\")", null,
             a => a.Count == 2 ? new DoStmt("move", [a[0], a[1], new LiteralExpr("bottom")]) : null),
+
+        new(4, "isEmpty", false, "count(x) == 0", "count", a => a.Count == 1 ? new BinaryExpr("==", Call("count", a[0]), new LiteralExpr(0L)) : null),
+        new(4, "concat", false, "flatten([a, b])", "flatten", a => a.Count == 2 ? Call("flatten", new ListExpr([a[0], a[1]])) : null),
+        new(4, "cells", false, "filter(spaces(board), s => s.row != null and s.col != null)", "filter", a => a.Count == 1 && Fresh(a) is var s
+            ? Call("filter", Call("spaces", a[0]), new LambdaExpr(s, new BinaryExpr("&&", Has(s, "row"), Has(s, "col")))) : null),
+        new(4, "corners", false, "filter(spaces(board), s => s.corner == true)", "filter", a => a.Count == 1 && Fresh(a) is var s
+            ? Call("filter", Call("spaces", a[0]), new LambdaExpr(s, new BinaryExpr("==", new GetExpr(new RefExpr(s), "corner"), new LiteralExpr(true)))) : null),
+        new(4, "step", false, "space(s.board, s.row + dRow, s.col + dCol)", "space", a => a.Count == 3 ? Away(a[0], a[1], a[2]) : null),
+        new(4, "line", false, "ray(s, x => space(x.board, x.row + dRow, x.col + dCol))", "ray", a => a.Count == 3 && Fresh(a) is var x
+            ? Call("ray", a[0], new LambdaExpr(x, Away(new RefExpr(x), a[1], a[2]))) : null),
+        new(4, "around", false, "filter(map(directions8, d => space(s.board, s.row + d.row, s.col + d.col)), x => x != null), written out", "space",
+            a => a.Count == 1 && Fresh(a) is var o
+                ? Call("filter", Call("map", new ListExpr([.. Around.Select(d => (Expr)new ListExpr([new LiteralExpr(d.Row), new LiteralExpr(d.Col)]))]),
+                    new LambdaExpr(o, Away(a[0], Call("at", new RefExpr(o), new LiteralExpr(0L)), Call("at", new RefExpr(o), new LiteralExpr(1L))))),
+                    new LambdaExpr(o, new BinaryExpr("!=", new RefExpr(o), new LiteralExpr(null)))) : null),
+        new(4, "moveTop", true, "move(take(reverse(from), n), to)", null,
+            a => a.Count == 3 ? new DoStmt("move", [Call("take", Call("reverse", a[0]), a[2]), a[1]]) : null),
+        new(4, "moveAll", true, "move(from, to)", null, a => a.Count == 2 ? new DoStmt("move", [a[0], a[1]]) : null),
+        new(4, "hide", true, "reveal(piece, \"nobody\")", null, a => a.Count == 1 ? new DoStmt("reveal", [a[0], new LiteralExpr("nobody")]) : null),
+        new(4, "unhide", true, "reveal(piece, \"place\")", null, a => a.Count == 1 ? new DoStmt("reveal", [a[0], new LiteralExpr("place")]) : null),
     ];
+
+    private static readonly (long Row, long Col)[] Around = [(-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1)];
+
+    private static CallExpr Call(string fn, params Expr[] args) => new(fn, args);
+    private static Expr Has(string space, string prop) => new BinaryExpr("!=", new GetExpr(new RefExpr(space), prop), new LiteralExpr(null));
+
+    /// <summary>The space that many rows and columns from another, by their <c>row</c> and <c>col</c>: what <c>step</c> worked out.</summary>
+    private static Expr Away(Expr space, Expr rows, Expr cols) => Call("space", new GetExpr(space, "board"),
+        new BinaryExpr("+", new GetExpr(space, "row"), rows), new BinaryExpr("+", new GetExpr(space, "col"), cols));
+
+    /// <summary>A name for a lambda's parameter that nothing in the arguments it will sit beside already uses.</summary>
+    private static string Fresh(IReadOnlyList<Expr> args)
+    {
+        var used = AstNames.Referenced(args);
+        return new[] { "s", "x", "at" }.Concat(Enumerable.Range(2, 99).Select(n => "s" + n)).First(name => !used.Contains(name));
+    }
 
     private static Row Renamed(string old, string now) => new(3, old, false, now + "(...)", now, a => new CallExpr(now, a));
 

@@ -116,6 +116,9 @@ internal sealed partial class BoardDef : PlaceContainer
     public IReadOnlyList<SpaceDef> HandSpaces { get; }
     public IReadOnlyList<LinkDef> HandLinks { get; }
 
+    /// <summary>The board's directions (kinds of link) in the order they turn (format reference, 35.2): its own, else its generator's.</summary>
+    public string[] Directions { get; init; } = [];
+
     /// <summary>Ids of generated spaces the definition switched off (format reference, 26), in the order written.</summary>
     public IReadOnlyList<string> OffSpaces { get; init; } = [];
 
@@ -137,7 +140,7 @@ internal sealed partial class BoardDef : PlaceContainer
     /// <summary>The board with other spaces and links, or as another player's copy; everything it declares stays as it is.</summary>
     private BoardDef With(IReadOnlyList<SpaceDef> spaces, IReadOnlyList<LinkDef> links, string? owner) =>
         new(Id, Label, Aspect, DrawLinks, LinkPlaces, Generator, HandSpaces, HandLinks, spaces, links, Live, Look, Display, Vars,
-            PerPlayer, Visibility, owner, CountVisibility) { OffSpaces = OffSpaces, OffLinks = OffLinks };
+            PerPlayer, Visibility, owner, CountVisibility) { OffSpaces = OffSpaces, OffLinks = OffLinks, Directions = Directions };
 
     /// <summary>One player's copy of a per-player board: the same spaces and links under that player's keys.</summary>
     public BoardDef OwnedBy(string owner) => With(Spaces, Links, owner);
@@ -203,6 +206,15 @@ internal static class BoardGenerators
         [("n", -1, 0), ("e", 0, 1), ("s", 1, 0), ("w", 0, -1), ("ne", -1, 1), ("se", 1, 1), ("sw", 1, -1), ("nw", -1, -1)];
 
     private static readonly string[] HexKinds = ["e", "w", "ne", "nw", "se", "sw"];
+
+    /// <summary>The directions a generated board turns through, clockwise.</summary>
+    public static string[] Ring(GeneratorDef? g) => g?.Kind switch
+    {
+        "grid" => g.Diagonals ? ["n", "ne", "e", "se", "s", "sw", "w", "nw"] : ["n", "e", "s", "w"],
+        "hex" => ["ne", "e", "se", "sw", "w", "nw"],
+        "track" => ["next", "prev"],
+        _ => [],
+    };
 
     /// <summary>The estimated number of spaces, so limits can be checked before anything is built.</summary>
     public static long SpaceCount(GeneratorDef g) => g.Kind == "track" ? g.Count : (long)g.Rows * g.Cols;

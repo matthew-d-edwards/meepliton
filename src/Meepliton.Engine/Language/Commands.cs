@@ -13,59 +13,42 @@ internal static partial class Commands
         const string components = "Components", flow = "Flow";
         List<CommandSpec> all =
         [
-            new("move", components, "Move a piece to the top of a place, or to the bottom with move(piece, place, \"bottom\").",
+            new("move", components, "Move a piece to the top of a place, or to the bottom with move(piece, place, \"bottom\"). With a list of pieces, or a place (every piece in it), each is moved in turn: move(deck, discard) moves a whole pile keeping its order, move(take(reverse(deck), 3), me.hand) deals three off the top.",
                 [E("piece"), E("place"), new ParamSpec("to", Optional: true)],
-                (it, a) => it.State.Move(Component(it, a[0], "move"), Zone(it, a[1], "move").Key, toBottom: a.Length > 2 && a[2] switch
-                {
-                    "bottom" => true,
-                    "top" or null => false,
-                    _ => throw new RuleException("move(): the third value is \"top\" or \"bottom\"."),
-                })),
-            new("moveTop", components, "Move up to n components, one at a time, from the top of one zone to the top of another.",
-                [E("from"), E("to"), E("n")],
                 (it, a) =>
                 {
-                    var from = it.State.Zone(Zone(it, a[0], "moveTop").Key);
-                    var to = Zone(it, a[1], "moveTop").Key;
-                    var n = a[2] as long? ?? throw new RuleException("moveTop() needs a number of components.");
-                    var moves = (int)Math.Clamp(Math.Min(n, from.Count), 0, int.MaxValue);
-                    it.Charge(moves);
-                    for (var i = 0; i < moves; i++) it.State.Move(from[^1], to);
-                }),
-            new("moveAll", components, "Move every component from one zone to the top of another, keeping their order.",
-                [E("from"), E("to")],
-                (it, a) =>
-                {
-                    var from = Zone(it, a[0], "moveAll").Key;
-                    var to = Zone(it, a[1], "moveAll").Key;
-                    if (from == to) return;
-                    var moving = it.State.Zone(from).ToArray();
+                    var to = Zone(it, a[1], "move").Key;
+                    var toBottom = a.Length > 2 && a[2] switch
+                    {
+                        "bottom" => true,
+                        "top" or null => false,
+                        _ => throw new RuleException("move(): the third value is \"top\" or \"bottom\"."),
+                    };
+                    if (a[0] is string) { it.State.Move(Component(it, a[0], "move"), to, toBottom); return; }
+                    if (a[0] is ZoneRef or LinkRef && Zone(it, a[0], "move").Key == to) return;
+                    var moving = it.AsList(a[0]).ToArray();
                     it.Charge(moving.Length);
-                    foreach (var c in moving) it.State.Move(c, to);
+                    foreach (var piece in moving) it.State.Move(Component(it, piece, "move"), to, toBottom);
                 }),
-            new("reveal", components, "Let the given players see a piece wherever it is, until it moves to a different place.",
+            new("reveal", components, "Let the given players see a piece wherever it is, until it moves to a different place. reveal(piece, \"nobody\") hides it from everyone, even in a public place; reveal(piece, \"place\") lets its place decide who sees it again.",
                 [E("piece"), E("players")],
                 (it, a) =>
                 {
                     var piece = Component(it, a[0], "reveal");
-                    var players = a[1] is string single ? new List<string> { single } : it.PlayersOf(a[1], "reveal() players");
+                    if (a[1] is "place") { it.State.ClearVisibility(piece); return; }
                     var info = it.State.EditPiece(piece);
+                    if (a[1] is "nobody")
+                    {
+                        info.Reveal.Clear();
+                        info.Hidden = true;
+                        return;
+                    }
+                    var players = a[1] is string single ? new List<string> { single } : it.PlayersOf(a[1], "reveal() players");
                     info.Hidden = false;
                     foreach (var p in players)
                         if (!info.Reveal.Contains(p)) info.Reveal.Add(p);
                     if (info.IsDefault) it.State.Pieces.Remove(piece);
                 }),
-            new("hide", components, "Hide a piece from everyone, even in a public place, until it moves to a different place.",
-                [E("piece")],
-                (it, a) =>
-                {
-                    var info = it.State.EditPiece(Component(it, a[0], "hide"));
-                    info.Reveal.Clear();
-                    info.Hidden = true;
-                }),
-            new("unhide", components, "Remove reveal and hide from a piece, so its place decides who sees it again.",
-                [E("piece")],
-                (it, a) => it.State.ClearVisibility(Component(it, a[0], "unhide"))),
             new("create", components, "Make n new pieces (default 1) of a declared piece type on top of a place. A type with count 0 exists only to be made this way.",
                 [E("type"), E("place"), new ParamSpec("n", Optional: true)],
                 (it, a) =>
@@ -98,13 +81,13 @@ internal static partial class Commands
                     it.Charge(cards.Count);
                     it.State.Shuffle(cards);
                 }),
-            new("goto", flow, "Replace the current phase with another once the running script finishes: the old phase's onExit runs, then the new phase's onEnter.",
+            new("goto", flow, "Replace the current phase with another once the running script finishes: the old phase's 'left' rules run, then the new phase's 'entered' rules.",
                 [E("phase")],
                 (it, a) => it.RequestPhaseChange(new PhaseChange(PhaseChangeKind.Goto, PhaseArg(it, a[0], "goto")))),
             new("enter", flow, "Start another phase on top of the current one (a response window, an auction inside a turn); leave() returns to the current one.",
                 [E("phase")],
                 (it, a) => it.RequestPhaseChange(new PhaseChange(PhaseChangeKind.Enter, PhaseArg(it, a[0], "enter")))),
-            new("leave", flow, "End the phase started with enter and resume the one beneath it (its onResume runs, not its onEnter).",
+            new("leave", flow, "End the phase started with enter and resume the one beneath it (its 'resumed' rules run, not its 'entered' rules).",
                 [],
                 (it, _) => it.RequestPhaseChange(new PhaseChange(PhaseChangeKind.Leave, null))),
             new("log", flow, "Add a line to the public game log (the last 50 are kept).", [E("text")],

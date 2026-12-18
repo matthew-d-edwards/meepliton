@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "meta": {
     "name": "Ridge Lines",
     "description": "Collect coloured trail cards and spend matching sets to claim paths between the hill places, marking them with your cairns. Link the two places on each of your secret goal cards, and build the longest continuous trail. When someone is down to two cairns everyone gets one last turn; the most points wins.",
@@ -948,7 +948,7 @@
         "p",
         "l"
       ],
-      "body": "not isEmpty(l) and last(l).owner == p"
+      "body": "not (count(l) == 0) and last(l).owner == p"
     },
     {
       "id": "twinBlocked",
@@ -956,7 +956,7 @@
         "p",
         "l"
       ],
-      "body": "any(linksBetween(at(ends(l), 0), at(ends(l), 1)), o => o != l and not isEmpty(o) and (count(players) == 2 or last(o).owner == p))"
+      "body": "any(linksBetween(at(ends(l), 0), at(ends(l), 1)), o => o != l and not (count(o) == 0) and (count(players) == 2 or last(o).owner == p))"
     },
     {
       "id": "routesFor",
@@ -967,7 +967,7 @@
         "spare",
         "left"
       ],
-      "body": "filter(links(land), l => isEmpty(l) and l.length <= left and (hue == \"wild\" ? l.length <= spare : n > 0 and (l.color == hue or l.color == \"gray\") and l.length <= n + spare) and not twinBlocked(p, l))"
+      "body": "filter(links(land), l => count(l) == 0 and l.length <= left and (hue == \"wild\" ? l.length <= spare : n > 0 and (l.color == hue or l.color == \"gray\") and l.length <= n + spare) and not twinBlocked(p, l))"
     },
     {
       "id": "routesWith",
@@ -982,12 +982,12 @@
       "params": [
         "p"
       ],
-      "body": "any(payColours(), k => not isEmpty(routesWith(p, k)))"
+      "body": "any(payColours(), k => not (count(routesWith(p, k)) == 0))"
     },
     {
       "id": "canDraw",
       "params": [],
-      "body": "not isEmpty(deck) or (drawn == 0 ? not isEmpty(market) : any(market, c => c.color != \"wild\"))"
+      "body": "not (count(deck) == 0) or (drawn == 0 ? not (count(market) == 0) : any(market, c => c.color != \"wild\"))"
     },
     {
       "id": "goalDone",
@@ -1009,12 +1009,12 @@
     {
       "id": "reshuffle",
       "params": [],
-      "body": "if (isEmpty(deck) and not isEmpty(discard)) {\n  moveAll(discard, deck);\n  shuffle(deck);\n  log(\"The discards are shuffled into a new draw pile.\");\n}"
+      "body": "if (count(deck) == 0 and not (count(discard) == 0)) {\n  move(discard, deck);\n  shuffle(deck);\n  log(\"The discards are shuffled into a new draw pile.\");\n}"
     },
     {
       "id": "restock",
       "params": [],
-      "body": "// Keep five cards face up; when the draw pile runs out, the discards become the new pile.\nreshuffle();\nmoveTop(deck, market, 5 - count(market));\nreshuffle();\nmoveTop(deck, market, 5 - count(market));\nreshuffle();"
+      "body": "// Keep five cards face up; when the draw pile runs out, the discards become the new pile.\nreshuffle();\nmove(take(reverse(deck), 5 - count(market)), market);\nreshuffle();\nmove(take(reverse(deck), 5 - count(market)), market);\nreshuffle();"
     },
     {
       "id": "endTurn",
@@ -1031,7 +1031,7 @@
       "body": "if (drawn >= 2) {\n  endTurn(p);\n} else if (not canDraw()) {\n  log(\"There is nothing more for \" + p.name + \" to take.\");\n  endTurn(p);\n}"
     }
   ],
-  "setup": "shuffle(deck);\nshuffle(goalPile);\nforeach (p in players) {\n  moveTop(deck, p.hand, 4);\n  moveTop(goalPile, p.goals, 3);\n}\nmoveTop(deck, market, 5);\ncurrent = at(players, random(0, count(players) - 1));\nlog(\"Everyone is dealt 4 trail cards and 3 secret goals. \" + current.name + \" will walk first.\");",
+  "setup": "shuffle(deck);\nshuffle(goalPile);\nforeach (p in players) {\n  move(take(reverse(deck), 4), p.hand);\n  move(take(reverse(goalPile), 3), p.goals);\n}\nmove(take(reverse(deck), 5), market);\ncurrent = at(players, random(0, count(players) - 1));\nlog(\"Everyone is dealt 4 trail cards and 3 secret goals. \" + current.name + \" will walk first.\");",
   "phases": [
     {
       "id": "plan",
@@ -1043,7 +1043,7 @@
         "keepGoals",
         "returnGoal"
       ],
-      "afterAll": "log(\"Goals are chosen. The walk begins.\");\ngoto(\"walk\");"
+      "rules": [ { "on": "resolved", "do": "log(\"Goals are chosen. The walk begins.\");\ngoto(\"walk\");" } ]
     },
     {
       "id": "walk",
@@ -1122,11 +1122,11 @@
       "params": [],
       "require": [
         {
-          "when": "not isEmpty(deck)",
+          "when": "not (count(deck) == 0)",
           "message": "The draw pile is empty."
         }
       ],
-      "effect": "passes = 0;\nmoveTop(deck, me.hand, 1);\nlog(me.name + \" draws a card from the pile.\");\ndrawn += 1;\nrestock();\nfinishDraw(me);"
+      "effect": "passes = 0;\nmove(take(reverse(deck), 1), me.hand);\nlog(me.name + \" draws a card from the pile.\");\ndrawn += 1;\nrestock();\nfinishDraw(me);"
     },
     {
       "id": "claim",
@@ -1135,7 +1135,7 @@
         {
           "name": "colour",
           "label": "Pay with",
-          "from": "filter(payColours(), k => drawn == 0 and not isEmpty(routesWith(me, k)))"
+          "from": "filter(payColours(), k => drawn == 0 and not (count(routesWith(me, k)) == 0))"
         },
         {
           "name": "route",
@@ -1149,7 +1149,7 @@
           "message": "You have already taken a card this turn, so you must take a second card instead."
         }
       ],
-      "effect": "passes = 0;\nvar n = route.length;\nvar plain = colour == \"wild\" ? 0 : min(n, have(me, colour));\nforeach (paid in take(filter(me.hand, c => c.color == colour), plain)) {\n  move(paid, discard);\n}\nforeach (paid in take(filter(me.hand, c => c.color == \"wild\"), n - plain)) {\n  move(paid, discard);\n}\nmoveTop(me.cairns, route, n);\nme.score += linkPoints(n);\nlog(me.name + \" claims \" + linkName(route) + \" (\" + str(n) + \" long) with \" + (plain > 0 ? str(plain) + \" \" + colourName(colour) : \"\") + (plain > 0 and n > plain ? \" and \" : \"\") + (n > plain ? str(n - plain) + \" Compass\" : \"\") + \", for \" + str(linkPoints(n)) + \" points.\");\nrestock();\nendTurn(me);"
+      "effect": "passes = 0;\nvar n = route.length;\nvar plain = colour == \"wild\" ? 0 : min(n, have(me, colour));\nforeach (paid in take(filter(me.hand, c => c.color == colour), plain)) {\n  move(paid, discard);\n}\nforeach (paid in take(filter(me.hand, c => c.color == \"wild\"), n - plain)) {\n  move(paid, discard);\n}\nmove(take(reverse(me.cairns), n), route);\nme.score += linkPoints(n);\nlog(me.name + \" claims \" + linkName(route) + \" (\" + str(n) + \" long) with \" + (plain > 0 ? str(plain) + \" \" + colourName(colour) : \"\") + (plain > 0 and n > plain ? \" and \" : \"\") + (n > plain ? str(n - plain) + \" Compass\" : \"\") + \", for \" + str(linkPoints(n)) + \" points.\");\nrestock();\nendTurn(me);"
     },
     {
       "id": "pass",

@@ -169,11 +169,11 @@ internal sealed partial class Binder
                     if (sideAction.HasConfirm || sideAction.StartsWithHold)
                         _bag.Warning($"phases[{i}].also[{j}].actions", $"Side action '{a}' asks a question first, and nobody can move until it is answered: a player whose turn it is not could hold the game up.");
                 }
-            if (phase.Actions.Count == 0 && (phase.OnEnter is null || !CanLeave(phase.OnEnter.Statements)))
-                _bag.Error($"phases[{i}]", $"Phase '{phase.Id}' has no actions, so its onEnter must move on with goto(...), enter(...), leave() or end the game.");
+            if (phase.Actions.Count == 0 && !Hearing(phase, RuleDef.Entered).Any(r => CanLeave(r.Do!.Statements)))
+                _bag.Error($"phases[{i}]", $"Phase '{phase.Id}' has no actions, so its 'entered' rule must move on with goto(...), enter(...), leave() or end the game.");
             if (phase.Simultaneous && !SimultaneousPhaseCanEnd(phase))
                 _bag.Warning($"phases[{i}]",
-                    $"Simultaneous phase '{phase.Id}' has no afterAll, and no action or rule can leave it, so players would submit forever.");
+                    $"Simultaneous phase '{phase.Id}' has no 'resolved' rule, and no action or rule can leave it, so players would submit forever.");
         }
         for (var i = 0; i < _model.Actions.Count; i++)
             if (!referenced.Contains(_model.Actions[i].Id))
@@ -181,14 +181,10 @@ internal sealed partial class Binder
 
         foreach (var rule in _model.Rules.Concat(_model.PieceRules))
         {
-            if (rule.On == "changed" && rule.Var is not null)
-            {
-                var variable = _model.Vars.FirstOrDefault(v => v.Id == rule.Var);
-                if (variable is null) _bag.Error(rule.Path + ".var", $"There is no variable '{rule.Var}'.");
-                else if (variable.Compute is not null) _bag.Error(rule.Path + ".var", $"'{rule.Var}' is a derived variable, which cannot change by itself; watch the variables it is computed from.");
-            }
             if (rule.Action is not null && !_model.ActionById.ContainsKey(rule.Action))
                 _bag.Error(rule.Path + ".action", $"Unknown action '{rule.Action}'.");
+            if (rule.Phase is not null && !_model.PhaseById.ContainsKey(rule.Phase))
+                _bag.Error(rule.Path + ".phase", $"Unknown phase '{rule.Phase}'.");
         }
         for (var i = 0; i < _model.Vars.Count; i++)
         {
@@ -198,9 +194,13 @@ internal sealed partial class Binder
         }
     }
 
-    /// <summary>True when something in the phase can end it: afterAll, an action's effect, or any rule.</summary>
+    /// <summary>The rules that run when something happens to a phase: its own, and the game's that name it or name none.</summary>
+    private IEnumerable<RuleDef> Hearing(PhaseDef phase, string happened) =>
+        phase.On(happened).Concat(_model.Rules.Where(r => r.On == happened && (r.Phase ?? phase.Id) == phase.Id));
+
+    /// <summary>True when something in the phase can end it: its 'resolved' rule, an action's effect, or any rule.</summary>
     private bool SimultaneousPhaseCanEnd(PhaseDef phase) =>
-        (phase.AfterAll is not null && CanLeave(phase.AfterAll.Statements))
+        Hearing(phase, RuleDef.Resolved).Any(r => CanLeave(r.Do!.Statements))
         || phase.Actions.Any(a => _model.ActionById.TryGetValue(a, out var action) && CanLeave(action.Effect.Statements))
         || _model.Rules.Concat(_model.PieceRules).Any(r => r.Do is { } body && CanLeave(body.Statements));
 
@@ -250,8 +250,7 @@ internal sealed partial class Binder
 
         foreach (var phase in _model.Phases)
         {
-            foreach (var script in new[] { phase.OnEnter, phase.OnExit, phase.OnResume, phase.AfterAll })
-                if (script is not null) CheckScript(script, new RuleContext { Slot = script.Slot, AllowRandom = true });
+            foreach (var rule in phase.Rules) CheckRule(rule);
             CheckExpr(phase.Active.Node, new RuleContext { Slot = phase.Active.Slot, AllowRandom = false });
             if (phase.ResolveOrder is { } order) CheckExpr(order.Node, new RuleContext { Slot = order.Slot, AllowRandom = false });
             foreach (var who in phase.SideList.Select(s => s.Who).OfType<CompiledExpr>())
@@ -372,7 +371,7 @@ internal sealed partial class Binder
     /// </summary>
     private string[] ChangeNames(RuleDef rule) => _model.Changes.Of(rule) switch
     {
-        ValueTarget v when rule.Of is null => EventNames("changed", v.PerPlayer),
+        ValueTarget v when !rule.Thing => EventNames("changed", v.PerPlayer),
         ValueTarget v => v.PerPlayer ? ["thing", "player", "old", "new"] : ["thing", "old", "new"],
         _ => ["old", "new"],
     };
@@ -659,6 +658,7 @@ internal sealed partial class Binder
                 {
                     if (arg is LambdaExpr lambda) CheckLambda(lambda, ctx);
                     else if (param.Optional && arg is LiteralExpr { Value: null }) { } // an optional test left out, to give one after it
+                    else if (param.OrValue) CheckExpr(arg, ctx);
                     else
                     {
                         _bag.Error(ctx.Slot, arg, $"{c.Fn}() needs a lambda for '{param.Name}', written like x => expression.");

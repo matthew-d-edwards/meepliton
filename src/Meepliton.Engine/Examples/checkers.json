@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "meta": {
     "name": "Checkers",
     "description": "English draughts on an 8x8 board. Move a piece one step diagonally forward, or jump over an enemy piece to capture it; captures are mandatory and a jump must be continued if the same piece can jump again. A piece that reaches the far row is crowned a king and may move both ways. You win when your opponent has no pieces or no legal move left.",
@@ -114,7 +114,7 @@
       "params": [
         "p"
       ],
-      "body": "map(filter(spaces(grid), s => not isEmpty(s) and last(s).owner == p), s => last(s))"
+      "body": "map(filter(spaces(grid), s => not (count(s) == 0) and last(s).owner == p), s => last(s))"
     },
     {
       "id": "landing",
@@ -130,7 +130,7 @@
         "c",
         "k"
       ],
-      "body": "go(spaceOf(c), k) != null and not isEmpty(go(spaceOf(c), k)) and last(go(spaceOf(c), k)).owner != c.owner and landing(c, k) != null and isEmpty(landing(c, k))"
+      "body": "go(spaceOf(c), k) != null and not (count(go(spaceOf(c), k)) == 0) and last(go(spaceOf(c), k)).owner != c.owner and landing(c, k) != null and count(landing(c, k)) == 0"
     },
     {
       "id": "jumpTargets",
@@ -144,21 +144,21 @@
       "params": [
         "c"
       ],
-      "body": "filter(map(dirs(c), k => go(spaceOf(c), k)), s => s != null and isEmpty(s))"
+      "body": "filter(map(dirs(c), k => go(spaceOf(c), k)), s => s != null and count(s) == 0)"
     },
     {
       "id": "hasJump",
       "params": [
         "p"
       ],
-      "body": "any(mine(p), c => not isEmpty(jumpTargets(c)))"
+      "body": "any(mine(p), c => not (count(jumpTargets(c)) == 0))"
     },
     {
       "id": "hasMove",
       "params": [
         "p"
       ],
-      "body": "hasJump(p) or any(mine(p), c => not isEmpty(stepTargets(c)))"
+      "body": "hasJump(p) or any(mine(p), c => not (count(stepTargets(c)) == 0))"
     },
     {
       "id": "crownRow",
@@ -211,7 +211,7 @@
         {
           "name": "piece",
           "label": "Piece",
-          "from": "chain != null ? [chain] : filter(mine(me), c => not isEmpty(jumpTargets(c)))"
+          "from": "chain != null ? [chain] : filter(mine(me), c => not (count(jumpTargets(c)) == 0))"
         },
         {
           "name": "to",
@@ -227,7 +227,7 @@
       },
       "require": [
         {
-          "when": "not isEmpty(jumpTargets(piece))",
+          "when": "not (count(jumpTargets(piece)) == 0)",
           "message": "That piece has nothing to jump."
         },
         {
@@ -244,7 +244,7 @@
         {
           "name": "piece",
           "label": "Piece",
-          "from": "hasJump(me) ? [] : filter(mine(me), c => not isEmpty(stepTargets(c)))"
+          "from": "hasJump(me) ? [] : filter(mine(me), c => not (count(stepTargets(c)) == 0))"
         },
         {
           "name": "to",
