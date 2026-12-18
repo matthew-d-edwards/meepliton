@@ -114,6 +114,34 @@ players      players               x1 y19 8x8
 log          log                   x1 y27 8x6"
 `;
 
+exports[`the example games > fenlight > matches its snapshot 1`] = `
+"WIDE
+title        title                 x1 y1 8x2
+turn         turn                  x9 y1 16x3
+values       values                x1 y4 24x2
+fen          board    fen          x1 y6 16x16
+bank         zone     bank         x17 y6 4x2
+charmDeck    zone     charmDeck    x21 y6 4x2
+used         zone     used         x17 y8 4x2
+players      players               x17 y10 8x10
+log          log                   x17 y20 8x8
+me           me                    x1 y22 16x7
+actions      actions               x1 y29 16x4
+
+PHONE
+title        title                 x1 y1 4x2
+turn         turn                  x1 y3 8x4
+values       values                x1 y7 8x2
+fen          board    fen          x1 y9 8x10
+bank         zone     bank         x1 y19 4x2
+charmDeck    zone     charmDeck    x5 y19 4x2
+used         zone     used         x1 y21 4x2
+me           me                    x1 y23 8x5
+actions      actions               x1 y28 8x3
+players      players               x1 y31 8x8
+log          log                   x1 y39 8x6"
+`;
+
 exports[`the example games > four-in-a-row > matches its snapshot 1`] = `
 "WIDE
 title        title                 x1 y1 8x2

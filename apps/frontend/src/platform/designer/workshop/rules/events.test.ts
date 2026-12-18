@@ -1,4 +1,4 @@
-// The When of a rule: every standing rule of the 18 example games reads into an event and writes back unchanged; each event writes the trigger the format says.
+// The When of a rule: every standing rule of the 19 example games reads into an event and writes back unchanged; each event writes the trigger the format says.
 import { describe, expect, it } from 'vitest'
 import type { Expr, GameDefinition, RuleDef } from '../../../../engine/types'
 import { loadExamples } from '../../../../../scripts/exampleGames'
@@ -8,9 +8,9 @@ import { EVENT_MENU, EventChoice, TRIGGER_OF, choiceOf, otherWords, pieceNoun, r
 const examples = loadExamples()
 const rules = [...examples].flatMap(([game, def]) => (def.rules ?? []).map(r => ({ game, def, r })))
 
-describe('the 18 example games', () => {
+describe('the 19 example games', () => {
   it('has the rules the tests expect', () => {
-    expect(examples.size).toBe(18)
+    expect(examples.size).toBe(19)
     expect(rules.length).toBeGreaterThan(20)
   })
 

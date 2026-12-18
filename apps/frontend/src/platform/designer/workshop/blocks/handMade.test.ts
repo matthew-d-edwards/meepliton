@@ -9,13 +9,14 @@ import { addBlock } from './blockModel'
 const examples = loadExampleFiles()
 const lit = (id: string): string[] => handMadeTiles(examples.get(id) as GameDefinition).map(h => h.tile).sort()
 
-// Which tiles light as Hand-made for which of the 18 examples. A tile lights only for a rule or final score of exactly that shape.
+// Which tiles light as Hand-made for which of the 19 examples. A tile lights only for a rule or final score of exactly that shape.
 const EXPECTED: Record<string, string[]> = {
   brownout: ['win.most'],
   checkers: [],
   'crazy-eights': ['end.hand'],
   dominoes: ['end.hand', 'win.most'],
   euchre: ['end.reach'],
+  fenlight: [],
   'four-in-a-row': [],
   hedgerows: ['win.most'],
   'honeycomb-hollow': ['win.most'],
@@ -31,8 +32,8 @@ const EXPECTED: Record<string, string[]> = {
   tidepools: ['win.most'],
 }
 
-describe('hand-made End and Winner tiles in the 18 examples', () => {
-  it('knows all 18', () => { expect([...examples.keys()].sort()).toEqual(Object.keys(EXPECTED).sort()) })
+describe('hand-made End and Winner tiles in the 19 examples', () => {
+  it('knows all 19', () => { expect([...examples.keys()].sort()).toEqual(Object.keys(EXPECTED).sort()) })
   for (const [id, tiles] of Object.entries(EXPECTED)) it(`${id}: ${tiles.join(', ') || 'nothing lit'}`, () => { expect(lit(id)).toEqual(tiles) })
 
   it('Crazy Eights: "Hand empty" points at the rule that ends the game', () => {

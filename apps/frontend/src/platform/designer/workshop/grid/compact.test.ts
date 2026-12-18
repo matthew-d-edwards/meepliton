@@ -75,6 +75,7 @@ describe('compactWide: the tidy grid shown before the first edit and written at 
 
   it('the preview and the first edit use the same compaction', () => {
     for (const [id, def] of examples) {
+      if (def.table?.widgets) continue // already written by hand (fenlight): nothing to tidy into
       const shown = gridPreview(def).table?.widgets?.map(w => [w.id, w.wide])
       const m = materialise(def)
       expect(m.ok, id).toBe(true)

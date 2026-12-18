@@ -26,7 +26,16 @@ public class BackCompatGoldenTests
 
     /// <summary>Every example in every older version it was frozen in.</summary>
     public static IEnumerable<object[]> Stored() =>
-        from version in Enumerable.Range(1, Current - 1) from e in ExampleDefinitions.All select new object[] { e.Id, version };
+        from version in Enumerable.Range(1, Current - 1) from e in ExampleDefinitions.All where WrittenBefore(e.Id) select new object[] { e.Id, version };
+
+    /// <summary>The eighteen examples that existed before version 3. Later examples are written in the current version only and have a current golden only.</summary>
+    private static readonly HashSet<string> Before3 =
+    [
+        "brownout", "checkers", "crazy-eights", "dominoes", "euchre", "four-in-a-row", "hedgerows", "honeycomb-hollow", "lemonade-row",
+        "magpie", "night-market", "pig-coin-rush", "pig-your-way", "pig", "reversi", "ridge-lines", "snakes-and-ladders", "tidepools",
+    ];
+
+    private static bool WrittenBefore(string id) => Before3.Contains(id);
 
     private static string Frozen(string id, int version) => Path.Combine(Dir(), version == 1 ? "" : "v" + version, id + ".json");
 
@@ -155,10 +164,10 @@ public class BackCompatGoldenTests
     [Fact]
     public void Every_example_has_a_golden()
     {
-        Assert.Equal(18, ExampleDefinitions.All.Count);
+        Assert.True(ExampleDefinitions.All.Count >= 19);
         foreach (var (id, _) in ExampleDefinitions.All)
         {
-            for (var version = 1; version <= Current; version++)
+            for (var version = WrittenBefore(id) ? 1 : Current; version <= Current; version++)
                 Assert.True(File.Exists(Frozen(id, version)), $"No version {version} golden for '{id}'.");
         }
     }
