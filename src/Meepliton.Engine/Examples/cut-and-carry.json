@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "meta": {
     "name": "Cut-and-Carry",
     "description": "Canal companies cut waterways between the market towns of the Sallow Basin and carry crates of coal, salt, plums and fish to towns that want them. Rivals pay you a toll to use your canals, but heavy traffic silts a canal up, and goods ripen to a better price before they spoil. Bid for turn order, borrow when you must, build wharves, and finish with the most points.",
@@ -109,7 +109,7 @@
       ],
       "view": {
         "space": {
-          "color": "top(space).wharf == null ? null : seatColor(top(space).wharf)"
+          "color": "last(space).wharf == null ? null : seatColor(last(space).wharf)"
         }
       },
       "spaces": [
@@ -762,12 +762,12 @@
         "s",
         "g"
       ],
-      "body": "s.want == g or top(s).also == g"
+      "body": "s.want == g or last(s).also == g"
     },
     {
       "id": "cubes",
       "params": [],
-      "body": "flatten(map(spaces(map), s => allOn(top(s))))"
+      "body": "flatten(map(spaces(map), s => allOn(last(s))))"
     },
     {
       "id": "reach",
@@ -789,7 +789,7 @@
       "params": [
         "p"
       ],
-      "body": "count(filter(spaces(map), s => top(s).wharf == p))"
+      "body": "count(filter(spaces(map), s => last(s).wharf == p))"
     },
     {
       "id": "finalScore",
@@ -840,12 +840,12 @@
         "s",
         "n"
       ],
-      "body": "foreach (i in range(1, n)) {\n  var c = first(filter(bag, x => x.good != s.want));\n  if (c != null and count(on(top(s))) < 3) {\n    move(c, on(top(s)));\n  }\n}"
+      "body": "foreach (i in range(1, n)) {\n  var c = first(filter(bag, x => x.good != s.want));\n  if (c != null and count(on(last(s))) < 3) {\n    move(c, on(last(s)));\n  }\n}"
     },
     {
       "id": "finish",
       "params": [],
-      "body": "foreach (p in players) {\n  log(p.name + \": \" + str(p.vp) + \" points, \" + str(wharves(p)) + \" wharves, \" + str(p.money) + \" coins, \" + str(p.loans) + \" notes = \" + str(p.score) + \".\");\n}\nvar best = maxOf(map(players, p => p.score));\nvar leaders = filter(players, p => p.score == best);\nvar richest = maxOf(map(leaders, p => p.money));\nvar winners = filter(leaders, p => p.money == richest);\nforeach (w in winners) {\n  log(w.name + \" wins!\");\n}\nendGame(winners);"
+      "body": "foreach (p in players) {\n  log(p.name + \": \" + str(p.vp) + \" points, \" + str(wharves(p)) + \" wharves, \" + str(p.money) + \" coins, \" + str(p.loans) + \" notes = \" + str(p.score) + \".\");\n}\nvar best = max(map(players, p => p.score));\nvar leaders = filter(players, p => p.score == best);\nvar richest = max(map(leaders, p => p.money));\nvar winners = filter(leaders, p => p.money == richest);\nforeach (w in winners) {\n  log(w.name + \" wins!\");\n}\nendGame(winners);"
     }
   ],
   "setup": "shuffle(bag);\nforeach (s in spaces(map)) {\n  move(first(yard), s);\n  refill(s, 2);\n}\nlog(\"The Sallow Basin: cut canals, carry goods, and make your rivals pay to use them.\");",
@@ -891,7 +891,7 @@
       "label": "Round end",
       "active": "all",
       "actions": [],
-      "onEnter": "foreach (p in players) {\n  if (p.loans > 0) {\n    charge(p, p.loans);\n  }\n  p.money += 4;\n}\nforeach (c in cubes()) {\n  c.age += 1;\n  if (c.age >= 4) {\n    destroy(c);\n    spoiled += 1;\n  }\n}\nforeach (s in spaces(map)) {\n  refill(s, 1);\n}\nvar bare = count(filter(spaces(map), s => isEmpty(on(top(s)))));\nlog(\"Round \" + str(round) + \" ends: interest paid, 4 coins of dues, goods age. \" + str(bare) + \" towns hold no goods.\");\nif (round >= maxRounds or bare >= 5) {\n  closing = true;\n} else {\n  round += 1;\n  goto(\"bid\");\n}"
+      "onEnter": "foreach (p in players) {\n  if (p.loans > 0) {\n    charge(p, p.loans);\n  }\n  p.money += 4;\n}\nforeach (c in cubes()) {\n  c.age += 1;\n  if (c.age >= 4) {\n    destroy(c);\n    spoiled += 1;\n  }\n}\nforeach (s in spaces(map)) {\n  refill(s, 1);\n}\nvar bare = count(filter(spaces(map), s => isEmpty(on(last(s)))));\nlog(\"Round \" + str(round) + \" ends: interest paid, 4 coins of dues, goods age. \" + str(bare) + \" towns hold no goods.\");\nif (round >= maxRounds or bare >= 5) {\n  closing = true;\n} else {\n  round += 1;\n  goto(\"bid\");\n}"
     }
   ],
   "rules": [
@@ -953,13 +953,13 @@
         {
           "name": "path",
           "label": "Route",
-          "kind": "route",
-          "from": "spaceOf(holder(cube))",
+          "kind": "order",
           "via": "l => l.built and l.silt < 3",
           "stop": "s => takes(s, cube.good)",
           "end": "s => takes(s, cube.good)",
           "min": 1,
-          "max": "2 + me.barge"
+          "max": "2 + me.barge",
+          "start": "spaceOf(holder(cube))"
         }
       ],
       "require": [
@@ -968,7 +968,7 @@
           "message": "You cannot raise the tolls on that route."
         }
       ],
-      "effect": "var town = last(trail(spaceOf(holder(cube)), path));\nvar fee = 2 + cube.age;\nvar paid = 0;\nforeach (l in path) {\n  if (l.owner != null and l.owner != me) {\n    charge(me, 2);\n    l.owner.money += 2;\n    paid += 2;\n  }\n  l.silt += 1;\n}\nme.money += fee;\nme.vp += count(path);\nif (top(town).wharf != null) {\n  top(town).wharf.money += 2;\n}\nlog(me.name + \" carries \" + cube.good + \" (age \" + str(cube.age) + \") \" + str(count(path)) + \" links to \" + town.label + \" for \" + str(fee) + \" coins, paying \" + str(paid) + \" in tolls.\");\ndestroy(cube);\ndelivered += 1;\nspend(me);"
+      "effect": "var town = last(trail(spaceOf(holder(cube)), path));\nvar fee = 2 + cube.age;\nvar paid = 0;\nforeach (l in path) {\n  if (l.owner != null and l.owner != me) {\n    charge(me, 2);\n    l.owner.money += 2;\n    paid += 2;\n  }\n  l.silt += 1;\n}\nme.money += fee;\nme.vp += count(path);\nif (last(town).wharf != null) {\n  last(town).wharf.money += 2;\n}\nlog(me.name + \" carries \" + cube.good + \" (age \" + str(cube.age) + \") \" + str(count(path)) + \" links to \" + town.label + \" for \" + str(fee) + \" coins, paying \" + str(paid) + \" in tolls.\");\ndestroy(cube);\ndelivered += 1;\nspend(me);"
     },
     {
       "id": "wharf",
@@ -977,7 +977,7 @@
         {
           "name": "town",
           "label": "Town",
-          "from": "filter(spaces(map), s => top(s).wharf == null and any(linksAt(s), l => l.owner == me))"
+          "from": "filter(spaces(map), s => last(s).wharf == null and any(linksAt(s), l => l.owner == me))"
         },
         {
           "name": "extra",
@@ -991,7 +991,7 @@
           "message": "A wharf costs 6 coins."
         }
       ],
-      "effect": "charge(me, 6);\ntop(town).wharf = me;\ntop(town).also = extra;\nlog(me.name + \" builds a wharf at \" + town.label + \", which now also takes \" + extra + \".\");\nspend(me);"
+      "effect": "charge(me, 6);\nlast(town).wharf = me;\nlast(town).also = extra;\nlog(me.name + \" builds a wharf at \" + town.label + \", which now also takes \" + extra + \".\");\nspend(me);"
     },
     {
       "id": "barge",
