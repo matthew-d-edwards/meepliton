@@ -11,8 +11,8 @@ internal sealed record RunnableInput(
 
 /// <summary>What a client needs to build a route link by link (format reference, 29.5): the start, the steps, where it stops and may finish.</summary>
 internal sealed record RunnableRoute(
-    ZoneRef From, IReadOnlyList<(LinkRef Link, ZoneRef From, ZoneRef To, string Label)> Steps, IReadOnlyList<ZoneRef> Stops,
-    IReadOnlyList<ZoneRef>? Ends, bool Revisit);
+    string From, IReadOnlyList<(string Link, string From, string To, string Label)> Steps, IReadOnlyList<string> Stops,
+    IReadOnlyList<string>? Ends, bool Revisit);
 
 /// <summary>An action a player may take, with rule-typed parameter values.</summary>
 /// <param name="Params">Every parameter for a plain action; only the picks made so far for an action with <paramref name="Inputs"/>.</param>
@@ -279,12 +279,12 @@ internal sealed class LegalActions
         long? min = null, max = null;
         if (d is not null)
         {
-            if (param.Kind is ParamKind.Pick or ParamKind.PickMany or ParamKind.Order)
+            if (param.Kind is ParamKind.Pick or ParamKind.PickMany or ParamKind.Order && param.Start is null)
             {
                 if (d.Candidates.Count > limits.MaxLegalActions) note?.Mark(ListingNote.Count);
                 candidates = d.Candidates.Take(limits.MaxLegalActions).Select(c => (c, describe(c))).ToList();
             }
-            if (param.Kind is ParamKind.PickMany or ParamKind.Order or ParamKind.Number or ParamKind.Route or ParamKind.Amounts) (min, max) = (d.Min, d.Max);
+            if (param.Kind is ParamKind.PickMany or ParamKind.Order or ParamKind.Number or ParamKind.Amounts) (min, max) = (d.Min, d.Max);
             if (d.Amounts is { } amounts)
             {
                 candidates = amounts.Keys.Select(k => (k, describe(k))).ToList();
@@ -293,15 +293,14 @@ internal sealed class LegalActions
             if (d.Route is { } r)
             {
                 if (r.Steps.Count > limits.MaxLegalActions) note?.Mark(ListingNote.Count);
-                ZoneRef Space(string id) => r.Board.RefOf(r.Board.SpaceById[id]);
                 route = new RunnableRoute(
-                    Space(r.Start),
+                    r.KeyOf(r.Start),
                     r.Steps.Take(limits.MaxLegalActions).Select(s =>
                     {
-                        var link = new LinkRef(r.Board.Key, s.Link.Id);
-                        return (link, Space(s.From), Space(s.To), describe(link));
+                        var value = r.ValueOf(s.Link);
+                        return (Values.Wire(value) as string ?? Values.Str(value), r.KeyOf(s.From), r.KeyOf(s.To), describe(value));
                     }).ToList(),
-                    r.Stops.Select(Space).ToList(), r.Ends?.Select(Space).ToList(), r.Revisit);
+                    r.Stops.Select(r.KeyOf).ToList(), r.Ends?.Select(r.KeyOf).ToList(), r.Revisit);
             }
         }
         return new RunnableInput(param.Name, param.Label, param.Kind, candidates, min, max, param.Kind == ParamKind.Text ? param.MaxLength : null, bounds, route);

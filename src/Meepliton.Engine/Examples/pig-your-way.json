@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "meta": {
     "name": "Pig, Your Way",
     "description": "A push-your-luck dice game with settings. Roll to build a turn total, hold to bank it, and a 1 loses the turn. Choose the score to reach, one die or two, and whether to allow a gamble.",
@@ -86,7 +86,7 @@
       "label": "Roll the die",
       "params": [],
       "require": [],
-      "effect": "var r = random(1, 6);\ntop(table).face = r;\nif (r == 1) {\n  log(me.name + \" rolls a 1 and loses \" + str(turnTotal) + \".\");\n  turnTotal = 0;\n  current = next(me);\n} else {\n  turnTotal += r;\n  log(me.name + \" rolls a \" + str(r) + \". Turn total \" + str(turnTotal) + \".\");\n}"
+      "effect": "var r = random(1, 6);\nlast(table).face = r;\nif (r == 1) {\n  log(me.name + \" rolls a 1 and loses \" + str(turnTotal) + \".\");\n  turnTotal = 0;\n  current = next(me);\n} else {\n  turnTotal += r;\n  log(me.name + \" rolls a \" + str(r) + \". Turn total \" + str(turnTotal) + \".\");\n}"
     },
     {
       "id": "rollTwo",
@@ -94,7 +94,7 @@
       "label": "Roll both dice",
       "params": [],
       "require": [],
-      "effect": "var a = random(1, 6);\nvar b = random(1, 6);\ntop(table).face = a;\nbottom(table).face = b;\nif (a == 1 and b == 1) {\n  log(me.name + \" rolls a double 1 and loses everything banked.\");\n  me.score = 0;\n  turnTotal = 0;\n  current = next(me);\n} else if (a == 1 or b == 1) {\n  log(me.name + \" rolls a 1 and loses \" + str(turnTotal) + \".\");\n  turnTotal = 0;\n  current = next(me);\n} else {\n  turnTotal += a + b;\n  log(me.name + \" rolls \" + str(a) + \" and \" + str(b) + \". Turn total \" + str(turnTotal) + \".\");\n}"
+      "effect": "var a = random(1, 6);\nvar b = random(1, 6);\nlast(table).face = a;\nfirst(table).face = b;\nif (a == 1 and b == 1) {\n  log(me.name + \" rolls a double 1 and loses everything banked.\");\n  me.score = 0;\n  turnTotal = 0;\n  current = next(me);\n} else if (a == 1 or b == 1) {\n  log(me.name + \" rolls a 1 and loses \" + str(turnTotal) + \".\");\n  turnTotal = 0;\n  current = next(me);\n} else {\n  turnTotal += a + b;\n  log(me.name + \" rolls \" + str(a) + \" and \" + str(b) + \". Turn total \" + str(turnTotal) + \".\");\n}"
     },
     {
       "id": "hold",

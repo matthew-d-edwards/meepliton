@@ -13,10 +13,14 @@ internal static partial class Commands
         const string components = "Components", flow = "Flow";
         List<CommandSpec> all =
         [
-            new("move", components, "Move a component to the top of a zone.", [E("component"), E("zone")],
-                (it, a) => it.State.Move(Component(it, a[0], "move"), Zone(it, a[1], "move").Key)),
-            new("moveToBottom", components, "Move a component to the bottom of a zone.", [E("component"), E("zone")],
-                (it, a) => it.State.Move(Component(it, a[0], "moveToBottom"), Zone(it, a[1], "moveToBottom").Key, toBottom: true)),
+            new("move", components, "Move a piece to the top of a place, or to the bottom with move(piece, place, \"bottom\").",
+                [E("piece"), E("place"), new ParamSpec("to", Optional: true)],
+                (it, a) => it.State.Move(Component(it, a[0], "move"), Zone(it, a[1], "move").Key, toBottom: a.Length > 2 && a[2] switch
+                {
+                    "bottom" => true,
+                    "top" or null => false,
+                    _ => throw new RuleException("move(): the third value is \"top\" or \"bottom\"."),
+                })),
             new("moveTop", components, "Move up to n components, one at a time, from the top of one zone to the top of another.",
                 [E("from"), E("to"), E("n")],
                 (it, a) =>

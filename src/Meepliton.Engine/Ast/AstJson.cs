@@ -2,8 +2,11 @@ using System.Text.Json;
 
 namespace Meepliton.Engine;
 
-/// <summary>Reads the canonical JSON AST (and text in place of AST) into nodes.</summary>
-internal sealed class AstReader(DiagnosticBag bag)
+/// <summary>
+/// Reads the canonical JSON AST (and text in place of AST) into nodes. With <paramref name="old"/>, what it reads was written
+/// in an older version and comes out in the current spelling (format reference, 34).
+/// </summary>
+internal sealed class AstReader(DiagnosticBag bag, RuleSpelling? old = null)
 {
     public const int MaxDepth = 120;
 
@@ -15,7 +18,7 @@ internal sealed class AstReader(DiagnosticBag bag)
     {
         slot = new Slot(path, el.ValueKind == JsonValueKind.String ? el.GetString() : null);
         var before = bag.Items.Count;
-        var expr = ReadExpr(el, path, 0, allowLambda);
+        var expr = Current(ReadExpr(el, path, 0, allowLambda), path);
         return HasNewErrors(before) ? null : expr;
     }
 
@@ -24,9 +27,12 @@ internal sealed class AstReader(DiagnosticBag bag)
     {
         slot = new Slot(path, el.ValueKind == JsonValueKind.String ? el.GetString() : null);
         var before = bag.Items.Count;
-        var script = ReadScript(el, path, 0);
+        var script = Current(ReadScript(el, path, 0), path);
         return HasNewErrors(before) ? null : script;
     }
+
+    public Expr Current(Expr e, string path) => old is null ? e : old.Expression(e, m => bag.Error(path, m));
+    public IReadOnlyList<Stmt> Current(IReadOnlyList<Stmt> s, string path) => old is null ? s : old.Script(s, m => bag.Error(path, m));
 
     private bool HasNewErrors(int before)
     {

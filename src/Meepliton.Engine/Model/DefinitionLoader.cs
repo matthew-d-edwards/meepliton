@@ -22,10 +22,10 @@ internal sealed partial class DefinitionLoader
     private readonly EngineLimits _limits;
     private Dictionary<string, AssetDef> _assetByName = [];
 
-    private DefinitionLoader(DiagnosticBag bag, EngineLimits limits)
+    private DefinitionLoader(DiagnosticBag bag, EngineLimits limits, RuleSpelling? old)
     {
         _bag = bag;
-        _ast = new AstReader(bag);
+        _ast = new AstReader(bag, old);
         _limits = limits;
     }
 
@@ -40,12 +40,21 @@ internal sealed partial class DefinitionLoader
     public static bool IsIdentifier(string s) => IdentifierPattern().IsMatch(s) && !TextParser.Reserved.Contains(s);
 
     /// <summary>Loads a model; returns null when there are errors (see the bag).</summary>
-    public static GameModel? Load(JsonElement root, DiagnosticBag bag, EngineLimits limits)
+    /// <param name="written">The version the definition was written in, which its rules are still spelled in (format reference, 34).</param>
+    public static GameModel? Load(JsonElement root, DiagnosticBag bag, EngineLimits limits, int written = SchemaUpgrade.Current)
     {
-        var loader = new DefinitionLoader(bag, limits);
+        var loader = new DefinitionLoader(bag, limits, RuleSpelling.For(written, OwnNames(root)));
         var model = loader.LoadRoot(root);
         return bag.HasErrors ? null : model;
     }
+
+    /// <summary>The functions and procedures a definition writes itself, read before anything else so that rules can be respelled.</summary>
+    internal static IEnumerable<string> OwnNames(JsonElement root) =>
+        from section in new[] { "functions", "procedures" }
+        where root.ValueKind == JsonValueKind.Object && root.TryGetProperty(section, out var list) && list.ValueKind == JsonValueKind.Array
+        from entry in root.GetProperty(section).EnumerateArray()
+        where entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String
+        select entry.GetProperty("id").GetString()!;
 
     private GameModel? LoadRoot(JsonElement root)
     {

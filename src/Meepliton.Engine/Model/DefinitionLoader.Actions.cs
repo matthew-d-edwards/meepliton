@@ -5,7 +5,7 @@ namespace Meepliton.Engine;
 /// <summary>Loading of actions: their parameters (format reference, 15.1), requirements and effect.</summary>
 internal sealed partial class DefinitionLoader
 {
-    private static readonly string[] ParamKinds = ["pick", "pickMany", "order", "number", "text", "route", "amounts"];
+    private static readonly string[] ParamKinds = ["pick", "pickMany", "order", "number", "text", "amounts"];
 
     private List<ActionDef> LoadActions(JsonElement root)
     {
@@ -126,7 +126,7 @@ internal sealed partial class DefinitionLoader
 
     private ActionParamDef? LoadParam(JsonElement x, string ppath, HashSet<string> names)
     {
-        WarnUnknown(x, ppath, "name", "label", "kind", "from", "min", "max", "maxLength", "oneOf", "via", "stop", "end", "revisit", "each");
+        WarnUnknown(x, ppath, "name", "label", "kind", "from", "start", "min", "max", "maxLength", "oneOf", "via", "next", "stop", "end", "revisit", "each");
         var name = ReqString(x, "name", ppath);
         if (name is not null && !IsIdentifier(name))
         {
@@ -138,8 +138,12 @@ internal sealed partial class DefinitionLoader
 
         var kindName = Choice(x, "kind", ppath, ParamKinds, "pick");
         var kind = (ParamKind)Array.IndexOf(ParamKinds, kindName);
-        var chooses = kind is ParamKind.Pick or ParamKind.PickMany or ParamKind.Order;
-        var from = LoadExprProp(x, "from", ppath, required: chooses || kind is ParamKind.Route or ParamKind.Amounts);
+        // An order with a 'start' is walked (a route, 29): each pick follows from the one before, so it has steps and no candidates.
+        var walked = kind == ParamKind.Order && x.TryGetProperty("start", out var st) && st.ValueKind != JsonValueKind.Null;
+        var start = walked ? LoadExprProp(x, "start", ppath, required: true) : null;
+        if (!walked && x.TryGetProperty("start", out _)) _bag.Warning(Join(ppath, "start"), $"'start' only applies to an 'order' parameter and is ignored.");
+        var from = LoadExprProp(x, "from", ppath, required: !walked && kind is ParamKind.Pick or ParamKind.PickMany or ParamKind.Order or ParamKind.Amounts);
+        if (walked && from is not null) _bag.Error(Join(ppath, "from"), "An order has either 'from' (the things to put in order) or 'start' (where a route begins), not both.");
         var min = LoadExprProp(x, "min", ppath, required: kind == ParamKind.Number);
         var max = LoadExprProp(x, "max", ppath, required: kind == ParamKind.Number);
         var oneOf = LoadExprProp(x, "oneOf", ppath, required: false);
@@ -154,41 +158,45 @@ internal sealed partial class DefinitionLoader
         if (oneOf is not null && kind != ParamKind.Text) _bag.Warning(Join(ppath, "oneOf"), $"'oneOf' only applies to a 'text' parameter and is ignored.");
         if (x.TryGetProperty("maxLength", out _) && kind != ParamKind.Text) _bag.Warning(Join(ppath, "maxLength"), "'maxLength' only applies to a 'text' parameter and is ignored.");
 
-        var route = LoadRouteSlots(x, ppath, kind == ParamKind.Route, kindName);
+        var route = LoadRouteSlots(x, ppath, walked);
         var each = LoadAmountSlots(x, ppath, kind == ParamKind.Amounts, max);
         return name is null ? null : new ActionParamDef(name, OptString(x, "label", ppath, name), kind, from, min, max, maxLength, oneOf,
-            route.Via, route.Stop, route.End, route.Revisit, each.Min, each.Max);
+            route.Via, route.Stop, route.End, route.Revisit, each.Min, each.Max, start, route.Next);
     }
 
     /// <summary>
-    /// The slots only a <c>route</c> has (format reference, 29.2): the lambdas <c>via</c> (over a link), <c>stop</c> and <c>end</c>
-    /// (over a space), and <c>revisit</c>. On another kind they are ignored with a warning.
+    /// The slots only a walked order has (format reference, 29.2): the lambdas <c>via</c> (over a link) or <c>next</c> (what may be
+    /// picked from a position), <c>stop</c> and <c>end</c> (over a position), and <c>revisit</c>. Elsewhere they are ignored with a warning.
     /// </summary>
-    private (CompiledExpr? Via, CompiledExpr? Stop, CompiledExpr? End, bool Revisit) LoadRouteSlots(JsonElement x, string ppath, bool isRoute, string kindName)
+    private (CompiledExpr? Via, CompiledExpr? Next, CompiledExpr? Stop, CompiledExpr? End, bool Revisit) LoadRouteSlots(JsonElement x, string ppath, bool isRoute)
     {
         CompiledExpr? Test(string prop)
         {
             if (!x.TryGetProperty(prop, out var v) || v.ValueKind == JsonValueKind.Null) return null;
             if (!isRoute)
             {
-                _bag.Warning(Join(ppath, prop), $"'{prop}' only applies to a 'route' parameter and is ignored.");
+                _bag.Warning(Join(ppath, prop), $"'{prop}' only applies to an order with a 'start' and is ignored.");
                 return null;
             }
             var loaded = LoadExpr(v, Join(ppath, prop), allowLambda: true);
             if (loaded is null || loaded.Node is LambdaExpr) return loaded;
-            _bag.Error(Join(ppath, prop), $"'{prop}' is a test written as a lambda, like {(prop == "via" ? "l => l.built" : "s => isEmpty(s)")}.");
+            _bag.Error(Join(ppath, prop), prop == "next"
+                ? "'next' is written as a lambda that gives what may be picked from a position, like s => linked(s)."
+                : $"'{prop}' is a test written as a lambda, like {(prop == "via" ? "l => l.built" : "s => isEmpty(s)")}.");
             return null;
         }
         var via = Test("via");
+        var next = Test("next");
+        if (via is not null && next is not null) _bag.Error(Join(ppath, "next"), "A walked order follows the board's links ('via') or the game's own 'next', not both.");
         var stop = Test("stop");
         var end = Test("end");
         var revisit = false;
         if (x.TryGetProperty("revisit", out _))
         {
             if (isRoute) revisit = OptBool(x, "revisit", ppath, false);
-            else _bag.Warning(Join(ppath, "revisit"), "'revisit' only applies to a 'route' parameter and is ignored.");
+            else _bag.Warning(Join(ppath, "revisit"), "'revisit' only applies to an order with a 'start' and is ignored.");
         }
-        return (via, stop, end, revisit);
+        return (via, next, stop, end, revisit);
     }
 
     /// <summary>

@@ -152,14 +152,15 @@ internal sealed record RuleDef(
 }
 
 /// <summary>What a player gives for one action parameter (format reference, 15.1).</summary>
-internal enum ParamKind { Pick, PickMany, Order, Number, Text, Route, Amounts }
+internal enum ParamKind { Pick, PickMany, Order, Number, Text, Amounts }
 
 /// <summary>
 /// One action parameter. <c>pick</c>, <c>pickMany</c> and <c>order</c> choose among the candidates of <see cref="From"/>;
 /// <c>number</c> has <see cref="Min"/> and <see cref="Max"/>; <c>text</c> has <see cref="MaxLength"/> and an optional
 /// <see cref="OneOf"/> word list. <see cref="Min"/> and <see cref="Max"/> are also the counts of a <c>pickMany</c> or <c>order</c>.
-/// <c>route</c> (format reference, 29) starts at the space <see cref="From"/> gives and is <see cref="Min"/> to <see cref="Max"/> links
-/// long; <see cref="Via"/>, <see cref="Stop"/> and <see cref="End"/> are lambdas. <c>amounts</c> (30) gives a number for each kind
+/// An <c>order</c> with a <see cref="Start"/> is walked (a route, format reference, 29): each pick follows from the one before, along
+/// the links of the start's board that pass <see cref="Via"/> or to what <see cref="Next"/> gives, and is <see cref="Min"/> to
+/// <see cref="Max"/> picks long; <see cref="Stop"/> and <see cref="End"/> are lambdas too. <c>amounts</c> (30) gives a number for each kind
 /// in <see cref="From"/>; there <see cref="Min"/> and <see cref="Max"/> are for the sum, as they count the items of a
 /// <c>pickMany</c>, and <see cref="EachMin"/> and <see cref="EachMax"/> for one kind (a lambda over the kind, or one value for all).
 /// </summary>
@@ -167,7 +168,7 @@ internal sealed record ActionParamDef(
     string Name, string Label, ParamKind Kind, CompiledExpr? From = null, CompiledExpr? Min = null, CompiledExpr? Max = null,
     int MaxLength = ActionParamDef.DefaultMaxLength, CompiledExpr? OneOf = null,
     CompiledExpr? Via = null, CompiledExpr? Stop = null, CompiledExpr? End = null, bool Revisit = false,
-    CompiledExpr? EachMin = null, CompiledExpr? EachMax = null)
+    CompiledExpr? EachMin = null, CompiledExpr? EachMax = null, CompiledExpr? Start = null, CompiledExpr? Next = null)
 {
     public const int DefaultMaxLength = 40;
 
@@ -180,13 +181,12 @@ internal sealed record ActionParamDef(
         ParamKind.Order => "order",
         ParamKind.Number => "number",
         ParamKind.Text => "text",
-        ParamKind.Route => "route",
         ParamKind.Amounts => "amounts",
         _ => "pick",
     };
 
     /// <summary>Every expression slot of the parameter, in the order they are written.</summary>
-    public IEnumerable<CompiledExpr> Expressions => new[] { From, Min, Max, OneOf, Via, Stop, End, EachMin, EachMax }.OfType<CompiledExpr>();
+    public IEnumerable<CompiledExpr> Expressions => new[] { From, Start, Min, Max, OneOf, Via, Next, Stop, End, EachMin, EachMax }.OfType<CompiledExpr>();
 }
 
 internal sealed record RequireDef(CompiledExpr When, string Message);

@@ -1,143 +1,141 @@
 namespace Meepliton.Engine;
 
-/// <summary>One step a route may take: along a link, from one space to another.</summary>
-internal readonly record struct RouteStep(LinkDef Link, string From, string To);
-
 /// <summary>
-/// What a <c>route</c> parameter may be right now (format reference, 29): the starting space, and every step that can be part of
-/// some route. It is worked out by two breadth-first passes over the links that pass <c>via</c>, so its cost grows with the number
-/// of links looked at, never with the number of routes.
+/// What a walked <c>order</c> (a route) may be right now (format reference, 29): where it starts, and every step that can be part
+/// of some route. A step is a pick that moves the walk from one position to another: a link of the start's board, or, with
+/// <c>next</c>, whatever the game says may follow, where the value picked is the position reached. Two nearest-first searches
+/// (<see cref="Search.Nearest"/>) find the steps, so the cost grows with the number of steps looked at, never with the number of routes.
 /// </summary>
 internal sealed class RouteDomain
 {
-    public required BoardDef Board { get; init; }
-    public required string Start { get; init; }
-    public required Budget Budget { get; init; }
+    /// <summary>The board whose links are walked; null when the game's own <c>next</c> gives the steps.</summary>
+    public BoardDef? Board { get; private init; }
+    public string Start { get; private set; } = "";
+    public required EngineLimits Limits { get; init; }
+    public required Action Tick { get; init; }
     public long Min { get; init; }
     public long Max { get; init; }
     public bool Revisit { get; init; }
 
-    /// <summary>Every usable step that a walk of at most <see cref="Max"/> links from the start can take, by link and the space it leaves.</summary>
+    /// <summary>Every usable step that a walk of at most <see cref="Max"/> picks from the start can take, by its id and the position it leaves.</summary>
     public Dictionary<(string Link, string From), string> Reach { get; } = [];
 
-    /// <summary>The steps that can still lead to a space a route may finish at, in the order the search found them.</summary>
-    public List<RouteStep> Steps { get; } = [];
+    /// <summary>The steps that can still lead to a position a route may finish at, in the order the search found them.</summary>
+    public List<(LinkDef Link, string From, string To)> Steps { get; } = [];
 
-    /// <summary><see cref="Steps"/> by the space they leave.</summary>
-    public Dictionary<string, List<RouteStep>> Out { get; } = [];
+    /// <summary><see cref="Steps"/> by the position they leave.</summary>
+    public Dictionary<string, List<Step>> Out { get; } = [];
 
-    /// <summary>The spaces reached that a route may arrive at but not leave, in the order the search reached them.</summary>
+    /// <summary>The positions reached that a route may arrive at but not leave, in the order the search reached them.</summary>
     public List<string> Stops { get; } = [];
 
-    /// <summary>The spaces reached that a route may finish at, in the order the search reached them; null when it may finish anywhere.</summary>
-    public List<string>? Ends { get; set; }
+    /// <summary>The positions reached that a route may finish at, in the order the search reached them; null when it may finish anywhere.</summary>
+    public List<string>? Ends { get; private set; }
 
-    /// <summary>The fewest further links from a space to one a route may finish at, ignoring spaces already passed.</summary>
-    public Dictionary<string, long> ToEnd { get; } = [];
+    /// <summary>The fewest further picks from a position to one a route may finish at, ignoring positions already passed.</summary>
+    public IReadOnlyDictionary<string, long> ToEnd { get; private set; } = new Dictionary<string, long>();
 
-    /// <summary>Set when listing routes stopped at <see cref="EngineLimits.MaxRouteSteps"/>: there may be routes that were not looked at.</summary>
-    public bool Cut { get; set; }
+    /// <summary>Set when listing routes stopped at <see cref="EngineLimits.MaxSearchSteps"/>: there may be routes that were not looked at.</summary>
+    public bool Cut => _bound?.Cut == true;
 
-    public bool IsStop(string space) => _stops.Contains(space);
-    public bool IsEnd(string space) => _ends is null || _ends.Contains(space);
+    public bool IsStop(string position) => Stops.Contains(position);
+    public bool IsEnd(string position) => Ends is null || Ends.Contains(position);
 
-    private readonly HashSet<string> _stops = [];
-    private HashSet<string>? _ends;
+    private static readonly Dictionary<string, object?> NoProps = [];
+    private SearchBound? _bound;
+    private readonly Dictionary<string, object?> _values = [];
 
     public bool IsEmpty => Min > Max || (Steps.Count == 0 && !(Min == 0 && IsEnd(Start)));
 
-    /// <summary>Works the domain out. Null when <c>from</c> gives nothing: there is no space to start at.</summary>
+    /// <summary>What picking a step gives a rule: the link, or the position reached.</summary>
+    public object? ValueOf(LinkDef step) => Board is null ? _values[step.To] : new LinkRef(Board.Key, step.Id);
+
+    /// <summary>A position as a view names it.</summary>
+    public string KeyOf(string position) => Board is null ? position : Board.KeyOf(Board.SpaceById[position]);
+
+    private string LabelOf(string position) => Board is null ? Values.Str(_values[position]) : Board.SpaceById[position].Label;
+
+    private string NotUsable(string label) => Board is null ? $"That is not a valid choice for '{label}'." : $"That is not a link '{label}' can use.";
+
+    /// <summary>Whether a walk that has taken these steps may arrive at a position: once each, unless <c>revisit</c>; a picked position never twice.</summary>
+    private bool MayLand(List<Step> taken, string to) =>
+        Board is null ? (Revisit || to != Start) && taken.All(t => t.To != to) : Revisit || (to != Start && taken.All(t => t.To != to));
+
+    /// <summary>Works the domain out. Null when <c>start</c> gives nothing: there is nowhere to start.</summary>
     public static RouteDomain? Build(ActionParamDef p, IRuleEvaluator evaluator, GameModel model, GameState state, Budget budget, Scope scope)
     {
-        var from = evaluator.Evaluate(p.From!.Node, scope);
+        var from = evaluator.Evaluate(p.Start!.Node, scope);
         if (from is null) return null;
-        if (from is not ZoneRef zone || state.PlaceOf(model, zone.Key) is not { Space: { } start } place)
-            throw new RuleException($"The 'from' of '{p.Label}' must give a board space, not {Values.TypeName(from)}.");
-        var board = place.Board;
+        var place = from is ZoneRef zone ? state.PlaceOf(model, zone.Key) : null;
+        if (p.Next is null && place?.Space is null)
+            throw new RuleException($"The 'start' of '{p.Label}' must give a board space, not {Values.TypeName(from)}.");
 
         long Whole(CompiledExpr expr, string what) =>
             evaluator.Evaluate(expr.Node, scope) as long? ?? throw new RuleException($"The {what} of '{p.Label}' must be a whole number.");
         var min = Math.Max(p.Min is null ? 1 : Whole(p.Min, "min"), 0);
         var max = Math.Min(p.Max is null ? budget.Limits.MaxRouteLinks : Whole(p.Max, "max"), budget.Limits.MaxRouteLinks);
-        var d = new RouteDomain { Board = board, Start = start.Id, Budget = budget, Min = min, Max = max, Revisit = p.Revisit };
+        var d = new RouteDomain
+        {
+            Board = p.Next is null ? place!.Board : null, Limits = budget.Limits, Tick = () => budget.Tick(), Min = min, Max = max, Revisit = p.Revisit,
+        };
+        string Position(object? value)
+        {
+            var key = Values.Wire(value) as string ?? Values.Str(value);
+            d._values.TryAdd(key, value);
+            return key;
+        }
+        d.Start = d.Board is null ? Position(from) : place!.Space!.Id;
         if (min > max) return d;
 
-        bool Test(CompiledExpr? test, object arg, string what)
+        object? Ask(CompiledExpr? asked, object? arg)
         {
-            var lambda = (LambdaExpr)test!.Node;
+            var lambda = (LambdaExpr)asked!.Node;
             var inner = new Scope(scope);
             inner.Declare(lambda.Param, arg);
-            return evaluator.Evaluate(lambda.Body, inner) as bool?
-                ?? throw new RuleException($"The '{what}' of '{p.Label}' must give true or false.");
+            return evaluator.Evaluate(lambda.Body, inner);
         }
+        bool Test(CompiledExpr? test, object? arg, string what) =>
+            Ask(test, arg) as bool? ?? throw new RuleException($"The '{what}' of '{p.Label}' must give true or false.");
+        object? At(string position) => d.Board is { } b ? b.RefOf(b.SpaceById[position]) : d._values[position];
 
-        // Forward: the spaces a walk can reach, with the fewest links it takes. A stop is reached but not left (the start always is).
-        var depth = new Dictionary<string, long> { [start.Id] = 0 };
-        var reached = new List<string> { start.Id };
-        var usable = new Dictionary<string, bool>();
-        var ordered = new List<RouteStep>();
-        for (var i = 0; i < reached.Count; i++)
-        {
-            var here = reached[i];
-            if (p.Stop is not null && Test(p.Stop, board.RefOf(board.SpaceById[here]), "stop"))
+        // The steps out of a position: the board's links, or one made for each thing 'next' says may be picked there.
+        IEnumerable<Step> StepsFrom(string here) => d.Board is { } b
+            ? b.Out(here)
+            : Values.AsList(state, Ask(p.Next, At(here))).Select(Position).Distinct().Select(to => new Step(new LinkDef(to, here, to, "", null, true, false, NoProps), to)).ToList();
+
+        // Forward: the positions a walk can reach, with the fewest picks it takes. A stop is reached but not left (the start always is).
+        var usable = new Dictionary<LinkDef, bool>(ReferenceEqualityComparer.Instance);
+        var ordered = new List<(LinkDef Link, string From, string To)>();
+        var forward = Search.Nearest([d.Start], StepsFrom, d.Tick, max: max,
+            cost: p.Via is null || d.Board is null ? null : link =>
             {
-                d._stops.Add(here);
+                if (!usable.TryGetValue(link, out var ok)) usable[link] = ok = Test(p.Via, new LinkRef(d.Board.Key, link.Id), "via");
+                return ok ? 1 : null;
+            },
+            leave: here =>
+            {
+                if (p.Stop is null || !Test(p.Stop, At(here), "stop")) return true;
                 d.Stops.Add(here);
-                if (i > 0) continue;
-            }
-            if (depth[here] >= max) continue;
-            foreach (var step in board.Out(here))
-            {
-                budget.Tick();
-                if (!usable.TryGetValue(step.Link.Id, out var ok))
-                    usable[step.Link.Id] = ok = p.Via is null || Test(p.Via, new LinkRef(board.Key, step.Link.Id), "via");
-                if (!ok || !d.Reach.TryAdd((step.Link.Id, here), step.To)) continue;
-                ordered.Add(new RouteStep(step.Link, here, step.To));
-                if (depth.TryAdd(step.To, depth[here] + 1)) reached.Add(step.To);
-            }
-        }
+                return here == d.Start;
+            },
+            each: (here, step) => { if (d.Reach.TryAdd((step.Link.Id, here), step.To)) ordered.Add((step.Link, here, step.To)); });
 
-        // Backward: the fewest links from each space to one a route may finish at.
-        if (p.End is null)
-        {
-            foreach (var space in reached) d.ToEnd[space] = 0;
-        }
+        // Backward: the fewest picks from each position to one a route may finish at.
+        if (p.End is null) d.ToEnd = forward.Order.ToDictionary(position => position, _ => 0L);
         else
         {
-            d._ends = [];
-            d.Ends = [];
-            foreach (var space in reached)
-                if (Test(p.End, board.RefOf(board.SpaceById[space]), "end"))
-                {
-                    d._ends.Add(space);
-                    d.Ends.Add(space);
-                    d.ToEnd[space] = 0;
-                }
-            var into = new Dictionary<string, List<string>>();
-            foreach (var step in ordered)
-            {
-                if (!into.TryGetValue(step.To, out var list)) into[step.To] = list = [];
-                list.Add(step.From);
-            }
-            var queue = new Queue<string>(d.Ends);
-            while (queue.Count > 0)
-            {
-                var to = queue.Dequeue();
-                foreach (var before in into.GetValueOrDefault(to) ?? [])
-                {
-                    budget.Tick();
-                    if (d.ToEnd.TryAdd(before, d.ToEnd[to] + 1)) queue.Enqueue(before);
-                }
-            }
+            d.Ends = [.. forward.Order.Where(position => Test(p.End, At(position), "end"))];
+            var into = ordered.ToLookup(step => step.To, step => new Step(step.Link, step.From));
+            d.ToEnd = Search.Nearest(d.Ends, to => into[to], d.Tick).Cost;
         }
 
         foreach (var step in ordered)
         {
-            if (!d.ToEnd.TryGetValue(step.To, out var rest) || depth[step.From] + 1 + rest > max) continue;
-            if (!p.Revisit && step.To == start.Id) continue; // back to the start: never part of a route that passes a space once
+            if (!d.ToEnd.TryGetValue(step.To, out var rest) || forward.Cost[step.From] + 1 + rest > max) continue;
+            if (!p.Revisit && step.To == d.Start) continue; // back to the start: never part of a route that passes a position once
             d.Steps.Add(step);
             if (!d.Out.TryGetValue(step.From, out var list)) d.Out[step.From] = list = [];
-            list.Add(step);
+            list.Add(new Step(step.Link, step.To));
         }
         return d;
     }
@@ -145,7 +143,7 @@ internal sealed class RouteDomain
     // ---- checking a route a player sent ----
 
     /// <summary>
-    /// Walks the links a player sent, one at a time, from the start. Nothing is searched for: every rule of a route is checked on
+    /// Walks the picks a player sent, one at a time, from the start. Nothing is searched for: every rule of a route is checked on
     /// the route itself, so the answer never depends on a bound.
     /// </summary>
     public bool TryBind(string label, object? supplied, out object? bound, out string message)
@@ -160,81 +158,52 @@ internal sealed class RouteDomain
             return false;
         }
         var here = Start;
-        var used = new HashSet<string>();
-        var passed = new HashSet<string> { Start };
-        var route = new List<object?>();
-        for (var i = 0; i < items.Count; i++)
+        var taken = new List<Step>();
+        foreach (var item in items)
         {
-            var id = items[i] switch
-            {
-                LinkRef l when l.Board == Board.Id => l.Id,
-                string key when key.StartsWith(Board.Id + "@~", StringComparison.Ordinal) => key[(Board.Id.Length + 2)..],
-                _ => null,
-            };
-            if (id is null || !Board.LinkById.TryGetValue(id, out var link)) { message = $"That is not a link '{label}' can use."; return false; }
-            if (i > 0 && IsStop(here)) { message = $"'{label}' cannot go on past {Board.SpaceById[here].Label}."; return false; }
+            var key = item as string ?? Values.Wire(item) as string ?? Values.Str(item);
+            var id = Board is null ? key : key.StartsWith(Board.Key + "@~", StringComparison.Ordinal) ? key[(Board.Key.Length + 2)..] : null;
+            var link = id is null ? null : Board?.LinkById.GetValueOrDefault(id);
+            if (id is null || (Board is not null && link is null)) { message = NotUsable(label); return false; }
+            if (taken.Count > 0 && IsStop(here)) { message = $"'{label}' cannot go on past {LabelOf(here)}."; return false; }
             if (!Reach.TryGetValue((id, here), out var next))
             {
-                message = link.From == here || (!link.OneWay && link.To == here)
-                    ? $"That is not a link '{label}' can use."
-                    : $"'{label}' must go on from {Board.SpaceById[here].Label}.";
+                message = link is null || link.From == here || (!link.OneWay && link.To == here) ? NotUsable(label) : $"'{label}' must go on from {LabelOf(here)}.";
                 return false;
             }
-            if (!used.Add(id)) { message = $"'{label}' cannot use the same link twice."; return false; }
-            if (!Revisit && !passed.Add(next)) { message = $"'{label}' cannot pass {Board.SpaceById[next].Label} twice."; return false; }
-            route.Add(new LinkRef(Board.Key, id));
+            if (taken.Any(t => t.Link.Id == id)) { message = Board is null ? $"Choose each item only once for '{label}'." : $"'{label}' cannot use the same link twice."; return false; }
+            if (!MayLand(taken, next)) { message = $"'{label}' cannot pass {LabelOf(next)} twice."; return false; }
+            taken.Add(new Step(link ?? new LinkDef(id, here, next, "", null, true, false, NoProps), next));
             here = next;
         }
-        if (!IsEnd(here)) { message = $"'{label}' cannot finish at {Board.SpaceById[here].Label}."; return false; }
-        bound = route;
+        if (!IsEnd(here)) { message = $"'{label}' cannot finish at {LabelOf(here)}."; return false; }
+        bound = taken.Select(t => ValueOf(t.Link)).ToList();
         return true;
     }
 
     // ---- producing routes ----
 
+    /// <summary>The steps a walk that has taken these may take next from where it stands.</summary>
+    private IEnumerable<Step> Open(List<Step> taken, string here) =>
+        taken.Count >= Max || (taken.Count > 0 && IsStop(here)) ? [] : (Out.GetValueOrDefault(here) ?? []).Where(step =>
+            taken.All(t => t.Link.Id != step.Link.Id) && MayLand(taken, step.To) && taken.Count + 1 + ToEnd[step.To] <= Max);
+
     /// <summary>
-    /// Every route, shortest first along each branch, in a fixed order (the steps of a space in the order the search found them).
-    /// Lazy. One arrival at a space is one search step; at <see cref="EngineLimits.MaxRouteSteps"/> the listing stops and
+    /// Every route, shortest first along each branch, in a fixed order (the steps of a position in the order the search found them).
+    /// Lazy. One arrival at a position is one search step; at <see cref="EngineLimits.MaxSearchSteps"/> the listing stops and
     /// <see cref="Cut"/> is set. Each search step is one step of the action too.
     /// </summary>
-    public IEnumerable<object?> Routes() => Min > Max ? [] : new Walk(this).From(Start);
-
-    private sealed class Walk(RouteDomain d)
+    public IEnumerable<object?> Routes()
     {
-        private long _steps;
-        private readonly HashSet<string> _used = [];
-        private readonly HashSet<string> _passed = [d.Start];
-        private readonly List<object?> _route = [];
-
-        public IEnumerable<object?> From(string here)
-        {
-            if (d.Cut) yield break;
-            if (++_steps > d.Budget.Limits.MaxRouteSteps)
-            {
-                d.Cut = true;
-                yield break;
-            }
-            d.Budget.Tick();
-            if (_route.Count >= d.Min && d.IsEnd(here)) yield return new List<object?>(_route);
-            if (_route.Count >= d.Max || (_route.Count > 0 && d.IsStop(here))) yield break;
-            foreach (var step in d.Out.GetValueOrDefault(here) ?? [])
-            {
-                if (_used.Contains(step.Link.Id) || (!d.Revisit && _passed.Contains(step.To))) continue;
-                if (_route.Count + 1 + d.ToEnd[step.To] > d.Max) continue;
-                _used.Add(step.Link.Id);
-                if (!d.Revisit) _passed.Add(step.To);
-                _route.Add(new LinkRef(d.Board.Key, step.Link.Id));
-                foreach (var route in From(step.To)) yield return route;
-                _route.RemoveAt(_route.Count - 1);
-                _used.Remove(step.Link.Id);
-                if (!d.Revisit) _passed.Remove(step.To);
-                if (d.Cut) yield break;
-            }
-        }
+        if (Min > Max) yield break;
+        var taken = new List<Step>();
+        _bound = new SearchBound(Limits.MaxSearchSteps, Tick);
+        foreach (var here in Search.Trails(Start, at => Open(taken, at), taken, _bound))
+            if (taken.Count >= Min && IsEnd(here)) yield return taken.Select(t => ValueOf(t.Link)).ToList();
     }
 
     /// <summary>
-    /// A route for a bot: a walk that at every space chooses evenly among going on along each step still open and (when the route
+    /// A route for a bot: a walk that at every position chooses evenly among going on along each step still open and (when the route
     /// may finish there) stopping. False when the walk ran into a dead end; the caller tries again.
     /// </summary>
     public bool TryRandom(Func<ulong, ulong> below, out object? value)
@@ -242,28 +211,19 @@ internal sealed class RouteDomain
         value = null;
         if (IsEmpty) return false;
         var here = Start;
-        var used = new HashSet<string>();
-        var passed = new HashSet<string> { Start };
-        var route = new List<object?>();
+        var taken = new List<Step>();
         while (true)
         {
-            var canFinish = route.Count >= Min && IsEnd(here);
-            var open = new List<RouteStep>();
-            if (route.Count < Max && (route.Count == 0 || !IsStop(here)))
-                foreach (var step in Out.GetValueOrDefault(here) ?? [])
-                    if (!used.Contains(step.Link.Id) && (Revisit || !passed.Contains(step.To)) && route.Count + 1 + ToEnd[step.To] <= Max)
-                        open.Add(step);
-            var choices = open.Count + (canFinish ? 1 : 0);
+            var open = Open(taken, here).ToList();
+            var choices = open.Count + (taken.Count >= Min && IsEnd(here) ? 1 : 0);
             if (choices == 0) return false;
             var pick = (int)below((ulong)choices);
             if (pick == open.Count)
             {
-                value = route;
+                value = taken.Select(t => ValueOf(t.Link)).ToList();
                 return true;
             }
-            used.Add(open[pick].Link.Id);
-            passed.Add(open[pick].To);
-            route.Add(new LinkRef(Board.Key, open[pick].Link.Id));
+            taken.Add(open[pick]);
             here = open[pick].To;
         }
     }

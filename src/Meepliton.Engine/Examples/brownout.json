@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "meta": {
     "name": "Brownout",
     "description": "Bid for generators, stock up on fuel while it is cheap, and wire up the towns of the valley. Every round runs auction, fuel market, building, then everyone secretly chooses which generators to run and is paid for the towns they light. When someone has connected the target number of towns (or after round 14, the safety limit), whoever powers the most towns that round wins; money breaks ties.",
@@ -970,7 +970,7 @@
         "p",
         "s"
       ],
-      "body": "isEmpty(sites(p)) ? 0 : minOf(map(sites(p), t => pathCost(t, s, l => l.cost)))"
+      "body": "isEmpty(sites(p)) ? 0 : min(map(sites(p), t => distance(t, s, l => l.cost)))"
     },
     {
       "id": "buildCost",
@@ -1000,7 +1000,7 @@
         "p",
         "f"
       ],
-      "body": "countWhere(p.bunker, c => c.fuel == f)"
+      "body": "count(p.bunker, c => c.fuel == f)"
     },
     {
       "id": "room",
@@ -1015,7 +1015,7 @@
       "params": [
         "p"
       ],
-      "body": "isEmpty(p.plant) ? 0 : maxOf(map(p.plant, c => c.no))"
+      "body": "isEmpty(p.plant) ? 0 : max(map(p.plant, c => c.no))"
     },
     {
       "id": "bit",
@@ -1128,7 +1128,7 @@
     {
       "id": "award",
       "params": [],
-      "body": "highBidder.money -= bid;\nmove(lot, highBidder.plant);\nhighBidder.auctionDone = true;\nlog(highBidder.name + \" wins generator \" + genName(lot) + \" for \" + str(bid) + \".\");\nif (not isEmpty(genDeck)) {\n  move(top(genDeck), market);\n  log(\"Generator \" + genName(top(market)) + \" comes onto the market.\");\n}\nlot = null;\nbidders = [];"
+      "body": "highBidder.money -= bid;\nmove(lot, highBidder.plant);\nhighBidder.auctionDone = true;\nlog(highBidder.name + \" wins generator \" + genName(lot) + \" for \" + str(bid) + \".\");\nif (not isEmpty(genDeck)) {\n  move(last(genDeck), market);\n  log(\"Generator \" + genName(last(market)) + \" comes onto the market.\");\n}\nlot = null;\nbidders = [];"
     },
     {
       "id": "afterLot",
@@ -1223,7 +1223,7 @@
       "id": "upkeep",
       "label": "Restock",
       "actions": [],
-      "onEnter": "restock(coalMarket, \"coal\", 3 + count(players), 3);\nrestock(gasMarket, \"gas\", 1 + count(players), 2);\nif (not isEmpty(market) and not isEmpty(genDeck)) {\n  var oldest = minBy(market, c => c.no);\n  move(oldest, scrapyard);\n  move(top(genDeck), market);\n  log(\"Generator \" + genName(oldest) + \" is retired; \" + genName(top(market)) + \" comes onto the market.\");\n}\nlog(\"The fuel market is restocked.\");\ngoto(\"turnOrder\");"
+      "onEnter": "restock(coalMarket, \"coal\", 3 + count(players), 3);\nrestock(gasMarket, \"gas\", 1 + count(players), 2);\nif (not isEmpty(market) and not isEmpty(genDeck)) {\n  var oldest = minBy(market, c => c.no);\n  move(oldest, scrapyard);\n  move(last(genDeck), market);\n  log(\"Generator \" + genName(oldest) + \" is retired; \" + genName(last(market)) + \" comes onto the market.\");\n}\nlog(\"The fuel market is restocked.\");\ngoto(\"turnOrder\");"
     }
   ],
   "rules": [
@@ -1237,7 +1237,7 @@
       "id": "finalCount",
       "on": "always",
       "if": "closing",
-      "do": "closing = false;\nvar best = maxOf(map(players, p => p.powered));\nvar leaders = filter(players, p => p.powered == best);\nvar richest = maxOf(map(leaders, p => p.money));\nvar winners = filter(leaders, p => p.money == richest);\nforeach (p in players) {\n  log(p.name + \" powered \" + str(p.powered) + (p.powered == 1 ? \" town\" : \" towns\") + \" and has \" + str(p.money) + \" money.\");\n}\nforeach (w in winners) {\n  log(w.name + \" wins!\");\n}\nendGame(winners);"
+      "do": "closing = false;\nvar best = max(map(players, p => p.powered));\nvar leaders = filter(players, p => p.powered == best);\nvar richest = max(map(leaders, p => p.money));\nvar winners = filter(leaders, p => p.money == richest);\nforeach (p in players) {\n  log(p.name + \" powered \" + str(p.powered) + (p.powered == 1 ? \" town\" : \" towns\") + \" and has \" + str(p.money) + \" money.\");\n}\nforeach (w in winners) {\n  log(w.name + \" wins!\");\n}\nendGame(winners);"
     }
   ],
   "actions": [
@@ -1324,7 +1324,7 @@
           "message": "You cannot afford coal at this price."
         }
       ],
-      "effect": "var cost = coalPrice;\nme.money -= cost;\nmove(top(cheapest(coalMarket)), me.bunker);\nlog(me.name + \" buys coal for \" + str(cost) + \".\");"
+      "effect": "var cost = coalPrice;\nme.money -= cost;\nmove(last(cheapest(coalMarket)), me.bunker);\nlog(me.name + \" buys coal for \" + str(cost) + \".\");"
     },
     {
       "id": "buyGas",
@@ -1344,7 +1344,7 @@
           "message": "You cannot afford gas at this price."
         }
       ],
-      "effect": "var cost = gasPrice;\nme.money -= cost;\nmove(top(cheapest(gasMarket)), me.bunker);\nlog(me.name + \" buys gas for \" + str(cost) + \".\");"
+      "effect": "var cost = gasPrice;\nme.money -= cost;\nmove(last(cheapest(gasMarket)), me.bunker);\nlog(me.name + \" buys gas for \" + str(cost) + \".\");"
     },
     {
       "id": "doneFuel",
@@ -1369,7 +1369,7 @@
           "message": "You cannot afford that town: its fee (10, plus 5 for each company already there) plus the cheapest line from your network."
         }
       ],
-      "effect": "var cost = buildCost(me, town);\nme.money -= cost;\nmove(top(me.yard), town);\nlog(me.name + \" connects \" + town.label + \" for \" + str(cost) + \".\");"
+      "effect": "var cost = buildCost(me, town);\nme.money -= cost;\nmove(last(me.yard), town);\nlog(me.name + \" connects \" + town.label + \" for \" + str(cost) + \".\");"
     },
     {
       "id": "doneBuilding",

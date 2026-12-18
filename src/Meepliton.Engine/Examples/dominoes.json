@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "meta": {
     "name": "Dominoes",
     "description": "The classic draw game with a double-six set. Play a tile that matches a number at either end of the line; if you cannot, draw from the boneyard until you can, and pass when it is empty. The round ends when someone plays their last tile (they score the pips left in the others' hands) or when nobody can play, when the lowest pip total wins.",
@@ -506,7 +506,7 @@
     {
       "id": "lowest",
       "params": [],
-      "body": "minOf(map(players, p => pips(p)))"
+      "body": "min(map(players, p => pips(p)))"
     }
   ],
   "setup": "shuffle(boneyard);\nforeach (p in players) {\n  moveTop(boneyard, p.hand, count(players) == 2 ? 7 : 5);\n}\nlog(\"Each player takes \" + str(count(players) == 2 ? 7 : 5) + \" tiles. \" + str(count(boneyard)) + \" stay in the boneyard.\");",
@@ -559,7 +559,7 @@
           "message": "That tile does not match that end."
         }
       ],
-      "effect": "passes = 0;\nif (end == \"start the line\") {\n  move(tile, trail);\n  leftEnd = tile.a;\n  rightEnd = tile.b;\n  log(me.name + \" starts the line with \" + face(tile) + \".\");\n} else if (end == \"right end\") {\n  if (tile.a == rightEnd) {\n    rightEnd = tile.b;\n  } else {\n    tile.flip = true;\n    rightEnd = tile.a;\n  }\n  move(tile, trail);\n  log(me.name + \" plays \" + face(tile) + \" on the right. The open ends are now \" + leftEnd + \" and \" + rightEnd + \".\");\n} else {\n  if (tile.b == leftEnd) {\n    leftEnd = tile.a;\n  } else {\n    tile.flip = true;\n    leftEnd = tile.b;\n  }\n  moveToBottom(tile, trail);\n  log(me.name + \" plays \" + face(tile) + \" on the left. The open ends are now \" + leftEnd + \" and \" + rightEnd + \".\");\n}\ncurrent = next(me);"
+      "effect": "passes = 0;\nif (end == \"start the line\") {\n  move(tile, trail);\n  leftEnd = tile.a;\n  rightEnd = tile.b;\n  log(me.name + \" starts the line with \" + face(tile) + \".\");\n} else if (end == \"right end\") {\n  if (tile.a == rightEnd) {\n    rightEnd = tile.b;\n  } else {\n    tile.flip = true;\n    rightEnd = tile.a;\n  }\n  move(tile, trail);\n  log(me.name + \" plays \" + face(tile) + \" on the right. The open ends are now \" + leftEnd + \" and \" + rightEnd + \".\");\n} else {\n  if (tile.b == leftEnd) {\n    leftEnd = tile.a;\n  } else {\n    tile.flip = true;\n    leftEnd = tile.b;\n  }\n  move(tile, trail, \"bottom\");\n  log(me.name + \" plays \" + face(tile) + \" on the left. The open ends are now \" + leftEnd + \" and \" + rightEnd + \".\");\n}\ncurrent = next(me);"
     },
     {
       "id": "draw",

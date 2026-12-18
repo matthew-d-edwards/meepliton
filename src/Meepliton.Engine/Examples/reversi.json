@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "meta": {
     "name": "Reversi",
     "description": "Place a disc so that it traps a straight line of your opponent's discs between the new disc and another of yours; every trapped disc flips to your colour. If you cannot trap anything you must pass. When neither player can move, whoever has more discs wins.",
@@ -74,7 +74,7 @@
         "s",
         "p"
       ],
-      "body": "top(s) != null and top(s).side != p"
+      "body": "last(s) != null and last(s).side != p"
     },
     {
       "id": "isMine",
@@ -82,7 +82,7 @@
         "s",
         "p"
       ],
-      "body": "top(s) != null and top(s).side == p"
+      "body": "last(s) != null and last(s).side == p"
     },
     {
       "id": "flankAfter",
@@ -148,7 +148,7 @@
       "body": "count(filter(spaces(grid), s => isMine(s, p)))"
     }
   ],
-  "setup": "var a = at(players, 0);\nvar b = at(players, 1);\nforeach (pair in [[3, 3, b], [3, 4, a], [4, 3, a], [4, 4, b]]) {\n  var sp = cell(grid, at(pair, 0), at(pair, 1));\n  var d = top(bag);\n  move(d, sp);\n  d.side = at(pair, 2);\n}\nlog(a.name + \" moves first.\");",
+  "setup": "var a = at(players, 0);\nvar b = at(players, 1);\nforeach (pair in [[3, 3, b], [3, 4, a], [4, 3, a], [4, 4, b]]) {\n  var sp = space(grid, at(pair, 0), at(pair, 1));\n  var d = last(bag);\n  move(d, sp);\n  d.side = at(pair, 2);\n}\nlog(a.name + \" moves first.\");",
   "phases": [
     {
       "id": "play",
@@ -182,7 +182,7 @@
           "message": "A disc must trap at least one line of your opponent's discs."
         }
       ],
-      "effect": "var flipped = 0;\nforeach (k in dirs()) {\n  var n = flipsIn(target, k, me);\n  foreach (sp in take(ray(target, k), n)) {\n    top(sp).side = me;\n    flipped += 1;\n  }\n}\nvar d = top(bag);\nmove(d, target);\nd.side = me;\nlog(me.name + \" places a disc and flips \" + str(flipped) + \".\");\nvar other = next(me);\nif (hasMove(other)) {\n  current = other;\n} else if (hasMove(me)) {\n  log(other.name + \" has no move and passes.\");\n  current = me;\n} else {\n  over = true;\n}"
+      "effect": "var flipped = 0;\nforeach (k in dirs()) {\n  var n = flipsIn(target, k, me);\n  foreach (sp in take(ray(target, k), n)) {\n    last(sp).side = me;\n    flipped += 1;\n  }\n}\nvar d = last(bag);\nmove(d, target);\nd.side = me;\nlog(me.name + \" places a disc and flips \" + str(flipped) + \".\");\nvar other = next(me);\nif (hasMove(other)) {\n  current = other;\n} else if (hasMove(me)) {\n  log(other.name + \" has no move and passes.\");\n  current = me;\n} else {\n  over = true;\n}"
     }
   ],
   "result": {

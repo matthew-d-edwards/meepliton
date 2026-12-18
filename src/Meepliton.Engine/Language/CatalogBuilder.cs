@@ -95,6 +95,19 @@ internal static class CatalogBuilder
             w.WriteStartArray("commands");
             foreach (var c in Commands.All) WriteEntry(w, c.Name, c.Category, c.Doc, c.Params);
             w.WriteEndArray();
+
+            // Built-in names an older schemaVersion had, and how each is written now (format reference, 34).
+            w.WriteStartArray("respelled");
+            foreach (var r in RuleSpelling.Rows)
+            {
+                w.WriteStartObject();
+                w.WriteString("name", r.Old);
+                w.WriteString("kind", r.Command ? "command" : "function");
+                w.WriteNumber("until", r.Until);
+                w.WriteString("now", r.Now);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
             w.WriteEndObject();
         }
         return JsonDocument.Parse(buffer.WrittenMemory);

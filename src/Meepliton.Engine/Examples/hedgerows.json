@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "meta": {
     "name": "Hedgerows",
     "description": "Draw a landscape tile and lay it next to the others on a parish that grows with every tile, turned so that lanes meet lanes, hedges meet hedges and meadow meets meadow. Then you may post one of your four wardens on it to claim its lane, its hedge or its pond. A feature scores when it is finished and the warden comes home; when the stack runs out, unfinished features score a little and the most points wins.",
@@ -610,7 +610,7 @@
         "x",
         "back"
       ],
-      "body": "x == null or isEmpty(x) ? null : face(top(x), back)"
+      "body": "x == null or isEmpty(x) ? null : face(last(x), back)"
     },
     {
       "id": "needs",
@@ -676,7 +676,7 @@
         "l",
         "k"
       ],
-      "body": "not isEmpty(at(ends(l), 0)) and not isEmpty(at(ends(l), 1)) and face(top(at(ends(l), 0)), indexOf(dirs(), l.kind)) == k"
+      "body": "not isEmpty(at(ends(l), 0)) and not isEmpty(at(ends(l), 1)) and face(last(at(ends(l), 0)), indexOf(dirs(), l.kind)) == k"
     },
     {
       "id": "stretch",
@@ -692,7 +692,7 @@
         "group",
         "k"
       ],
-      "body": "all(group, s => all(range(0, 3), d => face(top(s), d) != k or (toward(s, d) != null and not isEmpty(toward(s, d)))))"
+      "body": "all(group, s => all(range(0, 3), d => face(last(s), d) != k or (toward(s, d) != null and not isEmpty(toward(s, d)))))"
     },
     {
       "id": "claimed",
@@ -700,7 +700,7 @@
         "group",
         "k"
       ],
-      "body": "any(group, s => any(on(top(s)), w => w.claim == k))"
+      "body": "any(group, s => any(on(last(s)), w => w.claim == k))"
     },
     {
       "id": "stake",
@@ -709,7 +709,7 @@
         "k",
         "p"
       ],
-      "body": "sum(group, s => countWhere(on(top(s)), w => w.claim == k and w.owner == p))"
+      "body": "sum(group, s => count(on(last(s)), w => w.claim == k and w.owner == p))"
     },
     {
       "id": "eachTile",
@@ -730,7 +730,7 @@
       "params": [
         "s"
       ],
-      "body": "1 + countWhere(around(s), x => not isEmpty(x))"
+      "body": "1 + count(around(s), x => not isEmpty(x))"
     },
     {
       "id": "openClaims",
@@ -746,12 +746,12 @@
       "params": [
         "s"
       ],
-      "body": "// The parish has no edge: a space is added for every side of a tile that has nothing beside it yet, and linked both ways.\n// Spaces are named \"row,col\" and laid out at x = col, y = row (percent of the board), the start tile at 50,50.\nvar r = row(s);\nvar c = col(s);\nforeach (d in range(0, 3)) {\n  var dr = at([-1, 0, 1, 0], d);\n  var dc = at([0, 1, 0, -1], d);\n  var beside = space(field, r + dr, c + dc);\n  if (beside == null) {\n    addSpace(field, str(r + dr) + \",\" + str(c + dc), put(spaceProps(r + dr, c + dc), \"label\", \"(\" + str(c + dc - 50) + \", \" + str(50 - r - dr) + \")\"));\n    beside = space(field, r + dr, c + dc);\n  }\n  if (go(s, at(dirs(), d)) == null) {\n    addLink(field, s, beside, put(put(map(), \"kind\", at(dirs(), d)), \"oneWay\", true));\n    addLink(field, beside, s, put(put(map(), \"kind\", at(dirs(), (d + 2) % 4)), \"oneWay\", true));\n  }\n}"
+      "body": "// The parish has no edge: a space is added for every side of a tile that has nothing beside it yet, and linked both ways.\n// Spaces are named \"row,col\" and laid out at x = col, y = row (percent of the board), the start tile at 50,50.\nvar r = s.row;\nvar c = s.col;\nforeach (d in range(0, 3)) {\n  var dr = at([-1, 0, 1, 0], d);\n  var dc = at([0, 1, 0, -1], d);\n  var beside = space(field, r + dr, c + dc);\n  if (beside == null) {\n    addSpace(field, str(r + dr) + \",\" + str(c + dc), put(spaceProps(r + dr, c + dc), \"label\", \"(\" + str(c + dc - 50) + \", \" + str(50 - r - dr) + \")\"));\n    beside = space(field, r + dr, c + dc);\n  }\n  if (go(s, at(dirs(), d)) == null) {\n    addLink(field, s, beside, put(put(map(), \"kind\", at(dirs(), d)), \"oneWay\", true));\n    addLink(field, beside, s, put(put(map(), \"kind\", at(dirs(), (d + 2) % 4)), \"oneWay\", true));\n  }\n}"
     },
     {
       "id": "drawNext",
       "params": [],
-      "body": "// Turn up tiles until one can be placed; a tile that fits nowhere is set aside.\nforeach (attempt in range(1, 6)) {\n  if (isEmpty(drawn) and not isEmpty(stack)) {\n    moveTop(stack, drawn, 1);\n    // Remember where it fits (as space ids) so the choices need not be worked out twice.\n    spots = map(spotsFor(top(drawn)), s => s.id);\n    if (isEmpty(spots)) {\n      log(top(drawn).name + \" fits nowhere and is set aside.\");\n      moveAll(drawn, aside);\n    }\n  }\n}"
+      "body": "// Turn up tiles until one can be placed; a tile that fits nowhere is set aside.\nforeach (attempt in range(1, 6)) {\n  if (isEmpty(drawn) and not isEmpty(stack)) {\n    moveTop(stack, drawn, 1);\n    // Remember where it fits (as space ids) so the choices need not be worked out twice.\n    spots = map(spotsFor(last(drawn)), s => s.id);\n    if (isEmpty(spots)) {\n      log(last(drawn).name + \" fits nowhere and is set aside.\");\n      moveAll(drawn, aside);\n    }\n  }\n}"
     },
     {
       "id": "payOut",
@@ -760,21 +760,21 @@
         "k",
         "finished"
       ],
-      "body": "// Whoever has the most wardens on the feature scores it (ties all score); its wardens go home.\nvar worth = count(group) * (finished ? eachTile(k) : 1);\nvar most = maxOf(map(players, q => stake(group, k, q)));\nforeach (p in players) {\n  if (stake(group, k, p) == most) {\n    p.score += worth;\n    log(p.name + \" scores \" + str(worth) + \" for \" + (finished ? \"a finished \" : \"an unfinished \") + k + \" of \" + str(count(group)) + (count(group) == 1 ? \" tile.\" : \" tiles.\"));\n  }\n}\nforeach (s in group) {\n  foreach (w in filter(on(top(s)), x => x.claim == k)) {\n    w.claim = \"\";\n    move(w, w.owner.wardens);\n  }\n}"
+      "body": "// Whoever has the most wardens on the feature scores it (ties all score); its wardens go home.\nvar worth = count(group) * (finished ? eachTile(k) : 1);\nvar most = max(map(players, q => stake(group, k, q)));\nforeach (p in players) {\n  if (stake(group, k, p) == most) {\n    p.score += worth;\n    log(p.name + \" scores \" + str(worth) + \" for \" + (finished ? \"a finished \" : \"an unfinished \") + k + \" of \" + str(count(group)) + (count(group) == 1 ? \" tile.\" : \" tiles.\"));\n  }\n}\nforeach (s in group) {\n  foreach (w in filter(on(last(s)), x => x.claim == k)) {\n    w.claim = \"\";\n    move(w, w.owner.wardens);\n  }\n}"
     },
     {
       "id": "payPond",
       "params": [
         "s"
       ],
-      "body": "foreach (w in filter(on(top(s)), x => x.claim == \"pond\")) {\n  w.owner.score += pondWorth(s);\n  log(w.owner.name + \" scores \" + str(pondWorth(s)) + \" for a pond.\");\n  w.claim = \"\";\n  move(w, w.owner.wardens);\n}"
+      "body": "foreach (w in filter(on(last(s)), x => x.claim == \"pond\")) {\n  w.owner.score += pondWorth(s);\n  log(w.owner.name + \" scores \" + str(pondWorth(s)) + \" for a pond.\");\n  w.claim = \"\";\n  move(w, w.owner.wardens);\n}"
     },
     {
       "id": "scoreAround",
       "params": [
         "t"
       ],
-      "body": "foreach (k in kinds()) {\n  if (hasEdge(t, k)) {\n    var group = stretch(t, k);\n    if (closed(group, k) and claimed(group, k)) {\n      payOut(group, k, true);\n    }\n  }\n}\n// A pond is finished when every space around it is filled.\nforeach (s in concat([spaceOf(t)], around(spaceOf(t)))) {\n  if (not isEmpty(s) and top(s).pond and pondFull(s)) {\n    payPond(s);\n  }\n}"
+      "body": "foreach (k in kinds()) {\n  if (hasEdge(t, k)) {\n    var group = stretch(t, k);\n    if (closed(group, k) and claimed(group, k)) {\n      payOut(group, k, true);\n    }\n  }\n}\n// A pond is finished when every space around it is filled.\nforeach (s in concat([spaceOf(t)], around(spaceOf(t)))) {\n  if (not isEmpty(s) and last(s).pond and pondFull(s)) {\n    payPond(s);\n  }\n}"
     }
   ],
   "setup": "move(first(drawn), space(field, 50, 50));\nopen(space(field, 50, 50));\nshuffle(stack);\ncurrent = at(players, random(0, count(players) - 1));\nlog(\"The village green is laid at the heart of the parish. \" + current.name + \" lays the first tile.\");",
@@ -785,7 +785,7 @@
       "active": "current",
       "endTurn": "manual",
       "prompt": "Lay the drawn tile next to another tile, turned so that every touching edge matches.",
-      "onEnter": "drawNext();\nif (not isEmpty(drawn)) {\n  log(current.name + \" draws \" + top(drawn).name + \".\");\n} else if (isEmpty(stack)) {\n  stackDone = true;\n}",
+      "onEnter": "drawNext();\nif (not isEmpty(drawn)) {\n  log(current.name + \" draws \" + last(drawn).name + \".\");\n} else if (isEmpty(stack)) {\n  stackDone = true;\n}",
       "actions": [
         "layTile",
         "drawAgain"
@@ -815,7 +815,7 @@
       "id": "stackEmpty",
       "on": "always",
       "if": "stackDone",
-      "do": "log(\"The stack is empty. Unfinished features score 1 per tile, ponds 1 plus their neighbours.\");\nforeach (s in spaces(field)) {\n  if (not isEmpty(s)) {\n    foreach (k in kinds()) {\n      if (any(on(top(s)), w => w.claim == k)) {\n        payOut(stretch(top(s), k), k, false);\n      }\n    }\n    payPond(s);\n  }\n}\nvar high = maxOf(map(players, q => q.score));\nvar winners = filter(players, q => q.score == high);\nlog(first(winners).name + (count(winners) > 1 ? \" and others share the win\" : \" wins\") + \" with \" + str(high) + \" points.\");\nendGame(winners);"
+      "do": "log(\"The stack is empty. Unfinished features score 1 per tile, ponds 1 plus their neighbours.\");\nforeach (s in spaces(field)) {\n  if (not isEmpty(s)) {\n    foreach (k in kinds()) {\n      if (any(on(last(s)), w => w.claim == k)) {\n        payOut(stretch(last(s), k), k, false);\n      }\n    }\n    payPond(s);\n  }\n}\nvar high = max(map(players, q => q.score));\nvar winners = filter(players, q => q.score == high);\nlog(first(winners).name + (count(winners) > 1 ? \" and others share the win\" : \" wins\") + \" with \" + str(high) + \" points.\");\nendGame(winners);"
     }
   ],
   "actions": [
@@ -831,11 +831,11 @@
         {
           "name": "turn",
           "label": "Turned",
-          "from": "map(turnsAt(top(drawn), needs(spot)), r => at(turnNames(), r))"
+          "from": "map(turnsAt(last(drawn), needs(spot)), r => at(turnNames(), r))"
         }
       ],
       "require": [],
-      "effect": "var t = top(drawn);\nt.rotation = indexOf(turnNames(), turn);\nmove(t, spot);\nplaced = t;\nopen(spaceOf(t));\nlog(me.name + \" lays \" + t.name + \" at \" + spot.label + \", \" + turn + \".\");\nif (not isEmpty(me.wardens) and not isEmpty(openClaims(t))) {\n  goto(\"warden\");\n} else {\n  goto(\"upkeep\");\n}"
+      "effect": "var t = last(drawn);\nt.rotation = indexOf(turnNames(), turn);\nmove(t, spot);\nplaced = t;\nopen(spaceOf(t));\nlog(me.name + \" lays \" + t.name + \" at \" + spot.label + \", \" + turn + \".\");\nif (not isEmpty(me.wardens) and not isEmpty(openClaims(t))) {\n  goto(\"warden\");\n} else {\n  goto(\"upkeep\");\n}"
     },
     {
       "id": "drawAgain",
@@ -865,7 +865,7 @@
           "message": "All your wardens are out in the parish."
         }
       ],
-      "effect": "var w = top(me.wardens);\nw.claim = feature;\nmove(w, on(placed));\nlog(me.name + \" posts a warden on the \" + feature + \".\");\ngoto(\"upkeep\");"
+      "effect": "var w = last(me.wardens);\nw.claim = feature;\nmove(w, on(placed));\nlog(me.name + \" posts a warden on the \" + feature + \".\");\ngoto(\"upkeep\");"
     },
     {
       "id": "noWarden",
@@ -959,7 +959,7 @@
       "back": "card.kind == \"tile\" ? \"tiles#back\" : null",
       "rotation": "card.kind == \"tile\" ? card.rotation : 0"
     },
-    "status": "\"Tiles left: \" + str(count(stack)) + (isEmpty(drawn) ? \"\" : \"   To lay: \" + top(drawn).name)"
+    "status": "\"Tiles left: \" + str(count(stack)) + (isEmpty(drawn) ? \"\" : \"   To lay: \" + last(drawn).name)"
   },
   "result": {
     "score": "player.score"

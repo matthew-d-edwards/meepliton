@@ -18,13 +18,22 @@ internal static partial class Functions
         List<FunctionSpec> all =
         [
             // ---- lists ----
-            new("count", lists, "The number of items in a list, or cards in a zone.", [E("list")],
-                (it, a, _) => (long)it.CountOf(a[0])),
+            new("count", lists, "The number of items in a list, or pieces in a place. With a test, like count(hand, c => c.suit == \"hearts\"), how many items the test is true for.",
+                [E("list"), new ParamSpec("where", IsLambda: true, Optional: true)],
+                (it, a, s) =>
+                {
+                    if (a.Length < 2 || a[1] is null) return (long)it.CountOf(a[0]);
+                    var call = it.Prepare(Lambda(a[1]), s);
+                    long n = 0;
+                    foreach (var x in Loop(it, a, s))
+                        if (Test(call.Invoke(x), "count")) n++;
+                    return n;
+                }),
             new("isEmpty", lists, "True when the list or zone has nothing in it.", [E("list")],
                 (it, a, _) => it.CountOf(a[0]) == 0),
-            new("first", lists, "The first item (the bottom card of a zone), or nothing when empty.", [E("list")],
+            new("first", lists, "The first item (the bottom piece of a place), or nothing when empty.", [E("list")],
                 (it, a, _) => it.EndOf(a[0], last: false)),
-            new("last", lists, "The last item (the top card of a zone), or nothing when empty.", [E("list")],
+            new("last", lists, "The last item (the top piece of a place), or nothing when empty.", [E("list")],
                 (it, a, _) => it.EndOf(a[0], last: true)),
             new("at", lists, "The item at a 0-based position; an error when out of range.", [E("list"), E("index")],
                 (it, a, _) =>
@@ -127,16 +136,6 @@ internal static partial class Functions
                     it.Charge((int)n);
                     return Enumerable.Repeat(a[0], (int)n).ToList();
                 }),
-            new("sumOf", lists, "The total of a list of numbers.", [E("list")],
-                (it, a, _) => Numbers(it, a[0], "sumOf").Aggregate(0L, (acc, x) =>
-                {
-                    try { return checked(acc + x); }
-                    catch (OverflowException) { throw new RuleException("Number overflow."); }
-                })),
-            new("minOf", lists, "The smallest number in a list, or nothing when empty.", [E("list")],
-                (it, a, _) => Numbers(it, a[0], "minOf") is { Count: > 0 } n ? n.Min() : null),
-            new("maxOf", lists, "The largest number in a list, or nothing when empty.", [E("list")],
-                (it, a, _) => Numbers(it, a[0], "maxOf") is { Count: > 0 } n ? n.Max() : null),
 
             // ---- queries ----
             new("filter", queries, "The items for which the test is true.", [E("list"), L("where")],
@@ -156,15 +155,6 @@ internal static partial class Functions
                     2 => Mapped(it, a, s),
                     _ => throw new RuleException("map() takes either nothing (an empty map) or a list and an expression."),
                 }),
-            new("countWhere", queries, "How many items the test is true for.", [E("list"), L("where")],
-                (it, a, s) =>
-                {
-                    var call = it.Prepare(Lambda(a[1]), s);
-                    long n = 0;
-                    foreach (var x in Loop(it, a, s))
-                        if (Test(call.Invoke(x), "countWhere")) n++;
-                    return n;
-                }),
             new("any", queries, "True when the test is true for at least one item.", [E("list"), L("where")],
                 (it, a, s) =>
                 {
@@ -181,14 +171,15 @@ internal static partial class Functions
                         if (!Test(call.Invoke(x), "all")) return false;
                     return true;
                 }),
-            new("sum", queries, "The total of a number worked out for each item.", [E("list"), L("value")],
+            new("sum", queries, "The total of a list of numbers, or with an expression, like sum(hand, c => c.points), of a number worked out for each item.",
+                [E("list"), new ParamSpec("value", IsLambda: true, Optional: true)],
                 (it, a, s) =>
                 {
                     long total = 0;
-                    var call = it.Prepare(Lambda(a[1]), s);
+                    var call = a.Length > 1 && a[1] is not null ? it.Prepare(Lambda(a[1]), s) : null;
                     foreach (var x in Loop(it, a, s))
                     {
-                        try { total = checked(total + Num(call.Invoke(x), "sum")); }
+                        try { total = checked(total + Num(call is null ? x : call.Invoke(x), "sum")); }
                         catch (OverflowException) { throw new RuleException("Number overflow."); }
                     }
                     return total;
@@ -207,18 +198,10 @@ internal static partial class Functions
                 }),
 
             // ---- zones ----
-            new("top", zones, "The top card of a zone, or nothing when empty.", [E("zone")],
-                (it, a, _) => it.EndOf(a[0], last: true)),
-            new("bottom", zones, "The bottom card of a zone, or nothing when empty.", [E("zone")],
-                (it, a, _) => it.EndOf(a[0], last: false)),
             new("on", zones, "The place on top of a piece. Pieces moved there are carried along whenever the piece moves.", [E("piece")],
                 (it, a, _) => a[0] is string id && it.State.Components.ContainsKey(id)
                     ? new ZoneRef(GameState.OnKey(id))
                     : throw new RuleException($"on() needs a piece, not {Values.TypeName(a[0])}.")),
-            new("holder", zones, "The piece a piece sits on, or nothing when it is in an ordinary place.", [E("piece")],
-                (it, a, _) => a[0] is string id && it.State.Location.ContainsKey(id)
-                    ? it.State.Holder(id)
-                    : throw new RuleException($"holder() needs a piece, not {Values.TypeName(a[0])}.")),
             new("allOn", zones, "Every piece on a piece, and every piece on those, and so on: each piece is followed by what it carries.", [E("piece")],
                 (it, a, _) =>
                 {
@@ -238,10 +221,18 @@ internal static partial class Functions
                     it.Charge(result.Count);
                     return result;
                 }),
-            new("zoneOf", zones, "The id of the zone a component is in.", [E("component")],
+            new("holder", zones, "The piece a piece sits on, or nothing when it is in an ordinary place.", [E("piece")],
+                (it, a, _) => Location(it, a[0], "holder") is var key && GameState.IsOnKey(key) ? key[GameState.OnPrefix.Length..] : null),
+            new("zoneOf", zones, "The id of the zone a piece is in.", [E("piece")],
                 (it, a, _) => Location(it, a[0], "zoneOf") is var key && it.Model.Where(key).Owner is { } whose ? key.Replace("|" + whose, "") : key),
-            new("owner", zones, "The player whose zone a component is in, or nothing for a shared zone.", [E("component")],
-                (it, a, _) => it.Model.Where(Location(it, a[0], "owner")).Owner),
+            new("owner", zones, "The player a place belongs to: whose copy of a per-player zone or board it is, or nothing for a shared one. For a piece, the player whose place it is in. A piece on another piece is where that piece is.",
+                [E("thing")],
+                (it, a, _) => it.Model.PlayerOf(it.State, new Owner(Owner.Place, a[0] switch
+                {
+                    ZoneRef z => z.Key,
+                    LinkRef l => l.Key,
+                    _ => Location(it, a[0], "owner"),
+                }))),
 
             // ---- players ----
             new("next", players, "The next player in seat order, wrapping around.", [E("player")],
@@ -257,10 +248,10 @@ internal static partial class Functions
                 (it, a, _) => Others(it, a[0], sameTeam: true)),
 
             // ---- math and text ----
-            new("min", math, "The smaller of two numbers.", [E("a"), E("b")],
-                (_, a, _) => Math.Min(Num(a[0], "min"), Num(a[1], "min"))),
-            new("max", math, "The larger of two numbers.", [E("a"), E("b")],
-                (_, a, _) => Math.Max(Num(a[0], "max"), Num(a[1], "max"))),
+            new("min", math, "The smaller of two numbers, or the smallest number in a list (nothing when it is empty).", [E("a"), O("b")],
+                (it, a, _) => a.Length > 1 ? Math.Min(Num(a[0], "min"), Num(a[1], "min")) : Numbers(it, a[0], "min") is { Count: > 0 } n ? n.Min() : null),
+            new("max", math, "The larger of two numbers, or the largest number in a list (nothing when it is empty).", [E("a"), O("b")],
+                (it, a, _) => a.Length > 1 ? Math.Max(Num(a[0], "max"), Num(a[1], "max")) : Numbers(it, a[0], "max") is { Count: > 0 } n ? n.Max() : null),
             new("abs", math, "A number without its sign.", [E("n")],
                 (_, a, _) => Num(a[0], "abs") is var n && n != long.MinValue ? Math.Abs(n) : throw new RuleException("Number overflow.")),
             new("str", math, "A value as text (nothing becomes empty text; lists become [a, b]).", [E("value")],
@@ -353,7 +344,7 @@ internal static partial class Functions
     private static string Location(Interpreter it, object? component, string fn) =>
         component is string id && it.State.Location.TryGetValue(id, out var key)
             ? key
-            : throw new RuleException($"{fn}() needs a component, not {Values.TypeName(component)}.");
+            : throw new RuleException($"{fn}() needs a piece, not {Values.TypeName(component)}.");
 
     private static EnginePlayer Player(Interpreter it, object? v, string fn) =>
         v is string id && it.State.PlayerById.TryGetValue(id, out var p)

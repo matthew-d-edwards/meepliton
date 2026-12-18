@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "meta": {
     "name": "Tidepools",
     "description": "Take turns placing one of your creatures on an empty space next to a rock or another creature. Urchins may not touch another urchin, and a starfish needs at least two occupied neighbours. When nobody can place, creatures in colonies of two or more score 1 each (your largest colony counts double), urchins score for rival neighbours, each starfish scores 1 for every different kind of thing next to it, each rock gives 3 to whoever has the most creatures around it, and players in the later half of the turn order get 1 point.",
@@ -110,7 +110,7 @@
         "s",
         "p"
       ],
-      "body": "not isEmpty(s) and top(s).owner == p"
+      "body": "not isEmpty(s) and last(s).owner == p"
     },
     {
       "id": "rival",
@@ -118,7 +118,7 @@
         "s",
         "p"
       ],
-      "body": "not isEmpty(s) and top(s).owner != null and top(s).owner != p"
+      "body": "not isEmpty(s) and last(s).owner != null and last(s).owner != p"
     },
     {
       "id": "hasKind",
@@ -126,14 +126,14 @@
         "s",
         "k"
       ],
-      "body": "not isEmpty(s) and top(s).kind == k"
+      "body": "not isEmpty(s) and last(s).kind == k"
     },
     {
       "id": "occupiedAround",
       "params": [
         "s"
       ],
-      "body": "countWhere(linked(s), n => not isEmpty(n))"
+      "body": "count(linked(s), n => not isEmpty(n))"
     },
     {
       "id": "fits",
@@ -170,21 +170,21 @@
         "s",
         "p"
       ],
-      "body": "count(spread(s, n => mine(n, p)))"
+      "body": "count(reachable(s, null, n => mine(n, p)))"
     },
     {
       "id": "stingPoints",
       "params": [
         "p"
       ],
-      "body": "sum(filter(homes(p), s => top(s).kind == \"urchin\"), s => countWhere(linked(s), n => rival(n, p)))"
+      "body": "sum(filter(homes(p), s => last(s).kind == \"urchin\"), s => count(linked(s), n => rival(n, p)))"
     },
     {
       "id": "starPoints",
       "params": [
         "p"
       ],
-      "body": "sum(filter(homes(p), s => top(s).kind == \"starfish\"), s => count(distinct(map(filter(linked(s), n => not isEmpty(n)), n => top(n).kind))))"
+      "body": "sum(filter(homes(p), s => last(s).kind == \"starfish\"), s => count(distinct(map(filter(linked(s), n => not isEmpty(n)), n => last(n).kind))))"
     },
     {
       "id": "grip",
@@ -192,7 +192,7 @@
         "r",
         "p"
       ],
-      "body": "countWhere(linked(r), n => mine(n, p))"
+      "body": "count(linked(r), n => mine(n, p))"
     },
     {
       "id": "holdsRock",
@@ -207,10 +207,10 @@
       "params": [
         "p"
       ],
-      "body": "3 * countWhere(spaces(pool), r => hasKind(r, \"rock\") and holdsRock(r, p))"
+      "body": "3 * count(spaces(pool), r => hasKind(r, \"rock\") and holdsRock(r, p))"
     }
   ],
-  "setup": "var rockCount = count(players) == 3 ? 5 : 3;\nforeach (i in range(1, rockCount)) {\n  var open = filter(spaces(pool), s => isEmpty(s));\n  move(top(shore), at(open, random(0, count(open) - 1)));\n}\nforeach (spare in map(shore, r => r)) {\n  destroy(spare);\n}\nlog(\"The tide goes out, leaving \" + str(rockCount) + \" rocks in the pool.\");",
+  "setup": "var rockCount = count(players) == 3 ? 5 : 3;\nforeach (i in range(1, rockCount)) {\n  var open = filter(spaces(pool), s => isEmpty(s));\n  move(last(shore), at(open, random(0, count(open) - 1)));\n}\nforeach (spare in map(shore, r => r)) {\n  destroy(spare);\n}\nlog(\"The tide goes out, leaving \" + str(rockCount) + \" rocks in the pool.\");",
   "phases": [
     {
       "id": "place",
@@ -227,7 +227,7 @@
       "id": "tideComesIn",
       "on": "always",
       "if": "tideIn",
-      "do": "foreach (p in players) {\n  var sizes = map(homes(p), s => colonySize(s, p));\n  var big = isEmpty(sizes) ? 0 : maxOf(sizes);\n  var colonies = countWhere(sizes, n => n >= 2) + (big >= 2 ? big : 0);\n  var stings = stingPoints(p);\n  var stars = starPoints(p);\n  var rocksHeld = rockPoints(p);\n  var late = p.seat * 2 >= count(players) ? 1 : 0;\n  p.score = colonies + stings + stars + rocksHeld + late;\n  log(p.name + \" scores \" + str(p.score) + \": colonies \" + str(colonies) + \" (largest \" + str(big) + \"), urchin stings \" + str(stings) + \", starfish \" + str(stars) + \", rocks \" + str(rocksHeld) + (late > 0 ? \", going later 1\" : \"\") + \".\");\n}\nvar best = maxOf(map(players, p => p.score));\nvar winners = filter(players, p => p.score == best);\nlog((count(winners) == 1 ? first(winners).name + \" wins\" : \"A shared win\") + \" with \" + str(best) + \" points.\");\nendGame(winners);"
+      "do": "foreach (p in players) {\n  var sizes = map(homes(p), s => colonySize(s, p));\n  var big = isEmpty(sizes) ? 0 : max(sizes);\n  var colonies = count(sizes, n => n >= 2) + (big >= 2 ? big : 0);\n  var stings = stingPoints(p);\n  var stars = starPoints(p);\n  var rocksHeld = rockPoints(p);\n  var late = p.seat * 2 >= count(players) ? 1 : 0;\n  p.score = colonies + stings + stars + rocksHeld + late;\n  log(p.name + \" scores \" + str(p.score) + \": colonies \" + str(colonies) + \" (largest \" + str(big) + \"), urchin stings \" + str(stings) + \", starfish \" + str(stars) + \", rocks \" + str(rocksHeld) + (late > 0 ? \", going later 1\" : \"\") + \".\");\n}\nvar best = max(map(players, p => p.score));\nvar winners = filter(players, p => p.score == best);\nlog((count(winners) == 1 ? first(winners).name + \" wins\" : \"A shared win\") + \" with \" + str(best) + \" points.\");\nendGame(winners);"
     }
   ],
   "actions": [
@@ -273,6 +273,6 @@
       "outline": "card.kind == \"rock\" ? \"rect\" : \"round\"",
       "aspect": "100"
     },
-    "status": "\"Empty spaces: \" + str(countWhere(spaces(pool), s => isEmpty(s)))"
+    "status": "\"Empty spaces: \" + str(count(spaces(pool), s => isEmpty(s)))"
   }
 }

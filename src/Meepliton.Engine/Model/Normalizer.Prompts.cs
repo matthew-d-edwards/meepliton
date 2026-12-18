@@ -89,7 +89,7 @@ internal static partial class Normalizer
     /// <summary>A prompt's input in the form the loader reads: <c>pick</c> / <c>order</c> / <c>number</c> / <c>entry</c>.</summary>
     private static void WriteInput(Utf8JsonWriter w, ActionParamDef p)
     {
-        if (p.Kind is ParamKind.Route or ParamKind.Amounts)
+        if (p.Kind == ParamKind.Amounts || p.Start is not null)
         {
             // written as the action parameter of that kind is, without its name, label and kind
             w.WriteStartObject(ActionParamDef.KindName(p.Kind));

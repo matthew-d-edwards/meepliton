@@ -47,7 +47,7 @@ public class ValidationTests
     [Fact]
     public void Structure_errors_carry_json_paths()
     {
-        AssertError(Check(d => d["schemaVersion"] = 4), "schemaVersion", "must be 3");
+        AssertError(Check(d => d["schemaVersion"] = 5), "schemaVersion", "must be 4");
         AssertError(Check(d => d["meta"]!["maxPlayers"] = 0), "meta", "player counts");
         AssertError(Check(d => d["meta"]!["teams"] = "royal"), "meta.teams", "one of");
         AssertError(Check(d => d["zones"]![0]!["visibility"] = "owner"), "zones[0].visibility", "player zones");
@@ -132,8 +132,9 @@ public class ValidationTests
     [InlineData("nope(1);", "Unknown command")]
     [InlineData("count([1]);", "function")]
     [InlineData("r = move(first(box), box);", "command")]
-    [InlineData("r = count(1, 2);", "takes 1 argument")]
-    [InlineData("move(first(box));", "takes 2 argument")]
+    [InlineData("r = count(1, 2);", "needs a lambda")]
+    [InlineData("r = isEmpty(1, 2);", "takes 1 argument")]
+    [InlineData("move(first(box));", "takes 2-3 argument")]
     [InlineData("r = filter(box, 5);", "needs a lambda")]
     [InlineData("r = count(x => x);", "does not take a lambda")]
     [InlineData("r = (x => x);", "Expected")]
@@ -258,12 +259,12 @@ public class ValidationTests
         using var catalog = GameEngine.Catalog();
         var root = catalog.RootElement;
         var functions = root.GetProperty("functions").EnumerateArray().Select(f => f.GetProperty("name").GetString()).ToList();
-        foreach (var name in new[] { "count", "filter", "maxBy", "next", "random", "str", "top", "zoneOf" }) Assert.Contains(name, functions);
+        foreach (var name in new[] { "count", "filter", "maxBy", "next", "random", "str", "last", "zoneOf" }) Assert.Contains(name, functions);
         var commands = root.GetProperty("commands").EnumerateArray().Select(f => f.GetProperty("name").GetString()).ToList();
-        Assert.Equal(new[] { "move", "moveToBottom", "moveTop", "moveAll", "reveal", "hide", "unhide", "create", "destroy", "run", "shuffle", "goto", "enter", "leave", "log", "endGame", "addSpace", "addLink", "removeSpace", "removeLink", "startTimer", "cancelTimer", "prompt", "hold", "resume", "cancel", "endTurnNow", "moveAmounts" }, commands);
+        Assert.Equal(new[] { "move", "moveTop", "moveAll", "reveal", "hide", "unhide", "create", "destroy", "run", "shuffle", "goto", "enter", "leave", "log", "endGame", "addSpace", "addLink", "removeSpace", "removeLink", "startTimer", "cancelTimer", "prompt", "hold", "resume", "cancel", "endTurnNow", "moveAmounts" }, commands);
         var filter = root.GetProperty("functions").EnumerateArray().Single(f => f.GetProperty("name").GetString() == "filter");
         Assert.Equal("lambda", filter.GetProperty("params")[1].GetProperty("kind").GetString());
-        Assert.Equal(new[] { "values", "operators", "events", "functions", "commands" }, root.EnumerateObject().Select(p => p.Name).ToArray());
+        Assert.Equal(new[] { "values", "operators", "events", "functions", "commands", "respelled" }, root.EnumerateObject().Select(p => p.Name).ToArray());
         Assert.All(root.GetProperty("functions").EnumerateArray(), f => Assert.False(string.IsNullOrEmpty(f.GetProperty("doc").GetString())));
     }
 }

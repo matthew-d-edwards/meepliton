@@ -131,19 +131,14 @@ public sealed record EngineLimits
     public int MaxWatchSteps { get; init; } = 2_000;
 
     /// <summary>
-    /// Search steps one <c>longestTrail</c> call may take (format reference, 28.3). At the bound the search stops and the call gives
-    /// the best trail it has found; the move is not rejected. Each step also counts as one step of the action.
+    /// Search steps one trail search may take: one <c>longestTrail</c> call (format reference, 28.3), or looking for one route that
+    /// passes an action's requirements (29.4). At the bound the search stops with what it has (the best trail found; the action
+    /// listed without proof); nothing is rejected. Each step also counts as one step of the action.
     /// </summary>
-    public int MaxTrailSteps { get; init; } = 10_000;
+    public int MaxSearchSteps { get; init; } = 10_000;
 
-    /// <summary>The most links one <c>route</c> a player chooses may have (format reference, 29.2).</summary>
+    /// <summary>The most picks one walked <c>order</c> (a route) may have (format reference, 29.2).</summary>
     public int MaxRouteLinks { get; init; } = 60;
-
-    /// <summary>
-    /// Search steps taken when looking for one route that passes an action's requirements (format reference, 29.4). At the bound the
-    /// search stops and the action is listed without proof; a route a player sends is checked exactly and never searched for.
-    /// </summary>
-    public int MaxRouteSteps { get; init; } = 10_000;
 
     /// <summary>The most kinds one <c>amounts</c> choice may offer (format reference, 30.1).</summary>
     public int MaxAmountKinds { get; init; } = 40;

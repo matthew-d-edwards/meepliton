@@ -11,7 +11,7 @@ internal sealed partial class DefinitionLoader
         var seen = new HashSet<string>();
         foreach (var (el, path) in Items(root, "prompts"))
         {
-            WarnUnknown(el, path, "id", "when", "params", "text", "show", "choices", "pick", "order", "number", "entry", "route", "amounts", "do", "blocks", "public",
+            WarnUnknown(el, path, "id", "when", "params", "text", "show", "choices", "pick", "order", "number", "entry", "amounts", "do", "blocks", "public",
                 "timeLimit", "onTimeout", "onEmpty");
             var id = Id(el, path, seen, forExpressions: false);
             if (id is not null && id.StartsWith('$')) id = null;
@@ -30,8 +30,8 @@ internal sealed partial class DefinitionLoader
             var choices = LoadChoices(el, path);
             var input = LoadPromptInput(el, path);
             var doScript = el.TryGetProperty("do", out var d) && d.ValueKind != JsonValueKind.Null ? LoadScript(d, Join(path, "do")) : null;
-            if (choices.Count == 0 && input is null) _bag.Error(path, "A prompt needs 'choices' (the buttons to press) or one of 'pick', 'order', 'number', 'entry', 'route' or 'amounts'.");
-            if (choices.Count > 0 && input is not null) _bag.Error(path, "A prompt has either 'choices' or an input ('pick', 'order', 'number', 'entry', 'route', 'amounts'), not both.");
+            if (choices.Count == 0 && input is null) _bag.Error(path, "A prompt needs 'choices' (the buttons to press) or one of 'pick', 'order', 'number', 'entry'' or 'amounts'.");
+            if (choices.Count > 0 && input is not null) _bag.Error(path, "A prompt has either 'choices' or an input ('pick', 'order', 'number', 'entry', 'amounts'), not both.");
             if (input is not null && doScript is null) _bag.Error(Join(path, "do"), "A prompt that asks for a value needs a 'do' to use it (the value is called 'picked').");
             if (input is null && doScript is not null) _bag.Warning(Join(path, "do"), "A prompt with 'choices' puts its scripts on the choices; this 'do' is ignored.");
 
@@ -79,9 +79,9 @@ internal sealed partial class DefinitionLoader
     /// <summary>The one value a prompt may ask for, written as <c>pick</c>, <c>order</c>, <c>number</c> or <c>entry</c> (free text); it is called <c>picked</c> in the prompt's <c>do</c>.</summary>
     private ActionParamDef? LoadPromptInput(JsonElement prompt, string path)
     {
-        var present = new[] { "pick", "order", "number", "route", "amounts" }.Where(k => prompt.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Object).ToList();
+        var present = new[] { "pick", "order", "number", "amounts" }.Where(k => prompt.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Object).ToList();
         var asksText = prompt.TryGetProperty("entry", out var t) && t.ValueKind == JsonValueKind.Object;
-        if (present.Count + (asksText ? 1 : 0) > 1) _bag.Error(path, "A prompt asks for one thing: use only one of 'pick', 'order', 'number', 'entry', 'route' or 'amounts'.");
+        if (present.Count + (asksText ? 1 : 0) > 1) _bag.Error(path, "A prompt asks for one thing: use only one of 'pick', 'order', 'number', 'entry' or 'amounts'.");
         const string name = PromptDef.InputName;
         if (asksText)
         {
@@ -103,9 +103,9 @@ internal sealed partial class DefinitionLoader
             CheckNumberSpan(lo, hi, spath);
             return new ActionParamDef(name, name, ParamKind.Number, Min: lo, Max: hi);
         }
-        if (kind is "route" or "amounts")
+        if (kind == "amounts" || spec.TryGetProperty("start", out _))
         {
-            // The same slots as the action parameter of that kind (29.2, 30.1), read by the same code.
+            // The same slots as the action parameter of that kind (a walked order 29.2, amounts 30.1), read by the same code.
             using var doc = JsonDocument.Parse("{\"name\":\"" + name + "\",\"kind\":\"" + kind + "\"}");
             var merged = new Dictionary<string, JsonElement> { ["name"] = doc.RootElement.GetProperty("name").Clone(), ["kind"] = doc.RootElement.GetProperty("kind").Clone() };
             foreach (var prop in spec.EnumerateObject())

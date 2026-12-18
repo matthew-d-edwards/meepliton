@@ -124,8 +124,8 @@ internal static class DefinitionCompiler
     public static ValidationResult Compile(JsonElement definition, DiagnosticBag bag, EngineLimits limits, VariantSource? source)
     {
         // Every way in passes here, so this is where an older schemaVersion is brought up to date (format reference, 32).
-        using var upgraded = SchemaUpgrade.Upgrade(definition, bag);
-        var model = DefinitionLoader.Load(upgraded?.RootElement ?? definition, bag, limits);
+        using var upgraded = SchemaUpgrade.Upgrade(definition, bag, out var written);
+        var model = DefinitionLoader.Load(upgraded?.RootElement ?? definition, bag, limits, written);
         if (model is not null) Binder.Check(model, bag);
         if (model is null || bag.HasErrors) return new ValidationResult(bag.Items, null, null);
 

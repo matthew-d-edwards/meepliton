@@ -12,7 +12,7 @@ namespace Meepliton.Engine;
 internal static class SchemaUpgrade
 {
     /// <summary>The version the loader reads and the normalized form is written in.</summary>
-    public const int Current = 3;
+    public const int Current = 4;
 
     /// <summary>One old spelling a step met: where it is, how it was written and how it is written now.</summary>
     internal sealed record Respelled(string Path, string Was, string Now);
@@ -22,13 +22,8 @@ internal static class SchemaUpgrade
     [
         (1, PlaceSettings),
         (2, ValueDeclarations),
+        (3, WalkedOrders),
     ];
-
-    /// <summary>
-    /// Built-in functions that were a second name for one that stays. A rule is text the steps cannot read, so the binder respells
-    /// such a call where it meets one (never a function of that name the game wrote itself); the normalized form has the new name.
-    /// </summary>
-    public static readonly IReadOnlyDictionary<string, string> OldFunctions = new Dictionary<string, string> { ["neighbors"] = "linked" };
 
     /// <summary>Rule trees nest deeply (the AST limit is 120 levels, each a few levels of JSON), so the default depth of 64 is not enough.</summary>
     private static readonly JsonDocumentOptions Deep = new() { MaxDepth = 1024 };
@@ -38,8 +33,10 @@ internal static class SchemaUpgrade
     /// reports). An old spelling in a definition that claims a newer version is an error: nothing but this pass reads it.
     /// <c>builder</c> is editor data the engine never reads (22): it is carried across untouched, however it is nested.
     /// </summary>
-    public static JsonDocument? Upgrade(JsonElement definition, DiagnosticBag bag)
+    /// <param name="written">The version the definition says it is written in: the one its rule text is read as (<see cref="RuleSpelling"/>).</param>
+    public static JsonDocument? Upgrade(JsonElement definition, DiagnosticBag bag, out int written)
     {
+        written = VersionOf(definition) ?? Current;
         if (definition.ValueKind != JsonValueKind.Object) return null;
         try
         {
@@ -68,6 +65,11 @@ internal static class SchemaUpgrade
             return null; // the same key twice in one object, or nesting beyond any use: left as written, for the loader to judge
         }
     }
+
+    /// <summary>The version a definition states, when it is one this engine reads.</summary>
+    public static int? VersionOf(JsonElement definition) =>
+        definition.ValueKind == JsonValueKind.Object && definition.TryGetProperty("schemaVersion", out var v) && v.ValueKind == JsonValueKind.Number
+        && v.TryGetInt32(out var n) && n >= 1 && n <= Current ? n : null;
 
     /// <summary>Brings a definition (or an expansion) to the current version where it stands. True when anything changed.</summary>
     /// <param name="prefix">Put before every path reported, for example <c>expansions[0].</c>.</param>
@@ -177,6 +179,43 @@ internal static class SchemaUpgrade
             Declare(entry, path, "linkState", "link");
             Starts(entry, path, "spaces");
             Starts(entry, path, "links");
+        });
+    }
+
+    // ---- version 3 to 4: a route is an order that is walked (format reference, 29.2) ----
+
+    /// <summary>
+    /// Version 3 had a seventh kind of choice, <c>route</c>, whose <c>from</c> was the space it started at. It is an <c>order</c>
+    /// whose picks follow from one another, and says where it starts with <c>start</c>. (The same version's old function names are
+    /// in rule text, which this pass cannot read: see <see cref="RuleSpelling"/>.)
+    /// </summary>
+    private static void WalkedOrders(JsonObject root, List<Respelled> changes)
+    {
+        static void Start(JsonObject route)
+        {
+            if (!route.ContainsKey("from") || route.ContainsKey("start")) return;
+            var from = route["from"];
+            route.Remove("from");
+            route["start"] = from;
+        }
+        Each(root, "actions", (action, path) =>
+        {
+            if (action["params"] is not JsonArray list) return;
+            for (var i = 0; i < list.Count; i++)
+            {
+                if (list[i] is not JsonObject p || p["kind"] is not JsonValue k || !k.TryGetValue<string>(out var kind) || kind != "route") continue;
+                p["kind"] = "order";
+                Start(p);
+                changes.Add(new($"{path}.params[{i}].kind", "\"kind\": \"route\"", "\"kind\": \"order\" with \"start\" in place of \"from\""));
+            }
+        });
+        Each(root, "prompts", (prompt, path) =>
+        {
+            if (prompt["route"] is not JsonObject route || prompt.ContainsKey("order")) return;
+            prompt.Remove("route");
+            prompt["order"] = route;
+            Start(route);
+            changes.Add(new(path + ".route", "\"route\"", "\"order\" with \"start\" in place of \"from\""));
         });
     }
 }

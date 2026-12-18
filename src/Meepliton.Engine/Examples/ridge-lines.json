@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "meta": {
     "name": "Ridge Lines",
     "description": "Collect coloured trail cards and spend matching sets to claim paths between the hill places, marking them with your cairns. Link the two places on each of your secret goal cards, and build the longest continuous trail. When someone is down to two cairns everyone gets one last turn; the most points wins.",
@@ -948,7 +948,7 @@
         "p",
         "l"
       ],
-      "body": "not isEmpty(l) and top(l).owner == p"
+      "body": "not isEmpty(l) and last(l).owner == p"
     },
     {
       "id": "twinBlocked",
@@ -956,7 +956,7 @@
         "p",
         "l"
       ],
-      "body": "any(linksBetween(at(ends(l), 0), at(ends(l), 1)), o => o != l and not isEmpty(o) and (count(players) == 2 or top(o).owner == p))"
+      "body": "any(linksBetween(at(ends(l), 0), at(ends(l), 1)), o => o != l and not isEmpty(o) and (count(players) == 2 or last(o).owner == p))"
     },
     {
       "id": "routesFor",
@@ -1069,7 +1069,7 @@
       "id": "finalScoring",
       "on": "always",
       "if": "walkOver",
-      "do": "foreach (p in players) {\n  foreach (g in p.goals) {\n    if (goalDone(p, g)) {\n      p.score += g.worth;\n      p.goalsDone += 1;\n      log(p.name + \" connected \" + goalName(g) + \": +\" + str(g.worth) + \".\");\n    } else {\n      p.score -= g.worth;\n      log(p.name + \" did not connect \" + goalName(g) + \": -\" + str(g.worth) + \".\");\n    }\n    move(g, p.shown);\n  }\n}\nvar longest = maxOf(map(players, q => q.trail));\nif (longest > 0) {\n  foreach (p in players) {\n    if (p.trail == longest) {\n      p.score += 8;\n      log(p.name + \" has the longest trail (\" + str(longest) + \") and gains 8.\");\n    }\n  }\n}\nvar high = maxOf(map(players, q => q.score));\nvar leaders = filter(players, q => q.score == high);\nvar most = maxOf(map(leaders, q => q.goalsDone));\nvar winners = filter(leaders, q => q.goalsDone == most);\nlog(first(winners).name + (count(winners) > 1 ? \" and others share the win\" : \" wins\") + \" with \" + str(high) + \" points.\");\nendGame(winners);"
+      "do": "foreach (p in players) {\n  foreach (g in p.goals) {\n    if (goalDone(p, g)) {\n      p.score += g.worth;\n      p.goalsDone += 1;\n      log(p.name + \" connected \" + goalName(g) + \": +\" + str(g.worth) + \".\");\n    } else {\n      p.score -= g.worth;\n      log(p.name + \" did not connect \" + goalName(g) + \": -\" + str(g.worth) + \".\");\n    }\n    move(g, p.shown);\n  }\n}\nvar longest = max(map(players, q => q.trail));\nif (longest > 0) {\n  foreach (p in players) {\n    if (p.trail == longest) {\n      p.score += 8;\n      log(p.name + \" has the longest trail (\" + str(longest) + \") and gains 8.\");\n    }\n  }\n}\nvar high = max(map(players, q => q.score));\nvar leaders = filter(players, q => q.score == high);\nvar most = max(map(leaders, q => q.goalsDone));\nvar winners = filter(leaders, q => q.goalsDone == most);\nlog(first(winners).name + (count(winners) > 1 ? \" and others share the win\" : \" wins\") + \" with \" + str(high) + \" points.\");\nendGame(winners);"
     }
   ],
   "actions": [
@@ -1096,7 +1096,7 @@
           "message": "You may hand back only one goal."
         }
       ],
-      "effect": "moveToBottom(goal, goalPile);\nlog(me.name + \" hands one goal back and keeps two.\");"
+      "effect": "move(goal, goalPile, \"bottom\");\nlog(me.name + \" hands one goal back and keeps two.\");"
     },
     {
       "id": "takeCard",

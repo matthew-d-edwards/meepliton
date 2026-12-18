@@ -312,8 +312,7 @@ public static class GameEngine
                     JsonSerializer.SerializeToElement(Values.Wire(c.Value)), c.Label, i.Bounds?[at].Min, i.Bounds?[at].Max)).ToList(),
                 i.Min, i.Max, i.MaxLength,
                 i.Route is { } r
-                    ? new LegalRoute(r.From.Key, r.Steps.Select(s => new LegalRouteStep(s.Link.Key, s.From.Key, s.To.Key, s.Label)).ToList(),
-                        r.Stops.Select(s => s.Key).ToList(), r.Ends?.Select(s => s.Key).ToList(), r.Revisit)
+                    ? new LegalRoute(r.From, r.Steps.Select(s => new LegalRouteStep(s.Link, s.From, s.To, s.Label)).ToList(), r.Stops, r.Ends, r.Revisit)
                     : null)).ToList(),
             InputMap.Of(game.Model, a), a.Side)).ToList();
         return new LegalActionList(actions, note.Cut, ListingNote.Message(note.Cut, used));

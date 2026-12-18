@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "meta": {
     "name": "Euchre",
     "description": "Four players in two partnerships bid for trump and take tricks. First team to 10 points wins.",
@@ -189,7 +189,7 @@
       "label": "Dealing",
       "active": "current",
       "actions": [],
-      "onEnter": "foreach (p in players) {\n  moveAll(p.hand, deck);\n  moveAll(p.played, deck);\n  p.tricks = 0;\n}\nmoveAll(upcard, deck);\nmoveAll(buried, deck);\nshuffle(deck);\nforeach (p in players) {\n  moveTop(deck, p.hand, 5);\n}\nmoveTop(deck, upcard, 1);\ntrump = \"\";\nmaker = \"\";\nled = \"\";\nturned = top(upcard).suit;\nlog(dealer.name + \" deals. The turned-up card is \" + cardName(top(upcard)) + \".\");\ngoto(\"bid1\");"
+      "onEnter": "foreach (p in players) {\n  moveAll(p.hand, deck);\n  moveAll(p.played, deck);\n  p.tricks = 0;\n}\nmoveAll(upcard, deck);\nmoveAll(buried, deck);\nshuffle(deck);\nforeach (p in players) {\n  moveTop(deck, p.hand, 5);\n}\nmoveTop(deck, upcard, 1);\ntrump = \"\";\nmaker = \"\";\nled = \"\";\nturned = last(upcard).suit;\nlog(dealer.name + \" deals. The turned-up card is \" + cardName(last(upcard)) + \".\");\ngoto(\"bid1\");"
     },
     {
       "id": "bid1",
@@ -238,7 +238,7 @@
       "label": "Order it up",
       "params": [],
       "require": [],
-      "effect": "trump = turned;\nmaker = me;\nlog(me.name + \" orders up \" + suitSymbol(trump) + \". \" + dealer.name + \" picks up \" + cardName(top(upcard)) + \".\");\nmove(top(upcard), dealer.hand);\nprompt(dealer, \"discardDown\");\ngoto(\"play\");"
+      "effect": "trump = turned;\nmaker = me;\nlog(me.name + \" orders up \" + suitSymbol(trump) + \". \" + dealer.name + \" picks up \" + cardName(last(upcard)) + \".\");\nmove(last(upcard), dealer.hand);\nprompt(dealer, \"discardDown\");\ngoto(\"play\");"
     },
     {
       "id": "pass",
@@ -277,7 +277,7 @@
           "message": "You must follow the led suit if you can."
         }
       ],
-      "effect": "move(card, me.played);\nif (led == \"\") {\n  led = effSuit(card);\n}\nlog(me.name + \" plays \" + cardName(card) + \".\");\nif (count(filter(players, p => count(p.played) > 0)) < 4) {\n  current = next(me);\n} else {\n  var winner = maxBy(players, p => power(top(p.played)));\n  winner.tricks += 1;\n  log(winner.name + \" takes the trick.\");\n  foreach (p in players) {\n    moveAll(p.played, buried);\n  }\n  led = \"\";\n  if (isEmpty(me.hand)) {\n    var makerTeam = maker.team;\n    var makerTricks = sum(filter(players, p => p.team == makerTeam), p => p.tricks);\n    var scoringTeam = makerTricks >= 3 ? makerTeam : 1 - makerTeam;\n    var points = makerTricks >= 3 and makerTricks < 5 ? 1 : 2;\n    foreach (p in players) {\n      if (p.team == scoringTeam) {\n        p.score += points;\n      }\n    }\n    if (makerTricks == 5) {\n      log(maker.name + \"'s team takes all five tricks and scores 2.\");\n    } else if (makerTricks >= 3) {\n      log(maker.name + \"'s team makes it with \" + str(makerTricks) + \" tricks and scores 1.\");\n    } else {\n      log(maker.name + \"'s team is euchred with \" + str(makerTricks) + \" tricks. The other team scores 2.\");\n    }\n    dealer = next(dealer);\n    goto(\"deal\");\n  } else {\n    current = winner;\n  }\n}"
+      "effect": "move(card, me.played);\nif (led == \"\") {\n  led = effSuit(card);\n}\nlog(me.name + \" plays \" + cardName(card) + \".\");\nif (count(filter(players, p => count(p.played) > 0)) < 4) {\n  current = next(me);\n} else {\n  var winner = maxBy(players, p => power(last(p.played)));\n  winner.tricks += 1;\n  log(winner.name + \" takes the trick.\");\n  foreach (p in players) {\n    moveAll(p.played, buried);\n  }\n  led = \"\";\n  if (isEmpty(me.hand)) {\n    var makerTeam = maker.team;\n    var makerTricks = sum(filter(players, p => p.team == makerTeam), p => p.tricks);\n    var scoringTeam = makerTricks >= 3 ? makerTeam : 1 - makerTeam;\n    var points = makerTricks >= 3 and makerTricks < 5 ? 1 : 2;\n    foreach (p in players) {\n      if (p.team == scoringTeam) {\n        p.score += points;\n      }\n    }\n    if (makerTricks == 5) {\n      log(maker.name + \"'s team takes all five tricks and scores 2.\");\n    } else if (makerTricks >= 3) {\n      log(maker.name + \"'s team makes it with \" + str(makerTricks) + \" tricks and scores 1.\");\n    } else {\n      log(maker.name + \"'s team is euchred with \" + str(makerTricks) + \" tricks. The other team scores 2.\");\n    }\n    dealer = next(dealer);\n    goto(\"deal\");\n  } else {\n    current = winner;\n  }\n}"
     }
   ],
   "prompts": [
