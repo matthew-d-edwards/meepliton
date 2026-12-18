@@ -39,7 +39,7 @@ with dev accounts. **Builder**: re-created or edited in the game builder. Blank 
 | Mechanic | How it is expressed | Sim | Site | Builder |
 |---|---|---|---|---|
 | Draw a tile, rotate it, edges must match neighbours | piece `state` rotation, edge properties, link kinds | ✔ | ✔ | |
-| Board grows from the tiles placed | generated grid as table today; `addSpace` (15.4) later | | | |
+| Board grows from the tiles placed, no fixed edge | starts as the green's space; after each tile a procedure `addSpace`s the missing neighbours and `addLink`s all four sides both ways (kinds `n`/`e`/`s`/`w`); spaces named `row,col`, laid out at x = col, y = row | ✔ | | |
 | Place a follower on a tile to claim a feature | piece on piece (`on(tile)`) | ✔ | ✔ | |
 | Score a feature when completed; return the follower | `spread`/`groups`, triggered rule | ✔ | ✔ | |
 | End-game scoring of unfinished features | standing rule | ✔ | ✔ | |
@@ -130,7 +130,7 @@ group of features on their own.
 |---|---|
 | `magpie` | no turns, list-valued properties, part faces, phase time limit |
 | `ridge-lines` | map board with claimable links, picture board, sheet art and icons, secret goals, `longestTrail`, simultaneous phase |
-| `hedgerows` | tile rotation, pieces on pieces, sheet art, undo, manual end of turn |
+| `hedgerows` | tile rotation, a board that grows with every tile (`addSpace`, `addLink`), pieces on pieces, sheet art, undo, manual end of turn |
 | `brownout` | nested auction phases, derived turn order, `pathCost`, simultaneous choice, confirmations, table layout |
 | `lemonade-row` | pieces on pieces, `create` and `destroy`, distance on a map, round-end procedures, table layout |
 | `honeycomb-hollow` | piece abilities, rules and modifiers, prompts, confirmations, undo, `number` and `pickMany` inputs, sheet art, icons, table layout |
