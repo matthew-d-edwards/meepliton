@@ -290,7 +290,7 @@ internal sealed class LegalActions
                 candidates = amounts.Keys.Select(k => (k, describe(k))).ToList();
                 bounds = amounts.Keys.Select((_, i) => (amounts.Min[i], amounts.Max[i])).ToList();
             }
-            if (d.Route is { } r)
+            if (d.Route is { Anywhere: null } r)
             {
                 if (r.Steps.Count > limits.MaxLegalActions) note?.Mark(ListingNote.Count);
                 route = new RunnableRoute(

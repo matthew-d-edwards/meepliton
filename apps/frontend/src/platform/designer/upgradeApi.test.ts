@@ -11,14 +11,14 @@ afterEach(() => vi.unstubAllGlobals())
 describe('bringing an older definition up to date', () => {
   it('asks only when the version is below the current one', async () => {
     expect(isOlder(def(3))).toBe(true)
-    expect(isOlder(def(4))).toBe(false)
-    reply(200, { definition: def(4), from: 3, to: 4 })
-    expect(await upgraded(def(4))).toEqual(def(4))
+    expect(isOlder(def(5))).toBe(false)
+    reply(200, { definition: def(5), from: 3, to: 5 })
+    expect(await upgraded(def(5))).toEqual(def(5))
     expect(fetch).not.toHaveBeenCalled()
   })
   it('posts the definition and takes the answer', async () => {
-    reply(200, { definition: def(4), from: 3, to: 4 })
-    expect(await upgraded(def(3))).toEqual(def(4))
+    reply(200, { definition: def(5), from: 3, to: 5 })
+    expect(await upgraded(def(3))).toEqual(def(5))
     const [url, init] = (fetch as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0]
     expect(url).toBe('/api/designer/upgrade')
     expect(JSON.parse(init.body as string)).toEqual({ definition: def(3) })

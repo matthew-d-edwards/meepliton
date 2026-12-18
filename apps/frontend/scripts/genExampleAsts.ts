@@ -1,5 +1,5 @@
 // Makes src/platform/designer/workshop/sentence/fixtures/example-asts.json: the parsed form of every expression and script in
-// the 19 example games, asked of the running API (the parser lives on the server).
+// the example games, asked of the running API (the parser lives on the server).
 //   API=http://localhost:5000 npx vite-node scripts/genExampleAsts.ts
 import { writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'

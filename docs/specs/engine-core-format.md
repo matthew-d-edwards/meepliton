@@ -155,7 +155,7 @@ In order: lambda parameters and local variables → action parameters → built-
 global variables → shared zones → error. Ids of variables, zones, functions, action
 parameters and built-ins share one namespace; the validator rejects collisions.
 
-Built-in values: `me` (the acting or viewing player; `null` in setup and `onEnter`),
+Built-in values: `me` (the acting or viewing player; `null` in setup and in a phase's rules),
 `current` (the current player; assignable: `current = next(current);`), `players` (all
 players in seat order), `phase` (current phase id).
 
@@ -180,7 +180,7 @@ properties are not.
   zone are `null`. `top`/`bottom` also accept a plain list. `opponents`/`teammates` use seat parity when
   `meta.teams` is `"seatParity"`; with no teams `teammates` is empty and `opponents` is everyone else.
 - `endGame` records the result immediately but does not stop the script that called it; any pending
-  `goto` is dropped and no further `onEnter` runs.
+  `goto` is dropped and no further `entered` rule runs.
 - A function body sees only its own parameters, globals, zones and built-ins (not the caller's locals).
 - A local that shares a name with a variable, zone, function, parameter or built-in is allowed and
   hides it inside that rule; the validator warns.
@@ -192,7 +192,7 @@ Lambdas are marked `x => …`.
 
 | Category | Functions |
 |---|---|
-| Lists | `count(l)` (with a test, `count(l, x => bool)`: how many pass), `isEmpty(l)`, `first(l)`, `last(l)`, `at(l, i)`, `indexOf(l, v)`, `contains(l, v)`, `concat(a, b)`, `reverse(l)`, `distinct(l)`, `take(l, n)`, `range(a, b)` (inclusive, span ≤ 1000) |
+| Lists | `count(l)` (with a test, `count(l, x => bool)`: how many pass; `count(l) == 0` is "empty"), `first(l)`, `last(l)`, `at(l, i)`, `indexOf(l, v)`, `contains(l, v)`, `flatten(lists)` (`flatten([a, b])` joins two), `reverse(l)`, `distinct(l)`, `take(l, n)`, `range(a, b)` (inclusive, span ≤ 1000) |
 | Queries | `filter(l, x => bool)`, `map(l, x => v)`, `any(l, x => bool)`, `all(l, x => bool)`, `sum(l)` / `sum(l, x => int)`, `maxBy(l, x => int)`, `minBy(l, x => int)`, `sortBy(l, x => int)` (stable) |
 | Zones | `last(zone)` is the top piece and `first(zone)` the bottom one (a place is a list, bottom first); `zoneOf(piece)` (the key of the place it is in), `owner(piece or place)` (the player whose place it is, or `null`; 34.3) |
 | Players | `next(p)`, `prev(p)` (seat order, wrapping), `opponents(p)`, `teammates(p)` (excluding `p`) |
@@ -205,11 +205,9 @@ Lambdas are marked `x => …`.
 
 | Command | Effect |
 |---|---|
-| `move(component, zone)` | Move to the top of `zone`; `move(component, zone, "bottom")` to the bottom |
-| `moveTop(from, to, n)` | Move up to `n` components, one at a time, from the top of `from` to the top of `to` |
-| `moveAll(from, to)` | Move everything, preserving order |
+| `move(what, zone)` | Move to the top of `zone`; `move(what, zone, "bottom")` to the bottom. `what` is a piece, a list of pieces (moved one at a time, in list order) or a place (everything in it, bottom first, so the order is kept). `move(take(reverse(deck), n), hand)` moves up to `n` from the top, top first |
 | `shuffle(zone)` | Fisher–Yates with the game's seeded generator |
-| `goto("phaseId")` | Switch phase after the current script finishes; the new phase's `onEnter` then runs |
+| `goto("phaseId")` | Switch phase after the current script finishes; the new phase's `entered` rules then run |
 | `log(text)` | Append a public log line (the log keeps the last 50) |
 | `endGame(winners)` | End the game; `winners` is a list of players (empty = draw) |
 
@@ -267,7 +265,7 @@ for the validator, the block palette and (later) the MCP server:
   "phases": [                                         // the first phase is entered after setup
     { "id": "play", "label": "Play", "active": "current",   // "current" | "all"
       "prompt": "Play a card or draw",                // optional hint shown to active players
-      "onEnter": "…",                                 // optional script
+      "rules": [ { "on": "entered", "do": "…" } ],    // optional: what the phase does when something happens to it (35.3)
       "actions": ["playCard", "draw"] }
   ],
 
@@ -298,8 +296,8 @@ Rules:
   (a zone reference counts). A later parameter's `from` may refer to earlier parameters.
 - Implicit requirements on every action: the game is not over, the current phase lists the
   action, and — when the phase is `active: "current"` — the actor is `current`.
-- A phase with no `actions` must `goto` another phase or end the game in `onEnter`.
-- A phase change runs the new phase's `onEnter` after the triggering script completes.
+- A phase with no `actions` must `goto` another phase or end the game in an `entered` rule.
+- A phase change runs the new phase's `entered` rules after the triggering script completes.
   At most 200 phase changes may happen without a player action.
 
 ### Limits (defaults)
@@ -512,7 +510,7 @@ Added so that board and tile games use the same building blocks as card games.
   one namespace with variables, zones and functions.
 - **Spaces are places.** Every space is a stacked place with the key
   `"<boardId>@<row>,<col>"`; whose it is and who sees into it are the board's settings (32.2).
-  All zone functions and commands work on spaces (`move(piece, s)`, `last(s)`, `count(s)`, `isEmpty(s)`).
+  All zone functions and commands work on spaces (`move(piece, s)`, `last(s)`, `count(s)`).
 - **Player pieces.** A component set with `"scope": "player"` (version 1 wrote
   `"perPlayer": true`) is created once for each player; its `zone` must be a player zone, and every instance has the read-only property
   `owner` (the player). Instance ids for these sets are assigned after all shared sets, player by
@@ -536,9 +534,7 @@ variables.
 | `space(board, row, col)` | The space, or `null` when out of bounds |
 | `spaces(board)` | Every space, row by row |
 | `rows(board)`, `cols(board)` | Board size |
-| `step(s, dRow, dCol)` | The space that many rows/columns away, or `null` off the board |
-| `line(s, dRow, dCol)` | Spaces from the next one outward in that direction, up to the edge |
-| `around(s)` | All eight surrounding spaces, clockwise from up |
+| `s.row`, `s.col`, `s.board` | A space's row and column properties, and the board it is on: `space(s.board, s.row + 1, s.col)` is the space one row down, or `null` off the board. Moving in a direction is `go` and `ray` (12.2, 35.2) |
 | `spaceOf(component)` | The space a component is on, or `null` |
 | `seatColor(p)` | A palette colour for the player's seat: `red`, `blue`, `green`, `gold`, `dark`, `plain` (repeating) |
 
@@ -796,7 +792,7 @@ A space or link value has read-only properties: `id`, `label`, `kind`
 | `spaceOf(piece)` | The space or link a piece is on, or `null` |
 
 **Shorthands** for a board whose spaces carry `row` and `col` props (read as `s.row`, `s.col`) are in 7.3:
-`space(board, row, col)`, `rows`, `cols`, `step`, `line` and `around`.
+`space(board, row, col)`, `rows` and `cols`.
 
 ### 12.3 Piece looks
 
@@ -856,7 +852,7 @@ them with one evaluation cycle rather than one feature per game style.
 | Standing | Whenever *this is true*, what must happen? (win, lose, clean-up) | `rules` with `on: "always"` |
 | Derived | What is this value right now? | `functions`; variables with `compute` |
 | Structure | What are the stages of play and the order of players? | `setup`, `phases`, `order`, `procedures` |
-| Visibility | Who can see what? | One rule (33.2): `visibility` on containers and values, `counts`, `reveal` / `hide` |
+| Visibility | Who can see what? | One rule (33.2): `visibility` on containers and values, `counts`, `reveal` |
 | Outcome | Who won, and with what score? | `endGame`, `result.score` |
 | Chance | What is random? | `shuffle`, `random` |
 
@@ -867,8 +863,8 @@ them with one evaluation cycle rather than one feature per game style.
   "active": "filter(order, p => not p.passed)",   // expression: a player or a list of players
   "mode": "simultaneous",                          // "turns" (default) | "simultaneous"
   "actions": ["bid", "pass"],
-  "onEnter": "…", "onExit": "…", "onResume": "…",
-  "afterAll": "…",                                 // simultaneous only
+  "rules": [ { "on": "entered", "do": "…" },      // also "left", "resumed", "timeout" (35.3)
+             { "on": "resolved", "do": "…" } ],   // simultaneous only
   "resolveOrder": "order" }                        // simultaneous only; default is `order`
 ```
 
@@ -881,7 +877,7 @@ them with one evaluation cycle rather than one feature per game style.
   checked against `require` and stored; other players only see *that* it was submitted, and
   a player may replace their own submission until everyone is in. When every active player
   has submitted, the submissions are resolved one at a time in `resolveOrder` (each
-  re-checked; one that is no longer allowed is skipped and logged), then `afterAll` runs.
+  re-checked; one that is no longer allowed is skipped and logged), then the `resolved` rules run.
   If the phase does not change, a new round of submissions begins.
 - "Each player acts once" needs no special mode: mark players done in a player variable
   and exclude them in `active`.
@@ -892,10 +888,10 @@ them with one evaluation cycle rather than one feature per game style.
 |---|---|
 | `goto("phase")` | Replace the current phase |
 | `enter("phase")` | Start a phase *on top of* the current one (a response window, an auction inside a turn) |
-| `leave()` | End the phase started with `enter` and resume the one beneath (runs its `onResume`, not `onEnter`) |
+| `leave()` | End the phase started with `enter` and resume the one beneath (runs its `resumed` rules, not `entered`) |
 
-Phase changes take effect after the running script finishes: the old phase's `onExit`
-runs, then the new phase's `onEnter`. Phases may be stacked at most 8 deep.
+Phase changes take effect after the running script finishes: the old phase's `left`
+rules run, then the new phase's `entered` rules. Phases may be stacked at most 8 deep.
 
 ### 13.4 Triggered and standing rules
 
@@ -909,10 +905,11 @@ runs, then the new phase's `onEnter`. Phases may be stacked at most 8 deep.
 | `on` | Fires | Names bound for `if` / `do` |
 |---|---|---|
 | `"moved"` | After a piece changes place | `piece`, `from`, `to` |
-| `"changed"` | After the variable named in `var` changes value | `player` (player variables), `old`, `new` |
+| `"changed"` | After the value named in `of` changes (21.2) | `thing`, `player` (a player's value), `old`, `new` |
 | `"acted"` | After an action's effect (optionally only the action named in `action`) | `me`, `action` |
 | `"turn"` | After `current` changes | `previous` |
 | `"always"` | Whenever its `if` is true once everything else has finished | — |
+| `"entered"`, `"left"`, `"resumed"`, `"resolved"`, `"timeout"` | When that happens to a phase (35.3) | — |
 
 A standing rule must make its own condition false (otherwise it fires until the limit).
 
@@ -923,16 +920,16 @@ Every accepted action is processed as one unit:
 1. **Check** — the game is not over, the player is active, the phase lists the action,
    parameters are among the candidates, every `require` holds.
 2. **Do** — `turns`: run the `effect`. `simultaneous`: store the submission; if everyone is
-   in, resolve them in order and run `afterAll`.
+   in, resolve them in order and run the `resolved` rules.
 3. **React** — run triggered rules for each thing that happened, in the order it happened;
    for one event, rules run in definition order. Things that happen during a rule join the queue.
 4. **Settle** — evaluate standing rules in definition order; when one fires, return to step 3.
-5. **Advance** — apply a pending `goto` / `enter` / `leave` (`onExit`, then `onEnter` or
-   `onResume`) and return to step 3.
+5. **Advance** — apply a pending `goto` / `enter` / `leave` (`left` rules, then `entered` or
+   `resumed`) and return to step 3.
 6. **Finish** — when nothing is pending, save. If `endGame` was called, the game is over.
 
 If anything fails on the way — a rule error or a limit — the whole action is rejected and
-nothing changes. `setup` followed by the first phase's `onEnter` runs through steps 3–6 too.
+nothing changes. `setup` followed by the first phase's `entered` rules runs through steps 3–6 too.
 
 Extra limits: 200 triggered-rule firings and 50 standing-rule firings per action.
 
@@ -949,7 +946,7 @@ Extra limits: 200 triggered-rule firings and 50 standing-rule firings per action
   non-null team.
 - **Derived variables** — a variable with `"compute": "<expression>"` is recalculated when
   read and cannot be assigned (`player` is bound for player variables).
-- **Hidden values, and `reveal` / `hide` / `unhide`** — one rule, section 33.2.
+- **Hidden values, and `reveal`** — one rule, section 33.2.
 - **Scores** — optional `"result": { "score": "player.score" }` records a score per player
   when the game ends (for rankings).
 - **Clocks** — timed turns and real-time play need a server clock and are a later milestone.
@@ -1004,11 +1001,11 @@ What was missing, and is added here:
 ### 14.1 A piece can hold pieces
 
 Any piece is also a place. `on(piece)` is the place "on this piece"; it works everywhere a
-zone or space does (`move(x, on(boss))`, `count(on(tile))`, `top`, `moveAll`, `shuffle`).
+zone or space does (`move(x, on(boss))`, `count(on(tile))`, `last`, `shuffle`).
 `holder(piece)` is the piece it sits on (or `null`); `spaceOf`/place lookups keep returning
 the immediate place. Moving a piece carries everything on it. A piece may not be moved onto
 itself or onto something it carries (rule error). Nesting is at most 8 deep. Visibility of
-pieces on a piece follows the place the outermost piece is in, unless `reveal`/`hide` says
+pieces on a piece follows the place the outermost piece is in, unless `reveal` says
 otherwise. This one idea gives reporting structures, attachments, stacks that move
 together, containers, tokens on tiles and tiles on tiles.
 
@@ -1134,7 +1131,7 @@ Pieces can carry behaviour, so two hundred different cards do not need two hundr
 - `startTimer("name", seconds)` (1–86,400), `cancelTimer("name")`, `timeLeft("name")`
   (whole seconds, `null` when not running). A rule with `"on": "timer", "timer": "name"`
   fires when it runs out.
-- A phase may set `"timeLimit": <expression in seconds>` and `"onTimeout": "<script>"`; the
+- A phase may set `"timeLimit": <expression in seconds>` and a rule `{ "on": "timeout", "do": "<script>" }`; the
   clock starts on entry and restarts when the active players change. In a `simultaneous`
   phase, running out resolves the submissions that are in.
 - **How time enters a deterministic engine.** `Apply` takes the current time as an input.
@@ -1259,13 +1256,13 @@ These close points the sections above left open. Each is covered by a test.
 
 **Pieces and projection**
 
-- `reveal` clears a piece's hidden flag and `hide` clears its reveal flag. A hidden or revealed piece makes `cards.length` differ from `count`.
+- `reveal(piece, players)` clears a piece's hidden flag and `reveal(piece, "nobody")` clears its reveal flag. A hidden or revealed piece makes `cards.length` differ from `count`.
 - Piece `props` in the projection include the current `state` values.
 - Plain zones answer `.id`, `.label` and `.kind` (`"zone"`) like spaces do.
 
 **Evaluation**
 
-- `enter` does not run the covered phase's `onExit`. `leave` runs the leaving phase's `onExit`, then the `onResume` of the phase beneath. A `goto` set during `onExit` applies after the transition in progress.
+- `enter` does not run the covered phase's `left` rules. `leave` runs the leaving phase's `left` rules, then the `resumed` rules of the phase beneath. A `goto` set by a `left` rule applies after the transition in progress.
 - Any phase change clears pending submissions.
 - Phase depth 8 counts the current phase.
 - Submitters missing from `resolveOrder` resolve afterwards in seat order. A skipped submission logs `<Name>'s '<label>' was skipped: <reason>`.
@@ -1283,7 +1280,7 @@ These close points the sections above left open. Each is covered by a test.
 - State gains a `supply` object (`spawned`, `created`, `destroyed`) only once a game has created or destroyed something, so the state of other games is unchanged. Places on pieces appear in `zones` as `on@<pieceId>` only while they hold something.
 - Stacking depth counts the outermost piece (8 pieces in all). Moving a stack counts what it carries. A stored state that stacks pieces in a loop, or deeper than 8, is refused.
 - The place on a piece answers `id` (the piece's id), `kind` (`"piece"`) and no `label`.
-- What lies on a piece is shown to a viewer whenever the outermost piece is shown by its place. `hide` and `reveal` on the carried piece still apply.
+- What lies on a piece is shown to a viewer whenever the outermost piece is shown by its place. `reveal` on the carried piece still applies.
 - List-valued piece properties are flat lists of text, numbers or true/false. They are fixed properties: `state` values stay scalar.
 - `partLabel` and `partImage` are the only expressions allowed to be a lambda outside a call; `card` is bound inside them as well. A face has at most 100 parts. `partImage` gives an asset name like `image` does; `partLabel` defaults to the value as text.
 - Races needed nothing new: with `active: "all"` in a `turns` phase the second of two competing actions is rejected by its own `require` (tested with `SymbolRace`).
@@ -1326,7 +1323,7 @@ These close points the sections above left open. Each is covered by a test.
 
 **Speed (no change in behaviour)**
 
-- Names and calls are resolved once per node and remembered; a lambda called over a list reuses one scope; `ray` only remembers visited spaces on boards where links of that kind can run in a circle; `count`, `isEmpty`, `first`, `last`, `top` and `bottom` read a zone without copying it. Every result, state and step count is unchanged (a 200-game Reversi run takes about half the time).
+- Names and calls are resolved once per node and remembered; a lambda called over a list reuses one scope; `ray` only remembers visited spaces on boards where links of that kind can run in a circle; `count`, `first` and `last` read a zone without copying it. Every result, state and step count is unchanged (a 200-game Reversi run takes about half the time).
 
 
 
@@ -1347,12 +1344,12 @@ These close points the sections above left open. Each is covered by a test.
 - **State.** `clock: { now, phaseDue?, phaseActive?, timers: [ { name, due, label } ] }`, times in milliseconds since 1970, written only while a timer or phase limit is running (other games' state is unchanged). Timers are listed by due time, then name. When the game ends all timers and the phase limit are dropped.
 - **Commands and functions.** `startTimer(name, seconds, label?)`: name is text of 1-40 characters, seconds a whole number 1 to 86,400, label (default: the name) up to 40 characters; starting a running timer restarts it from the time the game was last told; at most 20 timers run at once. `cancelTimer(name)` does nothing for a timer that is not running. `timeLeft(name)` gives whole seconds rounded up (never negative) measured at the time the game was last told, or nothing; a view therefore shows `timeLeft` as of the last action or clock check, and clients count down from the due times in `timers`. All three work anywhere a command or function works (`timeLeft` also in views and requirements).
 - **Rules.** `{ "on": "timer", "timer": "name", "do": ... }` runs when the timer runs out; `timer` is bound to the name. Rules on pieces may use it too. A timer that runs out is removed before its rules run, so a rule that wants a repeating timer calls `startTimer` again (the new time is counted from the time of the clock check, not from the old due time, so a late check never loops). The validator warns when no script starts a timer of that name (skipped when some `startTimer` has a computed name) and errors on literal seconds or names out of range.
-- **Phase limits.** `timeLimit` (expression in seconds, evaluated with no names but variables and functions; nothing means no limit) and `onTimeout` (script). The clock starts when the phase becomes the current one (also when `leave` resumes it) and starts again whenever the set of players who may act changes (typically each turn); it does not restart when the same players keep acting. When it runs out: in a `simultaneous` phase the submissions that are in are resolved first (in `resolveOrder`, then `afterAll`, even with none in), then `onTimeout` runs; then standing rules and a requested phase change are handled as usual, and if the phase did not change the clock starts again. `onTimeout` without `timeLimit` is an error; `timeLimit` with neither `onTimeout` nor `afterAll` is a warning.
+- **Phase limits.** `timeLimit` (expression in seconds, evaluated with no names but variables and functions; nothing means no limit) and a `timeout` rule (35.3). The clock starts when the phase becomes the current one (also when `leave` resumes it) and starts again whenever the set of players who may act changes (typically each turn); it does not restart when the same players keep acting. When it runs out: in a `simultaneous` phase the submissions that are in are resolved first (in `resolveOrder`, then `afterAll`, even with none in), then `onTimeout` runs; then standing rules and a requested phase change are handled as usual, and if the phase did not change the clock starts again. `onTimeout` without `timeLimit` is an error; `timeLimit` with neither `onTimeout` nor `afterAll` is a warning.
 - **`$tick`.** The built-in action `{ "type": "$tick" }` (no params; any params are ignored) is accepted from any seated player and rejected with "Nothing is due yet." unless a timer or phase limit is due at the time the host gave. It fires what is due in due order (a tie: the phase limit, then timers by name), running steps 3 to 6 of the cycle after each, at most `EngineLimits.MaxTimerFirings` (50) per check. ~~Ordinary actions do not fire due timers; only a clock check does.~~ (Superseded by 20.6: every action first fires what has run out.) It is never listed in `legalActions`.
 - **Projection.** `timers: { name, label, dueAt }[]` (ISO 8601 UTC with milliseconds, only when some run) and `phaseDueAt` (only when the phase limit is running). Clocks are public to every viewer.
 - **Simulator.** Games without clocks are simulated exactly as before (the virtual clock draws nothing from the bots). While any clock runs, the virtual clock starts at 2030-01-01 UTC, each bot action takes 1 to 8 seconds (drawn from the bots' own stream), whatever has run out is fired by a `$tick` from the first player before the next action, and when nobody has a legal action but a clock is running time jumps to the earliest due time (so "waiting it out" is not a dead end). Same seed, same games.
 - **Platform.** `CustomGameModule` passes the server's own `TimeProvider` time to `CreateInitialState` and `Apply`; a client cannot choose the time. Clock checks are limited to one a second (a quicker one is rejected with "Clock checks are limited to one a second."; what counts is settled in 20.6); the engine rejects one when nothing is due. `POST /api/designer/preview` uses virtual time: the game starts at the moment of the request and each action may carry `afterSeconds` (0 to 604,800, default 0, since the action before); the response carries `now`, the virtual time after the last applied action.
-- **Trace.** `ApplyResult.Trace` (`IReadOnlyList<TraceEntry>`, null unless `trace: true`) is `{ step, kind, text, ruleId?, path? }` in the order the cycle did things, also for a rejected action (up to the refusal). Steps and kinds: `check` (`accepted`, `refused`, `require`, `denied`, `tick`), `do` (`effect`, `submission`, `resolve`, `skipped`, `afterAll`, `timer`, `timeout`, `onTimeout`), `react` (`rule`), `settle` (`rule`), `advance` (`goto`, `enter`, `leave`), `finish` (`gameOver`, `clock`, `error`). `path` is the JSON path in the definition that was loaded (for a resolved game, the resolved definition): `actions[i]`, `actions[i].effect`, `rules[i]` or a piece rule's path, `phases[i]`, `phases[i].timeLimit`, `actions[i].require[j].when`, `rules[i].if` for a check rule. Only rules that fired are listed, not rules whose `if` was false. The preview endpoint returns them flattened as `{ index, seat, step, kind, ruleId, path, text }`, `index` being the action's position in the request.
+- **Trace.** `ApplyResult.Trace` (`IReadOnlyList<TraceEntry>`, null unless `trace: true`) is `{ step, kind, text, ruleId?, path? }` in the order the cycle did things, also for a rejected action (up to the refusal). Steps and kinds: `check` (`accepted`, `refused`, `require`, `denied`, `tick`), `do` (`effect`, `submission`, `resolve`, `skipped`, `timer`, `timeout`, and `rule` for a `resolved` or `timeout` rule), `react` (`rule`), `settle` (`rule`), `advance` (`goto`, `enter`, `leave`, and `rule` for an `entered`, `left` or `resumed` rule), `finish` (`gameOver`, `clock`, `error`). `path` is the JSON path in the definition that was loaded (for a resolved game, the resolved definition): `actions[i]`, `actions[i].effect`, `rules[i]` or a piece rule's path, `phases[i]`, `phases[i].timeLimit`, `actions[i].require[j].when`, `rules[i].if` for a check rule. Only rules that fired are listed, not rules whose `if` was false. The preview endpoint returns them flattened as `{ index, seat, step, kind, ruleId, path, text }`, `index` being the action's position in the request.
 - **Explain.** `GameEngine.Explain(game, state, playerId, actionId = null)` returns `ActionExplanation { Action, Label, Available, Kind?, Reason?, Path?, RuleId?, Param? }` for every action the current phase lists (or just the named one, even when not listed). `Kind`: `over`, `notInPhase`, `notActive`, `noCandidates` (with `Param`: the label of the parameter with nothing to choose), `require` (`Reason` is the requirement's message, `Path` its `when`), `denied` (`RuleId`, `Path` the rule's `if`), `error`. An action with parameters is available when some combination passes (at most 300 combinations are tried); otherwise the reason is the first refusal met. For every example game it agrees with `GetLegalActions`. The preview endpoint returns, per seat, `{ seat, action, label, available, kind, reason, path, ruleId, param, text }`.
 - **Seed.** `CreateInitialState` already took an explicit seed; `GameEngine.ReadSeed(state)` reads it back from a stored state.
 - **Simulation reports** gain `FirstGameLog` (every line the first game logged, at most 5,000, not just the last 50) and `EndReasons` (how many games each rule, action or phase script ended: `rule 'win'`, `action 'call'`, `phase script 'main'`, `time limit of phase 'spot'`); `gamecheck` prints both and labels its sample as the first game's.
@@ -1659,7 +1656,7 @@ engine features so every game gets them the same way; a designer only switches t
 - View: `pendingEnd?: { label: string }` for the acting player while a change is held
   (e.g. "Your turn is done"), and other players see "… is finishing their turn". *Superseded: see 20.6. `pendingEnd` is dropped; the built-in "End turn" prompt replaces it.*
 - `endTurn` belongs on a phase. It is not a key of `meta`. From a script, `endTurnNow()` ends the turn (20.6).
-- With `manual`, a phase time limit applies the held end and skips `onTimeout` (20.6).
+- With `manual`, a phase time limit applies the held end and runs no `timeout` rule (20.6).
 - A phase time limit (15.3) still applies; on timeout a pending end is applied.
 
 ### 20.4 What the table shows
@@ -1688,7 +1685,7 @@ power?" and "Which of these two do you keep?" are all prompts.
   { "id": "keepOne",
     "text": "\"Keep one of these\"",
     "pick": { "from": "me.offer", "count": 1 },     // the choices are pieces, shown as pieces
-    "do": "move(picked, me.hand); moveAll(me.offer, discard);" },
+    "do": "move(picked, me.hand); move(me.offer, discard);" },
   { "id": "usePower",
     "text": "\"Use \" + building.label + \"?\"",
     "show": "building",                             // a piece drawn with the question
@@ -1760,7 +1757,7 @@ power?" and "Which of these two do you keep?" are all prompts.
   - a list of such pieces given by a function (`filter(deck, c => true)`);
   - a variable with `"visibility": "hidden"`, or another player's `"visibility": "owner"` variable.
   - What was read may reach the player as a public value, a log line, the words of a question or just which way an `if` went, so the read itself is what counts, wherever the result goes and whether or not it is used. This holds for a move that only asked a question too (its words may come from hidden data).
-  - Not counted: how many pieces a hidden place holds (`count(deck)`), moving pieces without naming them (`moveTop`, `moveAll`; a hidden piece that moves is caught by the location check), a piece the player could see when the move began (also after the move itself put it out of sight), a piece made during the move, and anything read while the move was checked (`require`, `from`, check rules): that is already told by which moves are on offer.
+  - Not counted: how many pieces a hidden place holds (`count(deck)`), moving pieces without naming them (`move(place, …)`, `move(take(reverse(place), n), …)`; a hidden piece that moves is caught by the location check), a piece the player could see when the move began (also after the move itself put it out of sight), a piece made during the move, and anything read while the move was checked (`require`, `from`, check rules): that is already told by which moves are on offer.
   - The same note is taken in the dry run of `confirm: "last"`: a move that read hidden things gets the plain question, every time.
 - Nobody acts after a deadline (15.3). Every action carries the host's time, and before an action other than `$tick` is looked at, everything that has run out by then (timers, the phase time limit, questions with a time limit) fires exactly as `$tick` would fire it, earliest first, each followed by React, Settle and Advance. The action is then judged against the game as it stands:
   - a player whose turn just timed out is told "It's not your turn."; an answer to a question that just ran out is told "That question is no longer open.";
@@ -1877,23 +1874,22 @@ keys onto actions; the table offers them only when the action is legal.
   - `thing` is the piece, the place (the zone, a player's copy of a player zone, or the space) or the player; for a global
     variable it is nothing. `player` is bound as well for a player variable; `old` and `new` are read the way rules read the
     value (a stored place is the place).
-  - A rule written the short way with `var` sees exactly the names it always did (`old`, `new`, and `player` for a player
-    variable) and no `thing`, so a game with a variable called `thing` is unaffected. `thing` comes with `of`.
-  - A bare name in `of` may also be a player variable (`of: "morale"` is `var: "morale"`). `x.state.p` is the same as `x.p`
+  - `"thing": false` on the rule binds no `thing`, for a game that has a value of its own called `thing` (the upgrade writes
+    it on such a rule that was written with `var`, 35.3).
+  - A bare name in `of` may also be a player variable (`of: "morale"`). `x.state.p` is the same as `x.p`
     for every kind word. When a kind word is also the name of a global variable (`leader.score`), `of` is a watched
     expression.
   - A kind word without that value is an error at `rules[i].of`: `'units' has no changeable property 'hp'; add it under
-    its 'vars'.` (`There is no player variable 'luck'.` for `player.` and `game.`). `of` and `var` together are an error.
+    its 'vars'.` (`There is no player variable 'luck'.` for `player.` and `game.`). A bare name that is nothing is `Unknown name 'zzz'.`
   - A change is only recorded when some rule watches that value of that kind of thing (33.1), so a game that watches
     nothing does no work for it.
   - A change is dropped, and fires nothing, when its piece is destroyed or its space is taken off the board before it is
     reacted to.
   - A rule on a piece that names one of its own values hears only about its own piece, and only while the piece is in a live
     place (15.2). Written as `units.wounded` it hears about every piece of the type.
-- A game that calls `endGame` during `setup` is over at once: its phase is the first phase (which is not entered, so its `onEnter` does not run), the view shows the result, and no actions are legal.
+- A game that calls `endGame` during `setup` is over at once: its phase is the first phase (which is not entered, so its `entered` rules do not run), the view shows the result, and no actions are legal.
 - "Setup" means the `setup` script only. Its variable and property changes fire nothing; `moved` still fires.
-  This holds for rules written with `var` too (before section 21 those fired for changes made by setup). Rules that
-  run because setup moved a piece, and the first phase's `onEnter`, come after setup: what they change fires.
+  Rules that run because setup moved a piece, and the first phase's `entered` rules, come after setup: what they change fires.
 - A watched value is checked after each React round in which a script ran, in definition order. A change made and undone
   within one round does not fire.
   - "A script ran" is read widely: the values are worked out again whenever React has nothing left to do and anything was
@@ -2061,8 +2057,7 @@ step budget (100,000). Before this section both limits cut the list silently.
   not a failure (the games go on) and `gamecheck` prints one `note:` line when it is above zero. A list cut by `steps` is, as
   before, a limit hit: it is reported in `RuleErrors` and `LimitHits`, and the simulated game stops.
 - **Validator.** A warning on `actions[i].params` when the leading `pick` parameters of an action can multiply to more than 500
-  combinations. Only sizes that can be read off the definition count: `spaces(board)`, `links(board)`, `cells(board)`,
-  `corners(board)`, `players`, `order`, a written-out list, `range` between two written numbers, and any of those inside
+  combinations. Only sizes that can be read off the definition count: `spaces(board)`, `links(board)`, `players`, `order`, a written-out list, `range` between two written numbers, and any of those inside
   `filter`, `sortBy`, `reverse`, `distinct`, `without` or `take`. A parameter whose size cannot be read off counts as one, and
   the warning needs at least two countable parameters, so it is never given on a guess. None of the bundled examples draws it.
 - Rule errors met after the list is full are not reported (combinations past the cap were never examined before either).
@@ -2138,7 +2133,7 @@ A generator makes a full rectangle. `off` takes pieces of it out, so a map can h
 
 - **A `spaces` entry with `"off": true`** names a generated space by `id`. That space is not made, and neither is any link that
   touches it. It has no place key, holds no pieces, is in no view and is found by no function: `space`, `cell`, `go`, `linked`,
-  `ray`, `line` and the path functions behave as at the edge of the board (`line` and `ray` stop at a hole).
+  `ray` and the path functions behave as at the edge of the board (`ray` stops at a hole).
 - **A `links` entry with `"off": true`** names a generated link by `id` (or by `from` and `to`, which give the id `from-to`). Only
   that link goes; its spaces stay. Generated grid, hex and track links are one-way, one per direction (12.1), so a wall between
   two cells takes two entries.
@@ -2191,7 +2186,7 @@ positions), so a corner has one id whichever cell it is reached from:
 | `hex` | the zigzag line of corners, 0 … `2·rows+1`, from the top | half hex widths from the left edge, 0 … `2·cols+1` | with `x = 2c + 1` (`+ 1` on odd rows), from the top: `v 2r,x` · `v 2r+1,x+1` · `v 2r+2,x+1` · `v 2r+3,x` · `v 2r+2,x-1` · `v 2r+1,x-1` |
 
 - A corner space has the fixed property `corner: true` (cells have no `corner` property, so it reads as nothing), label
-  `"corner <a+1>, <b+1>"`, outline `"point"` and no `row` or `col` (so `cell`, `step`, `line`, `around`, `rows` and `cols` see
+  `"corner <a+1>, <b+1>"`, outline `"point"` and no `row` or `col` (so `space(board, row, col)`, `rows` and `cols` see
   cells only). Its position is the exact corner of its cells' outlines, rounded to two decimals like every generated position;
   its size is 0.3 of a cell's width, the same on both axes.
 - Corner spaces come after the cells in `spaces(board)`, ordered by `a`, then `b`.
@@ -2227,8 +2222,7 @@ Functions added or widened for this, all general (they work on any board, hand-d
 
 | Function | Result |
 |---|---|
-| `cells(board)` | The spaces that have `row` and `col` properties, in board order |
-| `corners(board)` | The spaces whose `corner` property is true, in board order (generated, or marked so by hand) |
+| `s.corner` | True on a corner space (generated, or marked so by hand); a cell has `row` and `col` and no `corner` |
 | `links(board, kind)` | `links(board)` narrowed to one kind (`kind` is optional) |
 | `linksAt(space, kind)` | `linksAt(space)` narrowed to one kind (`kind` is optional) |
 | `beside(link)` / `beside(link, kind)` | The spaces one link away from **both** ends of the link (optionally only along links of that kind), not counting the ends, in the order the link's `from` end lists them |
@@ -2236,11 +2230,11 @@ Functions added or widened for this, all general (they work on any board, hand-d
 
 Things to know on a board with corners:
 
-- `spaces(board)` is cells **and** corners; use `cells(board)` or `corners(board)`.
+- `spaces(board)` is cells **and** corners: `filter(spaces(board), s => s.corner == true)` is the corners, `s => s.row != null` the cells.
 - `linked(s)`, `distance`, `reachable` and `groups` follow every link, so without a kind
   or a test they step from a cell onto its corners. Name the kind (`linked(cell, "e")`), or test the link or space.
 - Pieces sit on a corner as on any space (`move(hut, corner)`) and on a side as on any link that is a place (`move(road, side)`,
-  `isEmpty(side)`, `spaceOf(road)` gives the side).
+  `count(side) == 0`, `spaceOf(road)` gives the side).
 - A parameter's label for a corner is its label; for a side, `"corner 1, 2 – corner 2, 3"` (12.4).
 
 ### 27.4 Corners, sides and holes
@@ -2573,7 +2567,7 @@ asking it about a place the player cannot see ends what they can take back.
 - **All or nothing.** When the place holds too few of any kind nothing moves and the action fails with "moveAmounts(): the
   place does not hold those amounts." The message names neither a kind nor a number, so it tells nothing about a hidden
   place. Guard with `hasAmounts` in a requirement when the place is the player's own.
-- The script never holds the pieces as values, so like `moveTop` this is **moving without looking**: it does not by itself
+- The script never holds the pieces as values, so like `move(place, …)` this is **moving without looking**: it does not by itself
   count as reading hidden pieces. The ordinary rule still applies to the result: a piece that moves out of a place the
   acting player could not see into, or becomes visible to them, ends what they can take back (20.6). Paying from your own
   hand into a place you can see into, or a hidden bank, can be taken back.
@@ -2694,12 +2688,12 @@ everybody else, in seat order.
 
 ### 32.1 `schemaVersion` and the upgrade pass
 
-The current `schemaVersion` is **4**. A definition of an older version is still accepted everywhere a definition is
+The current `schemaVersion` is **5**. A definition of an older version is still accepted everywhere a definition is
 (validate, save, publish, expansions, the definition a table carries): it is brought up to date **in memory** before it is
 read, by a list of small steps, one for each change of shape (`SchemaUpgrade.Steps`). Nothing that is stored is rewritten.
 
 - The normalized form, and so `ContentHash`, is always written in the current version. A definition of an older version and the same
-  game written in version 4 normalize to the same bytes. A new table stores that normalized form.
+  game written in version 5 normalize to the same bytes. A new table stores that normalized form.
 - A table already in play keeps the definition it stores, byte for byte, whatever its version (`LoadFromState` upgrades a
   copy to run it, and `ContentHash` is the hash of what is stored). The state's own `engine` number is still 1.
 - A base game and each expansion are upgraded separately before merging, so they may be of different versions; an expansion
@@ -2716,7 +2710,9 @@ read, by a list of small steps, one for each change of shape (`SchemaUpgrade.Ste
 | 2 | `boards[i].linkState: { "toll": 2 }` | an entry of the board's `vars` with `"on": "link"`, after the space values |
 | 2 | `spaces[j].state`, `links[j].state` (starting values of one space or link) | `spaces[j].initial`, `links[j].initial` |
 | 3 | `params[j]: { "kind": "route", "from": … }`, a prompt's `"route": { "from": … }` | `"kind": "order"` with `"start"` (a prompt: `"order": { "start": … }`), 29.2 |
-| 3 | a built-in function or command in rule text that was folded into another | the table of 34.1 |
+| 3, 4 | a built-in function or command in rule text that was folded into another | the table of 34.1 |
+| 4 | `phases[i].onEnter`, `onExit`, `onResume`, `afterAll`, `onTimeout`: a script | a rule in `phases[i].rules`: `{ "on": "entered" \| "left" \| "resumed" \| "resolved" \| "timeout", "do": … }`, in the place the first script had (35.3) |
+| 4 | a `changed` rule's `"var": "x"` | `"of": "x"` (`"of": "game.x"` or `"player.x"` on a piece with a value of that name), plus `"thing": false` when the rule says `thing` itself (35.3) |
 
 In the prose of earlier sections a "global" is a shared variable, and a `route` parameter is a walked order. Rule text is unchanged: `game.x`, `player.x`, and the
 view's `globals` list keep their names.
@@ -2782,8 +2778,7 @@ zone's are the zone's; a board's are each space's, or each link's with `"on": "l
 - **In rules** one path reads and one writes: `x.name` and `x.name = v`, where `x` is nothing (the game), a player, a piece or
   a place. `next(x.name)` / `prev` step a declared choice or bounded number on any of them.
 - **One change event.** `{ "on": "changed", "of": … }` hears every value alike (`weather`, `player.nerve`, `units.rank`,
-  `sea.shot`, 21.2), with `thing` (nothing for the game), `old` and `new`, and `player` for a player's value. `var` is still
-  the short form for the definition's own values.
+  `sea.shot`, 21.2), with `thing` (nothing for the game), `old` and `new`, and `player` for a player's value.
 - **State and view keep their keys**: `vars.g`, `vars.p`, `pieces[id].state`, `places[key]`; `props` on a piece, `state` on a
   place. The normalized form writes a nested list only when it has entries, and in an entry only what is not the default.
 
@@ -2798,9 +2793,9 @@ Who is shown a thing is one question with one answer, `Sight.Shows(visibility, o
 | How many pieces a place holds | container `counts` | the same | `count: null` (with a hidden `visibility`, *where* pieces are is hidden) |
 | A value | its `visibility` | the player; a piece's `owner`, else the player whose place it is in; the player whose copy a place is in | the name left out of `vars`, `globals`, `props` or `state` |
 
-- **`hide` / `reveal` / `unhide`** set one piece's own exception to that answer, forgotten when the piece moves to a different
-  place: `hide(piece)` hides it from everybody; `reveal(piece, players)` shows those players the piece *and its values*
-  whatever the settings say; each clears the other. The same function answers: the setting first, then the exception.
+- **`reveal`** sets one piece's own exception to that answer, forgotten when the piece moves to a different
+  place: `reveal(piece, "nobody")` hides it from everybody; `reveal(piece, players)` shows those players the piece *and its values*
+  whatever the settings say; each clears the other, and `reveal(piece, "place")` clears both. The same function answers: the setting first, then the exception.
 - **`"owner"`** needs an owner: a player's value, a piece's value, or a value or `counts` of a per-player zone or board.
 - **Looks** (`view.card`, `view.space`, `view.link`) are worked out for their viewer: a value they are not shown reads as
   nothing, and a place whose count they are not shown holds only the pieces they see. Other rules read everything; a move that
@@ -2830,9 +2825,22 @@ rebuilt as what the right-hand column says (`RuleSpelling.Rows`). The catalog li
 | 3 | `spread(start, s => test)` | `reachable(start, null, s => test)` |
 | 3 | `holderPlayer(piece)` | `owner(piece)` |
 | 3 | `moveToBottom(piece, place);` | `move(piece, place, "bottom");` |
+| 4 | `isEmpty(x)` | `count(x) == 0` |
+| 4 | `concat(a, b)` | `flatten([a, b])` |
+| 4 | `cells(board)` | `filter(spaces(board), s => s.row != null and s.col != null)` |
+| 4 | `corners(board)` | `filter(spaces(board), s => s.corner == true)` |
+| 4 | `step(s, dRow, dCol)` | `space(s.board, s.row + dRow, s.col + dCol)` |
+| 4 | `line(s, dRow, dCol)` | `ray(s, x => space(x.board, x.row + dRow, x.col + dCol))` |
+| 4 | `around(s)` | `filter(map([[-1, 0], [-1, 1], [0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1]], o => space(s.board, s.row + at(o, 0), s.col + at(o, 1))), x => x != null)` |
+| 4 | `moveTop(from, to, n);` | `move(take(reverse(from), n), to);` |
+| 4 | `moveAll(from, to);` | `move(from, to);` |
+| 4 | `hide(piece);`, `unhide(piece);` | `reveal(piece, "nobody");`, `reveal(piece, "place");` |
 
 - **Exact.** Only a call is rebuilt, by name and number of arguments; its arguments, ids, notes and place in the text are
-  kept. Each row gives the same answer and the same errors, bar the function name in an error's text.
+  kept. Each row gives the same answer, bar the wording of an error (a `step` from a space with no `row` now says `'+' needs…`)
+  and the steps charged to the budget. A row that needs a name of its own (`s`, `x`, `o` above) takes one the call's
+  arguments do not use. A row that repeats an argument (`step`, `around`) works that argument out more than once: rules
+  cannot change anything inside an expression, so the answer is the same.
 - **A game's own name wins.** A call to a function or procedure the game declares is never taken for a built-in. If the game
   declares the *new* name, the old call is an error: "top() is now written last(...), but this game has its own 'last'. Give
   that another name."
@@ -2863,7 +2871,8 @@ Every path and group question is one of two searches (`Runtime/Search.cs`); the 
   is the space or link as a value, and `null` in an ordinary zone; `holder(piece)` is the piece it sits on, or `null`.
 - **Changed in version 4, with no row:** `owner(piece)` for a piece on another piece gave `null`; it now gives the player of
   the place the outermost piece is in, as `holderPlayer` did.
-- `var:` stays the short form of `of:` (33.1): it does not bind `thing`, so rewriting it would hide a game's own `thing`.
+- These three are not folded in version 5 either: a space has `.id` and `.kind`, but each fold would be a conditional
+  that works the piece out twice.
 
 ### 34.4 A definition rewritten for today: `GameEngine.UpgradeDefinition`, `POST /api/designer/upgrade`
 
@@ -2871,17 +2880,93 @@ Gives a definition of any version back **as its author would write it now**: `sc
 of 32.1, every rule through the rows of 34.1. It is not the normalized form: nothing is filled in and nothing is reordered.
 
 - **Text stays text.** A call that only changed its name has the name replaced where it stands, so comments and layout stay.
-  A call that changed shape (`row(s)`, `col(s)`, `spread`, `moveToBottom`) is printed afresh from its name to its closing
-  bracket: comments and layout inside those brackets are lost. **Trees stay trees**, with ids and notes; a tree in which a
+  A call that changed shape (`row(s)`, `spread`, `isEmpty`, `moveAll` and the like) is printed afresh from its name to its closing
+  bracket: comments and layout inside those brackets are lost. One that became an operator (`isEmpty(x)` to `count(x) == 0`)
+  is put in brackets unless it already stands alone (`not (count(x) == 0)`). **Trees stay trees**, with ids and notes; a tree in which a
   call changed is written in the canonical key order, and text inside it becomes tree.
-- **Finding rules.** A part under a `when` or an expansion cannot be loaded alone, so a rule is found by what it is: a JSON
-  string that parses as a rule and calls an old built-in, or an object that reads as a rule tree. A label that is exactly
-  such a call (`"label": "top(deck)"`) would be respelled too. An expansion is upgraded without its base, so a base
-  function with an old built-in's name is not known to it.
+- **Finding rules.** A rule is found by where it sits: the definition is loaded once and every slot the loader reads a rule
+  from is noted, so a label that reads like a call (`"label": "top(deck)"`) is left alone. A `when` is always a rule. A
+  definition that cannot be loaded alone (an expansion, one with errors, one whose parts under `when` clash) has its rules
+  found by what they are instead: a JSON string that parses as a rule and calls an old built-in, or an object that reads as
+  a rule tree; there such a label would be respelled too. An expansion is upgraded without its base, so a base function
+  with an old built-in's name is not known to it.
 - **Unchanged.** A current definition comes back byte for byte from the engine. An older one is written compactly (white
   space between tokens is not kept); `builder` is carried byte for byte. Upgrading twice is upgrading once.
 - **Errors** are those of validation, at the same paths: an old key in a definition claiming a newer version, the name clash
   of 34.1, a `schemaVersion` that is not 1 to the current one, a definition over 256 KB.
 - **API.** `POST /api/designer/upgrade` with `{ "definition": {…} }` (signed in; the body limit of `validate`; no database)
-  answers `200 { "definition": {…}, "from": 3, "to": 4 }`, or `400 { "message": "…", "diagnostics": [ … ] }` in the shape
+  answers `200 { "definition": {…}, "from": 3, "to": 5 }`, or `400 { "message": "…", "diagnostics": [ … ] }` in the shape
   `validate` gives diagnostics. The response is ordinary JSON, so byte equality holds for the value, not the white space.
+
+## 35. One order, directions, one rule model (`schemaVersion` 5)
+
+Version 5 removes parts; it adds two functions (`directions`, `turn`), one place property (`s.board`) and one board key
+(`directions`). Everything removed is still read in a definition that states an older version (32.1, 34.1).
+
+### 35.1 One order
+
+An `order` without a `start` is the walk of 29.2 in which **anything in `from` not yet picked may follow**: it is listed,
+checked and picked at random by the same code as a walked order (`RouteDomain`). Nothing a player may send changed: every
+arrangement of every subset of `min` to `max` candidates is accepted, and nothing else.
+
+- **Listing** is depth first under the bound of 29.4 (10,000 steps), then `ListingCut` (24.1): shorter orders come before
+  the longer ones that start the same way. Before, every size was listed in turn. A bot draws its random order differently
+  (same seed, another order).
+- **View** unchanged: `candidates`, `min`, `max`, and no `route` object (that is a walked order's, 29.5).
+- **Errors** unchanged in wording ("Choose a list of items for …", "Choose exactly N for …"); the count is checked before
+  the picks, so an answer wrong in both ways now gets the count message.
+
+### 35.2 Directions
+
+A direction is the `kind` of a link. Moving in one is `go(s, kind)` and `ray(s, kind)` on any board; nothing reads `row` and
+`col` to move any more.
+
+- **`s.board`** is the board a space or link is on (a property like `s.id`; a space's own `board` prop or value wins).
+- **`ray(s, step)`** also takes a step of its own, `ray(s, x => space(x.board, x.row + 2, x.col + 1))`: the spaces reached by
+  repeating it until it gives nothing or a space already passed, at most 400.
+- **`directions(board)`** is the board's directions in the order they turn, clockwise: `n, e, s, w` on a generated grid
+  (`n, ne, e, se, s, sw, w, nw` with diagonals), `ne, e, se, sw, w, nw` on a hex board, `next, prev` on a track. A board built
+  by hand says its own with `"directions": ["up", "right", …]` (link kinds, each once); a generated board may too. It is
+  normalized only when it differs from the generator's.
+- **`turn(board, direction, steps)`** is the direction that many steps on round that list, wrapping; negative turns the other
+  way. An unknown direction is an error: `turn(): "left" is not one of the board's directions (n, e, s, w).`
+- **Facing** is therefore a value and these two functions: `piece.facing = turn(grid, piece.facing, 1)` turns right,
+  `go(spaceOf(piece), piece.facing)` is the space ahead, `turn(grid, piece.facing, count(directions(grid)) / 2)` is behind.
+- **A board is a list of its pieces**: `count(board)`, `filter(board, c => …)`, `any(board, …)` see every piece on its spaces
+  (in board order) and then on its links.
+
+### 35.3 One rule model
+
+Everything a game does when something happens is a **rule**: `{ "id", "on", "if", "do" }`. What happens to a phase is five
+more events, and a phase's own scripts are rules written on it.
+
+| `on` | Runs | Was |
+|---|---|---|
+| `"entered"` | when a phase becomes current through `goto`, `enter` or as the first phase | `onEnter` |
+| `"left"` | when `goto` or `leave` ends it (not when `enter` covers it) | `onExit` |
+| `"resumed"` | when `leave` uncovers it | `onResume` |
+| `"resolved"` | after a simultaneous phase's submissions were resolved | `afterAll` |
+| `"timeout"` | when its `timeLimit` runs out (not while a turn is held to be ended, 20.6) | `onTimeout` |
+
+```jsonc
+"phases": [ { "id": "deal", "rules": [ { "on": "entered", "do": "shuffle(deck); goto(\"play\");" } ] } ],
+"rules":  [ { "id": "tidy", "on": "left", "phase": "play", "do": "move(table, discard);" } ]
+```
+
+- **On a phase**, `rules` holds only these five events and each rule is about that phase. `id` is optional (default
+  `<phase>.<on>`), `if` is allowed, and there may be several for one event: they run in the order written.
+- **Anywhere else** (the definition's `rules`, a piece type's or an item's `rules`) the same events may be heard, for every
+  phase or only the one named in `"phase"`. A piece's rule runs only while the piece is in a live place (15.2), with `self`.
+- **Order** for one event: the phase's own rules, the definition's, then those of pieces in play. They run at once, where the
+  script ran before (13.5 step 5; step 2 for `resolved`); what they change joins the queue. They bind no names (`me` is `null`).
+- **Checks** keep their sense: a phase with no actions needs an `entered` rule that moves on; a simultaneous phase needs a
+  `resolved` rule or the game cannot move on; `resolved` and `timeout` rules on a phase need `mode: "simultaneous"` and
+  `timeLimit`; a `timeLimit` with no `timeout` rule is a warning.
+- **`changed` names what it watches in `of`**, always (21.2). `"thing": false` binds no `thing`.
+- **Trace**: every rule that ran for a phase event is `{ step: "advance" | "do", kind: "rule", ruleId, path }`, with the
+  rule's own path (`phases[i].rules[j]`). The kinds `afterAll` and `onTimeout` are gone; entering, leaving and resuming
+  were not traced script by script before. The reason a
+  game ended still reads `phase script '<phase>'` for a rule written on the phase, and `rule '<id>'` otherwise.
+- **Not folded**: a prompt's `do` / `onEmpty` / `onTimeout` (20.5) and `endTurn.do` (20.3) belong to one question or one
+  held turn and bind its answer; `destroy` is not a move to nowhere, because a `moved` rule would start hearing it with no `to`.
+

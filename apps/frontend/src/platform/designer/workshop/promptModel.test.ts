@@ -1,22 +1,21 @@
-// Questions: who is asked, where they are asked from, and the tiles for what they answer with. Pure functions over the 18 example games.
+// Questions: who is asked, where they are asked from, and the tiles for what they answer with. Pure functions over the example games.
 import { describe, expect, it } from 'vitest'
 import type { Expr, GameDefinition, Script, Stmt } from '../../../engine/types'
 import { loadExamples } from '../../../../scripts/exampleGames'
-import fixture from './sentence/__fixtures__/example-asts.json'
+import { parsedText } from './sentence/exampleAsts'
 import * as P from './promptModel'
 
 const examples = loadExamples()
-const texts = (fixture as unknown as { texts: Record<string, Expr | Stmt[]> }).texts
 // Piece abilities are not in the fixture: a lone `prompt(who, "id", value);` is read by hand there.
 const lone = (text: string): Stmt[] | null => {
   const m = /^prompt\((\w+), "(\w+)"(?:, (\w+))?\);$/.exec(text.trim())
   return m ? [{ op: 'do', fn: 'prompt', args: [{ op: 'ref', name: m[1] }, { op: 'lit', value: m[2] }, ...(m[3] ? [{ op: 'ref', name: m[3] } as Expr] : [])] }] : null
 }
-const parse: P.Parser = async text => (texts[`script\u0000${text}`] as Stmt[] | undefined) ?? lone(text)
+const parse: P.Parser = async text => (parsedText('script', text) as Stmt[] | undefined) ?? lone(text)
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T
 const text = (v: Script | undefined): string => (typeof v === 'string' ? v : JSON.stringify(v))
 
-describe('every question of the 18 examples reads', () => {
+describe('every question of the examples reads', () => {
   it('finds each prompt() and hold() call the game text holds', async () => {
     let found = 0
     let expected = 0

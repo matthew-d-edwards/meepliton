@@ -2,7 +2,7 @@
 import type { ActionDef, BoardDef, ComponentSet, GameDefinition, PhaseDef, RuleDef, Script, Stmt, VarDef, ZoneDef } from '../../../engine/types'
 import { uniqueId } from '../fields'
 import * as C from './commands'
-import { assign, call, cmd, ref } from './sentence/ast'
+import { assign, call, cmd, moveTop, ref } from './sentence/ast'
 import { knownProps } from './sentence/env'
 
 type Answer = string | number | boolean | string[]
@@ -46,10 +46,10 @@ function appendScript(existing: Script | undefined, text: string, ast: Stmt[]): 
 
 const shuffleS = (z: string): { text: string; ast: Stmt[] } => ({ text: `shuffle(${z});`, ast: [cmd('shuffle', ref(z))] })
 const dealS = (draw: string, hand: string, n: number): { text: string; ast: Stmt[] } => ({
-  text: `foreach (var p in players) {\n  moveTop(${draw}, p.${hand}, ${n});\n}`,
-  ast: [{ op: 'foreach', var: 'p', in: ref('players'), do: [cmd('moveTop', ref(draw), { op: 'get', target: ref('p'), prop: hand }, n)] }],
+  text: `foreach (var p in players) {\n  move(take(reverse(${draw}), ${n}), p.${hand});\n}`,
+  ast: [{ op: 'foreach', var: 'p', in: ref('players'), do: [moveTop(ref(draw), { op: 'get', target: ref('p'), prop: hand }, n)] }],
 })
-const starterS = (from: string, to: string): { text: string; ast: Stmt[] } => ({ text: `moveTop(${from}, ${to}, 1);`, ast: [cmd('moveTop', ref(from), ref(to), 1)] })
+const starterS = (from: string, to: string): { text: string; ast: Stmt[] } => ({ text: `move(take(reverse(${from}), 1), ${to});`, ast: [moveTop(ref(from), ref(to), 1)] })
 const passS = { text: 'current = next(me);', ast: [assign(ref('current'), call('next', ref('me')))] as Stmt[] }
 
 function addSetup(def: GameDefinition, s: { text: string; ast: Stmt[] }): GameDefinition {
@@ -162,13 +162,13 @@ const RECIPES: Recipe[] = [
       const ends = yes(a, 'ends')
       const playRule = yes(a, 'onlyStuck') ? playRuleFor(h.def, h.id) : null
       const lines: string[] = []
-      if (refill) lines.push(`if (isEmpty(${from.id}) and count(${refill}) > 1) {\n  var keep = last(${refill});\n  moveAll(${refill}, ${from.id});\n  move(keep, ${refill});\n  shuffle(${from.id});\n}`)
+      if (refill) lines.push(`if (count(${from.id}) == 0 and count(${refill}) > 1) {\n  var keep = last(${refill});\n  move(${refill}, ${from.id});\n  move(keep, ${refill});\n  shuffle(${from.id});\n}`)
       if (ends) {
-        lines.push(`if (isEmpty(${from.id})) {\n  log(me.name + " has nothing to draw.");\n} else {\n  moveTop(${from.id}, me.${h.id}, 1);\n}`)
+        lines.push(`if (count(${from.id}) == 0) {\n  log(me.name + " has nothing to draw.");\n} else {\n  move(take(reverse(${from.id}), 1), me.${h.id});\n}`)
         lines.push(passS.text)
-      } else lines.push(`moveTop(${from.id}, me.${h.id}, 1);`)
+      } else lines.push(`move(take(reverse(${from.id}), 1), me.${h.id});`)
       const id = uniqueId('draw', ids(h.def.actions))
-      const need = refill ? `not isEmpty(${from.id}) or count(${refill}) > 1` : `not isEmpty(${from.id})`
+      const need = refill ? `count(${from.id}) > 0 or count(${refill}) > 1` : `count(${from.id}) > 0`
       const action: ActionDef = {
         id, label: 'Draw a card', params: [],
         // When drawing ends the turn the action is always allowed: with nothing to draw it simply passes, so nobody is left without a move.
@@ -201,7 +201,7 @@ const RECIPES: Recipe[] = [
       const id = uniqueId('playCard', ids(d.actions))
       const action: ActionDef = {
         id, label: 'Play a card', params: [{ name: 'card', label: 'Card', from: `me.${h.id}` }],
-        require: matches.length > 0 ? [{ when: `isEmpty(${pile.id}) or ${matches.join(' or ')}`, message: `It must match the top card\u2019s ${props.join(' or ')}.` }] : [],
+        require: matches.length > 0 ? [{ when: `count(${pile.id}) == 0 or ${matches.join(' or ')}`, message: `It must match the top card\u2019s ${props.join(' or ')}.` }] : [],
         effect: `move(card, ${pile.id});\n${passS.text}`,
       }
       d = putAction(d, action)
@@ -230,7 +230,7 @@ const RECIPES: Recipe[] = [
     questions: d => [{ id: 'hand', label: 'Which hand?', kind: 'choice', options: [...playerPlaces(d).map(placeOpt), { value: NEW, label: 'A new hand for each player' }], default: playerPlaces(d)[0]?.id ?? NEW }],
     apply(def, a) {
       const h = handFor(def, str(a, 'hand'))
-      const r = addRuleTo(h.def, { on: 'always', if: `any(players, p => isEmpty(p.${h.id}))`, do: `endGame(filter(players, p => isEmpty(p.${h.id})));` }, 'emptyHandWins')
+      const r = addRuleTo(h.def, { on: 'always', if: `any(players, p => count(p.${h.id}) == 0)`, do: `endGame(filter(players, p => count(p.${h.id}) == 0));` }, 'emptyHandWins')
       return done(r.def, 'Added: the first player to empty their hand wins.', { kind: 'rule', id: r.id })
     },
   },

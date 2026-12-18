@@ -39,10 +39,28 @@ public class RuleSpellingTests
     [InlineData("r = count(spread(cell(grid, 0, 0), s => s.row == 0));", "r = count(reachable(space(grid, 0, 0), null, s => s.row == 0));")]
     [InlineData("move(top(box), cell(grid, 0, 0)); r = holderPlayer(top(cell(grid, 0, 0)));", "move(last(box), space(grid, 0, 0)); r = owner(last(space(grid, 0, 0)));")]
     [InlineData("move(top(box), bin); moveToBottom(top(box), bin); r = top(bin).n;", "move(last(box), bin); move(last(box), bin, \"bottom\"); r = last(bin).n;")]
-    public void A_version_3_rule_is_read_as_the_rule_version_4_writes(string old, string now)
+    public void A_version_3_rule_is_read_as_the_rule_written_now(string old, string now) => Same(3, old, now);
+
+    [Theory]
+    [InlineData("r = [isEmpty(bin), isEmpty(box), not isEmpty(box)];", "r = [count(bin) == 0, count(box) == 0, not (count(box) == 0)];")]
+    [InlineData("r = count(concat(box, bin));", "r = count(flatten([box, bin]));")]
+    [InlineData("r = count(cells(grid));", "r = count(filter(spaces(grid), s => s.row != null and s.col != null));")]
+    [InlineData("r = count(corners(grid));", "r = count(filter(spaces(grid), s => s.corner == true));")]
+    [InlineData("r = [step(space(grid, 0, 0), 1, 1).id, step(space(grid, 0, 0), 0, -1)];",
+        "r = [space(space(grid, 0, 0).board, space(grid, 0, 0).row + 1, space(grid, 0, 0).col + 1).id, space(space(grid, 0, 0).board, space(grid, 0, 0).row + 0, space(grid, 0, 0).col + -1)];")]
+    [InlineData("r = [map(line(space(grid, 0, 0), 0, 1), s => s.id), count(line(space(grid, 1, 1), 0, 0))];",
+        "r = [map(ray(space(grid, 0, 0), s => space(s.board, s.row + 0, s.col + 1)), s => s.id), count(ray(space(grid, 1, 1), s => space(s.board, s.row + 0, s.col + 0)))];")]
+    [InlineData("r = [map(around(space(grid, 1, 1)), s => s.id), map(around(space(grid, 0, 0)), s => s.id)];",
+        "r = [map(filter(map([[-1, 0], [-1, 1], [0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1]], s => space(space(grid, 1, 1).board, space(grid, 1, 1).row + at(s, 0), space(grid, 1, 1).col + at(s, 1))), s => s != null), s => s.id), map(filter(map([[-1, 0], [-1, 1], [0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1]], s => space(space(grid, 0, 0).board, space(grid, 0, 0).row + at(s, 0), space(grid, 0, 0).col + at(s, 1))), s => s != null), s => s.id)];")]
+    [InlineData("moveTop(box, bin, 2); r = map(bin, c => c.n);", "move(take(reverse(box), 2), bin); r = map(bin, c => c.n);")]
+    [InlineData("moveAll(box, bin); r = [map(bin, c => c.n), count(box)];", "move(box, bin); r = [map(bin, c => c.n), count(box)];")]
+    [InlineData("hide(last(box)); unhide(first(box)); r = 1;", "reveal(last(box), \"nobody\"); reveal(first(box), \"place\"); r = 1;")]
+    public void A_version_4_rule_is_read_as_the_rule_written_now(string old, string now) => Same(4, old, now);
+
+    private static void Same(int version, string old, string now)
     {
-        var three = Validate(Game(3, old));
-        var four = Validate(Game(4, now));
+        var three = Validate(Game(version, old));
+        var four = Validate(Game(5, now));
         Assert.True(three.IsValid, string.Join("; ", three.Diagnostics.Select(d => $"{d.Path}: {d.Message}")));
         Assert.True(four.IsValid, string.Join("; ", four.Diagnostics.Select(d => $"{d.Path}: {d.Message}")));
         Assert.Equal(four.Normalized!.RootElement.GetRawText(), three.Normalized!.RootElement.GetRawText());
@@ -57,9 +75,12 @@ public class RuleSpellingTests
     [InlineData("r = row(first(spaces(grid)));", "setup: row() is how schemaVersion 3 wrote this. Write space.row, or set schemaVersion back to 3.")]
     [InlineData("moveToBottom(last(box), bin);", "setup: moveToBottom() is how schemaVersion 3 wrote this. Write move(piece, place, \"bottom\"), or set schemaVersion back to 3.")]
     [InlineData("r = neighbors(first(spaces(grid)));", "setup: neighbors() is how schemaVersion 3 wrote this. Write linked(...), or set schemaVersion back to 3.")]
+    [InlineData("r = isEmpty(box);", "setup: isEmpty() is how schemaVersion 4 wrote this. Write count(x) == 0, or set schemaVersion back to 4.")]
+    [InlineData("moveAll(box, bin);", "setup: moveAll() is how schemaVersion 4 wrote this. Write move(from, to), or set schemaVersion back to 4.")]
+    [InlineData("r = step(space(grid, 0, 0), 0, 1);", "setup: step() is how schemaVersion 4 wrote this. Write space(s.board, s.row + dRow, s.col + dCol), or set schemaVersion back to 4.")]
     public void An_old_spelling_in_a_current_definition_is_an_error_that_names_the_new_one(string setup, string message)
     {
-        Assert.Equal(message, Diagnose(Game(4, setup)));
+        Assert.Equal(message, Diagnose(Game(5, setup)));
     }
 
     [Fact]
@@ -71,8 +92,8 @@ public class RuleSpellingTests
         d["setup"] = JsonNode.Parse(parsed.Node!.RootElement.GetRawText());
         var tree = Validate(d);
         Assert.True(tree.IsValid);
-        Assert.Equal(Validate(Game(4, "r = last(box).n;")).Game!.ContentHash, tree.Game!.ContentHash);
-        d["schemaVersion"] = 4;
+        Assert.Equal(Validate(Game(5, "r = last(box).n;")).Game!.ContentHash, tree.Game!.ContentHash);
+        d["schemaVersion"] = 5;
         Assert.Contains("top() is how schemaVersion 3 wrote this.", Diagnose(d));
     }
 
@@ -101,7 +122,9 @@ public class RuleSpellingTests
         using var catalog = GameEngine.Catalog();
         var rows = catalog.RootElement.GetProperty("respelled").EnumerateArray()
             .Select(r => $"{r.GetProperty("kind").GetString()} {r.GetProperty("name").GetString()} until {r.GetProperty("until").GetInt32()}").ToList();
-        Assert.Equal(14, rows.Count);
+        Assert.Equal(25, rows.Count);
+        Assert.Contains("function isEmpty until 4", rows);
+        Assert.Contains("command moveAll until 4", rows);
         Assert.Contains("function top until 3", rows);
         Assert.Contains("command moveToBottom until 3", rows);
         var names = catalog.RootElement.GetProperty("functions").EnumerateArray().Select(f => f.GetProperty("name").GetString()).ToHashSet();

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "meta": {
     "name": "Brownout",
     "description": "Bid for generators, stock up on fuel while it is cheap, and wire up the towns of the valley. Every round runs auction, fuel market, building, then everyone secretly chooses which generators to run and is paid for the towns they light. When someone has connected the target number of towns (or after round 14, the safety limit), whoever powers the most towns that round wins; money breaks ties.",
@@ -970,7 +970,7 @@
         "p",
         "s"
       ],
-      "body": "isEmpty(sites(p)) ? 0 : min(map(sites(p), t => distance(t, s, l => l.cost)))"
+      "body": "(count(sites(p)) == 0) ? 0 : min(map(sites(p), t => distance(t, s, l => l.cost)))"
     },
     {
       "id": "buildCost",
@@ -985,7 +985,7 @@
       "params": [
         "b"
       ],
-      "body": "first(filter(spaces(b), s => not isEmpty(s)))"
+      "body": "first(filter(spaces(b), s => not (count(s) == 0)))"
     },
     {
       "id": "priceAt",
@@ -1015,7 +1015,7 @@
       "params": [
         "p"
       ],
-      "body": "isEmpty(p.plant) ? 0 : max(map(p.plant, c => c.no))"
+      "body": "(count(p.plant) == 0) ? 0 : max(map(p.plant, c => c.no))"
     },
     {
       "id": "bit",
@@ -1128,36 +1128,38 @@
     {
       "id": "award",
       "params": [],
-      "body": "highBidder.money -= bid;\nmove(lot, highBidder.plant);\nhighBidder.auctionDone = true;\nlog(highBidder.name + \" wins generator \" + genName(lot) + \" for \" + str(bid) + \".\");\nif (not isEmpty(genDeck)) {\n  move(last(genDeck), market);\n  log(\"Generator \" + genName(last(market)) + \" comes onto the market.\");\n}\nlot = null;\nbidders = [];"
+      "body": "highBidder.money -= bid;\nmove(lot, highBidder.plant);\nhighBidder.auctionDone = true;\nlog(highBidder.name + \" wins generator \" + genName(lot) + \" for \" + str(bid) + \".\");\nif (not (count(genDeck) == 0)) {\n  move(last(genDeck), market);\n  log(\"Generator \" + genName(last(market)) + \" comes onto the market.\");\n}\nlot = null;\nbidders = [];"
     },
     {
       "id": "afterLot",
       "params": [],
-      "body": "// Called whenever the auction step needs its next decision.\nvar crowded = filter(order, p => count(p.plant) > 3);\nif (not isEmpty(crowded)) {\n  current = first(crowded);\n  enter(\"scrap\");\n} else {\n  var waiting = filter(order, p => not p.auctionDone);\n  if (isEmpty(waiting) or isEmpty(market)) {\n    goto(\"fuel\");\n  } else {\n    current = first(waiting);\n  }\n}"
+      "body": "// Called whenever the auction step needs its next decision.\nvar crowded = filter(order, p => count(p.plant) > 3);\nif (not (count(crowded) == 0)) {\n  current = first(crowded);\n  enter(\"scrap\");\n} else {\n  var waiting = filter(order, p => not p.auctionDone);\n  if (count(waiting) == 0 or count(market) == 0) {\n    goto(\"fuel\");\n  } else {\n    current = first(waiting);\n  }\n}"
     },
     {
       "id": "advance",
       "params": [
         "nextPhase"
       ],
-      "body": "// Fuel and building go in reverse turn order: the player in last place acts first.\nvar waiting = filter(reverse(order), p => not p.done);\nif (isEmpty(waiting)) {\n  goto(nextPhase);\n} else {\n  current = first(waiting);\n}"
+      "body": "// Fuel and building go in reverse turn order: the player in last place acts first.\nvar waiting = filter(reverse(order), p => not p.done);\nif (count(waiting) == 0) {\n  goto(nextPhase);\n} else {\n  current = first(waiting);\n}"
     }
   ],
-  "setup": "// The eight small generators come out first; the big ones are shuffled beneath them.\nforeach (g in filter(genDeck, c => c.no <= 13)) {\n  move(g, market);\n}\nshuffle(market);\nshuffle(genDeck);\nmoveAll(market, genDeck);\nmoveTop(genDeck, market, 4);\nrestock(coalMarket, \"coal\", 12, 3);\nrestock(gasMarket, \"gas\", 8, 2);\nlog(\"Welcome to the valley. Connect \" + str(target) + \" towns to trigger the final round.\");",
+  "setup": "// The eight small generators come out first; the big ones are shuffled beneath them.\nforeach (g in filter(genDeck, c => c.no <= 13)) {\n  move(g, market);\n}\nshuffle(market);\nshuffle(genDeck);\nmove(market, genDeck);\nmove(take(reverse(genDeck), 4), market);\nrestock(coalMarket, \"coal\", 12, 3);\nrestock(gasMarket, \"gas\", 8, 2);\nlog(\"Welcome to the valley. Connect \" + str(target) + \" towns to trigger the final round.\");",
   "phases": [
     {
       "id": "turnOrder",
       "label": "Turn order",
       "actions": [],
-      "onEnter": "round += 1;\n// The leader goes first: most towns, then the biggest generator. Ties keep the earlier order.\norder = sortBy(order, p => 0 - (count(sites(p)) * 100 + bestGen(p)));\nvar names = \"\";\nforeach (p in order) {\n  p.auctionDone = false;\n  names = names + (names == \"\" ? \"\" : \", \") + p.name;\n}\nlog(\"Round \" + str(round) + \". Turn order: \" + names + \".\");\ngoto(\"auction\");"
+      "rules": [ { "on": "entered", "do": "round += 1;\n// The leader goes first: most towns, then the biggest generator. Ties keep the earlier order.\norder = sortBy(order, p => 0 - (count(sites(p)) * 100 + bestGen(p)));\nvar names = \"\";\nforeach (p in order) {\n  p.auctionDone = false;\n  names = names + (names == \"\" ? \"\" : \", \") + p.name;\n}\nlog(\"Round \" + str(round) + \". Turn order: \" + names + \".\");\ngoto(\"auction\");" } ]
     },
     {
       "id": "auction",
       "label": "Auction",
       "active": "current",
       "prompt": "Put a generator up for auction (you open at its number), or sit this auction out.",
-      "onEnter": "afterLot();",
-      "onResume": "afterLot();",
+      "rules": [
+        { "on": "entered", "do": "afterLot();" },
+        { "on": "resumed", "do": "afterLot();" }
+      ],
       "actions": [
         "nominate",
         "sitOut"
@@ -1168,7 +1170,7 @@
       "label": "Bidding",
       "active": "current",
       "prompt": "Raise the bid or drop out. The last bidder left buys the generator.",
-      "onEnter": "current = at(bidders, (indexOf(bidders, highBidder) + 1) % count(bidders));",
+      "rules": [ { "on": "entered", "do": "current = at(bidders, (indexOf(bidders, highBidder) + 1) % count(bidders));" } ],
       "actions": [
         "raise",
         "dropOut"
@@ -1188,7 +1190,7 @@
       "label": "Fuel market",
       "active": "current",
       "prompt": "Buy fuel one unit at a time. Prices rise as the market empties.",
-      "onEnter": "log(\"The fuel market opens: coal \" + str(coalPrice) + \", gas \" + str(gasPrice) + \".\");\nforeach (p in players) {\n  // Players with nowhere to store fuel are skipped.\n  p.done = room(p, \"coal\") + room(p, \"gas\") == 0;\n}\nadvance(\"build\");",
+      "rules": [ { "on": "entered", "do": "log(\"The fuel market opens: coal \" + str(coalPrice) + \", gas \" + str(gasPrice) + \".\");\nforeach (p in players) {\n  // Players with nowhere to store fuel are skipped.\n  p.done = room(p, \"coal\") + room(p, \"gas\") == 0;\n}\nadvance(\"build\");" } ],
       "actions": [
         "buyCoal",
         "buyGas",
@@ -1200,7 +1202,7 @@
       "label": "Building",
       "active": "current",
       "prompt": "Connect towns: pay the town fee plus the cheapest line from your network.",
-      "onEnter": "foreach (p in players) {\n  p.done = false;\n}\nadvance(\"supply\");",
+      "rules": [ { "on": "entered", "do": "foreach (p in players) {\n  p.done = false;\n}\nadvance(\"supply\");" } ],
       "actions": [
         "connect",
         "doneBuilding"
@@ -1212,9 +1214,11 @@
       "active": "all",
       "mode": "simultaneous",
       "prompt": "Secretly choose which generators to run. Each burns its fuel; together they light up to as many towns as you have connected.",
-      "onEnter": "foreach (p in players) {\n  p.powered = 0;\n}\nlog(\"Supply: everyone secretly chooses which generators to run.\");",
+      "rules": [
+        { "on": "entered", "do": "foreach (p in players) {\n  p.powered = 0;\n}\nlog(\"Supply: everyone secretly chooses which generators to run.\");" },
+        { "on": "resolved", "do": "if (finalRound) {\n  closing = true;\n} else if (round >= 14) {\n  log(\"Round 14 is over: the grid inspectors call time.\");\n  closing = true;\n} else {\n  goto(\"upkeep\");\n}" }
+      ],
       "resolveOrder": "order",
-      "afterAll": "if (finalRound) {\n  closing = true;\n} else if (round >= 14) {\n  log(\"Round 14 is over: the grid inspectors call time.\");\n  closing = true;\n} else {\n  goto(\"upkeep\");\n}",
       "actions": [
         "power"
       ]
@@ -1223,7 +1227,7 @@
       "id": "upkeep",
       "label": "Restock",
       "actions": [],
-      "onEnter": "restock(coalMarket, \"coal\", 3 + count(players), 3);\nrestock(gasMarket, \"gas\", 1 + count(players), 2);\nif (not isEmpty(market) and not isEmpty(genDeck)) {\n  var oldest = minBy(market, c => c.no);\n  move(oldest, scrapyard);\n  move(last(genDeck), market);\n  log(\"Generator \" + genName(oldest) + \" is retired; \" + genName(last(market)) + \" comes onto the market.\");\n}\nlog(\"The fuel market is restocked.\");\ngoto(\"turnOrder\");"
+      "rules": [ { "on": "entered", "do": "restock(coalMarket, \"coal\", 3 + count(players), 3);\nrestock(gasMarket, \"gas\", 1 + count(players), 2);\nif (not (count(market) == 0) and not (count(genDeck) == 0)) {\n  var oldest = minBy(market, c => c.no);\n  move(oldest, scrapyard);\n  move(last(genDeck), market);\n  log(\"Generator \" + genName(oldest) + \" is retired; \" + genName(last(market)) + \" comes onto the market.\");\n}\nlog(\"The fuel market is restocked.\");\ngoto(\"turnOrder\");" } ]
     }
   ],
   "rules": [

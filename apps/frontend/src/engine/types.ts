@@ -57,7 +57,7 @@ export interface BuilderMeta {
 }
 
 export interface GameDefinition {
-  schemaVersion: 4
+  schemaVersion: 5
   /** Section 22. Never played; absent from what a table stores. */
   builder?: BuilderMeta
   meta: {
@@ -221,11 +221,12 @@ export type AbilityMap = Record<string, Script | Expr>
 export interface PieceRuleDef {
   id: string
   on: RuleEvent
-  var?: string
   action?: string
   timer?: string
   /** Section 21.2: for `changed`, one of the piece's own values. */
   of?: string
+  /** Section 35.3: for a phase event, only this phase. */
+  phase?: string
   if?: Expr
   do: Script
   /** Section 15.5: the message when a `check` piece rule refuses an action. */
@@ -377,6 +378,8 @@ export interface BoardDef {
   aspect?: number
   drawLinks?: boolean
   linkPlaces?: boolean
+  /** Section 35.2: the link kinds, in the order they turn clockwise (for a board built by hand). */
+  directions?: string[]
   /** Section 32.2: whose it is, and who sees the pieces; the same two settings as a zone. Default `shared`, `public`. */
   scope?: ZoneScope
   visibility?: ZoneVisibility
@@ -454,17 +457,12 @@ export interface PhaseDef {
   active?: Expr
   mode?: 'turns' | 'simultaneous'
   prompt?: string
-  onEnter?: Script
-  onExit?: Script
-  onResume?: Script
-  /** Simultaneous only. */
-  afterAll?: Script
+  /** Section 35.3: what happens to this phase (`entered`, `left`, `resumed`, `resolved`, `timeout`); each rule is about this phase. */
+  rules?: PhaseRuleDef[]
   resolveOrder?: Expr
   actions?: string[]
   /** Section 15.3: seconds allowed, as an expression. */
   timeLimit?: Expr
-  /** Section 15.3: runs when the time limit runs out. */
-  onTimeout?: Script
   /** Section 20.3: how a turn ends in this stage. */
   endTurn?: EndTurnDef
   /** Section 20.5 */
@@ -474,15 +472,21 @@ export interface PhaseDef {
 }
 
 /** `check` (section 15.5): a standing prohibition; it refuses an action when `if` is true, with the `deny` message. */
-export type RuleEvent = 'moved' | 'changed' | 'acted' | 'turn' | 'always' | 'timer' | 'check'
+export type PhaseEvent = 'entered' | 'left' | 'resumed' | 'resolved' | 'timeout'
+export type RuleEvent = 'moved' | 'changed' | 'acted' | 'turn' | 'always' | 'timer' | 'check' | PhaseEvent
+
+/** Section 35.3: a rule on a phase; `id` is optional there (it reads `<phase>.<on>`). */
+export interface PhaseRuleDef { id?: string; on: PhaseEvent; if?: Expr; do: Script }
 
 export interface RuleDef {
   id: string
   on: RuleEvent
-  /** For `changed`: the variable to watch. */
-  var?: string
   /** Section 21.2: for `changed`, a declared value (`units.wounded`, `player.morale`) or a watched expression. */
   of?: string
+  /** Section 21.2: `false` binds no `thing`. */
+  thing?: false
+  /** Section 35.3: for a phase event, only this phase. */
+  phase?: string
   /** For `acted`: only this action. */
   action?: string
   /** For `timer` (section 15.3): the clock's name. */

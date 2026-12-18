@@ -20,7 +20,7 @@ describe('turnPassedFor', () => {
     expect(turnPassedFor(game([{ id: 'a', effect: 'move(c, discard); notcurrent = 3;' }]), 'to == discard')).toBe('no')
   })
   it('counts every verb that moves a piece', () => {
-    for (const verb of ['move(c, discard);', 'moveTop(discard, hand, 1);', 'moveAll(stock, discard);', 'deal(stock, hand, 1); log("discard");', 'place(c, discard);', 'draw(discard);'])
+    for (const verb of ['move(c, discard);', 'move(take(reverse(discard), 1), hand);', 'deal(stock, hand, 1); log("discard");', 'place(c, discard);', 'draw(discard);'])
       expect(turnPassedFor(game([{ id: 'a', effect: `${verb} current = next(current);` }]), 'to == discard'), verb).toBe('yes')
   })
   it('ignores actions that move nothing', () => {

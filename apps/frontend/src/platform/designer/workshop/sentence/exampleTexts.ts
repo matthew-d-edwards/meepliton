@@ -1,6 +1,6 @@
 // Test helper: every expression and script in a game definition, with the names in scope where it sits. The examples keep their
 // rules as source text; the parsed form comes from `fixtures/example-asts.json` (made by `scripts/genExampleAsts.ts`).
-import type { Expr, GameDefinition, Stmt } from '../../../../engine/types'
+import type { Expr, GameDefinition, RuleDef, Stmt } from '../../../../engine/types'
 import { Env, baseEnv, envForAction, envForRule } from './env'
 
 export interface Piece { game: string; where: string; kind: 'expr' | 'script'; text: string; env: Env }
@@ -24,9 +24,20 @@ export function piecesOf(game: string, def: GameDefinition): Piece[] {
     add(`rule ${r.id} do`, 'script', r.do, env)
   }
   for (const p of def.phases ?? []) {
-    const env = baseEnv(def)
-    for (const k of ['onEnter', 'onExit', 'onResume', 'afterAll', 'onTimeout'] as const) add(`stage ${p.id} ${k}`, 'script', (p as unknown as Rec)[k], env)
-    for (const k of ['active', 'timeLimit', 'resolveOrder'] as const) add(`stage ${p.id} ${k}`, 'expr', (p as unknown as Rec)[k], env)
+    for (const [j, r] of (p.rules ?? []).entries()) {
+      const env = envForRule(def, r as RuleDef)
+      add(`stage ${p.id} rule ${j} if`, 'expr', r.if, env)
+      add(`stage ${p.id} rule ${j} do`, 'script', r.do, env)
+    }
+    for (const k of ['active', 'timeLimit', 'resolveOrder'] as const) add(`stage ${p.id} ${k}`, 'expr', (p as unknown as Rec)[k], baseEnv(def))
+  }
+  for (const q of def.prompts ?? []) {
+    const env = baseEnv(def, { inPrompt: true })
+    add(`prompt ${q.id} do`, 'script', q.do, env)
+    for (const c of q.choices ?? []) add(`prompt ${q.id} choice ${c.id}`, 'script', c.do, env)
+    add(`prompt ${q.id} onEmpty`, 'script', q.onEmpty, env)
+    // A time-out that names one of the answers is that answer, not steps.
+    if (!(q.choices ?? []).some(c => c.id === q.onTimeout)) add(`prompt ${q.id} onTimeout`, 'script', q.onTimeout, env)
   }
   for (const f of def.functions ?? []) add(`calc ${f.id}`, 'expr', f.body, baseEnv(def, { inputVars: f.params, numberVars: f.params }))
   for (const v of def.vars ?? []) add(`value ${v.id}`, 'expr', v.compute, baseEnv(def))

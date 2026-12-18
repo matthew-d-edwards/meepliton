@@ -62,7 +62,7 @@ export const tricks: BlockKind = {
       ? `c.${suit} == ${led} ? ${base} : -1`
       : `c.${suit} == ${lit(trump)} ? 100 + ${base} : c.${suit} == ${led} ? ${base} : -1`
     const fn: FunctionDef = { id: power, params: ['c'], body }
-    const clear = taken === '' ? `foreach (c in concat(${trick}, [])) {\n    destroy(c);\n  }` : `moveAll(${trick}, ${taken});`
+    const clear = taken === '' ? `foreach (c in flatten([${trick}, []])) {\n    destroy(c);\n  }` : `move(${trick}, ${taken});`
     const action: ActionDef = {
       id: ctx.id('actions', 'playTrick'), label: 'Play to the trick', params: [{ name: 'card', label: 'Piece', from: `me.${hand}` }],
       require: bool(s, 'follow', true) ? [{ when: `${led} == "" or card.${suit} == ${led} or not any(me.${hand}, c => c.${suit} == ${led})`, message: 'Follow the led suit if you can.' }] : [],

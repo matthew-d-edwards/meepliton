@@ -4,7 +4,8 @@ namespace Meepliton.Engine;
 /// A parameter of a built-in function or command. Lambda parameters take <c>x =&gt; expression</c>.
 /// Optional parameters may only come last. A variadic parameter (the last one) takes any number of values, including none.
 /// </summary>
-internal sealed record ParamSpec(string Name, bool IsLambda = false, bool Optional = false, bool Variadic = false)
+/// <param name="OrValue">A lambda parameter that also takes a plain value.</param>
+internal sealed record ParamSpec(string Name, bool IsLambda = false, bool Optional = false, bool Variadic = false, bool OrValue = false)
 {
     public string Kind => IsLambda ? "lambda" : "expr";
 }

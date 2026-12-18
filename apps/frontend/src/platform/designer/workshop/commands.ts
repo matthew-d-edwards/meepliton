@@ -1,6 +1,6 @@
 // The command layer: every edit the Workshop makes on its own (menus, palette, drops) is one of these.
 // A command takes a definition and returns the next one, where to land, and a sentence for the live region.
-import type { ActionDef, BoardDef, ComponentSet, GameDefinition, OptionDef, PhaseDef, RuleDef, Script, VarDef, ValueDef, ValueVisibility, ZoneDef, ZoneScope, ZoneVisibility } from '../../../engine/types'
+import type { ActionDef, BoardDef, ComponentSet, GameDefinition, OptionDef, PhaseDef, PhaseEvent, RuleDef, Script, VarDef, ValueDef, ValueVisibility, ZoneDef, ZoneScope, ZoneVisibility } from '../../../engine/types'
 import { ValueOwner, valueIds, valuesOf, withBoardWho, withValues } from '../../../engine/values'
 import { uniqueId } from '../fields'
 import { knownProps } from './sentence/env'
@@ -238,7 +238,7 @@ export const whenPlaceChanges = (def: GameDefinition, placeId: string, mode: 'ar
     `when something ${mode} ${placeId}`, `Added rule: when something ${mode === 'arrives' ? 'arrives in' : 'leaves'} ${placeId}. Choose what happens.`, 'do')
 
 export const whenValueChanges = (def: GameDefinition, valueId: string, reach: boolean): CmdResult =>
-  addRule(def, { on: 'changed', var: valueId, ...(reach ? { if: 'new >= 10' } : {}), do: [] },
+  addRule(def, { on: 'changed', of: def.vars.find(v => v.id === valueId)?.scope === 'player' ? `player.${valueId}` : valueId, ...(reach ? { if: 'new >= 10' } : {}), do: [] },
     reach ? `when ${valueId} reaches` : `when ${valueId} changes`, `Added rule: when ${valueId} ${reach ? 'reaches a number' : 'changes'}. Choose what happens.`, reach ? 'if' : 'do')
 
 export const whenActionDone = (def: GameDefinition, actionId: string): CmdResult =>
@@ -259,11 +259,11 @@ export function firstToReach(def: GameDefinition, valueId: string): CmdResult | 
 }
 
 export function gameEndsWhenEmpty(def: GameDefinition, placeId: string): CmdResult {
-  return addRule(def, { on: 'always', if: `isEmpty(${placeId})`, do: 'endGame(players);' }, `${placeId}Empty`, `Added: the game ends when ${placeId} is empty. Everyone shares the win until you say who wins.`, 'do')
+  return addRule(def, { on: 'always', if: `count(${placeId}) == 0`, do: 'endGame(players);' }, `${placeId}Empty`, `Added: the game ends when ${placeId} is empty. Everyone shares the win until you say who wins.`, 'do')
 }
 
 export function gameEndsWhenHandEmpty(def: GameDefinition, placeId: string): CmdResult {
-  return addRule(def, { on: 'always', if: `any(players, p => isEmpty(p.${placeId}))`, do: `endGame(filter(players, p => isEmpty(p.${placeId})));` }, 'emptyHand', 'Added: the first player to empty their hand wins.', 'if')
+  return addRule(def, { on: 'always', if: `any(players, p => count(p.${placeId}) == 0)`, do: `endGame(filter(players, p => count(p.${placeId}) == 0));` }, 'emptyHand', 'Added: the first player to empty their hand wins.', 'if')
 }
 
 export function usePieceAsScore(def: GameDefinition, valueId: string): CmdResult | null {
@@ -278,7 +278,7 @@ export function usePieceAsScore(def: GameDefinition, valueId: string): CmdResult
 export function hidePiece(def: GameDefinition, pieceId: string): CmdResult {
   return addRule(def, {
     on: 'moved', if: `piece.kind == "${pieceId}" and to != null`,
-    do: 'hide(piece);\nif (owner(piece) != null) {\n  reveal(piece, [owner(piece)]);\n}',
+    do: 'reveal(piece, "nobody");\nif (owner(piece) != null) {\n  reveal(piece, [owner(piece)]);\n}',
   }, `hide${cap(pieceId)}`, `Added a rule: ${pieceId} are hidden from other players once they move. Their owner can still see them.`, 'if')
 }
 
@@ -487,6 +487,15 @@ export function setStage(def: GameDefinition, stageId: string, patch: Partial<Ph
   const next: PhaseDef = { ...def.phases[i], ...patch }
   for (const k of drop) delete next[k]
   return { def: { ...def, phases: def.phases.map((p, j) => (j === i ? next : p)) }, select: { kind: 'stage', id: stageId }, focus: focusField ? `phases[${i}].${focusField}` : undefined, message }
+}
+
+/** A rule on a stage for this event (the same rule as any other, with the stage's own events); `patch` is anything else the stage needs first. */
+export function addPhaseRule(def: GameDefinition, stageId: string, on: PhaseEvent, message: string, patch: Partial<PhaseDef> = {}): CmdResult | null {
+  const i = def.phases.findIndex(p => p.id === stageId)
+  if (i < 0) return null
+  const ph = { ...def.phases[i], ...patch }
+  const next: PhaseDef = { ...ph, rules: [...(ph.rules ?? []), { on, do: '' }] }
+  return { def: { ...def, phases: def.phases.map((p, j) => (j === i ? next : p)) }, select: { kind: 'stage', id: stageId }, focus: `phases[${i}].rules[${(ph.rules ?? []).length}].do`, message }
 }
 
 export function goToNextStageWhen(def: GameDefinition, stageId: string): CmdResult | null {

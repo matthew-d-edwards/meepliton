@@ -15,7 +15,6 @@ internal sealed partial class Binder
             CheckExpr(limit.Node, new RuleContext { Slot = limit.Slot, AllowRandom = false });
             CheckSeconds(limit.Node, limit.Slot, "A time limit");
         }
-        if (phase.OnTimeout is { } script) CheckScript(script, new RuleContext { Slot = script.Slot, AllowRandom = true });
     }
 
     private void CheckSeconds(Expr seconds, Slot slot, string what)

@@ -9,13 +9,13 @@ namespace Meepliton.Engine;
 /// 1. Check   the game is not over, the player is active, the phase lists the action, the parameters are
 ///            among the candidates, every require holds.
 /// 2. Do      turns: run the effect.  simultaneous: store the submission; when everyone is in, resolve them
-///            in order and run afterAll.
+///            in order and run the phase's 'resolved' rules.
 /// 3. React   run triggered rules for each thing that happened, in the order it happened; for one event,
 ///            rules run in definition order. Things that happen during a rule join the queue. When the queue is
 ///            empty, watched values are worked out again (21.2, see <c>EvaluationCycle.Watches.cs</c>); one that
 ///            changed is a thing that happened, so React goes on.
 /// 4. Settle  evaluate standing rules in definition order; when one fires, go back to 3.
-/// 5. Advance apply a pending goto / enter / leave (onExit, then onEnter or onResume) and go back to 3.
+/// 5. Advance apply a pending goto / enter / leave ('left' rules, then 'entered' or 'resumed') and go back to 3.
 /// 6. Finish  when nothing is pending, save. If endGame was called the game is over.
 /// </code>
 /// The built-in <c>$tick</c> action is not a player's choice but the clock: it fires what has run out (15.3, see
@@ -26,7 +26,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
 {
     // ---- entry points ----
 
-    /// <summary>Starts a game: setup, then the first phase's onEnter, then steps 3-6 like any action.</summary>
+    /// <summary>Starts a game: setup, then the first phase's 'entered' rules, then steps 3-6 like any action.</summary>
     public void StartGame()
     {
         _running = "setup";
@@ -177,7 +177,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
     /// <summary>
     /// Resolves locked-in submissions one at a time in <c>resolveOrder</c> (default <c>order</c>), each re-checked:
     /// one that is no longer allowed is skipped and logged. Submitters missing from the order resolve afterwards,
-    /// in seat order. Then <c>afterAll</c> runs.
+    /// in seat order. Then the phase's <c>resolved</c> rules run.
     /// </summary>
     private void ResolveSubmissions(PhaseDef phase)
     {
@@ -206,11 +206,25 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
         }
 
         state.Submissions.Clear();
-        if (phase.AfterAll is { } afterAll)
+        Fire(RuleDef.Resolved, phase);
+    }
+
+    /// <summary>
+    /// Something happened to a phase (35.3): its rules for that run here and now, in order: those written on the phase, the
+    /// definition's own, then those of pieces in play. (What happens while they run joins the queue, like anything else.)
+    /// </summary>
+    private void Fire(string happened, PhaseDef? phase, bool timeLimit = false)
+    {
+        if (phase is null) return;
+        foreach (var (rule, self) in LiveRules.RulesFor(model, state, happened).ToList())
         {
-            _running = $"phase script '{phase.Id}'";
-            trace?.Add("do", "afterAll", $"The 'afterAll' script of phase '{phase.Label}' ran.", path: PhasePath(phase) + ".afterAll");
-            Execute(afterAll, new Scope(null), me: null);
+            if ((rule.Phase is { } about && about != phase.Id) || !StillApplies(self)) continue;
+            var scope = WithSelf(new Scope(null), self);
+            if (!Holds(rule, scope, me: null)) continue;
+            if (!timeLimit) _running = phase.Rules.Contains(rule) ? $"phase script '{phase.Id}'" : $"rule '{rule.Id}'";
+            trace?.Add(happened == RuleDef.Entered || happened == RuleDef.Left || happened == RuleDef.Resumed ? "advance" : "do", "rule",
+                $"Rule '{rule.Id}' ran because phase '{phase.Label}' was {(happened == RuleDef.Timeout ? "out of time" : happened)}.", rule.Id, rule.Path);
+            Execute(rule.Do!, new Scope(scope), me: null);
         }
     }
 
@@ -274,7 +288,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
         return false;
     }
 
-    /// <summary>5. Applies the pending goto / enter / leave: onExit of the phase being left, then onEnter or onResume.</summary>
+    /// <summary>5. Applies the pending goto / enter / leave: the 'left' rules of the phase being left, then 'entered' or 'resumed'.</summary>
     private void Advance()
     {
         var change = state.PendingChange!;
@@ -288,26 +302,26 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
         switch (change.Kind)
         {
             case PhaseChangeKind.Goto:
-                RunPhaseScript(leaving?.OnExit);
+                Fire(RuleDef.Left, leaving);
                 state.Phase = change.Target!;
-                RunPhaseScript(model.PhaseById[state.Phase].OnEnter);
+                Fire(RuleDef.Entered, model.PhaseById[state.Phase]);
                 break;
 
             case PhaseChangeKind.Enter:
                 if (leaving is null) throw new RuleException("enter() needs a current phase to start on top of.");
                 if (state.Stack.Count + 2 > budget.Limits.MaxPhaseDepth)
                     throw new RuleLimitException($"Rule limit exceeded: phases are stacked more than {budget.Limits.MaxPhaseDepth} deep.");
-                state.Stack.Add(state.Phase); // the covered phase is suspended, not exited: no onExit
+                state.Stack.Add(state.Phase); // the covered phase is suspended, not left: no 'left' rules
                 state.Phase = change.Target!;
-                RunPhaseScript(model.PhaseById[state.Phase].OnEnter);
+                Fire(RuleDef.Entered, model.PhaseById[state.Phase]);
                 break;
 
             default: // Leave
                 if (state.Stack.Count == 0) throw new RuleException("leave(): there is no phase beneath this one to return to.");
-                RunPhaseScript(leaving!.OnExit);
+                Fire(RuleDef.Left, leaving);
                 state.Phase = state.Stack[^1];
                 state.Stack.RemoveAt(state.Stack.Count - 1);
-                RunPhaseScript(model.PhaseById[state.Phase].OnResume);
+                Fire(RuleDef.Resumed, model.PhaseById[state.Phase]);
                 break;
         }
         state.Submissions.Clear(); // a phase change always starts a fresh round of submissions
@@ -415,13 +429,6 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
         Evaluator(me, allowRandom: true).Execute(script.Statements, scope);
     }
 
-    private void RunPhaseScript(CompiledScript? script)
-    {
-        if (script is null) return;
-        _running = $"phase script '{state.Phase}'";
-        Execute(script, new Scope(null), me: null);
-    }
-
     /// <summary>A rule written on a piece binds <c>self</c> to it (format reference, 15.2).</summary>
     private static Scope WithSelf(Scope scope, string? self)
     {
@@ -483,12 +490,12 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
         declaration is null ? stored : Declared.Read(declaration, stored, state, model);
 
     /// <summary>
-    /// A changed rule gets <c>thing</c>: the player, piece or place whose value changed, or nothing for the game's. A rule
-    /// written the short way with <c>var</c> sees exactly the names it always did, so it has none.
+    /// A changed rule gets <c>thing</c>: the player, piece or place whose value changed, or nothing for the game's (unless
+    /// the rule says <c>"thing": false</c>, as one that was written with <c>var</c> does).
     /// </summary>
     private Scope WithThing(Scope scope, RuleDef rule, GameEvent ev)
     {
-        if (ev is not Changed c || rule.Of is null) return scope;
+        if (ev is not Changed c || !rule.Thing) return scope;
         var inner = new Scope(scope);
         inner.Declare("thing", c.Owner.Kind switch
         {

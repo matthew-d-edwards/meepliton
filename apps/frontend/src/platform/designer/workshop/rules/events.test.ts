@@ -1,4 +1,4 @@
-// The When of a rule: every standing rule of the 19 example games reads into an event and writes back unchanged; each event writes the trigger the format says.
+// The When of a rule: every standing rule of the example games reads into an event and writes back unchanged; each event writes the trigger the format says.
 import { describe, expect, it } from 'vitest'
 import type { Expr, GameDefinition, RuleDef } from '../../../../engine/types'
 import { loadExamples } from '../../../../../scripts/exampleGames'
@@ -8,9 +8,8 @@ import { EVENT_MENU, EventChoice, TRIGGER_OF, choiceOf, otherWords, pieceNoun, r
 const examples = loadExamples()
 const rules = [...examples].flatMap(([game, def]) => (def.rules ?? []).map(r => ({ game, def, r })))
 
-describe('the 19 example games', () => {
+describe('the example games', () => {
   it('has the rules the tests expect', () => {
-    expect(examples.size).toBe(20)
     expect(rules.length).toBeGreaterThan(20)
   })
 
@@ -64,17 +63,19 @@ describe('writing an event', () => {
       clock: { on: 'timer', timer: 'harvest' },
       always: { on: 'always', if: '' },
       refuse: { on: 'check', if: '', action: 'play', deny: 'That is not allowed right now.' },
+      entered: { on: 'entered' }, left: { on: 'left' }, resumed: { on: 'resumed' }, resolved: { on: 'resolved' }, timeout: { on: 'timeout' },
     }
     const choice: Record<string, EventChoice> = {
       arrives: { id: 'arrives', place: 'discard' }, leaves: { id: 'leaves', place: 'discard' }, lands: { id: 'lands', prop: 'jump' }, moves: { id: 'moves' },
       done: { id: 'done', action: 'play' }, changes: { id: 'changes', of: 'count(deck)' }, turn: { id: 'turn' }, clock: { id: 'clock', timer: 'harvest' },
       always: { id: 'always' }, refuse: { id: 'refuse', action: 'play' },
+      entered: { id: 'entered' }, left: { id: 'left' }, resumed: { id: 'resumed' }, resolved: { id: 'resolved' }, timeout: { id: 'timeout' },
     }
     expect(EVENT_MENU.map(m => m.id).sort()).toEqual(Object.keys(want).sort())
     for (const m of EVENT_MENU) {
-      const r = writeEvent({ ...base, var: 'x', action: 'old', timer: 'old', of: 'old' }, choice[m.id], undefined)
+      const r = writeEvent({ ...base, thing: false, action: 'old', timer: 'old', of: 'old' }, choice[m.id], undefined)
       expect({ on: r.on, if: r.if, action: r.action, of: r.of, timer: r.timer, deny: r.deny }).toEqual({ on: 'moved', if: undefined, action: undefined, of: undefined, timer: undefined, deny: undefined, ...want[m.id] })
-      expect(r.var).toBeUndefined()
+      expect(r.thing).toBeUndefined()
       expect(r.do).toBe('')
       expect(r.id).toBe('plusTwo')
     }

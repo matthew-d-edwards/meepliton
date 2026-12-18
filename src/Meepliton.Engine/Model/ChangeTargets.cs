@@ -68,8 +68,6 @@ internal sealed partial class DefinitionLoader
         IReadOnlyList<VarDef> vars)
     {
         var path = rule.Path + ".of";
-        if (rule.Var is { } named)
-            return vars.FirstOrDefault(x => x.Id == named) is { Compute: null } stored ? Variable(stored) : null; // the binder says what is wrong
         if (rule.Of is not { } of) return null;
 
         ChangeTarget? Variable(VarDef v)

@@ -107,7 +107,7 @@ export function classify(n: Expr | Arg | undefined, env: Env, mode: FMode = 'any
       case 'go': return a.length === 2 && !lam(0) && !lam(1) ? 'go' : 'chip'
       case 'join': return a.length === 2 && !lam(0) && !lam(1) ? 'join' : 'chip'
       case 'distance': return (a.length === 2 || (a.length === 3 && lam(2))) && !lam(0) && !lam(1) ? 'distance' : 'chip'
-      case 'any': case 'all': case 'isEmpty': case 'contains': case 'containsText': case 'startsWith': case 'endsWith': case 'has': return mode === 'any' ? 'test' : 'chip'
+      case 'any': case 'all': case 'contains': case 'containsText': case 'startsWith': case 'endsWith': case 'has': return mode === 'any' ? 'test' : 'chip'
       default:
         if (n.fn in UNARY) return a.length === 1 && !lam(0) ? 'unary' : 'chip'
         return mode === 'any' && classifyList(n, env) !== 'chip' ? 'list' : 'chip'

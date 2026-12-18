@@ -56,7 +56,7 @@ internal sealed partial class DefinitionLoader
                 _bag.Error("boards", $"A game can have at most {_limits.MaxBoards} boards.");
                 break;
             }
-            WarnUnknown(el, path, [.. ContainerKeys, "aspect", "drawLinks", "linkPlaces", "generate", "spaces", "links", "view"]);
+            WarnUnknown(el, path, [.. ContainerKeys, "aspect", "drawLinks", "linkPlaces", "directions", "generate", "spaces", "links", "view"]);
             var id = Id(el, path, seen);
             var generator = LoadGenerator(el, path);
             if (generator is not null && totalSpaces + BoardGenerators.SpaceCount(generator) > _limits.MaxSpacesTotal)
@@ -116,7 +116,7 @@ internal sealed partial class DefinitionLoader
             if (id is not null && !_bag.HasErrors)
                 boards.Add(new BoardDef(id, OptString(el, "label", path, id), aspect, OptBool(el, "drawLinks", path, false),
                     OptBool(el, "linkPlaces", path, false), generator, handSpaces, handLinks, spaces, links, live, look,
-                    display, vars, perPlayer, visibility, countVisibility: count) { OffSpaces = offSpaces, OffLinks = offLinks });
+                    display, vars, perPlayer, visibility, countVisibility: count) { OffSpaces = offSpaces, OffLinks = offLinks, Directions = Directions(el, path) ?? BoardGenerators.Ring(generator) });
         }
         return boards;
     }
@@ -371,5 +371,15 @@ internal sealed partial class DefinitionLoader
             if (item.ValueKind != JsonValueKind.Object) _bag.Error(path, "Each entry must be an object.");
             else yield return (item, path);
         }
+    }
+
+    /// <summary>A board's own <c>directions</c> (35.2): kinds of its links, each once, in the order they turn. Null when it gives none.</summary>
+    private string[]? Directions(JsonElement board, string path)
+    {
+        if (!board.TryGetProperty("directions", out var d) || d.ValueKind == JsonValueKind.Null) return null;
+        var names = d.ValueKind == JsonValueKind.Array ? d.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.String ? x.GetString()! : "").ToArray() : [];
+        if (names.Length == 0 || names.Distinct().Count() != names.Length || names.Any(n => n.Length == 0))
+            _bag.Error(Join(path, "directions"), "'directions' is a list of link kinds in the order they turn, each once, like [\"north\", \"east\", \"south\", \"west\"].");
+        return names;
     }
 }

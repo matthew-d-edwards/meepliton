@@ -1,6 +1,6 @@
 // New steps and conditions the "Add a step" and "Add a condition" menus start from. Each is a whole, valid piece the designer then edits.
 import type { Expr, Stmt } from '../../../../engine/types'
-import { assign, bin, call, cmd, get, isCall, isRef, lambda, lit, not, ref } from './ast'
+import { assign, bin, call, cmd, get, isCall, isNothing, isRef, isSomething, lambda, lit, moveTop, ref } from './ast'
 import { Env, bestColumn, declaredChoices, describe, firstColumnValue, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { spaced } from './words'
 import { varType } from './slotTypes'
@@ -59,7 +59,7 @@ function stepStartersRaw(env: Env): Starter<Stmt>[] {
   const draws: Starter<Stmt>[] = []
   if (stock && own) {
     const from = zoneLabel(env.def, stock)
-    const draw = (id: string, label: string, who: () => Expr, n: number): void => { draws.push({ id, label, make: mk(() => cmd('moveTop', ref(stock), get(who(), own), n)) }) }
+    const draw = (id: string, label: string, who: () => Expr, n: number): void => { draws.push({ id, label, make: mk(() => moveTop(ref(stock), get(who(), own), n)) }) }
     const me = (): Expr => ref('me')
     if (env.noMe && env.turnPassed !== undefined) {
       const kept = (suffix: string, id: string): void => {
@@ -86,9 +86,7 @@ function stepStartersRaw(env: Env): Starter<Stmt>[] {
   return [
     ...draws,
     ...group('g-move', 'Move pieces', [
-      { id: 'moveTop', label: 'Move the top piece of a place to another place', disabled: a && b ? undefined : noPlace, make: mk(() => cmd('moveTop', a as Expr, b as Expr, 1)) },
-      { id: 'move', label: 'Move one piece to a place', disabled: piece && b ? undefined : noPlace, make: mk(() => cmd('move', piece as Expr, (b ?? a) as Expr)) },
-      { id: 'moveAll', label: 'Move everything from a place to another place', disabled: a && b ? undefined : noPlace, make: mk(() => cmd('moveAll', a as Expr, b as Expr)) },
+      { id: 'move', label: 'Move to a place', disabled: piece && b ? undefined : noPlace, make: mk(() => cmd('move', piece as Expr, (b ?? a) as Expr)) },
       { id: 'shuffle', label: 'Shuffle a place', disabled: a ? undefined : noPlace, make: mk(() => cmd('shuffle', a as Expr)) },
     ]),
     ...group('g-value', 'Change a value', [
@@ -176,7 +174,7 @@ function defaultConditionRaw(env: Env): Expr {
   const col = bestColumn(env.def)
   if (noun && col) return bin('==', get(ref(noun), col), firstColumnValue(env.def, col))
   const a = somePlace(env)
-  if (a) return not(call('isEmpty', a))
+  if (a) return isSomething(a)
   const v = env.def.vars.find(x => x.compute === undefined)
   if (v) return bin('>=', v.scope === 'shared' ? ref(v.id) : get(ref('me'), v.id), 1)
   return bin('==', 1, 1)
@@ -212,11 +210,11 @@ function conditionStartersRaw(env: Env): Starter<Expr>[] {
   const col0 = cols[0]
   if (col0 && nouns[0] && a) out.push({ id: 'match', label: `${sentenceCase(said(ref(nouns[0])))}\u2019s ${spaced(col0)} is the same as ${said(a)}\u2019s top piece`, make: () => bin('==', get(ref(nouns[0]), col0), get(call('top', a), col0)) })
   if (a) {
-    out.push({ id: 'empty', label: `${sentenceCase(said(a))} is empty`, make: () => call('isEmpty', a) })
-    out.push({ id: 'notEmpty', label: `${sentenceCase(said(a))} is not empty`, make: () => not(call('isEmpty', a)) })
+    out.push({ id: 'empty', label: `${sentenceCase(said(a))} is empty`, make: () => isNothing(a) })
+    out.push({ id: 'notEmpty', label: `${sentenceCase(said(a))} is not empty`, make: () => isSomething(a) })
   }
   if (nv) { const sv = nv.scope === 'shared' ? ref(nv.id) : get(ref('me'), nv.id); out.push({ id: 'compare', label: `${sentenceCase(said(sv))} is at least\u2026`, make: () => bin('>=', sv, 1) }) }
-  if (pz) out.push({ id: 'anyPlayer', label: `Any player has an empty ${zoneLabel(env.def, pz)}`, make: () => { const nm = freshName(env, 'p'); return call('any', ref('players'), lambda(nm, call('isEmpty', get(ref(nm), pz)))) } })
+  if (pz) out.push({ id: 'anyPlayer', label: `Any player has an empty ${zoneLabel(env.def, pz)}`, make: () => { const nm = freshName(env, 'p'); return call('any', ref('players'), lambda(nm, isNothing(get(ref(nm), pz)))) } })
   if (out.length === 0) out.push({ id: 'compare', label: 'A number is at least\u2026', make: () => bin('>=', 1, 1) })
   if (out.length <= CONDITION_CAP) return out
   return [...out.slice(0, CONDITION_CAP - 1), { id: 'more', label: 'More\u2026', children: out.slice(CONDITION_CAP - 1) }]

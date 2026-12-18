@@ -2,13 +2,13 @@
 //
 // The engine moves between stages only through `goto("x")`, `enter("x")` and `leave()` inside scripts (docs/specs/engine-core-format.md,
 // section 13.3), so the order of the `phases` array says almost nothing: only the first stage is entered by position. This file reads every
-// script of a definition (setup, stage hooks, action effects, rules, routines and questions that are called, piece rules), in text or in AST
+// script of a definition (setup, the rules of each stage, action effects, rules, routines and questions that are called, piece rules), in text or in AST
 // form, and collects the literal stage changes as arrows. A target that is worked out (`goto(next)`) is followed through routine parameters
 // when the call gives a literal, and otherwise is marked as decided by a rule: it is never guessed.
 //
 // Editing rewrites only the literal stage id of a goto (and adds, moves or removes a stage). Everything else is returned deep-equal.
 // A definition that is not edited is never touched, and a refusal says why in plain words.
-import type { Expr, GameDefinition, PhaseDef, Script, Stmt } from '../../../../engine/types'
+import type { Expr, GameDefinition, PhaseDef, PhaseEvent, Script, Stmt } from '../../../../engine/types'
 
 type Path = (string | number)[]
 
@@ -193,19 +193,15 @@ function whoOf(p: PhaseDef): { who: Who; secret: boolean } {
 
 interface Source { origin: 'stage' | 'any' | 'start'; from: string; cause: Cause; script: Script | Expr | undefined; path: Path }
 
-const HOOKS: { key: 'onEnter' | 'onExit' | 'onResume' | 'afterAll' | 'onTimeout'; text: string }[] = [
-  { key: 'onEnter', text: 'when the stage starts' },
-  { key: 'onExit', text: 'when the stage ends' },
-  { key: 'onResume', text: 'when the stage is back in play' },
-  { key: 'afterAll', text: 'once everyone has chosen' },
-  { key: 'onTimeout', text: 'when time runs out' },
-]
+const WHEN: Record<PhaseEvent, string> = {
+  entered: 'when the stage starts', left: 'when the stage ends', resumed: 'when the stage is back in play', resolved: 'once everyone has chosen', timeout: 'when time runs out',
+}
 
 function sourcesOf(def: GameDefinition): Source[] {
   const out: Source[] = []
   if (def.setup !== undefined) out.push({ origin: 'start', from: '', cause: { kind: 'setup', id: 'setup', text: 'when the game is set up' }, script: def.setup, path: ['setup'] })
   def.phases.forEach((p, i) => {
-    for (const h of HOOKS) out.push({ origin: 'stage', from: p.id, cause: { kind: 'hook', id: p.id, hook: h.key, text: h.text }, script: p[h.key], path: ['phases', i, h.key] })
+    ;(p.rules ?? []).forEach((r, j) => out.push({ origin: 'stage', from: p.id, cause: { kind: 'hook', id: p.id, hook: r.on, text: WHEN[r.on] ?? r.on }, script: r.do, path: ['phases', i, 'rules', j, 'do'] }))
     const et = p.endTurn
     if (et && typeof et === 'object' && et.do !== undefined) out.push({ origin: 'stage', from: p.id, cause: { kind: 'hook', id: p.id, hook: 'endTurn', text: 'when a turn ends' }, script: et.do, path: ['phases', i, 'endTurn', 'do'] })
     for (const aid of p.actions ?? []) {
@@ -319,7 +315,7 @@ export function buildFlow(def: GameDefinition): FlowModel {
       ends: ends.has(p.id),
       reached: reachedSet.has(p.id) ? 'yes' : computedLive ? 'maybe' : 'no',
       stuck: false,
-      passThrough: noActions && mine.some(e => e.to !== null && e.kind === 'goto' && !e.conditional && e.cause.hook === 'onEnter'),
+      passThrough: noActions && mine.some(e => e.to !== null && e.kind === 'goto' && !e.conditional && e.cause.hook === 'entered'),
       fromRule: edges.some(e => e.origin !== 'stage' && e.to === p.id),
     }
   })
@@ -422,7 +418,7 @@ function newStage(def: GameDefinition, goesTo?: string): PhaseDef {
   const labels = def.phases.map(p => p.label)
   const label = uniqueId('New stage', labels.filter((l): l is string => !!l)).replace(/^New stage(\d+)$/, 'New stage $1')
   const s: PhaseDef = { id, label, active: 'current', actions: [] }
-  if (goesTo) s.onEnter = `goto(${JSON.stringify(goesTo)});`
+  if (goesTo) s.rules = [{ on: 'entered', do: `goto(${JSON.stringify(goesTo)});` }]
   return s
 }
 

@@ -56,7 +56,7 @@ export function setShuffle(def: GameDefinition, placeId: string, on: boolean): G
 
 /** The rule "Hide it from other players" added for a piece type, or null. */
 export function hiddenRuleOf(def: GameDefinition, pieceId: string): RuleDef | null {
-  return (def.rules ?? []).find(r => r.on === 'moved' && r.if === `piece.kind == "${pieceId}" and to != null` && typeof r.do === 'string' && r.do.startsWith('hide(piece);')) ?? null
+  return (def.rules ?? []).find(r => r.on === 'moved' && r.if === `piece.kind == "${pieceId}" and to != null` && typeof r.do === 'string' && r.do.startsWith('reveal(piece, "nobody");')) ?? null
 }
 
 export function setPieceHidden(def: GameDefinition, pieceId: string, on: boolean): GameDefinition {

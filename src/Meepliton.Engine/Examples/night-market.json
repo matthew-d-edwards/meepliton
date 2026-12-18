@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "meta": {
     "name": "Night Market",
     "description": "Everyone secretly keeps one card from their hand at the same time, then the hands pass to the left; repeat until the hands run out, three rounds in all. Skewers score in pairs, teas score for different flavours, the loudest drums win a prize, honey glaze doubles your best buns, and lanterns are kept all game: most lanterns gains 8, fewest loses 5. Highest total wins.",
@@ -309,7 +309,7 @@
       "label": "Setting out the stalls",
       "active": "all",
       "actions": [],
-      "onEnter": "round += 1;\nforeach (p in players) {\n  moveAll(p.stall, deck);\n  moveAll(p.hand, deck);\n}\nshuffle(deck);\nforeach (p in players) {\n  moveTop(deck, p.hand, 11 - count(players));\n}\nlog(\"Round \" + str(round) + \" of 3: everyone is dealt \" + str(11 - count(players)) + \" cards.\");\ngoto(\"pick\");"
+      "rules": [ { "on": "entered", "do": "round += 1;\nforeach (p in players) {\n  move(p.stall, deck);\n  move(p.hand, deck);\n}\nshuffle(deck);\nforeach (p in players) {\n  move(take(reverse(deck), 11 - count(players)), p.hand);\n}\nlog(\"Round \" + str(round) + \" of 3: everyone is dealt \" + str(11 - count(players)) + \" cards.\");\ngoto(\"pick\");" } ]
     },
     {
       "id": "pick",
@@ -320,14 +320,14 @@
       "actions": [
         "keep"
       ],
-      "afterAll": "if (all(players, p => isEmpty(p.hand))) {\n  goto(\"tally\");\n} else {\n  foreach (p in players) {\n    moveAll(p.hand, next(p).passing);\n  }\n  foreach (p in players) {\n    moveAll(p.passing, p.hand);\n  }\n  log(\"Hands pass to the left.\");\n}"
+      "rules": [ { "on": "resolved", "do": "if (all(players, p => count(p.hand) == 0)) {\n  goto(\"tally\");\n} else {\n  foreach (p in players) {\n    move(p.hand, next(p).passing);\n  }\n  foreach (p in players) {\n    move(p.passing, p.hand);\n  }\n  log(\"Hands pass to the left.\");\n}" } ]
     },
     {
       "id": "tally",
       "label": "Counting up",
       "active": "all",
       "actions": [],
-      "onEnter": "foreach (p in players) {\n  var pts = roundPoints(p);\n  log(p.name + \" scores \" + str(pts) + \" in round \" + str(round) + \": skewers \" + str(skewerPoints(p)) + \", tea \" + str(teaPoints(p)) + \", drums \" + str(drumPoints(p)) + \", buns \" + str(bunPoints(p)) + \".\");\n  p.score += pts;\n}\nif (round < 3) {\n  goto(\"deal\");\n} else {\n  closed = true;\n}"
+      "rules": [ { "on": "entered", "do": "foreach (p in players) {\n  var pts = roundPoints(p);\n  log(p.name + \" scores \" + str(pts) + \" in round \" + str(round) + \": skewers \" + str(skewerPoints(p)) + \", tea \" + str(teaPoints(p)) + \", drums \" + str(drumPoints(p)) + \", buns \" + str(bunPoints(p)) + \".\");\n  p.score += pts;\n}\nif (round < 3) {\n  goto(\"deal\");\n} else {\n  closed = true;\n}" } ]
     }
   ],
   "rules": [

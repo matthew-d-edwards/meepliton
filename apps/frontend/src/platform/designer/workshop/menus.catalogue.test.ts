@@ -1,5 +1,5 @@
 // The command palette's catalogue (menus.ts) must keep every command the old pop-up menus offered. The fixture is the list of command ids
-// every thing of the 18 example games had before the menus were taken off the screen; none may go missing.
+// every thing of the example games had before the menus were taken off the screen; none may go missing.
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { loadExamples } from '../../../../scripts/exampleGames'

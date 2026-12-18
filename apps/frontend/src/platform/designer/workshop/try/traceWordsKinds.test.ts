@@ -14,7 +14,7 @@ const one = (entry: TraceEntry, d = def()) => traceWords(d, [entry])
 
 describe('traceWords: every kind of entry', () => {
   it('says nothing for entries that fold into the move', () => {
-    for (const [s, k] of [['do', 'effect'], ['do', 'empty'], ['do', 'onTimeout'], ['do', 'afterAll'], ['finish', 'clock'], ['nonsense', 'kind']])
+    for (const [s, k] of [['do', 'effect'], ['do', 'empty'], ['finish', 'clock'], ['nonsense', 'kind']])
       expect(one(e(s, k, 'x'))).toEqual([])
   })
   it('names the player and the move for an accepted move, and opens the action by id', () => {

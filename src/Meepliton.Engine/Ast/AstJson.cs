@@ -8,6 +8,9 @@ namespace Meepliton.Engine;
 /// </summary>
 internal sealed class AstReader(DiagnosticBag bag, RuleSpelling? old = null)
 {
+    /// <summary>When set, the path of every slot read is noted here: where the rules of a definition sit (34.4).</summary>
+    public HashSet<string>? Slots { get; init; }
+
     public const int MaxDepth = 120;
 
     internal static readonly HashSet<string> BinaryOperators =
@@ -31,8 +34,14 @@ internal sealed class AstReader(DiagnosticBag bag, RuleSpelling? old = null)
         return HasNewErrors(before) ? null : script;
     }
 
-    public Expr Current(Expr e, string path) => old is null ? e : old.Rule(e, m => bag.Error(path, m));
-    public IReadOnlyList<Stmt> Current(IReadOnlyList<Stmt> s, string path) => old is null ? s : old.Script(s, m => bag.Error(path, m));
+    public Expr Current(Expr e, string path) => Note(path) is null ? e : old!.Rule(e, m => bag.Error(path, m));
+    public IReadOnlyList<Stmt> Current(IReadOnlyList<Stmt> s, string path) => Note(path) is null ? s : old!.Script(s, m => bag.Error(path, m));
+
+    private RuleSpelling? Note(string path)
+    {
+        Slots?.Add(path);
+        return old;
+    }
 
     private bool HasNewErrors(int before)
     {

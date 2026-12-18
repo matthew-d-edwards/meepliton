@@ -120,7 +120,7 @@ public static class GameEngine
 
     /// <summary>
     /// Creates the starting state like <see cref="CreateInitialState(CompiledGame, IReadOnlyList{EnginePlayer}, ulong)"/>, telling the
-    /// game the current time so that timers started in <c>setup</c> or a phase's <c>onEnter</c>, and the first phase's time limit,
+    /// game the current time so that timers started in <c>setup</c> or a phase's <c>entered</c> rule, and the first phase's time limit,
     /// start from it (format reference, 15.3). The engine never reads the system clock.
     /// </summary>
     public static JsonDocument CreateInitialState(CompiledGame game, IReadOnlyList<EnginePlayer> players, ulong seed, DateTimeOffset now) =>

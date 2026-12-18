@@ -8,7 +8,7 @@ internal static class CatalogBuilder
 {
     private static readonly (string Name, string Doc)[] Values =
     [
-        ("me", "The acting or viewing player; nothing in setup and phase onEnter."),
+        ("me", "The acting or viewing player; nothing in setup and in the rules of a phase."),
         ("current", "The current player. Assign to it to change whose turn it is: current = next(current);"),
         ("players", "All players in seat order."),
         ("order", "The players still taking part, in turn order. Starts as seat order; assign to it to re-order players or eliminate one: order = without(order, p);"),

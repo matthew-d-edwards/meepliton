@@ -5,7 +5,7 @@ namespace Meepliton.Engine;
 /// <summary>Loading of the flow of play: phases, procedures, rules and the result section.</summary>
 internal sealed partial class DefinitionLoader
 {
-    private static readonly string[] RuleEvents = ["moved", "changed", "acted", "turn", "timer", RuleDef.Always, RuleDef.Check];
+    private static readonly string[] RuleEvents = ["moved", "changed", "acted", "turn", "timer", .. RuleDef.PhaseEvents, RuleDef.Always, RuleDef.Check];
 
     private CompiledExpr Shorthand(string path, string name) => new(new RefExpr(name), new Slot(path, null));
 
@@ -15,7 +15,7 @@ internal sealed partial class DefinitionLoader
         var seen = new HashSet<string>();
         foreach (var (el, path) in Items(root, "phases", required: true))
         {
-            WarnUnknown(el, path, "id", "label", "active", "mode", "prompt", "onEnter", "onExit", "onResume", "afterAll", "resolveOrder", "actions", "timeLimit", "onTimeout", "confirm", "endTurn", "also");
+            WarnUnknown(el, path, "id", "label", "active", "mode", "prompt", "rules", "resolveOrder", "actions", "timeLimit", "confirm", "endTurn", "also");
             var id = Id(el, path, seen, forExpressions: false);
             var mode = Choice(el, "mode", path, ["turns", "simultaneous"], "turns");
             var simultaneous = mode == "simultaneous";
@@ -35,31 +35,49 @@ internal sealed partial class DefinitionLoader
                 }
             else if (a.ValueKind != JsonValueKind.Undefined) _bag.Error(Join(path, "actions"), "'actions' must be an array of action ids.");
 
-            CompiledScript? Script(string name) =>
-                el.TryGetProperty(name, out var sv) && sv.ValueKind != JsonValueKind.Null ? LoadScript(sv, Join(path, name)) : null;
-
-            var afterAll = Script("afterAll");
+            var rules = id is null ? [] : LoadPhaseRules(el, path, id);
             var resolveOrder = LoadExprProp(el, "resolveOrder", path, required: false);
-            if (!simultaneous && (afterAll is not null || resolveOrder is not null))
-                _bag.Error(path, "'afterAll' and 'resolveOrder' belong to simultaneous phases (set \"mode\": \"simultaneous\").");
+            if (!simultaneous && (rules.Any(r => r.On == RuleDef.Resolved) || resolveOrder is not null))
+                _bag.Error(path, "A 'resolved' rule and 'resolveOrder' belong to simultaneous phases (set \"mode\": \"simultaneous\").");
 
             var timeLimit = LoadExprProp(el, "timeLimit", path, required: false);
-            var onTimeout = Script("onTimeout");
-            if (onTimeout is not null && timeLimit is null)
-                _bag.Error(Join(path, "onTimeout"), "'onTimeout' needs a 'timeLimit': the number of seconds before it runs.");
-            if (timeLimit is not null && onTimeout is null && afterAll is null)
-                _bag.Warning(Join(path, "timeLimit"), "This time limit has no 'onTimeout', so nothing happens when it runs out except that the clock starts again.");
+            if (timeLimit is null && rules.FirstOrDefault(r => r.On == RuleDef.Timeout) is { } late)
+                _bag.Error(late.Path, "A 'timeout' rule needs the phase to have a 'timeLimit': the number of seconds before it runs.");
+            if (timeLimit is not null && !rules.Any(r => r.On is RuleDef.Timeout or RuleDef.Resolved))
+                _bag.Warning(Join(path, "timeLimit"), "This time limit has no 'timeout' rule, so nothing happens when it runs out except that the clock starts again.");
 
             var confirmMode = el.TryGetProperty("confirm", out _) ? Choice(el, "confirm", path, ["none", "last"], "none") : null;
             var endTurn = LoadEndTurn(el, path, simultaneous);
             var prompt = el.TryGetProperty("prompt", out var pr) && pr.ValueKind == JsonValueKind.String ? pr.GetString() : null;
             var side = LoadSide(el, path, simultaneous);
             if (id is not null)
-                phases.Add(new PhaseDef(id, OptString(el, "label", path, id), active, simultaneous, prompt,
-                    Script("onEnter"), Script("onExit"), Script("onResume"), afterAll, resolveOrder, actions, timeLimit, onTimeout, confirmMode, endTurn, side));
+                phases.Add(new PhaseDef(id, OptString(el, "label", path, id), active, simultaneous, prompt, rules, resolveOrder, actions, timeLimit, confirmMode, endTurn, side));
         }
         if (phases.Count == 0 && !_bag.HasErrors) _bag.Error("phases", "A game needs at least one phase.");
         return phases;
+    }
+
+    /// <summary>The rules written on a phase (35.3): the same rule as anywhere, hearing this phase's own events. An id is its event unless it gives one.</summary>
+    private List<RuleDef> LoadPhaseRules(JsonElement phase, string path, string phaseId)
+    {
+        var rules = new List<RuleDef>();
+        if (!phase.TryGetProperty("rules", out var list) || list.ValueKind == JsonValueKind.Null) return rules;
+        if (list.ValueKind != JsonValueKind.Array)
+        {
+            _bag.Error(Join(path, "rules"), "'rules' must be an array.");
+            return rules;
+        }
+        var i = 0;
+        foreach (var el in list.EnumerateArray())
+        {
+            var rpath = $"{path}.rules[{i++}]";
+            if (el.ValueKind != JsonValueKind.Object) { _bag.Error(rpath, "Each rule must be an object."); continue; }
+            var on = el.TryGetProperty("on", out var o) && o.ValueKind == JsonValueKind.String ? o.GetString()! : "";
+            if (LoadRule(el, rpath, OptString(el, "id", rpath, $"{phaseId}.{on}"), phaseId) is not { } rule) continue;
+            if (RuleDef.PhaseEvents.Contains(rule.On)) rules.Add(rule);
+            else _bag.Error(Join(rpath, "on"), $"A rule written on a phase hears that phase's own events: {string.Join(", ", RuleDef.PhaseEvents)}. Put other rules in the game's 'rules'.");
+        }
+        return rules;
     }
 
     /// <summary>
@@ -171,20 +189,23 @@ internal sealed partial class DefinitionLoader
         return rules;
     }
 
-    /// <summary>One rule, wherever it is written: the definition's own <c>rules</c> or the rules of a piece.</summary>
-    private RuleDef? LoadRule(JsonElement el, string path, string? id)
+    /// <summary>One rule, wherever it is written: the definition's own <c>rules</c>, the rules of a piece or (<paramref name="phase"/>) of a phase.</summary>
+    private RuleDef? LoadRule(JsonElement el, string path, string? id, string? phase = null)
     {
-        WarnUnknown(el, path, "id", "when", "on", "var", "of", "action", "timer", "if", "do", "deny", "settle");
+        WarnUnknown(el, path, "id", "when", "on", "of", "thing", "action", "timer", "phase", "if", "do", "deny", "settle");
         var on = Choice(el, "on", path, RuleEvents, "moved");
         if (!el.TryGetProperty("on", out _)) _bag.Error(Join(path, "on"), $"'on' is required: one of {string.Join(", ", RuleEvents)}.");
-        var variable = el.TryGetProperty("var", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        if (el.TryGetProperty("phase", out var ph) && ph.ValueKind == JsonValueKind.String)
+        {
+            if (phase is not null) _bag.Error(Join(path, "phase"), "A rule written on a phase is about that phase; leave 'phase' out.");
+            else if (!RuleDef.PhaseEvents.Contains(on)) _bag.Error(Join(path, "phase"), $"'phase' belongs to rules on a phase's events: {string.Join(", ", RuleDef.PhaseEvents)}.");
+            else phase = ph.GetString();
+        }
         var action = el.TryGetProperty("action", out var ac) && ac.ValueKind == JsonValueKind.String ? ac.GetString() : null;
         var timer = el.TryGetProperty("timer", out var tm) && tm.ValueKind == JsonValueKind.String ? tm.GetString() : null;
         var hasOf = el.TryGetProperty("of", out var ofEl) && ofEl.ValueKind != JsonValueKind.Null;
         var of = hasOf && on == "changed" ? LoadExprProp(el, "of", path, required: false) : null;
-        if (on == "changed" && variable is null && !hasOf) _bag.Error(Join(path, "of"), "A 'changed' rule names the variable or property it watches in 'of' (or 'var').");
-        if (on == "changed" && variable is not null && hasOf) _bag.Error(Join(path, "of"), "Use 'of' or 'var', not both.");
-        if (on != "changed" && variable is not null) _bag.Error(Join(path, "var"), "'var' belongs to 'changed' rules.");
+        if (on == "changed" && !hasOf) _bag.Error(Join(path, "of"), "A 'changed' rule names the variable or property it watches in 'of'.");
         if (on != "changed" && hasOf) _bag.Error(Join(path, "of"), "'of' belongs to 'changed' rules.");
         if (on is not ("acted" or RuleDef.Check) && action is not null) _bag.Error(Join(path, "action"), "'action' belongs to 'acted' and 'check' rules.");
         if (on == "timer" && timer is null) _bag.Error(Join(path, "timer"), "A 'timer' rule names the timer it watches in 'timer'.");
@@ -212,7 +233,7 @@ internal sealed partial class DefinitionLoader
             turnEnd = Choice(el, "settle", path, ["always", "turnEnd"], "always") == "turnEnd";
             if (turnEnd && on != RuleDef.Always) _bag.Error(Join(path, "settle"), "'settle' belongs to standing rules (on: \"always\").");
         }
-        return id is not null && (doScript is not null || on == RuleDef.Check) ? new RuleDef(id, on, variable, action, cond, doScript, deny, timer, path, turnEnd, of) : null;
+        return id is not null && (doScript is not null || on == RuleDef.Check) ? new RuleDef(id, on, action, cond, doScript, deny, timer, path, turnEnd, of, phase, OptBool(el, "thing", path, true)) : null;
     }
 
     private CompiledExpr? LoadScore(JsonElement root)

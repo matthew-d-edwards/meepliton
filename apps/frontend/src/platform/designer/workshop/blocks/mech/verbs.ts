@@ -117,28 +117,28 @@ function generateMove(ctx: GenCtx, s: Settings): Output | { error: string } {
   fn(dirs, ['c'], !faces ? `${offs}(c)`
     : hex ? `map(${offs}(c), d => c.owner == at(players, 0) ? d : d == "ne" ? "se" : d == "se" ? "ne" : d == "nw" ? "sw" : d == "sw" ? "nw" : d)`
       : `map(${offs}(c), d => [at(d, 0) * (c.owner == at(players, 0) ? 1 : -1), at(d, 1)])`)
-  fn(nb, ['s', 'd'], hex ? 'go(s, d)' : 'step(s, at(d, 0), at(d, 1))')
-  fn(foes, ['c', 's'], 'not isEmpty(s) and last(s).owner != c.owner')
-  fn(own, ['pl'], `map(filter(spaces(${board.id}), s => not isEmpty(s)${owned ? ' and last(s).owner == pl' : ''}${kindTest(def, comp, 'last(s)')}), s => last(s))`)
+  fn(nb, ['s', 'd'], hex ? 'go(s, d)' : 'space(s.board, s.row + at(d, 0), s.col + at(d, 1))')
+  fn(foes, ['c', 's'], 'count(s) > 0 and last(s).owner != c.owner')
+  fn(own, ['pl'], `map(filter(spaces(${board.id}), s => count(s) > 0${owned ? ' and last(s).owner == pl' : ''}${kindTest(def, comp, 'last(s)')}), s => last(s))`)
   if (m.slide) {
     const ln = `${line}(c, d)`
-    fn(line, ['c', 'd'], hex ? 'ray(spaceOf(c), d)' : 'line(spaceOf(c), at(d, 0), at(d, 1))')
-    fn(cut, ['c', 'd'], `indexOf(map(${ln}, s => isEmpty(s) ? 0 : 1), 1) < 0 ? count(${ln}) : indexOf(map(${ln}, s => isEmpty(s) ? 0 : 1), 1)`)
+    fn(line, ['c', 'd'], hex ? 'ray(spaceOf(c), d)' : 'ray(spaceOf(c), x => space(x.board, x.row + at(d, 0), x.col + at(d, 1)))')
+    fn(cut, ['c', 'd'], `indexOf(map(${ln}, s => count(s) == 0 ? 0 : 1), 1) < 0 ? count(${ln}) : indexOf(map(${ln}, s => count(s) == 0 ? 0 : 1), 1)`)
     // With a range, only the first `range` squares count: the blocked square is reachable (to take) only when it is within reach.
     const reach = m.range > 0 ? `min(${cut}(c, d), ${m.range})` : `${cut}(c, d)`
     const within = m.range > 0 ? ` and ${cut}(c, d) < ${m.range}` : ''
     fn(run, ['c', 'd'], foe
-      ? `concat(take(${ln}, ${reach}), ${cut}(c, d) < count(${ln})${within} and ${foes}(c, at(${ln}, ${cut}(c, d))) ? [at(${ln}, ${cut}(c, d))] : [])`
+      ? `flatten([take(${ln}, ${reach}), ${cut}(c, d) < count(${ln})${within} and ${foes}(c, at(${ln}, ${cut}(c, d))) ? [at(${ln}, ${cut}(c, d))] : []])`
       : `take(${ln}, ${reach})`)
     fn(steps, ['c'], `flatten(map(${dirs}(c), d => ${run}(c, d)))`)
   } else {
-    fn(steps, ['c'], `filter(map(${dirs}(c), d => ${nb}(spaceOf(c), d)), s => s != null and (isEmpty(s)${foe ? ` or ${foes}(c, s)` : ''}))`)
+    fn(steps, ['c'], `filter(map(${dirs}(c), d => ${nb}(spaceOf(c), d)), s => s != null and (count(s) == 0${foe ? ` or ${foes}(c, s)` : ''}))`)
   }
   if (jump) {
     fn(land, ['c', 'd'], `${nb}(spaceOf(c), d) == null ? null : ${nb}(${nb}(spaceOf(c), d), d)`)
-    fn(canJump, ['c', 'd'], `${nb}(spaceOf(c), d) != null and ${foes}(c, ${nb}(spaceOf(c), d)) and ${land}(c, d) != null and isEmpty(${land}(c, d))`)
+    fn(canJump, ['c', 'd'], `${nb}(spaceOf(c), d) != null and ${foes}(c, ${nb}(spaceOf(c), d)) and ${land}(c, d) != null and count(${land}(c, d)) == 0`)
     fn(jumps, ['c'], `map(filter(${dirs}(c), d => ${canJump}(c, d)), d => ${land}(c, d))`)
-    fn(anyJump, ['pl'], `any(${own}(pl), c => not isEmpty(${jumps}(c)))`)
+    fn(anyJump, ['pl'], `any(${own}(pl), c => count(${jumps}(c)) > 0)`)
   }
 
   const vars = chain ? [{ id: ctx.id('vars', `${p}Chain`), scope: 'shared' as const, initial: null, type: 'piece' as const, kind: comp.id, label: `${p} that must keep jumping`, show: false }] : []
@@ -149,10 +149,10 @@ function generateMove(ctx: GenCtx, s: Settings): Output | { error: string } {
   const pass = m.endsTurn ? '\ncurrent = next(me);' : ''
   const drag = { drag: { piece: 'piece', to: 'to' } }
 
-  const stepFrom = must ? `${anyJump}(me) ? [] : filter(${own}(me), c => not isEmpty(${steps}(c)))`
-    : chain ? `${chainId} != null ? [] : filter(${own}(me), c => not isEmpty(${steps}(c)))`
-      : `filter(${own}(me), c => not isEmpty(${steps}(c)))`
-  const grab = foe ? `if (not isEmpty(to)) {\n  move(last(to), ${m.taken});\n  log(me.name + " captures a piece.");\n}\n` : ''
+  const stepFrom = must ? `${anyJump}(me) ? [] : filter(${own}(me), c => count(${steps}(c)) > 0)`
+    : chain ? `${chainId} != null ? [] : filter(${own}(me), c => count(${steps}(c)) > 0)`
+      : `filter(${own}(me), c => count(${steps}(c)) > 0)`
+  const grab = foe ? `if (count(to) > 0) {\n  move(last(to), ${m.taken});\n  log(me.name + " captures a piece.");\n}\n` : ''
   const actions = [{
     id: moveId, label: word,
     params: [{ name: 'piece', label: 'Piece', from: stepFrom }, { name: 'to', label: 'Move to', from: `${steps}(piece)` }],
@@ -161,12 +161,12 @@ function generateMove(ctx: GenCtx, s: Settings): Output | { error: string } {
   }]
   if (jump) {
     const after = chain
-      ? `\nif (not isEmpty(${jumps}(piece))) {\n  ${chainId} = piece;\n  log(me.name + " must jump again.");\n} else {\n  ${chainId} = null;\n  current = next(me);\n}`
+      ? `\nif (count(${jumps}(piece)) > 0) {\n  ${chainId} = piece;\n  log(me.name + " must jump again.");\n} else {\n  ${chainId} = null;\n  current = next(me);\n}`
       : pass
     actions.push({
       id: jumpId, label: `Jump`,
       params: [
-        { name: 'piece', label: 'Piece', from: chain ? `${chainId} != null ? [${chainId}] : filter(${own}(me), c => not isEmpty(${jumps}(c)))` : `filter(${own}(me), c => not isEmpty(${jumps}(c)))` },
+        { name: 'piece', label: 'Piece', from: chain ? `${chainId} != null ? [${chainId}] : filter(${own}(me), c => count(${jumps}(c)) > 0)` : `filter(${own}(me), c => count(${jumps}(c)) > 0)` },
         { name: 'to', label: 'Land on', from: `${jumps}(piece)` },
       ],
       input: drag, require: [],
@@ -316,7 +316,7 @@ export const playKind: BlockKind = {
     if (wild) functions.push({ id: wildFn, params: ['c'], body: `str(c.${p.wildProp}) == ${text(p.wildIs)}` })
     const same = (k: string): string => (k === names ? `c.${k} == ${activeFn}()` : `c.${k} == last(${onto.id}).${k}`)
     const body = match.length === 0 ? 'true' : [
-      `isEmpty(${onto.id})`,
+      `count(${onto.id}) == 0`,
       ...(wild ? [`${wildFn}(c)`] : []),
       match.length > 1 && !p.any ? `(${match.map(same).join(' and ')})` : match.map(same).join(' or '),
     ].join(' or ')
@@ -384,10 +384,10 @@ export const drawKind: BlockKind = {
     const ends = bool(s, 'endsTurn', true)
     const fits = bool(s, 'onlyStuck', false) ? playFnFor(def, to.id) : null
     const lines: string[] = []
-    if (refill) lines.push(`if (isEmpty(${from.id}) and count(${refill}) > 1) {\n  var keep = last(${refill});\n  moveAll(${refill}, ${from.id});\n  move(keep, ${refill});\n  shuffle(${from.id});\n}`)
-    if (ends) lines.push(`if (isEmpty(${from.id})) {\n  log(me.name + " has nothing to draw.");\n} else {\n  moveTop(${from.id}, me.${to.id}, 1);\n  log(me.name + " draws a card.");\n}`, 'current = next(me);')
-    else lines.push(`moveTop(${from.id}, me.${to.id}, 1);\nlog(me.name + " draws a card.");`)
-    const need = refill ? `not isEmpty(${from.id}) or count(${refill}) > 1` : `not isEmpty(${from.id})`
+    if (refill) lines.push(`if (count(${from.id}) == 0 and count(${refill}) > 1) {\n  var keep = last(${refill});\n  move(${refill}, ${from.id});\n  move(keep, ${refill});\n  shuffle(${from.id});\n}`)
+    if (ends) lines.push(`if (count(${from.id}) == 0) {\n  log(me.name + " has nothing to draw.");\n} else {\n  move(take(reverse(${from.id}), 1), me.${to.id});\n  log(me.name + " draws a card.");\n}`, 'current = next(me);')
+    else lines.push(`move(take(reverse(${from.id}), 1), me.${to.id});\nlog(me.name + " draws a card.");`)
+    const need = refill ? `count(${from.id}) > 0 or count(${refill}) > 1` : `count(${from.id}) > 0`
     return {
       actions: [{
         id: ctx.id('actions', 'draw'), label: 'Draw', params: [], input: { key: 'd' },

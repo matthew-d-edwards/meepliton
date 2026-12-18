@@ -1,5 +1,6 @@
 // The preview trace for one move, in plain words for the Try-it "What happened" list. No ids, no JSON paths: a rule is named by
 // its words, a stage by its label. The server's sentence is only read for the parts that exist nowhere else (who acted, who won).
+import { PHASE_EVENT_WORDS } from '../../../../engine/phaseRules'
 import type { GameDefinition } from '../../../../engine/types'
 import type { TraceEntry } from '../previewApi'
 import { spaced } from '../sentence/words'
@@ -44,6 +45,14 @@ export function traceWords(def: GameDefinition, entries: TraceEntry[]): WordLine
     }
     // A rule is opened by its id; a stage by its path, which is only trusted when the game has no base game.
     const rule = (): void => { line('rule', `Rule: ${ruleName(def, e.ruleId)}`, null, e.ruleId && def.rules?.some(r => r.id === e.ruleId) ? e.ruleId : null) }
+    // A rule written on a stage (35.3) is named by the stage and what happens to it: "Deal: starts".
+    const stageRule = (): boolean => {
+      for (const p of def.phases) {
+        const r = (p.rules ?? []).find(x => (x.id ?? `${p.id}.${x.on}`) === e.ruleId)
+        if (r) { line('rule', `${p.label || spaced(p.id)}: ${PHASE_EVENT_WORDS[r.on].toLowerCase().replace(/^the stage /, '')}`, def.extends ? null : e.path, null); return true }
+      }
+      return false
+    }
     const stage = (): void => { line('step', `Now: ${stageName(e.text)}`, def.extends ? null : e.path, null) }
     switch (`${e.step}/${e.kind}`) {
       case 'check/accepted': move('move', `${who(e.text)}: ${actionName(e.text)}`); break
@@ -52,6 +61,8 @@ export function traceWords(def: GameDefinition, entries: TraceEntry[]): WordLine
       case 'check/refused':
       case 'check/require':
       case 'check/denied': line('refused', `Not allowed: ${e.text.replace(/^Refused:\s*/, '')}`); break
+      case 'advance/rule':
+      case 'do/rule': if (!stageRule()) rule(); break
       case 'react/rule':
       case 'settle/rule': rule(); break
       case 'advance/goto': stage(); break
@@ -65,10 +76,8 @@ export function traceWords(def: GameDefinition, entries: TraceEntry[]): WordLine
       case 'do/endTurn': line('step', `${who(e.text)} ended the turn`); break
       case 'finish/hold': line('ask', `${who(e.text)} can end the turn`); break
       case 'do/timeout': line('note', 'Time ran out'); break
-      case 'do/onTimeout': break
       case 'do/skipped': line('note', 'A move was skipped'); break
       case 'do/resolve': line('note', 'Choices were played out'); break
-      case 'do/afterAll': break
       case 'do/timer': line('note', 'A clock ran out'); break
       case 'check/tick': line('note', 'A clock ran out'); break
       case 'finish/clock': break

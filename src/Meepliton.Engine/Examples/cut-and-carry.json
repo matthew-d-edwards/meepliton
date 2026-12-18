@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "meta": {
     "name": "Cut-and-Carry",
     "description": "Canal companies cut waterways between the market towns of the Sallow Basin and carry crates of coal, salt, plums and fish to towns that want them. Rivals pay you a toll to use your canals, but heavy traffic silts a canal up, and goods ripen to a better price before they spoil. Bid for turn order, borrow when you must, build wharves, and finish with the most points.",
@@ -825,7 +825,7 @@
       "params": [
         "p"
       ],
-      "body": "p.acted = true;\nvar waiting = filter(order, q => not q.acted);\nif (isEmpty(waiting)) {\n  goto(\"upkeep\");\n} else {\n  current = first(waiting);\n}"
+      "body": "p.acted = true;\nvar waiting = filter(order, q => not q.acted);\nif (count(waiting) == 0) {\n  goto(\"upkeep\");\n} else {\n  current = first(waiting);\n}"
     },
     {
       "id": "spend",
@@ -856,8 +856,10 @@
       "active": "all",
       "mode": "simultaneous",
       "prompt": "Secretly bid 0 to 4 coins for first turn. Highest goes first; every bid is paid.",
-      "onEnter": "foreach (p in players) {\n  p.bid = 0;\n  p.acted = false;\n  p.ap = 3;\n}\nlog(\"Round \" + str(round) + \" of \" + str(maxRounds) + \". Bids for turn order.\");",
-      "afterAll": "order = sortBy(order, p => 0 - p.bid);\nvar names = \"\";\nforeach (p in order) {\n  names = names + (names == \"\" ? \"\" : \", \") + p.name + \" (\" + str(p.bid) + \")\";\n}\nlog(\"Turn order: \" + names + \".\");\ncurrent = first(order);\ngoto(\"act\");",
+      "rules": [
+        { "on": "entered", "do": "foreach (p in players) {\n  p.bid = 0;\n  p.acted = false;\n  p.ap = 3;\n}\nlog(\"Round \" + str(round) + \" of \" + str(maxRounds) + \". Bids for turn order.\");" },
+        { "on": "resolved", "do": "order = sortBy(order, p => 0 - p.bid);\nvar names = \"\";\nforeach (p in order) {\n  names = names + (names == \"\" ? \"\" : \", \") + p.name + \" (\" + str(p.bid) + \")\";\n}\nlog(\"Turn order: \" + names + \".\");\ncurrent = first(order);\ngoto(\"act\");" }
+      ],
       "actions": [
         "bidFor"
       ]
@@ -891,7 +893,7 @@
       "label": "Round end",
       "active": "all",
       "actions": [],
-      "onEnter": "foreach (p in players) {\n  if (p.loans > 0) {\n    charge(p, p.loans);\n  }\n  p.money += 4;\n}\nforeach (c in cubes()) {\n  c.age += 1;\n  if (c.age >= 4) {\n    destroy(c);\n    spoiled += 1;\n  }\n}\nforeach (s in spaces(map)) {\n  refill(s, 1);\n}\nvar bare = count(filter(spaces(map), s => isEmpty(on(last(s)))));\nlog(\"Round \" + str(round) + \" ends: interest paid, 4 coins of dues, goods age. \" + str(bare) + \" towns hold no goods.\");\nif (round >= maxRounds or bare >= 5) {\n  closing = true;\n} else {\n  round += 1;\n  goto(\"bid\");\n}"
+      "rules": [ { "on": "entered", "do": "foreach (p in players) {\n  if (p.loans > 0) {\n    charge(p, p.loans);\n  }\n  p.money += 4;\n}\nforeach (c in cubes()) {\n  c.age += 1;\n  if (c.age >= 4) {\n    destroy(c);\n    spoiled += 1;\n  }\n}\nforeach (s in spaces(map)) {\n  refill(s, 1);\n}\nvar bare = count(filter(spaces(map), s => count(on(last(s))) == 0));\nlog(\"Round \" + str(round) + \" ends: interest paid, 4 coins of dues, goods age. \" + str(bare) + \" towns hold no goods.\");\nif (round >= maxRounds or bare >= 5) {\n  closing = true;\n} else {\n  round += 1;\n  goto(\"bid\");\n}" } ]
     }
   ],
   "rules": [

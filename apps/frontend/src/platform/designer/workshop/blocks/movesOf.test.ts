@@ -17,9 +17,7 @@ const ON_NO_THING: Record<string, string[]> = {
   'pig-your-way': ['gamble'], 'ridge-lines': ['keepGoals'], 'honeycomb-hollow': ['pass'], fenlight: ['crewStop'],
 }
 
-describe('which moves touch a thing, in the 19 examples', () => {
-  it('there are 19', () => { expect(examples.size).toBe(20) })
-
+describe('which moves touch a thing, in the examples', () => {
   for (const [id, def] of examples) {
     it(`${id}: never changes the definition, and only value-only moves hang on nothing`, () => {
       const before = clone(def)

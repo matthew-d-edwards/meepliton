@@ -30,7 +30,7 @@ export const endPile: BlockKind = {
     const z = str(s, 'place')
     if (!(ctx.def.zones ?? []).some(x => x.id === z)) return { error: 'Pick a place that exists.' }
     const label = labelOf(ctx.def.zones ?? [], z)
-    return { rules: [{ id: ctx.id('rules', 'pileEmpty'), on: 'always', if: `isEmpty(${z})`, do: ending(ctx, `log(${text(`${label} is empty.`)});\n`, '[]') }] }
+    return { rules: [{ id: ctx.id('rules', 'pileEmpty'), on: 'always', if: `count(${z}) == 0`, do: ending(ctx, `log(${text(`${label} is empty.`)});\n`, '[]') }] }
   },
 }
 
@@ -42,10 +42,10 @@ export const endHand: BlockKind = {
     const z = str(s, 'place')
     if (!(ctx.def.zones ?? []).some(x => x.id === z)) return { error: 'Pick a place that exists.' }
     const label = labelOf(ctx.def.zones ?? [], z).toLowerCase()
-    const done = `filter(players, p => isEmpty(p.${z}))`
+    const done = `filter(players, p => count(p.${z}) == 0)`
     return {
       rules: [{
-        id: ctx.id('rules', 'handEmpty'), on: 'always', if: `any(players, p => isEmpty(p.${z}))`,
+        id: ctx.id('rules', 'handEmpty'), on: 'always', if: `any(players, p => count(p.${z}) == 0)`,
         do: `var emptied = ${done};\n${ending(ctx, `log(first(emptied).name + ${text(` has no ${label} left.`)});\n`, 'emptied')}`,
       }],
     }

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "meta": {
     "name": "Fenlight",
     "description": "Lantern-keepers settle a reed fen. Roll two dice each turn: beds showing the total pay the huts and halls on their corners, but a heron that stands on a bed keeps it from paying, shore beds pay double at high tide and nothing at low tide, and doubles send the heron wading, swapping number discs as it goes. Build boardwalks along bed edges, raise huts and halls on corners, trade goods with anyone on the turn player's turn, and keep charms up your sleeve. The longest boardwalk and the keeper who has touched the most kinds of bed each hold a 2-point lantern. First to the target on their own turn wins.",
@@ -579,14 +579,14 @@
         "p",
         "v"
       ],
-      "body": "not isEmpty(v) and last(v).owner == p"
+      "body": "not (count(v) == 0) and last(v).owner == p"
     },
     {
       "id": "clearAround",
       "params": [
         "v"
       ],
-      "body": "all(linked(v, \"side\"), w => isEmpty(w))"
+      "body": "all(linked(v, \"side\"), w => count(w) == 0)"
     },
     {
       "id": "touching",
@@ -602,12 +602,12 @@
         "p",
         "v"
       ],
-      "body": "isEmpty(v) ? touching(p, v) : last(v).owner == p"
+      "body": "(count(v) == 0) ? touching(p, v) : last(v).owner == p"
     },
     {
       "id": "openCorners",
       "params": [],
-      "body": "filter(corners(fen), v => isEmpty(v) and clearAround(v))"
+      "body": "filter(filter(spaces(fen), s => s.corner == true), v => count(v) == 0 and clearAround(v))"
     },
     {
       "id": "hutSpots",
@@ -621,14 +621,14 @@
       "params": [
         "p"
       ],
-      "body": "filter(corners(fen), v => owned(p, v) and last(v).kind == \"hut\")"
+      "body": "filter(filter(spaces(fen), s => s.corner == true), v => owned(p, v) and last(v).kind == \"hut\")"
     },
     {
       "id": "plankSpots",
       "params": [
         "p"
       ],
-      "body": "filter(distinct(flatten(map(filter(corners(fen), v => reaches(p, v)), v => linksAt(v, \"side\")))), l => isEmpty(l))"
+      "body": "filter(distinct(flatten(map(filter(filter(spaces(fen), s => s.corner == true), v => reaches(p, v)), v => linksAt(v, \"side\")))), l => count(l) == 0)"
     },
     {
       "id": "ratio",
@@ -636,7 +636,7 @@
         "p",
         "k"
       ],
-      "body": "min(concat([4], map(filter(corners(fen), v => v.jetty != null and owned(p, v)), v => v.jetty == \"any\" ? 3 : v.jetty == k ? 2 : 4)))"
+      "body": "min(flatten([[4], map(filter(filter(spaces(fen), s => s.corner == true), v => v.jetty != null and owned(p, v)), v => v.jetty == \"any\" ? 3 : v.jetty == k ? 2 : 4)]))"
     },
     {
       "id": "beds",
@@ -661,7 +661,7 @@
         "tot",
         "high"
       ],
-      "body": "sum(filter(cells(fen), s => s.good == k and s.num == tot and isEmpty(s) and (high or not s.shore)), s => worth(s, p))"
+      "body": "sum(filter(filter(spaces(fen), s => s.row != null and s.col != null), s => s.good == k and s.num == tot and count(s) == 0 and (high or not s.shore)), s => worth(s, p))"
     },
     {
       "id": "victimsAt",
@@ -728,17 +728,17 @@
     {
       "id": "awards",
       "params": [],
-      "body": "// Longest boardwalk: a rival building on a corner cuts a boardwalk in two. Five links to hold the lantern; it passes only on a strict beat.\nforeach (p in players) {\n  p.trail = longestTrail(filter(links(fen, \"side\"), l => owned(p, l)), l => 1, s => isEmpty(s) or last(s).owner == p);\n  p.seen = count(distinct(map(filter(cells(fen), s => s.good != \"\" and any(linked(s, \"corner\"), v => owned(p, v))), s => s.good)));\n}\nvar before = longest;\nvar best = max(map(players, p => p.trail));\nvar leaders = filter(players, p => p.trail == best);\nif (best < 5) {\n  longest = null;\n} else if (before != null and before.trail == best) {\n  longest = before;\n} else if (count(leaders) == 1) {\n  longest = first(leaders);\n} else {\n  longest = null;\n}\nif (longest != before and longest != null) {\n  log(longest.name + \" takes the lantern for the longest boardwalk (\" + str(best) + \").\");\n}\nvar beforeWide = wide;\nvar most = max(map(players, p => p.seen));\nvar keepers = filter(players, p => p.seen == most);\nif (most < 4) {\n  wide = null;\n} else if (beforeWide != null and beforeWide.seen == most) {\n  wide = beforeWide;\n} else if (count(keepers) == 1) {\n  wide = first(keepers);\n} else {\n  wide = null;\n}\nif (wide != beforeWide and wide != null) {\n  log(wide.name + \" takes the lantern for touching \" + str(most) + \" kinds of bed.\");\n}"
+      "body": "// Longest boardwalk: a rival building on a corner cuts a boardwalk in two. Five links to hold the lantern; it passes only on a strict beat.\nforeach (p in players) {\n  p.trail = longestTrail(filter(links(fen, \"side\"), l => owned(p, l)), l => 1, s => count(s) == 0 or last(s).owner == p);\n  p.seen = count(distinct(map(filter(filter(spaces(fen), s => s.row != null and s.col != null), s => s.good != \"\" and any(linked(s, \"corner\"), v => owned(p, v))), s => s.good)));\n}\nvar before = longest;\nvar best = max(map(players, p => p.trail));\nvar leaders = filter(players, p => p.trail == best);\nif (best < 5) {\n  longest = null;\n} else if (before != null and before.trail == best) {\n  longest = before;\n} else if (count(leaders) == 1) {\n  longest = first(leaders);\n} else {\n  longest = null;\n}\nif (longest != before and longest != null) {\n  log(longest.name + \" takes the lantern for the longest boardwalk (\" + str(best) + \").\");\n}\nvar beforeWide = wide;\nvar most = max(map(players, p => p.seen));\nvar keepers = filter(players, p => p.seen == most);\nif (most < 4) {\n  wide = null;\n} else if (beforeWide != null and beforeWide.seen == most) {\n  wide = beforeWide;\n} else if (count(keepers) == 1) {\n  wide = first(keepers);\n} else {\n  wide = null;\n}\nif (wide != beforeWide and wide != null) {\n  log(wide.name + \" takes the lantern for touching \" + str(most) + \" kinds of bed.\");\n}"
     },
     {
       "id": "wade",
       "params": [
         "bed"
       ],
-      "body": "// The heron wades to a bed: it swaps number discs with the bed it leaves, when both are real beds.\nvar from = spaceOf(heronPiece);\nif (from != null and from.good != \"\" and bed.good != \"\") {\n  var a = from.num;\n  from.num = bed.num;\n  bed.num = a;\n  log(\"The heron wades to the \" + bed.good + \" bed and swaps discs: it is now \" + str(bed.num) + \", the bed it left is \" + str(from.num) + \".\");\n} else {\n  log(\"The heron wades to \" + (bed.good == \"\" ? \"the mire\" : \"the \" + bed.good + \" bed\") + \".\");\n}\nmove(heronPiece, bed);\nif (isEmpty(victimsAt(bed, me))) {\n  goto(\"main\");\n} else {\n  goto(\"steal\");\n}"
+      "body": "// The heron wades to a bed: it swaps number discs with the bed it leaves, when both are real beds.\nvar from = spaceOf(heronPiece);\nif (from != null and from.good != \"\" and bed.good != \"\") {\n  var a = from.num;\n  from.num = bed.num;\n  bed.num = a;\n  log(\"The heron wades to the \" + bed.good + \" bed and swaps discs: it is now \" + str(bed.num) + \", the bed it left is \" + str(from.num) + \".\");\n} else {\n  log(\"The heron wades to \" + (bed.good == \"\" ? \"the mire\" : \"the \" + bed.good + \" bed\") + \".\");\n}\nmove(heronPiece, bed);\nif (count(victimsAt(bed, me)) == 0) {\n  goto(\"main\");\n} else {\n  goto(\"steal\");\n}"
     }
   ],
-  "setup": "var kinds = [\"reed\", \"reed\", \"reed\", \"reed\", \"peat\", \"peat\", \"peat\", \"peat\", \"eel\", \"eel\", \"eel\", \"eel\", \"willow\", \"willow\", \"willow\", \"willow\", \"tallow\", \"tallow\", \"tallow\", \"mire\", \"mire\"];\nvar discs = [3, 3, 4, 4, 5, 5, 5, 5, 6, 6, 6, 7, 7, 7, 7, 8, 8, 9, 9];\nforeach (s in cells(fen)) {\n  var k = at(kinds, random(0, count(kinds) - 1));\n  kinds = without(kinds, k);\n  s.shore = count(filter(linked(s), x => x.corner != true)) < 6;\n  if (k != \"mire\") {\n    var n = at(discs, random(0, count(discs) - 1));\n    discs = without(discs, n);\n    s.good = k;\n    s.num = n;\n  }\n}\nheronPiece = first(perch);\nmove(heronPiece, first(filter(cells(fen), s => s.good == \"\")));\nshuffle(bank);\nshuffle(charmDeck);\nstartSeat = random(0, count(players) - 1);\ncurrent = at(players, startSeat);\nlog(\"The fen is laid. \" + current.name + \" raises the first hut; the last hut goes down in reverse order, and its keeper rolls first.\");",
+  "setup": "var kinds = [\"reed\", \"reed\", \"reed\", \"reed\", \"peat\", \"peat\", \"peat\", \"peat\", \"eel\", \"eel\", \"eel\", \"eel\", \"willow\", \"willow\", \"willow\", \"willow\", \"tallow\", \"tallow\", \"tallow\", \"mire\", \"mire\"];\nvar discs = [3, 3, 4, 4, 5, 5, 5, 5, 6, 6, 6, 7, 7, 7, 7, 8, 8, 9, 9];\nforeach (s in filter(spaces(fen), s => s.row != null and s.col != null)) {\n  var k = at(kinds, random(0, count(kinds) - 1));\n  kinds = without(kinds, k);\n  s.shore = count(filter(linked(s), x => x.corner != true)) < 6;\n  if (k != \"mire\") {\n    var n = at(discs, random(0, count(discs) - 1));\n    discs = without(discs, n);\n    s.good = k;\n    s.num = n;\n  }\n}\nheronPiece = first(perch);\nmove(heronPiece, first(filter(filter(spaces(fen), s => s.row != null and s.col != null), s => s.good == \"\")));\nshuffle(bank);\nshuffle(charmDeck);\nstartSeat = random(0, count(players) - 1);\ncurrent = at(players, startSeat);\nlog(\"The fen is laid. \" + current.name + \" raises the first hut; the last hut goes down in reverse order, and its keeper rolls first.\");",
   "phases": [
     {
       "id": "found",
@@ -865,7 +865,7 @@
         {
           "name": "side",
           "label": "Side",
-          "from": "filter(linksAt(space(fen, anchor), \"side\"), l => isEmpty(l))"
+          "from": "filter(linksAt(space(fen, anchor), \"side\"), l => count(l) == 0)"
         }
       ],
       "require": [],
@@ -907,7 +907,7 @@
         {
           "name": "bed",
           "label": "Bed",
-          "from": "filter(cells(fen), s => isEmpty(s))"
+          "from": "filter(filter(spaces(fen), s => s.row != null and s.col != null), s => count(s) == 0)"
         }
       ],
       "require": [],
@@ -950,7 +950,7 @@
       ],
       "require": [
         {
-          "when": "not isEmpty(me.planks)",
+          "when": "not (count(me.planks) == 0)",
           "message": "All your boardwalk is laid."
         }
       ],
@@ -980,7 +980,7 @@
       ],
       "require": [
         {
-          "when": "not isEmpty(me.huts)",
+          "when": "not (count(me.huts) == 0)",
           "message": "All your huts are raised."
         }
       ],
@@ -1010,7 +1010,7 @@
       ],
       "require": [
         {
-          "when": "not isEmpty(me.halls)",
+          "when": "not (count(me.halls) == 0)",
           "message": "All your halls are raised."
         }
       ],
@@ -1035,7 +1035,7 @@
       ],
       "require": [
         {
-          "when": "not isEmpty(charmDeck)",
+          "when": "not (count(charmDeck) == 0)",
           "message": "No charms are left."
         }
       ],
@@ -1081,7 +1081,7 @@
           "message": "You have no such charm to play now (a charm bought this turn waits; one charm a turn)."
         },
         {
-          "when": "not isEmpty(me.planks) and not isEmpty(plankSpots(me))",
+          "when": "not (count(me.planks) == 0) and not (count(plankSpots(me)) == 0)",
           "message": "You have nowhere to lay a boardwalk."
         }
       ],
@@ -1133,11 +1133,11 @@
       ],
       "require": [
         {
-          "when": "not isEmpty(me.planks)",
+          "when": "not (count(me.planks) == 0)",
           "message": "All your boardwalk is laid."
         }
       ],
-      "effect": "move(last(me.planks), side);\ncrewLeft -= 1;\nlog(me.name + \" lays a boardwalk.\");\nawards();\nif (crewLeft == 0 or isEmpty(me.planks) or isEmpty(plankSpots(me))) {\n  goto(\"main\");\n}"
+      "effect": "move(last(me.planks), side);\ncrewLeft -= 1;\nlog(me.name + \" lays a boardwalk.\");\nawards();\nif (crewLeft == 0 or count(me.planks) == 0 or count(plankSpots(me)) == 0) {\n  goto(\"main\");\n}"
     },
     {
       "id": "crewStop",

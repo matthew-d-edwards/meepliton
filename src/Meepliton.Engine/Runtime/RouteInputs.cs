@@ -1,10 +1,11 @@
 namespace Meepliton.Engine;
 
 /// <summary>
-/// What a walked <c>order</c> (a route) may be right now (format reference, 29): where it starts, and every step that can be part
-/// of some route. A step is a pick that moves the walk from one position to another: a link of the start's board, or, with
-/// <c>next</c>, whatever the game says may follow, where the value picked is the position reached. Two nearest-first searches
-/// (<see cref="Search.Nearest"/>) find the steps, so the cost grows with the number of steps looked at, never with the number of routes.
+/// What an <c>order</c> may be right now (format reference, 29): where it starts, and every step that can be part of some route.
+/// A step is a pick that moves the walk from one position to another: a link of the start's board; with <c>next</c>, whatever
+/// the game says may follow, where the value picked is the position reached; with neither (a plain order), anything in
+/// <c>from</c> not yet picked. Two nearest-first searches (<see cref="Search.Nearest"/>) find the steps of a walk with a
+/// <c>start</c>, so the cost grows with the number of steps looked at, never with the number of routes.
 /// </summary>
 internal sealed class RouteDomain
 {
@@ -18,7 +19,14 @@ internal sealed class RouteDomain
     public bool Revisit { get; init; }
 
     /// <summary>Every usable step that a walk of at most <see cref="Max"/> picks from the start can take, by its id and the position it leaves.</summary>
-    public Dictionary<(string Link, string From), string> Reach { get; } = [];
+    private Dictionary<(string Link, string From), string> Reach { get; } = [];
+
+    /// <summary>A plain order: what may be picked, wherever the walk stands; null for a walk with a <c>start</c>.</summary>
+    public List<object?>? Anywhere { get; private set; }
+    private List<Step> _anywhere = [];
+
+    private string? After(string id, string here) => Anywhere is null ? Reach.GetValueOrDefault((id, here)) : _values.ContainsKey(id) ? id : null;
+    private List<Step> OutOf(string here) => Anywhere is null ? Out.GetValueOrDefault(here) ?? [] : _anywhere;
 
     /// <summary>The steps that can still lead to a position a route may finish at, in the order the search found them.</summary>
     public List<(LinkDef Link, string From, string To)> Steps { get; } = [];
@@ -45,7 +53,7 @@ internal sealed class RouteDomain
     private SearchBound? _bound;
     private readonly Dictionary<string, object?> _values = [];
 
-    public bool IsEmpty => Min > Max || (Steps.Count == 0 && !(Min == 0 && IsEnd(Start)));
+    public bool IsEmpty => Min > Max || (Steps.Count + _anywhere.Count == 0 && !(Min == 0 && IsEnd(Start)));
 
     /// <summary>What picking a step gives a rule: the link, or the position reached.</summary>
     public object? ValueOf(LinkDef step) => Board is null ? _values[step.To] : new LinkRef(Board.Key, step.Id);
@@ -65,20 +73,23 @@ internal sealed class RouteDomain
     /// <summary>Works the domain out. Null when <c>start</c> gives nothing: there is nowhere to start.</summary>
     public static RouteDomain? Build(ActionParamDef p, IRuleEvaluator evaluator, GameModel model, GameState state, Budget budget, Scope scope)
     {
-        var from = evaluator.Evaluate(p.Start!.Node, scope);
-        if (from is null) return null;
+        var from = p.Start is null ? null : evaluator.Evaluate(p.Start.Node, scope);
+        if (p.Start is not null && from is null) return null;
         var place = from is ZoneRef zone ? state.PlaceOf(model, zone.Key) : null;
-        if (p.Next is null && place?.Space is null)
+        if (p.Start is not null && p.Next is null && place?.Space is null)
             throw new RuleException($"The 'start' of '{p.Label}' must give a board space, not {Values.TypeName(from)}.");
+        var anywhere = p.Start is null ? Values.AsList(state, evaluator.Evaluate(p.From!.Node, scope)) : null;
+        budget.Tick(anywhere?.Count ?? 0);
 
         long Whole(CompiledExpr expr, string what) =>
             evaluator.Evaluate(expr.Node, scope) as long? ?? throw new RuleException($"The {what} of '{p.Label}' must be a whole number.");
         var min = Math.Max(p.Min is null ? 1 : Whole(p.Min, "min"), 0);
-        var max = Math.Min(p.Max is null ? budget.Limits.MaxRouteLinks : Whole(p.Max, "max"), budget.Limits.MaxRouteLinks);
+        var longest = anywhere?.Count ?? budget.Limits.MaxRouteLinks;
+        var max = Math.Min(p.Max is null ? longest : Whole(p.Max, "max"), longest);
         RouteDomain? d = null;
         d = new RouteDomain
         {
-            Board = p.Next is null ? place!.Board : null, Limits = budget.Limits, Tick = () => budget.Tick(), Min = min, Max = max, Revisit = p.Revisit,
+            Board = place is not null && p.Next is null ? place.Board : null, Limits = budget.Limits, Tick = () => budget.Tick(), Min = min, Max = max, Revisit = p.Revisit,
             LabelOf = position => d!.At(position) is ZoneRef at && state.PlaceOf(model, at.Key)?.Space is { } space ? space.Label : Values.Str(d.At(position)),
         };
         string Position(object? value)
@@ -86,6 +97,14 @@ internal sealed class RouteDomain
             var key = Values.Wire(value) as string ?? Values.Str(value);
             d._values.TryAdd(key, value);
             return key;
+        }
+        if (anywhere is not null)
+        {
+            // A plain order: no search, every candidate may follow anything, each once. The start is a position nothing is picked at.
+            d.Anywhere = anywhere;
+            d._anywhere = [.. anywhere.Select(Position).Distinct().Select(to => new Step(new LinkDef(to, "", to, "", null, true, false, NoProps), to))];
+            d.ToEnd = d._anywhere.ToDictionary(step => step.To, _ => 0L);
+            return d;
         }
         d.Start = d.Board is null ? Position(from) : place!.Space!.Id;
         if (min > max) return d;
@@ -152,10 +171,12 @@ internal sealed class RouteDomain
     {
         bound = null;
         message = "";
-        if (supplied is not List<object?> items) { message = $"Choose a list of links for '{label}'."; return false; }
+        if (supplied is not List<object?> items) { message = $"Choose a list of {(Anywhere is null ? "links" : "items")} for '{label}'."; return false; }
         if (items.Count < Min || items.Count > Max)
         {
-            message = Min > Max ? $"There is no route to choose for '{label}'."
+            message = Anywhere is not null
+                ? Min > Max ? $"There is nothing valid to choose for '{label}'." : Min == Max ? $"Choose exactly {Min} for '{label}'." : $"Choose between {Min} and {Max} for '{label}'."
+                : Min > Max ? $"There is no route to choose for '{label}'."
                 : Min == Max ? $"'{label}' must be exactly {Min} link(s) long." : $"'{label}' must be from {Min} to {Max} links long.";
             return false;
         }
@@ -168,7 +189,7 @@ internal sealed class RouteDomain
             var link = id is null ? null : Board?.LinkById.GetValueOrDefault(id);
             if (id is null || (Board is not null && link is null)) { message = NotUsable(label); return false; }
             if (taken.Count > 0 && IsStop(here)) { message = $"'{label}' cannot go on past {LabelOf(here)}."; return false; }
-            if (!Reach.TryGetValue((id, here), out var next))
+            if (After(id, here) is not { } next)
             {
                 message = link is null || link.From == here || (!link.OneWay && link.To == here) ? NotUsable(label) : $"'{label}' must go on from {LabelOf(here)}.";
                 return false;
@@ -187,7 +208,7 @@ internal sealed class RouteDomain
 
     /// <summary>The steps a walk that has taken these may take next from where it stands.</summary>
     private IEnumerable<Step> Open(List<Step> taken, string here) =>
-        taken.Count >= Max || (taken.Count > 0 && IsStop(here)) ? [] : (Out.GetValueOrDefault(here) ?? []).Where(step =>
+        taken.Count >= Max || (taken.Count > 0 && IsStop(here)) ? [] : OutOf(here).Where(step =>
             taken.All(t => t.Link.Id != step.Link.Id) && MayLand(taken, step.To) && taken.Count + 1 + ToEnd[step.To] <= Max);
 
     /// <summary>

@@ -38,8 +38,8 @@ export function elemKindOf(list: Arg | undefined, env: Env, depth = 0): Elem {
   if (isRef(list, 'players') || isRef(list, 'order')) return 'player'
   if (isCall(list, 'opponents') || isCall(list, 'teammates')) return 'player'
   if (isCall(list)) {
-    if (['spaces', 'linked', 'ray', 'around', 'reachable', 'line'].includes(list.fn)) return 'place'
-    if (['filter', 'sortBy', 'reverse', 'take', 'drop', 'distinct', 'without', 'concat'].includes(list.fn)) return elemKindOf(list.args[0], env, depth + 1)
+    if (['spaces', 'linked', 'ray', 'reachable'].includes(list.fn)) return 'place'
+    if (['filter', 'sortBy', 'reverse', 'take', 'drop', 'distinct', 'without'].includes(list.fn)) return elemKindOf(list.args[0], env, depth + 1)
     const f = (env.def.functions ?? []).find(x => x.id === list.fn)
     if (f) return elemKindOf(f.body, env, depth + 1)
     return 'unknown'
@@ -94,9 +94,9 @@ function columnType(def: GameDefinition, prop: string): SlotType {
 }
 
 const NUMBER_FNS = new Set(['count', 'sum', 'min', 'max', 'abs', 'random', 'length', 'rows', 'cols', 'indexOf', 'distance', 'floor', 'ceil', 'round', 'seat'])
-const BOOL_FNS = new Set(['any', 'all', 'isEmpty', 'contains', 'containsText', 'startsWith', 'endsWith', 'has'])
+const BOOL_FNS = new Set(['any', 'all', 'contains', 'containsText', 'startsWith', 'endsWith', 'has'])
 const TEXT_FNS = new Set(['str', 'join', 'upper', 'lower', 'seatColor'])
-const LIST_SPACE_FNS = new Set(['spaces', 'linked', 'ray', 'around', 'reachable', 'line', 'linksAt', 'cells', 'corners', 'beside', 'linksWithin'])
+const LIST_SPACE_FNS = new Set(['spaces', 'linked', 'ray', 'reachable', 'linksAt', 'beside', 'linksWithin'])
 
 /** What a node gives: a number, a piece, a place... `any` when it cannot be told. */
 export function typeOf(n: Expr | Arg | undefined, env: Env, depth = 0): SlotType {
@@ -145,9 +145,11 @@ export function typeOf(n: Expr | Arg | undefined, env: Env, depth = 0): SlotType
     }
     case 'allOn': return 'list:piece'
     case 'go': case 'spaceOf': return 'space'
+    case 'turn': return 'text'
+    case 'directions': return 'list'
     case 'zoneOf': case 'on': return 'place'
     case 'ends': return 'list:space'
-    case 'filter': case 'sortBy': case 'reverse': case 'take': case 'drop': case 'without': case 'distinct': case 'concat': return typeOfElem(elemKindOf(a0, env))
+    case 'filter': case 'sortBy': case 'reverse': case 'take': case 'drop': case 'without': case 'distinct': return typeOfElem(elemKindOf(a0, env))
     case 'map': case 'range': return 'list'
     default: break
   }
@@ -228,10 +230,10 @@ export function callWants(fn: string, count: number, env: Env): SlotType[] {
     case 'abs': return fill('number')
     case 'next': case 'prev': case 'seatColor': case 'opponents': case 'teammates': return fill('player')
     case 'zoneOf': case 'spaceOf': case 'owner': return fill('piece')
-    case 'isEmpty': return fill('list')
-    case 'on': case 'around': case 'allOn': return fill('space')
+    case 'on': case 'allOn': return fill('space')
     case 'linksAt': return fill('space', 'text')
-    case 'rows': case 'cols': case 'spaces': case 'cells': case 'corners': return fill('board')
+    case 'rows': case 'cols': case 'spaces': case 'directions': return fill('board')
+    case 'turn': return fill('board', 'text', 'number')
     case 'beside': return fill('any', 'text')
     case 'linksWithin': return fill('list', 'text')
     case 'longestTrail': return fill('list', 'number', 'bool')
@@ -249,10 +251,8 @@ export function stepWants(s: { op: string } & Record<string, unknown>, env: Env)
       const n = args.length
       const fill = (...t: SlotType[]): SlotType[] => Array.from({ length: n }, (_, i) => t[i] ?? 'any')
       switch (s.fn as string) {
-        case 'move': return fill('piece', 'place', 'text')
-        case 'moveTop': return fill('place', 'place', 'number')
-        case 'moveAll': return fill('place', 'place')
-        case 'hide': case 'unhide': case 'destroy': return fill('piece')
+        case 'move': return fill('any', 'place', 'text')
+        case 'destroy': return fill('piece')
         case 'shuffle': return fill('place')
         case 'create': return fill('text', 'place', 'number')
         case 'goto': case 'enter': case 'log': return fill('text')

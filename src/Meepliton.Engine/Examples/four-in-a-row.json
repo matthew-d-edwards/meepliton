@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "meta": {
     "name": "Four in a Row",
     "description": "Take turns dropping a disc into one of the seven columns; it falls to the lowest empty space. Be the first to line up four of your discs in a row, across, up and down, or diagonally. If the board fills up first, the game is a draw.",
@@ -102,14 +102,14 @@
       "params": [
         "c"
       ],
-      "body": "isEmpty(space(grid, 0, c - 1))"
+      "body": "count(space(grid, 0, c - 1)) == 0"
     },
     {
       "id": "landingRow",
       "params": [
         "c"
       ],
-      "body": "first(filter(reverse(range(0, 5)), r => isEmpty(space(grid, r, c - 1))))"
+      "body": "first(filter(reverse(range(0, 5)), r => count(space(grid, r, c - 1)) == 0))"
     }
   ],
   "phases": [

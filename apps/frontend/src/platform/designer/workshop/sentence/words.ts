@@ -6,7 +6,7 @@
 // The words are read-only; changing them goes through the editors.
 import type { Expr, GameDefinition, Lambda, Stmt } from '../../../../engine/types'
 import { isToggleValue, valueNamed } from '../../../../engine/values'
-import { Arg, isLambda, keyOf } from './ast'
+import { Arg, isLambda, keyOf, readEmptiness, readTop } from './ast'
 import { type Env, knownProps } from './env'
 
 type Node = Exclude<Expr, string | number | boolean | null>
@@ -103,9 +103,9 @@ const withName = (cx: Cx, name: string, local: Local): Cx => ({ ...cx, names: ne
 const rememberedKind = (k: 'number' | 'list' | 'piece' | 'player' | 'place'): Kind | null => (k === 'list' ? null : k === 'place' ? 'space' : k)
 
 const ZONE_CALLS = new Set(['allOn'])
-const SPACE_CALLS = new Set(['spaces', 'cells', 'corners', 'beside', 'linked', 'ray', 'around', 'reachable', 'line'])
+const SPACE_CALLS = new Set(['spaces', 'beside', 'linked', 'ray', 'reachable'])
 const LINK_CALLS = new Set(['links', 'linksAt', 'linksBetween', 'linksWithin'])
-const KEEP_KIND_CALLS = new Set(['filter', 'sortBy', 'take', 'drop', 'reverse', 'distinct', 'without', 'concat', 'union', 'intersect', 'minBy', 'maxBy', 'first', 'last'])
+const KEEP_KIND_CALLS = new Set(['filter', 'sortBy', 'take', 'drop', 'reverse', 'distinct', 'without', 'union', 'intersect', 'minBy', 'maxBy', 'first', 'last'])
 
 /** What the members of a list are, when that can be told from how the list is made. */
 function elemKind(list: Arg | undefined, cx: Cx): Kind | null {
@@ -140,7 +140,7 @@ function isPlace(a: Arg | undefined, cx: Cx): boolean {
     return !!zoneOf(cx.env.def, a.name) || cx.env.placeVars?.includes(a.name) === true
   }
   if (a.op === 'get') return !!zoneOf(cx.env.def, a.prop)
-  if (a.op === 'call') return a.fn === 'space' || a.fn === 'spaceOf' || a.fn === 'go' || a.fn === 'step'
+  if (a.op === 'call') return a.fn === 'space' || a.fn === 'spaceOf' || a.fn === 'go'
   return false
 }
 
@@ -156,7 +156,7 @@ function valueKind(e: Arg | undefined, cx: Cx): Kind | null {
     return l?.value !== undefined && l.value !== e ? valueKind(l.value, cx) : null
   }
   if (e.op === 'call') {
-    if (['spaceOf', 'space', 'go', 'step'].includes(e.fn)) return 'space'
+    if (['spaceOf', 'space', 'go'].includes(e.fn)) return 'space'
     if (['holder', 'on'].includes(e.fn)) return 'piece'
     if (['next', 'prev', 'owner'].includes(e.fn)) return 'player'
     if (['count', 'random', 'sum', 'min', 'max', 'distance', 'indexOf'].includes(e.fn)) return 'number'
@@ -202,7 +202,7 @@ function usageKind(name: string, body: unknown, cx: Cx): Kind | null {
     if (n.op === 'binary' && ['+', '-', '*', '/', '%', '<', '>', '<=', '>='].includes(n.operator) && [n.left, n.right].some(x => isNode(x) && x.op === 'ref' && x.name === name)) found = 'number'
     if (n.op === 'call' && n.args.some(a => isNode(a) && a.op === 'ref' && a.name === name)) {
       if (['spaceOf', 'owner', 'zoneOf', 'holder'].includes(n.fn)) found = 'piece'
-      else if (['linked', 'around'].includes(n.fn)) found = 'space'
+      else if (n.fn === 'linked') found = 'space'
       else if (['next', 'prev', 'opponents', 'teammates'].includes(n.fn)) found = 'player'
     }
   })
@@ -280,7 +280,7 @@ function depth(e: Arg | undefined): number {
     case 'lit': case 'ref': return 0
     case 'get': return depth(e.target) === 0 ? 0 : 1 + depth(e.target)
     case 'unary': return 1 + depth(e.operand)
-    case 'binary': return 1 + Math.max(depth(e.left), depth(e.right))
+    case 'binary': return readEmptiness(e) ? 1 + depth(readEmptiness(e)?.place) : 1 + Math.max(depth(e.left), depth(e.right))
     case 'cond': return 1 + Math.max(depth(e.if), depth(e.then), depth(e.else))
     case 'list': return e.items.length === 0 ? 0 : 1 + Math.max(...e.items.map(depth))
     case 'call': return 1 + Math.max(0, ...e.args.map(a => (isLambda(a) ? depth(a.body) : depth(a))))
@@ -417,13 +417,8 @@ function sayNot(e: Extract<Node, { op: 'unary' }>, cx: Cx): string {
     return fit([inner], () => `minus ${inner}`)
   }
   const o = e.operand
+  if (isNode(o) && o.op === 'binary' && readEmptiness(o)) return sayEmptiness({ ...o, operator: o.operator === '==' ? '>' : '==' }, cx) ?? HAND
   if (isNode(o) && o.op === 'call') {
-    if (o.fn === 'isEmpty' && o.args.length === 1) {
-      const a = o.args[0]
-      if (isNode(a) && a.op === 'call' && userFn(cx.env.def, a.fn)) return sayUser(a.fn, a.args, cx, 'some')
-      const inner = say(a, cx)
-      return fit([inner], () => `${inner} is not empty`)
-    }
     const f = userFn(cx.env.def, o.fn)
     if (f && o.args.length === f.params.length) return sayUser(o.fn, o.args, cx, 'not')
   }
@@ -436,8 +431,20 @@ function sayNot(e: Extract<Node, { op: 'unary' }>, cx: Cx): string {
   return fit([inner], () => `not ${inner}`, e)
 }
 
+/** `count(x) == 0` (x is empty) and `count(x) > 0` (x is not empty). */
+function sayEmptiness(e: Extract<Node, { op: 'binary' }>, cx: Cx): string | null {
+  const r = readEmptiness(e)
+  if (!r) return null
+  const u = r.place
+  if (isNode(u) && u.op === 'call' && userFn(cx.env.def, u.fn)) return sayUser(u.fn, u.args, cx, r.empty ? 'empty' : 'some')
+  const inner = say(u, cx)
+  return fit([inner], () => `${inner} is ${r.empty ? '' : 'not '}empty`)
+}
+
 function sayBinary(e: Extract<Node, { op: 'binary' }>, cx: Cx): string {
   const op = e.operator
+  const empty = sayEmptiness(e, cx)
+  if (empty !== null) return empty
   if (op === '+' && isTextish(e)) {
     const parts = plusChain(e).map(x => (isNode(x) && x.op === 'lit' ? q(x.value) : isNode(x) && x.op === 'call' && x.fn === 'str' ? say(x.args[0], cx) : say(x, cx)))
     return fit(parts, () => `the text ${parts.join(', then ')}`, e)
@@ -518,11 +525,6 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
       const inner = a(0)
       return wrap(inner)(() => `the number of ${k === 'player' ? 'players' : k === 'space' ? 'spaces' : k === 'link' ? 'links' : k === 'piece' ? 'pieces' : 'items'} in ${inner}`)
     }
-    case 'isEmpty': {
-      const u = args[0]
-      if (isNode(u) && u.op === 'call' && userFn(def, u.fn)) return sayUser(u.fn, u.args, cx, 'empty')
-      const x = a(0); return wrap(x)(() => `${x} is empty`)
-    }
     case 'first': { const x = a(0); const place = isPlace(args[0], cx); return wrap(x)(() => (place ? `the bottom piece of ${x}` : `the first of ${x}`)) }
     case 'last': { const x = a(0); const place = isPlace(args[0], cx); return wrap(x)(() => (place ? `the top piece of ${x}` : `the last of ${x}`)) }
     case 'at': {
@@ -534,7 +536,6 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
     }
     case 'indexOf': { const x = a(0); const i = a(1); return wrap(x, i)(() => `the position of ${i} in ${x}`) }
     case 'contains': { const x = a(0); const i = a(1); return wrap(x, i)(() => `${x} includes ${i}`) }
-    case 'concat': { const x = a(0); const i = a(1); return wrap(x, i)(() => `${x} followed by ${i}`) }
     case 'flatten': { const x = a(0); return wrap(x)(() => `all of ${x} joined into one list`) }
     case 'reverse': { const x = a(0); return wrap(x)(() => `${x} in the opposite order`) }
     case 'distinct': { const x = a(0); return wrap(x)(() => `${x} without repeats`) }
@@ -582,8 +583,6 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
     case 'modified': { const x = a(0); const n = a(1); return wrap(x, n)(() => `${n} after ${x} changes`) }
     // boards
     case 'spaces': { const x = a(0); return wrap(x)(() => `every space of ${x}`) }
-    case 'cells': { const x = a(0); return wrap(x)(() => `every cell of ${x}`) }
-    case 'corners': { const x = a(0); return wrap(x)(() => `every corner of ${x}`) }
     case 'beside': { const x = a(0); const k = args[1] === undefined ? '' : a(1); return wrap(x, k)(() => `the spaces beside ${x}${k ? ` (${k})` : ''}`) }
     case 'linksWithin': { const x = a(0); const k = args[1] === undefined ? '' : a(1); return wrap(x, k)(() => `the ${k ? `${k} ` : ''}links inside ${x}`) }
     case 'links': { const x = a(0); const k = args[1] === undefined ? '' : a(1); return wrap(x, k)(() => `every ${k ? `${k} ` : ''}link of ${x}`) }
@@ -595,7 +594,14 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
     case 'link': { const x = a(0); const n = a(1); return wrap(x, n)(() => `link ${n} of ${x}`) }
     case 'linked': { const x = a(0); return wrap(x)(() => `the spaces next to ${x}`) }
     case 'go': { const x = a(0); const k = args[1] === undefined ? '' : a(1); return wrap(x, k)(() => `the space reached from ${x}${k ? ` going ${k}` : ''}`) }
-    case 'ray': { const x = a(0); const k = args[1] === undefined ? '' : a(1); return wrap(x, k)(() => `the spaces in a line from ${x}${k ? ` going ${k}` : ''}`) }
+    case 'ray': {
+      const x = a(0)
+      const t = lam(args[1])
+      const k = args[1] === undefined || t ? '' : a(1)
+      return wrap(x, k)(() => `the spaces in a line from ${x}${k ? ` going ${k}` : t ? ' by a step of its own' : ''}`)
+    }
+    case 'directions': { const x = a(0); return wrap(x)(() => `the directions of ${x}, clockwise`) }
+    case 'turn': { const x = a(0); const d = a(1); const n = a(2); return wrap(x, d, n)(() => `${d} turned ${n} steps round on ${x}`) }
     case 'linksAt': { const x = a(0); const k = args[1] === undefined ? '' : a(1); return wrap(x, k)(() => `the ${k ? `${k} ` : ''}links touching ${x}`) }
     case 'ends': { const x = a(0); return wrap(x)(() => `the two spaces ${x} joins`) }
     case 'linksBetween': { const x = a(0); const n = a(1); return wrap(x, n)(() => `the links between ${x} and ${n}`) }
@@ -617,9 +623,6 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
     case 'spaceOf': { const x = a(0); return wrap(x)(() => `the space ${x} is on`) }
     case 'rows': { const x = a(0); return wrap(x)(() => `the number of rows of ${x}`) }
     case 'cols': { const x = a(0); return wrap(x)(() => `the number of columns of ${x}`) }
-    case 'step': { const x = a(0); const r = a(1); const c = a(2); return wrap(x, r, c)(() => `the space ${r} rows and ${c} columns from ${x}`) }
-    case 'line': { const x = a(0); const r = a(1); const c = a(2); return wrap(x, r, c)(() => `the spaces from ${x} onward, ${r} rows and ${c} columns at a time`) }
-    case 'around': { const x = a(0); return wrap(x)(() => `the spaces all around ${x}`) }
     // players
     case 'next': { const x = a(0); return wrap(x)(() => (x === 'you' || x === 'the current player' ? `the next player` : `the player after ${x}`)) }
     case 'prev': { const x = a(0); return wrap(x)(() => (x === 'you' || x === 'the current player' ? `the previous player` : `the player before ${x}`)) }
@@ -712,13 +715,11 @@ function doStep(s: Extract<Stmt, { op: 'do' }>, cx: Cx, brief: boolean): string 
     case 'move': {
       if (a[2] !== undefined) return `Move ${x(a[0])} to the ${a[2] === 'bottom' || (isNode(a[2]) && a[2].op === 'lit' && a[2].value === 'bottom') ? 'bottom' : 'top'} of ${x(a[1])}`
       const track = trackStep(a[0], a[1], cx)
-      return track ? `Move ${track}` : `Move ${x(a[0])} to ${x(a[1])}`
+      if (track) return `Move ${track}`
+      const top = readTop(a[0])
+      return top ? `Move the top ${x(top.n)} of ${x(top.from)} to ${x(a[1])}` : isPlace(a[0], cx) ? `Move everything from ${x(a[0])} to ${x(a[1])}` : `Move ${x(a[0])} to ${x(a[1])}`
     }
-    case 'moveTop': return `Move the top ${x(a[2])} of ${x(a[0])} to ${x(a[1])}`
-    case 'moveAll': return `Move everything from ${x(a[0])} to ${x(a[1])}`
-    case 'reveal': return `Show ${x(a[0])} to ${x(a[1])}`
-    case 'hide': return `Hide ${x(a[0])} from everyone`
-    case 'unhide': return `Show ${x(a[0])} to everyone again`
+    case 'reveal': return a[1] === 'nobody' ? `Hide ${x(a[0])} from everyone` : a[1] === 'place' ? `Show ${x(a[0])} as its place does again` : `Show ${x(a[0])} to ${x(a[1])}`
     case 'create': return `Make ${a[2] === undefined ? 'one' : x(a[2])} new ${x(a[0])} in ${x(a[1])}`
     case 'destroy': return `Take ${x(a[0])} out of the game`
     case 'run': return `Run ${x(a[1])} on ${x(a[0])}`

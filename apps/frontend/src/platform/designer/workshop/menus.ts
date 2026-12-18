@@ -187,11 +187,10 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
           ],
         }),
         E('simul', st?.mode === 'simultaneous' ? 'Take turns one at a time' : 'Everyone chooses at once', 'add', {
-          run: d => st?.mode === 'simultaneous' ? C.setStage(d, id, {}, `${id}: one at a time.`, undefined, ['mode']) : C.setStage(d, id, { mode: 'simultaneous' }, `${id}: everyone chooses in secret, then all are revealed.`, 'afterAll'),
+          run: d => st?.mode === 'simultaneous' ? C.setStage(d, id, {}, `${id}: one at a time.`, undefined, ['mode']) : C.setStage(d, id, { mode: 'simultaneous' }, `${id}: everyone chooses in secret, then all are revealed.`),
         }),
-        E('time', 'Give it a time limit', 'add', { run: d => C.setStage(d, id, { timeLimit: '60', onTimeout: '' }, `${id} now has a 60 second limit. Change it if you like.`, 'timeLimit') }),
-        E('enter', 'When this stage starts...', 'add', { run: d => C.setStage(d, id, { onEnter: st?.onEnter ?? '' }, `Say what happens when ${id} starts.`, 'onEnter') }),
-        E('exit', 'When this stage ends...', 'add', { run: d => C.setStage(d, id, { onExit: st?.onExit ?? '' }, `Say what happens when ${id} ends.`, 'onExit') }),
+        E('time', 'Give it a time limit', 'add', { run: d => C.addPhaseRule(d, id, 'timeout', `${id} now has a 60 second limit. Change it if you like.`, { timeLimit: '60' }) }),
+        E('stageRule', 'Add a rule to this stage...', 'add', { run: d => C.addPhaseRule(d, id, 'entered', `Say what happens when ${id} starts.`) }),
         E('endHere', 'How a turn ends here...', 'add', {
           disabled: st?.mode === 'simultaneous' ? 'Everyone chooses at once here, so there is no turn to end.' : undefined,
           children: K.END_OPTIONS.map(o => E(`end-${o.value}`, o.label, 'add', { description: o.hint, run: d => K.setEndModeStage(d, id, o.value) })),
