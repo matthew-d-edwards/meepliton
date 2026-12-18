@@ -1,0 +1,1487 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Brownout",
+    "description": "Bid for generators, stock up on fuel while it is cheap, and wire up the towns of the valley. Every round runs auction, fuel market, building, then everyone secretly chooses which generators to run and is paid for the towns they light. When someone has connected the target number of towns (or after round 14, the safety limit), whoever powers the most towns that round wins; money breaks ties.",
+    "minPlayers": 2,
+    "maxPlayers": 4,
+    "teams": "none"
+  },
+  "style": {
+    "theme": {
+      "background": "#14181f",
+      "surface": "#232a36",
+      "text": "#f1f3f5",
+      "accent": "#ffb703",
+      "cardFace": "#f4f1e8",
+      "cardText": "#1b1b1b",
+      "cardBack": "#3d4f66",
+      "font": "mono"
+    }
+  },
+  "components": [
+    {
+      "id": "gen03",
+      "zone": "genDeck",
+      "props": {
+        "kind": "gen",
+        "no": 3,
+        "fuel": "coal",
+        "burn": 2,
+        "powers": 1
+      }
+    },
+    {
+      "id": "gen04",
+      "zone": "genDeck",
+      "props": {
+        "kind": "gen",
+        "no": 4,
+        "fuel": "gas",
+        "burn": 1,
+        "powers": 1
+      }
+    },
+    {
+      "id": "gen06",
+      "zone": "genDeck",
+      "props": {
+        "kind": "gen",
+        "no": 6,
+        "fuel": "coal",
+        "burn": 3,
+        "powers": 2
+      }
+    },
+    {
+      "id": "gen07",
+      "zone": "genDeck",
+      "props": {
+        "kind": "gen",
+        "no": 7,
+        "fuel": "gas",
+        "burn": 2,
+        "powers": 2
+      }
+    },
+    {
+      "id": "gen08",
+      "zone": "genDeck",
+      "props": {
+        "kind": "gen",
+        "no": 8,
+        "fuel": "wind",
+        "burn": 0,
+        "powers": 1
+      }
+    },
+    {
+      "id": "gen10",
+      "zone": "genDeck",
+      "props": {
+        "kind": "gen",
+        "no": 10,
+        "fuel": "coal",
+        "burn": 2,
+        "powers": 2
+      }
+    },
+    {
+      "id": "gen11",
+      "zone": "genDeck",
+      "props": {
+        "kind": "gen",
+        "no": 11,
+        "fuel": "gas",
+        "burn": 3,
+        "powers": 3
+      }
+    },
+    {
+      "id": "gen13",
+      "zone": "genDeck",
+      "props": {
+        "kind": "gen",
+        "no": 13,
+        "fuel": "wind",
+        "burn": 0,
+        "powers": 2
+      }
+    },
+    {
+      "id": "gen14",
+      "zone": "genDeck",
+      "props": {
+        "kind": "gen",
+        "no": 14,
+        "fuel": "coal",
+        "burn": 3,
+        "powers": 3
+      }
+    },
+    {
+      "id": "gen16",
+      "zone": "genDeck",
+      "props": {
+        "kind": "gen",
+        "no": 16,
+        "fuel": "gas",
+        "burn": 2,
+        "powers": 3
+      }
+    },
+    {
+      "id": "gen18",
+      "zone": "genDeck",
+      "props": {
+        "kind": "gen",
+        "no": 18,
+        "fuel": "coal",
+        "burn": 2,
+        "powers": 3
+      }
+    },
+    {
+      "id": "gen20",
+      "zone": "genDeck",
+      "props": {
+        "kind": "gen",
+        "no": 20,
+        "fuel": "coal",
+        "burn": 3,
+        "powers": 4
+      }
+    },
+    {
+      "id": "gen22",
+      "zone": "genDeck",
+      "props": {
+        "kind": "gen",
+        "no": 22,
+        "fuel": "gas",
+        "burn": 3,
+        "powers": 4
+      }
+    },
+    {
+      "id": "gen24",
+      "zone": "genDeck",
+      "props": {
+        "kind": "gen",
+        "no": 24,
+        "fuel": "wind",
+        "burn": 0,
+        "powers": 3
+      }
+    },
+    {
+      "id": "gen27",
+      "zone": "genDeck",
+      "props": {
+        "kind": "gen",
+        "no": 27,
+        "fuel": "gas",
+        "burn": 2,
+        "powers": 4
+      }
+    },
+    {
+      "id": "gen30",
+      "zone": "genDeck",
+      "props": {
+        "kind": "gen",
+        "no": 30,
+        "fuel": "coal",
+        "burn": 3,
+        "powers": 5
+      }
+    },
+    {
+      "id": "coalToken",
+      "zone": "depot",
+      "count": 24,
+      "props": {
+        "kind": "fuel",
+        "fuel": "coal"
+      }
+    },
+    {
+      "id": "gasToken",
+      "zone": "depot",
+      "count": 16,
+      "props": {
+        "kind": "fuel",
+        "fuel": "gas"
+      }
+    },
+    {
+      "id": "substation",
+      "zone": "yard",
+      "perPlayer": true,
+      "count": 14,
+      "props": {
+        "kind": "substation"
+      }
+    }
+  ],
+  "zones": [
+    {
+      "id": "genDeck",
+      "label": "Generator deck",
+      "scope": "shared",
+      "visibility": "hidden",
+      "layout": "pile",
+      "display": "none"
+    },
+    {
+      "id": "market",
+      "label": "Generators for auction",
+      "scope": "shared",
+      "visibility": "public",
+      "layout": "row"
+    },
+    {
+      "id": "scrapyard",
+      "label": "Scrapyard",
+      "scope": "shared",
+      "visibility": "top",
+      "layout": "pile",
+      "display": "count"
+    },
+    {
+      "id": "depot",
+      "label": "Fuel depot (not yet on the market)",
+      "scope": "shared",
+      "visibility": "public",
+      "layout": "pile",
+      "display": "none"
+    },
+    {
+      "id": "bunker",
+      "label": "Fuel store",
+      "scope": "player",
+      "visibility": "public",
+      "layout": "row"
+    },
+    {
+      "id": "plant",
+      "label": "Generators",
+      "scope": "player",
+      "visibility": "public",
+      "layout": "row"
+    },
+    {
+      "id": "yard",
+      "label": "Unbuilt substations",
+      "scope": "player",
+      "visibility": "public",
+      "layout": "pile",
+      "display": "count"
+    }
+  ],
+  "boards": [
+    {
+      "id": "land",
+      "label": "The valley",
+      "aspect": 1.5,
+      "drawLinks": true,
+      "spaces": [
+        {
+          "id": "ashmere",
+          "label": "Ashmere",
+          "x": 10,
+          "y": 14,
+          "w": 9,
+          "h": 11,
+          "outline": "round"
+        },
+        {
+          "id": "brindle",
+          "label": "Brindle",
+          "x": 31,
+          "y": 9,
+          "w": 9,
+          "h": 11,
+          "outline": "round"
+        },
+        {
+          "id": "cawdry",
+          "label": "Cawdry",
+          "x": 54,
+          "y": 12,
+          "w": 9,
+          "h": 11,
+          "outline": "round"
+        },
+        {
+          "id": "dunlow",
+          "label": "Dunlow",
+          "x": 78,
+          "y": 9,
+          "w": 9,
+          "h": 11,
+          "outline": "round"
+        },
+        {
+          "id": "eskerby",
+          "label": "Eskerby",
+          "x": 91,
+          "y": 34,
+          "w": 9,
+          "h": 11,
+          "outline": "round"
+        },
+        {
+          "id": "fennick",
+          "label": "Fennick",
+          "x": 69,
+          "y": 37,
+          "w": 9,
+          "h": 11,
+          "outline": "round"
+        },
+        {
+          "id": "garrow",
+          "label": "Garrow",
+          "x": 46,
+          "y": 38,
+          "w": 9,
+          "h": 11,
+          "outline": "round"
+        },
+        {
+          "id": "hallowell",
+          "label": "Hallowell",
+          "x": 22,
+          "y": 41,
+          "w": 9,
+          "h": 11,
+          "outline": "round"
+        },
+        {
+          "id": "inchmoor",
+          "label": "Inchmoor",
+          "x": 9,
+          "y": 68,
+          "w": 9,
+          "h": 11,
+          "outline": "round"
+        },
+        {
+          "id": "jessop",
+          "label": "Jessop",
+          "x": 31,
+          "y": 69,
+          "w": 9,
+          "h": 11,
+          "outline": "round"
+        },
+        {
+          "id": "kelbrook",
+          "label": "Kelbrook",
+          "x": 52,
+          "y": 64,
+          "w": 9,
+          "h": 11,
+          "outline": "round"
+        },
+        {
+          "id": "larkhill",
+          "label": "Larkhill",
+          "x": 73,
+          "y": 67,
+          "w": 9,
+          "h": 11,
+          "outline": "round"
+        },
+        {
+          "id": "morrow",
+          "label": "Morrow",
+          "x": 91,
+          "y": 82,
+          "w": 9,
+          "h": 11,
+          "outline": "round"
+        },
+        {
+          "id": "norwick",
+          "label": "Norwick",
+          "x": 50,
+          "y": 91,
+          "w": 9,
+          "h": 11,
+          "outline": "round"
+        }
+      ],
+      "links": [
+        {
+          "from": "ashmere",
+          "to": "brindle",
+          "kind": "line",
+          "props": {
+            "cost": 4
+          }
+        },
+        {
+          "from": "brindle",
+          "to": "cawdry",
+          "kind": "line",
+          "props": {
+            "cost": 5
+          }
+        },
+        {
+          "from": "cawdry",
+          "to": "dunlow",
+          "kind": "line",
+          "props": {
+            "cost": 5
+          }
+        },
+        {
+          "from": "dunlow",
+          "to": "eskerby",
+          "kind": "line",
+          "props": {
+            "cost": 4
+          }
+        },
+        {
+          "from": "ashmere",
+          "to": "hallowell",
+          "kind": "line",
+          "props": {
+            "cost": 5
+          }
+        },
+        {
+          "from": "brindle",
+          "to": "garrow",
+          "kind": "line",
+          "props": {
+            "cost": 6
+          }
+        },
+        {
+          "from": "brindle",
+          "to": "hallowell",
+          "kind": "line",
+          "props": {
+            "cost": 6
+          }
+        },
+        {
+          "from": "cawdry",
+          "to": "garrow",
+          "kind": "line",
+          "props": {
+            "cost": 4
+          }
+        },
+        {
+          "from": "cawdry",
+          "to": "fennick",
+          "kind": "line",
+          "props": {
+            "cost": 5
+          }
+        },
+        {
+          "from": "dunlow",
+          "to": "fennick",
+          "kind": "line",
+          "props": {
+            "cost": 6
+          }
+        },
+        {
+          "from": "eskerby",
+          "to": "fennick",
+          "kind": "line",
+          "props": {
+            "cost": 5
+          }
+        },
+        {
+          "from": "fennick",
+          "to": "garrow",
+          "kind": "line",
+          "props": {
+            "cost": 5
+          }
+        },
+        {
+          "from": "garrow",
+          "to": "hallowell",
+          "kind": "line",
+          "props": {
+            "cost": 5
+          }
+        },
+        {
+          "from": "hallowell",
+          "to": "inchmoor",
+          "kind": "line",
+          "props": {
+            "cost": 5
+          }
+        },
+        {
+          "from": "hallowell",
+          "to": "jessop",
+          "kind": "line",
+          "props": {
+            "cost": 6
+          }
+        },
+        {
+          "from": "garrow",
+          "to": "kelbrook",
+          "kind": "line",
+          "props": {
+            "cost": 6
+          }
+        },
+        {
+          "from": "garrow",
+          "to": "jessop",
+          "kind": "line",
+          "props": {
+            "cost": 7
+          }
+        },
+        {
+          "from": "fennick",
+          "to": "larkhill",
+          "kind": "line",
+          "props": {
+            "cost": 6
+          }
+        },
+        {
+          "from": "fennick",
+          "to": "kelbrook",
+          "kind": "line",
+          "props": {
+            "cost": 7
+          }
+        },
+        {
+          "from": "eskerby",
+          "to": "morrow",
+          "kind": "line",
+          "props": {
+            "cost": 9
+          }
+        },
+        {
+          "from": "eskerby",
+          "to": "larkhill",
+          "kind": "line",
+          "props": {
+            "cost": 8
+          }
+        },
+        {
+          "from": "inchmoor",
+          "to": "jessop",
+          "kind": "line",
+          "props": {
+            "cost": 4
+          }
+        },
+        {
+          "from": "jessop",
+          "to": "kelbrook",
+          "kind": "line",
+          "props": {
+            "cost": 4
+          }
+        },
+        {
+          "from": "kelbrook",
+          "to": "larkhill",
+          "kind": "line",
+          "props": {
+            "cost": 4
+          }
+        },
+        {
+          "from": "larkhill",
+          "to": "morrow",
+          "kind": "line",
+          "props": {
+            "cost": 5
+          }
+        },
+        {
+          "from": "jessop",
+          "to": "norwick",
+          "kind": "line",
+          "props": {
+            "cost": 6
+          }
+        },
+        {
+          "from": "kelbrook",
+          "to": "norwick",
+          "kind": "line",
+          "props": {
+            "cost": 5
+          }
+        },
+        {
+          "from": "larkhill",
+          "to": "norwick",
+          "kind": "line",
+          "props": {
+            "cost": 7
+          }
+        }
+      ]
+    },
+    {
+      "id": "coalMarket",
+      "label": "Coal market (cheapest coal sells first; 3 per price)",
+      "aspect": 6,
+      "spaces": [
+        {
+          "id": "c1",
+          "label": "Coal at 1",
+          "x": 9.0,
+          "y": 50,
+          "w": 15,
+          "h": 84,
+          "outline": "rect",
+          "props": {
+            "price": 1
+          }
+        },
+        {
+          "id": "c2",
+          "label": "Coal at 2",
+          "x": 25.4,
+          "y": 50,
+          "w": 15,
+          "h": 84,
+          "outline": "rect",
+          "props": {
+            "price": 2
+          }
+        },
+        {
+          "id": "c3",
+          "label": "Coal at 3",
+          "x": 41.8,
+          "y": 50,
+          "w": 15,
+          "h": 84,
+          "outline": "rect",
+          "props": {
+            "price": 3
+          }
+        },
+        {
+          "id": "c4",
+          "label": "Coal at 4",
+          "x": 58.199999999999996,
+          "y": 50,
+          "w": 15,
+          "h": 84,
+          "outline": "rect",
+          "props": {
+            "price": 4
+          }
+        },
+        {
+          "id": "c5",
+          "label": "Coal at 5",
+          "x": 74.6,
+          "y": 50,
+          "w": 15,
+          "h": 84,
+          "outline": "rect",
+          "props": {
+            "price": 5
+          }
+        },
+        {
+          "id": "c6",
+          "label": "Coal at 6",
+          "x": 91.0,
+          "y": 50,
+          "w": 15,
+          "h": 84,
+          "outline": "rect",
+          "props": {
+            "price": 6
+          }
+        }
+      ]
+    },
+    {
+      "id": "gasMarket",
+      "label": "Gas market (cheapest gas sells first; 2 per price)",
+      "aspect": 6,
+      "spaces": [
+        {
+          "id": "g2",
+          "label": "Gas at 2",
+          "x": 9.0,
+          "y": 50,
+          "w": 15,
+          "h": 84,
+          "outline": "rect",
+          "props": {
+            "price": 2
+          }
+        },
+        {
+          "id": "g3",
+          "label": "Gas at 3",
+          "x": 25.4,
+          "y": 50,
+          "w": 15,
+          "h": 84,
+          "outline": "rect",
+          "props": {
+            "price": 3
+          }
+        },
+        {
+          "id": "g4",
+          "label": "Gas at 4",
+          "x": 41.8,
+          "y": 50,
+          "w": 15,
+          "h": 84,
+          "outline": "rect",
+          "props": {
+            "price": 4
+          }
+        },
+        {
+          "id": "g5",
+          "label": "Gas at 5",
+          "x": 58.199999999999996,
+          "y": 50,
+          "w": 15,
+          "h": 84,
+          "outline": "rect",
+          "props": {
+            "price": 5
+          }
+        },
+        {
+          "id": "g6",
+          "label": "Gas at 6",
+          "x": 74.6,
+          "y": 50,
+          "w": 15,
+          "h": 84,
+          "outline": "rect",
+          "props": {
+            "price": 6
+          }
+        },
+        {
+          "id": "g7",
+          "label": "Gas at 7",
+          "x": 91.0,
+          "y": 50,
+          "w": 15,
+          "h": 84,
+          "outline": "rect",
+          "props": {
+            "price": 7
+          }
+        }
+      ]
+    }
+  ],
+  "vars": [
+    {
+      "id": "round",
+      "scope": "global",
+      "initial": 0,
+      "label": "Round",
+      "show": true,
+      "display": "none"
+    },
+    {
+      "id": "target",
+      "scope": "global",
+      "label": "Towns that end the game",
+      "show": true,
+      "compute": "count(players) == 2 ? 9 : count(players) == 3 ? 8 : 7"
+    },
+    {
+      "id": "coalStock",
+      "scope": "global",
+      "label": "Coal in the market",
+      "show": true,
+      "compute": "sum(spaces(coalMarket), s => count(s))",
+      "display": "none"
+    },
+    {
+      "id": "coalPrice",
+      "scope": "global",
+      "label": "Coal price (0 when sold out)",
+      "show": true,
+      "compute": "priceAt(coalMarket)"
+    },
+    {
+      "id": "gasStock",
+      "scope": "global",
+      "label": "Gas in the market",
+      "show": true,
+      "compute": "sum(spaces(gasMarket), s => count(s))",
+      "display": "none"
+    },
+    {
+      "id": "gasPrice",
+      "scope": "global",
+      "label": "Gas price (0 when sold out)",
+      "show": true,
+      "compute": "priceAt(gasMarket)"
+    },
+    {
+      "id": "lot",
+      "scope": "global",
+      "initial": null,
+      "label": "Generator being auctioned",
+      "show": false
+    },
+    {
+      "id": "bid",
+      "scope": "global",
+      "initial": 0,
+      "label": "Current bid",
+      "show": false
+    },
+    {
+      "id": "highBidder",
+      "scope": "global",
+      "initial": null,
+      "label": "High bidder",
+      "show": false
+    },
+    {
+      "id": "bidders",
+      "scope": "global",
+      "initial": [],
+      "label": "Still bidding",
+      "show": false
+    },
+    {
+      "id": "finalRound",
+      "scope": "global",
+      "initial": false,
+      "label": "Final round",
+      "show": false
+    },
+    {
+      "id": "closing",
+      "scope": "global",
+      "initial": false,
+      "label": "Game is being scored",
+      "show": false
+    },
+    {
+      "id": "money",
+      "scope": "player",
+      "initial": 50,
+      "label": "Money",
+      "show": true
+    },
+    {
+      "id": "coal",
+      "scope": "player",
+      "label": "Coal",
+      "show": true,
+      "compute": "held(player, \"coal\")"
+    },
+    {
+      "id": "gas",
+      "scope": "player",
+      "label": "Gas",
+      "show": true,
+      "compute": "held(player, \"gas\")"
+    },
+    {
+      "id": "towns",
+      "scope": "player",
+      "label": "Towns connected",
+      "show": true,
+      "compute": "count(sites(player))"
+    },
+    {
+      "id": "powered",
+      "scope": "player",
+      "initial": 0,
+      "label": "Towns powered last supply",
+      "show": true
+    },
+    {
+      "id": "auctionDone",
+      "scope": "player",
+      "initial": false,
+      "label": "Finished with the auction",
+      "show": false
+    },
+    {
+      "id": "done",
+      "scope": "player",
+      "initial": false,
+      "label": "Finished this step",
+      "show": false
+    }
+  ],
+  "functions": [
+    {
+      "id": "genName",
+      "params": [
+        "c"
+      ],
+      "body": "\"#\" + str(c.no) + \" \" + c.fuel + \" \" + (c.burn == 0 ? \"\" : str(c.burn) + \"→\") + \"⚡\" + str(c.powers)"
+    },
+    {
+      "id": "sites",
+      "params": [
+        "p"
+      ],
+      "body": "filter(spaces(land), s => any(s, c => c.owner == p))"
+    },
+    {
+      "id": "slots",
+      "params": [],
+      "body": "count(players) == 4 ? 3 : 2"
+    },
+    {
+      "id": "fee",
+      "params": [
+        "s"
+      ],
+      "body": "10 + 5 * count(s)"
+    },
+    {
+      "id": "linkCost",
+      "params": [
+        "p",
+        "s"
+      ],
+      "body": "isEmpty(sites(p)) ? 0 : minOf(map(sites(p), t => pathCost(t, s, l => l.cost)))"
+    },
+    {
+      "id": "buildCost",
+      "params": [
+        "p",
+        "s"
+      ],
+      "body": "fee(s) + linkCost(p, s)"
+    },
+    {
+      "id": "cheapest",
+      "params": [
+        "b"
+      ],
+      "body": "first(filter(spaces(b), s => not isEmpty(s)))"
+    },
+    {
+      "id": "priceAt",
+      "params": [
+        "b"
+      ],
+      "body": "cheapest(b) == null ? 0 : cheapest(b).price"
+    },
+    {
+      "id": "held",
+      "params": [
+        "p",
+        "f"
+      ],
+      "body": "countWhere(p.bunker, c => c.fuel == f)"
+    },
+    {
+      "id": "room",
+      "params": [
+        "p",
+        "f"
+      ],
+      "body": "2 * sum(filter(p.plant, c => c.fuel == f), c => c.burn)"
+    },
+    {
+      "id": "bestGen",
+      "params": [
+        "p"
+      ],
+      "body": "isEmpty(p.plant) ? 0 : maxOf(map(p.plant, c => c.no))"
+    },
+    {
+      "id": "bit",
+      "params": [
+        "m",
+        "i"
+      ],
+      "body": "m / at([1, 2, 4], i) % 2 == 1"
+    },
+    {
+      "id": "running",
+      "params": [
+        "p",
+        "m"
+      ],
+      "body": "filter(p.plant, g => bit(m, indexOf(p.plant, g)))"
+    },
+    {
+      "id": "fuelFor",
+      "params": [
+        "p",
+        "m",
+        "f"
+      ],
+      "body": "sum(filter(running(p, m), g => g.fuel == f), g => g.burn)"
+    },
+    {
+      "id": "canRun",
+      "params": [
+        "p",
+        "m"
+      ],
+      "body": "fuelFor(p, m, \"coal\") <= held(p, \"coal\") and fuelFor(p, m, \"gas\") <= held(p, \"gas\")"
+    },
+    {
+      "id": "lights",
+      "params": [
+        "p",
+        "m"
+      ],
+      "body": "min(sum(running(p, m), g => g.powers), count(sites(p)))"
+    },
+    {
+      "id": "genTag",
+      "params": [
+        "p",
+        "m",
+        "i"
+      ],
+      "body": "count(p.plant) > i and bit(m, i) ? (m % at([1, 2, 4], i) > 0 ? \" + \" : \"\") + \"#\" + str(at(p.plant, i).no) : \"\""
+    },
+    {
+      "id": "planName",
+      "params": [
+        "p",
+        "m"
+      ],
+      "body": "(m == 0 ? \"nothing\" : genTag(p, m, 0) + genTag(p, m, 1) + genTag(p, m, 2)) + \" (lights \" + str(lights(p, m)) + \")\""
+    },
+    {
+      "id": "masks",
+      "params": [
+        "p"
+      ],
+      "body": "range(0, at([0, 1, 3, 7], count(p.plant)))"
+    },
+    {
+      "id": "plans",
+      "params": [
+        "p"
+      ],
+      "body": "map(filter(masks(p), m => canRun(p, m)), m => planName(p, m))"
+    },
+    {
+      "id": "payout",
+      "params": [
+        "k"
+      ],
+      "body": "at([10, 22, 33, 43, 52, 60, 67, 73, 78, 82, 85, 87, 88, 89, 90], k)"
+    }
+  ],
+  "procedures": [
+    {
+      "id": "restock",
+      "params": [
+        "b",
+        "f",
+        "units",
+        "perPrice"
+      ],
+      "body": "// New fuel fills the dearest price that still has room, so a full market is a cheap market.\nforeach (i in range(1, units)) {\n  var slot = last(filter(spaces(b), s => count(s) < perPrice));\n  var token = first(filter(depot, c => c.fuel == f));\n  if (slot != null and token != null) {\n    move(token, slot);\n  }\n}"
+    },
+    {
+      "id": "burn",
+      "params": [
+        "p",
+        "f",
+        "units"
+      ],
+      "body": "foreach (token in take(filter(p.bunker, c => c.fuel == f), units)) {\n  move(token, depot);\n}"
+    },
+    {
+      "id": "trim",
+      "params": [
+        "p",
+        "f"
+      ],
+      "body": "// Fuel that no longer fits in any generator goes back to the depot.\nforeach (token in drop(filter(p.bunker, c => c.fuel == f), room(p, f))) {\n  move(token, depot);\n}"
+    },
+    {
+      "id": "award",
+      "params": [],
+      "body": "highBidder.money -= bid;\nmove(lot, highBidder.plant);\nhighBidder.auctionDone = true;\nlog(highBidder.name + \" wins generator \" + genName(lot) + \" for \" + str(bid) + \".\");\nif (not isEmpty(genDeck)) {\n  move(top(genDeck), market);\n  log(\"Generator \" + genName(top(market)) + \" comes onto the market.\");\n}\nlot = null;\nbidders = [];"
+    },
+    {
+      "id": "afterLot",
+      "params": [],
+      "body": "// Called whenever the auction step needs its next decision.\nvar crowded = filter(order, p => count(p.plant) > 3);\nif (not isEmpty(crowded)) {\n  current = first(crowded);\n  enter(\"scrap\");\n} else {\n  var waiting = filter(order, p => not p.auctionDone);\n  if (isEmpty(waiting) or isEmpty(market)) {\n    goto(\"fuel\");\n  } else {\n    current = first(waiting);\n  }\n}"
+    },
+    {
+      "id": "advance",
+      "params": [
+        "nextPhase"
+      ],
+      "body": "// Fuel and building go in reverse turn order: the player in last place acts first.\nvar waiting = filter(reverse(order), p => not p.done);\nif (isEmpty(waiting)) {\n  goto(nextPhase);\n} else {\n  current = first(waiting);\n}"
+    }
+  ],
+  "setup": "// The eight small generators come out first; the big ones are shuffled beneath them.\nforeach (g in filter(genDeck, c => c.no <= 13)) {\n  move(g, market);\n}\nshuffle(market);\nshuffle(genDeck);\nmoveAll(market, genDeck);\nmoveTop(genDeck, market, 4);\nrestock(coalMarket, \"coal\", 12, 3);\nrestock(gasMarket, \"gas\", 8, 2);\nlog(\"Welcome to the valley. Connect \" + str(target) + \" towns to trigger the final round.\");",
+  "phases": [
+    {
+      "id": "turnOrder",
+      "label": "Turn order",
+      "actions": [],
+      "onEnter": "round += 1;\n// The leader goes first: most towns, then the biggest generator. Ties keep the earlier order.\norder = sortBy(order, p => 0 - (count(sites(p)) * 100 + bestGen(p)));\nvar names = \"\";\nforeach (p in order) {\n  p.auctionDone = false;\n  names = names + (names == \"\" ? \"\" : \", \") + p.name;\n}\nlog(\"Round \" + str(round) + \". Turn order: \" + names + \".\");\ngoto(\"auction\");"
+    },
+    {
+      "id": "auction",
+      "label": "Auction",
+      "active": "current",
+      "prompt": "Put a generator up for auction (you open at its number), or sit this auction out.",
+      "onEnter": "afterLot();",
+      "onResume": "afterLot();",
+      "actions": [
+        "nominate",
+        "sitOut"
+      ]
+    },
+    {
+      "id": "bidding",
+      "label": "Bidding",
+      "active": "current",
+      "prompt": "Raise the bid or drop out. The last bidder left buys the generator.",
+      "onEnter": "current = at(bidders, (indexOf(bidders, highBidder) + 1) % count(bidders));",
+      "actions": [
+        "raise",
+        "dropOut"
+      ]
+    },
+    {
+      "id": "scrap",
+      "label": "Scrap a generator",
+      "active": "current",
+      "prompt": "You may run only three generators. Choose one to scrap.",
+      "actions": [
+        "scrapGen"
+      ]
+    },
+    {
+      "id": "fuel",
+      "label": "Fuel market",
+      "active": "current",
+      "prompt": "Buy fuel one unit at a time. Prices rise as the market empties.",
+      "onEnter": "log(\"The fuel market opens: coal \" + str(coalPrice) + \", gas \" + str(gasPrice) + \".\");\nforeach (p in players) {\n  // Players with nowhere to store fuel are skipped.\n  p.done = room(p, \"coal\") + room(p, \"gas\") == 0;\n}\nadvance(\"build\");",
+      "actions": [
+        "buyCoal",
+        "buyGas",
+        "doneFuel"
+      ]
+    },
+    {
+      "id": "build",
+      "label": "Building",
+      "active": "current",
+      "prompt": "Connect towns: pay the town fee plus the cheapest line from your network.",
+      "onEnter": "foreach (p in players) {\n  p.done = false;\n}\nadvance(\"supply\");",
+      "actions": [
+        "connect",
+        "doneBuilding"
+      ]
+    },
+    {
+      "id": "supply",
+      "label": "Supply",
+      "active": "all",
+      "mode": "simultaneous",
+      "prompt": "Secretly choose which generators to run. Each burns its fuel; together they light up to as many towns as you have connected.",
+      "onEnter": "foreach (p in players) {\n  p.powered = 0;\n}\nlog(\"Supply: everyone secretly chooses which generators to run.\");",
+      "resolveOrder": "order",
+      "afterAll": "if (finalRound) {\n  closing = true;\n} else if (round >= 14) {\n  log(\"Round 14 is over: the grid inspectors call time.\");\n  closing = true;\n} else {\n  goto(\"upkeep\");\n}",
+      "actions": [
+        "power"
+      ]
+    },
+    {
+      "id": "upkeep",
+      "label": "Restock",
+      "actions": [],
+      "onEnter": "restock(coalMarket, \"coal\", 3 + count(players), 3);\nrestock(gasMarket, \"gas\", 1 + count(players), 2);\nif (not isEmpty(market) and not isEmpty(genDeck)) {\n  var oldest = minBy(market, c => c.no);\n  move(oldest, scrapyard);\n  move(top(genDeck), market);\n  log(\"Generator \" + genName(oldest) + \" is retired; \" + genName(top(market)) + \" comes onto the market.\");\n}\nlog(\"The fuel market is restocked.\");\ngoto(\"turnOrder\");"
+    }
+  ],
+  "rules": [
+    {
+      "id": "lastRound",
+      "on": "always",
+      "if": "not finalRound and any(players, p => count(sites(p)) >= target)",
+      "do": "var builder = first(filter(order, p => count(sites(p)) >= target));\nfinalRound = true;\nlog(builder.name + \" has connected \" + str(target) + \" towns. This is the final round!\");"
+    },
+    {
+      "id": "finalCount",
+      "on": "always",
+      "if": "closing",
+      "do": "closing = false;\nvar best = maxOf(map(players, p => p.powered));\nvar leaders = filter(players, p => p.powered == best);\nvar richest = maxOf(map(leaders, p => p.money));\nvar winners = filter(leaders, p => p.money == richest);\nforeach (p in players) {\n  log(p.name + \" powered \" + str(p.powered) + (p.powered == 1 ? \" town\" : \" towns\") + \" and has \" + str(p.money) + \" money.\");\n}\nforeach (w in winners) {\n  log(w.name + \" wins!\");\n}\nendGame(winners);"
+    }
+  ],
+  "actions": [
+    {
+      "id": "nominate",
+      "label": "Put up for auction",
+      "params": [
+        {
+          "name": "card",
+          "label": "Generator",
+          "from": "market"
+        }
+      ],
+      "require": [
+        {
+          "when": "me.money >= card.no",
+          "message": "You cannot afford the opening bid for that generator."
+        }
+      ],
+      "effect": "lot = card;\nbid = card.no;\nhighBidder = me;\nbidders = filter(order, p => not p.auctionDone);\nlog(me.name + \" puts generator \" + genName(card) + \" up for auction at \" + str(bid) + \".\");\nif (count(bidders) == 1) {\n  // Nobody is left to bid against.\n  award();\n  afterLot();\n} else {\n  enter(\"bidding\");\n}"
+    },
+    {
+      "id": "sitOut",
+      "label": "Sit out the auction",
+      "params": [],
+      "require": [],
+      "effect": "me.auctionDone = true;\nlog(me.name + \" buys no generator this round.\");\nafterLot();"
+    },
+    {
+      "id": "raise",
+      "label": "Raise the bid",
+      "params": [
+        {
+          "name": "amount",
+          "label": "Raise by",
+          "from": "[1, 2, 5, 10]"
+        }
+      ],
+      "require": [
+        {
+          "when": "me.money >= bid + amount",
+          "message": "You do not have enough money for that bid."
+        }
+      ],
+      "effect": "bid += amount;\nhighBidder = me;\nlog(me.name + \" bids \" + str(bid) + \".\");\ncurrent = at(bidders, (indexOf(bidders, me) + 1) % count(bidders));"
+    },
+    {
+      "id": "dropOut",
+      "confirm": true,
+      "label": "Drop out",
+      "params": [],
+      "require": [],
+      "effect": "var following = at(bidders, (indexOf(bidders, me) + 1) % count(bidders));\nbidders = without(bidders, me);\nlog(me.name + \" drops out of the bidding.\");\nif (count(bidders) == 1) {\n  award();\n  leave();\n} else {\n  current = following;\n}"
+    },
+    {
+      "id": "scrapGen",
+      "confirm": true,
+      "label": "Scrap",
+      "params": [
+        {
+          "name": "card",
+          "label": "Generator",
+          "from": "me.plant"
+        }
+      ],
+      "require": [],
+      "effect": "move(card, scrapyard);\ntrim(me, \"coal\");\ntrim(me, \"gas\");\nlog(me.name + \" scraps generator \" + genName(card) + \".\");\nleave();"
+    },
+    {
+      "id": "buyCoal",
+      "label": "Buy 1 coal",
+      "params": [],
+      "require": [
+        {
+          "when": "coalStock > 0",
+          "message": "The coal market is empty."
+        },
+        {
+          "when": "me.coal < room(me, \"coal\")",
+          "message": "Your coal generators cannot store any more (twice what they burn)."
+        },
+        {
+          "when": "me.money >= coalPrice",
+          "message": "You cannot afford coal at this price."
+        }
+      ],
+      "effect": "var cost = coalPrice;\nme.money -= cost;\nmove(top(cheapest(coalMarket)), me.bunker);\nlog(me.name + \" buys coal for \" + str(cost) + \".\");"
+    },
+    {
+      "id": "buyGas",
+      "label": "Buy 1 gas",
+      "params": [],
+      "require": [
+        {
+          "when": "gasStock > 0",
+          "message": "The gas market is empty."
+        },
+        {
+          "when": "me.gas < room(me, \"gas\")",
+          "message": "Your gas generators cannot store any more (twice what they burn)."
+        },
+        {
+          "when": "me.money >= gasPrice",
+          "message": "You cannot afford gas at this price."
+        }
+      ],
+      "effect": "var cost = gasPrice;\nme.money -= cost;\nmove(top(cheapest(gasMarket)), me.bunker);\nlog(me.name + \" buys gas for \" + str(cost) + \".\");"
+    },
+    {
+      "id": "doneFuel",
+      "label": "Finish buying fuel",
+      "params": [],
+      "require": [],
+      "effect": "me.done = true;\nadvance(\"build\");"
+    },
+    {
+      "id": "connect",
+      "label": "Connect a town",
+      "params": [
+        {
+          "name": "town",
+          "label": "Town",
+          "from": "filter(spaces(land), s => count(s) < slots() and not any(s, c => c.owner == me))"
+        }
+      ],
+      "require": [
+        {
+          "when": "me.money >= buildCost(me, town)",
+          "message": "You cannot afford that town: its fee (10, plus 5 for each company already there) plus the cheapest line from your network."
+        }
+      ],
+      "effect": "var cost = buildCost(me, town);\nme.money -= cost;\nmove(top(me.yard), town);\nlog(me.name + \" connects \" + town.label + \" for \" + str(cost) + \".\");"
+    },
+    {
+      "id": "doneBuilding",
+      "label": "Finish building",
+      "params": [],
+      "require": [],
+      "effect": "me.done = true;\nadvance(\"supply\");"
+    },
+    {
+      "id": "power",
+      "label": "Run generators",
+      "params": [
+        {
+          "name": "run",
+          "label": "Generators to run",
+          "from": "plans(me)"
+        }
+      ],
+      "require": [],
+      "effect": "var mask = first(filter(masks(me), m => planName(me, m) == run));\nvar lit = lights(me, mask);\nforeach (g in running(me, mask)) {\n  if (g.burn > 0) {\n    burn(me, g.fuel, g.burn);\n  }\n}\nme.powered = lit;\nvar income = payout(lit);\nme.money += income;\nlog(me.name + \" runs \" + run + \": \" + str(lit) + (lit == 1 ? \" town\" : \" towns\") + \" powered, earning \" + str(income) + \".\");"
+    }
+  ],
+  "table": {
+    "areas": [
+      {
+        "show": "land",
+        "col": 1,
+        "row": 1,
+        "w": 8,
+        "h": 3
+      },
+      {
+        "show": "status",
+        "col": 9,
+        "row": 1,
+        "w": 4,
+        "h": 1
+      },
+      {
+        "show": "fuel",
+        "col": 9,
+        "row": 2,
+        "w": 4,
+        "h": 2
+      },
+      {
+        "show": "me",
+        "col": 1,
+        "row": 4,
+        "w": 8,
+        "h": 1
+      },
+      {
+        "show": "players",
+        "col": 9,
+        "row": 4,
+        "w": 4,
+        "h": 1
+      },
+      {
+        "show": "log",
+        "col": 1,
+        "row": 5,
+        "w": 12,
+        "h": 1
+      }
+    ],
+    "phone": [
+      "status",
+      "land",
+      "me",
+      "fuel",
+      "players",
+      "log"
+    ],
+    "playerPanel": [
+      "money",
+      "coal",
+      "gas",
+      "towns",
+      "powered",
+      "bunker",
+      "plant",
+      "yard"
+    ],
+    "group": [
+      {
+        "id": "fuel",
+        "label": "Markets",
+        "show": [
+          "market",
+          "coalMarket",
+          "gasMarket"
+        ],
+        "tabs": true
+      }
+    ]
+  },
+  "view": {
+    "card": {
+      "label": "card.kind == \"gen\" ? genName(card) : card.kind == \"fuel\" ? card.fuel : card.owner.name",
+      "color": "card.kind == \"substation\" ? seatColor(card.owner) : card.fuel == \"coal\" ? \"dark\" : card.fuel == \"gas\" ? \"gold\" : \"green\"",
+      "outline": "card.kind == \"gen\" ? \"rect\" : \"round\"",
+      "aspect": "card.kind == \"gen\" ? 130 : 100"
+    },
+    "link": {
+      "label": "str(link.cost)",
+      "color": "\"gray\""
+    },
+    "status": "\"Round \" + str(round) + \" of 14   Coal: \" + str(coalStock) + \" left, price \" + str(coalPrice) + \"   Gas: \" + str(gasStock) + \" left, price \" + str(gasPrice) + (phase == \"bidding\" ? \"   Bid: \" + str(bid) + \" by \" + highBidder.name + \" for \" + genName(lot) : \"\") + (finalRound ? \"   FINAL ROUND\" : \"\")"
+  },
+  "result": {
+    "score": "player.powered"
+  }
+}

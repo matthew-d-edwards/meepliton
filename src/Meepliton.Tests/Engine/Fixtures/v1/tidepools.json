@@ -1,0 +1,278 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Tidepools",
+    "description": "Take turns placing one of your creatures on an empty space next to a rock or another creature. Urchins may not touch another urchin, and a starfish needs at least two occupied neighbours. When nobody can place, creatures in colonies of two or more score 1 each (your largest colony counts double), urchins score for rival neighbours, each starfish scores 1 for every different kind of thing next to it, each rock gives 3 to whoever has the most creatures around it, and players in the later half of the turn order get 1 point.",
+    "minPlayers": 2,
+    "maxPlayers": 4,
+    "teams": "none"
+  },
+  "style": {
+    "theme": {
+      "background": "#08323a",
+      "surface": "#0f4a54",
+      "text": "#eefbf7",
+      "accent": "#ff9e7a",
+      "cardFace": "#f3fbf9",
+      "cardText": "#10302f",
+      "cardBack": "#2a7f86",
+      "font": "sans"
+    }
+  },
+  "boards": [
+    {
+      "id": "pool",
+      "label": "Tidepool",
+      "generate": {
+        "kind": "hex",
+        "rows": 5,
+        "cols": 7
+      }
+    }
+  ],
+  "components": [
+    {
+      "id": "rocks",
+      "zone": "shore",
+      "count": 5,
+      "props": {
+        "kind": "rock",
+        "name": "Rock"
+      }
+    },
+    {
+      "id": "limpets",
+      "zone": "supply",
+      "perPlayer": true,
+      "count": 8,
+      "props": {
+        "kind": "limpet",
+        "name": "Limpet"
+      }
+    },
+    {
+      "id": "urchins",
+      "zone": "supply",
+      "perPlayer": true,
+      "count": 4,
+      "props": {
+        "kind": "urchin",
+        "name": "Urchin"
+      }
+    },
+    {
+      "id": "starfish",
+      "zone": "supply",
+      "perPlayer": true,
+      "count": 4,
+      "props": {
+        "kind": "starfish",
+        "name": "Starfish"
+      }
+    }
+  ],
+  "zones": [
+    {
+      "id": "shore",
+      "label": "Shore",
+      "scope": "shared",
+      "visibility": "hidden",
+      "layout": "pile"
+    },
+    {
+      "id": "supply",
+      "label": "Creatures",
+      "scope": "player",
+      "visibility": "public",
+      "layout": "row"
+    }
+  ],
+  "vars": [
+    {
+      "id": "score",
+      "scope": "player",
+      "initial": 0,
+      "label": "Score",
+      "show": false
+    },
+    {
+      "id": "tideIn",
+      "scope": "global",
+      "initial": false,
+      "label": "Tide is in",
+      "show": false
+    }
+  ],
+  "functions": [
+    {
+      "id": "mine",
+      "params": [
+        "s",
+        "p"
+      ],
+      "body": "not isEmpty(s) and top(s).owner == p"
+    },
+    {
+      "id": "rival",
+      "params": [
+        "s",
+        "p"
+      ],
+      "body": "not isEmpty(s) and top(s).owner != null and top(s).owner != p"
+    },
+    {
+      "id": "hasKind",
+      "params": [
+        "s",
+        "k"
+      ],
+      "body": "not isEmpty(s) and top(s).kind == k"
+    },
+    {
+      "id": "occupiedAround",
+      "params": [
+        "s"
+      ],
+      "body": "countWhere(linked(s), n => not isEmpty(n))"
+    },
+    {
+      "id": "fits",
+      "params": [
+        "k",
+        "s"
+      ],
+      "body": "isEmpty(s) and occupiedAround(s) >= (k == \"starfish\" ? 2 : 1) and (k != \"urchin\" or not any(linked(s), n => hasKind(n, \"urchin\")))"
+    },
+    {
+      "id": "kindsLeft",
+      "params": [
+        "p"
+      ],
+      "body": "distinct(map(p.supply, c => c.kind))"
+    },
+    {
+      "id": "canPlace",
+      "params": [
+        "p"
+      ],
+      "body": "any(kindsLeft(p), k => any(spaces(pool), s => fits(k, s)))"
+    },
+    {
+      "id": "homes",
+      "params": [
+        "p"
+      ],
+      "body": "filter(spaces(pool), s => mine(s, p))"
+    },
+    {
+      "id": "colonySize",
+      "params": [
+        "s",
+        "p"
+      ],
+      "body": "count(spread(s, n => mine(n, p)))"
+    },
+    {
+      "id": "stingPoints",
+      "params": [
+        "p"
+      ],
+      "body": "sum(filter(homes(p), s => top(s).kind == \"urchin\"), s => countWhere(linked(s), n => rival(n, p)))"
+    },
+    {
+      "id": "starPoints",
+      "params": [
+        "p"
+      ],
+      "body": "sum(filter(homes(p), s => top(s).kind == \"starfish\"), s => count(distinct(map(filter(linked(s), n => not isEmpty(n)), n => top(n).kind))))"
+    },
+    {
+      "id": "grip",
+      "params": [
+        "r",
+        "p"
+      ],
+      "body": "countWhere(linked(r), n => mine(n, p))"
+    },
+    {
+      "id": "holdsRock",
+      "params": [
+        "r",
+        "p"
+      ],
+      "body": "grip(r, p) > 0 and all(players, q => q == p or grip(r, q) < grip(r, p))"
+    },
+    {
+      "id": "rockPoints",
+      "params": [
+        "p"
+      ],
+      "body": "3 * countWhere(spaces(pool), r => hasKind(r, \"rock\") and holdsRock(r, p))"
+    }
+  ],
+  "setup": "var rockCount = count(players) == 3 ? 5 : 3;\nforeach (i in range(1, rockCount)) {\n  var open = filter(spaces(pool), s => isEmpty(s));\n  move(top(shore), at(open, random(0, count(open) - 1)));\n}\nforeach (spare in map(shore, r => r)) {\n  destroy(spare);\n}\nlog(\"The tide goes out, leaving \" + str(rockCount) + \" rocks in the pool.\");",
+  "phases": [
+    {
+      "id": "place",
+      "label": "Place a creature",
+      "active": "current",
+      "prompt": "Place a creature on an empty space next to a rock or another creature.",
+      "actions": [
+        "place"
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "tideComesIn",
+      "on": "always",
+      "if": "tideIn",
+      "do": "foreach (p in players) {\n  var sizes = map(homes(p), s => colonySize(s, p));\n  var big = isEmpty(sizes) ? 0 : maxOf(sizes);\n  var colonies = countWhere(sizes, n => n >= 2) + (big >= 2 ? big : 0);\n  var stings = stingPoints(p);\n  var stars = starPoints(p);\n  var rocksHeld = rockPoints(p);\n  var late = p.seat * 2 >= count(players) ? 1 : 0;\n  p.score = colonies + stings + stars + rocksHeld + late;\n  log(p.name + \" scores \" + str(p.score) + \": colonies \" + str(colonies) + \" (largest \" + str(big) + \"), urchin stings \" + str(stings) + \", starfish \" + str(stars) + \", rocks \" + str(rocksHeld) + (late > 0 ? \", going later 1\" : \"\") + \".\");\n}\nvar best = maxOf(map(players, p => p.score));\nvar winners = filter(players, p => p.score == best);\nlog((count(winners) == 1 ? first(winners).name + \" wins\" : \"A shared win\") + \" with \" + str(best) + \" points.\");\nendGame(winners);"
+    }
+  ],
+  "actions": [
+    {
+      "id": "place",
+      "label": "Place",
+      "params": [
+        {
+          "name": "creature",
+          "label": "Creature",
+          "from": "map(kindsLeft(me), k => first(filter(me.supply, c => c.kind == k)))"
+        },
+        {
+          "name": "spot",
+          "label": "Space",
+          "from": "filter(spaces(pool), s => isEmpty(s))"
+        }
+      ],
+      "require": [
+        {
+          "when": "occupiedAround(spot) >= 1",
+          "message": "Place next to a rock or another creature."
+        },
+        {
+          "when": "creature.kind != \"starfish\" or occupiedAround(spot) >= 2",
+          "message": "A starfish needs at least two occupied spaces next to it."
+        },
+        {
+          "when": "creature.kind != \"urchin\" or not any(linked(spot), n => hasKind(n, \"urchin\"))",
+          "message": "An urchin may not be placed next to another urchin."
+        }
+      ],
+      "effect": "move(creature, spot);\nlog(me.name + \" places \" + (creature.kind == \"urchin\" ? \"an urchin\" : \"a \" + creature.kind) + \" at \" + spot.label + \".\");\nvar i = indexOf(order, me);\nvar after = concat(drop(order, i + 1), take(order, i + 1));\nvar able = filter(after, p => canPlace(p));\nif (isEmpty(able)) {\n  log(\"Nobody can place another creature.\");\n  tideIn = true;\n} else {\n  foreach (p in take(after, indexOf(after, first(able)))) {\n    log(p.name + \" cannot place and is skipped.\");\n  }\n  current = first(able);\n}"
+    }
+  ],
+  "result": {
+    "score": "player.score"
+  },
+  "view": {
+    "card": {
+      "label": "card.kind == \"rock\" ? \"Rock\" : card.kind == \"limpet\" ? \"Limpet\" : card.kind == \"urchin\" ? \"Urchin ✹\" : \"Starfish ★\"",
+      "color": "card.kind == \"rock\" ? \"#6b7280\" : seatColor(card.owner)",
+      "outline": "card.kind == \"rock\" ? \"rect\" : \"round\"",
+      "aspect": "100"
+    },
+    "status": "\"Empty spaces: \" + str(countWhere(spaces(pool), s => isEmpty(s)))"
+  }
+}
