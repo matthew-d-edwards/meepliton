@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
+import AiAssistants from './AiAssistants'
 import './account.css'
 
 interface ProfileData {
@@ -568,6 +569,8 @@ export default function ProfilePage() {
             </div>
           )}
         </section>
+
+        <AiAssistants />
       </main>
     </div>
   )
