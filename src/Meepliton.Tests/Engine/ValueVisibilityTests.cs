@@ -252,30 +252,6 @@ public class ValueVisibilityTests
         Assert.Equal(n.GetRawText(), second.Normalized!.RootElement.GetRawText());
     }
 
-    [Fact]
-    public void The_spellings_of_version_2_give_the_same_game_and_are_refused_in_version_3()
-    {
-        var old = Game();
-        old["schemaVersion"] = 2;
-        var subs = old["components"]![0]!.AsObject();
-        subs.Remove("vars");
-        subs["state"] = JsonNode.Parse("""{ "rank": { "type": "number", "min": 0, "max": 9999, "visibility": "owner" } }""");
-        var sea = old["boards"]![0]!.AsObject();
-        sea.Remove("vars");
-        sea["state"] = JsonNode.Parse("""{ "shot": { "type": "choice", "values": ["none", "miss", "hit"] }, "depth": { "type": "any", "initial": 0, "visibility": "owner" } }""");
-        var two = Validate(old);
-        Assert.True(two.IsValid, Diagnose(old));
-        var asThree = Game();
-        asThree["boards"]![0]!["vars"]![1]!["type"] = "any";
-        Assert.Equal(Validate(asThree).Normalized!.RootElement.GetRawText(), two.Normalized!.RootElement.GetRawText());
-
-        old["schemaVersion"] = 3;
-        var errors = Validate(old).Diagnostics.Where(d => d.Severity == Diagnostic.Error).ToList();
-        Assert.Contains(errors, d => d.Path == "components[0].state"
-            && d.Message == "\"state\" is how schemaVersion 2 wrote this. Write a \"vars\" list of { \"id\", \"initial\" }, or set schemaVersion back to 2.");
-        Assert.Contains(errors, d => d.Path == "boards[0].state");
-    }
-
     [Theory]
     [InlineData("zones", """{ "id": "pool", "vars": [ { "id": "open", "visibility": "owner" } ] }""", "zones[1].vars[0].visibility", "Only a value of a player's zone or board can have 'owner' visibility.")]
     [InlineData("zones", """{ "id": "pool", "counts": "owner" }""", "zones[1].counts", "Only player zones can show their counts to the 'owner' only.")]
@@ -316,33 +292,6 @@ public class ValueVisibilityTests
         var state = Start(game);
         Assert.Null(Do(game, ref state, "p1", "step").Rejection);
         Assert.Equal("""[":sun to rain","p1:steady to shaky","c1:calm to cross","pool:low to high","a:off to on","ab:shut to ajar"]""", GlobalVar(state, "seen").GetRawText());
-    }
-
-    /// <summary>A built-in that was a second name for another is respelled when the rule is checked; a game's own function of that name is left alone.</summary>
-    [Fact]
-    public void An_old_function_name_is_respelled_unless_the_game_wrote_one_of_that_name()
-    {
-        const string board = """
-            "schemaVersion": 3,
-            "boards": [ { "id": "g", "generate": { "kind": "grid", "rows": 3, "cols": 3 } } ],
-            "vars": [ { "id": "n", "initial": 0 } ], "phases": [ { "id": "main", "actions": ["go"] } ],
-            "actions": [ { "id": "go", "effect": "n = count(neighbors(space(g, 1, 1)));" } ]
-            """;
-        var old = Validate(WithSections(board));
-        Assert.True(old.IsValid);
-        Assert.Contains("\"fn\":\"linked\"", old.Normalized!.RootElement.GetRawText());
-        Assert.DoesNotContain("neighbors", old.Normalized.RootElement.GetRawText());
-        var state = Start(old.Game!);
-        Do(old.Game!, ref state, "p1", "go");
-        Assert.Equal(4, GlobalVar(state, "n").GetInt32());
-
-        var own = Validate(WithSections(board + """, "functions": [ { "id": "neighbors", "params": ["s"], "body": "[s]" } ]"""));
-        Assert.True(own.IsValid);
-        Assert.Contains("\"fn\":\"neighbors\"", own.Normalized!.RootElement.GetRawText());
-        state = Start(own.Game!);
-        Do(own.Game!, ref state, "p1", "go");
-        Assert.Equal(1, GlobalVar(state, "n").GetInt32());
-        Assert.DoesNotContain(GameEngine.Catalog().RootElement.GetProperty("functions").EnumerateArray(), f => f.GetProperty("name").GetString() == "neighbors");
     }
 
     /// <summary>The status line and worked-out values are looks (33.2): they cannot say what the view itself withholds.</summary>

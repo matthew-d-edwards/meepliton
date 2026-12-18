@@ -7,16 +7,16 @@ using static Meepliton.Tests.Engine.TestKit;
 namespace Meepliton.Tests.Engine;
 
 /// <summary>
-/// schemaVersion 5 (format reference, 35): what a phase does when something happens to it is a rule, a changed rule names what
+/// Format reference, 35: what a phase does when something happens to it is a rule, a changed rule names what
 /// it watches in one way, a direction is a link kind that can be turned, and a board can be counted like any place.
 /// </summary>
 public class OneRuleTests
 {
-    private static JsonObject Game(int version, string phases, string rules = "[]", string more = "")
+    private static JsonObject Game(string phases, string rules = "[]", string more = "")
     {
         var d = JsonNode.Parse($$"""
             {
-              "schemaVersion": {{version}},
+              "schemaVersion": 5,
               "meta": { "name": "Test", "minPlayers": 1, "maxPlayers": 4 },
               "components": [ { "id": "things", "zone": "box", "product": { "n": [1, 2, 3] } } ],
               "zones": [ { "id": "box", "scope": "shared", "visibility": "public" } ],
@@ -30,11 +30,6 @@ public class OneRuleTests
         return d;
     }
 
-    private const string Hooks = """
-        [ { "id": "a", "actions": ["on", "bump"], "onEnter": "r = flatten([r, [\"in a\"]]);", "onExit": "r = flatten([r, [\"out a\"]]);" },
-          { "id": "b", "actions": ["back"], "onEnter": "r = flatten([r, [\"in b\"]]);" } ]
-        """;
-
     private const string Rules = """
         [ { "id": "a", "actions": ["on", "bump"], "rules": [ { "on": "entered", "do": "r = flatten([r, [\"in a\"]]);" }, { "on": "left", "do": "r = flatten([r, [\"out a\"]]);" } ] },
           { "id": "b", "actions": ["back"], "rules": [ { "on": "entered", "do": "r = flatten([r, [\"in b\"]]);" } ] } ]
@@ -43,40 +38,9 @@ public class OneRuleTests
     private static string Said(JsonDocument state) => string.Join(", ", GlobalVar(state, "r").EnumerateArray().Select(x => x.GetString()));
 
     [Fact]
-    public void A_version_4_phase_script_is_the_rule_written_on_the_phase_now()
-    {
-        var four = Validate(Game(4, Hooks));
-        var five = Validate(Game(5, Rules));
-        Assert.True(four.IsValid, Diagnose(Game(4, Hooks)));
-        Assert.True(five.IsValid, Diagnose(Game(5, Rules)));
-        Assert.Equal(five.Normalized!.RootElement.GetRawText(), four.Normalized!.RootElement.GetRawText());
-        Assert.Equal(five.Game!.ContentHash, four.Game!.ContentHash);
-
-        var state = Start(four.Game);
-        Do(four.Game, ref state, "p1", "on");
-        Do(four.Game, ref state, "p1", "back");
-        Assert.Equal("in a, out a, in b, in a", Said(state));
-        state.Dispose();
-    }
-
-    [Theory]
-    [InlineData("onEnter", "entered")]
-    [InlineData("onExit", "left")]
-    [InlineData("onResume", "resumed")]
-    [InlineData("afterAll", "resolved")]
-    [InlineData("onTimeout", "timeout")]
-    public void A_phase_script_in_a_current_definition_is_an_error_that_names_the_rule(string hook, string on)
-    {
-        var d = Game(5, Rules);
-        d["phases"]![0]![hook] = "n = 1;";
-        Assert.Equal($"phases[0].{hook}: \"{hook}\" is how schemaVersion 4 wrote this. Write a rule in the phase's \"rules\": {{ \"on\": \"{on}\", \"do\": … }}, or set schemaVersion back to 4.",
-            Diagnose(d));
-    }
-
-    [Fact]
     public void A_rule_of_the_definition_or_of_a_piece_hears_a_phase_too()
     {
-        var d = Game(5, Rules, """
+        var d = Game(Rules, """
             [ { "id": "anyEntered", "on": "entered", "do": "r = flatten([r, [\"any\"]]);" },
               { "id": "bLeft", "on": "left", "phase": "b", "do": "r = flatten([r, [\"bye b\"]]);" } ]
             """);
@@ -91,60 +55,6 @@ public class OneRuleTests
 
         d["rules"]![1]!["phase"] = "zzz";
         Assert.Contains("zzz", Diagnose(d));
-    }
-
-    [Fact]
-    public void A_changed_rule_written_with_var_is_the_same_rule_written_with_of()
-    {
-        const string old = """[ { "id": "seen", "on": "changed", "var": "n", "do": "r = flatten([r, [str(old) + \">\" + str(new)]]);" } ]""";
-        var four = Validate(Game(4, Hooks, old));
-        var five = Validate(Game(5, Rules, old.Replace("\"var\"", "\"of\"")));
-        Assert.True(four.IsValid, Diagnose(Game(4, Hooks, old)));
-        Assert.Equal(five.Game!.ContentHash, four.Game!.ContentHash);
-        var state = Start(four.Game);
-        Do(four.Game, ref state, "p1", "bump");
-        Assert.Equal("in a, 0>1", Said(state));
-        state.Dispose();
-        Assert.Equal("rules[0].var: \"var\" is how schemaVersion 4 wrote this. Write \"of\", or set schemaVersion back to 4.", Diagnose(Game(5, Rules, old)));
-    }
-
-    [Fact]
-    public void A_var_rule_that_had_a_thing_of_its_own_keeps_it()
-    {
-        // In version 4 a 'var' rule bound no 'thing', so a game could have a value of that name; 'of' binds one, unless told not to.
-        const string rule = """[ { "id": "seen", "on": "changed", "var": "n", "do": "r = flatten([r, [thing]]);" } ]""";
-        var d = Game(4, Hooks, rule);
-        d["vars"]!.AsArray().Add(JsonNode.Parse("""{ "id": "thing", "scope": "shared", "initial": "mine" }"""));
-        var game = Compile(d);
-        var state = Start(game);
-        Do(game, ref state, "p1", "bump");
-        Assert.Equal("in a, mine", Said(state));
-        state.Dispose();
-
-        using var written = GameEngine.UpgradeDefinition(JsonSerializer.SerializeToElement(d)).Definition!;
-        var now = written.RootElement.GetProperty("rules")[0];
-        Assert.Equal("n", now.GetProperty("of").GetString());
-        Assert.False(now.GetProperty("thing").GetBoolean());
-        Assert.False(now.TryGetProperty("var", out _));
-    }
-
-    [Fact]
-    public void Upgrading_puts_each_phase_script_where_it_stood_and_leaves_a_label_that_looks_like_a_rule_alone()
-    {
-        var d = Game(4, Hooks);
-        d["actions"]![0]!["label"] = "isEmpty(box)";
-        d["phases"]![0]!["prompt"] = "isEmpty(box)"; // words for the players, not a rule
-        d["phases"]![0]!["active"] = "isEmpty(box) ? [] : players";
-        using var written = GameEngine.UpgradeDefinition(JsonSerializer.SerializeToElement(d)).Definition!;
-        var root = written.RootElement;
-        Assert.Equal(5, root.GetProperty("schemaVersion").GetInt32());
-        Assert.Equal("isEmpty(box)", root.GetProperty("actions")[0].GetProperty("label").GetString());
-        Assert.Equal("isEmpty(box)", root.GetProperty("phases")[0].GetProperty("prompt").GetString());
-        Assert.Equal("(count(box) == 0) ? [] : players", root.GetProperty("phases")[0].GetProperty("active").GetString());
-        var phase = root.GetProperty("phases")[0];
-        Assert.Equal(["id", "actions", "rules", "prompt", "active"], phase.EnumerateObject().Select(p => p.Name));
-        Assert.Equal(["entered", "left"], phase.GetProperty("rules").EnumerateArray().Select(r => r.GetProperty("on").GetString()));
-        Assert.Equal(Validate(d).Game!.ContentHash, Validate(JsonNode.Parse(root.GetRawText())!).Game!.ContentHash);
     }
 
     [Theory]

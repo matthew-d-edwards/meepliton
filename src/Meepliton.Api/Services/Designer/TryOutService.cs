@@ -34,16 +34,6 @@ public class TryOutService(
         return Results.Ok(new { diagnostics = Diagnostics(result.Diagnostics), normalized = result.Normalized });
     }
 
-    /// <summary>A definition of an older schemaVersion as its author would write it today. Reads nothing but the body.</summary>
-    public static IResult Upgrade(JsonElement definition)
-    {
-        var result = GameEngine.UpgradeDefinition(definition);
-        using var upgraded = result.Definition;
-        return upgraded is null
-            ? Results.BadRequest(new { message = "That definition cannot be brought up to date.", diagnostics = Diagnostics(result.Diagnostics) })
-            : Results.Ok(new { definition = upgraded.RootElement.Clone(), from = result.From, to = result.To });
-    }
-
     public static IResult Parse(string? text, string? kind)
     {
         if (text is null || !IsKind(kind)) return Results.BadRequest(new { message = "text and kind (\"expr\" or \"script\") are required." });

@@ -1,6 +1,6 @@
 # Parts list: the smallest building blocks behind every catalog game
 
-**Status:** analysis, nothing built · **Date:** 2026-12-18
+**Status:** analysis; merges 1, 2, 4 (phases), 5 and 6 and the Direction part are built (`schemaVersion` 5); the rest is open · **Date:** 2026-12-18 · **Statuses updated:** 2026-12-18 against `engine-core-format.md` sections 32 to 35
 
 Inputs: `catalog/cards-dice-classics.md` (CD), `catalog/boards-maps-tiles.md` (BM), `catalog/economy-structure.md` (EC),
 `engine-building-blocks.md` (EBB), `engine-core-format.md` (§ numbers below are its own), `mechanics-survey.md` (E1–E8),
@@ -177,31 +177,32 @@ Each is a builder recipe filled in from section 1, never an engine feature.
 | Part | Status | Where (§) | Near-duplicates and gaps |
 |---|---|---|---|
 | Piece | Present | 2, 7.1, 11.2, 14.1–14.4, 15.2, 17 (items), 21.1 | Faces are not declared (a flip is a toggle plus an image expression); fixed props take no declarations (21.4); no shape |
-| Value | **Split** | `vars` 2, 13.6, 21.1; piece `state` 11.2; zone and board `state` 21.4; `linkState` 25; fixed `props`/`product` 2; `options` 15.4; built-ins `order`, `p.team` 13.6 | Seven declarations. Scope words differ: zones `shared\|player`, vars `global\|player` (`DefinitionLoader.cs` lines 351, 374). Visibility only on vars; place and link values always public (21.4, 25.3); teams and boards hold no values (21.4) |
+| Value | Present (merge 2 landed, `schemaVersion` 5, 33.1) | One `vars` list on the game, a player, a piece type, a zone and a board's spaces or links (33.1); fixed `props`/`product` 2; `options` 15.4; built-ins `order`, `p.team` 13.6 | One scope vocabulary, `shared\|player`: `global` is now `shared` (32.1). Visibility on every value (33.2). Not added: values on a board itself, values on teams (33.2). Whether `options` and fixed `props` were folded in: unconfirmed |
 | Look | **Split** | `view.card` 2, 12.3, 14.4; `view.link` 11.4, 12.3; `view.space`, space `color`/`image` 17; `style.boards`/`style.zones` 8, 19.4 | Rotation in quarter turns only (11.2, 12.3); a piece cannot be hex-shaped or span spaces |
-| Place | **Split** | zones 2 (`shared\|player`; `public\|owner\|hidden\|top`); spaces 7.1, 12.1 (always shared, public); link places 12.1; `on(piece)` 14.1; `reveal`/`hide` 13.6 | No team scope; no "everyone but owner" (workaround: `reveal` each piece to opponents); a piece on a public space cannot be seen by its owner only (`reveal` and `hide` clear each other, 17); limit is a `check` rule |
-| Board | Partly | generators 12.1; drawn maps 12.1; grows 15.4, 17; holes 26; corners and sides 27 | Shared only (12.1): no per-seat or per-piece board (E1 not in the contract); no board values (21.4) |
-| Link | **Split** | 12.1 (kind, `oneWay`, places), 25 (values), 27 (sides) | `nodes/edges/edgesAt/edgesBetween/neighbors` (11.1) duplicate `spaces/links/linksAt/linksBetween/linked` (12.2) |
-| Direction | Present (`schemaVersion` 5, 35.2) | a link's `kind`; `go`, `ray` 12.2; `directions`, `turn`, board `directions`, `s.board` 35.2 | `step`, `line`, `around` are gone (respelled, 34.1). A look still cannot be rotated by a direction (merge 3); a piece's facing is a value the game keeps |
+| Place | Present (merge 1 landed, 32.2) | One container with `scope`, `visibility` and `counts` for zones and boards (32.2, 33.2); `on(piece)` 14.1; one `reveal(piece, who)` (`hide` and `unhide` folded) | No team scope; no "everyone but owner" (not added, 33.2); a piece-level `reveal` exception sits on top of the place's setting (33.2); limit is a `check` rule |
+| Board | Present, per-seat boards landed (32.2) | generators 12.1; drawn maps 12.1; grows 15.4, 17; holes 26; corners and sides 27; `scope: "player"` boards (player mats) 32.2; board `directions` 35.2 | Not added: team-owned boards, boards declared on a piece type (32.2); no values on a board itself (33.2) |
+| Link | Present | 12.1 (kind, `oneWay`, places), 25 (values), 27 (sides) | `nodes`, `edges`, `edgesAt`, `edgesBetween` and `region` no longer appear in the contract or the engine code; `neighbors` is `linked` (34.1) |
+| Direction | Present (`schemaVersion` 5, 35.2) | a link's `kind`; `go`, `ray` 12.2; `directions`, `turn`, board `directions`, `s.board` 35.2 | `step`, `line`, `around` are not built-ins. A look still cannot be rotated by a direction (merge 3); a piece's facing is a value the game keeps |
 | Path | Partly (merge 5 landed: one search, 34.2) | `go`, `ray` (a kind or a step of the game's own) 12.2, 35.2; `distance`, `reachable` 12.2; `longestTrail` 28; `route`, `trail` 29.1 | `pathCost` is `distance` with a cost; `reachable` takes a link test and a space test |
 | Group | Partly (merge 5 landed) | `reachable` with a space test 12.2 (was `spread`); `groups` 17 | Boundary and enclosure are compositions |
-| Shape | **Missing** | — | Offsets kept as flat list props (17) and covered cells in space `state` by hand |
+| Shape | **Missing** (unconfirmed in engine code; nothing in the contract) | — | Offsets kept as flat list props (17) and covered cells in space values by hand. Direction (35.2) now exists, which Shape needed |
 | Choose | **Split** | action params `pick/pickMany/order/number/text` 15.1; `route` 29.2; `amounts` 30.1; prompt inputs 20.5, `entry` 20.6; `confirm`/`hold` 20.5 | Merge 6 landed in `schemaVersion` 4: a route is an `order` with a `start` (29.2); since version 5 a plain `order` is that walk with anything not yet picked allowed next: one code path (35.1). `pickMany`, `amounts` and prompt inputs are still their own |
 | Window | **Split** (wording only) | `active` and `mode` 13.2; `enter`/`leave` 13.3; races 14.5; prompts `blocks` 20.5; end-turn hold 20.3, 20.6; `also` 31 | Works as one concept; documented as five |
 | Order | Present | 1.6, 13.6 | — |
 | Phase | Present | 13.2, 13.3 (stack of 8, 17) | — |
-| Move | Present (`move` takes a piece, a list or a place: `moveTop`, `moveAll` folded, 34.1) | 1.9; carry 14.1; `create`/`destroy` 14.2; `addSpace`/`removeSpace` 15.4; `moveAmounts` 30.5 | No "many places at once" (E3); `destroy` fires no `moved` (14.2) |
-| Set | Present | assignment 1.3; `reveal` (`hide`, `unhide` folded, 34.1) 13.6; declared values and `next`/`prev` 21.1 | — |
+| Move | Present (`move` takes a piece, a list or a place: `moveTop`, `moveAll` folded) | 1.9; carry 14.1; `create`/`destroy` 14.2; `addSpace`/`removeSpace` 15.4; `moveAmounts` 30.5 | No "many places at once" (E3); `destroy` fires no `moved` (14.2) |
+| Set | Present | assignment 1.3; `reveal` (`hide`, `unhide` folded) 13.6; declared values and `next`/`prev` 21.1 | — |
 | Chance | Present | `shuffle` 1.9; `random` 1.8; seeded state 3 | No `roll` command, although 20.2 lists one; a die is a value set by `random` |
 | Trigger | Partly (merge 4 landed for phases in `schemaVersion` 5, 35.3) | rules 13.4, with the phase events `entered/left/resumed/resolved/timeout` 35.3; `timer` 15.3; `check` 15.5; `of` 21.2; piece rules, abilities, modifiers 15.2; prompt `do/onEmpty/onTimeout` 20.5; `endTurn.do` 20.3 | A piece can now react to a phase ending. Prompt hooks and `endTurn.do` are still not rule events; `destroy` still fires no `moved` |
-| Queue | **Missing** | — | Scripts never pause (20.5). Workaround: one phase per step. `resolveOrder` (13.2) is a fixed queue that cannot ask |
+| Queue | **Missing** (unconfirmed in engine code; nothing in the contract) | — | Scripts never pause (20.5). Workaround: one phase per step. `resolveOrder` (13.2) is a fixed queue that cannot ask. The one event model for phases (35.3) is in place, the prerequisite named in merge 4 |
 | Clock | Present | 15.3, 17 (stage E), 20.6 | Three clocks over one mechanism (accepted). A per-seat bank is a recipe |
-| End | Partly | `endGame` 1.9 (empty list is a draw, 1.7); `result.score` 13.6 | No "everyone lost"; `log` is public only (1.9), so no private notice (E7) |
+| End | Partly (no change found in the contract; unconfirmed in engine code) | `endGame` 1.9 (empty list is a draw, 1.7); `result.score` 13.6 | No "everyone lost"; `log` is public only (1.9), and a log line is the same for everybody (33.2), so no private notice (E7) |
 | Team | Partly | `p.team`, `teammates`, `opponents`, `meta.teams` 1.6, 13.6 | No team-owned places, values or visibility; team scores are copied per player |
 | Variant | Present | options 15.4; `when` 16.2, 17; expansions 16.3 | — |
-| Campaign | **Missing** | — | A table sees only its own snapshot (16.1); E6 not in the contract |
+| Campaign | **Missing** (unconfirmed in engine code; nothing in the contract) | — | A table sees only its own snapshot (16.1); E6 not in the contract |
 
-Totals: Present 9, Present but split 6, Partly 6, Missing 3.
+Totals as first counted: Present 9, Present but split 6, Partly 6, Missing 3. After merges 1, 2, 5 and 6 and Direction, the rows above
+no longer say "Split" for Value, Place, Board or Link, and Direction is Present. The totals were not recounted.
 
 ### 3.2 Merges (near-duplicates to fold), ranked
 
@@ -219,7 +220,22 @@ Totals: Present 9, Present but split 6, Partly 6, Missing 3.
 
 Merges 1 and 2 alone resolve **15 rows** (all of whose needs are place scope and visibility).
 
+**Status of each merge (2026-12-18).** Source: `engine-core-format.md` 32 to 35.
+
+| # | Merge | Status | Where, and what is left |
+|---|---|---|---|
+| 1 | One place container | **Done** | 32.2: `scope`, `visibility`, `counts` on zones and boards; per-player boards. Not added: team-owned containers, boards on a piece type |
+| 2 | One value declaration with one visibility | **Done**, with limits | 33.1 and 33.2. Not added: "everyone but the owner", team visibility, values on a board itself, a private log line |
+| 3 | One look per thing | **Unconfirmed** | Nothing about it in 32 to 35; the contract's look keys (12.3, 18, 19) are as before |
+| 4 | One event model | **Phases done; prompts and `destroy` open** | 35.3. Prompt `do`, `onEmpty`, `onTimeout`, `endTurn.do` and `destroy` are not folded |
+| 5 | One search signature | **Done**, as far as the contract shows | 34.2: `Search.Nearest` and `Search.Trails`; `neighbors` is `linked`; corners are a generator option (27). Whether every Path and Group function takes the same two tests: unconfirmed |
+| 6 | `route` into `order` | **Done** | 29.2 (version 3) and 35.1: one `order` kind, with or without a `start` |
+
 ### 3.3 Missing parts, ranked
+
+**Status (2026-12-18).** Direction is **done** (35.2: a link's `kind` is a direction; `go`, `ray`, `directions`, `turn`; `step`, `line` and
+`around` are gone). Queue, Shape, "everyone loses" with private notices, and Campaign are **not in the contract**; their status in engine
+code is unconfirmed. The rows below are the original ranking.
 
 | # | Part | Rows blocked | Rows improved | Games | Size |
 |---|---|---|---|---|---|
@@ -238,15 +254,15 @@ EBB's five merges are read as: 3.1 Property, 3.2 Place container, 3.3 Choice, 2.
 
 | EBB item | Since EBB | Verdict | Why |
 |---|---|---|---|
-| 3.2 Place container (EBB missing #2, refactor #5) | Not started | **Moved to first** | The largest single block: 22 rows across all three catalogs need a per-seat board. With 18 examples it looked like one family (player mats); with 271 rows it is the commonest gap |
-| 3.1 Property | Not started | **Confirmed, second**; visibility (EBB 2.8) is folded in, not left as a side benefit | Visibility blocks 3 rows and simplifies 16; the catalogs show hidden information on almost every family |
+| 3.2 Place container (EBB missing #2, refactor #5) | Done (32.2) | **Moved to first** | The largest single block: 22 rows across all three catalogs need a per-seat board. With 18 examples it looked like one family (player mats); with 271 rows it is the commonest gap |
+| 3.1 Property | Done (33) | **Confirmed, second**; visibility (EBB 2.8) is folded in, not left as a side benefit | Visibility blocks 3 rows and simplifies 16; the catalogs show hidden information on almost every family |
 | 6 Look | Not started | **Confirmed, third, tied to Direction and Shape** | Alone it blocks nothing; it is what lets 20 rows be drawn once Direction and Shape exist |
-| 3.3 Choice | `amounts` landed in the reshaped form (30); `route` landed as its own kind (29) | **Amended, demoted to sixth** | No catalog game is blocked; fold `route` into `order` with `next` when that code is next touched |
+| 3.3 Choice | `amounts` landed in the reshaped form (30); `route` landed as its own kind (29), then became an `order` with a `start` (35.1) | **Amended, demoted to sixth** | No catalog game is blocked; the fold is done |
 | 2.6 Open decision | `also` landed as EBB reshaped it (31) | **Closed** | One concept in behaviour already; remains as one documentation chapter ("Window") |
-| Uniform events (EBB refactor #8) | Not started | **Added as fourth merge** | Queue, the first missing part, should be built on one event model |
+| Uniform events (EBB refactor #8) | Phases done (35.3); prompts and `destroy` open | **Added as fourth merge** | Queue, the first missing part, should be built on one event model |
 | Agenda (EBB missing #1) | Not started | **Confirmed first** (as Queue) | 21 rows |
-| Directions (#3), Footprints (#4) | Not started | **Confirmed, same order** | 15 and 11 rows; Shape needs Direction to turn |
-| Dependent choice (#6) | Partly landed as `route` | **Dropped from missing**; now merge 6 | Works today |
+| Directions (#3), Footprints (#4) | Directions done (35.2); footprints: unconfirmed, not in the contract | **Confirmed, same order** | 15 and 11 rows; Shape needs Direction to turn |
+| Dependent choice (#6) | Landed as a walked `order` (29.2, 35.1) | **Dropped from missing**; was merge 6, now done | Works today |
 | Teams as owners (#7) | Not started | **Confirmed low** | 0 rows blocked |
 | Persistence (#8) | Not started | **Raised to fifth** | Campaign games recur across catalogs (7 rows) and legacy needs it first |
 | E7 outcomes and notices (mechanics survey) | Not started | **Raised into the top five** | 27 co-op rows record a loss as a draw; small change |

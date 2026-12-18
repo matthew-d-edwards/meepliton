@@ -3,14 +3,10 @@ using System.Text.Json;
 namespace Meepliton.Engine;
 
 /// <summary>
-/// Reads the canonical JSON AST (and text in place of AST) into nodes. With <paramref name="old"/>, what it reads was written
-/// in an older version and comes out in the current spelling (format reference, 34).
+/// Reads the canonical JSON AST (and text in place of AST) into nodes.
 /// </summary>
-internal sealed class AstReader(DiagnosticBag bag, RuleSpelling? old = null)
+internal sealed class AstReader(DiagnosticBag bag)
 {
-    /// <summary>When set, the path of every slot read is noted here: where the rules of a definition sit (34.4).</summary>
-    public HashSet<string>? Slots { get; init; }
-
     public const int MaxDepth = 120;
 
     internal static readonly HashSet<string> BinaryOperators =
@@ -21,7 +17,7 @@ internal sealed class AstReader(DiagnosticBag bag, RuleSpelling? old = null)
     {
         slot = new Slot(path, el.ValueKind == JsonValueKind.String ? el.GetString() : null);
         var before = bag.Items.Count;
-        var expr = Current(ReadExpr(el, path, 0, allowLambda), path);
+        var expr = ReadExpr(el, path, 0, allowLambda);
         return HasNewErrors(before) ? null : expr;
     }
 
@@ -30,17 +26,8 @@ internal sealed class AstReader(DiagnosticBag bag, RuleSpelling? old = null)
     {
         slot = new Slot(path, el.ValueKind == JsonValueKind.String ? el.GetString() : null);
         var before = bag.Items.Count;
-        var script = Current(ReadScript(el, path, 0), path);
+        var script = ReadScript(el, path, 0);
         return HasNewErrors(before) ? null : script;
-    }
-
-    public Expr Current(Expr e, string path) => Note(path) is null ? e : old!.Rule(e, m => bag.Error(path, m));
-    public IReadOnlyList<Stmt> Current(IReadOnlyList<Stmt> s, string path) => Note(path) is null ? s : old!.Script(s, m => bag.Error(path, m));
-
-    private RuleSpelling? Note(string path)
-    {
-        Slots?.Add(path);
-        return old;
     }
 
     private bool HasNewErrors(int before)

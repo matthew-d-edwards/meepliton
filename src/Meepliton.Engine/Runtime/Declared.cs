@@ -5,7 +5,7 @@ internal static class Declared
 {
     /// <summary>
     /// The form to store for <paramref name="value"/> as <paramref name="d"/>, or a <see cref="RuleException"/> saying why it cannot be.
-    /// A place (or a list of places) is stored as its key. A property written the old way takes anything storable.
+    /// A place (or a list of places) is stored as its key. An untyped property takes anything storable.
     /// </summary>
     public static object? Accept(PropertyDecl d, object? value, GameState state, GameModel model)
     {

@@ -12,7 +12,7 @@ internal static partial class Normalizer
         using (var w = new Utf8JsonWriter(buffer))
         {
             w.WriteStartObject();
-            w.WriteNumber("schemaVersion", SchemaUpgrade.Current);
+            w.WriteNumber("schemaVersion", FormatVersion.Current);
 
             w.WriteStartObject("meta");
             w.WriteString("name", m.Meta.Name);

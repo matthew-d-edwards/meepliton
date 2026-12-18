@@ -9,7 +9,6 @@ namespace Meepliton.Api.Services;
 /// <summary>
 /// Upserts the engine's example games as public, copyable definitions with no owner. Ids are stable
 /// (<c>example-{exampleId}</c>), so running at every startup updates rows in place and never duplicates.
-/// An example a newer build stored (a higher <c>schemaVersion</c> than this build writes) is left alone, with its pictures.
 /// </summary>
 public class DefinitionSeeder(PlatformDbContext db, ILogger<DefinitionSeeder> logger)
 {
@@ -73,11 +72,6 @@ public class DefinitionSeeder(PlatformDbContext db, ILogger<DefinitionSeeder> lo
         }
     }
 
-    /// <summary>Whether a stored example states a <c>schemaVersion</c> above the one this build's engine writes.</summary>
-    private static bool WrittenByNewerBuild(JsonDocument stored) =>
-        stored.RootElement.ValueKind == JsonValueKind.Object && stored.RootElement.TryGetProperty("schemaVersion", out var v) &&
-        v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var version) && version > GameEngine.SchemaVersion;
-
     public async Task SeedAsync(CancellationToken ct = default)
     {
         // Games first, so an example expansion can be checked against the game it extends.
@@ -89,15 +83,6 @@ public class DefinitionSeeder(PlatformDbContext db, ILogger<DefinitionSeeder> lo
             var isNew = def is null;
             def ??= new GameDefinition { Id = id };
             seeded[id] = def;
-            if (!isNew && WrittenByNewerBuild(def.Content))
-            {
-                // A newer build seeded this row (two builds share the database during a deployment, and after a rollback).
-                // This build cannot read that version, and writing its own older example over it would undo the newer one.
-                logger.LogWarning("Example game '{ExampleId}' is stored in a newer schemaVersion than this build writes ({Version}); left as it is.",
-                    exampleId, GameEngine.SchemaVersion);
-                continue;
-            }
-
             var art = ExampleDefinitions.ArtFor(exampleId);
             var content = JsonDocument.Parse(WithSeededArtIds(json, id, art));
             await SeedArtAsync(id, art, ct);

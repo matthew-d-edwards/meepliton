@@ -51,15 +51,6 @@ internal static class TestKit
         }
         """)!.AsObject();
 
-    /// <summary>The same definition as <c>schemaVersion</c> 1 wrote it (a "global" value), for tests about the upgrade.</summary>
-    public static JsonObject MinimalDefinitionV1()
-    {
-        var d = MinimalDefinition();
-        d["schemaVersion"] = 1;
-        d["vars"]![0]!["scope"] = "global";
-        return d;
-    }
-
     public static JsonObject WithSetup(string setup)
     {
         var d = MinimalDefinition();

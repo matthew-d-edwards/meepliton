@@ -34,10 +34,7 @@ internal static class DefinitionResolver
         }
 
         merged.Remove("builder"); // editor data never reaches a table
-        // The base and each expansion may be of different versions: each is brought up to date, then they merge as one.
         var baseVersion = merged["schemaVersion"]?.DeepClone();
-        var oldest = SchemaUpgrade.Written(merged);
-        SchemaUpgrade.Run(merged, bag, "");
         var baseIds = IdSections.ToDictionary(s => s, s => IdsOf(merged[s] as JsonArray));
         baseIds["options"] = IdsOf(merged["options"] as JsonArray);
         var addedBy = new Dictionary<(string Section, string Id), int>();
@@ -56,8 +53,8 @@ internal static class DefinitionResolver
                 bag.Error($"{path}.extends", $"This expansion extends '{target}', not this game.");
             node.Remove("builder");
             node["schemaVersion"] ??= baseVersion?.DeepClone(); // an expansion that states no version is written like its base
-            oldest = Math.Min(oldest, SchemaUpgrade.Written(node));
-            SchemaUpgrade.Run(node, bag, path + ".");
+            if (node["schemaVersion"] is JsonValue sv && sv.TryGetValue<int>(out var written) && FormatVersion.Older(written) is { } older)
+                bag.Error($"{path}.schemaVersion", older);
             Remove(merged, node, path, bag);
             foreach (var section in IdSections.Append("options"))
                 AddOrReplace(merged, node, section, i, path, baseIds[section], addedBy, bag);
@@ -72,9 +69,6 @@ internal static class DefinitionResolver
 
         merged.Remove("extends");
         merged.Remove("remove");
-        // Every part now has the current shape, but its rules are still text in the spelling of its own version: the whole is
-        // handed on as the oldest of them, so each old spelling is still read (format reference, 34).
-        if (merged["schemaVersion"] is JsonValue && oldest < SchemaUpgrade.Current) merged["schemaVersion"] = oldest;
         Variants.BakeOptions(merged, options);
         return merged;
     }

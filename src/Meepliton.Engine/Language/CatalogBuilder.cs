@@ -20,7 +20,7 @@ internal static class CatalogBuilder
     private static readonly (string On, string Doc)[] Events =
     [
         ("moved", "After a piece changes place."),
-        ("changed", "After the value named in 'of' changes: a variable (game.x, player.x), a property of every piece of a type (units.wounded), of a zone or of a board's spaces (market.open), or an expression such as count(deck) that is worked out again after things happen. thing is what changed (the piece, place or player), with old and new; player is bound for player variables. 'var' is the short way to name a variable. Changes made by setup do not count."),
+        ("changed", "After the value named in 'of' changes: a variable (game.x, player.x), a property of every piece of a type (units.wounded), of a zone or of a board's spaces (market.open), or an expression such as count(deck) that is worked out again after things happen. thing is what changed (the piece, place or player), with old and new; player is bound for player variables. Changes made by setup do not count."),
         ("acted", "After an action's effect; set 'action' to react to one action only. me is the acting player."),
         ("turn", "After the current player changes."),
         ("timer", "When the timer named in 'timer' runs out (see startTimer). The name is bound as timer."),
@@ -96,18 +96,6 @@ internal static class CatalogBuilder
             foreach (var c in Commands.All) WriteEntry(w, c.Name, c.Category, c.Doc, c.Params);
             w.WriteEndArray();
 
-            // Built-in names an older schemaVersion had, and how each is written now (format reference, 34).
-            w.WriteStartArray("respelled");
-            foreach (var r in RuleSpelling.Rows)
-            {
-                w.WriteStartObject();
-                w.WriteString("name", r.Old);
-                w.WriteString("kind", r.Command ? "command" : "function");
-                w.WriteNumber("until", r.Until);
-                w.WriteString("now", r.Now);
-                w.WriteEndObject();
-            }
-            w.WriteEndArray();
             w.WriteEndObject();
         }
         return JsonDocument.Parse(buffer.WrittenMemory);

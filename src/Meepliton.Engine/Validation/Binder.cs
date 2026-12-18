@@ -367,11 +367,10 @@ internal sealed partial class Binder
 
     /// <summary>
     /// The names a <c>changed</c> rule sees (format reference, 21.2): <c>old</c> and <c>new</c>, with <c>thing</c> when it is written
-    /// with <c>of</c> and names a property, and <c>player</c> for a player variable. A rule written with <c>var</c> sees what it always did.
+    /// with <c>of</c> and names a property, and <c>player</c> for a player variable.
     /// </summary>
     private string[] ChangeNames(RuleDef rule) => _model.Changes.Of(rule) switch
     {
-        ValueTarget v when !rule.Thing => EventNames("changed", v.PerPlayer),
         ValueTarget v => v.PerPlayer ? ["thing", "player", "old", "new"] : ["thing", "old", "new"],
         _ => ["old", "new"],
     };
@@ -506,7 +505,7 @@ internal sealed partial class Binder
                 else if (r.Name is not ("current" or "order") && !_model.GlobalVarById.ContainsKey(r.Name))
                     _bag.Error(ctx.Slot, r, _model.PlayerVarById.ContainsKey(r.Name)
                         ? $"'{r.Name}' is a player variable; write it as player.{r.Name}, for example me.{r.Name}."
-                        : $"Cannot assign to '{r.Name}': only local variables, global variables, 'current' and player variables can be assigned.");
+                        : $"Cannot assign to '{r.Name}': only local variables, shared variables, 'current' and player variables can be assigned.");
                 break;
             case GetExpr g:
                 CheckExpr(g.Target, ctx);
@@ -540,7 +539,7 @@ internal sealed partial class Binder
         {
             _bag.Error(ctx.Slot, d, Functions.ByName.ContainsKey(d.Fn) || _model.FunctionById.ContainsKey(d.Fn)
                 ? $"'{d.Fn}' is a function that returns a value; it cannot be used as a command."
-                : RuleSpelling.Hint(d.Fn, command: true) ?? $"Unknown command '{d.Fn}'.");
+                : $"Unknown command '{d.Fn}'.");
             return;
         }
         if (!spec.Params.Accepts(d.Args.Count))
@@ -695,7 +694,7 @@ internal sealed partial class Binder
             ? $"'{c.Fn}' is a command; use it as a statement ending in ';', not inside an expression."
             : _model.ProcedureById.ContainsKey(c.Fn)
                 ? $"'{c.Fn}' is a procedure; it does not return a value, so call it as a statement ending in ';'."
-                : RuleSpelling.Hint(c.Fn, command: false) ?? $"Unknown function '{c.Fn}'.");
+                : $"Unknown function '{c.Fn}'.");
         foreach (var a in c.Args.Where(a => a is not LambdaExpr)) CheckExpr(a, ctx);
     }
 

@@ -100,7 +100,7 @@ internal sealed record VarDef(
 
     public bool PerPlayer => On == Player;
 
-    /// <summary>What the value may hold; one written as a bare starting value is <c>any</c>.</summary>
+    /// <summary>What the value may hold; one with only a starting value is <c>any</c>.</summary>
     public PropertyDecl Declaration => Decl ?? PropertyDecl.Plain(Id, Initial);
 }
 
@@ -138,7 +138,6 @@ internal sealed record ProcedureDef(string Id, IReadOnlyList<string> Params, Com
 /// </summary>
 /// <param name="Of">changed only: what is watched: a variable, a property of a kind of thing, or an expression (21.2).</param>
 /// <param name="Phase">A phase's event: the phase it is about (the phase the rule is written on), or null for every phase.</param>
-/// <param name="Thing">changed only: false when the rule does not want <c>thing</c> bound (a rule that was written with <c>var</c>).</param>
 /// <param name="Action">acted and check: the action watched, or null for every action.</param>
 /// <param name="Timer">timer only: the name of the timer watched.</param>
 /// <param name="Do">What the rule does; null for a check rule.</param>
@@ -146,7 +145,7 @@ internal sealed record ProcedureDef(string Id, IReadOnlyList<string> Params, Com
 /// <param name="Path">Where the rule is written in the definition, for example <c>rules[2]</c> or <c>components[0].items[1].rules[0]</c>.</param>
 internal sealed record RuleDef(
     string Id, string On, string? Action, CompiledExpr? If, CompiledScript? Do, string? Deny = null, string? Timer = null,
-    string Path = "", bool TurnEnd = false, CompiledExpr? Of = null, string? Phase = null, bool Thing = true)
+    string Path = "", bool TurnEnd = false, CompiledExpr? Of = null, string? Phase = null)
 {
     public const string Always = "always";
     public const string Check = "check";

@@ -22,10 +22,10 @@ internal sealed partial class DefinitionLoader
     private readonly EngineLimits _limits;
     private Dictionary<string, AssetDef> _assetByName = [];
 
-    private DefinitionLoader(DiagnosticBag bag, EngineLimits limits, RuleSpelling? old, HashSet<string>? slots = null)
+    private DefinitionLoader(DiagnosticBag bag, EngineLimits limits)
     {
         _bag = bag;
-        _ast = new AstReader(bag, old) { Slots = slots };
+        _ast = new AstReader(bag);
         _limits = limits;
     }
 
@@ -40,22 +40,12 @@ internal sealed partial class DefinitionLoader
     public static bool IsIdentifier(string s) => IdentifierPattern().IsMatch(s) && !TextParser.Reserved.Contains(s);
 
     /// <summary>Loads a model; returns null when there are errors (see the bag).</summary>
-    /// <param name="written">The version the definition was written in, which its rules are still spelled in (format reference, 34).</param>
-    /// <param name="slots">When given, filled with the path of every place a rule was read from.</param>
-    public static GameModel? Load(JsonElement root, DiagnosticBag bag, EngineLimits limits, int written = SchemaUpgrade.Current, HashSet<string>? slots = null)
+    public static GameModel? Load(JsonElement root, DiagnosticBag bag, EngineLimits limits)
     {
-        var loader = new DefinitionLoader(bag, limits, RuleSpelling.For(written, OwnNames(root)), slots);
+        var loader = new DefinitionLoader(bag, limits);
         var model = loader.LoadRoot(root);
         return bag.HasErrors ? null : model;
     }
-
-    /// <summary>The functions and procedures a definition writes itself, read before anything else so that rules can be respelled.</summary>
-    internal static IEnumerable<string> OwnNames(JsonElement root) =>
-        from section in new[] { "functions", "procedures" }
-        where root.ValueKind == JsonValueKind.Object && root.TryGetProperty(section, out var list) && list.ValueKind == JsonValueKind.Array
-        from entry in root.GetProperty(section).EnumerateArray()
-        where entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String
-        select entry.GetProperty("id").GetString()!;
 
     private GameModel? LoadRoot(JsonElement root)
     {
@@ -64,12 +54,17 @@ internal sealed partial class DefinitionLoader
             _bag.Error("", "A game definition must be a JSON object.");
             return null;
         }
+        var found = 0;
+        if (root.TryGetProperty("schemaVersion", out var sv) && sv.ValueKind == JsonValueKind.Number && sv.TryGetInt32(out found) && FormatVersion.Older(found) is { } older)
+        {
+            _bag.Error("schemaVersion", older);
+            return null;
+        }
         WarnUnknown(root, "", "schemaVersion", "meta", "options", "assets", "style", "components", "zones", "boards", "vars", "functions", "procedures", "setup", "phases", "rules", "actions", "view", "result", "table", "prompts", "builder");
         CheckBuilder(root);
 
-        // An older version has been brought up to date before it gets here (SchemaUpgrade); only the current spelling is read below.
-        if (!root.TryGetProperty("schemaVersion", out var sv) || sv.ValueKind != JsonValueKind.Number || !sv.TryGetInt32(out var version) || version != SchemaUpgrade.Current)
-            _bag.Error("schemaVersion", $"schemaVersion must be {SchemaUpgrade.Current} (older versions are still read, and brought up to date in memory).");
+        if (found != FormatVersion.Current)
+            _bag.Error("schemaVersion", $"schemaVersion must be {FormatVersion.Current}.");
 
         var meta = LoadMeta(root);
         var options = OptionReader.Read(root, _bag);

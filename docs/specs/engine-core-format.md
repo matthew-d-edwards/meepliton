@@ -49,9 +49,9 @@ later section wins, and the code and its tests win over both.
 29. Routes: the path itself (`route`, `trail`), and an order a player walks pick by pick
 30. Amounts: choosing how many of each kind, and moving pieces by kind
 31. Decisions open out of turn: a phase's `also` list
-32. Schema versions and the upgrade pass; the one place container (whose a place is, who sees into it)
+32. The schema version; the one place container (whose a place is, who sees into it)
 33. One value declaration (`vars` on every thing) and one visibility rule (pieces, counts and values)
-34. Rule text is upgraded too; one search; one name for each question; a definition rewritten for today (`POST /api/designer/upgrade`)
+34. One search; one name for each question
 
 ---
 
@@ -222,8 +222,7 @@ for the validator, the block palette and (later) the MCP server:
   "functions": [{ "name": "filter", "category": "Queries", "doc": "…",
                   "params": [{ "name": "list", "kind": "expr" }, { "name": "where", "kind": "lambda" }] }],
   "commands":  [{ "name": "move", "category": "Components", "doc": "…",
-                  "params": [{ "name": "component", "kind": "expr" }, { "name": "zone", "kind": "expr" }] }],
-  "respelled": [{ "name": "top", "kind": "function", "until": 3, "now": "last(...)" }]   // 34.1
+                  "params": [{ "name": "component", "kind": "expr" }, { "name": "zone", "kind": "expr" }] }]
 }
 ```
 
@@ -233,7 +232,7 @@ for the validator, the block palette and (later) the MCP server:
 
 ```jsonc
 {
-  "schemaVersion": 3,                                // 1 and 2 are still read: section 32.1
+  "schemaVersion": 5,                                // the only version read: section 32.1
   "builder": { "v": 1, "blocks": [] },               // optional editor data, see section 22; never played
   "meta": { "name": "Crazy Eights", "description": "…", "minPlayers": 2, "maxPlayers": 5,
             "teams": "none" },                       // "none" | "seatParity"
@@ -694,7 +693,7 @@ Replaced by 12.1 (a map is a board of `spaces` and `links`) and 12.2 (its functi
 
 ### 11.2 Component state and rotation
 
-A piece type's `vars` (33.1; written as `state` until version 2) are per-piece values that rules may change
+A piece type's `vars` (33.1) are per-piece values that rules may change
 (`tile.rotation = 1;`). They are
 read like properties. Fixed `props` and the `owner` remain read-only.
 `view.card.rotation` is an optional expression yielding quarter turns clockwise (0–3) used
@@ -1868,13 +1867,11 @@ keys onto actions; the table offers them only when the action is legal.
   1. On a piece rule, a bare name is one of the piece's own properties.
   2. Otherwise a bare name is a global; `player.x` and `game.x` are variables; `set.x`, `zone.x` and `board.x` are properties.
   3. Anything else is a watched expression.
-  - Old-way properties can be watched. Piece rules cannot watch expressions.
+  - Properties with no `type` can be watched. Piece rules cannot watch expressions.
 - Change rules bind `thing`, `old` and `new`, and fire once for each change, in the order the changes happened.
   - `thing` is the piece, the place (the zone, a player's copy of a player zone, or the space) or the player; for a global
     variable it is nothing. `player` is bound as well for a player variable; `old` and `new` are read the way rules read the
     value (a stored place is the place).
-  - `"thing": false` on the rule binds no `thing`, for a game that has a value of its own called `thing` (the upgrade writes
-    it on such a rule that was written with `var`, 35.3).
   - A bare name in `of` may also be a player variable (`of: "morale"`). `x.state.p` is the same as `x.p`
     for every kind word. When a kind word is also the name of a shared variable (`leader.score`), `of` is a watched
     expression.
@@ -2327,7 +2324,7 @@ only single spaces or links. Both are general questions about any board of space
 course, a pipe, a knight's tour, a piece that jumps and jumps again).
 
 A chosen route is **an `order` in which what may be picked next depends on the picks so far**: an `order` with a `start`
-(29.2). Until version 3 it was a kind of its own, `"kind": "route"` (32.1).
+(29.2).
 
 ### 29.1 Functions
 
@@ -2686,38 +2683,22 @@ everybody else, in seat order.
 
 ---
 
-## 32. Schema versions and the upgrade pass; the one place container
+## 32. The schema version; the one place container
 
-### 32.1 `schemaVersion` and the upgrade pass
+### 32.1 `schemaVersion`
 
-The current `schemaVersion` is **5**. A definition of an older version is still accepted everywhere a definition is
-(validate, save, publish, expansions, the definition a table carries): it is brought up to date **in memory** before it is
-read, by a list of small steps, one for each change of shape (`SchemaUpgrade.Steps`). Nothing that is stored is rewritten.
+`schemaVersion` is **5**, and it is the only version the engine reads. A definition that states another number is an error at
+`schemaVersion`: for a number below 5 it says "This game was written in an older format (schemaVersion N). This build reads
+schemaVersion 5 only.", and nothing else of that definition is read. An expansion is held to the same rule; one that states no
+`schemaVersion` is read as the version its base states.
 
-- The normalized form, and so `ContentHash`, is always written in the current version. A definition of an older version and the same
-  game written in version 5 normalize to the same bytes. A new table stores that normalized form.
-- A table already in play keeps the definition it stores, byte for byte, whatever its version (`LoadFromState` upgrades a
-  copy to run it, and `ContentHash` is the hash of what is stored). The state's own `engine` number is still 1.
-- A base game and each expansion are upgraded separately before merging, so they may be of different versions; an expansion
-  without a `schemaVersion` is read as the version its base is written in.
-- An old spelling inside a current definition is an error at its path that names the new spelling. An unknown version is an
-  error. `builder` is never read or changed by the pass.
+- The normalized form, and so `ContentHash`, is written in version 5. A new table stores that normalized form.
+- A table already in play keeps the definition it stores, byte for byte (`LoadFromState` compiles a copy to run it, and
+  `ContentHash` is the hash of what is stored). The state's own `engine` number is 1.
+- `builder` is editor data the engine never reads or changes.
 
-| Until | Wrote | Now written |
-|---|---|---|
-| 1 | `vars[i].scope: "global"` | `vars[i].scope: "shared"` |
-| 1 | `components[i].perPlayer: true` | `components[i].scope: "player"` (`false` or absent: leave `scope` out, or `"shared"`) |
-| 2 | `components[i].state: { "king": false }`, `zones[i].state`, `boards[i].state` | `vars: [ { "id": "king", "initial": false } ]` on the same thing (33.1) |
-| 2 | a declaration in `state`: `{ "hp": { "type": "number", "max": 9 } }` | `{ "id": "hp", "type": "number", "max": 9 }` |
-| 2 | `boards[i].linkState: { "toll": 2 }` | an entry of the board's `vars` with `"on": "link"`, after the space values |
-| 2 | `spaces[j].state`, `links[j].state` (starting values of one space or link) | `spaces[j].initial`, `links[j].initial` |
-| 3 | `params[j]: { "kind": "route", "from": … }`, a prompt's `"route": { "from": … }` | `"kind": "order"` with `"start"` (a prompt: `"order": { "start": … }`), 29.2 |
-| 3, 4 | a built-in function or command in rule text that was folded into another | the table of 34.1 |
-| 4 | `phases[i].onEnter`, `onExit`, `onResume`, `afterAll`, `onTimeout`: a script | a rule in `phases[i].rules`: `{ "on": "entered" \| "left" \| "resumed" \| "resolved" \| "timeout", "do": … }`, in the place the first script had (35.3) |
-| 4 | a `changed` rule's `"var": "x"` | `"of": "x"` (`"of": "game.x"` or `"player.x"` on a piece with a value of that name), plus `"thing": false` when the rule says `thing` itself (35.3) |
-
-In the prose of earlier sections a "global" is a shared variable, and a `route` parameter is a walked order. Rule text is unchanged: `game.x`, `player.x`, and the
-view's `globals` list keep their names.
+In the prose of this document a "global" is a shared variable, and a `route` is a walked order. Rule text uses `game.x`,
+`player.x`, and the view's `globals` list keeps its name.
 
 ### 32.2 One place container
 
@@ -2776,7 +2757,6 @@ zone's are the zone's; a board's are each space's, or each link's with `"on": "l
 - **An entry** is `id`, then a bare `initial` or a declaration with `type` (21.1, 21.4), then `visibility` (33.2). `label`,
   `show`, `display`, `icon` and `compute` are read on the definition's own list; `compute` elsewhere is an error.
 - **Names.** Ids in one list are unique; a fixed property's name, or `id`, `label`, `kind`, `state` on a place, is an error.
-  An error in an older definition is reported at the path the current spelling has (`components[0].vars[1].initial`).
 - **In rules** one path reads and one writes: `x.name` and `x.name = v`, where `x` is nothing (the game), a player, a piece or
   a place. `next(x.name)` / `prev` step a declared choice or bounded number on any of them.
 - **One change event.** `{ "on": "changed", "of": … }` hears every value alike (`weather`, `player.nerve`, `units.rank`,
@@ -2813,53 +2793,12 @@ Who is shown a thing is one question with one answer, `Sight.Shows(visibility, o
 
 ---
 
-## 34. Rule text is upgraded too; one search; one name for each question
+## 34. One search; one name for each question
 
-### 34.1 Old spellings in rules
+### 34.1 (removed)
 
-The upgrade pass of 32.1 works on JSON and cannot see inside a rule. A rule is therefore upgraded where every rule becomes a
-tree: when a slot of a definition **that states an older `schemaVersion`** is read (text or tree alike), each call below is
-rebuilt as what the right-hand column says (`RuleSpelling.Rows`). The catalog lists the same rows as `respelled`.
-
-| Until | Wrote | Now written |
-|---|---|---|
-| 3 | `neighbors(s)` | `linked(s)` |
-| 3 | `top(place)`, `bottom(place)` | `last(place)`, `first(place)` |
-| 3 | `countWhere(list, x => test)` | `count(list, x => test)` |
-| 3 | `sumOf(list)`, `minOf(list)`, `maxOf(list)` | `sum(list)`, `min(list)`, `max(list)` |
-| 3 | `cell(board, row, col)` | `space(board, row, col)` |
-| 3 | `row(s)`, `col(s)` | `s.row`, `s.col` |
-| 3 | `pathCost(from, to, l => cost)` | `distance(from, to, l => cost)` |
-| 3 | `spread(start, s => test)` | `reachable(start, null, s => test)` |
-| 3 | `holderPlayer(piece)` | `owner(piece)` |
-| 3 | `moveToBottom(piece, place);` | `move(piece, place, "bottom");` |
-| 4 | `isEmpty(x)` | `count(x) == 0` |
-| 4 | `concat(a, b)` | `flatten([a, b])` |
-| 4 | `cells(board)` | `filter(spaces(board), s => s.row != null and s.col != null)` |
-| 4 | `corners(board)` | `filter(spaces(board), s => s.corner == true)` |
-| 4 | `step(s, dRow, dCol)` | `space(s.board, s.row + dRow, s.col + dCol)` |
-| 4 | `line(s, dRow, dCol)` | `ray(s, x => space(x.board, x.row + dRow, x.col + dCol))` |
-| 4 | `around(s)` | `filter(map([[-1, 0], [-1, 1], [0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1]], o => space(s.board, s.row + at(o, 0), s.col + at(o, 1))), x => x != null)` |
-| 4 | `moveTop(from, to, n);` | `move(take(reverse(from), n), to);` |
-| 4 | `moveAll(from, to);` | `move(from, to);` |
-| 4 | `hide(piece);`, `unhide(piece);` | `reveal(piece, "nobody");`, `reveal(piece, "place");` |
-
-- **Exact.** Only a call is rebuilt, by name and number of arguments; its arguments, ids, notes and place in the text are
-  kept. Each row gives the same answer, bar the wording of an error (a `step` from a space with no `row` now says `'+' needs…`)
-  and the steps charged to the budget. A row that needs a name of its own (`s`, `x`, `o` above) takes one the call's
-  arguments do not use. A row that repeats an argument (`step`, `around`) works that argument out more than once: rules
-  cannot change anything inside an expression, so the answer is the same.
-- **A game's own name wins.** A call to a function or procedure the game declares is never taken for a built-in. If the game
-  declares the *new* name, the old call is an error: "top() is now written last(...), but this game has its own 'last'. Give
-  that another name."
-- **A current definition** that uses an old name gets an error naming the new one: "top() is how schemaVersion 3 wrote this.
-  Write last(...), or set schemaVersion back to 3." The same sentence is given for `"kind": "route"`.
-- **What is stored and shown.** The stored definition is never rewritten, so its rule text keeps the spelling it was written
-  in, with its `schemaVersion`. The normalized form (trees, always the current version) carries only the new spelling, and so
-  do `ContentHash`, traces and `FormatText` of a normalized tree. `ParseText` is plain parsing: it does not respell.
-- **Merged games.** A base and its expansions are merged as written, and the merged definition takes the oldest
-  `schemaVersion` among them, so every old spelling in any of them is read (a newer part may then use one without the
-  error above). Variant `when` expressions (16.2) are respelled the same way.
+Section 34.1 held the old spellings of built-in functions and commands. The engine reads only the names in the catalog; a
+call to any other name is an error ("Unknown function 'x'." or "Unknown command 'x'.").
 
 ### 34.2 One search
 
@@ -2868,7 +2807,7 @@ Every path and group question is one of two searches (`Runtime/Search.cs`); the 
 - **Nearest first** (`Search.Nearest`): positions settled once each, in order of cost and then of discovery. Behind
   `distance`, `route`, `reachable`, `groups` and the steps of a walked order (29.4). Every step looked at is one interpreter step.
 - **Trails** (`Search.Trails`): every walk that takes no step twice, depth first. Behind `longestTrail` (28) and the listing
-  of a walked order (29.4), under one bound, `EngineLimits.MaxSearchSteps` (10,000; was `MaxTrailSteps` and `MaxRouteSteps`).
+  of a walked order (29.4), under one bound, `EngineLimits.MaxSearchSteps` (10,000).
 
 ### 34.3 Where a piece is, and whose
 
@@ -2877,39 +2816,17 @@ Every path and group question is one of two searches (`Runtime/Search.cs`); the 
 - Three functions still say where a piece is, because they answer in three forms and each gives nothing where another
   answers: `zoneOf(piece)` is the key of its place as text (also for a space, `mat@0,1`, and a piece, `on@c1`); `spaceOf(piece)`
   is the space or link as a value, and `null` in an ordinary zone; `holder(piece)` is the piece it sits on, or `null`.
-- **Changed in version 4, with no row:** `owner(piece)` for a piece on another piece gave `null`; it now gives the player of
-  the place the outermost piece is in, as `holderPlayer` did.
-- These three are not folded in version 5 either: a space has `.id` and `.kind`, but each fold would be a conditional
+- `owner(piece)` for a piece on another piece gives the player of the place the outermost piece is in.
+- These three are not folded into one: a space has `.id` and `.kind`, but each fold would be a conditional
   that works the piece out twice.
 
-### 34.4 A definition rewritten for today: `GameEngine.UpgradeDefinition`, `POST /api/designer/upgrade`
+### 34.4 (removed)
 
-Gives a definition of any version back **as its author would write it now**: `schemaVersion` current, keys through the steps
-of 32.1, every rule through the rows of 34.1. It is not the normalized form: nothing is filled in and nothing is reordered.
-
-- **Text stays text.** A call that only changed its name has the name replaced where it stands, so comments and layout stay.
-  A call that changed shape (`row(s)`, `spread`, `isEmpty`, `moveAll` and the like) is printed afresh from its name to its closing
-  bracket: comments and layout inside those brackets are lost. One that became an operator (`isEmpty(x)` to `count(x) == 0`)
-  is put in brackets unless it already stands alone (`not (count(x) == 0)`). **Trees stay trees**, with ids and notes; a tree in which a
-  call changed is written in the canonical key order, and text inside it becomes tree.
-- **Finding rules.** A rule is found by where it sits: the definition is loaded once and every slot the loader reads a rule
-  from is noted, so a label that reads like a call (`"label": "top(deck)"`) is left alone. A `when` is always a rule. A
-  definition that cannot be loaded alone (an expansion, one with errors, one whose parts under `when` clash) has its rules
-  found by what they are instead: a JSON string that parses as a rule and calls an old built-in, or an object that reads as
-  a rule tree; there such a label would be respelled too. An expansion is upgraded without its base, so a base function
-  with an old built-in's name is not known to it.
-- **Unchanged.** A current definition comes back byte for byte from the engine. An older one is written compactly (white
-  space between tokens is not kept); `builder` is carried byte for byte. Upgrading twice is upgrading once.
-- **Errors** are those of validation, at the same paths: an old key in a definition claiming a newer version, the name clash
-  of 34.1, a `schemaVersion` that is not 1 to the current one, a definition over 256 KB.
-- **API.** `POST /api/designer/upgrade` with `{ "definition": {…} }` (signed in; the body limit of `validate`; no database)
-  answers `200 { "definition": {…}, "from": 3, "to": 5 }`, or `400 { "message": "…", "diagnostics": [ … ] }` in the shape
-  `validate` gives diagnostics. The response is ordinary JSON, so byte equality holds for the value, not the white space.
+Section 34.4 described rewriting an older definition for today. There is no older format to rewrite.
 
 ## 35. One order, directions, one rule model (`schemaVersion` 5)
 
-Version 5 removes parts; it adds two functions (`directions`, `turn`), one place property (`s.board`) and one board key
-(`directions`). Everything removed is still read in a definition that states an older version (32.1, 34.1).
+Version 5 has two functions (`directions`, `turn`), one place property (`s.board`) and one board key (`directions`).
 
 ### 35.1 One order
 
@@ -2956,15 +2873,15 @@ A direction is the `kind` of a link. Moving in one is `go(s, kind)` and `ray(s, 
 ### 35.3 One rule model
 
 Everything a game does when something happens is a **rule**: `{ "id", "on", "if", "do" }`. What happens to a phase is five
-more events, and a phase's own scripts are rules written on it.
+more events, and what a phase does on them is a rule written on it.
 
-| `on` | Runs | Was |
-|---|---|---|
-| `"entered"` | when a phase becomes current through `goto`, `enter` or as the first phase | `onEnter` |
-| `"left"` | when `goto` or `leave` ends it (not when `enter` covers it) | `onExit` |
-| `"resumed"` | when `leave` uncovers it | `onResume` |
-| `"resolved"` | after a simultaneous phase's submissions were resolved | `afterAll` |
-| `"timeout"` | when its `timeLimit` runs out (not while a turn is held to be ended, 20.6) | `onTimeout` |
+| `on` | Runs |
+|---|---|
+| `"entered"` | when a phase becomes current through `goto`, `enter` or as the first phase |
+| `"left"` | when `goto` or `leave` ends it (not when `enter` covers it) |
+| `"resumed"` | when `leave` uncovers it |
+| `"resolved"` | after a simultaneous phase's submissions were resolved |
+| `"timeout"` | when its `timeLimit` runs out (not while a turn is held to be ended, 20.6) |
 
 ```jsonc
 "phases": [ { "id": "deal", "rules": [ { "on": "entered", "do": "shuffle(deck); goto(\"play\");" } ] } ],
@@ -2975,16 +2892,14 @@ more events, and a phase's own scripts are rules written on it.
   `<phase>.<on>`), `if` is allowed, and there may be several for one event: they run in the order written.
 - **Anywhere else** (the definition's `rules`, a piece type's or an item's `rules`) the same events may be heard, for every
   phase or only the one named in `"phase"`. A piece's rule runs only while the piece is in a live place (15.2), with `self`.
-- **Order** for one event: the phase's own rules, the definition's, then those of pieces in play. They run at once, where the
-  script ran before (13.5 step 5; step 2 for `resolved`); what they change joins the queue. They bind no names (`me` is `null`).
+- **Order** for one event: the phase's own rules, the definition's, then those of pieces in play. They run at once (13.5 step 5; step 2 for `resolved`); what they change joins the queue. They bind no names (`me` is `null`).
 - **Checks** keep their sense: a phase with no actions needs an `entered` rule that moves on; a simultaneous phase needs a
   `resolved` rule or the game cannot move on; `resolved` and `timeout` rules on a phase need `mode: "simultaneous"` and
   `timeLimit`; a `timeLimit` with no `timeout` rule is a warning.
-- **`changed` names what it watches in `of`**, always (21.2). `"thing": false` binds no `thing`.
+- **`changed` names what it watches in `of`**, always (21.2).
 - **Trace**: every rule that ran for a phase event is `{ step: "advance" | "do", kind: "rule", ruleId, path }`, with the
-  rule's own path (`phases[i].rules[j]`). The kinds `afterAll` and `onTimeout` are gone; entering, leaving and resuming
-  were not traced script by script before. The reason a
-  game ended still reads `phase script '<phase>'` for a rule written on the phase, and `rule '<id>'` otherwise.
+  rule's own path (`phases[i].rules[j]`). The reason a
+  game ended reads `phase script '<phase>'` for a rule written on the phase, and `rule '<id>'` otherwise.
 - **Not folded**: a prompt's `do` / `onEmpty` / `onTimeout` (20.5) and `endTurn.do` (20.3) belong to one question or one
   held turn and bind its answer; `destroy` is not a move to nowhere, because a `moved` rule would start hearing it with no `to`.
 
