@@ -1,0 +1,29 @@
+/* The question editor. Short rows; everything wraps at 390 wide. */
+.dz-qu { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.dz-qu-text { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.dz-qu .dz-qu-input, .dz-qu .dz-qu-text .dz-sl-input { width: 100%; min-height: 44px; box-sizing: border-box; background: var(--surface-base); color: var(--text-bright); border: 1px solid var(--edge-strong); border-radius: var(--radius-md); padding: 0 var(--space-2); font-family: var(--font-body); font-size: 1rem; }
+.dz-qu .dz-qu-input:focus-visible { outline: 2px solid var(--neon-cyan); outline-offset: 1px; }
+.dz-qu-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.dz-qu-chip { display: inline-flex; align-items: center; min-height: 32px; padding: 0 var(--space-2); background: var(--surface-float); color: var(--text-bright); border: 1px solid var(--edge-subtle); border-radius: var(--radius-pill); font-family: var(--font-body); font-size: .8125rem; cursor: pointer; }
+.dz-qu-chip:hover { border-color: var(--neon-cyan); }
+.dz-qu-chip:focus-visible, .dz-qu-link:focus-visible, .dz-qu-x:focus-visible, .dz-qu-select:focus-visible { outline: 2px solid var(--neon-cyan); outline-offset: 1px; }
+.dz-qu-chipbtn { background: var(--surface-base); border-color: var(--edge-strong); }
+.dz-qu-who, .dz-qu-whoextra { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.dz-qu-group { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.dz-qu-head { margin: 0; font-family: var(--font-display); font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-primary); }
+.dz-qu-sub, .dz-qu-none { margin: 0; color: var(--text-muted); font-size: .8125rem; }
+.dz-qu-sites, .dz-qu-answers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.dz-qu-site { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+.dz-qu-link { min-height: 32px; padding: 0 var(--space-2); background: transparent; color: var(--neon-cyan); border: 1px solid var(--edge-subtle); border-radius: var(--radius-md); font-family: var(--font-body); font-size: .875rem; cursor: pointer; text-align: left; }
+.dz-qu-plain { display: inline-flex; align-items: center; color: var(--text-primary); cursor: default; }
+.dz-qu-select { min-height: 44px; max-width: 100%; box-sizing: border-box; background: var(--surface-base); color: var(--text-bright); border: 1px solid var(--edge-strong); border-radius: var(--radius-md); padding: 0 var(--space-2); font-family: var(--font-body); font-size: .9375rem; }
+.dz-qu-from { align-self: flex-start; }
+.dz-qu-x { min-width: 32px; min-height: 32px; background: transparent; color: var(--text-primary); border: 1px solid var(--edge-subtle); border-radius: var(--radius-md); cursor: pointer; }
+.dz-qu-answer { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); background: var(--surface-raised); border: 1px solid var(--edge-subtle); border-radius: var(--radius-md); min-width: 0; }
+.dz-qu-rowbtns { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.dz-qu-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-2); }
+.dz-qu-step { display: inline-flex; align-items: center; gap: var(--space-1); }
+@media (pointer: coarse) {
+  .dz-qu-chip, .dz-qu-link, .dz-qu-x { min-height: 44px; min-width: 44px; }
+}
+.dz-qu-chip:disabled { opacity: .5; cursor: not-allowed; }

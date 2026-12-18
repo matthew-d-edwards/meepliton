@@ -10,7 +10,6 @@ import { DesignerContext, fieldId } from '../context'
 import type { FocusRequest } from '../context'
 import { mergeForNames } from '../expansion'
 import { allOptions, defaultValues } from '../options'
-import { ProblemsList } from '../ProblemsPanel'
 import { TableSetupDialog, needsSetup } from '../TableSetup'
 import { useMediaQuery, Dialog, InfoButton } from '../ui'
 import { useDefinitionEditor } from '../useDefinitionEditor'
@@ -43,7 +42,8 @@ import { findRename, isIdentifier, renameRefs } from './rename'
 import { useTry } from './useTry'
 import { WorkshopBar } from './WorkshopBar'
 import type { MoreEntryDef } from './WorkshopBar'
-import { CheckList } from './CheckPanel'
+import { CheckList, ProblemList } from './CheckPanel'
+import { ownProblems } from './problemWords'
 import { checkEntries, findStuckGame, useStuckCheck } from './stuckCheck'
 import { SectionRail } from './SectionRail'
 import { SECTION_IDS, SECTION_META, SectionId, StoredUi, loadUi, opensDrawer, parseSection, saveUi, sectionForPath, sectionForThing, thingFromKey } from './sectionMap'
@@ -717,11 +717,12 @@ export default function WorkshopPage() {
 
   // Can this game get stuck? Checked once edits settle; shown with the other problems.
   const check = useStuckCheck(definition, variant, editor.loadState === 'ready' && !readOnly && errorCount === 0)
-  const entries = useMemo(() => checkEntries(check), [check])
+  const entries = useMemo(() => checkEntries(check, definition), [check, definition])
+  const own = useMemo(() => (definition ? ownProblems(definition) : []), [definition])
   const [finding, setFinding] = useState(false)
   const [findMessage, setFindMessage] = useState<string | null>(null)
   const findCtl = useRef<AbortController | null>(null)
-  const problemTotal = diagnostics.length + entries.length
+  const problemTotal = diagnostics.length + own.length + entries.length
   const stuckSeen = useRef(false)
   useEffect(() => {
     const stuck = entries.some(e => e.kind === 'stuck')
@@ -1056,9 +1057,9 @@ export default function WorkshopPage() {
                 open: problemsOpen, toggle: () => setProblemsOpen(o => !o), buttonRef: problemsBtn,
                 popover: problemsOpen ? (
                   <div className="dz-pop dz-pop-wide" id="dz-problems-pop" role="dialog" aria-label="Problems" onKeyDown={e => { if (e.key === 'Escape') setProblemsOpen(false) }}>
-                    {diagnostics.length > 0 && <ProblemsList items={diagnostics} onJump={jumpToProblem} />}
+                    {definition && (diagnostics.length > 0 || own.length > 0) && <ProblemList def={definition} items={diagnostics} jump={jumpToProblem} commit={commit} readOnly={readOnly} />}
                     <CheckList check={check} entries={entries} finding={finding} findMessage={findMessage} onShowOne={n => void showMeOne(n)} onStop={() => findCtl.current?.abort()} />
-                    {diagnostics.length === 0 && entries.length === 0 && check.state === 'idle' && <p className="dz-hint">No problems.</p>}
+                    {diagnostics.length === 0 && own.length === 0 && entries.length === 0 && check.state === 'idle' && <p className="dz-hint">No problems.</p>}
                   </div>
                 ) : null,
               }}
