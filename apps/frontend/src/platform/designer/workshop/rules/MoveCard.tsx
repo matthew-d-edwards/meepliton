@@ -68,12 +68,14 @@ function Pick({ def, path, pick: pr, index: k, before, env, readOnly, onChange, 
   onChange: (p: ActionParamDef) => void; onRemove: () => void
 }) {
   const kind = pr.kind ?? 'pick'
+  // A pick that still needs its first answer opens by itself once; after that it opens and closes only by hand.
+  const [startOpen] = useState(() => (pr.from === undefined || pr.from === '') && (pr.start === undefined || pr.start === ''))
   const lists = kind === 'pick' || kind === 'pickMany' || (kind === 'order' && !isWalk(pr))
   const said = useSaid(lists && !isPlain(def, pr.from) ? pr.from : undefined, env)
   const from = lists ? fromWords(def, pr.from, said) : null
   return (
     <li className="dz-ru-pick">
-      <details open={((lists || kind === 'amounts') && (pr.from === undefined || pr.from === '')) || (isWalk(pr) && pr.start === '')}>
+      <details open={startOpen}>
         <summary className="dz-ru-pick-sum">
           <span className="dz-ru-n" aria-hidden="true">{k + 1}</span>
           <span className="dz-ru-pick-text">

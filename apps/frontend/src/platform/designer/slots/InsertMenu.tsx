@@ -30,6 +30,7 @@ export function InsertMenu({ catalog, definition, params, kind, allowRandom, dis
   catalog.values.forEach(v => add('Built-in values', v.name, v.name, v.doc))
   definition.vars.filter(v => v.id).forEach(v => add('Variables', v.id, v.id))
   definition.zones.filter(z => z.id).forEach(z => add('Zones', z.scope === 'player' ? `me.${z.id}` : z.id, z.scope === 'player' ? `me.${z.id}` : z.id))
+  ;(definition.boards ?? []).filter(b => b.id).forEach(b => add('Boards', b.scope === 'player' ? `me.${b.id}` : b.id, b.scope === 'player' ? `me.${b.id}` : b.id))
   ;(definition.functions ?? []).filter(f => f.id).forEach(f => add('Your helpers', f.id, template(f.id, f.params.map(p => ({ name: p, kind: 'expr' as const })), false)))
   ;(definition.procedures ?? []).filter(f => f.id).forEach(f => {
     if (kind === 'script') add('Your reusable steps', f.id, template(f.id, f.params.map(p => ({ name: p, kind: 'expr' as const })), true))

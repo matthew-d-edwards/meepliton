@@ -1,5 +1,5 @@
 // "Choices to pick from" for an action's choice: a place, one of your own places, a short list typed in, or a rule written as text.
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import type { Expr, GameDefinition } from '../../../engine/types'
 import { ChipInput } from '../ui'
 import { ExprSlot } from '../slots/RuleSlot'
@@ -44,7 +44,9 @@ export function PickFrom({ path, def, value, params, readOnly, onChange }: {
   path: string; def: GameDefinition; value: Expr | undefined; params: string[]; readOnly: boolean; onChange: (v: Expr) => void
 }) {
   const id = useId()
-  const mode = currentMode(def, value)
+  // "Something else" has no value of its own to show until a rule is typed, so it is remembered here.
+  const [writing, setWriting] = useState(false)
+  const mode = writing ? WRITE : currentMode(def, value)
   const list = mode === LIST ? readList(asText(value) ?? '') ?? [] : []
   const shared = def.zones.filter(z => z.scope === 'shared' && z.id)
   const own = def.zones.filter(z => z.scope === 'player' && z.id)
@@ -54,6 +56,7 @@ export function PickFrom({ path, def, value, params, readOnly, onChange }: {
       <select id={id} value={mode} disabled={readOnly}
         onChange={e => {
           const v = e.target.value
+          setWriting(v === WRITE)
           onChange(v === LIST ? '[]' : v === WRITE ? (asText(value) ?? '') : v)
         }}>
         <option value="" disabled>Choose where the choices come from</option>

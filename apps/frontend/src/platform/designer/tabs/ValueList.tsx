@@ -42,6 +42,11 @@ function Entry({ path, def, v, home, canOwn, onChange, onRemove, otherIds }: {
   return (
     <li className="dz-subitem" aria-label={v.id}>
       <TextField path={`${path}.id`} slug label="Name" value={v.id} onChange={x => { if (x !== v.id && !otherIds.includes(x)) set({ id: x }) }} />
+      {home === 'game' && (
+        <Seg<'shared' | 'player'> label="Whose" name={v.id} value={scope === 'player' ? 'player' : 'shared'} disabled={readOnly}
+          options={[{ value: 'shared', label: 'Game' }, { value: 'player', label: 'Each player' }]}
+          onChange={x => set({ scope: x, visibility: x === 'shared' && visibility === 'owner' ? undefined : visibility })} />
+      )}
       {home === 'game' && <TextField path={`${path}.label`} label="Label" value={label ?? ''} onChange={x => set({ label: x })} />}
       {home === 'game' && (
         <CheckField path={`${path}.compute`} label="Calculated" readOnly={readOnly} checked={calc}

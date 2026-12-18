@@ -121,13 +121,14 @@ export function buildToolbox(
   if (vars.length > 0) game.push({ kind: 'label', text: 'Variables' }, ...vars.map(v => refBlock(v.id)))
   const shared = definition.zones.filter(z => z.id && z.scope === 'shared')
   if (shared.length > 0) game.push({ kind: 'label', text: 'Shared zones' }, ...shared.map(z => refBlock(z.id)))
-  const boards = (definition.boards ?? []).filter(b => b.id)
+  const boards = (definition.boards ?? []).filter(b => b.id && b.scope !== 'player')
   if (boards.length > 0) game.push({ kind: 'label', text: 'Boards' }, ...boards.map(b => refBlock(b.id)))
-  const playerZones = definition.zones.filter(z => z.id && z.scope === 'player')
-  if (playerZones.length > 0) {
+  // A place or board each player has is named through its player: `me.hand`, `me.mat`.
+  const playerPlaces = [...definition.zones.filter(z => z.id && z.scope === 'player'), ...(definition.boards ?? []).filter(b => b.id && b.scope === 'player')]
+  if (playerPlaces.length > 0) {
     game.push(
       { kind: 'label', text: 'Player zones (of me)' },
-      ...playerZones.map(z => block('get', { inputs: { TARGET: { block: refBlock('me') } }, fields: { PROP: z.id } })),
+      ...playerPlaces.map(z => block('get', { inputs: { TARGET: { block: refBlock('me') } }, fields: { PROP: z.id } })),
     )
   }
   // `order` is the list of players still taking part; offer it even if the catalog is older than the engine.
