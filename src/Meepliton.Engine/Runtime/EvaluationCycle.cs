@@ -490,12 +490,11 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
         declaration is null ? stored : Declared.Read(declaration, stored, state, model);
 
     /// <summary>
-    /// A changed rule gets <c>thing</c>: the player, piece or place whose value changed, or nothing for the game's (unless
-    /// the rule says <c>"thing": false</c>, as one that was written with <c>var</c> does).
+    /// A changed rule gets <c>thing</c>: the player, piece or place whose value changed, or nothing for the game's.
     /// </summary>
     private Scope WithThing(Scope scope, RuleDef rule, GameEvent ev)
     {
-        if (ev is not Changed c || !rule.Thing) return scope;
+        if (ev is not Changed c) return scope;
         var inner = new Scope(scope);
         inner.Declare("thing", c.Owner.Kind switch
         {

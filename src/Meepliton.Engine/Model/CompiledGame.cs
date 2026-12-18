@@ -23,7 +23,7 @@ public sealed class CompiledGame
 
     /// <summary>
     /// The same game keeping <paramref name="stored"/> as its definition: a saved game hands its definition on exactly as it was
-    /// stored, whatever version that was written in, and is only ever brought up to date in memory (format reference, 32).
+    /// stored, even if a later build would write it out differently.
     /// </summary>
     internal CompiledGame Pinned(byte[] stored) => stored.AsSpan().SequenceEqual(NormalizedBytes) ? this : new CompiledGame(Model, stored);
 

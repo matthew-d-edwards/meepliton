@@ -104,9 +104,6 @@ public class WalkedOrderTests
             Diagnose(Draughts(""", "via": "l => true" """)));
         Assert.Equal("actions[0].params[1].next: 'next' is written as a lambda that gives what may be picked from a position, like s => linked(s).",
             Diagnose(With("next", "hops(spaceOf(piece))")));
-        var old = With("kind", "route");
-        Assert.Equal("actions[0].params[1].kind: \"kind\": \"route\" is how schemaVersion 3 wrote this. Write \"kind\": \"order\" with \"start\" in place of \"from\", or set schemaVersion back to 3.",
-            Diagnose(old));
     }
 
     private static JsonObject With(string slot, string value)

@@ -19,14 +19,8 @@ public static class GameEngine
     private static readonly Lock CacheLock = new();
     private static readonly Lazy<JsonDocument> CatalogDocument = new(CatalogBuilder.Build);
 
-    /// <summary>The <c>schemaVersion</c> this engine writes; it reads every version up to it (format reference, 32).</summary>
-    public const int SchemaVersion = SchemaUpgrade.Current;
-
-    /// <summary>
-    /// A definition of any version this engine reads, as its author would write it today: current keys, every rule respelled,
-    /// text still text and trees still trees, nothing filled in or reordered (format reference, 34.4). Never throws.
-    /// </summary>
-    public static UpgradeResult UpgradeDefinition(JsonElement definition) => RuleSpelling.Upgrade(definition);
+    /// <summary>The <c>schemaVersion</c> this engine reads and writes: the only one (format reference, 32).</summary>
+    public const int SchemaVersion = FormatVersion.Current;
 
     /// <summary>Checks a definition. Never throws: problems come back as diagnostics.</summary>
     public static ValidationResult Validate(JsonElement definition) => DefinitionCompiler.Validate(definition, EngineLimits.Default);
@@ -141,8 +135,8 @@ public static class GameEngine
     public static ulong ReadSeed(JsonElement state) => StateJson.ReadSeed(state);
 
     /// <summary>
-    /// Compiles the definition pinned inside a stored state. Results are cached by content hash. A definition of an older
-    /// schemaVersion is brought up to date in memory only: every state written for this game carries it on exactly as stored.
+    /// Compiles the definition pinned inside a stored state. Results are cached by content hash. The definition is kept
+    /// exactly as stored, so every state written for this game carries it on unchanged.
     /// </summary>
     /// <exception cref="ArgumentException">The state holds no valid definition.</exception>
     public static CompiledGame LoadFromState(JsonElement state)

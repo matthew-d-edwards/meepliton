@@ -188,7 +188,6 @@ internal static partial class Normalizer
             w.WritePropertyName("of");
             AstWriter.WriteExpr(w, r.Of.Node);
         }
-        if (!r.Thing) w.WriteBoolean("thing", false);
         if (r.Action is not null) w.WriteString("action", r.Action);
         if (r.Phase is not null && !onPhase) w.WriteString("phase", r.Phase);
         if (r.Timer is not null) w.WriteString("timer", r.Timer);

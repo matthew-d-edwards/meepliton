@@ -192,7 +192,7 @@ internal sealed partial class DefinitionLoader
     /// <summary>One rule, wherever it is written: the definition's own <c>rules</c>, the rules of a piece or (<paramref name="phase"/>) of a phase.</summary>
     private RuleDef? LoadRule(JsonElement el, string path, string? id, string? phase = null)
     {
-        WarnUnknown(el, path, "id", "when", "on", "of", "thing", "action", "timer", "phase", "if", "do", "deny", "settle");
+        WarnUnknown(el, path, "id", "when", "on", "of", "action", "timer", "phase", "if", "do", "deny", "settle");
         var on = Choice(el, "on", path, RuleEvents, "moved");
         if (!el.TryGetProperty("on", out _)) _bag.Error(Join(path, "on"), $"'on' is required: one of {string.Join(", ", RuleEvents)}.");
         if (el.TryGetProperty("phase", out var ph) && ph.ValueKind == JsonValueKind.String)
@@ -233,7 +233,7 @@ internal sealed partial class DefinitionLoader
             turnEnd = Choice(el, "settle", path, ["always", "turnEnd"], "always") == "turnEnd";
             if (turnEnd && on != RuleDef.Always) _bag.Error(Join(path, "settle"), "'settle' belongs to standing rules (on: \"always\").");
         }
-        return id is not null && (doScript is not null || on == RuleDef.Check) ? new RuleDef(id, on, action, cond, doScript, deny, timer, path, turnEnd, of, phase, OptBool(el, "thing", path, true)) : null;
+        return id is not null && (doScript is not null || on == RuleDef.Check) ? new RuleDef(id, on, action, cond, doScript, deny, timer, path, turnEnd, of, phase) : null;
     }
 
     private CompiledExpr? LoadScore(JsonElement root)

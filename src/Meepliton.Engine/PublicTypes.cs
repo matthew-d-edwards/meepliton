@@ -221,11 +221,6 @@ public sealed record LegalRoute(string From, IReadOnlyList<LegalRouteStep> Steps
 /// <summary>One step of a route: <paramref name="Link"/> is the value to send (a link, or with <c>next</c> the position reached), taking the walk from one position to another (keys).</summary>
 public sealed record LegalRouteStep(string Link, string From, string To, string Label);
 
-/// <summary>A definition rewritten in the current <c>schemaVersion</c> as its author would write it (format reference, 34.4).</summary>
-/// <param name="Definition">The rewritten definition; null when it could not be read (see <paramref name="Diagnostics"/>).</param>
-/// <param name="From">The version it was written in (0 when it states none the engine reads).</param>
-/// <param name="To">The version it is written in now.</param>
-public sealed record UpgradeResult(JsonDocument? Definition, int From, int To, IReadOnlyList<Diagnostic> Diagnostics);
 
 /// <summary>Statistics from <see cref="GameEngine.Simulate(CompiledGame, int, int, ulong, CancellationToken)"/>.</summary>
 /// <param name="SampleLog">The game log as it stood when the first game ended (the engine keeps the last 50 lines).</param>

@@ -154,20 +154,7 @@ public class ChangeRuleTests
     // ---- a rule that watches a variable by its bare name ----
 
     [Fact]
-    public void A_rule_told_to_bind_no_thing_sees_old_new_and_player_and_the_games_own_thing()
-    {
-        var game = Game("""
-            "vars": [ { "id": "thing", "initial": "mine" }, { "id": "seen", "initial": "" }, { "id": "coins", "scope": "player", "initial": 0 } ],
-            "actions": [ { "id": "noop", "effect": "me.coins = 3;" } ],
-            "rules": [ { "id": "c", "on": "changed", "of": "coins", "thing": false, "do": "seen = thing + \":\" + player + \":\" + old + \">\" + new;" } ]
-            """);
-        var state = Start(game, 2);
-        Assert.True(Do(game, ref state, "p1", "noop").Accepted);
-        Assert.Equal("mine:p1:0>3", GlobalVar(state, "seen").GetString());   // 'thing' is still the game's own variable
-    }
-
-    [Fact]
-    public void A_bare_name_in_of_is_a_variable_like_var()
+    public void A_bare_name_in_of_is_a_variable()
     {
         var game = Game("""
             "vars": [ { "id": "seen", "initial": "" }, { "id": "coins", "scope": "player", "initial": 0 } ],
@@ -251,8 +238,6 @@ public class ChangeRuleTests
         // A property rule has thing, old and new; it has no 'player'.
         Assert.Null(Error("""{ "id": "r", "on": "changed", "of": "units.wounded", "if": "new && !old", "do": "log(str(thing));" }"""));
         Assert.Contains("Unknown name 'player'", Error("""{ "id": "r", "on": "changed", "of": "units.wounded", "do": "log(str(player));" }"""));
-        // A rule that says "thing": false has no 'thing'.
-        Assert.Contains("Unknown name 'thing'", Error("""{ "id": "r", "on": "changed", "of": "n", "thing": false, "do": "log(str(thing));" }"""));
         Assert.Null(Error("""{ "id": "r", "on": "changed", "of": "player.morale", "do": "log(str(thing == player));" }"""));
     }
 

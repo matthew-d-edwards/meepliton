@@ -2,7 +2,7 @@ namespace Meepliton.Engine;
 
 /// <summary>
 /// What a changeable property may hold (format reference, 21.1): its type, its starting value and the limits that go with the type.
-/// A property written the old way, as a bare starting value, is <c>any</c> and not <see cref="Declared"/>.
+/// A property given only a starting value, with no <c>type</c>, is <c>any</c> and not <see cref="Declared"/>.
 /// </summary>
 /// <param name="Type">number, choice, toggle, text, player, piece, place, list or any.</param>
 /// <param name="Initial">The starting value (a stored value: a place is its key).</param>
@@ -12,7 +12,7 @@ namespace Meepliton.Engine;
 /// <param name="Kind">piece only: the piece type (<c>units</c> or <c>units/knight</c>) it must be, or null for any piece.</param>
 /// <param name="Of">list only: what each value is.</param>
 /// <param name="MaxItems">list only: the most values it may hold.</param>
-/// <param name="Declared">False for a property written the old way.</param>
+/// <param name="Declared">False for a property with no <c>type</c>.</param>
 internal sealed record PropertyDecl(
     string Name, string Type, object? Initial, long? Min = null, long? Max = null, long? Step = null, bool Clamp = false,
     IReadOnlyList<object?>? Values = null, IReadOnlyList<(object? Value, string Label)>? Labels = null, int? MaxLength = null,
@@ -25,7 +25,7 @@ internal sealed record PropertyDecl(
     public const int MaxChoices = 50;
     public const int MaxListItems = 1000;
 
-    /// <summary>A property written the old way: any value, starting as <paramref name="initial"/>.</summary>
+    /// <summary>A property with no type: any value, starting as <paramref name="initial"/>.</summary>
     public static PropertyDecl Plain(string name, object? initial) => new(name, "any", initial);
 
     public bool IsAny => Type == "any";

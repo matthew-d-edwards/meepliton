@@ -539,7 +539,7 @@ internal static class Projection
         w.WriteString("label", v.Label);
         w.WritePropertyName("value");
         // A piece's id is its identity, so a viewer who may not see the piece is not told which it is. This does not wait for the
-        // value to be declared as holding pieces: one written the old way, with no type, can hold a piece just the same.
+        // value to be declared as holding pieces: one with no type can hold a piece just the same.
         Normalizer.WriteValue(w, hidden.Mask(value));
         if (v.Decl is { Type: "choice" } choice && choice.LabelOf(value) is { } valueLabel) w.WriteString("valueLabel", valueLabel);
         if (v.Display != "value") w.WriteString("display", v.Display);

@@ -82,7 +82,7 @@ internal static class Variants
             {
                 if (array[i] is not JsonObject { } element || element["when"] is not { } when) continue;
                 any = true;
-                var expr = Reader(def, new DiagnosticBag()).ReadExprSlot(JsonSerializer.SerializeToElement(when), $"{path}[{i}].when", out _);
+                var expr = new AstReader(new DiagnosticBag()).ReadExprSlot(JsonSerializer.SerializeToElement(when), $"{path}[{i}].when", out _);
                 if (expr is not null && AstNames.Referenced([expr]).Contains("playerCount")) usesPlayerCount = true;
             }
         return any;
@@ -135,17 +135,10 @@ internal static class Variants
         if (section == "zones" && def["style"]?["zones"] is JsonObject zones) zones.Remove(id);
     }
 
-    /// <summary>A <c>when</c> is rule text like any other: it is read in the spelling of the version its definition states (format reference, 34).</summary>
-    private static AstReader Reader(JsonObject def, DiagnosticBag bag) => new(bag, RuleSpelling.For(SchemaUpgrade.Written(def),
-        from section in new[] { "functions", "procedures" }
-        from entry in (def[section] as JsonArray ?? []).OfType<JsonObject>()
-        where entry["id"] is JsonValue id && id.TryGetValue<string>(out _)
-        select entry["id"]!.GetValue<string>()));
-
     private static bool? Evaluate(JsonObject def, JsonNode when, string path, OptionBag options, int playerCount, DiagnosticBag bag)
     {
         var local = new DiagnosticBag();
-        var expr = Reader(def, local).ReadExprSlot(JsonSerializer.SerializeToElement(when), path, out _);
+        var expr = new AstReader(local).ReadExprSlot(JsonSerializer.SerializeToElement(when), path, out _);
         if (expr is null)
         {
             bag.AddRange(local.Items);

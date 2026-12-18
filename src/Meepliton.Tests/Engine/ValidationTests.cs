@@ -44,6 +44,34 @@ public class ValidationTests
         Assert.NotEmpty(r.Diagnostics);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void A_game_in_an_older_format_gets_the_one_clear_error(int version)
+    {
+        var d = TestKit.MinimalDefinition();
+        d["schemaVersion"] = version;
+        d["vars"]![0]!["scope"] = "global"; // would be a second error if the file were read at all
+        var errors = Validate(d).Diagnostics.Where(x => x.Severity == Diagnostic.Error).ToList();
+        var only = Assert.Single(errors);
+        Assert.Equal("schemaVersion", only.Path);
+        Assert.Equal($"This game was written in an older format (schemaVersion {version}). This build reads schemaVersion 5 only.", only.Message);
+    }
+
+    [Fact]
+    public void An_expansion_in_an_older_format_gets_the_same_error()
+    {
+        var baseGame = TestKit.MinimalDefinition();
+        baseGame["meta"]!["id"] = "base";
+        var expansion = JsonNode.Parse("""{ "schemaVersion": 4, "extends": "base", "meta": { "name": "More" } }""")!;
+        using var b = JsonDocument.Parse(baseGame.ToJsonString());
+        using var x = JsonDocument.Parse(expansion.ToJsonString());
+        var r = GameEngine.Validate(b.RootElement, [x.RootElement.Clone()], null);
+        Assert.Contains(r.Diagnostics, e => e.Severity == Diagnostic.Error && e.Path == "expansions[0].schemaVersion" && e.Message.Contains("older format (schemaVersion 4)"));
+    }
+
     [Fact]
     public void Structure_errors_carry_json_paths()
     {
@@ -264,7 +292,7 @@ public class ValidationTests
         Assert.Equal(new[] { "move", "reveal", "create", "destroy", "run", "shuffle", "goto", "enter", "leave", "log", "endGame", "addSpace", "addLink", "removeSpace", "removeLink", "startTimer", "cancelTimer", "prompt", "hold", "resume", "cancel", "endTurnNow", "moveAmounts" }, commands);
         var filter = root.GetProperty("functions").EnumerateArray().Single(f => f.GetProperty("name").GetString() == "filter");
         Assert.Equal("lambda", filter.GetProperty("params")[1].GetProperty("kind").GetString());
-        Assert.Equal(new[] { "values", "operators", "events", "functions", "commands", "respelled" }, root.EnumerateObject().Select(p => p.Name).ToArray());
+        Assert.Equal(new[] { "values", "operators", "events", "functions", "commands" }, root.EnumerateObject().Select(p => p.Name).ToArray());
         Assert.All(root.GetProperty("functions").EnumerateArray(), f => Assert.False(string.IsNullOrEmpty(f.GetProperty("doc").GetString())));
     }
 }

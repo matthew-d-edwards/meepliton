@@ -83,7 +83,6 @@ scripts/
 tools/
   gamecheck/                Plays random games of a definition and reports dead ends
   art/                      Generators for the example games' pictures
-  upgrade-db/               Rewrites stored game definitions to the current format (dry run unless --write)
 
 docs/
   requirements.md           Full architecture and requirements
