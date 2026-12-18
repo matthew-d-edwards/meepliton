@@ -50,7 +50,7 @@ internal static class Projection
             w.WriteNumber("seat", p.Seat);
             if (state.Teams[p.Id] is { } team) w.WriteNumber("team", team); else w.WriteNull("team");
             w.WriteStartArray("vars");
-            foreach (var v in model.Vars.Where(v => v.PerPlayer && v.Show && Visible(v, p.Id)))
+            foreach (var v in model.Vars.Where(v => v.PerPlayer && v.Show && Sight.Shows(v.Visibility, p.Id, viewer)))
                 WriteVar(w, appearance, hiddenIds, v, v.Compute is null ? state.PlayerVars[p.Id][v.Id] : Derived(v, p.Id));
             w.WriteEndArray();
             w.WriteEndObject();
@@ -58,20 +58,17 @@ internal static class Projection
         w.WriteEndArray();
 
         w.WriteStartArray("globals");
-        foreach (var v in model.Vars.Where(v => !v.PerPlayer && v.Show && Visible(v, null)))
+        foreach (var v in model.Vars.Where(v => !v.PerPlayer && v.Show && Sight.Shows(v.Visibility, null, viewer)))
             WriteVar(w, appearance, hiddenIds, v, v.Compute is null ? state.Globals[v.Id] : Derived(v, null));
         w.WriteEndArray();
 
         w.WriteStartArray("zones");
         foreach (var z in model.Zones)
-        {
-            if (!z.PerPlayer) WriteZone(w, z, z.Id, null);
-            else foreach (var p in state.Players) WriteZone(w, z, GameState.ZoneKey(z.Id, p.Id), p.Id);
-        }
+            foreach (var owner in z.PerPlayer ? state.Players.Select(p => (string?)p.Id) : [null]) WriteZone(w, z, owner);
         w.WriteEndArray();
 
         w.WriteStartArray("boards");
-        foreach (var b in model.Boards) WriteBoard(w, state.Board(b));
+        foreach (var b in state.Boards(model)) WriteBoard(w, b);
         w.WriteEndArray();
 
         WriteStyle(w);
@@ -229,14 +226,6 @@ internal static class Projection
             _ => LegalActions.Describe(value, model, state, appearance),
         };
 
-        // Variable visibility: "owner" shows a player variable only to that player; "hidden" shows it to nobody.
-        bool Visible(VarDef v, string? owner) => v.Visibility switch
-        {
-            "owner" => owner == viewer,
-            "hidden" => false,
-            _ => true,
-        };
-
         object? Derived(VarDef v, string? player)
         {
             try
@@ -251,8 +240,9 @@ internal static class Projection
             }
         }
 
-        void WriteZone(Utf8JsonWriter writer, ZoneDef z, string key, string? owner)
+        void WriteZone(Utf8JsonWriter writer, ZoneDef z, string? owner)
         {
+            var key = PlaceContainer.KeyOf(z.Id, owner);
             var cards = state.Zones[key];
             writer.WriteStartObject();
             writer.WriteString("key", key);
@@ -267,42 +257,27 @@ internal static class Projection
             // What the place's pieces look like face down (format reference, 19.2): their common back, when they all agree.
             if (model.View.CardBack is not null && cards.Count > 0 && appearance.Of(cards[0]).Back is { } back
                 && cards.All(c => appearance.Of(c).Back == back)) back.Write(writer, "back");
-            WriteCards(writer, "cards", z.Visibility, owner, cards);
+            WriteCards(writer, z, owner, cards);
             writer.WriteEndObject();
         }
 
-        // The pieces of one place that this viewer may see, bottom to top; null when the place is closed to them.
-        // Per-piece reveal adds pieces to what the place shows; hide removes them even from a public place.
-        void WriteCards(Utf8JsonWriter writer, string name, string visibility, string? owner, List<string> cards)
+        // The pieces of one place of a container that this viewer may see, bottom to top; null when the container is closed to
+        // them and nothing in the place was revealed to them. Which pieces a viewer sees is decided in one place (HiddenIds):
+        // the container's visibility, then per-piece reveal and hide, and what lies on a piece follows its outermost place.
+        void WriteCards(Utf8JsonWriter writer, PlaceContainer container, string? owner, List<string> cards)
         {
-            var placeOpen = visibility is "public" or "top" || (visibility == "owner" && owner == viewer);
-            var shown = new List<(string Id, bool Open)>();
-            for (var i = 0; i < cards.Count; i++)
+            var shown = cards.Where(hiddenIds.Sees).ToList();
+            if (shown.Count == 0 && !Sight.Shows(container.Visibility, owner, viewer))
             {
-                var info = state.Pieces.GetValueOrDefault(cards[i]);
-                if (info?.Hidden == true) continue;
-                var byPlace = visibility switch
-                {
-                    "public" => true,
-                    "top" => i == cards.Count - 1,
-                    "owner" => owner == viewer,
-                    _ => false,
-                };
-                if (byPlace || info?.Reveal.Contains(viewer) == true) shown.Add((cards[i], byPlace));
-            }
-            if (!placeOpen && shown.Count == 0)
-            {
-                writer.WriteNull(name);
+                writer.WriteNull("cards");
                 return;
             }
-            writer.WriteStartArray(name);
-            foreach (var (id, open) in shown) WriteCard(writer, id, open);
+            writer.WriteStartArray("cards");
+            foreach (var id in shown) WriteCard(writer, id);
             writer.WriteEndArray();
         }
 
-        // `open` says the place showed this piece by its own rule (not only because it was revealed); what lies on a piece
-        // follows its outermost place, so an open place shows the pieces on its pieces too (unless they are hidden).
-        void WriteCard(Utf8JsonWriter writer, string id, bool open)
+        void WriteCard(Utf8JsonWriter writer, string id)
         {
             var look = appearance.Of(id);
             var piece = state.Components[id];
@@ -345,13 +320,11 @@ internal static class Projection
                 }
                 writer.WriteEndArray();
             }
-            var carried = state.Zones.GetValueOrDefault(GameState.OnKey(id))?
-                .Where(c => state.Pieces.GetValueOrDefault(c)?.Hidden != true && (open || state.Pieces.GetValueOrDefault(c)?.Reveal.Contains(viewer) == true))
-                .ToList();
+            var carried = state.Zones.GetValueOrDefault(GameState.OnKey(id))?.Where(hiddenIds.Sees).ToList();
             if (carried is { Count: > 0 })
             {
                 writer.WriteStartArray("on");
-                foreach (var c in carried) WriteCard(writer, c, open);
+                foreach (var c in carried) WriteCard(writer, c);
                 writer.WriteEndArray();
             }
             writer.WriteEndObject();
@@ -375,8 +348,11 @@ internal static class Projection
         void WriteBoard(Utf8JsonWriter writer, BoardDef b)
         {
             writer.WriteStartObject();
+            if (b.Owner is not null) writer.WriteString("key", b.Key); // one player's copy (32.2): told apart by key, like a player's zone
             writer.WriteString("id", b.Id);
+            if (b.Owner is not null) writer.WriteString("owner", b.Owner);
             writer.WriteString("label", b.Label);
+            if (b.Visibility != "public") writer.WriteString("visibility", b.Visibility);
             if (b.Display != "pieces") writer.WriteString("display", b.Display);
             writer.WriteNumber("aspect", PictureAspect(model, b) ?? b.Aspect);
             writer.WriteStartArray("spaces");
@@ -397,7 +373,7 @@ internal static class Projection
                 ImageRef.Write(writer, "image", spaceImage);
                 writer.WriteNumber("count", state.Zones[key].Count);
                 WritePlaceValues(writer, key);
-                WriteCards(writer, "cards", "public", null, state.Zones[key]);
+                WriteCards(writer, b, b.Owner, state.Zones[key]);
                 writer.WriteEndObject();
             }
             writer.WriteEndArray();
@@ -421,7 +397,7 @@ internal static class Projection
                 if (isPlace)
                 {
                     writer.WriteNumber("count", state.Zones[b.KeyOf(l)].Count);
-                    WriteCards(writer, "cards", "public", null, state.Zones[b.KeyOf(l)]);
+                    WriteCards(writer, b, b.Owner, state.Zones[b.KeyOf(l)]);
                 }
                 else
                 {

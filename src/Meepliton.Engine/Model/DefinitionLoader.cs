@@ -11,6 +11,8 @@ internal sealed partial class DefinitionLoader
 {
     public const int MaxPlayersCap = 8;
 
+    /// <summary>Whose a thing is: one for everybody, or one for each player. The same two words on zones, boards, values and pieces.</summary>
+    private static readonly string[] Scopes = ["shared", "player"];
     private static readonly string[] Visibilities = ["public", "owner", "hidden", "top"];
     private static readonly string[] Layouts = ["pile", "row", "fan"];
     private static readonly string[] Displays = ["pieces", "count", "none"];
@@ -55,8 +57,9 @@ internal sealed partial class DefinitionLoader
         WarnUnknown(root, "", "schemaVersion", "meta", "options", "assets", "style", "components", "zones", "boards", "vars", "functions", "procedures", "setup", "phases", "rules", "actions", "view", "result", "table", "prompts", "builder");
         CheckBuilder(root);
 
-        if (!root.TryGetProperty("schemaVersion", out var sv) || sv.ValueKind != JsonValueKind.Number || !sv.TryGetInt32(out var version) || version != 1)
-            _bag.Error("schemaVersion", "schemaVersion must be 1.");
+        // An older version has been brought up to date before it gets here (SchemaUpgrade); only the current spelling is read below.
+        if (!root.TryGetProperty("schemaVersion", out var sv) || sv.ValueKind != JsonValueKind.Number || !sv.TryGetInt32(out var version) || version != SchemaUpgrade.Current)
+            _bag.Error("schemaVersion", $"schemaVersion must be {SchemaUpgrade.Current} (1 is still read, and brought up to date in memory).");
 
         var meta = LoadMeta(root);
         var options = OptionReader.Read(root, _bag);
@@ -96,15 +99,17 @@ internal sealed partial class DefinitionLoader
             Zones = zones,
             Boards = boards,
             BoardById = ToLookup(boards, b => b.Id, "boards"),
-            PlaceByKey = BuildPlaces(boards),
+            ContainerById = ToLookup(zones.Cast<PlaceContainer>().Concat(boards), c => c.Id, "zones"),
+            HasPlayerBoards = boards.Any(b => b.PerPlayer),
+            PlaceByKey = BuildPlaces(boards.Where(b => !b.PerPlayer)),
             AssetByName = _assetByName,
             Vars = vars,
             DeclsByName = vars.Where(v => v.Compute is null).Select(v => v.Declaration).Concat(sets.SelectMany(x => x.StateDecls))
-                .Concat(zones.SelectMany(z => z.StateDeclList)).Concat(boards.SelectMany(b => b.StateDecls.Concat(b.LinkStateDecls)))
+                .Concat(zones.SelectMany(z => z.StateDecls)).Concat(boards.SelectMany(b => b.StateDecls.Concat(b.LinkStateDecls)))
                 .GroupBy(d => d.Name).ToDictionary(g => g.Key, g => (IReadOnlyList<PropertyDecl>)g.ToList()),
             HasPlaceDecls = vars.Any(v => v.Declaration.HoldsPlaces) || sets.Any(x => x.StateDecls.Any(d => d.HoldsPlaces))
-                || zones.Any(z => z.StateDeclList.Any(d => d.HoldsPlaces)) || boards.Any(b => b.StateDecls.Concat(b.LinkStateDecls).Any(d => d.HoldsPlaces)),
-            HasPlaceState = zones.Any(z => z.StateDeclList.Count > 0) || boards.Any(b => b.StateDecls.Count > 0 || b.LinkStateDecls.Count > 0),
+                || zones.Any(z => z.StateDecls.Any(d => d.HoldsPlaces)) || boards.Any(b => b.StateDecls.Concat(b.LinkStateDecls).Any(d => d.HoldsPlaces)),
+            HasPlaceState = zones.Any(z => z.StateDecls.Count > 0) || boards.Any(b => b.StateDecls.Count > 0 || b.LinkStateDecls.Count > 0),
             Functions = functions,
             Procedures = procedures,
             Rules = rules,
@@ -346,17 +351,30 @@ internal sealed partial class DefinitionLoader
         var seen = new HashSet<string>();
         foreach (var (el, path) in Items(root, "zones", required: true))
         {
-            WarnUnknown(el, path, "id", "label", "scope", "visibility", "layout", "live", "display", "state");
+            WarnUnknown(el, path, [.. ContainerKeys, "layout"]);
             var id = Id(el, path, seen);
-            var scope = Choice(el, "scope", path, ["shared", "player"], "shared");
-            var visibility = Choice(el, "visibility", path, Visibilities, "public");
+            var (perPlayer, visibility, live, display, state) = LoadContainer(el, path, "zones");
             var layout = Choice(el, "layout", path, Layouts, "pile");
-            var display = Choice(el, "display", path, Displays, "pieces");
-            if (visibility == "owner" && scope != "player")
-                _bag.Error(Join(path, "visibility"), "Only player zones can have 'owner' visibility.");
-            if (id is not null) zones.Add(new ZoneDef(id, OptString(el, "label", path, id), scope == "player", visibility, layout, OptBool(el, "live", path, false), display, LoadPlaceState(el, path)));
+            if (id is not null) zones.Add(new ZoneDef(id, OptString(el, "label", path, id), perPlayer, visibility, layout, live, display, state));
         }
         return zones;
+    }
+
+    /// <summary>The keys every container takes, a zone and a board alike (format reference, 32.2).</summary>
+    private static readonly string[] ContainerKeys = ["id", "label", "scope", "visibility", "live", "display", "state"];
+
+    /// <summary>
+    /// What every container says about itself: whose it is (<c>scope</c>), who sees into it (<c>visibility</c>), whether pieces in
+    /// it are in play (<c>live</c>), how it is drawn (<c>display</c>) and the changeable values of its places (<c>state</c>).
+    /// </summary>
+    /// <param name="noun">"zones" or "boards", for the one message that names the kind.</param>
+    private (bool PerPlayer, string Visibility, bool Live, string Display, IReadOnlyList<PropertyDecl> State) LoadContainer(JsonElement el, string path, string noun)
+    {
+        var perPlayer = Choice(el, "scope", path, Scopes, PlaceContainer.Shared) == PlaceContainer.Player;
+        var visibility = Choice(el, "visibility", path, Visibilities, "public");
+        if (visibility == "owner" && !perPlayer)
+            _bag.Error(Join(path, "visibility"), $"Only player {noun} can have 'owner' visibility.");
+        return (perPlayer, visibility, OptBool(el, "live", path, false), Choice(el, "display", path, Displays, "pieces"), LoadPlaceState(el, path));
     }
 
     private List<VarDef> LoadVars(JsonElement root)
@@ -371,7 +389,7 @@ internal sealed partial class DefinitionLoader
                 _bag.Error(Join(path, "id"), BadName(id, "name"));
                 id = null;
             }
-            var scope = Choice(el, "scope", path, ["global", "player"], "global");
+            var scope = Choice(el, "scope", path, Scopes, "shared");
             object? initial = null;
             PropertyDecl? decl = null;
             if (IsDeclaration(el)) decl = LoadDecl(el, path, id ?? "?");

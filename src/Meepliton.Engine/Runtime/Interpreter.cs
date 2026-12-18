@@ -143,7 +143,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
                     var decls = Model.PlaceDecls(placeKey);
                     if (decls.FirstOrDefault(d => d.Name == g.Prop) is { } placeDecl)
                     {
-                        State.SetPlaceValue(Model, placeKey, g.Prop, Store(placeDecl, value), notify: Model.Changes.PlaceProps.Contains((GameState.PlaceOwner(placeKey), g.Prop)));
+                        State.SetPlaceValue(Model, placeKey, g.Prop, Store(placeDecl, value), notify: Model.Changes.PlaceProps.Contains((Model.Where(placeKey).Container?.Id ?? placeKey, g.Prop)));
                         return;
                     }
                     if (decls.Count > 0)
@@ -262,8 +262,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
             return ReadGlobal(name, global);
         }
         if (Model.GlobalVarById.TryGetValue(name, out var derived) && derived.Compute is not null) return Derive(derived, null);
-        if (Model.ZoneById.TryGetValue(name, out var zone) && !zone.PerPlayer) return reference.Fixed = new ZoneRef(name);
-        if (Model.BoardById.ContainsKey(name)) return reference.Fixed = new BoardRef(name);
+        if (Model.ContainerById.TryGetValue(name, out var container) && !container.PerPlayer) return reference.Fixed = ContainerValue(container, null);
         throw new RuleException($"Unknown name '{name}'.");
     }
 
@@ -294,14 +293,17 @@ internal sealed partial class Interpreter : IRuleEvaluator
                     return ReadPlayerVar(prop, v);
                 }
                 if (Model.PlayerVarById.TryGetValue(prop, out var derived) && derived.Compute is not null) return Derive(derived, id);
-                if (Model.ZoneById.TryGetValue(prop, out var z) && z.PerPlayer)
-                    return new ZoneRef(GameState.ZoneKey(prop, id));
+                if (Model.ContainerById.TryGetValue(prop, out var own) && own.PerPlayer) return ContainerValue(own, id);
                 throw new RuleException($"Players have no property '{prop}'.");
             }
         }
         if (target is ZoneRef or LinkRef && PlaceProperty(target, prop, out var placeValue)) return placeValue;
         throw new RuleException($"Cannot read '{prop}' of {Values.TypeName(target)}.");
     }
+
+    /// <summary>What a container's name stands for in a rule: a zone is its one place, a board is the board. One player's copy when it has an owner.</summary>
+    private static object ContainerValue(PlaceContainer container, string? owner) =>
+        container is BoardDef ? new BoardRef(PlaceContainer.KeyOf(container.Id, owner)) : new ZoneRef(PlaceContainer.KeyOf(container.Id, owner));
 
     /// <summary>A derived variable is evaluated like a function: it sees only globals, zones and built-ins (and <c>player</c>).</summary>
     private object? Derive(VarDef variable, string? player)
@@ -346,9 +348,8 @@ internal sealed partial class Interpreter : IRuleEvaluator
         }
         else
         {
-            id = key.Split('|')[0];
-            if (!Model.ZoneById.TryGetValue(id, out var zone)) return false;
-            (label, kind) = (zone.Label, "zone");
+            if (Model.Where(key).Container is not ZoneDef zone) return false;
+            (id, label, kind) = (zone.Id, zone.Label, "zone");
         }
         value = prop switch
         {

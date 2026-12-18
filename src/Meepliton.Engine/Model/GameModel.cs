@@ -75,14 +75,13 @@ internal sealed record StyleDef(
     public IReadOnlyList<(string Zone, ZoneStyle Style)> ZoneList => Zones ?? [];
 }
 
-/// <param name="Live">True when pieces in this zone are in play: their rules and modifiers count (format reference, 15.2).</param>
-/// <param name="Display">"pieces", "count" or "none" (section 18.1); how the client draws it, never who may see it.</param>
-/// <param name="StateDecls">The changeable values the place has (every copy of a per-player zone has them), in declared order.</param>
-internal sealed record ZoneDef(
-    string Id, string Label, bool PerPlayer, string Visibility, string Layout, bool Live = false, string Display = "pieces",
-    IReadOnlyList<PropertyDecl>? StateDecls = null)
+/// <summary>A zone: a container with one place (a deck, a hand, a discard pile).</summary>
+/// <param name="layout">"pile", "row" or "fan": how the client lays its pieces out.</param>
+internal sealed class ZoneDef(
+    string id, string label, bool perPlayer, string visibility, string layout, bool live = false, string display = "pieces",
+    IReadOnlyList<PropertyDecl>? stateDecls = null) : PlaceContainer(id, label, perPlayer, visibility, live, display, stateDecls)
 {
-    public IReadOnlyList<PropertyDecl> StateDeclList => StateDecls ?? [];
+    public string Layout { get; } = layout;
 }
 
 /// <param name="Compute">When set, the variable is derived: recalculated when read, never stored, never assigned.</param>
@@ -263,8 +262,33 @@ internal sealed class GameModel
     public IReadOnlyDictionary<string, ComponentDef> ComponentById { get; init; } = new Dictionary<string, ComponentDef>();
     public IReadOnlyDictionary<string, BoardDef> BoardById { get; init; } = new Dictionary<string, BoardDef>();
 
-    /// <summary>Every board space, and every link, by zone key (<c>board@space</c>, <c>board@~link</c>).</summary>
+    /// <summary>Every space and every link of the shared boards, by zone key (<c>board@space</c>, <c>board@~link</c>).</summary>
     public IReadOnlyDictionary<string, Place> PlaceByKey { get; init; } = new Dictionary<string, Place>();
+
+    /// <summary>Every zone and board by id: they share one namespace, and one pair of settings.</summary>
+    public IReadOnlyDictionary<string, PlaceContainer> ContainerById { get; init; } = new Dictionary<string, PlaceContainer>();
+
+    /// <summary>Zones, then boards: the order their places are written in.</summary>
+    public IEnumerable<PlaceContainer> Containers => Zones.Cast<PlaceContainer>().Concat(Boards);
+
+    /// <summary>True when some board has a copy for each player, so a board cannot be found from the definition alone.</summary>
+    public bool HasPlayerBoards { get; init; }
+
+    /// <summary>
+    /// The one reader of place keys. A key is <c>zone</c>, <c>zone|player</c>, <c>board@space</c>, <c>board@~link</c>, and for a
+    /// per-player board <c>board|player@space</c> and <c>board|player@~link</c>. Gives the container the key belongs to and the player whose copy it is (null for a shared one).
+    /// The place on a piece (<c>on@piece</c>) and a key of nothing give no container.
+    /// </summary>
+    public (PlaceContainer? Container, string? Owner) Where(string key)
+    {
+        if (GameState.IsOnKey(key)) return (null, null);
+        var end = key.AsSpan().IndexOfAny('|', '@');
+        if (!ContainerById.TryGetValue(end < 0 ? key : key[..end], out var container)) return (null, null);
+        if (!container.PerPlayer || end < 0 || key[end] != '|') return (container, null);
+        var rest = key[(end + 1)..];
+        var at = container is BoardDef ? rest.LastIndexOf('@') : -1; // a space or link id never holds '@'; a player id might
+        return (container, at < 0 ? rest : rest[..at]);
+    }
     public IReadOnlyDictionary<string, AssetDef> AssetByName { get; init; } = new Dictionary<string, AssetDef>();
     public IReadOnlyDictionary<string, ZoneDef> ZoneById { get; init; } = new Dictionary<string, ZoneDef>();
     public IReadOnlyDictionary<string, VarDef> GlobalVarById { get; init; } = new Dictionary<string, VarDef>();
@@ -300,17 +324,12 @@ internal sealed class GameModel
     /// The changeable values of the thing a key stands for: a zone (every copy of a per-player one), a board space, or a board link
     /// (<c>board@~link</c>, whether or not the link is a place). None for a piece's own place.
     /// </summary>
-    public IReadOnlyList<PropertyDecl> PlaceDecls(string key)
+    public IReadOnlyList<PropertyDecl> PlaceDecls(string key) => Where(key).Container switch
     {
-        var at = key.IndexOf('@');
-        if (at >= 0)
-        {
-            if (key.StartsWith(GameState.OnPrefix, StringComparison.Ordinal) || !BoardById.TryGetValue(key[..at], out var board)) return [];
-            return key.Length > at + 1 && key[at + 1] == '~' ? board.LinkStateDecls : board.StateDecls;
-        }
-        var bar = key.IndexOf('|');
-        return ZoneById.TryGetValue(bar < 0 ? key : key[..bar], out var zone) ? zone.StateDeclList : [];
-    }
+        BoardDef board => BoardDef.IsLinkKey(key) ? board.LinkStateDecls : board.StateDecls,
+        { } zone => zone.StateDecls,
+        null => [],
+    };
 
     /// <summary>What a changeable value of a piece type may hold; null when the type has no such value.</summary>
     public PropertyDecl? PieceDecl(string set, string prop) =>

@@ -66,18 +66,17 @@ internal static partial class StateJson
     /// <summary>All zone keys in canonical order: definition zones, with player zones expanded in seat order, then board places.</summary>
     public static IEnumerable<string> ZoneKeys(GameModel model, IReadOnlyList<EnginePlayer> players, GameState? state = null)
     {
-        foreach (var z in model.Zones)
-        {
-            if (!z.PerPlayer) yield return z.Id;
-            else
-                foreach (var p in players) yield return GameState.ZoneKey(z.Id, p.Id);
-        }
-        foreach (var declared in model.Boards)
-        {
-            var b = state?.Board(declared) ?? declared;
-            foreach (var sp in b.Spaces) yield return b.KeyOf(sp);
-            foreach (var l in b.Links.Where(b.IsPlace)) yield return b.KeyOf(l);
-        }
+        foreach (var container in model.Containers)
+            foreach (var owner in container.PerPlayer ? players.Select(p => (string?)p.Id) : [null])
+            {
+                if (container is not BoardDef declared) yield return PlaceContainer.KeyOf(container.Id, owner);
+                else
+                {
+                    var b = state?.Board(declared, owner) ?? (owner is null ? declared : declared.OwnedBy(owner));
+                    foreach (var sp in b.Spaces) yield return b.KeyOf(sp);
+                    foreach (var l in b.Links.Where(b.IsPlace)) yield return b.KeyOf(l);
+                }
+            }
     }
 
     /// <param name="snapshot">True for an undo mark: the definition and the marks themselves are left out.</param>

@@ -38,7 +38,7 @@ internal sealed record Place(BoardDef Board, SpaceDef? Space, LinkDef? Link);
 /// A board: spaces and links, written by hand, generated, or both (generated first). The expanded lists and the
 /// lookups the path functions need are built once, when the definition is loaded.
 /// </summary>
-internal sealed partial class BoardDef
+internal sealed partial class BoardDef : PlaceContainer
 {
     private readonly Dictionary<string, List<Step>> _out = [];
     private readonly Dictionary<string, List<LinkDef>> _incident = [];
@@ -51,15 +51,14 @@ internal sealed partial class BoardDef
         string id, string label, double aspect, bool drawLinks, bool linkPlaces, GeneratorDef? generator,
         IReadOnlyList<SpaceDef> handSpaces, IReadOnlyList<LinkDef> handLinks,
         IReadOnlyList<SpaceDef> spaces, IReadOnlyList<LinkDef> links, bool live = false, SpaceLook? look = null, string display = "pieces",
-        IReadOnlyList<PropertyDecl>? stateDecls = null, IReadOnlyList<PropertyDecl>? linkStateDecls = null)
+        IReadOnlyList<PropertyDecl>? stateDecls = null, IReadOnlyList<PropertyDecl>? linkStateDecls = null,
+        bool perPlayer = false, string visibility = "public", string? owner = null)
+        : base(id, label, perPlayer, visibility, live, display, stateDecls)
     {
-        StateDecls = stateDecls ?? [];
         LinkStateDecls = linkStateDecls ?? [];
-        Live = live;
-        Display = display;
         Look = look;
-        Id = id;
-        Label = label;
+        Owner = owner;
+        Key = KeyOf(id, owner);
         Aspect = aspect;
         DrawLinks = drawLinks;
         LinkPlaces = linkPlaces;
@@ -72,7 +71,7 @@ internal sealed partial class BoardDef
         LinkById = links.ToDictionary(l => l.Id);
         foreach (var s in spaces)
         {
-            _refs[s.Id] = new ZoneRef(SpaceKey(id, s.Id));
+            _refs[s.Id] = new ZoneRef(SpaceKey(Key, s.Id));
             _out[s.Id] = [];
             _incident[s.Id] = [];
             if (s.Props.TryGetValue("row", out var r) && r is long row && s.Props.TryGetValue("col", out var c) && c is long col)
@@ -95,23 +94,17 @@ internal sealed partial class BoardDef
             if (FollowsInCircle(kind)) _circular.Add(kind);
     }
 
-    public string Id { get; }
+    /// <summary>The player whose copy of a per-player board this is; null for a shared board and for the declaration itself.</summary>
+    public string? Owner { get; }
 
-    /// <summary>The changeable values every space of the board has (format reference, 21.1), in declared order.</summary>
-    public IReadOnlyList<PropertyDecl> StateDecls { get; }
+    /// <summary>The key of this board: its id, or <c>id|player</c> for one player's copy. Its places' keys start with it.</summary>
+    public string Key { get; }
 
     /// <summary>The changeable values every link of the board has (format reference, 25), in declared order.</summary>
     public IReadOnlyList<PropertyDecl> LinkStateDecls { get; }
-    public string Label { get; }
     public double Aspect { get; }
     public bool DrawLinks { get; }
     public bool LinkPlaces { get; }
-
-    /// <summary>True when pieces on this board are in play: their rules and modifiers count (format reference, 15.2).</summary>
-    public bool Live { get; }
-
-    /// <summary>"pieces", "count" or "none" (section 18.1).</summary>
-    public string Display { get; }
 
     /// <summary>The expressions that decide how spaces look, or null.</summary>
     public SpaceLook? Look { get; }
@@ -135,6 +128,17 @@ internal sealed partial class BoardDef
 
     public static string SpaceKey(string board, string space) => board + "@" + space;
     public static string LinkKey(string board, string link) => board + "@~" + link;
+
+    /// <summary>True when a key of this kind of container names a link rather than a space.</summary>
+    public static bool IsLinkKey(string key) => key.LastIndexOf('@') is var at && at >= 0 && at + 1 < key.Length && key[at + 1] == '~';
+
+    /// <summary>The board with other spaces and links, or as another player's copy; everything it declares stays as it is.</summary>
+    private BoardDef With(IReadOnlyList<SpaceDef> spaces, IReadOnlyList<LinkDef> links, string? owner) =>
+        new(Id, Label, Aspect, DrawLinks, LinkPlaces, Generator, HandSpaces, HandLinks, spaces, links, Live, Look, Display, StateDecls, LinkStateDecls,
+            PerPlayer, Visibility, owner) { OffSpaces = OffSpaces, OffLinks = OffLinks };
+
+    /// <summary>One player's copy of a per-player board: the same spaces and links under that player's keys.</summary>
+    public BoardDef OwnedBy(string owner) => With(Spaces, Links, owner);
 
     public string KeyOf(SpaceDef s) => _refs[s.Id].Key;
 
@@ -169,7 +173,7 @@ internal sealed partial class BoardDef
     /// <summary>The space reached by the first link of this kind leaving a space, or null.</summary>
     public SpaceDef? Next(string space, string kind) =>
         _next[space].TryGetValue(kind, out var to) ? SpaceById[to] : null;
-    public string KeyOf(LinkDef l) => LinkKey(Id, l.Id);
+    public string KeyOf(LinkDef l) => LinkKey(Key, l.Id);
 
     public bool IsPlace(LinkDef l) => LinkPlaces || l.Place;
 

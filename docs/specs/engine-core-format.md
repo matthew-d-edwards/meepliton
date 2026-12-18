@@ -12,7 +12,7 @@ and runs definitions. The **custom module** (`GameId = "custom"`) hosts the engi
 existing `IGameModule` / `IGameHandler` contracts, which are not changed.
 
 **How to read this document.** It grows by appending. Later sections and the "Settled details"
-lists (17, 18.4, 19.6, 20.6, 21.4) and sections 24 to 31 overrule earlier text where they disagree. Earlier text is kept
+lists (17, 18.4, 19.6, 20.6, 21.4) and sections 24 to 32 overrule earlier text where they disagree. Earlier text is kept
 for history and marked "Superseded: see …" where a later part replaces it. When in doubt, the
 later section wins, and the code and its tests win over both.
 
@@ -49,6 +49,7 @@ later section wins, and the code and its tests win over both.
 29. Routes: the path itself (`route`, `trail`), and a route a player builds link by link
 30. Amounts: choosing how many of each kind, and moving pieces by kind
 31. Decisions open out of turn: a phase's `also` list
+32. Schema versions and the upgrade pass; the one place container (whose a place is, who sees into it)
 
 ---
 
@@ -232,7 +233,7 @@ for the validator, the block palette and (later) the MCP server:
 
 ```jsonc
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,                                // 1 is still read: section 32.1
   "builder": { "v": 1, "blocks": [] },               // optional editor data, see section 22; never played
   "meta": { "name": "Crazy Eights", "description": "…", "minPlayers": 2, "maxPlayers": 5,
             "teams": "none" },                       // "none" | "seatParity"
@@ -245,13 +246,13 @@ for the validator, the block palette and (later) the MCP server:
   ],
 
   "zones": [
-    { "id": "deck", "label": "Deck", "scope": "shared",   // "shared" | "player"
-      "visibility": "hidden",                             // "public" | "owner" | "hidden" | "top"
+    { "id": "deck", "label": "Deck", "scope": "shared",   // whose, and
+      "visibility": "hidden",                             // who sees into it: section 32.2
       "layout": "pile" }                                  // "pile" | "row" | "fan"
   ],
 
   "vars": [
-    { "id": "trump", "scope": "global", "initial": "", "label": "Trump", "show": true },
+    { "id": "trump", "scope": "shared", "initial": "", "label": "Trump", "show": true },
     { "id": "score", "scope": "player", "initial": 0,  "label": "Score", "show": true }
   ],                                                  // "initial" is a plain JSON value, not an expression
 
@@ -289,8 +290,7 @@ Rules:
   within a product, keys in declared order with the last key varying fastest; the copies of one
   combination are consecutive). They are a pure function of the definition (and, for per-player
   sets, the players) and are not stored in state.
-- `visibility`: `public` everyone sees the cards; `owner` only the owning player (player
-  zones only); `hidden` nobody; `top` everyone sees only the top card. Counts are always public.
+- `scope` and `visibility` mean the same on a zone, a board and a variable: section 32.2.
 - Each action parameter's `from` is an expression yielding a finite list of candidates
   (a zone reference counts). A later parameter's `from` may refer to earlier parameters.
 - Implicit requirements on every action: the game is not over, the current phase lists the
@@ -498,7 +498,7 @@ Added so that board and tile games use the same building blocks as card games.
 "boards": [ { "id": "grid", "label": "Board", "type": "grid", "rows": 6, "cols": 7 } ],
 
 "components": [
-  { "id": "discs", "zone": "supply", "perPlayer": true, "count": 21, "props": { "kind": "disc" } }
+  { "id": "discs", "zone": "supply", "scope": "player", "count": 21, "props": { "kind": "disc" } }
 ],
 
 "view": { "card": { "label": "…", "color": "seatColor(card.owner)", "shape": "\"disc\"" } }
@@ -507,11 +507,11 @@ Added so that board and tile games use the same building blocks as card games.
 - **Boards.** `type` is `"grid"` (hex and free-form graphs come later). Rows and columns are
   zero-based; row 0 is the top row. A board may have at most 400 spaces. Board ids share the
   one namespace with variables, zones and functions.
-- **Spaces are zones.** Every space is a shared, public, stacked zone with the key
-  `"<boardId>@<row>,<col>"`. All zone functions and commands work on spaces
-  (`move(piece, s)`, `top(s)`, `count(s)`, `isEmpty(s)`).
-- **Player pieces.** A component set with `"perPlayer": true` is created once for each
-  player; its `zone` must be a player zone, and every instance has the read-only property
+- **Spaces are places.** Every space is a stacked place with the key
+  `"<boardId>@<row>,<col>"`; whose it is and who sees into it are the board's settings (32.2).
+  All zone functions and commands work on spaces (`move(piece, s)`, `top(s)`, `count(s)`, `isEmpty(s)`).
+- **Player pieces.** A component set with `"scope": "player"` (version 1 wrote
+  `"perPlayer": true`) is created once for each player; its `zone` must be a player zone, and every instance has the read-only property
   `owner` (the player). Instance ids for these sets are assigned after all shared sets, player by
   player in seat order (for each player, each per-player set in definition order).
 - **Shapes.** `view.card.shape` is an optional expression yielding `"card"` (default),
@@ -883,6 +883,8 @@ How a piece is drawn is data, not a fixed list of shapes. `view.card` holds expr
 
 ```ts
 interface BoardView { id: string; label: string; aspect: number
+                      key?: string; owner?: string                    // only on one player's copy (32.2)
+                      visibility?: 'owner' | 'hidden' | 'top'         // only when not public; then cards may be null
                       spaces: SpaceView[]; links: LinkView[] }
 interface SpaceView { key: string; id: string; label: string
                       x: number; y: number; w: number; h: number     // percentages; x,y is the centre
@@ -1011,8 +1013,7 @@ Extra limits: 200 triggered-rule firings and 50 standing-rule firings per action
   non-null team.
 - **Derived variables** — a variable with `"compute": "<expression>"` is recalculated when
   read and cannot be assigned (`player` is bound for player variables).
-- **Hidden variables** — `"visibility": "public"` (default), `"owner"` (player variables:
-  only that player sees it) or `"hidden"`.
+- **Hidden variables** — `"visibility"`: `"public"` (default), `"owner"` or `"hidden"`, by the one rule in 32.2.
 - **Per-piece visibility** — `reveal(piece, players)` lets those players see a piece
   wherever it is; `hide(piece)` hides it from everyone, even in a public place;
   `unhide(piece)` removes both. Moving a piece to a different place clears them.
@@ -1342,7 +1343,7 @@ These close points the sections above left open. Each is covered by a test.
 
 **Pieces on pieces, creating and destroying (section 14)**
 
-- A "piece type" for `create` is a component set. `count: 0` declares a type that only `create` makes. A set with a `product` or `perPlayer` cannot be created from; this is an error in the validator when the type is written as text, and a rule error otherwise.
+- A "piece type" for `create` is a component set. `count: 0` declares a type that only `create` makes. A set with a `product`, or one made for each player, cannot be created from; this is an error in the validator when the type is written as text, and a rule error otherwise.
 - New pieces start with their set's fixed properties and `state` defaults. Ids are `type#N`; `N` counts every piece ever created in the game and is never reused, even after a `destroy`.
 - Each created piece fires `moved` with `from` null, and triggered rules see it like any other move, so they count towards the limit of 200 triggered firings per action. A rule that must run once per batch should act on the batch (or `create` fewer pieces per action).
 - `destroy` works on any piece, including those from the definition. Moved events still waiting for a destroyed piece are dropped.
@@ -1856,7 +1857,7 @@ Any thing — the game (`vars` global), a player (`vars` player), a piece type
 properties with the values they can take:
 
 ```jsonc
-"vars": [ { "id": "weather", "scope": "global", "initial": "sun",
+"vars": [ { "id": "weather", "scope": "shared", "initial": "sun",
             "type": "choice", "values": ["sun", "rain", "storm"], "labels": { "sun": "Sunny" } },
           { "id": "morale", "scope": "player", "initial": 5, "type": "number", "min": 0, "max": 10,
             "clamp": true } ],
@@ -2804,3 +2805,64 @@ everybody else, in seat order.
   action is an error of the merged definition.
 - No change is needed outside the engine: the custom game module and the hub pass any seated player's action to the engine,
   which decides.
+
+---
+
+## 32. Schema versions and the upgrade pass; the one place container
+
+### 32.1 `schemaVersion` and the upgrade pass
+
+The current `schemaVersion` is **2**. A definition of an older version is still accepted everywhere a definition is
+(validate, save, publish, expansions, the definition a table carries): it is brought up to date **in memory** before it is
+read, by a list of small steps, one for each change of shape (`SchemaUpgrade.Steps`). Nothing that is stored is rewritten.
+
+- The normalized form, and so `ContentHash`, is always written in the current version. A version 1 definition and the same
+  game written in version 2 normalize to the same bytes. A new table stores that normalized form.
+- A table already in play keeps the definition it stores, byte for byte, whatever its version (`LoadFromState` upgrades a
+  copy to run it, and `ContentHash` is the hash of what is stored). The state's own `engine` number is still 1.
+- A base game and each expansion are upgraded separately before merging, so they may be of different versions; an expansion
+  without a `schemaVersion` is read as the version its base is written in.
+- An old spelling inside a current definition is an error at its path that names the new spelling. An unknown version is an
+  error. `builder` is never read or changed by the pass.
+
+| Version 1 wrote | Version 2 writes |
+|---|---|
+| `vars[i].scope: "global"` | `vars[i].scope: "shared"` |
+| `components[i].perPlayer: true` | `components[i].scope: "player"` (`false` or absent: leave `scope` out, or `"shared"`) |
+
+In the prose of earlier sections a "global" is a shared variable. Rule text is unchanged: `game.x`, `player.x`, and the
+view's `globals` list keep their names.
+
+### 32.2 One place container
+
+A **place** holds an ordered stack of pieces. Places come in **containers**: a zone is a container with one place, a board
+is a container with a place for each space and for each link that takes pieces. (A piece is also a place, 14.1; it has no
+declaration, belongs to its piece, and is seen as the place its outermost piece is in.) Every container, and every variable,
+takes the same two settings, read by one loader and answered by one rule:
+
+| Setting | Values | Meaning |
+|---|---|---|
+| `scope` | `"shared"` (default), `"player"` | Whose it is: one copy for the table, or a copy for each player. Also on `vars` and `components`. |
+| `visibility` | `"public"` (default), `"owner"`, `"hidden"`, `"top"` | Who sees the pieces (or the value): everyone; only the owner (`scope: "player"` only); nobody; everyone, the top piece of each place only (not on variables). |
+
+Containers also share `live` (15.2), `display` (18.1) and `state` (21.1). The number of pieces in a place is always public,
+as are a place's `state` values; on a board that is not public a viewer is therefore told *where* pieces are, not *which*.
+`reveal` / `hide` (13.6) work the same in every container.
+
+```jsonc
+"boards": [ { "id": "mat", "label": "Mat", "scope": "player", "visibility": "owner",
+              "generate": { "kind": "grid", "rows": 2, "cols": 2 } } ]
+```
+
+- **Keys.** A container's key is its id, or `id|<player>` for one player's copy. A zone's place has the container's key;
+  a space is `<container key>@<space>`, a link `<container key>@~<link>`: `mat|<player>@0,1`. State `zones`, place values
+  and `boardEdits` (keyed by container key) use these. A board key is split at the first `|`, a place key at the last `@`.
+- **Rules.** A per-player container is named through its player, exactly as a player zone is: `me.mat`, `p.mat`,
+  `spaces(me.mat)`, `space(p.mat, 0, 0)`. A bare `mat` is an error that says to say whose. `owner(place)` is the player.
+  A board that grows (15.4) grows one player's copy.
+- **View.** One `BoardView` for each copy, in declared order then seat order, with `key` and `owner`; `visibility` is sent
+  when it is not public, and then a space's or link's `cards` is `null` for a viewer who may not look (`count` is still
+  sent). Shared public boards are sent exactly as before. On the free table (23) a per-player board takes `seat` as a
+  per-player zone does.
+- **Not added.** Team-owned containers, and boards declared on a piece type, are not part of this; nor is hiding counts or
+  place values.

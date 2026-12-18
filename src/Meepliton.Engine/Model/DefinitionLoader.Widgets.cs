@@ -35,8 +35,8 @@ internal sealed partial class DefinitionLoader
             return null;
         }
 
-        var zoneById = zones.ToDictionary(z => z.Id);
-        var boardIds = boards.Select(b => b.Id).ToHashSet();
+        var containerById = new Dictionary<string, PlaceContainer>(); // zones and boards share one namespace; the binder reports a clash
+        foreach (var c in zones.Cast<PlaceContainer>().Concat(boards)) containerById.TryAdd(c.Id, c);
         var varById = vars.ToDictionary(v => v.Id);
         var actionIds = actions.Select(a => a.Id).ToHashSet();
         var widgets = new List<TableWidget>();
@@ -61,7 +61,7 @@ internal sealed partial class DefinitionLoader
                 _bag.Warning(Join(path, "id"), $"'{id}' is already the id of an earlier widget; this one is ignored.");
                 continue;
             }
-            var widget = LoadWidget(el, path, id, zoneById, boardIds, varById, actionIds);
+            var widget = LoadWidget(el, path, id, containerById, varById, actionIds);
             if (widget is null) continue;
             widgets.Add(widget);
             paths.Add(path);
@@ -71,7 +71,7 @@ internal sealed partial class DefinitionLoader
     }
 
     private TableWidget? LoadWidget(
-        JsonElement el, string path, string id, Dictionary<string, ZoneDef> zoneById, HashSet<string> boardIds,
+        JsonElement el, string path, string id, Dictionary<string, PlaceContainer> containerById,
         Dictionary<string, VarDef> varById, HashSet<string> actionIds)
     {
         WarnUnknown(el, path, "id", "type", "of", "seat", "label", "frame", "fit", "layer", "wide", "phone", "show", "status", "text", "image", "alt", "when");
@@ -96,8 +96,8 @@ internal sealed partial class DefinitionLoader
             else
             {
                 of = ofEl.GetString()!;
-                if (known) CheckWidgetOf(path, type, of, zoneById, boardIds, varById, actionIds);
-                perPlayer = type == "zone" && zoneById.TryGetValue(of, out var pz) && pz.PerPlayer
+                if (known) CheckWidgetOf(path, type, of, containerById, varById, actionIds);
+                perPlayer = type is "zone" or "board" && containerById.TryGetValue(of, out var pc) && pc.PerPlayer
                     || type == "value" && varById.TryGetValue(of, out var pv) && pv.PerPlayer;
             }
         }
@@ -108,11 +108,11 @@ internal sealed partial class DefinitionLoader
         string? seat = null;
         if (el.TryGetProperty("seat", out var seatEl) && seatEl.ValueKind != JsonValueKind.Null)
         {
-            if (type is not ("zone" or "value"))
+            if (type is not ("zone" or "board" or "value"))
                 _bag.Warning(Join(path, "seat"), $"A '{type}' widget does not take 'seat'. It is ignored.");
             else if (seatEl.ValueKind != JsonValueKind.String || !WidgetSeats.Contains(seatEl.GetString()))
                 _bag.Warning(Join(path, "seat"), $"'seat' must be one of: {string.Join(", ", WidgetSeats)}. It is ignored.");
-            else if (of is not null && !perPlayer && (type == "zone" ? zoneById.ContainsKey(of) : varById.ContainsKey(of)))
+            else if (of is not null && !perPlayer && (type == "value" ? varById.ContainsKey(of) : containerById.ContainsKey(of)))
                 _bag.Warning(Join(path, "seat"), $"'{of}' is shared, so 'seat' does nothing. It is ignored.");
             else seat = seatEl.GetString();
         }
@@ -132,7 +132,7 @@ internal sealed partial class DefinitionLoader
         var layer = WidgetChoice(el, path, "layer", WidgetLayers);
         var wide = LoadWidgetPlace(el, path, "wide", TableWidget.WideColumns, TableWidget.MaxWideRow);
         var phone = LoadWidgetPlace(el, path, "phone", TableWidget.PhoneColumns, TableWidget.MaxPhoneRow);
-        var show = LoadWidgetShow(el, path, type, known, zoneById, boardIds, varById);
+        var show = LoadWidgetShow(el, path, type, known, containerById, varById);
 
         bool? status = null;
         if (el.TryGetProperty("status", out var statusEl) && statusEl.ValueKind != JsonValueKind.Null)
@@ -191,13 +191,13 @@ internal sealed partial class DefinitionLoader
     private static string OfKind(string type) => type switch { "board" => "board", "zone" => "zone", "value" => "value", _ => "action, or $undo or $endTurn" };
 
     private void CheckWidgetOf(
-        string path, string type, string of, Dictionary<string, ZoneDef> zoneById, HashSet<string> boardIds,
+        string path, string type, string of, Dictionary<string, PlaceContainer> containerById,
         Dictionary<string, VarDef> varById, HashSet<string> actionIds)
     {
         var ok = type switch
         {
-            "board" => boardIds.Contains(of),
-            "zone" => zoneById.ContainsKey(of),
+            "board" => containerById.GetValueOrDefault(of) is BoardDef,
+            "zone" => containerById.GetValueOrDefault(of) is ZoneDef,
             "value" => varById.ContainsKey(of),
             _ => of is "$undo" or "$endTurn" || actionIds.Contains(of),
         };
@@ -213,7 +213,7 @@ internal sealed partial class DefinitionLoader
     }
 
     private List<string>? LoadWidgetShow(
-        JsonElement el, string path, string type, bool known, Dictionary<string, ZoneDef> zoneById, HashSet<string> boardIds, Dictionary<string, VarDef> varById)
+        JsonElement el, string path, string type, bool known, Dictionary<string, PlaceContainer> containerById, Dictionary<string, VarDef> varById)
     {
         if (!el.TryGetProperty("show", out var list) || list.ValueKind == JsonValueKind.Null) return null;
         var spath = Join(path, "show");
@@ -230,9 +230,9 @@ internal sealed partial class DefinitionLoader
         if (!known) return null;
         var (what, accepts) = type switch
         {
-            "tabs" => ("a shared zone or board", (Func<string, bool>)(n => zoneById.TryGetValue(n, out var z) && !z.PerPlayer || boardIds.Contains(n))),
+            "tabs" => ("a shared zone or board", (Func<string, bool>)(n => containerById.TryGetValue(n, out var c) && !c.PerPlayer)),
             "values" => ("a global value", n => varById.TryGetValue(n, out var v) && !v.PerPlayer),
-            _ => ("a per-player zone or value", n => zoneById.TryGetValue(n, out var z) && z.PerPlayer || varById.TryGetValue(n, out var v) && v.PerPlayer),
+            _ => ("a per-player zone or value", n => containerById.TryGetValue(n, out var c) && c.PerPlayer || varById.TryGetValue(n, out var v) && v.PerPlayer),
         };
         var names = new List<string>();
         var i = -1;

@@ -90,7 +90,7 @@ internal sealed class RouteDomain
             {
                 budget.Tick();
                 if (!usable.TryGetValue(step.Link.Id, out var ok))
-                    usable[step.Link.Id] = ok = p.Via is null || Test(p.Via, new LinkRef(board.Id, step.Link.Id), "via");
+                    usable[step.Link.Id] = ok = p.Via is null || Test(p.Via, new LinkRef(board.Key, step.Link.Id), "via");
                 if (!ok || !d.Reach.TryAdd((step.Link.Id, here), step.To)) continue;
                 ordered.Add(new RouteStep(step.Link, here, step.To));
                 if (depth.TryAdd(step.To, depth[here] + 1)) reached.Add(step.To);
@@ -182,7 +182,7 @@ internal sealed class RouteDomain
             }
             if (!used.Add(id)) { message = $"'{label}' cannot use the same link twice."; return false; }
             if (!Revisit && !passed.Add(next)) { message = $"'{label}' cannot pass {Board.SpaceById[next].Label} twice."; return false; }
-            route.Add(new LinkRef(Board.Id, id));
+            route.Add(new LinkRef(Board.Key, id));
             here = next;
         }
         if (!IsEnd(here)) { message = $"'{label}' cannot finish at {Board.SpaceById[here].Label}."; return false; }
@@ -223,7 +223,7 @@ internal sealed class RouteDomain
                 if (_route.Count + 1 + d.ToEnd[step.To] > d.Max) continue;
                 _used.Add(step.Link.Id);
                 if (!d.Revisit) _passed.Add(step.To);
-                _route.Add(new LinkRef(d.Board.Id, step.Link.Id));
+                _route.Add(new LinkRef(d.Board.Key, step.Link.Id));
                 foreach (var route in From(step.To)) yield return route;
                 _route.RemoveAt(_route.Count - 1);
                 _used.Remove(step.Link.Id);
@@ -263,7 +263,7 @@ internal sealed class RouteDomain
             }
             used.Add(open[pick].Link.Id);
             passed.Add(open[pick].To);
-            route.Add(new LinkRef(Board.Id, open[pick].Link.Id));
+            route.Add(new LinkRef(Board.Key, open[pick].Link.Id));
             here = open[pick].To;
         }
     }

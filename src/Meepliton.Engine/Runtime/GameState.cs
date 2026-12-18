@@ -111,23 +111,48 @@ internal sealed class GameState
         }
     }
 
-    /// <summary>Spaces and links added to or removed from boards during play, by board id. Empty in most games.</summary>
+    /// <summary>Spaces and links added to or removed from boards during play, by board key. Empty in most games.</summary>
     public Dictionary<string, BoardEdits> BoardEdits { get; } = [];
 
-    private readonly Dictionary<string, BoardDef> _edited = [];
+    /// <summary>Boards that are not simply the definition's: a player's copy, or one changed in play. Made when first asked for.</summary>
+    private readonly Dictionary<string, BoardDef> _boards = [];
 
-    /// <summary>The board as it is now in this game: the definition's board with the changes made in play (format reference, 15.4).</summary>
-    public BoardDef Board(BoardDef declared)
+    /// <summary>
+    /// The board as it is now in this game: the definition's board, as <paramref name="owner"/>'s copy when it is a per-player
+    /// one, with the changes made in play (format reference, 15.4).
+    /// </summary>
+    public BoardDef Board(BoardDef declared, string? owner = null)
     {
-        if (BoardEdits.Count == 0 || !BoardEdits.TryGetValue(declared.Id, out var edits)) return declared;
-        if (!_edited.TryGetValue(declared.Id, out var board)) _edited[declared.Id] = board = declared.Edited(edits);
-        return board;
+        if (owner is null && (BoardEdits.Count == 0 || !BoardEdits.ContainsKey(declared.Id))) return declared;
+        var key = PlaceContainer.KeyOf(declared.Id, owner);
+        if (_boards.TryGetValue(key, out var board)) return board;
+        board = owner is null ? declared : declared.OwnedBy(owner);
+        if (BoardEdits.TryGetValue(key, out var edits)) board = board.Edited(edits);
+        return _boards[key] = board;
+    }
+
+    /// <summary>Every board on the table, in the order they are written: a shared board once, a per-player board once for each player in seat order.</summary>
+    public IEnumerable<BoardDef> Boards(GameModel model)
+    {
+        foreach (var declared in model.Boards)
+        {
+            if (!declared.PerPlayer) yield return Board(declared);
+            else foreach (var p in Players) yield return Board(declared, p.Id);
+        }
+    }
+
+    /// <summary>The board a board key names (<c>map</c>, or <c>mat|player</c>) as it is now; null when there is none.</summary>
+    public BoardDef? BoardAt(GameModel model, string key)
+    {
+        var bar = key.IndexOf('|');
+        if (!model.BoardById.TryGetValue(bar < 0 ? key : key[..bar], out var declared) || declared.PerPlayer != (bar >= 0)) return null;
+        return bar < 0 ? Board(declared) : PlayerById.ContainsKey(key[(bar + 1)..]) ? Board(declared, key[(bar + 1)..]) : null;
     }
 
     /// <summary>The changes to a board, started when there are none yet. Forgets the remembered board so the next read sees the change.</summary>
     public BoardEdits EditBoard(string board)
     {
-        _edited.Remove(board);
+        _boards.Remove(board);
         if (!BoardEdits.TryGetValue(board, out var edits)) BoardEdits[board] = edits = new BoardEdits();
         return edits;
     }
@@ -135,10 +160,10 @@ internal sealed class GameState
     /// <summary>The space or link a zone key stands for, as the board is now; null when it is an ordinary zone.</summary>
     public Place? PlaceOf(GameModel model, string key)
     {
-        var at = BoardEdits.Count == 0 ? -1 : key.IndexOf('@');
-        if (at <= 0 || !BoardEdits.ContainsKey(key[..at]) || !model.BoardById.TryGetValue(key[..at], out var declared))
-            return model.PlaceByKey.GetValueOrDefault(key);
-        var board = Board(declared);
+        if (BoardEdits.Count == 0 && !model.HasPlayerBoards) return model.PlaceByKey.GetValueOrDefault(key);
+        var at = key.LastIndexOf('@');
+        if (at <= 0 || BoardAt(model, key[..at]) is not { } board) return null;
+        if (ReferenceEquals(board, model.BoardById[board.Id])) return model.PlaceByKey.GetValueOrDefault(key);
         var rest = key[(at + 1)..];
         if (rest.StartsWith('~')) return board.LinkById.TryGetValue(rest[1..], out var link) ? new Place(board, null, link) : null;
         return board.SpaceById.TryGetValue(rest, out var space) ? new Place(board, space, null) : null;
@@ -190,8 +215,6 @@ internal sealed class GameState
         Players = [], PlayerById = [], Zones = [], Components = new Dictionary<string, ComponentDef>(), ComponentList = [],
         Location = [], Globals = [], PlayerVars = [],
     };
-
-    public static string ZoneKey(string zoneId, string? playerId) => playerId is null ? zoneId : zoneId + "|" + playerId;
 
     /// <summary>Key prefix of the place "on a piece" (<c>on@c17</c>).</summary>
     public const string OnPrefix = "on@";
@@ -410,15 +433,6 @@ internal sealed class GameState
     /// </summary>
     public Dictionary<string, Dictionary<string, object?>> PlaceState { get; init; } = [];
 
-    /// <summary>The id of the zone (for a player's copy too) or board a zone key belongs to.</summary>
-    public static string PlaceOwner(string key)
-    {
-        var at = key.IndexOf('@');
-        if (at >= 0) return key[..at];
-        var bar = key.IndexOf('|');
-        return bar >= 0 ? key[..bar] : key;
-    }
-
     /// <summary>The value a place's changeable value has when no rule has changed it: the space's own start, else the declared one.</summary>
     private object? PlaceStart(GameModel model, string key, string prop)
     {
@@ -440,7 +454,7 @@ internal sealed class GameState
         if (notify && !Quiet)
         {
             var old = PlaceValue(model, key, prop);
-            if (!Values.Equal(old, value)) Events.Enqueue(new PlaceChanged(PlaceOwner(key), key, prop, old, value));
+            if (!Values.Equal(old, value)) Events.Enqueue(new PlaceChanged(model.Where(key).Container?.Id ?? key, key, prop, old, value));
         }
         if (Values.Equal(PlaceStart(model, key, prop), value))
         {
@@ -538,6 +552,7 @@ internal sealed class GameState
             HoldingFor = HoldingFor,
         };
         foreach (var (board, edits) in BoardEdits) copy.BoardEdits[board] = edits.Clone();
+        foreach (var (key, board) in _boards) copy._boards[key] = board; // boards never change once made; an edit drops its entry
         return copy;
     }
 }

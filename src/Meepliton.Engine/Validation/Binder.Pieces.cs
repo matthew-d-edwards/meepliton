@@ -107,7 +107,7 @@ internal sealed partial class Binder
         }
         var (type, item) = found;
         if (type.PerPlayer || type.Product.Count > 0)
-            _bag.Error(ctx.Slot, d, $"create(): '{type.Id}' cannot be made during play; use a piece type with no product and no perPlayer.");
+            _bag.Error(ctx.Slot, d, $"create(): '{type.Id}' cannot be made during play; use a piece type with no product that is not made for each player.");
         else if (item is null && type.ItemList.Count > 0)
             _bag.Error(ctx.Slot, d, $"create(): '{type.Id}' has items; say which one, for example \"{type.Id}/{type.ItemList[0].Id}\".");
     }

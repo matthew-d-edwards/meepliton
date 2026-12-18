@@ -34,6 +34,9 @@ internal static class DefinitionResolver
         }
 
         merged.Remove("builder"); // editor data never reaches a table
+        // The base and each expansion may be of different versions: each is brought up to date, then they merge as one.
+        var baseVersion = merged["schemaVersion"]?.DeepClone();
+        SchemaUpgrade.Run(merged, bag, "");
         var baseIds = IdSections.ToDictionary(s => s, s => IdsOf(merged[s] as JsonArray));
         baseIds["options"] = IdsOf(merged["options"] as JsonArray);
         var addedBy = new Dictionary<(string Section, string Id), int>();
@@ -51,6 +54,8 @@ internal static class DefinitionResolver
             else if (baseId is not null && target != baseId)
                 bag.Error($"{path}.extends", $"This expansion extends '{target}', not this game.");
             node.Remove("builder");
+            node["schemaVersion"] ??= baseVersion?.DeepClone(); // an expansion that states no version is written like its base
+            SchemaUpgrade.Run(node, bag, path + ".");
             Remove(merged, node, path, bag);
             foreach (var section in IdSections.Append("options"))
                 AddOrReplace(merged, node, section, i, path, baseIds[section], addedBy, bag);

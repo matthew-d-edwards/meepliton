@@ -19,14 +19,14 @@ internal sealed partial class DefinitionLoader
         var seen = new HashSet<string>();
         foreach (var (el, path) in Items(root, "components"))
         {
-            WarnUnknown(el, path, "id", "zone", "product", "props", "count", "perPlayer", "state", "abilities", "rules", "modifiers", "items");
+            WarnUnknown(el, path, "id", "zone", "product", "props", "count", "scope", "state", "abilities", "rules", "modifiers", "items");
             var id = Id(el, path, seen, forExpressions: false);
             var zone = ReqString(el, "zone", path);
             var (count, countExpr) = LoadCount(el, path, 1, "(0 declares a piece type that only create() makes)");
 
             var product = LoadProduct(el, path);
             var props = LoadFixedProps(el, path, product);
-            var perPlayer = OptBool(el, "perPlayer", path, false);
+            var perPlayer = Choice(el, "scope", path, Scopes, "shared") == "player";
             var (state, stateDecls) = LoadStateDefaults(el, path, product, props);
             if (perPlayer)
                 foreach (var key in product.Select(x => x.Item1).Concat(props.Select(x => x.Item1)).Concat(state.Select(x => x.Item1)))

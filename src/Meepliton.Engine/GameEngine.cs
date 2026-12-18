@@ -131,20 +131,24 @@ public static class GameEngine
     /// <exception cref="ArgumentException">The state holds no seed.</exception>
     public static ulong ReadSeed(JsonElement state) => StateJson.ReadSeed(state);
 
-    /// <summary>Compiles the definition pinned inside a stored state. Results are cached by content hash.</summary>
+    /// <summary>
+    /// Compiles the definition pinned inside a stored state. Results are cached by content hash. A definition of an older
+    /// schemaVersion is brought up to date in memory only: every state written for this game carries it on exactly as stored.
+    /// </summary>
     /// <exception cref="ArgumentException">The state holds no valid definition.</exception>
     public static CompiledGame LoadFromState(JsonElement state)
     {
         if (state.ValueKind != JsonValueKind.Object || !state.TryGetProperty("definition", out var definition))
             throw new ArgumentException("The state does not contain a definition.", nameof(state));
 
-        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(definition.GetRawText())));
+        var stored = Encoding.UTF8.GetBytes(definition.GetRawText());
+        var key = Convert.ToHexString(SHA256.HashData(stored));
         if (CompileCache.TryGetValue(key, out var cached)) return cached;
 
         CompiledGame game;
         try
         {
-            game = Compile(definition);
+            game = Compile(definition).Pinned(stored);
         }
         catch (DefinitionException e)
         {

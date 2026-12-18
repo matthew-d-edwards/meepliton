@@ -21,7 +21,13 @@ public sealed class CompiledGame
 
     internal GameModel Model { get; }
 
-    /// <summary>The normalized definition (every text slot as AST) as UTF-8 JSON.</summary>
+    /// <summary>
+    /// The same game keeping <paramref name="stored"/> as its definition: a saved game hands its definition on exactly as it was
+    /// stored, whatever version that was written in, and is only ever brought up to date in memory (format reference, 32).
+    /// </summary>
+    internal CompiledGame Pinned(byte[] stored) => stored.AsSpan().SequenceEqual(NormalizedBytes) ? this : new CompiledGame(Model, stored);
+
+    /// <summary>The definition a table of this game stores, as UTF-8 JSON: the normalized form (every text slot as AST), or for a game loaded from a saved state the definition that state held.</summary>
     internal byte[] NormalizedBytes { get; }
 
     public string Name => Model.Meta.Name;
@@ -29,7 +35,7 @@ public sealed class CompiledGame
     public int MinPlayers => Model.Meta.MinPlayers;
     public int MaxPlayers => Model.Meta.MaxPlayers;
 
-    /// <summary>SHA-256 of the normalized definition, as lowercase hex.</summary>
+    /// <summary>SHA-256 of the definition a table stores (see <see cref="NormalizedBytes"/>), as lowercase hex.</summary>
     public string ContentHash { get; }
 
     /// <summary>

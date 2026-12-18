@@ -56,7 +56,7 @@ internal sealed partial class DefinitionLoader
                 _bag.Error("boards", $"A game can have at most {_limits.MaxBoards} boards.");
                 break;
             }
-            WarnUnknown(el, path, "id", "label", "aspect", "drawLinks", "linkPlaces", "generate", "spaces", "links", "live", "view", "display", "state", "linkState");
+            WarnUnknown(el, path, [.. ContainerKeys, "aspect", "drawLinks", "linkPlaces", "generate", "spaces", "links", "view", "linkState"]);
             var id = Id(el, path, seen);
             var generator = LoadGenerator(el, path);
             if (generator is not null && totalSpaces + BoardGenerators.SpaceCount(generator) > _limits.MaxSpacesTotal)
@@ -77,7 +77,7 @@ internal sealed partial class DefinitionLoader
             aspect = Double(el, "aspect", path, aspect, 0.01, 100) ?? aspect;
 
             var look = LoadSpaceLook(el, path);
-            var stateDecls = LoadPlaceState(el, path);
+            var (perPlayer, visibility, live, display, stateDecls) = LoadContainer(el, path, "boards");
             var offSpaces = new List<string>();
             var offLinks = new List<string>();
             var handSpaces = LoadSpaces(el, path, spaces, stateDecls, offSpaces);
@@ -117,8 +117,8 @@ internal sealed partial class DefinitionLoader
 
             if (id is not null && !_bag.HasErrors)
                 boards.Add(new BoardDef(id, OptString(el, "label", path, id), aspect, OptBool(el, "drawLinks", path, false),
-                    OptBool(el, "linkPlaces", path, false), generator, handSpaces, handLinks, spaces, links, OptBool(el, "live", path, false), look,
-                    Choice(el, "display", path, Displays, "pieces"), stateDecls, linkStateDecls) { OffSpaces = offSpaces, OffLinks = offLinks });
+                    OptBool(el, "linkPlaces", path, false), generator, handSpaces, handLinks, spaces, links, live, look,
+                    display, stateDecls, linkStateDecls, perPlayer, visibility) { OffSpaces = offSpaces, OffLinks = offLinks });
         }
         return boards;
     }

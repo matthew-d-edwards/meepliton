@@ -239,9 +239,9 @@ internal static partial class Functions
                     return result;
                 }),
             new("zoneOf", zones, "The id of the zone a component is in.", [E("component")],
-                (it, a, _) => SplitKey(Location(it, a[0], "zoneOf")).Zone),
+                (it, a, _) => Location(it, a[0], "zoneOf") is var key && it.Model.Where(key).Owner is { } whose ? key.Replace("|" + whose, "") : key),
             new("owner", zones, "The player whose zone a component is in, or nothing for a shared zone.", [E("component")],
-                (it, a, _) => SplitKey(Location(it, a[0], "owner")).Player),
+                (it, a, _) => it.Model.Where(Location(it, a[0], "owner")).Owner),
 
             // ---- players ----
             new("next", players, "The next player in seat order, wrapping around.", [E("player")],
@@ -354,12 +354,6 @@ internal static partial class Functions
         component is string id && it.State.Location.TryGetValue(id, out var key)
             ? key
             : throw new RuleException($"{fn}() needs a component, not {Values.TypeName(component)}.");
-
-    private static (string Zone, string? Player) SplitKey(string key)
-    {
-        var bar = key.IndexOf('|');
-        return bar < 0 ? (key, null) : (key[..bar], key[(bar + 1)..]);
-    }
 
     private static EnginePlayer Player(Interpreter it, object? v, string fn) =>
         v is string id && it.State.PlayerById.TryGetValue(id, out var p)
