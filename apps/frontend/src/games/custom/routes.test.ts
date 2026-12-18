@@ -59,7 +59,7 @@ describe('sending a route', () => {
   })
 
   it('says briefly why not', () => {
-    expect(routeProblem(input, [])).toBe('Route: at least 1 link')
+    expect(routeProblem(input, [])).toBe('Route: at least 1 step')
     expect(routeProblem(input, [ab])).toBe('Route: not at an end yet')
     expect(routeProblem(input, [ab, bc])).toBeNull()
   })

@@ -63,7 +63,7 @@ export function routeProblem(input: ActionInput, value: Json | undefined): strin
   const picked = pickedLinks(value)
   if (canSendRoute(input, picked)) return null
   const { min } = routeBounds(input)
-  return picked.length < min ? `${input.label}: at least ${min} ${min === 1 ? 'link' : 'links'}` : `${input.label}: not at an end yet`
+  return picked.length < min ? `${input.label}: at least ${min} ${min === 1 ? 'step' : 'steps'}` : `${input.label}: not at an end yet`
 }
 
 export interface RouteTable {
