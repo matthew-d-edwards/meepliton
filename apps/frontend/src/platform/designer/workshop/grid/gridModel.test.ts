@@ -122,6 +122,14 @@ describe('add (plan 5.2, 6.3)', () => {
     expect(byId(d2, 'rivals').seat).toBe('others')
     bad(G.addWidget(d2, { type: 'zone', of: 'hand', seat: 'others', id: 'more' }), 'already')
   })
+  it('a per-player board is the same: seat me by default, one widget per seat, and the seat can be changed', () => {
+    const mat = { ...withWidgets(example('crazy-eights'), []), boards: [{ id: 'mat', scope: 'player' as const, visibility: 'owner' as const, generate: { kind: 'grid' as const, rows: 2, cols: 2 } }] }
+    const d1 = good(G.addWidget(mat, { type: 'board', of: 'mat' })).def
+    expect(byId(d1, 'mat').seat).toBe('me')
+    const d2 = good(G.addWidget(d1, { type: 'board', of: 'mat', seat: 'others', id: 'rivals' })).def
+    bad(G.addWidget(d2, { type: 'board', of: 'mat', seat: 'others', id: 'more' }), 'already')
+    expect(byId(good(G.setProps(d1, 'mat', { seat: 'all' })).def, 'mat').seat).toBe('all')
+  })
   it('ids are valid and unique', () => {
     let def = base()
     const ids = new Set(list(def).map(w => w.id))

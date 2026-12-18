@@ -42,16 +42,15 @@ export function BoardWidget(p: WidgetProps) {
   }
   return (
     <WidgetFrame {...p} name={label} region mine={seat !== 'others'} actionable={seats.some(x => x.actionable)} heading={typeof def.label === 'string' ? def.label : undefined}>
-      <Seats m={m} label={label} solo={false} seats={seats.map(x => ({ pl: x.pl, own: x.own, body: <Fit className={css.boardFit}>{x.node}</Fit> }))} cards="rows" />
+      <Seats m={m} label={label} solo={false} fit seats={seats.map(x => ({ pl: x.pl, own: x.own, body: <Fit className={css.boardFit}>{x.node}</Fit> }))} cards="rows" />
     </WidgetFrame>
   )
 }
 
 /** One panel for each seat, or the one body bare when it is only mine. Shared by per-player zones and per-player boards. */
-function Seats({ m, label, solo, seats, cards }: { m: TableModel; label: string; solo: boolean; seats: { pl: PlayerView; own: boolean; body: ReactNode }[]; cards: 'solo' | 'rows' }) {
-  return (
-    <Scroll label={label} cards={cards}>
-      <div className={solo ? undefined : css.seats}>
+function Seats({ m, label, solo, seats, cards, fit = false }: { m: TableModel; label: string; solo: boolean; /** Each body fits its own share of the box (boards) instead of scrolling. */ fit?: boolean; seats: { pl: PlayerView; own: boolean; body: ReactNode }[]; cards: 'solo' | 'rows' }) {
+  const inner = (
+      <div className={solo ? undefined : fit ? css.boardSeats : css.seats}>
         {seats.map(({ pl, own, body }) => {
           const st = playerStatus(m, pl)
           if (solo) return <div key={pl.id}>{body}</div>
@@ -66,8 +65,8 @@ function Seats({ m, label, solo, seats, cards }: { m: TableModel; label: string;
           )
         })}
       </div>
-    </Scroll>
   )
+  return fit ? inner : <Scroll label={label} cards={cards}>{inner}</Scroll>
 }
 
 /** How a player is doing at the table: the tags an opponent's panel shows. */

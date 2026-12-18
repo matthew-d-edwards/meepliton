@@ -18,7 +18,7 @@ export function buildBlocks(m: TableModel): Blocks {
     if (mode === 'none') continue
     copies.push({
       id: b.id,
-      owner: b.owner,
+      owner: b.owner ?? null,
       label: b.label,
       actionable,
       node: mode === 'count'

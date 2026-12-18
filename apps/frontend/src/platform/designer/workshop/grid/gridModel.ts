@@ -606,7 +606,7 @@ export interface WidgetProps {
 }
 
 const PROP_TYPES: Record<string, readonly string[] | 'all'> = {
-  of: 'all', label: 'all', frame: 'all', fit: 'all', layer: 'all', seat: ['zone', 'value'],
+  of: 'all', label: 'all', frame: 'all', fit: 'all', layer: 'all', seat: ['board', 'zone', 'value'],
   show: ['tabs', 'me', 'players', 'values'], status: ['turn'], text: ['text'], image: ['picture'], alt: ['picture'],
 }
 

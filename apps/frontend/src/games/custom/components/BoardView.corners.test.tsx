@@ -8,7 +8,7 @@ import { cutNotice } from '../widgets/Actions'
 const corner = (id: string, label: string, x: number, y: number): SpaceView => ({ key: `b@${id}`, id, label, x, y, w: 15, h: 15, outline: 'point', cards: [] })
 const cell: SpaceView = { key: 'b@0,0', id: '0,0', label: 'row 1, column 1', x: 50, y: 50, w: 100, h: 100, outline: 'rect', cards: [] }
 const side = (extra: Partial<LinkView> = {}): LinkView => ({ key: 'b@~v0,0-v0,1', id: 'v0,0-v0,1', from: 'v0,0', to: 'v0,1', kind: 'side', label: null, color: null, drawn: true, cards: [], ...extra })
-const board = (links: LinkView[]): Board => ({ key: 'b', id: 'b', owner: null, label: 'Board', aspect: 1, spaces: [cell, corner('v0,0', 'corner 1, 1', 0, 0), corner('v0,1', 'corner 1, 2', 100, 0)], links })
+const board = (links: LinkView[]): Board => ({ id: 'b', label: 'Board', aspect: 1, spaces: [cell, corner('v0,0', 'corner 1, 1', 0, 0), corner('v0,1', 'corner 1, 2', 100, 0)], links })
 const players = [{ id: 'bob', name: 'Bob', seat: 0, team: null, vars: [] }, { id: 'jan', name: 'Jan', seat: 1, team: null, vars: [] }]
 
 const html = (b: Board, selectable = new Map<string, string>()) => renderToStaticMarkup(

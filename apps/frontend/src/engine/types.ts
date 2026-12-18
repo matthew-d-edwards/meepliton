@@ -606,11 +606,11 @@ export interface ZoneView {
 }
 
 export interface BoardView {
-  /** The container's key: its id, or `id|<player>` for one player's copy (section 32.2). */
-  key: string
+  /** One player's copy only (section 32.2): `id|<player>`. A shared board carries no key. */
+  key?: string
   id: string
-  /** The player whose copy this is; null for a shared board. */
-  owner: string | null
+  /** The player whose copy this is; absent for a shared board. */
+  owner?: string
   /** Sent when not public; then a space's or link's `cards` may be null for a viewer who may not look. */
   visibility?: ZoneVisibility
   label: string
