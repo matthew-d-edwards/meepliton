@@ -27,7 +27,10 @@ export interface GenCtx {
   id: (list: 'rules' | 'functions' | 'vars' | 'actions', base: string) => string
 }
 
-export type BlockGroup = 'end' | 'winner' | 'place' | 'verb'
+export type BlockGroup = 'end' | 'winner' | 'place' | 'verb' | 'mech'
+
+/** The chips of the mechanics library. */
+export type LibTag = 'turns' | 'cards' | 'score'
 
 export interface BlockKind {
   kind: string
@@ -43,6 +46,8 @@ export interface BlockKind {
   generate: (ctx: GenCtx, set: Settings) => Output | { error: string }
   /** The end rules read who wins from the winner block, so they follow it. */
   followsWinner?: boolean
+  /** Library tiles only: which chip the tile sits under. */
+  lib?: LibTag
 }
 
 export type BlockStatus = 'ok' | 'edited' | 'broken' | 'unknown'
