@@ -156,7 +156,7 @@ function StageView({ def, stageId, back, props }: { def: GameDefinition; stageId
       )}
       <StepNext def={def} stageId={stageId} update={update} readOnly={readOnly} />
       <details className="dz-stage-settings" open={actions.length === 0 || undefined}>
-        <summary>When</summary>
+        <summary>Rules</summary>
         <div className="dz-rule-body dz-form"><StageSentenceView def={def} index={i} update={update} readOnly={readOnly} /></div>
       </details>
       <WhereUsed thing={t} />
