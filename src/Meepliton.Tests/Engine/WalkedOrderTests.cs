@@ -116,4 +116,32 @@ public class WalkedOrderTests
         d["actions"]![0]!["params"]![1]![slot] = value;
         return d;
     }
+
+    /// <summary>
+    /// A plain order is the same walk with nothing to follow (35.1): "anything in <c>from</c> not yet picked". Its legal answers are
+    /// exactly those the separate code it replaced gave: every arrangement of every subset of the allowed sizes, and nothing else.
+    /// </summary>
+    [Fact]
+    public void A_plain_order_accepts_exactly_every_arrangement_of_every_subset()
+    {
+        var game = Compile(WithSections(InputGames.Program));
+        string[] words = ["step", "jump", "back", "wait"];
+        var all = new List<string[]> { Array.Empty<string>() };
+        for (var size = 1; size <= 4; size++)
+            all.AddRange(all.Where(a => a.Length == size - 1).SelectMany(a => words.Select(w => a.Append(w).ToArray())).ToList());
+        var accepted = 0;
+        foreach (var steps in all)
+        {
+            var state = Start(game);
+            var legal = steps.Length is 2 or 3 && steps.Distinct().Count() == steps.Length;
+            Assert.Equal(legal, Do(game, ref state, "p1", "program", new { steps }).Rejection is null);
+            if (legal) accepted++;
+        }
+        Assert.Equal(12 + 24, accepted);
+        using var start = Start(game);
+        var input = GameEngine.GetLegalActions(game, start.RootElement, "p1").Single().Inputs!.Single();
+        Assert.Null(input.Route); // told as candidates and counts, as before
+        Assert.Equal(words, input.Candidates!.Select(c => c.Value!.ToString()));
+        Assert.Equal((2L, 3L), (input.Min, input.Max));
+    }
 }
