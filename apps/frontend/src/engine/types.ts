@@ -163,6 +163,7 @@ export interface WidgetDef {
   alt?: string
   /** Section 16.2 */
   when?: Expr
+  settle?: 'always' | 'turnEnd'
 }
 
 /** Section 23.3: a widget as the view carries it. A picture's `image` is an asset reference. */
@@ -191,7 +192,7 @@ export interface ExpansionInfo { id: string; name: string; ownerName: string | n
 export interface TableSetupRequest { options: Record<string, OptionValue>; expansions: string[] }
 
 /** Section 15.1: one thing a player gives when doing an action. */
-export type ParamKind = 'pick' | 'pickMany' | 'order' | 'number' | 'text'
+export type ParamKind = 'pick' | 'pickMany' | 'order' | 'number' | 'amounts' | 'text'
 
 /**
  * Section 15.1 parameter, as the designer edits it. `ActionDef.params` keeps its older shape
@@ -213,6 +214,8 @@ export interface ActionParamDef {
   stop?: Expr
   end?: Expr
   revisit?: boolean
+  /** An `amounts` parameter: the most of one kind (a value, a lambda, or `{ min, max }`). */
+  each?: Expr | { min?: Expr; max?: Expr }
 }
 
 /** Section 15.2: named behaviour carried by a piece type or a single item. */
@@ -232,6 +235,10 @@ export interface PieceRuleDef {
   /** Section 15.5: the message when a `check` piece rule refuses an action. */
   deny?: string
   when?: Expr
+  /** Section 21.2: `false` binds no `thing`. */
+  thing?: false
+  /** Standing rules only: `turnEnd` waits for the end of the turn. */
+  settle?: 'always' | 'turnEnd'
 }
 
 /** Section 15.2: one named piece inside a piece type (a single card, building...). */
@@ -476,7 +483,7 @@ export type PhaseEvent = 'entered' | 'left' | 'resumed' | 'resolved' | 'timeout'
 export type RuleEvent = 'moved' | 'changed' | 'acted' | 'turn' | 'always' | 'timer' | 'check' | PhaseEvent
 
 /** Section 35.3: a rule on a phase; `id` is optional there (it reads `<phase>.<on>`). */
-export interface PhaseRuleDef { id?: string; on: PhaseEvent; if?: Expr; do: Script }
+export interface PhaseRuleDef { id?: string; on: PhaseEvent; if?: Expr; do: Script; when?: Expr; thing?: false }
 
 export interface RuleDef {
   id: string

@@ -134,17 +134,17 @@ describe('canReplace: swapping a hand-made move for a block', () => {
   }) as unknown as GameDefinition
   const act = (d: GameDefinition): ActionDef => d.actions[0]
   it('allows a plain move that nothing else reads', () => {
-    const d = base('moveTop(stock, me.hand, 1);')
+    const d = base('move(take(reverse(stock), 1), me.hand);')
     expect(canReplace(d, act(d))).toBe(true)
   })
   it('refuses a move that changes the stage, the turn or the end', () => {
-    for (const e of ['moveTop(stock, me.hand, 1); goto("play");', 'enter("sub");', 'endGame([me]);', 'current = next(current);']) {
+    for (const e of ['move(take(reverse(stock), 1), me.hand); goto("play");', 'enter("sub");', 'endGame([me]);', 'current = next(current);']) {
       const d = base(e)
       expect(canReplace(d, act(d))).toBe(false)
     }
   })
   it('refuses a move that something else refers to', () => {
-    const d = base('moveTop(stock, me.hand, 1);', { rules: [{ id: 'r', on: 'acted', action: 'drawCard', do: '' }] } as unknown as Partial<GameDefinition>)
+    const d = base('move(take(reverse(stock), 1), me.hand);', { rules: [{ id: 'r', on: 'acted', action: 'drawCard', do: '' }] } as unknown as Partial<GameDefinition>)
     expect(canReplace(d, act(d))).toBe(false)
   })
 })

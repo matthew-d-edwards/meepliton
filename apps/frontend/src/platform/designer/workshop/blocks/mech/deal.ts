@@ -1,7 +1,7 @@
 // Deal: shuffle a pile and give every player the same number, when the game starts.
 // Writes two start statements (tagged by the model); nothing else.
 import type { Stmt } from '../../../../../engine/types'
-import { cmd, get, moveTop, ref } from '../../sentence/ast'
+import { cmd, get, dealFromTop, ref } from '../../sentence/ast'
 import type { BlockKind, Output } from '../types'
 import { bool, choice, hasZone, int, mine, number, opts, pickZone, shared, str, yesno } from './kit'
 
@@ -23,7 +23,7 @@ export const deal: BlockKind = {
     if (!hasZone(ctx.def, to, 'player')) return { error: 'Pick a hand that exists.' }
     const setup: Stmt[] = []
     if (bool(s, 'shuffle', true)) setup.push(cmd('shuffle', ref(from)))
-    setup.push({ op: 'foreach', var: 'p', in: ref('players'), do: [moveTop(ref(from), get(ref('p'), to), n)] })
+    setup.push({ op: 'foreach', var: 'p', in: ref('players'), do: [dealFromTop(ref(from), get(ref('p'), to), n)] })
     return { setup }
   },
 }

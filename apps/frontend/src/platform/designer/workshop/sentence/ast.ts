@@ -14,7 +14,7 @@ export const not = (operand: Expr): Expr => ({ op: 'unary', operator: '!', opera
 export const lambda = (param: string, body: Expr): Lambda => ({ op: 'lambda', param, body })
 export const cmd = (fn: string, ...args: Expr[]): Stmt => ({ op: 'do', fn, args })
 /** Move the top `n` of a pile (its last ones) to a place: `move(take(reverse(from), n), to)`. */
-export const moveTop = (from: Expr, to: Expr, n: Expr): Stmt => cmd('move', call('take', call('reverse', from), n), to)
+export const dealFromTop = (from: Expr, to: Expr, n: Expr): Stmt => cmd('move', call('take', call('reverse', from), n), to)
 /** A place with nothing in it, and one with something in it: `count(place) == 0` and `count(place) > 0`. */
 export const isNothing = (place: Expr): Expr => bin('==', call('count', place), 0)
 export const isSomething = (place: Expr): Expr => bin('>', call('count', place), 0)

@@ -81,6 +81,12 @@ describe('writing an event', () => {
     }
   })
 
+  it('keeps `thing: false` when a changed rule is re-pointed at another value, and drops it for any other event', () => {
+    const rule: RuleDef = { id: 'watch', on: 'changed', of: 'score', thing: false, do: '' }
+    expect(writeEvent(rule, { id: 'changes', of: 'lives' }, undefined)).toMatchObject({ on: 'changed', of: 'lives', thing: false })
+    expect(writeEvent(rule, { id: 'turn' }, undefined).thing).toBeUndefined()
+  })
+
   it('keeps the rest of the condition when it is changed, and wraps one with an "or"', () => {
     const c: EventChoice = { id: 'arrives', place: 'discard' }
     expect(writeEvent(base, c, 'a or b').if).toBe('to == discard and (a or b)')

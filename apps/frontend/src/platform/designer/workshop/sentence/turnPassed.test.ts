@@ -17,11 +17,11 @@ const labels = (def: GameDefinition, r: RuleDef): string[] => stepStarters(envFo
 describe('whether the turn has passed when a rule reacts to a move', () => {
   const pass = 'move(card, discard); current = next(current);'
   const keep = 'move(card, discard);'
-  const draw = 'moveTop(stock, me.hand, 1);'
+  const draw = 'move(take(reverse(stock), 1), me.hand);'
   it('is decided by the actions that move a piece to this rule\u2019s place', () => {
     const d = game([{ id: 'play', effect: pass }, { id: 'draw', effect: draw }])
     expect(envForRule(d, rule('to == discard')).turnPassed).toBe('yes')
-    expect(envForRule(game([{ id: 'play', effect: keep }, { id: 'draw', effect: 'moveTop(stock, me.hand, 1); current = next(current);' }]), rule('to == discard')).turnPassed).toBe('no')
+    expect(envForRule(game([{ id: 'play', effect: keep }, { id: 'draw', effect: 'move(take(reverse(stock), 1), me.hand); current = next(current);' }]), rule('to == discard')).turnPassed).toBe('no')
   })
   it('is mixed when the actions that cause the event disagree, and when none can be found', () => {
     const mixed = game([{ id: 'play', effect: pass }, { id: 'play2', effect: keep }])

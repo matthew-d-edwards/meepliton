@@ -53,7 +53,7 @@ describe('blocks on a game whose start steps are text', () => {
   it('says so when the steps it wrote were turned back into text', () => {
     const steps: Stmt[] = []
     const a = add(table(), 'mech.deal', steps)
-    const asText = { ...a.def, setup: 'moveTop(deck, me.hand, 5);' }
+    const asText = { ...a.def, setup: 'move(take(reverse(deck), 5), me.hand);' }
     expect(removalRisk(asText, blocksOf(asText)[0])).toBe('edited')
     const r = removeBlock(asText, a.id)
     if ('error' in r) throw new Error(r.error)

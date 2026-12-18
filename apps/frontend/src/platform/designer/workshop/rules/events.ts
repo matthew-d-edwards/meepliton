@@ -249,7 +249,9 @@ export function sameFamily(a: EventId, b: EventId): boolean {
 /** The rule with this event written into it. `rest` is the rest of the condition (the If row). Everything else on the rule is kept. */
 export function writeEvent(rule: RuleDef, c: EventChoice, rest: Expr | undefined): RuleDef {
   const out: RuleDef = { ...rule }
-  delete out.of; delete out.thing; delete out.action; delete out.timer
+  delete out.of; delete out.action; delete out.timer
+  // `thing: false` belongs to a `changed` rule; it survives re-picking what it watches, and goes with any other event.
+  if (!(rule.on === 'changed' && c.id === 'changes')) delete out.thing
   if (c.id !== 'refuse') delete out.deny
   const wasAst = typeof rule.if === 'object' && rule.if !== null
   switch (c.id) {

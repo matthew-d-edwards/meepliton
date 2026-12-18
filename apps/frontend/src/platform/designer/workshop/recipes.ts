@@ -2,7 +2,7 @@
 import type { ActionDef, BoardDef, ComponentSet, GameDefinition, PhaseDef, RuleDef, Script, Stmt, VarDef, ZoneDef } from '../../../engine/types'
 import { uniqueId } from '../fields'
 import * as C from './commands'
-import { assign, call, cmd, moveTop, ref } from './sentence/ast'
+import { assign, call, cmd, dealFromTop, ref } from './sentence/ast'
 import { knownProps } from './sentence/env'
 
 type Answer = string | number | boolean | string[]
@@ -47,9 +47,9 @@ function appendScript(existing: Script | undefined, text: string, ast: Stmt[]): 
 const shuffleS = (z: string): { text: string; ast: Stmt[] } => ({ text: `shuffle(${z});`, ast: [cmd('shuffle', ref(z))] })
 const dealS = (draw: string, hand: string, n: number): { text: string; ast: Stmt[] } => ({
   text: `foreach (var p in players) {\n  move(take(reverse(${draw}), ${n}), p.${hand});\n}`,
-  ast: [{ op: 'foreach', var: 'p', in: ref('players'), do: [moveTop(ref(draw), { op: 'get', target: ref('p'), prop: hand }, n)] }],
+  ast: [{ op: 'foreach', var: 'p', in: ref('players'), do: [dealFromTop(ref(draw), { op: 'get', target: ref('p'), prop: hand }, n)] }],
 })
-const starterS = (from: string, to: string): { text: string; ast: Stmt[] } => ({ text: `move(take(reverse(${from}), 1), ${to});`, ast: [moveTop(ref(from), ref(to), 1)] })
+const starterS = (from: string, to: string): { text: string; ast: Stmt[] } => ({ text: `move(take(reverse(${from}), 1), ${to});`, ast: [dealFromTop(ref(from), ref(to), 1)] })
 const passS = { text: 'current = next(me);', ast: [assign(ref('current'), call('next', ref('me')))] as Stmt[] }
 
 function addSetup(def: GameDefinition, s: { text: string; ast: Stmt[] }): GameDefinition {
@@ -256,7 +256,7 @@ const RECIPES: Recipe[] = [
       d = addSetup(d, {
         text: `foreach (var p in players) {\n  var pw = last(p.${homeId});\n  p.${vid} = pw;\n  move(pw, space(${board.id}, "0"));\n}`,
         ast: [{ op: 'foreach', var: 'p', in: ref('players'), do: [
-          { op: 'var', name: 'pw', value: call('top', { op: 'get', target: ref('p'), prop: homeId }) },
+          { op: 'var', name: 'pw', value: call('last', { op: 'get', target: ref('p'), prop: homeId }) },
           assign({ op: 'get', target: ref('p'), prop: vid }, ref('pw')),
           cmd('move', ref('pw'), call('space', ref(board.id), { op: 'lit', value: '0' })),
         ] }],

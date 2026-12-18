@@ -19,7 +19,7 @@ import './formula.css'
 export { bindElem, elemKindOf, listChoices }
 
 export type FKind =
-  | 'num' | 'lit' | 'bool' | 'nothing' | 'leaf' | 'arith' | 'min' | 'max' | 'minOf' | 'maxOf' | 'sumOf' | 'count' | 'countWhere' | 'sum'
+  | 'num' | 'lit' | 'bool' | 'nothing' | 'leaf' | 'arith' | 'min' | 'max' | 'minList' | 'maxList' | 'sumList' | 'count' | 'countTest' | 'sum'
   | 'prop' | 'call' | 'cond' | 'test' | 'text' | 'first' | 'last' | 'at' | 'indexOf' | 'unary' | 'distance' | 'by' | 'go' | 'join' | 'list' | 'chip'
 
 export type FMode = 'number' | 'any'
@@ -96,9 +96,9 @@ export function classify(n: Expr | Arg | undefined, env: Env, mode: FMode = 'any
     const lam = (i: number): boolean => a[i] !== undefined && isLambda(a[i])
     switch (n.fn) {
       // One word, two shapes: min(a, b) or min(list); count(list) or count(list, test); sum(list) or sum(list, value).
-      case 'min': case 'max': return a.length === 2 && !lam(0) && !lam(1) ? n.fn : a.length === 1 && !lam(0) ? (n.fn === 'min' ? 'minOf' : 'maxOf') : 'chip'
-      case 'count': return a.length === 1 && !lam(0) ? 'count' : a.length === 2 && lam(1) ? 'countWhere' : 'chip'
-      case 'sum': return a.length === 1 && !lam(0) ? 'sumOf' : a.length === 2 && lam(1) ? 'sum' : 'chip'
+      case 'min': case 'max': return a.length === 2 && !lam(0) && !lam(1) ? n.fn : a.length === 1 && !lam(0) ? (n.fn === 'min' ? 'minList' : 'maxList') : 'chip'
+      case 'count': return a.length === 1 && !lam(0) ? 'count' : a.length === 2 && lam(1) ? 'countTest' : 'chip'
+      case 'sum': return a.length === 1 && !lam(0) ? 'sumList' : a.length === 2 && lam(1) ? 'sum' : 'chip'
       case 'first': case 'last': return a.length === 1 && !lam(0) ? n.fn : 'chip'
       case 'at': return a.length === 2 && !lam(0) && !lam(1) ? 'at' : 'chip'
       case 'indexOf': return a.length === 2 && !lam(0) && !lam(1) ? 'indexOf' : 'chip'
@@ -123,7 +123,7 @@ export const isFormula = (n: Expr | Arg | undefined, env: Env, mode: FMode = 'an
 
 function aNumber(cur: Expr, env: Env): Expr {
   const k = classify(cur, env, 'number')
-  return k === 'num' || k === 'leaf' || k === 'arith' || k === 'prop' || k === 'call' || k === 'count' || k === 'countWhere' || k === 'sum' || k === 'cond' ? cur : 0
+  return k === 'num' || k === 'leaf' || k === 'arith' || k === 'prop' || k === 'call' || k === 'count' || k === 'countTest' || k === 'sum' || k === 'cond' ? cur : 0
 }
 
 function listOver(env: Env, k: Elem, list: Expr, body: (name: string, e2: Env) => Expr): Expr {
@@ -169,7 +169,7 @@ function kindDefs(env: Env): KindDef[] {
 }
 
 const KIND_OF_OPTION: Partial<Record<FKind, string>> = {
-  num: 'num', lit: 'lit', bool: 'bool', nothing: 'nothing', text: 'text', min: 'min', max: 'max', minOf: 'min', maxOf: 'max', sumOf: 'sum', count: 'count', countWhere: 'count',
+  num: 'num', lit: 'lit', bool: 'bool', nothing: 'nothing', text: 'text', min: 'min', max: 'max', minList: 'min', maxList: 'max', sumList: 'sum', count: 'count', countTest: 'count',
   sum: 'sum', distance: 'distance', list: 'list', go: 'go', join: 'join', prop: 'prop', first: 'first', last: 'last', at: 'at', indexOf: 'indexOf', cond: 'cond', test: 'test',
 }
 
@@ -247,7 +247,7 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
   const groups = Array.from(new Set(defs.map(d => d.group)))
   const open = depth < MAX_DEPTH
   const shown = (d: KindDef): boolean => d.id === value || ((mode === 'any' || !d.anyOnly) && (open || !d.compound))
-  const count = kind === 'count' || kind === 'countWhere'
+  const count = kind === 'count' || kind === 'countTest'
   const noun = isCall(node) && node.args.length > 0 ? NOUN[elemKindOf(node.args[0], env)] : 'items'
 
   // The full list: every kind there is, for the things the short menu does not offer.
@@ -449,7 +449,7 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
     )
   }
 
-  if (kind === 'count' || kind === 'minOf' || kind === 'maxOf' || kind === 'sumOf' || kind === 'first' || kind === 'last') {
+  if (kind === 'count' || kind === 'minList' || kind === 'maxList' || kind === 'sumList' || kind === 'first' || kind === 'last') {
     return (
       <span className="dz-fbox dz-fstack"><span className="dz-frow">{kindMenu}
         <ListSlot label={`${label}: list`} node={ex(c.args[0])} env={env} ro={ro} depth={depth + 1} onChange={v => setArg(0, v)} /></span>
@@ -457,12 +457,12 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
           const nm = freshName(env, NAME_BASE[elemKindOf(c.args[0], env)])
           onChange(call('count', c.args[0], lambda(nm, formulaCondition(bindElem(env, nm, elemKindOf(c.args[0], env))))))
         }}>only those that match a test</button>}
-        {(kind === 'minOf' || kind === 'maxOf') && !ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => onChange(call(kind === 'minOf' ? 'min' : 'max', 0, 0))}>of two numbers instead</button>}
+        {(kind === 'minList' || kind === 'maxList') && !ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => onChange(call(kind === 'minList' ? 'min' : 'max', 0, 0))}>of two numbers instead</button>}
       </span>
     )
   }
 
-  if (kind === 'countWhere' || kind === 'sum') {
+  if (kind === 'countTest' || kind === 'sum') {
     const lam = c.args[1] as Lambda
     const list = ex(c.args[0])
     const ek = elemKindOf(list, env)
@@ -472,13 +472,13 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
       <span className="dz-fbox dz-fstack">
         <span className="dz-frow">{kindMenu}
           {kind === 'sum' && sub('what to add up', lam.body, setLam, 'number', e2, 'number')}
-          {kind === 'countWhere' && <ListSlot label={`${label}: list`} node={list} env={env} ro={ro} depth={depth + 1} onChange={v => setArg(0, v)} />}
+          {kind === 'countTest' && <ListSlot label={`${label}: list`} node={list} env={env} ro={ro} depth={depth + 1} onChange={v => setArg(0, v)} />}
         </span>
         {kind === 'sum' && (
           <span className="dz-frow"><span className="dz-fword">for each <strong>{lam.param}</strong> in</span>
             <ListSlot label={`${label}: list`} node={list} env={env} ro={ro} depth={depth + 1} onChange={v => setArg(0, v)} /></span>
         )}
-        {kind === 'countWhere' && (
+        {kind === 'countTest' && (
           <span className="dz-frow"><span className="dz-fword">that match</span>
             <CondInline label={`${label}: test`} node={lam.body} env={e2} ro={ro} onChange={setLam} />
             {!ro && <button type="button" className="dz-x dz-tap" aria-label="Count all of them instead" onClick={() => onChange(call('count', list))}><span aria-hidden="true">{'\u2715'}</span></button>}</span>
