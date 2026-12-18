@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "meta": {
     "name": "Honeycomb Hollow",
     "description": "Run a bee-keeping homestead in a shared valley. Each round every player in turn picks one of five jobs (Scout, Smoker, Hawker, Carter, Joiner): the picker gets a perk and any coins waiting on the job, then everyone does that job in order — take a hive, harvest jars into a small pantry, sell jars for coins, deliver jars to the fair crates for ribbons, or buy a building whose power bends one rule in your favour. The last round starts when the ribbons run out, the workshop is empty, someone owns four buildings, or round 12 begins; most points (ribbons plus buildings and their bonuses) wins.",
@@ -308,7 +308,7 @@
           "rules": [
             {
               "on": "changed",
-              "var": "round",
+              "of": "round",
               "do": "owner(self).coins += 1;\nlog(\"The Bell Tower rings in 1 coin for \" + owner(self).name + \".\");"
             }
           ]
@@ -625,7 +625,7 @@
       "params": [
         "s"
       ],
-      "body": "isEmpty(s) ? null : first(s).item"
+      "body": "(count(s) == 0) ? null : first(s).item"
     },
     {
       "id": "costFor",
@@ -640,7 +640,7 @@
       "params": [
         "p"
       ],
-      "body": "concat(filter(order, q => indexOf(order, q) >= indexOf(order, p)), filter(order, q => indexOf(order, q) < indexOf(order, p)))"
+      "body": "flatten([filter(order, q => indexOf(order, q) >= indexOf(order, p)), filter(order, q => indexOf(order, q) < indexOf(order, p))])"
     },
     {
       "id": "names",
@@ -670,17 +670,17 @@
     {
       "id": "step",
       "params": [],
-      "body": "// The player who just acted is done with this job; the next in the queue goes, or the job is over.\nqueue = filter(queue, p => p != current);\nif (isEmpty(queue)) {\n  afterJob();\n} else {\n  current = first(queue);\n}"
+      "body": "// The player who just acted is done with this job; the next in the queue goes, or the job is over.\nqueue = filter(queue, p => p != current);\nif (count(queue) == 0) {\n  afterJob();\n} else {\n  current = first(queue);\n}"
     },
     {
       "id": "afterJob",
       "params": [],
-      "body": "jobNow = \"\";\npickers = filter(pickers, p => p != chooser);\nif (isEmpty(pickers)) {\n  goto(\"roundEnd\");\n} else {\n  current = first(pickers);\n  goto(\"choose\");\n}"
+      "body": "jobNow = \"\";\npickers = filter(pickers, p => p != chooser);\nif (count(pickers) == 0) {\n  goto(\"roundEnd\");\n} else {\n  current = first(pickers);\n  goto(\"choose\");\n}"
     },
     {
       "id": "harvest",
       "params": [],
-      "body": "// Everyone harvests, starting with the picker. The dearest goods are jarred first, so a full\n// pantry or an empty cellar loses the cheapest jars.\nforeach (p in queue) {\n  var extra = p == chooser;\n  var made = [];\n  var lost = 0;\n  foreach (k in [\"mead\", \"wax\", \"honey\"]) {\n    var n = modified(\"yield\", count(filter(p.meadow, h => h.makes == k)), [p, k]);\n    if (extra and n > 0) {\n      n += 1;\n      extra = false;\n    }\n    var stock = filter(cellar, j => j.item == k);\n    var got = min(n, min(roomIn(p), count(stock)));\n    foreach (j in take(stock, got)) {\n      move(j, p.pantry);\n    }\n    if (got > 0) {\n      made = concat(made, [jarWord(got, k)]);\n    }\n    lost += n - got;\n  }\n  log(p.name + \" harvests \" + (isEmpty(made) ? \"nothing\" : join(made, \", \")) + (lost > 0 ? \" (\" + str(lost) + \" lost: no room or no empty jars)\" : \"\") + \".\");\n}"
+      "body": "// Everyone harvests, starting with the picker. The dearest goods are jarred first, so a full\n// pantry or an empty cellar loses the cheapest jars.\nforeach (p in queue) {\n  var extra = p == chooser;\n  var made = [];\n  var lost = 0;\n  foreach (k in [\"mead\", \"wax\", \"honey\"]) {\n    var n = modified(\"yield\", count(filter(p.meadow, h => h.makes == k)), [p, k]);\n    if (extra and n > 0) {\n      n += 1;\n      extra = false;\n    }\n    var stock = filter(cellar, j => j.item == k);\n    var got = min(n, min(roomIn(p), count(stock)));\n    foreach (j in take(stock, got)) {\n      move(j, p.pantry);\n    }\n    if (got > 0) {\n      made = flatten([made, [jarWord(got, k)]]);\n    }\n    lost += n - got;\n  }\n  log(p.name + \" harvests \" + ((count(made) == 0) ? \"nothing\" : join(made, \", \")) + (lost > 0 ? \" (\" + str(lost) + \" lost: no room or no empty jars)\" : \"\") + \".\");\n}"
     }
   ],
   "setup": "ribbonsLeft = count(players) * 5 + 3;\nforeach (p in players) {\n  move(first(filter(hiveYard, h => h.item == \"clover\")), p.meadow);\n}\npickers = order;\ncurrent = first(order);\nlog(\"Round 1 begins. \" + first(order).name + \" picks a job first.\");",
@@ -738,15 +738,15 @@
       "id": "roundEnd",
       "label": "End of the round",
       "actions": [],
-      "onEnter": "// Jobs nobody picked gain a coin; the stall is cleared; full crates leave for the fair.\nforeach (j in board) {\n  if (not j.taken) {\n    j.bonus += 1;\n  }\n  j.taken = false;\n}\nmoveAll(stall, cellar);\nforeach (s in spaces(fair)) {\n  if (count(s) >= capOf(s)) {\n    log(\"The full \" + s.label + \" of \" + kindIn(s) + \" leaves for the fair.\");\n    moveAll(s, cellar);\n  }\n}\nif (lastRound) {\n  log(\"The last round is over.\");\n  // The standing rule \"finalScore\" ends the game.\n  scoring = true;\n} else {\n  round += 1;\n  order = concat(filter(order, p => p != first(order)), [first(order)]);\n  pickers = order;\n  current = first(order);\n  log(\"Round \" + str(round) + \" begins. \" + first(order).name + \" picks a job first.\");\n  goto(\"choose\");\n}"
+      "rules": [ { "on": "entered", "do": "// Jobs nobody picked gain a coin; the stall is cleared; full crates leave for the fair.\nforeach (j in board) {\n  if (not j.taken) {\n    j.bonus += 1;\n  }\n  j.taken = false;\n}\nmove(stall, cellar);\nforeach (s in spaces(fair)) {\n  if (count(s) >= capOf(s)) {\n    log(\"The full \" + s.label + \" of \" + kindIn(s) + \" leaves for the fair.\");\n    move(s, cellar);\n  }\n}\nif (lastRound) {\n  log(\"The last round is over.\");\n  // The standing rule \"finalScore\" ends the game.\n  scoring = true;\n} else {\n  round += 1;\n  order = flatten([filter(order, p => p != first(order)), [first(order)]]);\n  pickers = order;\n  current = first(order);\n  log(\"Round \" + str(round) + \" begins. \" + first(order).name + \" picks a job first.\");\n  goto(\"choose\");\n}" } ]
     }
   ],
   "rules": [
     {
       "id": "lastRoundStarts",
       "on": "always",
-      "if": "not lastRound and not scoring and (ribbonsLeft == 0 or isEmpty(workshop) or any(players, p => count(p.lots) >= lotLimit()) or round >= 12)",
-      "do": "lastRound = true;\nlog((ribbonsLeft == 0 ? \"The ribbons have run out\"\n  : isEmpty(workshop) ? \"The workshop is empty\"\n  : round >= 12 ? \"Round 12 has begun\"\n  : names(filter(players, p => count(p.lots) >= lotLimit())) + \" has filled every lot\") + \": this is the last round.\");"
+      "if": "not lastRound and not scoring and (ribbonsLeft == 0 or count(workshop) == 0 or any(players, p => count(p.lots) >= lotLimit()) or round >= 12)",
+      "do": "lastRound = true;\nlog((ribbonsLeft == 0 ? \"The ribbons have run out\"\n  : (count(workshop) == 0) ? \"The workshop is empty\"\n  : round >= 12 ? \"Round 12 has begun\"\n  : names(filter(players, p => count(p.lots) >= lotLimit())) + \" has filled every lot\") + \": this is the last round.\");"
     },
     {
       "id": "finalScore",
@@ -809,7 +809,7 @@
         {
           "name": "crate",
           "label": "Crate",
-          "from": "isEmpty(me.pantry) ? [] : filter(spaces(fair), s => count(s) < capOf(s))"
+          "from": "(count(me.pantry) == 0) ? [] : filter(spaces(fair), s => count(s) < capOf(s))"
         },
         {
           "name": "load",
@@ -826,11 +826,11 @@
           "message": "All the jars in one delivery must be the same kind."
         },
         {
-          "when": "isEmpty(crate) or kindIn(crate) == first(load).item",
+          "when": "count(crate) == 0 or kindIn(crate) == first(load).item",
           "message": "That crate already holds a different kind."
         },
         {
-          "when": "not isEmpty(crate) or not any(spaces(fair), s => kindIn(s) == first(load).item)",
+          "when": "not (count(crate) == 0) or not any(spaces(fair), s => kindIn(s) == first(load).item)",
           "message": "Another crate is already taking that kind."
         }
       ],

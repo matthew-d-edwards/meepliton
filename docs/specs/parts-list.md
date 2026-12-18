@@ -182,18 +182,18 @@ Each is a builder recipe filled in from section 1, never an engine feature.
 | Place | **Split** | zones 2 (`shared\|player`; `public\|owner\|hidden\|top`); spaces 7.1, 12.1 (always shared, public); link places 12.1; `on(piece)` 14.1; `reveal`/`hide` 13.6 | No team scope; no "everyone but owner" (workaround: `reveal` each piece to opponents); a piece on a public space cannot be seen by its owner only (`reveal` and `hide` clear each other, 17); limit is a `check` rule |
 | Board | Partly | generators 12.1; drawn maps 12.1; grows 15.4, 17; holes 26; corners and sides 27 | Shared only (12.1): no per-seat or per-piece board (E1 not in the contract); no board values (21.4) |
 | Link | **Split** | 12.1 (kind, `oneWay`, places), 25 (values), 27 (sides) | `nodes/edges/edgesAt/edgesBetween/neighbors` (11.1) duplicate `spaces/links/linksAt/linksBetween/linked` (12.2) |
-| Direction | **Missing** | — | Link kinds have no order (12.1); `step`, `line`, `around` read `row`/`col` (7.3, 12.2), so are wrong on hex |
-| Path | Partly (merge 5 landed: one search, 34.2) | `go`, `ray` 12.2; `step`, `line` 7.3; `distance`, `reachable` 12.2; `longestTrail` 28; `route`, `trail` 29.1 | `pathCost` is `distance` with a cost; `reachable` takes a link test and a space test; `step`/`line`/`around` still read `row`/`col` |
+| Direction | Present (`schemaVersion` 5, 35.2) | a link's `kind`; `go`, `ray` 12.2; `directions`, `turn`, board `directions`, `s.board` 35.2 | `step`, `line`, `around` are gone (respelled, 34.1). A look still cannot be rotated by a direction (merge 3); a piece's facing is a value the game keeps |
+| Path | Partly (merge 5 landed: one search, 34.2) | `go`, `ray` (a kind or a step of the game's own) 12.2, 35.2; `distance`, `reachable` 12.2; `longestTrail` 28; `route`, `trail` 29.1 | `pathCost` is `distance` with a cost; `reachable` takes a link test and a space test |
 | Group | Partly (merge 5 landed) | `reachable` with a space test 12.2 (was `spread`); `groups` 17 | Boundary and enclosure are compositions |
 | Shape | **Missing** | — | Offsets kept as flat list props (17) and covered cells in space `state` by hand |
-| Choose | **Split** | action params `pick/pickMany/order/number/text` 15.1; `route` 29.2; `amounts` 30.1; prompt inputs 20.5, `entry` 20.6; `confirm`/`hold` 20.5 | Merge 6 landed in `schemaVersion` 4: a route is an `order` with a `start` (29.2); a plain `order` and a walked one still list and check their candidates in separate code |
+| Choose | **Split** | action params `pick/pickMany/order/number/text` 15.1; `route` 29.2; `amounts` 30.1; prompt inputs 20.5, `entry` 20.6; `confirm`/`hold` 20.5 | Merge 6 landed in `schemaVersion` 4: a route is an `order` with a `start` (29.2); since version 5 a plain `order` is that walk with anything not yet picked allowed next: one code path (35.1). `pickMany`, `amounts` and prompt inputs are still their own |
 | Window | **Split** (wording only) | `active` and `mode` 13.2; `enter`/`leave` 13.3; races 14.5; prompts `blocks` 20.5; end-turn hold 20.3, 20.6; `also` 31 | Works as one concept; documented as five |
 | Order | Present | 1.6, 13.6 | — |
 | Phase | Present | 13.2, 13.3 (stack of 8, 17) | — |
-| Move | Present | 1.9; carry 14.1; `create`/`destroy` 14.2; `addSpace`/`removeSpace` 15.4; `moveAmounts` 30.5 | No "many places at once" (E3); `destroy` fires no `moved` (14.2) |
-| Set | Present | assignment 1.3; `reveal`/`hide`/`unhide` 13.6; declared values and `next`/`prev` 21.1 | — |
+| Move | Present (`move` takes a piece, a list or a place: `moveTop`, `moveAll` folded, 34.1) | 1.9; carry 14.1; `create`/`destroy` 14.2; `addSpace`/`removeSpace` 15.4; `moveAmounts` 30.5 | No "many places at once" (E3); `destroy` fires no `moved` (14.2) |
+| Set | Present | assignment 1.3; `reveal` (`hide`, `unhide` folded, 34.1) 13.6; declared values and `next`/`prev` 21.1 | — |
 | Chance | Present | `shuffle` 1.9; `random` 1.8; seeded state 3 | No `roll` command, although 20.2 lists one; a die is a value set by `random` |
-| Trigger | **Split** | rules 13.4; `timer` 15.3; `check` 15.5; `of` 21.2; piece rules, abilities, modifiers 15.2; phase hooks `onEnter/onExit/onResume/afterAll/onTimeout` 13.2; prompt `do/onEmpty/onTimeout` 20.5 | Hooks are not rule events, so no piece can react to "round ended" |
+| Trigger | Partly (merge 4 landed for phases in `schemaVersion` 5, 35.3) | rules 13.4, with the phase events `entered/left/resumed/resolved/timeout` 35.3; `timer` 15.3; `check` 15.5; `of` 21.2; piece rules, abilities, modifiers 15.2; prompt `do/onEmpty/onTimeout` 20.5; `endTurn.do` 20.3 | A piece can now react to a phase ending. Prompt hooks and `endTurn.do` are still not rule events; `destroy` still fires no `moved` |
 | Queue | **Missing** | — | Scripts never pause (20.5). Workaround: one phase per step. `resolveOrder` (13.2) is a fixed queue that cannot ask |
 | Clock | Present | 15.3, 17 (stage E), 20.6 | Three clocks over one mechanism (accepted). A per-seat bank is a recipe |
 | End | Partly | `endGame` 1.9 (empty list is a draw, 1.7); `result.score` 13.6 | No "everyone lost"; `log` is public only (1.9), so no private notice (E7) |
@@ -201,7 +201,7 @@ Each is a builder recipe filled in from section 1, never an engine feature.
 | Variant | Present | options 15.4; `when` 16.2, 17; expansions 16.3 | — |
 | Campaign | **Missing** | — | A table sees only its own snapshot (16.1); E6 not in the contract |
 
-Totals: Present 8, Present but split 9, Partly 3, Missing 4.
+Totals: Present 9, Present but split 6, Partly 6, Missing 3.
 
 ### 3.2 Merges (near-duplicates to fold), ranked
 
@@ -212,9 +212,9 @@ Totals: Present 8, Present but split 9, Partly 3, Missing 4.
 | 1 | **One place container** | zones, board spaces, link places and `on(piece)` all take `whose` (shared, each seat, each team, on a piece) and `who sees`; one scope vocabulary (`shared` vs `global`) | **22** (17 distinct): Azul, Sagrada, Agricola, Patchwork, Cascadia, Kingdomino, Take It Easy, Railroad Ink, Root, Scythe, Spirit Island, Orléans, Alhambra, Rolling Heights, Suburbia, Cartographers, Battleship | 6 (Skyjo, Welcome To, Carcassonne segments, Puerto Rico buildings, Terra Mystica ×2) | M–L |
 | 2 | **One value declaration with one visibility** | `vars`, piece `state`, `props`, zone and board `state`, `linkState`, `options`; visibility on every value and place, including owner-only on a public space, everyone-but-owner, team; a log line with an audience | **3** (Battleship ×2, Stratego) | 16 (Hanabi ×2, Scotland Yard ×2, Werewolf ×2, One Night, Resistance ×2, Codenames ×2, Fury of Dracula, BSG, Dead of Winter, Mysterium, Betrayal) | M |
 | 3 | **One look per thing** | `view.card`, `view.space`, `view.link`, `style.boards`, `style.zones`, space `color`/`image`; rotation in direction steps; size in spaces | 0 alone; it is how the 20 rows needing Direction or Shape get drawn | 20 | M |
-| 4 | **One event model** | phase and prompt hooks become rule events; `destroy` is `moved` to nowhere | 0 | Prerequisite for Queue; pieces that react to a round ending (Wingspan, Terraforming Mars, Spirit Island) | S |
+| 4 | **One event model** (phases landed, 35.3; prompts and `destroy` open) | phase and prompt hooks become rule events; `destroy` is `moved` to nowhere | 0 | Prerequisite for Queue; pieces that react to a round ending (Wingspan, Terraforming Mars, Spirit Island) | S |
 | 5 | **One search signature** | every Path and Group function takes the same optional link test and space test; deprecate `nodes/edges/edgesAt/edgesBetween`, `neighbors`, `region`; corners as a space kind, not `corner: true` | 0 | Builder gets one "connected" and one "route" block | S |
-| 6 | **`route` into `order` with `next`** | 29.2 `route` becomes an `order` whose next candidates depend on the picks so far | 0 | 9 (Checkers, International Draughts, Chinese Checkers, Mancala ×3, Five Tribes, Hive, Can't Stop pairing) | S now, L later |
+| 6 | **`route` into `order` with `next`** (landed: 29.2, 35.1) | 29.2 `route` becomes an `order` whose next candidates depend on the picks so far | 0 | 9 (Checkers, International Draughts, Chinese Checkers, Mancala ×3, Five Tribes, Hive, Can't Stop pairing) | S now, L later |
 | — | Window | already one concept since `also` (31) | — | Documentation only | — |
 
 Merges 1 and 2 alone resolve **15 rows** (all of whose needs are place scope and visibility).

@@ -16,7 +16,7 @@ public class UpgradeDefinitionTests
     private static string Dir([CallerFilePath] string here = "") => Path.Combine(Path.GetDirectoryName(here)!, "Fixtures");
 
     public static IEnumerable<object[]> Fixtures() =>
-        from version in new[] { 1, 2, 3 }
+        from version in new[] { 1, 2, 3, 4 }
         from file in Directory.GetFiles(Path.Combine(Dir(), "v" + version), "*.json").Order()
         select new object[] { Path.GetFileNameWithoutExtension(file), version };
 
@@ -33,7 +33,7 @@ public class UpgradeDefinitionTests
     {
         var result = GameEngine.UpgradeDefinition(definition);
         Assert.True(result.Definition is not null, string.Join("; ", result.Diagnostics.Select(d => $"{d.Path}: {d.Message}")));
-        Assert.Equal(4, result.To);
+        Assert.Equal(5, result.To);
         return result.Definition!.RootElement;
     }
 
@@ -43,7 +43,7 @@ public class UpgradeDefinitionTests
     {
         var old = Read(id, version);
         var now = Upgraded(old);
-        Assert.Equal(4, now.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(5, now.GetProperty("schemaVersion").GetInt32());
         Assert.Equal(version, GameEngine.UpgradeDefinition(old).From);
 
         var before = Check(old, version);
@@ -148,7 +148,7 @@ public class UpgradeDefinitionTests
     [Fact]
     public void What_cannot_be_read_comes_back_as_problems()
     {
-        foreach (var bad in new[] { "[]", "{}", """{ "schemaVersion": 5 }""", """{ "schemaVersion": "3" }""" })
+        foreach (var bad in new[] { "[]", "{}", """{ "schemaVersion": 6 }""", """{ "schemaVersion": "3" }""" })
         {
             using var doc = JsonDocument.Parse(bad);
             var result = GameEngine.UpgradeDefinition(doc.RootElement);
@@ -177,7 +177,7 @@ public class UpgradeDefinitionTests
         Assert.Equal("max([option.sizes, 2]) == 3", now.GetProperty("zones")[2].GetProperty("when").GetString());
         Assert.Equal(three.Game!.ContentHash, GameEngine.Validate(now).Game!.ContentHash);
 
-        d["schemaVersion"] = 4;
+        d["schemaVersion"] = 5;
         Assert.Contains(Validate(d).Diagnostics, x => x.Path == "zones[2].when" && x.Message.Contains("maxOf() is how schemaVersion 3 wrote this."));
     }
 

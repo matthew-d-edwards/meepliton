@@ -47,7 +47,7 @@ public class ValidationTests
     [Fact]
     public void Structure_errors_carry_json_paths()
     {
-        AssertError(Check(d => d["schemaVersion"] = 5), "schemaVersion", "must be 4");
+        AssertError(Check(d => d["schemaVersion"] = 6), "schemaVersion", "must be 5");
         AssertError(Check(d => d["meta"]!["maxPlayers"] = 0), "meta", "player counts");
         AssertError(Check(d => d["meta"]!["teams"] = "royal"), "meta.teams", "one of");
         AssertError(Check(d => d["zones"]![0]!["visibility"] = "owner"), "zones[0].visibility", "player zones");
@@ -133,7 +133,7 @@ public class ValidationTests
     [InlineData("count([1]);", "function")]
     [InlineData("r = move(first(box), box);", "command")]
     [InlineData("r = count(1, 2);", "needs a lambda")]
-    [InlineData("r = isEmpty(1, 2);", "takes 1 argument")]
+    [InlineData("r = first(1, 2);", "takes 1 argument")]
     [InlineData("move(first(box));", "takes 2-3 argument")]
     [InlineData("r = filter(box, 5);", "needs a lambda")]
     [InlineData("r = count(x => x);", "does not take a lambda")]
@@ -261,7 +261,7 @@ public class ValidationTests
         var functions = root.GetProperty("functions").EnumerateArray().Select(f => f.GetProperty("name").GetString()).ToList();
         foreach (var name in new[] { "count", "filter", "maxBy", "next", "random", "str", "last", "zoneOf" }) Assert.Contains(name, functions);
         var commands = root.GetProperty("commands").EnumerateArray().Select(f => f.GetProperty("name").GetString()).ToList();
-        Assert.Equal(new[] { "move", "moveTop", "moveAll", "reveal", "hide", "unhide", "create", "destroy", "run", "shuffle", "goto", "enter", "leave", "log", "endGame", "addSpace", "addLink", "removeSpace", "removeLink", "startTimer", "cancelTimer", "prompt", "hold", "resume", "cancel", "endTurnNow", "moveAmounts" }, commands);
+        Assert.Equal(new[] { "move", "reveal", "create", "destroy", "run", "shuffle", "goto", "enter", "leave", "log", "endGame", "addSpace", "addLink", "removeSpace", "removeLink", "startTimer", "cancelTimer", "prompt", "hold", "resume", "cancel", "endTurnNow", "moveAmounts" }, commands);
         var filter = root.GetProperty("functions").EnumerateArray().Single(f => f.GetProperty("name").GetString() == "filter");
         Assert.Equal("lambda", filter.GetProperty("params")[1].GetProperty("kind").GetString());
         Assert.Equal(new[] { "values", "operators", "events", "functions", "commands", "respelled" }, root.EnumerateObject().Select(p => p.Name).ToArray());

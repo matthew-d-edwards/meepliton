@@ -365,7 +365,8 @@ internal sealed partial class Interpreter : IRuleEvaluator
             "id" => id,
             "label" => label,
             "kind" => kind,
-            _ => props is not null && props.TryGetValue(prop, out var fixedValue) ? fixedValue : ChangeableValue(target, key, prop),
+            _ => props is not null && props.TryGetValue(prop, out var fixedValue) ? fixedValue
+                : ChangeableValue(target, key, prop) ?? (prop == "board" && props is not null ? new BoardRef(State.PlaceOf(Model, key)!.Board.Key) : null),
         };
         return true;
     }
@@ -484,6 +485,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
                 {
                     args[i] = i < spec.Params.Length && spec.Params[i].IsLambda
                         ? spec.Params[i].Optional && call.Args[i] is LiteralExpr { Value: null } ? null
+                        : spec.Params[i].OrValue && call.Args[i] is not LambdaExpr ? Evaluate(call.Args[i], scope)
                         : call.Args[i] as LambdaExpr ?? throw new RuleException($"{call.Fn}() needs a lambda (x => ...) for '{spec.Params[i].Name}'.")
                         : Evaluate(call.Args[i], scope);
                 }
@@ -581,7 +583,10 @@ internal sealed partial class Interpreter : IRuleEvaluator
 
     /// <summary>The components of a zone (bottom to top) or the items of a list.</summary>
     public List<object?> AsList(object? v) =>
-        v is ZoneRef z && CountHidden(z) ? [.. State.Zone(z.Key).Where(Viewer!.Sees)] : Values.AsList(State, v);
+        v is ZoneRef z && CountHidden(z) ? [.. State.Zone(z.Key).Where(Viewer!.Sees)]
+        : v is BoardRef on && State.BoardAt(Model, on.Key) is { } b // a board is every piece on it: its spaces', then its links'
+            ? [.. b.Spaces.Select(b.KeyOf).Concat(b.Links.Where(b.IsPlace).Select(b.KeyOf)).SelectMany(key => AsList(new ZoneRef(key)))]
+        : Values.AsList(State, v);
 
     /// <summary>How many items a list or zone holds, without copying a zone's pieces.</summary>
     public int CountOf(object? v) => v is ZoneRef z && !CountHidden(z) ? State.Zone(z.Key).Count : AsList(v).Count;

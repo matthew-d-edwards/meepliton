@@ -110,13 +110,15 @@ internal sealed record FunctionDef(string Id, IReadOnlyList<string> Params, Comp
 /// <param name="Simultaneous">True when players secretly submit and the submissions resolve together.</param>
 /// <param name="ResolveOrder">Simultaneous only: the order submissions resolve in; null means <c>order</c>.</param>
 /// <param name="TimeLimit">Seconds the active players have, as an expression (format reference, 15.3); null for no limit.</param>
-/// <param name="OnTimeout">Runs when the time limit runs out (after any submissions in have been resolved).</param>
+/// <param name="Rules">The rules written on the phase (35.3): each hears one of this phase's own events.</param>
 internal sealed record PhaseDef(
-    string Id, string Label, CompiledExpr Active, bool Simultaneous, string? Prompt,
-    CompiledScript? OnEnter, CompiledScript? OnExit, CompiledScript? OnResume, CompiledScript? AfterAll,
-    CompiledExpr? ResolveOrder, IReadOnlyList<string> Actions, CompiledExpr? TimeLimit = null, CompiledScript? OnTimeout = null,
+    string Id, string Label, CompiledExpr Active, bool Simultaneous, string? Prompt, IReadOnlyList<RuleDef> Rules,
+    CompiledExpr? ResolveOrder, IReadOnlyList<string> Actions, CompiledExpr? TimeLimit = null,
     string? Confirm = null, EndTurnDef? EndTurn = null, IReadOnlyList<SideDef>? Side = null)
 {
+    /// <summary>The phase's own rules for one of its events, in the order written.</summary>
+    public IEnumerable<RuleDef> On(string happened) => Rules.Where(r => r.On == happened);
+
     /// <summary>The side moves of the phase (format reference, 31), in the order written; empty for most phases.</summary>
     public IReadOnlyList<SideDef> SideList => Side ?? [];
 }
@@ -130,22 +132,28 @@ internal sealed record SideDef(CompiledExpr? Who, IReadOnlyList<string> Actions)
 internal sealed record ProcedureDef(string Id, IReadOnlyList<string> Params, CompiledScript Body);
 
 /// <summary>
-/// A triggered rule (<c>on</c> is moved, changed, acted, turn or timer), a standing rule (<c>always</c>) or a check rule
-/// (<c>check</c>: it denies an action instead of doing something).
+/// A rule: something that runs <c>on</c> an event (format reference, 35.3). The event is a thing that happened (a piece moved, a
+/// value changed, an action was taken, the turn passed, a timer or a phase's time ran out, a phase was entered, left, resumed or
+/// resolved), or <c>always</c> (a standing rule) or <c>check</c> (it denies an action instead of doing something).
 /// </summary>
-/// <param name="Var">changed only: the variable watched (the short way to write <c>of</c> for a variable).</param>
-/// <param name="Of">changed only: what is watched, when not written as <c>var</c>: a variable, a property of a kind of thing, or an expression (21.2).</param>
+/// <param name="Of">changed only: what is watched: a variable, a property of a kind of thing, or an expression (21.2).</param>
+/// <param name="Phase">A phase's event: the phase it is about (the phase the rule is written on), or null for every phase.</param>
+/// <param name="Thing">changed only: false when the rule does not want <c>thing</c> bound (a rule that was written with <c>var</c>).</param>
 /// <param name="Action">acted and check: the action watched, or null for every action.</param>
 /// <param name="Timer">timer only: the name of the timer watched.</param>
 /// <param name="Do">What the rule does; null for a check rule.</param>
 /// <param name="Deny">check only: the message shown when the rule denies an action.</param>
 /// <param name="Path">Where the rule is written in the definition, for example <c>rules[2]</c> or <c>components[0].items[1].rules[0]</c>.</param>
 internal sealed record RuleDef(
-    string Id, string On, string? Var, string? Action, CompiledExpr? If, CompiledScript? Do, string? Deny = null, string? Timer = null,
-    string Path = "", bool TurnEnd = false, CompiledExpr? Of = null)
+    string Id, string On, string? Action, CompiledExpr? If, CompiledScript? Do, string? Deny = null, string? Timer = null,
+    string Path = "", bool TurnEnd = false, CompiledExpr? Of = null, string? Phase = null, bool Thing = true)
 {
     public const string Always = "always";
     public const string Check = "check";
+    public const string Entered = "entered", Left = "left", Resumed = "resumed", Resolved = "resolved", Timeout = "timeout";
+
+    /// <summary>The events of a phase. Rules for them run where they happen, not from the queue of things that happened.</summary>
+    public static readonly string[] PhaseEvents = [Entered, Left, Resumed, Resolved, Timeout];
 
     public bool IsStanding => On == Always;
     public bool IsCheck => On == Check;
@@ -303,7 +311,7 @@ internal sealed class GameModel
     /// <summary>The rules that deny actions (<c>on: "check"</c>), in definition order.</summary>
     public IReadOnlyList<RuleDef> CheckRules { get; init; } = [];
 
-    /// <summary>Triggered rules by event name (<c>moved</c>, <c>changed</c>, <c>acted</c>, <c>turn</c>), in definition order.</summary>
+    /// <summary>Triggered rules by event name (<c>moved</c>, <c>entered</c> …): those written on phases first, then the definition's own, in definition order.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<RuleDef>> TriggeredRules { get; init; } = new Dictionary<string, IReadOnlyList<RuleDef>>();
     public IReadOnlyDictionary<string, PhaseDef> PhaseById { get; init; } = new Dictionary<string, PhaseDef>();
     public IReadOnlyDictionary<string, ActionDef> ActionById { get; init; } = new Dictionary<string, ActionDef>();

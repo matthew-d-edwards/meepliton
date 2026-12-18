@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "meta": {
     "name": "Reversi",
     "description": "Place a disc so that it traps a straight line of your opponent's discs between the new disc and another of yours; every trapped disc flips to your colour. If you cannot trap anything you must pass. When neither player can move, whoever has more discs wins.",
@@ -124,7 +124,7 @@
         "s",
         "p"
       ],
-      "body": "isEmpty(s) and any(dirs(), k => flipsIn(s, k, p) > 0)"
+      "body": "count(s) == 0 and any(dirs(), k => flipsIn(s, k, p) > 0)"
     },
     {
       "id": "movesFor",
@@ -174,7 +174,7 @@
       ],
       "require": [
         {
-          "when": "isEmpty(target)",
+          "when": "count(target) == 0",
           "message": "That space already has a disc."
         },
         {

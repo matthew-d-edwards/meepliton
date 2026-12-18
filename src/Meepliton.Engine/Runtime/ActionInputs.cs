@@ -8,7 +8,7 @@ internal sealed class ParamDomain(ActionParamDef def)
 {
     public ActionParamDef Def { get; } = def;
 
-    /// <summary>pick, pickMany and order: the things to choose among.</summary>
+    /// <summary>pick and pickMany: the things to choose among. A plain order: the things it may pick, for the view.</summary>
     public List<object?> Candidates { get; init; } = [];
 
     /// <summary>pickMany and order: how many to choose. number: the lowest allowed value.</summary>
@@ -20,7 +20,7 @@ internal sealed class ParamDomain(ActionParamDef def)
     /// <summary>text: the allowed words, or null for free text.</summary>
     public IReadOnlyList<string>? Words { get; init; }
 
-    /// <summary>A walked order: where it starts and the steps it can take; null when there is nowhere to start (or the order is not walked).</summary>
+    /// <summary>order: where the walk starts and the steps it can take; null when there is nowhere to start.</summary>
     public RouteDomain? Route { get; init; }
 
     /// <summary>amounts: the kinds and how many of each may be given.</summary>
@@ -29,10 +29,10 @@ internal sealed class ParamDomain(ActionParamDef def)
     /// <summary>True when nothing can satisfy the parameter (for example a range with min above max).</summary>
     public bool IsEmpty => Def.Kind switch
     {
-        ParamKind.Order when Def.Start is not null => Route is null || Route.IsEmpty,
+        ParamKind.Order => Route is null || Route.IsEmpty,
         ParamKind.Amounts => Amounts!.IsEmpty,
         ParamKind.Pick => Candidates.Count == 0,
-        ParamKind.PickMany or ParamKind.Order or ParamKind.Number => Min > Max,
+        ParamKind.PickMany or ParamKind.Number => Min > Max,
         _ => Words is { Count: 0 },
     };
 }
@@ -50,9 +50,9 @@ internal static class ActionInputs
     {
         switch (p.Kind)
         {
-            case ParamKind.Order when p.Start is not null:
+            case ParamKind.Order:
                 var route = RouteDomain.Build(p, evaluator, model, state, budget, scope);
-                return new ParamDomain(p) { Route = route, Min = route?.Min ?? 1, Max = route?.Max ?? 0 };
+                return new ParamDomain(p) { Route = route, Candidates = route?.Anywhere ?? [], Min = route?.Min ?? 1, Max = route?.Max ?? 0 };
             case ParamKind.Amounts:
                 var amounts = AmountDomain.Build(p, evaluator, state, budget, scope);
                 return new ParamDomain(p) { Amounts = amounts, Min = amounts.TotalMin, Max = amounts.TotalMax };
@@ -93,7 +93,7 @@ internal static class ActionInputs
     /// <summary>
     /// Checks a submitted value and gives the value rules will see (<paramref name="stale"/> gives the reason to show when a
     /// picked value is no longer among the candidates, if there is a better one than "not a valid choice"): the candidate itself for a pick, the candidates in
-    /// their own order for a pickMany (order does not matter), in the chosen order for an order, a number, or cleaned text.
+    /// their own order for a pickMany (order does not matter), the picks as walked for an order, a number, or cleaned text.
     /// </summary>
     public static bool TryBind(ParamDomain d, object? supplied, GameState state, Func<string?> stale, out object? bound, out string message)
     {
@@ -102,7 +102,7 @@ internal static class ActionInputs
         message = "";
         switch (d.Def.Kind)
         {
-            case ParamKind.Order when d.Def.Start is not null:
+            case ParamKind.Order:
                 if (d.Route is null) { message = $"There is no route to choose for '{label}'."; return false; }
                 return d.Route.TryBind(label, supplied, out bound, out message);
 
@@ -115,7 +115,7 @@ internal static class ActionInputs
                 bound = d.Candidates[at];
                 return true;
 
-            case ParamKind.PickMany or ParamKind.Order:
+            case ParamKind.PickMany:
                 if (supplied is not List<object?> items) { message = $"Choose a list of items for '{label}'."; return false; }
                 var indexes = new List<int>();
                 foreach (var item in items)
@@ -131,7 +131,7 @@ internal static class ActionInputs
                         : d.Min == d.Max ? $"Choose exactly {d.Min} for '{label}'." : $"Choose between {d.Min} and {d.Max} for '{label}'.";
                     return false;
                 }
-                if (d.Def.Kind == ParamKind.PickMany) indexes.Sort();
+                indexes.Sort();
                 bound = indexes.Select(i => d.Candidates[i]).ToList();
                 return true;
 
@@ -192,8 +192,7 @@ internal static class ActionInputs
         {
             ParamKind.Pick => d.Candidates,
             ParamKind.PickMany => Subsets(d.Candidates, (int)d.Min, (int)d.Max).Select(s => (object?)s),
-            ParamKind.Order when d.Route is not null => d.Route.Routes(),
-            ParamKind.Order => Subsets(d.Candidates, (int)d.Min, (int)d.Max).SelectMany(Permutations).Select(s => (object?)s),
+            ParamKind.Order => d.Route!.Routes(),
             ParamKind.Number => Range(d.Min, d.Max).Select(n => (object?)n),
             ParamKind.Amounts => d.Amounts!.All(),
             _ => d.Words is null ? ["a"] : d.Words.Select(w => (object?)w),
@@ -236,22 +235,6 @@ internal static class ActionInputs
             }
     }
 
-    private static IEnumerable<List<object?>> Permutations(List<object?> items) => Arrange(items, new bool[items.Count], []);
-
-    private static IEnumerable<List<object?>> Arrange(List<object?> items, bool[] used, List<object?> so)
-    {
-        if (so.Count == items.Count) { yield return [.. so]; yield break; }
-        for (var i = 0; i < items.Count; i++)
-        {
-            if (used[i]) continue;
-            used[i] = true;
-            so.Add(items[i]);
-            foreach (var p in Arrange(items, used, so)) yield return p;
-            so.RemoveAt(so.Count - 1);
-            used[i] = false;
-        }
-    }
-
     /// <summary>A random value for a bot, in bound form; false when the domain is empty.</summary>
     public static bool TryRandom(ParamDomain d, Func<ulong, ulong> below, GameState state, out object? value)
     {
@@ -259,14 +242,14 @@ internal static class ActionInputs
         if (d.IsEmpty) return false;
         switch (d.Def.Kind)
         {
-            case ParamKind.Order when d.Route is not null:
-                return d.Route.TryRandom(below, out value);
+            case ParamKind.Order:
+                return d.Route!.TryRandom(below, out value);
             case ParamKind.Amounts:
                 return d.Amounts!.TryRandom(below, out value);
             case ParamKind.Pick:
                 value = d.Candidates[(int)below((ulong)d.Candidates.Count)];
                 return true;
-            case ParamKind.PickMany or ParamKind.Order:
+            case ParamKind.PickMany:
                 var pool = new List<object?>(d.Candidates);
                 var size = (int)(d.Min + (long)below((ulong)(d.Max - d.Min + 1)));
                 for (var i = 0; i < size; i++)
@@ -274,9 +257,7 @@ internal static class ActionInputs
                     var j = i + (int)below((ulong)(pool.Count - i));
                     (pool[i], pool[j]) = (pool[j], pool[i]);
                 }
-                var picked = pool.Take(size).ToList();
-                if (d.Def.Kind == ParamKind.PickMany) picked = [.. picked.OrderBy(x => d.Candidates.FindIndex(c => Values.Equal(c, x)))];
-                value = picked;
+                value = pool.Take(size).OrderBy(x => d.Candidates.FindIndex(c => Values.Equal(c, x))).ToList();
                 return true;
             case ParamKind.Number:
                 value = d.Min + (long)below((ulong)(d.Max - d.Min + 1));

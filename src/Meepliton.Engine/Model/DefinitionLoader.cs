@@ -22,10 +22,10 @@ internal sealed partial class DefinitionLoader
     private readonly EngineLimits _limits;
     private Dictionary<string, AssetDef> _assetByName = [];
 
-    private DefinitionLoader(DiagnosticBag bag, EngineLimits limits, RuleSpelling? old)
+    private DefinitionLoader(DiagnosticBag bag, EngineLimits limits, RuleSpelling? old, HashSet<string>? slots = null)
     {
         _bag = bag;
-        _ast = new AstReader(bag, old);
+        _ast = new AstReader(bag, old) { Slots = slots };
         _limits = limits;
     }
 
@@ -41,9 +41,10 @@ internal sealed partial class DefinitionLoader
 
     /// <summary>Loads a model; returns null when there are errors (see the bag).</summary>
     /// <param name="written">The version the definition was written in, which its rules are still spelled in (format reference, 34).</param>
-    public static GameModel? Load(JsonElement root, DiagnosticBag bag, EngineLimits limits, int written = SchemaUpgrade.Current)
+    /// <param name="slots">When given, filled with the path of every place a rule was read from.</param>
+    public static GameModel? Load(JsonElement root, DiagnosticBag bag, EngineLimits limits, int written = SchemaUpgrade.Current, HashSet<string>? slots = null)
     {
-        var loader = new DefinitionLoader(bag, limits, RuleSpelling.For(written, OwnNames(root)));
+        var loader = new DefinitionLoader(bag, limits, RuleSpelling.For(written, OwnNames(root)), slots);
         var model = loader.LoadRoot(root);
         return bag.HasErrors ? null : model;
     }
@@ -144,7 +145,7 @@ internal sealed partial class DefinitionLoader
                                           || s.ItemList.Any(i => i.Kind is { } ik && (ik.Rules.Count > 0 || ik.Modifiers.Count > 0))),
             StandingRules = rules.Where(r => r.IsStanding).ToList(),
             CheckRules = rules.Where(r => r.IsCheck).ToList(),
-            TriggeredRules = rules.Where(r => !r.IsStanding && !r.IsCheck).GroupBy(r => r.On).ToDictionary(g => g.Key, g => (IReadOnlyList<RuleDef>)g.ToList()),
+            TriggeredRules = phases.SelectMany(p => p.Rules).Concat(rules.Where(r => !r.IsStanding && !r.IsCheck)).GroupBy(r => r.On).ToDictionary(g => g.Key, g => (IReadOnlyList<RuleDef>)g.ToList()),
             PhaseById = ToLookup(phases, p => p.Id, "phases"),
             ActionById = ToLookup(actions, a => a.Id, "actions"),
             Prompts = prompts,

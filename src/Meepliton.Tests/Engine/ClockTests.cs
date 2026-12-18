@@ -353,7 +353,7 @@ public class ClockTests
     {
         Assert.Contains("phases[0].timeLimit", Problem(""" "phases": [ { "id": "main", "timeLimit": "0", "onTimeout": "log(\"x\");", "actions": ["noop"] } ] """)!);
         Assert.Contains("phases[0].timeLimit", Problem(""" "phases": [ { "id": "main", "timeLimit": "99999", "onTimeout": "log(\"x\");", "actions": ["noop"] } ] """)!);
-        Assert.Contains("onTimeout", Problem(""" "phases": [ { "id": "main", "onTimeout": "log(\"x\");", "actions": ["noop"] } ] """)!);
+        Assert.Contains("phases[0].rules[0]: A 'timeout' rule needs the phase to have a 'timeLimit'", Problem(""" "phases": [ { "id": "main", "onTimeout": "log(\"x\");", "actions": ["noop"] } ] """)!);
         Assert.Contains("startTimer", Problem(""" "setup": "startTimer(\"a\", 0);" """)!);
         Assert.Contains("startTimer", Problem(""" "setup": "startTimer(\"\", 5);" """)!);
         Assert.Contains("takes 2-3 argument", Problem(""" "setup": "startTimer(\"a\");" """)!);

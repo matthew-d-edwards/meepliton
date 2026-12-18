@@ -214,10 +214,9 @@ public class ChangeRuleTests
     // ---- what the validator says ----
 
     [Fact]
-    public void A_changed_rule_needs_of_or_var_and_not_both()
+    public void A_changed_rule_needs_of()
     {
-        Assert.Contains("names the variable or property it watches in 'of' (or 'var')", Error("""{ "id": "r", "on": "changed", "do": "log(\"x\");" }"""));
-        Assert.Contains("Use 'of' or 'var', not both.", Error("""{ "id": "r", "on": "changed", "var": "n", "of": "n", "do": "log(\"x\");" }"""));
+        Assert.Contains("names the variable or property it watches in 'of'", Error("""{ "id": "r", "on": "changed", "do": "log(\"x\");" }"""));
         Assert.Contains("'of' belongs to 'changed' rules.", Error("""{ "id": "r", "on": "moved", "of": "n", "do": "log(\"x\");" }"""));
     }
 

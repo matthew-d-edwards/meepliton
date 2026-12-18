@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "meta": {
     "name": "Lemonade Row",
     "description": "Run a lemonade stall on a busy street. Each round everyone privately stacks their staff under their boss (managers hold two workers each) and picks a price, then all plans are revealed: each working member of staff gives one action (brew, advertise, hire or train), customers buy from the cheapest stall that can reach them, and wages are paid. The game ends when the bank runs dry (or after round 12, the safety limit); the richest stall wins, and a tie goes to the bigger staff.",
@@ -406,7 +406,7 @@
       "params": [
         "p"
       ],
-      "body": "first(filter(concat(p.office, p.stall), c => c.role == \"boss\"))"
+      "body": "first(filter(flatten([p.office, p.stall]), c => c.role == \"boss\"))"
     },
     {
       "id": "managersOf",
@@ -464,14 +464,14 @@
         "p",
         "job"
       ],
-      "body": "filter(concat([bossOf(p)], p.crew), c => not c.used and (c.role == job or c.role == \"boss\" and (job == \"brew\" or job == \"hire\")))"
+      "body": "filter(flatten([[bossOf(p)], p.crew]), c => not c.used and (c.role == job or c.role == \"boss\" and (job == \"brew\" or job == \"hire\")))"
     },
     {
       "id": "anyIdle",
       "params": [
         "p"
       ],
-      "body": "any(concat([bossOf(p)], p.crew), c => c.works and not c.used)"
+      "body": "any(flatten([[bossOf(p)], p.crew]), c => c.works and not c.used)"
     },
     {
       "id": "oneOfEach",
@@ -485,7 +485,7 @@
     {
       "id": "nextWorker",
       "params": [],
-      "body": "var waiting = filter(order, p => not p.worked);\nif (isEmpty(waiting)) {\n  goto(\"market\");\n} else {\n  current = first(waiting);\n}"
+      "body": "var waiting = filter(order, p => not p.worked);\nif (count(waiting) == 0) {\n  goto(\"market\");\n} else {\n  current = first(waiting);\n}"
     },
     {
       "id": "afterWork",
@@ -502,7 +502,7 @@
       "label": "Plan in private",
       "active": "filter(players, p => not p.ready)",
       "prompt": "Stack staff under your boss (managers hold two workers), then lock in your plan with a price. Nobody sees it until everyone is ready.",
-      "onEnter": "round += 1;\ncurrent = null;\nforeach (p in players) {\n  p.ready = false;\n  p.sold = 0;\n  // All staff go to the back room, where only their employer can see them.\n  moveAll(p.bench, p.office);\n}\n// Thirsty passers-by turn up at random corners (three customers at most on a corner).\nforeach (i in range(0, count(players))) {\n  var free = filter(spaces(street), s => demandAt(s) < 3);\n  if (not isEmpty(free)) {\n    create(\"demand\", at(free, random(0, count(free) - 1)));\n  }\n}\nlog(\"Round \" + str(round) + \": passers-by arrive. Everyone plans in private.\");",
+      "rules": [ { "on": "entered", "do": "round += 1;\ncurrent = null;\nforeach (p in players) {\n  p.ready = false;\n  p.sold = 0;\n  // All staff go to the back room, where only their employer can see them.\n  move(p.bench, p.office);\n}\n// Thirsty passers-by turn up at random corners (three customers at most on a corner).\nforeach (i in range(0, count(players))) {\n  var free = filter(spaces(street), s => demandAt(s) < 3);\n  if (not (count(free) == 0)) {\n    create(\"demand\", at(free, random(0, count(free) - 1)));\n  }\n}\nlog(\"Round \" + str(round) + \": passers-by arrive. Everyone plans in private.\");" } ],
       "actions": [
         "assign",
         "unassign",
@@ -514,7 +514,7 @@
       "label": "Work",
       "active": "current",
       "prompt": "Use each working member of staff once: brew, advertise, hire or train. Your boss can brew 1 jug or hire.",
-      "onEnter": "nextWorker();",
+      "rules": [ { "on": "entered", "do": "nextWorker();" } ],
       "actions": [
         "brew",
         "advertise",
@@ -527,7 +527,7 @@
       "id": "market",
       "label": "Sales and wages",
       "actions": [],
-      "onEnter": "// Each customer buys one jug from the cheapest stall that has stock and can reach them.\n// Ties go to the nearer stall, then to the earlier stall in turn order.\nforeach (s in spaces(street)) {\n  foreach (customer in filter(s, c => c.kind == \"demand\")) {\n    var sellers = filter(order, p => p.stock > 0 and distance(home(p), s) <= reachOf(p));\n    if (bank > 0 and not isEmpty(sellers)) {\n      var seller = minBy(sellers, p => p.price * 100 + distance(home(p), s) * 10 + indexOf(order, p));\n      var paid = min(seller.price, bank);\n      bank -= paid;\n      seller.money += paid;\n      seller.stock -= 1;\n      seller.sold += 1;\n      destroy(customer);\n    }\n  }\n}\nforeach (p in order) {\n  log(p.name + \" sells \" + str(p.sold) + (p.sold == 1 ? \" jug\" : \" jugs\") + \" at \" + str(p.price) + \".\");\n}\nif (queueAward == \"unclaimed\") {\n  var stars = filter(order, p => p.sold >= 3);\n  if (not isEmpty(stars)) {\n    queueAward = \"\";\n    foreach (p in stars) {\n      p.reachBonus = 1;\n      queueAward = queueAward + (queueAward == \"\" ? \"\" : \" and \") + p.name;\n      log(p.name + \" has a queue round the block: their stall reaches 1 corner further from now on.\");\n    }\n  }\n}\n// Everyone goes home: the structure is cleared for the next plan.\nforeach (p in players) {\n  foreach (member in p.crew) {\n    move(member, p.bench);\n  }\n  p.crew = [];\n  move(bossOf(p), p.office);\n}\n// Wages: every member of staff is paid, working or not. Unpaid staff walk out.\nforeach (p in order) {\n  var wages = 0;\n  var quit = 0;\n  var discount = p.wageCut;\n  foreach (member in p.bench) {\n    var due = member.wage - discount;\n    discount = 0;\n    if (p.money >= due) {\n      p.money -= due;\n      wages += due;\n    } else {\n      move(member, member.tier == 1 ? agency : academy);\n      quit += 1;\n    }\n  }\n  log(p.name + \" pays \" + str(wages) + \" in wages.\" + (quit == 0 ? \"\" : quit == 1 ? \" 1 unpaid member of staff walks out.\" : \" \" + str(quit) + \" unpaid staff walk out.\"));\n}\nif (bank <= 0) {\n  log(\"The bank has run dry. The summer is over!\");\n  // The standing rule \"takings\" ends the game.\n  summerOver = true;\n} else if (round >= 12) {\n  log(\"Round 12 is over: the summer ends.\");\n  // The standing rule \"takings\" ends the game.\n  summerOver = true;\n} else {\n  goto(\"plan\");\n}"
+      "rules": [ { "on": "entered", "do": "// Each customer buys one jug from the cheapest stall that has stock and can reach them.\n// Ties go to the nearer stall, then to the earlier stall in turn order.\nforeach (s in spaces(street)) {\n  foreach (customer in filter(s, c => c.kind == \"demand\")) {\n    var sellers = filter(order, p => p.stock > 0 and distance(home(p), s) <= reachOf(p));\n    if (bank > 0 and not (count(sellers) == 0)) {\n      var seller = minBy(sellers, p => p.price * 100 + distance(home(p), s) * 10 + indexOf(order, p));\n      var paid = min(seller.price, bank);\n      bank -= paid;\n      seller.money += paid;\n      seller.stock -= 1;\n      seller.sold += 1;\n      destroy(customer);\n    }\n  }\n}\nforeach (p in order) {\n  log(p.name + \" sells \" + str(p.sold) + (p.sold == 1 ? \" jug\" : \" jugs\") + \" at \" + str(p.price) + \".\");\n}\nif (queueAward == \"unclaimed\") {\n  var stars = filter(order, p => p.sold >= 3);\n  if (not (count(stars) == 0)) {\n    queueAward = \"\";\n    foreach (p in stars) {\n      p.reachBonus = 1;\n      queueAward = queueAward + (queueAward == \"\" ? \"\" : \" and \") + p.name;\n      log(p.name + \" has a queue round the block: their stall reaches 1 corner further from now on.\");\n    }\n  }\n}\n// Everyone goes home: the structure is cleared for the next plan.\nforeach (p in players) {\n  foreach (member in p.crew) {\n    move(member, p.bench);\n  }\n  p.crew = [];\n  move(bossOf(p), p.office);\n}\n// Wages: every member of staff is paid, working or not. Unpaid staff walk out.\nforeach (p in order) {\n  var wages = 0;\n  var quit = 0;\n  var discount = p.wageCut;\n  foreach (member in p.bench) {\n    var due = member.wage - discount;\n    discount = 0;\n    if (p.money >= due) {\n      p.money -= due;\n      wages += due;\n    } else {\n      move(member, member.tier == 1 ? agency : academy);\n      quit += 1;\n    }\n  }\n  log(p.name + \" pays \" + str(wages) + \" in wages.\" + (quit == 0 ? \"\" : quit == 1 ? \" 1 unpaid member of staff walks out.\" : \" \" + str(quit) + \" unpaid staff walk out.\"));\n}\nif (bank <= 0) {\n  log(\"The bank has run dry. The summer is over!\");\n  // The standing rule \"takings\" ends the game.\n  summerOver = true;\n} else if (round >= 12) {\n  log(\"Round 12 is over: the summer ends.\");\n  // The standing rule \"takings\" ends the game.\n  summerOver = true;\n} else {\n  goto(\"plan\");\n}" } ]
     }
   ],
   "rules": [
@@ -541,7 +541,7 @@
       "id": "reveal",
       "on": "always",
       "if": "phase == \"plan\" and all(players, p => p.ready)",
-      "do": "log(\"Everyone is ready. The plans are revealed!\");\nforeach (p in players) {\n  p.ready = false;\n  var boss = bossOf(p);\n  move(boss, p.stall);\n  // Staff left out of the structure sit on the bench for all to see.\n  moveAll(p.office, p.bench);\n  boss.used = false;\n  foreach (member in p.crew) {\n    member.used = false;\n  }\n  p.price = p.sealedPrice;\n  p.worked = false;\n  log(p.name + \" opens at \" + str(p.price) + \" a jug with \" + str(count(p.crew)) + \" staff in place and \" + str(emptySlots(p)) + \" empty \" + (emptySlots(p) == 1 ? \"slot\" : \"slots\") + \".\");\n}\n// Whoever left the most slots empty goes first; ties keep the earlier order.\norder = sortBy(order, p => 0 - emptySlots(p));\nvar names = \"\";\nforeach (p in order) {\n  names = names + (names == \"\" ? \"\" : \", \") + p.name;\n}\nlog(\"Turn order: \" + names + \".\");\ngoto(\"work\");"
+      "do": "log(\"Everyone is ready. The plans are revealed!\");\nforeach (p in players) {\n  p.ready = false;\n  var boss = bossOf(p);\n  move(boss, p.stall);\n  // Staff left out of the structure sit on the bench for all to see.\n  move(p.office, p.bench);\n  boss.used = false;\n  foreach (member in p.crew) {\n    member.used = false;\n  }\n  p.price = p.sealedPrice;\n  p.worked = false;\n  log(p.name + \" opens at \" + str(p.price) + \" a jug with \" + str(count(p.crew)) + \" staff in place and \" + str(emptySlots(p)) + \" empty \" + (emptySlots(p) == 1 ? \"slot\" : \"slots\") + \".\");\n}\n// Whoever left the most slots empty goes first; ties keep the earlier order.\norder = sortBy(order, p => 0 - emptySlots(p));\nvar names = \"\";\nforeach (p in order) {\n  names = names + (names == \"\" ? \"\" : \", \") + p.name;\n}\nlog(\"Turn order: \" + names + \".\");\ngoto(\"work\");"
     },
     {
       "id": "bigCrew",
@@ -563,7 +563,7 @@
         {
           "name": "under",
           "label": "Reports to",
-          "from": "concat([bossOf(me)], managersOf(me))"
+          "from": "flatten([[bossOf(me)], managersOf(me)])"
         }
       ],
       "require": [
@@ -576,7 +576,7 @@
           "message": "A manager reports only to the boss."
         }
       ],
-      "effect": "move(piece, on(under));\nme.crew = concat(me.crew, [piece]);"
+      "effect": "move(piece, on(under));\nme.crew = flatten([me.crew, [piece]]);"
     },
     {
       "id": "unassign",
@@ -647,7 +647,7 @@
         {
           "name": "recruit",
           "label": "New staff member",
-          "from": "isEmpty(idle(me, \"hire\")) ? [] : oneOfEach(agency)"
+          "from": "(count(idle(me, \"hire\")) == 0) ? [] : oneOfEach(agency)"
         }
       ],
       "require": [],
@@ -660,7 +660,7 @@
         {
           "name": "trainee",
           "label": "Staff member on your bench",
-          "from": "isEmpty(idle(me, \"train\")) ? [] : filter(me.bench, c => c.tier == 1)"
+          "from": "(count(idle(me, \"train\")) == 0) ? [] : filter(me.bench, c => c.tier == 1)"
         },
         {
           "name": "into",

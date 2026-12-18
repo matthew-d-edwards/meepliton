@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "meta": {
     "name": "Pig, Your Way",
     "description": "A push-your-luck dice game with settings. Roll to build a turn total, hold to bank it, and a 1 loses the turn. Choose the score to reach, one die or two, and whether to allow a gamble.",

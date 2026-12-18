@@ -7,9 +7,10 @@ namespace Meepliton.Engine;
 
 /// <summary>
 /// A whole definition as its author would write it today (format reference, 34.4): the keys through <see cref="SchemaUpgrade"/>,
-/// then every rule through the rows above. Text stays text and a tree stays a tree. A rule is found by what it is, not by where
-/// it sits (an expansion or a part under a <c>when</c> cannot be loaded alone): a JSON string that parses as a rule and calls an
-/// old built-in, or an object that reads as a rule tree.
+/// then every rule through the rows above. Text stays text and a tree stays a tree. A rule is found by where it sits: the slots
+/// the loader reads rules from. A definition that cannot be loaded alone (an expansion, one with parts under a <c>when</c> that
+/// clash, one with errors) has its rules found by what they are instead: a JSON string that parses as a rule and calls an old
+/// built-in, or an object that reads as a rule tree.
 /// </summary>
 internal sealed partial class RuleSpelling
 {
@@ -17,6 +18,9 @@ internal sealed partial class RuleSpelling
 
     /// <summary>What <see cref="Respelled"/> rebuilt in the rule being read, innermost first. Kept only while a definition is rewritten.</summary>
     private List<(Node Was, Node Now)>? _log;
+
+    /// <summary>Where rules sit, when the definition could be loaded to find out; null to find them by what they look like.</summary>
+    private HashSet<string>? _slots;
 
     public static UpgradeResult Upgrade(JsonElement definition)
     {
@@ -38,16 +42,42 @@ internal sealed partial class RuleSpelling
         using var keys = SchemaUpgrade.Upgrade(definition, bag, out _);
         if (keys is null) return Failed(from, "", "The definition could not be read: a key is written twice in one object, or it is nested too deeply.");
         var rules = new RuleSpelling(from, [.. DefinitionLoader.OwnNames(definition)]) { _log = [] };
-        var buffer = new ArrayBufferWriter<byte>();
-        using (var w = new Utf8JsonWriter(buffer, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, MaxDepth = 1024 }))
-            rules.Write(keys.RootElement, "", w, bag);
-        return bag.HasErrors ? Failed(from) : new UpgradeResult(JsonDocument.Parse(buffer.WrittenMemory, SchemaUpgrade.Deep), from, SchemaUpgrade.Current, bag.Items);
+        JsonDocument Written(DiagnosticBag errors)
+        {
+            var buffer = new ArrayBufferWriter<byte>();
+            using (var w = new Utf8JsonWriter(buffer, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, MaxDepth = 1024 }))
+                rules.Write(keys.RootElement, "", w, errors, false);
+            return JsonDocument.Parse(buffer.WrittenMemory, SchemaUpgrade.Deep);
+        }
+        // By slot: sound only when the definition loads alone and every slot it was read from is a place in its JSON. Otherwise by looks.
+        var slots = new HashSet<string>();
+        if (DefinitionLoader.Load(keys.RootElement, new DiagnosticBag(), EngineLimits.Default, from, slots) is not null && slots.All(slot => At(keys.RootElement, slot)))
+            rules._slots = slots;
+        var written = Written(bag);
+        return bag.HasErrors ? Failed(from) : new UpgradeResult(written, from, SchemaUpgrade.Current, bag.Items);
+    }
+
+    /// <summary>True when a path such as <c>phases[0].rules[1].do</c> names something in the definition.</summary>
+    private static bool At(JsonElement el, string path)
+    {
+        foreach (var part in path.Split('.', '['))
+        {
+            if (part.EndsWith(']') && int.TryParse(part[..^1], out var index))
+            {
+                if (el.ValueKind != JsonValueKind.Array || index >= el.GetArrayLength()) return false;
+                el = el[index];
+            }
+            else if (el.ValueKind != JsonValueKind.Object || !el.TryGetProperty(part, out el)) return false;
+        }
+        return true;
     }
 
     private bool Mentions(string text) => Rows.Any(r => r.Until >= _written && text.Contains(r.Old, StringComparison.Ordinal));
 
-    private void Write(JsonElement el, string path, Utf8JsonWriter w, DiagnosticBag bag)
+    /// <param name="rule">True inside a slot rules are read from (always, when rules are found by what they look like).</param>
+    private void Write(JsonElement el, string path, Utf8JsonWriter w, DiagnosticBag bag, bool rule)
     {
+        rule |= _slots is null || _slots.Contains(path);
         if (path.Length > 0 && el.ValueKind is JsonValueKind.Object or JsonValueKind.Array && !Mentions(el.GetRawText()))
         {
             el.WriteTo(w); // nothing in here can be an old call
@@ -55,7 +85,7 @@ internal sealed partial class RuleSpelling
         }
         switch (el.ValueKind)
         {
-            case JsonValueKind.Object when Tree(el, path, bag, out var now):
+            case JsonValueKind.Object when rule && Tree(el, path, bag, out var now):
                 if (now is Stmt s) AstWriter.WriteStmt(w, s);
                 else if (now is Expr e) AstWriter.WriteExpr(w, e);
                 else el.WriteTo(w);
@@ -67,18 +97,18 @@ internal sealed partial class RuleSpelling
                     w.WritePropertyName(p.Name);
                     // 'builder' is editor data the engine never reads (22): carried across byte for byte.
                     if (path.Length == 0 && p.Name == "builder") w.WriteRawValue(p.Value.GetRawText(), skipInputValidation: true);
-                    else Write(p.Value, path.Length == 0 ? p.Name : path + "." + p.Name, w, bag);
+                    else Write(p.Value, path.Length == 0 ? p.Name : path + "." + p.Name, w, bag, (rule && _slots is null) || p.Name == "when");
                 }
                 w.WriteEndObject();
                 break;
             case JsonValueKind.Array:
                 w.WriteStartArray();
                 var i = 0;
-                foreach (var item in el.EnumerateArray()) Write(item, $"{path}[{i++}]", w, bag);
+                foreach (var item in el.EnumerateArray()) Write(item, $"{path}[{i++}]", w, bag, rule);
                 w.WriteEndArray();
                 break;
             case JsonValueKind.String:
-                w.WriteStringValue(Text(el.GetString()!, path, bag));
+                w.WriteStringValue(rule ? Text(el.GetString()!, path, bag) : el.GetString());
                 break;
             default:
                 el.WriteTo(w);
@@ -135,13 +165,33 @@ internal sealed partial class RuleSpelling
             if (was is CallExpr old && now is CallExpr renamed && renamed.Args.Count == old.Args.Count)
                 edits.Add((start, start + name.Length, renamed.Fn, false));
             else if (Close(text, start + name.Length) is var end && end < 0) return null;
-            else edits.Add((start, end, TextPrinter.Expression(now as Expr ?? new CallExpr(((DoStmt)now).Fn, ((DoStmt)now).Args)), true));
+            else
+            {
+                var printed = TextPrinter.Expression(now as Expr ?? new CallExpr(((DoStmt)now).Fn, ((DoStmt)now).Args));
+                edits.Add((start, end, now is BinaryExpr && !Delimited(text, start, end) ? "(" + printed + ")" : printed, true));
+            }
         }
         var sb = new StringBuilder(text);
         foreach (var edit in edits.Distinct().OrderByDescending(e => e.Start)) // "x.n += 1" reads its target twice: one edit, not two
             if (!edits.Any(o => o.Whole && o != edit && o.Start <= edit.Start && edit.End <= o.End))
                 sb.Remove(edit.Start, edit.End - edit.Start).Insert(edit.Start, edit.New);
         return sb.ToString();
+    }
+
+    /// <summary>True when what stands between two places of a rule's text can be an operator expression without brackets of its own.</summary>
+    private static bool Delimited(string text, int start, int end)
+    {
+        var before = text[..start].TrimEnd();
+        var after = text[end..].TrimStart();
+        bool Word(string s, string word, bool atEnd) => atEnd
+            ? s.EndsWith(word, StringComparison.Ordinal) && (s.Length == word.Length || !char.IsLetterOrDigit(s[^(word.Length + 1)]))
+            : s.StartsWith(word, StringComparison.Ordinal) && (s.Length == word.Length || !char.IsLetterOrDigit(s[word.Length]));
+        var opens = before.Length == 0 || "(,;{[".Contains(before[^1]) || before.EndsWith("=>", StringComparison.Ordinal)
+            || before.EndsWith("&&", StringComparison.Ordinal) || before.EndsWith("||", StringComparison.Ordinal) || Word(before, "and", true) || Word(before, "or", true)
+            || (before[^1] == '=' && before.Length > 1 && !"=!<>+-".Contains(before[^2]));
+        var closes = after.Length == 0 || "),;]}".Contains(after[0]) || after.StartsWith("&&", StringComparison.Ordinal) || after.StartsWith("||", StringComparison.Ordinal)
+            || Word(after, "and", false) || Word(after, "or", false);
+        return opens && closes;
     }
 
     /// <summary>The index just after the bracket that closes the one opening at (or after spaces from) <paramref name="at"/>; -1 when there is none.</summary>

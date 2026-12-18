@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "meta": {
     "name": "Dominoes",
     "description": "The classic draw game with a double-six set. Play a tile that matches a number at either end of the line; if you cannot, draw from the boneyard until you can, and pass when it is empty. The round ends when someone plays their last tile (they score the pips left in the others' hands) or when nobody can play, when the lowest pip total wins.",
@@ -494,14 +494,14 @@
       "params": [
         "t"
       ],
-      "body": "isEmpty(trail) ? [\"start the line\"] : filter([\"left end\", \"right end\"], e => fits(t, e))"
+      "body": "(count(trail) == 0) ? [\"start the line\"] : filter([\"left end\", \"right end\"], e => fits(t, e))"
     },
     {
       "id": "playable",
       "params": [
         "p"
       ],
-      "body": "filter(p.hand, t => not isEmpty(endsFor(t)))"
+      "body": "filter(p.hand, t => not (count(endsFor(t)) == 0))"
     },
     {
       "id": "lowest",
@@ -509,7 +509,7 @@
       "body": "min(map(players, p => pips(p)))"
     }
   ],
-  "setup": "shuffle(boneyard);\nforeach (p in players) {\n  moveTop(boneyard, p.hand, count(players) == 2 ? 7 : 5);\n}\nlog(\"Each player takes \" + str(count(players) == 2 ? 7 : 5) + \" tiles. \" + str(count(boneyard)) + \" stay in the boneyard.\");",
+  "setup": "shuffle(boneyard);\nforeach (p in players) {\n  move(take(reverse(boneyard), count(players) == 2 ? 7 : 5), p.hand);\n}\nlog(\"Each player takes \" + str(count(players) == 2 ? 7 : 5) + \" tiles. \" + str(count(boneyard)) + \" stay in the boneyard.\");",
   "phases": [
     {
       "id": "play",
@@ -527,8 +527,8 @@
     {
       "id": "outOfTiles",
       "on": "always",
-      "if": "any(players, p => isEmpty(p.hand))",
-      "do": "var w = first(filter(players, p => isEmpty(p.hand)));\nw.points = sum(filter(players, p => p != w), p => pips(p));\nlog(w.name + \" plays the last tile and scores \" + str(w.points) + \" points!\");\nendGame([w]);"
+      "if": "any(players, p => count(p.hand) == 0)",
+      "do": "var w = first(filter(players, p => count(p.hand) == 0));\nw.points = sum(filter(players, p => p != w), p => pips(p));\nlog(w.name + \" plays the last tile and scores \" + str(w.points) + \" points!\");\nendGame([w]);"
     },
     {
       "id": "blocked",
@@ -567,15 +567,15 @@
       "params": [],
       "require": [
         {
-          "when": "isEmpty(playable(me))",
+          "when": "count(playable(me)) == 0",
           "message": "You have a tile you can play."
         },
         {
-          "when": "not isEmpty(boneyard)",
+          "when": "not (count(boneyard) == 0)",
           "message": "The boneyard is empty. Pass instead."
         }
       ],
-      "effect": "moveTop(boneyard, me.hand, 1);\nlog(me.name + \" cannot play and draws a tile (\" + str(count(boneyard)) + \" left in the boneyard).\");"
+      "effect": "move(take(reverse(boneyard), 1), me.hand);\nlog(me.name + \" cannot play and draws a tile (\" + str(count(boneyard)) + \" left in the boneyard).\");"
     },
     {
       "id": "pass",
@@ -583,11 +583,11 @@
       "params": [],
       "require": [
         {
-          "when": "isEmpty(playable(me))",
+          "when": "count(playable(me)) == 0",
           "message": "You have a tile you can play."
         },
         {
-          "when": "isEmpty(boneyard)",
+          "when": "count(boneyard) == 0",
           "message": "You must draw from the boneyard first."
         }
       ],
@@ -604,6 +604,6 @@
       "outline": "\"rect\"",
       "aspect": "200"
     },
-    "status": "(isEmpty(trail) ? \"The line is empty.\" : \"Open ends: \" + str(leftEnd) + \" and \" + str(rightEnd) + \".\") + \"   Boneyard: \" + str(count(boneyard))"
+    "status": "((count(trail) == 0) ? \"The line is empty.\" : \"Open ends: \" + str(leftEnd) + \" and \" + str(rightEnd) + \".\") + \"   Boneyard: \" + str(count(boneyard))"
   }
 }
