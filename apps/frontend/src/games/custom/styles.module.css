@@ -376,14 +376,20 @@ g[data-color='plain'] { --lc: var(--g-text); }
 .pieces {
   position: absolute; inset: 0; display: grid; place-items: center; container-type: size; pointer-events: none;
 }
-.pieces[data-live] { z-index: 2; }
-.seeBtn { z-index: 4; min-width: 24px; min-height: 24px; padding: 0; cursor: pointer; appearance: none; line-height: 22px; }
-.seeBtn:focus-visible { outline: 3px solid var(--g-ring-a); box-shadow: 0 0 0 6px var(--g-ring-b); }
-.stackBadge {
-  position: absolute; right: 0; bottom: 0; min-width: var(--space-4); padding: 0 var(--space-1); text-align: center;
-  font-family: var(--g-f-mono); font-size: .65rem; line-height: 1.3; color: var(--g-bright);
-  background: var(--g-overlay); border: 1px solid var(--g-edge-strong); border-radius: var(--radius-pill);
-}
+.pieces[data-up] { z-index: 2; }
+/* The count of stacked pieces sits on the corner, half outside the space, so it never covers the middle that selects the space. */
+.pieces > .badge { top: auto; right: calc(var(--space-2) * -1); bottom: calc(var(--space-2) * -1); min-width: var(--space-4); padding: 0 var(--space-1); font-size: .65rem; line-height: 1.3; z-index: 4; }
+.seeBtn, .slotHit { pointer-events: auto; cursor: pointer; appearance: none; }
+.seeBtn { min-width: 20px; min-height: 20px; padding: 0; line-height: 18px; }
+.seeBtn:focus-visible, .slotHit:focus-visible { outline: 3px solid var(--g-ring-a); box-shadow: 0 0 0 6px var(--g-ring-b); }
+/* One piece fills its place; several sit side by side in a grid of equal cells; what a piece carries lies along its lower edge. */
+.slot { position: relative; display: grid; place-items: center; width: 100%; height: 100%; container-type: size; }
+.grid { display: grid; grid-template-columns: repeat(var(--cols), var(--cell)); grid-auto-rows: var(--cell); }
+.grid > .slot { width: var(--cell); height: var(--cell); }
+.slotHit { position: absolute; inset: 0; padding: 0; margin: 0; background: none; border: 0; border-radius: var(--radius-sm); }
+.slotHit[data-cue] { box-shadow: 0 0 0 2px var(--g-cue); }
+.slotHit[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--g-accent); }
+.pieces.carried { inset: auto 4% 4% 4%; height: 40%; z-index: 1; }
 .faceDown {
   display: grid; place-items: center; width: 62%; aspect-ratio: 5 / 7; max-height: 80%; box-sizing: border-box;
   background: var(--g-card-back); color: var(--g-back-text); border: 1px dashed var(--g-edge-strong); border-radius: var(--radius-sm);
@@ -547,9 +553,6 @@ button.pieceRow.selected { transform: none; border-color: var(--g-accent); }
 .stackList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); max-height: 60vh; overflow-y: auto; }
 .stackItem { display: flex; gap: var(--space-2); align-items: flex-start; }
 .stackPos { flex: 0 0 var(--space-12); font-family: var(--g-f-mono); font-size: .7rem; color: var(--g-text); padding-top: var(--space-3); }
-.tokens { position: absolute; left: 4%; right: 4%; bottom: 4%; height: 34%; display: flex; gap: 2%; align-items: flex-end; justify-content: center; z-index: 1; }
-.token { height: 100%; aspect-ratio: 1; container-type: size; display: grid; place-items: center; }
-.tokenMore { font-family: var(--g-f-mono); font-size: .6rem; color: var(--g-bright); background: var(--g-overlay); border-radius: var(--radius-pill); padding: 0 var(--space-1); }
 
 /* ── Board scroll and zoom ── */
 .boardScroll { width: 100%; overflow-x: auto; overscroll-behavior-x: contain; padding: 2px; box-sizing: border-box; }
@@ -663,10 +666,6 @@ button.pieceRow.selected { transform: none; border-color: var(--g-accent); }
 }
 .boardEnd { display: block; height: 0; outline: none; }
 
-/* A finger needs 44px; the visible badge stays 24px. */
-@media (pointer: coarse) {
-  .seeBtn::after { content: ''; position: absolute; inset: -10px -14px; } /* 24 x 16 badge -> 44 x 44 */
-}
 .stage:focus { outline: none; }
 
 /* The strip stays in view while the player reads or points at pieces higher up the page. */

@@ -112,7 +112,9 @@ export function Fit({ className = '', children }: { className?: string; children
       const sec = el.firstElementChild
       const box = sec?.querySelector('[style*="--aspect"]')
       if (!(sec instanceof HTMLElement) || !(box instanceof HTMLElement)) { el.style.removeProperty('--fit-h'); return }
-      const chrome = sec.getBoundingClientRect().height - box.getBoundingClientRect().height
+      // An opened stack panel is not board chrome: it must not shrink the board.
+      const aside = Array.from(sec.querySelectorAll('[data-nofit]')).reduce((h, n) => h + n.getBoundingClientRect().height, 0)
+      const chrome = sec.getBoundingClientRect().height - box.getBoundingClientRect().height - aside
       el.style.setProperty('--fit-h', `${Math.max(48, Math.floor(el.clientHeight - chrome - 2))}px`)
       // A board that cannot be shrunk to its box (small spaces on a touch screen) scrolls in it instead (the board's own zoom buttons stay).
       el.dataset.scroll = sec.scrollHeight > el.clientHeight + 2 ? 'true' : 'false'

@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react'
 import type { CardView } from '../../../engine/types'
 import styles from '../styles.module.css'
 import { TableContext, useTable } from '../TableContext'
-import { countPieces } from '../targets'
 import { PieceNode } from './PieceTree'
 
 interface Props {
@@ -23,7 +22,7 @@ export function StackPanel({ title, placeKey, cards, onClose }: Props) {
     el.focus({ preventScroll: true })
     el.scrollIntoView({ block: 'nearest' })
   }, [])
-  const total = countPieces(cards)
+  const total = cards.length
   const placeSelectable = placeKey !== null && t.selectable.has(placeKey)
   const placeSelected = placeKey !== null && t.selectedIds.has(placeKey)
   const handle = (key: string) => {
@@ -37,6 +36,7 @@ export function StackPanel({ title, placeKey, cards, onClose }: Props) {
       <section
         ref={ref}
         className={styles.stackPanel}
+        data-nofit="true"
         tabIndex={-1}
         aria-label={`${title}, ${total} ${total === 1 ? 'piece' : 'pieces'}`}
         onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}
