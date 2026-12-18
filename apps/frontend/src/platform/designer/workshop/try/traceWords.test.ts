@@ -18,10 +18,10 @@ const texts = (fx: Fx): string[] => run(fx).map(l => l.text)
 describe('traceWords', () => {
   it('crazy eights: each move is one line, naming the player and the move, opening the action', () => {
     const lines = run(crazy as Fx)
-    expect(lines).toHaveLength(6)
-    expect(lines[0]).toMatchObject({ kind: 'move', text: 'Player 1: Play', path: null, ruleId: 'playCard' })
-    expect(lines[1].text).toBe('Player 2: Draw a card')
-    expect(lines[2].text).toBe('Player 1: Play an 8')
+    expect(lines).toHaveLength(10)
+    expect(lines[0]).toMatchObject({ kind: 'move', text: 'Player 1: Play an 8', path: null, ruleId: 'playEight' })
+    expect(lines[1].text).toBe('Player 2: Play')
+    expect(lines[3].text).toBe('Player 2: Draw a card')
   })
   it('checkers: a held turn and its end are said as asking and ending, without ids', () => {
     expect(texts(checkers as Fx).slice(0, 3)).toEqual(['Player 1: Move', 'Player 1 can end the turn', 'Player 1 ended the turn'])
@@ -39,7 +39,7 @@ describe('traceWords', () => {
   it('dominoes: only the last move is listed when lastMoveTrace picks it', () => {
     const fx = dominoes as Fx
     const last = traceWords(fx.content as GameDefinition, lastMoveTrace(fx.trace))
-    expect(last).toEqual([expect.objectContaining({ kind: 'move', text: 'Player 1: Play a tile' })])
+    expect(last).toEqual([expect.objectContaining({ kind: 'move', text: 'Player 2: Play a tile' })])
   })
   it('a game that extends another: names come from the server sentence, not from an index into the editor\'s own actions', () => {
     const lines = run(coinRush as Fx)

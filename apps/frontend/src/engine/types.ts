@@ -235,8 +235,6 @@ export interface PieceRuleDef {
   /** Section 15.5: the message when a `check` piece rule refuses an action. */
   deny?: string
   when?: Expr
-  /** Section 21.2: `false` binds no `thing`. */
-  thing?: false
   /** Standing rules only: `turnEnd` waits for the end of the turn. */
   settle?: 'always' | 'turnEnd'
 }
@@ -483,15 +481,13 @@ export type PhaseEvent = 'entered' | 'left' | 'resumed' | 'resolved' | 'timeout'
 export type RuleEvent = 'moved' | 'changed' | 'acted' | 'turn' | 'always' | 'timer' | 'check' | PhaseEvent
 
 /** Section 35.3: a rule on a phase; `id` is optional there (it reads `<phase>.<on>`). */
-export interface PhaseRuleDef { id?: string; on: PhaseEvent; if?: Expr; do: Script; when?: Expr; thing?: false }
+export interface PhaseRuleDef { id?: string; on: PhaseEvent; if?: Expr; do: Script; when?: Expr }
 
 export interface RuleDef {
   id: string
   on: RuleEvent
   /** Section 21.2: for `changed`, a declared value (`units.wounded`, `player.morale`) or a watched expression. */
   of?: string
-  /** Section 21.2: `false` binds no `thing`. */
-  thing?: false
   /** Section 35.3: for a phase event, only this phase. */
   phase?: string
   /** For `acted`: only this action. */
@@ -839,8 +835,6 @@ export interface Catalog {
   operators: { operator: string; kind: 'binary' | 'unary'; doc: string }[]
   functions: { name: string; category: string; doc: string; params: CatalogParam[] }[]
   commands: { name: string; category: string; doc: string; params: CatalogParam[] }[]
-  /** Old spellings of rules and what they are written as now (34.1). */
-  respelled?: { name: string; kind: string; until: number; now: string }[]
 }
 
 export interface DefinitionSummary {

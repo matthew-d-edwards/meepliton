@@ -6,7 +6,7 @@ import {
   DndContext, DragEndEvent, DragOverEvent, DragOverlay, DragStartEvent, KeyboardSensor, MeasuringStrategy, PointerSensor, TouchSensor, useSensor, useSensors,
 } from '@dnd-kit/core'
 import type { Catalog, DefinitionDetail, GameDefinition, OptionValue, TableSetupRequest } from '../../../engine/types'
-import { ApiError, designerApi, upgraded } from '../api'
+import { ApiError, designerApi } from '../api'
 import { DesignerContext, fieldId } from '../context'
 import type { FocusRequest } from '../context'
 import { mergeForNames } from '../expansion'
@@ -528,7 +528,7 @@ export default function WorkshopPage() {
         if (!raw) return
         const saved = JSON.parse(raw) as { revision: number; def: GameDefinition }
         if (saved.revision !== editor.revision) return
-        const recovered = await upgraded(saved.def)
+        const recovered = saved.def
         if (JSON.stringify(recovered) !== JSON.stringify(definition)) setRecover(recovered)
       } catch { /* ignore */ }
     })()

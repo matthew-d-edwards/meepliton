@@ -35,7 +35,7 @@ const UNARY: Record<string, string> = {
   spaceOf: 'the space that holds', rows: 'the number of rows of', cols: 'the number of columns of', length: 'the length of',
 }
 /** Built-in lookups with one input that give back a list. */
-const UNARY_LIST: Record<string, string> = { opponents: 'the opponents of', teammates: 'the teammates of', around: 'the spaces all around', allOn: 'every piece on', linksAt: 'the links touching', ends: 'the two spaces joined by' }
+const UNARY_LIST: Record<string, string> = { opponents: 'the opponents of', teammates: 'the teammates of', allOn: 'every piece on', linksAt: 'the links touching', ends: 'the two spaces joined by' }
 
 const isNodeExpr = (n: unknown): n is Exclude<Expr, string | number | boolean | null> => typeof n === 'object' && n !== null && 'op' in (n as object)
 const ex = (a: Arg | undefined): Expr => a as Expr

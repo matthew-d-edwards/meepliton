@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import type { GameDefinition } from '../../../engine/types'
-import { upgraded } from '../api'
 import { withSections } from '../withSections'
 
 interface Props {
@@ -34,7 +33,7 @@ export function JsonTab({ def, readOnly, onApply, announce }: Props) {
     try {
       const parsed: unknown = JSON.parse(text)
       if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('The game must be a JSON object.')
-      const next = await upgraded(parsed as GameDefinition)
+      const next = parsed as GameDefinition
       setError(null)
       setEdited(false)
       onApply(withSections(next))

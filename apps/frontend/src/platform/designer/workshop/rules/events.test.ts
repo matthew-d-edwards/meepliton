@@ -73,18 +73,11 @@ describe('writing an event', () => {
     }
     expect(EVENT_MENU.map(m => m.id).sort()).toEqual(Object.keys(want).sort())
     for (const m of EVENT_MENU) {
-      const r = writeEvent({ ...base, thing: false, action: 'old', timer: 'old', of: 'old' }, choice[m.id], undefined)
+      const r = writeEvent({ ...base, action: 'old', timer: 'old', of: 'old' }, choice[m.id], undefined)
       expect({ on: r.on, if: r.if, action: r.action, of: r.of, timer: r.timer, deny: r.deny }).toEqual({ on: 'moved', if: undefined, action: undefined, of: undefined, timer: undefined, deny: undefined, ...want[m.id] })
-      expect(r.thing).toBeUndefined()
       expect(r.do).toBe('')
       expect(r.id).toBe('plusTwo')
     }
-  })
-
-  it('keeps `thing: false` when a changed rule is re-pointed at another value, and drops it for any other event', () => {
-    const rule: RuleDef = { id: 'watch', on: 'changed', of: 'score', thing: false, do: '' }
-    expect(writeEvent(rule, { id: 'changes', of: 'lives' }, undefined)).toMatchObject({ on: 'changed', of: 'lives', thing: false })
-    expect(writeEvent(rule, { id: 'turn' }, undefined).thing).toBeUndefined()
   })
 
   it('keeps the rest of the condition when it is changed, and wraps one with an "or"', () => {

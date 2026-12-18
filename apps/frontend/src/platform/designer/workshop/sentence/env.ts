@@ -107,9 +107,9 @@ export function turnPassedFor(def: GameDefinition, test: unknown): 'yes' | 'no' 
   return passes.every(Boolean) ? 'yes' : passes.some(Boolean) ? 'mixed' : 'no'
 }
 
-export function envForRule(def: GameDefinition, r: Pick<RuleDef, 'on' | 'thing'> & { of?: string; if?: unknown }): Env {
+export function envForRule(def: GameDefinition, r: Pick<RuleDef, 'on'> & { of?: string; if?: unknown }): Env {
   const wk = r.on === 'changed' && r.of !== undefined ? watchKindOf(def, r.of) : 'none'
-  const changed = r.on !== 'changed' ? [] : r.thing === false || r.of === undefined
+  const changed = r.on !== 'changed' ? [] : r.of === undefined
     ? ['old', 'new']
     : wk === 'piece' || wk === 'place' ? ['thing', 'old', 'new'] : wk === 'player' ? ['thing', 'player', 'old', 'new'] : ['old', 'new']
   const ev: string[] = r.on === 'moved' ? ['piece', 'from', 'to']
