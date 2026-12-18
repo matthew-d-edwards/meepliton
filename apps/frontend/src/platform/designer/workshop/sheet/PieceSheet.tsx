@@ -10,7 +10,6 @@ import { parseTsv, toTsv } from './paste'
 import { buildPreset, SHEET_PRESETS } from './presets'
 import { SheetGrid, rangeOf } from './SheetGrid'
 import type { Edit, Sel } from './SheetGrid'
-import { FlagBar } from './FlagBar'
 import { perPlayerBlock, startsWrong } from './pieceFlags'
 import { IconBtn, PasteBox, PopList } from './SheetBits'
 import type { MenuItem } from './SheetBits'
@@ -250,8 +249,6 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
         </label>
         {note && <span id="dz-ps-note" className="dz-ps-note" role="status">{note}</span>}
       </div>
-      <FlagBar set={set} columns={model.columns} readOnly={readOnly}
-        onChange={(next, said) => { update(d => ({ ...d, components: d.components.map((s, i) => (i === index ? next : s)) })); setStatus(said) }} />
 
       <p className="sr-only" role="status" aria-live="polite">{status}</p>
       {pasteOpen && (
