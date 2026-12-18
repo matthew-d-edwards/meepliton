@@ -17,9 +17,9 @@ import { RulesList, RulesView, viewKey } from '../RulesList'
 import { GAME, KIND_WORD, Thing, ThingKind, indexOfThing, nameOf, thingKey, usesOf } from '../model'
 import { GameEndBlocks } from '../blocks/GameEnd'
 import { RulesAdd } from '../drawer/RulesAdd'
-import { buildFlow } from '../flow/flowModel'
 import { humanName } from '../rules/addWhen'
-import { connectStage } from '../rules/connect'
+import { applyFix, problemsOf } from '../problemWords'
+import '../problems.css'
 import { ValueDetails } from '../drawer/ValueDetails'
 import { Glyph } from '../drawer/Glyph'
 import { SectionHeader } from './SectionHeader'
@@ -91,14 +91,14 @@ function StageView({ def, stageId, back, props }: { def: GameDefinition; stageId
   const env = (d: GameDefinition) => baseEnv(d)
   const startLine = useStageLine(def, ph?.onEnter, env)
   const endLine = useStageLine(def, ph?.onExit, env)
-  const { errors } = useThingProblems({ kind: 'stage', id: stageId })
-  const flow = useMemo(() => buildFlow(def), [def])
+  const ws = useWorkshop()
   if (!ph) return <p className="dz-hint">This step no longer exists.</p>
   const t: Thing = { kind: 'stage', id: ph.id }
   const actions = (ph.actions ?? []).map(id => def.actions.find(a => a.id === id)).filter((a): a is GameDefinition['actions'][number] => !!a)
   const others = def.actions.filter(a => !ph.actions?.includes(a.id))
-  const sf = flow.stages.find(s => s.id === stageId)
-  const connect = sf?.reached === 'no' ? connectStage(def, stageId) : null
+  const stageKey = thingKey({ kind: 'stage', id: stageId })
+  const diags = ws.problems.get(stageKey)
+  const said = useMemo(() => problemsOf(def, diags ?? []).filter(p => p.target.thing.kind === 'stage' && p.target.thing.id === stageId), [def, diags, stageId])
   const toggle = (id: string): void => {
     if (ui.rulesExpanded === id) ui.setRulesExpanded(null)
     else { ui.setRulesExpanded(id); select({ kind: 'action', id }) }
@@ -106,17 +106,21 @@ function StageView({ def, stageId, back, props }: { def: GameDefinition; stageId
   return (
     <>
       <ItemHeader kicker={`Step ${i + 1} of ${def.phases.length}${ph.mode === 'simultaneous' ? ' \u00B7 all at once' : ''}`} title={ph.label || ph.id} thing={t} back={back} />
-      {errors > 0 && <p className="dz-ri-note"><span aria-hidden="true">{'\u25B2'} </span>{errors} problem{errors === 1 ? '' : 's'} here</p>}
-      {sf?.reached === 'no' && (
-        <p className="dz-ri-lost" role="status">
-          <span><span aria-hidden="true">{'\u2298'} </span>Not reached</span>
-          {!readOnly && connect?.ok && (
-            <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => commit('Connect a step', d => {
-              const r = connectStage(d, stageId)
-              return r.ok ? { def: r.def, select: { kind: 'stage', id: stageId }, message: r.message } : null
-            })}>Connect</button>
-          )}
-        </p>
+      {said.length > 0 && (
+        <ul className="dz-pb-rows dz-ri-problems" aria-label="Problems with this step">
+          {said.map(p => (
+            <li key={p.id} className="dz-pb-row" data-severity={p.severity} data-code={p.code}>
+              <span className="dz-pb-said">
+                <span aria-hidden="true">{p.severity === 'error' ? '\u2716 ' : '\u25B2 '}</span>
+                <span className="sr-only">{p.severity === 'error' ? 'Problem: ' : 'Warning: '}</span>
+                {p.text}
+              </span>
+              {p.fix && !readOnly && (
+                <span className="dz-pb-acts"><button type="button" className="btn btn-secondary btn-sm dz-tap dz-pb-fix" onClick={() => commit(p.fix?.label ?? 'Fix', d => applyFix(d, p))}>{p.fix.label}</button></span>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
       {(startLine || endLine) && (
         <ul className="dz-stage-lines" aria-label="What happens at the start and end of this stage">
@@ -124,10 +128,6 @@ function StageView({ def, stageId, back, props }: { def: GameDefinition; stageId
           {endLine && <li><span className="dz-stage-lead">At end:</span> {endLine}</li>}
         </ul>
       )}
-      <details className="dz-stage-settings" open={actions.length === 0 || undefined}>
-        <summary>Settings</summary>
-        <div className="dz-rule-body dz-form"><StageSentenceView def={def} index={i} update={update} readOnly={readOnly} /></div>
-      </details>
       <h4 className="dz-ri-sub" id={`${selectId}-h`}>Moves</h4>
       {actions.length > 0 && (
         <ol className="dz-rcards" aria-labelledby={`${selectId}-h`}>
@@ -148,6 +148,10 @@ function StageView({ def, stageId, back, props }: { def: GameDefinition; stageId
           )}
         </div>
       )}
+      <details className="dz-stage-settings" open={actions.length === 0 || undefined}>
+        <summary>Settings</summary>
+        <div className="dz-rule-body dz-form"><StageSentenceView def={def} index={i} update={update} readOnly={readOnly} /></div>
+      </details>
       <WhereUsed thing={t} />
     </>
   )

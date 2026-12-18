@@ -124,5 +124,5 @@
 .dz-rl-addpair { display: flex; gap: var(--space-2); }
 .dz-rl-addpair .dz-rl-add { flex: 1; width: auto; }
 @media (pointer: coarse) { .dz-rl-chip { min-height: 44px; } }
-.dz-ri-lost { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-2) var(--space-3); border: 1px dashed var(--status-warning); border-radius: var(--radius-md); color: var(--text-bright); font-weight: 600; }
 .dz-ri-adds-empty { padding: var(--space-4); border: 1px dashed var(--edge-strong); border-radius: var(--radius-md); }
+.dz-ri-problems { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }

@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { loadExamples } from '../../../../../scripts/exampleGames'
 import type { GameDefinition } from '../../../../engine/types'
-import { appendAfter, buildFlow } from '../flow/flowModel'
 import { addWhenRule, humanName } from './addWhen'
-import { connectStage, withGoto } from './connect'
 import { readEvent } from './events'
 import { isIdentifier } from '../rename'
 
@@ -47,36 +45,5 @@ describe('When... adds a blank moved rule', () => {
       expect({ ...r.def, rules: (def.rules ?? []) }, id).toEqual({ ...before, rules: before.rules ?? [] })
       expect((r.def.rules ?? []).length).toBe((def.rules ?? []).length + 1)
     }
-  })
-})
-
-describe('Connect', () => {
-  it('writes the goto in the form the script already has', () => {
-    expect(withGoto(undefined, 'b')).toBe('goto("b");')
-    expect(withGoto('x();', 'b')).toBe('x();\ngoto("b");')
-    expect(withGoto([], 'b')).toEqual([{ op: 'do', fn: 'goto', args: [{ op: 'lit', value: 'b' }] }])
-  })
-  it('makes a step that was appended and never entered reached, on every example that can take one', () => {
-    let tried = 0
-    for (const [id, def] of examples) {
-      const m = buildFlow(def)
-      const last = m.order[m.order.length - 1]
-      const added = last ? appendAfter(clone(def), last) : null
-      if (!added || !added.ok) continue
-      const stage = buildFlow(added.def).stages.find(s => s.id === added.stageId)
-      if (stage?.reached !== 'no') continue
-      tried++
-      const c = connectStage(added.def, added.stageId)
-      expect(c.ok, id).toBe(true)
-      if (!c.ok) continue
-      const after = buildFlow(c.def).stages.find(s => s.id === added.stageId)
-      expect(after?.reached, id).toBe('yes')
-    }
-    expect(tried).toBeGreaterThan(0)
-  })
-  it('refuses when no step comes before', () => {
-    const def = clone(examples.get('pig') as GameDefinition)
-    const first = buildFlow(def).order[0]
-    expect(connectStage(def, first).ok).toBe(false)
   })
 })
