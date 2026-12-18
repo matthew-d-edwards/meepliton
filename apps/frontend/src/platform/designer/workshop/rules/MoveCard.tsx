@@ -73,7 +73,7 @@ function Pick({ def, path, pick: pr, index: k, before, env, readOnly, onChange, 
   const from = lists ? fromWords(def, pr.from, said) : null
   return (
     <li className="dz-ru-pick">
-      <details open={lists && (pr.from === undefined || pr.from === '')}>
+      <details open={((lists || kind === 'amounts') && (pr.from === undefined || pr.from === '')) || (isWalk(pr) && pr.start === '')}>
         <summary className="dz-ru-pick-sum">
           <span className="dz-ru-n" aria-hidden="true">{k + 1}</span>
           <span className="dz-ru-pick-text">

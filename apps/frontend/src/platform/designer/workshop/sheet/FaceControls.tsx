@@ -77,8 +77,7 @@ export function FaceControls({ def, set, model, row, update, readOnly }: { def: 
             {cols.map(c => (
               <button key={c} type="button" className="dz-ps-chip" aria-pressed={shown.includes(c)} disabled={readOnly} onClick={() => toggle(c)}>{c}</button>
             ))}
-            {label.kind === 'custom' && !readOnly && <button type="button" className="dz-ps-chip" onClick={() => update(d => writeLabel(d, set.id, [], []))} title="Written as a rule. Reset to choose columns." aria-describedby={ruleHelp.id}>rule {'\u2715'}</button>}
-            {ruleHelp.node}
+            {label.kind === 'custom' && !readOnly && <><button type="button" className="dz-ps-chip" onClick={() => update(d => writeLabel(d, set.id, [], []))} title="Written as a rule. Reset to choose columns." aria-describedby={ruleHelp.id}>rule {'\u2715'}</button>{ruleHelp.node}</>}
           </div>
         </div>
         <div className="dz-ps-ctl" role="group" aria-label="Colour">
