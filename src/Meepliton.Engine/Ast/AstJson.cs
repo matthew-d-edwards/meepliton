@@ -31,7 +31,7 @@ internal sealed class AstReader(DiagnosticBag bag, RuleSpelling? old = null)
         return HasNewErrors(before) ? null : script;
     }
 
-    public Expr Current(Expr e, string path) => old is null ? e : old.Expression(e, m => bag.Error(path, m));
+    public Expr Current(Expr e, string path) => old is null ? e : old.Rule(e, m => bag.Error(path, m));
     public IReadOnlyList<Stmt> Current(IReadOnlyList<Stmt> s, string path) => old is null ? s : old.Script(s, m => bag.Error(path, m));
 
     private bool HasNewErrors(int before)

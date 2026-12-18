@@ -207,35 +207,21 @@ internal static partial class Functions
     private static List<object?> Linked(Interpreter it, object? space, object? kind, string fn)
     {
         var (b, s) = SpaceArg(it, space, fn);
-        var seen = new HashSet<string>();
-        var result = new List<object?>();
-        foreach (var step in b.Out(s.Id))
-        {
-            if (kind is not null && !Values.Equal(step.Link.Kind, kind)) continue;
-            if (seen.Add(step.To)) result.Add(Ref(b, b.SpaceById[step.To]));
-        }
-        return result;
+        return b.Out(s.Id).Where(step => kind is null || Values.Equal(step.Link.Kind, kind)).Select(step => step.To).Distinct()
+            .Select(to => (object?)Ref(b, b.SpaceById[to])).ToList();
     }
 
     /// <summary>Spaces one link away from both ends of a link (not the ends themselves), in the order the first end lists them.</summary>
     private static List<object?> Beside(Interpreter it, object? link, object? kind)
     {
         var (b, l) = LinkArg(it, link, "beside");
-        var far = new HashSet<string>();
-        foreach (var step in b.Out(l.To))
+        IEnumerable<string> Near(string end) => b.Out(end).Where(step =>
         {
             it.Charge(1);
-            if (kind is null || Values.Equal(step.Link.Kind, kind)) far.Add(step.To);
-        }
-        var seen = new HashSet<string> { l.From, l.To };
-        var result = new List<object?>();
-        foreach (var step in b.Out(l.From))
-        {
-            it.Charge(1);
-            if (kind is not null && !Values.Equal(step.Link.Kind, kind)) continue;
-            if (far.Contains(step.To) && seen.Add(step.To)) result.Add(Ref(b, b.SpaceById[step.To]));
-        }
-        return result;
+            return kind is null || Values.Equal(step.Link.Kind, kind);
+        }).Select(step => step.To);
+        var far = Near(l.To).ToHashSet();
+        return Near(l.From).Where(to => to != l.From && to != l.To && far.Contains(to)).Distinct().Select(to => (object?)Ref(b, b.SpaceById[to])).ToList();
     }
 
     /// <summary>Links with both ends among the given spaces of one board, in board order.</summary>

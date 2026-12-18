@@ -53,52 +53,38 @@ internal sealed class RuleSpelling
     public static RuleSpelling? For(int written, IEnumerable<string> own) =>
         written >= SchemaUpgrade.Current ? null : new RuleSpelling(written, [.. own]);
 
-    private static T Changed<T>(T now, Node was) where T : Node
-    {
-        (now.Id, now.Note, now.Offset) = (was.Id, was.Note, was.Offset);
-        return now;
-    }
-
-    private Node? Respelled(string fn, bool command, IReadOnlyList<Expr> args, Node was, Action<string> error)
+    private Node? Respelled(string fn, bool command, IReadOnlyList<Expr> args, Action<string> error)
     {
         if (_own.Contains(fn) || ByOld[fn].FirstOrDefault(r => r.Command == command && r.Until >= _written) is not { } row) return null;
         if (row.To(args) is not { } now) return null; // the wrong number of arguments: left as written, and reported as such
         if (row.Calls is { } target && _own.Contains(target))
             error($"{fn}() is now written {row.Now}, but this game has its own '{target}'. Give that another name.");
-        return Changed(now, was);
+        return now;
     }
 
-    public IReadOnlyList<Stmt> Script(IReadOnlyList<Stmt> script, Action<string> error) => [.. script.Select(s => Statement(s, error))];
+    public IReadOnlyList<Stmt> Script(IReadOnlyList<Stmt> script, Action<string> error) => [.. script.Select(s => Rule(s, error))];
 
-    private Stmt Statement(Stmt s, Action<string> error)
+    /// <summary>The same rule with every old call respelled: a new tree, each node keeping its id, note and place in the text.</summary>
+    public T Rule<T>(T rule, Action<string> error) where T : Node
     {
-        Expr E(Expr e) => Expression(e, error);
-        return s switch
+        Expr E(Expr e) => Rule(e, error);
+        Node now = rule switch
         {
-            VarStmt v => Changed(new VarStmt(v.Name, E(v.Value)), s),
-            AssignStmt a => Changed(new AssignStmt(E(a.Target), E(a.Value)), s),
-            IfStmt i => Changed(new IfStmt(E(i.Cond), Script(i.Then, error), i.Else is null ? null : Script(i.Else, error)), s),
-            ForeachStmt f => Changed(new ForeachStmt(f.Var, E(f.In), Script(f.Do, error)), s),
-            DoStmt d when d.Args.Select(E).ToList() is var args =>
-                Respelled(d.Fn, true, args, s, error) as Stmt ?? Changed(new DoStmt(d.Fn, args), s),
-            _ => s,
+            VarStmt v => new VarStmt(v.Name, E(v.Value)),
+            AssignStmt a => new AssignStmt(E(a.Target), E(a.Value)),
+            IfStmt i => new IfStmt(E(i.Cond), Script(i.Then, error), i.Else is null ? null : Script(i.Else, error)),
+            ForeachStmt f => new ForeachStmt(f.Var, E(f.In), Script(f.Do, error)),
+            DoStmt d when d.Args.Select(E).ToList() is var args => Respelled(d.Fn, true, args, error) ?? new DoStmt(d.Fn, args),
+            GetExpr g => new GetExpr(E(g.Target), g.Prop),
+            BinaryExpr b => new BinaryExpr(b.Operator, E(b.Left), E(b.Right)),
+            UnaryExpr u => new UnaryExpr(u.Operator, E(u.Operand)),
+            CondExpr c => new CondExpr(E(c.If), E(c.Then), E(c.Else)),
+            ListExpr l => new ListExpr([.. l.Items.Select(E)]),
+            LambdaExpr l => new LambdaExpr(l.Param, E(l.Body)),
+            CallExpr c when c.Args.Select(E).ToList() is var args => Respelled(c.Fn, false, args, error) ?? new CallExpr(c.Fn, args),
+            _ => rule,
         };
-    }
-
-    public Expr Expression(Expr e, Action<string> error)
-    {
-        Expr E(Expr x) => Expression(x, error);
-        return e switch
-        {
-            GetExpr g => Changed(new GetExpr(E(g.Target), g.Prop), e),
-            BinaryExpr b => Changed(new BinaryExpr(b.Operator, E(b.Left), E(b.Right)), e),
-            UnaryExpr u => Changed(new UnaryExpr(u.Operator, E(u.Operand)), e),
-            CondExpr c => Changed(new CondExpr(E(c.If), E(c.Then), E(c.Else)), e),
-            ListExpr l => Changed(new ListExpr([.. l.Items.Select(E)]), e),
-            LambdaExpr l => Changed(new LambdaExpr(l.Param, E(l.Body)), e),
-            CallExpr c when c.Args.Select(E).ToList() is var args =>
-                Respelled(c.Fn, false, args, e, error) as Expr ?? Changed(new CallExpr(c.Fn, args), e),
-            _ => e,
-        };
+        (now.Id, now.Note, now.Offset) = (rule.Id, rule.Note, rule.Offset);
+        return (T)now;
     }
 }

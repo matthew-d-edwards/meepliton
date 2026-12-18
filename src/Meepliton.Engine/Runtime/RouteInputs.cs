@@ -59,9 +59,8 @@ internal sealed class RouteDomain
 
     private string NotUsable(string label) => Board is null ? $"That is not a valid choice for '{label}'." : $"That is not a link '{label}' can use.";
 
-    /// <summary>Whether a walk that has taken these steps may arrive at a position: once each, unless <c>revisit</c>; a picked position never twice.</summary>
-    private bool MayLand(List<Step> taken, string to) =>
-        Board is null ? (Revisit || to != Start) && taken.All(t => t.To != to) : Revisit || (to != Start && taken.All(t => t.To != to));
+    /// <summary>Whether a walk that has taken these steps may arrive at a position: once each, unless <c>revisit</c>. (No step is taken twice, so with <c>next</c> no position is picked twice either way.)</summary>
+    private bool MayLand(List<Step> taken, string to) => Revisit || (to != Start && taken.All(t => t.To != to));
 
     /// <summary>Works the domain out. Null when <c>start</c> gives nothing: there is nowhere to start.</summary>
     public static RouteDomain? Build(ActionParamDef p, IRuleEvaluator evaluator, GameModel model, GameState state, Budget budget, Scope scope)

@@ -165,7 +165,7 @@ public sealed record ApplyResult(
 /// <summary>An action a player may take right now.</summary>
 /// <param name="Params">Every parameter's value for a plain action; only the picks made so far when <paramref name="Inputs"/> is set.</param>
 /// <param name="ParamLabels">Display text per parameter: card label, player name, or the value as text.</param>
-/// <param name="Inputs">What is left to fill in for an action with a pickMany, order, number, text, route or amounts parameter; null otherwise.</param>
+/// <param name="Inputs">What is left to fill in for an action with a pickMany, order, number, text or amounts parameter; null otherwise.</param>
 /// <param name="Also">True for a side move: an action the phase lets this player take although it is not their turn (format reference, 31).</param>
 public sealed record LegalAction(
     string Type,
@@ -195,12 +195,12 @@ public sealed record LegalDrag(string Piece, string? To, string? Place);
 public sealed record LegalGesture(string Kind, string Piece);
 
 /// <summary>One parameter a player still has to fill in.</summary>
-/// <param name="Kind">"pick", "pickMany", "order", "number", "text", "route" or "amounts".</param>
+/// <param name="Kind">"pick", "pickMany", "order", "number", "text" or "amounts". An order that is walked (format reference, 29) has a <paramref name="Route"/>.</param>
 /// <param name="Candidates">What may be chosen (for amounts: the kinds), or null for numbers, text and routes and when the choice depends on other inputs.</param>
 /// <param name="Min">number: the lowest value; pickMany and order: the fewest items; route: the fewest links; amounts: the smallest total.</param>
 /// <param name="Max">number: the highest value; pickMany and order: the most items; route: the most links; amounts: the largest total.</param>
 /// <param name="MaxLength">text: the most characters.</param>
-/// <param name="Route">route: where it starts and the steps it can be built from; null for every other kind.</param>
+/// <param name="Route">a walked order: where it starts and the steps it can be built from; null for every other kind.</param>
 public sealed record LegalInput(
     string Name, string Label, string Kind, IReadOnlyList<LegalCandidate>? Candidates = null,
     long? Min = null, long? Max = null, int? MaxLength = null, LegalRoute? Route = null);
@@ -211,14 +211,14 @@ public sealed record LegalInput(
 public sealed record LegalCandidate(JsonElement Value, string Label, long? Min = null, long? Max = null);
 
 /// <summary>What a client needs to let a player build a route one link at a time (format reference, 29.5).</summary>
-/// <param name="From">The key of the space the route starts at.</param>
+/// <param name="From">The key of the space the route starts at (with <c>next</c>: the value it starts at, as it is sent).</param>
 /// <param name="Steps">Every step some route may take, in search order.</param>
 /// <param name="Stops">Keys of the spaces a route may arrive at but not leave.</param>
 /// <param name="Ends">Keys of the spaces a route may finish at; null when it may finish anywhere.</param>
 /// <param name="Revisit">True when a route may pass a space more than once.</param>
 public sealed record LegalRoute(string From, IReadOnlyList<LegalRouteStep> Steps, IReadOnlyList<string> Stops, IReadOnlyList<string>? Ends, bool Revisit);
 
-/// <summary>One step of a route: along <paramref name="Link"/> (the value to send) from one space to another (keys).</summary>
+/// <summary>One step of a route: <paramref name="Link"/> is the value to send (a link, or with <c>next</c> the position reached), taking the walk from one position to another (keys).</summary>
 public sealed record LegalRouteStep(string Link, string From, string To, string Label);
 
 /// <summary>Statistics from <see cref="GameEngine.Simulate(CompiledGame, int, int, ulong, CancellationToken)"/>.</summary>

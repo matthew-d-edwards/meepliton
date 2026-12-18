@@ -143,13 +143,7 @@ internal static partial class Functions
             new("any", queries, "True when the test is true for at least one item.", [E("list"), L("where")],
                 (it, a, s) => Passing(it, a, s, "any").Any()),
             new("all", queries, "True when the test is true for every item.", [E("list"), L("where")],
-                (it, a, s) =>
-                {
-                    var call = it.Prepare(Lambda(a[1]), s);
-                    foreach (var x in Loop(it, a, s))
-                        if (!Test(call.Invoke(x), "all")) return false;
-                    return true;
-                }),
+                (it, a, s) => it.Prepare(Lambda(a[1]), s) is var call && Loop(it, a, s).All(x => Test(call.Invoke(x), "all"))),
             new("sum", queries, "The total of a list of numbers, or with an expression, like sum(hand, c => c.points), of a number worked out for each item.",
                 [E("list"), new ParamSpec("value", IsLambda: true, Optional: true)],
                 (it, a, s) =>
@@ -294,10 +288,7 @@ internal static partial class Functions
     private static List<object?> Mapped(Interpreter it, object?[] a, Scope s)
     {
         var call = it.Prepare(Lambda(a[1]), s);
-        var items = Loop(it, a, s);
-        var mapped = new List<object?>(items.Count);
-        foreach (var x in items) mapped.Add(call.Invoke(x));
-        return mapped;
+        return Loop(it, a, s).ConvertAll(call.Invoke);
     }
 
     private static object? Extreme(Interpreter it, object?[] a, Scope s, bool wantMax)
@@ -305,17 +296,11 @@ internal static partial class Functions
         var items = Loop(it, a, s);
         var call = it.Prepare(Lambda(a[1]), s);
         object? best = null;
-        long bestKey = 0;
-        var first = true;
+        long? bestKey = null;
         foreach (var x in items)
         {
             var key = Num(call.Invoke(x), wantMax ? "maxBy" : "minBy");
-            if (first || (wantMax ? key > bestKey : key < bestKey))
-            {
-                best = x;
-                bestKey = key;
-                first = false;
-            }
+            if (bestKey is not { } had || (wantMax ? key > had : key < had)) (best, bestKey) = (x, key);
         }
         return best;
     }
