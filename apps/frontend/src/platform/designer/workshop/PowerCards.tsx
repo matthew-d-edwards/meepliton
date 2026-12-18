@@ -56,7 +56,7 @@ function templates(def: GameDefinition, set: ComponentSet): Template[] {
       description: 'The player holding this piece gains 1 whenever someone else does an action.',
       disabled: val ? undefined : 'Needs a value each player has (for example coins). Add one from the Add list.',
       make: () => ({
-        patch: { rules: [...(set.rules ?? []), { id: uniqueId('earn', ids(set.rules)), on: 'acted', action: action || undefined, if: 'holderPlayer(self) != null and holderPlayer(self) != me', do: `holderPlayer(self).${val} += 1;` } as PieceRuleDef] },
+        patch: { rules: [...(set.rules ?? []), { id: uniqueId('earn', ids(set.rules)), on: 'acted', action: action || undefined, if: 'owner(self) != null and owner(self) != me', do: `owner(self).${val} += 1;` } as PieceRuleDef] },
         live: true, message: `${name} now earns 1 for its holder when someone else acts. It only works while it is in a place marked as live.`,
       }),
     },
@@ -65,7 +65,7 @@ function templates(def: GameDefinition, set: ComponentSet): Template[] {
       description: 'While this piece is in play, nobody but its holder may do one action.',
       disabled: def.actions.length > 0 ? undefined : 'Needs an action first.',
       make: () => ({
-        patch: { rules: [...(set.rules ?? []), { id: uniqueId('forbid', ids(set.rules)), on: 'check', action: action || undefined, if: 'holderPlayer(self) != me', deny: `${name} stops you doing that.` } as unknown as PieceRuleDef] },
+        patch: { rules: [...(set.rules ?? []), { id: uniqueId('forbid', ids(set.rules)), on: 'check', action: action || undefined, if: 'owner(self) != me', deny: `${name} stops you doing that.` } as unknown as PieceRuleDef] },
         live: true, message: `${name} now forbids that action to everyone but its holder. It only works while it is in a place marked as live.`,
       }),
     },

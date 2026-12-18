@@ -4,7 +4,8 @@ import type { ActionInput, Json, RouteStep } from '../../engine/types'
 import { keyOf } from './targets'
 import type { TargetIndex } from './targets'
 
-export const isRoute = (input: ActionInput): boolean => input.kind === 'route'
+/** A walked order (section 29): an order that carries `steps` where a plain order carries `candidates`. */
+export const isRoute = (input: ActionInput): boolean => input.kind === 'order' && input.steps !== undefined
 
 const stepsOf = (input: ActionInput): readonly RouteStep[] => input.steps ?? []
 
@@ -88,9 +89,10 @@ export function routeTable(input: ActionInput, picked: readonly string[], ix: Ta
     taps.set(space, picked.slice(0, i))
   })
   // Links are marked whether or not they are places on the table: the board draws a link by its key either way.
+  // (With `next` a pick is the space reached: the trail has set its way back already.)
   picked.forEach((link, i) => {
     ids.add(link)
-    taps.set(link, picked.slice(0, i))
+    if (!taps.has(link)) taps.set(link, picked.slice(0, i))
   })
   const next = nextSteps(input, picked)
   const toCount = new Map<string, number>()

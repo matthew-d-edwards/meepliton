@@ -383,8 +383,11 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
     const N = (i: number, label: string): ReactNode => (isFormula(arg(i), env, 'number')
       ? <FormulaSlot label={label} node={arg(i)} env={env} want="number" ro={ro} onChange={n => setArg(i, n)} /> : <Chip e={arg(i)} env={env} />)
     switch (a.fn) {
-      case 'move': return a.args.length === 2 ? <>Move {P(0, 'piece', 'Piece to move')} to {P(1, 'place', 'Place to move it to')}</> : null
-      case 'moveToBottom': return a.args.length === 2 ? <>Move {P(0, 'piece', 'Piece to move')} to the bottom of {P(1, 'place', 'Place')}</> : null
+      case 'move': {
+        const end = a.args[2]
+        if (a.args.length === 3 && isLit(end) && end.value === 'bottom') return <>Move {P(0, 'piece', 'Piece to move')} to the bottom of {P(1, 'place', 'Place')}</>
+        return a.args.length === 2 ? <>Move {P(0, 'piece', 'Piece to move')} to {P(1, 'place', 'Place to move it to')}</> : null
+      }
       case 'moveTop': return a.args.length === 3
         ? <>Move the top {N(2, 'How many pieces')} piece(s) of {P(0, 'place', 'Place to take from')} to {P(1, 'place', 'Place to move them to')}</> : null
       case 'moveAll': return a.args.length === 2 ? <>Move everything from {P(0, 'place', 'Place to take from')} to {P(1, 'place', 'Place to move to')}</> : null

@@ -230,7 +230,7 @@ describe('every message the server can send becomes a sentence', () => {
 })
 
 describe('what the Workshop works out itself', () => {
-  const blankWith = (effect: string): GameDefinition => ({ schemaVersion: 3, meta: { name: 'Blank', description: '', minPlayers: 2, maxPlayers: 2 }, components: [], zones: [], vars: [],
+  const blankWith = (effect: string): GameDefinition => ({ schemaVersion: 4, meta: { name: 'Blank', description: '', minPlayers: 2, maxPlayers: 2 }, components: [], zones: [], vars: [],
     phases: [{ id: 'play', label: 'Play', active: 'current', actions: ['score'] }],
     actions: [{ id: 'score', label: 'Score a point', params: [], require: [], effect }] } as unknown as GameDefinition)
 

@@ -3,7 +3,6 @@ import type {
   AssetInfo, Catalog, DefinitionDetail, DefinitionMember, DefinitionSummary, DefinitionVisibility, Diagnostic, Expr, GameDefinition,
   OptionValue, SimulationReport, Stmt, TableSetupRequest,
 } from '../../engine/types'
-import { upgradeDefinition } from '../../engine/upgrade'
 
 export class ApiError extends Error {
   readonly status: number
@@ -16,6 +15,9 @@ export class ApiError extends Error {
 }
 
 const BASE = '/api/designer'
+
+/** The definition format this build writes (engine-core-format 32.1). */
+export const SCHEMA_VERSION = 4
 
 export const ASSET_LIMITS = { maxFileBytes: 3 * 1024 * 1024, maxFiles: 120, maxTotalBytes: 40 * 1024 * 1024 } as const
 export { assetUrl } from '../../games/custom/images'
@@ -56,17 +58,30 @@ function readMessage(p: unknown): string | null {
 export interface ValidateResult { diagnostics: Diagnostic[]; normalized: GameDefinition | null }
 export interface ParseResult { node: Expr | Stmt[] | null; diagnostics: Diagnostic[] }
 export interface SaveResult { revision: number; diagnostics: Diagnostic[] }
+export interface UpgradeResult { definition: GameDefinition; from: number; to: number }
 export interface PlayResult { roomId: string; joinCode: string }
+
+/** True when the definition states a version older than this build writes (anything else is left to validate). */
+export function isOlder(def: GameDefinition): boolean {
+  const v = (def as unknown as { schemaVersion?: unknown }).schemaVersion
+  return typeof v === 'number' && v < SCHEMA_VERSION
+}
+
+/** The definition at the current version: asked of the server, and only when it is older. A refusal is an ApiError. */
+export async function upgraded(def: GameDefinition): Promise<GameDefinition> {
+  return isOlder(def) ? (await designerApi.upgrade(def)).definition : def
+}
 
 export const designerApi = {
   catalog: () => request<Catalog>('GET', '/catalog'),
   list: () => request<DefinitionSummary[]>('GET', '/definitions'),
   create: (input: { name?: string; templateId?: string }) => request<{ id: string }>('POST', '/definitions', input),
-  /** The one place a stored definition comes in: a game saved in an older version is upgraded here (engine/upgrade.ts). */
+  /** The one place a stored definition comes in: a game saved in an older version is upgraded by the server. */
   get: async (id: string): Promise<DefinitionDetail> => {
     const detail = await request<DefinitionDetail>('GET', `/definitions/${encodeURIComponent(id)}`)
-    return { ...detail, content: upgradeDefinition(detail.content) }
+    return { ...detail, content: await upgraded(detail.content) }
   },
+  upgrade: (definition: GameDefinition) => request<UpgradeResult>('POST', '/upgrade', { definition }),
   save: (id: string, content: GameDefinition, revision: number) =>
     request<SaveResult>('PUT', `/definitions/${encodeURIComponent(id)}`, { content, revision }),
   remove: (id: string) => request<void>('DELETE', `/definitions/${encodeURIComponent(id)}`),

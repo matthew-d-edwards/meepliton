@@ -82,7 +82,7 @@ function isSwitch(def: GameDefinition, prop: string): boolean {
 type Kind = 'player' | 'piece' | 'space' | 'link' | 'number' | 'item'
 
 /** What a step made up and kept (`work out x`), for words and for spotting well-known shapes. */
-interface Local { phrase: string; value?: Arg }
+interface Local { phrase: string; value?: Arg; kind?: Kind | null }
 
 interface Cx {
   env: Env
@@ -103,9 +103,9 @@ const withName = (cx: Cx, name: string, local: Local): Cx => ({ ...cx, names: ne
 const rememberedKind = (k: 'number' | 'list' | 'piece' | 'player' | 'place'): Kind | null => (k === 'list' ? null : k === 'place' ? 'space' : k)
 
 const ZONE_CALLS = new Set(['allOn'])
-const SPACE_CALLS = new Set(['spaces', 'cells', 'corners', 'beside', 'linked', 'ray', 'around', 'reachable', 'spread', 'line'])
+const SPACE_CALLS = new Set(['spaces', 'cells', 'corners', 'beside', 'linked', 'ray', 'around', 'reachable', 'line'])
 const LINK_CALLS = new Set(['links', 'linksAt', 'linksBetween', 'linksWithin'])
-const KEEP_KIND_CALLS = new Set(['filter', 'sortBy', 'take', 'drop', 'reverse', 'distinct', 'without', 'concat', 'union', 'intersect', 'minBy', 'maxBy', 'first', 'last', 'top', 'bottom'])
+const KEEP_KIND_CALLS = new Set(['filter', 'sortBy', 'take', 'drop', 'reverse', 'distinct', 'without', 'concat', 'union', 'intersect', 'minBy', 'maxBy', 'first', 'last'])
 
 /** What the members of a list are, when that can be told from how the list is made. */
 function elemKind(list: Arg | undefined, cx: Cx): Kind | null {
@@ -129,6 +129,21 @@ function elemKind(list: Arg | undefined, cx: Cx): Kind | null {
   return null
 }
 
+/** A place itself (a zone, or a space), not a list made from one: first and last of it are its bottom and top piece. */
+function isPlace(a: Arg | undefined, cx: Cx): boolean {
+  if (!isNode(a)) return false
+  if (a.op === 'ref') {
+    const l = cx.names.get(a.name)
+    if (l?.kind === 'space') return true
+    if (l?.value !== undefined && l.value !== a) return isPlace(l.value, cx)
+    if (l === undefined && (cx.env.inputVars?.includes(a.name) || cx.env.params.some(x => x.name === a.name))) return (usageKind(a.name, cx.root, cx) ?? (a.name.length === 1 ? LETTER_KIND[a.name] ?? null : null)) === 'space'
+    return !!zoneOf(cx.env.def, a.name) || cx.env.placeVars?.includes(a.name) === true
+  }
+  if (a.op === 'get') return !!zoneOf(cx.env.def, a.prop)
+  if (a.op === 'call') return a.fn === 'space' || a.fn === 'spaceOf' || a.fn === 'go' || a.fn === 'step'
+  return false
+}
+
 /** What a single value is, when that can be told from how it is made. */
 function valueKind(e: Arg | undefined, cx: Cx): Kind | null {
   if (!isNode(e)) return typeof e === 'number' ? 'number' : null
@@ -141,10 +156,11 @@ function valueKind(e: Arg | undefined, cx: Cx): Kind | null {
     return l?.value !== undefined && l.value !== e ? valueKind(l.value, cx) : null
   }
   if (e.op === 'call') {
-    if (['spaceOf', 'space', 'cell', 'go', 'step'].includes(e.fn)) return 'space'
-    if (['top', 'bottom', 'holder', 'on'].includes(e.fn)) return 'piece'
-    if (['next', 'prev', 'holderPlayer', 'owner'].includes(e.fn)) return 'player'
-    if (['count', 'random', 'sumOf', 'sum', 'min', 'max', 'distance', 'indexOf', 'row', 'col'].includes(e.fn)) return 'number'
+    if (['spaceOf', 'space', 'go', 'step'].includes(e.fn)) return 'space'
+    if (['holder', 'on'].includes(e.fn)) return 'piece'
+    if (['next', 'prev', 'owner'].includes(e.fn)) return 'player'
+    if (['count', 'random', 'sum', 'min', 'max', 'distance', 'indexOf'].includes(e.fn)) return 'number'
+    if (['first', 'last'].includes(e.fn) && isPlace(e.args[0], cx)) return 'piece'
     if (['first', 'last', 'at'].includes(e.fn)) return elemKind(e.args[0], cx)
   }
   if (e.op === 'binary' && ['+', '-', '*', '/', '%'].includes(e.operator)) return 'number'
@@ -181,11 +197,12 @@ function usageKind(name: string, body: unknown, cx: Cx): Kind | null {
     if (n.op === 'get' && isNode(n.target) && n.target.op === 'ref' && n.target.name === name) {
       if (n.prop === 'name' || n.prop === 'seat' || varOf(cx.env.def, n.prop)?.scope === 'player' || zoneOf(cx.env.def, n.prop)?.scope === 'player') found = 'player'
       else if (props.has(n.prop)) found = 'piece'
+      else if (n.prop === 'row' || n.prop === 'col') found = 'space'
     }
     if (n.op === 'binary' && ['+', '-', '*', '/', '%', '<', '>', '<=', '>='].includes(n.operator) && [n.left, n.right].some(x => isNode(x) && x.op === 'ref' && x.name === name)) found = 'number'
     if (n.op === 'call' && n.args.some(a => isNode(a) && a.op === 'ref' && a.name === name)) {
-      if (['spaceOf', 'owner', 'holderPlayer', 'zoneOf', 'holder'].includes(n.fn)) found = 'piece'
-      else if (['row', 'col', 'linked', 'around'].includes(n.fn)) found = 'space'
+      if (['spaceOf', 'owner', 'zoneOf', 'holder'].includes(n.fn)) found = 'piece'
+      else if (['linked', 'around'].includes(n.fn)) found = 'space'
       else if (['next', 'prev', 'opponents', 'teammates'].includes(n.fn)) found = 'player'
     }
   })
@@ -195,7 +212,7 @@ function usageKind(name: string, body: unknown, cx: Cx): Kind | null {
 /** A name of a loop or a "where", given the list it runs over and what the loop does with it. */
 function loopLocal(name: string, list: Arg | undefined, cx: Cx, body?: unknown): Local {
   const kind = loopKind(name, list, cx, body)
-  return { phrase: localPhrase(name, kind, undefined, cx.used) }
+  return { phrase: localPhrase(name, kind, undefined, cx.used), kind }
 }
 
 /** The kind a loop's members are. */
@@ -487,13 +504,14 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
   const inLoop = (): { cx2: Cx; list: string; kind: Kind | null } => {
     const list = a(0)
     const kind = l ? loopKind(l.param, args[0], cx, l.body) : null
-    return { cx2: l ? withName(cx, l.param, { phrase: localPhrase(l.param, kind, undefined, cx.used) }) : cx, list, kind }
+    return { cx2: l ? withName(cx, l.param, { phrase: localPhrase(l.param, kind, undefined, cx.used), kind }) : cx, list, kind }
   }
   const body = (c2: Cx): string => (l ? say(l.body, c2) : '')
   const wrap = (...parts: string[]) => (build: () => string): string => fit(parts, build, e)
   switch (fn) {
     // lists
     case 'count': {
+      if (l) { const { cx2, list } = inLoop(); const b = body(cx2); if (isHand(b)) return HAND; return wrap(list, b)(() => `how many in ${list} where ${b}`) }
       const x = args[0]
       if (isNode(x) && x.op === 'ref' && x.name === 'players') return 'the number of players'
       const k = elemKind(x, cx)
@@ -505,8 +523,8 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
       if (isNode(u) && u.op === 'call' && userFn(def, u.fn)) return sayUser(u.fn, u.args, cx, 'empty')
       const x = a(0); return wrap(x)(() => `${x} is empty`)
     }
-    case 'first': { const x = a(0); return wrap(x)(() => `the first of ${x}`) }
-    case 'last': { const x = a(0); return wrap(x)(() => `the last of ${x}`) }
+    case 'first': { const x = a(0); const place = isPlace(args[0], cx); return wrap(x)(() => (place ? `the bottom piece of ${x}` : `the first of ${x}`)) }
+    case 'last': { const x = a(0); const place = isPlace(args[0], cx); return wrap(x)(() => (place ? `the top piece of ${x}` : `the last of ${x}`)) }
     case 'at': {
       const x = a(0); const i = a(1)
       const nextIn = ringNext(args[0], args[1])
@@ -528,9 +546,6 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
     case 'intersect': { const x = a(0); const n = a(1); return wrap(x, n)(() => `what ${x} and ${n} both have`) }
     case 'union': { const x = a(0); const n = a(1); return wrap(x, n)(() => `everything in ${x} or ${n}`) }
     case 'repeat': { const x = a(0); const n = a(1); return wrap(x, n)(() => `${x} repeated ${n} times`) }
-    case 'sumOf': { const x = a(0); return wrap(x)(() => `the total of ${x}`) }
-    case 'minOf': { const x = a(0); return wrap(x)(() => `the smallest of ${x}`) }
-    case 'maxOf': { const x = a(0); return wrap(x)(() => `the largest of ${x}`) }
     // queries
     case 'filter': {
       const { cx2, list, kind } = inLoop(); const b = body(cx2)
@@ -543,7 +558,6 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
       const { cx2, list } = inLoop(); const b = body(cx2)
       return wrap(list, b)(() => `${b}, for each one in ${list}`)
     }
-    case 'countWhere': { const { cx2, list } = inLoop(); const b = body(cx2); if (isHand(b)) return HAND; return wrap(list, b)(() => `how many in ${list} where ${b}`) }
     case 'any': case 'all': {
       const { cx2, list, kind } = inLoop(); const b = body(cx2)
       if (isHand(b)) return HAND
@@ -552,19 +566,18 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
       const r = rangeOf(args[0], cx)
       return wrap(list, b)(() => `${some ? 'some' : 'every'} ${r ? `number from ${r}` : `${who ?? 'one'}${within(args[0], list)}`} where ${b}`)
     }
-    case 'sum': { const { cx2, list } = inLoop(); const b = body(cx2); if (isHand(b)) return HAND; return wrap(list, b)(() => `the total of ${b} over ${list}`) }
+    case 'sum': {
+      if (!l) { const x = a(0); return wrap(x)(() => `the total of ${x}`) }
+      const { cx2, list } = inLoop(); const b = body(cx2); if (isHand(b)) return HAND; return wrap(list, b)(() => `the total of ${b} over ${list}`) }
     case 'maxBy': { const { cx2, list } = inLoop(); const b = body(cx2); if (isHand(b)) return HAND; return wrap(list, b)(() => `the one in ${list} with the most ${b}`) }
     case 'minBy': { const { cx2, list } = inLoop(); const b = body(cx2); if (isHand(b)) return HAND; return wrap(list, b)(() => `the one in ${list} with the least ${b}`) }
     case 'sortBy': { const { cx2, list } = inLoop(); const b = body(cx2); if (isHand(b)) return HAND; return wrap(list, b)(() => `${list} sorted by ${b}, smallest first`) }
     // zones and pieces
-    case 'top': { const x = a(0); return wrap(x)(() => `the top piece of ${x}`) }
-    case 'bottom': { const x = a(0); return wrap(x)(() => `the bottom piece of ${x}`) }
     case 'on': { const x = a(0); return wrap(x)(() => `what sits on ${x}`) }
     case 'holder': { const x = a(0); return wrap(x)(() => `the piece ${x} sits on`) }
     case 'allOn': { const x = a(0); return wrap(x)(() => `every piece on ${x}`) }
     case 'zoneOf': { const x = a(0); return wrap(x)(() => `the place ${x} is in`) }
     case 'owner': { const x = a(0); return wrap(x)(() => `the player whose place ${x} is in`) }
-    case 'holderPlayer': { const x = a(0); return wrap(x)(() => `the player holding ${x}`) }
     case 'ask': { const x = a(0); const n = a(1); return wrap(x, n)(() => `${n} of ${x}`) }
     case 'modified': { const x = a(0); const n = a(1); return wrap(x, n)(() => `${n} after ${x} changes`) }
     // boards
@@ -574,7 +587,7 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
     case 'beside': { const x = a(0); const k = args[1] === undefined ? '' : a(1); return wrap(x, k)(() => `the spaces beside ${x}${k ? ` (${k})` : ''}`) }
     case 'linksWithin': { const x = a(0); const k = args[1] === undefined ? '' : a(1); return wrap(x, k)(() => `the ${k ? `${k} ` : ''}links inside ${x}`) }
     case 'links': { const x = a(0); const k = args[1] === undefined ? '' : a(1); return wrap(x, k)(() => `every ${k ? `${k} ` : ''}link of ${x}`) }
-    case 'space': case 'cell': {
+    case 'space': {
       const board = a(0)
       if (args.length >= 3) { const r = a(1); const c = a(2); return wrap(board, r, c)(() => `the space of ${board} in row ${r} and column ${c}`) }
       const n = a(1); return wrap(board, n)(() => `space ${n} of ${board}`)
@@ -586,15 +599,22 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
     case 'linksAt': { const x = a(0); const k = args[1] === undefined ? '' : a(1); return wrap(x, k)(() => `the ${k ? `${k} ` : ''}links touching ${x}`) }
     case 'ends': { const x = a(0); return wrap(x)(() => `the two spaces ${x} joins`) }
     case 'linksBetween': { const x = a(0); const n = a(1); return wrap(x, n)(() => `the links between ${x} and ${n}`) }
-    case 'distance': { const x = a(0); const n = a(1); return wrap(x, n)(() => `the fewest steps from ${x} to ${n}`) }
-    case 'reachable': { const x = a(0); return wrap(x)(() => `the spaces reachable from ${x}`) }
-    case 'spread': { const x = a(0); return wrap(x)(() => `the spaces around ${x} that grow outward`) }
+    case 'distance': {
+      const x = a(0); const n = a(1)
+      return wrap(x, n)(() => (lam(args[2]) ? `the cheapest route cost from ${x} to ${n}` : `the fewest steps from ${x} to ${n}`))
+    }
+    case 'reachable': {
+      const x = a(0)
+      const test = (i: number, kind: Kind): string => { const t = lam(args[i]); return t ? say(t.body, withName(cx, t.param, { phrase: localPhrase(t.param, kind, undefined, cx.used), kind })) : '' }
+      const via = test(1, 'link'); const only = test(2, 'space')
+      const along = !lam(args[1]) ? '' : isHand(via) ? ' along certain links' : ` along links where ${via}`
+      const through = !lam(args[2]) ? '' : isHand(only) ? ' through certain spaces' : ` through spaces where ${only}`
+      const full = wrap(x, isHand(via) ? '' : via, isHand(only) ? '' : only)(() => `the spaces reachable from ${x}${along}${through}`)
+      return isHand(full) ? wrap(x)(() => `the spaces reachable from ${x}`) : full
+    }
     case 'groups': { const x = a(0); return wrap(x)(() => `${x} split into connected groups`) }
-    case 'pathCost': { const x = a(0); const n = a(1); return wrap(x, n)(() => `the cheapest route cost from ${x} to ${n}`) }
     case 'longestTrail': { const x = a(0); return wrap(x)(() => `the longest unbroken trail through ${x}`) }
     case 'spaceOf': { const x = a(0); return wrap(x)(() => `the space ${x} is on`) }
-    case 'row': { const x = a(0); return wrap(x)(() => `the row of ${x}`) }
-    case 'col': { const x = a(0); return wrap(x)(() => `the column of ${x}`) }
     case 'rows': { const x = a(0); return wrap(x)(() => `the number of rows of ${x}`) }
     case 'cols': { const x = a(0); return wrap(x)(() => `the number of columns of ${x}`) }
     case 'step': { const x = a(0); const r = a(1); const c = a(2); return wrap(x, r, c)(() => `the space ${r} rows and ${c} columns from ${x}`) }
@@ -615,8 +635,8 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
     case 'startsWith': { const x = a(0); const n = a(1); return wrap(x, n)(() => `${x} starts with ${n}`) }
     case 'endsWith': { const x = a(0); const n = a(1); return wrap(x, n)(() => `${x} ends with ${n}`) }
     case 'containsText': { const x = a(0); const n = a(1); return wrap(x, n)(() => `${x} has ${n} in it`) }
-    case 'min': { const x = a(0); const n = a(1); return wrap(x, n)(() => `the smaller of ${x} and ${n}`) }
-    case 'max': { const x = a(0); const n = a(1); return wrap(x, n)(() => `the larger of ${x} and ${n}`) }
+    case 'min': { const x = a(0); if (args.length === 1) return wrap(x)(() => `the smallest of ${x}`); const n = a(1); return wrap(x, n)(() => `the smaller of ${x} and ${n}`) }
+    case 'max': { const x = a(0); if (args.length === 1) return wrap(x)(() => `the largest of ${x}`); const n = a(1); return wrap(x, n)(() => `the larger of ${x} and ${n}`) }
     case 'abs': { const x = a(0); return wrap(x)(() => `${x} without its sign`) }
     case 'str': { const x = a(0); return wrap(x)(() => `${x} as text`) }
     case 'put': { const x = a(0); const i = a(1); const v = a(2); return wrap(x, i, v)(() => `${x} with ${i} set to ${v}`) }
@@ -690,10 +710,10 @@ function doStep(s: Extract<Stmt, { op: 'do' }>, cx: Cx, brief: boolean): string 
   const x = (e: Arg | undefined): string => say(e, cx)
   switch (s.fn) {
     case 'move': {
+      if (a[2] !== undefined) return `Move ${x(a[0])} to the ${a[2] === 'bottom' || (isNode(a[2]) && a[2].op === 'lit' && a[2].value === 'bottom') ? 'bottom' : 'top'} of ${x(a[1])}`
       const track = trackStep(a[0], a[1], cx)
       return track ? `Move ${track}` : `Move ${x(a[0])} to ${x(a[1])}`
     }
-    case 'moveToBottom': return `Move ${x(a[0])} to the bottom of ${x(a[1])}`
     case 'moveTop': return `Move the top ${x(a[2])} of ${x(a[0])} to ${x(a[1])}`
     case 'moveAll': return `Move everything from ${x(a[0])} to ${x(a[1])}`
     case 'reveal': return `Show ${x(a[0])} to ${x(a[1])}`
@@ -759,7 +779,7 @@ function step(s: Stmt, cx: Cx, brief: boolean): string {
 function localsOf(steps: Stmt[], cx: Cx): Cx {
   let c = cx
   for (const s of steps) {
-    if (s.op === 'var') c = withName(c, s.name, { phrase: localPhrase(s.name, valueKind(s.value, c), s.value, c.used), value: s.value })
+    if (s.op === 'var') c = withName(c, s.name, { phrase: localPhrase(s.name, valueKind(s.value, c), s.value, c.used), value: s.value, kind: valueKind(s.value, c) })
     else if (s.op === 'if') { c = localsOf(s.then, c); if (s.else) c = localsOf(s.else, c) }
     else if (s.op === 'foreach') c = localsOf(s.do, c)
   }

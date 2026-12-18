@@ -4,7 +4,7 @@ import { spacesThenLinks, valueIds, valuesAfterWhose, valuesOf, withBoardWho, wi
 import { addDeclaredValue, setBoardWho } from '../platform/designer/workshop/commands'
 
 const def = {
-  schemaVersion: 3, meta: { name: 'T' },
+  schemaVersion: 4, meta: { name: 'T' },
   components: [{ id: 'men', zone: 'home', vars: [{ id: 'king', initial: false }] }],
   zones: [{ id: 'home', scope: 'player', visibility: 'owner', vars: [{ id: 'heat', initial: 0, visibility: 'owner' }] }],
   boards: [{ id: 'sea', scope: 'player', vars: [{ id: 'shot', initial: 'none' }, { id: 'toll', on: 'link', initial: 2 }] }],

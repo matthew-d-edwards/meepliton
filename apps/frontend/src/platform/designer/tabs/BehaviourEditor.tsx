@@ -90,7 +90,7 @@ export function AbilityRow({ path, name, value, kind, onKind, onValue, onRename,
       </fieldset>
       {kind === 'script'
         ? <ScriptSlot path={slotPath} label={`Steps for ${name || 'this ability'}`} optional value={value as Script | undefined} params={['self', 'me', 'args']}
-            hint="Runs when something calls run(piece, name). self is this piece, me is the player acting. Example: move(top(next(me).hand), me.hand);"
+            hint="Runs when something calls run(piece, name). self is this piece, me is the player acting. Example: move(last(next(me).hand), me.hand);"
             onChange={onValue} />
         : <ExprSlot path={slotPath} label={`Value of ${name || 'this ability'}`} optional value={value as Expr | undefined} params={['self']}
             hint="Worked out when something calls ask(piece, name). self is this piece. Example: count(me.hand)"

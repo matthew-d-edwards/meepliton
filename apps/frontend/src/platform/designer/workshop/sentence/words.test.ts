@@ -109,7 +109,7 @@ const TABLE: [game: string, where: string, words: string][] = [
   ["honeycomb-hollow", "action sell effect", "For each piece, move that piece to Market stall, and 5 more steps"],
   ["honeycomb-hollow", "action sell pick 0", "worked out by hand"],
   ["honeycomb-hollow", "calc capOf", "the number of players plus that space’s extra"],
-  ["honeycomb-hollow", "calc kindIn", "nothing if that space is empty, otherwise the item of the first of that space"],
+  ["honeycomb-hollow", "calc kindIn", "nothing if that space is empty, otherwise the item of the bottom piece of that space"],
   ["magpie", "action call pick 0", "All cards"],
   ["magpie", "rule deckOut if", "Centre card is empty"],
   ["magpie", "calc shared", "the first of what that piece’s symbols and that piece’s symbols both have"],
@@ -260,7 +260,7 @@ const get = (target: Expr, prop: string): Expr => ({ op: 'get', target, prop })
 const lit = (value: string): Expr => ({ op: 'lit', value })
 
 const RACE = {
-  schemaVersion: 3, meta: { name: 'Race', description: '', minPlayers: 2, maxPlayers: 4 }, components: [], zones: [], phases: [], actions: [],
+  schemaVersion: 4, meta: { name: 'Race', description: '', minPlayers: 2, maxPlayers: 4 }, components: [], zones: [], phases: [], actions: [],
   boards: [{ id: 'track', label: 'Track', generate: { kind: 'track', count: 20 } }],
   vars: [{ id: 'pawn', label: 'Pawn', scope: 'player', initial: null }],
 } as unknown as GameDefinition

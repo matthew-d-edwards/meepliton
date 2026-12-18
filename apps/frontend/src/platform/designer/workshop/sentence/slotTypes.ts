@@ -86,14 +86,14 @@ export function varType(v: VarDef): SlotType {
 function columnType(def: GameDefinition, prop: string): SlotType {
   if (prop === 'id' || prop === 'kind') return 'text'
   const vs = knownProps(def).get(prop) ?? []
-  if (vs.length === 0) return 'any'
+  if (vs.length === 0) return prop === 'row' || prop === 'col' ? 'number' : 'any'
   if (vs.every(v => typeof v === 'number')) return 'number'
   if (vs.every(v => typeof v === 'string')) return 'text'
   if (vs.every(v => typeof v === 'boolean')) return 'bool'
   return 'any'
 }
 
-const NUMBER_FNS = new Set(['count', 'countWhere', 'sum', 'sumOf', 'minOf', 'maxOf', 'min', 'max', 'abs', 'random', 'length', 'rows', 'cols', 'row', 'col', 'indexOf', 'pathCost', 'floor', 'ceil', 'round', 'seat'])
+const NUMBER_FNS = new Set(['count', 'sum', 'min', 'max', 'abs', 'random', 'length', 'rows', 'cols', 'indexOf', 'distance', 'floor', 'ceil', 'round', 'seat'])
 const BOOL_FNS = new Set(['any', 'all', 'isEmpty', 'contains', 'containsText', 'startsWith', 'endsWith', 'has'])
 const TEXT_FNS = new Set(['str', 'join', 'upper', 'lower', 'seatColor'])
 const LIST_SPACE_FNS = new Set(['spaces', 'linked', 'ray', 'around', 'reachable', 'line', 'linksAt', 'cells', 'corners', 'beside', 'linksWithin'])
@@ -134,10 +134,12 @@ export function typeOf(n: Expr | Arg | undefined, env: Env, depth = 0): SlotType
   if (BOOL_FNS.has(f)) return 'bool'
   if (TEXT_FNS.has(f)) return 'text'
   switch (f) {
-    case 'next': case 'prev': case 'holderPlayer': case 'owner': return 'player'
+    case 'next': case 'prev': case 'owner': return 'player'
     case 'opponents': case 'teammates': return 'list:player'
-    case 'top': case 'bottom': case 'minBy': case 'maxBy': return f === 'top' || f === 'bottom' ? 'piece' : typeOfElem(elemKindOf(a0, env))
+    case 'minBy': case 'maxBy': return typeOfElem(elemKindOf(a0, env))
     case 'first': case 'last': case 'at': {
+      // A place itself (a zone, a space): its last piece is the top one.
+      if (f !== 'at' && (typeOf(a0, env, depth + 1) === 'place' || typeOf(a0, env, depth + 1) === 'space')) return 'piece'
       const ek = elemKindOf(a0, env)
       return ek === 'player' ? 'player' : ek === 'piece' ? 'piece' : ek === 'place' ? 'space' : 'any'
     }
@@ -210,23 +212,24 @@ export function callWants(fn: string, count: number, env: Env): SlotType[] {
   const user = (env.def.functions ?? []).some(f => f.id === fn) || env.procedures.some(p => p.id === fn)
   if (user) return fill()
   switch (fn) {
-    case 'min': case 'max': return fill('number', 'number')
-    case 'minOf': case 'maxOf': case 'sumOf': case 'count': case 'first': case 'last': case 'top': case 'bottom': case 'reverse': case 'distinct': case 'length': return fill('list')
-    case 'countWhere': case 'filter': case 'sortBy': case 'minBy': case 'maxBy': case 'map': case 'any': case 'all': return fill('list', 'bool')
-    case 'sum': return fill('list', 'number')
+    case 'min': case 'max': return count === 1 ? fill('list') : fill('number', 'number')
+    case 'first': case 'last': case 'reverse': case 'distinct': case 'length': return fill('list')
+    case 'count': case 'filter': case 'sortBy': case 'minBy': case 'maxBy': case 'map': case 'any': case 'all': return fill('list', 'bool')
+    case 'sum': return count === 1 ? fill('list') : fill('list', 'number')
     case 'at': return fill('list', 'number')
     case 'take': case 'drop': return fill('list', 'number')
     case 'indexOf': case 'contains': case 'without': return fill('list', 'any')
     case 'join': return fill('list', 'text')
     case 'str': return fill('any')
     case 'go': return fill('space', 'text')
-    case 'pathCost': return fill('space', 'space', 'number')
+    case 'distance': return fill('space', 'space', 'number')
+    case 'reachable': return fill('space', 'bool', 'bool')
     case 'range': case 'random': return fill('number', 'number')
     case 'abs': return fill('number')
     case 'next': case 'prev': case 'seatColor': case 'opponents': case 'teammates': return fill('player')
-    case 'holderPlayer': case 'zoneOf': case 'spaceOf': case 'owner': return fill('piece')
+    case 'zoneOf': case 'spaceOf': case 'owner': return fill('piece')
     case 'isEmpty': return fill('list')
-    case 'on': case 'row': case 'col': case 'around': case 'allOn': return fill('space')
+    case 'on': case 'around': case 'allOn': return fill('space')
     case 'linksAt': return fill('space', 'text')
     case 'rows': case 'cols': case 'spaces': case 'cells': case 'corners': return fill('board')
     case 'beside': return fill('any', 'text')
@@ -246,8 +249,7 @@ export function stepWants(s: { op: string } & Record<string, unknown>, env: Env)
       const n = args.length
       const fill = (...t: SlotType[]): SlotType[] => Array.from({ length: n }, (_, i) => t[i] ?? 'any')
       switch (s.fn as string) {
-        case 'move': return fill('piece', 'place')
-        case 'moveToBottom': return fill('piece', 'place')
+        case 'move': return fill('piece', 'place', 'text')
         case 'moveTop': return fill('place', 'place', 'number')
         case 'moveAll': return fill('place', 'place')
         case 'hide': case 'unhide': case 'destroy': return fill('piece')
@@ -300,7 +302,7 @@ export function childSlots(n: Expr, env: Env): ChildSlot[] {
       const ek = elemKindOf(n.args[0], env)
       return n.args.map((a, i) => {
         if (isLambda(a)) {
-          const bound = bindElem(env, a.param, n.fn === 'pathCost' ? 'piece' : ek)
+          const bound = bindElem(env, a.param, n.fn === 'distance' ? 'piece' : ek)
           return { want: w[i], node: a.body, env: bound, put: (v: Arg) => ({ ...n, args: n.args.map((x, j) => (j === i ? ({ op: 'lambda', param: a.param, body: v as Expr } as Lambda) : x)) }) }
         }
         return { want: w[i], node: a, env, put: (v: Arg) => ({ ...n, args: n.args.map((x, j) => (j === i ? v : x)) }) }
@@ -395,10 +397,10 @@ const OPS: Partial<Record<SlotType, { op: string; label: string; group: string }
   ],
   text: [{ op: 'lit', label: 'a word', group: 'A value' }, { op: 'text', label: 'words with values in them', group: 'A value' }],
   bool: [{ op: 'bool', label: 'yes or no', group: 'A value' }, { op: 'test', label: 'a test…', group: 'A value' }],
-  piece: [{ op: 'top', label: 'the top piece of…', group: 'Pieces' }, { op: 'first', label: 'the first piece of…', group: 'Pieces' }, { op: 'last', label: 'the last piece of…', group: 'Pieces' }],
+  piece: [{ op: 'last', label: 'the top piece of…', group: 'Pieces' }, { op: 'first', label: 'the bottom piece of…', group: 'Pieces' }],
   space: [{ op: 'go', label: 'the space reached from…', group: 'Places' }, { op: 'un:spaceOf', label: 'the space that holds…', group: 'Places' }],
   place: [{ op: 'un:zoneOf', label: 'the place that holds…', group: 'Places' }],
-  player: [{ op: 'un:holderPlayer', label: 'the player holding…', group: 'Players' }],
+  player: [{ op: 'un:owner', label: 'the player holding…', group: 'Players' }],
   any: [{ op: 'prop', label: 'the value named…', group: 'Work it out' }, { op: 'count', label: 'how many are in…', group: 'Work it out' }],
 }
 
@@ -406,9 +408,9 @@ const OPS: Partial<Record<SlotType, { op: string; label: string; group: string }
 export const OP_LABEL: Record<string, string> = {
   num: 'a number', byCount: 'by player count', lit: 'a word', bool: 'yes or no', nothing: 'nothing', text: 'words with values in them', test: 'a test…', cond: 'if…then…otherwise',
   'op:+': 'plus', 'op:-': 'minus', 'op:*': 'times', 'op:/': 'divided by', 'op:%': 'what is left after dividing by', min: 'the smaller of', max: 'the larger of',
-  count: 'how many are in…', sum: 'the total of…', sumOf: 'the total of the numbers in…', minOf: 'the smallest of…', maxOf: 'the largest of…',
-  prop: 'the value named…', first: 'the first of…', last: 'the last of…', top: 'the top piece of…', at: 'the item at position…', indexOf: 'the position of…', list: 'a list',
-  minBy: 'the one with the smallest…', maxBy: 'the one with the largest…', go: 'the space reached from…', join: 'a list written out as words', pathCost: 'the cheapest route cost from…',
+  count: 'how many are in…', sum: 'the total of…',
+  prop: 'the value named…', first: 'the first of…', last: 'the last of…', at: 'the item at position…', indexOf: 'the position of…', list: 'a list',
+  minBy: 'the one with the smallest…', maxBy: 'the one with the largest…', go: 'the space reached from…', join: 'a list written out as words', distance: 'the distance from…',
 }
 
 function nounRank(c: Choice, env: Env): number {
@@ -422,10 +424,10 @@ function nounRank(c: Choice, env: Env): number {
   }
   if (isGet(n)) {
     if (isRef(n.target)) return env.def.vars.some(v => v.id === n.prop && v.scope === 'player') ? 2 : 1
-    if (isCall(n.target, 'top')) return 6
+    if (isCall(n.target, 'last')) return 6
     return 3
   }
-  if (isCall(n, 'top')) return 4
+  if (isCall(n, 'last')) return 4
   if (isCall(n, 'count')) return 5
   return 3
 }
@@ -460,7 +462,7 @@ function leafItems(env: Env, want: SlotType): SlotItem[] {
     case 'text': case 'bool':
       for (const c of choicesFor(env, 'any')) if (typeOf(c.node, env) === want && !isCall(c.node, 'count')) add(c)
       break
-    case 'piece': for (const c of choicesFor(env, 'piece')) if (!isCall(c.node, 'top')) add(c, 'This rule', 0); break
+    case 'piece': for (const c of choicesFor(env, 'piece')) if (!isCall(c.node, 'last')) add(c, 'This rule', 0); break
     case 'place': for (const c of choicesFor(env, 'place')) add(c, isRef(c.node) && env.def.zones.some(z => z.id === (c.node as { name: string }).name) ? 'The game' : 'This rule', 0); break
     case 'space': for (const pv of env.placeVars ?? []) add({ node: ref(pv), label: describe(ref(pv), env) ?? pv }, 'This rule', 0); break
     case 'board': for (const b of env.def.boards ?? []) if (b.id) add({ node: ref(b.id), label: b.label || b.id }, 'The game', 0); break
