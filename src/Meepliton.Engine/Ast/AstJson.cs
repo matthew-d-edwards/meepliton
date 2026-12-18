@@ -20,7 +20,6 @@ internal sealed class AstReader(DiagnosticBag bag, RuleSpelling? old = null)
     public Expr? ReadExprSlot(JsonElement el, string path, out Slot slot, bool allowLambda = false)
     {
         slot = new Slot(path, el.ValueKind == JsonValueKind.String ? el.GetString() : null);
-        Slots?.Add(path);
         var before = bag.Items.Count;
         var expr = Current(ReadExpr(el, path, 0, allowLambda), path);
         return HasNewErrors(before) ? null : expr;
@@ -30,14 +29,19 @@ internal sealed class AstReader(DiagnosticBag bag, RuleSpelling? old = null)
     public IReadOnlyList<Stmt>? ReadScriptSlot(JsonElement el, string path, out Slot slot)
     {
         slot = new Slot(path, el.ValueKind == JsonValueKind.String ? el.GetString() : null);
-        Slots?.Add(path);
         var before = bag.Items.Count;
         var script = Current(ReadScript(el, path, 0), path);
         return HasNewErrors(before) ? null : script;
     }
 
-    public Expr Current(Expr e, string path) => old is null ? e : old.Rule(e, m => bag.Error(path, m));
-    public IReadOnlyList<Stmt> Current(IReadOnlyList<Stmt> s, string path) => old is null ? s : old.Script(s, m => bag.Error(path, m));
+    public Expr Current(Expr e, string path) => Note(path) is null ? e : old!.Rule(e, m => bag.Error(path, m));
+    public IReadOnlyList<Stmt> Current(IReadOnlyList<Stmt> s, string path) => Note(path) is null ? s : old!.Script(s, m => bag.Error(path, m));
+
+    private RuleSpelling? Note(string path)
+    {
+        Slots?.Add(path);
+        return old;
+    }
 
     private bool HasNewErrors(int before)
     {

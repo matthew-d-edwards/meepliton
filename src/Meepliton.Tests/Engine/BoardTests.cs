@@ -274,7 +274,7 @@ public class BoardTests
             """;
         Assert.Equal("q", EvaluateWith(sections, "step(space(b, \"p\"), 0, 1).id").GetString());
         Assert.Equal(1L, EvaluateWith(sections, "rows(b)").GetInt64());
-        Assert.Contains("row", EvaluationErrorWith(sections, "step(space(b, \"z\"), 0, 1)"));
+        Assert.Contains("'+' needs", EvaluationErrorWith(sections, "step(space(b, \"z\"), 0, 1)"));
         Assert.Equal(0L, EvaluateWith("""  "boards": [ { "id": "b", "spaces": [ { "id": "z" } ] } ] """, "rows(b)").GetInt64());
     }
 

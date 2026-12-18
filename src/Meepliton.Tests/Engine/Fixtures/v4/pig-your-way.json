@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 4,
+  "meta": {
+    "name": "Pig, Your Way",
+    "description": "A push-your-luck dice game with settings. Roll to build a turn total, hold to bank it, and a 1 loses the turn. Choose the score to reach, one die or two, and whether to allow a gamble.",
+    "minPlayers": 2,
+    "maxPlayers": 5,
+    "teams": "none"
+  },
+  "options": [
+    {
+      "id": "target",
+      "label": "Score to win",
+      "kind": "number",
+      "min": 20,
+      "max": 150,
+      "default": 50
+    },
+    {
+      "id": "dice",
+      "label": "Dice",
+      "kind": "choice",
+      "choices": [
+        { "value": "one", "label": "One die" },
+        { "value": "two", "label": "Two dice (a double 1 wipes your banked score)" }
+      ],
+      "default": "one"
+    },
+    {
+      "id": "gamble",
+      "label": "Allow the gamble",
+      "kind": "toggle",
+      "default": false
+    }
+  ],
+  "style": {
+    "theme": {
+      "background": "#102a43",
+      "surface": "#243b53",
+      "text": "#f0f4f8",
+      "accent": "#f0b429",
+      "cardFace": "#fffdf5",
+      "cardText": "#102a43",
+      "cardBack": "#486581",
+      "font": "serif"
+    }
+  },
+  "components": [
+    {
+      "id": "die",
+      "zone": "table",
+      "count": "option.dice == \"two\" ? 2 : 1",
+      "props": { "kind": "die" },
+      "vars": [ { "id": "face", "initial": 0 } ]
+    }
+  ],
+  "zones": [
+    { "id": "table", "label": "Table", "scope": "shared", "visibility": "public", "layout": "row" }
+  ],
+  "vars": [
+    { "id": "turnTotal", "scope": "shared", "initial": 0, "label": "Turn total", "show": true },
+    { "id": "score", "scope": "player", "initial": 0, "label": "Banked", "show": true }
+  ],
+  "setup": "log(first(players).name + \" goes first. First to bank \" + str(option.target) + \" wins.\");",
+  "phases": [
+    {
+      "id": "turn",
+      "label": "Your turn",
+      "active": "current",
+      "prompt": "Roll, hold to bank your turn total, or gamble if it is allowed.",
+      "actions": [ "roll", "rollTwo", "hold", "gamble" ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "target",
+      "on": "always",
+      "if": "any(players, p => p.score >= option.target)",
+      "do": "var winners = filter(players, p => p.score >= option.target);\nlog(first(winners).name + \" banks \" + str(first(winners).score) + \" and wins!\");\nendGame(winners);"
+    }
+  ],
+  "actions": [
+    {
+      "id": "roll",
+      "when": "option.dice == \"one\"",
+      "label": "Roll the die",
+      "params": [],
+      "require": [],
+      "effect": "var r = random(1, 6);\nlast(table).face = r;\nif (r == 1) {\n  log(me.name + \" rolls a 1 and loses \" + str(turnTotal) + \".\");\n  turnTotal = 0;\n  current = next(me);\n} else {\n  turnTotal += r;\n  log(me.name + \" rolls a \" + str(r) + \". Turn total \" + str(turnTotal) + \".\");\n}"
+    },
+    {
+      "id": "rollTwo",
+      "when": "option.dice == \"two\"",
+      "label": "Roll both dice",
+      "params": [],
+      "require": [],
+      "effect": "var a = random(1, 6);\nvar b = random(1, 6);\nlast(table).face = a;\nfirst(table).face = b;\nif (a == 1 and b == 1) {\n  log(me.name + \" rolls a double 1 and loses everything banked.\");\n  me.score = 0;\n  turnTotal = 0;\n  current = next(me);\n} else if (a == 1 or b == 1) {\n  log(me.name + \" rolls a 1 and loses \" + str(turnTotal) + \".\");\n  turnTotal = 0;\n  current = next(me);\n} else {\n  turnTotal += a + b;\n  log(me.name + \" rolls \" + str(a) + \" and \" + str(b) + \". Turn total \" + str(turnTotal) + \".\");\n}"
+    },
+    {
+      "id": "hold",
+      "label": "Hold and bank",
+      "params": [],
+      "require": [
+        { "when": "turnTotal > 0", "message": "Roll at least once before you hold." }
+      ],
+      "effect": "me.score += turnTotal;\nlog(me.name + \" holds and banks \" + str(turnTotal) + \" for \" + str(me.score) + \".\");\nturnTotal = 0;\nforeach (d in table) { d.face = 0; }\ncurrent = next(me);"
+    },
+    {
+      "id": "gamble",
+      "when": "option.gamble",
+      "label": "Gamble the turn total",
+      "params": [],
+      "require": [
+        { "when": "turnTotal > 0", "message": "You need a turn total to gamble." }
+      ],
+      "effect": "var r = random(1, 6);\nif (r >= 4) {\n  turnTotal = turnTotal * 2;\n  log(me.name + \" gambles, rolls a \" + str(r) + \" and doubles the turn total to \" + str(turnTotal) + \".\");\n} else {\n  log(me.name + \" gambles, rolls a \" + str(r) + \" and loses \" + str(turnTotal) + \".\");\n  turnTotal = 0;\n  current = next(me);\n}"
+    }
+  ],
+  "result": {
+    "score": "player.score"
+  },
+  "view": {
+    "card": {
+      "label": "card.face == 0 ? \"die\" : str(card.face)",
+      "color": "card.face == 1 ? \"red\" : \"plain\"",
+      "shape": "\"square\""
+    },
+    "status": "current.name + \" is rolling. Turn total: \" + str(turnTotal)"
+  }
+}

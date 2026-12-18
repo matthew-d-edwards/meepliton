@@ -11,6 +11,8 @@ internal sealed partial class RuleSpelling
     /// <summary>One old spelling: the last version that had it, the same thing written with what stays, and the built-in that now calls.</summary>
     internal sealed record Row(int Until, string Old, bool Command, string Now, string? Calls, Func<IReadOnlyList<Expr>, Node?> To);
 
+    private static readonly (long Row, long Col)[] Around = [(-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1)];
+
     public static readonly IReadOnlyList<Row> Rows =
     [
         Renamed("neighbors", "linked"),
@@ -39,7 +41,7 @@ internal sealed partial class RuleSpelling
         new(4, "step", false, "space(s.board, s.row + dRow, s.col + dCol)", "space", a => a.Count == 3 ? Away(a[0], a[1], a[2]) : null),
         new(4, "line", false, "ray(s, x => space(x.board, x.row + dRow, x.col + dCol))", "ray", a => a.Count == 3 && Fresh(a) is var x
             ? Call("ray", a[0], new LambdaExpr(x, Away(new RefExpr(x), a[1], a[2]))) : null),
-        new(4, "around", false, "filter(map(directions8, d => space(s.board, s.row + d.row, s.col + d.col)), x => x != null), written out", "space",
+        new(4, "around", false, "filter(map([[-1, 0], [-1, 1], [0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1]], o => space(s.board, s.row + at(o, 0), s.col + at(o, 1))), x => x != null)", "space",
             a => a.Count == 1 && Fresh(a) is var o
                 ? Call("filter", Call("map", new ListExpr([.. Around.Select(d => (Expr)new ListExpr([new LiteralExpr(d.Row), new LiteralExpr(d.Col)]))]),
                     new LambdaExpr(o, Away(a[0], Call("at", new RefExpr(o), new LiteralExpr(0L)), Call("at", new RefExpr(o), new LiteralExpr(1L))))),
@@ -50,8 +52,6 @@ internal sealed partial class RuleSpelling
         new(4, "hide", true, "reveal(piece, \"nobody\")", null, a => a.Count == 1 ? new DoStmt("reveal", [a[0], new LiteralExpr("nobody")]) : null),
         new(4, "unhide", true, "reveal(piece, \"place\")", null, a => a.Count == 1 ? new DoStmt("reveal", [a[0], new LiteralExpr("place")]) : null),
     ];
-
-    private static readonly (long Row, long Col)[] Around = [(-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1)];
 
     private static CallExpr Call(string fn, params Expr[] args) => new(fn, args);
     private static Expr Has(string space, string prop) => new BinaryExpr("!=", new GetExpr(new RefExpr(space), prop), new LiteralExpr(null));

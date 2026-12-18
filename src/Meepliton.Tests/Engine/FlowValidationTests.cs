@@ -150,7 +150,7 @@ public class FlowValidationTests
         Assert.Contains("names the variable", Message(Definition("""
             "rules": [ { "id": "r1", "on": "changed", "do": "log(\"x\");" } ]
             """)));
-        Assert.Contains("There is no variable", Message(Definition("""
+        Assert.Contains("Unknown name 'zzz'", Message(Definition("""
             "rules": [ { "id": "r1", "on": "changed", "var": "zzz", "do": "log(\"x\");" } ]
             """)));
         Assert.Contains("Unknown action", Message(Definition("""
@@ -183,7 +183,7 @@ public class FlowValidationTests
         using var catalog = GameEngine.Catalog();
         var root = catalog.RootElement;
         var functions = root.GetProperty("functions").EnumerateArray().ToList();
-        string[] names = ["distance", "route", "reachable", "longestTrail", "seatColor", "setAt", "sum", "linksAt", "step", "on", "holder", "intersect", "union", "count"];
+        string[] names = ["distance", "route", "reachable", "longestTrail", "seatColor", "setAt", "sum", "linksAt", "turn", "directions", "on", "holder", "intersect", "union", "count"];
         foreach (var n in names) Assert.Contains(functions, f => f.GetProperty("name").GetString() == n);
         var categories = functions.Select(f => f.GetProperty("category").GetString()).Distinct().ToList();
         Assert.Contains("Boards", categories);

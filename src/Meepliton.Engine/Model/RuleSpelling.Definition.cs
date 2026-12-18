@@ -49,26 +49,27 @@ internal sealed partial class RuleSpelling
                 rules.Write(keys.RootElement, "", w, errors, false);
             return JsonDocument.Parse(buffer.WrittenMemory, SchemaUpgrade.Deep);
         }
-        // By slot first: sound only when the definition loads alone, before and after. Otherwise by looks.
+        // By slot: sound only when the definition loads alone and every slot it was read from is a place in its JSON. Otherwise by looks.
         var slots = new HashSet<string>();
-        if (!bag.HasErrors && Loads(keys.RootElement, from, slots))
-        {
+        if (DefinitionLoader.Load(keys.RootElement, new DiagnosticBag(), EngineLimits.Default, from, slots) is not null && slots.All(slot => At(keys.RootElement, slot)))
             rules._slots = slots;
-            var trial = new DiagnosticBag();
-            var bySlot = Written(trial);
-            if (!trial.HasErrors && Loads(bySlot.RootElement, SchemaUpgrade.Current, null))
-                return new UpgradeResult(bySlot, from, SchemaUpgrade.Current, bag.Items);
-            bySlot.Dispose();
-            rules._slots = null;
-        }
-        var byLooks = Written(bag);
-        return bag.HasErrors ? Failed(from) : new UpgradeResult(byLooks, from, SchemaUpgrade.Current, bag.Items);
+        var written = Written(bag);
+        return bag.HasErrors ? Failed(from) : new UpgradeResult(written, from, SchemaUpgrade.Current, bag.Items);
     }
 
-    private static bool Loads(JsonElement definition, int written, HashSet<string>? slots)
+    /// <summary>True when a path such as <c>phases[0].rules[1].do</c> names something in the definition.</summary>
+    private static bool At(JsonElement el, string path)
     {
-        var quiet = new DiagnosticBag();
-        return DefinitionLoader.Load(definition, quiet, EngineLimits.Default, written, slots) is not null;
+        foreach (var part in path.Split('.', '['))
+        {
+            if (part.EndsWith(']') && int.TryParse(part[..^1], out var index))
+            {
+                if (el.ValueKind != JsonValueKind.Array || index >= el.GetArrayLength()) return false;
+                el = el[index];
+            }
+            else if (el.ValueKind != JsonValueKind.Object || !el.TryGetProperty(part, out el)) return false;
+        }
+        return true;
     }
 
     private bool Mentions(string text) => Rows.Any(r => r.Until >= _written && text.Contains(r.Old, StringComparison.Ordinal));

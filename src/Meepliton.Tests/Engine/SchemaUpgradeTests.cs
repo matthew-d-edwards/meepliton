@@ -37,14 +37,14 @@ public class SchemaUpgradeTests
         Assert.True(one.IsValid);
         Assert.True(two.IsValid);
         Assert.Equal(two.Normalized!.RootElement.GetRawText(), one.Normalized!.RootElement.GetRawText());
-        Assert.Equal(4, one.Normalized.RootElement.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(5, one.Normalized.RootElement.GetProperty("schemaVersion").GetInt32());
         Assert.Equal(one.Game!.ContentHash, two.Game!.ContentHash);
     }
 
     [Fact]
     public void A_version_the_engine_does_not_know_is_an_error()
     {
-        foreach (var version in new[] { 0, 5 })
+        foreach (var version in new[] { 0, 6 })
         {
             var d = V2();
             d["schemaVersion"] = version;

@@ -104,7 +104,7 @@ public class InsightTests
         state = first.NewState!;
         var second = Traced(bids, state, "p2", "bid", new { amount = 4 });
         Assert.Equal(
-            new[] { "check/accepted", "do/submission", "do/resolve", "do/effect", "do/effect", "do/afterAll" },
+            new[] { "check/accepted", "do/submission", "do/resolve", "do/effect", "do/effect", "do/rule" },
             second.Trace!.Take(6).Select(t => $"{t.Step}/{t.Kind}").ToArray());
 
         var fuse = Game("""
