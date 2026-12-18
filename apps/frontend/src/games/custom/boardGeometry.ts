@@ -73,3 +73,52 @@ export function linkValues(link: Pick<LinkView, 'state'>, players: readonly Pick
   }
   return { owner, ownerId, chip: numbers.length > 0 ? numbers.join('\u00b7') : null, words: words.join(', ') }
 }
+
+/** A window onto the 0-100 plane, in percent: left, top, right, bottom. */
+export interface Frame { l: number; t: number; r: number; b: number }
+export const PLANE: Frame = { l: 0, t: 0, r: 100, b: 100 }
+
+/** An axis whose spaces already cover at least this share of the plane is left as it is (so a board laid out to fill the plane is drawn exactly as authored). */
+const SPANS_PLANE = 85
+/** A frame is never narrower than this many of the biggest space's widths, so one lone space is not blown up to fill the box. */
+const MIN_SPACES = 3
+
+/**
+ * The window a board is drawn in: the box around every space that exists, plus half a space of margin, clamped to the plane.
+ * An axis that already spans the plane stays 0-100. Returns PLANE when there is nothing to fit.
+ */
+export function contentFrame(spaces: readonly Pick<SpaceView, 'x' | 'y' | 'w' | 'h'>[]): Frame {
+  if (spaces.length === 0) return PLANE
+  const axis = (pos: (s: Pick<SpaceView, 'x' | 'y' | 'w' | 'h'>) => number, size: (s: Pick<SpaceView, 'x' | 'y' | 'w' | 'h'>) => number): [number, number] => {
+    let lo = Infinity, hi = -Infinity, big = 0
+    for (const s of spaces) {
+      lo = Math.min(lo, pos(s) - size(s) / 2)
+      hi = Math.max(hi, pos(s) + size(s) / 2)
+      big = Math.max(big, size(s))
+    }
+    if (!(big > 0) || hi - lo >= SPANS_PLANE) return [0, 100]
+    lo -= big / 2; hi += big / 2
+    const span = Math.min(100, Math.max(hi - lo, big * MIN_SPACES))
+    const mid = (lo + hi) / 2
+    const start = Math.min(Math.max(mid - span / 2, 0), 100 - span)
+    return [start, start + span]
+  }
+  const [l, r] = axis(s => s.x, s => s.w)
+  const [t, b] = axis(s => s.y, s => s.h)
+  return { l, t, r, b }
+}
+
+/** The smallest window holding both. */
+export const unionFrame = (a: Frame, b: Frame): Frame => ({ l: Math.min(a.l, b.l), t: Math.min(a.t, b.t), r: Math.max(a.r, b.r), b: Math.max(a.b, b.b) })
+
+export const isPlane = (f: Frame): boolean => f.l === 0 && f.t === 0 && f.r === 100 && f.b === 100
+
+/** Maps spaces into the frame (the frame becomes the 0-100 box) and gives the new box's width / height. The plane maps to itself. */
+export function fitSpaces<T extends Pick<SpaceView, 'x' | 'y' | 'w' | 'h'>>(spaces: readonly T[], frame: Frame, aspect: number): { spaces: T[]; aspect: number } {
+  if (isPlane(frame)) return { spaces: spaces as T[], aspect }
+  const fw = frame.r - frame.l, fh = frame.b - frame.t
+  return {
+    aspect: (aspect * fw) / fh,
+    spaces: spaces.map(s => ({ ...s, x: ((s.x - frame.l) / fw) * 100, y: ((s.y - frame.t) / fh) * 100, w: (s.w / fw) * 100, h: (s.h / fh) * 100 })),
+  }
+}

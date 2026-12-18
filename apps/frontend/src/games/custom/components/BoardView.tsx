@@ -13,7 +13,8 @@ import { useEditHost } from '../EditHostContext'
 import { useTable } from '../TableContext'
 import { DetailText, InfoMark, aboutItem, useAbout } from './Detail'
 import type { AboutItem } from './Detail'
-import { isPoint, linkSpeech, linkValues, uprightAngle } from '../boardGeometry'
+import { MIN_TAP, PLANE, contentFrame, fitSpaces, isPlane, isPoint, linkSpeech, linkValues, unionFrame, uprightAngle } from '../boardGeometry'
+import type { Frame } from '../boardGeometry'
 
 interface Props {
   board: BoardModel
@@ -248,7 +249,7 @@ type Item =
   | { kind: 'space'; x: number; y: number; space: SpaceView }
   | { kind: 'link'; x: number; y: number; geo: LinkGeometry }
 
-export function BoardView({ board, art, selectable, selectedIds, actionNames, onPick, players = NO_PLAYERS }: Props) {
+export function BoardView({ board: source, art, selectable, selectedIds, actionNames, onPick, players = NO_PLAYERS }: Props) {
   const headingId = useId()
   const endId = useId()
   const endRef = useRef<HTMLSpanElement>(null)
@@ -279,6 +280,15 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
 
   const imageRef = toImageRef(art?.image)
   const image = imageRef && refKey(imageRef) !== failedImage ? imageRef : null
+  // The board is drawn in a window around the spaces that exist. In Fit (zoom 1) the window follows them as the map grows;
+  // once the player zooms in it stays put, widening only if a new space would fall outside it, so placing a tile never yanks the view.
+  const frameRef = useRef<Frame>(PLANE)
+  const wanted = image || imageRef ? PLANE : contentFrame(source.spaces)
+  const frame = zoom === 1 ? wanted : unionFrame(frameRef.current, wanted)
+  frameRef.current = frame
+  const fitted = fitSpaces(source.spaces, frame, source.aspect > 0 ? source.aspect : 1)
+  const board: BoardModel = fitted.spaces === source.spaces ? source : { ...source, aspect: fitted.aspect, spaces: fitted.spaces }
+  const growing = !isPlane(frame)
   const picRatio = useImageRatio(image)
   const showGrid = art?.showGrid ?? true
   const showLinks = art?.showLinks !== false
@@ -291,7 +301,7 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
   const spaceBy = new Map(board.spaces.map(s => [s.id, s] as const))
   const geos = layoutLinks(board, spaceBy, aspect)
   // The board is fitted to its area by default. It only scrolls when fitting would draw spaces smaller than FLOOR.
-  const minW = planeMinWidth(board, FLOOR, rect)
+  const minW = planeMinWidth(board, growing ? MIN_TAP : FLOOR, rect)
   const scaled = viewW > 0 && minW > viewW
   // Zoom controls only when the board does not fit (it would scroll) or the player already zoomed: a board that fits shows no chrome.
   const showZoom = scaled || zoom > 1
@@ -355,7 +365,7 @@ export function BoardView({ board, art, selectable, selectedIds, actionNames, on
       )}
       <div className={styles.boardBox} style={planeVars}>
         <div className={styles.boardScroll} ref={scroller} data-points={board.spaces.some(isPoint) ? 'true' : undefined} tabIndex={scaled || zoom > 1 ? 0 : undefined} role={scaled || zoom > 1 ? 'region' : undefined} aria-label={scaled || zoom > 1 ? `${board.label}, scrollable` : undefined}>
-        <div className={planeCls} role="group" aria-labelledby={headingId} data-spaces={hideSpaces ? 'hidden' : undefined} data-crop={rect.w > 100 || rect.h > 100 ? 'true' : undefined}>
+        <div className={planeCls} role="group" aria-labelledby={headingId} data-spaces={hideSpaces ? 'hidden' : undefined} data-grow={growing ? 'true' : undefined} data-crop={rect.w > 100 || rect.h > 100 ? 'true' : undefined}>
           <div className={styles.picture} style={layerStyle}>
           {image && <GameImage className={styles.boardArt} image={image} alt="" decorative fit="fill" eager onFail={() => setFailedImage(refKey(image))} />}
           {[false, true].map(over => {
