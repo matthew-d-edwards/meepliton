@@ -17,6 +17,7 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.1" />
     <PackageReference Include="Scrutor" Version="7.0.0" />
     <PackageReference Include="SendGrid" Version="9.29.3" />
@@ -38,6 +39,12 @@
     <ProjectReference Include="..\games\Meepliton.Games.Coup\Meepliton.Games.Coup.csproj" />
     <ProjectReference Include="..\games\Meepliton.Games.HexEscape\Meepliton.Games.HexEscape.csproj" />
     <ProjectReference Include="..\games\Meepliton.Games.Custom\Meepliton.Games.Custom.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Read by the MCP tools get_format_section and the designer-guide resource. The Dockerfile copies docs/ so these paths resolve there too. -->
+    <Content Include="..\..\docs\specs\engine-core-format.md" Link="mcp-docs\engine-core-format.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\docs\designer-guide.md" Link="mcp-docs\designer-guide.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

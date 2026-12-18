@@ -28,7 +28,7 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
             .Select(d => new
             {
                 d.Id, d.Name, d.Description, d.MinPlayers, d.MaxPlayers, d.IsExample, d.IsValid,
-                d.Visibility, d.AllowCopy, d.OwnerId, d.UpdatedAt, d.ExtendsId,
+                d.Visibility, d.AllowCopy, d.OwnerId, d.UpdatedAt, d.ExtendsId, d.Revision,
             })
             .ToListAsync(ct);
 
@@ -48,6 +48,7 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
             isValid     = r.IsValid,
             extends     = r.ExtendsId,
             updatedAt   = r.UpdatedAt,
+            revision    = r.Revision,
             visibility  = r.IsExample ? "public" : r.Visibility,
             allowCopy   = r.IsExample || r.AllowCopy,
             ownerName   = r.OwnerId is null ? "Meepliton" : names.GetValueOrDefault(r.OwnerId),

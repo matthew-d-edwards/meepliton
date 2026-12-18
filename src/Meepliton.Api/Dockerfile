@@ -5,6 +5,9 @@ EXPOSE 8080
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY ["src/", "."]
+# Read by the MCP tools; the project file links them from ../../docs, which is /docs here.
+COPY ["docs/specs/engine-core-format.md", "/docs/specs/engine-core-format.md"]
+COPY ["docs/designer-guide.md", "/docs/designer-guide.md"]
 RUN dotnet restore "Meepliton.Api/Meepliton.Api.csproj"
 RUN dotnet build  "Meepliton.Api/Meepliton.Api.csproj" -c Release -o /app/build
 

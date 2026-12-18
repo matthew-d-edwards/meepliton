@@ -18,6 +18,8 @@ public class PlatformDbContext(DbContextOptions<PlatformDbContext> options)
     public DbSet<GameDefinitionMember> GameDefinitionMembers => Set<GameDefinitionMember>();
     public DbSet<GameAsset> GameAssets => Set<GameAsset>();
     public DbSet<GameResultRecord> GameResults => Set<GameResultRecord>();
+    public DbSet<PersonalAccessToken> PersonalAccessTokens => Set<PersonalAccessToken>();
+    public DbSet<McpAuditEntry> McpAudit => Set<McpAuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -98,6 +100,25 @@ public class PlatformDbContext(DbContextOptions<PlatformDbContext> options)
             e.ToTable("game_definition_members");
             e.HasIndex(m => new { m.DefinitionId, m.UserId }).IsUnique();
             e.HasIndex(m => m.UserId);
+        });
+        builder.Entity<PersonalAccessToken>(e =>
+        {
+            e.ToTable("personal_access_tokens");
+            e.Property(t => t.Name).HasMaxLength(60);
+            e.Property(t => t.Prefix).HasMaxLength(12);
+            e.Property(t => t.TokenHash).HasMaxLength(64);
+            e.Property(t => t.Scope).HasMaxLength(20);
+            e.HasIndex(t => t.TokenHash).IsUnique();
+            e.HasIndex(t => t.UserId);
+            // App-enforced link to the user, with cascade so deleting an account removes its tokens.
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<McpAuditEntry>(e =>
+        {
+            e.ToTable("mcp_audit");
+            e.Property(a => a.Tool).HasMaxLength(40);
+            e.Property(a => a.Outcome).HasMaxLength(40);
+            e.HasIndex(a => new { a.UserId, a.CreatedAt });
         });
         builder.Entity<GameAsset>(e =>
         {

@@ -15,12 +15,28 @@ public class MigrationRunner(
         logger.LogInformation("Applying platform migrations...");
         await SafeMigrateAsync(() => platformContext.Database.MigrateAsync(ct), "Platform");
         logger.LogInformation("Platform migrations complete.");
+        await PurgeOldAuditAsync(ct);
 
         foreach (var ctx in gameContexts.OrderBy(g => g.GameId))
         {
             logger.LogInformation("Applying migrations for {GameId}...", ctx.GameId);
             await SafeMigrateAsync(() => ctx.MigrateAsync(ct), ctx.GameId);
             logger.LogInformation("Migrations complete for {GameId}.", ctx.GameId);
+        }
+    }
+
+    /// <summary>MCP audit rows are kept for 90 days.</summary>
+    private async Task PurgeOldAuditAsync(CancellationToken ct)
+    {
+        try
+        {
+            var cutoff = DateTimeOffset.UtcNow.AddDays(-90);
+            var removed = await platformContext.McpAudit.Where(a => a.CreatedAt < cutoff).ExecuteDeleteAsync(ct);
+            if (removed > 0) logger.LogInformation("Removed {Count} MCP audit rows older than 90 days.", removed);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not remove old MCP audit rows; continuing.");
         }
     }
 

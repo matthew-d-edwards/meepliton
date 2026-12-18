@@ -101,6 +101,10 @@ if (!string.IsNullOrEmpty(googleClientId) && !string.IsNullOrEmpty(googleClientS
     });
 }
 
+// Personal access tokens: a scheme used only by the policy on /mcp (never a default scheme), plus the MCP server itself.
+authenticationBuilder.AddPatScheme();
+builder.Services.AddMcpPlatform(builder.Configuration);
+
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("AdminOnly", policy => policy.RequireRole("Admin"));
@@ -243,6 +247,25 @@ using (var scope = app.Services.CreateScope())
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
+
+// /mcp takes a definition (256 KB) plus the JSON-RPC envelope, and no more.
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Path.StartsWithSegments("/mcp"))
+    {
+        var cap = ctx.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<McpOptions>>().Value.MaxRequestBytes;
+        if (ctx.Request.ContentLength > cap)
+        {
+            ctx.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+            await ctx.Response.WriteAsJsonAsync(new { code = "too_large", message = "The request is larger than 320 KB." });
+            return;
+        }
+        var limit = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+        if (limit is { IsReadOnly: false }) limit.MaxRequestBodySize = cap;
+    }
+    await next();
+});
 
 // Endpoints
 app.MapDefaultEndpoints();
@@ -251,6 +274,8 @@ app.MapRoomEndpoints();
 app.MapPlayerEndpoints();
 app.MapDesignerEndpoints();
 app.MapAdminEndpoints();
+app.MapTokenEndpoints();
+app.MapMcp("/mcp").RequireAuthorization(PatAuthenticationHandler.PolicyName);
 app.MapHub<GameHub>("/hubs/game");
 
 app.Run();
