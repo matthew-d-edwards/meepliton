@@ -641,6 +641,7 @@ internal sealed partial class Binder
 
     private void CheckCall(CallExpr c, RuleContext ctx)
     {
+        if (SchemaUpgrade.OldFunctions.TryGetValue(c.Fn, out var now) && !_model.FunctionById.ContainsKey(c.Fn)) c.Fn = now;
         if (!_model.FunctionById.ContainsKey(c.Fn) && Functions.ByName.TryGetValue(c.Fn, out var spec))
         {
             if (spec.UsesRandom && !ctx.AllowRandom)

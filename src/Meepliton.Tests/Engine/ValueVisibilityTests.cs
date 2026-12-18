@@ -317,4 +317,30 @@ public class ValueVisibilityTests
         Assert.Null(Do(game, ref state, "p1", "step").Rejection);
         Assert.Equal("""[":sun to rain","p1:steady to shaky","c1:calm to cross","pool:low to high","a:off to on","ab:shut to ajar"]""", GlobalVar(state, "seen").GetRawText());
     }
+
+    /// <summary>A built-in that was a second name for another is respelled when the rule is checked; a game's own function of that name is left alone.</summary>
+    [Fact]
+    public void An_old_function_name_is_respelled_unless_the_game_wrote_one_of_that_name()
+    {
+        const string board = """
+            "boards": [ { "id": "g", "generate": { "kind": "grid", "rows": 3, "cols": 3 } } ],
+            "vars": [ { "id": "n", "initial": 0 } ], "phases": [ { "id": "main", "actions": ["go"] } ],
+            "actions": [ { "id": "go", "effect": "n = count(neighbors(space(g, 1, 1)));" } ]
+            """;
+        var old = Validate(WithSections(board));
+        Assert.True(old.IsValid);
+        Assert.Contains("\"fn\":\"linked\"", old.Normalized!.RootElement.GetRawText());
+        Assert.DoesNotContain("neighbors", old.Normalized.RootElement.GetRawText());
+        var state = Start(old.Game!);
+        Do(old.Game!, ref state, "p1", "go");
+        Assert.Equal(4, GlobalVar(state, "n").GetInt32());
+
+        var own = Validate(WithSections(board + """, "functions": [ { "id": "neighbors", "params": ["s"], "body": "[s]" } ]"""));
+        Assert.True(own.IsValid);
+        Assert.Contains("\"fn\":\"neighbors\"", own.Normalized!.RootElement.GetRawText());
+        state = Start(own.Game!);
+        Do(own.Game!, ref state, "p1", "go");
+        Assert.Equal(1, GlobalVar(state, "n").GetInt32());
+        Assert.DoesNotContain(GameEngine.Catalog().RootElement.GetProperty("functions").EnumerateArray(), f => f.GetProperty("name").GetString() == "neighbors");
+    }
 }

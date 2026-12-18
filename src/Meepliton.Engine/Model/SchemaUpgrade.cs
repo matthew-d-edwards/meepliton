@@ -24,6 +24,12 @@ internal static class SchemaUpgrade
         (2, ValueDeclarations),
     ];
 
+    /// <summary>
+    /// Built-in functions that were a second name for one that stays. A rule is text the steps cannot read, so the binder respells
+    /// such a call where it meets one (never a function of that name the game wrote itself); the normalized form has the new name.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> OldFunctions = new Dictionary<string, string> { ["neighbors"] = "linked" };
+
     /// <summary>Rule trees nest deeply (the AST limit is 120 levels, each a few levels of JSON), so the default depth of 64 is not enough.</summary>
     private static readonly JsonDocumentOptions Deep = new() { MaxDepth = 1024 };
 

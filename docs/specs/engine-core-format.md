@@ -538,7 +538,6 @@ variables.
 | `row(s)`, `col(s)` | Coordinates of a space |
 | `step(s, dRow, dCol)` | The space that many rows/columns away, or `null` off the board |
 | `line(s, dRow, dCol)` | Spaces from the next one outward in that direction, up to the edge |
-| `neighbors(s)` | Orthogonal neighbours in the order up, right, down, left |
 | `around(s)` | All eight surrounding spaces, clockwise from up |
 | `spaceOf(component)` | The space a component is on, or `null` |
 | `seatColor(p)` | A palette colour for the player's seat: `red`, `blue`, `green`, `gold`, `dark`, `plain` (repeating) |
@@ -2776,6 +2775,7 @@ read, by a list of small steps, one for each change of shape (`SchemaUpgrade.Ste
 | 2 | a declaration in `state`: `{ "hp": { "type": "number", "max": 9 } }` | `{ "id": "hp", "type": "number", "max": 9 }` |
 | 2 | `boards[i].linkState: { "toll": 2 }` | an entry of the board's `vars` with `"on": "link"`, after the space values |
 | 2 | `spaces[j].state`, `links[j].state` (starting values of one space or link) | `spaces[j].initial`, `links[j].initial` |
+| 2 | `neighbors(s)` in a rule | `linked(s)`: respelled when the rule is checked, in any version, unless the game has a function of that name |
 
 In the prose of earlier sections a "global" is a shared variable. Rule text is unchanged: `game.x`, `player.x`, and the
 view's `globals` list keep their names.

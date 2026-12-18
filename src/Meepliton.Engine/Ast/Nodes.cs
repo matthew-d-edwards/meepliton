@@ -70,7 +70,8 @@ internal sealed class ListExpr(IReadOnlyList<Expr> items) : Expr
 /// <summary>A call; arguments may be <see cref="LambdaExpr"/> where the callee's catalog entry says so.</summary>
 internal sealed class CallExpr(string fn, IReadOnlyList<Expr> args) : Expr
 {
-    public string Fn { get; } = fn;
+    /// <summary>The function called. The binder respells an old built-in name (<see cref="SchemaUpgrade.OldFunctions"/>) once, before anything runs.</summary>
+    public string Fn { get; internal set; } = fn;
     public IReadOnlyList<Expr> Args { get; } = args;
 
     /// <summary>What the name resolved to at run time (a built-in or a function of the game); filled in on first use.</summary>
