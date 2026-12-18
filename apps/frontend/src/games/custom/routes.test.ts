@@ -81,9 +81,11 @@ describe('route on the table', () => {
     expect(routeTap(input, [ab], 'map@f', ix)).toEqual([ab])
   })
 
-  it('leaves out what is not on the table (the list still offers it)', () => {
+  it('leaves out spaces that are not on the table, and marks links the board draws without making them places', () => {
     const noLinks: TargetIndex = { ids: new Set(['map@a', 'map@b']), parts: new Set() }
-    expect([...routeTable(input, [ab], noLinks).taps.keys()].sort()).toEqual(['map@a', 'map@b'])
+    const t = routeTable(input, [ab], noLinks)
+    expect([...t.taps.keys()].sort()).toEqual(['map@a', 'map@b', ab, bc, be].sort())
+    expect(t.ids.has(ab)).toBe(true)
   })
 
   it('does not tap a space that two links lead to', () => {

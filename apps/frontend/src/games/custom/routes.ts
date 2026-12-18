@@ -73,7 +73,7 @@ export interface RouteTable {
 }
 
 /**
- * What the table offers while a route is built (only things that exist on it): the next links, and the spaces they lead to when one
+ * What the table offers while a route is built: the next links, and the spaces on the table they lead to when one
  * link leads there; the route so far; and a way back by tapping any space or link already on the route.
  */
 export function routeTable(input: ActionInput, picked: readonly string[], ix: TargetIndex): RouteTable {
@@ -87,8 +87,8 @@ export function routeTable(input: ActionInput, picked: readonly string[], ix: Ta
     ids.add(space)
     taps.set(space, picked.slice(0, i))
   })
+  // Links are marked whether or not they are places on the table: the board draws a link by its key either way.
   picked.forEach((link, i) => {
-    if (!on(link)) return
     ids.add(link)
     taps.set(link, picked.slice(0, i))
   })
@@ -96,7 +96,7 @@ export function routeTable(input: ActionInput, picked: readonly string[], ix: Ta
   const toCount = new Map<string, number>()
   for (const s of next) toCount.set(s.to, (toCount.get(s.to) ?? 0) + 1)
   for (const s of next) {
-    if (on(s.link)) taps.set(s.link, [...picked, s.link])
+    taps.set(s.link, [...picked, s.link])
     if (on(s.to) && toCount.get(s.to) === 1 && !ids.has(s.to)) taps.set(s.to, [...picked, s.link])
   }
   return { taps, ids }

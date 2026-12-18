@@ -377,7 +377,9 @@ export function BoardView({ board: source, art, selectable, selectedIds, actionN
                   const target = g.link.key === null ? null : placeTarget(g.link.key, g.link.cards, selectable, selectedIds)
                   const lv = linkValues(g.link, players)
                   const { data, vars } = colorProps(lv.owner ?? g.link.color)
-                  const cls = [styles.line, lv.owner !== null ? styles.lineOwned : '', target !== null ? styles.lineTarget : '', picked(target) ? styles.lineSelected : ''].join(' ')
+                  // A route being built marks its links by key even where the link is not a place (section 29.5).
+                  const routeKey = `${board.id}@~${g.link.id}`
+                  const cls = [styles.line, lv.owner !== null ? styles.lineOwned : '', target !== null || (g.link.key === null && selectable.has(routeKey)) ? styles.lineTarget : '', picked(target) || (g.link.key === null && selectedIds.has(routeKey)) ? styles.lineSelected : ''].join(' ')
                   const x1 = g.x1 * aspect, x2 = g.x2 * aspect
                   return (
                     <g key={`${g.link.id}|${g.link.from}|${g.link.to}`} data-color={data} style={vars as CSSProperties}>

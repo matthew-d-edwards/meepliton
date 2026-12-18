@@ -212,7 +212,7 @@ export function moveValue(list: Json[], from: number, to: number): Json[] {
 /** pickMany / order inputs whose candidates can be tapped on the table, and routes whose links are on it. */
 export function tableInputs(inputs: ActionInput[], ix: TargetIndex): ActionInput[] {
   return inputs.filter(i => i.kind === 'route'
-    ? (i.steps ?? []).some(s => keyOf(s.link, ix) !== null)
+    ? (i.steps ?? []).some(s => keyOf(s.link, ix) !== null || keyOf(s.to, ix) !== null)
     : (i.kind === 'pickMany' || i.kind === 'order') && (i.candidates ?? []).some(c => keyOf(c.value, ix) !== null))
 }
 
