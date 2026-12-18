@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { trapTab } from '../trapFocus'
 import { neighbour } from '../grid/geometry'
 import { startTileDrag } from '../grid/tileDrag'
 import { PALETTE_ITEMS, PaletteGroup, PaletteItem } from './items'
@@ -61,10 +62,16 @@ export function Palette({ variant, slim, readOnly, onAdd, onHover, onDrop, onClo
   }
   useEffect(() => {
     if (variant === 'rail') return undefined
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     root.current?.querySelector<HTMLElement>('button.dz-pl-tile')?.focus()
     const key = (e: KeyboardEvent): void => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); onClose?.() } }
     document.addEventListener('keydown', key, true)
-    return () => document.removeEventListener('keydown', key, true)
+    return () => {
+      document.removeEventListener('keydown', key, true)
+      // Give focus back to whatever opened this, unless the click already put it somewhere meaningful.
+      const now = document.activeElement
+      if (opener?.isConnected && (!now || now === document.body || !now.isConnected)) opener.focus()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [variant])
 
@@ -107,7 +114,7 @@ export function Palette({ variant, slim, readOnly, onAdd, onHover, onDrop, onClo
   return (
     <>
       <div className="dz-pl-scrim" aria-hidden="true" onClick={onClose} />
-      <div className="dz-pl dz-pl-sheet" role="dialog" aria-modal="true" aria-label="Add to the table">
+      <div className="dz-pl dz-pl-sheet" role="dialog" aria-modal="true" aria-label="Add to the table" onKeyDown={trapTab}>
         <div className="dz-pl-sheet-head">
           <h3 className="dz-pl-sheet-title">Add</h3>
           <button type="button" className="dz-quiet" onClick={onClose}>Close</button>

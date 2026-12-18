@@ -58,7 +58,7 @@ function NameField({ t, update }: { t: Thing; update: Update }) {
   const bad = !/^[A-Za-z][A-Za-z0-9_]*$/.test(t.id)
   return (
     <input id={fieldId(`${path}.id`)} className="dz-dr-namefield" type="text" value={t.id} readOnly={ws.readOnly} spellCheck={false} autoComplete="off"
-      aria-label={`Name of this ${KIND_WORD[t.kind]}`} aria-invalid={bad || undefined}
+      aria-label={`Name of this ${KIND_WORD[t.kind]}`} aria-invalid={bad || undefined} title={bad ? 'Start with a letter; then letters, digits and _' : undefined}
       onChange={e => update(d => ({ ...d, [sec.root]: (d[sec.root] as unknown as { id: string }[]).map((x, j) => (j === i ? { ...x, id: e.target.value } : x)) }))} />
   )
 }

@@ -1,3 +1,4 @@
+import { trapTab } from './trapFocus'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useTheme } from '@meepliton/ui'
@@ -338,6 +339,7 @@ export default function WorkshopPage() {
     const where = before ? changedSections(before, after) : []
     const away = where.length > 0 && !where.includes(sectionRef.current) ? where[0] : undefined
     setToast({ id: ++toastId.current, text, show: away })
+    announce(away ? `${text}. Also changed in ${SECTION_META[away].label}.` : text)
   }
   function undo(): void {
     const label = history.entries[history.index]?.label
@@ -346,7 +348,6 @@ export default function WorkshopPage() {
     if (!e) return
     defRef.current = e.def
     editor.replaceDefinition(e.def)
-    announce(`Undid: ${label}`)
     toastChange(`Undid: ${label}`, before, e.def)
   }
   function redo(): void {
@@ -355,7 +356,6 @@ export default function WorkshopPage() {
     if (!e) return
     defRef.current = e.def
     editor.replaceDefinition(e.def)
-    announce(`Redid: ${e.label}`)
     toastChange(`Redid: ${e.label}`, before, e.def)
   }
   function jumpHistory(i: number): void {
@@ -488,8 +488,8 @@ export default function WorkshopPage() {
     else if ((d.actions ?? []).some(a => a.id === ruleId)) select({ kind: 'action', id: ruleId })
     else return
     // The try session is kept in the shell, so the way back is one press.
-    if (fromTry) setToast({ id: ++toastId.current, text: 'Your test game is kept.', back: true })
-  }, [jumpToProblem, select])
+    if (fromTry) { setToast({ id: ++toastId.current, text: 'Your test game is kept.', back: true }); announce('Your test game is kept.') }
+  }, [jumpToProblem, select, announce])
   const problemCursor = useRef(0)
   const nextProblem = useCallback((): void => {
     if (diagnostics.length === 0) { announce('No problems.'); return }
@@ -1008,14 +1008,7 @@ export default function WorkshopPage() {
     { id: 'account', label: 'Account settings', run: () => { if (dirty && !readOnly) setLeaveTarget('/account'); else navigate('/account') } },
   ]
 
-  const trap = (e: React.KeyboardEvent<HTMLElement>): void => {
-    if (e.key !== 'Tab') return
-    const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])')).filter(x => x.offsetParent !== null)
-    if (items.length === 0) return
-    const first = items[0]; const last = items[items.length - 1]
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
-  }
+  const trap = trapTab
   const drawerName = nameOf(definition, selected)
   const drawerBody = <Inspector update={update} onClose={closeDrawer} />
 

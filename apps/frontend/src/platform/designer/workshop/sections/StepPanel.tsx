@@ -4,6 +4,7 @@ import { useId, useMemo } from 'react'
 import type { GameDefinition, PhaseDef } from '../../../../engine/types'
 import { buildFlow } from '../flow/flowModel'
 import { canSetNext, readNext, setNext } from '../flow/nextModel'
+import { radioArrows, useRadioStops } from '../radioGroup'
 import './stepPanel.css'
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
@@ -56,25 +57,13 @@ export function withClock(p: PhaseDef, secs: number | null): PhaseDef {
   return n
 }
 
-/** Arrow keys in a row of radio chips move to the next one that can be chosen and choose it. */
-function chipArrows(e: React.KeyboardEvent<HTMLElement>): void {
-  const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
-  if (step === 0) return
-  const radios = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]:not(:disabled)'))
-  if (radios.length === 0) return
-  e.preventDefault()
-  const at = radios.indexOf(document.activeElement as HTMLButtonElement)
-  const next = radios[(Math.max(0, at) + step + radios.length) % radios.length]
-  next.focus()
-  next.click()
-}
-
 function Chips({ label, children }: { label: string; children: React.ReactNode }) {
   const id = useId()
+  const ref = useRadioStops<HTMLSpanElement>()
   return (
     <div className="dz-sp-row">
       <span className="dz-sp-label" id={id}>{label}</span>
-      <span className="dz-sp-chips" role="radiogroup" aria-labelledby={id} onKeyDown={chipArrows}>{children}</span>
+      <span className="dz-sp-chips" role="radiogroup" aria-labelledby={id} ref={ref} onKeyDown={radioArrows}>{children}</span>
     </div>
   )
 }

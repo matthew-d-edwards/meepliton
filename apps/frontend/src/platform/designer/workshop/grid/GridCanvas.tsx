@@ -26,8 +26,8 @@ const STAGE_W: Record<LayoutName, number> = { wide: 1280, phone: 390 }
 /** Empty rows kept below the last widget, so there is somewhere to drop. */
 const SPARE_ROWS = 4
 const HOLD_MS = 250
-/** On a phone-width screen, which cannot fit the desktop table at a size that can be read, it is drawn at this scale and panned, not shrunk until nothing can be read. */
-const READABLE_SCALE = 0.7
+/** Fit never shrinks the table below this: where it does not fit, the canvas scrolls and pans, so the labels stay readable. */
+const READABLE_SCALE = 0.75
 
 type Op = (d: GameDefinition) => G.GridResult
 interface Draft { def: GameDefinition; ops: Op[]; id: string; pushed: string[]; message: string }
@@ -110,8 +110,7 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
   const placed = useMemo(() => { try { return G.layoutOf(shownDef, layout) } catch { return [] } }, [shownDef, layout])
   const stageW = STAGE_W[layout]
   const fit = boxW > 0 ? Math.min(1, boxW / stageW) : 1
-  const panned = layout === 'wide' && pinned
-  const scale = zoom === 'fit' ? (panned ? READABLE_SCALE : fit) : zoom
+  const scale = zoom === 'fit' ? Math.max(fit, READABLE_SCALE) : zoom
 
   // The view the played table draws: the live preview of the first chosen seat, with nothing playable.
   const players = preview.good?.players ?? 2

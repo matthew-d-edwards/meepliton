@@ -55,6 +55,17 @@ export function MovePainter({ kind, offs, flag, flagOffs, slide, range, disabled
   const list = active === 'offs' ? offs : flagOffs
   const toggle = (o: Offset): void => onChange(active, list.some(x => same(x, o)) ? list.filter(x => !same(x, o)) : [...list, o])
 
+  // One tab stop for the grid: the square last focused (the one straight ahead to begin with).
+  const [stop, setStop] = useState<string>('-1,0')
+  const hexKey = (e: KeyboardEvent<HTMLButtonElement>): void => {
+    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : e.key === 'Home' ? -99 : e.key === 'End' ? 99 : 0
+    if (step === 0) return
+    const all = Array.from(e.currentTarget.closest('.dz-mp-board')?.querySelectorAll<HTMLButtonElement>('button.dz-mp-cell') ?? [])
+    const at = all.indexOf(e.currentTarget)
+    const to = step === -99 ? 0 : step === 99 ? all.length - 1 : Math.max(0, Math.min(all.length - 1, at + step))
+    e.preventDefault(); e.stopPropagation()
+    all[to]?.focus()
+  }
   const onKey = (e: KeyboardEvent<HTMLButtonElement>): void => {
     const d: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }
     const step = d[e.key]
@@ -74,7 +85,7 @@ export function MovePainter({ kind, offs, flag, flagOffs, slide, range, disabled
         if (r === 0 && c === 0) { grid.push(<span key="me" className="dz-mp-me" aria-hidden="true">{'\u25CF'}</span>); continue }
         const on = list.some(x => same(x, [r, c] as Cell))
         grid.push(
-          <button key={`${r},${c}`} type="button" className="dz-mp-cell" data-r={r} data-c={c} aria-pressed={on} disabled={disabled}
+          <button key={`${r},${c}`} type="button" className="dz-mp-cell" data-r={r} data-c={c} aria-pressed={on} disabled={disabled} tabIndex={stop === `${r},${c}` ? 0 : -1} onFocus={() => setStop(`${r},${c}`)}
             aria-label={slide ? `Slides ${cellName(r, c)}` : cellName(r, c)} title={cellName(r, c)} onKeyDown={onKey} onClick={() => toggle([r, c])}>
             <span aria-hidden="true">{on ? (slide ? '\u2192' : '\u25A0') : ''}</span>
           </button>,
@@ -99,7 +110,7 @@ export function MovePainter({ kind, offs, flag, flagOffs, slide, range, disabled
               {row.map((k, j) => k === ''
                 ? <span key={j} className="dz-mp-me" aria-hidden="true">{'\u25CF'}</span>
                 : (
-                  <button key={k} type="button" className="dz-mp-cell" aria-pressed={list.includes(k)} disabled={disabled} aria-label={WORD[k]} title={WORD[k]} onClick={() => toggle(k)}>
+                  <button key={k} type="button" className="dz-mp-cell" aria-pressed={list.includes(k)} disabled={disabled} tabIndex={(HEX_DIRS.includes(stop) ? stop : 'nw') === k ? 0 : -1} onFocus={() => setStop(k)} onKeyDown={hexKey} aria-label={WORD[k]} title={WORD[k]} onClick={() => toggle(k)}>
                     <span aria-hidden="true">{list.includes(k) ? '\u25A0' : ''}</span>
                   </button>
                 ))}

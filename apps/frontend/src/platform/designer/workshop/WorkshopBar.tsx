@@ -49,7 +49,7 @@ export function WorkshopBar({ name, addOnOf, chip, onMakeCopy, readOnly, save, u
       {chip && (chip.copy
         ? <button type="button" className="dz-chip dz-chip-btn" title={chip.title} onClick={onMakeCopy}>{chip.label}{chip.extra && <span className="dz-chip-extra"> {'\u00B7'} {chip.extra}</span>}<span className="sr-only">. {chip.title}</span></button>
         : <span className="dz-chip" title={chip.title}>{chip.label}{chip.extra && <span className="dz-chip-extra"> {'\u00B7'} {chip.extra}</span>}<span className="sr-only">. {chip.title}</span></span>)}
-      {!readOnly && <span className="dz-savestate" data-state={save.state} role="status"><span aria-hidden="true">{save.icon} </span><span className="dz-savestate-text">{save.text}</span></span>}
+      {!readOnly && <span className="dz-savestate" data-state={save.state}><span aria-hidden="true">{save.icon} </span><span className="dz-savestate-text">{save.text}</span></span>}
       <div className="dz-bar-spacer" />
       {!readOnly && (
         <div className="dz-bar-group">
