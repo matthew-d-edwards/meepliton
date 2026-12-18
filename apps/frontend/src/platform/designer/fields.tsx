@@ -13,6 +13,15 @@ export function uniqueId(base: string, existing: string[]): string {
   return `${base}${n}`
 }
 
+/** A label no other has yet: "Board", then "Board 2", "Board 3". */
+export function uniqueLabel(base: string, existing: (string | undefined)[]): string {
+  const taken = new Set(existing.map(x => (x ?? '').trim().toLowerCase()))
+  if (!taken.has(base.toLowerCase())) return base
+  let n = 2
+  while (taken.has(`${base} ${n}`.toLowerCase())) n++
+  return `${base} ${n}`
+}
+
 interface TextProps {
   path: string
   label: string

@@ -3,6 +3,9 @@ import type { ActionDef, Expr, ActionParamDef, ParamKind } from '../../../engine
 import { CheckField, NumberField, SegField, TextField } from '../fields'
 import { useDesigner } from '../context'
 import { ExprSlot } from '../slots/RuleSlot'
+import { KindsFrom, SpaceFrom } from '../workshop/PickParts'
+import { LambdaCond, NumberLine } from '../workshop/sentence/Cards'
+import { baseEnv, paramsFor } from '../workshop/sentence/env'
 
 export const MAX_PARAMS = 6
 
@@ -94,15 +97,17 @@ function withEach(most: Expr | undefined, least: Expr | undefined): ActionParamD
 interface Props {
   path: string
   param: ActionParamDef
-  /** Names of the choices before this one (later choices may depend on earlier ones). */
-  before: string[]
+  /** The choices before this one (later choices may depend on earlier ones). */
+  earlier: ActionParamDef[]
   onChange: (p: ActionParamDef) => void
   /** The Workshop passes its own picker for where the choices come from. */
   fromSlot?: (set: (v: ActionParamDef['from']) => void) => ReactNode
 }
 
-export function ParamEditor({ path, param: pr, before, onChange, fromSlot }: Props) {
-  const { readOnly } = useDesigner()
+export function ParamEditor({ path, param: pr, earlier, onChange, fromSlot }: Props) {
+  const { readOnly, definition } = useDesigner()
+  const before = earlier.map(x => x.name).filter(Boolean)
+  const env = baseEnv(definition, { params: paramsFor(definition, earlier) })
   const kind: ParamKind = pr.kind ?? 'pick'
   const walk = isWalk(pr)
   const listed = kind === 'pick' || kind === 'pickMany' || (kind === 'order' && !walk)
@@ -139,23 +144,18 @@ export function ParamEditor({ path, param: pr, before, onChange, fromSlot }: Pro
       )}
       {kind === 'amounts' && (
         <>
-          <ExprSlot path={`${path}.from`} label="Kinds" value={pr.from} params={before}
-            hint={'The kinds to count, such as ["wood", "clay"] or kindsOf("goods", "kind").'}
-            onChange={v => set({ from: v ?? '' })} />
+          <KindsFrom path={`${path}.from`} def={definition} value={pr.from} readOnly={readOnly} onChange={v => set({ from: v })} />
           <div className="dz-grid-2">
-            <ExprSlot path={`${path}.each`} label="Most of each" optional value={eachMost(pr.each)} params={before}
-              hint="A number, or a rule over the kind such as k => held(me, k)."
+            <NumberLine path={`${path}.each`} label="Most of each" optional value={eachMost(pr.each)} env={env} ro={readOnly}
               onChange={v => set({ each: withEach(v, eachLeast(pr.each)) })} />
-            <ExprSlot path={`${path}.each.min`} label="Least of each (optional)" optional value={eachLeast(pr.each)} params={before}
-              hint="Leave empty for 0."
+            <NumberLine path={`${path}.each.min`} label="Least of each" optional first={0} value={eachLeast(pr.each)} env={env} ro={readOnly}
               onChange={v => set({ each: withEach(eachMost(pr.each), v) })} />
           </div>
         </>
       )}
       {walk && (
         <>
-          <ExprSlot path={`${path}.start`} label="Start at" value={pr.start} params={before}
-            hint="Where the walk begins, such as spaceOf(piece)." onChange={v => set({ start: v ?? '' })} />
+          <SpaceFrom path={`${path}.start`} def={definition} value={pr.start} earlier={earlier} readOnly={readOnly} onChange={v => set({ start: v })} />
           <SegField
             path={`${path}.step`} label="Each step" readOnly={readOnly} value={pr.next !== undefined ? 'next' : 'via'}
             options={[{ value: 'via', label: 'Along links' }, { value: 'next', label: 'Own rule' }]}
@@ -163,13 +163,10 @@ export function ParamEditor({ path, param: pr, before, onChange, fromSlot }: Pro
           {pr.next !== undefined
             ? <ExprSlot path={`${path}.next`} label="Steps from a spot" value={pr.next} params={before}
                 hint="A rule over a spot giving what may be picked next, such as s => landings(s)." onChange={v => set({ next: v ?? '' })} />
-            : <ExprSlot path={`${path}.via`} label="Links allowed (optional)" optional value={pr.via} params={before}
-                hint="A rule over a link, true when it may be used, such as l => l.built." onChange={v => set({ via: v })} />}
+            : <LambdaCond path={`${path}.via`} label="Links allowed" over="link" env={env} ro={readOnly} value={pr.via} onChange={v => set({ via: v })} />}
           <div className="dz-grid-2">
-            <ExprSlot path={`${path}.stop`} label="Stops at (optional)" optional value={pr.stop} params={before}
-              hint="A rule over a spot: arriving there ends the walk." onChange={v => set({ stop: v })} />
-            <ExprSlot path={`${path}.end`} label="May end at (optional)" optional value={pr.end} params={before}
-              hint="A rule over a spot: the walk may finish there." onChange={v => set({ end: v })} />
+            <LambdaCond path={`${path}.stop`} label="Stops at" over="space" env={env} ro={readOnly} value={pr.stop} onChange={v => set({ stop: v })} />
+            <LambdaCond path={`${path}.end`} label="May end at" over="space" env={env} ro={readOnly} value={pr.end} onChange={v => set({ end: v })} />
           </div>
           <CheckField path={`${path}.revisit`} label="Pass a spot twice" readOnly={readOnly} checked={pr.revisit === true}
             onChange={v => set({ revisit: v ? true : undefined })} />
@@ -177,18 +174,14 @@ export function ParamEditor({ path, param: pr, before, onChange, fromSlot }: Pro
       )}
       {(kind === 'pickMany' || kind === 'order' || kind === 'amounts') && (
         <div className="dz-grid-2">
-          <ExprSlot path={`${path}.min`} label={kind === 'amounts' ? 'Add up to at least' : 'At least how many (optional)'} optional value={pr.min} params={before}
-            hint={kind === 'amounts' ? 'Leave empty for 0.' : 'Leave empty for 1.'} onChange={v => set({ min: v })} />
-          <ExprSlot path={`${path}.max`} label={kind === 'amounts' ? 'Add up to at most' : 'At most how many (optional)'} optional value={pr.max} params={before}
-            hint={kind === 'amounts' ? 'Needed unless every kind has a most.' : 'Leave empty to allow all of them.'} onChange={v => set({ max: v })} />
+          <NumberLine path={`${path}.min`} label={kind === 'amounts' ? 'Add up to at least' : 'At least'} optional first={kind === 'amounts' ? 0 : 1} value={pr.min} env={env} ro={readOnly} onChange={v => set({ min: v })} />
+          <NumberLine path={`${path}.max`} label={kind === 'amounts' ? 'Add up to at most' : 'At most'} optional value={pr.max} env={env} ro={readOnly} onChange={v => set({ max: v })} />
         </div>
       )}
       {kind === 'number' && (
         <div className="dz-grid-2">
-          <ExprSlot path={`${path}.min`} label="Smallest number" value={pr.min} params={before}
-            hint="Required. A number or a rule, for example 1." onChange={v => set({ min: v ?? '' })} />
-          <ExprSlot path={`${path}.max`} label="Largest number" value={pr.max} params={before}
-            hint="Required. For example me.coins." onChange={v => set({ max: v ?? '' })} />
+          <NumberLine path={`${path}.min`} label="Smallest" value={pr.min} env={env} ro={readOnly} onChange={v => set({ min: v ?? '' })} />
+          <NumberLine path={`${path}.max`} label="Largest" first={10} value={pr.max} env={env} ro={readOnly} onChange={v => set({ max: v ?? '' })} />
         </div>
       )}
       {kind === 'text' && (

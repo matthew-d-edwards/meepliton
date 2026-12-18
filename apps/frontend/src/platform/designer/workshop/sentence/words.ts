@@ -236,6 +236,8 @@ const EVENT_PHRASES: Record<string, string> = {
 /** A name that is a plain word of the game's own: "you", a value, a place, a choice, a made-up name. */
 function refPhrase(name: string, cx: Cx): string {
   const env = cx.env
+  const subject = env.subjects?.[name]
+  if (subject) return subject.word
   const local = cx.names.get(name)
   if (local) return local.phrase
   switch (name) {
@@ -249,7 +251,7 @@ function refPhrase(name: string, cx: Cx): string {
     case 'all': return 'all players'
   }
   const p = env.params.find(x => x.name === name)
-  if (p) return pickWords(p.label)
+  if (p) return p.kind === 'amounts' ? (env.params.filter(x => x.kind === 'amounts').length > 1 ? `the amounts chosen for ${q(plainLabel(p.label))}` : 'the amounts chosen') : pickWords(p.label)
   if (env.events.includes(name) && (env.eventWords?.[name] ?? EVENT_PHRASES[name])) return env.eventWords?.[name] ?? EVENT_PHRASES[name]
   const r = env.remembered?.find(x => x.name === name)
   if (r) return localPhrase(name, rememberedKind(r.kind), undefined, cx.used)
@@ -362,6 +364,8 @@ function propWords(prop: string, cx: Cx, ownedByPlayer: boolean): string {
 function sayGet(e: Extract<Node, { op: 'get' }>, cx: Cx): string {
   const t = e.target
   const prop = e.prop
+  const sub = isNode(t) && t.op === 'ref' ? cx.env.subjects?.[t.name] : undefined
+  if (sub) return `${sub.word}\u2019s ${spaced(prop)}`
   if (prop === 'index' && isNode(t)) {
     const inner = say(t, cx)
     return fit([inner], () => `the position of ${inner}`)
@@ -621,6 +625,10 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
     case 'groups': { const x = a(0); return wrap(x)(() => `${x} split into connected groups`) }
     case 'longestTrail': { const x = a(0); return wrap(x)(() => `the longest unbroken trail through ${x}`) }
     case 'spaceOf': { const x = a(0); return wrap(x)(() => `the space ${x} is on`) }
+    case 'trail': { const x = a(0); const n = a(1); return wrap(x, n)(() => `the spaces passed along ${n} from ${x}`) }
+    case 'kindsOf': { const x = a(0); const n = a(1); return wrap(x, n)(() => `the kinds of ${x} by ${n}`) }
+    case 'hasAmounts': { const x = a(0); const n = a(1); return wrap(x, n)(() => `${x} holds ${n}`) }
+    case 'tally': { const x = a(0); return wrap(x)(() => `how many of each kind in ${x}`) }
     case 'rows': { const x = a(0); return wrap(x)(() => `the number of rows of ${x}`) }
     case 'cols': { const x = a(0); return wrap(x)(() => `the number of columns of ${x}`) }
     // players
@@ -724,6 +732,7 @@ function doStep(s: Extract<Stmt, { op: 'do' }>, cx: Cx, brief: boolean): string 
     case 'destroy': return `Take ${x(a[0])} out of the game`
     case 'run': return `Run ${x(a[1])} on ${x(a[0])}`
     case 'shuffle': return `Shuffle ${x(a[0])}`
+    case 'moveAmounts': return `Move ${x(a[2])} from ${x(a[0])} to ${x(a[1])}`
     case 'goto': return `Go to ${stageWords(a[0], cx)}`
     case 'enter': return `Start ${stageWords(a[0], cx)} on top of this one`
     case 'prompt': return `Ask ${x(a[0])} a question`

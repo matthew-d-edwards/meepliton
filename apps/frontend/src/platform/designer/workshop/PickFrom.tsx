@@ -29,10 +29,21 @@ export function writeList(values: string[]): string {
   return `[${values.map(v => (/^-?\d+$/.test(v) ? v : `"${v.replace(/["\\]/g, '')}"`)).join(', ')}]`
 }
 
+/** The ways a board can be a list of choices: its pieces (every piece the board holds, as a filter: a pick cannot take a bare board) or its spaces. A board of each player's is read through `me`. */
+export function boardLists(def: GameDefinition): { value: string; label: string }[] {
+  return (def.boards ?? []).filter(b => b.id).flatMap(b => {
+    const at = b.scope === 'player' ? `me.${b.id}` : b.id
+    const name = b.label || b.id
+    return [{ value: `filter(${at}, x => true)`, label: `Pieces on ${b.scope === 'player' ? `your ${name.toLowerCase()}` : name}` }, { value: `spaces(${at})`, label: `Spaces of ${b.scope === 'player' ? `your ${name.toLowerCase()}` : name}` }]
+  })
+}
+
 function currentMode(def: GameDefinition, value: Expr | undefined): string {
   const t = asText(value)
   if (t === null) return WRITE
-  if (t === '') return ''
+  // A bare board is not a list a pick can take: show it as not yet chosen, so "Pieces on …" is one choice away.
+  if (t === '' || (def.boards ?? []).some(b => b.id === t || `me.${b.id}` === t)) return ''
+  if (boardLists(def).some(b => b.value === t)) return t
   if (def.zones.some(z => z.scope === 'shared' && z.id === t)) return t
   const own = /^me\.(\w+)$/.exec(t)
   if (own && def.zones.some(z => z.scope === 'player' && z.id === own[1])) return t
@@ -62,6 +73,7 @@ export function PickFrom({ path, def, value, params, readOnly, onChange }: {
         <option value="" disabled>Choose where the choices come from</option>
         {shared.map(z => <option key={z.id} value={z.id}>{z.label || z.id}</option>)}
         {own.map(z => <option key={z.id} value={`me.${z.id}`}>{`Your ${z.label || z.id}`}</option>)}
+        {boardLists(def).map(b => <option key={b.value} value={b.value}>{b.label}</option>)}
         <option value={LIST}>A short list I type in (numbers or words)</option>
         <option value={WRITE}>Something else, written as a rule</option>
       </select>

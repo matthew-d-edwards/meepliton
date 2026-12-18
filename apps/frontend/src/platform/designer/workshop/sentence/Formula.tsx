@@ -5,7 +5,7 @@ import { ReactNode, useState } from 'react'
 import type { Expr, Lambda } from '../../../../engine/types'
 import { Arg, call, get, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lambda, lit, ref, bin } from './ast'
 import { conditionStarters, freshName } from './defaults'
-import { Choice, DeclaredChoices, Env, Expect, Remembered, boardChoices, choiceLabel, choicesFor, declaredChoices, describe, isPlaceNode, knownProps, litOrNumber, playerish, userCall, valueNameOf } from './env'
+import { Choice, DeclaredChoices, Env, Expect, Remembered, boardChoices, isPiecePick, choiceLabel, choicesFor, declaredChoices, describe, isPlaceNode, knownProps, litOrNumber, playerish, userCall, valueNameOf } from './env'
 import { MessageEditor, readMessage } from './LogMessage'
 import { DraftInput, Stepper, TypedMenu, ValueChips } from './Slots'
 import {
@@ -136,7 +136,7 @@ interface KindDef { id: string; label: string; group: string; anyOnly?: boolean;
 function kindDefs(env: Env): KindDef[] {
   const L = defaultList(env)
   const k = elemKindOf(L, env)
-  const defThing = (): Expr => (env.params.find(p => !p.numeric) ? ref(env.params.find(p => !p.numeric)?.name ?? '') : choicesFor(env, 'player')[0]?.node ?? ref('me'))
+  const defThing = (): Expr => (env.params.find(p => isPiecePick(p, env)) ? ref(env.params.find(p => isPiecePick(p, env))?.name ?? '') : choicesFor(env, 'player')[0]?.node ?? ref('me'))
   const defProp = (t: Expr): string => (playerish(t, env) ? env.def.vars.find(v => v.scope === 'player' && v.compute === undefined)?.id ?? 'name' : [...knownProps(env.def).keys()][0] ?? 'id')
   const fns = (env.def.functions ?? []).filter(f => f.id)
   return [

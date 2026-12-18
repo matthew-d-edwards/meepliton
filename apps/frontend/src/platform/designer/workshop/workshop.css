@@ -388,3 +388,6 @@ button.dz-chip:hover { border-color: var(--neon-cyan); background: var(--surface
 .dz-workshop .dz-radio-block { padding: 0; }
 .dz-workshop .dz-sharing .dz-hint:empty, .dz-workshop .dz-sharing [role='status']:empty { display: none; }
 .dz-workshop .dz-section .dz-list:empty { display: none; }
+
+/* The shared check box keeps its size inside a field. */
+.dz-field .dz-check input[type='checkbox'] { width: 20px; height: 20px; flex: none; }

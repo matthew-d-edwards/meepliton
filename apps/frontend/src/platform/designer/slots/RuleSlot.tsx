@@ -97,7 +97,7 @@ export function RuleSlot(props: RuleSlotProps) {
           aria-invalid={hasErr || undefined}
           onClick={() => setExpanded(path)}
         >
-          <pre className={unset ? 'dz-slot-empty' : undefined}>{unset ? (readOnly ? 'Not set' : 'Not set. Edit') : (preview ?? '\u2026')}</pre>
+          <pre className={unset ? 'dz-slot-empty' : undefined}>{unset ? (optional ? 'Any' : readOnly ? 'Not set' : 'Not set. Edit') : (preview ?? '\u2026')}</pre>
         </button>
       )}
       {!isOpen && <DiagnosticList items={diags} />}

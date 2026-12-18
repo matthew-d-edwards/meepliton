@@ -1,7 +1,8 @@
 // New steps and conditions the "Add a step" and "Add a condition" menus start from. Each is a whole, valid piece the designer then edits.
 import type { Expr, Stmt } from '../../../../engine/types'
-import { assign, bin, call, cmd, get, isCall, isNothing, isRef, isSomething, lambda, lit, dealFromTop, ref } from './ast'
-import { Env, bestColumn, declaredChoices, describe, firstColumnValue, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
+import { assign, bin, call, cmd, get, isCall, isNothing, isRef, isSomething, keyOf, lambda, lit, dealFromTop, ref } from './ast'
+import { amountKinds, pickClass } from './picks'
+import { Env, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { spaced } from './words'
 import { varType } from './slotTypes'
 import { plainWords } from './plainText'
@@ -37,7 +38,7 @@ const noPlace = 'Needs a place first. Add one from the Add tab.'
 
 /** The pieces a rule can name: ones the player chose, and the one an event is about. */
 function pieceNouns(env: Env): string[] {
-  return [...env.params.filter(p => !p.numeric && p.kind !== 'text').map(p => p.name), ...env.pieceVars]
+  return [...env.params.filter(p => isPiecePick(p, env)).map(p => p.name), ...env.pieceVars]
 }
 
 /**
@@ -47,7 +48,7 @@ function pieceNouns(env: Env): string[] {
 function stepStartersRaw(env: Env): Starter<Stmt>[] {
   const a = somePlace(env)
   const b = a ? otherPlace(env, a) : undefined
-  const piece: Expr | undefined = env.params.find(p => !p.numeric) ? ref(env.params.find(p => !p.numeric)?.name ?? '') : env.pieceVars[0] ? ref(env.pieceVars[0]) : a ? call('last', a) : undefined
+  const piece: Expr | undefined = env.params.find(p => isPiecePick(p, env)) ? ref(env.params.find(p => isPiecePick(p, env))?.name ?? '') : env.pieceVars[0] ? ref(env.pieceVars[0]) : a ? call('last', a) : undefined
   const v = env.def.vars.find(x => x.compute === undefined)
   const target: Expr | undefined = v ? (v.scope === 'shared' ? ref(v.id) : get(ref('me'), v.id)) : undefined
   const needValue = 'Needs a value first. Add one from the Add tab.'
@@ -87,6 +88,7 @@ function stepStartersRaw(env: Env): Starter<Stmt>[] {
     ...draws,
     ...group('g-move', 'Move pieces', [
       { id: 'move', label: 'Move to a place', disabled: piece && b ? undefined : noPlace, make: mk(() => cmd('move', piece as Expr, (b ?? a) as Expr)) },
+      ...amountMoveStarters(env, a, b),
       { id: 'shuffle', label: 'Shuffle a place', disabled: a ? undefined : noPlace, make: mk(() => cmd('shuffle', a as Expr)) },
     ]),
     ...group('g-value', 'Change a value', [
@@ -124,6 +126,16 @@ function stepStartersRaw(env: Env): Starter<Stmt>[] {
     ]),
     ...group('g-routine', 'Run a routine', env.procedures.map(p => ({ id: `proc-${p.id}`, label: `Run the routine ${p.id}`, make: mk(() => cmd(p.id, ...p.params.map(() => 0 as Expr))) }))),
   ]
+}
+
+/** "Move the amounts chosen from a place to another": one for each pick of amounts. */
+function amountMoveStarters(env: Env, a: Expr | undefined, b: Expr | undefined): Starter<Stmt>[] {
+  return env.params.filter(p => pickClass(p) === 'amounts').map(p => {
+    const from = playerPlaces(env)[0] ? get(ref('me'), playerPlaces(env)[0]) : a
+    const to = b && from && keyOf(b) !== keyOf(from) ? b : a && from && keyOf(a) !== keyOf(from) ? a : b ?? a
+    const by = amountKinds(p, env.def)?.by
+    return { id: `moveAmounts-${p.name}`, label: `Move ${describe(ref(p.name), env) ?? p.name} to a place`, disabled: from && to ? undefined : noPlace, make: () => cmd('moveAmounts', from as Expr, to as Expr, ref(p.name), ...(by ? [lit(by)] : [])) } as Starter<Stmt>
+  })
 }
 
 /** "Ask a player a question": one entry for each question the game has. */
@@ -195,7 +207,38 @@ function tellingColumns(def: Env['def']): string[] {
  * a rule about a piece (a card played, a card chosen) offers that piece's columns first, a rule about a changed value offers the new value first.
  * Past `CONDITION_CAP` the rest go behind "More\u2026".
  */
+/** The tests a walk can ask of one link or one space: each value it has, and for a space whether anything is on it. */
+function subjectStarters(env: Env): Starter<Expr>[] {
+  const out: Starter<Expr>[] = []
+  for (const [nm, sub] of Object.entries(env.subjects ?? {})) {
+    const who = sentenceCase(sub.word)
+    for (const col of sub.cols) {
+      const dc = declaredChoices(env.def, col)
+      const bv = (env.def.boards ?? []).flatMap(b => b.vars ?? []).find(v => v.id === col)
+      const first: Expr = dc ? (typeof dc.values[0] === 'number' ? dc.values[0] : lit(String(dc.values[0]))) : bv?.type === 'toggle' || typeof bv?.initial === 'boolean' ? true : bv?.type === 'number' || typeof bv?.initial === 'number' ? 1 : lit('')
+      out.push({ id: `is-${nm}-${col}`, label: `${who}\u2019s ${spaced(col)} is\u2026`, opensValue: true, make: () => bin('==', get(ref(nm), col), first) })
+    }
+    if (sub.kind === 'space') {
+      out.push({ id: `empty-${nm}`, label: `${who} is empty`, make: () => isNothing(ref(nm)) })
+      out.push({ id: `notEmpty-${nm}`, label: `${who} has a piece on it`, make: () => isSomething(ref(nm)) })
+    }
+  }
+  return out
+}
+
+/** "<place> holds the amounts chosen": one for each place that can pay, for each pick of amounts. */
+function amountStarters(env: Env): Starter<Expr>[] {
+  const out: Starter<Expr>[] = []
+  const places = [playerPlaces(env)[0] ? get(ref('me'), playerPlaces(env)[0]) : undefined, stockPlace(env) ? ref(stockPlace(env) as string) : undefined].filter((x): x is Expr => x !== undefined)
+  for (const p of env.params.filter(x => pickClass(x) === 'amounts')) {
+    const by = amountKinds(p, env.def)?.by
+    for (const pl of places) out.push({ id: `holds-${p.name}-${keyOf(pl)}`, label: `${sentenceCase(describe(pl, env) ?? 'it')} holds ${describe(ref(p.name), env) ?? p.name}`, make: () => call('hasAmounts', pl, ref(p.name), ...(by ? [lit(by)] : [])) })
+  }
+  return out
+}
+
 function conditionStartersRaw(env: Env): Starter<Expr>[] {
+  if (env.subjects) return subjectStarters(env)
   const a = somePlace(env)
   const cols = tellingColumns(env.def)
   const nouns = pieceNouns(env).slice(0, 2)
@@ -215,6 +258,7 @@ function conditionStartersRaw(env: Env): Starter<Expr>[] {
   }
   if (nv) { const sv = nv.scope === 'shared' ? ref(nv.id) : get(ref('me'), nv.id); out.push({ id: 'compare', label: `${sentenceCase(said(sv))} is at least\u2026`, make: () => bin('>=', sv, 1) }) }
   if (pz) out.push({ id: 'anyPlayer', label: `Any player has an empty ${zoneLabel(env.def, pz)}`, make: () => { const nm = freshName(env, 'p'); return call('any', ref('players'), lambda(nm, isNothing(get(ref(nm), pz)))) } })
+  out.unshift(...amountStarters(env))
   if (out.length === 0) out.push({ id: 'compare', label: 'A number is at least\u2026', make: () => bin('>=', 1, 1) })
   if (out.length <= CONDITION_CAP) return out
   return [...out.slice(0, CONDITION_CAP - 1), { id: 'more', label: 'More\u2026', children: out.slice(CONDITION_CAP - 1) }]

@@ -1,5 +1,5 @@
 import type { BoardDef, ComponentSet, GameDefinition, Json, ZoneDef } from '../../../engine/types'
-import { CheckField, NumberField, SegField, SelectField, TextField, uniqueId } from '../fields'
+import { CheckField, NumberField, SegField, SelectField, TextField, uniqueId, uniqueLabel } from '../fields'
 import { useDesigner, fieldId } from '../context'
 import { ChipInput, DiagnosticList, ListItem, Section, moveItem } from '../ui'
 import { WhenControl } from '../slots/WhenControl'
@@ -153,7 +153,7 @@ export function PiecesTab({ def, update }: Props) {
           })}
         </ul>
         {!readOnly && (
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setBoards(l => [...l, { id: uniqueId('board', l.map(x => x.id)), label: 'Board', generate: { kind: 'grid', rows: 8, cols: 8 } }])}>Add a board</button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setBoards(l => [...l, { id: uniqueId('board', l.map(x => x.id)), label: uniqueLabel('Board', l.map(x => x.label)), generate: { kind: 'grid', rows: 8, cols: 8 } }])}>Add a board</button>
         )}
         <BaseElements section="boards" noun="board" def={def} update={update} />
         <p className="dz-hint">To show a picture behind a board, choose one in the Look and art tab.</p>

@@ -2,12 +2,13 @@
 import type { Expr, GameDefinition, RuleDef } from '../../../../engine/types'
 import { valueIds, valueNamed } from '../../../../engine/values'
 import { HAND, sayExpr, spaced } from './words'
-import { Arg, bin, call, get, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lit, ref } from './ast'
+import { Arg, bin, call, get, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lambda, lit, ref } from './ast'
+import { EnvParam, amountKinds, isListPick, itemsOf, pickClass, startNode, walkItems } from './picks'
 
 export interface Env {
   def: GameDefinition
   /** Choices an action asks for. */
-  params: { name: string; label: string; numeric?: boolean; kind?: string }[]
+  params: EnvParam[]
   /** Names the rule's event gives (piece, from, to, old, new, player, me, action, previous). */
   events: string[]
   /** `me` is nothing here (a rule that reacts to a move, a change, a turn, a clock or a standing condition): new steps say `current` instead. */
@@ -28,6 +29,8 @@ export interface Env {
   procedures: { id: string; params: string[] }[]
   /** The steps belong to an answer of a question: "go ahead" and "cancel" make sense. */
   placeVars?: string[]
+  /** Names bound to a link or a space of a board by the test of a walk ("the link", "the space"), and the values each has. */
+  subjects?: Record<string, Subject>
   /** The value a change rule watches (its last name): what `old` and `new` can hold. */
   watchName?: string
   inPrompt?: boolean
@@ -39,6 +42,21 @@ export interface Env {
    */
   turnPassed?: 'yes' | 'no' | 'mixed'
 }
+
+/** What a walk's test is about: one link or one space of a board. */
+export interface Subject { kind: 'link' | 'space'; word: string; cols: string[] }
+
+/** The values a link or a space can have in this game: those the boards declare, and the kinds and properties written on them. */
+export function subjectCols(def: GameDefinition, kind: 'link' | 'space'): string[] {
+  const out = new Set<string>()
+  for (const b of def.boards ?? []) {
+    for (const k of valueIds(b.vars, kind)) out.add(k)
+    if (kind === 'link') { for (const l of b.links ?? []) { if (l.kind) out.add('kind'); for (const k of Object.keys(l.props ?? {})) out.add(k) } } else for (const sp of b.spaces ?? []) for (const k of Object.keys(sp.props ?? {})) out.add(k)
+  }
+  return [...out]
+}
+
+export const subjectOf = (kind: 'link' | 'space'): Subject => ({ kind, word: kind === 'link' ? 'the link' : 'the space', cols: [] })
 
 /** A name a step remembered for the steps after it: what kind of thing it holds. */
 export interface Remembered { name: string; kind: 'number' | 'list' | 'piece' | 'player' | 'place'; elem?: 'player' | 'place' | 'piece' | 'unknown' }
@@ -126,8 +144,38 @@ export function envForRule(def: GameDefinition, r: Pick<RuleDef, 'on'> & { of?: 
   })
 }
 
-export function envForAction(def: GameDefinition, a: { params?: { name: string; label?: string; kind?: string }[] }): Env {
-  return baseEnv(def, { params: (a.params ?? []).filter(p => p.name).map(p => ({ name: p.name, label: p.label || p.name, numeric: p.kind === 'number', kind: p.kind })), canHold: true })
+/** A pick as the sentences see it: a number pick, or a pick from a list of numbers, is a number. */
+export type PickLike = { name: string; label?: string; kind?: string; from?: Expr; start?: Expr; via?: Expr; next?: Expr }
+
+export function paramsFor(def: GameDefinition, picks: PickLike[] | undefined): EnvParam[] {
+  return (picks ?? []).filter(p => p.name).map(p => {
+    const base: EnvParam = { name: p.name, label: p.label || p.name, kind: p.kind, from: p.from, start: p.start, via: p.via, next: p.next }
+    const one = pickClass(base) === 'one' && itemsOf(p.from, def) === 'number'
+    return { ...base, numeric: p.kind === 'number' || one }
+  })
+}
+
+export function envForAction(def: GameDefinition, a: { params?: PickLike[] }): Env {
+  return baseEnv(def, { params: paramsFor(def, a.params), canHold: true })
+}
+
+/** Every kind a pick of amounts offers, as a name a sentence can say ("wood"). */
+export const amountWords = (p: EnvParam, env: Env): string[] => amountKinds(p, env.def)?.kinds ?? []
+
+/** The picks that are amounts, and the ones that are lists (several, in an order, or walked). */
+export const amountPicks = (env: Env): EnvParam[] => env.params.filter(p => pickClass(p) === 'amounts')
+export const listPicks = (env: Env): EnvParam[] => env.params.filter(isListPick)
+
+/** `sum(values(p), n => n)`: how many were chosen in all. */
+export const amountTotal = (name: string): Expr => call('sum', call('values', ref(name)), lambda('n', ref('n')))
+/** `get(p, "wood")`: how many of one kind were chosen. */
+export const amountOf = (name: string, kind: string): Expr => call('get', ref(name), lit(kind))
+/** The last spot a pick of a walk reaches: the last position when the walk has its own steps, else the last space of the links from where it starts. */
+export function lastSpot(p: EnvParam): Expr | null {
+  if (pickClass(p) !== 'walk') return null
+  if (walkItems(p) === 'space') return call('last', ref(p.name))
+  const s = startNode(p.start)
+  return s === null ? null : call('last', call('trail', s, ref(p.name)))
 }
 
 export const withPlayer = (env: Env, name: string): Env => ({ ...env, playerVars: [...env.playerVars, name] })
@@ -275,9 +323,27 @@ export function choiceWords(label: string): string {
  * A node in plain words, or null when it has no plain words yet. Whatever there are words for is said the way the read-only sentences
  * say it (words.ts), so a chip reads the same as the rule's summary; only a part words.ts leaves as "worked out by hand" keeps the older phrase.
  */
+/** What a thing built from a pick says: how many were chosen, how many of a kind, the last spot of a walk. Null for anything else. */
+function pickPhrase(n: Expr | Arg, env: Env): string | null {
+  if (!isCall(n)) return null
+  const a0 = n.args[0] as Expr | undefined
+  const pk = (x: unknown): EnvParam | undefined => (isRef(x) ? env.params.find(q => q.name === x.name) : undefined)
+  if (n.fn === 'sum' && n.args.length === 2 && isCall(a0, 'values') && pk(a0.args[0]) && pickClass(pk(a0.args[0]) as EnvParam) === 'amounts') return 'how many were chosen'
+  if (n.fn === 'get' && n.args.length === 2 && isLit(n.args[1]) && pk(a0) && pickClass(pk(a0) as EnvParam) === 'amounts') return `how many ${n.args[1].value} were chosen`
+  if (n.fn === 'last' && n.args.length === 1) {
+    const inner = isCall(a0, 'trail') && a0.args.length === 2 ? pk(a0.args[1]) : pk(a0)
+    const name = (): string => describe(ref((inner as EnvParam).name), env) ?? (inner as EnvParam).label
+    if (inner && pickClass(inner) === 'walk') return `the last spot of ${name()}`
+    if (inner && isListPick(inner)) return `the last of ${name()}`
+  }
+  if (n.fn === 'count' && n.args.length === 1 && pk(a0) && isListPick(pk(a0) as EnvParam)) return `how many in ${describe(a0 as Expr, env) ?? ''}`.trim()
+  return null
+}
+
 export function describe(n: Expr | Arg, env: Env): string | null {
   const own = describeOwn(n, env)
   if (own === null || typeof n !== 'object' || n === null || isLambda(n)) return own
+  if (pickPhrase(n, env) !== null) return own
   const said = sayExpr(n as Expr, env)
   return said === HAND ? own : said
 }
@@ -300,8 +366,10 @@ function describeOwn(n: Expr | Arg, env: Env): string | null {
     if (nm === 'players') return 'all players'
     if (nm === 'phase') return 'the current stage'
     if (nm === 'order') return 'the players in turn order'
+    const sub = env.subjects?.[nm]
+    if (sub) return sub.word
     const p = env.params.find(x => x.name === nm)
-    if (p) return choiceWords(p.label)
+    if (p) return pickClass(p) === 'amounts' ? (amountPicks(env).length > 1 ? `the amounts chosen for \u201C${p.label}\u201D` : 'the amounts chosen') : choiceWords(p.label)
     const ew = env.events.includes(nm) ? env.eventWords?.[nm] : undefined
     if (ew) return ew
     if (nm === 'thing' && env.events.includes('thing')) return 'the thing that changed'
@@ -321,6 +389,8 @@ function describeOwn(n: Expr | Arg, env: Env): string | null {
     return null
   }
   if (isGet(n)) {
+    const sub = isRef(n.target) ? env.subjects?.[n.target.name] : undefined
+    if (sub) return `${sub.word}\u2019s ${spaced(n.prop)}`
     const poss = possessive(n.target, env)
     if (poss) {
       if (isPlayerVar(def, n.prop)) return `${poss} ${varLabel(def, n.prop)}`
@@ -334,6 +404,8 @@ function describeOwn(n: Expr | Arg, env: Env): string | null {
   }
   if (isCall(n)) {
     const a0 = n.args[0] as Expr | undefined
+    const picked = pickPhrase(n, env)
+    if (picked !== null) return picked
     if ((n.fn === 'last' || n.fn === 'first') && n.args.length === 1 && isPlaceNode(a0, env)) { const d = describe(a0 as Expr, env); return d ? `the ${n.fn === 'last' ? 'top' : 'bottom'} piece of ${d}` : null }
     if (n.fn === 'count' && n.args.length === 1) {
       if (isRef(a0, 'players')) return 'the number of players'
@@ -375,6 +447,11 @@ function placeChoices(env: Env): Choice[] {
   const out: Choice[] = []
   const owners = [ref('me'), ref('current'), call('next', ref('me')), ...env.playerVars.map(ref), ...(env.inputVars ?? []).map(ref)]
   for (const pv of env.placeVars ?? []) out.push({ node: ref(pv), label: describe(ref(pv), env) ?? pv })
+  for (const p of env.params) {
+    if (pickClass(p) === 'one' && itemsOf(p.from, env.def) === 'space') out.push({ node: ref(p.name), label: describe(ref(p.name), env) ?? p.name })
+    const last = lastSpot(p)
+    if (last) out.push({ node: last, label: describe(last, env) ?? p.name })
+  }
   for (const r of env.remembered ?? []) if (r.kind === 'place') out.push({ node: ref(r.name), label: describe(ref(r.name), env) ?? r.name })
   for (const z of env.def.zones) {
     if (z.scope === 'shared') out.push({ node: ref(z.id), label: z.label || z.id })
@@ -395,18 +472,32 @@ export function boardChoices(env: Env): Choice[] {
   return out
 }
 
+/** A pick that is one piece (or one thing nothing more is known about). */
+export const isPiecePick = (p: EnvParam, env: Env): boolean => {
+  if (p.numeric) return false
+  if (pickClass(p) !== 'one') return false
+  const it = itemsOf(p.from, env.def)
+  return it === 'piece' || it === 'unknown'
+}
+
 function pieceChoices(env: Env): Choice[] {
   const out: Choice[] = []
-  for (const p of env.params) if (!p.numeric) out.push({ node: ref(p.name), label: describe(ref(p.name), env) ?? p.name })
+  for (const p of env.params) if (isPiecePick(p, env)) out.push({ node: ref(p.name), label: describe(ref(p.name), env) ?? p.name })
   for (const p of env.pieceVars) out.push({ node: ref(p), label: describe(ref(p), env) ?? p })
   for (const r of env.remembered ?? []) if (r.kind === 'piece') out.push({ node: ref(r.name), label: describe(ref(r.name), env) ?? r.name })
   for (const pl of placeChoices(env)) out.push({ node: call('last', pl.node), label: `the top piece of ${pl.label}` })
   return out
 }
 
+/** Picks that are words, amounts or a list: each by its name. */
+function otherPickChoices(env: Env): Choice[] {
+  return env.params.filter(p => pickClass(p) === 'text' || pickClass(p) === 'amounts' || isListPick(p)).map(p => ({ node: ref(p.name), label: describe(ref(p.name), env) ?? p.name }))
+}
+
 function playerChoices(env: Env): Choice[] {
   const out: Choice[] = []
   for (const nm of env.inputVars ?? []) out.push({ node: ref(nm), label: describe(ref(nm), env) ?? nm })
+  for (const p of env.params) if (pickClass(p) === 'one' && !p.numeric && itemsOf(p.from, env.def) === 'player') out.push({ node: ref(p.name), label: describe(ref(p.name), env) ?? p.name })
   for (const n of [...playerSelves(env), FIRST_PLAYER, RANDOM_PLAYER]) { const d = describe(n, env); if (d) out.push({ node: n, label: d }) }
   for (const r of env.remembered ?? []) if (r.kind === 'player') out.push({ node: ref(r.name), label: describe(ref(r.name), env) ?? r.name })
   for (const e of env.events) if (e === 'player' || e === 'previous') { if (!env.playerVars.includes(e)) out.push({ node: ref(e), label: describe(ref(e), env) ?? e }) }
@@ -416,6 +507,11 @@ function playerChoices(env: Env): Choice[] {
 function numberChoices(env: Env): Choice[] {
   const out: Choice[] = []
   for (const p of env.params) if (p.numeric) out.push({ node: ref(p.name), label: describe(ref(p.name), env) ?? p.name })
+  for (const p of amountPicks(env)) {
+    const t = amountTotal(p.name)
+    out.push({ node: t, label: describe(t, env) ?? 'how many were chosen' })
+    for (const k of amountWords(p, env)) { const n = amountOf(p.name, k); out.push({ node: n, label: describe(n, env) ?? k }) }
+  }
   for (const n of env.numberVars) out.push({ node: ref(n), label: describe(ref(n), env) ?? n })
   for (const n of env.events) if (n === 'old' || n === 'new') out.push({ node: ref(n), label: describe(ref(n), env) ?? n })
   for (const v of env.def.vars) {
@@ -430,6 +526,7 @@ function numberChoices(env: Env): Choice[] {
 
 function propChoices(env: Env): Choice[] {
   const out: Choice[] = []
+  for (const [nm, sub] of Object.entries(env.subjects ?? {})) for (const c of sub.cols) { const n = get(ref(nm), c); out.push({ node: n, label: describe(n, env) ?? c }) }
   const props = [...knownProps(env.def).keys()]
   for (const pc of pieceChoices(env)) for (const p of props) { const n = get(pc.node, p); const d = describe(n, env); if (d) out.push({ node: n, label: d }) }
   return out
@@ -482,7 +579,7 @@ function choicesForRaw(env: Env, expect: Expect): Choice[] {
     }
     case 'any': {
       const seen = new Set<string>(); const out: Choice[] = []
-      for (const c of [...propChoices(env), ...numberChoices(env), ...pieceChoices(env), ...playerChoices(env), ...placeChoices(env), ...boardChoices(env)]) { const k = keyOf(c.node); if (!seen.has(k)) { seen.add(k); out.push(c) } }
+      for (const c of [...propChoices(env), ...numberChoices(env), ...pieceChoices(env), ...playerChoices(env), ...placeChoices(env), ...boardChoices(env), ...otherPickChoices(env)]) { const k = keyOf(c.node); if (!seen.has(k)) { seen.add(k); out.push(c) } }
       return out
     }
   }

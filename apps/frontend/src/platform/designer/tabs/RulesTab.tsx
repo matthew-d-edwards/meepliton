@@ -297,7 +297,8 @@ export function StageFields({ def, index: i, update }: ItemProps) {
 }
 
 /** The editing form of one action. */
-export function ActionFields({ def, index: i, update }: ItemProps) {
+/** `picks: false` leaves out the choices: a card that already edits them (the Workshop's move card) keeps one editor for each. */
+export function ActionFields({ def, index: i, update, picks = true }: ItemProps & { picks?: boolean }) {
   const { readOnly } = useDesigner()
   const a = def.actions[i]
   const p = `actions[${i}]`
@@ -322,11 +323,12 @@ export function ActionFields({ def, index: i, update }: ItemProps) {
           <TextField path={`${p}.label`} label="Button text" value={a.label} onChange={v => upd({ ...a, label: v })} />
         </div>
 
+        {picks && <>
         <h3 className="dz-subhead">What the player chooses <InfoButton label="About choices" text={`Each choice is something the player gives when doing this action: a card, several cards, a number or a word. An action can ask for up to ${MAX_PARAMS} choices.`} /></h3>
         <ul className="dz-sublist">
           {params.map((pr, k) => (
             <li key={k} className="dz-subitem">
-              <ParamEditor path={`${p}.params[${k}]`} param={pr} before={names.slice(0, k)}
+              <ParamEditor path={`${p}.params[${k}]`} param={pr} earlier={params.slice(0, k)}
                 onChange={n => upd(withParams(a, replaceAt(params, k, n)))} />
               {!readOnly && <button type="button" className="btn btn-secondary btn-sm" onClick={() => upd(withParams(a, params.filter((_, j) => j !== k)))}>Remove this choice<span className="sr-only"> {pr.name}</span></button>}
             </li>
@@ -337,6 +339,7 @@ export function ActionFields({ def, index: i, update }: ItemProps) {
             title={params.length >= MAX_PARAMS ? `An action can ask for at most ${MAX_PARAMS} choices.` : undefined}
             onClick={() => upd(withParams(a, [...params, { name: uniqueId('choice', names), label: '', from: '' }]))}>Add a choice</button>
         )}
+        </>}
 
         <h3 className="dz-subhead">Rules for allowing it</h3>
         <ul className="dz-sublist">

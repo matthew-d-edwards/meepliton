@@ -6,9 +6,9 @@ import type { Expr, Script, Stmt } from '../../../../engine/types'
 import { fieldId, useFieldDiagnostics } from '../../context'
 import { ExprSlot, ScriptSlot } from '../../slots/RuleSlot'
 import { DiagnosticList, InfoButton } from '../../ui'
-import { formatNode, hasComment, parseText, primeParse } from './ast'
+import { formatNode, hasComment, isLambda, lambda, parseText, primeParse } from './ast'
 import { formatKeepingNotes, hasNotes, parseScriptKeepingComments } from './comments'
-import type { Env } from './env'
+import { Env, subjectCols, subjectOf } from './env'
 import { FormulaSlot, ListSlot, classify, defaultListNode, isFormula, isListValue } from './Formula'
 import { defaultCondition } from './defaults'
 import { Chip } from './Steps'
@@ -124,6 +124,63 @@ export function ScriptCard({ value, onChange, ...p }: CardProps & { value: Scrip
         : src.state === 'locked' ? <Locked src={src} />
         : <StepList steps={src.node as Stmt[]} env={p.env} ro={p.ro} onChange={edit} />}
     </CardShell>
+  )
+}
+
+/**
+ * A test over one link or one space of a walk ("Links allowed", "Stops at", "May end at"): the ordinary condition lines, about "the link" or "the space".
+ * Empty means any. It is saved as a rule over one name (`l => l.built`).
+ */
+export function LambdaCond({ path, label, value, onChange, env, over, ro }: {
+  path: string; label: string; value: Expr | undefined; onChange: (v: Expr | undefined) => void; env: Env; over: 'link' | 'space'; ro: boolean
+}) {
+  const { src, edit } = useSource(value, 'expr', v => onChange(v as Expr | undefined), true)
+  const diags = useFieldDiagnostics(path)
+  const node = src.state === 'ready' ? (src.node as Expr) : null
+  const lam = node !== null && isLambda(node) ? node : null
+  const param = lam?.param ?? (over === 'link' ? 'l' : 's')
+  const inner: Env = { ...env, subjects: { ...env.subjects, [param]: { ...subjectOf(over), cols: subjectCols(env.def, over) } } }
+  return (
+    <div className="dz-field" id={fieldId(path)} tabIndex={-1}>
+      <span className="dz-label">{label}</span>
+      {src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading{'\u2026'}</p>
+        : src.state === 'locked' ? <Locked src={src} />
+        : node !== null && node !== '' && !lam ? <Locked src={{ state: 'locked', reason: 'It is not a test over one ' + over + '.', text: JSON.stringify(node) }} />
+        : <CondLines expr={lam ? lam.body : ''} env={inner} ro={ro} optional none="Any" onChange={e => edit(e === undefined || e === '' ? '' : lambda(param, e) as unknown as Expr)} />}
+      <DiagnosticList items={diags} />
+    </div>
+  )
+}
+
+/**
+ * One number of a pick (the fewest, the most, the most of each kind): a number or a value of the game, picked from menus.
+ * Unset it says "Any" quietly; "Set" gives it a first number.
+ */
+export function NumberLine({ path, label, value, onChange, env, ro, optional, first = 1 }: {
+  path: string; label: string; value: Expr | undefined; onChange: (v: Expr | undefined) => void; env: Env; ro: boolean; optional?: boolean; first?: number
+}) {
+  const { src, edit } = useSource(value, 'expr', v => onChange(v as Expr | undefined), !!optional)
+  const diags = useFieldDiagnostics(path)
+  const node = src.state === 'ready' ? (src.node as Expr) : null
+  const empty = node === '' || node === undefined
+  return (
+    <div className="dz-field" id={fieldId(path)} tabIndex={-1}>
+      <span className="dz-label">{label}</span>
+      {src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading{'\u2026'}</p>
+        : src.state === 'locked' ? <Locked src={src} />
+        : empty ? (
+          <span className="dz-sl-group">
+            <span className="dz-hint">{optional ? 'Any' : 'Not set'}</span>
+            {!ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => edit(first)}>Set<span className="sr-only"> {label}</span></button>}
+          </span>
+        ) : (
+          <span className="dz-sl-group">
+            {node !== null && isFormula(node, env, 'any') ? <FormulaSlot label={label} node={node} env={env} ro={ro} mode="any" want="number" onChange={n => edit(n)} /> : node !== null ? <Chip e={node} env={env} /> : null}
+            {!ro && optional && <button type="button" className="dz-x dz-tap" aria-label={`Clear ${label}`} onClick={() => edit('')}><span aria-hidden="true">{'\u2715'}</span></button>}
+          </span>
+        )}
+      <DiagnosticList items={diags} />
+    </div>
   )
 }
 
