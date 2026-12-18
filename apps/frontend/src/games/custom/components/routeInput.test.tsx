@@ -71,6 +71,6 @@ describe('route input', () => {
     expect(host.querySelector('[role="group"][aria-label="Next on Route"]')?.textContent).toBe('\u2192 Crewe')
     act(() => { button('Clear')?.click() })
     expect(route()).toBe('Ayr')
-    expect(button('Back')?.hasAttribute('disabled')).toBe(true)
+    expect(button('Back')?.getAttribute('aria-disabled') === 'true').toBe(true)
   })
 })

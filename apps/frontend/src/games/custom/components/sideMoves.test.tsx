@@ -49,8 +49,8 @@ describe('side moves', () => {
     expect(send.disabled).toBe(false)
     act(() => { (host.querySelector('button[aria-label="Increase reed"]') as HTMLButtonElement).click() })
     // the total is at its most: clay and reed can go no higher, and a kind can come down
-    expect((host.querySelector('button[aria-label="Increase clay"]') as HTMLButtonElement).disabled).toBe(true)
-    expect((host.querySelector('button[aria-label="Increase reed"]') as HTMLButtonElement).disabled).toBe(true)
+    expect((host.querySelector('button[aria-label="Increase clay"]') as HTMLButtonElement).getAttribute('aria-disabled')).toBe('true')
+    expect((host.querySelector('button[aria-label="Increase reed"]') as HTMLButtonElement).getAttribute('aria-disabled')).toBe('true')
     act(() => { send.click() })
     expect(sent).toEqual([{ type: 'offer', params: { mine: { clay: 1, reed: 1 } } }])
   })
