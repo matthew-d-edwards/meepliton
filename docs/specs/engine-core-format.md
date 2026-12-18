@@ -12,7 +12,7 @@ and runs definitions. The **custom module** (`GameId = "custom"`) hosts the engi
 existing `IGameModule` / `IGameHandler` contracts, which are not changed.
 
 **How to read this document.** It grows by appending. Later sections and the "Settled details"
-lists (17, 18.4, 19.6, 20.6, 21.4) overrule earlier text where they disagree. Earlier text is kept
+lists (17, 18.4, 19.6, 20.6, 21.4) and sections 24 to 28 overrule earlier text where they disagree. Earlier text is kept
 for history and marked "Superseded: see …" where a later part replaces it. When in doubt, the
 later section wins, and the code and its tests win over both.
 
@@ -45,6 +45,7 @@ later section wins, and the code and its tests win over both.
 25. Values on links: `linkState`, and drawing one link
 26. Holes: switching generated spaces and links off
 27. Corners and sides on generated grid and hex boards
+28. Trails that a space can break, and a trail search with a fixed bound
 
 ---
 
@@ -727,7 +728,7 @@ Auctions and price-ladder markets need nothing new: they are phases plus variabl
 | `edgesBetween(a, b)` | Connections joining two places |
 | `reachable(start, e => bool)` | Places reachable from `start` using only connections that pass the test (includes `start`) |
 | `pathCost(from, to, e => int)` | Cheapest total cost of a route between two places, or `null` if none; costs must not be negative |
-| `longestTrail(edges, e => int)` | Greatest total weight of a continuous route through the given connections that uses none twice (at most 60 connections) |
+| `longestTrail(edges, e => int)` | Greatest total weight of a continuous route through the given connections that uses none twice (at most 60 connections; superseded: see 28) |
 | `region(start, s => bool)` | On a grid: the orthogonally connected cells around `start` that pass the test (empty if `start` fails) |
 
 These calculations are charged to the step budget like everything else.
@@ -849,7 +850,7 @@ A space or link value has read-only properties: `id`, `label`, `kind`
 | `reachable(start, l => bool)` | Spaces reachable from `start` along links that pass the test (includes `start`) |
 | `spread(start, s => bool)` | `start` and the linked spaces around it that pass the test, growing outward (empty when `start` fails) |
 | `pathCost(from, to, l => int)` | Cheapest total cost of a route, or `null`; costs must not be negative |
-| `longestTrail(links, l => int)` | Greatest total weight of a continuous route through those links using none twice (at most 60 links) |
+| `longestTrail(links, l => int)` | Greatest total weight of a continuous route through those links using none twice (at most 60 links; superseded: see 28) |
 | `spaceOf(piece)` | The space or link a piece is on, or `null` |
 
 **Shorthands** kept for convenience; each is defined by the generic model and works on any
@@ -2261,7 +2262,7 @@ A generator makes a full rectangle. `off` takes pieces of it out, so a map can h
 - **Errors.** `off` on an id the generator does not make, or that was already switched off (path `…spaces[i].off`: "not one the
   generator makes"; a hand-written space or link is simply left out instead); the same id in an `off` entry and another entry
   ("Duplicate space id"); `off` that is not true or false; an `off` link with neither `id` nor `from` and `to`. A hand-written
-  link to a switched-off space is "Unknown space", and a piece set cannot start on one.
+  link to a switched-off space is "Unknown space".
 - **Warning.** An `off` entry says only which one: any other key on it (`label`, `props`, …) is ignored with a warning naming it.
   `"off": false` is the same as leaving `off` out.
 - **`when`** (16.2) works on an `off` entry like on any element of `spaces` and `links`: when it is false the entry is dropped
@@ -2381,3 +2382,65 @@ No limit is raised. Corners count towards the 400 spaces of a board and the 2,00
 them. What fits: a square board up to 13 × 13 (169 cells + 196 corners), a hex board up to 10 × 10 (100 cells + 240 corners).
 A 5 × 5 hex board with corners and sides has 25 cells, 70 corners, 94 sides and 150 cell-to-corner links: 95 spaces and well
 under 400 links. A bigger board says "A board can have at most 400 spaces (this one has 481)".
+
+## 28. Trails that a space can break, and a trail search with a fixed bound
+
+"The longest road" is a general question about any network: the heaviest route through a set of links that uses no link twice.
+Two things were missing. A space on the way could not break the route (a rival's piece on a junction cuts a road in two), and
+the search refused more than 60 links outright while having no bound of its own on a looped network below 60.
+
+### 28.1 Shape
+
+`longestTrail(links, l => int)` and `longestTrail(links, l => int, s => yes/no)`.
+
+- `links`: a list of links of one board ("longestTrail() needs links from a single board."; anything that is not a link is a
+  rule error). A link named more than once counts once, at its first position. An empty list gives 0.
+- The second argument gives each link's weight, asked once per link, in list order. Weights may be any whole number.
+- The third argument is optional. It is asked once for each space the links touch, in the order the links first name them
+  (`from` before `to`), and answers whether a trail may **pass through** that space.
+- The result is a whole number, never less than 0 (a trail with no links weighs 0).
+- A one-way link is walked from `from` to `to` only, as before.
+
+### 28.2 What breaks a trail
+
+- A trail is a walk from space to space along the given links that uses no link twice. It may visit a space more than once.
+- A space that fails the third argument can be the **first** or the **last** space of a trail but never one in the middle: a
+  trail that arrives there ends there. So a blocked junction splits a road into the parts on either side of it, and each part
+  still counts up to and including the link that reaches the junction.
+- A loop that leaves a blocked space and comes back to it is a trail (it starts and ends there).
+- Without the third argument every space can be passed, which is the behaviour before this section; every existing definition
+  gives the same result as before.
+- The usual use: `longestTrail(filter(links(map, "side"), l => l.owner == me), l => 1, s => count(s) == 0 or owner(top(s)) == me)`.
+  The test is an ordinary expression, so "what blocks" is the game's business: a piece, a declared value on the space, a
+  property.
+
+### 28.3 The bound
+
+- The 60-link cap is **removed** (the rule error "longestTrail() takes at most 60 links" no longer exists). The size of the
+  list is limited only by how many links a board can have.
+- The search is depth-first and tries starting spaces in the order the links first name them, and at each space the links in
+  list order. One **search step** is one arrival at a space (including each start).
+- One call takes at most **10,000 search steps** (`EngineLimits.MaxTrailSteps`). When the bound is reached the search stops
+  and the call gives **the best weight found so far**. That is always the weight of a real trail, so it is never too high; it
+  may be lower than the true longest.
+- **The move is not rejected** and nothing is reported to the player. The step count depends only on the links, their order
+  and the test, so the same state gives the same answer on every machine and on every replay.
+- Each search step is also one interpreter step of the action (100,000, section 2). Several calls in one move, one per player
+  say, therefore fit: four calls at the bound use 40,000. If the action's own budget runs out the action fails with the
+  step-limit error as for any other work, which is equally deterministic.
+- What fits inside the bound, measured on every side of a generated board taken as one network with no blocked space (the
+  worst case: one owner, every loop closed): 19 links (hex 2 × 2) take 4,286 steps and 12 links (grid 2 × 2) 2,069; 17 links on
+  a grid 2 × 3 need 17,524 and are cut, as is anything denser. Real networks are far sparser than a full lattice: the
+  ridge-lines example never passes 129 steps in 3,600 calls. Fifteen links on a hex map close at most
+  three loops, which is part of the 19-link case, so a game with about that many roads per player is searched in full.
+- **Seeing it.** `Apply` with `trace: true` adds one entry with step `finish` and kind `searchCut` when a search stopped at the
+  bound during the move, saying how many times. `SimulationReport.SearchCuts` counts them over the simulated games and
+  `gamecheck` prints a `note:` line when it is not 0; it is not a failure. Searches made while listing moves, explaining
+  or building a view are cut the same way but not reported.
+- Nothing is stored: the count of cuts is not part of the saved state, the view or the content hash.
+
+### 28.4 Normalized form, hashing, expansions
+
+`longestTrail` is a function, so the definition format, the normalized form and its key order do not change, and no existing
+definition's content hash changes. An expansion uses it like any function. The function catalogue lists it with two required
+parameters and one optional.

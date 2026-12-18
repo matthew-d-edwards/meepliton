@@ -7,7 +7,6 @@ namespace Meepliton.Engine;
 internal static partial class Functions
 {
     public const int MaxRay = 400;
-    public const int MaxTrailLinks = 60;
 
     private static readonly (long DRow, long DCol)[] AroundOffsets =
         [(-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1)];
@@ -120,8 +119,8 @@ internal static partial class Functions
             new("pathCost", boards, "The cheapest total cost of a route between two spaces, or nothing when there is none. Costs may not be negative.",
                 [E("from"), E("to"), L("cost")],
                 (it, a, s) => PathCost(it, a, s)),
-            new("longestTrail", boards, "The greatest total weight of a continuous route through the given links that uses none twice (at most 60 links).",
-                [E("links"), L("weight")],
+            new("longestTrail", boards, "The greatest total weight of a continuous route through the given links that uses none twice. With a third argument, like longestTrail(links, l => 1, s => isEmpty(s)), a space that fails the test can start or end the route but cannot be passed through. On a network with very many loops the search stops at a fixed number of steps and gives the best route it found.",
+                [E("links"), L("weight"), new ParamSpec("through", IsLambda: true, Optional: true)],
                 (it, a, s) => LongestTrail(it, a, s)),
             new("spaceOf", boards, "The space or link a piece is on, or nothing when it is in an ordinary zone.", [E("piece")],
                 (it, a, _) =>
@@ -419,39 +418,68 @@ internal static partial class Functions
         return null;
     }
 
+    /// <summary>
+    /// The heaviest trail through the given links: a walk that uses no link twice (format reference, 28). With a third argument, a
+    /// space that fails the test can start or end a trail but cannot be passed through. The search tries every trail in a fixed
+    /// order (starting spaces in the order the links first name them, links in the order given) and is bounded by
+    /// <see cref="EngineLimits.MaxTrailSteps"/>: at the bound it stops and gives the best it has found, which is always the weight
+    /// of a real trail. The bound is a count of steps, so the answer is the same on every machine.
+    /// </summary>
     private static object? LongestTrail(Interpreter it, object?[] a, Scope scope)
     {
         var list = it.AsList(a[0]);
-        if (list.Count > MaxTrailLinks)
-            throw new RuleException($"longestTrail() works on at most {MaxTrailLinks} links, not {list.Count}.");
         if (list.Count == 0) return 0L;
 
         var links = new List<LinkDef>();
+        var listed = new HashSet<string>();
         BoardDef? board = null;
         foreach (var item in list)
         {
             var (b, l) = LinkArg(it, item, "longestTrail");
             if (board is not null && board != b) throw new RuleException("longestTrail() needs links from a single board.");
             board = b;
-            links.Add(l);
+            if (listed.Add(l.Id)) links.Add(l); // a link named twice is still one link
         }
         var weights = links.Select(l => Num(it.CallLambda(Lambda(a[1]), scope, Ref(board!, l)), "longestTrail")).ToArray();
         var at = new Dictionary<string, List<int>>();
+        var order = new List<string>();
+        void Touch(string vertex, int link)
+        {
+            if (!at.TryGetValue(vertex, out var here))
+            {
+                at[vertex] = here = [];
+                order.Add(vertex);
+            }
+            here.Add(link);
+        }
         for (var i = 0; i < links.Count; i++)
         {
-            at.TryAdd(links[i].From, []);
-            at.TryAdd(links[i].To, []);
-            at[links[i].From].Add(i);
-            if (links[i].To != links[i].From) at[links[i].To].Add(i);
+            Touch(links[i].From, i);
+            if (links[i].To != links[i].From) Touch(links[i].To, i);
         }
+
+        // Which spaces a trail may pass through; asked once for each space, in the order the links first name them.
+        var open = new Dictionary<string, bool>();
+        if (a.Length > 2 && a[2] is not null)
+            foreach (var vertex in order)
+                open[vertex] = Test(it.CallLambda(Lambda(a[2]), scope, Ref(board!, board!.SpaceById[vertex])), "longestTrail");
 
         var used = new bool[links.Count];
         long best = long.MinValue;
+        long steps = 0, bound = it.Limits.MaxTrailSteps;
+        var cut = false;
 
-        void Walk(string vertex, long total)
+        void Walk(string vertex, long total, bool mayLeave)
         {
+            if (cut) return;
+            if (++steps > bound)
+            {
+                cut = true;
+                return;
+            }
             it.Charge(1);
             if (total > best) best = total;
+            if (!mayLeave) return; // a trail may end here, but not go on through
             foreach (var i in at[vertex])
             {
                 if (used[i]) continue;
@@ -459,19 +487,25 @@ internal static partial class Functions
                 string? next = l.From == vertex ? l.To : l.OneWay ? null : l.From;
                 if (next is null) continue;
                 used[i] = true;
-                Walk(next, checked(total + weights[i]));
+                Walk(next, checked(total + weights[i]), open.Count == 0 || open[next]);
                 used[i] = false;
+                if (cut) return;
             }
         }
 
         try
         {
-            foreach (var vertex in at.Keys) Walk(vertex, 0);
+            foreach (var vertex in order)
+            {
+                Walk(vertex, 0, mayLeave: true); // a trail may start anywhere, also at a space it could not pass through
+                if (cut) break;
+            }
         }
         catch (OverflowException)
         {
             throw new RuleException("Number overflow.");
         }
+        if (cut) it.State.SearchCuts++;
         return best;
     }
 }

@@ -130,6 +130,12 @@ public sealed record EngineLimits
     /// <summary>Interpreter steps one watched expression may take each time it is worked out.</summary>
     public int MaxWatchSteps { get; init; } = 2_000;
 
+    /// <summary>
+    /// Search steps one <c>longestTrail</c> call may take (format reference, 28.3). At the bound the search stops and the call gives
+    /// the best trail it has found; the move is not rejected. Each step also counts as one step of the action.
+    /// </summary>
+    public int MaxTrailSteps { get; init; } = 10_000;
+
     /// <summary>Widgets on the free table (section 23).</summary>
     public int MaxWidgets { get; init; } = 150;
 
@@ -197,7 +203,7 @@ public sealed record LegalCandidate(JsonElement Value, string Label);
 /// <param name="FirstGameLog">Every line the first game logged, from setup to the end (at most 5,000).</param>
 /// <param name="EndReasons">How many finished games each thing ended, for example <c>rule 'win'</c> or <c>action 'call'</c>.</param>
 /// <param name="ListingCuts">How many times a player's list of moves was cut short (format reference, 24.1). Not a failure: the games went on.</param>
-/// <param name="SearchCuts">How many times a bounded search (<c>longestTrail</c>) stopped at its bound and gave the best it had found (25.4).</param>
+/// <param name="SearchCuts">How many times a bounded search (<c>longestTrail</c>) stopped at its bound and gave the best it had found (28.3).</param>
 public sealed record SimulationReport(
     int Games,
     int Completed,

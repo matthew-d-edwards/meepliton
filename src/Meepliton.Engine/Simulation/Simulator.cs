@@ -157,7 +157,9 @@ internal static class Simulator
                     break;
                 }
 
+                var cutsBefore = state.SearchCuts;
                 var outcome = GameRunner.Apply(game, state, who!, new ActionRequest(chosen.Type, chosenParams!), limits, clock);
+                if (outcome.State is not null) searchCuts += (int)(outcome.State.SearchCuts - cutsBefore);
                 if (outcome.State is null)
                 {
                     Note(outcome.Rejection ?? "An action was rejected.");

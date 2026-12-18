@@ -478,6 +478,9 @@ internal sealed class GameState
     /// <summary>How many lines have ever been added to the log (the log keeps only the last 50). Not stored; for the simulator.</summary>
     public long LogTotal { get; set; }
 
+    /// <summary>How many times a bounded search stopped at its bound (format reference, 28.3). Not stored; for the trace and the simulator.</summary>
+    public long SearchCuts { get; set; }
+
     /// <summary>What was running when the game ended, for example <c>rule 'win'</c>. Not stored; for the simulator.</summary>
     public string? EndedBy { get; set; }
 
@@ -525,6 +528,7 @@ internal sealed class GameState
             Turn = Turn,
             LogTotal = LogTotal,
             EndedBy = EndedBy,
+            SearchCuts = SearchCuts,
             Winners = Winners is null ? null : new List<string>(Winners),
             PendingChange = PendingChange,
             Prompts = [.. Prompts],
