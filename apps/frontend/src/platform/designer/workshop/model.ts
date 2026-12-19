@@ -129,24 +129,35 @@ export function problemsByThing(def: GameDefinition, diags: Diagnostic[]): Map<s
 /** Keys whose text is a setting, not the id of a thing: a place called `pile` is not used by a place that is laid out as a `pile`. */
 const SETTING_KEYS = /\.(layout|scope|visibility|display|type|frame|fit|seat|layer|label|message|prompt|deny|description|note)$/
 
-/** Roughly where a name is used: the paths of every string in the definition that mentions it as a whole word. */
-export function usesOf(def: GameDefinition, t: Thing): { path: string; thing: Thing; snippet: string }[] {
-  if (t.kind === 'game' || t.kind === 'space') return []
-  const word = new RegExp(`(^|[^A-Za-z0-9_])${t.id.replace(/[^A-Za-z0-9_]/g, '')}([^A-Za-z0-9_]|$)`)
-  const out: { path: string; thing: Thing; snippet: string }[] = []
+type Use = { path: string; thing: Thing; snippet: string }
+
+/** Every string in the definition that mentions a name as a whole word (not the game's name or description). */
+function mentions(def: GameDefinition, name: string): Use[] {
+  const word = new RegExp(`(^|[^A-Za-z0-9_])${name.replace(/[^A-Za-z0-9_]/g, '')}([^A-Za-z0-9_]|$)`)
+  const out: Use[] = []
   const walk = (v: unknown, path: string): void => {
     if (typeof v === 'string') {
       if (word.test(v) && v.length < 4000) out.push({ path, thing: thingForPath(def, path), snippet: v.length > 80 ? `${v.slice(0, 77)}...` : v })
     } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`))
     else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, path ? `${path}.${k}` : k)
   }
-  // Only rules, references and the look of pieces count as uses: not the game's name or description.
   for (const [k, v] of Object.entries(def)) if (k !== 'meta' && k !== 'schemaVersion') walk(v, k)
+  return out
+}
+
+/** Roughly where a name is used: the paths of every string in the definition that mentions it as a whole word. */
+export function usesOf(def: GameDefinition, t: Thing): Use[] {
+  if (t.kind === 'game' || t.kind === 'space') return []
   const own = pathOfThing(def, t)
   // The table's own widgets only say where a thing sits; deleting it takes them along, so they are not uses.
-  return out.filter(u => !(own && u.path === `${own}.id`) && !(u.thing.kind === t.kind && u.thing.id === t.id) && !u.path.startsWith('table.widgets') && !SETTING_KEYS.test(u.path)
+  return mentions(def, t.id).filter(u => !(own && u.path === `${own}.id`) && !(u.thing.kind === t.kind && u.thing.id === t.id) && !u.path.startsWith('table.widgets') && !SETTING_KEYS.test(u.path)
     // A stage lists its moves, and deleting a move takes it off the list.
     && !(t.kind === 'action' && /^phases\[\d+\]\.actions\[\d+\]$/.test(u.path)))
+}
+
+/** The rules, moves and values that read a column of a piece set (the sheet and the look of the pieces do not count). */
+export function usesOfColumn(def: GameDefinition, column: string): Use[] {
+  return mentions(def, column).filter(u => !u.path.startsWith('components') && !u.path.startsWith('table') && !SETTING_KEYS.test(u.path))
 }
 
 /** Which piece type a card on the table belongs to. Ids are `c1`, `c2`... in set order, or `type#N` for pieces made in play. */

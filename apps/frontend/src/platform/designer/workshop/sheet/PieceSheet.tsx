@@ -4,6 +4,9 @@ import { useHelp } from '../../helpText'
 import { useMemo, useRef, useState } from 'react'
 import type { GameDefinition } from '../../../../engine/types'
 import { useWorkshop } from '../ctx'
+import { usesOfColumn } from '../model'
+import { UseList, uniqueUses } from '../UseList'
+import { Dialog } from '../../ui'
 import { setCount } from '../../tabs/PiecesTab'
 import { FaceControls } from './FaceControls'
 import { isSuitColumn, readColour, readLabel, writeColour, writeLabel } from './faceModel'
@@ -53,6 +56,14 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
   const cur = useRef(model)
   cur.current = model
 
+  // Columns that rules read must not go quietly: say which rules, and let the designer cancel.
+  const [guard, setGuard] = useState<{ next: SheetModel; msg?: string; after?: (d: GameDefinition) => GameDefinition; dropped: string[] } | null>(null)
+  const applyGuarded = (next: SheetModel, msg?: string, after?: (d: GameDefinition) => GameDefinition): boolean => {
+    const dropped = cur.current.columns.filter(c => !next.columns.includes(c) && cur.current.rows.some(r => r.props?.[c] !== undefined))
+    if (dropped.some(c => usesOfColumn(def, c).length > 0)) { setGuard({ next, msg, after, dropped }); return false }
+    apply(next, msg, after)
+    return true
+  }
   const apply = (next: SheetModel, msg?: string, after?: (d: GameDefinition) => GameDefinition): void => {
     cur.current = next
     setPending(next.columns.filter(c => !next.rows.some(r => r.props?.[c] !== undefined)))
@@ -142,7 +153,7 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
   const colOps = {
     rename: (): void => { if (colRef?.k === 'prop') { setSel({ a: { r: -1, c: active.c }, f: { r: -1, c: active.c } }); setEdit({ r: -1, c: active.c, draft: colRef.name }) } },
     remove: (): void => {
-      if (colRef?.k === 'prop') { apply(removeColumn(cur.current, colRef.name), `Column ${colRef.name} removed`); setSel({ a: { r: active.r, c: 0 }, f: { r: active.r, c: 0 } }) }
+      if (colRef?.k === 'prop') { if (applyGuarded(removeColumn(cur.current, colRef.name), `Column ${colRef.name} removed`)) setSel({ a: { r: active.r, c: 0 }, f: { r: active.r, c: 0 } }) }
       else if (colRef?.k === 'count') { setCountOn(false); apply(clearCounts(cur.current), 'Count column hidden') }
     },
   }
@@ -174,8 +185,7 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
         }
         : undefined
       setCountOn(res.model.count !== 1)
-      apply({ ...res.model, columns: res.model.columns }, `${p.label} added`, after)
-      setSel({ a: { r: 0, c: 0 }, f: { r: 0, c: 0 } })
+      if (applyGuarded({ ...res.model, columns: res.model.columns }, `${p.label} added`, after)) setSel({ a: { r: 0, c: 0 }, f: { r: 0, c: 0 } })
     },
   }))
 
@@ -269,6 +279,20 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
       </div>
 
       <p className="sr-only" role="status" aria-live="polite">{status}</p>
+      {guard && (() => {
+        const uses = guard.dropped.flatMap(c => usesOfColumn(def, c))
+        const n = uniqueUses(uses).length
+        return (
+          <Dialog title={`${guard.dropped.join(', ')} ${guard.dropped.length === 1 ? 'is' : 'are'} still used`} onClose={() => setGuard(null)} initialFocusSelector="[data-initial]">
+            <p>Used in {n} place{n === 1 ? '' : 's'}.</p>
+            <UseList def={def} uses={uses} onPick={u => { setGuard(null); ws.select(u.thing, u.path) }} />
+            <div className="dz-actions">
+              <button type="button" data-initial className="btn btn-secondary dz-tap" onClick={() => setGuard(null)}>Cancel</button>
+              <button type="button" className="btn btn-danger dz-tap" onClick={() => { const g = guard; setGuard(null); apply(g.next, g.msg, g.after); setSel({ a: { r: 0, c: 0 }, f: { r: 0, c: 0 } }) }}>Replace anyway</button>
+            </div>
+          </Dialog>
+        )
+      })()}
       {pasteOpen && (
         <PasteBox existing={model.columns} onClose={() => setPasteOpen(false)} onApply={(matrix, header, replace) => {
           const res = pasteTable(cur.current, matrix, header, replace)
@@ -287,9 +311,10 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
             if (colour.kind === 'by' && !cols.includes(colour.col)) nd = writeColour(nd, set.id, undefined)
             return nd
           }
-          apply(res.model, `${replace ? 'Replaced with' : 'Added'} ${res.rows} rows`, gone)
-          setSel({ a: { r: 0, c: 0 }, f: { r: 0, c: 0 } })
-          ws.announce(`${res.rows} rows pasted`)
+          if (applyGuarded(res.model, `${replace ? 'Replaced with' : 'Added'} ${res.rows} rows`, gone)) {
+            setSel({ a: { r: 0, c: 0 }, f: { r: 0, c: 0 } })
+            ws.announce(`${res.rows} rows pasted`)
+          }
         }} />
       )}
     </div>
