@@ -34,7 +34,6 @@
 .dz-gr-toolseat { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-primary); font: 600 .8125rem var(--font-body); }
 .dz-gr-toolseat select { min-height: 36px; padding: 0 var(--space-2); background: var(--surface-base); color: var(--text-bright); border: 1px solid var(--edge-strong); border-radius: var(--radius-sm); font: 600 .875rem var(--font-body); }
 @media (pointer: coarse) { .dz-gr-toolseat select { min-height: 44px; } }
-.dz-gr-blank-note { color: var(--text-primary); }
 
 /* Handles: small to look at, 44 px to hit */
 .dz-gr-handle { position: absolute; width: 12px; height: 12px; background: var(--accent); border: 2px solid var(--surface-base); border-radius: 3px; z-index: 5; touch-action: none; }

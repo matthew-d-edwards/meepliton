@@ -40,11 +40,13 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
 
     private static async Task<JsonElement> Json(HttpResponseMessage res) => await res.Content.ReadFromJsonAsync<JsonElement>();
 
-    private static async Task<string> CreateAsync(Person p, string? name = null, string? templateId = null)
+    private async Task<string> CreateAsync(Person p, string? name = null, string? templateId = null)
     {
         var res = await p.Client.PostAsJsonAsync("/api/designer/definitions", new { name, templateId });
         res.StatusCode.Should().Be(HttpStatusCode.Created, await res.Content.ReadAsStringAsync());
-        return (await Json(res)).GetProperty("id").GetString()!;
+        var id = (await Json(res)).GetProperty("id").GetString()!;
+        if (templateId is null) await TestGames.MakePlayableAsync(factory.Services, id);
+        return id;
     }
 
     private static async Task<JsonElement> GetAsync(Person p, string id) =>
@@ -155,6 +157,22 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
         res.StatusCode.Should().Be(HttpStatusCode.Created);
         var id = (await Json(res)).GetProperty("id").GetString()!;
         (await GetAsync(u, id)).GetProperty("name").GetString().Should().Be("Untitled game");
+    }
+
+    [Fact]
+    public async Task Create_Blank_HasNothingInIt()
+    {
+        var u = await UserAsync("emptyhanded");
+        var res = await u.Client.PostAsJsonAsync("/api/designer/definitions", new { name = "Empty" });
+        var id = (await Json(res)).GetProperty("id").GetString()!;
+        var c = (await GetAsync(u, id)).GetProperty("content");
+        c.GetProperty("meta").TryGetProperty("description", out _).Should().BeFalse();
+        c.GetProperty("components").GetArrayLength().Should().Be(0);
+        c.GetProperty("zones").GetArrayLength().Should().Be(0);
+        c.GetProperty("vars").GetArrayLength().Should().Be(0);
+        c.GetProperty("actions").GetArrayLength().Should().Be(0);
+        c.GetProperty("phases").EnumerateArray().Should().OnlyContain(p => p.GetProperty("actions").GetArrayLength() == 0);
+        c.TryGetProperty("rules", out var rules).Should().Be(false, rules.ToString());
     }
 
     [Fact]

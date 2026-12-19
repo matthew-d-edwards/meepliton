@@ -11,7 +11,6 @@ function StarterIcon({ id }: { id: string }) {
       {id === 'cards' && <><rect x="4" y="5" width="11" height="15" rx="2" /><path d="M9 3h8a2 2 0 0 1 2 2v12" /></>}
       {id === 'board' && <><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18M3 15h18M9 3v18M15 3v18" /></>}
       {id === 'dice' && <><rect x="4" y="4" width="16" height="16" rx="3" /><circle cx="9" cy="9" r="1" /><circle cx="15" cy="15" r="1" /><circle cx="12" cy="12" r="1" /></>}
-      {id === 'empty' && <path d="M12 5v14M5 12h14" />}
     </svg>
   )
 }

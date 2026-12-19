@@ -13,6 +13,7 @@ namespace Meepliton.Tests.Integration;
 /// <summary>A signed-in designer in a test: a cookie-style client (session JWT) and a personal access token for /mcp.</summary>
 public sealed class McpPerson(WebApplicationFactory<Program> factory, string id, string email, string pat, HttpClient session)
 {
+    public IServiceProvider Services { get; } = factory.Services;
     public string Id { get; } = id;
     public string Email { get; } = email;
     /// <summary>The token secret, generated at test time.</summary>

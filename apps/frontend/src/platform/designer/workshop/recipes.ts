@@ -275,9 +275,9 @@ const recipeById = (id: string): Recipe | undefined => RECIPES.find(r => r.id ==
 
 // ── First run ────────────────────────────────────────────────────────────────
 
-/** True for the untouched game the list page makes for "New game". */
+/** True for the untouched game the list page makes for "New game": nothing in it. */
 export function isBlankTemplate(def: GameDefinition): boolean {
-  return def.actions.length === 1 && def.actions[0].id === 'scorePoint' && def.components.length === 1 && def.components[0].id === 'tokens' && (def.meta.description ?? '').startsWith('A blank game') && !def.extends
+  return def.actions.length === 0 && def.components.length === 0 && (def.zones ?? []).length === 0 && def.phases.every(p => (p.actions ?? []).length === 0) && !(def.meta.description ?? '').trim() && !def.extends
 }
 
 function cleared(def: GameDefinition, description: string): GameDefinition {
@@ -296,16 +296,9 @@ export const STARTERS: { id: string; title: string; summary: string }[] = [
   { id: 'cards', title: 'Card game', summary: 'Deck, hands, match or draw' },
   { id: 'board', title: 'Board game', summary: 'Roll and race' },
   { id: 'dice', title: 'Dice game', summary: 'Roll to 20' },
-  { id: 'empty', title: 'Start empty', summary: 'Empty table, Pass button' },
 ]
 
 export function applyStarter(def: GameDefinition, id: string): C.CmdResult | { error: string } {
-  if (id === 'empty') {
-    const base = cleared(def, '')
-    const withTable = { ...base, zones: [{ id: 'table', label: 'Table', scope: 'shared' as const, visibility: 'public' as const, layout: 'row' as const }] }
-    const d = putAction(withTable, { id: 'pass', label: 'Pass', params: [], require: [], effect: passS.text })
-    return { def: d, message: 'Started with an empty game: a Table place for pieces, one stage and a Pass button. Add pieces and more places from the Add tab.', select: undefined }
-  }
   if (id === 'cards') {
     let d: GameDefinition | { error: string } = cleared(def, 'Play a card that matches the top card, or draw. The first player to empty their hand wins.')
     d = run(d, 'deal', { piece: NEW, count: 5, hand: NEW }); if ('error' in d) return d

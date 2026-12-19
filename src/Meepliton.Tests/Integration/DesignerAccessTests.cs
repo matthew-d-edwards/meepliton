@@ -40,11 +40,13 @@ public class DesignerAccessTests(AuthApiFactory factory) : IClassFixture<AuthApi
 
     private static async Task<JsonElement> Json(HttpResponseMessage res) => await res.Content.ReadFromJsonAsync<JsonElement>();
 
-    private static async Task<string> CreateAsync(Person p, string? name = null, string? templateId = null)
+    private async Task<string> CreateAsync(Person p, string? name = null, string? templateId = null)
     {
         var res = await p.Client.PostAsJsonAsync("/api/designer/definitions", new { name, templateId });
         res.StatusCode.Should().Be(HttpStatusCode.Created, await res.Content.ReadAsStringAsync());
-        return (await Json(res)).GetProperty("id").GetString()!;
+        var id = (await Json(res)).GetProperty("id").GetString()!;
+        if (templateId is null) await TestGames.MakePlayableAsync(factory.Services, id);
+        return id;
     }
 
     private static async Task<string> UploadAsync(Person p, string defId)

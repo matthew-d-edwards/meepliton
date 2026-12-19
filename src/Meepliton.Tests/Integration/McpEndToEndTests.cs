@@ -52,9 +52,13 @@ public class McpEndToEndTests(AuthApiFactory factory) : IClassFixture<AuthApiFac
         var id = created.GetProperty("id").GetString()!;
         var revision = created.GetProperty("revision").GetInt32();
 
-        // Patch it into a small card game: a deck, a hand, a "play" action and an end rule.
+        // Patch it into a small card game: a table, a score, a deck, a hand, a "play" action and an end rule. The blank game has none of these.
         var ops = new object[]
         {
+            new { op = "add", path = "/zones/-", value = new { id = "table", label = "Table", scope = "shared", visibility = "public", layout = "pile" } },
+            new { op = "add", path = "/vars/-", value = new { id = "score", scope = "player", initial = 0, label = "Score", show = true } },
+            new { op = "add", path = "/actions/-", value = new { id = "scorePoint", label = "Score a point", @params = Array.Empty<object>(), require = Array.Empty<object>(), effect = "me.score += 1; current = next(current);" } },
+            new { op = "add", path = "/phases/@play/actions/-", value = "scorePoint" },
             new { op = "add", path = "/components/-", value = new { id = "cards", zone = "deck", product = new { suit = new[] { "sun", "moon" }, rank = new[] { "1", "2", "3", "4", "5", "6" } } } },
             new { op = "add", path = "/zones/-", value = new { id = "deck", label = "Deck", scope = "shared", visibility = "hidden", layout = "pile" } },
             new { op = "add", path = "/zones/-", value = new { id = "hand", label = "Hand", scope = "player", visibility = "owner", layout = "fan" } },

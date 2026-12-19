@@ -32,8 +32,12 @@ public class McpSecurityTests(AuthApiFactory baseFactory) : IClassFixture<AuthAp
     private WebApplicationFactory<Program> With(params (string Key, string Value)[] settings) =>
         baseFactory.WithWebHostBuilder(b => { foreach (var (k, v) in settings) b.UseSetting(k, v); });
 
-    private static async Task<string> NewGameAsync(McpPerson p, string name = "Sec game") =>
-        (await p.CallAsync("create_game", new { name })).Ok().Body.GetProperty("id").GetString()!;
+    private static async Task<string> NewGameAsync(McpPerson p, string name = "Sec game")
+    {
+        var id = (await p.CallAsync("create_game", new { name })).Ok().Body.GetProperty("id").GetString()!;
+        await TestGames.MakePlayableAsync(p.Services, id);
+        return id;
+    }
 
     private static async Task<HttpStatusCode> PostMcpAsync(HttpClient c, string path = "/mcp")
     {

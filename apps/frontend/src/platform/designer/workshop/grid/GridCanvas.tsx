@@ -462,9 +462,8 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
       {blank && (
         <div className="dz-stale" role="alert">
           <span aria-hidden="true">{'\u25B2'} </span>
-          <strong>The table cannot be drawn yet.</strong> {preview.message}{' '}
+          <strong>Not playable yet.</strong>{' '}
           <button type="button" className="dz-link-btn" onClick={onShowProblems}>See problems</button>
-          <span className="dz-gr-blank-note"> The boxes below show where things go.</span>
         </div>
       )}
       <p className="sr-only" role="status" aria-live="polite">{said}</p>

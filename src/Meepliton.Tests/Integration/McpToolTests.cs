@@ -21,7 +21,9 @@ public class McpToolTests(AuthApiFactory factory) : IClassFixture<AuthApiFactory
     private static async Task<string> NewGameAsync(McpPerson p, string name = "Test game")
     {
         var r = (await p.CallAsync("create_game", new { name })).Ok();
-        return r.Body.GetProperty("id").GetString()!;
+        var id = r.Body.GetProperty("id").GetString()!;
+        await TestGames.MakePlayableAsync(p.Services, id);
+        return id;
     }
 
     private static async Task<JsonElement> GetAsync(McpPerson p, string id, string[]? paths = null) =>

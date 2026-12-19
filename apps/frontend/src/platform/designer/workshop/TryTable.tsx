@@ -4,6 +4,7 @@ import { ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState
 import CustomGame from '../../../games/custom/components/CustomGame'
 import type { CustomView, GameDefinition } from '../../../engine/types'
 import { EditHost, EditHostContext } from '../../../games/custom/EditHostContext'
+import { explain as explainProblem } from './problemWords'
 import { seatPlayerId, type ExplainEntry, type TraceEntry } from './previewApi'
 import type { TryState } from './useTry'
 import type { JumpToSource } from './TryInsight'
@@ -247,12 +248,13 @@ interface TableProps {
 /** Whole table visible by default, down to this scale; below it the frame scrolls. */
 const TRY_MIN_FIT = 0.4
 
-export function TryTable({ t, view, onJump, onStartOver, onShowProblems, zoom }: TableProps) {
+export function TryTable({ def, t, view, onJump, onStartOver, onShowProblems, zoom }: TableProps) {
   const phone = useMediaQuery('(max-width: 699px)')
   const { boxRef, stageRef, fitting, layoutW, scale, stageH } = useStageScale({ zoom, minFit: TRY_MIN_FIT, mode: 'whole', content: view })
   const rejection = useMemo(() => (t.refusal ? { id: t.refusal.id, reason: t.refusal.reason } : null), [t.refusal])
   const winners = view?.result?.winners.map(id => view.players.find(p => p.id === id)?.name ?? id) ?? []
   const explain = t.response?.explain ?? []
+  const firstError = t.diagnostics.find(d => d.severity === 'error')
   const refusal = t.refusal
   // A refused move that the explanations can trace to a rule gets a "Show the rule" button.
   const source = refusal ? explain.find(e => !e.available && (e.path || e.ruleId) && (e.reason === refusal.reason || e.text === refusal.reason)) : undefined
@@ -263,7 +265,7 @@ export function TryTable({ t, view, onJump, onStartOver, onShowProblems, zoom }:
       {/* The table below also says it (in its own live notice), so these are not live regions: they would be read twice. */}
       {t.error && (
         <div className="try-msg try-msg-bad" role="alert">
-          <p><span aria-hidden="true">{'\u25B2'} </span><strong>Cannot start.</strong> {t.diagnostics.find(d => d.severity === 'error')?.message ?? t.error}</p>
+          <p><span aria-hidden="true">{'\u25B2'} </span><strong>Cannot start.</strong> {firstError ? explainProblem(def, firstError).text : t.error}</p>
           <p><button type="button" className="dz-link-btn" onClick={onShowProblems}>See problems</button></p>
         </div>
       )}
