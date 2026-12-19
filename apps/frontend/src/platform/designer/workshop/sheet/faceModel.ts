@@ -9,7 +9,7 @@ import { SUITS } from './sheetModel'
 export const COLOURS = ['plain', 'red', 'dark', 'blue', 'green', 'gold', 'gray']
 
 export type LabelState = { kind: 'none' } | { kind: 'cols'; cols: string[]; join: string } | { kind: 'custom'; expr: string }
-export type ColourState = { kind: 'none' } | { kind: 'by'; col: string; map: Record<string, string>; rest: string } | { kind: 'custom'; expr: string }
+export type ColourState = { kind: 'none' } | { kind: 'seat' } | { kind: 'by'; col: string; map: Record<string, string>; rest: string } | { kind: 'custom'; expr: string }
 
 // What `withCardLook` writes when a deck of cards is added from the menu. Recognised so the controls can show and change it.
 const LEGACY_LABEL = 'card.suit == null or card.rank == null ? null : card.rank + (card.suit == "hearts" ? "\u2665" : card.suit == "diamonds" ? "\u2666" : card.suit == "clubs" ? "\u2663" : "\u2660")'
@@ -51,9 +51,13 @@ export function writeLabel(def: GameDefinition, setId: string, cols: string[], s
 
 const COLOUR_HEAD = /^card\.(\w+) == "((?:[^"\\]|\\.)*)" \? "(\w+)" : /
 
+/** Each player's pieces in that player's seat colour: what Four in a Row writes. */
+export const SEAT_COLOUR = 'seatColor(card.owner)'
+
 export function readColour(def: GameDefinition, setId: string): ColourState {
   const e = getSlot(def, 'color', setId)
   if (e === undefined || e.trim() === '' || e.trim() === 'null') return { kind: 'none' }
+  if (e.trim() === SEAT_COLOUR) return { kind: 'seat' }
   if (e === LEGACY_COLOR) return { kind: 'by', col: 'suit', map: { hearts: 'red', diamonds: 'red' }, rest: 'dark' }
   let rest = e.trim()
   let col = ''
@@ -78,6 +82,18 @@ export function colourExpr(col: string, map: Record<string, string>, rest: strin
 
 export function writeColour(def: GameDefinition, setId: string, by: { col: string; map: Record<string, string>; rest: string } | undefined): GameDefinition {
   return writeSlot(def, 'color', setId, by ? colourExpr(by.col, by.map, by.rest) : undefined)
+}
+
+export const writeSeatColour = (def: GameDefinition, setId: string): GameDefinition => writeSlot(def, 'color', setId, SEAT_COLOUR)
+
+/** A set of pieces each player has gets a colour for each player, unless the designer already chose how it is coloured; a shared set loses it. */
+export function withSeatColour(def: GameDefinition, setId: string): GameDefinition {
+  const set = def.components.find(c => c.id === setId)
+  if (!set) return def
+  const kind = readColour(def, setId).kind
+  if (set.scope === 'player' && kind === 'none') return writeSeatColour(def, setId)
+  if (set.scope !== 'player' && kind === 'seat') return writeColour(def, setId, undefined)
+  return def
 }
 
 /** The column a picture is read from, when the picture is `card.<column>`. */
@@ -109,6 +125,7 @@ export function previewCard(def: GameDefinition, set: ComponentSet, name: string
   }
   let color = 'plain'
   if (colour.kind === 'by') color = colour.map[val(colour.col)] ?? colour.rest
+  else if (colour.kind === 'seat') color = 'red'
   else if (colour.kind === 'custom') {
     try { const v = evalExpr(colour.expr, { card: clean0(props) }); if (typeof v === 'string') color = v } catch { /* plain */ }
   }

@@ -6,7 +6,7 @@ import type { ComponentSet, GameDefinition } from '../../../../engine/types'
 import { CardFace } from '../../../../games/custom/components/Cards'
 import { ArtStage } from '../art/ArtStage'
 import { useWorkshop } from '../ctx'
-import { COLOURS, isSuitColumn, previewCard, readColour, readLabel, readPictureColumn, writeColour, writeLabel, writePictureColumn } from './faceModel'
+import { COLOURS, isSuitColumn, previewCard, readColour, readLabel, readPictureColumn, writeColour, writeLabel, writePictureColumn, writeSeatColour } from './faceModel'
 import { IconBtn } from './SheetBits'
 import type { SheetModel } from './sheetModel'
 import { textOf } from './sheetModel'
@@ -36,6 +36,7 @@ export function FaceControls({ def, set, model, row, update, readOnly }: { def: 
   }
   const setColourColumn = (c: string): void => {
     if (c === '') { update(d => writeColour(d, set.id, undefined)); return }
+    if (c === '__seat') { update(d => writeSeatColour(d, set.id)); return }
     const vs = values(c).slice(0, COLOURS.length - 1)
     const map: Record<string, string> = {}
     vs.forEach((v, i) => { map[v] = COLOURS[i + 1] })
@@ -82,9 +83,10 @@ export function FaceControls({ def, set, model, row, update, readOnly }: { def: 
         </div>
         <div className="dz-ps-ctl" role="group" aria-label="Colour">
           <label className="dz-ps-ctl-name" htmlFor="dz-ps-colby">Colour</label>
-          <select id="dz-ps-colby" className="dz-ps-sel" value={colour.kind === 'by' ? colour.col : colour.kind === 'custom' ? '__rule' : ''} disabled={readOnly} onChange={e => { if (e.target.value !== '__rule') setColourColumn(e.target.value) }}>
+          <select id="dz-ps-colby" className="dz-ps-sel" value={colour.kind === 'by' ? colour.col : colour.kind === 'custom' ? '__rule' : colour.kind === 'seat' ? '__seat' : ''} disabled={readOnly} onChange={e => { if (e.target.value !== '__rule') setColourColumn(e.target.value) }}>
             <option value="">{'\u2014'}</option>
             {colour.kind === 'custom' && <option value="__rule">rule</option>}
+            {(set.scope === 'player' || colour.kind === 'seat') && <option value="__seat">Each player</option>}
             {cols.map(c => <option key={c} value={c}>{c}</option>)}
           </select>
         </div>

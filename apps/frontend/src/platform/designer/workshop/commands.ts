@@ -7,6 +7,7 @@ import { knownProps } from './sentence/env'
 import { assign, call, get, ref } from './sentence/ast'
 import { generalNoun } from './sentence/picks'
 import { dropWidgetsOf } from './grid/gridModel'
+import { withSeatColour } from './sheet/faceModel'
 import { GAME, SECTIONS, Thing, indexOfThing, nameOf, sectionOf, thingForPath } from './model'
 
 export interface CmdResult {
@@ -98,7 +99,7 @@ export function addPiece(def: GameDefinition, preset: string, startPlace?: strin
     : { id, zone: zone ?? '', count: 1 }
   if (target?.scope === 'player') set.scope = 'player'
   const where = startPlace ? ` They start in ${target?.label || startPlace}.` : ''
-  return { def: withCardLook({ ...d, components: [...d.components, set] }), select: { kind: 'piece', id }, focus: `components[${d.components.length}].id`, message: `Added ${preset === 'cards' ? 'a deck of 52 cards' : `piece ${id}`}.${where}` }
+  return { def: withSeatColour(withCardLook({ ...d, components: [...d.components, set] }), id), select: { kind: 'piece', id }, focus: `components[${d.components.length}].id`, message: `Added ${preset === 'cards' ? 'a deck of 52 cards' : `piece ${id}`}.${where}` }
 }
 
 export interface PlacePreset { id: string; label: string; description: string }
@@ -198,7 +199,7 @@ export function startHere(def: GameDefinition, pieceId: string, placeKey: string
   else if (zone) delete set.scope
   const label = zone?.label || placeKey
   return {
-    def: { ...def, components: def.components.map((c, j) => (j === i ? set : c)) },
+    def: withSeatColour({ ...def, components: def.components.map((c, j) => (j === i ? set : c)) }, pieceId),
     select: { kind: 'piece', id: pieceId }, focus: `components[${i}].count`,
     message: `${nameOf(def, { kind: 'piece', id: pieceId })} now starts in ${label}${zone?.scope === 'player' ? ', one set for each player' : ''}.`,
   }

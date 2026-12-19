@@ -9,7 +9,7 @@ import { UseList, uniqueUses } from '../UseList'
 import { Dialog } from '../../ui'
 import { setCount } from '../../tabs/PiecesTab'
 import { FaceControls } from './FaceControls'
-import { isSuitColumn, readColour, readLabel, writeColour, writeLabel } from './faceModel'
+import { isSuitColumn, readColour, withSeatColour, readLabel, writeColour, writeLabel } from './faceModel'
 import { parseTsv, toTsv } from './paste'
 import { buildPreset, listValues, SHEET_PRESETS } from './presets'
 import { SheetGrid, rangeOf } from './SheetGrid'
@@ -261,7 +261,7 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
         </select>
         <label className="dz-check dz-ps-per" title="Each player gets their own set">
           <input type="checkbox" checked={set.scope === 'player'} disabled={readOnly || (blocked !== null)} aria-describedby={[perHelp.id, note ? 'dz-ps-note' : undefined].filter(Boolean).join(' ') || undefined}
-            onChange={e => update(d => ({
+            onChange={e => update(d => withSeatColour({
               ...d,
               components: d.components.map((s, i) => {
                 if (i !== index) return s
@@ -272,7 +272,7 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
                 if (!ok && fallback) n.zone = fallback.id
                 return n
               }),
-            }))} /> Per player
+            }, set.id))} /> Per player
         </label>
         {perHelp.node}
         {note && <span id="dz-ps-note" className="dz-ps-note" role="status">{note}</span>}
