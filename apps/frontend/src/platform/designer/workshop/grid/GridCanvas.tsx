@@ -3,7 +3,8 @@ import {
   useLayoutEffect, useMemo, useRef, useState,
 } from 'react'
 import CustomGame from '../../../../games/custom/components/CustomGame'
-import type { CustomView, GameDefinition, WidgetDef, WidgetRect } from '../../../../engine/types'
+import type { CustomView, GameDefinition, WidgetDef, WidgetRect, WidgetSeat, ZoneVisibility } from '../../../../engine/types'
+import { setSeen } from '../drawer/placeModel'
 import { useMediaQuery } from '../../ui'
 import { useWorkshop } from '../ctx'
 import { GAME, Thing, thingKey } from '../model'
@@ -15,7 +16,7 @@ import { Dir, Geo, Handle, cellFromStage, neighbour, rectToPx, resizedBy } from 
 import { fallbackGeo } from './geometry'
 import * as G from './gridModel'
 import type { LayoutName } from './gridModel'
-import { ToolButton, ToolSeat, WidgetToolbar } from './WidgetToolbar'
+import { ToolButton, ToolSelect, WidgetToolbar } from './WidgetToolbar'
 import { WidgetDetails } from './WidgetDetails'
 import { WidgetFrame } from './WidgetFrame'
 import './grid.css'
@@ -424,10 +425,20 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
     const under = px.top + px.height + 24
     return under + 260 <= sizeH ? { left, top: under } : { left, top: Math.max(0, Math.min(px.top + 8, sizeH - 260)) }
   }
-  const seatOf = (w: WidgetDef): ToolSeat | undefined => {
+  const selectsOf = (w: WidgetDef): ToolSelect[] => {
+    const out: ToolSelect[] = []
     const per = (w.type === 'zone' && def.zones.some(z => z.id === w.of && z.scope === 'player')) || (w.type === 'board' && (def.boards ?? []).some(b => b.id === w.of && b.scope === 'player')) || (w.type === 'value' && def.vars.some(v => v.id === w.of && v.scope === 'player'))
-    if (!per) return undefined
-    return { value: w.seat ?? 'me', disabled: readOnly, set: seat => { run(`Show ${seat === 'me' ? 'mine' : seat === 'others' ? 'the others\u2019' : 'everyone\u2019s'} ${nameOfWidget(w)}`, d => G.setProps(d, w.id, { seat })) } }
+    if (per) out.push({ word: 'Whose', title: 'whose to show', value: w.seat ?? 'me', options: [['me', 'Mine'], ['others', 'Others'], ['all', 'All']], disabled: readOnly, set: seat => { run(`Show ${seat === 'me' ? 'mine' : seat === 'others' ? 'the others\u2019' : 'everyone\u2019s'} ${nameOfWidget(w)}`, d => G.setProps(d, w.id, { seat: seat as WidgetSeat })) } })
+    const zone = w.type === 'zone' ? def.zones.find(z => z.id === w.of) : undefined
+    if (zone) {
+      const seen = zone.visibility ?? 'public'
+      out.push({
+        word: 'Seen by', title: 'who sees its pieces', value: seen, disabled: readOnly,
+        options: [['public', 'All'], ...(zone.scope === 'player' || seen === 'owner' ? [['owner', 'Owner'] as [string, string]] : []), ['top', 'Top only'], ['hidden', 'None']],
+        set: v => { ws.commit(`${nameOfWidget(w)} is seen by ${v === 'public' ? 'all' : v === 'owner' ? 'its owner' : v === 'top' ? 'the top piece only' : 'nobody'}`, d => ({ def: setSeen(d, zone.id, v as ZoneVisibility), message: '' })) },
+      })
+    }
+    return out
   }
   const stageStyle = { width: stageW, transform: `scale(${scale})` } as React.CSSProperties
   const order = [...placed].sort((a, b) => (a.widget.layer === 'back' ? 0 : a.widget.layer === 'front' ? 2 : 1) - (b.widget.layer === 'back' ? 0 : b.widget.layer === 'front' ? 2 : 1) || a.rect.y - b.rect.y || a.rect.x - b.rect.x)
@@ -441,7 +452,7 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
   const detailsWidget = details ? widgetById(details) : undefined
   const toolbar = selected && !gesture && grabbed === null ? (
     <WidgetToolbar
-      name={nameOfWidget(selected)} buttons={buttonsFor(selected)} seat={seatOf(selected)} pinned={pinned}
+      name={nameOfWidget(selected)} buttons={buttonsFor(selected)} selects={selectsOf(selected)} pinned={pinned}
       frame={frameOf(placed.find(p => p.widget.id === selected.id)?.rect ?? { x: 1, y: 1, w: 1, h: 1 })}
       canvas={{ width: sizeW, height: sizeH }} view={sight}
       onEscape={() => focusFrame(selected.id)}

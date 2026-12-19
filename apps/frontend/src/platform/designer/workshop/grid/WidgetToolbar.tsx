@@ -1,7 +1,5 @@
-import { useHelp } from '../../helpText'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { WidgetSeat } from '../../../../engine/types'
 import { PxBox, placeToolbar } from './geometry'
 
 export interface ToolButton {
@@ -15,19 +13,20 @@ export interface ToolButton {
   run: () => void
 }
 
-/** Whose the widget shows (a per-player place or value): the viewer's own, the others', or everyone's. */
-export interface ToolSeat {
-  value: WidgetSeat
+/** A small choice on the bar: whose the widget shows (a per-player place or value), or who sees a place. */
+export interface ToolSelect {
+  word: string
+  title: string
+  value: string
+  options: [string, string][]
   disabled?: boolean
-  set: (seat: WidgetSeat) => void
+  set: (value: string) => void
 }
-
-const SEATS: [WidgetSeat, string][] = [['me', 'Mine'], ['others', 'Others'], ['all', 'All']]
 
 interface Props {
   name: string
   buttons: ToolButton[]
-  seat?: ToolSeat
+  selects?: ToolSelect[]
   /** The widget's box and the canvas around it (canvas pixels), and the part of the canvas in sight. Absent when pinned. */
   frame?: PxBox
   canvas?: { width: number; height: number }
@@ -40,8 +39,7 @@ interface Props {
 }
 
 /** The few buttons for the selected widget: Edit, Count, Off, Delete (and Whose, for a per-player place). Nothing else, no menu. */
-export function WidgetToolbar({ name, buttons, seat, frame, canvas, view, pinned, onEscape }: Props) {
-  const seatHelp = useHelp("Whose to show: yours, everyone else's, or all")
+export function WidgetToolbar({ name, buttons, selects = [], frame, canvas, view, pinned, onEscape }: Props) {
   const edge = pinned && frame && view && frame.top + frame.height / 2 - view.top < (view.bottom - view.top) / 2 ? 'bottom' : 'top'
   const ref = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState<{ left: number; top: number } | null>(null)
@@ -51,7 +49,7 @@ export function WidgetToolbar({ name, buttons, seat, frame, canvas, view, pinned
     if (pinned || !el || !f || !canvas || !view) return
     const p = placeToolbar(f, { width: el.offsetWidth, height: el.offsetHeight }, canvas, view)
     setAt(cur => (cur && cur.left === p.left && cur.top === p.top ? cur : { left: p.left, top: p.top }))
-  }, [pinned, f?.left, f?.top, f?.width, f?.height, canvas?.width, canvas?.height, view?.top, view?.bottom, view?.left, view?.right, buttons.length, seat !== undefined])
+  }, [pinned, f?.left, f?.top, f?.width, f?.height, canvas?.width, canvas?.height, view?.top, view?.bottom, view?.left, view?.right, buttons.length, selects.length])
   const style = pinned ? undefined : at ? { left: at.left, top: at.top } : { left: 0, top: 0, visibility: 'hidden' as const }
   return (
     <div
@@ -69,15 +67,14 @@ export function WidgetToolbar({ name, buttons, seat, frame, canvas, view, pinned
       onPointerDown={e => e.stopPropagation()}
     >
       <span className="dz-gr-toolname">{name}</span>
-      {seat && (
-        <label className="dz-gr-toolseat" title="Whose to show: yours, everyone else's, or all">
-          <span className="dz-gr-toolseat-word">Whose</span>
-          <select aria-label={`${name}: whose to show`} aria-describedby={seatHelp.id} value={seat.value} disabled={seat.disabled} onChange={e => seat.set(e.target.value as WidgetSeat)}>
-            {SEATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      {selects.map(x => (
+        <label key={x.word} className="dz-gr-toolseat" title={x.title}>
+          <span className="dz-gr-toolseat-word">{x.word}</span>
+          <select aria-label={`${name}: ${x.title}`} value={x.value} disabled={x.disabled} onChange={e => x.set(e.target.value)}>
+            {x.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
-          {seatHelp.node}
         </label>
-      )}
+      ))}
       {buttons.map(b => (
         <button
           key={b.id} type="button" className={`dz-gr-toolbtn${b.danger ? ' dz-gr-danger' : ''}`} title={b.title} aria-label={b.title === b.label || b.title.startsWith(`${b.label} `) ? `${b.label} ${name}` : `${b.label} ${name}: ${b.title}`}
