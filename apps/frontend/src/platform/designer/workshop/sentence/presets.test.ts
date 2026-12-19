@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { GameDefinition, Stmt } from '../../../../engine/types'
+import type { Expr, GameDefinition, Stmt } from '../../../../engine/types'
 import { baseEnv } from './env'
 import { dealFromTop, get, ref } from './ast'
 import { readDeal, readDraw, writeDeal } from './presets'
@@ -28,7 +28,7 @@ describe('the Move… presets read back as they were chosen', () => {
   })
   it('reads a draw for you and for the next player', () => {
     const mine = dealFromTop(ref('draw'), get(ref('me'), 'hand'), 1)
-    expect(readDraw((mine as { args: never[] }).args, def)?.hand).toBe('hand')
+    expect(readDraw((mine as unknown as { args: Expr[] }).args, def)?.hand).toBe('hand')
     expect(sayStep(mine, env)).toBe('You draw 1 from Draw pile')
   })
 })

@@ -8,7 +8,7 @@ import type { Expr, GameDefinition, Lambda, Stmt } from '../../../../engine/type
 import { isToggleValue, valueNamed } from '../../../../engine/values'
 import { Arg, isLambda, keyOf, readEmptiness, readTop } from './ast'
 import { type Env, knownProps } from './env'
-import { placeNoun } from './picks'
+import { inNouns, placeNoun } from './picks'
 import { readDeal, readDraw } from './presets'
 
 type Node = Exclude<Expr, string | number | boolean | null>
@@ -322,7 +322,7 @@ function fit(parts: string[], build: () => string, e?: Arg): string {
 
 /** One expression in plain words. Always returns something. */
 export function sayExpr(e: Arg | undefined, env: Env): string {
-  return say(e, newCx(env, e))
+  return inNouns(say(e, newCx(env, e)), env.def)
 }
 
 function say(e: Arg | undefined, cx: Cx): string {
@@ -667,7 +667,7 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
 }
 
 /** A condition in plain words (same as an expression; named for where it is used). */
-export const sayCond = (e: Expr, env: Env): string => cnd(e, newCx(env, e))
+export const sayCond = (e: Expr, env: Env): string => inNouns(cnd(e, newCx(env, e)), env.def)
 
 // ── Steps ────────────────────────────────────────────────────────────────────
 
@@ -808,7 +808,7 @@ function localsOf(steps: Stmt[], cx: Cx): Cx {
 
 /** One step in plain words. A step that holds other steps (if, for each) is said by its first line only. */
 export function sayStep(s: Stmt, env: Env): string {
-  return step(s, newCx(env, s), false)
+  return inNouns(step(s, newCx(env, s), false), env.def)
 }
 
 
@@ -874,19 +874,19 @@ function brief(s: Stmt, cx: Cx): string {
 }
 
 export function sayStepBrief(s: Stmt, env: Env): string {
-  return brief(s, newCx(env, s))
+  return inNouns(brief(s, newCx(env, s)), env.def)
 }
 
 /** The one line that stands for a whole script: its first real step, with the names the script makes in scope. */
 export function sayLead(steps: Stmt[], env: Env): string {
   const cx = localsOf(steps, newCx(env, steps))
   const lead = leadStep(steps)
-  return lead ? brief(lead, cx) : ''
+  return lead ? inNouns(brief(lead, cx), env.def) : ''
 }
 
 /** A condition for a one-line summary, at most about 14 words. */
 export function sayCondBrief(e: Expr, env: Env): string {
-  const t = withLimit(10, () => cnd(e, newCx(env, e)))
+  const t = inNouns(withLimit(10, () => cnd(e, newCx(env, e))), env.def)
   return wordCount(t) <= SUMMARY_WORDS ? t : HAND
 }
 

@@ -5,6 +5,7 @@ import { ValueOwner, valueIds, valuesOf, withBoardWho, withValues } from '../../
 import { uniqueId, uniqueLabel } from '../fields'
 import { knownProps } from './sentence/env'
 import { assign, call, get, ref } from './sentence/ast'
+import { generalNoun } from './sentence/picks'
 import { dropWidgetsOf } from './grid/gridModel'
 import { GAME, SECTIONS, Thing, indexOfThing, sectionOf, thingForPath } from './model'
 
@@ -50,6 +51,7 @@ function putActionInStage(def: GameDefinition, action: ActionDef, stageId?: stri
   return { def: { ...w.def, actions: [...w.def.actions, action], phases: w.def.phases.map(p => (p.id === stage.id ? stage : p)) }, stage }
 }
 
+const ucfirst = (w: string): string => w.charAt(0).toUpperCase() + w.slice(1)
 export const PASS_EFFECT = 'current = next(me);'
 /** A script with "pass the turn to the next player" after what it already does, in the form it is written in. */
 export function withPass(script: Script | undefined): Script {
@@ -452,7 +454,7 @@ export function takeFromHere(def: GameDefinition, placeId: string, stageId?: str
   const hand = withZone(def, 'hand')
   if (hand.zone.id === placeId) return null
   const actionId = uniqueId(`takeFrom${cap(placeId)}`, ids(hand.def.actions))
-  const action: ActionDef = { id: actionId, label: `Take from ${placeId}`, params: [{ name: 'piece', label: 'Piece', from: placeId }], require: [], effect: `move(piece, me.${hand.zone.id});` }
+  const action: ActionDef = { id: actionId, label: `Take from ${placeId}`, params: [{ name: 'piece', label: ucfirst(generalNoun(def)), from: placeId }], require: [], effect: `move(piece, me.${hand.zone.id});` }
   const put = putActionInStage(hand.def, action, stageId)
   return { def: put.def, select: { kind: 'action', id: actionId }, focus: `actions[${hand.def.actions.length}].label`, message: `Added action: players can take from ${placeId} into ${hand.zone.id}.` }
 }
@@ -461,7 +463,7 @@ export function putInHere(def: GameDefinition, placeId: string, stageId?: string
   const hand = withZone(def, 'hand')
   if (hand.zone.id === placeId) return null
   const actionId = uniqueId(`putIn${cap(placeId)}`, ids(hand.def.actions))
-  const action: ActionDef = { id: actionId, label: `Put in ${placeId}`, params: [{ name: 'piece', label: 'Piece', from: `me.${hand.zone.id}` }], require: [], effect: `move(piece, ${placeId});` }
+  const action: ActionDef = { id: actionId, label: `Put in ${placeId}`, params: [{ name: 'piece', label: ucfirst(generalNoun(def)), from: `me.${hand.zone.id}` }], require: [], effect: `move(piece, ${placeId});` }
   const put = putActionInStage(hand.def, action, stageId)
   return { def: put.def, select: { kind: 'action', id: actionId }, focus: `actions[${hand.def.actions.length}].label`, message: `Added action: players can put pieces in ${placeId}.` }
 }

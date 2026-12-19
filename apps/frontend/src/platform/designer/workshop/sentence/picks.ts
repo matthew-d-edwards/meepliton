@@ -130,10 +130,20 @@ export function nounsAt(def: GameDefinition, place?: unknown): { one: string; ma
   return { one, many: pluralOf(one) }
 }
 
-/** The noun the game uses for its pieces in general: "card" for a card game, else "piece". */
+/** The noun the game uses for its pieces in general: "card" when every set is cards, the one set's own word ("disc") when there is one, else "piece". */
 export function generalNoun(def: GameDefinition): string {
-  const cardy = (def.components ?? []).some(c => /card/i.test(c.id) || Object.keys(c.product ?? {}).some(k => /^(rank|suit)$/i.test(k)))
-  return cardy ? 'card' : 'piece'
+  const sets = def.components ?? []
+  if (sets.length > 0 && sets.every(c => /card/i.test(c.id) || Object.keys(c.product ?? {}).some(k => /^(rank|suit)$/i.test(k)))) return 'card'
+  if (sets.length === 1 && /^[a-z]{3,}s$/.test(sets[0].id) && !/(ss|us)$/.test(sets[0].id)) return singular(sets[0].id)
+  return 'piece'
+}
+
+/** A sentence with its general word "piece" turned into the game's own ("cards"), outside quoted text. Left alone when the game's word is "piece". */
+export function inNouns(text: string, def: GameDefinition): string {
+  const one = generalNoun(def)
+  if (one === 'piece') return text
+  const swap = (_m: string, c: string, pl: string): string => { const w = pl ? pluralOf(one) : one; return c === 'P' ? w[0].toUpperCase() + w.slice(1) : w }
+  return text.split(/(\u201C[^\u201D]*\u201D)/).map((part, k) => (k % 2 === 1 ? part : part.replace(/\b(P|p)iece(s?)\b/g, swap))).join('')
 }
 
 /** The name a pick gets from what it picks from: "Card" for a place the cards start in, "Space", "Player", "Number". Null when nothing is known. */

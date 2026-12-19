@@ -15,7 +15,7 @@ import { DraftInput, openNextValueMenu } from './Slots'
 import { SlotType, firstValueFor, testOptions, typeOf } from './slotTypes'
 import { MessageEditor, readMessage, writeMessage } from './LogMessage'
 import { sayCond, sayExpr, sayStep } from './words'
-import { nounsAt } from './picks'
+import { generalNoun, nounsAt } from './picks'
 import { Deal, Draw, readDeal, readDraw, writeDeal, writeDraw } from './presets'
 
 type Set<T> = (n: T) => void
@@ -139,7 +139,7 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
         <select className="dz-sl" aria-label="How many" value={q} disabled={ro} onChange={ev => set(rebuild(ev.target.value as 'any' | 'all' | 'none', list, lam.param, lam.body))}>
           {QUANT.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
         </select>
-        <span>{players ? 'player in' : placeLike ? 'piece in' : `${lam.param} in`}</span>
+        <span>{players ? 'player in' : placeLike ? `${generalNoun(env.def)} in` : `${lam.param} in`}</span>
         {players || placeLike
           ? <PickSlot label="Which group" node={list} env={env} expect={players ? 'players' : 'place'} ro={ro} onChange={n => set(rebuild(q, n, lam.param, lam.body))} />
           : isList(list, env) ? <ListSlot label="Which group" node={list} env={env} ro={ro} onChange={n => set(rebuild(q, n, lam.param, lam.body))} /> : <Chip e={list} env={env} />}
@@ -165,14 +165,14 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
     )
   }
   if (cmp && cmp.operator === '!=' && (isRef(cmp.left, 'to') || isRef(cmp.left, 'from')) && cmp.right === null)
-    return <span>{isRef(cmp.left, 'to') ? 'the piece ends up in a place' : 'the piece was in a place before'}</span>
+    return <span>{isRef(cmp.left, 'to') ? `the ${generalNoun(env.def)} ends up in a place` : `the ${generalNoun(env.def)} was in a place before`}</span>
   if (cmp && cmp.operator === '==' && isGet(cmp.left) && isRef(cmp.left.target, 'piece') && cmp.left.prop === 'kind' && isLit(cmp.right)) {
     const val = cmp.right.value
     return (
       <span className="dz-sl-group">
-        <span>the piece is of kind</span>
-        <select className="dz-sl" aria-label="Kind of piece" value={val} disabled={ro} onChange={ev => set({ ...cmp, right: lit(ev.target.value) })}>
-          {!env.def.components.some(c => c.id === val) && <option value={val}>{val || '(choose a piece)'}</option>}
+        <span>the {generalNoun(env.def)} is of kind</span>
+        <select className="dz-sl" aria-label={`Kind of ${generalNoun(env.def)}`} value={val} disabled={ro} onChange={ev => set({ ...cmp, right: lit(ev.target.value) })}>
+          {!env.def.components.some(c => c.id === val) && <option value={val}>{val || `(choose a ${generalNoun(env.def)})`}</option>}
           {env.def.components.map(c => <option key={c.id} value={c.id}>{c.id}</option>)}
         </select>
       </span>
@@ -388,12 +388,15 @@ function holdStep(a: Extract<Stmt, { op: 'do' }>, env: Env, set: Set<Stmt>, ro: 
   )
 }
 
+const ucfirst = (w: string): string => w.charAt(0).toUpperCase() + w.slice(1)
+
 /** One step as a sentence, or null when it has none yet. */
 export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, nested: (steps: Stmt[], env: Env, onChange: Set<Stmt[]>) => ReactNode): ReactNode | null {
   if (s.op === 'do') {
     const a = s
     const arg = (i: number): Expr => a.args[i]
     const setArg = (i: number, n: Expr): void => set({ ...a, args: a.args.map((x, j) => (j === i ? n : x)) })
+    const Noun = ucfirst(generalNoun(env.def))
     const placeSlot = (node: Expr, label: string, want: 'number' | 'place', put: (n: Expr) => void): ReactNode => (isFormula(node, env, 'any')
       ? <FormulaSlot label={label} node={node} env={env} mode="any" want={want} ro={ro} onChange={put} /> : <Chip e={node} env={env} />)
     const P = (i: number, expect: 'place' | 'piece', label: string): ReactNode => (isFormula(arg(i), env, 'any')
@@ -403,7 +406,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
     switch (a.fn) {
       case 'move': {
         const end = a.args[2]
-        if (a.args.length === 3 && isLit(end) && end.value === 'bottom') return <>Move {P(0, 'piece', 'Piece to move')} to the bottom of {P(1, 'place', 'Place')}</>
+        if (a.args.length === 3 && isLit(end) && end.value === 'bottom') return <>Move {P(0, 'piece', `${Noun} to move`)} to the bottom of {P(1, 'place', 'Place')}</>
         if (a.args.length !== 2) return null
         const draw = readDraw(a.args, env.def)
         if (draw) {
@@ -420,9 +423,9 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
           const nn = nounsAt(env.def, top.from)
           return <>Move the top {placeSlot(top.n, `How many ${nn.many}`, 'number', n => again({ ...top, n }))} {top.n === 1 ? nn.one : nn.many} of {placeSlot(top.from, 'Place to take from', 'place', n => again({ ...top, from: n }))} to {P(1, 'place', 'Place to move them to')}</>
         }
-        return <>Move {P(0, 'piece', 'Piece or place to move')} to {P(1, 'place', 'Place to move it to')}</>
+        return <>Move {P(0, 'piece', `${Noun} or place to move`)} to {P(1, 'place', 'Place to move it to')}</>
       }
-      case 'reveal': return a.args.length === 2 && (a.args[1] === 'nobody' || a.args[1] === 'place') ? <>{a.args[1] === 'nobody' ? 'Hide' : 'Show'} {P(0, 'piece', 'Piece')} {a.args[1] === 'nobody' ? 'from everyone' : 'as its place does again'}</> : null
+      case 'reveal': return a.args.length === 2 && (a.args[1] === 'nobody' || a.args[1] === 'place') ? <>{a.args[1] === 'nobody' ? 'Hide' : 'Show'} {P(0, 'piece', Noun)} {a.args[1] === 'nobody' ? 'from everyone' : 'as its place does again'}</> : null
       case 'moveAmounts': {
         if (a.args.length < 3 || a.args.length > 4) return null
         const amounts = isFormula(arg(2), env, 'any')
@@ -430,7 +433,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
         return <>Move {amounts} from {P(0, 'place', 'Place to take from')} to {P(1, 'place', 'Place to move them to')}</>
       }
       case 'shuffle': return a.args.length === 1 ? <>Shuffle {P(0, 'place', 'Place to shuffle')}</> : null
-      case 'destroy': return a.args.length === 1 ? <>Take {P(0, 'piece', 'Piece to remove')} out of the game</> : null
+      case 'destroy': return a.args.length === 1 ? <>Take {P(0, 'piece', `${Noun} to remove`)} out of the game</> : null
       case 'create': return a.args.length >= 2 ? <>Make {a.args.length > 2 ? N(2, 'How many') : 'one'} new <Chip e={arg(0)} env={env} /> in {P(1, 'place', 'Place to put them in')}</> : null
       case 'leave': return a.args.length === 0 ? <>End this stage and go back to the one before</> : null
       case 'enter':
@@ -520,7 +523,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
     const inList = s.in
     const ek = elemKindOf(inList, env)
     const env2 = bindElem(env, s.var, ek)
-    const noun = ek === 'player' ? 'player' : ek === 'place' ? 'space' : ek === 'piece' ? 'piece' : 'item'
+    const noun = ek === 'player' ? 'player' : ek === 'place' ? 'space' : ek === 'piece' ? generalNoun(env.def) : 'item'
     return (
       <>
         For each {noun}{' '}

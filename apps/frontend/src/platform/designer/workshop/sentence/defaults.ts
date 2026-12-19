@@ -1,7 +1,7 @@
 // New steps and conditions the "Add a step" and "Add a condition" menus start from. Each is a whole, valid piece the designer then edits.
 import type { Expr, Stmt } from '../../../../engine/types'
 import { assign, bin, call, cmd, get, isCall, isNothing, isRef, isSomething, keyOf, lambda, lit, dealFromTop, ref } from './ast'
-import { amountKinds, generalNoun, itemsOf, pickClass } from './picks'
+import { amountKinds, generalNoun, itemsOf, pickClass, pluralOf } from './picks'
 import { Env, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { spaced } from './words'
 import { varType } from './slotTypes'
@@ -93,6 +93,7 @@ function stepStartersRaw(env: Env): Starter<Stmt>[] {
   const handed: Expr | undefined = pickedPiece ? ref(pickedPiece.name) : env.pieceVars[0] ? ref(env.pieceVars[0]) : undefined
   const to = others[0] ?? pile
   const space = env.params.find(p => pickClass(p) === 'one' && !p.numeric && itemsOf(p.from, env.def) === 'space')
+  const noun = generalNoun(env.def)
   const needs = (ok: unknown, what: string): string | undefined => (ok ? undefined : `Needs ${what}`)
   const deals: Starter<Stmt>[] = []
   if (pile && hand) {
@@ -100,14 +101,14 @@ function stepStartersRaw(env: Env): Starter<Stmt>[] {
     deals.push({ id: 'deal', label: `Deal 5 from ${zoneLabel(env.def, pile)} to each ${zoneLabel(env.def, hand)}`, make: mk(() => ({ op: 'foreach', var: nm, in: ref('players'), do: [dealFromTop(ref(pile), get(ref(nm), hand), 5)] } as Stmt)) })
   } else deals.push({ id: 'deal', label: 'Deal to each player', disabled: needs(pile, 'a pile') ?? 'Needs a hand' })
   const moves: Starter<Stmt>[] = [
-    { id: 'play', label: handed && to ? `Play ${name(handed)} to ${zoneLabel(env.def, to)}` : 'Play a piece to a place', disabled: needs(handed, 'a pick') ?? needs(to, 'a place'), make: mk(() => cmd('move', handed as Expr, ref(to as string))) },
+    { id: 'play', label: handed && to ? `Play ${name(handed)} to ${zoneLabel(env.def, to)}` : `Play a ${noun} to a place`, disabled: needs(handed, 'a pick') ?? needs(to, 'a place'), make: mk(() => cmd('move', handed as Expr, ref(to as string))) },
     { id: 'gather', label: pile && others[0] ? `Gather ${zoneLabel(env.def, others[0])} into ${zoneLabel(env.def, pile)}` : 'Gather a place into another', disabled: needs(pile && others[0], 'two places'), make: mk(() => cmd('move', ref(others[0]), ref(pile as string))) },
-    { id: 'onSpace', label: handed ? `Put ${name(handed)} on a space` : 'Put a piece on a space', disabled: needs((env.def.boards ?? []).length > 0, 'a board') ?? needs(handed, 'a pick'), make: mk(() => cmd('move', handed as Expr, space ? ref(space.name) : null)) },
-    { id: 'layout', label: pile && others[0] ? `Lay out 3 from ${zoneLabel(env.def, pile)} to ${zoneLabel(env.def, others[0])}` : 'Lay out pieces from a pile', disabled: needs(pile && others[0], 'two places'), make: mk(() => dealFromTop(ref(pile as string), ref(others[0]), 3)) },
+    { id: 'onSpace', label: handed ? `Put ${name(handed)} on a space` : `Put a ${noun} on a space`, disabled: needs((env.def.boards ?? []).length > 0, 'a board') ?? needs(handed, 'a pick'), make: mk(() => cmd('move', handed as Expr, space ? ref(space.name) : null)) },
+    { id: 'layout', label: pile && others[0] ? `Lay out 3 from ${zoneLabel(env.def, pile)} to ${zoneLabel(env.def, others[0])}` : `Lay out ${pluralOf(noun)} from a pile`, disabled: needs(pile && others[0], 'two places'), make: mk(() => dealFromTop(ref(pile as string), ref(others[0]), 3)) },
     ...draws,
     ...deals,
     { id: 'shuffle', label: pile ? `Shuffle ${zoneLabel(env.def, pile)}` : 'Shuffle a place', disabled: needs(a, 'a place'), make: mk(() => cmd('shuffle', a ?? null)) },
-    { id: 'remove', label: handed ? `Remove ${name(handed)}` : 'Remove a piece', disabled: needs(handed, 'a pick'), make: mk(() => cmd('destroy', handed as Expr)) },
+    { id: 'remove', label: handed ? `Remove ${name(handed)}` : `Remove a ${noun}`, disabled: needs(handed, 'a pick'), make: mk(() => cmd('destroy', handed as Expr)) },
     // Anything else: the Move step with its blanks to fill in.
     { id: 'move', label: 'Move to a place', make: mk(() => cmd('move', piece ?? null, b ?? a ?? null)) },
     ...amountMoveStarters(env, a, b),
@@ -127,7 +128,7 @@ function stepStartersRaw(env: Env): Starter<Stmt>[] {
     ...group('g-repeat', 'Repeat', [
       { id: 'foreach', label: 'For each player', make: mk(() => { const nm = freshName(env, 'p'); return { op: 'foreach', var: nm, in: ref('players'), do: [] } as Stmt }) },
       {
-        id: 'foreachMatch', label: 'For each piece that matches a test', disabled: a ? undefined : noPlace,
+        id: 'foreachMatch', label: `For each ${generalNoun(env.def)} that matches a test`, disabled: a ? undefined : noPlace,
         make: mk(() => { const nm = freshName(env, 'c'); const e2 = withPiece(env, nm); return { op: 'foreach', var: nm, in: call('filter', a as Expr, lambda(nm, defaultCondition(e2))), do: [] } as Stmt }),
       },
     ]),
@@ -243,7 +244,7 @@ function subjectStarters(env: Env): Starter<Expr>[] {
     }
     if (sub.kind === 'space') {
       out.push({ id: `empty-${nm}`, label: `${who} is empty`, make: () => isNothing(ref(nm)) })
-      out.push({ id: `notEmpty-${nm}`, label: `${who} has a piece on it`, make: () => isSomething(ref(nm)) })
+      out.push({ id: `notEmpty-${nm}`, label: `${who} has a ${generalNoun(env.def)} on it`, make: () => isSomething(ref(nm)) })
     }
   }
   return out

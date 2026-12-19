@@ -630,11 +630,12 @@ export function thingEntries(env: Env, want: SlotType): SlotItem[] {
 
 /** What a slot can make on the spot ("New place…") when the thing it needs is not there yet. */
 export function newEntries(env: Env, want: SlotType): SlotItem[] {
+  const noun = generalNoun(env.def)
   const out: SlotItem[] = []
   const add = (label: string, make: MakeSpec): void => { out.push({ id: `new:${make.kind}`, label, group: H.make, rank: -5 + out.length / 10, make }) }
   if (want === 'place' || want === 'list' || want === 'list:piece') add('New place\u2026', { kind: 'place', start: 'Pile' })
   if (want === 'number') add('New value\u2026', { kind: 'value', noMe: env.noMe, start: 'Score' })
-  if (env.actionId !== undefined && ['piece', 'space', 'player', 'number'].includes(want)) add('New pick\u2026', { kind: 'pick', actionId: env.actionId, number: want === 'number', start: want === 'piece' ? 'Piece' : want === 'space' ? 'Space' : want === 'player' ? 'Player' : 'Amount' })
+  if (env.actionId !== undefined && ['piece', 'space', 'player', 'number'].includes(want)) add('New pick\u2026', { kind: 'pick', actionId: env.actionId, number: want === 'number', start: want === 'piece' ? noun.charAt(0).toUpperCase() + noun.slice(1) : want === 'space' ? 'Space' : want === 'player' ? 'Player' : 'Amount' })
   if (want === 'number') add('New calculation\u2026', { kind: 'calc', start: 'Helper' })
   return out
 }
