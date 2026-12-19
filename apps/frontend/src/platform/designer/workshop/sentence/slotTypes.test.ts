@@ -199,10 +199,24 @@ describe('the short menus', () => {
     expect(l).toEqual(expect.arrayContaining(['Draw pile', 'Discard pile', 'your hand']))
     expect(l.length).toBeLessThanOrEqual(8)
   })
-  it('a number slot offers a number, by player count, and a few ways to work one out first', () => {
+  it('a number slot offers a number, by player count, and a few ways to work one out, after the game\u2019s own things', () => {
     const l = labels('number')
-    expect(l.slice(0, 2)).toEqual(['a number', 'by player count'])
+    expect(l).toEqual(expect.arrayContaining(['a number', 'by player count']))
+    expect(l.indexOf('a number')).toBeGreaterThan(l.indexOf('the number of players'))
     expect(visibleItems(slotItems(env, 'number')).length).toBeLessThanOrEqual(MENU_CAP)
+  })
+  it('names what each thing is: Picks, Players, Places, Values, then Type in and Work out; never "This rule", "The game" or "More"', () => {
+    const groups = (w: SlotType): string[] => [...new Set(slotItems(env, w).map(i => i.group))]
+    for (const w of ['any', 'number', 'piece', 'place', 'player', 'text'] as SlotType[]) for (const g of groups(w)) expect(['This rule', 'The game', 'More', 'Other']).not.toContain(g)
+    expect(groups('any')[0]).toBe('Picks')
+    const places = slotItems(env, 'place').filter(i => i.group === 'Places')
+    expect(places.map(i => i.label)).toContain('Draw pile')
+    expect(places.find(i => i.label === 'Draw pile')?.detail).toMatch(/cards/)
+    expect(slotItems(env, 'text').find(i => i.label === 'Suit to match')?.group).toBe('Values')
+  })
+  it('search finds a place by what starts in it', () => {
+    const all = slotItems(env, 'place')
+    expect(matchItems(all, 'cards').map(i => i.label)).toContain('Draw pile')
   })
   it('only offers things of the right type: a number slot has no word-valued value', () => {
     expect(labels('number')).not.toContain('Suit to match')

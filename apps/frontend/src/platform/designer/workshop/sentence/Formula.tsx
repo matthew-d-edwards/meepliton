@@ -10,7 +10,7 @@ import { MessageEditor, readMessage } from './LogMessage'
 import { DraftInput, Stepper, TypedMenu, ValueChips } from './Slots'
 import {
   Elem, OP_LABEL, bindElem, OTHER_ID, SlotItem, SlotType, VALUE_CAP, callWants, childWants, currentItemId, elemKindOf, elemOfType, leafId, listChoices, makeByCount, readByCount,
-  slotItems, typeOf, typeOfElem, writeByCount,
+  H, headingOf, slotItems, thingItem, typeOf, typeOfElem, writeByCount,
 } from './slotTypes'
 import { Chip, renderCond } from './Steps'
 import { isTextish, sayExpr, spaced } from './words'
@@ -365,7 +365,7 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
     const k = keyOf(g.target)
     const tl = things.some(c => keyOf(c.node) === k) ? things : [{ node: g.target, label: wordsOf(g.target, env) }, ...things]
     const propItems: SlotItem[] = list.map((p, i) => ({ id: `p:${p}`, label: env.def.vars.find(v => v.id === p)?.label || p, group: 'Values', rank: i, op: `p:${p}` }))
-    const thingItems: SlotItem[] = tl.map((c, i) => ({ id: leafId(c.node), label: c.label, group: 'Things', rank: i, node: c.node }))
+    const thingItems: SlotItem[] = tl.map((c, i) => ({ id: leafId(c.node), label: c.label, group: headingOf(c.node, env).heading, rank: i, node: c.node }))
     return (
       <span className="dz-fbox">{kindMenu}
         <TypedMenu label={`${label}: which value`} text={propItems.find(i => i.id === `p:${g.prop}`)?.label ?? g.prop} items={propItems} currentId={`p:${g.prop}`} ro={ro} cap={VALUE_CAP} onPick={it => onChange({ ...g, prop: it.id.slice(2) })} />
@@ -635,12 +635,12 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want }: { 
   ) : (() => {
     const lw: SlotType = want ?? (ek === 'unknown' ? 'list' : typeOfElem(ek))
     const items: SlotItem[] = slotItems(env, lw)
-    if (boards.length > 0) items.push({ id: 'k:spaces', label: 'every space of a board', group: 'Lists', op: 'k:spaces', rank: 20 })
+    if (boards.length > 0) items.push({ id: 'k:spaces', label: 'every space of a board', group: H.work, op: 'k:spaces', rank: 20 })
     if (nest) {
-      items.push({ id: 'k:filter', label: 'only those that match a test', group: 'Change it', op: 'k:filter', rank: -5 })
-      items.push({ id: 'k:sortBy', label: 'sorted by a value', group: 'Change it', op: 'k:sortBy', rank: -4 })
+      items.push({ id: 'k:filter', label: 'only those that match a test', group: H.work, op: 'k:filter', rank: -5 })
+      items.push({ id: 'k:sortBy', label: 'sorted by a value', group: H.work, op: 'k:sortBy', rank: -4 })
     }
-    items.push({ id: 'k:literal', label: 'a list I write out', group: 'Made up', op: 'k:literal', rank: 30 })
+    items.push({ id: 'k:literal', label: 'a list I write out', group: H.typeIn, op: 'k:literal', rank: 30 })
     const curId = kind === 'choice' && idx >= 0 ? leafId(choices[idx].node) : kind === 'chip' ? null : value.startsWith('k:') ? value : null
     const text = kind === 'choice' ? (idx >= 0 ? choices[idx].label : wordsOf(node, env)) : kind === 'chip' ? `${wordsOf(node, env).slice(0, 80)} (kept as it is)` : listKindWords(kind, node)
     return (
@@ -767,17 +767,15 @@ export const defaultListNode = (env: Env): Expr => defaultList(env)
 
 // ── Slots that pick one thing from the game ──────────────────────────────────
 
-const EXPECT_GROUP: Record<Expect, string> = { place: 'Places', piece: 'Pieces', player: 'Players', players: 'Players', number: 'The game', any: 'The game', target: 'Values' }
-
 /** Choose one thing (a place, a piece, a player...) from a short menu made from the game. */
 export function PickSlot({ label, node, env, expect, onChange, ro }: { label: string; node: Expr; env: Env; expect: Expect; onChange: (n: Expr) => void; ro: boolean }) {
   const seen = new Set<string>()
   let items: SlotItem[] = []
-  choicesFor(env, expect).forEach((c, i) => { const id = leafId(c.node); if (!seen.has(id)) { seen.add(id); items.push({ id, label: c.label, group: EXPECT_GROUP[expect], node: c.node, rank: i }) } })
+  choicesFor(env, expect).forEach((c, i) => { const id = leafId(c.node); if (!seen.has(id)) { seen.add(id); items.push(thingItem(c, env, i)) } })
   const cur = leafId(node)
   const mine = items.find(i => i.id === cur)
   const text = mine?.label ?? describe(node, env) ?? 'something else'
-  if (!mine) items = [{ id: cur, label: text, group: 'Now', node, rank: -20 }, ...items]
+  if (!mine) items = [{ id: cur, label: text, group: headingOf(node, env).heading, node, rank: -20 }, ...items]
   return (
     <>
       <TypedMenu label={label} text={text} items={items} currentId={cur} ro={ro} onPick={it => it.node !== undefined && onChange(it.node)} />

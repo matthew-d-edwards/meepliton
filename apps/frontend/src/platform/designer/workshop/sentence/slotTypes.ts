@@ -3,6 +3,7 @@
 // Pure functions over the rule AST and an Env; the menus and steppers that show them live in Slots.tsx and Formula.tsx.
 import type { Expr, GameDefinition, Lambda, Stmt, VarDef } from '../../../../engine/types'
 import { Arg, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lit, ref } from './ast'
+import { eventLabel, pieceNoun } from '../rules/events'
 import { Choice, Env, amountPicks, boardChoices, choicesFor, isPlayerBoard, describe, knownProps, listPicks, playerRange, playerish, withNumber, withPiece, withPlayer } from './env'
 import { EnvParam, itemsOf, pickClass, walkItems } from './picks'
 
@@ -415,27 +416,105 @@ export interface SlotItem {
   op?: string
   /** Lower comes first when the menu is cut to MENU_CAP. */
   rank: number
+  /** Where the thing comes from, after the name: "cards ×10" for the place the cards start in. Searched too. */
+  detail?: string
+  /** What the menu row says when the chip says more ("Draw pile" for "the top piece of Draw pile"). */
+  short?: string
 }
 
 export const leafId = (n: Expr): string => `l:${keyOf(n)}`
 export const opId = (op: string): string => `op:${op}`
 
-const GROUP_ORDER = ['A number', 'A value', 'This rule', 'The game', 'Players', 'Work it out', 'Pieces', 'Places', 'Lists', 'More']
+// The headings of every menu: the Outline's own words for what a thing is (Picks, Players, Places...), then the two ways to make
+// a value that is not a thing (Type in, Work out), then New. A heading shows only when it has entries.
+export const H = {
+  picks: 'Picks', steps: 'Steps above', inputs: 'Inputs', players: 'Players', places: 'Places', top: 'Top of', spaces: 'Spaces', values: 'Values',
+  calcs: 'Calculations', typeIn: 'Type in', work: 'Work out', make: 'New',
+} as const
+const HEADING_ORDER: string[] = [H.picks, '', H.steps, H.inputs, H.players, H.places, H.top, H.spaces, H.values, H.calcs, H.typeIn, H.work, H.make]
+/** Position of a heading in a menu; the rule's own event heading ("Any card moves") sits right after the picks. */
+export const headingIndex = (g: string): number => { const i = HEADING_ORDER.indexOf(g); return i < 0 ? 1 : i }
+
+/** The heading of what a rule's event gives, in the words of the rule's "When" line. */
+function eventHeading(env: Env): string {
+  const noun = pieceNoun(env.def)
+  const ev = env.events
+  if (ev.includes('piece')) return eventLabel('moves', noun)
+  if (ev.includes('old')) return eventLabel('changes', noun)
+  if (ev.includes('previous')) return eventLabel('turn', noun)
+  if (ev.includes('action')) return eventLabel('done', noun)
+  return 'Event'
+}
+
+/** The sets that start in a place, as "cards ×10". */
+function startsIn(def: GameDefinition, zone: string): string | undefined {
+  const sets = (def.components ?? []).filter(c => c.zone === zone)
+  if (sets.length === 0) return undefined
+  return sets.map(c => {
+    const prod = c.product ? Object.values(c.product).reduce((a, v) => a * Math.max(1, v.length), 1) * (c.count ?? 1) : undefined
+    const n = prod ?? (c.items?.length ? c.items.length : c.count ?? 1)
+    return `${c.id} \u00D7${n}${c.scope === 'player' ? ' each' : ''}`
+  }).join(', ')
+}
+
+/** What kind of thing a node is, as a menu heading, and where it comes from. */
+export function headingOf(n: Expr, env: Env): { heading: string; detail?: string } {
+  const def = env.def
+  if (isRef(n)) {
+    const nm = n.name
+    if (env.params.some(p => p.name === nm)) return { heading: H.picks }
+    if (nm === 'me' || nm === 'current' || nm === 'players' || nm === 'order') return { heading: H.players }
+    if (env.events.includes(nm)) return { heading: eventHeading(env) }
+    if (env.inputVars?.includes(nm)) return { heading: H.inputs }
+    if (env.pieceVars.includes(nm) || env.playerVars.includes(nm) || env.numberVars.includes(nm) || env.placeVars?.includes(nm) || env.remembered?.some(r => r.name === nm)) return { heading: H.steps }
+    if (def.zones.some(z => z.id === nm)) return { heading: H.places, detail: startsIn(def, nm) }
+    if ((def.boards ?? []).some(b => b.id === nm)) return { heading: H.spaces }
+    if (def.vars.some(v => v.id === nm)) return { heading: H.values }
+    return { heading: H.values }
+  }
+  if (isGet(n)) {
+    if (playerish(n.target, env)) {
+      if (def.zones.some(z => z.id === n.prop)) return { heading: H.places, detail: startsIn(def, n.prop) }
+      if (isPlayerBoard(def, n.prop)) return { heading: H.spaces }
+      return { heading: H.values }
+    }
+    if (isRef(n.target) && env.subjects?.[n.target.name]) return { heading: H.picks }
+    return headingOf(n.target, env)
+  }
+  if (isCall(n)) {
+    const a0 = n.args[0] as Expr | undefined
+    if ((n.fn === 'last' || n.fn === 'first') && n.args.length === 1 && a0 !== undefined && isRef(a0) && def.zones.some(z => z.id === a0.name)) return { heading: H.top }
+    if ((n.fn === 'last' || n.fn === 'first') && n.args.length === 1 && a0 !== undefined && isGet(a0) && playerish(a0.target, env) && def.zones.some(z => z.id === a0.prop)) return { heading: H.top }
+    if (['next', 'prev', 'owner', 'opponents', 'teammates'].includes(n.fn) || n.fn === 'at' && isRef(a0, 'players') || n.fn === 'first' && isRef(a0, 'players')) return { heading: H.players }
+    if (n.fn === 'count' && isRef(a0, 'players')) return { heading: H.players }
+    if (['go', 'spaceOf', 'spaces', 'linked', 'ray'].includes(n.fn)) return { heading: H.spaces }
+    if (a0 !== undefined && typeof a0 === 'object' && a0 !== null && !isLambda(a0 as Arg) && 'op' in a0) return headingOf(a0, env)
+  }
+  return { heading: H.work }
+}
+
+/** The menu entries for a node that is one of the game's own things. */
+export function thingItem(c: Choice, env: Env, rank: number): SlotItem {
+  const h = headingOf(c.node, env)
+  const place = isCall(c.node) && (c.node.fn === 'last' || c.node.fn === 'first') && h.heading === H.top ? c.node.args[0] as Expr : undefined
+  const short = place ? describe(place, env) ?? undefined : undefined
+  return { id: leafId(c.node), label: c.label, group: h.heading, node: c.node, rank: headingIndex(h.heading) * 100 + rank, detail: place ? undefined : h.detail, short }
+}
 
 /** Words for the operations a slot of each type offers. The first group name is the group it sits in. */
 const OPS: Partial<Record<SlotType, { op: string; label: string; group: string }[]>> = {
   number: [
-    { op: 'num', label: 'a number', group: 'A number' }, { op: 'byCount', label: 'by player count', group: 'A number' },
-    { op: 'op:+', label: 'plus', group: 'Work it out' }, { op: 'op:-', label: 'minus', group: 'Work it out' }, { op: 'op:*', label: 'times', group: 'Work it out' },
-    { op: 'count', label: 'how many are in…', group: 'Work it out' }, { op: 'sum', label: 'the total of…', group: 'Work it out' }, { op: 'cond', label: 'if…then…otherwise', group: 'Work it out' },
+    { op: 'num', label: 'a number', group: H.typeIn }, { op: 'byCount', label: 'by player count', group: H.work },
+    { op: 'op:+', label: 'plus', group: H.work }, { op: 'op:-', label: 'minus', group: H.work }, { op: 'op:*', label: 'times', group: H.work },
+    { op: 'count', label: 'how many are in…', group: H.work }, { op: 'sum', label: 'the total of…', group: H.work }, { op: 'cond', label: 'if…then…otherwise', group: H.work },
   ],
-  text: [{ op: 'lit', label: 'a word', group: 'A value' }, { op: 'text', label: 'words with values in them', group: 'A value' }],
-  bool: [{ op: 'bool', label: 'yes or no', group: 'A value' }, { op: 'test', label: 'a test…', group: 'A value' }],
-  piece: [{ op: 'last', label: 'the top piece of…', group: 'Pieces' }, { op: 'first', label: 'the bottom piece of…', group: 'Pieces' }],
-  space: [{ op: 'go', label: 'the space reached from…', group: 'Places' }, { op: 'un:spaceOf', label: 'the space that holds…', group: 'Places' }],
-  place: [{ op: 'un:zoneOf', label: 'the place that holds…', group: 'Places' }],
-  player: [{ op: 'un:owner', label: 'the player holding…', group: 'Players' }],
-  any: [{ op: 'prop', label: 'the value named…', group: 'Work it out' }, { op: 'count', label: 'how many are in…', group: 'Work it out' }],
+  text: [{ op: 'lit', label: 'a word', group: H.typeIn }, { op: 'text', label: 'words with values in them', group: H.typeIn }],
+  bool: [{ op: 'bool', label: 'yes or no', group: H.typeIn }, { op: 'test', label: 'a test…', group: H.work }],
+  piece: [{ op: 'last', label: 'the top piece of…', group: H.work }, { op: 'first', label: 'the bottom piece of…', group: H.work }],
+  space: [{ op: 'go', label: 'the space reached from…', group: H.work }, { op: 'un:spaceOf', label: 'the space that holds…', group: H.work }],
+  place: [{ op: 'un:zoneOf', label: 'the place that holds…', group: H.work }],
+  player: [{ op: 'un:owner', label: 'the player holding…', group: H.work }],
+  any: [{ op: 'prop', label: 'the value named…', group: H.work }, { op: 'count', label: 'how many are in…', group: H.work }],
 }
 
 /** The words an operation shows in a slot once chosen (also the long ones the full list knows). */
@@ -447,46 +526,25 @@ export const OP_LABEL: Record<string, string> = {
   minBy: 'the one with the smallest…', maxBy: 'the one with the largest…', go: 'the space reached from…', join: 'a list written out as words', distance: 'the distance from…',
 }
 
-function nounRank(c: Choice, env: Env): number {
-  const n = c.node
-  if (isRef(n)) {
-    const nm = n.name
-    if (env.params.some(p => p.name === nm) || env.pieceVars.includes(nm) || env.playerVars.includes(nm) || env.events.includes(nm) || env.numberVars.includes(nm)) return 0
-    if (nm === 'me' || nm === 'current') return 0
-    if (env.def.vars.some(v => v.id === nm)) return 2
-    return 3
-  }
-  if (isGet(n)) {
-    if (isRef(n.target)) return env.def.vars.some(v => v.id === n.prop && v.scope === 'player') ? 2 : 1
-    if (isCall(n.target, 'last')) return 6
-    return 3
-  }
-  if (isCall(n, 'last')) return 4
-  if (isCall(n, 'count')) return 5
-  return 3
-}
-
-function groupOfRank(r: number): string { return r <= 1 ? 'This rule' : r <= 3 ? 'The game' : 'More' }
-
-/** Things of one type, as menu entries. */
-function leafItems(env: Env, want: SlotType): SlotItem[] {
+/**
+ * Every thing of one type, as menu entries under the heading of what it is. A calculation the game made is not offered here yet:
+ * it needs its own inputs.
+ */
+export function thingEntries(env: Env, want: SlotType): SlotItem[] {
   const out: SlotItem[] = []
   const seen = new Set<string>()
-  const add = (c: Choice, group?: string, rank?: number): void => {
-    // A calculation the game made is not offered here: it is "Other…" (it needs its own inputs).
+  const add = (c: Choice): void => {
     if (isCall(c.node) && (env.def.functions ?? []).some(f => f.id === (c.node as { fn: string }).fn)) return
     const id = leafId(c.node)
     if (seen.has(id)) return
     seen.add(id)
-    const r = rank ?? nounRank(c, env)
-    out.push({ id, label: c.label, group: group ?? groupOfRank(r), node: c.node, rank: r })
+    out.push(thingItem(c, env, out.length))
   }
   const fits = (c: Choice): boolean => { const t = typeOf(c.node, env); return want === 'any' || t === want || t === 'any' }
   switch (want) {
     case 'number': {
       for (const c of choicesFor(env, 'number')) {
         if (isCall(c.node, 'count') && !isRef(c.node.args[0], 'players')) continue
-        if (isCall(c.node) && (env.def.functions ?? []).some(f => f.id === (c.node as { fn: string }).fn)) continue
         if (fits(c)) add(c)
       }
       // A column of a piece that is a number ("its value").
@@ -496,17 +554,17 @@ function leafItems(env: Env, want: SlotType): SlotItem[] {
     case 'text': case 'bool':
       for (const c of choicesFor(env, 'any')) if (typeOf(c.node, env) === want && !isCall(c.node, 'count')) add(c)
       break
-    case 'piece': for (const c of choicesFor(env, 'piece')) if (!isCall(c.node, 'last')) add(c, 'This rule', 0); break
-    case 'place': for (const c of choicesFor(env, 'place')) add(c, isRef(c.node) && env.def.zones.some(z => z.id === (c.node as { name: string }).name) ? 'The game' : 'This rule', 0); break
+    case 'piece': for (const c of choicesFor(env, 'piece')) if (!isCall(c.node, 'last')) add(c); break
+    case 'place': for (const c of choicesFor(env, 'place')) add(c); break
     case 'space':
-      for (const pv of env.placeVars ?? []) add({ node: ref(pv), label: describe(ref(pv), env) ?? pv }, 'This rule', 0)
-      for (const c of choicesFor(env, 'place')) if (typeOf(c.node, env) === 'space') add(c, 'This rule', 0)
+      for (const pv of env.placeVars ?? []) add({ node: ref(pv), label: describe(ref(pv), env) ?? pv })
+      for (const c of choicesFor(env, 'place')) if (typeOf(c.node, env) === 'space') add(c)
       break
-    case 'amounts': for (const p of amountPicks(env)) add({ node: ref(p.name), label: describe(ref(p.name), env) ?? p.name }, 'This rule', 0); break
-    case 'board': for (const c of boardChoices(env)) add(c, isRef(c.node) ? 'The game' : 'This rule', 0); break
-    case 'player': for (const c of choicesFor(env, 'player')) add(c, 'Players', 0); break
+    case 'amounts': for (const p of amountPicks(env)) add({ node: ref(p.name), label: describe(ref(p.name), env) ?? p.name }); break
+    case 'board': for (const c of boardChoices(env)) add(c); break
+    case 'player': for (const c of choicesFor(env, 'player')) add(c); break
     case 'list': case 'list:player': case 'list:piece': case 'list:space':
-      for (const c of listChoices(env)) { const ek = elemKindOf(c.node, env); if (want === 'list' || ek === 'unknown' || ek === elemOfType(want)) add(c, 'Lists', 0) }
+      for (const c of listChoices(env)) { const ek = elemKindOf(c.node, env); if (want === 'list' || ek === 'unknown' || ek === elemOfType(want)) add(c) }
       break
     case 'any': case 'unknown': {
       for (const c of choicesFor(env, 'any')) add(c)
@@ -516,13 +574,10 @@ function leafItems(env: Env, want: SlotType): SlotItem[] {
   return out
 }
 
-/** The entries of a slot's short menu: things of the right type, then ways to work one out. Sorted so groups stay together. */
+/** The entries of a slot's short menu: the game's own things under their headings, then ways to work one out. */
 export function slotItems(env: Env, want: SlotType, extra: { allow?: (op: string) => boolean } = {}): SlotItem[] {
   const ops: SlotItem[] = (OPS[want] ?? []).filter(o => !extra.allow || extra.allow(o.op)).map((o, i) => ({ id: opId(o.op), label: o.label, group: o.group, op: o.op, rank: want === 'any' ? 3.5 + i / 10 : -10 + i }))
-  const leaves = leafItems(env, want)
-  const all = [...ops, ...leaves]
-  const order = (g: string): number => { const i = GROUP_ORDER.indexOf(g); return i < 0 ? GROUP_ORDER.length : i }
-  return all.sort((a, b) => order(a.group) - order(b.group))
+  return [...ops, ...thingEntries(env, want)].sort((a, b) => headingIndex(a.group) - headingIndex(b.group))
 }
 
 /** What a menu shows at first: the best MENU_CAP entries, groups kept together. The rest are found by typing. */
@@ -535,7 +590,7 @@ export function visibleItems(items: SlotItem[], cap = MENU_CAP): SlotItem[] {
 export function matchItems(items: SlotItem[], query: string, cap = MENU_CAP): SlotItem[] {
   const q = query.trim().toLowerCase()
   if (q === '') return visibleItems(items, cap)
-  return items.filter(i => i.label.toLowerCase().includes(q)).slice(0, cap)
+  return items.filter(i => `${i.label} ${i.detail ?? ''}`.toLowerCase().includes(q)).slice(0, cap)
 }
 
 /** The entry a node is, when it is one of the menu's things. */

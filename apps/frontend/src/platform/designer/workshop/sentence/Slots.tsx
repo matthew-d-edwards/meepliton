@@ -163,7 +163,7 @@ function TypedList({ label, items, currentId, cap, anchor, hasOther, onPick, onC
       {g.rows.map(({ r, i }) => (
         <button key={r.id} type="button" role="option" aria-selected={r.id === currentId} tabIndex={i === active ? 0 : -1}
           className={`dz-tm-item${r.id === currentId ? ' dz-on' : ''}${r.id === OTHER_ID ? ' dz-tm-other' : ''}`}
-          onMouseEnter={() => setActive(i)} onClick={() => onPick(r)}>{r.label}</button>
+          onMouseEnter={() => setActive(i)} onClick={() => onPick(r)}>{r.short ?? r.label}{r.detail && <span className="dz-tm-detail"> {'\u00B7'} {r.detail}</span>}</button>
       ))}
     </span>
   ))
