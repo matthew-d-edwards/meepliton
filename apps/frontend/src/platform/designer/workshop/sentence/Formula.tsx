@@ -196,7 +196,7 @@ function valueHint(left: Expr | undefined, env: Env): { values: PropValue[]; dec
 
 /** Words for one kind of working out, shown on the slot's button. */
 function opWords(value: string, defs: KindDef[], env: Env, node: Expr): string {
-  if (value.startsWith('call:')) return value.slice(5)
+  if (value.startsWith('call:')) return spaced(value.slice(5))
   const d = defs.find(x => x.id === value)
   const w = (OP_LABEL[value] ?? d?.label ?? wordsOf(node, env)).replace(/\u2026$/, '')
   if (value === 'count' && isCall(node) && node.args.length > 0) return `how many ${NOUN[elemKindOf(node.args[0], env)]} are in`
@@ -444,7 +444,7 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
       <span className="dz-fbox">{kindMenu}
         {uc.params.length > 0 && <span className="dz-fword">for</span>}
         {uc.params.map((nm, i) => (
-          <span key={nm} className="dz-callarg"><span className="dz-callarg-name">{nm}:</span>{sub(`input ${nm}`, ex(c.args[i]), v => setArg(i, v), 'any', env, 'any')}</span>
+          <span key={nm} className="dz-callarg">{argName(nm)}{sub(`input ${nm}`, ex(c.args[i]), v => setArg(i, v), 'any', env, 'any')}</span>
         ))}
       </span>
     )
@@ -508,6 +508,9 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
   }
   return <span className="dz-fbox">{kindMenu}<Chip e={node} env={env} /></span>
 }
+
+/** The name of one input of a calculation, when it is a word; a bare letter says nothing, so only its slot shows. */
+const argName = (nm: string): ReactNode => (nm.length > 1 ? <span className="dz-callarg-name">{spaced(nm)}</span> : null)
 
 const toValueNode = (raw: string, values: PropValue[]): Expr => { const v = values.find(x => String(x) === raw); return typeof v === 'number' || typeof v === 'boolean' ? v : typeof v === 'string' ? lit(v) : litOrNumber(raw) }
 
@@ -707,7 +710,7 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want, extr
       return (
         <span className="dz-fbox">{select}
           {uc.params.length > 0 && <span className="dz-fword">for</span>}
-          {uc.params.map((nm, i) => <span key={nm} className="dz-callarg"><span className="dz-callarg-name">{nm}:</span><FormulaSlot label={`${label}: input ${nm}`} node={inner(a[i])} env={env} ro={ro} mode="any" depth={depth + 1} onChange={v => setArg(i, v)} /></span>)}
+          {uc.params.map((nm, i) => <span key={nm} className="dz-callarg">{argName(nm)}<FormulaSlot label={`${label}: input ${nm}`} node={inner(a[i])} env={env} ro={ro} mode="any" depth={depth + 1} onChange={v => setArg(i, v)} /></span>)}
         </span>
       )
     }
@@ -798,7 +801,7 @@ export function CallArgs({ node, env, onChange, ro }: { node: Expr; env: Env; on
     <span className="dz-sl-group dz-callargs">
       {uc.args.map((a, i) => (
         <span key={i} className="dz-callarg">
-          <span className="dz-callarg-name">{uc.params[i]}:</span>
+          {argName(uc.params[i])}
           <FormulaSlot label={`Input ${uc.params[i]} of ${uc.fn}`} node={a as Expr} env={env} mode="any" want="any" ro={ro}
             onChange={n => onChange({ ...node, args: node.args.map((x, j) => (j === i ? n : x)) })} />
         </span>

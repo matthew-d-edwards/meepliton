@@ -112,7 +112,19 @@ export function startNode(start: Expr | undefined): Expr | null {
   return null
 }
 
-const singular = (w: string): string => (/ies$/i.test(w) ? w.replace(/ies$/i, 'y') : /(ss|us)$/i.test(w) ? w : w.replace(/s$/i, ''))
+export const singular = (w: string): string => (/ies$/i.test(w) ? w.replace(/ies$/i, 'y') : /(ss|us)$/i.test(w) ? w : w.replace(/s$/i, ''))
+
+/** What a place holds, by the name of the one set that starts there ("card"); the game's general noun when it holds no set or several. */
+export function placeNoun(def: GameDefinition, zone: string): string {
+  const sets = (def.components ?? []).filter(c => c.zone === zone)
+  return sets.length === 1 ? singular(sets[0].id).toLowerCase() : generalNoun(def)
+}
+
+/** The noun the game uses for its pieces in general: "card" for a card game, else "piece". */
+export function generalNoun(def: GameDefinition): string {
+  const cardy = (def.components ?? []).some(c => /card/i.test(c.id) || Object.keys(c.product ?? {}).some(k => /^(rank|suit)$/i.test(k)))
+  return cardy ? 'card' : 'piece'
+}
 
 /** The name a pick gets from what it picks from: "Card" for a place the cards start in, "Space", "Player", "Number". Null when nothing is known. */
 export function nounOfFrom(from: Expr | undefined, def: GameDefinition): string | null {

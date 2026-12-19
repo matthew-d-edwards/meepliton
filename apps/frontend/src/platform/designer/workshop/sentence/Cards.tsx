@@ -314,6 +314,8 @@ export function PickFromSlot({ path, label = 'From', value, onChange, env, ro, e
 }) {
   const { src, edit } = useSource(value, 'expr', v => onChange((v ?? '') as Expr), false)
   const diags = useFieldDiagnostics(path)
+  // An empty source is not an error to read: the slot says it needs a choice instead of showing the parser's words.
+  const empty = value === undefined || value === ''
   return (
     <div className="dz-field" id={fieldId(path)} tabIndex={-1}>
       <span className="dz-label">{label}</span>
@@ -325,7 +327,7 @@ export function PickFromSlot({ path, label = 'From', value, onChange, env, ro, e
           </>
         )
         : <ListSlot label={label} node={src.node as Expr} env={env} ro={ro} extra={extra} onChange={n => edit(n)} />}
-      <DiagnosticList items={diags} />
+      {empty ? <p className="dz-hint dz-needs">Needs a choice</p> : <DiagnosticList items={diags} />}
     </div>
   )
 }

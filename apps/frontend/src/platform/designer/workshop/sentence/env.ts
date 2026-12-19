@@ -476,7 +476,7 @@ function pieceChoices(env: Env): Choice[] {
   for (const p of env.params) if (isPiecePick(p, env)) out.push({ node: ref(p.name), label: describe(ref(p.name), env) ?? p.name })
   for (const p of env.pieceVars) out.push({ node: ref(p), label: describe(ref(p), env) ?? p })
   for (const r of env.remembered ?? []) if (r.kind === 'piece') out.push({ node: ref(r.name), label: describe(ref(r.name), env) ?? r.name })
-  for (const pl of placeChoices(env)) out.push({ node: call('last', pl.node), label: `the top piece of ${pl.label}` })
+  for (const pl of placeChoices(env)) out.push({ node: call('last', pl.node), label: describe(call('last', pl.node), env) ?? `the top of ${pl.label}` })
   return out
 }
 

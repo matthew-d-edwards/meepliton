@@ -6,6 +6,7 @@ import type { Expr, GameDefinition, PhaseEvent, RuleDef } from '../../../../engi
 import { valueIds } from '../../../../engine/values'
 import { andJoin, andList, bin, get, isBin, isGet, isLit, isRef, lit, ref } from '../sentence/ast'
 import { watchChoices } from '../sentence/env'
+import { generalNoun } from '../sentence/picks'
 
 export type EventId = 'arrives' | 'leaves' | 'lands' | 'moves' | 'done' | 'changes' | 'turn' | 'clock' | 'always' | 'refuse' | PhaseEvent | 'other'
 
@@ -53,10 +54,7 @@ export const TRIGGER_OF: Record<Exclude<EventId, 'other'>, string> = {
 }
 
 /** The noun the game uses for its pieces: "card" for a card game, else "piece". */
-export function pieceNoun(def: GameDefinition): string {
-  const cardy = (def.components ?? []).some(c => /card/i.test(c.id) || Object.keys(c.product ?? {}).some(k => /^(rank|suit)$/i.test(k)))
-  return cardy ? 'card' : 'piece'
-}
+export const pieceNoun = (def: GameDefinition): string => generalNoun(def)
 
 export function eventLabel(id: EventId, noun: string): string {
   switch (id) {

@@ -8,6 +8,7 @@ import type { Expr, GameDefinition, Lambda, Stmt } from '../../../../engine/type
 import { isToggleValue, valueNamed } from '../../../../engine/values'
 import { Arg, isLambda, keyOf, readEmptiness, readTop } from './ast'
 import { type Env, knownProps } from './env'
+import { placeNoun } from './picks'
 
 type Node = Exclude<Expr, string | number | boolean | null>
 
@@ -129,6 +130,12 @@ function elemKind(list: Arg | undefined, cx: Cx): Kind | null {
   return null
 }
 
+/** What a place holds, by the name of the set that starts there ("card" for a place the cards start in); "piece" when it is not one set. */
+function topNoun(a: Arg | undefined, cx: Cx): string {
+  const zone = isNode(a) && a.op === 'ref' ? a.name : isNode(a) && a.op === 'get' ? a.prop : ''
+  return placeNoun(cx.env.def, zone)
+}
+
 /** A place itself (a zone, or a space), not a list made from one: first and last of it are its bottom and top piece. */
 function isPlace(a: Arg | undefined, cx: Cx): boolean {
   if (!isNode(a)) return false
@@ -218,14 +225,10 @@ function loopLocal(name: string, list: Arg | undefined, cx: Cx, body?: unknown):
 /** The kind a loop's members are. */
 const loopKind = (name: string, list: Arg | undefined, cx: Cx, body?: unknown): Kind | null => elemKind(list, cx) ?? (body === undefined ? null : usageKind(name, body, cx)) ?? (name.length === 1 ? LETTER_KIND[name] ?? null : null)
 
-/** A pick in a sentence is its own name, as the move's Picks list shows it ("Card"); a label that is not a plain name is quoted. */
+/** A pick in a sentence is its own name, as the move's Picks list shows it ("Card"), whatever the designer typed. */
 export function pickWords(label: string): string {
   const clean = plainLabel(label)
-  const words = clean.split(/\s+/)
-  const last = words[words.length - 1].toLowerCase()
-  if (['to', 'on', 'onto', 'into', 'at'].includes(last)) return 'the chosen destination'
-  const plain = words.length <= 3 && words.every(x => /^[A-Za-z]+$/.test(x)) && !/^(how|what|which|where|who|when)$/i.test(words[0]) && !['from', 'in', 'by', 'with', 'for', 'of', 'up', 'down', 'over', 'under'].includes(last)
-  return plain ? `${clean.charAt(0).toUpperCase()}${clean.slice(1)}` : q(clean)
+  return clean === '' ? 'Choice' : `${clean.charAt(0).toUpperCase()}${clean.slice(1)}`
 }
 
 const EVENT_PHRASES: Record<string, string> = {
@@ -529,8 +532,8 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
       const inner = a(0)
       return wrap(inner)(() => `the number of ${k === 'player' ? 'players' : k === 'space' ? 'spaces' : k === 'link' ? 'links' : k === 'piece' ? 'pieces' : 'items'} in ${inner}`)
     }
-    case 'first': { const x = a(0); const place = isPlace(args[0], cx); return wrap(x)(() => (place ? `the bottom piece of ${x}` : `the first of ${x}`)) }
-    case 'last': { const x = a(0); const place = isPlace(args[0], cx); return wrap(x)(() => (place ? `the top piece of ${x}` : `the last of ${x}`)) }
+    case 'first': { const x = a(0); const place = isPlace(args[0], cx); return wrap(x)(() => (place ? `the bottom ${topNoun(args[0], cx)} of ${x}` : `the first of ${x}`)) }
+    case 'last': { const x = a(0); const place = isPlace(args[0], cx); return wrap(x)(() => (place ? `the top ${topNoun(args[0], cx)} of ${x}` : `the last of ${x}`)) }
     case 'at': {
       const x = a(0); const i = a(1)
       const nextIn = ringNext(args[0], args[1])

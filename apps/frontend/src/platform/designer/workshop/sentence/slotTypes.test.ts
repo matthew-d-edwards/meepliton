@@ -229,7 +229,7 @@ describe('the short menus', () => {
   it('a piece slot offers the pick Card and the top-of-a-place way, with no list of every top piece', () => {
     const l = labels('piece')
     expect(l).toContain('Card')
-    expect(l.some(x => x.startsWith('the top piece of…'))).toBe(true)
+    expect(l.some(x => x.startsWith('the top card of…'))).toBe(true)
     expect(l.length).toBeLessThanOrEqual(8)
   })
   it('a menu longer than the cap shows the cap and finds the rest by typing', () => {

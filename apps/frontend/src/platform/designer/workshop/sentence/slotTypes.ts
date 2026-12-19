@@ -6,7 +6,7 @@ import { Arg, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, ke
 import { eventLabel, pieceNoun } from '../rules/events'
 import type { MakeSpec } from '../commands'
 import { Choice, Env, amountPicks, boardChoices, choicesFor, isPlayerBoard, describe, knownProps, listPicks, playerRange, playerish, withNumber, withPiece, withPlayer } from './env'
-import { EnvParam, itemsOf, pickClass, walkItems } from './picks'
+import { EnvParam, generalNoun, itemsOf, pickClass, walkItems } from './picks'
 
 /**
  * `unknown` means the type cannot be told: the slot offers its short menu and "Other…" (the full list).
@@ -596,7 +596,8 @@ export function newEntries(env: Env, want: SlotType): SlotItem[] {
 
 /** The entries of a slot's short menu: the game's own things under their headings, then ways to work one out. */
 export function slotItems(env: Env, want: SlotType, extra: { allow?: (op: string) => boolean } = {}): SlotItem[] {
-  const ops: SlotItem[] = (OPS[want] ?? []).filter(o => !extra.allow || extra.allow(o.op)).map((o, i) => ({ id: opId(o.op), label: o.label, group: o.group, op: o.op, rank: want === 'any' ? 3.5 + i / 10 : -10 + i }))
+  const noun = generalNoun(env.def)
+  const ops: SlotItem[] = (OPS[want] ?? []).filter(o => !extra.allow || extra.allow(o.op)).map((o, i) => ({ id: opId(o.op), label: o.label.replace(' piece ', ` ${noun} `), group: o.group, op: o.op, rank: want === 'any' ? 3.5 + i / 10 : -10 + i }))
   return [...ops, ...thingEntries(env, want), ...newEntries(env, want)].sort((a, b) => headingIndex(a.group) - headingIndex(b.group))
 }
 
