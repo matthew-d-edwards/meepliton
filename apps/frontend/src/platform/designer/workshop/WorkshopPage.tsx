@@ -316,7 +316,7 @@ export default function WorkshopPage() {
       commit('Remove a stage', d => { const r = removeStage(d, t.id); return r.ok ? { def: r.def, select: r.stageId ? { kind: 'stage', id: r.stageId } : GAME, message: r.message } : null })
       return
     }
-    commit('Delete', d => {
+    commit(`Delete ${nameOf(defRef.current ?? ({ meta: {} } as GameDefinition), t)}`, d => {
       const base = fromTable && !Array.isArray(d.table?.widgets) ? (() => { const m = materialise(d); return m.ok ? m.def : d })() : d
       const r = C.deleteThing(base, t)
       return r && fromTable ? { def: r.def, message: r.message } : r

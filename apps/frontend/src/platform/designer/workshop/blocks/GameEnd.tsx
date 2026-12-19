@@ -2,6 +2,7 @@
 import { useMemo } from 'react'
 import { InfoButton } from '../../ui'
 import { useWorkshop } from '../ctx'
+import { nameOf } from '../model'
 import * as C from '../commands'
 import type { CmdResult } from '../commands'
 import '../problems.css'
@@ -32,7 +33,7 @@ export function GameEndBlocks() {
   const untickMade = (kind: string): void => {
     const h = madeFor(kind)
     if (!h) return
-    if (h.thing.kind === 'rule') ws.commit('Delete', d => { const r = C.deleteThing(d, h.thing); return r ? { def: r.def, message: r.message } : null })
+    if (h.thing.kind === 'rule') ws.commit(`Delete ${nameOf(def, h.thing)}`, d => { const r = C.deleteThing(d, h.thing); return r ? { def: r.def, message: r.message } : null })
     else ws.commit('Clear the final score', d => ({ def: { ...d, result: { ...(d.result ?? {}), score: undefined } }, message: 'Cleared the final score.' }))
   }
   // These fixes make something to fill in, so they go to it; the rest stay here and the tile simply lights up.

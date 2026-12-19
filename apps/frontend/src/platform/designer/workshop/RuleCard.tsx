@@ -11,6 +11,7 @@ import { parseText } from './sentence/ast'
 import { envForAction, type Env } from './sentence/env'
 import { Said } from './sentence/Slots'
 import { pickWords, sayCondBrief, sayLead } from './sentence/words'
+import { Glyph } from './drawer/Glyph'
 import type { Thing } from './model'
 
 /** What a sentence calls each of the move's picks. */
@@ -133,6 +134,7 @@ export function ActionCard({ def, action: a, stage, expanded, onToggle, update, 
             </span>
           </button>
         </h4>
+        {!readOnly && <button type="button" className="dz-icon-btn dz-tap" aria-label={`Delete ${name}`} title="Delete (Delete key)" onClick={() => ws.requestDelete(t)}><Glyph name="trash" /></button>}
       </div>
       {body}
     </li>
