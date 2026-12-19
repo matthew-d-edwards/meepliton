@@ -11,6 +11,7 @@ import { PickFrom, boardLists, readList } from '../PickFrom'
 import { parseText } from '../sentence/ast'
 import { CondCard, ScriptCard } from '../sentence/Cards'
 import { Env, envForAction } from '../sentence/env'
+import { nounOfFrom } from '../sentence/picks'
 import { HAND, sayExpr } from '../sentence/words'
 import { FineScope, FineTune } from '../sentence/FineTune'
 import './rules.css'
@@ -82,13 +83,16 @@ function Pick({ def, path, pick: pr, index: k, earlier, env, readOnly, onChange,
         <summary className="dz-ru-pick-sum">
           <span className="dz-ru-n" aria-hidden="true">{k + 1}</span>
           <span className="dz-ru-pick-text">
-            <span className="dz-ru-pick-name">{pr.label || pr.name || 'Choice'}<span className="dz-ru-kind"> {kindWord(pr.kind)}</span></span>
+            <span className="dz-ru-pick-name">{pr.label || 'Choice'}<span className="dz-ru-kind"> {kindWord(pr.kind)}</span></span>
             {from !== null && <span className="dz-ru-pick-from">{from === HAND ? 'Choices are worked out by hand' : `from ${from}`}</span>}
           </span>
         </summary>
         <div className="dz-ru-pick-body">
           <ParamEditor path={path} param={pr} earlier={earlier} onChange={onChange}
-            fromSlot={set => (isPlain(def, pr.from)
+            fromSlot={put => {
+              // An unnamed pick is named from what it picks from ("Card"), in the same change.
+              const set = (v: Expr | undefined): void => { const n = pr.label ? null : nounOfFrom(v, def); if (n) onChange({ ...pr, from: v ?? '', label: n }); else put(v) }
+              return isPlain(def, pr.from)
               ? <PickFrom path={`${path}.from`} def={def} value={pr.from} params={earlier.map(x => x.name)} readOnly={readOnly} onChange={set} />
               : (
                 <div className="dz-field">
@@ -96,7 +100,8 @@ function Pick({ def, path, pick: pr, index: k, earlier, env, readOnly, onChange,
                   <p className="dz-ru-said">{said ?? '\u2026'}</p>
                   <FineTune><PickFrom path={`${path}.from`} def={def} value={pr.from} params={earlier.map(x => x.name)} readOnly={readOnly} onChange={set} /></FineTune>
                 </div>
-              ))} />
+              )
+            }} />
           {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={onRemove}>Remove<span className="sr-only"> pick {pr.label || pr.name}</span></button>}
         </div>
       </details>

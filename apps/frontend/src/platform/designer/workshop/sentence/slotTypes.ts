@@ -554,7 +554,13 @@ export function thingEntries(env: Env, want: SlotType): SlotItem[] {
     case 'text': case 'bool':
       for (const c of choicesFor(env, 'any')) if (typeOf(c.node, env) === want && !isCall(c.node, 'count')) add(c)
       break
-    case 'piece': for (const c of choicesFor(env, 'piece')) if (!isCall(c.node, 'last')) add(c); break
+    // The top of a shared place is a thing of its own ("Top of: Draw pile"); the top of each player's own place is made with "Work out".
+    case 'piece':
+      for (const c of choicesFor(env, 'piece')) {
+        const top = isCall(c.node, 'last') ? c.node.args[0] : undefined
+        if (top === undefined || (isRef(top) && env.def.zones.some(z => z.id === top.name))) add(c)
+      }
+      break
     case 'place': for (const c of choicesFor(env, 'place')) add(c); break
     case 'space':
       for (const pv of env.placeVars ?? []) add({ node: ref(pv), label: describe(ref(pv), env) ?? pv })

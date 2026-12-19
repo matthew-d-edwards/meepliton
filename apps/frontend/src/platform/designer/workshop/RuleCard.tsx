@@ -9,9 +9,12 @@ import { ProblemBadge, useThingProblems } from './LeftRail'
 import { ActionSentenceView } from './RuleCards'
 import { parseText } from './sentence/ast'
 import { envForAction, type Env } from './sentence/env'
-import { sayCondBrief, sayLead } from './sentence/words'
+import { Said } from './sentence/Slots'
+import { pickWords, sayCondBrief, sayLead } from './sentence/words'
 import type { Thing } from './model'
 
+/** What a sentence calls each of the move's picks. */
+const pickNames = (env: Env): string[] => env.params.filter(p => p.kind !== 'amounts').map(p => pickWords(p.label)).filter(n => !n.startsWith('the '))
 const lower = (s: string): string => (s ? s[0].toLowerCase() + s.slice(1) : s)
 
 /** The first step of a script in words, and how many steps there are. `null` while it is being read, or when it cannot be said. */
@@ -63,13 +66,14 @@ function sayScript(said: Said | null): string {
 }
 
 /** What an action does, in a line: its first step, and when it is allowed. */
-function useActionSummary(def: GameDefinition, a: ActionDef): { does: string; only: string | null } {
+function useActionSummary(def: GameDefinition, a: ActionDef): { does: string; only: string | null; names: string[] } {
   const env = (d: GameDefinition): Env => envForAction(d, a as { params?: { name: string; label?: string; kind?: string }[] })
   const said = useSaidScript(def, a.effect, env)
   const reqs = a.require ?? []
   const first = useSaidCond(def, reqs[0]?.when, env)
-  const only = reqs.length === 0 ? null : first ? `Only if ${lower(first)}${reqs.length > 1 ? `, and ${reqs.length - 1} more` : ''}` : `${reqs.length} condition${reqs.length === 1 ? '' : 's'}`
-  return { does: sayScript(said), only }
+  const names = pickNames(env(def))
+  const only = reqs.length === 0 ? null : first ? `Only if ${names.some(n => first.startsWith(n)) ? first : lower(first)}${reqs.length > 1 ? `, and ${reqs.length - 1} more` : ''}` : `${reqs.length} condition${reqs.length === 1 ? '' : 's'}`
+  return { does: sayScript(said), only, names }
 }
 
 /** One stage line: "When the stage starts: ..." in words, or null when nothing happens. */
@@ -122,8 +126,8 @@ export function ActionCard({ def, action: a, stage, expanded, onToggle, update, 
               <span className="dz-rcard-name">{name}<ProblemBadge count={errors} /><ProblemBadge count={warnings} severity="warning" /></span>
               {!expanded && (
                 <>
-                  <span className="dz-rcard-line">{summary.does}</span>
-                  {summary.only && <span className="dz-rcard-line dz-rcard-only">{summary.only}</span>}
+                  <span className="dz-rcard-line"><Said text={summary.does} names={summary.names} /></span>
+                  {summary.only && <span className="dz-rcard-line dz-rcard-only"><Said text={summary.only} names={summary.names} /></span>}
                 </>
               )}
             </span>

@@ -119,10 +119,7 @@ export function ParamEditor({ path, param: pr, earlier, onChange, fromSlot }: Pr
   }
   return (
     <>
-      <div className="dz-grid-2">
-        <TextField path={`${path}.name`} slug label="Name" value={pr.name} onChange={v => set({ name: v })} />
-        <TextField path={`${path}.label`} label="Label" value={pr.label ?? ''} onChange={v => set({ label: v })} />
-      </div>
+      <TextField path={`${path}.label`} label="Name" value={pr.label ?? ''} onChange={v => set({ label: v })} />
       <SegField
         path={`${path}.kind`} label="What does the player give?" readOnly={readOnly} value={kind}
         hint={`${info.help} For example: ${info.example}`}

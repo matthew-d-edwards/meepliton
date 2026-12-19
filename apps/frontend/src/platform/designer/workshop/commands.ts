@@ -525,7 +525,7 @@ export function addAskToAction(def: GameDefinition, actionId: string, kind: 'pic
   const p: NonNullable<ActionDef['params']>[number] & { kind?: string; min?: string; max?: string } =
     kind === 'number' ? { name, label: 'Amount', kind, min: '1', max: '10', from: '' }
     : kind === 'text' ? { name, label: 'Word', kind, from: '' }
-    : { name, label: 'Choice', kind, from: '' }
+    : { name, label: '', kind, from: '' }
   const next: ActionDef = { ...a, params: [...params, p] }
   return { def: { ...def, actions: def.actions.map((x, j) => (j === i ? next : x)) }, select: { kind: 'action', id: actionId }, focus: `actions[${i}].params[${params.length}]`, message: `${actionId} now asks the player to choose something.` }
 }

@@ -1,6 +1,16 @@
 // The small controls inside a sentence: a typed menu, a stepper, a row of value chips, a text box. Each is a plain labelled control.
 import { KeyboardEvent, ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { MENU_CAP, OTHER_ID, SlotItem, matchItems } from './slotTypes'
+import { H, MENU_CAP, OTHER_ID, SlotItem, matchItems } from './slotTypes'
+
+const escapeRe = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** A line of a sentence with the names of the move's picks set as chips: the same words and style as the pick's own header. */
+export function Said({ text, names }: { text: string; names: string[] }) {
+  const ns = [...new Set(names.filter(n => n !== ''))].sort((a, b) => b.length - a.length)
+  if (ns.length === 0) return <>{text}</>
+  const parts = text.split(new RegExp(`(?<![\\p{L}\\p{N}])(${ns.map(escapeRe).join('|')})(?![\\p{L}\\p{N}])`, 'u'))
+  return <>{parts.map((t, i) => (i % 2 === 1 ? <span key={i} className="dz-ru-pick-name">{t}</span> : t))}</>
+}
 
 let openAt = 0
 /** The next value menu that appears (within a moment) opens itself: a condition was just added and needs its value. */
@@ -97,7 +107,7 @@ export function TypedMenu({ label, text, items, currentId, onPick, onOther, ro, 
     <>
       <button ref={btn} type="button" className={`dz-tm${small ? ' dz-tm-small' : ''}`} aria-haspopup="listbox" aria-expanded={at !== null} disabled={ro}
         aria-label={small ? `${label}: change` : `${label}: ${text}`} onClick={e => setAt(e.currentTarget.getBoundingClientRect())}>
-        {!small && <span className="dz-tm-text">{text}</span>}
+        {!small && <span className={`dz-tm-text${items.find(i => i.id === currentId)?.group === H.picks ? ' dz-ru-pick-name' : ''}`}>{text}</span>}
         <span className="dz-tm-caret" aria-hidden="true">{small ? '\u22EF' : '\u25BE'}</span>
       </button>
       {at && (

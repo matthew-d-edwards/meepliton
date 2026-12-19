@@ -111,3 +111,19 @@ export function startNode(start: Expr | undefined): Expr | null {
   if (sp) return call('space', ref(sp[1]), lit(sp[2]))
   return null
 }
+
+const singular = (w: string): string => (/ies$/i.test(w) ? w.replace(/ies$/i, 'y') : /(ss|us)$/i.test(w) ? w : w.replace(/s$/i, ''))
+
+/** The name a pick gets from what it picks from: "Card" for a place the cards start in, "Space", "Player", "Number". Null when nothing is known. */
+export function nounOfFrom(from: Expr | undefined, def: GameDefinition): string | null {
+  const it = itemsOf(from, def)
+  if (it === 'space') return 'Space'
+  if (it === 'player') return 'Player'
+  if (it === 'number') return 'Number'
+  if (it === 'text') return 'Word'
+  if (it !== 'piece') return null
+  const t = typeof from === 'string' ? from.trim().replace(/^me\./, '') : isRef(from) ? from.name : ''
+  const set = (def.components ?? []).find(c => c.zone === t)
+  const w = singular(set?.id ?? 'piece')
+  return `${w.charAt(0).toUpperCase()}${w.slice(1)}`
+}

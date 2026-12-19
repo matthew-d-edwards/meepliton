@@ -218,14 +218,14 @@ function loopLocal(name: string, list: Arg | undefined, cx: Cx, body?: unknown):
 /** The kind a loop's members are. */
 const loopKind = (name: string, list: Arg | undefined, cx: Cx, body?: unknown): Kind | null => elemKind(list, cx) ?? (body === undefined ? null : usageKind(name, body, cx)) ?? (name.length === 1 ? LETTER_KIND[name] ?? null : null)
 
-/** A choice the player makes, in a sentence. */
-function pickWords(label: string): string {
+/** A pick in a sentence is its own name, as the move's Picks list shows it ("Card"); a label that is not a plain name is quoted. */
+export function pickWords(label: string): string {
   const clean = plainLabel(label)
   const words = clean.split(/\s+/)
   const last = words[words.length - 1].toLowerCase()
   if (['to', 'on', 'onto', 'into', 'at'].includes(last)) return 'the chosen destination'
   const plain = words.length <= 3 && words.every(x => /^[A-Za-z]+$/.test(x)) && !/^(how|what|which|where|who|when)$/i.test(words[0]) && !['from', 'in', 'by', 'with', 'for', 'of', 'up', 'down', 'over', 'under'].includes(last)
-  return plain ? `the chosen ${clean.toLowerCase()}` : `the ${q(clean)} choice`
+  return plain ? `${clean.charAt(0).toUpperCase()}${clean.slice(1)}` : q(clean)
 }
 
 const EVENT_PHRASES: Record<string, string> = {

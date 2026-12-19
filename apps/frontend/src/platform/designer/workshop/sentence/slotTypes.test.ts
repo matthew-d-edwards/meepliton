@@ -224,11 +224,11 @@ describe('the short menus', () => {
   })
   it('the game\u2019s own things come first, named by their labels', () => {
     const l = labels('any')
-    expect(l).toEqual(expect.arrayContaining(['the chosen card', 'the chosen card\u2019s rank']))
+    expect(l).toEqual(expect.arrayContaining(['Card', 'Card\u2019s rank']))
   })
-  it('a piece slot offers the chosen card and the top-of-a-place way, with no list of every top piece', () => {
+  it('a piece slot offers the pick Card and the top-of-a-place way, with no list of every top piece', () => {
     const l = labels('piece')
-    expect(l).toContain('the chosen card')
+    expect(l).toContain('Card')
     expect(l.some(x => x.startsWith('the top piece of…'))).toBe(true)
     expect(l.length).toBeLessThanOrEqual(8)
   })

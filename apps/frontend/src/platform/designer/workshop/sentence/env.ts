@@ -1,7 +1,7 @@
 // What names mean at one point of a rule, how to say a node in plain words, and what can be chosen for a slot.
 import type { Expr, GameDefinition, RuleDef } from '../../../../engine/types'
 import { valueIds, valueNamed } from '../../../../engine/values'
-import { HAND, sayExpr, spaced } from './words'
+import { HAND, pickWords, sayExpr, spaced } from './words'
 import { Arg, bin, call, get, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lambda, lit, ref } from './ast'
 import { EnvParam, amountKinds, isListPick, itemsOf, pickClass, startNode, walkItems } from './picks'
 
@@ -308,17 +308,6 @@ export function userCall(n: unknown, env: Env): { fn: string; params: string[]; 
   return f && n.args.length === f.params.length ? { fn: f.id, params: f.params, args: n.args } : null
 }
 
-const NOT_A_NOUN = new Set(['to', 'from', 'on', 'in', 'at', 'by', 'with', 'into', 'onto', 'for', 'of', 'up', 'down', 'over', 'under', 'becomes', 'turned'])
-const QUESTION_WORD = /^(how|what|which|where|who|when)$/i
-
-/** A choice the player makes, in a sentence: "the chosen piece"; a name that is not a plain noun ("Move to") is quoted instead. */
-export function choiceWords(label: string): string {
-  const words = label.trim().split(/\s+/)
-  const last = words[words.length - 1].toLowerCase()
-  const plain = words.length <= 3 && words.every(x => /^[A-Za-z]+$/.test(x)) && !NOT_A_NOUN.has(last) && !QUESTION_WORD.test(words[0])
-  return plain ? `the chosen ${label.trim().toLowerCase()}` : `the \u201C${label.trim()}\u201D choice`
-}
-
 /**
  * A node in plain words, or null when it has no plain words yet. Whatever there are words for is said the way the read-only sentences
  * say it (words.ts), so a chip reads the same as the rule's summary; only a part words.ts leaves as "worked out by hand" keeps the older phrase.
@@ -369,7 +358,7 @@ function describeOwn(n: Expr | Arg, env: Env): string | null {
     const sub = env.subjects?.[nm]
     if (sub) return sub.word
     const p = env.params.find(x => x.name === nm)
-    if (p) return pickClass(p) === 'amounts' ? (amountPicks(env).length > 1 ? `the amounts chosen for \u201C${p.label}\u201D` : 'the amounts chosen') : choiceWords(p.label)
+    if (p) return pickClass(p) === 'amounts' ? (amountPicks(env).length > 1 ? `the amounts chosen for \u201C${p.label}\u201D` : 'the amounts chosen') : pickWords(p.label)
     const ew = env.events.includes(nm) ? env.eventWords?.[nm] : undefined
     if (ew) return ew
     if (nm === 'thing' && env.events.includes('thing')) return 'the thing that changed'
