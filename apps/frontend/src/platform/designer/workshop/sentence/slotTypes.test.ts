@@ -197,7 +197,8 @@ describe('the short menus', () => {
   it('a place slot in Crazy Eights offers the game\u2019s own places, not 84 entries', () => {
     const l = labels('place')
     expect(l).toEqual(expect.arrayContaining(['Draw pile', 'Discard pile', 'your hand']))
-    expect(l.length).toBeLessThanOrEqual(8)
+    expect(slotItems(env, 'place').filter(i => i.node !== undefined).length).toBeLessThanOrEqual(8)
+    expect(visibleItems(slotItems(env, 'place')).length).toBeLessThanOrEqual(MENU_CAP)
   })
   it('a number slot offers a number, by player count, and a few ways to work one out, after the game\u2019s own things', () => {
     const l = labels('number')
@@ -230,7 +231,8 @@ describe('the short menus', () => {
     const l = labels('piece')
     expect(l).toContain('Card')
     expect(l.some(x => x.startsWith('the top card of…'))).toBe(true)
-    expect(l.length).toBeLessThanOrEqual(8)
+    expect(slotItems(env, 'piece').filter(i => i.node !== undefined).length).toBeLessThanOrEqual(8)
+    expect(visibleItems(slotItems(env, 'piece')).length).toBeLessThanOrEqual(MENU_CAP)
   })
   it('a menu longer than the cap shows the cap and finds the rest by typing', () => {
     const many = Array.from({ length: 40 }, (_, i) => ({ id: `i${i}`, label: `thing ${i}`, group: 'The game', rank: i }))
@@ -267,5 +269,20 @@ describe('by player count', () => {
     expect(typeOf(makeByCount(env, 1), env)).toBe('number')
     expect(readByCount({ op: 'cond', if: true, then: 1, else: 2 })).toBeNull()
     expect(readByCount(3)).toBeNull()
+  })
+})
+
+describe('one table of ways to work something out', () => {
+  const def = examples.get('crazy-eights') as GameDefinition
+  const env = envForAction(def, def.actions.find(a => a.id === 'playCard') as unknown as Parameters<typeof envForAction>[1])
+  it('every way is found by typing, and none is called Other', () => {
+    const all = slotItems(env, 'number')
+    expect(matchItems(all, 'total').map(i => i.label)).toContain('the total of\u2026')
+    expect(matchItems(all, 'divided').map(i => i.label)).toContain('divided by')
+    expect(all.some(i => i.label.startsWith('Other'))).toBe(false)
+  })
+  it('a list slot offers the ways to change a list', () => {
+    const l = slotItems(env, 'list').map(i => i.label)
+    expect(l).toEqual(expect.arrayContaining(['only those that\u2026', 'in the opposite order\u2026', 'the numbers from one to another', 'a list\u2026']))
   })
 })

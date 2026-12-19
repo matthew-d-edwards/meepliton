@@ -2,7 +2,7 @@
 import { KeyboardEvent, ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { WorkshopContext } from '../ctx'
 import { makeHere } from '../commands'
-import { H, MENU_CAP, OTHER_ID, SlotItem, matchItems } from './slotTypes'
+import { H, MENU_CAP, SlotItem, matchItems } from './slotTypes'
 
 const escapeRe = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -86,8 +86,6 @@ interface MenuProps {
   items: SlotItem[]
   currentId: string | null
   onPick: (item: SlotItem) => void
-  /** Offered as the last entry when given: opens the full list. */
-  onOther?: () => void
   ro: boolean
   cap?: number
   /** A small arrow beside a stepper or a box, not the whole sentence part. */
@@ -97,10 +95,10 @@ interface MenuProps {
 }
 
 /**
- * One slot as a short menu: the current choice on a button, a list of at most `cap` entries in groups, a search box
- * when there are more, and "Other…" at the end when the slot has a longer list behind it.
+ * One slot as a menu: the current choice on a button, a list of at most `cap` entries in groups, and a search box
+ * when there are more (everything the slot can take is in it, found by typing).
  */
-export function TypedMenu({ label, text, items, currentId, onPick, onOther, ro, cap = MENU_CAP, small = false, openOnAdd = false }: MenuProps) {
+export function TypedMenu({ label, text, items, currentId, onPick, ro, cap = MENU_CAP, small = false, openOnAdd = false }: MenuProps) {
   const [at, setAt] = useState<DOMRect | null>(null)
   const btn = useRef<HTMLButtonElement>(null)
   useEffect(() => { if (openOnAdd && !ro && takeOpenRequest() && btn.current) setAt(btn.current.getBoundingClientRect()) }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -121,26 +119,24 @@ export function TypedMenu({ label, text, items, currentId, onPick, onOther, ro, 
       <button ref={btn} type="button" className={`dz-tm${small ? ' dz-tm-small' : ''}`} aria-haspopup="listbox" aria-expanded={at !== null} disabled={ro}
         aria-label={small ? `${label}: change` : `${label}: ${text}`} onClick={e => setAt(e.currentTarget.getBoundingClientRect())}>
         {!small && <span className={`dz-tm-text${items.find(i => i.id === currentId)?.group === H.picks ? ' dz-ru-pick-name' : ''}`}>{text}</span>}
-        <span className="dz-tm-caret" aria-hidden="true">{small ? '\u22EF' : '\u25BE'}</span>
+        <span className="dz-tm-caret" aria-hidden="true">{'\u25BE'}</span>
       </button>
       {at && (
-        <TypedList label={label} items={shown} currentId={currentId} cap={cap} anchor={at} hasOther={onOther !== undefined} onMake={make}
-          onPick={it => { setAt(null); window.setTimeout(() => btn.current?.focus(), 0); if (it.id === OTHER_ID) onOther?.(); else onPick(it) }} onClose={close} />
+        <TypedList label={label} items={shown} currentId={currentId} cap={cap} anchor={at} onMake={make}
+          onPick={it => { setAt(null); window.setTimeout(() => btn.current?.focus(), 0); onPick(it) }} onClose={close} />
       )}
     </>
   )
 }
 
-const OTHER_ITEM: SlotItem = { id: OTHER_ID, label: 'Other\u2026', group: '', rank: 99 }
-
-function TypedList({ label, items, currentId, cap, anchor, hasOther, onPick, onMake, onClose }: { label: string; items: SlotItem[]; currentId: string | null; cap: number; anchor: DOMRect; hasOther: boolean; onPick: (i: SlotItem) => void; onMake: (i: SlotItem, name: string) => void; onClose: () => void }) {
+function TypedList({ label, items, currentId, cap, anchor, onPick, onMake, onClose }: { label: string; items: SlotItem[]; currentId: string | null; cap: number; anchor: DOMRect; onPick: (i: SlotItem) => void; onMake: (i: SlotItem, name: string) => void; onClose: () => void }) {
   const [q, setQ] = useState('')
   const [naming, setNaming] = useState<SlotItem | null>(null)
   const nameBox = useRef<HTMLInputElement>(null)
   useEffect(() => { if (naming) { nameBox.current?.focus(); nameBox.current?.select() } }, [naming])
   const searchable = items.length > cap
   const shown = matchItems(items, q, cap)
-  const rows: SlotItem[] = hasOther && q.trim() === '' ? [...shown, OTHER_ITEM] : shown
+  const rows: SlotItem[] = shown
   const [active, setActive] = useState(() => Math.max(0, rows.findIndex(r => r.id === currentId)))
   const pop = useRef<HTMLSpanElement>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -188,7 +184,7 @@ function TypedList({ label, items, currentId, cap, anchor, hasOther, onPick, onM
       {g.name && <span className="dz-tm-group" aria-hidden="true">{g.name}</span>}
       {g.rows.map(({ r, i }) => (
         <button key={r.id} type="button" role="option" aria-selected={r.id === currentId} tabIndex={i === active ? 0 : -1}
-          className={`dz-tm-item${r.id === currentId ? ' dz-on' : ''}${r.id === OTHER_ID ? ' dz-tm-other' : ''}`}
+          className={`dz-tm-item${r.id === currentId ? ' dz-on' : ''}`}
           onMouseEnter={() => setActive(i)} onClick={() => (r.make ? setNaming(r) : onPick(r))}>{r.short ?? r.label}{r.detail && <span className="dz-tm-detail"> {'\u00B7'} {r.detail}</span>}</button>
       ))}
     </span>

@@ -9,7 +9,7 @@ import { Choice, Env, amountPicks, boardChoices, choicesFor, isPlayerBoard, desc
 import { EnvParam, generalNoun, itemsOf, pickClass, walkItems } from './picks'
 
 /**
- * `unknown` means the type cannot be told: the slot offers its short menu and "Other…" (the full list).
+ * `unknown` means the type cannot be told: the slot offers its short menu.
  * `any` means anything is welcome (the subject of a test).
  */
 export type SlotType =
@@ -23,7 +23,6 @@ export const SLOT_TYPES: readonly SlotType[] = ['number', 'bool', 'text', 'piece
 export const MENU_CAP = 12
 /** A menu of plain values (a card's ranks) may be a little longer. */
 export const VALUE_CAP = 14
-export const OTHER_ID = '__other'
 
 export type Elem = 'player' | 'place' | 'piece' | 'unknown'
 
@@ -504,30 +503,73 @@ export function thingItem(c: Choice, env: Env, rank: number): SlotItem {
   return { id: leafId(c.node), label: c.label, group: h.heading, node: c.node, rank: headingIndex(h.heading) * 100 + rank, detail: place ? undefined : h.detail, short }
 }
 
-/** Words for the operations a slot of each type offers. The first group name is the group it sits in. */
-const OPS: Partial<Record<SlotType, { op: string; label: string; group: string }[]>> = {
-  number: [
-    { op: 'num', label: 'a number', group: H.typeIn }, { op: 'byCount', label: 'by player count', group: H.work },
-    { op: 'op:+', label: 'plus', group: H.work }, { op: 'op:-', label: 'minus', group: H.work }, { op: 'op:*', label: 'times', group: H.work },
-    { op: 'count', label: 'how many are in…', group: H.work }, { op: 'sum', label: 'the total of…', group: H.work }, { op: 'cond', label: 'if…then…otherwise', group: H.work },
-  ],
-  text: [{ op: 'lit', label: 'a word', group: H.typeIn }, { op: 'text', label: 'words with values in them', group: H.typeIn }],
-  bool: [{ op: 'bool', label: 'yes or no', group: H.typeIn }, { op: 'test', label: 'a test…', group: H.work }],
-  piece: [{ op: 'last', label: 'the top piece of…', group: H.work }, { op: 'first', label: 'the bottom piece of…', group: H.work }],
-  space: [{ op: 'go', label: 'the space reached from…', group: H.work }, { op: 'un:spaceOf', label: 'the space that holds…', group: H.work }],
-  place: [{ op: 'un:zoneOf', label: 'the place that holds…', group: H.work }],
-  player: [{ op: 'un:owner', label: 'the player holding…', group: H.work }],
-  any: [{ op: 'prop', label: 'the value named…', group: H.work }, { op: 'count', label: 'how many are in…', group: H.work }],
+/**
+ * Every way to make a value that is not one of the game's own things, in one table. `wants` are the slots that offer it in their short menu
+ * (a slot that wants anything offers all of them); the ones past the first MENU_CAP are found by typing. Formula.tsx makes the node of each.
+ */
+export interface Builder { id: string; words: string; group: string; wants: SlotType[]; /** The slots where it is among the few shown at first. */ core?: SlotType[]; /** Its words in a slot that wants a piece. */ pieceWords?: string }
+
+const NUM: SlotType[] = ['number', 'any']
+const ANY: SlotType[] = ['any']
+const LISTS: SlotType[] = ['list', 'list:player', 'list:space', 'list:piece', 'any']
+
+/** Built-in lookups with one input: the words that read before it, and what each gives. */
+export const UNARY: Record<string, { words: string; gives: SlotType; /** What reads after its input: "the place [Card] is in". */ after?: string }> = {
+  seatColor: { words: 'the seat colour of', gives: 'text' }, owner: { words: 'the player holding', gives: 'player' }, abs: { words: 'the size, without its sign, of', gives: 'number' },
+  on: { words: 'what sits on', gives: 'place' }, zoneOf: { words: 'the place', after: 'is in', gives: 'place' }, spaceOf: { words: 'the space', after: 'is on', gives: 'space' },
+  rows: { words: 'the number of rows of', gives: 'number' }, cols: { words: 'the number of columns of', gives: 'number' }, length: { words: 'the length of', gives: 'number' },
+}
+/** Built-in lookups with one input that give back a list. */
+export const UNARY_LIST: Record<string, { words: string; gives: SlotType }> = {
+  opponents: { words: 'the opponents of', gives: 'list:player' }, teammates: { words: 'the teammates of', gives: 'list:player' }, allOn: { words: 'every piece on', gives: 'list:piece' },
+  linksAt: { words: 'the links touching', gives: 'list:space' }, ends: { words: 'the two spaces joined by', gives: 'list:space' },
 }
 
-/** The words an operation shows in a slot once chosen (also the long ones the full list knows). */
-export const OP_LABEL: Record<string, string> = {
-  num: 'a number', byCount: 'by player count', lit: 'a word', bool: 'yes or no', nothing: 'nothing', text: 'words with values in them', test: 'a test…', cond: 'if…then…otherwise',
-  'op:+': 'plus', 'op:-': 'minus', 'op:*': 'times', 'op:/': 'divided by', 'op:%': 'what is left after dividing by', min: 'the smaller of', max: 'the larger of',
-  count: 'how many are in…', sum: 'the total of…',
-  prop: 'the value named…', first: 'the first of…', last: 'the last of…', at: 'the item at position…', indexOf: 'the position of…', list: 'a list',
-  minBy: 'the one with the smallest…', maxBy: 'the one with the largest…', go: 'the space reached from…', join: 'a list written out as words', distance: 'the distance from…',
+export const ARITH_OPS = [
+  { op: '+', label: 'plus' }, { op: '-', label: 'minus' }, { op: '*', label: 'times' }, { op: '/', label: 'divided by' }, { op: '%', label: 'what is left after dividing by' },
+]
+
+const listWants = (gives: SlotType): SlotType[] => ['list', gives, 'any']
+
+export const BUILDERS: Builder[] = [
+  { id: 'num', words: 'a number', group: H.typeIn, wants: NUM }, { id: 'lit', words: 'a word', group: H.typeIn, wants: ['text', 'any'] },
+  { id: 'bool', words: 'yes or no', group: H.typeIn, wants: ['bool', 'any'] }, { id: 'nothing', words: 'nothing', group: H.typeIn, wants: ANY },
+  { id: 'text', words: 'words and values\u2026', group: H.typeIn, wants: ['text', 'any'] }, { id: 'list', words: 'a list', group: H.typeIn, wants: ANY },
+  { id: 'byCount', words: 'by player count', group: H.work, wants: ['number'] },
+  ...ARITH_OPS.map(o => ({ id: `op:${o.op}`, words: o.label, group: H.work, wants: NUM })),
+  { id: 'min', words: 'the smaller of', group: H.work, wants: NUM }, { id: 'max', words: 'the larger of', group: H.work, wants: NUM },
+  { id: 'count', words: 'how many are in\u2026', group: H.work, wants: NUM }, { id: 'sum', words: 'the total of\u2026', group: H.work, wants: NUM },
+  { id: 'indexOf', words: 'the position of\u2026', group: H.work, wants: NUM }, { id: 'cond', words: 'if\u2026then\u2026otherwise', group: H.work, wants: NUM },
+  { id: 'test', words: 'a test\u2026', group: H.work, wants: ['bool', 'any'] },
+  { id: 'prop', words: 'the value named\u2026', group: H.work, wants: NUM },
+  { id: 'last', words: 'the last of\u2026', pieceWords: 'the top piece of\u2026', group: H.work, wants: ['piece', 'any'] },
+  { id: 'first', words: 'the first of\u2026', pieceWords: 'the bottom piece of\u2026', group: H.work, wants: ['piece', 'any'] },
+  { id: 'at', words: 'the item at position\u2026', group: H.work, wants: ANY },
+  { id: 'minBy', words: 'the one with the smallest\u2026', group: H.work, wants: ANY }, { id: 'maxBy', words: 'the one with the largest\u2026', group: H.work, wants: ANY },
+  { id: 'go', words: 'the space reached from\u2026', group: H.work, wants: ['space', 'any'] }, { id: 'join', words: 'a list written out as words', group: H.work, wants: ['text', 'any'] },
+  { id: 'distance', words: 'the distance from\u2026', group: H.work, wants: NUM },
+  ...Object.entries(UNARY).map(([fn, u]) => ({ id: `un:${fn}`, words: u.after ? `${u.words} \u2026 ${u.after}` : `${u.words}\u2026`, group: H.work, wants: [u.gives, 'any'] as SlotType[] })),
+  // Lists.
+  { id: 'k:filter', words: 'only those that\u2026', group: H.work, wants: LISTS }, { id: 'k:sortBy', words: 'sorted by a value\u2026', group: H.work, wants: LISTS },
+  { id: 'k:map', words: 'a value for each one\u2026', group: H.work, wants: ['list', 'any'] }, { id: 'k:take', words: 'the first few\u2026', group: H.work, wants: LISTS },
+  { id: 'k:drop', words: 'all but the first few\u2026', group: H.work, wants: LISTS }, { id: 'k:reverse', words: 'in the opposite order\u2026', group: H.work, wants: LISTS },
+  { id: 'k:without', words: 'without one thing\u2026', group: H.work, wants: LISTS }, { id: 'k:range', words: 'the numbers from one to another', group: H.work, wants: ['list', 'any'] },
+  { id: 'k:spaces', words: 'every space of a board', group: H.work, wants: listWants('list:space') }, { id: 'k:boardPieces', words: 'every piece on a board', group: H.work, wants: listWants('list:piece') },
+  { id: 'k:literal', words: 'a list\u2026', group: H.typeIn, wants: LISTS },
+  ...Object.entries(UNARY_LIST).map(([fn, u]) => ({ id: `un:${fn}`, words: `${u.words}\u2026`, group: H.work, wants: listWants(u.gives) })),
+]
+
+// The few ways to work something out each kind of slot shows before anything is typed.
+const CORE: Record<string, SlotType[]> = {
+  num: ['number'], byCount: ['number'], 'op:+': ['number'], 'op:-': ['number'], 'op:*': ['number'], count: ['number', 'any'], sum: ['number'], cond: ['number'],
+  lit: ['text'], text: ['text'], bool: ['bool'], test: ['bool'], last: ['piece'], first: ['piece'], go: ['space'], 'un:spaceOf': ['space'], 'un:zoneOf': ['place'], 'un:owner': ['player'], prop: ['any'],
+  'k:filter': ['list', 'list:player', 'list:space', 'list:piece'], 'k:sortBy': ['list', 'list:player', 'list:space', 'list:piece'], 'k:literal': ['list', 'list:player', 'list:space', 'list:piece'],
+  'k:spaces': ['list', 'list:space'], 'k:boardPieces': ['list', 'list:piece'],
 }
+const BUILDER_BY_ID = new Map(BUILDERS.map(b => [b.id, b]))
+/** The words a way of working something out shows in a slot once chosen. */
+export const OP_LABEL: Record<string, string> = Object.fromEntries(BUILDERS.map(b => [b.id, b.words]))
+export const builderWords = (id: string): string | undefined => BUILDER_BY_ID.get(id)?.words
 
 /**
  * Every thing of one type, as menu entries under the heading of what it is. A calculation the game made is not offered here yet:
@@ -594,11 +636,22 @@ export function newEntries(env: Env, want: SlotType): SlotItem[] {
   return out
 }
 
+/** The game's own calculations a slot can take: those that give the kind of thing it wants, by name. */
+function calcEntries(env: Env, want: SlotType): SlotItem[] {
+  return (env.def.functions ?? []).filter(f => f.id).flatMap((f, i) => {
+    const t = typeOf(call(f.id, ...f.params.map(() => 0 as Expr)), env)
+    const fits = want === 'any' || want === 'unknown' || t === 'any' || t === want || (isListType(want) && isListType(t) && (want === 'list' || t === 'list' || t === want))
+    return fits ? [{ id: opId(`call:${f.id}`), label: f.id, group: H.calcs, op: `call:${f.id}`, rank: HEADING_ORDER.indexOf(H.calcs) * 100 + i }] : []
+  })
+}
+
 /** The entries of a slot's short menu: the game's own things under their headings, then ways to work one out. */
 export function slotItems(env: Env, want: SlotType, extra: { allow?: (op: string) => boolean } = {}): SlotItem[] {
   const noun = generalNoun(env.def)
-  const ops: SlotItem[] = (OPS[want] ?? []).filter(o => !extra.allow || extra.allow(o.op)).map((o, i) => ({ id: opId(o.op), label: o.label.replace(' piece ', ` ${noun} `), group: o.group, op: o.op, rank: want === 'any' ? 3.5 + i / 10 : -10 + i }))
-  return [...ops, ...thingEntries(env, want), ...newEntries(env, want)].sort((a, b) => headingIndex(a.group) - headingIndex(b.group))
+  const ops: SlotItem[] = BUILDERS.filter(b => b.wants.includes(want) && (!extra.allow || extra.allow(b.id))).map((b, i) => ({
+    id: opId(b.id), label: want === 'piece' && b.pieceWords ? b.pieceWords.replace(' piece ', ` ${noun} `) : b.words, group: b.group, op: b.id, rank: !CORE[b.id]?.includes(want) ? 500 + i : want === 'any' ? 3.5 + i / 10 : -10 + i,
+  }))
+  return [...ops, ...thingEntries(env, want), ...calcEntries(env, want), ...newEntries(env, want)].sort((a, b) => headingIndex(a.group) - headingIndex(b.group))
 }
 
 /** What a menu shows at first: the best MENU_CAP entries, groups kept together. The rest are found by typing. */

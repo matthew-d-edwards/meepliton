@@ -1,7 +1,7 @@
 // A formula as a sentence you build with menus: a number, two things added, the smallest of a list, how many pieces are in a place,
 // the total of a value over a list, a value of a thing, the result of a calculation, "if ... then ... otherwise ...". Every part is a
 // menu or a slot, in plain words. A part this file does not know is shown in words and kept exactly as it is.
-import { ReactNode, useState } from 'react'
+import { ReactNode } from 'react'
 import type { Expr, Lambda } from '../../../../engine/types'
 import { Arg, call, get, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lambda, lit, ref, bin } from './ast'
 import { conditionStarters, freshName } from './defaults'
@@ -9,8 +9,8 @@ import { Choice, DeclaredChoices, Env, Expect, Remembered, boardChoices, isPiece
 import { MessageEditor, readMessage } from './LogMessage'
 import { DraftInput, Stepper, TypedMenu, ValueChips } from './Slots'
 import {
-  Elem, OP_LABEL, bindElem, OTHER_ID, SlotItem, SlotType, VALUE_CAP, callWants, childWants, currentItemId, elemKindOf, elemOfType, leafId, listChoices, makeByCount, readByCount,
-  H, headingOf, newEntries, slotItems, thingItem, typeOf, typeOfElem, writeByCount,
+  ARITH_OPS, Elem, OP_LABEL, SlotItem, SlotType, UNARY, UNARY_LIST, VALUE_CAP, bindElem, callWants, childWants, currentItemId, elemKindOf, elemOfType, leafId, listChoices, makeByCount, readByCount,
+  headingOf, newEntries, opId, slotItems, thingItem, typeOf, typeOfElem, writeByCount,
 } from './slotTypes'
 import { Chip, renderCond } from './Steps'
 import { isTextish, sayExpr, spaced } from './words'
@@ -24,19 +24,8 @@ export type FKind =
 
 export type FMode = 'number' | 'any'
 
-const ARITH_OPS = [
-  { op: '+', label: 'plus' }, { op: '-', label: 'minus' }, { op: '*', label: 'times' }, { op: '/', label: 'divided by' }, { op: '%', label: 'what is left after dividing by' },
-]
 const COMPARE_OPS = ['==', '!=', '<', '<=', '>', '>=', '&&', '||']
 const MAX_DEPTH = 4
-/** Built-in lookups with one input: the words that read before it. */
-const UNARY: Record<string, string> = {
-  seatColor: 'the seat colour of', owner: 'the player holding', abs: 'the size, without its sign, of', on: 'the place on top of', zoneOf: 'the place that holds',
-  spaceOf: 'the space that holds', rows: 'the number of rows of', cols: 'the number of columns of', length: 'the length of',
-}
-/** Built-in lookups with one input that give back a list. */
-const UNARY_LIST: Record<string, string> = { opponents: 'the opponents of', teammates: 'the teammates of', allOn: 'every piece on', linksAt: 'the links touching', ends: 'the two spaces joined by' }
-
 const isNodeExpr = (n: unknown): n is Exclude<Expr, string | number | boolean | null> => typeof n === 'object' && n !== null && 'op' in (n as object)
 const ex = (a: Arg | undefined): Expr => a as Expr
 const wordsOf = (n: Expr | Arg, env: Env): string => describe(n, env) ?? sayExpr(n, env)
@@ -131,41 +120,26 @@ function listOver(env: Env, k: Elem, list: Expr, body: (name: string, e2: Env) =
   return call('map', list, lambda(name, body(name, bindElem(env, name, k))))
 }
 
-interface KindDef { id: string; label: string; group: string; anyOnly?: boolean; compound?: boolean; make: (env: Env, cur: Expr) => Expr }
-
-function kindDefs(env: Env): KindDef[] {
+/** The node each way of working something out starts as (the words and the slots that offer it are the BUILDERS table in slotTypes.ts). */
+function makers(env: Env): Record<string, (cur: Expr) => Expr> {
   const L = defaultList(env)
   const k = elemKindOf(L, env)
   const defThing = (): Expr => (env.params.find(p => isPiecePick(p, env)) ? ref(env.params.find(p => isPiecePick(p, env))?.name ?? '') : choicesFor(env, 'player')[0]?.node ?? ref('me'))
   const defProp = (t: Expr): string => (playerish(t, env) ? env.def.vars.find(v => v.scope === 'player' && v.compute === undefined)?.id ?? 'name' : [...knownProps(env.def).keys()][0] ?? 'id')
-  const fns = (env.def.functions ?? []).filter(f => f.id)
-  return [
-    { id: 'num', label: 'a number', group: 'A number or a word', make: () => 1 },
-    { id: 'lit', label: 'a word', group: 'A number or a word', anyOnly: true, make: () => lit('') },
-    { id: 'bool', label: 'yes or no', group: 'A number or a word', anyOnly: true, make: () => true },
-    { id: 'nothing', label: 'nothing', group: 'A number or a word', anyOnly: true, make: () => null },
-    { id: 'text', label: 'words with values in them', group: 'A number or a word', anyOnly: true, make: () => bin('+', lit('Words '), call('str', 1)) },
-    ...ARITH_OPS.map(o => ({ id: `op:${o.op}`, label: o.op === '+' ? 'plus: one thing and another' : o.op === '-' ? 'minus: take one from another' : o.op === '*' ? 'times: multiply two things' : o.op === '/' ? 'divided by: share one by another' : 'the remainder after dividing', group: 'Work something out', compound: true, make: (_e: Env, cur: Expr) => bin(o.op, aNumber(cur, env), 1) })),
-    { id: 'min', label: 'the smaller of', group: 'Work something out', compound: true, make: (_e, cur) => call('min', aNumber(cur, env), 0) },
-    { id: 'max', label: 'the larger of', group: 'Work something out', compound: true, make: (_e, cur) => call('max', aNumber(cur, env), 0) },
-    { id: 'count', label: 'how many are in', group: 'Count and add up', compound: true, make: () => call('count', L) },
-    { id: 'sum', label: 'the total of', group: 'Count and add up', compound: true, make: () => { const nm = freshName(env, NAME_BASE[k]); return call('sum', L, lambda(nm, defaultBody(bindElem(env, nm, k), nm, k))) } },
-    { id: 'prop', label: 'the value named', group: 'A value of something', compound: true, make: () => { const t = defThing(); return get(t, defProp(t)) } },
-    { id: 'first', label: 'the first (bottom) of', group: 'One from a list', anyOnly: true, compound: true, make: () => call('first', L) },
-    { id: 'last', label: 'the last (top) of', group: 'One from a list', anyOnly: true, compound: true, make: () => call('last', L) },
-    { id: 'at', label: 'the item at position', group: 'One from a list', anyOnly: true, compound: true, make: () => call('at', L, 0) },
-    { id: 'indexOf', label: 'the position of', group: 'One from a list', compound: true, make: () => call('indexOf', L, defThing()) },
-    { id: 'list', label: 'a list', group: 'A number or a word', anyOnly: true, compound: true, make: () => L },
-    { id: 'minBy', label: 'the one in a list with the smallest', group: 'One from a list', anyOnly: true, compound: true, make: () => { const nm = freshName(env, NAME_BASE[k]); return call('minBy', L, lambda(nm, defaultBody(bindElem(env, nm, k), nm, k))) } },
-    { id: 'maxBy', label: 'the one in a list with the largest', group: 'One from a list', anyOnly: true, compound: true, make: () => { const nm = freshName(env, NAME_BASE[k]); return call('maxBy', L, lambda(nm, defaultBody(bindElem(env, nm, k), nm, k))) } },
-    { id: 'go', label: 'the space reached from', group: 'Look something up', anyOnly: true, compound: true, make: () => call('go', defThing(), lit('n')) },
-    { id: 'join', label: 'a list written out as words', group: 'A number or a word', anyOnly: true, compound: true, make: () => call('join', L, lit(', ')) },
-    ...Object.entries(UNARY).map(([fn, label]) => ({ id: `un:${fn}`, label, group: 'Look something up', anyOnly: true, compound: true, make: (_e: Env, cur: Expr) => call(fn, fn === 'abs' ? aNumber(cur, env) : defThing()) })),
-    { id: 'distance', label: 'the distance from', group: 'Look something up', anyOnly: true, compound: true, make: () => call('distance', defThing(), defThing()) },
-    { id: 'cond', label: 'if', group: 'Choose between two answers', compound: true, make: (_e, cur) => ({ op: 'cond', if: formulaCondition(env), then: aNumber(cur, env), else: 0 }) },
-    { id: 'test', label: 'a yes-or-no test', group: 'A number or a word', anyOnly: true, compound: true, make: () => formulaCondition(env) },
-    ...fns.map(f => ({ id: `call:${f.id}`, label: spaced(f.id), group: 'My calculations', compound: true, make: () => call(f.id, ...f.params.map(() => 0 as Expr)) })),
-  ]
+  const byBody = (fn: string) => (): Expr => { const nm = freshName(env, NAME_BASE[k]); return call(fn, L, lambda(nm, defaultBody(bindElem(env, nm, k), nm, k))) }
+  const out: Record<string, (cur: Expr) => Expr> = {
+    num: () => 1, lit: () => lit(''), bool: () => true, nothing: () => null, text: () => bin('+', lit('Words '), call('str', 1)),
+    min: cur => call('min', aNumber(cur, env), 0), max: cur => call('max', aNumber(cur, env), 0),
+    count: () => call('count', L), sum: byBody('sum'),
+    prop: () => { const t = defThing(); return get(t, defProp(t)) },
+    first: () => call('first', L), last: () => call('last', L), at: () => call('at', L, 0), indexOf: () => call('indexOf', L, defThing()),
+    list: () => L, minBy: byBody('minBy'), maxBy: byBody('maxBy'), go: () => call('go', defThing(), lit('n')), join: () => call('join', L, lit(', ')),
+    distance: () => call('distance', defThing(), defThing()), cond: cur => ({ op: 'cond', if: formulaCondition(env), then: aNumber(cur, env), else: 0 }), test: () => formulaCondition(env),
+  }
+  for (const o of ARITH_OPS) out[`op:${o.op}`] = cur => bin(o.op, aNumber(cur, env), 1)
+  for (const fn of Object.keys(UNARY)) out[`un:${fn}`] = cur => call(fn, fn === 'abs' ? aNumber(cur, env) : defThing())
+  for (const f of (env.def.functions ?? []).filter(x => x.id)) out[`call:${f.id}`] = cur => call(f.id, ...f.params.map((_, i) => (isCall(cur) && cur.fn === f.id && cur.args[i] !== undefined && !isLambda(cur.args[i]) ? ex(cur.args[i]) : 0 as Expr)))
+  return out
 }
 
 const KIND_OF_OPTION: Partial<Record<FKind, string>> = {
@@ -195,19 +169,17 @@ function valueHint(left: Expr | undefined, env: Env): { values: PropValue[]; dec
 }
 
 /** Words for one kind of working out, shown on the slot's button. */
-function opWords(value: string, defs: KindDef[], env: Env, node: Expr): string {
+function opWords(value: string, env: Env, node: Expr): string {
   if (value.startsWith('call:')) return spaced(value.slice(5))
-  const d = defs.find(x => x.id === value)
-  const w = (OP_LABEL[value] ?? d?.label ?? wordsOf(node, env)).replace(/\u2026$/, '')
+  const w = (OP_LABEL[value] ?? wordsOf(node, env)).replace(/\u2026$/, '')
   if (value === 'count' && isCall(node) && node.args.length > 0) return `how many ${NOUN[elemKindOf(node.args[0], env)]} are in`
   return w
 }
 
 /** One formula, as a short menu of what it can be and the slots that kind needs. */
 export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', depth = 0, want, left }: FProps) {
-  const [full, setFull] = useState(false)
   const kind = classify(node, env, mode)
-  const defs = kindDefs(env)
+  const make = makers(env)
   const leaves = leafChoices(env, mode)
   const nk = keyOf(node)
   const leafIdx = kind === 'leaf' ? leaves.findIndex(c => keyOf(c.node) === nk) : -1
@@ -244,41 +216,7 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
         : kind === 'unary' && isCall(node) ? `un:${node.fn}`
           : kind === 'by' && isCall(node) ? node.fn
             : kind === 'chip' ? 'chip' : KIND_OF_OPTION[kind] ?? 'chip'
-  const groups = Array.from(new Set(defs.map(d => d.group)))
   const open = depth < MAX_DEPTH
-  const shown = (d: KindDef): boolean => d.id === value || ((mode === 'any' || !d.anyOnly) && (open || !d.compound))
-  const count = kind === 'count' || kind === 'countTest'
-  const noun = isCall(node) && node.args.length > 0 ? NOUN[elemKindOf(node.args[0], env)] : 'items'
-
-  // The full list: every kind there is, for the things the short menu does not offer.
-  const fullSelect = (
-    <span className="dz-fbox">
-      <select className="dz-sl" aria-label={`${label}: any kind`} value={value} disabled={ro} autoFocus onChange={e => {
-        const v = e.target.value
-        if (v === 'chip' || v === 'l:cur') return
-        setFull(false)
-        if (v.startsWith('l:')) { onChange(leaves[Number(v.slice(2))].node); return }
-        if (v.startsWith('call:')) {
-          const f = (env.def.functions ?? []).find(x => x.id === v.slice(5))
-          if (f) onChange(call(f.id, ...f.params.map((_, i) => (isCall(node) && node.args[i] !== undefined && !isLambda(node.args[i]) ? ex(node.args[i]) : 0))))
-          return
-        }
-        if (v.startsWith('op:')) { onChange(bin(v.slice(3), aNumber(node, env), 1)); return }
-        const d = defs.find(x => x.id === v)
-        if (d) onChange(d.make(env, node))
-      }}>
-        {kind === 'chip' && <option value="chip">{wordsOf(node, env).slice(0, 80)} (kept as it is)</option>}
-        {kind === 'leaf' && leafIdx < 0 && <option value="l:cur">{wordsOf(node, env)}</option>}
-        {groups.map(g => {
-          const items = defs.filter(d => d.group === g && shown(d))
-          if (items.length === 0) return null
-          return <optgroup key={g} label={g}>{items.map(d => <option key={d.id} value={d.id}>{d.id === 'count' && count ? `how many ${noun} are in` : d.label}</option>)}</optgroup>
-        })}
-        {leaves.length > 0 && <optgroup label="Values in the game">{leaves.map((c, i) => <option key={`${i}${keyOf(c.node)}`} value={`l:${i}`}>{c.label}</option>)}</optgroup>}
-      </select>
-      <button type="button" className="dz-x dz-tap" aria-label={`${label}: back to the short menu`} onClick={() => setFull(false)}><span aria-hidden="true">{'\u2715'}</span></button>
-    </span>
-  )
 
   const hint = left !== undefined ? valueHint(left, env) : { values: [] as PropValue[], declared: null }
   const items = slotItems(env, slotWant, { allow: op => open || ['num', 'lit', 'bool'].includes(op) })
@@ -289,17 +227,17 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
   const pick = (it: SlotItem): void => {
     if (it.node !== undefined) { onChange(it.node); return }
     if (it.op === 'byCount') { onChange(makeByCount(env, typeof node === 'number' ? node : 1)); return }
-    const d = defs.find(x => x.id === it.op)
-    if (d) onChange(d.make(env, node))
+    const mk = it.op === undefined ? undefined : make[it.op]
+    if (mk) onChange(mk(node))
   }
   const text = kind === 'nothing' && ['piece', 'place', 'space', 'player', 'number', 'list'].includes(slotWant) ? 'Choose'
     : kind === 'leaf' ? curItem?.label ?? (leafIdx >= 0 ? leaves[leafIdx].label : wordsOf(node, env))
     : kind === 'chip' ? `${wordsOf(node, env).slice(0, 80)} (kept as it is)`
-      : curItem?.label.replace(/\u2026$/, '') ?? opWords(value, defs, env, node)
+      : kind === 'unary' && isCall(node) && UNARY[node.fn] ? UNARY[node.fn].words
+        : curItem?.label.replace(/\u2026$/, '') ?? opWords(value, env, node)
   const menu = (small: boolean): ReactNode => (
-    <TypedMenu label={label} text={text} small={small} items={items} currentId={curId} ro={ro} onPick={pick} onOther={() => setFull(true)} />
+    <TypedMenu label={label} text={text} small={small} items={items} currentId={curId} ro={ro} onPick={pick} />
   )
-  if (full) return fullSelect
   const kindMenu = menu(false)
 
   switch (kind) {
@@ -420,7 +358,8 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
     )
   }
   if (kind === 'unary') {
-    return <span className="dz-fbox">{kindMenu}{sub('input', ex(c.args[0]), v => setArg(0, v), 'any', env, cw[0])}</span>
+    const after = UNARY[c.fn]?.after
+    return <span className="dz-fbox">{kindMenu}{sub('input', ex(c.args[0]), v => setArg(0, v), 'any', env, cw[0])}{after && <span className="dz-fword">{after}</span>}</span>
   }
   if (kind === 'distance') {
     const lam = c.args[2] !== undefined && isLambda(c.args[2]) ? c.args[2] : null
@@ -576,14 +515,13 @@ const LIST_KIND_WORDS: Record<string, string> = {
   take: 'the first few', drop: 'all but the first few', range: 'the numbers from one to another', literal: 'a list I write out', boardPieces: 'every piece on', empty: 'Choose',
 }
 function listKindWords(kind: LKind, node: Expr): string {
-  if (kind === 'unary' && isCall(node)) return UNARY_LIST[node.fn] ?? node.fn
-  if (kind === 'call' && isCall(node)) return node.fn
+  if (kind === 'unary' && isCall(node)) return UNARY_LIST[node.fn]?.words ?? node.fn
+  if (kind === 'call' && isCall(node)) return spaced(node.fn)
   return LIST_KIND_WORDS[kind] ?? 'a list'
 }
 
 /** A list: a place, all players, every space of a board, the result of a calculation, or one of those narrowed down ("that match ..."). */
 export function ListSlot({ label, node, env, onChange, ro, depth = 0, want, extra = [] }: { label: string; node: Expr; env: Env; onChange: (n: Expr) => void; ro: boolean; depth?: number; want?: SlotType; /** More things to offer, by name (the kinds of a piece). */ extra?: SlotItem[] }) {
-  const [full, setFull] = useState(false)
   const hit = extra.find(i => i.node !== undefined && leafId(i.node) === leafId(node))
   const kind: LKind = hit ? 'choice' : classifyList(node, env)
   const choices = listChoices(env)
@@ -613,46 +551,14 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want, extr
     else if (v === 'k:range') onChange(call('range', 1, 3))
     else if (v === 'k:literal') onChange({ op: 'list', items: [1, 2] })
   }
-  const select = full ? (
-    <span className="dz-fbox">
-      <select className="dz-sl" aria-label={`${label}: any kind`} value={value} disabled={ro} autoFocus onChange={e => { setFull(false); apply(e.target.value) }}>
-        {kind === 'chip' && <option value="chip">{wordsOf(node, env).slice(0, 80)} (kept as it is)</option>}
-        {kind === 'choice' && idx < 0 && <option value="l:cur">{wordsOf(node, env)}</option>}
-        <optgroup label="Where the list comes from">
-          {choices.map((c, i) => <option key={`${i}${keyOf(c.node)}`} value={`l:${i}`}>{c.label}</option>)}
-          {boards.length > 0 && <option value="k:spaces">every space of a board</option>}
-          {fns.map(f => <option key={f.id} value={`call:${f.id}`}>{spaced(f.id)}</option>)}
-        </optgroup>
-        {nest && kind !== 'chip' && (
-          <optgroup label="Change a list">
-            <option value="k:filter">only those that match a test</option>
-            <option value="k:map">a value for each one</option>
-            <option value="k:take">the first few</option>
-            <option value="k:drop">all but the first few</option>
-            <option value="k:reverse">in the opposite order</option>
-            <option value="k:without">without one thing</option>
-            <option value="k:sortBy">sorted by a value</option>
-          </optgroup>
-        )}
-        <optgroup label="Look something up">{Object.entries(UNARY_LIST).map(([fn, lbl]) => <option key={fn} value={`un:${fn}`}>{lbl}</option>)}</optgroup>
-        <optgroup label="Made up"><option value="k:range">the numbers from one to another</option><option value="k:literal">a list I write out</option></optgroup>
-      </select>
-      <button type="button" className="dz-x dz-tap" aria-label={`${label}: back to the short menu`} onClick={() => setFull(false)}><span aria-hidden="true">{'\u2715'}</span></button>
-    </span>
-  ) : (() => {
+  const select = (() => {
     const lw: SlotType = want ?? (ek === 'unknown' ? 'list' : typeOfElem(ek))
-    const items: SlotItem[] = slotItems(env, lw)
-    if (boards.length > 0) items.push({ id: 'k:spaces', label: 'every space of a board', group: H.work, op: 'k:spaces', rank: 20 }, { id: 'k:boardPieces', label: 'every piece on a board', group: H.work, op: 'k:boardPieces', rank: 21 })
+    const items: SlotItem[] = slotItems(env, lw, { allow: op => (nest || op === 'k:literal') && (boards.length > 0 || !['k:spaces', 'k:boardPieces'].includes(op)) })
     items.push(...extra)
-    if (nest) {
-      items.push({ id: 'k:filter', label: 'only those that…', group: H.work, op: 'k:filter', rank: -5 })
-      items.push({ id: 'k:sortBy', label: 'sorted by a value', group: H.work, op: 'k:sortBy', rank: -4 })
-    }
-    items.push({ id: 'k:literal', label: 'a list…', group: H.typeIn, op: 'k:literal', rank: 30 })
-    const curId = hit ? hit.id : kind === 'choice' && idx >= 0 ? leafId(choices[idx].node) : kind === 'chip' ? null : value.startsWith('k:') ? value : null
+    const curId = hit ? hit.id : kind === 'choice' && idx >= 0 ? leafId(choices[idx].node) : kind === 'chip' || kind === 'choice' || kind === 'empty' ? null : opId(value)
     const text = hit ? hit.label : kind === 'choice' ? (idx >= 0 ? choices[idx].label : wordsOf(node, env)) : kind === 'chip' ? `${wordsOf(node, env).slice(0, 80)} (kept as it is)` : listKindWords(kind, node)
     return (
-      <TypedMenu label={label} text={text} items={items} currentId={curId} ro={ro} onOther={() => setFull(true)}
+      <TypedMenu label={label} text={text} items={items} currentId={curId} ro={ro}
         onPick={it => { if (it.node !== undefined) onChange(it.node); else if (it.op) apply(it.op) }} />
     )
   })()
@@ -815,4 +721,4 @@ export function ValueSlot({ label, node, env, left, onChange, ro }: { label: str
   return <FormulaSlot label={label} node={node} env={env} mode="any" left={left} ro={ro} onChange={onChange} />
 }
 
-export { OTHER_ID, elemOfType, callWants }
+export { elemOfType, callWants }

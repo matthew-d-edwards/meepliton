@@ -32,7 +32,6 @@ select.dz-sl { field-sizing: content; }
 .dz-tm-detail { color: var(--text-dim, var(--text-muted, inherit)); opacity: .7; font-size: .8125rem; }
 .dz-tm-item:hover, .dz-tm-item:focus-visible { background: var(--accent-dim); outline: 2px solid var(--accent); outline-offset: -2px; }
 .dz-tm-item.dz-on { box-shadow: inset 3px 0 0 var(--accent); }
-.dz-tm-other { color: var(--text-primary); border-top: 1px solid var(--edge-subtle); border-radius: 0; }
 .dz-tm-search { width: 100%; box-sizing: border-box; margin-bottom: var(--space-1); }
 .dz-tm-more, .dz-tm-none { display: block; font-size: .8125rem; color: var(--text-primary); padding: var(--space-1) var(--space-2); }
 .dz-stepper { display: inline-flex; align-items: center; gap: var(--space-1); }
