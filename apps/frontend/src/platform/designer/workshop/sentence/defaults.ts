@@ -7,7 +7,7 @@ import { spaced } from './words'
 import { varType } from './slotTypes'
 import { plainWords } from './plainText'
 
-export type Need = 'hand' | 'pile' | 'pick'
+export type Need = 'hand' | 'pile' | 'pick' | 'value'
 export interface Starter<T> { id: string; label: string; description?: string; disabled?: string; /** With `disabled`: the missing thing the entry can make on the spot, then do its step. */ fix?: Need; make?: () => T; /** Picking it opens the value list of the new line straight away. */ opensValue?: boolean; /** A second level: this entry opens a short list of its own. */ children?: Starter<T>[] }
 
 const sharedPlaces = (env: Env): string[] => env.def.zones.filter(z => z.scope === 'shared').map(z => z.id)
@@ -121,9 +121,9 @@ function stepStartersRaw(env: Env): Starter<Stmt>[] {
   return [
     ...group('g-move', 'Move', moves),
     ...group('g-value', 'Change a value', [
-      { id: 'add', label: 'Add to a value', disabled: target ? undefined : needValue, make: mk(() => assign(target as Expr, bin('+', target as Expr, 1))) },
-      { id: 'sub', label: 'Take away from a value', disabled: target ? undefined : needValue, make: mk(() => assign(target as Expr, bin('-', target as Expr, 1))) },
-      { id: 'set', label: 'Set a value', disabled: target ? undefined : needValue, make: mk(() => assign(target as Expr, firstOf(env, v?.id))) },
+      { id: 'add', label: 'Add to a value', disabled: target ? undefined : needValue, fix: target ? undefined : 'value', make: mk(() => assign(target as Expr, bin('+', target as Expr, 1))) },
+      { id: 'sub', label: 'Take away from a value', disabled: target ? undefined : needValue, fix: target ? undefined : 'value', make: mk(() => assign(target as Expr, bin('-', target as Expr, 1))) },
+      { id: 'set', label: 'Set a value', disabled: target ? undefined : needValue, fix: target ? undefined : 'value', make: mk(() => assign(target as Expr, firstOf(env, v?.id))) },
       ...setChoiceStarters(env),
       ...setToggleStarters(env),
     ]),

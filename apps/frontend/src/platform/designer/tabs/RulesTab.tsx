@@ -434,11 +434,12 @@ export function InputsField({ path, values, onChange }: { path: string; values: 
 }
 
 function InputName({ value, others, disabled, onRename }: { value: string; others: string[]; disabled?: boolean; onRename: (to: string) => void }) {
-  const [draft, setDraft] = useState(value)
-  useEffect(() => setDraft(value), [value])
+  const words = spaced(value)
+  const [draft, setDraft] = useState(words)
+  useEffect(() => setDraft(words), [words])
   const commit = (): void => {
     const to = idFromName(draft, others)
-    if (to === null || to === value) setDraft(value); else onRename(to)
+    if (to === null || to === value) setDraft(words); else onRename(to)
   }
   return <input type="text" aria-label={`Input ${value}`} value={draft} readOnly={disabled} size={Math.max(4, draft.length)} autoComplete="off" spellCheck={false}
     onChange={e => setDraft(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commit() } }} />

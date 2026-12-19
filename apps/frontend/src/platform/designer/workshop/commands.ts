@@ -586,8 +586,9 @@ export function makeHere(def: GameDefinition, spec: MakeSpec, name: string): { c
 }
 
 /** What a greyed Move… preset is missing, made on the spot: a hand, a pile, or a pick (a piece from your hand, else from the first place) for this move. */
-export function makeNeeded(def: GameDefinition, kind: 'hand' | 'pile' | 'pick', actionId?: string): CmdResult | null {
+export function makeNeeded(def: GameDefinition, kind: 'hand' | 'pile' | 'pick' | 'value', actionId?: string): CmdResult | null {
   if (kind === 'hand' || kind === 'pile') { const r = addPlace(def, kind); return { def: r.def, message: r.message } }
+  if (kind === 'value') { const r = addValue(def, 'player'); return { def: r.def, message: r.message } }
   const ai = def.actions.findIndex(a => a.id === actionId)
   if (ai < 0) return null
   const home = def.zones.find(z => z.scope === 'player') ? `me.${def.zones.find(z => z.scope === 'player')?.id}` : def.zones[0]?.id ?? ''

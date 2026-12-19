@@ -502,7 +502,7 @@ export function thingItem(c: Choice, env: Env, rank: number): SlotItem {
   const place = isCall(c.node) && (c.node.fn === 'last' || c.node.fn === 'first') && h.heading === H.top ? c.node.args[0] as Expr : undefined
   const short = place ? describe(place, env) ?? undefined : undefined
   // An input of a calculation or routine is shown by the name the designer gave it, not by a guess at what it is.
-  const label = isRef(c.node) && env.inputVars?.includes(c.node.name) ? c.node.name : c.label
+  const label = isRef(c.node) && env.inputVars?.includes(c.node.name) ? spaced(c.node.name) : c.label
   return { id: leafId(c.node), label, group: h.heading, node: c.node, rank: headingIndex(h.heading) * 100 + rank, detail: place ? undefined : h.detail, short }
 }
 
