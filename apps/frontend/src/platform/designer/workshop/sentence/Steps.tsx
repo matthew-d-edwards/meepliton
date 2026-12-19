@@ -15,6 +15,8 @@ import { DraftInput, openNextValueMenu } from './Slots'
 import { SlotType, firstValueFor, testOptions, typeOf } from './slotTypes'
 import { MessageEditor, readMessage, writeMessage } from './LogMessage'
 import { sayCond, sayExpr, sayStep } from './words'
+import { nounsAt } from './picks'
+import { Deal, Draw, readDeal, readDraw, writeDeal, writeDraw } from './presets'
 
 type Set<T> = (n: T) => void
 
@@ -392,6 +394,8 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
     const a = s
     const arg = (i: number): Expr => a.args[i]
     const setArg = (i: number, n: Expr): void => set({ ...a, args: a.args.map((x, j) => (j === i ? n : x)) })
+    const placeSlot = (node: Expr, label: string, want: 'number' | 'place', put: (n: Expr) => void): ReactNode => (isFormula(node, env, 'any')
+      ? <FormulaSlot label={label} node={node} env={env} mode="any" want={want} ro={ro} onChange={put} /> : <Chip e={node} env={env} />)
     const P = (i: number, expect: 'place' | 'piece', label: string): ReactNode => (isFormula(arg(i), env, 'any')
       ? <FormulaSlot label={label} node={arg(i)} env={env} mode="any" want={expect} ro={ro} onChange={n => setArg(i, n)} /> : <Chip e={arg(i)} env={env} />)
     const N = (i: number, label: string): ReactNode => (isFormula(arg(i), env, 'number')
@@ -401,12 +405,20 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
         const end = a.args[2]
         if (a.args.length === 3 && isLit(end) && end.value === 'bottom') return <>Move {P(0, 'piece', 'Piece to move')} to the bottom of {P(1, 'place', 'Place')}</>
         if (a.args.length !== 2) return null
+        const draw = readDraw(a.args, env.def)
+        if (draw) {
+          const again = (d: Draw): void => set(writeDraw(d))
+          const homes = env.def.zones.filter(z => z.scope === 'player')
+          return <>{isRef(draw.who, 'me')
+            ? 'You draw'
+            : <><PickSlot label="Who draws" node={draw.who} env={env} expect="player" ro={ro} onChange={n => again({ ...draw, who: n })} /> draws</>} {placeSlot(draw.n, 'How many', 'number', n => again({ ...draw, n }))} from {placeSlot(draw.pile, 'Place to take from', 'place', n => again({ ...draw, pile: n }))}
+            {homes.length > 1 && <> to <select className="dz-sl" aria-label="Which of their places" value={draw.hand} disabled={ro} onChange={e => again({ ...draw, hand: e.target.value })}>{homes.map(z => <option key={z.id} value={z.id}>{z.label || z.id}</option>)}</select></>}</>
+        }
         const top = readTop(a.args[0])
         if (top) {
           const again = (t: { from: Expr; n: Expr }): void => setArg(0, call('take', call('reverse', t.from), t.n))
-          const slot = (node: Expr, label: string, want: 'number' | 'place', put: (n: Expr) => void): ReactNode => (isFormula(node, env, 'any')
-            ? <FormulaSlot label={label} node={node} env={env} mode="any" want={want} ro={ro} onChange={put} /> : <Chip e={node} env={env} />)
-          return <>Move the top {slot(top.n, 'How many pieces', 'number', n => again({ ...top, n }))} piece(s) of {slot(top.from, 'Place to take from', 'place', n => again({ ...top, from: n }))} to {P(1, 'place', 'Place to move them to')}</>
+          const nn = nounsAt(env.def, top.from)
+          return <>Move the top {placeSlot(top.n, `How many ${nn.many}`, 'number', n => again({ ...top, n }))} {top.n === 1 ? nn.one : nn.many} of {placeSlot(top.from, 'Place to take from', 'place', n => again({ ...top, from: n }))} to {P(1, 'place', 'Place to move them to')}</>
         }
         return <>Move {P(0, 'piece', 'Piece or place to move')} to {P(1, 'place', 'Place to move it to')}</>
       }
@@ -496,6 +508,15 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
     )
   }
   if (s.op === 'foreach') {
+    const deal = readDeal(s, env.def)
+    if (deal) {
+      const homes = env.def.zones.filter(z => z.scope === 'player')
+      const again = (d: Deal): void => set(writeDeal(d))
+      const slot = (node: Expr, label: string, want: 'number' | 'place', put: (n: Expr) => void): ReactNode => (isFormula(node, env, 'any')
+        ? <FormulaSlot label={label} node={node} env={env} mode="any" want={want} ro={ro} onChange={put} /> : <Chip e={node} env={env} />)
+      return <>Deal {slot(deal.n, 'How many', 'number', n => again({ ...deal, n }))} from {slot(deal.pile, 'Place to take from', 'place', n => again({ ...deal, pile: n }))} to each{' '}
+        <select className="dz-sl" aria-label="Which of their places" value={deal.hand} disabled={ro} onChange={e => again({ ...deal, hand: e.target.value })}>{homes.map(z => <option key={z.id} value={z.id}>{z.label || z.id}</option>)}</select></>
+    }
     const inList = s.in
     const ek = elemKindOf(inList, env)
     const env2 = bindElem(env, s.var, ek)

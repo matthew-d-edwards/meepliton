@@ -120,6 +120,16 @@ export function placeNoun(def: GameDefinition, zone: string): string {
   return sets.length === 1 ? singular(sets[0].id).toLowerCase() : generalNoun(def)
 }
 
+/** The plain plural of a noun: "card" to "cards", "piece" to "pieces". */
+export const pluralOf = (w: string): string => (/[^aeiou]y$/i.test(w) ? `${w.slice(0, -1)}ies` : /(s|x|ch|sh)$/i.test(w) ? `${w}es` : `${w}s`)
+
+/** The designer's own word for what a place holds, singular and plural; "piece" when it holds a mix or nothing is known. */
+export function nounsAt(def: GameDefinition, place?: unknown): { one: string; many: string } {
+  const zone = typeof place === 'string' ? place.trim().replace(/^me\./, '') : isRef(place) ? place.name : isGet(place) ? place.prop : ''
+  const one = zone !== '' && def.zones.some(z => z.id === zone) ? placeNoun(def, zone) : generalNoun(def)
+  return { one, many: pluralOf(one) }
+}
+
 /** The noun the game uses for its pieces in general: "card" for a card game, else "piece". */
 export function generalNoun(def: GameDefinition): string {
   const cardy = (def.components ?? []).some(c => /card/i.test(c.id) || Object.keys(c.product ?? {}).some(k => /^(rank|suit)$/i.test(k)))

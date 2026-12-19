@@ -9,6 +9,7 @@ import { isToggleValue, valueNamed } from '../../../../engine/values'
 import { Arg, isLambda, keyOf, readEmptiness, readTop } from './ast'
 import { type Env, knownProps } from './env'
 import { placeNoun } from './picks'
+import { readDeal, readDraw } from './presets'
 
 type Node = Exclude<Expr, string | number | boolean | null>
 
@@ -725,6 +726,8 @@ function doStep(s: Extract<Stmt, { op: 'do' }>, cx: Cx, brief: boolean): string 
   switch (s.fn) {
     case 'move': {
       if (a[2] !== undefined) return `Move ${x(a[0])} to the ${a[2] === 'bottom' || (isNode(a[2]) && a[2].op === 'lit' && a[2].value === 'bottom') ? 'bottom' : 'top'} of ${x(a[1])}`
+      const draw = readDraw(a as Expr[], cx.env.def)
+      if (draw) return `${isNode(draw.who) && draw.who.op === 'ref' && draw.who.name === 'me' ? 'You draw' : `${upperFirst(x(draw.who))} draws`} ${x(draw.n)} from ${x(draw.pile)}`
       const track = trackStep(a[0], a[1], cx)
       if (track) return `Move ${track}`
       const top = readTop(a[0])
@@ -782,7 +785,11 @@ function step(s: Stmt, cx: Cx, brief: boolean): string {
       return isHand(val) ? `Work out ${phrase} by hand` : `Work out ${phrase} as ${val}`
     }
     case 'assign': return assignStep(s, cx)
-    case 'foreach': return `For ${eachPhrase(s, cx, true)}`
+    case 'foreach': {
+      const deal = readDeal(s, cx.env.def)
+      if (deal) return `Deal ${say(deal.n, cx)} from ${say(deal.pile, cx)} to each ${labelOf(zoneOf(cx.env.def, deal.hand)?.label, deal.hand)}`
+      return `For ${eachPhrase(s, cx, true)}`
+    }
     case 'if': return `Only if ${cnd(s.cond, cx)}`
     case 'do': return doStep(s, cx, brief)
   }
@@ -829,6 +836,7 @@ function eachPhrase(s: Extract<Stmt, { op: 'foreach' }>, cx: Cx, withList: boole
 interface Brief { each: Extract<Stmt, { op: 'foreach' }> | null; eachCx: Cx; conds: string[]; act: string }
 
 function briefParts(s: Stmt, cx: Cx): Brief {
+  if (s.op === 'foreach' && readDeal(s, cx.env.def)) return { each: null, eachCx: cx, conds: [], act: step(s, cx, true) }
   if (s.op === 'foreach') {
     const inner = leadStep(s.do)
     const c2 = withName(cx, s.var, loopLocal(s.var, s.in, cx, s.do))
