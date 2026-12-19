@@ -1042,7 +1042,7 @@ export default function WorkshopPage() {
               } : null}
               onMakeCopy={() => void makeCopy()}
               readOnly={readOnly}
-              save={{ text: saveText, icon: saveIcon, state: saveState, dirty }}
+              save={{ text: saveText, icon: saveIcon, state: saveState, dirty, run: () => void editor.save() }}
               undo={{ can: history.canUndo && !readOnly, label: history.entries[history.index]?.label ?? '', run: undo }}
               redo={{ can: history.canRedo && !readOnly, label: history.entries[history.index + 1]?.label ?? '', run: redo }}
               problems={{

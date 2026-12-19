@@ -15,7 +15,7 @@ interface Props {
   chip: { label: string; extra?: string; copy: boolean; title: string } | null
   onMakeCopy: () => void
   readOnly: boolean
-  save: { text: string; icon: string; state: string; dirty: boolean }
+  save: { text: string; icon: string; state: string; dirty: boolean; run: () => void }
   undo: { can: boolean; label: string; run: () => void }
   redo: { can: boolean; label: string; run: () => void }
   problems: { total: number; hasError: boolean; checking: boolean; open: boolean; toggle: () => void; popover: ReactNode; buttonRef: RefObject<HTMLButtonElement> }
@@ -64,6 +64,7 @@ export function WorkshopBar({ name, addOnOf, chip, onMakeCopy, readOnly, save, u
         </button>
         {problems.popover}
       </div>
+      {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap dz-save" disabled={save.state === 'saving' || (!save.dirty && save.state !== 'failed' && save.state !== 'conflict')} title="Save (Ctrl+S)" onClick={save.run}>Save</button>}
       <button type="button" className="btn btn-primary btn-sm dz-tap dz-cta dz-play" disabled={play.busy} onClick={play.run}>{play.label}</button>
       <div className="dz-popwrap">
         <button type="button" ref={more.buttonRef} className="dz-icon-btn dz-tap" aria-label="More" title="More" aria-haspopup="menu" aria-expanded={moreAt !== null}
