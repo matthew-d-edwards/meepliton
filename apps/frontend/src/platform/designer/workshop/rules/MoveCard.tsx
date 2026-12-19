@@ -5,7 +5,7 @@ import type { ActionDef, ActionParamDef, Expr, GameDefinition } from '../../../.
 import { TextField, uniqueId } from '../../fields'
 import { MAX_PARAMS, ParamEditor, isWalk, paramsOf, withParams } from '../../tabs/ParamEditor'
 import { ActionFields } from '../../tabs/RulesTab'
-import { ActionComfort, StageComfort } from '../ComfortCard'
+import { ActionComfort } from '../ComfortCard'
 import { InputMapping } from '../InputMapping'
 import { parseText } from '../sentence/ast'
 import { CondCard, ScriptCard } from '../sentence/Cards'
@@ -122,7 +122,6 @@ export function MoveCard({ def, index: i, update, readOnly }: { def: GameDefinit
         <div className="dz-ru-feel-body">
           <ActionComfort def={def} action={a} index={i} update={update} readOnly={readOnly} params={env.params.map(x => x.name)} />
           <InputMapping def={def} action={a} index={i} update={update} readOnly={readOnly} />
-          {stageIdx.map(x => <StageComfort key={x.k} part="end" def={def} index={x.k} update={update} readOnly={readOnly} />)}
         </div>
       </details>
 

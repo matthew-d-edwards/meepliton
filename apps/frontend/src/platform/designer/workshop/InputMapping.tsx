@@ -130,7 +130,7 @@ export function InputMapping({ def, action: a, index: i, update, readOnly }: { d
           onChange={k => put({ key: k })} />
       )}
 
-      <SelectField path={`${p}.gesture`} label="A gesture on a piece" value={input.gesture ?? ''}
+      <SelectField path={`${p}.gesture`} label="Quick pick" value={input.gesture ?? ''}
         hint={params[0] && (params[0].kind === undefined || params[0].kind === 'pick') ? `Acts on the ${pickLabel(params[0].name).toLowerCase()} the player picks first.` : 'A gesture needs a first choice that picks one thing.'}
         options={[{ value: '', label: 'None' }, { value: 'doubleClick', label: 'Double click or double tap' }, { value: 'longPress', label: 'Long press' }]}
         onChange={v => put({ gesture: v === '' ? undefined : v })} />

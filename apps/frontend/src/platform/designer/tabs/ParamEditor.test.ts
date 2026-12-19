@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changeKind, isWalk, setWalk } from './ParamEditor'
+import { PARAM_KINDS, changeKind, isWalk, setWalk } from './ParamEditor'
 
 describe('changeKind', () => {
   it('keeps what the new kind shares and drops the rest', () => {
@@ -24,5 +24,12 @@ describe('setWalk', () => {
     expect(w).toEqual({ name: 'o', kind: 'order', start: '', min: '2' })
     expect(isWalk(w)).toBe(true)
     expect(setWalk({ ...w, via: 'l => true', stop: 's => true' }, false)).toEqual({ name: 'o', kind: 'order', from: '', min: '2' })
+  })
+})
+
+describe('the kinds of thing a player gives', () => {
+  it('are six plain words with no explaining prose beside them', () => {
+    expect(PARAM_KINDS.map(k => k.label)).toEqual(['One thing', 'Several things', 'Things in an order', 'A number', 'Amounts', 'Some text'])
+    expect(PARAM_KINDS.every(k => Object.keys(k).length === 2)).toBe(true)
   })
 })

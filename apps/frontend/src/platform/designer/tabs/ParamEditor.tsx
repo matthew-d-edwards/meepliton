@@ -9,37 +9,13 @@ import { nounOfFrom } from '../workshop/sentence/picks'
 
 export const MAX_PARAMS = 6
 
-export const PARAM_KINDS: { value: ParamKind; label: string; help: string; example: string }[] = [
-  {
-    value: 'pick', label: 'One thing',
-    help: 'The player picks one item from a list of choices, such as one card from their hand or one space on the board.',
-    example: 'Choices to pick from: me.hand',
-  },
-  {
-    value: 'pickMany', label: 'Several things',
-    help: 'The player picks a group of items. The order does not matter and nothing can be picked twice, such as the cards to throw away.',
-    example: 'Choices: me.hand. At least: 1. At most: 3.',
-  },
-  {
-    value: 'order', label: 'Things in an order',
-    help: 'The player picks some or all of the items and puts them in the order they want, such as the order to lay cards on a pile.',
-    example: 'Choices: me.hand. At least: 2. At most: 4.',
-  },
-  {
-    value: 'number', label: 'A number',
-    help: 'The player types a whole number between a smallest and a largest value, such as a bid. Both limits are needed.',
-    example: 'Smallest: 1. Largest: me.coins.',
-  },
-  {
-    value: 'amounts', label: 'Amounts',
-    help: 'The player says how many of each kind, such as paying 3 goods in any mix. Give the kinds, the most of each, and what they add up to.',
-    example: 'Kinds: ["wood", "clay"]. Most of each: 3. Add up to at most: 3.',
-  },
-  {
-    value: 'text', label: 'Some text',
-    help: 'The player types a short word or line. Add a list of allowed words to make it a choice they must spell out, such as a colour name.',
-    example: 'Longest: 20 letters. Allowed words: ["red", "blue"].',
-  },
+export const PARAM_KINDS: { value: ParamKind; label: string }[] = [
+  { value: 'pick', label: 'One thing' },
+  { value: 'pickMany', label: 'Several things' },
+  { value: 'order', label: 'Things in an order' },
+  { value: 'number', label: 'A number' },
+  { value: 'amounts', label: 'Amounts' },
+  { value: 'text', label: 'Some text' },
 ]
 
 /** `ActionDef.params` keeps its older type (where `from` is required); read and write it as the full parameter type. */
@@ -109,7 +85,6 @@ export function ParamEditor({ path, param: pr, earlier, onChange }: Props) {
   const kind: ParamKind = pr.kind ?? 'pick'
   const walk = isWalk(pr)
   const listed = kind === 'pick' || kind === 'pickMany' || (kind === 'order' && !walk)
-  const info = PARAM_KINDS.find(k => k.value === kind) ?? PARAM_KINDS[0]
   const set = (patch: Partial<ActionParamDef>): void => {
     const next = { ...pr, ...patch }
     for (const k of Object.keys(next) as (keyof ActionParamDef)[]) if (next[k] === undefined) delete next[k]
@@ -120,14 +95,12 @@ export function ParamEditor({ path, param: pr, earlier, onChange }: Props) {
       <TextField path={`${path}.label`} label="Name" value={pr.label ?? ''} onChange={v => set({ label: v })} />
       <SegField
         path={`${path}.kind`} label="What does the player give?" readOnly={readOnly} value={kind}
-        hint={`${info.help} For example: ${info.example}`}
         options={PARAM_KINDS.map(k => ({ value: k.value, label: k.label }))}
         onChange={v => onChange(changeKind(pr, v))}
       />
       {kind === 'order' && (
         <SegField
           path={`${path}.walk`} label="Picked from" readOnly={readOnly} value={walk ? 'walk' : 'list'}
-          hint="A list to arrange, or a walk: each pick starts where the last one ended, such as a route along links."
           options={[{ value: 'list', label: 'A list' }, { value: 'walk', label: 'A walk' }]}
           onChange={v => onChange(setWalk(pr, v === 'walk'))} />
       )}

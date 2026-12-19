@@ -61,12 +61,12 @@ export function ComfortSettings({ def, update }: { def: GameDefinition; update: 
 }
 
 /** One stage: how its turns end, what ending early does, and whether it asks before a move that ends the turn.
- * `part="end"` shows only how a turn ends (the "Feel" of a move); the "are you sure?" of a stage stays with the stage. */
-export function StageComfort({ def, index: i, update, readOnly, part }: { def: GameDefinition; index: number; update: Update; readOnly: boolean; part?: 'end' }) {
+ * Shown once, on the stage; a move does not repeat it. */
+export function StageComfort({ def, index: i, update, readOnly }: { def: GameDefinition; index: number; update: Update; readOnly: boolean }) {
   const ph = def.phases[i]
   const p = `phases[${i}]`
   const upd = (n: PhaseDef): void => update(d => ({ ...d, phases: d.phases.map((x, j) => (j === i ? n : x)) }))
-  if (ph.mode === 'simultaneous') return part === 'end' ? null : <p className="dz-hint">Simultaneous: no turn to end</p>
+  if (ph.mode === 'simultaneous') return <p className="dz-hint">Simultaneous: no turn to end</p>
   const mode = K.endModeOf(ph)
   const cur = typeof ph.endTurn === 'object' ? ph.endTurn : undefined
   const ownQuestion = cur?.prompt
@@ -77,16 +77,16 @@ export function StageComfort({ def, index: i, update, readOnly, part }: { def: G
         hint={K.END_OPTIONS.find(o => o.value === mode)?.hint}
         options={K.END_OPTIONS.map(o => ({ value: o.value, label: o.label }))}
         onChange={v => upd(K.withEndMode(ph, v))} />
-      {ownQuestion && part !== 'end' && <p className="dz-hint">Own question: {'\u201C'}{ownQuestion}{'\u201D'}</p>}
+      {ownQuestion && <p className="dz-hint">Own question: {'\u201C'}{ownQuestion}{'\u201D'}</p>}
       {mode === 'anytime' && (
         <ScriptCard path={`${p}.endTurn.do`} label="What ending the turn early does" env={baseEnv(def)} ro={readOnly}
           hint="Runs when a player ends their turn before the rules would have. Usually it passes the turn on."
           value={cur?.do ?? K.DEFAULT_ANYTIME_DO}
           onChange={v => upd({ ...ph, endTurn: { ...(cur ?? { mode: 'manual', anytime: true }), do: v ?? '' } })} />
       )}
-      {part !== 'end' && <SelectField path={`${p}.confirm`} label={'Ask \u201Care you sure?\u201D before'} value={confirm}
+      <SelectField path={`${p}.confirm`} label={'Ask \u201Care you sure?\u201D before'} value={confirm}
         options={[{ value: 'game', label: 'As the game says' }, ...K.CONFIRM_OPTIONS.map(o => ({ value: o.value, label: o.label }))]}
-        onChange={v => { const n = { ...ph }; if (v === 'game') delete n.confirm; else n.confirm = v; upd(n) }} />}
+        onChange={v => { const n = { ...ph }; if (v === 'game') delete n.confirm; else n.confirm = v; upd(n) }} />
     </>
   )
 }
