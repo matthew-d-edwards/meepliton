@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GameDefinition } from '../../../engine/types'
-import { STARTERS, applyStarter, isBlankTemplate } from './recipes'
+import { isBlankTemplate } from './recipes'
 
 // What "New game" makes: a name, a player range and one empty stage.
 const blank = (): GameDefinition => ({
@@ -9,20 +9,12 @@ const blank = (): GameDefinition => ({
 } as unknown as GameDefinition)
 
 describe('a blank game', () => {
-  it('is blank, and offers the card, board and dice kits', () => {
+  it('is blank', () => {
     expect(isBlankTemplate(blank())).toBe(true)
-    expect(STARTERS.map(s => s.id)).toEqual(['cards', 'board', 'dice'])
   })
   it('stops being blank once it has a move, a description or a piece', () => {
     expect(isBlankTemplate({ ...blank(), meta: { ...blank().meta, description: 'x' } })).toBe(false)
     expect(isBlankTemplate({ ...blank(), actions: [{ id: 'a', label: 'A', params: [], require: [], effect: '' }] } as GameDefinition)).toBe(false)
     expect(isBlankTemplate({ ...blank(), components: [{ id: 'c', zone: 'z', count: 1 }] } as GameDefinition)).toBe(false)
-  })
-  it('turns into a game with moves when a kit is chosen', () => {
-    for (const s of STARTERS) {
-      const r = applyStarter(blank(), s.id)
-      expect('error' in r).toBe(false)
-      if (!('error' in r)) { expect(r.def.actions.length).toBeGreaterThan(0); expect(isBlankTemplate(r.def)).toBe(false) }
-    }
   })
 })

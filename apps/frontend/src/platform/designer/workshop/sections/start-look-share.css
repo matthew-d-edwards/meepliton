@@ -17,9 +17,6 @@
 .dz-slw-swatch { width: 24px; height: 24px; border-radius: var(--radius-pill); border: 1px solid var(--edge-strong); }
 @media (max-width: 899px) { .dz-slw-two { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 699px) { .dz-slw-cards { grid-template-columns: minmax(0, 1fr); } }
-.dz-slw-cards.dz-slw-starters { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-.dz-slw-starter { align-items: center; justify-content: center; text-align: center; min-height: 96px; color: var(--neon-cyan); transition: border-color 200ms ease; }
-.dz-slw-starter .dz-slw-card-title { color: var(--text-bright); }
 .dz-slw-basics .dz-form { gap: var(--space-2); }
 .dz-slw-empty { display: block; width: 56px; height: 56px; border: 1px dashed var(--edge-strong); border-radius: var(--radius-sm); }
 .dz-slw-looks { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }

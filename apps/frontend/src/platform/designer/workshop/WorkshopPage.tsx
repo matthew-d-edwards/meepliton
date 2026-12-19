@@ -32,7 +32,7 @@ import { gridPreview, materialise, resetPhone as resetPhoneLayout, tidy as tidyT
 import { addBoardShape } from './boardEdit/tools'
 import { PALETTE_ITEMS, addCmd } from './palette/items'
 import { Inspector } from './Inspector'
-import { STARTERS, applyStarter, isBlankTemplate } from './recipes'
+import { isBlankTemplate } from './recipes'
 import type { MenuEntry } from './menus'
 import { moveStage, removeStage } from './flow/flowModel'
 import { GAME, Thing, indexOfThing, itemsOfKind, nameOf, pathOfThing, problemsByThing, sectionOf, thingForPath, thingKey, usesOf } from './model'
@@ -113,7 +113,7 @@ export default function WorkshopPage() {
   const [params, setParams] = useSearchParams()
   const [ui, setUi] = useState<StoredUi>(() => loadUi(id))
   const urlSection = parseSection(params.get('section'))
-  // A blank game opens on Game (the starters); any other game opens on the table.
+  // A blank game opens on Game; any other game opens on the table.
   const section: SectionId = urlSection ?? ui.section ?? (definition && !isBlankTemplate(definition) ? 'board' : 'start')
   const sectionRef = useRef<SectionId>(section)
   sectionRef.current = section
@@ -303,10 +303,6 @@ export default function WorkshopPage() {
   }, [applyDef, selected, showToast, announce])
 
   // Deleting something that rules still mention asks first.
-  // First run: a brand-new blank game asks how to start.
-  const [starterGone, setStarterGone] = useState<boolean>(() => { try { return localStorage.getItem(`meepliton.workshop.starter.${id}`) === '1' } catch { return false } })
-  const dismissStarter = useCallback((): void => { setStarterGone(true); try { localStorage.setItem(`meepliton.workshop.starter.${id}`, '1') } catch { /* ignore */ } }, [id])
-  const [starterError, setStarterError] = useState<string | null>(null)
   const [deleteGuard, setDeleteGuard] = useState<{ thing: Thing; uses: ReturnType<typeof usesOf>; fromTable: boolean } | null>(null)
   /** `fromTable`: the delete was pressed on the canvas. The table is written out by hand first (one undo step) and nothing is selected afterwards. */
   const doDelete = useCallback((t: Thing, fromTable: boolean): void => {
@@ -974,14 +970,6 @@ export default function WorkshopPage() {
     { id: 'classic', label: 'Switch to the classic editor', run: () => navigate(`/designer/${id}?view=classic`) },
   ]
 
-  const starterApply = (starterId: string): void => {
-    const res = applyStarter(definition, starterId)
-    if ('error' in res) { setStarterError(res.error); return }
-    const title = STARTERS.find(x => x.id === starterId)?.title ?? 'a starter'
-    commit(`Start: ${title}`, () => res)
-    dismissStarter()
-    pickSection('board')
-  }
   const sectionProps: SectionProps = {
     section, gameId: id, def: definition, base, baseProblem, readOnly, dirty, role: editor.myRole, isExample: editor.isExample, canShare, canMakeAddOn: canMakeExpansion && !readOnly,
     diagnostics, errorCount, showProblems: () => setProblemsOpen(true), jumpToProblem, validateNow: editor.validateNow,
@@ -991,7 +979,6 @@ export default function WorkshopPage() {
     ui: {
       rulesExpanded: ui.rulesExpanded, setRulesExpanded: a => setUi(u => ({ ...u, rulesExpanded: a })),
     },
-    starters: { visible: !starterGone && !readOnly && isBlankTemplate(definition), error: starterError, apply: starterApply, dismiss: dismissStarter },
     settings: { options, values: previewValues, setValue: (oid, v) => setVariantValues(x => ({ ...x, [oid]: v })), addOns: switchable, ticked: tickedAddOns, toggleAddOn: a => setAddOns(l => (l.includes(a) ? l.filter(x => x !== a) : [...l, a])) },
     table: { preview, seat, seats, setSeat, reshuffle: () => setSeed(x => x + 1) },
     trying: { state: trying, players: tryCount, playerRange: [definition.meta.minPlayers, definition.meta.maxPlayers], setPlayers: n => { setTryPlayers(n); trying.startAgain() }, jumpToSource },
