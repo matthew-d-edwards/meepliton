@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { pickClass, isListPick, walkItems } from './picks'
+import { pickClass, isListPick, nounOfFrom, walkItems } from './picks'
+import type { GameDefinition } from '../../../../engine/types'
 import { uniqueLabel } from '../../fields'
 
 describe('picks', () => {
@@ -20,5 +21,19 @@ describe('uniqueLabel', () => {
     expect(uniqueLabel('Board', [])).toBe('Board')
     expect(uniqueLabel('Board', ['Board'])).toBe('Board 2')
     expect(uniqueLabel('Board', ['board', 'Board 2'])).toBe('Board 3')
+  })
+})
+
+describe('a pick is named from what it picks from', () => {
+  const def = { zones: [{ id: 'draw', scope: 'shared' }, { id: 'hand', scope: 'player' }], components: [{ id: 'cards', zone: 'draw' }, { id: 'discs', zone: 'hand' }], boards: [] } as unknown as GameDefinition
+  it('uses the noun of the set that starts in the place', () => {
+    expect(nounOfFrom('draw', def)).toBe('Card')
+    expect(nounOfFrom('me.hand', def)).toBe('Disc')
+  })
+  it('says Space, Player or Number for the other things', () => {
+    expect(nounOfFrom('spaces(board)', def)).toBe('Space')
+    expect(nounOfFrom('players', def)).toBe('Player')
+    expect(nounOfFrom('[1, 2, 3]', def)).toBe('Number')
+    expect(nounOfFrom('', def)).toBeNull()
   })
 })

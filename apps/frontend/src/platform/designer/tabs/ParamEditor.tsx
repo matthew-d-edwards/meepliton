@@ -1,11 +1,11 @@
-import type { ReactNode } from 'react'
 import type { ActionDef, Expr, ActionParamDef, ParamKind } from '../../../engine/types'
 import { CheckField, NumberField, SegField, TextField } from '../fields'
 import { useDesigner } from '../context'
 import { ExprSlot } from '../slots/RuleSlot'
 import { KindsFrom, SpaceFrom } from '../workshop/PickParts'
-import { LambdaCond, NumberLine } from '../workshop/sentence/Cards'
+import { LambdaCond, NumberLine, PickFromSlot } from '../workshop/sentence/Cards'
 import { baseEnv, paramsFor } from '../workshop/sentence/env'
+import { nounOfFrom } from '../workshop/sentence/picks'
 
 export const MAX_PARAMS = 6
 
@@ -100,11 +100,9 @@ interface Props {
   /** The choices before this one (later choices may depend on earlier ones). */
   earlier: ActionParamDef[]
   onChange: (p: ActionParamDef) => void
-  /** The Workshop passes its own picker for where the choices come from. */
-  fromSlot?: (set: (v: ActionParamDef['from']) => void) => ReactNode
 }
 
-export function ParamEditor({ path, param: pr, earlier, onChange, fromSlot }: Props) {
+export function ParamEditor({ path, param: pr, earlier, onChange }: Props) {
   const { readOnly, definition } = useDesigner()
   const before = earlier.map(x => x.name).filter(Boolean)
   const env = baseEnv(definition, { params: paramsFor(definition, earlier) })
@@ -133,11 +131,10 @@ export function ParamEditor({ path, param: pr, earlier, onChange, fromSlot }: Pr
           options={[{ value: 'list', label: 'A list' }, { value: 'walk', label: 'A walk' }]}
           onChange={v => onChange(setWalk(pr, v === 'walk'))} />
       )}
-      {listed && fromSlot && fromSlot(v => set({ from: v ?? '' }))}
-      {listed && !fromSlot && (
-        <ExprSlot path={`${path}.from`} label="Choices to pick from" value={pr.from} params={before}
-          hint="A list of things to choose from, such as me.hand."
-          onChange={v => set({ from: v ?? '' })} />
+      {listed && (
+        <PickFromSlot path={`${path}.from`} value={pr.from} env={env} ro={readOnly}
+          // An unnamed pick is named from what it picks from ("Card"), in the same change.
+          onChange={v => { const n = pr.label ? null : nounOfFrom(v, definition); set(n ? { from: v, label: n } : { from: v }) }} />
       )}
       {kind === 'amounts' && (
         <>

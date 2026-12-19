@@ -1,68 +1,40 @@
-// The pickers a move's picks need beyond "Choices come from" (PickFrom.tsx): the kinds of an amounts pick, and where a walk starts.
-// Each reads and writes the same rule text the engine stores, so what is chosen here reads the same in Fine-tune.
-import { useId, useState } from 'react'
+// The pickers a move's picks need beyond "From": the kinds of an amounts pick, and where a walk starts.
+// Each is the same short menu every slot has (the game's own things by name, then ways to make one); what is chosen is saved as the same rule text.
+import { useState } from 'react'
 import type { ActionParamDef, Expr, GameDefinition } from '../../../engine/types'
 import { previewGenerator } from '../boardGen'
 import { ExprSlot } from '../slots/RuleSlot'
-import { ChipInput } from '../ui'
-import { readList, writeList } from './PickFrom'
-import { baseEnv, isPiecePick, paramsFor } from './sentence/env'
+import { FineTune } from './sentence/FineTune'
+import { PickFromSlot } from './sentence/Cards'
+import { TypedMenu } from './sentence/Slots'
+import { H, SlotItem, VALUE_CAP, leafId } from './sentence/slotTypes'
+import { baseEnv, describe, isPiecePick, paramsFor } from './sentence/env'
 import { itemsOf, pickClass } from './sentence/picks'
+import { call, lit, ref } from './sentence/ast'
 
-const LIST = '__list__'
-const WRITE = '__write__'
 const asText = (v: Expr | undefined): string | null => (typeof v === 'string' ? v.trim() : v === undefined ? '' : null)
 
 // ── Kinds of an amounts pick ─────────────────────────────────────────────────
 
 /** The columns a piece type's kinds can come from: those written on its sets, such as a good's "kind". */
-function kindColumns(def: GameDefinition): { id: string; type: string; col: string }[] {
-  const out: { id: string; type: string; col: string }[] = []
-  for (const c of def.components) for (const col of new Set([...Object.keys(c.product ?? {}), ...Object.keys(c.props ?? {})])) out.push({ id: `${c.id}|${col}`, type: c.id, col })
+function kindColumns(def: GameDefinition): { type: string; col: string }[] {
+  const out: { type: string; col: string }[] = []
+  for (const c of def.components) for (const col of new Set([...Object.keys(c.product ?? {}), ...Object.keys(c.props ?? {})])) out.push({ type: c.id, col })
   return out
 }
 
-const kindsOfText = (type: string, col: string): string => `kindsOf("${type}", "${col}")`
-
-function kindsMode(def: GameDefinition, value: Expr | undefined): string {
-  const t = asText(value)
-  if (t === null) return WRITE
-  if (t === '') return ''
-  const ko = /^kindsOf\(\s*"([^"]*)"\s*,\s*"([^"]*)"\s*\)$/.exec(t)
-  if (ko && kindColumns(def).some(k => k.id === `${ko[1]}|${ko[2]}`)) return `${ko[1]}|${ko[2]}`
-  const list = readList(t)
-  if (list && list.length > 0 && def.components.length > 0 && writeList(def.components.map(c => c.id)) === writeList(list)) return 'types'
-  return list !== null ? LIST : WRITE
+/** The ways to say what the kinds are, by name: each kind of piece, or each value of a column. */
+function kindItems(def: GameDefinition): SlotItem[] {
+  const mk = (label: string, node: Expr, rank: number): SlotItem => ({ id: leafId(node), label, group: H.work, node, rank })
+  return [
+    ...(def.components.length > 0 ? [mk('each kind of piece', { op: 'list', items: def.components.map(c => lit(c.id)) }, 40)] : []),
+    ...kindColumns(def).map((k, i) => mk(`each ${k.col} of ${k.type}`, call('kindsOf', lit(k.type), lit(k.col)), 41 + i)),
+  ]
 }
 
-/** What the kinds of an amounts pick are: every piece type, the values of a column, a list typed in, or a rule. */
+/** What the kinds of an amounts pick are: every piece type, the values of a column, or a list written out. */
 export function KindsFrom({ path, def, value, readOnly, onChange }: { path: string; def: GameDefinition; value: Expr | undefined; readOnly: boolean; onChange: (v: Expr) => void }) {
-  const id = useId()
-  const [writing, setWriting] = useState(false)
-  const mode = writing ? WRITE : kindsMode(def, value)
-  const cols = kindColumns(def)
-  return (
-    <div className="dz-field">
-      <label className="dz-label" htmlFor={id}>Kinds</label>
-      <select id={id} value={mode} disabled={readOnly}
-        onChange={e => {
-          const v = e.target.value
-          setWriting(v === WRITE)
-          if (v === LIST) onChange(writeList(readList(asText(value) ?? '') ?? []))
-          else if (v === WRITE) onChange(asText(value) ?? '')
-          else if (v === 'types') onChange(writeList(def.components.map(c => c.id)))
-          else { const k = cols.find(x => x.id === v); if (k) onChange(kindsOfText(k.type, k.col)) }
-        }}>
-        <option value="" disabled>Choose the kinds</option>
-        {def.components.length > 0 && <option value="types">Each kind of piece</option>}
-        {cols.map(k => <option key={k.id} value={k.id}>{`${k.type}: each ${k.col}`}</option>)}
-        <option value={LIST}>A short list I type in</option>
-        <option value={WRITE}>Something else, written as a rule</option>
-      </select>
-      {mode === LIST && <ChipInput id={`${id}-list`} label="The kinds" values={readList(asText(value) ?? '') ?? []} readOnly={readOnly} placeholder="Type a kind and press Enter" onChange={vs => onChange(writeList(vs))} />}
-      {mode === WRITE && <ExprSlot path={path} label="Kinds" value={value} hint={'A list of kinds, such as ["wood", "clay"].'} onChange={v => onChange(v ?? '')} />}
-    </div>
-  )
+  return <PickFromSlot path={path} label="Kinds" value={value} env={baseEnv(def)} ro={readOnly} extra={kindItems(def)} onChange={onChange} />
 }
 
 // ── Where a walk starts ──────────────────────────────────────────────────────
@@ -83,60 +55,55 @@ interface Start { mode: string; board?: string; space?: string }
 
 function readStart(def: GameDefinition, value: Expr | undefined): Start {
   const t = asText(value)
-  if (t === null) return { mode: WRITE }
+  if (t === null) return { mode: 'other' }
   if (t === '') return { mode: '' }
   const so = /^spaceOf\(\s*(\w+)\s*\)$/.exec(t)
   if (so) return { mode: `piece:${so[1]}` }
   const sp = /^space\(\s*(\w+)\s*,\s*"([^"]*)"\s*\)$/.exec(t)
   if (sp && (def.boards ?? []).some(b => b.id === sp[1])) return { mode: FIXED, board: sp[1], space: sp[2] }
   if (/^\w+$/.test(t)) return { mode: `pick:${t}` }
-  return { mode: WRITE }
+  return { mode: 'other' }
 }
 
-/** "Start at" of a walk: a fixed space, where a piece chosen earlier is, or a space chosen earlier. */
+/** "Start at" of a walk: where a piece chosen earlier is, a space chosen earlier, or a particular space. */
 export function SpaceFrom({ path, def, value, earlier, readOnly, onChange }: {
   path: string; def: GameDefinition; value: Expr | undefined; earlier: ActionParamDef[]; readOnly: boolean; onChange: (v: Expr) => void
 }) {
-  const id = useId()
-  const [writing, setWriting] = useState(false)
+  const [fixedPicked, setFixedPicked] = useState(false)
   const env = baseEnv(def, { params: paramsFor(def, earlier) })
   const pieces = env.params.filter(p => isPiecePick(p, env))
   const spaces = env.params.filter(p => pickClass(p) === 'one' && !p.numeric && itemsOf(p.from, def) === 'space')
   const boards = (def.boards ?? []).filter(b => b.id)
-  const cur = writing ? { mode: WRITE } : readStart(def, value)
-  const options = cur.board ? spacesOf(def, cur.board) : []
-  const known = cur.mode === '' || cur.mode === WRITE || cur.mode === FIXED || pieces.some(p => `piece:${p.name}` === cur.mode) || spaces.some(p => `pick:${p.name}` === cur.mode)
+  const cur = fixedPicked && readStart(def, value).mode !== FIXED ? { mode: FIXED } as Start : readStart(def, value)
   const fixed = (board: string, space: string): string => `space(${board}, "${space}")`
+  const items: SlotItem[] = [
+    ...spaces.map((p, i) => ({ id: `pick:${p.name}`, label: describe(ref(p.name), env) ?? p.label, group: H.picks, rank: i })),
+    ...pieces.map((p, i) => ({ id: `piece:${p.name}`, label: `where ${describe(ref(p.name), env) ?? p.label} is`, group: H.work, rank: 10 + i })),
+    ...(boards.length > 0 ? [{ id: FIXED, label: 'a particular space', group: H.work, rank: 20 }] : []),
+  ]
+  const known = items.find(i => i.id === cur.mode)
+  const options = cur.board ? spacesOf(def, cur.board) : []
+  const pick = (it: SlotItem): void => {
+    if (it.id === FIXED) { setFixedPicked(true); const b = boards[0]; onChange(b ? fixed(b.id, spacesOf(def, b.id)[0]?.id ?? '0') : ''); return }
+    setFixedPicked(false)
+    if (it.id.startsWith('piece:')) onChange(`spaceOf(${it.id.slice(6)})`)
+    else if (it.id.startsWith('pick:')) onChange(it.id.slice(5))
+  }
+  const other = cur.mode === 'other' || (cur.mode !== '' && !known)
   return (
     <div className="dz-field">
-      <label className="dz-label" htmlFor={id}>Start at</label>
-      <select id={id} value={known ? cur.mode : WRITE} disabled={readOnly}
-        onChange={e => {
-          const v = e.target.value
-          setWriting(v === WRITE)
-          if (v === WRITE) onChange(asText(value) ?? '')
-          else if (v === FIXED) { const b = boards[0]; onChange(b ? fixed(b.id, spacesOf(def, b.id)[0]?.id ?? '0') : '') }
-          else if (v.startsWith('piece:')) onChange(`spaceOf(${v.slice(6)})`)
-          else if (v.startsWith('pick:')) onChange(v.slice(5))
-        }}>
-        <option value="" disabled>Choose where it starts</option>
-        {pieces.map(p => <option key={p.name} value={`piece:${p.name}`}>{`Where ${p.label.toLowerCase()} is`}</option>)}
-        {spaces.map(p => <option key={p.name} value={`pick:${p.name}`}>{`${p.label}, chosen earlier`}</option>)}
-        {boards.length > 0 && <option value={FIXED}>A fixed space</option>}
-        <option value={WRITE}>Something else, written as a rule</option>
-      </select>
+      <span className="dz-label">Start at</span>
+      {other
+        ? <FineTune><ExprSlot path={path} label="Start at" value={value} hint="Where the walk begins, such as spaceOf(piece)." onChange={v => onChange(v ?? '')} /></FineTune>
+        : <TypedMenu label="Start at" text={known?.label ?? (cur.mode === '' ? 'Choose' : 'a particular space')} items={items} currentId={known?.id ?? null} ro={readOnly} onPick={pick} />}
       {cur.mode === FIXED && cur.board && (
-        <div className="dz-grid-2">
-          <select aria-label="Board" value={cur.board} disabled={readOnly} onChange={e => onChange(fixed(e.target.value, spacesOf(def, e.target.value)[0]?.id ?? '0'))}>
-            {boards.map(b => <option key={b.id} value={b.id}>{b.label || b.id}</option>)}
-          </select>
-          <select aria-label="Space" value={cur.space} disabled={readOnly} onChange={e => onChange(fixed(cur.board ?? '', e.target.value))}>
-            {!options.some(o => o.id === cur.space) && <option value={cur.space}>{cur.space}</option>}
-            {options.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
-          </select>
-        </div>
+        <span className="dz-fbox">
+          <TypedMenu label="Board" text={boards.find(b => b.id === cur.board)?.label || cur.board} items={boards.map((b, i) => ({ id: b.id, label: b.label || b.id, group: H.spaces, rank: i }))} currentId={cur.board} ro={readOnly}
+            onPick={it => onChange(fixed(it.id, spacesOf(def, it.id)[0]?.id ?? '0'))} />
+          <TypedMenu label="Space" text={options.find(o => o.id === cur.space)?.label ?? cur.space ?? ''} cap={VALUE_CAP} items={options.map((o, i) => ({ id: o.id, label: o.label, group: H.spaces, rank: i }))} currentId={cur.space ?? null} ro={readOnly}
+            onPick={it => onChange(fixed(cur.board ?? '', it.id))} />
+        </span>
       )}
-      {(!known || cur.mode === WRITE) && <ExprSlot path={path} label="Start at" value={value} hint="Where the walk begins, such as spaceOf(piece)." onChange={v => onChange(v ?? '')} />}
     </div>
   )
 }

@@ -537,9 +537,10 @@ export function CondInline({ node, env, onChange, ro, label }: { node: Expr; env
 
 // ── Lists ────────────────────────────────────────────────────────────────────
 
-type LKind = 'choice' | 'literal' | 'unary' | 'sortBy' | 'spaces' | 'filter' | 'map' | 'call' | 'without' | 'reverse' | 'take' | 'drop' | 'range' | 'chip'
+type LKind = 'empty' | 'boardPieces' | 'choice' | 'literal' | 'unary' | 'sortBy' | 'spaces' | 'filter' | 'map' | 'call' | 'without' | 'reverse' | 'take' | 'drop' | 'range' | 'chip'
 
 function classifyList(n: Expr | Arg | undefined, env: Env): LKind {
+  if (n === '') return 'empty'
   if (n === undefined || isLambda(n)) return 'chip'
   const k = keyOf(n)
   if (listChoices(env).some(c => keyOf(c.node) === k)) return 'choice'
@@ -552,7 +553,7 @@ function classifyList(n: Expr | Arg | undefined, env: Env): LKind {
   const lam = (i: number): boolean => a[i] !== undefined && isLambda(a[i])
   switch (n.fn) {
     case 'spaces': return a.length === 1 ? 'spaces' : 'chip'
-    case 'filter': return a.length === 2 && lam(1) ? 'filter' : 'chip'
+    case 'filter': return a.length === 2 && lam(1) ? (a[1] !== undefined && isLambda(a[1]) && a[1].body === true && boardChoices(env).some(c => keyOf(c.node) === keyOf(a[0])) ? 'boardPieces' : 'filter') : 'chip'
     case 'map': return a.length === 2 && lam(1) ? 'map' : 'chip'
     case 'without': return a.length === 2 ? 'without' : 'chip'
     case 'reverse': return a.length === 1 ? 'reverse' : 'chip'
@@ -568,7 +569,7 @@ export const isList = (n: Expr | Arg | undefined, env: Env): boolean => classify
 
 const LIST_KIND_WORDS: Record<string, string> = {
   sortBy: 'sorted by a value', spaces: 'every space of', filter: 'only those that match', map: 'a value for each one', without: 'without one thing', reverse: 'in the opposite order',
-  take: 'the first few', drop: 'all but the first few', range: 'the numbers from one to another', literal: 'a list I write out',
+  take: 'the first few', drop: 'all but the first few', range: 'the numbers from one to another', literal: 'a list I write out', boardPieces: 'every piece on', empty: 'Choose',
 }
 function listKindWords(kind: LKind, node: Expr): string {
   if (kind === 'unary' && isCall(node)) return UNARY_LIST[node.fn] ?? node.fn
@@ -577,9 +578,10 @@ function listKindWords(kind: LKind, node: Expr): string {
 }
 
 /** A list: a place, all players, every space of a board, the result of a calculation, or one of those narrowed down ("that match ..."). */
-export function ListSlot({ label, node, env, onChange, ro, depth = 0, want }: { label: string; node: Expr; env: Env; onChange: (n: Expr) => void; ro: boolean; depth?: number; want?: SlotType }) {
+export function ListSlot({ label, node, env, onChange, ro, depth = 0, want, extra = [] }: { label: string; node: Expr; env: Env; onChange: (n: Expr) => void; ro: boolean; depth?: number; want?: SlotType; /** More things to offer, by name (the kinds of a piece). */ extra?: SlotItem[] }) {
   const [full, setFull] = useState(false)
-  const kind = classifyList(node, env)
+  const hit = extra.find(i => i.node !== undefined && leafId(i.node) === leafId(node))
+  const kind: LKind = hit ? 'choice' : classifyList(node, env)
   const choices = listChoices(env)
   const k = keyOf(node)
   const idx = kind === 'choice' ? choices.findIndex(c => keyOf(c.node) === k) : -1
@@ -597,6 +599,7 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want }: { 
     if (v.startsWith('un:')) { onChange(call(v.slice(3), boards[0]?.node ?? ref('me'))); return }
     if (v === 'k:sortBy') { onChange(wrap((inner, nm, e2) => call('sortBy', inner, lambda(nm, defaultBody(e2, nm, ek))))()); return }
     if (v === 'k:spaces') { onChange(call('spaces', boards[0].node)); return }
+    if (v === 'k:boardPieces') { onChange(call('filter', boards[0].node, lambda('x', true))); return }
     if (v === 'k:filter') { onChange(wrap((inner, nm, e2) => call('filter', inner, lambda(nm, formulaCondition(e2))))()); return }
     if (v === 'k:map') { onChange(wrap((inner, nm, e2) => call('map', inner, lambda(nm, defaultBody(e2, nm, ek))))()); return }
     if (v === 'k:take') onChange(call('take', node, 1))
@@ -635,14 +638,15 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want }: { 
   ) : (() => {
     const lw: SlotType = want ?? (ek === 'unknown' ? 'list' : typeOfElem(ek))
     const items: SlotItem[] = slotItems(env, lw)
-    if (boards.length > 0) items.push({ id: 'k:spaces', label: 'every space of a board', group: H.work, op: 'k:spaces', rank: 20 })
+    if (boards.length > 0) items.push({ id: 'k:spaces', label: 'every space of a board', group: H.work, op: 'k:spaces', rank: 20 }, { id: 'k:boardPieces', label: 'every piece on a board', group: H.work, op: 'k:boardPieces', rank: 21 })
+    items.push(...extra)
     if (nest) {
-      items.push({ id: 'k:filter', label: 'only those that match a test', group: H.work, op: 'k:filter', rank: -5 })
+      items.push({ id: 'k:filter', label: 'only those that…', group: H.work, op: 'k:filter', rank: -5 })
       items.push({ id: 'k:sortBy', label: 'sorted by a value', group: H.work, op: 'k:sortBy', rank: -4 })
     }
-    items.push({ id: 'k:literal', label: 'a list I write out', group: H.typeIn, op: 'k:literal', rank: 30 })
-    const curId = kind === 'choice' && idx >= 0 ? leafId(choices[idx].node) : kind === 'chip' ? null : value.startsWith('k:') ? value : null
-    const text = kind === 'choice' ? (idx >= 0 ? choices[idx].label : wordsOf(node, env)) : kind === 'chip' ? `${wordsOf(node, env).slice(0, 80)} (kept as it is)` : listKindWords(kind, node)
+    items.push({ id: 'k:literal', label: 'a list…', group: H.typeIn, op: 'k:literal', rank: 30 })
+    const curId = hit ? hit.id : kind === 'choice' && idx >= 0 ? leafId(choices[idx].node) : kind === 'chip' ? null : value.startsWith('k:') ? value : null
+    const text = hit ? hit.label : kind === 'choice' ? (idx >= 0 ? choices[idx].label : wordsOf(node, env)) : kind === 'chip' ? `${wordsOf(node, env).slice(0, 80)} (kept as it is)` : listKindWords(kind, node)
     return (
       <TypedMenu label={label} text={text} items={items} currentId={curId} ro={ro} onOther={() => setFull(true)}
         onPick={it => { if (it.node !== undefined) onChange(it.node); else if (it.op) apply(it.op) }} />
@@ -668,7 +672,7 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want }: { 
       </span>
     )
   }
-  if (!isCall(node) || kind === 'choice' || kind === 'chip') {
+  if (!isCall(node) || kind === 'choice' || kind === 'chip' || kind === 'empty') {
     return <span className="dz-fbox">{select}{kind === 'chip' && <Chip e={node} env={env} />}</span>
   }
   const a = node.args
@@ -695,7 +699,7 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want }: { 
         </span>
       )
     }
-    case 'spaces': return <span className="dz-fbox">{select}<PickBoard label={label} node={inner(a[0])} env={env} ro={ro} onChange={v => setArg(0, v)} /></span>
+    case 'spaces': case 'boardPieces': return <span className="dz-fbox">{select}<PickBoard label={label} node={inner(a[0])} env={env} ro={ro} onChange={v => setArg(0, v)} /></span>
     case 'call': {
       const uc = userCall(node, env)
       if (!uc) return <span className="dz-fbox">{select}</span>

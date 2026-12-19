@@ -7,11 +7,9 @@ import { MAX_PARAMS, ParamEditor, isWalk, paramsOf, withParams } from '../../tab
 import { ActionFields } from '../../tabs/RulesTab'
 import { ActionComfort, StageComfort } from '../ComfortCard'
 import { InputMapping } from '../InputMapping'
-import { PickFrom, boardLists, readList } from '../PickFrom'
 import { parseText } from '../sentence/ast'
 import { CondCard, ScriptCard } from '../sentence/Cards'
 import { Env, envForAction } from '../sentence/env'
-import { nounOfFrom } from '../sentence/picks'
 import { HAND, sayExpr } from '../sentence/words'
 import { FineScope, FineTune } from '../sentence/FineTune'
 import './rules.css'
@@ -20,18 +18,6 @@ type Update = (fn: (d: GameDefinition) => GameDefinition) => void
 
 const KIND_WORDS: Record<string, string> = { pick: 'one thing', pickMany: 'several things', order: 'things in an order', number: 'a number', amounts: 'amounts', text: 'some text' }
 const kindWord = (k: string | undefined): string => KIND_WORDS[k ?? 'pick'] ?? 'one thing'
-
-/** A list that is just a place ("Hand") or one of your own places ("me.hand"), or a typed short list: the picker already says it. */
-function isPlain(def: GameDefinition, from: Expr | undefined): boolean {
-  if (from === undefined || from === '') return true
-  if (typeof from !== 'string') return false
-  const t = from.trim()
-  if (def.zones.some(z => z.id === t && z.scope === 'shared')) return true
-  if (boardLists(def).some(b => b.value === t) || (def.boards ?? []).some(b => b.id === t)) return true
-  const own = /^me\.(\w+)$/.exec(t)
-  if (own && def.zones.some(z => z.id === own[1] && z.scope === 'player')) return true
-  return /^\[.*\]$/s.test(t)
-}
 
 /** An expression in plain words, once the server has read it; "worked out by hand" when words do not exist, null while reading. */
 function useSaid(expr: Expr | undefined, env: Env): string | null {
@@ -49,34 +35,15 @@ function useSaid(expr: Expr | undefined, env: Env): string | null {
   return text
 }
 
-/** Where a pick's choices come from, in words. */
-function fromWords(def: GameDefinition, from: Expr | undefined, said: string | null): string | null {
-  if (from === undefined || from === '') return null
-  if (typeof from === 'string') {
-    const t = from.trim()
-    const z = def.zones.find(x => x.id === t && x.scope === 'shared')
-    if (z) return z.label || z.id
-    const bl = boardLists(def).find(b => b.value === t)
-    if (bl) return bl.label.toLowerCase()
-    const own = /^me\.(\w+)$/.exec(t)
-    const oz = own ? def.zones.find(x => x.id === own[1] && x.scope === 'player') : undefined
-    if (oz) return `your ${(oz.label || oz.id).toLowerCase()}`
-    const list = readList(t)
-    if (list) return list.join(', ')
-  }
-  return said ?? '\u2026'
-}
-
-function Pick({ def, path, pick: pr, index: k, earlier, env, readOnly, onChange, onRemove }: {
-  def: GameDefinition; path: string; pick: ActionParamDef; index: number; earlier: ActionParamDef[]; env: Env; readOnly: boolean
+function Pick({ path, pick: pr, index: k, earlier, env, readOnly, onChange, onRemove }: {
+  path: string; pick: ActionParamDef; index: number; earlier: ActionParamDef[]; env: Env; readOnly: boolean
   onChange: (p: ActionParamDef) => void; onRemove: () => void
 }) {
   const kind = pr.kind ?? 'pick'
   // A pick that still needs its first answer opens by itself once; after that it opens and closes only by hand.
   const [startOpen] = useState(() => (pr.from === undefined || pr.from === '') && (pr.start === undefined || pr.start === ''))
   const lists = kind === 'pick' || kind === 'pickMany' || (kind === 'order' && !isWalk(pr))
-  const said = useSaid(lists && !isPlain(def, pr.from) ? pr.from : undefined, env)
-  const from = lists ? fromWords(def, pr.from, said) : null
+  const from = useSaid(lists && pr.from !== undefined && pr.from !== '' ? pr.from : undefined, env)
   return (
     <li className="dz-ru-pick">
       <details open={startOpen}>
@@ -88,20 +55,7 @@ function Pick({ def, path, pick: pr, index: k, earlier, env, readOnly, onChange,
           </span>
         </summary>
         <div className="dz-ru-pick-body">
-          <ParamEditor path={path} param={pr} earlier={earlier} onChange={onChange}
-            fromSlot={put => {
-              // An unnamed pick is named from what it picks from ("Card"), in the same change.
-              const set = (v: Expr | undefined): void => { const n = pr.label ? null : nounOfFrom(v, def); if (n) onChange({ ...pr, from: v ?? '', label: n }); else put(v) }
-              return isPlain(def, pr.from)
-              ? <PickFrom path={`${path}.from`} def={def} value={pr.from} params={earlier.map(x => x.name)} readOnly={readOnly} onChange={set} />
-              : (
-                <div className="dz-field">
-                  <span className="dz-label">Choices come from</span>
-                  <p className="dz-ru-said">{said ?? '\u2026'}</p>
-                  <FineTune><PickFrom path={`${path}.from`} def={def} value={pr.from} params={earlier.map(x => x.name)} readOnly={readOnly} onChange={set} /></FineTune>
-                </div>
-              )
-            }} />
+          <ParamEditor path={path} param={pr} earlier={earlier} onChange={onChange} />
           {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={onRemove}>Remove<span className="sr-only"> pick {pr.label || pr.name}</span></button>}
         </div>
       </details>
@@ -129,7 +83,7 @@ export function MoveCard({ def, index: i, update, readOnly }: { def: GameDefinit
         {picks.length > 0 && (
           <ol className="dz-ru-picklist">
             {picks.map((pr, k) => (
-              <Pick key={k} def={def} path={`${p}.params[${k}]`} pick={pr} index={k} earlier={picks.slice(0, k)} env={env} readOnly={readOnly}
+              <Pick key={k} path={`${p}.params[${k}]`} pick={pr} index={k} earlier={picks.slice(0, k)} env={env} readOnly={readOnly}
                 onChange={n => upd(withParams(a, picks.map((x, j) => (j === k ? n : x))))}
                 onRemove={() => upd(withParams(a, picks.filter((_, j) => j !== k)))} />
             ))}

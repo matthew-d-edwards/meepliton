@@ -11,6 +11,7 @@ import { formatKeepingNotes, hasNotes, parseScriptKeepingComments } from './comm
 import { Env, subjectCols, subjectOf } from './env'
 import { FormulaSlot, ListSlot, classify, defaultListNode, isFormula, isListValue } from './Formula'
 import { defaultCondition } from './defaults'
+import type { SlotItem } from './slotTypes'
 import { Chip } from './Steps'
 import { CondLines, StepList } from './Steps'
 
@@ -301,5 +302,30 @@ export function FormulaCard({ value, onChange, emptyHint, setLabel, starter, ...
             )
             : <div className="dz-locked"><p className="dz-hint"><Chip e={read} env={p.env} /></p><p className="dz-hint">No sentence for this yet. Use Fine-tune.</p></div>}
     </CardShell>
+  )
+}
+
+/**
+ * Where a pick's choices come from: the one menu every list slot has (the game's own places by name, then ways to make a list).
+ * The saved value stays what it was (rule text, or a rule tree); text that cannot be read in words is kept and shown as code.
+ */
+export function PickFromSlot({ path, label = 'From', value, onChange, env, ro, extra }: {
+  path: string; label?: string; value: Expr | undefined; onChange: (v: Expr) => void; env: Env; ro: boolean; extra?: SlotItem[]
+}) {
+  const { src, edit } = useSource(value, 'expr', v => onChange((v ?? '') as Expr), false)
+  const diags = useFieldDiagnostics(path)
+  return (
+    <div className="dz-field" id={fieldId(path)} tabIndex={-1}>
+      <span className="dz-label">{label}</span>
+      {src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading{'\u2026'}</p>
+        : src.state === 'locked' ? (
+          <>
+            <Locked src={src} />
+            {!ro && <FineTune focusPath={path}><ExprSlot path={path} label={label} value={value} onChange={v => onChange(v ?? '')} /></FineTune>}
+          </>
+        )
+        : <ListSlot label={label} node={src.node as Expr} env={env} ro={ro} extra={extra} onChange={n => edit(n)} />}
+      <DiagnosticList items={diags} />
+    </div>
   )
 }
