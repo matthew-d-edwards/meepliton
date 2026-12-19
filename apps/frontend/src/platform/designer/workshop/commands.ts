@@ -4,7 +4,7 @@ import type { ActionDef, BoardDef, Expr, ComponentSet, GameDefinition, OptionDef
 import { ValueOwner, valueIds, valuesOf, withBoardWho, withValues } from '../../../engine/values'
 import { uniqueId, uniqueLabel } from '../fields'
 import { knownProps } from './sentence/env'
-import { call, get, ref } from './sentence/ast'
+import { assign, call, get, ref } from './sentence/ast'
 import { dropWidgetsOf } from './grid/gridModel'
 import { GAME, SECTIONS, Thing, indexOfThing, sectionOf, thingForPath } from './model'
 
@@ -51,6 +51,12 @@ function putActionInStage(def: GameDefinition, action: ActionDef, stageId?: stri
 }
 
 export const PASS_EFFECT = 'current = next(me);'
+/** A script with "pass the turn to the next player" after what it already does, in the form it is written in. */
+export function withPass(script: Script | undefined): Script {
+  if (Array.isArray(script)) return [...script, assign(ref('current'), call('next', ref('me')))]
+  const t = (script ?? '').trimEnd()
+  return t === '' ? PASS_EFFECT : `${t}\n${PASS_EFFECT}`
+}
 
 // ── Adding things (palette, outline, drops) ──────────────────────────────────
 

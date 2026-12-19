@@ -243,7 +243,7 @@ describe('what the Workshop works out itself', () => {
     actions: [{ id: 'score', label: 'Score a point', params: [], require: [], effect }] } as unknown as GameDefinition)
 
   it('reads "Not reached" for a stage nothing leads to, and Connect clears it', () => {
-    const blank = blankWith('me.score += 1;')
+    const blank = blankWith('me.score += 1; current = next(me);')
     const added = appendAfter(blank, 'play')
     if (!added.ok) throw new Error(added.reason)
     const own = ownProblems(added.def)
@@ -381,5 +381,24 @@ describe('messages from the test games', () => {
   it('say ids in words', () => {
     expect(plainRuntime(crazy, "Action 'playCard' failed in phase 'play'.")).toBe('Action \u201CPlay\u201D failed in stage \u201CPlay\u201D.')
     expect(plainRuntime(null, 'bad takeFromHand call')).toBe('bad take from hand call')
+  })
+})
+
+describe('a stage whose turn never passes', () => {
+  const base = (effect: unknown, extra: Record<string, unknown> = {}): GameDefinition => ({
+    schemaVersion: 4, meta: { name: 'T', description: '', minPlayers: 2, maxPlayers: 2 }, components: [], zones: [], vars: [],
+    phases: [{ id: 'play', label: 'Play', active: 'current', actions: ['go'] }], actions: [{ id: 'go', label: 'Go', params: [], require: [], effect }], ...extra,
+  }) as unknown as GameDefinition
+  it('is a problem with a one-click fix that adds the pass to each move', () => {
+    const d = base('log("x");')
+    const p = ownProblems(d).find(x => x.code === 'turn-never-passes')
+    expect(p?.text).toBe('Turn never passes')
+    const r = applyFix(d, p!)
+    expect(r?.def.actions[0].effect).toBe('log("x");\ncurrent = next(me);')
+    expect(ownProblems(r!.def).some(x => x.code === 'turn-never-passes')).toBe(false)
+  })
+  it('is quiet when a move, in steps or text, passes the turn', () => {
+    expect(ownProblems(base('current = next(me);')).some(x => x.code === 'turn-never-passes')).toBe(false)
+    expect(ownProblems(base([{ op: 'assign', target: { op: 'ref', name: 'current' }, value: { op: 'ref', name: 'me' } }])).some(x => x.code === 'turn-never-passes')).toBe(false)
   })
 })

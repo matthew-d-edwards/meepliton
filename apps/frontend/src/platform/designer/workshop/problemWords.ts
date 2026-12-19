@@ -12,12 +12,13 @@ import { buildFlow } from './flow/flowModel'
 import { withGoto } from './flow/nextModel'
 import { blocksOf, ownerOf, resetBlock, statusOf } from './blocks/blockModel'
 import { kindOf } from './blocks/registry'
+import { changesTurn } from './sentence/env'
 import { GAME, Thing, nameOf, thingForPath, thingKey } from './model'
 import { SECTION_META, SectionId, sectionForPath } from './sectionMap'
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
-export type FixKind = 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild'
+export type FixKind = 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'passTurn'
 /** A one-click repair. `arg` is the id it needs (a stage, an action). */
 export interface ProblemFix { kind: FixKind; label: string; arg?: string }
 
@@ -329,6 +330,14 @@ export function connectFrom(def: GameDefinition, id: string): { from: PhaseDef; 
   return null
 }
 
+/** A one-at-a-time stage with moves where nothing, anywhere in the game, hands the turn on: the same player would go on for ever. */
+export function turnNeverPasses(def: GameDefinition, ph: PhaseDef): boolean {
+  if (ph.mode === 'simultaneous' || (ph.active !== undefined && ph.active !== 'current') || def.meta.maxPlayers < 2) return false
+  const mine = (ph.actions ?? []).map(id => def.actions.find(a => a.id === id)).filter((a): a is ActionDef => !!a)
+  if (mine.length === 0) return false
+  return !changesTurn([...mine.map(a => a.effect), def.rules?.map(r => r.do), def.procedures?.map(p => p.body), def.phases.map(p => p.rules?.map(r => r.do))])
+}
+
 /** The problems found by reading the definition itself (no server): a stage nothing leads to, and blocks that are broken. */
 export function ownProblems(def: GameDefinition): Problem[] {
   const out: Problem[] = []
@@ -339,6 +348,7 @@ export function ownProblems(def: GameDefinition): Problem[] {
       out.push(stageProblem(def, s.id, 'Not reached \u00B7 nothing leads here', 'stage-not-reached', connectFrom(def, s.id) ? { kind: 'connect', label: 'Connect', arg: s.id } : null))
     }
   }
+  for (const s of def.phases) if (turnNeverPasses(def, s)) out.push(stageProblem(def, s.id, 'Turn never passes', 'turn-never-passes', { kind: 'passTurn', label: 'Pass after each move', arg: s.id }))
   def.actions.forEach((a, i) => {
     const e = a.effect
     if (e === undefined || (typeof e === 'string' && e.trim() === '') || (Array.isArray(e) && e.length === 0)) out.push(ownProblem(def, `actions[${i}].effect`, a.id, 'Does nothing yet', 'move-does-nothing', null))
@@ -432,6 +442,12 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
       return { def: { ...def, phases: def.phases.map((s, j) => (j === i ? { ...s, actions: kept } : s)) }, select: p.target.thing, message: `Removed moves that no longer exist from ${p.thing}.` }
     }
     case 'rebuild': { const r = resetBlock(def, fix.arg ?? ''); return 'error' in r ? null : { def: r.def, message: r.message } }
+    case 'passTurn': {
+      const ph = def.phases.find(s => s.id === fix.arg)
+      if (!ph || !turnNeverPasses(def, ph)) return null
+      const ids = new Set(ph.actions ?? [])
+      return { def: { ...def, actions: def.actions.map(a => (ids.has(a.id) ? { ...a, effect: C.withPass(a.effect) } : a)) }, select: { kind: 'stage', id: ph.id }, message: 'Every move here now passes the turn.' }
+    }
     case 'addStage': return C.addStage(def)
     case 'showValue': return C.setValue(def, fix.arg ?? '', { show: true }, `${labelOfId(def, fix.arg ?? '')} is now shown.`)
     default: return null

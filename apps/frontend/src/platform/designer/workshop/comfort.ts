@@ -13,7 +13,7 @@ export const UNDO_OPTIONS: { value: UndoMode; label: string; hint: string }[] = 
 ]
 
 export const END_OPTIONS: { value: EndMode; label: string; hint: string }[] = [
-  { value: 'auto', label: 'Automatically', hint: 'The turn passes as soon as the rules pass it.' },
+  { value: 'auto', label: 'Automatically', hint: 'A move passes the turn only when it has a pass step.' },
   { value: 'manual', label: 'The player presses End turn', hint: 'When the rules would pass the turn, the player gets an End turn button first (and a chance to take moves back).' },
   { value: 'anytime', label: 'End turn any time', hint: 'As above, and the player may also end the turn early, at any point.' },
 ]
