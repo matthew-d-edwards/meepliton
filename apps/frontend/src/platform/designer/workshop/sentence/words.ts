@@ -6,9 +6,9 @@
 // The words are read-only; changing them goes through the editors.
 import type { Expr, GameDefinition, Lambda, Stmt } from '../../../../engine/types'
 import { isToggleValue, valueNamed } from '../../../../engine/values'
-import { Arg, isLambda, keyOf, readEmptiness, readTop } from './ast'
+import { Arg, isLambda, isRef, keyOf, readEmptiness, readHasOneOfYours, readTop } from './ast'
 import { type Env, knownProps } from './env'
-import { inNouns, placeNoun } from './picks'
+import { generalNoun, inNouns, itemsOf, pickClass, placeNoun } from './picks'
 import { readDeal, readDraw } from './presets'
 
 type Node = Exclude<Expr, string | number | boolean | null>
@@ -446,11 +446,16 @@ function sayEmptiness(e: Extract<Node, { op: 'binary' }>, cx: Cx): string | null
   const u = r.place
   if (isNode(u) && u.op === 'call' && userFn(cx.env.def, u.fn)) return sayUser(u.fn, u.args, cx, r.empty ? 'empty' : 'some')
   const inner = say(u, cx)
+  // A space the move picks: "Space has a piece", not "Space is not empty".
+  const spacePick = !r.empty && isRef(u) && cx.env.params.some(p => p.name === (u as { name: string }).name && pickClass(p) === 'one' && !p.numeric && itemsOf(p.from, cx.env.def) === 'space')
+  if (spacePick) return fit([inner], () => `${inner} has a ${generalNoun(cx.env.def)}`)
   return fit([inner], () => `${inner} is ${r.empty ? '' : 'not '}empty`)
 }
 
 function sayBinary(e: Extract<Node, { op: 'binary' }>, cx: Cx): string {
   const op = e.operator
+  const own = readHasOneOfYours(e)
+  if (own) { const inner = say(own, cx); return fit([inner], () => `${inner} has one of yours`) }
   const empty = sayEmptiness(e, cx)
   if (empty !== null) return empty
   if (op === '+' && isTextish(e)) {

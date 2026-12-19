@@ -1,6 +1,6 @@
 // New steps and conditions the "Add a step" and "Add a condition" menus start from. Each is a whole, valid piece the designer then edits.
 import type { Expr, Stmt } from '../../../../engine/types'
-import { assign, bin, call, cmd, get, isCall, isNothing, isRef, isSomething, keyOf, lambda, lit, dealFromTop, ref } from './ast'
+import { assign, bin, call, cmd, get, hasOneOfYours, isCall, isNothing, isRef, isSomething, keyOf, lambda, lit, dealFromTop, ref } from './ast'
 import { amountKinds, generalNoun, itemsOf, pickClass, pluralOf } from './picks'
 import { Env, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { spaced } from './words'
@@ -255,6 +255,20 @@ function subjectStarters(env: Env): Starter<Expr>[] {
   return out
 }
 
+/** For each pick of a space: it is empty, it has a piece, it has one of yours (when pieces can belong to a player). */
+function spacePickStarters(env: Env): Starter<Expr>[] {
+  const mine = env.def.components.some(c => c.scope === 'player')
+  const noun = generalNoun(env.def)
+  return env.params.filter(p => pickClass(p) === 'one' && !p.numeric && itemsOf(p.from, env.def) === 'space').flatMap(p => {
+    const who = sentenceCase(describe(ref(p.name), env) ?? p.name)
+    return [
+      { id: `spaceEmpty-${p.name}`, label: `${who} is empty`, make: () => isNothing(ref(p.name)) },
+      { id: `spaceHas-${p.name}`, label: `${who} has a ${noun}`, make: () => isSomething(ref(p.name)) },
+      ...(mine ? [{ id: `spaceMine-${p.name}`, label: `${who} has one of yours`, make: () => hasOneOfYours(ref(p.name)) }] : []),
+    ] as Starter<Expr>[]
+  })
+}
+
 /** "<place> holds the amounts chosen": one for each place that can pay, for each pick of amounts. */
 function amountStarters(env: Env): Starter<Expr>[] {
   const out: Starter<Expr>[] = []
@@ -287,7 +301,7 @@ function conditionStartersRaw(env: Env): Starter<Expr>[] {
   }
   if (nv) { const sv = nv.scope === 'shared' ? ref(nv.id) : get(ref('me'), nv.id); out.push({ id: 'compare', label: `${sentenceCase(said(sv))} is at least\u2026`, make: () => bin('>=', sv, 1) }) }
   if (pz) out.push({ id: 'anyPlayer', label: `Any player has an empty ${zoneLabel(env.def, pz)}`, make: () => { const nm = freshName(env, 'p'); return call('any', ref('players'), lambda(nm, isNothing(get(ref(nm), pz)))) } })
-  out.unshift(...amountStarters(env))
+  out.unshift(...spacePickStarters(env), ...amountStarters(env))
   if (out.length === 0) out.push({ id: 'compare', label: 'A number is at least\u2026', make: () => bin('>=', 1, 1) })
   if (out.length <= CONDITION_CAP) return out
   return [...out.slice(0, CONDITION_CAP - 1), { id: 'more', label: 'More\u2026', children: out.slice(CONDITION_CAP - 1) }]

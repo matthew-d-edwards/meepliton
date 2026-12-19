@@ -18,6 +18,17 @@ export const dealFromTop = (from: Expr, to: Expr, n: Expr): Stmt => cmd('move', 
 /** A place with nothing in it, and one with something in it: `count(place) == 0` and `count(place) > 0`. */
 export const isNothing = (place: Expr): Expr => bin('==', call('count', place), 0)
 export const isSomething = (place: Expr): Expr => bin('>', call('count', place), 0)
+/** A space with one of yours on it: something is there, and the last piece's owner is you. */
+export const hasOneOfYours = (space: Expr): Expr => bin('&&', isSomething(space), bin('==', get(call('last', space), 'owner'), ref('me')))
+export function readHasOneOfYours(n: unknown): Expr | null {
+  if (!isBin(n, '&&')) return null
+  const some = readEmptiness(n.left)
+  if (!some || some.empty || !isBin(n.right, '==') || !isRef(n.right.right, 'me')) return null
+  const l = n.right.left as unknown
+  const g = l as { op?: string; prop?: string; target?: unknown }
+  if (g.op !== 'get' || g.prop !== 'owner' || !isCall(g.target, 'last') || g.target.args.length !== 1 || keyOf(g.target.args[0] as Expr) !== keyOf(some.place)) return null
+  return some.place
+}
 /** The place of a test that was made by `isNothing` or `isSomething`, and which of the two it was. */
 export function readEmptiness(n: unknown): { place: Expr; empty: boolean } | null {
   if (isBin(n, '==') && isCall(n.left, 'count') && n.left.args.length === 1 && n.right === 0) return { place: n.left.args[0] as Expr, empty: true }
