@@ -45,7 +45,7 @@ export function ActionMenu({ title, entries, at, onPick, onClose, plain = false 
 
   function activate(e: MenuEntry): void {
     if (e.children && e.children.length > 0 && !e.disabled) { setTrail(t => [...t, e]); setActive(0); return }
-    if (e.disabled && !e.children) return
+    if (e.disabled && !e.children && !e.fix) return
     onPick(e)
   }
 
@@ -94,9 +94,9 @@ export function ActionMenu({ title, entries, at, onPick, onClose, plain = false 
                       type="button"
                       role="menuitem"
                       tabIndex={idx === active ? 0 : -1}
-                      aria-disabled={e.disabled ? true : undefined}
+                      aria-disabled={e.disabled && !e.fix ? true : undefined}
                       aria-haspopup={e.children ? 'menu' : undefined}
-                      className={`dz-actionmenu-item${e.disabled ? ' dz-disabled' : ''}${g === 'remove' ? ' dz-danger' : ''}`}
+                      className={`dz-actionmenu-item${e.disabled && !e.fix ? ' dz-disabled' : ''}${g === 'remove' ? ' dz-danger' : ''}`}
                       onMouseEnter={() => setActive(idx)}
                       title={e.description}
                       onClick={() => activate(e)}
@@ -104,7 +104,7 @@ export function ActionMenu({ title, entries, at, onPick, onClose, plain = false 
                       <span className="dz-actionmenu-label">{e.label}</span>
                       {e.children && <span aria-hidden="true">{'\u203A'}</span>}
                       {e.shortcut && <span className="dz-actionmenu-key">{e.shortcut}</span>}
-                      {e.disabled && <span className="dz-actionmenu-desc">{e.disabled}</span>}
+                      {e.disabled && <span className="dz-actionmenu-desc">{e.fix ?? e.disabled}</span>}
                     </button>
                   )
                 })}

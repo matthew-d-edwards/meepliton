@@ -7,7 +7,8 @@ import { spaced } from './words'
 import { varType } from './slotTypes'
 import { plainWords } from './plainText'
 
-export interface Starter<T> { id: string; label: string; description?: string; disabled?: string; make?: () => T; /** Picking it opens the value list of the new line straight away. */ opensValue?: boolean; /** A second level: this entry opens a short list of its own. */ children?: Starter<T>[] }
+export type Need = 'hand' | 'pile' | 'pick'
+export interface Starter<T> { id: string; label: string; description?: string; disabled?: string; /** With `disabled`: the missing thing the entry can make on the spot, then do its step. */ fix?: Need; make?: () => T; /** Picking it opens the value list of the new line straight away. */ opensValue?: boolean; /** A second level: this entry opens a short list of its own. */ children?: Starter<T>[] }
 
 const sharedPlaces = (env: Env): string[] => env.def.zones.filter(z => z.scope === 'shared').map(z => z.id)
 const playerPlaces = (env: Env): string[] => env.def.zones.filter(z => z.scope === 'player').map(z => z.id)
@@ -95,20 +96,24 @@ function stepStartersRaw(env: Env): Starter<Stmt>[] {
   const space = env.params.find(p => pickClass(p) === 'one' && !p.numeric && itemsOf(p.from, env.def) === 'space')
   const noun = generalNoun(env.def)
   const needs = (ok: unknown, what: string): string | undefined => (ok ? undefined : `Needs ${what}`)
+  const canPick = env.actionId !== undefined
+  /** What one click can make when the entry is greyed: the first thing it lacks. */
+  const fixes = (...lacks: [unknown, Need | null][]): Need | undefined => lacks.find(([ok, n]) => !ok && n !== null)?.[1] ?? undefined
+  const pickFix: Need | null = canPick ? 'pick' : null
   const deals: Starter<Stmt>[] = []
   if (pile && hand) {
     const nm = freshName(env, 'p')
     deals.push({ id: 'deal', label: `Deal 5 from ${zoneLabel(env.def, pile)} to each ${zoneLabel(env.def, hand)}`, make: mk(() => ({ op: 'foreach', var: nm, in: ref('players'), do: [dealFromTop(ref(pile), get(ref(nm), hand), 5)] } as Stmt)) })
-  } else deals.push({ id: 'deal', label: 'Deal to each player', disabled: needs(pile, 'a pile') ?? 'Needs a hand' })
+  } else deals.push({ id: 'deal', label: 'Deal to each player', disabled: needs(pile, 'a pile') ?? 'Needs a hand', fix: pile ? 'hand' : 'pile' })
   const moves: Starter<Stmt>[] = [
-    { id: 'play', label: handed && to ? `Play ${name(handed)} to ${zoneLabel(env.def, to)}` : `Play a ${noun} to a place`, disabled: needs(handed, 'a pick') ?? needs(to, 'a place'), make: mk(() => cmd('move', handed as Expr, ref(to as string))) },
-    { id: 'gather', label: pile && others[0] ? `Gather ${zoneLabel(env.def, others[0])} into ${zoneLabel(env.def, pile)}` : 'Gather a place into another', disabled: needs(pile && others[0], 'two places'), make: mk(() => cmd('move', ref(others[0]), ref(pile as string))) },
-    { id: 'onSpace', label: handed ? `Put ${name(handed)} on a space` : `Put a ${noun} on a space`, disabled: needs((env.def.boards ?? []).length > 0, 'a board') ?? needs(handed, 'a pick'), make: mk(() => cmd('move', handed as Expr, space ? ref(space.name) : null)) },
-    { id: 'layout', label: pile && others[0] ? `Lay out 3 from ${zoneLabel(env.def, pile)} to ${zoneLabel(env.def, others[0])}` : `Lay out ${pluralOf(noun)} from a pile`, disabled: needs(pile && others[0], 'two places'), make: mk(() => dealFromTop(ref(pile as string), ref(others[0]), 3)) },
+    { id: 'play', label: handed && to ? `Play ${name(handed)} to ${zoneLabel(env.def, to)}` : `Play a ${noun} to a place`, disabled: needs(handed, 'a pick') ?? needs(to, 'a place'), fix: fixes([handed, pickFix], [to, 'pile']), make: mk(() => cmd('move', handed as Expr, ref(to as string))) },
+    { id: 'gather', label: pile && others[0] ? `Gather ${zoneLabel(env.def, others[0])} into ${zoneLabel(env.def, pile)}` : 'Gather a place into another', disabled: needs(pile && others[0], 'two places'), fix: fixes([pile && others[0], 'pile']), make: mk(() => cmd('move', ref(others[0]), ref(pile as string))) },
+    { id: 'onSpace', label: handed ? `Put ${name(handed)} on a space` : `Put a ${noun} on a space`, disabled: needs((env.def.boards ?? []).length > 0, 'a board') ?? needs(handed, 'a pick'), fix: (env.def.boards ?? []).length > 0 ? fixes([handed, pickFix]) : undefined, make: mk(() => cmd('move', handed as Expr, space ? ref(space.name) : null)) },
+    { id: 'layout', label: pile && others[0] ? `Lay out 3 from ${zoneLabel(env.def, pile)} to ${zoneLabel(env.def, others[0])}` : `Lay out ${pluralOf(noun)} from a pile`, disabled: needs(pile && others[0], 'two places'), fix: fixes([pile && others[0], 'pile']), make: mk(() => dealFromTop(ref(pile as string), ref(others[0]), 3)) },
     ...draws,
     ...deals,
-    { id: 'shuffle', label: pile ? `Shuffle ${zoneLabel(env.def, pile)}` : 'Shuffle a place', disabled: needs(a, 'a place'), make: mk(() => cmd('shuffle', a ?? null)) },
-    { id: 'remove', label: handed ? `Remove ${name(handed)}` : `Remove a ${noun}`, disabled: needs(handed, 'a pick'), make: mk(() => cmd('destroy', handed as Expr)) },
+    { id: 'shuffle', label: pile ? `Shuffle ${zoneLabel(env.def, pile)}` : 'Shuffle a place', disabled: needs(a, 'a place'), fix: fixes([a, 'pile']), make: mk(() => cmd('shuffle', a ?? null)) },
+    { id: 'remove', label: handed ? `Remove ${name(handed)}` : `Remove a ${noun}`, disabled: needs(handed, 'a pick'), fix: fixes([handed, pickFix]), make: mk(() => cmd('destroy', handed as Expr)) },
     // Anything else: the Move step with its blanks to fill in.
     { id: 'move', label: 'Move to a place', make: mk(() => cmd('move', piece ?? null, b ?? a ?? null)) },
     ...amountMoveStarters(env, a, b),

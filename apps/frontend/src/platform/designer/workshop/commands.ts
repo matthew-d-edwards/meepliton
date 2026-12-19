@@ -550,6 +550,8 @@ export interface MakeSpec {
   number?: boolean
   /** What the name box starts with. */
   start: string
+  /** `pick`: where the choices come from, when it is known. */
+  from?: string
 }
 
 /**
@@ -578,9 +580,21 @@ export function makeHere(def: GameDefinition, spec: MakeSpec, name: string): { c
   const a = def.actions[ai]
   const params = a.params ?? []
   const pid = uniqueId(spec.number ? 'amount' : 'choice', params.map(p => p.name))
-  const p: NonNullable<ActionDef['params']>[number] & { kind?: string; min?: string; max?: string } = spec.number ? { name: pid, label: nm, kind: 'number', min: '1', max: '10', from: '' } : { name: pid, label: nm, from: '' }
+  const p: NonNullable<ActionDef['params']>[number] & { kind?: string; min?: string; max?: string } = spec.number ? { name: pid, label: nm, kind: 'number', min: '1', max: '10', from: '' } : { name: pid, label: nm, from: spec.from ?? '' }
   const next = { ...def, actions: def.actions.map((x, j) => (j === ai ? { ...a, params: [...params, p] } : x)) }
   return { cmd: () => ({ def: next, message: `${a.label || a.id} now asks the player for ${nm}.` }), node: ref(pid) }
+}
+
+/** What a greyed Move… preset is missing, made on the spot: a hand, a pile, or a pick (a piece from your hand, else from the first place) for this move. */
+export function makeNeeded(def: GameDefinition, kind: 'hand' | 'pile' | 'pick', actionId?: string): CmdResult | null {
+  if (kind === 'hand' || kind === 'pile') { const r = addPlace(def, kind); return { def: r.def, message: r.message } }
+  const ai = def.actions.findIndex(a => a.id === actionId)
+  if (ai < 0) return null
+  const home = def.zones.find(z => z.scope === 'player') ? `me.${def.zones.find(z => z.scope === 'player')?.id}` : def.zones[0]?.id ?? ''
+  const noun = ucfirst(generalNoun(def))
+  const made = makeHere(def, { kind: 'pick', actionId, start: noun, from: home }, noun)
+  const r = made?.cmd(def)
+  return r ? { def: r.def, message: r.message } : null
 }
 
 export function addRequire(def: GameDefinition, actionId: string): CmdResult | null {

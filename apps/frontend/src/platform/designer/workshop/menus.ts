@@ -19,6 +19,8 @@ export interface MenuEntry {
   description?: string
   /** Set when the entry cannot be used yet; it stays visible and says why. */
   disabled?: string
+  /** With `disabled`: one click makes what is missing, so the entry works anyway ("New hand"). */
+  fix?: string
   run?: C.Cmd
   /** Needs the interface rather than the definition (rename, picture, move to). */
   ui?: UiVerb
