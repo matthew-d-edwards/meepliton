@@ -54,8 +54,8 @@ export const winMost: BlockKind = {
   kind: 'win.most', group: 'winner', title: 'Most', icon: '\u25B2', tip: 'The player with the highest value wins',
   start: startValue,
   controls: (d, s): Question[] => [
-    valueQ(d, s, 'Most'),
-    { id: 'tie', label: 'Tie: most', kind: 'choice', options: [{ value: '', label: 'Share the win' }, ...optionsOf(playerValues(d))], default: str(s, 'tie') },
+    valueQ(d, s, 'Most of'),
+    { id: 'tie', label: 'Tie: most of', kind: 'choice', options: [{ value: '', label: 'Share the win' }, ...optionsOf(playerValues(d))], default: str(s, 'tie') },
   ],
   generate(ctx, s): Output | { error: string } {
     const v = str(s, 'value'); const t = str(s, 'tie')
@@ -69,8 +69,8 @@ export const winFewest: BlockKind = {
   kind: 'win.fewest', group: 'winner', title: 'Fewest', icon: '\u25BC', tip: 'The player with the lowest value wins',
   start: startValue,
   controls: (d, s): Question[] => [
-    valueQ(d, s, 'Fewest'),
-    { id: 'tie', label: 'Tie: most', kind: 'choice', options: [{ value: '', label: 'Share the win' }, ...optionsOf(playerValues(d))], default: str(s, 'tie') },
+    valueQ(d, s, 'Fewest of'),
+    { id: 'tie', label: 'Tie: most of', kind: 'choice', options: [{ value: '', label: 'Share the win' }, ...optionsOf(playerValues(d))], default: str(s, 'tie') },
   ],
   generate(ctx, s): Output | { error: string } {
     const v = str(s, 'value'); const t = str(s, 'tie')

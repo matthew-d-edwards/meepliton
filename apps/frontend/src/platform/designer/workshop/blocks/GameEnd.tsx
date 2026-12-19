@@ -62,12 +62,13 @@ export function GameEndBlocks() {
               const s = startable[k.kind]
               const reason = 'reason' in s ? s.reason : null
               const h = madeFor(k.kind)
-              const need = reason !== null && !h ? needOf(reason) : null
+              const on = ends.find(b => b.kind === k.kind)
+              const need = reason !== null && !h && !on ? needOf(reason) : null
               const noteId = `dz-pb-note-${k.kind}`
               return (
                 <div key={k.kind} className="dz-pb-slot">
-                  <button type="button" className={`dz-bk-tile${h ? ' dz-pb-lit' : ''}`} disabled={reason !== null && !h} aria-describedby={h || need ? noteId : undefined} title={h ? h.note : reason ?? k.tip}
-                    aria-pressed={h ? true : undefined} onClick={() => { if (h) openMade(k.kind); else run(`Add ${k.title}`, d => addBlock(d, k.kind)) }}>
+                  <button type="button" className={`dz-bk-tile${h ? ' dz-pb-lit' : ''}`} disabled={reason !== null && !h && !on} aria-describedby={h || need ? noteId : undefined} title={h ? h.note : on ? `Remove ${k.title}` : reason ?? k.tip}
+                    aria-pressed={h || on ? true : false} onClick={() => { if (h) openMade(k.kind); else if (on) run(`Remove ${k.title}`, d => removeBlock(d, on.id)); else run(`Add ${k.title}`, d => addBlock(d, k.kind)) }}>
                     <span aria-hidden="true" className="dz-bk-icon">{k.icon}</span>{k.title}
                   </button>
                   {h && <TileNote id={noteId} lead="Hand-made" text={h.note} action={{ label: 'Open the rule', run: () => openMade(k.kind) }} />}
