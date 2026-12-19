@@ -67,6 +67,8 @@ export function MoveCard({ def, index: i, update, readOnly }: { def: GameDefinit
   const a = def.actions[i]
   const p = `actions[${i}]`
   const upd = (n: ActionDef): void => update(d => ({ ...d, actions: d.actions.map((x, j) => (j === i ? n : x)) }))
+  // A change made from inside a sentence goes onto the move as it is when it lands: a new pick made from a menu must not be lost.
+  const patch = (f: (cur: ActionDef) => ActionDef): void => update(d => ({ ...d, actions: d.actions.map((x, j) => (j === i ? f(x) : x)) }))
   const env = envForAction(def, a as { params?: { name: string; label?: string; kind?: string }[] })
   const picks = paramsOf(a)
   const names = picks.map(x => x.name).filter(Boolean)
@@ -98,7 +100,7 @@ export function MoveCard({ def, index: i, update, readOnly }: { def: GameDefinit
       {reqs.map((r, k) => (
         <div key={k} className="dz-ru-req">
           <CondCard path={`${p}.require[${k}].when`} label={k === 0 ? 'Allowed if' : 'And if'} env={env} ro={readOnly} value={r.when}
-            onChange={v => upd({ ...a, require: reqs.map((x, j) => (j === k ? { ...x, when: v ?? '' } : x)) })} />
+            onChange={v => patch(cur => ({ ...cur, require: (cur.require ?? []).map((x, j) => (j === k ? { ...x, when: v ?? '' } : x)) }))} />
           <div className="dz-ru-reqfoot">
             <TextField path={`${p}.require[${k}].message`} label="If not, say" value={r.message} onChange={v => upd({ ...a, require: reqs.map((x, j) => (j === k ? { ...x, message: v } : x)) })} />
             {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => upd({ ...a, require: reqs.filter((_, j) => j !== k) })}>Remove<span className="sr-only"> condition {k + 1}</span></button>}
@@ -113,7 +115,7 @@ export function MoveCard({ def, index: i, update, readOnly }: { def: GameDefinit
         </div>
       )}
 
-      <ScriptCard path={`${p}.effect`} label="Does" env={env} ro={readOnly} value={a.effect} onChange={v => upd({ ...a, effect: v ?? [] })} />
+      <ScriptCard path={`${p}.effect`} label="Does" env={env} ro={readOnly} value={a.effect} onChange={v => patch(cur => ({ ...cur, effect: v ?? [] }))} />
 
       <details className="dz-ru-feel">
         <summary>Feel</summary>

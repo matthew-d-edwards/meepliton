@@ -1,9 +1,10 @@
 // The command layer: every edit the Workshop makes on its own (menus, palette, drops) is one of these.
 // A command takes a definition and returns the next one, where to land, and a sentence for the live region.
-import type { ActionDef, BoardDef, ComponentSet, GameDefinition, OptionDef, PhaseDef, PhaseEvent, RuleDef, Script, VarDef, ValueDef, ValueVisibility, ZoneDef, ZoneScope, ZoneVisibility } from '../../../engine/types'
+import type { ActionDef, BoardDef, Expr, ComponentSet, GameDefinition, OptionDef, PhaseDef, PhaseEvent, RuleDef, Script, VarDef, ValueDef, ValueVisibility, ZoneDef, ZoneScope, ZoneVisibility } from '../../../engine/types'
 import { ValueOwner, valueIds, valuesOf, withBoardWho, withValues } from '../../../engine/values'
 import { uniqueId, uniqueLabel } from '../fields'
 import { knownProps } from './sentence/env'
+import { call, get, ref } from './sentence/ast'
 import { dropWidgetsOf } from './grid/gridModel'
 import { GAME, SECTIONS, Thing, indexOfThing, sectionOf, thingForPath } from './model'
 
@@ -528,6 +529,50 @@ export function addAskToAction(def: GameDefinition, actionId: string, kind: 'pic
     : { name, label: '', kind, from: '' }
   const next: ActionDef = { ...a, params: [...params, p] }
   return { def: { ...def, actions: def.actions.map((x, j) => (j === i ? next : x)) }, select: { kind: 'action', id: actionId }, focus: `actions[${i}].params[${params.length}]`, message: `${actionId} now asks the player to choose something.` }
+}
+
+/** A thing a slot needs that does not exist yet, made without leaving the rule ("New place…"). */
+export interface MakeSpec {
+  kind: 'place' | 'value' | 'pick' | 'calc'
+  /** `pick`: the move the pick is added to. */
+  actionId?: string
+  /** `value`: the rule has no `me`, so the player's value is read through `current`. */
+  noMe?: boolean
+  /** `pick`: a number the player gives, not a thing they choose. */
+  number?: boolean
+  /** What the name box starts with. */
+  start: string
+}
+
+/**
+ * Makes the thing with the same command as the Outline's Add, names it, and returns the command and the node that puts it in the slot.
+ * The command does not select the new thing, so the designer stays in the rule.
+ */
+export function makeHere(def: GameDefinition, spec: MakeSpec, name: string): { cmd: Cmd; node: Expr } | null {
+  const nm = name.trim() || spec.start
+  if (spec.kind === 'place') {
+    const r = addPlace(def, 'pile'); const id = r.select?.id ?? ''
+    const next = { ...r.def, zones: r.def.zones.map(z => (z.id === id ? { ...z, label: uniqueLabel(nm, def.zones.map(x => x.label)) } : z)) }
+    return { cmd: () => ({ def: next, message: `Added place ${nm}.` }), node: ref(id) }
+  }
+  if (spec.kind === 'value') {
+    const r = addValue(def, 'player'); const id = r.select?.id ?? ''
+    const next = { ...r.def, vars: r.def.vars.map(v => (v.id === id ? { ...v, label: uniqueLabel(nm, def.vars.map(x => x.label)) } : v)) }
+    return { cmd: () => ({ def: next, message: `Added value ${nm}.` }), node: get(ref(spec.noMe ? 'current' : 'me'), id) }
+  }
+  if (spec.kind === 'calc') {
+    const id = uniqueId(slug(nm), ids(def.functions))
+    const next = { ...def, functions: [...(def.functions ?? []), { id, params: ['x'], body: 0 as Expr }] }
+    return { cmd: () => ({ def: next, message: `Added calculation ${id}.` }), node: call(id, 0) }
+  }
+  const ai = def.actions.findIndex(a => a.id === spec.actionId)
+  if (ai < 0) return null
+  const a = def.actions[ai]
+  const params = a.params ?? []
+  const pid = uniqueId(spec.number ? 'amount' : 'choice', params.map(p => p.name))
+  const p: NonNullable<ActionDef['params']>[number] & { kind?: string; min?: string; max?: string } = spec.number ? { name: pid, label: nm, kind: 'number', min: '1', max: '10', from: '' } : { name: pid, label: nm, from: '' }
+  const next = { ...def, actions: def.actions.map((x, j) => (j === ai ? { ...a, params: [...params, p] } : x)) }
+  return { cmd: () => ({ def: next, message: `${a.label || a.id} now asks the player for ${nm}.` }), node: ref(pid) }
 }
 
 export function addRequire(def: GameDefinition, actionId: string): CmdResult | null {

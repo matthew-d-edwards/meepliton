@@ -1,5 +1,7 @@
 // The small controls inside a sentence: a typed menu, a stepper, a row of value chips, a text box. Each is a plain labelled control.
-import { KeyboardEvent, ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { KeyboardEvent, ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { WorkshopContext } from '../ctx'
+import { makeHere } from '../commands'
 import { H, MENU_CAP, OTHER_ID, SlotItem, matchItems } from './slotTypes'
 
 const escapeRe = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -103,6 +105,17 @@ export function TypedMenu({ label, text, items, currentId, onPick, onOther, ro, 
   const btn = useRef<HTMLButtonElement>(null)
   useEffect(() => { if (openOnAdd && !ro && takeOpenRequest() && btn.current) setAt(btn.current.getBoundingClientRect()) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const close = (): void => { setAt(null); window.setTimeout(() => btn.current?.focus(), 0) }
+  // "New place…" and the like make the thing here (the same command as the Outline's Add), then put it in the slot. Not offered outside the Workshop.
+  const ws = useContext(WorkshopContext)
+  const shown = ws && !ws.readOnly ? items : items.filter(i => i.make === undefined)
+  const make = (item: SlotItem, name: string): void => {
+    setAt(null)
+    window.setTimeout(() => btn.current?.focus(), 0)
+    const res = item.make && ws ? makeHere(ws.def, item.make, name) : null
+    if (!res || !ws) return
+    ws.commit(item.label.replace(/\u2026$/, ''), res.cmd)
+    onPick({ ...item, node: res.node })
+  }
   return (
     <>
       <button ref={btn} type="button" className={`dz-tm${small ? ' dz-tm-small' : ''}`} aria-haspopup="listbox" aria-expanded={at !== null} disabled={ro}
@@ -111,7 +124,7 @@ export function TypedMenu({ label, text, items, currentId, onPick, onOther, ro, 
         <span className="dz-tm-caret" aria-hidden="true">{small ? '\u22EF' : '\u25BE'}</span>
       </button>
       {at && (
-        <TypedList label={label} items={items} currentId={currentId} cap={cap} anchor={at} hasOther={onOther !== undefined}
+        <TypedList label={label} items={shown} currentId={currentId} cap={cap} anchor={at} hasOther={onOther !== undefined} onMake={make}
           onPick={it => { setAt(null); window.setTimeout(() => btn.current?.focus(), 0); if (it.id === OTHER_ID) onOther?.(); else onPick(it) }} onClose={close} />
       )}
     </>
@@ -120,8 +133,11 @@ export function TypedMenu({ label, text, items, currentId, onPick, onOther, ro, 
 
 const OTHER_ITEM: SlotItem = { id: OTHER_ID, label: 'Other\u2026', group: '', rank: 99 }
 
-function TypedList({ label, items, currentId, cap, anchor, hasOther, onPick, onClose }: { label: string; items: SlotItem[]; currentId: string | null; cap: number; anchor: DOMRect; hasOther: boolean; onPick: (i: SlotItem) => void; onClose: () => void }) {
+function TypedList({ label, items, currentId, cap, anchor, hasOther, onPick, onMake, onClose }: { label: string; items: SlotItem[]; currentId: string | null; cap: number; anchor: DOMRect; hasOther: boolean; onPick: (i: SlotItem) => void; onMake: (i: SlotItem, name: string) => void; onClose: () => void }) {
   const [q, setQ] = useState('')
+  const [naming, setNaming] = useState<SlotItem | null>(null)
+  const nameBox = useRef<HTMLInputElement>(null)
+  useEffect(() => { if (naming) { nameBox.current?.focus(); nameBox.current?.select() } }, [naming])
   const searchable = items.length > cap
   const shown = matchItems(items, q, cap)
   const rows: SlotItem[] = hasOther && q.trim() === '' ? [...shown, OTHER_ITEM] : shown
@@ -159,7 +175,7 @@ function TypedList({ label, items, currentId, cap, anchor, hasOther, onPick, onC
     else if (ev.key === 'ArrowUp') go(inSearch ? 0 : (active - 1 + n) % Math.max(1, n))
     else if (ev.key === 'Home' && !inSearch) go(0)
     else if (ev.key === 'End' && !inSearch) go(n - 1)
-    else if (ev.key === 'Enter' && inSearch && rows[0]) { ev.preventDefault(); onPick(rows[0]) }
+    else if (ev.key === 'Enter' && inSearch && rows[0]) { ev.preventDefault(); if (rows[0].make) setNaming(rows[0]); else onPick(rows[0]) }
   }
 
   const grouped: { name: string; rows: { r: SlotItem; i: number }[] }[] = []
@@ -173,7 +189,7 @@ function TypedList({ label, items, currentId, cap, anchor, hasOther, onPick, onC
       {g.rows.map(({ r, i }) => (
         <button key={r.id} type="button" role="option" aria-selected={r.id === currentId} tabIndex={i === active ? 0 : -1}
           className={`dz-tm-item${r.id === currentId ? ' dz-on' : ''}${r.id === OTHER_ID ? ' dz-tm-other' : ''}`}
-          onMouseEnter={() => setActive(i)} onClick={() => onPick(r)}>{r.short ?? r.label}{r.detail && <span className="dz-tm-detail"> {'\u00B7'} {r.detail}</span>}</button>
+          onMouseEnter={() => setActive(i)} onClick={() => (r.make ? setNaming(r) : onPick(r))}>{r.short ?? r.label}{r.detail && <span className="dz-tm-detail"> {'\u00B7'} {r.detail}</span>}</button>
       ))}
     </span>
   ))
@@ -181,12 +197,18 @@ function TypedList({ label, items, currentId, cap, anchor, hasOther, onPick, onC
     <span className="dz-tm-layer">
       <span className="dz-tm-scrim" aria-hidden="true" onClick={onClose} />
       <span ref={pop} className="dz-tm-pop" style={pos} tabIndex={-1} onKeyDown={onKey}>
-        {searchable && <input ref={search} type="search" className="dz-sl dz-tm-search" aria-label={`Find in ${label}`} placeholder="Find" value={q} autoComplete="off" onChange={e => setQ(e.target.value)} />}
-        <span role="listbox" aria-label={label} className="dz-tm-list">
+        {naming && naming.make && (
+          <span className="dz-tm-naming">
+            <input ref={nameBox} type="text" className="dz-sl dz-tm-search" aria-label={`Name of the new ${naming.make.kind === 'value' ? 'value' : naming.make.kind === 'calc' ? 'calculation' : naming.make.kind}`} placeholder="Name" defaultValue={naming.make.start} autoComplete="off" spellCheck={false}
+              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); onMake(naming, e.currentTarget.value) } }} />
+          </span>
+        )}
+        {!naming && searchable && <input ref={search} type="search" className="dz-sl dz-tm-search" aria-label={`Find in ${label}`} placeholder="Find" value={q} autoComplete="off" onChange={e => setQ(e.target.value)} />}
+        <span role="listbox" aria-label={label} className="dz-tm-list" style={naming ? { display: 'none' } : undefined}>
           {body}
           {rows.length === 0 && <span className="dz-tm-none">Nothing found</span>}
         </span>
-        {searchable && q.trim() === '' && <span className="dz-tm-more">{items.length - shown.length} more: type to find</span>}
+        {!naming && searchable && q.trim() === '' && <span className="dz-tm-more">{items.length - shown.length} more: type to find</span>}
       </span>
     </span>
   )

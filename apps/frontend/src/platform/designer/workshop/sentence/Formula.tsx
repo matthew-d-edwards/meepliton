@@ -10,7 +10,7 @@ import { MessageEditor, readMessage } from './LogMessage'
 import { DraftInput, Stepper, TypedMenu, ValueChips } from './Slots'
 import {
   Elem, OP_LABEL, bindElem, OTHER_ID, SlotItem, SlotType, VALUE_CAP, callWants, childWants, currentItemId, elemKindOf, elemOfType, leafId, listChoices, makeByCount, readByCount,
-  H, headingOf, slotItems, thingItem, typeOf, typeOfElem, writeByCount,
+  H, headingOf, newEntries, slotItems, thingItem, typeOf, typeOfElem, writeByCount,
 } from './slotTypes'
 import { Chip, renderCond } from './Steps'
 import { isTextish, sayExpr, spaced } from './words'
@@ -292,7 +292,8 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
     const d = defs.find(x => x.id === it.op)
     if (d) onChange(d.make(env, node))
   }
-  const text = kind === 'leaf' ? curItem?.label ?? (leafIdx >= 0 ? leaves[leafIdx].label : wordsOf(node, env))
+  const text = kind === 'nothing' && ['piece', 'place', 'space', 'player', 'number', 'list'].includes(slotWant) ? 'Choose'
+    : kind === 'leaf' ? curItem?.label ?? (leafIdx >= 0 ? leaves[leafIdx].label : wordsOf(node, env))
     : kind === 'chip' ? `${wordsOf(node, env).slice(0, 80)} (kept as it is)`
       : curItem?.label.replace(/\u2026$/, '') ?? opWords(value, defs, env, node)
   const menu = (small: boolean): ReactNode => (
@@ -776,6 +777,7 @@ export function PickSlot({ label, node, env, expect, onChange, ro }: { label: st
   const seen = new Set<string>()
   let items: SlotItem[] = []
   choicesFor(env, expect).forEach((c, i) => { const id = leafId(c.node); if (!seen.has(id)) { seen.add(id); items.push(thingItem(c, env, i)) } })
+  items.push(...newEntries(env, expect === 'place' ? 'place' : expect === 'target' || expect === 'number' ? 'number' : expect === 'piece' ? 'piece' : expect === 'player' ? 'player' : 'any').filter(i => (expect !== 'number' && expect !== 'target') || i.make?.kind === 'value'))
   const cur = leafId(node)
   const mine = items.find(i => i.id === cur)
   const text = mine?.label ?? describe(node, env) ?? 'something else'

@@ -87,9 +87,10 @@ function stepStartersRaw(env: Env): Starter<Stmt>[] {
   return [
     ...draws,
     ...group('g-move', 'Move pieces', [
-      { id: 'move', label: 'Move to a place', disabled: piece && b ? undefined : noPlace, make: mk(() => cmd('move', piece as Expr, (b ?? a) as Expr)) },
+      // A part with nothing to put in it yet is left unset: its menu offers "New place…" and the like.
+      { id: 'move', label: 'Move to a place', make: mk(() => cmd('move', piece ?? null, b ?? a ?? null)) },
       ...amountMoveStarters(env, a, b),
-      { id: 'shuffle', label: 'Shuffle a place', disabled: a ? undefined : noPlace, make: mk(() => cmd('shuffle', a as Expr)) },
+      { id: 'shuffle', label: 'Shuffle a place', make: mk(() => cmd('shuffle', a ?? null)) },
     ]),
     ...group('g-value', 'Change a value', [
       { id: 'add', label: 'Add to a value', disabled: target ? undefined : needValue, make: mk(() => assign(target as Expr, bin('+', target as Expr, 1))) },

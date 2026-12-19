@@ -9,6 +9,8 @@ export interface Env {
   def: GameDefinition
   /** Choices an action asks for. */
   params: EnvParam[]
+  /** The move these steps belong to: a new pick can be added to it. */
+  actionId?: string
   /** Names the rule's event gives (piece, from, to, old, new, player, me, action, previous). */
   events: string[]
   /** `me` is nothing here (a rule that reacts to a move, a change, a turn, a clock or a standing condition): new steps say `current` instead. */
@@ -155,8 +157,8 @@ export function paramsFor(def: GameDefinition, picks: PickLike[] | undefined): E
   })
 }
 
-export function envForAction(def: GameDefinition, a: { params?: PickLike[] }): Env {
-  return baseEnv(def, { params: paramsFor(def, a.params), canHold: true })
+export function envForAction(def: GameDefinition, a: { id?: string; params?: PickLike[] }): Env {
+  return baseEnv(def, { params: paramsFor(def, a.params), canHold: true, actionId: a.id })
 }
 
 /** Every kind a pick of amounts offers, as a name a sentence can say ("wood"). */

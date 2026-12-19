@@ -4,6 +4,7 @@
 import type { Expr, GameDefinition, Lambda, Stmt, VarDef } from '../../../../engine/types'
 import { Arg, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lit, ref } from './ast'
 import { eventLabel, pieceNoun } from '../rules/events'
+import type { MakeSpec } from '../commands'
 import { Choice, Env, amountPicks, boardChoices, choicesFor, isPlayerBoard, describe, knownProps, listPicks, playerRange, playerish, withNumber, withPiece, withPlayer } from './env'
 import { EnvParam, itemsOf, pickClass, walkItems } from './picks'
 
@@ -420,6 +421,8 @@ export interface SlotItem {
   detail?: string
   /** What the menu row says when the chip says more ("Draw pile" for "the top piece of Draw pile"). */
   short?: string
+  /** A "New …" entry: picking it asks for a name, makes the thing here, and puts it in the slot. */
+  make?: MakeSpec
 }
 
 export const leafId = (n: Expr): string => `l:${keyOf(n)}`
@@ -580,10 +583,21 @@ export function thingEntries(env: Env, want: SlotType): SlotItem[] {
   return out
 }
 
+/** What a slot can make on the spot ("New place…") when the thing it needs is not there yet. */
+export function newEntries(env: Env, want: SlotType): SlotItem[] {
+  const out: SlotItem[] = []
+  const add = (label: string, make: MakeSpec): void => { out.push({ id: `new:${make.kind}`, label, group: H.make, rank: -5 + out.length / 10, make }) }
+  if (want === 'place' || want === 'list' || want === 'list:piece') add('New place\u2026', { kind: 'place', start: 'Pile' })
+  if (want === 'number') add('New value\u2026', { kind: 'value', noMe: env.noMe, start: 'Score' })
+  if (env.actionId !== undefined && ['piece', 'space', 'player', 'number'].includes(want)) add('New pick\u2026', { kind: 'pick', actionId: env.actionId, number: want === 'number', start: want === 'piece' ? 'Piece' : want === 'space' ? 'Space' : want === 'player' ? 'Player' : 'Amount' })
+  if (want === 'number') add('New calculation\u2026', { kind: 'calc', start: 'Helper' })
+  return out
+}
+
 /** The entries of a slot's short menu: the game's own things under their headings, then ways to work one out. */
 export function slotItems(env: Env, want: SlotType, extra: { allow?: (op: string) => boolean } = {}): SlotItem[] {
   const ops: SlotItem[] = (OPS[want] ?? []).filter(o => !extra.allow || extra.allow(o.op)).map((o, i) => ({ id: opId(o.op), label: o.label, group: o.group, op: o.op, rank: want === 'any' ? 3.5 + i / 10 : -10 + i }))
-  return [...ops, ...thingEntries(env, want)].sort((a, b) => headingIndex(a.group) - headingIndex(b.group))
+  return [...ops, ...thingEntries(env, want), ...newEntries(env, want)].sort((a, b) => headingIndex(a.group) - headingIndex(b.group))
 }
 
 /** What a menu shows at first: the best MENU_CAP entries, groups kept together. The rest are found by typing. */
