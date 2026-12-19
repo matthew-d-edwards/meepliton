@@ -133,7 +133,7 @@ function stepStartersRaw(env: Env): Starter<Stmt>[] {
     ...group('g-repeat', 'Repeat', [
       { id: 'foreach', label: 'For each player', make: mk(() => { const nm = freshName(env, 'p'); return { op: 'foreach', var: nm, in: ref('players'), do: [] } as Stmt }) },
       {
-        id: 'foreachMatch', label: `For each ${generalNoun(env.def)} that matches a test`, disabled: a ? undefined : noPlace,
+        id: 'foreachMatch', label: `For each ${generalNoun(env.def)} that matches a test`, disabled: a ? undefined : noPlace, fix: a ? undefined : 'pile',
         make: mk(() => { const nm = freshName(env, 'c'); const e2 = withPiece(env, nm); return { op: 'foreach', var: nm, in: call('filter', a as Expr, lambda(nm, defaultCondition(e2))), do: [] } as Stmt }),
       },
     ]),

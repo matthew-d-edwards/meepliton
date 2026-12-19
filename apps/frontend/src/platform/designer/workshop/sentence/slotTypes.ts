@@ -673,7 +673,7 @@ function calcEntries(env: Env, want: SlotType): SlotItem[] {
 export function slotItems(env: Env, want: SlotType, extra: { allow?: (op: string) => boolean; /** The thing this slot is compared with: only things of the same name are offered. */ like?: Expr } = {}): SlotItem[] {
   const noun = generalNoun(env.def)
   const ops: SlotItem[] = BUILDERS.filter(b => b.wants.includes(want) && (!extra.allow || extra.allow(b.id))).map((b, i) => ({
-    id: opId(b.id), label: want === 'piece' && b.pieceWords ? b.pieceWords.replace(' piece ', ` ${noun} `) : b.words, group: b.group, op: b.id, rank: !CORE[b.id]?.includes(want) ? 500 + i : want === 'any' ? 3.5 + i / 10 : -10 + i,
+    id: opId(b.id), label: want === 'piece' && b.pieceWords ? b.pieceWords.replace(' piece ', ` ${noun} `) : b.words, group: b.group, op: b.id, rank: !CORE[b.id]?.includes(want) ? 2000 + i : want === 'any' ? 3.5 + i / 10 : b.group === H.typeIn ? -10 + i : 1000 + i,
   }))
   const like = extra.like
   // A thing compared with suits or ranks is another of them or a value typed in, not something worked out.
