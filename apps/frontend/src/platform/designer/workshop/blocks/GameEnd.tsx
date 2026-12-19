@@ -2,6 +2,7 @@
 import { useMemo } from 'react'
 import { InfoButton } from '../../ui'
 import { useWorkshop } from '../ctx'
+import * as C from '../commands'
 import type { CmdResult } from '../commands'
 import '../problems.css'
 import { BlockCard, TileNote } from './BlockCard'
@@ -27,6 +28,13 @@ export function GameEndBlocks() {
   const madeFor = (kind: string) => (blocks.some(b => b.kind === kind) ? undefined : made.find(h => h.tile === kind))
   const madeWinner = !winner && ['win.most', 'win.points'].some(k => madeFor(k))
   const openMade = (kind: string): void => { const h = madeFor(kind); if (h) ws.select(h.thing) }
+  // A ticked tile unticks, whoever wrote it: a hand-made ending is deleted (the view stays where it is; Undo is in the toast), a hand-made score is cleared.
+  const untickMade = (kind: string): void => {
+    const h = madeFor(kind)
+    if (!h) return
+    if (h.thing.kind === 'rule') ws.commit('Delete', d => { const r = C.deleteThing(d, h.thing); return r ? { def: r.def, message: r.message } : null })
+    else ws.commit('Clear the final score', d => ({ def: { ...d, result: { ...(d.result ?? {}), score: undefined } }, message: 'Cleared the final score.' }))
+  }
   // These fixes make something to fill in, so they go to it; the rest stay here and the tile simply lights up.
   const GO_THERE: NeedKind[] = ['column', 'toggle']
   const fix = (kind: NeedKind, label: string): void => {
@@ -68,7 +76,7 @@ export function GameEndBlocks() {
               return (
                 <div key={k.kind} className="dz-pb-slot">
                   <button type="button" className={`dz-bk-tile${h ? ' dz-pb-lit' : ''}`} disabled={reason !== null && !h && !on} aria-describedby={h || need ? noteId : undefined} title={h ? h.note : on ? `Remove ${k.title}` : reason ?? k.tip}
-                    aria-pressed={h || on ? true : false} onClick={() => { if (h) openMade(k.kind); else if (on) run(`Remove ${k.title}`, d => removeBlock(d, on.id)); else run(`Add ${k.title}`, d => addBlock(d, k.kind)) }}>
+                    aria-pressed={h || on ? true : false} onClick={() => { if (h) untickMade(k.kind); else if (on) run(`Remove ${k.title}`, d => removeBlock(d, on.id)); else run(`Add ${k.title}`, d => addBlock(d, k.kind)) }}>
                     <span aria-hidden="true" className="dz-bk-icon">{k.icon}</span>{k.title}
                   </button>
                   {h && <TileNote id={noteId} lead="Hand-made" text={h.note} action={{ label: 'Open the rule', run: () => openMade(k.kind) }} />}
@@ -93,7 +101,7 @@ export function GameEndBlocks() {
               return (
                 <div key={k.kind} className="dz-pb-slot">
                   <button type="button" className={`dz-bk-tile${h ? ' dz-pb-lit' : ''}`} aria-pressed={on || !!h} disabled={reason !== null && !on && !h} aria-describedby={h || need ? noteId : undefined} title={h ? h.note : reason ?? k.tip}
-                    onClick={() => { if (h) openMade(k.kind); else if (!on) run(`Winner: ${k.title}`, d => setWinner(d, k.kind)) }}>
+                    onClick={() => { if (h) untickMade(k.kind); else if (on) run('Winner: whoever ends it', d => setWinner(d, null)); else run(`Winner: ${k.title}`, d => setWinner(d, k.kind)) }}>
                     <span aria-hidden="true" className="dz-bk-icon">{k.icon}</span>{k.title}
                   </button>
                   {h && <TileNote id={noteId} lead="Hand-made" text={h.note} action={{ label: h.thing.kind === 'rule' ? 'Open the rule' : 'Open it', run: () => openMade(k.kind) }} />}
