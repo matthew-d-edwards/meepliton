@@ -27,6 +27,8 @@ export interface Env {
   remembered?: Remembered[]
   /** Names a calculation or routine is given. */
   inputVars?: string[]
+  /** The calculation being written: it cannot use itself. */
+  selfCalc?: string
   /** Routines a step can run. */
   procedures: { id: string; params: string[] }[]
   /** The steps belong to an answer of a question: "go ahead" and "cancel" make sense. */

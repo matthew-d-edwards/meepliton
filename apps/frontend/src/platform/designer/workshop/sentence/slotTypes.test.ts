@@ -302,3 +302,22 @@ describe('the far side of "is" offers the same name', () => {
     expect(l.some(x => /suit/i.test(x))).toBe(false)
   })
 })
+
+describe('the game\u2019s calculations, by name', () => {
+  const base = examples.get('crazy-eights') as GameDefinition
+  const def = { ...base, functions: [...(base.functions ?? []), { id: 'double', params: ['n'], body: 0 as Expr }] } as GameDefinition
+  const env = baseEnv(def)
+  it('a number slot offers a calculation under Calculations, with what it is worked out from', () => {
+    const it = slotItems(env, 'number').find(i => i.group === 'Calculations' && i.label === 'Double')
+    expect(it?.detail).toBe('of N')
+    expect(visibleItems(slotItems(env, 'number')).some(i => i.label === 'Double')).toBe(true)
+  })
+  it('is not offered to itself, and not where a piece or a place is wanted', () => {
+    expect(slotItems({ ...env, selfCalc: 'double' }, 'number').some(i => i.label === 'Double')).toBe(false)
+    expect(slotItems(env, 'piece').some(i => i.label === 'Double')).toBe(false)
+  })
+  it('an input of a calculation is shown by the name it was given', () => {
+    const e = baseEnv(def, { inputVars: ['n'], numberVars: ['n'] })
+    expect(slotItems(e, 'number').find(i => i.group === 'Inputs')?.label).toBe('n')
+  })
+})

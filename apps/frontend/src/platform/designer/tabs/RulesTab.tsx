@@ -377,17 +377,24 @@ export function StandingRuleFields({ def, index: ri, update }: ItemProps) {
   )
 }
 
-/** The editing form of one reusable step (procedure). */
-export function ProcedureFields({ def, index: i, update }: ItemProps) {
+/** The names a routine or calculation is given when it is used: one box, a name and Enter for each. */
+export function InputsField({ path, values, onChange }: { path: string; values: string[]; onChange: (v: string[]) => void }) {
+  return (
+    <Field path={`${path}.params`} label="Inputs">
+      {x => <ChipInput id={x.id} label="Inputs" values={values} readOnly={x.readOnly} describedBy={x.describedBy} placeholder="Type a name and press Enter" onChange={onChange} />}
+    </Field>
+  )
+}
+
+/** The editing form of one reusable step (procedure). `head` false when the sentence view above already shows the Name and Inputs. */
+export function ProcedureFields({ def, index: i, update, head = true }: ItemProps & { head?: boolean }) {
   const pr = (def.procedures ?? [])[i]
   const p = `procedures[${i}]`
   const upd = (n: ProcedureDef): void => update(d => ({ ...d, procedures: (d.procedures ?? []).map((x, j) => (j === i ? n : x)) }))
   return (
     <>
-        <TextField path={`${p}.id`} slug label="Name" value={pr.id} onChange={v => upd({ ...pr, id: v })} />
-        <Field path={`${p}.params`} label="Inputs">
-          {x => <ChipInput id={x.id} label="Inputs" values={pr.params} readOnly={x.readOnly} describedBy={x.describedBy} placeholder="Type a name and press Enter" onChange={v => upd({ ...pr, params: v })} />}
-        </Field>
+        {head && <TextField path={`${p}.id`} slug label="Name" value={pr.id} onChange={v => upd({ ...pr, id: v })} />}
+        {head && <InputsField path={p} values={pr.params} onChange={v => upd({ ...pr, params: v })} />}
         <ScriptSlot path={`${p}.body`} label="Steps" value={pr.body} params={pr.params} onChange={v => upd({ ...pr, body: v ?? [] })} />
         <WhenControl path={`${p}.when`} noun="reusable step" when={pr.when} onChange={v => { const n = { ...pr }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
     </>
@@ -395,16 +402,14 @@ export function ProcedureFields({ def, index: i, update }: ItemProps) {
 }
 
 /** The editing form of one helper calculation (function). */
-export function FunctionFields({ def, index: i, update }: ItemProps) {
+export function FunctionFields({ def, index: i, update, head = true }: ItemProps & { head?: boolean }) {
   const f = (def.functions ?? [])[i]
   const p = `functions[${i}]`
   const upd = (n: FunctionDef): void => update(d => ({ ...d, functions: (d.functions ?? []).map((x, j) => (j === i ? n : x)) }))
   return (
     <>
-        <TextField path={`${p}.id`} slug label="Name" value={f.id} onChange={v => upd({ ...f, id: v })} />
-        <Field path={`${p}.params`} label="Inputs">
-          {x => <ChipInput id={x.id} label="Inputs" values={f.params} readOnly={x.readOnly} describedBy={x.describedBy} placeholder="Type a name and press Enter" onChange={v => upd({ ...f, params: v })} />}
-        </Field>
+        {head && <TextField path={`${p}.id`} slug label="Name" value={f.id} onChange={v => upd({ ...f, id: v })} />}
+        {head && <InputsField path={p} values={f.params} onChange={v => upd({ ...f, params: v })} />}
         <ExprSlot path={`${p}.body`} label="Result" value={f.body} params={f.params} onChange={v => upd({ ...f, body: v ?? '' })} />
         <WhenControl path={`${p}.when`} noun="calculation" when={f.when} onChange={v => { const n = { ...f }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
     </>

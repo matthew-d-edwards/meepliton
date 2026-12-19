@@ -7,6 +7,7 @@ import { Arg, call, get, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, ke
 import { conditionStarters, freshName } from './defaults'
 import { Choice, DeclaredChoices, Env, Expect, Remembered, boardChoices, isPiecePick, choiceLabel, choicesFor, declaredChoices, describe, isPlaceNode, knownProps, litOrNumber, playerish, userCall, valueNameOf } from './env'
 import { MessageEditor, readMessage } from './LogMessage'
+import { pickClass } from './picks'
 import { DraftInput, Stepper, TypedMenu, ValueChips } from './Slots'
 import {
   ARITH_OPS, Elem, OP_LABEL, SlotItem, SlotType, UNARY, UNARY_LIST, VALUE_CAP, bindElem, callWants, childWants, currentItemId, elemKindOf, elemOfType, leafId, listChoices, makeByCount, readByCount,
@@ -138,7 +139,9 @@ function makers(env: Env): Record<string, (cur: Expr) => Expr> {
   }
   for (const o of ARITH_OPS) out[`op:${o.op}`] = cur => bin(o.op, aNumber(cur, env), 1)
   for (const fn of Object.keys(UNARY)) out[`un:${fn}`] = cur => call(fn, fn === 'abs' ? aNumber(cur, env) : defThing())
-  for (const f of (env.def.functions ?? []).filter(x => x.id)) out[`call:${f.id}`] = cur => call(f.id, ...f.params.map((_, i) => (isCall(cur) && cur.fn === f.id && cur.args[i] !== undefined && !isLambda(cur.args[i]) ? ex(cur.args[i]) : 0 as Expr)))
+  // A calculation with one input, in a move that has exactly one thing picked, is given that pick.
+  const only = env.params.filter(p => pickClass(p) === 'one' && !p.numeric)
+  for (const f of (env.def.functions ?? []).filter(x => x.id)) out[`call:${f.id}`] = cur => call(f.id, ...f.params.map((_, i) => (isCall(cur) && cur.fn === f.id && cur.args[i] !== undefined && !isLambda(cur.args[i]) ? ex(cur.args[i]) : f.params.length === 1 && only.length === 1 ? ref(only[0].name) : 0 as Expr)))
   return out
 }
 

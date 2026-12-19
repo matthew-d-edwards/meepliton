@@ -6,6 +6,7 @@ import { Arg, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, ke
 import { eventLabel, pieceNoun } from '../rules/events'
 import type { MakeSpec } from '../commands'
 import { Choice, Env, amountPicks, boardChoices, choicesFor, declaredChoices, isPlayerBoard, describe, knownProps, valueNameOf, listPicks, playerRange, playerish, withNumber, withPiece, withPlayer } from './env'
+import { spaced } from './words'
 import { EnvParam, generalNoun, itemsOf, pickClass, walkItems } from './picks'
 
 /**
@@ -500,7 +501,9 @@ export function thingItem(c: Choice, env: Env, rank: number): SlotItem {
   const h = headingOf(c.node, env)
   const place = isCall(c.node) && (c.node.fn === 'last' || c.node.fn === 'first') && h.heading === H.top ? c.node.args[0] as Expr : undefined
   const short = place ? describe(place, env) ?? undefined : undefined
-  return { id: leafId(c.node), label: c.label, group: h.heading, node: c.node, rank: headingIndex(h.heading) * 100 + rank, detail: place ? undefined : h.detail, short }
+  // An input of a calculation or routine is shown by the name the designer gave it, not by a guess at what it is.
+  const label = isRef(c.node) && env.inputVars?.includes(c.node.name) ? c.node.name : c.label
+  return { id: leafId(c.node), label, group: h.heading, node: c.node, rank: headingIndex(h.heading) * 100 + rank, detail: place ? undefined : h.detail, short }
 }
 
 /**
@@ -652,12 +655,16 @@ function sameName(n: Expr, like: Expr, env: Env): boolean {
   return [...has].every(v => want.has(v)) || [...want].every(v => has.has(v))
 }
 
-/** The game's own calculations a slot can take: those that give the kind of thing it wants, by name. */
+const sentenceCase = (t: string): string => `${t.charAt(0).toUpperCase()}${t.slice(1)}`
+/** Slots whose kind of thing a calculation of unknown result could never be. */
+const NEVER_UNKNOWN: SlotType[] = ['piece', 'place', 'space', 'player', 'board', 'amounts']
+
+/** The game's own calculations a slot can take: those that give the kind of thing it wants, by name, with what they are worked out from. */
 function calcEntries(env: Env, want: SlotType): SlotItem[] {
-  return (env.def.functions ?? []).filter(f => f.id).flatMap((f, i) => {
+  return (env.def.functions ?? []).filter(f => f.id && f.id !== env.selfCalc).flatMap((f, i) => {
     const t = typeOf(call(f.id, ...f.params.map(() => 0 as Expr)), env)
-    const fits = want === 'any' || want === 'unknown' || t === 'any' || t === want || (isListType(want) && isListType(t) && (want === 'list' || t === 'list' || t === want))
-    return fits ? [{ id: opId(`call:${f.id}`), label: f.id, group: H.calcs, op: `call:${f.id}`, rank: HEADING_ORDER.indexOf(H.calcs) * 100 + i }] : []
+    const fits = want === 'any' || want === 'unknown' || (t === 'any' ? !NEVER_UNKNOWN.includes(want) : t === want || (isListType(want) && isListType(t) && (want === 'list' || t === 'list' || t === want)))
+    return fits ? [{ id: opId(`call:${f.id}`), label: sentenceCase(spaced(f.id)), group: H.calcs, op: `call:${f.id}`, rank: -6 + i / 100, detail: f.params.length > 0 ? `of ${f.params.map(x => sentenceCase(spaced(x))).join(', ')}` : undefined }] : []
   })
 }
 

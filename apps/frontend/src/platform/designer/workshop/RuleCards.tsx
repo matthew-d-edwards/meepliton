@@ -1,7 +1,8 @@
 // The sentence view of a rule and of an action: what the Inspector shows first. The full text/blocks form stays one click away.
 import { ReactNode } from 'react'
 import type { GameDefinition, PhaseRuleDef } from '../../../engine/types'
-import { FunctionFields, ProcedureFields, StageFields } from '../tabs/RulesTab'
+import { TextField } from '../fields'
+import { FunctionFields, InputsField, ProcedureFields, StageFields } from '../tabs/RulesTab'
 import { ValueList } from '../tabs/ValueList'
 import { StageComfort } from './ComfortCard'
 import { MoveCard } from './rules/MoveCard'
@@ -63,10 +64,11 @@ export function RoutineSentenceView({ def, index: i, update, readOnly }: { def: 
   const env = baseEnv(def, { numberVars: pr.params, inputVars: pr.params })
   return (
     <FineScope>
+      {!readOnly && <TextField path={`${p}.id`} slug label="Name" value={pr.id} onChange={v => update(d => ({ ...d, procedures: (d.procedures ?? []).map((x, j) => (j === i ? { ...x, id: v } : x)) }))} />}
+      {!readOnly && <InputsField path={p} values={pr.params} onChange={v => update(d => ({ ...d, procedures: (d.procedures ?? []).map((x, j) => (j === i ? { ...x, params: v } : x)) }))} />}
       <ScriptCard path={`${p}.body`} label="Steps" env={env} ro={readOnly} value={pr.body}
-        hint={pr.params.length > 0 ? `Inputs: ${pr.params.join(', ')}.` : undefined}
         onChange={v => update(d => ({ ...d, procedures: (d.procedures ?? []).map((x, j) => (j === i ? { ...x, body: v ?? [] } : x)) }))} />
-      <FineTune focusPath={`${p}.body`}><ProcedureFields def={def} index={i} update={update} /></FineTune>
+      <FineTune focusPath={`${p}.body`}><ProcedureFields def={def} index={i} update={update} head={false} /></FineTune>
     </FineScope>
   )
 }
@@ -75,13 +77,14 @@ export function RoutineSentenceView({ def, index: i, update, readOnly }: { def: 
 export function CalcSentenceView({ def, index: i, update, readOnly }: { def: GameDefinition; index: number; update: Update; readOnly: boolean }) {
   const f = (def.functions ?? [])[i]
   const p = `functions[${i}]`
-  const env = baseEnv(def, { numberVars: f.params, inputVars: f.params })
+  const env = baseEnv(def, { numberVars: f.params, inputVars: f.params, selfCalc: f.id })
   return (
     <FineScope>
+      {!readOnly && <TextField path={`${p}.id`} slug label="Name" value={f.id} onChange={v => update(d => ({ ...d, functions: (d.functions ?? []).map((x, j) => (j === i ? { ...x, id: v } : x)) }))} />}
+      {!readOnly && <InputsField path={p} values={f.params} onChange={v => update(d => ({ ...d, functions: (d.functions ?? []).map((x, j) => (j === i ? { ...x, params: v } : x)) }))} />}
       <ResultCard path={`${p}.body`} label="The result is" env={env} ro={readOnly} value={f.body}
-        hint={f.params.length > 0 ? `Inputs: ${f.params.join(', ')}.` : undefined}
         onChange={v => update(d => ({ ...d, functions: (d.functions ?? []).map((x, j) => (j === i ? { ...x, body: v ?? '' } : x)) }))} />
-      <FineTune focusPath={`${p}.body`}><FunctionFields def={def} index={i} update={update} /></FineTune>
+      <FineTune focusPath={`${p}.body`}><FunctionFields def={def} index={i} update={update} head={false} /></FineTune>
     </FineScope>
   )
 }
