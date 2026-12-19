@@ -12,7 +12,7 @@ const game = (actions: { id: string; effect: string }[]): GameDefinition => ({
 }) as unknown as GameDefinition
 
 const rule = (cond: string): RuleDef => ({ id: 'r', on: 'moved', if: cond, do: '' }) as unknown as RuleDef
-const labels = (def: GameDefinition, r: RuleDef): string[] => stepStarters(envForRule(def, r)).map(s => s.label)
+const labels = (def: GameDefinition, r: RuleDef): string[] => stepStarters(envForRule(def, r)).flatMap(s => s.children ?? [s]).map(s => s.label)
 
 describe('whether the turn has passed when a rule reacts to a move', () => {
   const pass = 'move(card, discard); current = next(current);'
@@ -39,5 +39,22 @@ describe('whether the turn has passed when a rule reacts to a move', () => {
     const d = game([{ id: 'play', effect: pass }])
     expect(envForRule(d, { id: 'r', on: 'turn', do: '' } as unknown as RuleDef).turnPassed).toBeUndefined()
     expect(labels(d, { id: 'r', on: 'turn', do: '' } as unknown as RuleDef).some(l => /^The current player draws/.test(l))).toBe(true)
+  })
+})
+
+describe('the Move… presets', () => {
+  const entries = (d: GameDefinition) => stepStarters(envForRule(d, { id: 'r', on: 'turn', do: '' } as unknown as RuleDef))
+  it('keeps every preset together under one Move… heading, with deal, shuffle and play in it', () => {
+    const top = entries(game([{ id: 'x', effect: '' }]))
+    const move = top.find(s => s.label === 'Move\u2026')
+    expect(move?.children?.some(c => /^Deal 5 from Stock to each Hand$/.test(c.label))).toBe(true)
+    expect(move?.children?.some(c => /^Shuffle Stock$/.test(c.label))).toBe(true)
+    expect(move?.children?.some(c => /^Play /.test(c.label))).toBe(true)
+    expect(top.some(s => /^You draw/.test(s.label))).toBe(false)
+  })
+  it('builds the deal from words the engine already has', () => {
+    const deal = entries(game([{ id: 'x', effect: '' }])).find(s => s.label === 'Move\u2026')?.children?.find(c => /^Deal/.test(c.label))
+    expect(deal?.make).toBeTypeOf('function')
+    expect(JSON.stringify(deal?.make?.())).toContain('"foreach"')
   })
 })
