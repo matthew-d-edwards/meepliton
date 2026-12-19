@@ -230,7 +230,7 @@ export function UseList({ uses, onGo }: { uses: AssetUse[]; onGo: (u: AssetUse) 
   return (
     <ul className="dz-uselist">
       {uses.map((u, i) => (
-        <li key={`${u.path}${i}`}><button type="button" className="dz-use" onClick={() => onGo(u)}><span className="dz-use-name">{u.where}</span><code className="dz-use-snippet">{u.path}</code></button></li>
+        <li key={`${u.path}${i}`}><button type="button" className="dz-use" onClick={() => onGo(u)}><span className="dz-use-name">{u.where}</span></button></li>
       ))}
     </ul>
   )

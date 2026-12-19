@@ -33,6 +33,7 @@ import { addBoardShape } from './boardEdit/tools'
 import { PALETTE_ITEMS, addCmd } from './palette/items'
 import { Inspector } from './Inspector'
 import { isBlankTemplate } from './recipes'
+import { UseList, uniqueUses } from './UseList'
 import type { MenuEntry } from './menus'
 import { moveStage, removeStage } from './flow/flowModel'
 import { GAME, Thing, indexOfThing, itemsOfKind, nameOf, pathOfThing, problemsByThing, sectionOf, thingForPath, thingKey, usesOf } from './model'
@@ -447,7 +448,7 @@ export default function WorkshopPage() {
       return
     }
     const res = C.moveThing(cur, t, i + delta)
-    if (!res) { announce(`${t.id} is already ${delta < 0 ? 'first' : 'last'}.`); return }
+    if (!res) { announce(`${nameOf(cur, t)} is already ${delta < 0 ? 'first' : 'last'}.`); return }
     commit('Move', () => res)
     window.setTimeout(() => (document.querySelector(`[data-dz-focus="${thingKey(t)}"]`) as HTMLElement | null)?.focus(), 30)
   }, [commit, announce])
@@ -1127,9 +1128,7 @@ export default function WorkshopPage() {
                 {(() => {
                   const uses = usesOf(definition, usesFor)
                   return uses.length === 0 ? <p>Not used.</p> : (
-                    <ul className="dz-uselist">{uses.map((u, i) => (
-                      <li key={i}><button type="button" className="dz-use" onClick={() => { setUsesFor(null); select(u.thing, u.path) }}><span className="dz-use-name">{nameOf(definition, u.thing)}</span><code className="dz-use-snippet">{u.snippet}</code></button></li>
-                    ))}</ul>
+                    <UseList def={definition} uses={uses} limit={99} onPick={u => { setUsesFor(null); select(u.thing, u.path) }} />
                   )
                 })()}
                 <div className="dz-actions"><button type="button" className="btn btn-secondary dz-tap" onClick={() => setUsesFor(null)}>Close</button></div>
@@ -1151,11 +1150,8 @@ export default function WorkshopPage() {
             )}
             {deleteGuard && (
               <Dialog title={`${nameOf(definition, deleteGuard.thing)} is still used`} onClose={() => setDeleteGuard(null)} initialFocusSelector="[data-initial]">
-                <p>Used in {deleteGuard.uses.length} place{deleteGuard.uses.length === 1 ? '' : 's'}.</p>
-                <ul className="dz-uselist">{deleteGuard.uses.slice(0, 12).map((u, i) => (
-                  <li key={i}><button type="button" className="dz-use" onClick={() => { setDeleteGuard(null); select(u.thing, u.path) }}><span className="dz-use-name">{nameOf(definition, u.thing)}</span><code className="dz-use-snippet">{u.snippet}</code></button></li>
-                ))}</ul>
-                {deleteGuard.uses.length > 12 && <p className="dz-hint">+{deleteGuard.uses.length - 12} more</p>}
+                <p>Used in {uniqueUses(deleteGuard.uses).length} place{uniqueUses(deleteGuard.uses).length === 1 ? '' : 's'}.</p>
+                <UseList def={definition} uses={deleteGuard.uses} onPick={u => { setDeleteGuard(null); select(u.thing, u.path) }} />
                 <div className="dz-actions">
                   <button type="button" data-initial className="btn btn-secondary dz-tap" onClick={() => setDeleteGuard(null)}>Keep it</button>
                   <button type="button" className="btn btn-danger dz-tap" onClick={() => { const { thing: t, fromTable } = deleteGuard; setDeleteGuard(null); doDelete(t, fromTable) }}>Delete anyway</button>

@@ -147,7 +147,7 @@ export function PowersEditor({ def, index: i, update, readOnly }: { def: GameDef
                   onChange={e => { const n = Math.max(0, Math.trunc(Number(e.target.value)) || 0); edit(s => ({ ...s, modifiers: { ...modifiers, [name]: `${m[1]} => ${m[1]} ${m[2]} ${n}` } })) }} />
               </div>
             ) : <p className="dz-hint">Formula: <code>{text(f)}</code></p>}
-            {!used && <p className="dz-hint"><span aria-hidden="true">{'\u25B3'} </span>Unused: no rule asks for {name}. Use <code>modified("{name}", number)</code>.</p>}
+            {!used && <p className="dz-hint"><span aria-hidden="true">{'\u25B3'} </span>Unused: no rule asks for {name}.</p>}
             {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => edit(s => { const n = { ...modifiers }; delete n[name]; return clean({ ...s, modifiers: n }) })}>Remove<span className="sr-only">: changes {name}</span></button>}
           </section>
         )
@@ -174,7 +174,7 @@ export function PowersEditor({ def, index: i, update, readOnly }: { def: GameDef
                     <span>It is worth</span>
                     <input type="number" className="dz-sl dz-sl-input dz-sl-num" aria-label={`Value of ${name}`} value={Number(value)} disabled={readOnly}
                       onChange={e => edit(s => ({ ...s, abilities: { ...abilities, [name]: String(Math.trunc(Number(e.target.value)) || 0) } }))} />
-                    <span>points. Scoring reads it with <code>ask(piece, "{name}")</code>.</span>
+                    <span>points.</span>
                   </div>
                 )
                 : <CondCard path={`${p}.abilities.${name}`} label="Worked out as" env={env} ro={readOnly} value={value as Expr} onChange={v => edit(s => ({ ...s, abilities: { ...abilities, [name]: v ?? '' } }))} />}

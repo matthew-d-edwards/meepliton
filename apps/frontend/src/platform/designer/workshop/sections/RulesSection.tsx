@@ -1,3 +1,4 @@
+import { UseList, uniqueUses } from '../UseList'
 import { ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { phaseScript } from '../../../../engine/phaseRules'
 import type { Expr, GameDefinition } from '../../../../engine/types'
@@ -70,18 +71,9 @@ function WhereUsed({ thing }: { thing: Thing }) {
   const ws = useWorkshop()
   const uses = useMemo(() => usesOf(ws.def, thing), [ws.def, thing])
   return (
-    <Fold title="Used in" count={uses.length} defaultOpen={false}>
+    <Fold title="Used in" count={uniqueUses(uses).length} defaultOpen={false}>
       {uses.length === 0 ? <p className="dz-hint">None</p> : (
-        <ul className="dz-uselist">
-          {uses.slice(0, 40).map((u, i) => (
-            <li key={`${u.path}${i}`}>
-              <button type="button" className="dz-use" onClick={() => ws.select(u.thing, u.path)}>
-                <KindIcon kind={u.thing.kind} /><span className="dz-use-name">{nameOf(ws.def, u.thing)}</span>
-                <code className="dz-use-snippet">{u.snippet}</code>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <UseList def={ws.def} uses={uses} limit={40} onPick={u => ws.select(u.thing, u.path)} />
       )}
     </Fold>
   )

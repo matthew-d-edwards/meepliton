@@ -20,7 +20,7 @@ const lower = (s: string): string => (s ? s[0].toLowerCase() + s.slice(1) : s)
 /** The first step of a script in words, and how many steps there are. `null` while it is being read, or when it cannot be said. */
 export interface Said { first: string | null; count: number }
 
-function useSaidScript(def: GameDefinition, script: Script | undefined, env: (d: GameDefinition) => Env): Said | null {
+export function useSaidScript(def: GameDefinition, script: Script | undefined, env: (d: GameDefinition) => Env): Said | null {
   const [said, setSaid] = useState<Said | null>(null)
   const key = typeof script === 'string' ? `t:${script}` : `j:${JSON.stringify(script ?? null)}`
   useEffect(() => {
@@ -57,7 +57,7 @@ function useSaidCond(def: GameDefinition, when: unknown, env: (d: GameDefinition
 }
 
 /** "Move the chosen card to your hand, and 2 more steps" for a script. */
-function sayScript(said: Said | null): string {
+export function sayScript(said: Said | null): string {
   if (!said) return '\u2026'
   if (said.count < 0) return 'Shown as code.'
   if (said.count === 0 || said.first === null) return 'Does nothing yet.'

@@ -7,7 +7,7 @@ import { knownProps } from './sentence/env'
 import { assign, call, get, ref } from './sentence/ast'
 import { generalNoun } from './sentence/picks'
 import { dropWidgetsOf } from './grid/gridModel'
-import { GAME, SECTIONS, Thing, indexOfThing, sectionOf, thingForPath } from './model'
+import { GAME, SECTIONS, Thing, indexOfThing, nameOf, sectionOf, thingForPath } from './model'
 
 export interface CmdResult {
   def: GameDefinition
@@ -119,7 +119,7 @@ export function addPlace(def: GameDefinition, preset: string): CmdResult {
     const board: BoardDef = preset === 'grid' ? { id, label: lab('Board'), generate: { kind: 'grid', rows: 8, cols: 8 } }
       : preset === 'track' ? { id, label: lab('Track'), generate: { kind: 'track', count: 20 } }
       : { id, label: lab('Map'), aspect: 1.5, drawLinks: true, spaces: [{ id: 'a', label: 'Start', x: 25, y: 50 }, { id: 'b', label: 'End', x: 75, y: 50 }], links: [{ from: 'a', to: 'b' }] }
-    return { def: { ...def, boards: [...(def.boards ?? []), board] }, select: { kind: 'board', id }, focus: `boards[${(def.boards ?? []).length}]`, message: `Added ${board.label?.toLowerCase()} ${id}.` }
+    return { def: { ...def, boards: [...(def.boards ?? []), board] }, select: { kind: 'board', id }, focus: `boards[${(def.boards ?? []).length}]`, message: `Added ${board.label?.toLowerCase()}.` }
   }
   const base = preset === 'hand' ? 'hand' : preset === 'tableau' ? 'area' : preset === 'row' ? 'row' : 'pile'
   const id = uniqueId(base, ids(def.zones))
@@ -128,7 +128,7 @@ export function addPlace(def: GameDefinition, preset: string): CmdResult {
     : preset === 'tableau' ? { id, label: zlab('Player area'), scope: 'player', visibility: 'public', layout: 'row' }
     : preset === 'row' ? { id, label: zlab('Row'), scope: 'shared', visibility: 'public', layout: 'row' }
     : { id, label: zlab('Pile'), scope: 'shared', visibility: 'public', layout: 'pile' }
-  return { def: { ...def, zones: [...def.zones, zone] }, select: { kind: 'place', id }, focus: `zones[${def.zones.length}].label`, message: `Added ${zone.label?.toLowerCase()} ${id}.` }
+  return { def: { ...def, zones: [...def.zones, zone] }, select: { kind: 'place', id }, focus: `zones[${def.zones.length}].label`, message: `Added ${zone.label?.toLowerCase()}.` }
 }
 
 export function addValue(def: GameDefinition, scope: 'player' | 'shared' = 'player', kind: 'number' | 'choice' | 'toggle' = 'number'): CmdResult {
@@ -145,7 +145,7 @@ export function addStage(def: GameDefinition, at?: number): CmdResult {
   const list = def.phases.slice()
   const pos = at === undefined ? list.length : Math.max(0, Math.min(at, list.length))
   list.splice(pos, 0, stage)
-  return { def: { ...def, phases: list }, select: { kind: 'stage', id }, focus: `phases[${pos}].label`, message: `Added stage ${id}${pos === 0 && list.length > 1 ? '. It now runs first' : ''}.` }
+  return { def: { ...def, phases: list }, select: { kind: 'stage', id }, focus: `phases[${pos}].label`, message: `Added a stage${pos === 0 && list.length > 1 ? '. It now runs first' : ''}.` }
 }
 
 export function addAction(def: GameDefinition, stageId?: string, preset: 'blank' | 'pass' | 'take' | 'play' = 'blank'): CmdResult | null {
@@ -200,7 +200,7 @@ export function startHere(def: GameDefinition, pieceId: string, placeKey: string
   return {
     def: { ...def, components: def.components.map((c, j) => (j === i ? set : c)) },
     select: { kind: 'piece', id: pieceId }, focus: `components[${i}].count`,
-    message: `${pieceId} now starts in ${label}${zone?.scope === 'player' ? ', one set for each player' : ''}.`,
+    message: `${nameOf(def, { kind: 'piece', id: pieceId })} now starts in ${label}${zone?.scope === 'player' ? ', one set for each player' : ''}.`,
   }
 }
 
@@ -223,7 +223,7 @@ export function moveAction(def: GameDefinition, actionId: string, fromStage: str
   const base = a?.def ?? def
   const b = allowInStage(base, actionId, fromStage, false)
   const res = b ?? a
-  return res ? { ...res, message: `${actionId} moved from ${fromStage} to ${toStage}.` } : null
+  return res ? { ...res, message: `${nameOf(def, { kind: 'action', id: actionId })} moved from ${nameOf(def, { kind: 'stage', id: fromStage })} to ${nameOf(def, { kind: 'stage', id: toStage })}.` } : null
 }
 
 // ── Rules written for the designer ───────────────────────────────────────────
@@ -280,7 +280,7 @@ export function gameEndsWhenHandEmpty(def: GameDefinition, placeId: string): Cmd
 export function usePieceAsScore(def: GameDefinition, valueId: string): CmdResult | null {
   const v = def.vars.find(x => x.id === valueId)
   if (!v || v.scope !== 'player') return null
-  return { def: { ...def, result: { ...(def.result ?? {}), score: `player.${valueId}` } }, select: { kind: 'value', id: valueId }, message: `${valueId} is now each player's final score.` }
+  return { def: { ...def, result: { ...(def.result ?? {}), score: `player.${valueId}` } }, select: { kind: 'value', id: valueId }, message: `${nameOf(def, { kind: 'value', id: valueId })} is now each player's final score.` }
 }
 
 // ── More menu entries ────────────────────────────────────────────────────────
@@ -386,7 +386,7 @@ export function whenPlayed(def: GameDefinition, pieceId: string, stageId?: strin
 export function givePower(def: GameDefinition, pieceId: string): CmdResult | null {
   const i = def.components.findIndex(c => c.id === pieceId)
   if (i < 0) return null
-  return { def, select: { kind: 'piece', id: pieceId }, focus: `components[${i}].powers`, message: `Choose a power for ${pieceId} under Powers.` }
+  return { def, select: { kind: 'piece', id: pieceId }, focus: `components[${i}].powers`, message: `Choose a power for ${nameOf(def, { kind: 'piece', id: pieceId })} under Powers.` }
 }
 
 export function addTrait(def: GameDefinition, pieceId: string): CmdResult | null {
@@ -396,7 +396,7 @@ export function addTrait(def: GameDefinition, pieceId: string): CmdResult | null
   const name = uniqueId('points', Object.keys(set.props ?? {}))
   return {
     def: { ...def, components: def.components.map((c, j) => (j === i ? { ...set, props: { ...(set.props ?? {}), [name]: 0 } } : c)) },
-    select: { kind: 'piece', id: pieceId }, focus: `components[${i}].props`, message: `Gave ${pieceId} a trait called ${name}.`,
+    select: { kind: 'piece', id: pieceId }, focus: `components[${i}].props`, message: `Gave ${nameOf(def, { kind: 'piece', id: pieceId })} a trait called ${name}.`,
   }
 }
 
@@ -445,7 +445,7 @@ export function addDeclaredValue(def: GameDefinition, thing: Thing, kind: (typeo
   const sec = target.kind === 'piece' ? 'components' : target.kind === 'place' ? 'zones' : 'boards'
   const i = (def[sec] as { id: string }[] | undefined ?? []).findIndex(x => x.id === target.id)
   const what = on === 'link' ? 'a changeable value on each link' : 'a changeable value'
-  return { def: withValues(def, target, [...vars, entry]), select: target, focus: `${sec}[${i}].vars`, message: `Gave ${target.id} ${what} called ${name}. Say what it can be.` }
+  return { def: withValues(def, target, [...vars, entry]), select: target, focus: `${sec}[${i}].vars`, message: `Gave ${nameOf(def, target)} ${what} called ${name}. Say what it can be.` }
 }
 
 // ── Places, values, stages ───────────────────────────────────────────────────
@@ -456,7 +456,7 @@ export function takeFromHere(def: GameDefinition, placeId: string, stageId?: str
   const actionId = uniqueId(`takeFrom${cap(placeId)}`, ids(hand.def.actions))
   const action: ActionDef = { id: actionId, label: `Take from ${placeId}`, params: [{ name: 'piece', label: ucfirst(generalNoun(def)), from: placeId }], require: [], effect: `move(piece, me.${hand.zone.id});` }
   const put = putActionInStage(hand.def, action, stageId)
-  return { def: put.def, select: { kind: 'action', id: actionId }, focus: `actions[${hand.def.actions.length}].label`, message: `Added action: players can take from ${placeId} into ${hand.zone.id}.` }
+  return { def: put.def, select: { kind: 'action', id: actionId }, focus: `actions[${hand.def.actions.length}].label`, message: `Added action: players can take from ${nameOf(def, { kind: 'place', id: placeId })} into ${nameOf(def, { kind: 'place', id: hand.zone.id })}.` }
 }
 
 export function putInHere(def: GameDefinition, placeId: string, stageId?: string): CmdResult | null {
@@ -465,7 +465,7 @@ export function putInHere(def: GameDefinition, placeId: string, stageId?: string
   const actionId = uniqueId(`putIn${cap(placeId)}`, ids(hand.def.actions))
   const action: ActionDef = { id: actionId, label: `Put in ${placeId}`, params: [{ name: 'piece', label: ucfirst(generalNoun(def)), from: `me.${hand.zone.id}` }], require: [], effect: `move(piece, ${placeId});` }
   const put = putActionInStage(hand.def, action, stageId)
-  return { def: put.def, select: { kind: 'action', id: actionId }, focus: `actions[${hand.def.actions.length}].label`, message: `Added action: players can put pieces in ${placeId}.` }
+  return { def: put.def, select: { kind: 'action', id: actionId }, focus: `actions[${hand.def.actions.length}].label`, message: `Added action: players can put pieces in ${nameOf(def, { kind: 'place', id: placeId })}.` }
 }
 
 export function shuffleAtStart(def: GameDefinition, placeId: string): CmdResult {
@@ -473,7 +473,7 @@ export function shuffleAtStart(def: GameDefinition, placeId: string): CmdResult 
   const setup: Script = typeof def.setup === 'string' || def.setup === undefined
     ? `${(def.setup ?? '').trim()}${def.setup?.trim() ? '\n' : ''}${call}`
     : [...def.setup, { op: 'do', fn: 'shuffle', args: [{ op: 'ref', name: placeId }] }]
-  return { def: { ...def, setup }, select: { kind: 'place', id: placeId }, message: `${placeId} is now shuffled when the game starts.` }
+  return { def: { ...def, setup }, select: { kind: 'place', id: placeId }, message: `${nameOf(def, { kind: 'place', id: placeId })} is now shuffled when the game starts.` }
 }
 
 export function setPlace<K extends keyof ZoneDef>(def: GameDefinition, placeId: string, patch: Pick<ZoneDef, K>, message: string): CmdResult | null {
@@ -536,7 +536,7 @@ export function addAskToAction(def: GameDefinition, actionId: string, kind: 'pic
     : kind === 'text' ? { name, label: 'Word', kind, from: '' }
     : { name, label: '', kind, from: '' }
   const next: ActionDef = { ...a, params: [...params, p] }
-  return { def: { ...def, actions: def.actions.map((x, j) => (j === i ? next : x)) }, select: { kind: 'action', id: actionId }, focus: `actions[${i}].params[${params.length}]`, message: `${actionId} now asks the player to choose something.` }
+  return { def: { ...def, actions: def.actions.map((x, j) => (j === i ? next : x)) }, select: { kind: 'action', id: actionId }, focus: `actions[${i}].params[${params.length}]`, message: `${nameOf(def, { kind: 'action', id: actionId })} now asks the player to choose something.` }
 }
 
 /** A thing a slot needs that does not exist yet, made without leaving the rule ("New place…"). */
@@ -605,7 +605,7 @@ export function addRequire(def: GameDefinition, actionId: string): CmdResult | n
   const req = a.require ?? []
   return {
     def: { ...def, actions: def.actions.map((x, j) => (j === i ? { ...a, require: [...req, { when: '', message: 'You cannot do that now.' }] } : x)) },
-    select: { kind: 'action', id: actionId }, focus: `actions[${i}].require[${req.length}].when`, message: `Added a condition to ${actionId}. Say when it is allowed.`,
+    select: { kind: 'action', id: actionId }, focus: `actions[${i}].require[${req.length}].when`, message: `Added a condition to ${nameOf(def, { kind: 'action', id: actionId })}. Say when it is allowed.`,
   }
 }
 
@@ -620,7 +620,7 @@ export function duplicateThing(def: GameDefinition, t: Thing): CmdResult | null 
   copy.id = uniqueId(`${copy.id}Copy`, list.map(x => x.id))
   if (copy.label) copy.label = `${copy.label} copy`
   list.splice(i + 1, 0, copy)
-  return { def: { ...def, [sec.root]: list }, select: { kind: t.kind, id: copy.id }, focus: `${sec.root}[${i + 1}].id`, message: `Duplicated ${t.id} as ${copy.id}.` }
+  return { def: { ...def, [sec.root]: list }, select: { kind: t.kind, id: copy.id }, focus: `${sec.root}[${i + 1}].id`, message: `Duplicated ${nameOf(def, t)}.` }
 }
 
 /** Move an item of the same kind to another position of its list. */
@@ -633,7 +633,7 @@ export function moveThing(def: GameDefinition, t: Thing, to: number): CmdResult 
   if (dest === i) return null
   const [it] = list.splice(i, 1)
   list.splice(dest, 0, it)
-  return { def: { ...def, [sec.root]: list }, select: t, message: `${t.id} moved to position ${dest + 1} of ${list.length}.` }
+  return { def: { ...def, [sec.root]: list }, select: t, message: `${nameOf(def, t)} moved to position ${dest + 1} of ${list.length}.` }
 }
 
 export function deleteThing(def: GameDefinition, t: Thing): CmdResult | null {
@@ -647,7 +647,7 @@ export function deleteThing(def: GameDefinition, t: Thing): CmdResult | null {
   else if (t.kind === 'value') next = dropWidgetsOf(next, 'value', t.id)
   if (t.kind === 'action') next = { ...next, phases: next.phases.map(p => (p.actions?.includes(t.id) ? { ...p, actions: p.actions.filter(a => a !== t.id) } : p)) }
   const after = list[Math.min(i, list.length - 1)]
-  return { def: next, select: after ? { kind: t.kind, id: after.id } : GAME, message: `Deleted ${t.id}.` }
+  return { def: next, select: after ? { kind: t.kind, id: after.id } : GAME, message: `Deleted ${nameOf(def, t)}.` }
 }
 
 /** Reorder an item of a list by a path-style position, used by drag reorder in lists that are not Thing lists. */
