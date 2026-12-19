@@ -83,3 +83,19 @@ export function findRename(prev: GameDefinition, next: GameDefinition): { kind: 
   }
   return found
 }
+
+/** A calculation's or routine's own body with one of its inputs renamed: the plain name in text, and every `ref` of it in steps. Quoted words are left alone. */
+export function renameInBody<T>(body: T, from: string, to: string): T {
+  if (!from || !to || from === to) return body
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') return v.split(/("(?:[^"\\]|\\.)*")/).map((part, k) => (k % 2 === 1 ? part : part.replace(new RegExp(`(?<![A-Za-z0-9_])${escapeRe(from)}(?![A-Za-z0-9_])`, 'g'), to))).join('')
+    if (Array.isArray(v)) return v.map(walk)
+    if (v && typeof v === 'object') {
+      const o = v as Record<string, unknown>
+      if (o.op === 'ref' && o.name === from) return { ...o, name: to }
+      return Object.fromEntries(Object.entries(o).map(([k, x]) => [k, k === 'note' || k === 'id' ? x : walk(x)]))
+    }
+    return v
+  }
+  return walk(body) as T
+}

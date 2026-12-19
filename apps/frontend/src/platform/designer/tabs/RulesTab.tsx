@@ -1,8 +1,11 @@
+import { useEffect, useState } from 'react'
+import { spaced } from '../workshop/sentence/words'
+import { renameInBody } from '../workshop/rename'
 import { PHASE_EVENT_WORDS } from '../../../engine/phaseRules'
 import type { ActionDef, Expr, FunctionDef, GameDefinition, PhaseDef, PhaseRuleDef, ProcedureDef, RuleDef } from '../../../engine/types'
 import { CheckField, SegField, SelectField, TextField, uniqueId } from '../fields'
 import { useDesigner, fieldId } from '../context'
-import { ChipInput, Field, InfoButton, ListItem, Section, moveItem } from '../ui'
+import { Field, InfoButton, ListItem, Section, moveItem } from '../ui'
 import { ExprSlot, ScriptSlot } from '../slots/RuleSlot'
 import { EVENTS, RuleFields } from '../slots/RuleFields'
 import { withClock } from '../workshop/sections/StepPanel'
@@ -377,13 +380,68 @@ export function StandingRuleFields({ def, index: ri, update }: ItemProps) {
   )
 }
 
-/** The names a routine or calculation is given when it is used: one box, a name and Enter for each. */
-export function InputsField({ path, values, onChange }: { path: string; values: string[]; onChange: (v: string[]) => void }) {
+/** A name typed as plain words ("Double score") and the id made from it silently ("doubleScore"); null when it holds no letters. */
+export function idFromName(name: string, taken: string[]): string | null {
+  const words = name.replace(/[^A-Za-z0-9]+/g, ' ').trim().split(' ').filter(Boolean)
+  if (words.length === 0) return null
+  let id = words.map((w, i) => (i === 0 ? w.charAt(0).toLowerCase() + w.slice(1) : w.charAt(0).toUpperCase() + w.slice(1))).join('')
+  if (!/^[a-z]/.test(id)) id = `n${id}`
+  if (!taken.includes(id)) return id
+  let n = 2
+  while (taken.includes(`${id}${n}`)) n++
+  return `${id}${n}`
+}
+
+/** The Name of a routine or calculation: words with spaces are fine, the id behind them is made silently when the box is left. */
+export function NameField({ path, id, taken, onId }: { path: string; id: string; taken: string[]; onId: (id: string) => void }) {
+  const words = spaced(id)
+  const [draft, setDraft] = useState(words)
+  useEffect(() => setDraft(words), [words])
+  const commit = (): void => {
+    const next = idFromName(draft, taken.filter(x => x !== id))
+    if (next === null) setDraft(words)
+    else if (next !== id) onId(next)
+    else setDraft(words)
+  }
   return (
-    <Field path={`${path}.params`} label="Inputs">
-      {x => <ChipInput id={x.id} label="Inputs" values={values} readOnly={x.readOnly} describedBy={x.describedBy} placeholder="Type a name and press Enter" onChange={onChange} />}
+    <Field path={`${path}.id`} label="Name">
+      {x => <input id={x.id} type="text" value={draft} readOnly={x.readOnly} aria-describedby={x.describedBy} autoComplete="off" spellCheck={false}
+        onChange={e => setDraft(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commit() } }} />}
     </Field>
   )
+}
+
+/** The names a routine or calculation is given when it is used: one box each, and renaming one renames it wherever the body uses it. */
+export function InputsField({ path, values, onChange }: { path: string; values: string[]; onChange: (v: string[], renamed?: { from: string; to: string }) => void }) {
+  const add = (): void => { let n = 1; while (values.includes(`input${n}`)) n++; onChange([...values, values.includes('x') ? `input${n}` : 'x']) }
+  return (
+    <Field path={`${path}.params`} label="Inputs">
+      {x => (
+        <div className="dz-chips">
+          <ul className="dz-chip-list" aria-label="Inputs">
+            {values.map((v, i) => (
+              <li key={i} className="dz-chip">
+                <InputName value={v} others={values.filter((_, j) => j !== i)} disabled={x.readOnly} onRename={to => onChange(values.map((y, j) => (j === i ? to : y)), { from: v, to })} />
+                {!x.readOnly && <button type="button" aria-label={`Remove ${v}`} onClick={() => onChange(values.filter((_, j) => j !== i))}>{'\u2715'}</button>}
+              </li>
+            ))}
+          </ul>
+          {!x.readOnly && <button type="button" id={x.id} className="dz-quiet" onClick={add}>Add input</button>}
+        </div>
+      )}
+    </Field>
+  )
+}
+
+function InputName({ value, others, disabled, onRename }: { value: string; others: string[]; disabled?: boolean; onRename: (to: string) => void }) {
+  const [draft, setDraft] = useState(value)
+  useEffect(() => setDraft(value), [value])
+  const commit = (): void => {
+    const to = idFromName(draft, others)
+    if (to === null || to === value) setDraft(value); else onRename(to)
+  }
+  return <input type="text" aria-label={`Input ${value}`} value={draft} readOnly={disabled} size={Math.max(4, draft.length)} autoComplete="off" spellCheck={false}
+    onChange={e => setDraft(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commit() } }} />
 }
 
 /** The editing form of one reusable step (procedure). `head` false when the sentence view above already shows the Name and Inputs. */
@@ -394,7 +452,7 @@ export function ProcedureFields({ def, index: i, update, head = true }: ItemProp
   return (
     <>
         {head && <TextField path={`${p}.id`} slug label="Name" value={pr.id} onChange={v => upd({ ...pr, id: v })} />}
-        {head && <InputsField path={p} values={pr.params} onChange={v => upd({ ...pr, params: v })} />}
+        {head && <InputsField path={p} values={pr.params} onChange={(v, r) => upd({ ...pr, params: v, body: r ? renameInBody(pr.body, r.from, r.to) : pr.body })} />}
         <ScriptSlot path={`${p}.body`} label="Steps" value={pr.body} params={pr.params} onChange={v => upd({ ...pr, body: v ?? [] })} />
         <WhenControl path={`${p}.when`} noun="reusable step" when={pr.when} onChange={v => { const n = { ...pr }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
     </>
@@ -409,7 +467,7 @@ export function FunctionFields({ def, index: i, update, head = true }: ItemProps
   return (
     <>
         {head && <TextField path={`${p}.id`} slug label="Name" value={f.id} onChange={v => upd({ ...f, id: v })} />}
-        {head && <InputsField path={p} values={f.params} onChange={v => upd({ ...f, params: v })} />}
+        {head && <InputsField path={p} values={f.params} onChange={(v, r) => upd({ ...f, params: v, body: r ? renameInBody(f.body, r.from, r.to) : f.body })} />}
         <ExprSlot path={`${p}.body`} label="Result" value={f.body} params={f.params} onChange={v => upd({ ...f, body: v ?? '' })} />
         <WhenControl path={`${p}.when`} noun="calculation" when={f.when} onChange={v => { const n = { ...f }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
     </>
