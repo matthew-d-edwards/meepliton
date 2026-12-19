@@ -95,3 +95,4 @@
 @media (prefers-reduced-motion: reduce) { .dz-ps * { transition: none; animation: none; } }
 
 .dz-ps-note { font-size: .875rem; color: var(--text-primary); }
+.dz-ps-many input.dz-ps-list { width: 9rem; }

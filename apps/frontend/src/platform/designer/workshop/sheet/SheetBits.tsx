@@ -75,19 +75,23 @@ export function PopList({ icon, label, text, items, extra, disabled }: { icon: S
 }
 
 /** Paste rows copied from a spreadsheet. */
-export function PasteBox({ onClose, onApply }: { onClose: () => void; onApply: (matrix: string[][], header: boolean, replace: boolean) => void }) {
+export function PasteBox({ existing, onClose, onApply }: { existing: string[]; onClose: () => void; onApply: (matrix: string[][], header: boolean, replace: boolean) => void }) {
   const [text, setText] = useState('')
   const matrix = parseTsv(text)
   const [header, setHeader] = useState<boolean | null>(null)
   const useHeader = header ?? looksLikeHeader(matrix)
   const cols = Math.max(0, ...matrix.map(r => r.length))
   const rows = Math.max(0, matrix.length - (useHeader ? 1 : 0))
+  const names = useHeader ? (matrix[0] ?? []).map(x => x.trim()).filter(Boolean) : []
+  // "Replace rows" with a header row swaps the columns for the pasted ones.
+  const dropped = useHeader && rows > 0 ? existing.filter(c => !names.some(n => n.toLowerCase() === c.toLowerCase())) : []
   return (
     <Dialog title="Paste from a spreadsheet" onClose={onClose}>
       <label className="dz-label" htmlFor="dz-ps-paste">Cells</label>
       <textarea id="dz-ps-paste" className="dz-ps-paste" rows={8} value={text} spellCheck={false} onChange={e => setText(e.target.value)} />
       <label className="dz-check"><input type="checkbox" checked={useHeader} onChange={e => setHeader(e.target.checked)} /> First row is the column names</label>
-      <p className="dz-count" role="status" aria-live="polite">{rows} rows {'\u00D7'} {cols} columns</p>
+      <p className="dz-count" role="status" aria-live="polite">{rows} rows {'\u00D7'} {cols} columns{names.length > 0 && `: ${names.join(', ')}`}</p>
+      {dropped.length > 0 && <p className="dz-count" role="status">Replace drops {dropped.join(', ')}</p>}
       <div className="dz-actions">
         <button type="button" className="btn btn-primary dz-tap" disabled={rows === 0} onClick={() => onApply(matrix, useHeader, true)}>Replace rows</button>
         <button type="button" className="btn btn-secondary dz-tap" disabled={rows === 0} onClick={() => onApply(matrix, useHeader, false)}>Add rows</button>

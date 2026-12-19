@@ -6,9 +6,9 @@ import type { GameDefinition } from '../../../../engine/types'
 import { useWorkshop } from '../ctx'
 import { setCount } from '../../tabs/PiecesTab'
 import { FaceControls } from './FaceControls'
-import { isSuitColumn, writeColour, writeLabel } from './faceModel'
+import { isSuitColumn, readColour, readLabel, writeColour, writeLabel } from './faceModel'
 import { parseTsv, toTsv } from './paste'
-import { buildPreset, SHEET_PRESETS } from './presets'
+import { buildPreset, listValues, SHEET_PRESETS } from './presets'
 import { SheetGrid, rangeOf } from './SheetGrid'
 import type { Edit, Sel } from './SheetGrid'
 import { perPlayerBlock, startsWrong } from './pieceFlags'
@@ -41,6 +41,8 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
   const [status, setStatus] = useState('')
   const [pasteOpen, setPasteOpen] = useState(false)
   const [many, setMany] = useState(10)
+  const [span, setSpan] = useState({ from: 1, to: 10 })
+  const [typed, setTyped] = useState('')
 
   const model: SheetModel = useMemo(() => ({ ...base, columns: [...base.columns, ...pending.filter(c => !base.columns.includes(c))] }), [base, pending])
   const showCount = countOn || base.count !== 1 || base.rows.some(r => r.count !== undefined && r.count !== base.count)
@@ -159,9 +161,10 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
 
   const presetItems: MenuItem[] = SHEET_PRESETS.map(p => ({
     id: p.id,
-    label: p.many ? `${p.label} \u00D7${many}` : p.label,
+    label: p.takes === 'count' ? `${p.label} \u00D7${many}` : p.takes === 'range' ? `${p.label} ${span.from} to ${span.to}` : p.takes === 'list' ? `${p.label}: ${typed.trim() || '\u2026'}` : p.label,
+    disabled: p.takes === 'list' && listValues(typed).length === 0,
     onSelect: () => {
-      const res = buildPreset(p.id, many)
+      const res = buildPreset(p.id, many, { ...span, list: typed })
       const after = res.face
         ? (d: GameDefinition): GameDefinition => {
           const suit = res.face?.shows.filter(c => isSuitColumn(c, res.model.rows.map(r => r.props?.[c]))) ?? []
@@ -201,9 +204,19 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
           <>
             <PopList icon="presets" label="Presets" text="Presets" items={presetItems}
               extra={
-                <label className="dz-ps-many">{'\u00D7'}
-                  <input type="number" min={1} max={500} value={many} aria-label="How many (dice and tokens)" onChange={e => setMany(Math.max(1, Math.min(500, Number(e.target.value) || 1)))} />
-                </label>
+                <>
+                  <label className="dz-ps-many">{'\u00D7'}
+                    <input type="number" min={1} max={500} value={many} aria-label="How many (dice and tokens)" onChange={e => setMany(Math.max(1, Math.min(500, Number(e.target.value) || 1)))} />
+                  </label>
+                  <div className="dz-ps-many">
+                    <input type="number" value={span.from} aria-label="Numbers from" onChange={e => setSpan(r => ({ ...r, from: Number(e.target.value) || 0 }))} />
+                    {'\u2013'}
+                    <input type="number" value={span.to} aria-label="Numbers to" onChange={e => setSpan(r => ({ ...r, to: Number(e.target.value) || 0 }))} />
+                  </div>
+                  <label className="dz-ps-many">
+                    <input type="text" className="dz-ps-list" value={typed} placeholder="a, b, c" aria-label="One of each of these" onChange={e => setTyped(e.target.value)} />
+                  </label>
+                </>
               } />
             <IconBtn icon="paste" label="Paste from a spreadsheet" onClick={() => setPasteOpen(true)} />
             <PopList icon="colAdd" label="Add a column" items={columnItems} />
@@ -257,10 +270,24 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
 
       <p className="sr-only" role="status" aria-live="polite">{status}</p>
       {pasteOpen && (
-        <PasteBox onClose={() => setPasteOpen(false)} onApply={(matrix, header, replace) => {
+        <PasteBox existing={model.columns} onClose={() => setPasteOpen(false)} onApply={(matrix, header, replace) => {
           const res = pasteTable(cur.current, matrix, header, replace)
           setPasteOpen(false)
-          apply(res.model, `${replace ? 'Replaced with' : 'Added'} ${res.rows} rows`)
+          // Columns that went away must not stay in the face: show the pasted ones instead.
+          const gone = (d: GameDefinition): GameDefinition => {
+            const cols = res.model.columns
+            const label = readLabel(d, set.id)
+            const colour = readColour(d, set.id)
+            let nd = d
+            if (label.kind === 'cols' && label.cols.some(c => !cols.includes(c))) {
+              const keep = label.cols.filter(c => cols.includes(c))
+              const show = keep.length > 0 ? keep : cols.slice(0, 2)
+              nd = writeLabel(nd, set.id, show, show.filter(c => isSuitColumn(c, res.model.rows.map(r => r.props?.[c]))))
+            }
+            if (colour.kind === 'by' && !cols.includes(colour.col)) nd = writeColour(nd, set.id, undefined)
+            return nd
+          }
+          apply(res.model, `${replace ? 'Replaced with' : 'Added'} ${res.rows} rows`, gone)
           setSel({ a: { r: 0, c: 0 }, f: { r: 0, c: 0 } })
           ws.announce(`${res.rows} rows pasted`)
         }} />

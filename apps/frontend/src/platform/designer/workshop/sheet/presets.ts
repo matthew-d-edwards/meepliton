@@ -5,16 +5,18 @@ import type { SheetModel } from './sheetModel'
 export interface SheetPreset {
   id: string
   label: string
-  /** Takes a number (how many). */
-  many?: boolean
+  /** What it asks for: how many, a from-to range, or a typed list. */
+  takes?: 'count' | 'range' | 'list'
 }
 
 export const SHEET_PRESETS: SheetPreset[] = [
   { id: 'deck52', label: 'Standard 52-card deck' },
   { id: 'deck24', label: '24-card deck (9 to A)' },
   { id: 'dominoes', label: 'Dominoes, double six' },
-  { id: 'dice', label: 'Dice', many: true },
-  { id: 'tokens', label: 'Tokens', many: true },
+  { id: 'dice', label: 'Dice', takes: 'count' },
+  { id: 'tokens', label: 'Tokens', takes: 'count' },
+  { id: 'numbers', label: 'Numbers', takes: 'range' },
+  { id: 'list', label: 'One of each', takes: 'list' },
 ]
 
 export const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K']
@@ -33,7 +35,17 @@ export interface PresetResult {
   face?: { shows: string[]; colourBy?: { col: string; map: Record<string, string>; rest: string } }
 }
 
-export function buildPreset(id: string, n: number): PresetResult {
+/** What the preset needs besides a count: the ends of a range, or the typed list. */
+export interface PresetInput { from?: number; to?: number; list?: string }
+
+const NUMBER = /^-?\d+(\.\d+)?$/
+/** The items of a typed list: split on commas or lines, a number when all of them are. */
+export function listValues(text: string): PropValue[] {
+  const parts = text.split(/[,\n]/).map(x => x.trim()).filter(Boolean)
+  return parts.every(x => NUMBER.test(x)) ? parts.map(Number) : parts
+}
+
+export function buildPreset(id: string, n: number, input: PresetInput = {}): PresetResult {
   const cards = (ranks: string[]): PresetResult => ({
     model: product({ suit: SUIT_LIST, rank: ranks }),
     face: { shows: ['rank', 'suit'], colourBy: { col: 'suit', map: { hearts: 'red', diamonds: 'red' }, rest: 'dark' } },
@@ -50,6 +62,15 @@ export function buildPreset(id: string, n: number): PresetResult {
       const k = Math.max(1, Math.min(n, 50))
       const rows: ItemDef[] = Array.from({ length: k }, (_, i) => ({ id: `die${i + 1}`, props: { sides: 6 } }))
       return { model: { origin: 'items', columns: ['sides'], rows, count: 1 }, face: { shows: ['sides'] } }
+    }
+    case 'numbers': {
+      const from = Math.trunc(input.from ?? 1)
+      const to = Math.max(from, Math.min(Math.trunc(input.to ?? 10), from + 499))
+      return { model: product({ value: Array.from({ length: to - from + 1 }, (_, i) => from + i) }), face: { shows: ['value'] } }
+    }
+    case 'list': {
+      const values = listValues(input.list ?? '')
+      return { model: product({ value: values.length > 0 ? values : [''] }), face: { shows: ['value'] } }
     }
     default:
       return { model: { origin: 'product', columns: [], rows: [{ id: '' }], count: Math.max(1, Math.min(n, 500)) } }
