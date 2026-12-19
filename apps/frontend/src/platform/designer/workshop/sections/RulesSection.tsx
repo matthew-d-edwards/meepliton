@@ -18,7 +18,7 @@ import { RulesList, RulesView, viewKey } from '../RulesList'
 import { GAME, KIND_WORD, Thing, ThingKind, indexOfThing, nameOf, thingKey, usesOf } from '../model'
 import { GameEndBlocks } from '../blocks/GameEnd'
 import { Library, openLibrary } from '../blocks/Library'
-import { ownerOf } from '../blocks/blockModel'
+import { blocksOf, ownerOf } from '../blocks/blockModel'
 import { RulesAdd } from '../drawer/RulesAdd'
 import { humanName } from '../rules/addWhen'
 import { applyFix, problemsOf } from '../problemWords'
@@ -245,6 +245,8 @@ function FinalScore({ def, update, readOnly }: { def: GameDefinition; update: Up
   const score = def.result?.score
   const set = (v: Expr | undefined): void => update(d => { const n = { ...d }; if (v === undefined) delete n.result; else n.result = { ...(d.result ?? {}), score: v }; return n })
   const env = baseEnv(def, { playerVars: ['player'] })
+  // A block such as Winner writes the final score itself and shows it as its own words ("Most of Score"); a second row would say the same again.
+  if (blocksOf(def).some(b => b.owns.result)) return null
   if (score === undefined || score === '') {
     return (
       <section className="dz-card" aria-label="Final score">
