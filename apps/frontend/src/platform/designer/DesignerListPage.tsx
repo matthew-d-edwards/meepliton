@@ -41,6 +41,15 @@ export default function DesignerListPage() {
   const publicGames = all.filter(i => !i.isExample && i.myRole !== 'owner' && i.myRole !== 'editor' && i.myRole !== 'tester')
   const examples = all.filter(i => i.isExample)
   const byId = new Map(all.map(i => [i.id, i]))
+  // Games with the same name get 2, 3… so they can be told apart (stable: by id).
+  const shownName = new Map<string, string>()
+  const seen = new Map<string, number>()
+  for (const d of [...all].sort((a, b) => a.id.localeCompare(b.id))) {
+    const key = (d.name || 'Untitled game').trim().toLowerCase()
+    const n = (seen.get(key) ?? 0) + 1
+    seen.set(key, n)
+    shownName.set(d.id, n > 1 ? `${d.name || 'Untitled game'} ${n}` : d.name || 'Untitled game')
+  }
 
   async function play(d: DefinitionSummary): Promise<void> {
     setBusyId(d.id)
@@ -103,7 +112,7 @@ export default function DesignerListPage() {
     return (
       <li key={d.id} className="dz-def-card">
         <div className="dz-def-body">
-          <h3 className="dz-def-name">{d.name || 'Untitled game'}</h3>
+          <h3 className="dz-def-name">{shownName.get(d.id)}</h3>
           <p className="dz-def-meta">
             <span className="dz-badges">{gameBadges(d).map(b => <span key={b} className="dz-tag">{b}</span>)}{d.extends && <span className="dz-tag">Add-on{baseName ? ` of ${baseName}` : ''}</span>}</span>
             {ownerLabel(d) && <> <span className="dz-def-owner">{ownerLabel(d)}</span></>}
