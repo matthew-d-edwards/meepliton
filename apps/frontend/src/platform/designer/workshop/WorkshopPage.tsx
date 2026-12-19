@@ -499,7 +499,7 @@ export default function WorkshopPage() {
   // ── Autosave and recovery ─────────────────────────────────────────────────
   useEffect(() => {
     if (!dirty || readOnly || saveState === 'saving' || saveState === 'conflict') return
-    const h = window.setTimeout(() => { void editor.save() }, 2000)
+    const h = window.setTimeout(() => { void editor.save() }, 700)
     return () => window.clearTimeout(h)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dirty, readOnly, saveState, definition])
