@@ -5,7 +5,7 @@ import type { Expr, GameDefinition, Lambda, Stmt, VarDef } from '../../../../eng
 import { Arg, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lit, ref } from './ast'
 import { eventLabel, pieceNoun } from '../rules/events'
 import type { MakeSpec } from '../commands'
-import { Choice, Env, amountPicks, boardChoices, choicesFor, isPlayerBoard, describe, knownProps, listPicks, playerRange, playerish, withNumber, withPiece, withPlayer } from './env'
+import { Choice, Env, amountPicks, boardChoices, choicesFor, declaredChoices, isPlayerBoard, describe, knownProps, valueNameOf, listPicks, playerRange, playerish, withNumber, withPiece, withPlayer } from './env'
 import { EnvParam, generalNoun, itemsOf, pickClass, walkItems } from './picks'
 
 /**
@@ -636,6 +636,22 @@ export function newEntries(env: Env, want: SlotType): SlotItem[] {
   return out
 }
 
+/** The values a plain value or piece column can take when the game says (a declared value's choices, a column's values), as words. */
+function domainOf(n: Expr, env: Env): Set<string> | null {
+  const name = valueNameOf(n)
+  if (name === null) return null
+  const vs = declaredChoices(env.def, name)?.values ?? knownProps(env.def).get(name) ?? []
+  return vs.length > 0 ? new Set(vs.map(String)) : null
+}
+
+/** Is this thing the same kind of value as `like` (suits beside suits, never ranks)? Things the game does not say more about are kept. */
+function sameName(n: Expr, like: Expr, env: Env): boolean {
+  const want = domainOf(like, env)
+  const has = domainOf(n, env)
+  if (want === null || has === null) return true
+  return [...has].every(v => want.has(v)) || [...want].every(v => has.has(v))
+}
+
 /** The game's own calculations a slot can take: those that give the kind of thing it wants, by name. */
 function calcEntries(env: Env, want: SlotType): SlotItem[] {
   return (env.def.functions ?? []).filter(f => f.id).flatMap((f, i) => {
@@ -646,12 +662,16 @@ function calcEntries(env: Env, want: SlotType): SlotItem[] {
 }
 
 /** The entries of a slot's short menu: the game's own things under their headings, then ways to work one out. */
-export function slotItems(env: Env, want: SlotType, extra: { allow?: (op: string) => boolean } = {}): SlotItem[] {
+export function slotItems(env: Env, want: SlotType, extra: { allow?: (op: string) => boolean; /** The thing this slot is compared with: only things of the same name are offered. */ like?: Expr } = {}): SlotItem[] {
   const noun = generalNoun(env.def)
   const ops: SlotItem[] = BUILDERS.filter(b => b.wants.includes(want) && (!extra.allow || extra.allow(b.id))).map((b, i) => ({
     id: opId(b.id), label: want === 'piece' && b.pieceWords ? b.pieceWords.replace(' piece ', ` ${noun} `) : b.words, group: b.group, op: b.id, rank: !CORE[b.id]?.includes(want) ? 500 + i : want === 'any' ? 3.5 + i / 10 : -10 + i,
   }))
-  return [...ops, ...thingEntries(env, want), ...calcEntries(env, want), ...newEntries(env, want)].sort((a, b) => headingIndex(a.group) - headingIndex(b.group))
+  const like = extra.like
+  // A thing compared with suits or ranks is another of them or a value typed in, not something worked out.
+  if (like !== undefined && domainOf(like, env) !== null) ops.splice(0, ops.length, ...ops.filter(o => ['lit', 'num', 'bool'].includes(o.op ?? '')))
+  const things = thingEntries(env, want).filter(i => like === undefined || i.node === undefined || sameName(i.node, like, env))
+  return [...ops, ...things, ...calcEntries(env, want), ...newEntries(env, want)].sort((a, b) => headingIndex(a.group) - headingIndex(b.group))
 }
 
 /** What a menu shows at first: the best MENU_CAP entries, groups kept together. The rest are found by typing. */

@@ -1,7 +1,7 @@
 // New steps and conditions the "Add a step" and "Add a condition" menus start from. Each is a whole, valid piece the designer then edits.
 import type { Expr, Stmt } from '../../../../engine/types'
 import { assign, bin, call, cmd, get, isCall, isNothing, isRef, isSomething, keyOf, lambda, lit, dealFromTop, ref } from './ast'
-import { amountKinds, pickClass } from './picks'
+import { amountKinds, generalNoun, pickClass } from './picks'
 import { Env, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { spaced } from './words'
 import { varType } from './slotTypes'
@@ -252,7 +252,7 @@ function conditionStartersRaw(env: Env): Starter<Expr>[] {
   if (env.events.includes('new')) out.push({ id: 'newIs', label: 'The new value is\u2026', opensValue: true, make: () => bin('==', ref('new'), first) })
   for (const nm of nouns) for (const col of cols.slice(0, 3)) out.push({ id: `is-${nm}-${col}`, label: `${sentenceCase(said(ref(nm)))}\u2019s ${spaced(col)} is\u2026`, opensValue: true, make: () => bin('==', get(ref(nm), col), firstColumnValue(env.def, col)) })
   const col0 = cols[0]
-  if (col0 && nouns[0] && a) out.push({ id: 'match', label: `${sentenceCase(said(ref(nouns[0])))}\u2019s ${spaced(col0)} is the same as ${said(a)}\u2019s top piece`, make: () => bin('==', get(ref(nouns[0]), col0), get(call('last', a), col0)) })
+  if (col0 && nouns[0] && a) out.push({ id: 'match', label: `${sentenceCase(said(ref(nouns[0])))}\u2019s ${spaced(col0)} is the same as ${said(a)}\u2019s top ${generalNoun(env.def)}`, make: () => bin('==', get(ref(nouns[0]), col0), get(call('last', a), col0)) })
   if (a) {
     out.push({ id: 'empty', label: `${sentenceCase(said(a))} is empty`, make: () => isNothing(a) })
     out.push({ id: 'notEmpty', label: `${sentenceCase(said(a))} is not empty`, make: () => isSomething(a) })

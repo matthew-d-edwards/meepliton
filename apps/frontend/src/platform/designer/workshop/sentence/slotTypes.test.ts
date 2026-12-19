@@ -286,3 +286,19 @@ describe('one table of ways to work something out', () => {
     expect(l).toEqual(expect.arrayContaining(['only those that\u2026', 'in the opposite order\u2026', 'the numbers from one to another', 'a list\u2026']))
   })
 })
+
+describe('the far side of "is" offers the same name', () => {
+  const def = examples.get('crazy-eights') as GameDefinition
+  const env = envForAction(def, def.actions.find(a => a.id === 'playCard') as unknown as Parameters<typeof envForAction>[1])
+  const pick = env.params.find(p => /card/i.test(p.name))?.name ?? 'card'
+  it('suits beside suits, never ranks', () => {
+    const l = slotItems(env, 'text', { like: get(ref(pick), 'suit') }).filter(i => i.node !== undefined).map(i => i.label)
+    expect(l.some(x => /suit/i.test(x))).toBe(true)
+    expect(l.some(x => /rank/i.test(x))).toBe(false)
+  })
+  it('ranks beside ranks', () => {
+    const l = slotItems(env, 'text', { like: get(ref(pick), 'rank') }).filter(i => i.node !== undefined).map(i => i.label)
+    expect(l.some(x => /rank/i.test(x))).toBe(true)
+    expect(l.some(x => /suit/i.test(x))).toBe(false)
+  })
+})

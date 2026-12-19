@@ -22,6 +22,8 @@ type Source =
 
 type SlotValue = Expr | Script | undefined
 
+const isBlank = (v: unknown): boolean => v === undefined || v === '' || (Array.isArray(v) && v.length === 0)
+
 const isEmptyValue = (v: SlotValue, kind: 'expr' | 'script'): boolean => v === undefined || v === '' || (kind === 'script' && Array.isArray(v) && v.length === 0)
 const keyOfValue = (v: SlotValue): string => (typeof v === 'string' ? `t:${v}` : `j:${JSON.stringify(v ?? null)}`)
 
@@ -93,8 +95,10 @@ interface CardProps {
 }
 
 /** A card on its own (not inside a rule, move or step that has one Fine-tune fold): its text, behind one Fine-tune fold. */
-function CardShell({ path, label, hint, children, fine }: { path: string; label: string; hint?: string; children: ReactNode; fine: ReactNode | null }) {
-  const diags = useFieldDiagnostics(path)
+function CardShell({ path, label, hint, children, fine, empty }: { path: string; label: string; hint?: string; children: ReactNode; fine: ReactNode | null; empty: boolean }) {
+  // An empty rule is not an error to read out: the card says what is missing, not the parser's words.
+  const all = useFieldDiagnostics(path)
+  const diags = empty ? [] : all
   const scoped = useFineScope()
   return (
     <section className={`dz-card${diags.some(d => d.severity === 'error') ? ' dz-card-bad' : ''}`} aria-label={label} id={fieldId(path)} tabIndex={-1}>
@@ -120,7 +124,7 @@ function Locked({ src }: { src: Extract<Source, { state: 'locked' }> }) {
 export function ScriptCard({ value, onChange, ...p }: CardProps & { value: Script | undefined; onChange: (v: Script | undefined) => void }) {
   const { src, edit } = useSource(value, 'script', v => onChange(v as Script | undefined), !!p.optional)
   return (
-    <CardShell path={p.path} label={p.label} hint={p.hint} fine={p.ro ? null : <ScriptSlot path={p.path} label={p.label} optional={p.optional} value={value} params={p.names} onChange={onChange} />}>
+    <CardShell empty={isBlank(value)} path={p.path} label={p.label} hint={p.hint} fine={p.ro ? null : <ScriptSlot path={p.path} label={p.label} optional={p.optional} value={value} params={p.names} onChange={onChange} />}>
       {src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading{'\u2026'}</p>
         : src.state === 'locked' ? <Locked src={src} />
         : <StepList steps={src.node as Stmt[]} env={p.env} ro={p.ro} onChange={edit} />}
@@ -188,7 +192,7 @@ export function NumberLine({ path, label, value, onChange, env, ro, optional, fi
 export function CondCard({ value, onChange, ...p }: CardProps & { value: Expr | undefined; onChange: (v: Expr | undefined) => void }) {
   const { src, edit } = useSource(value, 'expr', v => onChange(v as Expr | undefined), !!p.optional)
   return (
-    <CardShell path={p.path} label={p.label} hint={p.hint} fine={p.ro ? null : <ExprSlot path={p.path} label={p.label} optional={p.optional} value={value} params={p.names} onChange={onChange} />}>
+    <CardShell empty={isBlank(value)} path={p.path} label={p.label} hint={p.hint} fine={p.ro ? null : <ExprSlot path={p.path} label={p.label} optional={p.optional} value={value} params={p.names} onChange={onChange} />}>
       {src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading{'\u2026'}</p>
         : src.state === 'locked' ? <Locked src={src} />
         : <CondLines expr={src.node as Expr} env={p.env} ro={p.ro} optional={!!p.optional} onChange={e => edit(e ?? '')} />}
@@ -202,7 +206,7 @@ export function NumberCard({ value, onChange, ...p }: CardProps & { value: Expr 
   const read = src.state === 'ready' ? (src.node as Expr) : null
   const node = read === '' ? 0 : read
   return (
-    <CardShell path={p.path} label={p.label} hint={p.hint} fine={p.ro ? null : <ExprSlot path={p.path} label={p.label} value={value} params={p.names} onChange={onChange} />}>
+    <CardShell empty={isBlank(value)} path={p.path} label={p.label} hint={p.hint} fine={p.ro ? null : <ExprSlot path={p.path} label={p.label} value={value} params={p.names} onChange={onChange} />}>
       {src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading{'\u2026'}</p>
         : src.state === 'locked' ? <Locked src={src} />
         : node !== null && isFormula(node, p.env, 'any')
@@ -230,7 +234,7 @@ export function ResultCard({ value, onChange, ...p }: CardProps & { value: Expr 
         : isFormula(node, p.env, 'any') ? 'value' : null
   const pick = (k: ResultKind): void => edit(k === 'yesno' ? defaultCondition(p.env) : k === 'list' ? defaultListNode(p.env) : 0)
   return (
-    <CardShell path={p.path} label={p.label} hint={p.hint} fine={p.ro ? null : <ExprSlot path={p.path} label={p.label} value={value} params={p.names} onChange={onChange} />}>
+    <CardShell empty={isBlank(value)} path={p.path} label={p.label} hint={p.hint} fine={p.ro ? null : <ExprSlot path={p.path} label={p.label} value={value} params={p.names} onChange={onChange} />}>
       {src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading{'\u2026'}</p>
         : src.state === 'locked' ? <Locked src={src} />
         : kind === null
@@ -256,7 +260,7 @@ export function ListCard({ value, onChange, emptyHint, ...p }: CardProps & { val
   const { src, edit } = useSource(value, 'expr', v => onChange(v as Expr | undefined), true)
   const read = src.state === 'ready' ? (src.node as Expr) : null
   return (
-    <CardShell path={p.path} label={p.label} hint={p.hint} fine={p.ro ? null : <ExprSlot path={p.path} label={p.label} optional value={value} params={p.names} onChange={onChange} />}>
+    <CardShell empty={isBlank(value)} path={p.path} label={p.label} hint={p.hint} fine={p.ro ? null : <ExprSlot path={p.path} label={p.label} optional value={value} params={p.names} onChange={onChange} />}>
       {src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading{'\u2026'}</p>
         : src.state === 'locked' ? <Locked src={src} />
         : read === '' || read === null
@@ -283,7 +287,7 @@ export function FormulaCard({ value, onChange, emptyHint, setLabel, starter, ...
   const { src, edit } = useSource(value, 'expr', v => onChange(v as Expr | undefined), true)
   const read = src.state === 'ready' ? (src.node as Expr) : null
   return (
-    <CardShell path={p.path} label={p.label} hint={p.hint} fine={p.ro ? null : <ExprSlot path={p.path} label={p.label} optional value={value} params={p.names} onChange={onChange} />}>
+    <CardShell empty={isBlank(value)} path={p.path} label={p.label} hint={p.hint} fine={p.ro ? null : <ExprSlot path={p.path} label={p.label} optional value={value} params={p.names} onChange={onChange} />}>
       {src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading{'\u2026'}</p>
         : src.state === 'locked' ? <Locked src={src} />
         : read === '' || read === null

@@ -219,7 +219,7 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
   const open = depth < MAX_DEPTH
 
   const hint = left !== undefined ? valueHint(left, env) : { values: [] as PropValue[], declared: null }
-  const items = slotItems(env, slotWant, { allow: op => open || ['num', 'lit', 'bool'].includes(op) })
+  const items = slotItems(env, slotWant, { allow: op => open || ['num', 'lit', 'bool'].includes(op), like: left })
     .map(it => (it.op === 'lit' && hint.values.length > 0 ? { ...it, label: 'a particular one' } : it))
   const opKind: string | null = kind === 'leaf' || kind === 'chip' ? null : value
   const curId = currentItemId(items, node, opKind === null ? null : opKind.startsWith('l:') ? null : opKind)
