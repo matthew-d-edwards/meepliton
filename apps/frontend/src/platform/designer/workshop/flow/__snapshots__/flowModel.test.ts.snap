@@ -61,7 +61,7 @@ play -> (none)  [first]"
 
 exports[`the flow of the examples > hedgerows: drawn, nothing falsely Not reached, nothing stuck 1`] = `
 "order: lay > warden > upkeep
-lay -> warden?, upkeep?, lay  [first]
+lay -> warden?, upkeep?  [first]
 warden -> upkeep
 upkeep -> lay  [passes-through]"
 `;

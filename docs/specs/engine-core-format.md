@@ -717,7 +717,7 @@ recreations of published games.
 |---|---|---|
 | `ridge-lines` | Route claiming | Map board, coloured card sets paid to claim connections, hidden destination goals, longest-route bonus |
 | `brownout` | Auction and network | Auction phase, price-ladder market, connection costs through the cheapest route, income table, turn order recalculated each round |
-| `hedgerows` | Tile laying | Drawing and rotating tiles, edge matching, claiming and scoring connected regions |
+| `hedgerows` | Tile laying | Drawing tiles, laying them next to others on a grid, claiming and scoring connected stretches of one kind |
 
 ---
 

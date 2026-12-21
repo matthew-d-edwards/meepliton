@@ -192,8 +192,7 @@ field        board    field        x1 y1 16x16
 title        title                 x17 y1 8x2
 turn         turn                  x17 y3 8x3
 drawn        zone     drawn        x17 y6 8x5
-stack        zone     stack        x17 y11 4x2
-aside        zone     aside        x21 y11 4x2
+stack        zone     stack        x17 y11 8x2
 players      players               x17 y13 8x10
 me           me                    x1 y17 16x7
 actions      actions               x1 y24 16x4
@@ -207,7 +206,6 @@ drawn        zone     drawn        x1 y17 8x4
 me           me                    x1 y21 8x5
 actions      actions               x1 y26 8x3
 stack        zone     stack        x1 y29 4x2
-aside        zone     aside        x5 y29 4x2
 players      players               x1 y31 8x8
 log          log                   x1 y39 8x6"
 `;

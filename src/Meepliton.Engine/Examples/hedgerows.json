@@ -2,7 +2,7 @@
   "schemaVersion": 5,
   "meta": {
     "name": "Hedgerows",
-    "description": "Draw a landscape tile and lay it next to the others on a parish that grows with every tile, turned so that lanes meet lanes, hedges meet hedges and meadow meets meadow. Then you may post one of your four wardens on it to claim its lane, its hedge or its pond. A feature scores when it is finished and the warden comes home; when the stack runs out, unfinished features score a little and the most points wins.",
+    "description": "Draw a landscape tile and lay it on an empty space next to the tiles already down. Each tile is a lane, a hedge, a pond or plain meadow, and tiles of one kind that touch make one stretch. Post one of your four wardens on a lane, hedge or pond stretch that is still short; when it grows big enough it is finished, the warden comes home and the stretch scores. When the stack runs out, unfinished stretches score a little and the most points wins.",
     "minPlayers": 2,
     "maxPlayers": 4,
     "teams": "none",
@@ -92,107 +92,62 @@
         "kind": "tile",
         "art": "green",
         "name": "Village green",
-        "n": "lane",
-        "e": "hedge",
-        "s": "lane",
-        "w": "meadow",
-        "pond": false,
-        "looks": 4
-      },
-      "vars": [
-        {
-          "id": "rotation",
-          "initial": 0
-        }
-      ]
+        "land": "meadow",
+        "goal": 99,
+        "worth": 0
+      }
     },
     {
       "id": "straightLane",
       "zone": "stack",
-      "count": 5,
+      "count": 3,
       "props": {
         "kind": "tile",
         "art": "straightlane",
         "name": "Straight lane",
-        "n": "lane",
-        "e": "meadow",
-        "s": "lane",
-        "w": "meadow",
-        "pond": false,
-        "looks": 2
-      },
-      "vars": [
-        {
-          "id": "rotation",
-          "initial": 0
-        }
-      ]
+        "land": "lane",
+        "goal": 4,
+        "worth": 2
+      }
     },
     {
       "id": "laneBend",
       "zone": "stack",
-      "count": 5,
+      "count": 3,
       "props": {
         "kind": "tile",
         "art": "lanebend",
         "name": "Lane bend",
-        "n": "lane",
-        "e": "lane",
-        "s": "meadow",
-        "w": "meadow",
-        "pond": false,
-        "looks": 4
-      },
-      "vars": [
-        {
-          "id": "rotation",
-          "initial": 0
-        }
-      ]
+        "land": "lane",
+        "goal": 4,
+        "worth": 2
+      }
     },
     {
       "id": "laneEnd",
       "zone": "stack",
-      "count": 3,
+      "count": 1,
       "props": {
         "kind": "tile",
         "art": "laneend",
         "name": "Field gate",
-        "n": "lane",
-        "e": "meadow",
-        "s": "meadow",
-        "w": "meadow",
-        "pond": false,
-        "looks": 4
-      },
-      "vars": [
-        {
-          "id": "rotation",
-          "initial": 0
-        }
-      ]
+        "land": "lane",
+        "goal": 4,
+        "worth": 2
+      }
     },
     {
       "id": "laneFork",
       "zone": "stack",
-      "count": 3,
+      "count": 1,
       "props": {
         "kind": "tile",
         "art": "lanefork",
         "name": "Three-way fork",
-        "n": "lane",
-        "e": "lane",
-        "s": "meadow",
-        "w": "lane",
-        "pond": false,
-        "looks": 4
-      },
-      "vars": [
-        {
-          "id": "rotation",
-          "initial": 0
-        }
-      ]
+        "land": "lane",
+        "goal": 4,
+        "worth": 2
+      }
     },
     {
       "id": "crossroads",
@@ -202,195 +157,88 @@
         "kind": "tile",
         "art": "crossroads",
         "name": "Crossroads",
-        "n": "lane",
-        "e": "lane",
-        "s": "lane",
-        "w": "lane",
-        "pond": false,
-        "looks": 1
-      },
-      "vars": [
-        {
-          "id": "rotation",
-          "initial": 0
-        }
-      ]
-    },
-    {
-      "id": "hedgeSide",
-      "zone": "stack",
-      "count": 4,
-      "props": {
-        "kind": "tile",
-        "art": "hedgeside",
-        "name": "Hedge bank",
-        "n": "hedge",
-        "e": "meadow",
-        "s": "meadow",
-        "w": "meadow",
-        "pond": false,
-        "looks": 4
-      },
-      "vars": [
-        {
-          "id": "rotation",
-          "initial": 0
-        }
-      ]
-    },
-    {
-      "id": "hedgeCorner",
-      "zone": "stack",
-      "count": 4,
-      "props": {
-        "kind": "tile",
-        "art": "hedgecorner",
-        "name": "Hedge corner",
-        "n": "hedge",
-        "e": "hedge",
-        "s": "meadow",
-        "w": "meadow",
-        "pond": false,
-        "looks": 4
-      },
-      "vars": [
-        {
-          "id": "rotation",
-          "initial": 0
-        }
-      ]
-    },
-    {
-      "id": "hedgeRows",
-      "zone": "stack",
-      "count": 3,
-      "props": {
-        "kind": "tile",
-        "art": "hedgerows",
-        "name": "Twin hedges",
-        "n": "hedge",
-        "e": "meadow",
-        "s": "hedge",
-        "w": "meadow",
-        "pond": false,
-        "looks": 2
-      },
-      "vars": [
-        {
-          "id": "rotation",
-          "initial": 0
-        }
-      ]
-    },
-    {
-      "id": "paddock",
-      "zone": "stack",
-      "count": 2,
-      "props": {
-        "kind": "tile",
-        "art": "paddock",
-        "name": "Paddock",
-        "n": "hedge",
-        "e": "hedge",
-        "s": "hedge",
-        "w": "meadow",
-        "pond": false,
-        "looks": 4
-      },
-      "vars": [
-        {
-          "id": "rotation",
-          "initial": 0
-        }
-      ]
-    },
-    {
-      "id": "hedgedLane",
-      "zone": "stack",
-      "count": 3,
-      "props": {
-        "kind": "tile",
-        "art": "hedgedlane",
-        "name": "Hedged lane",
-        "n": "lane",
-        "e": "hedge",
-        "s": "lane",
-        "w": "meadow",
-        "pond": false,
-        "looks": 4
-      },
-      "vars": [
-        {
-          "id": "rotation",
-          "initial": 0
-        }
-      ]
+        "land": "lane",
+        "goal": 4,
+        "worth": 2
+      }
     },
     {
       "id": "sunkenLane",
       "zone": "stack",
-      "count": 2,
+      "count": 1,
       "props": {
         "kind": "tile",
         "art": "sunkenlane",
         "name": "Sunken lane",
-        "n": "lane",
-        "e": "hedge",
-        "s": "lane",
-        "w": "hedge",
-        "pond": false,
-        "looks": 2
-      },
-      "vars": [
-        {
-          "id": "rotation",
-          "initial": 0
-        }
-      ]
+        "land": "lane",
+        "goal": 4,
+        "worth": 2
+      }
     },
     {
-      "id": "cornerLane",
+      "id": "hedgeSide",
+      "zone": "stack",
+      "count": 3,
+      "props": {
+        "kind": "tile",
+        "art": "hedgeside",
+        "name": "Hedge bank",
+        "land": "hedge",
+        "goal": 3,
+        "worth": 3
+      }
+    },
+    {
+      "id": "hedgeCorner",
+      "zone": "stack",
+      "count": 3,
+      "props": {
+        "kind": "tile",
+        "art": "hedgecorner",
+        "name": "Hedge corner",
+        "land": "hedge",
+        "goal": 3,
+        "worth": 3
+      }
+    },
+    {
+      "id": "hedgeRows",
       "zone": "stack",
       "count": 2,
       "props": {
         "kind": "tile",
-        "art": "cornerlane",
-        "name": "Corner lane",
-        "n": "lane",
-        "e": "lane",
-        "s": "hedge",
-        "w": "hedge",
-        "pond": false,
-        "looks": 4
-      },
-      "vars": [
-        {
-          "id": "rotation",
-          "initial": 0
-        }
-      ]
+        "art": "hedgerows",
+        "name": "Twin hedges",
+        "land": "hedge",
+        "goal": 3,
+        "worth": 3
+      }
+    },
+    {
+      "id": "paddock",
+      "zone": "stack",
+      "count": 1,
+      "props": {
+        "kind": "tile",
+        "art": "paddock",
+        "name": "Paddock",
+        "land": "hedge",
+        "goal": 3,
+        "worth": 3
+      }
     },
     {
       "id": "stile",
       "zone": "stack",
-      "count": 2,
+      "count": 1,
       "props": {
         "kind": "tile",
         "art": "stile",
         "name": "Stile",
-        "n": "hedge",
-        "e": "lane",
-        "s": "meadow",
-        "w": "meadow",
-        "pond": false,
-        "looks": 4
-      },
-      "vars": [
-        {
-          "id": "rotation",
-          "initial": 0
-        }
-      ]
+        "land": "hedge",
+        "goal": 3,
+        "worth": 3
+      }
     },
     {
       "id": "dewPond",
@@ -400,19 +248,10 @@
         "kind": "tile",
         "art": "dewpond",
         "name": "Dew pond",
-        "n": "meadow",
-        "e": "meadow",
-        "s": "meadow",
-        "w": "meadow",
-        "pond": true,
-        "looks": 1
-      },
-      "vars": [
-        {
-          "id": "rotation",
-          "initial": 0
-        }
-      ]
+        "land": "pond",
+        "goal": 2,
+        "worth": 5
+      }
     },
     {
       "id": "pondLane",
@@ -422,19 +261,23 @@
         "kind": "tile",
         "art": "pondlane",
         "name": "Pond by the lane",
-        "n": "lane",
-        "e": "meadow",
-        "s": "meadow",
-        "w": "meadow",
-        "pond": true,
-        "looks": 4
-      },
-      "vars": [
-        {
-          "id": "rotation",
-          "initial": 0
-        }
-      ]
+        "land": "pond",
+        "goal": 2,
+        "worth": 5
+      }
+    },
+    {
+      "id": "meadow",
+      "zone": "stack",
+      "count": 10,
+      "props": {
+        "kind": "tile",
+        "art": "green",
+        "name": "Meadow",
+        "land": "meadow",
+        "goal": 99,
+        "worth": 0
+      }
     },
     {
       "id": "warden",
@@ -469,14 +312,6 @@
       "layout": "row"
     },
     {
-      "id": "aside",
-      "label": "Set aside",
-      "scope": "shared",
-      "visibility": "top",
-      "layout": "pile",
-      "display": "count"
-    },
-    {
       "id": "wardens",
       "label": "Wardens at home",
       "scope": "player",
@@ -488,21 +323,11 @@
     {
       "id": "field",
       "label": "The parish",
-      "aspect": 1,
-      "spaces": [
-        {
-          "id": "50,50",
-          "label": "(0, 0)",
-          "x": 50,
-          "y": 50,
-          "w": 1,
-          "h": 1,
-          "props": {
-            "row": 50,
-            "col": 50
-          }
-        }
-      ]
+      "generate": {
+        "kind": "grid",
+        "rows": 6,
+        "cols": 6
+      }
     }
   ],
   "vars": [
@@ -521,13 +346,6 @@
       "show": false
     },
     {
-      "id": "spots",
-      "scope": "shared",
-      "initial": [],
-      "label": "Where the drawn tile fits",
-      "show": false
-    },
-    {
       "id": "score",
       "scope": "player",
       "initial": 0,
@@ -537,258 +355,118 @@
   ],
   "functions": [
     {
-      "id": "dirs",
-      "params": [],
-      "body": "[\"n\", \"e\", \"s\", \"w\"]"
-    },
-    {
-      "id": "kinds",
-      "params": [],
-      "body": "[\"lane\", \"hedge\"]"
-    },
-    {
-      "id": "turnNames",
-      "params": [],
-      "body": "[\"as drawn\", \"a quarter turn\", \"a half turn\", \"three quarter turns\"]"
-    },
-    {
-      "id": "printed",
-      "params": [
-        "t"
-      ],
-      "body": "[t.n, t.e, t.s, t.w]"
-    },
-    {
-      "id": "face",
-      "params": [
-        "t",
-        "d"
-      ],
-      "body": "at([t.n, t.e, t.s, t.w], (d - t.rotation) % 4)"
-    },
-    {
-      "id": "toward",
-      "params": [
-        "s",
-        "d"
-      ],
-      "body": "go(s, at(dirs(), d))"
-    },
-    {
-      "id": "hasEdge",
-      "params": [
-        "t",
-        "k"
-      ],
-      "body": "contains(printed(t), k)"
-    },
-    {
-      "id": "tileLabel",
-      "params": [
-        "t"
-      ],
-      "body": "\"N \" + face(t, 0) + \" · E \" + face(t, 1) + \" · S \" + face(t, 2) + \" · W \" + face(t, 3) + (t.pond ? \" · pond\" : \"\")"
-    },
-    {
-      "id": "turned",
-      "params": [
-        "t",
-        "r"
-      ],
-      "body": "map(range(0, 3), d => at([t.n, t.e, t.s, t.w], (d - r) % 4))"
-    },
-    {
-      "id": "turnsFor",
-      "params": [
-        "t"
-      ],
-      "body": "range(0, t.looks - 1)"
-    },
-    {
-      "id": "facing",
-      "params": [
-        "x",
-        "back"
-      ],
-      "body": "x == null or (count(x) == 0) ? null : face(last(x), back)"
-    },
-    {
-      "id": "needs",
+      "id": "touching",
       "params": [
         "s"
       ],
-      "body": "[facing(go(s, \"n\"), 2), facing(go(s, \"e\"), 3), facing(go(s, \"s\"), 0), facing(go(s, \"w\"), 1)]"
-    },
-    {
-      "id": "matches",
-      "params": [
-        "need",
-        "edges"
-      ],
-      "body": "all(range(0, 3), d => at(need, d) == null or at(need, d) == at(edges, d))"
-    },
-    {
-      "id": "fitsAny",
-      "params": [
-        "need",
-        "ways"
-      ],
-      "body": "any(ways, edges => all(range(0, 3), d => at(need, d) == null or at(need, d) == at(edges, d)))"
-    },
-    {
-      "id": "spaceProps",
-      "params": [
-        "r",
-        "c"
-      ],
-      "body": "put(put(put(put(put(put(map(), \"row\", r), \"col\", c), \"x\", c), \"y\", r), \"w\", 1), \"h\", 1)"
+      "body": "any(linked(s), x => count(x) > 0)"
     },
     {
       "id": "frontier",
       "params": [],
-      "body": "filter(spaces(field), s => count(s) == 0 and any(linked(s), x => not (count(x) == 0)))"
+      "body": "filter(spaces(field), s => count(s) == 0 and touching(s))"
     },
     {
-      "id": "spotsWith",
+      "id": "sameKind",
       "params": [
-        "ways"
+        "s",
+        "t"
       ],
-      "body": "filter(frontier(), s => fitsAny(needs(s), ways))"
+      "body": "count(s) > 0 and last(s).land == t.land"
     },
     {
-      "id": "spotsFor",
+      "id": "area",
       "params": [
         "t"
       ],
-      "body": "spotsWith(map(turnsFor(t), r => turned(t, r)))"
-    },
-    {
-      "id": "turnsAt",
-      "params": [
-        "t",
-        "need"
-      ],
-      "body": "filter(turnsFor(t), r => matches(need, turned(t, r)))"
-    },
-    {
-      "id": "joins",
-      "params": [
-        "l",
-        "k"
-      ],
-      "body": "not (count(at(ends(l), 0)) == 0) and not (count(at(ends(l), 1)) == 0) and face(last(at(ends(l), 0)), indexOf(dirs(), l.kind)) == k"
-    },
-    {
-      "id": "stretch",
-      "params": [
-        "t",
-        "k"
-      ],
-      "body": "reachable(spaceOf(t), l => joins(l, k))"
-    },
-    {
-      "id": "closed",
-      "params": [
-        "group",
-        "k"
-      ],
-      "body": "all(group, s => all(range(0, 3), d => face(last(s), d) != k or (toward(s, d) != null and not (count(toward(s, d)) == 0))))"
+      "body": "reachable(spaceOf(t), null, s => sameKind(s, t))"
     },
     {
       "id": "claimed",
       "params": [
-        "group",
-        "k"
+        "group"
       ],
-      "body": "any(group, s => any(on(last(s)), w => w.claim == k))"
+      "body": "any(group, s => count(on(last(s))) > 0)"
+    },
+    {
+      "id": "occupants",
+      "params": [
+        "s"
+      ],
+      "body": "on(last(s))"
+    },
+    {
+      "id": "wardensOn",
+      "params": [
+        "s",
+        "p"
+      ],
+      "body": "count(occupants(s), w => w.owner == p)"
     },
     {
       "id": "stake",
       "params": [
         "group",
-        "k",
         "p"
       ],
-      "body": "sum(group, s => count(on(last(s)), w => w.claim == k and w.owner == p))"
+      "body": "sum(group, s => wardensOn(s, p))"
     },
     {
-      "id": "eachTile",
-      "params": [
-        "k"
-      ],
-      "body": "k == \"hedge\" ? 3 : 2"
-    },
-    {
-      "id": "pondFull",
-      "params": [
-        "s"
-      ],
-      "body": "count(filter(map([[-1, 0], [-1, 1], [0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1]], x => space(s.board, s.row + at(x, 0), s.col + at(x, 1))), x => x != null)) == 8 and all(filter(map([[-1, 0], [-1, 1], [0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1]], x => space(s.board, s.row + at(x, 0), s.col + at(x, 1))), x => x != null), x => not (count(x) == 0))"
-    },
-    {
-      "id": "pondWorth",
-      "params": [
-        "s"
-      ],
-      "body": "1 + count(filter(map([[-1, 0], [-1, 1], [0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1]], x => space(s.board, s.row + at(x, 0), s.col + at(x, 1))), x => x != null), x => not (count(x) == 0))"
-    },
-    {
-      "id": "openClaims",
+      "id": "isShort",
       "params": [
         "t"
       ],
-      "body": "flatten([filter(kinds(), k => hasEdge(t, k) and not claimed(stretch(t, k), k)), t.pond ? [\"pond\"] : []])"
+      "body": "count(area(t)) < t.goal"
+    },
+    {
+      "id": "canClaim",
+      "params": [
+        "t"
+      ],
+      "body": "t.land != \"meadow\" and isShort(t) and not claimed(area(t))"
+    },
+    {
+      "id": "isFinished",
+      "params": [
+        "group",
+        "t"
+      ],
+      "body": "count(group) >= t.goal"
     }
   ],
   "procedures": [
     {
-      "id": "open",
-      "params": [
-        "s"
-      ],
-      "body": "// The parish has no edge: a space is added for every side of a tile that has nothing beside it yet, and linked both ways.\n// Spaces are named \"row,col\" and laid out at x = col, y = row (percent of the board), the start tile at 50,50.\nvar r = s.row;\nvar c = s.col;\nforeach (d in range(0, 3)) {\n  var dr = at([-1, 0, 1, 0], d);\n  var dc = at([0, 1, 0, -1], d);\n  var beside = space(field, r + dr, c + dc);\n  if (beside == null) {\n    addSpace(field, str(r + dr) + \",\" + str(c + dc), put(spaceProps(r + dr, c + dc), \"label\", \"(\" + str(c + dc - 50) + \", \" + str(50 - r - dr) + \")\"));\n    beside = space(field, r + dr, c + dc);\n  }\n  if (go(s, at(dirs(), d)) == null) {\n    addLink(field, s, beside, put(put(map(), \"kind\", at(dirs(), d)), \"oneWay\", true));\n    addLink(field, beside, s, put(put(map(), \"kind\", at(dirs(), (d + 2) % 4)), \"oneWay\", true));\n  }\n}"
-    },
-    {
-      "id": "drawNext",
-      "params": [],
-      "body": "// Turn up tiles until one can be placed; a tile that fits nowhere is set aside.\nforeach (attempt in range(1, 6)) {\n  if (count(drawn) == 0 and not (count(stack) == 0)) {\n    move(take(reverse(stack), 1), drawn);\n    // Remember where it fits (as space ids) so the choices need not be worked out twice.\n    spots = map(spotsFor(last(drawn)), s => s.id);\n    if (count(spots) == 0) {\n      log(last(drawn).name + \" fits nowhere and is set aside.\");\n      move(drawn, aside);\n    }\n  }\n}"
-    },
-    {
       "id": "payOut",
       "params": [
         "group",
-        "k",
         "finished"
       ],
-      "body": "// Whoever has the most wardens on the feature scores it (ties all score); its wardens go home.\nvar worth = count(group) * (finished ? eachTile(k) : 1);\nvar most = max(map(players, q => stake(group, k, q)));\nforeach (p in players) {\n  if (stake(group, k, p) == most) {\n    p.score += worth;\n    log(p.name + \" scores \" + str(worth) + \" for \" + (finished ? \"a finished \" : \"an unfinished \") + k + \" of \" + str(count(group)) + (count(group) == 1 ? \" tile.\" : \" tiles.\"));\n  }\n}\nforeach (s in group) {\n  foreach (w in filter(on(last(s)), x => x.claim == k)) {\n    w.claim = \"\";\n    move(w, w.owner.wardens);\n  }\n}"
-    },
-    {
-      "id": "payPond",
-      "params": [
-        "s"
-      ],
-      "body": "foreach (w in filter(on(last(s)), x => x.claim == \"pond\")) {\n  w.owner.score += pondWorth(s);\n  log(w.owner.name + \" scores \" + str(pondWorth(s)) + \" for a pond.\");\n  w.claim = \"\";\n  move(w, w.owner.wardens);\n}"
+      "body": "// Whoever has the most wardens on the stretch scores it (ties all score); its wardens go home.\nvar head = last(first(group));\nvar worth = count(group) * (finished ? head.worth : 1);\nvar most = max(map(players, q => stake(group, q)));\nforeach (p in players) {\n  if (stake(group, p) == most) {\n    p.score += worth;\n    log(p.name + \" scores \" + str(worth) + \" for \" + (finished ? \"a finished \" : \"an unfinished \") + head.land + \" of \" + str(count(group)) + (count(group) == 1 ? \" tile.\" : \" tiles.\"));\n  }\n}\nforeach (s in group) {\n  foreach (w in on(last(s))) {\n    w.claim = \"\";\n    move(w, w.owner.wardens);\n  }\n}"
     },
     {
       "id": "scoreAround",
       "params": [
         "t"
       ],
-      "body": "foreach (k in kinds()) {\n  if (hasEdge(t, k)) {\n    var group = stretch(t, k);\n    if (closed(group, k) and claimed(group, k)) {\n      payOut(group, k, true);\n    }\n  }\n}\n// A pond is finished when every space around it is filled.\nforeach (s in flatten([[spaceOf(t)], filter(map([[-1, 0], [-1, 1], [0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1]], s => space(spaceOf(t).board, spaceOf(t).row + at(s, 0), spaceOf(t).col + at(s, 1))), s => s != null)])) {\n  if (not (count(s) == 0) and last(s).pond and pondFull(s)) {\n    payPond(s);\n  }\n}"
+      "body": "// A stretch is finished once it holds as many tiles as its kind needs.\nvar group = area(t);\nif (isFinished(group, t) and claimed(group)) {\n  payOut(group, true);\n}"
     }
   ],
-  "setup": "move(first(drawn), space(field, 50, 50));\nopen(space(field, 50, 50));\nshuffle(stack);\ncurrent = at(players, random(0, count(players) - 1));\nlog(\"The village green is laid at the heart of the parish. \" + current.name + \" lays the first tile.\");",
+  "setup": "move(first(drawn), space(field, \"2,2\"));\nshuffle(stack);\ncurrent = at(players, random(0, count(players) - 1));\nlog(\"The village green is laid at the heart of the parish. \" + current.name + \" lays the first tile.\");",
   "phases": [
     {
       "id": "lay",
       "label": "Lay a tile",
       "active": "current",
       "endTurn": "manual",
-      "prompt": "Lay the drawn tile next to another tile, turned so that every touching edge matches.",
-      "rules": [ { "on": "entered", "do": "drawNext();\nif (not (count(drawn) == 0)) {\n  log(current.name + \" draws \" + last(drawn).name + \".\");\n} else if (count(stack) == 0) {\n  stackDone = true;\n}" } ],
+      "prompt": "Lay the drawn tile on an empty space next to a tile already laid.",
+      "rules": [
+        {
+          "on": "entered",
+          "do": "if (count(drawn) == 0 and not (count(stack) == 0)) {\n  move(take(reverse(stack), 1), drawn);\n  log(current.name + \" draws \" + last(drawn).name + \".\");\n}\nif (count(drawn) == 0) {\n  stackDone = true;\n}"
+        }
+      ],
       "actions": [
-        "layTile",
-        "drawAgain"
+        "layTile"
       ]
     },
     {
@@ -796,7 +474,7 @@
       "label": "Post a warden",
       "active": "current",
       "endTurn": "manual",
-      "prompt": "You may post a warden on the tile you just laid to claim its lane, hedge or pond. A lane or hedge is finished when every one of its edges meets another tile; one that still runs out to an empty space stays unfinished.",
+      "prompt": "You may post a warden on the tile you just laid to claim its stretch. A lane, hedge or pond is finished when its tiles that touch number enough; one still short stays unfinished.",
       "actions": [
         "postWarden",
         "noWarden"
@@ -807,7 +485,12 @@
       "label": "Scoring",
       "active": "current",
       "actions": [],
-      "rules": [ { "on": "entered", "do": "scoreAround(placed);\ncurrent = next(current);\ngoto(\"lay\");" } ]
+      "rules": [
+        {
+          "on": "entered",
+          "do": "scoreAround(placed);\ncurrent = next(current);\ngoto(\"lay\");"
+        }
+      ]
     }
   ],
   "rules": [
@@ -815,7 +498,7 @@
       "id": "stackEmpty",
       "on": "always",
       "if": "stackDone",
-      "do": "log(\"The stack is empty. Unfinished features score 1 per tile, ponds 1 plus their neighbours.\");\nforeach (s in spaces(field)) {\n  if (not (count(s) == 0)) {\n    foreach (k in kinds()) {\n      if (any(on(last(s)), w => w.claim == k)) {\n        payOut(stretch(last(s), k), k, false);\n      }\n    }\n    payPond(s);\n  }\n}\nvar high = max(map(players, q => q.score));\nvar winners = filter(players, q => q.score == high);\nlog(first(winners).name + (count(winners) > 1 ? \" and others share the win\" : \" wins\") + \" with \" + str(high) + \" points.\");\nendGame(winners);"
+      "do": "log(\"The stack is empty. Unfinished stretches score 1 per tile.\");\nforeach (s in spaces(field)) {\n  if (count(s) > 0 and count(on(last(s))) > 0) {\n    payOut(area(last(s)), false);\n  }\n}\nvar high = max(map(players, q => q.score));\nvar winners = filter(players, q => q.score == high);\nlog(first(winners).name + (count(winners) > 1 ? \" and others share the win\" : \" wins\") + \" with \" + str(high) + \" points.\");\nendGame(winners);"
     }
   ],
   "actions": [
@@ -826,46 +509,27 @@
         {
           "name": "spot",
           "label": "Space",
-          "from": "(count(drawn) == 0) ? [] : map(spots, id => space(field, id))"
-        },
-        {
-          "name": "turn",
-          "label": "Turned",
-          "from": "map(turnsAt(last(drawn), needs(spot)), r => at(turnNames(), r))"
+          "from": "(count(drawn) == 0) ? [] : frontier()"
         }
       ],
       "require": [],
-      "effect": "var t = last(drawn);\nt.rotation = indexOf(turnNames(), turn);\nmove(t, spot);\nplaced = t;\nopen(spaceOf(t));\nlog(me.name + \" lays \" + t.name + \" at \" + spot.label + \", \" + turn + \".\");\nif (not (count(me.wardens) == 0) and not (count(openClaims(t)) == 0)) {\n  goto(\"warden\");\n} else {\n  goto(\"upkeep\");\n}"
-    },
-    {
-      "id": "drawAgain",
-      "label": "Draw another tile",
-      "params": [],
-      "require": [
-        {
-          "when": "count(drawn) == 0 and not (count(stack) == 0)",
-          "message": "You already have a tile to lay."
-        }
-      ],
-      "effect": "goto(\"lay\");"
+      "effect": "var t = last(drawn);\nmove(t, spot);\nplaced = t;\nlog(me.name + \" lays \" + t.name + \" at \" + spot.label + \".\");\nif (count(me.wardens) > 0 and canClaim(t)) {\n  goto(\"warden\");\n} else {\n  goto(\"upkeep\");\n}"
     },
     {
       "id": "postWarden",
       "label": "Post a warden",
-      "params": [
-        {
-          "name": "feature",
-          "label": "Claim",
-          "from": "openClaims(placed)"
-        }
-      ],
+      "params": [],
       "require": [
         {
-          "when": "not (count(me.wardens) == 0)",
+          "when": "count(me.wardens) > 0",
           "message": "All your wardens are out in the parish."
+        },
+        {
+          "when": "canClaim(placed)",
+          "message": "That stretch cannot be claimed."
         }
       ],
-      "effect": "var w = last(me.wardens);\nw.claim = feature;\nmove(w, on(placed));\nlog(me.name + \" posts a warden on the \" + feature + \".\");\ngoto(\"upkeep\");"
+      "effect": "var w = last(me.wardens);\nw.claim = placed.land;\nmove(w, on(placed));\nlog(me.name + \" posts a warden on the \" + placed.land + \".\");\ngoto(\"upkeep\");"
     },
     {
       "id": "noWarden",
@@ -902,14 +566,7 @@
         "show": "stack",
         "col": 9,
         "row": 3,
-        "w": 2,
-        "h": 1
-      },
-      {
-        "show": "aside",
-        "col": 11,
-        "row": 3,
-        "w": 2,
+        "w": 4,
         "h": 1
       },
       {
@@ -940,7 +597,6 @@
       "drawn",
       "me",
       "stack",
-      "aside",
       "players",
       "log"
     ],
@@ -951,13 +607,12 @@
   },
   "view": {
     "card": {
-      "label": "card.kind == \"tile\" ? tileLabel(card) : card.owner.name + (card.claim == \"\" ? \"\" : \": \" + card.claim)",
-      "color": "card.kind == \"warden\" ? seatColor(card.owner) : card.pond ? \"blue\" : hasEdge(card, \"lane\") ? \"gold\" : hasEdge(card, \"hedge\") ? \"green\" : \"plain\"",
+      "label": "card.kind == \"tile\" ? card.name + \" · \" + card.land : card.owner.name + (card.claim == \"\" ? \"\" : \": \" + card.claim)",
+      "color": "card.kind == \"warden\" ? seatColor(card.owner) : card.land == \"pond\" ? \"blue\" : card.land == \"lane\" ? \"gold\" : card.land == \"hedge\" ? \"green\" : \"plain\"",
       "shape": "card.kind == \"warden\" ? \"disc\" : \"square\"",
       "image": "card.kind == \"tile\" ? \"tiles#\" + card.art : \"wardens#\" + seatColor(card.owner) + (contains([\"lane\", \"hedge\", \"pond\"], card.claim) ? \"-\" + card.claim : \"\")",
       "face": "\"art\"",
-      "back": "card.kind == \"tile\" ? \"tiles#back\" : null",
-      "rotation": "card.kind == \"tile\" ? card.rotation : 0"
+      "back": "card.kind == \"tile\" ? \"tiles#back\" : null"
     },
     "status": "\"Tiles left: \" + str(count(stack)) + ((count(drawn) == 0) ? \"\" : \"   To lay: \" + last(drawn).name)"
   },
