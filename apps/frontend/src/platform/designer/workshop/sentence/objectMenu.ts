@@ -11,11 +11,14 @@ import type { SectionId } from '../sectionMap'
 import { assign, bin, call, cmd, get, hasOneOfYours, isGet, isNothing, isRef, isSomething, keyOf, lambda, lit, not, ref } from './ast'
 import { HOOKS, dealFromTop, directionsOfBoard, startPattern, writePattern, writeTrack } from './patterns'
 import { amountKinds, generalNoun, itemsOf, pickClass } from './picks'
-import { Env, HIDDEN_COLUMNS, baseEnv, noPlayerHere, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, inputKindsOf, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
+import { Env, HIDDEN_COLUMNS, baseEnv, envForAction, noPlayerHere, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, inputKindsOf, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { spaced } from './words'
 import { bindElem, elemKindOf, listChoices, typeOf, varType } from './slotTypes'
 import { formulaCondition } from './Formula'
 import { plainWords } from './plainText'
+import { seedVerb } from '../blocks/verbSeed'
+import { kindsIn } from '../blocks/registry'
+import type { Settings } from '../blocks/types'
 
 /** One entry of an "Add step" or "Add condition" menu: a whole, valid piece the designer then edits. */
 export interface Starter<T> {
@@ -573,8 +576,6 @@ export interface WhenEntry {
   choice?: EventChoice
   rest?: Expr
   run: C.Cmd
-  /** Makes an action or a check, not a rule that reacts: only the object panel shows it. */
-  panelOnly?: boolean
 }
 
 const ofChoice = (def: GameDefinition, id: string, label: string, choice: EventChoice, rest?: Expr, message?: string): WhenEntry => ({
@@ -582,7 +583,7 @@ const ofChoice = (def: GameDefinition, id: string, label: string, choice: EventC
 })
 
 /** The events of one object. Stage events live on the stage's own Add rule. */
-export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }, stage?: string): WhenEntry[] {
+export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }): WhenEntry[] {
   const out: WhenEntry[] = []
   switch (obj.kind) {
     case 'place': {
@@ -590,6 +591,8 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
       if (!z) return out
       out.push(ofChoice(def, 'arrives', 'Arrives', { id: 'arrives', place: obj.id }), ofChoice(def, 'leaves', 'Leaves', { id: 'leaves', place: obj.id }))
       if (z.scope === 'shared') out.push({ ...ofChoice(def, 'empty', 'Becomes empty', { id: 'changes', of: `count(${obj.id})` }, bin('==', ref('new'), 0)), phrase: `${z.label || spaced(z.id)} becomes empty` })
+      // A player's own place: true as soon as any player has none left in it.
+      else out.push({ ...ofChoice(def, 'empty', 'Becomes empty', { id: 'always' }, call('any', ref('players'), lambda('p', bin('==', call('count', get(ref('p'), obj.id)), 0)))), phrase: `A player\u2019s ${z.label || spaced(z.id)} is empty` })
       break
     }
     case 'space': {
@@ -599,8 +602,6 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
       break
     }
     case 'piece':
-      out.push({ id: 'played', label: 'Played', phrase: `${sentenceCase(spaced(obj.id))} is played`, run: d => C.whenPlayed(d, obj.id, stage) })
-      out.push({ id: 'onlyIf', label: 'Play only if', phrase: `Play ${spaced(obj.id)} only if`, run: d => C.whenPlayed(d, obj.id, stage, true), panelOnly: true })
       out.push(ofChoice(def, 'moves', 'Moves', { id: 'moves', piece: obj.id }))
       break
     case 'board':
@@ -631,12 +632,12 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
 }
 
 /** The "When\u2026" menu: each object that raises something, with what it raises. Nothing is listed that cannot happen in this game. */
-export function eventTree(def: GameDefinition, stage?: string): { obj: ObjectRow; entries: WhenEntry[] }[] {
+export function eventTree(def: GameDefinition): { obj: ObjectRow; entries: WhenEntry[] }[] {
   const rows = objectsOf(baseEnv(def)).filter(o => o.kind !== 'this' && o.kind !== 'stage' && o.kind !== 'die')
   // One row for "any move" comes first among the moves.
   const at = rows.findIndex(o => o.kind === 'move')
   if (at >= 0) rows.splice(at, 0, { kind: 'move', id: '', label: 'Any move', heading: 'Moves' })
-  return rows.map(obj => ({ obj, entries: eventsOf(def, obj, stage).filter(e => !e.panelOnly) })).filter(x => x.entries.length > 0)
+  return rows.map(obj => ({ obj, entries: eventsOf(def, obj) })).filter(x => x.entries.length > 0)
 }
 
 /** The "When" menu as menu entries (object, then its events), and the way back from a picked entry to the event it stands for. */
@@ -647,4 +648,40 @@ export function whenMenu(def: GameDefinition): { entries: MenuEntry[]; byId: Map
     children: list.map(e => { const id = `${obj.kind}:${obj.id}:${e.id}`; byId.set(id, e); return { id, label: e.phrase, group: 'add' as const } }),
   }))
   return { entries, byId }
+}
+
+
+// ── What players can do with a thing: the "+" of a thing's Players can list ─────────────────────────────────────────────
+
+/** One thing a player can do with an object. A verb block (Draw, Play, Move, Promote) or a ready-made step that becomes a move. */
+export interface CanEntry {
+  id: string
+  label: string
+  verb?: { kind: string; set: Settings }
+  step?: Starter<Stmt>
+}
+
+const lowerFirst = (t: string): string => (t.length > 0 ? t[0].toLowerCase() + t.slice(1) : t)
+
+/** The moves an object offers to start from itself: the verbs aimed at it, and its own steps made into a move. */
+export function canDoOf(def: GameDefinition, obj: { kind: ObjKind; id: string }): CanEntry[] {
+  const out: CanEntry[] = []
+  const verbs = (who: Parameters<typeof seedVerb>[2], label: (title: string) => string = t => t): void => {
+    for (const k of kindsIn('verb')) { const set = seedVerb(def, k.kind, who); if (typeof set !== 'string') out.push({ id: `${k.kind}${who.piece ? `-${who.piece}` : ''}`, label: label(k.title), verb: { kind: k.kind, set } }) }
+  }
+  const env = envForAction(def, { id: '$new' })
+  const steps = (keep: (id: string) => boolean): void => { for (const st of actionsOf(env, obj as ObjectRow).filter(x => keep(x.id))) out.push({ id: st.id, label: st.label, step: st }) }
+  switch (obj.kind) {
+    case 'piece': verbs({ kind: 'piece', id: obj.id }); break
+    case 'place': verbs({ kind: 'place', id: obj.id }); if (def.zones.some(z => z.id === obj.id && z.scope === 'shared')) steps(id => id.startsWith('shuffle-') || (id.startsWith(`top-${obj.id}-`) && !id.startsWith(`top-${obj.id}-me-`))); break
+    case 'board': {
+      const pieces = def.components.filter(c => dieSets(def).every(d => d.id !== c.id))
+      for (const c of pieces) verbs({ kind: 'board', id: obj.id, piece: c.id }, t => (pieces.length > 1 ? `${t} ${lowerFirst(spaced(c.id))}` : t))
+      steps(id => id.startsWith('putTop-') || id.startsWith('alongOwn-'))
+      break
+    }
+    case 'die': case 'value': steps(() => true); break
+    default: break
+  }
+  return out
 }

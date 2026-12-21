@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GameDefinition, RuleDef } from '../../../../engine/types'
 import { baseEnv, envForAction, envForRule } from './env'
-import { conditionStarters, eventTree, stepStarters } from './objectMenu'
+import { canDoOf, conditionStarters, eventTree, eventsOf, stepStarters } from './objectMenu'
 import { H, slotItems, visibleItems } from './slotTypes'
 
 const blank = { schemaVersion: 5, meta: { name: 'T', minPlayers: 2, maxPlayers: 2 }, vars: [], phases: [{ id: 'play', label: 'Play', active: 'current', actions: [] }], rules: [], zones: [], components: [], actions: [] } as unknown as GameDefinition
@@ -54,7 +54,31 @@ describe('a game with a deck, tokens, a hand and a score', () => {
   })
   it('lists events of the places, the move, the value and the players', () => {
     const tree = eventTree(game).map(x => [x.obj.label, x.entries.map(e => e.label)])
-    expect(tree).toEqual(expect.arrayContaining([['Draw pile', ['Arrives', 'Leaves', 'Becomes empty']], ['Hand', ['Arrives', 'Leaves']], ['Play', ['Is done', 'Is tried']], ['Score', ['Changes', 'Reaches a number']], ['Players', ['Turn starts']]]))
+    expect(tree).toEqual(expect.arrayContaining([['Draw pile', ['Arrives', 'Leaves', 'Becomes empty']], ['Hand', ['Arrives', 'Leaves', 'Becomes empty']], ['Play', ['Is done', 'Is tried']], ['Score', ['Changes', 'Reaches a number']], ['Players', ['Turn starts']]]))
+  })
+})
+
+describe('what a thing offers to start a move or a rule from', () => {
+  const ids = (l: { id: string }[]): string[] => l.map(x => x.id)
+  it('a shared place offers Draw, Play, Shuffle and sending its top card on; a hand offers Play and Draw', () => {
+    expect(ids(canDoOf(game, { kind: 'place', id: 'draw' }))).toEqual(['verb.play', 'verb.draw', 'shuffle-draw', 'top-draw-pile'])
+    expect(ids(canDoOf(game, { kind: 'place', id: 'hand' }))).toEqual(['verb.play', 'verb.draw'])
+  })
+  it('a verb entry has the thing already in its slot', () => {
+    const draw = canDoOf(game, { kind: 'place', id: 'draw' }).find(e => e.id === 'verb.draw')
+    expect(draw?.verb?.set.from).toBe('draw')
+    const play = canDoOf(game, { kind: 'place', id: 'hand' }).find(e => e.id === 'verb.play')
+    expect(play?.verb?.set.from).toBe('hand')
+  })
+  it('a value offers its own steps and nothing else; a thing with nothing to do offers nothing', () => {
+    expect(ids(canDoOf(game, { kind: 'value', id: 'score' }))).toEqual(['add-score', 'sub-score', 'set-score'])
+    expect(canDoOf(game, { kind: 'space', id: 'b@a' })).toEqual([])
+  })
+  it('"Played" and "Play only if" are not events: playing makes a move', () => {
+    expect(eventsOf(game, { kind: 'piece', id: 'cards' }).map(e => e.label)).toEqual(['Moves'])
+  })
+  it('a player\u2019s place becomes empty when any player has none left in it', () => {
+    expect(eventsOf(game, { kind: 'place', id: 'hand' }).map(e => e.label)).toEqual(['Arrives', 'Leaves', 'Becomes empty'])
   })
 })
 

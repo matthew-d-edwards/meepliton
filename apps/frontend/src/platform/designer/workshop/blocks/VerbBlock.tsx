@@ -48,3 +48,15 @@ export function VerbBlock({ block: b }: { block: BuilderBlock }) {
     </ul>
   )
 }
+
+/** A verb block in one line: "Draw · from Draw pile · into Hand" (its title, then the first choices it was given). */
+export function verbLine(def: GameDefinition, b: BuilderBlock): string {
+  const k = kindOf(b.kind)
+  if (!k) return b.kind
+  const said = k.controls(def, b.set).flatMap(q => {
+    if (q.kind !== 'choice') return []
+    const label = q.options.find(o => o.value === String(b.set[q.id] ?? q.default))?.label
+    return label ? [`${q.label.toLowerCase()} ${label}`] : []
+  }).slice(0, 3)
+  return [k.title, ...said].join(' \u00B7 ')
+}

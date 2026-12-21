@@ -1,6 +1,6 @@
 // The command layer: every edit the Workshop makes on its own (menus, palette, drops) is one of these.
 // A command takes a definition and returns the next one, where to land, and a sentence for the live region.
-import type { ActionDef, BoardDef, Expr, ComponentSet, GameDefinition, OptionDef, PhaseDef, PhaseEvent, RuleDef, Script, VarDef, ValueDef, ValueVisibility, ZoneDef, ZoneScope, ZoneVisibility } from '../../../engine/types'
+import type { ActionDef, BoardDef, Expr, ComponentSet, GameDefinition, OptionDef, PhaseDef, PhaseEvent, RuleDef, Script, Stmt, VarDef, ValueDef, ValueVisibility, ZoneDef, ZoneScope, ZoneVisibility } from '../../../engine/types'
 import { ValueOwner, valueIds, valuesOf, withBoardWho, withValues } from '../../../engine/values'
 import { uniqueId, uniqueLabel } from '../fields'
 import { knownProps } from './sentence/env'
@@ -175,6 +175,25 @@ export function addAction(def: GameDefinition, stageId?: string, preset: 'blank'
   }
 }
 
+/** A new move made of one ready-made step (an entry of a thing's menu). A step that needs a pick makes it on the move first. */
+export function addMoveWith(def: GameDefinition, step: { label: string; make?: () => Stmt; newPick?: { start: string; from: string }; makeWith?: (pick: Expr) => Stmt }, stageId?: string): CmdResult | null {
+  const added = addAction(def, stageId)
+  const id = added?.select?.id
+  if (!added || !id) return null
+  let d = added.def
+  let node: Stmt | undefined
+  if (step.make) node = step.make()
+  else if (step.newPick && step.makeWith) {
+    const made = makeHere(d, { kind: 'pick', actionId: id, start: step.newPick.start, from: step.newPick.from }, step.newPick.start)
+    if (!made) return null
+    d = made.cmd(d)?.def ?? d
+    node = step.makeWith(made.node)
+  }
+  if (!node) return null
+  const effect = [node]
+  return { ...added, def: { ...d, actions: d.actions.map(a => (a.id === id ? { ...a, label: step.label, effect } : a)) }, message: `Added ${step.label}.` }
+}
+
 export function addRoutine(def: GameDefinition): CmdResult {
   const id = uniqueId('steps', ids(def.procedures))
   return { def: { ...def, procedures: [...(def.procedures ?? []), { id, params: [], body: [] }] }, select: { kind: 'routine', id }, focus: `procedures[${(def.procedures ?? []).length}].id`, message: `Added routine ${id}.` }
@@ -341,30 +360,6 @@ export function turnIntoRoutine(def: GameDefinition, t: Thing): CmdResult | null
 }
 
 // ── Pieces ───────────────────────────────────────────────────────────────────
-
-/** "When this is played...": an action that plays a card of this type from a hand. */
-export function whenPlayed(def: GameDefinition, pieceId: string, stageId?: string, withRequire = false): CmdResult {
-  const existing = def.actions.find(a => a.id === `play${cap(pieceId)}`)
-  const hand = withZone(def, 'hand')
-  const hz = hand.zone.id
-  if (existing) {
-    const i = def.actions.indexOf(existing)
-    if (!withRequire) return { def, select: { kind: 'action', id: existing.id }, focus: `actions[${i}].effect`, message: `${existing.label} already exists. Showing it.` }
-    const upd: ActionDef = { ...existing, require: [...(existing.require ?? []), { when: '', message: 'You cannot play this now.' }] }
-    return { def: { ...def, actions: def.actions.map((a, j) => (j === i ? upd : a)) }, select: { kind: 'action', id: existing.id }, focus: `actions[${i}].require[${(existing.require ?? []).length}].when`, message: `Added a condition to ${existing.label}. Say when it is allowed.` }
-  }
-  const action: ActionDef = {
-    id: `play${cap(pieceId)}`, label: `Play ${pieceId}`,
-    params: [{ name: 'card', label: 'Card', from: `filter(me.${hz}, c => c.kind == "${pieceId}")` }],
-    require: withRequire ? [{ when: '', message: 'You cannot play this now.' }] : [], effect: [],
-  }
-  const put = putActionInStage(hand.def, action, stageId)
-  const idx = hand.def.actions.length
-  return {
-    def: put.def, select: { kind: 'action', id: action.id }, focus: withRequire ? `actions[${idx}].require[0].when` : `actions[${idx}].effect`,
-    message: `Added action: play ${pieceId} from ${hz}, allowed in ${put.stage.label || put.stage.id}. Choose what happens.`,
-  }
-}
 
 export function givePower(def: GameDefinition, pieceId: string): CmdResult | null {
   const i = def.components.findIndex(c => c.id === pieceId)

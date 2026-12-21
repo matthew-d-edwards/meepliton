@@ -70,3 +70,5 @@
 .dz-tr-item[data-open] { background: var(--surface-raised); border-radius: var(--radius-md); }
 .dz-tr-body { padding: var(--space-2); min-width: 0; }
 .dz-tr-more { background: transparent; border: 0; color: var(--text-primary); font-size: .875rem; padding: 0 var(--space-2); min-height: 32px; cursor: pointer; }
+.dz-tr-head { display: flex; align-items: center; justify-content: space-between; }
+.dz-tr-plus { font-size: 1.25rem; line-height: 1; }
