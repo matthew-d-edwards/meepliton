@@ -69,3 +69,15 @@ describe('the short menu of a number slot', () => {
     expect(items.some(i => /current player.s score/.test(i.label))).toBe(false)
   })
 })
+
+describe('a piece can be sent to a space', () => {
+  const withBoard = { ...game, boards: [{ id: 'grid', label: 'Board', generate: { kind: 'grid', rows: 3, cols: 3 } }] } as unknown as GameDefinition
+  it('offers a new pick of a space in the "to" slot, then lists that pick under Spaces', () => {
+    const none = envForAction(withBoard, withBoard.actions[0] as { params?: { name: string; label?: string; kind?: string }[] })
+    expect(slotItems(none, 'place').some(i => i.label === 'New space pick\u2026' && i.make?.from === 'spaces(grid)')).toBe(true)
+    const picked = { ...withBoard, actions: [{ ...withBoard.actions[0], params: [{ name: 'card', label: 'Card', from: 'me.hand' }, { name: 'spot', label: 'Space', from: 'spaces(grid)' }] }] } as unknown as GameDefinition
+    const env = envForAction(picked, picked.actions[0] as { params?: { name: string; label?: string; kind?: string }[] })
+    expect(slotItems(env, 'place').some(i => i.group === H.spaces && i.label === 'Space')).toBe(true)
+    expect(stepStarters(env).find(s => s.label === 'This move')?.children?.some(c => c.label === 'Move Card to Space')).toBe(true)
+  })
+})

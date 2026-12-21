@@ -466,7 +466,8 @@ export function headingOf(n: Expr, env: Env): { heading: string; detail?: string
   const def = env.def
   if (isRef(n)) {
     const nm = n.name
-    if (env.params.some(p => p.name === nm)) return { heading: H.picks }
+    const pk = env.params.find(p => p.name === nm)
+    if (pk) return { heading: pickClass(pk) === 'one' && !pk.numeric && itemsOf(pk.from, def) === 'space' ? H.spaces : H.picks }
     if (nm === 'me' || nm === 'current' || nm === 'players' || nm === 'order') return { heading: H.players }
     if (env.events.includes(nm)) return { heading: eventHeading(env) }
     if (env.inputVars?.includes(nm)) return { heading: H.inputs }
@@ -638,6 +639,9 @@ export function newEntries(env: Env, want: SlotType): SlotItem[] {
   const out: SlotItem[] = []
   const add = (label: string, make: MakeSpec): void => { out.push({ id: `new:${make.kind}`, label, group: H.make, rank: -5 + out.length / 10, make }) }
   if (want === 'place' || want === 'list' || want === 'list:piece') add('New place\u2026', { kind: 'place', start: 'Pile' })
+  // A piece can be sent to a space: the pick of the space is made here, from the first board.
+  const board = (env.def.boards ?? []).find(b => b.id && b.scope !== 'player')
+  if (env.actionId !== undefined && want === 'place' && board && !env.params.some(p => pickClass(p) === 'one' && !p.numeric && itemsOf(p.from, env.def) === 'space')) add('New space pick\u2026', { kind: 'pick', actionId: env.actionId, start: 'Space', from: `spaces(${board.id})` })
   if (want === 'number') add('New value\u2026', { kind: 'value', noMe: env.noMe, start: 'Score' })
   if (env.actionId !== undefined && ['piece', 'space', 'player', 'number'].includes(want)) add('New pick\u2026', { kind: 'pick', actionId: env.actionId, number: want === 'number', start: want === 'piece' ? noun.charAt(0).toUpperCase() + noun.slice(1) : want === 'space' ? 'Space' : want === 'player' ? 'Player' : 'Amount' })
   if (want === 'number') add('New calculation\u2026', { kind: 'calc', start: 'Helper' })
