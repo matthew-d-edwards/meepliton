@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { GameDefinition, RuleDef } from '../../../../engine/types'
 import { baseEnv, envForAction, envForRule } from './env'
 import { loadExamples } from '../../../../../scripts/exampleGames'
-import { actionsOf, canDoOf, conditionStarters, eventTree, eventsOf, stepStarters, type ObjectRow } from './objectMenu'
+import { actionsOf, canDoOf, conditionStarters, eventTree, eventsOf, startOf, stepStarters, type ObjectRow } from './objectMenu'
 import { H, slotItems, visibleItems } from './slotTypes'
 
 const blank = { schemaVersion: 5, meta: { name: 'T', minPlayers: 2, maxPlayers: 2 }, vars: [], phases: [{ id: 'play', label: 'Play', active: 'current', actions: [] }], rules: [], zones: [], components: [], actions: [] } as unknown as GameDefinition
@@ -80,6 +80,26 @@ describe('what a thing offers to start a move or a rule from', () => {
   })
   it('a player\u2019s place becomes empty when any player has none left in it', () => {
     expect(eventsOf(game, { kind: 'place', id: 'hand' }).map(e => e.label)).toEqual(['Arrives', 'Leaves', 'Becomes empty'])
+  })
+  it('a rule made from "becomes empty" is titled by those words', () => {
+    const hand = eventsOf(game, { kind: 'place', id: 'hand' }).find(e => e.id === 'empty')
+    const draw = eventsOf(game, { kind: 'place', id: 'draw' }).find(e => e.id === 'empty')
+    expect(hand?.run(game)?.select).toEqual({ kind: 'rule', id: 'whenAPlayerHasNoPiecesInHand' })
+    expect(draw?.run(game)?.select).toEqual({ kind: 'rule', id: 'whenDrawPileBecomesEmpty' })
+  })
+  it('a place can be asked how many it holds', () => {
+    const tests = conditionStarters(envForAction(game, game.actions[0] as { params?: { name: string }[] })).flatMap(s => s.children ?? []).map(s => s.label)
+    expect(tests).toContain('The number of pieces in Pile is at least\u2026')
+  })
+  it('at the start a shared place can shuffle and deal, a hand and a board offer nothing', () => {
+    expect(startOf(game, { kind: 'place', id: 'draw' }).map(s => s.label)).toEqual(expect.arrayContaining(['Shuffle', 'Deal 5 to each Hand']))
+    expect(startOf(game, { kind: 'place', id: 'hand' })).toEqual([])
+  })
+  it('a board with named spaces lets a rule start from one', () => {
+    const named = { ...game, boards: [{ id: 'b', spaces: [{ id: 'home', label: 'Home', x: 0, y: 0 }] }] } as unknown as GameDefinition
+    const e = eventsOf(named, { kind: 'board', id: 'b' }).find(x => x.id === 'space-home')
+    expect(e?.phrase).toBe('A piece lands on Home')
+    expect(e?.choice).toEqual({ id: 'arrives', place: 'b@home' })
   })
 })
 

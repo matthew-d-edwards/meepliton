@@ -49,7 +49,11 @@ export function eventPhrase(def: GameDefinition, c: EventChoice): string {
   const noun = pieceNoun(def)
   const zone = (id: string | undefined): string => (id ? def.zones.find(z => z.id === id)?.label || id : 'a place')
   switch (c.id) {
-    case 'arrives': return noun === 'card' ? `A card is played onto ${zone(c.place)}` : `A ${noun} arrives at ${zone(c.place)}`
+    case 'arrives': {
+      const [bid, sid] = (c.place ?? '').split('@')
+      if (sid) return `A ${noun} lands on ${(def.boards ?? []).find(b => b.id === bid)?.spaces?.find(x => x.id === sid)?.label || sid}`
+      return noun === 'card' ? `A card is played onto ${zone(c.place)}` : `A ${noun} arrives at ${zone(c.place)}`
+    }
     case 'leaves': return `A ${noun} leaves ${zone(c.place)}`
     case 'lands': return c.board ? `A ${noun} lands on ${(def.boards ?? []).find(b => b.id === c.board)?.label || c.board}` : `A ${noun} lands on a space with ${spaced(c.prop ?? '')}`
     case 'moves': return c.piece ? `${spaced(c.piece)} moves` : `Any ${noun} moves`

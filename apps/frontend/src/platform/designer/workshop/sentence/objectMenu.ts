@@ -620,6 +620,8 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
     case 'board':
       out.push(ofChoice(def, 'lands', 'Lands on', { id: 'lands', board: obj.id }))
       for (const prop of spaceProps(def)) out.push(ofChoice(def, `lands-${prop}`, `Lands on ${spaced(prop)}`, { id: 'lands', prop }))
+      // The spaces somebody placed by name are reachable here too (a board painted as a grid has no names to list).
+      for (const sp of ((def.boards ?? []).find(b => b.id === obj.id)?.spaces ?? []).slice(0, 12)) out.push(ofChoice(def, `space-${sp.id}`, `Lands on ${sp.label || sp.id}`, { id: 'arrives', place: `${obj.id}@${sp.id}` }))
       break
     case 'value': {
       const v = def.vars.find(x => x.id === obj.id)
