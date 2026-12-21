@@ -59,3 +59,10 @@ select.dz-sl { field-sizing: content; }
 /* A step keeps room for its sentence: its buttons drop under it before the sentence is squeezed. */
 .dz-step-body { flex-basis: 18rem; }
 .dz-bycount > .dz-frow { flex-wrap: nowrap; }
+
+.dz-numbox { position: relative; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.dz-numbox-in { width: auto; min-width: 5ch; max-width: 100%; }
+.dz-numbox-list { position: absolute; left: 0; top: 100%; z-index: 20; display: flex; flex-direction: column; min-width: 12rem; margin-top: 2px; padding: var(--space-1); background: var(--surface-float); border: 1px solid var(--neon-cyan); border-radius: var(--radius-md); box-shadow: var(--glow-md) var(--accent-glow); }
+.dz-numbox-opt { padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); cursor: pointer; color: var(--text-bright); white-space: nowrap; }
+.dz-numbox-opt:hover, .dz-numbox-opt.dz-on { background: var(--accent-dim); }
+.dz-numbox-err { flex-basis: 100%; font-size: .8125rem; color: var(--status-error); }

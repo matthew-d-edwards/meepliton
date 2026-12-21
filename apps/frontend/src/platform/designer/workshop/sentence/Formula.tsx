@@ -9,7 +9,8 @@ import { Choice, DeclaredChoices, Env, Expect, Remembered, boardChoices, isPiece
 import { MessageEditor, readMessage } from './LogMessage'
 import { Blank, PATTERNS, PATTERN_BY_ID, Pattern, directionWord, directionsOfBoard, readPattern, startPattern } from './patterns'
 import { pickClass } from './picks'
-import { DraftInput, Stepper, TypedMenu, ValueChips } from './Slots'
+import { printArith } from './arith'
+import { DraftInput, NumberBox, TypedMenu, ValueChips } from './Slots'
 import {
   ARITH_OPS, Elem, OP_LABEL, SlotItem, SlotType, UNARY, UNARY_LIST, VALUE_CAP, bindElem, callWants, childWants, currentItemId, elemKindOf, elemOfType, leafId, listChoices, makeByCount, readByCount,
   headingOf, newEntries, opId, slotItems, thingItem, typeOf, typeOfElem, writeByCount,
@@ -198,7 +199,7 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
   )
 
   // Two things combined: shown inside brackets when it sits inside something else.
-  if (kind === 'arith' && isBin(node)) {
+  if (kind === 'arith' && isBin(node) && printArith(node, env) === null) {
     const b = node
     return (
       <span className="dz-fgroup" role="group" aria-label={`${label}: calculation`}>
@@ -249,11 +250,14 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
   )
   const kindMenu = menu(false)
 
+  // When every part is a number or a name, it is one box of text: "Your score \u00D7 2 + 1".
+  if (kind === 'arith' && isBin(node)) return <span className="dz-fbox"><NumberBox label={label} node={node} env={env} ro={ro} onChange={onChange} />{menu(true)}</span>
+
   switch (kind) {
     case 'num': {
       const cur = String(node)
       if (hint.values.length > 0) return <span className="dz-fbox">{valueChoice(label, hint.values, hint.declared, cur, v => onChange(toValueNode(v, hint.values)), ro)}{menu(true)}</span>
-      return <span className="dz-fbox"><Stepper label={label} value={Number(node)} disabled={ro} onChange={n => onChange(n)} />{menu(true)}</span>
+      return <span className="dz-fbox"><NumberBox label={label} node={node} env={env} ro={ro} onChange={onChange} />{menu(true)}</span>
     }
     case 'lit': {
       const cur = isLit(node) ? node.value : ''
