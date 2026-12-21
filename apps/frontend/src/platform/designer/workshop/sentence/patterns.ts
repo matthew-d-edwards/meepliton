@@ -123,6 +123,20 @@ export const PATTERNS: Pattern[] = [
     start: env => ({ n: 3, board: someBoard(env) }),
   },
   {
+    // `filter(players, p => <line>)`: the winners of an "In a line" ending. It has no blanks of its own: the rule's condition holds the number and the board
+    // (endRules.syncLineRule keeps the two the same), so the sentence just says "whoever has the line".
+    id: 'lineWinners', gives: 'list:player',
+    say: () => ['whoever has the line'],
+    blanks: [],
+    write: (b, env) => { const p = freshName(env, 'p'); return call('filter', ref('players'), lambda(p, LINE.write({ who: ref(p), n: b.n, board: b.board }, env))) },
+    read: node => {
+      if (!isCall(node, 'filter') || node.args.length !== 2 || !isRef(node.args[0], 'players') || !lam(node.args[1])) return null
+      const r = LINE.read(node.args[1].body)
+      return r && isRef(r.who, node.args[1].param) ? { n: r.n, board: r.board } : null
+    },
+    start: env => ({ n: 3, board: someBoard(env) }),
+  },
+  {
     id: 'full', gives: 'bool',
     say: () => [{ blank: 'board' }, 'is full'],
     blanks: [{ key: 'board', as: 'board' }],

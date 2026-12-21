@@ -75,6 +75,7 @@ describe('the patterns table', () => {
     hasOneOf: { space: ref('s'), who: ref('me') },
     line: { who: ref('me'), n: 3, board: ref('grid') },
     anyLine: { n: 4, board: ref('grid') },
+    lineWinners: { n: 4, board: ref('grid') },
     full: { board: ref('grid') },
     go: { from: ref('s'), dir: { op: 'lit', value: 'n' } },
     ray: { from: ref('s'), dir: { op: 'lit', value: 's' } },
@@ -119,6 +120,7 @@ describe('the patterns table', () => {
   it('says what each row means', () => {
     expect(sayExpr(writePattern('hasOneOf', blanksFor.hasOneOf, benv), benv)).toMatch(/has one of yours$/)
     expect(sayExpr(writePattern('anyLine', blanksFor.anyLine, benv), benv)).toBe('any player has 4 in a line on Board')
+    expect(sayExpr(writePattern('lineWinners', blanksFor.lineWinners, benv), benv)).toBe('whoever has the line')
     expect(sayExpr(writePattern('full', blanksFor.full, benv), benv)).toBe('Board is full')
     expect(sayExpr(writePattern('ray', { from: ref('spot'), dir: { op: 'lit', value: 's' } }, benv), benv)).toMatch(/in a line from .* going down$/)
     expect(sayExpr(writePattern('directions', blanksFor.directions, benv), benv)).toBe('every direction of Board')

@@ -19,6 +19,7 @@
 
 /* ── Under a tile ──────────────────────────────────────────────────────────── */
 .dz-pb-slot { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); max-width: 16rem; }
+.dz-pb-line { flex-basis: 100%; display: flex; align-items: center; gap: var(--space-2); }
 .dz-pb-why { margin: 0; font-size: .8125rem; line-height: 1.35; color: var(--text-primary); }
 .dz-pb-lead { color: var(--text-bright); font-weight: 600; }
 .dz-pb-status { color: var(--text-primary); }

@@ -303,7 +303,8 @@ const WINNERS = [
 ]
 const OTHER = 'other'
 
-function winnerMode(w: Expr, env: Env): 'everyone' | 'player' | 'where' | 'draw' | 'other' {
+function winnerMode(w: Expr, env: Env): 'everyone' | 'player' | 'where' | 'draw' | 'line' | 'other' {
+  if (readPattern(w)?.pattern.id === 'lineWinners') return 'line'
   if (isRef(w, 'players')) return 'everyone'
   if (typeof w === 'object' && w !== null && w.op === 'list') return w.items.length === 0 ? 'draw' : w.items.length === 1 && playerish(w.items[0], env) ? 'player' : 'other'
   if (isCall(w, 'filter') && w.args.length === 2 && isRef(w.args[0], 'players') && isLambda(w.args[1])) return 'where'
@@ -332,6 +333,7 @@ function winnerEditor(w: Expr, env: Env, set: Set<Expr>, ro: boolean): ReactNode
     <>
       <select className="dz-sl" aria-label="Who wins" value={mode} disabled={ro} onChange={e => set(pick(e.target.value))}>
         {mode === OTHER && <option value={OTHER} disabled>the players in the list below</option>}
+        {mode === 'line' && <option value="line" disabled>whoever has the line</option>}
         {WINNERS.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
       </select>
       {extra}

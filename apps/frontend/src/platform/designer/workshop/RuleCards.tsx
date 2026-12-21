@@ -9,6 +9,7 @@ import { MoveCard } from './rules/MoveCard'
 import { RuleUnit } from './rules/RuleUnit'
 import { FineScope, FineTune } from './sentence/FineTune'
 import { baseEnv } from './sentence/env'
+import { syncLineRule } from './blocks/endRules'
 import { ListCard, ResultCard, ScriptCard } from './sentence/Cards'
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
@@ -25,7 +26,7 @@ export function Advanced({ title = 'Advanced', open, children }: { title?: strin
 /** A rule: When, If, Do (see rules/RuleUnit). */
 export function RuleSentenceView({ def, index: i, update, readOnly }: { def: GameDefinition; index: number; update: Update; readOnly: boolean }) {
   const rule = (def.rules ?? [])[i]
-  return <RuleUnit def={def} path={`rules[${i}]`} rule={rule} readOnly={readOnly} onChange={n => update(d => ({ ...d, rules: (d.rules ?? []).map((x, j) => (j === i ? n : x)) }))} />
+  return <RuleUnit def={def} path={`rules[${i}]`} rule={rule} readOnly={readOnly} onChange={n => update(d => ({ ...d, rules: (d.rules ?? []).map((x, j) => (j === i ? syncLineRule(n, d) : x)) }))} />
 }
 
 /** An action: Picks, Allowed if, Does, Feel (see rules/MoveCard). */

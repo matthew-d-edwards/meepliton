@@ -10,7 +10,8 @@ import { BlockCard, TileNote } from './BlockCard'
 import { commitBlock } from './commitBlock'
 import { addBlock, blocksOf, changeSettings, detachBlock, removeBlock, removalRisk, resetBlock, setWinner, statusOf, type ModelResult } from './blockModel'
 import { handMadeTiles } from './handMade'
-import { addEndRule, lineReason } from './endRules'
+import { addEndRule, lineReason, readLineRule, setLineRule } from './endRules'
+import { Stepper } from '../sentence/Slots'
 import { kindOf, kindsIn } from './registry'
 import { applyNeed, needOf, type NeedKind } from './tileFix'
 import './blocks.css'
@@ -40,9 +41,13 @@ export function GameEndBlocks() {
   const blocks = blocksOf(def)
   const ends = blocks.filter(b => kindOf(b.kind)?.group === 'end')
   const winner = blocks.find(b => kindOf(b.kind)?.group === 'winner')
+  const boards = (def.boards ?? []).filter(b => b.generate?.kind === 'grid' || b.generate?.kind === 'hex')
   const startable = useMemo(() => Object.fromEntries([...kindsIn('end'), ...kindsIn('winner')].map(k => [k.kind, k.start(def)])), [def])
   // What the game already does by hand: such a tile is lit and opens that rule, and is not offered again as a way to add one.
   const made = useMemo(() => handMadeTiles(def), [def])
+  const lineMade = made.find(m => m.tile === 'end.line')
+  const lineRuleDef = lineMade && lineMade.thing.kind === 'rule' ? (def.rules ?? []).find(r => r.id === lineMade.thing.id) : undefined
+  const line = lineRuleDef ? readLineRule(lineRuleDef) : null
   const madeFor = (kind: string) => (blocks.some(b => b.kind === kind) ? undefined : made.find(h => h.tile === kind))
   const madeWinner = !winner && ['win.most', 'win.points'].some(k => madeFor(k))
   const openMade = (kind: string): void => { const h = madeFor(kind); if (h) ws.select(h.thing) }
@@ -110,11 +115,23 @@ export function GameEndBlocks() {
                 <div key={t.kind} className="dz-pb-slot">
                   <Tile id={noteId + '-tile'} icon={t.icon} title={t.title} lit={!!h} pressed={!!h} disabled={reason !== null && !h} describedBy={h || need ? noteId : undefined} tip={h ? h.note : reason ?? t.tip}
                     onClick={() => { if (h) untickMade(t.kind); else ws.commit(`Add ${t.title}`, d => { const r = addEndRule(d, t.kind); return r ? { def: r.def, message: r.message } : null }) }} />
-                  {h && <TileNote id={noteId} lead="Rule" text={h.note} action={{ label: 'Open the rule', run: () => openMade(t.kind) }} />}
+                  {h && <TileNote id={noteId} lead="Rule" text={t.kind === 'end.line' && line ? undefined : h.note} action={{ label: 'Open the rule', run: () => openMade(t.kind) }} />}
                   {need && <TileNote id={noteId} lead={need.text} />}
                 </div>
               )
             })}
+            {line && lineMade && (
+              <p className="dz-pb-why dz-pb-line">
+                <Stepper label="In a row" value={line.n} min={2} disabled={readOnly} onChange={n => ws.commit('Change how many in a line', d => { const nd = setLineRule(d, lineMade.thing.id, { n }); return nd ? { def: nd, message: 'Changed the line rule.' } : null })} />
+                {' in a line on '}
+                {boards.length > 1
+                  ? <select className="dz-sl" aria-label="Board" value={line.board} disabled={readOnly} onChange={e => ws.commit('Change the board', d => { const nd = setLineRule(d, lineMade.thing.id, { board: e.target.value }); return nd ? { def: nd, message: 'Changed the line rule.' } : null })}>
+                    {boards.map(b => <option key={b.id} value={b.id}>{b.label || b.id}</option>)}
+                  </select>
+                  : <span>{boards[0]?.label || line.board}</span>}
+                {' wins'}
+              </p>
+            )}
           </div>
         )}
       </div>

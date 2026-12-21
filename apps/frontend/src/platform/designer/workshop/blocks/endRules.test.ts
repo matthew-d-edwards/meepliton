@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { GameDefinition } from '../../../../engine/types'
-import { addEndRule, lineReason } from './endRules'
+import type { GameDefinition, RuleDef } from '../../../../engine/types'
+import { addEndRule, lineReason, readLineRule, setLineRule, syncLineRule } from './endRules'
 import { handMadeTiles } from './handMade'
-import { readPattern } from '../sentence/patterns'
+import { ref } from '../sentence/ast'
+import { readPattern, writePattern } from '../sentence/patterns'
 import { sayCond } from '../sentence/words'
 import { baseEnv } from '../sentence/env'
 
@@ -29,9 +30,21 @@ describe('In a line and Board full tiles', () => {
     const [line, full] = d.rules ?? []
     expect(readPattern(line.if)).toMatchObject({ pattern: { id: 'anyLine' }, blanks: { n: 3 } })
     expect(readPattern(full.if)?.pattern.id).toBe('full')
-    expect(Array.isArray(line.do) && line.do.map(s => s.op)).toEqual(['var', 'do', 'do'])
+    expect(Array.isArray(line.do) && line.do.map(s => s.op)).toEqual(['do'])
     expect(sayCond(line.if as never, baseEnv(d))).toContain('has 3 in a line on')
     expect(handMadeTiles(d).map(h => [h.tile, h.note])).toEqual([['end.line', '3 in a line on Board'], ['end.full', 'Board is full']])
+  })
+
+  it('the number is held once, in the condition, and the tile changes it there', () => {
+    const d = addEndRule(game(), 'end.line')?.def as GameDefinition
+    const winners = (d.rules?.[0].do as { args: unknown[] }[])[0].args[0]
+    expect(readPattern(winners)).toMatchObject({ pattern: { id: 'lineWinners' }, blanks: { n: 3 } })
+    const d4 = setLineRule(d, 'inALine', { n: 4 }) as GameDefinition
+    expect(readLineRule(d4.rules?.[0] as never)).toEqual({ n: 4, board: 'board' })
+    // The winners follow the condition, in the tile and when the rule is edited on its own page.
+    expect(readPattern((d4.rules?.[0].do as { args: unknown[] }[])[0].args[0])).toMatchObject({ blanks: { n: 4 } })
+    const edited = syncLineRule({ ...(d.rules?.[0] as RuleDef), if: writePattern('anyLine', { n: 5, board: ref('board') }, baseEnv(d)) }, d)
+    expect(readPattern((edited.do as { args: unknown[] }[])[0].args[0])).toMatchObject({ blanks: { n: 5 } })
   })
 
   it('a second click does not matter to the lights: a rule you wrote by text is not recognised', () => {
