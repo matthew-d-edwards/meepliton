@@ -1,7 +1,7 @@
 // One card for every move a player can make: Picks (what the player chooses, in order), Allowed if, Does, and Feel (confirm, drag/key/gesture,
 // how the turn ends). The old forms with every field are behind Fine-tune.
 import { useEffect, useState } from 'react'
-import type { ActionDef, ActionParamDef, Expr, GameDefinition } from '../../../../engine/types'
+import type { ActionDef, ActionParamDef, Expr, GameDefinition, Stmt } from '../../../../engine/types'
 import { TextField, uniqueId } from '../../fields'
 import { MAX_PARAMS, ParamEditor, isWalk, paramsOf, withParams } from '../../tabs/ParamEditor'
 import { ActionFields } from '../../tabs/RulesTab'
@@ -10,7 +10,7 @@ import { InputMapping } from '../InputMapping'
 import { parseText } from '../sentence/ast'
 import { CondCard, ScriptCard } from '../sentence/Cards'
 import { Env, envForAction } from '../sentence/env'
-import { HAND, sayExpr } from '../sentence/words'
+import { HAND, sayExpr, sayStep } from '../sentence/words'
 import { FineScope, FineTune } from '../sentence/FineTune'
 import './rules.css'
 
@@ -61,6 +61,12 @@ function Pick({ path, pick: pr, index: k, earlier, env, readOnly, onChange, onRe
       </details>
     </li>
   )
+}
+
+/** A move still called "New action" takes its name from its first step: "Move Piece to Pile". */
+function nameFromStep(step: Stmt, env: Env): string {
+  const words = sayStep(step, env).replace(/[.:]+$/, '').split(/\s+/).filter(Boolean).slice(0, 5).join(' ')
+  return words === '' ? 'New action' : words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 export function MoveCard({ def, index: i, update, readOnly }: { def: GameDefinition; index: number; update: Update; readOnly: boolean }) {
@@ -115,7 +121,7 @@ export function MoveCard({ def, index: i, update, readOnly }: { def: GameDefinit
         </div>
       )}
 
-      <ScriptCard path={`${p}.effect`} label="Does" env={env} ro={readOnly} value={a.effect} onChange={v => patch(cur => ({ ...cur, effect: v ?? [] }))} />
+      <ScriptCard path={`${p}.effect`} label="Does" env={env} ro={readOnly} value={a.effect} onChange={v => patch(cur => ({ ...cur, effect: v ?? [], ...(cur.label === 'New action' && Array.isArray(v) && v.length > 0 ? { label: nameFromStep(v[0], env) } : {}) }))} />
 
       <details className="dz-ru-feel">
         <summary>Feel</summary>

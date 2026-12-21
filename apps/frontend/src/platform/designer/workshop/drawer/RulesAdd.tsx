@@ -29,7 +29,7 @@ export function RulesAdd() {
     { label: 'When\u2026', title: 'Something happens, then something else does', run: () => { const r = btn.current?.getBoundingClientRect(); setWhen({ x: r?.left ?? 0, y: (r?.bottom ?? 0) + 4 }) } },
     { label: 'Move', title: 'Something players can do', run: () => ws.commit('Add a move', d => C.addAction(d, ws.stageHint)) },
     {
-      label: 'Step', title: 'A part of a turn',
+      label: 'Stage', title: 'A part of a turn',
       run: () => ws.commit('Add a step', d => {
         // After the last step in the turn's order, so nothing is left that play never reaches; the first step goes in as it is.
         const order = buildFlow(d).order

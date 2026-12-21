@@ -423,6 +423,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
           return <>{isRef(draw.who, 'me')
             ? 'You draw'
             : <><PickSlot label="Who draws" node={draw.who} env={env} expect="player" ro={ro} onChange={n => again({ ...draw, who: n })} /> draws</>} {placeSlot(draw.n, 'How many', 'number', n => again({ ...draw, n }))} from {placeSlot(draw.pile, 'Place to take from', 'place', n => again({ ...draw, pile: n }))}
+            {homes.length === 1 && <> into {homes[0].label || homes[0].id}</>}
             {homes.length > 1 && <> to <select className="dz-sl" aria-label="Which of their places" value={draw.hand} disabled={ro} onChange={e => again({ ...draw, hand: e.target.value })}>{homes.map(z => <option key={z.id} value={z.id}>{z.label || z.id}</option>)}</select></>}</>
         }
         const track = readTrack(a.args)
