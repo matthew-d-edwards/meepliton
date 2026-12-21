@@ -590,7 +590,8 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
       const own = l && kind === 'space' ? ownTest(l, cx) : null
       if (own !== null) return wrap(list)(() => `the ${PLURAL.space}${within(args[0], list)} that ${own}`)
       const r = rangeOf(args[0], cx)
-      return wrap(list, b)(() => `${r ? `the numbers from ${r}` : `${kind ? PLURAL[kind] : 'the ones'}${within(args[0], list)}`} where ${b}`)
+      // The test may fill the whole allowance; the words leading into it (the spaces of Board where) do not count against it.
+      return withLimit(partLimit + 6, () => wrap(list, b)(() => `${r ? `the numbers from ${r}` : `${kind ? PLURAL[kind] : 'the ones'}${within(args[0], list)}`} where ${b}`))
     }
     case 'map': {
       if (!l) { const x = a(0); const n = a(1); return wrap(x, n)(() => `${x}, each as ${n}`) }
@@ -598,6 +599,13 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
       return wrap(list, b)(() => `${b}, for each one in ${list}`)
     }
     case 'any': case 'all': {
+      // "every space in a line from that space going down has a disc": a test of nothing but the item, over a line of spaces.
+      const line = isNode(args[0]) && args[0].op === 'call' && args[0].fn === 'ray' && args[0].args.length === 2 && !lam(args[0].args[1]) ? args[0] : null
+      const own = l && line ? ownTest(l, cx) : null
+      if (line && own !== null) {
+        const ray = say(line as Arg, cx)
+        return wrap(ray)(() => `${fn === 'any' ? 'some' : 'every'} space ${ray.replace(/^the spaces /, '')} ${own.replace(/^are /, 'is ').replace(/^have /, 'has ')}`)
+      }
       const { cx2, list, kind } = inLoop(); const b = body(cx2)
       if (isHand(b)) return HAND
       const some = fn === 'any'

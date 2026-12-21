@@ -32,7 +32,7 @@ export function lineRule(def: GameDefinition, n: number): RuleDef | null {
   const lined = call('filter', ref('players'), lambda('p', who) as Arg)
   const steps: Stmt[] = [
     { op: 'var', name: 'lined', value: lined },
-    cmd('log', bin('+', get(call('first', ref('lined')), 'name'), lit(` has ${n} in a line.`))),
+    cmd('log', bin('+', get(call('first', ref('lined')), 'name'), lit(" makes a line."))),
     cmd('endGame', ref('lined')),
   ]
   return { id: '', on: 'always', if: test, do: steps }

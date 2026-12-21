@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import type { GameDefinition } from '../../../../engine/types'
 import { type Starter, conditionStarters, stepStarters } from './defaults'
 import { envForAction } from './env'
-import { sayCond, sayStep } from './words'
+import { sayCond, sayExpr, sayStep } from './words'
+import { bin, call, isNothing, isSomething, lambda, lit, ref } from './ast'
 
 const def = {
   schemaVersion: 5, meta: { name: 'T', minPlayers: 2, maxPlayers: 2 }, vars: [], phases: [], rules: [],
@@ -68,5 +69,16 @@ describe('Put on a space, with a supply each player has', () => {
     expect(move?.fix).toBeUndefined()
     expect(move?.label).toBe('Put the top piece of Supply on a space')
     expect(sayStep(move?.make?.() as never, env)).toBe('Move the top piece of your supply to Space')
+  })
+})
+
+describe('the pick Four in a Row needs: empty, with every space below taken', () => {
+  const e = envForAction(def, def.actions[0] as { params?: { name: string; label?: string; kind?: string }[] })
+  const from = call('filter', call('spaces', ref('grid')), lambda('s', bin('&&', isNothing(ref('s')), call('all', call('ray', ref('s'), lit('s')), lambda('x', isSomething(ref('x')))))))
+  it('reads in plain words, not worked out by hand', () => {
+    const said = sayExpr(from as never, e)
+    expect(said).not.toContain('worked out by hand')
+    expect(said).toContain('every space in a line from')
+    expect(said).toContain('going down')
   })
 })
