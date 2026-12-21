@@ -17,7 +17,7 @@ const def = {
   zones: [], components: [], boards: [], phases: [], actions: [], rules: [],
   functions: [{ id: 'bonus', params: [], body: '3' }, { id: 'tax', params: ['x'], body: 'x' }],
 } as unknown as GameDefinition
-const env = baseEnv(def)
+const env = { ...baseEnv(def), actionId: 'play' }
 const names = arithNames(env)
 const node = (text: string): Expr => { const r = parseArith(text, env); if ('error' in r) throw new Error(r.error); return r.node }
 const error = (text: string): string => { const r = parseArith(text, env); return 'error' in r ? r.error : 'no error' }

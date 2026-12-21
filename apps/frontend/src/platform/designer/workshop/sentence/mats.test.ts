@@ -11,7 +11,7 @@ const def = {
 } as unknown as GameDefinition
 
 describe('per-player boards in the rule palette', () => {
-  const env = baseEnv(def)
+  const env = { ...baseEnv(def), actionId: 'play' }
   it('offers a shared board by name and a per-player board through its player', () => {
     const nodes = boardChoices(env).map(c => JSON.stringify(c.node))
     expect(nodes).toContain(JSON.stringify(ref('map')))

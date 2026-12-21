@@ -5,7 +5,7 @@ import type { Expr, GameDefinition, Lambda, Stmt, VarDef } from '../../../../eng
 import { Arg, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lit, ref } from './ast'
 import { eventPhrase } from '../rules/events'
 import type { MakeSpec } from '../commands'
-import { Choice, Env, amountPicks, boardChoices, choicesFor, declaredChoices, isPlayerBoard, describe, knownProps, valueNameOf, listPicks, playerRange, playerish, withNumber, withPiece, withPlayer } from './env'
+import { Choice, Env, amountPicks, boardChoices, choicesFor, noPlayerHere, declaredChoices, isPlayerBoard, describe, knownProps, valueNameOf, listPicks, playerRange, playerish, withNumber, withPiece, withPlayer } from './env'
 import { spaced } from './words'
 import { EnvParam, generalNoun, itemsOf, pickClass, walkItems } from './picks'
 import { PATTERNS, readPattern } from './patterns'
@@ -587,7 +587,10 @@ export const builderWords = (id: string): string | undefined => BUILDER_BY_ID.ge
 export function thingEntries(env: Env, want: SlotType): SlotItem[] {
   const out: SlotItem[] = []
   const seen = new Set<string>()
+  const noPlayer = noPlayerHere(env)
   const add = (c: Choice): void => {
+    // At the game's start or a stage's start no player is in reach: "your hand" and "the next player" mean nothing there.
+    if (noPlayer) { const j = JSON.stringify(c.node); if (j.includes('"name":"me"') || j.includes('"name":"current"')) return }
     if (isCall(c.node) && (env.def.functions ?? []).some(f => f.id === (c.node as { fn: string }).fn)) return
     const id = leafId(c.node)
     if (seen.has(id)) return

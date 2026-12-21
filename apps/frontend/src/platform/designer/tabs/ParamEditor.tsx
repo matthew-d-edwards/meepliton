@@ -81,7 +81,8 @@ interface Props {
 export function ParamEditor({ path, param: pr, earlier, onChange }: Props) {
   const { readOnly, definition } = useDesigner()
   const before = earlier.map(x => x.name).filter(Boolean)
-  const env = baseEnv(definition, { params: paramsFor(definition, earlier) })
+  // A pick belongs to a move: the player who makes it is in reach ("your hand"), which an empty list of given values says.
+  const env = baseEnv(definition, { params: paramsFor(definition, earlier), inputVars: [] })
   const kind: ParamKind = pr.kind ?? 'pick'
   const walk = isWalk(pr)
   const listed = kind === 'pick' || kind === 'pickMany' || (kind === 'order' && !walk)

@@ -161,6 +161,6 @@ export function nounOfFrom(from: Expr | undefined, def: GameDefinition): string 
   if (it !== 'piece') return null
   const t = typeof from === 'string' ? from.trim().replace(/^me\./, '') : isRef(from) ? from.name : ''
   const set = (def.components ?? []).find(c => c.zone === t)
-  const w = singular(set?.id ?? 'piece')
+  const w = set ? singular(set.id) : generalNoun(def)
   return `${w.charAt(0).toUpperCase()}${w.slice(1)}`
 }
