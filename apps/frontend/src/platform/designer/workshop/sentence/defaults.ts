@@ -1,11 +1,12 @@
 // New steps and conditions the "Add a step" and "Add a condition" menus start from. Each is a whole, valid piece the designer then edits.
 import type { Expr, Stmt } from '../../../../engine/types'
-import { assign, bin, call, cmd, get, hasOneOfYours, isCall, isNothing, isRef, isSomething, keyOf, lambda, lit, ref } from './ast'
+import { assign, bin, call, cmd, get, hasOneOfYours, isCall, isNothing, isRef, isSomething, keyOf, lambda, lit, not, ref } from './ast'
 import { dealFromTop, directionsOfBoard, writePattern } from './patterns'
 import { amountKinds, generalNoun, itemsOf, pickClass, pluralOf } from './picks'
 import { Env, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { spaced } from './words'
-import { varType } from './slotTypes'
+import { bindElem, elemKindOf, listChoices, varType } from './slotTypes'
+import { formulaCondition } from './Formula'
 import { plainWords } from './plainText'
 
 export type Need = 'hand' | 'pile' | 'pick' | 'value'
@@ -263,6 +264,20 @@ function spaceStarters(env: Env): Starter<Expr>[] {
   ] as Starter<Expr>[])
 }
 
+/** "Any of a list…", "Every one of a list…", "None of a list…": a test over the spaces of the board (else the first list in reach), to change to the list and test wanted. */
+function quantifierStarters(env: Env): Starter<Expr>[] {
+  const board = (env.def.boards ?? []).find(b => b.id && b.scope !== 'player')
+  const L = board ? call('spaces', ref(board.id)) : listChoices(env)[0]?.node
+  if (L === undefined) return []
+  const make = (quant: 'any' | 'all' | 'none') => (): Expr => {
+    const nm = freshName(env, 'x')
+    const ek = elemKindOf(L, env)
+    const c = call(quant === 'all' ? 'all' : 'any', L, lambda(nm, formulaCondition(bindElem(env, nm, ek))))
+    return quant === 'none' ? not(c) : c
+  }
+  return [{ id: 'anyOf', label: 'Any of a list\u2026', make: make('any') }, { id: 'allOf', label: 'Every one of a list\u2026', make: make('all') }, { id: 'noneOf', label: 'None of a list\u2026', make: make('none') }]
+}
+
 /** What a board can be asked once it holds pieces: it is full, and (with pieces that belong to players) any player has a line of them. */
 function boardStarters(env: Env): Starter<Expr>[] {
   const b = (env.def.boards ?? []).find(x => x.id && x.scope !== 'player')
@@ -307,7 +322,7 @@ function conditionStartersRaw(env: Env): Starter<Expr>[] {
   if (nv) { const sv = nv.scope === 'shared' ? ref(nv.id) : get(ref('me'), nv.id); out.push({ id: 'compare', label: `${sentenceCase(said(sv))} is at least\u2026`, make: () => bin('>=', sv, 1) }) }
   if (pz) out.push({ id: 'anyPlayer', label: `Any player has an empty ${zoneLabel(env.def, pz)}`, make: () => { const nm = freshName(env, 'p'); return call('any', ref('players'), lambda(nm, isNothing(get(ref(nm), pz)))) } })
   out.unshift(...spaceStarters(env), ...amountStarters(env))
-  out.push(...boardStarters(env))
+  out.push(...boardStarters(env), ...quantifierStarters(env))
   if (out.length === 0) out.push({ id: 'compare', label: 'A number is at least\u2026', make: () => bin('>=', 1, 1) })
   if (out.length <= CONDITION_CAP) return out
   return [...out.slice(0, CONDITION_CAP - 1), { id: 'more', label: 'More\u2026', children: out.slice(CONDITION_CAP - 1) }]

@@ -16,7 +16,7 @@ import { DraftInput, openNextValueMenu } from './Slots'
 import { SlotType, firstValueFor, testOptions, typeOf } from './slotTypes'
 import { MessageEditor, readMessage, writeMessage } from './LogMessage'
 import { sayCond, sayExpr, sayStep } from './words'
-import { generalNoun, nounsAt } from './picks'
+import { generalNoun, itemsOf, nounsAt } from './picks'
 import { Deal, Draw, readDeal, readDraw, readPattern, readTop, writeDeal, writeDraw } from './patterns'
 
 type Set<T> = (n: T) => void
@@ -121,7 +121,7 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
             ? <PickSlot label="Place" node={p} env={env} expect="place" ro={ro} onChange={n => set(build(n, none))} />
             : <FormulaSlot label="Place or list" node={p} env={env} mode="any" want="place" ro={ro} onChange={n => set(build(n, none))} />}
           <select className="dz-sl" aria-label="Test" value={none ? 'notEmpty' : 'empty'} disabled={ro} onChange={ev => set(build(p, ev.target.value === 'notEmpty'))}>
-            <option value="empty">is empty</option><option value="notEmpty">is not empty</option>
+            <option value="empty">is empty</option><option value="notEmpty">{isRef(p) && (env.placeVars?.includes(p.name) || env.params.some(x => x.name === p.name && itemsOf(x.from, env.def) === 'space')) ? `has a ${generalNoun(env.def)}` : 'is not empty'}</option>
           </select>
         </span>
       )
@@ -137,14 +137,15 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
     const players = isRef(list, 'players') || (isCall(list, 'opponents') && describe(list, env) !== null)
     const known = describe(list, env) !== null && !isCall(list)
     const placeLike = !players && known
-    const bodyEnv = players ? withPlayer(env, lam.param) : placeLike ? withPiece(env, lam.param) : withPiece(withPlayer(env, lam.param), lam.param)
+    const ek = players || placeLike ? 'unknown' : elemKindOf(list, env)
+    const bodyEnv = players ? withPlayer(env, lam.param) : placeLike ? withPiece(env, lam.param) : ek === 'unknown' ? withPiece(withPlayer(env, lam.param), lam.param) : bindElem(env, lam.param, ek)
     const inner = renderCond(lam.body, bodyEnv, b => set(rebuild(q, list, lam.param, b)), ro, `${key}.where`) ?? <Chip e={lam.body} env={bodyEnv} />
     return (
       <span className="dz-quant">
         <select className="dz-sl" aria-label="How many" value={q} disabled={ro} onChange={ev => set(rebuild(ev.target.value as 'any' | 'all' | 'none', list, lam.param, lam.body))}>
           {QUANT.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
         </select>
-        <span>{players ? 'player in' : placeLike ? `${generalNoun(env.def)} in` : `${lam.param} in`}</span>
+        <span>{players ? 'player in' : placeLike ? `${generalNoun(env.def)} in` : ek === 'place' ? 'space in' : ek === 'player' ? 'player in' : ek === 'piece' ? `${generalNoun(env.def)} in` : `${lam.param} in`}</span>
         {players || placeLike
           ? <PickSlot label="Which group" node={list} env={env} expect={players ? 'players' : 'place'} ro={ro} onChange={n => set(rebuild(q, n, lam.param, lam.body))} />
           : isList(list, env) ? <ListSlot label="Which group" node={list} env={env} ro={ro} onChange={n => set(rebuild(q, n, lam.param, lam.body))} /> : <Chip e={list} env={env} />}

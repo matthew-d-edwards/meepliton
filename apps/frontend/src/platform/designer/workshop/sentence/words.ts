@@ -459,7 +459,7 @@ function sayEmptiness(e: Extract<Node, { op: 'binary' }>, cx: Cx): string | null
   if (isNode(u) && u.op === 'call' && userFn(cx.env.def, u.fn)) return sayUser(u.fn, u.args, cx, r.empty ? 'empty' : 'some')
   const inner = say(u, cx)
   // A space the move picks: "Space has a piece", not "Space is not empty".
-  const spacePick = !r.empty && isRef(u) && cx.env.params.some(p => p.name === (u as { name: string }).name && pickClass(p) === 'one' && !p.numeric && itemsOf(p.from, cx.env.def) === 'space')
+  const spacePick = !r.empty && isRef(u) && (cx.names.get((u as { name: string }).name)?.kind === 'space' || cx.env.params.some(p => p.name === (u as { name: string }).name && pickClass(p) === 'one' && !p.numeric && itemsOf(p.from, cx.env.def) === 'space'))
   if (spacePick) return fit([inner], () => `${inner} has a ${generalNoun(cx.env.def)}`)
   return fit([inner], () => `${inner} is ${r.empty ? '' : 'not '}empty`)
 }

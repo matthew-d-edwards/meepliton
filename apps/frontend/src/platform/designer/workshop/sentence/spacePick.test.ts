@@ -1,7 +1,7 @@
 // A move that picks a space: the conditions it offers, and how they read.
 import { describe, expect, it } from 'vitest'
 import type { GameDefinition } from '../../../../engine/types'
-import { conditionStarters } from './defaults'
+import { type Starter, conditionStarters } from './defaults'
 import { envForAction } from './env'
 import { sayCond } from './words'
 
@@ -40,8 +40,22 @@ describe('a test on each space of "only those that"', () => {
     expect(labels.some(l => /has a /.test(l))).toBe(true)
   })
   it('offers a board is full and any player has 3 in a line once there is a board', () => {
-    const labels = conditionStarters(envForAction(def, def.actions[0] as { params?: { name: string; label?: string; kind?: string }[] })).map(s => s.label)
+    const flat = (l: Starter<unknown>[]): string[] => l.flatMap(s => [s.label, ...flat(s.children ?? [])])
+    const labels = flat(conditionStarters(envForAction(def, def.actions[0] as { params?: { name: string; label?: string; kind?: string }[] })))
     expect(labels.join('|')).toMatch(/Board is full/)
     expect(labels.join('|')).toMatch(/Any player has 3 in a line on Board/)
+  })
+})
+
+describe('a test over a list', () => {
+  it('offers any, every and none of a list, each a whole test over the first list in reach', () => {
+    const flat = (l: Starter<unknown>[]): Starter<unknown>[] => l.flatMap(s => [s, ...flat(s.children ?? [])])
+    const e = envForAction(def, def.actions[0] as { params?: { name: string; label?: string; kind?: string }[] })
+    const all = flat(conditionStarters(e) as Starter<unknown>[])
+    for (const [id, label] of [['anyOf', 'Any of a list\u2026'], ['allOf', 'Every one of a list\u2026'], ['noneOf', 'None of a list\u2026']]) {
+      const st = all.find(x => x.id === id)
+      expect(st?.label).toBe(label)
+      expect(JSON.stringify(st?.make?.())).toContain(id === 'allOf' ? '"fn":"all"' : '"fn":"any"')
+    }
   })
 })

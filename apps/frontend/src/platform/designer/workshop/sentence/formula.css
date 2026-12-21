@@ -8,6 +8,8 @@
 .dz-cond-in { display: inline-flex; flex-direction: column; max-width: 100%; }
 .dz-pattern { gap: var(--space-1); }
 .dz-fcell { display: inline-flex; align-items: center; }
+.dz-pattern .dz-chips { flex-direction: row; flex-wrap: wrap; flex: 0 1 auto; gap: var(--space-1); }
+.dz-quant > select.dz-sl { width: auto; flex: 0 1 auto; }
 .dz-fpossess { margin-left: calc(-1 * var(--space-1)); }
 select.dz-sl { field-sizing: content; }
 .dz-sl-group > .dz-sl, .dz-fbox > .dz-sl, .dz-fgroup > .dz-sl, .dz-frow > .dz-sl, .dz-cond-in .dz-sl { width: auto; flex: 0 1 auto; max-width: 100%; }
