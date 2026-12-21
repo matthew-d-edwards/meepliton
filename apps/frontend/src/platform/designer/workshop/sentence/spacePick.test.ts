@@ -1,6 +1,6 @@
 // A move that picks a space: the conditions it offers, and how they read.
 import { describe, expect, it } from 'vitest'
-import type { GameDefinition } from '../../../../engine/types'
+import type { Expr, GameDefinition } from '../../../../engine/types'
 import { type Starter, conditionStarters, stepStarters } from './objectMenu'
 import { envForAction } from './env'
 import { sayCond, sayExpr, sayStep } from './words'
@@ -16,7 +16,7 @@ const def = {
 
 describe('a move that picks a space', () => {
   const env = envForAction(def, def.actions[0] as { params?: { name: string; label?: string; kind?: string }[] })
-  const starters = conditionStarters(env)
+  const starters = (function flat(l: Starter<Expr>[]): Starter<Expr>[] { return l.flatMap(s => [s, ...flat(s.children ?? [])]) })(conditionStarters(env))
   const labels = starters.map(s => s.label)
   it('offers is empty, has a piece and has one of yours', () => {
     expect(labels).toContain('Space is empty')
@@ -35,7 +35,7 @@ describe('a move that picks a space', () => {
 describe('a test on each space of "only those that"', () => {
   it('offers is empty, has a piece and has one of yours for the item of a filter', () => {
     const e = { ...envForAction(def, def.actions[0] as { params?: { name: string; label?: string; kind?: string }[] }), placeVars: ['s'], params: [] }
-    const labels = conditionStarters(e).map(s => s.label)
+    const labels = conditionStarters(e).flatMap(s => [s.label, ...(s.children ?? []).map(c => c.label)])
     expect(labels).toContain('That space is empty')
     expect(labels.some(l => /has one of yours$/.test(l))).toBe(true)
     expect(labels.some(l => /has a /.test(l))).toBe(true)

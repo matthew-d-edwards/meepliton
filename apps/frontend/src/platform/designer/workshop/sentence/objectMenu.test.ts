@@ -1,0 +1,56 @@
+// The menus are made of the game's objects: what a blank game shows, what each object offers, and that nothing is offered that cannot work.
+import { describe, expect, it } from 'vitest'
+import type { GameDefinition, RuleDef } from '../../../../engine/types'
+import { baseEnv, envForAction, envForRule } from './env'
+import { conditionStarters, eventTree, stepStarters } from './objectMenu'
+
+const blank = { schemaVersion: 5, meta: { name: 'T', minPlayers: 2, maxPlayers: 2 }, vars: [], phases: [{ id: 'play', label: 'Play', active: 'current', actions: [] }], rules: [], zones: [], components: [], actions: [] } as unknown as GameDefinition
+const game = {
+  ...blank,
+  zones: [{ id: 'draw', label: 'Draw pile', scope: 'shared', visibility: 'hidden', layout: 'pile' }, { id: 'pile', label: 'Pile', scope: 'shared', visibility: 'public', layout: 'pile' }, { id: 'hand', label: 'Hand', scope: 'player', visibility: 'owner', layout: 'fan' }],
+  components: [{ id: 'cards', zone: 'draw', product: { suit: ['a', 'b'], rank: [1, 2, 3] }, count: 1 }, { id: 'tokens', zone: 'draw', count: 4, props: { kind: 'token' } }],
+  vars: [{ id: 'score', label: 'Score', scope: 'player', initial: 0 }],
+  actions: [{ id: 'play', label: 'Play', params: [{ name: 'card', label: 'Card', from: 'me.hand' }], require: [], effect: [] }],
+} as unknown as GameDefinition
+const labels = (l: { label: string; children?: unknown[] }[]): string[] => l.map(x => x.label)
+
+describe('a blank game', () => {
+  it('offers only the built-in objects, the Make rows and the general steps', () => {
+    const top = stepStarters(baseEnv(blank, { actionId: 'x' }))
+    expect(labels(top)).toEqual(['Players', 'Game', 'Make a pile\u2026', 'Make a hand\u2026', 'Make a board\u2026', 'Make a value\u2026', 'If\u2026', 'Repeat for each\u2026', 'Remember\u2026'])
+    expect(top.find(s => s.id === 'make-pile')?.go).toBe('board')
+  })
+  it('has nothing to raise but a turn and a becoming-true', () => {
+    expect(eventTree(blank).map(x => x.obj.label)).toEqual(['Players', 'Game'])
+  })
+})
+
+describe('a game with a deck, tokens, a hand and a score', () => {
+  const env = envForAction(game, game.actions[0] as { params?: { name: string; label?: string; kind?: string }[] })
+  it('lists each place by name with one row for each real target', () => {
+    const top = stepStarters(env)
+    const draw = top.find(s => s.label === 'Draw pile')
+    expect(labels(draw?.children ?? [])).toEqual(expect.arrayContaining(['Shuffle', 'Deal 5 to each Hand', 'You draw into Hand', 'Lay out 3 on Pile', 'Gather Pile into Draw pile', 'Move the top piece to Pile']))
+    expect(top.find(s => s.label === 'This move')?.children?.map(c => c.label)).toEqual(expect.arrayContaining(['Move Card to Pile', 'Move Card to your Hand', 'Remove Card']))
+    expect(labels(top.find(s => s.label === 'Score')?.children ?? [])).toEqual(['Add', 'Take away', 'Set to\u2026'])
+    expect(top.some(s => s.id.startsWith('make-pile'))).toBe(false)
+  })
+  it('offers "same as the top card" for every place, and not the hidden kind column', () => {
+    const tests = conditionStarters(env)
+    const placeTests = tests.flatMap(s => s.children ?? []).map(s => s.label)
+    expect(placeTests.some(l => /^Card.s rank is the same as Draw pile.s top piece$/.test(l))).toBe(true)
+    expect(placeTests.some(l => /^Card.s rank is the same as Pile.s top piece$/.test(l))).toBe(true)
+    expect(placeTests.some(l => /kind/i.test(l))).toBe(false)
+    expect(labels(tests).slice(-3)).toEqual(['Any of a list\u2026', 'Every one of a list\u2026', 'None of a list\u2026'])
+  })
+  it('says the current player in a When rule', () => {
+    const rule = { id: 'r', on: 'turn', do: [] } as unknown as RuleDef
+    const tests = conditionStarters(envForRule(game, rule)).flatMap(s => s.children ?? []).map(s => s.label)
+    expect(tests).toContain('The current player\u2019s score is at least\u2026')
+    expect(tests.some(l => /^Your score/.test(l))).toBe(false)
+  })
+  it('lists events of the places, the move, the value and the players', () => {
+    const tree = eventTree(game).map(x => [x.obj.label, x.entries.map(e => e.label)])
+    expect(tree).toEqual(expect.arrayContaining([['Draw pile', ['Arrives', 'Leaves', 'Becomes empty']], ['Hand', ['Arrives', 'Leaves']], ['Play', ['Is done', 'Is tried']], ['Score', ['Changes', 'Reaches a number']], ['Players', ['Turn starts']]]))
+  })
+})

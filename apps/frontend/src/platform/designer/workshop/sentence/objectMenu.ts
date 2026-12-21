@@ -11,7 +11,7 @@ import type { SectionId } from '../sectionMap'
 import { assign, bin, call, cmd, get, hasOneOfYours, isNothing, isSomething, keyOf, lambda, lit, not, ref } from './ast'
 import { dealFromTop, directionsOfBoard, writePattern } from './patterns'
 import { amountKinds, generalNoun, itemsOf, pickClass } from './picks'
-import { Env, baseEnv, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
+import { Env, HIDDEN_COLUMNS, baseEnv, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { spaced } from './words'
 import { bindElem, elemKindOf, listChoices, varType } from './slotTypes'
 import { formulaCondition } from './Formula'
@@ -323,12 +323,9 @@ function defaultConditionRaw(env: Env): Expr {
   return bin('==', 1, 1)
 }
 
-/** The most entries "Add condition" shows at once; the rest sit behind "More\u2026". */
-export const CONDITION_CAP = 8
-
 /** Piece columns that tell pieces apart (two or more values), the most telling first. */
 function tellingColumns(def: Env['def']): string[] {
-  return [...knownProps(def)].filter(([, vs]) => vs.length > 1).sort((a, b) => b[1].length - a[1].length).map(([k]) => k)
+  return [...knownProps(def)].filter(([k, vs]) => vs.length > 1 && !HIDDEN_COLUMNS.has(k)).sort((a, b) => b[1].length - a[1].length).map(([k]) => k)
 }
 
 /**
@@ -381,14 +378,17 @@ function quantifierStarters(env: Env): Starter<Expr>[] {
   return [{ id: 'anyOf', label: 'Any of a list\u2026', make: make('any') }, { id: 'allOf', label: 'Every one of a list\u2026', make: make('all') }, { id: 'noneOf', label: 'None of a list\u2026', make: make('none') }]
 }
 
-/** What a board can be asked once it holds pieces: it is full, and (with pieces that belong to players) any player has a line of them. */
-function boardStarters(env: Env): Starter<Expr>[] {
-  const b = (env.def.boards ?? []).find(x => x.id && x.scope !== 'player')
+/** What a board can be asked once it holds pieces: it is full, and (with pieces that belong to players) a player has a line of them. */
+function boardStarters(env: Env, id: string): Starter<Expr>[] {
+  const b = (env.def.boards ?? []).find(x => x.id === id && x.scope !== 'player')
   if (!b) return []
   const board = ref(b.id)
   const name = b.label || spaced(b.id)
-  const out: Starter<Expr>[] = [{ id: 'boardFull', label: `${sentenceCase(name)} is full`, make: () => writePattern('full', { board }, env) }]
-  if (env.def.components.some(c => c.scope === 'player') && directionsOfBoard(env.def, b.id).length > 0) out.push({ id: 'anyLine', label: `Any player has 3 in a line on ${name}`, make: () => writePattern('anyLine', { n: 3, board }, env) })
+  const out: Starter<Expr>[] = [{ id: `boardFull-${id}`, label: `${sentenceCase(name)} is full`, make: () => writePattern('full', { board }, env) }]
+  if (env.def.components.some(c => c.scope === 'player') && directionsOfBoard(env.def, b.id).length > 0) {
+    if (!noPlayerHere(env)) out.push({ id: `line-${id}`, label: `${env.noMe ? 'The current player' : 'You'} ${env.noMe ? 'has' : 'have'} 3 in a line on ${name}`, make: () => writePattern('line', { who: ref(env.noMe ? 'current' : 'me'), n: 3, board }, env) })
+    out.push({ id: `anyLine-${id}`, label: `Any player has 3 in a line on ${name}`, make: () => writePattern('anyLine', { n: 3, board }, env) })
+  }
   return out
 }
 
@@ -403,39 +403,65 @@ function amountStarters(env: Env): Starter<Expr>[] {
   return out
 }
 
-function conditionStartersRaw(env: Env): Starter<Expr>[] {
-  if (env.subjects) return [...subjectStarters(env), ...spaceStarters(env)]
-  const a = somePlace(env)
-  const cols = tellingColumns(env.def)
-  const nouns = pieceNouns(env).slice(0, 2)
-  const nv = env.def.vars.find(x => x.compute === undefined && varType(x) === 'number')
-  const pz = playerPlaces(env)[0]
-  const dc = env.watchName ? declaredChoices(env.def, env.watchName) : null
-  const first: Expr = dc ? (typeof dc.values[0] === 'number' ? dc.values[0] : lit(String(dc.values[0]))) : 0
-  const said = (n: Expr): string => describe(n, env) ?? 'it'
+/** What each object can be asked, as whole "subject, test, value" sentences in the game's own words. */
+export function testsOf(env: Env, obj: ObjectRow): Starter<Expr>[] {
   const out: Starter<Expr>[] = []
-  if (env.events.includes('new')) out.push({ id: 'newIs', label: 'The new value is\u2026', opensValue: true, make: () => bin('==', ref('new'), first) })
-  for (const nm of nouns) for (const col of cols.slice(0, 3)) out.push({ id: `is-${nm}-${col}`, label: `${sentenceCase(said(ref(nm)))}\u2019s ${spaced(col)} is\u2026`, opensValue: true, make: () => bin('==', get(ref(nm), col), firstColumnValue(env.def, col)) })
-  const col0 = cols[0]
-  if (col0 && nouns[0] && a) out.push({ id: 'match', label: `${sentenceCase(said(ref(nouns[0])))}\u2019s ${spaced(col0)} is the same as ${said(a)}\u2019s top ${generalNoun(env.def)}`, make: () => bin('==', get(ref(nouns[0]), col0), get(call('last', a), col0)) })
-  if (a) {
-    out.push({ id: 'empty', label: `${sentenceCase(said(a))} is empty`, make: () => isNothing(a) })
-    out.push({ id: 'notEmpty', label: `${sentenceCase(said(a))} is not empty`, make: () => isSomething(a) })
+  const self = (): Expr => ref(env.noMe ? 'current' : 'me')
+  const said = (n: Expr): string => describe(n, env) ?? 'it'
+  const hasMe = !noPlayerHere(env)
+  switch (obj.kind) {
+    case 'this': {
+      const cols = tellingColumns(env.def)
+      const dc = env.watchName ? declaredChoices(env.def, env.watchName) : null
+      const first: Expr = dc ? (typeof dc.values[0] === 'number' ? dc.values[0] : lit(String(dc.values[0]))) : 0
+      if (env.events.includes('new')) out.push({ id: 'newIs', label: 'The new value is\u2026', opensValue: true, make: () => bin('==', ref('new'), first) })
+      for (const nm of pieceNouns(env).slice(0, 2)) for (const col of cols.slice(0, 3)) out.push({ id: `is-${nm}-${col}`, label: `${sentenceCase(said(ref(nm)))}\u2019s ${spaced(col)} is\u2026`, opensValue: true, make: () => bin('==', get(ref(nm), col), firstColumnValue(env.def, col)) })
+      out.push(...spaceStarters(env), ...amountStarters(env))
+      break
+    }
+    case 'place': {
+      const z = env.def.zones.find(x => x.id === obj.id)
+      if (!z || (z.scope === 'player' && !hasMe)) break
+      const place: Expr = z.scope === 'shared' ? ref(z.id) : get(self(), z.id)
+      const cols = tellingColumns(env.def)
+      out.push({ id: `empty-${z.id}`, label: `${sentenceCase(said(place))} is empty`, make: () => isNothing(place) }, { id: `notEmpty-${z.id}`, label: `${sentenceCase(said(place))} is not empty`, make: () => isSomething(place) })
+      for (const nm of pieceNouns(env).slice(0, 2)) for (const col of cols.slice(0, 2)) out.push({ id: `match-${nm}-${col}-${z.id}`, label: `${sentenceCase(said(ref(nm)))}\u2019s ${spaced(col)} is the same as ${said(place)}\u2019s top ${generalNoun(env.def)}`, make: () => bin('==', get(ref(nm), col), get(call('last', place), col)) })
+      break
+    }
+    case 'board': out.push(...boardStarters(env, obj.id)); break
+    case 'value': {
+      const v = env.def.vars.find(x => x.id === obj.id)
+      if (!v || v.compute !== undefined || varType(v) !== 'number' || (v.scope !== 'shared' && !hasMe)) break
+      const sv: Expr = v.scope === 'shared' ? ref(v.id) : get(self(), v.id)
+      out.push({ id: `atLeast-${v.id}`, label: `${sentenceCase(said(sv))} is at least\u2026`, make: () => bin('>=', sv, 1) })
+      break
+    }
+    case 'player':
+      for (const pz of playerPlaces(env)) out.push({ id: `anyEmpty-${pz}`, label: `Any player has an empty ${zoneLabel(env.def, pz)}`, make: () => { const nm = freshName(env, 'p'); return call('any', ref('players'), lambda(nm, isNothing(get(ref(nm), pz)))) } })
+      break
+    default: break
   }
-  if (nv) { const sv = nv.scope === 'shared' ? ref(nv.id) : get(ref('me'), nv.id); out.push({ id: 'compare', label: `${sentenceCase(said(sv))} is at least\u2026`, make: () => bin('>=', sv, 1) }) }
-  if (pz) out.push({ id: 'anyPlayer', label: `Any player has an empty ${zoneLabel(env.def, pz)}`, make: () => { const nm = freshName(env, 'p'); return call('any', ref('players'), lambda(nm, isNothing(get(ref(nm), pz)))) } })
-  out.unshift(...spaceStarters(env), ...amountStarters(env))
-  out.push(...boardStarters(env), ...quantifierStarters(env))
-  if (out.length === 0) out.push({ id: 'compare', label: 'A number is at least\u2026', make: () => bin('>=', 1, 1) })
-  if (out.length <= CONDITION_CAP) return out
-  return [...out.slice(0, CONDITION_CAP - 1), { id: 'more', label: 'More\u2026', children: out.slice(CONDITION_CAP - 1) }]
+  return out
+}
+
+/** The "Add condition" menu: the objects of the game, each with what can be asked of it, then the ways to ask about a list. */
+function conditionMenu(env: Env): Starter<Expr>[] {
+  // Inside a walk the test is about one link or space: no objects, just what it has.
+  if (env.subjects) return [...subjectStarters(env), ...spaceStarters(env)]
+  const out: Starter<Expr>[] = []
+  for (const o of objectsOf(env)) {
+    const kids = testsOf(env, o)
+    if (kids.length > 0) out.push({ id: `obj-${o.kind}-${o.id}`, label: o.label, heading: o.heading, children: kids })
+  }
+  out.push(...quantifierStarters(env).map(q => ({ ...q, heading: 'Work out' })))
+  return out
 }
 
 function rebindStarters<T>(list: Starter<T>[]): Starter<T>[] {
   return list.map(s => ({ ...s, label: s.id.startsWith('drawMe') ? s.label.replace(/^You draw/, 'The current player draws') : s.id.startsWith('drawNext') ? s.label.replace(/^Next player draws/, 'The player after them draws') : s.label, ...(s.make ? { make: (): T => rebindMe((s.make as () => T)()) } : {}), ...(s.children ? { children: rebindStarters(s.children) } : {}) }))
 }
 export const stepStarters = (env: Env): Starter<Stmt>[] => (env.noMe ? rebindStarters(stepMenu(env)) : stepMenu(env))
-export const conditionStarters = (env: Env): Starter<Expr>[] => (env.noMe ? rebindStarters(conditionStartersRaw(env)) : conditionStartersRaw(env))
+export const conditionStarters = (env: Env): Starter<Expr>[] => conditionMenu(env)
 export const defaultCondition = (env: Env): Expr => (env.noMe ? rebindMe(defaultConditionRaw(env)) : defaultConditionRaw(env))
 
 export { withPiece, withPlayer }

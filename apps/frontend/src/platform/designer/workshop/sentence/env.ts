@@ -219,11 +219,14 @@ export function knownProps(def: GameDefinition): Map<string, PropValue[]> {
   return new Map([...out].map(([k, v]) => [k, [...v]]))
 }
 
+/** Columns the engine keeps for itself: menus do not offer them as something the designer made. */
+export const HIDDEN_COLUMNS = new Set(['kind', 'id', 'owner'])
+
 /** The piece column that tells pieces apart best (the most different values, such as a card's rank), or undefined when none has two. */
 export function bestColumn(def: GameDefinition): string | undefined {
   let best: string | undefined
   let most = 1
-  for (const [k, vs] of knownProps(def)) if (vs.length > most) { best = k; most = vs.length }
+  for (const [k, vs] of knownProps(def)) if (vs.length > most && !HIDDEN_COLUMNS.has(k)) { best = k; most = vs.length }
   return best
 }
 
@@ -533,7 +536,7 @@ function numberChoices(env: Env): Choice[] {
 function propChoices(env: Env): Choice[] {
   const out: Choice[] = []
   for (const [nm, sub] of Object.entries(env.subjects ?? {})) for (const c of sub.cols) { const n = get(ref(nm), c); out.push({ node: n, label: describe(n, env) ?? c }) }
-  const props = [...knownProps(env.def).keys()]
+  const props = [...knownProps(env.def).keys()].filter(k => !HIDDEN_COLUMNS.has(k))
   for (const pc of pieceChoices(env)) for (const p of props) { const n = get(pc.node, p); const d = describe(n, env); if (d) out.push({ node: n, label: d }) }
   return out
 }
