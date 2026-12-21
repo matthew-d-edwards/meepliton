@@ -65,8 +65,8 @@ export function eventPhrase(def: GameDefinition, c: EventChoice): string {
 }
 
 /** The id (and so the title) a rule made from an event starts with: "whenACardIsPlayedOntoPile". */
-export function ruleIdFor(def: GameDefinition, c: EventChoice): string {
-  const words = `when ${eventPhrase(def, c)}`.replace(/[^A-Za-z0-9]+/g, ' ').trim().split(' ')
+export function ruleIdFor(def: GameDefinition, c: EventChoice, phrase: string = eventPhrase(def, c)): string {
+  const words = `when ${phrase}`.replace(/[\u2019']/g, '').replace(/[^A-Za-z0-9]+/g, ' ').trim().split(' ')
   return words.map((w, i) => (i === 0 ? w.toLowerCase() : w[0].toUpperCase() + w.slice(1).toLowerCase())).join('')
 }
 

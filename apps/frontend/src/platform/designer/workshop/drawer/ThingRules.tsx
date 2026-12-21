@@ -1,22 +1,24 @@
 // What a thing is in: two short lists, "Players can…" (moves that use it) and "When…" (rules that react to it). They are a filtered view
 // of the game's one list of moves and rules; a line opens in place with the same editor the Rules page uses.
 import { Fragment, ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import type { ActionDef, GameDefinition, RuleDef } from '../../../../engine/types'
+import type { ActionDef, GameDefinition, RuleDef, Script, Stmt } from '../../../../engine/types'
 import { ActionMenu } from '../ActionMenu'
 import { VerbBlock } from '../blocks/VerbBlock'
 import { addBlock, blockById } from '../blocks/blockModel'
 import { commitBlock } from '../blocks/commitBlock'
-import { ownerOf, touching } from '../blocks/movesOf'
+import { namesIn, ownerOf, touching } from '../blocks/movesOf'
 import * as C from '../commands'
 import { useWorkshop } from '../ctx'
 import type { MenuEntry } from '../menus'
-import { Thing } from '../model'
+import { GAME, Thing } from '../model'
 import { MoveCard } from '../rules/MoveCard'
-import { choiceOf, eventPhrase, readEvent } from '../rules/events'
 import { RuleSentenceView } from '../RuleCards'
-import { sayScript, useActionSummary, useSaidScript } from '../RuleCard'
-import { envForRule } from '../sentence/env'
-import { ObjKind, canDoOf, dieSets, eventsOf } from '../sentence/objectMenu'
+import { sayScript, useActionSummary, useRuleTitle, useSaidScript } from '../RuleCard'
+import { useSource } from '../sentence/Cards'
+import { baseEnv, envForRule } from '../sentence/env'
+import { ObjKind, canDoOf, dieSets, eventsOf, startOf } from '../sentence/objectMenu'
+import { StepList } from '../sentence/Steps'
+import { sayStep } from '../sentence/words'
 import { stateKeys, whenChanges } from './whenModel'
 import './drawer.css'
 
@@ -45,7 +47,7 @@ function MoveLine({ a, open, onToggle, update }: { a: ActionDef; open: boolean; 
   const block = (() => { const o = ownerOf(def, a.id); return o?.kind.startsWith('verb.') ? blockById(def, o.blockId) : undefined })()
   const index = def.actions.findIndex(x => x.id === a.id)
   return (
-    <Line text={summary} open={open} onToggle={onToggle} onJump={() => ws.select({ kind: 'action', id: a.id })}>
+    <Line text={`${a.label || a.id} \u2014 ${summary}`} open={open} onToggle={onToggle} onJump={() => ws.select({ kind: 'action', id: a.id })}>
       {block ? <VerbBlock block={block} /> : <MoveCard def={def} index={index} update={update} readOnly={readOnly} />}
     </Line>
   )
@@ -55,7 +57,7 @@ function RuleLine({ r, open, onToggle, update }: { r: RuleDef; open: boolean; on
   const ws = useWorkshop()
   const { def, readOnly } = ws
   const said = useSaidScript(def, r.do, d => envForRule(d, r))
-  const text = `${eventPhrase(def, choiceOf(readEvent(def, r)))}: ${sayScript(said)}`
+  const text = `${useRuleTitle(def, r.id)} \u2014 ${sayScript(said)}`
   return (
     <Line text={text} open={open} onToggle={onToggle} onJump={() => ws.select({ kind: 'rule', id: r.id })}>
       <RuleSentenceView def={def} index={(def.rules ?? []).findIndex(x => x.id === r.id)} update={update} readOnly={readOnly} />
@@ -119,6 +121,36 @@ const stay = (cmd: C.Cmd): C.Cmd => d => { const r = cmd(d); return r ? { ...r, 
 
 const objOf = (def: GameDefinition, t: Thing): { kind: ObjKind; id: string } => ({ kind: t.kind === 'piece' && dieSets(def).some(d => d.id === t.id) ? 'die' : (t.kind as ObjKind), id: t.id })
 
+/** The game's start-up steps that name this thing, each one line; "+" adds a step the thing can do when the game starts. */
+function Start({ thing, update }: { thing: Thing; update: Update }) {
+  const ws = useWorkshop()
+  const { def, readOnly } = ws
+  const env = useMemo(() => baseEnv(def), [def])
+  const { src, edit } = useSource(def.setup, 'script', v => update(d => ({ ...d, setup: v as Script | undefined })), true)
+  const entries = useMemo(() => startOf(def, objOf(def, thing)), [def, thing])
+  if (src.state !== 'ready') return null
+  const steps = src.node as Stmt[]
+  const mine = steps.flatMap((st, i) => (namesIn(st).has(thing.id) ? [i] : []))
+  if (mine.length === 0 && entries.length === 0) return null
+  const plus: Plus = {
+    entries: entries.map(e => ({ id: e.id, label: e.label, group: 'add' as const })),
+    run: id => { const st = entries.find(e => e.id === id)?.make?.(); if (st) edit(st.op === 'do' && st.fn === 'shuffle' ? [st, ...steps] : [...steps, st]) },
+  }
+  return (
+    <Section title="At start…" plus={plus} keys={mine.map(String)}
+      line={(k, open, toggle) => {
+        const i = Number(k)
+        const st = steps[i]
+        if (!st) return null
+        return (
+          <Line text={sayStep(st, env)} open={open} onToggle={toggle} onJump={() => ws.select(GAME, 'setup')}>
+            <StepList steps={[st]} env={env} ro={readOnly} add={false} onChange={next => edit([...steps.slice(0, i), ...next, ...steps.slice(i + 1)])} />
+          </Line>
+        )
+      }} />
+  )
+}
+
 export function ThingRules({ thing, update }: { thing: Thing; update: Update }) {
   const ws = useWorkshop()
   const { def } = ws
@@ -153,6 +185,7 @@ export function ThingRules({ thing, update }: { thing: Thing; update: Update }) 
         line={(k, open, toggle) => { const a = moves.find(x => x.id === k); return a ? <MoveLine a={a} open={open} onToggle={toggle} update={update} /> : null }} />
       <Section title="When…" plus={whenPlus} keys={rules.map(r => r.id)}
         line={(k, open, toggle) => { const r = rules.find(x => x.id === k); return r ? <RuleLine r={r} open={open} onToggle={toggle} update={update} /> : null }} />
+      {(thing.kind === 'place' || thing.kind === 'value') && <Start thing={thing} update={update} />}
     </div>
   )
 }

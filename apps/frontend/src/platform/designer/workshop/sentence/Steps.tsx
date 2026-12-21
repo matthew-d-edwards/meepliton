@@ -634,7 +634,7 @@ function WordsStep({ s, env, set, ro }: { s: Stmt; env: Env; set: Set<Stmt>; ro:
   return <WordsLine text={sayStep(s, env)} />
 }
 
-export function StepList({ steps, env, onChange, ro, addLabel = 'Add step' }: { steps: Stmt[]; env: Env; onChange: Set<Stmt[]>; ro: boolean; addLabel?: string }) {
+export function StepList({ steps, env, onChange, ro, addLabel = 'Add step', add = true }: { steps: Stmt[]; env: Env; onChange: Set<Stmt[]>; ro: boolean; addLabel?: string; /** False: no way to add a step after these (a list of one line of a thing's panel). */ add?: boolean }) {
   const ws = useContext(WorkshopContext)
   const items: ReactNode[] = []
   let cur = env
@@ -682,7 +682,7 @@ export function StepList({ steps, env, onChange, ro, addLabel = 'Add step' }: { 
     <div className="dz-steps">
       {steps.length === 0 && <p className="dz-hint">No steps.</p>}
       {steps.length > 0 && <ol className="dz-steplist">{items}</ol>}
-      <AddMenu label={addLabel} title="Add a step" starters={stepStarters(cur)} ro={ro} onSpecial={special} onPick={n => onChange(n.op === 'do' && n.fn === 'hold' ? [n, ...steps] : [...steps, n])} />
+      {add && <AddMenu label={addLabel} title="Add a step" starters={stepStarters(cur)} ro={ro} onSpecial={special} onPick={n => onChange(n.op === 'do' && n.fn === 'hold' ? [n, ...steps] : [...steps, n])} />}
     </div>
   )
 }

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { PxBox, placeToolbar } from './geometry'
 
 export interface ToolButton {
-  id: 'edit' | 'count' | 'off' | 'delete'
+  id: string
   label: string
   title: string
   /** For the Count toggle. */

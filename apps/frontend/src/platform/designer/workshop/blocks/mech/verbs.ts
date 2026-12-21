@@ -385,7 +385,7 @@ export const drawKind: BlockKind = {
     const fits = bool(s, 'onlyStuck', false) ? playFnFor(def, to.id) : null
     const lines: string[] = []
     if (refill) lines.push(`if (count(${from.id}) == 0 and count(${refill}) > 1) {\n  var keep = last(${refill});\n  move(${refill}, ${from.id});\n  move(keep, ${refill});\n  shuffle(${from.id});\n}`)
-    if (ends) lines.push(`if (count(${from.id}) == 0) {\n  log(me.name + " has nothing to draw.");\n} else {\n  move(take(reverse(${from.id}), 1), me.${to.id});\n  log(me.name + " draws a card.");\n}`, 'current = next(me);')
+    if (ends) lines.push(`if (count(${from.id}) > 0) {\n  move(take(reverse(${from.id}), 1), me.${to.id});\n  log(me.name + " draws a card.");\n} else {\n  log(me.name + " has nothing to draw.");\n}`, 'current = next(me);')
     else lines.push(`move(take(reverse(${from.id}), 1), me.${to.id});\nlog(me.name + " draws a card.");`)
     const need = refill ? `count(${from.id}) > 0 or count(${refill}) > 1` : `count(${from.id}) > 0`
     return {

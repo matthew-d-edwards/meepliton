@@ -16,8 +16,8 @@ export function humanName(id: string): string {
 }
 
 /** A new rule that reacts to an event, titled from it ("When a card is played onto Pile"), ready to fill in on the When, If, Do card. */
-export function addEventRule(def: GameDefinition, choice: EventChoice, rest?: Expr, message?: string): CmdResult {
-  const id = uniqueId(ruleIdFor(def, choice), (def.rules ?? []).map(r => r.id))
+export function addEventRule(def: GameDefinition, choice: EventChoice, rest?: Expr, message?: string, phrase?: string): CmdResult {
+  const id = uniqueId(ruleIdFor(def, choice, phrase), (def.rules ?? []).map(r => r.id))
   const blank: RuleDef = { id, on: 'moved', do: [] }
   const rule = writeEvent(blank, choice, rest, def)
   if (rule.on === 'check') delete (rule as { do?: unknown }).do

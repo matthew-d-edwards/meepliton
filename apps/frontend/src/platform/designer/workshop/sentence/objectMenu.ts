@@ -530,7 +530,7 @@ export function testsOf(env: Env, obj: ObjectRow): Starter<Expr>[] {
       if (!z || (z.scope === 'player' && !hasMe)) break
       const place: Expr = z.scope === 'shared' ? ref(z.id) : get(self(), z.id)
       const cols = tellingColumns(env.def)
-      out.push({ id: `empty-${z.id}`, label: `${sentenceCase(said(place))} is empty`, make: () => isNothing(place) }, { id: `notEmpty-${z.id}`, label: `${sentenceCase(said(place))} is not empty`, make: () => isSomething(place) })
+      out.push({ id: `empty-${z.id}`, label: `${sentenceCase(said(place))} is empty`, make: () => isNothing(place) }, { id: `notEmpty-${z.id}`, label: `${sentenceCase(said(place))} is not empty`, make: () => isSomething(place) }, { id: `count-${z.id}`, label: `The number of ${generalNoun(env.def)}s in ${said(place)} is at least\u2026`, opensValue: true, make: () => bin('>=', call('count', place), 2) })
       for (const nm of pieceNouns(env).slice(0, 2)) for (const col of cols) out.push({ id: `match-${nm}-${col}-${z.id}`, label: `${sentenceCase(said(ref(nm)))} has the same ${spaced(col)} as the top ${generalNoun(env.def)} of ${said(place)}`, make: () => bin('==', get(ref(nm), col), get(call('last', place), col)) })
       break
     }
@@ -591,8 +591,8 @@ export interface WhenEntry {
   run: C.Cmd
 }
 
-const ofChoice = (def: GameDefinition, id: string, label: string, choice: EventChoice, rest?: Expr, message?: string): WhenEntry => ({
-  id, label, phrase: eventPhrase(def, choice), choice, rest, run: d => addEventRule(d, choice, rest, message),
+const ofChoice = (def: GameDefinition, id: string, label: string, choice: EventChoice, rest?: Expr, message?: string, phrase: string = eventPhrase(def, choice)): WhenEntry => ({
+  id, label, phrase, choice, rest, run: d => addEventRule(d, choice, rest, message, phrase),
 })
 
 /** The events of one object. Stage events live on the stage's own Add rule. */
@@ -603,9 +603,9 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
       const z = def.zones.find(x => x.id === obj.id)
       if (!z) return out
       out.push(ofChoice(def, 'arrives', 'Arrives', { id: 'arrives', place: obj.id }), ofChoice(def, 'leaves', 'Leaves', { id: 'leaves', place: obj.id }))
-      if (z.scope === 'shared') out.push({ ...ofChoice(def, 'empty', 'Becomes empty', { id: 'changes', of: `count(${obj.id})` }, bin('==', ref('new'), 0)), phrase: `${z.label || spaced(z.id)} becomes empty` })
+      if (z.scope === 'shared') out.push(ofChoice(def, 'empty', 'Becomes empty', { id: 'changes', of: `count(${obj.id})` }, bin('==', ref('new'), 0), undefined, `${z.label || spaced(z.id)} becomes empty`))
       // A player's own place: true as soon as any player has none left in it.
-      else out.push({ ...ofChoice(def, 'empty', 'Becomes empty', { id: 'always' }, call('any', ref('players'), lambda('p', bin('==', call('count', get(ref('p'), obj.id)), 0)))), phrase: `A player\u2019s ${z.label || spaced(z.id)} is empty` })
+      else out.push(ofChoice(def, 'empty', 'Becomes empty', { id: 'always' }, call('any', ref('players'), lambda('p', bin('==', call('count', get(ref('p'), obj.id)), 0))), undefined, `A player has no ${generalNoun(def)}s in ${z.label || spaced(z.id)}`))
       break
     }
     case 'space': {
@@ -665,6 +665,9 @@ export function whenMenu(def: GameDefinition): { entries: MenuEntry[]; byId: Map
 
 
 // ── What players can do with a thing: the "+" of a thing's Players can list ─────────────────────────────────────────────
+
+/** What a thing can do when the game starts (shuffle, deal, lay out, set): its own steps, with no player acting. */
+export const startOf = (def: GameDefinition, obj: { kind: ObjKind; id: string }): Starter<Stmt>[] => actionsOf(baseEnv(def), obj as ObjectRow)
 
 /** One thing a player can do with an object. A verb block (Draw, Play, Move, Promote) or a ready-made step that becomes a move. */
 export interface CanEntry {

@@ -27,7 +27,7 @@ const isBlank = (v: unknown): boolean => v === undefined || v === '' || (Array.i
 const isEmptyValue = (v: SlotValue, kind: 'expr' | 'script'): boolean => v === undefined || v === '' || (kind === 'script' && Array.isArray(v) && v.length === 0)
 const keyOfValue = (v: SlotValue): string => (typeof v === 'string' ? `t:${v}` : `j:${JSON.stringify(v ?? null)}`)
 
-function useSource(value: SlotValue, kind: 'expr' | 'script', onChange: (v: SlotValue) => void, optional: boolean) {
+export function useSource(value: SlotValue, kind: 'expr' | 'script', onChange: (v: SlotValue) => void, optional: boolean) {
   const [src, setSrc] = useState<Source>({ state: 'loading' })
   const nodeRef = useRef<Expr | Stmt[] | null>(null)
   const written = useRef<string | null>(null)

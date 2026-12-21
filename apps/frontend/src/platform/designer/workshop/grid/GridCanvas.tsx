@@ -381,6 +381,8 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
     const name = nameOfWidget(w)
     if (isMissing(def, w)) return [{ id: 'delete', label: 'Delete', title: `Delete ${name}`, danger: true, disabled: readOnly, run: () => remove(w) }]
     const out: ToolButton[] = [{ id: 'edit', label: 'Edit', title: w.type === 'board' ? 'Paint the board and set up pieces' : 'Edit', run: () => edit(w) }]
+    // A player's own places live inside You: one button each opens that place.
+    if (w.type === 'me') for (const z of def.zones.filter(x => x.scope === 'player')) out.push({ id: `open:${z.id}`, label: z.label ?? z.id, title: `Open ${z.label ?? z.id}`, run: () => ws.select({ kind: 'place', id: z.id }) })
     if (sharedThing(w)) {
       out.push({ id: 'count', label: 'Count', title: 'Show only how many are here', pressed: countOf(w), disabled: readOnly, run: () => run(`Count for ${name}`, d => G.setCount(d, w.id, !countOf(w))) })
     }

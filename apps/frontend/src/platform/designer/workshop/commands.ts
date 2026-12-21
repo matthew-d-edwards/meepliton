@@ -448,9 +448,10 @@ export function putInHere(def: GameDefinition, placeId: string, stageId?: string
 
 export function shuffleAtStart(def: GameDefinition, placeId: string): CmdResult {
   const call = `shuffle(${placeId});`
+  // A shuffle goes first, so a deal after it deals from the shuffled place.
   const setup: Script = typeof def.setup === 'string' || def.setup === undefined
-    ? `${(def.setup ?? '').trim()}${def.setup?.trim() ? '\n' : ''}${call}`
-    : [...def.setup, { op: 'do', fn: 'shuffle', args: [{ op: 'ref', name: placeId }] }]
+    ? `${call}${def.setup?.trim() ? '\n' : ''}${(def.setup ?? '').trim()}`
+    : [{ op: 'do', fn: 'shuffle', args: [{ op: 'ref', name: placeId }] }, ...def.setup]
   return { def: { ...def, setup }, select: { kind: 'place', id: placeId }, message: `${nameOf(def, { kind: 'place', id: placeId })} is now shuffled when the game starts.` }
 }
 
