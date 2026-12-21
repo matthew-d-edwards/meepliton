@@ -80,7 +80,7 @@ const TABLE: [game: string, where: string, words: string][] = [
   ["crazy-eights", "calc isRed", "that card’s suit is “hearts” or that card’s suit is “diamonds”"],
   ["crazy-eights", "calc cardName", "that card’s rank plus suit symbol for that card’s suit"],
   ["crazy-eights", "calc hasPlay", "some card in that player’s hand where playable for that card"],
-  ["crazy-eights", "calc canDraw", "Draw pile is not empty or the number of cards in Discard pile is more than 1"],
+  ["crazy-eights", "calc canDraw", "Draw pile is not empty or Discard pile has more than 1 card"],
   ["crazy-eights", "setup", "Shuffle Draw pile, and 5 more steps"],
   ["dominoes", "action play only if 0", "ends for Tile includes Where"],
   ["dominoes", "action draw only if 0", "you have no playable"],
@@ -302,6 +302,8 @@ describe('small shapes', () => {
     ['not at least', { op: 'unary', operator: '!', operand: bin('>=', get(ref('me'), 'pawn'), num(3)) }, 'your pawn is less than 3'],
     ['the smaller of', call('min', num(3), call('count', ref('players'))), 'the smaller of 3 and the number of players'],
     ['no brackets in sums', bin('*', bin('+', ref('players'), ref('me')), bin('+', ref('current'), ref('me'))), HAND],
+    ['has at least', bin('>=', call('count', ref('track')), num(2)), 'Track has at least 2 items'],
+    ['has exactly one', bin('==', call('count', ref('track')), num(1)), 'Track has exactly 1 item'],
     ['the first player', call('at', ref('players'), num(0)), 'the first player'],
     ['going round', call('at', ref('players'), bin('%', bin('+', call('indexOf', ref('players'), ref('me')), num(1)), call('count', ref('players')))), 'the one after you in all players, going round'],
   ])('%s', (_name, e, words) => expect(sayExpr(e, env)).toBe(words))

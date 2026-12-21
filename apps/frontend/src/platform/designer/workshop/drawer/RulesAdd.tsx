@@ -41,6 +41,7 @@ export function RulesAdd() {
     { label: 'Question', title: 'A question a player answers', run: () => ws.commit('Add a question', d => P.addPrompt(d, 'choices')) },
     { label: 'Value', title: 'A number the game keeps', run: () => ws.commit('Add a value', d => C.addValue(d)) },
     { label: 'Calculation', title: 'A way of working a number out, used in other rules', run: () => ws.commit('Add a calculation', d => C.addCalc(d)) },
+    { label: 'Routine', title: 'Steps other rules can run', run: () => ws.commit('Add a routine', d => C.addRoutine(d)) },
     { label: 'Mechanic', title: 'A ready-made part of the game', run: () => { btn.current?.focus(); openLibrary() } },
   ]
   // Each object of the game with what it raises; the entry makes a rule titled from it. The rule's When row opens the same list.

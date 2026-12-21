@@ -1,16 +1,16 @@
 // One card for every move a player can make: Picks (what the player chooses, in order), Allowed if, Does, and Feel (confirm, drag/key/gesture,
 // how the turn ends). The old forms with every field are behind Fine-tune.
-import { useEffect, useState } from 'react'
-import type { ActionDef, ActionParamDef, Expr, GameDefinition, Stmt } from '../../../../engine/types'
+import { useState } from 'react'
+import type { ActionDef, ActionParamDef, GameDefinition, Stmt } from '../../../../engine/types'
 import { TextField, uniqueId } from '../../fields'
 import { MAX_PARAMS, ParamEditor, isWalk, paramsOf, withParams } from '../../tabs/ParamEditor'
 import { ActionFields } from '../../tabs/RulesTab'
 import { ActionComfort } from '../ComfortCard'
 import { InputMapping } from '../InputMapping'
-import { parseText } from '../sentence/ast'
+import { useSaidExpr } from '../RuleCard'
 import { CondCard, ScriptCard } from '../sentence/Cards'
 import { Env, envForAction } from '../sentence/env'
-import { HAND, sayExpr, sayStep } from '../sentence/words'
+import { HAND, sayStep } from '../sentence/words'
 import { FineScope, FineTune } from '../sentence/FineTune'
 import './rules.css'
 
@@ -18,22 +18,6 @@ type Update = (fn: (d: GameDefinition) => GameDefinition) => void
 
 const KIND_WORDS: Record<string, string> = { pick: 'one thing', pickMany: 'several things', order: 'things in an order', number: 'a number', amounts: 'amounts', text: 'some text' }
 const kindWord = (k: string | undefined): string => KIND_WORDS[k ?? 'pick'] ?? 'one thing'
-
-/** An expression in plain words, once the server has read it; "worked out by hand" when words do not exist, null while reading. */
-function useSaid(expr: Expr | undefined, env: Env): string | null {
-  const [text, setText] = useState<string | null>(null)
-  const key = typeof expr === 'string' ? `t:${expr}` : `j:${JSON.stringify(expr ?? null)}`
-  useEffect(() => {
-    let live = true
-    const done = (node: Expr | null): void => { if (live) setText(node === null ? HAND : sayExpr(node, env)) }
-    if (expr === undefined || expr === '') setText(null)
-    else if (typeof expr === 'string') void parseText(expr, 'expr').then(r => done(r.node as Expr | null))
-    else done(expr)
-    return () => { live = false }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key])
-  return text
-}
 
 function Pick({ path, pick: pr, index: k, earlier, env, readOnly, onChange, onRemove }: {
   path: string; pick: ActionParamDef; index: number; earlier: ActionParamDef[]; env: Env; readOnly: boolean
@@ -43,7 +27,7 @@ function Pick({ path, pick: pr, index: k, earlier, env, readOnly, onChange, onRe
   // A pick that still needs its first answer opens by itself once; after that it opens and closes only by hand.
   const [startOpen] = useState(() => (pr.from === undefined || pr.from === '') && (pr.start === undefined || pr.start === ''))
   const lists = kind === 'pick' || kind === 'pickMany' || (kind === 'order' && !isWalk(pr))
-  const from = useSaid(lists && pr.from !== undefined && pr.from !== '' ? pr.from : undefined, env)
+  const from = useSaidExpr(lists && pr.from !== undefined && pr.from !== '' ? pr.from : undefined, env)
   return (
     <li className="dz-ru-pick">
       <details open={startOpen}>

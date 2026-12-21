@@ -514,12 +514,31 @@ function sayEmptiness(e: Extract<Node, { op: 'binary' }>, cx: Cx): string | null
   return fit([inner], () => `${inner} is ${r.empty ? '' : 'not '}empty`)
 }
 
+const HAS: Record<string, string> = { '>=': 'has at least', '>': 'has more than', '<=': 'has at most', '<': 'has fewer than', '==': 'has exactly' }
+
+/** `count(x) >= 2`: "Pile has at least 2 cards", not "the number of cards in Pile is at least 2". */
+function sayHasCount(e: Extract<Node, { op: 'binary' }>, cx: Cx): string | null {
+  const l = e.left
+  const lead = HAS[e.operator]
+  if (!lead || typeof e.right !== 'number' || !isNode(l) || l.op !== 'call' || l.fn !== 'count' || l.args.length !== 1 || userFn(cx.env.def, 'count')) return null
+  const x = l.args[0]
+  if (isRef(x, 'players')) return null
+  const k = elemKind(x, cx)
+  const n = e.right
+  const noun = k === 'player' ? 'player' : k === 'space' ? 'space' : k === 'link' ? 'link' : k === 'piece' ? 'piece' : 'item'
+  const inner = say(x, cx)
+  if (isHand(inner)) return HAND
+  return fit([inner], () => `${inner} ${lead} ${n} ${noun}${n === 1 ? '' : 's'}`)
+}
+
 function sayBinary(e: Extract<Node, { op: 'binary' }>, cx: Cx): string {
   const op = e.operator
   const pat = sayPattern(e, cx)
   if (pat !== null) return pat
   const empty = sayEmptiness(e, cx)
   if (empty !== null) return empty
+  const has = sayHasCount(e, cx)
+  if (has !== null) return has
   if (op === '+' && isTextish(e)) {
     const parts = plusChain(e).map(x => (isNode(x) && x.op === 'lit' ? q(x.value) : isNode(x) && x.op === 'call' && x.fn === 'str' ? say(x.args[0], cx) : say(x, cx)))
     return fit(parts, () => `the text ${parts.join(', then ')}`, e)

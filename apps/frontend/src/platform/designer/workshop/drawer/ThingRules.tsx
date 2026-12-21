@@ -1,69 +1,21 @@
 // What a thing is in: two short lists, "Players can…" (moves that use it) and "When…" (rules that react to it). They are a filtered view
 // of the game's one list of moves and rules; a line opens in place with the same editor the Rules page uses.
 import { Fragment, ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import type { ActionDef, GameDefinition, RuleDef, Script, Stmt } from '../../../../engine/types'
+import type { GameDefinition } from '../../../../engine/types'
 import { ActionMenu } from '../ActionMenu'
-import { VerbBlock } from '../blocks/VerbBlock'
-import { addBlock, blockById } from '../blocks/blockModel'
+import { addBlock } from '../blocks/blockModel'
 import { commitBlock } from '../blocks/commitBlock'
-import { namesIn, ownerOf, touching } from '../blocks/movesOf'
+import { namesIn, touching } from '../blocks/movesOf'
 import * as C from '../commands'
 import { useWorkshop } from '../ctx'
 import type { MenuEntry } from '../menus'
 import { GAME, Thing } from '../model'
-import { MoveCard } from '../rules/MoveCard'
-import { RuleSentenceView } from '../RuleCards'
-import { sayScript, useActionSummary, useRuleTitle, useSaidScript } from '../RuleCard'
-import { useSource } from '../sentence/Cards'
-import { baseEnv, envForRule } from '../sentence/env'
 import { ObjKind, canDoOf, dieSets, eventsOf, startOf } from '../sentence/objectMenu'
-import { StepList } from '../sentence/Steps'
-import { sayStep } from '../sentence/words'
+import { MoveLine, RuleLine, SetupLine, Update, useSetup } from './Lines'
 import { stateKeys, whenChanges } from './whenModel'
 import './drawer.css'
 
-type Update = (fn: (d: GameDefinition) => GameDefinition) => void
 const SHOWN = 6
-
-/** One line: its sentence, and under it, when open, its editor. The arrow goes to the line on the Rules page. */
-function Line({ text, open, onToggle, onJump, children }: { text: string; open: boolean; onToggle: () => void; onJump: () => void; children: ReactNode }) {
-  return (
-    <li className="dz-tr-item" data-open={open || undefined}>
-      <div className="dz-tr-row">
-        <button type="button" className="dz-tr-line" aria-expanded={open} title={text} onClick={onToggle}>
-          <span aria-hidden="true">{open ? '\u25BE' : '\u25B8'} </span>{text}
-        </button>
-        {open && <button type="button" className="dz-icon-btn dz-tr-jump" aria-label="Open in Rules" title="Open in Rules" onClick={onJump}>{'\u2197'}</button>}
-      </div>
-      {open && <div className="dz-tr-body dz-form">{children}</div>}
-    </li>
-  )
-}
-
-function MoveLine({ a, open, onToggle, update }: { a: ActionDef; open: boolean; onToggle: () => void; update: Update }) {
-  const ws = useWorkshop()
-  const { def, readOnly } = ws
-  const summary = useActionSummary(def, a).does
-  const block = (() => { const o = ownerOf(def, a.id); return o?.kind.startsWith('verb.') ? blockById(def, o.blockId) : undefined })()
-  const index = def.actions.findIndex(x => x.id === a.id)
-  return (
-    <Line text={`${a.label || a.id} \u2014 ${summary}`} open={open} onToggle={onToggle} onJump={() => ws.select({ kind: 'action', id: a.id })}>
-      {block ? <VerbBlock block={block} /> : <MoveCard def={def} index={index} update={update} readOnly={readOnly} />}
-    </Line>
-  )
-}
-
-function RuleLine({ r, open, onToggle, update }: { r: RuleDef; open: boolean; onToggle: () => void; update: Update }) {
-  const ws = useWorkshop()
-  const { def, readOnly } = ws
-  const said = useSaidScript(def, r.do, d => envForRule(d, r))
-  const text = `${useRuleTitle(def, r.id)} \u2014 ${sayScript(said)}`
-  return (
-    <Line text={text} open={open} onToggle={onToggle} onJump={() => ws.select({ kind: 'rule', id: r.id })}>
-      <RuleSentenceView def={def} index={(def.rules ?? []).findIndex(x => x.id === r.id)} update={update} readOnly={readOnly} />
-    </Line>
-  )
-}
 
 interface Plus { entries: MenuEntry[]; run: (id: string) => void }
 
@@ -124,12 +76,11 @@ const objOf = (def: GameDefinition, t: Thing): { kind: ObjKind; id: string } => 
 /** The game's start-up steps that name this thing, each one line; "+" adds a step the thing can do when the game starts. */
 function Start({ thing, update }: { thing: Thing; update: Update }) {
   const ws = useWorkshop()
-  const { def, readOnly } = ws
-  const env = useMemo(() => baseEnv(def), [def])
-  const { src, edit } = useSource(def.setup, 'script', v => update(d => ({ ...d, setup: v as Script | undefined })), true)
+  const { def } = ws
+  const setup = useSetup(update)
   const entries = useMemo(() => startOf(def, objOf(def, thing)), [def, thing])
-  if (src.state !== 'ready') return null
-  const steps = src.node as Stmt[]
+  if (!setup) return null
+  const { steps, edit } = setup
   const mine = steps.flatMap((st, i) => (namesIn(st).has(thing.id) ? [i] : []))
   if (mine.length === 0 && entries.length === 0) return null
   const plus: Plus = {
@@ -138,16 +89,7 @@ function Start({ thing, update }: { thing: Thing; update: Update }) {
   }
   return (
     <Section title="At start…" plus={plus} keys={mine.map(String)}
-      line={(k, open, toggle) => {
-        const i = Number(k)
-        const st = steps[i]
-        if (!st) return null
-        return (
-          <Line text={sayStep(st, env)} open={open} onToggle={toggle} onJump={() => ws.select(GAME, 'setup')}>
-            <StepList steps={[st]} env={env} ro={readOnly} add={false} onChange={next => edit([...steps.slice(0, i), ...next, ...steps.slice(i + 1)])} />
-          </Line>
-        )
-      }} />
+      line={(k, open, toggle) => <SetupLine setup={setup} i={Number(k)} open={open} onToggle={toggle} onJump={() => ws.select(GAME, 'setup')} />} />
   )
 }
 
@@ -182,9 +124,9 @@ export function ThingRules({ thing, update }: { thing: Thing; update: Update }) 
   return (
     <div className="dz-tr">
       <Section title="Players can…" plus={canPlus} keys={moves.map(a => a.id)}
-        line={(k, open, toggle) => { const a = moves.find(x => x.id === k); return a ? <MoveLine a={a} open={open} onToggle={toggle} update={update} /> : null }} />
+        line={(k, open, toggle) => { const a = moves.find(x => x.id === k); return a ? <MoveLine a={a} open={open} onToggle={toggle} update={update} onJump={() => ws.select({ kind: 'action', id: a.id })} /> : null }} />
       <Section title="When…" plus={whenPlus} keys={rules.map(r => r.id)}
-        line={(k, open, toggle) => { const r = rules.find(x => x.id === k); return r ? <RuleLine r={r} open={open} onToggle={toggle} update={update} /> : null }} />
+        line={(k, open, toggle) => { const r = rules.find(x => x.id === k); return r ? <RuleLine r={r} open={open} onToggle={toggle} update={update} onJump={() => ws.select({ kind: 'rule', id: r.id })} /> : null }} />
       {(thing.kind === 'place' || thing.kind === 'value') && <Start thing={thing} update={update} />}
     </div>
   )

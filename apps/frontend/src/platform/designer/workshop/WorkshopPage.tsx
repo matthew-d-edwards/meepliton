@@ -824,7 +824,7 @@ export default function WorkshopPage() {
       if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return }
       if (mod && k === 'y') { e.preventDefault(); redo(); return }
       if (e.key === 'F8') { e.preventDefault(); nextProblem(); return }
-      const inRegion = (e.target as HTMLElement | null)?.closest('.dz-rail, .dz-flow, .dz-table-box, .dz-inspector, .dz-things, .dz-rules-list, .dz-rules-main, .dz-drawer')
+      const inRegion = (e.target as HTMLElement | null)?.closest('.dz-rail, .dz-table-box, .dz-inspector, .dz-things, .dz-ov, .dz-drawer')
       if (!inRegion || readOnly) return
       if (e.key === 'F2' && selected.kind !== 'game') { e.preventDefault(); runEntry({ id: 'rename', label: 'Rename', group: 'change', ui: 'rename' }, selected) }
       else if (mod && k === 'd' && selected.kind !== 'game') { e.preventDefault(); commit('Duplicate', d => C.duplicateThing(d, selected)) }
