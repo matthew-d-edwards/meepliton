@@ -2,12 +2,14 @@
 import type { GameDefinition } from '../../../../engine/types'
 import { valueIds } from '../../../../engine/values'
 import * as C from '../commands'
+import { addEventRule } from '../rules/addWhen'
+import { eventsOf } from '../sentence/objectMenu'
 import { Thing, splitSpace, usesOf } from '../model'
 
 export interface WhenTile {
   id: string
   label: string
-  /** The old menu wording, shown as the tooltip. */
+  /** The whole sentence, shown as the tooltip. */
   title: string
   run: C.Cmd
 }
@@ -31,37 +33,13 @@ export function whenChanges(def: GameDefinition, t: Thing, key?: string): C.CmdR
     k = stateKeys(d, t)[0]
     if (!k) return null
   }
-  const r = C.whenWatched(d, `${t.id}.${k}`, `${t.id} ${k}`)
-  return r
+  return addEventRule(d, { id: 'changes', of: `${t.id}.${k}` })
 }
 
-export function whenTiles(t: Thing, stage?: string): WhenTile[] {
-  const id = t.id
-  switch (t.kind) {
-    case 'piece': return [
-      { id: 'played', label: 'Played', title: 'When this is played', run: d => C.whenPlayed(d, id, stage) },
-      { id: 'onlyIf', label: 'Play only if', title: 'Only allow playing this if', run: d => C.whenPlayed(d, id, stage, true) },
-      { id: 'arrives', label: 'Arrives', title: 'When this arrives somewhere', run: d => C.whenPieceMoves(d, id, 'arrives') },
-      { id: 'leaves', label: 'Leaves', title: 'When this leaves a place', run: d => C.whenPieceMoves(d, id, 'leaves') },
-    ]
-    case 'place': return [
-      { id: 'arrives', label: 'Arrives', title: 'When something arrives here', run: d => C.whenPlaceChanges(d, id, 'arrives') },
-      { id: 'leaves', label: 'Leaves', title: 'When something leaves here', run: d => C.whenPlaceChanges(d, id, 'leaves') },
-    ]
-    case 'space': {
-      const [b, s] = splitSpace(id)
-      const key = `${b}@${s}`
-      return [
-        { id: 'arrives', label: 'Lands on', title: 'When a piece lands on this space', run: d => ({ ...C.whenPlaceChanges(d, key, 'arrives'), message: `Added rule: when a piece lands on ${s}. Choose what happens.` }) },
-        { id: 'leaves', label: 'Leaves', title: 'When a piece leaves this space', run: d => C.whenPlaceChanges(d, key, 'leaves') },
-      ]
-    }
-    case 'value': return [
-      { id: 'reaches', label: 'Reaches', title: 'When this reaches', run: d => C.whenValueChanges(d, id, true) },
-      { id: 'changes', label: 'Changes', title: 'When this changes', run: d => C.whenValueChanges(d, id, false) },
-    ]
-    default: return []
-  }
+export function whenTiles(def: GameDefinition, t: Thing, stage?: string): WhenTile[] {
+  const kind = t.kind === 'piece' || t.kind === 'place' || t.kind === 'space' || t.kind === 'value' ? t.kind : null
+  if (!kind) return []
+  return eventsOf(def, { kind, id: t.id }, stage).map(e => ({ id: e.id, label: e.label, title: e.phrase, run: e.run }))
 }
 
 /** Rules that mention a thing, so a rule made from a tile is found again from the thing. */

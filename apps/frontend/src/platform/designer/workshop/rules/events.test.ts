@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Expr, GameDefinition, RuleDef } from '../../../../engine/types'
 import { loadExamples } from '../../../../../scripts/exampleGames'
 import { bin, ref } from '../sentence/ast'
-import { EVENT_MENU, EventChoice, TRIGGER_OF, choiceOf, otherWords, pieceNoun, readEvent, startChoice, writeEvent } from './events'
+import { EventChoice, TRIGGER_OF, choiceOf, eventPhrase, otherWords, pieceNoun, readEvent, retitled, ruleIdFor, writeEvent } from './events'
 
 const examples = loadExamples()
 const rules = [...examples].flatMap(([game, def]) => (def.rules ?? []).map(r => ({ game, def, r })))
@@ -41,8 +41,8 @@ const base: RuleDef = { id: 'plusTwo', on: 'always', if: '', do: '' }
 
 describe('writing an event', () => {
   it('writes "a card is played" as a moved rule that can see the card, never as an acted rule', () => {
-    const c = startChoice(crazy, 'arrives', [])
-    expect(c.place).toBeTruthy()
+    const c: EventChoice = { id: 'arrives', place: 'discard' }
+    expect(crazy.zones.some(z => z.id === 'discard' && z.scope === 'shared')).toBe(true)
     const r = writeEvent(base, c, 'piece.rank == "2"')
     expect(r.on).toBe('moved')
     expect(r.action).toBeUndefined()
@@ -71,10 +71,10 @@ describe('writing an event', () => {
       always: { id: 'always' }, refuse: { id: 'refuse', action: 'play' },
       entered: { id: 'entered' }, left: { id: 'left' }, resumed: { id: 'resumed' }, resolved: { id: 'resolved' }, timeout: { id: 'timeout' },
     }
-    expect(EVENT_MENU.map(m => m.id).sort()).toEqual(Object.keys(want).sort())
-    for (const m of EVENT_MENU) {
-      const r = writeEvent({ ...base, action: 'old', timer: 'old', of: 'old' }, choice[m.id], undefined)
-      expect({ on: r.on, if: r.if, action: r.action, of: r.of, timer: r.timer, deny: r.deny }).toEqual({ on: 'moved', if: undefined, action: undefined, of: undefined, timer: undefined, deny: undefined, ...want[m.id] })
+    expect(Object.keys(TRIGGER_OF).sort()).toEqual(Object.keys(want).sort())
+    for (const id of Object.keys(want)) {
+      const r = writeEvent({ ...base, action: 'old', timer: 'old', of: 'old' }, choice[id], undefined, crazy)
+      expect({ on: r.on, if: r.if, action: r.action, of: r.of, timer: r.timer, deny: r.deny }).toEqual({ on: 'moved', if: undefined, action: undefined, of: undefined, timer: undefined, deny: undefined, ...want[id] })
       expect(r.do).toBe('')
       expect(r.id).toBe('plusTwo')
     }
@@ -105,5 +105,27 @@ describe('writing an event', () => {
     expect(otherWords(odd)).toBe('a piece moves, with one move that this menu does not use')
     expect(writeEvent(odd, { id: 'other' }, undefined)).toBe(odd)
     expect(readEvent(crazy, { ...base, on: 'weird' as RuleDef['on'] }).id).toBe('other')
+  })
+})
+
+describe('the new events the object menus raise', () => {
+  it('writes a player place by its id, a board as every space of it, and a set of pieces by its kind, and reads each back', () => {
+    for (const c of [{ id: 'arrives', place: 'hand' }, { id: 'leaves', place: 'hand' }, { id: 'lands', board: 'grid' }, { id: 'moves', piece: 'disc' }] as EventChoice[]) {
+      for (const ast of [false, true]) {
+        const r = writeEvent({ ...base, if: ast ? bin('==', ref('x'), 2) : '' }, c, ast ? bin('==', ref('x'), 1) : undefined, crazy)
+        expect(readEvent(crazy, r), JSON.stringify(c)).toMatchObject(c)
+      }
+    }
+    expect(writeEvent(base, { id: 'arrives', place: 'hand' }, undefined, crazy).if).toBe('to.id == "hand"')
+  })
+  it('titles a rule from its event and keeps the title in step until the designer renames it', () => {
+    const a: EventChoice = { id: 'arrives', place: 'discard' }
+    const b: EventChoice = { id: 'leaves', place: 'discard' }
+    const id = ruleIdFor(crazy, a)
+    expect(id).toBe('whenACardIsPlayedOntoDiscardPile')
+    expect(eventPhrase(crazy, a)).toBe('A card is played onto Discard pile')
+    expect(retitled(crazy, { ...base, id }, a, b).id).toBe('whenACardLeavesDiscardPile')
+    expect(retitled(crazy, { ...base, id: 'myOwnRule' }, a, b).id).toBe('myOwnRule')
+    expect(retitled(crazy, { ...base, id: `${id}2` }, a, b).id).toBe('whenACardLeavesDiscardPile')
   })
 })

@@ -1,16 +1,18 @@
 // The Rules header's one add button: plain entries, nothing nested. "When..." makes a rule that reacts to a piece moving and opens it on the
 // When, If, Do card. Everything else is still in the command palette (Ctrl+K).
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as C from '../commands'
 import { useWorkshop } from '../ctx'
 import { appendAfter, buildFlow } from '../flow/flowModel'
 import * as P from '../promptModel'
-import { addWhenRule } from '../rules/addWhen'
+import { ActionMenu } from '../ActionMenu'
+import { whenMenu } from '../sentence/objectMenu'
 import { openLibrary } from '../blocks/Library'
 
 export function RulesAdd() {
   const ws = useWorkshop()
   const [open, setOpen] = useState(false)
+  const [when, setWhen] = useState<{ x: number; y: number } | null>(null)
   const wrap = useRef<HTMLDivElement>(null)
   const btn = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -24,7 +26,7 @@ export function RulesAdd() {
   useEffect(() => { if (open) wrap.current?.querySelector<HTMLElement>('.dz-dr-addpop button')?.focus() }, [open])
 
   const items: { label: string; title: string; run: () => void }[] = [
-    { label: 'When\u2026', title: 'Something happens, then something else does', run: () => ws.commit('Add a When', d => addWhenRule(d)) },
+    { label: 'When\u2026', title: 'Something happens, then something else does', run: () => { const r = btn.current?.getBoundingClientRect(); setWhen({ x: r?.left ?? 0, y: (r?.bottom ?? 0) + 4 }) } },
     { label: 'Move', title: 'Something players can do', run: () => ws.commit('Add a move', d => C.addAction(d, ws.stageHint)) },
     {
       label: 'Step', title: 'A part of a turn',
@@ -41,11 +43,18 @@ export function RulesAdd() {
     { label: 'Calculation', title: 'A way of working a number out, used in other rules', run: () => ws.commit('Add a calculation', d => C.addCalc(d)) },
     { label: 'Mechanic', title: 'A ready-made part of the game', run: () => { btn.current?.focus(); openLibrary() } },
   ]
+  // Each object of the game with what it raises; the entry makes a rule titled from it. The rule's When row opens the same list.
+  const tree = useMemo(() => whenMenu(ws.def), [ws.def])
   return (
     <div className="dz-popwrap" ref={wrap}>
       <button type="button" ref={btn} className="dz-quiet" disabled={ws.readOnly} aria-expanded={open} aria-controls="dz-rules-add" onClick={() => setOpen(o => !o)}>
         Add <span aria-hidden="true">{'\u25BE'}</span>
       </button>
+      {when && (
+        <ActionMenu title="When" entries={tree.entries} at={when}
+          onPick={e => { setWhen(null); const w = tree.byId.get(e.id); if (w) ws.commit(w.phrase, w.run); btn.current?.focus() }}
+          onClose={() => { setWhen(null); btn.current?.focus() }} />
+      )}
       {open && (
         <div className="dz-pop dz-dr-addpop" id="dz-rules-add" role="group" aria-label="Add"
           onKeyDown={e => {

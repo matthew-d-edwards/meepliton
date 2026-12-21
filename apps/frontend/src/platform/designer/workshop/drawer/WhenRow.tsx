@@ -8,7 +8,7 @@ import { useEdit } from './useEdit'
 export function WhenRow({ thing, withChanges = false }: { thing: Thing; withChanges?: boolean }) {
   const ws = useWorkshop()
   const edit = useEdit()
-  const tiles = whenTiles(thing, ws.stageHint)
+  const tiles = whenTiles(ws.def, thing, ws.stageHint)
   const keys = withChanges ? stateKeys(ws.def, thing) : []
   const rules = rulesOf(ws.def, thing)
   return (

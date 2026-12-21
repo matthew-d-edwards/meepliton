@@ -2,12 +2,16 @@
 // players, stages, the game) and shows what each one can do (steps), be asked (tests) and raise (events). Nothing is listed that no object
 // of the game provides; what the designer adds later (picks, remembered values, rules) extends the same lists.
 // Docs: docs/ui-plans/rules-menu-audit.md section 5.
-import type { Expr, Stmt } from '../../../../engine/types'
+import type { Expr, GameDefinition, Stmt } from '../../../../engine/types'
+import * as C from '../commands'
+import type { MenuEntry } from '../menus'
+import { addEventRule } from '../rules/addWhen'
+import { EventChoice, eventPhrase, spaceProps } from '../rules/events'
 import type { SectionId } from '../sectionMap'
 import { assign, bin, call, cmd, get, hasOneOfYours, isNothing, isSomething, keyOf, lambda, lit, not, ref } from './ast'
 import { dealFromTop, directionsOfBoard, writePattern } from './patterns'
 import { amountKinds, generalNoun, itemsOf, pickClass } from './picks'
-import { Env, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
+import { Env, baseEnv, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { spaced } from './words'
 import { bindElem, elemKindOf, listChoices, varType } from './slotTypes'
 import { formulaCondition } from './Formula'
@@ -34,7 +38,7 @@ export interface Starter<T> {
   makes?: 'value'
 }
 
-export type ObjKind = 'this' | 'place' | 'board' | 'value' | 'die' | 'player' | 'stage' | 'game'
+export type ObjKind = 'this' | 'place' | 'piece' | 'board' | 'value' | 'die' | 'move' | 'player' | 'stage' | 'game' | 'space'
 /** One object of the game as a menu shows it. */
 export interface ObjectRow { kind: ObjKind; id: string; label: string; heading: string }
 
@@ -84,9 +88,12 @@ export function objectsOf(env: Env): ObjectRow[] {
   if (env.actionId !== undefined || env.inPrompt) out.push({ kind: 'this', id: 'this', label: env.inPrompt ? 'This answer' : 'This move', heading: 'This move' })
   else if (env.events.length > 0 || env.pieceVars.length > 0) out.push({ kind: 'this', id: 'this', label: 'This event', heading: 'This move' })
   for (const z of env.def.zones) if (z.id) out.push({ kind: 'place', id: z.id, label: z.label || spaced(z.id), heading: 'Places' })
-  for (const d of dieSets(env.def)) out.push({ kind: 'die', id: d.id, label: spaced(d.id), heading: 'Dice' })
+  const dice = dieSets(env.def)
+  for (const c of env.def.components) if (c.id && !dice.some(d => d.id === c.id)) out.push({ kind: 'piece', id: c.id, label: sentenceCase(spaced(c.id)), heading: 'Pieces' })
+  for (const d of dice) out.push({ kind: 'die', id: d.id, label: sentenceCase(spaced(d.id)), heading: 'Dice' })
   for (const b of env.def.boards ?? []) if (b.id) out.push({ kind: 'board', id: b.id, label: b.label || spaced(b.id), heading: 'Boards' })
   for (const v of env.def.vars) if (v.id && v.compute === undefined) out.push({ kind: 'value', id: v.id, label: v.label || spaced(v.id), heading: 'Values' })
+  for (const a of env.def.actions) if (a.id) out.push({ kind: 'move', id: a.id, label: a.label || spaced(a.id), heading: 'Moves' })
   out.push({ kind: 'player', id: 'players', label: 'Players', heading: 'Built in' })
   if (env.def.phases.length > 1) out.push({ kind: 'stage', id: 'stages', label: 'Stages', heading: 'Built in' })
   out.push({ kind: 'game', id: 'game', label: 'Game', heading: 'Built in' })
@@ -432,3 +439,92 @@ export const conditionStarters = (env: Env): Starter<Expr>[] => (env.noMe ? rebi
 export const defaultCondition = (env: Env): Expr => (env.noMe ? rebindMe(defaultConditionRaw(env)) : defaultConditionRaw(env))
 
 export { withPiece, withPlayer }
+
+// ── What objects raise: the When menus ───────────────────────────────────────
+
+/** One thing an object raises: the same entry makes a new rule from the Rules menu, the object panel's When tile, and the command palette's line. */
+export interface WhenEntry {
+  id: string
+  /** Short, for a tile ("Arrives"). */
+  label: string
+  /** A whole sentence in the game's words, for a menu ("A card is played onto Pile"). */
+  phrase: string
+  /** The event it is, so a rule's When row can switch to it; absent for entries that make something other than a rule. */
+  choice?: EventChoice
+  rest?: Expr
+  run: C.Cmd
+  /** Makes an action or a check, not a rule that reacts: only the object panel shows it. */
+  panelOnly?: boolean
+}
+
+const ofChoice = (def: GameDefinition, id: string, label: string, choice: EventChoice, rest?: Expr, message?: string): WhenEntry => ({
+  id, label, phrase: eventPhrase(def, choice), choice, rest, run: d => addEventRule(d, choice, rest, message),
+})
+
+/** The events of one object. Stage events live on the stage's own Add rule. */
+export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }, stage?: string): WhenEntry[] {
+  const out: WhenEntry[] = []
+  switch (obj.kind) {
+    case 'place': {
+      const z = def.zones.find(x => x.id === obj.id)
+      if (!z) return out
+      out.push(ofChoice(def, 'arrives', 'Arrives', { id: 'arrives', place: obj.id }), ofChoice(def, 'leaves', 'Leaves', { id: 'leaves', place: obj.id }))
+      if (z.scope === 'shared') out.push(ofChoice(def, 'empty', 'Becomes empty', { id: 'changes', of: `count(${obj.id})` }, bin('==', ref('new'), 0)))
+      break
+    }
+    case 'space': {
+      const [b, s] = obj.id.split('@')
+      out.push(ofChoice(def, 'arrives', 'Lands on', { id: 'arrives', place: obj.id }, undefined, `Added rule: when a piece lands on ${s}. Choose what happens.`), ofChoice(def, 'leaves', 'Leaves', { id: 'leaves', place: obj.id }))
+      void b
+      break
+    }
+    case 'piece':
+      out.push({ id: 'played', label: 'Played', phrase: `${sentenceCase(spaced(obj.id))} is played`, run: d => C.whenPlayed(d, obj.id, stage) })
+      out.push({ id: 'onlyIf', label: 'Play only if', phrase: `Play ${spaced(obj.id)} only if`, run: d => C.whenPlayed(d, obj.id, stage, true), panelOnly: true })
+      out.push(ofChoice(def, 'moves', 'Moves', { id: 'moves', piece: obj.id }))
+      break
+    case 'board':
+      out.push(ofChoice(def, 'lands', 'Lands on', { id: 'lands', board: obj.id }))
+      for (const prop of spaceProps(def)) out.push(ofChoice(def, `lands-${prop}`, `Lands on ${spaced(prop)}`, { id: 'lands', prop }))
+      break
+    case 'value': {
+      const v = def.vars.find(x => x.id === obj.id)
+      if (!v) return out
+      const of = v.scope === 'player' ? `player.${v.id}` : v.id
+      out.push(ofChoice(def, 'changes', 'Changes', { id: 'changes', of }))
+      if (varType(v) === 'number') out.push(ofChoice(def, 'reaches', 'Reaches a number', { id: 'changes', of }, bin('>=', ref('new'), 10)))
+      break
+    }
+    case 'move': {
+      const a = obj.id ? obj.id : undefined
+      out.push(ofChoice(def, 'done', 'Is done', { id: 'done', action: a ?? '' }), ofChoice(def, 'refuse', 'Is tried', { id: 'refuse', action: a ?? '' }))
+      break
+    }
+    case 'player': out.push(ofChoice(def, 'turn', 'Turn starts', { id: 'turn' })); break
+    case 'game':
+      out.push(ofChoice(def, 'always', 'Becomes true', { id: 'always' }))
+      if (JSON.stringify(def).includes('startTimer')) out.push(ofChoice(def, 'clock', 'A clock runs out', { id: 'clock', timer: '' }))
+      break
+    default: break
+  }
+  return out
+}
+
+/** The "When\u2026" menu: each object that raises something, with what it raises. Nothing is listed that cannot happen in this game. */
+export function eventTree(def: GameDefinition, stage?: string): { obj: ObjectRow; entries: WhenEntry[] }[] {
+  const rows = objectsOf(baseEnv(def)).filter(o => o.kind !== 'this' && o.kind !== 'stage' && o.kind !== 'die')
+  // One row for "any move" comes first among the moves.
+  const at = rows.findIndex(o => o.kind === 'move')
+  if (at >= 0) rows.splice(at, 0, { kind: 'move', id: '', label: 'Any move', heading: 'Moves' })
+  return rows.map(obj => ({ obj, entries: eventsOf(def, obj, stage).filter(e => !e.panelOnly) })).filter(x => x.entries.length > 0)
+}
+
+/** The "When" menu as menu entries (object, then its events), and the way back from a picked entry to the event it stands for. */
+export function whenMenu(def: GameDefinition): { entries: MenuEntry[]; byId: Map<string, WhenEntry> } {
+  const byId = new Map<string, WhenEntry>()
+  const entries: MenuEntry[] = eventTree(def).map(({ obj, entries: list }) => ({
+    id: `${obj.kind}:${obj.id}`, label: obj.label, group: 'add' as const, heading: obj.heading,
+    children: list.map(e => { const id = `${obj.kind}:${obj.id}:${e.id}`; byId.set(id, e); return { id, label: e.phrase, group: 'add' as const } }),
+  }))
+  return { entries, byId }
+}

@@ -2,6 +2,8 @@
 import type { GameDefinition } from '../../../engine/types'
 import { valueIds } from '../../../engine/values'
 import * as C from './commands'
+import { addEventRule } from './rules/addWhen'
+import { eventsOf } from './sentence/objectMenu'
 import * as K from './comfort'
 import * as P from './promptModel'
 import * as I from './inputCmds'
@@ -68,12 +70,18 @@ function organise(_def: GameDefinition, t: Thing, withPicture: boolean): MenuEnt
   return out
 }
 
+/** The object's When list as menu lines, from the one table the Rules menus read. */
+function whenEntries(def: GameDefinition, t: Thing, stage?: string): MenuEntry[] {
+  const kind = t.kind === 'action' ? 'move' : t.kind === 'piece' || t.kind === 'place' || t.kind === 'space' || t.kind === 'value' ? t.kind : null
+  return kind ? eventsOf(def, { kind, id: t.id }, stage).map(e => E(e.id, `When: ${e.phrase}...`, 'add', { run: e.run })) : []
+}
+
 function stateEntries(def: GameDefinition, kind: 'piece' | 'place' | 'board', id: string): MenuEntry[] {
   const vars = kind === 'piece' ? def.components.find(x => x.id === id)?.vars : kind === 'place' ? def.zones.find(x => x.id === id)?.vars : (def.boards ?? []).find(x => x.id === id)?.vars
   const keys = valueIds(vars)
   return [E('whenChanges', 'When one of its values changes...', 'add', {
     disabled: keys.length === 0 ? `Needs a changeable value first. Use ${kind === 'piece' ? 'Give it a changeable value' : 'Give it a changeable value'}.` : undefined,
-    children: keys.map(k => E(`wc-${k}`, k, 'add', { run: d => C.whenWatched(d, `${id}.${k}`, `${id} ${k}`) })),
+    children: keys.map(k => E(`wc-${k}`, k, 'add', { run: d => addEventRule(d, { id: 'changes', of: `${id}.${k}` }) })),
   })]
 }
 
@@ -87,10 +95,7 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
     case 'piece': {
       const needPlace = def.zones.length === 0 ? 'Needs a place first. Add a place from the Add list.' : undefined
       return [
-        E('played', 'When this is played...', 'add', { run: d => C.whenPlayed(d, id, ctx.stage), description: 'Adds an action to play it from a hand.' }),
-        E('onlyIf', 'Only allow playing this if...', 'add', { run: d => C.whenPlayed(d, id, ctx.stage, true) }),
-        E('arrives', 'When this arrives somewhere...', 'add', { run: d => C.whenPieceMoves(d, id, 'arrives') }),
-        E('leaves', 'When this leaves a place...', 'add', { run: d => C.whenPieceMoves(d, id, 'leaves') }),
+        ...whenEntries(def, t, ctx.stage),
         E('power', 'Give it a power', 'add', { run: d => C.givePower(d, id), description: 'A named ability you can run from your rules.' }),
         E('sheet', 'Use a sheet...', 'change', { ui: 'sheetUse', description: 'A different picture from one sheet for each piece.' }),
         E('trait', 'Give it numbers or traits', 'add', { run: d => C.addTrait(d, id) }),
@@ -108,8 +113,7 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
     case 'place': {
       const z = def.zones.find(x => x.id === id)
       return [
-        E('arrives', 'When something arrives here...', 'add', { run: d => C.whenPlaceChanges(d, id, 'arrives') }),
-        E('leaves', 'When something leaves here...', 'add', { run: d => C.whenPlaceChanges(d, id, 'leaves') }),
+        ...whenEntries(def, t, ctx.stage),
         E('take', 'Players can take from here', 'add', { run: d => C.takeFromHere(d, id, ctx.stage), description: 'Adds an action that moves a piece from here into a hand.' }),
         E('put', 'Players can put things here', 'add', { run: d => C.putInHere(d, id, ctx.stage) }),
         E('hide', z?.scope === 'player' ? 'Hide it from other players' : 'Hide what is here from everyone',
@@ -137,8 +141,7 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
       const key = `${b}@${s}`
       return [
         E('place', 'Place it on the picture...', 'change', { ui: 'boardPicture', description: 'Drag it into position on the board picture.' }),
-        E('arrives', 'When a piece lands on this space...', 'add', { run: d => ({ ...C.whenPlaceChanges(d, key, 'arrives'), message: `Added rule: when a piece lands on ${s}. Choose what happens.` }) }),
-        E('leaves', 'When a piece leaves this space...', 'add', { run: d => C.whenPlaceChanges(d, key, 'leaves') }),
+        ...whenEntries(def, t, ctx.stage),
         E('setup', 'Set it up with...', 'add', {
           disabled: def.components.length === 0 ? 'Needs a piece first.' : undefined,
           children: def.components.map(c => E(`with-${c.id}`, c.id, 'add', { run: d => C.startHere(d, c.id, key) })),
@@ -149,8 +152,7 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
       const v = def.vars.find(x => x.id === id)
       const perPlayer = v?.scope === 'player'
       return [
-        E('reaches', 'When this reaches...', 'add', { run: d => C.whenValueChanges(d, id, true) }),
-        E('changes', 'When this changes...', 'add', { run: d => C.whenValueChanges(d, id, false) }),
+        ...whenEntries(def, t, ctx.stage),
         E('firstTo', 'First to reach a number wins', 'add', { disabled: perPlayer ? undefined : 'Only works for a value each player has.', run: d => C.firstToReach(d, id) }),
         E('highest', 'Use it as the final score', 'add', { disabled: perPlayer ? undefined : 'Only works for a value each player has.', run: d => C.usePieceAsScore(d, id), description: 'Used for rankings when the game ends.' }),
         E('changeWhen', 'Change it when...', 'add', {
@@ -251,8 +253,7 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
           run: d => K.setActionUndoable(d, id, d.actions.find(a => a.id === id)?.undo === false),
         }),
         E('onlyIf', 'Only allow this if...', 'add', { run: d => C.addRequire(d, id) }),
-        E('after', 'When this is done...', 'add', { run: d => C.whenActionDone(d, id) }),
-        E('never', 'Never allow this when...', 'add', { run: d => C.neverAllow(d, id), description: 'A check that refuses the action.' }),
+        ...whenEntries(def, t, ctx.stage),
         ...organise(def, t, false),
       ]
     }
@@ -327,11 +328,11 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
       E('watch', 'When a count or calculation changes...', 'add', {
         description: 'For example when the draw pile runs out.',
         children: [
-          ...def.zones.filter(z => z.scope === 'shared').map(z => E(`watch-${z.id}`, `The number of pieces in ${z.label || z.id}`, 'add', { run: d => C.whenWatched(d, `count(${z.id})`, `the number in ${z.id}`) })),
-          E('watch-players', 'The number of players', 'add', { run: d => C.whenWatched(d, 'count(players)', 'the number of players') }),
+          ...def.zones.filter(z => z.scope === 'shared').map(z => E(`watch-${z.id}`, `The number of pieces in ${z.label || z.id}`, 'add', { run: d => addEventRule(d, { id: 'changes', of: `count(${z.id})` }) })),
+          E('watch-players', 'The number of players', 'add', { run: d => addEventRule(d, { id: 'changes', of: 'count(players)' }) }),
         ],
       }),
-      E('check', 'Never allow something when...', 'add', { run: d => C.neverAllow(d) }),
+      E('check', 'Never allow something when...', 'add', { run: d => addEventRule(d, { id: 'refuse', action: '' }) }),
       E('question', 'Add a question the game can ask...', 'add', {
         description: 'A question a player answers: pick from choices, pick a piece, a number, text, yes or no.',
         children: P.KIND_OPTIONS.map(o => E(`q-${o.value}`, o.label, 'add', { description: o.hint, run: d => P.addPrompt(d, o.value) })),

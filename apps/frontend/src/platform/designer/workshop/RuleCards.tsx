@@ -1,5 +1,6 @@
 // The sentence view of a rule and of an action: what the Inspector shows first. The full text/blocks form stays one click away.
-import { ReactNode } from 'react'
+import { ReactNode, useContext } from 'react'
+import { WorkshopContext } from './ctx'
 import type { GameDefinition, PhaseRuleDef } from '../../../engine/types'
 import { FunctionFields, InputsField, NameField, ProcedureFields, StageFields } from '../tabs/RulesTab'
 import { renameInBody, renameRefs } from './rename'
@@ -26,7 +27,9 @@ export function Advanced({ title = 'Advanced', open, children }: { title?: strin
 /** A rule: When, If, Do (see rules/RuleUnit). */
 export function RuleSentenceView({ def, index: i, update, readOnly }: { def: GameDefinition; index: number; update: Update; readOnly: boolean }) {
   const rule = (def.rules ?? [])[i]
-  return <RuleUnit def={def} path={`rules[${i}]`} rule={rule} readOnly={readOnly} onChange={n => update(d => ({ ...d, rules: (d.rules ?? []).map((x, j) => (j === i ? syncLineRule(n, d) : x)) }))} />
+  const ws = useContext(WorkshopContext)
+  // A new event can give the rule a new title (its id): keep it selected.
+  return <RuleUnit def={def} path={`rules[${i}]`} rule={rule} readOnly={readOnly} onChange={n => { update(d => ({ ...d, rules: (d.rules ?? []).map((x, j) => (j === i ? syncLineRule(n, d) : x)) })); if (n.id !== rule.id) ws?.select({ kind: 'rule', id: n.id }) }} />
 }
 
 /** An action: Picks, Allowed if, Does, Feel (see rules/MoveCard). */

@@ -1,12 +1,13 @@
 // The "When" of a rule: about nine plain events, each mapped both ways to the engine trigger (format reference 13.4, 15.3, 15.5, 21.2).
 // "A card is played" is written as a `moved` rule (`piece`, `from`, `to` are bound), never as an `acted` rule, so the rule can see the card.
 // Nothing here rewrites a rule on its own: a rule is read into an event, and written only when the designer changes the event.
-import { PHASE_EVENTS, PHASE_EVENT_WORDS, isPhaseEvent } from '../../../../engine/phaseRules'
+import { PHASE_EVENT_WORDS, isPhaseEvent } from '../../../../engine/phaseRules'
 import type { Expr, GameDefinition, PhaseEvent, RuleDef } from '../../../../engine/types'
 import { valueIds } from '../../../../engine/values'
 import { andJoin, andList, bin, get, isBin, isGet, isLit, isRef, lit, ref } from '../sentence/ast'
 import { watchChoices } from '../sentence/env'
 import { generalNoun } from '../sentence/picks'
+import { spaced } from '../sentence/words'
 
 export type EventId = 'arrives' | 'leaves' | 'lands' | 'moves' | 'done' | 'changes' | 'turn' | 'clock' | 'always' | 'refuse' | PhaseEvent | 'other'
 
@@ -17,6 +18,10 @@ export interface EventChoice {
   place?: string
   /** lands: the space property that marks the kind of space. */
   prop?: string
+  /** lands: any space of this board. */
+  board?: string
+  /** moves: only pieces of this set. */
+  piece?: string
   /** done / refuse: the move ('' means any move). */
   action?: string
   /** changes: the watched value (`of`). */
@@ -30,23 +35,6 @@ export interface EventRead extends EventChoice {
   rest: Expr | undefined
 }
 
-export interface EventMeta { id: EventId; group: string; needs: 'place' | 'prop' | 'action' | 'watch' | 'clock' | 'none' }
-
-/** The menu, in order. `other` is not in it: a rule with some other trigger shows its real one. */
-export const EVENT_MENU: EventMeta[] = [
-  { id: 'arrives', group: 'Something moves', needs: 'place' },
-  { id: 'leaves', group: 'Something moves', needs: 'place' },
-  { id: 'lands', group: 'Something moves', needs: 'prop' },
-  { id: 'moves', group: 'Something moves', needs: 'none' },
-  { id: 'done', group: 'Something changes', needs: 'action' },
-  { id: 'changes', group: 'Something changes', needs: 'watch' },
-  { id: 'turn', group: 'Time', needs: 'none' },
-  { id: 'clock', group: 'Time', needs: 'clock' },
-  { id: 'always', group: 'Becomes true', needs: 'none' },
-  { id: 'refuse', group: 'Refuse', needs: 'action' },
-  ...PHASE_EVENTS.map((id): EventMeta => ({ id, group: 'A stage', needs: 'none' })),
-]
-
 /** What the engine trigger of each event is, for the tests and for Fine-tune. */
 export const TRIGGER_OF: Record<Exclude<EventId, 'other'>, string> = {
   arrives: 'moved', leaves: 'moved', lands: 'moved', moves: 'moved', done: 'acted', changes: 'changed', turn: 'turn', clock: 'timer', always: 'always', refuse: 'check',
@@ -56,21 +44,42 @@ export const TRIGGER_OF: Record<Exclude<EventId, 'other'>, string> = {
 /** The noun the game uses for its pieces: "card" for a card game, else "piece". */
 export const pieceNoun = (def: GameDefinition): string => generalNoun(def)
 
-export function eventLabel(id: EventId, noun: string): string {
-  switch (id) {
-    case 'arrives': return noun === 'card' ? 'A card is played onto' : `A ${noun} arrives at`
-    case 'leaves': return `A ${noun} leaves`
-    case 'lands': return `A ${noun} lands on a space with`
-    case 'moves': return `Any ${noun} moves`
-    case 'done': return 'A move is done'
-    case 'changes': return 'A value changes'
-    case 'turn': return 'The turn passes on'
+/** An event as a short sentence in the game's own words ("A card is played onto Pile"): the button of a rule's When row, and the rule's title. */
+export function eventPhrase(def: GameDefinition, c: EventChoice): string {
+  const noun = pieceNoun(def)
+  const zone = (id: string | undefined): string => (id ? def.zones.find(z => z.id === id)?.label || id : 'a place')
+  switch (c.id) {
+    case 'arrives': return noun === 'card' ? `A card is played onto ${zone(c.place)}` : `A ${noun} arrives at ${zone(c.place)}`
+    case 'leaves': return `A ${noun} leaves ${zone(c.place)}`
+    case 'lands': return c.board ? `A ${noun} lands on ${(def.boards ?? []).find(b => b.id === c.board)?.label || c.board}` : `A ${noun} lands on a space with ${spaced(c.prop ?? '')}`
+    case 'moves': return c.piece ? `${spaced(c.piece)} moves` : `Any ${noun} moves`
+    case 'done': return c.action ? `${def.actions.find(a => a.id === c.action)?.label || spaced(c.action)} is done` : 'Any move is done'
+    case 'refuse': return c.action ? `A player tries ${def.actions.find(a => a.id === c.action)?.label || spaced(c.action)}` : 'A player tries a move'
+    case 'changes': return c.of === undefined ? 'A value changes' : `${watchChoices(def).find(w => w.of === c.of)?.label ?? (c.of.startsWith('count(') ? `The number in ${zone(c.of.slice(6, -1))}` : spaced(c.of))} changes`
+    case 'turn': return 'A turn starts'
     case 'clock': return 'A clock runs out'
     case 'always': return 'It becomes true that'
-    case 'refuse': return 'A player tries a move'
     case 'other': return 'Another trigger'
-    default: return PHASE_EVENT_WORDS[id]
+    default: return PHASE_EVENT_WORDS[c.id]
   }
+}
+
+/** The id (and so the title) a rule made from an event starts with: "whenACardIsPlayedOntoPile". */
+export function ruleIdFor(def: GameDefinition, c: EventChoice): string {
+  const words = `when ${eventPhrase(def, c)}`.replace(/[^A-Za-z0-9]+/g, ' ').trim().split(' ')
+  return words.map((w, i) => (i === 0 ? w.toLowerCase() : w[0].toUpperCase() + w.slice(1).toLowerCase())).join('')
+}
+
+/** The rule with a title that follows its new event, unless the designer gave it a name of their own. */
+export function retitled(def: GameDefinition, rule: RuleDef, was: EventChoice | null, now: EventChoice): RuleDef {
+  if (!was || was.id === 'other') return rule
+  const old = ruleIdFor(def, was)
+  if (rule.id !== old && !new RegExp(`^${old}\\d+$`).test(rule.id)) return rule
+  const base = ruleIdFor(def, now)
+  const taken = new Set((def.rules ?? []).filter(r => r !== rule && r.id !== rule.id).map(r => r.id))
+  let id = base
+  for (let n = 2; taken.has(id); n++) id = `${base}${n}`
+  return id === rule.id ? rule : { ...rule, id }
 }
 
 /** Short words for what the event gives to If and Do, shown behind the help button. */
@@ -131,18 +140,27 @@ function splitAnd(text: string): Part[] | null {
   return depth === 0 ? parts : null
 }
 
-type Lead = { id: 'arrives' | 'leaves'; place: string } | { id: 'lands'; prop: string }
+type Lead = { id: 'arrives' | 'leaves'; place: string } | { id: 'lands'; prop: string } | { id: 'lands'; board: string } | { id: 'moves'; piece: string }
 
 const isShared = (def: GameDefinition, id: string): boolean => def.zones.some(z => z.id === id && z.scope === 'shared')
+const QUOTED = '"([^"]+)"'
 
 function leadOfText(def: GameDefinition, parts: Part[]): { lead: Lead; used: number } | null {
   const a = /^to\s*==\s*([A-Za-z_]\w*)$/.exec(parts[0].text)
   if (a && isShared(def, a[1])) return { lead: { id: 'arrives', place: a[1] }, used: 1 }
   const l = /^from\s*==\s*([A-Za-z_]\w*)$/.exec(parts[0].text)
   if (l && isShared(def, l[1])) return { lead: { id: 'leaves', place: l[1] }, used: 1 }
+  const at = new RegExp(`^to\\.id\\s*==\\s*${QUOTED}$`).exec(parts[0].text)
+  if (at) return { lead: { id: 'arrives', place: at[1] }, used: 1 }
+  const from = new RegExp(`^from\\.id\\s*==\\s*${QUOTED}$`).exec(parts[0].text)
+  if (from) return { lead: { id: 'leaves', place: from[1] }, used: 1 }
+  const set = new RegExp(`^piece\\.kind\\s*==\\s*${QUOTED}$`).exec(parts[0].text)
+  if (set) return { lead: { id: 'moves', piece: set[1] }, used: 1 }
   if (parts.length >= 3 && /^to\s*!=\s*null$/.test(parts[0].text) && /^to\.kind\s*==\s*"space"$/.test(parts[1].text)) {
     const p = /^to\.([A-Za-z_]\w*)\s*!=\s*null$/.exec(parts[2].text)
     if (p) return { lead: { id: 'lands', prop: p[1] }, used: 3 }
+    const b = new RegExp(`^to\\.board\\s*==\\s*${QUOTED}$`).exec(parts[2].text)
+    if (b) return { lead: { id: 'lands', board: b[1] }, used: 3 }
   }
   return null
 }
@@ -153,11 +171,18 @@ function leadOfNodes(def: GameDefinition, nodes: Expr[]): { lead: Lead; used: nu
     if (isRef(n0.left, 'to')) return { lead: { id: 'arrives', place: n0.right.name }, used: 1 }
     if (isRef(n0.left, 'from')) return { lead: { id: 'leaves', place: n0.right.name }, used: 1 }
   }
+  if (isBin(n0, '==') && isGet(n0.left) && isLit(n0.right) && typeof n0.right.value === 'string') {
+    if (isRef(n0.left.target, 'to') && n0.left.prop === 'id') return { lead: { id: 'arrives', place: n0.right.value }, used: 1 }
+    if (isRef(n0.left.target, 'from') && n0.left.prop === 'id') return { lead: { id: 'leaves', place: n0.right.value }, used: 1 }
+    if (isRef(n0.left.target, 'piece') && n0.left.prop === 'kind') return { lead: { id: 'moves', piece: n0.right.value }, used: 1 }
+  }
   if (nodes.length >= 3 && isBin(n0, '!=') && isRef(n0.left, 'to') && n0.right === null) {
     const n1 = nodes[1]
     const n2 = nodes[2]
-    if (isBin(n1, '==') && isGet(n1.left) && isRef(n1.left.target, 'to') && n1.left.prop === 'kind' && isLit(n1.right) && n1.right.value === 'space'
-      && isBin(n2, '!=') && isGet(n2.left) && isRef(n2.left.target, 'to') && n2.right === null) return { lead: { id: 'lands', prop: n2.left.prop }, used: 3 }
+    if (isBin(n1, '==') && isGet(n1.left) && isRef(n1.left.target, 'to') && n1.left.prop === 'kind' && isLit(n1.right) && n1.right.value === 'space') {
+      if (isBin(n2, '!=') && isGet(n2.left) && isRef(n2.left.target, 'to') && n2.right === null) return { lead: { id: 'lands', prop: n2.left.prop }, used: 3 }
+      if (isBin(n2, '==') && isGet(n2.left) && isRef(n2.left.target, 'to') && n2.left.prop === 'board' && isLit(n2.right) && typeof n2.right.value === 'string') return { lead: { id: 'lands', board: n2.right.value }, used: 3 }
+    }
   }
   return null
 }
@@ -194,7 +219,8 @@ export function readEvent(def: GameDefinition, r: RuleDef): EventRead {
       if (extra('of', 'action', 'timer')) return other
       const { lead, rest } = splitMoved(def, r.if)
       if (!lead) return { id: 'moves', rest }
-      return lead.id === 'lands' ? { id: 'lands', prop: lead.prop, rest } : { id: lead.id, place: lead.place, rest }
+      if (lead.id === 'lands') return 'board' in lead ? { id: 'lands', board: lead.board, rest } : { id: 'lands', prop: lead.prop, rest }
+      return lead.id === 'moves' ? { id: 'moves', piece: lead.piece, rest } : { id: lead.id, place: lead.place, rest }
     }
     case 'changed':
       if (extra('action', 'timer')) return other
@@ -212,27 +238,34 @@ export function readEvent(def: GameDefinition, r: RuleDef): EventRead {
 
 const needsParens = (text: string): boolean => splitAnd(text) === null
 
-function leadText(c: EventChoice): string | null {
-  if (c.id === 'arrives' && c.place) return `to == ${c.place}`
-  if (c.id === 'leaves' && c.place) return `from == ${c.place}`
+/** A shared place is named in a test as itself (`to == discard`); any other place, and a space, by its id (`to.id == "hand"`). */
+const byName = (def: GameDefinition | undefined, place: string): boolean => def === undefined || isShared(def, place)
+
+function leadText(c: EventChoice, def?: GameDefinition): string | null {
+  if (c.id === 'arrives' && c.place) return byName(def, c.place) ? `to == ${c.place}` : `to.id == "${c.place}"`
+  if (c.id === 'leaves' && c.place) return byName(def, c.place) ? `from == ${c.place}` : `from.id == "${c.place}"`
+  if (c.id === 'lands' && c.board) return `to != null and to.kind == "space" and to.board == "${c.board}"`
   if (c.id === 'lands' && c.prop) return `to != null and to.kind == "space" and to.${c.prop} != null`
+  if (c.id === 'moves' && c.piece) return `piece.kind == "${c.piece}"`
   return null
 }
 
-function leadNodes(c: EventChoice): Expr[] {
-  if (c.id === 'arrives' && c.place) return [bin('==', ref('to'), ref(c.place))]
-  if (c.id === 'leaves' && c.place) return [bin('==', ref('from'), ref(c.place))]
+function leadNodes(c: EventChoice, def?: GameDefinition): Expr[] {
+  if (c.id === 'arrives' && c.place) return [byName(def, c.place) ? bin('==', ref('to'), ref(c.place)) : bin('==', get(ref('to'), 'id'), lit(c.place))]
+  if (c.id === 'leaves' && c.place) return [byName(def, c.place) ? bin('==', ref('from'), ref(c.place)) : bin('==', get(ref('from'), 'id'), lit(c.place))]
+  if (c.id === 'lands' && c.board) return [bin('!=', ref('to'), null), bin('==', get(ref('to'), 'kind'), lit('space')), bin('==', get(ref('to'), 'board'), lit(c.board))]
   if (c.id === 'lands' && c.prop) return [bin('!=', ref('to'), null), bin('==', get(ref('to'), 'kind'), lit('space')), bin('!=', get(ref('to'), c.prop), null)]
+  if (c.id === 'moves' && c.piece) return [bin('==', get(ref('piece'), 'kind'), lit(c.piece))]
   return []
 }
 
 /** The `if` for an event and the rest of the condition. A text rest gives text, an AST rest gives an AST; with no rest the form of the rule's current `if` is kept. */
-function composeIf(c: EventChoice, rest: Expr | undefined, wasAst: boolean): Expr | undefined {
+function composeIf(c: EventChoice, rest: Expr | undefined, wasAst: boolean, def?: GameDefinition): Expr | undefined {
   const empty = rest === undefined || rest === ''
-  const text = leadText(c)
+  const text = leadText(c, def)
   if (text === null) return empty ? undefined : rest
   const ast = typeof rest === 'object' && rest !== null ? true : empty ? wasAst : false
-  if (ast) return andJoin([...leadNodes(c), ...(empty ? [] : [rest as Expr])])
+  if (ast) return andJoin([...leadNodes(c, def), ...(empty ? [] : [rest as Expr])])
   if (empty) return text
   const r = String(rest)
   return `${text} and ${needsParens(r) ? `(${r})` : r}`
@@ -245,7 +278,7 @@ export function sameFamily(a: EventId, b: EventId): boolean {
 }
 
 /** The rule with this event written into it. `rest` is the rest of the condition (the If row). Everything else on the rule is kept. */
-export function writeEvent(rule: RuleDef, c: EventChoice, rest: Expr | undefined): RuleDef {
+export function writeEvent(rule: RuleDef, c: EventChoice, rest: Expr | undefined, def?: GameDefinition): RuleDef {
   const out: RuleDef = { ...rule }
   delete out.of; delete out.action; delete out.timer
   if (c.id !== 'refuse') delete out.deny
@@ -261,26 +294,13 @@ export function writeEvent(rule: RuleDef, c: EventChoice, rest: Expr | undefined
     case 'other': return rule
     default: out.on = c.id
   }
-  const cond = composeIf(c, rest, wasAst)
+  const cond = composeIf(c, rest, wasAst, def)
   if (cond === undefined) { if (c.id === 'always' || c.id === 'refuse') out.if = ''; else delete out.if } else out.if = cond
   return out
 }
 
 /** The choice that reads back to this rule (what writeEvent needs to write it again). */
 export const choiceOf = (e: EventRead): EventChoice => { const { rest: _rest, ...c } = e; return c }
-
-// ── What a new choice starts as ──────────────────────────────────────────────
-
-const sharedZones = (def: GameDefinition): string[] => def.zones.filter(z => z.scope === 'shared' && z.id).map(z => z.id)
-
-/** The place a card is played onto: the shared place named like a discard or a table, else the second shared place, else the first. */
-export function defaultPlace(def: GameDefinition, leaving = false): string {
-  const ids = sharedZones(def)
-  const played = ids.find(id => /discard|played|play|table|centre|center|trick|pile/i.test(id))
-  if (!leaving && played) return played
-  const stock = def.components.find(c => c.scope !== 'player' && ids.includes(c.zone))?.zone
-  return (leaving ? stock : ids.find(id => id !== stock)) ?? ids[0] ?? ''
-}
 
 /** Space properties that can tell kinds of space apart (a ladder has `jump`), from the board's spaces. */
 export function spaceProps(def: GameDefinition): string[] {
@@ -290,19 +310,6 @@ export function spaceProps(def: GameDefinition): string[] {
     for (const k of valueIds(b.vars, 'space')) out.add(k)
   }
   return [...out]
-}
-
-/** What picking this event starts as. */
-export function startChoice(def: GameDefinition, id: EventId, timers: string[], prev?: EventChoice): EventChoice {
-  switch (id) {
-    case 'arrives': return { id, place: defaultPlace(def) }
-    case 'leaves': return { id, place: defaultPlace(def, true) }
-    case 'lands': return { id, prop: prev?.prop ?? spaceProps(def)[0] ?? '' }
-    case 'done': case 'refuse': return { id, action: prev?.action ?? '' }
-    case 'changes': { const w = watchChoices(def)[0]; return w ? { id, of: w.of } : { id } }
-    case 'clock': return { id, timer: timers[0] ?? '' }
-    default: return { id }
-  }
 }
 
 // ── The real trigger of a rule that fits no event ────────────────────────────

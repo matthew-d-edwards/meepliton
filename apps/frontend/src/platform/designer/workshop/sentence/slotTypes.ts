@@ -3,7 +3,7 @@
 // Pure functions over the rule AST and an Env; the menus and steppers that show them live in Slots.tsx and Formula.tsx.
 import type { Expr, GameDefinition, Lambda, Stmt, VarDef } from '../../../../engine/types'
 import { Arg, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lit, ref } from './ast'
-import { eventLabel, pieceNoun } from '../rules/events'
+import { eventPhrase } from '../rules/events'
 import type { MakeSpec } from '../commands'
 import { Choice, Env, amountPicks, boardChoices, choicesFor, declaredChoices, isPlayerBoard, describe, knownProps, valueNameOf, listPicks, playerRange, playerish, withNumber, withPiece, withPlayer } from './env'
 import { spaced } from './words'
@@ -442,12 +442,11 @@ export const headingIndex = (g: string): number => { const i = HEADING_ORDER.ind
 
 /** The heading of what a rule's event gives, in the words of the rule's "When" line. */
 function eventHeading(env: Env): string {
-  const noun = pieceNoun(env.def)
   const ev = env.events
-  if (ev.includes('piece')) return eventLabel('moves', noun)
-  if (ev.includes('old')) return eventLabel('changes', noun)
-  if (ev.includes('previous')) return eventLabel('turn', noun)
-  if (ev.includes('action')) return eventLabel('done', noun)
+  if (ev.includes('piece')) return eventPhrase(env.def, { id: 'moves' })
+  if (ev.includes('old')) return eventPhrase(env.def, { id: 'changes' })
+  if (ev.includes('previous')) return eventPhrase(env.def, { id: 'turn' })
+  if (ev.includes('action')) return eventPhrase(env.def, { id: 'done' })
   return 'Event'
 }
 

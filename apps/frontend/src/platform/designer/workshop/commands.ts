@@ -237,29 +237,6 @@ function addRule(def: GameDefinition, rule: Omit<RuleDef, 'id'>, base: string, m
   return { def: { ...def, rules: [...(def.rules ?? []), r] }, select: { kind: 'rule', id }, focus: `rules[${(def.rules ?? []).length}].${focus}`, message }
 }
 
-/** A rule that fires when a declared value of a piece, a place or a space changes, or when a count or calculation does (format reference 21.2). */
-export const whenWatched = (def: GameDefinition, of: string, said: string): CmdResult =>
-  addRule(def, { on: 'changed', of, do: [] }, `when ${said} changes`, `Added rule: when ${said} changes. Choose what happens.`, 'do')
-
-export const whenPieceMoves = (def: GameDefinition, pieceId: string, mode: 'arrives' | 'leaves'): CmdResult =>
-  addRule(def, { on: 'moved', if: mode === 'arrives' ? `piece.kind == "${pieceId}"` : `piece.kind == "${pieceId}" and from != null`, do: [] },
-    `when ${pieceId} ${mode === 'arrives' ? 'arrives' : 'leaves'}`, `Added rule: when ${pieceId} ${mode === 'arrives' ? 'arrives somewhere' : 'leaves a place'}. Choose what happens.`, 'do')
-
-export const whenPlaceChanges = (def: GameDefinition, placeId: string, mode: 'arrives' | 'leaves'): CmdResult =>
-  addRule(def, { on: 'moved', if: mode === 'arrives' ? `to != null and to.id == "${placeId}"` : `from != null and from.id == "${placeId}"`, do: [] },
-    `when something ${mode} ${placeId}`, `Added rule: when something ${mode === 'arrives' ? 'arrives in' : 'leaves'} ${placeId}. Choose what happens.`, 'do')
-
-export const whenValueChanges = (def: GameDefinition, valueId: string, reach: boolean): CmdResult =>
-  addRule(def, { on: 'changed', of: def.vars.find(v => v.id === valueId)?.scope === 'player' ? `player.${valueId}` : valueId, ...(reach ? { if: 'new >= 10' } : {}), do: [] },
-    reach ? `when ${valueId} reaches` : `when ${valueId} changes`, `Added rule: when ${valueId} ${reach ? 'reaches a number' : 'changes'}. Choose what happens.`, reach ? 'if' : 'do')
-
-export const whenActionDone = (def: GameDefinition, actionId: string): CmdResult =>
-  addRule(def, { on: 'acted', action: actionId, do: [] }, `after ${actionId}`, `Added rule: after ${actionId}. Choose what happens.`, 'do')
-
-export const neverAllow = (def: GameDefinition, actionId?: string): CmdResult =>
-  addRule(def, { on: 'check', ...(actionId ? { action: actionId } : {}), if: '', deny: 'That is not allowed right now.', do: [] },
-    actionId ? `never ${actionId}` : 'neverAllow', `Added a check${actionId ? ` for ${actionId}` : ''}. Say when to refuse it.`, 'if')
-
 export const asSoonAs = (def: GameDefinition, ifText = '', doText = ''): CmdResult =>
   addRule(def, { on: 'always', if: ifText, do: doText }, 'asSoonAs', 'Added a rule that is checked all the time. Say what to look for.', 'if')
 
