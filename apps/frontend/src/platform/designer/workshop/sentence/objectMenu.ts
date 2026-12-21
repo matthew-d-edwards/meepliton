@@ -1,0 +1,434 @@
+// The one table of what a game's objects offer. Every rules menu starts from the objects the designer made (places, pieces, boards, values,
+// players, stages, the game) and shows what each one can do (steps), be asked (tests) and raise (events). Nothing is listed that no object
+// of the game provides; what the designer adds later (picks, remembered values, rules) extends the same lists.
+// Docs: docs/ui-plans/rules-menu-audit.md section 5.
+import type { Expr, Stmt } from '../../../../engine/types'
+import type { SectionId } from '../sectionMap'
+import { assign, bin, call, cmd, get, hasOneOfYours, isNothing, isSomething, keyOf, lambda, lit, not, ref } from './ast'
+import { dealFromTop, directionsOfBoard, writePattern } from './patterns'
+import { amountKinds, generalNoun, itemsOf, pickClass } from './picks'
+import { Env, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
+import { spaced } from './words'
+import { bindElem, elemKindOf, listChoices, varType } from './slotTypes'
+import { formulaCondition } from './Formula'
+import { plainWords } from './plainText'
+
+/** One entry of an "Add step" or "Add condition" menu: a whole, valid piece the designer then edits. */
+export interface Starter<T> {
+  id: string
+  label: string
+  description?: string
+  make?: () => T
+  /** Picking it opens the value list of the new line straight away. */
+  opensValue?: boolean
+  /** A second level: the entry is an object, and its children are what it offers. */
+  children?: Starter<T>[]
+  /** The kind heading a first-level object sits under. */
+  heading?: string
+  /** Picking it opens this section instead (the thing it needs is made there). */
+  go?: SectionId
+  /** The step needs a pick of a space on this move; it is made first, then handed to `make`. */
+  newPick?: { start: string; from: string }
+  makeWith?: (pick: Expr) => T
+  /** Picking it makes a value of the game, then opens the menu again (nothing to put in the step yet). */
+  makes?: 'value'
+}
+
+export type ObjKind = 'this' | 'place' | 'board' | 'value' | 'die' | 'player' | 'stage' | 'game'
+/** One object of the game as a menu shows it. */
+export interface ObjectRow { kind: ObjKind; id: string; label: string; heading: string }
+
+const sharedPlaces = (env: Env): string[] => env.def.zones.filter(z => z.scope === 'shared' && z.id).map(z => z.id)
+const playerPlaces = (env: Env): string[] => env.def.zones.filter(z => z.scope === 'player' && z.id).map(z => z.id)
+const sentenceCase = (t: string): string => (t.length > 0 ? t[0].toUpperCase() + t.slice(1) : t)
+
+/** The place pieces start in, if that place is shared; else the first shared place. */
+function stockPlace(env: Env): string | undefined {
+  const fromSet = env.def.components.find(c => c.scope !== 'player' && env.def.zones.some(z => z.id === c.zone && z.scope === 'shared'))?.zone
+  return fromSet ?? sharedPlaces(env)[0]
+}
+function somePlace(env: Env): Expr | undefined {
+  const s = stockPlace(env); if (s) return ref(s)
+  const p = playerPlaces(env)[0]; return p ? get(ref('me'), p) : undefined
+}
+export { freshName }
+
+/** The pieces a rule can name: ones the player chose, and the one an event is about. */
+function pieceNouns(env: Env): string[] {
+  return [...env.params.filter(p => isPiecePick(p, env)).map(p => p.name), ...env.pieceVars]
+}
+
+/** No player is in reach: the game's start, a stage's start or end. "You" and "the next player" mean nothing there. */
+export const noPlayerHere = (env: Env): boolean => env.actionId === undefined && !env.noMe && !env.inPrompt && !env.events.includes('me') && env.playerVars.length === 0 && env.inputVars === undefined
+
+/** The sets that are dice: every piece of them has a number of sides. */
+export function dieSets(def: Env['def']): { id: string; sides: number }[] {
+  return def.components.flatMap(c => {
+    const sides = typeof c.props?.sides === 'number' ? c.props.sides : (c.items ?? []).length > 0 && (c.items ?? []).every(i => typeof i.props?.sides === 'number') ? Number(c.items?.[0].props?.sides) : 0
+    return sides > 0 ? [{ id: c.id, sides }] : []
+  })
+}
+
+const MAKE_ROWS: { id: string; label: string; go?: SectionId; makes?: 'value'; has: (env: Env) => boolean }[] = [
+  { id: 'make-pile', label: 'Make a pile\u2026', go: 'board', has: env => sharedPlaces(env).length > 0 },
+  { id: 'make-hand', label: 'Make a hand\u2026', go: 'board', has: env => playerPlaces(env).length > 0 },
+  { id: 'make-board', label: 'Make a board\u2026', go: 'board', has: env => (env.def.boards ?? []).length > 0 },
+  { id: 'make-value', label: 'Make a value\u2026', makes: 'value', has: env => env.def.vars.length > 0 },
+]
+
+// ── The objects ──────────────────────────────────────────────────────────────
+
+/** Every object of the game a rule can act on, in the order the menus list them (what this move or event is about, then the game's own things). */
+export function objectsOf(env: Env): ObjectRow[] {
+  const out: ObjectRow[] = []
+  if (env.actionId !== undefined || env.inPrompt) out.push({ kind: 'this', id: 'this', label: env.inPrompt ? 'This answer' : 'This move', heading: 'This move' })
+  else if (env.events.length > 0 || env.pieceVars.length > 0) out.push({ kind: 'this', id: 'this', label: 'This event', heading: 'This move' })
+  for (const z of env.def.zones) if (z.id) out.push({ kind: 'place', id: z.id, label: z.label || spaced(z.id), heading: 'Places' })
+  for (const d of dieSets(env.def)) out.push({ kind: 'die', id: d.id, label: spaced(d.id), heading: 'Dice' })
+  for (const b of env.def.boards ?? []) if (b.id) out.push({ kind: 'board', id: b.id, label: b.label || spaced(b.id), heading: 'Boards' })
+  for (const v of env.def.vars) if (v.id && v.compute === undefined) out.push({ kind: 'value', id: v.id, label: v.label || spaced(v.id), heading: 'Values' })
+  out.push({ kind: 'player', id: 'players', label: 'Players', heading: 'Built in' })
+  if (env.def.phases.length > 1) out.push({ kind: 'stage', id: 'stages', label: 'Stages', heading: 'Built in' })
+  out.push({ kind: 'game', id: 'game', label: 'Game', heading: 'Built in' })
+  return out
+}
+
+const mk = <T,>(f: () => T): (() => T) => f
+
+/** What a place does: shuffle, deal, draw, lay out, gather, send its top piece on. One row for each real target. */
+function placeActions(env: Env, id: string): Starter<Stmt>[] {
+  const z = env.def.zones.find(x => x.id === id)
+  if (!z) return []
+  const out: Starter<Stmt>[] = []
+  const me = !noPlayerHere(env)
+  const label = (x: string): string => zoneLabel(env.def, x)
+  const self: Expr = z.scope === 'shared' ? ref(id) : get(ref('me'), id)
+  const mine = z.scope === 'player'
+  if (mine && !me) return []
+  const noun = generalNoun(env.def)
+  const others = sharedPlaces(env).filter(x => x !== id)
+  const hands = playerPlaces(env)
+  if (!mine) {
+    out.push({ id: `shuffle-${id}`, label: 'Shuffle', make: mk(() => cmd('shuffle', ref(id))) })
+    for (const h of hands) {
+      const nm = freshName(env, 'p')
+      out.push({ id: `deal-${id}-${h}`, label: `Deal 5 to each ${label(h)}`, make: mk(() => ({ op: 'foreach', var: nm, in: ref('players'), do: [dealFromTop(ref(id), get(ref(nm), h), 5)] } as Stmt)) })
+      if (me) draws(env, id, h, out)
+    }
+    for (const t of others) out.push({ id: `layout-${id}-${t}`, label: `Lay out 3 on ${label(t)}`, make: mk(() => dealFromTop(ref(id), ref(t), 3)) })
+    for (const t of others) out.push({ id: `gather-${t}-${id}`, label: `Gather ${label(t)} into ${label(id)}`, make: mk(() => cmd('move', ref(t), ref(id))) })
+  }
+  // The top piece goes on to another place: one row for each.
+  const top: Expr = call('last', self)
+  for (const t of others) out.push({ id: `top-${id}-${t}`, label: `Move the top ${noun} to ${label(t)}`, make: mk(() => cmd('move', top, ref(t))) })
+  if (me) for (const h of hands.filter(x => x !== id)) out.push({ id: `top-${id}-me-${h}`, label: `Move the top ${noun} to your ${label(h)}`, make: mk(() => cmd('move', top, get(ref('me'), h))) })
+  return out
+}
+
+/**
+ * "You draw", "Next player draws": from a shared place into a player's place. A rule that reacts to a move runs after the move's own steps.
+ * When those passed the turn, `current` is already the player after the one who played; when they did not it is still the one who played.
+ */
+function draws(env: Env, from: string, into: string, out: Starter<Stmt>[]): void {
+  const src = zoneLabel(env.def, into)
+  const draw = (id: string, label: string, who: () => Expr, n: number): void => { out.push({ id: `${id}-${from}-${into}`, label, make: mk(() => dealFromTop(ref(from), get(who(), into), n)) }) }
+  const me = (): Expr => ref('me')
+  if (env.noMe && env.turnPassed !== undefined) {
+    const kept = (suffix: string, id: string): void => {
+      draw(`drawPlayed${id}`, `The player who played draws${suffix} into ${src}`, me, 1)
+      draw(`drawNext${id}`, `The player whose turn is next draws${suffix} into ${src}`, () => call('next', ref('me')), 1)
+      draw(`drawNext2${id}`, `The player whose turn is next draws${suffix} 2 into ${src}`, () => call('next', ref('me')), 2)
+    }
+    const passed = (suffix: string, id: string): void => {
+      draw(`drawPlayed${id}`, `The player who played draws${suffix} into ${src}`, () => call('prev', ref('me')), 1)
+      draw(`drawNext${id}`, `The player whose turn is next draws${suffix} into ${src}`, me, 1)
+      draw(`drawNext2${id}`, `The player whose turn is next draws${suffix} 2 into ${src}`, me, 2)
+    }
+    if (env.turnPassed === 'yes') passed('', '')
+    else if (env.turnPassed === 'no') kept('', '')
+    else { kept(' (the move leaves the turn)', ''); passed(' (the move passes the turn)', 'P') }
+  } else {
+    draw('drawMe', `You draw into ${src}`, me, 1)
+    draw('drawNext', `Next player draws into ${src}`, () => call('next', ref('me')), 1)
+    draw('drawNext2', `Next player draws 2 into ${src}`, () => call('next', ref('me')), 2)
+  }
+}
+
+/** Where a piece can be sent: each shared place, each player's own place, and each space the move has a pick of. */
+function destinations(env: Env, not1?: Expr): { node: Expr; label: string; id: string }[] {
+  const out: { node: Expr; label: string; id: string }[] = []
+  const me = !noPlayerHere(env)
+  const keep = (n: Expr): boolean => not1 === undefined || keyOf(n) !== keyOf(not1)
+  for (const z of env.def.zones) {
+    if (!z.id) continue
+    if (z.scope === 'shared') { if (keep(ref(z.id))) out.push({ node: ref(z.id), label: zoneLabel(env.def, z.id), id: z.id }) }
+    else if (me) { const n = get(ref('me'), z.id); if (keep(n)) out.push({ node: n, label: `your ${zoneLabel(env.def, z.id)}`, id: `me-${z.id}` }) }
+  }
+  for (const p of env.params) if (pickClass(p) === 'one' && !p.numeric && itemsOf(p.from, env.def) === 'space') out.push({ node: ref(p.name), label: describe(ref(p.name), env) ?? p.name, id: `pick-${p.name}` })
+  return out
+}
+
+/** What this move or this event is about: the pieces and spaces it names, and what can be done with each. */
+function thisActions(env: Env): Starter<Stmt>[] {
+  const out: Starter<Stmt>[] = []
+  const said = (x: Expr): string => describe(x, env) ?? 'it'
+  for (const nm of pieceNouns(env)) {
+    const p = ref(nm)
+    const pick = env.params.find(x => x.name === nm)
+    for (const d of destinations(env, pick?.from)) out.push({ id: `to-${nm}-${d.id}`, label: `Move ${said(p)} to ${d.label}`, make: mk(() => cmd('move', p, d.node)) })
+    out.push({ id: `remove-${nm}`, label: `Remove ${said(p)}`, make: mk(() => cmd('destroy', p)) })
+  }
+  for (const p of env.params.filter(x => pickClass(x) === 'amounts')) {
+    const from = playerPlaces(env)[0] && !noPlayerHere(env) ? get(ref('me'), playerPlaces(env)[0]) : somePlace(env)
+    const dests = destinations(env, from).filter(d => !d.id.startsWith('pick-'))
+    const by = amountKinds(p, env.def)?.by
+    for (const d of dests) if (from) out.push({ id: `moveAmounts-${p.name}-${d.id}`, label: `Move ${said(ref(p.name))} to ${d.label}`, make: mk(() => cmd('moveAmounts', from, d.node, ref(p.name), ...(by ? [lit(by)] : []))) })
+  }
+  if (env.inPrompt) {
+    out.push({ id: 'resume', label: 'Go ahead with the move the player was about to make', make: mk(() => cmd('resume')) })
+    out.push({ id: 'cancel', label: 'Cancel the move the player was about to make', make: mk(() => cmd('cancel')) })
+  }
+  return out
+}
+
+/** What a value does: add to it, take from it, set it. */
+function valueActions(env: Env, id: string): Starter<Stmt>[] {
+  const v = env.def.vars.find(x => x.id === id)
+  if (!v || v.compute !== undefined) return []
+  if (v.scope !== 'shared' && noPlayerHere(env)) return []
+  const target: Expr = v.scope === 'shared' ? ref(v.id) : get(ref('me'), v.id)
+  const kind = varType(v)
+  const dc = declaredChoices(env.def, id)
+  const out: Starter<Stmt>[] = []
+  if (kind === 'number') {
+    out.push({ id: `add-${id}`, label: 'Add', make: mk(() => assign(target, bin('+', target, 1))) })
+    out.push({ id: `sub-${id}`, label: 'Take away', make: mk(() => assign(target, bin('-', target, 1))) })
+  }
+  const first: Expr = dc ? (typeof dc.values[0] === 'number' ? dc.values[0] : lit(String(dc.values[0]))) : kind === 'bool' ? true : kind === 'text' ? lit('') : 0
+  out.push({ id: `set-${id}`, label: dc ? 'Set to one of its choices' : kind === 'bool' ? 'Set to yes or no' : kind === 'text' ? 'Set to some words' : 'Set to\u2026', make: mk(() => assign(target, first)) })
+  return out
+}
+
+function playerActions(env: Env): Starter<Stmt>[] {
+  const out: Starter<Stmt>[] = []
+  if (!noPlayerHere(env)) out.push({ id: 'pass', label: 'Pass the turn to the next player', make: mk(() => assign(ref('current'), call('next', ref('me')))) })
+  out.push(...questionStarters(env))
+  return out
+}
+
+function stageActions(env: Env): Starter<Stmt>[] {
+  return env.def.phases.filter(p => p.id).map(p => ({ id: `goto-${p.id}`, label: `Go to ${p.label || spaced(p.id)}`, make: mk(() => cmd('goto', lit(p.id))) }))
+}
+
+function gameActions(env: Env): Starter<Stmt>[] {
+  return [
+    { id: 'end', label: 'End the game', description: 'You win. Change who wins afterwards.', make: mk(() => cmd('endGame', { op: 'list', items: [noPlayerHere(env) ? call('first', ref('players')) : ref('me')] })) },
+    { id: 'log', label: 'Write in the log', make: mk(() => cmd('log', lit('Something happened.'))) },
+    ...env.procedures.map(p => ({ id: `proc-${p.id}`, label: `Run ${spaced(p.id)}`, make: mk(() => cmd(p.id, ...p.params.map(() => 0 as Expr))) }) as Starter<Stmt>),
+  ]
+}
+
+/** A board: put a piece on one of its spaces. The space is picked on the move, made here when the move has none. */
+function boardActions(env: Env, id: string): Starter<Stmt>[] {
+  const out: Starter<Stmt>[] = []
+  const space = env.params.find(p => pickClass(p) === 'one' && !p.numeric && itemsOf(p.from, env.def) === 'space')
+  const noun = generalNoun(env.def)
+  const target = (put: (to: Expr) => Stmt): Pick<Starter<Stmt>, 'make' | 'makeWith' | 'newPick'> => (space
+    ? { make: mk(() => put(ref(space.name))) }
+    : env.actionId !== undefined ? { newPick: { start: 'Space', from: `spaces(${id})` }, makeWith: (n: Expr) => put(n) } : {})
+  if (noPlayerHere(env) && env.actionId === undefined) return out
+  for (const nm of pieceNouns(env)) {
+    const p = ref(nm)
+    const t = target(to => cmd('move', p, to))
+    if (t.make || t.makeWith) out.push({ id: `put-${nm}-${id}`, label: `Put ${describe(p, env) ?? nm} on a space`, ...t })
+  }
+  const supplies = playerPlaces(env).filter(h => env.def.components.some(c => c.zone === h))
+  for (const h of supplies) {
+    if (noPlayerHere(env)) continue
+    const t = target(to => dealFromTop(get(ref('me'), h), to, 1))
+    if (t.make || t.makeWith) out.push({ id: `putTop-${h}-${id}`, label: `Put the top ${noun} of ${zoneLabel(env.def, h)} on a space`, ...t })
+  }
+  return out
+}
+
+/** The actions of one object. */
+export function actionsOf(env: Env, obj: ObjectRow): Starter<Stmt>[] {
+  switch (obj.kind) {
+    case 'this': return thisActions(env)
+    case 'place': return placeActions(env, obj.id)
+    case 'board': return boardActions(env, obj.id)
+    case 'value': return valueActions(env, obj.id)
+    case 'player': return playerActions(env)
+    case 'stage': return stageActions(env)
+    case 'game': return gameActions(env)
+    default: return []
+  }
+}
+
+/** The "Add step" menu: the objects this game has, each with what it can do; then the steps that are not about one object. */
+export function stepMenu(env: Env): Starter<Stmt>[] {
+  const out: Starter<Stmt>[] = []
+  for (const o of objectsOf(env)) {
+    const kids = actionsOf(env, o)
+    if (kids.length > 0) out.push({ id: `obj-${o.kind}-${o.id}`, label: o.label, heading: o.heading, children: kids })
+  }
+  for (const m of MAKE_ROWS) if (!m.has(env) && (env.actionId !== undefined || env.events.length > 0 || noPlayerHere(env))) out.push({ id: m.id, label: m.label, heading: 'Make', go: m.go, makes: m.makes })
+  const a = somePlace(env)
+  out.push({ id: 'if', label: 'If\u2026', heading: 'Steps', make: mk(() => ({ op: 'if', cond: defaultCondition(env), then: [] } as Stmt)) })
+  out.push({
+    id: 'foreach', label: 'Repeat for each\u2026', heading: 'Steps',
+    children: [
+      { id: 'foreachPlayer', label: 'Player', make: mk(() => ({ op: 'foreach', var: freshName(env, 'p'), in: ref('players'), do: [] } as Stmt)) },
+      ...(a ? [{ id: 'foreachMatch', label: sentenceCase(generalNoun(env.def)), make: mk(() => { const nm = freshName(env, 'c'); const e2 = withPiece(env, nm); return { op: 'foreach', var: nm, in: call('filter', a, lambda(nm, defaultCondition(e2))), do: [] } as Stmt }) } as Starter<Stmt>] : []),
+    ],
+  })
+  out.push({ id: 'remember', label: 'Remember\u2026', heading: 'Steps', description: 'Work something out once, give it a name, and use the name later.', make: mk(() => ({ op: 'var', name: freshName(env, 'total'), value: 0 } as Stmt)) })
+  return out
+}
+
+/** "Ask a player a question": one entry for each question the game has. */
+function questionStarters(env: Env): Starter<Stmt>[] {
+  const prompts = env.def.prompts ?? []
+  const piece: Expr | undefined = pieceNouns(env)[0] ? ref(pieceNouns(env)[0]) : undefined
+  const given = (n: number): Expr[] => Array.from({ length: n }, () => piece ?? 0)
+  const said = (p: { id: string; text: Expr }): string => {
+    const w = plainWords(p.text)
+    return w ? `\u201C${w.length > 50 ? `${w.slice(0, 47)}...` : w}\u201D` : p.id
+  }
+  return [
+    ...prompts.filter(p => p.id).map(p => ({ id: `ask-${p.id}`, label: `Ask ${said(p)}`, make: () => cmd('prompt', ref('me'), lit(p.id), ...given((p.params ?? []).length)) } as Starter<Stmt>)),
+    ...(env.canHold ? prompts.filter(p => p.id).map(p => ({
+      id: `hold-${p.id}`, label: `First ask ${said(p)}, then carry on`, description: 'Holds this move until the player answers. It goes first.',
+      make: () => cmd('hold', lit(p.id), ...given((p.params ?? []).length)),
+    } as Starter<Stmt>)) : []),
+  ]
+}
+
+/** A first test to edit: the first piece in hand is a first value of its best column, else the first place is not empty, else a value is at least 1. */
+function defaultConditionRaw(env: Env): Expr {
+  const noun = pieceNouns(env)[0]
+  const col = bestColumn(env.def)
+  if (noun && col) return bin('==', get(ref(noun), col), firstColumnValue(env.def, col))
+  const a = somePlace(env)
+  if (a) return isSomething(a)
+  const v = env.def.vars.find(x => x.compute === undefined)
+  if (v) return bin('>=', v.scope === 'shared' ? ref(v.id) : get(ref('me'), v.id), 1)
+  return bin('==', 1, 1)
+}
+
+/** The most entries "Add condition" shows at once; the rest sit behind "More\u2026". */
+export const CONDITION_CAP = 8
+
+/** Piece columns that tell pieces apart (two or more values), the most telling first. */
+function tellingColumns(def: Env['def']): string[] {
+  return [...knownProps(def)].filter(([, vs]) => vs.length > 1).sort((a, b) => b[1].length - a[1].length).map(([k]) => k)
+}
+
+/**
+ * The tests "Add condition" offers, each a whole "subject, test, value" sentence in the game's own words, typed to what the rule is about:
+ * a rule about a piece (a card played, a card chosen) offers that piece's columns first, a rule about a changed value offers the new value first.
+ * Past `CONDITION_CAP` the rest go behind "More\u2026".
+ */
+/** The tests a walk can ask of one link or one space: each value it has. */
+function subjectStarters(env: Env): Starter<Expr>[] {
+  const out: Starter<Expr>[] = []
+  for (const [nm, sub] of Object.entries(env.subjects ?? {})) {
+    const who = sentenceCase(sub.word)
+    for (const col of sub.cols) {
+      const dc = declaredChoices(env.def, col)
+      const bv = (env.def.boards ?? []).flatMap(b => b.vars ?? []).find(v => v.id === col)
+      const first: Expr = dc ? (typeof dc.values[0] === 'number' ? dc.values[0] : lit(String(dc.values[0]))) : bv?.type === 'toggle' || typeof bv?.initial === 'boolean' ? true : bv?.type === 'number' || typeof bv?.initial === 'number' ? 1 : lit('')
+      out.push({ id: `is-${nm}-${col}`, label: `${who}\u2019s ${spaced(col)} is\u2026`, opensValue: true, make: () => bin('==', get(ref(nm), col), first) })
+    }
+  }
+  return out
+}
+
+/** For every space a rule can name (a pick of a space, the item of "only those that", a walk's space): it is empty, it has a piece, it has one of yours (when pieces can belong to a player). */
+function spaceStarters(env: Env): Starter<Expr>[] {
+  const mine = env.def.components.some(c => c.scope === 'player')
+  const noun = generalNoun(env.def)
+  const names: { name: string; who: string }[] = [
+    ...env.params.filter(p => pickClass(p) === 'one' && !p.numeric && itemsOf(p.from, env.def) === 'space').map(p => ({ name: p.name, who: sentenceCase(describe(ref(p.name), env) ?? p.name) })),
+    ...(env.placeVars ?? []).map(nm => ({ name: nm, who: sentenceCase(describe(ref(nm), env) ?? nm) })),
+    ...Object.entries(env.subjects ?? {}).filter(([, sub]) => sub.kind === 'space').map(([nm, sub]) => ({ name: nm, who: sentenceCase(sub.word) })),
+  ]
+  return names.flatMap(({ name, who }) => [
+    { id: `spaceEmpty-${name}`, label: `${who} is empty`, make: () => isNothing(ref(name)) },
+    { id: `spaceHas-${name}`, label: `${who} has a ${noun}`, make: () => isSomething(ref(name)) },
+    ...(mine ? [{ id: `spaceMine-${name}`, label: `${who} has one of yours`, make: () => hasOneOfYours(ref(name)) }] : []),
+  ] as Starter<Expr>[])
+}
+
+/** "Any of a list…", "Every one of a list…", "None of a list…": a test over the spaces of the board (else the first list in reach), to change to the list and test wanted. */
+function quantifierStarters(env: Env): Starter<Expr>[] {
+  const board = (env.def.boards ?? []).find(b => b.id && b.scope !== 'player')
+  const L = board ? call('spaces', ref(board.id)) : listChoices(env)[0]?.node
+  if (L === undefined) return []
+  const make = (quant: 'any' | 'all' | 'none') => (): Expr => {
+    const nm = freshName(env, 'x')
+    const ek = elemKindOf(L, env)
+    const c = call(quant === 'all' ? 'all' : 'any', L, lambda(nm, formulaCondition(bindElem(env, nm, ek))))
+    return quant === 'none' ? not(c) : c
+  }
+  return [{ id: 'anyOf', label: 'Any of a list\u2026', make: make('any') }, { id: 'allOf', label: 'Every one of a list\u2026', make: make('all') }, { id: 'noneOf', label: 'None of a list\u2026', make: make('none') }]
+}
+
+/** What a board can be asked once it holds pieces: it is full, and (with pieces that belong to players) any player has a line of them. */
+function boardStarters(env: Env): Starter<Expr>[] {
+  const b = (env.def.boards ?? []).find(x => x.id && x.scope !== 'player')
+  if (!b) return []
+  const board = ref(b.id)
+  const name = b.label || spaced(b.id)
+  const out: Starter<Expr>[] = [{ id: 'boardFull', label: `${sentenceCase(name)} is full`, make: () => writePattern('full', { board }, env) }]
+  if (env.def.components.some(c => c.scope === 'player') && directionsOfBoard(env.def, b.id).length > 0) out.push({ id: 'anyLine', label: `Any player has 3 in a line on ${name}`, make: () => writePattern('anyLine', { n: 3, board }, env) })
+  return out
+}
+
+/** "<place> holds the amounts chosen": one for each place that can pay, for each pick of amounts. */
+function amountStarters(env: Env): Starter<Expr>[] {
+  const out: Starter<Expr>[] = []
+  const places = [playerPlaces(env)[0] ? get(ref('me'), playerPlaces(env)[0]) : undefined, stockPlace(env) ? ref(stockPlace(env) as string) : undefined].filter((x): x is Expr => x !== undefined)
+  for (const p of env.params.filter(x => pickClass(x) === 'amounts')) {
+    const by = amountKinds(p, env.def)?.by
+    for (const pl of places) out.push({ id: `holds-${p.name}-${keyOf(pl)}`, label: `${sentenceCase(describe(pl, env) ?? 'it')} holds ${describe(ref(p.name), env) ?? p.name}`, make: () => call('hasAmounts', pl, ref(p.name), ...(by ? [lit(by)] : [])) })
+  }
+  return out
+}
+
+function conditionStartersRaw(env: Env): Starter<Expr>[] {
+  if (env.subjects) return [...subjectStarters(env), ...spaceStarters(env)]
+  const a = somePlace(env)
+  const cols = tellingColumns(env.def)
+  const nouns = pieceNouns(env).slice(0, 2)
+  const nv = env.def.vars.find(x => x.compute === undefined && varType(x) === 'number')
+  const pz = playerPlaces(env)[0]
+  const dc = env.watchName ? declaredChoices(env.def, env.watchName) : null
+  const first: Expr = dc ? (typeof dc.values[0] === 'number' ? dc.values[0] : lit(String(dc.values[0]))) : 0
+  const said = (n: Expr): string => describe(n, env) ?? 'it'
+  const out: Starter<Expr>[] = []
+  if (env.events.includes('new')) out.push({ id: 'newIs', label: 'The new value is\u2026', opensValue: true, make: () => bin('==', ref('new'), first) })
+  for (const nm of nouns) for (const col of cols.slice(0, 3)) out.push({ id: `is-${nm}-${col}`, label: `${sentenceCase(said(ref(nm)))}\u2019s ${spaced(col)} is\u2026`, opensValue: true, make: () => bin('==', get(ref(nm), col), firstColumnValue(env.def, col)) })
+  const col0 = cols[0]
+  if (col0 && nouns[0] && a) out.push({ id: 'match', label: `${sentenceCase(said(ref(nouns[0])))}\u2019s ${spaced(col0)} is the same as ${said(a)}\u2019s top ${generalNoun(env.def)}`, make: () => bin('==', get(ref(nouns[0]), col0), get(call('last', a), col0)) })
+  if (a) {
+    out.push({ id: 'empty', label: `${sentenceCase(said(a))} is empty`, make: () => isNothing(a) })
+    out.push({ id: 'notEmpty', label: `${sentenceCase(said(a))} is not empty`, make: () => isSomething(a) })
+  }
+  if (nv) { const sv = nv.scope === 'shared' ? ref(nv.id) : get(ref('me'), nv.id); out.push({ id: 'compare', label: `${sentenceCase(said(sv))} is at least\u2026`, make: () => bin('>=', sv, 1) }) }
+  if (pz) out.push({ id: 'anyPlayer', label: `Any player has an empty ${zoneLabel(env.def, pz)}`, make: () => { const nm = freshName(env, 'p'); return call('any', ref('players'), lambda(nm, isNothing(get(ref(nm), pz)))) } })
+  out.unshift(...spaceStarters(env), ...amountStarters(env))
+  out.push(...boardStarters(env), ...quantifierStarters(env))
+  if (out.length === 0) out.push({ id: 'compare', label: 'A number is at least\u2026', make: () => bin('>=', 1, 1) })
+  if (out.length <= CONDITION_CAP) return out
+  return [...out.slice(0, CONDITION_CAP - 1), { id: 'more', label: 'More\u2026', children: out.slice(CONDITION_CAP - 1) }]
+}
+
+function rebindStarters<T>(list: Starter<T>[]): Starter<T>[] {
+  return list.map(s => ({ ...s, label: s.id.startsWith('drawMe') ? s.label.replace(/^You draw/, 'The current player draws') : s.id.startsWith('drawNext') ? s.label.replace(/^Next player draws/, 'The player after them draws') : s.label, ...(s.make ? { make: (): T => rebindMe((s.make as () => T)()) } : {}), ...(s.children ? { children: rebindStarters(s.children) } : {}) }))
+}
+export const stepStarters = (env: Env): Starter<Stmt>[] => (env.noMe ? rebindStarters(stepMenu(env)) : stepMenu(env))
+export const conditionStarters = (env: Env): Starter<Expr>[] => (env.noMe ? rebindStarters(conditionStartersRaw(env)) : conditionStartersRaw(env))
+export const defaultCondition = (env: Env): Expr => (env.noMe ? rebindMe(defaultConditionRaw(env)) : defaultConditionRaw(env))
+
+export { withPiece, withPlayer }

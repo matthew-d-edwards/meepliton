@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GameDefinition, RuleDef } from '../../../../engine/types'
 import { envForRule } from './env'
-import { stepStarters } from './defaults'
+import { stepStarters } from './objectMenu'
 
 const game = (actions: { id: string; effect: string }[]): GameDefinition => ({
   schemaVersion: 4, meta: { name: 'T', description: '', minPlayers: 2, maxPlayers: 4 },
@@ -42,18 +42,18 @@ describe('whether the turn has passed when a rule reacts to a move', () => {
   })
 })
 
-describe('the Move… presets', () => {
+describe('the step menu is made of the game\u2019s objects', () => {
   const entries = (d: GameDefinition) => stepStarters(envForRule(d, { id: 'r', on: 'turn', do: '' } as unknown as RuleDef))
-  it('keeps every preset together under one Move… heading, with deal, shuffle and play in it', () => {
+  it('lists each place by its name, with what it can do one level down', () => {
     const top = entries(game([{ id: 'x', effect: '' }]))
-    const move = top.find(s => s.label === 'Move\u2026')
-    expect(move?.children?.some(c => /^Deal 5 from Stock to each Hand$/.test(c.label))).toBe(true)
-    expect(move?.children?.some(c => /^Shuffle Stock$/.test(c.label))).toBe(true)
-    expect(move?.children?.some(c => /^Play /.test(c.label))).toBe(true)
+    const stock = top.find(s => s.label === 'Stock')
+    expect(stock?.children?.some(c => /^Deal 5 to each Hand$/.test(c.label))).toBe(true)
+    expect(stock?.children?.some(c => c.label === 'Shuffle')).toBe(true)
+    expect(stock?.children?.some(c => /^Move the top card to Discard$/.test(c.label))).toBe(true)
     expect(top.some(s => /^You draw/.test(s.label))).toBe(false)
   })
   it('builds the deal from words the engine already has', () => {
-    const deal = entries(game([{ id: 'x', effect: '' }])).find(s => s.label === 'Move\u2026')?.children?.find(c => /^Deal/.test(c.label))
+    const deal = entries(game([{ id: 'x', effect: '' }])).find(s => s.label === 'Stock')?.children?.find(c => /^Deal/.test(c.label))
     expect(deal?.make).toBeTypeOf('function')
     expect(JSON.stringify(deal?.make?.())).toContain('"foreach"')
   })

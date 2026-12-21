@@ -4,7 +4,7 @@
 import { ReactNode } from 'react'
 import type { Expr, Lambda } from '../../../../engine/types'
 import { Arg, call, get, isBin, isNothing, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lambda, lit, ref, bin } from './ast'
-import { freshName } from './defaults'
+import { freshName } from './objectMenu'
 import { Choice, DeclaredChoices, Env, Expect, Remembered, boardChoices, isPiecePick, choiceLabel, choicesFor, declaredChoices, describe, isPlaceNode, knownProps, litOrNumber, playerish, userCall, valueNameOf } from './env'
 import { MessageEditor, readMessage } from './LogMessage'
 import { Blank, PATTERNS, PATTERN_BY_ID, Pattern, directionWord, directionsOfBoard, readPattern, startPattern } from './patterns'

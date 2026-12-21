@@ -7,9 +7,9 @@ import { WorkshopContext } from '../ctx'
 import {
   andJoin, andList, assign, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isNothing, isRef, isSomething, keyOf, lambda, lit, not, orJoin, orList, readEmptiness, ref,
 } from './ast'
-import { Starter, conditionStarters, defaultCondition, freshName, stepStarters } from './defaults'
+import { Starter, conditionStarters, defaultCondition, freshName, stepStarters } from './objectMenu'
 import * as C from '../commands'
-import { Env, baseEnv, choicesFor, paramsFor, describe, playerish, valueNameOf, withNumber, withPiece, withPlayer, withRemembered } from './env'
+import { Env, choicesFor, describe, playerish, valueNameOf, withNumber, withPiece, withPlayer, withRemembered } from './env'
 import { plainWords } from './plainText'
 import { FormulaSlot, ListSlot, PatternSlot, PickSlot, ValueSlot, bindElem, classify, elemKindOf, isFormula, isList, rememberOf } from './Formula'
 import { DraftInput, openNextValueMenu } from './Slots'
@@ -39,14 +39,14 @@ export function Chip({ e, env }: { e: Expr; env: Env }) {
 
 // ── Add menus ────────────────────────────────────────────────────────────────
 
-const toEntry = <T,>(s: Starter<T>): MenuEntry => ({ id: s.id, label: s.label, group: 'add', description: s.description, disabled: s.disabled, fix: s.disabled && s.fix ? `New ${s.fix}` : undefined, children: s.children?.map(toEntry) })
+const toEntry = <T,>(s: Starter<T>): MenuEntry => ({ id: s.id, label: s.label, group: 'add', heading: s.heading, description: s.description, children: s.children?.map(toEntry) })
 const flatStarters = <T,>(list: Starter<T>[]): Starter<T>[] => list.flatMap(s => [s, ...(s.children ? flatStarters(s.children) : [])])
 function findStarter<T>(list: Starter<T>[], id: string): Starter<T> | undefined {
   for (const s of list) { if (s.id === id) return s; const c = s.children ? findStarter(s.children, id) : undefined; if (c) return c }
   return undefined
 }
 
-function AddMenu<T>({ label, title, starters, onPick, onFix, ro, small, name }: { label: string; title: string; starters: Starter<T>[]; onPick: (n: T) => void; /** A greyed entry that can make what it lacks: make it, then do the entry. */ onFix?: (s: Starter<T>) => void; ro: boolean; small?: boolean; name?: string }) {
+function AddMenu<T>({ label, title, starters, onPick, onSpecial, ro, small, name }: { label: string; title: string; starters: Starter<T>[]; onPick: (n: T) => void; /** An entry that is not a plain step (it opens a section, or needs a pick made first): true when handled. */ onSpecial?: (s: Starter<T>) => boolean; ro: boolean; small?: boolean; name?: string }) {
   const [at, setAt] = useState<{ x: number; y: number } | null>(null)
   const btn = useRef<HTMLButtonElement>(null)
   if (ro) return null
@@ -59,7 +59,7 @@ function AddMenu<T>({ label, title, starters, onPick, onFix, ro, small, name }: 
       </button>
       {at && (
         <ActionMenu title={title} entries={entries} at={at}
-          onPick={e => { setAt(null); const s = findStarter(starters, e.id); if (s?.disabled && s.fix && onFix) { onFix(s); window.setTimeout(() => btn.current?.focus(), 0); return } if (s?.opensValue) openNextValueMenu(); if (s?.make) onPick(s.make()); window.setTimeout(() => btn.current?.focus(), 0) }}
+          onPick={e => { setAt(null); const s = findStarter(starters, e.id); if (s && onSpecial?.(s)) { window.setTimeout(() => btn.current?.focus(), 0); return } if (s?.opensValue) openNextValueMenu(); if (s?.make) onPick(s.make()); window.setTimeout(() => btn.current?.focus(), 0) }}
           onClose={() => { setAt(null); window.setTimeout(() => btn.current?.focus(), 0) }} />
       )}
     </>
@@ -624,23 +624,22 @@ export function StepList({ steps, env, onChange, ro, addLabel = 'Add step' }: { 
       </li>,
     )
   })
-  // A greyed preset that lacks a hand, a pile or a pick: make it here, then add the step as if it had been there.
-  const fixStarter = (st: Starter<Stmt>): void => {
-    if (!ws || !st.fix) return
-    const r = C.makeNeeded(ws.def, st.fix, cur.actionId)
-    if (!r) return
-    const nd = baseEnv(r.def).def
-    const act = r.def.actions.find(a => a.id === cur.actionId)
-    const next = { ...cur, def: nd, params: st.fix === 'pick' ? paramsFor(r.def, act?.params) : cur.params }
-    const again = flatStarters(stepStarters(next)).find(x => x.id === st.id)
-    ws.commit(`New ${st.fix}`, () => r)
-    if (again && !again.disabled && again.make) onChange([...steps, again.make()])
+  // An entry that jumps to Board & pieces ("Make a pile"), or that puts a piece on a space the move has no pick of yet: the pick is made first.
+  const special = (st: Starter<Stmt>): boolean => {
+    if (st.go) { ws?.goSection(st.go); return true }
+    if (st.makes === 'value') { ws?.commit('Add a value', d => C.addValue(d)); return true }
+    if (!st.newPick || !st.makeWith || !ws) return false
+    const made = C.makeHere(ws.def, { kind: 'pick', actionId: cur.actionId, start: st.newPick.start, from: st.newPick.from }, st.newPick.start)
+    if (!made) return false
+    ws.commit(`New ${st.newPick.start.toLowerCase()}`, made.cmd)
+    onChange([...steps, st.makeWith(made.node)])
+    return true
   }
   return (
     <div className="dz-steps">
       {steps.length === 0 && <p className="dz-hint">No steps.</p>}
       {steps.length > 0 && <ol className="dz-steplist">{items}</ol>}
-      <AddMenu label={addLabel} title="Add a step" starters={stepStarters(cur)} ro={ro} onFix={fixStarter} onPick={n => onChange(n.op === 'do' && n.fn === 'hold' ? [n, ...steps] : [...steps, n])} />
+      <AddMenu label={addLabel} title="Add a step" starters={stepStarters(cur)} ro={ro} onSpecial={special} onPick={n => onChange(n.op === 'do' && n.fn === 'hold' ? [n, ...steps] : [...steps, n])} />
     </div>
   )
 }

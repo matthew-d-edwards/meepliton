@@ -15,6 +15,8 @@ export interface MenuEntry {
   id: string
   label: string
   group: MenuGroup
+  /** A heading the entry sits under in a first-level list (the kind of object). */
+  heading?: string
   /** Why the entry cannot run, or a short explanation. */
   description?: string
   /** Set when the entry cannot be used yet; it stays visible and says why. */

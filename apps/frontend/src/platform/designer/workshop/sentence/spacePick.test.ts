@@ -1,7 +1,7 @@
 // A move that picks a space: the conditions it offers, and how they read.
 import { describe, expect, it } from 'vitest'
 import type { GameDefinition } from '../../../../engine/types'
-import { type Starter, conditionStarters, stepStarters } from './defaults'
+import { type Starter, conditionStarters, stepStarters } from './objectMenu'
 import { envForAction } from './env'
 import { sayCond, sayExpr, sayStep } from './words'
 import { bin, call, isNothing, isSomething, lambda, lit, ref } from './ast'
@@ -63,12 +63,17 @@ describe('a test over a list', () => {
 
 describe('Put on a space, with a supply each player has', () => {
   const env = envForAction(def, def.actions[0] as { params?: { name: string; label?: string; kind?: string }[] })
-  const move = stepStarters(env).flatMap(s => s.children ?? [s]).find(s => s.id === 'onSpace')
-  it('takes the top piece of the supply, with no extra pick of the piece', () => {
-    expect(move?.disabled).toBeUndefined()
-    expect(move?.fix).toBeUndefined()
+  const board = stepStarters(env).find(s => s.label === 'Board')
+  const move = board?.children?.find(s => s.id === 'putTop-supply-grid')
+  it('sits under the board and takes the top piece of the supply, with no extra pick of the piece', () => {
     expect(move?.label).toBe('Put the top piece of Supply on a space')
     expect(sayStep(move?.make?.() as never, env)).toBe('Move the top piece of your supply to Space')
+  })
+  it('makes its own space pick when the move has none', () => {
+    const bare = envForAction({ ...def, actions: [{ ...def.actions[0], params: [] }] } as GameDefinition, { id: 'place', params: [] })
+    const own = stepStarters(bare).find(s => s.label === 'Board')?.children?.find(s => s.id === 'putTop-supply-grid')
+    expect(own?.newPick?.from).toBe('spaces(grid)')
+    expect(own?.makeWith).toBeTypeOf('function')
   })
 })
 

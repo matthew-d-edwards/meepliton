@@ -1,4 +1,4 @@
-import { KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MenuEntry } from './menus'
 
 interface Props {
@@ -85,12 +85,14 @@ export function ActionMenu({ title, entries, at, onPick, onClose, plain = false 
             if (list.length === 0) return null
             return (
               <div key={g} role="group" aria-label={plain ? undefined : GROUP_TITLE[g]}>
-                {trail.length === 0 && !plain && <p className="dz-actionmenu-group" aria-hidden="true">{GROUP_TITLE[g]}</p>}
-                {list.map(e => {
+                {trail.length === 0 && !plain && !list.some(e => e.heading) && <p className="dz-actionmenu-group" aria-hidden="true">{GROUP_TITLE[g]}</p>}
+                {list.map((e, k) => {
                   const idx = current.indexOf(e)
+                  const head = trail.length === 0 && e.heading && e.heading !== list[k - 1]?.heading ? e.heading : null
                   return (
+                    <Fragment key={e.id}>
+                    {head && <p className="dz-actionmenu-group" aria-hidden="true">{head}</p>}
                     <button
-                      key={e.id}
                       type="button"
                       role="menuitem"
                       tabIndex={idx === active ? 0 : -1}
@@ -106,6 +108,7 @@ export function ActionMenu({ title, entries, at, onPick, onClose, plain = false 
                       {e.shortcut && <span className="dz-actionmenu-key">{e.shortcut}</span>}
                       {e.disabled && <span className="dz-actionmenu-desc">{e.fix ?? e.disabled}</span>}
                     </button>
+                    </Fragment>
                   )
                 })}
               </div>

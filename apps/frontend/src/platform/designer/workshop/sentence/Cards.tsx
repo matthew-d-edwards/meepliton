@@ -10,7 +10,7 @@ import { formatNode, hasComment, isLambda, lambda, parseText, primeParse } from 
 import { formatKeepingNotes, hasNotes, parseScriptKeepingComments } from './comments'
 import { Env, subjectCols, subjectOf } from './env'
 import { FormulaSlot, ListSlot, classify, defaultListNode, isFormula, isListValue } from './Formula'
-import { defaultCondition } from './defaults'
+import { defaultCondition } from './objectMenu'
 import type { SlotItem } from './slotTypes'
 import { Chip } from './Steps'
 import { CondLines, StepList } from './Steps'
