@@ -14,7 +14,7 @@ import { KindIcon } from '../icons'
 import { useThingProblems } from '../LeftRail'
 import { PromptSentenceView } from '../PromptCards'
 import { CalcSentenceView, RoutineSentenceView, RuleSentenceView, StageSentenceView } from '../RuleCards'
-import { ActionCard, useStageLine } from '../RuleCard'
+import { ActionCard, useRuleTitle, useStageLine } from '../RuleCard'
 import { RulesList, RulesView, viewKey } from '../RulesList'
 import { GAME, KIND_WORD, Thing, ThingKind, indexOfThing, nameOf, thingKey, usesOf } from '../model'
 import { GameEndBlocks } from '../blocks/GameEnd'
@@ -178,7 +178,8 @@ function LooseView({ def, back, props }: { def: GameDefinition; back: ReactNode;
 function ThingView({ def, thing, back, update, readOnly }: { def: GameDefinition; thing: Thing; back: ReactNode; update: Update; readOnly: boolean }) {
   const i = indexOfThing(def, thing)
   const word = KIND_WORD[thing.kind]
-  const title = thing.kind === 'rule' ? humanName(nameOf(def, thing)) : nameOf(def, thing)
+  const ruleTitle = useRuleTitle(def, thing.id)
+  const title = thing.kind === 'rule' ? ruleTitle : nameOf(def, thing)
   let body: ReactNode = <p className="dz-hint">This {word} no longer exists.</p>
   if (i >= 0) {
     switch (thing.kind) {

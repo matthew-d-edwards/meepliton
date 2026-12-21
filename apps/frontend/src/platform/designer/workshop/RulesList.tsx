@@ -10,7 +10,7 @@ import { menuTriggerProps, useWorkshop } from './ctx'
 import { ProblemBadge, useThingProblems } from './LeftRail'
 import { KindIcon } from './icons'
 import { Thing, ThingKind, ThingRow, listThings, thingKey } from './model'
-import { humanName } from './rules/addWhen'
+import { useRuleTitle } from './RuleCard'
 import { ownerOf } from './blocks/blockModel'
 import { Roving, useRovingList } from './useRovingList'
 import { FlowStrip } from './flow/FlowStrip'
@@ -32,7 +32,6 @@ const CHIPS: { id: Chip; label: string; kinds: ThingKind[] }[] = [
   { id: 'fine', label: 'Fine-tune', kinds: ['routine', 'calc'] },
 ]
 const chipOf = (key: string): Chip | null => CHIPS.find(c => c.kinds.some(k => key.startsWith(`${k}:`)))?.id ?? null
-const rowName = (r: ThingRow): string => (r.thing.kind === 'rule' ? humanName(r.name) : r.name)
 
 const stageName = (s: GameDefinition['phases'][number]): string => s.label || s.id
 
@@ -55,6 +54,8 @@ function ThingListRow({ row, tag, current, roving, onPick }: { row: ThingRow; ta
   const key = thingKey(t)
   const { errors, warnings } = useThingProblems(t)
   const trigger = menuTriggerProps(ws, t)
+  const ruleTitle = useRuleTitle(ws.def, t.id)
+  const title = t.kind === 'rule' ? ruleTitle : row.name
   const active = roving.tabIndex(key)
   return (
     <li className={`dz-rl-row${current ? ' dz-rl-current' : ''}`}>
@@ -62,7 +63,7 @@ function ThingListRow({ row, tag, current, roving, onPick }: { row: ThingRow; ta
         onFocus={roving.onFocusRow(key)} onClick={() => onPick({ k: 'thing', thing: t })} {...trigger}
         onKeyDown={(e: KeyboardEvent<HTMLButtonElement>) => { roving.onKeyDown(e); if (!e.defaultPrevented) trigger.onKeyDown(e) }}>
         {(t.kind === 'routine' || t.kind === 'calc') && <KindIcon kind={t.kind} />}
-        <span className="dz-rl-name">{rowName(row)}</span>
+        <span className="dz-rl-name">{title}</span>
         {tag ? <span className="dz-rl-sum">{tag}</span> : row.summary && t.kind !== 'rule' && <span className="dz-rl-sum">{row.summary}</span>}
         <ProblemBadge count={errors} /><ProblemBadge count={warnings} severity="warning" />
       </button>

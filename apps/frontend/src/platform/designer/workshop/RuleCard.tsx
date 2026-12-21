@@ -2,13 +2,15 @@
 // it is the full sentence view. Rules that react to things are in the Index of Rules.
 import { ReactNode, useEffect, useId, useState } from 'react'
 import { useDraggable } from '@dnd-kit/core'
-import type { ActionDef, GameDefinition, Script, Stmt } from '../../../engine/types'
+import type { ActionDef, Expr, GameDefinition, RuleDef, Script, Stmt } from '../../../engine/types'
 import type { DragData } from './dnd'
 import { menuTriggerProps, useWorkshop } from './ctx'
 import { ProblemBadge, useThingProblems } from './LeftRail'
 import { ActionSentenceView } from './RuleCards'
-import { parseText } from './sentence/ast'
-import { envForAction, type Env } from './sentence/env'
+import { andList, keyOf, parseText } from './sentence/ast'
+import { envForAction, envForRule, type Env } from './sentence/env'
+import { choiceOf, eventPhrase, readEvent } from './rules/events'
+import { humanName } from './rules/addWhen'
 import { Said } from './sentence/Slots'
 import { pickWords, sayCondBrief, sayLead } from './sentence/words'
 import { Glyph } from './drawer/Glyph'
@@ -56,6 +58,38 @@ function useSaidCond(def: GameDefinition, when: unknown, env: (d: GameDefinition
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, def])
   return text
+}
+
+/** The conditions of rules, as trees (a condition written as text is read by the server). */
+function useParsed(conds: unknown[]): (Expr | null | undefined)[] | null {
+  const [nodes, setNodes] = useState<(Expr | null | undefined)[] | null>(null)
+  const key = JSON.stringify(conds)
+  useEffect(() => {
+    let live = true
+    void Promise.all(conds.map(c => (c === undefined || c === '' ? Promise.resolve(undefined) : typeof c === 'string' ? parseText(c, 'expr').then(r => r.node as Expr | null) : Promise.resolve(c as Expr)))).then(n => { if (live) setNodes(n) })
+    return () => { live = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  return nodes
+}
+
+/**
+ * A rule's title: its name, and when another rule starts from the same event and the name is just the event's words, the part of its
+ * condition that tells them apart ("When a piece lands on Board, if the piece that moved is on row 1").
+ */
+export function useRuleTitle(def: GameDefinition, id: string): string {
+  const rule = (def.rules ?? []).find(r => r.id === id)
+  const base = humanName(id)
+  const read = rule ? readEvent(def, rule) : null
+  const phraseOf = (r: RuleDef): string | null => { const e = readEvent(def, r); return e.id === 'other' ? null : eventPhrase(def, choiceOf(e)) }
+  const phrase = rule ? phraseOf(rule) : null
+  const stem = base.replace(/ (copy|\d+)$/i, '')
+  const twins = phrase !== null && stem.toLowerCase() === `when ${phrase}`.toLowerCase() ? (def.rules ?? []).filter(o => o.id !== id && phraseOf(o) === phrase) : []
+  const nodes = useParsed(twins.length > 0 && rule ? [read?.rest, ...twins.map(t => readEvent(def, t).rest)] : [])
+  if (!rule || nodes === null || nodes.length === 0 || !nodes[0]) return base
+  const theirs = new Set(nodes.slice(1).flatMap(n => (n ? andList(n) : [])).map(keyOf))
+  const part = andList(nodes[0]).find(n => !theirs.has(keyOf(n)))
+  return part ? `${stem}, if ${sayCondBrief(part, envForRule(def, rule))}` : base
 }
 
 /** "Move the chosen card to your hand, and 2 more steps" for a script. */
