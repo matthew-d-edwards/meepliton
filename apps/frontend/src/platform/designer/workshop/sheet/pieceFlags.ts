@@ -1,13 +1,24 @@
 // A small rule of the piece sheet's footer: the "Per player" tick (it needs a place of the right kind to start in).
 import type { ComponentSet, GameDefinition } from '../../../../engine/types'
+import { uniqueId, uniqueLabel } from '../../fields'
 
 const zonesOf = (def: GameDefinition): { id: string; scope: string }[] => (def.zones ?? []).filter(z => z.id)
 
-/** Why the Per player tick cannot be flipped, or null when it can. */
-export function perPlayerBlock(def: GameDefinition, set: ComponentSet): string | null {
-  const want = set.scope === 'player' ? 'shared' : 'player'
-  if (zonesOf(def).some(z => z.scope === want)) return null
-  return want === 'player' ? 'Add a place each player has first' : 'Add a shared place first'
+/**
+ * The Per player tick: the set starts in a place of the new kind. When the game has none, one is made (a "Supply" each player has, or a
+ * shared one), so the tick never needs a step of its own first.
+ */
+export function setPerPlayer(def: GameDefinition, setId: string, on: boolean): GameDefinition {
+  const cur = (def.components ?? []).find(c => c.id === setId)
+  if (!cur) return def
+  const want = on ? 'player' : 'shared'
+  let zones = def.zones ?? []
+  let zone = zones.find(z => z.id === cur.zone && z.scope === want)?.id ?? zones.find(z => z.scope === want && z.id)?.id
+  if (!zone) {
+    zone = uniqueId('supply', zones.map(z => z.id))
+    zones = [...zones, { id: zone, label: uniqueLabel('Supply', zones.map(z => z.label)), scope: want, visibility: 'public', layout: on ? 'row' : 'pile' }]
+  }
+  return { ...def, zones, components: def.components.map(c => { if (c.id !== setId) return c; const n = { ...c, zone }; if (on) n.scope = 'player'; else delete n.scope; return n }) }
 }
 
 /** A piece type that is per player must start in a place each player has (and a shared one in a shared place). One plain line, or null. */

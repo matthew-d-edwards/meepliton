@@ -9,7 +9,7 @@ import { addEventRule } from '../rules/addWhen'
 import { EventChoice, eventPhrase, spaceProps } from '../rules/events'
 import type { SectionId } from '../sectionMap'
 import { assign, bin, call, cmd, get, hasOneOfYours, isNothing, isSomething, keyOf, lambda, lit, not, ref } from './ast'
-import { dealFromTop, directionsOfBoard, writePattern } from './patterns'
+import { dealFromTop, directionsOfBoard, writePattern, writeTrack } from './patterns'
 import { amountKinds, generalNoun, itemsOf, pickClass } from './picks'
 import { Env, HIDDEN_COLUMNS, baseEnv, noPlayerHere, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { spaced } from './words'
@@ -74,6 +74,7 @@ const MAKE_ROWS: { id: string; label: string; go?: SectionId; makes?: 'value'; h
   { id: 'make-pile', label: 'Make a pile\u2026', go: 'board', has: env => sharedPlaces(env).length > 0 },
   { id: 'make-hand', label: 'Make a hand\u2026', go: 'board', has: env => playerPlaces(env).length > 0 },
   { id: 'make-board', label: 'Make a board\u2026', go: 'board', has: env => (env.def.boards ?? []).length > 0 },
+  { id: 'make-die', label: 'Make a die\u2026', go: 'board', has: env => dieSets(env.def).length > 0 },
   { id: 'make-value', label: 'Make a value\u2026', makes: 'value', has: env => env.def.vars.length > 0 },
 ]
 
@@ -232,6 +233,13 @@ function gameActions(env: Env): Starter<Stmt>[] {
   ]
 }
 
+/** A die: roll it. The number that comes up is remembered as "roll" for the steps after it. */
+function dieActions(env: Env, id: string): Starter<Stmt>[] {
+  const die = dieSets(env.def).find(d => d.id === id)
+  if (!die) return []
+  return [{ id: `roll-${id}`, label: `Roll ${sentenceCase(spaced(id))}`, make: mk(() => ({ op: 'var', name: freshName(env, 'roll'), value: call('random', 1, die.sides) } as Stmt)) }]
+}
+
 /** A board: put a piece on one of its spaces. The space is picked on the move, made here when the move has none. */
 function boardActions(env: Env, id: string): Starter<Stmt>[] {
   const out: Starter<Stmt>[] = []
@@ -245,6 +253,12 @@ function boardActions(env: Env, id: string): Starter<Stmt>[] {
     const p = ref(nm)
     const t = target(to => cmd('move', p, to))
     if (t.make || t.makeWith) out.push({ id: `put-${nm}-${id}`, label: `Put ${describe(p, env) ?? nm} on a space`, ...t })
+  }
+  // A track: the piece goes forward by the last number rolled (else 1), stopping at the end.
+  const b = (env.def.boards ?? []).find(x => x.id === id)
+  if (b && (b.generate?.kind === 'track' || (b.spaces ?? []).some(sp => sp.props?.index !== undefined))) {
+    const n: Expr = env.numberVars.length > 0 ? ref(env.numberVars[env.numberVars.length - 1]) : 1
+    for (const nm of pieceNouns(env)) out.push({ id: `along-${nm}-${id}`, label: `Move ${describe(ref(nm), env) ?? nm} ${env.numberVars.length > 0 ? 'that many' : 'N'} spaces along ${b.label || spaced(id)}`, make: mk(() => writeTrack({ piece: ref(nm), n, board: ref(id) })) })
   }
   const supplies = playerPlaces(env).filter(h => env.def.components.some(c => c.zone === h))
   for (const h of supplies) {
@@ -261,6 +275,7 @@ export function actionsOf(env: Env, obj: ObjectRow): Starter<Stmt>[] {
     case 'this': return thisActions(env)
     case 'place': return placeActions(env, obj.id)
     case 'board': return boardActions(env, obj.id)
+    case 'die': return dieActions(env, obj.id)
     case 'value': return valueActions(env, obj.id)
     case 'player': return playerActions(env)
     case 'stage': return stageActions(env)

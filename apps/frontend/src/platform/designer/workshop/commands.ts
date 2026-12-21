@@ -80,7 +80,7 @@ export const PIECE_PRESETS: PiecePreset[] = [
 ]
 
 export function addPiece(def: GameDefinition, preset: string, startPlace?: string): CmdResult {
-  const baseId = preset === 'cards' ? 'cards' : preset === 'tokens' ? 'tokens' : 'piece'
+  const baseId = preset === 'cards' ? 'cards' : preset === 'tokens' ? 'tokens' : preset === 'dice' ? 'die' : 'piece'
   const id = uniqueId(baseId, ids(def.components))
   let d = def
   let zone = startPlace
@@ -89,6 +89,11 @@ export function addPiece(def: GameDefinition, preset: string, startPlace?: strin
       const made = def.zones.find(z => z.id === 'deck') ?? null
       if (made) zone = made.id
       else { zone = uniqueId('deck', ids(d.zones)); d = { ...d, zones: [...d.zones, { id: zone, label: 'Draw pile', scope: 'shared', visibility: 'hidden', layout: 'pile' }] } }
+    } else if (preset === 'tokens' || preset === 'dice') {
+      // Tokens and dice start in a place of their own, never in the deck.
+      const own = preset === 'dice' ? { id: 'dice', label: 'Dice' } : { id: 'supply', label: 'Supply' }
+      zone = uniqueId(own.id, ids(d.zones))
+      d = { ...d, zones: [...d.zones, { id: zone, label: uniqueLabel(own.label, d.zones.map(z => z.label)), scope: 'shared', visibility: 'public', layout: 'row' }] }
     } else zone = (d.zones.find(z => z.scope === 'shared') ?? withZone(d, 'shared').zone).id
     if (!d.zones.some(z => z.id === zone)) d = withZone(d, 'shared').def
   }

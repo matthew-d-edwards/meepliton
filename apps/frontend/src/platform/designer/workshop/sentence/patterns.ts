@@ -229,3 +229,7 @@ export function readDraw(args: Expr[], def: GameDefinition): Draw | null {
   return { who: to.target, hand: to.prop, pile: top.from, n: top.n }
 }
 export const writeDraw = (d: Draw): Stmt => dealFromTop(d.pile, get(d.who, d.hand), d.n)
+
+/** "Move a piece n spaces along a track, stopping at the end": `move(p, space(B, str(min(spaceOf(p).index + n, count(spaces(B)) - 1))))`. */
+export interface Track { piece: Expr; n: Expr; board: Expr }
+export const writeTrack = (t: Track): Stmt => cmd('move', t.piece, call('space', t.board, call('str', call('min', bin('+', get(call('spaceOf', t.piece), 'index'), t.n), bin('-', call('count', call('spaces', t.board)), 1)))))

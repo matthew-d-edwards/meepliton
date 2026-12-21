@@ -85,7 +85,7 @@ function tableSpec(def: GameDefinition, id: string): Spec | null {
 
 /** Dice: a blank piece with the dice sheet and a face that shows the number of sides. */
 function addDice(def: GameDefinition): C.CmdResult {
-  const made = C.addPiece(def, 'blank')
+  const made = C.addPiece(def, 'dice')
   const sel = made.select
   if (!sel) return made
   const res = buildPreset('dice', 2)

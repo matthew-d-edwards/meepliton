@@ -14,7 +14,7 @@ import { parseTsv, toTsv } from './paste'
 import { buildPreset, listValues, SHEET_PRESETS } from './presets'
 import { SheetGrid, rangeOf } from './SheetGrid'
 import type { Edit, Sel } from './SheetGrid'
-import { perPlayerBlock, startsWrong } from './pieceFlags'
+import { setPerPlayer, startsWrong } from './pieceFlags'
 import { IconBtn, PasteBox, PopList } from './SheetBits'
 import type { MenuItem } from './SheetBits'
 import type { SheetModel } from './sheetModel'
@@ -199,8 +199,7 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
 
   const zones = (def.zones ?? []).filter(z => z.scope === (set.scope === 'player' ? 'player' : 'shared') && z.id)
   const total = setCount(set)
-  const blocked = perPlayerBlock(def, set)
-  const note = startsWrong(def, set) ?? blocked
+  const note = startsWrong(def, set)
   const perHelp = useHelp('Each player gets their own set')
   const startHelp = useHelp('Where the pieces start')
 
@@ -260,19 +259,8 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
           {zones.map(z => <option key={z.id} value={z.id}>{z.label || z.id}</option>)}
         </select>
         <label className="dz-check dz-ps-per" title="Each player gets their own set">
-          <input type="checkbox" checked={set.scope === 'player'} disabled={readOnly || (blocked !== null)} aria-describedby={[perHelp.id, note ? 'dz-ps-note' : undefined].filter(Boolean).join(' ') || undefined}
-            onChange={e => update(d => withSeatColour({
-              ...d,
-              components: d.components.map((s, i) => {
-                if (i !== index) return s
-                const n = { ...s }
-                if (e.target.checked) n.scope = 'player'; else delete n.scope
-                const ok = (d.zones ?? []).find(z => z.id === s.zone && z.scope === (e.target.checked ? 'player' : 'shared'))
-                const fallback = (d.zones ?? []).find(z => z.scope === (e.target.checked ? 'player' : 'shared'))
-                if (!ok && fallback) n.zone = fallback.id
-                return n
-              }),
-            }, set.id))} /> Per player
+          <input type="checkbox" checked={set.scope === 'player'} disabled={readOnly} aria-describedby={[perHelp.id, note ? 'dz-ps-note' : undefined].filter(Boolean).join(' ') || undefined}
+            onChange={e => update(d => withSeatColour(setPerPlayer(d, set.id, e.target.checked), set.id))} /> Per player
         </label>
         {perHelp.node}
         {note && <span id="dz-ps-note" className="dz-ps-note" role="status">{note}</span>}

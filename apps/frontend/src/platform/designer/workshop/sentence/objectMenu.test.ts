@@ -18,7 +18,7 @@ const labels = (l: { label: string; children?: unknown[] }[]): string[] => l.map
 describe('a blank game', () => {
   it('offers only the built-in objects, the Make rows and the general steps', () => {
     const top = stepStarters(baseEnv(blank, { actionId: 'x' }))
-    expect(labels(top)).toEqual(['Players', 'Game', 'Make a pile\u2026', 'Make a hand\u2026', 'Make a board\u2026', 'Make a value\u2026', 'If\u2026', 'Repeat for each\u2026', 'Remember\u2026'])
+    expect(labels(top)).toEqual(['Players', 'Game', 'Make a pile\u2026', 'Make a hand\u2026', 'Make a board\u2026', 'Make a die\u2026', 'Make a value\u2026', 'If\u2026', 'Repeat for each\u2026', 'Remember\u2026'])
     expect(top.find(s => s.id === 'make-pile')?.go).toBe('board')
   })
   it('has nothing to raise but a turn and a becoming-true', () => {
@@ -79,5 +79,25 @@ describe('a piece can be sent to a space', () => {
     const env = envForAction(picked, picked.actions[0] as { params?: { name: string; label?: string; kind?: string }[] })
     expect(slotItems(env, 'place').some(i => i.group === H.spaces && i.label === 'Space')).toBe(true)
     expect(stepStarters(env).find(s => s.label === 'This move')?.children?.some(c => c.label === 'Move Card to Space')).toBe(true)
+  })
+})
+
+describe('a die and a track', () => {
+  const g = {
+    ...blank,
+    zones: [{ id: 'dice', label: 'Dice', scope: 'shared', visibility: 'public', layout: 'row' }],
+    components: [{ id: 'die', zone: 'dice', count: 1, items: [{ props: { sides: 6 } }] }, { id: 'pawn', zone: 'dice', count: 1 }],
+    boards: [{ id: 'track', label: 'Track', generate: { kind: 'track', count: 10 }, spaces: [] }],
+    actions: [{ id: 'go', label: 'Go', params: [{ name: 'pawn', label: 'Pawn', from: 'pawn' }], require: [], effect: [] }],
+  } as unknown as GameDefinition
+  const top = stepStarters(envForAction(g, g.actions[0] as { params?: { name: string }[] }))
+  it('rolls the die from the Die object', () => {
+    expect(labels(top.find(s => s.label === 'Die')?.children ?? [])).toEqual(['Roll Die'])
+    expect(top.some(s => s.id === 'make-die')).toBe(false)
+  })
+  it('moves a piece along the track in the shape the sentence reader knows', () => {
+    const row = top.find(s => s.label === 'Track')?.children?.find(c => c.id.startsWith('along-pawn'))
+    expect(row?.label).toMatch(/spaces along Track/)
+    expect(JSON.stringify(row?.make?.())).toContain('spaceOf')
   })
 })
