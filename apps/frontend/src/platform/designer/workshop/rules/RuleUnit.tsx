@@ -9,6 +9,7 @@ import { DiagnosticList, InfoButton } from '../../ui'
 import { TextField } from '../../fields'
 import { WatchValue } from '../WatchValue'
 import { ActionMenu } from '../ActionMenu'
+import { ThingChips } from '../drawer/ThingChips'
 import { whenMenu } from '../sentence/objectMenu'
 import { CondCard, ScriptCard } from '../sentence/Cards'
 import { FineScope, FineTune } from '../sentence/FineTune'
@@ -37,6 +38,7 @@ export function RuleUnit({ def, path: p, rule, phase, onChange: upd, readOnly }:
   const isCheck = ev.id === 'refuse' || r.on === 'check'
   return (
     <FineScope><div className="dz-ru">
+      <ThingChips of={r} line={r.id} />
       <WhenRow path={p} def={def} rule={r} ev={ev} noun={noun} phase={phase} readOnly={readOnly} onPick={pick} onRule={upd} />
       <CondCard path={`${p}.if`} label="If" optional={!isAlways && !isCheck} env={env} ro={readOnly}
         hint={isAlways ? 'Checked all the time. The Do steps must make it false again, or it fires until a limit is reached.' : isCheck ? 'The move is refused while this is true.' : undefined}

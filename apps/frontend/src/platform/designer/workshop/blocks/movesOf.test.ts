@@ -3,7 +3,7 @@ import { loadExamples } from '../../../../../scripts/exampleGames'
 import type { ActionDef, GameDefinition } from '../../../../engine/types'
 import { addEventRule } from '../rules/addWhen'
 import type { EventChoice } from '../rules/events'
-import { movesTouching, namesIn, ownerOf, touching } from './movesOf'
+import { movesTouching, namesIn, ownerOf, thingsIn, touching } from './movesOf'
 import { addBlock, blocksOf } from './blockModel'
 import { readMove } from './mech/verbs'
 import astFixtures from '../sentence/fixtures/example-asts.json'
@@ -162,5 +162,24 @@ describe('a malformed builder', () => {
     expect(ownerOf(d, 'draw')).toBeNull()
     d.builder = { v: 1, blocks: 'nope' } as unknown as GameDefinition['builder']
     expect(blocksOf(d)).toEqual([])
+  })
+})
+
+describe('thingsIn: the chips of a move or rule', () => {
+  const d = get('crazy-eights')
+  const key = (l: { kind: string; id: string }[]): string[] => l.map(t => `${t.kind}:${t.id}`)
+  it('a move lists the places, pieces, boards and values it names', () => {
+    expect(key(thingsIn(d, d.actions.find(a => a.id === 'draw') as ActionDef))).toEqual(['place:deck', 'place:discard', 'place:hand', 'value:activeSuit'])
+  })
+  it('a rule lists the thing its event is about, as touching() finds it', () => {
+    const made = addEventRule({ ...clone(d), rules: [] }, { id: 'arrives', place: 'discard' }).def
+    const r = (made.rules ?? [])[0]
+    expect(key(thingsIn(made, r))).toContain('place:discard')
+    expect(touching(made, { kind: 'place', id: 'discard' }).rules.map(x => x.id)).toEqual([r.id])
+  })
+  it('every thing a move touches is a thing the move lists, in the examples', () => {
+    for (const [, def] of examples) {
+      for (const a of def.actions) for (const t of thingsIn(def, a)) expect(movesTouching(def, t as never).map(x => x.id)).toContain(a.id)
+    }
   })
 })

@@ -30,14 +30,14 @@ function partsOf(a: ActionDef): unknown[] {
   return [a.params?.map(p => p.from), a.require?.map(r => r.when), a.effect, a.input?.drag, a.when]
 }
 
-/** Names reachable from a move: its own, and those of every calculation, routine and calculated value it uses. */
-function reachable(def: GameDefinition, a: ActionDef): Set<string> {
+/** Names reachable from some parts of a move or rule: its own, and those of every calculation, routine and calculated value it uses. */
+function reachableFrom(def: GameDefinition, parts: unknown): Set<string> {
   const fns = new Map<string, unknown>()
   for (const f of def.functions ?? []) fns.set(f.id, [f.body, f.when])
   for (const p of def.procedures ?? []) fns.set(p.id, [p.body, p.when])
   for (const v of def.vars ?? []) if (v.compute !== undefined) fns.set(v.id, v.compute)
   const seen = new Set<string>()
-  const todo = [...namesIn(partsOf(a))]
+  const todo = [...namesIn(parts)]
   while (todo.length > 0) {
     const n = todo.pop() as string
     if (seen.has(n)) continue
@@ -47,6 +47,8 @@ function reachable(def: GameDefinition, a: ActionDef): Set<string> {
   }
   return seen
 }
+
+const reachable = (def: GameDefinition, a: ActionDef): Set<string> => reachableFrom(def, partsOf(a))
 
 /** The values a piece type declares itself (a yes/no, a column, a fixed value), as names. */
 function ownNames(c: { vars?: { id: string }[]; props?: object; product?: object; items?: { props?: object }[] }): Set<string> {
@@ -110,4 +112,16 @@ export function touching(def: GameDefinition, t: Thing): { moves: ActionDef[]; r
 export function ownerOf(def: GameDefinition, actionId: string): { blockId: string; kind: string } | null {
   const b = validBlocks(def).find(x => (x.owns.actions ?? []).includes(actionId))
   return b ? { blockId: b.id, kind: b.kind } : null
+}
+
+/** The things (places, piece kinds, boards, values) a move or rule works with: the inverse of `touching`. A rule also names the thing its event is about. */
+export function thingsIn(def: GameDefinition, x: ActionDef | RuleDef): Thing[] {
+  let names: Set<string>
+  if ('on' in x) {
+    const ev = readEvent(def, x)
+    names = reachableFrom(def, [x.do, x.if, x.of])
+    for (const n of [ev.place?.split('@')[0], ev.board, ev.piece, ev.of?.replace(/^player\./, '').replace(/^count\((.*)\)$/, '$1').split('.')[0]]) if (n) names.add(n)
+  } else names = reachable(def, x)
+  const kinds: [Thing['kind'], { id: string }[]][] = [['place', def.zones ?? []], ['piece', def.components ?? []], ['board', def.boards ?? []], ['value', (def.vars ?? []).filter(v => v.compute === undefined)]]
+  return kinds.flatMap(([kind, list]) => list.filter(t => t.id && names.has(t.id)).map(t => ({ kind, id: t.id })))
 }

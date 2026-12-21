@@ -72,3 +72,5 @@
 .dz-tr-more { background: transparent; border: 0; color: var(--text-primary); font-size: .875rem; padding: 0 var(--space-2); min-height: 32px; cursor: pointer; }
 .dz-tr-head { display: flex; align-items: center; justify-content: space-between; }
 .dz-tr-plus { font-size: 1.25rem; line-height: 1; }
+.dz-tc { padding: 0 0 var(--space-1); }
+.dz-rcard > .dz-tc { padding: 0 var(--space-3) var(--space-2); }

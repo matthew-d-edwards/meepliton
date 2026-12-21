@@ -53,6 +53,8 @@ export interface WorkshopCtx {
   goSection: (s: SectionId) => void
   /** The details drawer: `open` is the person's choice; it only shows while a thing that has details is selected. */
   drawer: { open: boolean; setOpen: (open: boolean) => void }
+  /** The move or rule opened in Rules; a thing's panel opens the same line. */
+  line: { open: string | null; setOpen: (id: string | null) => void }
 }
 
 export const WorkshopContext = createContext<WorkshopCtx | null>(null)

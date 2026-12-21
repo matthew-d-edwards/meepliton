@@ -895,8 +895,8 @@ export default function WorkshopPage() {
   const ws: WorkshopCtx | null = useMemo(() => (definition ? {
     def: definition, readOnly, selected, select, commit, requestDelete, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, dropFiles: (f, t) => void handleFiles(f, t),
     openArt: (r: ArtRequest) => setArtReq(r), view: preview.good?.views[String(Math.min(seat, Math.max(0, (preview.good?.players ?? 1) - 1)))] ?? preview.good?.views['0'] ?? null,
-    section, goSection: pickSection, drawer: { open: ui.drawerOpen, setOpen: setDrawerOpen }, preview, seat,
-  } : null), [definition, readOnly, selected, select, commit, requestDelete, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, handleFiles, preview.good, seat, section, pickSection, ui.drawerOpen, setDrawerOpen, preview, seat])
+    section, goSection: pickSection, drawer: { open: ui.drawerOpen, setOpen: setDrawerOpen }, line: { open: ui.rulesExpanded, setOpen: a => setUi(u => ({ ...u, rulesExpanded: a })) }, preview, seat,
+  } : null), [definition, readOnly, selected, select, commit, requestDelete, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, handleFiles, preview.good, seat, section, pickSection, ui.drawerOpen, setDrawerOpen, ui.rulesExpanded, preview, seat])
 
   const names = useMemo(() => (definition ? mergeForNames(definition, base) : null), [definition, base])
   const designerCtx = useMemo(() => (definition && names ? {

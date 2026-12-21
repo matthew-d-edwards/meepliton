@@ -73,8 +73,15 @@ function Section({ title, keys, line, plus }: { title: string; keys: string[]; l
   const [open, setOpen] = useState<string | null>(null)
   const [at, setAt] = useState<{ x: number; y: number } | null>(null)
   const armed = useRef(false)
+  const sig = keys.join('\n')
   const seen = useRef(new Set(keys))
   const body = useRef<HTMLUListElement>(null)
+  // A chip on the Rules page sends you here with its line open.
+  useEffect(() => {
+    const want = ws.line.open
+    if (want && keys.includes(want)) { setOpen(want); setAll(true) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ws.line.open, sig])
   // After "+", the line that appeared opens, and focus goes to its first field.
   useEffect(() => {
     const fresh = keys.find(k => !seen.current.has(k))
@@ -83,7 +90,8 @@ function Section({ title, keys, line, plus }: { title: string; keys: string[]; l
     armed.current = false
     setOpen(fresh); setAll(true)
     window.setTimeout(() => body.current?.querySelector<HTMLElement>('[data-open] .dz-tr-body input, [data-open] .dz-tr-body select, [data-open] .dz-tr-body textarea, [data-open] .dz-tr-body button')?.focus(), 60)
-  }, [keys])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig])
   const shown = all ? keys : keys.slice(0, SHOWN)
   return (
     <section className="dz-tr-list" aria-label={title}>
