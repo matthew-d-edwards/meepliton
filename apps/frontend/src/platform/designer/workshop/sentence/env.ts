@@ -449,12 +449,18 @@ function describeOwn(n: Expr | Arg, env: Env): string | null {
 export type Expect = 'place' | 'piece' | 'player' | 'players' | 'number' | 'any' | 'target'
 export interface Choice { node: Expr; label: string }
 
+/** No player is in reach: the game's start, a stage's start or end. "You" and "the next player" mean nothing there. */
+export const noPlayerHere = (env: Env): boolean => env.actionId === undefined && !env.noMe && !env.inPrompt && !env.events.includes('me') && env.playerVars.length === 0 && env.inputVars === undefined
+
+/** The players whose own things a menu offers. Inside a move it is you, never both "your" and "the current player's". */
+const selfOwners = (env: Env): Expr[] => [ref('me'), ...(env.actionId !== undefined ? [] : [ref('current')])]
+
 const playerSelves = (env: Env): Expr[] => [ref('me'), ref('current'), call('next', ref('me')), call('prev', ref('me')), ...env.playerVars.map(ref)]
 
 /** Every place a rule can name: shared places, and each player's own places seen through a player. */
 function placeChoices(env: Env): Choice[] {
   const out: Choice[] = []
-  const owners = [ref('me'), ref('current'), call('next', ref('me')), ...env.playerVars.map(ref), ...(env.inputVars ?? []).map(ref)]
+  const owners = [...selfOwners(env), call('next', ref('me')), ...env.playerVars.map(ref), ...(env.inputVars ?? []).map(ref)]
   for (const pv of env.placeVars ?? []) out.push({ node: ref(pv), label: describe(ref(pv), env) ?? pv })
   for (const p of env.params) {
     if (pickClass(p) === 'one' && itemsOf(p.from, env.def) === 'space') out.push({ node: ref(p.name), label: describe(ref(p.name), env) ?? p.name })
@@ -472,7 +478,7 @@ function placeChoices(env: Env): Choice[] {
 /** The boards a rule may name: a shared one as it is, a per-player one through each player in reach (`me.mat`). */
 export function boardChoices(env: Env): Choice[] {
   const out: Choice[] = []
-  const owners = [ref('me'), ref('current'), call('next', ref('me')), ...env.playerVars.map(ref), ...(env.inputVars ?? []).map(ref)]
+  const owners = [...selfOwners(env), call('next', ref('me')), ...env.playerVars.map(ref), ...(env.inputVars ?? []).map(ref)]
   for (const b of env.def.boards ?? []) {
     if (!b.id) continue
     if (b.scope !== 'player') out.push({ node: ref(b.id), label: b.label || b.id })
@@ -485,6 +491,8 @@ export function boardChoices(env: Env): Choice[] {
 export const isPiecePick = (p: EnvParam, env: Env): boolean => {
   if (p.numeric) return false
   if (pickClass(p) !== 'one') return false
+  // A pick that does not say where its choices come from yet is not something a menu can offer.
+  if (p.from === undefined || p.from === '') return false
   const it = itemsOf(p.from, env.def)
   return it === 'piece' || it === 'unknown'
 }
@@ -525,7 +533,7 @@ function numberChoices(env: Env): Choice[] {
   for (const n of env.events) if (n === 'old' || n === 'new') out.push({ node: ref(n), label: describe(ref(n), env) ?? n })
   for (const v of env.def.vars) {
     if (v.scope === 'shared') out.push({ node: ref(v.id), label: v.label || v.id })
-    else for (const o of [ref('me'), ref('current'), ...env.playerVars.map(ref)]) { const d = describe(get(o, v.id), env); if (d) out.push({ node: get(o, v.id), label: d }) }
+    else for (const o of [...selfOwners(env), ...env.playerVars.map(ref)]) { const d = describe(get(o, v.id), env); if (d) out.push({ node: get(o, v.id), label: d }) }
   }
   for (const pl of placeChoices(env)) out.push({ node: call('count', pl.node), label: `the number of pieces in ${pl.label}` })
   out.push({ node: call('count', ref('players')), label: 'the number of players' })
@@ -582,7 +590,7 @@ function choicesForRaw(env: Env, expect: Expect): Choice[] {
       for (const v of env.def.vars) {
         if (v.compute !== undefined) continue
         if (v.scope === 'shared') out.push({ node: ref(v.id), label: v.label || v.id })
-        else for (const o of [ref('me'), ref('current'), ...env.playerVars.map(ref)]) { const d = describe(get(o, v.id), env); if (d) out.push({ node: get(o, v.id), label: d }) }
+        else for (const o of [...selfOwners(env), ...env.playerVars.map(ref)]) { const d = describe(get(o, v.id), env); if (d) out.push({ node: get(o, v.id), label: d }) }
       }
       return out
     }

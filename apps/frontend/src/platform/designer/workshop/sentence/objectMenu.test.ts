@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { GameDefinition, RuleDef } from '../../../../engine/types'
 import { baseEnv, envForAction, envForRule } from './env'
 import { conditionStarters, eventTree, stepStarters } from './objectMenu'
+import { H, slotItems, visibleItems } from './slotTypes'
 
 const blank = { schemaVersion: 5, meta: { name: 'T', minPlayers: 2, maxPlayers: 2 }, vars: [], phases: [{ id: 'play', label: 'Play', active: 'current', actions: [] }], rules: [], zones: [], components: [], actions: [] } as unknown as GameDefinition
 const game = {
@@ -52,5 +53,19 @@ describe('a game with a deck, tokens, a hand and a score', () => {
   it('lists events of the places, the move, the value and the players', () => {
     const tree = eventTree(game).map(x => [x.obj.label, x.entries.map(e => e.label)])
     expect(tree).toEqual(expect.arrayContaining([['Draw pile', ['Arrives', 'Leaves', 'Becomes empty']], ['Hand', ['Arrives', 'Leaves']], ['Play', ['Is done', 'Is tried']], ['Score', ['Changes', 'Reaches a number']], ['Players', ['Turn starts']]]))
+  })
+})
+
+describe('the short menu of a number slot', () => {
+  const env = envForAction(game, game.actions[0] as { params?: { name: string; label?: string; kind?: string }[] })
+  const items = slotItems(env, 'number')
+  const shown = visibleItems(items)
+  it('reaches the top card of every place, and keeps a row of every heading', () => {
+    expect(items.some(i => i.group === H.top && /top card of Pile$|top piece of Pile$/.test(i.label))).toBe(true)
+    for (const h of new Set(items.map(i => i.group))) expect(shown.some(i => i.group === h), h).toBe(true)
+  })
+  it('says your score inside a move, not also the current player\u2019s', () => {
+    expect(items.some(i => i.label === 'your score')).toBe(true)
+    expect(items.some(i => /current player.s score/.test(i.label))).toBe(false)
   })
 })

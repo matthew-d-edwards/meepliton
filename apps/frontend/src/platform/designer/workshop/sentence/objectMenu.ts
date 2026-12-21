@@ -11,7 +11,7 @@ import type { SectionId } from '../sectionMap'
 import { assign, bin, call, cmd, get, hasOneOfYours, isNothing, isSomething, keyOf, lambda, lit, not, ref } from './ast'
 import { dealFromTop, directionsOfBoard, writePattern } from './patterns'
 import { amountKinds, generalNoun, itemsOf, pickClass } from './picks'
-import { Env, HIDDEN_COLUMNS, baseEnv, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
+import { Env, HIDDEN_COLUMNS, baseEnv, noPlayerHere, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { spaced } from './words'
 import { bindElem, elemKindOf, listChoices, varType } from './slotTypes'
 import { formulaCondition } from './Formula'
@@ -61,9 +61,6 @@ export { freshName }
 function pieceNouns(env: Env): string[] {
   return [...env.params.filter(p => isPiecePick(p, env)).map(p => p.name), ...env.pieceVars]
 }
-
-/** No player is in reach: the game's start, a stage's start or end. "You" and "the next player" mean nothing there. */
-export const noPlayerHere = (env: Env): boolean => env.actionId === undefined && !env.noMe && !env.inPrompt && !env.events.includes('me') && env.playerVars.length === 0 && env.inputVars === undefined
 
 /** The sets that are dice: every piece of them has a number of sides. */
 export function dieSets(def: Env['def']): { id: string; sides: number }[] {

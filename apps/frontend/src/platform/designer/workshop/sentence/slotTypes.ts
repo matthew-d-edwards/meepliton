@@ -599,7 +599,8 @@ export function thingEntries(env: Env, want: SlotType): SlotItem[] {
         if (fits(c)) add(c)
       }
       // A column of a piece that is a number ("its value").
-      for (const c of choicesFor(env, 'any')) if (isGet(c.node) && isRef(c.node.target) && typeOf(c.node, env) === 'number') add(c)
+      // and the top piece of any place: "Top of Pile's value".
+      for (const c of choicesFor(env, 'any')) if (isGet(c.node) && (isRef(c.node.target) || isCall(c.node.target, 'last')) && typeOf(c.node, env) === 'number') add(c)
       break
     }
     case 'text': case 'bool':
@@ -665,7 +666,8 @@ const NEVER_UNKNOWN: SlotType[] = ['piece', 'place', 'space', 'player', 'board',
 
 /** The game's own calculations a slot can take: those that give the kind of thing it wants, by name, with what they are worked out from. */
 function calcEntries(env: Env, want: SlotType): SlotItem[] {
-  return (env.def.functions ?? []).filter(f => f.id && f.id !== env.selfCalc).flatMap((f, i) => {
+  const made = new Set((env.def.builder?.blocks ?? []).flatMap(b => b.owns.functions ?? []))
+  return (env.def.functions ?? []).filter(f => f.id && f.id !== env.selfCalc && !made.has(f.id)).flatMap((f, i) => {
     const t = typeOf(call(f.id, ...f.params.map(() => 0 as Expr)), env)
     const fits = want === 'any' || want === 'unknown' || (t === 'any' ? !NEVER_UNKNOWN.includes(want) : t === want || (isListType(want) && isListType(t) && (want === 'list' || t === 'list' || t === want)))
     return fits ? [{ id: opId(`call:${f.id}`), label: sentenceCase(spaced(f.id)), group: H.calcs, op: `call:${f.id}`, rank: -6 + i / 100, detail: f.params.length > 0 ? `of ${f.params.map(x => sentenceCase(spaced(x))).join(', ')}` : undefined }] : []
@@ -685,10 +687,20 @@ export function slotItems(env: Env, want: SlotType, extra: { allow?: (op: string
   return [...ops, ...things, ...calcEntries(env, want), ...newEntries(env, want)].sort((a, b) => headingIndex(a.group) - headingIndex(b.group))
 }
 
-/** What a menu shows at first: the best MENU_CAP entries, groups kept together. The rest are found by typing. */
+/**
+ * What a menu shows at first: the best MENU_CAP entries, groups kept together. Every heading that has entries keeps at least its best one
+ * (two for Work out), so a kind of thing is never cut away whole. The rest are found by typing.
+ */
 export function visibleItems(items: SlotItem[], cap = MENU_CAP): SlotItem[] {
   if (items.length <= cap) return items
-  const keep = new Set([...items].sort((a, b) => a.rank - b.rank).slice(0, cap).map(i => i.id))
+  const byRank = [...items].sort((a, b) => a.rank - b.rank)
+  const keep = new Set<string>()
+  const seen = new Map<string, number>()
+  for (const i of byRank) {
+    const n = seen.get(i.group) ?? 0
+    if (n < (i.group === H.work ? 2 : 1)) { keep.add(i.id); seen.set(i.group, n + 1) }
+  }
+  for (const i of byRank) { if (keep.size >= cap) break; keep.add(i.id) }
   return items.filter(i => keep.has(i.id))
 }
 
