@@ -5,19 +5,19 @@ import { ActionMenu } from '../ActionMenu'
 import type { MenuEntry } from '../menus'
 import { WorkshopContext } from '../ctx'
 import {
-  andJoin, andList, assign, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isNothing, isRef, isSomething, keyOf, lambda, lit, not, orJoin, orList, readEmptiness, readTop, ref,
+  andJoin, andList, assign, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isNothing, isRef, isSomething, keyOf, lambda, lit, not, orJoin, orList, readEmptiness, ref,
 } from './ast'
 import { Starter, conditionStarters, defaultCondition, freshName, stepStarters } from './defaults'
 import * as C from '../commands'
 import { Env, baseEnv, choicesFor, paramsFor, describe, playerish, valueNameOf, withNumber, withPiece, withPlayer, withRemembered } from './env'
 import { plainWords } from './plainText'
-import { FormulaSlot, ListSlot, PickSlot, ValueSlot, bindElem, classify, elemKindOf, isFormula, isList, rememberOf } from './Formula'
+import { FormulaSlot, ListSlot, PatternSlot, PickSlot, ValueSlot, bindElem, classify, elemKindOf, isFormula, isList, rememberOf } from './Formula'
 import { DraftInput, openNextValueMenu } from './Slots'
 import { SlotType, firstValueFor, testOptions, typeOf } from './slotTypes'
 import { MessageEditor, readMessage, writeMessage } from './LogMessage'
 import { sayCond, sayExpr, sayStep } from './words'
 import { generalNoun, nounsAt } from './picks'
-import { Deal, Draw, readDeal, readDraw, writeDeal, writeDraw } from './presets'
+import { Deal, Draw, readDeal, readDraw, readPattern, readTop, writeDeal, writeDraw } from './patterns'
 
 type Set<T> = (n: T) => void
 
@@ -77,6 +77,9 @@ const QUANT = [{ id: 'any', label: 'Any' }, { id: 'all', label: 'Every' }, { id:
 export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: string): ReactNode | null {
   if (typeof e === 'number') return <FormulaSlot label="Number" node={e} env={env} ro={ro} onChange={n => set(n)} />
   if (typeof e !== 'object' || e === null) return null
+  // A named shape (patterns.ts) is one line of words with its blanks, never split into its parts.
+  const pat = readPattern(e)
+  if (pat && !pat.pattern.menu) return <PatternSlot label={key} pattern={pat.pattern} blanks={pat.blanks} env={env} ro={ro} onChange={set} />
   const cmp = isBin(e) ? e : null
 
   // A or B or C
@@ -256,14 +259,14 @@ function rebuild(q: 'any' | 'all' | 'none', list: Expr, param: string, body: Exp
 }
 
 /** The lines of a condition: top-level "and" parts, each a sentence or a code line. */
-export function CondLines({ expr, env, onChange, ro, optional, none }: { expr: Expr | undefined; env: Env; onChange: (e: Expr | undefined) => void; ro: boolean; optional: boolean; /** What an empty condition says. */ none?: string }) {
+export function CondLines({ expr, env, onChange, ro, optional, none, inline }: { expr: Expr | undefined; env: Env; onChange: (e: Expr | undefined) => void; ro: boolean; optional: boolean; /** What an empty condition says. */ none?: string; /** Inside a value ("only those that"): taking the last line away leaves a test that is always true, never an empty one. */ inline?: boolean }) {
   const empty = expr === undefined || expr === '' || expr === null
   const lines = empty ? [] : andList(expr)
   const starters = conditionStarters(env)
-  const write = (list: Expr[]): void => onChange(list.length === 0 ? (optional ? undefined : '') : andJoin(list))
+  const write = (list: Expr[]): void => onChange(list.length === 0 ? (inline ? true : optional ? undefined : '') : andJoin(list))
   return (
-    <div className="dz-cond">
-      {empty && <p className="dz-hint">{none ?? (optional ? 'No condition: always.' : 'No condition yet.')}</p>}
+    <div className={inline ? 'dz-cond dz-cond-in' : 'dz-cond'}>
+      {empty && !inline && <p className="dz-hint">{none ?? (optional ? 'No condition: always.' : 'No condition yet.')}</p>}
       <ol className="dz-lines">
         {lines.map((l, i) => {
           const sent = renderCond(l, env, n => write(lines.map((x, j) => (j === i ? n : x))), ro, `line ${i + 1}`)

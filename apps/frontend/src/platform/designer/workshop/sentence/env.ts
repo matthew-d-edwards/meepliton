@@ -598,3 +598,11 @@ export const COMPARATORS: { op: string; label: string }[] = [
 
 export const litOrNumber = (v: string): Expr => (v.trim() !== '' && /^-?\d+$/.test(v.trim()) ? Number(v.trim()) : lit(v))
 export { bin, isNot }
+
+/** A name for a new "for each" or "only those that" item that nothing in reach already uses. */
+export function freshName(env: Env, base: string): string {
+  const taken = new Set<string>([...env.playerVars, ...env.pieceVars, ...env.numberVars, ...env.params.map(p => p.name), ...env.events, ...env.def.vars.map(v => v.id), ...env.def.zones.map(z => z.id), 'me', 'current', 'players', 'phase', 'order'])
+  if (!taken.has(base)) return base
+  let n = 2; while (taken.has(`${base}${n}`)) n++
+  return `${base}${n}`
+}

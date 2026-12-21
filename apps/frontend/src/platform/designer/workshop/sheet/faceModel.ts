@@ -86,12 +86,20 @@ export function writeColour(def: GameDefinition, setId: string, by: { col: strin
 
 export const writeSeatColour = (def: GameDefinition, setId: string): GameDefinition => writeSlot(def, 'color', setId, SEAT_COLOUR)
 
+/** Round, as wide as tall: what Checkers and Four in a Row write, so a player's markers sit on a board space as discs, not tall cards. Only while the table has no outline of its own and no card with a suit and rank. */
+function withMarkerLook(def: GameDefinition): GameDefinition {
+  const card = def.view?.card
+  if (card?.outline !== undefined || card?.aspect !== undefined || card?.shape !== undefined) return def
+  if (def.components.some(c => Object.keys(c.product ?? {}).includes('suit') || c.props?.suit !== undefined)) return def
+  return { ...def, view: { ...(def.view ?? {}), card: { ...(card ?? {}), outline: '"round"', aspect: '100' } } }
+}
+
 /** A set of pieces each player has gets a colour for each player, unless the designer already chose how it is coloured; a shared set loses it. */
 export function withSeatColour(def: GameDefinition, setId: string): GameDefinition {
   const set = def.components.find(c => c.id === setId)
   if (!set) return def
   const kind = readColour(def, setId).kind
-  if (set.scope === 'player' && kind === 'none') return writeSeatColour(def, setId)
+  if (set.scope === 'player' && kind === 'none') return withMarkerLook(writeSeatColour(def, setId))
   if (set.scope !== 'player' && kind === 'seat') return writeColour(def, setId, undefined)
   return def
 }

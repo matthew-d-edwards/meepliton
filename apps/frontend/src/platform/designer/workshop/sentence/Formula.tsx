@@ -3,17 +3,18 @@
 // menu or a slot, in plain words. A part this file does not know is shown in words and kept exactly as it is.
 import { ReactNode } from 'react'
 import type { Expr, Lambda } from '../../../../engine/types'
-import { Arg, call, get, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lambda, lit, ref, bin } from './ast'
-import { conditionStarters, freshName } from './defaults'
+import { Arg, call, get, isBin, isNothing, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lambda, lit, ref, bin } from './ast'
+import { freshName } from './defaults'
 import { Choice, DeclaredChoices, Env, Expect, Remembered, boardChoices, isPiecePick, choiceLabel, choicesFor, declaredChoices, describe, isPlaceNode, knownProps, litOrNumber, playerish, userCall, valueNameOf } from './env'
 import { MessageEditor, readMessage } from './LogMessage'
+import { Blank, PATTERNS, PATTERN_BY_ID, Pattern, directionWord, directionsOfBoard, readPattern, startPattern } from './patterns'
 import { pickClass } from './picks'
 import { DraftInput, Stepper, TypedMenu, ValueChips } from './Slots'
 import {
   ARITH_OPS, Elem, OP_LABEL, SlotItem, SlotType, UNARY, UNARY_LIST, VALUE_CAP, bindElem, callWants, childWants, currentItemId, elemKindOf, elemOfType, leafId, listChoices, makeByCount, readByCount,
   headingOf, newEntries, opId, slotItems, thingItem, typeOf, typeOfElem, writeByCount,
 } from './slotTypes'
-import { Chip, renderCond } from './Steps'
+import { Chip, CondLines } from './Steps'
 import { isTextish, sayExpr, spaced } from './words'
 import './formula.css'
 
@@ -21,7 +22,7 @@ export { bindElem, elemKindOf, listChoices }
 
 export type FKind =
   | 'num' | 'lit' | 'bool' | 'nothing' | 'leaf' | 'arith' | 'min' | 'max' | 'minList' | 'maxList' | 'sumList' | 'count' | 'countTest' | 'sum'
-  | 'prop' | 'call' | 'cond' | 'test' | 'text' | 'first' | 'last' | 'at' | 'indexOf' | 'unary' | 'distance' | 'by' | 'go' | 'join' | 'list' | 'chip'
+  | 'prop' | 'call' | 'cond' | 'test' | 'text' | 'first' | 'last' | 'at' | 'indexOf' | 'unary' | 'distance' | 'by' | 'pattern' | 'join' | 'list' | 'chip'
 
 export type FMode = 'number' | 'any'
 
@@ -38,6 +39,9 @@ const NAME_BASE: Record<Elem, string> = { player: 'p', place: 's', piece: 'c', u
 
 /** A first test to edit: "<something> is at least 1", where the something is the first value to hand. */
 export function formulaCondition(env: Env): Expr {
+  // "Only those that…" over spaces starts as "that space is empty": the test a space is asked most.
+  const sp = env.placeVars?.[env.placeVars.length - 1]
+  if (sp !== undefined) return isNothing(ref(sp))
   const first = leafChoices(env, 'any')[0]?.node
   return bin('>=', first ?? 1, 1)
 }
@@ -83,6 +87,7 @@ export function classify(n: Expr | Arg | undefined, env: Env, mode: FMode = 'any
   if (isCall(n)) {
     const a = n.args
     if (userCall(n, env)) return 'call'
+    if (readPattern(n)?.pattern.menu) return 'pattern'
     const lam = (i: number): boolean => a[i] !== undefined && isLambda(a[i])
     switch (n.fn) {
       // One word, two shapes: min(a, b) or min(list); count(list) or count(list, test); sum(list) or sum(list, value).
@@ -94,7 +99,6 @@ export function classify(n: Expr | Arg | undefined, env: Env, mode: FMode = 'any
       case 'indexOf': return a.length === 2 && !lam(0) && !lam(1) ? 'indexOf' : 'chip'
       case 'str': return readMessage(n) ? 'text' : 'chip'
       case 'minBy': case 'maxBy': return a.length === 2 && !lam(0) && lam(1) ? 'by' : 'chip'
-      case 'go': return a.length === 2 && !lam(0) && !lam(1) ? 'go' : 'chip'
       case 'join': return a.length === 2 && !lam(0) && !lam(1) ? 'join' : 'chip'
       case 'distance': return (a.length === 2 || (a.length === 3 && lam(2))) && !lam(0) && !lam(1) ? 'distance' : 'chip'
       case 'any': case 'all': case 'contains': case 'containsText': case 'startsWith': case 'endsWith': case 'has': return mode === 'any' ? 'test' : 'chip'
@@ -134,9 +138,10 @@ function makers(env: Env): Record<string, (cur: Expr) => Expr> {
     count: () => call('count', L), sum: byBody('sum'),
     prop: () => { const t = defThing(); return get(t, defProp(t)) },
     first: () => call('first', L), last: () => call('last', L), at: () => call('at', L, 0), indexOf: () => call('indexOf', L, defThing()),
-    list: () => L, minBy: byBody('minBy'), maxBy: byBody('maxBy'), go: () => call('go', defThing(), lit('n')), join: () => call('join', L, lit(', ')),
+    list: () => L, minBy: byBody('minBy'), maxBy: byBody('maxBy'), join: () => call('join', L, lit(', ')),
     distance: () => call('distance', defThing(), defThing()), cond: cur => ({ op: 'cond', if: formulaCondition(env), then: aNumber(cur, env), else: 0 }), test: () => formulaCondition(env),
   }
+  for (const p of PATTERNS) if (p.menu) out[p.id] = cur => startPattern(p.id, env, cur)
   for (const o of ARITH_OPS) out[`op:${o.op}`] = cur => bin(o.op, aNumber(cur, env), 1)
   for (const fn of Object.keys(UNARY)) out[`un:${fn}`] = cur => call(fn, fn === 'abs' ? aNumber(cur, env) : defThing())
   // A calculation with one input, in a move that has exactly one thing picked, is given that pick.
@@ -147,7 +152,7 @@ function makers(env: Env): Record<string, (cur: Expr) => Expr> {
 
 const KIND_OF_OPTION: Partial<Record<FKind, string>> = {
   num: 'num', lit: 'lit', bool: 'bool', nothing: 'nothing', text: 'text', min: 'min', max: 'max', minList: 'min', maxList: 'max', sumList: 'sum', count: 'count', countTest: 'count',
-  sum: 'sum', distance: 'distance', list: 'list', go: 'go', join: 'join', prop: 'prop', first: 'first', last: 'last', at: 'at', indexOf: 'indexOf', cond: 'cond', test: 'test',
+  sum: 'sum', distance: 'distance', list: 'list', join: 'join', prop: 'prop', first: 'first', last: 'last', at: 'at', indexOf: 'indexOf', cond: 'cond', test: 'test',
 }
 
 // ── The slot ─────────────────────────────────────────────────────────────────
@@ -218,6 +223,7 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
       : kind === 'call' && isCall(node) ? `call:${node.fn}`
         : kind === 'unary' && isCall(node) ? `un:${node.fn}`
           : kind === 'by' && isCall(node) ? node.fn
+            : kind === 'pattern' ? readPattern(node)?.pattern.id ?? 'chip'
             : kind === 'chip' ? 'chip' : KIND_OF_OPTION[kind] ?? 'chip'
   const open = depth < MAX_DEPTH
 
@@ -264,7 +270,7 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
     case 'list': return <span className="dz-fbox dz-fstack">{kindMenu}<ListSlot label={`${label}: list`} node={node} env={env} ro={ro} depth={depth + 1} onChange={onChange} /></span>
     case 'chip': return <span className="dz-fbox">{kindMenu}<Chip e={node} env={env} /></span>
     case 'text': return <span className="dz-fbox">{kindMenu}<MessageEditor node={node} env={env} ro={ro} onChange={onChange} /></span>
-    case 'test': return <span className="dz-fbox">{kindMenu}<CondInline label={`${label}: test`} node={node} env={env} ro={ro} onChange={onChange} /></span>
+    case 'test': return <span className="dz-fbox">{kindMenu}<CondLines inline expr={node} env={env} ro={ro} optional={false} onChange={v => onChange(v as Expr)} /></span>
     default: break
   }
   if (!isNodeExpr(node)) return <span className="dz-fbox">{kindMenu}</span>
@@ -291,7 +297,7 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
     const c = node
     return (
       <span className="dz-fbox dz-fstack">
-        <span className="dz-frow">{kindMenu}<CondInline label={`${label}: test`} node={c.if} env={env} ro={ro} onChange={v => onChange({ ...c, if: v })} /></span>
+        <span className="dz-frow">{kindMenu}<CondLines inline expr={c.if} env={env} ro={ro} optional={false} onChange={v => onChange({ ...c, if: v as Expr })} /></span>
         <span className="dz-frow"><span className="dz-fword">then</span>{sub('answer when true', c.then, v => onChange({ ...c, then: v }), mode, env, slotWant)}</span>
         <span className="dz-frow"><span className="dz-fword">otherwise</span>{sub('answer when not true', c.else, v => onChange({ ...c, else: v }), mode, env, slotWant)}</span>
       </span>
@@ -347,10 +353,9 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
       </span>
     )
   }
-  if (kind === 'go') {
-    return (
-      <span className="dz-fbox">{kindMenu}{sub('from', ex(c.args[0]), v => setArg(0, v), 'any', env, 'space')}<span className="dz-fword">along</span>{sub('direction', ex(c.args[1]), v => setArg(1, v), 'any', env, 'text')}<span className="dz-fword">links</span></span>
-    )
+  if (kind === 'pattern') {
+    const r = readPattern(node)
+    return r ? <PatternSlot label={label} pattern={r.pattern} blanks={r.blanks} env={env} ro={ro} depth={depth} lead={kindMenu} onChange={onChange} /> : <span className="dz-fbox">{kindMenu}</span>
   }
   if (kind === 'join') {
     return (
@@ -423,7 +428,7 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
         )}
         {kind === 'countTest' && (
           <span className="dz-frow"><span className="dz-fword">that match</span>
-            <CondInline label={`${label}: test`} node={lam.body} env={e2} ro={ro} onChange={setLam} />
+            <CondLines inline expr={lam.body} env={e2} ro={ro} optional={false} onChange={v => setLam(v as Expr)} />
             {!ro && <button type="button" className="dz-x dz-tap" aria-label="Count all of them instead" onClick={() => onChange(call('count', list))}><span aria-hidden="true">{'\u2715'}</span></button>}</span>
         )}
       </span>
@@ -465,25 +470,9 @@ function valueChoice(label: string, values: PropValue[], declared: DeclaredChoic
   return <TypedMenu label={label} text={shownAs(cur)} items={items} currentId={cur} ro={ro} cap={VALUE_CAP} openOnAdd onPick={it => onPick(it.id)} />
 }
 
-/** One condition inside a formula, as a sentence (or words when it has none). */
-export function CondInline({ node, env, onChange, ro, label }: { node: Expr; env: Env; onChange: (n: Expr) => void; ro: boolean; label: string }) {
-  const starters = conditionStarters(env).filter(x => !x.disabled && x.make)
-  return (
-    <span className="dz-fcondin">
-      {renderCond(node, env, onChange, ro, label) ?? <Chip e={node} env={env} />}
-      {!ro && starters.length > 0 && (
-        <select className="dz-sl dz-fchange" aria-label={`${label}: change the kind of test`} value="" onChange={e => { const st = starters.find(x => x.id === e.target.value); if (st?.make) onChange(st.make()) }}>
-          <option value="">change the kind of test</option>
-          {starters.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
-        </select>
-      )}
-    </span>
-  )
-}
-
 // ── Lists ────────────────────────────────────────────────────────────────────
 
-type LKind = 'empty' | 'boardPieces' | 'choice' | 'literal' | 'unary' | 'sortBy' | 'spaces' | 'filter' | 'map' | 'call' | 'without' | 'reverse' | 'take' | 'drop' | 'range' | 'chip'
+type LKind = 'pattern' | 'empty' | 'boardPieces' | 'choice' | 'literal' | 'unary' | 'sortBy' | 'spaces' | 'filter' | 'map' | 'call' | 'without' | 'reverse' | 'take' | 'drop' | 'range' | 'chip'
 
 function classifyList(n: Expr | Arg | undefined, env: Env): LKind {
   if (n === '') return 'empty'
@@ -495,6 +484,7 @@ function classifyList(n: Expr | Arg | undefined, env: Env): LKind {
   if (isNodeExpr(n) && n.op === 'list') return 'literal'
   if (!isCall(n)) return 'chip'
   if (userCall(n, env)) return 'call'
+  if (readPattern(n)?.pattern.menu) return 'pattern'
   const a = n.args
   const lam = (i: number): boolean => a[i] !== undefined && isLambda(a[i])
   switch (n.fn) {
@@ -520,6 +510,7 @@ const LIST_KIND_WORDS: Record<string, string> = {
 function listKindWords(kind: LKind, node: Expr): string {
   if (kind === 'unary' && isCall(node)) return UNARY_LIST[node.fn]?.words ?? node.fn
   if (kind === 'call' && isCall(node)) return spaced(node.fn)
+  if (kind === 'pattern') return readPattern(node)?.pattern.menu?.words.replace(/\u2026$/, '') ?? 'a list'
   return LIST_KIND_WORDS[kind] ?? 'a list'
 }
 
@@ -536,10 +527,11 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want, extr
   const nest = depth < MAX_DEPTH
   const wrap = (make: (inner: Expr, nm: string, e2: Env) => Expr) => (): Expr => { const nm = freshName(env, NAME_BASE[ek]); return make(node, nm, bindElem(env, nm, ek)) }
 
-  const value = kind === 'choice' ? (idx >= 0 ? `l:${idx}` : 'l:cur') : kind === 'unary' && isCall(node) ? `un:${node.fn}` : kind === 'call' && isCall(node) ? `call:${node.fn}` : kind === 'chip' ? 'chip' : `k:${kind}`
+  const value = kind === 'choice' ? (idx >= 0 ? `l:${idx}` : 'l:cur') : kind === 'unary' && isCall(node) ? `un:${node.fn}` : kind === 'call' && isCall(node) ? `call:${node.fn}` : kind === 'chip' ? 'chip' : kind === 'pattern' ? readPattern(node)?.pattern.id ?? 'chip' : `k:${kind}`
   const apply = (v: string): void => {
     if (v === 'chip' || v === 'l:cur') return
     if (v.startsWith('l:')) { onChange(choices[Number(v.slice(2))].node); return }
+    if (PATTERN_BY_ID.has(v)) { onChange(startPattern(v, env, node)); return }
     if (v.startsWith('call:')) { const f = fns.find(x => x.id === v.slice(5)); if (f) onChange(call(f.id, ...f.params.map(() => 0 as Expr))); return }
     if (v.startsWith('un:')) { onChange(call(v.slice(3), boards[0]?.node ?? ref('me'))); return }
     if (v === 'k:sortBy') { onChange(wrap((inner, nm, e2) => call('sortBy', inner, lambda(nm, defaultBody(e2, nm, ek))))()); return }
@@ -601,7 +593,7 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want, extr
           {kind === 'filter'
             ? <>
               <span className="dz-frow"><span className="dz-fword">all {NOUN[elemKindOf(a[0], env)]} in</span>{sub('which list', inner(a[0]), v => setArg(0, v))}</span>
-              <span className="dz-frow"><span className="dz-fword">that match</span><CondInline label={`${label}: test`} node={lam.body} env={e2} ro={ro} onChange={setBody} />
+              <span className="dz-frow"><span className="dz-fword">that match</span><CondLines inline expr={lam.body} env={e2} ro={ro} optional={false} onChange={v => setBody(v as Expr)} />
                 {!ro && <button type="button" className="dz-x dz-tap" aria-label="Use the whole list, not only those that match" onClick={() => onChange(inner(a[0]))}><span aria-hidden="true">{'\u2715'}</span></button>}</span>
             </>
             : <>
@@ -612,6 +604,7 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want, extr
         </span>
       )
     }
+    case 'pattern': { const r = readPattern(node); return r ? <PatternSlot label={label} pattern={r.pattern} blanks={r.blanks} env={env} ro={ro} depth={depth} lead={select} onChange={onChange} /> : <span className="dz-fbox">{select}</span> }
     case 'spaces': case 'boardPieces': return <span className="dz-fbox">{select}<PickBoard label={label} node={inner(a[0])} env={env} ro={ro} onChange={v => setArg(0, v)} /></span>
     case 'call': {
       const uc = userCall(node, env)
@@ -640,6 +633,41 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want, extr
     case 'range': return <span className="dz-fbox">{select}<FormulaSlot label={`${label}: from`} node={inner(a[0])} env={env} ro={ro} depth={depth + 1} onChange={v => setArg(0, v)} /><span className="dz-fword">to</span><FormulaSlot label={`${label}: to`} node={inner(a[1])} env={env} ro={ro} depth={depth + 1} onChange={v => setArg(1, v)} /></span>
     default: return <span className="dz-fbox">{select}</span>
   }
+}
+
+const BLANK_WORDS: Record<string, string> = { from: 'start', dir: 'direction', board: 'board', space: 'space', who: 'player', n: 'how many' }
+
+/** One row of the patterns table (patterns.ts) as its words with a menu or a chip set for each blank. `lead` stands for the first word: the menu that chose this row. */
+export function PatternSlot({ label, pattern, blanks, env, ro, depth = 0, lead, onChange }: { label: string; pattern: Pattern; blanks: Record<string, Arg>; env: Env; ro: boolean; depth?: number; lead?: ReactNode; onChange: (n: Expr) => void }) {
+  const set = (key: string, v: Arg): void => onChange(pattern.write({ ...blanks, [key]: v }, env))
+  const slot = (b: Blank): ReactNode => {
+    const name = `${label}: ${BLANK_WORDS[b.key] ?? b.key}`
+    const node = blanks[b.key] as Expr
+    switch (b.as) {
+      case 'list': return <ListSlot label={name} node={node} env={env} ro={ro} depth={depth + 1} onChange={v => set(b.key, v)} />
+      case 'player': return <PickSlot label={name} node={node} env={env} expect="player" ro={ro} onChange={v => set(b.key, v)} />
+      case 'board': return <PickBoard label={name} node={node} env={env} ro={ro} onChange={v => set(b.key, v)} />
+      case 'dir': return <DirSlot label={name} node={node} env={env} ro={ro} depth={depth} onChange={v => set(b.key, v)} />
+      default: return <FormulaSlot label={name} node={node} env={env} mode={b.want === 'number' ? 'number' : 'any'} want={b.want} ro={ro} depth={depth + 1} onChange={v => set(b.key, v)} />
+    }
+  }
+  return (
+    <span className="dz-fbox dz-pattern">
+      {pattern.say(blanks).map((t, i) => {
+        if (typeof t === 'string') return i === 0 && lead ? <span key={i} className="dz-fcell">{lead}</span> : <span key={i} className="dz-fword">{t}</span>
+        const b = pattern.blanks.find(x => x.key === t.blank) as Blank
+        return <span key={i} className="dz-fcell">{slot(b)}{t.after && <span className="dz-fword dz-fpossess">{t.after}</span>}</span>
+      })}
+    </span>
+  )
+}
+
+/** A direction: the board's own directions as chips (up, down, left, right...), or any value when it is not one of them. */
+function DirSlot({ label, node, env, ro, depth, onChange }: { label: string; node: Expr; env: Env; ro: boolean; depth: number; onChange: (n: Expr) => void }) {
+  const dirs = directionsOfBoard(env.def)
+  const cur = isLit(node) ? node.value : null
+  if (cur !== null && dirs.includes(cur)) return <ValueChips label={label} values={dirs.map(d => ({ id: d, label: directionWord(d) }))} current={cur} disabled={ro} onPick={id => onChange(lit(id))} />
+  return <FormulaSlot label={label} node={node} env={env} mode="any" want="text" ro={ro} depth={depth + 1} onChange={onChange} />
 }
 
 function PickBoard({ label, node, env, onChange, ro }: { label: string; node: Expr; env: Env; onChange: (n: Expr) => void; ro: boolean }) {

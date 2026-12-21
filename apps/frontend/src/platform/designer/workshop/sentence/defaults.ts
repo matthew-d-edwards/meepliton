@@ -1,8 +1,9 @@
 // New steps and conditions the "Add a step" and "Add a condition" menus start from. Each is a whole, valid piece the designer then edits.
 import type { Expr, Stmt } from '../../../../engine/types'
-import { assign, bin, call, cmd, get, hasOneOfYours, isCall, isNothing, isRef, isSomething, keyOf, lambda, lit, dealFromTop, ref } from './ast'
+import { assign, bin, call, cmd, get, hasOneOfYours, isCall, isNothing, isRef, isSomething, keyOf, lambda, lit, ref } from './ast'
+import { dealFromTop, directionsOfBoard, writePattern } from './patterns'
 import { amountKinds, generalNoun, itemsOf, pickClass, pluralOf } from './picks'
-import { Env, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
+import { Env, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { spaced } from './words'
 import { varType } from './slotTypes'
 import { plainWords } from './plainText'
@@ -28,12 +29,7 @@ function otherPlace(env: Env, not1: Expr | undefined): Expr | undefined {
   const sh = sharedPlaces(env).find(id => !(not1 && isRef(not1, id)))
   return sh ? ref(sh) : undefined
 }
-export function freshName(env: Env, base: string): string {
-  const taken = new Set<string>([...env.playerVars, ...env.pieceVars, ...env.numberVars, ...env.params.map(p => p.name), ...env.events, ...env.def.vars.map(v => v.id), ...env.def.zones.map(z => z.id), 'me', 'current', 'players', 'phase', 'order'])
-  if (!taken.has(base)) return base
-  let n = 2; while (taken.has(`${base}${n}`)) n++
-  return `${base}${n}`
-}
+export { freshName }
 
 const noPlace = 'Needs a place first. Add one from the Add tab.'
 
@@ -236,7 +232,7 @@ function tellingColumns(def: Env['def']): string[] {
  * a rule about a piece (a card played, a card chosen) offers that piece's columns first, a rule about a changed value offers the new value first.
  * Past `CONDITION_CAP` the rest go behind "More\u2026".
  */
-/** The tests a walk can ask of one link or one space: each value it has, and for a space whether anything is on it. */
+/** The tests a walk can ask of one link or one space: each value it has. */
 function subjectStarters(env: Env): Starter<Expr>[] {
   const out: Starter<Expr>[] = []
   for (const [nm, sub] of Object.entries(env.subjects ?? {})) {
@@ -247,26 +243,35 @@ function subjectStarters(env: Env): Starter<Expr>[] {
       const first: Expr = dc ? (typeof dc.values[0] === 'number' ? dc.values[0] : lit(String(dc.values[0]))) : bv?.type === 'toggle' || typeof bv?.initial === 'boolean' ? true : bv?.type === 'number' || typeof bv?.initial === 'number' ? 1 : lit('')
       out.push({ id: `is-${nm}-${col}`, label: `${who}\u2019s ${spaced(col)} is\u2026`, opensValue: true, make: () => bin('==', get(ref(nm), col), first) })
     }
-    if (sub.kind === 'space') {
-      out.push({ id: `empty-${nm}`, label: `${who} is empty`, make: () => isNothing(ref(nm)) })
-      out.push({ id: `notEmpty-${nm}`, label: `${who} has a ${generalNoun(env.def)} on it`, make: () => isSomething(ref(nm)) })
-    }
   }
   return out
 }
 
-/** For each pick of a space: it is empty, it has a piece, it has one of yours (when pieces can belong to a player). */
-function spacePickStarters(env: Env): Starter<Expr>[] {
+/** For every space a rule can name (a pick of a space, the item of "only those that", a walk's space): it is empty, it has a piece, it has one of yours (when pieces can belong to a player). */
+function spaceStarters(env: Env): Starter<Expr>[] {
   const mine = env.def.components.some(c => c.scope === 'player')
   const noun = generalNoun(env.def)
-  return env.params.filter(p => pickClass(p) === 'one' && !p.numeric && itemsOf(p.from, env.def) === 'space').flatMap(p => {
-    const who = sentenceCase(describe(ref(p.name), env) ?? p.name)
-    return [
-      { id: `spaceEmpty-${p.name}`, label: `${who} is empty`, make: () => isNothing(ref(p.name)) },
-      { id: `spaceHas-${p.name}`, label: `${who} has a ${noun}`, make: () => isSomething(ref(p.name)) },
-      ...(mine ? [{ id: `spaceMine-${p.name}`, label: `${who} has one of yours`, make: () => hasOneOfYours(ref(p.name)) }] : []),
-    ] as Starter<Expr>[]
-  })
+  const names: { name: string; who: string }[] = [
+    ...env.params.filter(p => pickClass(p) === 'one' && !p.numeric && itemsOf(p.from, env.def) === 'space').map(p => ({ name: p.name, who: sentenceCase(describe(ref(p.name), env) ?? p.name) })),
+    ...(env.placeVars ?? []).map(nm => ({ name: nm, who: sentenceCase(describe(ref(nm), env) ?? nm) })),
+    ...Object.entries(env.subjects ?? {}).filter(([, sub]) => sub.kind === 'space').map(([nm, sub]) => ({ name: nm, who: sentenceCase(sub.word) })),
+  ]
+  return names.flatMap(({ name, who }) => [
+    { id: `spaceEmpty-${name}`, label: `${who} is empty`, make: () => isNothing(ref(name)) },
+    { id: `spaceHas-${name}`, label: `${who} has a ${noun}`, make: () => isSomething(ref(name)) },
+    ...(mine ? [{ id: `spaceMine-${name}`, label: `${who} has one of yours`, make: () => hasOneOfYours(ref(name)) }] : []),
+  ] as Starter<Expr>[])
+}
+
+/** What a board can be asked once it holds pieces: it is full, and (with pieces that belong to players) any player has a line of them. */
+function boardStarters(env: Env): Starter<Expr>[] {
+  const b = (env.def.boards ?? []).find(x => x.id && x.scope !== 'player')
+  if (!b) return []
+  const board = ref(b.id)
+  const name = b.label || spaced(b.id)
+  const out: Starter<Expr>[] = [{ id: 'boardFull', label: `${sentenceCase(name)} is full`, make: () => writePattern('full', { board }, env) }]
+  if (env.def.components.some(c => c.scope === 'player') && directionsOfBoard(env.def, b.id).length > 0) out.push({ id: 'anyLine', label: `Any player has 3 in a line on ${name}`, make: () => writePattern('anyLine', { n: 3, board }, env) })
+  return out
 }
 
 /** "<place> holds the amounts chosen": one for each place that can pay, for each pick of amounts. */
@@ -281,7 +286,7 @@ function amountStarters(env: Env): Starter<Expr>[] {
 }
 
 function conditionStartersRaw(env: Env): Starter<Expr>[] {
-  if (env.subjects) return subjectStarters(env)
+  if (env.subjects) return [...subjectStarters(env), ...spaceStarters(env)]
   const a = somePlace(env)
   const cols = tellingColumns(env.def)
   const nouns = pieceNouns(env).slice(0, 2)
@@ -301,7 +306,8 @@ function conditionStartersRaw(env: Env): Starter<Expr>[] {
   }
   if (nv) { const sv = nv.scope === 'shared' ? ref(nv.id) : get(ref('me'), nv.id); out.push({ id: 'compare', label: `${sentenceCase(said(sv))} is at least\u2026`, make: () => bin('>=', sv, 1) }) }
   if (pz) out.push({ id: 'anyPlayer', label: `Any player has an empty ${zoneLabel(env.def, pz)}`, make: () => { const nm = freshName(env, 'p'); return call('any', ref('players'), lambda(nm, isNothing(get(ref(nm), pz)))) } })
-  out.unshift(...spacePickStarters(env), ...amountStarters(env))
+  out.unshift(...spaceStarters(env), ...amountStarters(env))
+  out.push(...boardStarters(env))
   if (out.length === 0) out.push({ id: 'compare', label: 'A number is at least\u2026', make: () => bin('>=', 1, 1) })
   if (out.length <= CONDITION_CAP) return out
   return [...out.slice(0, CONDITION_CAP - 1), { id: 'more', label: 'More\u2026', children: out.slice(CONDITION_CAP - 1) }]

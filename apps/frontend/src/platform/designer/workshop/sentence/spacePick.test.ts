@@ -30,3 +30,18 @@ describe('a move that picks a space', () => {
     }
   })
 })
+
+describe('a test on each space of "only those that"', () => {
+  it('offers is empty, has a piece and has one of yours for the item of a filter', () => {
+    const e = { ...envForAction(def, def.actions[0] as { params?: { name: string; label?: string; kind?: string }[] }), placeVars: ['s'], params: [] }
+    const labels = conditionStarters(e).map(s => s.label)
+    expect(labels).toContain('That space is empty')
+    expect(labels.some(l => /has one of yours$/.test(l))).toBe(true)
+    expect(labels.some(l => /has a /.test(l))).toBe(true)
+  })
+  it('offers a board is full and any player has 3 in a line once there is a board', () => {
+    const labels = conditionStarters(envForAction(def, def.actions[0] as { params?: { name: string; label?: string; kind?: string }[] })).map(s => s.label)
+    expect(labels.join('|')).toMatch(/Board is full/)
+    expect(labels.join('|')).toMatch(/Any player has 3 in a line on Board/)
+  })
+})

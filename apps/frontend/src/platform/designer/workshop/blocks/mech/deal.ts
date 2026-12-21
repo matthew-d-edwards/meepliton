@@ -1,7 +1,8 @@
 // Deal: shuffle a pile and give every player the same number, when the game starts.
 // Writes two start statements (tagged by the model); nothing else.
 import type { Stmt } from '../../../../../engine/types'
-import { cmd, get, dealFromTop, ref } from '../../sentence/ast'
+import { cmd, get, ref } from '../../sentence/ast'
+import { dealFromTop } from '../../sentence/patterns'
 import type { BlockKind, Output } from '../types'
 import { bool, choice, hasZone, int, mine, number, opts, pickZone, shared, str, yesno } from './kit'
 

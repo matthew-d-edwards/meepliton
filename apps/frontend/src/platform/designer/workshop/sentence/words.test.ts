@@ -142,7 +142,7 @@ const TABLE: [game: string, where: string, words: string][] = [
   ["snakes-and-ladders", "result score", "one more than the position of the space the player’s pawn is on"],
   ["snakes-and-ladders", "setup", "For each player, set that player’s pawn to that piece, and 1 more step"],
   ["tidepools", "action place pick 0", "worked out by hand"],
-  ["tidepools", "action place pick 1", "spaces of Tidepool where that space is empty"],
+  ["tidepools", "action place pick 1", "the spaces of Tidepool that are empty"],
   ["tidepools", "action place only if 0", "occupied around for Space is at least 1"],
   ["tidepools", "action place only if 2", "Creature’s kind is not “urchin” or not some space in the spaces next to Space where that space has a kind for “urchin”"],
   ["tidepools", "rule tideComesIn if", "Tide is in"],

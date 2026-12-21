@@ -13,32 +13,27 @@ export const bin = (operator: string, left: Expr, right: Expr): Expr => ({ op: '
 export const not = (operand: Expr): Expr => ({ op: 'unary', operator: '!', operand })
 export const lambda = (param: string, body: Expr): Lambda => ({ op: 'lambda', param, body })
 export const cmd = (fn: string, ...args: Expr[]): Stmt => ({ op: 'do', fn, args })
-/** Move the top `n` of a pile (its last ones) to a place: `move(take(reverse(from), n), to)`. */
-export const dealFromTop = (from: Expr, to: Expr, n: Expr): Stmt => cmd('move', call('take', call('reverse', from), n), to)
 /** A place with nothing in it, and one with something in it: `count(place) == 0` and `count(place) > 0`. */
 export const isNothing = (place: Expr): Expr => bin('==', call('count', place), 0)
 export const isSomething = (place: Expr): Expr => bin('>', call('count', place), 0)
-/** A space with one of yours on it: something is there, and the last piece's owner is you. */
-export const hasOneOfYours = (space: Expr): Expr => bin('&&', isSomething(space), bin('==', get(call('last', space), 'owner'), ref('me')))
-export function readHasOneOfYours(n: unknown): Expr | null {
+/** A space with one of `who`'s on it: something is there, and the last piece's owner is `who`. */
+export const hasOneOf = (space: Expr, who: Expr): Expr => bin('&&', isSomething(space), bin('==', get(call('last', space), 'owner'), who))
+export const hasOneOfYours = (space: Expr): Expr => hasOneOf(space, ref('me'))
+/** The space and the player of a test made by `hasOneOf`. */
+export function readHasOneOf(n: unknown): { space: Expr; who: Expr } | null {
   if (!isBin(n, '&&')) return null
   const some = readEmptiness(n.left)
-  if (!some || some.empty || !isBin(n.right, '==') || !isRef(n.right.right, 'me')) return null
-  const l = n.right.left as unknown
-  const g = l as { op?: string; prop?: string; target?: unknown }
+  if (!some || some.empty || !isBin(n.right, '==')) return null
+  const g = n.right.left as unknown as { op?: string; prop?: string; target?: unknown }
   if (g.op !== 'get' || g.prop !== 'owner' || !isCall(g.target, 'last') || g.target.args.length !== 1 || keyOf(g.target.args[0] as Expr) !== keyOf(some.place)) return null
-  return some.place
+  return { space: some.place, who: n.right.right }
 }
-/** The place of a test that was made by `isNothing` or `isSomething`, and which of the two it was. */
+/** The place of a test that was made by `isNothing` or `isSomething`, and which of the two it was. Also reads `count(x) != 0` and `!(count(x) == 0)`. */
 export function readEmptiness(n: unknown): { place: Expr; empty: boolean } | null {
+  if (isNot(n)) { const r = readEmptiness(n.operand); return r ? { ...r, empty: !r.empty } : null }
   if (isBin(n, '==') && isCall(n.left, 'count') && n.left.args.length === 1 && n.right === 0) return { place: n.left.args[0] as Expr, empty: true }
-  if (isBin(n, '>') && isCall(n.left, 'count') && n.left.args.length === 1 && n.right === 0) return { place: n.left.args[0] as Expr, empty: false }
+  if ((isBin(n, '>') || isBin(n, '!=')) && isCall(n.left, 'count') && n.left.args.length === 1 && n.right === 0) return { place: n.left.args[0] as Expr, empty: false }
   return null
-}
-/** The pile and the count of `move(take(reverse(pile), n), ...)`, the top `n` of a pile. */
-export function readTop(n: unknown): { from: Expr; n: Expr } | null {
-  if (!isCall(n, 'take') || n.args.length !== 2 || !isCall(n.args[0], 'reverse') || n.args[0].args.length !== 1) return null
-  return { from: n.args[0].args[0] as Expr, n: n.args[1] as Expr }
 }
 export const assign = (target: Expr, value: Expr): Stmt => ({ op: 'assign', target, value })
 
@@ -98,7 +93,7 @@ export const hasComment = (text: string): boolean => /\/\//.test(text.replace(/"
 
 /** Flatten `a && b && c` into a list. */
 export function andList(e: Expr): Expr[] {
-  if (isBin(e, '&&')) return [...andList(e.left), ...andList(e.right)]
+  if (isBin(e, '&&') && !readHasOneOf(e)) return [...andList(e.left), ...andList(e.right)]
   return [e]
 }
 export function andJoin(list: Expr[]): Expr {

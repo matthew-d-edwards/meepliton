@@ -6,10 +6,10 @@
 // The words are read-only; changing them goes through the editors.
 import type { Expr, GameDefinition, Lambda, Stmt } from '../../../../engine/types'
 import { isToggleValue, valueNamed } from '../../../../engine/values'
-import { Arg, isLambda, isRef, keyOf, readEmptiness, readHasOneOfYours, readTop } from './ast'
+import { Arg, isLambda, isRef, keyOf, readEmptiness, readHasOneOf } from './ast'
 import { type Env, knownProps } from './env'
 import { generalNoun, inNouns, itemsOf, pickClass, placeNoun } from './picks'
-import { readDeal, readDraw } from './presets'
+import { Pattern, directionWord, readDeal, readDraw, readPattern, readTop } from './patterns'
 
 type Node = Exclude<Expr, string | number | boolean | null>
 
@@ -348,8 +348,20 @@ function say(e: Arg | undefined, cx: Cx): string {
       if (e.items.length > 4) return `a list of ${e.items.length} things`
       return fit(parts, () => `the list ${parts.join(', ')}`)
     }
-    case 'call': return sayCall(e, cx)
+    case 'call': return sayPattern(e, cx) ?? sayCall(e, cx)
   }
+}
+
+/** A pattern read from its table: its sentence with each blank said. null when no row reads this node. */
+function sayPattern(e: Node, cx: Cx): string | null {
+  const r = readPattern(e)
+  if (!r) return null
+  const parts = r.pattern.say(r.blanks).map(t => (typeof t === 'string' ? t : sayBlank(r.pattern, t.blank, r.blanks[t.blank], cx) + (t.after ?? '')))
+  return fit(parts, () => parts.join(' '))
+}
+function sayBlank(p: Pattern, key: string, v: Arg | undefined, cx: Cx): string {
+  if (p.blanks.find(b => b.key === key)?.as === 'dir' && isNode(v) && v.op === 'lit') return directionWord(v.value)
+  return say(v, cx)
 }
 
 /** The thing a property belongs to, as a possessive: "your", "that piece’s". */
@@ -454,8 +466,8 @@ function sayEmptiness(e: Extract<Node, { op: 'binary' }>, cx: Cx): string | null
 
 function sayBinary(e: Extract<Node, { op: 'binary' }>, cx: Cx): string {
   const op = e.operator
-  const own = readHasOneOfYours(e)
-  if (own) { const inner = say(own, cx); return fit([inner], () => `${inner} has one of yours`) }
+  const pat = sayPattern(e, cx)
+  if (pat !== null) return pat
   const empty = sayEmptiness(e, cx)
   if (empty !== null) return empty
   if (op === '+' && isTextish(e)) {
@@ -495,6 +507,16 @@ function sayBinary(e: Extract<Node, { op: 'binary' }>, cx: Cx): string {
 function rangeOf(list: Arg | undefined, cx: Cx): string | null {
   if (!isNode(list) || list.op !== 'call' || list.fn !== 'range' || list.args.length !== 2) return null
   return `${say(list.args[0], cx)} to ${say(list.args[1], cx)}`
+}
+
+/** A test that asks only about the item of "only those that…": "are empty", "have a piece", "have one of yours". */
+function ownTest(l: Lambda, cx: Cx): string | null {
+  const own = (n: unknown): boolean => isRef(n, l.param)
+  const em = readEmptiness(l.body)
+  if (em && own(em.place)) return em.empty ? 'are empty' : `have a ${generalNoun(cx.env.def)}`
+  const one = readHasOneOf(l.body)
+  if (one && own(one.space) && isRef(one.who, 'me')) return 'have one of yours'
+  return null
 }
 
 /** `at(L, (indexOf(L, X) + 1) % count(L))`: the one after X in L, coming back to the start at the end. Returns X. */
@@ -564,6 +586,9 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
     case 'filter': {
       const { cx2, list, kind } = inLoop(); const b = body(cx2)
       if (isHand(b)) return HAND
+      // "the spaces of Board that are empty": a test of nothing but the item itself reads as what the item is.
+      const own = l && kind === 'space' ? ownTest(l, cx) : null
+      if (own !== null) return wrap(list)(() => `the ${PLURAL.space}${within(args[0], list)} that ${own}`)
       const r = rangeOf(args[0], cx)
       return wrap(list, b)(() => `${r ? `the numbers from ${r}` : `${kind ? PLURAL[kind] : 'the ones'}${within(args[0], list)}`} where ${b}`)
     }
@@ -606,14 +631,12 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
     }
     case 'link': { const x = a(0); const n = a(1); return wrap(x, n)(() => `link ${n} of ${x}`) }
     case 'linked': { const x = a(0); return wrap(x)(() => `the spaces next to ${x}`) }
-    case 'go': { const x = a(0); const k = args[1] === undefined ? '' : a(1); return wrap(x, k)(() => `the space reached from ${x}${k ? ` going ${k}` : ''}`) }
     case 'ray': {
       const x = a(0)
       const t = lam(args[1])
       const k = args[1] === undefined || t ? '' : a(1)
       return wrap(x, k)(() => `the spaces in a line from ${x}${k ? ` going ${k}` : t ? ' by a step of its own' : ''}`)
     }
-    case 'directions': { const x = a(0); return wrap(x)(() => `the directions of ${x}, clockwise`) }
     case 'turn': { const x = a(0); const d = a(1); const n = a(2); return wrap(x, d, n)(() => `${d} turned ${n} steps round on ${x}`) }
     case 'linksAt': { const x = a(0); const k = args[1] === undefined ? '' : a(1); return wrap(x, k)(() => `the ${k ? `${k} ` : ''}links touching ${x}`) }
     case 'ends': { const x = a(0); return wrap(x)(() => `the two spaces ${x} joins`) }

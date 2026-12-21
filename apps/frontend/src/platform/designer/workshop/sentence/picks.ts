@@ -1,7 +1,7 @@
 // What a move's picks are when a rule names them: one thing, several, an order, a walk, amounts, a number, some words.
 // Pure functions over the pick as the definition stores it (rule text, or a rule tree) and the game.
 import type { Expr, GameDefinition } from '../../../../engine/types'
-import { Arg, call, isCall, isGet, isLit, isRef, lit, ref } from './ast'
+import { Arg, call, isCall, isGet, isLambda, isLit, isRef, lit, ref } from './ast'
 
 /** One pick as the sentence layer sees it. `from`, `start`, `via` and `next` are kept as stored. */
 export interface EnvParam {
@@ -29,6 +29,7 @@ export function pickClass(p: Pick<EnvParam, 'kind' | 'start'>): PickClass {
 export const isListPick = (p: EnvParam): boolean => ['many', 'order', 'walk'].includes(pickClass(p))
 
 const SPACE_FNS = ['spaces', 'linked', 'ray', 'reachable', 'beside', 'ends']
+const KEEP_KIND_FNS = ['filter', 'sortBy', 'reverse', 'take', 'drop', 'distinct', 'without']
 
 /** What the items of a list are, from the list as it is written (text or tree). */
 export function itemsOf(from: Expr | undefined, def: GameDefinition): Of {
@@ -36,6 +37,8 @@ export function itemsOf(from: Expr | undefined, def: GameDefinition): Of {
   if (typeof from === 'string') {
     const t = from.trim()
     if (new RegExp(`^(${SPACE_FNS.join('|')})\\s*\\(`).test(t)) return 'space'
+    const cut = new RegExp(`^(${KEEP_KIND_FNS.join('|')})\\s*\\((.*)$`, 's').exec(t)
+    if (cut) return itemsOf(cut[2].trim(), def)
     if (/^(players|opponents\s*\(|teammates\s*\()/.test(t)) return 'player'
     if (def.zones.some(z => z.id === t) || /^me\.\w+$/.test(t)) return 'piece'
     const m = /^\[(.*)\]$/s.exec(t)
@@ -46,6 +49,8 @@ export function itemsOf(from: Expr | undefined, def: GameDefinition): Of {
   if (isCall(from)) {
     if (SPACE_FNS.includes(from.fn)) return 'space'
     if (from.fn === 'opponents' || from.fn === 'teammates') return 'player'
+    // A list cut down from another list holds what that one holds: "only the empty spaces of Board" are spaces.
+    if (KEEP_KIND_FNS.includes(from.fn) && from.args[0] !== undefined && !isLambda(from.args[0])) return itemsOf(from.args[0] as Expr, def)
     return 'piece'
   }
   if (isRef(from)) return from.name === 'players' || from.name === 'order' ? 'player' : 'piece'

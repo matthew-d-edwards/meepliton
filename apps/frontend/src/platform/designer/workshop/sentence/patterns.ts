@@ -1,0 +1,217 @@
+// The named shapes the editor, the summaries and the menus share: one table of patterns, one reader and one writer for each.
+// A pattern is a fixed shape made only of existing engine words (docs/ui-plans/value-builder-design.md section 0). `read` finds its
+// blanks in a rule tree (ignoring ids and a lambda's parameter name) or says no; `write` builds the tree; `say` is the sentence, in order,
+// with each blank in its place. The editor draws any row with `PatternSlot` (Formula.tsx); `words.ts` reads the same row, so they cannot disagree.
+// Also here: the Move… presets (deal, draw, the top of a pile), which are steps rather than values.
+import type { Expr, GameDefinition, Stmt } from '../../../../engine/types'
+import { Arg, bin, call, cmd, get, hasOneOf, isBin, isCall, isGet, isLambda, isRef, isSomething, keyOf, lambda, lit, readHasOneOf, ref } from './ast'
+import { type Env, freshName } from './env'
+import { itemsOf, pickClass } from './picks'
+import type { SlotType } from './slotTypes'
+
+/** The blanks of a pattern by name. A test blank would hold a lambda; none of today's rows has one. */
+export type Blanks = Record<string, Arg>
+export interface Blank {
+  key: string
+  /** value: a formula slot; list: a list slot; player: a player menu; board: a board menu; dir: the board's directions as chips. */
+  as: 'value' | 'list' | 'player' | 'board' | 'dir'
+  want?: SlotType
+}
+export interface Pattern {
+  id: string
+  /** What the pattern gives (typeOf). */
+  gives: SlotType
+  /** The sentence, in order: words and blanks. For a value pattern the first word is the kind menu's own words. */
+  say: (b: Blanks) => (string | { blank: string; /** Text attached to the blank, as the possessive of a player. */ after?: string })[]
+  blanks: Blank[]
+  write: (b: Blanks, env: Env) => Expr
+  read: (n: unknown) => Blanks | null
+  start: (env: Env, cur: Expr) => Blanks
+  /** A way to work something out, offered in slot menus. Tests have none: they come from the "Add condition" menu. */
+  menu?: { words: string; wants: SlotType[]; core?: SlotType[] }
+}
+
+const isMe = (e: unknown): boolean => isRef(e, 'me')
+const isNum = (e: unknown): e is number => typeof e === 'number'
+const sameKey = (a: unknown, b: unknown): boolean => keyOf(a) === keyOf(b)
+const lam = (a: Arg | undefined): a is Extract<Arg, { op: 'lambda' }> => a !== undefined && isLambda(a)
+
+/** The directions a board's links lead, in the order a designer expects (grid: up, down, left, right, then the diagonals). */
+export function directionsOfBoard(def: GameDefinition, id?: string): string[] {
+  const boards = (def.boards ?? []).filter(b => id === undefined || b.id === id)
+  const out: string[] = []
+  for (const b of boards) {
+    const g = b.generate
+    const ds = b.directions ?? (g?.kind === 'grid' ? ['n', 's', 'w', 'e', ...(g.diagonals ? ['nw', 'ne', 'sw', 'se'] : [])] : g?.kind === 'hex' ? ['ne', 'e', 'se', 'sw', 'w', 'nw'] : g?.kind === 'track' ? ['next', 'prev'] : [])
+    for (const d of ds) if (!out.includes(d)) out.push(d)
+  }
+  return out
+}
+const DIR_WORDS: Record<string, string> = { n: 'up', s: 'down', w: 'left', e: 'right', nw: 'up-left', ne: 'up-right', sw: 'down-left', se: 'down-right' }
+/** A direction as the designer reads it: a grid's n s w e are up, down, left, right. */
+export const directionWord = (d: string): string => DIR_WORDS[d] ?? d.replace(/[_-]+/g, ' ')
+
+/** A first space to start from: one the rule can name, else the first space of the first board. */
+function someSpace(env: Env): Expr {
+  const p = env.params.find(x => pickClass(x) === 'one' && !x.numeric && itemsOf(x.from, env.def) === 'space')
+  if (p) return ref(p.name)
+  if (env.placeVars?.[0]) return ref(env.placeVars[0])
+  const b = (env.def.boards ?? [])[0]
+  return b ? call('space', ref(b.id), 0, 0) : 0
+}
+const someBoard = (env: Env): Expr => ref((env.def.boards ?? [])[0]?.id ?? 'board')
+const somePlayer = (env: Env): Expr => (env.playerVars[0] !== undefined && env.noMe ? ref(env.playerVars[0]) : ref(env.noMe ? 'current' : 'me'))
+
+export const PATTERNS: Pattern[] = [
+  // ── Tests ──────────────────────────────────────────────────────────────────
+  {
+    id: 'hasOneOf', gives: 'bool',
+    say: b => [{ blank: 'space' }, 'has one of', ...(isMe(b.who) ? ['yours'] : [{ blank: 'who', after: '\u2019s' }])],
+    blanks: [{ key: 'space', as: 'value', want: 'space' }, { key: 'who', as: 'player' }],
+    write: b => hasOneOf(b.space as Expr, b.who as Expr),
+    read: n => { const r = readHasOneOf(n); return r ? { space: r.space, who: r.who } : null },
+    start: env => ({ space: someSpace(env), who: somePlayer(env) }),
+  },
+  {
+    // `any(spaces(B), s => has one of P(s) && any(directions(B), d => count(take(ray(s, d), N - 1), x => has one of P(x)) == N - 1))`
+    id: 'line', gives: 'bool',
+    say: () => [{ blank: 'who' }, 'has', { blank: 'n' }, 'in a line on', { blank: 'board' }],
+    blanks: [{ key: 'who', as: 'player' }, { key: 'n', as: 'value', want: 'number' }, { key: 'board', as: 'board' }],
+    write: (b, env) => {
+      const n = b.n as Expr
+      const less: Expr = isNum(n) ? n - 1 : bin('-', n, 1)
+      const s = freshName(env, 's'); const d = freshName(env, 'd'); const x = freshName(env, 'x')
+      const mine = (v: string): Expr => hasOneOf(ref(v), b.who as Expr)
+      const run = bin('==', call('count', call('take', call('ray', ref(s), ref(d)), less), lambda(x, mine(x))), less)
+      return call('any', call('spaces', b.board as Expr), lambda(s, bin('&&', mine(s), call('any', call('directions', b.board as Expr), lambda(d, run)))))
+    },
+    read: node => {
+      if (!isCall(node, 'any') || node.args.length !== 2 || !isCall(node.args[0], 'spaces') || node.args[0].args.length !== 1 || !lam(node.args[1])) return null
+      const board = node.args[0].args[0] as Expr
+      const ls = node.args[1]
+      if (!isBin(ls.body, '&&')) return null
+      const first = readHasOneOf(ls.body.left)
+      if (!first || !isRef(first.space, ls.param)) return null
+      const inner = ls.body.right
+      if (!isCall(inner, 'any') || inner.args.length !== 2 || !isCall(inner.args[0], 'directions') || !sameKey(inner.args[0].args[0], board) || !lam(inner.args[1])) return null
+      const ld = inner.args[1]
+      if (!isBin(ld.body, '==') || !isCall(ld.body.left, 'count') || ld.body.left.args.length !== 2) return null
+      const [takeCall, lx] = ld.body.left.args
+      if (!isCall(takeCall, 'take') || takeCall.args.length !== 2 || !lam(lx)) return null
+      const ray = takeCall.args[0]
+      if (!isCall(ray, 'ray') || ray.args.length !== 2 || !isRef(ray.args[0], ls.param) || !isRef(ray.args[1], ld.param)) return null
+      const less = takeCall.args[1] as Expr
+      if (!sameKey(less, ld.body.right)) return null
+      const each = readHasOneOf(lx.body)
+      if (!each || !isRef(each.space, lx.param) || !sameKey(each.who, first.who)) return null
+      const n = isNum(less) ? less + 1 : isBin(less, '-') && less.right === 1 ? less.left : null
+      return n === null ? null : { who: first.who, n, board }
+    },
+    start: env => ({ who: somePlayer(env), n: 3, board: someBoard(env) }),
+  },
+  {
+    // `any(players, p => <line>)`: the same test about whichever player, the way a game-end rule asks it.
+    id: 'anyLine', gives: 'bool',
+    say: () => ['any player has', { blank: 'n' }, 'in a line on', { blank: 'board' }],
+    blanks: [{ key: 'n', as: 'value', want: 'number' }, { key: 'board', as: 'board' }],
+    write: (b, env) => { const p = freshName(env, 'p'); return call('any', ref('players'), lambda(p, LINE.write({ who: ref(p), n: b.n, board: b.board }, env))) },
+    read: node => {
+      if (!isCall(node, 'any') || node.args.length !== 2 || !isRef(node.args[0], 'players') || !lam(node.args[1])) return null
+      const r = LINE.read(node.args[1].body)
+      return r && isRef(r.who, node.args[1].param) ? { n: r.n, board: r.board } : null
+    },
+    start: env => ({ n: 3, board: someBoard(env) }),
+  },
+  {
+    id: 'full', gives: 'bool',
+    say: () => [{ blank: 'board' }, 'is full'],
+    blanks: [{ key: 'board', as: 'board' }],
+    write: (b, env) => { const s = freshName(env, 's'); return call('all', call('spaces', b.board as Expr), lambda(s, isSomething(ref(s)))) },
+    read: node => {
+      if (!isCall(node, 'all') || node.args.length !== 2 || !isCall(node.args[0], 'spaces') || node.args[0].args.length !== 1 || !lam(node.args[1])) return null
+      const l = node.args[1]
+      return isBin(l.body, '>') && isCall(l.body.left, 'count') && l.body.left.args.length === 1 && isRef(l.body.left.args[0], l.param) && l.body.right === 0 ? { board: node.args[0].args[0] } : null
+    },
+    start: env => ({ board: someBoard(env) }),
+  },
+  // ── Values ─────────────────────────────────────────────────────────────────
+  {
+    id: 'go', gives: 'space',
+    say: () => ['the space reached from', { blank: 'from' }, 'going', { blank: 'dir' }],
+    blanks: [{ key: 'from', as: 'value', want: 'space' }, { key: 'dir', as: 'dir' }],
+    write: b => call('go', b.from as Expr, b.dir as Expr),
+    read: n => (isCall(n, 'go') && n.args.length === 2 && !lam(n.args[0]) && !lam(n.args[1]) ? { from: n.args[0], dir: n.args[1] } : null),
+    start: env => ({ from: someSpace(env), dir: lit(directionsOfBoard(env.def)[0] ?? 'n') }),
+    menu: { words: 'the space reached from\u2026', wants: ['space', 'any'], core: ['space'] },
+  },
+  {
+    id: 'ray', gives: 'list:space',
+    say: () => ['the spaces in a line from', { blank: 'from' }, 'going', { blank: 'dir' }],
+    blanks: [{ key: 'from', as: 'value', want: 'space' }, { key: 'dir', as: 'dir' }],
+    write: b => call('ray', b.from as Expr, b.dir as Expr),
+    read: n => (isCall(n, 'ray') && n.args.length === 2 && !lam(n.args[0]) && !lam(n.args[1]) ? { from: n.args[0], dir: n.args[1] } : null),
+    start: env => ({ from: someSpace(env), dir: lit(directionsOfBoard(env.def).includes('s') ? 's' : directionsOfBoard(env.def)[0] ?? 's') }),
+    menu: { words: 'the spaces in a line from\u2026', wants: ['list', 'list:space', 'any'], core: ['list', 'list:space'] },
+  },
+  {
+    id: 'directions', gives: 'list',
+    say: () => ['every direction of', { blank: 'board' }],
+    blanks: [{ key: 'board', as: 'board' }],
+    write: b => call('directions', b.board as Expr),
+    read: n => (isCall(n, 'directions') && n.args.length === 1 && !lam(n.args[0]) ? { board: n.args[0] } : null),
+    start: env => ({ board: someBoard(env) }),
+    menu: { words: 'every direction of\u2026', wants: ['list', 'any'] },
+  },
+]
+const LINE = PATTERNS.find(p => p.id === 'line') as Pattern
+export const PATTERN_BY_ID = new Map(PATTERNS.map(p => [p.id, p]))
+
+/** The row that reads this node, with its blanks; the first match wins. */
+export function readPattern(n: unknown): { pattern: Pattern; blanks: Blanks } | null {
+  if (typeof n !== 'object' || n === null) return null
+  for (const p of PATTERNS) { const blanks = p.read(n); if (blanks) return { pattern: p, blanks } }
+  return null
+}
+export const writePattern = (id: string, blanks: Blanks, env: Env): Expr => (PATTERN_BY_ID.get(id) as Pattern).write(blanks, env)
+/** The node a row starts as when it is chosen from a menu. */
+export const startPattern = (id: string, env: Env, cur: Expr): Expr => { const p = PATTERN_BY_ID.get(id) as Pattern; return p.write(p.start(env, cur), env) }
+
+// ── The Move… presets ───────────────────────────────────────────────────────
+
+/** Move the top `n` of a pile (its last ones) to a place: `move(take(reverse(from), n), to)`. */
+export const dealFromTop = (from: Expr, to: Expr, n: Expr): Stmt => cmd('move', call('take', call('reverse', from), n), to)
+/** The pile and the count of `move(take(reverse(pile), n), ...)`, the top `n` of a pile. */
+export function readTop(n: unknown): { from: Expr; n: Expr } | null {
+  if (!isCall(n, 'take') || n.args.length !== 2 || !isCall(n.args[0], 'reverse') || n.args[0].args.length !== 1) return null
+  return { from: n.args[0].args[0] as Expr, n: n.args[1] as Expr }
+}
+
+export interface Deal { v: string; pile: Expr; hand: string; n: Expr }
+export interface Draw { who: Expr; hand: string; pile: Expr; n: Expr }
+
+const playerZone = (def: GameDefinition, id: string): boolean => def.zones.some(z => z.id === id && z.scope === 'player')
+
+/** "Deal n from a pile to each hand": a loop over the players that moves the top n of a pile to that player's own place. */
+export function readDeal(s: Stmt, def: GameDefinition): Deal | null {
+  if (s.op !== 'foreach' || !isRef(s.in, 'players') || s.do.length !== 1) return null
+  const m = s.do[0]
+  if (m.op !== 'do' || m.fn !== 'move' || m.args.length !== 2) return null
+  const top = readTop(m.args[0])
+  const to = m.args[1]
+  if (!top || !isGet(to) || !isRef(to.target, s.var) || !playerZone(def, to.prop)) return null
+  if (keyOf([top.from, top.n]).includes(`"name":${JSON.stringify(s.var)}`)) return null
+  return { v: s.var, pile: top.from, hand: to.prop, n: top.n }
+}
+export const writeDeal = (d: Deal): Stmt => ({ op: 'foreach', var: d.v, in: ref('players'), do: [dealFromTop(d.pile, get(ref(d.v), d.hand), d.n)] })
+
+const isWho = (e: unknown): boolean => isRef(e, 'me') || isRef(e, 'current') || ((isCall(e, 'next') || isCall(e, 'prev')) && e.args.length === 1 && isRef(e.args[0], 'me'))
+
+/** "You draw n from a pile": the top n of a pile moved to a player's own place. */
+export function readDraw(args: Expr[], def: GameDefinition): Draw | null {
+  if (args.length !== 2) return null
+  const top = readTop(args[0])
+  const to = args[1]
+  if (!top || !isGet(to) || !isWho(to.target) || !playerZone(def, to.prop)) return null
+  return { who: to.target, hand: to.prop, pile: top.from, n: top.n }
+}
+export const writeDraw = (d: Draw): Stmt => dealFromTop(d.pile, get(d.who, d.hand), d.n)

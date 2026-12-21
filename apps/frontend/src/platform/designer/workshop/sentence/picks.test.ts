@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pickClass, isListPick, nounOfFrom, walkItems } from './picks'
+import { pickClass, isListPick, itemsOf, nounOfFrom, walkItems } from './picks'
 import type { GameDefinition } from '../../../../engine/types'
 import { uniqueLabel } from '../../fields'
 
@@ -35,5 +35,16 @@ describe('a pick is named from what it picks from', () => {
     expect(nounOfFrom('players', def)).toBe('Player')
     expect(nounOfFrom('[1, 2, 3]', def)).toBe('Number')
     expect(nounOfFrom('', def)).toBeNull()
+  })
+})
+
+describe('what a list cut down from another holds', () => {
+  const def = { zones: [{ id: 'draw', scope: 'shared' }], components: [], boards: [] } as unknown as GameDefinition
+  it('only the empty spaces of a board are spaces, written as a tree or as text', () => {
+    const tree = { op: 'call', fn: 'filter', args: [{ op: 'call', fn: 'spaces', args: [{ op: 'ref', name: 'grid' }] }, { op: 'lambda', param: 's', body: true }] } as never
+    expect(itemsOf(tree, def)).toBe('space')
+    expect(itemsOf('filter(spaces(grid), s => count(s) == 0)', def)).toBe('space')
+    expect(itemsOf('sortBy(filter(players, p => true), p => p.seat)', def)).toBe('player')
+    expect(itemsOf('filter(draw, c => c.rank == 8)', def)).toBe('piece')
   })
 })

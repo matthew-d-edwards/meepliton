@@ -8,6 +8,7 @@ import type { MakeSpec } from '../commands'
 import { Choice, Env, amountPicks, boardChoices, choicesFor, declaredChoices, isPlayerBoard, describe, knownProps, valueNameOf, listPicks, playerRange, playerish, withNumber, withPiece, withPlayer } from './env'
 import { spaced } from './words'
 import { EnvParam, generalNoun, itemsOf, pickClass, walkItems } from './picks'
+import { PATTERNS, readPattern } from './patterns'
 
 /**
  * `unknown` means the type cannot be told: the slot offers its short menu.
@@ -153,6 +154,8 @@ export function typeOf(n: Expr | Arg | undefined, env: Env, depth = 0): SlotType
     return 'number'
   }
   if (!isNodeExpr(n)) return 'any'
+  const pat = readPattern(n)
+  if (pat) return pat.pattern.gives
   if (n.op === 'cond') return typeOf(n.then, env, depth + 1)
   if (n.op === 'list') return 'list'
   if (n.op !== 'call') return 'any'
@@ -174,12 +177,11 @@ export function typeOf(n: Expr | Arg | undefined, env: Env, depth = 0): SlotType
       return ek === 'player' ? 'player' : ek === 'piece' ? 'piece' : ek === 'place' ? 'space' : 'any'
     }
     case 'allOn': return 'list:piece'
-    case 'go': case 'spaceOf': return 'space'
+    case 'spaceOf': return 'space'
     case 'trail': return 'list:space'
     case 'values': case 'kindsOf': return 'list'
     case 'get': return typeOf(a0, env, depth + 1) === 'amounts' ? 'number' : 'any'
     case 'turn': return 'text'
-    case 'directions': return 'list'
     case 'zoneOf': case 'on': return 'place'
     case 'ends': return 'list:space'
     case 'filter': case 'sortBy': case 'reverse': case 'take': case 'drop': case 'without': case 'distinct': return typeOfElem(elemKindOf(a0, env))
@@ -549,7 +551,7 @@ export const BUILDERS: Builder[] = [
   { id: 'first', words: 'the first of\u2026', pieceWords: 'the bottom piece of\u2026', group: H.work, wants: ['piece', 'any'] },
   { id: 'at', words: 'the item at position\u2026', group: H.work, wants: ANY },
   { id: 'minBy', words: 'the one with the smallest\u2026', group: H.work, wants: ANY }, { id: 'maxBy', words: 'the one with the largest\u2026', group: H.work, wants: ANY },
-  { id: 'go', words: 'the space reached from\u2026', group: H.work, wants: ['space', 'any'] }, { id: 'join', words: 'a list written out as words', group: H.work, wants: ['text', 'any'] },
+  { id: 'join', words: 'a list written out as words', group: H.work, wants: ['text', 'any'] },
   { id: 'distance', words: 'the distance from\u2026', group: H.work, wants: NUM },
   ...Object.entries(UNARY).map(([fn, u]) => ({ id: `un:${fn}`, words: u.after ? `${u.words} \u2026 ${u.after}` : `${u.words}\u2026`, group: H.work, wants: [u.gives, 'any'] as SlotType[] })),
   // Lists.
@@ -560,12 +562,14 @@ export const BUILDERS: Builder[] = [
   { id: 'k:spaces', words: 'every space of a board', group: H.work, wants: listWants('list:space') }, { id: 'k:boardPieces', words: 'every piece on a board', group: H.work, wants: listWants('list:piece') },
   { id: 'k:literal', words: 'a list\u2026', group: H.typeIn, wants: LISTS },
   ...Object.entries(UNARY_LIST).map(([fn, u]) => ({ id: `un:${fn}`, words: `${u.words}\u2026`, group: H.work, wants: listWants(u.gives) })),
+  // The patterns with a menu entry (patterns.ts): the same rows the editor draws and the summaries read.
+  ...PATTERNS.flatMap(p => (p.menu ? [{ id: p.id, words: p.menu.words, group: H.work, wants: p.menu.wants, core: p.menu.core }] : [])),
 ]
 
 // The few ways to work something out each kind of slot shows before anything is typed.
 const CORE: Record<string, SlotType[]> = {
   num: ['number'], byCount: ['number'], 'op:+': ['number'], 'op:-': ['number'], 'op:*': ['number'], count: ['number', 'any'], sum: ['number'], cond: ['number'],
-  lit: ['text'], text: ['text'], bool: ['bool'], test: ['bool'], last: ['piece'], first: ['piece'], go: ['space'], 'un:spaceOf': ['space'], 'un:zoneOf': ['place'], 'un:owner': ['player'], prop: ['any'],
+  lit: ['text'], text: ['text'], bool: ['bool'], test: ['bool'], last: ['piece'], first: ['piece'], 'un:spaceOf': ['space'], 'un:zoneOf': ['place'], 'un:owner': ['player'], prop: ['any'],
   'k:filter': ['list', 'list:player', 'list:space', 'list:piece'], 'k:sortBy': ['list', 'list:player', 'list:space', 'list:piece'], 'k:literal': ['list', 'list:player', 'list:space', 'list:piece'],
   'k:spaces': ['list', 'list:space'], 'k:boardPieces': ['list', 'list:piece'],
 }
@@ -673,7 +677,7 @@ function calcEntries(env: Env, want: SlotType): SlotItem[] {
 export function slotItems(env: Env, want: SlotType, extra: { allow?: (op: string) => boolean; /** The thing this slot is compared with: only things of the same name are offered. */ like?: Expr } = {}): SlotItem[] {
   const noun = generalNoun(env.def)
   const ops: SlotItem[] = BUILDERS.filter(b => b.wants.includes(want) && (!extra.allow || extra.allow(b.id))).map((b, i) => ({
-    id: opId(b.id), label: want === 'piece' && b.pieceWords ? b.pieceWords.replace(' piece ', ` ${noun} `) : b.words, group: b.group, op: b.id, rank: !CORE[b.id]?.includes(want) ? 2000 + i : want === 'any' ? 3.5 + i / 10 : b.group === H.typeIn ? -10 + i : 1000 + i,
+    id: opId(b.id), label: want === 'piece' && b.pieceWords ? b.pieceWords.replace(' piece ', ` ${noun} `) : b.words, group: b.group, op: b.id, rank: !(CORE[b.id] ?? b.core)?.includes(want) ? 2000 + i : want === 'any' ? 3.5 + i / 10 : b.group === H.typeIn ? -10 + i : 1000 + i,
   }))
   const like = extra.like
   // A thing compared with suits or ranks is another of them or a value typed in, not something worked out.
