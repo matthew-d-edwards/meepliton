@@ -7,7 +7,7 @@ import { Arg, call, get, isBin, isNothing, isCall, isGet, isLambda, isLit, isNot
 import { freshName } from './objectMenu'
 import { Choice, DeclaredChoices, Env, callArgsFor, inputKindsOf, Expect, Remembered, boardChoices, isPiecePick, choiceLabel, choicesFor, declaredChoices, describe, isPlaceNode, knownProps, litOrNumber, playerish, userCall, valueNameOf } from './env'
 import { MessageEditor, readMessage } from './LogMessage'
-import { Blank, PATTERNS, PATTERN_BY_ID, Pattern, directionWord, directionsOfBoard, readPattern, startPattern } from './patterns'
+import { Blank, PATTERNS, PATTERN_BY_ID, Pattern, directionWord, directionsOfBoard, leadWords, readPattern, startPattern } from './patterns'
 import { pickClass } from './picks'
 import { printArith } from './arith'
 import { DraftInput, NumberBox, TypedMenu, ValueChips } from './Slots'
@@ -245,6 +245,7 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
     : kind === 'leaf' ? curItem?.label ?? (leafIdx >= 0 ? leaves[leafIdx].label : wordsOf(node, env))
     : kind === 'chip' ? `${wordsOf(node, env).slice(0, 80)} (kept as it is)`
       : kind === 'unary' && isCall(node) && UNARY[node.fn] ? UNARY[node.fn].words
+        : kind === 'pattern' && readPattern(node) ? leadWords(readPattern(node)!.pattern, readPattern(node)!.blanks)
         : curItem?.label.replace(/\u2026$/, '') ?? opWords(value, env, node)
   const menu = (small: boolean): ReactNode => (
     <TypedMenu label={label} text={text} small={small} items={items} currentId={curId} ro={ro} onPick={pick} />
@@ -516,7 +517,7 @@ const LIST_KIND_WORDS: Record<string, string> = {
 function listKindWords(kind: LKind, node: Expr): string {
   if (kind === 'unary' && isCall(node)) return UNARY_LIST[node.fn]?.words ?? node.fn
   if (kind === 'call' && isCall(node)) return spaced(node.fn)
-  if (kind === 'pattern') return readPattern(node)?.pattern.menu?.words.replace(/\u2026$/, '') ?? 'a list'
+  if (kind === 'pattern') { const r = readPattern(node); return r ? leadWords(r.pattern, r.blanks) : 'a list' }
   return LIST_KIND_WORDS[kind] ?? 'a list'
 }
 

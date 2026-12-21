@@ -17,12 +17,15 @@ export interface Blank {
   as: 'value' | 'list' | 'player' | 'board' | 'dir' | 'dirs' | 'test'
   want?: SlotType
 }
+type Said = string | { blank: string; /** Text attached to the blank, as the possessive of a player. */ after?: string }
 export interface Pattern {
   id: string
   /** What the pattern gives (typeOf). */
   gives: SlotType
   /** The sentence, in order: words and blanks. For a value pattern the first word is the kind menu's own words. */
-  say: (b: Blanks) => (string | { blank: string; /** Text attached to the blank, as the possessive of a player. */ after?: string })[]
+  say: (b: Blanks) => Said[]
+  /** The same sentence for reading only (summaries, tooltips), where the editor must keep a blank that the words can leave out: "your pieces on Board". */
+  plain?: (b: Blanks) => Said[]
   blanks: Blank[]
   write: (b: Blanks, env: Env) => Expr
   read: (n: unknown) => Blanks | null
@@ -54,6 +57,12 @@ export function directionsOfBoard(def: GameDefinition, id?: string): string[] {
 const DIR_WORDS: Record<string, string> = { n: 'up', s: 'down', w: 'left', e: 'right', nw: 'up-left', ne: 'up-right', sw: 'down-left', se: 'down-right' }
 /** A direction as the designer reads it: a grid's n s w e are up, down, left, right. */
 export const directionWord = (d: string): string => DIR_WORDS[d] ?? d.replace(/[_-]+/g, ' ')
+
+/** The words a pattern's kind menu shows once it is chosen: the sentence's first words, else the menu's own wording. */
+export function leadWords(p: Pattern, blanks: Blanks): string {
+  const first = p.say(blanks)[0]
+  return typeof first === 'string' ? first : p.menu?.words.replace(/\u2026$/, '') ?? 'a list'
+}
 
 /** A first space to start from: one the rule can name, else the first space of the first board. */
 function someSpace(env: Env): Expr {
@@ -178,6 +187,7 @@ export const PATTERNS: Pattern[] = [
     // `filter(flatten(spaces(B)), p => p.owner == P)`: the pieces a player has on a board.
     id: 'piecesOn', gives: 'list:piece',
     say: () => ['the pieces of', { blank: 'who' }, 'on', { blank: 'board' }],
+    plain: b => (isMe(b.who) ? ['your pieces on', { blank: 'board' }] : [{ blank: 'who', after: '\u2019s' }, 'pieces on', { blank: 'board' }]),
     blanks: [{ key: 'who', as: 'player' }, { key: 'board', as: 'board' }],
     write: (b, env) => { const p = freshName(env, 'p'); return call('filter', call('flatten', call('spaces', b.board as Expr)), lambda(p, bin('==', get(ref(p), 'owner'), b.who as Expr))) },
     read: n => {
@@ -347,6 +357,14 @@ export function readDeal(s: Stmt, def: GameDefinition): Deal | null {
   return { v: s.var, pile: top.from, hand: to.prop, n: top.n }
 }
 export const writeDeal = (d: Deal): Stmt => ({ op: 'foreach', var: d.v, in: ref('players'), do: [dealFromTop(d.pile, get(ref(d.v), d.hand), d.n)] })
+
+/** "Set up Board as painted": a loop over spaces written out as text, whose one step puts something on `space(board, item)`. What the Board painter writes. */
+export function readPainted(s: Stmt): { board: Expr; spaces: number } | null {
+  if (s.op !== 'foreach' || !isListNode(s.in) || s.in.items.length === 0 || !s.in.items.every(i => isLit(i) && typeof i.value === 'string') || s.do.length !== 1) return null
+  const m = s.do[0]
+  const to = m.op === 'do' && m.fn === 'move' && m.args.length === 2 ? m.args[1] : null
+  return isCall(to) && to.fn === 'space' && to.args.length === 2 && isRef(to.args[1], s.var) ? { board: to.args[0] as Expr, spaces: s.in.items.length } : null
+}
 
 const isWho = (e: unknown): boolean => isRef(e, 'me') || isRef(e, 'current') || ((isCall(e, 'next') || isCall(e, 'prev')) && e.args.length === 1 && isRef(e.args[0], 'me'))
 

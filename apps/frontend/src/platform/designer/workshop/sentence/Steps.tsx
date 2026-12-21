@@ -9,15 +9,15 @@ import {
 } from './ast'
 import { Starter, conditionStarters, defaultCondition, freshName, stepStarters } from './objectMenu'
 import * as C from '../commands'
-import { Env, choicesFor, describe, playerish, valueNameOf, withNumber, withPiece, withPlayer, withRemembered } from './env'
+import { Env, choicesFor, describe, inputKindsOf, playerish, userCall, valueNameOf, withNumber, withPiece, withPlayer, withRemembered } from './env'
 import { plainWords } from './plainText'
 import { FormulaSlot, ListSlot, formulaCondition, PatternSlot, PickSlot, ValueSlot, bindElem, classify, elemKindOf, isFormula, isList, rememberOf } from './Formula'
 import { DraftInput, openNextValueMenu } from './Slots'
 import { SlotType, firstValueFor, testOptions, typeOf } from './slotTypes'
 import { MessageEditor, readMessage, writeMessage } from './LogMessage'
-import { sayCond, sayExpr, sayStep } from './words'
+import { hasPhrase, sayCond, sayExpr, sayStep } from './words'
 import { generalNoun, itemsOf, nounsAt } from './picks'
-import { Deal, Draw, Track, readDeal, readDraw, readPattern, readTop, readTrack, writeDeal, writeDraw, writeTrack } from './patterns'
+import { Deal, Draw, Track, readDeal, readDraw, readPainted, readPattern, readTop, readTrack, writeDeal, writeDraw, writeTrack } from './patterns'
 
 type Set<T> = (n: T) => void
 
@@ -72,6 +72,7 @@ const ARITH = [{ op: '+', label: 'plus' }, { op: '-', label: 'minus' }, { op: '*
 const COMPARE_OPS = ['==', '!=', '<', '<=', '>', '>=']
 const COMPARE_LABEL: Record<string, string> = { '==': 'is', '!=': 'is not', '<': 'is less than', '<=': 'is at most', '>': 'is more than', '>=': 'is at least' }
 const QUANT = [{ id: 'any', label: 'Any' }, { id: 'all', label: 'Every' }, { id: 'none', label: 'No' }]
+const QUANT_OF = [{ id: 'any', label: 'One of' }, { id: 'all', label: 'All of' }, { id: 'none', label: 'None of' }]
 
 /** One condition as a sentence, or null when it has no sentence yet. */
 export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: string): ReactNode | null {
@@ -114,6 +115,19 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
     const none = !emptiness.empty
     const named = describe(p, env) !== null && !isCall(p)
     const build = (place: Expr, isNo: boolean): Expr => (isNo ? isSomething(place) : isNothing(place))
+    // A calculation of one thing: "Piece has jump landings", not "Jump landings for piece Piece is not empty".
+    const uc = isCall(p) ? userCall(p, env) : null
+    if (uc && uc.params.length === 1 && isCall(p) && p.args.length === 1) {
+      const want = inputKindsOf(env.def, uc.fn)[uc.params[0]] ?? 'any'
+      return (
+        <span className="dz-sl-group">
+          <FormulaSlot label="What to ask about" node={p.args[0] as Expr} env={env} mode="any" want={want as SlotType} ro={ro} onChange={n => set(build(call(uc.fn, n), none))} />
+          <select className="dz-sl" aria-label="Test" value={none ? 'has' : 'hasNo'} disabled={ro} onChange={ev => set(build(p, ev.target.value === 'has'))}>
+            <option value="has">{hasPhrase(uc.fn, true)}</option><option value="hasNo">{hasPhrase(uc.fn, false)}</option>
+          </select>
+        </span>
+      )
+    }
     if (named || isFormula(p, env, 'any')) {
       return (
         <span className="dz-sl-group">
@@ -137,15 +151,17 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
     const players = isRef(list, 'players') || (isCall(list, 'opponents') && describe(list, env) !== null)
     const known = describe(list, env) !== null && !isCall(list)
     const placeLike = !players && known
+    // A list that already names what it holds ("your pieces on Board") reads "None of your pieces on Board where …".
+    const ofList = !players && !placeLike && readPattern(list)?.pattern.gives.startsWith('list:') === true
     const ek = players || placeLike ? 'unknown' : elemKindOf(list, env)
     const bodyEnv = players ? withPlayer(env, lam.param) : placeLike ? withPiece(env, lam.param) : ek === 'unknown' ? withPiece(withPlayer(env, lam.param), lam.param) : bindElem(env, lam.param, ek)
     const inner = renderCond(lam.body, bodyEnv, b => set(rebuild(q, list, lam.param, b)), ro, `${key}.where`) ?? <Chip e={lam.body} env={bodyEnv} />
     return (
       <span className="dz-quant">
         <select className="dz-sl" aria-label="How many" value={q} disabled={ro} onChange={ev => set(rebuild(ev.target.value as 'any' | 'all' | 'none', list, lam.param, lam.body))}>
-          {QUANT.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+          {(ofList ? QUANT_OF : QUANT).map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
         </select>
-        <span>{players ? 'player in' : placeLike ? `${generalNoun(env.def)} in` : ek === 'place' ? 'space in' : ek === 'player' ? 'player in' : ek === 'piece' ? `${generalNoun(env.def)} in` : `${lam.param} in`}</span>
+        {!ofList && <span>{players ? 'player in' : placeLike ? `${generalNoun(env.def)} in` : ek === 'place' ? 'space in' : ek === 'player' ? 'player in' : ek === 'piece' ? `${generalNoun(env.def)} in` : `${lam.param} in`}</span>}
         {players || placeLike
           ? <PickSlot label="Which group" node={list} env={env} expect={players ? 'players' : 'place'} ro={ro} onChange={n => set(rebuild(q, n, lam.param, lam.body))} />
           : isList(list, env) ? <ListSlot label="Which group" node={list} env={env} want="list" ro={ro} onChange={n => { const k2 = elemKindOf(n, env); set(rebuild(q, n, lam.param, k2 !== 'unknown' && k2 !== ek ? formulaCondition(bindElem(env, lam.param, k2)) : lam.body)) }} /> : <Chip e={list} env={env} />}
@@ -448,7 +464,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
             ? <FormulaSlot label="Number of spaces" node={track.n} env={env} want="number" ro={ro} onChange={n => again({ ...track, n })} /> : <Chip e={track.n} env={env} />
           const who = isFormula(track.piece, env, 'any')
             ? <FormulaSlot label={`${Noun} to move`} node={track.piece} env={env} mode="any" want="piece" ro={ro} onChange={n => again({ ...track, piece: n })} /> : <Chip e={track.piece} env={env} />
-          return <>Move {who} {num} spaces along <Chip e={track.board} env={env} />, stopping at the end</>
+          return <>Move {who} forward{typeof track.n === 'number' ? '' : ' by'} {num}{typeof track.n === 'number' ? ` space${track.n === 1 ? '' : 's'}` : ''} on <Chip e={track.board} env={env} /></>
         }
         const top = readTop(a.args[0])
         if (top) {
@@ -499,7 +515,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
       }
       case 'endGame': {
         if (a.args.length !== 1) return null
-        return <>End the game; {winnerEditor(a.args[0], env, n => set({ ...a, args: [n] }), ro)}</>
+        return <>End the game: {winnerEditor(a.args[0], env, n => set({ ...a, args: [n] }), ro)}</>
       }
       case 'prompt': return askStep(a, env, set, ro)
       case 'hold': return holdStep(a, env, set, ro)
@@ -535,7 +551,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
   if (s.op === 'var') {
     const v = s.value
     if (isCall(v, 'random') && v.args.length === 2 && v.args[0] === 1) {
-      return <>Roll a die with <FormulaSlot label="Sides on the die" node={v.args[1] as Expr} env={env} want="number" ro={ro} onChange={n => set({ ...s, value: call('random', 1, n) })} /> sides and call the result <strong>{s.name}</strong></>
+      return <>Roll a <FormulaSlot label="Sides on the die" node={v.args[1] as Expr} env={env} want="number" ro={ro} onChange={n => set({ ...s, value: call('random', 1, n) })} />-sided die</>
     }
     return (
       <>Remember{' '}
@@ -545,6 +561,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
     )
   }
   if (s.op === 'foreach') {
+    if (readPainted(s)) return null
     const deal = readDeal(s, env.def)
     if (deal) {
       const homes = env.def.zones.filter(z => z.scope === 'player')
@@ -560,8 +577,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
     const noun = ek === 'player' ? 'player' : ek === 'place' ? 'space' : ek === 'piece' ? generalNoun(env.def) : 'item'
     return (
       <>
-        For each {noun}{' '}
-        <DraftInput label="Name for each one" value={s.var} disabled={ro} className="dz-sl-name" onCommit={x => { const nm = x.trim().replace(/[^A-Za-z0-9_]/g, ''); if (/^[A-Za-z_]/.test(nm) && nm !== s.var) set(renameInStmt({ ...s, var: nm }, s.var, nm)) }} />{' '}in{' '}
+        For each {noun} in{' '}
         {isList(inList, env) ? <ListSlot label="Which list" node={inList} env={env} ro={ro} onChange={n => set({ ...s, in: n })} /> : <Chip e={inList} env={env} />}:
         {nested(s.do, env2, steps => set({ ...s, do: steps }))}
       </>
@@ -605,6 +621,7 @@ function keepFocus(button: HTMLElement, index: number, which: 'up' | 'down' | 'r
 
 /** A step with no editable sentence: its words, and for a loop the steps inside it, which can still be edited. */
 function WordsStep({ s, env, set, ro }: { s: Stmt; env: Env; set: Set<Stmt>; ro: boolean }) {
+  if (s.op === 'foreach' && readPainted(s)) return <WordsLine text={sayStep(s, env)} />
   if (s.op === 'foreach') {
     const inner = withPiece(withPlayer(env, s.var), s.var)
     return (

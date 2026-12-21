@@ -39,12 +39,12 @@ const TABLE: [game: string, where: string, words: string][] = [
   ["brownout", "calc payout", "the item at position that one of a list of 15 things"],
   ["brownout", "value coalPrice", "price at Coal market"],
   ["brownout", "value coal", "held for the player and “coal”"],
-  ["brownout", "routine burn", "For each token, move the token to Fuel depot"],
+  ["brownout", "routine burn", "For each piece, move that piece to Fuel depot"],
   ["brownout", "routine award", "Take Current bid away from High bidder’s money, and 6 more steps"],
   ["checkers", "action jump effect", "Move the victim to Captured, and 9 more steps"],
   ["checkers", "action jump pick 0", "worked out by hand"],
   ["checkers", "action jump pick 1", "jump targets for Piece"],
-  ["checkers", "action jump only if 0", "there are jump targets for Piece"],
+  ["checkers", "action jump only if 0", "Piece has jump targets"],
   ["checkers", "action jump only if 1", "Piece that must keep jumping is nothing or Piece is Piece that must keep jumping"],
   ["checkers", "action step effect", "Move Piece to Move to, and 4 more steps"],
   ["checkers", "action step pick 0", "worked out by hand"],
@@ -57,8 +57,8 @@ const TABLE: [game: string, where: string, words: string][] = [
   ["checkers", "rule drawRule if", "Moves without a capture or crowning is at least 80"],
   ["checkers", "rule drawRule do", "Write “Forty moves each without a capture or…” in the game log, and 1 more step"],
   ["checkers", "calc stepTargets", "spaces in worked out by hand where that space is not nothing and that space is empty"],
-  ["checkers", "calc hasJump", "some piece in mine for that player where there are jump targets for that piece"],
-  ["checkers", "calc hasMove", "that player has a jump or some piece in mine for that player where there are step targets for that piece"],
+  ["checkers", "calc hasJump", "some piece in mine for that player where that piece has jump targets"],
+  ["checkers", "calc hasMove", "that player has a jump or some piece in mine for that player where that piece has step targets"],
   ["checkers", "calc crownRow", "0 if that player is the first player, otherwise 7"],
   ["checkers", "setup", "For each space, move the top men of the other player’s reserve to…, and 3 more steps"],
   ["crazy-eights", "action playCard effect", "Move Card to Discard pile, and 3 more steps"],
@@ -83,7 +83,7 @@ const TABLE: [game: string, where: string, words: string][] = [
   ["crazy-eights", "calc canDraw", "Draw pile is not empty or the number of cards in Discard pile is more than 1"],
   ["crazy-eights", "setup", "Shuffle Draw pile, and 5 more steps"],
   ["dominoes", "action play only if 0", "ends for Tile includes Where"],
-  ["dominoes", "action draw only if 0", "no playable for you"],
+  ["dominoes", "action draw only if 0", "you have no playable"],
   ["dominoes", "action draw only if 1", "Boneyard is not empty"],
   ["dominoes", "action pass only if 1", "Boneyard is empty"],
   ["dominoes", "rule outOfTiles if", "some player where that player’s hand is empty"],
@@ -276,16 +276,16 @@ describe('the roll-and-move rule the recipe writes', () => {
   const env = baseEnv(RACE)
 
   it('reads as one move along the track', () => {
-    expect(sayLead(steps, env)).toBe('Move your pawn forward by the roll along Track, stopping at the end')
-    expect(summarise(steps, env)).toBe('Move your pawn forward by the roll along Track, stopping at the end, and 4 more steps')
+    expect(sayLead(steps, env)).toBe('Move your pawn forward by the roll on Track')
+    expect(summarise(steps, env)).toBe('Move your pawn forward by the roll on Track, and 4 more steps')
   })
   it('says the steps that name the roll and the place', () => {
-    expect(sayStep(steps[0], env)).toBe('Work out the roll as a random number from 1 to 6')
+    expect(sayStep(steps[0], env)).toBe('Roll a 6-sided die')
     expect(sayStep(steps[1], env)).toBe('Work out the position as the position of the space your pawn is on')
   })
   it('says a fixed number of spaces as a number', () => {
     const fixed: Stmt[] = [{ op: 'var', name: 'at', value: get(call('spaceOf', get(ref('me'), 'pawn')), 'index') }, { op: 'do', fn: 'move', args: [get(ref('me'), 'pawn'), call('space', ref('track'), call('str', call('min', bin('+', ref('at'), num(3)), last)))] }]
-    expect(sayLead(fixed, env)).toBe('Move your pawn 3 spaces along Track, stopping at the end')
+    expect(sayLead(fixed, env)).toBe('Move your pawn forward 3 spaces on Track')
   })
   it('keeps the other steps in plain words', () => {
     expect(sayStep(steps[3], baseEnv(RACE, { numberVars: ['steps'] }))).toBe('Write \u201C{your name} rolls {the roll}\u201D in the game log')

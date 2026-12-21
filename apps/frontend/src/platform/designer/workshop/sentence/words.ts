@@ -9,7 +9,7 @@ import { isToggleValue, valueNamed } from '../../../../engine/values'
 import { Arg, isLambda, isRef, keyOf, readEmptiness, readHasOneOf } from './ast'
 import { type Env, knownProps } from './env'
 import { generalNoun, inNouns, itemsOf, pickClass, placeNoun } from './picks'
-import { Pattern, directionWord, readDeal, readDraw, readPattern, readTop } from './patterns'
+import { Pattern, directionWord, readDeal, readDraw, readPainted, readPattern, readTop } from './patterns'
 
 type Node = Exclude<Expr, string | number | boolean | null>
 
@@ -222,7 +222,13 @@ function usageKind(name: string, body: unknown, cx: Cx): Kind | null {
 /** A name of a loop or a "where", given the list it runs over and what the loop does with it. */
 function loopLocal(name: string, list: Arg | undefined, cx: Cx, body?: unknown): Local {
   const kind = loopKind(name, list, cx, body)
-  return { phrase: localPhrase(name, kind, undefined, cx.used), kind }
+  return { phrase: loopPhrase(name, kind, cx.used), kind }
+}
+
+/** What the item of a loop is called inside it: "that piece"; the loop's own name only when nothing says what it is. */
+function loopPhrase(name: string, kind: Kind | null, used: ReadonlySet<string>): string {
+  if (kind === null || kind === 'item') return localPhrase(name, kind, undefined, used)
+  return used.has(NOUN_PHRASE[kind]) ? `the other ${NOUN[kind]}` : NOUN_PHRASE[kind]
 }
 
 /** The kind a loop's members are. */
@@ -366,7 +372,7 @@ function say(e: Arg | undefined, cx: Cx): string {
 function sayPattern(e: Node, cx: Cx): string | null {
   const r = readPattern(e)
   if (!r) return null
-  const parts = r.pattern.say(r.blanks).map(t => (typeof t === 'string' ? t : sayBlank(r.pattern, t.blank, r.blanks[t.blank], cx) + (t.after ?? '')))
+  const parts = (r.pattern.plain ?? r.pattern.say)(r.blanks).map(t => (typeof t === 'string' ? t : sayBlank(r.pattern, t.blank, r.blanks[t.blank], cx) + (t.after ?? '')))
   return ROOMY.has(r.pattern.id) ? withLimit(partLimit + 10, () => fit(parts, () => parts.join(' '))) : fit(parts, () => parts.join(' '))
 }
 function sayBlank(p: Pattern, key: string, v: Arg | undefined, cx: Cx): string {
@@ -419,6 +425,12 @@ function cnd(e: Arg | undefined, cx: Cx): string {
   return say(e, cx)
 }
 
+/** What a calculation's answer being full or empty is called: "has jump landings", "has no jump landings". */
+export function hasPhrase(fn: string, some: boolean, plural = false): string {
+  const rest = spaced(fn).replace(/^has /, '')
+  return `${plural ? 'have' : 'has'} ${some ? '' : 'no '}${rest}`
+}
+
 /** A user's own calculation said as a short phrase: "step targets for the chosen piece"; a "has ..." one with a subject: "you have no jump". */
 function sayUser(fn: string, args: Arg[], cx: Cx, form: 'plain' | 'not' | 'empty' | 'some'): string {
   const name = spaced(fn)
@@ -427,6 +439,7 @@ function sayUser(fn: string, args: Arg[], cx: Cx, form: 'plain' | 'not' | 'empty
   const who = parts.length === 0 ? '' : `${joiner} ${parts.join(' and ')}`
   const m = /^(has|is|can) (.+)$/.exec(name)
   const build = (): string => {
+    if (parts.length === 1 && !/\b(for|of|in|at|on|with)$/.test(name) && (form === 'empty' || form === 'some')) return `${parts[0]} ${hasPhrase(fn, form === 'some', parts[0] === 'you' || /players$/.test(parts[0]))}`
     if (form === 'empty') return `no ${name}${who}`
     if (form === 'some') return `there are ${name}${who}`
     if (m && parts.length >= 1 && form !== 'plain' || m && parts.length >= 1) {
@@ -444,12 +457,36 @@ function sayUser(fn: string, args: Arg[], cx: Cx, form: 'plain' | 'not' | 'empty
   return fit(parts, build)
 }
 
+/** A test of nothing but the item, that a calculation of the item has something: `count(jumpLandings(x)) > 0`. */
+function userHasTest(l: Lambda | null): { fn: string; some: boolean } | null {
+  const r = l ? readEmptiness(l.body) : null
+  const u = r?.place
+  return l && r && isNode(u) && u.op === 'call' && u.args.length === 1 && isRef(u.args[0], l.param) ? { fn: u.fn, some: !r.empty } : null
+}
+
+/** "one of your pieces on Board has jump landings", "none of …", "every player has …": a quantifier over a list, when the test says what the item has. */
+function sayQuantUser(quant: 'any' | 'all' | 'none', call: Extract<Node, { op: 'call' }>, cx: Cx): string | null {
+  const l = lam(call.args[1])
+  const uh = userHasTest(l)
+  if (!uh || !userFn(cx.env.def, uh.fn)) return null
+  const list = say(call.args[0], cx)
+  if (isHand(list)) return null
+  const pred = (plural: boolean): string => hasPhrase(uh.fn, uh.some, plural)
+  const named = isNode(call.args[0]) && readPattern(call.args[0])?.pattern.gives.startsWith('list:') === true
+  const ek = isNode(call.args[0]) ? elemKind(call.args[0], cx) : null
+  const who = list === 'all players' ? 'player' : named || ek === null || ek === 'item' ? null : NOUN[ek]
+  if (who !== null) return `${quant === 'any' ? 'some' : quant === 'all' ? 'every' : 'no'} ${who}${list === 'all players' ? '' : ` in ${list}`} ${pred(false)}`
+  if (!named) return null
+  return quant === 'all' ? `all of ${list} ${pred(true)}` : `${quant === 'any' ? 'one' : 'none'} of ${list} ${pred(false)}`
+}
+
 function sayNot(e: Extract<Node, { op: 'unary' }>, cx: Cx): string {
   if (e.operator !== '!') {
     const inner = say(e.operand, cx)
     return fit([inner], () => `minus ${inner}`)
   }
   const o = e.operand
+  if (isNode(o) && o.op === 'call' && o.fn === 'any' && o.args.length === 2) { const t = sayQuantUser('none', o, cx); if (t !== null) return t }
   if (isNode(o) && o.op === 'binary' && readEmptiness(o)) return sayEmptiness({ ...o, operator: o.operator === '==' ? '>' : '==' }, cx) ?? HAND
   if (isNode(o) && o.op === 'call') {
     const f = userFn(cx.env.def, o.fn)
@@ -559,7 +596,7 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
   const inLoop = (): { cx2: Cx; list: string; kind: Kind | null } => {
     const list = a(0)
     const kind = l ? loopKind(l.param, args[0], cx, l.body) : null
-    return { cx2: l ? withName(cx, l.param, { phrase: localPhrase(l.param, kind, undefined, cx.used), kind }) : cx, list, kind }
+    return { cx2: l ? withName(cx, l.param, { phrase: loopPhrase(l.param, kind, cx.used), kind }) : cx, list, kind }
   }
   const body = (c2: Cx): string => (l ? say(l.body, c2) : '')
   const wrap = (...parts: string[]) => (build: () => string): string => fit(parts, build, e)
@@ -573,8 +610,8 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
       const inner = a(0)
       return wrap(inner)(() => `the number of ${k === 'player' ? 'players' : k === 'space' ? 'spaces' : k === 'link' ? 'links' : k === 'piece' ? 'pieces' : 'items'} in ${inner}`)
     }
-    case 'first': { const x = a(0); const place = isPlace(args[0], cx); return wrap(x)(() => (place ? `the bottom ${topNoun(args[0], cx)} of ${x}` : `the first of ${x}`)) }
-    case 'last': { const x = a(0); const place = isPlace(args[0], cx); return wrap(x)(() => (place ? `the top ${topNoun(args[0], cx)} of ${x}` : `the last of ${x}`)) }
+    case 'first': { const x = a(0); const place = isPlace(args[0], cx); return wrap(x)(() => (place ? `the bottom ${topNoun(args[0], cx)} of ${x}` : x === 'all players' ? 'the first player' : `the first of ${x}`)) }
+    case 'last': { const x = a(0); const place = isPlace(args[0], cx); return wrap(x)(() => (place ? `the top ${topNoun(args[0], cx)} of ${x}` : x === 'all players' ? 'the last player' : `the last of ${x}`)) }
     case 'at': {
       const x = a(0); const i = a(1)
       const nextIn = ringNext(args[0], args[1])
@@ -599,13 +636,16 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
     case 'filter': {
       const { cx2, list, kind } = inLoop(); const b = body(cx2)
       if (isHand(b)) return HAND
+      const uh = userHasTest(l)
+      const named = isNode(args[0]) && readPattern(args[0])?.pattern.gives.startsWith('list:') === true
+      if (uh && named) return wrap(list)(() => `${list} that ${hasPhrase(uh.fn, uh.some, true)}`)
       // "the spaces of Board that are empty": a test of nothing but the item itself reads as what the item is.
       const own = l && kind === 'space' ? ownTest(l, cx) : null
       if (own !== null && isNode(args[0]) && ROOMY.has(readPattern(args[0])?.pattern.id ?? '')) return withLimit(partLimit + 10, () => wrap(list)(() => `${list}, those that ${own}`))
       if (own !== null) return wrap(list)(() => `the ${PLURAL.space}${within(args[0], list)} that ${own}`)
       const r = rangeOf(args[0], cx)
       // The test may fill the whole allowance; the words leading into it (the spaces of Board where) do not count against it.
-      return withLimit(partLimit + 6, () => wrap(list, b)(() => `${r ? `the numbers from ${r}` : `${kind ? PLURAL[kind] : 'the ones'}${within(args[0], list)}`} where ${b}`))
+      return withLimit(partLimit + 6, () => wrap(list, b)(() => `${r ? `the numbers from ${r}` : named ? list : `${kind ? PLURAL[kind] : 'the ones'}${within(args[0], list)}`} where ${b}`))
     }
     case 'map': {
       if (!l) { const x = a(0); const n = a(1); return wrap(x, n)(() => `${x}, each as ${n}`) }
@@ -620,6 +660,8 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
         const ray = say(line as Arg, cx)
         return wrap(ray)(() => `${fn === 'any' ? 'some' : 'every'} space ${ray.replace(/^the spaces /, '')} ${own.replace(/^are /, 'is ').replace(/^have /, 'has ')}`)
       }
+      const quant = sayQuantUser(fn === 'any' ? 'any' : 'all', e, cx)
+      if (quant !== null) return quant
       const { cx2, list, kind } = inLoop(); const b = body(cx2)
       if (isHand(b)) return HAND
       const some = fn === 'any'
@@ -750,8 +792,7 @@ function trackStep(target: Arg | undefined, dest: Arg | undefined, cx: Cx): stri
   const expect = { op: 'get', target: { op: 'call', fn: 'spaceOf', args: [target] }, prop: 'index' }
   if (keyOf(from) !== keyOf(expect)) return null
   const n = sum.right
-  const how = typeof n === 'number' ? `${n} space${n === 1 ? '' : 's'}` : `forward by ${say(n, cx)}`
-  return `${say(target, cx)} ${how} along ${say(board, cx)}, stopping at the end`
+  return `${say(target, cx)} forward ${typeof n === 'number' ? `${n} space${n === 1 ? '' : 's'}` : `by ${say(n, cx)}`} on ${say(board, cx)}`
 }
 
 /** A message cut to fit a summary: whole words, and a "…" where it stops. */
@@ -797,7 +838,13 @@ function doStep(s: Extract<Stmt, { op: 'do' }>, cx: Cx, brief: boolean): string 
     case 'cancel': return 'Cancel the move'
     case 'leave': return 'End this stage and go back to the one before'
     case 'log': return logWords(a[0], cx, brief)
-    case 'endGame': return `End the game; winners: ${x(a[0])}`
+    case 'endGame': {
+      const w = a[0]
+      if (isRef(w, 'players')) return 'End the game: everyone wins'
+      if (isNode(w) && w.op === 'list') return w.items.length === 0 ? 'End the game as a draw' : w.items.length === 1 ? `End the game: ${x(w.items[0])} wins` : `End the game: ${x(w)} win`
+      const who = x(w)
+      return `End the game: ${who}${/\bwins?$/.test(who) ? '' : ' win'}`
+    }
     case 'addSpace': return `Add the space ${x(a[1])} to ${x(a[0])}`
     case 'addLink': return `Join ${x(a[1])} to ${x(a[2])} on ${x(a[0])}`
     case 'removeSpace': return `Take ${x(a[0])} off its board`
@@ -832,11 +879,17 @@ function step(s: Stmt, cx: Cx, brief: boolean): string {
     case 'var': {
       const val = say(s.value, cx)
       const phrase = localPhrase(s.name, valueKind(s.value, cx), s.value, cx.used)
+      if (isNode(s.value) && s.value.op === 'call' && s.value.fn === 'random' && s.value.args[0] === 1 && !isHand(val)) {
+        const sides = say(s.value.args[1], cx)
+        return typeof s.value.args[1] === 'number' ? `Roll a ${sides}-sided die` : `Roll a die with ${sides} sides`
+      }
       return isHand(val) ? `Work out ${phrase} by hand` : `Work out ${phrase} as ${val}`
     }
     case 'assign': return assignStep(s, cx)
     case 'foreach': {
       const deal = readDeal(s, cx.env.def)
+      const painted = readPainted(s)
+      if (painted) return `Set up ${say(painted.board, cx)} as painted`
       if (deal) return `Deal ${say(deal.n, cx)} from ${say(deal.pile, cx)} to each ${labelOf(zoneOf(cx.env.def, deal.hand)?.label, deal.hand)}`
       return `For ${eachPhrase(s, cx, true)}`
     }
@@ -876,7 +929,7 @@ function cap(text: string, words = SUMMARY_WORDS): string {
 function eachPhrase(s: Extract<Stmt, { op: 'foreach' }>, cx: Cx, withList: boolean): string {
   const kind = loopKind(s.var, s.in, cx, s.do)
   const tidy = spaced(s.var)
-  const noun = tidy.length >= 3 ? tidy : kind ? NOUN[kind] : 'one'
+  const noun = kind && kind !== 'item' ? NOUN[kind] : tidy.length >= 3 ? tidy : 'one'
   const list = say(s.in, cx)
   const redundant = list === 'all players' || list === 'the players in turn order'
   return withList && !redundant && !isHand(list) && wordCount(list) <= 6 ? `each ${noun} in ${list}` : `each ${noun}`
@@ -886,7 +939,7 @@ function eachPhrase(s: Extract<Stmt, { op: 'foreach' }>, cx: Cx, withList: boole
 interface Brief { each: Extract<Stmt, { op: 'foreach' }> | null; eachCx: Cx; conds: string[]; act: string }
 
 function briefParts(s: Stmt, cx: Cx): Brief {
-  if (s.op === 'foreach' && readDeal(s, cx.env.def)) return { each: null, eachCx: cx, conds: [], act: step(s, cx, true) }
+  if (s.op === 'foreach' && (readDeal(s, cx.env.def) || readPainted(s))) return { each: null, eachCx: cx, conds: [], act: step(s, cx, true) }
   if (s.op === 'foreach') {
     const inner = leadStep(s.do)
     const c2 = withName(cx, s.var, loopLocal(s.var, s.in, cx, s.do))
