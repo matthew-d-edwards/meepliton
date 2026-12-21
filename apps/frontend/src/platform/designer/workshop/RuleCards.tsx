@@ -6,7 +6,6 @@ import { FunctionFields, InputsField, NameField, ProcedureFields, StageFields } 
 import { renameInBody, renameRefs } from './rename'
 import { ValueList } from '../tabs/ValueList'
 import { StageComfort } from './ComfortCard'
-import { MoveCard } from './rules/MoveCard'
 import { RuleUnit } from './rules/RuleUnit'
 import { FineScope, FineTune } from './sentence/FineTune'
 import { baseEnv, envForCalc, inputKindsOf, moveInputKinds, setInputKind } from './sentence/env'
@@ -30,11 +29,6 @@ export function RuleSentenceView({ def, index: i, update, readOnly }: { def: Gam
   const ws = useContext(WorkshopContext)
   // A new event can give the rule a new title (its id): keep it selected.
   return <RuleUnit def={def} path={`rules[${i}]`} rule={rule} readOnly={readOnly} onChange={n => { update(d => ({ ...d, rules: (d.rules ?? []).map((x, j) => (j === i ? syncLineRule(n, d) : x)) })); if (n.id !== rule.id) ws?.select({ kind: 'rule', id: n.id }) }} />
-}
-
-/** An action: Picks, Allowed if, Does, Feel (see rules/MoveCard). */
-export function ActionSentenceView(props: { def: GameDefinition; index: number; update: Update; readOnly: boolean }) {
-  return <MoveCard {...props} />
 }
 
 /** A stage: its rules (the same cards as any rule, with the events of a stage), and the rest of the stage. */

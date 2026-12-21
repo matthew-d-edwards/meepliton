@@ -5,7 +5,6 @@ import * as C from '../commands'
 import * as G from '../grid/gridModel'
 import { addItem } from '../palette/items'
 import { hiddenRuleOf, limitOf, setLimit, setPieceHidden, setSeen, setShuffle, shuffleAtStart, tableAfterWho } from './placeModel'
-import { whenChanges } from './whenModel'
 
 const ex = loadExamples()
 const crazy = (): GameDefinition => JSON.parse(JSON.stringify(ex.get('crazy-eights') ?? [...ex.values()][0])) as GameDefinition
@@ -38,17 +37,6 @@ describe('a switch in the drawer makes exactly what the old menu item made', () 
   it('show only the top piece sets the top and a pile, as the old item did', () => {
     same(setSeen(d, place, 'top'), C.setPlace(d, place, { visibility: 'top', layout: 'pile' }, '')?.def as GameDefinition)
     same(setSeen(d, place, 'hidden'), C.setPlace(d, place, { visibility: 'hidden' }, '')?.def as GameDefinition)
-  })
-})
-
-describe('Changes', () => {
-  const d = crazy()
-  it('Changes with no changeable value first gives it one, then makes the rule', () => {
-    const id = d.zones[0].id
-    const r = whenChanges(d, { kind: 'place', id })
-    expect(r).not.toBeNull()
-    expect((r?.def.zones.find(z => z.id === id)?.vars ?? []).length).toBe(1)
-    expect((r?.def.rules ?? []).length).toBe((d.rules ?? []).length + 1)
   })
 })
 

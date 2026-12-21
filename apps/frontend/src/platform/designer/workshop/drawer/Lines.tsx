@@ -81,16 +81,21 @@ export function Line({ text, open, onToggle, onJump, thing, chipsOf, stage, chil
 
 type Open = { open: boolean; onToggle: () => void; update: Update; onJump?: () => void; chips?: boolean; stage?: string | null }
 
-/** A move. A verb block opens as the block, any other as the move's card: the same two editors wherever the move is listed. */
+/** A move's editor: the block it was made from, or else its card. The one place that choice is made, wherever the move is opened. */
+export function MoveEditor({ id, update }: { id: string; update: Update }) {
+  const { def, readOnly } = useWorkshop()
+  const o = ownerOf(def, id)
+  const block = o?.kind.startsWith('verb.') ? blockById(def, o.blockId) : undefined
+  return block ? <VerbBlock block={block} /> : <MoveCard def={def} index={def.actions.findIndex(x => x.id === id)} update={update} readOnly={readOnly} />
+}
+
+/** A move's line, and its editor when open. */
 export function MoveLine({ a, open, onToggle, update, onJump, chips, stage }: Open & { a: ActionDef }) {
-  const ws = useWorkshop()
-  const { def, readOnly } = ws
+  const { def } = useWorkshop()
   const summary = useActionSummary(def, a).line
-  const block = (() => { const o = ownerOf(def, a.id); return o?.kind.startsWith('verb.') ? blockById(def, o.blockId) : undefined })()
-  const index = def.actions.findIndex(x => x.id === a.id)
   return (
     <Line text={`${a.label || a.id} \u2014 ${summary}`} open={open} onToggle={onToggle} onJump={onJump} thing={{ kind: 'action', id: a.id }} chipsOf={chips ? a : undefined} stage={stage}>
-      {block ? <VerbBlock block={block} /> : <MoveCard def={def} index={index} update={update} readOnly={readOnly} />}
+      <MoveEditor id={a.id} update={update} />
     </Line>
   )
 }

@@ -8,6 +8,7 @@ import type { MenuEntry } from '../menus'
 import { addEventRule } from '../rules/addWhen'
 import { EventChoice, eventPhrase, spaceProps } from '../rules/events'
 import type { SectionId } from '../sectionMap'
+import { valueIds } from '../../../../engine/values'
 import { assign, bin, call, cmd, get, hasOneOfYours, isGet, isNothing, isRef, isSomething, keyOf, lambda, lit, not, ref } from './ast'
 import { HOOKS, dealFromTop, directionsOfBoard, startPattern, writePattern, writeTrack } from './patterns'
 import { amountKinds, generalNoun, itemsOf, pickClass } from './picks'
@@ -595,6 +596,12 @@ const ofChoice = (def: GameDefinition, id: string, label: string, choice: EventC
   id, label, phrase, choice, rest, run: d => addEventRule(d, choice, rest, message, phrase),
 })
 
+/** "A value of it changes" for a piece, place or board with declared values: one entry per value. */
+function changesOf(def: GameDefinition, obj: { kind: ObjKind; id: string }): WhenEntry[] {
+  const vars = obj.kind === 'piece' ? def.components.find(x => x.id === obj.id)?.vars : obj.kind === 'place' ? def.zones.find(x => x.id === obj.id)?.vars : (def.boards ?? []).find(x => x.id === obj.id)?.vars
+  return valueIds(vars).map(k => ofChoice(def, `changes:${k}`, 'A value changes', { id: 'changes', of: `${obj.id}.${k}` }))
+}
+
 /** The events of one object. Stage events live on the stage's own Add rule. */
 export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }): WhenEntry[] {
   const out: WhenEntry[] = []
@@ -609,19 +616,20 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
       break
     }
     case 'space': {
-      const [b, s] = obj.id.split('@')
+      const s = obj.id.split('@')[1]
       out.push(ofChoice(def, 'arrives', 'Lands on', { id: 'arrives', place: obj.id }, undefined, `Added rule: when a piece lands on ${s}. Choose what happens.`), ofChoice(def, 'leaves', 'Leaves', { id: 'leaves', place: obj.id }))
-      void b
       break
     }
     case 'piece':
       out.push(ofChoice(def, 'moves', 'Moves', { id: 'moves', piece: obj.id }))
+      out.push(...changesOf(def, obj))
       break
     case 'board':
       out.push(ofChoice(def, 'lands', 'Lands on', { id: 'lands', board: obj.id }))
       for (const prop of spaceProps(def)) out.push(ofChoice(def, `lands-${prop}`, `Lands on ${spaced(prop)}`, { id: 'lands', prop }))
       // The spaces somebody placed by name are reachable here too (a board painted as a grid has no names to list).
-      for (const sp of ((def.boards ?? []).find(b => b.id === obj.id)?.spaces ?? []).slice(0, 12)) out.push(ofChoice(def, `space-${sp.id}`, `Lands on ${sp.label || sp.id}`, { id: 'arrives', place: `${obj.id}@${sp.id}` }))
+      for (const sp of ((def.boards ?? []).find(b => b.id === obj.id)?.spaces ?? [])) out.push(ofChoice(def, `space-${sp.id}`, `Lands on ${sp.label || sp.id}`, { id: 'arrives', place: `${obj.id}@${sp.id}` }))
+      out.push(...changesOf(def, obj))
       break
     case 'value': {
       const v = def.vars.find(x => x.id === obj.id)

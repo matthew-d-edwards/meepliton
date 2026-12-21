@@ -12,7 +12,6 @@ import type { MenuEntry } from '../menus'
 import { GAME, Thing } from '../model'
 import { ObjKind, canDoOf, dieSets, eventsOf, startOf } from '../sentence/objectMenu'
 import { MoveLine, RuleLine, SetupLine, Update, useSetup } from './Lines'
-import { stateKeys, whenChanges } from './whenModel'
 import './drawer.css'
 
 const SHOWN = 6
@@ -99,9 +98,7 @@ export function ThingRules({ thing, update }: { thing: Thing; update: Update }) 
   const { moves, rules } = useMemo(() => touching(def, thing), [def, thing])
   const can = useMemo(() => canDoOf(def, objOf(def, thing)), [def, thing])
   const events = useMemo(() => eventsOf(def, objOf(def, thing)), [def, thing])
-  const keys = useMemo(() => stateKeys(def, thing), [def, thing])
-  const showChanges = thing.kind === 'piece' || thing.kind === 'place' || thing.kind === 'board'
-  const entry = (id: string, label: string, children?: MenuEntry[]): MenuEntry => ({ id, label, group: 'add', children })
+  const entry = (id: string, label: string): MenuEntry => ({ id, label, group: 'add' })
   const canPlus: Plus = {
     entries: can.map(e => entry(e.id, e.label)),
     run: id => {
@@ -111,15 +108,8 @@ export function ThingRules({ thing, update }: { thing: Thing; update: Update }) 
     },
   }
   const whenPlus: Plus = {
-    entries: [
-      ...events.map(e => entry(e.id, e.phrase)),
-      ...(showChanges ? [keys.length > 1 ? entry('changes', 'A value of it changes', keys.map(k => entry(`changes:${k}`, k))) : entry('changes', 'A value of it changes')] : []),
-    ],
-    run: id => {
-      const e = events.find(x => x.id === id)
-      if (e) { ws.commit(e.phrase, stay(e.run)); return }
-      if (id === 'changes' || id.startsWith('changes:')) ws.commit('A value changes', stay(d => whenChanges(d, thing, id.slice(8) || undefined)))
-    },
+    entries: events.map(e => entry(e.id, e.phrase)),
+    run: id => { const e = events.find(x => x.id === id); if (e) ws.commit(e.phrase, stay(e.run)) },
   }
   return (
     <div className="dz-tr">

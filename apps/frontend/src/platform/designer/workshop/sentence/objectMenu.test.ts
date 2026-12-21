@@ -101,6 +101,14 @@ describe('what a thing offers to start a move or a rule from', () => {
     expect(e?.phrase).toBe('A piece lands on Home')
     expect(e?.choice).toEqual({ id: 'arrives', place: 'b@home' })
   })
+  it('a piece, place or board with a value of its own offers "changes" on the Rules page too', () => {
+    const withVar = { ...game, components: game.components.map(c => ({ ...c, vars: [{ id: 'worth', type: 'number' }] })) } as unknown as GameDefinition
+    const id = withVar.components[0].id
+    const e = eventsOf(withVar, { kind: 'piece', id }).find(x => x.id === 'changes:worth')
+    expect(e?.choice).toEqual({ id: 'changes', of: `${id}.worth` })
+    expect(eventTree(withVar).some(t => t.obj.id === id && t.entries.some(x => x.id === 'changes:worth'))).toBe(true)
+    expect(eventsOf(game, { kind: 'piece', id }).some(x => x.id.startsWith('changes'))).toBe(false)
+  })
 })
 
 describe('the short menu of a number slot', () => {

@@ -4,7 +4,8 @@ import type { GameDefinition } from '../../../engine/types'
 import { DiagnosticList } from '../ui'
 import { fieldId } from '../context'
 import { PieceTypeFields } from '../tabs/PiecesTab'
-import { ActionSentenceView, CalcSentenceView, RoutineSentenceView, RuleSentenceView, StageSentenceView } from './RuleCards'
+import { CalcSentenceView, RoutineSentenceView, RuleSentenceView, StageSentenceView } from './RuleCards'
+import { MoveEditor } from './drawer/Lines'
 import { useWorkshop } from './ctx'
 import * as C from './commands'
 import { KIND_WORD, Thing, indexOfThing, nameOf, pathOfThing, sectionOf, splitSpace, thingKey, usesOf } from './model'
@@ -127,7 +128,7 @@ export function Inspector({ update, onClose }: { update: Update; onClose?: () =>
       }
       case 'value': body = <ValueDetails def={def} index={i} update={update} />; break
       case 'stage': body = <StageSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
-      case 'action': body = <ActionSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
+      case 'action': body = <MoveEditor id={t.id} update={update} />; break
       case 'rule': body = <RuleSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
       case 'prompt': body = <PromptSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
       case 'routine': body = <RoutineSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
