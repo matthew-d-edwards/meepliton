@@ -29,8 +29,8 @@ Open **Game designer** from the menu, then choose **New game**. Start from a sta
 1. In **Game**, pick a card game starter.
 2. Open **Board & pieces**. The table is already set out.
 3. Select the deck. A drawer opens on the right with the cards' **Sheet**. Add a column, such as `rank`, and fill it in.
-4. Select the deck, open **Can do** and press **Play** or **Draw**. Answer the few questions it asks.
-5. In **Rules**, choose **Add**, then **Mechanic**, then **Deal**. Say how many cards each player gets.
+4. Select the deck. Under **Players can…**, press **+** and choose **Play** or **Draw**. Answer the few questions it asks.
+5. Under **At start…** on the deck, press **+** and choose **Deal 5 to each** hand. Change the 5 to how many cards each player gets.
 6. In **Rules**, open **Game end and scoring**. Pick when the game ends and who wins.
 7. Open **Try it** and play a round.
 
@@ -53,12 +53,12 @@ Select a thing to edit it in the drawer. Every thing has the same few tabs.
 
 | Thing | Tabs |
 |---|---|
-| Place | Details, Can do, Look |
-| Piece | Sheet, Can do, Look |
+| Place | Details, Look |
+| Piece | Sheet, Look |
 | Board | Paint, Set up, Details, Look |
 
 - **Paint** draws the spaces and colours of a board. **Set up** places pieces where the game starts.
-- **Can do** shows what players can do with the thing, as tiles such as Move, Play and Draw.
+- Above the tabs are short lists of the game's own rules that use the thing. **Players can…** lists its moves, such as Move, Play and Draw. **When…** lists rules that react to it, such as a card arriving or a value changing. **At start…** lists what happens to it when the game starts, and is on places and values. Press **+** on a list to add a line, and open a line to edit it in place.
 - The drawer's footer has **Used in** (where the thing is used), **Copy** and **Delete**.
 
 ### Values
@@ -102,7 +102,7 @@ A rule is a card that reads **When**, **If**, **Do**: when a card is played, if 
 
 ### Rules for a stage
 
-A stage has no separate editor for what happens when it starts or ends. Its rules are ordinary **When / If / Do** cards. In **When…**, under **A stage**, choose one of:
+A stage has no separate editor for what happens when it starts or ends. Its rules are ordinary **When / If / Do** cards. In the stage's drawer, choose **Add rule**. In **When**, choose one of:
 
 | When | It runs |
 |---|---|
@@ -138,7 +138,6 @@ Both are part of the engine. To see a walk, open **Cut-and-Carry** from the exam
 
 | Mechanic | What it does |
 |---|---|
-| Deal | Gives every player the same number of pieces when the game starts |
 | Draw up to | Refills a hand to a set size |
 | Tricks | Play a card each, follow suit, the winner takes the trick |
 | Secret pick | Everyone picks in secret, then all are revealed |
@@ -173,7 +172,7 @@ Some common things are not ready-made yet:
 - **Roll and move along a track** is a starter on the **Game** screen, not a mechanic. It writes ordinary rules once. Change the track length later by editing those rules in Fine-tune.
 - **Trading between players, loans and "a set number of moves, then pass"** are not mechanics.
 - **Auction order** (who bids first) is not a mechanic. Bid gives you the bidding. Turn order from a value, such as fewest towns first, needs Fine-tune.
-- **Deal** works only at the start of the game. Dealing again each round needs a rule.
+- **Dealing** is a step, not a mechanic: under **At start…** on a pile, choose **Deal 5 to each** hand. To deal again each round, add the same step to a rule.
 - **Rounds, push your luck, drafting and tile matching** are not mechanics. Build them from When cards, or use Fine-tune.
 - **A Move you wrote by hand** is shown as **Hand-made**. Pressing a Move tile asks whether to replace it or add alongside.
 
