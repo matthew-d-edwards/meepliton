@@ -1011,83 +1011,19 @@
       "body": "2 * sum(filter(p.plant, c => c.fuel == f), c => c.burn)"
     },
     {
+      "id": "fuelNeed",
+      "params": [
+        "gens",
+        "f"
+      ],
+      "body": "sum(filter(gens, g => g.fuel == f), g => g.burn)"
+    },
+    {
       "id": "bestGen",
       "params": [
         "p"
       ],
       "body": "(count(p.plant) == 0) ? 0 : max(map(p.plant, c => c.no))"
-    },
-    {
-      "id": "bit",
-      "params": [
-        "m",
-        "i"
-      ],
-      "body": "m / at([1, 2, 4], i) % 2 == 1"
-    },
-    {
-      "id": "running",
-      "params": [
-        "p",
-        "m"
-      ],
-      "body": "filter(p.plant, g => bit(m, indexOf(p.plant, g)))"
-    },
-    {
-      "id": "fuelFor",
-      "params": [
-        "p",
-        "m",
-        "f"
-      ],
-      "body": "sum(filter(running(p, m), g => g.fuel == f), g => g.burn)"
-    },
-    {
-      "id": "canRun",
-      "params": [
-        "p",
-        "m"
-      ],
-      "body": "fuelFor(p, m, \"coal\") <= held(p, \"coal\") and fuelFor(p, m, \"gas\") <= held(p, \"gas\")"
-    },
-    {
-      "id": "lights",
-      "params": [
-        "p",
-        "m"
-      ],
-      "body": "min(sum(running(p, m), g => g.powers), count(sites(p)))"
-    },
-    {
-      "id": "genTag",
-      "params": [
-        "p",
-        "m",
-        "i"
-      ],
-      "body": "count(p.plant) > i and bit(m, i) ? (m % at([1, 2, 4], i) > 0 ? \" + \" : \"\") + \"#\" + str(at(p.plant, i).no) : \"\""
-    },
-    {
-      "id": "planName",
-      "params": [
-        "p",
-        "m"
-      ],
-      "body": "(m == 0 ? \"nothing\" : genTag(p, m, 0) + genTag(p, m, 1) + genTag(p, m, 2)) + \" (lights \" + str(lights(p, m)) + \")\""
-    },
-    {
-      "id": "masks",
-      "params": [
-        "p"
-      ],
-      "body": "range(0, at([0, 1, 3, 7], count(p.plant)))"
-    },
-    {
-      "id": "plans",
-      "params": [
-        "p"
-      ],
-      "body": "map(filter(masks(p), m => canRun(p, m)), m => planName(p, m))"
     },
     {
       "id": "payout",
@@ -1149,7 +1085,12 @@
       "id": "turnOrder",
       "label": "Turn order",
       "actions": [],
-      "rules": [ { "on": "entered", "do": "round += 1;\n// The leader goes first: most towns, then the biggest generator. Ties keep the earlier order.\norder = sortBy(order, p => 0 - (count(sites(p)) * 100 + bestGen(p)));\nvar names = \"\";\nforeach (p in order) {\n  p.auctionDone = false;\n  names = names + (names == \"\" ? \"\" : \", \") + p.name;\n}\nlog(\"Round \" + str(round) + \". Turn order: \" + names + \".\");\ngoto(\"auction\");" } ]
+      "rules": [
+        {
+          "on": "entered",
+          "do": "round += 1;\n// The leader goes first: most towns, then the biggest generator. Ties keep the earlier order.\norder = sortBy(order, p => 0 - (count(sites(p)) * 100 + bestGen(p)));\nvar names = \"\";\nforeach (p in order) {\n  p.auctionDone = false;\n  names = names + (names == \"\" ? \"\" : \", \") + p.name;\n}\nlog(\"Round \" + str(round) + \". Turn order: \" + names + \".\");\ngoto(\"auction\");"
+        }
+      ]
     },
     {
       "id": "auction",
@@ -1157,8 +1098,14 @@
       "active": "current",
       "prompt": "Put a generator up for auction (you open at its number), or sit this auction out.",
       "rules": [
-        { "on": "entered", "do": "afterLot();" },
-        { "on": "resumed", "do": "afterLot();" }
+        {
+          "on": "entered",
+          "do": "afterLot();"
+        },
+        {
+          "on": "resumed",
+          "do": "afterLot();"
+        }
       ],
       "actions": [
         "nominate",
@@ -1170,7 +1117,12 @@
       "label": "Bidding",
       "active": "current",
       "prompt": "Raise the bid or drop out. The last bidder left buys the generator.",
-      "rules": [ { "on": "entered", "do": "current = at(bidders, (indexOf(bidders, highBidder) + 1) % count(bidders));" } ],
+      "rules": [
+        {
+          "on": "entered",
+          "do": "current = at(bidders, (indexOf(bidders, highBidder) + 1) % count(bidders));"
+        }
+      ],
       "actions": [
         "raise",
         "dropOut"
@@ -1190,7 +1142,12 @@
       "label": "Fuel market",
       "active": "current",
       "prompt": "Buy fuel one unit at a time. Prices rise as the market empties.",
-      "rules": [ { "on": "entered", "do": "log(\"The fuel market opens: coal \" + str(coalPrice) + \", gas \" + str(gasPrice) + \".\");\nforeach (p in players) {\n  // Players with nowhere to store fuel are skipped.\n  p.done = room(p, \"coal\") + room(p, \"gas\") == 0;\n}\nadvance(\"build\");" } ],
+      "rules": [
+        {
+          "on": "entered",
+          "do": "log(\"The fuel market opens: coal \" + str(coalPrice) + \", gas \" + str(gasPrice) + \".\");\nforeach (p in players) {\n  // Players with nowhere to store fuel are skipped.\n  p.done = room(p, \"coal\") + room(p, \"gas\") == 0;\n}\nadvance(\"build\");"
+        }
+      ],
       "actions": [
         "buyCoal",
         "buyGas",
@@ -1202,7 +1159,12 @@
       "label": "Building",
       "active": "current",
       "prompt": "Connect towns: pay the town fee plus the cheapest line from your network.",
-      "rules": [ { "on": "entered", "do": "foreach (p in players) {\n  p.done = false;\n}\nadvance(\"supply\");" } ],
+      "rules": [
+        {
+          "on": "entered",
+          "do": "foreach (p in players) {\n  p.done = false;\n}\nadvance(\"supply\");"
+        }
+      ],
       "actions": [
         "connect",
         "doneBuilding"
@@ -1215,8 +1177,14 @@
       "mode": "simultaneous",
       "prompt": "Secretly choose which generators to run. Each burns its fuel; together they light up to as many towns as you have connected.",
       "rules": [
-        { "on": "entered", "do": "foreach (p in players) {\n  p.powered = 0;\n}\nlog(\"Supply: everyone secretly chooses which generators to run.\");" },
-        { "on": "resolved", "do": "if (finalRound) {\n  closing = true;\n} else if (round >= 14) {\n  log(\"Round 14 is over: the grid inspectors call time.\");\n  closing = true;\n} else {\n  goto(\"upkeep\");\n}" }
+        {
+          "on": "entered",
+          "do": "foreach (p in players) {\n  p.powered = 0;\n}\nlog(\"Supply: everyone secretly chooses which generators to run.\");"
+        },
+        {
+          "on": "resolved",
+          "do": "if (finalRound) {\n  closing = true;\n} else if (round >= 14) {\n  log(\"Round 14 is over: the grid inspectors call time.\");\n  closing = true;\n} else {\n  goto(\"upkeep\");\n}"
+        }
       ],
       "resolveOrder": "order",
       "actions": [
@@ -1227,7 +1195,12 @@
       "id": "upkeep",
       "label": "Restock",
       "actions": [],
-      "rules": [ { "on": "entered", "do": "restock(coalMarket, \"coal\", 3 + count(players), 3);\nrestock(gasMarket, \"gas\", 1 + count(players), 2);\nif (not (count(market) == 0) and not (count(genDeck) == 0)) {\n  var oldest = minBy(market, c => c.no);\n  move(oldest, scrapyard);\n  move(last(genDeck), market);\n  log(\"Generator \" + genName(oldest) + \" is retired; \" + genName(last(market)) + \" comes onto the market.\");\n}\nlog(\"The fuel market is restocked.\");\ngoto(\"turnOrder\");" } ]
+      "rules": [
+        {
+          "on": "entered",
+          "do": "restock(coalMarket, \"coal\", 3 + count(players), 3);\nrestock(gasMarket, \"gas\", 1 + count(players), 2);\nif (not (count(market) == 0) and not (count(genDeck) == 0)) {\n  var oldest = minBy(market, c => c.no);\n  move(oldest, scrapyard);\n  move(last(genDeck), market);\n  log(\"Generator \" + genName(oldest) + \" is retired; \" + genName(last(market)) + \" comes onto the market.\");\n}\nlog(\"The fuel market is restocked.\");\ngoto(\"turnOrder\");"
+        }
+      ]
     }
   ],
   "rules": [
@@ -1387,13 +1360,25 @@
       "label": "Run generators",
       "params": [
         {
-          "name": "run",
+          "name": "gens",
           "label": "Generators to run",
-          "from": "plans(me)"
+          "kind": "pickMany",
+          "from": "me.plant",
+          "min": "0",
+          "max": "count(me.plant)"
         }
       ],
-      "require": [],
-      "effect": "var mask = first(filter(masks(me), m => planName(me, m) == run));\nvar lit = lights(me, mask);\nforeach (g in running(me, mask)) {\n  if (g.burn > 0) {\n    burn(me, g.fuel, g.burn);\n  }\n}\nme.powered = lit;\nvar income = payout(lit);\nme.money += income;\nlog(me.name + \" runs \" + run + \": \" + str(lit) + (lit == 1 ? \" town\" : \" towns\") + \" powered, earning \" + str(income) + \".\");"
+      "require": [
+        {
+          "when": "me.coal >= fuelNeed(gens, \"coal\")",
+          "message": "You do not have the coal to run those generators."
+        },
+        {
+          "when": "me.gas >= fuelNeed(gens, \"gas\")",
+          "message": "You do not have the gas to run those generators."
+        }
+      ],
+      "effect": "var lit = min(sum(gens, g => g.powers), count(sites(me)));\nforeach (g in gens) {\n  if (g.burn > 0) {\n    burn(me, g.fuel, g.burn);\n  }\n}\nme.powered = lit;\nvar income = payout(lit);\nme.money += income;\nlog(me.name + \" runs \" + str(count(gens)) + (count(gens) == 1 ? \" generator: \" : \" generators: \") + str(lit) + (lit == 1 ? \" town\" : \" towns\") + \" powered, earning \" + str(income) + \".\");"
     }
   ],
   "table": {

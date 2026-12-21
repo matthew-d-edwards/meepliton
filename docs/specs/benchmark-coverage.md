@@ -42,12 +42,15 @@ Rule spellings in this file are those of `schemaVersion` 5 (`engine-core-format.
 
 | Mechanic | How it is expressed | Sim | Site | Builder |
 |---|---|---|---|---|
-| Draw a tile, rotate it, edges must match neighbours | piece `state` rotation, edge properties, link kinds | ✔ | ✔ | |
-| Board grows from the tiles placed, no fixed edge | starts as the green's space; after each tile a procedure `addSpace`s the missing neighbours and `addLink`s all four sides both ways (kinds `n`/`e`/`s`/`w`); spaces named `row,col`, laid out at x = col, y = row | ✔ | | |
-| Place a follower on a tile to claim a feature | piece on piece (`on(tile)`) | ✔ | ✔ | |
-| Score a feature when completed; return the follower | `reachable`/`groups`, triggered rule | ✔ | ✔ | |
-| End-game scoring of unfinished features | standing rule | ✔ | ✔ | |
-| Unplaceable tile is discarded and redrawn | effect loop | ✔ | ✔ | |
+| Draw a tile and lay it on an empty space next to a tile already down | a fixed six-by-six grid; the choice list is "empty spaces with a tile beside them" (`filter` over `spaces`, `any` over `linked`) | ✔ | ✔ | |
+| Tiles of one kind that touch make one stretch | `reachable` with a "same kind" test on the space | ✔ | ✔ | |
+| Place a follower on a tile to claim its stretch | piece on piece (`on(tile)`); one follower per stretch, only while the stretch is still short | ✔ | ✔ | |
+| Score a stretch when it reaches its size; return the follower | a count of the stretch, a triggered step after each tile | ✔ | ✔ | |
+| End-game scoring of unfinished stretches | standing rule | ✔ | ✔ | |
+
+Hedgerows used to match tile edges, turn tiles and grow its board with `addSpace`. It no longer
+does: those shapes have no menu in the Workshop, so the example was rebuilt to use only shapes it
+offers. (The engine still supports edges, rotation and growing boards; see 11 and 15.4.)
 
 ## 4. Auction, market and power network → `brownout`
 
@@ -62,11 +65,11 @@ Rule spellings in this file are those of `schemaVersion` 5 (`engine-core-format.
 | Limited capacity per town, opening up with player count | space property + player count | ✔ | ✔ | text: a calculation and a condition |
 | Fuel storage limits and burning | counts on places | ✔ | ✔ | UI + text: fuel pieces and places by UI; limits are a calculation and a routine in text |
 | Payout table by towns powered | function | ✔ | ✔ | text: a list lookup in a calculation |
-| Secret simultaneous choice | `simultaneous` phase | ✔ | ✔ | UI + text: the stage and its mode by UI; the choice list, reveal order and after-all steps are text |
+| Secret simultaneous choice of which generators to run | `simultaneous` phase; a "several things" pick (`pickMany`) from your own generators, an allowed-if that you hold the fuel, an effect that burns it and lights the towns | ✔ | ✔ | UI + text: the stage and its mode by UI; the reveal order and after-all steps are text |
 | Game phases that change the rules mid-game ("steps") | variables read by rules | part | part | part: a final-round flag set by a text rule |
 | Regional maps / choosing regions at setup | options and `when` (16.2); `brownout` declares no options yet | | | not built (the original declares no options either) |
 
-**Builder run, `brownout` (2026-12-17).** Rebuilt from a blank game using only the Workshop in a
+**Builder run, `brownout` (2026-12-17; before the power plans were replaced by a pick of generators, so its calculation count is higher than the example's now).** Rebuilt from a blank game using only the Workshop in a
 browser: 4 piece types (16 generators entered one by one), 7 places, 3 boards (the 14-town valley
 with 28 priced links, two price ladders), 19 values, 8 stages, 11 actions, 2 rules, theme colours,
 table layout, a tabbed Markets group and the phone order. Problems button: no problems. Played to
@@ -136,7 +139,7 @@ families of sections 7 and 8.
 |---|---|
 | `magpie` | no turns, list-valued properties, part faces, phase time limit |
 | `ridge-lines` | map board with claimable links, picture board, sheet art and icons, secret goals, `longestTrail`, simultaneous phase |
-| `hedgerows` | tile rotation, a board that grows with every tile (`addSpace`, `addLink`), pieces on pieces, sheet art, undo, manual end of turn |
+| `hedgerows` | connected stretches of one kind (`reachable`), pieces on pieces, sheet art, undo, manual end of turn |
 | `brownout` | nested auction phases, derived turn order, `distance`, simultaneous choice, confirmations, table layout |
 | `lemonade-row` | pieces on pieces, `create` and `destroy`, distance on a map, round-end procedures, table layout |
 | `honeycomb-hollow` | piece abilities, rules and modifiers, prompts, confirmations, undo, `number` and `pickMany` inputs, sheet art, icons, table layout |
