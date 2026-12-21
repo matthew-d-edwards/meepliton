@@ -759,7 +759,7 @@ function doStep(s: Extract<Stmt, { op: 'do' }>, cx: Cx, brief: boolean): string 
       const track = trackStep(a[0], a[1], cx)
       if (track) return `Move ${track}`
       const top = readTop(a[0])
-      return top ? `Move the top ${x(top.n)} of ${x(top.from)} to ${x(a[1])}` : isPlace(a[0], cx) ? `Move everything from ${x(a[0])} to ${x(a[1])}` : `Move ${x(a[0])} to ${x(a[1])}`
+      return top ? `Move the top ${top.n === 1 ? generalNoun(cx.env.def) : x(top.n)} of ${x(top.from)} to ${x(a[1])}` : isPlace(a[0], cx) ? `Move everything from ${x(a[0])} to ${x(a[1])}` : `Move ${x(a[0])} to ${x(a[1])}`
     }
     case 'reveal': return a[1] === 'nobody' ? `Hide ${x(a[0])} from everyone` : a[1] === 'place' ? `Show ${x(a[0])} as its place does again` : `Show ${x(a[0])} to ${x(a[1])}`
     case 'create': return `Make ${a[2] === undefined ? 'one' : x(a[2])} new ${x(a[0])} in ${x(a[1])}`

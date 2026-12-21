@@ -6,7 +6,7 @@ import { withZoneWho } from '../../../../engine/values'
 import { useWorkshop } from '../ctx'
 import * as C from '../commands'
 import { Group, Pick, Seg, Stepper, Switch, Text } from './controls'
-import { limitOf, setLimit, setSeen, setShuffle, shuffleAtStart } from './placeModel'
+import { limitOf, setLimit, setSeen, setShuffle, shuffleAtStart, tableAfterWho } from './placeModel'
 import { useEdit } from './useEdit'
 import { WhoSees, countsAfterWhose, seenAfterWhose } from './WhoSees'
 
@@ -25,7 +25,7 @@ export function PlaceDetails({ def, index: i, update }: { def: GameDefinition; i
     <>
       <Text label="Label" value={z.label ?? ''} disabled={ro} onChange={v => upd({ ...z, label: v })} />
       <WhoSees whose={z.scope} seen={z.visibility} counts={z.counts} disabled={ro}
-        onWhose={v => upd(withZoneWho({ ...z, scope: v, visibility: seenAfterWhose(v, z.visibility), counts: countsAfterWhose(v, z.counts ?? 'public') }))}
+        onWhose={v => update(d => tableAfterWho({ ...d, zones: d.zones.map((x, j) => (j === i ? withZoneWho({ ...z, scope: v, visibility: seenAfterWhose(v, z.visibility), counts: countsAfterWhose(v, z.counts ?? 'public') }) : x)) }, z.id, v))}
         onSeen={v => edit.set('Change who sees it', d => setSeen(d, z.id, v))}
         onCounts={v => upd(withZoneWho({ ...z, counts: v }))}>
         <Seg label="Layout" value={z.layout ?? 'pile'} disabled={ro} options={[{ value: 'pile', label: 'Pile' }, { value: 'row', label: 'Row' }, { value: 'fan', label: 'Fan' }]}

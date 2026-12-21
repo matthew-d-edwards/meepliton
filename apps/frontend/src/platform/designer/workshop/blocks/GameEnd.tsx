@@ -10,12 +10,29 @@ import { BlockCard, TileNote } from './BlockCard'
 import { commitBlock } from './commitBlock'
 import { addBlock, blocksOf, changeSettings, detachBlock, removeBlock, removalRisk, resetBlock, setWinner, statusOf, type ModelResult } from './blockModel'
 import { handMadeTiles } from './handMade'
+import { addEndRule, lineReason } from './endRules'
 import { kindOf, kindsIn } from './registry'
 import { applyNeed, needOf, type NeedKind } from './tileFix'
 import './blocks.css'
 
 const HELP = 'Pick how the game ends and who wins. Each choice writes ordinary rules, and changing a choice writes them again. '
   + 'If you edit one of those rules yourself, it shows Edited by hand: Keep my edits turns it into plain rules, and Reset writes it again from the choices.'
+
+interface TileProps { id: string; icon: string; title: string; tip: string; lit?: boolean; pressed: boolean; disabled?: boolean; describedBy?: string; onClick: () => void }
+/** One tile button: the same markup for every way the game ends and every winner. */
+function Tile({ id, icon, title, tip, lit, pressed, disabled, describedBy, onClick }: TileProps) {
+  return (
+    <button type="button" id={id} className={`dz-bk-tile${lit ? ' dz-pb-lit' : ''}`} disabled={disabled} aria-describedby={describedBy} title={tip} aria-pressed={pressed} onClick={onClick}>
+      <span aria-hidden="true" className="dz-bk-icon">{icon}</span>{title}
+    </button>
+  )
+}
+
+/** The two ways to end that are only plain rules, not blocks with settings. */
+const RULE_TILES = [
+  { kind: 'end.line' as const, title: 'In a line', icon: '\u2261', tip: 'The game ends when a player has 3 in a line on a board' },
+  { kind: 'end.full' as const, title: 'Board full', icon: '\u25A6', tip: 'The game ends in a draw when no space is left' },
+]
 
 export function GameEndBlocks() {
   const ws = useWorkshop()
@@ -76,12 +93,25 @@ export function GameEndBlocks() {
               const noteId = `dz-pb-note-${k.kind}`
               return (
                 <div key={k.kind} className="dz-pb-slot">
-                  <button type="button" className={`dz-bk-tile${h ? ' dz-pb-lit' : ''}`} disabled={reason !== null && !h && !on} aria-describedby={h || need ? noteId : undefined} title={h ? h.note : on ? `Remove ${k.title}` : reason ?? k.tip}
-                    aria-pressed={h || on ? true : false} onClick={() => { if (h) untickMade(k.kind); else if (on) run(`Remove ${k.title}`, d => removeBlock(d, on.id)); else run(`Add ${k.title}`, d => addBlock(d, k.kind)) }}>
-                    <span aria-hidden="true" className="dz-bk-icon">{k.icon}</span>{k.title}
-                  </button>
+                  <Tile id={noteId + '-tile'} icon={k.icon} title={k.title} lit={!!h} pressed={!!h || !!on} disabled={reason !== null && !h && !on} describedBy={h || need ? noteId : undefined}
+                    tip={h ? h.note : on ? `Remove ${k.title}` : reason ?? k.tip}
+                    onClick={() => { if (h) untickMade(k.kind); else if (on) run(`Remove ${k.title}`, d => removeBlock(d, on.id)); else run(`Add ${k.title}`, d => addBlock(d, k.kind)) }} />
                   {h && <TileNote id={noteId} lead="Hand-made" text={h.note} action={{ label: 'Open the rule', run: () => openMade(k.kind) }} />}
                   {need && <TileNote id={noteId} lead={need.text} action={need.fix ? { label: need.fix.label, run: () => fix(need.fix!.kind, need.fix!.label) } : undefined} />}
+                </div>
+              )
+            })}
+            {RULE_TILES.map(t => {
+              const h = made.find(m => m.tile === t.kind)
+              const reason = lineReason(def, t.kind)
+              const need = reason !== null && !h ? needOf(reason) : null
+              const noteId = `dz-pb-note-${t.kind}`
+              return (
+                <div key={t.kind} className="dz-pb-slot">
+                  <Tile id={noteId + '-tile'} icon={t.icon} title={t.title} lit={!!h} pressed={!!h} disabled={reason !== null && !h} describedBy={h || need ? noteId : undefined} tip={h ? h.note : reason ?? t.tip}
+                    onClick={() => { if (h) untickMade(t.kind); else ws.commit(`Add ${t.title}`, d => { const r = addEndRule(d, t.kind); return r ? { def: r.def, message: r.message } : null }) }} />
+                  {h && <TileNote id={noteId} lead="Rule" text={h.note} action={{ label: 'Open the rule', run: () => openMade(t.kind) }} />}
+                  {need && <TileNote id={noteId} lead={need.text} />}
                 </div>
               )
             })}
@@ -101,20 +131,16 @@ export function GameEndBlocks() {
               const noteId = `dz-pb-note-${k.kind}`
               return (
                 <div key={k.kind} className="dz-pb-slot">
-                  <button type="button" className={`dz-bk-tile${h ? ' dz-pb-lit' : ''}`} aria-pressed={on || !!h} disabled={reason !== null && !on && !h} aria-describedby={h || need ? noteId : undefined} title={h ? h.note : reason ?? k.tip}
-                    onClick={() => { if (h) untickMade(k.kind); else if (on) run('Winner: whoever ends it', d => setWinner(d, null)); else run(`Winner: ${k.title}`, d => setWinner(d, k.kind)) }}>
-                    <span aria-hidden="true" className="dz-bk-icon">{k.icon}</span>{k.title}
-                  </button>
+                  <Tile id={noteId + '-tile'} icon={k.icon} title={k.title} lit={!!h} pressed={on || !!h} disabled={reason !== null && !on && !h} describedBy={h || need ? noteId : undefined} tip={h ? h.note : reason ?? k.tip}
+                    onClick={() => { if (h) untickMade(k.kind); else if (on) run('Winner: whoever ends it', d => setWinner(d, null)); else run(`Winner: ${k.title}`, d => setWinner(d, k.kind)) }} />
                   {h && <TileNote id={noteId} lead="Hand-made" text={h.note} action={{ label: h.thing.kind === 'rule' ? 'Open the rule' : 'Open it', run: () => openMade(k.kind) }} />}
                   {need && <TileNote id={noteId} lead={need.text} action={need.fix ? { label: need.fix.label, run: () => fix(need.fix!.kind, need.fix!.label) } : undefined} />}
                 </div>
               )
             })}
             <div className="dz-pb-slot">
-              <button type="button" className="dz-bk-tile" aria-pressed={!winner && !madeWinner} title="Whoever meets the ending wins; no winner when nobody does"
-                onClick={() => { if (winner) run('Winner: whoever ends it', d => setWinner(d, null)) }}>
-                <span aria-hidden="true" className="dz-bk-icon">{'\u2460'}</span>Whoever ends it
-              </button>
+              <Tile id="dz-pb-note-whoever-tile" icon={'\u2460'} title="Whoever ends it" pressed={!winner && !madeWinner} tip="Whoever meets the ending wins; no winner when nobody does"
+                onClick={() => { if (winner) run('Winner: whoever ends it', d => setWinner(d, null)) }} />
             </div>
           </div>
         )}

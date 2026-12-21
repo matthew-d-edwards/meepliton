@@ -151,6 +151,30 @@ const usualSeats = (min: number, max: number): number => Math.ceil((min + max) /
 const LOG_MAX = 12
 const LOG_MIN = 5
 
+/** The rows the You panel and the Players panel need for what each player has (places and shown values). */
+function panelSizes(def: GameDefinition): { mine: number; players: number } {
+  const perPlayerZones = def.zones.filter(z => z.scope === 'player')
+  // Shown values sit in chips, about three to a line.
+  const shownVars = def.vars.filter(v => v.scope === 'player' && v.show !== false && v.display !== 'none').length
+  const panelRows = Math.ceil(PANEL_HEAD + perPlayerZones.reduce((n, z) => n + zoneRows(z), 0) + 0.6 * Math.ceil(shownVars / 3))
+  const others = Math.max(1, Math.min(usualSeats(def.meta.minPlayers, def.meta.maxPlayers), SIZED_OTHERS + 1) - 1)
+  return { mine: Math.min(7, Math.max(2, panelRows)), players: Math.min(10, Math.max(2, Math.ceil(others / 2) * panelRows)) }
+}
+
+/** After a place or value each player has is added, the You and Players boxes grow to hold it (the ones below move down). */
+export function growPanels(def: GameDefinition): GameDefinition {
+  if (!Array.isArray(def.table?.widgets)) return def
+  const need = panelSizes(def)
+  let out = def
+  for (const w of def.table?.widgets ?? []) {
+    const want = w.type === 'me' ? need.mine : w.type === 'players' ? need.players : 0
+    if (want === 0 || !isRect(w.wide) || w.wide.h >= want) continue
+    const r = resize(out, w.id, 'wide', { ...w.wide, h: want })
+    if (r.ok) out = r.def
+  }
+  return out
+}
+
 /**
  * The grid the designer is about to own, and the one the canvas shows before the first edit, must be tidy: the derived
  * heights are generous (a panel of one line gets several rows), so each box is cut to about what it holds, the wide layout
@@ -158,18 +182,13 @@ const LOG_MIN = 5
  * Only wide rects of normal-layer widgets change; the derivation itself is not touched. Pure and deterministic.
  */
 export function compactWide(def: GameDefinition, widgets: WidgetDef[]): WidgetDef[] {
-  const perPlayerZones = def.zones.filter(z => z.scope === 'player')
-  // Shown values sit in chips, about three to a line.
-  const shownVars = def.vars.filter(v => v.scope === 'player' && v.show !== false && v.display !== 'none').length
-  const panelRows = Math.ceil(PANEL_HEAD + perPlayerZones.reduce((n, z) => n + zoneRows(z), 0) + 0.6 * Math.ceil(shownVars / 3))
-  const mineRows = Math.min(7, Math.max(2, panelRows))
-  const others = Math.max(1, Math.min(usualSeats(def.meta.minPlayers, def.meta.maxPlayers), SIZED_OTHERS + 1) - 1)
+  const sizes = panelSizes(def)
   const heightOf = (w: WidgetDef, h: number): number => {
     switch (w.type) {
       case 'turn': return Math.min(h, 2)
       case 'actions': return Math.min(h, 3)
-      case 'me': return Math.min(h, mineRows)
-      case 'players': return Math.min(h, Math.min(10, Math.max(2, Math.ceil(others / 2) * panelRows)))
+      case 'me': return Math.min(h, sizes.mine)
+      case 'players': return Math.min(h, sizes.players)
       case 'log': return Math.min(h, LOG_MIN)
       default: return h
     }

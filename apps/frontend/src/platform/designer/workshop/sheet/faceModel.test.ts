@@ -22,6 +22,7 @@ describe('colour per player', () => {
   it('a set each player has is drawn as round discs, unless the table has its own outline or holds cards', () => {
     const d = withSeatColour(game('player'), 'marker')
     expect(d.view?.card?.outline).toBe('"round"')
+    expect(d.view?.card?.label).toBe('""')
     expect(d.view?.card?.aspect).toBe('100')
     const own = { ...game('player'), view: { card: { outline: '"rect"' } } } as unknown as GameDefinition
     expect(withSeatColour(own, 'marker').view?.card?.outline).toBe('"rect"')

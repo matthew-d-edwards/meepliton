@@ -187,7 +187,8 @@ export function addItem(def: GameDefinition, itemId: string, where: AddWhere = {
   let out = made.def
   const specs: Spec[] = [
     ...fresh(out.boards, d.boards).map((b): Spec => ({ type: 'board', of: b.id })),
-    ...fresh(out.zones, d.zones).map((z): Spec => ({ type: 'zone', of: z.id })),
+    // A place each player has shows in each player's own panel; only a shared place gets a box.
+    ...fresh(out.zones, d.zones).filter(z => z.scope === 'shared').map((z): Spec => ({ type: 'zone', of: z.id })),
     ...fresh(out.vars, d.vars).map((v): Spec => ({ type: 'value', of: v.id })),
   ]
   let widgetId = ''
@@ -210,7 +211,7 @@ export function addItem(def: GameDefinition, itemId: string, where: AddWhere = {
     const w = zone ? (out.table?.widgets ?? []).find(x => x.type === 'zone' && x.of === zone) : undefined
     widgetId = w?.id ?? ''
   }
-  return { ok: true, def: out, message: made.message, widgetId, ...(made.select ? { select: made.select } : {}), pushed }
+  return { ok: true, def: G.growPanels(out), message: made.message, widgetId, ...(made.select ? { select: made.select } : {}), pushed }
 }
 
 /** The same edit as a command, for the command palette (the thing it adds is selected afterwards). */

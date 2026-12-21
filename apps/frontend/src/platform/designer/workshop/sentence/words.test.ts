@@ -101,7 +101,7 @@ const TABLE: [game: string, where: string, words: string][] = [
   ["four-in-a-row", "calc columnOpen", "the space of Board in row 0 and column one less than that number is empty"],
   ["four-in-a-row", "calc landingRow", "the first of worked out by hand"],
   ["four-in-a-row", "setup", "Write “… moves first.” in the game log"],
-  ["hedgerows", "stage lay rule 0 do", "Sometimes move the top 1 of Tile stack to Tile to lay, and 1 more step"],
+  ["hedgerows", "stage lay rule 0 do", "Sometimes move the top piece of Tile stack to Tile to lay, and 1 more step"],
   ["hedgerows", "calc frontier", "spaces of The parish where that space is empty and touching for that space"],
   ["hedgerows", "calc area", "the spaces reachable from the space that piece is on"],
   ["hedgerows", "calc canClaim", "that piece’s land is not “meadow”, that piece is short and not claimed for area for that piece"],

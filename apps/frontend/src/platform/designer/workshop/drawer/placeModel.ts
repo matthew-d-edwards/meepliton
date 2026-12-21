@@ -2,6 +2,7 @@
 // Each "on" is the very command the old menu item ran, so the saved game is identical; each "off" takes out exactly what that command added.
 import type { GameDefinition, RuleDef, Script, ZoneVisibility } from '../../../../engine/types'
 import * as C from '../commands'
+import * as G from '../grid/gridModel'
 
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -73,4 +74,24 @@ export type Seen = ZoneVisibility
 export function setSeen(def: GameDefinition, placeId: string, seen: Seen): GameDefinition {
   const patch = seen === 'top' ? { visibility: 'top' as const, layout: 'pile' as const } : { visibility: seen }
   return C.setPlace(def, placeId, patch, '')?.def ?? def
+}
+
+// ── Where a place shows on the table ─────────────────────────────────────────
+
+/**
+ * A place each player has is drawn inside each player's own panel, so it has no box of its own on the table; a shared place has one.
+ * When a place changes hands, its box goes (or comes) with it, so a player's supply is never left in a box apart from their panel.
+ */
+export function tableAfterWho(def: GameDefinition, zoneId: string, scope: 'shared' | 'player'): GameDefinition {
+  const widgets = def.table?.widgets
+  if (!Array.isArray(widgets)) return def
+  const boxes = widgets.filter(w => w.type === 'zone' && w.of === zoneId)
+  if (scope === 'player') {
+    let out = def
+    for (const w of boxes) { const r = G.deleteWidget(out, w.id); if (r.ok) out = r.def }
+    return G.growPanels(out)
+  }
+  if (boxes.length > 0) return def
+  const r = G.addWidget(def, { type: 'zone', of: zoneId })
+  return r.ok ? r.def : def
 }

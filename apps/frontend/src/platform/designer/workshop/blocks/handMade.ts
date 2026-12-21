@@ -4,11 +4,13 @@
 import type { Expr, GameDefinition, Script, Stmt } from '../../../../engine/types'
 import type { Thing } from '../model'
 import { blocksOf } from './blockModel'
+import { readPattern } from '../sentence/patterns'
+import { isRef } from '../sentence/ast'
 
 /** A tile that something hand-made already does. */
 export interface HandMade {
   /** The tile's kind, such as `end.hand`. */
-  tile: 'end.hand' | 'end.reach' | 'end.pile' | 'win.most' | 'win.points'
+  tile: 'end.hand' | 'end.reach' | 'end.pile' | 'end.line' | 'end.full' | 'win.most' | 'win.points'
   /** What it points at: the rule, or the value the final score reads. */
   thing: Thing
   /** One plain line, shown under the lit tile. */
@@ -73,6 +75,11 @@ export function handMadeTiles(def: GameDefinition): HandMade[] {
     if (!scriptText(r.do).includes('endGame(')) continue
     const cond = exprText(r.if as Expr)
     const thing: Thing = { kind: 'rule', id: r.id }
+    // The two rules the End tiles write as plain steps: read by the same pattern rows the sentence editor uses.
+    const pat = typeof r.if === 'object' ? readPattern(r.if) : null
+    const board = pat && isRef(pat.blanks.board) ? labelOf(def.boards, pat.blanks.board.name) : ''
+    if (pat?.pattern.id === 'anyLine') add({ tile: 'end.line', thing, note: `${typeof pat.blanks.n === 'number' ? pat.blanks.n : 'Some number'} in a line on ${board}` })
+    if (pat?.pattern.id === 'full') add({ tile: 'end.full', thing, note: `${board} is full` })
     const hand = HAND_EMPTY.exec(cond)
     if (hand && def.zones.some(z => z.id === hand[2] && z.scope === 'player')) add({ tile: 'end.hand', thing, note: `Ends when a player's ${labelOf(def.zones, hand[2]).toLowerCase()} is empty` })
     const reach = REACHES.exec(cond)

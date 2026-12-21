@@ -1,9 +1,9 @@
 // A move that picks a space: the conditions it offers, and how they read.
 import { describe, expect, it } from 'vitest'
 import type { GameDefinition } from '../../../../engine/types'
-import { type Starter, conditionStarters } from './defaults'
+import { type Starter, conditionStarters, stepStarters } from './defaults'
 import { envForAction } from './env'
-import { sayCond } from './words'
+import { sayCond, sayStep } from './words'
 
 const def = {
   schemaVersion: 5, meta: { name: 'T', minPlayers: 2, maxPlayers: 2 }, vars: [], phases: [], rules: [],
@@ -57,5 +57,16 @@ describe('a test over a list', () => {
       expect(st?.label).toBe(label)
       expect(JSON.stringify(st?.make?.())).toContain(id === 'allOf' ? '"fn":"all"' : '"fn":"any"')
     }
+  })
+})
+
+describe('Put on a space, with a supply each player has', () => {
+  const env = envForAction(def, def.actions[0] as { params?: { name: string; label?: string; kind?: string }[] })
+  const move = stepStarters(env).flatMap(s => s.children ?? [s]).find(s => s.id === 'onSpace')
+  it('takes the top piece of the supply, with no extra pick of the piece', () => {
+    expect(move?.disabled).toBeUndefined()
+    expect(move?.fix).toBeUndefined()
+    expect(move?.label).toBe('Put the top piece of Supply on a space')
+    expect(sayStep(move?.make?.() as never, env)).toBe('Move the top piece of your supply to Space')
   })
 })

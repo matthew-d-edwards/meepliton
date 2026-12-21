@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { loadExamples } from '../../../../../scripts/exampleGames'
 import type { GameDefinition } from '../../../../engine/types'
 import * as C from '../commands'
-import { hiddenRuleOf, limitOf, setLimit, setPieceHidden, setSeen, setShuffle, shuffleAtStart } from './placeModel'
+import * as G from '../grid/gridModel'
+import { addItem } from '../palette/items'
+import { hiddenRuleOf, limitOf, setLimit, setPieceHidden, setSeen, setShuffle, shuffleAtStart, tableAfterWho } from './placeModel'
 import { whenChanges, whenTiles } from './whenModel'
 
 const ex = loadExamples()
@@ -74,5 +76,37 @@ describe('whose a board is and who sees it', () => {
     const back = C.setBoardWho(C.setBoardWho(d, 'mat', 'player', 'owner')?.def ?? d, 'mat', 'shared', 'public')?.def
     expect(back?.boards?.[0]).toEqual(d.boards?.[0])
     expect(C.setBoardWho(d, 'nope', 'player', 'owner')).toBeNull()
+  })
+})
+
+describe('a place each player has shows in their own panel, not in a box of its own', () => {
+  const boxes = (d: GameDefinition, id: string): number => (d.table?.widgets ?? []).filter(w => w.type === 'zone' && w.of === id).length
+  const table = (): GameDefinition => { const m = G.materialise(crazy()); return m.ok ? m.def : crazy() }
+  it('handing a shared place to each player takes its box off the table, and handing it back puts one on', () => {
+    const d = table()
+    const id = d.zones.find(z => z.scope === 'shared' && boxes(d, z.id) > 0)?.id as string
+    expect(id).toBeTruthy()
+    const mine = tableAfterWho(d, id, 'player')
+    expect(boxes(mine, id)).toBe(0)
+    expect(boxes(tableAfterWho(mine, id, 'shared'), id)).toBe(1)
+    expect(tableAfterWho(d, id, 'shared')).toBe(d)
+  })
+  it('adding a place each player has from the palette puts no box for it on the table', () => {
+    const d = table()
+    const r = addItem({ ...d, table: d.table }, 'hand')
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const added = r.def.zones.filter(z => !d.zones.some(o => o.id === z.id) && z.scope === 'player')
+    for (const z of added) expect(boxes(r.def, z.id)).toBe(0)
+  })
+  it('the You box grows to hold a place each player has, and is left alone when it already fits', () => {
+    const d = table()
+    const me = (x: GameDefinition) => (x.table?.widgets ?? []).find(w => w.type === 'me')?.wide as { h: number }
+    const small = G.resize(d, 'me', 'wide', { ...(me(d) as object), h: 2 } as never)
+    expect(small.ok).toBe(true)
+    if (!small.ok) return
+    const big = G.growPanels(small.def)
+    expect(me(big).h).toBeGreaterThan(2)
+    expect(G.growPanels(big)).toEqual(big)
   })
 })
