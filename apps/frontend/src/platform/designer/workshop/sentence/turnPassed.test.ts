@@ -49,7 +49,7 @@ describe('the step menu is made of the game\u2019s objects', () => {
     const stock = top.find(s => s.label === 'Stock')
     expect(stock?.children?.some(c => /^Deal 5 to each Hand$/.test(c.label))).toBe(true)
     expect(stock?.children?.some(c => c.label === 'Shuffle')).toBe(true)
-    expect(stock?.children?.some(c => /^Move the top card to Discard$/.test(c.label))).toBe(true)
+    expect(stock?.children?.some(c => /^Move the top card to\u2026$/.test(c.label))).toBe(true)
     expect(top.some(s => /^You draw/.test(s.label))).toBe(false)
   })
   it('builds the deal from words the engine already has', () => {

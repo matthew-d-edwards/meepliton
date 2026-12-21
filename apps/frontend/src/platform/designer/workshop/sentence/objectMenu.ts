@@ -113,6 +113,15 @@ function diceOnly(env: Env, id: string): boolean {
   return held.length > 0 && held.every(c => dice.includes(c.id))
 }
 
+interface Aim { id: string; name: string; label: string; make: () => Stmt }
+
+/** One row for each verb: a verb that could go to several places is offered once, aimed at the first, and the new line's chip changes the place. */
+function oncePerVerb(aims: Aim[]): Starter<Stmt>[] {
+  const groups = new Map<string, Aim[]>()
+  for (const a of aims) { const key = a.label.replace(a.name, '\u2026'); groups.set(key, [...(groups.get(key) ?? []), a]) }
+  return [...groups].map(([key, g]) => (g.length === 1 ? { id: g[0].id, label: g[0].label, make: g[0].make } : { id: g[0].id, label: key, make: g[0].make }))
+}
+
 /** What a place does: shuffle, deal, draw, lay out, gather, send its top piece on. One row for each real target. */
 function placeActions(env: Env, id: string): Starter<Stmt>[] {
   const z = env.def.zones.find(x => x.id === id)
@@ -128,18 +137,22 @@ function placeActions(env: Env, id: string): Starter<Stmt>[] {
   const hands = playerPlaces(env)
   if (!mine) {
     out.push({ id: `shuffle-${id}`, label: 'Shuffle', make: mk(() => cmd('shuffle', ref(id))) })
+    const row = (rid: string, name: string, text: string, make: () => Stmt): Aim => ({ id: rid, name, label: text, make })
+    const aims: Aim[] = []
     for (const h of hands) {
-      const nm = freshName(env, 'p')
-      out.push({ id: `deal-${id}-${h}`, label: `Deal 5 to each ${label(h)}`, make: mk(() => ({ op: 'foreach', var: nm, in: ref('players'), do: [dealFromTop(ref(id), get(ref(nm), h), 5)] } as Stmt)) })
-      if (me) draws(env, id, h, out)
+      aims.push(row(`deal-${id}-${h}`, label(h), `Deal 5 to each ${label(h)}`, mk(() => { const nm = freshName(env, 'p'); return { op: 'foreach', var: nm, in: ref('players'), do: [dealFromTop(ref(id), get(ref(nm), h), 5)] } as Stmt })))
+      if (me) { const drawn: Starter<Stmt>[] = []; draws(env, id, h, drawn); for (const d of drawn) aims.push(row(d.id, label(h), d.label, d.make as () => Stmt)) }
     }
-    for (const t of others) out.push({ id: `layout-${id}-${t}`, label: `Lay out 3 on ${label(t)}`, make: mk(() => dealFromTop(ref(id), ref(t), 3)) })
-    for (const t of others) out.push({ id: `gather-${t}-${id}`, label: `Gather ${label(t)} into ${label(id)}`, make: mk(() => cmd('move', ref(t), ref(id))) })
+    for (const t of others) aims.push(row(`layout-${id}-${t}`, label(t), `Lay out 3 on ${label(t)}`, mk(() => dealFromTop(ref(id), ref(t), 3))))
+    for (const t of others) aims.push(row(`gather-${t}-${id}`, label(t), `Gather ${label(t)} into ${label(id)}`, mk(() => cmd('move', ref(t), ref(id)))))
+    out.push(...oncePerVerb(aims))
   }
-  // The top piece goes on to another place: one row for each.
+  // The top piece goes on to another place: one row, starting at the first place (the new move's chip changes it).
   const top: Expr = call('last', self)
-  for (const t of others) out.push({ id: `top-${id}-${t}`, label: `Move the top ${noun} to ${label(t)}`, make: mk(() => cmd('move', top, ref(t))) })
-  if (me) for (const h of hands.filter(x => x !== id)) out.push({ id: `top-${id}-me-${h}`, label: `Move the top ${noun} to your ${label(h)}`, make: mk(() => cmd('move', top, get(ref('me'), h))) })
+  const shared = others.map(t => ({ id: `top-${id}-${t}`, name: label(t), to: ref(t) as Expr }))
+  const yours = me ? hands.filter(x => x !== id).map(h => ({ id: `top-${id}-me-${h}`, name: `your ${label(h)}`, to: get(ref('me'), h) as Expr })) : []
+  const dests = [...shared, ...yours]
+  if (dests.length > 0) out.push({ id: dests.length === 1 ? dests[0].id : `top-${id}${shared.length > 0 ? '' : '-me'}`, label: dests.length === 1 ? `Move the top ${noun} to ${dests[0].name}` : `Move the top ${noun} to\u2026`, make: mk(() => cmd('move', top, dests[0].to)) })
   return out
 }
 
@@ -673,7 +686,7 @@ export function canDoOf(def: GameDefinition, obj: { kind: ObjKind; id: string })
   const steps = (keep: (id: string) => boolean): void => { for (const st of actionsOf(env, obj as ObjectRow).filter(x => keep(x.id))) out.push({ id: st.id, label: st.label, step: st }) }
   switch (obj.kind) {
     case 'piece': verbs({ kind: 'piece', id: obj.id }); break
-    case 'place': verbs({ kind: 'place', id: obj.id }); if (def.zones.some(z => z.id === obj.id && z.scope === 'shared')) steps(id => id.startsWith('shuffle-') || (id.startsWith(`top-${obj.id}-`) && !id.startsWith(`top-${obj.id}-me-`))); break
+    case 'place': verbs({ kind: 'place', id: obj.id }); if (def.zones.some(z => z.id === obj.id && z.scope === 'shared')) steps(id => id.startsWith('shuffle-') || (id.startsWith(`top-${obj.id}`) && !id.startsWith(`top-${obj.id}-me-`) && id !== `top-${obj.id}-me`)); break
     case 'board': {
       const pieces = def.components.filter(c => dieSets(def).every(d => d.id !== c.id))
       for (const c of pieces) verbs({ kind: 'board', id: obj.id, piece: c.id }, t => (pieces.length > 1 ? `${t} ${lowerFirst(spaced(c.id))}` : t))

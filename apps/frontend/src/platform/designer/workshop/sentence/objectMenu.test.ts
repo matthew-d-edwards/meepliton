@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import type { GameDefinition, RuleDef } from '../../../../engine/types'
 import { baseEnv, envForAction, envForRule } from './env'
-import { canDoOf, conditionStarters, eventTree, eventsOf, stepStarters } from './objectMenu'
+import { loadExamples } from '../../../../../scripts/exampleGames'
+import { actionsOf, canDoOf, conditionStarters, eventTree, eventsOf, stepStarters, type ObjectRow } from './objectMenu'
 import { H, slotItems, visibleItems } from './slotTypes'
 
 const blank = { schemaVersion: 5, meta: { name: 'T', minPlayers: 2, maxPlayers: 2 }, vars: [], phases: [{ id: 'play', label: 'Play', active: 'current', actions: [] }], rules: [], zones: [], components: [], actions: [] } as unknown as GameDefinition
@@ -31,7 +32,7 @@ describe('a game with a deck, tokens, a hand and a score', () => {
   it('lists each place by name with one row for each real target', () => {
     const top = stepStarters(env)
     const draw = top.find(s => s.label === 'Draw pile')
-    expect(labels(draw?.children ?? [])).toEqual(expect.arrayContaining(['Shuffle', 'Deal 5 to each Hand', 'You draw into Hand', 'Lay out 3 on Pile', 'Gather Pile into Draw pile', 'Move the top piece to Pile']))
+    expect(labels(draw?.children ?? [])).toEqual(expect.arrayContaining(['Shuffle', 'Deal 5 to each Hand', 'You draw into Hand', 'Lay out 3 on Pile', 'Gather Pile into Draw pile', 'Move the top piece to\u2026']))
     expect(top.find(s => s.label === 'This move')?.children?.map(c => c.label)).not.toContain('Move Card to your Hand')
     expect(top.find(s => s.label === 'This move')?.children?.map(c => c.label)).toEqual(expect.arrayContaining(['Move Card to Pile', 'Remove Card']))
     expect(labels(top.find(s => s.label === 'Score')?.children ?? [])).toEqual(['Add', 'Take away', 'Set to\u2026'])
@@ -61,7 +62,7 @@ describe('a game with a deck, tokens, a hand and a score', () => {
 describe('what a thing offers to start a move or a rule from', () => {
   const ids = (l: { id: string }[]): string[] => l.map(x => x.id)
   it('a shared place offers Draw, Play, Shuffle and sending its top card on; a hand offers Play and Draw', () => {
-    expect(ids(canDoOf(game, { kind: 'place', id: 'draw' }))).toEqual(['verb.play', 'verb.draw', 'shuffle-draw', 'top-draw-pile'])
+    expect(ids(canDoOf(game, { kind: 'place', id: 'draw' }))).toEqual(['verb.play', 'verb.draw', 'shuffle-draw', 'top-draw'])
     expect(ids(canDoOf(game, { kind: 'place', id: 'hand' }))).toEqual(['verb.play', 'verb.draw'])
   })
   it('a verb entry has the thing already in its slot', () => {
@@ -125,5 +126,15 @@ describe('a die and a track', () => {
     const row = top.find(s => s.label === 'Track')?.children?.find(c => c.id.startsWith('along-pawn'))
     expect(row?.label).toMatch(/spaces along Track/)
     expect(JSON.stringify(row?.make?.())).toContain('spaceOf')
+  })
+})
+
+describe('each verb is offered once', () => {
+  const fenlight = loadExamples().get('fenlight') as GameDefinition
+  it('a place with several targets lists one row for each verb', () => {
+    expect(canDoOf(fenlight, { kind: 'place', id: 'bank' }).map(e => e.label)).toEqual(['Play', 'Draw', 'Shuffle', 'Move the top piece to\u2026'])
+    const env = envForAction(fenlight, { id: '$new' })
+    expect(actionsOf(env, { kind: 'place', id: 'bank', label: 'Bank', heading: '' } as ObjectRow).map(e => e.label)).toEqual(
+      ['Shuffle', 'Deal 5 to each \u2026', 'You draw into \u2026', 'Next player draws into \u2026', 'Next player draws 2 into \u2026', 'Lay out 3 on \u2026', 'Gather \u2026 into Bank', 'Move the top piece to\u2026'])
   })
 })
