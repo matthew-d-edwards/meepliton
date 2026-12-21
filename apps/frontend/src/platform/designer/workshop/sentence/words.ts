@@ -234,7 +234,7 @@ export function pickWords(label: string): string {
 
 const EVENT_PHRASES: Record<string, string> = {
   piece: 'the piece that moved', from: 'the place it came from', to: 'the place it went to', old: 'the old value', new: 'the new value',
-  player: 'the player', previous: 'the player whose turn just ended', action: 'the action that was done', thing: 'the thing that changed',
+  player: 'the player', previous: 'the previous player', action: 'the action that was done', thing: 'the thing that changed',
 }
 
 /** A name that is a plain word of the game's own: "you", a value, a place, a choice, a made-up name. */
@@ -259,7 +259,7 @@ function refPhrase(name: string, cx: Cx): string {
   if (env.events.includes(name) && (env.eventWords?.[name] ?? EVENT_PHRASES[name])) return env.eventWords?.[name] ?? EVENT_PHRASES[name]
   const r = env.remembered?.find(x => x.name === name)
   if (r) return localPhrase(name, rememberedKind(r.kind), undefined, cx.used)
-  if (env.playerVars.includes(name)) return name === 'player' ? 'the player' : name === 'previous' ? 'the player whose turn just ended' : 'that player'
+  if (env.playerVars.includes(name)) return name === 'player' ? 'the player' : name === 'previous' ? 'the previous player' : 'that player'
   if (env.pieceVars.includes(name)) return name === 'piece' ? 'the piece that moved' : 'that piece'
   if (env.placeVars?.includes(name)) return 'that space'
   const d = declared(env.def, name)

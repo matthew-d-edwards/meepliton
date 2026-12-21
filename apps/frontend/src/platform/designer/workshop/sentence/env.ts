@@ -316,7 +316,7 @@ function possessive(n: unknown, env: Env): string | null {
 
 const EVENT_WORDS: Record<string, string> = {
   piece: 'the piece that moved', from: 'the place it came from', to: 'the place it went to', old: 'the old value', new: 'the new value',
-  player: 'the player', previous: 'the player whose turn just ended', action: 'the action that was done',
+  player: 'the player', previous: 'the previous player', action: 'the action that was done',
   thing: 'the thing that changed',
 }
 
@@ -382,7 +382,7 @@ function describeOwn(n: Expr | Arg, env: Env): string | null {
     const ew = env.events.includes(nm) ? env.eventWords?.[nm] : undefined
     if (ew) return ew
     if (nm === 'thing' && env.events.includes('thing')) return 'the thing that changed'
-    if (env.playerVars.includes(nm)) return nm === 'player' ? 'the player' : nm === 'previous' ? 'the player whose turn just ended' : 'that player'
+    if (env.playerVars.includes(nm)) return nm === 'player' ? 'the player' : nm === 'previous' ? 'the previous player' : 'that player'
     if (env.pieceVars.includes(nm)) return nm === 'piece' ? 'the piece that moved' : nm === 'card' ? 'the piece being drawn' : nm === 'link' ? 'the link being drawn' : 'that piece'
     if (env.placeVars?.includes(nm)) return 'that space'
     if (env.inputVars?.includes(nm)) return `the given ${nm}`
