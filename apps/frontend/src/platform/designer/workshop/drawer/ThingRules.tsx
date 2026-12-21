@@ -3,7 +3,7 @@
 import { Fragment, ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { ActionDef, GameDefinition, RuleDef } from '../../../../engine/types'
 import { ActionMenu } from '../ActionMenu'
-import { VerbBlock, verbLine } from '../blocks/VerbBlock'
+import { VerbBlock } from '../blocks/VerbBlock'
 import { addBlock, blockById } from '../blocks/blockModel'
 import { commitBlock } from '../blocks/commitBlock'
 import { ownerOf, touching } from '../blocks/movesOf'
@@ -43,10 +43,9 @@ function MoveLine({ a, open, onToggle, update }: { a: ActionDef; open: boolean; 
   const { def, readOnly } = ws
   const summary = useActionSummary(def, a).does
   const block = (() => { const o = ownerOf(def, a.id); return o?.kind.startsWith('verb.') ? blockById(def, o.blockId) : undefined })()
-  const text = block ? verbLine(def, block) : summary
   const index = def.actions.findIndex(x => x.id === a.id)
   return (
-    <Line text={text} open={open} onToggle={onToggle} onJump={() => ws.select({ kind: 'action', id: a.id })}>
+    <Line text={summary} open={open} onToggle={onToggle} onJump={() => ws.select({ kind: 'action', id: a.id })}>
       {block ? <VerbBlock block={block} /> : <MoveCard def={def} index={index} update={update} readOnly={readOnly} />}
     </Line>
   )
