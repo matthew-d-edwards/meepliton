@@ -37,6 +37,12 @@ export function itemsOf(from: Expr | undefined, def: GameDefinition): Of {
   if (typeof from === 'string') {
     const t = from.trim()
     if (new RegExp(`^(${SPACE_FNS.join('|')})\\s*\\(`).test(t)) return 'space'
+    // the spaces some steps away along a line (a shape of patterns.ts): a map of the last space of each ray
+    if (/^(filter|map)\(/.test(t) && /\bmap\(.*\bray\(.*\blast\(\w+\)\s*\)/s.test(t)) return 'space'
+    // a calculation of the designer's own: what its answer holds
+    const uc = /^(\w+)\s*\(/.exec(t)
+    const fd = uc ? def.functions?.find(f => f.id === uc[1]) : undefined
+    if (fd && typeof fd.body === 'string' && fd.body !== t) return itemsOf(fd.body.trim().replace(/^\w+\s*\?\s*/, ''), def)
     const cut = new RegExp(`^(${KEEP_KIND_FNS.join('|')})\\s*\\((.*)$`, 's').exec(t)
     if (cut) return itemsOf(cut[2].trim(), def)
     if (/^(players|opponents\s*\(|teammates\s*\()/.test(t)) return 'player'
@@ -48,6 +54,9 @@ export function itemsOf(from: Expr | undefined, def: GameDefinition): Of {
   if (typeof from !== 'object' || from === null) return 'unknown'
   if (isCall(from)) {
     if (SPACE_FNS.includes(from.fn)) return 'space'
+    const ufd = def.functions?.find(f => f.id === from.fn)
+    if (ufd && typeof ufd.body === 'string') return itemsOf(ufd.body, def)
+    if ((from.fn === 'map' || from.fn === 'filter') && JSON.stringify(from).includes('"fn":"ray"') && JSON.stringify(from).includes('"fn":"last"')) return 'space'
     if (from.fn === 'opponents' || from.fn === 'teammates') return 'player'
     // A list cut down from another list holds what that one holds: "only the empty spaces of Board" are spaces.
     if (KEEP_KIND_FNS.includes(from.fn) && from.args[0] !== undefined && !isLambda(from.args[0])) return itemsOf(from.args[0] as Expr, def)

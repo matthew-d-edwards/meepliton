@@ -590,7 +590,10 @@ export function duplicateThing(def: GameDefinition, t: Thing): CmdResult | null 
   copy.id = uniqueId(`${copy.id}Copy`, list.map(x => x.id))
   if (copy.label) copy.label = `${copy.label} copy`
   list.splice(i + 1, 0, copy)
-  return { def: { ...def, [sec.root]: list }, select: { kind: t.kind, id: copy.id }, focus: `${sec.root}[${i + 1}].id`, message: `Duplicated ${nameOf(def, t)}.` }
+  // A calculation keeps what its inputs stand for (a piece, a player, a space).
+  const kinds = sec.root === 'functions' ? def.builder?.inputs?.[t.id] : undefined
+  const builder: GameDefinition['builder'] = kinds && def.builder ? { ...def.builder, inputs: { ...(def.builder?.inputs ?? {}), [copy.id]: { ...kinds } } } : def.builder
+  return { def: { ...def, [sec.root]: list, ...(builder ? { builder } : {}) }, select: { kind: t.kind, id: copy.id }, focus: `${sec.root}[${i + 1}].id`, message: `Duplicated ${nameOf(def, t)}.` }
 }
 
 /** Move an item of the same kind to another position of its list. */

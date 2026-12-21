@@ -118,6 +118,10 @@ describe('the new events the object menus raise', () => {
     }
     expect(writeEvent(base, { id: 'arrives', place: 'hand' }, undefined, crazy).if).toBe('to.id == "hand"')
   })
+  it('writes "lands on a board" as the board itself (to.board is the board, not its name) and still reads the older quoted form', () => {
+    expect(writeEvent(base, { id: 'lands', board: 'grid' }, undefined, crazy).if).toBe('to != null and to.kind == "space" and to.board == grid')
+    expect(readEvent(crazy, { ...base, on: 'moved', if: 'to != null and to.kind == "space" and to.board == "grid"' })).toMatchObject({ id: 'lands', board: 'grid' })
+  })
   it('titles a rule from its event and keeps the title in step until the designer renames it', () => {
     const a: EventChoice = { id: 'arrives', place: 'discard' }
     const b: EventChoice = { id: 'leaves', place: 'discard' }

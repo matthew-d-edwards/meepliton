@@ -64,6 +64,8 @@ describe('the patterns table', () => {
     theseDirs: { dirs: { op: 'list', items: [lit('nw'), lit('ne')] } as Expr },
     spacesFrom: { n: 2, from: ref('s'), dirs: ref('ds') },
     between: { from: ref('s'), to: ref('t') },
+    foeBetween: { who: ref('me'), from: ref('s'), to: ref('t') },
+    onRow: { piece: ref('p'), row: 8 },
     listIf: { test: bin('==', ref('a'), 1), yes: { op: 'list', items: [lit('n')] } as Expr, no: { op: 'list', items: [lit('s')] } as Expr },
   }
   it('has a test case for every row', () => { expect(PATTERNS.map(p => p.id).sort()).toEqual(Object.keys(blanksFor).sort()) })
@@ -100,6 +102,7 @@ describe('the patterns table', () => {
     expect(readPattern(bin('&&', bin('!=', call('count', ref('s')), 0), owner))?.pattern.id).toBe('hasOneOf')
     expect(readPattern(bin('&&', not(bin('==', call('count', ref('s')), 0)), owner))?.pattern.id).toBe('hasOneOf')
     expect(andList(writePattern('hasOneOf', blanksFor.hasOneOf, benv))).toHaveLength(1)
+    expect(andList(writePattern('foeBetween', blanksFor.foeBetween, benv))).toHaveLength(1)
     expect(andList(bin('&&', ref('a'), ref('b')))).toHaveLength(2)
   })
   it('says what each row means', () => {

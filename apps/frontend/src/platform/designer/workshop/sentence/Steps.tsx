@@ -11,7 +11,7 @@ import { Starter, conditionStarters, defaultCondition, freshName, stepStarters }
 import * as C from '../commands'
 import { Env, choicesFor, describe, playerish, valueNameOf, withNumber, withPiece, withPlayer, withRemembered } from './env'
 import { plainWords } from './plainText'
-import { FormulaSlot, ListSlot, PatternSlot, PickSlot, ValueSlot, bindElem, classify, elemKindOf, isFormula, isList, rememberOf } from './Formula'
+import { FormulaSlot, ListSlot, formulaCondition, PatternSlot, PickSlot, ValueSlot, bindElem, classify, elemKindOf, isFormula, isList, rememberOf } from './Formula'
 import { DraftInput, openNextValueMenu } from './Slots'
 import { SlotType, firstValueFor, testOptions, typeOf } from './slotTypes'
 import { MessageEditor, readMessage, writeMessage } from './LogMessage'
@@ -112,14 +112,14 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
   if (emptiness) {
     const p = emptiness.place
     const none = !emptiness.empty
-    const named = describe(p, env) !== null
+    const named = describe(p, env) !== null && !isCall(p)
     const build = (place: Expr, isNo: boolean): Expr => (isNo ? isSomething(place) : isNothing(place))
     if (named || isFormula(p, env, 'any')) {
       return (
         <span className="dz-sl-group">
           {named
             ? <PickSlot label="Place" node={p} env={env} expect="place" ro={ro} onChange={n => set(build(n, none))} />
-            : <FormulaSlot label="Place or list" node={p} env={env} mode="any" want="place" ro={ro} onChange={n => set(build(n, none))} />}
+            : <FormulaSlot label="Place or list" node={p} env={env} mode="any" want={isCall(p) ? 'list' : 'place'} ro={ro} onChange={n => set(build(n, none))} />}
           <select className="dz-sl" aria-label="Test" value={none ? 'notEmpty' : 'empty'} disabled={ro} onChange={ev => set(build(p, ev.target.value === 'notEmpty'))}>
             <option value="empty">is empty</option><option value="notEmpty">{isRef(p) && (env.placeVars?.includes(p.name) || env.params.some(x => x.name === p.name && itemsOf(x.from, env.def) === 'space')) ? `has a ${generalNoun(env.def)}` : 'is not empty'}</option>
           </select>
@@ -148,7 +148,7 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
         <span>{players ? 'player in' : placeLike ? `${generalNoun(env.def)} in` : ek === 'place' ? 'space in' : ek === 'player' ? 'player in' : ek === 'piece' ? `${generalNoun(env.def)} in` : `${lam.param} in`}</span>
         {players || placeLike
           ? <PickSlot label="Which group" node={list} env={env} expect={players ? 'players' : 'place'} ro={ro} onChange={n => set(rebuild(q, n, lam.param, lam.body))} />
-          : isList(list, env) ? <ListSlot label="Which group" node={list} env={env} ro={ro} onChange={n => set(rebuild(q, n, lam.param, lam.body))} /> : <Chip e={list} env={env} />}
+          : isList(list, env) ? <ListSlot label="Which group" node={list} env={env} want="list" ro={ro} onChange={n => { const k2 = elemKindOf(n, env); set(rebuild(q, n, lam.param, k2 !== 'unknown' && k2 !== ek ? formulaCondition(bindElem(env, lam.param, k2)) : lam.body)) }} /> : <Chip e={list} env={env} />}
         <span>where</span>
         {inner}
       </span>
@@ -185,6 +185,18 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
     )
   }
 
+  // A value that holds a piece (or nothing): "Jumper is nothing" / "Jumper is something"
+  if (cmp && (cmp.operator === '==' || cmp.operator === '!=') && cmp.right === null && isFormula(cmp.left, env, 'any')) {
+    return (
+      <span className="dz-sl-group">
+        <FormulaSlot label="Value" node={cmp.left} env={env} mode="any" want="any" ro={ro} onChange={n => set({ ...cmp, left: n })} />
+        <select className="dz-sl" aria-label="Nothing or something" value={cmp.operator} disabled={ro} onChange={ev => set({ ...cmp, operator: ev.target.value as '==' | '!=' })}>
+          <option value="==">is nothing</option><option value="!=">is something</option>
+        </select>
+      </span>
+    )
+  }
+
   // Subject, test, value: "the chosen card's rank" is "2". The subject says which tests there are and which values.
   if (cmp && COMPARE_OPS.includes(cmp.operator)) {
     const lk = isFormula(cmp.left, env, 'any')
@@ -195,6 +207,9 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
     const changeSubject = (n: Expr): void => {
       const same = valueNameOf(n) === valueNameOf(cmp.left) && typeOf(n, env) === subject
       const ok = testOptions(typeOf(n, env)).some(t => t.id === cmp.operator)
+      // A list takes the test a list is asked most: is it not empty.
+      const nt = typeOf(n, env)
+      if (!same && (nt === 'list' || nt.startsWith('list:')) && !(subject === 'list' || subject.startsWith('list:'))) { set(isSomething(n)); return }
       set({ ...cmp, left: n, operator: ok ? cmp.operator : '==', right: same ? cmp.right : firstValueFor(env, n) })
     }
     return (
@@ -514,6 +529,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
       return <>Add {V(val.right, n => set({ ...s, value: bin('+', val.left, n) }), 'Amount to add', 'number')} to {T(t, n => set({ ...s, target: n, value: bin('+', n, val.right) }))}</>
     if (isBin(val, '-') && same(val.left))
       return <>Take {V(val.right, n => set({ ...s, value: bin('-', val.left, n) }), 'Amount to take away', 'number')} away from {T(t, n => set({ ...s, target: n, value: bin('-', n, val.right) }))}</>
+    if (val === null) return <>Clear {T(t, n => set({ ...s, target: n }))}</>
     return <>Set {T(t, n => set({ ...s, target: n }))} to {V(s.value, n => set({ ...s, value: n }), 'New value', undefined, t)}</>
   }
   if (s.op === 'var') {

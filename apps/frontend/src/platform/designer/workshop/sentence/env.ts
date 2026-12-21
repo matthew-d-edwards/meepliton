@@ -551,6 +551,7 @@ function playerChoices(env: Env): Choice[] {
   const out: Choice[] = []
   for (const nm of env.inputVars ?? []) out.push({ node: ref(nm), label: describe(ref(nm), env) ?? nm })
   for (const p of env.params) if (pickClass(p) === 'one' && !p.numeric && itemsOf(p.from, env.def) === 'player') out.push({ node: ref(p.name), label: describe(ref(p.name), env) ?? p.name })
+  for (const pv of env.pieceVars) { const n = get(ref(pv), 'owner'); const d = describe(n, env); if (d) out.push({ node: n, label: d }) }
   for (const n of [...playerSelves(env), FIRST_PLAYER, RANDOM_PLAYER]) { const d = describe(n, env); if (d) out.push({ node: n, label: d }) }
   for (const r of env.remembered ?? []) if (r.kind === 'player') out.push({ node: ref(r.name), label: describe(ref(r.name), env) ?? r.name })
   for (const e of env.events) if (e === 'player' || e === 'previous') { if (!env.playerVars.includes(e)) out.push({ node: ref(e), label: describe(ref(e), env) ?? e }) }
@@ -604,7 +605,7 @@ export function callArgsFor(env: Env, f: { id: string; params: string[] }): Expr
   const kinds = inputKindsOf(env.def, f.id)
   return f.params.map(nm => {
     const k = kinds[nm]
-    const first = k === 'piece' ? pieceChoices(env)[0] : k === 'player' ? playerChoices(env)[0] : k === 'space' ? [...(env.placeVars ?? []).map(ref), ...env.params.filter(p => pickClass(p) === 'one' && !p.numeric && itemsOf(p.from, env.def) === 'space').map(p => ref(p.name))].map(node => ({ node }))[0] : undefined
+    const first = k === 'piece' ? (env.pieceVars.length > 0 ? { node: ref(env.pieceVars[env.pieceVars.length - 1]) } : pieceChoices(env)[0]) : k === 'player' ? playerChoices(env)[0] : k === 'space' ? [...(env.placeVars ?? []).map(ref), ...env.params.filter(p => pickClass(p) === 'one' && !p.numeric && itemsOf(p.from, env.def) === 'space').map(p => ref(p.name))].map(node => ({ node }))[0] : undefined
     return (first?.node ?? 0) as Expr
   })
 }

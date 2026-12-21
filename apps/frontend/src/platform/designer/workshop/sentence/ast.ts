@@ -91,9 +91,12 @@ export function formatNode(node: Expr | Stmt[], kind: 'expr' | 'script'): Promis
 /** Text that holds a comment cannot go through the AST without losing it, so cards leave it alone. */
 export const hasComment = (text: string): boolean => /\/\//.test(text.replace(/"(?:[^"\\]|\\.)*"/g, '""'))
 
+/** Set by patterns.ts: an `&&` that one pattern row reads whole (so it is one line, not two). */
+export const AND_HOOK: { whole?: (e: Expr) => boolean } = {}
+
 /** Flatten `a && b && c` into a list. */
 export function andList(e: Expr): Expr[] {
-  if (isBin(e, '&&') && !readHasOneOf(e)) return [...andList(e.left), ...andList(e.right)]
+  if (isBin(e, '&&') && !readHasOneOf(e) && !AND_HOOK.whole?.(e)) return [...andList(e.left), ...andList(e.right)]
   return [e]
 }
 export function andJoin(list: Expr[]): Expr {

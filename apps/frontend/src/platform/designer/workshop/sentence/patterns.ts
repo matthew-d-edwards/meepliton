@@ -4,7 +4,7 @@
 // with each blank in its place. The editor draws any row with `PatternSlot` (Formula.tsx); `words.ts` reads the same row, so they cannot disagree.
 // Also here: the Move… presets (deal, draw, the top of a pile), which are steps rather than values.
 import type { Expr, GameDefinition, Stmt } from '../../../../engine/types'
-import { Arg, bin, call, cmd, get, hasOneOf, isBin, isCall, isGet, isLambda, isLit, isObj, isRef, isSomething, keyOf, lambda, lit, readHasOneOf, ref } from './ast'
+import { AND_HOOK, Arg, bin, call, cmd, get, hasOneOf, isBin, isCall, isGet, isLambda, isLit, isObj, isRef, isSomething, keyOf, lambda, lit, readHasOneOf, ref } from './ast'
 import { type Env, freshName } from './env'
 import { itemsOf, pickClass } from './picks'
 import type { SlotType } from './slotTypes'
@@ -187,7 +187,7 @@ export const PATTERNS: Pattern[] = [
       return { who: l.body.right as Arg, board: n.args[0].args[0].args[0] }
     },
     start: env => ({ who: somePlayer(env), board: someBoard(env) }),
-    menu: { words: 'the pieces of a player on a board\u2026', wants: ['list', 'list:piece', 'any'], core: ['list:piece'] },
+    menu: { words: 'the pieces of a player on a board\u2026', wants: ['list', 'list:piece', 'any'], core: ['list', 'list:piece'] },
   },
 
   {
@@ -203,7 +203,7 @@ export const PATTERNS: Pattern[] = [
   {
     // `map(filter(map(D, d => take(ray(S, d), N)), r => count(r) == N), r => last(r))`: the space N steps along each of the directions, where there is one.
     id: 'spacesFrom', gives: 'list:space',
-    say: () => ['the spaces', { blank: 'n' }, 'steps from', { blank: 'from' }, 'going', { blank: 'dirs' }],
+    say: b => ['the spaces', { blank: 'n' }, b.n === 1 ? 'step away, going' : 'steps away, going', { blank: 'dirs' }, 'from', { blank: 'from' }],
     blanks: [{ key: 'n', as: 'value', want: 'number' }, { key: 'from', as: 'value', want: 'space' }, { key: 'dirs', as: 'list' }],
     write: (b, env) => {
       const d = freshName(env, 'd'); const r = freshName(env, 'r')
@@ -253,6 +253,35 @@ export const PATTERNS: Pattern[] = [
     menu: { words: 'the piece between two spaces\u2026', wants: ['piece', 'any'], core: ['piece'] },
   },
   {
+    // A piece of somebody else lies on the space between two spaces in a line: `between(A, B) != null && between(A, B).owner != who`.
+    id: 'foeBetween', gives: 'bool',
+    say: () => ['a piece not belonging to', { blank: 'who' }, 'lies between', { blank: 'from' }, 'and', { blank: 'to' }],
+    blanks: [{ key: 'who', as: 'player' }, { key: 'from', as: 'value', want: 'space' }, { key: 'to', as: 'value', want: 'space' }],
+    write: (b, env) => {
+      const mid = (PATTERN_BY_ID.get('between') as Pattern).write({ from: b.from, to: b.to }, env)
+      return bin('&&', bin('!=', mid, null), bin('!=', get(mid, 'owner'), b.who as Expr))
+    },
+    read: n => {
+      if (!isBin(n, '&&') || !isBin(n.left, '!=') || n.left.right !== null || !isBin(n.right, '!=') || !isGet(n.right.left) || n.right.left.prop !== 'owner') return null
+      const mid = readPattern(n.left.left)
+      if (!mid || mid.pattern.id !== 'between' || keyOf(n.left.left) !== keyOf(n.right.left.target)) return null
+      return { who: n.right.right, from: mid.blanks.from, to: mid.blanks.to }
+    },
+    start: env => { const pv = env.pieceVars[0]; return { who: pv !== undefined && env.selfCalc !== undefined ? get(ref(pv), 'owner') : somePlayer(env), from: pv !== undefined && env.selfCalc !== undefined ? call('spaceOf', ref(pv)) : someSpace(env), to: someSpace(env) } },
+  },
+  {
+    // The row of the space a piece is on, counted from the top of the board from 1: `spaceOf(piece).row == 0` is row 1.
+    id: 'onRow', gives: 'bool',
+    say: () => [{ blank: 'piece' }, 'is on row', { blank: 'row' }],
+    blanks: [{ key: 'piece', as: 'value', want: 'piece' }, { key: 'row', as: 'value', want: 'number' }],
+    write: b => bin('==', get(call('spaceOf', b.piece as Expr), 'row'), isNum(b.row) ? b.row - 1 : bin('-', b.row as Expr, 1)),
+    read: n => {
+      if (!isBin(n, '==') || !isGet(n.left) || n.left.prop !== 'row' || !isCall(n.left.target, 'spaceOf') || n.left.target.args.length !== 1 || !isNum(n.right)) return null
+      return { piece: n.left.target.args[0] as Expr, row: n.right + 1 }
+    },
+    start: env => ({ piece: ref(env.pieceVars[env.pieceVars.length - 1] ?? 'piece'), row: 1 }),
+  },
+  {
     // `cond(T, A, B)` for lists: one list when something is so, another when it is not.
     id: 'listIf', gives: 'list',
     say: () => ['if', { blank: 'test' }, 'then', { blank: 'yes' }, 'otherwise', { blank: 'no' }],
@@ -280,6 +309,8 @@ const LINE = PATTERNS.find(p => p.id === 'line') as Pattern
 export const PATTERN_BY_ID = new Map(PATTERNS.map(p => [p.id, p]))
 
 /** The row that reads this node, with its blanks; the first match wins. */
+let readingWhole = false
+AND_HOOK.whole = e => { if (readingWhole) return false; readingWhole = true; try { return readPattern(e)?.pattern.gives === 'bool' } finally { readingWhole = false } }
 export function readPattern(n: unknown): { pattern: Pattern; blanks: Blanks } | null {
   if (typeof n !== 'object' || n === null) return null
   for (const p of PATTERNS) { const blanks = p.read(n); if (blanks) return { pattern: p, blanks } }

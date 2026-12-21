@@ -9,11 +9,11 @@ import { addEventRule } from '../rules/addWhen'
 import { EventChoice, eventPhrase, spaceProps } from '../rules/events'
 import type { SectionId } from '../sectionMap'
 import { assign, bin, call, cmd, get, hasOneOfYours, isGet, isNothing, isRef, isSomething, keyOf, lambda, lit, not, ref } from './ast'
-import { HOOKS, dealFromTop, directionsOfBoard, writePattern, writeTrack } from './patterns'
+import { HOOKS, dealFromTop, directionsOfBoard, startPattern, writePattern, writeTrack } from './patterns'
 import { amountKinds, generalNoun, itemsOf, pickClass } from './picks'
-import { Env, HIDDEN_COLUMNS, baseEnv, noPlayerHere, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
+import { Env, HIDDEN_COLUMNS, baseEnv, noPlayerHere, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, inputKindsOf, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { spaced } from './words'
-import { bindElem, elemKindOf, listChoices, varType } from './slotTypes'
+import { bindElem, elemKindOf, listChoices, typeOf, varType } from './slotTypes'
 import { formulaCondition } from './Formula'
 import { plainWords } from './plainText'
 
@@ -454,6 +454,7 @@ function boardStarters(env: Env, id: string): Starter<Expr>[] {
   if (env.def.components.some(c => c.scope === 'player') && directionsOfBoard(env.def, b.id).length > 0) {
     if (!noPlayerHere(env)) out.push({ id: `line-${id}`, label: `${env.noMe ? 'The current player' : 'You'} ${env.noMe ? 'has' : 'have'} 3 in a line on ${name}`, make: () => writePattern('line', { who: ref(env.noMe ? 'current' : 'me'), n: 3, board }, env) })
     out.push({ id: `anyLine-${id}`, label: `Any player has 3 in a line on ${name}`, make: () => writePattern('anyLine', { n: 3, board }, env) })
+    out.push({ id: `foe-${id}`, label: 'Another player\u2019s piece lies between two spaces', opensValue: true, make: () => startPattern('foeBetween', env, 0) })
   }
   return out
 }
@@ -490,6 +491,20 @@ export function testsOf(env: Env, obj: ObjectRow): Starter<Expr>[] {
       for (const v of env.def.vars.filter(x => x.compute === undefined && varType(x) === 'piece' && (x.scope === 'shared' || hasMe))) {
         const sv: Expr = v.scope === 'shared' ? ref(v.id) : get(self(), v.id)
         for (const nm of pieceNouns(env).slice(0, 2)) out.push({ id: `same-${nm}-${v.id}`, label: `${sentenceCase(said(ref(nm)))} is ${said(sv)}`, make: () => bin('==', ref(nm), sv) })
+      }
+      // Where on the board a piece stands: "is on row 8" (rows count from the top, from 1)
+      if ((env.def.boards ?? []).some(b => b.generate?.kind === 'grid')) for (const nm of pieceNouns(env).slice(0, 1)) {
+        out.push({ id: `row-${nm}`, label: `${sentenceCase(said(ref(nm)))} is on row\u2026`, opensValue: true, make: () => writePattern('onRow', { piece: ref(nm), row: 1 }, env) })
+      }
+      // A calculation of the game's own that takes the piece and answers with a list: "has jump landings" / "has no jump landings".
+      for (const f of env.def.functions ?? []) {
+        if (f.id === env.selfCalc || f.params.length !== 1 || inputKindsOf(env.def, f.id)[f.params[0]] !== 'piece') continue
+        for (const nm of pieceNouns(env).slice(0, 1)) {
+          const c = call(f.id, ref(nm))
+          if (!typeOf(c, env).startsWith('list')) continue
+          const what = spaced(f.id)
+          out.push({ id: `calcSome-${nm}-${f.id}`, label: `${sentenceCase(said(ref(nm)))} has ${what}`, make: () => isSomething(c) }, { id: `calcNone-${nm}-${f.id}`, label: `${sentenceCase(said(ref(nm)))} has no ${what}`, make: () => isNothing(c) })
+        }
       }
       out.push(...spaceStarters(env), ...amountStarters(env))
       break

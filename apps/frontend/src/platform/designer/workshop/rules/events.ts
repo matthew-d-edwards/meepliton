@@ -161,6 +161,8 @@ function leadOfText(def: GameDefinition, parts: Part[]): { lead: Lead; used: num
     if (p) return { lead: { id: 'lands', prop: p[1] }, used: 3 }
     const b = new RegExp(`^to\\.board\\s*==\\s*${QUOTED}$`).exec(parts[2].text)
     if (b) return { lead: { id: 'lands', board: b[1] }, used: 3 }
+    const r = /^to\.board\s*==\s*([A-Za-z_]\w*)$/.exec(parts[2].text)
+    if (r) return { lead: { id: 'lands', board: r[1] }, used: 3 }
   }
   return null
 }
@@ -182,6 +184,7 @@ function leadOfNodes(def: GameDefinition, nodes: Expr[]): { lead: Lead; used: nu
     if (isBin(n1, '==') && isGet(n1.left) && isRef(n1.left.target, 'to') && n1.left.prop === 'kind' && isLit(n1.right) && n1.right.value === 'space') {
       if (isBin(n2, '!=') && isGet(n2.left) && isRef(n2.left.target, 'to') && n2.right === null) return { lead: { id: 'lands', prop: n2.left.prop }, used: 3 }
       if (isBin(n2, '==') && isGet(n2.left) && isRef(n2.left.target, 'to') && n2.left.prop === 'board' && isLit(n2.right) && typeof n2.right.value === 'string') return { lead: { id: 'lands', board: n2.right.value }, used: 3 }
+      if (isBin(n2, '==') && isGet(n2.left) && isRef(n2.left.target, 'to') && n2.left.prop === 'board' && isRef(n2.right)) return { lead: { id: 'lands', board: n2.right.name }, used: 3 }
     }
   }
   return null
@@ -244,7 +247,7 @@ const byName = (def: GameDefinition | undefined, place: string): boolean => def 
 function leadText(c: EventChoice, def?: GameDefinition): string | null {
   if (c.id === 'arrives' && c.place) return byName(def, c.place) ? `to == ${c.place}` : `to.id == "${c.place}"`
   if (c.id === 'leaves' && c.place) return byName(def, c.place) ? `from == ${c.place}` : `from.id == "${c.place}"`
-  if (c.id === 'lands' && c.board) return `to != null and to.kind == "space" and to.board == "${c.board}"`
+  if (c.id === 'lands' && c.board) return `to != null and to.kind == "space" and to.board == ${c.board}`
   if (c.id === 'lands' && c.prop) return `to != null and to.kind == "space" and to.${c.prop} != null`
   if (c.id === 'moves' && c.piece) return `piece.kind == "${c.piece}"`
   return null
@@ -253,7 +256,7 @@ function leadText(c: EventChoice, def?: GameDefinition): string | null {
 function leadNodes(c: EventChoice, def?: GameDefinition): Expr[] {
   if (c.id === 'arrives' && c.place) return [byName(def, c.place) ? bin('==', ref('to'), ref(c.place)) : bin('==', get(ref('to'), 'id'), lit(c.place))]
   if (c.id === 'leaves' && c.place) return [byName(def, c.place) ? bin('==', ref('from'), ref(c.place)) : bin('==', get(ref('from'), 'id'), lit(c.place))]
-  if (c.id === 'lands' && c.board) return [bin('!=', ref('to'), null), bin('==', get(ref('to'), 'kind'), lit('space')), bin('==', get(ref('to'), 'board'), lit(c.board))]
+  if (c.id === 'lands' && c.board) return [bin('!=', ref('to'), null), bin('==', get(ref('to'), 'kind'), lit('space')), bin('==', get(ref('to'), 'board'), ref(c.board))]
   if (c.id === 'lands' && c.prop) return [bin('!=', ref('to'), null), bin('==', get(ref('to'), 'kind'), lit('space')), bin('!=', get(ref('to'), c.prop), null)]
   if (c.id === 'moves' && c.piece) return [bin('==', get(ref('piece'), 'kind'), lit(c.piece))]
   return []

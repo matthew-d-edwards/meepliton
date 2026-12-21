@@ -44,6 +44,7 @@ export function formulaCondition(env: Env): Expr {
   const sp = env.placeVars?.[env.placeVars.length - 1]
   if (sp !== undefined) return isNothing(ref(sp))
   const first = leafChoices(env, 'any')[0]?.node
+  if (first !== undefined && typeOf(first, env) === 'bool') return bin('==', first, true)
   return bin('>=', first ?? 1, 1)
 }
 const defaultList = (env: Env): Expr => listChoices(env)[0]?.node ?? ref('players')
@@ -147,7 +148,7 @@ function makers(env: Env): Record<string, (cur: Expr) => Expr> {
   for (const fn of Object.keys(UNARY)) out[`un:${fn}`] = cur => call(fn, fn === 'abs' ? aNumber(cur, env) : defThing())
   // A calculation with one input, in a move that has exactly one thing picked, is given that pick.
   const only = env.params.filter(p => pickClass(p) === 'one' && !p.numeric)
-  for (const f of (env.def.functions ?? []).filter(x => x.id)) out[`call:${f.id}`] = cur => call(f.id, ...f.params.map((_, i) => (isCall(cur) && cur.fn === f.id && cur.args[i] !== undefined && !isLambda(cur.args[i]) ? ex(cur.args[i]) : f.params.length === 1 && only.length === 1 ? ref(only[0].name) : 0 as Expr)))
+  for (const f of (env.def.functions ?? []).filter(x => x.id)) out[`call:${f.id}`] = cur => call(f.id, ...f.params.map((_, i) => (isCall(cur) && cur.fn === f.id && cur.args[i] !== undefined && !isLambda(cur.args[i]) ? ex(cur.args[i]) : callArgsFor(env, f)[i] !== 0 ? callArgsFor(env, f)[i] : f.params.length === 1 && only.length === 1 ? ref(only[0].name) : 0 as Expr)))
   return out
 }
 
@@ -395,7 +396,7 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
       <span className="dz-fbox">{kindMenu}
         {uc.params.length > 0 && <span className="dz-fword">for</span>}
         {uc.params.map((nm, i) => (
-          <span key={nm} className="dz-callarg">{argName(nm)}{sub(`input ${nm}`, ex(c.args[i]), v => setArg(i, v), 'any', env, 'any')}</span>
+          <span key={nm} className="dz-callarg">{argName(nm)}{sub(`input ${nm}`, ex(c.args[i]), v => setArg(i, v), 'any', env, inputWant(env, uc.fn, nm))}</span>
         ))}
       </span>
     )
@@ -598,7 +599,7 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want, extr
         <span className="dz-fbox dz-fstack dz-flist">
           {kind === 'filter'
             ? <>
-              <span className="dz-frow"><span className="dz-fword">all {NOUN[elemKindOf(a[0], env)]} in</span>{sub('which list', inner(a[0]), v => setArg(0, v))}</span>
+              <span className="dz-frow"><span className="dz-fword">all {NOUN[elemKindOf(a[0], env)]} in</span>{sub('which list', inner(a[0]), v => { const k2 = elemKindOf(v, env); if (kind === 'filter' && k2 !== elemKindOf(a[0], env) && k2 !== 'unknown') onChange({ ...node, args: [v, lambda(lam.param, formulaCondition(bindElem(env, lam.param, k2)))] }); else setArg(0, v) })}</span>
               <span className="dz-frow"><span className="dz-fword">that match</span><CondLines inline expr={lam.body} env={e2} ro={ro} optional={false} onChange={v => setBody(v as Expr)} />
                 {!ro && <button type="button" className="dz-x dz-tap" aria-label="Use the whole list, not only those that match" onClick={() => onChange(inner(a[0]))}><span aria-hidden="true">{'\u2715'}</span></button>}</span>
             </>

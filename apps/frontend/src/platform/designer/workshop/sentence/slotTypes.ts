@@ -55,6 +55,8 @@ export function pickType(p: EnvParam, env: Env): SlotType {
 export function elemKindOf(list: Arg | undefined, env: Env, depth = 0): Elem {
   if (list === undefined || depth > 4 || isLambda(list)) return 'unknown'
   if (isRef(list, 'players') || isRef(list, 'order')) return 'player'
+  const pat = typeof list === 'object' && list !== null ? readPattern(list) : null
+  if (pat) return pat.pattern.gives === 'list:space' ? 'place' : pat.pattern.gives === 'list:piece' ? 'piece' : pat.pattern.gives === 'list:player' ? 'player' : 'unknown'
   if (isCall(list, 'opponents') || isCall(list, 'teammates')) return 'player'
   if (isCall(list)) {
     if (['spaces', 'linked', 'ray', 'reachable', 'trail'].includes(list.fn)) return 'place'
@@ -164,7 +166,11 @@ export function typeOf(n: Expr | Arg | undefined, env: Env, depth = 0): SlotType
   const f = n.fn
   const a0 = n.args[0]
   const uf = (env.def.functions ?? []).find(x => x.id === f)
-  if (uf) return typeOf(uf.body, { ...env, inputVars: uf.params }, depth + 1)
+  if (uf) {
+    // A calculation saved as text says what it gives back by how it starts: a list when it starts as one.
+    if (typeof uf.body === 'string') return /^\s*(\[|(filter|map|take|drop|reverse|sortBy|distinct|spaces|ray|linked|flatten|range)\s*\()/.test(uf.body) || /\?\s*\[/.test(uf.body) ? 'list' : 'any'
+    return typeOf(uf.body, { ...env, inputVars: uf.params }, depth + 1)
+  }
   if (NUMBER_FNS.has(f)) return 'number'
   if (BOOL_FNS.has(f)) return 'bool'
   if (TEXT_FNS.has(f)) return 'text'
@@ -576,6 +582,8 @@ const CORE: Record<string, SlotType[]> = {
   'k:filter': ['list', 'list:player', 'list:space', 'list:piece'], 'k:sortBy': ['list', 'list:player', 'list:space', 'list:piece'], 'k:literal': ['list', 'list:player', 'list:space', 'list:piece'],
   'k:spaces': ['list', 'list:space'], 'k:boardPieces': ['list', 'list:piece'],
 }
+/** The ways of listing the game's own things that go first in a list slot. */
+const FIRST_OFFERED = new Set(['piecesOn', 'k:boardPieces'])
 const BUILDER_BY_ID = new Map(BUILDERS.map(b => [b.id, b]))
 /** The words a way of working something out shows in a slot once chosen. */
 export const OP_LABEL: Record<string, string> = Object.fromEntries(BUILDERS.map(b => [b.id, b.words]))
@@ -688,7 +696,7 @@ function calcEntries(env: Env, want: SlotType): SlotItem[] {
 export function slotItems(env: Env, want: SlotType, extra: { allow?: (op: string) => boolean; /** The thing this slot is compared with: only things of the same name are offered. */ like?: Expr } = {}): SlotItem[] {
   const noun = generalNoun(env.def)
   const ops: SlotItem[] = BUILDERS.filter(b => b.wants.includes(want) && (!extra.allow || extra.allow(b.id))).map((b, i) => ({
-    id: opId(b.id), label: want === 'piece' && b.pieceWords ? b.pieceWords.replace(' piece ', ` ${noun} `) : b.words, group: b.group, op: b.id, rank: !(CORE[b.id] ?? b.core)?.includes(want) ? 2000 + i : want === 'any' ? 3.5 + i / 10 : b.group === H.typeIn ? -10 + i : 1000 + i,
+    id: opId(b.id), label: want === 'piece' && b.pieceWords ? b.pieceWords.replace(' piece ', ` ${noun} `) : b.words, group: b.group, op: b.id, rank: !(CORE[b.id] ?? b.core)?.includes(want) ? 2000 + i : want === 'any' ? 3.5 + i / 10 : b.group === H.typeIn ? -10 + i : (FIRST_OFFERED.has(b.id) ? 500 : 1000) + i,
   }))
   const like = extra.like
   // A thing compared with suits or ranks is another of them or a value typed in, not something worked out.

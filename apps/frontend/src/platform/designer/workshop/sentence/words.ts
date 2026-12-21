@@ -121,6 +121,8 @@ function elemKind(list: Arg | undefined, cx: Cx): Kind | null {
   if (list.op === 'get') return zoneOf(cx.env.def, list.prop) ? 'piece' : null
   if (list.op === 'cond') return elemKind(list.then, cx) ?? elemKind(list.else, cx)
   if (list.op === 'list') return list.items.every(i => isNode(i) && i.op === 'lit') ? 'item' : null
+  const shape = readPattern(list)
+  if (shape && shape.pattern.gives === 'list:space') return 'space'
   if (list.op !== 'call') return null
   if (list.fn === 'opponents' || list.fn === 'teammates') return 'player'
   if (ZONE_CALLS.has(list.fn)) return 'piece'
@@ -281,9 +283,15 @@ const SMALL = ['no', 'one', 'two', 'three', 'four', 'five']
 
 const numberWord = (n: number): string => (Number.isInteger(n) && n >= 1 && n <= 5 ? SMALL[n] : String(n))
 
+/** The shapes that read as one phrase however much is written inside them (they are the building blocks of a long list or test). */
+const ROOMY = new Set(['spacesFrom', 'between', 'foeBetween', 'listIf'])
+
 /** How deep a node nests: a name or a number is 0. */
 function depth(e: Arg | undefined): number {
   if (!isNode(e)) return 0
+  // A named shape is one phrase: it is as deep as the things in its blanks.
+  const shape = readPattern(e)
+  if (shape && ROOMY.has(shape.pattern.id) && !Object.values(shape.blanks).includes(e as Expr)) return 1 + Math.max(0, ...Object.values(shape.blanks).map(depth))
   switch (e.op) {
     case 'lit': case 'ref': return 0
     case 'get': return depth(e.target) === 0 ? 0 : 1 + depth(e.target)
@@ -359,7 +367,7 @@ function sayPattern(e: Node, cx: Cx): string | null {
   const r = readPattern(e)
   if (!r) return null
   const parts = r.pattern.say(r.blanks).map(t => (typeof t === 'string' ? t : sayBlank(r.pattern, t.blank, r.blanks[t.blank], cx) + (t.after ?? '')))
-  return fit(parts, () => parts.join(' '))
+  return ROOMY.has(r.pattern.id) ? withLimit(partLimit + 10, () => fit(parts, () => parts.join(' '))) : fit(parts, () => parts.join(' '))
 }
 function sayBlank(p: Pattern, key: string, v: Arg | undefined, cx: Cx): string {
   if (p.blanks.find(b => b.key === key)?.as === 'dir' && isNode(v) && v.op === 'lit') return directionWord(v.value)
@@ -593,6 +601,7 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
       if (isHand(b)) return HAND
       // "the spaces of Board that are empty": a test of nothing but the item itself reads as what the item is.
       const own = l && kind === 'space' ? ownTest(l, cx) : null
+      if (own !== null && isNode(args[0]) && ROOMY.has(readPattern(args[0])?.pattern.id ?? '')) return withLimit(partLimit + 10, () => wrap(list)(() => `${list}, those that ${own}`))
       if (own !== null) return wrap(list)(() => `the ${PLURAL.space}${within(args[0], list)} that ${own}`)
       const r = rangeOf(args[0], cx)
       // The test may fill the whole allowance; the words leading into it (the spaces of Board where) do not count against it.
@@ -928,7 +937,21 @@ export function sayLead(steps: Stmt[], env: Env): string {
 /** A condition for a one-line summary, at most about 14 words. */
 export function sayCondBrief(e: Expr, env: Env): string {
   const t = inNouns(withLimit(10, () => cnd(e, newCx(env, e))), env.def)
-  if (wordCount(t) <= SUMMARY_WORDS) return t
+  if (wordCount(t) <= SUMMARY_WORDS && !t.includes(HAND)) return t
+  // "no piece has jump landings": a test of a calculation over every one of a list
+  if (isNode(e)) {
+    const neg = e.op === 'unary' && e.operator === '!'
+    const q = neg ? (e as { operand: Arg }).operand : e
+    if (isNode(q) && q.op === 'call' && q.fn === 'any' && isLambda(q.args[1])) {
+      const r = readEmptiness((q.args[1] as Lambda).body)
+      const pl = isNode(q.args[0]) && ((q.args[0] as { fn?: string }).fn === 'opponents' || (q.args[0] as { name?: string }).name === 'players')
+      if (r && isNode(r.place) && r.place.op === 'call' && env.def.functions?.some(f => f.id === (r.place as { fn: string }).fn)) {
+        const what = spaced((r.place as { fn: string }).fn)
+        const some = !neg
+        return `${some ? 'some' : 'no'} ${pl ? 'player' : generalNoun(env.def)} has ${r.empty ? 'no ' : ''}${what}`
+      }
+    }
+  }
   // A long list of alternatives (or of requirements) is counted rather than given up on.
   if (isNode(e) && e.op === 'binary' && (e.operator === '||' || e.operator === '&&')) {
     const op = e.operator
