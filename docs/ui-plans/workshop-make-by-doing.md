@@ -54,7 +54,7 @@ Tests: a definition with `builder` validates with no warnings, and its normalize
   "v": 1,
   "facing": { "grid": ["n", "s"] },          // seat 1 moves toward row 0, seat 2 toward the last row
   "blocks": [ {
-    "id": "b3", "kind": "mech.deal",           // registry key
+    "id": "b3", "kind": "mech.drawup",           // registry key
     "set": { "piece": "cards", "to": "hand", "n": 5, "byPlayers": { "2": 7 }, "shuffle": true, "flip": "discard" },
     "owns": { "actions": [], "rules": [], "functions": [], "vars": [], "stmts": ["bld:b3:0", "bld:b3:1"] },
     "sig": "5e1c90aa"                          // hash of the generated output

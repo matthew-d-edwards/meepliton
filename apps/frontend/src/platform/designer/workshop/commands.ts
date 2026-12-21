@@ -23,7 +23,7 @@ export type Cmd = (def: GameDefinition) => CmdResult | null
 
 export const cap = (s: string): string => (s ? s[0].toUpperCase() + s.slice(1) : s)
 const camel = (s: string): string => s.replace(/[^A-Za-z0-9]+(.)?/g, (_m, c: string | undefined) => (c ? c.toUpperCase() : ''))
-const slug = (s: string): string => { const c = camel(s); return c ? c[0].toLowerCase() + c.slice(1) : 'thing' }
+export const slug = (s: string): string => { const c = camel(s); return c ? c[0].toLowerCase() + c.slice(1) : 'thing' }
 
 const ids = (l: { id: string }[] | undefined): string[] => (l ?? []).map(x => x.id)
 

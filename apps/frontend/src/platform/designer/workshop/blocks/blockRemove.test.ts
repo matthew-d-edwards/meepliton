@@ -1,14 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { loadExampleFiles } from '../../../../../scripts/exampleGames'
 import type { GameDefinition, Stmt } from '../../../../engine/types'
+import type { Settings } from './types'
 import { addBlock, blocksOf, detachBlock, isSetupTextError, removalRisk, removeBlock } from './blockModel'
 
 function table(): GameDefinition {
   const d = structuredClone(loadExampleFiles().get('crazy-eights') as GameDefinition)
   return { ...d, vars: [], functions: [], rules: [], actions: [], setup: '', prompts: [], phases: [{ id: 'play', label: 'Play', active: 'current', actions: [] }] }
 }
-const add = (def: GameDefinition, kind: string, steps?: Stmt[]): { def: GameDefinition; id: string } => {
-  const r = addBlock(steps ? { ...def, setup: steps } : def, kind)
+// A game with a board and pieces: the 'place' block writes a start step.
+const board = (): GameDefinition => {
+  const d = structuredClone(loadExampleFiles().get('checkers') as GameDefinition)
+  return { ...d, vars: [], functions: [], rules: [], actions: [], setup: '', prompts: [], phases: [{ id: 'play', label: 'Play', active: 'current', actions: [] }] }
+}
+const PLACE = { piece: 'men', owner: 'seat:1', board: 'grid', at: ['r1c1', 'r1c3'] }
+const add = (def: GameDefinition, kind: string, steps?: Stmt[], set?: Settings): { def: GameDefinition; id: string } => {
+  const r = addBlock(steps ? { ...def, setup: steps } : def, kind, set)
   if ('error' in r) throw new Error(r.error)
   return { def: r.def, id: r.blockId as string }
 }
@@ -39,21 +46,21 @@ describe('removing a block', () => {
 })
 
 describe('blocks on a game whose start steps are text', () => {
-  const text = (): GameDefinition => ({ ...table(), setup: 'log("hello");' })
+  const text = (): GameDefinition => ({ ...board(), setup: 'log("hello");' })
   it('asks for the text to be read into steps first', () => {
-    const r = addBlock(text(), 'mech.deal')
+    const r = addBlock(text(), 'place', PLACE)
     expect('error' in r && isSetupTextError(r)).toBe(true)
   })
   it('adds to the steps once they are read, keeping what was there', () => {
     const steps: Stmt[] = [{ op: 'do', fn: 'log', args: [{ op: 'lit', value: 'hello' }] }]
-    const a = add(text(), 'mech.deal', steps)
+    const a = add(text(), 'place', steps, PLACE)
     expect(Array.isArray(a.def.setup) && a.def.setup.length).toBeGreaterThan(1)
     expect(JSON.stringify(a.def.setup)).toContain('hello')
   })
   it('says so when the steps it wrote were turned back into text', () => {
     const steps: Stmt[] = []
-    const a = add(table(), 'mech.deal', steps)
-    const asText = { ...a.def, setup: 'move(take(reverse(deck), 5), me.hand);' }
+    const a = add(board(), 'place', steps, PLACE)
+    const asText = { ...a.def, setup: 'move(last(me.reserve), space(grid, "r1c1"));' }
     expect(removalRisk(asText, blocksOf(asText)[0])).toBe('edited')
     const r = removeBlock(asText, a.id)
     if ('error' in r) throw new Error(r.error)

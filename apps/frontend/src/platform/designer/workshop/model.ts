@@ -87,13 +87,20 @@ export function thingForPath(def: GameDefinition, path: string): Thing {
 
 export interface ThingRow { thing: Thing; name: string; summary: string; path: string; group: string }
 
+/** A question has no name of its own: it is called by what it asks. */
+const askedText = (it: unknown): string => {
+  const t = (it as { text?: unknown } | undefined)?.text
+  const v = typeof t === 'string' ? t : t && typeof t === 'object' && (t as { op?: string }).op === 'lit' ? (t as { value?: unknown }).value : ''
+  return typeof v === 'string' ? v.trim() : ''
+}
+
 export function nameOf(def: GameDefinition, t: Thing): string {
   if (t.kind === 'game') return def.meta.name || 'This game'
   if (t.kind === 'space') return t.id.replace('@', ' / ')
   const sec = sectionOf(t.kind)
   if (!sec) return t.id
   const item = listOf(def, sec.root).find(x => x.id === t.id) as (Idd & { label?: string }) | undefined
-  return item?.label || item?.id || t.id
+  return item?.label || (t.kind === 'prompt' ? askedText(item) : '') || item?.id || t.id
 }
 
 /** Every thing in the game, for the Outline and the command palette. */
@@ -109,7 +116,7 @@ export function listThings(def: GameDefinition): ThingRow[] {
       else if (sec.kind === 'prompt') summary = it.choices ? `${it.choices.length} answers` : it.pick ? 'pick a piece' : it.number ? 'a number' : it.entry ? 'text' : it.order ? 'put in order' : ''
       else if (sec.kind === 'stage') summary = `${it.actions?.length ?? 0} actions`
       else if (sec.kind === 'rule') summary = it.on === 'always' ? 'as soon as...' : it.on === 'check' ? 'never allow...' : `when ${it.on}`
-      rows.push({ thing: { kind: sec.kind, id: it.id }, name: it.label || it.id, summary, path: `${sec.root}[${i}]`, group: sec.group })
+      rows.push({ thing: { kind: sec.kind, id: it.id }, name: it.label || (sec.kind === 'prompt' ? askedText(it) : '') || it.id, summary, path: `${sec.root}[${i}]`, group: sec.group })
     })
   }
   return rows

@@ -39,7 +39,7 @@ export type Script = Stmt[] | string
  */
 export interface BuilderBlock {
   id: string
-  /** Registry key, such as `mech.deal`. */
+  /** Registry key, such as `mech.drawup`. */
   kind: string
   /** The settings the block was made with. */
   set: Record<string, Json>

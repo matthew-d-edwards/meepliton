@@ -8,7 +8,7 @@ import type { MenuEntry } from '../menus'
 import { addEventRule } from '../rules/addWhen'
 import { EventChoice, eventPhrase, spaceProps } from '../rules/events'
 import type { SectionId } from '../sectionMap'
-import { assign, bin, call, cmd, get, hasOneOfYours, isNothing, isSomething, keyOf, lambda, lit, not, ref } from './ast'
+import { assign, bin, call, cmd, get, hasOneOfYours, isGet, isNothing, isRef, isSomething, keyOf, lambda, lit, not, ref } from './ast'
 import { dealFromTop, directionsOfBoard, writePattern, writeTrack } from './patterns'
 import { amountKinds, generalNoun, itemsOf, pickClass } from './picks'
 import { Env, HIDDEN_COLUMNS, baseEnv, noPlayerHere, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
@@ -83,8 +83,8 @@ const MAKE_ROWS: { id: string; label: string; go?: SectionId; makes?: 'value'; h
 /** Every object of the game a rule can act on, in the order the menus list them (what this move or event is about, then the game's own things). */
 export function objectsOf(env: Env): ObjectRow[] {
   const out: ObjectRow[] = []
-  if (env.actionId !== undefined || env.inPrompt) out.push({ kind: 'this', id: 'this', label: env.inPrompt ? 'This answer' : 'This move', heading: 'This move' })
-  else if (env.events.length > 0 || env.pieceVars.length > 0) out.push({ kind: 'this', id: 'this', label: 'This event', heading: 'This move' })
+  if (env.actionId !== undefined || env.inPrompt) out.push({ kind: 'this', id: 'this', label: env.inPrompt ? 'This answer' : 'This move', heading: '' })
+  else if (env.events.length > 0 || env.pieceVars.length > 0) out.push({ kind: 'this', id: 'this', label: 'This event', heading: '' })
   for (const z of env.def.zones) if (z.id) out.push({ kind: 'place', id: z.id, label: z.label || spaced(z.id), heading: 'Places' })
   const dice = dieSets(env.def)
   for (const c of env.def.components) if (c.id && !dice.some(d => d.id === c.id)) out.push({ kind: 'piece', id: c.id, label: sentenceCase(spaced(c.id)), heading: 'Pieces' })
@@ -170,7 +170,12 @@ function draws(env: Env, from: string, into: string, out: Starter<Stmt>[]): void
 function destinations(env: Env, not1?: Expr): { node: Expr; label: string; id: string }[] {
   const out: { node: Expr; label: string; id: string }[] = []
   const me = !noPlayerHere(env)
-  const keep = (n: Expr): boolean => not1 === undefined || keyOf(n) !== keyOf(not1)
+  // The place a piece is picked from is not offered as the place to move it to (a pick's source may be written as text, "me.hand").
+  const keep = (n: Expr): boolean => {
+    if (not1 === undefined) return true
+    if (typeof not1 === 'string') { const t = not1.trim(); return t !== keyOf(n) && !(isRef(n) && t === n.name) && !(isGet(n) && isRef(n.target, 'me') && t === `me.${n.prop}`) }
+    return keyOf(n) !== keyOf(not1)
+  }
   for (const z of env.def.zones) {
     if (!z.id) continue
     if (z.scope === 'shared') { if (keep(ref(z.id))) out.push({ node: ref(z.id), label: zoneLabel(env.def, z.id), id: z.id }) }
@@ -308,7 +313,12 @@ export function stepMenu(env: Env): Starter<Stmt>[] {
   }
   for (const m of MAKE_ROWS) if (!m.has(env) && (env.actionId !== undefined || env.events.length > 0 || noPlayerHere(env))) out.push({ id: m.id, label: m.label, heading: 'Make', go: m.go, makes: m.makes })
   const a = somePlace(env)
-  out.push({ id: 'if', label: 'If\u2026', heading: 'Steps', make: mk(() => ({ op: 'if', cond: defaultCondition(env), then: [] } as Stmt)) })
+  // The first test is chosen when the step is made, from the same menu "Add condition" has: there is no placeholder test to rewrite.
+  const wrapIf = (c: Starter<Expr>): Starter<Stmt> => ({ ...c, heading: undefined, makeWith: undefined, make: c.make ? mk(() => ({ op: 'if', cond: (c.make as () => Expr)(), then: [] } as Stmt)) : undefined, children: c.children?.map(wrapIf) })
+  const tests = conditionMenu(env)
+  out.push(tests.length > 0
+    ? { id: 'if', label: 'If\u2026', heading: 'Steps', children: tests.map(wrapIf) }
+    : { id: 'if', label: 'If\u2026', heading: 'Steps', make: mk(() => ({ op: 'if', cond: defaultCondition(env), then: [] } as Stmt)) })
   out.push({
     id: 'foreach', label: 'Repeat for each\u2026', heading: 'Steps',
     children: [
@@ -452,7 +462,7 @@ export function testsOf(env: Env, obj: ObjectRow): Starter<Expr>[] {
       const place: Expr = z.scope === 'shared' ? ref(z.id) : get(self(), z.id)
       const cols = tellingColumns(env.def)
       out.push({ id: `empty-${z.id}`, label: `${sentenceCase(said(place))} is empty`, make: () => isNothing(place) }, { id: `notEmpty-${z.id}`, label: `${sentenceCase(said(place))} is not empty`, make: () => isSomething(place) })
-      for (const nm of pieceNouns(env).slice(0, 2)) for (const col of cols.slice(0, 2)) out.push({ id: `match-${nm}-${col}-${z.id}`, label: `${sentenceCase(said(ref(nm)))}\u2019s ${spaced(col)} is the same as ${said(place)}\u2019s top ${generalNoun(env.def)}`, make: () => bin('==', get(ref(nm), col), get(call('last', place), col)) })
+      for (const nm of pieceNouns(env).slice(0, 2)) for (const col of cols) out.push({ id: `match-${nm}-${col}-${z.id}`, label: `${sentenceCase(said(ref(nm)))} has the same ${spaced(col)} as the top ${generalNoun(env.def)} of ${said(place)}`, make: () => bin('==', get(ref(nm), col), get(call('last', place), col)) })
       break
     }
     case 'board': out.push(...boardStarters(env, obj.id)); break
@@ -522,7 +532,7 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
       const z = def.zones.find(x => x.id === obj.id)
       if (!z) return out
       out.push(ofChoice(def, 'arrives', 'Arrives', { id: 'arrives', place: obj.id }), ofChoice(def, 'leaves', 'Leaves', { id: 'leaves', place: obj.id }))
-      if (z.scope === 'shared') out.push(ofChoice(def, 'empty', 'Becomes empty', { id: 'changes', of: `count(${obj.id})` }, bin('==', ref('new'), 0)))
+      if (z.scope === 'shared') out.push({ ...ofChoice(def, 'empty', 'Becomes empty', { id: 'changes', of: `count(${obj.id})` }, bin('==', ref('new'), 0)), phrase: `${z.label || spaced(z.id)} becomes empty` })
       break
     }
     case 'space': {

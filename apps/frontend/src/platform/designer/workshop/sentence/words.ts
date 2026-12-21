@@ -394,6 +394,8 @@ function sayGet(e: Extract<Node, { op: 'get' }>, cx: Cx): string {
     return `${who} ${d && (d.kind !== 'board' || d.player) ? (d.player || t.name === 'me' ? mid(d.phrase) : d.phrase) : prop === 'name' || prop === 'seat' ? prop : spaced(prop)}`
   }
   const inner = say(t, cx)
+  // A player reached by turn order owns it: "the next player's Hand", not "the Hand of the next player".
+  if (isNode(t) && t.op === 'call' && (t.fn === 'next' || t.fn === 'prev') && declared(cx.env.def, prop)?.player === true) return fit([inner], () => `${inner}\u2019s ${propWords(prop, cx, false)}`, e)
   return fit([inner], () => `the ${propWords(prop, cx, false)} of ${inner}`, e)
 }
 
@@ -923,7 +925,16 @@ export function sayLead(steps: Stmt[], env: Env): string {
 /** A condition for a one-line summary, at most about 14 words. */
 export function sayCondBrief(e: Expr, env: Env): string {
   const t = inNouns(withLimit(10, () => cnd(e, newCx(env, e))), env.def)
-  return wordCount(t) <= SUMMARY_WORDS ? t : HAND
+  if (wordCount(t) <= SUMMARY_WORDS) return t
+  // A long list of alternatives (or of requirements) is counted rather than given up on.
+  if (isNode(e) && e.op === 'binary' && (e.operator === '||' || e.operator === '&&')) {
+    const op = e.operator
+    let n = 0
+    const flat = (x: Arg): void => { if (isNode(x) && x.op === 'binary' && x.operator === op) { flat(x.left); flat(x.right) } else n++ }
+    flat(e)
+    return op === '||' ? `one of ${n} things is true` : `all ${n} things are true`
+  }
+  return HAND
 }
 
 /** "Move your pawn 3 spaces along Track, and 2 more steps" for a script. */

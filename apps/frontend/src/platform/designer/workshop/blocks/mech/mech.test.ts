@@ -43,21 +43,8 @@ const remove = (def: GameDefinition, id: string): GameDefinition => {
 }
 const sameButBlocks = (a: GameDefinition, b: GameDefinition): void => expect({ ...a, builder: undefined }).toEqual({ ...b, builder: undefined })
 const actionIds = (d: GameDefinition): string[] => d.actions.map(a => a.id)
-const setupText = (d: GameDefinition): string => JSON.stringify(d.setup)
 
 describe('every mechanic: add, change a setting, remove', () => {
-  it('Deal', () => {
-    const before = table()
-    const a = add(before, 'mech.deal')
-    expect(blocksOf(a.def)[0].set).toMatchObject({ from: 'deck', to: 'hand', n: 5 })
-    expect(setupText(a.def)).toContain('reverse')
-    expect(Array.isArray(a.def.setup) && a.def.setup.map(s => s.id)).toEqual([`bld:${a.id}:0`, `bld:${a.id}:1`])
-    const c = change(a.def, a.id, { ...blocksOf(a.def)[0].set, n: 7, shuffle: false })
-    expect(JSON.stringify(c.setup)).toContain('7')
-    expect((c.setup as unknown[]).length).toBe(1)
-    sameButBlocks(remove(c, a.id), before)
-    dump('deal', a.def)
-  })
   it('Draw up to', () => {
     const before = table()
     const a = add(before, 'mech.drawup')
@@ -140,16 +127,14 @@ describe('every mechanic: add, change a setting, remove', () => {
     dump('bid', a.def); dump('bid-secret', c)
   })
   it('blocks together: a small trick-taking game and a secret-pick game', () => {
-    let g = add(table(), 'mech.deal', { from: 'deck', to: 'hand', n: 5, shuffle: true }).def
-    g = add(g, 'mech.tricks').def
+    let g = add(table(), 'mech.tricks').def
     g = add(g, 'win.most', { value: 'tricks', tie: '' }).def
     g = add(g, 'end.hand', { place: 'hand' }).def
     expect(g.rules!.map(r => r.id)).toEqual(['handEmpty'])
     dump('trickgame', g)
-    const tr = add(add(table(), 'mech.deal', { from: 'deck', to: 'hand', n: 5, shuffle: true }).def, 'mech.tricks')
-    dump('trickgame-trump', change(tr.def, tr.id.replace('b1', 'b2'), { ...blocksOf(tr.def)[1].set, trump: 'spades', taken: 'discard' }))
-    let r = add(table(), 'mech.deal', { from: 'deck', to: 'hand', n: 3, shuffle: true }).def
-    r = add(r, 'mech.reveal', { from: 'hand', to: 'table' }).def
+    const tr = add(table(), 'mech.tricks')
+    dump('trickgame-trump', change(tr.def, tr.id, { ...blocksOf(tr.def)[0].set, trump: 'spades', taken: 'discard' }))
+    let r = add(table(), 'mech.reveal', { from: 'hand', to: 'table' }).def
     r = add(r, 'mech.points', { place: 'won', prop: '' }).def
     dump('revealgame', r)
   })
@@ -163,7 +148,7 @@ describe('every mechanic: add, change a setting, remove', () => {
   it('add-ons have no values, places, boards or stages and still work', () => {
     const bare = { ...table() } as Partial<GameDefinition>
     delete bare.vars; delete bare.zones; delete bare.boards; delete bare.phases; delete bare.actions; delete bare.functions; delete bare.rules
-    for (const k of ['mech.deal', 'mech.drawup', 'mech.tricks', 'mech.reveal', 'mech.points']) {
+    for (const k of ['mech.drawup', 'mech.tricks', 'mech.reveal', 'mech.points']) {
       const start = kindOf(k)?.start(bare as GameDefinition)
       expect(start && 'reason' in start).toBe(true)
     }

@@ -5,10 +5,11 @@ import type { GameDefinition, ValueDef, VarDef } from '../../../engine/types'
 import { valuesOf, withValues } from '../../../engine/values'
 import type { ValueOwner } from '../../../engine/values'
 import { useDesigner, useFieldDiagnostics, fieldId } from '../context'
-import { CheckField, TextField } from '../fields'
+import { CheckField, TextField, uniqueId } from '../fields'
 import { ExprSlot } from '../slots/RuleSlot'
 import { DiagnosticList } from '../ui'
-import { DECLARED_KINDS, addDeclaredValue } from '../workshop/commands'
+import { DECLARED_KINDS, addDeclaredValue, slug } from '../workshop/commands'
+import { usesOf } from '../workshop/model'
 import { Fold } from '../workshop/drawer/Fold'
 import { Group, Pick, Seg } from '../workshop/drawer/controls'
 import { SeenBy } from '../workshop/drawer/WhoSees'
@@ -41,13 +42,19 @@ function Entry({ path, def, v, home, canOwn, onChange, onRemove, otherIds }: {
   const calc = compute !== undefined
   return (
     <li className="dz-subitem" aria-label={v.id}>
-      <TextField path={`${path}.id`} slug label="Name" value={v.id} onChange={x => { if (x !== v.id && !otherIds.includes(x)) set({ id: x }) }} />
+      {home === 'game'
+        // One name. Its short form (what rules write) follows it until something reads the value.
+        ? <TextField path={`${path}.label`} label="Name" value={label ?? ''} onChange={x => {
+          const free = x.trim() !== '' && usesOf(def, { kind: 'value', id: v.id }).length === 0
+          const next = free ? uniqueId(slug(x), otherIds) : v.id
+          set(next !== v.id ? { id: next, label: x } : { label: x })
+        }} />
+        : <TextField path={`${path}.id`} slug label="Name" value={v.id} onChange={x => { if (x !== v.id && !otherIds.includes(x)) set({ id: x }) }} />}
       {home === 'game' && (
         <Seg<'shared' | 'player'> label="Whose" name={v.id} value={scope === 'player' ? 'player' : 'shared'} disabled={readOnly}
           options={[{ value: 'shared', label: 'Game' }, { value: 'player', label: 'Each player' }]}
           onChange={x => set({ scope: x, visibility: x === 'shared' && visibility === 'owner' ? undefined : visibility })} />
       )}
-      {home === 'game' && <TextField path={`${path}.label`} label="Label" value={label ?? ''} onChange={x => set({ label: x })} />}
       {home === 'game' && (
         <CheckField path={`${path}.compute`} label="Calculated" readOnly={readOnly} checked={calc}
           onChange={x => { const n: Row = { id: v.id, ...(scope ? { scope } : {}) }; if (label) n.label = label; if (show) n.show = show; if (visibility) n.visibility = visibility; if (when !== undefined) n.when = when; if (x) n.compute = ''; else n.initial = 0; onChange(n) }} />

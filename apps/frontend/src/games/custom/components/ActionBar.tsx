@@ -20,7 +20,7 @@ export function ActionBar({ bar, targetNoun, selected, selectedLabel, shortcuts 
   return (
     <div className={styles.actionBar}>
       {selected.length === 0 && bar.targetActionLabels.length > 0 && (
-        <p className={styles.hint}>Choose a {targetNoun} to <RichText text={bar.targetActionLabels.join(' or ')} /></p>
+        <p className={styles.hint}><RichText text={bar.targetActionLabels.join(' or ')} />: choose a {targetNoun}</p>
       )}
       {bar.buttons.length > 0 && (
         <div className={styles.buttonRow}>
