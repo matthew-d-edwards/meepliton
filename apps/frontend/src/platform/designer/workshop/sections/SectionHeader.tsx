@@ -10,7 +10,7 @@ import { SECTION_META, SectionId, opensDrawer } from '../sectionMap'
  */
 export function SectionHeader({ section, children }: { section: SectionId; children?: ReactNode }) {
   const ws = useWorkshop()
-  const canReopen = opensDrawer(ws.selected) && !ws.drawer.open
+  const canReopen = opensDrawer(ws.selected, section) && !ws.drawer.open
   return (
     <div className="dz-section-head">
       <h2 id="dz-section-h" className="dz-region-title dz-section-title" tabIndex={-1}>{SECTION_META[section].label}</h2>

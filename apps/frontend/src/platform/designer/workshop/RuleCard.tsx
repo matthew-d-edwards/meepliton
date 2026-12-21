@@ -67,7 +67,7 @@ export function sayScript(said: Said | null): string {
 }
 
 /** What an action does, in a line: its first step, and when it is allowed. */
-function useActionSummary(def: GameDefinition, a: ActionDef): { does: string; only: string | null; names: string[] } {
+export function useActionSummary(def: GameDefinition, a: ActionDef): { does: string; only: string | null; names: string[] } {
   const env = (d: GameDefinition): Env => envForAction(d, a as { params?: { name: string; label?: string; kind?: string }[] })
   const said = useSaidScript(def, a.effect, env)
   const reqs = a.require ?? []

@@ -11,7 +11,6 @@ import { KIND_WORD, Thing, indexOfThing, nameOf, pathOfThing, sectionOf, splitSp
 import { Icon, KindIcon } from './icons'
 import { PowersEditor } from './PowerCards'
 import { PromptSentenceView } from './PromptCards'
-import { CanDo } from './blocks/CanDo'
 import { PieceSheet } from './sheet/PieceSheet'
 import { readSheet } from './sheet/sheetModel'
 import { BoardTabs, SpaceTabs } from './drawer/BoardTabs'
@@ -21,6 +20,7 @@ import { PieceExtras } from './drawer/PieceExtras'
 import { PlaceDetails } from './drawer/PlaceDetails'
 import { ValueDetails } from './drawer/ValueDetails'
 import { Fold } from './drawer/Fold'
+import { ThingRules } from './drawer/ThingRules'
 import { Glyph } from './drawer/Glyph'
 
 export { Fold }
@@ -87,7 +87,6 @@ function PieceTabs({ i, id, update }: { i: number; id: string; update: Update })
         </>
       ),
     },
-    { id: 'cando', label: 'Can do', body: <CanDo subject={{ kind: 'piece', id }} /> },
     { id: 'look', label: 'Look', body: <LookTab tiles={[
       { label: 'Face', title: 'How it looks: plain, a picture with its name, or a full picture', req: { kind: 'faces', pieceId: id } },
       { label: 'Sheet', title: 'A different picture from one sheet for each piece', req: { kind: 'sheetUse', pieceId: id } },
@@ -100,11 +99,12 @@ function PlaceTabs({ i, id, update }: { i: number; id: string; update: Update })
   const ws = useWorkshop()
   const tabs: DrawerTab[] = [
     { id: 'details', label: 'Details', body: <PlaceDetails def={ws.def} index={i} update={update} /> },
-    { id: 'cando', label: 'Can do', body: <CanDo subject={{ kind: 'place', id }} /> },
     { id: 'look', label: 'Look', body: <LookTab tiles={[{ label: 'Mat', title: 'A picture behind it, such as a player mat', req: { kind: 'mat', placeId: id } }]} /> },
   ]
   return <DrawerTabs kind="place" label={`${id}: tabs`} tabs={tabs} />
 }
+
+const RULE_KINDS: ReadonlySet<string> = new Set(['piece', 'place', 'board', 'space', 'value'])
 
 export function Inspector({ update, onClose }: { update: Update; onClose?: () => void }) {
   const ws = useWorkshop()
@@ -145,6 +145,7 @@ export function Inspector({ update, onClose }: { update: Update; onClose?: () =>
         </div>
         {onClose && <button type="button" className="dz-icon-btn dz-tap dz-drawer-close" aria-label="Close details" title="Close details (Esc)" onClick={onClose}><Icon name="close" /></button>}
       </header>
+      {RULE_KINDS.has(t.kind) && i >= 0 && <ThingRules key={thingKey(t)} thing={t} update={update} />}
       {problems.length > 0 && (
         <div className="dz-problems-here" role="group" aria-label="Problems with this">
           <p className="dz-kicker"><span aria-hidden="true">{'\u25B2'} </span>{problems.length} problem{problems.length === 1 ? '' : 's'} here</p>

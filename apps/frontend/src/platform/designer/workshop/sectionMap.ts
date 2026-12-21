@@ -63,14 +63,16 @@ export function sectionForPath(path: string): SectionId {
  * Where selecting a thing should take you, or null to stay in the current section.
  * A `game` selection with no field path means "nothing in particular", so it stays put.
  */
-export function sectionForThing(t: Thing, focusPath?: string): SectionId | null {
+export function sectionForThing(t: Thing, focusPath?: string, current?: SectionId): SectionId | null {
   if (t.kind === 'game') return focusPath ? sectionForPath(focusPath) : null
+  // A value on the table opens its details there; from anywhere else it lives in Rules.
+  if (t.kind === 'value' && current === 'board') return null
   return SECTION_OF_KIND[t.kind]
 }
 
 /** Kinds whose details open in the drawer. The game itself and options are edited inline in Start and Share, and everything in Rules is edited in its own wide main area (no drawer there). */
 export const DRAWER_KINDS: ReadonlySet<ThingKind> = new Set<ThingKind>(['piece', 'place', 'board', 'space'])
-export const opensDrawer = (t: Thing): boolean => DRAWER_KINDS.has(t.kind)
+export const opensDrawer = (t: Thing, section?: SectionId): boolean => DRAWER_KINDS.has(t.kind) || (t.kind === 'value' && section === 'board')
 
 const KINDS: ThingKind[] = ['game', 'piece', 'place', 'board', 'space', 'value', 'stage', 'action', 'rule', 'routine', 'calc', 'option', 'prompt']
 

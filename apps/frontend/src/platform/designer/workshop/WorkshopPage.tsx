@@ -170,7 +170,7 @@ export default function WorkshopPage() {
   const canShare = editor.myRole === 'owner' || editor.myRole === 'editor'
 
   // The details drawer: shown while the person has it open and the selected thing has details.
-  const drawerVisible = ui.drawerOpen && opensDrawer(selected)
+  const drawerVisible = ui.drawerOpen && opensDrawer(selected, section)
   const drawerVisibleRef = useRef(false)
   drawerVisibleRef.current = drawerVisible
   const selectedRef = useRef(selected)
@@ -237,10 +237,10 @@ export default function WorkshopPage() {
 
   const select = useCallback((t: Thing, focus?: string): void => {
     const d = defRef.current
-    const target = sectionForThing(t, focus)
+    const target = sectionForThing(t, focus, sectionRef.current)
     setSelected(t)
     if (target && t.kind !== 'game') setUi(u => ({ ...u, last: { ...u.last, [target]: thingKey(t) } }))
-    if (opensDrawer(t)) {
+    if (opensDrawer(t, sectionRef.current)) {
       if (!drawerVisibleRef.current) drawerOpener.current = document.activeElement as HTMLElement | null
       setUi(u => (u.drawerOpen ? u : { ...u, drawerOpen: true }))
     }

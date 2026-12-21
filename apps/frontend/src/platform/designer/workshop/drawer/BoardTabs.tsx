@@ -12,7 +12,6 @@ import { DrawerTab, DrawerTabs } from './DrawerTabs'
 import { Group, Pick, Switch } from './controls'
 import { LookTab } from './LookTab'
 import { ValueList } from '../../tabs/ValueList'
-import { WhenRow } from './WhenRow'
 import { WhoSees, countsAfterWhose, seenAfterWhose } from './WhoSees'
 import { useEdit } from './useEdit'
 
@@ -42,7 +41,6 @@ export function BoardTabs({ def, index: i, update }: { def: GameDefinition; inde
     {
       id: 'details', label: 'Details', body: (
         <>
-          <WhenRow thing={{ kind: 'board', id: b.id }} withChanges />
           <WhoSees whose={b.scope ?? 'shared'} seen={b.visibility ?? 'public'} counts={b.counts ?? 'public'} disabled={ws.readOnly}
             onWhose={v => quiet('Change whose it is', d => C.setBoardWho(d, b.id, v, seenAfterWhose(v, b.visibility ?? 'public'), countsAfterWhose(v, b.counts ?? 'public')))}
             onSeen={v => quiet('Change who sees it', d => C.setBoardWho(d, b.id, b.scope ?? 'shared', v))}
@@ -75,7 +73,6 @@ export function SpaceTabs({ def, boardIndex: bi, spaceId }: { def: GameDefinitio
     {
       id: 'details', label: 'Details', body: (
         <>
-          <WhenRow thing={{ kind: 'space', id: spaceId }} />
           <Group title="Starts">
             <Pick label="Start with" value="" disabled={ws.readOnly || def.components.length === 0}
               options={[{ value: '', label: 'Choose...' }, ...def.components.map(c => ({ value: c.id, label: c.id }))]}

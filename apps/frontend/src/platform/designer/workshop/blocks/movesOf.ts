@@ -2,11 +2,10 @@
 // Read-only: it never changes the definition. Rules in the example games are stored as source text and rules from the editor as trees,
 // so both forms are read. A move touches a thing when its picks, its "allowed if" tests, its effect or its drag mapping name the thing,
 // directly or through a calculation or routine it calls.
-import type { ActionDef, GameDefinition } from '../../../../engine/types'
+import type { ActionDef, GameDefinition, RuleDef } from '../../../../engine/types'
 import { validBlocks } from './blockRead'
-import { usesOf } from '../model'
-
-export type Subject = { kind: 'piece' | 'place'; id: string }
+import type { Thing } from '../model'
+import { EventRead, readEvent, spaceProps } from '../rules/events'
 
 const NOISE = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g
 const WORD = /[A-Za-z_][A-Za-z0-9_]*/g
@@ -61,8 +60,8 @@ function ownNames(c: { vars?: { id: string }[]; props?: object; product?: object
  * type has (a rule that says `piece.king` is about the pieces that can be a king), and, when it is the only kind of its sort, the
  * places no piece starts in (a hand, a discard pile).
  */
-function aliasesOf(def: GameDefinition, who: Subject): string[] {
-  if (who.kind === 'place') return [who.id]
+function aliasesOf(def: GameDefinition, who: Thing): string[] {
+  if (who.kind !== 'piece') return [who.id]
   const comps = def.components ?? []
   const comp = comps.find(c => c.id === who.id)
   const out = [who.id]
@@ -79,45 +78,36 @@ function aliasesOf(def: GameDefinition, who: Subject): string[] {
   return out
 }
 
-export function movesTouching(def: GameDefinition, who: Subject): ActionDef[] {
+/** The moves that name the thing (a space is named in quotes, so it is found in the move's text). */
+export function movesTouching(def: GameDefinition, who: Thing): ActionDef[] {
+  if (who.kind === 'space') return (def.actions ?? []).filter(a => JSON.stringify(partsOf(a)).includes(who.id))
   const names = aliasesOf(def, who)
   return (def.actions ?? []).filter(a => { const r = reachable(def, a); return names.some(n => r.has(n)) })
+}
+
+/** Does a rule's event happen to this thing? */
+function eventTouches(def: GameDefinition, ev: EventRead, t: Thing): boolean {
+  const mine = (x: string | undefined): boolean => x !== undefined && x.startsWith(`${t.id}.`)
+  switch (t.kind) {
+    case 'place': return ev.place === t.id || ev.of === `count(${t.id})` || mine(ev.of)
+    case 'space': return ev.place === t.id
+    case 'board': {
+      const b = (def.boards ?? []).find(x => x.id === t.id)
+      return ev.board === t.id || !!ev.place?.startsWith(`${t.id}@`) || mine(ev.of) || (ev.prop !== undefined && !!b && spaceProps({ ...def, boards: [b] }).includes(ev.prop))
+    }
+    case 'piece': return ev.piece === t.id || mine(ev.of)
+    case 'value': return ev.of === t.id || ev.of === `player.${t.id}`
+    default: return false
+  }
+}
+
+/** The rules that react to this thing, and the moves that use it: what the thing's two lists show. Read-only. */
+export function touching(def: GameDefinition, t: Thing): { moves: ActionDef[]; rules: RuleDef[] } {
+  return { moves: movesTouching(def, t), rules: (def.rules ?? []).filter(r => eventTouches(def, readEvent(def, r), t)) }
 }
 
 /** The moves a builder block wrote, by block id (any kind of block). */
 export function ownerOf(def: GameDefinition, actionId: string): { blockId: string; kind: string } | null {
   const b = validBlocks(def).find(x => (x.owns.actions ?? []).includes(actionId))
   return b ? { blockId: b.id, kind: b.kind } : null
-}
-
-/** Moves that touch the thing and that no verb tile of the Can do tab shows already. `hand` is true when no block wrote them. */
-export function otherMoves(def: GameDefinition, who: Subject): { action: ActionDef; hand: boolean }[] {
-  const out: { action: ActionDef; hand: boolean }[] = []
-  for (const a of movesTouching(def, who)) {
-    const o = ownerOf(def, a.id)
-    if (o && o.kind.startsWith('verb.')) continue
-    out.push({ action: a, hand: o === null })
-  }
-  return out
-}
-
-/** Which verb a hand-made move does, going by what it is called and what it does; null when it is none of them. */
-export function verbOf(a: ActionDef): 'verb.move' | 'verb.play' | 'verb.draw' | null {
-  const label = (a.label || a.id).toLowerCase()
-  const effect = JSON.stringify(a.effect ?? '')
-  if (/^(play|put|lay|discard)/.test(label)) return 'verb.play'
-  if (/^(draw|take|pick up)/.test(label) || (/take\(reverse\(/.test(effect) && (a.params ?? []).length === 0)) return 'verb.draw'
-  if (/^(move|jump|slide|step|go|walk|capture)/.test(label)) return 'verb.move'
-  return null
-}
-
-/**
- * May a hand-made move be swapped for a block? Only when it plays no part in the flow of the game (it never changes the stage, the
- * turn or the end) and nothing else reads it: replacing it would otherwise break what the designer built around it.
- */
-export function canReplace(def: GameDefinition, a: ActionDef): boolean {
-  const e = typeof a.effect === 'string' ? a.effect : JSON.stringify(a.effect ?? '')
-  if (/\b(goto|enter|endGame)\b|"fn":"(goto|enter|endGame)"|(^|[^\w.])current\s*=(?!=)|"target":\{"op":"ref","name":"current"\}/.test(e)) return false
-  const uses = usesOf(def, { kind: 'action', id: a.id }).filter(u => !/^phases\[\d+\]\.actions\[\d+\]$/.test(u.path))
-  return uses.length === 0
 }

@@ -5,8 +5,7 @@ import * as C from '../commands'
 import * as G from '../grid/gridModel'
 import { addItem } from '../palette/items'
 import { hiddenRuleOf, limitOf, setLimit, setPieceHidden, setSeen, setShuffle, shuffleAtStart, tableAfterWho } from './placeModel'
-import { whenChanges, whenTiles } from './whenModel'
-import { addEventRule } from '../rules/addWhen'
+import { whenChanges } from './whenModel'
 
 const ex = loadExamples()
 const crazy = (): GameDefinition => JSON.parse(JSON.stringify(ex.get('crazy-eights') ?? [...ex.values()][0])) as GameDefinition
@@ -42,23 +41,8 @@ describe('a switch in the drawer makes exactly what the old menu item made', () 
   })
 })
 
-describe('the When tiles', () => {
+describe('Changes', () => {
   const d = crazy()
-  it('a place makes the rules the old items made', () => {
-    const id = d.zones[0].id
-    const tiles = whenTiles(d, { kind: 'place', id })
-    expect(tiles.map(t => t.id)).toEqual(['arrives', 'leaves', 'empty'])
-    same(tiles[0].run(d)?.def as GameDefinition, addEventRule(d, { id: 'arrives', place: id }).def)
-    same(tiles[1].run(d)?.def as GameDefinition, addEventRule(d, { id: 'leaves', place: id }).def)
-  })
-  it('a piece makes the rules the old items made', () => {
-    const id = d.components[0].id
-    const tiles = whenTiles(d, { kind: 'piece', id }, 'play')
-    expect(tiles.map(t => t.id)).toEqual(['played', 'onlyIf', 'moves'])
-    same(tiles[0].run(d)?.def as GameDefinition, C.whenPlayed(d, id, 'play').def)
-    same(tiles[1].run(d)?.def as GameDefinition, C.whenPlayed(d, id, 'play', true).def)
-    same(tiles[2].run(d)?.def as GameDefinition, addEventRule(d, { id: 'moves', piece: id }).def)
-  })
   it('Changes with no changeable value first gives it one, then makes the rule', () => {
     const id = d.zones[0].id
     const r = whenChanges(d, { kind: 'place', id })

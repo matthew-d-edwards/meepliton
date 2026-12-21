@@ -4,7 +4,6 @@ import * as C from '../commands'
 import { useWorkshop } from '../ctx'
 import { ValueSentenceView } from '../RuleCards'
 import { Group, Pick, Tile, Tiles } from './controls'
-import { WhenRow } from './WhenRow'
 import { useEdit } from './useEdit'
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
@@ -20,7 +19,6 @@ export function ValueDetails({ def, index: i, update }: { def: GameDefinition; i
       <ValueSentenceView def={def} index={i} update={update} readOnly={ro} />
       {!ro && (
         <>
-          <WhenRow thing={{ kind: 'value', id: v.id }} />
           {per && (
             <Group title="Ends the game">
               <Tiles label="Ends the game">

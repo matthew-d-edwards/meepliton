@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { loadExamples } from '../../../../../scripts/exampleGames'
 import type { ActionDef, GameDefinition } from '../../../../engine/types'
-import { canReplace, movesTouching, namesIn, otherMoves, ownerOf, verbOf } from './movesOf'
+import { addEventRule } from '../rules/addWhen'
+import type { EventChoice } from '../rules/events'
+import { movesTouching, namesIn, ownerOf, touching } from './movesOf'
 import { addBlock, blocksOf } from './blockModel'
 import { readMove } from './mech/verbs'
 import astFixtures from '../sentence/fixtures/example-asts.json'
@@ -35,7 +37,6 @@ describe('which moves touch a thing, in the examples', () => {
     expect(ids(movesTouching(d, { kind: 'piece', id: 'cards' }))).toEqual(['playCard', 'playEight', 'draw', 'pass'])
     expect(ids(movesTouching(d, { kind: 'place', id: 'hand' }))).toEqual(['playCard', 'playEight', 'draw', 'pass'])
     expect(ids(movesTouching(d, { kind: 'place', id: 'discard' }))).toEqual(['playCard', 'playEight', 'draw', 'pass'])
-    expect(otherMoves(d, { kind: 'place', id: 'hand' }).every(m => m.hand)).toBe(true)
   })
 
   it('checkers: Move reaches the men through their yes/no value, Jump through the captured pile', () => {
@@ -71,13 +72,6 @@ describe('which moves touch a thing, in the examples', () => {
     }
     expect(n).toBeGreaterThan(50)
   })
-
-  it('hand-made moves are told apart by what they are called', () => {
-    expect(verbOf({ id: 'a', label: 'Play', effect: '' } as ActionDef)).toBe('verb.play')
-    expect(verbOf({ id: 'a', label: 'Draw a card', effect: '' } as ActionDef)).toBe('verb.draw')
-    expect(verbOf({ id: 'a', label: 'Jump', effect: '' } as ActionDef)).toBe('verb.move')
-    expect(verbOf({ id: 'a', label: 'Bid', effect: '' } as ActionDef)).toBeNull()
-  })
 })
 
 describe('moves made by a tile are not listed twice', () => {
@@ -89,7 +83,6 @@ describe('moves made by a tile are not listed twice', () => {
     expect('error' in r).toBe(false)
     if ('error' in r) return
     expect(blocksOf(r.def).length).toBe(1)
-    expect(otherMoves(r.def, { kind: 'place', id: 'hand' })).toEqual([])
     expect(movesTouching(r.def, { kind: 'place', id: 'hand' }).length).toBe(1)
   })
 })
@@ -126,26 +119,38 @@ describe('range on a move', () => {
   it('a range only counts while it slides', () => { expect(readMove({ mode: 'step', range: 3 }).range).toBe(0) })
 })
 
-describe('canReplace: swapping a hand-made move for a block', () => {
-  const base = (effect: string, extra: Partial<GameDefinition> = {}): GameDefinition => ({
-    schemaVersion: 4, meta: { name: 'T', description: '', minPlayers: 2, maxPlayers: 2 }, components: [], zones: [], vars: [],
-    phases: [{ id: 'play', label: 'Play', active: 'current', actions: ['drawCard'] }],
-    actions: [{ id: 'drawCard', label: 'Draw a card', params: [], require: [], effect }], ...extra,
-  }) as unknown as GameDefinition
-  const act = (d: GameDefinition): ActionDef => d.actions[0]
-  it('allows a plain move that nothing else reads', () => {
-    const d = base('move(take(reverse(stock), 1), me.hand);')
-    expect(canReplace(d, act(d))).toBe(true)
+describe('touching: the two lists of a thing', () => {
+  const base = (): GameDefinition => ({ ...clone(get('crazy-eights')), rules: [] })
+  /** The game with one rule made for each event, and the ids of those rules in the same order. */
+  const made = (...events: EventChoice[]): { d: GameDefinition; ids: string[] } => {
+    let d = base()
+    for (const e of events) d = addEventRule(d, e).def
+    return { d, ids: (d.rules ?? []).map(r => r.id) }
+  }
+  it('a place lists its moves, as movesTouching does', () => {
+    const d = get('crazy-eights')
+    expect(ids(touching(d, { kind: 'place', id: 'hand' }).moves)).toEqual(ids(movesTouching(d, { kind: 'place', id: 'hand' })))
   })
-  it('refuses a move that changes the stage, the turn or the end', () => {
-    for (const e of ['move(take(reverse(stock), 1), me.hand); goto("play");', 'enter("sub");', 'endGame([me]);', 'current = next(current);']) {
-      const d = base(e)
-      expect(canReplace(d, act(d))).toBe(false)
-    }
+  it('finds a rule by the place it watches or the count it watches, and not by another place', () => {
+    const { d, ids: r } = made({ id: 'arrives', place: 'discard' }, { id: 'changes', of: 'count(discard)' }, { id: 'leaves', place: 'hand' }, { id: 'turn' })
+    expect(touching(d, { kind: 'place', id: 'discard' }).rules.map(x => x.id)).toEqual([r[0], r[1]])
+    expect(touching(d, { kind: 'place', id: 'hand' }).rules.map(x => x.id)).toEqual([r[2]])
   })
-  it('refuses a move that something else refers to', () => {
-    const d = base('move(take(reverse(stock), 1), me.hand);', { rules: [{ id: 'r', on: 'acted', action: 'drawCard', do: '' }] } as unknown as Partial<GameDefinition>)
-    expect(canReplace(d, act(d))).toBe(false)
+  it('a piece kind lists the rules about it; a value lists the rules on its changes, shared or per player', () => {
+    const { d, ids: r } = made({ id: 'moves', piece: 'cards' }, { id: 'changes', of: 'player.score' }, { id: 'changes', of: 'score' })
+    expect(touching(d, { kind: 'piece', id: 'cards' }).rules.map(x => x.id)).toEqual([r[0]])
+    expect(touching(d, { kind: 'value', id: 'score' }).rules.map(x => x.id)).toEqual([r[1], r[2]])
+  })
+  it('a board lists the rules about its spaces; a space only its own', () => {
+    const { d, ids: r } = made({ id: 'lands', board: 'bd' }, { id: 'arrives', place: 'bd@a1' }, { id: 'arrives', place: 'bd@b2' })
+    expect(touching(d, { kind: 'board', id: 'bd' }).rules.map(x => x.id)).toEqual(r)
+    expect(touching(d, { kind: 'space', id: 'bd@a1' }).rules.map(x => x.id)).toEqual([r[1]])
+  })
+  it('a thing nothing refers to has two empty lists, and reading changes nothing', () => {
+    const d = get('crazy-eights')
+    const before = clone(d)
+    expect(touching(d, { kind: 'value', id: 'nothingHere' })).toEqual({ moves: [], rules: [] })
+    expect(d).toEqual(before)
   })
 })
 
@@ -155,7 +160,6 @@ describe('a malformed builder', () => {
     d.builder = { v: 1, blocks: [{ id: 'b1', kind: 'verb.draw', set: {} }, null, 'x', { id: 'b2' }] } as unknown as GameDefinition['builder']
     expect(blocksOf(d)).toEqual([])
     expect(ownerOf(d, 'draw')).toBeNull()
-    expect(otherMoves(d, { kind: 'place', id: 'stock' }).length).toBeGreaterThanOrEqual(0)
     d.builder = { v: 1, blocks: 'nope' } as unknown as GameDefinition['builder']
     expect(blocksOf(d)).toEqual([])
   })

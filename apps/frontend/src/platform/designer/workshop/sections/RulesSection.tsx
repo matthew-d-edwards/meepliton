@@ -28,6 +28,7 @@ import { ValueDetails } from '../drawer/ValueDetails'
 import { Glyph } from '../drawer/Glyph'
 import { SectionHeader } from './SectionHeader'
 import { StepNext, StepWho } from './StepPanel'
+import { ThingRules } from '../drawer/ThingRules'
 import type { SectionProps } from './index'
 import './rules.css'
 
@@ -194,6 +195,7 @@ function ThingView({ def, thing, back, update, readOnly }: { def: GameDefinition
     <>
       <ItemHeader kicker={thing.kind === 'rule' ? 'When' : `${word[0].toUpperCase()}${word.slice(1)}`} title={title} thing={thing} back={back} />
       {errors > 0 && <p className="dz-ri-note"><span aria-hidden="true">{'\u25B2'} </span>{errors} problem{errors === 1 ? '' : 's'} here</p>}
+      {thing.kind === 'value' && i >= 0 && <ThingRules thing={thing} update={update} />}
       <div className="dz-rule-body dz-form">{body}</div>
       {i >= 0 && <WhereUsed thing={thing} />}
     </>
