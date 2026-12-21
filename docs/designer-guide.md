@@ -158,9 +158,9 @@ A **question** is the game asking a player something and waiting. Add one with *
 
 Under **Turn comfort** in Rules, choose whether players can take moves back and how a turn ends. A move cannot be taken back if it used chance, showed the player something new or started a clock.
 
-### Index
+### The whole game on one page
 
-The **Index** lists every rule, value and question in one place. Use its filters to find one. Calculations and routines appear under **Fine-tune**.
+Rules lists the game in the order it is played: **Game start**, each step of the turn with its moves, **During the game** (the When rules), then **Game end**. Values, questions and calculations come last. Each is one line; click a line to open it. The same lines show on a piece's or place's panel.
 
 ### Fine-tune
 
