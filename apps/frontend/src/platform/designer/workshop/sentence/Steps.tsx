@@ -17,7 +17,7 @@ import { SlotType, firstValueFor, testOptions, typeOf } from './slotTypes'
 import { MessageEditor, readMessage, writeMessage } from './LogMessage'
 import { sayCond, sayExpr, sayStep } from './words'
 import { generalNoun, itemsOf, nounsAt } from './picks'
-import { Deal, Draw, readDeal, readDraw, readPattern, readTop, writeDeal, writeDraw } from './patterns'
+import { Deal, Draw, Track, readDeal, readDraw, readPattern, readTop, readTrack, writeDeal, writeDraw, writeTrack } from './patterns'
 
 type Set<T> = (n: T) => void
 
@@ -424,6 +424,15 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
             ? 'You draw'
             : <><PickSlot label="Who draws" node={draw.who} env={env} expect="player" ro={ro} onChange={n => again({ ...draw, who: n })} /> draws</>} {placeSlot(draw.n, 'How many', 'number', n => again({ ...draw, n }))} from {placeSlot(draw.pile, 'Place to take from', 'place', n => again({ ...draw, pile: n }))}
             {homes.length > 1 && <> to <select className="dz-sl" aria-label="Which of their places" value={draw.hand} disabled={ro} onChange={e => again({ ...draw, hand: e.target.value })}>{homes.map(z => <option key={z.id} value={z.id}>{z.label || z.id}</option>)}</select></>}</>
+        }
+        const track = readTrack(a.args)
+        if (track) {
+          const again = (t: Track): void => set(writeTrack(t))
+          const num = isFormula(track.n, env, 'number')
+            ? <FormulaSlot label="Number of spaces" node={track.n} env={env} want="number" ro={ro} onChange={n => again({ ...track, n })} /> : <Chip e={track.n} env={env} />
+          const who = isFormula(track.piece, env, 'any')
+            ? <FormulaSlot label={`${Noun} to move`} node={track.piece} env={env} mode="any" want="piece" ro={ro} onChange={n => again({ ...track, piece: n })} /> : <Chip e={track.piece} env={env} />
+          return <>Move {who} {num} spaces along <Chip e={track.board} env={env} />, stopping at the end</>
         }
         const top = readTop(a.args[0])
         if (top) {

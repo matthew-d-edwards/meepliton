@@ -58,6 +58,7 @@ export function elemKindOf(list: Arg | undefined, env: Env, depth = 0): Elem {
   if (isCall(list, 'opponents') || isCall(list, 'teammates')) return 'player'
   if (isCall(list)) {
     if (['spaces', 'linked', 'ray', 'reachable', 'trail'].includes(list.fn)) return 'place'
+    if (list.fn === 'flatten' && elemKindOf(list.args[0], env, depth + 1) === 'place') return 'piece'
     if (['filter', 'sortBy', 'reverse', 'take', 'drop', 'distinct', 'without'].includes(list.fn)) return elemKindOf(list.args[0], env, depth + 1)
     const f = (env.def.functions ?? []).find(x => x.id === list.fn)
     if (f) return elemKindOf(f.body, env, depth + 1)
@@ -184,6 +185,7 @@ export function typeOf(n: Expr | Arg | undefined, env: Env, depth = 0): SlotType
     case 'turn': return 'text'
     case 'zoneOf': case 'on': return 'place'
     case 'ends': return 'list:space'
+    case 'flatten': return elemKindOf(a0, env) === 'place' ? 'list:piece' : 'list'
     case 'filter': case 'sortBy': case 'reverse': case 'take': case 'drop': case 'without': case 'distinct': return typeOfElem(elemKindOf(a0, env))
     case 'map': case 'range': return 'list'
     default: break

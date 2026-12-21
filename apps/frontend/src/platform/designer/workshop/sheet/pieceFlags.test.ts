@@ -28,3 +28,12 @@ describe('Per player', () => {
     expect(startsWrong({ components: [] } as unknown as GameDefinition, piece)).toBeNull()
   })
 })
+
+describe('per player drops the place it leaves', () => {
+  it('a Supply made for the set is replaced, not kept empty beside the new one', () => {
+    const d0 = { components: [{ id: 'man', zone: 'supply' }], zones: [{ id: 'supply', label: 'Supply', scope: 'shared', visibility: 'public', layout: 'row' }] } as unknown as GameDefinition
+    const d = setPerPlayer(d0, 'man', true)
+    expect(d.zones.map(z => z.label)).toEqual(['Supply'])
+    expect(d.zones[0].scope).toBe('player')
+  })
+})

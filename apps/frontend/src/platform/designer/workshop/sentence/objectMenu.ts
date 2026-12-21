@@ -100,6 +100,13 @@ export function objectsOf(env: Env): ObjectRow[] {
 
 const mk = <T,>(f: () => T): (() => T) => f
 
+/** A place that holds only dice is not shuffled, dealt or laid out onto: the die object rolls them. */
+function diceOnly(env: Env, id: string): boolean {
+  const dice = dieSets(env.def).map(d => d.id)
+  const held = env.def.components.filter(c => c.zone === id)
+  return held.length > 0 && held.every(c => dice.includes(c.id))
+}
+
 /** What a place does: shuffle, deal, draw, lay out, gather, send its top piece on. One row for each real target. */
 function placeActions(env: Env, id: string): Starter<Stmt>[] {
   const z = env.def.zones.find(x => x.id === id)
@@ -111,7 +118,7 @@ function placeActions(env: Env, id: string): Starter<Stmt>[] {
   const mine = z.scope === 'player'
   if (mine && !me) return []
   const noun = generalNoun(env.def)
-  const others = sharedPlaces(env).filter(x => x !== id)
+  const others = sharedPlaces(env).filter(x => x !== id && !diceOnly(env, x))
   const hands = playerPlaces(env)
   if (!mine) {
     out.push({ id: `shuffle-${id}`, label: 'Shuffle', make: mk(() => cmd('shuffle', ref(id))) })
@@ -254,11 +261,18 @@ function boardActions(env: Env, id: string): Starter<Stmt>[] {
     const t = target(to => cmd('move', p, to))
     if (t.make || t.makeWith) out.push({ id: `put-${nm}-${id}`, label: `Put ${describe(p, env) ?? nm} on a space`, ...t })
   }
-  // A track: the piece goes forward by the last number rolled (else 1), stopping at the end.
+  // A track: a piece goes forward by the last number rolled (else 1), stopping at the end.
   const b = (env.def.boards ?? []).find(x => x.id === id)
   if (b && (b.generate?.kind === 'track' || (b.spaces ?? []).some(sp => sp.props?.index !== undefined))) {
     const n: Expr = env.numberVars.length > 0 ? ref(env.numberVars[env.numberVars.length - 1]) : 1
-    for (const nm of pieceNouns(env)) out.push({ id: `along-${nm}-${id}`, label: `Move ${describe(ref(nm), env) ?? nm} ${env.numberVars.length > 0 ? 'that many' : 'N'} spaces along ${b.label || spaced(id)}`, make: mk(() => writeTrack({ piece: ref(nm), n, board: ref(id) })) })
+    const how = env.numberVars.length > 0 ? 'that many' : 'N'
+    for (const nm of pieceNouns(env)) out.push({ id: `along-${nm}-${id}`, label: `Move ${describe(ref(nm), env) ?? nm} ${how} spaces along ${b.label || spaced(id)}`, make: mk(() => writeTrack({ piece: ref(nm), n, board: ref(id) })) })
+    // The pieces a player has on it: one step for each own piece, so no pick is needed.
+    if (!noPlayerHere(env)) {
+      for (const c of env.def.components.filter(x => x.scope === 'player' && x.id)) {
+        out.push({ id: `alongOwn-${c.id}-${id}`, label: `Move your ${sentenceCase(spaced(c.id)).toLowerCase()} ${how} spaces along ${b.label || spaced(id)}`, make: mk(() => { const p = freshName(env, 'p'); return { op: 'foreach', var: p, in: writePattern('piecesOn', { who: ref('me'), board: ref(id) }, env), do: [writeTrack({ piece: ref(p), n, board: ref(id) })] } as Stmt }) })
+      }
+    }
   }
   const supplies = playerPlaces(env).filter(h => env.def.components.some(c => c.zone === h))
   for (const h of supplies) {
@@ -288,6 +302,7 @@ export function actionsOf(env: Env, obj: ObjectRow): Starter<Stmt>[] {
 export function stepMenu(env: Env): Starter<Stmt>[] {
   const out: Starter<Stmt>[] = []
   for (const o of objectsOf(env)) {
+    if (o.kind === 'place' && diceOnly(env, o.id)) continue
     const kids = actionsOf(env, o)
     if (kids.length > 0) out.push({ id: `obj-${o.kind}-${o.id}`, label: o.label, heading: o.heading, children: kids })
   }

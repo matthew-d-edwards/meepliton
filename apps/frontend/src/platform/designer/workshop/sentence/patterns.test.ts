@@ -60,6 +60,7 @@ describe('the patterns table', () => {
     go: { from: ref('s'), dir: { op: 'lit', value: 'n' } },
     ray: { from: ref('s'), dir: { op: 'lit', value: 's' } },
     directions: { board: ref('grid') },
+    piecesOn: { who: ref('me'), board: ref('grid') },
   }
   it('has a test case for every row', () => { expect(PATTERNS.map(p => p.id).sort()).toEqual(Object.keys(blanksFor).sort()) })
   for (const p of PATTERNS) {

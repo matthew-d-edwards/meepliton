@@ -168,6 +168,21 @@ export const PATTERNS: Pattern[] = [
     menu: { words: 'the spaces in a line from\u2026', wants: ['list', 'list:space', 'any'], core: ['list', 'list:space'] },
   },
   {
+    // `filter(flatten(spaces(B)), p => p.owner == P)`: the pieces a player has on a board.
+    id: 'piecesOn', gives: 'list:piece',
+    say: () => ['the pieces of', { blank: 'who' }, 'on', { blank: 'board' }],
+    blanks: [{ key: 'who', as: 'player' }, { key: 'board', as: 'board' }],
+    write: (b, env) => { const p = freshName(env, 'p'); return call('filter', call('flatten', call('spaces', b.board as Expr)), lambda(p, bin('==', get(ref(p), 'owner'), b.who as Expr))) },
+    read: n => {
+      if (!isCall(n, 'filter') || n.args.length !== 2 || !isCall(n.args[0], 'flatten') || !isCall(n.args[0].args[0], 'spaces') || !lam(n.args[1])) return null
+      const l = n.args[1]
+      if (!isBin(l.body, '==') || !isGet(l.body.left) || l.body.left.prop !== 'owner' || !isRef(l.body.left.target, l.param)) return null
+      return { who: l.body.right as Arg, board: n.args[0].args[0].args[0] }
+    },
+    start: env => ({ who: somePlayer(env), board: someBoard(env) }),
+    menu: { words: 'the pieces of a player on a board\u2026', wants: ['list', 'list:piece', 'any'], core: ['list:piece'] },
+  },
+  {
     id: 'directions', gives: 'list',
     say: () => ['every direction of', { blank: 'board' }],
     blanks: [{ key: 'board', as: 'board' }],
@@ -233,3 +248,21 @@ export const writeDraw = (d: Draw): Stmt => dealFromTop(d.pile, get(d.who, d.han
 /** "Move a piece n spaces along a track, stopping at the end": `move(p, space(B, str(min(spaceOf(p).index + n, count(spaces(B)) - 1))))`. */
 export interface Track { piece: Expr; n: Expr; board: Expr }
 export const writeTrack = (t: Track): Stmt => cmd('move', t.piece, call('space', t.board, call('str', call('min', bin('+', get(call('spaceOf', t.piece), 'index'), t.n), bin('-', call('count', call('spaces', t.board)), 1)))))
+
+/** Reads `move(p, space(B, str(min(spaceOf(p).index + n, count(spaces(B)) - 1))))` back into its blanks, or null. */
+export function readTrack(args: unknown[]): Track | null {
+  if (args.length !== 2) return null
+  const piece = args[0] as Expr
+  const to = args[1]
+  if (!isCall(to, 'space') || to.args.length !== 2) return null
+  const board = to.args[0] as Expr
+  const idx = to.args[1]
+  if (!isCall(idx, 'str') || idx.args.length !== 1) return null
+  const m = idx.args[0]
+  if (!isCall(m, 'min') || m.args.length !== 2) return null
+  const sum = m.args[0]
+  if (!isBin(sum, '+') || keyOf(sum.left) !== keyOf(get(call('spaceOf', piece), 'index'))) return null
+  const last = m.args[1]
+  if (!isBin(last, '-') || last.right !== 1 || !isCall(last.left, 'count') || keyOf(last.left.args[0]) !== keyOf(call('spaces', board))) return null
+  return { piece, n: sum.right as Expr, board }
+}
