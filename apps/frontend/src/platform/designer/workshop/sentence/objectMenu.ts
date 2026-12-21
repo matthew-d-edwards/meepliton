@@ -9,7 +9,7 @@ import { addEventRule } from '../rules/addWhen'
 import { EventChoice, eventPhrase, spaceProps } from '../rules/events'
 import type { SectionId } from '../sectionMap'
 import { assign, bin, call, cmd, get, hasOneOfYours, isGet, isNothing, isRef, isSomething, keyOf, lambda, lit, not, ref } from './ast'
-import { dealFromTop, directionsOfBoard, writePattern, writeTrack } from './patterns'
+import { HOOKS, dealFromTop, directionsOfBoard, writePattern, writeTrack } from './patterns'
 import { amountKinds, generalNoun, itemsOf, pickClass } from './picks'
 import { Env, HIDDEN_COLUMNS, baseEnv, noPlayerHere, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { spaced } from './words'
@@ -84,7 +84,10 @@ const MAKE_ROWS: { id: string; label: string; go?: SectionId; makes?: 'value'; h
 export function objectsOf(env: Env): ObjectRow[] {
   const out: ObjectRow[] = []
   if (env.actionId !== undefined || env.inPrompt) out.push({ kind: 'this', id: 'this', label: env.inPrompt ? 'This answer' : 'This move', heading: '' })
-  else if (env.events.length > 0 || env.pieceVars.length > 0) out.push({ kind: 'this', id: 'this', label: 'This event', heading: '' })
+  else if (env.selfCalc !== undefined) {
+    const typed = [...env.pieceVars, ...env.playerVars, ...(env.placeVars ?? [])].filter(n => env.inputVars?.includes(n))
+    if (typed.length > 0) out.push({ kind: 'this', id: 'this', label: typed.length === 1 ? sentenceCase(spaced(typed[0])) : 'The inputs', heading: '' })
+  } else if (env.events.length > 0 || env.pieceVars.length > 0) out.push({ kind: 'this', id: 'this', label: 'This event', heading: '' })
   for (const z of env.def.zones) if (z.id) out.push({ kind: 'place', id: z.id, label: z.label || spaced(z.id), heading: 'Places' })
   const dice = dieSets(env.def)
   for (const c of env.def.components) if (c.id && !dice.some(d => d.id === c.id)) out.push({ kind: 'piece', id: c.id, label: sentenceCase(spaced(c.id)), heading: 'Pieces' })
@@ -201,10 +204,31 @@ function thisActions(env: Env): Starter<Stmt>[] {
     const by = amountKinds(p, env.def)?.by
     for (const d of dests) if (from) out.push({ id: `moveAmounts-${p.name}-${d.id}`, label: `Move ${said(ref(p.name))} to ${d.label}`, make: mk(() => cmd('moveAmounts', from, d.node, ref(p.name), ...(by ? [lit(by)] : []))) })
   }
+  // A property of a piece the designer made (king): set by a step, so a later test can ask it.
+  for (const nm of pieceNouns(env)) {
+    for (const v of pieceProps(env.def)) {
+      const target = get(ref(nm), v.id)
+      const kind = varType(v as never)
+      if (kind === 'number') { out.push({ id: `addp-${nm}-${v.id}`, label: `Add to ${said(ref(nm))}\u2019s ${spaced(v.id)}`, make: mk(() => assign(target, bin('+', target, 1))) }) }
+      else out.push({ id: `setp-${nm}-${v.id}`, label: `Set ${said(ref(nm))}\u2019s ${spaced(v.id)} to ${kind === 'bool' ? 'yes' : '\u2026'}`, make: mk(() => assign(target, kind === 'bool' ? true : kind === 'text' ? lit('') : 0)) })
+    }
+  }
+  // A space the move has a pick of: the piece standing on it goes out of the game.
+  for (const sp of env.params.filter(x => pickClass(x) === 'one' && !x.numeric && itemsOf(x.from, env.def) === 'space')) {
+    out.push({ id: `removeOn-${sp.name}`, label: `Remove the ${generalNoun(env.def)} on ${said(ref(sp.name))}`, make: mk(() => cmd('destroy', call('last', ref(sp.name)))) })
+  }
   if (env.inPrompt) {
     out.push({ id: 'resume', label: 'Go ahead with the move the player was about to make', make: mk(() => cmd('resume')) })
     out.push({ id: 'cancel', label: 'Cancel the move the player was about to make', make: mk(() => cmd('cancel')) })
   }
+  return out
+}
+
+/** The values pieces carry that the designer made (a king flag): one entry for each, whichever kind of piece has it. */
+export function pieceProps(def: GameDefinition): { id: string; type?: string; initial?: unknown }[] {
+  const seen = new Set<string>()
+  const out: { id: string; type?: string; initial?: unknown }[] = []
+  for (const c of def.components) for (const v of c.vars ?? []) if (v.id && !seen.has(v.id)) { seen.add(v.id); out.push(v as { id: string; type?: string; initial?: unknown }) }
   return out
 }
 
@@ -217,6 +241,11 @@ function valueActions(env: Env, id: string): Starter<Stmt>[] {
   const kind = varType(v)
   const dc = declaredChoices(env.def, id)
   const out: Starter<Stmt>[] = []
+  if (kind === 'piece') {
+    for (const nm of pieceNouns(env)) out.push({ id: `setPiece-${id}-${nm}`, label: `Set ${sentenceCase(describe(target, env) ?? id).toLowerCase()} to ${describe(ref(nm), env) ?? nm}`, make: mk(() => assign(target, ref(nm))) })
+    out.push({ id: `clear-${id}`, label: `Clear ${describe(target, env) ?? id}`, make: mk(() => assign(target, null)) })
+    return out
+  }
   if (kind === 'number') {
     out.push({ id: `add-${id}`, label: 'Add', make: mk(() => assign(target, bin('+', target, 1))) })
     out.push({ id: `sub-${id}`, label: 'Take away', make: mk(() => assign(target, bin('-', target, 1))) })
@@ -443,7 +472,8 @@ function amountStarters(env: Env): Starter<Expr>[] {
 /** What each object can be asked, as whole "subject, test, value" sentences in the game's own words. */
 export function testsOf(env: Env, obj: ObjectRow): Starter<Expr>[] {
   const out: Starter<Expr>[] = []
-  const self = (): Expr => ref(env.noMe ? 'current' : 'me')
+  const selfName = env.noMe ? 'current' : 'me'
+  const self = (): Expr => ref(selfName)
   const said = (n: Expr): string => describe(n, env) ?? 'it'
   const hasMe = !noPlayerHere(env)
   switch (obj.kind) {
@@ -453,6 +483,14 @@ export function testsOf(env: Env, obj: ObjectRow): Starter<Expr>[] {
       const first: Expr = dc ? (typeof dc.values[0] === 'number' ? dc.values[0] : lit(String(dc.values[0]))) : 0
       if (env.events.includes('new')) out.push({ id: 'newIs', label: 'The new value is\u2026', opensValue: true, make: () => bin('==', ref('new'), first) })
       for (const nm of pieceNouns(env).slice(0, 2)) for (const col of cols.slice(0, 3)) out.push({ id: `is-${nm}-${col}`, label: `${sentenceCase(said(ref(nm)))}\u2019s ${spaced(col)} is\u2026`, opensValue: true, make: () => bin('==', get(ref(nm), col), firstColumnValue(env.def, col)) })
+      // Whose a piece is: "belongs to…" starts as the first player (or you).
+      if (env.def.components.some(c => c.scope === 'player')) for (const nm of pieceNouns(env).slice(0, 2)) {
+        out.push({ id: `owner-${nm}`, label: `${sentenceCase(said(ref(nm)))} belongs to\u2026`, opensValue: true, make: () => bin('==', get(ref(nm), 'owner'), hasMe && env.selfCalc === undefined ? ref(selfName) : call('first', ref('players'))) })
+      }
+      for (const v of env.def.vars.filter(x => x.compute === undefined && varType(x) === 'piece' && (x.scope === 'shared' || hasMe))) {
+        const sv: Expr = v.scope === 'shared' ? ref(v.id) : get(self(), v.id)
+        for (const nm of pieceNouns(env).slice(0, 2)) out.push({ id: `same-${nm}-${v.id}`, label: `${sentenceCase(said(ref(nm)))} is ${said(sv)}`, make: () => bin('==', ref(nm), sv) })
+      }
       out.push(...spaceStarters(env), ...amountStarters(env))
       break
     }
@@ -468,8 +506,10 @@ export function testsOf(env: Env, obj: ObjectRow): Starter<Expr>[] {
     case 'board': out.push(...boardStarters(env, obj.id)); break
     case 'value': {
       const v = env.def.vars.find(x => x.id === obj.id)
-      if (!v || v.compute !== undefined || varType(v) !== 'number' || (v.scope !== 'shared' && !hasMe)) break
+      if (!v || v.compute !== undefined || (v.scope !== 'shared' && !hasMe)) break
       const sv: Expr = v.scope === 'shared' ? ref(v.id) : get(self(), v.id)
+      if (varType(v) === 'piece') { out.push({ id: `nothing-${v.id}`, label: `${sentenceCase(said(sv))} is nothing`, make: () => bin('==', sv, null) }, { id: `something-${v.id}`, label: `${sentenceCase(said(sv))} is a piece`, make: () => bin('!=', sv, null) }); break }
+      if (varType(v) !== 'number') break
       out.push({ id: `atLeast-${v.id}`, label: `${sentenceCase(said(sv))} is at least\u2026`, make: () => bin('>=', sv, 1) })
       break
     }
@@ -500,6 +540,8 @@ function rebindStarters<T>(list: Starter<T>[]): Starter<T>[] {
 export const stepStarters = (env: Env): Starter<Stmt>[] => (env.noMe ? rebindStarters(stepMenu(env)) : stepMenu(env))
 export const conditionStarters = (env: Env): Starter<Expr>[] => conditionMenu(env)
 export const defaultCondition = (env: Env): Expr => (env.noMe ? rebindMe(defaultConditionRaw(env)) : defaultConditionRaw(env))
+
+HOOKS.defaultCondition = defaultCondition
 
 export { withPiece, withPlayer }
 

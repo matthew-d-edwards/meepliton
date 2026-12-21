@@ -259,6 +259,8 @@ function refPhrase(name: string, cx: Cx): string {
   if (env.events.includes(name) && (env.eventWords?.[name] ?? EVENT_PHRASES[name])) return env.eventWords?.[name] ?? EVENT_PHRASES[name]
   const r = env.remembered?.find(x => x.name === name)
   if (r) return localPhrase(name, rememberedKind(r.kind), undefined, cx.used)
+  // A calculation's own typed input is called by its name: "the piece", "the space".
+  if (env.selfCalc !== undefined && env.inputVars?.includes(name) && (env.pieceVars.includes(name) || env.playerVars.includes(name) || env.placeVars?.includes(name))) return `the ${spaced(name)}`
   if (env.playerVars.includes(name)) return name === 'player' ? 'the player' : name === 'previous' ? 'the previous player' : 'that player'
   if (env.pieceVars.includes(name)) return name === 'piece' ? 'the piece that moved' : 'that piece'
   if (env.placeVars?.includes(name)) return 'that space'
@@ -361,6 +363,7 @@ function sayPattern(e: Node, cx: Cx): string | null {
 }
 function sayBlank(p: Pattern, key: string, v: Arg | undefined, cx: Cx): string {
   if (p.blanks.find(b => b.key === key)?.as === 'dir' && isNode(v) && v.op === 'lit') return directionWord(v.value)
+  if (p.blanks.find(b => b.key === key)?.as === 'dirs' && isNode(v) && v.op === 'list') return v.items.map(i => (isNode(i) && i.op === 'lit' ? directionWord(i.value) : say(i, cx))).join(' and ')
   return say(v, cx)
 }
 

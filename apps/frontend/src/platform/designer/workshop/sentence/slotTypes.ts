@@ -85,7 +85,7 @@ export function listChoices(env: Env): Choice[] {
   out.push({ node: ref('order'), label: 'the players in turn order' })
   for (const p of listPicks(env)) out.push({ node: ref(p.name), label: describe(ref(p.name), env) ?? p.name })
   for (const r of env.remembered ?? []) if (r.kind === 'list' || r.kind === 'place') out.push({ node: ref(r.name), label: describe(ref(r.name), env) ?? r.name })
-  for (const nm of env.inputVars ?? []) out.push({ node: ref(nm), label: describe(ref(nm), env) ?? nm })
+  for (const nm of (env.inputVars ?? []).filter(n => !env.pieceVars.includes(n) && !env.playerVars.includes(n) && !(env.placeVars ?? []).includes(n))) out.push({ node: ref(nm), label: describe(ref(nm), env) ?? nm })
   return out
 }
 
@@ -112,6 +112,7 @@ export function varType(v: VarDef): SlotType {
 /** The type of a piece column from the values it takes. */
 function columnType(def: GameDefinition, prop: string): SlotType {
   if (prop === 'id' || prop === 'kind') return 'text'
+  if (prop === 'owner') return 'player'
   const vs = knownProps(def).get(prop) ?? []
   if (vs.length === 0) return prop === 'row' || prop === 'col' ? 'number' : 'any'
   if (vs.every(v => typeof v === 'number')) return 'number'
@@ -749,6 +750,7 @@ export const COMPARE_WORDS: Record<string, string> = { '==': 'is', '!=': 'is not
 export function firstValueFor(env: Env, subject: Expr): Expr {
   if (isGet(subject)) { const v = knownProps(env.def).get(subject.prop)?.[0]; if (v !== undefined) return typeof v === 'string' ? lit(v) : v }
   const t = typeOf(subject, env)
+  if (t === 'player') return call('first', ref('players'))
   return t === 'text' ? lit('') : t === 'bool' ? true : 1
 }
 

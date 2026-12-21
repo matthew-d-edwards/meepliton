@@ -4,7 +4,7 @@
 // with each blank in its place. The editor draws any row with `PatternSlot` (Formula.tsx); `words.ts` reads the same row, so they cannot disagree.
 // Also here: the Move… presets (deal, draw, the top of a pile), which are steps rather than values.
 import type { Expr, GameDefinition, Stmt } from '../../../../engine/types'
-import { Arg, bin, call, cmd, get, hasOneOf, isBin, isCall, isGet, isLambda, isRef, isSomething, keyOf, lambda, lit, readHasOneOf, ref } from './ast'
+import { Arg, bin, call, cmd, get, hasOneOf, isBin, isCall, isGet, isLambda, isLit, isObj, isRef, isSomething, keyOf, lambda, lit, readHasOneOf, ref } from './ast'
 import { type Env, freshName } from './env'
 import { itemsOf, pickClass } from './picks'
 import type { SlotType } from './slotTypes'
@@ -13,8 +13,8 @@ import type { SlotType } from './slotTypes'
 export type Blanks = Record<string, Arg>
 export interface Blank {
   key: string
-  /** value: a formula slot; list: a list slot; player: a player menu; board: a board menu; dir: the board's directions as chips. */
-  as: 'value' | 'list' | 'player' | 'board' | 'dir'
+  /** value: a formula slot; list: a list slot; player: a player menu; board: a board menu; dir: the board's directions as chips; dirs: several of them, as ticks; test: a condition line. */
+  as: 'value' | 'list' | 'player' | 'board' | 'dir' | 'dirs' | 'test'
   want?: SlotType
 }
 export interface Pattern {
@@ -34,6 +34,10 @@ export interface Pattern {
 const isMe = (e: unknown): boolean => isRef(e, 'me')
 const isNum = (e: unknown): e is number => typeof e === 'number'
 const sameKey = (a: unknown, b: unknown): boolean => keyOf(a) === keyOf(b)
+const KNOWN_DIRS = new Set(['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw', 'next', 'prev'])
+const isListNode = (n: unknown): n is { op: 'list'; items: Expr[] } => isObj(n) && (n as { op: string }).op === 'list' && Array.isArray((n as { items?: unknown }).items)
+/** A node that can only be a list (a list written out, a few calls that give lists). */
+const looksListy = (n: unknown): boolean => isListNode(n) || readPattern(n)?.pattern.gives.startsWith('list') === true || (isCall(n) && ['filter', 'map', 'take', 'drop', 'reverse', 'ray', 'linked', 'spaces', 'flatten', 'range', 'directions', 'sortBy', 'distinct'].includes(n.fn))
 const lam = (a: Arg | undefined): a is Extract<Arg, { op: 'lambda' }> => a !== undefined && isLambda(a)
 
 /** The directions a board's links lead, in the order a designer expects (grid: up, down, left, right, then the diagonals). */
@@ -61,6 +65,9 @@ function someSpace(env: Env): Expr {
 }
 const someBoard = (env: Env): Expr => ref((env.def.boards ?? [])[0]?.id ?? 'board')
 const somePlayer = (env: Env): Expr => (env.playerVars[0] !== undefined && env.noMe ? ref(env.playerVars[0]) : ref(env.noMe ? 'current' : 'me'))
+
+/** Set by objectMenu.ts (which imports this file): the first test a new "if" starts with. */
+export const HOOKS: { defaultCondition?: (env: Env) => Expr } = {}
 
 export const PATTERNS: Pattern[] = [
   // ── Tests ──────────────────────────────────────────────────────────────────
@@ -181,6 +188,83 @@ export const PATTERNS: Pattern[] = [
     },
     start: env => ({ who: somePlayer(env), board: someBoard(env) }),
     menu: { words: 'the pieces of a player on a board\u2026', wants: ['list', 'list:piece', 'any'], core: ['list:piece'] },
+  },
+
+  {
+    // `["nw", "ne"]`: some of the board's directions, ticked on chips.
+    id: 'theseDirs', gives: 'list',
+    say: () => ['these directions:', { blank: 'dirs' }],
+    blanks: [{ key: 'dirs', as: 'dirs' }],
+    write: b => b.dirs as Expr,
+    read: n => (isListNode(n) && n.items.length > 0 && n.items.every(i => isLit(i) && KNOWN_DIRS.has(i.value)) ? { dirs: n as Expr } : null),
+    start: env => ({ dirs: { op: 'list', items: (directionsOfBoard(env.def).filter(d => d.length === 2).slice(0, 2).length === 2 ? directionsOfBoard(env.def).filter(d => d.length === 2).slice(0, 2) : directionsOfBoard(env.def).slice(0, 2)).map(lit) } as Expr }),
+    menu: { words: 'these directions\u2026', wants: ['list', 'list:piece', 'list:space', 'list:player', 'any'], core: ['list'] },
+  },
+  {
+    // `map(filter(map(D, d => take(ray(S, d), N)), r => count(r) == N), r => last(r))`: the space N steps along each of the directions, where there is one.
+    id: 'spacesFrom', gives: 'list:space',
+    say: () => ['the spaces', { blank: 'n' }, 'steps from', { blank: 'from' }, 'going', { blank: 'dirs' }],
+    blanks: [{ key: 'n', as: 'value', want: 'number' }, { key: 'from', as: 'value', want: 'space' }, { key: 'dirs', as: 'list' }],
+    write: (b, env) => {
+      const d = freshName(env, 'd'); const r = freshName(env, 'r')
+      const along = call('map', b.dirs as Expr, lambda(d, call('take', call('ray', b.from as Expr, ref(d)), b.n as Expr)))
+      return call('map', call('filter', along, lambda(r, bin('==', call('count', ref(r)), b.n as Expr))), lambda(r, call('last', ref(r))))
+    },
+    read: node => {
+      if (!isCall(node, 'map') || node.args.length !== 2 || !lam(node.args[1]) || !isCall(node.args[1].body, 'last')) return null
+      const f = node.args[0]
+      if (!isCall(f, 'filter') || f.args.length !== 2 || !lam(f.args[1])) return null
+      const along = f.args[0]
+      if (!isCall(along, 'map') || along.args.length !== 2 || !lam(along.args[1])) return null
+      const t = along.args[1].body
+      if (!isCall(t, 'take') || t.args.length !== 2 || !isCall(t.args[0], 'ray') || t.args[0].args.length !== 2 || !isRef(t.args[0].args[1], along.args[1].param)) return null
+      const n = t.args[1] as Expr
+      const test = f.args[1].body
+      if (!isBin(test, '==') || !isCall(test.left, 'count') || !isRef(test.left.args[0], f.args[1].param) || !sameKey(test.right, n)) return null
+      return { n, from: t.args[0].args[0] as Expr, dirs: along.args[0] as Expr }
+    },
+    start: env => ({ n: 1, from: someSpace(env), dirs: { op: 'list', items: directionsOfBoard(env.def).slice(0, 4).map(lit) } as Expr }),
+    menu: { words: 'the spaces some steps away\u2026', wants: ['list', 'list:piece', 'list:space', 'any'], core: ['list', 'list:space'] },
+  },
+  {
+    // The piece in the middle of two spaces in a line, two steps apart: on the first space of the ray from one that ends on the other.
+    id: 'between', gives: 'piece',
+    say: () => ['the piece between', { blank: 'from' }, 'and', { blank: 'to' }],
+    blanks: [{ key: 'from', as: 'value', want: 'space' }, { key: 'to', as: 'value', want: 'space' }],
+    write: (b, env) => {
+      const d = freshName(env, 'd'); const r = freshName(env, 'r')
+      const rays = call('map', call('directions', get(b.from as Expr, 'board')), lambda(d, call('take', call('ray', b.from as Expr, ref(d)), 2)))
+      const hit = call('filter', rays, lambda(r, bin('&&', bin('==', call('count', ref(r)), 2), bin('==', call('last', ref(r)), b.to as Expr))))
+      return call('last', call('first', call('first', hit)))
+    },
+    read: node => {
+      if (!isCall(node, 'last') || node.args.length !== 1 || !isCall(node.args[0], 'first') || node.args[0].args.length !== 1 || !isCall(node.args[0].args[0], 'first') || node.args[0].args[0].args.length !== 1) return null
+      const hit = node.args[0].args[0].args[0]
+      if (!isCall(hit, 'filter') || hit.args.length !== 2 || !lam(hit.args[1])) return null
+      const rays = hit.args[0]
+      if (!isCall(rays, 'map') || rays.args.length !== 2 || !lam(rays.args[1]) || !isCall(rays.args[0], 'directions')) return null
+      const t = rays.args[1].body
+      if (!isCall(t, 'take') || t.args[1] !== 2 || !isCall(t.args[0], 'ray') || t.args[0].args.length !== 2) return null
+      const test = hit.args[1].body
+      if (!isBin(test, '&&') || !isBin(test.right, '==') || !isCall(test.right.left, 'last')) return null
+      return { from: t.args[0].args[0] as Expr, to: test.right.right }
+    },
+    start: env => ({ from: someSpace(env), to: someSpace(env) }),
+    menu: { words: 'the piece between two spaces\u2026', wants: ['piece', 'any'], core: ['piece'] },
+  },
+  {
+    // `cond(T, A, B)` for lists: one list when something is so, another when it is not.
+    id: 'listIf', gives: 'list',
+    say: () => ['if', { blank: 'test' }, 'then', { blank: 'yes' }, 'otherwise', { blank: 'no' }],
+    blanks: [{ key: 'test', as: 'test' }, { key: 'yes', as: 'list' }, { key: 'no', as: 'list' }],
+    write: b => ({ op: 'cond', if: b.test as Expr, then: b.yes as Expr, else: b.no as Expr }),
+    read: n => {
+      if (!isObj(n) || n.op !== 'cond') return null
+      const c = n as unknown as { if: Expr; then: Expr; else: Expr }
+      return looksListy(c.then) && looksListy(c.else) ? { test: c.if, yes: c.then, no: c.else } : null
+    },
+    start: env => ({ test: HOOKS.defaultCondition ? HOOKS.defaultCondition(env) : bin('==', 1, 1), yes: { op: 'list', items: directionsOfBoard(env.def).slice(0, 2).map(lit) } as Expr, no: { op: 'list', items: directionsOfBoard(env.def).slice(0, 2).map(lit) } as Expr }),
+    menu: { words: 'depends on something\u2026', wants: ['list', 'list:space', 'list:piece', 'list:player', 'any'], core: ['list'] },
   },
   {
     id: 'directions', gives: 'list',

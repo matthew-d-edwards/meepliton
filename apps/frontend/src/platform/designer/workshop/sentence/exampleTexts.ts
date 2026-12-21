@@ -1,7 +1,7 @@
 // Test helper: every expression and script in a game definition, with the names in scope where it sits. The examples keep their
 // rules as source text; the parsed form comes from `fixtures/example-asts.json` (made by `scripts/genExampleAsts.ts`).
 import type { Expr, GameDefinition, RuleDef, Stmt } from '../../../../engine/types'
-import { Env, baseEnv, envForAction, envForRule } from './env'
+import { Env, baseEnv, envForAction, envForCalc, envForRule } from './env'
 
 export interface Piece { game: string; where: string; kind: 'expr' | 'script'; text: string; env: Env }
 
@@ -39,7 +39,7 @@ export function piecesOf(game: string, def: GameDefinition): Piece[] {
     // A time-out that names one of the answers is that answer, not steps.
     if (!(q.choices ?? []).some(c => c.id === q.onTimeout)) add(`prompt ${q.id} onTimeout`, 'script', q.onTimeout, env)
   }
-  for (const f of def.functions ?? []) add(`calc ${f.id}`, 'expr', f.body, baseEnv(def, { inputVars: f.params, numberVars: f.params }))
+  for (const f of def.functions ?? []) add(`calc ${f.id}`, 'expr', f.body, envForCalc(def, f))
   for (const v of def.vars ?? []) add(`value ${v.id}`, 'expr', v.compute, baseEnv(def))
   for (const p of def.procedures ?? []) add(`routine ${p.id}`, 'script', p.body, baseEnv(def, { inputVars: p.params, numberVars: p.params }))
   if (def.result?.score !== undefined) add('result score', 'expr', def.result.score, baseEnv(def))

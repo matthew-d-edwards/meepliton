@@ -71,6 +71,39 @@ function withLists(def: GameDefinition): GameDefinition {
   return d.vars && d.zones && d.components && d.phases && d.actions ? def : { ...def, vars: d.vars ?? [], zones: d.zones ?? [], components: d.components ?? [], phases: d.phases ?? [], actions: d.actions ?? [] }
 }
 
+/** What a calculation's input stands for, when the designer said: a piece, a player or a space. Untyped inputs are anything. */
+export type InputKind = 'piece' | 'player' | 'space'
+export const inputKindsOf = (def: GameDefinition, fnId: string): Record<string, InputKind> => def.builder?.inputs?.[fnId] ?? {}
+
+/** Set what one input of a calculation stands for (kind undefined: anything), or, given `renamedTo`, carry it to the input's new name. */
+export function setInputKind(def: GameDefinition, fnId: string, param: string, kind?: InputKind, renamedTo?: string): GameDefinition {
+  const all = { ...(def.builder?.inputs ?? {}) }
+  const mine = { ...(all[fnId] ?? {}) }
+  if (renamedTo !== undefined) { if (mine[param] === undefined) return def; mine[renamedTo] = mine[param]; delete mine[param] }
+  else if (param === '') return def
+  else if (kind === undefined) delete mine[param]
+  else mine[param] = kind
+  if (Object.keys(mine).length === 0) delete all[fnId]; else all[fnId] = mine
+  const { inputs: _drop, ...rest } = { v: 1 as const, blocks: [], ...(def.builder ?? {}) } as NonNullable<GameDefinition['builder']>
+  void _drop
+  return { ...def, builder: Object.keys(all).length === 0 ? rest : { ...rest, inputs: all } }
+}
+/** A calculation was renamed: its inputs' kinds go with it. */
+export function moveInputKinds(def: GameDefinition, from: string, to: string): GameDefinition {
+  const k = def.builder?.inputs?.[from]
+  if (!k || !def.builder) return def
+  const inputs = { ...(def.builder.inputs ?? {}) }
+  delete inputs[from]; inputs[to] = k
+  return { ...def, builder: { ...def.builder, inputs } }
+}
+
+/** The names a calculation's body can use: its inputs, each as the kind of thing it stands for. */
+export function envForCalc(def: GameDefinition, f: { id: string; params: string[] }): Env {
+  const kinds = inputKindsOf(def, f.id)
+  const of = (k: InputKind): string[] => f.params.filter(x => kinds[x] === k)
+  return baseEnv(def, { noMe: true, inputVars: f.params, numberVars: f.params.filter(x => kinds[x] === undefined), pieceVars: of('piece'), playerVars: of('player'), placeVars: of('space'), selfCalc: f.id })
+}
+
 export function baseEnv(def: GameDefinition, over: Partial<Env> = {}): Env {
   return { def: withLists(def), params: [], events: [], playerVars: [], pieceVars: [], numberVars: [], procedures: (def.procedures ?? []).map(p => ({ id: p.id, params: p.params })), ...over }
 }
@@ -214,7 +247,7 @@ export function knownProps(def: GameDefinition): Map<string, PropValue[]> {
     for (const [k, vs] of Object.entries(c.product ?? {})) vs.forEach(v => add(k, v))
     for (const [k, v] of Object.entries(c.props ?? {})) add(k, v)
     for (const it of c.items ?? []) for (const [k, v] of Object.entries(it.props ?? {})) (Array.isArray(v) ? v : [v]).forEach(x => add(k, x))
-    for (const raw of c.vars ?? []) { add(raw.id, undefined); for (const x of declaredValues(raw)) add(raw.id, x) }
+    for (const raw of c.vars ?? []) { add(raw.id, undefined); for (const x of declaredValues(raw)) add(raw.id, x); if ((raw as { type?: string }).type === 'toggle') { add(raw.id, false); add(raw.id, true) } }
   }
   return new Map([...out].map(([k, v]) => [k, [...v]]))
 }
@@ -382,6 +415,7 @@ function describeOwn(n: Expr | Arg, env: Env): string | null {
     const ew = env.events.includes(nm) ? env.eventWords?.[nm] : undefined
     if (ew) return ew
     if (nm === 'thing' && env.events.includes('thing')) return 'the thing that changed'
+    if (env.selfCalc !== undefined && env.inputVars?.includes(nm) && (env.pieceVars.includes(nm) || env.playerVars.includes(nm) || env.placeVars?.includes(nm))) return `the ${spaced(nm)}`
     if (env.playerVars.includes(nm)) return nm === 'player' ? 'the player' : nm === 'previous' ? 'the previous player' : 'that player'
     if (env.pieceVars.includes(nm)) return nm === 'piece' ? 'the piece that moved' : nm === 'card' ? 'the piece being drawn' : nm === 'link' ? 'the link being drawn' : 'that piece'
     if (env.placeVars?.includes(nm)) return 'that space'
@@ -450,6 +484,8 @@ export type Expect = 'place' | 'piece' | 'player' | 'players' | 'number' | 'any'
 export interface Choice { node: Expr; label: string }
 
 /** No player is in reach: the game's start, a stage's start or end. "You" and "the next player" mean nothing there. */
+/** The inputs of a calculation that the designer did not say stand for a piece, a space or a player: any of them could be a player. */
+const typelessInputs = (env: Env): string[] => (env.inputVars ?? []).filter(n => !env.pieceVars.includes(n) && !(env.placeVars ?? []).includes(n))
 export const noPlayerHere = (env: Env): boolean => env.actionId === undefined && !env.noMe && !env.inPrompt && !env.events.includes('me') && env.playerVars.length === 0 && env.inputVars === undefined
 
 /** The players whose own things a menu offers. Inside a move it is you, never both "your" and "the current player's". */
@@ -460,7 +496,7 @@ const playerSelves = (env: Env): Expr[] => [ref('me'), ref('current'), call('nex
 /** Every place a rule can name: shared places, and each player's own places seen through a player. */
 function placeChoices(env: Env): Choice[] {
   const out: Choice[] = []
-  const owners = [...selfOwners(env), call('next', ref('me')), ...env.playerVars.map(ref), ...(env.inputVars ?? []).map(ref)]
+  const owners = [...selfOwners(env), call('next', ref('me')), ...env.playerVars.map(ref), ...typelessInputs(env).map(ref)]
   for (const pv of env.placeVars ?? []) out.push({ node: ref(pv), label: describe(ref(pv), env) ?? pv })
   for (const p of env.params) {
     if (pickClass(p) === 'one' && itemsOf(p.from, env.def) === 'space') out.push({ node: ref(p.name), label: describe(ref(p.name), env) ?? p.name })
@@ -478,7 +514,7 @@ function placeChoices(env: Env): Choice[] {
 /** The boards a rule may name: a shared one as it is, a per-player one through each player in reach (`me.mat`). */
 export function boardChoices(env: Env): Choice[] {
   const out: Choice[] = []
-  const owners = [...selfOwners(env), call('next', ref('me')), ...env.playerVars.map(ref), ...(env.inputVars ?? []).map(ref)]
+  const owners = [...selfOwners(env), call('next', ref('me')), ...env.playerVars.map(ref), ...typelessInputs(env).map(ref)]
   for (const b of env.def.boards ?? []) {
     if (!b.id) continue
     if (b.scope !== 'player') out.push({ node: ref(b.id), label: b.label || b.id })
@@ -537,14 +573,14 @@ function numberChoices(env: Env): Choice[] {
   }
   for (const pl of placeChoices(env)) out.push({ node: call('count', pl.node), label: `the number of pieces in ${pl.label}` })
   out.push({ node: call('count', ref('players')), label: 'the number of players' })
-  for (const f of env.def.functions ?? []) if (f.id) out.push({ node: call(f.id, ...f.params.map(() => 0 as Expr)), label: spaced(f.id) })
+  for (const f of env.def.functions ?? []) if (f.id) out.push({ node: call(f.id, ...callArgsFor(env, f)), label: spaced(f.id) })
   return out
 }
 
 function propChoices(env: Env): Choice[] {
   const out: Choice[] = []
   for (const [nm, sub] of Object.entries(env.subjects ?? {})) for (const c of sub.cols) { const n = get(ref(nm), c); out.push({ node: n, label: describe(n, env) ?? c }) }
-  const props = [...knownProps(env.def).keys()].filter(k => !HIDDEN_COLUMNS.has(k))
+  const props = [...knownProps(env.def).keys()].filter(k => !HIDDEN_COLUMNS.has(k)).concat(env.def.components.some(c => c.scope === 'player') ? ['owner'] : [])
   for (const pc of pieceChoices(env)) for (const p of props) { const n = get(pc.node, p); const d = describe(n, env); if (d) out.push({ node: n, label: d }) }
   return out
 }
@@ -561,6 +597,16 @@ export function rebindMe<T>(x: T): T {
     return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, rebindMe(v)])) as T
   }
   return x
+}
+
+/** A first value for each input of a calculation: a piece, player or space the rule can name where the input says it stands for one, else 0. */
+export function callArgsFor(env: Env, f: { id: string; params: string[] }): Expr[] {
+  const kinds = inputKindsOf(env.def, f.id)
+  return f.params.map(nm => {
+    const k = kinds[nm]
+    const first = k === 'piece' ? pieceChoices(env)[0] : k === 'player' ? playerChoices(env)[0] : k === 'space' ? [...(env.placeVars ?? []).map(ref), ...env.params.filter(p => pickClass(p) === 'one' && !p.numeric && itemsOf(p.from, env.def) === 'space').map(p => ref(p.name))].map(node => ({ node }))[0] : undefined
+    return (first?.node ?? 0) as Expr
+  })
 }
 
 export function choicesFor(env: Env, expect: Expect): Choice[] {

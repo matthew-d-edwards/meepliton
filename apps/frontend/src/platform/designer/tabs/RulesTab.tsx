@@ -412,7 +412,7 @@ export function NameField({ path, id, taken, onId }: { path: string; id: string;
 }
 
 /** The names a routine or calculation is given when it is used: one box each, and renaming one renames it wherever the body uses it. */
-export function InputsField({ path, values, onChange }: { path: string; values: string[]; onChange: (v: string[], renamed?: { from: string; to: string }) => void }) {
+export function InputsField({ path, values, onChange, kinds, onKind }: { path: string; values: string[]; onChange: (v: string[], renamed?: { from: string; to: string }) => void; kinds?: Record<string, string>; onKind?: (name: string, kind: 'piece' | 'player' | 'space' | undefined) => void }) {
   const add = (): void => { let n = 1; while (values.includes(`input${n}`)) n++; onChange([...values, values.includes('x') ? `input${n}` : 'x']) }
   return (
     <Field path={`${path}.params`} label="Inputs">
@@ -422,6 +422,9 @@ export function InputsField({ path, values, onChange }: { path: string; values: 
             {values.map((v, i) => (
               <li key={i} className="dz-chip">
                 <InputName value={v} others={values.filter((_, j) => j !== i)} disabled={x.readOnly} onRename={to => onChange(values.map((y, j) => (j === i ? to : y)), { from: v, to })} />
+                {onKind && <select className="dz-sl" aria-label={`What ${v} is`} value={kinds?.[v] ?? ''} disabled={x.readOnly} onChange={e => onKind(v, (e.target.value || undefined) as 'piece' | 'player' | 'space' | undefined)}>
+                  <option value="">anything</option><option value="piece">a piece</option><option value="player">a player</option><option value="space">a space</option>
+                </select>}
                 {!x.readOnly && <button type="button" aria-label={`Remove ${v}`} onClick={() => onChange(values.filter((_, j) => j !== i))}>{'\u2715'}</button>}
               </li>
             ))}

@@ -5,7 +5,7 @@ import { ReactNode } from 'react'
 import type { Expr, Lambda } from '../../../../engine/types'
 import { Arg, call, get, isBin, isNothing, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lambda, lit, ref, bin } from './ast'
 import { freshName } from './objectMenu'
-import { Choice, DeclaredChoices, Env, Expect, Remembered, boardChoices, isPiecePick, choiceLabel, choicesFor, declaredChoices, describe, isPlaceNode, knownProps, litOrNumber, playerish, userCall, valueNameOf } from './env'
+import { Choice, DeclaredChoices, Env, callArgsFor, inputKindsOf, Expect, Remembered, boardChoices, isPiecePick, choiceLabel, choicesFor, declaredChoices, describe, isPlaceNode, knownProps, litOrNumber, playerish, userCall, valueNameOf } from './env'
 import { MessageEditor, readMessage } from './LogMessage'
 import { Blank, PATTERNS, PATTERN_BY_ID, Pattern, directionWord, directionsOfBoard, readPattern, startPattern } from './patterns'
 import { pickClass } from './picks'
@@ -485,6 +485,7 @@ function classifyList(n: Expr | Arg | undefined, env: Env): LKind {
   if (listChoices(env).some(c => keyOf(c.node) === k)) return 'choice'
   if (isRef(n)) return 'choice'
   if (isGet(n) && isRef(n.target)) return 'choice'
+  if (readPattern(n)?.pattern.menu) return 'pattern'
   if (isNodeExpr(n) && n.op === 'list') return 'literal'
   if (!isCall(n)) return 'chip'
   if (userCall(n, env)) return 'call'
@@ -536,7 +537,7 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want, extr
     if (v === 'chip' || v === 'l:cur') return
     if (v.startsWith('l:')) { onChange(choices[Number(v.slice(2))].node); return }
     if (PATTERN_BY_ID.has(v)) { onChange(startPattern(v, env, node)); return }
-    if (v.startsWith('call:')) { const f = fns.find(x => x.id === v.slice(5)); if (f) onChange(call(f.id, ...f.params.map(() => 0 as Expr))); return }
+    if (v.startsWith('call:')) { const f = fns.find(x => x.id === v.slice(5)); if (f) onChange(call(f.id, ...callArgsFor(env, f))); return }
     if (v.startsWith('un:')) { onChange(call(v.slice(3), boards[0]?.node ?? ref('me'))); return }
     if (v === 'k:sortBy') { onChange(wrap((inner, nm, e2) => call('sortBy', inner, lambda(nm, defaultBody(e2, nm, ek))))()); return }
     if (v === 'k:spaces') { onChange(call('spaces', boards[0].node)); return }
@@ -564,6 +565,7 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want, extr
   const inner = (n: Arg | undefined): Expr => ex(n)
   const sub = (name: string, n: Expr, put: (v: Expr) => void, e2: Env = env): ReactNode => <ListSlot label={`${label}: ${name}`} node={n} env={e2} ro={ro} depth={depth + 1} onChange={put} />
 
+  if (kind === 'pattern') { const r = readPattern(node); if (r) return <PatternSlot label={label} pattern={r.pattern} blanks={r.blanks} env={env} ro={ro} depth={depth} lead={select} onChange={onChange} /> }
   if (kind === 'literal' && isNodeExpr(node) && node.op === 'list') {
     const items = node.items
     const setItems = (next: Expr[]): void => onChange({ ...node, items: next })
@@ -616,7 +618,7 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want, extr
       return (
         <span className="dz-fbox">{select}
           {uc.params.length > 0 && <span className="dz-fword">for</span>}
-          {uc.params.map((nm, i) => <span key={nm} className="dz-callarg">{argName(nm)}<FormulaSlot label={`${label}: input ${nm}`} node={inner(a[i])} env={env} ro={ro} mode="any" depth={depth + 1} onChange={v => setArg(i, v)} /></span>)}
+          {uc.params.map((nm, i) => <span key={nm} className="dz-callarg">{argName(nm)}<FormulaSlot label={`${label}: input ${nm}`} node={inner(a[i])} env={env} ro={ro} mode="any" want={inputWant(env, node.fn, nm)} depth={depth + 1} onChange={v => setArg(i, v)} /></span>)}
         </span>
       )
     }
@@ -639,7 +641,7 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want, extr
   }
 }
 
-const BLANK_WORDS: Record<string, string> = { from: 'start', dir: 'direction', board: 'board', space: 'space', who: 'player', n: 'how many' }
+const BLANK_WORDS: Record<string, string> = { from: 'start', to: 'end', dirs: 'directions', test: 'test', yes: 'then', no: 'otherwise', dir: 'direction', board: 'board', space: 'space', who: 'player', n: 'how many' }
 
 /** One row of the patterns table (patterns.ts) as its words with a menu or a chip set for each blank. `lead` stands for the first word: the menu that chose this row. */
 export function PatternSlot({ label, pattern, blanks, env, ro, depth = 0, lead, onChange }: { label: string; pattern: Pattern; blanks: Record<string, Arg>; env: Env; ro: boolean; depth?: number; lead?: ReactNode; onChange: (n: Expr) => void }) {
@@ -652,6 +654,8 @@ export function PatternSlot({ label, pattern, blanks, env, ro, depth = 0, lead, 
       case 'player': return <PickSlot label={name} node={node} env={env} expect="player" ro={ro} onChange={v => set(b.key, v)} />
       case 'board': return <PickBoard label={name} node={node} env={env} ro={ro} onChange={v => set(b.key, v)} />
       case 'dir': return <DirSlot label={name} node={node} env={env} ro={ro} depth={depth} onChange={v => set(b.key, v)} />
+      case 'dirs': return <DirsSlot label={name} node={node} env={env} ro={ro} onChange={v => set(b.key, v)} />
+      case 'test': return <CondLines inline expr={node} env={env} ro={ro} optional={false} onChange={v => set(b.key, v as Expr)} />
       default: return <FormulaSlot label={name} node={node} env={env} mode={b.want === 'number' ? 'number' : 'any'} want={b.want} ro={ro} depth={depth + 1} onChange={v => set(b.key, v)} />
     }
   }
@@ -672,6 +676,23 @@ function DirSlot({ label, node, env, ro, depth, onChange }: { label: string; nod
   const cur = isLit(node) ? node.value : null
   if (cur !== null && dirs.includes(cur)) return <ValueChips label={label} values={dirs.map(d => ({ id: d, label: directionWord(d) }))} current={cur} disabled={ro} onPick={id => onChange(lit(id))} />
   return <FormulaSlot label={label} node={node} env={env} mode="any" want="text" ro={ro} depth={depth + 1} onChange={onChange} />
+}
+
+/** Some of the board's directions: each a chip that is ticked or not. */
+function DirsSlot({ label, node, env, ro, onChange }: { label: string; node: Expr; env: Env; ro: boolean; onChange: (n: Expr) => void }) {
+  const all = directionsOfBoard(env.def)
+  const items = typeof node === 'object' && node !== null && (node as { op?: string }).op === 'list' ? (node as { items: Expr[] }).items : []
+  const on = items.filter(isLit).map(i => i.value)
+  const flip = (d: string): void => {
+    const next = on.includes(d) ? on.filter(x => x !== d) : [...on, d]
+    if (next.length === 0) return
+    onChange({ op: 'list', items: all.filter(x => next.includes(x)).concat(next.filter(x => !all.includes(x))).map(lit) })
+  }
+  return (
+    <span className="dz-chips" role="group" aria-label={label}>
+      {all.map(d => <button key={d} type="button" className={`dz-chipbtn dz-tap${on.includes(d) ? ' dz-on' : ''}`} aria-pressed={on.includes(d)} disabled={ro} onClick={() => flip(d)}>{directionWord(d)}</button>)}
+    </span>
+  )
 }
 
 function PickBoard({ label, node, env, onChange, ro }: { label: string; node: Expr; env: Env; onChange: (n: Expr) => void; ro: boolean }) {
@@ -734,6 +755,8 @@ export function PickSlot({ label, node, env, expect, onChange, ro }: { label: st
   )
 }
 
+const inputWant = (env: Env, fn: string, param: string): SlotType => inputKindsOf(env.def, fn)[param] ?? 'any'
+
 /** The inputs of one of the game's own calculations, each a choice from the game or a word or number typed in. */
 export function CallArgs({ node, env, onChange, ro }: { node: Expr; env: Env; onChange: (n: Expr) => void; ro: boolean }) {
   const uc = userCall(node, env)
@@ -743,7 +766,7 @@ export function CallArgs({ node, env, onChange, ro }: { node: Expr; env: Env; on
       {uc.args.map((a, i) => (
         <span key={i} className="dz-callarg">
           {argName(uc.params[i])}
-          <FormulaSlot label={`Input ${uc.params[i]} of ${uc.fn}`} node={a as Expr} env={env} mode="any" want="any" ro={ro}
+          <FormulaSlot label={`Input ${uc.params[i]} of ${uc.fn}`} node={a as Expr} env={env} mode="any" want={inputWant(env, uc.fn, uc.params[i])} ro={ro}
             onChange={n => onChange({ ...node, args: node.args.map((x, j) => (j === i ? n : x)) })} />
         </span>
       ))}

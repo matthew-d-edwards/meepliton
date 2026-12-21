@@ -36,7 +36,7 @@ describe('the Move… presets read back as they were chosen', () => {
 // ── The patterns table: every row reads what it writes, and reads the forms the examples are written in ─────────────────────────────
 
 import { PATTERNS, directionWord, directionsOfBoard, readPattern, startPattern, writePattern } from './patterns'
-import { bin, call, isLambda, lambda, not } from './ast'
+import { bin, call, isLambda, lambda, lit, not } from './ast'
 import { typeOf } from './slotTypes'
 import { sayExpr } from './words'
 
@@ -61,6 +61,10 @@ describe('the patterns table', () => {
     ray: { from: ref('s'), dir: { op: 'lit', value: 's' } },
     directions: { board: ref('grid') },
     piecesOn: { who: ref('me'), board: ref('grid') },
+    theseDirs: { dirs: { op: 'list', items: [lit('nw'), lit('ne')] } as Expr },
+    spacesFrom: { n: 2, from: ref('s'), dirs: ref('ds') },
+    between: { from: ref('s'), to: ref('t') },
+    listIf: { test: bin('==', ref('a'), 1), yes: { op: 'list', items: [lit('n')] } as Expr, no: { op: 'list', items: [lit('s')] } as Expr },
   }
   it('has a test case for every row', () => { expect(PATTERNS.map(p => p.id).sort()).toEqual(Object.keys(blanksFor).sort()) })
   for (const p of PATTERNS) {

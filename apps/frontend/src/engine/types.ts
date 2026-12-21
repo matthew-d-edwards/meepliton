@@ -53,6 +53,8 @@ export interface BuilderMeta {
   v: 1
   /** For example `{ grid: ['n', 's'] }`: which way each seat moves on a board. */
   facing?: Record<string, string[]>
+  /** What each input of a calculation stands for, so the editor offers the right menus: `{ jumps: { piece: 'piece' } }`. */
+  inputs?: Record<string, Record<string, 'piece' | 'player' | 'space'>>
   blocks: BuilderBlock[]
 }
 

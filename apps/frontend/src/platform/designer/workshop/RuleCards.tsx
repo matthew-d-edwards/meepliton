@@ -9,7 +9,7 @@ import { StageComfort } from './ComfortCard'
 import { MoveCard } from './rules/MoveCard'
 import { RuleUnit } from './rules/RuleUnit'
 import { FineScope, FineTune } from './sentence/FineTune'
-import { baseEnv } from './sentence/env'
+import { baseEnv, envForCalc, inputKindsOf, moveInputKinds, setInputKind } from './sentence/env'
 import { syncLineRule } from './blocks/endRules'
 import { ListCard, ResultCard, ScriptCard } from './sentence/Cards'
 
@@ -81,11 +81,12 @@ export function RoutineSentenceView({ def, index: i, update, readOnly }: { def: 
 export function CalcSentenceView({ def, index: i, update, readOnly }: { def: GameDefinition; index: number; update: Update; readOnly: boolean }) {
   const f = (def.functions ?? [])[i]
   const p = `functions[${i}]`
-  const env = baseEnv(def, { numberVars: f.params, inputVars: f.params, selfCalc: f.id })
+  const env = envForCalc(def, f)
   return (
     <FineScope>
-      {!readOnly && <NameField path={p} id={f.id} taken={[...(def.procedures ?? []).map(x => x.id), ...(def.functions ?? []).map(x => x.id)]} onId={v => update(d => { const r = renameRefs(d, 'calc', f.id, v).def; return { ...r, functions: (r.functions ?? []).map((x, j) => (j === i ? { ...x, id: v } : x)) } })} />}
-      {!readOnly && <InputsField path={p} values={f.params} onChange={(v, r) => update(d => ({ ...d, functions: (d.functions ?? []).map((x, j) => (j === i ? { ...x, params: v, body: r ? renameInBody(x.body, r.from, r.to) : x.body } : x)) }))} />}
+      {!readOnly && <NameField path={p} id={f.id} taken={[...(def.procedures ?? []).map(x => x.id), ...(def.functions ?? []).map(x => x.id)]} onId={v => update(d => { const r = moveInputKinds(renameRefs(d, 'calc', f.id, v).def, f.id, v); return { ...r, functions: (r.functions ?? []).map((x, j) => (j === i ? { ...x, id: v } : x)) } })} />}
+      {!readOnly && <InputsField path={p} values={f.params} kinds={inputKindsOf(def, f.id)} onKind={(nm, k) => update(d => setInputKind(d, f.id, nm, k))}
+        onChange={(v, r) => update(d => ({ ...setInputKind(d, f.id, r?.from ?? '', undefined, r?.to), functions: (d.functions ?? []).map((x, j) => (j === i ? { ...x, params: v, body: r ? renameInBody(x.body, r.from, r.to) : x.body } : x)) }))} />}
       <ResultCard path={`${p}.body`} label="The result is" env={env} ro={readOnly} value={f.body}
         onChange={v => update(d => ({ ...d, functions: (d.functions ?? []).map((x, j) => (j === i ? { ...x, body: v ?? '' } : x)) }))} />
       <FineTune focusPath={`${p}.body`}><FunctionFields def={def} index={i} update={update} head={false} /></FineTune>
