@@ -81,14 +81,14 @@ export function FaceControls({ def, set, model, row, update, readOnly }: { def: 
             {chips.map(c => (
               <button key={c} type="button" className="dz-ps-chip" aria-pressed={shown.includes(c)} disabled={readOnly} onClick={() => toggle(c)}>{c}</button>
             ))}
-            {label.kind === 'custom' && !readOnly && <><button type="button" className="dz-ps-chip" onClick={() => update(d => writeLabel(d, set.id, [], []))} title="Written as a rule. Reset to choose columns." aria-describedby={ruleHelp.id}>rule {'\u2715'}</button>{ruleHelp.node}</>}
+            {label.kind === 'custom' && !readOnly && <><button type="button" className="dz-ps-chip" onClick={() => update(d => writeLabel(d, set.id, [], []))} title="Written as a rule. Reset to choose columns." aria-describedby={ruleHelp.id}>{card.label || 'text'} {'\u2715'}</button>{ruleHelp.node}</>}
           </div>
         </div>
         <div className="dz-ps-ctl" role="group" aria-label="Colour">
           <label className="dz-ps-ctl-name" htmlFor="dz-ps-colby">Colour</label>
           <select id="dz-ps-colby" className="dz-ps-sel" value={colour.kind === 'by' ? colour.col : colour.kind === 'custom' ? '__rule' : colour.kind === 'seat' ? '__seat' : ''} disabled={readOnly} onChange={e => { if (e.target.value !== '__rule') setColourColumn(e.target.value) }}>
             <option value="">{'\u2014'}</option>
-            {colour.kind === 'custom' && <option value="__rule">rule</option>}
+            {colour.kind === 'custom' && <option value="__rule">Custom</option>}
             {(set.scope === 'player' || colour.kind === 'seat') && <option value="__seat">Each player</option>}
             {cols.map(c => <option key={c} value={c}>{c}</option>)}
           </select>

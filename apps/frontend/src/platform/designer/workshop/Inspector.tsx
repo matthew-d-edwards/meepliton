@@ -84,7 +84,7 @@ function PieceTabs({ i, id, update }: { i: number; id: string; update: Update })
   const hasPower = Object.keys(set?.abilities ?? {}).length + Object.keys(set?.modifiers ?? {}).length + (set?.rules ?? []).length > 0
   const tabs: DrawerTab[] = [
     {
-      id: 'sheet', label: 'Sheet', body: (
+      id: 'sheet', label: 'Details', body: (
         <>
           <PieceSheet def={def} index={i} update={update} readOnly={ws.readOnly} />
           {(ruleText || hasPower) && <PowersEditor def={def} index={i} update={update} readOnly={ws.readOnly} />}

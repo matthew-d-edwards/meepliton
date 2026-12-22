@@ -20,8 +20,8 @@ export function Box({ def, layout, readOnly, onPick, onHover, onDrop }: Props) {
   const chips = boxChips(def, layout)
   if (chips.length === 0) return null
   return (
-    <section className="dz-gr-box" aria-label="Box">
-      <h3 className="dz-gr-boxtitle">Box</h3>
+    <section className="dz-gr-box" aria-label="Not on the table">
+      <h3 className="dz-gr-boxtitle">Not on the table</h3>
       <ul className="dz-gr-chips">
         {chips.map(c => (
           <li key={c.key}>

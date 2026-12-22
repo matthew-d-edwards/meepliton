@@ -199,6 +199,13 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
     { id: 'count', label: showCount ? 'Count (shown)' : 'Count', disabled: showCount, onSelect: () => { setCountOn(true); setStatus('Count column shown') } },
   ]
 
+  const moreItems: MenuItem[] = [
+    { id: 'paste', label: 'Paste from a spreadsheet', onSelect: () => setPasteOpen(true) },
+    ...columnItems.map(c => ({ ...c, id: `col:${c.id}`, label: `Add column: ${c.label}` })),
+    { id: 'rename', label: 'Rename column', disabled: colRef?.k !== 'prop', onSelect: colOps.rename },
+    { id: 'fill', label: 'Fill down (Ctrl+D)', disabled: colRef?.k === 'name', onSelect: fill },
+    { id: 'colDel', label: 'Remove column', disabled: colRef?.k === 'name' || colRef === undefined, onSelect: colOps.remove },
+  ]
   const zones = (def.zones ?? []).filter(z => z.scope === (set.scope === 'player' ? 'player' : 'shared') && z.id)
   const onBoards = (def.boards ?? []).filter(b => b.id && !dieSets(def).some(d => d.id === set.id)).filter(b => startOns(def, set.id).some(x => x.board === b.id) || placementsOf(def).some(p => p.piece === set.id && p.board === b.id))
   const placed = onBoards.find(b => placementsOf(def).some(p => p.piece === set.id && p.board === b.id))
@@ -231,16 +238,10 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
                   </label>
                 </>
               } />
-            <IconBtn icon="paste" label="Paste from a spreadsheet" onClick={() => setPasteOpen(true)} />
-            <PopList icon="colAdd" label="Add a column" items={columnItems} />
-            <span className="dz-ps-gap" aria-hidden="true" />
             <IconBtn icon="rowAdd" label="Add a row below" onClick={rowOps.add} />
             <IconBtn icon="rowDup" label="Duplicate row" disabled={active.r < 0} why="Pick a row first" onClick={rowOps.dup} />
             <IconBtn icon="trash" label="Remove row" disabled={active.r < 0 || nR <= range.r1 - range.r0 + 1} why={active.r < 0 ? 'Pick a row first' : 'Keep one row'} onClick={rowOps.del} />
-            <span className="dz-ps-gap" aria-hidden="true" />
-            <IconBtn icon="rename" label="Rename column" disabled={colRef?.k !== 'prop'} why="Pick a column first" onClick={colOps.rename} />
-            <IconBtn icon="fill" label="Fill down (Ctrl+D)" disabled={colRef?.k === 'name'} why="Pick another column" onClick={fill} />
-            <IconBtn icon="colDel" label="Remove column" disabled={colRef?.k === 'name' || colRef === undefined} why={colRef === undefined ? 'Pick a column first' : 'Name stays'} onClick={colOps.remove} />
+            <PopList icon="colAdd" label="More" text="More" items={moreItems} />
           </>
         )}
       </div>
@@ -248,6 +249,7 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
       <div className="dz-ps-scroll" role="region" aria-label={`Sheet of ${set.id}`}>
         <SheetGrid
           label={`${set.id}: one row per piece`}
+          unnamed={set.id.charAt(0).toUpperCase() + set.id.slice(1)}
           model={model} refs={refs} readOnly={readOnly}
           sel={selection} setSel={setSel} edit={edit} setEdit={setEdit}
           onCommit={onCommit} onClear={clearSelected} onFill={fill} onAddRow={addRowEnd} onPaste={pasteCells} onCopy={copyCells}
@@ -269,7 +271,7 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
         </select>
         <label className="dz-check dz-ps-per" title="Each player gets their own set">
           <input type="checkbox" checked={set.scope === 'player'} disabled={readOnly} aria-describedby={[perHelp.id, note ? 'dz-ps-note' : undefined].filter(Boolean).join(' ') || undefined}
-            onChange={e => update(d => { const n = settlePlacing(withSeatColour(setPerPlayer(d, set.id, e.target.checked), set.id), set.id); return e.target.checked ? startOnSoleBoard(n, set.id) : n })} /> Per player
+            onChange={e => update(d => { const n = settlePlacing(withSeatColour(setPerPlayer(d, set.id, e.target.checked), set.id), set.id); return e.target.checked ? startOnSoleBoard(n, set.id) : n })} /> Each player
         </label>
         {perHelp.node}
         {note && <span id="dz-ps-note" className="dz-ps-note" role="status">{note}</span>}
