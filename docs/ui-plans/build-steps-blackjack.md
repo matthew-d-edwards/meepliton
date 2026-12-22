@@ -1,116 +1,124 @@
-# Steps to build Blackjack in the Workshop (after the prompts-at-the-moment changes)
+# Steps to build Blackjack in the Workshop (after "the end of a round is asked once")
 
-Built for real in the browser as bob@dev.local, from "Blank", game "Steps Twenty-One v2" (left in bob's account). The designer's order was: new game with players, deck, hand, try drawing, "only while under 22", over 21, deal, dealer, winner, play. Playing was not the aim: only the last step plays, and one hand ended "Game over. Winner: Player 2" (the dealer went over with 5♥ Q♣ Q♥ = 25). Screenshots are in `/tmp/claude-0/s/893675177782/scratchpad/sf21/keep/` (the clean run is `039` to `044`; the first pass with the same steps is `001` to `036`). Counts include every left-rail and header click, and exclude my own inspection clicks and the typing keystrokes of Tab or Ctrl+A (none were needed any more). A "select" counts as one click. `dotnet run --project tools/gamecheck -- steps21v2.json 200` was run once as a sanity check only: for 1 to 5 players, 200/200 finished, 0 dead ends, 0 limit hits, 0 rule errors, games ended by rule 'stopsDrawing'.
+Built for real in the browser as bob@dev.local, from "Blank", game "Steps Twenty-One v3" (left in bob's account; one scratch game, "Scratch todo (delete me)", is also left, because deleting is not allowed to this run). The designer's order was: new game with players, deck, try drawing (one prompt that also makes the hand), deal two, dealer, play. Playing was not the aim; the last step plays, and then more hands were played to see each result. Screenshots are in `/tmp/claude-0/s/893675177782/scratchpad/sf22/keep/` (build `002` to `026`; hands `030` to `032`; "who sees?" `033` to `036`; the to-do and "Keep drawing" checks in the scratch game `037` to `051`). Counts include every left-rail and header click, and exclude my own inspection clicks and typing keystrokes of Tab or Ctrl+A. A "select" counts as one click. `dotnet run --project tools/gamecheck -- steps21v3.json 200` was run once as a sanity check only: for 1 to 5 players, 200/200 finished each, 0 dead ends, 0 limit hits, 0 rule errors, games ended by rule 'stopsDrawing' x200 (draws: 139, 123, 106, 85, 80 of 200).
 
-## Before → after
+**This is my own from-Blank build, which does not count as the proof.** A cold walkthrough by someone who does not know the route has not been run on this change. Whether the newcomer's eight wrong turns in the dealer's turn are gone is therefore not shown here; the table below shows only that the route has fewer places to go wrong.
 
-| | Before (docs at `ebec563`) | After (this build) |
-|---|---|---|
-| Steps | 15 | 10 |
-| Clicks | 55 | 43 (44 when both players must press Stand) |
-| Typed fields | 13 | 8 (name, min, max, decks, Hit, Stand, deal count, Dealer) |
-| Screen switches (left rail) | 5 (Board & pieces, Try it, Board & pieces, Game, Try it) | 4 (Board & pieces, Try it, Board & pieces, Try it) |
-| Times leaving the Try it table to build | 2 (Dealer, player count) | 1 (Dealer) |
-| Ideas the designer must know | about 29 | 25 (the rows below, without "Same cards again") |
-| Ideas not explained when needed | 9 | 8 |
+## What went wrong in run 6, and why (read from the stored game "Twenty-One J6")
 
-Not counted as a gain: the typed fields of the New game dialog (min, max) replace the Game screen visit, so they are moved, not removed. The 44th click is the second Stand: in this run the first player had already gone over 21 after the Hit made in step 4 was replayed, so only one Stand was needed.
+- **"Game over. Draw" was the right answer for the game as written.** The game had one end rule, "Everyone is done" (`endGame([])`), and no winner at all, so it ended the moment the last player stood or bust, with nobody named. The header showed "Everyone who beats Dealer's total" as a one-click offer beside "Nobody can win yet"; it looked like a state of the game, it was a button nobody pressed, and nothing wrote a winner. The Workshop did not create the winner rule. It also never let the dealer play, because the end rule fired when the turn passed to nobody, which is before the dealer's rules.
+- **Fixed at the cause:** no offer in the header writes a winner any more. "Choose who wins" opens the question, and nothing is written until a choice is made.
+
+## Before → after → now
+
+| | Before (docs at `ebec563`) | After (`sf21`, v2) | Now (this build, v3) |
+|---|---|---|---|
+| Steps | 15 | 10 | 6 |
+| Clicks | 55 | 43 (44 when both players must press Stand) | 32 |
+| Typed fields | 13 | 8 (name, min, max, decks, Hit, Stand, deal count, Dealer) | 8 (the same eight) |
+| Screen switches (left rail) | 5 | 4 (Board & pieces, Try it, Board & pieces, Try it) | 4 (the same) |
+| Times leaving the Try it table to build | 2 (Dealer, player count) | 1 (Dealer) | 1 (Dealer) |
+| Ideas the designer must know | about 29 | 25 | 21 |
+| Ideas not explained when needed | 9 | 8 | 7 |
+| Places the same idea is shown under different words | not counted | "Done" 3 ways, "Everyone is done" 3 ways | 1 phrase: "finished for this round" |
+| Winner or end rule written without a prompt that says so | not counted | 1 (header one-click winner; "End the game" fix) | 0 |
+
+Not counted as a gain: the Hand step (3 clicks) went because the first-draw prompt makes the hand, but "Edit" is now clicked in the deal step (it used to be on from the "only if" step), so the deal step is 5, not 4. The dealer step now includes its two questions (does it play by itself, who wins), which were 2 and 2 clicks on three screens before.
 
 ## The steps
 
-"Leaves the table" means the step is done on a screen other than Try it. Steps 1 to 3 happen before any table has been tried.
+"Leaves the table" means the step is done on a screen other than Try it.
 
 | # | What the designer wants | Where | Exactly what they do | Clicks | Typed | Leaves the table? | What the screen says afterwards | Screenshot |
 |---|---|---|---|---|---|---|---|---|
-| 1 | "A new game called Steps Twenty-One v2, one to five players" | Designer list, "New game" dialog | Click **NEW GAME** → type the name (the Name box is focused) → click **Fewest players**, type `1` → click **Most players**, type `5` → click **CREATE** | 4 | 3 | n/a | Game page, "✓ Saved", Min players 1, Max players 5 | 002-s01-newgame, 003-s01-created |
-| 2 | "Two decks of cards that have points: J Q K are 10, Ace is 1 or 11, best total not over 21" | Board & pieces, GAME THINGS, **Deck** prompt | Click **Board & pieces** → click the **Deck** tile → the prompt opens with the decks box selected: type `2` → click **Number cards count their number** (J Q K = 10, A = 1 or 11, Best total not over 21 are already filled in) → click **Add** | 4 | 1 | Yes (before the table exists) | Draw pile (104), "points" column on the cards (A = 1, 11; J Q K = 10), toast "Added 2 decks of 52 cards." | 005-s02b-deck-prompt, 007-s02d-deck-prompt-filled, 008-s02e-deck-added |
-| 3 | "Each player holds cards that everyone can see" | Board & pieces, **Hand** prompt | Click the **Hand** tile → click **Everyone** (Whose is already "Each player") → click **Add** | 3 | 0 | Yes | "Total of points: 0" under each player (added by itself, named in the toast: "Also: Total of points (each player)"), "Hand: empty" | 009-s03a-hand-prompt, 039-c3-hand |
-| 4 | "Click the deck. Hit keeps my turn; Stand is when I am done" | Try it, first offer | Click **Try it** → click the Draw pile "104" → the offer opens: click **Name**, type `Hit` → click **goes on** → click the "until they press" box, type `Stand` → click **Yes** | 6 | 2 | Yes (this is the table) | One toast: "Added Draw. Also: Only if Draw pile is not empty · Stand button (finished for this round) · Done value · When a player is done: leaves the turn order". Buttons Hit and Stand on the table; Player 1 holds 10♠ and the table says "Now showing …" if the seat moves | 011-s04a-tryit, 012-s04b-offer, 013-s04c-offer-filled, 014-s04d-after-yes |
-| 5 | "Hit only while my total is under 22" | Try it, **Edit** on, right panel "Action" | Click **Edit** → click the **Hit** button on the table → click **Add "only if"** → click **Total of points** → click **Your total of points is under…** | 5 | 0 | No | Panel "Only if Your Total of points is less than 22" (22 filled in) | 016-s05a-hit-panel, 017-s05b-onlyif-menu, 018-s05c-onlyif-set |
-| 6 | "Over 21 means I am out" | Try it, Edit on, right panel "Value Total of points" | Click "Total of points: 10" on the table → click **WHEN… +** → click **Total of points goes over 21** (now the first row; "reaches 10, then they win" is last) | 3 | 0 | No | "When total of points goes over 21: The player is done for this round"; the toast adds nothing, because the Done value and rule were named in step 4 | 019-s06a-when-menu, 020-s06b-when-menu, 021-s06c-over21, 040-c6-over |
-| 7 | "Shuffle, then deal two to each player" | Try it, Edit on, right panel "Pile Draw pile" | Click the Draw pile on the table → click **AT START… +** → click **Deal** (a "Shuffle Draw pile" line is already there; Deal now says "Deal 1", not 5) → click the number box (its content is selected): type `2` | 4 | 1 | No | "Deal 2 from Draw pile to each Hand"; the table keeps the earlier moves | 022-s07a-pile-panel, 023-s07b-deal, 025-s07d |
-| 8 | "A dealer who belongs to nobody: one card down, one up; at the end turns up and draws to 17" | Board & pieces, **Hand** prompt, then the Dealer's panel | Click **Board & pieces** → click the **Hand** tile → click **Nobody — one shared spot** → the Name box appears focused: type `Dealer` → click **Add** → on the panel click **AT START… +**, **Deal 1 face down** → **AT START… +**, **Deal 1 face up** → **WHEN… +**, **Everyone is done: turn its cards face up, then keep drawing until its total is at least 17** | 10 | 1 | Yes | Toast "Added Dealer. · Also: Total of points in Dealer"; a "Total of points in Dealer" box on the table (the Dealer's total shows now); the rule reads "If they are nothing" (the grammar is fixed) | 027-s08a-dealer-prompt, 041-c8-dealer, 030-s08c-dealer-when, 031-s08d-dealer-rule |
-| 9 | "Winners are everyone not over 21 who beats the dealer" | Header buttons | Click **End the game** → click **Everyone who beats Dealer's total** | 2 | 0 | No | Header shows only a ✓; the Rules page lists the winner | 032-s09a-endgame, 042-c9-winner |
-| 10 | "Play one hand to the end and see who wins" | Try it | Click **Try it** (header) → click **Stand** (Player 2; Player 1 had gone over) | 2 | 0 | Yes (returns) | "Game over. Winner: Player 2"; "Dealer has finished drawing."; "Total of points in Dealer: 25" | 043-c10-tryit, 044-c10-over |
-| | **Totals** | | | **43** | **8** | **1 leave of the Try it table, 4 left-rail switches** | | |
+| 1 | "A new game called Steps Twenty-One v3, one to five players" | Designer list, "New game" dialog | Click **NEW GAME** → type the name → click **Fewest players**, type `1` → click **Most players**, type `5` → click **CREATE** | 4 | 3 | n/a | Game page, "✓ Saved", Min 1, Max 5 | 003, 004 |
+| 2 | "Two decks of cards that have points: J Q K are 10, Ace is 1 or 11, best total not over 21" | Board & pieces, **Deck** prompt | Click **Board & pieces** → click the **Deck** tile → type `2` → click **Number cards count their number** → click **Add** | 4 | 1 | Yes | Draw pile (104); toast "Added 2 decks of 52 cards." | 007, 008, 009 |
+| 3 | "Click the deck. Hit keeps my turn and can be pressed until I go over 21; Stand is when I am done; everyone sees the cards" | Try it, first offer | Click **Try it** → click the Draw pile "104" → click **Name**, type `Hit` → click **goes on** → click the "until they press" box, type `Stand` → click **everyone** (the prompt's "Their hand is seen by", default "only them") → click **Yes**. The "or their Total of points goes over 21" row is already ticked, with 21 in it | 7 | 2 | Yes (this is the table) | One toast: "Added Draw. Also: Hand seen by everyone · Only if Draw pile is not empty · Stand button (finished for this round) · When a player is finished for this round: leaves the turn order · Total of points (each player) · Hit only while Total of points is under 22 · When Total of points goes over 21: finished for this round." Buttons Hit and Stand; Player 1 holds 10♠ | 010 to 013 |
+| 4 | "Shuffle, then deal two to each player" | Try it, **Edit** on, right panel "Pile Draw pile" | Click **Edit** → click the Draw pile on the table → click **AT START… +** → click **Deal** (a "Shuffle Draw pile" line is already there) → click the number box and type `2` | 5 | 1 | No | "Deal 2 from Draw pile to each Hand" | 014 to 018 |
+| 5 | "A dealer who belongs to nobody: one card down, one up; after the players it turns up and draws to 17; then the player who beats it wins" | Board & pieces, **Hand** prompt, then the Dealer's panel | Click **Board & pieces** → click the **Hand** tile → click **Nobody — one shared spot** → type `Dealer` → click **Add** → on the panel click **AT START… +**, **Deal 1 face down**. A question opens: "Does Dealer play by itself after the players are finished?" → click **Yes** (17 is in the box) → "When Dealer stops: who wins?" → click **Everyone who beats Dealer's total** (not over 21 is in the box). Then **AT START… +**, **Deal 1 face up** | 10 | 1 | Yes | Toast: "Added: Dealer turns its cards face up, then keeps drawing until its total is at least 17. Also: The game ends when Dealer stops · Winner: Everyone who beats Dealer's total." The Dealer's When list shows "Turn its cards up", "Keep drawing", "Stops drawing" | 019 to 025 |
+| 6 | "Play one hand to the end and see who wins" | Try it | Click **Try it** (rail) → click **Stand** (Player 2; Player 1 had gone over) | 2 | 0 | Yes (returns) | "Game over. Winner: Player 2"; "Dealer has finished drawing."; Dealer 5♥ Q♣ Q♥ = 25 | 029, 030 |
+| | **Totals** | | | **32** | **8** | **1 leave of the Try it table, 4 left-rail switches** | | |
+
+## Hands played to see each result (v3, two players, each stands on their first two cards unless noted)
+
+| Case | What was on the table | What the game said |
+|---|---|---|
+| One player over 21, the other stands on a higher total than the dealer shows | Player 1 hit to 10♠ 2♦ K♥ = 22 (over). Player 2 stood on A♣ Q♥ = 21. Dealer showed Q♣ and a face-down card | The dealer turned its card up and drew: 5♥ Q♣ Q♥ = 25 (this is also the dealer going over). "Game over. Winner: Player 2". This is the hand that said "Draw" in run 6 (screenshot 030) |
+| Dealer reveals and draws | Dealer 10 showing (Q♣ + face-down 5♥) | Drew until its total was at least 17 in every one of 60+ hands played (17 to 26); never stopped on 16 or less |
+| Dealer goes over 21 | Players 14 and 20, dealer 25 | "Game over. Winners: Player 1, Player 2" (everyone not over wins; screenshot 032) |
+| Push (the same total as the dealer) | Player 1 19, dealer 19, Player 2 12 | "Game over. Draw" (screenshot 031). The word "Draw" is what the Workshop says when nobody beat the dealer; it is the one result left that may read oddly |
+| A player beats the dealer | 18 against 17; 21 against 20 | "Game over. Winner: Player 2" / "Winner: Player 1" |
+
+About 90 hands were played from the Try it table with "New shuffle"; every result agreed with the rule "not over 21, and either the dealer went over or the total is more than the dealer's".
 
 ## Ideas the designer has to already know
 
 | Idea | First appears | Explained or offered when needed? |
 |---|---|---|
 | Blank vs a ready-made game ("Start from") | New game dialog | Yes. "Blank" is the default. |
-| How many players (min to max) | New game dialog | Yes. Two labelled boxes; the Game page still holds it for later. |
+| How many players (min to max) | New game dialog | Yes. Two labelled boxes. |
 | The left-rail sections: Game, Board & pieces, Rules, Look, Try it, Share | Left rail | No. Nothing says which holds what. A deck is "Board & pieces", trying is "Try it". |
-| "Table parts" vs "Game things" tiles | Board & pieces | No. Both are just tiles. |
+| "Table parts" vs "Game things" tiles | Board & pieces | No. Both are just tiles. Needed only for the Deck and the Dealer's Hand. |
 | A deck makes a pile called "Draw pile" and pieces called "cards" | Deck prompt, then the right panel | Partly. The toast says "Added 2 decks of 52 cards." |
-| How many decks, and that a card can have a number | Deck prompt | Yes. "Give cards a number: None / Number cards count their number / My own…". |
-| J Q K = 10 and A = "1 or 11" | Deck prompt | Yes. Filled in; "1 or 11" is the form to type if they change it. |
-| "Best total not over 21" is what makes the Ace 1 or 11 | Deck prompt, then the place panel | Yes. It sits beside the A box and next to "Show total of points" on each place. |
-| A hand belongs to each player / to nobody, and who sees it | Hand prompt | Yes. "Whose" and "Seen by", with the answer already there. |
+| How many decks, and that a card can have a number | Deck prompt | Yes. |
+| J Q K = 10 and A = "1 or 11", best total not over 21 | Deck prompt | Yes. Filled in, side by side. |
+| Click a thing on the table to try a move | Try it | Yes. "Let players draw from Draw pile?" |
+| A move can keep the turn, and something must end the go (a button, or going over a total) | The offer prompt | Yes. "then their turn [ends / goes on]", "until they press [ ]", "or their Total goes over [21]". |
+| A hand belongs to each player, and who sees it | The offer prompt (or the Hand tile) | Yes. "Their hand is seen by [everyone / only them]" is asked the moment the hand is made. |
 | A shared place (the Dealer) is "Nobody — one shared spot" | Hand prompt | Partly. The words say it, but the designer must know a dealer is "a hand that nobody owns". |
-| Try it: click a thing on the table to try a move | Try it | Yes. "Let players draw from Draw pile?". |
-| A move can keep the turn, and then something must end the go | The offer prompt | Yes. "then their turn [ends / goes on]", "until they press [ ]". |
-| What the Workshop wrote on its own | Toast after each step | Yes. The toast names it ("Also: …") and it is on the Rules page to remove. |
-| The Edit toggle | Try it toolbar | No. It is a button named "Edit". Steps 5 to 7 depend on it. |
+| The dealer plays by itself after everyone | The Dealer's first deal | Yes. Asked right there, with the number. |
+| Who wins when the dealer stops | The same question | Yes. The choices are named, with "not over 21" filled in. |
+| What the Workshop wrote on its own | Toast after each step | Yes. The toast names it ("Also: …"). |
+| The Edit toggle | Try it toolbar | No. It is a button named "Edit". Step 4 depends on it. |
 | Click a thing on the table to open its panel (Players can… / When… / At start…) | After Edit | No. Three lists with a plus each, never explained. |
-| "Add 'only if'" with conditions | Action panel | Offered as a button; the designer must know a condition belongs on the move. |
-| A value that rules can listen to (WHEN…) | Right panel of "Total of points" | Yes. The menu starts with "goes over 21" because the total has a limit. |
 | AT START lines (Shuffle, Deal) and their order | Pile panel | Partly. "Shuffle" is already there; Deal says 1 until a number is typed. |
 | Face up / face down when dealing | AT START menu | Yes, by name in the menu. |
-| "Everyone is done" as a moment the game can react to | The Dealer's WHEN menu | Yes, by name. |
-| The Dealer's rule is on the Dealer's own WHEN, not on Rules | Dealer panel | No. |
-| End rule versus winner | Header "End the game", then header winner | Yes. The header says "Game end · Nobody can win yet" and offers the winner. |
-| The header chip ("○ 1 to do") | Header | Partly. It counts but does not say what. |
+| "Finished for this round" | Offer prompt, toast, Rules, menus | Yes. One phrase everywhere; the value is not in the Values list. |
+| The header chip ("○ 1 to do") and its line | Header | Yes. It says what ("Everyone is finished for this round · Nothing happens yet") and has a button that asks. |
 | Undo in the toast | Every change | Yes. |
 | The seat follows the turn in Try it | Try it | Yes. "Now showing Player 2, whose turn it is. Stay on one seat". |
-| "Same cards again / New shuffle / Step back" | Try it toolbar | Not needed for the build. |
 
-Eight are still unexplained when needed. Five say "No" in the table: the left-rail sections, the two tile lists, the Edit toggle, the three lists on a thing's panel, and that the dealer's rule lives on the dealer. Three more are only offered, not explained: "Add only if", "a dealer is a hand nobody owns", and the header chip count. (Before: 9 of about 29.)
+Seven of about 21 are still unexplained when needed: four say "No" in the table (the left-rail sections, the two tile lists, the Edit toggle, the three lists on a thing's panel) and three more are only partly explained (the cards and the pile, a dealer is a hand nobody owns, AT START). Before: 8 of 25.
 
 ## Where the order is forced
 
 - **A deck before any drawing.** Try it cannot offer a draw until the pile exists. Unchanged.
-- **Card numbers when the deck is made, or "My own…".** Totals now come with the number, in every place the cards can reach, so no step for a total remains. A number added later by hand (More ▾, Add column, Fill) still adds the totals too, and says so.
-- **A hand before drawing.** If there is none, the draw offer makes one ("Also: Hand") with the default "only they see it". Making the Hand first (step 3) is the order that avoids that.
-- **Stand before "Hit keeps the turn".** Gone: Hit and its finish button are one prompt.
-- **An end rule before a winner.** Unchanged: the winner pick appears only after "End the game".
-- **The Dealer's rule needs the Dealer.** Unchanged. The Dealer is made in the Hand prompt, then its rule is made on its own panel.
-- **Leaving the table to add things.** The player count left the list (it is asked in the New game dialog). The Dealer still needs Board & pieces.
-- **The pile is dealt from later.** Unchanged: Deal is on the pile's AT START, not on the hand's.
+- **Card numbers when the deck is made, or "My own…".** Unchanged. A best total other than 21 typed in the Deck prompt is dropped if no hand exists yet (see traps).
+- **A hand before drawing.** Gone: the first-draw prompt makes the hand and asks who sees it.
+- **The dealer's cards before the dealer's question.** The question comes when the Dealer first gets cards, so the Dealer comes before the end and the winner. Before it was the other way round and the "everyone is done" to-do came first.
+- **An end rule before a winner.** Gone: one question writes the end and the winner, or the end alone ("Decide later").
+- **The Dealer needs Board & pieces.** Unchanged. The Dealer is made in the Hand prompt, its cards on its own panel.
+- **The pile is dealt from later.** Unchanged: Deal is on the pile's AT START.
 
 ## Where one intention takes several separate actions
 
-- **"Hit keeps my turn, only while I'm under 22."** Two places now: the offer prompt (name, goes on, Stand button) and Edit, "Add only if" (5 clicks). Before: four places.
-- **"Over 21 is out."** One WHEN pick. The Done value and the "When a player is done" rule are written in step 4 and named in that toast.
-- **"Ace is 1 or 11."** One prompt: the A box and "Best total not over 21" are side by side.
-- **"The dealer plays after everyone."** Still three places: the Dealer's WHEN rule, the end rule (header "End the game"), the winner (header).
+- **"Hit keeps my turn, only while I'm under 22, over 21 is out."** One prompt (name, goes on, Stand, "or their Total goes over 21", who sees the hand). Before: four places.
+- **"The dealer plays after everyone, then the game ends, and who wins."** One question, asked at the Dealer's first deal. The same question opens from the to-do and from "Who wins?". Before: three screens (the Dealer's When, the end rule, the winner).
 - **"One card down, one card up."** Still two AT START lines, two plus-and-pick pairs.
-- **"Everyone can see the cards."** One answer in the Hand prompt; "Who sees how many" is still a separate row on the panel.
-- **"Two decks."** In the Deck prompt.
 - **"Shuffle, then deal two."** Still two lines; the Deal number is typed once.
+- **"Everyone can see the cards."** Asked in the offer and in the Hand prompt; "Who sees how many" is still a row on the panel.
+- **"Two decks."** In the Deck prompt.
 
 ## Dead ends and traps met on the way
 
-1. **Typing a number appended to the old one** (the deck box made 12 decks). Fixed: every Workshop number box, including the number slot of a sentence (the Deal count), selects its content when it gets focus. I met it again on the Deal slot (it made "Deal 12") before the slot was covered; after the fix `2` replaced `1`.
-2. **The Hand tile committed as the wrong kind.** Fixed: the prompt asks "Whose" and "Seen by" first. The toast no longer says "Only its owner sees it" when the designer chose Everyone.
-3. **The default Deal was 5, and a replay dropped a move without saying why.** Deal now starts at 1 (or the number last typed). The banner now reads "The game changed, so the hand starts again. Replayed 0 of 1 moves; refused: Hit: …".
-4. **The WHEN menu's top item was a winning rule.** For a total with a limit "goes over 21" is first; "reaches 10, then they win" is last.
-5. **"Show … total … in [Choose…]" never cleared, and the Dealer's total never showed.** Both rows are gone. Every place the pieces can reach shows its total, with one "Show total of points" switch on the place to hide it; a shared place gets its own box on the table.
-6. **Seat jumping.** Still happens (it is how Try it follows the turn), but a line now says "Now showing Player 2, whose turn it is. Stay on one seat".
-7. **"under" becomes "less than".** Unchanged.
-8. **The header "Try it" button was missing on the Game screen.** It is now on every screen.
-9. **"End the game" commits at once.** Unchanged.
-10. **Found while building: dice were totalled.** A die's "sides" is a number column, and the first version of the automatic totals added "Total of sides" to the race game. Dice are now left out; a test covers it.
-11. **Rules the Workshop writes were silent** ("Only if Draw pile is not empty", the Done value and its rule, totals). They are now named in the toast of the step that wrote them.
-12. **"If they is nothing"** now reads "they are nothing".
+1. **A header button that looks like a state.** The one-click winner ("Everyone who beats Dealer's total") sat next to "Nobody can win yet" and was read as a choice already made. Gone: the button is now "Choose who wins" and opens the question.
+2. **Three places for "everyone is done".** The to-do, the game-end entry and the When entry were three things with the same words. Now: one phrase ("Everyone is finished for this round"), the to-do and the game-end entry open the same question (when a place can play by itself), and the When entry under Players is the same event the rule reads back. They are still three entries; they no longer differ in wording or in effect.
+3. **"Done" as a value, a trigger and a button.** The value is no longer listed under the During-the-game objects or under Values; the trigger and the button read "finished for this round".
+4. **"If they are nothing", "Not written in a way the game understands".** The first came from the turn event being shown twice, as the When box and again as an If row. The rule now reads as one event with no If row of its own. The second was an empty condition (an "It becomes true that" rule the Workshop writes before the designer fills it in): it says "Nothing written yet" now. Not re-checked in the browser for the "It becomes true that" rule.
+5. **"Keep doing this until…" was folded away.** After a step that names the dealer, the step picker shows it under Here ("Keep drawing into Bank until its total is…"), on top. Checked in the scratch game (screenshot `048`).
+6. **Cards of another seat face down.** The prompt asks who sees the hand when it makes it. With Edit off, another seat's face-down count shows "who sees?" in Try it only (never in a real game); it opens the same control as the panel (screenshots `035`, `036`).
+7. **A deck's own best total (not 21) is lost** when the deck is made before any hand exists: the total is made later with 21. The first-draw prompt shows the number, and typing another number there sets it, so the row of the prompt is the way round it. Not fixed.
+8. **A transient "The check found that this game can get stuck" toast** appeared twice while the dealer was being added (before its end existed); it cleared itself after a few seconds, and the list then read "Not stuck (30 games, 1 and 5 players)". Not fixed.
+9. **The message "Game over. Draw" is also what a push is called.** Unchanged.
+10. **Typing a number appended to the old one**; **the default Deal was 5**; **seat jumping**; **"under" becomes "less than"**: unchanged from the last round, none met this time.
 
 ## If I could change five things (what is left)
 
-1. **Put "only while under N" into the offer prompt.** *Today:* step 5, 5 clicks through Edit. *Proposed:* when the turn "goes on" and a total exists, "…as long as [Total of points] is under [22]". *Other game:* Pig (Roll while under 100).
-2. **Ask "starts with [2] cards" in the Hand prompt.** *Today:* step 7, 4 clicks on the pile's panel. *Proposed:* the Hand prompt for each player's hand asks how many each starts with and writes the Deal. *Other game:* Crazy Eights (7 cards each).
-3. **Show the thing's panel without the Edit toggle.** *Today:* Edit is needed in steps 5 to 7. *Proposed:* a click on a piece or place opens its panel when it has no move to play. *Other game:* any game where a setting is changed from the table.
-4. **One "dealer plays" place.** *Today:* the dealer's rule, the end rule and the winner are on three screens. *Proposed:* the Dealer's rule row offers "then the game ends, the player who beats the dealer wins". *Other game:* a bank in any dealing game.
-5. **A face for the shared hand.** *Today:* the Hand prompt says "Nobody — one shared spot" for a dealer. *Proposed:* a second tile "Shared place" next to Hand with the same prompt. *Other game:* a market row in Coloretto.
+1. **Ask "starts with [2] cards" in the Hand prompt.** *Today:* step 4, 5 clicks through Edit. *Proposed:* the Hand prompt for each player's hand asks how many each starts with and writes the Deal. *Other game:* Crazy Eights (7 cards each).
+2. **Show the thing's panel without the Edit toggle.** *Today:* Edit is needed in step 4. *Proposed:* a click on a piece or place opens its panel when it has no move to play. *Other game:* any game where a setting is changed from the table.
+3. **A face for the shared hand.** *Today:* the Hand prompt says "Nobody — one shared spot" for a dealer. *Proposed:* a second tile "Shared place" next to Hand with the same prompt. *Other game:* a market row in Coloretto.
+4. **The dealer's two start cards in the question.** *Today:* two AT START lines (face down, face up). *Proposed:* the same question asks "starts with [1] face down, [1] face up". *Other game:* a Coloretto market row, a bank in any dealing game.
+5. **Keep the deck's best total in the deck.** *Today:* it is lost when no hand exists yet. *Proposed:* store it on the cards' number column. *Other game:* any "not over 31" total.
 
 (Estimates are from counting the steps above.)
 
