@@ -27,6 +27,17 @@ describe('palette items', () => {
     expect((r.def.table?.widgets ?? []).some(w => w.type === 'board' && w.of === r.def.boards?.[0].id)).toBe(true)
   })
 
+  it('a Hand nothing uses is selected, not added again, even when the saved game has its keys in another order', () => {
+    const one = addItem(example('crazy-eights'), 'hand')
+    expect(one.ok).toBe(true)
+    if (!one.ok) return
+    const reordered = (v: unknown): unknown => Array.isArray(v) ? v.map(reordered) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, reordered(x)])) : v
+    const saved = reordered(one.def) as GameDefinition
+    const again = addItem(saved, 'hand')
+    expect(again.ok).toBe(true)
+    if (again.ok) expect(again.def.zones.length).toBe(saved.zones.length)
+  })
+
   it('a part there is one of, already on the table, is selected instead of added again', () => {
     const def = example('crazy-eights')
     for (const id of SINGLE) {

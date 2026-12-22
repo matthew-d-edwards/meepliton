@@ -115,7 +115,9 @@ function thingCmd(def: GameDefinition, id: string): C.CmdResult | null {
   }
 }
 
-const look = (x: object): string => JSON.stringify({ ...x, id: undefined, label: undefined, zone: undefined })
+/** Key order is not part of how a thing looks (a saved game comes back with its keys re-ordered). */
+const canon = (v: unknown): unknown => Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, canon(x)])) : v
+const look = (x: object): string => JSON.stringify(canon({ ...x, id: undefined, label: undefined, zone: undefined }))
 
 /** What a tile would add, when the game already has one just like it that nothing uses (no rule, move or start step names it, nothing starts in it). */
 function untouched(before: GameDefinition, after: GameDefinition, itemId: string): { thing: Thing; widgetId: string } | null {
