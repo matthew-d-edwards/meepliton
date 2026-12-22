@@ -12,6 +12,9 @@ import { ProblemBadge, useThingProblems } from '../LeftRail'
 import type { DragData } from '../dnd'
 import { Thing } from '../model'
 import { MoveCard } from '../rules/MoveCard'
+import { neverStops } from '../goesOn'
+import { OfferPrompt } from '../OfferPrompt'
+import { makeOffered } from '../try/freeMove'
 import { RuleSentenceView } from '../RuleCards'
 import { sayRule, useActionSummary, useRuleTitle, useSaidScript } from '../RuleCard'
 import { useSource } from '../sentence/Cards'
@@ -90,10 +93,13 @@ type Open = { open: boolean; onToggle: () => void; update: Update; onJump?: () =
 
 /** A move's editor: the block it was made from, or else its card. The one place that choice is made, wherever the move is opened. */
 export function MoveEditor({ id, update }: { id: string; update: Update }) {
-  const { def, readOnly } = useWorkshop()
+  const ws = useWorkshop()
+  const { def, readOnly } = ws
   const o = ownerOf(def, id)
   const block = o?.kind.startsWith('verb.') ? blockById(def, o.blockId) : undefined
-  return block ? <VerbBlock block={block} /> : <MoveCard def={def} index={def.actions.findIndex(x => x.id === id)} update={update} readOnly={readOnly} />
+  // Switching "Ends turn" off answers "goes on": what ends the go is asked right here, by the same question.
+  const open = neverStops(def).find(x => x.moveId === id)
+  return block ? <><VerbBlock block={block} />{open && !readOnly && <OfferPrompt key={id} offer={open} yes={(o, a) => { makeOffered(ws, o, a) }} />}</> : <MoveCard def={def} index={def.actions.findIndex(x => x.id === id)} update={update} readOnly={readOnly} />
 }
 
 /** A move's line, and its editor when open. */

@@ -3,20 +3,28 @@
 import { useState } from 'react'
 import { Dialog } from '../ui'
 import { DEFAULT_DECK, DEFAULT_WORTH } from './makeModel'
-import type { DeckAnswer, PlaceAnswer } from './makeModel'
+import type { MadeAnswer } from './makeModel'
 import { parseWorth } from './sheet/sheetModel'
 import './makePrompt.css'
 
-export type MadeAnswer = { kind: 'deck'; a: DeckAnswer } | { kind: 'place'; a: PlaceAnswer }
+export type { MadeAnswer }
 
 type Number3 = 'none' | 'face' | 'own'
 
-export function MakePrompt({ itemId, label, onDone, onCancel }: { itemId: string; label: string; onDone: (a: MadeAnswer, own: boolean) => void; onCancel: () => void }) {
+type Done = (a: MadeAnswer, own: boolean) => void
+/** What else Yes will write, in words. */
+type Will = (a: MadeAnswer) => string[]
+
+export function MakePrompt({ itemId, label, will, onDone, onCancel }: { itemId: string; label: string; will: Will; onDone: Done; onCancel: () => void }) {
   return (
     <Dialog title={label} onClose={onCancel} initialFocusSelector="[data-initial]">
-      {itemId === 'deck' ? <DeckForm onDone={onDone} /> : <PlaceForm itemId={itemId} onDone={onDone} />}
+      {itemId === 'deck' ? <DeckForm will={will} onDone={onDone} /> : <PlaceForm itemId={itemId} will={will} onDone={onDone} />}
     </Dialog>
   )
+}
+
+function Also({ lines }: { lines: string[] }) {
+  return lines.length === 0 ? null : <ul className="dz-mp-also" aria-label="Also">{lines.map(x => <li key={x}><span aria-hidden="true">{'\u2611'} </span>{x}</li>)}</ul>
 }
 
 function Actions({ ok, onCancel }: { ok: string; onCancel?: () => void }) {
@@ -28,7 +36,7 @@ function Actions({ ok, onCancel }: { ok: string; onCancel?: () => void }) {
   )
 }
 
-function DeckForm({ onDone }: { onDone: (a: MadeAnswer, own: boolean) => void }) {
+function DeckForm({ will, onDone }: { will: Will; onDone: Done }) {
   const [decks, setDecks] = useState('1')
   const [mode, setMode] = useState<Number3>('none')
   const [faces, setFaces] = useState(DEFAULT_WORTH.J)
@@ -37,10 +45,11 @@ function DeckForm({ onDone }: { onDone: (a: MadeAnswer, own: boolean) => void })
   const [limit, setLimit] = useState('21')
   const bad = parseWorth(faces) === null || parseWorth(ace) === null
   const alt = Array.isArray(parseWorth(ace))
+  const answer: MadeAnswer = { kind: 'deck', a: { ...DEFAULT_DECK, decks: Math.max(1, Math.trunc(Number(decks)) || 1), number: mode === 'face', worth, limit: Math.trunc(Number(limit)) || 21 } }
   const submit = (e: React.FormEvent): void => {
     e.preventDefault()
     if (mode === 'face' && bad) return
-    onDone({ kind: 'deck', a: { ...DEFAULT_DECK, decks: Math.max(1, Math.trunc(Number(decks)) || 1), number: mode === 'face', worth, limit: Math.trunc(Number(limit)) || 21 } }, mode === 'own')
+    onDone(answer, mode === 'own')
   }
   const w = (label: string, value: string, set: (v: string) => void) => (
     <label className="dz-mp-w">{label}
@@ -65,18 +74,20 @@ function DeckForm({ onDone }: { onDone: (a: MadeAnswer, own: boolean) => void })
         )}
         <label><input type="radio" name="mp-num" checked={mode === 'own'} onChange={() => setMode('own')} /> My own{'\u2026'}</label>
       </fieldset>
+      <Also lines={will(answer)} />
       <Actions ok="Add" />
     </form>
   )
 }
 
-function PlaceForm({ itemId, onDone }: { itemId: string; onDone: (a: MadeAnswer, own: boolean) => void }) {
+function PlaceForm({ itemId, will, onDone }: { itemId: string; will: Will; onDone: Done }) {
   const [whose, setWhose] = useState<'player' | 'shared'>('player')
   const [seen, setSeen] = useState<'public' | 'owner' | 'hidden'>(itemId === 'hand' ? 'owner' : 'public')
   const [label, setLabel] = useState('')
   const pick = (w: 'player' | 'shared'): void => { setWhose(w); setSeen(w === 'player' && itemId === 'hand' ? 'owner' : 'public') }
+  const answer: MadeAnswer = { kind: 'place', a: { whose, seen, label } }
   return (
-    <form onSubmit={e => { e.preventDefault(); onDone({ kind: 'place', a: { whose, seen, label } }, false) }} className="dz-mp">
+    <form onSubmit={e => { e.preventDefault(); onDone(answer, false) }} className="dz-mp">
       <div role="radiogroup" aria-label="Whose" className="dz-mp-seg">
         <span>Whose</span>
         <button type="button" role="radio" aria-checked={whose === 'player'} className="dz-quiet" onClick={() => pick('player')}>Each player</button>
@@ -90,6 +101,7 @@ function PlaceForm({ itemId, onDone }: { itemId: string; onDone: (a: MadeAnswer,
       {whose === 'shared' && (
         <label className="dz-mp-row">Name <input data-initial autoFocus type="text" value={label} placeholder="Name this spot" onChange={e => setLabel(e.target.value)} /></label>
       )}
+      <Also lines={will(answer)} />
       <Actions ok="Add" />
     </form>
   )

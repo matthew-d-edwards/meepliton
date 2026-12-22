@@ -29,7 +29,7 @@ Open **Game designer** from the menu, then choose **New game**. Start from a sta
 1. In **Game**, pick a card game starter.
 2. Open **Board & pieces**. The table is already set out.
 3. Select the deck. A drawer opens on the right with the cards' **Sheet**. Add a column, such as `rank`, and fill it in.
-4. Select the deck. Under **Players can…**, press **+** and choose **Draw**. Fill in the few blanks it shows.
+4. Select the deck. Under **Players can…**, press **+** and choose **Draw from Draw pile**. Answer the question and press **Yes**.
 5. Under **At start…** on the deck, press **+** and choose **Deal**. Change the 5 to how many cards each player gets.
 6. In **Rules**, open **Game end and scoring**. Pick when the game ends and who wins.
 7. Open **Try it** and play a round.
@@ -40,7 +40,7 @@ If something goes wrong, press **Undo**. Every change is one undo step.
 
 The table is a grid of **widgets**. A widget is one box on the table: a board, a pile, the turn line, the log, a note or a picture. Nothing appears on the table unless you put it there.
 
-- **Add.** Open the palette. **Table parts** (Title, Turn, Players, You, Log, Actions, Clock, Values, Button, Text, Picture, Tabs) are only things to show. **Game things** (Board, Pile, Hand, Row, Area, Deck, Tokens, Dice, Pieces, Value) also make the thing in your game. Drag an item onto the table, or click it.
+- **Add.** Open the palette. **Table parts** (Title, Turn, Players, You, Log, Actions, Clock, Values, Button, Text, Picture, Tabs) are only things to show. **Game things** (Board, Pile, Hand, Row, Area, Deck, Tokens, Dice, Pieces, Value) also make the thing in your game. Drag an item onto the table, or click it. **Button** first asks what the button does.
 - **Move and resize.** Drag a widget, or drag its edges. With the keyboard, press Space to pick one up, then use the arrow keys.
 - **Toolbar.** Select a widget to see its few buttons: **Edit**, **Count** (show only how many), **Off** and **Delete**. **Off** takes it off the table but keeps it in your game. **Delete** removes it from the game.
 - **The Box.** Everything in your game that is not on the table sits in the **Box** under the table. Drag a chip from the Box onto the table to put it back.
@@ -104,7 +104,7 @@ Press **+** on a list. A menu opens with the Picker (below). Choose a line and i
 **Example: the Draw move in Crazy Eights.**
 
 1. On **Board & pieces**, select the Draw pile.
-2. Under **Players can…**, press **+**, then choose **Draw**.
+2. Under **Players can…**, press **+**, then choose **Draw from Draw pile**. Answer the question and press **Yes**. Every way of adding a draw asks the same question: the move's name, whether the turn ends or goes on, what stops it, and what else will be written.
 3. The new line reads like a sentence. Its blanks are **chips**. Set **who** draws (the player whose turn it is), **how many** (1) and **where** the card goes (that player's hand).
 4. Open **Try it** and draw a card to check.
 

@@ -1,3 +1,4 @@
+import { DEFAULT_ANSWER, offered } from './try/freeMove'
 import { addItem } from './palette/items'
 import { describe, expect, it } from 'vitest'
 import { loadExamples } from '../../../../scripts/exampleGames'
@@ -273,7 +274,9 @@ describe('a to-do is not an error', () => {
     const pl = addBlock(d, 'verb.play'); if ('error' in pl) throw new Error(pl.error); d = pl.def
     const stuck = ownProblems(d).find(p => p.code === 'can-get-stuck')
     expect(stuck).toMatchObject({ severity: 'todo', text: 'A player can get stuck with no move', fix: { kind: 'addDraw', label: 'Add Draw' } })
-    d = applyFix(d, stuck!)!.def
+    // The fix asks the question every draw asks; its default answer (the turn passes) settles it.
+    const made = offered({ from: d.components[0].zone }, DEFAULT_ANSWER)(d); if ('error' in made) throw new Error(made.error)
+    d = made.def
     expect(ownProblems(d).some(p => p.code === 'can-get-stuck')).toBe(false)
     const run = ownProblems(d).find(p => p.code === 'draw-can-run-out')
     expect(run?.fix?.kind).toBe('reshuffle')

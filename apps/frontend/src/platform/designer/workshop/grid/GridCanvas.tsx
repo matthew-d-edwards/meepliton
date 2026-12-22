@@ -4,8 +4,7 @@ import {
 } from 'react'
 import CustomGame from '../../../../games/custom/components/CustomGame'
 import { EditHost, EditHostContext } from '../../../../games/custom/EditHostContext'
-import type { CustomView, Diagnostic, GameDefinition, WidgetDef, WidgetRect, WidgetSeat, ZoneVisibility } from '../../../../engine/types'
-import { setSeen } from '../drawer/placeModel'
+import type { CustomView, Diagnostic, GameDefinition, WidgetDef, WidgetRect, WidgetSeat } from '../../../../engine/types'
 import { useMediaQuery } from '../../ui'
 import { useWorkshop } from '../ctx'
 import { FirstProblem } from '../FirstProblem'
@@ -453,15 +452,6 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
     const out: ToolSelect[] = []
     const per = (w.type === 'zone' && def.zones.some(z => z.id === w.of && z.scope === 'player')) || (w.type === 'board' && (def.boards ?? []).some(b => b.id === w.of && b.scope === 'player')) || (w.type === 'value' && def.vars.some(v => v.id === w.of && v.scope === 'player'))
     if (per) out.push({ word: 'Whose', title: 'whose to show', value: w.seat ?? 'me', options: [['me', 'Mine'], ['others', 'Others'], ['all', 'All']], disabled: readOnly, set: seat => { run(`Show ${seat === 'me' ? 'mine' : seat === 'others' ? 'the others\u2019' : 'everyone\u2019s'} ${nameOfWidget(w)}`, d => G.setProps(d, w.id, { seat: seat as WidgetSeat })) } })
-    const zone = w.type === 'zone' ? def.zones.find(z => z.id === w.of) : undefined
-    if (zone) {
-      const seen = zone.visibility ?? 'public'
-      out.push({
-        word: 'Seen by', title: 'who sees its pieces', value: seen, disabled: readOnly,
-        options: [['public', 'All'], ...(zone.scope === 'player' || seen === 'owner' ? [['owner', 'Owner'] as [string, string]] : []), ['top', 'Top only'], ['hidden', 'None']],
-        set: v => { ws.commit(`${nameOfWidget(w)} is seen by ${v === 'public' ? 'all' : v === 'owner' ? 'its owner' : v === 'top' ? 'the top piece only' : 'nobody'}`, d => ({ def: setSeen(d, zone.id, v as ZoneVisibility), message: '' })) },
-      })
-    }
     return out
   }
   const stageStyle = { width: stageW, transform: `scale(${scale})` } as React.CSSProperties

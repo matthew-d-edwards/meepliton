@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useWorkshop } from '../ctx'
-import { Offer, OfferAnswer, askFor, freeType, makeOffered, offerInfo } from '../try/freeMove'
+import type { Offer } from '../offerOpen'
+import { OfferAnswer, askFor, freeType, makeOffered } from '../try/freeMove'
 import { TestTab } from '../../tabs/TestTab'
 import { useMediaQuery } from '../../ui'
 import { TryInsightPanel, TryControls, TryTable, Pop, seatName, gameHasClocks, insightCount, secondsToNextClock, seatView } from '../TryTable'
@@ -72,10 +73,9 @@ export function TrySection({
   useEffect(() => setOffer(null), [t.seed])
   // A piece dragged where no move allows it is done anyway (the designer's own move), and the question follows.
   function free(from: string, to: string): void { t.play({ type: freeType(from, to) }); setOffer({ from, to }) }
-  function yes(a: OfferAnswer): void {
-    if (!offer) return
-    const made = makeOffered(ws, offer, a)
-    if (made?.plain) { if (offer.to) t.swapLast(made.id); else t.play({ type: made.id }) }
+  function yes(o: Offer, a: OfferAnswer): void {
+    const made = makeOffered(ws, o, a)
+    if (made?.plain) { if (o.to) t.swapLast(made.id); else t.play({ type: made.id }) }
     setOffer(null)
   }
   const [panelOpen, setPanelOpen] = useState(false)
@@ -194,7 +194,7 @@ export function TrySection({
               <SeenSeg name={zone.label || zone.id} whose={zone.scope} seen={zone.visibility} disabled={ws.readOnly} onSeen={v => editDef.set('Change who sees it', d => setSeen(d, zone.id, v))} />
             </div>
           )} onFree={free} onWhoSees={setFacedown} onPlace={from => { if (!edit && !offer) setOffer({ from }) }}
-          ask={offer && question ? { text: question, info: offerInfo(def, offer), yes, no: () => setOffer(null) } : null} />
+          ask={offer && question ? { offer, text: question, yes, no: () => setOffer(null) } : null} />
         {panelOpen && wide && !phone && (
           <aside id="try-panel" className="try-panel" aria-label="What happened">
             <div className="try-panel-head">

@@ -1,6 +1,7 @@
 // The palette's items and what dropping each one does (free-table plan 5.2). Pure: a definition in, a definition out.
 // A game thing (board, place, value, pieces) is created and its widget is put on the table in the one edit, so one undo
 // step takes both back. A table part (title, turn, log...) is only a widget.
+import { deckMade, placeMade, withTotals, type MadeAnswer } from '../makeModel'
 import type { GameDefinition, WidgetDef } from '../../../../engine/types'
 import { namesIn } from '../blocks/movesOf'
 import { neverDealt } from '../boardEdit/placing'
@@ -73,16 +74,18 @@ export interface AddWhere {
   layout?: LayoutName
   /** The cell dropped on. Absent = the first free spot. */
   at?: { x: number; y: number }
+  /** A button: what it does (a move, or take back / end turn). */
+  of?: string
 }
 
 type Spec = Omit<WidgetDef, 'id' | 'wide' | 'phone' | 'when'>
 
 /** The widget a table part makes. Null when the game has nothing for it to point at. */
-function tableSpec(def: GameDefinition, id: string): Spec | null {
+function tableSpec(id: string, of?: string): Spec | null {
   switch (id) {
     case 'title': case 'turn': case 'players': case 'me': case 'log': case 'actions': case 'clock': case 'values': case 'text': case 'picture':
       return { type: id }
-    case 'button': return { type: 'button', of: def.actions[0]?.id ?? '$undo' }
+    case 'button': return { type: 'button', of: of ?? '$undo' }
     default: return null
   }
 }
@@ -208,7 +211,7 @@ export function addItem(def: GameDefinition, itemId: string, where: AddWhere = {
       return back.ok ? { ok: true, def: back.def, message: `${item.label} is back on the table.`, widgetId: twin.id, pushed: [] } : { ok: false, message: back.message }
     }
     if (itemId === 'tabs') return addTabs(d, where)
-    const spec = tableSpec(d, itemId)
+    const spec = tableSpec(itemId, where.of)
     if (!spec) return { ok: false, message: 'That does not fit the game yet.' }
     const r = first(spec, d, where.at)
     if (!r.ok) return { ok: false, message: r.message }
@@ -248,6 +251,22 @@ export function addItem(def: GameDefinition, itemId: string, where: AddWhere = {
     widgetId = w?.id ?? ''
   }
   return { ok: true, def: G.growPanels(out), message: made.message, widgetId, ...(made.select ? { select: made.select } : {}), pushed }
+}
+
+/** A tile with its answers, and what is written beside the thing itself: said in the prompt before Yes, and in the message after. */
+export function buildItem(d: GameDefinition, itemId: string, where: AddWhere, answer?: MadeAnswer): { ok: false; message: string } | { ok: true; def: GameDefinition; message: string; also: string[]; made: AddOk } {
+  const r = addItem(d, itemId, where)
+  if (!r.ok) return r
+  let out = r.def
+  const pid = r.select?.id ?? ''
+  if (answer?.kind === 'deck' && r.select?.kind === 'piece') out = deckMade(out, pid, answer.a).def
+  if (answer?.kind === 'place' && r.select?.kind === 'place') out = placeMade(out, pid, answer.a)
+  // Every place the numbered pieces can reach shows its total.
+  const t = withTotals(out)
+  const zone = answer?.kind === 'place' ? t.def.zones.find(z => z.id === pid) : undefined
+  const message = zone ? `Added ${zone.label || zone.id}.` : answer?.kind === 'deck' ? `Added ${answer.a.decks === 1 ? 'a deck' : `${answer.a.decks} decks`} of 52 cards.` : r.message
+  const shuffled = answer?.kind === 'deck' && JSON.stringify(t.def.setup) !== JSON.stringify(d.setup) ? ['Shuffled at the start'] : []
+  return { ok: true, def: t.def, message, also: [...shuffled, ...t.added], made: r }
 }
 
 /** The same edit as a command, for the command palette (the thing it adds is selected afterwards). */

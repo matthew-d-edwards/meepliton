@@ -24,8 +24,8 @@ describe('a card game lists each move once', () => {
     expect(flat).toContain('Play a card from Hand')
     expect(flat).toContain('Draw from Draw pile')
     const under = (l: string): string[] => nodes.find(n => n.label === l)?.children?.map(c => c.label) ?? []
-    expect(under('Draw pile')).toEqual(['Draw from Draw pile', 'Shuffle', 'Move the top card to\u2026'])
-    expect(under('Hand')).toEqual(['Play a card from Hand', 'Draw into Hand'])
+    expect(under('Draw pile')).toEqual(['Draw from Draw pile', 'Shuffle', 'Move a card from Draw pile to\u2026'])
+    expect(under('Hand')).toEqual(['Play a card from Hand', 'Draw from Draw pile', 'Move a card from Draw pile to\u2026'])
     expect(nodes.some(n => n.label === 'Cards')).toBe(false)
   })
   it('Find lists a move once however many things reach it', () => {

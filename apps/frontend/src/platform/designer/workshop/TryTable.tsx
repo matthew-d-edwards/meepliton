@@ -16,8 +16,7 @@ import { useMediaQuery } from '../ui'
 import { placeAttrs } from './grid/GridCanvas'
 import { Glyph } from './drawer/Glyph'
 import { AddMove } from './rules/addMove'
-import { OfferPrompt } from './OfferPrompt'
-import type { OfferAnswer, OfferInfo } from './try/freeMove'
+import { type Ask, OfferPrompt } from './OfferPrompt'
 import { Thing, pieceTypeOfCard } from './model'
 
 const TRY_HOST: EditHost = { attrs: placeAttrs(''), playing: true }
@@ -278,7 +277,7 @@ interface TableProps {
   /** Another seat's face-down cards were asked about (a small "who sees?" beside them, only here). */
   onWhoSees?: (id: string) => void
   /** The question under the table ("Top card of Draw pile → Hand. Players can do this on their turn?") and its answers. */
-  ask: { text: string; info: OfferInfo; yes: (a: OfferAnswer) => void; no: () => void } | null
+  ask: Ask | null
   /** A question about what was pressed with Edit on ("Who sees these cards?"), under the table's messages. */
   top?: ReactNode
 }
@@ -399,7 +398,7 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
       )}
       {!view?.result && canDo.length > 0 && <p className="try-hint">{canDo.join(' \u00B7 ')}</p>}
       {ask && (
-        <OfferPrompt ask={ask} />
+        <OfferPrompt key={`${ask.offer.from} ${ask.offer.to ?? ''}`} {...ask} />
       )}
       {top}
       {why && <div className="try-msg" role="status"><p><span aria-hidden="true">{'\u25B2'} </span>{why.text} <EditBtn what={why.text} path={why.path} ruleId={why.ruleId} onJump={onJump} /></p></div>}

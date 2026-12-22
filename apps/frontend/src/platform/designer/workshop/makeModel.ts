@@ -24,6 +24,8 @@ export interface DeckAnswer {
 export const DEFAULT_WORTH: Record<string, string> = { A: '1 or 11', J: '10', Q: '10', K: '10' }
 export const DEFAULT_DECK: DeckAnswer = { decks: 1, number: false, worth: DEFAULT_WORTH, limit: DEFAULT_LIMIT }
 
+export type MadeAnswer = { kind: 'deck'; a: DeckAnswer } | { kind: 'place'; a: PlaceAnswer }
+
 export interface PlaceAnswer { whose: 'player' | 'shared'; seen: 'public' | 'owner' | 'hidden'; label: string }
 
 /** Where the pieces of a number column start: their totals are not shown there (a draw pile's total is not what anyone wants). */

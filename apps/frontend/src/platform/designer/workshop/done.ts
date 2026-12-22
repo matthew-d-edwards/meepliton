@@ -34,7 +34,7 @@ export const doneStep = (who: Parameters<typeof get>[0]) => assign(get(who, DONE
 
 /** What `ensureDone` wrote that the game did not have, said for a toast ("Also: ..."): the value and the rule are visible on the Rules page and can be deleted there. */
 export function doneAdded(before: GameDefinition, after: GameDefinition): string[] {
-  return !doneRuleOf(before) && doneRuleOf(after) ? ['When a player is finished for this round: leaves the turn order'] : []
+  return !doneRuleOf(before) && doneRuleOf(after) ? ['Skips anyone finished for this round'] : []
 }
 
 /** A message with what else was written, as "Also: a \u00B7 b." (the message alone when nothing was). */

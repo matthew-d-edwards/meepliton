@@ -3,7 +3,7 @@ import type { GameDefinition } from '../../../engine/types'
 import { valueIds } from '../../../engine/values'
 import * as C from './commands'
 import { addEventRule } from './rules/addWhen'
-import { endMenu, eventsOf } from './sentence/objectMenu'
+import { TAKE_WORDS, endMenu, eventsOf } from './sentence/objectMenu'
 import * as K from './comfort'
 import * as P from './promptModel'
 import * as I from './inputCmds'
@@ -11,7 +11,7 @@ import { EditResult, appendAfter, insertBefore, moveStage } from './flow/flowMod
 import { GAME, Thing, indexOfThing, nameOf, sectionOf, splitSpace } from './model'
 
 export type MenuGroup = 'add' | 'change' | 'organise' | 'remove'
-export type UiVerb = 'addon' | 'rename' | 'picture' | 'moveTo' | 'uses' | 'delete' | 'faces' | 'sheetUse' | 'boardPicture' | 'matPicture' | 'icons' | 'library' | 'look'
+export type UiVerb = 'addon' | 'rename' | 'picture' | 'moveTo' | 'uses' | 'delete' | 'faces' | 'sheetUse' | 'boardPicture' | 'matPicture' | 'icons' | 'library' | 'look' | 'offer'
 
 export interface MenuEntry {
   id: string
@@ -116,7 +116,8 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
       const z = def.zones.find(x => x.id === id)
       return [
         ...whenEntries(def, t),
-        E('take', 'Players can take from here', 'add', { run: d => C.takeFromHere(d, id, ctx.stage), description: 'Adds an action that moves a piece from here into a hand.' }),
+        // A pile is drawn from (asked, like every draw); a face-up place lets the player choose which one they take.
+        E('take', 'Players can take from here', 'add', { detail: TAKE_WORDS, ...(z?.scope === 'shared' && z.visibility !== undefined && z.visibility !== 'public' ? { ui: 'offer' as const } : { run: d => C.takeFromHere(d, id, ctx.stage), description: 'Adds an action that moves a piece from here into a hand.' }) }),
         E('put', 'Players can put things here', 'add', { run: d => C.putInHere(d, id, ctx.stage) }),
         E('hide', z?.scope === 'player' ? 'Hide it from other players' : 'Hide what is here from everyone',
           'add', { run: d => C.setPlace(d, id, { visibility: z?.scope === 'player' ? 'owner' : 'hidden' }, `${id} is now hidden.`) }),

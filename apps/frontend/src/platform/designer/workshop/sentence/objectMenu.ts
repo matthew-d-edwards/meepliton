@@ -15,6 +15,7 @@ import { Env, HIDDEN_COLUMNS, baseEnv, envForAction, noPlayerHere, freshName, is
 import { GAME } from '../model'
 import { DEFAULT_LIMIT, findTotal, numberProps, preferredNumber, readTotal } from '../total'
 import { openAfterAll } from '../afterAllOpen'
+import type { Offer } from '../offerOpen'
 import { DONE, doneAdded, doneRuleOf, doneStep, ensureDone, withAlso } from '../done'
 import { spaced } from './words'
 import { FACE, dieSets, rollOf, rollStep } from './dice'
@@ -177,7 +178,7 @@ function placeActions(env: Env, id: string): Starter<Stmt>[] {
   const shared = others.map(t => ({ id: `top-${id}-${t}`, name: label(t), to: ref(t) as Expr }))
   const yours = me ? hands.filter(x => x !== id).map(h => ({ id: `top-${id}-me-${h}`, name: `your ${label(h)}`, to: get(ref('me'), h) as Expr })) : []
   const dests = [...shared, ...yours]
-  if (dests.length > 0) out.push({ id: dests.length === 1 ? dests[0].id : `top-${id}${shared.length > 0 ? '' : '-me'}`, canDo: !mine && shared.length > 0, label: dests.length === 1 ? `Move the top ${noun} to ${dests[0].name}` : `Move the top ${noun} to\u2026`, make: mk(() => cmd('move', top, dests[0].to)) })
+  if (dests.length > 0) out.push({ id: dests.length === 1 ? dests[0].id : `top-${id}${shared.length > 0 ? '' : '-me'}`, label: dests.length === 1 ? `Move the top ${noun} to ${dests[0].name}` : `Move the top ${noun} to\u2026`, make: mk(() => cmd('move', top, dests[0].to)) })
   return out
 }
 
@@ -874,13 +875,16 @@ export interface CanEntry {
   adds?: string
   verb?: { kind: string; set: Settings }
   step?: Starter<Stmt>
+  /** Picking it asks the one question about a move (OfferPrompt); nothing is written before Yes. */
+  offer?: Offer
+  detail?: string
   /** What would be written, so the same move reached from two things is one move. */
   same?: string
   /** The move starts from this thing (a card played from Hand, a draw from the Draw pile): it is also listed once at the top of the picker. */
   own?: boolean
 }
 
-/** A play or draw worded from the place's side, or null when it is not about the place (a play onto the pile the cards live in, a draw to somewhere else). */
+/** A play worded from the place's side, or null when it is not about the place (a play onto the pile the cards live in, a draw to somewhere else). */
 function placeVerb(def: GameDefinition, kind: string, set: Settings, zone: string): { label: string; own: boolean } | null {
   const word = (id: string): string => zoneLabel(def, id)
   const piece = typeof set.piece === 'string' ? set.piece : ''
@@ -890,14 +894,13 @@ function placeVerb(def: GameDefinition, kind: string, set: Settings, zone: strin
     const home = def.components.find(c => c.id === piece)?.zone
     return set.onto === zone && home !== zone ? { label: `Play ${noun} onto ${word(zone)}`, own: false } : null
   }
-  if (kind === 'verb.draw') {
-    if (set.from === zone) return { label: `Draw from ${word(zone)}`, own: true }
-    return set.to === zone ? { label: `Draw into ${word(zone)}`, own: false } : null
-  }
   return { label: '', own: false }
 }
 
 const lowerFirst = (t: string): string => (t.length > 0 ? t[0].toLowerCase() + t.slice(1) : t)
+
+/** Words that find drawing and moving in any list. */
+export const TAKE_WORDS = 'draw, hit, take, deal, top, move'
 
 /** The moves an object offers to start from itself: the verbs aimed at it, and its own steps made into a move. */
 export function canDoOf(def: GameDefinition, obj: { kind: ObjKind; id: string }): CanEntry[] {
@@ -910,10 +913,23 @@ export function canDoOf(def: GameDefinition, obj: { kind: ObjKind; id: string })
       const die = dieSets(def)[0]
       out.push({ id: st.id, label: st.label, step: st.id.startsWith('along') ? { ...st, ...(die ? { lead: [rollStep(die)] } : {}), trail: [assign(ref('current'), call('next', ref('me')))] } : st })
     } }
+  const stocks = def.zones.filter(z => z.scope === 'shared' && !diceOnly(env, z.id) && def.components.some(c => c.zone === z.id)).map(z => z.id)
+  const hasHand = playerPlaces(env).length > 0
+  /** "Draw from X" and "Move a card from X to…": each opens the one question about the move (and makes a hand when there is none). */
+  function asked(froms: string[], to?: string): void {
+    for (const from of froms) {
+      const name = zoneLabel(def, from)
+      const own = obj.id === from
+      const more = froms.length > 1 ? `-${from}` : ''
+      if (hasHand || stocks.includes(from)) out.push({ id: `verb.draw${more}`, label: `Draw from ${name}`, detail: TAKE_WORDS, offer: { from, ...(to ? { to } : {}) }, same: `draw:${from}`, ...(own ? { own } : {}) })
+      out.push({ id: `offer-move${more}`, label: `Move a ${generalNoun(def)} from ${name} to\u2026`, detail: TAKE_WORDS, offer: { from, pick: true, ...(to ? { to } : {}) }, same: `move:${from}`, ...(own ? { own } : {}) })
+    }
+  }
   switch (obj.kind) {
     case 'piece':
       // A play or a draw belongs to the place it starts from, not to the kind of piece.
       for (const k of kindsIn('verb')) { const set = seedVerb(def, k.kind, { kind: 'piece', id: obj.id }); if (typeof set !== 'string' && !(typeof set.from === 'string' && ['verb.play', 'verb.draw'].includes(k.kind))) out.push({ id: k.kind, label: k.title, verb: { kind: k.kind, set } }) }
+      { const home = def.components.find(c => c.id === obj.id)?.zone; if (home && stocks.includes(home)) asked([home]) }
       // The board's own "move your piece along it", started from the piece.
       for (const b of def.boards ?? []) steps(x => x.id.startsWith(`alongOwn-${obj.id}-`), { kind: 'board', id: b.id })
       // A track moves a piece by a roll: with no die yet the row is listed greyed, and picking it adds the die.
@@ -922,15 +938,22 @@ export function canDoOf(def: GameDefinition, obj: { kind: ObjKind; id: string })
         if (row) out.push({ id: `need-roll-${obj.id}`, label: `${row.label.replace(' one space along', ' forward by the roll along')} \u2014 needs a die`, adds: 'dice' })
       }
       break
-    case 'place':
-      for (const k of kindsIn('verb')) {
+    case 'place': {
+      // Drawing and moving on are asked, never written bare: from a shared place, or into this one from a stock.
+      const z = def.zones.find(x => x.id === obj.id)
+      if (z?.scope === 'shared' && !diceOnly(env, obj.id)) asked([obj.id])
+      for (const k of kindsIn('verb').filter(k => k.kind !== 'verb.draw')) {
         const set = seedVerb(def, k.kind, { kind: 'place', id: obj.id })
         if (typeof set === 'string') continue
         const w = placeVerb(def, k.kind, set, obj.id)
         if (w) out.push({ id: k.kind, label: w.label || k.title, verb: { kind: k.kind, set }, same: `${k.kind}${JSON.stringify(set)}`, ...(w.own ? { own: true } : {}) })
       }
+      if (z?.scope === 'player') asked(stocks, obj.id)
       steps(x => x.canDo === true)
+      // Sending a piece on is listed last.
+      out.sort((a, b) => Number(!!a.offer?.pick) - Number(!!b.offer?.pick))
       break
+    }
     case 'board': {
       const pieces = def.components.filter(c => dieSets(def).every(d => d.id !== c.id))
       for (const c of pieces) verbs({ kind: 'board', id: obj.id, piece: c.id }, t => (pieces.length > 1 ? `${t} ${lowerFirst(spaced(c.id))}` : t))

@@ -1,21 +1,22 @@
 // Try it before there are rules: a piece dragged from one place to another is a designer-only move. It is a move like any other in the
 // recorded list (so it replays with the same shuffle), written as a hidden action that exists only in the copy of the game sent to the
 // preview. The saved game never holds it, and the table never lists it as something players can do.
-import type { GameDefinition, Json } from '../../../../engine/types'
+import type { GameDefinition } from '../../../../engine/types'
 import { PreviewResponse, previewable } from '../previewApi'
-import { ModelResult, addBlock, blocksOf, changeSettings } from '../blocks/blockModel'
+import { addBlock } from '../blocks/blockModel'
 import { commitBlock } from '../blocks/commitBlock'
+import * as C from '../commands'
 import type { WorkshopCtx } from '../ctx'
+import { GoesOnInfo, applyGoesOn, goesOnInfo } from '../goesOn'
+import { withTotals } from '../makeModel'
+import type { Offer } from '../offerOpen'
 import { addCmd } from '../palette/items'
-import { CanEntry, canDoOf, eventsOf } from '../sentence/objectMenu'
+import { assign, call, cmd, ref, bin } from '../sentence/ast'
+import { seedVerb } from '../blocks/verbSeed'
 import { singular } from '../sentence/picks'
 import { spaced } from '../sentence/words'
-import * as C from '../commands'
-import { FINISHED, doneAdded, doneStep, ensureDone } from '../done'
-import { withTotals } from '../makeModel'
-import { bin, get, ref } from '../sentence/ast'
 import { setSeen } from '../drawer/placeModel'
-import { DEFAULT_LIMIT, readTotal, withLimit } from '../total'
+import type { Settings } from '../blocks/types'
 
 const FREE = 'free__'
 export const freeType = (from: string, to: string): string => `${FREE}${from}__${to}`
@@ -44,94 +45,118 @@ export function withoutHidden(r: PreviewResponse, hidden: string[]): PreviewResp
   return { ...r, views, explain: r.explain?.filter(e => !hidden.includes(e.action)), trace: r.trace?.filter(t => !hidden.includes(t.ruleId ?? '')) }
 }
 
-/** What the person is asked after moving a piece (or pressing a pile) where no move allows it. */
-export interface Offer { from: string; to?: string }
-
 const zoneName = (def: GameDefinition, id: string): string => def.zones.find(z => z.id === id)?.label || spaced(id)
-
-/** The move players would make from this place (to that one): the same entry the "+ Move" list holds for it. */
-function entryFor(def: GameDefinition, o: Offer): CanEntry | null {
-  const entries = canDoOf(def, { kind: 'place', id: o.from }).filter(e => e.verb && e.verb.set.from === o.from)
-  return entries.find(e => !o.to || e.verb?.set.to === o.to || e.verb?.set.onto === o.to) ?? null
+const isHand = (def: GameDefinition, id: string): boolean => def.zones.find(z => z.id === id)?.scope === 'player'
+export const pieceWord = (def: GameDefinition, zone: string): string => {
+  const piece = (def.components.find(c => c.zone === zone) ?? (def.components.length === 1 ? def.components[0] : undefined))?.id
+  return piece ? singular(spaced(piece)).toLowerCase() : 'piece'
 }
 
-/** A game with no hand yet gets one, as the "+ Move" list does when "Draw or deal" is picked. */
-const withHand = (def: GameDefinition, o: Offer): GameDefinition => (entryFor(def, o) || def.zones.some(z => z.scope === 'player') ? def : addCmd('hand')(def)?.def ?? def)
+/** A game with no hand yet gets one when the move goes into one. */
+const withHand = (def: GameDefinition, o: Offer): GameDefinition =>
+  (def.zones.some(z => z.scope === 'player') || (o.to && !isHand(def, o.to)) || isHand(def, o.from) ? def : addCmd('hand')(def)?.def ?? def)
 
-/** What the person says when the move is made: whether the turn passes after it, what the move is called, and the button that ends their go. */
+/** What the move is made of: a block (a draw into a hand, a card played from one), or one step that moves the top piece on. */
+type Plan = { kind: string; set: Settings; to: string | undefined } | { kind: 'step'; to: string }
+function planFor(def: GameDefinition, o: Offer): Plan | null {
+  const hand = o.to ? (isHand(def, o.to) ? o.to : null) : undefined
+  if (isHand(def, o.from)) {
+    const set = seedVerb(def, 'verb.play', { kind: 'place', id: o.from })
+    if (typeof set !== 'string' && (!o.to || set.onto === o.to)) return { kind: 'verb.play', set, to: undefined }
+    return o.to ? { kind: 'step', to: o.to } : null
+  }
+  if (hand === null) return o.to ? { kind: 'step', to: o.to } : null
+  const set = seedVerb(def, 'verb.draw', { kind: 'place', id: o.from })
+  if (typeof set === 'string') return null
+  const to = hand ?? String(set.to)
+  return { kind: 'verb.draw', set: { ...set, to }, to }
+}
+
+/** What the person says when the move is made: whether the turn passes after it, what the move is called, and what ends a go that carries on. */
 export interface OfferAnswer {
   endsTurn: boolean; name: string; finish: string
   /** Who sees the hand this move makes when there is none: the same default as the Hand tile. */
   seen: 'public' | 'owner'
-  /** A move that goes on also ends the go when the player's total goes over this (and may only be made while it is not); null leaves that out. */
+  /** A move that goes on also ends the go when the player's total goes over this; null leaves that out. */
   limit: number | null
 }
 export const DEFAULT_ANSWER: OfferAnswer = { endsTurn: true, name: '', finish: '', seen: 'owner', limit: null }
 
-/** What the offer will also ask: whether it makes the player's hand, and the total (with a best-total limit) the cards will have. */
-export interface OfferInfo { hand: boolean; total: { id: string; label: string; limit: number } | null }
-export function offerInfo(def: GameDefinition, o: Offer): OfferInfo {
+/** What the question will ask: whether it makes the player's hand, and what already ends a go. */
+export function offerInfo(def: GameDefinition, o: Offer): GoesOnInfo & { hand: boolean } {
   const cur = withHand(def, o)
-  const sim = withTotals(cur).def
-  const v = sim.vars.find(x => x.scope === 'player' && readTotal(sim, x)?.limit !== undefined)
-  return { hand: cur !== def, total: v ? { id: v.id, label: v.label || v.id, limit: readTotal(sim, v)?.limit ?? DEFAULT_LIMIT } : null }
+  const plan = planFor(cur, o)
+  return { ...goesOnInfo(cur, o.moveId, o.moveId ? o.to : plan?.kind === 'verb.draw' ? plan.to : undefined), hand: cur !== def }
 }
 
-/** The move, written by the same block writer as "+ Move" (a hand is added first when there is none), with the answers, and what it added said. */
-const moveFor = (o: Offer, a: OfferAnswer = DEFAULT_ANSWER) => (d: GameDefinition): ModelResult => {
-  const cur = withHand(d, o)
-  const e = entryFor(cur, o)
-  if (!e?.verb) return { error: 'No move starts there.' }
-  const set: Record<string, Json> = { ...e.verb.set, ...('endsTurn' in e.verb.set ? { endsTurn: a.endsTurn } : {}), ...(a.name.trim() ? { name: a.name.trim() } : {}) }
-  const r = addBlock(cur, e.verb.kind, set)
-  if ('error' in r) return r
-  const also: string[] = []
-  let out = r.def
-  if (cur !== d && cur.zones.length > d.zones.length) {
-    const hand = cur.zones[cur.zones.length - 1]
-    if (a.seen !== 'owner') out = setSeen(out, hand.id, a.seen)
-    also.push(`${hand.label || 'a hand'} seen by ${a.seen === 'public' ? 'everyone' : 'only them'}`)
-  }
-  // A move that keeps the turn may not draw from an empty place: the Workshop writes that test, and says so.
-  if (!a.endsTurn && e.verb.kind === 'verb.draw' && typeof set.from === 'string') also.push(`Only if ${zoneName(out, set.from)} is not empty`)
-  if (!a.endsTurn) {
-    const base = ensureDone(out)
-    const b = C.addMoveWith(base, { label: a.finish.trim() || 'Finish', make: () => doneStep(ref('me')) })
-    if (b) { also.push(`${a.finish.trim() || 'Finish'} button (finished for this round)`, ...doneAdded(out, base)); out = b.def }
-  }
-  const t = withTotals(out)
-  out = t.def
-  also.push(...t.added)
-  // "...or their total goes over 21": the move is only allowed while it is not, and going over ends the go.
-  const total = !a.endsTurn && a.limit !== null ? offerInfo(d, o).total : null
-  if (total && a.limit !== null && r.blockId) {
-    const tv = out.vars.find(v => v.scope === 'player' && v.id === total.id)
-    if (tv) {
-      if (a.limit !== total.limit) out = withLimit(out, tv.id, a.limit)
-      const only = [{ when: bin('<', get(ref('me'), tv.id), a.limit + 1), message: 'You cannot do that now.' }]
-      const c = changeSettings(out, r.blockId, { ...(blocksOf(out).find(b => b.id === r.blockId)?.set ?? set), only: only as unknown as Json })
-      if (!('error' in c)) out = c.def
-      const over = eventsOf(out, { kind: 'value', id: tv.id }).find(e => e.id === 'over')?.run(out)
-      if (over) out = over.def
-      also.push(`${a.name.trim() || 'It'} only while ${tv.label || tv.id} is under ${a.limit + 1}`, `When ${tv.label || tv.id} goes over ${a.limit}: ${FINISHED}`)
+/** The move (or, for a move already there, just what ends a go), with the answers, and each thing written beside it in words. */
+export type Offered = { error: string } | { def: GameDefinition; message: string; blockId: string; also: string[]; moveId: string }
+export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offered {
+  return d => {
+    const also: string[] = []
+    const said = (out: GameDefinition, message: string, moveId: string, blockId: string | undefined): Offered =>
+      ({ def: out, message: also.length > 0 ? `${message} Also: ${also.join(' \u00B7 ')}.` : message, blockId: blockId ?? '', also, moveId })
+    if (o.moveId) {
+      const block = d.builder?.blocks?.find(b => b.owns.actions?.includes(o.moveId as string))
+      const g = applyGoesOn(d, o.moveId, block?.id, o.to, a)
+      also.push(...g.also)
+      return said(g.def, `Changed ${d.actions.find(x => x.id === o.moveId)?.label || o.moveId}.`, o.moveId, block?.id)
     }
+    const cur = withHand(d, o)
+    const plan = planFor(cur, o)
+    if (!plan) return { error: 'No move starts there.' }
+    let out: GameDefinition
+    let message: string
+    let blockId: string | undefined
+    if ('set' in plan) {
+      const set: Settings = { ...plan.set, ...('endsTurn' in plan.set ? { endsTurn: a.endsTurn } : {}), ...(a.name.trim() ? { name: a.name.trim() } : {}), ...(o.stage ? { stage: o.stage } : {}) }
+      const r = addBlock(cur, plan.kind, set)
+      if ('error' in r) return r
+      out = r.def; message = r.message; blockId = r.blockId
+    } else {
+      const label = a.name.trim() || `Move to ${zoneName(cur, plan.to)}`
+      const target = isHand(cur, plan.to) ? `me.${plan.to}` : plan.to
+      const r = C.addMoveWith(cur, { label, make: () => cmd('move', call('last', ref(o.from)), ref(target)), ...(a.endsTurn ? { trail: [assign(ref('current'), call('next', ref('me')))] } : {}) }, o.stage)
+      if (!r) return { error: 'No move starts there.' }
+      const id = r.def.actions[r.def.actions.length - 1].id
+      out = a.endsTurn ? r.def : { ...r.def, actions: r.def.actions.map(x => (x.id === id ? { ...x, require: [{ when: bin('>', call('count', ref(o.from)), 0), message: `${zoneName(cur, o.from)} is empty.` }] } : x)) }
+      message = r.message
+    }
+    const moveId = out.actions.find(x => !d.actions.some(y => y.id === x.id))?.id ?? ''
+    if (cur !== d && cur.zones.length > d.zones.length) {
+      const hand = cur.zones[cur.zones.length - 1]
+      if (a.seen !== 'owner') out = setSeen(out, hand.id, a.seen)
+      also.push(`${hand.label || 'A hand'} for each player, seen by ${a.seen === 'public' ? 'everyone' : 'only them'}`)
+    }
+    // A move that keeps the turn may not take from an empty place: the Workshop writes that test, and says so.
+    if (!a.endsTurn && plan.kind !== 'verb.play') also.push(`Only while ${zoneName(out, o.from)} is not empty`)
+    if (!a.endsTurn) {
+      const g = applyGoesOn(out, moveId, blockId, plan.kind === 'verb.draw' ? plan.to : undefined, a)
+      out = g.def; also.push(...g.also)
+    }
+    const t = withTotals(out)
+    out = t.def; also.push(...t.added)
+    return said(out, message, moveId, blockId)
   }
-  return { ...r, def: out, message: also.length > 0 ? `${r.message} Also: ${also.join(' \u00B7 ')}.` : r.message }
 }
 
-/** The question for this offer, or null when nothing can be made for it or a move like it is there already. */
+/** The words Try it asks with after a move on the table, or null when nothing can be made for it or a move like it is there already. */
 export function askFor(def: GameDefinition, o: Offer): string | null {
-  const e = entryFor(withHand(def, o), o)
-  if (!e || (def.builder?.blocks ?? []).some(b => b.set.from === o.from && (!o.to || b.set.to === o.to || b.set.onto === o.to))) return null
-  if (!o.to) return `Let players ${e.label.charAt(0).toLowerCase()}${e.label.slice(1)}?`
-  const piece = (def.components.find(c => c.zone === o.from) ?? (def.components.length === 1 ? def.components[0] : undefined))?.id
-  return `Top ${piece ? singular(spaced(piece)).toLowerCase() : 'piece'} of ${zoneName(def, o.from)} \u2192 ${zoneName(def, o.to)}. Players can do this on their turn?`
+  const plan = planFor(withHand(def, o), o)
+  if (!plan || (def.builder?.blocks ?? []).some(b => b.set.from === o.from && (!o.to || b.set.to === o.to || b.set.onto === o.to))) return null
+  if (o.to) return `Top ${pieceWord(def, o.from)} of ${zoneName(def, o.from)} \u2192 ${zoneName(def, o.to)}. Players can do this on their turn?`
+  return offerText(def, o)
+}
+
+export function offerText(def: GameDefinition, o: Offer): string {
+  if (o.pick) return `Let players move a ${pieceWord(def, o.from)}?`
+  return isHand(def, o.from) ? `Let players play a ${pieceWord(def, o.from)} from ${zoneName(def, o.from)}?` : `Let players draw from ${zoneName(def, o.from)}?`
 }
 
 /** Make the offered move (one undo step). Says the move made and whether it is a plain button (one that needs no choice and can be played at once), or null when none was made. */
 export function makeOffered(ws: Pick<WorkshopCtx, 'commit' | 'announce' | 'def'>, o: Offer, a: OfferAnswer = DEFAULT_ANSWER): { id: string; plain: boolean } | null {
-  const r = moveFor(o, a)(ws.def)
+  const r = offered(o, a)(ws.def)
   if ('error' in r) { ws.announce(r.error); return null }
-  const made = r.def.actions.find(x => !ws.def.actions.some(y => y.id === x.id))
-  return made && commitBlock(ws, 'Add a move', moveFor(o, a)) ? { id: made.id, plain: (made.params ?? []).length === 0 } : null
+  const made = r.def.actions.find(x => x.id === r.moveId)
+  return made && commitBlock(ws, o.moveId ? 'What ends a go' : 'Add a move', offered(o, a)) ? { id: made.id, plain: (made.params ?? []).length === 0 } : null
 }

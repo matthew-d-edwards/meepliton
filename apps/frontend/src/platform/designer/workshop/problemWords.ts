@@ -18,6 +18,7 @@ import { dealToEach } from './drawer/startWith'
 import { setWhose } from './drawer/placeModel'
 import { neverDealt, neverOnBoard, placementsOf, settlePlacing, startOn } from './boardEdit/placing'
 import { ruleTitle } from './rules/events'
+import { neverStops } from './goesOn'
 import { endMenu } from './sentence/objectMenu'
 import { doneRuleOf } from './done'
 import { DEFAULT_LIMIT, unlimitedTotals, withLimit } from './total'
@@ -26,7 +27,7 @@ import { SECTION_META, SectionId, sectionForPath } from './sectionMap'
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
-export type FixKind = 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'putOn' | 'settle' | 'deal' | 'startElsewhere' | 'addDraw' | 'reshuffle' | 'dropRule' | 'setWho' | 'afterAll' | 'setLimit'
+export type FixKind = 'goesOn' | 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'putOn' | 'settle' | 'deal' | 'startElsewhere' | 'addDraw' | 'reshuffle' | 'dropRule' | 'setWho' | 'afterAll' | 'setLimit'
 /** A one-click repair. `arg` is the id it needs (a stage, an action). */
 export interface ProblemFix { kind: FixKind; label: string; arg?: string }
 
@@ -455,6 +456,8 @@ export function ownProblems(def: GameDefinition): Problem[] {
   else if (!hasEnd(def)) out.push({ ...ownProblem(def, 'result', 'game', 'No way to win yet', 'no-end', endFix(def)), thing: 'Game end', sentence: 'Game end \u00B7 No way to win yet', severity: 'todo' })
   if (winnerUnset(def)) out.push({ ...ownProblem(def, 'result.winner', 'winner', 'Nobody can win yet', 'no-winner', { kind: 'afterAll', label: 'Choose who wins', arg: 'wins' }), thing: 'Game end', sentence: 'Game end \u00B7 nobody can win yet', severity: 'todo' })
   out.push(...cardTodos(def))
+  // A draw that keeps the turn and has nothing (or not yet the total) to end it: the same question, from the list.
+  for (const s of neverStops(def)) out.push({ ...ownProblem(def, `actions[${def.actions.findIndex(a => a.id === s.moveId)}]`, s.moveId, 'never stops', 'never-stops', { kind: 'goesOn', label: 'Ask', arg: s.moveId }), thing: labelOfId(def, s.moveId), sentence: `${labelOfId(def, s.moveId)} never stops`, severity: 'todo' })
   for (const u of unlimitedTotals(def)) out.push({ ...ownProblem(def, `vars[${u.index}]`, u.id, 'Best total not over \u2026', 'total-limit', { kind: 'setLimit', label: `Not over ${DEFAULT_LIMIT}`, arg: u.id }), severity: 'todo' })
   for (const s of neverOnBoard(def)) {
     const i = (def.boards ?? []).findIndex(b => b.id === s.board)
@@ -592,10 +595,8 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
       return { def: { ...def, phases: def.phases.map((s, j) => (j === i ? { ...s, actions: kept } : s)) }, select: p.target.thing, message: `Removed moves that no longer exist from ${p.thing}.` }
     }
     case 'rebuild': { const r = resetBlock(def, fix.arg ?? ''); return 'error' in r ? null : { def: r.def, message: r.message } }
-    case 'addDraw': {
-      const r = addBlock(def, 'verb.draw', fix.arg ? { stage: fix.arg } : undefined)
-      return 'error' in r ? null : { def: r.def, message: 'Added Draw.' }
-    }
+    case 'addDraw': return null
+    case 'goesOn': return null
     case 'reshuffle': {
       const b = blocksOf(def).find(x => x.id === fix.arg)
       const play = blocksOf(def).find(x => x.kind === 'verb.play')

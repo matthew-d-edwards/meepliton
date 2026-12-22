@@ -83,12 +83,12 @@ describe('a game with a deck, tokens, a hand and a score', () => {
 describe('what a thing offers to start a move or a rule from', () => {
   const ids = (l: { id: string }[]): string[] => l.map(x => x.id)
   it('a shared place offers Draw, Shuffle and sending its top card on; a hand offers Play and Draw into it', () => {
-    expect(ids(canDoOf(game, { kind: 'place', id: 'draw' }))).toEqual(['verb.draw', 'shuffle-draw', 'top-draw'])
-    expect(ids(canDoOf(game, { kind: 'place', id: 'hand' }))).toEqual(['verb.play', 'verb.draw'])
+    expect(ids(canDoOf(game, { kind: 'place', id: 'draw' }))).toEqual(['verb.draw', 'shuffle-draw', 'offer-move'])
+    expect(ids(canDoOf(game, { kind: 'place', id: 'hand' }))).toEqual(['verb.play', 'verb.draw', 'offer-move'])
   })
   it('a verb entry has the thing already in its slot', () => {
     const draw = canDoOf(game, { kind: 'place', id: 'draw' }).find(e => e.id === 'verb.draw')
-    expect(draw?.verb?.set.from).toBe('draw')
+    expect(draw?.offer?.from).toBe('draw')
     const play = canDoOf(game, { kind: 'place', id: 'hand' }).find(e => e.id === 'verb.play')
     expect(play?.verb?.set.from).toBe('hand')
   })
@@ -231,7 +231,7 @@ describe('a race on a track', () => {
 describe('each verb is offered once', () => {
   const fenlight = loadExamples().get('fenlight') as GameDefinition
   it('a place with several targets lists one row for each verb', () => {
-    expect(canDoOf(fenlight, { kind: 'place', id: 'bank' }).map(e => e.label)).toEqual(['Draw from Bank', 'Shuffle', 'Move the top piece to\u2026'])
+    expect(canDoOf(fenlight, { kind: 'place', id: 'bank' }).map(e => e.label)).toEqual(['Draw from Bank', 'Shuffle', 'Move a piece from Bank to\u2026'])
     const env = envForAction(fenlight, { id: '$new' })
     expect(actionsOf(env, { kind: 'place', id: 'bank', label: 'Bank', heading: '' } as ObjectRow).map(e => e.label)).toEqual(
       ['Shuffle', 'Draw', 'Deal', 'Lay out', 'Gather into', 'Move the top piece to\u2026'])

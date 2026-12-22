@@ -139,3 +139,32 @@ Built from Blank to check that the new prompts do not make a game that has no ca
 | | **Totals** | | **19** | **1** |
 
 No prompt of the new kind fires in a race (none of its tiles is a Deck or a Hand, and the move comes from the piece's own list, not from the table), so the build is the same as before the change apart from the two Players boxes in the New game dialog, which are left alone here. I did not time the old build of the race, so "not worse" rests on the steps being the same, not on a measured before. One thing did go wrong on the way, and is fixed: the automatic totals first added "Total of sides" to a race with a die.
+
+## Two doors
+
+Built from Blank in the browser as bob@dev.local, twice, after "the same question from every door". Door A starts by clicking the deck in Try it; door B starts on the thing in Board & pieces and does not open Try it until the game is built. Counting is as above: a click on each field typed into counts, typing is counted as fields. Games left in bob's account: "Steps Twenty-One v4 (try it)", "Steps Twenty-One v4 (thing)", and "Scratch doors (delete me)". The driver was a script that knows the route, so this is not a cold walkthrough.
+
+| # | Step | Door A (Try it) | Clicks | Typed | Door B (the thing) | Clicks | Typed |
+|---|---|---|---|---|---|---|---|
+| 1 | New game, 1 to 5 players | NEW GAME, name, 1, 5, CREATE | 4 | 3 | the same | 4 | 3 |
+| 2 | Two decks, numbered | Board & pieces, Deck, 2, numbers, Add | 4 | 1 | the same | 4 | 1 |
+| 3 | Hit and Stand | Try it, click the deck, Name, goes on, Stand box, everyone, Yes | 7 | 2 | the card panel opened by step 2: Players can… +, Draw from Draw pile, Name, goes on, Stand box, everyone, Yes | 7 | 2 |
+| 4 | Deal two | Edit, the pile, At start… +, Deal, number box | 5 | 1 | Edit (the pile's toolbar), At start… +, Deal, number box | 4 | 1 |
+| 5 | The dealer and who wins | Board & pieces, Hand, Nobody, Add, +, face down, Yes, winner, +, face up | 10 | 1 | Hand, Nobody, Add, +, face down, Yes, winner, +, face up | 9 | 1 |
+| 6 | Play a hand | Try it, Stand | 2 | 0 | Try it, Stand (Hit was pressed to go over) | 2 | 0 |
+| | **Totals** | | **32** | **8** | | **30** | **8** |
+
+In both games Player 1 hit to 22 and lost the turn (no more Hit), Player 2 stood, the dealer turned its card up and drew to 25, and the screen said "Game over. Winner: Player 2". The question lists every addition as a ticked line before Yes.
+
+`dotnet run --project tools/gamecheck -- thing.json 200` (door B's definition):
+
+```
+1 players: 200/200 finished, 0 dead ends, 0 limit hits, 0 rule errors, 1.4 actions on average, wins by seat [61], 139 draws
+2 players: 200/200 finished, 0 dead ends, 0 limit hits, 0 rule errors, 2.6 actions on average, wins by seat [58, 53], 123 draws
+3 players: 200/200 finished, 0 dead ends, 0 limit hits, 0 rule errors, 4.0 actions on average, wins by seat [57, 53, 56], 106 draws
+4 players: 200/200 finished, 0 dead ends, 0 limit hits, 0 rule errors, 5.3 actions on average, wins by seat [71, 59, 56, 60], 85 draws
+5 players: 200/200 finished, 0 dead ends, 0 limit hits, 0 rule errors, 6.8 actions on average, wins by seat [56, 59, 57, 65, 58], 80 draws
+  games ended by: rule 'stopsDrawing' x200 (each player count)
+```
+
+Why the "Twenty-One M7" game let 22 keep its turn: its Hit came from "Players can…", which wrote a draw with "Ends turn" on and asked nothing; unticking "Ends turn" added only the "pile is not empty" test. The `only` test (total under 22) and the rule "over 21, finished for this round" were written only by the Try it prompt. Now both come from one function, and a move that goes on without them shows the same question on its panel and as a to-do.

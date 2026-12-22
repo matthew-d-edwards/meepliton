@@ -9,10 +9,11 @@ import type { LayoutName } from '../grid/gridModel'
 import type { BoxChip } from '../grid/box'
 import { GAME } from '../model'
 import { Palette, PaletteIcon } from '../palette/Palette'
-import { SINGLE, addItem, ghostSize, itemById } from '../palette/items'
+import { openButtonAsk } from '../offerOpen'
+import { SINGLE, buildItem, ghostSize, itemById } from '../palette/items'
 import { MakePrompt } from '../MakePrompt'
 import type { MadeAnswer } from '../MakePrompt'
-import { ASKING, deckMade, placeMade, withTotals } from '../makeModel'
+import { ASKING } from '../makeModel'
 import type { AddOk } from '../palette/items'
 import type { TableZoom } from '../useStageScale'
 import { defaultSize } from '../../../../games/custom/widgets/inventory'
@@ -66,29 +67,15 @@ export function BoardSection({ section, def, readOnly, commit, table, showProble
 
   const [asking, setAsking] = useState<{ itemId: string; at?: { x: number; y: number } } | null>(null)
   const add = (itemId: string, label: string, at?: { x: number; y: number }, answer?: MadeAnswer): void => {
+    if (itemId === 'button' && !readOnly) { openButtonAsk({ layout, ...(at ? { at } : {}) }); return }
     if (!answer && ASKING.includes(itemId) && !readOnly) { setAsking({ itemId, ...(at ? { at } : {}) }); return }
     let made: AddOk | null = null
-    const build = (d: typeof def): { def: typeof def; message: string; also: string } | null => {
-      const r = addItem(d, itemId, { layout, ...(at ? { at } : {}) })
-      if (!r.ok) { announce(r.message); return null }
-      made = r
-      let out = r.def
-      const pid = r.select?.id ?? ''
-      if (answer?.kind === 'deck' && r.select?.kind === 'piece') out = deckMade(out, pid, answer.a).def
-      if (answer?.kind === 'place' && r.select?.kind === 'place') out = placeMade(out, pid, answer.a)
-      // Every place the numbered pieces can reach shows its total; say which were added.
-      const t = withTotals(out)
-      // What was asked changes what the message says (it is read after the answers, not before).
-      const zone = answer?.kind === 'place' ? t.def.zones.find(z => z.id === pid) : undefined
-      const said = zone ? `Added ${zone.label || zone.id}.` : answer?.kind === 'deck' ? `Added ${answer.a.decks === 1 ? 'a deck' : `${answer.a.decks} decks`} of 52 cards.` : r.message
-      return { def: t.def, message: said, also: t.added.length > 0 ? ` \u00B7 Also: ${t.added.join(' \u00B7 ')}` : '' }
-    }
     const ok = commit(`Add ${label}`, d => {
-      const b = build(d)
-      if (!b) return null
-      const r = made as AddOk | null
+      const b = buildItem(d, itemId, { layout, ...(at ? { at } : {}) }, answer)
+      if (!b.ok) { announce(b.message); return null }
+      made = b.made
       // The details of a new thing open beside the canvas when there is room; a narrow screen opens them from Edit.
-      return { def: b.def, message: b.message + b.also, ...(rail && r?.select ? { select: r.select } : {}) }
+      return { def: b.def, message: b.also.length > 0 ? `${b.message} \u00B7 Also: ${b.also.join(' \u00B7 ')}` : b.message, ...(rail && b.made.select ? { select: b.made.select } : {}) }
     })
     const m = made as AddOk | null
     if (ok && m && m.widgetId) window.setTimeout(() => canvas.current?.focusWidget(m.widgetId), 30)
@@ -222,7 +209,7 @@ export function BoardSection({ section, def, readOnly, commit, table, showProble
       </div>
       {!rail && popOpen && phoneWidth && <Palette variant="sheet" {...pal} onClose={() => { setPopOpen(false); addBtn.current?.focus() }} />}
       {asking && (
-        <MakePrompt itemId={asking.itemId} label={itemById(asking.itemId)?.label ?? asking.itemId} onCancel={() => setAsking(null)}
+        <MakePrompt will={a => { const b = buildItem(def, asking.itemId, { layout }, a); return b.ok ? b.also : [] }} itemId={asking.itemId} label={itemById(asking.itemId)?.label ?? asking.itemId} onCancel={() => setAsking(null)}
           onDone={a => { const k = asking; setAsking(null); add(k.itemId, itemById(k.itemId)?.label ?? k.itemId, k.at, a) }} />
       )}
     </>

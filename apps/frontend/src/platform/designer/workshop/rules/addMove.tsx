@@ -9,7 +9,8 @@ import { Picker } from '../Picker'
 import type { PickNode } from '../pickerModel'
 import { baseEnv } from '../sentence/env'
 import { CanEntry, ObjKind, canDoOf, missingVerbs, objectsOf } from '../sentence/objectMenu'
-import { addCmd } from '../palette/items'
+import { openOffer } from '../offerOpen'
+import { type AddWhere, addCmd, addItem } from '../palette/items'
 import { doneAdded, doneStep, ensureDone, withAlso } from '../done'
 import { ref } from '../sentence/ast'
 import type { MenuEntry } from '../menus'
@@ -19,7 +20,8 @@ export const stay = (cmd: C.Cmd): C.Cmd => d => { const r = cmd(d); return r ? {
 
 /** Make a move from one entry of "what players can do": a verb block, or a ready-made step. */
 export function runCan(ws: WorkshopCtx, e: CanEntry, stage: string | undefined, keep: boolean): void {
-  if (e.adds) ws.commit(addsLabel(e.adds), stay(addCmd(e.adds)))
+  if (e.offer) openOffer({ ...e.offer, ...(stage ? { stage } : {}) })
+  else if (e.adds) ws.commit(addsLabel(e.adds), stay(addCmd(e.adds)))
   else if (e.verb) { const { kind, set } = e.verb; commitBlock(ws, `Add ${e.label}`, d => addBlock(d, kind, { ...set, ...(stage ? { stage } : {}) })) }
   else if (e.step) { const step = e.step; const make: C.Cmd = d => { const base = step.ensure ? step.ensure(d) : d; const r = C.addMoveWith(base, step, stage); return r ? { ...r, message: withAlso(r.message, doneAdded(d, base)) } : null }; ws.commit(`Add ${e.label}`, keep ? stay(make) : make) }
 }
@@ -34,6 +36,24 @@ const BUTTONS: CanEntry[] = [
 export const buttonEntry = (): MenuEntry => ({ id: 'button', label: BUTTON_LABEL, detail: BUTTON_WORDS, group: 'add', children: BUTTONS.map(b => ({ id: b.id, label: b.label, detail: BUTTON_WORDS, group: 'add' })) })
 export const buttonMove = (id: string): CanEntry | undefined => BUTTONS.find(b => b.id === id)
 
+/** What a button on the table can do: the "A button" moves, take back, or a move the game has. */
+export const buttonChoices = (def: Parameters<typeof canDoOf>[0]): PickNode<string>[] => [
+  ...BUTTONS.map(b => ({ id: b.id, label: b.label, detail: BUTTON_WORDS, value: b.id })),
+  { id: '$undo', label: 'Take back', detail: 'undo', value: '$undo' },
+  ...def.actions.map(a => ({ id: `move:${a.id}`, label: a.label || a.id, value: a.id })),
+]
+
+/** The chosen button, put on the table in one step (its move made first when it is a new one). */
+export const buttonCmd = (choice: string, where: AddWhere): C.Cmd => d => {
+  const step = buttonMove(choice)?.step
+  const base = step?.ensure ? step.ensure(d) : d
+  const made = step ? C.addMoveWith(base, step) : null
+  const of = made ? made.def.actions[made.def.actions.length - 1].id : choice
+  const r = addItem(made?.def ?? d, 'button', { ...where, of })
+  if (!r.ok) return null
+  return { def: r.def, message: made ? withAlso(made.message, doneAdded(d, base)) : r.message }
+}
+
 const THINGS: ObjKind[] = ['piece', 'place', 'board', 'die', 'value']
 
 /** The things of the game that have something players can do, each a row that opens onto its verbs; a verb the game has nothing for yet is greyed. */
@@ -44,9 +64,10 @@ export function addMoveNodes(def: Parameters<typeof canDoOf>[0]): PickNode<CanEn
   const things: PickNode<CanEntry | null>[] = []
   // A move that starts from a thing (a card played from Hand, a draw from the Draw pile) is listed once at the top; under each thing are the moves that start from or act on it.
   const top = new Set<string>()
-  const node = (o: { kind: string; id: string }, v: CanEntry): PickNode<CanEntry | null> => ({ id: `${o.kind}:${o.id}:${v.id}`, label: v.label, value: v, ...(v.same ? { same: v.same } : {}) })
+  const node = (o: { kind: string; id: string }, v: CanEntry): PickNode<CanEntry | null> => ({ id: `${o.kind}:${o.id}:${v.id}`, label: v.label, value: v, ...(v.detail ? { detail: v.detail } : {}), ...(v.same ? { same: v.same } : {}) })
   for (const o of objectsOf(env).filter(x => THINGS.includes(x.kind))) {
-    const verbs = canDoOf(def, o)
+    // A card's own list also draws from its pile; here that is listed once, at the top and under the pile.
+    const verbs = canDoOf(def, o).filter(v => !(o.kind === 'piece' && v.offer))
     seen.push(...verbs.map(v => v.label))
     for (const v of verbs) if (v.own && v.same && !top.has(v.same)) { top.add(v.same); out.push(node(o, v)) }
     if (verbs.length > 0) things.push({ id: `${o.kind}:${o.id}`, label: o.label, value: null, children: verbs.map(v => node(o, v)) })

@@ -23,7 +23,7 @@ export function ThingRules({ thing, update }: { thing: Thing; update: Update }) 
   const events = useMemo(() => { const o = objOf(def, thing); const ev = eventsOf(def, o); return [...ev, ...endsOf(def, o).filter(e => !ev.some(x => x.id === e.id))] }, [def, thing])
   const entry = (id: string, label: string): MenuEntry => ({ id, label, group: 'add' })
   const canPlus: Plus = {
-    entries: [...can.map(e => (e.adds ? { ...entry(e.id, e.label), disabled: 'needs a die', fix: 'Add a die' } : entry(e.id, e.label))), buttonEntry()],
+    entries: [...can.map(e => (e.adds ? { ...entry(e.id, e.label), disabled: 'needs a die', fix: 'Add a die' } : { ...entry(e.id, e.label), ...(e.detail ? { detail: e.detail } : {}) })), buttonEntry()],
     run: id => {
       const e = can.find(x => x.id === id) ?? buttonMove(id)
       if (e) runCan(ws, e, ws.stageHint, true)
