@@ -87,6 +87,14 @@ describe('writing an event', () => {
     expect(writeEvent(base, c, undefined).if).toBe('to == discard')
   })
 
+  it('names a space by its board and its own id, which is what the engine calls it, and reads it back', () => {
+    const c: EventChoice = { id: 'arrives', place: 'board@9' }
+    expect(writeEvent(base, c, undefined).if).toBe('to != null and to.board == board and to.id == "9"')
+    expect(readEvent(crazy, writeEvent(base, c, undefined))).toMatchObject({ id: 'arrives', place: 'board@9' })
+    const rest: Expr = bin('==', ref('x'), 1)
+    expect(readEvent(crazy, writeEvent(base, c, rest))).toMatchObject({ id: 'arrives', place: 'board@9', rest })
+  })
+
   it('keeps an AST condition an AST', () => {
     const rest: Expr = bin('==', ref('x'), 1)
     const r = writeEvent({ ...base, if: bin('==', ref('x'), 2) }, { id: 'arrives', place: 'discard' }, rest)
