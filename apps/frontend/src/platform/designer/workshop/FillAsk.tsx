@@ -1,9 +1,11 @@
 // The one question about a shared place that fills: asked when a card is first played into it, and from the place's "When…" list.
 import { useState } from 'react'
 import { Dialog } from '../ui'
+import { openAfterAll } from './afterAllOpen'
 import { type FillAnswer, applyFill, highNumber, suitColumns } from './blocks/mech/fill'
 import { mine, shared } from './blocks/mech/kit'
 import { useWorkshop } from './ctx'
+import { hasEnd } from './problemWords'
 import { numberProps } from './total'
 import './makePrompt.css'
 
@@ -26,8 +28,10 @@ export function FillAsk({ place, onClose }: { place: string; onClose: () => void
   const yes = (e: React.FormEvent): void => {
     e.preventDefault()
     if ('error' in will) return
-    ws.commit('When a place fills', d => { const r = applyFill(d, a); return 'error' in r ? null : r })
+    const ok = ws.commit('When a place fills', d => { const r = applyFill(d, a); return 'error' in r ? null : r })
     onClose()
+    // The next thing this game needs, asked while the designer is here.
+    if (ok && !hasEnd(will.def)) openAfterAll('hands')
   }
   return (
     <Dialog title={`When every player has put one card in ${label}`} onClose={onClose} initialFocusSelector="[data-initial]">

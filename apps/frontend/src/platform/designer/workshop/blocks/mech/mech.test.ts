@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { loadExampleFiles } from '../../../../../../scripts/exampleGames'
 import type { GameDefinition } from '../../../../../engine/types'
 import { addBlock, blocksOf, changeSettings, ownerOf, removeBlock, resetBlock, statusOf } from '../blockModel'
+import { applyEnd } from '../../afterAll'
 import { kindOf } from '../registry'
 import type { Settings } from '../types'
 
@@ -172,5 +173,15 @@ describe('text a mechanic writes into a script', () => {
     const zones = d.zones.map(z => (z.id === 'discard' ? { ...z, label: 'The "Pit"' } : z))
     const a = add({ ...d, zones }, 'mech.reveal', { from: 'hand', to: 'discard' })
     expect(String(a.def.actions[0].effect)).toContain('log("Everyone reveals their pick in The \\"Pit\\"."')
+  })
+})
+
+describe('a round played out', () => {
+  it('ends when every hand is empty, and the winner is asked for', () => {
+    const d = add(trick(), 'end.hand', { place: 'hand', all: true }).def
+    expect(d.rules![0].if).toBe('all(players, p => count(p.hand) == 0)')
+    const r = applyEnd(trick(), { place: null, hands: 'hand', n: 17, end: true, win: 'win.most' })
+    if ('error' in r) throw new Error(r.error)
+    expect(r.message).toBe('Added: The game ends when every Hand is empty. Also: Winner: Most Score.')
   })
 })

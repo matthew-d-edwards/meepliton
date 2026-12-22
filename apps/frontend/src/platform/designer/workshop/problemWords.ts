@@ -395,7 +395,9 @@ export function turnNeverPasses(def: GameDefinition, ph: PhaseDef): boolean {
 /** Something in the game ends it: a rule, a move or a stage says so, or the game has a final score. */
 export const hasEnd = (def: GameDefinition): boolean => def.result?.score !== undefined || namesIn([def.actions, def.rules, def.setup, def.phases, def.procedures, def.functions]).has('endGame')
 /** The fix of "No way to win yet": the one list of ways the game can end, when the game has any. */
-const endFix = (def: GameDefinition): ProblemFix | null => (endMenu(def).entries.length > 0 ? { kind: 'addEnd', label: 'Add an end rule' } : null)
+/** Cards are played out of the hands and nothing puts more back: the game is over when the hands are, so that is what is asked. */
+const playsOut = (def: GameDefinition): boolean => (def.builder?.blocks ?? []).some(b => b.kind === 'verb.play') && !(def.builder?.blocks ?? []).some(b => b.kind === 'verb.draw' || b.kind === 'mech.drawup')
+const endFix = (def: GameDefinition): ProblemFix | null => (playsOut(def) ? { kind: 'afterAll', label: 'Choose when it ends', arg: 'hands' } : endMenu(def).entries.length > 0 ? { kind: 'addEnd', label: 'Add an end rule' } : null)
 
 /** Does a piece's start on a board differ from what its settings would write now? */
 const startsStale = (def: GameDefinition, piece: string): boolean => sameTree(settlePlacing(def, piece).setup, def.setup) === false

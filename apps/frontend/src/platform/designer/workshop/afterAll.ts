@@ -9,6 +9,8 @@ import { chooseWinner } from './blocks/tileFix'
 import { zoneLabel } from './sentence/env'
 import { keepSettings, selfPlayers } from './sentence/objectMenu'
 import { readTotal } from './total'
+import { scores } from './blocks/mech/fill'
+import { numberColumns } from './makeModel'
 import { FINISHED, withAlso } from './done'
 
 export { FINISHED, selfPlayers }
@@ -19,7 +21,7 @@ export const askedAfter = (prev: GameDefinition, next: GameDefinition): string |
   selfPlayers(next).find(p => namesIn(next.setup).has(p.id) && !namesIn(prev.setup).has(p.id))?.id ?? null
 
 export interface WinChoice { kind: string; label: string; cap?: number }
-/** The ways to say who wins that this game can offer now; the first is "everyone who beats the shared total" when it has one. */
+/** The ways to say who wins that this game can offer now; the first is "everyone who beats the shared total" when it has one, else the most of a score. */
 export function winChoices(def: GameDefinition): WinChoice[] {
   const out: WinChoice[] = []
   const beats = kindOf('win.beats')?.start(def)
@@ -28,13 +30,17 @@ export function winChoices(def: GameDefinition): WinChoice[] {
     const place = against ? readTotal(def, against)?.place : undefined
     out.push({ kind: 'win.beats', label: `Everyone who beats ${place ? zoneLabel(def, place) : 'the game'}\u2019s total`, cap: Number(beats.set.cap) })
   }
-  const points = kindOf('win.points')?.start(def)
+  const most = scores(def)[0]
+  if (most) out.push({ kind: 'win.most', label: `Most ${most.label || most.id}` })
+  const points = numberColumns(def).length > 0 ? kindOf('win.points')?.start(def) : undefined
   if (points && 'set' in points) out.push({ kind: 'win.points', label: 'Highest total' })
   out.push({ kind: 'win.nobody', label: 'Nobody' })
   return out
 }
 
 export interface EndAnswer {
+  /** The game ends when every player's `hands` place is empty (not when everyone is finished for the round). */
+  hands?: string
   /** The place that plays by itself first (turns its cards up, then keeps drawing), or null: the game ends when everyone is finished. */
   place: string | null
   /** Draws until its total is at least this. */
@@ -53,24 +59,31 @@ export function applyEnd(def: GameDefinition, a: EndAnswer): ModelResult {
   const also: string[] = []
   let said = ''
   if (a.end) {
-    const old = blocksOf(cur).find(b => b.kind === 'end.done')
-    if (old) { const r = removeBlock(cur, old.id); if ('error' in r) return r; cur = r.def }
-    const z = a.place ? cur.zones.find(x => x.id === a.place) : undefined
-    if (a.place && z) {
-      const set = keepSettings(cur, z, a.n, true)
-      if (!set) return { error: 'That place cannot play by itself.' }
-      const k = addBlock(cur, KEEP, set)
-      if ('error' in k) return k
-      const e = addBlock(k.def, 'end.keep', { place: z.id })
+    if (a.hands) {
+      const e = addBlock(cur, 'end.hand', { place: a.hands, all: true })
       if ('error' in e) return e
       cur = e.def
-      said = `${zoneLabel(cur, z.id)} turns its cards face up, then keeps drawing until its total is at least ${a.n}`
-      also.push(`The game ends when ${zoneLabel(cur, z.id)} stops`)
+      said = `The game ends when every ${zoneLabel(cur, a.hands)} is empty`
     } else {
-      const e = addBlock(cur, 'end.done', {})
-      if ('error' in e) return e
-      cur = e.def
-      said = `The game ends when everyone is ${FINISHED}`
+      const old = blocksOf(cur).find(b => b.kind === 'end.done')
+      if (old) { const r = removeBlock(cur, old.id); if ('error' in r) return r; cur = r.def }
+      const z = a.place ? cur.zones.find(x => x.id === a.place) : undefined
+      if (a.place && z) {
+        const set = keepSettings(cur, z, a.n, true)
+        if (!set) return { error: 'That place cannot play by itself.' }
+        const k = addBlock(cur, KEEP, set)
+        if ('error' in k) return k
+        const e = addBlock(k.def, 'end.keep', { place: z.id })
+        if ('error' in e) return e
+        cur = e.def
+        said = `${zoneLabel(cur, z.id)} turns its cards face up, then keeps drawing until its total is at least ${a.n}`
+        also.push(`The game ends when ${zoneLabel(cur, z.id)} stops`)
+      } else {
+        const e = addBlock(cur, 'end.done', {})
+        if ('error' in e) return e
+        cur = e.def
+        said = `The game ends when everyone is ${FINISHED}`
+      }
     }
   }
   if (a.win) {

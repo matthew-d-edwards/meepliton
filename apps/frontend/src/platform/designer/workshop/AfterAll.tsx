@@ -41,18 +41,20 @@ function AfterAllDialog({ mode, place, onClose }: { mode: AfterAllMode; place?: 
   const taker = takers.find(t => t.id === place) ?? takers[0]
   const [n, setN] = useState(String(DEFAULT_STOP))
   const [cap, setCap] = useState('')
-  const [chosen, setChosen] = useState<{ place: string | null } | null>(mode === 'wins' || !taker ? { place: null } : null)
+  // "When every hand is empty" has nothing to decide but who wins.
+  const hands = mode === 'hands' ? def.zones.find(z => z.scope === 'player') : undefined
+  const [chosen, setChosen] = useState<{ place: string | null } | null>(mode === 'wins' || mode === 'hands' || !taker ? { place: null } : null)
   const stop = Math.trunc(Number(n)) || DEFAULT_STOP
   const commit = (win: string | null): void => {
-    const a = { place: chosen?.place ?? null, n: stop, end: mode !== 'wins', win, cap: cap === '' ? undefined : Number(cap) }
-    ws.commit(a.end ? 'When everyone is finished' : 'Who wins', d => { const r = applyEnd(d, a); return 'error' in r ? null : r })
+    const a = { place: chosen?.place ?? null, hands: hands?.id, n: stop, end: mode !== 'wins', win, cap: cap === '' ? undefined : Number(cap) }
+    ws.commit(a.hands ? `When every ${hands?.label} is empty` : a.end ? 'When everyone is finished' : 'Who wins', d => { const r = applyEnd(d, a); return 'error' in r ? null : r })
     onClose()
   }
   const who = taker?.label ?? 'It'
-  const after = chosen && mode !== 'wins' ? applyEnd(def, { place: chosen.place, n: stop, end: true, win: null }) : null
+  const after = chosen && mode !== 'wins' ? applyEnd(def, { place: chosen.place, hands: hands?.id, n: stop, end: true, win: null }) : null
   const wins = chosen ? winChoices(after && !('error' in after) ? after.def : def) : []
   return (
-    <Dialog key={chosen ? 'wins' : 'play'} title={mode === 'wins' ? 'Who wins?' : `When everyone is ${FINISHED}`} onClose={onClose} initialFocusSelector="[data-initial]">
+    <Dialog key={chosen ? 'wins' : 'play'} title={mode === 'wins' ? 'Who wins?' : hands ? `When every ${hands.label || hands.id} is empty` : `When everyone is ${FINISHED}`} onClose={onClose} initialFocusSelector="[data-initial]">
       {!chosen && taker && (
         <div className="dz-mp">
           <p>{mode === 'deal' ? `Does ${taker.label} play by itself after the players are finished?` : 'What happens next?'}</p>
@@ -65,7 +67,7 @@ function AfterAllDialog({ mode, place, onClose }: { mode: AfterAllMode; place?: 
       )}
       {chosen && (
         <div className="dz-mp">
-          {mode !== 'wins' && <p>{chosen.place ? `When ${who} stops: who wins?` : 'When the game ends: who wins?'}</p>}
+          {mode !== 'wins' && <p>{hands ? 'The game ends. Who wins?' : chosen.place ? `When ${who} stops: who wins?` : 'When the game ends: who wins?'}</p>}
           {wins.map(w => (
             <div key={w.kind} className="dz-mp-row">
               <button type="button" className="btn btn-secondary dz-tap" data-initial={w === wins[0] ? '' : undefined} onClick={() => commit(w.kind)}>{w.label}</button>

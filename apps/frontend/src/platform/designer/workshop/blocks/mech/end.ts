@@ -39,14 +39,16 @@ export const endPile: BlockKind = {
 }
 
 export const endHand: BlockKind = {
-  kind: 'end.hand', group: 'end', title: 'Hand empty', icon: '\u25AD', tip: 'The game ends when any player has nothing left in a place of their own', derived: true,
-  winsBy: (d, s) => `the player whose ${labelOf(d.zones ?? [], str(s, 'place'))} is empty`,
+  kind: 'end.hand', group: 'end', title: 'Hand empty', icon: '\u25AD', tip: 'The game ends when a player (or every player) has nothing left in a place of their own', derived: true,
+  winsBy: (d, s) => (s.all === true ? '' : `the player whose ${labelOf(d.zones ?? [], str(s, 'place'))} is empty`),
   start: d => (playerPlaces(d).length === 0 ? { reason: 'Add a place for each player first' } : { set: { place: pick(d, playerPlaces(d), /hand/i) } }),
-  controls: (d, s): Question[] => [{ id: 'place', label: 'Place', kind: 'choice', options: optionsOf(playerPlaces(d)), default: str(s, 'place') }],
+  controls: (d, s): Question[] => [{ id: 'place', label: 'Place', kind: 'choice', options: optionsOf(playerPlaces(d)), default: str(s, 'place') }, { id: 'all', label: 'Every player\u2019s is empty', kind: 'yesno', default: s.all === true }],
   generate(ctx, s): Output | { error: string } {
     const z = str(s, 'place')
     if (!(ctx.def.zones ?? []).some(x => x.id === z)) return { error: 'Pick a place that exists.' }
     const label = labelOf(ctx.def.zones ?? [], z).toLowerCase()
+    // Every player's (a round played out): nobody wins by it, the winner is said separately.
+    if (s.all === true) return { rules: [{ id: ctx.id('rules', 'handsEmpty'), on: 'acted', if: `all(players, p => count(p.${z}) == 0)`, do: ending(ctx, `log(${text(`Every ${label} is empty.`)});\n`, '[]') }] }
     const done = `filter(players, p => count(p.${z}) == 0)`
     return {
       rules: [{
