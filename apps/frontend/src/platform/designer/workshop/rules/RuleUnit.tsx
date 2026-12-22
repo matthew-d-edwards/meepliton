@@ -47,11 +47,12 @@ export function RuleUnit({ def, path: p, rule, phase, onChange: upd, readOnly }:
         value={ev.rest} onChange={v => setRest(v)} />
       {isCheck
         ? <TextField path={`${p}.deny`} label="Refuse with" value={r.deny ?? ''} onChange={v => upd({ ...r, deny: v })} />
-        : <ScriptCard path={`${p}.do`} label="Do" env={env} ro={readOnly} value={r.do} onChange={v => {
+        : <ScriptCard path={`${p}.do`} label="Do" env={env} ro={readOnly} value={r.do} onChange={v => upd({ ...r, do: v ?? [] })} lift={steps => {
           // "If\u2026" picked before there is any step is the rule's own condition: it goes in If, not inside Do.
-          const only = Array.isArray(v) && v.length === 1 ? v[0] : null
-          if (only?.op === 'if' && only.then.length === 0 && !only.else && !r.do?.length) setRest((ev.rest ? andJoin([ev.rest as Expr, only.cond]) : only.cond) as EventRead['rest'])
-          else upd({ ...r, do: v ?? [] })
+          const only = steps.length === 1 ? steps[0] : null
+          if (only?.op !== 'if' || only.then.length > 0 || only.else || r.do?.length) return false
+          setRest((ev.rest ? andJoin([ev.rest as Expr, only.cond]) : only.cond) as EventRead['rest'])
+          return true
         }} />}
       <FineTune open={!known} focusPath={known ? `${p}.do` : undefined}><RuleFields path={p} rule={r} phase={phase} onChange={upd} /></FineTune>
     </div></FineScope>

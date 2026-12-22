@@ -121,13 +121,13 @@ function Locked({ src }: { src: Extract<Source, { state: 'locked' }> }) {
   )
 }
 
-export function ScriptCard({ value, onChange, ...p }: CardProps & { value: Script | undefined; onChange: (v: Script | undefined) => void }) {
+export function ScriptCard({ value, onChange, lift, ...p }: CardProps & { value: Script | undefined; onChange: (v: Script | undefined) => void; /** Takes a change that belongs elsewhere (the steps as picked, before they are written); true when it did. */ lift?: (steps: Stmt[]) => boolean }) {
   const { src, edit } = useSource(value, 'script', v => onChange(v as Script | undefined), !!p.optional)
   return (
     <CardShell empty={isBlank(value)} path={p.path} label={p.label} hint={p.hint} fine={p.ro ? null : <ScriptSlot path={p.path} label={p.label} optional={p.optional} value={value} params={p.names} onChange={onChange} />}>
       {src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading{'\u2026'}</p>
         : src.state === 'locked' ? <Locked src={src} />
-        : <StepList steps={src.node as Stmt[]} env={p.env} ro={p.ro} onChange={edit} />}
+        : <StepList steps={src.node as Stmt[]} env={p.env} ro={p.ro} onChange={n => { if (!lift?.(n)) edit(n) }} />}
     </CardShell>
   )
 }
