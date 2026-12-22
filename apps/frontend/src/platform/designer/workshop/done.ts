@@ -8,11 +8,14 @@ export const DONE = 'done'
 
 const isDoneRule = (r: RuleDef): boolean => r.on === 'changed' && r.of === `player.${DONE}`
 
+/** The rule that takes a finished player out of the turn order: its being there means players can be done for the round. */
+export const doneRuleOf = (def: GameDefinition): RuleDef | undefined => (def.rules ?? []).find(isDoneRule)
+
 /** The game with a player value "Done" and the rule that takes a player who is done out of the turn order, each made once. */
 export function ensureDone(def: GameDefinition): GameDefinition {
   let d = def
   if (!d.vars.some(v => v.id === DONE && v.scope === 'player')) d = { ...d, vars: [...d.vars, { id: DONE, label: 'Done', scope: 'player', initial: false, show: false }] }
-  if ((d.rules ?? []).some(isDoneRule)) return d
+  if (doneRuleOf(d)) return d
   const id = ruleIdFor(d, { id: 'changes', of: `player.${DONE}` })
   const out: RuleDef = {
     id, on: 'changed', of: `player.${DONE}`, if: bin('==', ref('new'), true),

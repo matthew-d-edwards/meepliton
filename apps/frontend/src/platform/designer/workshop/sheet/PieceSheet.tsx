@@ -182,6 +182,7 @@ function SheetBody({ def, index, update, readOnly, base, shown }: { def: GameDef
     const named = sanitizeProp(text)
     if (named === '') return 'Type a name'
     if (values.includes(named)) return `\u201C${named}\u201D already changes in play on this piece. Pick another name.`
+    if (cur.current.columns.includes(named)) return `\u201C${named}\u201D is already a column.`
     const m = addColumn(cur.current, named, values)
     const added = m.columns[m.columns.length - 1]
     apply(m, `Column ${added} added`)

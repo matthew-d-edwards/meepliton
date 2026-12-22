@@ -40,6 +40,19 @@ describe('everyone is done', () => {
   })
 })
 
+describe('a plain end, then a dealer', () => {
+  it('the dealer entry swaps the end-right-away rule for "ends when the dealer stops"', () => {
+    const d = early()
+    const plain = applyFix(d, problemsOf(d, []).find(x => x.code === 'everyone-done')!)!.def
+    expect((plain.rules ?? []).some(r => r.on === 'turn')).toBe(true)
+    const r = eventsOf(plain, { kind: 'place', id: 'hand2' }).find(x => x.id === 'keep')!.run(plain)!
+    expect(blocksOf(r.def).some(b => b.kind === 'end.done')).toBe(false)
+    expect((r.def.rules ?? []).some(x => x.id === 'whenEveryoneIsDone')).toBe(false)
+    expect(blocksOf(r.def).map(b => b.kind)).toEqual(expect.arrayContaining(['mech.keep', 'end.keep']))
+    expect(lastOneUnhandled(r.def)).toBe(false)
+  })
+})
+
 describe('the winner', () => {
   it('is one click: everyone who beats the dealer\u2019s total', () => {
     expect(winnerUnset(mine)).toBe(true)
@@ -75,7 +88,7 @@ describe('the dealer', () => {
     const r = e.run(d)!
     const rules = r.def.rules ?? []
     expect(rules.map(x => x.id)).toEqual(expect.arrayContaining(['turnItsCardsUp', 'keepDrawing']))
-    expect(touching(r.def, { kind: 'place', id: 'hand2' }).rules.map(x => x.id)).toEqual(expect.arrayContaining(['keepDrawing']))
+    expect(touching(r.def, { kind: 'place', id: 'hand2' }).rules.map(x => x.id)).toEqual(expect.arrayContaining(['turnItsCardsUp', 'keepDrawing']))
   })
   it('a dealer never dealt face down keeps the plain entry', () => {
     const d = { ...early(), setup: 'shuffle(deck);' }

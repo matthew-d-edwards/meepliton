@@ -129,7 +129,7 @@ function eventTouches(def: GameDefinition, ev: EventRead, t: Thing): boolean {
 
 /** The rules that react to this thing, and the moves that use it: what the thing's two lists show. Read-only. */
 export function touching(def: GameDefinition, t: Thing): { moves: ActionDef[]; rules: RuleDef[] } {
-  return { moves: movesTouching(def, t), rules: (def.rules ?? []).filter(r => eventTouches(def, readEvent(def, r), t)) }
+  return { moves: movesTouching(def, t), rules: (def.rules ?? []).filter(r => eventTouches(def, readEvent(def, r), t) || (t.kind === 'place' && r.on === 'turn' && namesIn(r.do).has(t.id))) }
 }
 
 /** The moves a builder block wrote, by block id (any kind of block). */

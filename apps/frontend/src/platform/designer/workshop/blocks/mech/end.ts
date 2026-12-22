@@ -115,4 +115,15 @@ export const endKeep: BlockKind = {
   },
 }
 
-export const END_KINDS: BlockKind[] = [endPile, endHand, endReach, endTurns, endKeep]
+/** The game ends the moment the last player is done (a round of stands and busts), when nothing else has to happen first. */
+export const endDone: BlockKind = {
+  kind: 'end.done', group: 'end', title: 'Everyone is done', icon: '\u2713', tip: 'The game ends when every player is done for the round', derived: true,
+  askWinner: true,
+  start: () => ({ set: {} }),
+  controls: (): Question[] => [],
+  generate(ctx): Output {
+    return { rules: [{ id: ctx.id('rules', 'whenEveryoneIsDone'), on: 'turn', if: nobodyActs(), do: ending(ctx, `log(${text('Everyone is done.')});\n`, '[]') }] }
+  },
+}
+
+export const END_KINDS: BlockKind[] = [endPile, endHand, endReach, endTurns, endKeep, endDone]

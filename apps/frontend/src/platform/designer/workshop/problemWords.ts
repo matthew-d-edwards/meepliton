@@ -19,11 +19,10 @@ import { setWhose } from './drawer/placeModel'
 import { neverDealt, neverOnBoard, placementsOf, settlePlacing, startOn } from './boardEdit/placing'
 import { ruleTitle } from './rules/events'
 import { endMenu } from './sentence/objectMenu'
-import { addEventRule } from './rules/addWhen'
 import { KEEP } from './blocks/mech/keepRule'
+import { doneRuleOf } from './done'
 import { DEFAULT_LIMIT, unlimitedTotals, withLimit } from './total'
 import { readTotal } from './total'
-import { bin, cmd, ref } from './sentence/ast'
 import { GAME, Thing, nameOf, thingForPath, thingKey } from './model'
 import { SECTION_META, SectionId, sectionForPath } from './sectionMap'
 
@@ -433,7 +432,7 @@ function cardTodos(def: GameDefinition): Problem[] {
 /** Players can be done for the round, and no rule says what happens when the last one is (the game would be stuck there). */
 export function lastOneUnhandled(def: GameDefinition): boolean {
   const rules = def.rules ?? []
-  if (!rules.some(r => r.on === 'changed' && r.of === 'player.done')) return false
+  if (!doneRuleOf(def)) return false
   const nobody = (r: RuleDef): boolean => r.on === 'turn' || r.on === 'always' ? /"name":"current"\},"right":null|current\s*==\s*null/.test(JSON.stringify(r.if ?? '')) : false
   return !rules.some(r => nobody(r) && ['endGame', 'goto', 'enter'].some(n => namesIn(r.do).has(n)))
 }
@@ -451,9 +450,8 @@ function winnerFix(def: GameDefinition): ProblemFix | null {
 function endAllFix(def: GameDefinition): C.CmdResult | null {
   const keeping = blocksOf(def).find(b => b.kind === KEEP && b.set.when === 'done' && !blocksOf(def).some(x => x.kind === 'end.keep' && x.set.place === b.set.to))
   if (keeping) { const r = addBlock(def, 'end.keep', { place: String(keeping.set.to) }); return 'error' in r ? null : { def: r.def, message: 'Added: the game ends when everyone is done and the dealer has drawn.' } }
-  const r = addEventRule(def, { id: 'turn' }, bin('==', ref('current'), null), 'Added: the game ends when everyone is done.', 'Everyone is done')
-  const last = (r.def.rules ?? []).length - 1
-  return { ...r, def: { ...r.def, rules: (r.def.rules ?? []).map((x, i) => (i === last ? { ...x, do: [cmd('endGame', { op: 'list', items: [] })] } : x)) } }
+  const r = addBlock(def, 'end.done', {})
+  return 'error' in r ? null : { def: r.def, message: 'Added: the game ends when everyone is done.' }
 }
 
 /** The problems found by reading the definition itself (no server): a stage nothing leads to, and blocks that are broken. */

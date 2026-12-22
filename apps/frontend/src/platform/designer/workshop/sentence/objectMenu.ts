@@ -14,7 +14,7 @@ import { amountKinds, generalNoun, itemsOf, pickClass, singular } from './picks'
 import { Env, HIDDEN_COLUMNS, baseEnv, envForAction, noPlayerHere, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, inputKindsOf, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { GAME } from '../model'
 import { findTotal, numberProps, preferredNumber, readTotal } from '../total'
-import { doneStep, ensureDone } from '../done'
+import { doneRuleOf, doneStep, ensureDone } from '../done'
 import { spaced } from './words'
 import { FACE, dieSets, rollOf, rollStep } from './dice'
 export { dieSets }
@@ -25,7 +25,7 @@ import { seedVerb } from '../blocks/verbSeed'
 import { kindOf, kindsIn } from '../blocks/registry'
 import { namesIn } from '../blocks/movesOf'
 import type { Settings } from '../blocks/types'
-import { addBlock } from '../blocks/blockModel'
+import { addBlock, blocksOf, removeBlock } from '../blocks/blockModel'
 import { KEEP, keepOf } from '../blocks/mech/keepRule'
 import { addEndRule, lineBoard, lineReason } from '../blocks/endRules'
 import { placementsOf } from '../boardEdit/placing'
@@ -656,7 +656,14 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
         const phrase = down
           ? `Everyone is done: turn its cards face up, then keep drawing until its total is at least 17`
           : `Keep drawing from ${zoneLabel(def, from)} to ${z.label || spaced(z.id)} until its total is 17 or more`
-        out.push({ id: 'keep', label: 'Keeps drawing', phrase, run: d => { const r = addBlock(d, KEEP, set); return 'error' in r ? null : { def: r.def, message: `Added: ${phrase}. Change the number if you like.` } } })
+        out.push({ id: 'keep', label: 'Keeps drawing', phrase, run: d => {
+          // "Everyone is done: the game ends" would end it before the drawing: the game ends when this place stops instead.
+          const now = blocksOf(d).find(b => b.kind === 'end.done')
+          const gone = now ? removeBlock(d, now.id) : null
+          const r = addBlock(gone && !('error' in gone) ? gone.def : d, KEEP, set)
+          const e = 'error' in r || !now ? r : addBlock(r.def, 'end.keep', { place: z.id })
+          return 'error' in e ? null : { def: e.def, message: `Added: ${phrase}. Change the number if you like.` }
+        } })
       }
       if (z.scope === 'shared') out.push(ofChoice(def, 'empty', 'Becomes empty', { id: 'changes', of: `count(${obj.id})` }, bin('==', ref('new'), 0), undefined, `${z.label || spaced(z.id)} becomes empty`))
       // A player's own place: true as soon as any player has none left in it.
@@ -769,7 +776,7 @@ export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }):
       const v = def.vars.find(x => x.id === obj.id)
       return v && v.scope === 'player' && varType(v) === 'number' ? [blockEnd('reach', 'Reaches a number', `${v.label || spaced(v.id)} reaches 10`, 'end.reach', { value: v.id, n: 10 }, 'they win')] : []
     }
-    case 'game': return [blockEnd('turns', 'After some turns', 'After 20 turns', 'end.turns', { n: 20 }, 'the game ends')]
+    case 'game': return [...(doneRuleOf(def) ? [blockEnd('done', 'Everyone is done', 'Everyone is done', 'end.done', {}, 'the game ends')] : []), blockEnd('turns', 'After some turns', 'After 20 turns', 'end.turns', { n: 20 }, 'the game ends')]
     default: return []
   }
 }

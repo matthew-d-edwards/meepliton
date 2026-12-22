@@ -12,3 +12,4 @@ export const keepOf = (d: GameDefinition, to: string): BuilderBlock | undefined 
 export const nobodyActs = (): ReturnType<typeof bin> => bin('==', ref('current'), null)
 /** There is more to draw: the total is under the number and the pile has something. */
 export const wantsMore = (from: string, n: number, total: string): ReturnType<typeof bin> => andJoin([bin('<', ref(total), n), isSomething(ref(from))]) as ReturnType<typeof bin>
+

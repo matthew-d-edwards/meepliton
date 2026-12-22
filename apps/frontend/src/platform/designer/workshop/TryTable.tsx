@@ -286,7 +286,9 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
   const phone = useMediaQuery('(max-width: 699px)')
   const ws = useWorkshop()
   const { boxRef, stageRef, fitting, layoutW, scale, stageH } = useStageScale({ zoom, minFit: TRY_MIN_FIT, mode: 'whole', content: view })
-  const rejection = useMemo(() => (t.refusal ? { id: t.refusal.id, reason: t.refusal.reason } : null), [t.refusal])
+  // The engine's "nobody is left to act" is said in the designer's words (below), with the fix the to-do list has, never as the raw rule error.
+  const stuck = !!t.refusal && /nobody is left to act/i.test(t.refusal.reason)
+  const rejection = useMemo(() => (t.refusal && !stuck ? { id: t.refusal.id, reason: t.refusal.reason } : null), [t.refusal, stuck])
   const winners = view?.result?.winners.map(id => view.players.find(p => p.id === id)?.name ?? id) ?? []
   const explain = t.response?.explain ?? []
   const firstError = t.diagnostics.find(d => d.severity === 'error')
@@ -349,8 +351,6 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
     const th = edit ? thingAt(e.target as Element) : null
     if (th) { e.preventDefault(); e.stopPropagation(); onEdit(th, !!(e.target as Element).closest('[data-facedown]')) }
   }
-  // The engine's "nobody is left to act" is said in the designer's words, with the fix the to-do list has.
-  const stuck = !!refusal && /nobody is left to act/i.test(refusal.reason)
   const todo = stuck ? problemsOf(def, []).find(p => p.code === 'everyone-done') : undefined
   const nothingDue = !!refusal && /nothing is due yet/i.test(refusal.reason)
   const ruleFault = !stuck && !!refusal && /(could not|cannot be|went wrong|error|failed|unknown|invalid)/i.test(refusal.reason) && !nothingDue
