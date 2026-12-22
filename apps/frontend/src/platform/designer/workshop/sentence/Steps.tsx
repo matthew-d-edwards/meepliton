@@ -1,8 +1,8 @@
 // Steps and conditions as sentences. A node this file cannot say in plain words is left exactly as it is and shown as a code line.
-import { ReactNode, useContext, useRef, useState } from 'react'
+import { ReactNode, useContext, useMemo, useState } from 'react'
 import type { Expr, Lambda, Stmt } from '../../../../engine/types'
-import { ActionMenu } from '../ActionMenu'
-import type { MenuEntry } from '../menus'
+import { Anchor, Picker } from '../Picker'
+import { fromStarters } from '../pickerModel'
 import { WorkshopContext } from '../ctx'
 import {
   andJoin, andList, assign, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isNothing, isRef, isSomething, keyOf, lambda, lit, not, orJoin, orList, readEmptiness, ref,
@@ -39,28 +39,19 @@ export function Chip({ e, env }: { e: Expr; env: Env }) {
 
 // ── Add menus ────────────────────────────────────────────────────────────────
 
-const toEntry = <T,>(s: Starter<T>): MenuEntry => ({ id: s.id, label: s.label, group: 'add', heading: s.heading, description: s.description, children: s.children?.map(toEntry) })
-const flatStarters = <T,>(list: Starter<T>[]): Starter<T>[] => list.flatMap(s => [s, ...(s.children ? flatStarters(s.children) : [])])
-function findStarter<T>(list: Starter<T>[], id: string): Starter<T> | undefined {
-  for (const s of list) { if (s.id === id) return s; const c = s.children ? findStarter(s.children, id) : undefined; if (c) return c }
-  return undefined
-}
-
 function AddMenu<T>({ label, title, starters, onPick, onSpecial, ro, small, name }: { label: string; title: string; starters: Starter<T>[]; onPick: (n: T) => void; /** An entry that is not a plain step (it opens a section, or needs a pick made first): true when handled. */ onSpecial?: (s: Starter<T>) => boolean; ro: boolean; small?: boolean; name?: string }) {
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null)
-  const btn = useRef<HTMLButtonElement>(null)
+  const [at, setAt] = useState<Anchor | null>(null)
+  const nodes = useMemo(() => fromStarters(starters), [starters])
   if (ro) return null
-  const entries: MenuEntry[] = starters.map(toEntry)
   return (
     <>
-      <button ref={btn} type="button" className={`btn btn-secondary btn-sm dz-tap dz-addstep${small ? ' dz-addstep-small' : ''}`} aria-haspopup="menu" aria-expanded={at !== null} aria-label={name}
+      <button type="button" className={`btn btn-secondary btn-sm dz-tap dz-addstep${small ? ' dz-addstep-small' : ''}`} aria-haspopup="listbox" aria-expanded={at !== null} aria-label={name}
         onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setAt({ x: r.left, y: r.bottom + 4 }) }}>
         <span aria-hidden="true">+ </span>{label}
       </button>
       {at && (
-        <ActionMenu title={title} entries={entries} at={at}
-          onPick={e => { setAt(null); const s = findStarter(starters, e.id); if (s && onSpecial?.(s)) { window.setTimeout(() => btn.current?.focus(), 0); return } if (s?.opensValue) openNextValueMenu(); if (s?.make) onPick(s.make()); window.setTimeout(() => btn.current?.focus(), 0) }}
-          onClose={() => { setAt(null); window.setTimeout(() => btn.current?.focus(), 0) }} />
+        <Picker title={title} nodes={nodes} at={at} onClose={() => setAt(null)}
+          onPick={n => { setAt(null); const s = n.value; if (onSpecial?.(s)) return; if (s.opensValue) openNextValueMenu(); if (s.make) onPick(s.make()) }} />
       )}
     </>
   )

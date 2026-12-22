@@ -369,7 +369,7 @@ export function stepMenu(env: Env): Starter<Stmt>[] {
   for (const m of MAKE_ROWS) if (!m.has(env) && (env.actionId !== undefined || env.events.length > 0 || noPlayerHere(env))) out.push({ id: m.id, label: m.label, heading: 'Make', go: m.go, makes: m.makes })
   const a = somePlace(env)
   // The first test is chosen when the step is made, from the same menu "Add condition" has: there is no placeholder test to rewrite.
-  const wrapIf = (c: Starter<Expr>): Starter<Stmt> => ({ ...c, heading: undefined, makeWith: undefined, make: c.make ? mk(() => ({ op: 'if', cond: (c.make as () => Expr)(), then: [] } as Stmt)) : undefined, children: c.children?.map(wrapIf) })
+  const wrapIf = (c: Starter<Expr>): Starter<Stmt> => ({ ...c, makeWith: undefined, make: c.make ? mk(() => ({ op: 'if', cond: (c.make as () => Expr)(), then: [] } as Stmt)) : undefined, children: c.children?.map(wrapIf) })
   const tests = conditionMenu(env)
   out.push(tests.length > 0
     ? { id: 'if', label: 'If\u2026', heading: 'Steps', children: tests.map(wrapIf) }

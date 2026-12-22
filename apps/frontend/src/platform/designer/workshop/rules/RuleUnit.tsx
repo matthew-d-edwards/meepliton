@@ -1,6 +1,6 @@
 // One card for every standing rule, in three rows: When (an event from a short menu), If (subject, test, value) and Do (the steps).
 // The event says what the rule reacts to and what it can see; "a card is played" is a `moved` rule, so If and Do can use the card.
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { PHASE_EVENT_WORDS, isPhaseEvent, phaseEventsFor } from '../../../../engine/phaseRules'
 import type { GameDefinition, PhaseDef, PhaseRuleDef, RuleDef } from '../../../../engine/types'
 import { fieldId, useFieldDiagnostics } from '../../context'
@@ -8,7 +8,8 @@ import { RuleFields } from '../../slots/RuleFields'
 import { DiagnosticList, InfoButton } from '../../ui'
 import { TextField } from '../../fields'
 import { WatchValue } from '../WatchValue'
-import { ActionMenu } from '../ActionMenu'
+import { Picker } from '../Picker'
+import { fromEntries } from '../pickerModel'
 import { ThingChips } from '../drawer/ThingChips'
 import { whenMenu } from '../sentence/objectMenu'
 import { CondCard, ScriptCard } from '../sentence/Cards'
@@ -60,9 +61,9 @@ function WhenRow({ path: p, def, rule: r, ev, noun, phase, readOnly, onPick, onR
   const bad = [...onDiags, ...timerDiags].some(d => d.severity === 'error')
   const cur = choiceOf(ev)
   const [at, setAt] = useState<{ x: number; y: number } | null>(null)
-  const btn = useRef<HTMLButtonElement>(null)
   // The same object-first list the Rules header's "When\u2026" opens: each object of the game with what it raises.
   const { entries, byId } = useMemo(() => whenMenu(def), [def])
+  const nodes = useMemo(() => fromEntries(entries), [entries])
   const phaseList = phase ? phaseEventsFor(phase) : []
   return (
     <section className={`dz-card dz-ru-when${bad ? ' dz-card-bad' : ''}`} aria-label="When">
@@ -74,15 +75,15 @@ function WhenRow({ path: p, def, rule: r, ev, noun, phase, readOnly, onPick, onR
             {phaseList.map(id => <option key={id} value={id}>{PHASE_EVENT_WORDS[id]}</option>)}
           </select>
         ) : (
-          <button ref={btn} id={fieldId(`${p}.on`)} type="button" className="dz-sl dz-ru-event" aria-haspopup="menu" aria-expanded={at !== null} aria-label="When this happens" disabled={readOnly}
+          <button id={fieldId(`${p}.on`)} type="button" className="dz-sl dz-ru-event" aria-haspopup="listbox" aria-expanded={at !== null} aria-label="When this happens" disabled={readOnly}
             onClick={e => { const b = e.currentTarget.getBoundingClientRect(); setAt({ x: b.left, y: b.bottom + 4 }) }}>
             {ev.id === 'other' ? `Another: ${otherWords(r)}` : eventPhrase(def, cur)}<span aria-hidden="true"> {'\u25BE'}</span>
           </button>
         )}
         {at && (
-          <ActionMenu title="When" entries={entries} at={at}
-            onPick={e => { setAt(null); const w = byId.get(e.id); if (w?.choice) onPick(w.choice, w.rest); window.setTimeout(() => btn.current?.focus(), 0) }}
-            onClose={() => { setAt(null); window.setTimeout(() => btn.current?.focus(), 0) }} />
+          <Picker title="When" nodes={nodes} at={at}
+            onPick={n => { setAt(null); const w = byId.get(n.id); if (w?.choice) onPick(w.choice, w.rest) }}
+            onClose={() => setAt(null)} />
         )}
         {isPhaseEvent(ev.id) && !phase && (
           <select className="dz-sl" aria-label="Which stage" disabled={readOnly} value={r.phase ?? ''} onChange={e => { const n = { ...r }; if (e.target.value) n.phase = e.target.value; else delete n.phase; onRule(n) }}>

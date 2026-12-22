@@ -4,7 +4,8 @@ import type { GameDefinition, RuleDef } from '../../../../engine/types'
 import { baseEnv, envForAction, envForRule } from './env'
 import { loadExamples } from '../../../../../scripts/exampleGames'
 import { actionsOf, canDoOf, conditionStarters, eventTree, eventsOf, startOf, stepStarters, type ObjectRow } from './objectMenu'
-import { H, slotItems, visibleItems } from './slotTypes'
+import { H, slotItems } from './slotTypes'
+import { fromSlotItems, reach } from '../pickerModel'
 
 const blank = { schemaVersion: 5, meta: { name: 'T', minPlayers: 2, maxPlayers: 2 }, vars: [], phases: [{ id: 'play', label: 'Play', active: 'current', actions: [] }], rules: [], zones: [], components: [], actions: [] } as unknown as GameDefinition
 const game = {
@@ -114,10 +115,9 @@ describe('what a thing offers to start a move or a rule from', () => {
 describe('the short menu of a number slot', () => {
   const env = envForAction(game, game.actions[0] as { params?: { name: string; label?: string; kind?: string }[] })
   const items = slotItems(env, 'number')
-  const shown = visibleItems(items)
-  it('reaches the top card of every place, and keeps a row of every heading', () => {
+  it('reaches the top card of every place, and every heading is reachable from the top', () => {
     expect(items.some(i => i.group === H.top && /top card of Pile$|top piece of Pile$/.test(i.label))).toBe(true)
-    for (const h of new Set(items.map(i => i.group))) expect(shown.some(i => i.group === h), h).toBe(true)
+    expect(reach(fromSlotItems(items)).entries).toBe(items.length)
   })
   it('says your score inside a move, not also the current player\u2019s', () => {
     expect(items.some(i => i.label === 'your score')).toBe(true)

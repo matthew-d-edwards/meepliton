@@ -1,6 +1,7 @@
 // A titled list of lines with an optional "+": the one list a thing's panel and the Rules page both draw.
-import { Fragment, ReactNode, useEffect, useRef, useState } from 'react'
-import { ActionMenu } from '../ActionMenu'
+import { Fragment, ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { Picker } from '../Picker'
+import { fromEntries } from '../pickerModel'
 import { useWorkshop } from '../ctx'
 import type { MenuEntry } from '../menus'
 import './drawer.css'
@@ -23,9 +24,7 @@ export function Section({ title, keys, line, plus, limit = SHOWN, reveal }: { ti
   const sig = keys.join('\n')
   const seen = useRef(new Set(keys))
   const body = useRef<HTMLUListElement>(null)
-  const plusBtn = useRef<HTMLButtonElement>(null)
-  /** The menu is gone: focus goes back to the "+" that opened it (a new line then takes it, see below). */
-  const closeMenu = (): void => { setAt(null); window.setTimeout(() => plusBtn.current?.focus(), 0) }
+    const nodes = useMemo(() => fromEntries(plus?.entries ?? []), [plus?.entries])
   // A chip on the Rules page sends you here with its line open.
   useEffect(() => {
     const want = ws.line.open
@@ -48,12 +47,12 @@ export function Section({ title, keys, line, plus, limit = SHOWN, reveal }: { ti
       <div className="dz-tr-head">
         <h3 className="dz-dr-head">{title}</h3>
         {!ws.readOnly && plus && plus.entries.length > 0 && (
-          <button ref={plusBtn} type="button" className="dz-icon-btn dz-tr-plus" aria-label={`Add to ${title}`} aria-haspopup="menu" aria-expanded={at !== null} title={`Add to ${title}`}
+          <button type="button" className="dz-icon-btn dz-tr-plus" aria-label={`Add to ${title}`} aria-haspopup="listbox" aria-expanded={at !== null} title={`Add to ${title}`}
             onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setAt({ x: r.left, y: r.bottom + 4 }) }}>+</button>
         )}
       </div>
       {at && plus && (
-        <ActionMenu title={title} entries={plus.entries} at={at} plain onClose={closeMenu} onPick={e => { closeMenu(); armed.current = true; plus.run(e.id) }} />
+        <Picker title={title} nodes={nodes} at={at} onClose={() => setAt(null)} onPick={n => { setAt(null); armed.current = true; plus.run(n.id) }} />
       )}
       {keys.length > 0 && (
         <ul className="dz-tr-lines" ref={body}>

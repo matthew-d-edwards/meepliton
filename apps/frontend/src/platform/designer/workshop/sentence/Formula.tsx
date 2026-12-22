@@ -10,9 +10,10 @@ import { MessageEditor, readMessage } from './LogMessage'
 import { Blank, PATTERNS, PATTERN_BY_ID, Pattern, directionWord, directionsOfBoard, leadWords, readPattern, startPattern } from './patterns'
 import { pickClass } from './picks'
 import { printArith } from './arith'
-import { DraftInput, NumberBox, TypedMenu, ValueChips } from './Slots'
+import { DraftInput, NumberBox, ValueChips } from './Slots'
+import { PickerButton } from '../Picker'
 import {
-  ARITH_OPS, Elem, OP_LABEL, SlotItem, SlotType, UNARY, UNARY_LIST, VALUE_CAP, bindElem, callWants, childWants, currentItemId, elemKindOf, elemOfType, leafId, listChoices, makeByCount, readByCount,
+  ARITH_OPS, Elem, OP_LABEL, SlotItem, SlotType, UNARY, UNARY_LIST, bindElem, callWants, childWants, currentItemId, elemKindOf, elemOfType, leafId, listChoices, makeByCount, readByCount,
   headingOf, newEntries, opId, slotItems, thingItem, typeOf, typeOfElem, writeByCount,
 } from './slotTypes'
 import { Chip, CondLines } from './Steps'
@@ -248,7 +249,7 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
         : kind === 'pattern' && readPattern(node) ? leadWords(readPattern(node)!.pattern, readPattern(node)!.blanks)
         : curItem?.label.replace(/\u2026$/, '') ?? opWords(value, env, node)
   const menu = (small: boolean): ReactNode => (
-    <TypedMenu label={label} text={text} small={small} items={items} currentId={curId} ro={ro} onPick={pick} />
+    <PickerButton label={label} text={text} small={small} items={items} currentId={curId} ro={ro} onPick={pick} />
   )
   const kindMenu = menu(false)
 
@@ -322,9 +323,9 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
     const thingItems: SlotItem[] = tl.map((c, i) => ({ id: leafId(c.node), label: c.label, group: headingOf(c.node, env).heading, rank: i, node: c.node }))
     return (
       <span className="dz-fbox">{kindMenu}
-        <TypedMenu label={`${label}: which value`} text={propItems.find(i => i.id === `p:${g.prop}`)?.label ?? g.prop} items={propItems} currentId={`p:${g.prop}`} ro={ro} cap={VALUE_CAP} onPick={it => onChange({ ...g, prop: it.id.slice(2) })} />
+        <PickerButton label={`${label}: which value`} text={propItems.find(i => i.id === `p:${g.prop}`)?.label ?? g.prop} items={propItems} currentId={`p:${g.prop}`} ro={ro} onPick={it => onChange({ ...g, prop: it.id.slice(2) })} />
         <span className="dz-fword">of</span>
-        <TypedMenu label={`${label}: of which thing`} text={tl.find(c => keyOf(c.node) === k)?.label ?? wordsOf(g.target, env)} items={thingItems} currentId={leafId(g.target)} ro={ro} onPick={it => it.node !== undefined && onChange({ ...g, target: it.node })} />
+        <PickerButton label={`${label}: of which thing`} text={tl.find(c => keyOf(c.node) === k)?.label ?? wordsOf(g.target, env)} items={thingItems} currentId={leafId(g.target)} ro={ro} onPick={it => it.node !== undefined && onChange({ ...g, target: it.node })} />
       </span>
     )
   }
@@ -473,7 +474,7 @@ function valueChoice(label: string, values: PropValue[], declared: DeclaredChoic
   const all = values.some(v => String(v) === cur) ? values : [cur, ...values]
   if (all.length <= 6) return <ValueChips label={label} values={all.map(v => ({ id: String(v), label: shownAs(v) }))} current={cur} disabled={ro} onPick={onPick} />
   const items: SlotItem[] = all.map((v, i) => ({ id: String(v), label: shownAs(v), group: 'Values', rank: i, op: `v:${String(v)}` }))
-  return <TypedMenu label={label} text={shownAs(cur)} items={items} currentId={cur} ro={ro} cap={VALUE_CAP} openOnAdd onPick={it => onPick(it.id)} />
+  return <PickerButton label={label} text={shownAs(cur)} items={items} currentId={cur} ro={ro} openOnAdd onPick={it => onPick(it.id)} />
 }
 
 // ── Lists ────────────────────────────────────────────────────────────────────
@@ -560,7 +561,7 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want, extr
     const curId = hit ? hit.id : kind === 'choice' && idx >= 0 ? leafId(choices[idx].node) : kind === 'chip' || kind === 'choice' || kind === 'empty' ? null : opId(value)
     const text = hit ? hit.label : kind === 'choice' ? (idx >= 0 ? choices[idx].label : wordsOf(node, env)) : kind === 'chip' ? `${wordsOf(node, env).slice(0, 80)} (kept as it is)` : listKindWords(kind, node)
     return (
-      <TypedMenu label={label} text={text} items={items} currentId={curId} ro={ro}
+      <PickerButton label={label} text={text} items={items} currentId={curId} ro={ro}
         onPick={it => { if (it.node !== undefined) onChange(it.node); else if (it.op) apply(it.op) }} />
     )
   })()
@@ -751,7 +752,7 @@ export function PickSlot({ label, node, env, expect, onChange, ro }: { label: st
   if (!mine) items = [{ id: cur, label: text, group: headingOf(node, env).heading, node, rank: -20 }, ...items]
   return (
     <>
-      <TypedMenu label={label} text={text} items={items} currentId={cur} ro={ro} onPick={it => it.node !== undefined && onChange(it.node)} />
+      <PickerButton label={label} text={text} items={items} currentId={cur} ro={ro} onPick={it => it.node !== undefined && onChange(it.node)} />
       <CallArgs node={node} env={env} ro={ro} onChange={onChange} />
     </>
   )

@@ -5,7 +5,8 @@ import * as C from '../commands'
 import { useWorkshop } from '../ctx'
 import { appendAfter, buildFlow } from '../flow/flowModel'
 import * as P from '../promptModel'
-import { ActionMenu } from '../ActionMenu'
+import { Picker } from '../Picker'
+import { fromEntries } from '../pickerModel'
 import { whenMenu } from '../sentence/objectMenu'
 import { openLibrary } from '../blocks/Library'
 
@@ -46,15 +47,16 @@ export function RulesAdd() {
   ]
   // Each object of the game with what it raises; the entry makes a rule titled from it. The rule's When row opens the same list.
   const tree = useMemo(() => whenMenu(ws.def), [ws.def])
+  const nodes = useMemo(() => fromEntries(tree.entries), [tree])
   return (
     <div className="dz-popwrap" ref={wrap}>
       <button type="button" ref={btn} className="dz-quiet" disabled={ws.readOnly} aria-expanded={open} aria-controls="dz-rules-add" onClick={() => setOpen(o => !o)}>
         Add <span aria-hidden="true">{'\u25BE'}</span>
       </button>
       {when && (
-        <ActionMenu title="When" entries={tree.entries} at={when}
-          onPick={e => { setWhen(null); const w = tree.byId.get(e.id); if (w) ws.commit(w.phrase, w.run); btn.current?.focus() }}
-          onClose={() => { setWhen(null); btn.current?.focus() }} />
+        <Picker title="When" nodes={nodes} at={when}
+          onPick={n => { setWhen(null); const w = tree.byId.get(n.id); if (w) ws.commit(w.phrase, w.run) }}
+          onClose={() => setWhen(null)} />
       )}
       {open && (
         <div className="dz-pop dz-dr-addpop" id="dz-rules-add" role="group" aria-label="Add"

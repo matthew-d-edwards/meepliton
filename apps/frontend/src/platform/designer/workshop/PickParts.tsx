@@ -6,8 +6,8 @@ import { previewGenerator } from '../boardGen'
 import { ExprSlot } from '../slots/RuleSlot'
 import { FineTune } from './sentence/FineTune'
 import { PickFromSlot } from './sentence/Cards'
-import { TypedMenu } from './sentence/Slots'
-import { H, SlotItem, VALUE_CAP, leafId } from './sentence/slotTypes'
+import { PickerButton } from './Picker'
+import { H, SlotItem, leafId } from './sentence/slotTypes'
 import { baseEnv, describe, isPiecePick, paramsFor } from './sentence/env'
 import { itemsOf, pickClass } from './sentence/picks'
 import { call, lit, ref } from './sentence/ast'
@@ -95,12 +95,12 @@ export function SpaceFrom({ path, def, value, earlier, readOnly, onChange }: {
       <span className="dz-label">Start at</span>
       {other
         ? <FineTune><ExprSlot path={path} label="Start at" value={value} hint="Where the walk begins, such as spaceOf(piece)." onChange={v => onChange(v ?? '')} /></FineTune>
-        : <TypedMenu label="Start at" text={known?.label ?? (cur.mode === '' ? 'Choose' : 'a particular space')} items={items} currentId={known?.id ?? null} ro={readOnly} onPick={pick} />}
+        : <PickerButton label="Start at" text={known?.label ?? (cur.mode === '' ? 'Choose' : 'a particular space')} items={items} currentId={known?.id ?? null} ro={readOnly} onPick={pick} />}
       {cur.mode === FIXED && cur.board && (
         <span className="dz-fbox">
-          <TypedMenu label="Board" text={boards.find(b => b.id === cur.board)?.label || cur.board} items={boards.map((b, i) => ({ id: b.id, label: b.label || b.id, group: H.spaces, rank: i }))} currentId={cur.board} ro={readOnly}
+          <PickerButton label="Board" text={boards.find(b => b.id === cur.board)?.label || cur.board} items={boards.map((b, i) => ({ id: b.id, label: b.label || b.id, group: H.spaces, rank: i }))} currentId={cur.board} ro={readOnly}
             onPick={it => onChange(fixed(it.id, spacesOf(def, it.id)[0]?.id ?? '0'))} />
-          <TypedMenu label="Space" text={options.find(o => o.id === cur.space)?.label ?? cur.space ?? ''} cap={VALUE_CAP} items={options.map((o, i) => ({ id: o.id, label: o.label, group: H.spaces, rank: i }))} currentId={cur.space ?? null} ro={readOnly}
+          <PickerButton label="Space" text={options.find(o => o.id === cur.space)?.label ?? cur.space ?? ''} items={options.map((o, i) => ({ id: o.id, label: o.label, group: H.spaces, rank: i }))} currentId={cur.space ?? null} ro={readOnly}
             onPick={it => onChange(fixed(cur.board ?? '', it.id))} />
         </span>
       )}

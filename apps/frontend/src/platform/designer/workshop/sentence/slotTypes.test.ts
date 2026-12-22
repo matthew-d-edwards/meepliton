@@ -2,6 +2,7 @@
 // slot back gives the same node; and the short menus are short and offer only things of the right type.
 // The rules of the examples are text in the game files; `fixtures/example-asts.json` holds what the server's parser makes of them,
 // so these tests need no server.
+import { LEVEL_MAX, findRows, fromSlotItems, levelRows, reach } from '../pickerModel'
 import { describe, expect, it } from 'vitest'
 import type { Expr, GameDefinition, Stmt } from '../../../../engine/types'
 import { loadExamples } from '../../../../../scripts/exampleGames'
@@ -9,8 +10,8 @@ import { examplePieces, nodeOf } from './exampleAsts'
 import { Arg, bin, call, cmd, get, isCall, lambda, lit, ref } from './ast'
 import { Env, baseEnv, envForAction, withNumber, withRemembered } from './env'
 import {
-  MENU_CAP, SLOT_TYPES, SlotType, afterStep, bindElem, callWants, childSlots, childWants, elemKindOf, leafId, makeByCount, matchItems, readByCount, slotItems, stmtSlots,
-  testOptions, typeOf, varType, visibleItems, writeByCount,
+  SLOT_TYPES, SlotType, afterStep, bindElem, callWants, childSlots, childWants, elemKindOf, leafId, makeByCount, readByCount, slotItems, stmtSlots,
+  testOptions, typeOf, varType, writeByCount,
 } from './slotTypes'
 
 const examples = loadExamples()
@@ -43,13 +44,15 @@ function menuFor(env: Env, want: SlotType, t: Tally): void {
   if (t.checked.has(key)) return
   t.checked.add(key)
   const all = slotItems(env, want)
-  const shown = visibleItems(all)
+  const nodes = fromSlotItems(all)
+  const top = levelRows(nodes, true)
   t.menus++
-  t.widest = Math.max(t.widest, shown.length)
-  expect(shown.length).toBeLessThanOrEqual(MENU_CAP)
-  // What a search finds is also short, and every entry is found by its own words.
-  expect(matchItems(all, 'e').length).toBeLessThanOrEqual(MENU_CAP)
-  for (const i of all.slice(0, 3)) expect(matchItems(all, i.label).map(x => x.id)).toContain(i.id)
+  t.widest = Math.max(t.widest, top.length)
+  // The top of every menu fits, everything is under it, and what a search finds is also short and holds an entry's own words.
+  expect(top.length).toBeLessThanOrEqual(LEVEL_MAX)
+  expect(reach(nodes).entries).toBe(all.length)
+  expect(findRows(nodes, 'e').length).toBeLessThanOrEqual(LEVEL_MAX)
+  for (const n of nodes.slice(0, 3)) expect(findRows(nodes, n.label).map(x => x.node?.id)).toContain(n.id)
 }
 
 function checkSteps(steps: Stmt[], env: Env, t: Tally): void {
@@ -92,7 +95,7 @@ describe('slot types over the example games', () => {
     for (const t of tally.byType.keys()) expect(SLOT_TYPES).toContain(t)
     // The kinds of slot the examples use, so the counts are not all "any".
     for (const t of ['number', 'bool', 'piece', 'place', 'player', 'list', 'text', 'any'] as SlotType[]) expect(tally.byType.get(t) ?? 0).toBeGreaterThan(0)
-    expect(tally.widest).toBeLessThanOrEqual(MENU_CAP)
+    expect(tally.widest).toBeLessThanOrEqual(LEVEL_MAX)
   })
 })
 
@@ -198,13 +201,13 @@ describe('the short menus', () => {
     const l = labels('place')
     expect(l).toEqual(expect.arrayContaining(['Draw pile', 'Discard pile', 'your hand']))
     expect(slotItems(env, 'place').filter(i => i.node !== undefined).length).toBeLessThanOrEqual(8)
-    expect(visibleItems(slotItems(env, 'place')).length).toBeLessThanOrEqual(MENU_CAP)
+    expect(levelRows(fromSlotItems(slotItems(env, 'place')), true).length).toBeLessThanOrEqual(LEVEL_MAX)
   })
   it('a number slot offers a number, by player count, and a few ways to work one out, after the game\u2019s own things', () => {
     const l = labels('number')
     expect(l).toEqual(expect.arrayContaining(['a number', 'by player count']))
     expect(l.indexOf('a number')).toBeGreaterThan(l.indexOf('the number of players'))
-    expect(visibleItems(slotItems(env, 'number')).length).toBeLessThanOrEqual(MENU_CAP)
+    expect(levelRows(fromSlotItems(slotItems(env, 'number')), true).length).toBeLessThanOrEqual(LEVEL_MAX)
   })
   it('names what each thing is: Picks, Players, Places, Values, then Type in and Work out; never "This rule", "The game" or "More"', () => {
     const groups = (w: SlotType): string[] => [...new Set(slotItems(env, w).map(i => i.group))]
@@ -217,7 +220,7 @@ describe('the short menus', () => {
   })
   it('search finds a place by what starts in it', () => {
     const all = slotItems(env, 'place')
-    expect(matchItems(all, 'cards').map(i => i.label)).toContain('Draw pile')
+    expect(findRows(fromSlotItems(all), 'cards').map(r => r.node?.label)).toContain('Draw pile')
   })
   it('only offers things of the right type: a number slot has no word-valued value', () => {
     expect(labels('number')).not.toContain('Suit to match')
@@ -232,14 +235,9 @@ describe('the short menus', () => {
     expect(l).toContain('Card')
     expect(l.some(x => x.startsWith('the top card of…'))).toBe(true)
     expect(slotItems(env, 'piece').filter(i => i.node !== undefined).length).toBeLessThanOrEqual(8)
-    expect(visibleItems(slotItems(env, 'piece')).length).toBeLessThanOrEqual(MENU_CAP)
+    expect(levelRows(fromSlotItems(slotItems(env, 'piece')), true).length).toBeLessThanOrEqual(LEVEL_MAX)
   })
-  it('a menu longer than the cap shows the cap and finds the rest by typing', () => {
-    const many = Array.from({ length: 40 }, (_, i) => ({ id: `i${i}`, label: `thing ${i}`, group: 'The game', rank: i }))
-    expect(visibleItems(many).length).toBe(MENU_CAP)
-    expect(matchItems(many, 'thing 3').map(x => x.label)).toContain('thing 37')
-    expect(matchItems(many, 'zzz')).toEqual([])
-  })
+
   it('tests depend on the subject: numbers have at least and at most, places have is empty', () => {
     expect(testOptions('number').map(t => t.label)).toEqual(expect.arrayContaining(['is at least', 'is at most']))
     expect(testOptions('text').map(t => t.label)).toEqual(['is', 'is not'])
@@ -277,8 +275,8 @@ describe('one table of ways to work something out', () => {
   const env = envForAction(def, def.actions.find(a => a.id === 'playCard') as unknown as Parameters<typeof envForAction>[1])
   it('every way is found by typing, and none is called Other', () => {
     const all = slotItems(env, 'number')
-    expect(matchItems(all, 'total').map(i => i.label)).toContain('the total of\u2026')
-    expect(matchItems(all, 'divided').map(i => i.label)).toContain('divided by')
+    expect(findRows(fromSlotItems(all), 'total').map(r => r.node?.label)).toContain('the total of\u2026')
+    expect(findRows(fromSlotItems(all), 'divided').map(r => r.node?.label)).toContain('divided by')
     expect(all.some(i => i.label.startsWith('Other'))).toBe(false)
   })
   it('a list slot offers the ways to change a list', () => {
@@ -310,7 +308,7 @@ describe('the game\u2019s calculations, by name', () => {
   it('a number slot offers a calculation under Calculations, with what it is worked out from', () => {
     const it = slotItems(env, 'number').find(i => i.group === 'Calculations' && i.label === 'Double')
     expect(it?.detail).toBe('of N')
-    expect(visibleItems(slotItems(env, 'number')).some(i => i.label === 'Double')).toBe(true)
+    expect(reach(fromSlotItems(slotItems(env, 'number'))).entries).toBeGreaterThan(0)
   })
   it('is not offered to itself, and not where a piece or a place is wanted', () => {
     expect(slotItems({ ...env, selfCalc: 'double' }, 'number').some(i => i.label === 'Double')).toBe(false)

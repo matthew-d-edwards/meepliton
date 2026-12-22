@@ -1,5 +1,5 @@
 // What kind of thing each slot of a sentence needs (a number, a piece, a place...), what kind of thing a node gives, and the short,
-// typed menu a slot offers: only things of the right kind, the game's own words first, at most MENU_CAP at once.
+// typed menu a slot offers: only things of the right kind, the game's own words first.
 // Pure functions over the rule AST and an Env; the menus and steppers that show them live in Slots.tsx and Formula.tsx.
 import type { Expr, GameDefinition, Lambda, Stmt, VarDef } from '../../../../engine/types'
 import { Arg, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lit, ref } from './ast'
@@ -21,10 +21,6 @@ export type SlotType =
 
 export const SLOT_TYPES: readonly SlotType[] = ['number', 'bool', 'text', 'piece', 'place', 'space', 'board', 'player', 'list', 'list:player', 'list:space', 'list:piece', 'amounts', 'any', 'unknown']
 
-/** Menus show at most this many entries at a time; more are found by typing. */
-export const MENU_CAP = 12
-/** A menu of plain values (a card's ranks) may be a little longer. */
-export const VALUE_CAP = 14
 
 export type Elem = 'player' | 'place' | 'piece' | 'unknown'
 
@@ -426,7 +422,7 @@ export interface SlotItem {
   node?: Expr
   /** A way to work something out; the slot's own code makes the node. */
   op?: string
-  /** Lower comes first when the menu is cut to MENU_CAP. */
+  /** Lower comes first among the entries of a heading. */
   rank: number
   /** Where the thing comes from, after the name: "cards ×10" for the place the cards start in. Searched too. */
   detail?: string
@@ -519,7 +515,7 @@ export function thingItem(c: Choice, env: Env, rank: number): SlotItem {
 
 /**
  * Every way to make a value that is not one of the game's own things, in one table. `wants` are the slots that offer it in their short menu
- * (a slot that wants anything offers all of them); the ones past the first MENU_CAP are found by typing. Formula.tsx makes the node of each.
+ * (a slot that wants anything offers all of them); Formula.tsx makes the node of each.
  */
 export interface Builder { id: string; words: string; group: string; wants: SlotType[]; /** The slots where it is among the few shown at first. */ core?: SlotType[]; /** Its words in a slot that wants a piece. */ pieceWords?: string }
 
@@ -703,29 +699,6 @@ export function slotItems(env: Env, want: SlotType, extra: { allow?: (op: string
   if (like !== undefined && domainOf(like, env) !== null) ops.splice(0, ops.length, ...ops.filter(o => ['lit', 'num', 'bool'].includes(o.op ?? '')))
   const things = thingEntries(env, want).filter(i => like === undefined || i.node === undefined || sameName(i.node, like, env))
   return [...ops, ...things, ...calcEntries(env, want), ...newEntries(env, want)].sort((a, b) => headingIndex(a.group) - headingIndex(b.group))
-}
-
-/**
- * What a menu shows at first: the best MENU_CAP entries, groups kept together. Every heading that has entries keeps at least its best one
- * (two for Work out), so a kind of thing is never cut away whole. The rest are found by typing.
- */
-export function visibleItems(items: SlotItem[], cap = MENU_CAP): SlotItem[] {
-  if (items.length <= cap) return items
-  const byRank = [...items].sort((a, b) => a.rank - b.rank)
-  const keep = new Set<string>()
-  const seen = new Map<string, number>()
-  for (const i of byRank) {
-    const n = seen.get(i.group) ?? 0
-    if (n < (i.group === H.work ? 2 : 1)) { keep.add(i.id); seen.set(i.group, n + 1) }
-  }
-  for (const i of byRank) { if (keep.size >= cap) break; keep.add(i.id) }
-  return items.filter(i => keep.has(i.id))
-}
-
-export function matchItems(items: SlotItem[], query: string, cap = MENU_CAP): SlotItem[] {
-  const q = query.trim().toLowerCase()
-  if (q === '') return visibleItems(items, cap)
-  return items.filter(i => `${i.label} ${i.detail ?? ''}`.toLowerCase().includes(q)).slice(0, cap)
 }
 
 /** The entry a node is, when it is one of the menu's things. */
