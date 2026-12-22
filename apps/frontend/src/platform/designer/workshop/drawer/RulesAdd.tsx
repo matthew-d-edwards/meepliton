@@ -10,6 +10,7 @@ import { fromEntries } from '../pickerModel'
 import { whenMenu } from '../sentence/objectMenu'
 import { openLibrary } from '../blocks/Library'
 import { openAddMove } from '../rules/addMove'
+import { dealAtStart } from './startWith'
 
 export function RulesAdd() {
   const ws = useWorkshop()
@@ -30,6 +31,7 @@ export function RulesAdd() {
   const items: { label: string; title: string; run: () => void }[] = [
     { label: 'When\u2026', title: 'Something happens, then something else does', run: () => { const r = btn.current?.getBoundingClientRect(); setWhen({ x: r?.left ?? 0, y: (r?.bottom ?? 0) + 4 }) } },
     { label: 'Move', title: 'Something players can do', run: () => { if (btn.current) openAddMove(ws.stageHint, btn.current) } },
+    ...(dealAtStart(ws.def) ? [{ label: 'Deal', title: 'Cards go to players when the game starts', run: () => ws.commit('Deal', dealAtStart) }] : []),
     {
       label: 'Stage', title: 'A part of a turn',
       run: () => ws.commit('Add a step', d => {

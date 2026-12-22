@@ -455,7 +455,8 @@ function dealSentence(deal: Deal, env: Env, set: Set<Stmt>, ro: boolean): ReactN
   const again = (d: Deal): void => set(writeDeal(d))
   const slot = (node: Expr, label: string, want: 'number' | 'place', put: (n: Expr) => void): ReactNode => (isFormula(node, env, 'any')
     ? <FormulaSlot label={label} node={node} env={env} mode="any" want={want} ro={ro} onChange={put} /> : <Chip e={node} env={env} />)
-  const places = env.def.zones.filter(z => z.id)
+  // A pile is not dealt onto itself.
+  const places = env.def.zones.filter(z => z.id && !isRef(deal.pile, z.id))
   const face = (
     <>{' '}face{' '}
       <select className="dz-sl" aria-label="Face up or down" value={deal.down ? 'down' : 'up'} disabled={ro} onChange={e => again({ ...deal, down: e.target.value === 'down' })}>
@@ -468,9 +469,7 @@ function dealSentence(deal: Deal, env: Env, set: Set<Stmt>, ro: boolean): ReactN
       {places.map(z => <option key={z.id} value={z.id}>{z.scope === 'player' ? `each player\u2019s ${z.label || z.id}` : z.label || z.id}</option>)}
     </select>
   )
-  return deal.shared
-    ? <>Move the top {slot(deal.n, 'How many', 'number', n => again({ ...deal, n }))} of {slot(deal.pile, 'Place to take from', 'place', n => again({ ...deal, pile: n }))} to {where}{face}</>
-    : <>Deal {slot(deal.n, 'How many', 'number', n => again({ ...deal, n }))} from {slot(deal.pile, 'Place to take from', 'place', n => again({ ...deal, pile: n }))} to {where}{face}</>
+  return <>Deal {slot(deal.n, 'How many', 'number', n => again({ ...deal, n }))} from {slot(deal.pile, 'Place to take from', 'place', n => again({ ...deal, pile: n }))} to {where}{face}</>
 }
 
 const ucfirst = (w: string): string => w.charAt(0).toUpperCase() + w.slice(1)
@@ -618,7 +617,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
   if (s.op === 'foreach') {
     if (readPainted(s) || readEachPainted(s)) return null
     if (readFaceUp(s)) return <>Turn every {generalNoun(env.def)} in <ListSlot label="Which place" node={s.in} env={env} ro={ro} onChange={n => set({ ...s, in: n })} /> face up</>
-    const deal = readDealTo(s, env.def)
+    const deal = readDealTo(s, env.def, env.atStart)
     if (deal) return dealSentence(deal, env, set, ro)
     const inList = s.in
     const ek = elemKindOf(inList, env)

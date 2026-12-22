@@ -2,7 +2,7 @@
 // The event says what the rule reacts to and what it can see; "a card is played" is a `moved` rule, so If and Do can use the card.
 import { useMemo, useState } from 'react'
 import { PHASE_EVENT_WORDS, isPhaseEvent, phaseEventsFor } from '../../../../engine/phaseRules'
-import type { GameDefinition, PhaseDef, PhaseRuleDef, RuleDef } from '../../../../engine/types'
+import type { Expr, GameDefinition, PhaseDef, PhaseRuleDef, RuleDef } from '../../../../engine/types'
 import { fieldId, useFieldDiagnostics } from '../../context'
 import { RuleFields } from '../../slots/RuleFields'
 import { DiagnosticList, InfoButton } from '../../ui'
@@ -15,6 +15,7 @@ import { whenMenu } from '../sentence/objectMenu'
 import { CondCard, ScriptCard } from '../sentence/Cards'
 import { FineScope, FineTune } from '../sentence/FineTune'
 import { envForRule, watchKindOf } from '../sentence/env'
+import { andJoin } from '../sentence/ast'
 import {
   EventChoice, EventRead, choiceOf, eventWords, eventWordsFor, otherWords, pieceNoun, providesText, readEvent, retitled, sameFamily, writeEvent,
 } from './events'
@@ -46,7 +47,12 @@ export function RuleUnit({ def, path: p, rule, phase, onChange: upd, readOnly }:
         value={ev.rest} onChange={v => setRest(v)} />
       {isCheck
         ? <TextField path={`${p}.deny`} label="Refuse with" value={r.deny ?? ''} onChange={v => upd({ ...r, deny: v })} />
-        : <ScriptCard path={`${p}.do`} label="Do" env={env} ro={readOnly} value={r.do} onChange={v => upd({ ...r, do: v ?? [] })} />}
+        : <ScriptCard path={`${p}.do`} label="Do" env={env} ro={readOnly} value={r.do} onChange={v => {
+          // "If\u2026" picked before there is any step is the rule's own condition: it goes in If, not inside Do.
+          const only = Array.isArray(v) && v.length === 1 ? v[0] : null
+          if (only?.op === 'if' && only.then.length === 0 && !only.else && !r.do?.length) setRest((ev.rest ? andJoin([ev.rest as Expr, only.cond]) : only.cond) as EventRead['rest'])
+          else upd({ ...r, do: v ?? [] })
+        }} />}
       <FineTune open={!known} focusPath={known ? `${p}.do` : undefined}><RuleFields path={p} rule={r} phase={phase} onChange={upd} /></FineTune>
     </div></FineScope>
   )

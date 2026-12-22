@@ -50,6 +50,7 @@ import { capChoices } from './capChoices'
 import { editKey, useHistory } from './useHistory'
 import { usePreview } from './usePreview'
 import { findRename, isIdentifier, renameRefs } from './rename'
+import { relabelTotals } from './total'
 import { hashText, useTry } from './useTry'
 import { WorkshopBar } from './WorkshopBar'
 import type { MoreEntryDef } from './WorkshopBar'
@@ -274,7 +275,7 @@ export default function WorkshopPage() {
     if (!cur || readOnly) return false
     const res = cmd(cur)
     if (!res) return false
-    if (res.def !== cur) applyDef(res.def, res.message || label, coalesce)
+    if (res.def !== cur) applyDef(relabelTotals(cur, res.def), res.message || label, coalesce)
     if (res.select) select(res.select, res.focus)
     else if (res.focus) requestFocus(res.focus)
     if (res.flash) flashLine(res.flash)
@@ -296,6 +297,7 @@ export default function WorkshopPage() {
     if (!cur) return
     let next = fn(cur)
     if (next === cur) return
+    next = relabelTotals(cur, next)
     const rn = findRename(cur, next)
     if (rn) {
       const key = `${rn.kind}:${rn.index}`

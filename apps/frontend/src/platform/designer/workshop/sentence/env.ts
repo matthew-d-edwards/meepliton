@@ -11,6 +11,8 @@ export interface Env {
   def: GameDefinition
   /** Choices an action asks for. */
   params: EnvParam[]
+  /** The start steps: a pile's top cards moved to a place there are a deal. */
+  atStart?: boolean
   /** The move these steps belong to: a new pick can be added to it. */
   actionId?: string
   /** Names the rule's event gives (piece, from, to, old, new, player, me, action, previous). */

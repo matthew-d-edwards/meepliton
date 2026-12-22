@@ -11,6 +11,7 @@ import { baseEnv } from '../sentence/env'
 import { CanEntry, ObjKind, canDoOf, missingVerbs, objectsOf } from '../sentence/objectMenu'
 import { openOffer } from '../offerOpen'
 import { type AddWhere, addCmd, addItem } from '../palette/items'
+import { dealAtStart } from '../drawer/startWith'
 import { doneAdded, doneStep, ensureDone, withAlso } from '../done'
 import { ref } from '../sentence/ast'
 import type { MenuEntry } from '../menus'
@@ -20,7 +21,8 @@ export const stay = (cmd: C.Cmd): C.Cmd => d => { const r = cmd(d); return r ? {
 
 /** Make a move from one entry of "what players can do": a verb block, or a ready-made step. */
 export function runCan(ws: WorkshopCtx, e: CanEntry, stage: string | undefined, keep: boolean): void {
-  if (e.offer) openOffer({ ...e.offer, ...(stage ? { stage } : {}) })
+  if (e.id === 'deal-start') ws.commit('Deal', dealAtStart)
+  else if (e.offer) openOffer({ ...e.offer, ...(stage ? { stage } : {}) })
   else if (e.adds) ws.commit(addsLabel(e.adds), stay(addCmd(e.adds)))
   else if (e.verb) { const { kind, set } = e.verb; commitBlock(ws, `Add ${e.label}`, d => addBlock(d, kind, { ...set, ...(stage ? { stage } : {}) })) }
   else if (e.step) { const step = e.step; const make: C.Cmd = d => { const base = step.ensure ? step.ensure(d) : d; const r = C.addMoveWith(base, step, stage); return r ? { ...r, message: withAlso(r.message, doneAdded(d, base)) } : null }; ws.commit(`Add ${e.label}`, keep ? stay(make) : make) }
@@ -74,6 +76,8 @@ export function addMoveNodes(def: Parameters<typeof canDoOf>[0]): PickNode<CanEn
   }
   out.push(...things)
   out.push({ id: 'button', label: BUTTON_LABEL, detail: BUTTON_WORDS, value: null, children: BUTTONS.map(b => ({ id: b.id, label: b.label, detail: BUTTON_WORDS, value: b })) })
+  // "Deal" looked for among the moves finds the deal at the start, where a deal is.
+  if (dealAtStart(def)) out.push({ id: 'deal-start', label: 'Deal at the start', detail: 'deal', value: { id: 'deal-start', label: 'Deal at the start' } })
   // A verb the game has nothing for yet stays findable: greyed, with what it needs; picking it adds that.
   for (const g of missingVerbs(env, seen)) out.push({ id: g.id, label: g.label, ghost: true, role: 'make', adds: g.adds, value: null })
   return out

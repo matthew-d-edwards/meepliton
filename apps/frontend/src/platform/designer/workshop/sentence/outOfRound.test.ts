@@ -42,7 +42,7 @@ describe('done for this round', () => {
     const made = over.run(d)!
     const rule = made.def.rules![made.def.rules!.length - 1]
     expect([rule.on, rule.of]).toEqual(['changed', `player.${total}`])
-    expect(rule.do).toEqual([assign(get(ref('player'), 'done'), true)])
+    expect(rule.do).toMatchObject([assign(get(ref('player'), 'done'), true), { op: 'do', fn: 'log' }])
     expect(ruleTitle(made.def, rule.id)).toMatch(/goes over 21$/)
     // The title follows the number; nothing about it is stored.
     const edited = { ...made.def, rules: made.def.rules!.map(r => (r.id === rule.id ? { ...r, if: bin('>', ref('new'), 17) } : r)) }

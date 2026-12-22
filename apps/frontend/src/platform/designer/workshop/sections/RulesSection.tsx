@@ -49,6 +49,8 @@ let handledNonce = -1
 
 /** The line a definition path lives on, for the three places that are not things. */
 function pseudoForPath(path: string): string | null {
+  const line = /^setup\[(\d+)\]/.exec(path)
+  if (line) return `setup:${line[1]}`
   if (/^setup\b/.test(path)) return 'setup'
   if (/^result\.winner\b/.test(path)) return 'winner'
   if (/^result\b/.test(path)) return 'end'

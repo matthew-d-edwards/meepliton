@@ -893,7 +893,7 @@ function logWords(m: Arg | undefined, cx: Cx, brief: boolean): string {
 
 function dealWords(deal: Deal, cx: Cx): string {
   const to = labelOf(zoneOf(cx.env.def, deal.hand)?.label, deal.hand)
-  return deal.shared ? `Move the top ${say(deal.n, cx)} of ${say(deal.pile, cx)} to ${to}, face down` : `Deal ${say(deal.n, cx)} from ${say(deal.pile, cx)} to each ${to}${deal.down ? ', face down' : ''}`
+  return `Deal ${say(deal.n, cx)} from ${say(deal.pile, cx)} to ${deal.shared ? '' : 'each '}${to}${deal.down ? ', face down' : ''}`
 }
 
 function doStep(s: Extract<Stmt, { op: 'do' }>, cx: Cx, brief: boolean): string {
@@ -994,7 +994,7 @@ function step(s: Stmt, cx: Cx, brief: boolean): string {
     case 'foreach': {
       const up = readFaceUp(s)
       if (up) return `Turn every ${generalNoun(cx.env.def)} in ${say(up, cx)} face up`
-      const deal = readDealTo(s, cx.env.def)
+      const deal = readDealTo(s, cx.env.def, cx.env.atStart)
       const painted = readPainted(s)
       const each = readEachPainted(s)
       if (each) {
@@ -1059,7 +1059,7 @@ function eachPhrase(s: Extract<Stmt, { op: 'foreach' }>, cx: Cx, withList: boole
 interface Brief { each: Extract<Stmt, { op: 'foreach' }> | null; eachCx: Cx; conds: string[]; act: string; /** The loop's item as the action calls it, to fold the loop into the action. */ item?: string }
 
 function briefParts(s: Stmt, cx: Cx): Brief {
-  if (s.op === 'foreach' && (readDealTo(s, cx.env.def) || readPainted(s) || readEachPainted(s) || readFaceUp(s))) return { each: null, eachCx: cx, conds: [], act: step(s, cx, true) }
+  if (s.op === 'foreach' && (readDealTo(s, cx.env.def, cx.env.atStart) || readPainted(s) || readEachPainted(s) || readFaceUp(s))) return { each: null, eachCx: cx, conds: [], act: step(s, cx, true) }
   if (s.op === 'foreach') {
     const inner = leadStep(s.do)
     const local = loopLocal(s.var, s.in, cx, s.do)

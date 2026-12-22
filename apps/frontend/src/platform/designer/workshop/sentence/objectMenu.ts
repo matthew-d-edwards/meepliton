@@ -159,8 +159,10 @@ function placeActions(env: Env, id: string): Starter<Stmt>[] {
   const hands = playerPlaces(env)
   if (!mine) {
     // A place that only takes pieces in (a dealer, a table) is dealt to: first, because it is what such a place is for.
-    const pile = env.def.components.some(c => c.zone === id) ? undefined : others.find(x => env.def.components.some(c => c.zone === x))
-    if (pile !== undefined) for (const down of [false, true]) out.push({ id: `deal${down ? 'Down' : 'Up'}-${id}`, label: `Deal 1 face ${down ? 'down' : 'up'} from ${label(pile)}`, make: mk(() => writeDeal({ v: 'p', pile: ref(pile), hand: id, n: 1, shared: true, ...(down ? { down } : {}) })) })
+    const holds = env.def.components.some(c => c.zone === id)
+    const pile = holds ? undefined : others.find(x => env.def.components.some(c => c.zone === x))
+    // Dealt INTO it, from the pile the cards are in; face up or down is chosen on the line.
+    if (pile !== undefined) out.push({ id: `deal-${id}`, label: 'Deal', make: mk(() => writeDeal({ v: 'p', pile: ref(pile), hand: id, n: nextDealN(), shared: true })) })
     out.push({ id: `shuffle-${id}`, label: 'Shuffle', canDo: true, make: mk(() => cmd('shuffle', ref(id))) })
     const hand = hands[0]
     // A rule that already speaks of a place nobody owns (its test reads that place's total) draws into THAT place, not into a hand.
@@ -168,7 +170,12 @@ function placeActions(env: Env, id: string): Starter<Stmt>[] {
     if (into !== undefined && pile === undefined) out.push({ id: `drawInto-${id}`, label: `Draw into ${label(into)}`, make: mk(() => dealFromTop(ref(id), ref(into), 1)) })
     // A rule that reacts to a move runs after the move's own steps: when those passed the turn, the player who played is the one before `current`.
     if (hand !== undefined && me) out.push({ id: `draw-${id}`, label: 'Draw', make: mk(() => dealFromTop(ref(id), get(env.noMe && env.turnPassed === 'yes' ? call('prev', ref('me')) : ref('me'), hand), 1)) })
-    if (hand !== undefined) out.push({ id: `deal-${id}`, label: 'Deal', make: mk(() => { const nm = freshName(env, 'p'); return writeDeal({ v: nm, pile: ref(id), hand, n: nextDealN() }) }) })
+    // Dealt OUT of a pile to each player; a game with no hand yet gets one with the line.
+    if (pile === undefined && (hand !== undefined || holds)) {
+      const added = hand === undefined ? C.addPlace(env.def, 'hand') : null
+      const to = hand ?? added?.def.zones.find(x => !env.def.zones.some(y => y.id === x.id))?.id
+      if (to !== undefined) out.push({ id: `deal-${id}`, label: added ? 'Deal (adds a Hand)' : 'Deal', make: mk(() => writeDeal({ v: freshName(env, 'p'), pile: ref(id), hand: to, n: nextDealN() })), ...(added ? { ensure: (d: GameDefinition) => C.addPlace(d, 'hand').def } : {}) })
+    }
     if (others[0] !== undefined) out.push({ id: `layout-${id}`, label: 'Lay out', make: mk(() => dealFromTop(ref(id), ref(others[0]), 3)) })
     // A place that only takes pieces in (a dealer, a table) can have them turned over; a pile or a supply is dealt from.
     if (!env.def.components.some(c => c.zone === id)) out.push({ id: `faceUp-${id}`, label: `Turn every ${noun} face up`, make: mk(() => faceUpStep(ref(id))) })
@@ -743,7 +750,7 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
           const base = ensureDone(d)
           const r = addEventRule(base, choice, rest, withAlso(`Added: when ${words.phrase}. Change the number if you like.`, doneAdded(d, base)), words.stem)
           const last = (r.def.rules ?? []).length - 1
-          return { ...r, def: { ...r.def, rules: (r.def.rules ?? []).map((x, i) => (i === last ? { ...x, do: [doneStep(ref('player'))] } : x)) } }
+          return { ...r, def: { ...r.def, rules: (r.def.rules ?? []).map((x, i) => (i === last ? { ...x, do: [doneStep(ref('player')), cmd('log', bin('+', get(ref('player'), 'name'), lit(` goes over ${readTotal(def, v)?.limit ?? DEFAULT_LIMIT}.`)))] } : x)) } }
         } })
       }
       break

@@ -84,3 +84,11 @@ export function totalVar(d: GameDefinition, id: string, given: Total): VarDef {
   const seen = z === undefined || z.visibility === 'public' ? undefined : scope === 'player' ? 'owner' : 'hidden'
   return { id, label: totalLabel(d, t), scope, compute: totalCompute(d, t), show: true, ...(seen ? { visibility: seen } : {}) }
 }
+
+/** A place renamed: the totals named after it follow ("Total of points in Hand 2" is "\u2026 in Dealer"). */
+export function relabelTotals(prev: GameDefinition, next: GameDefinition): GameDefinition {
+  const renamed = next.zones.flatMap(z => { const was = prev.zones.find(x => x.id === z.id); return was && (was.label || was.id) !== (z.label || z.id) ? [{ from: ` in ${was.label || was.id}`, to: ` in ${z.label || z.id}` }] : [] })
+  if (renamed.length === 0) return next
+  const vars = next.vars.map(v => { const r = readTotal(next, v) ? renamed.find(x => v.label?.endsWith(x.from)) : undefined; return r && v.label ? { ...v, label: v.label.slice(0, -r.from.length) + r.to } : v })
+  return vars.some((v, i) => v !== next.vars[i]) ? { ...next, vars } : next
+}

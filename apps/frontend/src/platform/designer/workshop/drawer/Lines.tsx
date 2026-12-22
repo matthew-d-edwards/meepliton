@@ -128,7 +128,7 @@ export function RuleLine({ r, open, onToggle, update, onJump, chips }: Open & { 
 /** The game's start-up steps, read and written through one hook. `null` until they are read. */
 export function useSetup(update: Update): { steps: Stmt[]; edit: (v: Stmt[]) => void; env: ReturnType<typeof baseEnv> } | null {
   const { def } = useWorkshop()
-  const env = useMemo(() => baseEnv(def), [def])
+  const env = useMemo(() => ({ ...baseEnv(def), atStart: true }), [def])
   const { src, edit } = useSource(def.setup, 'script', v => update(d => ({ ...d, setup: v as Script | undefined })), true)
   return src.state === 'ready' ? { steps: src.node as Stmt[], edit: edit as (v: Stmt[]) => void, env } : null
 }

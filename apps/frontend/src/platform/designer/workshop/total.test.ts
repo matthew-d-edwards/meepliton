@@ -3,7 +3,7 @@ import { loadExampleFiles } from '../../../../scripts/exampleGames'
 import type { GameDefinition, VarDef } from '../../../engine/types'
 import { addBlock, blocksOf } from './blocks/blockModel'
 import { addTotal } from './commands'
-import { findTotal, readTotal, totalCompute } from './total'
+import { findTotal, readTotal, relabelTotals, totalCompute } from './total'
 
 const base = (): GameDefinition => {
   const d = structuredClone(loadExampleFiles().get('crazy-eights') as GameDefinition)
@@ -65,5 +65,14 @@ describe('a total is found where a designer looks', () => {
     const { baseEnv } = await import('./sentence/env')
     const labels = totalEntries(baseEnv(withPoints())).map(i => i.label)
     expect(labels).toContain('Total of points in Won')
+  })
+})
+
+describe('a renamed place', () => {
+  it('takes the totals named after it along', () => {
+    const zones = [{ id: 'hand2', label: 'Hand 2', scope: 'shared' }] as unknown as GameDefinition['zones']
+    const prev = { zones, vars: [{ id: 't', label: 'Total of points in Hand 2', scope: 'shared', compute: 'sum(hand2, c => c.points)' }] } as unknown as GameDefinition
+    const next = { ...prev, zones: [{ ...zones[0], label: 'Dealer' }] }
+    expect(relabelTotals(prev, next).vars[0].label).toBe('Total of points in Dealer')
   })
 })

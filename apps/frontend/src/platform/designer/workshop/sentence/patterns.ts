@@ -385,7 +385,7 @@ const faceDownMove = (pile: Expr, n: Expr, to: Expr): Stmt => ({ op: 'foreach', 
  * "Deal n from a pile to a place": the top n of a pile moved to each player's own place (a loop over the players) or to one shared place,
  * face up (a plain move) or face down (each piece moved and then hidden from everyone).
  */
-export function readDealTo(s: Stmt, def: GameDefinition): Deal | null {
+export function readDealTo(s: Stmt, def: GameDefinition, /** Read among the start steps, where moving a pile's top to a shared place is a deal too: its verb never changes with its selects. */ atStart = false): Deal | null {
   const one = (m: Stmt, who: string | null): Deal | null => {
     let down = false
     let top: { from: Expr; n: Expr } | null = null
@@ -397,8 +397,8 @@ export function readDealTo(s: Stmt, def: GameDefinition): Deal | null {
       if (mv.op === 'do' && mv.fn === 'move' && mv.args.length === 2 && isRef(mv.args[0], 'c') && rv.op === 'do' && rv.fn === 'reveal' && rv.args.length === 2 && isRef(rv.args[0], 'c') && isWord(rv.args[1], 'nobody')) { to = mv.args[1]; down = true }
     }
     if (!top || !to) return null
-    // A plain move to one place stays a plain move; turned face down it is a deal.
-    if (who === null && !down) return null
+    // In a rule, a plain move to one place stays a plain move; turned face down (or among the start steps) it is a deal.
+    if (who === null && !down && !atStart) return null
     if (who === null) return isRef(to) && def.zones.some(z => z.id === (to as { name: string }).name) ? { v: 'p', pile: top.from, hand: (to as { name: string }).name, n: top.n, shared: true, ...(down ? { down } : {}) } : null
     if (!isGet(to) || !isRef(to.target, who) || !playerZone(def, to.prop)) return null
     if (keyOf([top.from, top.n]).includes(`"name":${JSON.stringify(who)}`)) return null
