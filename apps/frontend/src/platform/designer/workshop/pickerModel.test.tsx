@@ -20,6 +20,14 @@ describe('a level of ten or fewer', () => {
   })
 })
 
+describe('a move listed at the top', () => {
+  it('is not listed again under its thing', () => {
+    const draw = { id: 'draw', label: 'Draw from Pile', value: 'draw', same: 'draw' }
+    const nodes: PickNode<string>[] = [draw, { id: 'Pile', label: 'Pile', kind: 'Places', value: 'Pile', children: [{ ...draw, id: 'Pile.draw' }, { id: 'Pile.shuffle', label: 'Shuffle', value: 's' }] }]
+    expect(levelRows(nodes, true).map(r => r.label)).toEqual(['Draw from Pile', 'Pile \u00B7 Shuffle'])
+  })
+})
+
 describe('a long level', () => {
   const places = Array.from({ length: 12 }, (_, i) => obj(`Place ${i}`, 'Places', ['Shuffle', 'Deal']))
   const values = Array.from({ length: 13 }, (_, i) => obj(`Value ${i}`, 'Values', ['Change']))

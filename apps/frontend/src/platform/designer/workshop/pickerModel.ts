@@ -109,7 +109,9 @@ export function levelRows<T>(nodes: PickNode<T>[], top = false): PickRow<T>[] {
   const flat = (): PickRow<T>[] => nodes.map(n => rowOf(n))
   // Small and nested: every verb on one row ("Pile · Shuffle").
   if (top && nodes.some(n => n.children?.length) && leaves(nodes).length <= LEVEL_MAX) {
-    return nodes.flatMap(n => (n.children && n.children.length > 0 ? n.children.map(c => ({ ...rowOf(c, `${n.label} \u00B7 ${c.label}`), key: `${n.id}/${c.id}` })) : [rowOf(n)]))
+    // A move listed at the top is not listed again under its thing.
+    const listed = new Set(nodes.flatMap(n => (n.same !== undefined && !n.children?.length ? [n.same] : [])))
+    return nodes.flatMap(n => (n.children && n.children.length > 0 ? n.children.filter(c => c.same === undefined || !listed.has(c.same)).map(c => ({ ...rowOf(c, `${n.label} \u00B7 ${c.label}`), key: `${n.id}/${c.id}` })) : [rowOf(n)]))
   }
   if (nodes.length <= LEVEL_MAX) return flat()
 
