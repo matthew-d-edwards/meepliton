@@ -48,7 +48,9 @@ export function readSheet(set: ComponentSet): SheetModel | null {
     const columns: string[] = []
     for (const it of items) for (const k of Object.keys(it.props ?? {})) if (!columns.includes(k)) columns.push(k)
     if (items.length > MAX_ROWS) return null
-    return { origin: 'items', columns, rows: items, count }
+    // A name made up from the columns (what writing a table without names does) stays "unnamed": it follows the columns when a cell changes.
+    const shown = columns.filter(c => items.some(it => it.props?.[c] !== undefined))
+    return { origin: 'items', columns, rows: items.map(it => (it.id !== '' && it.id === slugFor(it, shown, '') ? { ...it, id: '' } : it)), count }
   }
   const product = set.product ?? {}
   const total = keys.reduce((n, k) => n * product[k].length, 1)

@@ -78,3 +78,10 @@ export function buildPreset(id: string, input: PresetInput = {}): PresetResult {
       return { model: { origin: 'product', columns: [], rows: [{ id: '' }], count: Math.max(1, Math.min(n, 500)) } }
   }
 }
+
+/** Is this the standard 52 as it was added, with nothing changed? */
+export function isStandardDeck(m: SheetModel): boolean {
+  const std = buildPreset('deck52').model
+  return m.count === 1 && m.rows.length === std.rows.length && m.columns.join() === std.columns.join()
+    && m.rows.every((r, i) => r.id === '' && r.count === undefined && r.props?.suit === std.rows[i].props?.suit && r.props?.rank === std.rows[i].props?.rank)
+}
