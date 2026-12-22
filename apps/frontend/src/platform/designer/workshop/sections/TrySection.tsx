@@ -9,6 +9,9 @@ import { TableZoom } from '../useStageScale'
 import { ZoomControls } from './BoardTools'
 import { VariantBar, hasVariants } from '../VariantBar'
 import { InfoButton } from '../../ui'
+import { useEdit } from '../drawer/useEdit'
+import { SeenSeg } from '../drawer/WhoSees'
+import { setSeen } from '../drawer/placeModel'
 import { SectionHeader } from './SectionHeader'
 import type { SectionProps } from './index'
 import './try.css'
@@ -59,6 +62,11 @@ export function TrySection({
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [edit])
+  // A face-down count pressed with Edit on asks who should see those cards: the same control as the place's panel.
+  const [facedown, setFacedown] = useState<string | null>(null)
+  const editDef = useEdit()
+  const zone = def.zones.find(z => z.id === facedown)
+  useEffect(() => { if (!edit) setFacedown(null) }, [edit])
   const [offer, setOffer] = useState<Offer | null>(null)
   const question = useMemo(() => (offer ? askFor(def, offer) : null), [def, offer])
   useEffect(() => setOffer(null), [t.seed])
@@ -166,7 +174,13 @@ export function TrySection({
           : controls(false)}
       </SectionHeader>
       <div className="try-stage" onClick={e => { if (edit && e.target === e.currentTarget) setEdit(false) }}>
-        <TryTable def={def} t={t} view={view} fault={trying.fault} onJump={jump} onStartOver={startOver} onShowProblems={showProblems} zoom={zoom} edit={edit} onEdit={th => select(th)} onFree={free} onPlace={from => { if (!edit && !offer) setOffer({ from }) }}
+        <TryTable def={def} t={t} view={view} fault={trying.fault} onJump={jump} onStartOver={startOver} onShowProblems={showProblems} zoom={zoom} edit={edit} onEdit={(th, down) => { select(th); setFacedown(down && th.kind === 'place' ? th.id : null) }}
+          top={zone && (
+            <div className="try-msg" role="group" aria-label="Who sees these cards?">
+              <p>Who sees these cards?</p>
+              <SeenSeg name={zone.label || zone.id} whose={zone.scope} seen={zone.visibility} disabled={ws.readOnly} onSeen={v => editDef.set('Change who sees it', d => setSeen(d, zone.id, v))} />
+            </div>
+          )} onFree={free} onPlace={from => { if (!edit && !offer) setOffer({ from }) }}
           ask={offer && question ? { text: question, yes, no: () => setOffer(null) } : null} />
         {panelOpen && wide && !phone && (
           <aside id="try-panel" className="try-panel" aria-label="What happened">

@@ -10,6 +10,9 @@ import type { PickNode } from '../pickerModel'
 import { baseEnv } from '../sentence/env'
 import { CanEntry, ObjKind, canDoOf, missingVerbs, objectsOf } from '../sentence/objectMenu'
 import { addCmd } from '../palette/items'
+import { doneStep, ensureDone } from '../done'
+import { ref } from '../sentence/ast'
+import type { MenuEntry } from '../menus'
 
 /** A command that leaves the thing it was started from selected: nothing jumps, the new line opens in the list. */
 export const stay = (cmd: C.Cmd): C.Cmd => d => { const r = cmd(d); return r ? { ...r, select: undefined, focus: undefined } : null }
@@ -18,8 +21,18 @@ export const stay = (cmd: C.Cmd): C.Cmd => d => { const r = cmd(d); return r ? {
 export function runCan(ws: WorkshopCtx, e: CanEntry, stage: string | undefined, keep: boolean): void {
   if (e.adds) ws.commit(addsLabel(e.adds), stay(addCmd(e.adds)))
   else if (e.verb) { const { kind, set } = e.verb; commitBlock(ws, `Add ${e.label}`, d => addBlock(d, kind, { ...set, ...(stage ? { stage } : {}) })) }
-  else if (e.step) { const step = e.step; const make: C.Cmd = d => C.addMoveWith(d, step, stage); ws.commit(`Add ${e.label}`, keep ? stay(make) : make) }
+  else if (e.step) { const step = e.step; const make: C.Cmd = d => C.addMoveWith(step.ensure ? step.ensure(d) : d, step, stage); ws.commit(`Add ${e.label}`, keep ? stay(make) : make) }
 }
+
+// A move that is only a button: no piece, one step. Found by what it is called in play (pass, stand, skip, fold). The same entry is in every list that adds a move.
+export const BUTTON_LABEL = 'A button \u2014 just a named action'
+const BUTTON_WORDS = 'stand, pass, skip, fold, end turn'
+const BUTTONS: CanEntry[] = [
+  { id: 'button-turn', label: 'Ends your turn', step: C.END_TURN_STEP },
+  { id: 'button-done', label: 'You are done for this round', step: { id: 'done', label: 'Done', make: () => doneStep(ref('me')), ensure: ensureDone } },
+]
+export const buttonEntry = (): MenuEntry => ({ id: 'button', label: BUTTON_LABEL, detail: BUTTON_WORDS, group: 'add', children: BUTTONS.map(b => ({ id: b.id, label: b.label, detail: BUTTON_WORDS, group: 'add' })) })
+export const buttonMove = (id: string): CanEntry | undefined => BUTTONS.find(b => b.id === id)
 
 const THINGS: ObjKind[] = ['piece', 'place', 'board', 'die', 'value']
 
@@ -39,8 +52,7 @@ export function addMoveNodes(def: Parameters<typeof canDoOf>[0]): PickNode<CanEn
     if (verbs.length > 0) things.push({ id: `${o.kind}:${o.id}`, label: o.label, value: null, children: verbs.map(v => node(o, v)) })
   }
   out.push(...things)
-  // A move that is only a button: no piece, one step (end your turn). Found by what it is called in play: pass, stand, skip.
-  out.push({ id: 'button', label: 'A button \u2014 just a named action', detail: 'End turn, pass, stand, skip', value: { id: 'button', label: 'A button', step: C.END_TURN_STEP } })
+  out.push({ id: 'button', label: BUTTON_LABEL, detail: BUTTON_WORDS, value: null, children: BUTTONS.map(b => ({ id: b.id, label: b.label, detail: BUTTON_WORDS, value: b })) })
   // A verb the game has nothing for yet stays findable: greyed, with what it needs; picking it adds that.
   for (const g of missingVerbs(env, seen)) out.push({ id: g.id, label: g.label, ghost: true, role: 'make', adds: g.adds, value: null })
   return out

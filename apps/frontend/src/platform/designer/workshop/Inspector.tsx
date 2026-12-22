@@ -19,7 +19,7 @@ import { BoardTabs, SpaceTabs } from './drawer/BoardTabs'
 import { DrawerTab, DrawerTabs } from './drawer/DrawerTabs'
 import { LookTab } from './drawer/LookTab'
 import { PieceExtras } from './drawer/PieceExtras'
-import { PlaceDetails } from './drawer/PlaceDetails'
+import { PlaceDetails, PlaceWho } from './drawer/PlaceDetails'
 import { ValueDetails } from './drawer/ValueDetails'
 import { Fold } from './drawer/Fold'
 import { ThingRules } from './drawer/ThingRules'
@@ -164,6 +164,7 @@ export function Inspector({ update, onClose }: { update: Update; onClose?: () =>
         </div>
         {onClose && <button type="button" className="dz-icon-btn dz-tap dz-drawer-close" aria-label="Close details" title="Close details (Esc)" onClick={onClose}><Icon name="close" /></button>}
       </header>
+      {t.kind === 'place' && i >= 0 && <PlaceWho key={`who-${t.id}`} def={def} index={i} update={update} />}
       {RULE_KINDS.has(t.kind) && i >= 0 && <ThingRules key={thingKey(t)} thing={t} update={update} />}
       {problems.length > 0 && (
         <div className="dz-problems-here" role="group" aria-label="Problems with this">

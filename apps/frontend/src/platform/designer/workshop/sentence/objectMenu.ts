@@ -562,6 +562,7 @@ export function testsOf(env: Env, obj: ObjectRow): Starter<Expr>[] {
       if (varType(v) === 'piece') { out.push({ id: `nothing-${v.id}`, label: `${sentenceCase(said(sv))} is nothing`, make: () => bin('==', sv, null) }, { id: `something-${v.id}`, label: `${sentenceCase(said(sv))} is a piece`, make: () => bin('!=', sv, null) }); break }
       if (varType(v) !== 'number') break
       out.push({ id: `atLeast-${v.id}`, label: `${sentenceCase(said(sv))} is at least\u2026`, make: () => bin('>=', sv, 1) })
+      out.push({ id: `under-${v.id}`, label: `${sentenceCase(said(sv))} is under\u2026`, make: () => bin('<', sv, 22) })
       break
     }
     case 'player':

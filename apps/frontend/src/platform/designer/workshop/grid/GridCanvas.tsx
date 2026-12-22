@@ -25,7 +25,7 @@ import './grid.css'
 
 const NOOP = (): void => undefined
 /** The preview marks each place it draws, so a click on one (inside a player's panel) finds it. */
-export const placeAttrs = (selected: string): EditHost['attrs'] => (kind, id) => (kind === 'place' ? { 'data-dz-place': id, ...(selected === id ? { 'data-dz-on': 'true' } : {}) } : kind === 'piece' ? { 'data-dz-piece': id } : kind === 'action' ? { 'data-dz-action': id } : undefined)
+export const placeAttrs = (selected: string): EditHost['attrs'] => (kind, id) => (kind === 'place' ? { 'data-dz-place': id, ...(selected === id ? { 'data-dz-on': 'true' } : {}) } : kind === 'piece' ? { 'data-dz-piece': id } : kind === 'action' ? { 'data-dz-action': id } : kind === 'value' ? { 'data-dz-value': id } : undefined)
 /** The width each layout is drawn at before it is scaled to fit. Desktop is wider than the 700 px breakpoint; phone is a phone. */
 const STAGE_W: Record<LayoutName, number> = { wide: 1280, phone: 390 }
 /** Empty rows kept below the last widget, so there is somewhere to drop. */

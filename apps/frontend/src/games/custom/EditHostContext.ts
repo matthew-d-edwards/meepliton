@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react'
+import type { ReactNode } from 'react'
 
-export type EditKind = 'place' | 'board' | 'space' | 'piece' | 'action'
+export type EditKind = 'place' | 'board' | 'space' | 'piece' | 'action' | 'value'
 
 /**
  * Optional, platform-owned context used only by the game designer's live table.
@@ -11,6 +12,8 @@ export interface EditHost {
   attrs: (kind: EditKind, id: string) => Record<string, string | number | undefined> | undefined
   /** True in "Try it": the table is played for real inside the Workshop, so announcements and focus work as in play, but the lobby links are not shown. */
   playing?: boolean
+  /** Shown after the action buttons (the Workshop's "+ action" while Edit is on). */
+  afterActions?: ReactNode
 }
 
 export const EditHostContext = createContext<EditHost | null>(null)

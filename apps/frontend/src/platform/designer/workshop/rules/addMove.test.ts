@@ -5,8 +5,8 @@ import { addItem } from '../palette/items'
 import { setPerPlayer } from '../sheet/pieceFlags'
 import { envForAction } from '../sentence/env'
 import { stepStarters } from '../sentence/objectMenu'
-import { addMoveNodes } from './addMove'
-import { findRows } from '../pickerModel'
+import { addMoveNodes, buttonEntry, buttonMove } from './addMove'
+import { findRows, fromEntries } from '../pickerModel'
 
 const blank = { schemaVersion: 5, meta: { name: 'T', description: '', minPlayers: 2, maxPlayers: 4 }, components: [], zones: [], vars: [], actions: [], phases: [{ id: 'play', label: 'Play', active: 'current', actions: [] }] } as unknown as GameDefinition
 const add = (d: GameDefinition, id: string): GameDefinition => { const r = addItem(d, id); if (!r.ok) throw new Error(r.message); return r.def }
@@ -75,17 +75,31 @@ describe('a move that puts a piece on a space', () => {
 })
 
 describe('a move that is only a button', () => {
-  it('is offered at the top, and found by what it is called in play', () => {
+  it('is offered at the top with its two ways, and found by what it is called in play', () => {
     const nodes = addMoveNodes(blank)
     expect(nodes[0].label).toBe('A button \u2014 just a named action')
-    for (const q of ['pass', 'stand', 'end turn', 'skip']) expect(findRows(nodes, q).map(r => r.node?.id)).toContain('button')
+    expect(nodes[0].children?.map(c => c.label)).toEqual(['Ends your turn', 'You are done for this round'])
+    for (const q of ['pass', 'stand', 'end turn', 'skip', 'fold']) expect(findRows(nodes, q).some(r => r.node?.id.startsWith('button-'))).toBe(true)
   })
   it('makes a move with no choices and one step that hands the turn on', () => {
-    const e = addMoveNodes(blank)[0].value
+    const e = addMoveNodes(blank)[0].children?.[0].value
     const r = C.addMoveWith(blank, e!.step!, undefined)!
     const a = r.def.actions[0]
     expect(a.params ?? []).toEqual([])
     expect(a.effect).toHaveLength(1)
     expect(r.def.phases[0].actions).toEqual([a.id])
+  })
+  it('the same button is in a thing\'s Players can list, with the same words', () => {
+    const e = buttonEntry()
+    expect(e.children?.map(c => c.id)).toEqual(['button-turn', 'button-done'])
+    expect(findRows(fromEntries([e]), 'stand').map(r => r.node?.id)).toEqual(['button-turn', 'button-done'])
+    expect(buttonMove('button-done')?.step?.ensure).toBeDefined()
+  })
+  it('"done for this round" makes the player value and the rule that skips a done player', () => {
+    const step = buttonMove('button-done')!.step!
+    const r = C.addMoveWith(step.ensure!(blank), step, undefined)!
+    expect(r.def.vars.some(v => v.id === 'done' && v.scope === 'player')).toBe(true)
+    expect((r.def.rules ?? []).some(x => x.on === 'changed' && x.of === 'player.done')).toBe(true)
+    expect(JSON.stringify(r.def.actions[0].effect)).toContain('done')
   })
 })

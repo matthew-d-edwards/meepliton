@@ -1,7 +1,7 @@
 // One card for every move a player can make: Picks (what the player chooses, in order), Allowed if, Does, and Feel (confirm, drag/key/gesture,
 // how the turn ends). The old forms with every field are behind the rule text.
 import { useState } from 'react'
-import type { ActionDef, ActionParamDef, GameDefinition, Stmt } from '../../../../engine/types'
+import type { ActionDef, ActionParamDef, Expr, GameDefinition, Stmt } from '../../../../engine/types'
 import { TextField, uniqueId } from '../../fields'
 import { MAX_PARAMS, ParamEditor, isWalk, paramsOf, withParams } from '../../tabs/ParamEditor'
 import { ActionFields } from '../../tabs/RulesTab'
@@ -66,6 +66,32 @@ function nameFromStep(step: Stmt, env: Env): string {
   return words === '' ? 'New action' : words.charAt(0).toUpperCase() + words.slice(1)
 }
 
+type Req = { when: Expr; message: string }
+
+/** "Only if": the tests that must hold before a move can be made, and the one menu that adds another. A move made by a tile and a move written by hand show the same list. */
+export function OnlyIf({ path, env, readOnly, reqs, onChange }: { path: string; env: Env; readOnly: boolean; reqs: Req[]; onChange: (f: (cur: Req[]) => Req[]) => void }) {
+  return (
+    <>
+      {reqs.map((r, k) => (
+        <div key={k} className="dz-ru-req">
+          <CondCard path={`${path}[${k}].when`} label={k === 0 ? 'Only if' : 'And only if'} env={env} ro={readOnly} value={r.when}
+            onChange={v => onChange(cur => cur.map((x, j) => (j === k ? { ...x, when: v ?? '' } : x)))} />
+          <div className="dz-ru-reqfoot">
+            <TextField path={`${path}[${k}].message`} label="If not, say" value={r.message} onChange={v => onChange(cur => cur.map((x, j) => (j === k ? { ...x, message: v } : x)))} />
+            {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => onChange(cur => cur.filter((_, j) => j !== k))}>Remove<span className="sr-only"> condition {k + 1}</span></button>}
+          </div>
+        </div>
+      ))}
+      {!readOnly && (
+        <div className="dz-ru-addrow">
+          <AddMenu plain label={reqs.length === 0 ? 'Add \u201Conly if\u201D' : 'Add another'} name={reqs.length === 0 ? undefined : 'Add another condition'} title="Only if" starters={conditionStarters(env)} ro={readOnly}
+            onPick={when => onChange(cur => [...cur, { when, message: 'You cannot do that now.' }])} />
+        </div>
+      )}
+    </>
+  )
+}
+
 export function MoveCard({ def, index: i, update, readOnly }: { def: GameDefinition; index: number; update: Update; readOnly: boolean }) {
   const a = def.actions[i]
   const p = `actions[${i}]`
@@ -101,22 +127,7 @@ export function MoveCard({ def, index: i, update, readOnly }: { def: GameDefinit
         )}
       </section>
 
-      {reqs.map((r, k) => (
-        <div key={k} className="dz-ru-req">
-          <CondCard path={`${p}.require[${k}].when`} label={k === 0 ? 'Only if' : 'And only if'} env={env} ro={readOnly} value={r.when}
-            onChange={v => patch(cur => ({ ...cur, require: (cur.require ?? []).map((x, j) => (j === k ? { ...x, when: v ?? '' } : x)) }))} />
-          <div className="dz-ru-reqfoot">
-            <TextField path={`${p}.require[${k}].message`} label="If not, say" value={r.message} onChange={v => upd({ ...a, require: reqs.map((x, j) => (j === k ? { ...x, message: v } : x)) })} />
-            {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => upd({ ...a, require: reqs.filter((_, j) => j !== k) })}>Remove<span className="sr-only"> condition {k + 1}</span></button>}
-          </div>
-        </div>
-      ))}
-      {!readOnly && (
-        <div className="dz-ru-addrow">
-          <AddMenu plain label={reqs.length === 0 ? 'Add \u201Conly if\u201D' : 'Add another'} name={reqs.length === 0 ? undefined : 'Add another condition'} title="Only if" starters={conditionStarters(env)} ro={readOnly}
-            onPick={when => upd({ ...a, require: [...reqs, { when, message: 'You cannot do that now.' }] })} />
-        </div>
-      )}
+      <OnlyIf path={`${p}.require`} env={env} readOnly={readOnly} reqs={reqs} onChange={f => patch(cur => ({ ...cur, require: f(cur.require ?? []) }))} />
 
       <ScriptCard path={`${p}.effect`} label="Does" env={env} ro={readOnly} value={a.effect} onChange={v => patch(cur => ({ ...cur, effect: v ?? [], ...(cur.label === 'New action' && Array.isArray(v) && v.length > 0 ? { label: nameFromStep(v[0], env) } : {}) }))} />
 

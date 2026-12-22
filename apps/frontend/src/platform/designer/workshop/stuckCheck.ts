@@ -35,9 +35,9 @@ export function checkEntries(check: StuckCheck, def?: GameDefinition | null): Ch
     const stuck = ranOnly ? 0 : report.deadEnds
     const limit = report.limitHits + (ranOnly ? report.deadEnds : 0)
     if (stuck > 0) out.push({ id: `stuck-${players}`, kind: 'stuck', players, text: `${stuck} of ${report.games} test games${who} got stuck \u2014 nobody could move.` })
-    // Games that never finish usually have a known gap (no way to win, a turn that never passes): the first one is the likely cause.
-    const why = def ? problemsOf(def, [])[0] : undefined
-    if (limit > 0) out.push({ id: `limit-${players}`, kind: 'limit', players, text: `${limit} of ${report.games} test games${who} hit a limit and never finished. They may go on for ever.${why ? ` Likely cause: ${why.thing} \u00B7 ${why.text}.` : ''}` })
+    // Games that never finish usually have a known gap (no way to win, a turn that never passes): that gap is already listed, with its fix, so the limit is not listed again.
+    const known = def ? problemsOf(def, []).length > 0 : false
+    if (limit > 0 && !known) out.push({ id: `limit-${players}`, kind: 'limit', players, text: `${limit} of ${report.games} test games${who} hit a limit and never finished. They may go on for ever.` })
     const seen = new Set<string>()
     for (const m of messages) {
       if (/^dead end/i.test(m) || /did not finish within/i.test(m) || seen.has(m)) continue

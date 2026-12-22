@@ -21,6 +21,8 @@ export interface MenuEntry {
   heading?: string
   /** Why the entry cannot run, or a short explanation. */
   description?: string
+  /** Said after the label, and searched too (other names for it). */
+  detail?: string
   /** Set when the entry cannot be used yet; it stays visible and says why. */
   disabled?: string
   /** With `disabled`: one click makes what is missing, so the entry works anyway ("New hand"). */

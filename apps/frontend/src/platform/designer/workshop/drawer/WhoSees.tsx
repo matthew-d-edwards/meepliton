@@ -20,6 +20,15 @@ export function SeenBy({ label = 'Seen by', name, seen, canOwn, disabled, onSeen
   )
 }
 
+/** Who sees the pieces in a place: everyone, only the owner ("only them" on a player's own place), the top one, nobody. One control, in the place's panel and on the table. */
+export function SeenSeg({ name, whose, seen, disabled, onSeen }: { name?: string; whose: Whose; seen: Seen; disabled?: boolean; onSeen: (v: Seen) => void }) {
+  return (
+    <Seg<Seen> label={name ? `${whose === 'player' ? `Each player\u2019s ${name}` : name} is seen by` : 'Seen by'} value={seen} disabled={disabled}
+      options={[{ value: 'public', label: 'Everyone' }, ...(whose === 'player' || seen === 'owner' ? [{ value: 'owner' as const, label: 'Only them' }] : []), { value: 'top', label: 'Top only' }, { value: 'hidden', label: 'Nobody' }]}
+      onChange={onSeen} />
+  )
+}
+
 export function WhoSees({ whose, seen, counts, disabled, onWhose, onSeen, onCounts, children, name }: {
   children?: ReactNode; /** What it is called, so "Seen by" is said from the owner's side: "Each player's Hand is seen by". */ name?: string; whose: Whose; seen: Seen; counts?: ValueVisibility; disabled: boolean
   onWhose: (v: Whose) => void; onSeen: (v: Seen) => void; onCounts?: (v: ValueVisibility) => void
@@ -27,9 +36,7 @@ export function WhoSees({ whose, seen, counts, disabled, onWhose, onSeen, onCoun
   return (
     <Group title="Who sees">
       <Seg label="Whose" value={whose} disabled={disabled} options={[{ value: 'shared', label: 'Shared' }, { value: 'player', label: 'Each player' }]} onChange={onWhose} />
-      <Seg<Seen> label={name ? `${whose === 'player' ? `Each player\u2019s ${name}` : name} is seen by` : 'Seen by'} value={seen} disabled={disabled}
-        options={[{ value: 'public', label: 'Everyone' }, ...(whose === 'player' || seen === 'owner' ? [{ value: 'owner' as const, label: 'Only them' }] : []), { value: 'top', label: 'Top only' }, { value: 'hidden', label: 'Nobody' }]}
-        onChange={onSeen} />
+      <SeenSeg name={name} whose={whose} seen={seen} disabled={disabled} onSeen={onSeen} />
       {onCounts && <SeenBy label="Who sees how many" seen={counts ?? 'public'} canOwn={whose === 'player'} disabled={disabled} onSeen={onCounts} />}
       {children}
     </Group>

@@ -51,7 +51,7 @@ import type { MoreEntryDef } from './WorkshopBar'
 import { setRuleText, useRuleText } from './advanced'
 import { CheckList, ProblemList, flashLine } from './CheckPanel'
 import { moveToBoard, otherBoards } from './boardEdit/boardMove'
-import { explain, ownProblems } from './problemWords'
+import { explain, ownProblems, problemsOf } from './problemWords'
 import { useSetupFault } from './setupFault'
 import { checkEntries, findStuckGame, playItOut, useStuckCheck } from './stuckCheck'
 import { SectionRail } from './SectionRail'
@@ -770,8 +770,10 @@ export default function WorkshopPage() {
   const [finding, setFinding] = useState(false)
   const [findMessage, setFindMessage] = useState<string | null>(null)
   const findCtl = useRef<AbortController | null>(null)
-  const problemTotal = hardDiags.length + (fault ? 1 : 0) + own.filter(p => p.severity !== 'todo').length + entries.length
-  const todoTotal = todoDiags.length + own.filter(p => p.severity === 'todo').length
+  // The bar counts exactly the rows the list shows (the same problems, merged the same way), never more.
+  const listed = useMemo(() => (definition ? problemsOf(definition, fault ? [...diagnostics, fault] : diagnostics) : []), [definition, diagnostics, fault])
+  const problemTotal = listed.filter(p => p.severity !== 'todo').length + entries.length
+  const todoTotal = listed.filter(p => p.severity === 'todo').length
   const stuckSeen = useRef(false)
   useEffect(() => {
     const stuck = entries.some(e => e.kind === 'stuck')

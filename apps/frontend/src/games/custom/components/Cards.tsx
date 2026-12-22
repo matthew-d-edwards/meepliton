@@ -379,7 +379,7 @@ export function CardBack({ count, label, back, spread = false }: BackProps) {
   if (art.ref && spread && count !== null && count > 1) {
     const shown = Math.min(count, MAX_SPREAD)
     return (
-      <div className={styles.backFan} role="group" aria-label={name}>
+      <div className={styles.backFan} data-facedown="true" role="group" aria-label={name}>
         {Array.from({ length: shown }, (_, i) => (
           <span key={i} className={`${styles.card} ${styles.back} ${styles.withArt}`}>
             <GameImage className={styles.fillBox} image={art.ref} alt="" decorative fit="cover" onFail={art.fail} />
@@ -391,6 +391,7 @@ export function CardBack({ count, label, back, spread = false }: BackProps) {
   }
   return (
     <div
+      data-facedown="true"
       className={`${styles.card} ${styles.back} ${art.ref ? styles.withArt : ''} ${count !== null && count > 1 ? styles.stacked : ''}`}
       role="group"
       aria-label={name}

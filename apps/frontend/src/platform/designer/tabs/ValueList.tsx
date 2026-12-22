@@ -15,7 +15,8 @@ import { usesOf } from '../workshop/model'
 import { useRuleText } from '../workshop/advanced'
 import { WorkshopContext } from '../workshop/ctx'
 import { Fold } from '../workshop/drawer/Fold'
-import { Group, Pick, Seg } from '../workshop/drawer/controls'
+import { Picker } from '../workshop/Picker'
+import { Group, Seg } from '../workshop/drawer/controls'
 import { tableAfterWho } from '../workshop/drawer/placeModel'
 import { SeenBy } from '../workshop/drawer/WhoSees'
 import { PropertyFields } from './PropertyDecl'
@@ -141,6 +142,7 @@ export function ValueList({ path, def, owner, whose, update, startOpen = false, 
   // A game value is told apart from the others by its place in the game's one list of values; so are its problems.
   const at = game ? def.vars.flatMap((v, i) => (v.scope === owner.id ? [i] : [])) : []
   const taken = game ? def.vars.map(x => x.id) : vars.map(x => x.id)
+  const [askAt, setAskAt] = useState<{ x: number; y: number } | null>(null)
   const add = (kind: (typeof DECLARED_KINDS)[number]['id']): void => {
     setOpen(true)
     update(d => addDeclaredValue(d, owner, kind)?.def ?? d)
@@ -148,8 +150,10 @@ export function ValueList({ path, def, owner, whose, update, startOpen = false, 
   return (
     <Group title={title}>
       {!readOnly && (
-        <Pick label="Add a value" value="" options={[{ value: '', label: 'Choose...' }, ...DECLARED_KINDS.map(k => ({ value: k.id, label: k.label }))]}
-          onChange={v => { if (v) add(v as (typeof DECLARED_KINDS)[number]['id']) }} />
+        <div className="dz-dr-row">
+          <button type="button" className="dz-quiet" aria-haspopup="listbox" aria-expanded={askAt !== null} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setAskAt({ x: r.left, y: r.bottom + 4 }) }}>+ Add a value</button>
+          {askAt && <Picker title="Add a value" nodes={DECLARED_KINDS.map(k => ({ id: k.id, label: k.label, value: k.id }))} at={askAt} onClose={() => setAskAt(null)} onPick={n => { setAskAt(null); add(n.value as (typeof DECLARED_KINDS)[number]['id']) }} />}
+        </div>
       )}
       {vars.length > 0 && (
         <Fold title="Edit" count={vars.length} defaultOpen={false} open={open || undefined} onToggle={setOpen}>

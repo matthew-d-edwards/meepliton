@@ -1,12 +1,14 @@
 // A verb block (Draw, Play, Move, Promote) opened in place: its questions, and for Move the painted squares.
 import type { ReactNode } from 'react'
-import type { BuilderBlock, GameDefinition } from '../../../../engine/types'
+import type { BuilderBlock, Expr, GameDefinition } from '../../../../engine/types'
 import { TextField } from '../../fields'
 import { useWorkshop } from '../ctx'
 import { BlockCard } from './BlockCard'
 import { commitBlock } from './commitBlock'
 import { changeSettings, detachBlock, removeBlock, removalRisk, resetBlock, statusOf, type ModelResult } from './blockModel'
 import { MovePainter } from './MovePainter'
+import { OnlyIf } from '../rules/MoveCard'
+import { envForAction } from '../sentence/env'
 import { boardKindOf, boardOfSet, readMove, type Offset } from './mech/verbs'
 import { kindOf } from './registry'
 import type { Settings } from './types'
@@ -20,6 +22,9 @@ function resetFor(def: GameDefinition, b: BuilderBlock, set: Settings): Settings
   if (was !== now && now) return { ...set, offs: now === 'hex' ? ['nw', 'ne'] : [[-1, 0]], flagOffs: [] }
   return set
 }
+
+/** The "Only if" tests the designer added to a move a tile made. */
+const onlyOf = (set: Settings): { when: Expr; message: string }[] => (Array.isArray(set.only) ? (set.only as unknown as { when: Expr; message: string }[]) : [])
 
 export function VerbBlock({ block: b }: { block: BuilderBlock }) {
   const ws = useWorkshop()
@@ -50,6 +55,8 @@ export function VerbBlock({ block: b }: { block: BuilderBlock }) {
           onDetach={() => run('Edits kept as plain rules', d => detachBlock(d, b.id))}
           onReset={() => run(`Reset ${k.title}`, d => resetBlock(d, b.id))} />
       </ul>
+      {i >= 0 && <OnlyIf path={`block:${b.id}.only`} env={envForAction(def, def.actions[i])} readOnly={readOnly || status !== 'ok'} reqs={onlyOf(b.set)}
+        onChange={f => run('Change only if', d => changeSettings(d, b.id, { ...b.set, only: f(onlyOf(b.set)) as unknown as Settings[string] }))} />}
     </>
   )
 }

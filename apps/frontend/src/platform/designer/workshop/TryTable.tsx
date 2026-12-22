@@ -13,9 +13,12 @@ import { TableZoom, useStageScale } from './useStageScale'
 import { useMediaQuery } from '../ui'
 import { placeAttrs } from './grid/GridCanvas'
 import { Glyph } from './drawer/Glyph'
+import { AddMove } from './rules/addMove'
 import { Thing, pieceTypeOfCard } from './model'
 
 const TRY_HOST: EditHost = { attrs: placeAttrs(''), playing: true }
+/** With Edit on, "+ action" sits with the action buttons: the same list every other "add a move" opens. */
+const TRY_HOST_EDIT: EditHost = { ...TRY_HOST, afterActions: <AddMove label="+ action" className="dz-quiet try-add-action" /> }
 
 /** The view the person is looking at: the chosen seat's own view. */
 export function seatView(t: TryState): CustomView | null {
@@ -263,18 +266,21 @@ interface TableProps {
   zoom: TableZoom
   /** Edit is on: a press on a place, piece or button opens it instead of playing. */
   edit: boolean
-  onEdit: (t: Thing) => void
+  /** `facedown`: the press landed on a count of cards this seat does not see. */
+  onEdit: (t: Thing, facedown: boolean) => void
   /** A piece was dragged from one place to another (Edit is on), or a press landed on a place when not editing. */
   onFree: (from: string, to: string) => void
   onPlace: (id: string) => void
   /** The question under the table ("Top card of Draw pile → Hand. Players can do this on their turn?") and its answers. */
   ask: { text: string; yes: () => void; no: () => void } | null
+  /** A question about what was pressed with Edit on ("Who sees these cards?"), under the table's messages. */
+  top?: ReactNode
 }
 
 /** Whole table visible by default, down to this scale; below it the frame scrolls. */
 const TRY_MIN_FIT = 0.4
 
-export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProblems, zoom, edit, onEdit, onFree, onPlace, ask }: TableProps) {
+export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProblems, zoom, edit, onEdit, onFree, onPlace, ask, top }: TableProps) {
   const phone = useMediaQuery('(max-width: 699px)')
   const { boxRef, stageRef, fitting, layoutW, scale, stageH } = useStageScale({ zoom, minFit: TRY_MIN_FIT, mode: 'whole', content: view })
   const rejection = useMemo(() => (t.refusal ? { id: t.refusal.id, reason: t.refusal.reason } : null), [t.refusal])
@@ -298,9 +304,10 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
   }
   /** What a press landed on: a button, a piece (its kind) or a place. */
   function thingAt(el: Element | null): Thing | null {
-    const a = el?.closest<HTMLElement>('[data-dz-action],[data-dz-piece],[data-dz-place]')
+    const a = el?.closest<HTMLElement>('[data-dz-action],[data-dz-piece],[data-dz-place],[data-dz-value]')
     if (!a) return null
     if (a.dataset.dzAction) return def.actions.some(x => x.id === a.dataset.dzAction) ? { kind: 'action', id: a.dataset.dzAction } : null
+    if (a.dataset.dzValue) return def.vars.some(x => x.id === a.dataset.dzValue) ? { kind: 'value', id: a.dataset.dzValue } : null
     const piece = a.dataset.dzPiece ? pieceTypeOfCard(def, a.dataset.dzPiece, t.response?.players ?? 2) : null
     if (piece) return { kind: 'piece', id: piece }
     const place = a.closest<HTMLElement>('[data-dz-place]')?.dataset.dzPlace
@@ -337,7 +344,7 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
   function editClick(e: ReactMouseEvent): void {
     if (dragged.current) { dragged.current = false; e.preventDefault(); e.stopPropagation(); return }
     const th = edit ? thingAt(e.target as Element) : null
-    if (th) { e.preventDefault(); e.stopPropagation(); onEdit(th) }
+    if (th) { e.preventDefault(); e.stopPropagation(); onEdit(th, !!(e.target as Element).closest('[data-facedown]')) }
   }
   const nothingDue = !!refusal && /nothing is due yet/i.test(refusal.reason)
   const ruleFault = !!refusal && /(could not|cannot be|went wrong|error|failed|unknown|invalid)/i.test(refusal.reason) && !nothingDue
@@ -377,13 +384,14 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
           <p><button type="button" className="btn btn-primary btn-sm dz-tap" onClick={ask.yes}>Yes</button>{' '}<button type="button" className="dz-quiet" onClick={ask.no}>No</button></p>
         </div>
       )}
+      {top}
       {why && <div className="try-msg" role="status"><p><span aria-hidden="true">{'\u25B2'} </span>{why.text} <EditBtn what={why.text} path={why.path} ruleId={why.ruleId} onJump={onJump} /></p></div>}
       <div className="try-box" ref={boxRef} onClick={askWhy} onClickCapture={editClick} onPointerDownCapture={editDown} data-edit={edit ? 'true' : undefined} data-fit={fitting ? 'true' : 'false'}>
         <h3 id="dz-table-h" className="sr-only" tabIndex={-1}>The test table</h3>
         <div className="dz-stage-size" style={{ width: Math.floor(layoutW * scale), height: stageH > 0 ? Math.ceil(stageH * scale) : undefined }}>
           <div ref={stageRef} className="dz-stage-scale" style={{ width: layoutW || undefined, transform: scale === 1 ? undefined : `scale(${scale})` }}>
             {view ? (
-              <EditHostContext.Provider value={TRY_HOST}>
+              <EditHostContext.Provider value={edit ? TRY_HOST_EDIT : TRY_HOST}>
                 <CustomGame state={view} players={[]} myPlayerId={seatPlayerId(Math.min(t.seat, Math.max(0, (t.response?.players ?? 1) - 1)))} roomId="workshop-try" dispatch={t.play} rejection={rejection} embedded={!phone} />
               </EditHostContext.Provider>
             ) : t.error ? <p className="dz-table-empty">No table yet</p>

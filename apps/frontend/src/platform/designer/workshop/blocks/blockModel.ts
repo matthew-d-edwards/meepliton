@@ -4,7 +4,7 @@
 // inside something the designer wrote. Regenerating replaces exactly what the block owns, in place, in one definition
 // (so one undo step). Setup statements are tagged with an `id` of `bld:{block}:{n}` in the JSON form; those ids do not
 // survive rule text, so a tagged statement is never taken through text here.
-import type { BuilderBlock, BuilderMeta, GameDefinition, Json, Stmt } from '../../../../engine/types'
+import type { ActionDef, BuilderBlock, BuilderMeta, GameDefinition, Json, Stmt } from '../../../../engine/types'
 import { uniqueId } from '../../fields'
 import { validBlocks } from './blockRead'
 import { kindOf } from './registry'
@@ -189,7 +189,11 @@ function build(def: GameDefinition, id: string, k: BlockKind, set: Settings, at:
   if ('error' in made) return made
   // A move's name is the designer's to change: it is a setting of the block, so making the block again keeps it.
   const name = typeof set.name === 'string' ? set.name.trim() : ''
-  const out: Output = name && made.actions?.[0] ? { ...made, actions: [{ ...made.actions[0], label: name }, ...made.actions.slice(1)] } : made
+  // So are its "Only if" tests (`only`): kept beside the ones the block writes, whatever it is made again with.
+  const only = Array.isArray(set.only) ? (set.only as unknown as NonNullable<ActionDef['require']>) : []
+  const first = made.actions?.[0]
+  const out: Output = first && (name || only.length > 0)
+    ? { ...made, actions: [{ ...first, ...(name ? { label: name } : {}), ...(only.length > 0 ? { require: [...(first.require ?? []), ...only] } : {}) }, ...(made.actions ?? []).slice(1)] } : made
   const w = writeOutput(def, out, id, at, hadResult, typeof set.stage === 'string' ? set.stage : undefined, stages)
   if ('error' in w) return w
   const block: BuilderBlock = { id, kind: k.kind, set, owns: w.owns, sig: '' }
