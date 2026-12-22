@@ -272,6 +272,12 @@ describe('a to-do is not an error', () => {
     d = applyFix(d, run!)!.def
     expect(ownProblems(d).some(p => p.code === 'draw-can-run-out')).toBe(false)
   })
+  it('a rule with no steps is a to-do that can be removed', () => {
+    const d = { ...blank, rules: [{ id: 'r1', on: 'acted', do: [] }] } as unknown as GameDefinition
+    const p = ownProblems(d).find(x => x.code === 'rule-does-nothing')
+    expect(p).toMatchObject({ severity: 'todo', text: 'Does nothing yet', fix: { kind: 'dropRule', label: 'Remove it' } })
+    expect(applyFix(d, p!)?.def.rules).toHaveLength(0)
+  })
   it('the table is drawn from a copy with one do-nothing move in an empty stage', () => {
     const p = previewable(blank)
     expect(p.phases[0].actions).toEqual(['todo'])

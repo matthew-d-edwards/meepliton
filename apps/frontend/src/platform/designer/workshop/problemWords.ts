@@ -24,7 +24,7 @@ import { SECTION_META, SectionId, sectionForPath } from './sectionMap'
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
-export type FixKind = 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'passTurn' | 'putOn' | 'settle' | 'deal' | 'startElsewhere' | 'addDraw' | 'addPass' | 'reshuffle'
+export type FixKind = 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'passTurn' | 'putOn' | 'settle' | 'deal' | 'startElsewhere' | 'addDraw' | 'addPass' | 'reshuffle' | 'dropRule'
 /** A one-click repair. `arg` is the id it needs (a stage, an action). */
 export interface ProblemFix { kind: FixKind; label: string; arg?: string }
 
@@ -406,16 +406,17 @@ function cardTodos(def: GameDefinition): Problem[] {
   if (!play) return out
   const draws = blocks.filter(b => b.kind === 'verb.draw')
   const stage = typeof play.set.stage === 'string' ? play.set.stage : undefined
+  const at = (b: BuilderBlock): string => `actions[${Math.max(0, def.actions.findIndex(a => a.id === b.owns.actions?.[0]))}]`
   const passes = def.actions.some(a => /passes\.|next\(me\)/.test(JSON.stringify(a.effect)) && a.id !== play.owns.actions?.[0] && !draws.some(d => d.owns.actions?.includes(a.id)))
   if (draws.length === 0 && !passes) {
     const canDraw = !('error' in addBlock(def, 'verb.draw'))
-    out.push({ ...ownProblem(def, 'actions', 'stuck', 'A player can get stuck with no move', 'can-get-stuck', canDraw ? { kind: 'addDraw', label: 'Add Draw', ...(stage ? { arg: stage } : {}) } : { kind: 'addPass', label: 'Add Pass', ...(stage ? { arg: stage } : {}) }), severity: 'todo' })
+    out.push({ ...ownProblem(def, at(play), 'stuck', 'A player can get stuck with no move', 'can-get-stuck', canDraw ? { kind: 'addDraw', label: 'Add Draw', ...(stage ? { arg: stage } : {}) } : { kind: 'addPass', label: 'Add Pass', ...(stage ? { arg: stage } : {}) }), severity: 'todo' })
   }
   for (const d of draws) {
     const from = typeof d.set.from === 'string' ? d.set.from : ''
     const into = typeof play.set.onto === 'string' ? play.set.onto : ''
     if (d.set.refill || !from || !into || from === into || !def.zones.some(z => z.id === into)) continue
-    out.push({ ...ownProblem(def, 'actions', `reshuffle:${d.id}`, `${labelOfId(def, from)} can run out`, 'draw-can-run-out', { kind: 'reshuffle', label: `Reshuffle ${labelOfId(def, into)} into it`, arg: d.id }), severity: 'todo' })
+    out.push({ ...ownProblem(def, at(d), `reshuffle:${d.id}`, `${labelOfId(def, from)} can run out`, 'draw-can-run-out', { kind: 'reshuffle', label: `Reshuffle ${labelOfId(def, into)} into it`, arg: d.id }), severity: 'todo' })
   }
   return out
 }
@@ -450,6 +451,11 @@ export function ownProblems(def: GameDefinition): Problem[] {
   def.actions.forEach((a, i) => {
     const e = a.effect
     if (e === undefined || (typeof e === 'string' && e.trim() === '') || (Array.isArray(e) && e.length === 0)) out.push(ownProblem(def, `actions[${i}].effect`, a.id, 'Does nothing yet', 'move-does-nothing', null))
+  })
+  ;(def.rules ?? []).forEach((r, i) => {
+    if (r.on !== 'check' && (r.do === undefined || (Array.isArray(r.do) && r.do.length === 0) || (typeof r.do === 'string' && r.do.trim() === '')) && !ownerOf(def, 'rules', r.id)) {
+      out.push({ ...ownProblem(def, `rules[${i}]`, r.id, 'Does nothing yet', 'rule-does-nothing', { kind: 'dropRule', label: 'Remove it', arg: r.id }), severity: 'todo' })
+    }
   })
   for (const b of blocksOf(def)) {
     const k = kindOf(b.kind)
@@ -577,6 +583,7 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
       const r = changeSettings(def, b.id, { ...b.set, refill: play.set.onto })
       return 'error' in r ? null : { def: r.def, message: `${labelOfId(def, String(play.set.onto))} is shuffled back in when it runs out.` }
     }
+    case 'dropRule': return C.deleteThing(def, { kind: 'rule', id: fix.arg ?? '' })
     case 'addStage': return C.addStage(def)
     case 'addMove': return null
     case 'addEnd': return null
