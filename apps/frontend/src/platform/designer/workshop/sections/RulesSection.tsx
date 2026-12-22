@@ -1,18 +1,21 @@
 // Rules: the whole game in play order, one line each. Game start, then each step of the turn with its moves, then what happens during the game
 // (the When rules), then the end. A line is a move, rule or start-up step as the sentence the thing's panel shows; clicking it opens the same
 // editor in place. Values, questions and calculations are listed last. The Add button in the header makes new ones.
-import { ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { phaseScript } from '../../../../engine/phaseRules'
 import type { Expr, GameDefinition, PhaseDef } from '../../../../engine/types'
-import { NumberCard, ScriptCard } from '../sentence/Cards'
+import { NumberCard } from '../sentence/Cards'
 import { baseEnv } from '../sentence/env'
 import { ComfortSettings } from '../ComfortCard'
 import { useDesigner } from '../../context'
 import * as C from '../commands'
 import { useWorkshop } from '../ctx'
 import type { DropData } from '../dnd'
-import { MoveLine, RuleLine, Line, SetupLine, useSetup } from '../drawer/Lines'
+import { MoveLine, RuleLine, Line } from '../drawer/Lines'
+import { Section } from '../drawer/Section'
+import { StartList } from '../drawer/StartList'
+import { namesIn } from '../blocks/movesOf'
 import { buildFlow, moveStage, appendAfter, type EditResult } from '../flow/flowModel'
 import { PromptSentenceView } from '../PromptCards'
 import { CalcSentenceView, RoutineSentenceView, StageSentenceView } from '../RuleCards'
@@ -34,7 +37,6 @@ import './rules.css'
 
 type Update = SectionProps['update']
 const OPENS: ReadonlySet<ThingKind> = new Set<ThingKind>(['stage', 'action', 'rule', 'value', 'prompt', 'routine', 'calc'])
-const LATER = 6
 
 /** A jump to a field of the game's start, end or comfort settings is handled once, even if Rules was not on screen when it was made. */
 let handledNonce = -1
@@ -49,37 +51,6 @@ function pseudoForPath(path: string): string | null {
 
 type Toggle = (key: string, thing?: Thing) => void
 interface Shared { def: GameDefinition; update: Update; open: string | null; toggle: Toggle; readOnly: boolean }
-
-/** A list heading with the lines under it. */
-function Group({ title, children, count }: { title: string; children: ReactNode; count?: number }) {
-  const id = useId()
-  if (count === 0) return null
-  return (
-    <section className="dz-ov-group" aria-labelledby={id}>
-      <h3 className="dz-dr-head" id={id}>{title}</h3>
-      <ul className="dz-tr-lines">{children}</ul>
-    </section>
-  )
-}
-
-function Start({ s }: { s: Shared }) {
-  const ws = useWorkshop()
-  const setup = useSetup(s.update)
-  const editing = s.open === 'setup'
-  const count = setup?.steps.length ?? 0
-  if (!setup || (count === 0 && s.readOnly)) return null
-  return (
-    <section className="dz-ov-group" aria-label="Game start">
-      <div className="dz-tr-head">
-        <h3 className="dz-dr-head">Game start</h3>
-        {!s.readOnly && <button type="button" className="dz-icon-btn dz-tr-plus" aria-expanded={editing} aria-label={editing ? 'Done editing the start' : 'Edit the start'} title={editing ? 'Done' : 'Edit the start'} onClick={() => s.toggle('setup')}>{editing ? '\u2713' : '+'}</button>}
-      </div>
-      {editing
-        ? <div className="dz-tr-body dz-form"><ScriptCard path="setup" label="Setup steps" optional env={baseEnv(ws.def)} ro={s.readOnly} value={ws.def.setup} onChange={v => s.update(d => ({ ...d, setup: v }))} /></div>
-        : <ul className="dz-tr-lines">{setup.steps.map((_, i) => <SetupLine key={i} setup={setup} i={i} open={s.open === `setup:${i}`} onToggle={() => s.toggle(`setup:${i}`)} />)}</ul>}
-    </section>
-  )
-}
 
 /** A step's own settings, opened from its line: who acts, the clock, where play goes next, what is added or taken from it. */
 function StepSettings({ s, ph, i, last }: { s: Shared; ph: PhaseDef; i: number; last: boolean }) {
@@ -145,7 +116,7 @@ function StepSettings({ s, ph, i, last }: { s: Shared; ph: PhaseDef; i: number; 
 }
 
 /** One step of the turn: its line (a place to drop a move), then its moves. */
-function Step({ s, ph, n, last, stuck }: { s: Shared; ph: PhaseDef; n: number; last: boolean; stuck: string | null }) {
+function Step({ s, ph, moves: moveIds, n, last, stuck }: { s: Shared; ph: PhaseDef; moves: string[]; n: number; last: boolean; stuck: string | null }) {
   const ws = useWorkshop()
   const t: Thing = { kind: 'stage', id: ph.id }
   const drop = useDroppable({ id: `drop:stage:${ph.id}`, data: { type: 'thing', thing: t } satisfies DropData })
@@ -153,7 +124,7 @@ function Step({ s, ph, n, last, stuck }: { s: Shared; ph: PhaseDef; n: number; l
   const key = thingKey(t)
   const who = whoOf(ph)
   const text = `${n}. ${ph.label || ph.id}${who === 'any' ? ' \u2014 everyone, any order' : who === 'secret' ? ' \u2014 everyone secretly' : who === 'rule' ? ' \u2014 a rule decides who' : ''}${stuck ? ` \u2014 ${stuck}` : ''}`
-  const moves = (ph.actions ?? []).map(id => def.actions.find(a => a.id === id)).filter((a): a is GameDefinition['actions'][number] => !!a)
+  const moves = moveIds.flatMap(id => def.actions.filter(a => a.id === id))
   return (
     <li ref={drop.setNodeRef} className={`dz-ov-step${drop.isOver && ws.dragging ? ' dz-drop-over' : ''}`}>
       <ul className="dz-tr-lines">
@@ -170,12 +141,12 @@ function Step({ s, ph, n, last, stuck }: { s: Shared; ph: PhaseDef; n: number; l
 }
 
 /** The moves that are in no step, and a place to drop a move to take it out of its step. */
-function Loose({ s }: { s: Shared }) {
+function Loose({ s, ids }: { s: Shared; ids: string[] }) {
   const ws = useWorkshop()
   const d = ws.dragging?.data
   const from = d && d.type === 'thing' && d.thing.kind === 'action' ? d.fromStage : undefined
   const drop = useDroppable({ id: `unassign:${from ?? 'none'}`, data: { type: 'unassign', stage: from ?? '' } satisfies DropData, disabled: !from })
-  const loose = s.def.actions.filter(a => !s.def.phases.some(p => p.actions?.includes(a.id)))
+  const loose = ids.flatMap(id => s.def.actions.filter(a => a.id === id))
   if (loose.length === 0 && !from) return null
   return (
     <li ref={drop.setNodeRef} className={`dz-ov-step${drop.isOver ? ' dz-drop-over' : ''}`}>
@@ -209,17 +180,10 @@ const listIndex = (def: GameDefinition, t: Thing): number => {
   return k ? ((def[k] ?? []) as { id: string }[]).findIndex(x => x.id === t.id) : -1
 }
 
-function More({ s, title, kinds }: { s: Shared; title: string; kinds: ThingKind[] }) {
-  const [all, setAll] = useState(false)
+function Others({ s, title, kinds }: { s: Shared; title: string; kinds: ThingKind[] }) {
   const rows = useMemo(() => listThings(s.def).filter(r => kinds.includes(r.thing.kind)), [s.def, kinds])
-  const hot = rows.findIndex(r => thingKey(r.thing) === s.open)
-  const shown = all || hot >= LATER ? rows : rows.slice(0, LATER)
-  return (
-    <Group title={title} count={rows.length}>
-      {shown.map(r => <Other key={thingKey(r.thing)} s={s} row={r} />)}
-      {rows.length > shown.length && <li><button type="button" className="dz-tr-more" onClick={() => setAll(true)}>{rows.length - shown.length} more</button></li>}
-    </Group>
-  )
+  if (rows.length === 0) return null
+  return <Section title={title} keys={rows.map(r => thingKey(r.thing))} reveal={s.open} line={k => { const r = rows.find(x => thingKey(x.thing) === k); return r ? <Other s={s} row={r} /> : null }} />
 }
 
 /** Rules: the whole game, in the order it is played. */
@@ -230,7 +194,8 @@ export function RulesSection(props: SectionProps) {
   const [open, setOpen] = useState<string | null>(() => (selected.kind !== 'game' && OPENS.has(selected.kind) ? thingKey(selected) : null))
   const root = useRef<HTMLDivElement>(null)
   const flow = useMemo(() => buildFlow(def), [def])
-  const stages = useMemo(() => overviewOf(def).steps.map(st => def.phases.find(p => p.id === st.id)).filter((p): p is PhaseDef => !!p), [def])
+  const ov = useMemo(() => overviewOf(def), [def])
+  const stages = useMemo(() => ov.steps.flatMap(st => def.phases.filter(p => p.id === st.id).map(ph => ({ ph, moves: st.moves }))), [def, ov])
   const stuckOf = (id: string): string | null => { const f = flow.stages.find(x => x.id === id); return f?.reached === 'no' ? 'not reached' : f?.stuck ? 'stuck' : null }
 
   // Choosing something elsewhere (a problem, the palette, a chip) opens its line here and brings it into view.
@@ -260,7 +225,7 @@ export function RulesSection(props: SectionProps) {
     if (thing) { ui.setRulesExpanded(thing.id); ws.select(thing) } else if (selected.kind !== 'game') ws.select(GAME)
   }
   const s: Shared = { def, update, open, toggle, readOnly }
-  const enders = (def.rules ?? []).filter(r => JSON.stringify(r.do ?? null).includes('endGame'))
+  const enders = (def.rules ?? []).filter(r => namesIn(r.do).has('endGame'))
   const finalScore = def.result?.score
   const ownsScore = blocksOf(def).some(b => b.owns.result)
   const setScore = (v: Expr | undefined): void => update(d => { const n = { ...d }; if (v === undefined) delete n.result; else n.result = { ...(d.result ?? {}), score: v }; return n })
@@ -270,22 +235,24 @@ export function RulesSection(props: SectionProps) {
       <SectionHeader section={section}><RulesAdd /></SectionHeader>
       <Library />
       <div className="dz-ov" ref={root}>
-        <Start s={s} />
+        <StartList update={update} open={open} toggle={toggle} />
 
-        <section className="dz-ov-group" aria-label="Turn">
+        <section className="dz-tr-list" aria-label="Turn">
           <h3 className="dz-dr-head">Turn</h3>
           {stages.length === 0 && !readOnly && <button type="button" className="dz-quiet" onClick={() => commit('Add a step', d => C.addStage(d))}>Add a step</button>}
           <ol className="dz-ov-steps">
-            {stages.map((ph, i) => <Step key={ph.id} s={s} ph={ph} n={i + 1} last={i === stages.length - 1} stuck={stuckOf(ph.id)} />)}
-            <Loose s={s} />
+            {stages.map(({ ph, moves }, i) => <Step key={ph.id} s={s} ph={ph} moves={moves} n={i + 1} last={i === stages.length - 1} stuck={stuckOf(ph.id)} />)}
+            <Loose s={s} ids={ov.loose} />
           </ol>
         </section>
 
-        <Group title="During the game" count={(def.rules ?? []).length}>
-          {(def.rules ?? []).map(r => <RuleLine key={r.id} r={r} open={s.open === thingKey({ kind: 'rule', id: r.id })} onToggle={() => toggle(thingKey({ kind: 'rule', id: r.id }), { kind: 'rule', id: r.id })} update={update} chips />)}
-        </Group>
+        {ov.rules.length > 0 && (
+          <Section title="During the game" keys={ov.rules} limit={Infinity}
+            line={k => { const r = (def.rules ?? []).find(x => x.id === k); const t: Thing = { kind: 'rule', id: k }; return r ? <RuleLine r={r} open={open === thingKey(t)} onToggle={() => toggle(thingKey(t), t)} update={update} chips /> : null }} />
+        )}
 
-        <Group title="Game end">
+        <Section title="Game end" keys={['end', 'comfort']} limit={Infinity}
+          line={k => k === 'comfort' ? <Line text="Turn comfort" open={open === 'comfort'} onToggle={() => toggle('comfort')}><ComfortSettings def={def} update={update} /></Line> : (
           <Line text={`Game end and scoring${enders.length ? ` \u2014 ${enders.length} rule${enders.length === 1 ? '' : 's'} end the game` : ''}`} open={open === 'end'} onToggle={() => toggle('end')}>
             <GameEndBlocks />
             {enders.length > 0 && (
@@ -297,13 +264,11 @@ export function RulesSection(props: SectionProps) {
                 <NumberCard path="result.score" label="Final score" env={baseEnv(def, { playerVars: ['player'] })} ro={readOnly} value={finalScore} onChange={v => setScore(v ?? '')} />
                 {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => setScore(undefined)}>Remove final score</button>}
               </>)}
-          </Line>
-          <Line text="Turn comfort" open={open === 'comfort'} onToggle={() => toggle('comfort')}><ComfortSettings def={def} update={update} /></Line>
-        </Group>
+          </Line>)} />
 
-        <More s={s} title="Values" kinds={['value']} />
-        <More s={s} title="Questions" kinds={['prompt']} />
-        <More s={s} title="Calculations and routines" kinds={['calc', 'routine']} />
+        <Others s={s} title="Values" kinds={['value']} />
+        <Others s={s} title="Questions" kinds={['prompt']} />
+        <Others s={s} title="Calculations and routines" kinds={['calc', 'routine']} />
       </div>
     </>
   )
