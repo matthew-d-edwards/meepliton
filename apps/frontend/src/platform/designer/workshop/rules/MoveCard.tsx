@@ -5,6 +5,7 @@ import type { ActionDef, ActionParamDef, GameDefinition, Stmt } from '../../../.
 import { TextField, uniqueId } from '../../fields'
 import { MAX_PARAMS, ParamEditor, isWalk, paramsOf, withParams } from '../../tabs/ParamEditor'
 import { ActionFields } from '../../tabs/RulesTab'
+import { useRuleText } from '../advanced'
 import { ActionComfort } from '../ComfortCard'
 import { InputMapping } from '../InputMapping'
 import { useSaidExpr } from '../RuleCard'
@@ -70,6 +71,7 @@ export function MoveCard({ def, index: i, update, readOnly }: { def: GameDefinit
   // A change made from inside a sentence goes onto the move as it is when it lands: a new pick made from a menu must not be lost.
   const patch = (f: (cur: ActionDef) => ActionDef): void => update(d => ({ ...d, actions: d.actions.map((x, j) => (j === i ? f(x) : x)) }))
   const env = envForAction(def, a as { params?: { name: string; label?: string; kind?: string }[] })
+  const ruleText = useRuleText()
   const picks = paramsOf(a)
   const names = picks.map(x => x.name).filter(Boolean)
   const reqs = a.require ?? []
@@ -79,9 +81,9 @@ export function MoveCard({ def, index: i, update, readOnly }: { def: GameDefinit
       <TextField path={`${p}.label`} label="Button text" value={a.label} onChange={v => upd({ ...a, label: v })} />
       {stageIdx.length === 0 && <p className="dz-ru-note">In no stage yet</p>}
 
-      <section className="dz-card dz-ru-picks" aria-label="Picks">
-        <h4 className="dz-card-label">Picks</h4>
-        {picks.length === 0 && <p className="dz-ru-none">None: just a button</p>}
+      <section className="dz-card dz-ru-picks" aria-label="Player chooses">
+        <h4 className="dz-card-label">Player chooses</h4>
+        {picks.length === 0 && <p className="dz-ru-none">Nothing: just a button</p>}
         {picks.length > 0 && (
           <ol className="dz-ru-picklist">
             {picks.map((pr, k) => (
@@ -93,13 +95,13 @@ export function MoveCard({ def, index: i, update, readOnly }: { def: GameDefinit
         )}
         {!readOnly && (
           <button type="button" className="btn btn-secondary btn-sm dz-tap dz-ru-add" disabled={picks.length >= MAX_PARAMS}
-            onClick={() => upd(withParams(a, [...picks, { name: uniqueId('choice', names), label: '', from: '' }]))}>Add a pick</button>
+            onClick={() => upd(withParams(a, [...picks, { name: uniqueId('choice', names), label: '', from: '' }]))}>Add a choice</button>
         )}
       </section>
 
       {reqs.map((r, k) => (
         <div key={k} className="dz-ru-req">
-          <CondCard path={`${p}.require[${k}].when`} label={k === 0 ? 'Allowed if' : 'And if'} env={env} ro={readOnly} value={r.when}
+          <CondCard path={`${p}.require[${k}].when`} label={k === 0 ? 'Only if' : 'And only if'} env={env} ro={readOnly} value={r.when}
             onChange={v => patch(cur => ({ ...cur, require: (cur.require ?? []).map((x, j) => (j === k ? { ...x, when: v ?? '' } : x)) }))} />
           <div className="dz-ru-reqfoot">
             <TextField path={`${p}.require[${k}].message`} label="If not, say" value={r.message} onChange={v => upd({ ...a, require: reqs.map((x, j) => (j === k ? { ...x, message: v } : x)) })} />
@@ -110,20 +112,22 @@ export function MoveCard({ def, index: i, update, readOnly }: { def: GameDefinit
       {!readOnly && (
         <div className="dz-ru-addrow">
           <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => upd({ ...a, require: [...reqs, { when: '', message: 'You cannot do that now.' }] })}>
-            {reqs.length === 0 ? 'Add \u201Callowed if\u201D' : <>Add another<span className="sr-only"> condition</span></>}
+            {reqs.length === 0 ? 'Add \u201Conly if\u201D' : <>Add another<span className="sr-only"> condition</span></>}
           </button>
         </div>
       )}
 
       <ScriptCard path={`${p}.effect`} label="Does" env={env} ro={readOnly} value={a.effect} onChange={v => patch(cur => ({ ...cur, effect: v ?? [], ...(cur.label === 'New action' && Array.isArray(v) && v.length > 0 ? { label: nameFromStep(v[0], env) } : {}) }))} />
 
-      <details className="dz-ru-feel">
-        <summary>Confirm and keys</summary>
-        <div className="dz-ru-feel-body">
-          <ActionComfort def={def} action={a} index={i} update={update} readOnly={readOnly} params={env.params.map(x => x.name)} />
-          <InputMapping def={def} action={a} index={i} update={update} readOnly={readOnly} />
-        </div>
-      </details>
+      {ruleText && (
+        <details className="dz-ru-feel">
+          <summary>Ask first, keys</summary>
+          <div className="dz-ru-feel-body">
+            <ActionComfort def={def} action={a} index={i} update={update} readOnly={readOnly} params={env.params.map(x => x.name)} />
+            <InputMapping def={def} action={a} index={i} update={update} readOnly={readOnly} />
+          </div>
+        </details>
+      )}
 
       <FineTune focusPath={`${p}.effect`}><ActionFields def={def} index={i} update={update} picks={false} /></FineTune>
     </div></FineScope>

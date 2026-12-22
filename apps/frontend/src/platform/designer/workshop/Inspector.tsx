@@ -11,6 +11,7 @@ import * as C from './commands'
 import { KIND_WORD, Thing, indexOfThing, nameOf, pathOfThing, sectionOf, splitSpace, thingKey, usesOf } from './model'
 import { Icon, KindIcon } from './icons'
 import { PowersEditor } from './PowerCards'
+import { useRuleText } from './advanced'
 import { PromptSentenceView } from './PromptCards'
 import { PieceSheet } from './sheet/PieceSheet'
 import { readSheet } from './sheet/sheetModel'
@@ -77,12 +78,16 @@ function PieceTabs({ i, id, update }: { i: number; id: string; update: Update })
   const ws = useWorkshop()
   const { def } = ws
   const [adv, setAdv] = useState<boolean | undefined>(undefined)
+  const ruleText = useRuleText()
+  const set = def.components[i]
+  // Powers are for what a piece does beyond the basics: out of the way until it has one or More > Rule text is on.
+  const hasPower = Object.keys(set?.abilities ?? {}).length + Object.keys(set?.modifiers ?? {}).length + (set?.rules ?? []).length > 0
   const tabs: DrawerTab[] = [
     {
       id: 'sheet', label: 'Sheet', body: (
         <>
           <PieceSheet def={def} index={i} update={update} readOnly={ws.readOnly} />
-          <PowersEditor def={def} index={i} update={update} readOnly={ws.readOnly} />
+          {(ruleText || hasPower) && <PowersEditor def={def} index={i} update={update} readOnly={ws.readOnly} />}
           <PieceExtras def={def} index={i} update={update} />
           <Fold key={id} title="Advanced" defaultOpen={readSheet(def.components[i]) === null} open={adv} onToggle={setAdv}><PieceTypeFields def={def} index={i} update={update} inDrawer /></Fold>
         </>
@@ -104,6 +109,9 @@ function PlaceTabs({ i, id, update }: { i: number; id: string; update: Update })
   ]
   return <DrawerTabs kind="place" label={`${id}: tabs`} tabs={tabs} />
 }
+
+/** What a place is called on its panel: the kind of place it is, never the engine's word for it. */
+const placeWord = (z: { scope?: string; layout?: string } | undefined): string => (z?.scope === 'player' ? (z.layout === 'fan' ? 'hand' : 'area') : z?.layout === 'row' ? 'row' : 'pile')
 
 const RULE_KINDS: ReadonlySet<string> = new Set(['piece', 'place', 'board', 'space', 'value'])
 
@@ -135,7 +143,8 @@ export function Inspector({ update, onClose }: { update: Update; onClose?: () =>
       case 'calc': body = <CalcSentenceView def={def} index={i} update={update} readOnly={ws.readOnly} />; break
     }
   }
-  const kind = t.kind === 'game' ? 'The game' : `${KIND_WORD[t.kind][0].toUpperCase()}${KIND_WORD[t.kind].slice(1)}`
+  const word = t.kind === 'place' ? placeWord(def.zones.find(z => z.id === t.id)) : KIND_WORD[t.kind]
+  const kind = t.kind === 'game' ? 'The game' : `${word[0].toUpperCase()}${word.slice(1)}`
   return (
     <div className="dz-inspector-body">
       <header className="dz-inspector-head">

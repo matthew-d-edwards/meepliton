@@ -46,7 +46,7 @@ describe('the move card of every example action', () => {
     for (let i = 0; i < def.actions.length; i++) {
       const html = draw(def, <MoveCard def={def} index={i} update={noop} readOnly={false} />)
       expect(html, `${game} action ${def.actions[i].id}`).not.toMatch(/undefined|NaN|\[object/)
-      for (const word of ['>Picks<', '>Does<', 'Confirm and keys', 'Rule text']) expect(html).toContain(word)
+      for (const word of ['>Player chooses<', '>Does<', 'Rule text']) expect(html).toContain(word)
     }
   })
 })
