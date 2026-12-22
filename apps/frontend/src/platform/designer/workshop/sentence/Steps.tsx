@@ -22,7 +22,7 @@ import { MessageEditor, readMessage, writeMessage } from './LogMessage'
 import { hasPhrase, sayCond, sayExpr, sayStep, spaced } from './words'
 import { dieOfRoll } from './dice'
 import { generalNoun, itemsOf, nounsAt, tokensIn } from './picks'
-import { Deal, Draw, Track, readDeal, readDraw, readEachPainted, readPainted, readPattern, readTop, readTrack, writeDeal, writeDraw, writeTrack } from './patterns'
+import { Deal, Draw, Track, readDealTo, readDraw, readEachPainted, readPainted, readPattern, readTop, readTrack, writeDeal, writeDraw, writeTrack } from './patterns'
 
 type Set<T> = (n: T) => void
 
@@ -450,6 +450,29 @@ function holdStep(a: Extract<Stmt, { op: 'do' }>, env: Env, set: Set<Stmt>, ro: 
   )
 }
 
+/** "Deal 2 from Draw pile to [each player's Hand | Dealer], face [up | down]": one sentence for every place, whoever it belongs to. */
+function dealSentence(deal: Deal, env: Env, set: Set<Stmt>, ro: boolean): ReactNode {
+  const again = (d: Deal): void => set(writeDeal(d))
+  const slot = (node: Expr, label: string, want: 'number' | 'place', put: (n: Expr) => void): ReactNode => (isFormula(node, env, 'any')
+    ? <FormulaSlot label={label} node={node} env={env} mode="any" want={want} ro={ro} onChange={put} /> : <Chip e={node} env={env} />)
+  const places = env.def.zones.filter(z => z.id)
+  const face = (
+    <>{' '}face{' '}
+      <select className="dz-sl" aria-label="Face up or down" value={deal.down ? 'down' : 'up'} disabled={ro} onChange={e => again({ ...deal, down: e.target.value === 'down' })}>
+        <option value="up">up</option><option value="down">down</option>
+      </select></>
+  )
+  const where = (
+    <select className="dz-sl" aria-label="Which place" value={deal.hand} disabled={ro}
+      onChange={e => again({ ...deal, hand: e.target.value, shared: env.def.zones.find(z => z.id === e.target.value)?.scope !== 'player' })}>
+      {places.map(z => <option key={z.id} value={z.id}>{z.scope === 'player' ? `each player\u2019s ${z.label || z.id}` : z.label || z.id}</option>)}
+    </select>
+  )
+  return deal.shared
+    ? <>Move the top {slot(deal.n, 'How many', 'number', n => again({ ...deal, n }))} of {slot(deal.pile, 'Place to take from', 'place', n => again({ ...deal, pile: n }))} to {where}{face}</>
+    : <>Deal {slot(deal.n, 'How many', 'number', n => again({ ...deal, n }))} from {slot(deal.pile, 'Place to take from', 'place', n => again({ ...deal, pile: n }))} to {where}{face}</>
+}
+
 const ucfirst = (w: string): string => w.charAt(0).toUpperCase() + w.slice(1)
 
 /** One step as a sentence, or null when it has none yet. */
@@ -491,7 +514,9 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
         if (top) {
           const again = (t: { from: Expr; n: Expr }): void => setArg(0, call('take', call('reverse', t.from), t.n))
           const nn = nounsAt(env.def, top.from)
-          return <>Move the top {placeSlot(top.n, `How many ${nn.many}`, 'number', n => again({ ...top, n }))} {top.n === 1 ? nn.one : nn.many} of {placeSlot(top.from, 'Place to take from', 'place', n => again({ ...top, from: n }))} to {P(1, 'place', 'Place to move them to')}</>
+          const zoneTo = isRef(a.args[1]) ? env.def.zones.find(z => z.id === (a.args[1] as { name: string }).name) : undefined
+          const face = zoneTo ? <>{' '}face{' '}<select className="dz-sl" aria-label="Face up or down" value="up" disabled={ro} onChange={e => { if (e.target.value === 'down') set(writeDeal({ v: 'p', pile: top.from, hand: zoneTo.id, n: top.n, shared: true, down: true })) }}><option value="up">up</option><option value="down">down</option></select></> : null
+          return <>Move the top {placeSlot(top.n, `How many ${nn.many}`, 'number', n => again({ ...top, n }))} {top.n === 1 ? nn.one : nn.many} of {placeSlot(top.from, 'Place to take from', 'place', n => again({ ...top, from: n }))} to {P(1, 'place', 'Place to move them to')}{face}</>
         }
         return <>Move {P(0, 'piece', `${Noun} or place to move`)} to {P(1, 'place', 'Place to move it to')}</>
       }
@@ -590,15 +615,8 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
   }
   if (s.op === 'foreach') {
     if (readPainted(s) || readEachPainted(s)) return null
-    const deal = readDeal(s, env.def)
-    if (deal) {
-      const homes = env.def.zones.filter(z => z.scope === 'player')
-      const again = (d: Deal): void => set(writeDeal(d))
-      const slot = (node: Expr, label: string, want: 'number' | 'place', put: (n: Expr) => void): ReactNode => (isFormula(node, env, 'any')
-        ? <FormulaSlot label={label} node={node} env={env} mode="any" want={want} ro={ro} onChange={put} /> : <Chip e={node} env={env} />)
-      return <>Deal {slot(deal.n, 'How many', 'number', n => again({ ...deal, n }))} from {slot(deal.pile, 'Place to take from', 'place', n => again({ ...deal, pile: n }))} to each{' '}
-        <select className="dz-sl" aria-label="Which of their places" value={deal.hand} disabled={ro} onChange={e => again({ ...deal, hand: e.target.value })}>{homes.map(z => <option key={z.id} value={z.id}>{z.label || z.id}</option>)}</select></>
-    }
+    const deal = readDealTo(s, env.def)
+    if (deal) return dealSentence(deal, env, set, ro)
     const inList = s.in
     const ek = elemKindOf(inList, env)
     const env2 = bindElem(env, s.var, ek)

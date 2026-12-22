@@ -29,7 +29,7 @@ export function PlaceDetails({ def, index: i, update }: { def: GameDefinition; i
       <Group title="Starts">
         <StartWith def={def} place={z.id} update={update} />
       </Group>
-      <WhoSees whose={z.scope} seen={z.visibility} counts={z.counts} disabled={ro}
+      <WhoSees name={z.label || z.id} whose={z.scope} seen={z.visibility} counts={z.counts} disabled={ro}
         onWhose={v => {
           const name = nameOf(def, { kind: 'place', id: z.id })
           const go = (): void => edit.set(v === 'player' ? `${name} now belongs to each player` : `${name} is shared again`, d => setWhose(d, z.id, v))

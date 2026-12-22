@@ -20,15 +20,15 @@ export function SeenBy({ label = 'Seen by', name, seen, canOwn, disabled, onSeen
   )
 }
 
-export function WhoSees({ whose, seen, counts, disabled, onWhose, onSeen, onCounts, children }: {
-  children?: ReactNode; whose: Whose; seen: Seen; counts?: ValueVisibility; disabled: boolean
+export function WhoSees({ whose, seen, counts, disabled, onWhose, onSeen, onCounts, children, name }: {
+  children?: ReactNode; /** What it is called, so "Seen by" is said from the owner's side: "Each player's Hand is seen by". */ name?: string; whose: Whose; seen: Seen; counts?: ValueVisibility; disabled: boolean
   onWhose: (v: Whose) => void; onSeen: (v: Seen) => void; onCounts?: (v: ValueVisibility) => void
 }) {
   return (
     <Group title="Who sees">
       <Seg label="Whose" value={whose} disabled={disabled} options={[{ value: 'shared', label: 'Shared' }, { value: 'player', label: 'Each player' }]} onChange={onWhose} />
-      <Seg<Seen> label="Seen by" value={seen} disabled={disabled}
-        options={[{ value: 'public', label: 'All' }, ...(whose === 'player' || seen === 'owner' ? [{ value: 'owner' as const, label: 'Owner' }] : []), { value: 'top', label: 'Top only' }, { value: 'hidden', label: 'None' }]}
+      <Seg<Seen> label={name ? `${whose === 'player' ? `Each player\u2019s ${name}` : name} is seen by` : 'Seen by'} value={seen} disabled={disabled}
+        options={[{ value: 'public', label: 'Everyone' }, ...(whose === 'player' || seen === 'owner' ? [{ value: 'owner' as const, label: 'Only them' }] : []), { value: 'top', label: 'Top only' }, { value: 'hidden', label: 'Nobody' }]}
         onChange={onSeen} />
       {onCounts && <SeenBy label="Who sees how many" seen={counts ?? 'public'} canOwn={whose === 'player'} disabled={disabled} onSeen={onCounts} />}
       {children}

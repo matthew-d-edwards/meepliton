@@ -10,7 +10,7 @@ import { Arg, isLambda, isRef, keyOf, readEmptiness, readHasOneOf, readMatchTop 
 import { type Env, knownProps } from './env'
 import { dieOfRoll } from './dice'
 import { generalNoun, inNouns, itemsOf, pickClass, placeNoun, singular, tokensIn } from './picks'
-import { Pattern, directionWord, readDeal, readDraw, readEachPainted, readPainted, readPattern, readTop } from './patterns'
+import { type Deal, Pattern, directionWord, readDealTo, readDraw, readEachPainted, readPainted, readPattern, readTop } from './patterns'
 
 type Node = Exclude<Expr, string | number | boolean | null>
 
@@ -889,6 +889,11 @@ function logWords(m: Arg | undefined, cx: Cx, brief: boolean): string {
   return `Write ${brief ? 'a message' : say(m, cx)} in the game log`
 }
 
+function dealWords(deal: Deal, cx: Cx): string {
+  const to = labelOf(zoneOf(cx.env.def, deal.hand)?.label, deal.hand)
+  return deal.shared ? `Move the top ${say(deal.n, cx)} of ${say(deal.pile, cx)} to ${to}, face down` : `Deal ${say(deal.n, cx)} from ${say(deal.pile, cx)} to each ${to}${deal.down ? ', face down' : ''}`
+}
+
 function doStep(s: Extract<Stmt, { op: 'do' }>, cx: Cx, brief: boolean): string {
   const a = s.args
   const x = (e: Arg | undefined): string => say(e, cx)
@@ -984,7 +989,7 @@ function step(s: Stmt, cx: Cx, brief: boolean): string {
     }
     case 'assign': return assignStep(s, cx)
     case 'foreach': {
-      const deal = readDeal(s, cx.env.def)
+      const deal = readDealTo(s, cx.env.def)
       const painted = readPainted(s)
       const each = readEachPainted(s)
       if (each) {
@@ -1000,7 +1005,7 @@ function step(s: Stmt, cx: Cx, brief: boolean): string {
         const at = one === null ? say(painted.board, cx) : `${(b?.spaces ?? []).find(sp => sp.id === one)?.label ?? `space ${Number(one) + 1 || one}`} of ${say(painted.board, cx)}`
         return `Put ${painted.spaces} ${generalNoun(cx.env.def)}${painted.spaces === 1 ? '' : 's'} from ${say(src, cx)} on ${at}`
       }
-      if (deal) return `Deal ${say(deal.n, cx)} from ${say(deal.pile, cx)} to each ${labelOf(zoneOf(cx.env.def, deal.hand)?.label, deal.hand)}`
+      if (deal) return dealWords(deal, cx)
       return `For ${eachPhrase(s, cx, true)}`
     }
     case 'if': return `Only if ${cnd(s.cond, cx)}`
@@ -1049,7 +1054,7 @@ function eachPhrase(s: Extract<Stmt, { op: 'foreach' }>, cx: Cx, withList: boole
 interface Brief { each: Extract<Stmt, { op: 'foreach' }> | null; eachCx: Cx; conds: string[]; act: string; /** The loop's item as the action calls it, to fold the loop into the action. */ item?: string }
 
 function briefParts(s: Stmt, cx: Cx): Brief {
-  if (s.op === 'foreach' && (readDeal(s, cx.env.def) || readPainted(s) || readEachPainted(s))) return { each: null, eachCx: cx, conds: [], act: step(s, cx, true) }
+  if (s.op === 'foreach' && (readDealTo(s, cx.env.def) || readPainted(s) || readEachPainted(s))) return { each: null, eachCx: cx, conds: [], act: step(s, cx, true) }
   if (s.op === 'foreach') {
     const inner = leadStep(s.do)
     const local = loopLocal(s.var, s.in, cx, s.do)

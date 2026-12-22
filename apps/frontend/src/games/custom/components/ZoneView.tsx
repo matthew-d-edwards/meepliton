@@ -172,6 +172,9 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
       return any
     })
     const cls = `${styles.cards} ${layout === 'fan' ? styles.fan : styles.row}`
+    // Pieces here that this viewer is not shown (a card turned face down in a place others can see): a back each, not a bare number.
+    const hiddenN = count !== null && count > cards.length ? count - cards.length : 0
+    const backs = Array.from({ length: Math.min(hiddenN, 6) }, (_, i) => <CardBack key={`back${i}`} count={null} label={label} back={zone.back} />)
     const artAttr = hasArt(cards) ? 'true' : undefined
     body = layout === 'fan' && artAttr
       ? <Fan cards={cards} label={label} className={cls} render={renderCard} />
@@ -180,6 +183,7 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
       : (
         <div className={cls} data-art={artAttr} role="group" tabIndex={0} aria-label={`${spoken(label)}, ${cards.length} ${cards.length === 1 ? 'card' : 'cards'}, scrollable`}>
           {cards.map(renderCard)}
+          {backs}
         </div>
       )
   }

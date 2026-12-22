@@ -115,7 +115,8 @@ function PlaceTabs({ i, id, update }: { i: number; id: string; update: Update })
 }
 
 /** What a place is called on its panel: the kind of place it is, never the engine's word for it. */
-const placeWord = (z: { scope?: string; layout?: string } | undefined): string => (z?.scope === 'player' ? (z.layout === 'fan' ? 'hand' : 'area') : z?.layout === 'row' ? 'row' : 'pile')
+// What a place is called follows its layout, never whose it is: a hand made shared stays a hand.
+const placeWord = (z: { scope?: string; layout?: string } | undefined): string => (z?.layout === 'fan' ? 'hand' : z?.layout === 'row' ? 'row' : z?.scope === 'player' ? 'area' : 'pile')
 
 const RULE_KINDS: ReadonlySet<string> = new Set(['piece', 'place', 'board', 'space', 'value'])
 

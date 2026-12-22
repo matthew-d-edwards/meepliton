@@ -371,23 +371,49 @@ export function readTop(n: unknown): { from: Expr; n: Expr } | null {
   return { from: n.args[0].args[0] as Expr, n: n.args[1] as Expr }
 }
 
-export interface Deal { v: string; pile: Expr; hand: string; n: Expr }
+/** A deal: the top `n` of a pile to a place, `hand` being the place (to each player's own copy of it, or `shared`, the one place), face `down` or up. */
+export interface Deal { v: string; pile: Expr; hand: string; n: Expr; shared?: boolean; down?: boolean }
 export interface Draw { who: Expr; hand: string; pile: Expr; n: Expr }
 
 const playerZone = (def: GameDefinition, id: string): boolean => def.zones.some(z => z.id === id && z.scope === 'player')
 
-/** "Deal n from a pile to each hand": a loop over the players that moves the top n of a pile to that player's own place. */
-export function readDeal(s: Stmt, def: GameDefinition): Deal | null {
-  if (s.op !== 'foreach' || !isRef(s.in, 'players') || s.do.length !== 1) return null
-  const m = s.do[0]
-  if (m.op !== 'do' || m.fn !== 'move' || m.args.length !== 2) return null
-  const top = readTop(m.args[0])
-  const to = m.args[1]
-  if (!top || !isGet(to) || !isRef(to.target, s.var) || !playerZone(def, to.prop)) return null
-  if (keyOf([top.from, top.n]).includes(`"name":${JSON.stringify(s.var)}`)) return null
-  return { v: s.var, pile: top.from, hand: to.prop, n: top.n }
+const isWord = (e: unknown, w: string): boolean => e === w || (isLit(e) && e.value === w)
+/** Moving what is dealt one piece at a time and hiding each: how a card goes down. */
+const faceDownMove = (pile: Expr, n: Expr, to: Expr): Stmt => ({ op: 'foreach', var: 'c', in: call('take', call('reverse', pile), n), do: [cmd('move', ref('c'), to), cmd('reveal', ref('c'), lit('nobody'))] })
+
+/**
+ * "Deal n from a pile to a place": the top n of a pile moved to each player's own place (a loop over the players) or to one shared place,
+ * face up (a plain move) or face down (each piece moved and then hidden from everyone).
+ */
+export function readDealTo(s: Stmt, def: GameDefinition): Deal | null {
+  const one = (m: Stmt, who: string | null): Deal | null => {
+    let down = false
+    let top: { from: Expr; n: Expr } | null = null
+    let to: Expr | undefined
+    if (m.op === 'do' && m.fn === 'move' && m.args.length === 2) { top = readTop(m.args[0]); to = m.args[1] }
+    else if (m.op === 'foreach' && m.var === 'c' && isCall(m.in, 'take') && m.do.length === 2) {
+      const [mv, rv] = m.do
+      top = readTop(m.in)
+      if (mv.op === 'do' && mv.fn === 'move' && mv.args.length === 2 && isRef(mv.args[0], 'c') && rv.op === 'do' && rv.fn === 'reveal' && rv.args.length === 2 && isRef(rv.args[0], 'c') && isWord(rv.args[1], 'nobody')) { to = mv.args[1]; down = true }
+    }
+    if (!top || !to) return null
+    // A plain move to one place stays a plain move; turned face down it is a deal.
+    if (who === null && !down) return null
+    if (who === null) return isRef(to) && def.zones.some(z => z.id === (to as { name: string }).name) ? { v: 'p', pile: top.from, hand: (to as { name: string }).name, n: top.n, shared: true, ...(down ? { down } : {}) } : null
+    if (!isGet(to) || !isRef(to.target, who) || !playerZone(def, to.prop)) return null
+    if (keyOf([top.from, top.n]).includes(`"name":${JSON.stringify(who)}`)) return null
+    return { v: who, pile: top.from, hand: to.prop, n: top.n, ...(down ? { down } : {}) }
+  }
+  if (s.op === 'foreach' && isRef(s.in, 'players') && s.do.length === 1) return one(s.do[0], s.var)
+  return one(s, null)
 }
-export const writeDeal = (d: Deal): Stmt => ({ op: 'foreach', var: d.v, in: ref('players'), do: [dealFromTop(d.pile, get(ref(d.v), d.hand), d.n)] })
+/** A deal to each player's own place, face up: what the set-up of a game with hands is made of. */
+export const readDeal = (s: Stmt, def: GameDefinition): Deal | null => { const d = s.op === 'foreach' ? readDealTo(s, def) : null; return d && !d.shared && !d.down ? d : null }
+export function writeDeal(d: Deal): Stmt {
+  const target = d.shared ? ref(d.hand) : get(ref(d.v), d.hand)
+  const move = d.down ? faceDownMove(d.pile, d.n, target) : dealFromTop(d.pile, target, d.n)
+  return d.shared ? move : { op: 'foreach', var: d.v, in: ref('players'), do: [move] }
+}
 
 /** "Set up Board as painted": a loop over spaces written out as text, whose one step puts something on `space(board, item)`. What the Board painter writes. */
 export function readPainted(s: Stmt): { board: Expr; spaces: number; from: Expr } | null {

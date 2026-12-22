@@ -38,3 +38,21 @@ describe('done for this round', () => {
     expect(Array.isArray(rule.do) && rule.do).toHaveLength(2)
   })
 })
+
+describe('a deal to any place, face up or down', () => {
+  it('reads and writes each form back to the same steps', async () => {
+    const { readDealTo, writeDeal } = await import('./patterns')
+    const d = game()
+    const dealer = { ...d, zones: [...d.zones, { id: 'dealer', label: 'Dealer', scope: 'shared' as const, visibility: 'public' as const, layout: 'fan' as const }] }
+    for (const form of [
+      { v: 'p', pile: ref('draw'), hand: 'hand', n: 2 },
+      { v: 'p', pile: ref('draw'), hand: 'hand', n: 2, down: true },
+      { v: 'p', pile: ref('draw'), hand: 'dealer', n: 1, shared: true, down: true },
+    ]) {
+      const step = writeDeal(form)
+      expect(readDealTo(step, dealer)).toEqual(form)
+    }
+    expect(readDealTo(writeDeal({ v: 'p', pile: ref('draw'), hand: 'dealer', n: 1, shared: true }), dealer)).toBeNull()
+    expect(sayStep(writeDeal({ v: 'p', pile: ref('draw'), hand: 'dealer', n: 1, shared: true, down: true }), envForAction(dealer, { id: 'x' }))).toContain('face down')
+  })
+})
