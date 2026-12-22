@@ -23,6 +23,9 @@ export function Section({ title, keys, line, plus, limit = SHOWN, reveal }: { ti
   const sig = keys.join('\n')
   const seen = useRef(new Set(keys))
   const body = useRef<HTMLUListElement>(null)
+  const plusBtn = useRef<HTMLButtonElement>(null)
+  /** The menu is gone: focus goes back to the "+" that opened it (a new line then takes it, see below). */
+  const closeMenu = (): void => { setAt(null); window.setTimeout(() => plusBtn.current?.focus(), 0) }
   // A chip on the Rules page sends you here with its line open.
   useEffect(() => {
     const want = ws.line.open
@@ -45,12 +48,12 @@ export function Section({ title, keys, line, plus, limit = SHOWN, reveal }: { ti
       <div className="dz-tr-head">
         <h3 className="dz-dr-head">{title}</h3>
         {!ws.readOnly && plus && plus.entries.length > 0 && (
-          <button type="button" className="dz-icon-btn dz-tr-plus" aria-label={`Add to ${title}`} aria-haspopup="menu" title={`Add to ${title}`}
+          <button ref={plusBtn} type="button" className="dz-icon-btn dz-tr-plus" aria-label={`Add to ${title}`} aria-haspopup="menu" aria-expanded={at !== null} title={`Add to ${title}`}
             onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setAt({ x: r.left, y: r.bottom + 4 }) }}>+</button>
         )}
       </div>
       {at && plus && (
-        <ActionMenu title={title} entries={plus.entries} at={at} plain onClose={() => setAt(null)} onPick={e => { setAt(null); armed.current = true; plus.run(e.id) }} />
+        <ActionMenu title={title} entries={plus.entries} at={at} plain onClose={closeMenu} onPick={e => { closeMenu(); armed.current = true; plus.run(e.id) }} />
       )}
       {keys.length > 0 && (
         <ul className="dz-tr-lines" ref={body}>

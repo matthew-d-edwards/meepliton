@@ -1,5 +1,5 @@
 // The small controls inside a sentence: a typed menu, a stepper, a row of value chips, a text box. Each is a plain labelled control.
-import { KeyboardEvent, ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { KeyboardEvent, ReactNode, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { WorkshopContext } from '../ctx'
 import { makeHere } from '../commands'
 import type { Expr } from '../../../../engine/types'
@@ -73,6 +73,7 @@ export function NumberBox({ label, node, env, ro, onChange }: { label: string; n
   const [active, setActive] = useState(-1)
   const box = useRef<HTMLInputElement>(null)
   const at = useRef<number | null>(null)
+  const uid = useId()
   useEffect(() => { setDraft(saved); setError(null) }, [saved])
   useLayoutEffect(() => { if (at.current !== null && box.current) { box.current.setSelectionRange(at.current, at.current); at.current = null } })
   const norm = (t: string): string => t.replace(/[\u2019\u2018]/g, "'").toLowerCase()
@@ -95,7 +96,8 @@ export function NumberBox({ label, node, env, ro, onChange }: { label: string; n
   return (
     <span className="dz-numbox">
       {plain && /^\d*$/.test(draft.trim()) && <button type="button" className="dz-x dz-step-btn" aria-label={`${label}: one less`} disabled={ro} onClick={() => step(-1)}><span aria-hidden="true">{'\u2212'}</span></button>}
-      <input ref={box} type="text" className="dz-sl dz-sl-input dz-numbox-in" aria-label={label} aria-invalid={error !== null} aria-autocomplete="list" aria-expanded={options.length > 0}
+      <input ref={box} type="text" className="dz-sl dz-sl-input dz-numbox-in" role="combobox" aria-label={label} aria-invalid={error !== null} aria-autocomplete="list" aria-expanded={options.length > 0}
+        aria-controls={options.length > 0 ? `${uid}-list` : undefined} aria-activedescendant={active >= 0 && options[active] ? `${uid}-opt-${active}` : undefined} aria-describedby={error ? `${uid}-err` : undefined}
         value={draft} disabled={ro} autoComplete="off" spellCheck={false} size={Math.max(plain ? 3 : 8, draft.length + 1)}
         onChange={e => { setDraft(e.target.value); setCaret(e.target.selectionStart ?? e.target.value.length); setShown(true); setActive(-1); setError(null) }}
         onSelect={e => setCaret(e.currentTarget.selectionStart ?? 0)}
@@ -108,13 +110,13 @@ export function NumberBox({ label, node, env, ro, onChange }: { label: string; n
         }} />
       {plain && /^\d*$/.test(draft.trim()) && <button type="button" className="dz-x dz-step-btn" aria-label={`${label}: one more`} disabled={ro} onClick={() => step(1)}><span aria-hidden="true">+</span></button>}
       {options.length > 0 && (
-        <span className="dz-numbox-list" role="listbox" aria-label={`${label}: names`}>
+        <span id={`${uid}-list`} className="dz-numbox-list" role="listbox" aria-label={`${label}: names`}>
           {options.map((o, i) => (
-            <span key={o.label} role="option" aria-selected={i === active} className={`dz-numbox-opt${i === active ? ' dz-on' : ''}`} onMouseDown={e => { e.preventDefault(); choose(i) }}>{o.label}</span>
+            <span key={o.label} id={`${uid}-opt-${i}`} role="option" aria-selected={i === active} className={`dz-numbox-opt${i === active ? ' dz-on' : ''}`} onMouseDown={e => { e.preventDefault(); choose(i) }}>{o.label}</span>
           ))}
         </span>
       )}
-      {error && <span className="dz-numbox-err" role="alert">{error}</span>}
+      {error && <span id={`${uid}-err`} className="dz-numbox-err" role="alert">{error}</span>}
     </span>
   )
 }

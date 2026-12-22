@@ -73,3 +73,4 @@
 .dz-tr-plus { font-size: 1.25rem; line-height: 1; }
 .dz-tr-row .dz-tc { flex: none; flex-wrap: nowrap; }
 .dz-tr-row .dz-dr-chip { min-height: 24px; }
+@media (pointer: coarse) { .dz-tr-line, .dz-tr-more, .dz-tr-row .dz-dr-chip { min-height: 44px; } }

@@ -21,7 +21,7 @@ export function ThingChips({ of, line }: { of: ActionDef | RuleDef; line?: strin
           <button type="button" className="dz-dr-chip dz-dr-linkchip" onClick={() => { if (line) ws.line.setOpen(line); ws.select(t) }}>{nameOf(ws.def, t)}</button>
         </li>
       ))}
-      {things.length > shown.length && <li><button type="button" className="dz-dr-chip dz-dr-linkchip" onClick={() => setAll(true)}>+{things.length - shown.length}</button></li>}
+      {things.length > shown.length && <li><button type="button" className="dz-dr-chip dz-dr-linkchip" aria-label={`${things.length - shown.length} more`} onClick={() => setAll(true)}>+{things.length - shown.length}</button></li>}
     </ul>
   )
 }

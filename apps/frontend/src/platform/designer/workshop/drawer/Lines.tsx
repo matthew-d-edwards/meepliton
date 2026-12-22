@@ -56,10 +56,11 @@ export interface LineProps {
 export function Line({ text, open, onToggle, onJump, thing, chipsOf, stage, children }: LineProps) {
   const ws = useWorkshop()
   const tools = open && thing && !ws.readOnly
+  const name = text.split(' \u2014 ')[0]
   return (
     <li className="dz-tr-item" data-open={open || undefined}>
       <div className="dz-tr-row">
-        {stage !== undefined && thing && !ws.readOnly && <Handle thing={thing} label={text.split(' \u2014 ')[0]} stage={stage} />}
+        {stage !== undefined && thing && !ws.readOnly && <Handle thing={thing} label={name} stage={stage} />}
         <button type="button" className="dz-tr-line" aria-expanded={open} title={text} onClick={onToggle} data-dz-focus={thing ? `${thing.kind}:${thing.id}` : undefined}>
           <span aria-hidden="true">{open ? '\u25BE' : '\u25B8'} </span>{text}
         </button>
@@ -67,9 +68,9 @@ export function Line({ text, open, onToggle, onJump, thing, chipsOf, stage, chil
         {thing && <Badges thing={thing} />}
         {tools && (
           <>
-            <button type="button" className="dz-icon-btn dz-tap" aria-label="Rename" title="Rename (F2)" onClick={() => ws.runEntry({ id: 'rename', label: 'Rename', group: 'change', ui: 'rename' }, thing)}><Glyph name="pencil" /></button>
-            <button type="button" className="dz-icon-btn dz-tap" aria-label="Copy" title="Copy (Ctrl+D)" onClick={() => ws.commit('Duplicate', d => C.duplicateThing(d, thing))}><Glyph name="copy" /></button>
-            <button type="button" className="dz-icon-btn dz-tap" aria-label="Delete" title="Delete" onClick={() => ws.requestDelete(thing)}><Glyph name="trash" /></button>
+            <button type="button" className="dz-icon-btn dz-tap" aria-label={`Rename ${name}`} title="Rename (F2)" onClick={() => ws.runEntry({ id: 'rename', label: 'Rename', group: 'change', ui: 'rename' }, thing)}><Glyph name="pencil" /></button>
+            <button type="button" className="dz-icon-btn dz-tap" aria-label={`Copy ${name}`} title="Copy (Ctrl+D)" onClick={() => ws.commit('Duplicate', d => C.duplicateThing(d, thing))}><Glyph name="copy" /></button>
+            <button type="button" className="dz-icon-btn dz-tap" aria-label={`Delete ${name}`} title="Delete" onClick={() => ws.requestDelete(thing)}><Glyph name="trash" /></button>
           </>
         )}
         {open && onJump && <button type="button" className="dz-icon-btn dz-tr-jump" aria-label="Open in Rules" title="Open in Rules" onClick={onJump}>{'\u2197'}</button>}
