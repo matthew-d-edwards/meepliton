@@ -26,8 +26,10 @@ describe('Add move starts from the Picker', () => {
     const track = nodes.find(n => n.label === 'Track')!
     expect(track.children?.some(c => /^Move your piece/.test(c.label))).toBe(true)
   })
-  it('an empty game still offers the blank move', () => {
-    expect(addMoveNodes(blank).map(n => n.id)).toEqual(['blank'])
+  it('an empty game offers the verbs greyed with what they need, and the blank move', () => {
+    const nodes = addMoveNodes(blank)
+    expect(nodes.at(-1)?.id).toBe('blank')
+    expect(nodes.filter(n => n.ghost).map(n => n.label)).toContain('Roll \u2014 needs a die')
   })
   it('after a roll the track is offered first in the move, so "then move forward by the roll" is the obvious next step', () => {
     let d = race()
