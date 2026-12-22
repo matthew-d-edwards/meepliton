@@ -5,6 +5,7 @@ import type { GameDefinition } from '../../../../../engine/types'
 import { addBlock, blocksOf, changeSettings, ownerOf, removeBlock, resetBlock, statusOf } from '../blockModel'
 import { applyEnd } from '../../afterAll'
 import { kindOf } from '../registry'
+import { ownProblems } from '../../problemWords'
 import type { Settings } from '../types'
 
 // A card table with nothing written yet: a draw pile, a discard pile, a hand and a place for won pieces. Rules, values and setup are empty.
@@ -183,5 +184,11 @@ describe('a round played out', () => {
     const r = applyEnd(trick(), { place: null, hands: 'hand', n: 17, end: true, win: 'win.most' })
     if ('error' in r) throw new Error(r.error)
     expect(r.message).toBe('Added: The game ends when every Hand is empty. Also: Winner: Most Score.')
+  })
+})
+describe('following suit until the hands are empty', () => {
+  it('is never called stuck', () => {
+    const d = add(add(trick(), 'verb.play', { from: 'hand', onto: 'table', match: ['suit'], at: 'first', ifCan: true }).def, 'end.hand', { place: 'hand', all: true }).def
+    expect(ownProblems(d).filter(p => JSON.stringify(p).includes('stuck'))).toEqual([])
   })
 })

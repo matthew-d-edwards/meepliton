@@ -423,7 +423,10 @@ function cardTodos(def: GameDefinition): Problem[] {
   const stage = typeof play.set.stage === 'string' ? play.set.stage : undefined
   const at = (b: BuilderBlock): string => `actions[${Math.max(0, def.actions.findIndex(a => a.id === b.owns.actions?.[0]))}]`
   const passes = def.actions.some(a => /passes\.|next\(me\)/.test(JSON.stringify(a.effect)) && a.id !== play.owns.actions?.[0] && !draws.some(d => d.owns.actions?.includes(a.id)))
-  if (draws.length === 0 && !passes) {
+  // Any card in hand can always be played (no test, or follow only if you can) and an empty hand ends the game: nobody is ever left without a move.
+  const free = !Array.isArray(play.set.match) || play.set.match.length === 0 || play.set.ifCan === true
+  const runsOut = free && blocks.some(b => b.kind === 'end.hand' && b.set.place === play.set.from)
+  if (draws.length === 0 && !passes && !runsOut) {
     const canDraw = !('error' in addBlock(def, 'verb.draw'))
     out.push({ ...ownProblem(def, at(play), 'stuck', 'A player can get stuck with no move', 'can-get-stuck', canDraw ? { kind: 'addDraw', label: 'Add Draw', ...(stage ? { arg: stage } : {}) } : { kind: 'addMove', label: 'Add a button', ...(stage ? { arg: stage } : {}) }), severity: 'todo' })
   }
