@@ -527,7 +527,7 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
       return { def: { ...def, actions: def.actions.map(a => (ids.has(a.id) ? { ...a, effect: C.withPass(a.effect) } : a)) }, select: { kind: 'stage', id: ph.id }, message: 'Added: pass the turn.' }
     }
     case 'addStage': return C.addStage(def)
-    case 'addMove': return C.addAction(def, fix.arg)
+    case 'addMove': return null
     case 'addEnd': {
       const b = (def.boards ?? []).find(x => lastSpaceOf(def, x.id) !== undefined)
       return b ? eventsOf(def, { kind: 'board', id: b.id }).find(e => e.id === 'reaches-last')?.run(def) ?? null : null

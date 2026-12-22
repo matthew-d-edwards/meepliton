@@ -175,15 +175,7 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
       const st = def.phases.find(p => p.id === id)
       const i = def.phases.findIndex(p => p.id === id)
       return [
-        E('addAction', 'Add something players can do here', 'add', {
-          children: [
-            E('blank', 'Something else (blank)', 'add', { run: d => C.addAction(d, id, 'blank') }),
-            E('pass', 'Pass', 'add', { run: d => C.addAction(d, id, 'pass') }),
-            E('take', 'Take a card', 'add', { run: d => C.addAction(d, id, 'take') }),
-            E('play', 'Play a card', 'add', { run: d => C.addAction(d, id, 'play') }),
-            ...otherActions.map(a => E(`use-${a.id}`, `Use ${a.label || a.id}`, 'add', { run: d => C.allowInStage(d, a.id, id) })),
-          ],
-        }),
+        ...(otherActions.length > 0 ? [E('addAction', 'Allow a move here', 'add', { children: otherActions.map(a => E(`use-${a.id}`, a.label || a.id, 'add', { run: d => C.allowInStage(d, a.id, id) })) })] : []),
         E('who', 'Who acts here?', 'add', {
           children: [
             E('current', 'The current player', 'add', { run: d => C.setStage(d, id, {}, `${id}: the current player acts.`, undefined, ['active']) }),
@@ -338,7 +330,6 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
       E('value', 'Add a value', 'add', { run: d => C.addValue(d) }),
       E('valueChoice', 'Add a value that is one of some choices', 'add', { description: 'Such as the weather or the suit to match, with a word for each choice.', run: d => C.addValue(d, 'shared', 'choice') }),
       E('stage', 'Add a stage', 'add', { run: d => C.addStage(d) }),
-      E('action', 'Add something players can do', 'add', { run: d => C.addAction(d, ctx.stage) }),
       E('routine', 'Add a routine', 'add', { run: d => C.addRoutine(d) }),
       E('calc', 'Add a calculation', 'add', { run: d => C.addCalc(d) }),
       E('always', 'Add an always-checked rule', 'add', { run: d => C.asSoonAs(d), description: 'A rule that is checked all the time.' }),

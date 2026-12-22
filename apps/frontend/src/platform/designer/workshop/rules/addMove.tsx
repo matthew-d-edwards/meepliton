@@ -1,6 +1,6 @@
 // "Add move" starts from the Picker, like a thing's "Players can… +": the things of the game with what players can do with each.
 // One place makes a move from an entry (`runCan`), for the thing's list and for the Rules page alike.
-import { ReactNode, useMemo, useState } from 'react'
+import { ReactNode, useEffect, useMemo, useState } from 'react'
 import { addBlock } from '../blocks/blockModel'
 import { commitBlock } from '../blocks/commitBlock'
 import * as C from '../commands'
@@ -23,7 +23,7 @@ export function runCan(ws: WorkshopCtx, e: CanEntry, stage: string | undefined, 
 
 const THINGS: ObjKind[] = ['piece', 'place', 'board', 'die', 'value']
 
-/** The things of the game that have something players can do, each a row that opens onto its verbs; "Something else" is a blank move. */
+/** The things of the game that have something players can do, each a row that opens onto its verbs; a verb the game has nothing for yet is greyed. */
 export function addMoveNodes(def: Parameters<typeof canDoOf>[0]): PickNode<CanEntry | null>[] {
   const out: PickNode<CanEntry | null>[] = []
   const seen: string[] = []
@@ -35,7 +35,6 @@ export function addMoveNodes(def: Parameters<typeof canDoOf>[0]): PickNode<CanEn
   }
   // A verb the game has nothing for yet stays findable: greyed, with what it needs; picking it adds that.
   for (const g of missingVerbs(env, seen)) out.push({ id: g.id, label: g.label, ghost: true, role: 'make', adds: g.adds, value: null })
-  out.push({ id: 'blank', label: 'Something else\u2026', value: null })
   return out
 }
 
@@ -50,22 +49,36 @@ export function pickMove(ws: WorkshopCtx, n: PickNode<CanEntry | null>, stage: s
   }
   close()
   if (n.value) runCan(ws, n.value, stage, false)
-  else ws.commit('Add a move', d => C.addAction(d, stage))
 }
 
-/** The Rules page's "Add move": a button that opens the Picker, then makes the move and opens it. */
-export function AddMove({ stage, label = 'Add move', className = 'dz-quiet' }: { stage?: string; label?: string; className?: string }): ReactNode {
+// The one route to a new move: every "Add a move" (the Rules page, a step, the top bar's fix, the palette) opens this list on the same rows
+// as a thing's "Players can… +". Nothing makes a blank move.
+const OPEN = 'dz-open-add-move'
+interface OpenAt { stage: string | undefined; at: { x: number; y: number } }
+export function openAddMove(stage: string | undefined, from: HTMLElement | { x: number; y: number }): void {
+  const at = 'getBoundingClientRect' in from ? (r => ({ x: r.left, y: r.bottom + 4 }))(from.getBoundingClientRect()) : from
+  window.dispatchEvent(new CustomEvent<OpenAt>(OPEN, { detail: { stage, at } }))
+}
+
+/** Mounted once in the Workshop: the list every "Add a move" opens. */
+export function AddMovePicker(): ReactNode {
   const ws = useWorkshop()
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null)
+  const [open, setOpen] = useState<OpenAt | null>(null)
   const [start, setStart] = useState('')
   const nodes = useMemo(() => addMoveNodes(ws.def), [ws.def])
-  return (
-    <>
-      <button type="button" className={className} aria-haspopup="listbox" aria-expanded={at !== null} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setStart(''); setAt({ x: r.left, y: r.bottom + 4 }) }}>{label}</button>
-      {at && (
-        <Picker key={start} title="What can players do?" nodes={nodes} at={at} startQuery={start} onClose={() => setAt(null)}
-          onPick={n => pickMove(ws, n, stage, () => setAt(null), w => setStart(w))} />
-      )}
-    </>
-  )
+  useEffect(() => {
+    const on = (e: Event): void => { setStart(''); setOpen((e as CustomEvent<OpenAt>).detail) }
+    window.addEventListener(OPEN, on)
+    return () => window.removeEventListener(OPEN, on)
+  }, [])
+  return open ? (
+    <Picker key={start} title="What can players do?" nodes={nodes} at={open.at} startQuery={start} onClose={() => setOpen(null)}
+      onPick={n => pickMove(ws, n, open.stage, () => setOpen(null), setStart)} />
+  ) : null
+}
+
+/** A button that starts a move. */
+export function AddMove({ stage, label = 'Add move', className = 'dz-quiet' }: { stage?: string; label?: string; className?: string }): ReactNode {
+  const ws = useWorkshop()
+  return <button type="button" className={className} aria-haspopup="listbox" disabled={ws.readOnly} onClick={e => openAddMove(stage, e.currentTarget)}>{label}</button>
 }

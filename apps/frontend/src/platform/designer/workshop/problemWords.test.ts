@@ -246,7 +246,7 @@ describe('a to-do is not an error', () => {
     const msg = "Phase 'play' has no actions, so its 'entered' rule must move on with goto(...), enter(...), leave() or end the game."
     const moves = explain(blank, { severity: 'error', path: 'phases[0]', message: msg })
     expect(moves).toMatchObject({ severity: 'todo', text: 'No moves yet', fix: { kind: 'addMove', label: 'Add a move', arg: 'play' } })
-    expect(applyFix(blank, moves)?.def.actions).toHaveLength(1)
+    expect(applyFix(blank, moves)).toBeNull() // starting a move opens the one list of moves; nothing blank is made
     const end = ownProblems(blank).find(p => p.code === 'no-end')
     expect(end).toMatchObject({ severity: 'todo', text: 'No way to win yet', fix: null })
     expect(problemsOf(blank, []).every(p => p.severity === 'todo')).toBe(true)

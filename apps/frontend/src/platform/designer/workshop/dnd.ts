@@ -49,13 +49,6 @@ export function planDrop(def: GameDefinition, drag: DragData, drop: DropData, sh
       }
       return null
     }
-    if (drag.kind === 'action') {
-      if (drop.type === 'thing' && drop.thing.kind === 'stage') {
-        const id = drop.thing.id
-        return { caption: `Allow in: ${nameOf(def, drop.thing)}`, label: 'Add an action', cmd: d => C.addAction(d, id) }
-      }
-      if (drop.type === 'root') return { caption: 'Add: an action', label: 'Add an action', cmd: d => C.addAction(d) }
-    }
     return null
   }
 

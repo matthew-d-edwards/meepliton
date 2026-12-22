@@ -39,6 +39,7 @@ import type { MenuEntry } from './menus'
 import { moveStage, removeStage } from './flow/flowModel'
 import { GAME, Thing, indexOfThing, itemsOfKind, nameOf, pathOfThing, problemsByThing, sectionOf, thingForPath, thingKey, usesOf } from './model'
 import { FirstProblem } from './FirstProblem'
+import { AddMovePicker, openAddMove } from './rules/addMove'
 import { useHistory } from './useHistory'
 import { usePreview } from './usePreview'
 import { findRename, isIdentifier, renameRefs } from './rename'
@@ -946,7 +947,7 @@ export default function WorkshopPage() {
     { id: 'board-ring', label: 'Add a ring board', run: () => commit('Add ring board', d => addBoardShape(d, 'ring')) },
     { id: 'board-map', label: 'Add a map', run: () => commit('Add map', d => C.addPlace(d, 'map')) },
     { id: 'stage', label: 'Add a stage', run: () => commit('Add stage', d => C.addStage(d)) },
-    { id: 'action', label: 'Add something players can do', run: () => commit('Add action', d => C.addAction(d, stageHint)) },
+    { id: 'action', label: 'Add something players can do', run: () => openAddMove(stageHint, { x: 360, y: 120 }) },
     { id: 'q-choices', label: 'Add a question (pick from choices)', run: () => commit('Add question', d => P.addPrompt(d, 'choices')) },
     { id: 'q-yesno', label: 'Add a question (yes or no)', run: () => commit('Add question', d => P.addPrompt(d, 'yesno')) },
     { id: 'q-pick', label: 'Add a question (pick a piece)', run: () => commit('Add question', d => P.addPrompt(d, 'pick')) },
@@ -1117,6 +1118,7 @@ export default function WorkshopPage() {
               onChange={e => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) void handleFiles(f, pictureTarget.current) }} />
 
             <ArtHost req={artReq} onClose={() => setArtReq(null)} />
+            <AddMovePicker />
             {paletteOpen && <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />}
 
             {moveTo && (

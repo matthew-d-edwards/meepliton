@@ -46,7 +46,7 @@ export function Section({ title, keys, line, plus, limit = SHOWN, reveal, focus 
     <section className="dz-tr-list" aria-label={title} data-dz-focus={focus} tabIndex={focus ? -1 : undefined}>
       <div className="dz-tr-head">
         <h3 className="dz-dr-head">{title}</h3>
-        {!ws.readOnly && plus && plus.entries.length > 0 && (
+        {!ws.readOnly && plus && (
           <button type="button" className="dz-icon-btn dz-tr-plus" aria-label={`Add to ${title}`} aria-haspopup="listbox" aria-expanded={at !== null} title={`Add to ${title}`}
             onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setAt({ x: r.left, y: r.bottom + 4 }) }}>+</button>
         )}

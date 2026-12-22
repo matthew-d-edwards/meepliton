@@ -3,8 +3,8 @@
 import { useMemo } from 'react'
 import type { Diagnostic, GameDefinition } from '../../../engine/types'
 import type { Cmd } from './commands'
-import { stay } from './rules/addMove'
-import { Problem, applyFix, endReasonWords, focusKeys, groupProblems, problemsOf } from './problemWords'
+import { runFix } from './FirstProblem'
+import { Problem, endReasonWords, focusKeys, groupProblems, problemsOf } from './problemWords'
 import './problems.css'
 import type { CheckEntry, StuckCheck } from './stuckCheck'
 import { CHECK_GAMES } from './stuckCheck'
@@ -51,7 +51,7 @@ export function ProblemList({ def, items, jump, commit, readOnly }: ListProps) {
                 <span className="dz-pb-acts">
                   <button type="button" className="btn btn-secondary btn-sm dz-tap" aria-label={`Show ${p.thing}: ${p.text}`} onClick={() => show(p)}>Show</button>
                   {p.fix && !readOnly && (
-                    <button type="button" className="btn btn-secondary btn-sm dz-tap dz-pb-fix" aria-label={`${p.fix.label}: ${p.thing}`} onClick={() => commit(applyFix(def, p)?.message ?? p.fix?.label ?? 'Fix', stay(d => applyFix(d, p)))}>{p.fix.label}</button>
+                    <button type="button" className="btn btn-secondary btn-sm dz-tap dz-pb-fix" aria-label={`${p.fix.label}: ${p.thing}`} onClick={e => runFix(commit, def, p, e.currentTarget)}>{p.fix.label}</button>
                   )}
                 </span>
                 {p.source === 'server' && (

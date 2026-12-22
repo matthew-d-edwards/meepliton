@@ -16,9 +16,9 @@ const race = (): GameDefinition => {
 }
 
 describe('Add move starts from the Picker', () => {
-  it('lists each thing that has something players can do, and a blank move last', () => {
+  it('lists each thing that has something players can do, and never a blank move', () => {
     const nodes = addMoveNodes(race())
-    expect(nodes.at(-1)?.id).toBe('blank')
+    expect(nodes.some(n => n.id === 'blank' || /else|blank/i.test(n.label))).toBe(false)
     const labels = nodes.map(n => n.label)
     expect(labels).toContain('Die')
     const die = nodes.find(n => n.label === 'Die')!
@@ -26,9 +26,9 @@ describe('Add move starts from the Picker', () => {
     const track = nodes.find(n => n.label === 'Track')!
     expect(track.children?.some(c => /^Move your piece/.test(c.label))).toBe(true)
   })
-  it('an empty game offers the verbs greyed with what they need, and the blank move', () => {
+  it('an empty game offers the verbs greyed with what they need, and never a blank move', () => {
     const nodes = addMoveNodes(blank)
-    expect(nodes.at(-1)?.id).toBe('blank')
+    expect(nodes.every(n => n.ghost)).toBe(true)
     expect(nodes.filter(n => n.ghost).map(n => n.label)).toContain('Roll \u2014 needs a die')
   })
   it('after a roll the track is offered first in the move, so "then move forward by the roll" is the obvious next step', () => {

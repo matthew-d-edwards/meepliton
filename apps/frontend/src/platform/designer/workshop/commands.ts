@@ -159,30 +159,19 @@ export function addStage(def: GameDefinition, at?: number): CmdResult {
   return { def: { ...def, phases: list }, select: { kind: 'stage', id }, focus: `phases[${pos}].label`, message: `Added a stage${pos === 0 && list.length > 1 ? '. It now runs first' : ''}.` }
 }
 
-export function addAction(def: GameDefinition, stageId?: string, preset: 'blank' | 'pass' | 'take' | 'play' = 'blank'): CmdResult | null {
-  let d = def
-  let action: ActionDef
-  const aid = (b: string): string => uniqueId(b, ids(d.actions))
-  if (preset === 'pass') action = { id: aid('pass'), label: 'Pass', params: [], require: [], effect: PASS_EFFECT }
-  else if (preset === 'take' || preset === 'play') {
-    const hand = withZone(d, 'hand'); d = hand.def
-    const shared = withZone(d, 'shared'); d = shared.def
-    const hz = hand.zone.id
-    const sz = (shared.zone.id === hz ? d.zones.find(z => z.scope === 'shared') : shared.zone)?.id ?? shared.zone.id
-    action = preset === 'take'
-      ? { id: aid('takeCard'), label: 'Take a card', params: [{ name: 'card', label: 'Card', from: sz }], require: [], effect: `move(card, me.${hz});\ncurrent = next(me);` }
-      : { id: aid('playCard'), label: 'Play a card', params: [{ name: 'card', label: 'Card', from: `me.${hz}` }], require: [], effect: `move(card, ${sz});\ncurrent = next(me);` }
-  } else action = { id: aid('action'), label: 'New action', params: [], require: [], effect: [] }
-  const put = putActionInStage(d, action, stageId)
+/** The shell of a move, made only inside `addMoveWith`, which fills it at once: no blank move is ever left in a game. */
+function newMove(def: GameDefinition, stageId?: string): CmdResult | null {
+  const action: ActionDef = { id: uniqueId('action', ids(def.actions)), label: 'New action', params: [], require: [], effect: [] }
+  const put = putActionInStage(def, action, stageId)
   return {
-    def: put.def, select: { kind: 'action', id: action.id }, focus: preset === 'blank' ? `actions[${d.actions.length}].label` : `actions[${d.actions.length}].effect`,
+    def: put.def, select: { kind: 'action', id: action.id }, focus: `actions[${def.actions.length}].effect`,
     message: `Added action ${action.label}, allowed in ${put.stage.label || put.stage.id}.`,
   }
 }
 
 /** A new move made of one ready-made step (an entry of a thing's menu). A step that needs a pick makes it on the move first. */
 export function addMoveWith(def: GameDefinition, step: { label: string; lead?: Stmt[]; trail?: Stmt[]; make?: () => Stmt; newPick?: { start: string; from: string }; makeWith?: (pick: Expr) => Stmt }, stageId?: string): CmdResult | null {
-  const added = addAction(def, stageId)
+  const added = newMove(def, stageId)
   const id = added?.select?.id
   if (!added || !id) return null
   let d = added.def

@@ -12,6 +12,8 @@ import { spaced } from '../sentence/words'
 import { StartOn, startOn, startOns } from '../boardEdit/placing'
 import { SetupLine, Update, useSetup } from './Lines'
 import { Section } from './Section'
+import { addCmd } from '../palette/items'
+import { stay } from '../rules/addMove'
 
 export const objOf = (def: GameDefinition, t: Thing): { kind: ObjKind; id: string } => ({ kind: t.kind === 'piece' && dieSets(def).some(d => d.id === t.id) ? 'die' : (t.kind as ObjKind), id: t.id })
 
@@ -49,13 +51,16 @@ export function StartList({ update, thing, open, toggle }: { update: Update; thi
   const found = new Map<string, Starter<Stmt>>()
   const ons = startOns(def, thing ? (thing.kind === 'piece' ? thing.id : '') : undefined)
   const onEntry = (s: StartOn): MenuEntry => ({ id: `on:${s.piece}:${s.board}`, label: onLine(def, s), group: 'add' as const })
+  // A game with nothing on the table yet: the "+" offers what to put there first.
+  const makes: MenuEntry[] = [['deck', 'Deck'], ['pile', 'Pile'], ['hand', 'Hand']].map(([id, label]) => ({ id: `make:${id}`, label: `Add a ${label.toLowerCase()}`, group: 'add' as const }))
   const entries: MenuEntry[] = thing
     ? [...groups[0].starters.map(e => { found.set(e.id, e); return { id: e.id, label: e.label, group: 'add' as const } }), ...ons.map(onEntry)]
     : [...groups.map(g => ({ id: g.group, label: g.label, group: 'add' as const, children: g.starters.map(e => { found.set(`${g.group}:${e.id}`, e); return { id: `${g.group}:${e.id}`, label: e.label, group: 'add' as const } }) })), ...ons.map(onEntry)]
   if (mine.length === 0 && (thing ? entries.length === 0 : ws.readOnly)) return null
   const plus = {
-    entries,
+    entries: entries.length > 0 ? entries : makes,
     run: (id: string) => {
+      if (id.startsWith('make:')) { ws.commit(`Add a ${id.slice(5)}`, stay(addCmd(id.slice(5)))); return }
       const on = ons.find(x => onEntry(x).id === id)
       if (on) {
         ws.commit(onLine(def, on), d => { const r = startOn(d, on); return 'error' in r ? null : { def: r.def, message: r.message } })

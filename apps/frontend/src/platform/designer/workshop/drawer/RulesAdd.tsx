@@ -9,15 +9,12 @@ import { Picker } from '../Picker'
 import { fromEntries } from '../pickerModel'
 import { whenMenu } from '../sentence/objectMenu'
 import { openLibrary } from '../blocks/Library'
-import { addMoveNodes, pickMove } from '../rules/addMove'
+import { openAddMove } from '../rules/addMove'
 
 export function RulesAdd() {
   const ws = useWorkshop()
   const [open, setOpen] = useState(false)
   const [when, setWhen] = useState<{ x: number; y: number } | null>(null)
-  const [move, setMove] = useState<{ x: number; y: number } | null>(null)
-  const [moveStart, setMoveStart] = useState('')
-  const moveNodes = useMemo(() => addMoveNodes(ws.def), [ws.def])
   const wrap = useRef<HTMLDivElement>(null)
   const btn = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -32,7 +29,7 @@ export function RulesAdd() {
 
   const items: { label: string; title: string; run: () => void }[] = [
     { label: 'When\u2026', title: 'Something happens, then something else does', run: () => { const r = btn.current?.getBoundingClientRect(); setWhen({ x: r?.left ?? 0, y: (r?.bottom ?? 0) + 4 }) } },
-    { label: 'Move', title: 'Something players can do', run: () => { const r = btn.current?.getBoundingClientRect(); setMove({ x: r?.left ?? 0, y: (r?.bottom ?? 0) + 4 }) } },
+    { label: 'Move', title: 'Something players can do', run: () => { if (btn.current) openAddMove(ws.stageHint, btn.current) } },
     {
       label: 'Stage', title: 'A part of a turn',
       run: () => ws.commit('Add a step', d => {
@@ -61,10 +58,6 @@ export function RulesAdd() {
         <Picker title="When" nodes={nodes} at={when}
           onPick={n => { setWhen(null); const w = tree.byId.get(n.id); if (w) ws.commit(w.phrase, w.run) }}
           onClose={() => setWhen(null)} />
-      )}
-      {move && (
-        <Picker key={moveStart} title="What can players do?" nodes={moveNodes} at={move} startQuery={moveStart} onClose={() => setMove(null)}
-          onPick={n => pickMove(ws, n, ws.stageHint, () => setMove(null), setMoveStart)} />
       )}
       {open && (
         <div className="dz-pop dz-dr-addpop" id="dz-rules-add" role="group" aria-label="Add"

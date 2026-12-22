@@ -24,13 +24,14 @@ import { useSaidExpr, useStageLine } from '../RuleCard'
 import { GAME, Thing, ThingKind, ThingRow, listThings, thingKey } from '../model'
 import { EndBlockCard, WinnerBlocks } from '../blocks/GameEnd'
 import { kindOf } from '../blocks/registry'
-import { endMenu } from '../sentence/objectMenu'
+import { endMenu, whenMenu } from '../sentence/objectMenu'
 import { Library, openLibrary } from '../blocks/Library'
 import { blocksOf, ownerOf } from '../blocks/blockModel'
 import { RulesAdd } from '../drawer/RulesAdd'
 import { ValueDetails } from '../drawer/ValueDetails'
-import { applyFix, problemsOf } from '../problemWords'
-import { AddMove } from '../rules/addMove'
+import { problemsOf } from '../problemWords'
+import { runFix } from '../FirstProblem'
+import { AddMove, openAddMove } from '../rules/addMove'
 import '../problems.css'
 import { overviewOf } from './overviewModel'
 import { SectionHeader } from './SectionHeader'
@@ -78,7 +79,7 @@ function StepSettings({ s, ph, i, last }: { s: Shared; ph: PhaseDef; i: number; 
           {said.map(p => (
             <li key={p.id} className="dz-pb-row" data-severity={p.severity} data-code={p.code}>
               <span className="dz-pb-said"><span aria-hidden="true">{p.severity === 'error' ? '\u2716 ' : p.severity === 'todo' ? '\u25CB ' : '\u25B2 '}</span><span className="sr-only">{p.severity === 'error' ? 'Problem: ' : p.severity === 'todo' ? 'To do: ' : 'Warning: '}</span>{p.text}</span>
-              {p.fix && !readOnly && <span className="dz-pb-acts"><button type="button" className="btn btn-secondary btn-sm dz-tap dz-pb-fix" onClick={() => ws.commit(p.fix?.label ?? 'Fix', d => applyFix(d, p))}>{p.fix.label}</button></span>}
+              {p.fix && !readOnly && <span className="dz-pb-acts"><button type="button" className="btn btn-secondary btn-sm dz-tap dz-pb-fix" onClick={e => runFix(ws.commit, def, p, e.currentTarget)}>{p.fix.label}</button></span>}
             </li>
           ))}
         </ul>
@@ -233,6 +234,8 @@ export function RulesSection(props: SectionProps) {
   }
   const s: Shared = { def, update, open, toggle, readOnly }
   const endIds = (def.rules ?? []).filter(r => namesIn(r.do).has('endGame')).map(r => r.id)
+  const whenTree = useMemo(() => whenMenu(def), [def])
+  const whenPlus = { entries: whenTree.entries, run: (id: string) => { const w = whenTree.byId.get(id); if (w) ws.commit(w.phrase, w.run) } }
   const endTree = useMemo(() => endMenu(def), [def])
   const endPlus = { entries: endTree.entries, run: (id: string) => { const e = endTree.byId.get(id); if (e) ws.commit(e.phrase, e.run) } }
   const winnerBlock = blocksOf(def).find(b => kindOf(b.kind)?.group === 'winner')
@@ -249,7 +252,10 @@ export function RulesSection(props: SectionProps) {
         <StartList update={update} open={open} toggle={toggle} />
 
         <section className="dz-tr-list" aria-label="Turn">
-          <h3 className="dz-dr-head">Turn</h3>
+          <div className="dz-tr-head">
+            <h3 className="dz-dr-head">Turn</h3>
+            {!readOnly && <button type="button" className="dz-icon-btn dz-tr-plus" aria-label="Add to Turn" title="Add to Turn" aria-haspopup="listbox" onClick={e => openAddMove(undefined, e.currentTarget)}>+</button>}
+          </div>
           {stages.length === 0 && !readOnly && <button type="button" className="dz-quiet" onClick={() => commit('Add a step', d => C.addStage(d))}>Add a step</button>}
           <ol className="dz-ov-steps">
             {stages.map(({ ph, moves }, i) => <Step key={ph.id} s={s} ph={ph} moves={moves} n={i + 1} last={i === stages.length - 1} stuck={stuckOf(ph.id)} />)}
@@ -257,10 +263,8 @@ export function RulesSection(props: SectionProps) {
           </ol>
         </section>
 
-        {ov.rules.some(id => !endIds.includes(id)) && (
-          <Section title="During the game" keys={ov.rules.filter(id => !endIds.includes(id))} limit={Infinity}
-            line={k => { const r = (def.rules ?? []).find(x => x.id === k); const t: Thing = { kind: 'rule', id: k }; return r ? <RuleLine r={r} open={open === thingKey(t)} onToggle={() => toggle(thingKey(t), t)} update={update} chips /> : null }} />
-        )}
+        <Section title="During the game" keys={ov.rules.filter(id => !endIds.includes(id))} limit={Infinity} plus={whenPlus}
+          line={k => { const r = (def.rules ?? []).find(x => x.id === k); const t: Thing = { kind: 'rule', id: k }; return r ? <RuleLine r={r} open={open === thingKey(t)} onToggle={() => toggle(thingKey(t), t)} update={update} chips /> : null }} />
 
         <Section title="Game end" focus="pseudo:end" keys={[...endIds, 'winner', 'comfort']} limit={Infinity} plus={endPlus}
           line={k => {
