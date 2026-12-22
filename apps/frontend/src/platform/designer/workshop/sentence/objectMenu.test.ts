@@ -4,7 +4,7 @@ import type { GameDefinition, RuleDef } from '../../../../engine/types'
 import { keyOf } from './ast'
 import { baseEnv, envForAction, envForRule } from './env'
 import { loadExamples } from '../../../../../scripts/exampleGames'
-import { actionsOf, canDoOf, conditionStarters, eventTree, eventsOf, startOf, stepStarters, type ObjectRow } from './objectMenu'
+import { actionsOf, canDoOf, conditionStarters, endMenu, endsOf, eventTree, eventsOf, startOf, stepStarters, type ObjectRow } from './objectMenu'
 import { sayStep, sayStepBrief } from './words'
 import type { Stmt } from '../../../../engine/types'
 import { H, slotItems } from './slotTypes'
@@ -229,5 +229,25 @@ describe('each verb is offered once', () => {
     const env = envForAction(fenlight, { id: '$new' })
     expect(actionsOf(env, { kind: 'place', id: 'bank', label: 'Bank', heading: '' } as ObjectRow).map(e => e.label)).toEqual(
       ['Shuffle', 'Draw', 'Deal', 'Lay out', 'Gather into', 'Move the top piece to\u2026'])
+  })
+})
+
+describe('what can end the game: one list from the objects', () => {
+  const titles = (d: GameDefinition): string[] => endMenu(d).entries.flatMap(e => (e.children ?? []).map(c => c.label))
+  it('offers each thing what can end it, and nothing a game lacks the parts for', () => {
+    expect(titles(blank)).toEqual(['After 20 turns'])
+    expect(titles(game)).toEqual(['Draw pile runs out', 'A player\u2019s Hand is empty', 'Score reaches 10', 'After 20 turns'])
+  })
+  it('a track ends on its last space, a grid on a line or when it is full', () => {
+    const track = { ...blank, boards: [{ id: 'track', label: 'Track', generate: { kind: 'track', count: 10 } }] } as unknown as GameDefinition
+    expect(titles(track)).toEqual(['A piece reaches the last space of Track', 'After 20 turns'])
+    const grid = { ...blank, components: [{ id: 'mark', zone: 'draw', scope: 'player', count: 1 }], boards: [{ id: 'board', label: 'Board', generate: { kind: 'grid', rows: 3, cols: 3 } }] } as unknown as GameDefinition
+    expect(titles(grid)).toEqual(['Someone gets 3 in a row on Board', 'Board is full', 'After 20 turns'])
+  })
+  it('the picked entry writes the rule', () => {
+    const e = endMenu(game).byId.get('value:score:reach')!
+    const r = e.run(game)!
+    expect(r.def.rules?.some(x => JSON.stringify(x.do).includes('endGame') || String(x.do).includes('endGame'))).toBe(true)
+        expect(endsOf(game, { kind: 'move', id: 'play' })).toEqual([])
   })
 })

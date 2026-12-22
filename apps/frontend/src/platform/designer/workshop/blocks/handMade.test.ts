@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { loadExampleFiles } from '../../../../../scripts/exampleGames'
-import type { GameDefinition, Stmt } from '../../../../engine/types'
+import type { GameDefinition } from '../../../../engine/types'
 import { handMadeTiles } from './handMade'
 import { needOf, applyNeed } from './tileFix'
 import { addBlock } from './blockModel'
@@ -14,9 +14,9 @@ const EXPECTED: Record<string, string[]> = {
   brownout: ['win.most'],
   checkers: [],
   'cut-and-carry': ['win.most'],
-  'crazy-eights': ['end.hand'],
-  dominoes: ['end.hand', 'win.most'],
-  euchre: ['end.reach'],
+  'crazy-eights': [],
+  dominoes: ['win.most'],
+  euchre: [],
   fenlight: [],
   'four-in-a-row': [],
   hedgerows: ['win.most'],
@@ -25,51 +25,17 @@ const EXPECTED: Record<string, string[]> = {
   magpie: ['win.most'],
   'night-market': ['win.most'],
   'pig-coin-rush': [],  // an add-on: Pig's rules are in the base game, not here
-  'pig-your-way': ['end.reach', 'win.most'],
-  pig: ['end.reach', 'win.most'],
+  'pig-your-way': ['win.most'],
+  pig: ['win.most'],
   reversi: [],
   'ridge-lines': ['win.most'],
   'snakes-and-ladders': [],
   tidepools: ['win.most'],
 }
 
-describe('hand-made End and Winner tiles in the examples', () => {
+describe('hand-made Winner tiles in the examples', () => {
   it('knows every example', () => { expect([...examples.keys()].sort()).toEqual(Object.keys(EXPECTED).sort()) })
   for (const [id, tiles] of Object.entries(EXPECTED)) it(`${id}: ${tiles.join(', ') || 'nothing lit'}`, () => { expect(lit(id)).toEqual(tiles) })
-
-  it('Crazy Eights: "Hand empty" points at the rule that ends the game', () => {
-    const h = handMadeTiles(examples.get('crazy-eights') as GameDefinition)
-    expect(h).toEqual([{ tile: 'end.hand', thing: { kind: 'rule', id: 'emptyHand' }, note: "Ends when a player's hand is empty" }])
-  })
-
-  it('"first to N" with a number chosen at the table lights Reaches a number', () => {
-    const h = handMadeTiles(examples.get('pig-your-way') as GameDefinition).find(x => x.tile === 'end.reach')
-    expect(h?.note).toBe('Ends when banked reaches a number chosen at the table')
-  })
-
-  it('does not light for a rule that only looks alike', () => {
-    const d = JSON.parse(JSON.stringify(examples.get('crazy-eights'))) as GameDefinition
-    d.rules = (d.rules ?? []).map(r => (r.id === 'emptyHand' ? { ...r, if: 'any(players, p => isEmpty(p.hand)) and passes > 3' } : r))
-    expect(handMadeTiles(d).map(h => h.tile)).toEqual([])
-    d.rules = (d.rules ?? []).map(r => (r.id === 'emptyHand' ? { ...r, if: 'any(players, p => isEmpty(p.hand))', do: 'log("done");' } : r))
-    expect(handMadeTiles(d).map(h => h.tile)).toEqual([])
-  })
-
-  it('reads a rule stored as a syntax tree the same as its text', () => {
-    const d = JSON.parse(JSON.stringify(examples.get('crazy-eights'))) as GameDefinition
-    const ast = { op: 'call', fn: 'any', args: [{ op: 'ref', name: 'players' }, { op: 'lambda', param: 'p', body: { op: 'binary', operator: '==', left: { op: 'call', fn: 'count', args: [{ op: 'get', target: { op: 'ref', name: 'p' }, prop: 'hand' }] }, right: 0 } }] }
-    const end: Stmt[] = [{ op: 'do', fn: 'endGame', args: [{ op: 'list', items: [] } as never] }]
-    d.rules = (d.rules ?? []).map(r => (r.id === 'emptyHand' ? { ...r, if: ast as never, do: end } : r))
-    expect(handMadeTiles(d).map(h => h.tile)).toEqual(['end.hand'])
-  })
-
-  it('never lights for a rule a block wrote', () => {
-    const made = addBlock(examples.get('crazy-eights') as GameDefinition, 'end.hand')
-    if ('error' in made) throw new Error(made.error)
-    // the block's own rule is the tile; the game's own hand-written rule is still the only hand-made one
-    expect(handMadeTiles(made.def).filter(h => h.tile === 'end.hand')).toHaveLength(1)
-    expect(handMadeTiles(made.def)[0].thing).toEqual({ kind: 'rule', id: 'emptyHand' })
-  })
 })
 
 describe('why a tile is off', () => {

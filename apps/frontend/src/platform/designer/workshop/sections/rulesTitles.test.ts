@@ -8,7 +8,6 @@ import { bin, call, ref } from '../sentence/ast'
 import { lineRule } from '../blocks/endRules'
 import { sayStep } from '../sentence/words'
 import { baseEnv } from '../sentence/env'
-import { endLine } from './RulesSection'
 
 const def = (): GameDefinition => {
   const d = structuredClone(loadExamples().get('checkers') as GameDefinition)
@@ -37,10 +36,5 @@ describe('Rules overview', () => {
     d.rules = [{ ...r, id: 'whenItBecomesTrueThat' } as never]
     expect(titleWith(d, 'whenItBecomesTrueThat', titleConds(d, 'whenItBecomesTrueThat') as Expr[])).toMatch(/^When someone gets 4 in a row on /)
     expect(sayStep((r.do as never[])[0], baseEnv(d))).toBe('End the game, they win')
-  })
-  it('says how many rules end the game', () => {
-    expect(endLine(0)).toBe('Game end and scoring')
-    expect(endLine(1)).toBe('Game end and scoring \u2014 1 rule ends the game')
-    expect(endLine(3)).toBe('Game end and scoring \u2014 3 rules end the game')
   })
 })

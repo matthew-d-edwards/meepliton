@@ -23,6 +23,8 @@ import { seedVerb } from '../blocks/verbSeed'
 import { kindsIn } from '../blocks/registry'
 import { namesIn } from '../blocks/movesOf'
 import type { Settings } from '../blocks/types'
+import { addBlock } from '../blocks/blockModel'
+import { addEndRule, lineBoard, lineReason } from '../blocks/endRules'
 
 /** One entry of an "Add step" or "Add condition" menu: a whole, valid piece the designer then edits. */
 export interface Starter<T> {
@@ -634,18 +636,6 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
       for (const prop of spaceProps(def)) out.push(ofChoice(def, `lands-${prop}`, `Lands on ${spaced(prop)}`, { id: 'lands', prop }))
       // The spaces somebody placed by name are reachable here too (a board painted as a grid has no names to list).
       for (const sp of ((def.boards ?? []).find(b => b.id === obj.id)?.spaces ?? [])) out.push(ofChoice(def, `space-${sp.id}`, `Lands on ${sp.label || sp.id}`, { id: 'arrives', place: `${obj.id}@${sp.id}` }))
-      // A race ends on the last space of a track: the rule comes with "its owner wins".
-      {
-        const last = lastSpaceOf(def, obj.id)
-        if (last !== undefined) {
-          const choice: EventChoice = { id: 'arrives', place: `${obj.id}@${last}` }
-          out.push({ id: 'reaches-last', label: 'Reaches the last space', phrase: eventPhrase(def, choice), choice, run: d => {
-            const r = addEventRule(d, choice)
-            const rule = r.def.rules?.[r.def.rules.length - 1]
-            return rule ? { ...r, def: { ...r.def, rules: [...(r.def.rules ?? []).slice(0, -1), { ...rule, do: [cmd('endGame', { op: 'list', items: [get(ref('piece'), 'owner')] })] }] } } : r
-          } })
-        }
-      }
       out.push(...changesOf(def, obj))
       break
     case 'value': {
@@ -668,7 +658,69 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
       break
     default: break
   }
-  return out
+  // The one ending a thing's own list keeps: a race ends on the last space. Game end's "+" lists them all.
+  return [...out, ...endsOf(def, obj).filter(e => e.choice)]
+}
+
+/** What can end the game, for one object: the same list Game end's "+" and a thing's When "+" offer. Nothing is listed the game lacks the parts for. */
+export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }): WhenEntry[] {
+  const blockEnd = (id: string, label: string, phrase: string, kind: string, set: Settings): WhenEntry => ({
+    id, label, phrase,
+    run: d => { const r = addBlock(d, kind, set); return 'error' in r ? null : { def: r.def, message: `Added: ${phrase}.` } },
+  })
+  const ruleEnd = (id: string, label: string, phrase: string, tile: 'end.line' | 'end.full'): WhenEntry => ({
+    id, label, phrase, run: d => addEndRule(d, tile),
+  })
+  switch (obj.kind) {
+    case 'board': {
+      const out: WhenEntry[] = []
+      const last = lastSpaceOf(def, obj.id)
+      if (last !== undefined) {
+        const choice: EventChoice = { id: 'arrives', place: `${obj.id}@${last}` }
+        out.push({ id: 'reaches-last', label: 'Reaches the last space', phrase: eventPhrase(def, choice), choice, run: d => {
+          const r = addEventRule(d, choice)
+          const rule = r.def.rules?.[r.def.rules.length - 1]
+          return rule ? { ...r, def: { ...r.def, rules: [...(r.def.rules ?? []).slice(0, -1), { ...rule, do: [cmd('endGame', { op: 'list', items: [get(ref('piece'), 'owner')] })] }] } } : r
+        } })
+      }
+      const name = (def.boards ?? []).find(b => b.id === obj.id)?.label || spaced(obj.id)
+      if (lineBoard(def)?.id === obj.id) {
+        if (lineReason(def, 'end.line') === null) out.push(ruleEnd('line', 'Gets in a row', `Someone gets 3 in a row on ${name}`, 'end.line'))
+        out.push(ruleEnd('full', 'Is full', `${name} is full`, 'end.full'))
+      }
+      return out
+    }
+    case 'place': {
+      const z = def.zones.find(x => x.id === obj.id)
+      // A place nothing starts in and no move or step uses (the empty Table), or only dice, cannot run out in a way that matters.
+      const dice = dieSets(def).map(d => d.id)
+      if (!z || !(def.components.some(c => c.zone === z.id && !dice.includes(c.id)) || (!dice.some(d => def.components.find(c => c.id === d)?.zone === z.id) && namesIn([def.actions, def.rules, def.setup]).has(z.id)))) return []
+      const name = z.label || spaced(z.id)
+      return z.scope === 'shared'
+        ? [blockEnd('pile', 'Runs out', `${name} runs out`, 'end.pile', { place: z.id })]
+        : [blockEnd('hand', 'Is empty', `A player\u2019s ${name} is empty`, 'end.hand', { place: z.id })]
+    }
+    case 'value': {
+      const v = def.vars.find(x => x.id === obj.id)
+      return v && v.scope === 'player' && varType(v) === 'number' ? [blockEnd('reach', 'Reaches a number', `${v.label || spaced(v.id)} reaches 10`, 'end.reach', { value: v.id, n: 10 })] : []
+    }
+    case 'game': return [blockEnd('turns', 'After some turns', 'After 20 turns', 'end.turns', { n: 20 })]
+    default: return []
+  }
+}
+
+/** The "When\u2026 end the game" menu: each object that can end the game, with how. The same entries as in the When menu, only these. */
+export function endMenu(def: GameDefinition): { entries: MenuEntry[]; byId: Map<string, WhenEntry> } {
+  const byId = new Map<string, WhenEntry>()
+  const rows = objectsOf(baseEnv(def)).filter(o => o.kind === 'board' || o.kind === 'place' || o.kind === 'value' || o.kind === 'game')
+  const entries: MenuEntry[] = rows.flatMap(obj => {
+    const list = endsOf(def, obj)
+    return list.length === 0 ? [] : [{
+      id: `${obj.kind}:${obj.id}`, label: obj.label, group: 'add' as const, heading: obj.heading,
+      children: list.map(e => { const id = `${obj.kind}:${obj.id}:${e.id}`; byId.set(id, e); return { id, label: e.phrase, group: 'add' as const } }),
+    }]
+  })
+  return { entries, byId }
 }
 
 /** The "When\u2026" menu: each object that raises something, with what it raises. Nothing is listed that cannot happen in this game. */
@@ -677,7 +729,7 @@ export function eventTree(def: GameDefinition): { obj: ObjectRow; entries: WhenE
   // One row for "any move" comes first among the moves.
   const at = rows.findIndex(o => o.kind === 'move')
   if (at >= 0) rows.splice(at, 0, { kind: 'move', id: '', label: 'Any move', heading: 'Moves' })
-  return rows.map(obj => ({ obj, entries: eventsOf(def, obj) })).filter(x => x.entries.length > 0)
+  return rows.map(obj => ({ obj, entries: eventsOf(def, obj)})).filter(x => x.entries.length > 0)
 }
 
 /** The "When" menu as menu entries (object, then its events), and the way back from a picked entry to the event it stands for. */

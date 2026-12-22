@@ -53,15 +53,6 @@ export function syncLineRule(r: RuleDef, def: GameDefinition): RuleDef {
   return changed ? { ...r, do: steps } : r
 }
 
-/** Change the number or board of that rule, in its one condition. */
-export function setLineRule(def: GameDefinition, ruleId: string, change: { n?: number; board?: string }): GameDefinition | null {
-  const r = (def.rules ?? []).find(x => x.id === ruleId)
-  const cur = r ? readLineRule(r) : null
-  if (!r || !cur) return null
-  const test = writePattern('anyLine', { n: Math.max(2, change.n ?? cur.n), board: ref(change.board ?? cur.board) }, baseEnv(def))
-  return { ...def, rules: (def.rules ?? []).map(x => (x.id === ruleId ? syncLineRule({ ...x, if: test }, def) : x)) }
-}
-
 export function fullRule(def: GameDefinition): RuleDef | null {
   const b = lineBoard(def)
   if (!b) return null

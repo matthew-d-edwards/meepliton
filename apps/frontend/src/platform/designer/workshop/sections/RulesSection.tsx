@@ -20,11 +20,13 @@ import { namesIn } from '../blocks/movesOf'
 import { buildFlow, moveStage, appendAfter, type EditResult } from '../flow/flowModel'
 import { PromptSentenceView } from '../PromptCards'
 import { CalcSentenceView, RoutineSentenceView, StageSentenceView } from '../RuleCards'
-import { useRuleTitle, useSaidExpr, useStageLine } from '../RuleCard'
+import { useSaidExpr, useStageLine } from '../RuleCard'
 import { GAME, Thing, ThingKind, ThingRow, listThings, thingKey } from '../model'
-import { GameEndBlocks } from '../blocks/GameEnd'
+import { EndBlockCard, WinnerBlocks } from '../blocks/GameEnd'
+import { kindOf } from '../blocks/registry'
+import { endMenu } from '../sentence/objectMenu'
 import { Library, openLibrary } from '../blocks/Library'
-import { blocksOf } from '../blocks/blockModel'
+import { blocksOf, ownerOf } from '../blocks/blockModel'
 import { RulesAdd } from '../drawer/RulesAdd'
 import { ValueDetails } from '../drawer/ValueDetails'
 import { applyFix, problemsOf } from '../problemWords'
@@ -159,12 +161,6 @@ function Loose({ s, ids }: { s: Shared; ids: string[] }) {
   )
 }
 
-/** The Game end line: "Game end and scoring \u2014 2 rules end the game". */
-export const endLine = (n: number): string => `Game end and scoring${n === 0 ? '' : ` \u2014 ${n === 1 ? '1 rule ends' : `${n} rules end`} the game`}`
-
-/** A rule by its title. */
-function RuleName({ def, id }: { def: GameDefinition; id: string }) { return <>{useRuleTitle(def, id)}</> }
-
 /** A value, question, calculation or routine, by its own editor. */
 function Other({ s, row }: { s: Shared; row: ThingRow }) {
   const { def, update, readOnly } = s
@@ -236,7 +232,11 @@ export function RulesSection(props: SectionProps) {
     if (thing) { ui.setRulesExpanded(thing.id); ws.select(thing) } else if (selected.kind !== 'game') ws.select(GAME)
   }
   const s: Shared = { def, update, open, toggle, readOnly }
-  const enders = (def.rules ?? []).filter(r => namesIn(r.do).has('endGame'))
+  const endIds = (def.rules ?? []).filter(r => namesIn(r.do).has('endGame')).map(r => r.id)
+  const endTree = useMemo(() => endMenu(def), [def])
+  const endPlus = { entries: endTree.entries, run: (id: string) => { const e = endTree.byId.get(id); if (e) ws.commit(e.phrase, e.run) } }
+  const winnerBlock = blocksOf(def).find(b => kindOf(b.kind)?.group === 'winner')
+  const winnerText = winnerBlock ? kindOf(winnerBlock.kind)?.title ?? 'set' : def.result?.score !== undefined ? 'final score' : 'whoever ends it'
   const finalScore = def.result?.score
   const ownsScore = blocksOf(def).some(b => b.owns.result)
   const setScore = (v: Expr | undefined): void => update(d => { const n = { ...d }; if (v === undefined) delete n.result; else n.result = { ...(d.result ?? {}), score: v }; return n })
@@ -257,25 +257,32 @@ export function RulesSection(props: SectionProps) {
           </ol>
         </section>
 
-        {ov.rules.length > 0 && (
-          <Section title="During the game" keys={ov.rules} limit={Infinity}
+        {ov.rules.some(id => !endIds.includes(id)) && (
+          <Section title="During the game" keys={ov.rules.filter(id => !endIds.includes(id))} limit={Infinity}
             line={k => { const r = (def.rules ?? []).find(x => x.id === k); const t: Thing = { kind: 'rule', id: k }; return r ? <RuleLine r={r} open={open === thingKey(t)} onToggle={() => toggle(thingKey(t), t)} update={update} chips /> : null }} />
         )}
 
-        <Section title="Game end" keys={['end', 'comfort']} limit={Infinity}
-          line={k => k === 'comfort' ? <Line text="Undo and confirm" open={open === 'comfort'} onToggle={() => toggle('comfort')}><ComfortSettings def={def} update={update} /></Line> : (
-          <Line text={endLine(enders.length)} open={open === 'end'} onToggle={() => toggle('end')}>
-            <GameEndBlocks />
-            {enders.length > 0 && (
-              <ul className="dz-also-list">{enders.map(r => <li key={r.id}><button type="button" className="dz-use" onClick={() => ws.select({ kind: 'rule', id: r.id })}><span className="dz-use-name"><RuleName def={def} id={r.id} /></span></button></li>)}</ul>
-            )}
-            {!ownsScore && (finalScore === undefined || finalScore === ''
-              ? !readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => setScore(0)}>Add final score</button>
-              : <>
-                <NumberCard path="result.score" label="Final score" env={baseEnv(def, { playerVars: ['player'] })} ro={readOnly} value={finalScore} onChange={v => setScore(v ?? '')} />
-                {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => setScore(undefined)}>Remove final score</button>}
-              </>)}
-          </Line>)} />
+        <Section title="Game end" keys={[...endIds, 'winner', 'comfort']} limit={Infinity} plus={endPlus}
+          line={k => {
+            if (k === 'comfort') return <Line text="Undo and confirm" open={open === 'comfort'} onToggle={() => toggle('comfort')}><ComfortSettings def={def} update={update} /></Line>
+            if (k === 'winner') {
+              return (
+                <Line text={`Winner \u2014 ${winnerText}`} open={open === 'winner'} onToggle={() => toggle('winner')}>
+                  <WinnerBlocks />
+                  {!ownsScore && (finalScore === undefined || finalScore === ''
+                    ? !readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => setScore(0)}>Add final score</button>
+                    : <>
+                      <NumberCard path="result.score" label="Final score" env={baseEnv(def, { playerVars: ['player'] })} ro={readOnly} value={finalScore} onChange={v => setScore(v ?? '')} />
+                      {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => setScore(undefined)}>Remove final score</button>}
+                    </>)}
+                </Line>
+              )
+            }
+            const r = (def.rules ?? []).find(x => x.id === k)
+            const t: Thing = { kind: 'rule', id: k }
+            if (!r) return null
+            return ownerOf(def, 'rules', k) ? <EndBlockCard ruleId={k} /> : <RuleLine r={r} open={open === thingKey(t)} onToggle={() => toggle(thingKey(t), t)} update={update} chips />
+          }} />
 
         <Others s={s} title="Values" kinds={['value']} />
         <Others s={s} title="Questions" kinds={['prompt']} />
