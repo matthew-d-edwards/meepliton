@@ -242,16 +242,6 @@ function SheetBody({ def, index, update, readOnly, base, shown }: { def: GameDef
       {!readOnly && colRef?.k === 'prop' && !model.rows.some(r => typeof r.props?.[colRef.name] === 'string') && <FillFrom key={colRef.name} model={model} col={colRef.name} onFill={(next, msg) => apply(next, msg)} />}
       {!readOnly && model.columns.filter(c => numberProps(def).includes(c) && model.rows.some(r => typeof r.props?.[c] === 'number')).map(c => <TotalOffer key={c} def={def} prop={c} />)}
 
-      <div className="dz-ps-scroll" role="region" aria-label={`Sheet of ${set.id}`}>
-        <SheetGrid
-          label={`${set.id}: one row per piece`}
-          unnamed={set.id.charAt(0).toUpperCase() + set.id.slice(1)}
-          model={model} refs={refs} readOnly={readOnly} nameCols={namingColumns(model, shown)}
-          sel={selection} setSel={setSel} edit={edit} setEdit={setEdit}
-          onCommit={onCommit} onClear={clearSelected} onFill={fill} onPaste={pasteCells} onCopy={copyCells}
-        />
-      </div>
-
       <div className="dz-ps-foot">
         {set.scope === 'player' || !readOnly ? (
           <label className="dz-check dz-ps-per" title="Each player gets their own set">
@@ -278,6 +268,16 @@ function SheetBody({ def, index, update, readOnly, base, shown }: { def: GameDef
           {onBoards.map(b => <option key={b.id} value={`on:${b.id}`}>{b.label || b.id}, first space</option>)}
         </select>
         {note && <span id="dz-ps-note" className="dz-ps-note" role="status">{note}</span>}
+      </div>
+
+      <div className="dz-ps-scroll" role="region" aria-label={`Sheet of ${set.id}`}>
+        <SheetGrid
+          label={`${set.id}: one row per piece`}
+          unnamed={set.id.charAt(0).toUpperCase() + set.id.slice(1)}
+          model={model} refs={refs} readOnly={readOnly} nameCols={namingColumns(model, shown)}
+          sel={selection} setSel={setSel} edit={edit} setEdit={setEdit}
+          onCommit={onCommit} onClear={clearSelected} onFill={fill} onPaste={pasteCells} onCopy={copyCells}
+        />
       </div>
 
       <p className="sr-only" role="status" aria-live="polite">{status}</p>

@@ -178,7 +178,7 @@ export function ActionsWidget(p: WidgetProps) {
           aria-label="Actions"
           data-skip="actions"
         >
-          <div ref={flowRef} className={css.actionsFlow}>{ActionsBody({ m, kind })}{host?.afterActions}</div>
+          <div ref={flowRef} className={css.actionsFlow}>{ActionsBody({ m, kind })}{(kind !== 'actions' || m.picker.bar.buttons.length === 0) && host?.afterActions}</div>
         </div>
       </div>
     </WidgetFrame>

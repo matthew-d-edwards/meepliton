@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GameDefinition, SimulationReport } from '../../../engine/types'
 import { PreviewResponse, Variant, fetchPreview, variantBody } from './previewApi'
-import { plainRuntime, problemsOf } from './problemWords'
+import { hasEnd, plainRuntime, problemsOf } from './problemWords'
 import { isSetupFault } from './setupFault'
 import { fetchSimulate } from './simulateApi'
 import type { PlayedMove } from './useTry'
@@ -34,7 +34,8 @@ export function checkEntries(check: StuckCheck, def?: GameDefinition | null): Ch
     const ranOnly = messages.length > 0 && messages.every(m => /did not finish within/i.test(m))
     const stuck = ranOnly ? 0 : report.deadEnds
     const limit = report.limitHits + (ranOnly ? report.deadEnds : 0)
-    if (stuck > 0) out.push({ id: `stuck-${players}`, kind: 'stuck', players, text: `${stuck} of ${report.games} test games${who} got stuck \u2014 nobody could move.` })
+    // A game with no way to end is stuck at the end of every game: "No way to win yet" is listed, with its fix, and says it.
+    if (stuck > 0 && !(def && !hasEnd(def))) out.push({ id: `stuck-${players}`, kind: 'stuck', players, text: `${stuck} of ${report.games} test games${who} got stuck \u2014 nobody could move.` })
     // Games that never finish usually have a known gap (no way to win, a turn that never passes): that gap is already listed, with its fix, so the limit is not listed again.
     const known = def ? problemsOf(def, []).length > 0 : false
     if (limit > 0 && !known) out.push({ id: `limit-${players}`, kind: 'limit', players, text: `${limit} of ${report.games} test games${who} hit a limit and never finished. They may go on for ever.` })

@@ -32,6 +32,7 @@ export function ActionBar({ bar, targetNoun, selected, selectedLabel, shortcuts 
               {shortcuts && b.action.input?.key && <kbd className={styles.keyCap} aria-hidden="true">{keyCap(b.action.input.key)}</kbd>}
             </button>
           ))}
+          {host?.afterActions}
         </div>
       )}
       {bar.groups.map(g => (

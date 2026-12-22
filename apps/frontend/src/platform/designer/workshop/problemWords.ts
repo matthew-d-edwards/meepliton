@@ -24,7 +24,7 @@ import { SECTION_META, SectionId, sectionForPath } from './sectionMap'
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
-export type FixKind = 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'putOn' | 'settle' | 'deal' | 'startElsewhere' | 'addDraw' | 'addPass' | 'reshuffle' | 'dropRule' | 'setWho'
+export type FixKind = 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'putOn' | 'settle' | 'deal' | 'startElsewhere' | 'addDraw' | 'reshuffle' | 'dropRule' | 'setWho'
 /** A one-click repair. `arg` is the id it needs (a stage, an action). */
 export interface ProblemFix { kind: FixKind; label: string; arg?: string }
 
@@ -414,7 +414,7 @@ function cardTodos(def: GameDefinition): Problem[] {
   const passes = def.actions.some(a => /passes\.|next\(me\)/.test(JSON.stringify(a.effect)) && a.id !== play.owns.actions?.[0] && !draws.some(d => d.owns.actions?.includes(a.id)))
   if (draws.length === 0 && !passes) {
     const canDraw = !('error' in addBlock(def, 'verb.draw'))
-    out.push({ ...ownProblem(def, at(play), 'stuck', 'A player can get stuck with no move', 'can-get-stuck', canDraw ? { kind: 'addDraw', label: 'Add Draw', ...(stage ? { arg: stage } : {}) } : { kind: 'addPass', label: 'Add an End turn button', ...(stage ? { arg: stage } : {}) }), severity: 'todo' })
+    out.push({ ...ownProblem(def, at(play), 'stuck', 'A player can get stuck with no move', 'can-get-stuck', canDraw ? { kind: 'addDraw', label: 'Add Draw', ...(stage ? { arg: stage } : {}) } : { kind: 'addMove', label: 'Add a button', ...(stage ? { arg: stage } : {}) }), severity: 'todo' })
   }
   for (const d of draws) {
     const from = typeof d.set.from === 'string' ? d.set.from : ''
@@ -452,7 +452,7 @@ export function ownProblems(def: GameDefinition): Problem[] {
     if (!p.editable || !startsStale(def, p.piece)) continue
     out.push(ownProblem(def, 'setup', `${p.piece}:${p.board}`, `Start no longer matches ${labelOfId(def, p.piece).toLowerCase()} on ${labelOfId(def, p.board)}`, 'start-out-of-date', { kind: 'settle', label: 'Update', arg: p.piece }))
   }
-  for (const s of def.phases) if (turnNeverPasses(def, s)) out.push(stageProblem(def, s.id, 'Turn never passes', 'turn-never-passes', { kind: 'addPass', label: 'Add an End turn button', arg: s.id }))
+  for (const s of def.phases) if (turnNeverPasses(def, s)) out.push(stageProblem(def, s.id, 'Turn never passes', 'turn-never-passes', { kind: 'addMove', label: 'Add a button', arg: s.id }))
   def.actions.forEach((a, i) => {
     const e = a.effect
     if (e === undefined || (typeof e === 'string' && e.trim() === '') || (Array.isArray(e) && e.length === 0)) out.push(ownProblem(def, `actions[${i}].effect`, a.id, 'Does nothing yet', 'move-does-nothing', null))
@@ -578,7 +578,6 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
       const r = addBlock(def, 'verb.draw', fix.arg ? { stage: fix.arg } : undefined)
       return 'error' in r ? null : { def: r.def, message: 'Added Draw.' }
     }
-    case 'addPass': return C.addMoveWith(def, C.END_TURN_STEP, fix.arg)
     case 'reshuffle': {
       const b = blocksOf(def).find(x => x.id === fix.arg)
       const play = blocksOf(def).find(x => x.kind === 'verb.play')

@@ -183,7 +183,7 @@ export function SheetGrid({ label, unnamed, nameCols, model, refs, readOnly, sel
       inputMode={refs[e.c]?.k === 'count' ? 'numeric' : undefined}
       onChange={ev => setEdit({ ...e, draft: ev.target.value })}
       onBlur={() => { finish(true) }}
-      ref={el => { if (el && el.dataset.f !== '1') { el.dataset.f = '1'; el.focus(); el.setSelectionRange(el.value.length, el.value.length) } }}
+      ref={el => { if (el && el.dataset.f !== '1') { el.dataset.f = '1'; el.focus(); el.setSelectionRange(e.r < 0 ? 0 : el.value.length, el.value.length) } }}
     />
   )
 

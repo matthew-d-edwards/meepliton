@@ -1,3 +1,4 @@
+import { readSheet } from '../workshop/sheet/sheetModel'
 import type { BoardDef, ComponentSet, GameDefinition, Json, ZoneDef } from '../../../engine/types'
 import { CheckField, NumberField, SegField, SelectField, TextField, uniqueId, uniqueLabel } from '../fields'
 import { useDesigner, fieldId } from '../context'
@@ -220,7 +221,8 @@ export function PieceTypeFields({ def, index: i, update, inDrawer = false }: Ite
           ]}
           onChange={v => upd({ ...s, zone: v })}
         />
-        <NumberField path={`${p}.count`} label="Copies of each" min={1} value={s.count ?? 1} onChange={v => upd({ ...s, count: v })} />
+        {/* A piece with a sheet says how many in the sheet's own row ("\u00D7 2 decks"), once. */}
+        {!(inDrawer && readSheet(s) !== null) && <NumberField path={`${p}.count`} label="Copies of each" min={1} value={s.count ?? 1} onChange={v => upd({ ...s, count: v })} />}
         <ProductEditor path={`${p}.product`} set={s} readOnly={readOnly} onChange={upd} />
         <ItemsEditor path={p} set={s} onChange={upd} />
         <KeyValueRows

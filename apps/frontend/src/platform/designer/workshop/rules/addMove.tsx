@@ -25,8 +25,8 @@ export function runCan(ws: WorkshopCtx, e: CanEntry, stage: string | undefined, 
 }
 
 // A move that is only a button: no piece, one step. Found by what it is called in play (pass, stand, skip, fold). The same entry is in every list that adds a move.
-export const BUTTON_LABEL = 'A button \u2014 just a named action'
-const BUTTON_WORDS = 'stand, pass, skip, fold, end turn'
+export const BUTTON_LABEL = 'A button'
+const BUTTON_WORDS = 'stand, pass, skip, fold'
 const BUTTONS: CanEntry[] = [
   { id: 'button-turn', label: 'Ends your turn', step: C.END_TURN_STEP },
   { id: 'button-done', label: 'You are done for this round', step: { id: 'done', label: 'Done', make: () => doneStep(ref('me')), ensure: ensureDone } },
