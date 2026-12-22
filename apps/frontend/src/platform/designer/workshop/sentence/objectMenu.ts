@@ -19,6 +19,7 @@ import { formulaCondition } from './Formula'
 import { plainWords } from './plainText'
 import { seedVerb } from '../blocks/verbSeed'
 import { kindsIn } from '../blocks/registry'
+import { namesIn } from '../blocks/movesOf'
 import type { Settings } from '../blocks/types'
 
 /** One entry of an "Add step" or "Add condition" menu: a whole, valid piece the designer then edits. */
@@ -31,6 +32,8 @@ export interface Starter<T> {
   opensValue?: boolean
   /** A second level: the entry is an object, and its children are what it offers. */
   children?: Starter<T>[]
+  /** A thing's "Players can…" list offers it, made into a move. */
+  canDo?: boolean
   /** The kind heading a first-level object sits under. */
   heading?: string
   /** Picking it opens this section instead (the thing it needs is made there). */
@@ -137,7 +140,7 @@ function placeActions(env: Env, id: string): Starter<Stmt>[] {
   const others = sharedPlaces(env).filter(x => x !== id && !diceOnly(env, x))
   const hands = playerPlaces(env)
   if (!mine) {
-    out.push({ id: `shuffle-${id}`, label: 'Shuffle', make: mk(() => cmd('shuffle', ref(id))) })
+    out.push({ id: `shuffle-${id}`, label: 'Shuffle', canDo: true, make: mk(() => cmd('shuffle', ref(id))) })
     const row = (rid: string, name: string, text: string, make: () => Stmt): Aim => ({ id: rid, name, label: text, make })
     const aims: Aim[] = []
     for (const h of hands) {
@@ -153,7 +156,7 @@ function placeActions(env: Env, id: string): Starter<Stmt>[] {
   const shared = others.map(t => ({ id: `top-${id}-${t}`, name: label(t), to: ref(t) as Expr }))
   const yours = me ? hands.filter(x => x !== id).map(h => ({ id: `top-${id}-me-${h}`, name: `your ${label(h)}`, to: get(ref('me'), h) as Expr })) : []
   const dests = [...shared, ...yours]
-  if (dests.length > 0) out.push({ id: dests.length === 1 ? dests[0].id : `top-${id}${shared.length > 0 ? '' : '-me'}`, label: dests.length === 1 ? `Move the top ${noun} to ${dests[0].name}` : `Move the top ${noun} to\u2026`, make: mk(() => cmd('move', top, dests[0].to)) })
+  if (dests.length > 0) out.push({ id: dests.length === 1 ? dests[0].id : `top-${id}${shared.length > 0 ? '' : '-me'}`, canDo: !mine && shared.length > 0, label: dests.length === 1 ? `Move the top ${noun} to ${dests[0].name}` : `Move the top ${noun} to\u2026`, make: mk(() => cmd('move', top, dests[0].to)) })
   return out
 }
 
@@ -249,6 +252,12 @@ export function pieceProps(def: GameDefinition): { id: string; type?: string; in
   return out
 }
 
+/** The first of a value's declared choices as a step's value, or `fallback` when it has no choices. */
+const firstValue = (def: GameDefinition, id: string, fallback: Expr): Expr => {
+  const dc = declaredChoices(def, id)
+  return dc ? (typeof dc.values[0] === 'number' ? dc.values[0] : lit(String(dc.values[0]))) : fallback
+}
+
 /** What a value does: add to it, take from it, set it. */
 function valueActions(env: Env, id: string): Starter<Stmt>[] {
   const v = env.def.vars.find(x => x.id === id)
@@ -267,7 +276,7 @@ function valueActions(env: Env, id: string): Starter<Stmt>[] {
     out.push({ id: `add-${id}`, label: 'Add', make: mk(() => assign(target, bin('+', target, 1))) })
     out.push({ id: `sub-${id}`, label: 'Take away', make: mk(() => assign(target, bin('-', target, 1))) })
   }
-  const first: Expr = dc ? (typeof dc.values[0] === 'number' ? dc.values[0] : lit(String(dc.values[0]))) : kind === 'bool' ? true : kind === 'text' ? lit('') : 0
+  const first = firstValue(env.def, id, kind === 'bool' ? true : kind === 'text' ? lit('') : 0)
   out.push({ id: `set-${id}`, label: dc ? 'Set to one of its choices' : kind === 'bool' ? 'Set to yes or no' : kind === 'text' ? 'Set to some words' : 'Set to\u2026', make: mk(() => assign(target, first)) })
   return out
 }
@@ -321,7 +330,7 @@ function boardActions(env: Env, id: string): Starter<Stmt>[] {
     // The pieces a player has on it: one step for each own piece, so no pick is needed.
     if (!noPlayerHere(env)) {
       for (const c of env.def.components.filter(x => x.scope === 'player' && x.id)) {
-        out.push({ id: `alongOwn-${c.id}-${id}`, label: `Move your ${sentenceCase(spaced(c.id)).toLowerCase()} ${how} spaces along ${b.label || spaced(id)}`, make: mk(() => { const p = freshName(env, 'p'); return { op: 'foreach', var: p, in: writePattern('piecesOn', { who: ref('me'), board: ref(id) }, env), do: [writeTrack({ piece: ref(p), n, board: ref(id) })] } as Stmt }) })
+        out.push({ id: `alongOwn-${c.id}-${id}`, canDo: true, label: `Move your ${sentenceCase(spaced(c.id)).toLowerCase()} ${how} spaces along ${b.label || spaced(id)}`, make: mk(() => { const p = freshName(env, 'p'); return { op: 'foreach', var: p, in: writePattern('piecesOn', { who: ref('me'), board: ref(id) }, env), do: [writeTrack({ piece: ref(p), n, board: ref(id) })] } as Stmt }) })
       }
     }
   }
@@ -329,7 +338,7 @@ function boardActions(env: Env, id: string): Starter<Stmt>[] {
   for (const h of supplies) {
     if (noPlayerHere(env)) continue
     const t = target(to => dealFromTop(get(ref('me'), h), to, 1))
-    if (t.make || t.makeWith) out.push({ id: `putTop-${h}-${id}`, label: `Put the top ${noun} of ${zoneLabel(env.def, h)} on a space`, ...t })
+    if (t.make || t.makeWith) out.push({ id: `putTop-${h}-${id}`, canDo: true, label: `Put the top ${noun} of ${zoneLabel(env.def, h)} on a space`, ...t })
   }
   return out
 }
@@ -422,9 +431,8 @@ function subjectStarters(env: Env): Starter<Expr>[] {
   for (const [nm, sub] of Object.entries(env.subjects ?? {})) {
     const who = sentenceCase(sub.word)
     for (const col of sub.cols) {
-      const dc = declaredChoices(env.def, col)
       const bv = (env.def.boards ?? []).flatMap(b => b.vars ?? []).find(v => v.id === col)
-      const first: Expr = dc ? (typeof dc.values[0] === 'number' ? dc.values[0] : lit(String(dc.values[0]))) : bv?.type === 'toggle' || typeof bv?.initial === 'boolean' ? true : bv?.type === 'number' || typeof bv?.initial === 'number' ? 1 : lit('')
+      const first = firstValue(env.def, col, bv?.type === 'toggle' || typeof bv?.initial === 'boolean' ? true : bv?.type === 'number' || typeof bv?.initial === 'number' ? 1 : lit(''))
       out.push({ id: `is-${nm}-${col}`, label: `${who}\u2019s ${spaced(col)} is\u2026`, opensValue: true, make: () => bin('==', get(ref(nm), col), first) })
     }
   }
@@ -497,8 +505,7 @@ export function testsOf(env: Env, obj: ObjectRow): Starter<Expr>[] {
   switch (obj.kind) {
     case 'this': {
       const cols = tellingColumns(env.def)
-      const dc = env.watchName ? declaredChoices(env.def, env.watchName) : null
-      const first: Expr = dc ? (typeof dc.values[0] === 'number' ? dc.values[0] : lit(String(dc.values[0]))) : 0
+      const first = env.watchName ? firstValue(env.def, env.watchName, 0) : 0
       if (env.events.includes('new')) out.push({ id: 'newIs', label: 'The new value is\u2026', opensValue: true, make: () => bin('==', ref('new'), first) })
       for (const nm of pieceNouns(env).slice(0, 2)) for (const col of cols.slice(0, 3)) out.push({ id: `is-${nm}-${col}`, label: `${sentenceCase(said(ref(nm)))}\u2019s ${spaced(col)} is\u2026`, opensValue: true, make: () => bin('==', get(ref(nm), col), firstColumnValue(env.def, col)) })
       // Whose a piece is: "belongs to…" starts as the first player (or you).
@@ -647,7 +654,7 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
     case 'player': out.push(ofChoice(def, 'turn', 'Turn starts', { id: 'turn' })); break
     case 'game':
       out.push(ofChoice(def, 'always', 'Becomes true', { id: 'always' }))
-      if (JSON.stringify(def).includes('startTimer')) out.push(ofChoice(def, 'clock', 'A clock runs out', { id: 'clock', timer: '' }))
+      if (namesIn([def.actions, def.rules, def.setup, def.phases, def.procedures, def.functions]).has('startTimer')) out.push(ofChoice(def, 'clock', 'A clock runs out', { id: 'clock', timer: '' }))
       break
     default: break
   }
@@ -696,14 +703,14 @@ export function canDoOf(def: GameDefinition, obj: { kind: ObjKind; id: string })
     for (const k of kindsIn('verb')) { const set = seedVerb(def, k.kind, who); if (typeof set !== 'string') out.push({ id: `${k.kind}${who.piece ? `-${who.piece}` : ''}`, label: label(k.title), verb: { kind: k.kind, set } }) }
   }
   const env = envForAction(def, { id: '$new' })
-  const steps = (keep: (id: string) => boolean): void => { for (const st of actionsOf(env, obj as ObjectRow).filter(x => keep(x.id))) out.push({ id: st.id, label: st.label, step: st }) }
+  const steps = (keep: (s: Starter<Stmt>) => boolean): void => { for (const st of actionsOf(env, obj as ObjectRow).filter(keep)) out.push({ id: st.id, label: st.label, step: st }) }
   switch (obj.kind) {
     case 'piece': verbs({ kind: 'piece', id: obj.id }); break
-    case 'place': verbs({ kind: 'place', id: obj.id }); if (def.zones.some(z => z.id === obj.id && z.scope === 'shared')) steps(id => id.startsWith('shuffle-') || (id.startsWith(`top-${obj.id}`) && !id.startsWith(`top-${obj.id}-me-`) && id !== `top-${obj.id}-me`)); break
+    case 'place': verbs({ kind: 'place', id: obj.id }); steps(x => x.canDo === true); break
     case 'board': {
       const pieces = def.components.filter(c => dieSets(def).every(d => d.id !== c.id))
       for (const c of pieces) verbs({ kind: 'board', id: obj.id, piece: c.id }, t => (pieces.length > 1 ? `${t} ${lowerFirst(spaced(c.id))}` : t))
-      steps(id => id.startsWith('putTop-') || id.startsWith('alongOwn-'))
+      steps(x => x.canDo === true)
       break
     }
     case 'die': case 'value': steps(() => true); break

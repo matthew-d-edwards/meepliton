@@ -80,9 +80,21 @@ function aliasesOf(def: GameDefinition, who: Thing): string[] {
   return out
 }
 
-/** The moves that name the thing (a space is named in quotes, so it is found in the move's text). */
+const escaped = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** Does the rule text or tree say `space(board, "name")`? That is how a move names a space of a board. */
+function namesSpace(v: unknown, board: string, name: string): boolean {
+  if (typeof v === 'string') return new RegExp(`\\bspace\\(\\s*${escaped(board)}\\s*,\\s*["']${escaped(name)}["']`).test(v)
+  if (Array.isArray(v)) return v.some(x => namesSpace(x, board, name))
+  if (!v || typeof v !== 'object') return false
+  const o = v as { op?: string; fn?: string; args?: { op?: string; name?: string; value?: unknown }[] }
+  if (o.op === 'call' && o.fn === 'space' && o.args?.[0]?.name === board && o.args[1]?.op === 'lit' && o.args[1].value === name) return true
+  return Object.values(o).some(x => namesSpace(x, board, name))
+}
+
+/** The moves that name the thing. */
 export function movesTouching(def: GameDefinition, who: Thing): ActionDef[] {
-  if (who.kind === 'space') return (def.actions ?? []).filter(a => JSON.stringify(partsOf(a)).includes(who.id))
+  if (who.kind === 'space') { const [b, s] = who.id.split('@'); return (def.actions ?? []).filter(a => namesSpace(partsOf(a), b, s)) }
   const names = aliasesOf(def, who)
   return (def.actions ?? []).filter(a => { const r = reachable(def, a); return names.some(n => r.has(n)) })
 }

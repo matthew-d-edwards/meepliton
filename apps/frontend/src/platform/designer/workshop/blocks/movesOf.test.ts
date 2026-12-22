@@ -146,6 +146,14 @@ describe('touching: the two lists of a thing', () => {
     expect(touching(d, { kind: 'board', id: 'bd' }).rules.map(x => x.id)).toEqual(r)
     expect(touching(d, { kind: 'space', id: 'bd@a1' }).rules.map(x => x.id)).toEqual([r[1]])
   })
+  it('a space is found in the moves that write space(board, "name"), as text or as a tree', () => {
+    const d = clone(get('crazy-eights'))
+    const text = { id: 'goText', effect: 'move(card, space(bd, "a1"))' }
+    const tree = { id: 'goTree', effect: [{ op: 'do', fn: 'move', args: [{ op: 'ref', name: 'card' }, { op: 'call', fn: 'space', args: [{ op: 'ref', name: 'bd' }, { op: 'lit', value: 'a1' }] }] }] }
+    const other = { id: 'goB2', effect: 'move(card, space(bd, "b2"))' }
+    d.actions = [...(d.actions ?? []), text, tree, other] as unknown as GameDefinition['actions']
+    expect(movesTouching(d, { kind: 'space', id: 'bd@a1' }).map(a => a.id)).toEqual(['goText', 'goTree'])
+  })
   it('a thing nothing refers to has two empty lists, and reading changes nothing', () => {
     const d = get('crazy-eights')
     const before = clone(d)
