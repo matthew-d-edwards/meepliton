@@ -34,7 +34,7 @@ import { addBoardShape } from './boardEdit/tools'
 import { PALETTE_ITEMS, addCmd } from './palette/items'
 import { Inspector } from './Inspector'
 import { isBlankTemplate } from './recipes'
-import { UseList, uniqueUses } from './UseList'
+import { UseList } from './UseList'
 import type { MenuEntry } from './menus'
 import { moveStage, removeStage } from './flow/flowModel'
 import { GAME, Thing, indexOfThing, itemsOfKind, nameOf, pathOfThing, problemsByThing, sectionOf, thingForPath, thingKey, usesOf } from './model'
@@ -46,6 +46,7 @@ import { WorkshopBar } from './WorkshopBar'
 import type { MoreEntryDef } from './WorkshopBar'
 import { setRuleText, useRuleText } from './advanced'
 import { CheckList, ProblemList } from './CheckPanel'
+import { moveToBoard, otherBoards } from './boardEdit/boardMove'
 import { explain, ownProblems } from './problemWords'
 import { useSetupFault } from './setupFault'
 import { checkEntries, findStuckGame, useStuckCheck } from './stuckCheck'
@@ -1159,16 +1160,22 @@ export default function WorkshopPage() {
                 <div className="dz-actions"><button type="button" className="btn btn-secondary dz-tap" onClick={() => setShortcutsOpen(false)}>Close</button></div>
               </Dialog>
             )}
-            {deleteGuard && (
-              <Dialog title={`${nameOf(definition, deleteGuard.thing)} is still used`} onClose={() => setDeleteGuard(null)} initialFocusSelector="[data-initial]">
-                <p>Used in {uniqueUses(deleteGuard.uses).length} place{uniqueUses(deleteGuard.uses).length === 1 ? '' : 's'}.</p>
-                <UseList def={definition} uses={deleteGuard.uses} onPick={u => { setDeleteGuard(null); select(u.thing, u.path) }} />
-                <div className="dz-actions">
-                  <button type="button" data-initial className="btn btn-secondary dz-tap" onClick={() => setDeleteGuard(null)}>Keep it</button>
-                  <button type="button" className="btn btn-danger dz-tap" onClick={() => { const { thing: t, fromTable } = deleteGuard; setDeleteGuard(null); doDelete(t, fromTable) }}>Delete anyway</button>
-                </div>
-              </Dialog>
-            )}
+            {deleteGuard && (() => {
+              const g = deleteGuard
+              const others = g.thing.kind === 'board' ? otherBoards(definition, g.thing.id) : []
+              const close = (): void => setDeleteGuard(null)
+              return (
+                <Dialog title={`Delete ${nameOf(definition, g.thing)}?`} onClose={close} initialFocusSelector="[data-initial]">
+                  <p>Used by:</p>
+                  <UseList def={definition} uses={g.uses} onPick={u => { close(); select(u.thing, u.path) }} />
+                  <div className="dz-actions">
+                    <button type="button" data-initial className="btn btn-secondary dz-tap" onClick={close}>Cancel</button>
+                    {others.length > 0 && <button type="button" className="btn btn-secondary dz-tap" onClick={() => { close(); commit(`Move to ${others[0].label}`, d => moveToBoard(d, g.thing.id, others[0].id)) }}>Move pieces and rules to {others[0].label}</button>}
+                    <button type="button" className="btn btn-danger dz-tap" onClick={() => { close(); doDelete(g.thing, g.fromTable) }}>Delete</button>
+                  </div>
+                </Dialog>
+              )
+            })()}
             {saveState === 'conflict' && (
               <Dialog title="This game changed elsewhere" role="alertdialog" onClose={editor.dismissConflict} initialFocusSelector="[data-initial]">
                 <p>A newer version was saved.</p>

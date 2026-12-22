@@ -33,7 +33,7 @@ export function defaultGenerator(shape: ShapeKind): BoardGenerator {
   switch (shape) {
     case 'grid': return { kind: 'grid', rows: 8, cols: 8 }
     case 'hex': return { kind: 'hex', rows: 6, cols: 6 }
-    case 'track': return { kind: 'track', count: 20 }
+    case 'track': return { kind: 'track', count: 10 }
     case 'ring': return { kind: 'track', count: 12, loop: true }
   }
 }

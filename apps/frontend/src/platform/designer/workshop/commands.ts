@@ -128,7 +128,7 @@ export function addPlace(def: GameDefinition, preset: string): CmdResult {
     const id = uniqueId(preset === 'map' ? 'map' : preset === 'grid' ? 'board' : 'track', ids(def.boards))
     const lab = (base: string): string => uniqueLabel(base, (def.boards ?? []).map(b => b.label))
     const board: BoardDef = preset === 'grid' ? { id, label: lab('Board'), generate: { kind: 'grid', rows: 8, cols: 8 } }
-      : preset === 'track' ? { id, label: lab('Track'), generate: { kind: 'track', count: 20 } }
+      : preset === 'track' ? { id, label: lab('Track'), generate: { kind: 'track', count: 10 } }
       : { id, label: lab('Map'), aspect: 1.5, drawLinks: true, spaces: [{ id: 'a', label: 'Start', x: 25, y: 50 }, { id: 'b', label: 'End', x: 75, y: 50 }], links: [{ from: 'a', to: 'b' }] }
     return { def: { ...def, boards: [...(def.boards ?? []), board] }, select: { kind: 'board', id }, focus: `boards[${(def.boards ?? []).length}]`, message: `Added ${board.label?.toLowerCase()}.` }
   }

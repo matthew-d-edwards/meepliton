@@ -4,7 +4,8 @@ import { builtRace } from './raceBuilt'
 import { loadExamples } from '../../../../scripts/exampleGames'
 import type { GameDefinition } from '../../../engine/types'
 import { addItem } from './palette/items'
-import { settlePlacing } from './boardEdit/placing'
+import { placementsOf, settlePlacing } from './boardEdit/placing'
+import { moveToBoard, otherBoards } from './boardEdit/boardMove'
 import { applyFix, problemsOf } from './problemWords'
 import * as C from './commands'
 import { nameOf } from './model'
@@ -58,5 +59,23 @@ describe('a fix says what it did', () => {
     const p = problemsOf(withMove, []).find(x => x.fix?.kind === 'passTurn')
     expect(p).toBeTruthy()
     expect(applyFix(withMove, p!)!.message).toBe('Added: pass the turn.')
+  })
+})
+
+describe('replacing a board', () => {
+  it('moves the pieces and the rules to the other board, and the old one goes', () => {
+    const d = builtRace()
+    const from = d.boards![0].id
+    const two = (addItem(d, 'track') as { def: GameDefinition }).def
+    const to = two.boards![1].id
+    expect(otherBoards(two, from).map(b => b.id)).toEqual([to])
+    const r = moveToBoard(two, from, to)!
+    expect(r.def.boards!.map(b => b.id)).toEqual([to])
+    const piece = r.def.components[0].id
+    expect(placementsOf(r.def).map(p => p.board)).toEqual([to])
+    expect(touching(r.def, { kind: 'piece', id: piece }).rules).toHaveLength(1)
+    expect(touching(r.def, { kind: 'board', id: to }).rules).toHaveLength(1)
+    expect(JSON.stringify(r.def)).not.toMatch(new RegExp(`"(id|of|name|board)":"${from}"|board == ${from}\\b`))
+    expect(problemsOf(r.def, []).map(p => p.code)).not.toContain('start-out-of-date')
   })
 })

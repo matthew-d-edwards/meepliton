@@ -113,6 +113,15 @@ export function BoardEditor({ board, boards, setBoardId, readOnly, commit }: Pro
     setAdding(false); setKindName('')
   }
 
+  const sizer = gen && (gen.kind === 'grid' || gen.kind === 'hex' ? (
+    <>
+      <Stepper label="Rows" value={gen.rows} min={1} canGrow={!readOnly && fits({ ...gen, rows: gen.rows + 1 })} onChange={n => size({ rows: n })} />
+      <Stepper label="Columns" value={gen.cols} min={1} canGrow={!readOnly && fits({ ...gen, cols: gen.cols + 1 })} onChange={n => size({ cols: n })} />
+    </>
+  ) : (
+    <Stepper label="Spaces" value={gen.count} min={1} canGrow={!readOnly && gen.count < 400} onChange={n => size({ count: n })} />
+  ))
+
   const rowLabel = gen?.kind === 'grid' || gen?.kind === 'hex'
 
   return (
@@ -128,19 +137,13 @@ export function BoardEditor({ board, boards, setBoardId, readOnly, commit }: Pro
         )}
         {gen && (
           <>
+            {gen.kind === 'track' && sizer}
             <div role="group" aria-label="Shape" className="dz-be-shapes">
               {SHAPES.map(s => (
                 <button key={s.id} type="button" className="dz-quiet dz-be-shape-btn" aria-pressed={s.id === shape} disabled={readOnly} onClick={() => pickShape(s.id)}>{s.label}</button>
               ))}
             </div>
-            {gen.kind === 'grid' || gen.kind === 'hex' ? (
-              <>
-                <Stepper label="Rows" value={gen.rows} min={1} canGrow={!readOnly && fits({ ...gen, rows: gen.rows + 1 })} onChange={n => size({ rows: n })} />
-                <Stepper label="Columns" value={gen.cols} min={1} canGrow={!readOnly && fits({ ...gen, cols: gen.cols + 1 })} onChange={n => size({ cols: n })} />
-              </>
-            ) : (
-              <Stepper label="Spaces" value={gen.count} min={1} canGrow={!readOnly && gen.count < 400} onChange={n => size({ count: n })} />
-            )}
+            {gen.kind !== 'track' && sizer}
             {gen.kind !== 'track' && (
               <>
                 <button type="button" className="dz-quiet dz-be-chip" aria-pressed={gen.corners === true} disabled={readOnly || (gen.corners !== true && !fits(withCorners(gen, true)))}
