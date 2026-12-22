@@ -30,7 +30,7 @@ export function WhoSees({ whose, seen, counts, disabled, onWhose, onSeen, onCoun
       <Seg<Seen> label="Seen by" value={seen} disabled={disabled}
         options={[{ value: 'public', label: 'All' }, ...(whose === 'player' || seen === 'owner' ? [{ value: 'owner' as const, label: 'Owner' }] : []), { value: 'top', label: 'Top only' }, { value: 'hidden', label: 'None' }]}
         onChange={onSeen} />
-      {onCounts && <SeenBy label="Counts seen by" seen={counts ?? 'public'} canOwn={whose === 'player'} disabled={disabled} onSeen={onCounts} />}
+      {onCounts && <SeenBy label="Who sees how many" seen={counts ?? 'public'} canOwn={whose === 'player'} disabled={disabled} onSeen={onCounts} />}
       {children}
     </Group>
   )

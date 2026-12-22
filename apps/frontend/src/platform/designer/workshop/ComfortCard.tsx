@@ -24,7 +24,7 @@ export function ComfortFold({ children, defaultOpen }: { children: ReactNode; de
     <section className="dz-fold">
       <h3 className="dz-fold-title">
         <button type="button" className="dz-fold-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(o => !o)}>
-          <span aria-hidden="true">{open ? '\u25BE' : '\u25B8'}</span> Undo and confirm
+          <span aria-hidden="true">{open ? '\u25BE' : '\u25B8'}</span> Take-backs and end turn
         </button>
       </h3>
       {open && <div id={id} className="dz-fold-body">{children}</div>}

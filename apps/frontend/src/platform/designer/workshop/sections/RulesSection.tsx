@@ -272,7 +272,7 @@ export function RulesSection(props: SectionProps) {
 
         <Section title="Game end" focus="pseudo:end" keys={[...endIds, ended ? 'winner' : 'noend', 'comfort']} limit={Infinity} plus={endPlus}
           line={k => {
-            if (k === 'comfort') return <Line text="Undo and confirm" open={open === 'comfort'} onToggle={() => toggle('comfort')}><ComfortSettings def={def} update={update} /></Line>
+            if (k === 'comfort') return <Line text="Take-backs and end turn" open={open === 'comfort'} onToggle={() => toggle('comfort')}><ComfortSettings def={def} update={update} /></Line>
             if (k === 'noend') return <li><button type="button" className="dz-tr-more" aria-label="Add an end rule" disabled={readOnly} onClick={e => openAddEnd(e.currentTarget)}>No end yet {'\u2014'} +</button></li>
             if (k === 'winner') {
               return (

@@ -77,9 +77,9 @@ Places and boards have the same **Who sees** settings:
 |---|---|---|
 | **Whose** | Shared, Each player | One copy for the table, or one copy for each player. A board that is **Each player** is a player mat. |
 | **Seen by** | All, Owner, Top only, None | Who sees the pieces. **Owner** is for **Each player** only. **Top only** shows everyone just the top piece of each place. |
-| **Counts seen by** | All, Owner, None | Who is told how many pieces a place holds. |
+| **Who sees how many** | All, Owner, None | Who is told how many pieces a place holds. |
 
-On a board that is not seen by **All**, players still learn where pieces are, but not which pieces they are. Set **Counts seen by** to hide how many as well.
+On a board that is not seen by **All**, players still learn where pieces are, but not which pieces they are. Set **Who sees how many** to hide how many as well.
 
 If you switch a place or board from **Each player** back to **Shared**, any **Owner** setting goes back to **All**.
 
