@@ -492,15 +492,15 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
       {!blank && (preview.stale || (preview.message && preview.good)) && (
         <div className="dz-stale" role="status">
           <span aria-hidden="true">{'\u25B2'} </span>
-          <strong>Showing the last working version.</strong>{' '}
-          {preview.stale ? <FirstProblem def={def} diags={diagnostics} commit={ws.commit} readOnly={readOnly} onOpen={onShowProblems} /> : preview.message}
+          <strong>{preview.offline ? 'No connection \u2014 retrying' : 'Showing the last working version.'}</strong>{' '}
+          {preview.offline ? null : preview.stale ? <FirstProblem def={def} diags={diagnostics} commit={ws.commit} readOnly={readOnly} onOpen={onShowProblems} /> : preview.message}
         </div>
       )}
       {blank && (
         <div className="dz-stale" role="alert">
           <span aria-hidden="true">{'\u25B2'} </span>
-          <strong>Not playable yet.</strong>{' '}
-          <FirstProblem def={def} diags={diagnostics} commit={ws.commit} readOnly={readOnly} onOpen={onShowProblems} />
+          <strong>{preview.offline ? 'No connection \u2014 retrying' : 'Not playable yet.'}</strong>{' '}
+          {!preview.offline && <FirstProblem def={def} diags={diagnostics} commit={ws.commit} readOnly={readOnly} onOpen={onShowProblems} />}
         </div>
       )}
       <p className="sr-only" role="status" aria-live="polite">{said}</p>

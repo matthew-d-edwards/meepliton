@@ -87,7 +87,7 @@ export async function fetchPreview(req: PreviewRequest, signal?: AbortSignal): P
     })
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e
-    return { ok: false, diagnostics: [], message: 'The table could not be drawn (no connection).', status: 0 }
+    return { ok: false, diagnostics: [], message: 'No connection \u2014 retrying', status: 0 }
   }
   let payload: unknown = null
   try { payload = await res.json() } catch { /* empty */ }
