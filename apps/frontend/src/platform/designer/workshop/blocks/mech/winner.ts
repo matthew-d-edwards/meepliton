@@ -96,4 +96,32 @@ const outright = (kind: string, title: string, icon: string, tip: string, body: 
 export const winEnder = outright('win.ender', 'Whoever ends it', '\u2460', 'The player whose move ends the game wins', '[me]')
 export const winNobody = outright('win.nobody', 'Nobody', '\u2205', 'The game ends with no winner', 'filter(players, p => false)')
 
-export const WINNER_KINDS: BlockKind[] = [winMost, winFewest, winPoints, winEnder, winNobody]
+/** Numbers that belong to the whole game (not to each player): what players are judged against. */
+const sharedNumbers = (d: GameDefinition): { id: string; label?: string }[] => (d.vars ?? []).filter(v => v.scope === 'shared' && (v.type === undefined || v.type === 'number' || v.type === 'any'))
+
+/** Everyone whose value is higher than one for the whole game wins; not those over a limit. One player's win never costs another's. */
+export const winBeats: BlockKind = {
+  kind: 'win.beats', group: 'winner', title: 'Beats a total', icon: '\u2265', tip: 'Everyone whose number is higher than the game\u2019s own number wins, if not over a limit; several can win',
+  start: d => {
+    const mine = playerValues(d); const against = sharedNumbers(d)
+    if (mine.length === 0) return { reason: 'Add a value for each player first' }
+    if (against.length === 0) return { reason: 'Add a total for a shared place first' }
+    return { set: { value: (mine.find(x => /total|score|point/i.test(x.id)) ?? mine[0]).id, against: against[0].id, cap: 21, over: true } }
+  },
+  controls: (d, s): Question[] => [
+    valueQ(d, s, 'Everyone whose'),
+    { id: 'against', label: 'is more than', kind: 'choice', options: optionsOf(sharedNumbers(d)), default: str(s, 'against') },
+    { id: 'cap', label: 'Not over', kind: 'number', min: -1000000, max: 1000000, default: Number(s.cap ?? 21) },
+    { id: 'over', label: 'Everyone not over wins if it goes over', kind: 'yesno', default: s.over !== false },
+  ],
+  generate(ctx, s): Output | { error: string } {
+    const v = str(s, 'value'); const a = str(s, 'against'); const cap = Math.trunc(Number(s.cap ?? 21))
+    if (!hasValue(ctx.def, v)) return { error: 'Pick a value that exists.' }
+    if (!sharedNumbers(ctx.def).some(x => x.id === a)) return { error: 'Pick a game value that exists.' }
+    const who = ctx.id('functions', 'gameWinners')
+    const beats = `p.${v} > ${a}`
+    return { functions: [{ id: who, params: [], body: `filter(players, p => p.${v} <= ${cap} and (${s.over !== false ? `${a} > ${cap} or ` : ''}${beats}))` }] }
+  },
+}
+
+export const WINNER_KINDS: BlockKind[] = [winMost, winFewest, winPoints, winBeats, winEnder, winNobody]
