@@ -298,7 +298,7 @@ This also required fixing `POST /rooms` to populate `room.GameOptions` from `req
 
 **Context:** The table for custom games was a fixed skeleton (status, your area, players, log and actions) with shared places slotted around it on a 12-column grid. Designers could hide or reorder parts but could not place them, and the Workshop needed four separate canvases and several "⋯" menus to edit one table.
 
-**Decision:** A custom game arranges its table as a list of **widgets** in `table.widgets` (contract section 23). A widget is a rectangle on a square-cell grid that shows one thing the player view already holds: a board, a place, a value, the turn line, the log, the action bar, a note or a picture. The table has no fixed layout and no built-in parts: nothing is drawn that the designer did not place, except a small tray that appears only when play would otherwise be stuck (a question, Undo, the game-over result) and the screen-reader live region. There are two layouts of the same widgets: desktop (24 columns, used from 700 px wide) and phone (8 columns). A phone layout is derived automatically until the designer edits it. Games with no `table.widgets` (the 18 examples) are laid out by derivation in the renderer and load, hash and play exactly as before. In the Workshop, one canvas shows the real table in edit mode, one palette adds, a small toolbar acts on the selected widget, and one drawer edits it. Things in the game but not on the table sit in the Box. There are no "⋯" menus; the command palette (Ctrl+K) keeps the full catalogue for expert users.
+**Decision:** A custom game arranges its table as a list of **widgets** in `table.widgets` (contract section 23). A widget is a rectangle on a square-cell grid that shows one thing the player view already holds: a board, a place, a value, the turn line, the log, the action bar, a note or a picture. The table has no fixed layout and no built-in parts: nothing is drawn that the designer did not place, except a small tray that appears only when play would otherwise be stuck (a question, Undo, the game-over result) and the screen-reader live region. There are two layouts of the same widgets: desktop (24 columns, used from 700 px wide) and phone (8 columns). A phone layout is derived automatically until the designer edits it. Games with no `table.widgets` (the 20 examples) are laid out by derivation in the renderer and load, hash and play exactly as before. In the Workshop, one canvas shows the real table in edit mode, one palette adds, a small toolbar acts on the selected widget, and one drawer edits it. Things in the game but not on the table sit in the Box. There are no "⋯" menus; the command palette (Ctrl+K) keeps the full catalogue for expert users.
 
 **Rationale:** What the designer sees is what players get. One way to add, one way to act and one place for depth is easier to learn than five menus that each show a different list. Widgets are presentation only, so hidden information is unaffected.
 
@@ -322,7 +322,7 @@ This also required fixing `POST /rooms` to populate `room.GameOptions` from `req
 **Rationale:** Keeping editor data out of the hash means editing it never changes a running game. Cards that write the same ordinary rules mean the engine, the examples and expert users are unaffected, and anything a card cannot say is still reachable through Fine-tune.
 
 **Consequences:**
-- Existing games open unchanged and are never rewritten on open. The 18 examples keep their hand-written rules; the Workshop marks what it recognises as **Hand-made**.
+- Existing games open unchanged and are never rewritten on open. The 20 examples keep their hand-written rules; the Workshop marks what it recognises as **Hand-made**.
 - A ready-made block owns whole rules only. Editing one by hand shows "Edited by hand", with a choice to keep the edit or reset.
 - Some mechanics are still starters or need Fine-tune; `docs/designer-guide.md` lists them.
 - Plan and build status: `docs/ui-plans/workshop-rules-rework.md` and `docs/ui-plans/workshop-make-by-doing.md`.
@@ -1298,7 +1298,7 @@ Besides code-written game modules, the platform hosts **custom games**: games de
 | Designer API, art upload, sharing, results | `src/Meepliton.Api` (`/api/designer`, `/api/assets`) |
 | Workshop: the no-code builder | `apps/frontend/src/platform/designer/workshop` |
 | Generic game table that draws any definition | `apps/frontend/src/games/custom` |
-| 18 example games, with generated art | `src/Meepliton.Engine/Examples`, `tools/art` |
+| 20 example games, with generated art | `src/Meepliton.Engine/Examples`, `tools/art` |
 | Command-line checker (plays random games, reports dead ends) | `tools/gamecheck` |
 
 Documents:

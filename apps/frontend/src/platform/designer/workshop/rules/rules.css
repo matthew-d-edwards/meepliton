@@ -18,8 +18,7 @@
 .dz-ru-line > .dz-sl { max-width: 100%; width: auto; }
 .dz-ru-when .dz-sl-input { width: 16ch; }
 
-.dz-ru-note, .dz-ru-none, .dz-ru-said { margin: 0; font-size: .875rem; color: var(--text-muted); }
-.dz-ru-said { color: var(--text-primary); }
+.dz-ru-note, .dz-ru-none { margin: 0; font-size: .875rem; color: var(--text-muted); }
 
 /* Picks: a numbered list, each pick a line that opens into its editor. */
 .dz-ru-picklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }

@@ -1,5 +1,7 @@
 # Value builder: the blocks behind "worked out by hand"
 
+> **History.** It names files that no longer exist (`blocks/mech/deal.ts`, `sentence/defaults.ts`). The code is the source of truth.
+
 **Date:** 2026-12-21
 **Status:** Design only. No product code changed.
 **Covers:** step 9 of [rules-menus-naming-plan.md](rules-menus-naming-plan.md) §5 (its §3 shapes), item 7 of [rules-ui-fix-brief.md](rules-ui-fix-brief.md), and the Three in a Row blocker of [rules-ui-walkthrough-2-findings.md](rules-ui-walkthrough-2-findings.md) (§2 B13, §3 problem 3).

@@ -195,7 +195,7 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
         var owner = await UserAsync("owner");
         var id = await CreateAsync(owner, "Builder game");
         var content = JsonNode.Parse((await GetAsync(owner, id)).GetProperty("content").GetRawText())!.AsObject();
-        var meta = """{ "v": 1, "blocks": [ { "id": "b1", "kind": "mech.deal", "sig": "5e1c90aa" } ] }""";
+        var meta = """{ "v": 1, "blocks": [ { "id": "b1", "kind": "mech.drawup", "sig": "5e1c90aa" } ] }""";
         content["builder"] = JsonNode.Parse(meta);
         var put = await PutAsync(owner, id, JsonSerializer.SerializeToElement(content), 1);
         put.StatusCode.Should().Be(HttpStatusCode.OK, await put.Content.ReadAsStringAsync());

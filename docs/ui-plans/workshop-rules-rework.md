@@ -1,5 +1,7 @@
 # UI plan: rules on the things, the turn as a picture (Workshop, rules pass)
 
+> **History.** Written before later passes; it names files that no longer exist (`FlowStrip.tsx`, `blocks/CanDo.tsx`, `blocks/MechanicLibrary.tsx`, `sentence/defaults.ts`). The code is the source of truth.
+
 Status (checked against the code, 2026-12-18): mostly built. Built: the Turn picture (`flow/FlowStrip.tsx`, `flowModel.ts`,
 `nextModel.ts`) with a step panel (Who, Clock, Next), When ▸ If ▸ Do cards (`rules/RuleUnit.tsx`, `events.ts`, `addWhen.ts`)
 and Move cards, typed slots (`sentence/slotTypes.ts`), one Add menu in Rules (`drawer/RulesAdd.tsx`: When…, Move, Step,

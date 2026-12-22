@@ -9,7 +9,7 @@ namespace Meepliton.Tests.Engine;
 /// <summary>The root <c>builder</c> key: editor data the engine keeps out of play (format reference, 22).</summary>
 public class BuilderKeyTests
 {
-    private const string Meta = """{ "v": 1, "facing": { "grid": ["n", "s"] }, "blocks": [ { "id": "b1", "kind": "mech.deal", "set": { "n": 5 }, "owns": { "stmts": ["bld:b1:0"] }, "sig": "5e1c90aa" } ] }""";
+    private const string Meta = """{ "v": 1, "facing": { "grid": ["n", "s"] }, "blocks": [ { "id": "b1", "kind": "mech.drawup", "set": { "n": 5 }, "owns": { "stmts": ["bld:b1:0"] }, "sig": "5e1c90aa" } ] }""";
 
     private static JsonObject WithBuilder(JsonNode? builder)
     {

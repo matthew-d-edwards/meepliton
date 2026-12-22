@@ -1,5 +1,7 @@
 # Rules menu audit: where every dropdown entry comes from
 
+> **History.** It names files that no longer exist (`blocks/CanDo.tsx`, `sentence/defaults.ts`, `drawer/whenModel.ts`). The code is the source of truth.
+
 Date 2026-12-21. Live app (localhost, account rick), one scratch game made from **New game → Blank**. Every menu was opened in the blank game, then again after each of: a deck with a number column (Deck → Presets "Numbers 1 to 10"), an 8×8 grid board, a player value (Score), a second player value (Coins) and a game value (Pot), Dice, a second stage. Then a Hand, a Pile and per-player Tokens were added for the six sentences. Code read to confirm: `sentence/defaults.ts`, `sentence/slotTypes.ts`, `sentence/env.ts`, `sentence/patterns.ts`, `rules/events.ts`, `rules/RuleUnit.tsx`, `rules/addWhen.ts`, `drawer/RulesAdd.tsx`, `drawer/whenModel.ts`, `blocks/GameEnd.tsx`, `blocks/CanDo.tsx`, `blocks/mech/*`, `ActionMenu.tsx`. Screenshots: [rules-menu-audit/](rules-menu-audit/).
 
 Class key: **a** made by the designer and says so · **b** made by the designer, link not visible · **c** built-in, clear · **d** built-in, unclear · **e** offered but cannot work in this game (dead) · **f** needed for a simple game, missing or hidden.
