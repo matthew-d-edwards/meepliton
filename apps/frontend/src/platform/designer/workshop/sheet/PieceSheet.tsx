@@ -217,6 +217,8 @@ function SheetBody({ def, index, update, readOnly, base, shown }: { def: GameDef
   const onBoards = (def.boards ?? []).filter(b => b.id && !dieSets(def).some(d => d.id === set.id)).filter(b => startOns(def, set.id).some(x => x.board === b.id) || placementsOf(def).some(p => p.piece === set.id && p.board === b.id))
   const placed = onBoards.find(b => placementsOf(def).some(p => p.piece === set.id && p.board === b.id))
   const note = startsWrong(def, set)
+  // A set of suits and ranks is a deck: its count is how many decks are shuffled together.
+  const decks = model.columns.includes('suit') && model.columns.includes('rank')
   const perHelp = useHelp('Each player gets their own set')
   const startHelp = useHelp('Where the pieces start')
 
@@ -258,10 +260,10 @@ function SheetBody({ def, index, update, readOnly, base, shown }: { def: GameDef
           </label>
         ) : null}
         {perHelp.node}
-        <label className="dz-ps-ctl-name dz-ps-gets">{set.scope === 'player' ? 'gets' : 'Count'}
-          <input type="number" className="dz-ps-num" min={1} max={500} value={model.count} disabled={readOnly} aria-label={set.scope === 'player' ? 'How many each player gets' : 'How many'}
+        <label className="dz-ps-ctl-name dz-ps-gets">{decks ? '\u00D7' : set.scope === 'player' ? 'gets' : 'Count'}
+          <input type="number" className="dz-ps-num" min={1} max={500} value={model.count} disabled={readOnly} aria-label={decks ? 'How many decks' : set.scope === 'player' ? 'How many each player gets' : 'How many'}
             onChange={e => { const n = Math.max(1, Math.min(500, Math.round(Number(e.target.value)) || 1)); apply({ ...clearCounts(cur.current), count: n }) }} />
-          {nR > 1 && <span className="dz-ps-none"> of each</span>}
+          {decks ? <span className="dz-ps-none"> {model.count === 1 ? 'deck' : 'decks'}</span> : nR > 1 && <span className="dz-ps-none"> of each</span>}
         </label>
         <label className="dz-ps-ctl-name" htmlFor="dz-ps-zone" title="Where the pieces start">in</label>
         {startHelp.node}

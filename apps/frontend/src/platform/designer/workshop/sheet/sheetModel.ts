@@ -370,6 +370,8 @@ export function writeSheet(set: ComponentSet, m: SheetModel, shownCols: (columns
     return id === row.id ? row : { ...row, id }
   })
   n.items = items
+  // Rows with no count of their own all come in the set's count (a deck of two decks keeps its two when it has a points column).
+  if (!m.rows.some(r => r.count !== undefined)) { if (m.count !== 1) n.count = m.count; else delete n.count }
   return n
 }
 

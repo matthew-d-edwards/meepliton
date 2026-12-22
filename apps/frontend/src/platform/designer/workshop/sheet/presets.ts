@@ -84,6 +84,6 @@ export function isStandardDeck(m: SheetModel): boolean {
   const std = buildPreset('deck52').model
   const key = (r: ItemDef): string => `${r.props?.suit}|${r.props?.rank}`
   const have = new Set(m.rows.map(key))
-  return m.count === 1 && m.rows.length === std.rows.length && [...m.columns].sort().join() === [...std.columns].sort().join()
+  return m.rows.length === std.rows.length && [...m.columns].sort().join() === [...std.columns].sort().join()
     && m.rows.every(r => r.id === '' && r.count === undefined) && std.rows.every(r => have.has(key(r)))
 }
