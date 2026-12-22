@@ -3,7 +3,7 @@
 import { useMemo } from 'react'
 import type { Diagnostic, GameDefinition } from '../../../engine/types'
 import type { Cmd } from './commands'
-import { Problem, applyFix, focusKeys, groupProblems, problemsOf } from './problemWords'
+import { Problem, applyFix, endReasonWords, focusKeys, groupProblems, problemsOf } from './problemWords'
 import './problems.css'
 import type { CheckEntry, StuckCheck } from './stuckCheck'
 import { CHECK_GAMES } from './stuckCheck'
@@ -73,11 +73,12 @@ interface Props {
   entries: CheckEntry[]
   finding: boolean
   findMessage: string | null
+  def: GameDefinition
   onShowOne: (players: number) => void
   onStop: () => void
 }
 
-export function CheckList({ check, entries, finding, findMessage, onShowOne, onStop }: Props) {
+export function CheckList({ check, entries, finding, findMessage, def, onShowOne, onStop }: Props) {
   const busy = check.state === 'waiting' || check.state === 'running'
   return (
     <div className="dz-checkpanel">
@@ -106,7 +107,7 @@ export function CheckList({ check, entries, finding, findMessage, onShowOne, onS
         const several = check.runs.length > 1
         return (
           <div key={r.players} className="dz-check-detail">
-            {reasons.length > 0 && <p className="dz-hint">Ended by{several ? ` (${r.players} players)` : ''}: {reasons.map(([why, n]) => `${why} (${n})`).join(', ')}.</p>}
+            {reasons.length > 0 && <p className="dz-hint">Ended by{several ? ` (${r.players} players)` : ''}: {reasons.map(([why, n]) => `${endReasonWords(def, why)}: ${n} ${n === 1 ? 'game' : 'games'}`).join('; ')}.</p>}
             {log.length > 0 && (
               <details className="dz-advanced">
                 <summary>One test game{several ? ` (${r.players} players)` : ''}</summary>

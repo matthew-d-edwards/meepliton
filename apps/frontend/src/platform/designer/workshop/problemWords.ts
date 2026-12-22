@@ -15,7 +15,7 @@ import { kindOf } from './blocks/registry'
 import { changesTurn } from './sentence/env'
 import { namesIn } from './blocks/movesOf'
 import { neverOnBoard, placementsOf, settlePlacing, startOn } from './boardEdit/placing'
-import { lastSpaceOf } from './rules/events'
+import { lastSpaceOf, ruleTitle } from './rules/events'
 import { eventsOf } from './sentence/objectMenu'
 import { GAME, Thing, nameOf, thingForPath, thingKey } from './model'
 import { SECTION_META, SectionId, sectionForPath } from './sectionMap'
@@ -82,6 +82,16 @@ export function labelOfId(def: GameDefinition, id: string): string {
   return humanId(id)
 }
 const q = (s: string): string => `\u201C${s}\u201D`
+
+/** What ended a test game, in words: the server names it `rule 'id'` or `action 'id'`; a designer reads the rule's sentence or the move's label. */
+export function endReasonWords(def: GameDefinition, why: string): string {
+  const m = /^(rule|action|phase script|time limit of phase) '([^']+)'$/.exec(why)
+  if (!m) return why
+  const r = (def.rules ?? []).find(x => x.id === m[2])
+  if (m[1] === 'rule') return r ? ruleTitle(def, r.id) : humanId(m[2])
+  if (m[1] === 'action') return labelOfId(def, m[2])
+  return m[1] === 'phase script' ? `Start of ${q(labelOfId(def, m[2]))}` : `Time limit of ${q(labelOfId(def, m[2]))}`
+}
 
 /** The name of the thing a path belongs to. */
 function thingLabel(def: GameDefinition, t: Thing): string {
@@ -354,7 +364,18 @@ const hasEnd = (def: GameDefinition): boolean => def.result?.score !== undefined
 const endFix = (def: GameDefinition): ProblemFix | null => ((def.boards ?? []).some(b => lastSpaceOf(def, b.id) !== undefined) ? { kind: 'addEnd', label: 'Add an end rule' } : null)
 
 /** Does a piece's start on a board differ from what its settings would write now? */
-const startsStale = (def: GameDefinition, piece: string): boolean => JSON.stringify(settlePlacing(def, piece).setup) !== JSON.stringify(def.setup)
+const startsStale = (def: GameDefinition, piece: string): boolean => sameTree(settlePlacing(def, piece).setup, def.setup) === false
+
+/** Equal whatever order the keys came in: a saved game is read back with its keys sorted. */
+function sameTree(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => sameTree(x, b[i]))
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const ka = Object.keys(a).filter(k => (a as Record<string, unknown>)[k] !== undefined).sort()
+    const kb = Object.keys(b).filter(k => (b as Record<string, unknown>)[k] !== undefined).sort()
+    return ka.length === kb.length && ka.every((k, i) => k === kb[i] && sameTree((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
+  }
+  return a === b
+}
 
 /** The problems found by reading the definition itself (no server): a stage nothing leads to, and blocks that are broken. */
 export function ownProblems(def: GameDefinition): Problem[] {

@@ -1,6 +1,7 @@
 // Where a thing is used, in the same plain sentences the rule cards use. Never rule source text, never an id.
 import type { GameDefinition } from '../../../engine/types'
 import { KindIcon } from './icons'
+import { ruleTitle } from './rules/events'
 import { sayRule, sayScript, useSaidScript } from './RuleCard'
 import { KIND_WORD, thingKey, type Thing } from './model'
 import { baseEnv, envForAction, envForRule } from './sentence/env'
@@ -26,7 +27,7 @@ function titleOf(def: GameDefinition, u: Use): string {
   if (t.kind === 'game') return u.path.startsWith('setup') ? 'Game start' : u.path.startsWith('result') ? 'Final score' : 'The game'
   const item = (def[({ action: 'actions', rule: 'rules', stage: 'phases', value: 'vars', piece: 'components', place: 'zones', board: 'boards', routine: 'procedures', calc: 'functions', option: 'options', prompt: 'prompts' } as Record<string, keyof GameDefinition>)[t.kind]] as { id: string; label?: string }[] | undefined)?.find(x => x.id === t.id)
   // A piece set, routine or calculation is named by its id: that is the name the designer typed.
-  const name = item?.label || (t.kind === 'piece' || t.kind === 'routine' || t.kind === 'calc' ? item?.id : undefined)
+  const name = item?.label || (t.kind === 'rule' ? ruleTitle(def, t.id) : t.kind === 'piece' || t.kind === 'routine' || t.kind === 'calc' ? item?.id : undefined)
   const kind = KIND_WORD[t.kind]
   return name ? name : `A ${kind}`
 }
