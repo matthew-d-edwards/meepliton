@@ -948,10 +948,16 @@ function doStep(s: Extract<Stmt, { op: 'do' }>, cx: Cx, brief: boolean): string 
   }
 }
 
+const sentenceCase = (t: string): string => (t.length > 0 ? t[0].toUpperCase() + t.slice(1) : t)
+
 function assignStep(s: Extract<Stmt, { op: 'assign' }>, cx: Cx): string {
   const t = s.target
   const v = s.value
   const x = (e: Arg | undefined): string => say(e, cx)
+  if (isNode(t) && t.op === 'ref' && t.name === 'order') {
+    if (isNode(v) && v.op === 'call' && v.fn === 'without' && v.args.length === 2) return `${sentenceCase(x(v.args[1]))} ${x(v.args[1]) === 'you' ? 'are' : 'is'} done for this round`
+    if (isNode(v) && v.op === 'ref' && v.name === 'players') return 'Everyone is back in: a new round'
+  }
   if (isNode(t) && t.op === 'ref' && t.name === 'current') { const who = x(v); return isHand(who) ? `Pass the turn to a player ${HAND}` : `Pass the turn to ${who}` }
   if (isNode(v) && v.op === 'binary' && (v.operator === '+' || v.operator === '-') && keyOf(v.left) === keyOf(t)) {
     return v.operator === '+' ? `Add ${x(v.right)} to ${x(t)}` : `Take ${x(v.right)} away from ${x(t)}`

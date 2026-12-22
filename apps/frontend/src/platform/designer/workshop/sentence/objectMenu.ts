@@ -52,6 +52,8 @@ export interface Starter<T> {
   /** Steps a move made from this entry starts with (a move that goes by the roll rolls first) and ends with (a move that moves a piece passes the turn). */
   lead?: Stmt[]
   trail?: Stmt[]
+  /** Steps that always go with this one (a new round also says who starts it). */
+  follow?: Stmt[]
   /** The test adds up a number column in a place: the total is made when it is picked, unless the game has it already. */
   total?: { place: string; prop: string }
   /** A verb the game cannot do yet: it is listed greyed, with what it needs; picking it adds that (a palette item) and the menu opens again. */
@@ -251,6 +253,10 @@ function valueActions(env: Env, id: string): Starter<Stmt>[] {
 function playerActions(env: Env): Starter<Stmt>[] {
   const out: Starter<Stmt>[] = []
   if (!noPlayerHere(env)) out.push({ id: 'pass', label: 'Pass the turn to the next player', make: mk(() => assign(ref('current'), call('next', ref('me')))) })
+  // Done for this round (stand, bust, fold, pass, out): the player leaves the turn order, so the turn skips them. A new round brings everyone back.
+  const who: Expr = env.playerVars.includes('player') ? ref('player') : ref(noPlayerHere(env) ? 'current' : 'me')
+  out.push({ id: 'done', label: `${noPlayerHere(env) || !isRef(who, 'me') ? sentenceCase(describe(who, env) ?? 'the player') : 'You'} ${isRef(who, 'me') ? 'are' : 'is'} done for this round`, make: mk(() => assign(ref('order'), call('without', ref('order'), who))) })
+  out.push({ id: 'newRound', label: 'Everyone is back in: a new round', make: mk(() => assign(ref('order'), ref('players'))), follow: [assign(ref('current'), call('first', ref('players')))] })
   out.push(...questionStarters(env))
   return out
 }
@@ -655,6 +661,17 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
       if (!v) return out
       const of = v.scope === 'player' ? `player.${v.id}` : v.id
       out.push(ofChoice(def, 'changes', 'Changes', { id: 'changes', of }))
+      // A player's running total passing a line: after a move, if the player who made it is over, they are done and the turn goes on.
+      // (An engine rule cannot watch a worked-out value, so this is "a move is done" with the usual test, which is one number to change.)
+      if (v.scope === 'player' && v.compute !== undefined && varType(v) === 'number') {
+        const phrase = `${v.label || spaced(v.id)} goes over 21`
+        const e = ofChoice(def, 'over', 'Goes over', { id: 'done', action: '' }, bin('>', get(ref('me'), v.id), 21), undefined, phrase)
+        out.push({ ...e, run: d => {
+          const r = addEventRule(d, { id: 'done', action: '' }, bin('>', get(ref('me'), v.id), 21), `Added: when ${phrase}. Change the number if you like.`, phrase)
+          const last = (r.def.rules ?? []).length - 1
+          return { ...r, def: { ...r.def, rules: (r.def.rules ?? []).map((x, i) => (i === last ? { ...x, do: [assign(ref('order'), call('without', ref('order'), ref('me'))), assign(ref('current'), call('next', ref('me')))] } : x)) } }
+        } })
+      }
       break
     }
     case 'move': {
@@ -662,7 +679,11 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
       out.push(ofChoice(def, 'done', 'Is done', { id: 'done', action: a ?? '' }), ofChoice(def, 'refuse', 'Is tried', { id: 'refuse', action: a ?? '' }))
       break
     }
-    case 'player': out.push(ofChoice(def, 'turn', 'Turn starts', { id: 'turn' })); break
+    case 'player':
+      out.push(ofChoice(def, 'turn', 'Turn starts', { id: 'turn' }))
+      // The turn order is who is still in: it empties when everyone is done (one watched count, so it fires once).
+      out.push(ofChoice(def, 'allDone', 'Everyone is done', { id: 'changes', of: 'count(order)' }, bin('==', ref('new'), 0), undefined, 'Everyone is done'))
+      break
     case 'game':
       out.push(ofChoice(def, 'always', 'Becomes true', { id: 'always' }))
       if (namesIn([def.actions, def.rules, def.setup, def.phases, def.procedures, def.functions]).has('startTimer')) out.push(ofChoice(def, 'clock', 'A clock runs out', { id: 'clock', timer: '' }))

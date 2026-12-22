@@ -76,7 +76,7 @@ describe('a game with a deck, tokens, a hand and a score', () => {
   })
   it('lists events of the places, the move, the value and the players', () => {
     const tree = eventTree(game).map(x => [x.obj.label, x.entries.map(e => e.label)])
-    expect(tree).toEqual(expect.arrayContaining([['Draw pile', ['Runs out', 'Arrives', 'Leaves', 'Becomes empty']], ['Hand', ['Is empty', 'Arrives', 'Leaves', 'Becomes empty']], ['Play', ['Is done', 'Is tried']], ['Score', ['Reaches a number', 'Changes']], ['Players', ['Turn starts']]]))
+    expect(tree).toEqual(expect.arrayContaining([['Draw pile', ['Runs out', 'Arrives', 'Leaves', 'Becomes empty']], ['Hand', ['Is empty', 'Arrives', 'Leaves', 'Becomes empty']], ['Play', ['Is done', 'Is tried']], ['Score', ['Reaches a number', 'Changes']], ['Players', ['Turn starts', 'Everyone is done']]]))
   })
 })
 
