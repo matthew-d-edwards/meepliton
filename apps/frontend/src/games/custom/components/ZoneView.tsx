@@ -185,7 +185,7 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
   }
 
   if (count === 0 && (cards === null || cards.length === 0)) {
-    return <p className={styles.zoneEmptyLine} {...dropAttrs}>{label}: empty{stateText ? ` (${stateText})` : ''}{dropOk && <strong className={styles.dropWord}> {'\u2193'} Drop here</strong>}</p>
+    return <p className={styles.zoneEmptyLine} {...dropAttrs} {...editHost?.attrs('place', zone.id)}>{label}: empty{stateText ? ` (${stateText})` : ''}{dropOk && <strong className={styles.dropWord}> {'\u2193'} Drop here</strong>}</p>
   }
   const compact = (cards === null || visibility === 'top' || layout === 'pile') && !mat
   const fit = zoneArt[zone.id]?.fit === 'cover' ? 'cover' : 'contain'

@@ -3,10 +3,12 @@ import {
   useLayoutEffect, useMemo, useRef, useState,
 } from 'react'
 import CustomGame from '../../../../games/custom/components/CustomGame'
-import type { CustomView, GameDefinition, WidgetDef, WidgetRect, WidgetSeat, ZoneVisibility } from '../../../../engine/types'
+import { EditHost, EditHostContext } from '../../../../games/custom/EditHostContext'
+import type { CustomView, Diagnostic, GameDefinition, WidgetDef, WidgetRect, WidgetSeat, ZoneVisibility } from '../../../../engine/types'
 import { setSeen } from '../drawer/placeModel'
 import { useMediaQuery } from '../../ui'
 import { useWorkshop } from '../ctx'
+import { FirstProblem } from '../FirstProblem'
 import { GAME, Thing, thingKey } from '../model'
 import { seatPlayerId } from '../previewApi'
 import type { PreviewState } from '../usePreview'
@@ -22,6 +24,8 @@ import { WidgetFrame } from './WidgetFrame'
 import './grid.css'
 
 const NOOP = (): void => undefined
+/** The preview marks each place it draws, so a click on one (inside a player's panel) finds it. */
+const placeAttrs = (selected: string): EditHost['attrs'] => (kind, id) => (kind === 'place' ? { 'data-dz-place': id, ...(selected === id ? { 'data-dz-on': 'true' } : {}) } : undefined)
 /** The width each layout is drawn at before it is scaled to fit. Desktop is wider than the 700 px breakpoint; phone is a phone. */
 const STAGE_W: Record<LayoutName, number> = { wide: 1280, phone: 390 }
 /** Empty rows kept below the last widget, so there is somewhere to drop. */
@@ -61,7 +65,7 @@ interface Props {
   selId: string | null
   setSelId: (id: string | null) => void
   onShowProblems: () => void
-  problemCount: number
+  diagnostics: Diagnostic[]
   /** Edit on a board: the focused Paint / Set up mode. */
   onEditBoard: (boardId: string) => void
 }
@@ -87,7 +91,7 @@ const isMissing = (def: GameDefinition, w: WidgetDef): boolean =>
  * cells and show where the neighbours are pushed. The keyboard does the same (Enter grabs, arrows move, Shift arrows
  * resize, Enter drops, Escape cancels). The selected widget gets a small toolbar: Edit, Count, Off, Delete.
  */
-export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({ layout, zoom, preview, seat, selId, setSelId, onShowProblems, problemCount, onEditBoard }, ref) {
+export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({ layout, zoom, preview, seat, selId, setSelId, onShowProblems, diagnostics, onEditBoard }, ref) {
   const ws = useWorkshop()
   const { def, readOnly } = ws
   const docked = useMediaQuery('(min-width: 1101px)')
@@ -217,6 +221,20 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ws.selected])
 
+  const editHost = useMemo<EditHost>(() => ({ attrs: placeAttrs(ws.selected.kind === 'place' ? ws.selected.id : '') }), [ws.selected])
+  /** The place drawn under the pointer inside a widget (a player's own place sits in the You panel), the smallest one when they nest. */
+  const placeAt = (cx: number, cy: number): string | null => {
+    let best: { id: string; area: number } | null = null
+    for (const el of stageRef.current?.querySelectorAll<HTMLElement>('[data-dz-place]') ?? []) {
+      const r = el.getBoundingClientRect()
+      if (cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) continue
+      if (!best || r.width * r.height < best.area) best = { id: el.dataset.dzPlace ?? '', area: r.width * r.height }
+    }
+    return best?.id ?? null
+  }
+
+  /** A place was just chosen inside a widget: the widget's own focus must not select the widget over it. */
+  const chosePlace = useRef(false)
   const select = (w: WidgetDef): void => {
     setSelId(w.id)
     const t = thingOf(def, w)
@@ -242,6 +260,9 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
   // ── Pointer: move and resize ──
   const begin = (e: ReactPointerEvent<HTMLElement>, w: WidgetDef, rect: WidgetRect, mode: 'move' | Handle): void => {
     if (e.pointerType === 'mouse' && e.button !== 0) return
+    // A place of a player's own, drawn inside the You (or a player's) panel, is chosen by clicking it; the panel by its edge.
+    const inside = w.type === 'me' || w.type === 'players' ? placeAt(e.clientX, e.clientY) : null
+    if (inside) { setSelId(null); ws.select({ kind: 'place', id: inside }); chosePlace.current = true; window.setTimeout(() => { chosePlace.current = false }, 300); return }
     select(w)
     if (readOnly) return
     const L = latest.current
@@ -381,8 +402,6 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
     const name = nameOfWidget(w)
     if (isMissing(def, w)) return [{ id: 'delete', label: 'Delete', title: `Delete ${name}`, danger: true, disabled: readOnly, run: () => remove(w) }]
     const out: ToolButton[] = [{ id: 'edit', label: 'Edit', title: w.type === 'board' ? 'Paint the board and set up pieces' : 'Edit', run: () => edit(w) }]
-    // A player's own places live inside You: one button each opens that place.
-    if (w.type === 'me') for (const z of def.zones.filter(x => x.scope === 'player')) out.push({ id: `open:${z.id}`, label: z.label ?? z.id, title: `Open ${z.label ?? z.id}`, run: () => ws.select({ kind: 'place', id: z.id }) })
     if (sharedThing(w)) {
       out.push({ id: 'count', label: 'Count', title: 'Show only how many are here', pressed: countOf(w), disabled: readOnly, run: () => run(`Count for ${name}`, d => G.setCount(d, w.id, !countOf(w))) })
     }
@@ -468,15 +487,14 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
         <div className="dz-stale" role="status">
           <span aria-hidden="true">{'\u25B2'} </span>
           <strong>Showing the last working version.</strong>{' '}
-          {preview.stale ? `Your game has ${problemCount} problem${problemCount === 1 ? '' : 's'} to fix before the table can update.` : preview.message}{' '}
-          {preview.stale && <button type="button" className="dz-link-btn" onClick={onShowProblems}>See problems</button>}
+          {preview.stale ? <FirstProblem def={def} diags={diagnostics} commit={ws.commit} readOnly={readOnly} onOpen={onShowProblems} /> : preview.message}
         </div>
       )}
       {blank && (
         <div className="dz-stale" role="alert">
           <span aria-hidden="true">{'\u25B2'} </span>
           <strong>Not playable yet.</strong>{' '}
-          <button type="button" className="dz-link-btn" onClick={onShowProblems}>See problems</button>
+          <FirstProblem def={def} diags={diagnostics} commit={ws.commit} readOnly={readOnly} onOpen={onShowProblems} />
         </div>
       )}
       <p className="sr-only" role="status" aria-live="polite">{said}</p>
@@ -491,7 +509,9 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
             {view && (
               <div ref={stageRef} className="dz-gr-stage" style={stageStyle} data-dimmed={gesture || grabbed ? 'true' : undefined}
                 {...({ inert: '' } as Record<string, string>)} aria-hidden="true">
-                <CustomGame state={view} players={[]} myPlayerId={seatPlayerId(Math.min(seat, Math.max(0, players - 1)))} roomId="workshop-preview" dispatch={NOOP} embedded />
+                <EditHostContext.Provider value={editHost}>
+                  <CustomGame state={view} players={[]} myPlayerId={seatPlayerId(Math.min(seat, Math.max(0, players - 1)))} roomId="workshop-preview" dispatch={NOOP} embedded />
+                </EditHostContext.Provider>
               </div>
             )}
             {useGeo && (
@@ -515,7 +535,7 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
                       onPointerDown={e => begin(e, w, p.rect, 'move')}
                       onHandleDown={(e, h) => begin(e, w, p.rect, h)}
                       onKeyDown={e => onKey(e, w)}
-                      onFocus={() => { if (selId !== w.id) select(w) }}
+                      onFocus={() => { if (selId !== w.id && !chosePlace.current) select(w) }}
                       onBlur={() => { if (grabbed === w.id) { setGrabbed(null); setDraft(null) } }}
                       onDoubleClick={() => { if (!readOnly && !isMissing(def, w)) edit(w) }}
                     />
