@@ -439,7 +439,7 @@ function sayGet(e: Extract<Node, { op: 'get' }>, cx: Cx): string {
   }
   const inner = say(t, cx)
   // A player reached by turn order owns it: "the next player's Hand", not "the Hand of the next player".
-  if (isNode(t) && t.op === 'call' && (t.fn === 'next' || t.fn === 'prev') && declared(cx.env.def, prop)?.player === true) return fit([inner], () => `${inner}\u2019s ${propWords(prop, cx, false)}`, e)
+  if (isNode(t) && t.op === 'call' && (t.fn === 'next' || t.fn === 'prev' || (t.fn === 'at' && typeof t.args[1] === 'number' && t.args[1] < 4 && inner.startsWith('the '))) && declared(cx.env.def, prop)?.player === true) return fit([inner], () => `${inner}\u2019s ${propWords(prop, cx, false)}`, e)
   return fit([inner], () => `the ${propWords(prop, cx, false)} of ${inner}`, e)
 }
 
@@ -558,6 +558,21 @@ function sayHasCount(e: Extract<Node, { op: 'binary' }>, cx: Cx): string | null 
   return fit([inner], () => `${inner} ${lead} ${n} ${noun}${n === 1 ? '' : 's'}`)
 }
 
+/** "None of your pieces has jump landings" and "none of your pieces has step targets" about the same list are one thing: "none of your pieces has jump landings or step targets". */
+function sayNoneOfEach(items: Arg[], cx: Cx): string | null {
+  const read = items.map(i => {
+    const o = isNode(i) && i.op === 'unary' && i.operator === '!' ? (i as { operand: Arg }).operand : null
+    if (!isNode(o) || o.op !== 'call' || o.fn !== 'any' || o.args.length !== 2) return null
+    const uh = userHasTest(lam(o.args[1]))
+    return uh && uh.some && userFn(cx.env.def, uh.fn) ? { list: keyOf(o.args[0] as Expr), fn: uh.fn } : null
+  })
+  if (items.length < 2 || read.some(r => r === null) || new Set(read.map(r => r?.list)).size !== 1) return null
+  const first = say(items[0], cx)
+  const tail = hasPhrase(read[0]!.fn, true)
+  const rest = read.map(r => spaced(r!.fn).replace(/^has /, ''))
+  return first.endsWith(tail) ? `${first.slice(0, -tail.length)}has ${rest.join(' or ')}` : null
+}
+
 function sayBinary(e: Extract<Node, { op: 'binary' }>, cx: Cx): string {
   const op = e.operator
   const pat = sayPattern(e, cx)
@@ -574,6 +589,8 @@ function sayBinary(e: Extract<Node, { op: 'binary' }>, cx: Cx): string {
     const items: Arg[] = []
     const flat = (x: Arg): void => { if (isNode(x) && x.op === 'binary' && x.operator === op) { flat(x.left); flat(x.right) } else items.push(x) }
     flat(e)
+    const merged = op === '&&' ? sayNoneOfEach(items, cx) : null
+    if (merged !== null) return merged
     const parts = items.map(i => cnd(i, cx))
     const word = op === '&&' ? 'and' : 'or'
     if (parts.filter(isHand).length >= 2) return HAND
@@ -663,6 +680,8 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
       const nextIn = ringNext(args[0], args[1])
       if (nextIn) { const after = say(nextIn, cx); return wrap(x, after)(() => `the one after ${after} in ${x}, going round`) }
       if (args[1] === 0) return wrap(x)(() => (x === 'all players' ? 'the first player' : `the first of ${x}`))
+      const nth = typeof args[1] === 'number' ? ['first', 'second', 'third', 'fourth'][args[1]] : undefined
+      if (nth !== undefined && x === 'all players') return `the ${nth} player`
       return wrap(x, i)(() => `the item at position ${i} of ${x}`)
     }
     case 'indexOf': { const x = a(0); const i = a(1); return wrap(x, i)(() => `the position of ${i} in ${x}`) }
@@ -937,7 +956,11 @@ function step(s: Stmt, cx: Cx, brief: boolean): string {
     case 'foreach': {
       const deal = readDeal(s, cx.env.def)
       const painted = readPainted(s)
-      if (painted) return `Set up ${say(painted.board, cx)} as painted`
+      if (painted) {
+        // Two painted boards are told apart by what they put down: "12 pieces from the first player's Supply".
+        const src = isNode(painted.from) && painted.from.op === 'call' && painted.from.fn === 'last' ? painted.from.args[0] : painted.from
+        return `Set up ${say(painted.board, cx)} as painted: ${painted.spaces} ${generalNoun(cx.env.def)}${painted.spaces === 1 ? '' : 's'} from ${say(src, cx)}`
+      }
       if (deal) return `Deal ${say(deal.n, cx)} from ${say(deal.pile, cx)} to each ${labelOf(zoneOf(cx.env.def, deal.hand)?.label, deal.hand)}`
       return `For ${eachPhrase(s, cx, true)}`
     }

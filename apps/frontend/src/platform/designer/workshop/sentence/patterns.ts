@@ -364,11 +364,11 @@ export function readDeal(s: Stmt, def: GameDefinition): Deal | null {
 export const writeDeal = (d: Deal): Stmt => ({ op: 'foreach', var: d.v, in: ref('players'), do: [dealFromTop(d.pile, get(ref(d.v), d.hand), d.n)] })
 
 /** "Set up Board as painted": a loop over spaces written out as text, whose one step puts something on `space(board, item)`. What the Board painter writes. */
-export function readPainted(s: Stmt): { board: Expr; spaces: number } | null {
+export function readPainted(s: Stmt): { board: Expr; spaces: number; from: Expr } | null {
   if (s.op !== 'foreach' || !isListNode(s.in) || s.in.items.length === 0 || !s.in.items.every(i => isLit(i) && typeof i.value === 'string') || s.do.length !== 1) return null
   const m = s.do[0]
   const to = m.op === 'do' && m.fn === 'move' && m.args.length === 2 ? m.args[1] : null
-  return isCall(to) && to.fn === 'space' && to.args.length === 2 && isRef(to.args[1], s.var) ? { board: to.args[0] as Expr, spaces: s.in.items.length } : null
+  return isCall(to) && to.fn === 'space' && to.args.length === 2 && isRef(to.args[1], s.var) ? { board: to.args[0] as Expr, spaces: s.in.items.length, from: (m as Extract<Stmt, { op: 'do' }>).args[0] as Expr } : null
 }
 
 const isWho = (e: unknown): boolean => isRef(e, 'me') || isRef(e, 'current') || ((isCall(e, 'next') || isCall(e, 'prev')) && e.args.length === 1 && isRef(e.args[0], 'me'))

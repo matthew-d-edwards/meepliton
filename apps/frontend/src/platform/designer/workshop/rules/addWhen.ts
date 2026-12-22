@@ -4,16 +4,9 @@ import type { Expr, GameDefinition, RuleDef } from '../../../../engine/types'
 import { uniqueId } from '../../fields'
 import type { CmdResult } from '../commands'
 import { EventChoice, ruleIdFor, writeEvent } from './events'
+import { humanName } from '../model'
 
-const capital = (s: string): string => (s ? s[0].toUpperCase() + s.slice(1) : s)
-
-/** An id written the way designers read it: "whenACardIsPlayed" shows as "When a card is played". Ids stay valid identifiers. */
-export function humanName(id: string): string {
-  const words = id.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/[_\-.]+/g, ' ').trim().split(/\s+/).filter(Boolean)
-  if (words.length < 2) return id
-  const text = words.map(w => w.toLowerCase()).join(' ')
-  return capital(text)
-}
+export { humanName }
 
 /** A new rule that reacts to an event, titled from it ("When a card is played onto Pile"), ready to fill in on the When, If, Do card. */
 export function addEventRule(def: GameDefinition, choice: EventChoice, rest?: Expr, message?: string, phrase?: string): CmdResult {

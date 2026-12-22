@@ -68,18 +68,32 @@ function useParsed(conds: unknown[]): (Expr | null | undefined)[] | null {
  * condition that tells them apart ("When a piece lands on Board, if the piece that moved is on row 1").
  */
 export function useRuleTitle(def: GameDefinition, id: string): string {
+  return titleWith(def, id, useParsed(titleConds(def, id)))
+}
+
+const phraseOf = (def: GameDefinition, r: RuleDef): string | null => { const e = readEvent(def, r); return e.id === 'other' ? null : eventPhrase(def, choiceOf(e)) }
+const stemOf = (id: string): string => humanName(id).replace(/ (copy|\d+)$/i, '')
+
+/** What tells a rule's title apart: its own condition when the title is "When it becomes true that", else its condition and those of rules with the same event. */
+export function titleConds(def: GameDefinition, id: string): unknown[] {
+  const rule = (def.rules ?? []).find(r => r.id === id)
+  const phrase = rule ? phraseOf(def, rule) : null
+  if (!rule || phrase === null || stemOf(id).toLowerCase() !== `when ${phrase}`.toLowerCase()) return []
+  const read = readEvent(def, rule)
+  if (read.id === 'always') return [read.rest]
+  const twins = (def.rules ?? []).filter(o => o.id !== id && phraseOf(def, o) === phrase)
+  return twins.length > 0 ? [read.rest, ...twins.map(t => readEvent(def, t).rest)] : []
+}
+
+/** The title once those conditions are read. */
+export function titleWith(def: GameDefinition, id: string, nodes: (Expr | null | undefined)[] | null): string {
   const rule = (def.rules ?? []).find(r => r.id === id)
   const base = humanName(id)
-  const read = rule ? readEvent(def, rule) : null
-  const phraseOf = (r: RuleDef): string | null => { const e = readEvent(def, r); return e.id === 'other' ? null : eventPhrase(def, choiceOf(e)) }
-  const phrase = rule ? phraseOf(rule) : null
-  const stem = base.replace(/ (copy|\d+)$/i, '')
-  const twins = phrase !== null && stem.toLowerCase() === `when ${phrase}`.toLowerCase() ? (def.rules ?? []).filter(o => o.id !== id && phraseOf(o) === phrase) : []
-  const nodes = useParsed(twins.length > 0 && rule ? [read?.rest, ...twins.map(t => readEvent(def, t).rest)] : [])
   if (!rule || nodes === null || nodes.length === 0 || !nodes[0]) return base
+  if (readEvent(def, rule).id === 'always') return `When ${sayCondBrief(nodes[0], envForRule(def, rule))}`
   const theirs = new Set(nodes.slice(1).flatMap(n => (n ? andList(n) : [])).map(keyOf))
   const part = andList(nodes[0]).find(n => !theirs.has(keyOf(n)))
-  return part ? `${stem}, if ${sayCondBrief(part, envForRule(def, rule))}` : base
+  return part ? `${stemOf(id)}, if ${sayCondBrief(part, envForRule(def, rule))}` : base
 }
 
 /** "Move the chosen card to your hand, and 2 more steps" for a script. */

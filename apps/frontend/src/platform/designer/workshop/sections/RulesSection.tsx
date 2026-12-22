@@ -6,7 +6,8 @@ import { useDroppable } from '@dnd-kit/core'
 import { phaseScript } from '../../../../engine/phaseRules'
 import type { Expr, GameDefinition, PhaseDef } from '../../../../engine/types'
 import { NumberCard } from '../sentence/Cards'
-import { baseEnv } from '../sentence/env'
+import { baseEnv, envForCalc } from '../sentence/env'
+import { HAND, SUMMARY_WORDS } from '../sentence/words'
 import { ComfortSettings } from '../ComfortCard'
 import { useDesigner } from '../../context'
 import * as C from '../commands'
@@ -19,12 +20,11 @@ import { namesIn } from '../blocks/movesOf'
 import { buildFlow, moveStage, appendAfter, type EditResult } from '../flow/flowModel'
 import { PromptSentenceView } from '../PromptCards'
 import { CalcSentenceView, RoutineSentenceView, StageSentenceView } from '../RuleCards'
-import { useStageLine } from '../RuleCard'
+import { useRuleTitle, useSaidExpr, useStageLine } from '../RuleCard'
 import { GAME, Thing, ThingKind, ThingRow, listThings, thingKey } from '../model'
 import { GameEndBlocks } from '../blocks/GameEnd'
 import { Library, openLibrary } from '../blocks/Library'
 import { blocksOf } from '../blocks/blockModel'
-import { humanName } from '../rules/addWhen'
 import { RulesAdd } from '../drawer/RulesAdd'
 import { ValueDetails } from '../drawer/ValueDetails'
 import { applyFix, problemsOf } from '../problemWords'
@@ -158,14 +158,24 @@ function Loose({ s, ids }: { s: Shared; ids: string[] }) {
   )
 }
 
+/** The Game end line: "Game end and scoring \u2014 2 rules end the game". */
+export const endLine = (n: number): string => `Game end and scoring${n === 0 ? '' : ` \u2014 ${n === 1 ? '1 rule ends' : `${n} rules end`} the game`}`
+
+/** A rule by its title. */
+function RuleName({ def, id }: { def: GameDefinition; id: string }) { return <>{useRuleTitle(def, id)}</> }
+
 /** A value, question, calculation or routine, by its own editor. */
 function Other({ s, row }: { s: Shared; row: ThingRow }) {
   const { def, update, readOnly } = s
   const t = row.thing
   const index = listIndex(def, t)
   const key = thingKey(t)
+  const f = t.kind === 'calc' ? (def.functions ?? [])[index] : undefined
+  const body = useSaidExpr(f?.body as Expr | undefined, f ? envForCalc(def, f) : baseEnv(def))
+  const words = body !== null && !body.includes(HAND) ? body.split(/\s+/) : []
+  const summary = row.summary || (words.length > SUMMARY_WORDS ? `${words.slice(0, SUMMARY_WORDS).join(' ')}\u2026` : words.join(' '))
   return (
-    <Line text={row.summary ? `${row.name} \u2014 ${row.summary}` : row.name} open={s.open === key} onToggle={() => s.toggle(key, t)} thing={t}>
+    <Line text={summary ? `${row.name} \u2014 ${summary}` : row.name} open={s.open === key} onToggle={() => s.toggle(key, t)} thing={t}>
       {index < 0 ? null : t.kind === 'value' ? <ValueDetails def={def} index={index} update={update} />
         : t.kind === 'prompt' ? <PromptSentenceView def={def} index={index} update={update} readOnly={readOnly} />
         : t.kind === 'routine' ? <RoutineSentenceView def={def} index={index} update={update} readOnly={readOnly} />
@@ -253,10 +263,10 @@ export function RulesSection(props: SectionProps) {
 
         <Section title="Game end" keys={['end', 'comfort']} limit={Infinity}
           line={k => k === 'comfort' ? <Line text="Turn comfort" open={open === 'comfort'} onToggle={() => toggle('comfort')}><ComfortSettings def={def} update={update} /></Line> : (
-          <Line text={`Game end and scoring${enders.length ? ` \u2014 ${enders.length} rule${enders.length === 1 ? '' : 's'} end the game` : ''}`} open={open === 'end'} onToggle={() => toggle('end')}>
+          <Line text={endLine(enders.length)} open={open === 'end'} onToggle={() => toggle('end')}>
             <GameEndBlocks />
             {enders.length > 0 && (
-              <ul className="dz-also-list">{enders.map(r => <li key={r.id}><button type="button" className="dz-use" onClick={() => ws.select({ kind: 'rule', id: r.id })}><span className="dz-use-name">{humanName(r.id)}</span></button></li>)}</ul>
+              <ul className="dz-also-list">{enders.map(r => <li key={r.id}><button type="button" className="dz-use" onClick={() => ws.select({ kind: 'rule', id: r.id })}><span className="dz-use-name"><RuleName def={def} id={r.id} /></span></button></li>)}</ul>
             )}
             {!ownsScore && (finalScore === undefined || finalScore === ''
               ? !readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => setScore(0)}>Add final score</button>
