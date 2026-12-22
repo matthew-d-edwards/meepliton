@@ -255,16 +255,18 @@ function NewGameDialog({ examples, onClose, onCreated }: { examples: DefinitionS
   return (
     <Dialog title="New game" onClose={onClose}>
       <form onSubmit={e => void create(e)}>
-        <fieldset className="dz-fieldset">
-          <legend className="sr-only">Start from</legend>
-          <label className="dz-radio"><input type="radio" name="tpl" checked={template === ''} onChange={() => setTemplate('')} /> Blank</label>
-          {examples.map(x => (
-            <label key={x.id} className="dz-radio"><input type="radio" name="tpl" checked={template === x.id} onChange={() => setTemplate(x.id)} /> {x.name} (copy)</label>
-          ))}
-        </fieldset>
         <div className="dz-field">
           <label className="dz-label" htmlFor="dz-new-name">Name</label>
-          <input id="dz-new-name" type="text" value={name} onChange={e => setName(e.target.value)} autoComplete="off" />
+          <input id="dz-new-name" type="text" value={name} onChange={e => setName(e.target.value)} autoComplete="off" autoFocus />
+        </div>
+        <div className="dz-field">
+          <label className="dz-label" htmlFor="dz-new-from">Start from</label>
+          <select id="dz-new-from" value={template} onChange={e => setTemplate(e.target.value)}>
+            <option value="">Blank</option>
+            <optgroup label="A copy of">
+              {examples.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </optgroup>
+          </select>
         </div>
         {err && <p className="dz-diag dz-diag-error" role="alert"><span aria-hidden="true">{'\u2716'} </span>Error: {err}</p>}
         <div className="dz-actions">

@@ -32,7 +32,7 @@ import { RulesAdd } from '../drawer/RulesAdd'
 import { ValueDetails } from '../drawer/ValueDetails'
 import { hasEnd, problemsOf } from '../problemWords'
 import { runFix } from '../FirstProblem'
-import { AddMove, openAddMove } from '../rules/addMove'
+import { AddMove } from '../rules/addMove'
 import '../problems.css'
 import { overviewOf } from './overviewModel'
 import { SectionHeader } from './SectionHeader'
@@ -94,7 +94,6 @@ function StepSettings({ s, ph, i, last }: { s: Shared; ph: PhaseDef; i: number; 
       <StepWho def={def} stageId={ph.id} update={update} readOnly={readOnly} />
       {!readOnly && (
         <div className="dz-ri-adds">
-          <AddMove stage={ph.id} label="+ Move" />
           <button type="button" className="dz-quiet" onClick={() => openLibrary()}><span className="sr-only">Add a </span>Ready-made</button>
           {others.length > 0 && (
             <div className="dz-allow">
@@ -140,7 +139,7 @@ function Step({ s, ph, moves: moveIds, n, last, stuck }: { s: Shared; ph: PhaseD
         </Line>
         <li><ul className="dz-tr-lines dz-ov-moves">
           {moves.map(a => <MoveLine key={a.id} a={a} open={s.open === thingKey({ kind: 'action', id: a.id })} onToggle={() => s.toggle(thingKey({ kind: 'action', id: a.id }), { kind: 'action', id: a.id })} update={s.update} chips stage={ph.id} />)}
-          {!s.readOnly && <li><AddMove stage={ph.id} label="+ Move" className="dz-tr-more" /></li>}
+          {!s.readOnly && def.phases.length > 1 && <li><AddMove stage={ph.id} label="+ Move" className="dz-tr-more" /></li>}
         </ul></li>
       </ul>
     </li>
@@ -259,7 +258,7 @@ export function RulesSection(props: SectionProps) {
         <section className="dz-tr-list" aria-label="Turn">
           <div className="dz-tr-head">
             <h3 className="dz-dr-head">Turn</h3>
-            {!readOnly && <button type="button" className="dz-icon-btn dz-tr-plus" aria-label="Add to Turn" title="Add to Turn" aria-haspopup="listbox" onClick={e => openAddMove(undefined, e.currentTarget)}>+</button>}
+            {!readOnly && stages.length < 2 && <AddMove label="+ Move" />}
           </div>
           {stages.length === 0 && !readOnly && <button type="button" className="dz-quiet" onClick={() => commit('Add a step', d => C.addStage(d))}>Add a step</button>}
           <ol className="dz-ov-steps">
