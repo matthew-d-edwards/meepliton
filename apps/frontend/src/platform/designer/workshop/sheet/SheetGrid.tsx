@@ -32,13 +32,12 @@ interface Props {
   onCommit: (r: number, c: number, text: string) => void
   onClear: () => void
   onFill: () => void
-  onAddRow: () => void
   onPaste: (text: string) => void
   onCopy: () => string
   onProblem?: (r: number) => number
 }
 
-export function SheetGrid({ label, unnamed, model, refs, readOnly, sel, setSel, edit, setEdit, onCommit, onClear, onFill, onAddRow, onPaste, onCopy, onProblem }: Props) {
+export function SheetGrid({ label, unnamed, model, refs, readOnly, sel, setSel, edit, setEdit, onCommit, onClear, onFill, onPaste, onCopy, onProblem }: Props) {
   const nR = model.rows.length
   const nC = refs.length
   const table = useRef<HTMLTableElement>(null)
@@ -88,11 +87,10 @@ export function SheetGrid({ label, unnamed, model, refs, readOnly, sel, setSel, 
     if (editRef.current) {
       if (e.key === 'Enter') {
         e.preventDefault(); e.stopPropagation()
-        const last = r === nR - 1
         finish(true)
         if (r < 0) move({ r: 0, c }, false)
         else if (e.shiftKey) move({ r: r - 1, c }, false)
-        else if (last && !readOnly) { onAddRow(); pending.current = true; setSel({ a: { r: r + 1, c }, f: { r: r + 1, c } }) } else move({ r: r + 1, c }, false)
+        else move({ r: Math.min(nR - 1, r + 1), c }, false)
       } else if (e.key === 'Tab') {
         e.preventDefault(); e.stopPropagation()
         finish(true)

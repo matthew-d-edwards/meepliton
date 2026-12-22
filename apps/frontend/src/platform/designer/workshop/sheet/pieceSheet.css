@@ -96,3 +96,5 @@
 
 .dz-ps-note { font-size: .875rem; color: var(--text-primary); }
 .dz-ps-many input.dz-ps-list { width: 9rem; }
+.dz-ps-gets { display: inline-flex; align-items: center; gap: var(--space-1); }
+.dz-ps-num { width: 4.5rem; min-height: 36px; background: var(--surface-float); color: var(--text-bright); border: 1px solid var(--edge-subtle); border-radius: var(--radius-sm); padding: 0 var(--space-2); font-family: var(--font-body); }

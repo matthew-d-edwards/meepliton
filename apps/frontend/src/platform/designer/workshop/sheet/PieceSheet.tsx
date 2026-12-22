@@ -8,7 +8,6 @@ import { usesOfColumn } from '../model'
 import { dieSets } from '../sentence/dice'
 import { UseList, uniqueUses } from '../UseList'
 import { Dialog } from '../../ui'
-import { setCount } from '../../tabs/PiecesTab'
 import { FaceControls } from './FaceControls'
 import { isSuitColumn, readColour, withSeatColour, readLabel, writeColour, writeLabel } from './faceModel'
 import { parseTsv, toTsv } from './paste'
@@ -16,7 +15,7 @@ import { buildPreset, listValues, SHEET_PRESETS } from './presets'
 import { SheetGrid, rangeOf } from './SheetGrid'
 import type { Edit, Sel } from './SheetGrid'
 import { setPerPlayer, startsWrong } from './pieceFlags'
-import { placementsOf, settlePlacing, startInPlace, startOn, startOnSoleBoard, startOns } from '../boardEdit/placing'
+import { placementsOf, settlePlacing, startInPlace, startOn, startOns } from '../boardEdit/placing'
 import { IconBtn, PasteBox, PopList } from './SheetBits'
 import type { MenuItem } from './SheetBits'
 import type { SheetModel } from './sheetModel'
@@ -40,7 +39,6 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
   const ws = useWorkshop()
   const set = def.components[index]
   const [pending, setPending] = useState<string[]>([])
-  const [countOn, setCountOn] = useState(false)
   const [sel, setSel] = useState<Sel>({ a: { r: 0, c: 0 }, f: { r: 0, c: 0 } })
   const [edit, setEdit] = useState<Edit | null>(null)
   const [status, setStatus] = useState('')
@@ -50,7 +48,8 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
   const [typed, setTyped] = useState('')
 
   const model: SheetModel = useMemo(() => ({ ...base, columns: [...base.columns, ...pending.filter(c => !base.columns.includes(c))] }), [base, pending])
-  const showCount = countOn || base.count !== 1 || base.rows.some(r => r.count !== undefined && r.count !== base.count)
+  // The count of each row is the field in the foot; a column only shows when rows have counts of their own.
+  const showCount = base.rows.some(r => r.count !== undefined && r.count !== base.count)
   const refs = useMemo(() => columnRefs(model, showCount), [model, showCount])
   const nR = model.rows.length
 
@@ -114,8 +113,6 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
     apply(next, `Filled ${cells} cell${cells === 1 ? '' : 's'} down from row ${range.r0 + 1}`)
   }
 
-  const addRowEnd = (): void => { apply(addRow(cur.current), `Row ${cur.current.rows.length + 1} added`) }
-
   const pasteCells = (text: string): void => {
     const matrix = parseTsv(text)
     if (matrix.length === 0) return
@@ -156,7 +153,7 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
     rename: (): void => { if (colRef?.k === 'prop') { setSel({ a: { r: -1, c: active.c }, f: { r: -1, c: active.c } }); setEdit({ r: -1, c: active.c, draft: colRef.name }) } },
     remove: (): void => {
       if (colRef?.k === 'prop') { if (applyGuarded(removeColumn(cur.current, colRef.name), `Column ${colRef.name} removed`)) setSel({ a: { r: active.r, c: 0 }, f: { r: active.r, c: 0 } }) }
-      else if (colRef?.k === 'count') { setCountOn(false); apply(clearCounts(cur.current), 'Count column hidden') }
+      else if (colRef?.k === 'count') apply(clearCounts(cur.current), 'Row counts cleared')
     },
   }
   function clearCounts(m: SheetModel): SheetModel {
@@ -186,7 +183,6 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
           return nd
         }
         : undefined
-      setCountOn(res.model.count !== 1)
       if (applyGuarded({ ...res.model, columns: res.model.columns }, `${p.label} added`, after)) setSel({ a: { r: 0, c: 0 }, f: { r: 0, c: 0 } })
     },
   }))
@@ -196,7 +192,6 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
     { id: 'cost', label: 'Cost', onSelect: () => newColumn('cost') },
     { id: 'colour', label: 'Colour', onSelect: () => newColumn('colour') },
     { id: 'picture', label: 'Picture', onSelect: () => newColumn('picture') },
-    { id: 'count', label: showCount ? 'Count (shown)' : 'Count', disabled: showCount, onSelect: () => { setCountOn(true); setStatus('Count column shown') } },
   ]
 
   const moreItems: MenuItem[] = [
@@ -209,7 +204,6 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
   const zones = (def.zones ?? []).filter(z => z.scope === (set.scope === 'player' ? 'player' : 'shared') && z.id)
   const onBoards = (def.boards ?? []).filter(b => b.id && !dieSets(def).some(d => d.id === set.id)).filter(b => startOns(def, set.id).some(x => x.board === b.id) || placementsOf(def).some(p => p.piece === set.id && p.board === b.id))
   const placed = onBoards.find(b => placementsOf(def).some(p => p.piece === set.id && p.board === b.id))
-  const total = setCount(set)
   const note = startsWrong(def, set)
   const perHelp = useHelp('Each player gets their own set')
   const startHelp = useHelp('Where the pieces start')
@@ -219,7 +213,6 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
       <FaceControls def={def} set={set} model={model} row={Math.max(0, active.r)} update={update} readOnly={readOnly} />
 
       <div className="dz-ps-bar" role="toolbar" aria-label="Sheet tools">
-        <span className="dz-count-chip" title={set.scope === 'player' ? 'Pieces each player has' : 'Pieces in this type'} aria-label={set.scope === 'player' ? `${total} pieces each` : `${total} pieces`}>{set.scope === 'player' ? `${total} each` : total}</span>
         {!readOnly && (
           <>
             <PopList icon="presets" label="Presets" text="Presets" items={presetItems}
@@ -238,7 +231,7 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
                   </label>
                 </>
               } />
-            <IconBtn icon="rowAdd" label="Add a row below" onClick={rowOps.add} />
+            <IconBtn icon="rowAdd" label="+ Row" onClick={rowOps.add} />
             <IconBtn icon="rowDup" label="Duplicate row" disabled={active.r < 0} why="Pick a row first" onClick={rowOps.dup} />
             <IconBtn icon="trash" label="Remove row" disabled={active.r < 0 || nR <= range.r1 - range.r0 + 1} why={active.r < 0 ? 'Pick a row first' : 'Keep one row'} onClick={rowOps.del} />
             <PopList icon="colAdd" label="More" text="More" items={moreItems} />
@@ -252,12 +245,24 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
           unnamed={set.id.charAt(0).toUpperCase() + set.id.slice(1)}
           model={model} refs={refs} readOnly={readOnly}
           sel={selection} setSel={setSel} edit={edit} setEdit={setEdit}
-          onCommit={onCommit} onClear={clearSelected} onFill={fill} onAddRow={addRowEnd} onPaste={pasteCells} onCopy={copyCells}
+          onCommit={onCommit} onClear={clearSelected} onFill={fill} onPaste={pasteCells} onCopy={copyCells}
         />
       </div>
 
       <div className="dz-ps-foot">
-        <label className="dz-ps-ctl-name" htmlFor="dz-ps-zone" title="Where the pieces start">Starts in</label>
+        {set.scope === 'player' || !readOnly ? (
+          <label className="dz-check dz-ps-per" title="Each player gets their own set">
+            <input type="checkbox" checked={set.scope === 'player'} disabled={readOnly} aria-describedby={[perHelp.id, note ? 'dz-ps-note' : undefined].filter(Boolean).join(' ') || undefined}
+              onChange={e => update(d => settlePlacing(withSeatColour(setPerPlayer(d, set.id, e.target.checked), set.id), set.id))} /> Each player
+          </label>
+        ) : null}
+        {perHelp.node}
+        <label className="dz-ps-ctl-name dz-ps-gets">{set.scope === 'player' ? 'gets' : 'Count'}
+          <input type="number" className="dz-ps-num" min={1} max={500} value={model.count} disabled={readOnly} aria-label={set.scope === 'player' ? 'How many each player gets' : 'How many'}
+            onChange={e => { const n = Math.max(1, Math.min(500, Math.round(Number(e.target.value)) || 1)); apply({ ...clearCounts(cur.current), count: n }) }} />
+          {nR > 1 && <span className="dz-ps-none"> of each</span>}
+        </label>
+        <label className="dz-ps-ctl-name" htmlFor="dz-ps-zone" title="Where the pieces start">in</label>
         {startHelp.node}
         <select id="dz-ps-zone" className="dz-ps-sel" aria-describedby={startHelp.id} value={placed ? `on:${placed.id}` : set.zone} disabled={readOnly}
           onChange={e => {
@@ -269,11 +274,6 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
           {zones.map(z => <option key={z.id} value={z.id}>{z.label || z.id}{z.scope === 'player' ? ' (each player)' : ''}</option>)}
           {onBoards.map(b => <option key={b.id} value={`on:${b.id}`}>{b.label || b.id}, first space</option>)}
         </select>
-        <label className="dz-check dz-ps-per" title="Each player gets their own set">
-          <input type="checkbox" checked={set.scope === 'player'} disabled={readOnly} aria-describedby={[perHelp.id, note ? 'dz-ps-note' : undefined].filter(Boolean).join(' ') || undefined}
-            onChange={e => update(d => { const n = settlePlacing(withSeatColour(setPerPlayer(d, set.id, e.target.checked), set.id), set.id); return e.target.checked ? startOnSoleBoard(n, set.id) : n })} /> Each player
-        </label>
-        {perHelp.node}
         {note && <span id="dz-ps-note" className="dz-ps-note" role="status">{note}</span>}
       </div>
 

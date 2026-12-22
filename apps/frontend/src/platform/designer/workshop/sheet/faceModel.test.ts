@@ -19,14 +19,9 @@ describe('colour per player', () => {
     const shared = { ...d, components: d.components.map(c => ({ ...c, scope: undefined })) } as GameDefinition
     expect(readColour(withSeatColour(shared, 'marker'), 'marker').kind).toBe('none')
   })
-  it('a set each player has is drawn as round discs, unless the table has its own outline or holds cards', () => {
+  it('ticking per player changes the colour only, never the shape or label', () => {
     const d = withSeatColour(game('player'), 'marker')
-    expect(d.view?.card?.outline).toBe('"round"')
-    expect(d.view?.card?.label).toBe('""')
-    expect(d.view?.card?.aspect).toBe('100')
-    const own = { ...game('player'), view: { card: { outline: '"rect"' } } } as unknown as GameDefinition
-    expect(withSeatColour(own, 'marker').view?.card?.outline).toBe('"rect"')
-    const deck = { ...game('player'), components: [{ id: 'marker', zone: 'home', scope: 'player', product: { suit: ['a'], rank: ['1'] }, count: 1 }] } as unknown as GameDefinition
-    expect(withSeatColour(deck, 'marker').view?.card?.outline).toBeUndefined()
+    expect(d.view?.card?.outline).toBeUndefined()
+    expect(d.view?.card?.label).toBeUndefined()
   })
 })

@@ -37,3 +37,16 @@ describe('per player drops the place it leaves', () => {
     expect(d.zones[0].scope).toBe('player')
   })
 })
+
+describe('ticking Each player', () => {
+  it('changes ownership, its supply and colour only: no board spaces, no new start rule, same face', async () => {
+    const { withSeatColour } = await import('./faceModel')
+    const { settlePlacing, placementsOf } = await import('../boardEdit/placing')
+    const d0 = { components: [{ id: 'man', zone: 'table', count: 1 }], zones: [{ id: 'table', scope: 'shared', visibility: 'public' }], boards: [{ id: 'board', label: 'Board', generate: { kind: 'grid', rows: 4, cols: 4 } }], view: {}, setup: [] } as unknown as GameDefinition
+    const d = settlePlacing(withSeatColour(setPerPlayer(d0, 'man', true), 'man'), 'man')
+    expect(placementsOf(d)).toEqual([])
+    expect(d.view?.card?.label).toBeUndefined()
+    expect(d.components[0]).toMatchObject({ scope: 'player', count: 1 })
+    expect(d.zones.find(z => z.id === d.components[0].zone)).toMatchObject({ scope: 'player' })
+  })
+})

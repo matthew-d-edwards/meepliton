@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GameDefinition } from '../../../../engine/types'
 import { setPerPlayer } from '../sheet/pieceFlags'
-import { neverOnBoard, placeOn, placementsOf, settlePlacing, sharesStart, startOn, startOnSoleBoard, startOns } from './placing'
+import { neverOnBoard, placeOn, placementsOf, settlePlacing, sharesStart, startOn, startOns } from './placing'
 
 const base = (): GameDefinition => ({
   engine: 1, meta: { name: 'T', minPlayers: 2, maxPlayers: 2 }, vars: [],
@@ -69,17 +69,6 @@ describe('pieces starting on a board', () => {
 
   it('offers each piece the first space of each board, never a die', () => {
     expect(startOns(race()).map(s => `${s.piece}@${s.board}:${s.space}`)).toEqual(['piece@track:0'])
-  })
-
-  it('puts a new per-player piece on the only board, and stops offering it', () => {
-    const d = startOnSoleBoard(race(), 'piece')
-    expect(placementsOf(d).map(p => `${p.piece}@${p.board}:${p.at}`)).toEqual(['piece@track:0'])
-    expect(startOns(d)).toEqual([])
-  })
-
-  it('leaves a game with two boards alone', () => {
-    const d = { ...race(), boards: [...race().boards!, { id: 'b2', label: 'B2', generate: { kind: 'track', count: 4 } }] } as GameDefinition
-    expect(startOnSoleBoard(d, 'piece')).toBe(d)
   })
 
   it('says when a move uses your pieces on a board that no piece ever gets onto, and the fix clears it', () => {

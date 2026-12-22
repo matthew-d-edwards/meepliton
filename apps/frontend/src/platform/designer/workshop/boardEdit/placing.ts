@@ -267,15 +267,6 @@ export function startOns(def: GameDefinition, piece?: string): StartOn[] {
 export const startOn = (def: GameDefinition, s: StartOn): Edit =>
   placeOn(def, { piece: s.piece, owner: defaultOwner(def, s.piece) === 'none' ? 'none' : 'each', board: s.board, ids: [s.space] })
 
-/** A new per-player piece, in a game with exactly one board, starts on that board's first space. */
-export function startOnSoleBoard(def: GameDefinition, piece: string): GameDefinition {
-  const c = def.components.find(x => x.id === piece)
-  if ((def.boards ?? []).length !== 1 || c?.scope !== 'player') return def
-  const s = startOns(def, piece)[0]
-  const r = s && !needsSteps(def) ? startOn(def, s) : null
-  return r && !('error' in r) ? r.def : def
-}
-
 /** Pieces that a move or rule takes "from your pieces on a board" while nothing ever puts a piece there: the piece to put on it, and where. */
 export function neverOnBoard(def: GameDefinition): StartOn[] {
   const units: unknown[] = [

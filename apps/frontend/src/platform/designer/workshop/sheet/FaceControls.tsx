@@ -89,7 +89,7 @@ export function FaceControls({ def, set, model, row, update, readOnly }: { def: 
           <select id="dz-ps-colby" className="dz-ps-sel" value={colour.kind === 'by' ? colour.col : colour.kind === 'custom' ? '__rule' : colour.kind === 'seat' ? '__seat' : ''} disabled={readOnly} onChange={e => { if (e.target.value !== '__rule') setColourColumn(e.target.value) }}>
             <option value="">{'\u2014'}</option>
             {colour.kind === 'custom' && <option value="__rule">Custom</option>}
-            {(set.scope === 'player' || colour.kind === 'seat') && <option value="__seat">Each player</option>}
+            {(set.scope === 'player' || colour.kind === 'seat') && <option value="__seat">Player's colour</option>}
             {cols.map(c => <option key={c} value={c}>{c}</option>)}
           </select>
         </div>
