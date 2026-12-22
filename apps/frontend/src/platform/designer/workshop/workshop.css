@@ -399,3 +399,6 @@ button.dz-chip:hover { border-color: var(--neon-cyan); background: var(--surface
 .dz-bar-first .btn { flex: none; white-space: nowrap; }
 .dz-first-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; word-break: normal; overflow-wrap: normal; white-space: normal; line-height: 1.2; font-size: .875rem; min-width: 0; text-align: left; }
 @media (max-width: 1100px) { .dz-bar-first { display: none; } }
+
+/* A placeholder never looks like a value that was filled in. */
+.dz-workshop input::placeholder, .dz-workshop textarea::placeholder, .dz-dialog input::placeholder { color: var(--text-primary); font-style: italic; opacity: .65; }

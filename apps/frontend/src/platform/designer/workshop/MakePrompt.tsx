@@ -31,19 +31,21 @@ function Actions({ ok, onCancel }: { ok: string; onCancel?: () => void }) {
 function DeckForm({ onDone }: { onDone: (a: MadeAnswer, own: boolean) => void }) {
   const [decks, setDecks] = useState('1')
   const [mode, setMode] = useState<Number3>('none')
-  const [worth, setWorth] = useState<Record<string, string>>({ ...DEFAULT_WORTH })
+  const [faces, setFaces] = useState(DEFAULT_WORTH.J)
+  const [ace, setAce] = useState(DEFAULT_WORTH.A)
+  const worth = { A: ace, J: faces, Q: faces, K: faces }
   const [limit, setLimit] = useState('21')
-  const bad = (['A', 'J', 'Q', 'K'] as const).some(k => parseWorth(worth[k]) === null)
-  const alt = Array.isArray(parseWorth(worth.A))
+  const bad = parseWorth(faces) === null || parseWorth(ace) === null
+  const alt = Array.isArray(parseWorth(ace))
   const submit = (e: React.FormEvent): void => {
     e.preventDefault()
     if (mode === 'face' && bad) return
     onDone({ kind: 'deck', a: { ...DEFAULT_DECK, decks: Math.max(1, Math.trunc(Number(decks)) || 1), number: mode === 'face', worth, limit: Math.trunc(Number(limit)) || 21 } }, mode === 'own')
   }
-  const w = (k: string, label: string) => (
+  const w = (label: string, value: string, set: (v: string) => void) => (
     <label className="dz-mp-w">{label}
-      <input type="text" value={worth[k]} aria-label={`${label} counts as`} aria-invalid={mode === 'face' && parseWorth(worth[k]) === null || undefined}
-        onFocus={e => { setMode('face'); e.currentTarget.select() }} onChange={e => setWorth({ ...worth, [k]: e.target.value })} />
+      <input type="text" value={value} aria-label={`${label} count as`} aria-invalid={parseWorth(value) === null || undefined}
+        onFocus={e => { setMode('face'); e.currentTarget.select() }} onChange={e => set(e.target.value)} />
     </label>
   )
   return (
@@ -57,7 +59,7 @@ function DeckForm({ onDone }: { onDone: (a: MadeAnswer, own: boolean) => void })
         <label><input type="radio" name="mp-num" checked={mode === 'face'} onChange={() => setMode('face')} /> Number cards count their number</label>
         {mode === 'face' && (
           <div className="dz-mp-ws">
-            {w('J', 'J')}{w('Q', 'Q')}{w('K', 'K')}{w('A', 'A')}
+            {w('J Q K =', faces, setFaces)}{w('A =', ace, setAce)}
             {alt && <label className="dz-mp-w">Best total not over<input type="number" min={2} max={999} value={limit} onChange={e => setLimit(e.target.value)} /></label>}
           </div>
         )}
@@ -86,7 +88,7 @@ function PlaceForm({ itemId, onDone }: { itemId: string; onDone: (a: MadeAnswer,
         <button type="button" role="radio" aria-checked={seen === (whose === 'player' ? 'owner' : 'hidden')} className="dz-quiet" onClick={() => setSeen(whose === 'player' ? 'owner' : 'hidden')}>{whose === 'player' ? 'Only them' : 'No one'}</button>
       </div>
       {whose === 'shared' && (
-        <label className="dz-mp-row">Name <input data-initial type="text" value={label} placeholder="Name this spot" onChange={e => setLabel(e.target.value)} /></label>
+        <label className="dz-mp-row">Name <input data-initial autoFocus type="text" value={label} placeholder="Name this spot" onChange={e => setLabel(e.target.value)} /></label>
       )}
       <Actions ok="Add" />
     </form>

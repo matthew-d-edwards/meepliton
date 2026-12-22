@@ -10,10 +10,13 @@ export function blurOnWheel(e: Pick<WheelEvent, 'target'>): void {
 /** A number field that gets focus selects its whole value, so typing replaces it (typing 2 into "1" must not make 12). */
 export function selectOnFocus(e: Pick<FocusEvent, 'target'>): void {
   const t = e.target
-  if (!(t instanceof HTMLInputElement) || t.type !== 'number') return
+  // A number field is a number input or the text box a number slot of a sentence uses.
+  if (!(t instanceof HTMLInputElement) || !(t.type === 'number' || t.classList.contains('dz-numbox-in') || t.inputMode === 'numeric')) return
   t.select()
-  // The mouse-up that ends the click would put the caret back; swallow that one.
-  t.addEventListener('mouseup', ev => ev.preventDefault(), { once: true })
+  // A click places the caret after the focus event, and its mouse-up would do so again: select once more after the click settles and swallow that mouse-up.
+  const again = window.setTimeout(() => { if (document.activeElement === t) t.select() }, 0)
+  t.addEventListener('mouseup', ev => { ev.preventDefault(); window.clearTimeout(again); if (document.activeElement === t) t.select() }, { once: true })
+  t.addEventListener('blur', () => window.clearTimeout(again), { once: true })
 }
 
 export function useNoWheelNumbers(): void {

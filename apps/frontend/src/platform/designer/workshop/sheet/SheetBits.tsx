@@ -1,5 +1,5 @@
 // Small parts of the piece sheet: toolbar icons, a pop-over list for buttons that open choices, and the paste box.
-import { KeyboardEvent, ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { KeyboardEvent, ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Dialog } from '../../ui'
 import { looksLikeHeader, parseTsv } from './paste'
 
@@ -44,7 +44,7 @@ export function ColumnName({ onAdd }: { onAdd: (name: string) => string }) {
   const [bad, setBad] = useState('')
   return (
     <form className="dz-ps-ask" aria-label="New column" onSubmit={e => { e.preventDefault(); setBad(onAdd(name)) }}>
-      <label className="dz-ps-many"><span>Name</span><input type="text" value={name} placeholder="points" aria-label="Column name" onChange={e => { setName(e.target.value); setBad('') }} /></label>
+      <label className="dz-ps-many"><span>Name</span><input type="text" value={name} placeholder="Name" aria-label="Column name" onChange={e => { setName(e.target.value); setBad('') }} /></label>
       {bad && <span className="dz-ps-note" role="alert">{bad}</span>}
       <button type="submit" className="btn btn-primary btn-sm dz-tap" disabled={name.trim() === ''}>Add</button>
     </form>
@@ -59,9 +59,20 @@ export function PopList({ icon, label, text, items, disabled }: { icon: SheetIco
   const box = useRef<HTMLDivElement>(null)
   const btn = useRef<HTMLButtonElement>(null)
   const id = useId()
+  // A list opened near the bottom of its panel opens upward when there is more room there, and is scrolled into view either way.
+  const [up, setUp] = useState(false)
+  useLayoutEffect(() => {
+    if (!open || !box.current) { setUp(false); return }
+    const r = box.current.getBoundingClientRect()
+    const b = btn.current?.getBoundingClientRect()
+    const below = window.innerHeight - (b?.bottom ?? r.top)
+    const above = b?.top ?? 0
+    setUp(r.bottom > window.innerHeight - 8 && above > below)
+  }, [open, asking])
   useEffect(() => {
     if (!open) return
-    box.current?.querySelector<HTMLElement>('input, button')?.focus()
+    box.current?.querySelector<HTMLElement>('input, button')?.focus({ preventScroll: true })
+    box.current?.scrollIntoView?.({ block: 'nearest' })
     const away = (e: MouseEvent): void => { if (!box.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) { setOpen(false); setAsking(null) } }
     document.addEventListener('mousedown', away)
     return () => document.removeEventListener('mousedown', away)
@@ -80,7 +91,7 @@ export function PopList({ icon, label, text, items, disabled }: { icon: SheetIco
         {text ? <span className="dz-ps-btn-text">{text}</span> : <SheetIcon name={icon} />}<span aria-hidden="true" className="dz-ps-caret">{'\u25BE'}</span>
       </button>
       {open && (
-        <div ref={box} id={id} className="dz-ps-poplist" role="group" aria-label={label} onKeyDown={key}>
+        <div ref={box} id={id} className="dz-ps-poplist" data-up={up || undefined} role="group" aria-label={label} onKeyDown={key}>
           {asking?.ask ? asking.ask(close) : items.map(it => (
             <button key={it.id} type="button" className="dz-ps-popitem" disabled={it.disabled} onClick={() => { if (it.ask) setAsking(it); else { close(); it.onSelect() } }}>{it.label}{it.ask ? ' \u2026' : ''}</button>
           ))}

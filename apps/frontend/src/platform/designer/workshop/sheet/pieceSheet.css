@@ -113,3 +113,4 @@
 @media (pointer: coarse) { .dz-fill-word input { min-height: 44px; } }
 .dz-fill-word input[aria-invalid="true"] { border-color: var(--neon-orange); }
 .dz-fill-word abbr { text-decoration: none; color: var(--neon-orange); }
+.dz-ps-poplist[data-up] { top: auto; bottom: calc(100% + var(--space-1)); }

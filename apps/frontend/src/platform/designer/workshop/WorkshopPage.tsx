@@ -279,7 +279,8 @@ export default function WorkshopPage() {
     if (coalesce !== undefined) return true
     announce(toldUndo.current ? res.message : `${res.message} Undo with Control Z.`)
     toldUndo.current = true
-    showToast(res.def === cur ? res.message : label, res.def === cur)
+    // What the Workshop wrote on its own ("Also: ...") is said in the toast itself, never only in the history.
+    showToast(res.def === cur ? res.message : res.message.includes('Also:') ? res.message : label, res.def === cur)
     return true
   }, [readOnly, applyDef, select, requestFocus, announce, showToast])
 

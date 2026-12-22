@@ -2,7 +2,7 @@
 // panel afterwards; what is written on top (a total for each place the pieces can reach) is named in the same message.
 import type { ComponentSet, GameDefinition } from '../../../engine/types'
 import * as C from './commands'
-import { setSeen, setWhose } from './drawer/placeModel'
+import { setSeen, setWhose, tableAfterWho } from './drawer/placeModel'
 import { readLabel } from './sheet/faceModel'
 import { addColumn, fillFrom, namingColumns, parseWorth, readSheet, writeSheet } from './sheet/sheetModel'
 import { DEFAULT_LIMIT, findTotal, hasAlternatives, totalVar, withLimit } from './total'
@@ -50,7 +50,7 @@ export function withTotals(d: GameDefinition): { def: GameDefinition; added: str
       if (skip.has(z.id) || findTotal(out, { place: z.id, prop })) continue
       const r = C.addTotal(out, z.id, prop)
       if (!r) continue
-      out = r.def
+      out = r.select?.kind === 'value' && z.scope === 'shared' ? tableAfterWho(r.def, r.select.id, 'shared', 'value') : r.def
       added.push(z.scope === 'player' ? `${r.def.vars.find(v => v.id === r.select?.id)?.label ?? prop} (each player)` : r.def.vars.find(v => v.id === r.select?.id)?.label ?? prop)
     }
   }

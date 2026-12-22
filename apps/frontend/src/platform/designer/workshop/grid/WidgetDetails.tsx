@@ -18,7 +18,9 @@ export function WidgetDetails({ def, widget: w, name, readOnly, style, apply, on
   const [text, setText] = useState(w.text ?? '')
   const [alt, setAlt] = useState(w.alt ?? '')
   const first = useRef<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null>(null)
-  useEffect(() => { first.current?.focus() }, [])
+  const box = useRef<HTMLDivElement>(null)
+  // A popup that opens near the bottom of the table scrolls into view: its last row and its Done button are never cut off.
+  useEffect(() => { first.current?.focus({ preventScroll: true }); box.current?.scrollIntoView?.({ block: 'nearest' }) }, [])
   useEffect(() => { setLabel(typeof w.label === 'string' ? w.label : ''); setText(w.text ?? ''); setAlt(w.alt ?? '') }, [w.id, w.label, w.text, w.alt])
   const noHeading = w.label === false
   const assets = (def.assets ?? []).filter(a => (a as { kind?: string }).kind === undefined || (a as { kind?: string }).kind === 'image')
@@ -32,7 +34,7 @@ export function WidgetDetails({ def, widget: w, name, readOnly, style, apply, on
   const fitDefault = (['board', 'value', 'values', 'turn', 'title', 'clock', 'button', 'picture'] as string[]).includes(w.type) ? 'fit' : 'scroll'
   return (
     <div
-      className="dz-gr-details" role="group" aria-label={`${name}: settings`} style={style}
+      ref={box} className="dz-gr-details" role="group" aria-label={`${name}: settings`} style={style}
       onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose() } }}
       onPointerDown={e => e.stopPropagation()}
     >

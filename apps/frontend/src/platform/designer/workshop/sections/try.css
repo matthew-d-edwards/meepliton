@@ -88,4 +88,3 @@
 .dz-workshop .try-offer [role='radio'][aria-checked='true'] { border-color: var(--accent); color: var(--accent); }
 .dz-workshop .try-offer-note { color: var(--text-muted); }
 .dz-workshop .try-offer input[type='text'] { width: 9em; }
-.dz-workshop .try-offer input::placeholder { color: var(--text-muted); font-style: italic; }

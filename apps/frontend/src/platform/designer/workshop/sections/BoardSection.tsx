@@ -68,7 +68,7 @@ export function BoardSection({ section, def, readOnly, commit, table, showProble
   const add = (itemId: string, label: string, at?: { x: number; y: number }, answer?: MadeAnswer): void => {
     if (!answer && ASKING.includes(itemId) && !readOnly) { setAsking({ itemId, ...(at ? { at } : {}) }); return }
     let made: AddOk | null = null
-    const ok = commit(`Add ${label}`, d => {
+    const build = (d: typeof def): { def: typeof def; message: string; also: string } | null => {
       const r = addItem(d, itemId, { layout, ...(at ? { at } : {}) })
       if (!r.ok) { announce(r.message); return null }
       made = r
@@ -78,10 +78,17 @@ export function BoardSection({ section, def, readOnly, commit, table, showProble
       if (answer?.kind === 'place' && r.select?.kind === 'place') out = placeMade(out, pid, answer.a)
       // Every place the numbered pieces can reach shows its total; say which were added.
       const t = withTotals(out)
-      out = t.def
-      const also = t.added.length > 0 ? ` Also: ${t.added.join(' \u00B7 ')}.` : ''
+      // What was asked changes what the message says (it is read after the answers, not before).
+      const zone = answer?.kind === 'place' ? t.def.zones.find(z => z.id === pid) : undefined
+      const said = zone ? `Added ${zone.label || zone.id}.` : answer?.kind === 'deck' ? `Added ${answer.a.decks === 1 ? 'a deck' : `${answer.a.decks} decks`} of 52 cards.` : r.message
+      return { def: t.def, message: said, also: t.added.length > 0 ? ` \u00B7 Also: ${t.added.join(' \u00B7 ')}` : '' }
+    }
+    const ok = commit(`Add ${label}`, d => {
+      const b = build(d)
+      if (!b) return null
+      const r = made as AddOk | null
       // The details of a new thing open beside the canvas when there is room; a narrow screen opens them from Edit.
-      return { def: out, message: r.message + also, ...(rail && r.select ? { select: r.select } : {}) }
+      return { def: b.def, message: b.message + b.also, ...(rail && r?.select ? { select: r.select } : {}) }
     })
     const m = made as AddOk | null
     if (ok && m && m.widgetId) window.setTimeout(() => canvas.current?.focusWidget(m.widgetId), 30)
