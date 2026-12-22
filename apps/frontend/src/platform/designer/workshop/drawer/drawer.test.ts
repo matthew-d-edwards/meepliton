@@ -64,6 +64,17 @@ describe('a place each player has shows in their own panel, not in a box of its 
     expect(boxes(tableAfterWho(mine, id, 'shared'), id)).toBe(1)
     expect(tableAfterWho(d, id, 'shared')).toBe(d)
   })
+  it('a value handed to each player loses its box, and handed back gets one', () => {
+    const d0 = table()
+    const d = { ...d0, vars: [...d0.vars, { id: 'tally', label: 'Tally', scope: 'shared' as const, initial: 0, show: true }] }
+    const withBox = G.addWidget(d, { type: 'value', of: 'tally' })
+    const base = withBox.ok ? withBox.def : d
+    const count = (x: GameDefinition): number => (x.table?.widgets ?? []).filter(w => w.type === 'value' && w.of === 'tally').length
+    expect(count(base)).toBe(1)
+    const mine = tableAfterWho(base, 'tally', 'player', 'value')
+    expect(count(mine)).toBe(0)
+    expect(count(tableAfterWho(mine, 'tally', 'shared', 'value'))).toBe(1)
+  })
   it('adding a place each player has from the palette puts no box for it on the table', () => {
     const d = table()
     const r = addItem({ ...d, table: d.table }, 'hand')

@@ -13,6 +13,7 @@ import { usesOf } from '../workshop/model'
 import { useRuleText } from '../workshop/advanced'
 import { Fold } from '../workshop/drawer/Fold'
 import { Group, Pick, Seg } from '../workshop/drawer/controls'
+import { tableAfterWho } from '../workshop/drawer/placeModel'
 import { SeenBy } from '../workshop/drawer/WhoSees'
 import { PropertyFields } from './PropertyDecl'
 import type { Decl } from './PropertyDecl'
@@ -95,7 +96,12 @@ export function ValueList({ path, def, owner, whose, update, startOpen = false, 
   const vars = valuesOf(def, owner)
   const game = owner.kind === 'game'
   const canOwn = owner.kind === 'piece' || (game ? owner.id === 'player' : whose === 'player')
-  const write = (next: ValueDef[]): void => update(d => withValues(d, owner, next))
+  // A game value that changes hands leaves (or joins) the table's own boxes: a player's value shows in the player's panel.
+  const write = (next: ValueDef[]): void => update(d => {
+    const out = withValues(d, owner, next)
+    if (!game) return out
+    return (next as Row[]).reduce((acc, v) => (v.id && (v.scope === 'player') !== (owner.id === 'player') ? tableAfterWho(acc, v.id, v.scope === 'player' ? 'player' : 'shared', 'value') : acc), out)
+  })
   // A game value is told apart from the others by its place in the game's one list of values; so are its problems.
   const at = game ? def.vars.flatMap((v, i) => (v.scope === owner.id ? [i] : [])) : []
   const taken = game ? def.vars.map(x => x.id) : vars.map(x => x.id)

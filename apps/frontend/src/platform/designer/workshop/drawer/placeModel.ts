@@ -79,19 +79,19 @@ export function setSeen(def: GameDefinition, placeId: string, seen: Seen): GameD
 // ── Where a place shows on the table ─────────────────────────────────────────
 
 /**
- * A place each player has is drawn inside each player's own panel, so it has no box of its own on the table; a shared place has one.
- * When a place changes hands, its box goes (or comes) with it, so a player's supply is never left in a box apart from their panel.
+ * A place or value each player has is drawn inside each player's own panel, so it has no box of its own on the table; a shared one has one.
+ * When it changes hands, its box goes (or comes) with it, so a player's supply or score is never left in a box apart from their panel.
  */
-export function tableAfterWho(def: GameDefinition, zoneId: string, scope: 'shared' | 'player'): GameDefinition {
+export function tableAfterWho(def: GameDefinition, zoneId: string, scope: 'shared' | 'player', type: 'zone' | 'value' = 'zone'): GameDefinition {
   const widgets = def.table?.widgets
   if (!Array.isArray(widgets)) return def
-  const boxes = widgets.filter(w => w.type === 'zone' && w.of === zoneId)
+  const boxes = widgets.filter(w => w.type === type && w.of === zoneId)
   if (scope === 'player') {
     let out = def
     for (const w of boxes) { const r = G.deleteWidget(out, w.id); if (r.ok) out = r.def }
     return G.growPanels(out)
   }
   if (boxes.length > 0) return def
-  const r = G.addWidget(def, { type: 'zone', of: zoneId })
+  const r = G.addWidget(def, { type, of: zoneId })
   return r.ok ? r.def : def
 }
