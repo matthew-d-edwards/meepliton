@@ -188,7 +188,8 @@ describe('a round played out', () => {
 })
 describe('following suit until the hands are empty', () => {
   it('is never called stuck', () => {
-    const d = add(add(trick(), 'verb.play', { from: 'hand', onto: 'table', match: ['suit'], at: 'first', ifCan: true }).def, 'end.hand', { place: 'hand', all: true }).def
+    const start = kindOf('verb.play')!.start(trick()) as { set: Settings }
+    const d = add(add(trick(), 'verb.play', { ...start.set, from: 'hand', onto: 'table', match: ['suit'], at: 'first', ifCan: true }).def, 'end.hand', { place: 'hand', all: true }).def
     expect(ownProblems(d).filter(p => JSON.stringify(p).includes('stuck'))).toEqual([])
   })
 })
