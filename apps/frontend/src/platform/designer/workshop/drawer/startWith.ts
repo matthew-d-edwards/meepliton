@@ -9,7 +9,6 @@ import { dieSets } from '../sentence/dice'
 import { zoneLabel } from '../sentence/env'
 import { dealFromTop, readDeal, readTop, writeDeal } from '../sentence/patterns'
 import { spaced } from '../sentence/words'
-import { startOf } from '../sentence/objectMenu'
 import { GAME } from '../model'
 import { isShuffleStmt } from './placeModel'
 
@@ -138,14 +137,10 @@ export function dealToEach(def: GameDefinition, pile: string): GameDefinition {
   return { ...d, setup: Array.isArray(s) ? [...s, step] : s && s.trim() !== '' ? `${s.trim()}\n${text}` : text }
 }
 
-/** "Deal", from any add menu: the line the draw pile's own "At start\u2026" writes, added and opened. Null when no pile holds cards. */
+/** "Deal", from any add menu: the line the draw pile's own "At start\u2026" writes. Null when no pile holds cards. */
 export function dealAtStart(def: GameDefinition): C.CmdResult | null {
   const pile = def.zones.find(z => z.scope === 'shared' && held(def, z.id).length > 0)
-  const entry = pile && startOf(def, { kind: 'place', id: pile.id }).find(e => e.id === `deal-${pile.id}`)
-  const st = entry?.make?.()
-  // Start steps written as text cannot take a line from a menu; they are edited where they are.
-  if (!entry || !st || (typeof def.setup === 'string' && def.setup.trim() !== '')) return null
-  const steps = Array.isArray(def.setup) ? def.setup : []
-  const next = entry.ensure ? entry.ensure(def) : def
-  return { def: { ...next, setup: [...steps, st] }, message: `Added a deal at the start.${entry.ensure ? ' Also: Hand for each player.' : ''}`, select: GAME, focus: `setup[${steps.length}]` }
+  const next = pile ? dealToEach(def, pile.id) : def
+  if (next === def) return null
+  return { def: next, message: `Added a deal at the start.${next.zones.length > def.zones.length ? ' Also: Hand for each player.' : ''}`, select: GAME, focus: 'setup' }
 }

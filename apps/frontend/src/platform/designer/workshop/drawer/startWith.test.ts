@@ -1,3 +1,4 @@
+import { loadExampleFiles } from '../../../../../scripts/exampleGames'
 import { describe, expect, it } from 'vitest'
 import type { GameDefinition, Stmt } from '../../../../engine/types'
 import { neverDealt } from '../boardEdit/placing'
@@ -6,7 +7,7 @@ import { addItem } from '../palette/items'
 import { applyFix, problemsOf } from '../problemWords'
 import { startOf } from '../sentence/objectMenu'
 import * as C from '../commands'
-import { currentStart, readSource, setStart, startOptions } from './startWith'
+import { currentStart, readSource, setStart, startOptions, dealAtStart } from './startWith'
 
 const add = (d: GameDefinition, id: string): GameDefinition => { const r = addItem(d, id); if (!r.ok) throw new Error(r.message); return r.def }
 const stepsOf = (d: GameDefinition): Stmt[] => (Array.isArray(d.setup) ? d.setup : [])
@@ -135,5 +136,15 @@ describe('a deleted start place', () => {
     const p = problemsOf(broken, [{ severity: 'error', path: 'components[0].zone', message: "Unknown zone 'hand'." }] as never).find(x => x.code === 'start-place-unknown')!
     expect(p.fix?.label).toBe('Start in Draw pile')
     expect(applyFix(broken, p)!.def.components[0].zone).toBe('deck')
+  })
+})
+
+describe('"Deal" from an add menu', () => {
+  it('is written after start steps that are text, adding a hand when there is none', () => {
+    const def = { ...structuredClone(loadExampleFiles().get('crazy-eights') as GameDefinition), setup: 'shuffle(deck);' }
+    const zones = def.zones.filter(z => z.scope !== 'player')
+    const r = dealAtStart({ ...def, zones })
+    expect(r?.message).toBe('Added a deal at the start. Also: Hand for each player.')
+    expect(r?.def.setup).toContain('move(take(reverse(')
   })
 })
