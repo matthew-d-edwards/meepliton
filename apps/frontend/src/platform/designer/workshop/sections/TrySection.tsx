@@ -37,7 +37,7 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
  * Tools are one slim row; "What happened" and "Why can't I...?" sit in a panel that starts closed.
  */
 export function TrySection({
-  section, def, base, settings, trying, check, dirty, readOnly, validateNow, play, jumpToProblem, announce, showProblems,
+  section, def, base, settings, trying, check, dirty, readOnly, validateNow, play, jumpToProblem, announce, showProblems, select,
 }: SectionProps) {
   const t = trying.state
   const wide = useMediaQuery('(min-width: 1101px)')
@@ -49,6 +49,7 @@ export function TrySection({
   const seats = t.response?.players ?? trying.players
   const hasClocks = useMemo(() => gameHasClocks(def, view), [def, view])
   const nextClock = secondsToNextClock(view, t.response?.now)
+  const [edit, setEdit] = useState(false)
   const [panelOpen, setPanelOpen] = useState(false)
   const [toolsOpen, setToolsOpen] = useState(false)
   const panelBtn = useRef<HTMLButtonElement>(null)
@@ -126,7 +127,7 @@ export function TrySection({
   const controls = (inline: boolean): ReactNode => (
     <TryControls t={t} seats={seats} view={view} follow={follow} onFollow={setFollowing} onSeat={pickSeat}
       players={trying.players} playerRange={trying.playerRange} onPlayers={trying.setPlayers}
-      hasClocks={hasClocks} nextClock={nextClock} onStartOver={startOver} onPlayOut={trying.playingOut ? trying.stopPlayOut : trying.playOut} playingOut={trying.playingOut} stacked={inline} inline={inline}
+      hasClocks={hasClocks} nextClock={nextClock} edit={edit} onEditMode={setEdit} onStartOver={startOver} onPlayOut={trying.playingOut ? trying.stopPlayOut : trying.playOut} playingOut={trying.playingOut} stacked={inline} inline={inline}
       compact={!inline && compact}
       tail={inline ? undefined : <>{<ZoomControls zoom={zoom} setZoom={setZoom} />}{panelBtnEl}</>}>
       {settingsPop(inline || compact)}
@@ -145,7 +146,7 @@ export function TrySection({
           : controls(false)}
       </SectionHeader>
       <div className="try-stage">
-        <TryTable def={def} t={t} view={view} fault={trying.fault} onJump={jump} onStartOver={startOver} onShowProblems={showProblems} zoom={zoom} />
+        <TryTable def={def} t={t} view={view} fault={trying.fault} onJump={jump} onStartOver={startOver} onShowProblems={showProblems} zoom={zoom} edit={edit} onEdit={t => select(t)} />
         {panelOpen && wide && !phone && (
           <aside id="try-panel" className="try-panel" aria-label="What happened">
             <div className="try-panel-head">

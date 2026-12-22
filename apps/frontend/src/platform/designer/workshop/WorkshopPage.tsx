@@ -501,7 +501,8 @@ export default function WorkshopPage() {
   const jumpToSource = useCallback((path: string | null, ruleId: string | null): void => {
     const d = defRef.current
     if (!d) return
-    const fromTry = sectionRef.current === 'try'
+    // In Try it a thing opens beside the table; only a start line or other game-wide setting leaves it.
+    const fromTry = sectionRef.current === 'try' && !!path && thingForPath(d, path).kind === 'game'
     if (path) jumpToProblem(path)
     else if (!ruleId) return
     else if ((d.rules ?? []).some(r => r.id === ruleId)) select({ kind: 'rule', id: ruleId })

@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
 
-export type EditKind = 'place' | 'board' | 'space' | 'piece'
+export type EditKind = 'place' | 'board' | 'space' | 'piece' | 'action'
 
 /**
  * Optional, platform-owned context used only by the game designer's live table.

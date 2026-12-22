@@ -52,7 +52,9 @@
 .dz-workshop .try-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .dz-workshop .try-line { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; font-size: .9375rem; color: var(--text-primary); padding-left: var(--space-2); border-left: 2px solid var(--edge-subtle); }
 .dz-workshop .try-why-no { border-left-color: var(--status-error); }
-.dz-workshop .try-show { min-height: 32px; font-size: .875rem; }
+.dz-workshop .try-line { flex-direction: row; align-items: center; flex-wrap: wrap; }
+.dz-workshop .try-edit { min-height: 32px; min-width: 32px; }
+.dz-workshop .try-box[data-edit='true'] :is([data-dz-place], [data-dz-piece], [data-dz-action]) { outline: 1px dashed var(--accent); outline-offset: 1px; cursor: pointer; }
 
 /* Bottom sheet (phones: all the tools; tablets: the panel) */
 .dz-workshop .try-sheet { position: fixed; z-index: 60; left: 0; right: 0; bottom: 0; max-height: 75vh; display: flex; flex-direction: column; background: var(--surface-overlay); border-top: 2px solid var(--edge-strong); border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: var(--glow-inset); }
@@ -80,3 +82,4 @@
 .dz-workshop .try-words .try-w-end { border-left-color: var(--neon-magenta); font-weight: 600; }
 .dz-workshop .try-words .try-w-refused { border-left-color: var(--neon-orange); }
 .dz-workshop .try-hint { margin: 0 0 var(--space-2); font-size: .875rem; color: var(--text-primary); }
+.dz-workshop .try-btn[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); background: var(--surface-float); }

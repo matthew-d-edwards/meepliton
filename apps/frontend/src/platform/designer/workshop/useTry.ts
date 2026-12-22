@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Diagnostic, GameDefinition } from '../../../engine/types'
 import { PreviewResponse, Variant, fetchPreview, variantBody } from './previewApi'
+import { forPreview, withoutHidden } from './try/freeMove'
 
 export interface PlayedMove { seat: number; afterSeconds?: number; action: { type: string; params?: Record<string, unknown> } }
 export interface Refusal { id: number; reason: string }
@@ -82,14 +83,15 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
       const c = new AbortController()
       ctrl.current = c
       setLoading(true)
-      fetchPreview({ content: def, seed, players, actions: moves, viewSeat: seat, ...variantBody(variant) }, c.signal).then(out => {
+      const sent = forPreview(def, moves)
+      fetchPreview({ content: sent.def, seed, players, actions: moves, viewSeat: seat, ...variantBody(variant) }, c.signal).then(out => {
         if (mine !== seq.current) return
         const fresh = pending.current
         pending.current = false
         setLoading(false)
         if (!out.ok) { setError(out.message); setDiagnostics(out.diagnostics); return }
         setError(null); setDiagnostics(out.response.diagnostics ?? [])
-        const r = out.response
+        const r = withoutHidden(out.response, sent.hidden)
         if (r.rejection) {
           const keep = Math.max(0, r.rejection.index)
           if (fresh) { refusalId.current++; setRefusal({ id: refusalId.current, reason: r.rejection.reason }) }

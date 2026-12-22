@@ -3,6 +3,7 @@ import type { ActionBarModel, Selection } from '../useActionPicker'
 import styles from '../styles.module.css'
 import { RichText, spoken } from '../richText'
 import { ariaKey, keyCap } from '../inputs'
+import { useEditHost } from '../EditHostContext'
 
 interface Props {
   bar: ActionBarModel
@@ -17,6 +18,7 @@ interface Props {
 
 export function ActionBar({ bar, targetNoun, selected, selectedLabel, shortcuts = true, onSend, onCancel }: Props) {
   const multi = bar.groups.length > 1
+  const host = useEditHost()
   return (
     <div className={styles.actionBar}>
       {selected.length === 0 && bar.targetActionLabels.length > 0 && (
@@ -25,7 +27,7 @@ export function ActionBar({ bar, targetNoun, selected, selectedLabel, shortcuts 
       {bar.buttons.length > 0 && (
         <div className={styles.buttonRow}>
           {bar.buttons.map(b => (
-            <button key={`${b.action.type}|${JSON.stringify(b.action.params)}`} type="button" className={`btn btn-secondary ${styles.actionBtn}`} aria-keyshortcuts={shortcuts && b.action.input?.key ? ariaKey(b.action.input.key) : undefined} onClick={() => onSend(b.action)}>
+            <button key={`${b.action.type}|${JSON.stringify(b.action.params)}`} type="button" className={`btn btn-secondary ${styles.actionBtn}`} aria-keyshortcuts={shortcuts && b.action.input?.key ? ariaKey(b.action.input.key) : undefined} onClick={() => onSend(b.action)} {...host?.attrs('action', b.action.type)}>
               <RichText text={b.text} />
               {shortcuts && b.action.input?.key && <kbd className={styles.keyCap} aria-hidden="true">{keyCap(b.action.input.key)}</kbd>}
             </button>
@@ -43,6 +45,7 @@ export function ActionBar({ bar, targetNoun, selected, selectedLabel, shortcuts 
                 className={`btn btn-secondary ${styles.actionBtn}`}
                 aria-label={`${spoken(g.label)} ${selectedLabel} as ${spoken(c.text)}`}
                 onClick={() => onSend(c.action)}
+                {...host?.attrs('action', c.action.type)}
               >
                 <RichText text={c.text} />
               </button>

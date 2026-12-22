@@ -11,8 +11,11 @@ import type { JumpToSource } from './TryInsight'
 import { traceWords } from './try/traceWords'
 import { TableZoom, useStageScale } from './useStageScale'
 import { useMediaQuery } from '../ui'
+import { placeAttrs } from './grid/GridCanvas'
+import { Glyph } from './drawer/Glyph'
+import { Thing, pieceTypeOfCard } from './model'
 
-const TRY_HOST: EditHost = { attrs: () => undefined, playing: true }
+const TRY_HOST: EditHost = { attrs: placeAttrs(''), playing: true }
 
 /** The view the person is looking at: the chosen seat's own view. */
 export function seatView(t: TryState): CustomView | null {
@@ -85,6 +88,9 @@ interface ControlsProps {
   players: number
   playerRange: [number, number]
   onPlayers: (n: number) => void
+  /** The Edit switch: a press on the table opens the thing instead of playing it. */
+  edit: boolean
+  onEditMode: (on: boolean) => void
   hasClocks: boolean
   nextClock: number | null
   onStartOver: () => void
@@ -102,7 +108,7 @@ interface ControlsProps {
   compact?: boolean
 }
 
-export function TryControls({ t, seats, view, follow, onFollow, onSeat, players, playerRange, onPlayers, hasClocks, nextClock, onStartOver, onPlayOut, playingOut, children, tail, stacked = false, inline = false, compact = false }: ControlsProps) {
+export function TryControls({ t, seats, view, follow, onFollow, onSeat, players, playerRange, onPlayers, edit, onEditMode, hasClocks, nextClock, onStartOver, onPlayOut, playingOut, children, tail, stacked = false, inline = false, compact = false }: ControlsProps) {
   const seatField = (
     <label className="try-field">
       <span>Seat</span>
@@ -125,6 +131,7 @@ export function TryControls({ t, seats, view, follow, onFollow, onSeat, players,
       </select>
     </label>
   )
+  const editBtn = <button type="button" className="dz-quiet try-btn" aria-pressed={edit} onClick={() => onEditMode(!edit)}><Glyph name="pencil" /> Edit</button>
   const startOver = <button type="button" className="dz-quiet try-btn" onClick={onStartOver}>Start over</button>
   const playOut = <button type="button" className="dz-quiet try-btn" onClick={onPlayOut} disabled={!!view?.result}>{playingOut ? 'Stop' : 'Play it out'}</button>
   const stepBack = <button type="button" className="dz-quiet try-btn" disabled={t.moves.length === 0} title={t.moves.length === 0 ? 'No moves yet' : undefined} onClick={t.stepBack}>Step back</button>
@@ -146,12 +153,14 @@ export function TryControls({ t, seats, view, follow, onFollow, onSeat, players,
     return (
       <div className="try-controls" role="group" aria-label="Test tools">
         {seatField}
+        {playersField}
+        {editBtn}
         {startOver}
         {stepBack}
         {playOut}
         {tail}
         <Pop label="More tools" wide>
-          <div className="try-controls try-stacked">{followBox}{playersField}{timePass(true)}{children}</div>
+          <div className="try-controls try-stacked">{followBox}{timePass(true)}{children}</div>
         </Pop>
         {loading}
       </div>
@@ -162,6 +171,7 @@ export function TryControls({ t, seats, view, follow, onFollow, onSeat, players,
       {seatField}
       {followBox}
       {playersField}
+      {editBtn}
       {startOver}
       {stepBack}
       {playOut}
@@ -182,15 +192,17 @@ export function lastMoveTrace(trace: TraceEntry[]): TraceEntry[] {
   return trace.filter(x => x.index === top)
 }
 
+/** The small pencil beside a line of the test: it opens the move or rule behind it, beside the table. */
+function EditBtn({ what, path, ruleId, onJump }: { what: string; path: string | null; ruleId: string | null; onJump: JumpToSource }) {
+  if (!path && !ruleId) return null
+  return <button type="button" className="dz-icon-btn dz-tap try-edit" aria-label={`Edit: ${what}`} title="Edit" onClick={() => onJump(path, ruleId)}><Glyph name="pencil" /></button>
+}
+
 function Line({ text, path, ruleId, onJump, className }: { text: string; path: string | null; ruleId: string | null; onJump: JumpToSource; className?: string }) {
   return (
     <li className={`try-line${className ? ` ${className}` : ''}`}>
       <span className="try-line-text">{text}</span>
-      {(path || ruleId) && (
-        <button type="button" className="dz-link-btn try-show" onClick={() => onJump(path, ruleId)}>
-          Show the rule<span className="sr-only"> for: {text}</span>
-        </button>
-      )}
+      <EditBtn what={text} path={path} ruleId={ruleId} onJump={onJump} />
     </li>
   )
 }
@@ -211,9 +223,8 @@ export function TryInsightPanel({ def, trace, explain, seat, moveCount, onJump }
             <ul className="try-lines try-words">
               {lines.map((x, i) => (
                 <li key={i} className={`try-line try-w-${x.kind}`}>
-                  {x.path || x.ruleId
-                    ? <button type="button" className="dz-link-btn try-w-btn" onClick={() => onJump(x.path, x.ruleId)}>{x.text}<span className="sr-only"> (open it)</span></button>
-                    : <span className="try-line-text">{x.text}</span>}
+                  <span className="try-line-text">{x.text}</span>
+                  <EditBtn what={x.text} path={x.path} ruleId={x.ruleId} onJump={onJump} />
                 </li>
               ))}
             </ul>
@@ -250,12 +261,15 @@ interface TableProps {
   onStartOver: () => void
   onShowProblems: () => void
   zoom: TableZoom
+  /** Edit is on: a press on a place, piece or button opens it instead of playing. */
+  edit: boolean
+  onEdit: (t: Thing) => void
 }
 
 /** Whole table visible by default, down to this scale; below it the frame scrolls. */
 const TRY_MIN_FIT = 0.4
 
-export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProblems, zoom }: TableProps) {
+export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProblems, zoom, edit, onEdit }: TableProps) {
   const phone = useMediaQuery('(max-width: 699px)')
   const { boxRef, stageRef, fitting, layoutW, scale, stageH } = useStageScale({ zoom, minFit: TRY_MIN_FIT, mode: 'whole', content: view })
   const rejection = useMemo(() => (t.refusal ? { id: t.refusal.id, reason: t.refusal.reason } : null), [t.refusal])
@@ -268,12 +282,26 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
   // What can be done now, and why a card that cannot be played cannot: asked by clicking it.
   const mine = explain.filter(e => e.seat === t.seat)
   const canDo = [...new Set(mine.filter(e => e.available).map(e => e.label))]
-  const [why, setWhy] = useState<string | null>(null)
+  const [why, setWhy] = useState<{ text: string; path: string | null; ruleId: string | null } | null>(null)
   useEffect(() => setWhy(null), [t.moves.length, t.seat, t.seed])
   function askWhy(e: ReactMouseEvent): void {
     if (!(e.target as HTMLElement).closest('[data-unplayable]')) return
     const no = mine.find(x => !x.available && x.kind !== 'notActive')
-    if (no?.reason) setWhy(no.reason)
+    if (no?.reason) setWhy({ text: no.reason, path: no.path, ruleId: no.ruleId })
+  }
+  /** What a press landed on: a button, a piece (its kind) or a place. */
+  function thingAt(el: Element | null): Thing | null {
+    const a = el?.closest<HTMLElement>('[data-dz-action],[data-dz-piece],[data-dz-place]')
+    if (!a) return null
+    if (a.dataset.dzAction) return def.actions.some(x => x.id === a.dataset.dzAction) ? { kind: 'action', id: a.dataset.dzAction } : null
+    const piece = a.dataset.dzPiece ? pieceTypeOfCard(def, a.dataset.dzPiece, t.response?.players ?? 2) : null
+    if (piece) return { kind: 'piece', id: piece }
+    const place = a.closest<HTMLElement>('[data-dz-place]')?.dataset.dzPlace
+    return place ? { kind: 'place', id: place } : null
+  }
+  function editClick(e: ReactMouseEvent): void {
+    const th = edit ? thingAt(e.target as Element) : null
+    if (th) { e.preventDefault(); e.stopPropagation(); onEdit(th) }
   }
   const nothingDue = !!refusal && /nothing is due yet/i.test(refusal.reason)
   const ruleFault = !!refusal && /(could not|cannot be|went wrong|error|failed|unknown|invalid)/i.test(refusal.reason) && !nothingDue
@@ -293,7 +321,7 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
           <p>
             <span aria-hidden="true">{'\u25B2'} </span>
             <strong>{ruleFault ? 'A rule could not run.' : 'That move was not allowed.'}</strong> {refusal.reason}{' '}
-            {source && <button type="button" className="dz-link-btn" onClick={() => onJump(source.path, source.ruleId)}>Show the rule</button>}
+            {source && <EditBtn what={refusal.reason} path={source.path} ruleId={source.ruleId} onJump={onJump} />}
           </p>
         </div>
       )}
@@ -307,8 +335,8 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
         </div>
       )}
       {!view?.result && canDo.length > 0 && <p className="try-hint">{canDo.join(' \u00B7 ')}</p>}
-      {why && <div className="try-msg" role="status"><p><span aria-hidden="true">{'\u25B2'} </span>{why}</p></div>}
-      <div className="try-box" ref={boxRef} onClick={askWhy} data-fit={fitting ? 'true' : 'false'}>
+      {why && <div className="try-msg" role="status"><p><span aria-hidden="true">{'\u25B2'} </span>{why.text} <EditBtn what={why.text} path={why.path} ruleId={why.ruleId} onJump={onJump} /></p></div>}
+      <div className="try-box" ref={boxRef} onClick={askWhy} onClickCapture={editClick} data-edit={edit ? 'true' : undefined} data-fit={fitting ? 'true' : 'false'}>
         <h3 id="dz-table-h" className="sr-only" tabIndex={-1}>The test table</h3>
         <div className="dz-stage-size" style={{ width: Math.floor(layoutW * scale), height: stageH > 0 ? Math.ceil(stageH * scale) : undefined }}>
           <div ref={stageRef} className="dz-stage-scale" style={{ width: layoutW || undefined, transform: scale === 1 ? undefined : `scale(${scale})` }}>
