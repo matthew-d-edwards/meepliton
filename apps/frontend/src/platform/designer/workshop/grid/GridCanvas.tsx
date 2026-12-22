@@ -14,7 +14,7 @@ import { seatPlayerId } from '../previewApi'
 import type { PreviewState } from '../usePreview'
 import type { TableZoom } from '../useStageScale'
 import { widgetName } from './box'
-import { Dir, Geo, Handle, cellFromStage, neighbour, rectToPx, resizedBy } from './geometry'
+import { Dir, Geo, Handle, cellFromStage, neighbour, rectToPx, resizedBy, smallestAt } from './geometry'
 import { fallbackGeo } from './geometry'
 import * as G from './gridModel'
 import type { LayoutName } from './gridModel'
@@ -222,16 +222,13 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
   }, [ws.selected])
 
   const editHost = useMemo<EditHost>(() => ({ attrs: placeAttrs(ws.selected.kind === 'place' ? ws.selected.id : '') }), [ws.selected])
+  const boxOf = (el: HTMLElement): { left: number; right: number; top: number; bottom: number } => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom } }
+  /** The frame a press lands on is the topmost; a smaller frame under the pointer (a pile drawn over a bigger box) is the one meant. */
+  const smallestFrameAt = (e: ReactPointerEvent<HTMLElement>): string | null =>
+    smallestAt(Array.from(e.currentTarget.parentElement?.querySelectorAll<HTMLElement>(':scope > .dz-gr-frame') ?? [], f => ({ id: f.dataset.wid ?? '', ...boxOf(f) })), e.clientX, e.clientY)
   /** What the preview marked (a place, a piece) that is drawn under the pointer inside a widget: the smallest one when they nest. */
-  const markedAt = (sel: string, key: 'dzPlace' | 'dzPiece', cx: number, cy: number): string | null => {
-    let best: { id: string; area: number } | null = null
-    for (const el of stageRef.current?.querySelectorAll<HTMLElement>(sel) ?? []) {
-      const r = el.getBoundingClientRect()
-      if (cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) continue
-      if (!best || r.width * r.height < best.area) best = { id: el.dataset[key] ?? '', area: r.width * r.height }
-    }
-    return best?.id ?? null
-  }
+  const markedAt = (sel: string, key: 'dzPlace' | 'dzPiece', cx: number, cy: number): string | null =>
+    smallestAt(Array.from(stageRef.current?.querySelectorAll<HTMLElement>(sel) ?? [], el => ({ id: el.dataset[key] ?? '', ...boxOf(el) })), cx, cy)
   /** A player's own place sits inside the You panel; a card or token sits inside its place's box. */
   const placeAt = (cx: number, cy: number): string | null => markedAt('[data-dz-place]', 'dzPlace', cx, cy)
 
@@ -538,7 +535,7 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
                       selected={isSel} grabbed={grabbed === w.id} moving={isMoving && gesture} pushed={!!draft?.pushed.includes(w.id)}
                       missing={isMissing(def, w)} layer={w.layer} tabStop={tabStopId === w.id} problem={problemOf(w)}
                       focusKey={(() => { const t = thingOf(def, w); return t ? thingKey(t) : undefined })()}
-                      onPointerDown={e => begin(e, w, p.rect, 'move')}
+                      onPointerDown={e => { const q = smallestFrameAt(e); const hit = q ? order.find(o => o.widget.id === q) : undefined; begin(e, hit?.widget ?? w, hit?.rect ?? p.rect, 'move') }}
                       onHandleDown={(e, h) => begin(e, w, p.rect, h)}
                       onKeyDown={e => onKey(e, w)}
                       onFocus={() => { if (selId !== w.id && !chosePlace.current) select(w) }}

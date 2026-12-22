@@ -98,3 +98,14 @@ export function fallbackGeo(layout: LayoutName, stageW: number): Geo {
   const cw = (stageW - 24) / cols
   return { ox: 12, oy: 56, cw, rh: Math.max(cw, 40), cols }
 }
+
+/** Of the boxes that hold a point, the smallest one's id: a box drawn inside another is the one meant, whichever is on top. */
+export function smallestAt(boxes: Iterable<{ id: string; left: number; right: number; top: number; bottom: number }>, x: number, y: number): string | null {
+  let best: { id: string; area: number } | null = null
+  for (const b of boxes) {
+    if (x < b.left || x > b.right || y < b.top || y > b.bottom) continue
+    const area = (b.right - b.left) * (b.bottom - b.top)
+    if (!best || area < best.area) best = { id: b.id, area }
+  }
+  return best?.id ?? null
+}

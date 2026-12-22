@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TOOLBAR_GAP, cellFromStage, neighbour, placeToolbar, rectToPx, resizedBy } from './geometry'
+import { TOOLBAR_GAP, cellFromStage, neighbour, placeToolbar, rectToPx, resizedBy, smallestAt } from './geometry'
 
 const geo = { ox: 12, oy: 12, cw: 50, rh: 50, cols: 24 }
 
@@ -56,5 +56,14 @@ describe('placeToolbar', () => {
     expect(p.inside).toBe(true)
     expect(p.top).toBeGreaterThanOrEqual(400)
     expect(p.top + bar.height).toBeLessThanOrEqual(1100)
+  })
+
+  it('the smallest box under a point wins, not the topmost', () => {
+    const big = { id: 'you', left: 0, right: 100, top: 0, bottom: 100 }
+    const small = { id: 'pile', left: 10, right: 30, top: 60, bottom: 90 }
+    expect(smallestAt([big, small], 20, 70)).toBe('pile')
+    expect(smallestAt([small, big], 20, 70)).toBe('pile')
+    expect(smallestAt([big, small], 80, 20)).toBe('you')
+    expect(smallestAt([big, small], 200, 20)).toBeNull()
   })
 })
