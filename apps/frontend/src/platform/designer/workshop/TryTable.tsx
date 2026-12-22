@@ -1,6 +1,6 @@
 // Try it: the real table, played by the designer from every seat. This file holds the table itself, its state messages,
 // the toolbar controls and the "What happened / Why can't I...?" panel. TrySection.tsx lays them out.
-import { MouseEvent as ReactMouseEvent, ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import CustomGame from '../../../games/custom/components/CustomGame'
 import type { CustomView, Diagnostic, GameDefinition } from '../../../engine/types'
 import { EditHost, EditHostContext } from '../../../games/custom/EditHostContext'
@@ -264,12 +264,17 @@ interface TableProps {
   /** Edit is on: a press on a place, piece or button opens it instead of playing. */
   edit: boolean
   onEdit: (t: Thing) => void
+  /** A piece was dragged from one place to another (Edit is on), or a press landed on a place when not editing. */
+  onFree: (from: string, to: string) => void
+  onPlace: (id: string) => void
+  /** The question under the table ("Top card of Draw pile → Hand. Players can do this on their turn?") and its answers. */
+  ask: { text: string; yes: () => void; no: () => void } | null
 }
 
 /** Whole table visible by default, down to this scale; below it the frame scrolls. */
 const TRY_MIN_FIT = 0.4
 
-export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProblems, zoom, edit, onEdit }: TableProps) {
+export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProblems, zoom, edit, onEdit, onFree, onPlace, ask }: TableProps) {
   const phone = useMediaQuery('(max-width: 699px)')
   const { boxRef, stageRef, fitting, layoutW, scale, stageH } = useStageScale({ zoom, minFit: TRY_MIN_FIT, mode: 'whole', content: view })
   const rejection = useMemo(() => (t.refusal ? { id: t.refusal.id, reason: t.refusal.reason } : null), [t.refusal])
@@ -285,6 +290,8 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
   const [why, setWhy] = useState<{ text: string; path: string | null; ruleId: string | null } | null>(null)
   useEffect(() => setWhy(null), [t.moves.length, t.seat, t.seed])
   function askWhy(e: ReactMouseEvent): void {
+    const at = placeOf(e.target as Element)
+    if (at && !(e.target as HTMLElement).closest('[data-unplayable]')) onPlace(at)
     if (!(e.target as HTMLElement).closest('[data-unplayable]')) return
     const no = mine.find(x => !x.available && x.kind !== 'notActive')
     if (no?.reason) setWhy({ text: no.reason, path: no.path, ruleId: no.ruleId })
@@ -299,7 +306,36 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
     const place = a.closest<HTMLElement>('[data-dz-place]')?.dataset.dzPlace
     return place ? { kind: 'place', id: place } : null
   }
+  /** Where a press went down with Edit on, so a drag that ends over another place is a free move. */
+  const down = useRef<{ from: string; x: number; y: number } | null>(null)
+  const dragged = useRef(false)
+  const placeOf = (el: Element | null): string | undefined => el?.closest<HTMLElement>('[data-dz-place]')?.dataset.dzPlace
+  /** An empty place is a thin line: a drop a little off it still counts (the smallest place within a few pixels). */
+  function nearPlace(x: number, y: number): string | undefined {
+    const hits = Array.from(document.querySelectorAll<HTMLElement>('.try-box [data-dz-place]'), el => ({ el, r: el.getBoundingClientRect() }))
+      .filter(({ r }) => x >= r.left - 10 && x <= r.right + 10 && y >= r.top - 10 && y <= r.bottom + 10)
+      .sort((a, b) => a.r.width * a.r.height - b.r.width * b.r.height)
+    return hits[0]?.el.dataset.dzPlace
+  }
+  function editDown(e: ReactPointerEvent): void {
+    dragged.current = false
+    const from = edit && e.button === 0 ? placeOf(e.target as Element) : undefined
+    if (!from) return
+    e.stopPropagation()
+    down.current = { from, x: e.clientX, y: e.clientY }
+    const up = (ev: PointerEvent): void => {
+      window.removeEventListener('pointerup', up)
+      const d = down.current
+      down.current = null
+      if (!d || Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 8) return
+      dragged.current = true
+      const to = placeOf(document.elementFromPoint(ev.clientX, ev.clientY)) ?? nearPlace(ev.clientX, ev.clientY)
+      if (to && to !== d.from) onFree(d.from, to)
+    }
+    window.addEventListener('pointerup', up)
+  }
   function editClick(e: ReactMouseEvent): void {
+    if (dragged.current) { dragged.current = false; e.preventDefault(); e.stopPropagation(); return }
     const th = edit ? thingAt(e.target as Element) : null
     if (th) { e.preventDefault(); e.stopPropagation(); onEdit(th) }
   }
@@ -335,8 +371,14 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
         </div>
       )}
       {!view?.result && canDo.length > 0 && <p className="try-hint">{canDo.join(' \u00B7 ')}</p>}
+      {ask && (
+        <div className="try-msg" role="status">
+          <p>{ask.text}</p>
+          <p><button type="button" className="btn btn-primary btn-sm dz-tap" onClick={ask.yes}>Yes</button>{' '}<button type="button" className="dz-quiet" onClick={ask.no}>No</button></p>
+        </div>
+      )}
       {why && <div className="try-msg" role="status"><p><span aria-hidden="true">{'\u25B2'} </span>{why.text} <EditBtn what={why.text} path={why.path} ruleId={why.ruleId} onJump={onJump} /></p></div>}
-      <div className="try-box" ref={boxRef} onClick={askWhy} onClickCapture={editClick} data-edit={edit ? 'true' : undefined} data-fit={fitting ? 'true' : 'false'}>
+      <div className="try-box" ref={boxRef} onClick={askWhy} onClickCapture={editClick} onPointerDownCapture={editDown} data-edit={edit ? 'true' : undefined} data-fit={fitting ? 'true' : 'false'}>
         <h3 id="dz-table-h" className="sr-only" tabIndex={-1}>The test table</h3>
         <div className="dz-stage-size" style={{ width: Math.floor(layoutW * scale), height: stageH > 0 ? Math.ceil(stageH * scale) : undefined }}>
           <div ref={stageRef} className="dz-stage-scale" style={{ width: layoutW || undefined, transform: scale === 1 ? undefined : `scale(${scale})` }}>

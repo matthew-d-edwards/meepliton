@@ -3,7 +3,7 @@
 // preview. The saved game never holds it, and the table never lists it as something players can do.
 import type { GameDefinition } from '../../../../engine/types'
 import { PreviewResponse, previewable } from '../previewApi'
-import { addBlock } from '../blocks/blockModel'
+import { ModelResult, addBlock } from '../blocks/blockModel'
 import { commitBlock } from '../blocks/commitBlock'
 import type { WorkshopCtx } from '../ctx'
 import { addCmd } from '../palette/items'
@@ -27,9 +27,8 @@ export function forPreview(def: GameDefinition, moves: { action: { type: string 
     return f ? [{ id: type, label: 'Free move', params: [], require: [], effect: `move(take(reverse(${place(f.from)}), 1), ${place(f.to)});` }] : []
   })
   const ids = added.map(a => a.id)
-  const withFree: GameDefinition = added.length === 0 ? def : { ...def, actions: [...def.actions, ...added], phases: def.phases.map(p => (Array.isArray(p.actions) ? { ...p, actions: [...p.actions, ...ids] } : p)) }
-  const sent = previewable(withFree)
-  return { def: sent, hidden: ids }
+  const base = previewable(def)
+  return { def: added.length === 0 ? base : { ...base, actions: [...base.actions, ...added], phases: base.phases.map(p => (Array.isArray(p.actions) ? { ...p, actions: [...p.actions, ...ids] } : p)) }, hidden: ids }
 }
 
 /** The answer without the hidden moves: they are not buttons, not "what you can do", and not part of the story of the move. */
@@ -44,35 +43,35 @@ export interface Offer { from: string; to?: string }
 
 const zoneName = (def: GameDefinition, id: string): string => def.zones.find(z => z.id === id)?.label || spaced(id)
 
-/** "Top card of Draw pile → Hand" */
-export function offerText(def: GameDefinition, o: Offer): string {
-  const piece = def.components.find(c => c.zone === o.from)?.id
-  const noun = piece ? singular(spaced(piece)).toLowerCase() : 'piece'
-  return `Top ${noun} of ${zoneName(def, o.from)} \u2192 ${zoneName(def, o.to ?? '')}.`
-}
-
 /** The move players would make from this place (to that one): the same entry the "+ Move" list holds for it. */
 function entryFor(def: GameDefinition, o: Offer): CanEntry | null {
   const entries = canDoOf(def, { kind: 'place', id: o.from }).filter(e => e.verb && e.verb.set.from === o.from)
   return entries.find(e => !o.to || e.verb?.set.to === o.to || e.verb?.set.onto === o.to) ?? null
 }
 
-/** Is there already a move that takes from this place (to that one)? */
-export function hasMoveFrom(def: GameDefinition, o: Offer): boolean {
-  return (def.builder?.blocks ?? []).some(b => b.set.from === o.from && (!o.to || b.set.to === o.to || b.set.onto === o.to))
+/** A game with no hand yet gets one, as the "+ Move" list does when "Draw or deal" is picked. */
+const withHand = (def: GameDefinition, o: Offer): GameDefinition => (entryFor(def, o) || def.zones.some(z => z.scope === 'player') ? def : addCmd('hand')(def)?.def ?? def)
+
+/** The move, written by the same block writer as "+ Move" (a hand is added first when there is none). */
+const moveFor = (o: Offer) => (d: GameDefinition): ModelResult => {
+  const cur = withHand(d, o)
+  const e = entryFor(cur, o)
+  return e?.verb ? addBlock(cur, e.verb.kind, e.verb.set) : { error: 'No move starts there.' }
 }
 
-/** Can a move be made for this offer (a game with no hand yet gets one)? */
-export function canOffer(def: GameDefinition, o: Offer): boolean {
-  return entryFor(def, o) !== null || (def.zones.every(z => z.scope !== 'player') && entryFor(addCmd('hand')(def)?.def ?? def, o) !== null)
+/** The question for this offer, or null when nothing can be made for it or a move like it is there already. */
+export function askFor(def: GameDefinition, o: Offer): string | null {
+  const e = entryFor(withHand(def, o), o)
+  if (!e || (def.builder?.blocks ?? []).some(b => b.set.from === o.from && (!o.to || b.set.to === o.to || b.set.onto === o.to))) return null
+  if (!o.to) return `Let players ${e.label.charAt(0).toLowerCase()}${e.label.slice(1)}?`
+  const piece = (def.components.find(c => c.zone === o.from) ?? (def.components.length === 1 ? def.components[0] : undefined))?.id
+  return `Top ${piece ? singular(spaced(piece)).toLowerCase() : 'piece'} of ${zoneName(def, o.from)} \u2192 ${zoneName(def, o.to)}. Players can do this on their turn?`
 }
 
-/** Make the move through the same writer as "+ Move" (one undo step). A game with no hand yet gets one. */
-export function makeOffered(ws: Pick<WorkshopCtx, 'commit' | 'announce' | 'def'>, o: Offer): boolean {
-  return commitBlock(ws, 'Add a move', d => {
-    let cur = d
-    if (!entryFor(cur, o)) cur = addCmd('hand')(cur)?.def ?? cur
-    const e = entryFor(cur, o)
-    return e?.verb ? addBlock(cur, e.verb.kind, e.verb.set) : { error: 'No move starts there.' }
-  })
+/** Make the offered move (one undo step). Says the move made and whether it is a plain button (one that needs no choice and can be played at once), or null when none was made. */
+export function makeOffered(ws: Pick<WorkshopCtx, 'commit' | 'announce' | 'def'>, o: Offer): { id: string; plain: boolean } | null {
+  const r = moveFor(o)(ws.def)
+  if ('error' in r) { ws.announce(r.error); return null }
+  const made = r.def.actions.find(a => !ws.def.actions.some(x => x.id === a.id))
+  return made && commitBlock(ws, 'Add a move', moveFor(o)) ? { id: made.id, plain: (made.params ?? []).length === 0 } : null
 }

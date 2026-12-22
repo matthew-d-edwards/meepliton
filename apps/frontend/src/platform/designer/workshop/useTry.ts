@@ -15,6 +15,8 @@ export interface TryState {
   seat: number
   setSeat: (n: number) => void
   play: (action: unknown) => void
+  /** Make the last move this one instead (a designer's free move that became a real move). */
+  swapLast: (type: string) => void
   /** Move the game's clock on and let anything that is due go off. */
   letTimePass: (seconds: number) => void
   stepBack: () => void
@@ -134,6 +136,8 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
     setMoves(m => [...m, { seat, action: { type: a.type, ...(a.params ? { params: a.params } : {}) } }])
   }, [seat])
 
+  const swapLast = useCallback((type: string): void => { setMoves(m => m.length === 0 ? m : [...m.slice(0, -1), { ...m[m.length - 1], action: { type } }]) }, [])
+
   const letTimePass = useCallback((seconds: number): void => {
     if (pending.current) return
     pending.current = true
@@ -143,7 +147,7 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
   }, [seat])
 
   return {
-    response, letTimePass, loading, moves, dropped, seat, setSeat: (n: number) => { follow.current = false; setSeat(n) }, play, refusal, error, diagnostics, seed,
+    response, letTimePass, swapLast, loading, moves, dropped, seat, setSeat: (n: number) => { follow.current = false; setSeat(n) }, play, refusal, error, diagnostics, seed,
     stepBack: () => { pending.current = false; follow.current = true; setRefusal(null); setDropped(null); setMoves(m => m.slice(0, -1)) },
     startAgain: () => { pending.current = false; follow.current = true; setRefusal(null); setDropped(null); setMoves([]) },
     load: (sd: number, mv: PlayedMove[]) => { pending.current = false; follow.current = true; setRefusal(null); setDropped(null); restored.current = { seed: sd, moves: mv }; setSeed(sd); setMoves(mv) },

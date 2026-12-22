@@ -1,4 +1,6 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { useWorkshop } from '../ctx'
+import { Offer, askFor, freeType, makeOffered } from '../try/freeMove'
 import { TestTab } from '../../tabs/TestTab'
 import { useMediaQuery } from '../../ui'
 import { TryInsightPanel, TryControls, TryTable, Pop, gameHasClocks, insightCount, secondsToNextClock, seatView } from '../TryTable'
@@ -49,7 +51,19 @@ export function TrySection({
   const seats = t.response?.players ?? trying.players
   const hasClocks = useMemo(() => gameHasClocks(def, view), [def, view])
   const nextClock = secondsToNextClock(view, t.response?.now)
+  const ws = useWorkshop()
   const [edit, setEdit] = useState(false)
+  const [offer, setOffer] = useState<Offer | null>(null)
+  const question = useMemo(() => (offer ? askFor(def, offer) : null), [def, offer])
+  useEffect(() => setOffer(null), [t.seed])
+  // A piece dragged where no move allows it is done anyway (the designer's own move), and the question follows.
+  function free(from: string, to: string): void { t.play({ type: freeType(from, to) }); setOffer({ from, to }) }
+  function yes(): void {
+    if (!offer) return
+    const made = makeOffered(ws, offer)
+    if (made?.plain) { if (offer.to) t.swapLast(made.id); else t.play({ type: made.id }) }
+    setOffer(null)
+  }
   const [panelOpen, setPanelOpen] = useState(false)
   const [toolsOpen, setToolsOpen] = useState(false)
   const panelBtn = useRef<HTMLButtonElement>(null)
@@ -146,7 +160,8 @@ export function TrySection({
           : controls(false)}
       </SectionHeader>
       <div className="try-stage">
-        <TryTable def={def} t={t} view={view} fault={trying.fault} onJump={jump} onStartOver={startOver} onShowProblems={showProblems} zoom={zoom} edit={edit} onEdit={t => select(t)} />
+        <TryTable def={def} t={t} view={view} fault={trying.fault} onJump={jump} onStartOver={startOver} onShowProblems={showProblems} zoom={zoom} edit={edit} onEdit={th => select(th)} onFree={free} onPlace={from => { if (!edit && !offer) setOffer({ from }) }}
+          ask={offer && question ? { text: question, yes, no: () => setOffer(null) } : null} />
         {panelOpen && wide && !phone && (
           <aside id="try-panel" className="try-panel" aria-label="What happened">
             <div className="try-panel-head">
