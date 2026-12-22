@@ -24,6 +24,7 @@ import { namesIn } from '../blocks/movesOf'
 import type { Settings } from '../blocks/types'
 import { addBlock } from '../blocks/blockModel'
 import { addEndRule, lineBoard, lineReason } from '../blocks/endRules'
+import { placementsOf } from '../boardEdit/placing'
 
 /** One entry of an "Add step" or "Add condition" menu: a whole, valid piece the designer then edits. */
 export interface Starter<T> {
@@ -46,6 +47,9 @@ export interface Starter<T> {
   /** The step needs a pick of a space on this move; it is made first, then handed to `make`. */
   newPick?: { start: string; from: string }
   makeWith?: (pick: Expr) => T
+  /** Steps a move made from this entry starts with (a move that goes by the roll rolls first) and ends with (a move that moves a piece passes the turn). */
+  lead?: Stmt[]
+  trail?: Stmt[]
   /** A verb the game cannot do yet: it is listed greyed, with what it needs; picking it adds that (a palette item) and the menu opens again. */
   adds?: string
 }
@@ -285,7 +289,7 @@ function boardActions(env: Env, id: string): Starter<Stmt>[] {
   if (b && (b.generate?.kind === 'track' || (b.spaces ?? []).some(sp => sp.props?.index !== undefined))) {
     const die = dieSets(env.def)[0]
     const n: Expr = die ? rollOf(die) : env.numberVars.length > 0 ? ref(env.numberVars[env.numberVars.length - 1]) : 1
-    const how = die ? 'forward by the roll along' : `${env.numberVars.length > 0 ? 'that many' : 'N'} spaces along`
+    const how = die ? 'forward by the roll along' : env.numberVars.length > 0 ? 'that many spaces along' : 'one space along'
     for (const nm of pieceNouns(env)) out.push({ id: `along-${nm}-${id}`, label: `Move ${describe(ref(nm), env) ?? nm} ${how} ${b.label || spaced(id)}`, make: mk(() => writeTrack({ piece: ref(nm), n, board: ref(id) })) })
     // The pieces a player has on it: one step for each own piece, so no pick is needed.
     if (!noPlayerHere(env)) {
@@ -651,6 +655,11 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
 
 /** What can end the game, for one object: the same list Game end's "+" and a thing's When "+" offer. Nothing is listed the game lacks the parts for. */
 export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }): WhenEntry[] {
+  // A piece that sits on a board ends the game by reaching its last space: the board's entry, from the piece's panel.
+  if (obj.kind === 'piece') {
+    const c = def.components.find(x => x.id === obj.id)
+    return c ? placementsOf(def).filter(p => p.piece === c.id).flatMap(p => endsOf(def, { kind: 'board', id: p.board }).filter(e => e.id === 'reaches-last')) : []
+  }
   const blockEnd = (id: string, label: string, phrase: string, kind: string, set: Settings): WhenEntry => ({
     id, label, phrase,
     run: d => { const r = addBlock(d, kind, set); return 'error' in r ? null : { def: r.def, message: `Added: ${phrase}.` } },
@@ -739,6 +748,8 @@ export const startOf = (def: GameDefinition, obj: { kind: ObjKind; id: string })
 export interface CanEntry {
   id: string
   label: string
+  /** The move cannot be made yet: the game lacks this (a palette item); picking the row adds it. */
+  adds?: string
   verb?: { kind: string; set: Settings }
   step?: Starter<Stmt>
 }
@@ -752,12 +763,20 @@ export function canDoOf(def: GameDefinition, obj: { kind: ObjKind; id: string })
     for (const k of kindsIn('verb')) { const set = seedVerb(def, k.kind, who); if (typeof set !== 'string') out.push({ id: `${k.kind}${who.piece ? `-${who.piece}` : ''}`, label: label(k.title), verb: { kind: k.kind, set } }) }
   }
   const env = envForAction(def, { id: '$new' })
-  const steps = (keep: (s: Starter<Stmt>) => boolean, of: { kind: ObjKind; id: string } = obj): void => { for (const st of actionsOf(env, of as ObjectRow).filter(keep)) out.push({ id: st.id, label: st.label, step: st }) }
+  const steps = (keep: (s: Starter<Stmt>) => boolean, of: { kind: ObjKind; id: string } = obj): void => { for (const st of actionsOf(env, of as ObjectRow).filter(keep)) {
+      const die = dieSets(def)[0]
+      out.push({ id: st.id, label: st.label, step: st.id.startsWith('along') ? { ...st, ...(die ? { lead: [rollStep(die)] } : {}), trail: [assign(ref('current'), call('next', ref('me')))] } : st })
+    } }
   switch (obj.kind) {
     case 'piece':
       verbs({ kind: 'piece', id: obj.id })
       // The board's own "move your piece along it", started from the piece.
       for (const b of def.boards ?? []) steps(x => x.id.startsWith(`alongOwn-${obj.id}-`), { kind: 'board', id: b.id })
+      // A track moves a piece by a roll: with no die yet the row is listed greyed, and picking it adds the die.
+      if (dieSets(def).length === 0 && out.some(e => e.id.startsWith('alongOwn-'))) {
+        const row = out.find(e => e.id.startsWith('alongOwn-'))
+        if (row) out.push({ id: `need-roll-${obj.id}`, label: `${row.label.replace(' one space along', ' forward by the roll along')} \u2014 needs a die`, adds: 'dice' })
+      }
       break
     case 'place': verbs({ kind: 'place', id: obj.id }); steps(x => x.canDo === true); break
     case 'board': {
@@ -766,7 +785,8 @@ export function canDoOf(def: GameDefinition, obj: { kind: ObjKind; id: string })
       steps(x => x.canDo === true)
       break
     }
-    case 'die': case 'value': steps(() => true); break
+    case 'die': steps(() => true); for (const b of def.boards ?? []) steps(x => x.id.startsWith('alongOwn-'), { kind: 'board', id: b.id }); break
+    case 'value': steps(() => true); break
     default: break
   }
   return out

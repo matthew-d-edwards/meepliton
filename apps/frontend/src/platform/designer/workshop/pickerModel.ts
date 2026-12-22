@@ -190,7 +190,7 @@ export function fromStarters<T>(list: Starter<T>[]): PickNode<Starter<T>>[] {
 /** A menu of plain entries, or one with a second level (an object and what it raises). */
 export function fromEntries(list: MenuEntry[]): PickNode<MenuEntry>[] {
   const node = (e: MenuEntry): PickNode<MenuEntry> => ({
-    id: e.id, label: e.label, hint: e.description, kind: e.heading || undefined, disabled: e.disabled && !e.fix ? e.disabled : undefined,
+    id: e.id, label: e.label, hint: e.description, kind: e.heading || undefined, disabled: e.disabled && !e.fix ? e.disabled : undefined, ghost: e.fix ? true : undefined,
     children: e.children?.map(node), value: e,
   })
   return list.map(node)

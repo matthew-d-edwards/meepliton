@@ -16,7 +16,8 @@ export const stay = (cmd: C.Cmd): C.Cmd => d => { const r = cmd(d); return r ? {
 
 /** Make a move from one entry of "what players can do": a verb block, or a ready-made step. */
 export function runCan(ws: WorkshopCtx, e: CanEntry, stage: string | undefined, keep: boolean): void {
-  if (e.verb) { const { kind, set } = e.verb; commitBlock(ws, `Add ${e.label}`, d => addBlock(d, kind, { ...set, ...(stage ? { stage } : {}) })) }
+  if (e.adds) ws.commit(addsLabel(e.adds), stay(addCmd(e.adds)))
+  else if (e.verb) { const { kind, set } = e.verb; commitBlock(ws, `Add ${e.label}`, d => addBlock(d, kind, { ...set, ...(stage ? { stage } : {}) })) }
   else if (e.step) { const step = e.step; const make: C.Cmd = d => C.addMoveWith(d, step, stage); ws.commit(`Add ${e.label}`, keep ? stay(make) : make) }
 }
 

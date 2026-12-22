@@ -2,6 +2,7 @@
 import type { GameDefinition } from '../../../../engine/types'
 import { playFnFor, propsOf, togglesOf } from './mech/verbs'
 import { kindOf } from './registry'
+import { placementsOf } from '../boardEdit/placing'
 import type { Settings } from './types'
 
 export type SeedFor = { kind: 'piece' | 'place' | 'board'; id: string; /** A board: the piece kind that moves on it. */ piece?: string }
@@ -29,6 +30,8 @@ export function seedVerb(def: GameDefinition, kind: string, who: SeedFor): Setti
         set.mirror = comp.scope === 'player'
         if (comp.scope !== 'player') { set.onto = 'empty'; set.capture = 'none' }
       } else set.flag = togglesOf(comp)[0]
+    } else if (placementsOf(def).some(p => p.piece === comp.id)) {
+      return 'Only pieces that sit in a place'
     } else if (kind === 'verb.play') {
       set.piece = comp.id
       set.match = propsOf(comp).slice(0, 2)

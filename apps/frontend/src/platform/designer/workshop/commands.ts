@@ -181,7 +181,7 @@ export function addAction(def: GameDefinition, stageId?: string, preset: 'blank'
 }
 
 /** A new move made of one ready-made step (an entry of a thing's menu). A step that needs a pick makes it on the move first. */
-export function addMoveWith(def: GameDefinition, step: { label: string; make?: () => Stmt; newPick?: { start: string; from: string }; makeWith?: (pick: Expr) => Stmt }, stageId?: string): CmdResult | null {
+export function addMoveWith(def: GameDefinition, step: { label: string; lead?: Stmt[]; trail?: Stmt[]; make?: () => Stmt; newPick?: { start: string; from: string }; makeWith?: (pick: Expr) => Stmt }, stageId?: string): CmdResult | null {
   const added = addAction(def, stageId)
   const id = added?.select?.id
   if (!added || !id) return null
@@ -195,7 +195,7 @@ export function addMoveWith(def: GameDefinition, step: { label: string; make?: (
     node = step.makeWith(made.node)
   }
   if (!node) return null
-  const effect = [node]
+  const effect = [...(step.lead ?? []), node, ...(step.trail ?? [])]
   return { ...added, def: { ...d, actions: d.actions.map(a => (a.id === id ? { ...a, label: step.label, effect } : a)) }, message: `Added ${step.label}.` }
 }
 
