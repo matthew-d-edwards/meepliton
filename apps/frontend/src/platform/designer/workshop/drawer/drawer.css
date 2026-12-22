@@ -66,14 +66,11 @@
 .dz-tr-list { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .dz-tr-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; }
 .dz-tr-row { display: flex; align-items: center; gap: var(--space-1); }
-.dz-tr-line { flex: 1; min-width: 0; min-height: 32px; display: flex; align-items: baseline; padding: 0 var(--space-2); background: transparent; border: 0; color: var(--text-bright); font-family: var(--font-body); font-size: .9375rem; text-align: left; cursor: pointer; }
-.dz-mid { display: flex; flex: 1; min-width: 0; white-space: pre; }
+.dz-mid { display: block; flex: 1; min-width: 0; white-space: normal; padding: 4px 0; }
 .dz-mid-caret { flex: none; white-space: pre; }
-.dz-mid-h { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.dz-mid-t { flex: none; }
+.dz-mid-only { display: block; color: var(--text-secondary); font-size: .875rem; }
+.dz-tr-line { flex: 1; min-width: 0; min-height: 32px; display: flex; align-items: baseline; padding: 0 var(--space-2); background: transparent; border: 0; color: var(--text-bright); font-family: var(--font-body); font-size: .9375rem; text-align: left; cursor: pointer; }
 /* Hover or focus shows the whole line, wrapped. */
-.dz-tr-line:hover .dz-mid, .dz-tr-line:focus-visible .dz-mid { display: block; white-space: normal; }
-.dz-tr-line:hover .dz-mid-h, .dz-tr-line:focus-visible .dz-mid-h, .dz-tr-line:hover .dz-mid-t, .dz-tr-line:focus-visible .dz-mid-t { display: inline; overflow: visible; white-space: normal; }
 .dz-tr-line:focus-visible, .dz-tr-more:focus-visible { outline: 2px solid var(--neon-cyan); outline-offset: -2px; }
 .dz-tr-item[data-open] { background: var(--surface-raised); border-radius: var(--radius-md); }
 .dz-tr-body { padding: var(--space-2); min-width: 0; }

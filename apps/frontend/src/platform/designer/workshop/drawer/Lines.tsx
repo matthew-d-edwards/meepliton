@@ -53,13 +53,10 @@ export interface LineProps {
 }
 
 /** One line: its sentence, and under it, when open, its editor. */
-/** A line too long for its row loses the middle, not the end: the verb at the start and the condition at the end both stay. Full text on hover and focus. */
-const TAIL = 26
+/** A line wraps; its condition ("Only if…") sits on its own second line, never cut. */
 export function Mid({ text }: { text: string }) {
-  if (text.length <= 56) return <span className="dz-mid">{text}</span>
-  const cut = text.lastIndexOf(' ', text.length - TAIL)
-  const at = cut > 24 ? cut : text.length - TAIL
-  return <span className="dz-mid"><span className="dz-mid-h">{text.slice(0, at)}</span><span className="dz-mid-t">{text.slice(at)}</span></span>
+  const at = text.indexOf(' \u00B7 Only if ')
+  return at < 0 ? <span className="dz-mid">{text}</span> : <span className="dz-mid">{text.slice(0, at)}<span className="dz-mid-only">{text.slice(at + 3)}</span></span>
 }
 
 export function Line({ text, open, onToggle, onJump, thing, chipsOf, stage, children }: LineProps) {

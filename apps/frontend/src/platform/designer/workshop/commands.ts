@@ -19,6 +19,8 @@ export interface CmdResult {
   focus?: string
   /** What the live region says and the history list shows. */
   message: string
+  /** The `data-dz-focus` keys of the lines this edit changed: they flash. */
+  flash?: string[]
 }
 export type Cmd = (def: GameDefinition) => CmdResult | null
 

@@ -18,6 +18,7 @@ import { namesIn } from './blocks/movesOf'
 import { dealToEach } from './drawer/startWith'
 import { neverDealt, neverOnBoard, placementsOf, settlePlacing, startOn } from './boardEdit/placing'
 import { ruleTitle } from './rules/events'
+import { humanName } from './humanName'
 import { endMenu } from './sentence/objectMenu'
 import { GAME, Thing, nameOf, thingForPath, thingKey } from './model'
 import { SECTION_META, SectionId, sectionForPath } from './sectionMap'
@@ -569,7 +570,9 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
       const ph = def.phases.find(s => s.id === fix.arg)
       if (!ph || !turnNeverPasses(def, ph)) return null
       const ids = new Set(ph.actions ?? [])
-      return { def: { ...def, actions: def.actions.map(a => (ids.has(a.id) ? { ...a, effect: C.withPass(a.effect) } : a)) }, select: { kind: 'stage', id: ph.id }, message: 'Added: pass the turn.' }
+      const moved = def.actions.filter(a => ids.has(a.id))
+      const names = moved.length === 1 ? moved[0].label || humanName(moved[0].id) : `${moved.length} moves`
+      return { def: { ...def, actions: def.actions.map(a => (ids.has(a.id) ? { ...a, effect: C.withPass(a.effect) } : a)) }, select: { kind: 'stage', id: ph.id }, message: `Added “pass the turn” to ${names}.`, flash: moved.map(a => `action:${a.id}`) }
     }
     case 'addDraw': {
       const r = addBlock(def, 'verb.draw', fix.arg ? { stage: fix.arg } : undefined)
@@ -581,7 +584,7 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
       const play = blocksOf(def).find(x => x.kind === 'verb.play')
       if (!b || !play) return null
       const r = changeSettings(def, b.id, { ...b.set, refill: play.set.onto })
-      return 'error' in r ? null : { def: r.def, select: b.owns.actions?.[0] ? { kind: 'action', id: b.owns.actions[0] } : undefined, message: `${labelOfId(def, String(play.set.onto))} is shuffled back in when it runs out.` }
+      return 'error' in r ? null : { def: r.def, select: b.owns.actions?.[0] ? { kind: 'action', id: b.owns.actions[0] } : undefined, message: `Added “shuffle ${labelOfId(def, String(play.set.onto))} back in when it runs out” to ${b.owns.actions?.[0] ? labelOfId(def, b.owns.actions[0]) : 'Draw'}.`, flash: (b.owns.actions ?? []).map(a => `action:${a}`) }
     }
     case 'dropRule': return C.deleteThing(def, { kind: 'rule', id: fix.arg ?? '' })
     case 'addStage': return C.addStage(def)

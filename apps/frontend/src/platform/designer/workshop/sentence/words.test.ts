@@ -227,9 +227,9 @@ describe('every rule of the examples', () => {
     expect(bad).toEqual([])
   })
 
-  it('keeps a summary to one short sentence', () => {
+  it('keeps a summary to a sentence of two short lines', () => {
     const more = /, and \d+ more steps?$/
-    const over = words.filter(w => w.kind === 'summary' && w.text.replace(more, '').split(/\s+/).length > SUMMARY_WORDS)
+    const over = words.filter(w => w.kind === 'summary' && w.text.replace(more, '').split(/\s+/).length > 2 * SUMMARY_WORDS)
     expect(over.map(w => `${w.piece.game} ${w.piece.where}: ${w.text}`)).toEqual([])
   })
 

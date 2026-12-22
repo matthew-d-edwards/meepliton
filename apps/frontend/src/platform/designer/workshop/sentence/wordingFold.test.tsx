@@ -76,14 +76,14 @@ describe('a list of directions', () => {
 })
 
 describe('a long line', () => {
-  it('keeps its start and its end and the whole text for a reader', () => {
+  it('wraps, with its condition on a second line and nothing cut', () => {
     const text = 'Move \u2014 Move Piece to Space, and 1 more step \u00B7 from your pieces on Board \u00B7 Only if none of your pieces on Board has jump landings'
     const html = renderToStaticMarkup(<Mid text={text} />)
-    expect(html).toContain('dz-mid-h')
-    expect(html.replace(/<[^>]+>/g, '')).toBe(text)
-    expect(html).toMatch(/dz-mid-t">[^<]*landings</)
+    expect(html).toMatch(/dz-mid-only">Only if none of your pieces on Board has jump landings</)
+    expect(html).not.toContain('\u2026')
+    expect(html.replace(/<[^>]+>/g, '')).toBe(text.replace(' \u00B7 Only if', 'Only if'))
   })
-  it('a short line is left alone', () => { expect(renderToStaticMarkup(<Mid text="Shuffle Bank" />)).not.toContain('dz-mid-h') })
+  it('a short line is left alone', () => { expect(renderToStaticMarkup(<Mid text="Shuffle Bank" />)).not.toContain('dz-mid-only') })
 })
 
 describe('a loop in the editable sentence', () => {
@@ -107,7 +107,8 @@ describe('a card allowed onto a pile reads as one sentence', () => {
   it('names the columns once, and keeps the other way in', () => {
     const empty: Expr = { op: 'binary', operator: '==', left: call('count', ref('pile')), right: 0 }
     const t = sayCondBrief(or(or(empty, eq('rank')), eq('suit')), env)
-    expect(t).toMatch(/^(The )?[Cc]ard has the same rank or suit as the top \w+ of Pile, or…$/)
+    expect(t).toMatch(/^(The )?[Cc]ard has the same rank or suit as the top \w+ of Pile, or .*empty$/)
+    expect(t).not.toContain('\u2026')
     expect(t).not.toMatch(/things is true/)
   })
 })

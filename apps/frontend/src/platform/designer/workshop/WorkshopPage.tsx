@@ -48,7 +48,7 @@ import { hashText, useTry } from './useTry'
 import { WorkshopBar } from './WorkshopBar'
 import type { MoreEntryDef } from './WorkshopBar'
 import { setRuleText, useRuleText } from './advanced'
-import { CheckList, ProblemList } from './CheckPanel'
+import { CheckList, ProblemList, flashLine } from './CheckPanel'
 import { moveToBoard, otherBoards } from './boardEdit/boardMove'
 import { explain, ownProblems } from './problemWords'
 import { useSetupFault } from './setupFault'
@@ -268,6 +268,7 @@ export default function WorkshopPage() {
     if (res.def !== cur) applyDef(res.def, res.message || label)
     if (res.select) select(res.select, res.focus)
     else if (res.focus) requestFocus(res.focus)
+    if (res.flash) flashLine(res.flash)
     // The screen-reader announcement carries the text (the toast is not a live region, so it is not read twice);
     // the undo hint is said the first time only, so it does not repeat after every change.
     announce(toldUndo.current ? res.message : `${res.message} Undo with Control Z.`)
@@ -991,7 +992,7 @@ export default function WorkshopPage() {
     { id: 'art-mat', label: 'Give a place a picture (a mat)', run: () => openArtIn({ kind: 'mat', placeId: selected.kind === 'place' ? selected.id : undefined }) },
     { id: 'art-icons', label: 'Icons for values and words', run: () => openArtIn({ kind: 'icons', valueId: selected.kind === 'value' ? selected.id : undefined }) },
     { id: 'art-look', label: 'Table background and colours', run: () => openArtIn({ kind: 'look' }) },
-    { id: 'comfort', label: 'Undo and confirm: taking moves back, ending a turn, are you sure?', run: () => select(GAME, 'meta.undo') },
+    { id: 'comfort', label: 'Take-backs and end turn: taking moves back, ending a turn, are you sure?', run: () => select(GAME, 'meta.undo') },
     { id: 'comfort-undo', label: 'Let players take moves back (the whole turn)', run: () => commit('Players can take moves back', d => K.setUndo(d, 'turn')) },
     { id: 'comfort-end', label: 'Players press End turn to finish their turn', run: () => commit('Players press End turn', d => K.setEndModeAll(d, 'manual')) },
     { id: 'how-key', label: 'Give the selected action a key', run: () => { if (selected.kind === 'action') commit('Add a key', d => I.addKeyInput(d, selected.id)); else announce('Select an action first.') } },

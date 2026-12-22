@@ -10,13 +10,15 @@ import type { CheckEntry, StuckCheck } from './stuckCheck'
 import { CHECK_GAMES } from './stuckCheck'
 
 /** After the jump has opened the right section: put focus on the exact chip or card (the stage chip, the action's card). */
-export function focusProblem(p: Problem): void {
-  const keys = focusKeys(p)
+export function focusProblem(p: Problem): void { flashLine(focusKeys(p), true) }
+
+/** Flash the first of these lines that is on screen (and focus it when `focus`); waits for it to appear. */
+export function flashLine(keys: string[], focus = false): void {
   if (keys.length === 0) return
   let tries = 0
   const go = (): void => {
     const el = keys.map(k => document.querySelector<HTMLElement>(`[data-dz-focus="${k}"]`)).find(Boolean)
-    if (el) { el.focus(); el.scrollIntoView?.({ block: 'center' }); el.classList.add('dz-flash'); window.setTimeout(() => el.classList.remove('dz-flash'), 2200) } else if (tries++ < 14) window.setTimeout(go, 100)
+    if (el) { if (focus) el.focus(); el.scrollIntoView?.({ block: 'center' }); el.classList.add('dz-flash'); window.setTimeout(() => el.classList.remove('dz-flash'), 2200) } else if (tries++ < 14) window.setTimeout(go, 100)
   }
   window.setTimeout(go, 280)
 }

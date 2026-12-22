@@ -1135,10 +1135,10 @@ export function sayCondBrief(e: Expr, env: Env): string {
   if (top && top.cols.length > 0) {
     const cx = newCx(env, e)
     let text = inNouns(`${upperFirst(say(top.who, cx))} has the same ${top.cols.map(spaced).join(' or ')} as the top ${generalNoun(env.def)} of ${say(top.place, cx)}`, env.def)
-    // The other ways in follow while the line stays short; what does not fit is a trailing "or\u2026".
-    for (const r of top.rest) {
+    // The other ways in follow while the line stays short; what does not fit is counted ("or 2 more").
+    for (const [i, r] of top.rest.entries()) {
       const next = `${text}, or ${inNouns(cnd(r, cx), env.def)}`
-      if (wordCount(next) > SUMMARY_WORDS) return `${text}, or\u2026`
+      if (wordCount(next) > 2 * SUMMARY_WORDS) return `${text}, or ${top.rest.length - i} more`
       text = next
     }
     return text
