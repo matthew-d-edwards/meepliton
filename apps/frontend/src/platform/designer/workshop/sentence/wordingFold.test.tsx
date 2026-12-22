@@ -8,7 +8,7 @@ import { pickPhrase } from '../rules/MoveCard'
 import { eventPhrase } from '../rules/events'
 import { baseEnv, envForRule } from './env'
 import { StepList } from './Steps'
-import { sayExpr, sayStepBrief } from './words'
+import { sayCondBrief, sayExpr, sayStepBrief } from './words'
 
 const call = (fn: string, ...args: Expr[]): Expr => ({ op: 'call', fn, args })
 const ref = (name: string): Expr => ({ op: 'ref', name })
@@ -97,5 +97,17 @@ describe('a loop in the editable sentence', () => {
   })
   it('keeps the loop block when it has two steps', () => {
     expect(text({ op: 'foreach', var: 'c', in: ref('home'), do: [destroy('c'), destroy('c')] })).toContain('For each')
+  })
+})
+
+describe('a card allowed onto a pile reads as one sentence', () => {
+  const eq = (col: string): Expr => ({ op: 'binary', operator: '==', left: get(ref('card'), col), right: get(call('last', ref('pile')), col) })
+  const or = (a: Expr, b: Expr): Expr => ({ op: 'binary', operator: '||', left: a, right: b })
+  const env = baseEnv({ ...DEF, zones: [{ id: 'pile', label: 'Pile', scope: 'shared' }] } as unknown as GameDefinition)
+  it('names the columns once, and keeps the other way in', () => {
+    const empty: Expr = { op: 'binary', operator: '==', left: call('count', ref('pile')), right: 0 }
+    const t = sayCondBrief(or(or(empty, eq('rank')), eq('suit')), env)
+    expect(t).toMatch(/^(The )?[Cc]ard has the same rank or suit as the top \w+ of Pile, or…$/)
+    expect(t).not.toMatch(/things is true/)
   })
 })

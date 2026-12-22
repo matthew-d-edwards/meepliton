@@ -44,8 +44,8 @@ export interface BlockKind {
   start: (def: GameDefinition) => { set: Settings } | { reason: string }
   controls: (def: GameDefinition, set: Settings) => Question[]
   generate: (ctx: GenCtx, set: Settings) => Output | { error: string }
-  /** The end rules read who wins from the winner block, so they follow it. */
-  followsWinner?: boolean
+  /** What it makes reads other blocks (the end rules read the winner, Draw reads Play), so it is made again whenever blocks change. */
+  derived?: boolean
   /** Library tiles only: which chip the tile sits under. */
   lib?: LibTag
 }

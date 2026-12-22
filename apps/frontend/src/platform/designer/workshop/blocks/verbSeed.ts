@@ -1,6 +1,6 @@
 // The settings a verb block (Draw, Play, Move, Promote) starts with when it is made from a thing: the thing fills its own slot.
 import type { GameDefinition } from '../../../../engine/types'
-import { playFnFor, propsOf, togglesOf } from './mech/verbs'
+import { playFor, propsOf, togglesOf } from './mech/verbs'
 import { kindOf } from './registry'
 import { placementsOf } from '../boardEdit/placing'
 import type { Settings } from './types'
@@ -44,7 +44,7 @@ export function seedVerb(def: GameDefinition, kind: string, who: SeedFor): Setti
     const zone = (def.zones ?? []).find(z => z.id === who.id)
     if (!zone) return 'Removed'
     if (kind === 'verb.move' || kind === 'verb.promote') return 'Pieces move, places do not'
-    if (kind === 'verb.draw') { if (zone.scope === 'shared') set.from = zone.id; else { set.to = zone.id; set.onlyStuck = playFnFor(def, zone.id) !== null } }
+    if (kind === 'verb.draw') { if (zone.scope === 'shared') set.from = zone.id; else { set.to = zone.id; set.onlyStuck = playFor(def, zone.id) !== null } }
     if (kind === 'verb.play') { if (zone.scope === 'shared') set.onto = zone.id; else set.from = zone.id }
   }
   return set

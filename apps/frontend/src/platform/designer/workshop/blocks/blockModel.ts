@@ -190,12 +190,12 @@ function build(def: GameDefinition, id: string, k: BlockKind, set: Settings, at:
 
 // ── Operations ────────────────────────────────────────────────────────────────
 
-/** After a winner changes, the end rules that follow it are made again (unless the designer has taken them over). */
+/** After any block changes, the blocks that read others (the end rules, Draw) are made again, unless the designer has taken them over. */
 export function reconcile(def: GameDefinition): GameDefinition {
   let cur = def
   for (const b of blocksOf(def)) {
     const k = kindOf(b.kind)
-    if (!k?.followsWinner || statusOf(cur, b) !== 'ok') continue
+    if (!k?.derived || statusOf(cur, b) !== 'ok') continue
     const r = regenerate(cur, b.id, b.set, true)
     if (!('error' in r)) cur = r.def
   }
@@ -223,7 +223,7 @@ export function addBlock(def: GameDefinition, kind: string, set?: Settings): Mod
   const r = build(def, fresh, k, set ?? start.set, {}, false)
   if ('error' in r) return r
   const next = withBlocks(r.def, [...blocksOf(r.def), r.block])
-  return { def: k.group === 'winner' ? reconcile(next) : next, message: `Added ${k.title}.`, blockId: fresh }
+  return { def: reconcile(next), message: `Added ${k.title}.`, blockId: fresh }
 }
 
 function nextId(def: GameDefinition): string {
@@ -236,8 +236,7 @@ function nextId(def: GameDefinition): string {
 export function changeSettings(def: GameDefinition, blockId: string, set: Settings): ModelResult {
   const r = regenerate(def, blockId, set, false)
   if ('error' in r) return r
-  const k = kindOf(blockById(def, blockId)?.kind ?? '')
-  return { ...r, def: k?.group === 'winner' ? reconcile(r.def) : r.def }
+  return { ...r, def: reconcile(r.def) }
 }
 
 /** Reset: drop what is there and make it again from the block's settings. Also the way to rebuild a broken block. */

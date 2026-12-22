@@ -127,6 +127,7 @@ export function BlockCard({ block, kind, status, risk, questions, readOnly, onCh
           <button type="button" className="dz-quiet" onClick={() => { setSure(false); removeBtn.current?.focus() }}>Cancel</button>
         </div>
       )}
+      {!readOnly && status === 'ok' && <div className="dz-bk-fix"><button type="button" className="dz-quiet" title="Turn this into ordinary Only if and Does lines" onClick={onDetach}>Edit as rules</button></div>}
       {!readOnly && status === 'edited' && (
         <div className="dz-bk-fix">
           <button type="button" className="dz-quiet" onClick={onDetach}>Keep my edits</button>

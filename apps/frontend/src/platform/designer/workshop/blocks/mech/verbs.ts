@@ -256,10 +256,30 @@ export function readPlay(s: Settings): PlaySet {
   return { piece: str(s, 'piece'), from: str(s, 'from'), onto: str(s, 'onto'), match: strs(s, 'match'), any: s.any !== 'all', wildProp: str(s, 'wildProp'), wildIs: str(s, 'wildIs'), names: str(s, 'names'), endsTurn: bool(s, 'endsTurn', true) }
 }
 
-/** The condition function of a Play block for a hand, so Draw can ask "is anything playable?". */
-export function playFnFor(def: GameDefinition, hand: string): string | null {
-  for (const b of validBlocks(def)) if (b.kind === 'verb.play' && b.set.from === hand) return b.owns.functions?.[0] ?? null
+/** The settings of the Play block that plays from this hand, so Draw can ask "is anything playable?". */
+export function playFor(def: GameDefinition, hand: string): { play: PlaySet; named: string } | null {
+  for (const b of validBlocks(def)) if (b.kind === 'verb.play' && b.set.from === hand) return { play: readPlay(b.set), named: b.owns.vars?.[0] ?? '' }
   return null
+}
+
+/**
+ * "This card may go onto the pile", in the engine's own words and with no helper: the pile is empty, or the card has the same value as the top
+ * card in one (or every) chosen column, or it is the always-allowed card. `v` is the name the card goes by in the rule that asks.
+ */
+export function playTest(def: GameDefinition, p: PlaySet, v: string, named: string): string {
+  const comp = compOf(def, p.piece)
+  const props = propsOf(comp)
+  const match = p.match.filter(k => props.includes(k))
+  if (match.length === 0) return 'true'
+  const wild = p.wildProp !== '' && props.includes(p.wildProp) && p.wildIs !== ''
+  const names = wild && p.names !== '' && props.includes(p.names) ? p.names : ''
+  const top = `last(${p.onto})`
+  const same = (k: string): string => `${v}.${k} == ${k === names ? `(${named} == "" ? ${top}.${k} : ${named})` : `${top}.${k}`}`
+  return [
+    `count(${p.onto}) == 0`,
+    ...(wild ? [`str(${v}.${p.wildProp}) == ${text(p.wildIs)}`] : []),
+    match.length > 1 && !p.any ? `(${match.map(same).join(' and ')})` : match.map(same).join(' or '),
+  ].join(' or ')
 }
 
 export const playKind: BlockKind = {
@@ -307,20 +327,8 @@ export const playKind: BlockKind = {
     const wild = p.wildProp !== '' && props.includes(p.wildProp) && p.wildIs !== ''
     const names = wild && p.names !== '' && props.includes(p.names) ? p.names : ''
     const id = comp.id
-    const fits = ctx.id('functions', `${id}Fits`)
-    const wildFn = wild ? ctx.id('functions', `${id}Wild`) : ''
-    const activeFn = names ? ctx.id('functions', `${id}Active`) : ''
     const named = names ? ctx.id('vars', `${id}Named`) : ''
-    const functions: { id: string; params: string[]; body: string }[] = []
-    if (names) functions.push({ id: activeFn, params: [], body: `${named} == "" ? last(${onto.id}).${names} : ${named}` })
-    if (wild) functions.push({ id: wildFn, params: ['c'], body: `str(c.${p.wildProp}) == ${text(p.wildIs)}` })
-    const same = (k: string): string => (k === names ? `c.${k} == ${activeFn}()` : `c.${k} == last(${onto.id}).${k}`)
-    const body = match.length === 0 ? 'true' : [
-      `count(${onto.id}) == 0`,
-      ...(wild ? [`${wildFn}(c)`] : []),
-      match.length > 1 && !p.any ? `(${match.map(same).join(' and ')})` : match.map(same).join(' or '),
-    ].join(' or ')
-    functions.unshift({ id: fits, params: ['c'], body })
+    const wildTest = (v: string): string => `str(${v}.${p.wildProp}) == ${text(p.wildIs)}`
     const label = [...new Set([...match, ...props])].slice(0, 2).map(k => `str(card.${k})`).join(' + " " + ') || '"a card"'
     const pass = p.endsTurn ? '\ncurrent = next(me);' : ''
     const msg = match.length > 0 ? `It must match the top card${wild ? `, or be ${p.wildIs}` : ''}.` : 'That card cannot be played.'
@@ -328,9 +336,9 @@ export const playKind: BlockKind = {
     const playId = ctx.id('actions', `${id}Play`)
     const actions = [{
       id: playId, label: 'Play',
-      params: [{ name: 'card', label: 'Card', from: wild && names ? `filter(me.${from.id}, c => not ${wildFn}(c))` : `me.${from.id}` }],
+      params: [{ name: 'card', label: 'Card', from: wild && names ? `filter(me.${from.id}, c => not (${wildTest('c')}))` : `me.${from.id}` }],
       input: { drag: { piece: 'card', to: onto.id }, gesture: 'doubleClick' as const },
-      require: match.length > 0 ? [{ when: `${fits}(card)`, message: msg }] : [],
+      require: match.length > 0 ? [{ when: playTest(def, { ...p, onto: onto.id }, 'card', named), message: msg }] : [],
       effect: `move(card, ${onto.id});\n${remember}log(me.name + " plays " + ${label} + ".");${pass}`,
     }]
     const vars = names ? [{ id: named, scope: 'shared' as const, initial: '', type: 'text' as const, label: `${names} to match`, show: false }] : []
@@ -339,7 +347,7 @@ export const playKind: BlockKind = {
       actions.push({
         id: wid, label: `Play ${p.wildIs}`,
         params: [
-          { name: 'card', label: 'Card', from: `filter(me.${from.id}, c => ${wildFn}(c))` },
+          { name: 'card', label: 'Card', from: `filter(me.${from.id}, c => ${wildTest('c')})` },
           { name: 'named', label: `New ${names}`, from: `[${valuesOf(comp, names).map(text).join(', ')}]` },
         ],
         input: { drag: { piece: 'card', to: onto.id }, gesture: 'doubleClick' as const },
@@ -347,20 +355,20 @@ export const playKind: BlockKind = {
         effect: `move(card, ${onto.id});\n${named} = named;\nlog(me.name + " plays " + ${label} + " and names " + named + ".");${pass}`,
       })
     }
-    return { functions, vars, actions }
+    return { vars, actions }
   },
 }
 
 // ── Draw ─────────────────────────────────────────────────────────────────────
 
 export const drawKind: BlockKind = {
-  kind: 'verb.draw', group: 'verb', title: 'Draw', icon: '\u25BC', tip: 'Take the top piece of a place into a hand',
+  kind: 'verb.draw', group: 'verb', title: 'Draw', icon: '\u25BC', tip: 'Take the top piece of a place into a hand', derived: true,
   start(d) {
     if (mine(d).length === 0 || shared(d).length === 0) return { reason: 'Add a hand and a pile first' }
     const stock = (d.components ?? []).find(c => c.scope !== 'player' && shared(d).some(z => z.id === c.zone))?.zone ?? shared(d)[0].id
     const hand = (mine(d).find(z => /hand/i.test(z.id)) ?? mine(d)[0]).id
     const other = pickShared(d, stock)
-    return { set: { from: stock, to: hand, endsTurn: true, onlyStuck: playFnFor(d, hand) !== null, refill: other?.id ?? '' } }
+    return { set: { from: stock, to: hand, endsTurn: true, onlyStuck: playFor(d, hand) !== null, refill: other?.id ?? '' } }
   },
   controls(d, s) {
     const to = str(s, 'to')
@@ -368,7 +376,7 @@ export const drawKind: BlockKind = {
       { id: 'from', label: 'From', kind: 'choice', options: opts(shared(d)), default: str(s, 'from') },
       { id: 'to', label: 'Into', kind: 'choice', options: opts(mine(d)), default: to },
     ]
-    if (playFnFor(d, to)) q.push(yesno('onlyStuck', 'Only if nothing can be played', s, true))
+    if (playFor(d, to)) q.push(yesno('onlyStuck', 'Only if nothing can be played', s, true))
     q.push({ id: 'refill', label: 'When empty', kind: 'choice', options: [{ value: '', label: 'Pass' }, ...shared(d).filter(z => z.id !== str(s, 'from')).map(z => ({ value: z.id, label: `Shuffle ${z.label || z.id} back in` }))], default: str(s, 'refill') })
     q.push(yesno('endsTurn', 'Ends turn', s, true))
     return q
@@ -382,7 +390,8 @@ export const drawKind: BlockKind = {
     const rid = str(s, 'refill')
     const refill = rid !== '' && rid !== from.id && (def.zones ?? []).some(z => z.id === rid && z.scope === 'shared') ? rid : null
     const ends = bool(s, 'endsTurn', true)
-    const fits = bool(s, 'onlyStuck', false) ? playFnFor(def, to.id) : null
+    const play = bool(s, 'onlyStuck', false) ? playFor(def, to.id) : null
+    const stuck = play ? playTest(def, play.play, 'c', play.named) : null
     const lines: string[] = []
     if (refill) lines.push(`if (count(${from.id}) == 0 and count(${refill}) > 1) {\n  var keep = last(${refill});\n  move(${refill}, ${from.id});\n  move(keep, ${refill});\n  shuffle(${from.id});\n}`)
     if (ends) lines.push(`if (count(${from.id}) > 0) {\n  move(take(reverse(${from.id}), 1), me.${to.id});\n  log(me.name + " draws a card.");\n} else {\n  log(me.name + " has nothing to draw.");\n}`, 'current = next(me);')
@@ -394,7 +403,7 @@ export const drawKind: BlockKind = {
         // When drawing ends the turn it is always allowed: with nothing to draw it simply passes, so nobody is left stuck.
         require: [
           ...(ends ? [] : [{ when: need, message: `${from.label || from.id} is empty.` }]),
-          ...(fits ? [{ when: `not any(me.${to.id}, c => ${fits}(c))`, message: 'You have a card you can play.' }] : []),
+          ...(stuck ? [{ when: `not any(me.${to.id}, c => ${stuck})`, message: 'You have a card you can play.' }] : []),
         ],
         effect: lines.join('\n'),
       }],

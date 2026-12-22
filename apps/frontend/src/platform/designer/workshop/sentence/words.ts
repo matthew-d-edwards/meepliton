@@ -6,7 +6,7 @@
 // The words are read-only; changing them goes through the editors.
 import type { Expr, GameDefinition, Lambda, Stmt } from '../../../../engine/types'
 import { isToggleValue, valueNamed } from '../../../../engine/values'
-import { Arg, isLambda, isRef, keyOf, readEmptiness, readHasOneOf } from './ast'
+import { Arg, isLambda, isRef, keyOf, readEmptiness, readHasOneOf, readMatchTop } from './ast'
 import { type Env, knownProps } from './env'
 import { dieOfRoll } from './dice'
 import { generalNoun, inNouns, itemsOf, pickClass, placeNoun } from './picks'
@@ -1118,6 +1118,19 @@ export function sayCondBrief(e: Expr, env: Env): string {
         return `${some ? 'some' : 'no'} ${pl ? 'player' : generalNoun(env.def)} has ${r.empty ? 'no ' : ''}${what}`
       }
     }
+  }
+  // Columns the same as the top of a pile: "Card has the same rank or suit as the top card of Pile, or Pile is empty".
+  const top = readMatchTop(e)
+  if (top && top.cols.length > 0) {
+    const cx = newCx(env, e)
+    let text = inNouns(`${upperFirst(say(top.who, cx))} has the same ${top.cols.map(spaced).join(' or ')} as the top ${generalNoun(env.def)} of ${say(top.place, cx)}`, env.def)
+    // The other ways in follow while the line stays short; what does not fit is a trailing "or\u2026".
+    for (const r of top.rest) {
+      const next = `${text}, or ${inNouns(cnd(r, cx), env.def)}`
+      if (wordCount(next) > SUMMARY_WORDS) return `${text}, or\u2026`
+      text = next
+    }
+    return text
   }
   // A long list of alternatives (or of requirements) is counted rather than given up on.
   if (isNode(e) && e.op === 'binary' && (e.operator === '||' || e.operator === '&&')) {
