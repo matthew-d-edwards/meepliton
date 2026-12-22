@@ -14,7 +14,7 @@ import { amountKinds, generalNoun, itemsOf, pickClass, singular } from './picks'
 import { Env, HIDDEN_COLUMNS, baseEnv, envForAction, noPlayerHere, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, inputKindsOf, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { GAME } from '../model'
 import { DEFAULT_LIMIT, findTotal, numberProps, preferredNumber, readTotal } from '../total'
-import { doneRuleOf, doneStep, ensureDone } from '../done'
+import { doneAdded, doneRuleOf, doneStep, ensureDone, withAlso } from '../done'
 import { spaced } from './words'
 import { FACE, dieSets, rollOf, rollStep } from './dice'
 export { dieSets }
@@ -35,6 +35,8 @@ export interface Starter<T> {
   id: string
   label: string
   description?: string
+  /** Words that find it in a search, shown beside it. */
+  detail?: string
   make?: () => T
   /** Picking it opens the value list of the new line straight away. */
   opensValue?: boolean
@@ -60,6 +62,8 @@ export interface Starter<T> {
   ensure?: (d: GameDefinition) => GameDefinition
   /** The test adds up a number column in a place: the total is made when it is picked, unless the game has it already. */
   total?: { place: string; prop: string }
+  /** A change to the game instead of a step (a standing rule): picking it runs this. */
+  run?: (d: GameDefinition) => { def: GameDefinition; message: string } | null
   /** A verb the game cannot do yet: it is listed greyed, with what it needs; picking it adds that (a palette item) and the menu opens again. */
   adds?: string
 }
@@ -131,6 +135,12 @@ function diceOnly(env: Env, id: string): boolean {
   return held.length > 0 && held.every(c => dice.includes(c.id))
 }
 
+/** The place nobody owns (and no piece starts in) that the rule at hand speaks of, directly or through a total it reads. */
+function sharedTarget(env: Env, others: string[]): string | undefined {
+  const named = (env.used ?? []).flatMap(u => { const v = env.def.vars.find(x => x.id === u); const t = v ? readTotal(env.def, v) : null; return t ? [u, t.place] : [u] })
+  return named.find(u => others.includes(u) && !env.def.components.some(c => c.zone === u))
+}
+
 /** What a place does: shuffle, draw, deal, lay out, gather, send its top piece on. Each verb is one row; who, how many and where are chips in the sentence it makes. */
 function placeActions(env: Env, id: string): Starter<Stmt>[] {
   const z = env.def.zones.find(x => x.id === id)
@@ -150,6 +160,9 @@ function placeActions(env: Env, id: string): Starter<Stmt>[] {
     if (pile !== undefined) for (const down of [false, true]) out.push({ id: `deal${down ? 'Down' : 'Up'}-${id}`, label: `Deal 1 face ${down ? 'down' : 'up'} from ${label(pile)}`, make: mk(() => writeDeal({ v: 'p', pile: ref(pile), hand: id, n: 1, shared: true, ...(down ? { down } : {}) })) })
     out.push({ id: `shuffle-${id}`, label: 'Shuffle', canDo: true, make: mk(() => cmd('shuffle', ref(id))) })
     const hand = hands[0]
+    // A rule that already speaks of a place nobody owns (its test reads that place's total) draws into THAT place, not into a hand.
+    const into = sharedTarget(env, others)
+    if (into !== undefined && pile === undefined) out.push({ id: `drawInto-${id}`, label: `Draw into ${label(into)}`, make: mk(() => dealFromTop(ref(id), ref(into), 1)) })
     // A rule that reacts to a move runs after the move's own steps: when those passed the turn, the player who played is the one before `current`.
     if (hand !== undefined && me) out.push({ id: `draw-${id}`, label: 'Draw', make: mk(() => dealFromTop(ref(id), get(env.noMe && env.turnPassed === 'yes' ? call('prev', ref('me')) : ref('me'), hand), 1)) })
     if (hand !== undefined) out.push({ id: `deal-${id}`, label: 'Deal', make: mk(() => { const nm = freshName(env, 'p'); return writeDeal({ v: nm, pile: ref(id), hand, n: nextDealN() }) }) })
@@ -385,6 +398,9 @@ export function stepMenu(env: Env): Starter<Stmt>[] {
       ...(a ? [{ id: 'foreachMatch', label: sentenceCase(generalNoun(env.def)), make: mk(() => { const nm = freshName(env, 'c'); const e2 = withPiece(env, nm); return { op: 'foreach', var: nm, in: call('filter', a, lambda(nm, defaultCondition(e2))), do: [] } as Stmt }) } as Starter<Stmt>] : []),
     ],
   })
+  // "Keep doing this until": the same standing rule "Keeps drawing" writes on the place, found here by what a step list calls it.
+  const keeps = env.def.zones.flatMap(z => { const k = keepEntry(env.def, z); return k ? [{ id: `keep-${z.id}`, label: `Keep drawing into ${z.label || spaced(z.id)} until its total is\u2026`, run: k.run }] : [] })
+  if (keeps.length > 0) out.push({ id: 'keepUntil', label: 'Keep doing this until\u2026', heading: 'Steps', detail: 'repeat, keep drawing', children: keeps })
   out.push({ id: 'remember', label: 'Remember\u2026', heading: 'Steps', description: 'Work something out once, give it a name, and use the name later.', make: mk(() => ({ op: 'var', name: freshName(env, 'total'), value: 0 } as Stmt)) })
   return out
 }
@@ -562,7 +578,7 @@ export function testsOf(env: Env, obj: ObjectRow): Starter<Expr>[] {
       const v = env.def.vars.find(x => x.id === obj.id)
       if (!v || (v.compute !== undefined && !readTotal(env.def, v)) || (v.scope !== 'shared' && !hasMe)) break
       const sv: Expr = v.scope === 'shared' ? ref(v.id) : get(self(), v.id)
-      if (varType(v) === 'piece') { out.push({ id: `nothing-${v.id}`, label: `${sentenceCase(said(sv))} is nothing`, make: () => bin('==', sv, null) }, { id: `something-${v.id}`, label: `${sentenceCase(said(sv))} is a piece`, make: () => bin('!=', sv, null) }); break }
+      if (varType(v) === 'piece') { out.push({ id: `nothing-${v.id}`, label: `${sentenceCase(said(sv))} ${/^(they|you)$/i.test(said(sv)) ? 'are' : 'is'} nothing`, make: () => bin('==', sv, null) }, { id: `something-${v.id}`, label: `${sentenceCase(said(sv))} ${/^(they|you)$/i.test(said(sv)) ? 'are' : 'is'} a piece`, make: () => bin('!=', sv, null) }); break }
       if (varType(v) !== 'number') break
       out.push({ id: `atLeast-${v.id}`, label: `${sentenceCase(said(sv))} is at least\u2026`, make: () => bin('>=', sv, 1) })
       out.push({ id: `under-${v.id}`, label: `${sentenceCase(said(sv))} is under\u2026`, make: () => bin('<', sv, 22) })
@@ -638,6 +654,27 @@ export const dealtFaceDown = (def: GameDefinition, zone: string): boolean => typ
   ? new RegExp(`move\\(\\s*\\w+\\s*,\\s*${zone}\\s*\\)\\s*;\\s*reveal\\(\\s*\\w+\\s*,\\s*"nobody"`).test(def.setup)
   : (def.setup ?? []).some(s => { const d = readDealTo(s, def); return !!d?.down && d.hand === zone })
 
+/** "Keeps drawing": a shared place that takes pieces from a pile by itself, until its total is high enough. One standing rule, however it is asked for. */
+export function keepEntry(def: GameDefinition, z: GameDefinition['zones'][number]): WhenEntry | null {
+  const piles = def.zones.filter(x => x.scope === 'shared' && x.id !== z.id && def.components.some(c => c.zone === x.id))
+  if (!(z.scope === 'shared' && piles.length > 0 && !def.components.some(c => c.zone === z.id) && !keepOf(def, z.id))) return null
+  const from = (piles.find(x => /deck|draw|pile|stock/i.test(x.id)) ?? piles[0]).id
+  // A place that was dealt cards face down shows them when everyone is done, then draws: one entry writes both.
+  const down = dealtFaceDown(def, z.id)
+  const set: Settings = { from, to: z.id, prop: preferredNumber(def), n: 17, when: 'done', ...(down ? { reveal: true } : {}) }
+  const phrase = down
+    ? `Everyone is done: turn its cards face up, then keep drawing until its total is at least 17`
+    : `Keep drawing from ${zoneLabel(def, from)} to ${z.label || spaced(z.id)} until its total is 17 or more`
+  return { id: 'keep', label: 'Keeps drawing', phrase, run: d => {
+    // "Everyone is done: the game ends" would end it before the drawing: the game ends when this place stops instead.
+    const now = blocksOf(d).find(b => b.kind === 'end.done')
+    const gone = now ? removeBlock(d, now.id) : null
+    const r = addBlock(gone && !('error' in gone) ? gone.def : d, KEEP, set)
+    const e = 'error' in r || !now ? r : addBlock(r.def, 'end.keep', { place: z.id })
+    return 'error' in e ? null : { def: e.def, message: `Added: ${phrase}. Change the number if you like.` }
+  } }
+}
+
 /** The events of one object. Stage events live on the stage's own Add rule. */
 export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }): WhenEntry[] {
   const out: WhenEntry[] = []
@@ -647,24 +684,8 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
       if (!z) return out
       out.push(ofChoice(def, 'arrives', 'Arrives', { id: 'arrives', place: obj.id }), ofChoice(def, 'leaves', 'Leaves', { id: 'leaves', place: obj.id }))
       // A shared place that takes pieces from a pile by itself, until its total is high enough (a dealer, a market).
-      const piles = def.zones.filter(x => x.scope === 'shared' && x.id !== z.id && def.components.some(c => c.zone === x.id))
-      if (z.scope === 'shared' && piles.length > 0 && !def.components.some(c => c.zone === z.id) && !keepOf(def, z.id)) {
-        const from = (piles.find(x => /deck|draw|pile|stock/i.test(x.id)) ?? piles[0]).id
-        // A place that was dealt cards face down shows them when everyone is done, then draws: one entry writes both.
-        const down = dealtFaceDown(def, z.id)
-        const set: Settings = { from, to: z.id, prop: preferredNumber(def), n: 17, when: 'done', ...(down ? { reveal: true } : {}) }
-        const phrase = down
-          ? `Everyone is done: turn its cards face up, then keep drawing until its total is at least 17`
-          : `Keep drawing from ${zoneLabel(def, from)} to ${z.label || spaced(z.id)} until its total is 17 or more`
-        out.push({ id: 'keep', label: 'Keeps drawing', phrase, run: d => {
-          // "Everyone is done: the game ends" would end it before the drawing: the game ends when this place stops instead.
-          const now = blocksOf(d).find(b => b.kind === 'end.done')
-          const gone = now ? removeBlock(d, now.id) : null
-          const r = addBlock(gone && !('error' in gone) ? gone.def : d, KEEP, set)
-          const e = 'error' in r || !now ? r : addBlock(r.def, 'end.keep', { place: z.id })
-          return 'error' in e ? null : { def: e.def, message: `Added: ${phrase}. Change the number if you like.` }
-        } })
-      }
+      const k = keepEntry(def, z)
+      if (k) out.push(k)
       if (z.scope === 'shared') out.push(ofChoice(def, 'empty', 'Becomes empty', { id: 'changes', of: `count(${obj.id})` }, bin('==', ref('new'), 0), undefined, `${z.label || spaced(z.id)} becomes empty`))
       // A player's own place: true as soon as any player has none left in it.
       else out.push(ofChoice(def, 'empty', 'Becomes empty', { id: 'done' }, call('any', ref('players'), lambda('p', bin('==', call('count', get(ref('p'), obj.id)), 0))), undefined, `A player has no ${generalNoun(def)}s in ${z.label || spaced(z.id)}`))
@@ -700,7 +721,8 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
         const rest = bin('>', ref('new'), readTotal(def, v)?.limit ?? DEFAULT_LIMIT)
         const words = eventWords(def, { ...choice, rest })
         out.push({ id: 'over', label: 'Goes over', phrase: words.phrase, choice, rest, run: d => {
-          const r = addEventRule(ensureDone(d), choice, rest, `Added: when ${words.phrase}. Change the number if you like.`, words.stem)
+          const base = ensureDone(d)
+          const r = addEventRule(base, choice, rest, withAlso(`Added: when ${words.phrase}. Change the number if you like.`, doneAdded(d, base)), words.stem)
           const last = (r.def.rules ?? []).length - 1
           return { ...r, def: { ...r.def, rules: (r.def.rules ?? []).map((x, i) => (i === last ? { ...x, do: [doneStep(ref('player'))] } : x)) } }
         } })

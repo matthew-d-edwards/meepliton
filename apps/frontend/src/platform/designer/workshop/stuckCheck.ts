@@ -6,6 +6,8 @@ import { hasEnd, plainRuntime, problemsOf } from './problemWords'
 import { isSetupFault } from './setupFault'
 import { fetchSimulate } from './simulateApi'
 import type { PlayedMove } from './useTry'
+import { namesIn } from './blocks/movesOf'
+import { ruleTitle } from './rules/events'
 
 export const CHECK_GAMES = 30
 const SETTLE_MS = 2500
@@ -22,6 +24,20 @@ export interface CheckEntry {
   text: string
   /** Seat count to replay with when the entry is about stuck games. */
   players: number
+  /** The rule a failure most likely came from, so the entry can say which and open it. */
+  rule?: { id: string; title: string }
+}
+
+/** "Cannot read 'Hand' of nothing": the rule (or move) that reads that name, the first one when several do. */
+export function culprit(def: GameDefinition | null | undefined, message: string): { id: string; title: string; name: string } | null {
+  const name = /Cannot read '([^']+)'/.exec(message)?.[1]
+  if (!def || !name) return null
+  const low = name.toLowerCase()
+  const reads = (v: unknown): boolean => [...namesIn(v)].some(n => n.toLowerCase() === low)
+  const rule = (def.rules ?? []).find(r => reads([r.if, r.do]))
+  if (rule) return { id: rule.id, title: ruleTitle(def, rule.id), name }
+  const action = def.actions.find(a => reads([a.require, a.effect]))
+  return action ? { id: action.id, title: action.label || action.id, name } : null
 }
 
 /** The plain-words entries for the Problems area. An empty list means every test game finished or ended normally. */
@@ -44,7 +60,9 @@ export function checkEntries(check: StuckCheck, def?: GameDefinition | null): Ch
       if (/^dead end/i.test(m) || /did not finish within/i.test(m) || seen.has(m)) continue
       seen.add(m)
       // A start that cannot run is told once, as a Game start line with Show (setupFault.ts); here it is only a count of seats.
-      out.push({ id: `rule-${players}-${out.length}`, kind: 'rule', players, text: isSetupFault(m) ? `Game start does not run${who}` : `A rule failed${who}: ${plainRuntime(def ?? null, m)}` })
+      const c = isSetupFault(m) ? null : culprit(def, m)
+      const base = isSetupFault(m) ? `Game start does not run${who}` : `A rule failed${who}: ${plainRuntime(def ?? null, m)}`
+      out.push({ id: `rule-${players}-${out.length}`, kind: 'rule', players, text: c ? `${base}. Likely in \u201C${c.title}\u201D, the step that reads ${c.name}.` : base, ...(c ? { rule: { id: c.id, title: c.title } } : {}) })
     }
   }
   return out

@@ -249,7 +249,11 @@ function nextId(def: GameDefinition): string {
 export function changeSettings(def: GameDefinition, blockId: string, set: Settings): ModelResult {
   const r = regenerate(def, blockId, set, false)
   if ('error' in r) return r
-  return { ...r, def: reconcile(r.def) }
+  // A draw that keeps the turn may not take from an empty place: that test is written for the designer, so it is named.
+  const was = blockById(def, blockId)
+  const from = typeof set.from === 'string' ? (def.zones ?? []).find(z => z.id === set.from) : undefined
+  const also = was?.kind === 'verb.draw' && was.set.endsTurn !== false && set.endsTurn === false && from ? ` Also: Only if ${from.label || from.id} is not empty.` : ''
+  return { ...r, def: reconcile(r.def), message: r.message + also }
 }
 
 /** Reset: drop what is there and make it again from the block's settings. Also the way to rebuild a broken block. */

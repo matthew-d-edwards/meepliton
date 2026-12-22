@@ -11,7 +11,7 @@ import { CanEntry, canDoOf } from '../sentence/objectMenu'
 import { singular } from '../sentence/picks'
 import { spaced } from '../sentence/words'
 import * as C from '../commands'
-import { doneRuleOf, doneStep, ensureDone } from '../done'
+import { doneAdded, doneStep, ensureDone } from '../done'
 import { withTotals } from '../makeModel'
 import { ref } from '../sentence/ast'
 
@@ -74,9 +74,9 @@ const moveFor = (o: Offer, a: OfferAnswer = DEFAULT_ANSWER) => (d: GameDefinitio
   // A move that keeps the turn may not draw from an empty place: the Workshop writes that test, and says so.
   if (!a.endsTurn && e.verb.kind === 'verb.draw' && typeof set.from === 'string') also.push(`Only if ${zoneName(out, set.from)} is not empty`)
   if (!a.endsTurn) {
-    const hadDone = doneRuleOf(out) !== undefined
-    const b = C.addMoveWith(ensureDone(out), { label: a.finish.trim() || 'Done', make: () => doneStep(ref('me')) })
-    if (b) { out = b.def; also.push(`${a.finish.trim() || 'Done'} button (finished for this round)`); if (!hadDone) also.push('When a player is done: leaves the turn order') }
+    const base = ensureDone(out)
+    const b = C.addMoveWith(base, { label: a.finish.trim() || 'Done', make: () => doneStep(ref('me')) })
+    if (b) { also.push(`${a.finish.trim() || 'Done'} button (finished for this round)`, ...doneAdded(out, base)); out = b.def }
   }
   const t = withTotals(out)
   out = t.def

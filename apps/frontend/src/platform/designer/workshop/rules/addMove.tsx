@@ -10,7 +10,7 @@ import type { PickNode } from '../pickerModel'
 import { baseEnv } from '../sentence/env'
 import { CanEntry, ObjKind, canDoOf, missingVerbs, objectsOf } from '../sentence/objectMenu'
 import { addCmd } from '../palette/items'
-import { doneStep, ensureDone } from '../done'
+import { doneAdded, doneStep, ensureDone, withAlso } from '../done'
 import { ref } from '../sentence/ast'
 import type { MenuEntry } from '../menus'
 
@@ -21,7 +21,7 @@ export const stay = (cmd: C.Cmd): C.Cmd => d => { const r = cmd(d); return r ? {
 export function runCan(ws: WorkshopCtx, e: CanEntry, stage: string | undefined, keep: boolean): void {
   if (e.adds) ws.commit(addsLabel(e.adds), stay(addCmd(e.adds)))
   else if (e.verb) { const { kind, set } = e.verb; commitBlock(ws, `Add ${e.label}`, d => addBlock(d, kind, { ...set, ...(stage ? { stage } : {}) })) }
-  else if (e.step) { const step = e.step; const make: C.Cmd = d => C.addMoveWith(step.ensure ? step.ensure(d) : d, step, stage); ws.commit(`Add ${e.label}`, keep ? stay(make) : make) }
+  else if (e.step) { const step = e.step; const make: C.Cmd = d => { const base = step.ensure ? step.ensure(d) : d; const r = C.addMoveWith(base, step, stage); return r ? { ...r, message: withAlso(r.message, doneAdded(d, base)) } : null }; ws.commit(`Add ${e.label}`, keep ? stay(make) : make) }
 }
 
 // A move that is only a button: no piece, one step. Found by what it is called in play (pass, stand, skip, fold). The same entry is in every list that adds a move.

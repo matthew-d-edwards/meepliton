@@ -29,3 +29,11 @@ export function ensureDone(def: GameDefinition): GameDefinition {
 
 /** `who.done = true`: the step a move or a rule uses to say someone is done. */
 export const doneStep = (who: Parameters<typeof get>[0]) => assign(get(who, DONE), true)
+
+/** What `ensureDone` wrote that the game did not have, said for a toast ("Also: ..."): the value and the rule are visible on the Rules page and can be deleted there. */
+export function doneAdded(before: GameDefinition, after: GameDefinition): string[] {
+  return [...(!before.vars.some(v => v.id === DONE) && after.vars.some(v => v.id === DONE) ? ['Done value'] : []), ...(!doneRuleOf(before) && doneRuleOf(after) ? ['When a player is done: leaves the turn order'] : [])]
+}
+
+/** A message with what else was written, as "Also: a \u00B7 b." (the message alone when nothing was). */
+export const withAlso = (message: string, also: string[]): string => (also.length > 0 ? `${message.replace(/\.$/, '')}. Also: ${also.join(' \u00B7 ')}.` : message)

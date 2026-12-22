@@ -1097,7 +1097,7 @@ export default function WorkshopPage() {
                 popover: problemsOpen ? (
                   <div className="dz-pop dz-pop-wide" id="dz-problems-pop" role="dialog" aria-label="Problems" onKeyDown={e => { if (e.key === 'Escape') setProblemsOpen(false) }}>
                     {definition && (diagnostics.length > 0 || own.length > 0 || fault) && <ProblemList def={definition} items={fault ? [...diagnostics, fault] : diagnostics} jump={jumpToProblem} commit={commit} readOnly={readOnly} />}
-                    <CheckList check={check} entries={entries} finding={finding} findMessage={findMessage} def={definition} onShowOne={n => void showMeOne(n)} onStop={() => findCtl.current?.abort()} />
+                    <CheckList check={check} entries={entries} finding={finding} findMessage={findMessage} def={definition} onShowOne={n => void showMeOne(n)} onStop={() => findCtl.current?.abort()} onOpen={id => { setProblemsOpen(false); jumpToSource(null, id) }} />
                     {diagnostics.length === 0 && own.length === 0 && !fault && entries.length === 0 && check.state === 'idle' && <p className="dz-hint">No problems.</p>}
                   </div>
                 ) : null,

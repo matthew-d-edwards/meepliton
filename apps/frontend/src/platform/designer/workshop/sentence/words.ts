@@ -609,7 +609,8 @@ function sayBinary(e: Extract<Node, { op: 'binary' }>, cx: Cx): string {
   const r = say(e.right, cx)
   if (COMPARE[op]) {
     // "a list is empty" and "x is nothing" read better than a count compared to nothing.
-    return fit([l, r], () => `${l} ${COMPARE[op]} ${r}`)
+    const verb = /^(they|you)$/i.test(l) ? COMPARE[op].replace(/^is\b/, 'are') : COMPARE[op]
+    return fit([l, r], () => `${l} ${verb} ${r}`)
   }
   if (ARITH.has(op)) {
     const rn = typeof e.right === 'number' ? e.right : null

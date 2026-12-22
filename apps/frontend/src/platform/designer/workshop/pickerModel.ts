@@ -185,7 +185,7 @@ const WORK_KINDS = new Set<string>([H.work, 'Work out'])
 /** An "Add step" / "Add condition" tree: the object the move is about comes first, "Make" rows last, "Work out" folded. */
 export function fromStarters<T>(list: Starter<T>[]): PickNode<Starter<T>>[] {
   const node = (s: Starter<T>): PickNode<Starter<T>> => ({
-    id: s.id, label: s.label, hint: s.description, kind: s.heading || undefined,
+    id: s.id, label: s.label, detail: s.detail, hint: s.description, kind: s.heading || undefined,
     here: s.here || s.id.startsWith('obj-this-') || undefined, flat: s.flat, ghost: s.adds ? true : undefined, adds: s.adds,
     role: s.heading === 'Make' ? 'make' : s.heading && WORK_KINDS.has(s.heading) ? 'work' : undefined,
     children: s.children?.map(node), value: s,

@@ -3,7 +3,7 @@ import { useWorkshop } from '../ctx'
 import { Offer, OfferAnswer, askFor, freeType, makeOffered } from '../try/freeMove'
 import { TestTab } from '../../tabs/TestTab'
 import { useMediaQuery } from '../../ui'
-import { TryInsightPanel, TryControls, TryTable, Pop, gameHasClocks, insightCount, secondsToNextClock, seatView } from '../TryTable'
+import { TryInsightPanel, TryControls, TryTable, Pop, seatName, gameHasClocks, insightCount, secondsToNextClock, seatView } from '../TryTable'
 import type { JumpToSource } from '../TryInsight'
 import { TableZoom } from '../useStageScale'
 import { ZoomControls } from './BoardTools'
@@ -91,7 +91,18 @@ export function TrySection({
     else if (t.seat !== wanted.current && wanted.current < seats) t.setSeat(wanted.current)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [follow, t.seat, t.response, seats])
-  function pickSeat(n: number): void { wanted.current = n; t.setSeat(n) }
+  // The seat moves to whoever's turn it is after a move: say so, and say how to stop it.
+  const [moved, setMoved] = useState<string | null>(null)
+  const lastSeat = useRef(t.seat)
+  useEffect(() => {
+    if (t.seat !== lastSeat.current && follow && !picked.current) setMoved(seatName(view, t.seat))
+    picked.current = false
+    lastSeat.current = t.seat
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t.seat])
+  useEffect(() => setMoved(null), [t.seed, follow])
+  const picked = useRef(false)
+  function pickSeat(n: number): void { picked.current = true; setMoved(null); wanted.current = n; t.setSeat(n) }
   function setFollowing(on: boolean): void { wanted.current = t.seat; setFollow(on) }
 
   const jump: JumpToSource = (path, ruleId) => trying.jumpToSource(path, ruleId)
@@ -175,7 +186,9 @@ export function TrySection({
       </SectionHeader>
       <div className="try-stage" onClick={e => { if (edit && e.target === e.currentTarget) setEdit(false) }}>
         <TryTable def={def} t={t} view={view} fault={trying.fault} onJump={jump} onStartOver={startOver} onShowProblems={showProblems} zoom={zoom} edit={edit} onEdit={(th, down) => { select(th); setFacedown(down && th.kind === 'place' ? th.id : null) }}
-          top={zone && (
+          top={moved ? (
+            <div className="try-msg" role="status"><p>Now showing {moved}, whose turn it is. <button type="button" className="dz-link-btn" onClick={() => { setMoved(null); setFollowing(false) }}>Stay on one seat</button></p></div>
+          ) : zone && (
             <div className="try-msg" role="group" aria-label="Who sees these cards?">
               <p>Who sees these cards?</p>
               <SeenSeg name={zone.label || zone.id} whose={zone.scope} seen={zone.visibility} disabled={ws.readOnly} onSeen={v => editDef.set('Change who sees it', d => setSeen(d, zone.id, v))} />

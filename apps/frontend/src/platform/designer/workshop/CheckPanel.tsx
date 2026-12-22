@@ -3,6 +3,7 @@
 import { useMemo } from 'react'
 import type { Diagnostic, GameDefinition } from '../../../engine/types'
 import type { Cmd } from './commands'
+import { Glyph } from './drawer/Glyph'
 import { runFix } from './FirstProblem'
 import { Problem, endReasonWords, focusKeys, groupProblems, problemsOf } from './problemWords'
 import './problems.css'
@@ -79,9 +80,11 @@ interface Props {
   def: GameDefinition
   onShowOne: (players: number) => void
   onStop: () => void
+  /** Open the rule or move a failure came from. */
+  onOpen?: (id: string) => void
 }
 
-export function CheckList({ check, entries, finding, findMessage, def, onShowOne, onStop }: Props) {
+export function CheckList({ check, entries, finding, findMessage, def, onShowOne, onStop, onOpen }: Props) {
   const busy = check.state === 'waiting' || check.state === 'running'
   return (
     <div className="dz-checkpanel">
@@ -93,6 +96,7 @@ export function CheckList({ check, entries, finding, findMessage, def, onShowOne
                 <span aria-hidden="true">{e.kind === 'limit' ? '\u25B2 ' : '\u2716 '}</span>
                 <span className="dz-problem-where">{e.kind === 'limit' ? 'Warning' : 'Problem'}:</span> {e.text}
               </span>
+              {e.rule && onOpen && <button type="button" className="dz-icon-btn dz-tap" aria-label={`Edit: ${e.rule.title}`} title="Edit" onClick={() => onOpen(e.rule?.id ?? '')}><Glyph name="pencil" /></button>}
               {e.kind === 'stuck' && (
                 finding
                   ? <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={onStop}>Stop<span className="sr-only"> looking</span></button>

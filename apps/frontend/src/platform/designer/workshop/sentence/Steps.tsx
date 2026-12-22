@@ -223,7 +223,7 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
       <span className="dz-sl-group">
         <FormulaSlot label="Value" node={cmp.left} env={env} mode="any" want="any" ro={ro} onChange={n => set({ ...cmp, left: n })} />
         <select className="dz-sl" aria-label="Nothing or something" value={cmp.operator} disabled={ro} onChange={ev => set({ ...cmp, operator: ev.target.value as '==' | '!=' })}>
-          <option value="==">is nothing</option><option value="!=">is something</option>
+          {(() => { const be = /^(they|you)$/i.test(describe(cmp.left, env) ?? '') ? 'are' : 'is'; return <><option value="==">{be} nothing</option><option value="!=">{be} something</option></> })()}
         </select>
       </span>
     )
@@ -732,6 +732,7 @@ export function StepList({ steps, env, onChange, ro, addLabel = 'Step', add = tr
   // An entry that adds what it needs (a greyed verb), or that puts a piece on a space the move has no pick of yet: the pick is made first.
   const special = (st: Starter<Stmt>): boolean => {
     if (st.adds) { ws?.commit(addsLabel(st.adds), stay(addCmd(st.adds))); return true }
+    if (st.run && ws) { const run = st.run; ws.commit(st.label, d => run(d)); return true }
     if (st.ensure && st.make && ws) { const ens = st.ensure; ws.commit('Done for this round', d => ({ def: ens(d), message: 'Added what it needs.' })); onChange([...steps, st.make(), ...(st.follow ?? [])]); return true }
     if (st.follow && st.make) { onChange([...steps, st.make(), ...st.follow]); return true }
     if (!st.newPick || !st.makeWith || !ws) return false
