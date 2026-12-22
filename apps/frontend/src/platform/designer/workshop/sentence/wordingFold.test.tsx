@@ -52,6 +52,7 @@ describe('a pick', () => {
   it('reads "one of your pieces on Board that has jump landings"', () => {
     expect(pickPhrase('pick', 'your pieces on Board that have jump landings')).toBe('one of your pieces on Board that has jump landings')
     expect(pickPhrase(undefined, 'the players')).toBe('one of the players')
+    expect(pickPhrase('pick', 'every space of Board')).toBe('one of the spaces of Board')
     expect(pickPhrase('pickMany', 'your pieces on Board')).toBe('several of your pieces on Board')
     expect(pickPhrase('pick', null)).toBe('one thing')
     expect(pickPhrase('number', 'x')).toBe('a number')
@@ -63,6 +64,13 @@ describe('directions', () => {
     const env = baseEnv(DEF)
     expect(sayExpr(call('ray', ref('piece'), { op: 'lit', value: 's' } as Expr), env)).toMatch(/ going /)
     expect(sayExpr(call('ray', ref('piece'), call('directionsToMove', ref('piece'))), env)).toMatch(/in each of directions to move/)
+  })
+})
+
+describe('a list of directions', () => {
+  it('is said as the board says them', () => {
+    const dirs = { op: 'list', items: ['n', 's', 'w', 'e'].map(value => ({ op: 'lit', value })) } as unknown as Expr
+    expect(sayExpr(dirs, baseEnv(DEF))).toBe('up, down, left, right')
   })
 })
 

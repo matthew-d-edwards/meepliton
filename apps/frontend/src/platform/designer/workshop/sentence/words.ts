@@ -37,6 +37,7 @@ function withLimit<T>(n: number, fn: () => T): T {
 const isNode = (n: unknown): n is Node => typeof n === 'object' && n !== null && 'op' in (n as object)
 const isHand = (s: string): boolean => s === HAND
 const wordCount = (s: string): number => s.split(/\s+/).filter(Boolean).length
+const DIR_CODES: Record<string, true> = { n: true, s: true, w: true, e: true, nw: true, ne: true, sw: true, se: true }
 const q = (s: string): string => `\u201C${s}\u201D`
 const lowerFirst = (t: string): string => (/^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t)
 const upperFirst = (t: string): string => (t ? t[0].toUpperCase() + t.slice(1) : t)
@@ -384,6 +385,9 @@ function say(e: Arg | undefined, cx: Cx): string {
       if (e.items.length === 0) return 'an empty list'
       const parts = e.items.map(i => say(i, cx))
       if (e.items.length > 4) return `a list of ${e.items.length} things`
+      // Directions are said as the board says them: "up, down, left, right".
+      const dirs = e.items.map(i => (isNode(i) && i.op === 'lit' && typeof i.value === 'string' && i.value in DIR_CODES ? directionWord(i.value) : null))
+      if (dirs.every(d => d !== null)) return dirs.join(', ')
       return fit(parts, () => `the list ${parts.join(', ')}`)
     }
     case 'call': return sayPattern(e, cx) ?? sayCall(e, cx)

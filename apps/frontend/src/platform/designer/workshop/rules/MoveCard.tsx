@@ -23,7 +23,7 @@ const kindWord = (k: string | undefined): string => KIND_WORDS[k ?? 'pick'] ?? '
 export function pickPhrase(kind: string | undefined, from: string | null): string {
   if (from === null || from === HAND) return kindWord(kind)
   switch (kind ?? 'pick') {
-    case 'pick': return `one of ${from.replace(/\bthat have\b/g, 'that has').replace(/\bthat are\b/g, 'that is')}`
+    case 'pick': return `one of ${from.replace(/^every (\w+)/, (_, w: string) => `the ${w}s`).replace(/^all /, 'the ').replace(/\bthat have\b/g, 'that has').replace(/\bthat are\b/g, 'that is')}`
     case 'pickMany': return `several of ${from}`
     case 'order': return `${from}, in an order`
     default: return kindWord(kind)
