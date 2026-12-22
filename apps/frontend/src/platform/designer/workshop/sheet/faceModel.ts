@@ -96,6 +96,15 @@ export function withSeatColour(def: GameDefinition, setId: string): GameDefiniti
   return def
 }
 
+/** How pieces are drawn: a card, or a round disc with no text (what markers on a board want). One look for the whole table. */
+export const readShape = (def: GameDefinition): 'card' | 'disc' => (def.view?.card?.outline === '"round"' ? 'disc' : 'card')
+export function writeShape(def: GameDefinition, shape: 'card' | 'disc'): GameDefinition {
+  const card = { ...(def.view?.card ?? {}) } as Record<string, unknown>
+  if (shape === 'disc') { card.outline = '"round"'; card.aspect = '100'; if (card.label === undefined) card.label = '""' }
+  else { delete card.outline; delete card.aspect; if (card.label === '""') delete card.label }
+  return { ...def, view: { ...(def.view ?? {}), card } } as GameDefinition
+}
+
 /** The column a picture is read from, when the picture is `card.<column>`. */
 export function readPictureColumn(def: GameDefinition, setId: string): string | null {
   const e = getSlot(def, 'image', setId)

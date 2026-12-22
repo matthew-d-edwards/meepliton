@@ -6,7 +6,7 @@ import type { ComponentSet, GameDefinition } from '../../../../engine/types'
 import { CardFace } from '../../../../games/custom/components/Cards'
 import { ArtStage } from '../art/ArtStage'
 import { useWorkshop } from '../ctx'
-import { COLOURS, isSuitColumn, previewCard, readColour, readLabel, readPictureColumn, writeColour, writeLabel, writePictureColumn, writeSeatColour } from './faceModel'
+import { COLOURS, isSuitColumn, previewCard, readColour, readLabel, readPictureColumn, readShape, writeColour, writeLabel, writePictureColumn, writeSeatColour, writeShape } from './faceModel'
 import { IconBtn } from './SheetBits'
 import type { SheetModel } from './sheetModel'
 import { textOf } from './sheetModel'
@@ -112,6 +112,15 @@ export function FaceControls({ def, set, model, row, update, readOnly }: { def: 
               </label>
             </li>
           </ul>
+        )}
+        {Object.keys(set.product ?? {}).length === 0 && (
+          <div className="dz-ps-ctl" role="group" aria-label="Shape">
+            <label className="dz-ps-ctl-name" htmlFor="dz-ps-shape">Shape</label>
+            <select id="dz-ps-shape" className="dz-ps-sel" value={readShape(def)} disabled={readOnly} onChange={e => update(d => writeShape(d, e.target.value === 'disc' ? 'disc' : 'card'))}>
+              <option value="card">Card</option>
+              <option value="disc">Disc</option>
+            </select>
+          </div>
         )}
         <div className="dz-ps-ctl" role="group" aria-label="Picture">
           <label className="dz-ps-ctl-name" htmlFor="dz-ps-pic">Picture</label>

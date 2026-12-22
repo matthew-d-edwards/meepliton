@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GameDefinition } from '../../../../engine/types'
-import { readColour, withSeatColour } from './faceModel'
+import { readColour, readShape, withSeatColour, writeShape } from './faceModel'
 
 const game = (scope?: 'player'): GameDefinition => ({
   schemaVersion: 5, meta: { name: 'X', minPlayers: 2, maxPlayers: 2, teams: 'none' }, zones: [{ id: 'home', scope: 'player', visibility: 'public', layout: 'row' }],
@@ -23,5 +23,11 @@ describe('colour per player', () => {
     const d = withSeatColour(game('player'), 'marker')
     expect(d.view?.card?.outline).toBeUndefined()
     expect(d.view?.card?.label).toBeUndefined()
+  })
+  it('Shape is its own choice: a disc has no text, and Card puts it back', () => {
+    const d = writeShape(game('player'), 'disc')
+    expect([readShape(d), d.view?.card?.label, d.view?.card?.aspect]).toEqual(['disc', '""', '100'])
+    const back = writeShape(d, 'card')
+    expect([readShape(back), back.view?.card?.label, back.view?.card?.outline]).toEqual(['card', undefined, undefined])
   })
 })

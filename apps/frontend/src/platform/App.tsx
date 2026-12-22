@@ -22,7 +22,7 @@ const DesignerListPage = lazy(() => import('./designer/DesignerListPage'))
 const DesignerEditorPage = lazy(() => import('./designer/DesignerEditorPage'))
 
 function lazyPage(page: ReactNode) {
-  return <Suspense fallback={<p className="dz-loading" aria-busy="true">Loading\u2026</p>}>{page}</Suspense>
+  return <Suspense fallback={<p className="dz-loading" aria-busy="true">Loading…</p>}>{page}</Suspense>
 }
 
 function logoLink({ children, className }: { children: ReactNode; className: string }) {

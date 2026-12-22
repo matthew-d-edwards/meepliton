@@ -45,7 +45,7 @@ export function OptionsTab({ def, update, expansions, canMakeExpansion, makingEx
 
   return (
     <div className="dz-form">
-      <Section title="Options" hint="Choices the host makes before a game starts, such as a shorter game. Pieces, actions, stages and rules can be tied to an option with \u201COnly included when\u2026\u201D." paths={['options']}>
+      <Section title="Options" hint="Choices the host makes before a game starts, such as a shorter game. Pieces, actions, stages and rules can be tied to an option with “Only included when…”." paths={['options']}>
         <ul className="dz-list">
           {options.map((o, i) => {
             const p = `options[${i}]`

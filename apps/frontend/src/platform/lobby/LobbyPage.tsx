@@ -259,10 +259,10 @@ export default function LobbyPage() {
         <section aria-label="Your active rooms">
           <h2 className="lobby-section-title">Your rooms</h2>
           {loadingLobby ? (
-            <p className="lobby-empty-text">Loading\u2026</p>
+            <p className="lobby-empty-text">Loading…</p>
           ) : rooms.length === 0 ? (
             <div className="lobby-empty">
-              <p className="lobby-empty-text">No active games \u2014 start one below</p>
+              <p className="lobby-empty-text">No active games — start one below</p>
             </div>
           ) : (
             <ul className="lobby-rooms-list" data-stagger>
@@ -320,7 +320,7 @@ export default function LobbyPage() {
         <section aria-label="Start a new game">
           <h2 className="lobby-section-title">New game</h2>
           {loadingLobby ? (
-            <p className="lobby-empty-text">Loading\u2026</p>
+            <p className="lobby-empty-text">Loading…</p>
           ) : games.length === 0 ? (
             <div className="lobby-empty">
               <p className="lobby-empty-text">No games available.</p>
