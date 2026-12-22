@@ -6,6 +6,9 @@ import { isNumberValue } from '../../../engine/values'
 /** The pieces in `place`, added up by `prop` (a number on each piece); no `prop` counts them. */
 export interface Total { place: string; prop: string; /** "Best total not over": a piece may count as one of several numbers, and the total is the largest that does not pass this. */ limit?: number }
 
+/** The number column of a card order ("2 low … Ace high"): it ranks cards against each other, so nothing adds it up. */
+export const ORDER = 'strength'
+
 /** What a total passes when it first meets a column of alternatives ("A = 1 or 11"); one number on the total changes it. */
 export const DEFAULT_LIMIT = 21
 

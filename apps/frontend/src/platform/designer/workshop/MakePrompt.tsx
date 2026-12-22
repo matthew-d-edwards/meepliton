@@ -2,14 +2,14 @@
 // A deck: how many, and whether cards have a number. A hand or player area: whose, who sees it, its name.
 import { useState } from 'react'
 import { Dialog } from '../ui'
-import { DEFAULT_DECK, DEFAULT_WORTH } from './makeModel'
+import { DEFAULT_DECK, DEFAULT_WORTH, ORDER_WORTH } from './makeModel'
 import type { MadeAnswer } from './makeModel'
 import { parseWorth } from './sheet/sheetModel'
 import './makePrompt.css'
 
 export type { MadeAnswer }
 
-type Number3 = 'none' | 'face' | 'own'
+type Number3 = 'none' | 'face' | 'order' | 'own'
 
 type Done = (a: MadeAnswer, own: boolean) => void
 /** What else Yes will write, in words. */
@@ -41,20 +41,22 @@ function DeckForm({ will, onDone }: { will: Will; onDone: Done }) {
   const [mode, setMode] = useState<Number3>('none')
   const [faces, setFaces] = useState(DEFAULT_WORTH.J)
   const [ace, setAce] = useState(DEFAULT_WORTH.A)
-  const worth = { A: ace, J: faces, Q: faces, K: faces }
+  const [high, setHigh] = useState(ORDER_WORTH.A)
+  const order = mode === 'order'
+  const worth: Record<string, string> = order ? { ...ORDER_WORTH, A: high } : { A: ace, J: faces, Q: faces, K: faces }
   const [limit, setLimit] = useState('21')
-  const bad = parseWorth(faces) === null || parseWorth(ace) === null
+  const bad = mode === 'face' ? parseWorth(faces) === null || parseWorth(ace) === null : order && parseWorth(high) === null
   const alt = Array.isArray(parseWorth(ace))
-  const answer: MadeAnswer = { kind: 'deck', a: { ...DEFAULT_DECK, decks: Math.max(1, Math.trunc(Number(decks)) || 1), number: mode === 'face', worth, limit: Math.trunc(Number(limit)) || 21 } }
+  const answer: MadeAnswer = { kind: 'deck', a: { ...DEFAULT_DECK, decks: Math.max(1, Math.trunc(Number(decks)) || 1), number: mode === 'face' || order, order, worth, limit: Math.trunc(Number(limit)) || 21 } }
   const submit = (e: React.FormEvent): void => {
     e.preventDefault()
-    if (mode === 'face' && bad) return
+    if (bad) return
     onDone(answer, mode === 'own')
   }
-  const w = (label: string, value: string, set: (v: string) => void) => (
+  const w = (label: string, value: string, set: (v: string) => void, of: Number3 = 'face') => (
     <label className="dz-mp-w">{label}
       <input type="text" value={value} aria-label={`${label} count as`} aria-invalid={parseWorth(value) === null || undefined}
-        onFocus={e => { setMode('face'); e.currentTarget.select() }} onChange={e => set(e.target.value)} />
+        onFocus={e => { setMode(of); e.currentTarget.select() }} onChange={e => set(e.target.value)} />
     </label>
   )
   return (
@@ -72,6 +74,8 @@ function DeckForm({ will, onDone }: { will: Will; onDone: Done }) {
             {alt && <label className="dz-mp-w">Best total not over<input type="number" min={2} max={999} value={limit} onChange={e => setLimit(e.target.value)} /></label>}
           </div>
         )}
+        <label><input type="radio" name="mp-num" checked={order} onChange={() => setMode('order')} /> High card: 2 low {'\u2026'} Ace high</label>
+        {order && <div className="dz-mp-ws">{w('A =', high, setHigh, 'order')}</div>}
         <label><input type="radio" name="mp-num" checked={mode === 'own'} onChange={() => setMode('own')} /> My own{'\u2026'}</label>
       </fieldset>
       <Also lines={will(answer)} />

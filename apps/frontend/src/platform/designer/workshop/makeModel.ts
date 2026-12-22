@@ -6,7 +6,7 @@ import { setSeen, setWhose, tableAfterWho } from './drawer/placeModel'
 import { dieSets } from './sentence/dice'
 import { readLabel } from './sheet/faceModel'
 import { addColumn, fillFrom, namingColumns, parseWorth, readSheet, writeSheet } from './sheet/sheetModel'
-import { DEFAULT_LIMIT, findTotal, hasAlternatives, totalVar, withLimit } from './total'
+import { DEFAULT_LIMIT, ORDER, findTotal, hasAlternatives, totalVar, withLimit } from './total'
 
 /** The tiles that ask something when they are made. */
 export const ASKING: readonly string[] = ['deck', 'hand', 'area']
@@ -15,6 +15,8 @@ export interface DeckAnswer {
   decks: number
   /** Cards count their number (a word card counts what is said for it); false leaves the cards without one. */
   number: boolean
+  /** The number is a card order (column `strength`), not points: no totals. */
+  order?: boolean
   /** What each word rank is worth ("10", "1 or 11"). */
   worth: Record<string, string>
   /** "Best total not over", used when a card can count as one of several numbers. */
@@ -22,6 +24,7 @@ export interface DeckAnswer {
 }
 
 export const DEFAULT_WORTH: Record<string, string> = { A: '1 or 11', J: '10', Q: '10', K: '10' }
+export const ORDER_WORTH: Record<string, string> = { A: '14', J: '11', Q: '12', K: '13' }
 export const DEFAULT_DECK: DeckAnswer = { decks: 1, number: false, worth: DEFAULT_WORTH, limit: DEFAULT_LIMIT }
 
 export type MadeAnswer = { kind: 'deck'; a: DeckAnswer } | { kind: 'place'; a: PlaceAnswer }
@@ -38,7 +41,7 @@ export function numberColumns(d: GameDefinition): string[] {
   const num = (v: unknown): boolean => typeof v === 'number' || (Array.isArray(v) && v.length > 0 && v.every(x => typeof x === 'number'))
   // A die's number of sides is not something to add up.
   const dice = dieSets(d).map(x => x.id)
-  for (const c of d.components.filter(x => !dice.includes(x.id))) for (const it of c.items ?? []) for (const [k, v] of Object.entries(it.props ?? {})) if (num(v) && !cols.includes(k)) cols.push(k)
+  for (const c of d.components.filter(x => !dice.includes(x.id))) for (const it of c.items ?? []) for (const [k, v] of Object.entries(it.props ?? {})) if (k !== ORDER && num(v) && !cols.includes(k)) cols.push(k)
   return cols
 }
 
@@ -70,8 +73,9 @@ export function deckMade(d: GameDefinition, pieceId: string, a: DeckAnswer): { d
   let model = readSheet(set, namingColumns({ rows: set.items ?? [] }, (() => { const l = readLabel(d, set.id); return l.kind === 'cols' ? l.cols : undefined })()))
   if (!model) return { def: d, added: [] }
   const added: string[] = []
-  if (a.number && !model.columns.includes('points')) {
-    const withCol = addColumn(model, 'points')
+  const column = a.order ? ORDER : 'points'
+  if (a.number && !model.columns.includes(column)) {
+    const withCol = addColumn(model, column)
     const col = withCol.columns[withCol.columns.length - 1]
     const said: Record<string, number | number[]> = {}
     for (const [w, t] of Object.entries(a.worth)) { const n = parseWorth(t); if (n !== null) said[w] = n }

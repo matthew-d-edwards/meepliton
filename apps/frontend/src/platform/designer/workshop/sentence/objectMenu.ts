@@ -13,7 +13,7 @@ import { HOOKS, dealFromTop, directionsOfBoard, faceUpStep, nextDealN, readDealT
 import { amountKinds, generalNoun, itemsOf, pickClass, singular } from './picks'
 import { Env, HIDDEN_COLUMNS, baseEnv, envForAction, noPlayerHere, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, inputKindsOf, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { GAME } from '../model'
-import { DEFAULT_LIMIT, findTotal, numberProps, preferredNumber, readTotal } from '../total'
+import { DEFAULT_LIMIT, ORDER, findTotal, numberProps, preferredNumber, readTotal } from '../total'
 import { openAfterAll } from '../afterAllOpen'
 import type { Offer } from '../offerOpen'
 import { DONE, doneAdded, doneRuleOf, doneStep, ensureDone, withAlso } from '../done'
@@ -669,7 +669,7 @@ export function keepSettings(def: GameDefinition, z: GameDefinition['zones'][num
 export interface Taker { id: string; label: string }
 /** Shared places that could take pieces by themselves once everyone is finished, and do not yet. A game with no numbers on its pieces has none. */
 export const selfPlayers = (def: GameDefinition): Taker[] =>
-  numberProps(def).length === 0 ? [] : def.zones.filter(z => keepSettings(def, z) !== null).map(z => ({ id: z.id, label: zoneLabel(def, z.id) }))
+  numberProps(def).every(p => p === ORDER) ? [] : def.zones.filter(z => keepSettings(def, z) !== null).map(z => ({ id: z.id, label: zoneLabel(def, z.id) }))
 
 /** "Keeps drawing": a shared place that takes pieces from a pile by itself, until its total is high enough. One standing rule, however it is asked for. */
 export function keepEntry(def: GameDefinition, z: GameDefinition['zones'][number]): WhenEntry | null {
