@@ -520,7 +520,14 @@ function sayNot(e: Extract<Node, { op: 'unary' }>, cx: Cx): string {
     return fit([inner], () => `minus ${inner}`)
   }
   const o = e.operand
-  if (isNode(o) && o.op === 'call' && o.fn === 'any' && o.args.length === 2) { const t = sayQuantUser('none', o, cx); if (t !== null) return t }
+  if (isNode(o) && o.op === 'call' && o.fn === 'any' && o.args.length === 2) {
+    const t = sayQuantUser('none', o, cx)
+    if (t !== null) return t
+    // "Follow if you can": nothing of one's own would match either.
+    const l = o.args[1]
+    const match = isLambda(l) ? readMatchTop(l.body) : null
+    if (match && match.cols.length > 0 && match.rest.length === 0) return `you have no ${generalNoun(cx.env.def)} of that ${match.cols.map(spaced).join(' or ')}`
+  }
   if (isNode(o) && o.op === 'binary' && readEmptiness(o)) return sayEmptiness({ ...o, operator: o.operator === '==' ? '>' : '==' }, cx) ?? HAND
   if (isNode(o) && o.op === 'call') {
     const f = userFn(cx.env.def, o.fn)

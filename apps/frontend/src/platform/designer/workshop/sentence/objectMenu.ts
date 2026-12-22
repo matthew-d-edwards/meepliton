@@ -672,6 +672,8 @@ export const dealtFaceDown = (def: GameDefinition, zone: string): boolean => typ
 export function keepSettings(def: GameDefinition, z: GameDefinition['zones'][number], n = 17, reveal = dealtFaceDown(def, z.id)): Settings | null {
   const piles = def.zones.filter(x => x.scope === 'shared' && x.id !== z.id && def.components.some(c => c.zone === x.id))
   if (!(z.scope === 'shared' && piles.length > 0 && !def.components.some(c => c.zone === z.id) && !keepOf(def, z.id))) return null
+  // A card order is not a total: there is nothing to draw up to.
+  if (numberProps(def).length > 0 && numberProps(def).every(p => p === ORDER)) return null
   const from = (piles.find(x => /deck|draw|pile|stock/i.test(x.id)) ?? piles[0]).id
   return { from, to: z.id, prop: preferredNumber(def), n, when: 'done', ...(reveal ? { reveal: true } : {}) }
 }
@@ -679,7 +681,7 @@ export function keepSettings(def: GameDefinition, z: GameDefinition['zones'][num
 export interface Taker { id: string; label: string }
 /** Shared places that could take pieces by themselves once everyone is finished, and do not yet. A game with no numbers on its pieces has none. */
 export const selfPlayers = (def: GameDefinition): Taker[] =>
-  numberProps(def).every(p => p === ORDER) ? [] : def.zones.filter(z => keepSettings(def, z) !== null).map(z => ({ id: z.id, label: zoneLabel(def, z.id) }))
+  def.zones.filter(z => keepSettings(def, z) !== null).map(z => ({ id: z.id, label: zoneLabel(def, z.id) }))
 
 /** "Keeps drawing": a shared place that takes pieces from a pile by itself, until its total is high enough. One standing rule, however it is asked for. */
 export function keepEntry(def: GameDefinition, z: GameDefinition['zones'][number]): WhenEntry | null {

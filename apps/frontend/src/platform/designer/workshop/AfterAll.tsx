@@ -20,6 +20,8 @@ export function AfterAll(): ReactNode {
     const was = prev.current
     prev.current = ws.def
     if (ws.readOnly || was === ws.def) return
+    // A place that is gone (the move that made it was undone) may be asked about again.
+    for (const id of asked.current) if (!ws.def.zones.some(z => z.id === id)) asked.current.delete(id)
     const z = askedAfter(was, ws.def)
     if (z && !asked.current.has(z)) { asked.current.add(z); setAsk({ mode: 'deal', place: z }) }
     const f = filledBy(was, ws.def)
