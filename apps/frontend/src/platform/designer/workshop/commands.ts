@@ -146,11 +146,11 @@ export function addPlace(def: GameDefinition, preset: string): CmdResult {
     : preset === 'tableau' ? { id, label: zlab('Player area'), scope: 'player', visibility: 'public', layout: 'row' }
     : preset === 'row' ? { id, label: zlab('Row'), scope: 'shared', visibility: 'public', layout: 'row' }
     : { id, label: zlab('Pile'), scope: 'shared', visibility: 'public', layout: 'pile' }
-  return { def: { ...def, zones: [...def.zones, zone] }, select: { kind: 'place', id }, focus: `zones[${def.zones.length}].label`, message: `Added ${zone.label?.toLowerCase()}.` }
+  return { def: { ...def, zones: [...def.zones, zone] }, select: { kind: 'place', id }, focus: `zones[${def.zones.length}].label`, message: `Added ${zone.label?.toLowerCase()}.${zone.visibility === 'owner' ? ' Only its owner sees it.' : ''}` }
 }
 
 export function addValue(def: GameDefinition, scope: 'player' | 'shared' = 'player', kind: 'number' | 'choice' | 'toggle' = 'number'): CmdResult {
-  const id = uniqueId(kind === 'choice' ? 'mode' : kind === 'toggle' ? 'flag' : scope === 'player' ? 'score' : 'round', ids(def.vars))
+  const id = uniqueId(kind === 'choice' ? 'mode' : kind === 'toggle' ? 'flag' : scope === 'player' ? 'score' : 'value', ids(def.vars))
   const v: VarDef = kind === 'choice' ? { id, label: cap(id), scope, type: 'choice', values: ['first', 'second'], initial: 'first', show: true }
     : kind === 'toggle' ? { id, label: cap(id), scope, type: 'toggle', initial: false, show: true }
     : { id, label: cap(id), scope, initial: 0, show: true }

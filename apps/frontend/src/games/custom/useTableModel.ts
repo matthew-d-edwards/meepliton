@@ -187,8 +187,9 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection }: TableMo
     dimUnselectable: false,
     onPick: picker.pick,
   }
-  // Only my own cards are dimmed when not playable; public cards on the table stay at full strength.
-  const myZoneProps = { ...zoneProps, dimUnselectable: canAct && pickerLegal.length > 0 }
+  // Only my own cards are dimmed, and only while some piece can be chosen (the rest cannot be played now); public cards stay at full strength.
+  // A move that starts from no piece (a draw, a pass) leaves every piece looking normal.
+  const myZoneProps = { ...zoneProps, dimUnselectable: canAct && !ask && picker.selectable.size > 0 }
 
   // A sticky action bar must not hide what the player is asked to choose. While it sticks, scrolling keeps room for it,
   // and when a choice opens the first piece that can be chosen is scrolled into view above it.
