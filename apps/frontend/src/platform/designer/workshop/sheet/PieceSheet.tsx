@@ -15,9 +15,7 @@ import { DeckStart } from './DeckStart'
 import { buildPreset, isStandardDeck, SHEET_PRESETS } from './presets'
 import type { PresetInput } from './presets'
 import { PresetForm } from './PresetForm'
-import { TotalOffer } from '../drawer/TotalOffer'
 import { FillFrom } from './FillFrom'
-import { numberProps } from '../total'
 import { SheetGrid, rangeOf } from './SheetGrid'
 import type { Edit, Sel } from './SheetGrid'
 import { setPerPlayer, startsWrong } from './pieceFlags'
@@ -28,6 +26,7 @@ import type { SheetModel } from './sheetModel'
 import {
   addColumn, addRow, cellText, clearCell, sanitizeProp, columnRefs, fillDown, pasteAt, pasteTable, namingColumns, readSheet, removeColumn, removeRows, renameColumn, setText, writeSheet,
 } from './sheetModel'
+import { withTotals } from '../makeModel'
 import './pieceSheet.css'
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
@@ -250,8 +249,7 @@ function SheetBody({ def, index, update, readOnly, base, shown }: { def: GameDef
         )}
       </div>
 
-      {!readOnly && colRef?.k === 'prop' && !model.rows.some(r => typeof r.props?.[colRef.name] === 'string') && <FillFrom key={colRef.name} model={model} col={colRef.name} onFill={(next, msg) => apply(next, msg)} />}
-      {!readOnly && model.columns.filter(c => numberProps(def).includes(c) && model.rows.some(r => typeof r.props?.[c] === 'number')).map(c => <TotalOffer key={c} def={def} prop={c} />)}
+      {!readOnly && colRef?.k === 'prop' && !model.rows.some(r => typeof r.props?.[colRef.name] === 'string') && <FillFrom key={colRef.name} model={model} col={colRef.name} onFill={(next, msg) => { const t = withTotals(becomes(next)); apply(next, t.added.length > 0 ? `${msg}. Also: ${t.added.join(' \u00B7 ')}` : msg, d => withTotals(d).def) }} />}
 
       <div className="dz-ps-foot">
         {decks && count}

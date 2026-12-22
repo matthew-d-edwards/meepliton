@@ -1,7 +1,6 @@
 import { CSSProperties, useEffect, useRef, useState } from 'react'
 import type { GameDefinition, WidgetDef } from '../../../../engine/types'
 import type { WidgetProps } from './gridModel'
-import { TotalOffer } from '../drawer/TotalOffer'
 
 interface Props {
   def: GameDefinition
@@ -59,7 +58,6 @@ export function WidgetDetails({ def, widget: w, name, readOnly, style, apply, on
         />
       </label>
       <label className="dz-gr-check"><input type="checkbox" checked={noHeading} disabled={readOnly} onChange={e => apply({ label: e.target.checked ? false : null }, `Heading ${e.target.checked ? 'off' : 'on'} for ${name}`)} /> No heading</label>
-      {w.type === 'values' && !def.vars.some(v => v.scope === 'shared') && <TotalOffer def={def} />}
       {w.type === 'turn' && (
         <label className="dz-gr-check"><input type="checkbox" checked={w.status !== false} disabled={readOnly} onChange={e => apply({ status: e.target.checked ? null : false }, `Status line ${e.target.checked ? 'on' : 'off'}`)} /> Status line</label>
       )}

@@ -5,9 +5,10 @@ import { ValueList } from '../../tabs/ValueList'
 import { withZoneWho } from '../../../../engine/values'
 import * as C from '../commands'
 import { useWorkshop } from '../ctx'
-import { numberProps } from '../total'
+import { DEFAULT_LIMIT, findTotal, hasAlternatives, preferredNumber, readTotal, withLimit } from '../total'
+import { numberColumns } from '../makeModel'
 import { nameOf } from '../model'
-import { Group, Pick, Seg, Stepper, Switch, Text } from './controls'
+import { Group, Seg, Stepper, Switch, Text } from './controls'
 import { limitOf, setLimit, setSeen, setShuffle, setWhose, shuffleAtStart } from './placeModel'
 import { useEdit } from './useEdit'
 import { WhoSees } from './WhoSees'
@@ -20,6 +21,9 @@ export function PlaceDetails({ def, index: i, update }: { def: GameDefinition; i
   const z = def.zones[i]
   const ro = ws.readOnly
   const limit = limitOf(def, z.id)
+  // Pieces with a number: this place shows their total (one tick to hide it), and the best-total limit sits beside it.
+  const prop = numberColumns(def).length > 0 ? preferredNumber(def) : ''
+  const total = prop ? { prop, v: findTotal(def, { place: z.id, prop }) } : null
   const upd = (n: ZoneDef): void => update(d => ({ ...d, zones: d.zones.map((x, j) => (j === i ? n : x)) }))
   return (
     <>
@@ -28,8 +32,17 @@ export function PlaceDetails({ def, index: i, update }: { def: GameDefinition; i
         <Switch label="Limit" on={limit !== null} disabled={ro} onChange={on => edit.set(on ? 'Limit how many fit' : 'No limit', d => setLimit(d, z.id, on ? 5 : null))} />
         {limit && <Stepper label="Fits" value={limit.max} min={1} max={999} disabled={ro} onChange={n => edit.set('Change the limit', d => setLimit(d, z.id, n))} />}
         <Switch label="Shuffle at start" on={shuffleAtStart(def, z.id)} disabled={ro} onChange={on => edit.set(on ? 'Shuffle at start: on' : 'Shuffle at start: off', d => setShuffle(d, z.id, on))} />
-        <Pick label="Show a total of" value="" disabled={ro} options={[{ value: '', label: 'Choose...' }, { value: '#', label: 'How many pieces' }, ...numberProps(def).map(p => ({ value: p, label: p }))]}
-          onChange={v => { if (v) edit.run('Add a total', d => C.addTotal(d, z.id, v === '#' ? '' : v)) }} />
+        {total && (
+          <>
+            <Switch label={`Show total of ${total.prop}`} on={!!total.v && total.v.show !== false} disabled={ro}
+              onChange={on => (total.v ? edit.set(on ? 'Show the total' : 'Hide the total', d => ({ ...d, vars: d.vars.map(x => (x.id === total.v?.id ? { ...x, show: on } : x)) }))
+                : edit.run('Add a total', d => C.addTotal(d, z.id, total.prop)))} />
+            {total.v && total.v.show !== false && hasAlternatives(def, total.prop) && (
+              <Stepper label="Best total not over" value={readTotal(def, total.v)?.limit ?? DEFAULT_LIMIT} min={2} max={999} disabled={ro}
+                onChange={n => edit.set('Change the best total', d => withLimit(d, total.v?.id ?? '', n))} />
+            )}
+          </>
+        )}
         <Switch label="Live" on={z.live === true} disabled={ro} title="Piece rules work while pieces are here" onChange={on => { const n = { ...z }; if (on) n.live = true; else delete n.live; upd(n) }} />
       </Group>
       <ValueList path={`zones[${i}].vars`} def={def} owner={{ kind: 'place', id: z.id }} whose={z.scope} update={update} />
