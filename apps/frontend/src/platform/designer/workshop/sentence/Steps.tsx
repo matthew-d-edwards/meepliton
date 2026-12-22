@@ -582,7 +582,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
     const V = (x: Expr, onC: (n: Expr) => void, label = 'New value', want?: SlotType, left?: Expr): ReactNode => (isFormula(x, env, 'any') ? <FormulaSlot label={label} node={x} env={env} ro={ro} mode="any" left={left} want={want ?? (typeOf(t, env) === 'any' ? undefined : typeOf(t, env))} onChange={onC} /> : <Chip e={x} env={env} />)
     // A player's own "done" marks them done for the round (the game's rule then takes them out of the turn order); the order itself is read plainly.
     if (isGet(t) && t.prop === 'done' && s.value === true && playerish(t.target, env))
-      return <><PickSlot label="Who is done" node={t.target} env={env} expect="player" ro={ro} onChange={n => set({ ...s, target: get(n, 'done') })} /> {isRef(t.target, 'me') ? 'are' : 'is'} done for this round</>
+      return <><PickSlot label="Who is done" node={t.target} env={env} expect="player" ro={ro} onChange={n => set({ ...s, target: get(n, 'done') })} /> {isRef(t.target, 'me') ? 'are' : 'is'} finished for this round</>
     if (isRef(t, 'order') && isCall(s.value, 'without') && s.value.args.length === 2 && isRef(s.value.args[0], 'order'))
       return <><PickSlot label="Who leaves" node={s.value.args[1] as Expr} env={env} expect="player" ro={ro} onChange={n => set({ ...s, value: call('without', ref('order'), n) })} /> {isRef(s.value.args[1], 'me') ? 'leave' : 'leaves'} the turn order</>
     if (isRef(t, 'order') && isRef(s.value, 'players')) return <>Everyone is back in the turn order</>

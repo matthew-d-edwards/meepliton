@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { GameDefinition } from '../../../engine/types'
 import { addItem } from './palette/items'
 import { DEFAULT_DECK, deckMade, placeMade, withTotals } from './makeModel'
-import { makeOffered } from './try/freeMove'
+import { DEFAULT_ANSWER, makeOffered } from './try/freeMove'
 
 const blank = { schemaVersion: 5, meta: { name: 'T', description: '', minPlayers: 2, maxPlayers: 4 }, components: [], zones: [], vars: [], actions: [], phases: [{ id: 'play', label: 'Play', active: 'current', actions: [] }] } as unknown as GameDefinition
 const add = (d: GameDefinition, id: string): { def: GameDefinition; sel: string } => { const r = addItem(d, id); if (!r.ok) throw new Error(r.message); return { def: r.def, sel: r.select?.id ?? '' } }
@@ -36,7 +36,7 @@ describe('the first move offered from the table', () => {
     let def = add(add(blank, 'hand').def, 'deck').def
     const pile = def.zones.find(z => z.scope === 'shared')?.id ?? ''
     const ws = { def, announce: () => {}, commit: (_l: string, cmd: (d: GameDefinition) => { def: GameDefinition; message?: string } | null) => { const r = cmd(def); if (r) def = r.def; return !!r } }
-    expect(makeOffered(ws, { from: pile }, { endsTurn: false, name: 'Hit', finish: 'Stand' })).not.toBeNull()
+    expect(makeOffered(ws, { from: pile }, { ...DEFAULT_ANSWER, endsTurn: false, name: 'Hit', finish: 'Stand' })).not.toBeNull()
     expect(def.actions.map(a => a.label)).toEqual(['Hit', 'Stand'])
     expect(def.vars.some(v => v.id === 'done')).toBe(true)
   })

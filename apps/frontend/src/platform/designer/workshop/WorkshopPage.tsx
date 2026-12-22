@@ -42,6 +42,7 @@ import { GAME, Thing, indexOfThing, itemsOfKind, nameOf, pathOfThing, problemsBy
 import { FirstProblem, runFix } from './FirstProblem'
 import { AddMovePicker, openAddMove } from './rules/addMove'
 import { AddEndPicker } from './rules/addEnd'
+import { AfterAll } from './AfterAll'
 import { capChoices } from './capChoices'
 import { editKey, useHistory } from './useHistory'
 import { usePreview } from './usePreview'
@@ -1164,6 +1165,7 @@ export default function WorkshopPage() {
             <ArtHost req={artReq} onClose={() => setArtReq(null)} />
             <AddMovePicker />
             <AddEndPicker />
+            <AfterAll />
             {paletteOpen && <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />}
 
             {moveTo && (

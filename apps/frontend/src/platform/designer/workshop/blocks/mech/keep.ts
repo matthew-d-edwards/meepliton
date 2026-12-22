@@ -9,7 +9,7 @@ import { KEEP, nobodyActs, wantsMore } from './keepRule'
 import type { BlockKind, Output } from '../types'
 import { bool, choice, hasZone, int, number, opts, pickZone, shared, str, yesno } from './kit'
 
-const WHEN = [{ value: 'done', label: 'Everyone is done' }, { value: 'always', label: 'At any time' }]
+const WHEN = [{ value: 'done', label: 'Everyone is finished for this round' }, { value: 'always', label: 'At any time' }]
 
 /** The pieces of the place, added up (or counted): a value the game already has, or the one the block makes. */
 function totalOf(d: GameDefinition, place: string, prop: string, newId: () => string): { id: string; vars: ReturnType<typeof totalVar>[] } {

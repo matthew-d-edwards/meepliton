@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useWorkshop } from '../ctx'
-import { Offer, OfferAnswer, askFor, freeType, makeOffered } from '../try/freeMove'
+import { Offer, OfferAnswer, askFor, freeType, makeOffered, offerInfo } from '../try/freeMove'
 import { TestTab } from '../../tabs/TestTab'
 import { useMediaQuery } from '../../ui'
 import { TryInsightPanel, TryControls, TryTable, Pop, seatName, gameHasClocks, insightCount, secondsToNextClock, seatView } from '../TryTable'
@@ -193,8 +193,8 @@ export function TrySection({
               <p>Who sees these cards?</p>
               <SeenSeg name={zone.label || zone.id} whose={zone.scope} seen={zone.visibility} disabled={ws.readOnly} onSeen={v => editDef.set('Change who sees it', d => setSeen(d, zone.id, v))} />
             </div>
-          )} onFree={free} onPlace={from => { if (!edit && !offer) setOffer({ from }) }}
-          ask={offer && question ? { text: question, yes, no: () => setOffer(null) } : null} />
+          )} onFree={free} onWhoSees={setFacedown} onPlace={from => { if (!edit && !offer) setOffer({ from }) }}
+          ask={offer && question ? { text: question, info: offerInfo(def, offer), yes, no: () => setOffer(null) } : null} />
         {panelOpen && wide && !phone && (
           <aside id="try-panel" className="try-panel" aria-label="What happened">
             <div className="try-panel-head">

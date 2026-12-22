@@ -78,7 +78,7 @@ describe('a move that is only a button', () => {
   it('is offered at the top with its two ways, and found by what it is called in play', () => {
     const nodes = addMoveNodes(blank)
     expect(nodes[0].label).toBe('A button')
-    expect(nodes[0].children?.map(c => c.label)).toEqual(['Ends your turn', 'You are done for this round'])
+    expect(nodes[0].children?.map(c => c.label)).toEqual(['Ends your turn', 'You are finished for this round'])
     for (const q of ['pass', 'stand', 'end turn', 'skip', 'fold']) expect(findRows(nodes, q).some(r => r.node?.id.startsWith('button-'))).toBe(true)
   })
   it('makes a move with no choices and one step that hands the turn on', () => {

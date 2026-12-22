@@ -322,7 +322,7 @@ export function removeBlock(def: GameDefinition, blockId: string): ModelResult {
 }
 
 /** Choose the winner block: any old one goes, and the new one (or none) takes its place. */
-export function setWinner(def: GameDefinition, kind: string | null): ModelResult {
+export function setWinner(def: GameDefinition, kind: string | null, over?: Settings): ModelResult {
   let cur = def
   for (const b of blocksOf(def)) {
     if (kindOf(b.kind)?.group !== 'winner') continue
@@ -331,5 +331,6 @@ export function setWinner(def: GameDefinition, kind: string | null): ModelResult
     cur = r.def
   }
   if (kind === null) return { def: reconcile(cur), message: 'The winner is whoever ends the game.' }
-  return addBlock(cur, kind)
+  const start = kindOf(kind)?.start(cur)
+  return addBlock(cur, kind, over && start && 'set' in start ? { ...start.set, ...over } : undefined)
 }

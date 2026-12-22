@@ -14,7 +14,8 @@ import { amountKinds, generalNoun, itemsOf, pickClass, singular } from './picks'
 import { Env, HIDDEN_COLUMNS, baseEnv, envForAction, noPlayerHere, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, inputKindsOf, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { GAME } from '../model'
 import { DEFAULT_LIMIT, findTotal, numberProps, preferredNumber, readTotal } from '../total'
-import { doneAdded, doneRuleOf, doneStep, ensureDone, withAlso } from '../done'
+import { openAfterAll } from '../afterAllOpen'
+import { DONE, doneAdded, doneRuleOf, doneStep, ensureDone, withAlso } from '../done'
 import { spaced } from './words'
 import { FACE, dieSets, rollOf, rollStep } from './dice'
 export { dieSets }
@@ -107,7 +108,7 @@ export function objectsOf(env: Env): ObjectRow[] {
   for (const c of env.def.components) if (c.id && !dice.some(d => d.id === c.id)) out.push({ kind: 'piece', id: c.id, label: sentenceCase(spaced(c.id)), heading: 'Pieces' })
   for (const d of dice) out.push({ kind: 'die', id: d.id, label: sentenceCase(spaced(d.id)), heading: 'Dice' })
   for (const b of env.def.boards ?? []) if (b.id) out.push({ kind: 'board', id: b.id, label: b.label || spaced(b.id), heading: 'Boards' })
-  for (const v of env.def.vars) if (v.id && (v.compute === undefined || readTotal(env.def, v))) out.push({ kind: 'value', id: v.id, label: v.label || spaced(v.id), heading: 'Values' })
+  for (const v of env.def.vars) if (v.id && v.id !== DONE && (v.compute === undefined || readTotal(env.def, v))) out.push({ kind: 'value', id: v.id, label: v.label || spaced(v.id), heading: 'Values' })
   for (const a of env.def.actions) if (a.id) out.push({ kind: 'move', id: a.id, label: a.label || spaced(a.id), heading: 'Moves' })
   out.push({ kind: 'player', id: 'players', label: 'Players', heading: 'Built in' })
   if (env.def.phases.length > 1) out.push({ kind: 'stage', id: 'stages', label: 'Stages', heading: 'Built in' })
@@ -275,9 +276,9 @@ function valueActions(env: Env, id: string): Starter<Stmt>[] {
 function playerActions(env: Env): Starter<Stmt>[] {
   const out: Starter<Stmt>[] = []
   if (!noPlayerHere(env)) out.push({ id: 'pass', label: 'Pass the turn to the next player', make: mk(() => assign(ref('current'), call('next', ref('me')))) })
-  // Done for this round (stand, bust, fold, pass, out): the player is marked done, and the game's one rule takes them out of the turn order, so the turn skips them.
+  // Finished for this round (stand, bust, fold, pass, out): the player is marked done, and the game's one rule takes them out of the turn order, so the turn skips them.
   const who: Expr = env.playerVars.includes('player') ? ref('player') : ref(noPlayerHere(env) ? 'current' : 'me')
-  out.push({ id: 'done', label: `${noPlayerHere(env) || !isRef(who, 'me') ? sentenceCase(describe(who, env) ?? 'the player') : 'You'} ${isRef(who, 'me') ? 'are' : 'is'} done for this round`, make: mk(() => doneStep(who)), ensure: ensureDone })
+  out.push({ id: 'done', label: `${noPlayerHere(env) || !isRef(who, 'me') ? sentenceCase(describe(who, env) ?? 'the player') : 'You'} ${isRef(who, 'me') ? 'are' : 'is'} finished for this round`, make: mk(() => doneStep(who)), ensure: ensureDone })
   out.push(...questionStarters(env))
   return out
 }
@@ -399,8 +400,10 @@ export function stepMenu(env: Env): Starter<Stmt>[] {
     ],
   })
   // "Keep doing this until": the same standing rule "Keeps drawing" writes on the place, found here by what a step list calls it.
-  const keeps = env.def.zones.flatMap(z => { const k = keepEntry(env.def, z); return k ? [{ id: `keep-${z.id}`, label: `Keep drawing into ${z.label || spaced(z.id)} until its total is\u2026`, run: k.run }] : [] })
-  if (keeps.length > 0) out.push({ id: 'keepUntil', label: 'Keep doing this until\u2026', heading: 'Steps', detail: 'repeat, keep drawing', children: keeps })
+  const keeps = env.def.zones.flatMap(z => { const k = keepEntry(env.def, z); return k ? [{ zone: z.id, id: `keep-${z.id}`, label: `Keep drawing into ${z.label || spaced(z.id)} until its total is\u2026`, run: k.run }] : [] })
+  // After a step that names the place (the dealer's own), the entry is in the Here band: where the designer is looking.
+  const usedKeep = keeps.find(k => env.used?.includes(k.zone))
+  if (keeps.length > 0) out.push({ id: usedKeep ? `obj-keep-${usedKeep.zone}` : 'keepUntil', label: 'Keep doing this until\u2026', heading: 'Steps', detail: 'repeat, keep drawing', here: usedKeep ? true : undefined, children: keeps.map(({ zone: _z, ...k }) => k) })
   out.push({ id: 'remember', label: 'Remember\u2026', heading: 'Steps', description: 'Work something out once, give it a name, and use the name later.', make: mk(() => ({ op: 'var', name: freshName(env, 'total'), value: 0 } as Stmt)) })
   return out
 }
@@ -654,19 +657,29 @@ export const dealtFaceDown = (def: GameDefinition, zone: string): boolean => typ
   ? new RegExp(`move\\(\\s*\\w+\\s*,\\s*${zone}\\s*\\)\\s*;\\s*reveal\\(\\s*\\w+\\s*,\\s*"nobody"`).test(def.setup)
   : (def.setup ?? []).some(s => { const d = readDealTo(s, def); return !!d?.down && d.hand === zone })
 
-/** "Keeps drawing": a shared place that takes pieces from a pile by itself, until its total is high enough. One standing rule, however it is asked for. */
-export function keepEntry(def: GameDefinition, z: GameDefinition['zones'][number]): WhenEntry | null {
+/** The settings of "keeps drawing" for a shared place that takes pieces from a pile by itself, or null when the place is not one (it holds pieces, or it already does). */
+export function keepSettings(def: GameDefinition, z: GameDefinition['zones'][number], n = 17, reveal = dealtFaceDown(def, z.id)): Settings | null {
   const piles = def.zones.filter(x => x.scope === 'shared' && x.id !== z.id && def.components.some(c => c.zone === x.id))
   if (!(z.scope === 'shared' && piles.length > 0 && !def.components.some(c => c.zone === z.id) && !keepOf(def, z.id))) return null
   const from = (piles.find(x => /deck|draw|pile|stock/i.test(x.id)) ?? piles[0]).id
-  // A place that was dealt cards face down shows them when everyone is done, then draws: one entry writes both.
-  const down = dealtFaceDown(def, z.id)
-  const set: Settings = { from, to: z.id, prop: preferredNumber(def), n: 17, when: 'done', ...(down ? { reveal: true } : {}) }
-  const phrase = down
-    ? `Everyone is done: turn its cards face up, then keep drawing until its total is at least 17`
-    : `Keep drawing from ${zoneLabel(def, from)} to ${z.label || spaced(z.id)} until its total is 17 or more`
+  return { from, to: z.id, prop: preferredNumber(def), n, when: 'done', ...(reveal ? { reveal: true } : {}) }
+}
+
+export interface Taker { id: string; label: string }
+/** Shared places that could take pieces by themselves once everyone is finished, and do not yet. A game with no numbers on its pieces has none. */
+export const selfPlayers = (def: GameDefinition): Taker[] =>
+  numberProps(def).length === 0 ? [] : def.zones.filter(z => keepSettings(def, z) !== null).map(z => ({ id: z.id, label: zoneLabel(def, z.id) }))
+
+/** "Keeps drawing": a shared place that takes pieces from a pile by itself, until its total is high enough. One standing rule, however it is asked for. */
+export function keepEntry(def: GameDefinition, z: GameDefinition['zones'][number]): WhenEntry | null {
+  const set = keepSettings(def, z)
+  if (!set) return null
+  // A place that was dealt cards face down shows them when everyone is finished, then draws: one entry writes both.
+  const phrase = set.reveal
+    ? `Everyone is finished for this round: turn its cards face up, then keep drawing until its total is at least 17`
+    : `Keep drawing from ${zoneLabel(def, String(set.from))} to ${z.label || spaced(z.id)} until its total is 17 or more`
   return { id: 'keep', label: 'Keeps drawing', phrase, run: d => {
-    // "Everyone is done: the game ends" would end it before the drawing: the game ends when this place stops instead.
+    // "Everyone is finished: the game ends" would end it before the drawing: the game ends when this place stops instead.
     const now = blocksOf(d).find(b => b.kind === 'end.done')
     const gone = now ? removeBlock(d, now.id) : null
     const r = addBlock(gone && !('error' in gone) ? gone.def : d, KEEP, set)
@@ -736,8 +749,9 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
     }
     case 'player':
       out.push(ofChoice(def, 'turn', 'Turn starts', { id: 'turn' }))
+      if (doneRuleOf(def)) out.push(ofChoice(def, 'oneDone', 'A player is finished for this round', { id: 'changes', of: 'player.done' }))
       // The turn passes to nobody when the last player is done.
-      out.push(ofChoice(def, 'allDone', 'Everyone is done', { id: 'turn' }, bin('==', ref('current'), null), undefined, 'Everyone is done'))
+      out.push(ofChoice(def, 'allDone', 'Everyone is finished for this round', { id: 'turn', none: true }))
       break
     case 'game':
       out.push(ofChoice(def, 'always', 'Becomes true', { id: 'always' }))
@@ -758,6 +772,9 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
 }
 
 /** What can end the game, for one object: the same list Game end's "+" and a thing's When "+" offer. Nothing is listed the game lacks the parts for. */
+/** A game with a place that could play by itself asks first, in the one question the to-do uses; otherwise the end is written as picked. */
+const everyoneDone = (def: GameDefinition, e: WhenEntry): WhenEntry => (selfPlayers(def).length > 0 ? { ...e, run: () => { openAfterAll('todo'); return null } } : e)
+
 export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }): WhenEntry[] {
   // A piece that sits on a board ends the game by reaching its last space: the board's entry, from the piece's panel.
   if (obj.kind === 'piece') {
@@ -805,7 +822,7 @@ export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }):
       const v = def.vars.find(x => x.id === obj.id)
       return v && v.scope === 'player' && varType(v) === 'number' ? [blockEnd('reach', 'Reaches a number', `${v.label || spaced(v.id)} reaches 10`, 'end.reach', { value: v.id, n: 10 }, 'they win')] : []
     }
-    case 'game': return [...(doneRuleOf(def) ? [blockEnd('done', 'Everyone is done', 'Everyone is done', 'end.done', {}, 'the game ends')] : []), blockEnd('turns', 'After some turns', 'After 20 turns', 'end.turns', { n: 20 }, 'the game ends')]
+    case 'game': return [...(doneRuleOf(def) ? [everyoneDone(def, blockEnd('done', 'Everyone is finished for this round', 'Everyone is finished for this round', 'end.done', {}, 'the game ends'))] : []), blockEnd('turns', 'After some turns', 'After 20 turns', 'end.turns', { n: 20 }, 'the game ends')]
     default: return []
   }
 }

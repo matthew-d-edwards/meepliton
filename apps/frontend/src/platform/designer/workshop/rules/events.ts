@@ -31,6 +31,8 @@ export interface EventChoice {
   of?: string
   /** clock: the clock's name. */
   timer?: string
+  /** turn: it is when the turn passes to nobody (everyone is finished for this round), not when a player's turn starts. */
+  none?: boolean
 }
 
 export interface EventRead extends EventChoice {
@@ -69,8 +71,8 @@ export function eventPhrase(def: GameDefinition, c: EventChoice): string {
     case 'moves': return c.piece ? `${spaced(c.piece)} moves` : `Any ${noun} moves`
     case 'done': return c.action ? `${def.actions.find(a => a.id === c.action)?.label || spaced(c.action)} is done` : 'Any move is done'
     case 'refuse': return c.action ? `A player tries ${def.actions.find(a => a.id === c.action)?.label || spaced(c.action)}` : 'A player tries a move'
-    case 'changes': return c.of === 'player.done' ? 'A player is done' : c.of === undefined ? 'A value changes' : dieSets(def).some(d => c.of === `${d.id}.${FACE}`) ? `${cap(spaced(c.of.split('.')[0]))} is rolled` : `${watchChoices(def).find(w => w.of === c.of)?.label ?? (c.of.startsWith('count(') ? `The number in ${zone(c.of.slice(6, -1))}` : spaced(c.of))} changes`
-    case 'turn': return 'A player\u2019s turn starts'
+    case 'changes': return c.of === 'player.done' ? 'A player is finished for this round' : c.of === undefined ? 'A value changes' : dieSets(def).some(d => c.of === `${d.id}.${FACE}`) ? `${cap(spaced(c.of.split('.')[0]))} is rolled` : `${watchChoices(def).find(w => w.of === c.of)?.label ?? (c.of.startsWith('count(') ? `The number in ${zone(c.of.slice(6, -1))}` : spaced(c.of))} changes`
+    case 'turn': return c.none ? 'Everyone is finished for this round' : 'A player\u2019s turn starts'
     case 'clock': return 'A clock runs out'
     case 'always': return 'It becomes true that'
     case 'other': return 'Another trigger'
@@ -89,13 +91,12 @@ function overOf(def: GameDefinition, e: EventRead): { label: string; n: number }
 }
 
 /**
- * An event with the part of the rule's `if` it is made of, in words: "Total goes over 21", "Everyone is done" (the turn passes to nobody).
+ * An event with the part of the rule's `if` it is made of, in words: "Total goes over 21", "Everyone is finished for this round" (the turn passes to nobody).
  * `stem` is the same without its number, which is what the rule's id is made from, so a title follows the number and is never stored.
  */
 export function eventWords(def: GameDefinition, e: EventRead): { phrase: string; stem: string } {
   const over = overOf(def, e)
   if (over) return { phrase: `${over.label} goes over ${over.n}`, stem: `${over.label} goes over` }
-  if (e.id === 'turn' && isBin(e.rest, '==') && isRef(e.rest.left, 'current') && e.rest.right === null) return { phrase: 'Everyone is done', stem: 'Everyone is done' }
   const p = eventPhrase(def, choiceOf(e))
   return { phrase: p, stem: p }
 }
@@ -272,6 +273,17 @@ function splitMoved(def: GameDefinition, cond: Expr | undefined): { lead: Lead |
 
 const has = (v: unknown): boolean => v !== undefined
 
+/** `current == null` (the turn has passed to nobody), as a test or as the text of one. */
+const nobodyLeft = (c: unknown): boolean => (isBin(c, '==') && isRef(c.left, 'current') && c.right === null) || (typeof c === 'string' && /^current\s*==\s*null$/.test(c.trim()))
+
+/** A turn rule's `if` split into "everyone is finished" (the event's own words) and the rest; null when it does not start with it. */
+function splitNobody(c: Expr | undefined): { rest: Expr | undefined } | null {
+  if (nobodyLeft(c)) return { rest: undefined }
+  if (isBin(c, '&&') && nobodyLeft(c.left)) return { rest: c.right }
+  if (typeof c === 'string') { const m = /^current\s*==\s*null\s+and\s+([\s\S]+)$/.exec(c.trim()); if (m) return { rest: m[1] } }
+  return null
+}
+
 /** The event a rule is, with the rest of its `if`. A rule whose trigger fits no event is `other`, and nothing about it is changed. */
 export function readEvent(def: GameDefinition, r: RuleDef): EventRead {
   const other: EventRead = { id: 'other', rest: r.if }
@@ -289,7 +301,11 @@ export function readEvent(def: GameDefinition, r: RuleDef): EventRead {
       if (extra('action', 'timer')) return other
       return { id: 'changes', ...(r.of !== undefined ? { of: r.of } : {}), rest: r.if }
     case 'acted': return extra('of', 'timer') ? other : { id: 'done', action: r.action ?? '', rest: r.if }
-    case 'turn': return extra('of', 'action', 'timer') ? other : { id: 'turn', rest: r.if }
+    case 'turn': {
+      if (extra('of', 'action', 'timer')) return other
+      const n = splitNobody(r.if)
+      return n ? { id: 'turn', none: true, rest: n.rest } : { id: 'turn', rest: r.if }
+    }
     case 'timer': return extra('of', 'action') ? other : { id: 'clock', timer: r.timer ?? '', rest: r.if }
     case 'always': return extra('of', 'action', 'timer') ? other : { id: 'always', rest: r.if }
     case 'check': return extra('of', 'timer') ? other : { id: 'refuse', action: r.action ?? '', rest: r.if }
@@ -312,6 +328,7 @@ function leadText(c: EventChoice, def?: GameDefinition): string | null {
   if (c.id === 'lands' && c.board) return `to != null and to.kind == "space" and to.board == ${c.board}`
   if (c.id === 'lands' && c.prop) return `to != null and to.kind == "space" and to.${c.prop} != null`
   if (c.id === 'moves' && c.piece) return `piece.kind == "${c.piece}"`
+  if (c.id === 'turn' && c.none) return 'current == null'
   return null
 }
 
@@ -322,6 +339,7 @@ function leadNodes(c: EventChoice, def?: GameDefinition): Expr[] {
   if (c.id === 'lands' && c.board) return [bin('!=', ref('to'), null), bin('==', get(ref('to'), 'kind'), lit('space')), bin('==', get(ref('to'), 'board'), ref(c.board))]
   if (c.id === 'lands' && c.prop) return [bin('!=', ref('to'), null), bin('==', get(ref('to'), 'kind'), lit('space')), bin('!=', get(ref('to'), c.prop), null)]
   if (c.id === 'moves' && c.piece) return [bin('==', get(ref('piece'), 'kind'), lit(c.piece))]
+  if (c.id === 'turn' && c.none) return [bin('==', ref('current'), null)]
   return []
 }
 

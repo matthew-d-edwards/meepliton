@@ -1,0 +1,85 @@
+// What happens when every player is finished for this round, asked once, where the designer is: does a shared place (a dealer, a bank, a market)
+// play by itself first, then the game ends, and who wins. Nothing here is written until an answer is chosen, and the message names everything it wrote.
+import type { GameDefinition } from '../../../engine/types'
+import { addBlock, blocksOf, removeBlock, type ModelResult } from './blocks/blockModel'
+import { KEEP } from './blocks/mech/keepRule'
+import { namesIn } from './blocks/movesOf'
+import { kindOf } from './blocks/registry'
+import { chooseWinner } from './blocks/tileFix'
+import { zoneLabel } from './sentence/env'
+import { keepSettings, selfPlayers } from './sentence/objectMenu'
+import { readTotal } from './total'
+import { FINISHED, withAlso } from './done'
+
+export { FINISHED, selfPlayers }
+export const DEFAULT_STOP = 17
+
+/** The place that was just given pieces at the start of the game (and could play by itself), if any: the moment to ask. */
+export const askedAfter = (prev: GameDefinition, next: GameDefinition): string | null =>
+  selfPlayers(next).find(p => namesIn(next.setup).has(p.id) && !namesIn(prev.setup).has(p.id))?.id ?? null
+
+export interface WinChoice { kind: string; label: string; cap?: number }
+/** The ways to say who wins that this game can offer now; the first is "everyone who beats the shared total" when it has one. */
+export function winChoices(def: GameDefinition): WinChoice[] {
+  const out: WinChoice[] = []
+  const beats = kindOf('win.beats')?.start(def)
+  if (beats && 'set' in beats) {
+    const against = def.vars.find(v => v.id === beats.set.against)
+    const place = against ? readTotal(def, against)?.place : undefined
+    out.push({ kind: 'win.beats', label: `Everyone who beats ${place ? zoneLabel(def, place) : 'the game'}\u2019s total`, cap: Number(beats.set.cap) })
+  }
+  const points = kindOf('win.points')?.start(def)
+  if (points && 'set' in points) out.push({ kind: 'win.points', label: 'Highest total' })
+  out.push({ kind: 'win.nobody', label: 'Nobody' })
+  return out
+}
+
+export interface EndAnswer {
+  /** The place that plays by itself first (turns its cards up, then keeps drawing), or null: the game ends when everyone is finished. */
+  place: string | null
+  /** Draws until its total is at least this. */
+  n: number
+  /** How the game ends: false only when the end is already there and the question is who wins. */
+  end: boolean
+  /** The winner block, or null to decide later. */
+  win: string | null
+  /** The limit for "beats": not over this. */
+  cap?: number
+}
+
+/** Write the answer: the place's turn-up and draw, the end, the winner. One result (one Undo), the message says each part. */
+export function applyEnd(def: GameDefinition, a: EndAnswer): ModelResult {
+  let cur = def
+  const also: string[] = []
+  let said = ''
+  if (a.end) {
+    const old = blocksOf(cur).find(b => b.kind === 'end.done')
+    if (old) { const r = removeBlock(cur, old.id); if ('error' in r) return r; cur = r.def }
+    const z = a.place ? cur.zones.find(x => x.id === a.place) : undefined
+    if (a.place && z) {
+      const set = keepSettings(cur, z, a.n, true)
+      if (!set) return { error: 'That place cannot play by itself.' }
+      const k = addBlock(cur, KEEP, set)
+      if ('error' in k) return k
+      const e = addBlock(k.def, 'end.keep', { place: z.id })
+      if ('error' in e) return e
+      cur = e.def
+      said = `${zoneLabel(cur, z.id)} turns its cards face up, then keeps drawing until its total is at least ${a.n}`
+      also.push(`The game ends when ${zoneLabel(cur, z.id)} stops`)
+    } else {
+      const e = addBlock(cur, 'end.done', {})
+      if ('error' in e) return e
+      cur = e.def
+      said = `The game ends when everyone is ${FINISHED}`
+    }
+  }
+  if (a.win) {
+    const label = winChoices(cur).find(c => c.kind === a.win)?.label ?? kindOf(a.win)?.title ?? ''
+    const start = kindOf(a.win)?.start(cur)
+    const w = chooseWinner(cur, a.win, a.win === 'win.beats' && a.cap !== undefined && start && 'set' in start ? { cap: Math.trunc(a.cap) } : undefined)
+    if ('error' in w) return w
+    cur = w.def
+    also.push(`Winner: ${label}`)
+  }
+  return { def: cur, message: said ? withAlso(`Added: ${said}`, also) : `${also[0] ?? 'Nothing changed'}.` }
+}

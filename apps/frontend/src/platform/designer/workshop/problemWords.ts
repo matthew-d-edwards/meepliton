@@ -10,7 +10,7 @@ import type { ActionDef, BuilderBlock, Diagnostic, GameDefinition, PhaseDef, Rul
 import * as C from './commands'
 import { buildFlow } from './flow/flowModel'
 import { withGoto } from './flow/nextModel'
-import { addBlock, blocksOf, changeSettings, ownerOf, resetBlock, setWinner, statusOf, winnerUnset } from './blocks/blockModel'
+import { addBlock, blocksOf, changeSettings, ownerOf, resetBlock, statusOf, winnerUnset } from './blocks/blockModel'
 import { kindOf } from './blocks/registry'
 import { changesTurn } from './sentence/env'
 import { namesIn } from './blocks/movesOf'
@@ -19,16 +19,14 @@ import { setWhose } from './drawer/placeModel'
 import { neverDealt, neverOnBoard, placementsOf, settlePlacing, startOn } from './boardEdit/placing'
 import { ruleTitle } from './rules/events'
 import { endMenu } from './sentence/objectMenu'
-import { KEEP } from './blocks/mech/keepRule'
 import { doneRuleOf } from './done'
 import { DEFAULT_LIMIT, unlimitedTotals, withLimit } from './total'
-import { readTotal } from './total'
 import { GAME, Thing, nameOf, thingForPath, thingKey } from './model'
 import { SECTION_META, SectionId, sectionForPath } from './sectionMap'
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
-export type FixKind = 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'putOn' | 'settle' | 'deal' | 'startElsewhere' | 'addDraw' | 'reshuffle' | 'dropRule' | 'setWho' | 'endAll' | 'pickWinner' | 'setLimit'
+export type FixKind = 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'putOn' | 'settle' | 'deal' | 'startElsewhere' | 'addDraw' | 'reshuffle' | 'dropRule' | 'setWho' | 'afterAll' | 'setLimit'
 /** A one-click repair. `arg` is the id it needs (a stage, an action). */
 export interface ProblemFix { kind: FixKind; label: string; arg?: string }
 
@@ -161,6 +159,12 @@ function canSendOn(def: GameDefinition, id: string): PhaseDef | undefined {
   return startIsEmpty(def, id) ? nextOther(def, id) : undefined
 }
 
+/** Is the field at this path empty (a condition the Workshop made and the designer has not filled in)? */
+export const isBlank = (def: GameDefinition, path: string): boolean => {
+  const v = path.split(/[.[\]]+/).filter(k => k !== '').reduce<unknown>((o, k) => (o !== null && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), def)
+  return v === '' || v === undefined
+}
+
 /** Why a typed rule could not be read, in plain words and where: "A closing ) is missing, in when it is allowed". */
 const UNREADABLE: [RegExp, (m: RegExpExecArray) => string][] = [
   [/Expected '([)\]}])'/, m => `A closing ${m[1]} is missing`], [/Expected '\('/, () => 'An opening ( is missing'], [/Expected ';'/, () => 'A step does not end with ;'],
@@ -169,8 +173,8 @@ const UNREADABLE: [RegExp, (m: RegExpExecArray) => string][] = [
   [/Expected ':'/, () => 'A : is missing'], [/Expected a variable name|loop variable name/, () => 'A name is missing'], [/Only whole numbers/, () => 'Only whole numbers can be typed here'],
   [/Rules are nested too deeply/, () => 'Steps are nested too deeply'],
 ]
-export function unreadableWhy(message: string, path: string): string {
-  let why = 'Not written in a way the game understands'
+export function unreadableWhy(message: string, path: string, empty = false): string {
+  let why = empty ? 'Nothing written yet' : 'Not written in a way the game understands'
   for (const [re, say] of UNREADABLE) { const m = re.exec(message); if (m) { why = say(m); break } }
   const field = fieldOf(path)
   return field ? `${why}, in ${field}` : why
@@ -303,7 +307,7 @@ export const CATALOGUE: Entry[] = [
   { code: 'over-limit', re: /can have at most \d+|can be at most .* wide|is over the .* limit|is larger than|nested too deeply|At most \d+|at most \d+ cells|is cut to/, say: () => say('Goes over a size limit of the game') },
 
   // Text the game could not read, and format slips only a hand-edited game makes
-  { code: 'unreadable-text', re: /^Expected |^Unexpected input|^Only whole numbers are supported|^A script must be text|^Rules are nested too deeply|^A statement |^A node |^An expression |^Unknown (statement|expression) op|^Unknown (binary|unary) operator|^A "lit" node|^A "list" node|^"args" must|^"(.+)" must be an array of statements/, say: c => say(unreadableWhy(c.d.message, c.path)) },
+  { code: 'unreadable-text', re: /^Expected |^Unexpected input|^Only whole numbers are supported|^A script must be text|^Rules are nested too deeply|^A statement |^A node |^An expression |^Unknown (statement|expression) op|^Unknown (binary|unary) operator|^A "lit" node|^A "list" node|^"args" must|^"(.+)" must be an array of statements/, say: c => say(unreadableWhy(c.d.message, c.path, isBlank(c.def, c.path))) },
   { code: 'wrong-kind', re: /must be (text|an array|an object|a list|a name|true or false|a whole number|one of|a rectangle)|must be text, or false|^Each (entry|option|rule|choice|label|board style|zone style) must be an object|^Each (label|entry) must be text|^Each (parameter|entry) must be a (valid )?name|^Values must be|^'type' must be one of|^'kind' must name/, say: () => say('A setting has the wrong kind of value') },
   { code: 'missing-setting', re: /is required|needs an 'id'|is required and must be|needs a 'type'|needs 'of'|an 'id' for areas/, say: () => say('A required setting is missing') },
   { code: 'whole-game', re: /^The definition |^The game could not be|^A game definition must be|^schemaVersion must be|^Written out in full/, say: () => say('The game could not be put together') },
@@ -437,23 +441,6 @@ export function lastOneUnhandled(def: GameDefinition): boolean {
   return !rules.some(r => nobody(r) && ['endGame', 'goto', 'enter'].some(n => namesIn(r.do).has(n)))
 }
 
-/** "Everyone who beats Dealer's total" when the game has a total for each player and one for a shared place: one click to accept it. */
-function winnerFix(def: GameDefinition): ProblemFix | null {
-  const k = kindOf('win.beats')?.start(def)
-  if (!k || 'reason' in k) return null
-  const against = def.vars.find(v => v.id === k.set.against)
-  const place = against ? readTotal(def, against)?.place : undefined
-  return { kind: 'pickWinner', label: place ? `Everyone who beats ${labelOfId(def, place)}\u2019s total` : 'Everyone who beats the game\u2019s total', arg: 'win.beats' }
-}
-
-/** What the game does when the last player is done: a place that keeps drawing ends the game when it stops, else the game ends right away. */
-function endAllFix(def: GameDefinition): C.CmdResult | null {
-  const keeping = blocksOf(def).find(b => b.kind === KEEP && b.set.when === 'done' && !blocksOf(def).some(x => x.kind === 'end.keep' && x.set.place === b.set.to))
-  if (keeping) { const r = addBlock(def, 'end.keep', { place: String(keeping.set.to) }); return 'error' in r ? null : { def: r.def, message: 'Added: the game ends when everyone is done and the dealer has drawn.' } }
-  const r = addBlock(def, 'end.done', {})
-  return 'error' in r ? null : { def: r.def, message: 'Added: the game ends when everyone is done.' }
-}
-
 /** The problems found by reading the definition itself (no server): a stage nothing leads to, and blocks that are broken. */
 export function ownProblems(def: GameDefinition): Problem[] {
   const out: Problem[] = []
@@ -464,9 +451,9 @@ export function ownProblems(def: GameDefinition): Problem[] {
       out.push(stageProblem(def, s.id, 'Not reached \u00B7 nothing leads here', 'stage-not-reached', connectFrom(def, s.id) ? { kind: 'connect', label: 'Connect', arg: s.id } : null))
     }
   }
-  if (lastOneUnhandled(def)) out.push({ ...ownProblem(def, 'result', 'everyone-done', 'Nothing happens yet', 'everyone-done', { kind: 'endAll', label: 'End the game' }), thing: 'Everyone is done', sentence: 'Everyone is done \u00B7 nothing happens yet', severity: 'todo' })
+  if (lastOneUnhandled(def)) out.push({ ...ownProblem(def, 'result', 'everyone-done', 'Nothing happens yet', 'everyone-done', { kind: 'afterAll', label: 'Choose what happens', arg: 'todo' }), thing: 'Everyone is finished for this round', sentence: 'Everyone is finished for this round \u00B7 nothing happens yet', severity: 'todo' })
   else if (!hasEnd(def)) out.push({ ...ownProblem(def, 'result', 'game', 'No way to win yet', 'no-end', endFix(def)), thing: 'Game end', sentence: 'Game end \u00B7 No way to win yet', severity: 'todo' })
-  if (winnerUnset(def)) out.push({ ...ownProblem(def, 'result.winner', 'winner', 'Nobody can win yet', 'no-winner', winnerFix(def)), thing: 'Game end', sentence: 'Game end \u00B7 nobody can win yet', severity: 'todo' })
+  if (winnerUnset(def)) out.push({ ...ownProblem(def, 'result.winner', 'winner', 'Nobody can win yet', 'no-winner', { kind: 'afterAll', label: 'Choose who wins', arg: 'wins' }), thing: 'Game end', sentence: 'Game end \u00B7 nobody can win yet', severity: 'todo' })
   out.push(...cardTodos(def))
   for (const u of unlimitedTotals(def)) out.push({ ...ownProblem(def, `vars[${u.index}]`, u.id, 'Best total not over \u2026', 'total-limit', { kind: 'setLimit', label: `Not over ${DEFAULT_LIMIT}`, arg: u.id }), severity: 'todo' })
   for (const s of neverOnBoard(def)) {
@@ -621,8 +608,7 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
     case 'addMove': return null
     case 'addEnd': return null
     case 'setLimit': return unlimitedTotals(def).some(u => u.id === fix.arg) ? { def: withLimit(def, fix.arg ?? '', DEFAULT_LIMIT), message: `Best total is now not over ${DEFAULT_LIMIT}.` } : null
-    case 'endAll': return lastOneUnhandled(def) ? endAllFix(def) : null
-    case 'pickWinner': { const r = setWinner(def, fix.arg ?? ''); return 'error' in r ? null : { def: r.def, message: r.message } }
+    case 'afterAll': return null
     case 'showValue': return C.setValue(def, fix.arg ?? '', { show: true }, `${labelOfId(def, fix.arg ?? '')} is now shown.`)
     default: return null
   }

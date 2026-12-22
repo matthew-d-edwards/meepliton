@@ -17,7 +17,7 @@ import { placeAttrs } from './grid/GridCanvas'
 import { Glyph } from './drawer/Glyph'
 import { AddMove } from './rules/addMove'
 import { OfferPrompt } from './OfferPrompt'
-import type { OfferAnswer } from './try/freeMove'
+import type { OfferAnswer, OfferInfo } from './try/freeMove'
 import { Thing, pieceTypeOfCard } from './model'
 
 const TRY_HOST: EditHost = { attrs: placeAttrs(''), playing: true }
@@ -275,8 +275,10 @@ interface TableProps {
   /** A piece was dragged from one place to another (Edit is on), or a press landed on a place when not editing. */
   onFree: (from: string, to: string) => void
   onPlace: (id: string) => void
+  /** Another seat's face-down cards were asked about (a small "who sees?" beside them, only here). */
+  onWhoSees?: (id: string) => void
   /** The question under the table ("Top card of Draw pile → Hand. Players can do this on their turn?") and its answers. */
-  ask: { text: string; yes: (a: OfferAnswer) => void; no: () => void } | null
+  ask: { text: string; info: OfferInfo; yes: (a: OfferAnswer) => void; no: () => void } | null
   /** A question about what was pressed with Edit on ("Who sees these cards?"), under the table's messages. */
   top?: ReactNode
 }
@@ -284,9 +286,10 @@ interface TableProps {
 /** Whole table visible by default, down to this scale; below it the frame scrolls. */
 const TRY_MIN_FIT = 0.4
 
-export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProblems, zoom, edit, onEdit, onFree, onPlace, ask, top }: TableProps) {
+export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProblems, zoom, edit, onEdit, onFree, onPlace, onWhoSees, ask, top }: TableProps) {
   const phone = useMediaQuery('(max-width: 699px)')
   const ws = useWorkshop()
+  const host = useMemo<EditHost>(() => ({ ...(edit ? TRY_HOST_EDIT : TRY_HOST), whoSees: onWhoSees ? id => <button type="button" className="dz-quiet try-whosees" onClick={e => { e.stopPropagation(); onWhoSees(id) }}>who sees?</button> : undefined }), [edit, onWhoSees])
   const { boxRef, stageRef, fitting, layoutW, scale, stageH } = useStageScale({ zoom, minFit: TRY_MIN_FIT, mode: 'whole', content: view })
   // The engine's "nobody is left to act" is said in the designer's words (below), with the fix the to-do list has, never as the raw rule error.
   const stuck = !!t.refusal && /nobody is left to act/i.test(t.refusal.reason)
@@ -405,7 +408,7 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
         <div className="dz-stage-size" style={{ width: Math.floor(layoutW * scale), height: stageH > 0 ? Math.ceil(stageH * scale) : undefined }}>
           <div ref={stageRef} className="dz-stage-scale" style={{ width: layoutW || undefined, transform: scale === 1 ? undefined : `scale(${scale})` }}>
             {view ? (
-              <EditHostContext.Provider value={edit ? TRY_HOST_EDIT : TRY_HOST}>
+              <EditHostContext.Provider value={host}>
                 <CustomGame state={view} players={[]} myPlayerId={seatPlayerId(Math.min(t.seat, Math.max(0, (t.response?.players ?? 1) - 1)))} roomId="workshop-try" dispatch={t.play} rejection={rejection} embedded={!phone} />
               </EditHostContext.Provider>
             ) : t.error ? <p className="dz-table-empty">No table yet</p>

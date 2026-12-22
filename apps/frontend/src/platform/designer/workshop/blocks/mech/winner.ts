@@ -3,7 +3,7 @@
 import type { GameDefinition } from '../../../../../engine/types'
 import type { Question } from '../../recipes'
 import type { BlockKind, GenCtx, Output, Settings } from '../types'
-import { findTotal, numberProps, preferredNumber, totalVar } from '../../total'
+import { DEFAULT_LIMIT, findTotal, numberProps, preferredNumber, readTotal, totalVar } from '../../total'
 import { optionsOf, playerPlaces, playerValues } from './end'
 
 const str = (s: Settings, k: string): string => String(s[k] ?? '')
@@ -106,7 +106,9 @@ export const winBeats: BlockKind = {
     const mine = playerValues(d); const against = sharedNumbers(d)
     if (mine.length === 0) return { reason: 'Add a value for each player first' }
     if (against.length === 0) return { reason: 'Add a total for a shared place first' }
-    return { set: { value: (mine.find(x => /total|score|point/i.test(x.id)) ?? mine[0]).id, against: against[0].id, cap: 21, over: true } }
+    const value = mine.find(x => /total|score|point/i.test(x.id)) ?? mine[0]
+    // The limit is the one the player's total already has (its best total, "not over 21"), else 21.
+    return { set: { value: value.id, against: against[0].id, cap: (d.vars.find(v => v.id === value.id) ? readTotal(d, d.vars.find(v => v.id === value.id) as NonNullable<GameDefinition['vars'][number]>)?.limit : undefined) ?? DEFAULT_LIMIT, over: true } }
   },
   controls: (d, s): Question[] => [
     valueQ(d, s, 'Everyone whose'),

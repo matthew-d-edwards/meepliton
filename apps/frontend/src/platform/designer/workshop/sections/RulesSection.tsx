@@ -36,6 +36,7 @@ import { AddMove } from '../rules/addMove'
 import '../problems.css'
 import { overviewOf } from './overviewModel'
 import { SectionHeader } from './SectionHeader'
+import { DONE } from '../done'
 import { StepNext, StepWho, whoOf } from './StepPanel'
 import type { SectionProps } from './index'
 import './rules.css'
@@ -192,7 +193,7 @@ const listIndex = (def: GameDefinition, t: Thing): number => {
 }
 
 function Others({ s, title, kinds }: { s: Shared; title: string; kinds: ThingKind[] }) {
-  const rows = useMemo(() => listThings(s.def).filter(r => kinds.includes(r.thing.kind)), [s.def, kinds])
+  const rows = useMemo(() => listThings(s.def).filter(r => kinds.includes(r.thing.kind) && !(r.thing.kind === 'value' && r.thing.id === DONE)), [s.def, kinds])
   if (rows.length === 0) return null
   return <Section title={title} keys={rows.map(r => thingKey(r.thing))} reveal={s.open} line={k => { const r = rows.find(x => thingKey(x.thing) === k); return r ? <Other s={s} row={r} /> : null }} />
 }

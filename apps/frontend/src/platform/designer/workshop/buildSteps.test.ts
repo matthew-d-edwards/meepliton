@@ -37,7 +37,7 @@ describe('what the Workshop wrote is named', () => {
   it('says the done value and rule when they are new, and nothing when they were there', () => {
     const d = game()
     const e = ensureDone(d)
-    expect(doneAdded(d, e).length).toBe(2)
+    expect(doneAdded(d, e)).toEqual(['When a player is finished for this round: leaves the turn order'])
     expect(doneAdded(e, e)).toEqual([])
   })
 })

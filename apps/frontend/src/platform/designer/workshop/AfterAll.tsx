@@ -1,0 +1,75 @@
+// The one question about the end of a round, asked where the designer is: when a shared place is first given cards (does it play by itself?), from the to-do
+// "Everyone is finished for this round", and from "Who wins?". Each answer writes its rules in one step and says what it wrote.
+import { ReactNode, useEffect, useRef, useState } from 'react'
+import type { GameDefinition } from '../../../engine/types'
+import { Dialog } from '../ui'
+import { useWorkshop } from './ctx'
+import { DEFAULT_STOP, FINISHED, applyEnd, askedAfter, selfPlayers, winChoices } from './afterAll'
+import { AFTER_ALL_OPEN, type AfterAllMode } from './afterAllOpen'
+import './makePrompt.css'
+
+/** Mounted once in the Workshop. */
+export function AfterAll(): ReactNode {
+  const ws = useWorkshop()
+  const [ask, setAsk] = useState<{ mode: AfterAllMode; place?: string } | null>(null)
+  const prev = useRef<GameDefinition>(ws.def)
+  const asked = useRef(new Set<string>())
+  useEffect(() => {
+    const was = prev.current
+    prev.current = ws.def
+    if (ws.readOnly || was === ws.def) return
+    const z = askedAfter(was, ws.def)
+    if (z && !asked.current.has(z)) { asked.current.add(z); setAsk({ mode: 'deal', place: z }) }
+  }, [ws.def, ws.readOnly])
+  useEffect(() => {
+    const on = (e: Event): void => setAsk((e as CustomEvent<{ mode: AfterAllMode; place?: string }>).detail)
+    window.addEventListener(AFTER_ALL_OPEN, on)
+    return () => window.removeEventListener(AFTER_ALL_OPEN, on)
+  }, [])
+  return ask ? <AfterAllDialog mode={ask.mode} place={ask.place} onClose={() => setAsk(null)} /> : null
+}
+
+function AfterAllDialog({ mode, place, onClose }: { mode: AfterAllMode; place?: string; onClose: () => void }) {
+  const ws = useWorkshop()
+  const { def } = ws
+  const takers = selfPlayers(def)
+  const taker = takers.find(t => t.id === place) ?? takers[0]
+  const [n, setN] = useState(String(DEFAULT_STOP))
+  const [cap, setCap] = useState('')
+  const [chosen, setChosen] = useState<{ place: string | null } | null>(mode === 'wins' || !taker ? { place: null } : null)
+  const stop = Math.trunc(Number(n)) || DEFAULT_STOP
+  const commit = (win: string | null): void => {
+    const a = { place: chosen?.place ?? null, n: stop, end: mode !== 'wins', win, cap: cap === '' ? undefined : Number(cap) }
+    ws.commit(a.end ? 'When everyone is finished' : 'Who wins', d => { const r = applyEnd(d, a); return 'error' in r ? null : r })
+    onClose()
+  }
+  const who = chosen?.place ? taker?.label ?? 'It' : 'the game'
+  const after = chosen && mode !== 'wins' ? applyEnd(def, { place: chosen.place, n: stop, end: true, win: null }) : null
+  const wins = chosen ? winChoices(after && !('error' in after) ? after.def : def) : []
+  return (
+    <Dialog title={mode === 'wins' ? 'Who wins?' : `When everyone is ${FINISHED}`} onClose={onClose} initialFocusSelector="[data-initial]">
+      {!chosen && taker && (
+        <div className="dz-mp">
+          <p>{mode === 'deal' ? `Does ${taker.label} play by itself after the players are finished?` : 'What happens next?'}</p>
+          <label className="dz-mp-row">{'\u2026'}turn its cards face up, then keep drawing until its total is at least <input type="number" value={n} aria-label="Draw until its total is at least" onChange={e => setN(e.target.value)} /></label>
+          <div className="dz-actions">
+            <button type="button" className="btn btn-primary dz-tap" data-initial onClick={() => setChosen({ place: taker.id })}>{mode === 'deal' ? 'Yes' : `${taker.label} plays, then the game ends`}</button>
+            <button type="button" className="btn btn-secondary dz-tap" onClick={() => (mode === 'deal' ? onClose() : setChosen({ place: null }))}>{mode === 'deal' ? 'No' : 'The game ends'}</button>
+          </div>
+        </div>
+      )}
+      {chosen && (
+        <div className="dz-mp">
+          {mode !== 'wins' && <p>{`When ${who} stops: who wins?`}</p>}
+          {wins.map(w => (
+            <div key={w.kind} className="dz-mp-row">
+              <button type="button" className="btn btn-secondary dz-tap" data-initial={w === wins[0] ? '' : undefined} onClick={() => commit(w.kind)}>{w.label}</button>
+              {w.cap !== undefined && <label className="dz-mp-w">not over <input type="number" value={cap === '' ? String(w.cap) : cap} aria-label="Not over" onChange={e => setCap(e.target.value)} /><span>{'\u2014'} if it goes over, everyone not over wins</span></label>}
+            </div>
+          ))}
+          <div className="dz-actions"><button type="button" className="dz-quiet" onClick={() => commit(null)}>Decide later</button></div>
+        </div>
+      )}
+    </Dialog>
+  )
+}

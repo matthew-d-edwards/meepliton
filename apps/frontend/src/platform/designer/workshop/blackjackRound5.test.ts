@@ -2,7 +2,8 @@
 // a best total for an Ace, the dealer's reveal and draw as one entry, and the dealer's rule listed on the dealer.
 import { describe, expect, it } from 'vitest'
 import type { GameDefinition } from '../../../engine/types'
-import { addBlock, blocksOf, winnerUnset } from './blocks/blockModel'
+import { blocksOf, winnerUnset } from './blocks/blockModel'
+import { applyEnd, askedAfter, selfPlayers, winChoices } from './afterAll'
 import { touching } from './blocks/movesOf'
 import { applyFix, lastOneUnhandled, problemsOf } from './problemWords'
 import { dealtFaceDown, eventsOf } from './sentence/objectMenu'
@@ -13,57 +14,81 @@ const mine = raw as unknown as GameDefinition
 /** The game before its dealer was finished: players can be done, and the dealer has nothing to do yet. */
 const early = (): GameDefinition => ({ ...mine, rules: (mine.rules ?? []).slice(0, 2), builder: { v: 1, blocks: (mine.builder?.blocks ?? []).filter(b => b.kind === 'verb.draw') }, vars: mine.vars.filter(v => v.id !== 'total2') })
 
-describe('everyone is done', () => {
+describe('everyone is finished for this round', () => {
   it('is handled in the game as the newcomer left it, and listed as a to-do before the dealer rules exist', () => {
     expect(lastOneUnhandled(mine)).toBe(false)
     const d = early()
     expect(lastOneUnhandled(d)).toBe(true)
     const p = problemsOf(d, []).find(x => x.code === 'everyone-done')
     expect(p?.severity).toBe('todo')
-    expect(p?.fix?.label).toBe('End the game')
+    expect(p?.thing).toBe('Everyone is finished for this round')
+    expect(p?.fix).toMatchObject({ kind: 'afterAll', arg: 'todo' })
+    // Choosing writes nothing until the question is answered.
+    expect(applyFix(d, p!)).toBeNull()
   })
-  it('the fix writes the one rule, and the to-do goes', () => {
-    const d = early()
-    const p = problemsOf(d, []).find(x => x.code === 'everyone-done')!
-    const r = applyFix(d, p)!
+  it('the answer "the game ends" writes the one rule, and the to-do goes', () => {
+    const r = applyEnd(early(), { place: null, n: 17, end: true, win: null })
+    if ('error' in r) throw new Error(r.error)
     expect(lastOneUnhandled(r.def)).toBe(false)
     expect(problemsOf(r.def, []).some(x => x.code === 'everyone-done')).toBe(false)
+    expect(r.message).toMatch(/^Added: The game ends when everyone is finished for this round/)
   })
-  it('with a dealer who keeps drawing, the fix ends the game when the dealer stops', () => {
+  it('the answer "Dealer plays" turns its cards up, keeps drawing, and ends the game when the dealer stops', () => {
     const d = early()
-    const k = addBlock(d, 'mech.keep', { from: 'deck', to: 'hand2', prop: 'cost', n: 17, when: 'done' })
-    if ('error' in k) throw new Error(k.error)
-    const p = problemsOf(k.def, []).find(x => x.code === 'everyone-done')!
-    const r = applyFix(k.def, p)!
-    expect(blocksOf(r.def).some(b => b.kind === 'end.keep')).toBe(true)
+    expect(selfPlayers(d).map(x => x.id)).toEqual(['hand2'])
+    const r = applyEnd(d, { place: 'hand2', n: 17, end: true, win: null })
+    if ('error' in r) throw new Error(r.error)
+    expect(blocksOf(r.def).map(b => b.kind)).toEqual(expect.arrayContaining(['mech.keep', 'end.keep']))
+    expect(blocksOf(r.def).find(b => b.kind === 'mech.keep')?.set).toMatchObject({ reveal: true, n: 17, when: 'done' })
     expect(lastOneUnhandled(r.def)).toBe(false)
+    expect(r.message).toMatch(/Dealer turns its cards face up, then keeps drawing until its total is at least 17\. Also: The game ends when Dealer stops/)
   })
+})
+
+describe('asking where the designer is', () => {
+  it('the dealer question comes when a shared place is first given cards, once', () => {
+    const d = early()
+    const bare = { ...d, setup: 'shuffle(deck);\nforeach (p in players) {\n  move(take(reverse(deck), 2), p.hand);\n}' } as GameDefinition
+    expect(askedAfter(bare, d)).toBe('hand2')
+    expect(askedAfter(d, d)).toBeNull()
+    expect(askedAfter(d, bare)).toBeNull()
+  })
+  it('a game with nothing to draw from asks nothing', () => { expect(selfPlayers({ ...early(), components: [] })).toEqual([]) })
 })
 
 describe('a plain end, then a dealer', () => {
   it('the dealer entry swaps the end-right-away rule for "ends when the dealer stops"', () => {
     const d = early()
-    const plain = applyFix(d, problemsOf(d, []).find(x => x.code === 'everyone-done')!)!.def
-    expect((plain.rules ?? []).some(r => r.on === 'turn')).toBe(true)
-    const r = eventsOf(plain, { kind: 'place', id: 'hand2' }).find(x => x.id === 'keep')!.run(plain)!
+    const plain = applyEnd(d, { place: null, n: 17, end: true, win: null })
+    if ('error' in plain) throw new Error(plain.error)
+    expect((plain.def.rules ?? []).some(r => r.on === 'turn')).toBe(true)
+    const r = eventsOf(plain.def, { kind: 'place', id: 'hand2' }).find(x => x.id === 'keep')!.run(plain.def)!
     expect(blocksOf(r.def).some(b => b.kind === 'end.done')).toBe(false)
-    expect((r.def.rules ?? []).some(x => x.id === 'whenEveryoneIsDone')).toBe(false)
+    expect((r.def.rules ?? []).some(x => x.id === 'whenEveryoneIsFinishedForThisRound')).toBe(false)
     expect(blocksOf(r.def).map(b => b.kind)).toEqual(expect.arrayContaining(['mech.keep', 'end.keep']))
     expect(lastOneUnhandled(r.def)).toBe(false)
   })
 })
 
 describe('the winner', () => {
-  it('is one click: everyone who beats the dealer\u2019s total', () => {
+  it('is never written unasked: the newcomer\u2019s game had none, so the end said Draw', () => {
     expect(winnerUnset(mine)).toBe(true)
+    expect(blocksOf(mine).some(b => b.kind.startsWith('win.'))).toBe(false)
+    expect(JSON.stringify(mine.rules)).toContain('endGame([])')
     const p = problemsOf(mine, []).find(x => x.code === 'no-winner')!
     expect(p.text).toBe('Nobody can win yet')
-    expect(p.fix?.kind).toBe('pickWinner')
-    expect(p.fix?.label).toMatch(/^Everyone who beats Dealer.s total$/)
-    const r = applyFix(mine, p)!
+    expect(p.fix).toMatchObject({ kind: 'afterAll', label: 'Choose who wins', arg: 'wins' })
+    expect(applyFix(mine, p)).toBeNull()
+  })
+  it('is chosen in the question: everyone who beats the dealer\u2019s total, not over the total\u2019s own limit', () => {
+    const ch = winChoices(mine)
+    expect(ch[0]).toMatchObject({ kind: 'win.beats', cap: 21 })
+    expect(ch[0].label).toMatch(/^Everyone who beats Dealer.s total$/)
+    const r = applyEnd(mine, { place: null, n: 17, end: false, win: 'win.beats', cap: 19 })
+    if ('error' in r) throw new Error(r.error)
     expect(winnerUnset(r.def)).toBe(false)
-    const b = blocksOf(r.def).find(x => x.kind === 'win.beats')!
-    expect(b.set).toMatchObject({ cap: 21, over: true })
+    expect(blocksOf(r.def).find(x => x.kind === 'win.beats')?.set).toMatchObject({ cap: 19, over: true })
+    expect(r.message).toMatch(/^Winner: Everyone who beats Dealer.s total\.$/)
   })
 })
 
@@ -84,7 +109,7 @@ describe('the dealer', () => {
     const d = early()
     expect(dealtFaceDown(d, 'hand2')).toBe(true)
     const e = eventsOf(d, { kind: 'place', id: 'hand2' }).find(x => x.id === 'keep')!
-    expect(e.phrase).toBe('Everyone is done: turn its cards face up, then keep drawing until its total is at least 17')
+    expect(e.phrase).toBe('Everyone is finished for this round: turn its cards face up, then keep drawing until its total is at least 17')
     const r = e.run(d)!
     const rules = r.def.rules ?? []
     expect(rules.map(x => x.id)).toEqual(expect.arrayContaining(['turnItsCardsUp', 'keepDrawing']))

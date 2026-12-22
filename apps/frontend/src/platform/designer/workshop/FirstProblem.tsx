@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import type { Diagnostic, GameDefinition } from '../../../engine/types'
 import type { Cmd } from './commands'
 import { Problem, applyFix, problemsOf } from './problemWords'
+import { openAfterAll } from './afterAllOpen'
 import { openAddEnd } from './rules/addEnd'
 import { openAddMove, stay } from './rules/addMove'
 
@@ -10,6 +11,7 @@ import { openAddMove, stay } from './rules/addMove'
 export function runFix(commit: (label: string, cmd: Cmd) => boolean, def: GameDefinition, p: Problem, button: HTMLElement): void {
   if (p.fix?.kind === 'addMove') openAddMove(p.fix.arg, button)
   else if (p.fix?.kind === 'addEnd') openAddEnd(button)
+  else if (p.fix?.kind === 'afterAll') openAfterAll(p.fix.arg === 'wins' ? 'wins' : 'todo')
   else commit(applyFix(def, p)?.message ?? p.fix?.label ?? 'Fix', stay(d => applyFix(d, p)))
 }
 

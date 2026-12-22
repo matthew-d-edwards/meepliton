@@ -14,6 +14,8 @@ export interface EditHost {
   playing?: boolean
   /** Shown after the action buttons (the Workshop's "+ action" while Edit is on). */
   afterActions?: ReactNode
+  /** Shown beside the name of a player's place whose cards this seat is not shown (the Workshop's "who sees?"). */
+  whoSees?: (zoneId: string) => ReactNode
 }
 
 export const EditHostContext = createContext<EditHost | null>(null)

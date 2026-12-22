@@ -21,22 +21,22 @@ describe('done for this round', () => {
     const env = envForAction(d, { id: 'x' })
     const done = flat(stepStarters(env)).find(s => s.id === 'done')!
     expect(done.make!()).toEqual(assign(get(ref('me'), 'done'), true))
-    expect(sayStep(done.make!(), env)).toBe('You are done for this round')
+    expect(sayStep(done.make!(), env)).toBe('You are finished for this round')
     const made = done.ensure!(d)
     expect(made.vars.find(v => v.id === 'done')).toMatchObject({ scope: 'player', initial: false })
     const rule = made.rules!.find(r => r.of === 'player.done')!
     expect(rule.on).toBe('changed')
     expect(done.ensure!(made).rules).toHaveLength(made.rules!.length)
-    expect(ruleTitle(made, rule.id)).toBe('When a player is done')
+    expect(ruleTitle(made, rule.id)).toBe('When a player is finished for this round')
   })
   it('is offered as rules: everyone is done (nobody left to act), and a total goes over a number, titled by that number', () => {
     const d = game()
     const all = eventsOf(d, { kind: 'player', id: 'players' }).find(e => e.id === 'allDone')!
     const m1 = all.run(d)!
     const r1 = m1.def.rules![m1.def.rules!.length - 1]
-    expect([r1.on, r1.id]).toEqual(['turn', 'whenEveryoneIsDone'])
+    expect([r1.on, r1.id]).toEqual(['turn', 'whenEveryoneIsFinishedForThisRound'])
     expect(JSON.stringify(r1.if)).toContain('current')
-    expect(ruleTitle(m1.def, r1.id)).toBe('When everyone is done')
+    expect(ruleTitle(m1.def, r1.id)).toBe('When everyone is finished for this round')
     const total = d.vars.find(v => v.compute !== undefined)!.id
     const over = eventsOf(d, { kind: 'value', id: total }).find(e => e.id === 'over')!
     const made = over.run(d)!

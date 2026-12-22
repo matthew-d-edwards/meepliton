@@ -7,7 +7,7 @@ import { commitBlock } from './commitBlock'
 import { blocksOf, changeSettings, detachBlock, ownerOf, removeBlock, removalRisk, resetBlock, setWinner, statusOf, winnerUnset, type ModelResult } from './blockModel'
 import { handMadeTiles } from './handMade'
 import { kindOf, kindsIn } from './registry'
-import { applyNeed, needOf } from './tileFix'
+import { chooseWinner, needOf } from './tileFix'
 import './blocks.css'
 
 const HELP = 'Pick who wins when the game ends. Each choice writes ordinary rules, and changing a choice writes them again. '
@@ -53,24 +53,7 @@ export function WinnerBlocks() {
   const madeWinner = !winner && ['win.most', 'win.points'].some(k => madeFor(k))
   // A ticked tile unticks, whoever wrote it: a hand-made score is cleared (the toast has Undo).
   const untickMade = (): void => { ws.commit('Clear the final score', d => ({ def: { ...d, result: { ...(d.result ?? {}), score: undefined } }, message: 'Cleared the final score.' })) }
-  const pick = (kind: string, title: string): void => {
-    // What the winner needs and the game lacks (a score, a hand) is added first, in the same step, so one Undo takes both back.
-    commitBlock(ws, `Winner: ${title}`, d => {
-      let cur = d
-      const added: string[] = []
-      for (let i = 0; i < 3; i++) {
-        const s = kindOf(kind)?.start(cur)
-        if (!s || !('reason' in s)) break
-        const need = needOf(s.reason)
-        const fixed = need.fix ? applyNeed(cur, need.fix.kind) : null
-        if (!fixed) return { error: s.reason }
-        cur = fixed.def
-        added.push(fixed.message)
-      }
-      const r = setWinner(cur, kind)
-      return 'error' in r ? r : { def: r.def, message: [...added, r.message].join(' ') }
-    })
-  }
+  const pick = (kind: string, title: string): void => { commitBlock(ws, `Winner: ${title}`, d => chooseWinner(d, kind)) }
   const hasFix = (kind: string): boolean => { const s = kindOf(kind)?.start(def); return !!s && 'reason' in s && needOf(s.reason).fix !== null }
   const stuck = (kind: string): string | null => { const s = kindOf(kind)?.start(def); return s && 'reason' in s && needOf(s.reason).fix === null ? s.reason : null }
   const winnerFixKind = (d: typeof def): boolean => { const s = kindOf('win.beats')?.start(d); return !!s && !('reason' in s) }

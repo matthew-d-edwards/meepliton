@@ -4,6 +4,9 @@
 import type { GameDefinition } from '../../../../engine/types'
 import * as C from '../commands'
 import { readSheet, addColumn, uniqueColumn, writeSheet } from '../sheet/sheetModel'
+import { setWinner, type ModelResult } from './blockModel'
+import { kindOf } from './registry'
+import type { Settings } from './types'
 
 export type NeedKind = 'pile' | 'hand' | 'score' | 'column' | 'board' | 'piece' | 'toggle' | 'handAndPile'
 export interface TileNeed { text: string; fix: { kind: NeedKind; label: string } | null }
@@ -65,4 +68,21 @@ export function applyNeed(def: GameDefinition, kind: NeedKind): C.CmdResult | nu
     }
     default: return null
   }
+}
+
+/** Choose the winner block (`over` changes its starting settings). What it needs and the game lacks (a score, a hand) is added first, in the same step, so one Undo takes both back. */
+export function chooseWinner(def: GameDefinition, kind: string, over?: Settings): ModelResult {
+  let cur = def
+  const added: string[] = []
+  for (let i = 0; i < 3; i++) {
+    const s = kindOf(kind)?.start(cur)
+    if (!s || !('reason' in s)) break
+    const need = needOf(s.reason)
+    const fixed = need.fix ? applyNeed(cur, need.fix.kind) : null
+    if (!fixed) return { error: s.reason }
+    cur = fixed.def
+    added.push(fixed.message)
+  }
+  const r = setWinner(cur, kind, over)
+  return 'error' in r ? r : { def: r.def, message: [...added, r.message].join(' ') }
 }
