@@ -67,7 +67,7 @@ export function WorkshopBar({ name, addOnOf, chip, onMakeCopy, readOnly, save, u
         {problems.popover}
       </div>
       {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap dz-save" disabled={save.state === 'saving' || (!save.dirty && save.state !== 'failed' && save.state !== 'conflict')} title="Save (Ctrl+S)" onClick={save.run}>Save</button>}
-      {play.tryFirst && <button type="button" className="btn btn-primary btn-sm dz-tap dz-cta dz-try" onClick={play.tryFirst}>Try it</button>}
+      {play.tryFirst && <button type="button" className="btn btn-primary btn-sm dz-tap dz-cta dz-try" onClick={play.tryFirst}><span aria-hidden="true">{'\u25B6'} </span>Try it</button>}
       <button type="button" className={`btn ${play.tryFirst ? 'btn-secondary' : 'btn-primary dz-cta'} btn-sm dz-tap dz-play`} disabled={play.busy} onClick={play.run}>{play.label}</button>
       <div className="dz-popwrap">
         <button type="button" ref={more.buttonRef} className="dz-icon-btn dz-tap" aria-label="More" title="More" aria-haspopup="menu" aria-expanded={moreAt !== null}

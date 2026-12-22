@@ -4,6 +4,7 @@ import type { Expr, Lambda, Stmt } from '../../../../engine/types'
 import { Anchor, Picker } from '../Picker'
 import { fromStarters } from '../pickerModel'
 import { addCmd } from '../palette/items'
+import { addsLabel, stay } from '../rules/addMove'
 import { WorkshopContext } from '../ctx'
 import {
   andJoin, andList, assign, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isNothing, isRef, isSomething, keyOf, lambda, lit, not, orJoin, orList, readEmptiness, ref,
@@ -694,7 +695,7 @@ export function StepList({ steps, env, onChange, ro, addLabel = 'Add step', add 
   })
   // An entry that jumps to Board & pieces ("Make a pile"), or that puts a piece on a space the move has no pick of yet: the pick is made first.
   const special = (st: Starter<Stmt>): boolean => {
-    if (st.adds) { ws?.commit(`Add ${st.adds === 'dice' ? 'a die' : `a ${st.adds}`}`, addCmd(st.adds)); return true }
+    if (st.adds) { ws?.commit(addsLabel(st.adds), stay(addCmd(st.adds))); return true }
     if (st.go) { ws?.goSection(st.go); return true }
     if (st.makes === 'value') { ws?.commit('Add a value', d => C.addValue(d)); return true }
     if (!st.newPick || !st.makeWith || !ws) return false

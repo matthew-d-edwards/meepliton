@@ -250,6 +250,9 @@
   box-shadow: var(--glow-sm) var(--neon-magenta); text-shadow: none; animation: none; transform: none;
 }
 .dz-workshop .btn.dz-cta:hover:not(:disabled) { background: color-mix(in srgb, var(--neon-magenta) 22%, transparent); color: var(--text-bright); text-shadow: none; transform: none; animation: none; }
+/* Try it is the way to see the game work: a solid fill, never the red of an error. */
+.dz-workshop .btn.dz-try { background: var(--neon-cyan); color: var(--surface-base); border: 1.5px solid var(--neon-cyan); box-shadow: none; }
+.dz-workshop .btn.dz-try:hover:not(:disabled) { background: color-mix(in srgb, var(--neon-cyan) 80%, #fff); color: var(--surface-base); }
 /* Dialogs: the main choice gets a stronger edge instead of a glow, so it still reads as the main choice. */
 .dz-workshop .dz-overlay .btn-primary:not(.dz-cta) { border-color: var(--accent); }
 /* Quiet button, for new code. */

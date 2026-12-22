@@ -9,13 +9,14 @@ import { Picker } from '../Picker'
 import { fromEntries } from '../pickerModel'
 import { whenMenu } from '../sentence/objectMenu'
 import { openLibrary } from '../blocks/Library'
-import { addMoveNodes, runCan } from '../rules/addMove'
+import { addMoveNodes, pickMove } from '../rules/addMove'
 
 export function RulesAdd() {
   const ws = useWorkshop()
   const [open, setOpen] = useState(false)
   const [when, setWhen] = useState<{ x: number; y: number } | null>(null)
   const [move, setMove] = useState<{ x: number; y: number } | null>(null)
+  const [moveStart, setMoveStart] = useState('')
   const moveNodes = useMemo(() => addMoveNodes(ws.def), [ws.def])
   const wrap = useRef<HTMLDivElement>(null)
   const btn = useRef<HTMLButtonElement>(null)
@@ -62,8 +63,8 @@ export function RulesAdd() {
           onClose={() => setWhen(null)} />
       )}
       {move && (
-        <Picker title="What can players do?" nodes={moveNodes} at={move} onClose={() => setMove(null)}
-          onPick={n => { setMove(null); if (n.value) runCan(ws, n.value, ws.stageHint, false); else ws.commit('Add a move', d => C.addAction(d, ws.stageHint)) }} />
+        <Picker key={moveStart} title="What can players do?" nodes={moveNodes} at={move} startQuery={moveStart} onClose={() => setMove(null)}
+          onPick={n => pickMove(ws, n, ws.stageHint, () => setMove(null), setMoveStart)} />
       )}
       {open && (
         <div className="dz-pop dz-dr-addpop" id="dz-rules-add" role="group" aria-label="Add"

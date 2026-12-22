@@ -339,8 +339,7 @@ const VERBS: { id: string; word: string; seen: RegExp; needs: (env: Env) => { te
   { id: 'set', word: 'Set or add', seen: /^(set|add)\b/i, needs: () => ({ text: 'needs a value', adds: 'value' }) },
 ]
 
-function missingVerbs(env: Env, have: Starter<Stmt>[]): Starter<Stmt>[] {
-  const labels = leafLabels(have)
+export function missingVerbs(env: Env, labels: string[]): Starter<Stmt>[] {
   return VERBS.filter(v => !labels.some(l => v.seen.test(l))).map(v => {
     const n = v.needs(env)
     return { id: `need-${v.id}`, label: `${v.word} \u2014 ${n.text}`, heading: 'Make', ...(n.adds ? { adds: n.adds } : {}) }
@@ -359,7 +358,7 @@ export function stepMenu(env: Env): Starter<Stmt>[] {
     const next = o.kind === 'board' && dieSets(env.def).some(d => env.used?.includes(d.zone)) && kids.some(k => k.id.startsWith('along'))
     if (kids.length > 0) out.push({ id: `obj-${o.kind}-${o.id}`, label: o.label, heading: o.heading, here: here.has(o.id) || next || undefined, children: kids })
   }
-  out.push(...missingVerbs(env, out))
+  out.push(...missingVerbs(env, leafLabels(out)))
   for (const m of MAKE_ROWS) if (!m.has(env) && (env.actionId !== undefined || env.events.length > 0 || noPlayerHere(env))) out.push({ id: m.id, label: m.label, heading: 'Make', go: m.go, makes: m.makes })
   const a = somePlace(env)
   // The first test is chosen when the step is made, from the same menu "Add condition" has: there is no placeholder test to rewrite.

@@ -33,6 +33,8 @@ export interface PickNode<T = unknown> {
   disabled?: string
   /** Listed greyed: the game lacks what it needs, and picking it adds that. */
   ghost?: boolean
+  /** With `ghost`: the palette item picking it adds. */
+  adds?: string
   value: T
 }
 
@@ -178,7 +180,7 @@ const WORK_KINDS = new Set<string>([H.work, 'Work out'])
 export function fromStarters<T>(list: Starter<T>[]): PickNode<Starter<T>>[] {
   const node = (s: Starter<T>): PickNode<Starter<T>> => ({
     id: s.id, label: s.label, hint: s.description, kind: s.heading || undefined,
-    here: s.here || s.id.startsWith('obj-this-') || undefined, flat: s.flat, ghost: s.adds ? true : undefined,
+    here: s.here || s.id.startsWith('obj-this-') || undefined, flat: s.flat, ghost: s.adds ? true : undefined, adds: s.adds,
     role: s.heading === 'Make' ? 'make' : s.heading && WORK_KINDS.has(s.heading) ? 'work' : undefined,
     children: s.children?.map(node), value: s,
   })
