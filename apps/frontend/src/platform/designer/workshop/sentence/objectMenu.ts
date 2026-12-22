@@ -15,6 +15,7 @@ import { Env, HIDDEN_COLUMNS, baseEnv, envForAction, noPlayerHere, freshName, is
 import { GAME } from '../model'
 import { DEFAULT_LIMIT, ORDER, findTotal, numberProps, preferredNumber, readTotal } from '../total'
 import { openAfterAll } from '../afterAllOpen'
+import { canFill } from '../blocks/mech/fill'
 import type { Offer } from '../offerOpen'
 import { DONE, doneAdded, doneRuleOf, doneStep, ensureDone, withAlso } from '../done'
 import { spaced } from './words'
@@ -702,6 +703,8 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
       // A shared place that takes pieces from a pile by itself, until its total is high enough (a dealer, a market).
       const k = keepEntry(def, z)
       if (k) out.push(k)
+      // A spot each player puts a card in (a trick): what happens when everyone has, asked by the same question the first play asks.
+      if (canFill(def, obj.id)) out.push({ id: 'fills', label: 'Everyone has played', phrase: `Every player has put one card in ${z.label || spaced(z.id)}\u2026`, run: () => { openAfterAll('fill', obj.id); return null } })
       if (z.scope === 'shared') out.push(ofChoice(def, 'empty', 'Becomes empty', { id: 'changes', of: `count(${obj.id})` }, bin('==', ref('new'), 0), undefined, `${z.label || spaced(z.id)} becomes empty`))
       // A player's own place: true as soon as any player has none left in it.
       else out.push(ofChoice(def, 'empty', 'Becomes empty', { id: 'done' }, call('any', ref('players'), lambda('p', bin('==', call('count', get(ref('p'), obj.id)), 0))), undefined, `A player has no ${generalNoun(def)}s in ${z.label || spaced(z.id)}`))

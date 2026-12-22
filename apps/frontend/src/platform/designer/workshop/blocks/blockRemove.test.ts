@@ -13,6 +13,11 @@ const board = (): GameDefinition => {
   const d = structuredClone(loadExampleFiles().get('checkers') as GameDefinition)
   return { ...d, vars: [], functions: [], rules: [], actions: [], setup: '', prompts: [], phases: [{ id: 'play', label: 'Play', active: 'current', actions: [] }] }
 }
+// A shared spot and a score, which the "everyone has played" rule needs.
+const trick = (): GameDefinition => {
+  const d = table()
+  return { ...d, zones: [...d.zones, { id: 'spot', label: 'Spot', scope: 'shared', visibility: 'public', layout: 'row' }], vars: [{ id: 'score', label: 'Score', scope: 'player', initial: 0 }], components: d.components.map(c => ({ ...c, product: { ...(c.product ?? {}), strength: [1] } })) }
+}
 const PLACE = { piece: 'men', owner: 'seat:1', board: 'grid', at: ['r1c1', 'r1c3'] }
 const add = (def: GameDefinition, kind: string, steps?: Stmt[], set?: Settings): { def: GameDefinition; id: string } => {
   const r = addBlock(steps ? { ...def, setup: steps } : def, kind, set)
@@ -31,13 +36,13 @@ describe('removing a block', () => {
     expect(removalRisk(edited, blocksOf(edited)[0])).toBe('edited')
   })
   it('is not one tap when a hand-written rule reads a value the block made', () => {
-    const a = add(table(), 'mech.tricks')
+    const a = add(trick(), 'mech.fill')
     const owned = blocksOf(a.def)[0].owns.vars?.[0] as string
     const used = { ...a.def, rules: [...(a.def.rules ?? []), { id: 'mine', on: 'always', if: `${owned} == 1`, do: 'log("x");' }] } as unknown as GameDefinition
     expect(removalRisk(used, blocksOf(used)[0])).toBe('used')
   })
   it('Detach keeps what the block wrote and drops the block', () => {
-    const a = add(table(), 'mech.tricks')
+    const a = add(trick(), 'mech.fill')
     const r = detachBlock(a.def, a.id)
     if ('error' in r) throw new Error(r.error)
     expect(blocksOf(r.def)).toEqual([])
@@ -87,7 +92,7 @@ describe('block removal and detach: edges', () => {
     expect(removeBlock(d, 'nope')).toEqual({ error: 'That block is not here any more.' })
   })
   it('Detach leaves the block list without that block and does not touch the others', () => {
-    const a = add(table(), 'mech.tricks')
+    const a = add(trick(), 'mech.fill')
     const b = add(a.def, 'mech.drawup')
     const r = detachBlock(b.def, a.id)
     if ('error' in r) throw new Error(r.error)
@@ -95,13 +100,13 @@ describe('block removal and detach: edges', () => {
     expect(r.message).toMatch(/plain rules/)
   })
   it('a detached block is no longer reported as owning anything, so nothing reads as used', () => {
-    const a = add(table(), 'mech.tricks')
+    const a = add(trick(), 'mech.fill')
     const r = detachBlock(a.def, a.id)
     if ('error' in r) throw new Error(r.error)
     expect(blocksOf(r.def)).toEqual([])
   })
   it('removing a block takes away what it made', () => {
-    const a = add(table(), 'mech.tricks')
+    const a = add(trick(), 'mech.fill')
     expect(a.def.vars.length).toBeGreaterThan(0)
     const r = removeBlock(a.def, a.id)
     if ('error' in r) throw new Error(r.error)
@@ -110,12 +115,12 @@ describe('block removal and detach: edges', () => {
     expect(r.message).toMatch(/^Removed /)
   })
   it('a hand-written rule that does not mention what the block made does not make removal risky', () => {
-    const a = add(table(), 'mech.tricks')
+    const a = add(trick(), 'mech.fill')
     const harmless = { ...a.def, rules: [...(a.def.rules ?? []), { id: 'mine', on: 'always', if: 'true', do: 'log("x");' }] } as unknown as GameDefinition
     expect(removalRisk(harmless, blocksOf(harmless)[0])).toBeNull()
   })
   it('a longer name that merely contains a made name does not count as using it (whole words only)', () => {
-    const a = add(table(), 'mech.tricks')
+    const a = add(trick(), 'mech.fill')
     const owned = blocksOf(a.def)[0].owns.vars?.[0] as string
     const other = { ...a.def, rules: [...(a.def.rules ?? []), { id: 'mine', on: 'always', if: `${owned}Extra == 1`, do: '' }] } as unknown as GameDefinition
     expect(removalRisk(other, blocksOf(other)[0])).toBeNull()

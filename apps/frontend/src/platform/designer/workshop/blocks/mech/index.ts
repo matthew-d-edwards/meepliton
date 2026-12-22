@@ -2,9 +2,9 @@
 import type { BlockKind } from '../types'
 import { bid } from './bid'
 import { drawUp } from './drawup'
+import { fill } from './fill'
 import { keep } from './keep'
 import { reveal } from './reveal'
-import { tricks } from './tricks'
 import { turns } from './turns'
 
-export const MECH_KINDS: BlockKind[] = [drawUp, tricks, reveal, turns, bid, keep]
+export const MECH_KINDS: BlockKind[] = [drawUp, fill, reveal, turns, bid, keep]

@@ -6,6 +6,8 @@ import { Dialog } from '../ui'
 import { useWorkshop } from './ctx'
 import { DEFAULT_STOP, FINISHED, applyEnd, askedAfter, selfPlayers, winChoices } from './afterAll'
 import { AFTER_ALL_OPEN, type AfterAllMode } from './afterAllOpen'
+import { FillAsk } from './FillAsk'
+import { filledBy } from './blocks/mech/fill'
 import './makePrompt.css'
 
 /** Mounted once in the Workshop. */
@@ -20,12 +22,15 @@ export function AfterAll(): ReactNode {
     if (ws.readOnly || was === ws.def) return
     const z = askedAfter(was, ws.def)
     if (z && !asked.current.has(z)) { asked.current.add(z); setAsk({ mode: 'deal', place: z }) }
+    const f = filledBy(was, ws.def)
+    if (f && !asked.current.has(f)) { asked.current.add(f); setAsk({ mode: 'fill', place: f }) }
   }, [ws.def, ws.readOnly])
   useEffect(() => {
     const on = (e: Event): void => setAsk((e as CustomEvent<{ mode: AfterAllMode; place?: string }>).detail)
     window.addEventListener(AFTER_ALL_OPEN, on)
     return () => window.removeEventListener(AFTER_ALL_OPEN, on)
   }, [])
+  if (ask?.mode === 'fill') return <FillAsk place={ask.place ?? ''} onClose={() => setAsk(null)} />
   return ask ? <AfterAllDialog mode={ask.mode} place={ask.place} onClose={() => setAsk(null)} /> : null
 }
 

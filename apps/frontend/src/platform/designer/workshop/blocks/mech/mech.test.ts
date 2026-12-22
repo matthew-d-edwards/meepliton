@@ -16,6 +16,12 @@ function table(): GameDefinition {
   }
 }
 
+// With a score and ranked cards, which "When everyone has played" needs.
+const trick = (): GameDefinition => {
+  const d = table()
+  return { ...d, vars: [{ id: 'score', label: 'Score', scope: 'player', initial: 0 }], zones: d.zones.filter(z => z.id !== 'discard').concat(d.zones.filter(z => z.id === 'discard')), components: d.components.map(c => ({ ...c, product: { ...(c.product ?? {}), strength: [1, 2] } })) }
+}
+
 const DUMP = process.env.MECH_DUMP
 function dump(name: string, d: GameDefinition): void {
   if (!DUMP) return
@@ -56,22 +62,19 @@ describe('every mechanic: add, change a setting, remove', () => {
     sameButBlocks(remove(c, a.id), before)
     dump('drawup', a.def)
   })
-  it('Tricks', () => {
-    const before = table()
-    const a = add(before, 'mech.tricks')
-    expect(a.def.vars.map(v => v.id)).toEqual(['led', 'trickCard', 'tricks'])
-    expect(a.def.functions!.map(f => f.id)).toEqual(['trickPower'])
-    expect(actionIds(a.def)).toEqual(['playTrick'])
-    expect(ownerOf(a.def, 'actions', 'playTrick')?.id).toBe(a.id)
-    expect(ownerOf(a.def, 'vars', 'tricks')?.id).toBe(a.id)
-    expect(ownerOf(before, 'actions', 'playTrick')).toBeUndefined()
-    expect(a.def.functions![0].body).toContain('indexOf(["2"')
-    expect(a.def.actions[0].effect).toContain('destroy(c)')
-    const c = change(a.def, a.id, { ...blocksOf(a.def)[0].set, trump: 'spades', taken: 'discard' })
-    expect(c.functions![0].body).toContain('100 +')
-    expect(c.actions[0].effect).toContain('move(table, discard)')
+  it('When everyone has played: the best card of the first one’s suit wins', () => {
+    const before = trick()
+    const a = add(before, 'mech.fill')
+    expect(a.def.vars.map(v => v.id)).toEqual(['score', 'played'])
+    expect(a.def.rules![0].do).toContain('var led = first(table).suit;')
+    expect(a.def.rules![0].do).toContain('winner.score += 1;')
+    expect(a.def.rules![0].do).toContain('current = winner;')
+    expect(ownerOf(a.def, 'vars', 'played')?.id).toBe(a.id)
+    const c = change(a.def, a.id, { ...blocksOf(a.def)[0].set, gets: 'take', to: 'hand', suit: '' })
+    expect(c.rules![0].do).toContain('move(table, winner.hand);')
+    expect(c.rules![0].do).not.toContain('led')
     sameButBlocks(remove(c, a.id), before)
-    dump('tricks', a.def); dump('tricks-trump', c)
+    dump('fill', a.def); dump('fill-take', c)
   })
   it('Secret pick', () => {
     const before = table()
@@ -99,7 +102,7 @@ describe('every mechanic: add, change a setting, remove', () => {
     dump('turns', c); dump('turns-plain', a.def)
   })
   it('Take turns leaves actions that already pass the turn alone', () => {
-    const t = add(add(table(), 'mech.tricks').def, 'mech.turns')
+    const t = add(add(table(), 'mech.reveal').def, 'mech.turns')
     expect(blocksOf(t.def)[1].set.actions).toEqual([])
     expect(blocksOf(t.def)[1].set.pass).toBe(true)
     // Its own Pass button is not offered as an action to pass after.
@@ -135,13 +138,11 @@ describe('every mechanic: add, change a setting, remove', () => {
     dump('bid', a.def); dump('bid-secret', c)
   })
   it('blocks together: a small trick-taking game and a secret-pick game', () => {
-    let g = add(table(), 'mech.tricks').def
-    g = add(g, 'win.most', { value: 'tricks', tie: '' }).def
+    let g = add(trick(), 'mech.fill').def
+    g = add(g, 'win.most', { value: 'score', tie: '' }).def
     g = add(g, 'end.hand', { place: 'hand' }).def
-    expect(g.rules!.map(r => r.id)).toEqual(['handEmpty'])
+    expect(g.rules!.map(r => r.id)).toEqual(['everyoneHasPlayed', 'handEmpty'])
     dump('trickgame', g)
-    const tr = add(table(), 'mech.tricks')
-    dump('trickgame-trump', change(tr.def, tr.id, { ...blocksOf(tr.def)[0].set, trump: 'spades', taken: 'discard' }))
     let r = add(table(), 'mech.reveal', { from: 'hand', to: 'table' }).def
     r = add(r, 'win.points', { place: 'won', prop: '', tie: '' }).def
     dump('revealgame', r)
@@ -156,7 +157,7 @@ describe('every mechanic: add, change a setting, remove', () => {
   it('add-ons have no values, places, boards or stages and still work', () => {
     const bare = { ...table() } as Partial<GameDefinition>
     delete bare.vars; delete bare.zones; delete bare.boards; delete bare.phases; delete bare.actions; delete bare.functions; delete bare.rules
-    for (const k of ['mech.drawup', 'mech.tricks', 'mech.reveal', 'win.points']) {
+    for (const k of ['mech.drawup', 'mech.fill', 'mech.reveal', 'win.points']) {
       const start = kindOf(k)?.start(bare as GameDefinition)
       expect(start && 'reason' in start).toBe(true)
     }
