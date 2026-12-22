@@ -32,6 +32,8 @@ export interface Starter<T> {
   opensValue?: boolean
   /** A second level: the entry is an object, and its children are what it offers. */
   children?: Starter<T>[]
+  /** The Picker's Here band shows it first. */
+  here?: boolean
   /** A thing's "Players can…" list offers it, made into a move. */
   canDo?: boolean
   /** The kind heading a first-level object sits under. */
@@ -109,6 +111,14 @@ export function objectsOf(env: Env): ObjectRow[] {
 }
 
 const mk = <T,>(f: () => T): (() => T) => f
+
+/** The few things this move or rule already uses, as the Here band shows them (at most HERE_MAX with what the move is about). */
+function usedHere(env: Env, objs: ObjectRow[]): Set<string> {
+  const room = Math.max(0, 3 - objs.filter(o => o.kind === 'this').length)
+  const named = new Set(env.used ?? [])
+  const used = objs.filter(o => o.kind !== 'this' && o.kind !== 'game' && o.kind !== 'player' && o.kind !== 'stage' && named.has(o.id))
+  return new Set(used.sort((a, b) => (env.used ?? []).indexOf(a.id) - (env.used ?? []).indexOf(b.id)).slice(0, room).map(o => o.id))
+}
 
 /** A place that holds only dice is not shuffled, dealt or laid out onto: the die object rolls them. */
 function diceOnly(env: Env, id: string): boolean {
@@ -320,10 +330,12 @@ export function actionsOf(env: Env, obj: ObjectRow): Starter<Stmt>[] {
 /** The "Add step" menu: the objects this game has, each with what it can do; then the steps that are not about one object. */
 export function stepMenu(env: Env): Starter<Stmt>[] {
   const out: Starter<Stmt>[] = []
-  for (const o of objectsOf(env)) {
+  const objs = objectsOf(env)
+  const here = usedHere(env, objs)
+  for (const o of objs) {
     if (o.kind === 'place' && diceOnly(env, o.id)) continue
     const kids = actionsOf(env, o)
-    if (kids.length > 0) out.push({ id: `obj-${o.kind}-${o.id}`, label: o.label, heading: o.heading, children: kids })
+    if (kids.length > 0) out.push({ id: `obj-${o.kind}-${o.id}`, label: o.label, heading: o.heading, here: here.has(o.id) || undefined, children: kids })
   }
   for (const m of MAKE_ROWS) if (!m.has(env) && (env.actionId !== undefined || env.events.length > 0 || noPlayerHere(env))) out.push({ id: m.id, label: m.label, heading: 'Make', go: m.go, makes: m.makes })
   const a = somePlace(env)
@@ -524,9 +536,11 @@ function conditionMenu(env: Env): Starter<Expr>[] {
   // Inside a walk the test is about one link or space: no objects, just what it has.
   if (env.subjects) return [...subjectStarters(env), ...spaceStarters(env)]
   const out: Starter<Expr>[] = []
-  for (const o of objectsOf(env)) {
+  const objs = objectsOf(env)
+  const here = usedHere(env, objs)
+  for (const o of objs) {
     const kids = testsOf(env, o)
-    if (kids.length > 0) out.push({ id: `obj-${o.kind}-${o.id}`, label: o.label, heading: o.heading, children: kids })
+    if (kids.length > 0) out.push({ id: `obj-${o.kind}-${o.id}`, label: o.label, heading: o.heading, here: here.has(o.id) || undefined, children: kids })
   }
   out.push(...quantifierStarters(env).map(q => ({ ...q, heading: 'Work out' })))
   return out

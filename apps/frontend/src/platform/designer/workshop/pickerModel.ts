@@ -173,7 +173,7 @@ const WORK_KINDS = new Set<string>([H.work, 'Work out'])
 export function fromStarters<T>(list: Starter<T>[]): PickNode<Starter<T>>[] {
   const node = (s: Starter<T>): PickNode<Starter<T>> => ({
     id: s.id, label: s.label, hint: s.description, kind: s.heading || undefined,
-    here: s.id.startsWith('obj-this-') ? true : undefined,
+    here: s.here || s.id.startsWith('obj-this-') || undefined,
     role: s.heading === 'Make' ? 'make' : s.heading && WORK_KINDS.has(s.heading) ? 'work' : undefined,
     children: s.children?.map(node), value: s,
   })

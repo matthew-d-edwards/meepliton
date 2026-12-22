@@ -72,6 +72,20 @@ describe('the real menus', () => {
   }
 })
 
+describe('the Here band', () => {
+  it('lists a thing the move already uses, after what the move is about', () => {
+    const def = loadExamples().get('fenlight')!
+    const move = def.actions.find(a => (a.label ?? '') === 'Raise a hut')!
+    const env = envForAction(def, move)
+    const here = fromStarters(stepStarters(env)).filter(n => n.here).map(n => n.label)
+    const used = new Set(env.used)
+    expect(here.length).toBeGreaterThan(0)
+    const rows = levelRows(fromStarters(stepStarters(env)), true)
+    expect(rows.filter(r => r.band === 'Here').length).toBeLessThanOrEqual(3)
+    for (const n of fromStarters(stepStarters(env)).filter(x => x.here && x.id !== 'obj-this-this')) expect(used.has(n.id.replace(/^obj-[a-z]+-/, ''))).toBe(true)
+  })
+})
+
 describe('the Picker drawn', () => {
   const nodes = fromSlotItems(slotItems(envForAction(loadExamples().get('crazy-eights')!, loadExamples().get('crazy-eights')!.actions[0]), 'place'))
   const html = renderToStaticMarkup(<Picker title="Place" nodes={nodes} at={{ x: 0, y: 0 }} onPick={() => undefined} onClose={() => undefined} />)

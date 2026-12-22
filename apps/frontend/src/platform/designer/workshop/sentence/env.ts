@@ -3,6 +3,7 @@ import type { Expr, GameDefinition, RuleDef } from '../../../../engine/types'
 import { valueIds, valueNamed } from '../../../../engine/values'
 import { HAND, pickWords, sayExpr, spaced } from './words'
 import { Arg, bin, call, get, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lambda, lit, ref } from './ast'
+import { namesIn } from '../blocks/movesOf'
 import { EnvParam, amountKinds, isListPick, itemsOf, pickClass, startNode, walkItems } from './picks'
 
 export interface Env {
@@ -45,6 +46,8 @@ export interface Env {
    * already the player after the one who moved), leave it (`no`), or is it mixed or unknown (`mixed`)? Undefined for other rules.
    */
   turnPassed?: 'yes' | 'no' | 'mixed'
+  /** The names this move or rule already uses, in the order it says them: the menus put those things first. */
+  used?: string[]
 }
 
 /** What a walk's test is about: one link or one space of a board. */
@@ -175,7 +178,7 @@ export function turnPassedFor(def: GameDefinition, test: unknown): 'yes' | 'no' 
   return passes.every(Boolean) ? 'yes' : passes.some(Boolean) ? 'mixed' : 'no'
 }
 
-export function envForRule(def: GameDefinition, r: Pick<RuleDef, 'on'> & { of?: string; if?: unknown }): Env {
+export function envForRule(def: GameDefinition, r: Pick<RuleDef, 'on'> & { of?: string; if?: unknown; do?: unknown }): Env {
   const wk = r.on === 'changed' && r.of !== undefined ? watchKindOf(def, r.of) : 'none'
   const changed = r.on !== 'changed' ? [] : r.of === undefined
     ? ['old', 'new']
@@ -185,6 +188,7 @@ export function envForRule(def: GameDefinition, r: Pick<RuleDef, 'on'> & { of?: 
     : r.on === 'acted' ? ['me', 'action'] : r.on === 'turn' ? ['previous'] : r.on === 'check' ? ['me', 'action'] : []
   return baseEnv(def, {
     events: ev,
+    used: [...namesIn([r.if, r.do])],
     noMe: r.on !== 'acted' && r.on !== 'check',
     turnPassed: r.on === 'moved' ? turnPassedFor(def, r.if) : undefined,
     playerVars: ev.filter(x => x === 'player' || x === 'previous' || (x === 'thing' && wk === 'player')),
@@ -205,8 +209,8 @@ export function paramsFor(def: GameDefinition, picks: PickLike[] | undefined): E
   })
 }
 
-export function envForAction(def: GameDefinition, a: { id?: string; params?: PickLike[] }): Env {
-  return baseEnv(def, { params: paramsFor(def, a.params), canHold: true, actionId: a.id })
+export function envForAction(def: GameDefinition, a: { id?: string; params?: PickLike[]; effect?: unknown; require?: unknown }): Env {
+  return baseEnv(def, { params: paramsFor(def, a.params), canHold: true, actionId: a.id, used: [...namesIn([a.require, a.effect])] })
 }
 
 /** Every kind a pick of amounts offers, as a name a sentence can say ("wood"). */
