@@ -260,17 +260,18 @@ export default function WorkshopPage() {
     if (focus && p) requestFocus(p)
   }, [requestFocus, goSection, announce])
 
-  const commit = useCallback((label: string, cmd: C.Cmd): boolean => {
+  const commit = useCallback((label: string, cmd: C.Cmd, coalesce?: string): boolean => {
     const cur = defRef.current
     if (!cur || readOnly) return false
     const res = cmd(cur)
     if (!res) return false
-    if (res.def !== cur) applyDef(res.def, res.message || label)
+    if (res.def !== cur) applyDef(res.def, res.message || label, coalesce)
     if (res.select) select(res.select, res.focus)
     else if (res.focus) requestFocus(res.focus)
     if (res.flash) flashLine(res.flash)
     // The screen-reader announcement carries the text (the toast is not a live region, so it is not read twice);
     // the undo hint is said the first time only, so it does not repeat after every change.
+    if (coalesce !== undefined) return true
     announce(toldUndo.current ? res.message : `${res.message} Undo with Control Z.`)
     toldUndo.current = true
     showToast(res.def === cur ? res.message : label, res.def === cur)

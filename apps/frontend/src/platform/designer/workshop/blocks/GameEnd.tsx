@@ -30,10 +30,10 @@ export function EndBlockCard({ ruleId }: { ruleId: string }) {
   const b = ownerOf(def, 'rules', ruleId)
   const k = b ? kindOf(b.kind) : undefined
   if (!b || !k) return null
-  const run = (label: string, fn: (d: typeof def) => ModelResult): void => { commitBlock(ws, label, fn) }
+  const run = (label: string, fn: (d: typeof def) => ModelResult, coalesce?: string): void => { commitBlock(ws, label, fn, coalesce) }
   return (
     <BlockCard block={b} kind={k} status={statusOf(def, b)} risk={removalRisk(def, b)} questions={k.controls(def, b.set)} readOnly={readOnly}
-      onChange={set => run(`Change ${k.title}`, d => changeSettings(d, b.id, set))}
+      onChange={(set, typing) => run(`Change ${k.title}`, d => changeSettings(d, b.id, set), typing ? `block:${b.id}` : undefined)}
       onRemove={() => run(`Remove ${k.title}`, d => removeBlock(d, b.id))}
       onDetach={() => run('Edits kept as plain rules', d => detachBlock(d, b.id))}
       onReset={() => run(`Reset ${k.title}`, d => resetBlock(d, b.id))} />
@@ -99,7 +99,7 @@ export function WinnerBlocks() {
       {winner && k0 && (
         <ul className="dz-bk-list" aria-label="Who wins">
           <BlockCard block={winner} kind={k0} status={statusOf(def, winner)} risk={removalRisk(def, winner)} questions={k0.controls(def, winner.set)} readOnly={readOnly}
-            onChange={set => commitBlock(ws, `Change ${k0.title}`, d => changeSettings(d, winner.id, set))}
+            onChange={(set, typing) => commitBlock(ws, `Change ${k0.title}`, d => changeSettings(d, winner.id, set), typing ? `block:${winner.id}` : undefined)}
             onRemove={() => commitBlock(ws, `Remove ${k0.title}`, d => removeBlock(d, winner.id))}
             onDetach={() => commitBlock(ws, 'Edits kept as plain rules', d => detachBlock(d, winner.id))}
             onReset={() => commitBlock(ws, `Reset ${k0.title}`, d => resetBlock(d, winner.id))} />

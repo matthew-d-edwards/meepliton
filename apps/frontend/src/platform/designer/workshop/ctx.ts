@@ -22,8 +22,8 @@ export interface WorkshopCtx {
   readOnly: boolean
   selected: Thing
   select: (t: Thing, focus?: string) => void
-  /** Apply a command as one undo step. Returns false when it did nothing. */
-  commit: (label: string, cmd: Cmd) => boolean
+  /** Apply a command as one undo step. Returns false when it did nothing. Commands with the same `coalesce` key in quick succession (typing) are one step, with no toast. */
+  commit: (label: string, cmd: Cmd, coalesce?: string) => boolean
   /** Delete a thing the way the Workshop always does: asks first when rules still use it. `fromTable`: pressed on the canvas. */
   requestDelete: (t: Thing, opts?: { fromTable?: boolean }) => void
   /** Run one command of the command palette's catalogue (`menus.ts`) on a thing. There are no pop-up menus any more. */

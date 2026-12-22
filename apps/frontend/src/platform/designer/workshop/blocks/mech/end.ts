@@ -24,14 +24,14 @@ const pick = (_d: GameDefinition, list: { id: string }[], pref: RegExp): string 
 
 export const endPile: BlockKind = {
   kind: 'end.pile', group: 'end', title: 'Pile empty', icon: '\u25A4', tip: 'The game ends when a shared place has no pieces left', derived: true,
-  winsBy: () => 'nobody',
+  winsBy: (d, s) => `the player who empties ${labelOf(d.zones ?? [], str(s, 'place'))}`,
   start: d => (sharedPlaces(d).length === 0 ? { reason: 'Add a shared place first' } : { set: { place: pick(d, sharedPlaces(d), /deck|draw|pile|stock/i) } }),
   controls: (d, s): Question[] => [{ id: 'place', label: 'Place', kind: 'choice', options: optionsOf(sharedPlaces(d)), default: str(s, 'place') }],
   generate(ctx, s): Output | { error: string } {
     const z = str(s, 'place')
     if (!(ctx.def.zones ?? []).some(x => x.id === z)) return { error: 'Pick a place that exists.' }
     const label = labelOf(ctx.def.zones ?? [], z)
-    return { rules: [{ id: ctx.id('rules', 'pileEmpty'), on: 'acted', if: `count(${z}) == 0`, do: ending(ctx, `log(${text(`${label} is empty.`)});\n`, '[]') }] }
+    return { rules: [{ id: ctx.id('rules', 'pileEmpty'), on: 'acted', if: `count(${z}) == 0`, do: ending(ctx, `log(${text(`${label} is empty.`)});\n`, '[me]') }] }
   },
 }
 

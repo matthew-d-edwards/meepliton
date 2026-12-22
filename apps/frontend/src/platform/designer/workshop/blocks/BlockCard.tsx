@@ -13,7 +13,8 @@ interface Props {
   risk?: 'edited' | 'used' | null
   questions: Question[]
   readOnly: boolean
-  onChange: (set: Settings) => void
+  /** `typing`: a number being typed, so a burst of keystrokes is one undo step. */
+  onChange: (set: Settings, typing?: boolean) => void
   onRemove: () => void
   onDetach: () => void
   onReset: () => void
@@ -21,7 +22,7 @@ interface Props {
   extra?: ReactNode
 }
 
-function NumberField({ q, value, disabled, onCommit }: { q: Extract<Question, { kind: 'number' }>; value: number; disabled: boolean; onCommit: (n: number) => void }) {
+function NumberField({ q, value, disabled, onCommit }: { q: Extract<Question, { kind: 'number' }>; value: number; disabled: boolean; onCommit: (n: number, typing?: boolean) => void }) {
   const id = useId()
   const [draft, setDraft] = useState(String(value))
   useEffect(() => setDraft(String(value)), [value])
@@ -29,7 +30,7 @@ function NumberField({ q, value, disabled, onCommit }: { q: Extract<Question, { 
   const typed = (text: string): void => {
     setDraft(text)
     const n = Number(text)
-    if (text.trim() !== '' && Number.isInteger(n) && n >= q.min && n <= q.max && n !== value) onCommit(n)
+    if (text.trim() !== '' && Number.isInteger(n) && n >= q.min && n <= q.max && n !== value) onCommit(n, true)
   }
   const done = (): void => {
     const n = Math.trunc(Number(draft))
@@ -73,7 +74,7 @@ export function BlockCard({ block, kind, status, risk, questions, readOnly, onCh
   const removeBtn = useRef<HTMLButtonElement>(null)
   // The confirmation takes focus when it appears; Cancel hands it back to the button that asked.
   useEffect(() => { if (sure) fix.current?.querySelector<HTMLElement>('button')?.focus() }, [sure])
-  const set = (id: string, v: Json): void => onChange({ ...block.set, [id]: v })
+  const set = (id: string, v: Json, typing?: boolean): void => onChange({ ...block.set, [id]: v }, typing)
   return (
     <li className="dz-bk" data-status={status} data-dz-focus={`block:${block.id}`} tabIndex={-1}>
       <div className="dz-bk-head">
@@ -87,7 +88,7 @@ export function BlockCard({ block, kind, status, risk, questions, readOnly, onCh
       {status !== 'ok' && <p className="dz-pb-why dz-pb-status">{STATUS_WHY[status]}</p>}
       <div className="dz-bk-set">
         {questions.map(q => {
-          if (q.kind === 'number') return <NumberField key={q.id} q={q} value={Number(block.set[q.id] ?? q.default)} disabled={stop} onCommit={n => set(q.id, n)} />
+          if (q.kind === 'number') return <NumberField key={q.id} q={q} value={Number(block.set[q.id] ?? q.default)} disabled={stop} onCommit={(n, typing) => set(q.id, n, typing)} />
           if (q.kind === 'yesno') {
             return (
               <label key={q.id} className="dz-bk-field dz-bk-check">
@@ -133,7 +134,6 @@ export function BlockCard({ block, kind, status, risk, questions, readOnly, onCh
           <button type="button" className="dz-quiet" onClick={() => { setSure(false); removeBtn.current?.focus() }}>Cancel</button>
         </div>
       )}
-      {!readOnly && status === 'ok' && <div className="dz-bk-fix"><button type="button" className="dz-quiet" title="Turn this into ordinary Only if and Does lines" onClick={onDetach}>Show steps</button></div>}
       {!readOnly && status === 'edited' && (
         <div className="dz-bk-fix">
           <button type="button" className="dz-quiet" onClick={onDetach}>Keep my edits</button>

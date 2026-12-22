@@ -26,7 +26,7 @@ export function VerbBlock({ block: b }: { block: BuilderBlock }) {
   const k = kindOf(b.kind)
   if (!k) return null
   const status = statusOf(def, b)
-  const run = (label: string, fn: (d: GameDefinition) => ModelResult): void => { commitBlock(ws, label, fn) }
+  const run = (label: string, fn: (d: GameDefinition) => ModelResult, coalesce?: string): void => { commitBlock(ws, label, fn, coalesce) }
   let extra: ReactNode = null
   if (b.kind === 'verb.move') {
     const m = readMove(b.set)
@@ -41,7 +41,7 @@ export function VerbBlock({ block: b }: { block: BuilderBlock }) {
   return (
     <ul className="dz-bk-list">
       <BlockCard block={b} kind={k} status={status} risk={removalRisk(def, b)} questions={k.controls(def, b.set)} readOnly={readOnly} extra={extra}
-        onChange={set => run(`Change ${k.title}`, d => changeSettings(d, b.id, resetFor(d, b, set)))}
+        onChange={(set, typing) => run(`Change ${k.title}`, d => changeSettings(d, b.id, resetFor(d, b, set)), typing ? `block:${b.id}` : undefined)}
         onRemove={() => run(`Remove ${k.title}`, d => removeBlock(d, b.id))}
         onDetach={() => run('Edits kept as plain rules', d => detachBlock(d, b.id))}
         onReset={() => run(`Reset ${k.title}`, d => resetBlock(d, b.id))} />

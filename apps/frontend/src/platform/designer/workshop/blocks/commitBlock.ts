@@ -7,13 +7,13 @@ import type { GameDefinition } from '../../../../engine/types'
 
 export const UNREADABLE_SETUP = 'The start steps are written so a block cannot add to them. Change them in Rules.'
 
-export function commitBlock(ws: Pick<WorkshopCtx, 'commit' | 'announce' | 'def'>, label: string, fn: (d: GameDefinition) => ModelResult): boolean {
+export function commitBlock(ws: Pick<WorkshopCtx, 'commit' | 'announce' | 'def'>, label: string, fn: (d: GameDefinition) => ModelResult, coalesce?: string): boolean {
   let needText = false
   const ok = ws.commit(label, d => {
     const r = fn(d)
     if ('error' in r) { if (isSetupTextError(r)) needText = true; else ws.announce(r.error); return null }
     return { def: r.def, message: r.message }
-  })
+  }, coalesce)
   if (!needText || typeof ws.def.setup !== 'string') return ok
   const text = ws.def.setup
   void setupSteps(text).then(steps => {

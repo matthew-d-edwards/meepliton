@@ -8,7 +8,7 @@ describe('who wins by an end tile', () => {
   it('says it by the end rule', () => {
     expect(endHand.winsBy?.(def, { place: 'hand' })).toBe('the player whose Hand is empty')
     expect(endReach.winsBy?.(def, { value: 'score', n: 10 })).toBe('the player who reaches 10 score')
-    expect(endPile.winsBy?.(def, {})).toBe('nobody')
+    expect(endPile.winsBy?.({ zones: [{ id: 'pile', label: 'Pile', scope: 'shared' }] } as unknown as GameDefinition, { place: 'pile' })).toBe('the player who empties Pile')
   })
   it('the reach rule says its number once, in the condition', () => {
     const out = endReach.generate({ def, id: (_l: string, b: string) => b } as never, { value: 'score', n: 20 })

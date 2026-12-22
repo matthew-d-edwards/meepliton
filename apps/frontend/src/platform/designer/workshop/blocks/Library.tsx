@@ -78,8 +78,8 @@ export function Library({ button = false }: { /** Show a "+ Ready-made" button o
   }, [readOnly])
 
   const placed = blocksOf(def).filter(b => kindOf(b.kind)?.group === 'mech')
-  const run = (label: string, fn: (d: typeof def) => ModelResult): void => {
-    commitBlock(ws, label, fn)
+  const run = (label: string, fn: (d: typeof def) => ModelResult, coalesce?: string): void => {
+    commitBlock(ws, label, fn, coalesce)
   }
   return (
     <section className="dz-lib" aria-label="Ready-made parts">
@@ -90,7 +90,7 @@ export function Library({ button = false }: { /** Show a "+ Ready-made" button o
             if (!k) return null
             return (
               <BlockCard key={b.id} block={b} kind={k} status={statusOf(def, b)} risk={removalRisk(def, b)} questions={k.controls(def, b.set)} readOnly={readOnly}
-                onChange={set => run(`Change ${k.title}`, d => changeSettings(d, b.id, set))}
+                onChange={(set, typing) => run(`Change ${k.title}`, d => changeSettings(d, b.id, set), typing ? `block:${b.id}` : undefined)}
                 onRemove={() => run(`Remove ${k.title}`, d => removeBlock(d, b.id))}
                 onDetach={() => run('Edits kept as plain rules', d => detachBlock(d, b.id))}
                 onReset={() => run(`Reset ${k.title}`, d => resetBlock(d, b.id))} />
