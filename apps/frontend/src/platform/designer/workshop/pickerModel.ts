@@ -210,7 +210,7 @@ export function fromSlotItems(items: SlotItem[]): PickNode<SlotItem>[] {
     kind: i.group || undefined,
     here: HERE_GROUPS.has(i.group) || undefined,
     role: i.group === H.make ? 'make' : i.group === H.work ? 'work' : undefined,
-    ask: i.make ? { label: `Name of the new ${i.make.kind === 'value' ? 'value' : i.make.kind === 'calc' ? 'calculation' : i.make.kind}`, start: i.make.start } : undefined,
+    ask: i.make && i.make.kind !== 'total' ? { label: `Name of the new ${i.make.kind === 'value' ? 'value' : i.make.kind === 'calc' ? 'calculation' : i.make.kind}`, start: i.make.start } : undefined,
     value: i,
   }))
 }

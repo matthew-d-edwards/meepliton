@@ -15,6 +15,8 @@ import { DeckStart } from './DeckStart'
 import { buildPreset, isStandardDeck, SHEET_PRESETS } from './presets'
 import type { PresetInput } from './presets'
 import { PresetForm } from './PresetForm'
+import { TotalOffer } from '../drawer/TotalOffer'
+import { numberProps } from '../total'
 import { SheetGrid, rangeOf } from './SheetGrid'
 import type { Edit, Sel } from './SheetGrid'
 import { setPerPlayer, startsWrong } from './pieceFlags'
@@ -231,6 +233,8 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
           </>
         )}
       </div>
+
+      {!readOnly && model.columns.filter(c => numberProps(def).includes(c) && model.rows.some(r => typeof r.props?.[c] === 'number')).map(c => <TotalOffer key={c} def={def} prop={c} />)}
 
       <div className="dz-ps-scroll" role="region" aria-label={`Sheet of ${set.id}`}>
         <SheetGrid

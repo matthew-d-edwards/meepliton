@@ -37,5 +37,11 @@ export function readTotal(d: GameDefinition, v: Pick<VarDef, 'scope' | 'compute'
 /** The value that already adds up exactly this, if there is one. */
 export const findTotal = (d: GameDefinition, t: Total): VarDef | undefined => d.vars.find(v => v.compute === totalCompute(d, t) && readTotal(d, v) !== null)
 
+/** The name of a total: "Total of points", with the place when another total already has that name. */
+export function totalLabel(d: GameDefinition, t: Total): string {
+  const base = t.prop === '' ? 'Pieces' : `Total of ${t.prop.replace(/_/g, ' ')}`
+  return d.vars.some(v => v.label === base) ? `${base} in ${d.zones.find(z => z.id === t.place)?.label || t.place}` : base
+}
+
 /** A new total value, shown on the table. */
-export const totalVar = (d: GameDefinition, id: string, t: Total): VarDef => ({ id, label: 'Total', scope: d.zones.find(z => z.id === t.place)?.scope ?? 'shared', compute: totalCompute(d, t), show: true })
+export const totalVar = (d: GameDefinition, id: string, t: Total): VarDef => ({ id, label: totalLabel(d, t), scope: d.zones.find(z => z.id === t.place)?.scope ?? 'shared', compute: totalCompute(d, t), show: true })

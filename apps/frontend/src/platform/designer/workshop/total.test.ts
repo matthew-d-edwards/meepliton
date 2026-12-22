@@ -23,7 +23,7 @@ describe('a total of what is kept in a place', () => {
   })
   it('is one value however it is asked for: from a place, twice, or by the Highest total winner', () => {
     const a = addTotal(base(), 'won', 'rank')
-    expect(a?.def.vars).toEqual([{ id: 'total', label: 'Total', scope: 'player', compute: 'sum(player.won, c => c.rank)', show: true }])
+    expect(a?.def.vars).toEqual([{ id: 'total', label: 'Total of rank', scope: 'player', compute: 'sum(player.won, c => c.rank)', show: true }])
     const b = addTotal(a!.def, 'won', 'rank')
     expect(b?.def.vars).toHaveLength(1)
     expect(b?.select).toEqual({ kind: 'value', id: 'total' })
@@ -38,5 +38,32 @@ describe('a total of what is kept in a place', () => {
     expect(own.def.vars).toEqual(a?.def.vars)
     expect(blocksOf(own.def)[0].owns.vars).toEqual(['total'])
     expect(blocksOf(w.def)[0].owns.vars ?? []).toEqual([])
+  })
+})
+
+describe('a total is found where a designer looks', () => {
+  const withPoints = (): GameDefinition => {
+    const d = base()
+    return { ...d, components: d.components.map((c, i) => (i === 0 ? { ...c, props: { ...(c.props ?? {}), points: 1 } } : c)) }
+  }
+  it('is a condition row, named by the column and the place, that makes the total when picked', async () => {
+    const { conditionStarters } = await import('./sentence/objectMenu')
+    const { baseEnv, envForAction } = await import('./sentence/env')
+    void baseEnv
+    const d = withPoints()
+    const flat = (l: ReturnType<typeof conditionStarters>): ReturnType<typeof conditionStarters> => l.flatMap(s => [s, ...flat(s.children ?? [])])
+    const rows = flat(conditionStarters(envForAction(d, { id: 'x' }))).filter(s => s.total)
+    const hit = rows.find(s => s.total?.place === 'won')
+    expect(hit?.total).toEqual({ place: 'won', prop: 'points' })
+    const made = addTotal(d, 'won', 'points')!.def
+    const after = flat(conditionStarters(envForAction(made, { id: 'x' })))
+    expect(after.some(s => s.total?.place === 'won' && s.total.prop === 'points')).toBe(false)
+    expect(after.some(s => s.label.startsWith('Your total of points') || s.label.startsWith('My total of points') || /^\w+ total of points is at least/i.test(s.label))).toBe(true)
+  })
+  it('is a number row of the same name', async () => {
+    const { totalEntries } = await import('./sentence/slotTypes')
+    const { baseEnv } = await import('./sentence/env')
+    const labels = totalEntries(baseEnv(withPoints())).map(i => i.label)
+    expect(labels).toContain('Total of points in Won')
   })
 })

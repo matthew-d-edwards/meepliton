@@ -103,3 +103,8 @@
 
 /* A new deck: what it holds, asked at the top of the sheet */
 .dz-ps-start { display: flex; flex-direction: column; gap: var(--space-2); }
+
+.dz-total-offer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: 0.85rem; color: var(--text-primary); }
+.dz-total-offer select { min-height: 32px; background: var(--surface-raised); color: var(--text-primary); border: 1px solid var(--edge-strong); border-radius: var(--radius-sm); padding: 0 var(--space-2); }
+.dz-total-have { color: var(--text-muted); }
+@media (pointer: coarse) { .dz-total-offer select { min-height: 44px; } }

@@ -11,6 +11,7 @@ import {
 } from './ast'
 import { Starter, conditionStarters, defaultCondition, freshName, stepStarters } from './objectMenu'
 import * as C from '../commands'
+import { findTotal } from '../total'
 import { Env, choicesFor, describe, inputKindsOf, playerish, userCall, valueNameOf, withNumber, withPiece, withPlayer, withRemembered } from './env'
 import { plainWords } from './plainText'
 import { FoldItem } from './fold'
@@ -59,6 +60,7 @@ export function AddMenu<T>({ label, title, starters, onPick, onSpecial, ro, smal
   const [at, setAt] = useState<Anchor | null>(null)
   const [start, setStart] = useState('')
   const nodes = useMemo(() => fromStarters(starters), [starters])
+  const ws = useContext(WorkshopContext)
   if (ro) return null
   return (
     <>
@@ -72,7 +74,9 @@ export function AddMenu<T>({ label, title, starters, onPick, onSpecial, ro, smal
             const s = n.value
             // A verb the game lacks the thing for: the thing is added, and the list opens again on that verb.
             if (s.adds && onSpecial?.(s)) { setStart(s.label.split(' \u2014 ')[0]); return }
-            setAt(null); if (onSpecial?.(s)) return; if (s.opensValue) openNextValueMenu(); if (s.make) onPick(s.make()) }} />
+            setAt(null); if (onSpecial?.(s)) return
+            if (s.total && ws && !findTotal(ws.def, s.total)) ws.commit('Add a total', d => C.addTotal(d, s.total!.place, s.total!.prop))
+            if (s.opensValue) openNextValueMenu(); if (s.make) onPick(s.make()) }} />
       )}
     </>
   )

@@ -11,6 +11,7 @@ import { EnvParam, generalNoun, itemsOf, pickClass, walkItems } from './picks'
 import { bareWords, directWho, whoOf, withWho } from './who'
 import { PATTERNS, readPattern, writePattern } from './patterns'
 import { dieSets } from './dice'
+import { findTotal, numberProps } from '../total'
 
 /**
  * `unknown` means the type cannot be told: the slot offers its short menu.
@@ -103,7 +104,7 @@ export function varType(v: VarDef): SlotType {
     case 'list': return 'list'
     default: break
   }
-  if (typeof v.initial === 'number') return 'number'
+  if (typeof v.initial === 'number' || (typeof v.compute === 'string' && /^(count|sum)\(/.test(v.compute))) return 'number'
   if (typeof v.initial === 'boolean') return 'bool'
   if (typeof v.initial === 'string') return 'text'
   return 'any'
@@ -689,8 +690,20 @@ export function newEntries(env: Env, want: SlotType): SlotItem[] {
   const board = (env.def.boards ?? []).find(b => b.id && b.scope !== 'player')
   if (env.actionId !== undefined && want === 'place' && board && !env.params.some(p => pickClass(p) === 'one' && !p.numeric && itemsOf(p.from, env.def) === 'space')) add('New space pick\u2026', { kind: 'pick', actionId: env.actionId, start: 'Space', from: `spaces(${board.id})` })
   if (want === 'number') add('New value\u2026', { kind: 'value', noMe: env.noMe, start: 'Score' })
+  if (want === 'number') out.push(...totalEntries(env))
   if (env.actionId !== undefined && ['piece', 'space', 'player', 'number'].includes(want)) add('New pick\u2026', { kind: 'pick', actionId: env.actionId, number: want === 'number', start: want === 'piece' ? noun.charAt(0).toUpperCase() + noun.slice(1) : want === 'space' ? 'Space' : want === 'player' ? 'Player' : 'Amount' })
   if (want === 'number') add('New calculation\u2026', { kind: 'calc', start: 'Helper' })
+  return out
+}
+
+/** A total of a number column in a place the game does not add up yet: listed by name among the values, made when it is picked. */
+export function totalEntries(env: Env): SlotItem[] {
+  const out: SlotItem[] = []
+  for (const z of env.def.zones) for (const prop of numberProps(env.def)) {
+    const total = { place: z.id, prop }
+    if (!z.id || findTotal(env.def, total)) continue
+    out.push({ id: `new:total:${z.id}:${prop}`, label: `Total of ${prop.replace(/_/g, ' ')} in ${z.label || z.id}`, group: H.values, rank: 50 + out.length / 100, make: { kind: 'total', total, noMe: env.noMe, start: '' } })
+  }
   return out
 }
 

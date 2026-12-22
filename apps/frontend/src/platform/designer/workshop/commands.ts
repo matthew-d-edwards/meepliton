@@ -280,12 +280,13 @@ export function limitPlace(def: GameDefinition, placeId: string, max = 5): CmdRe
 }
 
 /** A total of what is kept in a place (a player's, if the place is each player's): the one that adds up the same thing, else a new one, shown on the table. */
+export const nextTotalId = (def: GameDefinition): string => uniqueId('total', [...ids(def.vars), ...ids(def.zones), ...ids(def.functions), ...ids(def.boards)])
 export function addTotal(def: GameDefinition, place: string, prop: string): CmdResult | null {
   const t = { place, prop }
   const z = def.zones.find(x => x.id === place)
   if (!z) return null
   const mine = findTotal(def, t)
-  const id = mine?.id ?? uniqueId('total', [...ids(def.vars), ...ids(def.zones), ...ids(def.functions), ...ids(def.boards)])
+  const id = mine?.id ?? nextTotalId(def)
   const next = mine ? def : { ...def, vars: [...def.vars, totalVar(def, id, t)] }
   return { def: next, select: { kind: 'value', id }, message: `${mine ? 'Already there' : 'Added'}: ${mine?.label || id}.` }
 }
@@ -494,7 +495,9 @@ export function addAskToAction(def: GameDefinition, actionId: string, kind: 'pic
 
 /** A thing a slot needs that does not exist yet, made without leaving the rule ("New place…"). */
 export interface MakeSpec {
-  kind: 'place' | 'value' | 'pick' | 'calc'
+  kind: 'place' | 'value' | 'pick' | 'calc' | 'total'
+  /** `total`: what it adds up (a number on each piece, or none to count them) and where. */
+  total?: { place: string; prop: string }
   /** `pick`: the move the pick is added to. */
   actionId?: string
   /** `value`: the rule has no `me`, so the player's value is read through `current`. */
@@ -522,6 +525,12 @@ export function makeHere(def: GameDefinition, spec: MakeSpec, name: string): { c
     const r = addValue(def, 'player'); const id = r.select?.id ?? ''
     const next = { ...r.def, vars: r.def.vars.map(v => (v.id === id ? { ...v, label: uniqueLabel(nm, def.vars.map(x => x.label)) } : v)) }
     return { cmd: () => ({ def: next, message: `Added value ${nm}.` }), node: get(ref(spec.noMe ? 'current' : 'me'), id) }
+  }
+  if (spec.kind === 'total' && spec.total) {
+    const r = addTotal(def, spec.total.place, spec.total.prop)
+    const v = r?.select ? r.def.vars.find(x => x.id === r.select?.id) : undefined
+    if (!r || !v) return null
+    return { cmd: () => ({ def: r.def, message: r.message }), node: v.scope === 'shared' ? ref(v.id) : get(ref(spec.noMe ? 'current' : 'me'), v.id) }
   }
   if (spec.kind === 'calc') {
     const id = uniqueId(slug(nm), ids(def.functions))

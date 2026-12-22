@@ -13,6 +13,7 @@ import { HOOKS, dealFromTop, directionsOfBoard, startPattern, writeDeal, writePa
 import { amountKinds, generalNoun, itemsOf, pickClass, singular } from './picks'
 import { Env, HIDDEN_COLUMNS, baseEnv, envForAction, noPlayerHere, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, inputKindsOf, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { GAME } from '../model'
+import { findTotal, numberProps, readTotal } from '../total'
 import { spaced } from './words'
 import { FACE, dieSets, rollOf, rollStep } from './dice'
 export { dieSets }
@@ -51,6 +52,8 @@ export interface Starter<T> {
   /** Steps a move made from this entry starts with (a move that goes by the roll rolls first) and ends with (a move that moves a piece passes the turn). */
   lead?: Stmt[]
   trail?: Stmt[]
+  /** The test adds up a number column in a place: the total is made when it is picked, unless the game has it already. */
+  total?: { place: string; prop: string }
   /** A verb the game cannot do yet: it is listed greyed, with what it needs; picking it adds that (a palette item) and the menu opens again. */
   adds?: string
 }
@@ -94,7 +97,7 @@ export function objectsOf(env: Env): ObjectRow[] {
   for (const c of env.def.components) if (c.id && !dice.some(d => d.id === c.id)) out.push({ kind: 'piece', id: c.id, label: sentenceCase(spaced(c.id)), heading: 'Pieces' })
   for (const d of dice) out.push({ kind: 'die', id: d.id, label: sentenceCase(spaced(d.id)), heading: 'Dice' })
   for (const b of env.def.boards ?? []) if (b.id) out.push({ kind: 'board', id: b.id, label: b.label || spaced(b.id), heading: 'Boards' })
-  for (const v of env.def.vars) if (v.id && v.compute === undefined) out.push({ kind: 'value', id: v.id, label: v.label || spaced(v.id), heading: 'Values' })
+  for (const v of env.def.vars) if (v.id && (v.compute === undefined || readTotal(env.def, v))) out.push({ kind: 'value', id: v.id, label: v.label || spaced(v.id), heading: 'Values' })
   for (const a of env.def.actions) if (a.id) out.push({ kind: 'move', id: a.id, label: a.label || spaced(a.id), heading: 'Moves' })
   out.push({ kind: 'player', id: 'players', label: 'Players', heading: 'Built in' })
   if (env.def.phases.length > 1) out.push({ kind: 'stage', id: 'stages', label: 'Stages', heading: 'Built in' })
@@ -526,6 +529,14 @@ export function testsOf(env: Env, obj: ObjectRow): Starter<Expr>[] {
       const place: Expr = z.scope === 'shared' ? ref(z.id) : get(self(), z.id)
       const cols = tellingColumns(env.def)
       out.push({ id: `empty-${z.id}`, label: `${sentenceCase(said(place))} is empty`, make: () => isNothing(place) }, { id: `notEmpty-${z.id}`, label: `${sentenceCase(said(place))} is not empty`, make: () => isSomething(place) }, { id: `count-${z.id}`, label: `The number of ${generalNoun(env.def)}s in ${said(place)} is at least\u2026`, opensValue: true, make: () => bin('>=', call('count', place), 2) })
+      // A number column added up in this place: "Total of points in Hand is at least…". Made when picked, unless it is there already (then it is listed with the values).
+      for (const prop of numberProps(env.def)) {
+        const t = { place: z.id, prop }
+        if (findTotal(env.def, t) || z.vars?.some(x => x.id === prop)) continue
+        const id = C.nextTotalId(env.def)
+        const sv: Expr = z.scope === 'shared' ? ref(id) : get(self(), id)
+        out.push({ id: `total-${z.id}-${prop}`, label: `Total of ${prop.replace(/_/g, ' ')} in ${said(place)} is at least\u2026`, opensValue: true, total: t, make: () => bin('>=', sv, 1) })
+      }
       for (const nm of pieceNouns(env).slice(0, 2)) for (const col of cols) out.push({ id: `match-${nm}-${col}-${z.id}`, label: `${sentenceCase(said(ref(nm)))} has the same ${spaced(col)} as the top ${generalNoun(env.def)} of ${said(place)}`, make: () => bin('==', get(ref(nm), col), get(call('last', place), col)) })
       // Either of the two columns that tell pieces apart (a card's suit or rank), in the order the pieces name them.
       const pair = [...knownProps(env.def).keys()].filter(k => cols.slice(0, 2).includes(k))
@@ -535,7 +546,7 @@ export function testsOf(env: Env, obj: ObjectRow): Starter<Expr>[] {
     case 'board': out.push(...boardStarters(env, obj.id)); break
     case 'value': {
       const v = env.def.vars.find(x => x.id === obj.id)
-      if (!v || v.compute !== undefined || (v.scope !== 'shared' && !hasMe)) break
+      if (!v || (v.compute !== undefined && !readTotal(env.def, v)) || (v.scope !== 'shared' && !hasMe)) break
       const sv: Expr = v.scope === 'shared' ? ref(v.id) : get(self(), v.id)
       if (varType(v) === 'piece') { out.push({ id: `nothing-${v.id}`, label: `${sentenceCase(said(sv))} is nothing`, make: () => bin('==', sv, null) }, { id: `something-${v.id}`, label: `${sentenceCase(said(sv))} is a piece`, make: () => bin('!=', sv, null) }); break }
       if (varType(v) !== 'number') break

@@ -156,8 +156,8 @@ export function PickerButton({ label, text, items, currentId, onPick, ro, small 
   const pick = (n: PickNode<SlotItem>, name?: string): void => {
     setAt(null)
     const item = n.value
-    if (item.make && ws && name !== undefined) {
-      const res = makeHere(ws.def, item.make, name)
+    if (item.make && ws && (name !== undefined || item.make.kind === 'total')) {
+      const res = makeHere(ws.def, item.make, name ?? '')
       if (!res) return
       ws.commit(item.label.replace(/\u2026$/, ''), res.cmd)
       onPick({ ...item, node: res.node })
