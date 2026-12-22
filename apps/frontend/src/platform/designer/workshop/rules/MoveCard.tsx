@@ -19,6 +19,17 @@ type Update = (fn: (d: GameDefinition) => GameDefinition) => void
 const KIND_WORDS: Record<string, string> = { pick: 'one thing', pickMany: 'several things', order: 'things in an order', number: 'a number', amounts: 'amounts', text: 'some text' }
 const kindWord = (k: string | undefined): string => KIND_WORDS[k ?? 'pick'] ?? 'one thing'
 
+/** What a pick reads as when its list is known: "one of your pieces on Board that has jump landings". */
+export function pickPhrase(kind: string | undefined, from: string | null): string {
+  if (from === null || from === HAND) return kindWord(kind)
+  switch (kind ?? 'pick') {
+    case 'pick': return `one of ${from.replace(/\bthat have\b/g, 'that has').replace(/\bthat are\b/g, 'that is')}`
+    case 'pickMany': return `several of ${from}`
+    case 'order': return `${from}, in an order`
+    default: return kindWord(kind)
+  }
+}
+
 function Pick({ path, pick: pr, index: k, earlier, env, readOnly, onChange, onRemove }: {
   path: string; pick: ActionParamDef; index: number; earlier: ActionParamDef[]; env: Env; readOnly: boolean
   onChange: (p: ActionParamDef) => void; onRemove: () => void
@@ -34,8 +45,7 @@ function Pick({ path, pick: pr, index: k, earlier, env, readOnly, onChange, onRe
         <summary className="dz-ru-pick-sum">
           <span className="dz-ru-n" aria-hidden="true">{k + 1}</span>
           <span className="dz-ru-pick-text">
-            <span className="dz-ru-pick-name">{pr.label || 'Choice'}<span className="dz-ru-kind"> {kindWord(pr.kind)}</span></span>
-            {from !== null && <span className="dz-ru-pick-from">{from === HAND ? 'Choices are worked out by hand' : `from ${from}`}</span>}
+            <span className="dz-ru-pick-name">{pr.label || 'Choice'}</span><span className="dz-ru-kind">: {pickPhrase(pr.kind, from)}</span>
           </span>
         </summary>
         <div className="dz-ru-pick-body">

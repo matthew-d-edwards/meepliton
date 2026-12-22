@@ -60,7 +60,7 @@ export function eventPhrase(def: GameDefinition, c: EventChoice): string {
     case 'done': return c.action ? `${def.actions.find(a => a.id === c.action)?.label || spaced(c.action)} is done` : 'Any move is done'
     case 'refuse': return c.action ? `A player tries ${def.actions.find(a => a.id === c.action)?.label || spaced(c.action)}` : 'A player tries a move'
     case 'changes': return c.of === undefined ? 'A value changes' : `${watchChoices(def).find(w => w.of === c.of)?.label ?? (c.of.startsWith('count(') ? `The number in ${zone(c.of.slice(6, -1))}` : spaced(c.of))} changes`
-    case 'turn': return 'A turn starts'
+    case 'turn': return 'A player\u2019s turn starts'
     case 'clock': return 'A clock runs out'
     case 'always': return 'It becomes true that'
     case 'other': return 'Another trigger'

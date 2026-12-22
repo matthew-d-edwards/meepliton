@@ -19,7 +19,13 @@ export const HAND = 'worked out by hand'
 export const SUMMARY_WORDS = 14
 /** Any part of a sentence longer than this many words, or nested deeper than `MAX_DEPTH`, is "worked out by hand". */
 const PART_WORDS = 18
-const MAX_DEPTH = 5
+let MAX_DEPTH = 5
+/** How deep a sentence may nest before it is given up on; a whole expression that was given up on is tried once more, deeper. */
+function withDepth<T>(n: number, fn: () => T): T {
+  const was = MAX_DEPTH
+  MAX_DEPTH = n
+  try { return fn() } finally { MAX_DEPTH = was }
+}
 /** The longest part allowed right now: shorter while a one-line summary is being made. */
 let partLimit = PART_WORDS
 function withLimit<T>(n: number, fn: () => T): T {
@@ -254,7 +260,8 @@ function refPhrase(name: string, cx: Cx): string {
   if (local) return local.phrase
   switch (name) {
     case 'me': return 'you'
-    case 'current': return 'the current player'
+    // When a turn starts, the player whose turn it is is who the rule is about: "they", "their Score".
+    case 'current': return cx.env.events.includes('previous') ? 'they' : 'the current player'
     case 'players': return 'all players'
     case 'self': return 'this piece'
     case 'phase': return 'the current stage'
@@ -338,7 +345,22 @@ function fit(parts: string[], build: () => string, e?: Arg): string {
 
 /** One expression in plain words. Always returns something. */
 export function sayExpr(e: Arg | undefined, env: Env): string {
-  return inNouns(say(e, newCx(env, e)), env.def)
+  const t = inNouns(say(e, newCx(env, e)), env.def)
+  if (!isHand(t)) return t
+  // Too long to say in one go: said anyway, deeper and longer, with its middle left out ("spaces of Board where … is empty").
+  const long = inNouns(withDepth(12, () => withLimit(80, () => say(e, newCx(env, e)))), env.def)
+  return isHand(long) || long.includes(HAND) ? t : squeeze(long)
+}
+
+/** A long phrase with its middle left out: the start says what it is, the end says what it is about. */
+function squeeze(text: string, head = 11, tail = 8): string {
+  const w = text.split(/\s+/)
+  if (w.length <= head + tail + 2) return text
+  const a = w.slice(0, head).join(' ')
+  const b = w.slice(-tail).join(' ')
+  // Never cut inside a quotation.
+  const open = (t: string): boolean => (t.match(/\u201C/g) ?? []).length !== (t.match(/\u201D/g) ?? []).length
+  return open(a) || open(b) ? HAND : `${a} \u2026 ${b}`
 }
 
 function say(e: Arg | undefined, cx: Cx): string {
@@ -384,6 +406,7 @@ function sayBlank(p: Pattern, key: string, v: Arg | undefined, cx: Cx): string {
 /** The thing a property belongs to, as a possessive: "your", "that piece’s". */
 function possessive(target: Expr, cx: Cx): string {
   if (isNode(target) && target.op === 'ref' && target.name === 'me') return 'your'
+  if (isNode(target) && target.op === 'ref' && target.name === 'current' && cx.env.events.includes('previous')) return 'their'
   const t = say(target, cx)
   return t.endsWith('s') && !/ss$/.test(t) ? `${t}\u2019` : `${t}\u2019s`
 }
@@ -718,7 +741,9 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
       const x = a(0)
       const t = lam(args[1])
       const k = args[1] === undefined || t ? '' : a(1)
-      return wrap(x, k)(() => `the spaces in a line from ${x}${k ? ` going ${k}` : t ? ' by a step of its own' : ''}`)
+      // A direction is "going down"; a list of directions worked out ("directions to move for Piece") is "in each of" them.
+      const going = /^(the )?directions?\b/.test(k) ? ` in each of ${k.startsWith('the ') ? k : `the ${k}`}` : ` going ${k}`
+      return wrap(x, k)(() => `the spaces in a line from ${x}${k ? going : t ? ' by a step of its own' : ''}`)
     }
     case 'turn': { const x = a(0); const d = a(1); const n = a(2); return wrap(x, d, n)(() => `${d} turned ${n} steps round on ${x}`) }
     case 'linksAt': { const x = a(0); const k = args[1] === undefined ? '' : a(1); return wrap(x, k)(() => `the ${k ? `${k} ` : ''}links touching ${x}`) }
@@ -955,15 +980,16 @@ function eachPhrase(s: Extract<Stmt, { op: 'foreach' }>, cx: Cx, withList: boole
 }
 
 /** A step said in parts, so a summary can drop the least important parts until it fits. */
-interface Brief { each: Extract<Stmt, { op: 'foreach' }> | null; eachCx: Cx; conds: string[]; act: string }
+interface Brief { each: Extract<Stmt, { op: 'foreach' }> | null; eachCx: Cx; conds: string[]; act: string; /** The loop's item as the action calls it, to fold the loop into the action. */ item?: string }
 
 function briefParts(s: Stmt, cx: Cx): Brief {
   if (s.op === 'foreach' && (readDeal(s, cx.env.def) || readPainted(s))) return { each: null, eachCx: cx, conds: [], act: step(s, cx, true) }
   if (s.op === 'foreach') {
     const inner = leadStep(s.do)
-    const c2 = withName(cx, s.var, loopLocal(s.var, s.in, cx, s.do))
-    const b = inner ? briefParts(inner, c2) : { each: null, eachCx: c2, conds: [], act: '' }
-    return { ...b, each: b.each === null ? s : b.each, eachCx: b.each === null ? cx : b.eachCx }
+    const local = loopLocal(s.var, s.in, cx, s.do)
+    const c2 = withName(cx, s.var, local)
+    const b: Brief = inner ? briefParts(inner, c2) : { each: null, eachCx: c2, conds: [], act: '' }
+    return { ...b, each: b.each === null ? s : b.each, eachCx: b.each === null ? cx : b.eachCx, item: b.each === null ? local.phrase : b.item }
   }
   if (s.op === 'if') {
     const inner = leadStep(s.then)
@@ -973,7 +999,23 @@ function briefParts(s: Stmt, cx: Cx): Brief {
   return { each: null, eachCx: cx, conds: [], act: step(s, cx, true) }
 }
 
+/**
+ * A loop around one action is said in the action: "Move each of your pieces on Board forward by the roll", not "For each piece in your pieces
+ * on Board, move that piece forward by the roll". Only when the action names the item once and the list is short.
+ */
+function folded(b: Brief): string | null {
+  if (b.each === null || b.item === undefined || b.conds.length > 0 || b.act === '') return null
+  const at = b.act.split(b.item)
+  if (at.length !== 2) return null
+  const list = say(b.each.in, b.eachCx)
+  if (isHand(list) || wordCount(list) > 8) return null
+  const each = list === 'all players' || list === 'the players in turn order' ? eachPhrase(b.each, b.eachCx, false) : `each of ${list}`
+  return upperFirst(`${at[0]}${each}${at[1]}`)
+}
+
 function composeBrief(b: Brief, level: number): string {
+  const fold = level === 0 ? folded(b) : null
+  if (fold !== null) return fold
   const each = b.each === null ? '' : `For ${eachPhrase(b.each, b.eachCx, level === 0)}, `
   const conds = b.conds.length === 0 ? '' : level >= 2 ? '' : `if ${b.conds.join(' and ')}, `
   const sometimes = b.conds.length > 0 && level === 2 ? 'sometimes ' : ''

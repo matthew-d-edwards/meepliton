@@ -17,7 +17,7 @@ import { sayScript, useActionSummary, useRuleTitle, useSaidScript } from '../Rul
 import { useSource } from '../sentence/Cards'
 import { baseEnv, envForRule } from '../sentence/env'
 import { StepList } from '../sentence/Steps'
-import { sayStep } from '../sentence/words'
+import { sayStep, sayStepBrief } from '../sentence/words'
 import { Glyph } from './Glyph'
 import { ThingChips } from './ThingChips'
 import './drawer.css'
@@ -53,6 +53,15 @@ export interface LineProps {
 }
 
 /** One line: its sentence, and under it, when open, its editor. */
+/** A line too long for its row loses the middle, not the end: the verb at the start and the condition at the end both stay. Full text on hover and focus. */
+const TAIL = 26
+export function Mid({ text }: { text: string }) {
+  if (text.length <= 56) return <span className="dz-mid">{text}</span>
+  const cut = text.lastIndexOf(' ', text.length - TAIL)
+  const at = cut > 24 ? cut : text.length - TAIL
+  return <span className="dz-mid"><span className="dz-mid-h">{text.slice(0, at)}</span><span className="dz-mid-t">{text.slice(at)}</span></span>
+}
+
 export function Line({ text, open, onToggle, onJump, thing, chipsOf, stage, children }: LineProps) {
   const ws = useWorkshop()
   const tools = open && thing && !ws.readOnly
@@ -62,7 +71,7 @@ export function Line({ text, open, onToggle, onJump, thing, chipsOf, stage, chil
       <div className="dz-tr-row">
         {stage !== undefined && thing && !ws.readOnly && <Handle thing={thing} label={name} stage={stage} />}
         <button type="button" className="dz-tr-line" aria-expanded={open} title={text} onClick={onToggle} data-dz-focus={thing ? `${thing.kind}:${thing.id}` : undefined}>
-          <span aria-hidden="true">{open ? '\u25BE' : '\u25B8'} </span>{text}
+          <span className="dz-mid-caret" aria-hidden="true">{open ? '\u25BE' : '\u25B8'} </span><Mid text={text} />
         </button>
         {!open && chipsOf && <ThingChips of={chipsOf} line={thing?.id} />}
         {thing && <Badges thing={thing} />}
@@ -128,7 +137,7 @@ export function SetupLine({ setup, i, open, onToggle, onJump }: { setup: NonNull
   const st = steps[i]
   if (!st) return null
   return (
-    <Line text={sayStep(st, env)} open={open} onToggle={onToggle} onJump={onJump}>
+    <Line text={st.op === 'foreach' || st.op === 'if' ? sayStepBrief(st, env) : sayStep(st, env)} open={open} onToggle={onToggle} onJump={onJump}>
       <StepList steps={[st]} env={env} ro={ws.readOnly} add={false} onChange={next => edit([...steps.slice(0, i), ...next, ...steps.slice(i + 1)])} />
     </Line>
   )

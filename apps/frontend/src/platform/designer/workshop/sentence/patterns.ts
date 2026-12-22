@@ -185,7 +185,8 @@ export const PATTERNS: Pattern[] = [
   },
   {
     id: 'ray', gives: 'list:space',
-    say: () => ['the spaces in a line from', { blank: 'from' }, 'going', { blank: 'dir' }],
+    // A direction is "going down"; a list of directions the game works out is "in each of" them.
+    say: b => ['the spaces in a line from', { blank: 'from' }, isCall(b.dir) ? 'in each of' : 'going', { blank: 'dir' }],
     blanks: [{ key: 'from', as: 'value', want: 'space' }, { key: 'dir', as: 'dir' }],
     write: b => call('ray', b.from as Expr, b.dir as Expr),
     read: n => (isCall(n, 'ray') && n.args.length === 2 && !lam(n.args[0]) && !lam(n.args[1]) ? { from: n.args[0], dir: n.args[1] } : null),

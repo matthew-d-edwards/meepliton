@@ -339,7 +339,7 @@ export function isPlaceNode(n: unknown, env: Env): boolean {
 
 function possessive(n: unknown, env: Env): string | null {
   if (isRef(n, 'me')) return 'your'
-  if (isRef(n, 'current')) return 'the current player\u2019s'
+  if (isRef(n, 'current')) return env.events.includes('previous') ? 'their' : 'the current player\u2019s'
   if (isRef(n) && env.playerVars.includes(n.name)) return n.name === 'player' ? 'the player\u2019s' : n.name === 'previous' ? 'the last player\u2019s' : 'that player\u2019s'
   if (isCall(n, 'owner')) return 'the holder\u2019s'
   if (isCall(n, 'next') && playerish(n.args[0], env)) return 'the next player\u2019s'
@@ -404,7 +404,7 @@ function describeOwn(n: Expr | Arg, env: Env): string | null {
     const nm = n.name
     if (nm === 'me') return 'you'
     if (nm === 'self') return 'this piece'
-    if (nm === 'current') return 'the current player'
+    if (nm === 'current') return env.events.includes('previous') ? 'they' : 'the current player'
     if (nm === 'players') return 'all players'
     if (nm === 'phase') return 'the current stage'
     if (nm === 'order') return 'the players in turn order'

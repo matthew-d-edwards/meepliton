@@ -26,9 +26,8 @@
 .dz-ru-pick-sum { cursor: pointer; display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-3); color: var(--text-bright); min-width: 0; }
 .dz-ru-pick-sum:focus-visible, .dz-ru-fine > summary:focus-visible, .dz-ru-feel > summary:focus-visible { outline: 2px solid var(--neon-cyan); outline-offset: 2px; }
 .dz-ru-n { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: var(--radius-pill); background: var(--accent-dim); color: var(--text-bright); font-size: .8125rem; flex: none; }
-.dz-ru-pick-text { display: flex; flex-direction: column; min-width: 0; padding: var(--space-1) 0; }
+.dz-ru-pick-text { display: block; min-width: 0; padding: var(--space-1) 0; }
 .dz-ru-pick-name { font-weight: 600; overflow-wrap: anywhere; }
-.dz-ru-pick-from { color: var(--text-primary); font-size: .875rem; overflow-wrap: anywhere; }
 .dz-ru-kind { color: var(--text-muted); font-size: .875rem; font-weight: 400; }
 .dz-ru-pick-body { padding: var(--space-2) var(--space-3) var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .dz-ru-add { align-self: flex-start; }

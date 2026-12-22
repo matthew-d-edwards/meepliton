@@ -48,10 +48,10 @@ describe('a game with a deck, tokens, a hand and a score', () => {
     expect(placeTests.some(l => /kind/i.test(l))).toBe(false)
     expect(labels(tests).slice(-3)).toEqual(['Any of a list\u2026', 'Every one of a list\u2026', 'None of a list\u2026'])
   })
-  it('says the current player in a When rule', () => {
+  it('says they and their for the player whose turn it is in a turn rule', () => {
     const rule = { id: 'r', on: 'turn', do: [] } as unknown as RuleDef
     const tests = conditionStarters(envForRule(game, rule)).flatMap(s => s.children ?? []).map(s => s.label)
-    expect(tests).toContain('The current player\u2019s score is at least\u2026')
+    expect(tests).toContain('Their score is at least\u2026')
     expect(tests.some(l => /^Your score/.test(l))).toBe(false)
   })
   it('lists events of the places, the move, the value and the players', () => {
