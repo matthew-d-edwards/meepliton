@@ -15,7 +15,7 @@ export interface Plus { entries: MenuEntry[]; run: (id: string) => void }
  * rest sit behind "N more", unless `reveal` (the line that is open) is among them. A page that tracks which line is open itself ignores
  * the `open` and `toggle` it is handed.
  */
-export function Section({ title, keys, line, plus, limit = SHOWN, reveal }: { title: string; keys: string[]; line: (key: string, open: boolean, toggle: () => void) => ReactNode; plus?: Plus; limit?: number; reveal?: string | null }) {
+export function Section({ title, keys, line, plus, limit = SHOWN, reveal, focus }: { title: string; focus?: string; keys: string[]; line: (key: string, open: boolean, toggle: () => void) => ReactNode; plus?: Plus; limit?: number; reveal?: string | null }) {
   const ws = useWorkshop()
   const [all, setAll] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
@@ -43,7 +43,7 @@ export function Section({ title, keys, line, plus, limit = SHOWN, reveal }: { ti
   }, [sig])
   const shown = all || (reveal != null && keys.indexOf(reveal) >= limit) ? keys : keys.slice(0, limit)
   return (
-    <section className="dz-tr-list" aria-label={title}>
+    <section className="dz-tr-list" aria-label={title} data-dz-focus={focus} tabIndex={focus ? -1 : undefined}>
       <div className="dz-tr-head">
         <h3 className="dz-dr-head">{title}</h3>
         {!ws.readOnly && plus && plus.entries.length > 0 && (

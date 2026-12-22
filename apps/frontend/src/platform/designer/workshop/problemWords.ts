@@ -395,7 +395,7 @@ export function ownProblems(def: GameDefinition): Problem[] {
   // A piece whose kind or start place changed after it was put on a board: its Game start line still takes it from where it was.
   for (const p of placementsOf(def)) {
     if (!p.editable || !startsStale(def, p.piece)) continue
-    out.push(ownProblem(def, 'setup', `${p.piece}:${p.board}`, `${sentence(labelOfId(def, p.piece))} on ${labelOfId(def, p.board)} is out of date`, 'start-out-of-date', { kind: 'settle', label: 'Update', arg: p.piece }))
+    out.push(ownProblem(def, 'setup', `${p.piece}:${p.board}`, `Start no longer matches ${labelOfId(def, p.piece).toLowerCase()} on ${labelOfId(def, p.board)}`, 'start-out-of-date', { kind: 'settle', label: 'Update', arg: p.piece }))
   }
   for (const s of def.phases) if (turnNeverPasses(def, s)) out.push(stageProblem(def, s.id, 'Turn never passes', 'turn-never-passes', { kind: 'passTurn', label: 'Pass after each move', arg: s.id }))
   def.actions.forEach((a, i) => {
@@ -505,7 +505,7 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
       const ph = def.phases.find(s => s.id === fix.arg)
       if (!ph || !turnNeverPasses(def, ph)) return null
       const ids = new Set(ph.actions ?? [])
-      return { def: { ...def, actions: def.actions.map(a => (ids.has(a.id) ? { ...a, effect: C.withPass(a.effect) } : a)) }, select: { kind: 'stage', id: ph.id }, message: 'Every move here now passes the turn.' }
+      return { def: { ...def, actions: def.actions.map(a => (ids.has(a.id) ? { ...a, effect: C.withPass(a.effect) } : a)) }, select: { kind: 'stage', id: ph.id }, message: 'Added: pass the turn.' }
     }
     case 'addStage': return C.addStage(def)
     case 'addMove': return C.addAction(def, fix.arg)

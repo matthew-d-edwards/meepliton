@@ -3,6 +3,7 @@
 import { useMemo } from 'react'
 import type { Diagnostic, GameDefinition } from '../../../engine/types'
 import type { Cmd } from './commands'
+import { stay } from './rules/addMove'
 import { Problem, applyFix, endReasonWords, focusKeys, groupProblems, problemsOf } from './problemWords'
 import './problems.css'
 import type { CheckEntry, StuckCheck } from './stuckCheck'
@@ -15,7 +16,7 @@ export function focusProblem(p: Problem): void {
   let tries = 0
   const go = (): void => {
     const el = keys.map(k => document.querySelector<HTMLElement>(`[data-dz-focus="${k}"]`)).find(Boolean)
-    if (el) { el.focus(); el.scrollIntoView?.({ block: 'center' }) } else if (tries++ < 14) window.setTimeout(go, 100)
+    if (el) { el.focus(); el.scrollIntoView?.({ block: 'center' }); el.classList.add('dz-flash'); window.setTimeout(() => el.classList.remove('dz-flash'), 2200) } else if (tries++ < 14) window.setTimeout(go, 100)
   }
   window.setTimeout(go, 280)
 }
@@ -50,7 +51,7 @@ export function ProblemList({ def, items, jump, commit, readOnly }: ListProps) {
                 <span className="dz-pb-acts">
                   <button type="button" className="btn btn-secondary btn-sm dz-tap" aria-label={`Show ${p.thing}: ${p.text}`} onClick={() => show(p)}>Show</button>
                   {p.fix && !readOnly && (
-                    <button type="button" className="btn btn-secondary btn-sm dz-tap dz-pb-fix" aria-label={`${p.fix.label}: ${p.thing}`} onClick={() => { commit(p.fix?.label ?? 'Fix', d => applyFix(d, p)) }}>{p.fix.label}</button>
+                    <button type="button" className="btn btn-secondary btn-sm dz-tap dz-pb-fix" aria-label={`${p.fix.label}: ${p.thing}`} onClick={() => commit(applyFix(def, p)?.message ?? p.fix?.label ?? 'Fix', stay(d => applyFix(d, p)))}>{p.fix.label}</button>
                   )}
                 </span>
                 {p.source === 'server' && (

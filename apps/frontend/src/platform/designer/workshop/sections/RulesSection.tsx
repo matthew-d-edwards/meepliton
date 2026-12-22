@@ -262,7 +262,7 @@ export function RulesSection(props: SectionProps) {
             line={k => { const r = (def.rules ?? []).find(x => x.id === k); const t: Thing = { kind: 'rule', id: k }; return r ? <RuleLine r={r} open={open === thingKey(t)} onToggle={() => toggle(thingKey(t), t)} update={update} chips /> : null }} />
         )}
 
-        <Section title="Game end" keys={[...endIds, 'winner', 'comfort']} limit={Infinity} plus={endPlus}
+        <Section title="Game end" focus="pseudo:end" keys={[...endIds, 'winner', 'comfort']} limit={Infinity} plus={endPlus}
           line={k => {
             if (k === 'comfort') return <Line text="Undo and confirm" open={open === 'comfort'} onToggle={() => toggle('comfort')}><ComfortSettings def={def} update={update} /></Line>
             if (k === 'winner') {

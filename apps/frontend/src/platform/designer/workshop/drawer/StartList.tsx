@@ -68,7 +68,7 @@ export function StartList({ update, thing, open, toggle }: { update: Update; thi
     },
   }
   return (
-    <Section title={thing ? 'At start…' : 'Game start'} plus={plus} keys={mine.map(String)} limit={thing ? undefined : Infinity}
+    <Section title={thing ? 'At start…' : 'Game start'} focus={thing ? undefined : 'pseudo:setup'} plus={plus} keys={mine.map(String)} limit={thing ? undefined : Infinity}
       line={(k, o, t) => <SetupLine setup={setup} i={Number(k)} open={toggle ? open === `setup:${k}` : o} onToggle={toggle ? () => toggle(`setup:${k}`) : t} onJump={thing ? () => ws.select(GAME, 'setup') : undefined} />} />
   )
 }
