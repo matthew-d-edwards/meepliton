@@ -109,8 +109,7 @@ export function Picker<T>({ title, nodes, currentId = null, at, onPick, onClose,
   })
   const heading = trail.length > 0 ? level.title : title
   return (
-    <div className="dz-pk-layer">
-      <div className="dz-pk-scrim" aria-hidden="true" onClick={onClose} />
+    <>
       <div ref={pop} className="dz-pk" style={{ left: pos.x, top: pos.y }} onKeyDown={onKey}>
         <div className="dz-pk-head">
           {trail.length > 0 && <button type="button" className="dz-icon-btn" aria-label="Back" tabIndex={-1} onClick={back}>{'\u2190'}</button>}
@@ -125,7 +124,7 @@ export function Picker<T>({ title, nodes, currentId = null, at, onPick, onClose,
           {rows.length === 0 && <div className="dz-pk-none" role="presentation">Nothing found</div>}
         </div>
       </div>
-    </div>
+    </>
   )
 }
 

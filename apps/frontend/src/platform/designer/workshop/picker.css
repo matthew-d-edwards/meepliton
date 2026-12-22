@@ -1,7 +1,5 @@
 /* The Picker: one list for every rules menu. */
-.dz-pk-layer { position: fixed; inset: 0; z-index: 90; }
-.dz-pk-scrim { position: absolute; inset: 0; }
-.dz-pk { position: fixed; display: flex; flex-direction: column; width: min(320px, 92vw); max-height: 80vh; box-sizing: border-box; background: var(--surface-float); border: 1px solid var(--neon-cyan); border-radius: var(--radius-md); box-shadow: var(--glow-md) var(--accent-glow); padding: var(--space-1); }
+.dz-pk { position: fixed; z-index: 90; display: flex; flex-direction: column; width: min(320px, 92vw); max-height: 80vh; box-sizing: border-box; background: var(--surface-float); border: 1px solid var(--neon-cyan); border-radius: var(--radius-md); box-shadow: var(--glow-md) var(--accent-glow); padding: var(--space-1); }
 .dz-pk-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); }
 .dz-pk-title { font-family: var(--font-body); font-weight: 600; font-size: .875rem; color: var(--text-bright); }
 .dz-pk-find { width: 100%; box-sizing: border-box; margin-bottom: var(--space-1); }
