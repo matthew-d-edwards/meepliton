@@ -2,7 +2,7 @@
 // typed menu a slot offers: only things of the right kind, the game's own words first.
 // Pure functions over the rule AST and an Env; the menus and steppers that show them live in Slots.tsx and Formula.tsx.
 import type { Expr, GameDefinition, Lambda, Stmt, VarDef } from '../../../../engine/types'
-import { Arg, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lit, ref } from './ast'
+import { Arg, bin, call, get, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lit, ref } from './ast'
 import { eventPhrase } from '../rules/events'
 import type { MakeSpec } from '../commands'
 import { Choice, Env, amountPicks, boardChoices, choicesFor, noPlayerHere, declaredChoices, isPlayerBoard, describe, knownProps, valueNameOf, listPicks, playerRange, playerish, withNumber, withPiece, withPlayer } from './env'
@@ -441,9 +441,9 @@ export const opId = (op: string): string => `op:${op}`
 // a value that is not a thing (Type in, Work out), then New. A heading shows only when it has entries.
 export const H = {
   picks: 'Picks', steps: 'Steps above', inputs: 'Inputs', players: 'Players', places: 'Places', top: 'Top of', spaces: 'Spaces', values: 'Values',
-  calcs: 'Calculations', typeIn: 'Type in', work: 'Work out', make: 'New',
+  calcs: 'Calculations', typeIn: 'Type in', work: 'Work out', make: 'New', same: 'Same as',
 } as const
-const HEADING_ORDER: string[] = [H.picks, '', H.steps, H.inputs, H.players, H.places, H.top, H.spaces, H.values, H.calcs, H.typeIn, H.work, H.make]
+const HEADING_ORDER: string[] = [H.same, H.picks, '', H.steps, H.inputs, H.players, H.places, H.top, H.spaces, H.values, H.calcs, H.typeIn, H.work, H.make]
 /** Position of a heading in a menu; the rule's own event heading ("Any card moves") sits right after the picks. */
 export const headingIndex = (g: string): number => { const i = HEADING_ORDER.indexOf(g); return i < 0 ? 1 : i }
 
@@ -733,8 +733,20 @@ export function slotItems(env: Env, want: SlotType, extra: { allow?: (op: string
   const like = extra.like
   // A thing compared with suits or ranks is another of them or a value typed in, not something worked out.
   if (like !== undefined && domainOf(like, env) !== null) ops.splice(0, ops.length, ...ops.filter(o => ['lit', 'num', 'bool'].includes(o.op ?? '')))
-  const things = thingEntries(env, want).filter(i => like === undefined || i.node === undefined || sameName(i.node, like, env))
-  return [...ops, ...things, ...calcEntries(env, want), ...newEntries(env, want)].sort((a, b) => headingIndex(a.group) - headingIndex(b.group))
+  // A column of a piece is compared with the same column of the top of a place, never with itself.
+  const itself = like !== undefined && isGet(like) ? keyOf(like) : null
+  const things = thingEntries(env, want).filter(i => like === undefined || i.node === undefined || (keyOf(i.node) !== itself && sameName(i.node, like, env)))
+  const tops = like !== undefined && isGet(like) ? sameAsTops(env, like.prop) : []
+  return [...tops, ...ops, ...things, ...calcEntries(env, want), ...newEntries(env, want)].sort((a, b) => headingIndex(a.group) - headingIndex(b.group))
+}
+
+/** "The same as the top card of Pile", for each shared place the game has: the same column of the piece on top of it. */
+function sameAsTops(env: Env, col: string): SlotItem[] {
+  if (!knownProps(env.def).has(col)) return []
+  return env.def.zones.filter(z => z.scope === 'shared').map((z, i) => {
+    const node = get(call('last', ref(z.id)), col)
+    return { id: leafId(node), label: `the same as the top ${generalNoun(env.def)} of ${describe(ref(z.id), env) ?? z.label ?? z.id}`, group: H.same, node, rank: -20 + i }
+  })
 }
 
 /** The entry a node is, when it is one of the menu's things. */

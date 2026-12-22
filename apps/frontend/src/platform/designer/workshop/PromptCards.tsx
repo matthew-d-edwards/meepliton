@@ -227,7 +227,7 @@ function AskedBy({ part, def, p, sites, pending, setPending, update, ro }: {
                   : !only && r.site.steps
                     ? <WhoSelect ctx={r.site.ctx} who={P.whoOf(r.ask.target, r.site.ctx)} custom={say(r)} label={`Who ${r.site.label} asks`} ro={ro} onPick={w => retarget(r, w)} />
                     : null}
-                {!ro && !r.ask.held && r.site.steps && <button type="button" className="dz-qu-x" aria-label={`Stop asking from ${r.site.label}`} onClick={() => remove(r)}>{'\u2715'}</button>}
+                {!ro && !r.ask.held && r.site.steps && <button type="button" className="dz-qu-x" aria-label={`Stop asking from ${r.site.label}`} title={`Stop asking from ${r.site.label}`} onClick={() => remove(r)}>{'\u2715'}</button>}
               </li>
             ))}
           </ul>

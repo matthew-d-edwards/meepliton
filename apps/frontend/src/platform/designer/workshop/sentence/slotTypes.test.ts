@@ -290,14 +290,20 @@ describe('the far side of "is" offers the same name', () => {
   const env = envForAction(def, def.actions.find(a => a.id === 'playCard') as unknown as Parameters<typeof envForAction>[1])
   const pick = env.params.find(p => /card/i.test(p.name))?.name ?? 'card'
   it('suits beside suits, never ranks', () => {
-    const l = slotItems(env, 'text', { like: get(ref(pick), 'suit') }).filter(i => i.node !== undefined).map(i => i.label)
-    expect(l.some(x => /suit/i.test(x))).toBe(true)
-    expect(l.some(x => /rank/i.test(x))).toBe(false)
+    const l = slotItems(env, 'text', { like: get(ref(pick), 'suit') }).filter(i => i.node !== undefined).map(i => JSON.stringify(i.node))
+    expect(l.some(x => /"prop":"suit"/.test(x))).toBe(true)
+    expect(l.some(x => /"prop":"rank"/.test(x))).toBe(false)
   })
   it('ranks beside ranks', () => {
-    const l = slotItems(env, 'text', { like: get(ref(pick), 'rank') }).filter(i => i.node !== undefined).map(i => i.label)
-    expect(l.some(x => /rank/i.test(x))).toBe(true)
-    expect(l.some(x => /suit/i.test(x))).toBe(false)
+    const l = slotItems(env, 'text', { like: get(ref(pick), 'rank') }).filter(i => i.node !== undefined).map(i => JSON.stringify(i.node))
+    expect(l.some(x => /"prop":"rank"/.test(x))).toBe(true)
+    expect(l.some(x => /"prop":"suit"/.test(x))).toBe(false)
+  })
+  it('offers the top of each pile first and never the piece itself', () => {
+    const items = slotItems(env, 'text', { like: get(ref(pick), 'suit') })
+    expect(items[0]).toMatchObject({ group: 'Same as' })
+    expect(items[0].label).toMatch(/^the same as the top card of /)
+    expect(items.some(i => i.node !== undefined && JSON.stringify(i.node) === JSON.stringify(get(ref(pick), 'suit')))).toBe(false)
   })
 })
 

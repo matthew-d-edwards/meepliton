@@ -301,7 +301,7 @@ function FormulaBody({ label, node, env, onChange, ro, mode = 'number', depth = 
     return (
       <span className="dz-fbox dz-fstack dz-bycount">
         <span className="dz-frow">{kindMenu}
-          {!ro && <button type="button" className="dz-x dz-tap" aria-label={`${label}: the same for any number of players`} onClick={() => onChange(byCount.rows[0].value)}><span aria-hidden="true">{'\u2715'}</span></button>}</span>
+          {!ro && <button type="button" className="dz-x dz-tap" aria-label={`${label}: the same for any number of players`} title={`${label}: the same for any number of players`} onClick={() => onChange(byCount.rows[0].value)}><span aria-hidden="true">{'\u2715'}</span></button>}</span>
         {byCount.rows.map((r, i) => (
           <span key={r.count} className="dz-frow"><span className="dz-fword dz-bycount-k">{r.count} players</span>
             {sub(`${r.count} players`, r.value as Expr, v => write(byCount.rows.map((x, j) => (j === i ? { ...x, value: v } : x)), byCount.rest), mode, env, slotWant)}</span>
@@ -398,7 +398,7 @@ function FormulaBody({ label, node, env, onChange, ro, mode = 'number', depth = 
         {lam && (
           <span className="dz-frow"><span className="dz-fword">each step along a link <strong>{lam.param}</strong> costs</span>
             <FormulaSlot label={`${label}: cost of a step`} node={lam.body} env={e2} ro={ro} depth={depth + 1} onChange={v => setArg(2, lambda(lam.param, v))} />
-            {!ro && <button type="button" className="dz-x dz-tap" aria-label="Count every step as one instead" onClick={() => onChange(call('distance', c.args[0], c.args[1]))}><span aria-hidden="true">{'\u2715'}</span></button>}</span>
+            {!ro && <button type="button" className="dz-x dz-tap" aria-label="Count every step as one instead" title="Count every step as one instead" onClick={() => onChange(call('distance', c.args[0], c.args[1]))}><span aria-hidden="true">{'\u2715'}</span></button>}</span>
         )}
       </span>
     )
@@ -448,7 +448,7 @@ function FormulaBody({ label, node, env, onChange, ro, mode = 'number', depth = 
         {kind === 'countTest' && (
           <span className="dz-frow"><span className="dz-fword">that match</span>
             <CondLines inline expr={lam.body} env={e2} ro={ro} optional={false} onChange={v => setLam(v as Expr)} />
-            {!ro && <button type="button" className="dz-x dz-tap" aria-label="Count all of them instead" onClick={() => onChange(call('count', list))}><span aria-hidden="true">{'\u2715'}</span></button>}</span>
+            {!ro && <button type="button" className="dz-x dz-tap" aria-label="Count all of them instead" title="Count all of them instead" onClick={() => onChange(call('count', list))}><span aria-hidden="true">{'\u2715'}</span></button>}</span>
         )}
       </span>
     )
@@ -595,7 +595,7 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want, extr
           <span key={i} className="dz-frow">
             <span className="dz-fword">{i + 1}.</span>
             <FormulaSlot label={`${label}: item ${i + 1}`} node={it} env={env} ro={ro} mode="any" depth={depth + 1} onChange={v => setItems(items.map((x, j) => (j === i ? v : x)))} />
-            {!ro && <button type="button" className="dz-x dz-tap" aria-label={`Remove item ${i + 1}`} onClick={() => setItems(items.filter((_, j) => j !== i))}><span aria-hidden="true">{'\u2715'}</span></button>}
+            {!ro && <button type="button" className="dz-x dz-tap" aria-label={`Remove item ${i + 1}`} title={`Remove item ${i + 1}`} onClick={() => setItems(items.filter((_, j) => j !== i))}><span aria-hidden="true">{'\u2715'}</span></button>}
           </span>
         ))}
         {!ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => setItems([...items, 0])}>Add an item</button>}
@@ -619,12 +619,12 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want, extr
             ? <>
               <span className="dz-frow"><span className="dz-fword">all {NOUN[elemKindOf(a[0], env)]} in</span>{sub('which list', inner(a[0]), v => { const k2 = elemKindOf(v, env); if (kind === 'filter' && k2 !== elemKindOf(a[0], env) && k2 !== 'unknown') onChange({ ...node, args: [v, lambda(lam.param, formulaCondition(bindElem(env, lam.param, k2)))] }); else setArg(0, v) })}</span>
               <span className="dz-frow"><span className="dz-fword">that match</span><CondLines inline expr={lam.body} env={e2} ro={ro} optional={false} onChange={v => setBody(v as Expr)} />
-                {!ro && <button type="button" className="dz-x dz-tap" aria-label="Use the whole list, not only those that match" onClick={() => onChange(inner(a[0]))}><span aria-hidden="true">{'\u2715'}</span></button>}</span>
+                {!ro && <button type="button" className="dz-x dz-tap" aria-label="Use the whole list, not only those that match" title="Use the whole list, not only those that match" onClick={() => onChange(inner(a[0]))}><span aria-hidden="true">{'\u2715'}</span></button>}</span>
             </>
             : <>
               <span className="dz-frow"><FormulaSlot label={`${label}: value`} node={lam.body} env={e2} ro={ro} mode="any" depth={depth + 1} onChange={setBody} /></span>
               <span className="dz-frow"><span className="dz-fword">for each <strong>{lam.param}</strong> in</span>{sub('which list', inner(a[0]), v => setArg(0, v))}
-                {!ro && <button type="button" className="dz-x dz-tap" aria-label="Use the list itself" onClick={() => onChange(inner(a[0]))}><span aria-hidden="true">{'\u2715'}</span></button>}</span>
+                {!ro && <button type="button" className="dz-x dz-tap" aria-label="Use the list itself" title="Use the list itself" onClick={() => onChange(inner(a[0]))}><span aria-hidden="true">{'\u2715'}</span></button>}</span>
             </>}
         </span>
       )
@@ -649,7 +649,7 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want, extr
         <span className="dz-fbox dz-fstack dz-flist">
           <span className="dz-frow">{sub('list', inner(a[0]), v => setArg(0, v))}<span className="dz-fword">sorted, smallest first, by <strong>{lam.param}</strong>{"\u2019"}s</span></span>
           <span className="dz-frow"><FormulaSlot label={`${label}: what to sort by`} node={lam.body} env={bindElem(env, lam.param, elemKindOf(a[0], env))} ro={ro} depth={depth + 1} onChange={v => setArg(1, lambda(lam.param, v))} />
-            {!ro && <button type="button" className="dz-x dz-tap" aria-label="Use the list unsorted" onClick={() => onChange(inner(a[0]))}><span aria-hidden="true">{'\u2715'}</span></button>}</span>
+            {!ro && <button type="button" className="dz-x dz-tap" aria-label="Use the list unsorted" title="Use the list unsorted" onClick={() => onChange(inner(a[0]))}><span aria-hidden="true">{'\u2715'}</span></button>}</span>
         </span>
       )
     }

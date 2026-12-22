@@ -66,7 +66,7 @@ export function MessageEditor({ node, env, ro, onChange }: { node: Expr; env: En
           {p.kind === 'text'
             ? <DraftInput label={`Words ${i + 1}`} value={p.value} disabled={ro} onCommit={v => set(parts.map((x, j) => (j === i ? { kind: 'text', value: v } : x)))} />
             : <FormulaSlot label={`Value ${i + 1}`} node={p.node} env={env} mode="any" ro={ro} depth={1} onChange={n => set(parts.map((x, j) => (j === i ? { kind: 'value', node: n } : x)))} />}
-          {!ro && parts.length > 1 && <button type="button" className="dz-icon-btn" aria-label={`Remove part ${i + 1} of the message`} onClick={() => set(parts.filter((_, j) => j !== i))}>{'\u2715'}</button>}
+          {!ro && parts.length > 1 && <button type="button" className="dz-icon-btn" aria-label={`Remove part ${i + 1} of the message`} title={`Remove part ${i + 1} of the message`} onClick={() => set(parts.filter((_, j) => j !== i))}>{'\u2715'}</button>}
         </span>
       ))}
       {!ro && (

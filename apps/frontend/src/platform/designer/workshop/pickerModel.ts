@@ -197,7 +197,7 @@ export function fromEntries(list: MenuEntry[]): PickNode<MenuEntry>[] {
 }
 
 /** The short list of a slot: its own picks first (Here), then each kind of thing, then ways to work something out and to make one. */
-const HERE_GROUPS = new Set<string>([H.picks, H.steps, H.inputs])
+const HERE_GROUPS = new Set<string>([H.same, H.picks, H.steps, H.inputs])
 export function fromSlotItems(items: SlotItem[]): PickNode<SlotItem>[] {
   return items.map(i => ({
     id: i.id, label: i.short ?? i.label, detail: i.detail,

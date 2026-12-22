@@ -1,5 +1,5 @@
 // Steps and conditions as sentences. A node this file cannot say in plain words is left exactly as it is and shown as a code line.
-import { ReactNode, useContext, useMemo, useState } from 'react'
+import { ReactNode, useContext, useMemo, useRef, useState } from 'react'
 import type { Expr, Lambda, Stmt } from '../../../../engine/types'
 import { Anchor, Picker } from '../Picker'
 import { fromStarters } from '../pickerModel'
@@ -55,7 +55,7 @@ export function Chip({ e, env }: { e: Expr; env: Env }) {
 
 // ── Add menus ────────────────────────────────────────────────────────────────
 
-function AddMenu<T>({ label, title, starters, onPick, onSpecial, ro, small, name }: { label: string; title: string; starters: Starter<T>[]; onPick: (n: T) => void; /** An entry that is not a plain step (it opens a section, or needs a pick made first): true when handled. */ onSpecial?: (s: Starter<T>) => boolean; ro: boolean; small?: boolean; name?: string }) {
+function AddMenu<T>({ label, title, starters, onPick, onSpecial, ro, small, name, plain }: { label: string; /** The label alone, without the "+" before it ("or", "and"). */ plain?: boolean; title: string; starters: Starter<T>[]; onPick: (n: T) => void; /** An entry that is not a plain step (it opens a section, or needs a pick made first): true when handled. */ onSpecial?: (s: Starter<T>) => boolean; ro: boolean; small?: boolean; name?: string }) {
   const [at, setAt] = useState<Anchor | null>(null)
   const [start, setStart] = useState('')
   const nodes = useMemo(() => fromStarters(starters), [starters])
@@ -64,7 +64,7 @@ function AddMenu<T>({ label, title, starters, onPick, onSpecial, ro, small, name
     <>
       <button type="button" className={`btn btn-secondary btn-sm dz-tap dz-addstep${small ? ' dz-addstep-small' : ''}`} aria-haspopup="listbox" aria-expanded={at !== null} aria-label={name}
         onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setStart(''); setAt({ x: r.left, y: r.bottom + 4 }) }}>
-        <span aria-hidden="true">+ </span>{label}
+        {!plain && <span aria-hidden="true">+ </span>}{label}
       </button>
       {at && (
         <Picker key={start} title={title} nodes={nodes} at={at} startQuery={start} onClose={() => setAt(null)}
@@ -105,7 +105,7 @@ export function renderCond(e: Expr, env: Env, set: Set<Expr>, ro: boolean, key: 
           <span key={i} className="dz-or-item">
             {i > 0 && <span className="dz-joiner">or</span>}
             {n}
-            {!ro && parts.length > 1 && <button type="button" className="dz-x" aria-label={`Remove \u201Cor\u201D part ${i + 1} of ${parts.length}`} onClick={() => set(orJoin(parts.filter((_, j) => j !== i)))}><span aria-hidden="true">{'\u2715'}</span></button>}
+            {!ro && parts.length > 1 && <button type="button" className="dz-x" aria-label={`Remove \u201Cor\u201D part ${i + 1} of ${parts.length}`} title={`Remove \u201Cor\u201D part ${i + 1} of ${parts.length}`} onClick={() => set(orJoin(parts.filter((_, j) => j !== i)))}><span aria-hidden="true">{'\u2715'}</span></button>}
           </span>
         ))}
       </span>
@@ -307,9 +307,11 @@ export function CondLines({ expr, env, onChange, ro, optional, none, inline }: {
   const empty = expr === undefined || expr === '' || expr === null
   const lines = empty ? [] : andList(expr)
   const starters = conditionStarters(env)
+  const ws = useContext(WorkshopContext)
+  const box = useRef<HTMLDivElement>(null)
   const write = (list: Expr[]): void => onChange(list.length === 0 ? (inline ? true : optional ? undefined : '') : andJoin(list))
   return (
-    <div className={inline ? 'dz-cond dz-cond-in' : 'dz-cond'}>
+    <div className={inline ? 'dz-cond dz-cond-in' : 'dz-cond'} ref={box}>
       {empty && !inline && <p className="dz-hint">{none ?? (optional ? 'No condition: always.' : 'No condition yet.')}</p>}
       <ol className="dz-lines">
         {lines.map((l, i) => {
@@ -322,8 +324,8 @@ export function CondLines({ expr, env, onChange, ro, optional, none, inline }: {
               </span>
               {!ro && (
                 <span className="dz-line-actions">
-                  {sent && <AddMenu small label="or another" name={`or another, after condition ${i + 1}`} title="Or another condition" starters={starters} ro={ro} onPick={n => write(lines.map((x, j) => (j === i ? bin('||', x, n) : x)))} />}
-                  <button type="button" className="dz-x dz-tap" aria-label={`Remove condition ${i + 1}`}
+                  {sent && <AddMenu small plain label="or" name={`or: another way for condition ${i + 1}`} title="Or another condition" starters={starters} ro={ro} onPick={n => write(lines.map((x, j) => (j === i ? bin('||', x, n) : x)))} />}
+                  <button type="button" className="dz-x dz-tap" aria-label={`Remove condition ${i + 1}`} title={`Remove condition ${i + 1}`}
                     onClick={e => { const root = e.currentTarget.closest('.dz-cond'); write(lines.filter((_, j) => j !== i)); window.setTimeout(() => root?.querySelector<HTMLElement>(':scope > .dz-addstep')?.focus(), 0) }}><span aria-hidden="true">{'\u2715'}</span></button>
                 </span>
               )}
@@ -331,7 +333,12 @@ export function CondLines({ expr, env, onChange, ro, optional, none, inline }: {
           )
         })}
       </ol>
-      <AddMenu label="Add condition" title="Add a condition" starters={starters} ro={ro} onPick={n => write([...lines, n])} />
+      <AddMenu label={lines.length > 0 ? 'and' : 'Add condition'} plain={lines.length > 0} name={lines.length > 0 ? 'and: another condition that must also hold' : undefined} title="Add a condition" starters={starters} ro={ro} onPick={n => {
+        // A condition that is already there is selected, not added again.
+        const at = lines.findIndex(l => keyOf(l) === keyOf(n))
+        if (at >= 0) { box.current?.querySelectorAll<HTMLElement>('.dz-line')[at]?.querySelector<HTMLElement>('button, select, input')?.focus(); ws?.announce(`Already there: condition ${at + 1}.`); return }
+        write([...lines, n])
+      }} />
     </div>
   )
 }
@@ -686,7 +693,7 @@ export function StepList({ steps, env, onChange, ro, addLabel = 'Add step', add 
               onClick={e => { const n = steps.slice(); [n[i - 1], n[i]] = [n[i], n[i - 1]]; onChange(n); keepFocus(e.currentTarget, i - 1, 'up'); ws?.announce(`Step moved up. It is now step ${i} of ${steps.length}.`) }}><span aria-hidden="true">{'\u2191'}</span></button>
             <button type="button" className="dz-x dz-tap" data-move="down" aria-label={`Move step ${i + 1} down`} title={i === steps.length - 1 ? 'Last step' : undefined} disabled={i === steps.length - 1}
               onClick={e => { const n = steps.slice(); [n[i + 1], n[i]] = [n[i], n[i + 1]]; onChange(n); keepFocus(e.currentTarget, i + 1, 'down'); ws?.announce(`Step moved down. It is now step ${i + 2} of ${steps.length}.`) }}><span aria-hidden="true">{'\u2193'}</span></button>
-            <button type="button" className="dz-x dz-tap" data-move="remove" aria-label={`Remove step ${i + 1}`}
+            <button type="button" className="dz-x dz-tap" data-move="remove" aria-label={`Remove step ${i + 1}`} title={`Remove step ${i + 1}`}
               onClick={e => { onChange(steps.filter((_, j) => j !== i)); keepFocus(e.currentTarget, i, 'remove'); ws?.announce(`Step ${i + 1} removed.`) }}><span aria-hidden="true">{'\u2715'}</span></button>
           </div>
         )}

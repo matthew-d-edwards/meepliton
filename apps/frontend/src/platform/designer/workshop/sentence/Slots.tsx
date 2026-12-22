@@ -50,7 +50,7 @@ export function Stepper({ label, value, onChange, disabled, min }: { label: stri
     <span className="dz-stepper">
       <button type="button" className="dz-x dz-step-btn" aria-label={`${label}: one less`} title={!disabled && min !== undefined && value <= min ? 'At the least' : undefined} disabled={disabled || (min !== undefined && value <= min)} onClick={() => set(value - 1)}><span aria-hidden="true">{'\u2212'}</span></button>
       <DraftInput type="number" label={label} value={String(value)} disabled={disabled} onCommit={v => set(Math.trunc(Number(v)))} />
-      <button type="button" className="dz-x dz-step-btn" aria-label={`${label}: one more`} disabled={disabled} onClick={() => set(value + 1)}><span aria-hidden="true">+</span></button>
+      <button type="button" className="dz-x dz-step-btn" aria-label={`${label}: one more`} title={`${label}: one more`} disabled={disabled} onClick={() => set(value + 1)}><span aria-hidden="true">+</span></button>
     </span>
   )
 }
@@ -92,7 +92,7 @@ export function NumberBox({ label, node, env, ro, onChange }: { label: string; n
   const step = (d: number): void => { if (typeof node === 'number') onChange(node + d) }
   return (
     <span className="dz-numbox">
-      {plain && /^\d*$/.test(draft.trim()) && <button type="button" className="dz-x dz-step-btn" aria-label={`${label}: one less`} disabled={ro} onClick={() => step(-1)}><span aria-hidden="true">{'\u2212'}</span></button>}
+      {plain && /^\d*$/.test(draft.trim()) && <button type="button" className="dz-x dz-step-btn" aria-label={`${label}: one less`} title={`${label}: one less`} disabled={ro} onClick={() => step(-1)}><span aria-hidden="true">{'\u2212'}</span></button>}
       <input ref={box} type="text" className="dz-sl dz-sl-input dz-numbox-in" role="combobox" aria-label={label} aria-invalid={error !== null} aria-autocomplete="list" aria-expanded={options.length > 0}
         aria-controls={options.length > 0 ? `${uid}-list` : undefined} aria-activedescendant={active >= 0 && options[active] ? `${uid}-opt-${active}` : undefined} aria-describedby={error ? `${uid}-err` : undefined}
         value={draft} disabled={ro} autoComplete="off" spellCheck={false} size={Math.max(plain ? 3 : 8, draft.length + 1)}
@@ -105,7 +105,7 @@ export function NumberBox({ label, node, env, ro, onChange }: { label: string; n
           else if (e.key === 'Enter') { e.preventDefault(); if (active >= 0 && options.length > 0) choose(active); else { setShown(false); commit(draft) } }
           else if (e.key === 'Escape' && options.length > 0) { e.stopPropagation(); setShown(false); setActive(-1) }
         }} />
-      {plain && /^\d*$/.test(draft.trim()) && <button type="button" className="dz-x dz-step-btn" aria-label={`${label}: one more`} disabled={ro} onClick={() => step(1)}><span aria-hidden="true">+</span></button>}
+      {plain && /^\d*$/.test(draft.trim()) && <button type="button" className="dz-x dz-step-btn" aria-label={`${label}: one more`} title={`${label}: one more`} disabled={ro} onClick={() => step(1)}><span aria-hidden="true">+</span></button>}
       {options.length > 0 && (
         <span id={`${uid}-list`} className="dz-numbox-list" role="listbox" aria-label={`${label}: names`}>
           {options.map((o, i) => (

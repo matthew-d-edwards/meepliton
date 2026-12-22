@@ -181,7 +181,7 @@ export function NumberLine({ path, label, value, onChange, env, ro, optional, fi
         ) : (
           <span className="dz-sl-group">
             {node !== null && isFormula(node, env, 'any') ? <FormulaSlot label={label} node={node} env={env} ro={ro} mode="any" want="number" onChange={n => edit(n)} /> : node !== null ? <Chip e={node} env={env} /> : null}
-            {!ro && optional && <button type="button" className="dz-x dz-tap" aria-label={`Clear ${label}`} onClick={() => edit('')}><span aria-hidden="true">{'\u2715'}</span></button>}
+            {!ro && optional && <button type="button" className="dz-x dz-tap" aria-label={`Clear ${label}`} title={`Clear ${label}`} onClick={() => edit('')}><span aria-hidden="true">{'\u2715'}</span></button>}
           </span>
         )}
       <DiagnosticList items={diags} />
