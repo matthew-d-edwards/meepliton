@@ -55,7 +55,7 @@ export function Chip({ e, env }: { e: Expr; env: Env }) {
 
 // ── Add menus ────────────────────────────────────────────────────────────────
 
-function AddMenu<T>({ label, title, starters, onPick, onSpecial, ro, small, name, plain }: { label: string; /** The label alone, without the "+" before it ("or", "and"). */ plain?: boolean; title: string; starters: Starter<T>[]; onPick: (n: T) => void; /** An entry that is not a plain step (it opens a section, or needs a pick made first): true when handled. */ onSpecial?: (s: Starter<T>) => boolean; ro: boolean; small?: boolean; name?: string }) {
+export function AddMenu<T>({ label, title, starters, onPick, onSpecial, ro, small, name, plain }: { label: string; /** The label alone, without the "+" before it ("or", "and"). */ plain?: boolean; title: string; starters: Starter<T>[]; onPick: (n: T) => void; /** An entry that is not a plain step (it opens a section, or needs a pick made first): true when handled. */ onSpecial?: (s: Starter<T>) => boolean; ro: boolean; small?: boolean; name?: string }) {
   const [at, setAt] = useState<Anchor | null>(null)
   const [start, setStart] = useState('')
   const nodes = useMemo(() => fromStarters(starters), [starters])

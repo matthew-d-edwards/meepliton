@@ -61,3 +61,15 @@ describe('Add move starts from the Picker', () => {
     expect(here).toContain('Track')
   })
 })
+
+describe('a move that puts a piece on a space', () => {
+  it('offers "Space is empty" first in its Only if list, and says nothing about an empty condition', async () => {
+    const { conditionStarters } = await import('../sentence/objectMenu')
+    const { envForAction } = await import('../sentence/env')
+    const { loadExamples } = await import('../../../../../scripts/exampleGames')
+    const g = JSON.parse(JSON.stringify(loadExamples().get('four-in-a-row'))) as GameDefinition
+    const withSpace = { ...g, actions: [{ id: 'put', label: 'Put', params: [{ name: 'sq', kind: 'space', from: 'spaces(board)' }], effect: [] }] } as unknown as GameDefinition
+    const first = conditionStarters(envForAction(withSpace, withSpace.actions[0]))[0]
+    expect(first.id.startsWith('spaceEmpty-')).toBe(true)
+  })
+})

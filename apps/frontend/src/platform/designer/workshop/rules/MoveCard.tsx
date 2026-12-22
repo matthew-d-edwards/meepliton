@@ -10,6 +10,8 @@ import { ActionComfort } from '../ComfortCard'
 import { InputMapping } from '../InputMapping'
 import { useSaidExpr } from '../RuleCard'
 import { CondCard, ScriptCard } from '../sentence/Cards'
+import { conditionStarters } from '../sentence/objectMenu'
+import { AddMenu } from '../sentence/Steps'
 import { Env, envForAction } from '../sentence/env'
 import { HAND, sayStep } from '../sentence/words'
 import { FineScope, FineTune } from '../sentence/FineTune'
@@ -111,9 +113,8 @@ export function MoveCard({ def, index: i, update, readOnly }: { def: GameDefinit
       ))}
       {!readOnly && (
         <div className="dz-ru-addrow">
-          <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => upd({ ...a, require: [...reqs, { when: '', message: 'You cannot do that now.' }] })}>
-            {reqs.length === 0 ? 'Add \u201Conly if\u201D' : <>Add another<span className="sr-only"> condition</span></>}
-          </button>
+          <AddMenu plain label={reqs.length === 0 ? 'Add \u201Conly if\u201D' : 'Add another'} name={reqs.length === 0 ? undefined : 'Add another condition'} title="Only if" starters={conditionStarters(env)} ro={readOnly}
+            onPick={when => upd({ ...a, require: [...reqs, { when, message: 'You cannot do that now.' }] })} />
         </div>
       )}
 

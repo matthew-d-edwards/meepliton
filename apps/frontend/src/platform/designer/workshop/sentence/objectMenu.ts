@@ -556,10 +556,14 @@ function conditionMenu(env: Env): Starter<Expr>[] {
   const out: Starter<Expr>[] = []
   const objs = objectsOf(env)
   const here = usedHere(env, objs)
+  const top: Starter<Expr>[] = []
   for (const o of objs) {
-    const kids = testsOf(env, o)
+    let kids = testsOf(env, o)
+    // The test a move that puts a piece on a space nearly always needs is offered first, not one level down.
+    if (o.kind === 'this') { top.push(...kids.filter(k => k.id.startsWith('spaceEmpty-')).slice(0, 1)); kids = kids.filter(k => !top.includes(k)) }
     if (kids.length > 0) out.push({ id: `obj-${o.kind}-${o.id}`, label: o.label, heading: o.heading, here: here.has(o.id) || undefined, children: kids })
   }
+  out.unshift(...top)
   out.push(...quantifierStarters(env).map(q => ({ ...q, heading: 'Work out' })))
   return out
 }
@@ -687,7 +691,7 @@ export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }):
       const name = (def.boards ?? []).find(b => b.id === obj.id)?.label || spaced(obj.id)
       if (lineBoard(def)?.id === obj.id) {
         if (lineReason(def, 'end.line') === null) out.push(ruleEnd('line', 'Gets in a row', `Someone gets 3 in a row on ${name}`, 'end.line'))
-        out.push(ruleEnd('full', 'Is full', `${name} is full`, 'end.full'))
+        out.push(ruleEnd('full', 'Is full', `${name} is full \u2014 nobody wins`, 'end.full'))
       }
       return out
     }

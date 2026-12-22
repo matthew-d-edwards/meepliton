@@ -2,7 +2,7 @@
 // from the same pattern rows the sentence editor uses, so the rule card reads "someone gets 3 in a row on Board".
 import type { GameDefinition, RuleDef } from '../../../../engine/types'
 import { uniqueId } from '../../fields'
-import { cmd, isRef, lit, ref } from '../sentence/ast'
+import { cmd, isRef, ref } from '../sentence/ast'
 import { baseEnv } from '../sentence/env'
 import { readPattern, writePattern } from '../sentence/patterns'
 import type { CmdResult } from '../commands'
@@ -56,14 +56,14 @@ export function syncLineRule(r: RuleDef, def: GameDefinition): RuleDef {
 export function fullRule(def: GameDefinition): RuleDef | null {
   const b = lineBoard(def)
   if (!b) return null
-  return { id: '', on: 'always', if: writePattern('full', { board: ref(b.id) }, baseEnv(def)), do: [cmd('log', lit('Board is full.')), cmd('endGame', { op: 'list', items: [] })] }
+  return { id: '', on: 'always', if: writePattern('full', { board: ref(b.id) }, baseEnv(def)), do: [cmd('endGame', { op: 'list', items: [] })] }
 }
 
 /** Add the rule. A line rule goes before a Board full rule, so a last move that fills the board and makes a line is a win. */
 export function addEndRule(def: GameDefinition, tile: 'end.line' | 'end.full'): CmdResult | null {
   const rule = tile === 'end.line' ? lineRule(def, 3) : fullRule(def)
   if (!rule) return null
-  const id = uniqueId(tile === 'end.line' ? 'inALine' : 'boardFull', (def.rules ?? []).map(r => r.id))
+  const id = uniqueId(tile === 'end.line' ? 'inALine' : 'boardIsFull', (def.rules ?? []).map(r => r.id))
   const rules = [...(def.rules ?? [])]
   const at = tile === 'end.line' ? rules.findIndex(isFull) : -1
   rules.splice(at < 0 ? rules.length : at, 0, { ...rule, id })

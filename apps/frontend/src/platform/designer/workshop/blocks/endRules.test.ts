@@ -25,7 +25,7 @@ describe('In a line and Board full tiles', () => {
     d = addEndRule(d, 'end.full')?.def as GameDefinition
     d = addEndRule(d, 'end.line')?.def as GameDefinition
     // In a line sits before Board full, so a last move that fills the board and makes a line is a win.
-    expect(d.rules?.map(r => r.id)).toEqual(['inALine', 'boardFull'])
+    expect(d.rules?.map(r => r.id)).toEqual(['inALine', 'boardIsFull'])
     const [line, full] = d.rules ?? []
     expect(readPattern(line.if)).toMatchObject({ pattern: { id: 'anyLine' }, blanks: { n: 3 } })
     expect(readPattern(full.if)?.pattern.id).toBe('full')
