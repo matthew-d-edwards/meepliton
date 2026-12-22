@@ -29,8 +29,8 @@ Open **Game designer** from the menu, then choose **New game**. Start from a sta
 1. In **Game**, pick a card game starter.
 2. Open **Board & pieces**. The table is already set out.
 3. Select the deck. A drawer opens on the right with the cards' **Sheet**. Add a column, such as `rank`, and fill it in.
-4. Select the deck. Under **Players can…**, press **+** and choose **Play** or **Draw**. Answer the few questions it asks.
-5. Under **At start…** on the deck, press **+** and choose **Deal 5 to each** hand. Change the 5 to how many cards each player gets.
+4. Select the deck. Under **Players can…**, press **+** and choose **Draw**. Fill in the few blanks it shows.
+5. Under **At start…** on the deck, press **+** and choose **Deal**. Change the 5 to how many cards each player gets.
 6. In **Rules**, open **Game end and scoring**. Pick when the game ends and who wins.
 7. Open **Try it** and play a round.
 
@@ -58,7 +58,7 @@ Select a thing to edit it in the drawer. Every thing has the same few tabs.
 | Board | Paint, Set up, Details, Look |
 
 - **Paint** draws the spaces and colours of a board. **Set up** places pieces where the game starts.
-- Above the tabs are short lists of the game's own rules that use the thing. **Players can…** lists its moves, such as Move, Play and Draw. **When…** lists rules that react to it, such as a card arriving or a value changing. **At start…** lists what happens to it when the game starts, and is on places and values. Press **+** on a list to add a line, and open a line to edit it in place.
+- Above the tabs are the game's own rules that use the thing. See **Start a rule from a thing** below.
 - The drawer's footer has **Used in** (where the thing is used), **Copy** and **Delete**.
 
 ### Values
@@ -89,20 +89,75 @@ Show or hide a single piece with the **Hide** and **Show** steps in a rule. They
 
 ## Make a rule
 
-In **Rules**, the **Turn** is a picture of play: a start, your steps in order, and an end. Select a step to see:
+### Start a rule from a thing
+
+Start where the rule happens. Select a piece, place, board or value on **Board & pieces**. Its panel has up to three lists:
+
+| List | What it holds |
+|---|---|
+| **Players can…** | Moves players make with the thing, such as Draw, Play or Move |
+| **When…** | Rules that react to the thing, such as a card arriving or a value changing |
+| **At start…** | What happens to the thing when the game starts, such as Shuffle or Deal. Places and values only |
+
+Press **+** on a list. A menu opens with the Picker (below). Choose a line and it is added and opened in place. Edit it there. The same lines show on the **Rules** page.
+
+**Example: the Draw move in Crazy Eights.**
+
+1. On **Board & pieces**, select the Draw pile.
+2. Under **Players can…**, press **+**, then choose **Draw**.
+3. The new line reads like a sentence. Its blanks are **chips**. Set **who** draws (the player whose turn it is), **how many** (1) and **where** the card goes (that player's hand).
+4. Open **Try it** and draw a card to check.
+
+### The Picker and Find
+
+Every choice in a rule opens the same **Picker**: a short list you can step into and out of with the arrow keys or the back arrow. The box at the top says **Find**. Type a word and it searches every level at once. Each result shows its path, such as "Bank · Deal". Press Enter to choose, Escape to go back.
+
+The Picker lists only what your game has. Each thing is listed once, with what it can do.
+
+### Chips: who, how many, where
+
+A blank in a rule is a **chip**: a small button that shows its current choice. Press it to open the Picker. Most moves have three kinds:
+
+- **Who**: which player or players.
+- **How many**: a number. See **Sums in number boxes** below.
+- **Where**: a place, a board space or a piece.
+
+On the **Rules** page, each line also shows the things it uses as chips. Press one to jump to that thing.
+
+### Sums in number boxes
+
+A number box accepts a typed sum: numbers, the names of your game's values, `+`, `−`, `×`, `÷` and brackets. For example `your score + 2 × bonus`. Names are the same ones the Picker lists. You can leave off "your" or "the". Anything else is refused and the box says what can go there.
+
+### The Rules page
+
+In **Rules**, the whole game is one page in play order. Each line is a sentence. Press a line to open and edit it.
+
+1. **Game start**: what happens before play, such as shuffling and dealing.
+2. **Turn**: each step in order, with its moves underneath.
+3. **During the game**: rules that react to things.
+4. **Game end**: when the game ends and who wins.
+5. **Values**, **Questions** and **Calculations and routines** come last.
+
+Select a step to see:
 
 - **Who**: one player at a time, everyone in any order, or everyone secretly and then reveal.
 - **Clock**: a time limit, or off.
 - **Moves**: what players can do in this step.
 - **Next**: where play goes after the step.
 
-A rule is a card that reads **When**, **If**, **Do**: when a card is played, if its rank is 2, the next player draws two. Choose **Add**, then **When…**, and fill in the three parts. Every part is a menu or a number, with no typing.
+A rule reads **When**, **If**, **Do**: when a card is played, if its rank is 2, the next player draws two. **Add** in the page header also makes a **Move**, a **Step**, a **Question**, a **Value** or a **Mechanic**.
 
-**Add** also makes a **Move**, a **Step**, a **Question** or a **Value**.
+### Patterns for boards
+
+Rule blanks include board patterns such as "in a line from…", "N steps away, going…", "is on row…" and "someone gets N in a row on…". Choose them in the Picker like anything else.
+
+### Calculations
+
+A **calculation** is a named sum you can use in many rules, such as "Hand value". Add one under **Calculations and routines**. Give it **inputs**, each with a kind such as a number, a piece or a player. Write what it works out in the same blanks and chips as a rule. Number boxes list a calculation with no inputs by name.
 
 ### Rules for a stage
 
-A stage has no separate editor for what happens when it starts or ends. Its rules are ordinary **When / If / Do** cards. In the stage's drawer, choose **Add rule**. In **When**, choose one of:
+A stage has no separate editor for what happens when it starts or ends. Its rules are ordinary **When / If / Do** cards. Open the step on the Rules page and use its **Rules** fold. In **When**, choose one of:
 
 | When | It runs |
 |---|---|
@@ -134,7 +189,7 @@ Both are part of the engine. To see a walk, open **Cut-and-Carry** from the exam
 **Not yet in the builder.** The engine also has payment-style picks, where the player chooses how many of each kind, such as 2 clay and 1 reed. The builder cannot create these yet. **Fenlight** uses them for payments and trades. You can open and play that game, but you cannot add a new payment pick from scratch.
 ### Mechanics
 
-**Add**, then **Mechanic**, opens ready-made parts. Each asks a few questions and keeps its settings, so you can change them later.
+**Mechanic** (on a step, or under **Add**) opens ready-made parts. Each asks a few questions and keeps its settings, so you can change them later.
 
 | Mechanic | What it does |
 |---|---|
@@ -157,10 +212,6 @@ A **question** is the game asking a player something and waiting. Add one with *
 
 Under **Turn comfort** in Rules, choose whether players can take moves back and how a turn ends. A move cannot be taken back if it used chance, showed the player something new or started a clock.
 
-### The whole game on one page
-
-Rules lists the game in the order it is played: **Game start**, each step of the turn with its moves, **During the game** (the When rules), then **Game end**. Values, questions and calculations come last. Each is one line; click a line to open it. The same lines show on a piece's or place's panel.
-
 ### Fine-tune
 
 Each rule card has one **Fine-tune** fold. It is the only place that shows the rule as text or blocks. Most games never need it. Use it when a rule is too unusual for the cards.
@@ -172,7 +223,7 @@ Some common things are not ready-made yet:
 - **Roll and move along a track** is a starter on the **Game** screen, not a mechanic. It writes ordinary rules once. Change the track length later by editing those rules in Fine-tune.
 - **Trading between players, loans and "a set number of moves, then pass"** are not mechanics.
 - **Auction order** (who bids first) is not a mechanic. Bid gives you the bidding. Turn order from a value, such as fewest towns first, needs Fine-tune.
-- **Dealing** is a step, not a mechanic: under **At start…** on a pile, choose **Deal 5 to each** hand. To deal again each round, add the same step to a rule.
+- **Dealing** is a step, not a mechanic: under **At start…** on a pile, choose **Deal**. To deal again each round, add the same step to a rule.
 - **Rounds, push your luck, drafting and tile matching** are not mechanics. Build them from When cards, or use Fine-tune.
 - **A Move you wrote by hand** is shown as **Hand-made**. Pressing a Move tile asks whether to replace it or add alongside.
 

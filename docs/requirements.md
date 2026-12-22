@@ -317,7 +317,7 @@ This also required fixing `POST /rooms` to populate `room.GameOptions` from `req
 
 **Context:** The no-code builder needs to remember which ready-made block wrote which rules, with what settings, so it can change them later. It also needs designers to write rules without learning an expression language. Rules had been edited as sentences built from one menu of every function and value.
 
-**Decision:** (1) The optional root key `builder` (contract section 22) holds editor data. The designer saves and returns it with the definition, and a copy keeps it. The engine never loads or normalizes it, so it is absent from the content hash, the starting state, a room's stored definition and every player view, and merging drops it. (2) Designers write rules as structured cards: **When**, **If**, **Do** for a rule, and **Picks**, **Allowed if**, **Does** for a move. Slots are typed menus, chips and steppers, not free formulas. The Rules section shows the turn as a picture of steps, and a library of ready-made mechanics writes ordinary rules and keeps its settings in `builder`. Typed text and blocks stay as an escape hatch: one **Fine-tune** fold per card is the only place that edits text. Rule text is never removed from the format.
+**Decision:** (1) The optional root key `builder` (contract section 22) holds editor data. The designer saves and returns it with the definition, and a copy keeps it. The engine never loads or normalizes it, so it is absent from the content hash, the starting state, a room's stored definition and every player view, and merging drops it. (2) Designers write rules as structured cards: **When**, **If**, **Do** for a rule, and **Picks**, **Allowed if**, **Does** for a move. Slots are typed chips that open one Picker with Find, plus typed arithmetic in number boxes, not free formulas. Rules start on the thing they move or change (the thing's "Players can…", "When…" and "At start…" lists on Board & pieces). The Rules section is one overview in play order, and a library of ready-made mechanics writes ordinary rules and keeps its settings in `builder`. Typed text and blocks stay as an escape hatch: one **Fine-tune** fold per card is the only place that edits text. Rule text is never removed from the format.
 
 **Rationale:** Keeping editor data out of the hash means editing it never changes a running game. Cards that write the same ordinary rules mean the engine, the examples and expert users are unaffected, and anything a card cannot say is still reachable through Fine-tune.
 
@@ -325,7 +325,7 @@ This also required fixing `POST /rooms` to populate `room.GameOptions` from `req
 - Existing games open unchanged and are never rewritten on open. The 20 examples keep their hand-written rules; the Workshop marks what it recognises as **Hand-made**.
 - A ready-made block owns whole rules only. Editing one by hand shows "Edited by hand", with a choice to keep the edit or reset.
 - Some mechanics are still starters or need Fine-tune; `docs/designer-guide.md` lists them.
-- Plan and build status: `docs/ui-plans/workshop-rules-rework.md` and `docs/ui-plans/workshop-make-by-doing.md`.
+- Plan and build status: `docs/ui-plans/workshop-rules-rework.md`, `docs/ui-plans/workshop-make-by-doing.md`, `docs/ui-plans/rules-picker-design.md` and `docs/ui-plans/rules-on-the-thing.md` (the last two replace the Can do tab, the Index and the flow strip).
 
 ---
 

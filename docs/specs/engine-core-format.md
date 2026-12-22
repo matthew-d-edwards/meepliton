@@ -1923,7 +1923,7 @@ keys onto actions; the table offers them only when the action is legal.
 ## 22. Editor data: the `builder` key
 
 An optional root key, `builder`, lets the no-code block builder keep its own notes inside a game definition (which visual
-block produced which rules, with what settings). The engine does not read inside it.
+block produced which rules, with what settings, and the typed inputs of calculations). The engine does not read inside it.
 
 - It must be an object when present (`null`, a list, text or a number is an error). Its size is limited to 128 KB
   (`EngineLimits.MaxBuilderBytes`) and its nesting to 120 levels, the same as rule trees; both give an error in plain words

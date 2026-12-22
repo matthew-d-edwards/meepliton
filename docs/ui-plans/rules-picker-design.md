@@ -4,6 +4,10 @@
 **Read with:** [rules-menu-audit.md](rules-menu-audit.md), [rules-menus-naming-plan.md](rules-menus-naming-plan.md), [value-builder-design.md](value-builder-design.md).
 Paths are under `apps/frontend/src/platform/designer/workshop/` unless they start with a repo-root folder. Screenshots: [rules-picker-design/](rules-picker-design/).
 
+**Build status (2026-12-22).**
+- Done: one Picker with Find for every rules menu; each verb once per object with who, how many and where chips; typed arithmetic in number boxes; calculations with typed inputs; patterns ("in a line", "N steps away", "is on row", "someone gets N in a row"); the Can do tab, Index, flow strip and Deal mechanic are removed.
+- Not done: dragging one place onto another (the "to…" handle); selecting a single square of a grid board on the canvas; board "leaves" and "becomes full" events and the die "is rolled" event; flow arrows between steps on the Rules page; a phone-layout re-check.
+
 ---
 
 ## 1. The problem, measured

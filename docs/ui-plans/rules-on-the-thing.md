@@ -6,6 +6,10 @@ Paths are under `apps/frontend/src/platform/designer/workshop/` unless they star
 **Steer (owner):** rules feel cut off from the things they move or change; a separate Rules page is good for editing and seeing the flow, but it is a hard place to start.
 **Direction:** start rules on the thing; keep the Rules page for reading the flow and for editing. A thing's lists are a filtered view of `def.actions` + `def.rules`. There is no second store and no second editor.
 
+**Build status (2026-12-22).**
+- Done: "Players can… / When… / At start…" lists on a thing's panel (`drawer/ThingRules.tsx`, `drawer/StartList.tsx`); the Rules page as one overview in play order (`sections/RulesSection.tsx`) with thing chips; the Can do tab removed.
+- Not done: dragging one place onto another (the "to…" handle); selecting a single square of a grid board on the canvas; board "leaves" and "becomes full" events and the die "is rolled" event; flow arrows between steps on the Rules page; a phone-layout re-check.
+
 ---
 
 ## 1. Where the lists go and how they look
