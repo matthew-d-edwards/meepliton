@@ -53,6 +53,12 @@ export function TrySection({
   const nextClock = secondsToNextClock(view, t.response?.now)
   const ws = useWorkshop()
   const [edit, setEdit] = useState(false)
+  useEffect(() => {
+    if (!edit) return
+    const key = (e: KeyboardEvent): void => { if (e.key === 'Escape' && !(e.target instanceof HTMLElement && e.target.closest('[role=dialog],[role=listbox],[aria-expanded=true]'))) setEdit(false) }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [edit])
   const [offer, setOffer] = useState<Offer | null>(null)
   const question = useMemo(() => (offer ? askFor(def, offer) : null), [def, offer])
   useEffect(() => setOffer(null), [t.seed])
@@ -159,7 +165,7 @@ export function TrySection({
           ? <button ref={toolsBtn} type="button" className="dz-quiet try-btn" aria-expanded={toolsOpen} aria-controls="try-sheet" onClick={() => setToolsOpen(o => !o)}>Test tools</button>
           : controls(false)}
       </SectionHeader>
-      <div className="try-stage">
+      <div className="try-stage" onClick={e => { if (edit && e.target === e.currentTarget) setEdit(false) }}>
         <TryTable def={def} t={t} view={view} fault={trying.fault} onJump={jump} onStartOver={startOver} onShowProblems={showProblems} zoom={zoom} edit={edit} onEdit={th => select(th)} onFree={free} onPlace={from => { if (!edit && !offer) setOffer({ from }) }}
           ask={offer && question ? { text: question, yes, no: () => setOffer(null) } : null} />
         {panelOpen && wide && !phone && (

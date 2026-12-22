@@ -44,4 +44,10 @@ export function totalLabel(d: GameDefinition, t: Total): string {
 }
 
 /** A new total value, shown on the table. */
-export const totalVar = (d: GameDefinition, id: string, t: Total): VarDef => ({ id, label: totalLabel(d, t), scope: d.zones.find(z => z.id === t.place)?.scope ?? 'shared', compute: totalCompute(d, t), show: true })
+export function totalVar(d: GameDefinition, id: string, t: Total): VarDef {
+  const z = d.zones.find(x => x.id === t.place)
+  const scope = z?.scope ?? 'shared'
+  // A total of what some players cannot see is not shown to them either: it is seen by whoever sees the pieces (the owner of a player's own place).
+  const seen = z === undefined || z.visibility === 'public' ? undefined : scope === 'player' ? 'owner' : 'hidden'
+  return { id, label: totalLabel(d, t), scope, compute: totalCompute(d, t), show: true, ...(seen ? { visibility: seen } : {}) }
+}

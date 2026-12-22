@@ -79,7 +79,7 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
   useEffect(() => {
     if (!enabled || !def) return
     const mine = ++seq.current
-    if (lastJson.current !== json) { lastJson.current = json; setDropped(null) }
+    if (lastJson.current !== json) { lastJson.current = json; follow.current = true; setDropped(null) }
     const handle = window.setTimeout(() => {
       ctrl.current?.abort()
       const c = new AbortController()
