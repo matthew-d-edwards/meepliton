@@ -71,16 +71,19 @@ export function statusOf(def: GameDefinition, block: BuilderBlock): BlockStatus 
 
 // ── Taking output out and putting it in, in place ────────────────────────────
 
+/** Where an action stood before its block took it out: the stage and its place in that stage's list. */
+type WasIn = { stage: string; index: number }
+
 /** Removes the owned things and says where the first of each list was, so the new output can go back there. */
-function removeOwned(def: GameDefinition, owns: Owns, blockId: string): { def: GameDefinition; at: Partial<Record<ListKey | 'setup', number>>; stages: Record<string, string> } {
+function removeOwned(def: GameDefinition, owns: Owns, blockId: string): { def: GameDefinition; at: Partial<Record<ListKey | 'setup', number>>; stages: Record<string, WasIn> } {
   const at: Partial<Record<ListKey | 'setup', number>> = {}
-  const stages: Record<string, string> = {}
+  const stages: Record<string, WasIn> = {}
   const next: GameDefinition = { ...def }
   // An action the block made is taken out of the stages that allow it; it goes back to the same stage when made again.
   if ((owns.actions ?? []).length > 0) {
     next.phases = (def.phases ?? []).map(p => {
       if (!Array.isArray(p.actions) || !p.actions.some(a => (owns.actions ?? []).includes(a))) return p
-      for (const a of p.actions) if ((owns.actions ?? []).includes(a)) stages[a] = p.id
+      p.actions.forEach((a, i) => { if ((owns.actions ?? []).includes(a)) stages[a] = { stage: p.id, index: i } })
       return { ...p, actions: p.actions.filter(a => !(owns.actions ?? []).includes(a)) }
     })
   }
@@ -114,7 +117,7 @@ function insertAt<T>(list: T[], items: T[], at: number | undefined): T[] {
   return [...list.slice(0, i), ...items, ...list.slice(i)]
 }
 
-function writeOutput(base: GameDefinition, out: Output, blockId: string, at: Partial<Record<ListKey | 'setup', number>>, hadResult: boolean, stage: string | undefined, stages: Record<string, string>): { def: GameDefinition; owns: Owns } | { error: string } {
+function writeOutput(base: GameDefinition, out: Output, blockId: string, at: Partial<Record<ListKey | 'setup', number>>, hadResult: boolean, stage: string | undefined, stages: Record<string, WasIn>): { def: GameDefinition; owns: Owns } | { error: string } {
   const def: GameDefinition = { ...base }
   const owns: Owns = {}
   for (const k of LISTS) {
@@ -128,8 +131,8 @@ function writeOutput(base: GameDefinition, out: Output, blockId: string, at: Par
     let phases = (def.phases ?? []).map(p => ({ ...p }))
     if (phases.length === 0) phases = [{ id: 'play', label: 'Play', active: 'current', actions: [] }]
     for (const a of owns.actions) {
-      const target = phases.find(p => p.id === stages[a]) ?? phases.find(p => p.id === stage) ?? phases[0]
-      if (Array.isArray(target.actions) || target.actions === undefined) target.actions = [...(target.actions ?? []), a]
+      const target = phases.find(p => p.id === stages[a]?.stage) ?? phases.find(p => p.id === stage) ?? phases[0]
+      if (Array.isArray(target.actions) || target.actions === undefined) target.actions = insertAt(target.actions ?? [], [a], target.id === stages[a]?.stage ? stages[a].index : undefined)
     }
     def.phases = phases
   }
@@ -174,7 +177,7 @@ function withBlocks(def: GameDefinition, blocks: BuilderBlock[]): GameDefinition
 }
 
 /** Generate one block's output into `def` (which has the block's old output already out). Returns the definition and the block entry. */
-function build(def: GameDefinition, id: string, k: BlockKind, set: Settings, at: Partial<Record<ListKey | 'setup', number>>, hadResult: boolean, stages: Record<string, string> = {}): { def: GameDefinition; block: BuilderBlock } | { error: string } {
+function build(def: GameDefinition, id: string, k: BlockKind, set: Settings, at: Partial<Record<ListKey | 'setup', number>>, hadResult: boolean, stages: Record<string, WasIn> = {}): { def: GameDefinition; block: BuilderBlock } | { error: string } {
   const ctx: GenCtx = { def, blockId: id, winnerFn: winnerFnOf(def), id: allocator(def) }
   const out = k.generate(ctx, set)
   if ('error' in out) return out

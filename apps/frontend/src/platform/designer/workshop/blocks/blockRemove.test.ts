@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { loadExampleFiles } from '../../../../../scripts/exampleGames'
 import type { GameDefinition, Stmt } from '../../../../engine/types'
 import type { Settings } from './types'
-import { addBlock, blocksOf, detachBlock, isSetupTextError, removalRisk, removeBlock } from './blockModel'
+import { addBlock, blocksOf, changeSettings, detachBlock, isSetupTextError, removalRisk, removeBlock } from './blockModel'
 
 function table(): GameDefinition {
   const d = structuredClone(loadExampleFiles().get('crazy-eights') as GameDefinition)
@@ -42,6 +42,18 @@ describe('removing a block', () => {
     if ('error' in r) throw new Error(r.error)
     expect(blocksOf(r.def)).toEqual([])
     expect(r.def.vars.length).toBe(a.def.vars.length)
+  })
+})
+
+describe('changing a block keeps its move where it stood in the step', () => {
+  it('between two hand-made moves it stays between them', () => {
+    const a = add(table(), 'mech.drawup')
+    const mine = blocksOf(a.def)[0].owns.actions as string[]
+    const hand = (id: string): GameDefinition['actions'][number] => ({ id, label: id, params: [], require: [], effect: '' }) as unknown as GameDefinition['actions'][number]
+    const def: GameDefinition = { ...a.def, actions: [hand('first'), ...a.def.actions, hand('last')], phases: [{ ...a.def.phases[0], actions: ['first', ...mine, 'last'] }] }
+    const r = changeSettings(def, a.id, { ...blocksOf(def)[0].set })
+    if ('error' in r) throw new Error(r.error)
+    expect(r.def.phases[0].actions).toEqual(['first', ...(blocksOf(r.def)[0].owns.actions as string[]), 'last'])
   })
 })
 
