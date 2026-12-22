@@ -80,7 +80,7 @@ export function StartList({ update, thing, open, toggle }: { update: Update; thi
       const st = made?.make?.()
       if (!made || !st) return
       // A line that needs a thing the game lacks (a Hand to deal to) adds it in the same step.
-      if (made.ensure) { const add = made.ensure; ws.commit('Deal', d => ({ def: { ...add(d), setup: [...steps, st] }, message: 'Added a Hand for each player, and the deal.' })) }
+      if (made.ensure) { const add = made.ensure; ws.commit('Deal', d => ({ def: { ...add(d), setup: [...steps, st] }, message: 'Added the deal. Also: a Hand for each player.' })) }
       else edit(st.op === 'do' && st.fn === 'shuffle' ? [st, ...steps] : [...steps, st])
       if (toggle) toggle(`setup:${st.op === 'do' && st.fn === 'shuffle' ? 0 : steps.length}`)
     },
