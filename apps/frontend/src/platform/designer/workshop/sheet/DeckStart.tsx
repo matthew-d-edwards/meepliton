@@ -14,7 +14,7 @@ export function DeckStart({ onPick }: { onPick: (id: string, label: string, inpu
     <div className="dz-ps-start" role="group" aria-label="What the deck holds">
       <div className="dz-ps-bar">
         {ASKS.map(p => (
-          <button key={p.id} type="button" className="dz-ps-chip" aria-pressed={p.id === 'deck52' || p.id === asking} onClick={() => { if (p.takes) setAsking(p.id); else onPick(p.id, p.label, {}) }}>
+          <button key={p.id} type="button" className="dz-ps-chip" aria-pressed={p.id === (asking ?? 'deck52')} onClick={() => { if (p.takes) setAsking(p.id); else onPick(p.id, p.label, {}) }}>
             {p.id === 'numbers' ? 'Numbers' : p.id === 'list' ? 'Your own list' : 'Standard 52'}
           </button>
         ))}

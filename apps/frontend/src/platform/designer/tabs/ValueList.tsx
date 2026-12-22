@@ -138,7 +138,7 @@ export function ValueList({ path, def, owner, whose, update, startOpen = false, 
   return (
     <Group title={title}>
       {!readOnly && (
-        <Pick label="Add" value="" options={[{ value: '', label: 'Choose...' }, ...DECLARED_KINDS.map(k => ({ value: k.id, label: k.label }))]}
+        <Pick label="Add a value" value="" options={[{ value: '', label: 'Choose...' }, ...DECLARED_KINDS.map(k => ({ value: k.id, label: k.label }))]}
           onChange={v => { if (v) add(v as (typeof DECLARED_KINDS)[number]['id']) }} />
       )}
       {vars.length > 0 && (

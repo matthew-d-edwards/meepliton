@@ -268,7 +268,7 @@ export function PowersEditor({ def, index: i, update, readOnly }: { def: GameDef
             {list.map(t => <option key={t.id} value={t.id} disabled={!!t.disabled}>{t.title}{t.disabled ? ' (not yet)' : ''}</option>)}
           </select>
           <span id={`${fieldId(`${p}.powers`)}-desc`} hidden>{list.find(t => t.id === choice)?.disabled ?? list.find(t => t.id === choice)?.description}</span>
-          <button type="button" className="btn btn-primary btn-sm dz-tap" disabled={!!list.find(t => t.id === choice)?.disabled} onClick={add}>Add</button>
+          <button type="button" className="btn btn-primary btn-sm dz-tap" disabled={!!list.find(t => t.id === choice)?.disabled} onClick={add}>Add power</button>
           {said && <p className="dz-hint" role="status">{said}</p>}
         </div>
       )}

@@ -172,7 +172,7 @@ export function BoardEditor({ board, boards, setBoardId, readOnly, commit }: Pro
                   <button key={c} type="button" role="radio" aria-checked={kindColor === c} aria-label={c === 'none' ? 'No colour' : c} className="dz-be-swatch" data-c={c === 'none' ? undefined : c} data-none={c === 'none' ? 'true' : undefined} onClick={() => setKindColor(c)} />
                 ))}
               </div>
-              <button type="submit" className="dz-quiet" disabled={!kindName.trim()}>Add</button>
+              <button type="submit" className="dz-quiet" disabled={!kindName.trim()}>Add kind</button>
             </form>
           ) : (
             <button type="button" className="dz-quiet dz-be-chip" onClick={() => setAdding(true)} title="Add a kind of space">+ Kind</button>

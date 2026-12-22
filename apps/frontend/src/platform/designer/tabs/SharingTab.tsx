@@ -166,7 +166,7 @@ export function SharingTab({ definitionId, role, visibility, allowCopy, onChange
                 <option value="tester">Tester</option>
               </select>
             </div>
-            <button type="submit" className="btn btn-primary dz-tap" disabled={adding}>{adding ? 'Adding\u2026' : 'Add'}</button>
+            <button type="submit" className="btn btn-primary dz-tap" disabled={adding}>{adding ? 'Adding\u2026' : 'Add member'}</button>
             {addError && <p className="dz-diag dz-diag-error dz-add-error" id="dz-member-error" role="alert"><span aria-hidden="true">{'\u2716'} </span>Error: {addError}</p>}
           </form>
         )}

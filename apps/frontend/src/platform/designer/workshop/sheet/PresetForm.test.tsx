@@ -16,6 +16,11 @@ describe('a preset asks for exactly what it uses, then adds', () => {
     expect(form('dice')).toContain('aria-label="How many"')
     expect(form('dice')).not.toContain('of each')
   })
+  it('the one button says how many it makes', () => {
+    expect(form('numbers')).toContain('Make 10 cards')
+    expect(form('dice')).toContain('Make 10 dice')
+    expect(form('numbers')).not.toContain('>Add<')
+  })
   it('the number of each is how many cards the table holds', () => {
     const m = buildPreset('numbers', { from: 1, to: 10, each: 2 }).model
     expect(m.rows.length * m.count).toBe(20)
