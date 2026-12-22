@@ -113,8 +113,11 @@ const mk = <T,>(f: () => T): (() => T) => f
 function usedHere(env: Env, objs: ObjectRow[]): Set<string> {
   const room = Math.max(0, 3 - objs.filter(o => o.kind === 'this').length)
   const named = new Set(env.used ?? [])
-  const used = objs.filter(o => o.kind !== 'this' && o.kind !== 'game' && o.kind !== 'player' && o.kind !== 'stage' && named.has(o.id))
-  return new Set(used.sort((a, b) => (env.used ?? []).indexOf(a.id) - (env.used ?? []).indexOf(b.id)).slice(0, room).map(o => o.id))
+  // A die is named in a rule by the place it sits in.
+  const dice = dieSets(env.def)
+  const key = (o: ObjectRow): string => (o.kind === 'die' ? dice.find(d => d.id === o.id)?.zone ?? o.id : o.id)
+  const used = objs.filter(o => o.kind !== 'this' && o.kind !== 'game' && o.kind !== 'player' && o.kind !== 'stage' && named.has(key(o)))
+  return new Set(used.sort((a, b) => (env.used ?? []).indexOf(key(a)) - (env.used ?? []).indexOf(key(b))).slice(0, room).map(o => o.id))
 }
 
 /** A place that holds only dice is not shuffled, dealt or laid out onto: the die object rolls them. */
@@ -352,7 +355,9 @@ export function stepMenu(env: Env): Starter<Stmt>[] {
   for (const o of objs) {
     if (o.kind === 'place' && diceOnly(env, o.id)) continue
     const kids = actionsOf(env, o)
-    if (kids.length > 0) out.push({ id: `obj-${o.kind}-${o.id}`, label: o.label, heading: o.heading, here: here.has(o.id) || undefined, children: kids })
+    // After a roll, the track that takes the roll is offered first: the step that follows is the one the move is for.
+    const next = o.kind === 'board' && dieSets(env.def).some(d => env.used?.includes(d.zone)) && kids.some(k => k.id.startsWith('along'))
+    if (kids.length > 0) out.push({ id: `obj-${o.kind}-${o.id}`, label: o.label, heading: o.heading, here: here.has(o.id) || next || undefined, children: kids })
   }
   out.push(...missingVerbs(env, out))
   for (const m of MAKE_ROWS) if (!m.has(env) && (env.actionId !== undefined || env.events.length > 0 || noPlayerHere(env))) out.push({ id: m.id, label: m.label, heading: 'Make', go: m.go, makes: m.makes })

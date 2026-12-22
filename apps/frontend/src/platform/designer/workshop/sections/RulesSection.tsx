@@ -28,6 +28,7 @@ import { blocksOf } from '../blocks/blockModel'
 import { RulesAdd } from '../drawer/RulesAdd'
 import { ValueDetails } from '../drawer/ValueDetails'
 import { applyFix, problemsOf } from '../problemWords'
+import { AddMove } from '../rules/addMove'
 import '../problems.css'
 import { overviewOf } from './overviewModel'
 import { SectionHeader } from './SectionHeader'
@@ -89,7 +90,7 @@ function StepSettings({ s, ph, i, last }: { s: Shared; ph: PhaseDef; i: number; 
       <StepWho def={def} stageId={ph.id} update={update} readOnly={readOnly} />
       {!readOnly && (
         <div className="dz-ri-adds">
-          <button type="button" className="dz-quiet" onClick={() => ws.commit('Add a move', d => C.addAction(d, ph.id))}>Add move</button>
+          <AddMove stage={ph.id} />
           <button type="button" className="dz-quiet" onClick={() => openLibrary()}><span className="sr-only">Add a </span>Ready-made</button>
           {others.length > 0 && (
             <div className="dz-allow">
@@ -133,7 +134,7 @@ function Step({ s, ph, moves: moveIds, n, last, stuck }: { s: Shared; ph: PhaseD
         </Line>
         <li><ul className="dz-tr-lines dz-ov-moves">
           {moves.map(a => <MoveLine key={a.id} a={a} open={s.open === thingKey({ kind: 'action', id: a.id })} onToggle={() => s.toggle(thingKey({ kind: 'action', id: a.id }), { kind: 'action', id: a.id })} update={s.update} chips stage={ph.id} />)}
-          {moves.length === 0 && !s.readOnly && <li><button type="button" className="dz-tr-more" onClick={() => ws.commit('Add a move', d => C.addAction(d, ph.id))}>Add a move</button></li>}
+          {moves.length === 0 && !s.readOnly && <li><AddMove stage={ph.id} label="Add a move" className="dz-tr-more" /></li>}
         </ul></li>
       </ul>
     </li>

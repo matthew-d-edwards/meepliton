@@ -1,21 +1,18 @@
 // What a thing is in: two short lists, "Players can…" (moves that use it) and "When…" (rules that react to it). They are a filtered view
 // of the game's one list of moves and rules; a line opens in place with the same editor the Rules page uses.
 import { useMemo } from 'react'
-import { addBlock } from '../blocks/blockModel'
-import { commitBlock } from '../blocks/commitBlock'
 import { touching } from '../blocks/movesOf'
-import * as C from '../commands'
 import { useWorkshop } from '../ctx'
 import type { MenuEntry } from '../menus'
 import type { Thing } from '../model'
+import { runCan, stay } from '../rules/addMove'
 import { canDoOf, eventsOf } from '../sentence/objectMenu'
 import { MoveLine, RuleLine, Update } from './Lines'
 import { Plus, Section } from './Section'
 import { StartList, objOf } from './StartList'
 import './drawer.css'
 
-/** A command made from a menu entry stays on the table: nothing is selected or jumped to, the new line opens in the list. */
-const stay = (cmd: C.Cmd): C.Cmd => d => { const r = cmd(d); return r ? { ...r, select: undefined, focus: undefined } : null }
+
 
 export function ThingRules({ thing, update }: { thing: Thing; update: Update }) {
   const ws = useWorkshop()
@@ -28,8 +25,7 @@ export function ThingRules({ thing, update }: { thing: Thing; update: Update }) 
     entries: can.map(e => entry(e.id, e.label)),
     run: id => {
       const e = can.find(x => x.id === id)
-      if (e?.verb) { const { kind, set } = e.verb; commitBlock(ws, `Add ${e.label}`, d => addBlock(d, kind, { ...set, ...(ws.stageHint ? { stage: ws.stageHint } : {}) })) }
-      else if (e?.step) { const step = e.step; ws.commit(`Add ${e.label}`, stay(d => C.addMoveWith(d, step, ws.stageHint))) }
+      if (e) runCan(ws, e, ws.stageHint, true)
     },
   }
   const whenPlus: Plus = {
