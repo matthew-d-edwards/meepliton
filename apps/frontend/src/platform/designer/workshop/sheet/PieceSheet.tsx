@@ -16,6 +16,7 @@ import { buildPreset, isStandardDeck, SHEET_PRESETS } from './presets'
 import type { PresetInput } from './presets'
 import { PresetForm } from './PresetForm'
 import { TotalOffer } from '../drawer/TotalOffer'
+import { FillFrom } from './FillFrom'
 import { numberProps } from '../total'
 import { SheetGrid, rangeOf } from './SheetGrid'
 import type { Edit, Sel } from './SheetGrid'
@@ -25,7 +26,7 @@ import { IconBtn, PasteBox, PopList } from './SheetBits'
 import type { MenuItem } from './SheetBits'
 import type { SheetModel } from './sheetModel'
 import {
-  addColumn, addRow, cellText, clearCell, sanitizeProp, columnRefs, fillDown, pasteAt, pasteTable, readSheet, removeColumn, removeRows, renameColumn, setText, writeSheet,
+  addColumn, addRow, cellText, clearCell, sanitizeProp, columnRefs, fillDown, pasteAt, pasteTable, namingColumns, readSheet, removeColumn, removeRows, renameColumn, setText, writeSheet,
 } from './sheetModel'
 import './pieceSheet.css'
 
@@ -33,14 +34,16 @@ type Update = (fn: (d: GameDefinition) => GameDefinition) => void
 
 export function PieceSheet({ def, index, update, readOnly }: { def: GameDefinition; index: number; update: Update; readOnly: boolean }) {
   const set = def.components[index]
-  const base = useMemo(() => (set ? readSheet(set) : null), [set])
+  const label = readLabel(def, set?.id ?? '')
+  const shown = label.kind === 'cols' ? label.cols : undefined
+  const base = useMemo(() => (set ? readSheet(set, namingColumns({ rows: set.items ?? [] }, shown)) : null), [set, shown?.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!set || !base) {
     return <p className="dz-ps-off" role="note"><span aria-hidden="true">{'\u2699'}</span> Advanced only</p>
   }
-  return <SheetBody key={set.id} def={def} index={index} update={update} readOnly={readOnly} base={base} />
+  return <SheetBody key={set.id} def={def} index={index} update={update} readOnly={readOnly} base={base} shown={shown} />
 }
 
-function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition; index: number; update: Update; readOnly: boolean; base: SheetModel }) {
+function SheetBody({ def, index, update, readOnly, base, shown }: { def: GameDefinition; index: number; update: Update; readOnly: boolean; base: SheetModel; /** The columns the face shows: pieces are named by these. */ shown?: string[] }) {
   const ws = useWorkshop()
   const set = def.components[index]
   const [pending, setPending] = useState<string[]>([])
@@ -65,7 +68,7 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
   const [guard, setGuard] = useState<{ next: SheetModel; msg?: string; after?: (d: GameDefinition) => GameDefinition; dropped: string[] } | null>(null)
   // What the game would be after the change (a preset also rewrites the face), so only what would really be left reading a column counts.
   const becomes = (next: SheetModel, after?: (d: GameDefinition) => GameDefinition): GameDefinition => {
-    const nd = { ...def, components: def.components.map((s, i) => (i === index ? writeSheet(s, next) : s)) }
+    const nd = { ...def, components: def.components.map((s, i) => (i === index ? writeSheet(s, next, namingColumns(next, shown)) : s)) }
     return after ? after(nd) : nd
   }
   const applyGuarded = (next: SheetModel, msg?: string, after?: (d: GameDefinition) => GameDefinition): boolean => {
@@ -78,7 +81,7 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
     cur.current = next
     setPending(next.columns.filter(c => !next.rows.some(r => r.props?.[c] !== undefined)))
     update(d => {
-      const nd = { ...d, components: d.components.map((s, i) => (i === index ? writeSheet(s, next) : s)) }
+      const nd = { ...d, components: d.components.map((s, i) => (i === index ? writeSheet(s, next, namingColumns(next, shown)) : s)) }
       return after ? after(nd) : nd
     })
     if (msg) setStatus(msg)
@@ -234,13 +237,14 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
         )}
       </div>
 
+      {!readOnly && colRef?.k === 'prop' && !model.rows.some(r => typeof r.props?.[colRef.name] === 'string') && <FillFrom key={colRef.name} model={model} col={colRef.name} onFill={(next, msg) => apply(next, msg)} />}
       {!readOnly && model.columns.filter(c => numberProps(def).includes(c) && model.rows.some(r => typeof r.props?.[c] === 'number')).map(c => <TotalOffer key={c} def={def} prop={c} />)}
 
       <div className="dz-ps-scroll" role="region" aria-label={`Sheet of ${set.id}`}>
         <SheetGrid
           label={`${set.id}: one row per piece`}
           unnamed={set.id.charAt(0).toUpperCase() + set.id.slice(1)}
-          model={model} refs={refs} readOnly={readOnly}
+          model={model} refs={refs} readOnly={readOnly} nameCols={namingColumns(model, shown)}
           sel={selection} setSel={setSel} edit={edit} setEdit={setEdit}
           onCommit={onCommit} onClear={clearSelected} onFill={fill} onPaste={pasteCells} onCopy={copyCells}
         />

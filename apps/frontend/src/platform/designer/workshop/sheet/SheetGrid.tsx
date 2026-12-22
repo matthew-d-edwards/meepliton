@@ -21,6 +21,8 @@ interface Props {
   label: string
   /** What a row with no name is called (the piece type's name), instead of a number. */
   unnamed?: string
+  /** The columns an unnamed piece is called by. */
+  nameCols?: (columns: string[]) => string[]
   model: SheetModel
   refs: ColRef[]
   readOnly: boolean
@@ -37,7 +39,7 @@ interface Props {
   onProblem?: (r: number) => number
 }
 
-export function SheetGrid({ label, unnamed, model, refs, readOnly, sel, setSel, edit, setEdit, onCommit, onClear, onFill, onPaste, onCopy, onProblem }: Props) {
+export function SheetGrid({ label, unnamed, nameCols, model, refs, readOnly, sel, setSel, edit, setEdit, onCommit, onClear, onFill, onPaste, onCopy, onProblem }: Props) {
   const nR = model.rows.length
   const nC = refs.length
   const table = useRef<HTMLTableElement>(null)
@@ -238,7 +240,7 @@ export function SheetGrid({ label, unnamed, model, refs, readOnly, sel, setSel, 
               const problems = c === 0 && onProblem ? onProblem(r) : 0
               const content = editing && edit
                 ? input(edit, `${colLabel(ref)}, row ${r + 1}`)
-                : ref.k === 'name' && text === '' ? <span className="dz-ps-auto">{rowName(model, r) || (unnamed ? (model.rows.length > 1 ? `${unnamed} ${r + 1}` : unnamed) : `#${r + 1}`)}</span> : text
+                : ref.k === 'name' && text === '' ? <span className="dz-ps-auto">{rowName(model, r, nameCols) || (unnamed ? (model.rows.length > 1 ? `${unnamed} ${r + 1}` : unnamed) : `#${r + 1}`)}</span> : text
               return c === 0
                 ? <th key="name" role="rowheader" scope="row" {...common}>{content}{hasExtras(row) && <span className="dz-ps-dot" title="Has its own rules (in Advanced)"><span aria-hidden="true"> {'\u2022'}</span><span className="sr-only">, has its own rules</span></span>}{problems > 0 && <span className="dz-ps-bad"><span aria-hidden="true"> {'\u25B2'}</span><span className="sr-only">{`, ${problems} problem${problems === 1 ? '' : 's'}`}</span></span>}</th>
                 : <td key={ref.k === 'prop' ? `p:${ref.name}` : ref.k} role="gridcell" {...common}>{content}</td>

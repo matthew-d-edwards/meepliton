@@ -108,3 +108,6 @@
 .dz-total-offer select { min-height: 32px; background: var(--surface-raised); color: var(--text-primary); border: 1px solid var(--edge-strong); border-radius: var(--radius-sm); padding: 0 var(--space-2); }
 .dz-total-have { color: var(--text-muted); }
 @media (pointer: coarse) { .dz-total-offer select { min-height: 44px; } }
+.dz-fill-word { display: inline-flex; align-items: center; gap: var(--space-1); }
+.dz-fill-word input { width: 4.5em; min-height: 32px; background: var(--surface-raised); color: var(--text-primary); border: 1px solid var(--edge-strong); border-radius: var(--radius-sm); padding: 0 var(--space-2); }
+@media (pointer: coarse) { .dz-fill-word input { min-height: 44px; } }

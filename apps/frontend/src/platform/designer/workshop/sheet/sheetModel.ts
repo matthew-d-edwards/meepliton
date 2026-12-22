@@ -30,7 +30,7 @@ export function hasExtras(it: ItemDef): boolean {
 }
 
 /** Read a piece type as a table. Null when it cannot be shown as one (variations together with items, or far too many pieces). */
-export function readSheet(set: ComponentSet): SheetModel | null {
+export function readSheet(set: ComponentSet, shownCols?: (columns: string[]) => string[]): SheetModel | null {
   const keys = Object.keys(set.product ?? {})
   const items = set.items ?? []
   // A count written as an expression, or a value that is not plain text, a number or yes/no, stays in Advanced.
@@ -49,7 +49,7 @@ export function readSheet(set: ComponentSet): SheetModel | null {
     for (const it of items) for (const k of Object.keys(it.props ?? {})) if (!columns.includes(k)) columns.push(k)
     if (items.length > MAX_ROWS) return null
     // A name made up from the columns (what writing a table without names does) stays "unnamed": it follows the columns when a cell changes.
-    const shown = columns.filter(c => items.some(it => it.props?.[c] !== undefined))
+    const shown = (shownCols ?? (c => c))(columns.filter(c => items.some(it => it.props?.[c] !== undefined)))
     return { origin: 'items', columns, rows: items.map(it => (it.id !== '' && it.id === slugFor(it, shown, '') ? { ...it, id: '' } : it)), count }
   }
   const product = set.product ?? {}
@@ -84,11 +84,11 @@ export function cellText(m: SheetModel, r: number, ref: ColRef): string {
 }
 
 /** The name shown for a row: its own, or what its values say. */
-export function rowName(m: SheetModel, r: number): string {
+export function rowName(m: SheetModel, r: number, shownCols: (columns: string[]) => string[] = c => c): string {
   const row = m.rows[r]
   if (!row) return ''
   if (row.id !== '') return row.id
-  const vals = m.columns.map(c => textOf(row.props?.[c])).filter(Boolean)
+  const vals = shownCols(m.columns).map(c => textOf(row.props?.[c])).filter(Boolean)
   return vals.join(' ')
 }
 
@@ -340,7 +340,7 @@ function slugFor(row: ItemDef, cols: string[], fallback: string): string {
 }
 
 /** Write the table back as a piece type: `product` when the rows are every combination, otherwise `items`. */
-export function writeSheet(set: ComponentSet, m: SheetModel): ComponentSet {
+export function writeSheet(set: ComponentSet, m: SheetModel, shownCols: (columns: string[]) => string[] = c => c): ComponentSet {
   const n: ComponentSet = { ...set }
   const cols = m.columns.filter(c => m.rows.some(row => row.props?.[c] !== undefined))
   const counts = m.rows.map(row => row.count ?? m.count)
@@ -364,11 +364,48 @@ export function writeSheet(set: ComponentSet, m: SheetModel): ComponentSet {
   const taken: string[] = []
   const items = m.rows.map(row => {
     let id = row.id
-    if (id === '') id = slugFor(row, cols, 'item')
+    if (id === '') id = slugFor(row, shownCols(cols), 'item')
     id = uniq(id, taken)
     taken.push(id)
     return id === row.id ? row : { ...row, id }
   })
   n.items = items
   return n
+}
+
+/**
+ * The columns a piece is named by: the ones its face shows, else every column that is not only numbers (adding "points" to a deck must not
+ * rename "clubs A" to "clubs A 1"), else all of them.
+ */
+export function namingColumns(m: Pick<SheetModel, 'rows'>, shown?: string[]): (columns: string[]) => string[] {
+  return columns => {
+    const own = shown?.filter(c => columns.includes(c)) ?? []
+    if (own.length > 0) return columns.filter(c => own.includes(c))
+    const words = columns.filter(c => m.rows.some(r => { const v = r.props?.[c]; return v !== undefined && typeof v !== 'number' }))
+    return words.length > 0 ? words : columns
+  }
+}
+
+/** A number, or the number a piece of text says ("7"). */
+const asNumber = (v: unknown): number | undefined => (typeof v === 'number' ? v : typeof v === 'string' && NUM.test(v.trim()) ? Number(v) : undefined)
+
+/** What a column holds when it is filled from another: a number stays itself, a word becomes the number said for it. */
+export function fillFrom(m: SheetModel, col: string, from: string, said: Record<string, number>): SheetModel {
+  return {
+    ...m,
+    rows: m.rows.map(row => {
+      const v = row.props?.[from]
+      const n = v === undefined || Array.isArray(v) ? undefined : asNumber(v) ?? said[String(v)]
+      return setProp(row, col, n)
+    }),
+  }
+}
+
+/** The words a column holds (in the order they first show), with the number each would be by default: the biggest number the column holds. */
+export function wordsOf(m: SheetModel, from: string): { word: string; start: number }[] {
+  const nums = m.rows.map(r => asNumber(r.props?.[from])).filter((v): v is number => v !== undefined)
+  const start = nums.length > 0 ? Math.max(...nums) : 1
+  const seen: string[] = []
+  for (const r of m.rows) { const v = r.props?.[from]; if (v !== undefined && !Array.isArray(v) && asNumber(v) === undefined && !seen.includes(String(v))) seen.push(String(v)) }
+  return seen.map(word => ({ word, start }))
 }
