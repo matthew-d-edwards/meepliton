@@ -8,8 +8,9 @@ import type { Expr, GameDefinition, Lambda, Stmt } from '../../../../engine/type
 import { isToggleValue, valueNamed } from '../../../../engine/values'
 import { Arg, isLambda, isRef, keyOf, readEmptiness, readHasOneOf } from './ast'
 import { type Env, knownProps } from './env'
+import { dieOfRoll } from './dice'
 import { generalNoun, inNouns, itemsOf, pickClass, placeNoun } from './picks'
-import { Pattern, directionWord, readDeal, readDraw, readPainted, readPattern, readTop } from './patterns'
+import { Pattern, directionWord, readDeal, readDraw, readEachPainted, readPainted, readPattern, readTop } from './patterns'
 
 type Node = Exclude<Expr, string | number | boolean | null>
 
@@ -426,6 +427,8 @@ function propWords(prop: string, cx: Cx, ownedByPlayer: boolean): string {
 function sayGet(e: Extract<Node, { op: 'get' }>, cx: Cx): string {
   const t = e.target
   const prop = e.prop
+  const die = dieOfRoll(cx.env.def, e)
+  if (die) return `the roll of the ${spaced(die.id)}`
   const sub = isNode(t) && t.op === 'ref' ? cx.env.subjects?.[t.name] : undefined
   if (sub) return `${sub.word}\u2019s ${spaced(prop)}`
   if (prop === 'index' && isNode(t)) {
@@ -433,6 +436,8 @@ function sayGet(e: Extract<Node, { op: 'get' }>, cx: Cx): string {
     return fit([inner], () => `the position of ${inner}`)
   }
   if (prop === 'label') return fit([say(t, cx)], () => `the name of ${say(t, cx)}`)
+  // The piece a rule is about has one owner: "its owner".
+  if (prop === 'owner' && isNode(t) && t.op === 'ref' && t.name === 'piece' && cx.env.events.includes('piece')) return 'its owner'
   const simple = isNode(t) && t.op === 'ref'
   if (simple) {
     const who = possessive(t, cx)
@@ -942,6 +947,8 @@ function assignStep(s: Extract<Stmt, { op: 'assign' }>, cx: Cx): string {
     return v.operator === '+' ? `Add ${x(v.right)} to ${x(t)}` : `Take ${x(v.right)} away from ${x(t)}`
   }
   if (v === null) return `Clear ${x(t)}`
+  const die = dieOfRoll(cx.env.def, t)
+  if (die && isNode(v) && v.op === 'call' && v.fn === 'random') return `Roll the ${spaced(die.id)}`
   const val = x(v)
   const target = x(t)
   return `Set ${isHand(target) ? `something ${HAND}` : target} to ${val}`
@@ -963,6 +970,12 @@ function step(s: Stmt, cx: Cx, brief: boolean): string {
     case 'foreach': {
       const deal = readDeal(s, cx.env.def)
       const painted = readPainted(s)
+      const each = readEachPainted(s)
+      if (each) {
+        const b = isNode(each.board) && each.board.op === 'ref' ? (cx.env.def.boards ?? []).find(x => x.id === (each.board as { name: string }).name) : undefined
+        const where = each.spaces.length === 1 ? (b?.spaces ?? []).find(sp => sp.id === each.spaces[0])?.label ?? `space ${Number(each.spaces[0]) + 1 || each.spaces[0]}` : say(each.board, cx)
+        return `Each player gets ${each.spaces.length} ${generalNoun(cx.env.def)}${each.spaces.length === 1 ? '' : 's'} on ${where}`
+      }
       if (painted) {
         // Two painted boards are told apart by what they put down: "12 pieces from the first player's Supply".
         const src = isNode(painted.from) && painted.from.op === 'call' && painted.from.fn === 'last' ? painted.from.args[0] : painted.from
@@ -1017,7 +1030,7 @@ function eachPhrase(s: Extract<Stmt, { op: 'foreach' }>, cx: Cx, withList: boole
 interface Brief { each: Extract<Stmt, { op: 'foreach' }> | null; eachCx: Cx; conds: string[]; act: string; /** The loop's item as the action calls it, to fold the loop into the action. */ item?: string }
 
 function briefParts(s: Stmt, cx: Cx): Brief {
-  if (s.op === 'foreach' && (readDeal(s, cx.env.def) || readPainted(s))) return { each: null, eachCx: cx, conds: [], act: step(s, cx, true) }
+  if (s.op === 'foreach' && (readDeal(s, cx.env.def) || readPainted(s) || readEachPainted(s))) return { each: null, eachCx: cx, conds: [], act: step(s, cx, true) }
   if (s.op === 'foreach') {
     const inner = leadStep(s.do)
     const local = loopLocal(s.var, s.in, cx, s.do)
@@ -1042,6 +1055,9 @@ function folded(b: Brief): string | null {
   const at = b.act.split(b.item)
   if (at.length !== 2) return null
   const list = say(b.each.in, b.eachCx)
+  // "your pieces on Board" already says where: the action does not say it again.
+  const where = /\bon [^,]+$/.exec(list)?.[0]
+  if (where !== undefined && at[1].endsWith(` ${where}`)) at[1] = at[1].slice(0, -where.length - 1)
   if (isHand(list) || wordCount(list) > 8) return null
   const each = list === 'all players' || list === 'the players in turn order' ? eachPhrase(b.each, b.eachCx, false) : `each of ${list}`
   return upperFirst(`${at[0]}${each}${at[1]}`)

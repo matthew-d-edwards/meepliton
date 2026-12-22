@@ -16,9 +16,10 @@ import { FormulaSlot, ListSlot, formulaCondition, PatternSlot, PickSlot, ValueSl
 import { DraftInput, openNextValueMenu } from './Slots'
 import { SlotType, firstValueFor, testOptions, typeOf } from './slotTypes'
 import { MessageEditor, readMessage, writeMessage } from './LogMessage'
-import { hasPhrase, sayCond, sayExpr, sayStep } from './words'
+import { hasPhrase, sayCond, sayExpr, sayStep, spaced } from './words'
+import { dieOfRoll } from './dice'
 import { generalNoun, itemsOf, nounsAt } from './picks'
-import { Deal, Draw, Track, readDeal, readDraw, readPainted, readPattern, readTop, readTrack, writeDeal, writeDraw, writeTrack } from './patterns'
+import { Deal, Draw, Track, readDeal, readDraw, readEachPainted, readPainted, readPattern, readTop, readTrack, writeDeal, writeDraw, writeTrack } from './patterns'
 
 type Set<T> = (n: T) => void
 
@@ -532,6 +533,9 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
   }
   if (s.op === 'assign') {
     const t = s.target
+    // A roll is one step in words: its sides are the die's own.
+    const die = dieOfRoll(env.def, t)
+    if (die && isCall(s.value, 'random')) return <>Roll the <strong>{spaced(die.id)}</strong></>
     const V = (x: Expr, onC: (n: Expr) => void, label = 'New value', want?: SlotType, left?: Expr): ReactNode => (isFormula(x, env, 'any') ? <FormulaSlot label={label} node={x} env={env} ro={ro} mode="any" left={left} want={want ?? (typeOf(t, env) === 'any' ? undefined : typeOf(t, env))} onChange={onC} /> : <Chip e={x} env={env} />)
     if (isRef(t, 'current')) {
       return describe(s.value, env) !== null && playerish(s.value, env)
@@ -563,7 +567,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
     )
   }
   if (s.op === 'foreach') {
-    if (readPainted(s)) return null
+    if (readPainted(s) || readEachPainted(s)) return null
     const deal = readDeal(s, env.def)
     if (deal) {
       const homes = env.def.zones.filter(z => z.scope === 'player')
@@ -632,7 +636,7 @@ function keepFocus(button: HTMLElement, index: number, which: 'up' | 'down' | 'r
 
 /** A step with no editable sentence: its words, and for a loop the steps inside it, which can still be edited. */
 function WordsStep({ s, env, set, ro }: { s: Stmt; env: Env; set: Set<Stmt>; ro: boolean }) {
-  if (s.op === 'foreach' && readPainted(s)) return <WordsLine text={sayStep(s, env)} />
+  if (s.op === 'foreach' && (readPainted(s) || readEachPainted(s))) return <WordsLine text={sayStep(s, env)} />
   if (s.op === 'foreach') {
     const inner = withPiece(withPlayer(env, s.var), s.var)
     return (

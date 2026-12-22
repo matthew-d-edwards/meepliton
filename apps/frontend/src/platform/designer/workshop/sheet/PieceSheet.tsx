@@ -208,7 +208,7 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
       <FaceControls def={def} set={set} model={model} row={Math.max(0, active.r)} update={update} readOnly={readOnly} />
 
       <div className="dz-ps-bar" role="toolbar" aria-label="Sheet tools">
-        <span className="dz-count-chip" title="Pieces in this type" aria-label={`${total} pieces`}>{total}</span>
+        <span className="dz-count-chip" title={set.scope === 'player' ? 'Pieces each player has' : 'Pieces in this type'} aria-label={set.scope === 'player' ? `${total} pieces each` : `${total} pieces`}>{set.scope === 'player' ? `${total} each` : total}</span>
         {!readOnly && (
           <>
             <PopList icon="presets" label="Presets" text="Presets" items={presetItems}

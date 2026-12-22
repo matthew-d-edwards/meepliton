@@ -1,9 +1,12 @@
 // The menus are made of the game's objects: what a blank game shows, what each object offers, and that nothing is offered that cannot work.
 import { describe, expect, it } from 'vitest'
 import type { GameDefinition, RuleDef } from '../../../../engine/types'
+import { keyOf } from './ast'
 import { baseEnv, envForAction, envForRule } from './env'
 import { loadExamples } from '../../../../../scripts/exampleGames'
 import { actionsOf, canDoOf, conditionStarters, eventTree, eventsOf, startOf, stepStarters, type ObjectRow } from './objectMenu'
+import { sayStep, sayStepBrief } from './words'
+import type { Stmt } from '../../../../engine/types'
 import { H, slotItems } from './slotTypes'
 import { fromSlotItems, reach } from '../pickerModel'
 
@@ -20,7 +23,7 @@ const labels = (l: { label: string; children?: unknown[] }[]): string[] => l.map
 describe('a blank game', () => {
   it('offers only the built-in objects, the Make rows and the general steps', () => {
     const top = stepStarters(baseEnv(blank, { actionId: 'x' }))
-    expect(labels(top)).toEqual(['Players', 'Game', 'Make a pile\u2026', 'Make a hand\u2026', 'Make a board\u2026', 'Make a die\u2026', 'Make a value\u2026', 'If\u2026', 'Repeat for each\u2026', 'Remember\u2026'])
+    expect(labels(top)).toEqual(['Players', 'Game', 'Make a pile\u2026', 'Make a hand\u2026', 'Make a board\u2026', 'Make a value\u2026', 'If\u2026', 'Repeat for each\u2026', 'Remember\u2026'])
     expect(top.find(s => s.id === 'make-pile')?.go).toBe('board')
   })
   it('has nothing to raise but a turn and a becoming-true', () => {
@@ -152,8 +155,53 @@ describe('a die and a track', () => {
   })
   it('moves a piece along the track in the shape the sentence reader knows', () => {
     const row = top.find(s => s.label === 'Track')?.children?.find(c => c.id.startsWith('along-pawn'))
-    expect(row?.label).toMatch(/spaces along Track/)
+    expect(row?.label).toBe('Move Pawn forward by the roll along Track')
     expect(JSON.stringify(row?.make?.())).toContain('spaceOf')
+    expect(JSON.stringify(row?.make?.())).toContain('face')
+  })
+  it('rolling sets the die\u2019s face, and the roll is offered where a number is wanted', () => {
+    const roll = top.find(s => s.label === 'Die')?.children?.[0]
+    expect(JSON.stringify(roll?.make?.())).toContain('"random"')
+    expect(sayStep(roll?.make?.() as Stmt, envForAction(g, g.actions[0] as { params?: { name: string }[] }))).toBe('Roll the die')
+    const items = slotItems(envForAction(g, g.actions[0] as { params?: { name: string }[] }), 'number')
+    expect(items.some(i => i.label === 'the roll of the die')).toBe(true)
+  })
+  it('the track move says what it does, by the roll', () => {
+    const e = envForAction(g, g.actions[0] as { params?: { name: string }[] })
+    const own = { ...g, components: [{ id: 'pawn', zone: 'dice', count: 1, scope: 'player' }, g.components[0]] } as unknown as GameDefinition
+    const env = envForAction(own, own.actions[0] as { params?: { name: string }[] })
+    const row = stepStarters(env).find(s => s.label === 'Track')?.children?.find(c => c.id.startsWith('alongOwn'))
+    expect(sayStepBrief(row?.make?.() as Stmt, env)).toBe('Move each of your pieces on Track forward by the roll of the die')
+    void e
+  })
+  it('a die offers Roll to players and "is rolled" as an event', () => {
+    expect(canDoOf(g, { kind: 'die', id: 'die' }).map(e => e.label)).toEqual(['Roll Die'])
+    expect(eventsOf(g, { kind: 'die', id: 'die' }).map(e => e.phrase)).toEqual(['Die is rolled'])
+  })
+})
+
+describe('a race on a track', () => {
+  const race = {
+    ...blank,
+    zones: [{ id: 'supply', label: 'Supply', scope: 'player', visibility: 'public', layout: 'row' }],
+    components: [{ id: 'piece', zone: 'supply', count: 1, scope: 'player' }],
+    boards: [{ id: 'track', label: 'Track', generate: { kind: 'track', count: 10 } }],
+  } as unknown as GameDefinition
+  it('the board offers "reaches the last space", which makes a rule that ends the game for its owner', () => {
+    const e = eventsOf(race, { kind: 'board', id: 'track' }).find(x => x.id === 'reaches-last')
+    expect(e?.phrase).toBe('A piece reaches the last space of Track')
+    const r = e?.run(race)
+    const rule = r?.def.rules?.[0]
+    expect(JSON.stringify(rule?.do)).toContain('endGame')
+    expect(JSON.stringify(rule?.do)).toContain('owner')
+    expect(sayStep((rule?.do as Stmt[])[0], envForRule(r!.def, rule!))).toBe('End the game: its owner wins')
+  })
+  it('a ring has no last space', () => {
+    const ring = { ...race, boards: [{ id: 'track', label: 'Ring', generate: { kind: 'track', count: 10, loop: true } }] } as unknown as GameDefinition
+    expect(eventsOf(ring, { kind: 'board', id: 'track' }).some(x => x.id === 'reaches-last')).toBe(false)
+  })
+  it('a node reads the same whatever order the server wrote its keys in', () => {
+    expect(keyOf({ op: 'get', target: { op: 'ref', name: 'a' }, prop: 'x' })).toBe(keyOf({ prop: 'x', target: { name: 'a', op: 'ref' }, op: 'get' }))
   })
 })
 

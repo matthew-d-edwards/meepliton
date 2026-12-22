@@ -371,6 +371,17 @@ export function readPainted(s: Stmt): { board: Expr; spaces: number; from: Expr 
   return isCall(to) && to.fn === 'space' && to.args.length === 2 && isRef(to.args[1], s.var) ? { board: to.args[0] as Expr, spaces: s.in.items.length, from: (m as Extract<Stmt, { op: 'do' }>).args[0] as Expr } : null
 }
 
+/** "Each player gets n pieces on a board": `foreach who in players` around a painted step that takes each player's own pieces. */
+export function readEachPainted(s: Stmt): { board: Expr; spaces: string[]; hand: string } | null {
+  if (s.op !== 'foreach' || !isRef(s.in, 'players') || s.do.length !== 1) return null
+  const inner = s.do[0]
+  const p = readPainted(inner)
+  if (!p || inner.op !== 'foreach') return null
+  const from = p.from
+  if (!isCall(from, 'last') || !isGet(from.args[0]) || !isRef(from.args[0].target, s.var)) return null
+  return { board: p.board, spaces: (inner.in as { items: { value: string }[] }).items.map(i => i.value), hand: from.args[0].prop }
+}
+
 const isWho = (e: unknown): boolean => isRef(e, 'me') || isRef(e, 'current') || ((isCall(e, 'next') || isCall(e, 'prev')) && e.args.length === 1 && isRef(e.args[0], 'me'))
 
 /** "You draw n from a pile": the top n of a pile moved to a player's own place. */

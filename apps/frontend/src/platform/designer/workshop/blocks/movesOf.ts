@@ -4,6 +4,8 @@
 // directly or through a calculation or routine it calls.
 import type { ActionDef, GameDefinition, RuleDef } from '../../../../engine/types'
 import { validBlocks } from './blockRead'
+import { blocksOf } from './blockModel'
+import { readPlace } from './mech/place'
 import type { Thing } from '../model'
 import { EventRead, readEvent, spaceProps } from '../rules/events'
 
@@ -74,6 +76,8 @@ function aliasesOf(def: GameDefinition, who: Thing): string[] {
   for (const o of others) for (const k of ownNames(o)) taken.add(k)
   for (const k of ownNames(comp)) if (!taken.has(k)) out.push(k)
   for (const v of def.vars ?? []) if (v.type === 'piece' && v.kind === who.id) out.push(v.id)
+  // The boards it is set up on: a move along one is a move of the piece.
+  for (const b of blocksOf(def)) if (b.kind === 'place') { const p = readPlace(b.set); if (p.piece === who.id) out.push(p.board) }
   if (!others.some(o => (o.scope === 'player') === (comp.scope === 'player'))) {
     for (const z of def.zones ?? []) if (z.id !== 'table' && !comps.some(c => c.zone === z.id)) out.push(z.id)
   }

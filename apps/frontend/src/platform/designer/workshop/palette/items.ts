@@ -9,6 +9,7 @@ import type { Thing } from '../model'
 import { defaultSize } from '../../../../games/custom/widgets/inventory'
 import { buildPreset } from '../sheet/presets'
 import { writeSheet } from '../sheet/sheetModel'
+import { FACE } from '../sentence/dice'
 import { writeLabel } from '../sheet/faceModel'
 
 export type PaletteGroup = 'Table' | 'Game'
@@ -83,15 +84,15 @@ function tableSpec(def: GameDefinition, id: string): Spec | null {
   }
 }
 
-/** Dice: a blank piece with the dice sheet and a face that shows the number of sides. */
+/** Dice: a blank piece with the dice sheet, one die, and a face that shows what was rolled. */
 function addDice(def: GameDefinition): C.CmdResult {
   const made = C.addPiece(def, 'dice')
   const sel = made.select
   if (!sel) return made
-  const res = buildPreset('dice', 2)
-  let d: GameDefinition = { ...made.def, components: made.def.components.map(c => (c.id === sel.id ? writeSheet(c, res.model) : c)) }
+  const res = buildPreset('dice', 1)
+  let d: GameDefinition = { ...made.def, components: made.def.components.map(c => (c.id === sel.id ? { ...writeSheet(c, res.model), vars: [{ id: FACE, initial: 0 }] } : c)) }
   if (res.face) d = writeLabel(d, sel.id, res.face.shows, [])
-  return { ...made, def: d, message: 'Added two dice.' }
+  return { ...made, def: d, message: 'Added a die.' }
 }
 
 function thingCmd(def: GameDefinition, id: string): C.CmdResult | null {

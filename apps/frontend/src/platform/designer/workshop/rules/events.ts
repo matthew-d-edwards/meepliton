@@ -5,10 +5,12 @@ import { PHASE_EVENT_WORDS, isPhaseEvent } from '../../../../engine/phaseRules'
 import type { Expr, GameDefinition, PhaseEvent, RuleDef } from '../../../../engine/types'
 import { valueIds } from '../../../../engine/values'
 import { andJoin, andList, bin, get, isBin, isGet, isLit, isRef, lit, ref } from '../sentence/ast'
+import { FACE, dieSets } from '../sentence/dice'
 import { watchChoices } from '../sentence/env'
 import { generalNoun } from '../sentence/picks'
 import { spaced } from '../sentence/words'
 
+const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
 export type EventId = 'arrives' | 'leaves' | 'lands' | 'moves' | 'done' | 'changes' | 'turn' | 'clock' | 'always' | 'refuse' | PhaseEvent | 'other'
 
 /** What the designer picked: an event and the thing it concerns. */
@@ -44,6 +46,12 @@ export const TRIGGER_OF: Record<Exclude<EventId, 'other'>, string> = {
 /** The noun the game uses for its pieces: "card" for a card game, else "piece". */
 export const pieceNoun = (def: GameDefinition): string => generalNoun(def)
 
+/** The id of the last space of a track (not a ring), where a race ends. */
+export function lastSpaceOf(def: GameDefinition, boardId: string): string | undefined {
+  const g = (def.boards ?? []).find(b => b.id === boardId)?.generate
+  return g?.kind === 'track' && !g.loop && g.count > 0 ? String(g.count - 1) : undefined
+}
+
 /** An event as a short sentence in the game's own words ("A card is played onto Pile"): the button of a rule's When row, and the rule's title. */
 export function eventPhrase(def: GameDefinition, c: EventChoice): string {
   const noun = pieceNoun(def)
@@ -51,6 +59,7 @@ export function eventPhrase(def: GameDefinition, c: EventChoice): string {
   switch (c.id) {
     case 'arrives': {
       const [bid, sid] = (c.place ?? '').split('@')
+      if (sid && lastSpaceOf(def, bid) === sid) return `A ${noun} reaches the last space of ${(def.boards ?? []).find(b => b.id === bid)?.label || bid}`
       if (sid) return `A ${noun} lands on ${(def.boards ?? []).find(b => b.id === bid)?.spaces?.find(x => x.id === sid)?.label || sid}`
       return noun === 'card' ? `A card is played onto ${zone(c.place)}` : `A ${noun} arrives at ${zone(c.place)}`
     }
@@ -59,7 +68,7 @@ export function eventPhrase(def: GameDefinition, c: EventChoice): string {
     case 'moves': return c.piece ? `${spaced(c.piece)} moves` : `Any ${noun} moves`
     case 'done': return c.action ? `${def.actions.find(a => a.id === c.action)?.label || spaced(c.action)} is done` : 'Any move is done'
     case 'refuse': return c.action ? `A player tries ${def.actions.find(a => a.id === c.action)?.label || spaced(c.action)}` : 'A player tries a move'
-    case 'changes': return c.of === undefined ? 'A value changes' : `${watchChoices(def).find(w => w.of === c.of)?.label ?? (c.of.startsWith('count(') ? `The number in ${zone(c.of.slice(6, -1))}` : spaced(c.of))} changes`
+    case 'changes': return c.of === undefined ? 'A value changes' : dieSets(def).some(d => c.of === `${d.id}.${FACE}`) ? `${cap(spaced(c.of.split('.')[0]))} is rolled` : `${watchChoices(def).find(w => w.of === c.of)?.label ?? (c.of.startsWith('count(') ? `The number in ${zone(c.of.slice(6, -1))}` : spaced(c.of))} changes`
     case 'turn': return 'A player\u2019s turn starts'
     case 'clock': return 'A clock runs out'
     case 'always': return 'It becomes true that'

@@ -6,7 +6,7 @@ import type { Expr, GameDefinition, Stmt } from '../../../../engine/types'
 import * as C from '../commands'
 import type { MenuEntry } from '../menus'
 import { addEventRule } from '../rules/addWhen'
-import { EventChoice, eventPhrase, spaceProps } from '../rules/events'
+import { EventChoice, eventPhrase, lastSpaceOf, spaceProps } from '../rules/events'
 import type { SectionId } from '../sectionMap'
 import { valueIds } from '../../../../engine/values'
 import { assign, bin, call, cmd, get, hasOneOfYours, isGet, isNothing, isRef, isSomething, keyOf, lambda, lit, not, ref } from './ast'
@@ -14,6 +14,8 @@ import { HOOKS, dealFromTop, directionsOfBoard, startPattern, writePattern, writ
 import { amountKinds, generalNoun, itemsOf, pickClass } from './picks'
 import { Env, HIDDEN_COLUMNS, baseEnv, envForAction, noPlayerHere, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, inputKindsOf, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { spaced } from './words'
+import { FACE, dieSets, rollOf, rollStep } from './dice'
+export { dieSets }
 import { bindElem, elemKindOf, listChoices, typeOf, varType } from './slotTypes'
 import { formulaCondition } from './Formula'
 import { plainWords } from './plainText'
@@ -73,19 +75,10 @@ function pieceNouns(env: Env): string[] {
   return [...env.params.filter(p => isPiecePick(p, env)).map(p => p.name), ...env.pieceVars]
 }
 
-/** The sets that are dice: every piece of them has a number of sides. */
-export function dieSets(def: Env['def']): { id: string; sides: number }[] {
-  return def.components.flatMap(c => {
-    const sides = typeof c.props?.sides === 'number' ? c.props.sides : (c.items ?? []).length > 0 && (c.items ?? []).every(i => typeof i.props?.sides === 'number') ? Number(c.items?.[0].props?.sides) : 0
-    return sides > 0 ? [{ id: c.id, sides }] : []
-  })
-}
-
 const MAKE_ROWS: { id: string; label: string; go?: SectionId; makes?: 'value'; has: (env: Env) => boolean }[] = [
   { id: 'make-pile', label: 'Make a pile\u2026', go: 'board', has: env => sharedPlaces(env).length > 0 },
   { id: 'make-hand', label: 'Make a hand\u2026', go: 'board', has: env => playerPlaces(env).length > 0 },
   { id: 'make-board', label: 'Make a board\u2026', go: 'board', has: env => (env.def.boards ?? []).length > 0 },
-  { id: 'make-die', label: 'Make a die\u2026', go: 'board', has: env => dieSets(env.def).length > 0 },
   { id: 'make-value', label: 'Make a value\u2026', makes: 'value', has: env => env.def.vars.length > 0 },
 ]
 
@@ -271,11 +264,11 @@ function gameActions(env: Env): Starter<Stmt>[] {
   ]
 }
 
-/** A die: roll it. The number that comes up is remembered as "roll" for the steps after it. */
+/** A die: roll it. The number that comes up is the die's face, which later steps read as "the roll". */
 function dieActions(env: Env, id: string): Starter<Stmt>[] {
   const die = dieSets(env.def).find(d => d.id === id)
   if (!die) return []
-  return [{ id: `roll-${id}`, label: `Roll ${sentenceCase(spaced(id))}`, make: mk(() => ({ op: 'var', name: freshName(env, 'roll'), value: call('random', 1, die.sides) } as Stmt)) }]
+  return [{ id: `roll-${id}`, label: `Roll ${sentenceCase(spaced(id))}`, canDo: true, make: mk(() => rollStep(die)) }]
 }
 
 /** A board: put a piece on one of its spaces. The space is picked on the move, made here when the move has none. */
@@ -295,13 +288,14 @@ function boardActions(env: Env, id: string): Starter<Stmt>[] {
   // A track: a piece goes forward by the last number rolled (else 1), stopping at the end.
   const b = (env.def.boards ?? []).find(x => x.id === id)
   if (b && (b.generate?.kind === 'track' || (b.spaces ?? []).some(sp => sp.props?.index !== undefined))) {
-    const n: Expr = env.numberVars.length > 0 ? ref(env.numberVars[env.numberVars.length - 1]) : 1
-    const how = env.numberVars.length > 0 ? 'that many' : 'N'
-    for (const nm of pieceNouns(env)) out.push({ id: `along-${nm}-${id}`, label: `Move ${describe(ref(nm), env) ?? nm} ${how} spaces along ${b.label || spaced(id)}`, make: mk(() => writeTrack({ piece: ref(nm), n, board: ref(id) })) })
+    const die = dieSets(env.def)[0]
+    const n: Expr = die ? rollOf(die) : env.numberVars.length > 0 ? ref(env.numberVars[env.numberVars.length - 1]) : 1
+    const how = die ? 'forward by the roll along' : `${env.numberVars.length > 0 ? 'that many' : 'N'} spaces along`
+    for (const nm of pieceNouns(env)) out.push({ id: `along-${nm}-${id}`, label: `Move ${describe(ref(nm), env) ?? nm} ${how} ${b.label || spaced(id)}`, make: mk(() => writeTrack({ piece: ref(nm), n, board: ref(id) })) })
     // The pieces a player has on it: one step for each own piece, so no pick is needed.
     if (!noPlayerHere(env)) {
       for (const c of env.def.components.filter(x => x.scope === 'player' && x.id)) {
-        out.push({ id: `alongOwn-${c.id}-${id}`, canDo: true, label: `Move your ${sentenceCase(spaced(c.id)).toLowerCase()} ${how} spaces along ${b.label || spaced(id)}`, make: mk(() => { const p = freshName(env, 'p'); return { op: 'foreach', var: p, in: writePattern('piecesOn', { who: ref('me'), board: ref(id) }, env), do: [writeTrack({ piece: ref(p), n, board: ref(id) })] } as Stmt }) })
+        out.push({ id: `alongOwn-${c.id}-${id}`, canDo: true, label: `Move your ${sentenceCase(spaced(c.id)).toLowerCase()} ${how} ${b.label || spaced(id)}`, make: mk(() => { const p = freshName(env, 'p'); return { op: 'foreach', var: p, in: writePattern('piecesOn', { who: ref('me'), board: ref(id) }, env), do: [writeTrack({ piece: ref(p), n, board: ref(id) })] } as Stmt }) })
       }
     }
   }
@@ -602,6 +596,9 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
       out.push(ofChoice(def, 'arrives', 'Lands on', { id: 'arrives', place: obj.id }, undefined, `Added rule: when a piece lands on ${s}. Choose what happens.`), ofChoice(def, 'leaves', 'Leaves', { id: 'leaves', place: obj.id }))
       break
     }
+    case 'die':
+      out.push(ofChoice(def, 'rolled', 'Is rolled', { id: 'changes', of: `${obj.id}.${FACE}` }))
+      break
     case 'piece':
       out.push(ofChoice(def, 'moves', 'Moves', { id: 'moves', piece: obj.id }))
       out.push(...changesOf(def, obj))
@@ -611,6 +608,18 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
       for (const prop of spaceProps(def)) out.push(ofChoice(def, `lands-${prop}`, `Lands on ${spaced(prop)}`, { id: 'lands', prop }))
       // The spaces somebody placed by name are reachable here too (a board painted as a grid has no names to list).
       for (const sp of ((def.boards ?? []).find(b => b.id === obj.id)?.spaces ?? [])) out.push(ofChoice(def, `space-${sp.id}`, `Lands on ${sp.label || sp.id}`, { id: 'arrives', place: `${obj.id}@${sp.id}` }))
+      // A race ends on the last space of a track: the rule comes with "its owner wins".
+      {
+        const last = lastSpaceOf(def, obj.id)
+        if (last !== undefined) {
+          const choice: EventChoice = { id: 'arrives', place: `${obj.id}@${last}` }
+          out.push({ id: 'reaches-last', label: 'Reaches the last space', phrase: eventPhrase(def, choice), choice, run: d => {
+            const r = addEventRule(d, choice)
+            const rule = r.def.rules?.[r.def.rules.length - 1]
+            return rule ? { ...r, def: { ...r.def, rules: [...(r.def.rules ?? []).slice(0, -1), { ...rule, do: [cmd('endGame', { op: 'list', items: [get(ref('piece'), 'owner')] })] }] } } : r
+          } })
+        }
+      }
       out.push(...changesOf(def, obj))
       break
     case 'value': {
@@ -678,9 +687,13 @@ export function canDoOf(def: GameDefinition, obj: { kind: ObjKind; id: string })
     for (const k of kindsIn('verb')) { const set = seedVerb(def, k.kind, who); if (typeof set !== 'string') out.push({ id: `${k.kind}${who.piece ? `-${who.piece}` : ''}`, label: label(k.title), verb: { kind: k.kind, set } }) }
   }
   const env = envForAction(def, { id: '$new' })
-  const steps = (keep: (s: Starter<Stmt>) => boolean): void => { for (const st of actionsOf(env, obj as ObjectRow).filter(keep)) out.push({ id: st.id, label: st.label, step: st }) }
+  const steps = (keep: (s: Starter<Stmt>) => boolean, of: { kind: ObjKind; id: string } = obj): void => { for (const st of actionsOf(env, of as ObjectRow).filter(keep)) out.push({ id: st.id, label: st.label, step: st }) }
   switch (obj.kind) {
-    case 'piece': verbs({ kind: 'piece', id: obj.id }); break
+    case 'piece':
+      verbs({ kind: 'piece', id: obj.id })
+      // The board's own "move your piece along it", started from the piece.
+      for (const b of def.boards ?? []) steps(x => x.id.startsWith(`alongOwn-${obj.id}-`), { kind: 'board', id: b.id })
+      break
     case 'place': verbs({ kind: 'place', id: obj.id }); steps(x => x.canDo === true); break
     case 'board': {
       const pieces = def.components.filter(c => dieSets(def).every(d => d.id !== c.id))

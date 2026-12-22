@@ -4,6 +4,7 @@ import { valueIds, valueNamed } from '../../../../engine/values'
 import { HAND, pickWords, sayExpr, spaced } from './words'
 import { Arg, bin, call, get, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lambda, lit, ref } from './ast'
 import { namesIn } from '../blocks/movesOf'
+import { dieSets, rollOf } from './dice'
 import { EnvParam, amountKinds, isListPick, itemsOf, pickClass, startNode, walkItems } from './picks'
 
 export interface Env {
@@ -571,6 +572,7 @@ function numberChoices(env: Env): Choice[] {
     for (const k of amountWords(p, env)) { const n = amountOf(p.name, k); out.push({ node: n, label: describe(n, env) ?? k }) }
   }
   for (const n of env.numberVars) out.push({ node: ref(n), label: describe(ref(n), env) ?? n })
+  for (const d of dieSets(env.def)) { const n = rollOf(d); out.push({ node: n, label: describe(n, env) ?? 'what was rolled' }) }
   for (const n of env.events) if (n === 'old' || n === 'new') out.push({ node: ref(n), label: describe(ref(n), env) ?? n })
   for (const v of env.def.vars) {
     if (v.scope === 'shared') out.push({ node: ref(v.id), label: v.label || v.id })

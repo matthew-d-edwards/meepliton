@@ -61,7 +61,7 @@ export function buildPreset(id: string, n: number, input: PresetInput = {}): Pre
     case 'dice': {
       const k = Math.max(1, Math.min(n, 50))
       const rows: ItemDef[] = Array.from({ length: k }, (_, i) => ({ id: `die${i + 1}`, props: { sides: 6 } }))
-      return { model: { origin: 'items', columns: ['sides'], rows, count: 1 }, face: { shows: ['sides'] } }
+      return { model: { origin: 'items', columns: ['sides'], rows, count: 1 }, face: { shows: ['face'] } }
     }
     case 'numbers': {
       const from = Math.trunc(input.from ?? 1)

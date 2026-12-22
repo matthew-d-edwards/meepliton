@@ -42,7 +42,7 @@ export function ThingRules({ thing, update }: { thing: Thing; update: Update }) 
         line={(k, open, toggle) => { const a = moves.find(x => x.id === k); return a ? <MoveLine a={a} open={open} onToggle={toggle} update={update} onJump={() => ws.select({ kind: 'action', id: a.id })} /> : null }} />
       <Section title="When…" plus={whenPlus} keys={rules.map(r => r.id)}
         line={(k, open, toggle) => { const r = rules.find(x => x.id === k); return r ? <RuleLine r={r} open={open} onToggle={toggle} update={update} onJump={() => ws.select({ kind: 'rule', id: r.id })} /> : null }} />
-      {(thing.kind === 'place' || thing.kind === 'value') && <StartList thing={thing} update={update} />}
+      {(thing.kind === 'place' || thing.kind === 'value' || (thing.kind === 'piece' && objOf(def, thing).kind === 'piece')) && <StartList thing={thing} update={update} />}
     </div>
   )
 }

@@ -51,7 +51,8 @@ export const isLambda = (n: unknown): n is Lambda => rec(n)?.op === 'lambda'
 export function strip<T>(n: T): T {
   return JSON.parse(JSON.stringify(n, (k, v) => (k === 'id' || k === 'note' ? undefined : v))) as T
 }
-export const keyOf = (n: unknown): string => JSON.stringify(n, (k, v) => (k === 'id' || k === 'note' ? undefined : v))
+/** A node as text for comparing: the same whatever order its keys came in (the server writes them in its own order). */
+export const keyOf = (n: unknown): string => JSON.stringify(n, (k, v) => (k === 'id' || k === 'note' ? undefined : v !== null && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v))
 
 // ── Server round trips, cached by text ───────────────────────────────────────
 

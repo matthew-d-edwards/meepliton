@@ -10,6 +10,7 @@ import { COLOURS, isSuitColumn, previewCard, readColour, readLabel, readPictureC
 import { IconBtn } from './SheetBits'
 import type { SheetModel } from './sheetModel'
 import { textOf } from './sheetModel'
+import { FACE, dieSets } from '../sentence/dice'
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
 
@@ -21,6 +22,8 @@ export function FaceControls({ def, set, model, row, update, readOnly }: { def: 
   const colour = readColour(def, set.id)
   const picture = readPictureColumn(def, set.id)
   const cols = model.columns
+  // A die also has what it shows: the number it last rolled.
+  const chips = dieSets(def).some(d => d.id === set.id) ? [FACE, ...cols] : cols
   const values = (c: string): string[] => {
     const seen: string[] = []
     for (const r of model.rows) { const t = textOf(r.props?.[c]); if (t !== '' && !seen.includes(t)) seen.push(t) }
@@ -31,7 +34,7 @@ export function FaceControls({ def, set, model, row, update, readOnly }: { def: 
 
   const toggle = (c: string): void => {
     const next = shown.includes(c) ? shown.filter(x => x !== c) : [...shown, c]
-    const ordered = cols.filter(x => next.includes(x))
+    const ordered = chips.filter(x => next.includes(x))
     update(d => writeLabel(d, set.id, ordered, suitCols))
   }
   const setColourColumn = (c: string): void => {
@@ -55,10 +58,10 @@ export function FaceControls({ def, set, model, row, update, readOnly }: { def: 
 
   const active = model.rows[Math.max(0, Math.min(row, model.rows.length - 1))]
   const card = useMemo(() => {
-    const props = { ...(set.props ?? {}), ...(active?.props ?? {}) }
+    const props = { ...(set.props ?? {}), ...(active?.props ?? {}), ...(chips.includes(FACE) ? { [FACE]: active?.props?.sides ?? 6 } : {}) }
     const name = active ? (cols.map(c => textOf(active.props?.[c])).filter(Boolean).join(' ') || active.id) : ''
     return previewCard(def, set, name, props)
-  }, [def, set, active, cols])
+  }, [def, set, active, cols, chips])
 
   const ruleHelp = useHelp('Written as a rule. Reset to choose columns.')
   const colourValues = colour.kind === 'by' ? values(colour.col) : []
@@ -74,8 +77,8 @@ export function FaceControls({ def, set, model, row, update, readOnly }: { def: 
         <div className="dz-ps-ctl" role="group" aria-label="Shows">
           <span className="dz-ps-ctl-name" aria-hidden="true">Shows</span>
           <div className="dz-ps-chips">
-            {cols.length === 0 && <span className="dz-ps-none">{'\u2014'}</span>}
-            {cols.map(c => (
+            {chips.length === 0 && <span className="dz-ps-none">{'\u2014'}</span>}
+            {chips.map(c => (
               <button key={c} type="button" className="dz-ps-chip" aria-pressed={shown.includes(c)} disabled={readOnly} onClick={() => toggle(c)}>{c}</button>
             ))}
             {label.kind === 'custom' && !readOnly && <><button type="button" className="dz-ps-chip" onClick={() => update(d => writeLabel(d, set.id, [], []))} title="Written as a rule. Reset to choose columns." aria-describedby={ruleHelp.id}>rule {'\u2715'}</button>{ruleHelp.node}</>}

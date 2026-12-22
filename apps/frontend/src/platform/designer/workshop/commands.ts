@@ -6,6 +6,7 @@ import { uniqueId, uniqueLabel } from '../fields'
 import { knownProps } from './sentence/env'
 import { assign, call, get, ref } from './sentence/ast'
 import { generalNoun } from './sentence/picks'
+import { dieSets } from './sentence/dice'
 import { dropWidgetsOf } from './grid/gridModel'
 import { withSeatColour } from './sheet/faceModel'
 import { GAME, SECTIONS, Thing, indexOfThing, nameOf, sectionOf, thingForPath } from './model'
@@ -94,8 +95,12 @@ export function addPiece(def: GameDefinition, preset: string, startPlace?: strin
       const own = preset === 'dice' ? { id: 'dice', label: 'Dice' } : { id: 'supply', label: 'Supply' }
       zone = uniqueId(own.id, ids(d.zones))
       d = { ...d, zones: [...d.zones, { id: zone, label: uniqueLabel(own.label, d.zones.map(z => z.label)), scope: 'shared', visibility: 'public', layout: 'row' }] }
-    } else zone = (d.zones.find(z => z.scope === 'shared') ?? withZone(d, 'shared').zone).id
-    if (!d.zones.some(z => z.id === zone)) d = withZone(d, 'shared').def
+    } else {
+      // Not among the dice: a place of their own is made when the only shared place holds them.
+      const free = d.zones.find(z => z.scope === 'shared' && !dieSets(d).some(x => x.zone === z.id))
+      zone = free?.id ?? uniqueId('table', ids(d.zones))
+      if (!free) d = { ...d, zones: [...d.zones, { id: zone, label: uniqueLabel('Table', d.zones.map(z => z.label)), scope: 'shared', visibility: 'public', layout: 'row' }] }
+    }
   }
   const target = d.zones.find(z => z.id === zone)
   const set: ComponentSet = preset === 'cards'

@@ -49,4 +49,18 @@ describe('palette items', () => {
     const r = addItem(def, 'tabs')
     expect(r.ok).toBe(false)
   })
+
+  it('Dice adds one die that shows what it rolled, and a piece added after it does not start among the dice', () => {
+    const blank = { schemaVersion: 5, meta: { name: 'T', minPlayers: 2, maxPlayers: 2 }, vars: [], phases: [{ id: 'play', label: 'Play', active: 'current', actions: [] }], rules: [], zones: [], components: [], actions: [] } as unknown as GameDefinition
+    const r = addItem(blank, 'dice')
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const die = r.def.components[0]
+    expect(die.items).toHaveLength(1)
+    expect(die.vars?.map(v => v.id)).toEqual(['face'])
+    expect(r.def.view?.card?.label).toBe('str(card.face)')
+    const p = addItem(r.def, 'piece')
+    expect(p.ok).toBe(true)
+    if (p.ok) expect(p.def.components[1].zone).not.toBe(die.zone)
+  })
 })
