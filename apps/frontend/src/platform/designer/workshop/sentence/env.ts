@@ -120,7 +120,7 @@ export interface WatchChoice { value: string; label: string; kind: WatchKind; of
 /** Every value a change rule can watch: values of the game and of each player, values of pieces and of places. */
 export function watchChoices(def: GameDefinition): WatchChoice[] {
   const out: WatchChoice[] = []
-  for (const v of def.vars) if (v.id && v.compute === undefined) out.push(v.scope === 'player' ? { value: `player.${v.id}`, label: `Each player\u2019s ${v.label || v.id}`, kind: 'player', of: `player.${v.id}` } : { value: v.id, label: v.label || v.id, kind: 'var', of: v.id })
+  for (const v of def.vars) if (v.id) out.push(v.scope === 'player' ? { value: `player.${v.id}`, label: `Each player\u2019s ${v.label || v.id}`, kind: 'player', of: `player.${v.id}` } : { value: v.id, label: v.label || v.id, kind: 'var', of: v.id })
   for (const c of def.components) for (const k of valueIds(c.vars)) out.push({ value: `${c.id}.${k}`, label: `${c.id}: ${k}`, kind: 'piece', of: `${c.id}.${k}` })
   for (const z of def.zones) for (const k of valueIds(z.vars)) out.push({ value: `${z.id}.${k}`, label: `${z.label || z.id}: ${k}`, kind: 'place', of: `${z.id}.${k}` })
   for (const b of def.boards ?? []) for (const k of valueIds(b.vars, 'space')) out.push({ value: `${b.id}.${k}`, label: `${b.label || b.id} (each space): ${k}`, kind: 'place', of: `${b.id}.${k}` })

@@ -69,13 +69,35 @@ export function eventPhrase(def: GameDefinition, c: EventChoice): string {
     case 'moves': return c.piece ? `${spaced(c.piece)} moves` : `Any ${noun} moves`
     case 'done': return c.action ? `${def.actions.find(a => a.id === c.action)?.label || spaced(c.action)} is done` : 'Any move is done'
     case 'refuse': return c.action ? `A player tries ${def.actions.find(a => a.id === c.action)?.label || spaced(c.action)}` : 'A player tries a move'
-    case 'changes': return c.of === undefined ? 'A value changes' : dieSets(def).some(d => c.of === `${d.id}.${FACE}`) ? `${cap(spaced(c.of.split('.')[0]))} is rolled` : `${watchChoices(def).find(w => w.of === c.of)?.label ?? (c.of.startsWith('count(') ? `The number in ${zone(c.of.slice(6, -1))}` : spaced(c.of))} changes`
+    case 'changes': return c.of === 'player.done' ? 'A player is done' : c.of === undefined ? 'A value changes' : dieSets(def).some(d => c.of === `${d.id}.${FACE}`) ? `${cap(spaced(c.of.split('.')[0]))} is rolled` : `${watchChoices(def).find(w => w.of === c.of)?.label ?? (c.of.startsWith('count(') ? `The number in ${zone(c.of.slice(6, -1))}` : spaced(c.of))} changes`
     case 'turn': return 'A player\u2019s turn starts'
     case 'clock': return 'A clock runs out'
     case 'always': return 'It becomes true that'
     case 'other': return 'Another trigger'
     default: return PHASE_EVENT_WORDS[c.id]
   }
+}
+
+/** The line a watched number passes ("Total goes over 21"): the value and the number, when the rest of the rule's `if` is just that. */
+function overOf(def: GameDefinition, e: EventRead): { label: string; n: number } | null {
+  if (e.id !== 'changes' || !e.of?.startsWith('player.')) return null
+  const v = def.vars.find(x => x.scope === 'player' && x.id === e.of?.slice(7) && x.compute !== undefined)
+  if (!v) return null
+  const r = e.rest
+  const n = isBin(r, '>') && isRef(r.left, 'new') && typeof r.right === 'number' ? r.right : typeof r === 'string' && /^new\s*>\s*(-?\d+)$/.test(r.trim()) ? Number(r.trim().replace(/^new\s*>\s*/, '')) : null
+  return n === null ? null : { label: v.label || humanName(v.id), n }
+}
+
+/**
+ * An event with the part of the rule's `if` it is made of, in words: "Total goes over 21", "Everyone is done" (the turn passes to nobody).
+ * `stem` is the same without its number, which is what the rule's id is made from, so a title follows the number and is never stored.
+ */
+export function eventWords(def: GameDefinition, e: EventRead): { phrase: string; stem: string } {
+  const over = overOf(def, e)
+  if (over) return { phrase: `${over.label} goes over ${over.n}`, stem: `${over.label} goes over` }
+  if (e.id === 'turn' && isBin(e.rest, '==') && isRef(e.rest.left, 'current') && e.rest.right === null) return { phrase: 'Everyone is done', stem: 'Everyone is done' }
+  const p = eventPhrase(def, choiceOf(e))
+  return { phrase: p, stem: p }
 }
 
 /** The id (and so the title) a rule made from an event starts with: "whenACardIsPlayedOntoPile". */
@@ -88,8 +110,8 @@ export function ruleIdFor(def: GameDefinition, c: EventChoice, phrase: string = 
 export function ruleStem(def: GameDefinition, rule: RuleDef): { stem: string; n: string } | null {
   const e = readEvent(def, rule)
   if (e.id === 'other') return null
-  const phrase = eventPhrase(def, choiceOf(e))
-  const base = ruleIdFor(def, choiceOf(e), phrase)
+  const { phrase, stem } = eventWords(def, e)
+  const base = ruleIdFor(def, choiceOf(e), stem)
   const m = rule.id.startsWith(base) ? /^(\d*)$/.exec(rule.id.slice(base.length)) : null
   return m ? { stem: `When ${phrase.charAt(0).toLowerCase()}${phrase.slice(1)}`, n: m[1] } : null
 }

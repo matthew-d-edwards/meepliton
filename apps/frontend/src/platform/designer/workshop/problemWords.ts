@@ -224,7 +224,6 @@ export const CATALOGUE: Entry[] = [
   { code: 'modifier-shape', re: /^A modifier is a lambda|^'modifiers' must|is not a valid (modifier|ability) name|^'abilities' must/, say: () => say('A power or modifier is not written right') },
   { code: 'lambda-misplaced', re: /^A lambda \(x => \.\.\.\)|does not take a lambda|needs a lambda for|do not take lambdas/, say: () => say('Has a calculation in the wrong place') },
   { code: 'counted-assign', re: /is a derived variable \(it has a 'compute'\) and cannot be assigned/, say: () => say('Tries to set a counted value') },
-  { code: 'counted-watched', re: /^'([^']+)' is a derived variable, which cannot change by itself/, say: c => say(`Watches ${q(c.name(c.m[1]))}, which is counted, not stored`) },
   { code: 'value-unknown', re: /^There is no variable '([^']+)'\.$/, say: c => say(`Watches ${q(humanId(c.m[1]))}, which no longer exists`) },
   { code: 'assign-fixed', re: /^'([^']+)' is a fixed property of a piece and cannot be assigned/, say: c => say(`${q(humanId(c.m[1]))} is fixed and cannot be changed`) },
   { code: 'assign-not-changeable', re: /^'([^']+)' is not a player variable or piece state, so it cannot be assigned|^Cannot assign to '([^']+)'/, say: c => {

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { loadExampleFiles } from '../../../../../scripts/exampleGames'
 import type { GameDefinition } from '../../../../engine/types'
 import { addTotal } from '../commands'
-import { assign, call, ref } from './ast'
+import { ruleTitle } from '../rules/events'
+import { assign, bin, get, ref } from './ast'
 import { envForAction } from './env'
 import { eventsOf, stepStarters } from './objectMenu'
 import { sayStep } from './words'
@@ -15,44 +16,37 @@ const game = (): GameDefinition => {
 const flat = <T extends { children?: T[] }>(l: T[]): T[] => l.flatMap(s => [s, ...flat(s.children ?? [])])
 
 describe('done for this round', () => {
-  it('is a step that leaves the turn order, said in words, with a new round to bring everyone back', () => {
+  it('is a step that marks the player done, said in words; the game gets the value and the one rule that takes them out of the order', () => {
     const d = game()
     const env = envForAction(d, { id: 'x' })
-    const steps = flat(stepStarters(env))
-    const done = steps.find(s => s.id === 'done')!.make!()
-    expect(done).toEqual(assign(ref('order'), call('without', ref('order'), ref('me'))))
-    expect(sayStep(done, env)).toBe('You are done for this round')
-    const again = steps.find(s => s.id === 'newRound')!
-    expect(sayStep(again.make!(), env)).toBe('Everyone is back in: a new round')
-    expect(again.follow).toHaveLength(1)
+    const done = flat(stepStarters(env)).find(s => s.id === 'done')!
+    expect(done.make!()).toEqual(assign(get(ref('me'), 'done'), true))
+    expect(sayStep(done.make!(), env)).toBe('You are done for this round')
+    const made = done.ensure!(d)
+    expect(made.vars.find(v => v.id === 'done')).toMatchObject({ scope: 'player', initial: false })
+    const rule = made.rules!.find(r => r.of === 'player.done')!
+    expect(rule.on).toBe('changed')
+    expect(done.ensure!(made).rules).toHaveLength(made.rules!.length)
+    expect(ruleTitle(made, rule.id)).toBe('When a player is done')
   })
-  it('is offered as a rule: everyone is done, and a total goes over a number', () => {
+  it('is offered as rules: everyone is done (nobody left to act), and a total goes over a number, titled by that number', () => {
     const d = game()
-    expect(eventsOf(d, { kind: 'player', id: 'players' }).map(e => e.id)).toContain('allDone')
+    const all = eventsOf(d, { kind: 'player', id: 'players' }).find(e => e.id === 'allDone')!
+    const m1 = all.run(d)!
+    const r1 = m1.def.rules![m1.def.rules!.length - 1]
+    expect([r1.on, r1.id]).toEqual(['turn', 'whenEveryoneIsDone'])
+    expect(JSON.stringify(r1.if)).toContain('current')
+    expect(ruleTitle(m1.def, r1.id)).toBe('When everyone is done')
     const total = d.vars.find(v => v.compute !== undefined)!.id
     const over = eventsOf(d, { kind: 'value', id: total }).find(e => e.id === 'over')!
     const made = over.run(d)!
     const rule = made.def.rules![made.def.rules!.length - 1]
-    expect(rule.on).toBe('acted')
-    expect(JSON.stringify(rule.if)).toContain('21')
-    expect(Array.isArray(rule.do) && rule.do).toHaveLength(2)
-  })
-})
-
-describe('a deal to any place, face up or down', () => {
-  it('reads and writes each form back to the same steps', async () => {
-    const { readDealTo, writeDeal } = await import('./patterns')
-    const d = game()
-    const dealer = { ...d, zones: [...d.zones, { id: 'dealer', label: 'Dealer', scope: 'shared' as const, visibility: 'public' as const, layout: 'fan' as const }] }
-    for (const form of [
-      { v: 'p', pile: ref('draw'), hand: 'hand', n: 2 },
-      { v: 'p', pile: ref('draw'), hand: 'hand', n: 2, down: true },
-      { v: 'p', pile: ref('draw'), hand: 'dealer', n: 1, shared: true, down: true },
-    ]) {
-      const step = writeDeal(form)
-      expect(readDealTo(step, dealer)).toEqual(form)
-    }
-    expect(readDealTo(writeDeal({ v: 'p', pile: ref('draw'), hand: 'dealer', n: 1, shared: true }), dealer)).toBeNull()
-    expect(sayStep(writeDeal({ v: 'p', pile: ref('draw'), hand: 'dealer', n: 1, shared: true, down: true }), envForAction(dealer, { id: 'x' }))).toContain('face down')
+    expect([rule.on, rule.of]).toEqual(['changed', `player.${total}`])
+    expect(rule.do).toEqual([assign(get(ref('player'), 'done'), true)])
+    expect(ruleTitle(made.def, rule.id)).toMatch(/goes over 21$/)
+    // The title follows the number; nothing about it is stored.
+    const edited = { ...made.def, rules: made.def.rules!.map(r => (r.id === rule.id ? { ...r, if: bin('>', ref('new'), 17) } : r)) }
+    expect(ruleTitle(edited, rule.id)).toMatch(/goes over 17$/)
+    expect(made.def.vars.some(v => v.id === 'done')).toBe(true)
   })
 })

@@ -6,7 +6,7 @@ import type { Expr, GameDefinition, Stmt } from '../../../../engine/types'
 import * as C from '../commands'
 import type { MenuEntry } from '../menus'
 import { addEventRule } from '../rules/addWhen'
-import { EventChoice, eventPhrase, lastSpaceOf, spaceProps } from '../rules/events'
+import { EventChoice, eventPhrase, eventWords, lastSpaceOf, spaceProps } from '../rules/events'
 import { valueIds } from '../../../../engine/values'
 import { assign, bin, call, cmd, get, hasOneOfYours, isGet, isNothing, isRef, isSomething, keyOf, lambda, lit, not, orJoin, ref } from './ast'
 import { HOOKS, dealFromTop, directionsOfBoard, startPattern, writeDeal, writePattern, writeTrack } from './patterns'
@@ -14,6 +14,7 @@ import { amountKinds, generalNoun, itemsOf, pickClass, singular } from './picks'
 import { Env, HIDDEN_COLUMNS, baseEnv, envForAction, noPlayerHere, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, inputKindsOf, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { GAME } from '../model'
 import { findTotal, numberProps, readTotal } from '../total'
+import { doneStep, ensureDone } from '../done'
 import { spaced } from './words'
 import { FACE, dieSets, rollOf, rollStep } from './dice'
 export { dieSets }
@@ -54,6 +55,8 @@ export interface Starter<T> {
   trail?: Stmt[]
   /** Steps that always go with this one (a new round also says who starts it). */
   follow?: Stmt[]
+  /** What the game must also have for the step to work (a value, a rule): made when the step is picked. */
+  ensure?: (d: GameDefinition) => GameDefinition
   /** The test adds up a number column in a place: the total is made when it is picked, unless the game has it already. */
   total?: { place: string; prop: string }
   /** A verb the game cannot do yet: it is listed greyed, with what it needs; picking it adds that (a palette item) and the menu opens again. */
@@ -253,10 +256,9 @@ function valueActions(env: Env, id: string): Starter<Stmt>[] {
 function playerActions(env: Env): Starter<Stmt>[] {
   const out: Starter<Stmt>[] = []
   if (!noPlayerHere(env)) out.push({ id: 'pass', label: 'Pass the turn to the next player', make: mk(() => assign(ref('current'), call('next', ref('me')))) })
-  // Done for this round (stand, bust, fold, pass, out): the player leaves the turn order, so the turn skips them. A new round brings everyone back.
+  // Done for this round (stand, bust, fold, pass, out): the player is marked done, and the game's one rule takes them out of the turn order, so the turn skips them.
   const who: Expr = env.playerVars.includes('player') ? ref('player') : ref(noPlayerHere(env) ? 'current' : 'me')
-  out.push({ id: 'done', label: `${noPlayerHere(env) || !isRef(who, 'me') ? sentenceCase(describe(who, env) ?? 'the player') : 'You'} ${isRef(who, 'me') ? 'are' : 'is'} done for this round`, make: mk(() => assign(ref('order'), call('without', ref('order'), who))) })
-  out.push({ id: 'newRound', label: 'Everyone is back in: a new round', make: mk(() => assign(ref('order'), ref('players'))), follow: [assign(ref('current'), call('first', ref('players')))] })
+  out.push({ id: 'done', label: `${noPlayerHere(env) || !isRef(who, 'me') ? sentenceCase(describe(who, env) ?? 'the player') : 'You'} ${isRef(who, 'me') ? 'are' : 'is'} done for this round`, make: mk(() => doneStep(who)), ensure: ensureDone })
   out.push(...questionStarters(env))
   return out
 }
@@ -661,15 +663,15 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
       if (!v) return out
       const of = v.scope === 'player' ? `player.${v.id}` : v.id
       out.push(ofChoice(def, 'changes', 'Changes', { id: 'changes', of }))
-      // A player's running total passing a line: after a move, if the player who made it is over, they are done and the turn goes on.
-      // (An engine rule cannot watch a worked-out value, so this is "a move is done" with the usual test, which is one number to change.)
+      // A player's running total passing a line: the player is done for the round. The number is the one in the rule's If.
       if (v.scope === 'player' && v.compute !== undefined && varType(v) === 'number') {
-        const phrase = `${v.label || spaced(v.id)} goes over 21`
-        const e = ofChoice(def, 'over', 'Goes over', { id: 'done', action: '' }, bin('>', get(ref('me'), v.id), 21), undefined, phrase)
-        out.push({ ...e, run: d => {
-          const r = addEventRule(d, { id: 'done', action: '' }, bin('>', get(ref('me'), v.id), 21), `Added: when ${phrase}. Change the number if you like.`, phrase)
+        const choice: EventChoice = { id: 'changes', of }
+        const rest = bin('>', ref('new'), 21)
+        const words = eventWords(def, { ...choice, rest })
+        out.push({ id: 'over', label: 'Goes over', phrase: words.phrase, choice, rest, run: d => {
+          const r = addEventRule(ensureDone(d), choice, rest, `Added: when ${words.phrase}. Change the number if you like.`, words.stem)
           const last = (r.def.rules ?? []).length - 1
-          return { ...r, def: { ...r.def, rules: (r.def.rules ?? []).map((x, i) => (i === last ? { ...x, do: [assign(ref('order'), call('without', ref('order'), ref('me'))), assign(ref('current'), call('next', ref('me')))] } : x)) } }
+          return { ...r, def: { ...r.def, rules: (r.def.rules ?? []).map((x, i) => (i === last ? { ...x, do: [doneStep(ref('player'))] } : x)) } }
         } })
       }
       break
@@ -681,8 +683,8 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
     }
     case 'player':
       out.push(ofChoice(def, 'turn', 'Turn starts', { id: 'turn' }))
-      // The turn order is who is still in: it empties when everyone is done (one watched count, so it fires once).
-      out.push(ofChoice(def, 'allDone', 'Everyone is done', { id: 'changes', of: 'count(order)' }, bin('==', ref('new'), 0), undefined, 'Everyone is done'))
+      // The turn passes to nobody when the last player is done.
+      out.push(ofChoice(def, 'allDone', 'Everyone is done', { id: 'turn' }, bin('==', ref('current'), null), undefined, 'Everyone is done'))
       break
     case 'game':
       out.push(ofChoice(def, 'always', 'Becomes true', { id: 'always' }))

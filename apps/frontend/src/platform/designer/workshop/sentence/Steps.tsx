@@ -7,7 +7,7 @@ import { addCmd } from '../palette/items'
 import { addsLabel, stay } from '../rules/addMove'
 import { WorkshopContext } from '../ctx'
 import {
-  andJoin, andList, assign, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isNothing, isRef, isSomething, keyOf, lambda, lit, not, orJoin, orList, readEmptiness, ref,
+  andJoin, andList, assign, bin, call, get, isBin, isCall, isGet, isLambda, isLit, isNot, isNothing, isRef, isSomething, keyOf, lambda, lit, not, orJoin, orList, readEmptiness, ref,
 } from './ast'
 import { Starter, conditionStarters, defaultCondition, freshName, stepStarters } from './objectMenu'
 import * as C from '../commands'
@@ -580,10 +580,12 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
     const die = dieOfRoll(env.def, t)
     if (die && isCall(s.value, 'random')) return <>Roll the <strong>{spaced(die.id)}</strong></>
     const V = (x: Expr, onC: (n: Expr) => void, label = 'New value', want?: SlotType, left?: Expr): ReactNode => (isFormula(x, env, 'any') ? <FormulaSlot label={label} node={x} env={env} ro={ro} mode="any" left={left} want={want ?? (typeOf(t, env) === 'any' ? undefined : typeOf(t, env))} onChange={onC} /> : <Chip e={x} env={env} />)
-    // Leaving the turn order is "done for this round"; everyone back in is a new round.
+    // A player's own "done" marks them done for the round (the game's rule then takes them out of the turn order); the order itself is read plainly.
+    if (isGet(t) && t.prop === 'done' && s.value === true && playerish(t.target, env))
+      return <><PickSlot label="Who is done" node={t.target} env={env} expect="player" ro={ro} onChange={n => set({ ...s, target: get(n, 'done') })} /> {isRef(t.target, 'me') ? 'are' : 'is'} done for this round</>
     if (isRef(t, 'order') && isCall(s.value, 'without') && s.value.args.length === 2 && isRef(s.value.args[0], 'order'))
-      return <><PickSlot label="Who is done" node={s.value.args[1] as Expr} env={env} expect="player" ro={ro} onChange={n => set({ ...s, value: call('without', ref('order'), n) })} /> {isRef(s.value.args[1], 'me') ? 'are' : 'is'} done for this round</>
-    if (isRef(t, 'order') && isRef(s.value, 'players')) return <>Everyone is back in: a new round</>
+      return <><PickSlot label="Who leaves" node={s.value.args[1] as Expr} env={env} expect="player" ro={ro} onChange={n => set({ ...s, value: call('without', ref('order'), n) })} /> {isRef(s.value.args[1], 'me') ? 'leave' : 'leaves'} the turn order</>
+    if (isRef(t, 'order') && isRef(s.value, 'players')) return <>Everyone is back in the turn order</>
     if (isRef(t, 'current')) {
       return describe(s.value, env) !== null && playerish(s.value, env)
         ? <>Pass the turn to <PickSlot label="Who plays next" node={s.value} env={env} expect="player" ro={ro} onChange={n => set({ ...s, value: n })} /></>
@@ -729,6 +731,7 @@ export function StepList({ steps, env, onChange, ro, addLabel = 'Step', add = tr
   // An entry that adds what it needs (a greyed verb), or that puts a piece on a space the move has no pick of yet: the pick is made first.
   const special = (st: Starter<Stmt>): boolean => {
     if (st.adds) { ws?.commit(addsLabel(st.adds), stay(addCmd(st.adds))); return true }
+    if (st.ensure && st.make && ws) { const ens = st.ensure; ws.commit('Done for this round', d => ({ def: ens(d), message: 'Added what it needs.' })); onChange([...steps, st.make(), ...(st.follow ?? [])]); return true }
     if (st.follow && st.make) { onChange([...steps, st.make(), ...st.follow]); return true }
     if (!st.newPick || !st.makeWith || !ws) return false
     const made = C.makeHere(ws.def, { kind: 'pick', actionId: cur.actionId, start: st.newPick.start, from: st.newPick.from }, st.newPick.start)

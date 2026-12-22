@@ -75,7 +75,6 @@ const SAMPLES: Sample[] = [
   S('lambda-misplaced', 'rules[0].if', 'A lambda (x => ...) is only allowed as an argument to a function that expects one.', /^Has a calculation in the wrong place$/),
   S('lambda-misplaced', 'rules[0].if', "filter() needs a lambda for 'test', written like x => expression.", /^Has a calculation in the wrong place$/),
   S('counted-assign', 'actions[0].effect', "'playable' is a derived variable (it has a 'compute') and cannot be assigned.", /^Tries to set a counted value$/),
-  S('counted-watched', 'rules[1].var', "'activeSuit' is a derived variable, which cannot change by itself; watch the variables it is computed from.", /^Watches \u201CSuit to match\u201D, which is counted, not stored$/),
   S('assign-fixed', 'actions[0].effect', "'rank' is a fixed property of a piece and cannot be assigned; declare it under the set's \"vars\" to make it changeable.", /^\u201Crank\u201D is fixed and cannot be changed$/),
   S('assign-not-changeable', 'actions[0].effect', "'hand' is not a player variable or piece state, so it cannot be assigned.", /^\u201CHand\u201D cannot be changed$/),
   S('assign-not-changeable', 'actions[0].effect', "Cannot assign to 'x': only player variables, 'team' and declared piece state can be assigned.", /^Sets \u201Cx\u201D, which no longer exists$/),

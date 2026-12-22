@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import type { ActionDef, Expr, GameDefinition, RuleDef, Script, Stmt } from '../../../engine/types'
 import { andList, keyOf, parseText } from './sentence/ast'
 import { envForAction, envForRule, type Env } from './sentence/env'
-import { choiceOf, eventPhrase, readEvent, ruleStem, ruleTitle } from './rules/events'
+import { eventWords, readEvent, ruleStem, ruleTitle } from './rules/events'
 import { humanName } from './humanName'
 import { HAND, pickWords, sayCondBrief, sayExpr, sayLead, sayLeads } from './sentence/words'
 
@@ -73,7 +73,7 @@ export function useRuleTitle(def: GameDefinition, id: string): string {
   return titleWith(def, id, useParsed(titleConds(def, id)))
 }
 
-const phraseOf = (def: GameDefinition, r: RuleDef): string | null => { const e = readEvent(def, r); return e.id === 'other' ? null : eventPhrase(def, choiceOf(e)) }
+const phraseOf = (def: GameDefinition, r: RuleDef): string | null => { const e = readEvent(def, r); return e.id === 'other' ? null : eventWords(def, e).phrase }
 const stemOf = (def: GameDefinition, id: string): string => { const r = (def.rules ?? []).find(x => x.id === id); return (r && ruleStem(def, r)?.stem) || humanName(id).replace(/ (copy|\d+)$/i, '') }
 
 /** What tells a rule's title apart: its own condition when the title is "When it becomes true that", else its condition and those of rules with the same event. */

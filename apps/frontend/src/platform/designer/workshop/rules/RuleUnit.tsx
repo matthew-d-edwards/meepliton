@@ -16,7 +16,7 @@ import { CondCard, ScriptCard } from '../sentence/Cards'
 import { FineScope, FineTune } from '../sentence/FineTune'
 import { envForRule, watchKindOf } from '../sentence/env'
 import {
-  EventChoice, EventRead, choiceOf, eventPhrase, eventWordsFor, otherWords, pieceNoun, providesText, readEvent, retitled, sameFamily, writeEvent,
+  EventChoice, EventRead, choiceOf, eventWords, eventWordsFor, otherWords, pieceNoun, providesText, readEvent, retitled, sameFamily, writeEvent,
 } from './events'
 import './rules.css'
 
@@ -77,7 +77,7 @@ function WhenRow({ path: p, def, rule: r, ev, noun, phase, readOnly, onPick, onR
         ) : (
           <button id={fieldId(`${p}.on`)} type="button" className="dz-sl dz-ru-event" aria-haspopup="listbox" aria-expanded={at !== null} aria-label="When this happens" disabled={readOnly}
             onClick={e => { const b = e.currentTarget.getBoundingClientRect(); setAt({ x: b.left, y: b.bottom + 4 }) }}>
-            {ev.id === 'other' ? `Another: ${otherWords(r)}` : eventPhrase(def, cur)}<span aria-hidden="true"> {'\u25BE'}</span>
+            {ev.id === 'other' ? `Another: ${otherWords(r)}` : eventWords(def, ev).phrase}<span aria-hidden="true"> {'\u25BE'}</span>
           </button>
         )}
         {at && (
