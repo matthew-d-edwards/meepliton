@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { GameDefinition } from '../../../engine/types'
 import { loadExamples } from '../../../../scripts/exampleGames'
 import { Picker } from './Picker'
-import { LEVEL_MAX, PickNode, findRows, fromEntries, fromSlotItems, fromStarters, levelRows, reach, typedNumber } from './pickerModel'
+import { LEVEL_MAX, PickNode, findRows, flatRows, fromEntries, fromSlotItems, fromStarters, levelRows, reach, typedNumber } from './pickerModel'
 import { whenMenu, conditionStarters, stepStarters } from './sentence/objectMenu'
 import { envForAction } from './sentence/env'
 import { slotItems } from './sentence/slotTypes'
@@ -68,6 +68,23 @@ describe('the real menus', () => {
         expect(r.top, `${name} ${k}`).toBeLessThanOrEqual(LEVEL_MAX)
         expect(r.entries, `${name} ${k}`).toBe(count(nodes))
       }
+    })
+  }
+})
+
+describe('a test under If\u2026', () => {
+  for (const [name, move] of [['fenlight', 'Raise a hut'], ['brownout', 'Put up for auction'], ['crazy-eights', ''], ['checkers', '']] as const) {
+    it(`${name}: If\u2026 is on the first level and opens onto the objects, so a test is three picks away`, () => {
+      const def = loadExamples().get(name)!
+      const env = envForAction(def, def.actions.find(a => (a.label ?? '') === move) ?? def.actions[0])
+      const nodes = fromStarters(stepStarters(env))
+      const top = levelRows(nodes, true)
+      const iff = top.find(r => r.label.startsWith('If'))
+      expect(iff?.open).toBeDefined()
+      expect(iff?.flat).toBe(true)
+      expect(flatRows(iff!.open!).filter(r => r.open).length).toBeGreaterThan(2)
+      expect(reach(nodes).clicks).toBeLessThanOrEqual(3)
+      expect(top.length).toBeLessThanOrEqual(LEVEL_MAX)
     })
   }
 })

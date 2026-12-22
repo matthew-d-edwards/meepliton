@@ -28,6 +28,8 @@ export interface PickNode<T = unknown> {
   /** Picking it asks for a name first ("New place…"). */
   ask?: { label: string; start?: string }
   children?: PickNode<T>[]
+  /** What it opens is listed as it is, without kinds in between ("If…" opens onto the objects). */
+  flat?: boolean
   disabled?: string
   value: T
 }
@@ -52,7 +54,7 @@ export interface PickRow<T = unknown> {
 const fold = (s: string): string => s.toLowerCase().replace(/[\u2019\u2018]/g, "'")
 const leaves = <T,>(ns: PickNode<T>[]): PickNode<T>[] => ns.flatMap(n => (n.children && n.children.length > 0 ? leaves(n.children) : [n]))
 const rowOf = <T,>(n: PickNode<T>, label = n.label): PickRow<T> => (n.children && n.children.length > 0
-  ? { key: n.id, label, detail: n.detail, hint: n.hint, open: n.children, disabled: n.disabled }
+  ? { key: n.id, label, detail: n.detail, hint: n.hint, open: n.children, flat: n.flat, disabled: n.disabled }
   : { key: n.id, label, detail: n.detail, hint: n.hint, node: n, disabled: n.disabled })
 
 /** The entries of a level as rows, as they are. */
@@ -173,7 +175,7 @@ const WORK_KINDS = new Set<string>([H.work, 'Work out'])
 export function fromStarters<T>(list: Starter<T>[]): PickNode<Starter<T>>[] {
   const node = (s: Starter<T>): PickNode<Starter<T>> => ({
     id: s.id, label: s.label, hint: s.description, kind: s.heading || undefined,
-    here: s.here || s.id.startsWith('obj-this-') || undefined,
+    here: s.here || s.id.startsWith('obj-this-') || undefined, flat: s.flat,
     role: s.heading === 'Make' ? 'make' : s.heading && WORK_KINDS.has(s.heading) ? 'work' : undefined,
     children: s.children?.map(node), value: s,
   })

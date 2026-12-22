@@ -34,6 +34,8 @@ export interface Starter<T> {
   children?: Starter<T>[]
   /** The Picker's Here band shows it first. */
   here?: boolean
+  /** What it opens is listed as it is, one row for each entry, with no kinds in between. */
+  flat?: boolean
   /** A thing's "Players can…" list offers it, made into a move. */
   canDo?: boolean
   /** The kind heading a first-level object sits under. */
@@ -343,8 +345,8 @@ export function stepMenu(env: Env): Starter<Stmt>[] {
   const wrapIf = (c: Starter<Expr>): Starter<Stmt> => ({ ...c, makeWith: undefined, make: c.make ? mk(() => ({ op: 'if', cond: (c.make as () => Expr)(), then: [] } as Stmt)) : undefined, children: c.children?.map(wrapIf) })
   const tests = conditionMenu(env)
   out.push(tests.length > 0
-    ? { id: 'if', label: 'If\u2026', heading: 'Steps', children: tests.map(wrapIf) }
-    : { id: 'if', label: 'If\u2026', heading: 'Steps', make: mk(() => ({ op: 'if', cond: defaultCondition(env), then: [] } as Stmt)) })
+    ? { id: 'if', label: 'If\u2026', flat: true, children: tests.map(wrapIf) }
+    : { id: 'if', label: 'If\u2026', make: mk(() => ({ op: 'if', cond: defaultCondition(env), then: [] } as Stmt)) })
   out.push({
     id: 'foreach', label: 'Repeat for each\u2026', heading: 'Steps',
     children: [
