@@ -236,6 +236,8 @@ export function RulesSection(props: SectionProps) {
     if (thing) { ui.setRulesExpanded(thing.id); ws.select(thing) } else if (selected.kind !== 'game') ws.select(GAME)
   }
   const s: Shared = { def, update, open, toggle, readOnly }
+  // A rule a library card made is shown by its card, once.
+  const cardRules = new Set(blocksOf(def).filter(b => kindOf(b.kind)?.group === 'mech').flatMap(b => b.owns.rules ?? []))
   const endIds = (def.rules ?? []).filter(r => namesIn(r.do).has('endGame')).map(r => r.id)
   const whenTree = useMemo(() => whenMenu(def), [def])
   const whenPlus = { entries: whenTree.entries, run: (id: string) => { const w = whenTree.byId.get(id); if (w) ws.commit(w.phrase, w.run) } }
@@ -269,7 +271,7 @@ export function RulesSection(props: SectionProps) {
           </ol>
         </section>
 
-        <Section title="During the game" keys={ov.rules.filter(id => !endIds.includes(id))} limit={Infinity} plus={whenPlus}
+        <Section title="During the game" keys={ov.rules.filter(id => !endIds.includes(id) && !cardRules.has(id))} limit={Infinity} plus={whenPlus}
           line={k => { const r = (def.rules ?? []).find(x => x.id === k); const t: Thing = { kind: 'rule', id: k }; return r ? <RuleLine r={r} open={open === thingKey(t)} onToggle={() => toggle(thingKey(t), t)} update={update} chips /> : null }} />
 
         <Section title="Game end" focus="pseudo:end" keys={[...endIds, ended ? 'winner' : 'noend', 'comfort']} limit={Infinity} plus={endPlus}

@@ -405,7 +405,7 @@ export const drawKind: BlockKind = {
     const most = Math.max(1, num(s, 'most', 1))
     const amount = most > 1 ? 'howMany' : '1'
     // The move itself comes first, in the plainest form (a draw from an empty pile takes nothing); the pile is filled again as soon as it runs out.
-    lines.push(`move(take(reverse(${from.id}), ${amount}), me.${to.id});\nlog(me.name + ${most > 1 ? `" takes " + str(howMany) + (howMany == 1 ? ${text(` ${one}.`)} : ${text(` ${plural}.`)})` : text(` ${tokens ? 'takes' : 'draws'} a ${one}.`)});`)
+    lines.push(`move(take(reverse(${from.id}), ${amount}), me.${to.id});\nlog(me.name + ${most > 1 ? `" takes " + str(howMany) + (howMany == 1 ? ${text(` ${one}.`)} : ${text(` ${plural}.`)})` : text(`: ${str(s, 'name') || (tokens ? `Take ${tokens}` : 'Draw')}`)});`)
     if (refill) lines.push(`if (count(${from.id}) == 0 and count(${refill}) > 1) {\n  var keep = last(${refill});\n  move(${refill}, ${from.id});\n  move(keep, ${refill});\n  shuffle(${from.id});\n}`)
     if (ends) lines.push('current = next(me);')
     const need = refill ? `count(${from.id}) > 0 or count(${refill}) > 1` : `count(${from.id}) > 0`
