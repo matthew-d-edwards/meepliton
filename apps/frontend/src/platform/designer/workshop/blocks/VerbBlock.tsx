@@ -43,7 +43,7 @@ export function VerbBlock({ block: b }: { block: BuilderBlock }) {
       <BlockCard block={b} kind={k} status={status} risk={removalRisk(def, b)} questions={k.controls(def, b.set)} readOnly={readOnly} extra={extra}
         onChange={set => run(`Change ${k.title}`, d => changeSettings(d, b.id, resetFor(d, b, set)))}
         onRemove={() => run(`Remove ${k.title}`, d => removeBlock(d, b.id))}
-        onDetach={() => run('Keep my edits', d => detachBlock(d, b.id))}
+        onDetach={() => run('Edits kept as plain rules', d => detachBlock(d, b.id))}
         onReset={() => run(`Reset ${k.title}`, d => resetBlock(d, b.id))} />
     </ul>
   )

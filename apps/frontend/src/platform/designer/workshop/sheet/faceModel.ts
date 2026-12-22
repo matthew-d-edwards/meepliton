@@ -145,7 +145,7 @@ export function previewCard(def: GameDefinition, set: ComponentSet, name: string
   const clean: Record<string, PropValue | PropValue[]> = {}
   for (const [k, v] of Object.entries(props)) if (v !== undefined) clean[k] = v
   return {
-    id: 'sheet-preview', label: text, color, image: resolveImage(def, imageText || undefined), outline: 'rect', aspect: 70, rotation: 0,
+    id: 'sheet-preview', label: readShape(def) === 'disc' ? '' : text, color, image: resolveImage(def, imageText || undefined), ...(readShape(def) === 'disc' ? { outline: 'round' as const, aspect: 100 } : { outline: 'rect' as const, aspect: 70 }), rotation: 0,
     props: clean, ...(faceKind ? { face: faceKind } : {}),
   }
 }
