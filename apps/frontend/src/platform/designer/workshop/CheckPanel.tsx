@@ -42,8 +42,8 @@ export function ProblemList({ def, items, jump, commit, readOnly }: ListProps) {
             {g.items.map(p => (
               <li key={p.id} className="dz-pb-row" data-severity={p.severity} data-code={p.code}>
                 <span className="dz-pb-said">
-                  <span aria-hidden="true">{p.severity === 'error' ? '\u2716 ' : '\u25B2 '}</span>
-                  <span className="sr-only">{p.severity === 'error' ? 'Problem: ' : 'Warning: '}</span>
+                  <span aria-hidden="true">{p.severity === 'error' ? '\u2716 ' : p.severity === 'todo' ? '\u25CB ' : '\u25B2 '}</span>
+                  <span className="sr-only">{p.severity === 'error' ? 'Problem: ' : p.severity === 'todo' ? 'To do: ' : 'Warning: '}</span>
                   <strong className="dz-pb-thing">{p.thing}</strong> {'\u00B7'} {p.text}
                   {p.count > 1 && <span className="dz-pb-count"><span aria-hidden="true"> {'\u00D7'}{p.count}</span><span className="sr-only">{`, ${p.count} times`}</span></span>}
                 </span>

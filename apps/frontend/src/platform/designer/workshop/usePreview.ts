@@ -1,7 +1,7 @@
 // Keeps the live table up to date: debounced, one request at a time, and always remembers the last good table.
 import { useEffect, useRef, useState } from 'react'
 import type { Diagnostic, GameDefinition } from '../../../engine/types'
-import { PreviewResponse, Variant, fetchPreview, variantBody } from './previewApi'
+import { PreviewResponse, Variant, fetchPreview, previewable, variantBody } from './previewApi'
 
 export interface PreviewState {
   /** The last table that worked; kept on screen while a new one loads or when the game is broken. */
@@ -30,7 +30,7 @@ export function usePreview(def: GameDefinition | null, seed: number, players: nu
       const c = new AbortController()
       ctrl.current = c
       setState(s => ({ ...s, loading: true }))
-      fetchPreview({ content: def, seed, players, ...variantBody(variant) }, c.signal)
+      fetchPreview({ content: previewable(def), seed, players, ...variantBody(variant) }, c.signal)
         .then(out => {
           if (mine !== seq.current) return
           if (out.ok) setState({ good: out.response, loading: false, stale: false, message: null, diagnostics: out.response.diagnostics ?? [] })

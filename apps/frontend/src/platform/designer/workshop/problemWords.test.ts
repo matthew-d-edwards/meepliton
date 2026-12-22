@@ -5,6 +5,7 @@ import { appendAfter } from './flow/flowModel'
 import { CATALOGUE, CODE_COUNT, applyFix, blockWords, explain, groupProblems, humanId, ownProblems, plainRuntime, problemsOf } from './problemWords'
 import { buildFlow } from './flow/flowModel'
 import { addBlock } from './blocks/blockModel'
+import { previewable } from './previewApi'
 
 const examples = loadExamples()
 const crazy = examples.get('crazy-eights') as GameDefinition
@@ -17,7 +18,7 @@ const S = (code: string, path: string, message: string, say: RegExp, extra: Part
 
 const SAMPLES: Sample[] = [
   // The ten the Workshop meets most
-  S('stage-no-way-on', 'phases[0]', "Phase 'play' has no actions, so its 'entered' rule must move on with goto(...), enter(...), leave() or end the game.", /^Has no moves and nowhere to go next$/),
+  S('stage-no-way-on', 'phases[0]', "Phase 'play' has no actions, so its 'entered' rule must move on with goto(...), enter(...), leave() or end the game.", /^No moves yet$/),
   S('unknown-name', 'rules[0].if', "Unknown name 'discard'.", /^Uses \u201Cdiscard\u201D, which no longer exists$/, { section: 'Rules' }),
   S('stage-unknown-move', 'phases[0].actions', "Unknown action 'sneak'.", /^Allows \u201Csneak\u201D, which no longer exists$/, { fix: 'Remove it' }),
   S('move-in-no-stage', 'actions[3]', "Action 'pass' is not listed in any phase, so it can never be played.", /^Cannot be played: no stage allows it$/, { fix: 'Allow in Play' }),
@@ -197,7 +198,7 @@ describe('every message the server can send becomes a sentence', () => {
   it('names the thing by its label and never by its id', () => {
     const p = explain(crazy, { severity: 'error', path: 'phases[0]', message: "Phase 'play' has no actions, so its 'entered' rule must move on with goto(...), enter(...), leave() or end the game." })
     expect(p.thing).toBe('Play')
-    expect(p.sentence).toBe('Play \u00B7 Has no moves and nowhere to go next')
+    expect(p.sentence).toBe('Play \u00B7 No moves yet')
     const q = explain(crazy, { severity: 'warning', path: 'actions[1]', message: "Action 'playEight' is not listed in any phase, so it can never be played." })
     expect(q.thing).toBe('Play an 8')
   })
@@ -237,6 +238,32 @@ describe('every message the server can send becomes a sentence', () => {
   })
 })
 
+describe('a to-do is not an error', () => {
+  const blank = { schemaVersion: 5, meta: { name: 'Blank', description: '', minPlayers: 2, maxPlayers: 4 }, components: [], zones: [], vars: [], actions: [],
+    phases: [{ id: 'play', label: 'Play', active: 'current', actions: [] }] } as unknown as GameDefinition
+  it('no moves and no way to win are to-dos with their fix', () => {
+    const msg = "Phase 'play' has no actions, so its 'entered' rule must move on with goto(...), enter(...), leave() or end the game."
+    const moves = explain(blank, { severity: 'error', path: 'phases[0]', message: msg })
+    expect(moves).toMatchObject({ severity: 'todo', text: 'No moves yet', fix: { kind: 'addMove', label: 'Add a move', arg: 'play' } })
+    expect(applyFix(blank, moves)?.def.actions).toHaveLength(1)
+    const end = ownProblems(blank).find(p => p.code === 'no-end')
+    expect(end).toMatchObject({ severity: 'todo', text: 'No way to win yet', fix: null })
+    expect(problemsOf(blank, []).every(p => p.severity === 'todo')).toBe(true)
+  })
+  it('offers "Add an end rule" when the game has a track', () => {
+    const d = { ...blank, boards: [{ id: 'track', label: 'Track', generate: { kind: 'track', count: 10 } }] } as unknown as GameDefinition
+    const end = ownProblems(d).find(p => p.code === 'no-end')
+    expect(end?.fix).toEqual({ kind: 'addEnd', label: 'Add an end rule' })
+    const r = applyFix(d, end!)
+    expect(JSON.stringify(r?.def.rules)).toContain('endGame')
+  })
+  it('the table is drawn from a copy with one do-nothing move in an empty stage', () => {
+    const p = previewable(blank)
+    expect(p.phases[0].actions).toEqual(['todo'])
+    expect(blank.actions).toHaveLength(0)
+  })
+})
+
 describe('what the Workshop works out itself', () => {
   const blankWith = (effect: string): GameDefinition => ({ schemaVersion: 5, meta: { name: 'Blank', description: '', minPlayers: 2, maxPlayers: 2 }, components: [], zones: [], vars: [],
     phases: [{ id: 'play', label: 'Play', active: 'current', actions: ['score'] }],
@@ -246,14 +273,14 @@ describe('what the Workshop works out itself', () => {
     const blank = blankWith('me.score += 1; current = next(me);')
     const added = appendAfter(blank, 'play')
     if (!added.ok) throw new Error(added.reason)
-    const own = ownProblems(added.def)
+    const own = ownProblems(added.def).filter(p => p.severity !== 'todo')
     expect(own).toHaveLength(1)
     expect(own[0].sentence).toBe('New stage \u00B7 Not reached \u00B7 nothing leads here')
     expect(own[0].fix).toEqual({ kind: 'connect', label: 'Connect', arg: added.stageId })
     expect(own[0].target.thing).toEqual({ kind: 'stage', id: added.stageId })
     const fixed = applyFix(added.def, own[0])
     expect(fixed).not.toBeNull()
-    expect(ownProblems(fixed!.def)).toEqual([])
+    expect(ownProblems(fixed!.def).filter(p => p.severity !== 'todo')).toEqual([])
     expect(buildFlow(fixed!.def).stages.every(s => s.reached === 'yes')).toBe(true)
     expect(fixed!.def.actions[0].effect).toContain('me.score += 1;')
   })
@@ -279,6 +306,7 @@ describe('what the Workshop works out itself', () => {
     const d = clone(crazy)
     d.phases = [...d.phases, { id: 'extra', label: 'Extra', active: 'current', actions: [] }]
     const p = explain(d, { severity: 'error', path: 'phases[1]', message: "Phase 'extra' has no actions, so its 'entered' rule must move on with goto(...), enter(...), leave() or end the game." })
+    expect(p).toMatchObject({ severity: 'todo', text: 'No moves yet' })
     expect(p.fix).toEqual({ kind: 'sendOn', label: 'Send on to Play', arg: 'extra' })
     const r = applyFix(d, p)
     expect(r?.def.phases[1].rules?.[0].do).toBe('goto("play");')

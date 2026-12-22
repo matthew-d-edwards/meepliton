@@ -13,12 +13,15 @@ import { withGoto } from './flow/nextModel'
 import { blocksOf, ownerOf, resetBlock, statusOf } from './blocks/blockModel'
 import { kindOf } from './blocks/registry'
 import { changesTurn } from './sentence/env'
+import { namesIn } from './blocks/movesOf'
+import { lastSpaceOf } from './rules/events'
+import { eventsOf } from './sentence/objectMenu'
 import { GAME, Thing, nameOf, thingForPath, thingKey } from './model'
 import { SECTION_META, SectionId, sectionForPath } from './sectionMap'
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
-export type FixKind = 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'passTurn'
+export type FixKind = 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'passTurn'
 /** A one-click repair. `arg` is the id it needs (a stage, an action). */
 export interface ProblemFix { kind: FixKind; label: string; arg?: string }
 
@@ -35,7 +38,8 @@ export interface Problem {
   id: string
   /** The catalogue entry that made the sentence (`fallback` when none did). */
   code: string
-  severity: 'error' | 'warning'
+  /** `todo`: not wrong, just not done yet (no moves, no way to win). */
+  severity: 'error' | 'warning' | 'todo'
   /** The name of the thing it is about, such as "Play card" or "The game". */
   thing: string
   /** What is wrong, in at most about ten words. */
@@ -116,7 +120,7 @@ function targetOf(def: GameDefinition, path: string): { target: ProblemTarget; l
 
 // ── The catalogue ────────────────────────────────────────────────────────────
 
-interface Said { text: string; fix?: ProblemFix; severity?: 'error' | 'warning' }
+interface Said { text: string; fix?: ProblemFix; severity?: 'error' | 'warning' | 'todo' }
 interface Ctx { def: GameDefinition; d: Diagnostic; path: string; m: RegExpExecArray; label: string; thing: Thing; name: (id: string) => string }
 
 interface Entry { code: string; re: RegExp; say: (c: Ctx) => Said }
@@ -129,18 +133,19 @@ const nextOther = (def: GameDefinition, id: string): PhaseDef | undefined => {
 const say = (text: string, fix?: ProblemFix): Said => ({ text, fix })
 
 /** Only when nothing in the stage's start script already moves on, so the fix never writes over what the designer wrote. */
+const startIsEmpty = (def: GameDefinition, id: string): boolean => {
+  const start = phaseScript(def.phases.find(p => p.id === id), 'entered')
+  return start === undefined || (typeof start === 'string' && start.trim() === '') || (Array.isArray(start) && start.length === 0)
+}
 function canSendOn(def: GameDefinition, id: string): PhaseDef | undefined {
-  const stage = def.phases.find(p => p.id === id)
-  const start = phaseScript(stage, 'entered')
-  if (!stage || (start !== undefined && !(typeof start === 'string' && start.trim() === '') && !(Array.isArray(start) && start.length === 0))) return undefined
-  return nextOther(def, id)
+  return startIsEmpty(def, id) ? nextOther(def, id) : undefined
 }
 
 export const CATALOGUE: Entry[] = [
   // Stages and how play moves on
   { code: 'stage-no-way-on', re: /^Phase '([^']+)' has no actions, so its 'entered' rule must move on/, say: c => {
     const to = canSendOn(c.def, c.m[1])
-    return say('Has no moves and nowhere to go next', to ? { kind: 'sendOn', label: `Send on to ${labelOfId(c.def, to.id)}`, arg: c.m[1] } : undefined)
+    return { text: 'No moves yet', severity: 'todo', fix: to ? { kind: 'sendOn', label: `Send on to ${labelOfId(c.def, to.id)}`, arg: c.m[1] } : startIsEmpty(c.def, c.m[1]) ? { kind: 'addMove', label: 'Add a move', arg: c.m[1] } : undefined }
   } },
   { code: 'stage-simultaneous-stuck', re: /^Simultaneous phase '([^']+)' has no 'resolved' rule/, say: () => say('Everyone chooses, but nothing moves on') },
   { code: 'stage-unknown-move', re: /^Unknown action '([^']+)'\.$/, say: c => (/\.actions$/.test(c.path)
@@ -293,7 +298,7 @@ export function explain(def: GameDefinition, d: Diagnostic, index = 0): Problem 
   const group = SECTION_META[target.section].label
   const line = d.line ? ` (line ${d.line}${d.column ? `, column ${d.column}` : ''})` : ''
   return {
-    id: `s${index}:${d.path}:${code}`, code, severity: d.severity, thing: label, text: text + (said ? '' : line), count: 1, sentence: `${label} \u00B7 ${text}`, group, target,
+    id: `s${index}:${d.path}:${code}`, code, severity: said?.severity ?? d.severity, thing: label, text: text + (said ? '' : line), count: 1, sentence: `${label} \u00B7 ${text}`, group, target,
     fix: said?.fix ?? null, details: d.message + (d.setting ? ` (only with ${d.setting})` : '') + line, source: 'server',
   }
 }
@@ -338,6 +343,11 @@ export function turnNeverPasses(def: GameDefinition, ph: PhaseDef): boolean {
   return !changesTurn([...mine.map(a => a.effect), def.rules?.map(r => r.do), def.procedures?.map(p => p.body), def.phases.map(p => p.rules?.map(r => r.do))])
 }
 
+/** Something in the game ends it: a rule, a move or a stage says so, or the game has a final score. */
+const hasEnd = (def: GameDefinition): boolean => def.result?.score !== undefined || namesIn([def.actions, def.rules, def.setup, def.phases, def.procedures, def.functions]).has('endGame')
+/** A way to win that is obvious: first to the last space of a track. */
+const endFix = (def: GameDefinition): ProblemFix | null => ((def.boards ?? []).some(b => lastSpaceOf(def, b.id) !== undefined) ? { kind: 'addEnd', label: 'Add an end rule' } : null)
+
 /** The problems found by reading the definition itself (no server): a stage nothing leads to, and blocks that are broken. */
 export function ownProblems(def: GameDefinition): Problem[] {
   const out: Problem[] = []
@@ -348,6 +358,7 @@ export function ownProblems(def: GameDefinition): Problem[] {
       out.push(stageProblem(def, s.id, 'Not reached \u00B7 nothing leads here', 'stage-not-reached', connectFrom(def, s.id) ? { kind: 'connect', label: 'Connect', arg: s.id } : null))
     }
   }
+  if (!hasEnd(def)) out.push({ ...ownProblem(def, 'result', 'game', 'No way to win yet', 'no-end', endFix(def)), severity: 'todo' })
   for (const s of def.phases) if (turnNeverPasses(def, s)) out.push(stageProblem(def, s.id, 'Turn never passes', 'turn-never-passes', { kind: 'passTurn', label: 'Pass after each move', arg: s.id }))
   def.actions.forEach((a, i) => {
     const e = a.effect
@@ -394,7 +405,8 @@ export function problemsOf(def: GameDefinition, diags: Diagnostic[]): Problem[] 
     const same = merged.find(m => m.severity === p.severity && m.thing === p.thing && m.text === p.text && m.target.section === p.target.section)
     if (same) same.count += 1; else merged.push(p)
   }
-  return merged.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'error' ? -1 : 1))
+  const rank = (p: Problem): number => (p.severity === 'error' ? 0 : p.severity === 'warning' ? 1 : 2)
+  return merged.sort((a, b) => rank(a) - rank(b))
 }
 
 export interface ProblemGroup { heading: string; section: SectionId; items: Problem[] }
@@ -449,6 +461,11 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
       return { def: { ...def, actions: def.actions.map(a => (ids.has(a.id) ? { ...a, effect: C.withPass(a.effect) } : a)) }, select: { kind: 'stage', id: ph.id }, message: 'Every move here now passes the turn.' }
     }
     case 'addStage': return C.addStage(def)
+    case 'addMove': return C.addAction(def, fix.arg)
+    case 'addEnd': {
+      const b = (def.boards ?? []).find(x => lastSpaceOf(def, x.id) !== undefined)
+      return b ? eventsOf(def, { kind: 'board', id: b.id }).find(e => e.id === 'reaches-last')?.run(def) ?? null : null
+    }
     case 'showValue': return C.setValue(def, fix.arg ?? '', { show: true }, `${labelOfId(def, fix.arg ?? '')} is now shown.`)
     default: return null
   }

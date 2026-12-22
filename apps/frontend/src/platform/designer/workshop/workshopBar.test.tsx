@@ -8,7 +8,7 @@ const bar = (tryFirst?: () => void): string => renderToStaticMarkup(
   <MemoryRouter>
     <WorkshopBar name="Race" chip={null} onMakeCopy={() => undefined} readOnly={false} save={{ text: 'Saved', icon: '', state: 'saved', dirty: false, run: () => undefined }}
       undo={{ can: false, label: '', run: () => undefined }} redo={{ can: false, label: '', run: () => undefined }}
-      problems={{ total: 0, hasError: false, checking: false, open: false, toggle: () => undefined, popover: null, buttonRef: createRef() }}
+      problems={{ total: 0, todo: 0, hasError: false, checking: false, open: false, toggle: () => undefined, popover: null, buttonRef: createRef() }}
       play={{ label: 'Play now', busy: false, run: () => undefined, tryFirst }} onBack={() => undefined}
       more={{ entries: [], buttonRef: createRef(), historyPopover: null }} />
   </MemoryRouter>)

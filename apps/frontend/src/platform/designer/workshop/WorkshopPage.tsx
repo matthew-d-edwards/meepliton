@@ -46,7 +46,7 @@ import { WorkshopBar } from './WorkshopBar'
 import type { MoreEntryDef } from './WorkshopBar'
 import { setRuleText, useRuleText } from './advanced'
 import { CheckList, ProblemList } from './CheckPanel'
-import { ownProblems } from './problemWords'
+import { explain, ownProblems } from './problemWords'
 import { checkEntries, findStuckGame, useStuckCheck } from './stuckCheck'
 import { SectionRail } from './SectionRail'
 import { SECTION_IDS, SECTION_META, SectionId, StoredUi, loadUi, opensDrawer, parseSection, saveUi, sectionForPath, sectionForThing, thingFromKey } from './sectionMap'
@@ -458,7 +458,10 @@ export default function WorkshopPage() {
 
   // ── Problems ──────────────────────────────────────────────────────────────
   const problems = useMemo(() => (definition ? problemsByThing(definition, diagnostics) : new Map()), [definition, diagnostics])
-  const errorCount = diagnostics.filter(d => d.severity === 'error').length
+  // A to-do (no moves yet) is listed behind the badge but is not an error: it never blocks the table or the checks.
+  const todoDiags = useMemo(() => (definition ? diagnostics.filter(d => explain(definition, d).severity === 'todo') : []), [definition, diagnostics])
+  const hardDiags = useMemo(() => diagnostics.filter(d => !todoDiags.includes(d)), [diagnostics, todoDiags])
+  const errorCount = hardDiags.filter(d => d.severity === 'error').length
   const lastCount = useRef<number | null>(null)
   useEffect(() => {
     const n = diagnostics.length
@@ -589,9 +592,9 @@ export default function WorkshopPage() {
   const prevSection = useRef<SectionId | null>(null)
   const problemsIn = useMemo(() => {
     const out: Record<SectionId, number> = { start: 0, board: 0, rules: 0, look: 0, try: 0, share: 0 }
-    for (const d of diagnostics) out[sectionForPath(d.path)]++
+    for (const d of hardDiags) out[sectionForPath(d.path)]++
     return out
-  }, [diagnostics])
+  }, [hardDiags])
   useEffect(() => {
     if (!loaded) return undefined
     const first = prevSection.current === null
@@ -723,7 +726,8 @@ export default function WorkshopPage() {
   const [finding, setFinding] = useState(false)
   const [findMessage, setFindMessage] = useState<string | null>(null)
   const findCtl = useRef<AbortController | null>(null)
-  const problemTotal = diagnostics.length + own.length + entries.length
+  const problemTotal = hardDiags.length + own.filter(p => p.severity !== 'todo').length + entries.length
+  const todoTotal = todoDiags.length + own.filter(p => p.severity === 'todo').length
   const stuckSeen = useRef(false)
   useEffect(() => {
     const stuck = entries.some(e => e.kind === 'stuck')
@@ -1038,7 +1042,7 @@ export default function WorkshopPage() {
               undo={{ can: history.canUndo && !readOnly, label: history.entries[history.index]?.label ?? '', run: undo }}
               redo={{ can: history.canRedo && !readOnly, label: history.entries[history.index + 1]?.label ?? '', run: redo }}
               problems={{
-                total: problemTotal, hasError: errorCount > 0 || entries.some(e => e.kind !== 'limit'), checking: check.state === 'waiting' || check.state === 'running',
+                total: problemTotal, todo: todoTotal, hasError: errorCount > 0 || entries.some(e => e.kind !== 'limit'), checking: check.state === 'waiting' || check.state === 'running',
                 open: problemsOpen, toggle: () => setProblemsOpen(o => !o), buttonRef: problemsBtn,
                 popover: problemsOpen ? (
                   <div className="dz-pop dz-pop-wide" id="dz-problems-pop" role="dialog" aria-label="Problems" onKeyDown={e => { if (e.key === 'Escape') setProblemsOpen(false) }}>

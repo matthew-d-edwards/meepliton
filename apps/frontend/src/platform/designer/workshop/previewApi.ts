@@ -1,6 +1,7 @@
 // The preview endpoint (POST /api/designer/preview). The whole wire shape lives in this one file.
 import type { CustomView, Diagnostic, GameDefinition, OptionValue } from '../../../engine/types'
 import { ApiError } from '../api'
+import { phaseScript } from '../../../engine/phaseRules'
 
 export interface PreviewRequest {
   content: GameDefinition
@@ -100,3 +101,18 @@ export async function fetchPreview(req: PreviewRequest, signal?: AbortSignal): P
 }
 
 export { ApiError }
+
+/**
+ * A stage with no moves is a to-do, not an error: the table is still drawn. The copy sent to be drawn gives such a stage one move that
+ * does nothing; the saved game is untouched.
+ */
+export function previewable(def: GameDefinition): GameDefinition {
+  const empty = def.phases.filter(p => (p.actions ?? []).length === 0 && phaseScript(p, 'entered') === undefined)
+  if (empty.length === 0) return def
+  const id = def.actions.some(a => a.id === 'todo') ? '$todo' : 'todo'
+  return {
+    ...def,
+    actions: [...def.actions, { id, label: 'No moves yet', params: [], require: [], effect: [] }],
+    phases: def.phases.map(p => (empty.includes(p) ? { ...p, actions: [id] } : p)),
+  }
+}

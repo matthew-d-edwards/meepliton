@@ -18,7 +18,7 @@ interface Props {
   save: { text: string; icon: string; state: string; dirty: boolean; run: () => void }
   undo: { can: boolean; label: string; run: () => void }
   redo: { can: boolean; label: string; run: () => void }
-  problems: { total: number; hasError: boolean; checking: boolean; open: boolean; toggle: () => void; popover: ReactNode; buttonRef: RefObject<HTMLButtonElement> }
+  problems: { total: number; todo: number; hasError: boolean; checking: boolean; open: boolean; toggle: () => void; popover: ReactNode; buttonRef: RefObject<HTMLButtonElement> }
   /** `tryFirst`: a game that needs other players is tried alone first, so Try it leads and Play now (a room that waits for people) follows. */
   play: { label: string; busy: boolean; run: () => void; tryFirst?: () => void }
   onBack: (e: MouseEvent<HTMLAnchorElement>) => void
@@ -40,8 +40,9 @@ export function WorkshopBar({ name, addOnOf, chip, onMakeCopy, readOnly, save, u
       more.buttonRef.current?.focus()
     }, 0)
   }
-  const problemIcon = problems.hasError ? '\u25B2' : problems.total > 0 ? '\u25B3' : problems.checking ? '\u21BB' : '\u2713'
-  const problemLabel = problems.total > 0 ? `${problems.total} problem${problems.total === 1 ? '' : 's'}, open list` : problems.checking ? 'Checking for problems' : 'No problems'
+  const problemIcon = problems.hasError ? '\u25B2' : problems.total > 0 ? '\u25B3' : problems.todo > 0 ? '\u25CB' : problems.checking ? '\u21BB' : '\u2713'
+  const shown = problems.total > 0 ? problems.total : problems.todo
+  const problemLabel = problems.total > 0 ? `${problems.total} problem${problems.total === 1 ? '' : 's'}, open list` : problems.todo > 0 ? `${problems.todo} to do, open list` : problems.checking ? 'Checking for problems' : 'No problems'
   return (
     <header className="dz-bar" role="banner">
       <Link to="/designer" className="dz-icon-btn dz-tap dz-bar-back" aria-label="Back to all games" title="Back to all games" onClick={onBack}><Icon name="back" /></Link>
@@ -59,9 +60,9 @@ export function WorkshopBar({ name, addOnOf, chip, onMakeCopy, readOnly, save, u
         </div>
       )}
       <div className="dz-popwrap">
-        <button type="button" ref={problems.buttonRef} className={`dz-quiet dz-problems-btn${problems.total > 0 ? ' dz-has-problems' : ''}`} aria-expanded={problems.open} aria-controls="dz-problems-pop" aria-label={problemLabel}
+        <button type="button" ref={problems.buttonRef} className={`dz-quiet dz-problems-btn${problems.total > 0 ? ' dz-has-problems' : ''}${problems.total === 0 && problems.todo > 0 ? ' dz-has-todo' : ''}`} aria-expanded={problems.open} aria-controls="dz-problems-pop" aria-label={problemLabel}
           title={problemLabel} onClick={problems.toggle}>
-          <span aria-hidden="true">{problemIcon}{problems.total > 0 ? ` ${problems.total}` : ''}</span>
+          <span aria-hidden="true">{problemIcon}{shown > 0 ? ` ${shown}` : ''}</span>
         </button>
         {problems.popover}
       </div>

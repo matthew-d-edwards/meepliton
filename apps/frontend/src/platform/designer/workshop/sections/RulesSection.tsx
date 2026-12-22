@@ -74,7 +74,7 @@ function StepSettings({ s, ph, i, last }: { s: Shared; ph: PhaseDef; i: number; 
         <ul className="dz-pb-rows dz-ri-problems" aria-label="Problems with this step">
           {said.map(p => (
             <li key={p.id} className="dz-pb-row" data-severity={p.severity} data-code={p.code}>
-              <span className="dz-pb-said"><span aria-hidden="true">{p.severity === 'error' ? '\u2716 ' : '\u25B2 '}</span><span className="sr-only">{p.severity === 'error' ? 'Problem: ' : 'Warning: '}</span>{p.text}</span>
+              <span className="dz-pb-said"><span aria-hidden="true">{p.severity === 'error' ? '\u2716 ' : p.severity === 'todo' ? '\u25CB ' : '\u25B2 '}</span><span className="sr-only">{p.severity === 'error' ? 'Problem: ' : p.severity === 'todo' ? 'To do: ' : 'Warning: '}</span>{p.text}</span>
               {p.fix && !readOnly && <span className="dz-pb-acts"><button type="button" className="btn btn-secondary btn-sm dz-tap dz-pb-fix" onClick={() => ws.commit(p.fix?.label ?? 'Fix', d => applyFix(d, p))}>{p.fix.label}</button></span>}
             </li>
           ))}
