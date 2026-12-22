@@ -8,6 +8,7 @@ import type { MakeSpec } from '../commands'
 import { Choice, Env, amountPicks, boardChoices, choicesFor, noPlayerHere, declaredChoices, isPlayerBoard, describe, knownProps, valueNameOf, listPicks, playerRange, playerish, withNumber, withPiece, withPlayer } from './env'
 import { spaced } from './words'
 import { EnvParam, generalNoun, itemsOf, pickClass, walkItems } from './picks'
+import { bareWords, directWho, whoOf, withWho } from './who'
 import { PATTERNS, readPattern } from './patterns'
 
 /**
@@ -640,7 +641,29 @@ export function thingEntries(env: Env, want: SlotType): SlotItem[] {
       break
     }
   }
-  return out
+  return collapse(out, env)
+}
+
+/**
+ * One entry for each thing, not for each owner or column: a player's own place is listed once (the next and previous player's are the
+ * "whose" chip of the sentence), and the top of a place is listed once with its first column (the others are the column chip).
+ */
+function collapse(items: SlotItem[], env: Env): SlotItem[] {
+  const ids = new Set(items.map(i => i.id))
+  const tops = new Set<string>()
+  return items.flatMap(i => {
+    const n = i.node
+    if (n === undefined) return [i]
+    const who = whoOf(n)
+    if (who !== null && who !== 'me' && ids.has(leafId(withWho(n, 'me')))) return []
+    if (i.group === H.top && isGet(n) && isCall(n.target) && n.target.args.length === 1) {
+      const place = keyOf(n.target)
+      if (tops.has(place)) return []
+      tops.add(place)
+      return [{ ...i, short: describe((n.target.args as Expr[])[0], env) ?? i.label, detail: n.prop }]
+    }
+    return [directWho(n) === 'me' ? { ...i, short: i.short ?? bareWords(i.label) } : i]
+  })
 }
 
 /** What a slot can make on the spot ("New place…") when the thing it needs is not there yet. */

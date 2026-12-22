@@ -12,6 +12,8 @@ import { pickClass } from './picks'
 import { printArith } from './arith'
 import { DraftInput, NumberBox, ValueChips } from './Slots'
 import { PickerButton } from '../Picker'
+import { WhoChip } from './Who'
+import { bareWords, directWho } from './who'
 import {
   ARITH_OPS, Elem, OP_LABEL, SlotItem, SlotType, UNARY, UNARY_LIST, bindElem, callWants, childWants, currentItemId, elemKindOf, elemOfType, leafId, listChoices, makeByCount, readByCount,
   headingOf, newEntries, opId, slotItems, thingItem, typeOf, typeOfElem, writeByCount,
@@ -248,8 +250,12 @@ export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', d
       : kind === 'unary' && isCall(node) && UNARY[node.fn] ? UNARY[node.fn].words
         : kind === 'pattern' && readPattern(node) ? leadWords(readPattern(node)!.pattern, readPattern(node)!.blanks)
         : curItem?.label.replace(/\u2026$/, '') ?? opWords(value, env, node)
+  const owned = kind === 'leaf' && directWho(node) !== null
   const menu = (small: boolean): ReactNode => (
-    <PickerButton label={label} text={text} small={small} items={items} currentId={curId} ro={ro} onPick={pick} />
+    <>
+      {owned && !small && <WhoChip node={node} label={label} ro={ro} onChange={onChange} />}
+      <PickerButton label={label} text={owned && !small ? bareWords(text) : text} small={small} items={items} currentId={curId} ro={ro} onPick={pick} />
+    </>
   )
   const kindMenu = menu(false)
 
@@ -560,9 +566,13 @@ export function ListSlot({ label, node, env, onChange, ro, depth = 0, want, extr
     items.push(...extra)
     const curId = hit ? hit.id : kind === 'choice' && idx >= 0 ? leafId(choices[idx].node) : kind === 'chip' || kind === 'choice' || kind === 'empty' ? null : opId(value)
     const text = hit ? hit.label : kind === 'choice' ? (idx >= 0 ? choices[idx].label : wordsOf(node, env)) : kind === 'chip' ? `${wordsOf(node, env).slice(0, 80)} (kept as it is)` : listKindWords(kind, node)
+    const owned = kind === 'choice' && directWho(node) !== null
     return (
-      <PickerButton label={label} text={text} items={items} currentId={curId} ro={ro}
-        onPick={it => { if (it.node !== undefined) onChange(it.node); else if (it.op) apply(it.op) }} />
+      <>
+        {owned && <WhoChip node={node} label={label} ro={ro} onChange={onChange} />}
+        <PickerButton label={label} text={owned ? bareWords(text) : text} items={items} currentId={curId} ro={ro}
+          onPick={it => { if (it.node !== undefined) onChange(it.node); else if (it.op) apply(it.op) }} />
+      </>
     )
   })()
   const inner = (n: Arg | undefined): Expr => ex(n)
@@ -750,9 +760,11 @@ export function PickSlot({ label, node, env, expect, onChange, ro }: { label: st
   const mine = items.find(i => i.id === cur)
   const text = mine?.label ?? describe(node, env) ?? 'something else'
   if (!mine) items = [{ id: cur, label: text, group: headingOf(node, env).heading, node, rank: -20 }, ...items]
+  const owned = directWho(node) !== null
   return (
     <>
-      <PickerButton label={label} text={text} items={items} currentId={cur} ro={ro} onPick={it => it.node !== undefined && onChange(it.node)} />
+      {owned && <WhoChip node={node} label={label} ro={ro} onChange={onChange} />}
+      <PickerButton label={label} text={owned ? bareWords(text) : text} items={items} currentId={cur} ro={ro} onPick={it => it.node !== undefined && onChange(it.node)} />
       <CallArgs node={node} env={env} ro={ro} onChange={onChange} />
     </>
   )
