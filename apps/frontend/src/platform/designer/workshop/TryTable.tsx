@@ -18,7 +18,7 @@ import { Thing, pieceTypeOfCard } from './model'
 
 const TRY_HOST: EditHost = { attrs: placeAttrs(''), playing: true }
 /** With Edit on, "+ action" sits with the action buttons: the same list every other "add a move" opens. */
-const TRY_HOST_EDIT: EditHost = { ...TRY_HOST, afterActions: <AddMove label="+ action" className="dz-quiet try-add-action" /> }
+const TRY_HOST_EDIT: EditHost = { ...TRY_HOST, afterActions: <AddMove label="+ Move" className="dz-quiet try-add-action" /> }
 
 /** The view the person is looking at: the chosen seat's own view. */
 export function seatView(t: TryState): CustomView | null {
@@ -135,7 +135,7 @@ export function TryControls({ t, seats, view, follow, onFollow, onSeat, players,
     </label>
   )
   const editBtn = <button type="button" className="dz-quiet try-btn" aria-pressed={edit} onClick={() => onEditMode(!edit)}><Glyph name="pencil" /> Edit</button>
-  const startOver = <button type="button" className="dz-quiet try-btn" onClick={onStartOver}>Start over</button>
+  const startOver = <><button type="button" className="dz-quiet try-btn" onClick={onStartOver}>Start over</button><button type="button" className="dz-quiet try-btn" onClick={t.newShuffle}>New shuffle</button></>
   const playOut = <button type="button" className="dz-quiet try-btn" onClick={onPlayOut} disabled={!!view?.result}>{playingOut ? 'Stop' : 'Play it out'}</button>
   const stepBack = <button type="button" className="dz-quiet try-btn" disabled={t.moves.length === 0} title={t.moves.length === 0 ? 'No moves yet' : undefined} onClick={t.stepBack}>Step back</button>
   const timePass = (inl: boolean): ReactNode => hasClocks && (
@@ -373,6 +373,7 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
           <p><strong>Game over.</strong> {winners.length > 0 ? `Winner${winners.length > 1 ? 's' : ''}: ${winners.join(', ')}` : 'Draw'}</p>
           <p>
             <button type="button" className="dz-quiet" onClick={onStartOver}>Start over</button>{' '}
+            <button type="button" className="dz-quiet" onClick={t.newShuffle}>New shuffle</button>{' '}
             <button type="button" className="dz-quiet" disabled={t.moves.length === 0} title={t.moves.length === 0 ? 'No moves yet' : undefined} onClick={t.stepBack}>Step back</button>
           </p>
         </div>

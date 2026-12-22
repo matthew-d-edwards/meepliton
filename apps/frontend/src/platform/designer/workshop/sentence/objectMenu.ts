@@ -145,6 +145,9 @@ function placeActions(env: Env, id: string): Starter<Stmt>[] {
   const others = sharedPlaces(env).filter(x => x !== id && !diceOnly(env, x))
   const hands = playerPlaces(env)
   if (!mine) {
+    // A place that only takes pieces in (a dealer, a table) is dealt to: first, because it is what such a place is for.
+    const pile = env.def.components.some(c => c.zone === id) ? undefined : others.find(x => env.def.components.some(c => c.zone === x))
+    if (pile !== undefined) for (const down of [false, true]) out.push({ id: `deal${down ? 'Down' : 'Up'}-${id}`, label: `Deal 1 face ${down ? 'down' : 'up'} from ${label(pile)}`, make: mk(() => writeDeal({ v: 'p', pile: ref(pile), hand: id, n: 1, shared: true, ...(down ? { down } : {}) })) })
     out.push({ id: `shuffle-${id}`, label: 'Shuffle', canDo: true, make: mk(() => cmd('shuffle', ref(id))) })
     const hand = hands[0]
     // A rule that reacts to a move runs after the move's own steps: when those passed the turn, the player who played is the one before `current`.

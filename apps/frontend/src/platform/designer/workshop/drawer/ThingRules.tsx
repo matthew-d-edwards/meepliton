@@ -30,7 +30,8 @@ export function ThingRules({ thing, update }: { thing: Thing; update: Update }) 
     },
   }
   const whenPlus: Plus = {
-    entries: events.map(e => entry(e.id, e.phrase)),
+    // A dealer-like place keeps drawing by itself: that is what such a place is for, so it comes first.
+    entries: [...events].sort((a, b) => Number(b.id === 'keep') - Number(a.id === 'keep')).map(e => entry(e.id, e.phrase)),
     run: id => { const e = events.find(x => x.id === id); if (e) ws.commit(e.phrase, stay(e.run)) },
   }
   return (

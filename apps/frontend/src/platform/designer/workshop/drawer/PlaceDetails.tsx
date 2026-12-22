@@ -8,8 +8,6 @@ import { useWorkshop } from '../ctx'
 import { numberProps } from '../total'
 import { nameOf } from '../model'
 import { Group, Pick, Seg, Stepper, Switch, Text } from './controls'
-import { useSetup } from './Lines'
-import { StartValue, currentStart, setStart, startOptions } from './startWith'
 import { limitOf, setLimit, setSeen, setShuffle, setWhose, shuffleAtStart } from './placeModel'
 import { useEdit } from './useEdit'
 import { WhoSees } from './WhoSees'
@@ -26,9 +24,6 @@ export function PlaceDetails({ def, index: i, update }: { def: GameDefinition; i
   return (
     <>
       <Text label="Label" value={z.label ?? ''} disabled={ro} onChange={v => upd({ ...z, label: v })} />
-      <Group title="Starts">
-        <StartWith def={def} place={z.id} update={update} />
-      </Group>
       <Group title="Holds">
         <Switch label="Limit" on={limit !== null} disabled={ro} onChange={on => edit.set(on ? 'Limit how many fit' : 'No limit', d => setLimit(d, z.id, on ? 5 : null))} />
         {limit && <Stepper label="Fits" value={limit.max} min={1} max={999} disabled={ro} onChange={n => edit.set('Change the limit', d => setLimit(d, z.id, n))} />}
@@ -64,26 +59,5 @@ export function PlaceWho({ def, index: i, update }: { def: GameDefinition; index
             onChange={v => upd({ ...z, layout: v })} />
         </WhoSees>
     </div>
-  )
-}
-
-/** "Start with": nothing, all of a piece type, or the top few of a pile (dealt to each player on a player's place). Shows what it is now; Nothing always works. */
-function StartWith({ def, place, update }: { def: GameDefinition; place: string; update: Update }) {
-  const ws = useWorkshop()
-  const setup = useSetup(update)
-  const edit = useEdit()
-  const now = setup ? currentStart(def, setup.steps, place) : { value: '' as StartValue, n: 1 }
-  const options = startOptions(def, place, now.value)
-  const set = (value: StartValue, n: number): void => { if (setup) edit.set('Change what it starts with', d => setStart(d, setup.steps, place, value, n)) }
-  // A counted piece (tokens, alike all through) that starts here: how many is said here, and in the piece's own sheet (the same number).
-  const counted = now.value.startsWith('all:') ? def.components.find(c => c.id === now.value.slice(4) && typeof c.count === 'number' && !c.product && (c.items ?? []).length === 0) : undefined
-  const dealt = def.zones.find(x => x.id === place)?.scope === 'player'
-  return (
-    <>
-      <Pick label="Start with" value={now.value} disabled={ws.readOnly || !setup} why={ws.readOnly ? 'Read only' : 'Start steps written by hand'} options={options}
-        onChange={v => set(v as StartValue, dealt ? 5 : 1)} />
-      {now.value.startsWith('top:') && <Stepper label="How many" value={now.n} min={1} max={99} disabled={ws.readOnly} onChange={n => set(now.value, n)} />}
-      {counted !== undefined && <Stepper label="How many" value={counted.count ?? 1} min={1} max={500} disabled={ws.readOnly} onChange={n => edit.set('Change how many start here', d => ({ ...d, components: d.components.map(c => (c.id === counted.id ? { ...c, count: n } : c)) }))} />}
-    </>
   )
 }

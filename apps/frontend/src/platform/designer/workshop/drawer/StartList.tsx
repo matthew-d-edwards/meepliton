@@ -14,6 +14,7 @@ import { SetupLine, Update, useSetup } from './Lines'
 import { Section } from './Section'
 import { addCmd } from '../palette/items'
 import { stay } from '../rules/addMove'
+import { StartValue, currentStart, setStart, startOptions } from './startWith'
 
 export const objOf = (def: GameDefinition, t: Thing): { kind: ObjKind; id: string } => ({ kind: t.kind === 'piece' && dieSets(def).some(d => d.id === t.id) ? 'die' : (t.kind as ObjKind), id: t.id })
 
@@ -50,17 +51,26 @@ export function StartList({ update, thing, open, toggle }: { update: Update; thi
   const mine = steps.flatMap((st, i) => (!thing || namesIn(st).has(thing.id) || (home !== undefined && namesIn(st).has(home)) ? [i] : []))
   const found = new Map<string, Starter<Stmt>>()
   const ons = startOns(def, thing ? (thing.kind === 'piece' ? thing.id : '') : undefined)
+  // A hand starts with pieces from a pile, dealt to each player: the same step the pile's menu writes, one entry for each pile.
+  const place = thing?.kind === 'place' ? def.zones.find(z => z.id === thing.id && z.scope === 'player') : undefined
+  const cur = place ? currentStart(def, steps, place.id) : null
+  const startEntries = place && cur ? startOptions(def, place.id, cur.value).filter(o => o.value !== '' && o.value !== cur.value && o.value !== '$deck') : []
   const onEntry = (s: StartOn): MenuEntry => ({ id: `on:${s.piece}:${s.board}`, label: onLine(def, s), group: 'add' as const })
   // A game with nothing on the table yet: the "+" offers what to put there first.
   const makes: MenuEntry[] = [['deck', 'Deck'], ['pile', 'Pile'], ['hand', 'Hand']].map(([id, label]) => ({ id: `make:${id}`, label: `Add a ${label.toLowerCase()}`, group: 'add' as const }))
   const entries: MenuEntry[] = thing
-    ? [...groups[0].starters.map(e => { found.set(e.id, e); return { id: e.id, label: e.label, group: 'add' as const } }), ...ons.map(onEntry)]
+    ? [...startEntries.map(o => ({ id: `start:${o.value}`, label: `Start with ${o.label}`, group: 'add' as const })), ...groups[0].starters.map(e => { found.set(e.id, e); return { id: e.id, label: e.label, group: 'add' as const } }), ...ons.map(onEntry)]
     : [...groups.map(g => ({ id: g.group, label: g.label, group: 'add' as const, children: g.starters.map(e => { found.set(`${g.group}:${e.id}`, e); return { id: `${g.group}:${e.id}`, label: e.label, group: 'add' as const } }) })), ...ons.map(onEntry)]
   if (mine.length === 0 && (thing ? entries.length === 0 : ws.readOnly)) return null
   const plus = {
     entries: entries.length > 0 ? entries : makes,
     run: (id: string) => {
       if (id.startsWith('make:')) { ws.commit(`Add a ${id.slice(5)}`, stay(addCmd(id.slice(5)))); return }
+      if (id.startsWith('start:') && place) {
+        const value = id.slice(6) as StartValue
+        ws.commit('Change what it starts with', d => ({ def: setStart(d, steps, place.id, value, place.scope === 'player' ? 5 : 1), message: 'Changed what it starts with.' }))
+        return
+      }
       const on = ons.find(x => onEntry(x).id === id)
       if (on) {
         ws.commit(onLine(def, on), d => { const r = startOn(d, on); return 'error' in r ? null : { def: r.def, message: r.message } })
