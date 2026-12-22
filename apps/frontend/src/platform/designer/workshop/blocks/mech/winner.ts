@@ -86,4 +86,14 @@ export const winPoints: BlockKind = {
   },
 }
 
-export const WINNER_KINDS: BlockKind[] = [winMost, winFewest, winPoints]
+/** "Whoever ends it" and "Nobody": the winner said outright, for the ends whose condition does not say it. */
+const outright = (kind: string, title: string, icon: string, tip: string, body: string): BlockKind => ({
+  kind, group: 'winner', title, icon, tip,
+  start: () => ({ set: {} }),
+  controls: () => [],
+  generate: ctx => ({ functions: [{ id: ctx.id('functions', 'gameWinners'), params: [], body }] }),
+})
+export const winEnder = outright('win.ender', 'Whoever ends it', '\u2460', 'The player whose move ends the game wins', '[me]')
+export const winNobody = outright('win.nobody', 'Nobody', '\u2205', 'The game ends with no winner', 'filter(players, p => false)')
+
+export const WINNER_KINDS: BlockKind[] = [winMost, winFewest, winPoints, winEnder, winNobody]

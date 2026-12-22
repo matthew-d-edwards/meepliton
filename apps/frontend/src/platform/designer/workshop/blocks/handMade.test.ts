@@ -3,7 +3,7 @@ import { loadExampleFiles } from '../../../../../scripts/exampleGames'
 import type { GameDefinition } from '../../../../engine/types'
 import { handMadeTiles } from './handMade'
 import { needOf, applyNeed } from './tileFix'
-import { addBlock } from './blockModel'
+import { addBlock, winnerUnset, setWinner } from './blockModel'
 
 // As the Workshop sees them: an add-on is just its own parts (what it builds on is not in the definition it opens).
 const examples = loadExampleFiles()
@@ -66,5 +66,16 @@ describe('why a tile is off', () => {
     const pile = applyNeed(d, 'pile')
     expect(pile?.def.zones.some(z => z.scope === 'shared')).toBe(true)
     expect('error' in addBlock(pile!.def, 'end.pile')).toBe(false)
+  })
+
+  it('a pile that runs out asks who wins; a hand that empties already says it', () => {
+    const d = JSON.parse(JSON.stringify(examples.get('crazy-eights'))) as GameDefinition
+    const pile = addBlock(applyNeed({ ...d, zones: d.zones.filter(z => z.scope === 'player') }, 'pile')!.def, 'end.pile')
+    if ('error' in pile) throw new Error(pile.error)
+    expect(winnerUnset(pile.def)).toBe(true)
+    const chosen = setWinner(pile.def, 'win.nobody')
+    if ('error' in chosen) throw new Error(chosen.error)
+    expect(winnerUnset(chosen.def)).toBe(false)
+    expect(winnerUnset(d)).toBe(false)
   })
 })

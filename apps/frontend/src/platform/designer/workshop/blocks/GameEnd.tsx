@@ -4,7 +4,7 @@ import { useWorkshop } from '../ctx'
 import '../problems.css'
 import { BlockCard, TileNote } from './BlockCard'
 import { commitBlock } from './commitBlock'
-import { blocksOf, changeSettings, detachBlock, ownerOf, removeBlock, removalRisk, resetBlock, setWinner, statusOf, type ModelResult } from './blockModel'
+import { blocksOf, changeSettings, detachBlock, ownerOf, removeBlock, removalRisk, resetBlock, setWinner, statusOf, winnerUnset, type ModelResult } from './blockModel'
 import { handMadeTiles } from './handMade'
 import { kindOf, kindsIn } from './registry'
 import { applyNeed, needOf } from './tileFix'
@@ -48,6 +48,8 @@ export function WinnerBlocks() {
   const winner = blocks.find(b => kindOf(b.kind)?.group === 'winner')
   const made = handMadeTiles(def)
   const madeFor = (kind: string) => (blocks.some(b => b.kind === kind) ? undefined : made.find(h => h.tile === kind))
+  // An end rule that names its winner (a hand that empties, a score reached) already means "Whoever ends it"; one that cannot (a pile runs out) leaves every tile unpressed until one is picked.
+  const unset = winnerUnset(def)
   const madeWinner = !winner && ['win.most', 'win.points'].some(k => madeFor(k))
   // A ticked tile unticks, whoever wrote it: a hand-made score is cleared (the toast has Undo).
   const untickMade = (): void => { ws.commit('Clear the final score', d => ({ def: { ...d, result: { ...(d.result ?? {}), score: undefined } }, message: 'Cleared the final score.' })) }
@@ -77,7 +79,7 @@ export function WinnerBlocks() {
       {!readOnly && (
         <div className="dz-bk-tiles" role="group" aria-label="Who wins">
           {kindsIn('winner').map(k => {
-            const on = winner?.kind === k.kind
+            const on = winner?.kind === k.kind || (k.kind === 'win.ender' && !winner && !unset && !madeWinner)
             const h = winner ? undefined : madeFor(k.kind)
             const why = !on && !h ? stuck(k.kind) : null
             const noteId = `dz-pb-note-${k.kind}`
@@ -85,18 +87,14 @@ export function WinnerBlocks() {
               <div key={k.kind} className="dz-pb-slot">
                 <Tile id={noteId + '-tile'} icon={k.icon} title={k.title} lit={!!h} pressed={on || !!h} disabled={why !== null} describedBy={h ? noteId : undefined}
                   tip={h ? h.note : why ?? (hasFix(k.kind) && !on ? 'Adds what it needs' : k.tip)}
-                  onClick={() => { if (h) untickMade(); else if (on) commitBlock(ws, 'Winner: whoever ends it', d => setWinner(d, null)); else pick(k.kind, k.title) }} />
+                  onClick={() => { if (h) untickMade(); else if (on && !winner) return; else if (on) commitBlock(ws, 'Winner: whoever ends it', d => setWinner(d, null)); else pick(k.kind, k.title) }} />
                 {h && <TileNote id={noteId} lead="Hand-made" text={h.note} action={{ label: h.thing.kind === 'rule' ? 'Open the rule' : 'Open it', run: () => ws.select(h.thing) }} />}
               </div>
             )
           })}
-          <div className="dz-pb-slot">
-            <Tile id="dz-pb-note-whoever-tile" icon={'\u2460'} title="Whoever ends it" pressed={!winner && !madeWinner} tip="Whoever meets the ending wins; no winner when nobody does"
-              onClick={() => { if (winner) commitBlock(ws, 'Winner: whoever ends it', d => setWinner(d, null)) }} />
-          </div>
         </div>
       )}
-      {winner && k0 && (
+      {winner && k0 && k0.controls(def, winner.set).length > 0 && (
         <ul className="dz-bk-list" aria-label="Who wins">
           <BlockCard block={winner} kind={k0} status={statusOf(def, winner)} risk={removalRisk(def, winner)} questions={k0.controls(def, winner.set)} readOnly={readOnly}
             onChange={(set, typing) => commitBlock(ws, `Change ${k0.title}`, d => changeSettings(d, winner.id, set), typing ? `block:${winner.id}` : undefined)}

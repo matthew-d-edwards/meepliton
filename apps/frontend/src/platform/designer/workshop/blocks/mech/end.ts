@@ -24,7 +24,7 @@ const pick = (_d: GameDefinition, list: { id: string }[], pref: RegExp): string 
 
 export const endPile: BlockKind = {
   kind: 'end.pile', group: 'end', title: 'Pile empty', icon: '\u25A4', tip: 'The game ends when a shared place has no pieces left', derived: true,
-  winsBy: (d, s) => `the player who empties ${labelOf(d.zones ?? [], str(s, 'place'))}`,
+  askWinner: true,
   start: d => (sharedPlaces(d).length === 0 ? { reason: 'Add a shared place first' } : { set: { place: pick(d, sharedPlaces(d), /deck|draw|pile|stock/i) } }),
   controls: (d, s): Question[] => [{ id: 'place', label: 'Place', kind: 'choice', options: optionsOf(sharedPlaces(d)), default: str(s, 'place') }],
   generate(ctx, s): Output | { error: string } {
@@ -77,7 +77,7 @@ export const endReach: BlockKind = {
 
 export const endTurns: BlockKind = {
   kind: 'end.turns', group: 'end', title: 'After some turns', icon: '\u21BB', tip: 'The game ends after a number of turns', derived: true,
-  winsBy: () => 'nobody',
+  askWinner: true,
   start: () => ({ set: { n: 20 } }),
   controls: (_d, s): Question[] => [{ id: 'n', label: 'Turns', kind: 'number', min: 1, max: 10000, default: num(s, 'n', 20) }],
   generate(ctx, s): Output | { error: string } {

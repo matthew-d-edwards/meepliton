@@ -27,7 +27,7 @@ import { kindOf } from '../blocks/registry'
 import { whenMenu } from '../sentence/objectMenu'
 import { openAddEnd } from '../rules/addEnd'
 import { Library, openLibrary } from '../blocks/Library'
-import { blocksOf, ownerOf } from '../blocks/blockModel'
+import { blocksOf, ownerOf, winnerUnset } from '../blocks/blockModel'
 import { RulesAdd } from '../drawer/RulesAdd'
 import { ValueDetails } from '../drawer/ValueDetails'
 import { hasEnd, problemsOf } from '../problemWords'
@@ -49,6 +49,7 @@ let handledNonce = -1
 /** The line a definition path lives on, for the three places that are not things. */
 function pseudoForPath(path: string): string | null {
   if (/^setup\b/.test(path)) return 'setup'
+  if (/^result\.winner\b/.test(path)) return 'winner'
   if (/^result\b/.test(path)) return 'end'
   if (/^meta\.(undo|confirm|endTurn|endMode)\b/.test(path)) return 'comfort'
   return null
@@ -243,7 +244,11 @@ export function RulesSection(props: SectionProps) {
   const winnerBlock = blocksOf(def).find(b => kindOf(b.kind)?.group === 'winner')
   // Said by the end rule when there is no winner tile: "the player whose Hand is empty".
   const byEnd = [...new Set(blocksOf(def).map(b => kindOf(b.kind)?.winsBy?.(def, b.set)).filter((t): t is string => !!t))].join(' or ')
-  const winnerText = winnerBlock ? kindOf(winnerBlock.kind)?.title ?? 'set' : def.result?.score !== undefined ? 'final score' : byEnd || 'whoever ends it'
+  const unset = winnerUnset(def)
+  const winnerText = unset ? 'pick who wins' : winnerBlock ? kindOf(winnerBlock.kind)?.title ?? 'set' : def.result?.score !== undefined ? 'final score' : byEnd || 'whoever ends it'
+  // An end that cannot say who wins has just been added: open the choice at once.
+  const wasUnset = useRef(unset)
+  useEffect(() => { if (unset && !wasUnset.current) setOpen('winner'); wasUnset.current = unset }, [unset])
   const finalScore = def.result?.score
   const ownsScore = blocksOf(def).some(b => b.owns.result)
   const setScore = (v: Expr | undefined): void => update(d => { const n = { ...d }; if (v === undefined) delete n.result; else n.result = { ...(d.result ?? {}), score: v }; return n })

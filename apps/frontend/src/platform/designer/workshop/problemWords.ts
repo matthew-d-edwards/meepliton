@@ -10,7 +10,7 @@ import type { ActionDef, BuilderBlock, Diagnostic, GameDefinition, PhaseDef } fr
 import * as C from './commands'
 import { buildFlow } from './flow/flowModel'
 import { withGoto } from './flow/nextModel'
-import { addBlock, blocksOf, changeSettings, ownerOf, resetBlock, statusOf } from './blocks/blockModel'
+import { addBlock, blocksOf, changeSettings, ownerOf, resetBlock, statusOf, winnerUnset } from './blocks/blockModel'
 import { assign, call, ref } from './sentence/ast'
 import { kindOf } from './blocks/registry'
 import { changesTurn } from './sentence/env'
@@ -439,6 +439,7 @@ export function ownProblems(def: GameDefinition): Problem[] {
     }
   }
   if (!hasEnd(def)) out.push({ ...ownProblem(def, 'result', 'game', 'No way to win yet', 'no-end', endFix(def)), thing: 'Game end', sentence: 'Game end \u00B7 No way to win yet', severity: 'todo' })
+  if (winnerUnset(def)) out.push({ ...ownProblem(def, 'result.winner', 'winner', 'Pick who wins', 'no-winner', null), thing: 'Game end', sentence: 'Game end \u00B7 pick who wins', severity: 'todo' })
   out.push(...cardTodos(def))
   for (const s of neverOnBoard(def)) {
     const i = (def.boards ?? []).findIndex(b => b.id === s.board)

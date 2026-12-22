@@ -171,6 +171,12 @@ export function winnerFnOf(def: GameDefinition): string | null {
   return null
 }
 
+/** An end rule that cannot say who wins is in the game and the designer has not chosen yet. */
+export const winnerUnset = (def: GameDefinition): boolean => {
+  const bs = blocksOf(def)
+  return def.result?.score === undefined && !bs.some(b => kindOf(b.kind)?.group === 'winner') && bs.some(b => kindOf(b.kind)?.askWinner)
+}
+
 function withBlocks(def: GameDefinition, blocks: BuilderBlock[]): GameDefinition {
   const builder: BuilderMeta = { ...(def.builder ?? { v: 1 }), v: 1, blocks }
   return { ...def, builder }

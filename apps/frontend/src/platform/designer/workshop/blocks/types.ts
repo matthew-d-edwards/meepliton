@@ -48,6 +48,8 @@ export interface BlockKind {
   derived?: boolean
   /** End tiles: who wins when no winner tile is set, in a few words ("the player whose Hand is empty"). */
   winsBy?: (def: GameDefinition, set: Settings) => string
+  /** End tiles whose condition says nothing about who wins (a pile runs out, some turns pass): Game end asks the designer until a winner is chosen. */
+  askWinner?: boolean
   /** Library tiles only: which chip the tile sits under. */
   lib?: LibTag
 }
