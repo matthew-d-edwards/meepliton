@@ -185,8 +185,11 @@ function withBlocks(def: GameDefinition, blocks: BuilderBlock[]): GameDefinition
 /** Generate one block's output into `def` (which has the block's old output already out). Returns the definition and the block entry. */
 function build(def: GameDefinition, id: string, k: BlockKind, set: Settings, at: Partial<Record<ListKey | 'setup', number>>, hadResult: boolean, stages: Record<string, WasIn> = {}): { def: GameDefinition; block: BuilderBlock } | { error: string } {
   const ctx: GenCtx = { def, blockId: id, winnerFn: winnerFnOf(def), id: allocator(def) }
-  const out = k.generate(ctx, set)
-  if ('error' in out) return out
+  const made = k.generate(ctx, set)
+  if ('error' in made) return made
+  // A move's name is the designer's to change: it is a setting of the block, so making the block again keeps it.
+  const name = typeof set.name === 'string' ? set.name.trim() : ''
+  const out: Output = name && made.actions?.[0] ? { ...made, actions: [{ ...made.actions[0], label: name }, ...made.actions.slice(1)] } : made
   const w = writeOutput(def, out, id, at, hadResult, typeof set.stage === 'string' ? set.stage : undefined, stages)
   if ('error' in w) return w
   const block: BuilderBlock = { id, kind: k.kind, set, owns: w.owns, sig: '' }

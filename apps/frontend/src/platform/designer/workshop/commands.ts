@@ -57,13 +57,8 @@ function putActionInStage(def: GameDefinition, action: ActionDef, stageId?: stri
 }
 
 const ucfirst = (w: string): string => w.charAt(0).toUpperCase() + w.slice(1)
-export const PASS_EFFECT = 'current = next(me);'
-/** A script with "pass the turn to the next player" after what it already does, in the form it is written in. */
-export function withPass(script: Script | undefined): Script {
-  if (Array.isArray(script)) return [...script, assign(ref('current'), call('next', ref('me')))]
-  const t = (script ?? '').trimEnd()
-  return t === '' ? PASS_EFFECT : `${t}\n${PASS_EFFECT}`
-}
+/** The one step that hands the turn on: a move made of only this is a button ("Stand", "Pass", "End turn"). */
+export const END_TURN_STEP = { id: 'endTurn', label: 'End turn', make: () => assign(ref('current'), call('next', ref('me'))) }
 
 // ── Adding things (palette, outline, drops) ──────────────────────────────────
 

@@ -448,12 +448,14 @@ describe('a stage whose turn never passes', () => {
     schemaVersion: 4, meta: { name: 'T', description: '', minPlayers: 2, maxPlayers: 2 }, components: [], zones: [], vars: [],
     phases: [{ id: 'play', label: 'Play', active: 'current', actions: ['go'] }], actions: [{ id: 'go', label: 'Go', params: [], require: [], effect }], ...extra,
   }) as unknown as GameDefinition
-  it('is a problem with a one-click fix that adds the pass to each move', () => {
+  it('is a problem with a one-click fix that adds an End turn button, a move that only hands the turn on', () => {
     const d = base('log("x");')
     const p = ownProblems(d).find(x => x.code === 'turn-never-passes')
     expect(p?.text).toBe('Turn never passes')
     const r = applyFix(d, p!)
-    expect(r?.def.actions[0].effect).toBe('log("x");\ncurrent = next(me);')
+    expect(p?.fix).toMatchObject({ kind: 'addPass', label: 'Add an End turn button' })
+    expect(r?.def.actions.map(a => a.label)).toEqual(['Go', 'End turn'])
+    expect(r?.def.actions[0].effect).toBe('log("x");')
     expect(ownProblems(r!.def).some(x => x.code === 'turn-never-passes')).toBe(false)
   })
   it('is quiet when a move, in steps or text, passes the turn', () => {

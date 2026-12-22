@@ -52,17 +52,6 @@ describe('no problem line shows a code name', () => {
   })
 })
 
-describe('a fix says what it did', () => {
-  it('"Pass after each move" tells the move changed', () => {
-    const d = builtRace()
-    const withMove = { ...d, actions: [{ id: 'roll', label: 'Roll', effect: [] }], phases: d.phases.map(p => ({ ...p, actions: ['roll'] })) } as unknown as GameDefinition
-    const p = problemsOf(withMove, []).find(x => x.fix?.kind === 'passTurn')
-    expect(p).toBeTruthy()
-    expect(applyFix(withMove, p!)!.message).toBe('Added \u201Cpass the turn\u201D to Roll.')
-    expect(applyFix(withMove, p!)!.flash).toEqual(['action:roll'])
-  })
-})
-
 describe('replacing a board', () => {
   it('moves the pieces and the rules to the other board, and the old one goes', () => {
     const d = builtRace()

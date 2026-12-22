@@ -1,6 +1,7 @@
 // A verb block (Draw, Play, Move, Promote) opened in place: its questions, and for Move the painted squares.
 import type { ReactNode } from 'react'
 import type { BuilderBlock, GameDefinition } from '../../../../engine/types'
+import { TextField } from '../../fields'
 import { useWorkshop } from '../ctx'
 import { BlockCard } from './BlockCard'
 import { commitBlock } from './commitBlock'
@@ -38,13 +39,17 @@ export function VerbBlock({ block: b }: { block: BuilderBlock }) {
         onRange={r => run('Change range', d => changeSettings(d, b.id, { ...b.set, mode: r.mode, range: r.range }))} />
     }
   }
+  const i = def.actions.findIndex(x => x.id === b.owns.actions?.[0])
   return (
-    <ul className="dz-bk-list">
-      <BlockCard block={b} kind={k} status={status} risk={removalRisk(def, b)} questions={k.controls(def, b.set)} readOnly={readOnly} extra={extra}
-        onChange={(set, typing) => run(`Change ${k.title}`, d => changeSettings(d, b.id, resetFor(d, b, set)), typing ? `block:${b.id}` : undefined)}
-        onRemove={() => run(`Remove ${k.title}`, d => removeBlock(d, b.id))}
-        onDetach={() => run('Edits kept as plain rules', d => detachBlock(d, b.id))}
-        onReset={() => run(`Reset ${k.title}`, d => resetBlock(d, b.id))} />
-    </ul>
+    <>
+      {i >= 0 && <TextField path={`actions[${i}].label`} label="Name" value={def.actions[i].label} onChange={v => run('Rename', d => changeSettings(d, b.id, { ...b.set, name: v }), `block:${b.id}:name`)} />}
+      <ul className="dz-bk-list">
+        <BlockCard block={b} kind={k} status={status} risk={removalRisk(def, b)} questions={k.controls(def, b.set)} readOnly={readOnly} extra={extra}
+          onChange={(set, typing) => run(`Change ${k.title}`, d => changeSettings(d, b.id, resetFor(d, b, set)), typing ? `block:${b.id}` : undefined)}
+          onRemove={() => run(`Remove ${k.title}`, d => removeBlock(d, b.id))}
+          onDetach={() => run('Edits kept as plain rules', d => detachBlock(d, b.id))}
+          onReset={() => run(`Reset ${k.title}`, d => resetBlock(d, b.id))} />
+      </ul>
+    </>
   )
 }

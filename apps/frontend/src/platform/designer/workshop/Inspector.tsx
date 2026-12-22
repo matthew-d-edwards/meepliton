@@ -47,7 +47,8 @@ function NameField({ t, update }: { t: Thing; update: Update }) {
   const ws = useWorkshop()
   const sec = sectionOf(t.kind)
   const path = pathOfThing(ws.def, t)
-  if (!sec || t.kind === 'space' || !path) return <h2 className="dz-inspector-name" tabIndex={-1} id="dz-inspector-name">{nameOf(ws.def, t)}</h2>
+  // A move is named in its own card (one field, at the top), so its heading here only reads.
+  if (!sec || t.kind === 'space' || t.kind === 'action' || !path) return <h2 className="dz-inspector-name" tabIndex={-1} id="dz-inspector-name">{nameOf(ws.def, t)}</h2>
   const i = indexOfThing(ws.def, t)
   const list = ws.def[sec.root] as unknown as { id: string; label?: string }[]
   // A thing with a name of its own is renamed by that name; its id (which rules use) stays put and is never shown.

@@ -39,6 +39,8 @@ export function addMoveNodes(def: Parameters<typeof canDoOf>[0]): PickNode<CanEn
     if (verbs.length > 0) things.push({ id: `${o.kind}:${o.id}`, label: o.label, value: null, children: verbs.map(v => node(o, v)) })
   }
   out.push(...things)
+  // A move that is only a button: no piece, one step (end your turn). Found by what it is called in play: pass, stand, skip.
+  out.push({ id: 'button', label: 'A button \u2014 just a named action', detail: 'End turn, pass, stand, skip', value: { id: 'button', label: 'A button', step: C.END_TURN_STEP } })
   // A verb the game has nothing for yet stays findable: greyed, with what it needs; picking it adds that.
   for (const g of missingVerbs(env, seen)) out.push({ id: g.id, label: g.label, ghost: true, role: 'make', adds: g.adds, value: null })
   return out

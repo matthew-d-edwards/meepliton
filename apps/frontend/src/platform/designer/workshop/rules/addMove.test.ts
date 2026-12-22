@@ -47,7 +47,7 @@ describe('Add move starts from the Picker', () => {
   })
   it('an empty game offers the verbs greyed with what they need, and never a blank move', () => {
     const nodes = addMoveNodes(blank)
-    expect(nodes.every(n => n.ghost)).toBe(true)
+    expect(nodes.filter(n => n.id !== 'button').every(n => n.ghost)).toBe(true)
     expect(nodes.filter(n => n.ghost).map(n => n.label)).toContain('Roll \u2014 needs a die')
   })
   it('after a roll the track is offered first in the move, so "then move forward by the roll" is the obvious next step', () => {
@@ -71,5 +71,21 @@ describe('a move that puts a piece on a space', () => {
     const withSpace = { ...g, actions: [{ id: 'put', label: 'Put', params: [{ name: 'sq', kind: 'space', from: 'spaces(board)' }], effect: [] }] } as unknown as GameDefinition
     const first = conditionStarters(envForAction(withSpace, withSpace.actions[0]))[0]
     expect(first.id.startsWith('spaceEmpty-')).toBe(true)
+  })
+})
+
+describe('a move that is only a button', () => {
+  it('is offered at the top, and found by what it is called in play', () => {
+    const nodes = addMoveNodes(blank)
+    expect(nodes[0].label).toBe('A button \u2014 just a named action')
+    for (const q of ['pass', 'stand', 'end turn', 'skip']) expect(findRows(nodes, q).map(r => r.node?.id)).toContain('button')
+  })
+  it('makes a move with no choices and one step that hands the turn on', () => {
+    const e = addMoveNodes(blank)[0].value
+    const r = C.addMoveWith(blank, e!.step!, undefined)!
+    const a = r.def.actions[0]
+    expect(a.params ?? []).toEqual([])
+    expect(a.effect).toHaveLength(1)
+    expect(r.def.phases[0].actions).toEqual([a.id])
   })
 })

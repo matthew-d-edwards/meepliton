@@ -437,7 +437,7 @@ export default function WorkshopPage() {
     const cur = defRef.current
     if (!cur) return
     if (entry.disabled && !entry.children) { announce(entry.disabled); showToast(entry.disabled); return }
-    if (entry.ui === 'rename') { select(thing, `${pathOfThing(cur, thing)}.id`); return }
+    if (entry.ui === 'rename') { select(thing, `${pathOfThing(cur, thing)}.${thing.kind === 'action' ? 'label' : 'id'}`); return }
     if (entry.ui === 'picture') { pictureTarget.current = thing; pictureInput.current?.click(); return }
     if (entry.ui === 'faces') { setArtReq({ kind: 'faces', pieceId: thing.kind === 'piece' ? thing.id : undefined }); return }
     if (entry.ui === 'sheetUse') { setArtReq({ kind: 'sheetUse', pieceId: thing.kind === 'piece' ? thing.id : undefined }); return }

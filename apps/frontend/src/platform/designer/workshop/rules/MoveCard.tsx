@@ -80,7 +80,7 @@ export function MoveCard({ def, index: i, update, readOnly }: { def: GameDefinit
   const stageIdx = def.phases.map((ph, k) => ({ ph, k })).filter(x => x.ph.actions?.includes(a.id))
   return (
     <FineScope><div className="dz-ru">
-      <TextField path={`${p}.label`} label="Button text" value={a.label} onChange={v => upd({ ...a, label: v })} />
+      <TextField path={`${p}.label`} label="Name" value={a.label} onChange={v => upd({ ...a, label: v })} />
       {stageIdx.length === 0 && <p className="dz-ru-note">In no stage yet</p>}
 
       <section className="dz-card dz-ru-picks" aria-label="Player chooses">
