@@ -154,9 +154,9 @@ const SAMPLES: Sample[] = [
   S('image-widget', 'table.widgets[0].image', "'image' must be the name of an asset. It is ignored.", /^A picture on the table is not set up right$/),
 
   // Text the game could not read, and slips only a hand-edited game makes
-  S('unreadable-text', 'rules[0].do', "Expected ';'", /^Has a rule the game cannot read$/),
-  S('unreadable-text', 'rules[0].if', 'Unexpected input', /^Has a rule the game cannot read$/),
-  S('unreadable-text', 'rules[0].do', 'Unknown statement op \'jump\'.', /^Has a rule the game cannot read$/),
+  S('unreadable-text', 'rules[0].do', "Expected ';'", /^A step does not end with ;, in what happens$/),
+  S('unreadable-text', 'rules[0].if', 'Unexpected input', /^Not written in a way the game understands, in the condition$/),
+  S('unreadable-text', 'rules[0].do', 'Unknown statement op \'jump\'.', /^Not written in a way the game understands, in what happens$/),
   S('wrong-kind', 'vars[0].initial', "'initial' must be a whole number.", /^A setting has the wrong kind of value$/),
   S('wrong-kind', 'meta', "'name' must be text.", /^A setting has the wrong kind of value$/),
   S('missing-setting', 'actions[0].label', "'label' is required.", /^A required setting is missing$/),
@@ -451,5 +451,20 @@ describe('a piece that never gets onto the board a move uses', () => {
     const fixed = applyFix(race(), p!)
     expect(fixed).not.toBeNull()
     expect(ownProblems(fixed!.def).some(x => x.code === 'never-on-board')).toBe(false)
+  })
+})
+
+describe('a rule the game cannot read says why and where', () => {
+  const d = { schemaVersion: 5, meta: { name: 'T', description: '', minPlayers: 2, maxPlayers: 4 }, components: [], zones: [], vars: [],
+    actions: [{ id: 'play', label: 'Play a card', params: [], require: [{ when: 'count(pile' }], effect: [] }], phases: [{ id: 'play', label: 'Play', active: 'current', actions: ['play'] }] } as unknown as GameDefinition
+  it('names the move, the missing bracket and the field', () => {
+    const p = explain(d, { severity: 'error', path: 'actions[0].require[0].when', message: "Expected ')' at line 1, column 11." })
+    expect(p.thing).toBe('Play a card')
+    expect(p.text).toBe('A closing ) is missing, in when it is allowed')
+  })
+  it('never says only that it cannot read it', () => {
+    const p = explain(d, { severity: 'error', path: 'actions[0].require[0].when', message: 'Unexpected input at column 4.' })
+    expect(p.text).not.toBe('Has a rule the game cannot read')
+    expect(p.text).toMatch(/^Not written in a way the game understands/)
   })
 })

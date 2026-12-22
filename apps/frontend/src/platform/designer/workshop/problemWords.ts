@@ -153,6 +153,21 @@ function canSendOn(def: GameDefinition, id: string): PhaseDef | undefined {
   return startIsEmpty(def, id) ? nextOther(def, id) : undefined
 }
 
+/** Why a typed rule could not be read, in plain words and where: "A closing ) is missing, in when it is allowed". */
+const UNREADABLE: [RegExp, (m: RegExpExecArray) => string][] = [
+  [/Expected '([)\]}])'/, m => `A closing ${m[1]} is missing`], [/Expected '\('/, () => 'An opening ( is missing'], [/Expected ';'/, () => 'A step does not end with ;'],
+  [/after the assignment operator/, () => 'A value is missing after ='], [/property name after '\.'/, () => 'A name is missing after the dot'],
+  [/Expected an operator or the end of the expression/, () => 'Something extra follows the condition'], [/Expected a statement or the end/, () => 'Something here is not a step'],
+  [/Expected ':'/, () => 'A : is missing'], [/Expected a variable name|loop variable name/, () => 'A name is missing'], [/Only whole numbers/, () => 'Only whole numbers can be typed here'],
+  [/Rules are nested too deeply/, () => 'Steps are nested too deeply'],
+]
+export function unreadableWhy(message: string, path: string): string {
+  let why = 'Not written in a way the game understands'
+  for (const [re, say] of UNREADABLE) { const m = re.exec(message); if (m) { why = say(m); break } }
+  const field = fieldOf(path)
+  return field ? `${why}, in ${field}` : why
+}
+
 export const CATALOGUE: Entry[] = [
   // A Game start line found not to run (setupFault.ts)
   { code: 'setup-step-fails', re: /^Game start: (.+)$/, say: c => say(c.m[1]) },
@@ -279,7 +294,7 @@ export const CATALOGUE: Entry[] = [
   { code: 'over-limit', re: /can have at most \d+|can be at most .* wide|is over the .* limit|is larger than|nested too deeply|At most \d+|at most \d+ cells|is cut to/, say: () => say('Goes over a size limit of the game') },
 
   // Text the game could not read, and format slips only a hand-edited game makes
-  { code: 'unreadable-text', re: /^Expected |^Unexpected input|^Only whole numbers are supported|^A script must be text|^Rules are nested too deeply|^A statement |^A node |^An expression |^Unknown (statement|expression) op|^Unknown (binary|unary) operator|^A "lit" node|^A "list" node|^"args" must|^"(.+)" must be an array of statements/, say: () => say('Has a rule the game cannot read') },
+  { code: 'unreadable-text', re: /^Expected |^Unexpected input|^Only whole numbers are supported|^A script must be text|^Rules are nested too deeply|^A statement |^A node |^An expression |^Unknown (statement|expression) op|^Unknown (binary|unary) operator|^A "lit" node|^A "list" node|^"args" must|^"(.+)" must be an array of statements/, say: c => say(unreadableWhy(c.d.message, c.path)) },
   { code: 'wrong-kind', re: /must be (text|an array|an object|a list|a name|true or false|a whole number|one of|a rectangle)|must be text, or false|^Each (entry|option|rule|choice|label|board style|zone style) must be an object|^Each (label|entry) must be text|^Each (parameter|entry) must be a (valid )?name|^Values must be|^'type' must be one of|^'kind' must name/, say: () => say('A setting has the wrong kind of value') },
   { code: 'missing-setting', re: /is required|needs an 'id'|is required and must be|needs a 'type'|needs 'of'|an 'id' for areas/, say: () => say('A required setting is missing') },
   { code: 'whole-game', re: /^The definition |^The game could not be|^A game definition must be|^schemaVersion must be|^Written out in full/, say: () => say('The game could not be put together') },

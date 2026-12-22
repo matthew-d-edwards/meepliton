@@ -5,10 +5,30 @@ import { designerApi } from './api'
 import { gameBadges, ownerLabel } from './badges'
 import { useTableStarter } from './TableSetup'
 import { Dialog } from './ui'
+import { problemsOf } from './workshop/problemWords'
 import './designer.css'
 
 function canEdit(d: DefinitionSummary): boolean {
   return !d.isExample && (d.myRole === 'owner' || d.myRole === 'editor')
+}
+
+/** A card's standing: valid, only things still to do, or what is to fix (found by checking the game the way the Workshop does). */
+function Standing({ d }: { d: DefinitionSummary }) {
+  const [n, setN] = useState<{ todo: number; fix: number } | null>(null)
+  useEffect(() => {
+    if (d.isValid) return undefined
+    let on = true
+    void designerApi.get(d.id)
+      .then(det => designerApi.validate(det.content).then(r => {
+        const ps = problemsOf(det.content, r.diagnostics)
+        if (on) setN({ todo: ps.filter(p => p.severity === 'todo').length, fix: ps.filter(p => p.severity !== 'todo').length })
+      }))
+      .catch(() => undefined)
+    return () => { on = false }
+  }, [d.id, d.isValid, d.updatedAt])
+  if (d.isValid) return <span className="dz-valid">{'\u2714 Valid'}</span>
+  if (n && n.fix === 0) return <span className="dz-todo">{`\u25CB ${n.todo} to do`}</span>
+  return <span className="dz-invalid">{n ? `\u2716 ${n.fix} to fix` : '\u25CB Not finished'}</span>
 }
 
 function formatDate(iso: string): string {
@@ -121,7 +141,7 @@ export default function DesignerListPage() {
           <p className="dz-def-meta">
             {d.minPlayers}{'\u2013'}{d.maxPlayers} players
             {' \u00b7 '}
-            <span className={d.isValid ? 'dz-valid' : 'dz-invalid'}>{d.isValid ? '\u2714 Valid' : '\u2716 Errors'}</span>
+            <Standing d={d} />
             {d.updatedAt && <> {' \u00b7 '} <span className="dz-date">{formatDate(d.updatedAt)}</span></>}
           </p>
         </div>
