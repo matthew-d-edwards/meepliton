@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 5,
+  "meta": {
+    "name": "Blackjack",
+    "description": "Get closer to 21 than the dealer without going over. Everyone plays their own hand against the dealer.",
+    "minPlayers": 1,
+    "maxPlayers": 5
+  },
+  "options": [
+    { "id": "decks", "label": "Decks", "kind": "number", "min": 1, "max": 8, "default": 1 }
+  ],
+  "components": [
+    {
+      "id": "cards",
+      "zone": "deck",
+      "count": "option.decks",
+      "product": { "suit": ["clubs", "diamonds", "hearts", "spades"], "rank": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] }
+    }
+  ],
+  "zones": [
+    { "id": "deck", "label": "Deck", "scope": "shared", "visibility": "hidden", "layout": "pile" },
+    { "id": "dealer", "label": "Dealer", "scope": "shared", "visibility": "public", "layout": "row" },
+    { "id": "hand", "label": "Cards", "scope": "player", "visibility": "public", "layout": "row" }
+  ],
+  "vars": [
+    { "id": "done", "scope": "player", "initial": false, "label": "Done", "show": true },
+    { "id": "total", "scope": "player", "compute": "sum(player.hand, c => worth(c), 21)", "label": "Total", "show": true },
+    { "id": "dealerTotal", "scope": "shared", "compute": "sum(dealer, c => worth(c), 21)", "label": "Dealer", "show": true }
+  ],
+  "functions": [
+    { "id": "worth", "params": ["c"], "body": "c.rank == 1 ? [1, 11] : min(c.rank, 10)" },
+    { "id": "rankName", "params": ["c"], "body": "at([\"A\", \"2\", \"3\", \"4\", \"5\", \"6\", \"7\", \"8\", \"9\", \"10\", \"J\", \"Q\", \"K\"], c.rank - 1)" }
+  ],
+  "procedures": [
+    {
+      "id": "deal",
+      "params": [],
+      "body": "foreach (p in players) { move(p.hand, deck); p.done = false; }\nmove(dealer, deck);\nshuffle(deck);\nforeach (p in players) { move(take(reverse(deck), 2), p.hand); p.done = p.total == 21; }\nmove(last(deck), dealer);\nreveal(last(dealer), \"nobody\");\nmove(last(deck), dealer);\norder = filter(players, p => not p.done);\ncurrent = first(order);"
+    }
+  ],
+  "phases": [
+    { "id": "deal", "label": "Deal", "rules": [ { "on": "entered", "do": "deal(); goto(\"play\");" } ] },
+    { "id": "play", "label": "Players", "prompt": "Hit or stand",
+      "rules": [ { "on": "entered", "if": "current == null", "do": "goto(\"dealer\");" } ],
+      "actions": ["hit", "stand"] },
+    { "id": "dealer", "label": "Dealer",
+      "rules": [ { "on": "entered", "do": "foreach (c in dealer) { reveal(c, \"place\"); } goto(\"result\");" } ] },
+    { "id": "result", "label": "Result",
+      "rules": [ { "on": "entered", "do": "endGame(filter(players, p => p.total <= 21 and (dealerTotal > 21 or p.total > dealerTotal)));" } ] }
+  ],
+  "actions": [
+    { "id": "hit", "label": "Hit",
+      "require": [ { "when": "count(deck) > 0", "message": "The deck is empty." } ],
+      "effect": "move(last(deck), me.hand);" },
+    { "id": "stand", "label": "Stand", "effect": "me.done = true;" }
+  ],
+  "rules": [
+    { "id": "twentyOneOrBust", "on": "changed", "of": "player.total", "if": "new >= 21", "do": "player.done = true;" },
+    { "id": "out", "on": "changed", "of": "player.done", "if": "new == true",
+      "do": "order = filter(order, p => p != player); if (current == player) { current = next(player); }" },
+    { "id": "everyoneDone", "on": "turn", "if": "current == null and phase == \"play\"", "do": "goto(\"dealer\");" },
+    { "id": "dealerDraws", "on": "always", "if": "phase == \"dealer\" and dealerTotal < 17 and count(deck) > 0", "do": "move(last(deck), dealer);" }
+  ],
+  "view": {
+    "card": { "label": "rankName(card) + \" \" + card.suit", "color": "card.suit == \"hearts\" or card.suit == \"diamonds\" ? \"red\" : \"dark\"" }
+  }
+}
