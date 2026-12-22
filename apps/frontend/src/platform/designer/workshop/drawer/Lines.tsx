@@ -13,7 +13,7 @@ import type { DragData } from '../dnd'
 import { Thing } from '../model'
 import { MoveCard } from '../rules/MoveCard'
 import { RuleSentenceView } from '../RuleCards'
-import { sayScript, useActionSummary, useRuleTitle, useSaidScript } from '../RuleCard'
+import { sayRule, useActionSummary, useRuleTitle, useSaidScript } from '../RuleCard'
 import { useSource } from '../sentence/Cards'
 import { baseEnv, envForRule } from '../sentence/env'
 import { StepList } from '../sentence/Steps'
@@ -114,7 +114,7 @@ export function RuleLine({ r, open, onToggle, update, onJump, chips }: Open & { 
   const ws = useWorkshop()
   const { def, readOnly } = ws
   const said = useSaidScript(def, r.do, d => envForRule(d, r))
-  const text = `${useRuleTitle(def, r.id)} \u2014 ${sayScript(said)}`
+  const text = `${useRuleTitle(def, r.id)} \u2014 ${sayRule(r, said)}`
   return (
     <Line text={text} open={open} onToggle={onToggle} onJump={onJump} thing={{ kind: 'rule', id: r.id }} chipsOf={chips ? r : undefined}>
       <RuleSentenceView def={def} index={(def.rules ?? []).findIndex(x => x.id === r.id)} update={update} readOnly={readOnly} />

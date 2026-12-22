@@ -457,10 +457,10 @@ export default function WorkshopPage() {
   }, [commit, announce])
 
   // ── Problems ──────────────────────────────────────────────────────────────
-  const problems = useMemo(() => (definition ? problemsByThing(definition, diagnostics) : new Map()), [definition, diagnostics])
   // A to-do (no moves yet) is listed behind the badge but is not an error: it never blocks the table or the checks.
   const todoDiags = useMemo(() => (definition ? diagnostics.filter(d => explain(definition, d).severity === 'todo') : []), [definition, diagnostics])
   const hardDiags = useMemo(() => diagnostics.filter(d => !todoDiags.includes(d)), [diagnostics, todoDiags])
+  const problems = useMemo(() => (definition ? problemsByThing(definition, hardDiags) : new Map()), [definition, hardDiags])
   const errorCount = hardDiags.filter(d => d.severity === 'error').length
   const lastCount = useRef<number | null>(null)
   useEffect(() => {

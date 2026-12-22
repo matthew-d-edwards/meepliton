@@ -1,7 +1,7 @@
 // Where a thing is used, in the same plain sentences the rule cards use. Never rule source text, never an id.
 import type { GameDefinition } from '../../../engine/types'
 import { KindIcon } from './icons'
-import { sayScript, useSaidScript } from './RuleCard'
+import { sayRule, sayScript, useSaidScript } from './RuleCard'
 import { KIND_WORD, thingKey, type Thing } from './model'
 import { baseEnv, envForAction, envForRule } from './sentence/env'
 
@@ -16,7 +16,7 @@ function Said({ def, thing, path }: { def: GameDefinition; thing: Thing; path: s
   const env = (d: GameDefinition) => (a ? envForAction(d, a as { params?: { name: string; label?: string; kind?: string }[] }) : r ? envForRule(d, r) : baseEnv(d))
   const said = useSaidScript(def, script, env)
   if (script === undefined) return null
-  const text = sayScript(said)
+  const text = r ? sayRule(r, said) : sayScript(said)
   return <span className="dz-use-says">{text}</span>
 }
 

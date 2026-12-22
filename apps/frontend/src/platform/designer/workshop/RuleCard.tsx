@@ -105,6 +105,12 @@ export function sayScript(said: Said | null): string {
   return `${said.first}${more > 0 ? `, and ${more} more step${more === 1 ? '' : 's'}` : ''}`
 }
 
+/** A rule in words: a check that only refuses (a limit) says what it says, not "Does nothing yet". */
+export function sayRule(r: RuleDef, said: Said | null): string {
+  const empty = !said || said.count === 0 || said.first === null
+  return empty && r.on === 'check' && r.deny ? `Says no: ${r.deny}` : sayScript(said)
+}
+
 /** An expression in plain words, once the server has read it; "worked out by hand" when words do not exist, null while reading. */
 export function useSaidExpr(expr: Expr | undefined, env: Env): string | null {
   const [text, setText] = useState<string | null>(null)

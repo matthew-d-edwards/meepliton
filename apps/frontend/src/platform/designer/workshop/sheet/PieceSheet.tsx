@@ -256,7 +256,7 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
         <select id="dz-ps-zone" className="dz-ps-sel" aria-describedby={startHelp.id} value={set.zone} disabled={readOnly}
           onChange={e => update(d => ({ ...d, components: d.components.map((s, i) => (i === index ? { ...s, zone: e.target.value } : s)) }))}>
           {!zones.some(z => z.id === set.zone) && <option value={set.zone}>{set.zone || '\u2014'}</option>}
-          {zones.map(z => <option key={z.id} value={z.id}>{z.label || z.id}</option>)}
+          {zones.map(z => <option key={z.id} value={z.id}>{z.label || z.id}{z.scope === 'player' ? ' (each player)' : ''}</option>)}
         </select>
         <label className="dz-check dz-ps-per" title="Each player gets their own set">
           <input type="checkbox" checked={set.scope === 'player'} disabled={readOnly} aria-describedby={[perHelp.id, note ? 'dz-ps-note' : undefined].filter(Boolean).join(' ') || undefined}
