@@ -14,6 +14,7 @@ import { Thing } from '../model'
 import { MoveCard } from '../rules/MoveCard'
 import { neverStops } from '../goesOn'
 import { OfferPrompt } from '../OfferPrompt'
+import { kindOf } from '../blocks/registry'
 import { makeOffered } from '../try/freeMove'
 import { RuleSentenceView } from '../RuleCards'
 import { sayRule, useActionSummary, useRuleTitle, useSaidScript } from '../RuleCard'
@@ -105,7 +106,11 @@ export function MoveEditor({ id, update }: { id: string; update: Update }) {
 /** A move's line, and its editor when open. */
 export function MoveLine({ a, open, onToggle, update, onJump, chips, stage }: Open & { a: ActionDef }) {
   const { def } = useWorkshop()
-  const summary = useActionSummary(def, a).line
+  const said = useActionSummary(def, a).line
+  // A move made by the Move question says itself in the question's words, not its steps.
+  const o = ownerOf(def, a.id)
+  const block = o ? blockById(def, o.blockId) : undefined
+  const summary = (block && a.input && kindOf(block.kind)?.line?.(def, block.set)) || said
   return (
     <Line text={`${a.label || a.id} \u2014 ${summary}`} open={open} onToggle={onToggle} onJump={onJump} thing={{ kind: 'action', id: a.id }} chipsOf={chips ? a : undefined} stage={stage}>
       <MoveEditor id={a.id} update={update} />

@@ -44,7 +44,8 @@ export function VerbBlock({ block: b }: { block: BuilderBlock }) {
         onRange={r => run('Change range', d => changeSettings(d, b.id, { ...b.set, mode: r.mode, range: r.range }))} />
     }
   }
-  const i = def.actions.findIndex(x => x.id === b.owns.actions?.[0])
+  const own = (b.owns.actions ?? []).flatMap(id => def.actions.filter(x => x.id === id))
+  const i = def.actions.findIndex(x => x.id === (own.find(a => a.input) ?? own[0])?.id)
   return (
     <>
       {i >= 0 && <TextField path={`actions[${i}].label`} label="Name" value={def.actions[i].label} onChange={v => run('Rename', d => changeSettings(d, b.id, { ...b.set, name: v }), `block:${b.id}:name`)} />}

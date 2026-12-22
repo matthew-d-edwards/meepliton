@@ -9,7 +9,7 @@ import { addColumn, fillFrom, namingColumns, parseWorth, readSheet, writeSheet }
 import { DEFAULT_LIMIT, ORDER, findTotal, hasAlternatives, totalVar, withLimit } from './total'
 
 /** The tiles that ask something when they are made. */
-export const ASKING: readonly string[] = ['deck', 'hand', 'area']
+export const ASKING: readonly string[] = ['deck', 'hand', 'area', 'track']
 
 export interface DeckAnswer {
   decks: number
@@ -27,7 +27,11 @@ export const DEFAULT_WORTH: Record<string, string> = { A: '1 or 11', J: '10', Q:
 export const ORDER_WORTH: Record<string, string> = { A: '14', J: '11', Q: '12', K: '13' }
 export const DEFAULT_DECK: DeckAnswer = { decks: 1, number: false, worth: DEFAULT_WORTH, limit: DEFAULT_LIMIT }
 
-export type MadeAnswer = { kind: 'deck'; a: DeckAnswer } | { kind: 'place'; a: PlaceAnswer }
+export type MadeAnswer = { kind: 'deck'; a: DeckAnswer } | { kind: 'place'; a: PlaceAnswer } | { kind: 'track'; a: TrackAnswer }
+
+/** `perRow` 0 is one line. */
+export interface TrackAnswer { count: number; perRow: number; loop: boolean }
+export const trackMade = (d: GameDefinition, id: string, a: TrackAnswer): GameDefinition => ({ ...d, boards: (d.boards ?? []).map(b => (b.id === id ? { ...b, generate: { kind: 'track' as const, count: a.count, perRow: a.perRow || a.count, ...(a.loop ? { loop: true } : {}) } } : b)) })
 
 export interface PlaceAnswer { whose: 'player' | 'shared'; seen: 'public' | 'owner' | 'hidden'; label: string }
 

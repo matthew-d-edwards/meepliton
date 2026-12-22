@@ -78,12 +78,12 @@ export function useStuckCheck(def: GameDefinition | null, variant: Variant, enab
   useEffect(() => {
     ctrl.current?.abort()
     if (!def || !enabled) { setCheck({ state: 'idle', runs: [] }); return undefined }
-    setCheck(c => ({ state: 'waiting', runs: c.runs }))
+    setCheck({ state: 'waiting', runs: [] })
     const c = new AbortController()
     ctrl.current = c
     const handle = window.setTimeout(async () => {
       try {
-        setCheck(x => ({ state: 'running', runs: x.runs }))
+        setCheck({ state: 'running', runs: [] })
         const counts = [...new Set([def.meta.minPlayers, def.meta.maxPlayers])].filter(n => n >= 1)
         const runs: CheckRun[] = []
         for (const n of counts) {

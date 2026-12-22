@@ -9,7 +9,7 @@ import { hasEnd } from './problemWords'
 import { numberProps } from './total'
 import './makePrompt.css'
 
-export function FillAsk({ place, onClose }: { place: string; onClose: () => void }) {
+export function FillAsk({ place, why, onClose }: { place: string; why?: string; onClose: () => void }) {
   const ws = useWorkshop()
   const { def } = ws
   const cols = suitColumns(def)
@@ -31,10 +31,10 @@ export function FillAsk({ place, onClose }: { place: string; onClose: () => void
     const ok = ws.commit('When a place fills', d => { const r = applyFill(d, a); return 'error' in r ? null : r })
     onClose()
     // The next thing this game needs, asked while the designer is here.
-    if (ok && !hasEnd(will.def)) openAfterAll('hands')
+    if (ok && !hasEnd(will.def)) openAfterAll('hands', undefined, `You said who takes the ${label}`)
   }
   return (
-    <Dialog title={`When every player has put one card in ${label}`} onClose={onClose} initialFocusSelector="[data-initial]">
+    <Dialog title={`${why ? `${why} \u2014 w` : 'W'}hen every player has put one card in ${label}`} onClose={onClose} initialFocusSelector="[data-initial]">
       <form className="dz-mp" onSubmit={yes}>
         <label className="dz-mp-row">The highest <select data-initial value={num} aria-label="Highest what" onChange={e => setNum(e.target.value)}>{numberProps(def).map(p => <option key={p} value={p}>{p}</option>)}</select> wins it</label>
         {cols.length > 0 && (

@@ -191,9 +191,10 @@ function build(def: GameDefinition, id: string, k: BlockKind, set: Settings, at:
   const name = typeof set.name === 'string' ? set.name.trim() : ''
   // So are its "Only if" tests (`only`): kept beside the ones the block writes, whatever it is made again with.
   const only = Array.isArray(set.only) ? (set.only as unknown as NonNullable<ActionDef['require']>) : []
-  const first = made.actions?.[0]
-  const out: Output = first && (name || only.length > 0)
-    ? { ...made, actions: [{ ...first, ...(name ? { label: name } : {}), ...(only.length > 0 ? { require: [...(first.require ?? []), ...only] } : {}) }, ...(made.actions ?? []).slice(1)] } : made
+  // The move itself is the first one a player does something with: a "Roll" that comes before it is not.
+  const main = Math.max(0, (made.actions ?? []).findIndex(a => a.input !== undefined))
+  const out: Output = made.actions?.length && (name || only.length > 0)
+    ? { ...made, actions: made.actions.map((a, i) => (i === main ? { ...a, ...(name ? { label: name } : {}), ...(only.length > 0 ? { require: [...(a.require ?? []), ...only] } : {}) } : a)) } : made
   const w = writeOutput(def, out, id, at, hadResult, typeof set.stage === 'string' ? set.stage : undefined, stages)
   if ('error' in w) return w
   const block: BuilderBlock = { id, kind: k.kind, set, owns: w.owns, sig: '' }

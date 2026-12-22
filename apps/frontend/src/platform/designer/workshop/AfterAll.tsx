@@ -13,7 +13,7 @@ import './makePrompt.css'
 /** Mounted once in the Workshop. */
 export function AfterAll(): ReactNode {
   const ws = useWorkshop()
-  const [ask, setAsk] = useState<{ mode: AfterAllMode; place?: string } | null>(null)
+  const [ask, setAsk] = useState<{ mode: AfterAllMode; place?: string; why?: string } | null>(null)
   const prev = useRef<GameDefinition>(ws.def)
   const asked = useRef(new Set<string>())
   useEffect(() => {
@@ -23,20 +23,20 @@ export function AfterAll(): ReactNode {
     // A place that is gone (the move that made it was undone) may be asked about again.
     for (const id of asked.current) if (!ws.def.zones.some(z => z.id === id)) asked.current.delete(id)
     const z = askedAfter(was, ws.def)
-    if (z && !asked.current.has(z)) { asked.current.add(z); setAsk({ mode: 'deal', place: z }) }
+    if (z && !asked.current.has(z)) { asked.current.add(z); setAsk({ mode: 'deal', place: z, why: `You added something that puts cards into ${ws.def.zones.find(x => x.id === z)?.label || z}` }) }
     const f = filledBy(was, ws.def)
-    if (f && !asked.current.has(f)) { asked.current.add(f); setAsk({ mode: 'fill', place: f }) }
+    if (f && !asked.current.has(f)) { asked.current.add(f); setAsk({ mode: 'fill', place: f, why: `You added a move that plays into ${ws.def.zones.find(x => x.id === f)?.label || f}` }) }
   }, [ws.def, ws.readOnly])
   useEffect(() => {
-    const on = (e: Event): void => setAsk((e as CustomEvent<{ mode: AfterAllMode; place?: string }>).detail)
+    const on = (e: Event): void => setAsk((e as CustomEvent<{ mode: AfterAllMode; place?: string; why?: string }>).detail)
     window.addEventListener(AFTER_ALL_OPEN, on)
     return () => window.removeEventListener(AFTER_ALL_OPEN, on)
   }, [])
-  if (ask?.mode === 'fill') return <FillAsk place={ask.place ?? ''} onClose={() => setAsk(null)} />
-  return ask ? <AfterAllDialog mode={ask.mode} place={ask.place} onClose={() => setAsk(null)} /> : null
+  if (ask?.mode === 'fill') return <FillAsk place={ask.place ?? ''} why={ask.why} onClose={() => setAsk(null)} />
+  return ask ? <AfterAllDialog mode={ask.mode} place={ask.place} why={ask.why} onClose={() => setAsk(null)} /> : null
 }
 
-function AfterAllDialog({ mode, place, onClose }: { mode: AfterAllMode; place?: string; onClose: () => void }) {
+function AfterAllDialog({ mode, place, why, onClose }: { mode: AfterAllMode; place?: string; why?: string; onClose: () => void }) {
   const ws = useWorkshop()
   const { def } = ws
   const takers = selfPlayers(def)
@@ -56,7 +56,7 @@ function AfterAllDialog({ mode, place, onClose }: { mode: AfterAllMode; place?: 
   const after = chosen && mode !== 'wins' ? applyEnd(def, { place: chosen.place, hands: hands?.id, n: stop, end: true, win: null }) : null
   const wins = chosen ? winChoices(after && !('error' in after) ? after.def : def) : []
   return (
-    <Dialog key={chosen ? 'wins' : 'play'} title={mode === 'wins' ? 'Who wins?' : hands ? `When every ${hands.label || hands.id} is empty` : `When everyone is ${FINISHED}`} onClose={onClose} initialFocusSelector="[data-initial]">
+    <Dialog key={chosen ? 'wins' : 'play'} title={(why ? `${why} \u2014 ` : '') + (mode === 'wins' ? 'Who wins?' : hands ? `When every ${hands.label || hands.id} is empty` : `When everyone is ${FINISHED}`)} onClose={onClose} initialFocusSelector="[data-initial]">
       {!chosen && taker && (
         <div className="dz-mp">
           <p>{mode === 'deal' ? `Does ${taker.label} play by itself after the players are finished?` : 'What happens next?'}</p>

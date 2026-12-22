@@ -76,6 +76,8 @@ export function TrySection({
   function yes(o: Offer, a: OfferAnswer): void {
     const made = makeOffered(ws, o, a)
     if (made?.plain) { if (o.to) t.swapLast(made.id); else t.play({ type: made.id }) }
+    // A move that needs a choice or a roll is for the player to make: the drag that asked for it is taken back.
+    else if (made && o.to) t.stepBack()
     setOffer(null)
   }
   const [panelOpen, setPanelOpen] = useState(false)

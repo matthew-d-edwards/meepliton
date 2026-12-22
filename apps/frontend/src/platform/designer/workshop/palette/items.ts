@@ -1,7 +1,7 @@
 // The palette's items and what dropping each one does (free-table plan 5.2). Pure: a definition in, a definition out.
 // A game thing (board, place, value, pieces) is created and its widget is put on the table in the one edit, so one undo
 // step takes both back. A table part (title, turn, log...) is only a widget.
-import { deckMade, placeMade, withTotals, type MadeAnswer } from '../makeModel'
+import { deckMade, placeMade, trackMade, withTotals, type MadeAnswer } from '../makeModel'
 import type { GameDefinition, WidgetDef } from '../../../../engine/types'
 import { namesIn } from '../blocks/movesOf'
 import { neverDealt } from '../boardEdit/placing'
@@ -261,6 +261,7 @@ export function buildItem(d: GameDefinition, itemId: string, where: AddWhere, an
   const pid = r.select?.id ?? ''
   if (answer?.kind === 'deck' && r.select?.kind === 'piece') out = deckMade(out, pid, answer.a).def
   if (answer?.kind === 'place' && r.select?.kind === 'place') out = placeMade(out, pid, answer.a)
+  if (answer?.kind === 'track' && r.select?.kind === 'board') out = trackMade(out, pid, answer.a)
   // Every place the numbered pieces can reach shows its total.
   const t = withTotals(out)
   const zone = answer?.kind === 'place' ? t.def.zones.find(z => z.id === pid) : undefined

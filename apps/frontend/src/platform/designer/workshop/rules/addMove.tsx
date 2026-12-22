@@ -14,6 +14,9 @@ import { type AddWhere, addCmd, addItem } from '../palette/items'
 import { dealAtStart } from '../drawer/startWith'
 import { doneAdded, doneStep, ensureDone, withAlso } from '../done'
 import { ref } from '../sentence/ast'
+import { appendAfter } from '../flow/flowModel'
+import { uniqueId } from '../../fields'
+import type { GameDefinition, RuleDef } from '../../../../engine/types'
 import type { MenuEntry } from '../menus'
 
 /** A command that leaves the thing it was started from selected: nothing jumps, the new line opens in the list. */
@@ -105,17 +108,46 @@ export function openAddMove(stage: string | undefined, from: HTMLElement | { x: 
   window.dispatchEvent(new CustomEvent<OpenAt>(OPEN, { detail: { stage, at } }))
 }
 
+/**
+ * A second step of the turn: what would end the turn after the first step keeps it and moves on, and what ends it after the second goes
+ * back. Two rules of their own, so no move is changed.
+ */
+export function thenStep(def: GameDefinition, firstId: string): { def: GameDefinition; stageId: string; message: string } | null {
+  const added = appendAfter(def, firstId)
+  if (!added.ok) return null
+  const on = (from: string, to: string, keep: string): RuleDef => ({ id: uniqueId(`after_${from}`, (def.rules ?? []).map(r => r.id)), on: 'acted', if: `phase == ${JSON.stringify(from)} and current != me`, do: `${keep}goto(${JSON.stringify(to)});` })
+  return { def: { ...added.def, phases: added.def.phases.map(p => (p.id === added.stageId ? { ...p, label: 'Then' } : p)), rules: [on(firstId, added.stageId, 'current = me;\n'), on(added.stageId, firstId, ''), ...(added.def.rules ?? [])] }, stageId: added.stageId, message: 'The turn now has two steps.' }
+}
+
 /** Mounted once in the Workshop: the list every "Add a move" opens. */
 export function AddMovePicker(): ReactNode {
   const ws = useWorkshop()
   const [open, setOpen] = useState<OpenAt | null>(null)
   const [start, setStart] = useState('')
   const nodes = useMemo(() => addMoveNodes(ws.def), [ws.def])
+  const [asked, setAsked] = useState(false)
+  // A turn that has a move already: is the new one instead of it, or after it? Asked once, while the turn is one step.
+  const only = ws.def.phases.length === 1 ? ws.def.phases[0] : undefined
+  const has = ws.def.actions.filter(a => only?.actions?.includes(a.id))
+  // A roll that only serves a drag or key move is not named beside it.
+  const first = (has.some(a => a.input) ? has.filter(a => a.input) : has).map(a => a.label || a.id)
   useEffect(() => {
-    const on = (e: Event): void => { setStart(''); setOpen((e as CustomEvent<OpenAt>).detail) }
+    const on = (e: Event): void => { setStart(''); setAsked(false); setOpen((e as CustomEvent<OpenAt>).detail) }
     window.addEventListener(OPEN, on)
     return () => window.removeEventListener(OPEN, on)
   }, [])
+  if (open && !asked && only && first.length > 0) {
+    return (
+      <Picker title="What can players do?" at={open.at} onClose={() => setOpen(null)}
+        nodes={[{ id: 'or', label: `Another thing they can do, instead of ${first.join(' or ')}`, value: 'or' }, { id: 'then', label: `The next thing they do, after ${first.join(' or ')}`, value: 'then' }]}
+        onPick={n => {
+          const next = n.value === 'then' ? thenStep(ws.def, only.id) : null
+          if (next) ws.commit('Add a step to the turn', d => { const r = thenStep(d, only.id); return r ? { def: r.def, message: r.message } : null })
+          setAsked(true)
+          if (next) setOpen({ ...open, stage: next.stageId })
+        }} />
+    )
+  }
   return open ? (
     <Picker key={start} title="What can players do?" nodes={nodes} at={open.at} startQuery={start} onClose={() => setOpen(null)}
       onPick={n => pickMove(ws, n, open.stage, () => setOpen(null), setStart)} />

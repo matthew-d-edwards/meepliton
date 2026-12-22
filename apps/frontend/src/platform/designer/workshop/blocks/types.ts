@@ -43,6 +43,8 @@ export interface BlockKind {
   /** The starting settings, or a reason this tile cannot be used yet. */
   start: (def: GameDefinition) => { set: Settings } | { reason: string }
   controls: (def: GameDefinition, set: Settings) => Question[]
+  /** The move in one line, when its own words say it better than its steps do. */
+  line?: (def: GameDefinition, set: Settings) => string | null
   generate: (ctx: GenCtx, set: Settings) => Output | { error: string }
   /** What it makes reads other blocks (the end rules read the winner, Draw reads Play), so it is made again whenever blocks change. */
   derived?: boolean

@@ -37,6 +37,7 @@ import '../problems.css'
 import { overviewOf } from './overviewModel'
 import { SectionHeader } from './SectionHeader'
 import { DONE } from '../done'
+import { trackOf } from '../blocks/mech/trackMove'
 import { StepNext, StepWho, whoOf } from './StepPanel'
 import type { SectionProps } from './index'
 import './rules.css'
@@ -123,6 +124,9 @@ function StepSettings({ s, ph, i, last }: { s: Shared; ph: PhaseDef; i: number; 
   )
 }
 
+/** A move made together with its "Roll": the two come one after the other, not instead of each other. */
+const inTurn = (d: GameDefinition, id: string): boolean => { const o = ownerOf(d, 'actions', id); return !!o && (o.owns.actions?.length ?? 0) > 1 && o.kind === 'verb.move' && !!trackOf(d, String(o.set.board)) }
+
 /** One step of the turn: its line (a place to drop a move), then its moves. */
 function Step({ s, ph, moves: moveIds, n, last, stuck }: { s: Shared; ph: PhaseDef; moves: string[]; n: number; last: boolean; stuck: string | null }) {
   const ws = useWorkshop()
@@ -133,7 +137,7 @@ function Step({ s, ph, moves: moveIds, n, last, stuck }: { s: Shared; ph: PhaseD
   const who = whoOf(ph)
   // The moves of a step are alternatives: a player does one of them.
   const head = def.phases.length < 2 ? 'On your turn' : `${n}. ${ph.label || ph.id}`
-  const text = `${head}${who === 'any' ? ' \u2014 everyone, any order' : who === 'secret' ? ' \u2014 everyone secretly' : who === 'rule' ? ' \u2014 a rule decides who' : ''}${stuck ? ` \u2014 ${stuck}` : ''}${moveIds.length > 1 ? ', one of:' : ''}`
+  const text = `${head}${who === 'any' ? ' \u2014 everyone, any order' : who === 'secret' ? ' \u2014 everyone secretly' : who === 'rule' ? ' \u2014 a rule decides who' : ''}${stuck ? ` \u2014 ${stuck}` : ''}${moveIds.length < 2 ? '' : moveIds.every(id => inTurn(def, id)) ? ', in order:' : ', one of:'}`
   const moves = moveIds.flatMap(id => def.actions.filter(a => a.id === id))
   return (
     <li ref={drop.setNodeRef} className={`dz-ov-step${drop.isOver && ws.dragging ? ' dz-drop-over' : ''}`}>

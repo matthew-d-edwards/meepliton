@@ -43,7 +43,7 @@ describe('Add move starts from the Picker', () => {
     const die = nodes.find(n => n.label === 'Die')!
     expect(die.children?.some(c => /^Roll/.test(c.label))).toBe(true)
     const track = nodes.find(n => n.label === 'Track')!
-    expect(track.children?.some(c => /^Move your piece/.test(c.label))).toBe(true)
+    expect(track.children?.some(c => /^Move a piece along/.test(c.label))).toBe(true)
   })
   it('an empty game offers the verbs greyed with what they need, and never a blank move', () => {
     const nodes = addMoveNodes(blank)

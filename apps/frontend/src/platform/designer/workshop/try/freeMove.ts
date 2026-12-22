@@ -19,6 +19,8 @@ import { singular } from '../sentence/picks'
 import { spaced } from '../sentence/words'
 import { setSeen } from '../drawer/placeModel'
 import type { Settings } from '../blocks/types'
+import { pieceName, trackDefaults, trackLine, trackOf } from '../blocks/mech/trackMove'
+import { dieSets } from '../sentence/dice'
 
 const FREE = 'free__'
 export const freeType = (from: string, to: string): string => `${FREE}${from}__${to}`
@@ -30,7 +32,7 @@ const parseFree = (type: string): { from: string; to: string } | null => {
 /** The game as the preview needs it (a stage with no moves gets one that does nothing; a hidden "free move" for each one made, allowed in every stage), and the hidden moves that must not show. */
 export function forPreview(def: GameDefinition, moves: { action: { type: string } }[]): { def: GameDefinition; hidden: string[] } {
   const types = [...new Set(moves.map(m => m.action.type).filter(t => t.startsWith(FREE)))]
-  const place = (id: string): string => (def.zones.find(z => z.id === id)?.scope === 'player' ? `me.${id}` : id)
+  const place = (id: string): string => (id.includes('@') ? `space(${id.split('@')[0]}, ${JSON.stringify(id.split('@')[1])})` : def.zones.find(z => z.id === id)?.scope === 'player' ? `me.${id}` : id)
   const added = types.flatMap(type => {
     const f = parseFree(type)
     return f ? [{ id: type, label: 'Free move', params: [], require: [], effect: `move(take(reverse(${place(f.from)}), 1), ${place(f.to)});` }] : []
@@ -74,6 +76,15 @@ function planFor(def: GameDefinition, o: Offer): Plan | null {
   return { kind: 'verb.draw', set: { ...set, to }, to }
 }
 
+/** A piece moved along a track: asked from the piece or the track, or by trying to move a piece from where it waits or from a space. */
+export function trackOffer(def: GameDefinition, o: Offer): { piece: string; board: string } | null {
+  const at = (k: string | undefined): string | undefined => k?.split('@')[0]
+  const board = (def.boards ?? []).find(b => trackOf(def, b.id) && (at(o.to) === b.id || at(o.from) === b.id)) ?? (o.to === undefined ? (def.boards ?? []).find(b => trackOf(def, b.id)) : undefined)
+  const dice = dieSets(def).map(d => d.id)
+  const piece = def.components.find(c => !dice.includes(c.id) && (o.piece ? c.id === o.piece : c.scope === 'player' && (c.zone === o.from || at(o.from) === board?.id)))
+  return board && piece ? { piece: piece.id, board: board.id } : null
+}
+
 /** What the person says when the move is made: whether the turn passes after it, what the move is called, and what ends a go that carries on. */
 export interface OfferAnswer {
   endsTurn: boolean; name: string; finish: string
@@ -83,6 +94,8 @@ export interface OfferAnswer {
   limit: number | null
   /** A card played from a hand: where to, and which cards may be played. */
   play?: PlayAnswer
+  /** A piece moved along a track: which, how far, past the end, landing on another's. */
+  track?: Settings
 }
 /** `onto` '' makes a new shared spot named `spot`; `match` empty lets any card be played. */
 export interface PlayAnswer { onto: string; spot: string; match: string[]; at: 'first' | 'last'; ifCan: boolean }
@@ -103,6 +116,7 @@ export const DEFAULT_ANSWER: OfferAnswer = { endsTurn: true, name: '', finish: '
 
 /** What the question will ask: whether it makes the player's hand, and what already ends a go. */
 export function offerInfo(def: GameDefinition, o: Offer): GoesOnInfo & { hand: boolean } {
+  if (!o.moveId && trackOffer(def, o)) return { ...goesOnInfo(def, undefined, undefined), hand: false }
   const cur = withHand(def, o)
   const plan = planFor(cur, o)
   return { ...goesOnInfo(cur, o.moveId, o.moveId ? o.to : plan?.kind === 'verb.draw' ? plan.to : undefined), hand: cur !== def }
@@ -130,6 +144,32 @@ function playMove(d: GameDefinition, o: Offer, a: OfferAnswer): { def: GameDefin
   return { def: r.def, message: r.message, blockId: r.blockId ?? '', also }
 }
 
+/** A piece along a track: the Move block with the answers, and the die when there is none to roll. */
+function trackMove(d: GameDefinition, o: Offer, a: OfferAnswer, t: { piece: string; board: string }): Offered {
+  const also: string[] = []
+  let cur = d
+  const set: Settings = { ...trackDefaults(d, t.piece, t.board), ...a.track, endsTurn: a.endsTurn, ...(a.name.trim() ? { name: a.name.trim() } : {}), ...(o.stage ? { stage: o.stage } : {}) }
+  if (set.how === 'roll' && dieSets(cur).length === 0) {
+    const r = buildItem(cur, 'dice', {})
+    if (!r.ok) return { error: r.message }
+    cur = r.def
+    also.push('Die: one six-sided die')
+  }
+  if (!set.die) set.die = dieSets(cur)[0]?.id ?? ''
+  const r = addBlock(cur, 'verb.move', set)
+  if ('error' in r) return r
+  const added = r.def.actions.filter(x => !d.actions.some(y => y.id === x.id))
+  const moveId = (added.find(x => x.input) ?? added[0])?.id ?? ''
+  const word = pieceName(t.piece)
+  also.push(trackLine(r.def, set))
+  if (added.length > 1) also.push('Roll: a button to press before moving', ...(a.endsTurn ? [`If no ${word} can move, the turn passes`] : []))
+  if (set.which !== 'only') also.push(`They click the ${word} to move`)
+  if (!d.components.find(c => c.id === t.piece)?.zone.includes('@')) also.push(`A ${word} off the track starts just before space 1`)
+  let out = r.def
+  if (!a.endsTurn) { const g = applyGoesOn(out, moveId, r.blockId, undefined, a); out = g.def; also.push(...g.also) }
+  return { def: out, message: `Added ${trackLine(out, set)}.`, blockId: r.blockId ?? '', also, moveId }
+}
+
 /** The move (or, for a move already there, just what ends a go), with the answers, and each thing written beside it in words. */
 export type Offered = { error: string } | { def: GameDefinition; message: string; blockId: string; also: string[]; moveId: string }
 export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offered {
@@ -143,6 +183,8 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
       also.push(...g.also)
       return said(g.def, `Changed ${d.actions.find(x => x.id === o.moveId)?.label || o.moveId}.`, o.moveId, block?.id)
     }
+    const track = trackOffer(d, o)
+    if (track) return trackMove(d, o, a, track)
     const cur = withHand(d, o)
     const played = isHand(cur, o.from) ? playMove(cur, o, a) : null
     if (played && 'error' in played) return played
@@ -187,6 +229,8 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
 
 /** The words Try it asks with after a move on the table, or null when nothing can be made for it or a move like it is there already. */
 export function askFor(def: GameDefinition, o: Offer): string | null {
+  const t = trackOffer(def, o)
+  if (t) return (def.builder?.blocks ?? []).some(b => b.set.piece === t.piece && b.set.board === t.board) ? null : offerText(def, o)
   const plan = planFor(withHand(def, o), o)
   if (!plan || (def.builder?.blocks ?? []).some(b => b.set.from === o.from && (!o.to || b.set.to === o.to || b.set.onto === o.to))) return null
   if (o.to) return `Top ${pieceWord(def, o.from)} of ${zoneName(def, o.from)} \u2192 ${zoneName(def, o.to)}. Players can do this on their turn?`
@@ -194,6 +238,8 @@ export function askFor(def: GameDefinition, o: Offer): string | null {
 }
 
 export function offerText(def: GameDefinition, o: Offer): string {
+  const t = trackOffer(def, o)
+  if (t) return `Let players move a ${pieceName(t.piece)} along ${(def.boards ?? []).find(b => b.id === t.board)?.label || t.board}?`
   if (o.pick) return `Let players move a ${pieceWord(def, o.from)}?`
   return isHand(def, o.from) ? `Let players play a ${pieceWord(def, o.from)} from ${zoneName(def, o.from)}?` : `Let players draw from ${zoneName(def, o.from)}?`
 }
@@ -203,5 +249,5 @@ export function makeOffered(ws: Pick<WorkshopCtx, 'commit' | 'announce' | 'def'>
   const r = offered(o, a)(ws.def)
   if ('error' in r) { ws.announce(r.error); return null }
   const made = r.def.actions.find(x => x.id === r.moveId)
-  return made && commitBlock(ws, o.moveId ? 'What ends a go' : 'Add a move', offered(o, a)) ? { id: made.id, plain: (made.params ?? []).length === 0 } : null
+  return made && commitBlock(ws, o.moveId ? 'What ends a go' : 'Add a move', offered(o, a)) ? { id: made.id, plain: (made.params ?? []).length === 0 && (made.require ?? []).length === 0 } : null
 }

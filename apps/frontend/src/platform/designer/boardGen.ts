@@ -177,7 +177,7 @@ function previewTrack(g: Extract<BoardGenerator, { kind: 'track' }>): Preview {
   const count = clampDim(g.count)
   const loop = g.loop === true
   const linkCount = count < 2 ? 0 : (loop ? count * 2 : (count - 1) * 2)
-  const perRow = Math.min(10, Math.max(1, count))
+  const perRow = g.perRow ?? Math.min(10, Math.max(1, count))
   const rowsN = Math.max(1, Math.ceil(count / perRow))
   const aspect = perRow / rowsN
   if (count > MAX_SPACES || count === 0) {

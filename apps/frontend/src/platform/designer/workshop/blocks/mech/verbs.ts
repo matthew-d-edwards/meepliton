@@ -8,6 +8,7 @@ import { spaced } from '../../sentence/words'
 import { readSheet } from '../../sheet/sheetModel'
 import { validBlocks } from '../blockRead'
 import type { BlockKind, GenCtx, Output, Settings } from '../types'
+import { generateTrack, trackControls, trackLine, trackOf } from './trackMove'
 
 const text = (s: string): string => JSON.stringify(s)
 const num = (s: Settings, k: string, d: number): number => { const v = Number(s[k]); return Number.isFinite(v) ? Math.trunc(v) : d }
@@ -92,6 +93,7 @@ const offLit = (o: Offset): string => (typeof o === 'string' ? text(o) : `[${o[0
 const listLit = (l: Offset[]): string => `[${l.map(offLit).join(', ')}]`
 
 function generateMove(ctx: GenCtx, s: Settings): Output | { error: string } {
+  if (trackOf(ctx.def, str(s, 'board'))) return generateTrack(ctx, s)
   const m = readMove(s)
   const def = ctx.def
   const comp = compOf(def, m.piece)
@@ -181,15 +183,18 @@ function generateMove(ctx: GenCtx, s: Settings): Output | { error: string } {
 
 export const moveKind: BlockKind = {
   kind: 'verb.move', group: 'verb', title: 'Move', icon: '\u2197', tip: 'Paint where a piece may go',
+  line: (d, s) => (trackOf(d, str(s, 'board')) ? trackLine(d, s) : null),
+  // A move along a track is asked first (OfferPrompt), so the tile's own starting point is a grid or hex board.
   start(d) {
-    const board = stepBoards(d)[0]
-    if (!board) return { reason: 'Add a grid or hex board first' }
+    const board = stepBoards(d)[0] ?? (d.boards ?? []).find(b => b.generate?.kind === 'track')
+    if (!board) return { reason: 'Add a board first' }
     const comp = (d.components ?? []).find(c => c.scope === 'player') ?? (d.components ?? [])[0]
     if (!comp) return { reason: 'Add a piece first' }
     const hex = boardKindOf(board) === 'hex'
     return { set: { piece: comp.id, board: board.id, offs: hex ? ['nw', 'ne'] : [[-1, 0]], flag: '', flagOffs: [], mode: 'step', onto: 'empty', capture: 'none', must: true, chain: true, taken: pickShared(d, comp.zone)?.id ?? '', endsTurn: true, mirror: comp.scope === 'player' } }
   },
   controls(d, s) {
+    if (trackOf(d, str(s, 'board'))) return [...trackControls(d, s), yesno('endsTurn', 'Ends turn', s, true)]
     const m = readMove(s)
     const comp = compOf(d, m.piece)
     const owned = comp?.scope === 'player'

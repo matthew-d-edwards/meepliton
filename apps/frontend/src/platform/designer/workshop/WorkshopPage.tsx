@@ -787,7 +787,7 @@ export default function WorkshopPage() {
   const stuckSeen = useRef(false)
   useEffect(() => {
     const stuck = entries.some(e => e.kind === 'stuck')
-    if (stuck && !stuckSeen.current) announce('The check found that this game can get stuck. See Problems.')
+    if (stuck && !stuckSeen.current) announce('The check found that this game can get stuck. It is counted at the top.')
     stuckSeen.current = stuck
   }, [entries, announce])
   async function showMeOne(players: number): Promise<void> {
@@ -923,7 +923,10 @@ export default function WorkshopPage() {
   // ── The drawer: Esc closes it, and it says (or, as an overlay, takes focus) when it opens ──
   useEffect(() => {
     const h = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape' || e.defaultPrevented || !drawerVisibleRef.current || draggingRef.current) return
+      if (e.key !== 'Escape' || e.defaultPrevented || draggingRef.current) return
+      // An open header list closes first, wherever the focus is: not the panel behind it.
+      if (document.getElementById('dz-problems-pop')) { e.preventDefault(); setProblemsOpen(false); problemsBtn.current?.focus(); return }
+      if (!drawerVisibleRef.current) return
       const t = e.target as HTMLElement | null
       if (t && t !== document.body && (!t.closest('.dz-workshop') || t.closest('.dz-overlay, .dz-menu-layer, .dz-pop') || t.tagName === 'SELECT')) return
       e.preventDefault()

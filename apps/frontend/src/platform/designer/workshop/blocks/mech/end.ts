@@ -128,4 +128,36 @@ export const endDone: BlockKind = {
   },
 }
 
-export const END_KINDS: BlockKind[] = [endPile, endHand, endReach, endTurns, endKeep, endDone]
+/** Where all of a player's pieces can end up: the last space of a track, or a place (a store, a home). */
+const goals = (d: GameDefinition): { id: string; label: string }[] => [
+  ...(d.boards ?? []).filter(b => b.generate?.kind === 'track' && !b.generate.loop).map(b => ({ id: b.id, label: `the last space of ${b.label || b.id}` })),
+  ...(d.zones ?? []).map(z => ({ id: z.id, label: z.label || z.id })),
+]
+const playerPieces = (d: GameDefinition): { id: string; label?: string }[] => (d.components ?? []).filter(c => c.scope === 'player')
+
+const oneOf = (id: string): string => id.replace(/s$/, '').toLowerCase()
+
+export const endAll: BlockKind = {
+  kind: 'end.all', group: 'end', title: 'All pieces there', icon: '\u2302', tip: 'A player wins when all their pieces are in one place', derived: true,
+  winsBy: (d, s) => `the player whose ${oneOf(str(s, 'piece'))}s are all on ${labelOf(goals(d), str(s, 'place'))}`,
+  start: d => {
+    const piece = playerPieces(d)[0]
+    const place = goals(d)[0]
+    return piece && place ? { set: { piece: piece.id, place: place.id } } : { reason: 'Add a piece each player has first' }
+  },
+  controls: (d, s): Question[] => [{ id: 'piece', label: 'All of a player\u2019s', kind: 'choice', options: optionsOf(playerPieces(d)), default: str(s, 'piece') }, { id: 'place', label: 'Are on', kind: 'choice', options: optionsOf(goals(d)), default: str(s, 'place') }],
+  generate(ctx, s): Output | { error: string } {
+    const comp = ctx.def.components.find(c => c.id === str(s, 'piece') && c.scope === 'player')
+    const goal = goals(ctx.def).find(g => g.id === str(s, 'place'))
+    if (!comp || !goal) return { error: 'Pick a piece and a place.' }
+    const track = (ctx.def.boards ?? []).some(b => b.id === goal.id)
+    const zone = ctx.def.zones.find(z => z.id === goal.id)
+    const there = track ? `space(${goal.id}, str(count(spaces(${goal.id})) - 1))` : zone?.scope === 'player' ? `p.${goal.id}` : goal.id
+    // Another kind of piece in the same place is told apart by a fixed value.
+    const kind = Object.entries(comp.props ?? {}).find(([k, v]) => ctx.def.components.every(o => o === comp || o.props?.[k] !== v))
+    const home = `count(${there}, x => x.owner == p${kind ? ` and x.${kind[0]} == ${text(kind[1] as string)}` : ''}) == ${comp.count ?? 1}`
+    return { rules: [{ id: ctx.id('rules', 'allPiecesThere'), on: 'always', if: `any(players, p => ${home})`, do: `var there = filter(players, p => ${home});\n${ending(ctx, `log(first(there).name + ${text(` has every ${oneOf(comp.id)} there.`)});\n`, 'there')}` }] }
+  },
+}
+
+export const END_KINDS: BlockKind[] = [endPile, endHand, endReach, endTurns, endKeep, endDone, endAll]

@@ -43,7 +43,9 @@ export function StartList({ update, thing, open, toggle }: { update: Update; thi
   const ws = useWorkshop()
   const { def } = ws
   const setup = useSetup(update)
-  const groups = useMemo(() => (thing ? [{ group: '', label: '', starters: startOf(def, objOf(def, thing)) }] : gameStarts(def)), [def, thing])
+  // Cards start in a pile, and "Deal" is the pile's: it is offered from the cards too.
+  const pile = thing?.kind === 'piece' ? def.zones.find(z => z.scope === 'shared' && z.id === def.components.find(c => c.id === thing.id)?.zone && z.id !== 'table') : undefined
+  const groups = useMemo(() => (thing ? [{ group: '', label: '', starters: startOf(def, pile ? { kind: 'place', id: pile.id } : objOf(def, thing)) }] : gameStarts(def)), [def, thing, pile])
   if (!setup) return null
   const { steps, edit } = setup
   // A piece starts in the place it is made in; the steps that take it from there are its own.

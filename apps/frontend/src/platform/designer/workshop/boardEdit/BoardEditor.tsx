@@ -94,7 +94,7 @@ export function BoardEditor({ board, boards, setBoardId, readOnly, commit }: Pro
     if (readOnly || s === shape) return
     setGenerator(reshape(gen, s), `Changed the board to a ${s}`)
   }
-  const size = (patch: { rows?: number; cols?: number; count?: number }): void => {
+  const size = (patch: { rows?: number; cols?: number; count?: number; perRow?: number }): void => {
     if (!gen) return
     const next = resized(gen, patch)
     if (JSON.stringify(next) !== JSON.stringify(gen)) setGenerator(next, 'Resized the board')
@@ -119,7 +119,10 @@ export function BoardEditor({ board, boards, setBoardId, readOnly, commit }: Pro
       <Stepper label="Columns" value={gen.cols} min={1} canGrow={!readOnly && fits({ ...gen, cols: gen.cols + 1 })} onChange={n => size({ cols: n })} />
     </>
   ) : (
-    <Stepper label="Spaces" value={gen.count} min={1} canGrow={!readOnly && gen.count < 400} onChange={n => size({ count: n })} />
+    <>
+      <Stepper label="Spaces" value={gen.count} min={1} canGrow={!readOnly && gen.count < 400} onChange={n => size({ count: n })} />
+      <Stepper label="In a row" value={gen.perRow ?? Math.min(10, gen.count)} min={1} canGrow={!readOnly && (gen.perRow ?? 10) < gen.count} onChange={n => size({ perRow: n })} />
+    </>
   ))
 
   const rowLabel = gen?.kind === 'grid' || gen?.kind === 'hex'

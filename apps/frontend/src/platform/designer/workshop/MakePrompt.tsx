@@ -18,7 +18,7 @@ type Will = (a: MadeAnswer) => string[]
 export function MakePrompt({ itemId, label, will, onDone, onCancel }: { itemId: string; label: string; will: Will; onDone: Done; onCancel: () => void }) {
   return (
     <Dialog title={label} onClose={onCancel} initialFocusSelector="[data-initial]">
-      {itemId === 'deck' ? <DeckForm will={will} onDone={onDone} /> : <PlaceForm itemId={itemId} will={will} onDone={onDone} />}
+      {itemId === 'deck' ? <DeckForm will={will} onDone={onDone} /> : itemId === 'track' ? <TrackForm onDone={onDone} /> : <PlaceForm itemId={itemId} will={will} onDone={onDone} />}
     </Dialog>
   )
 }
@@ -106,6 +106,28 @@ function PlaceForm({ itemId, will, onDone }: { itemId: string; will: Will; onDon
         <label className="dz-mp-row">Name <input data-initial autoFocus type="text" value={label} placeholder="Name this spot" onChange={e => setLabel(e.target.value)} /></label>
       )}
       <Also lines={will(answer)} />
+      <Actions ok="Add" />
+    </form>
+  )
+}
+
+/** How long a track is and how it is drawn: asked once, here (the board's Paint tab changes it later). */
+function TrackForm({ onDone }: { onDone: Done }) {
+  const [count, setCount] = useState('20')
+  const [shape, setShape] = useState<'line' | 'rows' | 'loop'>('line')
+  const [perRow, setPerRow] = useState('10')
+  const n = Math.min(400, Math.max(3, Math.trunc(Number(count)) || 20))
+  const row = Math.min(n, Math.max(1, Math.trunc(Number(perRow)) || 10))
+  return (
+    <form onSubmit={e => { e.preventDefault(); onDone({ kind: 'track', a: { count: n, perRow: shape === 'line' ? 0 : row, loop: shape === 'loop' } }, false) }} className="dz-mp">
+      <label className="dz-mp-row"><input data-initial type="number" min={3} max={400} value={count} aria-label="How many spaces" onChange={e => setCount(e.target.value)} /> spaces</label>
+      <fieldset className="dz-mp-set">
+        <legend>Drawn as</legend>
+        <label><input type="radio" name="mp-track" checked={shape === 'line'} onChange={() => setShape('line')} /> One line</label>
+        <label><input type="radio" name="mp-track" checked={shape === 'rows'} onChange={() => setShape('rows')} /> Rows of</label>
+        {shape === 'rows' && <div className="dz-mp-ws"><input type="number" min={1} max={n} value={perRow} aria-label="Spaces in a row" onChange={e => setPerRow(e.target.value)} /></div>}
+        <label><input type="radio" name="mp-track" checked={shape === 'loop'} onChange={() => setShape('loop')} /> A loop</label>
+      </fieldset>
       <Actions ok="Add" />
     </form>
   )

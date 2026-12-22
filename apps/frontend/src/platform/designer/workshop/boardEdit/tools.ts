@@ -46,7 +46,7 @@ export function reshape(g: BoardGenerator | undefined, shape: ShapeKind): BoardG
     const own = { ...(g.corners ? { corners: true } : {}), ...(g.corners && g.sides ? { sides: true } : {}) }
     return shape === 'grid' ? { kind: 'grid', rows: g.rows, cols: g.cols, ...(g.kind === 'grid' && g.diagonals ? { diagonals: true } : {}), ...own } : { kind: 'hex', rows: g.rows, cols: g.cols, ...own }
   }
-  if ((shape === 'track' || shape === 'ring') && g.kind === 'track') return shape === 'ring' ? { kind: 'track', count: g.count, loop: true } : { kind: 'track', count: g.count }
+  if ((shape === 'track' || shape === 'ring') && g.kind === 'track') return { kind: 'track', count: g.count, ...(g.perRow !== undefined ? { perRow: g.perRow } : {}), ...(shape === 'ring' ? { loop: true } : {}) }
   return fresh
 }
 
@@ -74,10 +74,12 @@ export function withSides(g: BoardGenerator, on: boolean): BoardGenerator {
 }
 
 /** Resize one way (rows, cols or count). Never beyond what the table can draw, never below one. */
-export function resized(g: BoardGenerator, patch: { rows?: number; cols?: number; count?: number }): BoardGenerator {
+export function resized(g: BoardGenerator, patch: { rows?: number; cols?: number; count?: number; perRow?: number }): BoardGenerator {
   if (g.kind === 'track') {
     const count = Math.max(MIN_DIM, Math.min(MAX_SPACES, Math.round(patch.count ?? g.count)))
-    return { ...g, count }
+    // A track drawn in one line stays one line; a longer one keeps the rows it was given.
+    const perRow = patch.perRow !== undefined ? Math.max(1, Math.min(count, patch.perRow)) : g.perRow !== undefined && g.perRow >= g.count ? count : g.perRow
+    return { ...g, count, ...(perRow !== undefined ? { perRow } : {}) }
   }
   let rows = Math.max(MIN_DIM, Math.round(patch.rows ?? g.rows))
   let cols = Math.max(MIN_DIM, Math.round(patch.cols ?? g.cols))

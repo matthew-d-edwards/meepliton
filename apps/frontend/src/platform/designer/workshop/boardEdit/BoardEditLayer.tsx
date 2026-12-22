@@ -215,11 +215,11 @@ export function BoardEditLayer({ board, brush, mode = 'paint', tokens, readOnly,
     const g = s.gen
     let next: BoardGenerator
     if (g.kind === 'track') {
-      const perRow0 = Math.min(10, Math.max(1, g.count))
+      const perRow0 = g.perRow ?? Math.min(10, Math.max(1, g.count))
       const rows0 = Math.ceil(g.count / perRow0)
-      const perRow = Math.max(1, Math.min(10, Math.round(perRow0 + dx)))
+      const perRow = Math.max(1, Math.round(perRow0 + dx))
       const rows = Math.max(1, Math.round(rows0 + dy))
-      next = resized(g, { count: rows === 1 ? perRow : perRow * rows })
+      next = resized(g, { count: rows === 1 ? perRow : perRow * rows, perRow })
     } else {
       next = resized(g, { cols: g.cols + Math.round(dx), rows: g.rows + Math.round(dy / (g.kind === 'hex' ? 0.866 : 1)) })
     }

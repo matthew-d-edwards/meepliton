@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { GameDefinition } from '../../../../engine/types'
-import * as C from '../commands'
 import { addItem } from '../palette/items'
 import { setPerPlayer } from '../sheet/pieceFlags'
 import { canDoOf, eventsOf, endMenu } from '../sentence/objectMenu'
-import { dieSets } from '../sentence/dice'
 import { addMoveNodes } from './addMove'
 import { startOn, startOns } from '../boardEdit/placing'
 
@@ -24,24 +22,16 @@ describe('a race started from the thing it is about', () => {
     expect(canDoOf(track(), piece).map(e => e.label)).not.toContain('Draw')
     expect(canDoOf(track(), piece).map(e => e.label)).not.toContain('Play')
   })
-  it('without a die the piece offers one space, and "by the roll" greyed, which adds the die', () => {
-    const list = canDoOf(track(), piece)
-    expect(list.find(e => /one space along/.test(e.label))).toBeTruthy()
-    const need = list.find(e => e.adds === 'dice')
-    expect(need?.label).toMatch(/forward by the roll along Track .* needs a die/)
-  })
-  it('with a die the move rolls first and passes the turn after, from the piece and from the die', () => {
-    const d = add(track(), 'dice')
-    expect(dieSets(d)).toHaveLength(1)
-    for (const from of [piece, { kind: 'die' as const, id: dieSets(d)[0].id }]) {
-      const e = canDoOf(d, from).find(x => /forward by the roll/.test(x.label))!
-      expect(e.adds).toBeUndefined()
-      const made = C.addMoveWith(d, e.step!, 'play')!
-      const eff = made.def.actions[0].effect as { op: string }[]
-      expect(eff).toHaveLength(3)
-      expect(eff.at(-1)).toMatchObject({ op: 'assign' })
+  it('the piece and the track offer the same one move, asked, with or without a die', () => {
+    for (const d of [track(), add(track(), 'dice')]) {
+      const board = { kind: 'board' as const, id: d.boards![0].id }
+      for (const from of [piece, board]) {
+        const moves = canDoOf(d, from).filter(e => /along/.test(e.label))
+        expect(moves.map(e => e.label)).toEqual(['Move a piece along Track'])
+        expect(moves[0].offer).toMatchObject({ piece: 'piece', to: board.id })
+      }
+      expect(addMoveNodes(d).some(n => n.label === 'Move a piece along Track')).toBe(true)
     }
-    expect(addMoveNodes(d).find(n => n.label === 'Piece')?.children?.some(c => /forward by the roll/.test(c.label))).toBe(true)
   })
   it('the piece\u2019s When offers the same end as Game end: reaching the last space', () => {
     const d = track()

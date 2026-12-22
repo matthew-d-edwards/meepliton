@@ -67,6 +67,51 @@ export function TileNote({ id, lead, text, action }: { id: string; lead: string;
   )
 }
 
+/** The settings of a block as controls: on its card, and in the question that makes it. */
+export function Questions({ questions, values, disabled, onSet }: { questions: Question[]; values: Settings; disabled: boolean; onSet: (id: string, v: Json, typing?: boolean) => void }) {
+  return (
+    <div className="dz-bk-set">
+      {questions.map(q => {
+        if (q.kind === 'number') return <NumberField key={q.id} q={q} value={Number(values[q.id] ?? q.default)} disabled={disabled} onCommit={(n, typing) => onSet(q.id, n, typing)} />
+        if (q.kind === 'yesno') {
+          return (
+            <label key={q.id} className="dz-bk-field dz-bk-check">
+              <input type="checkbox" checked={values[q.id] === undefined ? q.default : values[q.id] === true} disabled={disabled} onChange={e => onSet(q.id, e.target.checked)} />
+              <span>{q.label}</span>
+            </label>
+          )
+        }
+        if (q.kind === 'multi') {
+          const cur = Array.isArray(values[q.id]) ? (values[q.id] as Json[]).map(String) : q.default
+          return (
+            <fieldset key={q.id} className="dz-bk-field dz-bk-multi" disabled={disabled}>
+              <legend>{q.label}</legend>
+              {q.options.map(o => (
+                <label key={o.value} className="dz-bk-check">
+                  <input type="checkbox" checked={cur.includes(o.value)} onChange={e => onSet(q.id, q.options.map(x => x.value).filter(v => (v === o.value ? e.target.checked : cur.includes(v))))} />
+                  <span>{o.label}</span>
+                </label>
+              ))}
+            </fieldset>
+          )
+        }
+        if (q.kind !== 'choice') return null
+        const cur = String(values[q.id] ?? q.default)
+        const known = q.options.some(o => o.value === cur)
+        return (
+          <label key={q.id} className="dz-bk-field">
+            <span>{q.label}</span>
+            <select value={cur} disabled={disabled} onChange={e => onSet(q.id, e.target.value)}>
+              {!known && <option value={cur}>{cur === '' ? 'None' : `${cur} (missing)`}</option>}
+              {q.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </label>
+        )
+      })}
+    </div>
+  )
+}
+
 export function BlockCard({ block, kind, status, risk, questions, readOnly, onChange, onRemove, onDetach, onReset, extra }: Props) {
   const stop = readOnly || status !== 'ok'
   const [sure, setSure] = useState(false)
@@ -86,45 +131,7 @@ export function BlockCard({ block, kind, status, risk, questions, readOnly, onCh
         )}
       </div>
       {status !== 'ok' && <p className="dz-pb-why dz-pb-status">{STATUS_WHY[status]}</p>}
-      <div className="dz-bk-set">
-        {questions.map(q => {
-          if (q.kind === 'number') return <NumberField key={q.id} q={q} value={Number(block.set[q.id] ?? q.default)} disabled={stop} onCommit={(n, typing) => set(q.id, n, typing)} />
-          if (q.kind === 'yesno') {
-            return (
-              <label key={q.id} className="dz-bk-field dz-bk-check">
-                <input type="checkbox" checked={block.set[q.id] === undefined ? q.default : block.set[q.id] === true} disabled={stop} onChange={e => set(q.id, e.target.checked)} />
-                <span>{q.label}</span>
-              </label>
-            )
-          }
-          if (q.kind === 'multi') {
-            const cur = Array.isArray(block.set[q.id]) ? (block.set[q.id] as Json[]).map(String) : q.default
-            return (
-              <fieldset key={q.id} className="dz-bk-field dz-bk-multi" disabled={stop}>
-                <legend>{q.label}</legend>
-                {q.options.map(o => (
-                  <label key={o.value} className="dz-bk-check">
-                    <input type="checkbox" checked={cur.includes(o.value)} onChange={e => set(q.id, q.options.map(x => x.value).filter(v => (v === o.value ? e.target.checked : cur.includes(v))))} />
-                    <span>{o.label}</span>
-                  </label>
-                ))}
-              </fieldset>
-            )
-          }
-          if (q.kind !== 'choice') return null
-          const cur = String(block.set[q.id] ?? q.default)
-          const known = q.options.some(o => o.value === cur)
-          return (
-            <label key={q.id} className="dz-bk-field">
-              <span>{q.label}</span>
-              <select value={cur} disabled={stop} onChange={e => set(q.id, e.target.value)}>
-                {!known && <option value={cur}>{cur === '' ? 'None' : `${cur} (missing)`}</option>}
-                {q.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </label>
-          )
-        })}
-      </div>
+      <Questions questions={questions} values={block.set} disabled={stop} onSet={set} />
       {extra}
       {!readOnly && sure && risk && (
         <div className="dz-bk-fix" ref={fix} role="group" aria-label={`Remove ${kind.title}`}>

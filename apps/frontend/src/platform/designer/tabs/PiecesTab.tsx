@@ -267,7 +267,7 @@ export function BoardFields({ def, index: i, update, inDrawer = false }: ItemPro
           onCounts={v => edit(x => withBoardWho(x, x.scope ?? 'shared', x.visibility ?? 'public', v))} />}
         <CheckField path={`${p}.live`} label="Live: pieces on this board have their rules switched on" readOnly={readOnly}
           checked={b.live ?? false} onChange={on => edit(x => { const n = { ...x }; if (on) n.live = true; else delete n.live; return n })} />
-        <BoardEditor board={b} index={i} edit={edit} imageUrl={artId ? assetUrl(artId) : null} />
+        <BoardEditor inDrawer={inDrawer} board={b} index={i} edit={edit} imageUrl={artId ? assetUrl(artId) : null} />
         {!inDrawer && <ValueList path={`${p}.vars`} def={def} owner={{ kind: 'board', id: b.id }} whose={b.scope ?? 'shared'} update={update} />}
         <WhenControl path={`${p}.when`} noun="board" when={b.when} onChange={v => edit(x => { const n = { ...x }; if (v === undefined) delete n.when; else n.when = v; return n })} />
         <DiagnosticList items={own} />

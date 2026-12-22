@@ -44,9 +44,11 @@ interface Props {
   edit: (fn: (b: BoardDef) => BoardDef) => void
   /** URL of the board's art picture, when one is chosen in the Look tab. */
   imageUrl: string | null
+  /** Beside the table the Paint tab sets the size and shape of a generated board, so they are not asked again here. */
+  inDrawer?: boolean
 }
 
-export function BoardEditor({ board, index, edit, imageUrl }: Props) {
+export function BoardEditor({ board, index, edit, imageUrl, inDrawer = false }: Props) {
   const { readOnly } = useDesigner()
   const p = `boards[${index}]`
   const spaces = board.spaces ?? []
@@ -202,6 +204,7 @@ export function BoardEditor({ board, index, edit, imageUrl }: Props) {
         <TextField path={`${p}.label`} label="Label shown to players" value={board.label ?? ''} onChange={v => edit(b => ({ ...b, label: v }))} />
       </div>
 
+      {!(inDrawer && gen) && <>
       <h3 className="dz-subhead">Starting layout</h3>
       <div className="dz-field" id={fieldId(`${p}.generate`)} tabIndex={-1}>
         <SelectField
@@ -243,6 +246,7 @@ export function BoardEditor({ board, index, edit, imageUrl }: Props) {
         )}
         <DiagnosticList items={useFieldDiagnostics(`${p}.generate`).filter(d => d.path === `${p}.generate`)} />
       </div>
+      </>}
 
       <div className="dz-grid-2">
         <CheckField path={`${p}.drawLinks`} label="Draw the links as lines" readOnly={ro} checked={board.drawLinks ?? false}
@@ -250,7 +254,7 @@ export function BoardEditor({ board, index, edit, imageUrl }: Props) {
         <CheckField path={`${p}.linkPlaces`} label="Pieces can sit on links" readOnly={ro} checked={board.linkPlaces ?? false}
           onChange={on => edit(b => ({ ...b, linkPlaces: on }))} />
       </div>
-      <Field path={`${p}.aspect`} label="Board shape (width divided by height)" hint={board.generate ? 'Leave empty to use the shape the starting layout gives.' : 'Leave empty for a square board. 1.5 is a board that is half as wide again as it is tall.'}>
+      {!(inDrawer && gen) && <Field path={`${p}.aspect`} label="Board shape (width divided by height)" hint={board.generate ? 'Leave empty to use the shape the starting layout gives.' : 'Leave empty for a square board. 1.5 is a board that is half as wide again as it is tall.'}>
         {a => (
           <input id={a.id} type="number" inputMode="decimal" step={0.1} min={0.2} max={5} readOnly={a.readOnly}
             placeholder={String(round1(aspect))} value={board.aspect ?? ''} aria-describedby={a.describedBy}
@@ -259,7 +263,7 @@ export function BoardEditor({ board, index, edit, imageUrl }: Props) {
               edit(b => { const nb = { ...b }; if (e.target.value === '' || !(n > 0)) delete nb.aspect; else nb.aspect = n; return nb })
             }} />
         )}
-      </Field>
+      </Field>}
 
       <p className={totalSpaces > MAX_SPACES || totalLinks > MAX_LINKS ? 'dz-count dz-count-warn' : 'dz-count'} aria-live="polite">
         {(totalSpaces > MAX_SPACES || totalLinks > MAX_LINKS) && <span aria-hidden="true">{'\u25B2'} </span>}

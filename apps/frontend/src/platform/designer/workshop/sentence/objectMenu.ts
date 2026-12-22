@@ -2,6 +2,7 @@
 // players, stages, the game) and shows what each one can do (steps), be asked (tests) and raise (events). Nothing is listed that no object
 // of the game provides; what the designer adds later (picks, remembered values, rules) extends the same lists.
 // Docs: docs/ui-plans/rules-menu-audit.md section 5.
+import { pieceName, trackOf } from '../blocks/mech/trackMove'
 import type { Expr, GameDefinition, Stmt } from '../../../../engine/types'
 import * as C from '../commands'
 import type { MenuEntry } from '../menus'
@@ -332,10 +333,10 @@ function boardActions(env: Env, id: string): Starter<Stmt>[] {
     const n: Expr = die ? rollOf(die) : env.numberVars.length > 0 ? ref(env.numberVars[env.numberVars.length - 1]) : 1
     const how = die ? 'forward by the roll along' : env.numberVars.length > 0 ? 'that many spaces along' : 'one space along'
     for (const nm of pieceNouns(env)) out.push({ id: `along-${nm}-${id}`, label: `Move ${describe(ref(nm), env) ?? nm} ${how} ${b.label || spaced(id)}`, make: mk(() => writeTrack({ piece: ref(nm), n, board: ref(id) })) })
-    // The pieces a player has on it: one step for each own piece, so no pick is needed.
+    // The pieces a player has on it: one step for each own piece, so no pick is needed. (A whole move is asked: `along` below.)
     if (!noPlayerHere(env)) {
       for (const c of env.def.components.filter(x => x.scope === 'player' && x.id)) {
-        out.push({ id: `alongOwn-${c.id}-${id}`, canDo: true, label: `Move your ${sentenceCase(spaced(c.id)).toLowerCase()} ${how} ${b.label || spaced(id)}`, make: mk(() => { const p = freshName(env, 'p'); return { op: 'foreach', var: p, in: writePattern('piecesOn', { who: ref('me'), board: ref(id) }, env), do: [writeTrack({ piece: ref(p), n, board: ref(id) })] } as Stmt }) })
+        out.push({ id: `alongOwn-${c.id}-${id}`, label: `Move your ${sentenceCase(spaced(c.id)).toLowerCase()} ${how} ${b.label || spaced(id)}`, make: mk(() => { const p = freshName(env, 'p'); return { op: 'foreach', var: p, in: writePattern('piecesOn', { who: ref('me'), board: ref(id) }, env), do: [writeTrack({ piece: ref(p), n, board: ref(id) })] } as Stmt }) })
       }
     }
   }
@@ -794,7 +795,9 @@ export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }):
   // A piece that sits on a board ends the game by reaching its last space: the board's entry, from the piece's panel.
   if (obj.kind === 'piece') {
     const c = def.components.find(x => x.id === obj.id)
-    return c ? placementsOf(def).filter(p => p.piece === c.id).flatMap(p => endsOf(def, { kind: 'board', id: p.board }).filter(e => e.id === 'reaches-last')) : []
+    if (!c) return []
+    const on = new Set([...placementsOf(def).filter(p => p.piece === c.id).map(p => p.board), ...(def.boards ?? []).filter(b => c.scope === 'player' && trackOf(def, b.id)).map(b => b.id)])
+    return [...on].flatMap(id => endsOf(def, { kind: 'board', id }).filter(e => e.id === 'reaches-last' || e.id === `all-${c.id}`))
   }
   const blockEnd = (id: string, label: string, phrase: string, kind: string, set: Settings, then: string): WhenEntry => ({
     id, label, phrase, then,
@@ -817,6 +820,7 @@ export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }):
         } })
       }
       const name = (def.boards ?? []).find(b => b.id === obj.id)?.label || spaced(obj.id)
+      if (trackOf(def, obj.id) && last !== undefined) for (const c of def.components.filter(c => c.scope === 'player')) out.push(blockEnd(`all-${c.id}`, 'All get there', `All of a player\u2019s ${pieceName(c.id)}s are on the last space of ${name}`, 'end.all', { piece: c.id, place: obj.id }, 'they win'))
       if (lineBoard(def)?.id === obj.id) {
         if (lineReason(def, 'end.line') === null) out.push(ruleEnd('line', 'Gets in a row', `Someone gets 3 in a row on ${name}`, 'end.line'))
         out.push(ruleEnd('full', 'Is full', `${name} is full \u2014 nobody wins`, 'end.full'))
@@ -825,12 +829,14 @@ export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }):
     }
     case 'place': {
       const z = def.zones.find(x => x.id === obj.id)
+      // All of a player's pieces gathered in a shared place (a store, a home).
+      const gathered = z?.scope === 'shared' && z.id !== 'table' && !diceOnly(baseEnv(def), z.id) ? def.components.filter(c => c.scope === 'player' && c.zone !== z.id).map(c => blockEnd(`all-${c.id}`, 'All get there', `All of a player\u2019s ${pieceName(c.id)}s are in ${z.label || spaced(z.id)}`, 'end.all', { piece: c.id, place: z.id }, 'they win')) : []
       // A place nothing starts in and no move or step uses (the empty Table), or only dice, cannot run out in a way that matters.
       const dice = dieSets(def).map(d => d.id)
-      if (!z || !(def.components.some(c => c.zone === z.id && !dice.includes(c.id)) || (!dice.some(d => def.components.find(c => c.id === d)?.zone === z.id) && namesIn([def.actions, def.rules, def.setup]).has(z.id)))) return []
+      if (!z || !(def.components.some(c => c.zone === z.id && !dice.includes(c.id)) || (!dice.some(d => def.components.find(c => c.id === d)?.zone === z.id) && namesIn([def.actions, def.rules, def.setup]).has(z.id)))) return gathered
       const name = z.label || spaced(z.id)
       return z.scope === 'shared'
-        ? [blockEnd('pile', 'Runs out', `${name} runs out`, 'end.pile', { place: z.id }, 'the game ends'), ...(keepOf(def, z.id)?.set.when === 'done' ? [blockEnd('stops', 'Stops drawing', `${name} stops drawing`, 'end.keep', { place: z.id }, 'the game ends')] : [])]
+        ? [blockEnd('pile', 'Runs out', `${name} runs out`, 'end.pile', { place: z.id }, 'the game ends'), ...(keepOf(def, z.id)?.set.when === 'done' ? [blockEnd('stops', 'Stops drawing', `${name} stops drawing`, 'end.keep', { place: z.id }, 'the game ends')] : []), ...gathered]
         : [blockEnd('hand', 'Is empty', `A player\u2019s ${name} is empty`, 'end.hand', { place: z.id }, 'they win'), { id: 'hands', label: 'All are empty', phrase: `Every ${name} is empty`, then: 'the game ends', run: () => { openAfterAll('hands'); return null } }]
     }
     case 'value': {
@@ -939,18 +945,19 @@ export function canDoOf(def: GameDefinition, obj: { kind: ObjKind; id: string })
       out.push({ id: `offer-move${more}`, label: `Move a ${generalNoun(def)} from ${name} to\u2026`, detail: TAKE_WORDS, offer: { from, pick: true, ...(to ? { to } : {}) }, same: `move:${from}`, ...(own ? { own } : {}) })
     }
   }
+  /** "Move a pawn along Track": the same one question as a card played from a hand. A player's own pieces on a track. */
+  function along(piece: string, board: string): void {
+    const c = def.components.find(x => x.id === piece && x.scope === 'player')
+    const b = (def.boards ?? []).find(x => x.id === board && x.generate?.kind === 'track')
+    if (!c || !b || dieSets(def).some(d => d.id === c.id)) return
+    out.push({ id: `track-${c.id}-${b.id}`, label: `Move a ${pieceName(c.id)} along ${b.label || spaced(b.id)}`, offer: { from: c.zone, to: b.id, piece: c.id }, same: `track:${c.id}:${b.id}`, own: true })
+  }
   switch (obj.kind) {
     case 'piece':
       // A play or a draw belongs to the place it starts from, not to the kind of piece.
-      for (const k of kindsIn('verb')) { const set = seedVerb(def, k.kind, { kind: 'piece', id: obj.id }); if (typeof set !== 'string' && !(typeof set.from === 'string' && ['verb.play', 'verb.draw'].includes(k.kind))) out.push({ id: k.kind, label: k.title, verb: { kind: k.kind, set } }) }
+      for (const k of kindsIn('verb')) { const set = seedVerb(def, k.kind, { kind: 'piece', id: obj.id }); if (typeof set !== 'string' && !(typeof set.board === 'string' && trackOf(def, set.board)) && !(typeof set.from === 'string' && ['verb.play', 'verb.draw'].includes(k.kind))) out.push({ id: k.kind, label: k.title, verb: { kind: k.kind, set } }) }
       { const home = def.components.find(c => c.id === obj.id)?.zone; if (home && stocks.includes(home)) asked([home]) }
-      // The board's own "move your piece along it", started from the piece.
-      for (const b of def.boards ?? []) steps(x => x.id.startsWith(`alongOwn-${obj.id}-`), { kind: 'board', id: b.id })
-      // A track moves a piece by a roll: with no die yet the row is listed greyed, and picking it adds the die.
-      if (dieSets(def).length === 0 && out.some(e => e.id.startsWith('alongOwn-'))) {
-        const row = out.find(e => e.id.startsWith('alongOwn-'))
-        if (row) out.push({ id: `need-roll-${obj.id}`, label: `${row.label.replace(' one space along', ' forward by the roll along')} \u2014 needs a die`, adds: 'dice' })
-      }
+      for (const b of def.boards ?? []) along(obj.id, b.id)
       break
     case 'place': {
       // Drawing and moving on are asked, never written bare: from a shared place, or into this one from a stock.
@@ -972,11 +979,13 @@ export function canDoOf(def: GameDefinition, obj: { kind: ObjKind; id: string })
     }
     case 'board': {
       const pieces = def.components.filter(c => dieSets(def).every(d => d.id !== c.id))
-      for (const c of pieces) verbs({ kind: 'board', id: obj.id, piece: c.id }, t => (pieces.length > 1 ? `${t} ${lowerFirst(spaced(c.id))}` : t))
+      for (const c of pieces) along(c.id, obj.id)
+      // A track's move is the one above; the painted Move is for grid and hex boards.
+      if (def.boards?.find(b => b.id === obj.id)?.generate?.kind !== 'track') for (const c of pieces) verbs({ kind: 'board', id: obj.id, piece: c.id }, t => (pieces.length > 1 ? `${t} ${lowerFirst(spaced(c.id))}` : t))
       steps(x => x.canDo === true)
       break
     }
-    case 'die': steps(() => true); for (const b of def.boards ?? []) steps(x => x.id.startsWith('alongOwn-'), { kind: 'board', id: b.id }); break
+    case 'die': steps(() => true); break
     case 'value': steps(() => true); break
     default: break
   }
