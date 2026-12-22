@@ -24,6 +24,8 @@ export interface TryState {
   /** The game as it was left before a reload (same game, same settings), or null. */
   saved: () => { seed: number; moves: PlayedMove[] } | null
   refusal: Refusal | null
+  /** Set when the game changed and the moves made so far were replayed only up to the first one that is no longer allowed. */
+  dropped: { kept: number; total: number } | null
   error: string | null
   diagnostics: Diagnostic[]
   seed: number
@@ -47,6 +49,8 @@ function readSaved(key: string | null): { seed: number; moves: PlayedMove[] } | 
   } catch { return null }
 }
 
+function json0(def: GameDefinition | null): string { return def ? JSON.stringify(def) : '' }
+
 export function useTry(def: GameDefinition | null, enabled: boolean, players: number, variant?: Variant, saveKey: string | null = null): TryState {
   const [moves, setMoves] = useState<PlayedMove[]>([])
   const [seed, setSeed] = useState(1)
@@ -54,6 +58,8 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
   const [response, setResponse] = useState<PreviewResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
+  const [dropped, setDropped] = useState<{ kept: number; total: number } | null>(null)
+  const lastJson = useRef(json0(def))
   const [error, setError] = useState<string | null>(null)
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([])
   const seq = useRef(0)
@@ -64,12 +70,13 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
   const pending = useRef(false)
   /** The game just put back from storage: not written again until the state shows it. */
   const restored = useRef<{ seed: number; moves: PlayedMove[] } | null>(null)
-  const json = def ? JSON.stringify(def) : ''
+  const json = json0(def)
   const vjson = JSON.stringify(variantBody(variant))
 
   useEffect(() => {
     if (!enabled || !def) return
     const mine = ++seq.current
+    if (lastJson.current !== json) { lastJson.current = json; setDropped(null) }
     const handle = window.setTimeout(() => {
       ctrl.current?.abort()
       const c = new AbortController()
@@ -77,6 +84,7 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
       setLoading(true)
       fetchPreview({ content: def, seed, players, actions: moves, viewSeat: seat, ...variantBody(variant) }, c.signal).then(out => {
         if (mine !== seq.current) return
+        const fresh = pending.current
         pending.current = false
         setLoading(false)
         if (!out.ok) { setError(out.message); setDiagnostics(out.diagnostics); return }
@@ -84,8 +92,8 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
         const r = out.response
         if (r.rejection) {
           const keep = Math.max(0, r.rejection.index)
-          refusalId.current++
-          setRefusal({ id: refusalId.current, reason: r.rejection.reason })
+          if (fresh) { refusalId.current++; setRefusal({ id: refusalId.current, reason: r.rejection.reason }) }
+          else setDropped({ kept: keep, total: moves.length })
           setMoves(m => m.slice(0, keep))
           return
         }
@@ -120,7 +128,7 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
     if (!a || typeof a.type !== 'string' || pending.current) return
     pending.current = true
     follow.current = true
-    setRefusal(null)
+    setRefusal(null); setDropped(null)
     setMoves(m => [...m, { seat, action: { type: a.type, ...(a.params ? { params: a.params } : {}) } }])
   }, [seat])
 
@@ -133,11 +141,11 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
   }, [seat])
 
   return {
-    response, letTimePass, loading, moves, seat, setSeat: (n: number) => { follow.current = false; setSeat(n) }, play, refusal, error, diagnostics, seed,
-    stepBack: () => { pending.current = false; follow.current = true; setRefusal(null); setMoves(m => m.slice(0, -1)) },
-    startAgain: () => { pending.current = false; follow.current = true; setRefusal(null); setMoves([]) },
-    load: (sd: number, mv: PlayedMove[]) => { pending.current = false; follow.current = true; setRefusal(null); restored.current = { seed: sd, moves: mv }; setSeed(sd); setMoves(mv) },
+    response, letTimePass, loading, moves, dropped, seat, setSeat: (n: number) => { follow.current = false; setSeat(n) }, play, refusal, error, diagnostics, seed,
+    stepBack: () => { pending.current = false; follow.current = true; setRefusal(null); setDropped(null); setMoves(m => m.slice(0, -1)) },
+    startAgain: () => { pending.current = false; follow.current = true; setRefusal(null); setDropped(null); setMoves([]) },
+    load: (sd: number, mv: PlayedMove[]) => { pending.current = false; follow.current = true; setRefusal(null); setDropped(null); restored.current = { seed: sd, moves: mv }; setSeed(sd); setMoves(mv) },
     saved: () => readSaved(saveKey),
-    newShuffle: () => { pending.current = false; follow.current = true; setRefusal(null); setMoves([]); setSeed(s => s + 1) },
+    newShuffle: () => { pending.current = false; follow.current = true; setRefusal(null); setDropped(null); setMoves([]); setSeed(s => s + 1) },
   }
 }

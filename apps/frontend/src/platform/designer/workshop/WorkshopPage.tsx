@@ -622,7 +622,7 @@ export default function WorkshopPage() {
     prevSection.current = section
     if (!changed) return undefined
     // Opening Try it starts trying (unless a found game was just loaded into it).
-    // The session stays alive across section switches; it restarts on the first open or when the game changed since.
+    // The session stays alive across section switches; it restarts on the first open only. A changed game replays the same moves.
     if (tryIt) {
       const key = defRef.current ? JSON.stringify(defRef.current) : ''
       if (keepTry.current) keepTry.current = false
@@ -630,10 +630,8 @@ export default function WorkshopPage() {
         // A reload: carry on with the game that was left, same shuffle and moves.
         const kept = trying.saved()
         if (kept) trying.load(kept.seed, kept.moves)
-      } else if (tryDefKey.current === null || tryDefKey.current !== key) {
-        trying.startAgain()
-        if (tryDefKey.current !== null) announce('The game changed, so the test started over.')
-      }
+      } else if (tryDefKey.current === null) trying.startAgain()
+      // A changed game keeps the shuffle and the moves: the table replays them (see useTry).
       tryDefKey.current = key
     }
     if (first) return undefined
