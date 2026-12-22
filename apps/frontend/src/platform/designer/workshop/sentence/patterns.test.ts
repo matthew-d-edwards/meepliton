@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Expr, GameDefinition, Stmt } from '../../../../engine/types'
 import { baseEnv } from './env'
 import { andList, get, ref } from './ast'
-import { dealFromTop, readDeal, readDraw, writeDeal } from './patterns'
+import { dealFromTop, readDeal, readDraw, readTrack, writeDeal, writeTrack } from './patterns'
 import { sayStep, sayStepBrief } from './words'
 
 const def = {
@@ -91,6 +91,17 @@ describe('the patterns table', () => {
     expect(JSON.stringify(n)).toContain('"operator":"-"')
     expect(readPattern(n)?.blanks.n).toEqual(ref('run'))
     expect(JSON.stringify(writePattern('line', blanksFor.line, benv))).toContain('"args":[{"op":"call","fn":"ray"')
+  })
+  it('onRow: a row that is not a number is written as row - 1 and reads back', () => {
+    const n = writePattern('onRow', { piece: ref('p'), row: ref('r') }, benv)
+    expect(JSON.stringify(n)).toContain('"operator":"-"')
+    expect(readPattern(n)?.blanks.row).toEqual(ref('r'))
+  })
+  it('a track move reads back into the piece, the number and the board it was written from', () => {
+    const t = { piece: ref('p'), n: ref('roll'), board: ref('grid') }
+    const st = writeTrack(t) as unknown as { args: unknown[] }
+    expect(readTrack(st.args)).toEqual(t)
+    expect(readTrack([ref('p'), ref('x')])).toBeNull()
   })
   it('does not read a line whose inner part was changed', () => {
     const node = writePattern('anyLine', blanksFor.anyLine, benv) as unknown as { args: [Expr, { op: string; param: string; body: Expr }] }

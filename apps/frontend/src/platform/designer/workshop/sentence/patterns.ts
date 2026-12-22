@@ -64,6 +64,15 @@ export function leadWords(p: Pattern, blanks: Blanks): string {
   return typeof first === 'string' ? first : p.menu?.words.replace(/\u2026$/, '') ?? 'a list'
 }
 
+/** `map(dirs, d => take(ray(from, d), n))`: the first `n` spaces along each direction. */
+const rays = (dirs: Expr, from: Expr, n: Expr, d: string): Expr => call('map', dirs, lambda(d, call('take', call('ray', from, ref(d)), n)))
+function readRays(node: unknown): { dirs: Expr; from: Expr; n: Expr } | null {
+  if (!isCall(node, 'map') || node.args.length !== 2 || !lam(node.args[1])) return null
+  const t = node.args[1].body
+  if (!isCall(t, 'take') || t.args.length !== 2 || !isCall(t.args[0], 'ray') || t.args[0].args.length !== 2 || !isRef(t.args[0].args[1], node.args[1].param)) return null
+  return { dirs: node.args[0] as Expr, from: t.args[0].args[0] as Expr, n: t.args[1] as Expr }
+}
+
 /** A first space to start from: one the rule can name, else the first space of the first board. */
 function someSpace(env: Env): Expr {
   const p = env.params.find(x => pickClass(x) === 'one' && !x.numeric && itemsOf(x.from, env.def) === 'space')
@@ -216,22 +225,19 @@ export const PATTERNS: Pattern[] = [
     say: b => ['the spaces', { blank: 'n' }, b.n === 1 ? 'step away, going' : 'steps away, going', { blank: 'dirs' }, 'from', { blank: 'from' }],
     blanks: [{ key: 'n', as: 'value', want: 'number' }, { key: 'from', as: 'value', want: 'space' }, { key: 'dirs', as: 'list' }],
     write: (b, env) => {
-      const d = freshName(env, 'd'); const r = freshName(env, 'r')
-      const along = call('map', b.dirs as Expr, lambda(d, call('take', call('ray', b.from as Expr, ref(d)), b.n as Expr)))
+      const r = freshName(env, 'r')
+      const along = rays(b.dirs as Expr, b.from as Expr, b.n as Expr, freshName(env, 'd'))
       return call('map', call('filter', along, lambda(r, bin('==', call('count', ref(r)), b.n as Expr))), lambda(r, call('last', ref(r))))
     },
     read: node => {
       if (!isCall(node, 'map') || node.args.length !== 2 || !lam(node.args[1]) || !isCall(node.args[1].body, 'last')) return null
       const f = node.args[0]
       if (!isCall(f, 'filter') || f.args.length !== 2 || !lam(f.args[1])) return null
-      const along = f.args[0]
-      if (!isCall(along, 'map') || along.args.length !== 2 || !lam(along.args[1])) return null
-      const t = along.args[1].body
-      if (!isCall(t, 'take') || t.args.length !== 2 || !isCall(t.args[0], 'ray') || t.args[0].args.length !== 2 || !isRef(t.args[0].args[1], along.args[1].param)) return null
-      const n = t.args[1] as Expr
+      const along = readRays(f.args[0])
+      if (!along) return null
       const test = f.args[1].body
-      if (!isBin(test, '==') || !isCall(test.left, 'count') || !isRef(test.left.args[0], f.args[1].param) || !sameKey(test.right, n)) return null
-      return { n, from: t.args[0].args[0] as Expr, dirs: along.args[0] as Expr }
+      if (!isBin(test, '==') || !isCall(test.left, 'count') || !isRef(test.left.args[0], f.args[1].param) || !sameKey(test.right, along.n)) return null
+      return { n: along.n, from: along.from, dirs: along.dirs }
     },
     start: env => ({ n: 1, from: someSpace(env), dirs: { op: 'list', items: directionsOfBoard(env.def).slice(0, 4).map(lit) } as Expr }),
     menu: { words: 'the spaces some steps away\u2026', wants: ['list', 'list:piece', 'list:space', 'any'], core: ['list', 'list:space'] },
@@ -242,22 +248,19 @@ export const PATTERNS: Pattern[] = [
     say: () => ['the piece between', { blank: 'from' }, 'and', { blank: 'to' }],
     blanks: [{ key: 'from', as: 'value', want: 'space' }, { key: 'to', as: 'value', want: 'space' }],
     write: (b, env) => {
-      const d = freshName(env, 'd'); const r = freshName(env, 'r')
-      const rays = call('map', call('directions', get(b.from as Expr, 'board')), lambda(d, call('take', call('ray', b.from as Expr, ref(d)), 2)))
-      const hit = call('filter', rays, lambda(r, bin('&&', bin('==', call('count', ref(r)), 2), bin('==', call('last', ref(r)), b.to as Expr))))
+      const r = freshName(env, 'r')
+      const hit = call('filter', rays(call('directions', get(b.from as Expr, 'board')), b.from as Expr, 2, freshName(env, 'd')), lambda(r, bin('&&', bin('==', call('count', ref(r)), 2), bin('==', call('last', ref(r)), b.to as Expr))))
       return call('last', call('first', call('first', hit)))
     },
     read: node => {
       if (!isCall(node, 'last') || node.args.length !== 1 || !isCall(node.args[0], 'first') || node.args[0].args.length !== 1 || !isCall(node.args[0].args[0], 'first') || node.args[0].args[0].args.length !== 1) return null
       const hit = node.args[0].args[0].args[0]
       if (!isCall(hit, 'filter') || hit.args.length !== 2 || !lam(hit.args[1])) return null
-      const rays = hit.args[0]
-      if (!isCall(rays, 'map') || rays.args.length !== 2 || !lam(rays.args[1]) || !isCall(rays.args[0], 'directions')) return null
-      const t = rays.args[1].body
-      if (!isCall(t, 'take') || t.args[1] !== 2 || !isCall(t.args[0], 'ray') || t.args[0].args.length !== 2) return null
+      const along = readRays(hit.args[0])
+      if (!along || along.n !== 2 || !isCall(along.dirs, 'directions')) return null
       const test = hit.args[1].body
       if (!isBin(test, '&&') || !isBin(test.right, '==') || !isCall(test.right.left, 'last')) return null
-      return { from: t.args[0].args[0] as Expr, to: test.right.right }
+      return { from: along.from, to: test.right.right }
     },
     start: env => ({ from: someSpace(env), to: someSpace(env) }),
     menu: { words: 'the piece between two spaces\u2026', wants: ['piece', 'any'], core: ['piece'] },
@@ -286,8 +289,9 @@ export const PATTERNS: Pattern[] = [
     blanks: [{ key: 'piece', as: 'value', want: 'piece' }, { key: 'row', as: 'value', want: 'number' }],
     write: b => bin('==', get(call('spaceOf', b.piece as Expr), 'row'), isNum(b.row) ? b.row - 1 : bin('-', b.row as Expr, 1)),
     read: n => {
-      if (!isBin(n, '==') || !isGet(n.left) || n.left.prop !== 'row' || !isCall(n.left.target, 'spaceOf') || n.left.target.args.length !== 1 || !isNum(n.right)) return null
-      return { piece: n.left.target.args[0] as Expr, row: n.right + 1 }
+      if (!isBin(n, '==') || !isGet(n.left) || n.left.prop !== 'row' || !isCall(n.left.target, 'spaceOf') || n.left.target.args.length !== 1) return null
+      const row = isNum(n.right) ? n.right + 1 : isBin(n.right, '-') && n.right.right === 1 ? n.right.left : null
+      return row === null ? null : { piece: n.left.target.args[0] as Expr, row }
     },
     start: env => ({ piece: ref(env.pieceVars[env.pieceVars.length - 1] ?? 'piece'), row: 1 }),
   },
