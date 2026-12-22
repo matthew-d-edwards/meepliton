@@ -12,6 +12,7 @@ import { assign, bin, call, cmd, get, hasOneOfYours, isGet, isNothing, isRef, is
 import { HOOKS, dealFromTop, directionsOfBoard, startPattern, writeDeal, writePattern, writeTrack } from './patterns'
 import { amountKinds, generalNoun, itemsOf, pickClass, singular } from './picks'
 import { Env, HIDDEN_COLUMNS, baseEnv, envForAction, noPlayerHere, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, inputKindsOf, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
+import { GAME } from '../model'
 import { spaced } from './words'
 import { FACE, dieSets, rollOf, rollStep } from './dice'
 export { dieSets }
@@ -19,7 +20,7 @@ import { bindElem, elemKindOf, listChoices, typeOf, varType } from './slotTypes'
 import { formulaCondition } from './Formula'
 import { plainWords } from './plainText'
 import { seedVerb } from '../blocks/verbSeed'
-import { kindsIn } from '../blocks/registry'
+import { kindOf, kindsIn } from '../blocks/registry'
 import { namesIn } from '../blocks/movesOf'
 import type { Settings } from '../blocks/types'
 import { addBlock } from '../blocks/blockModel'
@@ -671,7 +672,8 @@ export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }):
   }
   const blockEnd = (id: string, label: string, phrase: string, kind: string, set: Settings, then: string): WhenEntry => ({
     id, label, phrase, then,
-    run: d => { const r = addBlock(d, kind, set); return 'error' in r ? null : { def: r.def, message: `Added: ${phrase}.` } },
+    // An end that cannot say who wins takes you to Game end with the winner choice open.
+    run: d => { const r = addBlock(d, kind, set); return 'error' in r ? null : { def: r.def, message: `Added: ${phrase}.`, ...(kindOf(kind)?.askWinner ? { select: GAME, focus: 'result.winner' } : {}) } },
   })
   const ruleEnd = (id: string, label: string, phrase: string, tile: 'end.line' | 'end.full'): WhenEntry => ({
     id, label, phrase, run: d => addEndRule(d, tile),

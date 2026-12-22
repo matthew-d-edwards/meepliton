@@ -246,9 +246,6 @@ export function RulesSection(props: SectionProps) {
   const byEnd = [...new Set(blocksOf(def).map(b => kindOf(b.kind)?.winsBy?.(def, b.set)).filter((t): t is string => !!t))].join(' or ')
   const unset = winnerUnset(def)
   const winnerText = unset ? 'pick who wins' : winnerBlock ? kindOf(winnerBlock.kind)?.title ?? 'set' : def.result?.score !== undefined ? 'final score' : byEnd || 'whoever ends it'
-  // An end that cannot say who wins has just been added: open the choice at once.
-  const wasUnset = useRef(unset)
-  useEffect(() => { if (unset && !wasUnset.current) setOpen('winner'); wasUnset.current = unset }, [unset])
   const finalScore = def.result?.score
   const ownsScore = blocksOf(def).some(b => b.owns.result)
   const setScore = (v: Expr | undefined): void => update(d => { const n = { ...d }; if (v === undefined) delete n.result; else n.result = { ...(d.result ?? {}), score: v }; return n })
