@@ -3,6 +3,7 @@
 import type { ComponentSet, GameDefinition } from '../../../engine/types'
 import * as C from './commands'
 import { setSeen, setWhose, tableAfterWho } from './drawer/placeModel'
+import { dieSets } from './sentence/dice'
 import { readLabel } from './sheet/faceModel'
 import { addColumn, fillFrom, namingColumns, parseWorth, readSheet, writeSheet } from './sheet/sheetModel'
 import { DEFAULT_LIMIT, findTotal, hasAlternatives, totalVar, withLimit } from './total'
@@ -33,7 +34,9 @@ const startZones = (d: GameDefinition, prop: string): Set<string> =>
 export function numberColumns(d: GameDefinition): string[] {
   const cols: string[] = []
   const num = (v: unknown): boolean => typeof v === 'number' || (Array.isArray(v) && v.length > 0 && v.every(x => typeof x === 'number'))
-  for (const c of d.components) for (const it of c.items ?? []) for (const [k, v] of Object.entries(it.props ?? {})) if (num(v) && !cols.includes(k)) cols.push(k)
+  // A die's number of sides is not something to add up.
+  const dice = dieSets(d).map(x => x.id)
+  for (const c of d.components.filter(x => !dice.includes(x.id))) for (const it of c.items ?? []) for (const [k, v] of Object.entries(it.props ?? {})) if (num(v) && !cols.includes(k)) cols.push(k)
   return cols
 }
 

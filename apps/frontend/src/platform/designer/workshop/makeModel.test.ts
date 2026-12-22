@@ -54,3 +54,10 @@ describe('the When menu of a total', () => {
     expect(labels[labels.length - 1]).toBe('Reaches a number')
   })
 })
+
+describe('dice are not added up', () => {
+  it('a die\'s number of sides gets no total in any place', () => {
+    const d = add(add(add(blank, 'hand').def, 'dice').def, 'tokens').def
+    expect(withTotals(d).added).toEqual([])
+  })
+})
