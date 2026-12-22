@@ -49,11 +49,14 @@ function NameField({ t, update }: { t: Thing; update: Update }) {
   const path = pathOfThing(ws.def, t)
   if (!sec || t.kind === 'space' || !path) return <h2 className="dz-inspector-name" tabIndex={-1} id="dz-inspector-name">{nameOf(ws.def, t)}</h2>
   const i = indexOfThing(ws.def, t)
-  const bad = !/^[A-Za-z][A-Za-z0-9_]*$/.test(t.id)
+  const list = ws.def[sec.root] as unknown as { id: string; label?: string }[]
+  // A thing with a name of its own is renamed by that name; its id (which rules use) stays put and is never shown.
+  const named = t.kind !== 'piece' && t.kind !== 'rule' && list[i] !== undefined && 'label' in list[i]
+  const bad = !named && !/^[A-Za-z][A-Za-z0-9_]*$/.test(t.id)
   return (
-    <input id={fieldId(`${path}.id`)} className="dz-dr-namefield" type="text" value={t.id} readOnly={ws.readOnly} spellCheck={false} autoComplete="off"
+    <input id={fieldId(`${path}.${named ? 'label' : 'id'}`)} className="dz-dr-namefield" type="text" value={named ? list[i].label ?? '' : t.id} readOnly={ws.readOnly} spellCheck={false} autoComplete="off"
       aria-label={`Name of this ${KIND_WORD[t.kind]}`} aria-invalid={bad || undefined} title={bad ? 'Start with a letter; then letters, digits and _' : undefined}
-      onChange={e => update(d => ({ ...d, [sec.root]: (d[sec.root] as unknown as { id: string }[]).map((x, j) => (j === i ? { ...x, id: e.target.value } : x)) }))} />
+      onChange={e => update(d => ({ ...d, [sec.root]: (d[sec.root] as unknown as { id: string }[]).map((x, j) => (j === i ? { ...x, [named ? 'label' : 'id']: e.target.value } : x)) }))} />
   )
 }
 

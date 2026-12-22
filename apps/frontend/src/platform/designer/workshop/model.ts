@@ -138,7 +138,7 @@ export function problemsByThing(def: GameDefinition, diags: Diagnostic[]): Map<s
 }
 
 /** Keys whose text is a setting, not the id of a thing: a place called `pile` is not used by a place that is laid out as a `pile`. */
-const SETTING_KEYS = /\.(layout|scope|visibility|display|type|frame|fit|seat|layer|label|message|prompt|deny|description|note)$/
+const SETTING_KEYS = /\.(layout|scope|visibility|display|type|frame|fit|seat|layer|label|message|prompt|deny|description|note|kind)$|^builder\./
 
 type Use = { path: string; thing: Thing; snippet: string }
 
