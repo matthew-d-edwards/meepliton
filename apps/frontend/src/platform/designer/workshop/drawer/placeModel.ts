@@ -31,7 +31,7 @@ export function setLimit(def: GameDefinition, placeId: string, max: number | nul
 
 // ── Shuffle when the game starts ─────────────────────────────────────────────
 
-const isShuffleStmt = (s: unknown, id: string): boolean => {
+export const isShuffleStmt = (s: unknown, id: string): boolean => {
   const o = s as { op?: string; fn?: string; args?: { op?: string; name?: string }[] }
   return o.op === 'do' && o.fn === 'shuffle' && o.args?.length === 1 && o.args[0].op === 'ref' && o.args[0].name === id
 }

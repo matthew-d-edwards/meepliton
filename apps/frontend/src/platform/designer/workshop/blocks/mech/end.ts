@@ -1,4 +1,4 @@
-// "Ends when" tiles. Each one writes whole standing rules (`on: always`) that end the game.
+// "Ends when" tiles. Each one writes whole rules that end the game: standing (`on: always`), or after a move (`on: acted`) for "becomes empty", which a place that starts empty must not trigger before anything was dealt.
 import type { GameDefinition } from '../../../../../engine/types'
 import type { Question } from '../../recipes'
 import type { BlockKind, GenCtx, Output, Settings } from '../types'
@@ -30,7 +30,7 @@ export const endPile: BlockKind = {
     const z = str(s, 'place')
     if (!(ctx.def.zones ?? []).some(x => x.id === z)) return { error: 'Pick a place that exists.' }
     const label = labelOf(ctx.def.zones ?? [], z)
-    return { rules: [{ id: ctx.id('rules', 'pileEmpty'), on: 'always', if: `count(${z}) == 0`, do: ending(ctx, `log(${text(`${label} is empty.`)});\n`, '[]') }] }
+    return { rules: [{ id: ctx.id('rules', 'pileEmpty'), on: 'acted', if: `count(${z}) == 0`, do: ending(ctx, `log(${text(`${label} is empty.`)});\n`, '[]') }] }
   },
 }
 
@@ -45,7 +45,7 @@ export const endHand: BlockKind = {
     const done = `filter(players, p => count(p.${z}) == 0)`
     return {
       rules: [{
-        id: ctx.id('rules', 'handEmpty'), on: 'always', if: `any(players, p => count(p.${z}) == 0)`,
+        id: ctx.id('rules', 'handEmpty'), on: 'acted', if: `any(players, p => count(p.${z}) == 0)`,
         do: `var emptied = ${done};\n${ending(ctx, `log(first(emptied).name + ${text(` has no ${label} left.`)});\n`, 'emptied')}`,
       }],
     }

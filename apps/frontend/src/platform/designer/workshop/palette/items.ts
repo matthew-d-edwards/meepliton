@@ -2,6 +2,8 @@
 // A game thing (board, place, value, pieces) is created and its widget is put on the table in the one edit, so one undo
 // step takes both back. A table part (title, turn, log...) is only a widget.
 import type { GameDefinition, WidgetDef } from '../../../../engine/types'
+import { namesIn } from '../blocks/movesOf'
+import { neverDealt } from '../boardEdit/placing'
 import * as C from '../commands'
 import * as G from '../grid/gridModel'
 import type { LayoutName } from '../grid/gridModel'
@@ -113,6 +115,28 @@ function thingCmd(def: GameDefinition, id: string): C.CmdResult | null {
   }
 }
 
+const look = (x: object): string => JSON.stringify({ ...x, id: undefined, label: undefined, zone: undefined })
+
+/** What a tile would add, when the game already has one just like it that nothing uses (no rule, move or start step names it, nothing starts in it). */
+function untouched(before: GameDefinition, after: GameDefinition, itemId: string): { thing: Thing; widgetId: string } | null {
+  const widgetOf = (type: string, of: string): string => (before.table?.widgets ?? []).find(w => w.type === type && w.of === of)?.id ?? ''
+  if (itemId === 'deck') {
+    const c = before.components.find(x => x.product !== undefined && neverDealt(before).includes(x.zone))
+    return c ? { thing: { kind: 'piece', id: c.id }, widgetId: widgetOf('zone', c.zone) } : null
+  }
+  const used = namesIn([before.setup, before.actions, before.rules, before.procedures, before.functions, before.phases, before.builder])
+  const free = (id: string): boolean => !used.has(id) && !before.components.some(c => c.zone === id)
+  const c = fresh(after.components, before.components)[0]
+  if (c) { const e = before.components.find(x => free(x.id) && look(x) === look(c)); return e ? { thing: { kind: 'piece', id: e.id }, widgetId: '' } : null }
+  const z = fresh(after.zones, before.zones)[0]
+  if (z) { const e = before.zones.find(x => free(x.id) && look(x) === look(z)); return e ? { thing: { kind: 'place', id: e.id }, widgetId: widgetOf('zone', e.id) } : null }
+  const b = fresh(after.boards, before.boards)[0]
+  if (b) { const e = (before.boards ?? []).find(x => free(x.id) && look(x) === look(b)); return e ? { thing: { kind: 'board', id: e.id }, widgetId: widgetOf('board', e.id) } : null }
+  const v = fresh(after.vars, before.vars)[0]
+  if (v) { const e = before.vars.find(x => free(x.id) && look(x) === look(v)); return e ? { thing: { kind: 'value', id: e.id }, widgetId: widgetOf('value', e.id) } : null }
+  return null
+}
+
 /** Table parts there is one of. */
 export const SINGLE: readonly string[] = ['title', 'turn', 'players', 'me', 'log', 'actions', 'clock', 'values']
 
@@ -187,6 +211,9 @@ export function addItem(def: GameDefinition, itemId: string, where: AddWhere = {
 
   const made = thingCmd(d, itemId)
   if (!made) return { ok: false, message: 'That is not something to add.' }
+  // One of these already there and nothing done to it yet: it is selected, not added again.
+  const same = untouched(d, made.def, itemId)
+  if (same) return { ok: true, def, message: `${item.label} is already there.`, widgetId: same.widgetId, select: same.thing, pushed: [] }
   let out = made.def
   const specs: Spec[] = [
     ...fresh(out.boards, d.boards).map((b): Spec => ({ type: 'board', of: b.id })),

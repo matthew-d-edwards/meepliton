@@ -13,6 +13,7 @@ import { Group, Pick, Switch } from './controls'
 import { LookTab } from './LookTab'
 import { ValueList } from '../../tabs/ValueList'
 import { WhoSees, countsAfterWhose, seenAfterWhose } from './WhoSees'
+import { setStart } from './startWith'
 import { useEdit } from './useEdit'
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
@@ -74,9 +75,9 @@ export function SpaceTabs({ def, boardIndex: bi, spaceId }: { def: GameDefinitio
       id: 'details', label: 'Details', body: (
         <>
           <Group title="Starts">
-            <Pick label="Start with" value="" disabled={ws.readOnly || def.components.length === 0} why="No pieces yet"
-              options={[{ value: '', label: 'Choose...' }, ...def.components.map(c => ({ value: c.id, label: c.id }))]}
-              onChange={v => { if (v) edit.quiet('Set it up with a piece', d => C.startHere(d, v, key)) }} />
+            <Pick label="Start with" value={def.components.find(c => c.zone === key)?.id ?? ''} disabled={ws.readOnly || def.components.length === 0} why="No pieces yet"
+              options={[{ value: '', label: 'Nothing' }, ...def.components.map(c => ({ value: c.id, label: c.id }))]}
+              onChange={v => edit.set('Change what starts here', d => setStart(d, [], key, v ? `all:${v}` : '', 1))} />
           </Group>
         </>
       ),

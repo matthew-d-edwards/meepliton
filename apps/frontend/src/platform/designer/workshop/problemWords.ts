@@ -14,7 +14,8 @@ import { blocksOf, ownerOf, resetBlock, statusOf } from './blocks/blockModel'
 import { kindOf } from './blocks/registry'
 import { changesTurn } from './sentence/env'
 import { namesIn } from './blocks/movesOf'
-import { neverOnBoard, placementsOf, settlePlacing, startOn } from './boardEdit/placing'
+import { dealToEach } from './drawer/startWith'
+import { neverDealt, neverOnBoard, placementsOf, settlePlacing, startOn } from './boardEdit/placing'
 import { lastSpaceOf, ruleTitle } from './rules/events'
 import { eventsOf } from './sentence/objectMenu'
 import { GAME, Thing, nameOf, thingForPath, thingKey } from './model'
@@ -22,7 +23,7 @@ import { SECTION_META, SectionId, sectionForPath } from './sectionMap'
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
-export type FixKind = 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'passTurn' | 'putOn' | 'settle'
+export type FixKind = 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'passTurn' | 'putOn' | 'settle' | 'deal' | 'startElsewhere'
 /** A one-click repair. `arg` is the id it needs (a stage, an action). */
 export interface ProblemFix { kind: FixKind; label: string; arg?: string }
 
@@ -226,7 +227,11 @@ export const CATALOGUE: Entry[] = [
   { code: 'option-unknown', re: /^There is no option called '([^']+)'|^'option' stands for the table's settings/, say: c => say(`Reads ${q(humanId(c.m[1] ?? 'an option'))}, which no longer exists`) },
 
   // Pieces, places and boards
-  { code: 'start-place-unknown', re: /^Unknown zone '([^']+)'\.$/, say: c => say(`Starts in ${q(humanId(c.m[1]))}, which no longer exists`) },
+  { code: 'start-place-unknown', re: /^Unknown zone '([^']+)'\.$/, say: c => {
+    const piece = /^components\[(\d+)\]/.exec(c.path)
+    const to = c.def.zones.find(z => z.scope === 'shared')
+    return say(`Starts in ${q(humanId(c.m[1]))}, which no longer exists`, to && piece ? { kind: 'startElsewhere', label: `Start in ${to.label || to.id}`, arg: `${piece[1]}:${to.id}` } : undefined)
+  } },
   { code: 'start-place-scope', re: /^Per-player pieces must start in a player zone|^Components must start in a shared zone/, say: c => say(/^Per-player/.test(c.d.message) ? 'Each player\u2019s pieces must start in a player place' : 'Shared pieces must start in a shared place') },
   { code: 'space-unknown', re: /^Unknown space '([^']+)'\.$/, say: c => say(`A link goes to ${q(humanId(c.m[1]))}, which is not a space`) },
   { code: 'style-unknown', re: /^There is no (board|zone) '([^']+)'\.$/, say: c => say(`Styles ${q(humanId(c.m[2]))}, which no longer exists`) },
@@ -392,6 +397,11 @@ export function ownProblems(def: GameDefinition): Problem[] {
     const i = (def.boards ?? []).findIndex(b => b.id === s.board)
     out.push({ ...ownProblem(def, `boards[${i}]`, `${s.piece}:${s.board}`, `${sentence(labelOfId(def, s.piece))} never gets onto ${labelOfId(def, s.board)}`, 'never-on-board', { kind: 'putOn', label: 'Put on first space', arg: `${s.piece}:${s.board}` }), severity: 'todo' })
   }
+  for (const z of neverDealt(def)) {
+    const i = def.zones.findIndex(x => x.id === z)
+    const hand = def.zones.some(x => x.scope === 'player')
+    out.push({ ...ownProblem(def, `zones[${i}]`, z, `Cards never leave ${labelOfId(def, z)}`, 'never-dealt', { kind: 'deal', label: hand ? 'Deal to each player' : 'Add a Hand', arg: z }), severity: 'todo' })
+  }
   // A piece whose kind or start place changed after it was put on a board: its Game start line still takes it from where it was.
   for (const p of placementsOf(def)) {
     if (!p.editable || !startsStale(def, p.piece)) continue
@@ -488,6 +498,15 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
       const at = neverOnBoard(def).find(x => x.piece === piece && x.board === board)
       const r = at ? startOn(def, at) : null
       return r && !('error' in r) ? { def: r.def, select: { kind: 'piece', id: piece }, message: r.message } : null
+    }
+    case 'startElsewhere': {
+      const [i, to] = (fix.arg ?? '').split(':')
+      const c = def.components[Number(i)]
+      return c && def.zones.some(z => z.id === to) ? C.startHere(def, c.id, to) : null
+    }
+    case 'deal': {
+      const pile = fix.arg ?? ''
+      return neverDealt(def).includes(pile) ? { def: dealToEach(def, pile), select: { kind: 'place', id: pile }, message: 'Dealing 5 to each player at the start.' } : null
     }
     case 'settle': {
             return !startsStale(def, fix.arg ?? '') ? null : { def: settlePlacing(def, fix.arg ?? ''), select: { kind: 'piece', id: fix.arg ?? '' }, message: 'Game start now matches the piece.' }

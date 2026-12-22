@@ -308,3 +308,11 @@ export function startInPlace(def: GameDefinition, piece: string, zone: string): 
   }
   return tidy({ ...cur, components: cur.components.map(c => (c.id === piece ? { ...c, zone } : c)) })
 }
+
+/** Cards that are never taken from their pile: the pile holds a deck and nothing moves from it. */
+export function neverDealt(def: GameDefinition): string[] {
+  const units: unknown[] = [...def.actions.map(a => a.effect), ...(def.rules ?? []).map(r => r.do), ...(def.procedures ?? []).map(p => p.body), ...def.phases.flatMap(p => (p.rules ?? []).map(r => r.do)), def.setup]
+  const sets = units.map(u => namesIn(u))
+  return def.zones.filter(z => z.scope === 'shared' && def.components.some(c => c.zone === z.id && c.product !== undefined) && !sets.some(n => n.has(z.id) && n.has('move'))).map(z => z.id)
+}
+

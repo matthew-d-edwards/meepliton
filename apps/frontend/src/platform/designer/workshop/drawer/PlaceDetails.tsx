@@ -4,8 +4,9 @@ import { WhenControl } from '../../slots/WhenControl'
 import { ValueList } from '../../tabs/ValueList'
 import { withZoneWho } from '../../../../engine/values'
 import { useWorkshop } from '../ctx'
-import * as C from '../commands'
 import { Group, Pick, Seg, Stepper, Switch, Text } from './controls'
+import { useSetup } from './Lines'
+import { StartValue, currentStart, setStart, startOptions } from './startWith'
 import { limitOf, setLimit, setSeen, setShuffle, shuffleAtStart, tableAfterWho } from './placeModel'
 import { useEdit } from './useEdit'
 import { WhoSees, countsAfterWhose, seenAfterWhose } from './WhoSees'
@@ -18,12 +19,13 @@ export function PlaceDetails({ def, index: i, update }: { def: GameDefinition; i
   const z = def.zones[i]
   const ro = ws.readOnly
   const limit = limitOf(def, z.id)
-  const here = def.components.filter(c => c.zone === z.id)
   const upd = (n: ZoneDef): void => update(d => ({ ...d, zones: d.zones.map((x, j) => (j === i ? n : x)) }))
-  const addable = def.components.filter(c => c.zone !== z.id)
   return (
     <>
       <Text label="Label" value={z.label ?? ''} disabled={ro} onChange={v => upd({ ...z, label: v })} />
+      <Group title="Starts">
+        <StartWith def={def} place={z.id} update={update} />
+      </Group>
       <WhoSees whose={z.scope} seen={z.visibility} counts={z.counts} disabled={ro}
         onWhose={v => update(d => tableAfterWho({ ...d, zones: d.zones.map((x, j) => (j === i ? withZoneWho({ ...z, scope: v, visibility: seenAfterWhose(v, z.visibility), counts: countsAfterWhose(v, z.counts ?? 'public') }) : x)) }, z.id, v))}
         onSeen={v => edit.set('Change who sees it', d => setSeen(d, z.id, v))}
@@ -36,11 +38,27 @@ export function PlaceDetails({ def, index: i, update }: { def: GameDefinition; i
         {limit && <Stepper label="Fits" value={limit.max} min={1} max={999} disabled={ro} onChange={n => edit.set('Change the limit', d => setLimit(d, z.id, n))} />}
         <Switch label="Shuffle at start" on={shuffleAtStart(def, z.id)} disabled={ro} onChange={on => edit.set(on ? 'Shuffle at start: on' : 'Shuffle at start: off', d => setShuffle(d, z.id, on))} />
         <Switch label="Live" on={z.live === true} disabled={ro} title="Piece rules work while pieces are here" onChange={on => { const n = { ...z }; if (on) n.live = true; else delete n.live; upd(n) }} />
-        <Pick label="Start with" value="" disabled={ro || addable.length === 0} why={ro ? 'Read only' : 'No pieces to add'} options={[{ value: '', label: here.length ? here.map(c => c.id).join(', ') : 'Nothing' }, ...addable.map(c => ({ value: c.id, label: c.id }))]}
-          onChange={v => { if (v) edit.quiet('Set it up with a piece', d => C.startHere(d, v, z.id)) }} />
       </Group>
       <ValueList path={`zones[${i}].vars`} def={def} owner={{ kind: 'place', id: z.id }} whose={z.scope} update={update} />
       <WhenControl path={`zones[${i}].when`} noun="place" when={z.when} onChange={v => { const n = { ...z }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
+    </>
+  )
+}
+
+/** "Start with": nothing, all of a piece type, or the top few of a pile (dealt to each player on a player's place). Shows what it is now; Nothing always works. */
+function StartWith({ def, place, update }: { def: GameDefinition; place: string; update: Update }) {
+  const ws = useWorkshop()
+  const setup = useSetup(update)
+  const edit = useEdit()
+  const now = setup ? currentStart(def, setup.steps, place) : { value: '' as StartValue, n: 1 }
+  const options = startOptions(def, place, now.value)
+  const set = (value: StartValue, n: number): void => { if (setup) edit.set('Change what it starts with', d => setStart(d, setup.steps, place, value, n)) }
+  const dealt = def.zones.find(x => x.id === place)?.scope === 'player'
+  return (
+    <>
+      <Pick label="Start with" value={now.value} disabled={ws.readOnly || !setup} why={ws.readOnly ? 'Read only' : 'Start steps written by hand'} options={options}
+        onChange={v => set(v as StartValue, dealt ? 5 : 1)} />
+      {now.value.startsWith('top:') && <Stepper label="How many" value={now.n} min={1} max={99} disabled={ws.readOnly} onChange={n => set(now.value, n)} />}
     </>
   )
 }

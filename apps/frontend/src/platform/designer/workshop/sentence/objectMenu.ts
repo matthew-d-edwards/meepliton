@@ -8,8 +8,8 @@ import type { MenuEntry } from '../menus'
 import { addEventRule } from '../rules/addWhen'
 import { EventChoice, eventPhrase, lastSpaceOf, spaceProps } from '../rules/events'
 import { valueIds } from '../../../../engine/values'
-import { assign, bin, call, cmd, get, hasOneOfYours, isGet, isNothing, isRef, isSomething, keyOf, lambda, lit, not, ref } from './ast'
-import { HOOKS, dealFromTop, directionsOfBoard, startPattern, writePattern, writeTrack } from './patterns'
+import { assign, bin, call, cmd, get, hasOneOfYours, isGet, isNothing, isRef, isSomething, keyOf, lambda, lit, not, orJoin, ref } from './ast'
+import { HOOKS, dealFromTop, directionsOfBoard, startPattern, writeDeal, writePattern, writeTrack } from './patterns'
 import { amountKinds, generalNoun, itemsOf, pickClass } from './picks'
 import { Env, HIDDEN_COLUMNS, baseEnv, envForAction, noPlayerHere, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, inputKindsOf, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { spaced } from './words'
@@ -139,7 +139,7 @@ function placeActions(env: Env, id: string): Starter<Stmt>[] {
     const hand = hands[0]
     // A rule that reacts to a move runs after the move's own steps: when those passed the turn, the player who played is the one before `current`.
     if (hand !== undefined && me) out.push({ id: `draw-${id}`, label: 'Draw', make: mk(() => dealFromTop(ref(id), get(env.noMe && env.turnPassed === 'yes' ? call('prev', ref('me')) : ref('me'), hand), 1)) })
-    if (hand !== undefined) out.push({ id: `deal-${id}`, label: 'Deal', make: mk(() => { const nm = freshName(env, 'p'); return { op: 'foreach', var: nm, in: ref('players'), do: [dealFromTop(ref(id), get(ref(nm), hand), 5)] } as Stmt }) })
+    if (hand !== undefined) out.push({ id: `deal-${id}`, label: 'Deal', make: mk(() => { const nm = freshName(env, 'p'); return writeDeal({ v: nm, pile: ref(id), hand, n: 5 }) }) })
     if (others[0] !== undefined) out.push({ id: `layout-${id}`, label: 'Lay out', make: mk(() => dealFromTop(ref(id), ref(others[0]), 3)) })
     if (others[0] !== undefined) out.push({ id: `gather-${id}`, label: 'Gather into', make: mk(() => cmd('move', ref(others[0]), ref(id))) })
   }
@@ -526,6 +526,9 @@ export function testsOf(env: Env, obj: ObjectRow): Starter<Expr>[] {
       const cols = tellingColumns(env.def)
       out.push({ id: `empty-${z.id}`, label: `${sentenceCase(said(place))} is empty`, make: () => isNothing(place) }, { id: `notEmpty-${z.id}`, label: `${sentenceCase(said(place))} is not empty`, make: () => isSomething(place) }, { id: `count-${z.id}`, label: `The number of ${generalNoun(env.def)}s in ${said(place)} is at least\u2026`, opensValue: true, make: () => bin('>=', call('count', place), 2) })
       for (const nm of pieceNouns(env).slice(0, 2)) for (const col of cols) out.push({ id: `match-${nm}-${col}-${z.id}`, label: `${sentenceCase(said(ref(nm)))} has the same ${spaced(col)} as the top ${generalNoun(env.def)} of ${said(place)}`, make: () => bin('==', get(ref(nm), col), get(call('last', place), col)) })
+      // Either of the two columns that tell pieces apart (a card's suit or rank), in the order the pieces name them.
+      const pair = [...knownProps(env.def).keys()].filter(k => cols.slice(0, 2).includes(k))
+      if (pair.length === 2) for (const nm of pieceNouns(env).slice(0, 2)) out.push({ id: `matchEither-${nm}-${z.id}`, label: `${sentenceCase(said(ref(nm)))} has the same ${spaced(pair[0])} or ${spaced(pair[1])} as the top ${generalNoun(env.def)} of ${said(place)}`, make: () => orJoin(pair.map(col => bin('==', get(ref(nm), col), get(call('last', place), col)))) })
       break
     }
     case 'board': out.push(...boardStarters(env, obj.id)); break
@@ -607,7 +610,7 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
       out.push(ofChoice(def, 'arrives', 'Arrives', { id: 'arrives', place: obj.id }), ofChoice(def, 'leaves', 'Leaves', { id: 'leaves', place: obj.id }))
       if (z.scope === 'shared') out.push(ofChoice(def, 'empty', 'Becomes empty', { id: 'changes', of: `count(${obj.id})` }, bin('==', ref('new'), 0), undefined, `${z.label || spaced(z.id)} becomes empty`))
       // A player's own place: true as soon as any player has none left in it.
-      else out.push(ofChoice(def, 'empty', 'Becomes empty', { id: 'always' }, call('any', ref('players'), lambda('p', bin('==', call('count', get(ref('p'), obj.id)), 0))), undefined, `A player has no ${generalNoun(def)}s in ${z.label || spaced(z.id)}`))
+      else out.push(ofChoice(def, 'empty', 'Becomes empty', { id: 'done' }, call('any', ref('players'), lambda('p', bin('==', call('count', get(ref('p'), obj.id)), 0))), undefined, `A player has no ${generalNoun(def)}s in ${z.label || spaced(z.id)}`))
       break
     }
     case 'space': {

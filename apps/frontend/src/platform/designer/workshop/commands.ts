@@ -89,7 +89,7 @@ export function addPiece(def: GameDefinition, preset: string, startPlace?: strin
     if (preset === 'cards') {
       const made = def.zones.find(z => z.id === 'deck') ?? null
       if (made) zone = made.id
-      else { zone = uniqueId('deck', ids(d.zones)); d = { ...d, zones: [...d.zones, { id: zone, label: 'Draw pile', scope: 'shared', visibility: 'hidden', layout: 'pile' }] } }
+      else { zone = uniqueId('deck', ids(d.zones)); d = shuffleAtStart({ ...d, zones: [...d.zones, { id: zone, label: 'Draw pile', scope: 'shared', visibility: 'hidden', layout: 'pile' }] }, zone).def }
     } else if (preset === 'tokens' || preset === 'dice') {
       // Tokens and dice start in a place of their own, never in the deck.
       const own = preset === 'dice' ? { id: 'dice', label: 'Dice' } : { id: 'supply', label: 'Supply' }
@@ -596,7 +596,12 @@ export function deleteThing(def: GameDefinition, t: Thing): CmdResult | null {
   const list = (def[sec.root] as unknown as { id: string }[]).filter((_, j) => j !== i)
   let next: GameDefinition = { ...def, [sec.root]: list }
   if (t.kind === 'board') next = dropWidgetsOf(next, 'board', t.id)
-  else if (t.kind === 'place') next = dropWidgetsOf(next, 'zone', t.id)
+  else if (t.kind === 'place') {
+    next = dropWidgetsOf(next, 'zone', t.id)
+    // What started in it starts in another shared place, so no piece is left starting nowhere.
+    const to = def.zones.find(z => z.scope === 'shared' && z.id !== t.id)?.id
+    if (to) for (const c of def.components.filter(x => x.zone === t.id)) next = startHere(next, c.id, to)?.def ?? next
+  }
   else if (t.kind === 'value') next = dropWidgetsOf(next, 'value', t.id)
   if (t.kind === 'action') next = { ...next, phases: next.phases.map(p => (p.actions?.includes(t.id) ? { ...p, actions: p.actions.filter(a => a !== t.id) } : p)) }
   const after = list[Math.min(i, list.length - 1)]
