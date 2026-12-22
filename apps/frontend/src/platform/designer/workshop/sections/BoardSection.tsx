@@ -194,7 +194,7 @@ export function BoardSection({ section, def, readOnly, commit, table, showProble
             onEditBoard={id => { select(GAME); setEdit({ boardId: id, tool: 'paint' }) }}
           />
           <Box
-            def={def} layout={layout} readOnly={readOnly} onPick={c => bringBack(c)}
+            def={def} layout={layout} readOnly={readOnly} onPick={c => bringBack(c)} onDelete={c => { if (c.kind === 'piece') ws.requestDelete({ kind: 'piece', id: c.id }) }}
             onHover={(c, x, y) => canvas.current?.showDrop(c ? sizeOfChip(c) : null, x, y)}
             onDrop={(c, x, y, dropped) => { canvas.current?.showDrop(null, 0, 0); if (!dropped) return; const cell = canvas.current?.cellAt(x, y); if (cell) bringBack(c, cell) }}
           />

@@ -30,7 +30,7 @@ export function IconBtn({ icon, label, onClick, disabled, why, text }: { icon: S
   const off = disabled && why ? why : undefined
   return (
     <button type="button" className="dz-ps-btn" aria-label={off ? `${label} (${off})` : label} title={off ?? label} disabled={disabled} onClick={onClick}>
-      <SheetIcon name={icon} />{text && <span className="dz-ps-btn-text">{text}</span>}
+      {text ? <span className="dz-ps-btn-text">{text}</span> : <SheetIcon name={icon} />}
     </button>
   )
 }
@@ -61,7 +61,7 @@ export function PopList({ icon, label, text, items, extra, disabled }: { icon: S
   return (
     <div className="dz-ps-pop">
       <button ref={btn} type="button" className="dz-ps-btn" aria-haspopup="true" aria-expanded={open} aria-controls={open ? id : undefined} aria-label={label} title={label} disabled={disabled} onClick={() => setOpen(o => !o)}>
-        <SheetIcon name={icon} />{text && <span className="dz-ps-btn-text">{text}</span>}<span aria-hidden="true" className="dz-ps-caret">{'\u25BE'}</span>
+        {text ? <span className="dz-ps-btn-text">{text}</span> : <SheetIcon name={icon} />}<span aria-hidden="true" className="dz-ps-caret">{'\u25BE'}</span>
       </button>
       {open && (
         <div ref={box} id={id} className="dz-ps-poplist" role="group" aria-label={label} onKeyDown={key}>

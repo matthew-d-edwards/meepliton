@@ -9,6 +9,8 @@ interface Props {
   readOnly: boolean
   /** Click or Enter on a chip. */
   onPick: (chip: BoxChip) => void
+  /** The Delete beside a piece chip (the same confirm as everywhere). */
+  onDelete: (chip: BoxChip) => void
   onHover: (chip: BoxChip | null, x: number, y: number) => void
   onDrop: (chip: BoxChip, x: number, y: number, dropped: boolean) => void
 }
@@ -16,7 +18,7 @@ interface Props {
 const GLYPH: Record<BoxChip['kind'], string> = { widget: '\u25A1', thing: '\u25A3', piece: '\u25C6' }
 
 /** Things that are in the game but not on the table. A chip comes back on with a click or a drag onto the canvas. */
-export function Box({ def, layout, readOnly, onPick, onHover, onDrop }: Props) {
+export function Box({ def, layout, readOnly, onPick, onDelete, onHover, onDrop }: Props) {
   const chips = boxChips(def, layout)
   if (chips.length === 0) return null
   return (
@@ -36,6 +38,7 @@ export function Box({ def, layout, readOnly, onPick, onHover, onDrop }: Props) {
               <span aria-hidden="true">{GLYPH[c.kind]}</span> {c.label}
               {c.kind === 'widget' && <span className="sr-only">, hidden</span>}
             </button>
+            {c.kind === 'piece' && !readOnly && <button type="button" className="dz-gr-chipx" aria-label={`Delete ${c.label}`} title={`Delete ${c.label}`} onClick={() => onDelete(c)}>{'\u00D7'}</button>}
           </li>
         ))}
       </ul>

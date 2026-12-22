@@ -38,6 +38,18 @@ describe('palette items', () => {
     if (again.ok) expect(again.def.zones.length).toBe(saved.zones.length)
   })
 
+  it('Deck, Tokens, Pieces and Dice that nothing uses yet are selected, not added again', () => {
+    const blank = { ...example('crazy-eights'), components: [], zones: [], boards: [], vars: [], actions: [], rules: [], phases: [], setup: [] } as unknown as GameDefinition
+    for (const id of ['deck', 'tokens', 'piece', 'dice']) {
+      const one = addItem(blank, id)
+      expect(one.ok, id).toBe(true)
+      if (!one.ok) continue
+      const again = addItem(one.def, id)
+      expect(again.ok, id).toBe(true)
+      if (again.ok) expect(again.def.components.length, id).toBe(one.def.components.length)
+    }
+  })
+
   it('a part there is one of, already on the table, is selected instead of added again', () => {
     const def = example('crazy-eights')
     for (const id of SINGLE) {

@@ -1,6 +1,7 @@
 // What the Box holds (free-table plan 5.1): things that are in the game but not on the table. Pure.
 import type { GameDefinition, WidgetDef } from '../../../../engine/types'
 import type { LayoutName } from '../../../../games/custom/widgets/grid'
+import { setCount } from '../../tabs/PiecesTab'
 
 export type BoxChip =
   /** A widget that is hidden in this layout. */
@@ -54,6 +55,6 @@ export function boxChips(def: GameDefinition, layout: LayoutName): BoxChip[] {
   for (const v of def.vars) {
     if (v.scope === 'shared' && v.display === 'none' && v.show !== false && !has('value', v.id)) out.push({ key: `v:${v.id}`, kind: 'thing', type: 'value', of: v.id, label: v.label ?? v.id, hint: 'Off the table. Put it back.' })
   }
-  for (const c of def.components) out.push({ key: `p:${c.id}`, kind: 'piece', id: c.id, label: c.id, hint: 'A kind of piece. Select it to edit its sheet.' })
+  for (const c of def.components) out.push({ key: `p:${c.id}`, kind: 'piece', id: c.id, label: `${setCount(c)} ${c.id}`, hint: 'A kind of piece. Select it to edit its sheet.' })
   return out
 }

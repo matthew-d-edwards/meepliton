@@ -231,9 +231,9 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
                   </label>
                 </>
               } />
-            <IconBtn icon="rowAdd" label="+ Row" onClick={rowOps.add} />
+            <IconBtn icon="rowAdd" label="Add a row" text="+ Row" onClick={rowOps.add} />
             <IconBtn icon="rowDup" label="Duplicate row" disabled={active.r < 0} why="Pick a row first" onClick={rowOps.dup} />
-            <IconBtn icon="trash" label="Remove row" disabled={active.r < 0 || nR <= range.r1 - range.r0 + 1} why={active.r < 0 ? 'Pick a row first' : 'Keep one row'} onClick={rowOps.del} />
+            <IconBtn icon="trash" label="Remove the selected row" text="\u2212 Row" disabled={active.r < 0 || nR <= range.r1 - range.r0 + 1} why={active.r < 0 ? 'Pick a row first' : 'Keep one row'} onClick={rowOps.del} />
             <PopList icon="colAdd" label="More" text="More" items={moreItems} />
           </>
         )}

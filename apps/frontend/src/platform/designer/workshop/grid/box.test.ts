@@ -11,6 +11,9 @@ const base = (): GameDefinition => ({
 } as unknown as GameDefinition)
 
 describe('boxChips', () => {
+  it('a piece chip says how many: "3 cards"', () => {
+    expect(boxChips(base(), 'wide').map(c => c.label)).toEqual(['3 cards'])
+  })
   it('lists pieces always and a shared place only once it is off the table', () => {
     const d = base()
     expect(boxChips(d, 'wide').map(c => c.key)).toEqual(['p:cards'])

@@ -117,7 +117,11 @@ function thingCmd(def: GameDefinition, id: string): C.CmdResult | null {
 
 /** Key order is not part of how a thing looks (a saved game comes back with its keys re-ordered). */
 const canon = (v: unknown): unknown => Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, canon(x)])) : v
-const look = (x: object): string => JSON.stringify(canon({ ...x, id: undefined, label: undefined, zone: undefined }))
+const look = (x: object): string => {
+  const props = (x as { props?: Record<string, unknown> }).props
+  const rest = props ? Object.fromEntries(Object.entries(props).filter(([k]) => k !== 'kind')) : undefined
+  return JSON.stringify(canon({ ...x, id: undefined, label: undefined, zone: undefined, ...(props ? { props: Object.keys(rest ?? {}).length > 0 ? rest : undefined } : {}) }))
+}
 
 /** What a tile would add, when the game already has one just like it that nothing uses (no rule, move or start step names it, nothing starts in it). */
 function untouched(before: GameDefinition, after: GameDefinition, itemId: string): { thing: Thing; widgetId: string } | null {
