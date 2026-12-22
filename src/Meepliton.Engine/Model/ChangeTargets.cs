@@ -13,7 +13,8 @@ internal sealed record ValueTarget(char Kind, string On, string Name, bool OwnOn
 }
 
 /// <summary>An expression that is worked out again after things happen; the rule fires when its value is no longer what it was.</summary>
-internal sealed record WatchTarget(CompiledExpr Expr) : ChangeTarget;
+/// <param name="PerPlayer">True when it speaks of <c>player</c>: it is worked out for each player, and the rule fires for each whose value changed.</param>
+internal sealed record WatchTarget(CompiledExpr Expr, bool PerPlayer = false) : ChangeTarget;
 
 /// <summary>The targets of every <c>changed</c> rule, worked out once when the definition is loaded.</summary>
 internal sealed class ChangeIndex
@@ -73,7 +74,11 @@ internal sealed partial class DefinitionLoader
         ChangeTarget? Variable(VarDef v)
         {
             if (v.Compute is null) return new ValueTarget(v.PerPlayer ? Owner.Player : Owner.Game, "", v.Id);
-            _bag.Error(path, $"'{v.Id}' is a derived variable, which cannot change by itself; watch the variables it is computed from.");
+            // A worked-out value is stored nowhere, so nothing reports its changes: it is watched like any other expression.
+            // ('game.x' is only a way of naming it here, so what is worked out is the plain name.)
+            if (ownSet is null)
+                return new WatchTarget(of with { Node = v.PerPlayer ? new GetExpr(new RefExpr("player"), v.Id) : new RefExpr(v.Id) }, v.PerPlayer);
+            _bag.Error(path, $"'{v.Id}' is a worked-out value; a rule on a piece cannot watch it. Put the rule in the game's rules.");
             return null;
         }
 
@@ -115,7 +120,7 @@ internal sealed partial class DefinitionLoader
             _bag.Error(path, "A rule on a piece can watch its own properties or a named property, not an expression; put watched expressions in the game's rules.");
             return null;
         }
-        return new WatchTarget(of);
+        return new WatchTarget(of, Binder.Mentions(of.Node, "player"));
     }
 
     /// <summary>The kind word of <c>units.wounded</c> or <c>market.state.open</c>; null when the property is read from anything else.</summary>

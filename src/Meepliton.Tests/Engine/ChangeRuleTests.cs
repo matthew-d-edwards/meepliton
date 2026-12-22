@@ -218,10 +218,10 @@ public class ChangeRuleTests
     }
 
     [Fact]
-    public void A_derived_variable_cannot_be_watched_by_name()
+    public void A_worked_out_variable_is_watched_like_any_expression()
     {
-        Assert.Contains("'double' is a derived variable", Error("""{ "id": "r", "on": "changed", "of": "double", "do": "log(\"x\");" }"""));
-        Assert.Contains("'double' is a derived variable", Error("""{ "id": "r", "on": "changed", "of": "game.double", "do": "log(\"x\");" }"""));
+        Assert.Null(Error("""{ "id": "r", "on": "changed", "of": "double", "if": "new > old", "do": "log(\"x\");" }"""));
+        Assert.Null(Error("""{ "id": "r", "on": "changed", "of": "game.double", "do": "log(\"x\");" }"""));
     }
 
     [Fact]

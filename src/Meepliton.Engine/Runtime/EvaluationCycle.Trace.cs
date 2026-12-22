@@ -72,7 +72,7 @@ internal sealed partial class EvaluationCycle
         }) + (model.Var(state, c.Owner, c.Name) is { Visibility: not "public" }
             ? " changed" // a value that is not shown to everybody is not spelt out here either
             : $" changed from {Values.Str(c.Old)} to {Values.Str(c.New)}"),
-        WatchChanged w => $"the value it watches changed from {Values.Str(w.Old)} to {Values.Str(w.New)}",
+        WatchChanged w => $"the value it watches{(w.Player is null ? "" : $" for {NameOf(w.Player)}")} changed from {Values.Str(w.Old)} to {Values.Str(w.New)}",
         Acted a => $"{NameOf(a.Player)} did '{(model.ActionById.TryGetValue(a.Action, out var action) ? action.Label : a.Action)}'",
         TurnChanged t => t.Previous is null ? "the turn passed to someone" : $"the turn passed on from {NameOf(t.Previous)}",
         TimerFired f => $"timer '{f.Name}' ran out",

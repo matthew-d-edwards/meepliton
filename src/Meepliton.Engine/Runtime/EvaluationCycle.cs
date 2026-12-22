@@ -468,6 +468,11 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
                 scope.Declare("new", Seen(declared, c.New));
                 return ("changed", scope, null);
             case WatchChanged w:
+                if (w.Player is not null)
+                {
+                    scope.Declare("player", w.Player);
+                    scope.Declare("thing", w.Player);
+                }
                 scope.Declare("old", w.Old);
                 scope.Declare("new", w.New);
                 return ("changed", scope, null);

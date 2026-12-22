@@ -276,4 +276,79 @@ public class WatchTests
         var result = GameEngine.Apply(game, state.RootElement, "p1", Action("take"), DateTimeOffset.UnixEpoch, trace: true);
         Assert.Contains(result.Trace!, t => t.RuleId == "any" && t.Text == "Rule 'any' ran because the value it watches changed from 3 to 2.");
     }
+
+    // ---- a worked-out value, and a value of each player ----
+
+    private const string Totals = """
+        "zones": [ { "id": "box", "scope": "shared" }, { "id": "hand", "scope": "player", "visibility": "owner" } ],
+        "components": [ { "id": "things", "zone": "box", "product": { "n": [9, 8, 7, 6, 5] } } ],
+        "vars": [ { "id": "trail", "initial": "" }, { "id": "out", "scope": "player", "initial": false },
+                  { "id": "total", "scope": "player", "compute": "sum(player.hand, c => c.n)" },
+                  { "id": "left", "compute": "count(box)" } ],
+        "phases": [ { "id": "main", "actions": ["take", "give", "swap", "noop"] } ],
+        "actions": [
+          { "id": "noop", "effect": "log(\"x\");" },
+          { "id": "take", "effect": "move(first(box), me.hand);" },
+          { "id": "give", "effect": "foreach (p in players) { move(first(box), p.hand); }" },
+          { "id": "swap", "effect": "var c = first(box); move(c, me.hand); move(c, box, \"bottom\");" } ],
+        "rules": [
+          { "id": "bust", "on": "changed", "of": "player.total", "if": "new > 16", "do": "player.out = true; trail += thing.name + \":\" + old + \">\" + new + \";\";" },
+          { "id": "low", "on": "changed", "of": "left", "if": "new < 2", "do": "trail += \"low;\";" },
+          { "id": "big", "on": "changed", "of": "count(player.hand) >= 2", "do": "trail += \"two:\" + player.name + \";\";" } ]
+        """;
+
+    [Fact]
+    public void A_rule_can_watch_a_worked_out_value_of_each_player_and_fires_for_the_player_it_changed_for()
+    {
+        var game = Game(Totals, 2, 2);
+        var state = Start(game, 2);
+        Assert.Null(Do(game, ref state, "p1", "take").Rejection);   // 9: changed, but not over 16
+        Assert.Equal("", Trail(state));
+        Assert.Null(Do(game, ref state, "p1", "noop").Rejection);
+        Assert.Null(Do(game, ref state, "p1", "take").Rejection);   // 17: over; fires once, for player 1 only
+        Assert.Equal("Player 1:9>17;two:Player 1;", Trail(state));
+        Assert.True(PlayerVar(state, "p1", "out").GetBoolean());
+        Assert.False(PlayerVar(state, "p2", "out").GetBoolean());
+        Assert.Null(Do(game, ref state, "p1", "noop").Rejection);   // still over: it does not fire again
+        Assert.Equal("Player 1:9>17;two:Player 1;", Trail(state));
+        Assert.Equal("[17,0]", Watched(state).GetProperty("bust").GetRawText()); // kept for each player, in seat order
+    }
+
+    [Fact]
+    public void A_players_worked_out_value_may_be_named_bare_as_a_stored_one_may()
+    {
+        var game = Game(Totals.Replace("\"of\": \"player.total\", \"if\": \"new > 16\"", "\"of\": \"total\", \"if\": \"new > 0\""), 2, 2);
+        var state = Start(game, 2);
+        Assert.Null(Do(game, ref state, "p1", "take").Rejection);
+        Assert.Equal("Player 1:0>9;", Trail(state));
+    }
+
+    [Fact]
+    public void One_move_that_changes_it_for_two_players_fires_for_each_in_seat_order()
+    {
+        var game = Game(Totals.Replace("new > 16", "new > 0"), 2, 2);
+        var state = Start(game, 2);
+        Assert.Null(Do(game, ref state, "p1", "give").Rejection);
+        Assert.Equal("Player 1:0>9;Player 2:0>8;", Trail(state));
+    }
+
+    [Fact]
+    public void A_worked_out_value_of_the_game_is_watched_by_its_name_and_a_change_undone_in_the_move_fires_nothing()
+    {
+        var game = Game(Totals, 2, 2);
+        var state = Start(game, 2);
+        Assert.Null(Do(game, ref state, "p1", "swap").Rejection);   // the total went 0 > 9 > 0 inside one move
+        Assert.Equal("", Trail(state));
+        foreach (var _ in Enumerable.Range(0, 4)) Assert.Null(Do(game, ref state, "p1", "take").Rejection);
+        Assert.Contains("low;", Trail(state));
+        Assert.Equal(2, Trail(state).Split("low;").Length); // once, when it first went under 2
+    }
+
+    [Fact]
+    public void Me_is_still_refused_in_a_watched_value_and_the_message_points_at_player()
+    {
+        var d = Definition(Totals);
+        d["rules"]![0]!["of"] = "me.total";
+        Assert.Contains("Write 'player' to watch it for each player", Diagnose(d));
+    }
 }

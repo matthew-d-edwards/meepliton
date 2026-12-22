@@ -1807,6 +1807,14 @@ gestures and keys. The engine already had the core of this (values, piece state,
   re-evaluated at the end of React, and the rule fires when its value differs from the
   last time it was evaluated. This covers "when the pile runs out", "when anyone's hand
   reaches 7", "when the number of towns owned changes".
+- A **worked-out value** (a variable with `compute`) is watched by its name like a stored one, `"of": "player.total"` or
+  `"of": "left"`: nothing stores it, so it is a watched expression underneath (and counts as one of the 40).
+- A watched expression that speaks of **`player`** (`player.total`, `count(player.hand) >= 7`) is worked out for each
+  player, and the rule fires once for each player whose value is no longer what it was, in seat order, with `player` and
+  `thing` (that player), `old` and `new`. `"if": "new > 21"` therefore runs the rule once, at the move that takes a total
+  over 21, for that player only. Its last values are kept as one list in seat order (`"watched": { "bust": [17, 0] }`),
+  and each player's value has the 2,000 steps to itself. `me` stays an error in a watched value (the message points at
+  `player`).
 - Changes made during setup do not fire change rules. Assigning the same value is not a
   change. The cascade limits (200 triggered firings) apply as for every rule.
 - Piece rules (15.2) may use `on: "changed"` with `of` naming one of their own properties.

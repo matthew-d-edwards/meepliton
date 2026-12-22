@@ -256,7 +256,7 @@ internal sealed partial class Binder
             foreach (var who in phase.SideList.Select(s => s.Who).OfType<CompiledExpr>())
             {
                 // who may act on the side belongs to the game, not to a viewer: 'me' has no meaning in it
-                if (FindMe(who.Node) is { } me) _bag.Error(who.Slot, me, "'me' cannot be used in a side move's 'who': it says who may act, so there is no acting player yet. Use 'current'.");
+                if (Find(who.Node, "me") is { } me) _bag.Error(who.Slot, me, "'me' cannot be used in a side move's 'who': it says who may act, so there is no acting player yet. Use 'current'.");
                 CheckExpr(who.Node, new RuleContext { Slot = who.Slot, AllowRandom = false });
             }
             CheckPhaseClock(phase);
@@ -372,6 +372,7 @@ internal sealed partial class Binder
     private string[] ChangeNames(RuleDef rule) => _model.Changes.Of(rule) switch
     {
         ValueTarget v => v.PerPlayer ? ["thing", "player", "old", "new"] : ["thing", "old", "new"],
+        WatchTarget { PerPlayer: true } => ["thing", "player", "old", "new"],
         _ => ["old", "new"],
     };
 
@@ -398,29 +399,38 @@ internal sealed partial class Binder
                 foreach (var p in action.Params) ctx.Scopes[0][p.Name] = LocalKind.Parameter;
             return ctx;
         }
-        if (_model.Changes.Of(rule) is WatchTarget watched) CheckWatched(rule, watched.Expr);
+        if (_model.Changes.Of(rule) is WatchTarget watched) CheckWatched(rule, watched);
         if (rule.If is { } condition) CheckExpr(condition.Node, Condition(condition));
         if (rule.Do is { } body) CheckScript(body, Context(body, null, allowRandom: true));
     }
 
-    /// <summary>A watched expression belongs to the game, not to a player or an event: no <c>random</c>, no <c>me</c>, no event names.</summary>
-    private void CheckWatched(RuleDef rule, CompiledExpr expression)
+    /// <summary>
+    /// A watched expression belongs to the game, not to an event: no <c>random</c>, no <c>me</c>, no event names. One that
+    /// speaks of <c>player</c> is worked out for each player.
+    /// </summary>
+    private void CheckWatched(RuleDef rule, WatchTarget watched)
     {
-        CheckExpr(expression.Node, new RuleContext { Slot = expression.Slot, AllowRandom = false });
-        if (FindMe(expression.Node) is { } me)
-            _bag.Error(expression.Slot, me, "'me' cannot be used in a watched value: it is worked out for the game, not for one player.");
+        var expression = watched.Expr;
+        var ctx = new RuleContext { Slot = expression.Slot, AllowRandom = false };
+        if (watched.PerPlayer) ctx.Scopes[0]["player"] = LocalKind.Parameter;
+        CheckExpr(expression.Node, ctx);
+        if (Find(expression.Node, "me") is { } me)
+            _bag.Error(expression.Slot, me, "'me' cannot be used in a watched value: it is worked out for the game, not for the player who moved. Write 'player' to watch it for each player.");
     }
 
-    private static RefExpr? FindMe(Expr e) => e switch
+    /// <summary>True when an expression reads the name (and no lambda of its own gives it another meaning).</summary>
+    internal static bool Mentions(Expr e, string name) => Find(e, name) is not null;
+
+    private static RefExpr? Find(Expr e, string name) => e switch
     {
-        RefExpr { Name: "me" } r => r,
-        GetExpr g => FindMe(g.Target),
-        BinaryExpr b => FindMe(b.Left) ?? FindMe(b.Right),
-        UnaryExpr u => FindMe(u.Operand),
-        CondExpr c => FindMe(c.If) ?? FindMe(c.Then) ?? FindMe(c.Else),
-        ListExpr l => l.Items.Select(FindMe).FirstOrDefault(x => x is not null),
-        CallExpr c => c.Args.Select(FindMe).FirstOrDefault(x => x is not null),
-        LambdaExpr l => l.Param == "me" ? null : FindMe(l.Body),
+        RefExpr r when r.Name == name => r,
+        GetExpr g => Find(g.Target, name),
+        BinaryExpr b => Find(b.Left, name) ?? Find(b.Right, name),
+        UnaryExpr u => Find(u.Operand, name),
+        CondExpr c => Find(c.If, name) ?? Find(c.Then, name) ?? Find(c.Else, name),
+        ListExpr l => l.Items.Select(i => Find(i, name)).FirstOrDefault(x => x is not null),
+        CallExpr c => c.Args.Select(a => Find(a, name)).FirstOrDefault(x => x is not null),
+        LambdaExpr l => l.Param == name ? null : Find(l.Body, name),
         _ => null,
     };
 

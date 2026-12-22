@@ -19,7 +19,8 @@ internal sealed record Changed(Owner Owner, string Name, object? Old, object? Ne
 
 /// <summary>The value of a watched expression is no longer what it was when it was last worked out (format reference, 21.2).</summary>
 /// <param name="RuleId">The rule that watches it; only that rule reacts.</param>
-internal sealed record WatchChanged(string RuleId, object? Old, object? New) : GameEvent;
+/// <param name="Player">The player it changed for, when the expression is worked out for each player.</param>
+internal sealed record WatchChanged(string RuleId, object? Old, object? New, string? Player = null) : GameEvent;
 
 /// <summary>An action's effect finished.</summary>
 internal sealed record Acted(string Player, string Action) : GameEvent;

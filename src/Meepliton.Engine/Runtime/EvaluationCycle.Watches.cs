@@ -41,24 +41,38 @@ internal sealed partial class EvaluationCycle
             }
             if (Values.Equal(before, value)) continue;
             state.Watched[rule.Id] = value;
-            state.Events.Enqueue(new WatchChanged(rule.Id, before, value));
+            if (PerPlayer(rule) && before is List<object?> was && value is List<object?> now && was.Count == now.Count)
+            {
+                // One event for each player whose value is no longer what it was, in seat order.
+                for (var i = 0; i < now.Count; i++)
+                    if (!Values.Equal(was[i], now[i])) state.Events.Enqueue(new WatchChanged(rule.Id, was[i], now[i], state.Players[i].Id));
+            }
+            else state.Events.Enqueue(new WatchChanged(rule.Id, before, value));
             changed = true;
         }
         return changed;
     }
 
+    private bool PerPlayer(RuleDef rule) => model.Changes.Of(rule) is WatchTarget { PerPlayer: true };
+
     /// <summary>
-    /// The value of a rule's watched expression now, in the form values are stored in. It is worked out for the game, not for a
-    /// player: no <c>me</c>, no <c>random</c>, and within its own small allowance of steps.
+    /// The value of a rule's watched expression now, in the form values are stored in. It is worked out for the game, not for
+    /// the player who moved: no <c>me</c>, no <c>random</c>, and within its own small allowance of steps. One that speaks of
+    /// <c>player</c> is worked out for each player, each within that allowance, and kept as a list in seat order.
     /// </summary>
-    private object? WatchedValue(RuleDef rule)
+    private object? WatchedValue(RuleDef rule) =>
+        PerPlayer(rule) ? state.Players.Select(p => WatchedValue(rule, p.Id)).ToList() : WatchedValue(rule, null);
+
+    private object? WatchedValue(RuleDef rule, string? player)
     {
         var expression = ((WatchTarget)model.Changes.Of(rule)!).Expr;
         var most = budget.Limits.MaxWatchSteps;
         budget.BeginCap(most, $"The watched value of rule '{rule.Id}' took more than {most:N0} steps; watch something simpler.");
         try
         {
-            var value = Values.Wire(Evaluator(null, allowRandom: false).Evaluate(expression.Node, new Scope(null)));
+            var scope = new Scope(null);
+            if (player is not null) scope.Declare("player", player);
+            var value = Values.Wire(Evaluator(null, allowRandom: false).Evaluate(expression.Node, scope));
             if (!Values.IsStorable(value))
                 throw new RuleException($"it gives {Values.TypeName(value)}, which cannot be kept; watch a number, text, true or false, a piece, a player, a place or a list of those.");
             return value;
