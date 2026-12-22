@@ -24,12 +24,13 @@ import { useSaidExpr, useStageLine } from '../RuleCard'
 import { GAME, Thing, ThingKind, ThingRow, listThings, thingKey } from '../model'
 import { EndBlockCard, WinnerBlocks } from '../blocks/GameEnd'
 import { kindOf } from '../blocks/registry'
-import { endMenu, whenMenu } from '../sentence/objectMenu'
+import { whenMenu } from '../sentence/objectMenu'
+import { openAddEnd } from '../rules/addEnd'
 import { Library, openLibrary } from '../blocks/Library'
 import { blocksOf, ownerOf } from '../blocks/blockModel'
 import { RulesAdd } from '../drawer/RulesAdd'
 import { ValueDetails } from '../drawer/ValueDetails'
-import { problemsOf } from '../problemWords'
+import { hasEnd, problemsOf } from '../problemWords'
 import { runFix } from '../FirstProblem'
 import { AddMove, openAddMove } from '../rules/addMove'
 import '../problems.css'
@@ -93,7 +94,7 @@ function StepSettings({ s, ph, i, last }: { s: Shared; ph: PhaseDef; i: number; 
       <StepWho def={def} stageId={ph.id} update={update} readOnly={readOnly} />
       {!readOnly && (
         <div className="dz-ri-adds">
-          <AddMove stage={ph.id} />
+          <AddMove stage={ph.id} label="+ Move" />
           <button type="button" className="dz-quiet" onClick={() => openLibrary()}><span className="sr-only">Add a </span>Ready-made</button>
           {others.length > 0 && (
             <div className="dz-allow">
@@ -127,7 +128,9 @@ function Step({ s, ph, moves: moveIds, n, last, stuck }: { s: Shared; ph: PhaseD
   const { def } = s
   const key = thingKey(t)
   const who = whoOf(ph)
-  const text = `${n}. ${ph.label || ph.id}${who === 'any' ? ' \u2014 everyone, any order' : who === 'secret' ? ' \u2014 everyone secretly' : who === 'rule' ? ' \u2014 a rule decides who' : ''}${stuck ? ` \u2014 ${stuck}` : ''}`
+  // The moves of a step are alternatives: a player does one of them.
+  const head = def.phases.length < 2 ? 'On your turn' : `${n}. ${ph.label || ph.id}`
+  const text = `${head}${who === 'any' ? ' \u2014 everyone, any order' : who === 'secret' ? ' \u2014 everyone secretly' : who === 'rule' ? ' \u2014 a rule decides who' : ''}${stuck ? ` \u2014 ${stuck}` : ''}${moveIds.length > 1 ? ', one of:' : ''}`
   const moves = moveIds.flatMap(id => def.actions.filter(a => a.id === id))
   return (
     <li ref={drop.setNodeRef} className={`dz-ov-step${drop.isOver && ws.dragging ? ' dz-drop-over' : ''}`}>
@@ -137,7 +140,7 @@ function Step({ s, ph, moves: moveIds, n, last, stuck }: { s: Shared; ph: PhaseD
         </Line>
         <li><ul className="dz-tr-lines dz-ov-moves">
           {moves.map(a => <MoveLine key={a.id} a={a} open={s.open === thingKey({ kind: 'action', id: a.id })} onToggle={() => s.toggle(thingKey({ kind: 'action', id: a.id }), { kind: 'action', id: a.id })} update={s.update} chips stage={ph.id} />)}
-          {moves.length === 0 && !s.readOnly && <li><AddMove stage={ph.id} label="Add a move" className="dz-tr-more" /></li>}
+          {!s.readOnly && <li><AddMove stage={ph.id} label="+ Move" className="dz-tr-more" /></li>}
         </ul></li>
       </ul>
     </li>
@@ -236,8 +239,8 @@ export function RulesSection(props: SectionProps) {
   const endIds = (def.rules ?? []).filter(r => namesIn(r.do).has('endGame')).map(r => r.id)
   const whenTree = useMemo(() => whenMenu(def), [def])
   const whenPlus = { entries: whenTree.entries, run: (id: string) => { const w = whenTree.byId.get(id); if (w) ws.commit(w.phrase, w.run) } }
-  const endTree = useMemo(() => endMenu(def), [def])
-  const endPlus = { entries: endTree.entries, run: (id: string) => { const e = endTree.byId.get(id); if (e) ws.commit(e.phrase, e.run) } }
+  const ended = hasEnd(def)
+  const endPlus = { entries: [], run: () => undefined, open: openAddEnd }
   const winnerBlock = blocksOf(def).find(b => kindOf(b.kind)?.group === 'winner')
   const winnerText = winnerBlock ? kindOf(winnerBlock.kind)?.title ?? 'set' : def.result?.score !== undefined ? 'final score' : 'whoever ends it'
   const finalScore = def.result?.score
@@ -266,9 +269,10 @@ export function RulesSection(props: SectionProps) {
         <Section title="During the game" keys={ov.rules.filter(id => !endIds.includes(id))} limit={Infinity} plus={whenPlus}
           line={k => { const r = (def.rules ?? []).find(x => x.id === k); const t: Thing = { kind: 'rule', id: k }; return r ? <RuleLine r={r} open={open === thingKey(t)} onToggle={() => toggle(thingKey(t), t)} update={update} chips /> : null }} />
 
-        <Section title="Game end" focus="pseudo:end" keys={[...endIds, 'winner', 'comfort']} limit={Infinity} plus={endPlus}
+        <Section title="Game end" focus="pseudo:end" keys={[...endIds, ended ? 'winner' : 'noend', 'comfort']} limit={Infinity} plus={endPlus}
           line={k => {
             if (k === 'comfort') return <Line text="Undo and confirm" open={open === 'comfort'} onToggle={() => toggle('comfort')}><ComfortSettings def={def} update={update} /></Line>
+            if (k === 'noend') return <li><button type="button" className="dz-tr-more" aria-label="Add an end rule" disabled={readOnly} onClick={e => openAddEnd(e.currentTarget)}>No end yet {'\u2014'} +</button></li>
             if (k === 'winner') {
               return (
                 <Line text={`Winner \u2014 ${winnerText}`} open={open === 'winner'} onToggle={() => toggle('winner')}>

@@ -1,3 +1,4 @@
+import { addItem } from './palette/items'
 import { describe, expect, it } from 'vitest'
 import { loadExamples } from '../../../../scripts/exampleGames'
 import type { Diagnostic, GameDefinition } from '../../../engine/types'
@@ -248,15 +249,28 @@ describe('a to-do is not an error', () => {
     expect(moves).toMatchObject({ severity: 'todo', text: 'No moves yet', fix: { kind: 'addMove', label: 'Add a move', arg: 'play' } })
     expect(applyFix(blank, moves)).toBeNull() // starting a move opens the one list of moves; nothing blank is made
     const end = ownProblems(blank).find(p => p.code === 'no-end')
-    expect(end).toMatchObject({ severity: 'todo', text: 'No way to win yet', fix: null })
+    expect(end).toMatchObject({ severity: 'todo', text: 'No way to win yet', thing: 'Game end', fix: { kind: 'addEnd', label: 'Add an end rule' } })
     expect(problemsOf(blank, []).every(p => p.severity === 'todo')).toBe(true)
   })
   it('offers "Add an end rule" when the game has a track', () => {
     const d = { ...blank, boards: [{ id: 'track', label: 'Track', generate: { kind: 'track', count: 10 } }] } as unknown as GameDefinition
     const end = ownProblems(d).find(p => p.code === 'no-end')
     expect(end?.fix).toEqual({ kind: 'addEnd', label: 'Add an end rule' })
-    const r = applyFix(d, end!)
-    expect(JSON.stringify(r?.def.rules)).toContain('endGame')
+    expect(applyFix(d, end!)).toBeNull() // it opens the one list of ends; nothing is made until a row is picked
+  })
+  it('a card game with Play and no Draw can get stuck; Add Draw settles it; a Draw that can run out offers the reshuffle', () => {
+    let d = blank
+    for (const t of ['deck', 'pile', 'hand']) { const r = addItem(d, t); if (!r.ok) throw new Error(r.message); d = r.def }
+    const pl = addBlock(d, 'verb.play'); if ('error' in pl) throw new Error(pl.error); d = pl.def
+    const stuck = ownProblems(d).find(p => p.code === 'can-get-stuck')
+    expect(stuck).toMatchObject({ severity: 'todo', text: 'A player can get stuck with no move', fix: { kind: 'addDraw', label: 'Add Draw' } })
+    d = applyFix(d, stuck!)!.def
+    expect(ownProblems(d).some(p => p.code === 'can-get-stuck')).toBe(false)
+    const run = ownProblems(d).find(p => p.code === 'draw-can-run-out')
+    expect(run?.fix?.kind).toBe('reshuffle')
+    expect(run?.fix?.label).toMatch(/^Reshuffle .* into it$/)
+    d = applyFix(d, run!)!.def
+    expect(ownProblems(d).some(p => p.code === 'draw-can-run-out')).toBe(false)
   })
   it('the table is drawn from a copy with one do-nothing move in an empty stage', () => {
     const p = previewable(blank)

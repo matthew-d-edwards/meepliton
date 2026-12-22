@@ -587,6 +587,8 @@ export interface WhenEntry {
   /** The event it is, so a rule's When row can switch to it; absent for entries that make something other than a rule. */
   choice?: EventChoice
   rest?: Expr
+  /** A whole rule that ends the game: what happens after it, for a When menu ("they win"). */
+  then?: string
   run: C.Cmd
 }
 
@@ -651,8 +653,9 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
       break
     default: break
   }
-  // The one ending a thing's own list keeps: a race ends on the last space. Game end's "+" lists them all.
-  return [...out, ...endsOf(def, obj).filter(e => e.choice)]
+  // Whole rules come first: one that ends the game ("then they win") is complete; the rest are rules to fill in. Game end's "+" lists the ends alone.
+  const ends = endsOf(def, obj)
+  return [...ends.filter(e => !e.choice).map(e => ({ ...e, phrase: e.then ? `${e.phrase} \u2014 then ${e.then}` : e.phrase })), ...out, ...ends.filter(e => e.choice)]
 }
 
 /** What can end the game, for one object: the same list Game end's "+" and a thing's When "+" offer. Nothing is listed the game lacks the parts for. */
@@ -662,8 +665,8 @@ export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }):
     const c = def.components.find(x => x.id === obj.id)
     return c ? placementsOf(def).filter(p => p.piece === c.id).flatMap(p => endsOf(def, { kind: 'board', id: p.board }).filter(e => e.id === 'reaches-last')) : []
   }
-  const blockEnd = (id: string, label: string, phrase: string, kind: string, set: Settings): WhenEntry => ({
-    id, label, phrase,
+  const blockEnd = (id: string, label: string, phrase: string, kind: string, set: Settings, then: string): WhenEntry => ({
+    id, label, phrase, then,
     run: d => { const r = addBlock(d, kind, set); return 'error' in r ? null : { def: r.def, message: `Added: ${phrase}.` } },
   })
   const ruleEnd = (id: string, label: string, phrase: string, tile: 'end.line' | 'end.full'): WhenEntry => ({
@@ -695,14 +698,14 @@ export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }):
       if (!z || !(def.components.some(c => c.zone === z.id && !dice.includes(c.id)) || (!dice.some(d => def.components.find(c => c.id === d)?.zone === z.id) && namesIn([def.actions, def.rules, def.setup]).has(z.id)))) return []
       const name = z.label || spaced(z.id)
       return z.scope === 'shared'
-        ? [blockEnd('pile', 'Runs out', `${name} runs out`, 'end.pile', { place: z.id })]
-        : [blockEnd('hand', 'Is empty', `A player\u2019s ${name} is empty`, 'end.hand', { place: z.id })]
+        ? [blockEnd('pile', 'Runs out', `${name} runs out`, 'end.pile', { place: z.id }, 'the game ends')]
+        : [blockEnd('hand', 'Is empty', `A player\u2019s ${name} is empty`, 'end.hand', { place: z.id }, 'they win')]
     }
     case 'value': {
       const v = def.vars.find(x => x.id === obj.id)
-      return v && v.scope === 'player' && varType(v) === 'number' ? [blockEnd('reach', 'Reaches a number', `${v.label || spaced(v.id)} reaches 10`, 'end.reach', { value: v.id, n: 10 })] : []
+      return v && v.scope === 'player' && varType(v) === 'number' ? [blockEnd('reach', 'Reaches a number', `${v.label || spaced(v.id)} reaches 10`, 'end.reach', { value: v.id, n: 10 }, 'they win')] : []
     }
-    case 'game': return [blockEnd('turns', 'After some turns', 'After 20 turns', 'end.turns', { n: 20 })]
+    case 'game': return [blockEnd('turns', 'After some turns', 'After 20 turns', 'end.turns', { n: 20 }, 'the game ends')]
     default: return []
   }
 }

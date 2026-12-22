@@ -76,7 +76,7 @@ describe('a game with a deck, tokens, a hand and a score', () => {
   })
   it('lists events of the places, the move, the value and the players', () => {
     const tree = eventTree(game).map(x => [x.obj.label, x.entries.map(e => e.label)])
-    expect(tree).toEqual(expect.arrayContaining([['Draw pile', ['Arrives', 'Leaves', 'Becomes empty']], ['Hand', ['Arrives', 'Leaves', 'Becomes empty']], ['Play', ['Is done', 'Is tried']], ['Score', ['Changes']], ['Players', ['Turn starts']]]))
+    expect(tree).toEqual(expect.arrayContaining([['Draw pile', ['Runs out', 'Arrives', 'Leaves', 'Becomes empty']], ['Hand', ['Is empty', 'Arrives', 'Leaves', 'Becomes empty']], ['Play', ['Is done', 'Is tried']], ['Score', ['Reaches a number', 'Changes']], ['Players', ['Turn starts']]]))
   })
 })
 
@@ -100,7 +100,13 @@ describe('what a thing offers to start a move or a rule from', () => {
     expect(eventsOf(game, { kind: 'piece', id: 'cards' }).map(e => e.label)).toEqual(['Moves'])
   })
   it('a player\u2019s place becomes empty when any player has none left in it', () => {
-    expect(eventsOf(game, { kind: 'place', id: 'hand' }).map(e => e.label)).toEqual(['Arrives', 'Leaves', 'Becomes empty'])
+    expect(eventsOf(game, { kind: 'place', id: 'hand' }).map(e => e.label)).toEqual(['Is empty', 'Arrives', 'Leaves', 'Becomes empty'])
+  })
+  it('a hand\u2019s first When is the whole rule that ends the game and says who wins', () => {
+    const [first] = eventsOf(game, { kind: 'place', id: 'hand' })
+    expect(first.phrase).toMatch(/is empty \u2014 then they win$/)
+    const r = first.run(game)
+    expect(r?.def.rules?.some(x => JSON.stringify(x.do).includes('endGame'))).toBe(true)
   })
   it('a rule made from "becomes empty" is titled by those words', () => {
     const hand = eventsOf(game, { kind: 'place', id: 'hand' }).find(e => e.id === 'empty')

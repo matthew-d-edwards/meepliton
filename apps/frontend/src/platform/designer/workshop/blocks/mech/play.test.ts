@@ -40,6 +40,12 @@ describe('Draw follows Play', () => {
   it('asks "nothing playable" with the same test, and is made again when Play changes', () => {
     let d = add(table(), 'verb.play')
     d = add(d, 'verb.draw')
+    const dr = (d.builder?.blocks ?? []).find(b => b.kind === 'verb.draw')!
+    expect(dr.set.onlyStuck, 'a new Draw is a free choice').toBe(false)
+    expect(dr.set.refill, 'a new Draw does not reshuffle').toBe('')
+    const on = changeSettings(d, dr.id, { ...dr.set, onlyStuck: true })
+    if ('error' in on) throw new Error(on.error)
+    d = on.def
     const draw = (x: GameDefinition): string => String(x.actions.find(a => a.id === 'draw')?.require?.map(r => r.when).join(' | '))
     expect(draw(d)).toMatch(/not any\(me\.\w+, c => count\(/)
     const play = (d.builder?.blocks ?? []).find(b => b.kind === 'verb.play')!

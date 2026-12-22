@@ -40,6 +40,7 @@ import { moveStage, removeStage } from './flow/flowModel'
 import { GAME, Thing, indexOfThing, itemsOfKind, nameOf, pathOfThing, problemsByThing, sectionOf, thingForPath, thingKey, usesOf } from './model'
 import { FirstProblem } from './FirstProblem'
 import { AddMovePicker, openAddMove } from './rules/addMove'
+import { AddEndPicker } from './rules/addEnd'
 import { useHistory } from './useHistory'
 import { usePreview } from './usePreview'
 import { findRename, isIdentifier, renameRefs } from './rename'
@@ -558,7 +559,10 @@ export default function WorkshopPage() {
         if (el) {
           // The field may sit in a closed "Advanced" section: open it so the focus lands somewhere visible.
           for (let d = el.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true
-          el.focus(); el.scrollIntoView({ block: 'center' }); return
+          el.focus(); el.scrollIntoView({ block: 'center' })
+          // A new rule that does nothing yet asks what it does, straight away.
+          if (/\.do$/.test(focusRequest.path) && !el.querySelector('.dz-steplist')) el.querySelector<HTMLButtonElement>('.dz-addstep')?.click()
+          return
         }
         const cut = Math.max(p.lastIndexOf('.'), p.lastIndexOf('['))
         if (cut <= 0) break
@@ -1119,6 +1123,7 @@ export default function WorkshopPage() {
 
             <ArtHost req={artReq} onClose={() => setArtReq(null)} />
             <AddMovePicker />
+            <AddEndPicker />
             {paletteOpen && <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />}
 
             {moveTo && (

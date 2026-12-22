@@ -3,11 +3,13 @@ import { useMemo } from 'react'
 import type { Diagnostic, GameDefinition } from '../../../engine/types'
 import type { Cmd } from './commands'
 import { Problem, applyFix, problemsOf } from './problemWords'
+import { openAddEnd } from './rules/addEnd'
 import { openAddMove, stay } from './rules/addMove'
 
-/** A fix button's click. Starting a move opens the one list of moves; every other fix is one command, applied only on this click, and its message says what changed. */
+/** A fix button's click. Starting a move or an end opens its one list; every other fix is one command, applied only on this click, and its message says what changed. */
 export function runFix(commit: (label: string, cmd: Cmd) => boolean, def: GameDefinition, p: Problem, button: HTMLElement): void {
   if (p.fix?.kind === 'addMove') openAddMove(p.fix.arg, button)
+  else if (p.fix?.kind === 'addEnd') openAddEnd(button)
   else commit(applyFix(def, p)?.message ?? p.fix?.label ?? 'Fix', stay(d => applyFix(d, p)))
 }
 

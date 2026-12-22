@@ -78,7 +78,7 @@ export function AddMovePicker(): ReactNode {
 }
 
 /** A button that starts a move. */
-export function AddMove({ stage, label = 'Add move', className = 'dz-quiet' }: { stage?: string; label?: string; className?: string }): ReactNode {
+export function AddMove({ stage, label = '+ Move', className = 'dz-quiet' }: { stage?: string; label?: string; className?: string }): ReactNode {
   const ws = useWorkshop()
-  return <button type="button" className={className} aria-haspopup="listbox" disabled={ws.readOnly} onClick={e => openAddMove(stage, e.currentTarget)}>{label}</button>
+  return <button type="button" className={className} aria-haspopup="listbox" aria-label="Add a move" disabled={ws.readOnly} onClick={e => openAddMove(stage, e.currentTarget)}>{label}</button>
 }

@@ -660,14 +660,14 @@ function WordsStep({ s, env, set, ro }: { s: Stmt; env: Env; set: Set<Stmt>; ro:
     return (
       <>
         <WordsLine text={sayStep(s, env)} />:
-        <StepList steps={s.do} env={inner} ro={ro} onChange={steps => set({ ...s, do: steps })} addLabel="Add step" />
+        <StepList steps={s.do} env={inner} ro={ro} onChange={steps => set({ ...s, do: steps })} addLabel="Step" />
       </>
     )
   }
   return <WordsLine text={sayStep(s, env)} />
 }
 
-export function StepList({ steps, env, onChange, ro, addLabel = 'Add step', add = true }: { steps: Stmt[]; env: Env; onChange: Set<Stmt[]>; ro: boolean; addLabel?: string; /** False: no way to add a step after these (a list of one line of a thing's panel). */ add?: boolean }) {
+export function StepList({ steps, env, onChange, ro, addLabel = 'Step', add = true }: { steps: Stmt[]; env: Env; onChange: Set<Stmt[]>; ro: boolean; addLabel?: string; /** False: no way to add a step after these (a list of one line of a thing's panel). */ add?: boolean }) {
   const ws = useContext(WorkshopContext)
   const items: ReactNode[] = []
   let cur = env
@@ -679,7 +679,7 @@ export function StepList({ steps, env, onChange, ro, addLabel = 'Add step', add 
       if (s.op === 'var' && n.op === 'var' && n.name !== s.name) onChange(next.map((x, j) => (j > i ? renameInStmt(x, s.name, n.name) : x)))
       else onChange(next)
     }
-    const body = renderStep(s, here, set, ro, (inner, e2, oc) => <StepList steps={inner} env={{ ...e2, canHold: false }} onChange={oc} ro={ro} addLabel="Add step" />)
+    const body = renderStep(s, here, set, ro, (inner, e2, oc) => <StepList steps={inner} env={{ ...e2, canHold: false }} onChange={oc} ro={ro} addLabel="Step" />)
     if (s.op === 'var') cur = isCall(s.value, 'random') ? withNumber(cur, s.name) : withRemembered(cur, rememberOf(s.name, s.value, here))
     items.push(
       <li key={i} className="dz-step">
@@ -714,7 +714,7 @@ export function StepList({ steps, env, onChange, ro, addLabel = 'Add step', add 
     <div className="dz-steps">
       {steps.length === 0 && <p className="dz-hint">No steps.</p>}
       {steps.length > 0 && <ol className="dz-steplist">{items}</ol>}
-      {add && <AddMenu label={addLabel} title="Add a step" starters={stepStarters(cur)} ro={ro} onSpecial={special} onPick={n => onChange(n.op === 'do' && n.fn === 'hold' ? [n, ...steps] : [...steps, n])} />}
+      {add && <AddMenu label={addLabel} name="Add a step" title="Add a step" starters={stepStarters(cur)} ro={ro} onSpecial={special} onPick={n => onChange(n.op === 'do' && n.fn === 'hold' ? [n, ...steps] : [...steps, n])} />}
     </div>
   )
 }

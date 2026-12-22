@@ -8,7 +8,7 @@ import './drawer.css'
 
 const SHOWN = 6
 
-export interface Plus { entries: MenuEntry[]; run: (id: string) => void }
+export interface Plus { entries: MenuEntry[]; run: (id: string) => void; /** The list is somewhere else: the "+" opens it there. */ open?: (from: HTMLElement) => void }
 
 /**
  * A titled list of lines, with a "+" when it has things to add: picking an entry adds a line, and that new line opens. Over `limit` lines the
@@ -48,7 +48,7 @@ export function Section({ title, keys, line, plus, limit = SHOWN, reveal, focus 
         <h3 className="dz-dr-head">{title}</h3>
         {!ws.readOnly && plus && (
           <button type="button" className="dz-icon-btn dz-tr-plus" aria-label={`Add to ${title}`} aria-haspopup="listbox" aria-expanded={at !== null} title={`Add to ${title}`}
-            onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setAt({ x: r.left, y: r.bottom + 4 }) }}>+</button>
+            onClick={e => { if (plus.open) { plus.open(e.currentTarget); return } const r = e.currentTarget.getBoundingClientRect(); setAt({ x: r.left, y: r.bottom + 4 }) }}>+</button>
         )}
       </div>
       {at && plus && (

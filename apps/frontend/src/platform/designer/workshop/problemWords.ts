@@ -10,20 +10,21 @@ import type { ActionDef, BuilderBlock, Diagnostic, GameDefinition, PhaseDef } fr
 import * as C from './commands'
 import { buildFlow } from './flow/flowModel'
 import { withGoto } from './flow/nextModel'
-import { blocksOf, ownerOf, resetBlock, statusOf } from './blocks/blockModel'
+import { addBlock, blocksOf, changeSettings, ownerOf, resetBlock, statusOf } from './blocks/blockModel'
+import { assign, call, ref } from './sentence/ast'
 import { kindOf } from './blocks/registry'
 import { changesTurn } from './sentence/env'
 import { namesIn } from './blocks/movesOf'
 import { dealToEach } from './drawer/startWith'
 import { neverDealt, neverOnBoard, placementsOf, settlePlacing, startOn } from './boardEdit/placing'
-import { lastSpaceOf, ruleTitle } from './rules/events'
-import { eventsOf } from './sentence/objectMenu'
+import { ruleTitle } from './rules/events'
+import { endMenu } from './sentence/objectMenu'
 import { GAME, Thing, nameOf, thingForPath, thingKey } from './model'
 import { SECTION_META, SectionId, sectionForPath } from './sectionMap'
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
-export type FixKind = 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'passTurn' | 'putOn' | 'settle' | 'deal' | 'startElsewhere'
+export type FixKind = 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'passTurn' | 'putOn' | 'settle' | 'deal' | 'startElsewhere' | 'addDraw' | 'addPass' | 'reshuffle'
 /** A one-click repair. `arg` is the id it needs (a stage, an action). */
 export interface ProblemFix { kind: FixKind; label: string; arg?: string }
 
@@ -379,9 +380,9 @@ export function turnNeverPasses(def: GameDefinition, ph: PhaseDef): boolean {
 }
 
 /** Something in the game ends it: a rule, a move or a stage says so, or the game has a final score. */
-const hasEnd = (def: GameDefinition): boolean => def.result?.score !== undefined || namesIn([def.actions, def.rules, def.setup, def.phases, def.procedures, def.functions]).has('endGame')
-/** A way to win that is obvious: first to the last space of a track. */
-const endFix = (def: GameDefinition): ProblemFix | null => ((def.boards ?? []).some(b => lastSpaceOf(def, b.id) !== undefined) ? { kind: 'addEnd', label: 'Add an end rule' } : null)
+export const hasEnd = (def: GameDefinition): boolean => def.result?.score !== undefined || namesIn([def.actions, def.rules, def.setup, def.phases, def.procedures, def.functions]).has('endGame')
+/** The fix of "No way to win yet": the one list of ways the game can end, when the game has any. */
+const endFix = (def: GameDefinition): ProblemFix | null => (endMenu(def).entries.length > 0 ? { kind: 'addEnd', label: 'Add an end rule' } : null)
 
 /** Does a piece's start on a board differ from what its settings would write now? */
 const startsStale = (def: GameDefinition, piece: string): boolean => sameTree(settlePlacing(def, piece).setup, def.setup) === false
@@ -397,6 +398,28 @@ function sameTree(a: unknown, b: unknown): boolean {
   return a === b
 }
 
+/** Card games: Play with nothing else can leave a player with no move; Draw can run its pile dry. Each is a to-do with the one click that settles it. */
+function cardTodos(def: GameDefinition): Problem[] {
+  const out: Problem[] = []
+  const blocks = blocksOf(def)
+  const play = blocks.find(b => b.kind === 'verb.play')
+  if (!play) return out
+  const draws = blocks.filter(b => b.kind === 'verb.draw')
+  const stage = typeof play.set.stage === 'string' ? play.set.stage : undefined
+  const passes = def.actions.some(a => /passes\.|next\(me\)/.test(JSON.stringify(a.effect)) && a.id !== play.owns.actions?.[0] && !draws.some(d => d.owns.actions?.includes(a.id)))
+  if (draws.length === 0 && !passes) {
+    const canDraw = !('error' in addBlock(def, 'verb.draw'))
+    out.push({ ...ownProblem(def, 'actions', 'stuck', 'A player can get stuck with no move', 'can-get-stuck', canDraw ? { kind: 'addDraw', label: 'Add Draw', ...(stage ? { arg: stage } : {}) } : { kind: 'addPass', label: 'Add Pass', ...(stage ? { arg: stage } : {}) }), severity: 'todo' })
+  }
+  for (const d of draws) {
+    const from = typeof d.set.from === 'string' ? d.set.from : ''
+    const into = typeof play.set.onto === 'string' ? play.set.onto : ''
+    if (d.set.refill || !from || !into || from === into || !def.zones.some(z => z.id === into)) continue
+    out.push({ ...ownProblem(def, 'actions', `reshuffle:${d.id}`, `${labelOfId(def, from)} can run out`, 'draw-can-run-out', { kind: 'reshuffle', label: `Reshuffle ${labelOfId(def, into)} into it`, arg: d.id }), severity: 'todo' })
+  }
+  return out
+}
+
 /** The problems found by reading the definition itself (no server): a stage nothing leads to, and blocks that are broken. */
 export function ownProblems(def: GameDefinition): Problem[] {
   const out: Problem[] = []
@@ -407,7 +430,8 @@ export function ownProblems(def: GameDefinition): Problem[] {
       out.push(stageProblem(def, s.id, 'Not reached \u00B7 nothing leads here', 'stage-not-reached', connectFrom(def, s.id) ? { kind: 'connect', label: 'Connect', arg: s.id } : null))
     }
   }
-  if (!hasEnd(def)) out.push({ ...ownProblem(def, 'result', 'game', 'No way to win yet', 'no-end', endFix(def)), severity: 'todo' })
+  if (!hasEnd(def)) out.push({ ...ownProblem(def, 'result', 'game', 'No way to win yet', 'no-end', endFix(def)), thing: 'Game end', sentence: 'Game end \u00B7 No way to win yet', severity: 'todo' })
+  out.push(...cardTodos(def))
   for (const s of neverOnBoard(def)) {
     const i = (def.boards ?? []).findIndex(b => b.id === s.board)
     out.push({ ...ownProblem(def, `boards[${i}]`, `${s.piece}:${s.board}`, `${sentence(labelOfId(def, s.piece))} never gets onto ${labelOfId(def, s.board)}`, 'never-on-board', { kind: 'putOn', label: 'Put on first space', arg: `${s.piece}:${s.board}` }), severity: 'todo' })
@@ -541,12 +565,21 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
       const ids = new Set(ph.actions ?? [])
       return { def: { ...def, actions: def.actions.map(a => (ids.has(a.id) ? { ...a, effect: C.withPass(a.effect) } : a)) }, select: { kind: 'stage', id: ph.id }, message: 'Added: pass the turn.' }
     }
+    case 'addDraw': {
+      const r = addBlock(def, 'verb.draw', fix.arg ? { stage: fix.arg } : undefined)
+      return 'error' in r ? null : { def: r.def, message: 'Added Draw.' }
+    }
+    case 'addPass': return C.addMoveWith(def, { label: 'Pass', make: () => assign(ref('current'), call('next', ref('me'))) }, fix.arg)
+    case 'reshuffle': {
+      const b = blocksOf(def).find(x => x.id === fix.arg)
+      const play = blocksOf(def).find(x => x.kind === 'verb.play')
+      if (!b || !play) return null
+      const r = changeSettings(def, b.id, { ...b.set, refill: play.set.onto })
+      return 'error' in r ? null : { def: r.def, message: `${labelOfId(def, String(play.set.onto))} is shuffled back in when it runs out.` }
+    }
     case 'addStage': return C.addStage(def)
     case 'addMove': return null
-    case 'addEnd': {
-      const b = (def.boards ?? []).find(x => lastSpaceOf(def, x.id) !== undefined)
-      return b ? eventsOf(def, { kind: 'board', id: b.id }).find(e => e.id === 'reaches-last')?.run(def) ?? null : null
-    }
+    case 'addEnd': return null
     case 'showValue': return C.setValue(def, fix.arg ?? '', { show: true }, `${labelOfId(def, fix.arg ?? '')} is now shown.`)
     default: return null
   }

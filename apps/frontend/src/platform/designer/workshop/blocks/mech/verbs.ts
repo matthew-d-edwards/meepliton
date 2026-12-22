@@ -367,8 +367,8 @@ export const drawKind: BlockKind = {
     if (mine(d).length === 0 || shared(d).length === 0) return { reason: 'Add a hand and a pile first' }
     const stock = (d.components ?? []).find(c => c.scope !== 'player' && shared(d).some(z => z.id === c.zone))?.zone ?? shared(d)[0].id
     const hand = (mine(d).find(z => /hand/i.test(z.id)) ?? mine(d)[0]).id
-    const other = pickShared(d, stock)
-    return { set: { from: stock, to: hand, endsTurn: true, onlyStuck: playFor(d, hand) !== null, refill: other?.id ?? '' } }
+    // Draw does what its name says; "Only if nothing can be played" and "Shuffle back in" are the designer's to switch on.
+    return { set: { from: stock, to: hand, endsTurn: true, onlyStuck: false, refill: '' } }
   },
   controls(d, s) {
     const to = str(s, 'to')
@@ -393,9 +393,10 @@ export const drawKind: BlockKind = {
     const play = bool(s, 'onlyStuck', false) ? playFor(def, to.id) : null
     const stuck = play ? playTest(def, play.play, 'c', play.named) : null
     const lines: string[] = []
+    // The move itself comes first, in the plainest form (a draw from an empty pile takes nothing); the pile is filled again as soon as it runs out.
+    lines.push(`move(take(reverse(${from.id}), 1), me.${to.id});\nlog(me.name + " draws a card.");`)
     if (refill) lines.push(`if (count(${from.id}) == 0 and count(${refill}) > 1) {\n  var keep = last(${refill});\n  move(${refill}, ${from.id});\n  move(keep, ${refill});\n  shuffle(${from.id});\n}`)
-    if (ends) lines.push(`if (count(${from.id}) > 0) {\n  move(take(reverse(${from.id}), 1), me.${to.id});\n  log(me.name + " draws a card.");\n} else {\n  log(me.name + " has nothing to draw.");\n}`, 'current = next(me);')
-    else lines.push(`move(take(reverse(${from.id}), 1), me.${to.id});\nlog(me.name + " draws a card.");`)
+    if (ends) lines.push('current = next(me);')
     const need = refill ? `count(${from.id}) > 0 or count(${refill}) > 1` : `count(${from.id}) > 0`
     return {
       actions: [{
