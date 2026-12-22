@@ -923,6 +923,9 @@ function doStep(s: Extract<Stmt, { op: 'do' }>, cx: Cx, brief: boolean): string 
       }
       const track = trackStep(a[0], a[1], cx)
       if (track) return `Move ${track}`
+      // Among the start steps this is a deal, said as one.
+      const dealt = cx.env.atStart ? readDealTo({ op: 'do', fn: 'move', args: a } as Stmt, cx.env.def, true) : null
+      if (dealt) return dealWords(dealt, cx)
       const top = readTop(a[0])
       return top ? `Move the top ${top.n === 1 ? generalNoun(cx.env.def) : x(top.n)} of ${x(top.from)} to ${x(a[1])}` : isPlace(a[0], cx) ? `Move everything from ${x(a[0])} to ${x(a[1])}` : `Move ${x(a[0])} to ${x(a[1])}`
     }

@@ -509,6 +509,8 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
             ? <FormulaSlot label={`${Noun} to move`} node={track.piece} env={env} mode="any" want="piece" ro={ro} onChange={n => again({ ...track, piece: n })} /> : <Chip e={track.piece} env={env} />
           return <>Move {who} forward{typeof track.n === 'number' ? '' : ' by'} {num}{typeof track.n === 'number' ? ` space${track.n === 1 ? '' : 's'}` : ''} {saidBoard !== undefined && keyOf(saidBoard) === keyOf(track.board) ? null : <> on <Chip e={track.board} env={env} /></>}</>
         }
+        const dealt = env.atStart ? readDealTo(s, env.def, true) : null
+        if (dealt) return dealSentence(dealt, env, set, ro)
         const top = readTop(a.args[0])
         if (top) {
           const again = (t: { from: Expr; n: Expr }): void => setArg(0, call('take', call('reverse', t.from), t.n))
