@@ -23,7 +23,7 @@ import { IconBtn, PasteBox, PopList } from './SheetBits'
 import type { MenuItem } from './SheetBits'
 import type { SheetModel } from './sheetModel'
 import {
-  addColumn, addRow, cellText, clearCell, columnRefs, fillDown, pasteAt, pasteTable, readSheet, removeColumn, removeRows, renameColumn, setText, writeSheet,
+  addColumn, addRow, cellText, clearCell, sanitizeProp, columnRefs, fillDown, pasteAt, pasteTable, readSheet, removeColumn, removeRows, renameColumn, setText, writeSheet,
 } from './sheetModel'
 import './pieceSheet.css'
 
@@ -52,6 +52,8 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
   const showCount = base.rows.some(r => r.count !== undefined && r.count !== base.count)
   const refs = useMemo(() => columnRefs(model, showCount), [model, showCount])
   const nR = model.rows.length
+  /** The piece's changeable values: a column may not share a name with one. */
+  const values = (set.vars ?? []).map(v => v.id)
 
   // Edits made in one key press (finish a cell, then add a row) build on each other, so the latest model is kept here.
   const cur = useRef(model)
@@ -92,6 +94,8 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
     if (!ref) return
     if (r < 0) {
       if (ref.k !== 'prop') return
+      const named = sanitizeProp(text)
+      if (named !== ref.name && values.includes(named)) { setStatus(`\u201C${named}\u201D is already a value of this piece. Pick another name.`); return }
       const next = renameColumn(m, ref.name, text)
       if (!next) { setStatus('That column name is not available.'); return }
       if (next !== m) apply(next, `Column renamed to ${text.trim()}`)
@@ -166,7 +170,7 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
   }
 
   const newColumn = (name: string): void => {
-    const m = addColumn(cur.current, name)
+    const m = addColumn(cur.current, name, values)
     const added = m.columns[m.columns.length - 1]
     apply(m, `Column ${added} added`)
     const c = columnRefs(m, showCount).findIndex(x => x.k === 'prop' && x.name === added)

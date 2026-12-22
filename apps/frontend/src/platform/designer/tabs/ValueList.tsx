@@ -2,7 +2,7 @@
 // An entry is a name, a kind (PropertyFields), who it is seen by (33.2) and, on a board, whether it is on the spaces or the links.
 import { useContext, useState } from 'react'
 import type { GameDefinition, ValueDef, VarDef } from '../../../engine/types'
-import { valuesOf, withValues } from '../../../engine/values'
+import { columnNamesOf, valuesOf, withValues } from '../../../engine/values'
 import type { ValueOwner } from '../../../engine/values'
 import { useDesigner, useFieldDiagnostics, fieldId } from '../context'
 import { CheckField, SelectField, TextField, uniqueId } from '../fields'
@@ -34,9 +34,12 @@ function withDecl(old: Row, n: Decl): Row {
   return out
 }
 
-function Entry({ path, def, v, home, canOwn, onChange, onRemove, otherIds }: {
+function Entry({ path, def, v, home, canOwn, onChange, onRemove, otherIds, columns }: {
   path: string; def: GameDefinition; v: Row; home: ValueOwner['kind']; canOwn: boolean; onChange: (n: Row) => void; onRemove: () => void; otherIds: string[]
+  /** Columns of the same piece's sheet: a name they have is not free. */
+  columns: string[]
 }) {
+  const [note, setNote] = useState('')
   const { readOnly } = useDesigner()
   const ws = useContext(WorkshopContext)
   const { id, on, visibility, scope, label, show, compute, display, icon, when, ...decl } = v
@@ -67,7 +70,12 @@ function Entry({ path, def, v, home, canOwn, onChange, onRemove, otherIds }: {
           const next = free ? uniqueId(slug(x), otherIds) : v.id
           set(next !== v.id ? { id: next, label: x } : { label: x })
         }} />
-        : <TextField path={`${path}.id`} slug label="Name" value={v.id} onChange={x => { if (x !== v.id && !otherIds.includes(x)) set({ id: x }) }} />}
+        : <TextField path={`${path}.id`} slug label="Name" value={v.id} hint={note || undefined} onChange={x => {
+          if (x === v.id) return
+          const clash = otherIds.includes(x) || columns.includes(x)
+          setNote(clash ? `\u201C${x}\u201D is already a ${columns.includes(x) ? 'column of this piece' : 'value here'}. Pick another name.` : '')
+          if (!clash) set({ id: x })
+        }} />}
       {home === 'game' && !total && (
         <Seg<'shared' | 'player'> label="Whose" name={v.id} value={scope === 'player' ? 'player' : 'shared'} disabled={readOnly}
           options={[{ value: 'shared', label: 'Game' }, { value: 'player', label: 'Each player' }]}
@@ -146,7 +154,7 @@ export function ValueList({ path, def, owner, whose, update, startOpen = false, 
           <ul className="dz-sublist" id={fieldId(path)} tabIndex={-1}>
             {vars.map((v, k) => (
               <Entry key={k} path={game ? `vars[${at[k]}]` : `${path}[${k}]`} def={def} v={v} home={owner.kind} canOwn={canOwn}
-                otherIds={taken.filter(x => x !== v.id)}
+                otherIds={taken.filter(x => x !== v.id)} columns={owner.kind === 'piece' ? columnNamesOf(def.components.find(c => c.id === owner.id)) : []}
                 onChange={n => write(vars.map((x, j) => (j === k ? n : x)))} onRemove={() => write(vars.filter((_, j) => j !== k))} />
             ))}
           </ul>

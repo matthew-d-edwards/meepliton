@@ -1,5 +1,5 @@
 // Reading the one value declaration (format reference, 33.1): every thing lists its values in a `vars` list.
-import type { BoardDef, GameDefinition, ValueDef, VarDef, ValueVisibility, ZoneDef, ZoneScope, ZoneVisibility } from './types'
+import type { BoardDef, ComponentSet, GameDefinition, ValueDef, VarDef, ValueVisibility, ZoneDef, ZoneScope, ZoneVisibility } from './types'
 
 /** Names of the values on a piece type, a zone or a board (`on` narrows a board to its spaces or its links). */
 export function valueIds(vars: readonly ValueDef[] | undefined, on?: 'space' | 'link'): string[] {
@@ -84,4 +84,9 @@ export function withBoardWho(b: BoardDef, scope: ZoneScope, visibility: ZoneVisi
   const vars = valuesAfterWhose(n.vars, scope)
   if (vars) n.vars = vars
   return n
+}
+
+/** The columns of a piece type's sheet (its product keys and fixed properties): a changeable value of the same piece may not share a name with one. */
+export function columnNamesOf(set: ComponentSet | undefined): string[] {
+  return [...new Set([...Object.keys(set?.product ?? {}), ...Object.keys(set?.props ?? {}), ...(set?.items ?? []).flatMap(it => Object.keys(it.props ?? {}))])]
 }

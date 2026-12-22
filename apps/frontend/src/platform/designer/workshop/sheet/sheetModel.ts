@@ -147,7 +147,7 @@ function uniq(base: string, taken: string[]): string {
   return `${base}${n}`
 }
 
-export function uniqueColumn(m: SheetModel, base = 'column'): string { return uniq(base, m.columns) }
+export function uniqueColumn(m: SheetModel, base = 'column', avoid: string[] = []): string { return uniq(base, [...m.columns, ...avoid]) }
 
 // ── Editing (every function returns a new model) ─────────────────────────────
 
@@ -200,8 +200,8 @@ export function removeRows(m: SheetModel, from: number, to: number): SheetModel 
   return { ...m, rows: rows.length > 0 ? rows : [{ id: '' }] }
 }
 
-export function addColumn(m: SheetModel, name: string): SheetModel {
-  const n = uniqueColumn(m, sanitizeProp(name) || 'column')
+export function addColumn(m: SheetModel, name: string, avoid: string[] = []): SheetModel {
+  const n = uniqueColumn(m, sanitizeProp(name) || 'column', avoid)
   return { ...m, columns: [...m.columns, n] }
 }
 

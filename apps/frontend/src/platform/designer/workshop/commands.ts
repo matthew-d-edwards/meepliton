@@ -1,7 +1,7 @@
 // The command layer: every edit the Workshop makes on its own (menus, palette, drops) is one of these.
 // A command takes a definition and returns the next one, where to land, and a sentence for the live region.
 import type { ActionDef, BoardDef, Expr, ComponentSet, GameDefinition, OptionDef, PhaseDef, PhaseEvent, RuleDef, Script, Stmt, VarDef, ValueDef, ValueVisibility, ZoneDef, ZoneScope, ZoneVisibility } from '../../../engine/types'
-import { ValueOwner, valueIds, valuesOf, withBoardWho, withValues } from '../../../engine/values'
+import { ValueOwner, columnNamesOf, valueIds, valuesOf, withBoardWho, withValues } from '../../../engine/values'
 import { uniqueId, uniqueLabel } from '../fields'
 import { knownProps } from './sentence/env'
 import { assign, call, get, ref } from './sentence/ast'
@@ -392,7 +392,7 @@ export function addDeclaredValue(def: GameDefinition, thing: Thing, kind: (typeo
   if (!holder) return null
   // One name means one value on a thing: a value of a board's spaces and a value of its links never share one.
   const vars = valuesOf(def, target)
-  const name = uniqueId(word, valueIds(vars))
+  const name = uniqueId(word, [...valueIds(vars), ...(target.kind === 'piece' ? columnNamesOf(def.components.find(c => c.id === target.id)) : [])])
   const entry: ValueDef = { id: name, ...(on ? { on } : {}), ...newDecl(kind) }
   const sec = target.kind === 'piece' ? 'components' : target.kind === 'place' ? 'zones' : 'boards'
   const i = (def[sec] as { id: string }[] | undefined ?? []).findIndex(x => x.id === target.id)
