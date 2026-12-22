@@ -29,7 +29,7 @@ export function OfferPrompt({ ask }: { ask: { text: string; info: OfferInfo; yes
           <label>{'\u2026'}until they press <input type="text" value={finish} placeholder="Finish" onChange={e => setFinish(e.target.value)} /></label>
           <span className="try-offer-note">finished for this round</span>
           {total && (
-            <label>or <input type="checkbox" checked={over} onChange={e => setOver(e.target.checked)} /> their {total.label} goes over <input type="number" className="try-offer-n" value={limit} disabled={!over} aria-label={`${total.label} limit`} onChange={e => setLimit(e.target.value)} /></label>
+            <label className="try-offer-over">or <input type="checkbox" checked={over} onChange={e => setOver(e.target.checked)} /> their {total.label} goes over <input type="number" className="try-offer-n" value={limit} disabled={!over} aria-label={`${total.label} limit`} onChange={e => setLimit(e.target.value)} /></label>
           )}
         </p>
       )}

@@ -43,15 +43,15 @@ function AfterAllDialog({ mode, place, onClose }: { mode: AfterAllMode; place?: 
     ws.commit(a.end ? 'When everyone is finished' : 'Who wins', d => { const r = applyEnd(d, a); return 'error' in r ? null : r })
     onClose()
   }
-  const who = chosen?.place ? taker?.label ?? 'It' : 'the game'
+  const who = taker?.label ?? 'It'
   const after = chosen && mode !== 'wins' ? applyEnd(def, { place: chosen.place, n: stop, end: true, win: null }) : null
   const wins = chosen ? winChoices(after && !('error' in after) ? after.def : def) : []
   return (
-    <Dialog title={mode === 'wins' ? 'Who wins?' : `When everyone is ${FINISHED}`} onClose={onClose} initialFocusSelector="[data-initial]">
+    <Dialog key={chosen ? 'wins' : 'play'} title={mode === 'wins' ? 'Who wins?' : `When everyone is ${FINISHED}`} onClose={onClose} initialFocusSelector="[data-initial]">
       {!chosen && taker && (
         <div className="dz-mp">
           <p>{mode === 'deal' ? `Does ${taker.label} play by itself after the players are finished?` : 'What happens next?'}</p>
-          <label className="dz-mp-row">{'\u2026'}turn its cards face up, then keep drawing until its total is at least <input type="number" value={n} aria-label="Draw until its total is at least" onChange={e => setN(e.target.value)} /></label>
+          <label className="dz-mp-row">{mode === 'deal' ? 'If yes: turn' : `${taker.label}: turn`} its cards face up, then keep drawing until its total is at least <input type="number" value={n} aria-label="Draw until its total is at least" onChange={e => setN(e.target.value)} /></label>
           <div className="dz-actions">
             <button type="button" className="btn btn-primary dz-tap" data-initial onClick={() => setChosen({ place: taker.id })}>{mode === 'deal' ? 'Yes' : `${taker.label} plays, then the game ends`}</button>
             <button type="button" className="btn btn-secondary dz-tap" onClick={() => (mode === 'deal' ? onClose() : setChosen({ place: null }))}>{mode === 'deal' ? 'No' : 'The game ends'}</button>
@@ -60,7 +60,7 @@ function AfterAllDialog({ mode, place, onClose }: { mode: AfterAllMode; place?: 
       )}
       {chosen && (
         <div className="dz-mp">
-          {mode !== 'wins' && <p>{`When ${who} stops: who wins?`}</p>}
+          {mode !== 'wins' && <p>{chosen.place ? `When ${who} stops: who wins?` : 'When the game ends: who wins?'}</p>}
           {wins.map(w => (
             <div key={w.kind} className="dz-mp-row">
               <button type="button" className="btn btn-secondary dz-tap" data-initial={w === wins[0] ? '' : undefined} onClick={() => commit(w.kind)}>{w.label}</button>
