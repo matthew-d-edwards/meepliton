@@ -1,7 +1,7 @@
 // "Can this game get stuck?": a small simulation after a change settles, and a way to find one stuck game to look at.
 import { useEffect, useRef, useState } from 'react'
 import type { GameDefinition, SimulationReport } from '../../../engine/types'
-import { Variant, fetchPreview, variantBody } from './previewApi'
+import { PreviewResponse, Variant, fetchPreview, variantBody } from './previewApi'
 import { plainRuntime } from './problemWords'
 import { isSetupFault } from './setupFault'
 import { fetchSimulate } from './simulateApi'
@@ -87,15 +87,41 @@ export function useStuckCheck(def: GameDefinition | null, variant: Variant, enab
   return check
 }
 
-// ── Show me one ──────────────────────────────────────────────────────────────
+// ── Show me one, and Play it out ─────────────────────────────────────────────
 // The simulator only reports counts, so there is nothing to replay from its answer. Instead this plays random legal moves
-// through the same preview the table uses, with different shuffles, until the table has nobody who can move.
+// through the same preview the table uses: with different shuffles until the table has nobody who can move (stuck), or from
+// where the table is now until somebody wins (play it out).
 
 export interface StuckGame { seed: number; players: number; moves: PlayedMove[] }
 
 const MAX_SHUFFLES = 10
 const MAX_MOVES = 160
 const MAX_REQUESTS = 600
+/** Play it out stops here: the preview replays every move on each request, and takes at most 500. */
+const MAX_PLAY_OUT = 400
+
+interface Step { seat: number; type: string; params: Record<string, unknown> }
+
+/** A random legal move, or 'stuck' when nobody can move at all, or null when it is nobody's turn to pick one. A move that picks a thing (a card, a space) counts three times, so a bare move such as Draw cannot crowd out play. */
+export function randomMove(r: PreviewResponse, favourPicks: boolean): Step | 'stuck' | null {
+  const options: Step[] = []
+  let anyLegal = false
+  for (const s of Object.keys(r.views).map(Number).sort((a, b) => a - b)) {
+    const v = r.views[String(s)]
+    if (v.legalActions.length > 0) anyLegal = true
+    if (!v.activePlayerIds.includes(`seat-${s}`)) continue
+    for (const a of v.legalActions) {
+      if (a.inputs && a.inputs.length > 0) continue
+      const step = { seat: s, type: a.type, params: a.params as Record<string, unknown> }
+      const copies = favourPicks && Object.keys(step.params).length > 0 ? 3 : 1
+      for (let i = 0; i < copies; i++) options.push(step)
+    }
+  }
+  if (!anyLegal) return 'stuck'
+  return options.length === 0 ? null : options[Math.floor(Math.random() * options.length)]
+}
+
+const asMove = (p: Step): PlayedMove => ({ seat: p.seat, action: { type: p.type, ...(Object.keys(p.params).length > 0 ? { params: p.params } : {}) } })
 
 export async function findStuckGame(
   def: GameDefinition, players: number, variant: Variant, signal: AbortSignal, onProgress?: (shuffle: number) => void,
@@ -108,22 +134,28 @@ export async function findStuckGame(
       if (requests++ > MAX_REQUESTS) return null
       const out = await fetchPreview({ content: def, seed, players, actions: moves, ...variantBody(variant) }, signal)
       if (!out.ok) return null
-      const r = out.response
-      if (r.rejection || r.over) break
-      const seats = Object.keys(r.views).map(Number).sort((a, b) => a - b)
-      const options: { seat: number; type: string; params: Record<string, unknown> }[] = []
-      let anyLegal = false
-      for (const s of seats) {
-        const v = r.views[String(s)]
-        if (v.legalActions.length > 0) anyLegal = true
-        if (!v.activePlayerIds.includes(`seat-${s}`)) continue
-        for (const a of v.legalActions) if (!a.inputs || a.inputs.length === 0) options.push({ seat: s, type: a.type, params: a.params as Record<string, unknown> })
-      }
-      if (!anyLegal) return { seed, players, moves }
-      if (options.length === 0) break
-      const pick = options[Math.floor(Math.random() * options.length)]
-      moves.push({ seat: pick.seat, action: { type: pick.type, ...(Object.keys(pick.params).length > 0 ? { params: pick.params } : {}) } })
+      if (out.response.rejection || out.response.over) break
+      const pick = randomMove(out.response, false)
+      if (pick === 'stuck') return { seed, players, moves }
+      if (pick === null) break
+      moves.push(asMove(pick))
     }
   }
   return null
+}
+
+/** Plays random legal moves from where the game is, to the end. `over` is false when it stopped short (stuck, refused, or too long). */
+export async function playItOut(
+  def: GameDefinition, seed: number, players: number, from: PlayedMove[], variant: Variant, signal: AbortSignal,
+): Promise<{ moves: PlayedMove[]; over: boolean }> {
+  const moves = [...from]
+  while (moves.length < MAX_PLAY_OUT) {
+    const out = await fetchPreview({ content: def, seed, players, actions: moves, ...variantBody(variant) }, signal)
+    if (!out.ok || out.response.rejection) return { moves, over: false }
+    if (out.response.over) return { moves, over: true }
+    const pick = randomMove(out.response, true)
+    if (pick === null || pick === 'stuck') return { moves, over: false }
+    moves.push(asMove(pick))
+  }
+  return { moves, over: false }
 }

@@ -125,9 +125,8 @@
 .cardLabel { overflow-wrap: anywhere; }
 
 .card:focus-visible { outline: 2px solid var(--g-ring-b); outline-offset: 2px; box-shadow: 0 0 0 2px var(--g-ring-a); }
-/* Not playable right now: desaturated with a dashed edge. Text keeps full strength (the saturate filter keeps
-   luminance), so labels stay readable; playable pieces also carry an outline, so this never works alone. */
-.dimmed { filter: saturate(.4); }
+/* Not playable right now: greyed whatever the card's colour, with a dashed edge. Text keeps full strength, so labels stay readable; playable pieces also carry an outline, so this never works alone. */
+.dimmed { filter: grayscale(.85) brightness(.85); }
 .dimmed .face { border-style: dashed; }
 
 .back { background: var(--g-card-back); border-style: dashed; color: var(--g-back-text); }

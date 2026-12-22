@@ -44,7 +44,7 @@ import { AddEndPicker } from './rules/addEnd'
 import { useHistory } from './useHistory'
 import { usePreview } from './usePreview'
 import { findRename, isIdentifier, renameRefs } from './rename'
-import { useTry } from './useTry'
+import { hashText, useTry } from './useTry'
 import { WorkshopBar } from './WorkshopBar'
 import type { MoreEntryDef } from './WorkshopBar'
 import { setRuleText, useRuleText } from './advanced'
@@ -52,7 +52,7 @@ import { CheckList, ProblemList } from './CheckPanel'
 import { moveToBoard, otherBoards } from './boardEdit/boardMove'
 import { explain, ownProblems } from './problemWords'
 import { useSetupFault } from './setupFault'
-import { checkEntries, findStuckGame, useStuckCheck } from './stuckCheck'
+import { checkEntries, findStuckGame, playItOut, useStuckCheck } from './stuckCheck'
 import { SectionRail } from './SectionRail'
 import { SECTION_IDS, SECTION_META, SectionId, StoredUi, loadUi, opensDrawer, parseSection, saveUi, sectionForPath, sectionForThing, thingFromKey } from './sectionMap'
 import { SectionView } from './sections'
@@ -614,7 +614,11 @@ export default function WorkshopPage() {
     if (tryIt) {
       const key = defRef.current ? JSON.stringify(defRef.current) : ''
       if (keepTry.current) keepTry.current = false
-      else if (tryDefKey.current === null || tryDefKey.current !== key) {
+      else if (tryDefKey.current === null && trying.saved()) {
+        // A reload: carry on with the game that was left, same shuffle and moves.
+        const kept = trying.saved()
+        if (kept) trying.load(kept.seed, kept.moves)
+      } else if (tryDefKey.current === null || tryDefKey.current !== key) {
         trying.startAgain()
         if (tryDefKey.current !== null) announce('The game changed, so the test started over.')
       }
@@ -725,7 +729,26 @@ export default function WorkshopPage() {
   const seats = preview.good?.players ?? seatsWanted
   const [tryPlayers, setTryPlayers] = useState<number | null>(null)
   const tryCount = Math.max(1, Math.min(definition?.meta.maxPlayers ?? 2, tryPlayers ?? seatsWanted))
-  const trying = useTry(definition, tryIt, tryCount, variant)
+  const tryKey = useMemo(() => (definition ? `${id}:${hashText(JSON.stringify(definition) + JSON.stringify(variant) + tryCount)}` : null), [definition, variant, tryCount, id])
+  const trying = useTry(definition, tryIt, tryCount, variant, tryKey)
+  const [playingOut, setPlayingOut] = useState(false)
+  const playCtl = useRef<AbortController | null>(null)
+  async function playOut(): Promise<void> {
+    const d = defRef.current
+    if (!d) return
+    playCtl.current?.abort()
+    const c = new AbortController()
+    playCtl.current = c
+    setPlayingOut(true)
+    try {
+      const out = await playItOut(d, trying.seed, tryCount, trying.moves, variant, c.signal)
+      trying.load(trying.seed, out.moves)
+      if (!out.over) announce('Stopped before the end.')
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) announce('Could not play it out just now.')
+    } finally { setPlayingOut(false) }
+  }
+  useEffect(() => () => playCtl.current?.abort(), [])
   // A Game start line that cannot run: found by playing the start with fewer steps, and listed like any other problem (with Show).
   const fault = useSetupFault(definition, preview.message ?? trying.error, seatsWanted, variant)
 
@@ -999,7 +1022,7 @@ export default function WorkshopPage() {
     },
     settings: { options, values: previewValues, setValue: (oid, v) => setVariantValues(x => ({ ...x, [oid]: v })), addOns: switchable, ticked: tickedAddOns, toggleAddOn: a => setAddOns(l => (l.includes(a) ? l.filter(x => x !== a) : [...l, a])) },
     table: { preview, seat, seats, setSeat, reshuffle: () => setSeed(x => x + 1) },
-    trying: { state: trying, players: tryCount, playerRange: [definition.meta.minPlayers, definition.meta.maxPlayers], setPlayers: n => { setTryPlayers(n); trying.startAgain() }, jumpToSource, fault },
+    trying: { state: trying, players: tryCount, playerRange: [definition.meta.minPlayers, definition.meta.maxPlayers], setPlayers: n => { setTryPlayers(n); trying.startAgain() }, jumpToSource, fault, playOut: () => void playOut(), playingOut, stopPlayOut: () => playCtl.current?.abort() },
     check: { check, entries, finding, message: findMessage, showMeOne: n => void showMeOne(n), stop: () => findCtl.current?.abort() },
     play: { request: requestPlay, playing, error: playError },
     sharing: { visibility: editor.visibility, allowCopy: editor.allowCopy, setLocal: editor.setSharingLocal },

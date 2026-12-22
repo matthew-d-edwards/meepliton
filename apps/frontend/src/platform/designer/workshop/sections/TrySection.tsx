@@ -126,7 +126,7 @@ export function TrySection({
   const controls = (inline: boolean): ReactNode => (
     <TryControls t={t} seats={seats} view={view} follow={follow} onFollow={setFollowing} onSeat={pickSeat}
       players={trying.players} playerRange={trying.playerRange} onPlayers={trying.setPlayers}
-      hasClocks={hasClocks} nextClock={nextClock} onStartOver={startOver} stacked={inline} inline={inline}
+      hasClocks={hasClocks} nextClock={nextClock} onStartOver={startOver} onPlayOut={trying.playingOut ? trying.stopPlayOut : trying.playOut} playingOut={trying.playingOut} stacked={inline} inline={inline}
       compact={!inline && compact}
       tail={inline ? undefined : <>{<ZoomControls zoom={zoom} setZoom={setZoom} />}{panelBtnEl}</>}>
       {settingsPop(inline || compact)}

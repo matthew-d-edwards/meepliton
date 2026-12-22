@@ -79,3 +79,4 @@
 .dz-workshop .try-words .try-w-step { border-left-color: var(--neon-cyan); }
 .dz-workshop .try-words .try-w-end { border-left-color: var(--neon-magenta); font-weight: 600; }
 .dz-workshop .try-words .try-w-refused { border-left-color: var(--neon-orange); }
+.dz-workshop .try-hint { margin: 0 0 var(--space-2); font-size: .875rem; color: var(--text-primary); }

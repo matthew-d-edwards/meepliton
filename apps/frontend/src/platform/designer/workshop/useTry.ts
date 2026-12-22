@@ -21,13 +21,33 @@ export interface TryState {
   newShuffle: () => void
   /** Replay a game that was found elsewhere (the stuck check): same shuffle, same moves. */
   load: (seed: number, moves: PlayedMove[]) => void
+  /** The game as it was left before a reload (same game, same settings), or null. */
+  saved: () => { seed: number; moves: PlayedMove[] } | null
   refusal: Refusal | null
   error: string | null
   diagnostics: Diagnostic[]
   seed: number
 }
 
-export function useTry(def: GameDefinition | null, enabled: boolean, players: number, variant?: Variant): TryState {
+const SAVE = 'meepliton.try.'
+
+/** A short fingerprint of some text (to tell one game and its settings from another). */
+export function hashText(text: string): string {
+  let h = 5381
+  for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0
+  return h.toString(36)
+}
+
+/** Survives a reload of the page (not a new tab): one game per key, which names the game and everything that decides how it plays. */
+function readSaved(key: string | null): { seed: number; moves: PlayedMove[] } | null {
+  if (!key) return null
+  try {
+    const v = JSON.parse(sessionStorage.getItem(SAVE + key) ?? 'null') as { seed?: unknown; moves?: unknown } | null
+    return v && typeof v.seed === 'number' && Array.isArray(v.moves) ? { seed: v.seed, moves: v.moves as PlayedMove[] } : null
+  } catch { return null }
+}
+
+export function useTry(def: GameDefinition | null, enabled: boolean, players: number, variant?: Variant, saveKey: string | null = null): TryState {
   const [moves, setMoves] = useState<PlayedMove[]>([])
   const [seed, setSeed] = useState(1)
   const [seat, setSeat] = useState(0)
@@ -42,6 +62,8 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
   const follow = useRef(true)
   /** True from a click until the server has answered, so a quick second click cannot be sent as the wrong seat. */
   const pending = useRef(false)
+  /** The game just put back from storage: not written again until the state shows it. */
+  const restored = useRef<{ seed: number; moves: PlayedMove[] } | null>(null)
   const json = def ? JSON.stringify(def) : ''
   const vjson = JSON.stringify(variantBody(variant))
 
@@ -85,6 +107,14 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
 
   useEffect(() => () => ctrl.current?.abort(), [])
 
+  useEffect(() => {
+    if (!enabled || !saveKey) return
+    const r = restored.current
+    if (r && (r.seed !== seed || r.moves !== moves)) return
+    restored.current = null
+    try { sessionStorage.setItem(SAVE + saveKey, JSON.stringify({ seed, moves })) } catch { /* storage full or off: the game just does not survive a reload */ }
+  }, [enabled, saveKey, seed, moves])
+
   const play = useCallback((action: unknown): void => {
     const a = action as PlayedMove['action']
     if (!a || typeof a.type !== 'string' || pending.current) return
@@ -106,7 +136,8 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
     response, letTimePass, loading, moves, seat, setSeat: (n: number) => { follow.current = false; setSeat(n) }, play, refusal, error, diagnostics, seed,
     stepBack: () => { pending.current = false; follow.current = true; setRefusal(null); setMoves(m => m.slice(0, -1)) },
     startAgain: () => { pending.current = false; follow.current = true; setRefusal(null); setMoves([]) },
-    load: (sd: number, mv: PlayedMove[]) => { pending.current = false; follow.current = true; setRefusal(null); setSeed(sd); setMoves(mv) },
+    load: (sd: number, mv: PlayedMove[]) => { pending.current = false; follow.current = true; setRefusal(null); restored.current = { seed: sd, moves: mv }; setSeed(sd); setMoves(mv) },
+    saved: () => readSaved(saveKey),
     newShuffle: () => { pending.current = false; follow.current = true; setRefusal(null); setMoves([]); setSeed(s => s + 1) },
   }
 }

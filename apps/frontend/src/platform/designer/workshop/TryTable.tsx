@@ -1,6 +1,6 @@
 // Try it: the real table, played by the designer from every seat. This file holds the table itself, its state messages,
 // the toolbar controls and the "What happened / Why can't I...?" panel. TrySection.tsx lays them out.
-import { ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { MouseEvent as ReactMouseEvent, ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import CustomGame from '../../../games/custom/components/CustomGame'
 import type { CustomView, Diagnostic, GameDefinition } from '../../../engine/types'
 import { EditHost, EditHostContext } from '../../../games/custom/EditHostContext'
@@ -88,6 +88,9 @@ interface ControlsProps {
   hasClocks: boolean
   nextClock: number | null
   onStartOver: () => void
+  /** Play random legal moves to the end; while it runs the button stops it. */
+  onPlayOut: () => void
+  playingOut: boolean
   /** The settings and the stuck check: placed by the section (laid out in the page when `inline`). */
   children?: ReactNode
   /** Always visible, after the rest: the zoom and the "What happened" button. */
@@ -99,7 +102,7 @@ interface ControlsProps {
   compact?: boolean
 }
 
-export function TryControls({ t, seats, view, follow, onFollow, onSeat, players, playerRange, onPlayers, hasClocks, nextClock, onStartOver, children, tail, stacked = false, inline = false, compact = false }: ControlsProps) {
+export function TryControls({ t, seats, view, follow, onFollow, onSeat, players, playerRange, onPlayers, hasClocks, nextClock, onStartOver, onPlayOut, playingOut, children, tail, stacked = false, inline = false, compact = false }: ControlsProps) {
   const seatField = (
     <label className="try-field">
       <span>Seat</span>
@@ -123,6 +126,7 @@ export function TryControls({ t, seats, view, follow, onFollow, onSeat, players,
     </label>
   )
   const startOver = <button type="button" className="dz-quiet try-btn" onClick={onStartOver}>Start over</button>
+  const playOut = <button type="button" className="dz-quiet try-btn" onClick={onPlayOut} disabled={!!view?.result}>{playingOut ? 'Stop' : 'Play it out'}</button>
   const stepBack = <button type="button" className="dz-quiet try-btn" disabled={t.moves.length === 0} title={t.moves.length === 0 ? 'No moves yet' : undefined} onClick={t.stepBack}>Step back</button>
   const timePass = (inl: boolean): ReactNode => hasClocks && (
     <Pop label="Time" inline={inl}>
@@ -144,6 +148,7 @@ export function TryControls({ t, seats, view, follow, onFollow, onSeat, players,
         {seatField}
         {startOver}
         {stepBack}
+        {playOut}
         {tail}
         <Pop label="More tools" wide>
           <div className="try-controls try-stacked">{followBox}{playersField}{timePass(true)}{children}</div>
@@ -159,6 +164,7 @@ export function TryControls({ t, seats, view, follow, onFollow, onSeat, players,
       {playersField}
       {startOver}
       {stepBack}
+      {playOut}
       {timePass(inline)}
       {children}
       {tail}
@@ -259,6 +265,16 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
   const refusal = t.refusal
   // A refused move that the explanations can trace to a rule gets a "Show the rule" button.
   const source = refusal ? explain.find(e => !e.available && (e.path || e.ruleId) && (e.reason === refusal.reason || e.text === refusal.reason)) : undefined
+  // What can be done now, and why a card that cannot be played cannot: asked by clicking it.
+  const mine = explain.filter(e => e.seat === t.seat)
+  const canDo = [...new Set(mine.filter(e => e.available).map(e => e.label))]
+  const [why, setWhy] = useState<string | null>(null)
+  useEffect(() => setWhy(null), [t.moves.length, t.seat, t.seed])
+  function askWhy(e: ReactMouseEvent): void {
+    if (!(e.target as HTMLElement).closest('[data-unplayable]')) return
+    const no = mine.find(x => !x.available && x.kind !== 'notActive')
+    if (no?.reason) setWhy(no.reason)
+  }
   const nothingDue = !!refusal && /nothing is due yet/i.test(refusal.reason)
   const ruleFault = !!refusal && /(could not|cannot be|went wrong|error|failed|unknown|invalid)/i.test(refusal.reason) && !nothingDue
   return (
@@ -289,7 +305,9 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
           </p>
         </div>
       )}
-      <div className="try-box" ref={boxRef} data-fit={fitting ? 'true' : 'false'}>
+      {!view?.result && canDo.length > 0 && <p className="try-hint">{canDo.join(' \u00B7 ')}</p>}
+      {why && <div className="try-msg" role="status"><p><span aria-hidden="true">{'\u25B2'} </span>{why}</p></div>}
+      <div className="try-box" ref={boxRef} onClick={askWhy} data-fit={fitting ? 'true' : 'false'}>
         <h3 id="dz-table-h" className="sr-only" tabIndex={-1}>The test table</h3>
         <div className="dz-stage-size" style={{ width: Math.floor(layoutW * scale), height: stageH > 0 ? Math.ceil(stageH * scale) : undefined }}>
           <div ref={stageRef} className="dz-stage-scale" style={{ width: layoutW || undefined, transform: scale === 1 ? undefined : `scale(${scale})` }}>

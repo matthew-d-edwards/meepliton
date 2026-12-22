@@ -130,6 +130,10 @@ export interface SectionProps {
     jumpToSource: JumpToSource
     /** The Game start line that cannot run, when that is why the table cannot start. */
     fault: Diagnostic | null
+    /** Play random legal moves from here to the end (the stuck check's player). */
+    playOut: () => void
+    playingOut: boolean
+    stopPlayOut: () => void
   }
   /** The "can it get stuck?" check. */
   check: { check: StuckCheck; entries: CheckEntry[]; finding: boolean; message: string | null; showMeOne: (players: number) => void; stop: () => void }
