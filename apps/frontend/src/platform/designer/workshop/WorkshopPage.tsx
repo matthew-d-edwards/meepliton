@@ -41,6 +41,7 @@ import { GAME, Thing, indexOfThing, itemsOfKind, nameOf, pathOfThing, problemsBy
 import { FirstProblem } from './FirstProblem'
 import { AddMovePicker, openAddMove } from './rules/addMove'
 import { AddEndPicker } from './rules/addEnd'
+import { capChoices } from './capChoices'
 import { useHistory } from './useHistory'
 import { usePreview } from './usePreview'
 import { findRename, isIdentifier, renameRefs } from './rename'
@@ -225,6 +226,7 @@ export default function WorkshopPage() {
 
   // ── Edits: one door for everything, so everything undoes ──────────────────
   const applyDef = useCallback((next: GameDefinition, label: string, coalesce?: string): void => {
+    next = capChoices(next)
     defRef.current = next
     editor.replaceDefinition(next)
     history.push(label, next, coalesce)

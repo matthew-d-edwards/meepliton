@@ -93,10 +93,14 @@ export function addPiece(def: GameDefinition, preset: string, startPlace?: strin
       if (made) zone = made.id
       else { zone = uniqueId('deck', ids(d.zones)); d = shuffleAtStart({ ...d, zones: [...d.zones, { id: zone, label: 'Draw pile', scope: 'shared', visibility: 'hidden', layout: 'pile' }] }, zone).def }
     } else if (preset === 'tokens' || preset === 'dice') {
-      // Tokens and dice start in a place of their own, never in the deck.
+      // Tokens start in a shared place with nothing in it (a Pile just added), else in a place of their own; dice always in their own. Never in the deck.
+      const empty = preset === 'tokens' ? d.zones.find(z => z.scope === 'shared' && !d.components.some(c => c.zone === z.id)) : undefined
       const own = preset === 'dice' ? { id: 'dice', label: 'Dice' } : { id: 'supply', label: 'Supply' }
-      zone = uniqueId(own.id, ids(d.zones))
-      d = { ...d, zones: [...d.zones, { id: zone, label: uniqueLabel(own.label, d.zones.map(z => z.label)), scope: 'shared', visibility: 'public', layout: 'row' }] }
+      if (empty) zone = empty.id
+      else {
+        zone = uniqueId(own.id, ids(d.zones))
+        d = { ...d, zones: [...d.zones, { id: zone, label: uniqueLabel(own.label, d.zones.map(z => z.label)), scope: 'shared', visibility: 'public', layout: 'row' }] }
+      }
     } else {
       // Not among the dice: a place of their own is made when the only shared place holds them.
       const free = d.zones.find(z => z.scope === 'shared' && !dieSets(d).some(x => x.zone === z.id))

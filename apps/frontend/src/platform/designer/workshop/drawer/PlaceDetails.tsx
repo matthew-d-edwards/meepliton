@@ -53,12 +53,15 @@ function StartWith({ def, place, update }: { def: GameDefinition; place: string;
   const now = setup ? currentStart(def, setup.steps, place) : { value: '' as StartValue, n: 1 }
   const options = startOptions(def, place, now.value)
   const set = (value: StartValue, n: number): void => { if (setup) edit.set('Change what it starts with', d => setStart(d, setup.steps, place, value, n)) }
+  // A counted piece (tokens) that starts here: how many is said here, and in the piece's own sheet (the same number).
+  const counted = now.value.startsWith('all:') ? def.components.find(c => c.id === now.value.slice(4) && typeof c.count === 'number') : undefined
   const dealt = def.zones.find(x => x.id === place)?.scope === 'player'
   return (
     <>
       <Pick label="Start with" value={now.value} disabled={ws.readOnly || !setup} why={ws.readOnly ? 'Read only' : 'Start steps written by hand'} options={options}
         onChange={v => set(v as StartValue, dealt ? 5 : 1)} />
       {now.value.startsWith('top:') && <Stepper label="How many" value={now.n} min={1} max={99} disabled={ws.readOnly} onChange={n => set(now.value, n)} />}
+      {counted !== undefined && <Stepper label="How many" value={counted.count ?? 1} min={1} max={500} disabled={ws.readOnly} onChange={n => edit.set('Change how many start here', d => ({ ...d, components: d.components.map(c => (c.id === counted.id ? { ...c, count: n } : c)) }))} />}
     </>
   )
 }

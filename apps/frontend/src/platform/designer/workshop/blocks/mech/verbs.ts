@@ -3,11 +3,13 @@
 import type { BoardDef, ComponentSet, GameDefinition, Json, ZoneDef } from '../../../../../engine/types'
 import { isToggleValue } from '../../../../../engine/values'
 import type { Question } from '../../recipes'
+import { spaced } from '../../sentence/words'
 import { readSheet } from '../../sheet/sheetModel'
 import { validBlocks } from '../blockRead'
 import type { BlockKind, GenCtx, Output, Settings } from '../types'
 
 const text = (s: string): string => JSON.stringify(s)
+const num = (s: Settings, k: string, d: number): number => { const v = Number(s[k]); return Number.isFinite(v) ? Math.trunc(v) : d }
 const str = (s: Settings, k: string, d = ''): string => (typeof s[k] === 'string' ? (s[k] as string) : d)
 const bool = (s: Settings, k: string, d: boolean): boolean => (typeof s[k] === 'boolean' ? (s[k] as boolean) : d)
 const strs = (s: Settings, k: string): string[] => (Array.isArray(s[k]) ? (s[k] as Json[]).filter((x): x is string => typeof x === 'string') : [])
@@ -376,12 +378,13 @@ export const drawKind: BlockKind = {
       { id: 'from', label: 'From', kind: 'choice', options: opts(shared(d)), default: str(s, 'from') },
       { id: 'to', label: 'Into', kind: 'choice', options: opts(mine(d)), default: to },
     ]
+    q.push({ id: 'most', label: 'Up to', kind: 'number', min: 1, max: 99, default: num(s, 'most', 1) })
     if (playFor(d, to)) q.push(yesno('onlyStuck', 'Only if nothing can be played', s, true))
     q.push({ id: 'refill', label: 'When empty', kind: 'choice', options: [{ value: '', label: 'Pass' }, ...shared(d).filter(z => z.id !== str(s, 'from')).map(z => ({ value: z.id, label: `Shuffle ${z.label || z.id} back in` }))], default: str(s, 'refill') })
     q.push(yesno('endsTurn', 'Ends turn', s, true))
     return q
   },
-  generate(ctx, s) {
+  generate(ctx, s): Output | { error: string } {
     const def = ctx.def
     const from = (def.zones ?? []).find(z => z.id === str(s, 'from') && z.scope === 'shared')
     const to = (def.zones ?? []).find(z => z.id === str(s, 'to') && z.scope === 'player')
@@ -393,14 +396,19 @@ export const drawKind: BlockKind = {
     const play = bool(s, 'onlyStuck', false) ? playFor(def, to.id) : null
     const stuck = play ? playTest(def, play.play, 'c', play.named) : null
     const lines: string[] = []
+    // The log names the piece that was moved. More than one at a time: the player chooses how many, never more than the pile holds.
+    const plural = spaced((def.components ?? []).find(c => c.zone === from.id)?.id ?? 'cards').toLowerCase()
+    const one = plural.replace(/s$/, '')
+    const most = Math.max(1, num(s, 'most', 1))
+    const amount = most > 1 ? 'howMany' : '1'
     // The move itself comes first, in the plainest form (a draw from an empty pile takes nothing); the pile is filled again as soon as it runs out.
-    lines.push(`move(take(reverse(${from.id}), 1), me.${to.id});\nlog(me.name + " draws a card.");`)
+    lines.push(`move(take(reverse(${from.id}), ${amount}), me.${to.id});\nlog(me.name + ${most > 1 ? `" takes " + str(howMany) + (howMany == 1 ? ${text(` ${one}.`)} : ${text(` ${plural}.`)})` : text(` draws a ${one}.`)});`)
     if (refill) lines.push(`if (count(${from.id}) == 0 and count(${refill}) > 1) {\n  var keep = last(${refill});\n  move(${refill}, ${from.id});\n  move(keep, ${refill});\n  shuffle(${from.id});\n}`)
     if (ends) lines.push('current = next(me);')
     const need = refill ? `count(${from.id}) > 0 or count(${refill}) > 1` : `count(${from.id}) > 0`
     return {
       actions: [{
-        id: ctx.id('actions', 'draw'), label: 'Draw', params: [], input: { key: 'd' },
+        id: ctx.id('actions', 'draw'), label: 'Draw', params: most > 1 ? [{ name: 'howMany', label: 'How many', kind: 'number', min: '1', max: `min(${most}, count(${from.id}))` }] as unknown as never[] : [], input: { key: 'd' },
         // When drawing ends the turn it is always allowed: with nothing to draw it simply passes, so nobody is left stuck.
         require: [
           ...(ends ? [] : [{ when: need, message: `${from.label || from.id} is empty.` }]),
