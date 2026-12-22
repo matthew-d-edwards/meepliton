@@ -86,7 +86,7 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
       ctrl.current = c
       setLoading(true)
       const sent = forPreview(def, moves)
-      fetchPreview({ content: sent.def, seed, players, actions: moves, viewSeat: seat, ...variantBody(variant) }, c.signal).then(out => {
+      fetchPreview({ content: sent.def, seed, players, actions: moves, viewSeat: Math.min(seat, players - 1), ...variantBody(variant) }, c.signal).then(out => {
         if (mine !== seq.current) return
         const fresh = pending.current
         pending.current = false
