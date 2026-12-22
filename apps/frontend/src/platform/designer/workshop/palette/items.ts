@@ -40,6 +40,7 @@ export const PALETTE_ITEMS: readonly PaletteItem[] = [
   { id: 'tabs', group: 'Table', label: 'Tabs', hint: 'Several places or boards in one box, one tab each.', icon: 'M3 8V5h7v3M3 8h18v11H3z' },
 
   { id: 'board', group: 'Game', label: 'Board', hint: 'Spaces to move over. Pick its shape in the details.', icon: 'M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18' },
+  { id: 'track', group: 'Game', label: 'Track', hint: 'A path of spaces from start to finish.', icon: 'M2 9h5v6H2zM9.5 9h5v6h-5zM17 9h5v6h-5z' },
   { id: 'pile', group: 'Game', label: 'Pile', hint: 'A stack of pieces.', icon: 'M5 8h10v12H5zM9 4h10v12' },
   { id: 'hand', group: 'Game', label: 'Hand', hint: 'One for each player, seen only by its owner.', icon: 'M12 20L5 8M12 20l7-12M12 20V5' },
   { id: 'row', group: 'Game', label: 'Row', hint: 'A line of pieces everyone can see.', icon: 'M2 8h6v8H2zM9 8h6v8H9zM16 8h6v8h-6z' },
@@ -98,6 +99,7 @@ function addDice(def: GameDefinition): C.CmdResult {
 function thingCmd(def: GameDefinition, id: string): C.CmdResult | null {
   switch (id) {
     case 'board': return C.addPlace(def, 'grid')
+    case 'track': return C.addPlace(def, 'track')
     case 'pile': return C.addPlace(def, 'pile')
     case 'hand': return C.addPlace(def, 'hand')
     case 'row': return C.addPlace(def, 'row')
@@ -226,7 +228,7 @@ export function addCmd(itemId: string, where: AddWhere = {}): C.Cmd {
 /** How much room an item takes when it lands (for the dashed "Here" shown while dragging). */
 export function ghostSize(itemId: string): { w: number; h: number } {
   switch (itemId) {
-    case 'board': return defaultSize('board', { aspect: 1 })
+    case 'board': case 'track': return defaultSize('board', { aspect: 1 })
     case 'pile': case 'deck': case 'tokens': case 'dice': case 'piece': return defaultSize('zone', { zoneLayout: 'pile' })
     case 'hand': return defaultSize('zone', { zoneLayout: 'fan' })
     case 'row': case 'area': return defaultSize('zone', { zoneLayout: 'row' })

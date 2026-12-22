@@ -14,9 +14,17 @@ describe('palette items', () => {
       expect(i.label, i.id).toMatch(/^\S+$/)
       expect(i.hint.length, i.id).toBeGreaterThan(5)
     }
-    for (const w of ['Title', 'Turn', 'Players', 'You', 'Log', 'Actions', 'Clock', 'Values', 'Button', 'Text', 'Picture', 'Tabs', 'Board', 'Deck', 'Hand', 'Pile', 'Row', 'Pieces', 'Dice', 'Value']) {
+    for (const w of ['Title', 'Turn', 'Players', 'You', 'Log', 'Actions', 'Clock', 'Values', 'Button', 'Text', 'Picture', 'Tabs', 'Board', 'Track', 'Deck', 'Hand', 'Pile', 'Row', 'Pieces', 'Dice', 'Value']) {
       expect(PALETTE_ITEMS.map(i => i.label), w).toContain(w)
     }
+  })
+
+  it('Track adds a track board and its widget in one edit', () => {
+    const r = addItem({ ...example('crazy-eights'), boards: [] }, 'track')
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.def.boards?.[0].generate?.kind).toBe('track')
+    expect((r.def.table?.widgets ?? []).some(w => w.type === 'board' && w.of === r.def.boards?.[0].id)).toBe(true)
   })
 
   it('a part there is one of, already on the table, is selected instead of added again', () => {
