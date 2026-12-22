@@ -78,7 +78,7 @@ export function handMadeTiles(def: GameDefinition): HandMade[] {
     // The two rules the End tiles write as plain steps: read by the same pattern rows the sentence editor uses.
     const pat = typeof r.if === 'object' ? readPattern(r.if) : null
     const board = pat && isRef(pat.blanks.board) ? labelOf(def.boards, pat.blanks.board.name) : ''
-    if (pat?.pattern.id === 'anyLine') add({ tile: 'end.line', thing, note: `${typeof pat.blanks.n === 'number' ? pat.blanks.n : 'Some number'} in a line on ${board}` })
+    if (pat?.pattern.id === 'anyLine') add({ tile: 'end.line', thing, note: `${typeof pat.blanks.n === 'number' ? pat.blanks.n : 'Some number'} in a row on ${board}` })
     if (pat?.pattern.id === 'full') add({ tile: 'end.full', thing, note: `${board} is full` })
     const hand = HAND_EMPTY.exec(cond)
     if (hand && def.zones.some(z => z.id === hand[2] && z.scope === 'player')) add({ tile: 'end.hand', thing, note: `Ends when a player's ${labelOf(def.zones, hand[2]).toLowerCase()} is empty` })

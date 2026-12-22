@@ -5,6 +5,9 @@ import { loadExamples } from '../../../../../scripts/exampleGames'
 import { titleConds, titleWith } from '../RuleCard'
 import { listThings } from '../model'
 import { bin, call, ref } from '../sentence/ast'
+import { lineRule } from '../blocks/endRules'
+import { sayStep } from '../sentence/words'
+import { baseEnv } from '../sentence/env'
 import { endLine } from './RulesSection'
 
 const def = (): GameDefinition => {
@@ -27,6 +30,13 @@ describe('Rules overview', () => {
     const names = listThings(loadExamples().get('checkers') as GameDefinition).filter(r => r.thing.kind === 'calc').map(r => r.name)
     expect(names).toContain('Jump targets')
     expect(names.some(n => /[a-z][A-Z]/.test(n))).toBe(false)
+  })
+  it('titles a rule that ends the game on a line "When someone gets 4 in a row on Board" and says the end "they win"', () => {
+    const d = structuredClone(loadExamples().get('checkers') as GameDefinition)
+    const r = lineRule(d, 4)!
+    d.rules = [{ ...r, id: 'whenItBecomesTrueThat' } as never]
+    expect(titleWith(d, 'whenItBecomesTrueThat', titleConds(d, 'whenItBecomesTrueThat') as Expr[])).toMatch(/^When someone gets 4 in a row on /)
+    expect(sayStep((r.do as never[])[0], baseEnv(d))).toBe('End the game, they win')
   })
   it('says how many rules end the game', () => {
     expect(endLine(0)).toBe('Game end and scoring')

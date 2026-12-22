@@ -448,8 +448,8 @@ function boardStarters(env: Env, id: string): Starter<Expr>[] {
   const name = b.label || spaced(b.id)
   const out: Starter<Expr>[] = [{ id: `boardFull-${id}`, label: `${sentenceCase(name)} is full`, make: () => writePattern('full', { board }, env) }]
   if (env.def.components.some(c => c.scope === 'player') && directionsOfBoard(env.def, b.id).length > 0) {
-    if (!noPlayerHere(env)) out.push({ id: `line-${id}`, label: `${env.noMe ? 'The current player' : 'You'} ${env.noMe ? 'has' : 'have'} 3 in a line on ${name}`, make: () => writePattern('line', { who: ref(env.noMe ? 'current' : 'me'), n: 3, board }, env) })
-    out.push({ id: `anyLine-${id}`, label: `Any player has 3 in a line on ${name}`, make: () => writePattern('anyLine', { n: 3, board }, env) })
+    if (!noPlayerHere(env)) out.push({ id: `line-${id}`, label: `${env.noMe ? 'The current player' : 'You'} ${env.noMe ? 'has' : 'have'} 3 in a row on ${name}`, make: () => writePattern('line', { who: ref(env.noMe ? 'current' : 'me'), n: 3, board }, env) })
+    out.push({ id: `anyLine-${id}`, label: `Someone gets 3 in a row on ${name}`, make: () => writePattern('anyLine', { n: 3, board }, env) })
     out.push({ id: `foe-${id}`, label: 'Another player\u2019s piece lies between two spaces', opensValue: true, make: () => startPattern('foeBetween', env, 0) })
   }
   return out

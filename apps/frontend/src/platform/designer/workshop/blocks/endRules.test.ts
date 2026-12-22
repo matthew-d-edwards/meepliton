@@ -31,8 +31,8 @@ describe('In a line and Board full tiles', () => {
     expect(readPattern(line.if)).toMatchObject({ pattern: { id: 'anyLine' }, blanks: { n: 3 } })
     expect(readPattern(full.if)?.pattern.id).toBe('full')
     expect(Array.isArray(line.do) && line.do.map(s => s.op)).toEqual(['do'])
-    expect(sayCond(line.if as never, baseEnv(d))).toContain('has 3 in a line on')
-    expect(handMadeTiles(d).map(h => [h.tile, h.note])).toEqual([['end.line', '3 in a line on Board'], ['end.full', 'Board is full']])
+    expect(sayCond(line.if as never, baseEnv(d))).toContain('someone gets 3 in a row on')
+    expect(handMadeTiles(d).map(h => [h.tile, h.note])).toEqual([['end.line', '3 in a row on Board'], ['end.full', 'Board is full']])
   })
 
   it('the number is held once, in the condition, and the tile changes it there', () => {

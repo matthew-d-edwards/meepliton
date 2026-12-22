@@ -40,11 +40,11 @@ describe('a test on each space of "only those that"', () => {
     expect(labels.some(l => /has one of yours$/.test(l))).toBe(true)
     expect(labels.some(l => /has a /.test(l))).toBe(true)
   })
-  it('offers a board is full and any player has 3 in a line once there is a board', () => {
+  it('offers a board is full and someone gets 3 in a row once there is a board', () => {
     const flat = (l: Starter<unknown>[]): string[] => l.flatMap(s => [s.label, ...flat(s.children ?? [])])
     const labels = flat(conditionStarters(envForAction(def, def.actions[0] as { params?: { name: string; label?: string; kind?: string }[] })))
     expect(labels.join('|')).toMatch(/Board is full/)
-    expect(labels.join('|')).toMatch(/Any player has 3 in a line on Board/)
+    expect(labels.join('|')).toMatch(/Someone gets 3 in a row on Board/)
   })
 })
 
@@ -83,7 +83,6 @@ describe('the pick Four in a Row needs: empty, with every space below taken', ()
   it('reads in plain words, not worked out by hand', () => {
     const said = sayExpr(from as never, e)
     expect(said).not.toContain('worked out by hand')
-    expect(said).toContain('every space in a line from')
-    expect(said).toContain('going down')
+    expect(said).toMatch(/every space below .* has a piece/)
   })
 })

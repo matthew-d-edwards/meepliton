@@ -1,5 +1,5 @@
 // The two game-end tiles that are only rules: "In a line" and "Board full". A click adds one ordinary standing rule written
-// from the same pattern rows the sentence editor uses, so the rule card reads "any player has 3 in a line on Board".
+// from the same pattern rows the sentence editor uses, so the rule card reads "someone gets 3 in a row on Board".
 import type { GameDefinition, RuleDef } from '../../../../engine/types'
 import { uniqueId } from '../../fields'
 import { cmd, isRef, lit, ref } from '../sentence/ast'

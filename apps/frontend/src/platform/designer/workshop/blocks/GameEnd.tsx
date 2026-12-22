@@ -31,7 +31,7 @@ function Tile({ id, icon, title, tip, lit, pressed, disabled, describedBy, onCli
 
 /** The two ways to end that are only plain rules, not blocks with settings. */
 const RULE_TILES = [
-  { kind: 'end.line' as const, title: 'In a line', icon: '\u2261', tip: 'The game ends when a player has 3 in a line on a board' },
+  { kind: 'end.line' as const, title: 'In a line', icon: '\u2261', tip: 'The game ends when a player has 3 in a row on a board' },
   { kind: 'end.full' as const, title: 'Board full', icon: '\u25A6', tip: 'The game ends in a draw when no space is left' },
 ]
 
@@ -123,7 +123,7 @@ export function GameEndBlocks() {
             {line && lineMade && (
               <p className="dz-pb-why dz-pb-line">
                 <Stepper label="In a row" value={line.n} min={2} disabled={readOnly} onChange={n => ws.commit('Change how many in a line', d => { const nd = setLineRule(d, lineMade.thing.id, { n }); return nd ? { def: nd, message: 'Changed the line rule.' } : null })} />
-                {' in a line on '}
+                {' in a row on '}
                 {boards.length > 1
                   ? <select className="dz-sl" aria-label="Board" value={line.board} disabled={readOnly} onChange={e => ws.commit('Change the board', d => { const nd = setLineRule(d, lineMade.thing.id, { board: e.target.value }); return nd ? { def: nd, message: 'Changed the line rule.' } : null })}>
                     {boards.map(b => <option key={b.id} value={b.id}>{b.label || b.id}</option>)}

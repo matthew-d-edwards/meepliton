@@ -44,6 +44,8 @@ const upperFirst = (t: string): string => (t ? t[0].toUpperCase() + t.slice(1) :
 
 // ── Names ────────────────────────────────────────────────────────────────────
 
+/** Where a line of spaces in one direction lies, from its start: every space below it. */
+const SIDE_OF: Record<string, string> = { n: 'above', s: 'below', w: 'left of', e: 'right of' }
 const WORD_SWAPS: Record<string, string> = { phase: 'stage', idx: 'position', dir: 'direction', dirs: 'directions', pos: 'position', num: 'number' }
 
 /** An id as spaced words: `stepTargets` is "step targets", `turn_total` is "turn total". */
@@ -723,7 +725,11 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
       const own = l && line ? ownTest(l, cx) : null
       if (line && own !== null) {
         const ray = say(line as Arg, cx)
-        return wrap(ray)(() => `${fn === 'any' ? 'some' : 'every'} space ${ray.replace(/^the spaces /, '')} ${own.replace(/^are /, 'is ').replace(/^have /, 'has ')}`)
+        const dir = (line.args[1] as Arg)
+        const side = isNode(dir) && dir.op === 'lit' && typeof dir.value === 'string' ? SIDE_OF[dir.value] : undefined
+        // A straight line is a side: "every space below Space has a disc".
+        const where = side ? `${side} ${say(line.args[0] as Arg, cx)}` : ray.replace(/^the spaces /, '')
+        return wrap(ray)(() => `${fn === 'any' ? 'some' : 'every'} space ${where} ${own.replace(/^are /, 'is ').replace(/^have /, 'has ')}`)
       }
       const quant = sayQuantUser(fn === 'any' ? 'any' : 'all', e, cx)
       if (quant !== null) return quant
@@ -909,6 +915,7 @@ function doStep(s: Extract<Stmt, { op: 'do' }>, cx: Cx, brief: boolean): string 
       const w = a[0]
       if (isRef(w, 'players')) return 'End the game: everyone wins'
       if (isNode(w) && w.op === 'list') return w.items.length === 0 ? 'End the game as a draw' : w.items.length === 1 ? `End the game: ${x(w.items[0])} wins` : `End the game: ${x(w)} win`
+      if (isNode(w) && readPattern(w)?.pattern.id === 'lineWinners') return 'End the game, they win'
       const who = x(w)
       return `End the game: ${who}${/\bwins?$/.test(who) ? '' : ' win'}`
     }

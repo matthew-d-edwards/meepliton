@@ -100,7 +100,7 @@ export const PATTERNS: Pattern[] = [
   {
     // `any(spaces(B), s => has one of P(s) && any(directions(B), d => count(take(ray(s, d), N - 1), x => has one of P(x)) == N - 1))`
     id: 'line', gives: 'bool',
-    say: () => [{ blank: 'who' }, 'has', { blank: 'n' }, 'in a line on', { blank: 'board' }],
+    say: () => [{ blank: 'who' }, 'has', { blank: 'n' }, 'in a row on', { blank: 'board' }],
     blanks: [{ key: 'who', as: 'player' }, { key: 'n', as: 'value', want: 'number' }, { key: 'board', as: 'board' }],
     write: (b, env) => {
       const n = b.n as Expr
@@ -137,7 +137,7 @@ export const PATTERNS: Pattern[] = [
   {
     // `any(players, p => <line>)`: the same test about whichever player, the way a game-end rule asks it.
     id: 'anyLine', gives: 'bool',
-    say: () => ['any player has', { blank: 'n' }, 'in a line on', { blank: 'board' }],
+    say: () => ['someone gets', { blank: 'n' }, 'in a row on', { blank: 'board' }],
     blanks: [{ key: 'n', as: 'value', want: 'number' }, { key: 'board', as: 'board' }],
     write: (b, env) => { const p = freshName(env, 'p'); return call('any', ref('players'), lambda(p, LINE.write({ who: ref(p), n: b.n, board: b.board }, env))) },
     read: node => {

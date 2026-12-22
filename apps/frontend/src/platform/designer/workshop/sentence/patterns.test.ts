@@ -118,7 +118,7 @@ describe('the patterns table', () => {
   })
   it('says what each row means', () => {
     expect(sayExpr(writePattern('hasOneOf', blanksFor.hasOneOf, benv), benv)).toMatch(/has one of yours$/)
-    expect(sayExpr(writePattern('anyLine', blanksFor.anyLine, benv), benv)).toBe('any player has 4 in a line on Board')
+    expect(sayExpr(writePattern('anyLine', blanksFor.anyLine, benv), benv)).toBe('someone gets 4 in a row on Board')
     expect(sayExpr(writePattern('lineWinners', blanksFor.lineWinners, benv), benv)).toBe('whoever has the line')
     expect(sayExpr(writePattern('full', blanksFor.full, benv), benv)).toBe('Board is full')
     expect(sayExpr(writePattern('ray', { from: ref('spot'), dir: { op: 'lit', value: 's' } }, benv), benv)).toMatch(/in a line from .* going down$/)
