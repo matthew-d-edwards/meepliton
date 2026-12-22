@@ -235,12 +235,12 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
             <PopList icon="colAdd" label="Add a column" items={columnItems} />
             <span className="dz-ps-gap" aria-hidden="true" />
             <IconBtn icon="rowAdd" label="Add a row below" onClick={rowOps.add} />
-            <IconBtn icon="rowDup" label="Duplicate row" disabled={active.r < 0} onClick={rowOps.dup} />
-            <IconBtn icon="trash" label="Remove row" disabled={active.r < 0 || nR <= range.r1 - range.r0 + 1} onClick={rowOps.del} />
+            <IconBtn icon="rowDup" label="Duplicate row" disabled={active.r < 0} why="Pick a row first" onClick={rowOps.dup} />
+            <IconBtn icon="trash" label="Remove row" disabled={active.r < 0 || nR <= range.r1 - range.r0 + 1} why={active.r < 0 ? 'Pick a row first' : 'Keep one row'} onClick={rowOps.del} />
             <span className="dz-ps-gap" aria-hidden="true" />
-            <IconBtn icon="rename" label="Rename column" disabled={colRef?.k !== 'prop'} onClick={colOps.rename} />
-            <IconBtn icon="fill" label="Fill down (Ctrl+D)" disabled={colRef?.k === 'name'} onClick={fill} />
-            <IconBtn icon="colDel" label="Remove column" disabled={colRef?.k === 'name' || colRef === undefined} onClick={colOps.remove} />
+            <IconBtn icon="rename" label="Rename column" disabled={colRef?.k !== 'prop'} why="Pick a column first" onClick={colOps.rename} />
+            <IconBtn icon="fill" label="Fill down (Ctrl+D)" disabled={colRef?.k === 'name'} why="Pick another column" onClick={fill} />
+            <IconBtn icon="colDel" label="Remove column" disabled={colRef?.k === 'name' || colRef === undefined} why={colRef === undefined ? 'Pick a column first' : 'Name stays'} onClick={colOps.remove} />
           </>
         )}
       </div>

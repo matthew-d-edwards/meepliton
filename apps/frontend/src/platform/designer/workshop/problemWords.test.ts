@@ -430,6 +430,9 @@ describe('a stage whose turn never passes', () => {
     expect(ownProblems(base('current = next(me);')).some(x => x.code === 'turn-never-passes')).toBe(false)
     expect(ownProblems(base([{ op: 'assign', target: { op: 'ref', name: 'current' }, value: { op: 'ref', name: 'me' } }])).some(x => x.code === 'turn-never-passes')).toBe(false)
   })
+  it('is quiet in an add-on: its base game has the moves that pass the turn', () => {
+    expect(ownProblems(base('log("x");', { extends: 'pig' })).some(x => x.code === 'turn-never-passes')).toBe(false)
+  })
 })
 
 describe('a piece that never gets onto the board a move uses', () => {

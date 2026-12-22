@@ -26,9 +26,10 @@ export function SheetIcon({ name }: { name: SheetIconName }) {
 }
 
 /** An icon button: the name is on the button for screen readers and in the tooltip for everyone else. */
-export function IconBtn({ icon, label, onClick, disabled, text }: { icon: SheetIconName; label: string; onClick: () => void; disabled?: boolean; text?: string }) {
+export function IconBtn({ icon, label, onClick, disabled, why, text }: { icon: SheetIconName; label: string; onClick: () => void; disabled?: boolean; /** Why it is off, in a few words. */ why?: string; text?: string }) {
+  const off = disabled && why ? why : undefined
   return (
-    <button type="button" className="dz-ps-btn" aria-label={label} title={label} disabled={disabled} onClick={onClick}>
+    <button type="button" className="dz-ps-btn" aria-label={off ? `${label} (${off})` : label} title={off ?? label} disabled={disabled} onClick={onClick}>
       <SheetIcon name={icon} />{text && <span className="dz-ps-btn-text">{text}</span>}
     </button>
   )

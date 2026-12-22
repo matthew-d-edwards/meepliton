@@ -29,7 +29,7 @@ function PlaceChip({ id, label, count, scope, disabled, onPick }: { id: string; 
   const { setNodeRef, isOver } = useDroppable({ id: dropId(id), data: { type: 'thing', thing: { kind: 'place', id } } })
   return (
     <button ref={setNodeRef} type="button" className={`dz-quiet dz-su-chip${isOver ? ' dz-su-over' : ''}`} disabled={disabled} onClick={onPick}
-      title={`Start here: ${label}${scope === 'player' ? ' (one for each player)' : ''}`} aria-label={`Start in ${label}${scope === 'player' ? ', one for each player' : ''}${count > 0 ? `, ${count} start here` : ''}`}>
+      title={disabled ? 'Pick a piece first' : `Start here: ${label}${scope === 'player' ? ' (one for each player)' : ''}`} aria-label={`Start in ${label}${scope === 'player' ? ', one for each player' : ''}${count > 0 ? `, ${count} start here` : ''}`}>
       <span aria-hidden="true">{scope === 'player' ? '\u2630' : '\u25A4'}</span>
       {label}{count > 0 && <span className="dz-su-count">{count}</span>}
     </button>

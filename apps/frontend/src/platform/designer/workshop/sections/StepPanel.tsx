@@ -111,7 +111,7 @@ export function StepNext({ def, stageId, update, readOnly }: { def: GameDefiniti
     const value = read.kind === 'one' ? read.to : ''
     body = can || read.kind === 'one'
       ? (
-        <select id={id} className="dz-sl dz-sp-next" aria-label="Next step" disabled={!can} value={value} onChange={e => pick(e.target.value)}>
+        <select id={id} className="dz-sl dz-sp-next" aria-label="Next step" title={can ? undefined : 'Set by the rules'} disabled={!can} value={value} onChange={e => pick(e.target.value)}>
           {read.kind === 'none' && <option value="">Not set</option>}
           {read.kind === 'one' && !def.phases.some(p => p.id === read.to) && <option value={read.to}>{read.to}</option>}
           {def.phases.map(p => <option key={p.id} value={p.id}>{p.label || p.id}</option>)}

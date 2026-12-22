@@ -67,7 +67,7 @@ function ColourField({ colour, label, value, onChange, readOnly }: {
         <input id={id} type="text" value={draft} placeholder="Platform default" readOnly={readOnly} spellCheck={false} autoComplete="off"
           aria-invalid={bad || undefined}
           onChange={e => { setDraft(e.target.value); if (HEX.test(e.target.value)) onChange(e.target.value); else if (e.target.value === '') onChange(undefined) }} />
-        {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={value === undefined} onClick={() => onChange(undefined)} aria-label={`Reset ${label} to platform default`}>Reset</button>}
+        {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={value === undefined} title={value === undefined ? 'Already the default' : undefined} onClick={() => onChange(undefined)} aria-label={value === undefined ? `Reset ${label} (already the default)` : `Reset ${label} to platform default`}>Reset</button>}
       </div>
       {bad && <p className="dz-diag dz-diag-error"><span aria-hidden="true">{'\u2716'} </span>Error: Use a colour like #1a2b3c.</p>}
       <DiagnosticList items={diags} />

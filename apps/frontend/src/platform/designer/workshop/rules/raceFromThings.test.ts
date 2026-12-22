@@ -50,3 +50,19 @@ describe('a race started from the thing it is about', () => {
     expect(ends).toContain('A piece reaches the last space of Track')
   })
 })
+
+describe('what ends a game, from the thing that ends it', () => {
+  it('a value has no "Reaches a number" event of its own: its end rule is the one Game end lists', () => {
+    const d = add(blank, 'value')
+    const v = { kind: 'value' as const, id: d.vars[0].id }
+    expect(eventsOf(d, v).map(e => e.label)).not.toContain('Reaches a number')
+  })
+})
+
+describe('a start space with no label', () => {
+  it('reads as the board does: track "space 1", grid "row 3, column 1"', async () => {
+    const { spaceWord } = await import('../drawer/StartList')
+    expect(spaceWord('0')).toBe('space 1')
+    expect(spaceWord('2,0')).toBe('row 3, column 1')
+  })
+})

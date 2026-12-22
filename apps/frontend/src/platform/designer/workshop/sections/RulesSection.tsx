@@ -106,8 +106,8 @@ function StepSettings({ s, ph, i, last }: { s: Shared; ph: PhaseDef; i: number; 
           <button type="button" className="dz-quiet" onClick={() => run('Add a step', d => appendAfter(d, ph.id))}>Step after</button>
           {def.phases.length > 1 && (
             <>
-              <button type="button" className="dz-quiet" disabled={i === 0} aria-label={`Move ${ph.label || ph.id} earlier`} onClick={() => run('Move a step', d => moveStage(d, ph.id, -1))}>{'\u2190'}</button>
-              <button type="button" className="dz-quiet" disabled={last} aria-label={`Move ${ph.label || ph.id} later`} onClick={() => run('Move a step', d => moveStage(d, ph.id, 1))}>{'\u2192'}</button>
+              <button type="button" className="dz-quiet" disabled={i === 0} title={i === 0 ? 'First step' : undefined} aria-label={`Move ${ph.label || ph.id} earlier`} onClick={() => run('Move a step', d => moveStage(d, ph.id, -1))}>{'\u2190'}</button>
+              <button type="button" className="dz-quiet" disabled={last} title={last ? 'Last step' : undefined} aria-label={`Move ${ph.label || ph.id} later`} onClick={() => run('Move a step', d => moveStage(d, ph.id, 1))}>{'\u2192'}</button>
             </>
           )}
         </div>

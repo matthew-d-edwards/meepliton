@@ -634,7 +634,6 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
       if (!v) return out
       const of = v.scope === 'player' ? `player.${v.id}` : v.id
       out.push(ofChoice(def, 'changes', 'Changes', { id: 'changes', of }))
-      if (varType(v) === 'number') out.push(ofChoice(def, 'reaches', 'Reaches a number', { id: 'changes', of }, bin('>=', ref('new'), 10)))
       break
     }
     case 'move': {

@@ -102,7 +102,7 @@ export function TrySection({
           {c.state === 'idle' && <p>{readOnly ? 'Not checked yet' : 'Runs when there are no problems'}</p>}
           {check.message && <p role="status">{check.message}</p>}
           <p>
-            <button type="button" className="dz-quiet" disabled={check.finding} onClick={() => check.showMeOne(stuckEntries[0]?.players ?? trying.players)}>
+            <button type="button" className="dz-quiet" disabled={check.finding} title={check.finding ? 'Looking now' : undefined} onClick={() => check.showMeOne(stuckEntries[0]?.players ?? trying.players)}>
               {check.finding ? 'Looking\u2026' : stuckEntries.length > 0 ? 'Show one' : 'Look for one'}
             </button>{' '}
             {check.finding && <button type="button" className="dz-quiet" onClick={check.stop}>Stop</button>}

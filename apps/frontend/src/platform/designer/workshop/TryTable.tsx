@@ -123,7 +123,7 @@ export function TryControls({ t, seats, view, follow, onFollow, onSeat, players,
     </label>
   )
   const startOver = <button type="button" className="dz-quiet try-btn" onClick={onStartOver}>Start over</button>
-  const stepBack = <button type="button" className="dz-quiet try-btn" disabled={t.moves.length === 0} onClick={t.stepBack}>Step back</button>
+  const stepBack = <button type="button" className="dz-quiet try-btn" disabled={t.moves.length === 0} title={t.moves.length === 0 ? 'No moves yet' : undefined} onClick={t.stepBack}>Step back</button>
   const timePass = (inl: boolean): ReactNode => hasClocks && (
     <Pop label="Time" inline={inl}>
       {close => (
@@ -285,7 +285,7 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
           <p><strong>Game over.</strong> {winners.length > 0 ? `Winner${winners.length > 1 ? 's' : ''}: ${winners.join(', ')}` : 'Draw'}</p>
           <p>
             <button type="button" className="dz-quiet" onClick={onStartOver}>Start over</button>{' '}
-            <button type="button" className="dz-quiet" disabled={t.moves.length === 0} onClick={t.stepBack}>Step back</button>
+            <button type="button" className="dz-quiet" disabled={t.moves.length === 0} title={t.moves.length === 0 ? 'No moves yet' : undefined} onClick={t.stepBack}>Step back</button>
           </p>
         </div>
       )}

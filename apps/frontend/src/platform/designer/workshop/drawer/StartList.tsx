@@ -15,10 +15,16 @@ import { Section } from './Section'
 
 export const objOf = (def: GameDefinition, t: Thing): { kind: ObjKind; id: string } => ({ kind: t.kind === 'piece' && dieSets(def).some(d => d.id === t.id) ? 'die' : (t.kind as ObjKind), id: t.id })
 
+/** A space with no label: a track space 0 is "space 1", a grid space "2,0" is "row 3, column 1". */
+export const spaceWord = (id: string): string => {
+  const g = /^(\d+),(\d+)$/.exec(id)
+  return g ? `row ${Number(g[1]) + 1}, column ${Number(g[2]) + 1}` : `space ${Number(id) + 1 || id}`
+}
+
 /** "Each player gets 1 piece on space 1": a piece starting on a board's first space. The board is named when the game has several. */
 function onLine(def: GameDefinition, s: StartOn): string {
   const b = (def.boards ?? []).find(x => x.id === s.board)
-  const space = (b?.spaces ?? []).find(x => x.id === s.space)?.label ?? `space ${Number(s.space) + 1 || s.space}`
+  const space = (b?.spaces ?? []).find(x => x.id === s.space)?.label ?? spaceWord(s.space)
   const where = (def.boards ?? []).length > 1 ? `${space} of ${b?.label || spaced(s.board)}` : space
   return `${def.components.find(c => c.id === s.piece)?.scope === 'player' ? 'Each player gets 1' : 'Put 1'} ${spaced(s.piece)} on ${where}`
 }

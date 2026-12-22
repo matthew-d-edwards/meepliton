@@ -682,9 +682,9 @@ export function StepList({ steps, env, onChange, ro, addLabel = 'Add step', add 
         </div>
         {!ro && (
           <div className="dz-step-actions" role="group" aria-label={`Step ${i + 1}`}>
-            <button type="button" className="dz-x dz-tap" data-move="up" aria-label={`Move step ${i + 1} up`} disabled={i === 0}
+            <button type="button" className="dz-x dz-tap" data-move="up" aria-label={`Move step ${i + 1} up`} title={i === 0 ? 'First step' : undefined} disabled={i === 0}
               onClick={e => { const n = steps.slice(); [n[i - 1], n[i]] = [n[i], n[i - 1]]; onChange(n); keepFocus(e.currentTarget, i - 1, 'up'); ws?.announce(`Step moved up. It is now step ${i} of ${steps.length}.`) }}><span aria-hidden="true">{'\u2191'}</span></button>
-            <button type="button" className="dz-x dz-tap" data-move="down" aria-label={`Move step ${i + 1} down`} disabled={i === steps.length - 1}
+            <button type="button" className="dz-x dz-tap" data-move="down" aria-label={`Move step ${i + 1} down`} title={i === steps.length - 1 ? 'Last step' : undefined} disabled={i === steps.length - 1}
               onClick={e => { const n = steps.slice(); [n[i + 1], n[i]] = [n[i], n[i + 1]]; onChange(n); keepFocus(e.currentTarget, i + 1, 'down'); ws?.announce(`Step moved down. It is now step ${i + 2} of ${steps.length}.`) }}><span aria-hidden="true">{'\u2193'}</span></button>
             <button type="button" className="dz-x dz-tap" data-move="remove" aria-label={`Remove step ${i + 1}`}
               onClick={e => { onChange(steps.filter((_, j) => j !== i)); keepFocus(e.currentTarget, i, 'remove'); ws?.announce(`Step ${i + 1} removed.`) }}><span aria-hidden="true">{'\u2715'}</span></button>

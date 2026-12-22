@@ -14,12 +14,12 @@ export function Group({ title, children }: { title?: string; children: ReactNode
   )
 }
 
-export function Switch({ label, on, onChange, disabled, title }: { label: string; on: boolean; onChange: (on: boolean) => void; disabled?: boolean; title?: string }) {
-  const help = useHelp(title)
+export function Switch({ label, on, onChange, disabled, title, why }: { label: string; on: boolean; onChange: (on: boolean) => void; disabled?: boolean; title?: string; /** Why it is off, in a few words. */ why?: string }) {
+  const help = useHelp(disabled && why ? why : title)
   return (
     <div className="dz-dr-row">
       <span className="dz-dr-label" aria-hidden="true">{label}</span>
-      <button type="button" role="switch" aria-checked={on} aria-label={label} className="dz-dr-switch" disabled={disabled} title={title} aria-describedby={help.id} onClick={() => onChange(!on)}>
+      <button type="button" role="switch" aria-checked={on} aria-label={disabled && why ? `${label} (${why})` : label} className="dz-dr-switch" disabled={disabled} title={disabled && why ? why : title} aria-describedby={help.id} onClick={() => onChange(!on)}>
         <span className="dz-dr-knob" aria-hidden="true" />
         <span className="dz-dr-state" aria-hidden="true">{on ? 'On' : 'Off'}</span>
       </button>
@@ -33,14 +33,14 @@ export function Stepper({ label, value, min = 0, max = 999, format, onChange, di
     <div className="dz-dr-row" role="group" aria-label={label}>
       <span className="dz-dr-label" aria-hidden="true">{label}</span>
       <span className="dz-dr-step">
-        <button type="button" className="dz-quiet dz-dr-stepbtn" aria-label={`Less ${label.toLowerCase()}`} disabled={disabled || value <= min} onClick={() => onChange(value - 1)}>{'\u2212'}</button>
+        <button type="button" className="dz-quiet dz-dr-stepbtn" aria-label={`Less ${label.toLowerCase()}`} title={!disabled && value <= min ? 'At the least' : undefined} disabled={disabled || value <= min} onClick={() => onChange(value - 1)}>{'\u2212'}</button>
         {format
           ? <output className="dz-dr-stepval" aria-label={`${label}: ${format(value)}`}>{format(value)}</output>
           // A number can be typed: it is taken when the box is left or Enter is pressed.
           : <input type="number" className="dz-dr-stepval dz-dr-stepin" aria-label={label} key={value} defaultValue={value} min={min} max={max} disabled={disabled}
             onBlur={e => { const n = Math.round(Number(e.currentTarget.value)); if (Number.isFinite(n) && e.currentTarget.value !== '' && n !== value) onChange(Math.max(min, Math.min(max, n))) }}
             onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />}
-        <button type="button" className="dz-quiet dz-dr-stepbtn" aria-label={`More ${label.toLowerCase()}`} disabled={disabled || value >= max} onClick={() => onChange(value + 1)}>+</button>
+        <button type="button" className="dz-quiet dz-dr-stepbtn" aria-label={`More ${label.toLowerCase()}`} title={!disabled && value >= max ? 'At the most' : undefined} disabled={disabled || value >= max} onClick={() => onChange(value + 1)}>+</button>
       </span>
     </div>
   )
@@ -63,13 +63,13 @@ export function Seg<T extends string>({ label, name, value, options, onChange, d
   )
 }
 
-export function Pick({ label, value, options, onChange, disabled, id }: { label: string; value: string; options: Opt<string>[]; onChange: (v: string) => void; disabled?: boolean; id?: string }) {
+export function Pick({ label, value, options, onChange, disabled, id, why }: { label: string; value: string; options: Opt<string>[]; onChange: (v: string) => void; disabled?: boolean; id?: string; /** Why it is off, in a few words. */ why?: string }) {
   const auto = useId()
   const sid = id ?? auto
   return (
     <div className="dz-dr-row">
       <label className="dz-dr-label" htmlFor={sid}>{label}</label>
-      <select id={sid} className="dz-dr-select" value={value} disabled={disabled} onChange={e => onChange(e.target.value)}>
+      <select id={sid} className="dz-dr-select" value={value} disabled={disabled} title={disabled ? why : undefined} onChange={e => onChange(e.target.value)}>
         {options.map(o => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>)}
       </select>
     </div>

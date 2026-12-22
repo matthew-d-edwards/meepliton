@@ -48,7 +48,7 @@ export function Stepper({ label, value, onChange, disabled, min }: { label: stri
   const set = (n: number): void => onChange(min !== undefined ? Math.max(min, n) : n)
   return (
     <span className="dz-stepper">
-      <button type="button" className="dz-x dz-step-btn" aria-label={`${label}: one less`} disabled={disabled || (min !== undefined && value <= min)} onClick={() => set(value - 1)}><span aria-hidden="true">{'\u2212'}</span></button>
+      <button type="button" className="dz-x dz-step-btn" aria-label={`${label}: one less`} title={!disabled && min !== undefined && value <= min ? 'At the least' : undefined} disabled={disabled || (min !== undefined && value <= min)} onClick={() => set(value - 1)}><span aria-hidden="true">{'\u2212'}</span></button>
       <DraftInput type="number" label={label} value={String(value)} disabled={disabled} onCommit={v => set(Math.trunc(Number(v)))} />
       <button type="button" className="dz-x dz-step-btn" aria-label={`${label}: one more`} disabled={disabled} onClick={() => set(value + 1)}><span aria-hidden="true">+</span></button>
     </span>

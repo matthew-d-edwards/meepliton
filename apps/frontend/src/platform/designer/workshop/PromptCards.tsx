@@ -273,8 +273,8 @@ function AnswerCard({ def, p, base, k, c, onChange, onRemove, onMove, readOnly, 
       <ScriptCard path={`${path}.do`} label={`If ${c.label ? `\u201C${c.label}\u201D` : 'this'}`} optional env={env} ro={readOnly} value={c.do} onChange={v => { const n = { ...c }; if (v === undefined) delete n.do; else n.do = v; onChange(n) }} />
       {!fixed && !readOnly && (
         <div className="dz-qu-rowbtns" role="group" aria-label={`Answer ${k + 1}`}>
-          <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={k === 0} onClick={() => onMove(-1)}>Earlier</button>
-          <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={last} onClick={() => onMove(1)}>Later</button>
+          <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={k === 0} title={k === 0 ? 'First already' : undefined} onClick={() => onMove(-1)}>Earlier</button>
+          <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={last} title={last ? 'Last already' : undefined} onClick={() => onMove(1)}>Later</button>
           <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={onRemove}>Remove<span className="sr-only"> answer {k + 1}</span></button>
         </div>
       )}

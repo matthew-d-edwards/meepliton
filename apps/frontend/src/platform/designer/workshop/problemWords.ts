@@ -340,9 +340,9 @@ export function connectFrom(def: GameDefinition, id: string): { from: PhaseDef; 
   return null
 }
 
-/** A one-at-a-time stage with moves where nothing, anywhere in the game, hands the turn on: the same player would go on for ever. */
+/** A one-at-a-time stage with moves where nothing, anywhere in the game, hands the turn on: the same player would go on for ever. An add-on cannot say: its base game has moves it does not show. */
 export function turnNeverPasses(def: GameDefinition, ph: PhaseDef): boolean {
-  if (ph.mode === 'simultaneous' || (ph.active !== undefined && ph.active !== 'current') || def.meta.maxPlayers < 2) return false
+  if (def.extends || ph.mode === 'simultaneous' || (ph.active !== undefined && ph.active !== 'current') || def.meta.maxPlayers < 2) return false
   const mine = (ph.actions ?? []).map(id => def.actions.find(a => a.id === id)).filter((a): a is ActionDef => !!a)
   if (mine.length === 0) return false
   return !changesTurn([...mine.map(a => a.effect), def.rules?.map(r => r.do), def.procedures?.map(p => p.body), def.phases.map(p => p.rules?.map(r => r.do))])

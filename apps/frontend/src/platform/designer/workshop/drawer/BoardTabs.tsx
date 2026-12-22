@@ -47,9 +47,9 @@ export function BoardTabs({ def, index: i, update }: { def: GameDefinition; inde
             onCounts={v => quiet('Change who sees the counts', d => C.setBoardWho(d, b.id, b.scope ?? 'shared', b.visibility ?? 'public', v))} />
           {gen && gen.kind !== 'track' && (
             <Group title="Corners and sides">
-              <Switch label="Corners" on={gen.corners === true} disabled={ws.readOnly || (gen.corners !== true && !fits(withCorners(gen, true)))} title="A point where cells meet, to put pieces on"
+              <Switch label="Corners" on={gen.corners === true} disabled={ws.readOnly || (gen.corners !== true && !fits(withCorners(gen, true)))} why="Board too big" title="A point where cells meet, to put pieces on"
                 onChange={on => quiet(on ? 'Turn corners on' : 'Turn corners off', d => setCornersAndSides(d, b.id, { corners: on }))} />
-              <Switch label="Sides" on={gen.sides === true} disabled={ws.readOnly || gen.corners !== true} title={gen.corners === true ? 'An edge between two corners, to put pieces on' : 'Needs corners'}
+              <Switch label="Sides" on={gen.sides === true} disabled={ws.readOnly || gen.corners !== true} why="Needs corners" title={gen.corners === true ? 'An edge between two corners, to put pieces on' : 'Needs corners'}
                 onChange={on => quiet(on ? 'Turn sides on' : 'Turn sides off', d => setCornersAndSides(d, b.id, { sides: on }))} />
             </Group>
           )}
@@ -74,7 +74,7 @@ export function SpaceTabs({ def, boardIndex: bi, spaceId }: { def: GameDefinitio
       id: 'details', label: 'Details', body: (
         <>
           <Group title="Starts">
-            <Pick label="Start with" value="" disabled={ws.readOnly || def.components.length === 0}
+            <Pick label="Start with" value="" disabled={ws.readOnly || def.components.length === 0} why="No pieces yet"
               options={[{ value: '', label: 'Choose...' }, ...def.components.map(c => ({ value: c.id, label: c.id }))]}
               onChange={v => { if (v) edit.quiet('Set it up with a piece', d => C.startHere(d, v, key)) }} />
           </Group>

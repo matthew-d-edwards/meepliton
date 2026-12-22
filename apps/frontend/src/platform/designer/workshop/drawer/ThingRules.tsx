@@ -6,7 +6,7 @@ import { useWorkshop } from '../ctx'
 import type { MenuEntry } from '../menus'
 import type { Thing } from '../model'
 import { runCan, stay } from '../rules/addMove'
-import { canDoOf, eventsOf } from '../sentence/objectMenu'
+import { canDoOf, endsOf, eventsOf } from '../sentence/objectMenu'
 import { MoveLine, RuleLine, Update } from './Lines'
 import { Plus, Section } from './Section'
 import { StartList, objOf } from './StartList'
@@ -19,7 +19,8 @@ export function ThingRules({ thing, update }: { thing: Thing; update: Update }) 
   const { def } = ws
   const { moves, rules } = useMemo(() => touching(def, thing), [def, thing])
   const can = useMemo(() => canDoOf(def, objOf(def, thing)), [def, thing])
-  const events = useMemo(() => eventsOf(def, objOf(def, thing)), [def, thing])
+  // What the thing raises, and the ways it can end the game: the same entries Game end's "+" lists.
+  const events = useMemo(() => { const o = objOf(def, thing); const ev = eventsOf(def, o); return [...ev, ...endsOf(def, o).filter(e => !ev.some(x => x.id === e.id))] }, [def, thing])
   const entry = (id: string, label: string): MenuEntry => ({ id, label, group: 'add' })
   const canPlus: Plus = {
     entries: can.map(e => (e.adds ? { ...entry(e.id, e.label), disabled: 'needs a die', fix: 'Add a die' } : entry(e.id, e.label))),

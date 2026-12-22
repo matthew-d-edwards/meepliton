@@ -19,11 +19,11 @@ export function ZoomControls({ zoom, setZoom }: { zoom: TableZoom; setZoom: (z: 
   const i = TABLE_ZOOMS.indexOf(zoom)
   return (
     <div role="group" aria-label="Zoom the table" className="dz-board-zoom">
-      <button type="button" className="dz-quiet dz-board-tool" aria-label="Zoom out" disabled={i <= 0} onClick={() => setZoom(TABLE_ZOOMS[Math.max(0, i - 1)])}>{'\u2212'}</button>
+      <button type="button" className="dz-quiet dz-board-tool" aria-label={i <= 0 ? 'Zoom out (smallest)' : 'Zoom out'} title={i <= 0 ? 'Smallest' : undefined} disabled={i <= 0} onClick={() => setZoom(TABLE_ZOOMS[Math.max(0, i - 1)])}>{'\u2212'}</button>
       <button type="button" className={`dz-quiet dz-board-tool${zoom === 'fit' ? ' dz-on' : ''}`} aria-label={zoom === 'fit' ? 'Fitted to the space' : `Zoom ${Math.round((zoom as number) * 100)} percent. Fit to the space`} aria-pressed={zoom === 'fit'} onClick={() => setZoom('fit')}>
         {zoom === 'fit' ? 'Fit' : `${Math.round((zoom as number) * 100)}%`}
       </button>
-      <button type="button" className="dz-quiet dz-board-tool" aria-label="Zoom in" disabled={i >= TABLE_ZOOMS.length - 1} onClick={() => setZoom(TABLE_ZOOMS[Math.min(TABLE_ZOOMS.length - 1, i + 1)])}>+</button>
+      <button type="button" className="dz-quiet dz-board-tool" aria-label={i >= TABLE_ZOOMS.length - 1 ? 'Zoom in (largest)' : 'Zoom in'} title={i >= TABLE_ZOOMS.length - 1 ? 'Largest' : undefined} disabled={i >= TABLE_ZOOMS.length - 1} onClick={() => setZoom(TABLE_ZOOMS[Math.min(TABLE_ZOOMS.length - 1, i + 1)])}>+</button>
     </div>
   )
 }
