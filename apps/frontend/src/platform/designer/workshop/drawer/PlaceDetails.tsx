@@ -3,7 +3,9 @@ import type { GameDefinition, ZoneDef } from '../../../../engine/types'
 import { WhenControl } from '../../slots/WhenControl'
 import { ValueList } from '../../tabs/ValueList'
 import { withZoneWho } from '../../../../engine/values'
+import * as C from '../commands'
 import { useWorkshop } from '../ctx'
+import { numberProps } from '../total'
 import { nameOf } from '../model'
 import { Group, Pick, Seg, Stepper, Switch, Text } from './controls'
 import { useSetup } from './Lines'
@@ -42,6 +44,8 @@ export function PlaceDetails({ def, index: i, update }: { def: GameDefinition; i
         <Switch label="Limit" on={limit !== null} disabled={ro} onChange={on => edit.set(on ? 'Limit how many fit' : 'No limit', d => setLimit(d, z.id, on ? 5 : null))} />
         {limit && <Stepper label="Fits" value={limit.max} min={1} max={999} disabled={ro} onChange={n => edit.set('Change the limit', d => setLimit(d, z.id, n))} />}
         <Switch label="Shuffle at start" on={shuffleAtStart(def, z.id)} disabled={ro} onChange={on => edit.set(on ? 'Shuffle at start: on' : 'Shuffle at start: off', d => setShuffle(d, z.id, on))} />
+        <Pick label="Show a total of" value="" disabled={ro} options={[{ value: '', label: 'Choose...' }, { value: '#', label: 'How many pieces' }, ...numberProps(def).map(p => ({ value: p, label: p }))]}
+          onChange={v => { if (v) edit.run('Add a total', d => C.addTotal(d, z.id, v === '#' ? '' : v)) }} />
         <Switch label="Live" on={z.live === true} disabled={ro} title="Piece rules work while pieces are here" onChange={on => { const n = { ...z }; if (on) n.live = true; else delete n.live; upd(n) }} />
       </Group>
       <ValueList path={`zones[${i}].vars`} def={def} owner={{ kind: 'place', id: z.id }} whose={z.scope} update={update} />

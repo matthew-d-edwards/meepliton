@@ -1,25 +1,12 @@
 // "Winner" tiles. Each one writes small functions: the first is `who wins` (a list of players, called by the end rules),
 // then a score for one player. When the game has no score of its own the same score becomes `result.score`.
-import type { GameDefinition, VarDef } from '../../../../../engine/types'
-import { isNumberValue } from '../../../../../engine/values'
+import type { GameDefinition } from '../../../../../engine/types'
 import type { Question } from '../../recipes'
 import type { BlockKind, GenCtx, Output, Settings } from '../types'
+import { findTotal, numberProps, totalVar } from '../../total'
 import { optionsOf, playerPlaces, playerValues } from './end'
 
 const str = (s: Settings, k: string): string => String(s[k] ?? '')
-
-/** Piece properties with a number in them, across every piece type. */
-export function numberProps(d: GameDefinition): string[] {
-  const out = new Set<string>()
-  const scan = (o: Record<string, unknown> | undefined): void => { for (const [k, v] of Object.entries(o ?? {})) if (typeof v === 'number' || (Array.isArray(v) && v.length > 0 && v.every(x => typeof x === 'number'))) out.add(k) }
-  for (const c of d.components) {
-    scan(c.props)
-    scan(c.product as Record<string, unknown> | undefined)
-    for (const it of c.items ?? []) scan(it.props as Record<string, unknown> | undefined)
-    for (const v of c.vars ?? []) if (isNumberValue(v)) out.add(v.id)
-  }
-  return [...out]
-}
 
 /** Winners are those whose score is the highest (or lowest). A tie is shared, ends in a draw (nobody wins), or goes to whoever has the most of another value. */
 function winnersBody(score: string, best: 'max' | 'min', tie: string): string {
@@ -87,13 +74,15 @@ export const winPoints: BlockKind = {
     tieQ(d, s),
   ],
   generate(ctx, s): Output | { error: string } {
-    const z = str(s, 'place'); const prop = str(s, 'prop'); const t = str(s, 'tie')
+    const z = str(s, 'place'); const prop = str(s, 'prop'); const tie = str(s, 'tie')
     if (!(ctx.def.zones ?? []).some(x => x.id === z && x.scope === 'player')) return { error: 'Pick a place that exists.' }
-    if (!tieOk(ctx.def, t)) return { error: 'Pick a tie value that exists.' }
-    const id = ctx.id('vars', 'total')
-    // The running total is a value each player has, worked out from what they keep, and shown on the table; the winner reads it like any value.
-    const total: VarDef = { id, label: 'Total', scope: 'player', compute: prop === '' ? `count(player.${z})` : `sum(player.${z}, c => c.${prop})`, show: true }
-    return { ...build(ctx, 'playerScore', 'max', `p.${id}`, t), vars: [total] }
+    if (!tieOk(ctx.def, tie)) return { error: 'Pick a tie value that exists.' }
+    // The running total is a value each player has, worked out from what they keep and shown on the table; the winner reads it like any value.
+    // One the designer already made (the same place and number) is read as it is; otherwise this makes it.
+    const t = { place: z, prop }
+    const mine = findTotal(ctx.def, t)
+    const id = mine?.id ?? ctx.id('vars', 'total')
+    return { ...build(ctx, 'playerScore', 'max', `p.${id}`, tie), ...(mine ? {} : { vars: [totalVar(ctx.def, id, t)] }) }
   },
 }
 

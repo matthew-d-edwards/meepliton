@@ -1,16 +1,19 @@
 // The one list of values: what a piece type, a zone or a board's spaces or links remember (format reference, 33.1).
 // An entry is a name, a kind (PropertyFields), who it is seen by (33.2) and, on a board, whether it is on the spaces or the links.
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import type { GameDefinition, ValueDef, VarDef } from '../../../engine/types'
 import { valuesOf, withValues } from '../../../engine/values'
 import type { ValueOwner } from '../../../engine/values'
 import { useDesigner, useFieldDiagnostics, fieldId } from '../context'
-import { CheckField, TextField, uniqueId } from '../fields'
+import { CheckField, SelectField, TextField, uniqueId } from '../fields'
 import { ExprSlot } from '../slots/RuleSlot'
 import { DiagnosticList } from '../ui'
 import { DECLARED_KINDS, addDeclaredValue, slug } from '../workshop/commands'
+import { numberProps, readTotal, totalCompute } from '../workshop/total'
+import type { Total } from '../workshop/total'
 import { usesOf } from '../workshop/model'
 import { useRuleText } from '../workshop/advanced'
+import { WorkshopContext } from '../workshop/ctx'
 import { Fold } from '../workshop/drawer/Fold'
 import { Group, Pick, Seg } from '../workshop/drawer/controls'
 import { tableAfterWho } from '../workshop/drawer/placeModel'
@@ -35,6 +38,7 @@ function Entry({ path, def, v, home, canOwn, onChange, onRemove, otherIds }: {
   path: string; def: GameDefinition; v: Row; home: ValueOwner['kind']; canOwn: boolean; onChange: (n: Row) => void; onRemove: () => void; otherIds: string[]
 }) {
   const { readOnly } = useDesigner()
+  const ws = useContext(WorkshopContext)
   const { id, on, visibility, scope, label, show, compute, display, icon, when, ...decl } = v
   const set = (patch: Partial<Row>): void => {
     const n: Row = { ...v, ...patch }
@@ -42,6 +46,16 @@ function Entry({ path, def, v, home, canOwn, onChange, onRemove, otherIds }: {
     onChange(n)
   }
   const calc = compute !== undefined
+  // Worked out from the pieces kept in a place: no rule changes it, and the place says whose it is.
+  const total = home === 'game' ? readTotal(def, { scope: scope ?? 'shared', compute }) : null
+  const calculated = (formula: string, whose: VarDef['scope'] | undefined = scope): Row => {
+    const n: Row = { id: v.id, ...(whose ? { scope: whose } : {}) }
+    if (label) n.label = label; if (show) n.show = show; if (when !== undefined) n.when = when
+    if (visibility && (whose === 'player' || visibility !== 'owner')) n.visibility = visibility
+    n.compute = formula
+    return n
+  }
+  const asTotal = (t: Total): Row => calculated(totalCompute(def, t), def.zones.find(z => z.id === t.place)?.scope)
   // A formula is typed text: it waits behind "Show rule text" (unless the value already has one).
   const ruleText = useRuleText()
   return (
@@ -54,18 +68,30 @@ function Entry({ path, def, v, home, canOwn, onChange, onRemove, otherIds }: {
           set(next !== v.id ? { id: next, label: x } : { label: x })
         }} />
         : <TextField path={`${path}.id`} slug label="Name" value={v.id} onChange={x => { if (x !== v.id && !otherIds.includes(x)) set({ id: x }) }} />}
-      {home === 'game' && (
+      {home === 'game' && !total && (
         <Seg<'shared' | 'player'> label="Whose" name={v.id} value={scope === 'player' ? 'player' : 'shared'} disabled={readOnly}
           options={[{ value: 'shared', label: 'Game' }, { value: 'player', label: 'Each player' }]}
           onChange={x => set({ scope: x, visibility: x === 'shared' && visibility === 'owner' ? undefined : visibility })} />
       )}
-      {home === 'game' && (ruleText || calc) && (
+      {home === 'game' && !total && (ruleText || calc) && (
         <CheckField path={`${path}.compute`} label="Calculated" readOnly={readOnly} checked={calc}
-          onChange={x => { const n: Row = { id: v.id, ...(scope ? { scope } : {}) }; if (label) n.label = label; if (show) n.show = show; if (visibility) n.visibility = visibility; if (when !== undefined) n.when = when; if (x) n.compute = ''; else n.initial = 0; onChange(n) }} />
+          onChange={x => { if (x) onChange(calculated('')); else { const n = calculated(''); delete n.compute; n.initial = 0; onChange(n) } }} />
       )}
-      {calc
+      {calc && !total
         ? <ExprSlot path={`${path}.compute`} label="Formula" value={compute} params={scope === 'player' ? ['player'] : []} onChange={x => set({ compute: x ?? '' })} />
-        : <PropertyFields path={path} value={decl as Decl} noun="value" readOnly={readOnly} def={def} onChange={n => onChange(withDecl(v, n))} />}
+        : (
+          <PropertyFields path={path} value={decl as Decl} noun="value" readOnly={readOnly} def={def} onChange={n => onChange(withDecl(total ? { ...v, compute: undefined } : v, n))}
+            extra={home === 'game' ? {
+              label: def.zones.length === 0 ? 'A total of pieces in a place (add a place first)' : 'A total of pieces in a place', active: total !== null, disabled: def.zones.length === 0,
+              onPick: () => onChange(asTotal({ place: (def.zones.find(z => z.scope === (scope ?? 'shared')) ?? def.zones[0]).id, prop: numberProps(def)[0] ?? '' })),
+              children: total && (
+                <>
+                  <SelectField path={`${path}.compute`} label="Total of" value={total.prop} options={[{ value: '', label: 'How many pieces' }, ...numberProps(def).map(p => ({ value: p, label: p }))]} onChange={p => onChange(asTotal({ ...total, prop: p }))} />
+                  <SelectField path={`${path}.place`} label="In" value={total.place} options={def.zones.map(z => ({ value: z.id, label: z.label || z.id }))} onChange={z => onChange(asTotal({ ...total, place: z }))} />
+                </>
+              ),
+            } : undefined} />
+        )}
       <SeenBy name={v.id} seen={visibility ?? 'public'} canOwn={canOwn} disabled={readOnly} onSeen={x => set({ visibility: x === 'public' ? undefined : x })} />
       {home === 'board' && (
         <Seg<'space' | 'link'> label="On" name={v.id} value={on === 'link' ? 'link' : 'space'} disabled={readOnly}
@@ -74,7 +100,7 @@ function Entry({ path, def, v, home, canOwn, onChange, onRemove, otherIds }: {
       )}
       {home === 'game' && <CheckField path={`${path}.show`} label="Show" readOnly={readOnly} checked={show ?? false} onChange={x => set({ show: x ? true : undefined })} />}
       <DiagnosticFor path={path} />
-      {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={onRemove}>Remove {id}</button>}
+      {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => (home === 'game' && ws ? ws.requestDelete({ kind: 'value', id }) : onRemove())}>Remove {id}</button>}
     </li>
   )
 }

@@ -1,5 +1,6 @@
 // Declaring a changeable value: what kind it is and what it may be (format reference, section 21.1).
 // The kind editor shared by every value (a game's, a player's, a piece's, a zone's, a board's); the list of them is ValueList.
+import type { ReactNode } from 'react'
 import type { GameDefinition, Json, PropertyDecl, PropertyType } from '../../../engine/types'
 import { CheckField, NumberField, SelectField, TextField, uniqueId } from '../fields'
 import { DiagnosticList, InfoButton } from '../ui'
@@ -100,10 +101,12 @@ function ChoiceRows({ path, d, onChange, readOnly }: { path: string; d: Decl; on
 }
 
 /** The kind picker and the fields that go with the kind. `startLabel` says what the starting value is called. */
-export function PropertyFields({ path, value: d, onChange, startLabel = 'Starts as', noun = 'value', readOnly, def }: {
+export function PropertyFields({ path, value: d, onChange, startLabel = 'Starts as', noun = 'value', readOnly, def, extra }: {
   path: string; value: Decl; onChange: (n: Decl) => void; startLabel?: string; noun?: string; readOnly: boolean; def: GameDefinition
+  /** One more kind in the picker, made elsewhere: while it is `active` its `children` stand where the fields of a kind would. */
+  extra?: { label: string; active: boolean; onPick: () => void; disabled?: boolean; children: ReactNode }
 }) {
-  const t = uiTypeOf(d)
+  const t: UiType | 'extra' = extra?.active ? 'extra' : uiTypeOf(d)
   const diags = useFieldDiagnostics(`${path}.initial`)
   const set = (patch: Decl): void => {
     const n: Decl = { ...d, ...patch }
@@ -129,7 +132,9 @@ export function PropertyFields({ path, value: d, onChange, startLabel = 'Starts 
   const initialNum = typeof d.initial === 'number' ? d.initial : d.min ?? 0
   return (
     <>
-      <SelectField path={`${path}.type`} label={`Kind of ${noun}`} value={t} options={UI_TYPES} onChange={v => onChange(changeUiType(d, v))} />
+      <SelectField path={`${path}.type`} label={`Kind of ${noun}`} value={t} options={extra ? [...UI_TYPES, { value: 'extra' as const, label: extra.label, disabled: extra.disabled }] : UI_TYPES}
+        onChange={v => { if (v === 'extra') extra?.onPick(); else onChange(changeUiType(d, v)) }} />
+      {t === 'extra' && extra?.children}
       {t === 'number' && (
         <>
           <NumberField path={`${path}.initial`} label={startLabel} value={initialNum} onChange={n => set({ initial: n })} />

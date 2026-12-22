@@ -9,6 +9,7 @@ import { generalNoun } from './sentence/picks'
 import { dieSets } from './sentence/dice'
 import { dropWidgetsOf } from './grid/gridModel'
 import { withSeatColour } from './sheet/faceModel'
+import { findTotal, totalVar } from './total'
 import { GAME, SECTIONS, Thing, indexOfThing, nameOf, sectionOf, thingForPath } from './model'
 
 export interface CmdResult {
@@ -283,16 +284,15 @@ export function limitPlace(def: GameDefinition, placeId: string, max = 5): CmdRe
     `${placeId}Limit`, `Added a limit: ${label} holds at most ${max}${filler ? `, checked when someone does ${filler.label || filler.id}` : ''}. Change the number if you like.`, 'if')
 }
 
-/** "Change it when...": a rule that adds one to a value after something happens. */
-export function changeValueWhen(def: GameDefinition, valueId: string, when: 'acted' | 'turn' | 'moved'): CmdResult | null {
-  const v = def.vars.find(x => x.id === valueId)
-  if (!v) return null
-  const who = when === 'acted' ? 'me' : when === 'turn' ? 'previous' : ''
-  const target = v.scope === 'player' ? `${who || 'me'}.${valueId}` : valueId
-  if (v.scope === 'player' && when === 'moved') return null
-  const text = `${target} = ${target} + 1;`
-  const label = when === 'acted' ? 'a player does an action' : when === 'turn' ? 'the turn passes' : 'a piece moves'
-  return addRule(def, { on: when, do: text }, `${valueId}Grows`, `Added a rule: when ${label}, ${valueId} goes up by 1. Change what happens or add a condition.`, 'do')
+/** A total of what is kept in a place (a player's, if the place is each player's): the one that adds up the same thing, else a new one, shown on the table. */
+export function addTotal(def: GameDefinition, place: string, prop: string): CmdResult | null {
+  const t = { place, prop }
+  const z = def.zones.find(x => x.id === place)
+  if (!z) return null
+  const mine = findTotal(def, t)
+  const id = mine?.id ?? uniqueId('total', [...ids(def.vars), ...ids(def.zones), ...ids(def.functions), ...ids(def.boards)])
+  const next = mine ? def : { ...def, vars: [...def.vars, totalVar(def, id, t)] }
+  return { def: next, select: { kind: 'value', id }, message: `${mine ? 'Already there' : 'Added'}: ${id} adds up ${prop === '' ? 'how many pieces are' : prop} in ${nameOf(def, { kind: 'place', id: place })}.` }
 }
 
 /** "Who goes first?": sets who the current player is when the game starts. */

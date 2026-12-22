@@ -153,20 +153,12 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
       const perPlayer = v?.scope === 'player'
       return [
         ...whenEntries(def, t),
-        E('changeWhen', 'Change it when...', 'add', {
-          children: [
-            E('cw-acted', 'A player does an action (adds 1)', 'add', { run: d => C.changeValueWhen(d, id, 'acted') }),
-            E('cw-turn', 'The turn passes (adds 1)', 'add', { run: d => C.changeValueWhen(d, id, 'turn') }),
-            E('cw-moved', 'A piece moves (adds 1)', 'add', { disabled: perPlayer ? 'Game values only' : undefined, run: d => C.changeValueWhen(d, id, 'moved') }),
-          ],
-        }),
         E('declare', 'Say what it can be...', 'change', { run: d => ({ def: d, select: t, focus: `vars[${def.vars.findIndex(x => x.id === id)}].type`, message: 'Choose what kind of value it is and what it may be.' }) }),
         E('icon', 'Give it an icon...', 'change', { ui: 'icons', description: 'A small picture beside its number.' }),
         E('start', 'Start at...', 'change', { run: d => C.setValue(d, id, {}, `Choose where ${id} starts.`) }),
         E('private', perPlayer ? 'Make it private to each player' : 'Hide it from everyone', 'change', { run: d => C.setValue(d, id, { visibility: perPlayer ? 'owner' : 'hidden' }, `${id} is now hidden from other players.`) }),
         E('public', 'Make it public', 'change', { run: d => C.setValue(d, id, {}, `${id} is public.`, ['visibility']) }),
         E('show', v?.show ? 'Hide it on the table' : 'Show it on the table', 'change', { run: d => C.setValue(d, id, { show: !v?.show }, v?.show ? `${id} is no longer shown.` : `${id} is now shown on the table.`) }),
-        E('calc', 'Calculate it from other things', 'change', { run: d => C.setValue(d, id, { compute: '' }, `${id} is now calculated. Say how.`, ['initial']) }),
         ...organise(def, t, false),
       ]
     }
