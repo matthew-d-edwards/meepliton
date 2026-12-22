@@ -66,3 +66,13 @@ describe('a start space with no label', () => {
     expect(spaceWord('2,0')).toBe('row 3, column 1')
   })
 })
+
+describe('menus keep their order as the game grows', () => {
+  it('what Game end offered before is still offered, in the same order, after a die and a value are added', () => {
+    const ids = (d: GameDefinition): string[] => endMenu(d).entries.flatMap(e => (e.children ?? []).map(c => c.id.split(':').slice(0, 2).join(':') + ':' + c.id.split(':').pop()))
+    const before = ids(track())
+    const after = ids(add(add(track(), 'dice'), 'value'))
+    expect(before.length).toBeGreaterThan(1)
+    expect(after.filter(x => before.includes(x))).toEqual(before)
+  })
+})
