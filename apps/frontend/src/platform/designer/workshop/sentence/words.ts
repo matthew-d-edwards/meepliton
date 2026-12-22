@@ -10,7 +10,7 @@ import { Arg, isLambda, isRef, keyOf, readEmptiness, readHasOneOf, readMatchTop 
 import { type Env, knownProps } from './env'
 import { dieOfRoll } from './dice'
 import { generalNoun, inNouns, itemsOf, pickClass, placeNoun, singular, tokensIn } from './picks'
-import { type Deal, Pattern, directionWord, readDealTo, readDraw, readEachPainted, readPainted, readPattern, readTop } from './patterns'
+import { type Deal, Pattern, directionWord, readDealTo, readDraw, readFaceUp, readEachPainted, readPainted, readPattern, readTop } from './patterns'
 
 type Node = Exclude<Expr, string | number | boolean | null>
 
@@ -990,6 +990,8 @@ function step(s: Stmt, cx: Cx, brief: boolean): string {
     }
     case 'assign': return assignStep(s, cx)
     case 'foreach': {
+      const up = readFaceUp(s)
+      if (up) return `Turn every ${generalNoun(cx.env.def)} in ${say(up, cx)} face up`
       const deal = readDealTo(s, cx.env.def)
       const painted = readPainted(s)
       const each = readEachPainted(s)
@@ -1055,7 +1057,7 @@ function eachPhrase(s: Extract<Stmt, { op: 'foreach' }>, cx: Cx, withList: boole
 interface Brief { each: Extract<Stmt, { op: 'foreach' }> | null; eachCx: Cx; conds: string[]; act: string; /** The loop's item as the action calls it, to fold the loop into the action. */ item?: string }
 
 function briefParts(s: Stmt, cx: Cx): Brief {
-  if (s.op === 'foreach' && (readDealTo(s, cx.env.def) || readPainted(s) || readEachPainted(s))) return { each: null, eachCx: cx, conds: [], act: step(s, cx, true) }
+  if (s.op === 'foreach' && (readDealTo(s, cx.env.def) || readPainted(s) || readEachPainted(s) || readFaceUp(s))) return { each: null, eachCx: cx, conds: [], act: step(s, cx, true) }
   if (s.op === 'foreach') {
     const inner = leadStep(s.do)
     const local = loopLocal(s.var, s.in, cx, s.do)

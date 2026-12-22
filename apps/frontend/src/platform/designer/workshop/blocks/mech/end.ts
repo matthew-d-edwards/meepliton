@@ -1,6 +1,9 @@
 // "Ends when" tiles. Each one writes whole rules that end the game: standing (`on: always`), or after a move (`on: acted`) for "becomes empty", which a place that starts empty must not trigger before anything was dealt.
 import type { GameDefinition } from '../../../../../engine/types'
 import type { Question } from '../../recipes'
+import { andJoin, not } from '../../sentence/ast'
+import { findTotal } from '../../total'
+import { keepOf, KEEP, nobodyActs, wantsMore } from './keepRule'
 import type { BlockKind, GenCtx, Output, Settings } from '../types'
 
 export const optionsOf = (list: { id: string; label?: string }[]): { value: string; label: string }[] => list.map(x => ({ value: x.id, label: x.label || x.id }))
@@ -93,4 +96,23 @@ export const endTurns: BlockKind = {
   },
 }
 
-export const END_KINDS: BlockKind[] = [endPile, endHand, endReach, endTurns]
+/** The places that keep drawing by themselves once everyone is done: the game can end when one of them stops. */
+const keeping = (d: GameDefinition): { id: string; label?: string }[] => (d.builder?.blocks ?? []).filter(b => b.kind === KEEP && b.set.when === 'done').map(b => ({ id: String(b.set.to), label: labelOf(d.zones ?? [], String(b.set.to)) }))
+
+export const endKeep: BlockKind = {
+  kind: 'end.keep', group: 'end', title: 'Stops drawing', icon: '\u21E9', tip: 'The game ends when a place that keeps drawing has finished', derived: true,
+  askWinner: true,
+  start: d => (keeping(d).length === 0 ? { reason: 'Add Keep drawing first' } : { set: { place: keeping(d)[0].id } }),
+  controls: (d, s): Question[] => [{ id: 'place', label: 'Place', kind: 'choice', options: optionsOf(keeping(d)), default: str(s, 'place') }],
+  generate(ctx, s): Output | { error: string } {
+    const z = str(s, 'place')
+    const k = keepOf(ctx.def, z)
+    if (!k || k.set.when !== 'done') return { error: 'Pick a place that keeps drawing.' }
+    const total = findTotal(ctx.def, { place: z, prop: String(k.set.prop ?? '') })
+    if (!total) return { error: 'The total it keeps is gone.' }
+    const more = wantsMore(String(k.set.from), num(k.set, 'n', 17), total.id)
+    return { rules: [{ id: ctx.id('rules', 'stopsDrawing'), on: 'always', if: andJoin([nobodyActs(), not(more)]), do: ending(ctx, `log(${text(`${labelOf(ctx.def.zones ?? [], z)} has finished drawing.`)});\n`, '[]') }] }
+  },
+}
+
+export const END_KINDS: BlockKind[] = [endPile, endHand, endReach, endTurns, endKeep]

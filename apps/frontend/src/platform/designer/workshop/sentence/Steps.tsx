@@ -22,7 +22,7 @@ import { MessageEditor, readMessage, writeMessage } from './LogMessage'
 import { hasPhrase, sayCond, sayExpr, sayStep, spaced } from './words'
 import { dieOfRoll } from './dice'
 import { generalNoun, itemsOf, nounsAt, tokensIn } from './picks'
-import { Deal, Draw, Track, readDealTo, readDraw, readEachPainted, readPainted, readPattern, readTop, readTrack, writeDeal, writeDraw, writeTrack } from './patterns'
+import { Deal, Draw, Track, readDealTo, readDraw, readFaceUp, readEachPainted, readPainted, readPattern, readTop, readTrack, writeDeal, writeDraw, writeTrack } from './patterns'
 
 type Set<T> = (n: T) => void
 
@@ -617,6 +617,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
   }
   if (s.op === 'foreach') {
     if (readPainted(s) || readEachPainted(s)) return null
+    if (readFaceUp(s)) return <>Turn every {generalNoun(env.def)} in <ListSlot label="Which place" node={s.in} env={env} ro={ro} onChange={n => set({ ...s, in: n })} /> face up</>
     const deal = readDealTo(s, env.def)
     if (deal) return dealSentence(deal, env, set, ro)
     const inList = s.in

@@ -467,3 +467,10 @@ export function readTrack(args: unknown[]): Track | null {
   if (!isBin(last, '-') || last.right !== 1 || !isCall(last.left, 'count') || keyOf(last.left.args[0]) !== keyOf(call('spaces', board))) return null
   return { piece, n: sum.right as Expr, board }
 }
+
+/** `foreach c in place { reveal(c, "place") }`: every piece of a place turned face up (as its place shows it). */
+export function readFaceUp(s: Stmt): Expr | null {
+  const r = s.op === 'foreach' && s.do.length === 1 ? s.do[0] : null
+  return s.op === 'foreach' && r && r.op === 'do' && r.fn === 'reveal' && r.args.length === 2 && isRef(r.args[0], s.var) && isWord(r.args[1], 'place') ? s.in : null
+}
+export const faceUpStep = (place: Expr): Stmt => ({ op: 'foreach', var: 'c', in: place, do: [cmd('reveal', ref('c'), lit('place'))] })

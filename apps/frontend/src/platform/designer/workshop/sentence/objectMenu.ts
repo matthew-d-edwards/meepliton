@@ -9,7 +9,7 @@ import { addEventRule } from '../rules/addWhen'
 import { EventChoice, eventPhrase, eventWords, lastSpaceOf, spaceProps } from '../rules/events'
 import { valueIds } from '../../../../engine/values'
 import { assign, bin, call, cmd, get, hasOneOfYours, isGet, isNothing, isRef, isSomething, keyOf, lambda, lit, not, orJoin, ref } from './ast'
-import { HOOKS, dealFromTop, directionsOfBoard, startPattern, writeDeal, writePattern, writeTrack } from './patterns'
+import { HOOKS, dealFromTop, directionsOfBoard, faceUpStep, startPattern, writeDeal, writePattern, writeTrack } from './patterns'
 import { amountKinds, generalNoun, itemsOf, pickClass, singular } from './picks'
 import { Env, HIDDEN_COLUMNS, baseEnv, envForAction, noPlayerHere, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, inputKindsOf, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { GAME } from '../model'
@@ -26,6 +26,7 @@ import { kindOf, kindsIn } from '../blocks/registry'
 import { namesIn } from '../blocks/movesOf'
 import type { Settings } from '../blocks/types'
 import { addBlock } from '../blocks/blockModel'
+import { KEEP, keepOf } from '../blocks/mech/keepRule'
 import { addEndRule, lineBoard, lineReason } from '../blocks/endRules'
 import { placementsOf } from '../boardEdit/placing'
 
@@ -150,6 +151,8 @@ function placeActions(env: Env, id: string): Starter<Stmt>[] {
     if (hand !== undefined && me) out.push({ id: `draw-${id}`, label: 'Draw', make: mk(() => dealFromTop(ref(id), get(env.noMe && env.turnPassed === 'yes' ? call('prev', ref('me')) : ref('me'), hand), 1)) })
     if (hand !== undefined) out.push({ id: `deal-${id}`, label: 'Deal', make: mk(() => { const nm = freshName(env, 'p'); return writeDeal({ v: nm, pile: ref(id), hand, n: 5 }) }) })
     if (others[0] !== undefined) out.push({ id: `layout-${id}`, label: 'Lay out', make: mk(() => dealFromTop(ref(id), ref(others[0]), 3)) })
+    // A place that only takes pieces in (a dealer, a table) can have them turned over; a pile or a supply is dealt from.
+    if (!env.def.components.some(c => c.zone === id)) out.push({ id: `faceUp-${id}`, label: `Turn every ${noun} face up`, make: mk(() => faceUpStep(ref(id))) })
     if (others[0] !== undefined) out.push({ id: `gather-${id}`, label: 'Gather into', make: mk(() => cmd('move', ref(others[0]), ref(id))) })
   }
   // The top piece goes on to another place: one row, starting at the first place (the new move's chip changes it).
@@ -634,6 +637,15 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
       const z = def.zones.find(x => x.id === obj.id)
       if (!z) return out
       out.push(ofChoice(def, 'arrives', 'Arrives', { id: 'arrives', place: obj.id }), ofChoice(def, 'leaves', 'Leaves', { id: 'leaves', place: obj.id }))
+      // A shared place that takes pieces from a pile by itself, until its total is high enough (a dealer, a market).
+      const piles = def.zones.filter(x => x.scope === 'shared' && x.id !== z.id && def.components.some(c => c.zone === x.id))
+      if (z.scope === 'shared' && piles.length > 0 && !def.components.some(c => c.zone === z.id) && !keepOf(def, z.id)) {
+        const from = (piles.find(x => /deck|draw|pile|stock/i.test(x.id)) ?? piles[0]).id
+        const props = numberProps(def)
+        const set: Settings = { from, to: z.id, prop: props.find(p => /point|score|value/i.test(p)) ?? props[0] ?? '', n: 17, when: 'done' }
+        const phrase = `Keep drawing from ${zoneLabel(def, from)} to ${z.label || spaced(z.id)} until its total is 17 or more`
+        out.push({ id: 'keep', label: 'Keeps drawing', phrase, run: d => { const r = addBlock(d, KEEP, set); return 'error' in r ? null : { def: r.def, message: `Added: ${phrase}. Change the number if you like.` } } })
+      }
       if (z.scope === 'shared') out.push(ofChoice(def, 'empty', 'Becomes empty', { id: 'changes', of: `count(${obj.id})` }, bin('==', ref('new'), 0), undefined, `${z.label || spaced(z.id)} becomes empty`))
       // A player's own place: true as soon as any player has none left in it.
       else out.push(ofChoice(def, 'empty', 'Becomes empty', { id: 'done' }, call('any', ref('players'), lambda('p', bin('==', call('count', get(ref('p'), obj.id)), 0))), undefined, `A player has no ${generalNoun(def)}s in ${z.label || spaced(z.id)}`))
@@ -738,7 +750,7 @@ export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }):
       if (!z || !(def.components.some(c => c.zone === z.id && !dice.includes(c.id)) || (!dice.some(d => def.components.find(c => c.id === d)?.zone === z.id) && namesIn([def.actions, def.rules, def.setup]).has(z.id)))) return []
       const name = z.label || spaced(z.id)
       return z.scope === 'shared'
-        ? [blockEnd('pile', 'Runs out', `${name} runs out`, 'end.pile', { place: z.id }, 'the game ends')]
+        ? [blockEnd('pile', 'Runs out', `${name} runs out`, 'end.pile', { place: z.id }, 'the game ends'), ...(keepOf(def, z.id)?.set.when === 'done' ? [blockEnd('stops', 'Stops drawing', `${name} stops drawing`, 'end.keep', { place: z.id }, 'the game ends')] : [])]
         : [blockEnd('hand', 'Is empty', `A player\u2019s ${name} is empty`, 'end.hand', { place: z.id }, 'they win')]
     }
     case 'value': {
