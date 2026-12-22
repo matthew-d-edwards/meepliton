@@ -190,7 +190,7 @@ export function BoardSection({ section, def, readOnly, commit, table, showProble
         <div className="dz-gr-main dz-centre">
           <GridCanvas
             ref={canvas} layout={layout} zoom={zoom} preview={table.preview} seat={table.seat} selId={selId} setSelId={setSelId}
-            onShowProblems={showProblems} problemCount={diagnostics.length}
+            onShowProblems={showProblems} diagnostics={diagnostics}
             onEditBoard={id => { select(GAME); setEdit({ boardId: id, tool: 'paint' }) }}
           />
           <Box

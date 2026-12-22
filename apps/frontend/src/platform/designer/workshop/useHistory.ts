@@ -20,7 +20,33 @@ export interface History {
   reset: (def: GameDefinition) => void
 }
 
-export function useHistory(initial: GameDefinition | null): History {
+/** The same text for the same game whatever order the keys came in (a saved game is read back with its keys sorted). */
+const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (x !== null && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x))
+
+const KEEP = 40
+const KEEP_CHARS = 2_000_000
+
+/** The saved steps of this game from earlier in this browser session, or null. They count only when they end where the game now stands. */
+function restore(key: string | undefined, now: GameDefinition): { entries: HistoryEntry[]; index: number } | null {
+  if (!key) return null
+  try {
+    const s = JSON.parse(sessionStorage.getItem(`dz-undo:${key}`) ?? 'null') as { entries: HistoryEntry[]; index: number } | null
+    const at = s?.entries[s.index]
+    return s && at && canon(at.def) === canon(now) ? s : null
+  } catch { return null }
+}
+
+function keep(key: string | undefined, s: { entries: HistoryEntry[]; index: number }): void {
+  if (!key) return
+  try {
+    let entries = s.entries.slice(-KEEP)
+    let text = JSON.stringify({ entries, index: s.index - (s.entries.length - entries.length) })
+    while (text.length > KEEP_CHARS && entries.length > 2) { entries = entries.slice(1); text = JSON.stringify({ entries, index: Math.max(0, s.index - (s.entries.length - entries.length)) }) }
+    sessionStorage.setItem(`dz-undo:${key}`, text)
+  } catch { /* storage full or off: undo then lasts until the page is left */ }
+}
+
+export function useHistory(initial: GameDefinition | null, storeKey?: string): History {
   const [state, setState] = useState<{ entries: HistoryEntry[]; index: number }>({ entries: [], index: -1 })
   const ref = useRef(state)
   ref.current = state
@@ -34,8 +60,13 @@ export function useHistory(initial: GameDefinition | null): History {
   // Seed once the definition has loaded.
   const seeded = useRef(false)
   useEffect(() => {
-    if (initial && !seeded.current) { seeded.current = true; reset(initial) }
+    if (!initial || seeded.current) return
+    seeded.current = true
+    const back = restore(storeKey, initial)
+    if (back) { ref.current = back; setState(back) } else reset(initial)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initial, reset])
+  useEffect(() => { if (seeded.current && state.entries.length > 0) keep(storeKey, state) }, [state, storeKey])
 
   const push = useCallback((label: string, def: GameDefinition, coalesce?: string) => {
     const now = Date.now()

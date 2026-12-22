@@ -38,6 +38,7 @@ import { UseList } from './UseList'
 import type { MenuEntry } from './menus'
 import { moveStage, removeStage } from './flow/flowModel'
 import { GAME, Thing, indexOfThing, itemsOfKind, nameOf, pathOfThing, problemsByThing, sectionOf, thingForPath, thingKey, usesOf } from './model'
+import { FirstProblem } from './FirstProblem'
 import { useHistory } from './useHistory'
 import { usePreview } from './usePreview'
 import { findRename, isIdentifier, renameRefs } from './rename'
@@ -56,7 +57,7 @@ import { SectionView } from './sections'
 import type { SectionProps } from './sections'
 import type { Variant } from './previewApi'
 
-interface Toast { id: number; text: string; show?: SectionId; back?: boolean }
+interface Toast { id: number; text: string; show?: SectionId; back?: boolean; /** Nothing changed, so there is nothing to undo. */ plain?: boolean }
 
 const isEditable = (el: EventTarget | null): boolean => {
   const n = el as HTMLElement | null
@@ -108,7 +109,7 @@ export default function WorkshopPage() {
   const navigate = useNavigate()
   const editor = useDefinitionEditor(id)
   const { definition, readOnly, dirty, diagnostics, saveState } = editor
-  const history = useHistory(definition)
+  const history = useHistory(definition, id)
   const wide = useMediaQuery('(min-width: 1101px)')
   const phone = useMediaQuery('(max-width: 699px)')
 
@@ -201,7 +202,7 @@ export default function WorkshopPage() {
     setAnnouncement('')
     window.setTimeout(() => setAnnouncement(msg), 30)
   }, [])
-  const showToast = useCallback((text: string) => { setToast({ id: ++toastId.current, text }) }, [])
+  const showToast = useCallback((text: string, plain?: boolean) => { setToast({ id: ++toastId.current, text, ...(plain ? { plain } : {}) }) }, [])
   useEffect(() => {
     if (!toast) return
     const h = window.setTimeout(() => setToast(t => (t && t.id === toast.id ? null : t)), 7000)
@@ -269,7 +270,7 @@ export default function WorkshopPage() {
     // the undo hint is said the first time only, so it does not repeat after every change.
     announce(toldUndo.current ? res.message : `${res.message} Undo with Control Z.`)
     toldUndo.current = true
-    showToast(label)
+    showToast(res.def === cur ? res.message : label, res.def === cur)
     return true
   }, [readOnly, applyDef, select, requestFocus, announce, showToast])
 
@@ -1046,6 +1047,7 @@ export default function WorkshopPage() {
               undo={{ can: history.canUndo && !readOnly, label: history.entries[history.index]?.label ?? '', run: undo }}
               redo={{ can: history.canRedo && !readOnly, label: history.entries[history.index + 1]?.label ?? '', run: redo }}
               problems={{
+                first: definition ? <FirstProblem def={definition} diags={diagnostics} commit={commit} readOnly={readOnly} onOpen={() => setProblemsOpen(true)} className="dz-bar-first" /> : null,
                 total: problemTotal, todo: todoTotal, hasError: errorCount > 0 || !!fault || entries.some(e => e.kind !== 'limit'), checking: check.state === 'waiting' || check.state === 'running',
                 open: problemsOpen, toggle: () => setProblemsOpen(o => !o), buttonRef: problemsBtn,
                 popover: problemsOpen ? (
@@ -1104,7 +1106,7 @@ export default function WorkshopPage() {
             {toast && (
               <div className="dz-toast" role="group" aria-label="Message">
                 <span>{toast.text}</span>
-                {history.canUndo && !readOnly && !toast.text.startsWith('Undid') && !toast.text.startsWith('Redid') && <button type="button" className="dz-link-btn" onClick={() => { undo(); setToast(null) }}>Undo</button>}
+                {history.canUndo && !readOnly && !toast.plain && !toast.text.startsWith('Undid') && !toast.text.startsWith('Redid') && <button type="button" className="dz-link-btn" onClick={() => { undo(); setToast(null) }}>Undo</button>}
                 {toast.back && <button type="button" className="dz-link-btn" onClick={() => { setToast(null); pickSection('try') }}>Back to Try it</button>}
                 {toast.show && <button type="button" className="dz-link-btn" onClick={() => { const to = toast.show as SectionId; setToast(null); pickSection(to) }}>Show in {SECTION_META[toast.show].label}</button>}
                 <button type="button" className="dz-icon-btn" aria-label="Dismiss" onClick={() => setToast(null)}>{'\u2715'}</button>

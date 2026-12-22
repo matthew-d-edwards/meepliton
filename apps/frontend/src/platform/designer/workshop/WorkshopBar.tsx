@@ -18,7 +18,7 @@ interface Props {
   save: { text: string; icon: string; state: string; dirty: boolean; run: () => void }
   undo: { can: boolean; label: string; run: () => void }
   redo: { can: boolean; label: string; run: () => void }
-  problems: { total: number; todo: number; hasError: boolean; checking: boolean; open: boolean; toggle: () => void; popover: ReactNode; buttonRef: RefObject<HTMLButtonElement> }
+  problems: { first?: ReactNode; total: number; todo: number; hasError: boolean; checking: boolean; open: boolean; toggle: () => void; popover: ReactNode; buttonRef: RefObject<HTMLButtonElement> }
   /** `tryFirst`: a game that needs other players is tried alone first, so Try it leads and Play now (a room that waits for people) follows. */
   play: { label: string; busy: boolean; run: () => void; tryFirst?: () => void }
   onBack: (e: MouseEvent<HTMLAnchorElement>) => void
@@ -59,6 +59,7 @@ export function WorkshopBar({ name, addOnOf, chip, onMakeCopy, readOnly, save, u
           <button type="button" className="dz-icon-btn dz-tap" disabled={!redo.can} onClick={redo.run} aria-label={redo.can ? `Redo: ${redo.label}` : 'Redo (nothing to redo)'} title="Redo (Ctrl+Shift+Z)"><Icon name="redo" /></button>
         </div>
       )}
+      {problems.first}
       <div className="dz-popwrap">
         <button type="button" ref={problems.buttonRef} className={`dz-quiet dz-problems-btn${problems.total > 0 ? ' dz-has-problems' : ''}${problems.total === 0 && problems.todo > 0 ? ' dz-has-todo' : ''}`} aria-expanded={problems.open} aria-controls="dz-problems-pop" aria-label={problemLabel}
           title={problemLabel} onClick={problems.toggle}>

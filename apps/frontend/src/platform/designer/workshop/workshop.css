@@ -389,3 +389,6 @@ button.dz-chip:hover { border-color: var(--neon-cyan); background: var(--surface
 
 /* The shared check box keeps its size inside a field. */
 .dz-field .dz-check input[type='checkbox'] { width: 20px; height: 20px; flex: none; }
+.dz-bar-first { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; max-width: 34ch; }
+.dz-first-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; text-align: left; }
+@media (max-width: 1100px) { .dz-bar-first { display: none; } }
