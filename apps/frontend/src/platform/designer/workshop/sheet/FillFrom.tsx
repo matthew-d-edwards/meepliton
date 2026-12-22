@@ -8,7 +8,7 @@ export function FillFrom({ model, col, onFill }: { model: SheetModel; col: strin
   const id = useId()
   const others = model.columns.filter(c => c !== col && model.rows.some(r => r.props?.[c] !== undefined))
   // The column that holds numbers (rank) is the likely source; else the first.
-  const guess = others.find(c => model.rows.some(r => typeof r.props?.[c] === 'number')) ?? others[0] ?? ''
+  const guess = others.find(c => model.rows.some(r => /^\d+$/.test(String(r.props?.[c] ?? '')))) ?? others[0] ?? ''
   const [from, setFrom] = useState(guess)
   const [typed, setTyped] = useState<Record<string, string>>({})
   if (others.length === 0) return null
