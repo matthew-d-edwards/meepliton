@@ -10,6 +10,7 @@ import { ExprSlot } from '../slots/RuleSlot'
 import { DiagnosticList } from '../ui'
 import { DECLARED_KINDS, addDeclaredValue, slug } from '../workshop/commands'
 import { usesOf } from '../workshop/model'
+import { useRuleText } from '../workshop/advanced'
 import { Fold } from '../workshop/drawer/Fold'
 import { Group, Pick, Seg } from '../workshop/drawer/controls'
 import { SeenBy } from '../workshop/drawer/WhoSees'
@@ -40,6 +41,8 @@ function Entry({ path, def, v, home, canOwn, onChange, onRemove, otherIds }: {
     onChange(n)
   }
   const calc = compute !== undefined
+  // A formula is typed text: it waits behind "Show rule text" (unless the value already has one).
+  const ruleText = useRuleText()
   return (
     <li className="dz-subitem" aria-label={v.id}>
       {home === 'game'
@@ -55,7 +58,7 @@ function Entry({ path, def, v, home, canOwn, onChange, onRemove, otherIds }: {
           options={[{ value: 'shared', label: 'Game' }, { value: 'player', label: 'Each player' }]}
           onChange={x => set({ scope: x, visibility: x === 'shared' && visibility === 'owner' ? undefined : visibility })} />
       )}
-      {home === 'game' && (
+      {home === 'game' && (ruleText || calc) && (
         <CheckField path={`${path}.compute`} label="Calculated" readOnly={readOnly} checked={calc}
           onChange={x => { const n: Row = { id: v.id, ...(scope ? { scope } : {}) }; if (label) n.label = label; if (show) n.show = show; if (visibility) n.visibility = visibility; if (when !== undefined) n.when = when; if (x) n.compute = ''; else n.initial = 0; onChange(n) }} />
       )}

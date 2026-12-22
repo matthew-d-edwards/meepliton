@@ -7,7 +7,6 @@ import * as C from '../commands'
 import type { MenuEntry } from '../menus'
 import { addEventRule } from '../rules/addWhen'
 import { EventChoice, eventPhrase, lastSpaceOf, spaceProps } from '../rules/events'
-import type { SectionId } from '../sectionMap'
 import { valueIds } from '../../../../engine/values'
 import { assign, bin, call, cmd, get, hasOneOfYours, isGet, isNothing, isRef, isSomething, keyOf, lambda, lit, not, ref } from './ast'
 import { HOOKS, dealFromTop, directionsOfBoard, startPattern, writePattern, writeTrack } from './patterns'
@@ -44,13 +43,9 @@ export interface Starter<T> {
   canDo?: boolean
   /** The kind heading a first-level object sits under. */
   heading?: string
-  /** Picking it opens this section instead (the thing it needs is made there). */
-  go?: SectionId
   /** The step needs a pick of a space on this move; it is made first, then handed to `make`. */
   newPick?: { start: string; from: string }
   makeWith?: (pick: Expr) => T
-  /** Picking it makes a value of the game, then opens the menu again (nothing to put in the step yet). */
-  makes?: 'value'
   /** A verb the game cannot do yet: it is listed greyed, with what it needs; picking it adds that (a palette item) and the menu opens again. */
   adds?: string
 }
@@ -78,13 +73,6 @@ export { freshName }
 function pieceNouns(env: Env): string[] {
   return [...env.params.filter(p => isPiecePick(p, env)).map(p => p.name), ...env.pieceVars]
 }
-
-const MAKE_ROWS: { id: string; label: string; go?: SectionId; makes?: 'value'; has: (env: Env) => boolean }[] = [
-  { id: 'make-pile', label: 'Make a pile\u2026', go: 'board', has: env => sharedPlaces(env).length > 0 },
-  { id: 'make-hand', label: 'Make a hand\u2026', go: 'board', has: env => playerPlaces(env).length > 0 },
-  { id: 'make-board', label: 'Make a board\u2026', go: 'board', has: env => (env.def.boards ?? []).length > 0 },
-  { id: 'make-value', label: 'Make a value\u2026', makes: 'value', has: env => env.def.vars.length > 0 },
-]
 
 // ── The objects ──────────────────────────────────────────────────────────────
 
@@ -361,7 +349,6 @@ export function stepMenu(env: Env): Starter<Stmt>[] {
     if (kids.length > 0) out.push({ id: `obj-${o.kind}-${o.id}`, label: o.label, heading: o.heading, here: here.has(o.id) || next || undefined, children: kids })
   }
   out.push(...missingVerbs(env, leafLabels(out)))
-  for (const m of MAKE_ROWS) if (!m.has(env) && (env.actionId !== undefined || env.events.length > 0 || noPlayerHere(env))) out.push({ id: m.id, label: m.label, heading: 'Make', go: m.go, makes: m.makes })
   const a = somePlace(env)
   // The first test is chosen when the step is made, from the same menu "Add condition" has: there is no placeholder test to rewrite.
   const wrapIf = (c: Starter<Expr>): Starter<Stmt> => ({ ...c, makeWith: undefined, make: c.make ? mk(() => ({ op: 'if', cond: (c.make as () => Expr)(), then: [] } as Stmt)) : undefined, children: c.children?.map(wrapIf) })

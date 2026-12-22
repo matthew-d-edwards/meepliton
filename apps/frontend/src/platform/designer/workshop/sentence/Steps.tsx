@@ -693,11 +693,9 @@ export function StepList({ steps, env, onChange, ro, addLabel = 'Add step', add 
       </li>,
     )
   })
-  // An entry that jumps to Board & pieces ("Make a pile"), or that puts a piece on a space the move has no pick of yet: the pick is made first.
+  // An entry that adds what it needs (a greyed verb), or that puts a piece on a space the move has no pick of yet: the pick is made first.
   const special = (st: Starter<Stmt>): boolean => {
     if (st.adds) { ws?.commit(addsLabel(st.adds), stay(addCmd(st.adds))); return true }
-    if (st.go) { ws?.goSection(st.go); return true }
-    if (st.makes === 'value') { ws?.commit('Add a value', d => C.addValue(d)); return true }
     if (!st.newPick || !st.makeWith || !ws) return false
     const made = C.makeHere(ws.def, { kind: 'pick', actionId: cur.actionId, start: st.newPick.start, from: st.newPick.from }, st.newPick.start)
     if (!made) return false

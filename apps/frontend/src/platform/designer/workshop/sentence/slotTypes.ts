@@ -9,7 +9,8 @@ import { Choice, Env, amountPicks, boardChoices, choicesFor, noPlayerHere, decla
 import { spaced } from './words'
 import { EnvParam, generalNoun, itemsOf, pickClass, walkItems } from './picks'
 import { bareWords, directWho, whoOf, withWho } from './who'
-import { PATTERNS, readPattern } from './patterns'
+import { PATTERNS, readPattern, writePattern } from './patterns'
+import { dieSets } from './dice'
 
 /**
  * `unknown` means the type cannot be told: the slot offers its short menu.
@@ -609,6 +610,18 @@ export function thingEntries(env: Env, want: SlotType): SlotItem[] {
       for (const c of choicesFor(env, 'number')) {
         if (isCall(c.node, 'count') && !isRef(c.node.args[0], 'players')) continue
         if (fits(c)) add(c)
+      }
+      // Where a player's piece is on a track is a number too: no separate score is needed to race.
+      const tracks = (env.def.boards ?? []).filter(b => b.id && b.generate?.kind === 'track' && b.scope !== 'player')
+      const who = ref(env.noMe ? 'current' : 'me')
+      if (!noPlayer && tracks.length > 0 && env.def.components.some(c => c.scope === 'player' && !dieSets(env.def).some(d => d.id === c.id))) {
+        for (const b of tracks) {
+          const named = tracks.length > 1 ? ` of ${b.label || spaced(b.id)}` : ''
+          for (const [id, label] of [['whereYouAre', `the space your piece is on${named}`], ['spacesLeft', `the spaces left to the end${named}`]]) {
+            const node = writePattern(id, { who, board: ref(b.id) }, env)
+            if (!seen.has(leafId(node))) { seen.add(leafId(node)); out.push({ id: leafId(node), label, group: H.spaces, node, rank: headingIndex(H.spaces) * 100 + out.length }) }
+          }
+        }
       }
       // A column of a piece that is a number ("its value").
       // and the top piece of any place: "Top of Pile's value".

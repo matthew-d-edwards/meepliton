@@ -26,8 +26,8 @@ import { addItem } from '../palette/items'
 describe('a blank game', () => {
   it('offers only the built-in objects, the Make rows and the general steps', () => {
     const top = stepStarters(baseEnv(blank, { actionId: 'x' }))
-    expect(labels(top)).toEqual(['Players', 'Game', 'Move \u2014 needs a track', 'Roll \u2014 needs a die', 'Draw or deal \u2014 needs a hand', 'Shuffle \u2014 needs a pile', 'Set or add \u2014 needs a value', 'Make a pile\u2026', 'Make a hand\u2026', 'Make a board\u2026', 'Make a value\u2026', 'If\u2026', 'Repeat for each\u2026', 'Remember\u2026'])
-    expect(top.find(s => s.id === 'make-pile')?.go).toBe('board')
+    expect(labels(top)).toEqual(['Players', 'Game', 'Move \u2014 needs a track', 'Roll \u2014 needs a die', 'Draw or deal \u2014 needs a hand', 'Shuffle \u2014 needs a pile', 'Set or add \u2014 needs a value', 'If\u2026', 'Repeat for each\u2026', 'Remember\u2026'])
+    expect(top.some(s => s.id.startsWith('make-'))).toBe(false)
   })
   it('keeps every verb findable: a verb the game lacks the thing for is listed with what it needs, and adds it', () => {
     const top = stepStarters(baseEnv(blank, { actionId: 'x' }))

@@ -37,7 +37,7 @@ describe('the Move… presets read back as they were chosen', () => {
 
 import { PATTERNS, directionWord, directionsOfBoard, readPattern, startPattern, writePattern } from './patterns'
 import { bin, call, isLambda, lambda, lit, not } from './ast'
-import { typeOf } from './slotTypes'
+import { thingEntries, typeOf } from './slotTypes'
 import { sayExpr } from './words'
 
 const boardDef = {
@@ -61,6 +61,8 @@ describe('the patterns table', () => {
     ray: { from: ref('s'), dir: { op: 'lit', value: 's' } },
     directions: { board: ref('grid') },
     piecesOn: { who: ref('me'), board: ref('grid') },
+    whereYouAre: { who: ref('me'), board: ref('grid') },
+    spacesLeft: { board: ref('grid'), who: ref('me') },
     theseDirs: { dirs: { op: 'list', items: [lit('nw'), lit('ne')] } as Expr },
     spacesFrom: { n: 2, from: ref('s'), dirs: ref('ds') },
     between: { from: ref('s'), to: ref('t') },
@@ -148,5 +150,22 @@ describe('a list cut down to what is empty reads as what it is', () => {
     expect(sayExpr(f(bin('==', call('count', ref('s')), 0)), benv)).toBe('the spaces of Board that are empty')
     expect(sayExpr(f(bin('>', call('count', ref('s')), 0)), benv)).toBe('the spaces of Board that have a piece')
     expect(sayExpr(f(writePattern('hasOneOf', { space: ref('s'), who: ref('me') }, benv)), benv)).toBe('the spaces of Board that have one of yours')
+  })
+})
+
+describe('where a piece is on a track is a number', () => {
+  const race = {
+    schemaVersion: 5, meta: { name: 'R', description: '', minPlayers: 2, maxPlayers: 2 },
+    components: [{ id: 'piece', zone: 'supply', scope: 'player', count: 1 }],
+    zones: [{ id: 'supply', label: 'Supply', scope: 'player', visibility: 'public', layout: 'row' }],
+    boards: [{ id: 'track', label: 'Track', generate: { kind: 'track', count: 10 } }],
+    vars: [], phases: [], rules: [], actions: [],
+  } as unknown as GameDefinition
+  it('is offered wherever a number is wanted, and says itself in words', () => {
+    const e = baseEnv(race, { actionId: 'x' })
+    const items = thingEntries(e, 'number').filter(i => i.group === 'Spaces')
+    expect(items.map(i => i.label)).toEqual(['the space your piece is on', 'the spaces left to the end'])
+    expect(sayExpr(items[0].node as Expr, e)).toBe('the space your piece is on in Track')
+    expect(sayExpr(items[1].node as Expr, e)).toBe('the spaces left to the end of Track')
   })
 })

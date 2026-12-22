@@ -209,6 +209,34 @@ export const PATTERNS: Pattern[] = [
   },
 
   {
+    // `sum(map(piecesOn(P, B), p => spaceOf(p).index + 1))`: the number of the space a player's piece is on (1 for the first), 0 with none on the board.
+    id: 'whereYouAre', gives: 'number',
+    say: b => [isMe(b.who) ? 'the space your piece is on in' : 'the space their piece is on in', { blank: 'board' }],
+    blanks: [{ key: 'who', as: 'player' }, { key: 'board', as: 'board' }],
+    write: (b, env) => { const p = freshName(env, 'p'); return call('sum', call('map', writePattern('piecesOn', b, env), lambda(p, bin('+', get(call('spaceOf', ref(p)), 'index'), 1)))) },
+    read: n => {
+      if (!isCall(n, 'sum') || n.args.length !== 1 || !isCall(n.args[0], 'map') || n.args[0].args.length !== 2 || !lam(n.args[0].args[1])) return null
+      const l = n.args[0].args[1]
+      if (!isBin(l.body, '+') || l.body.right !== 1 || !isGet(l.body.left) || l.body.left.prop !== 'index' || !isCall(l.body.left.target, 'spaceOf') || !isRef(l.body.left.target.args[0], l.param)) return null
+      const on = PATTERN_BY_ID.get('piecesOn')?.read(n.args[0].args[0])
+      return on ? { who: on.who, board: on.board } : null
+    },
+    start: env => ({ who: somePlayer(env), board: someBoard(env) }),
+  },
+  {
+    // `count(spaces(B)) - (the space your piece is on)`: how many spaces are left to the end of a track.
+    id: 'spacesLeft', gives: 'number',
+    say: b => ['the spaces left to the end of', { blank: 'board' }, ...(isMe(b.who) ? [] : ['for', { blank: 'who' }])],
+    blanks: [{ key: 'board', as: 'board' }, { key: 'who', as: 'player' }],
+    write: (b, env) => bin('-', call('count', call('spaces', b.board as Expr)), writePattern('whereYouAre', b, env)),
+    read: n => {
+      if (!isBin(n, '-') || !isCall(n.left, 'count') || !isCall(n.left.args[0], 'spaces')) return null
+      const w = PATTERN_BY_ID.get('whereYouAre')?.read(n.right)
+      return w && sameKey(w.board, n.left.args[0].args[0]) ? { board: w.board, who: w.who } : null
+    },
+    start: env => ({ who: somePlayer(env), board: someBoard(env) }),
+  },
+  {
     // `["nw", "ne"]`: some of the board's directions, ticked on chips.
     id: 'theseDirs', gives: 'list',
     say: () => ['these directions:', { blank: 'dirs' }],
