@@ -9,7 +9,7 @@ import { setSeen } from '../drawer/placeModel'
 import { useMediaQuery } from '../../ui'
 import { useWorkshop } from '../ctx'
 import { FirstProblem } from '../FirstProblem'
-import { GAME, Thing, thingKey } from '../model'
+import { GAME, Thing, pieceTypeOfCard, thingKey } from '../model'
 import { seatPlayerId } from '../previewApi'
 import type { PreviewState } from '../usePreview'
 import type { TableZoom } from '../useStageScale'
@@ -25,7 +25,7 @@ import './grid.css'
 
 const NOOP = (): void => undefined
 /** The preview marks each place it draws, so a click on one (inside a player's panel) finds it. */
-const placeAttrs = (selected: string): EditHost['attrs'] => (kind, id) => (kind === 'place' ? { 'data-dz-place': id, ...(selected === id ? { 'data-dz-on': 'true' } : {}) } : undefined)
+const placeAttrs = (selected: string): EditHost['attrs'] => (kind, id) => (kind === 'place' ? { 'data-dz-place': id, ...(selected === id ? { 'data-dz-on': 'true' } : {}) } : kind === 'piece' ? { 'data-dz-piece': id } : undefined)
 /** The width each layout is drawn at before it is scaled to fit. Desktop is wider than the 700 px breakpoint; phone is a phone. */
 const STAGE_W: Record<LayoutName, number> = { wide: 1280, phone: 390 }
 /** Empty rows kept below the last widget, so there is somewhere to drop. */
@@ -264,6 +264,10 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
     const inside = w.type === 'me' || w.type === 'players' ? placeAt(e.clientX, e.clientY) : null
     if (inside) { setSelId(null); ws.select({ kind: 'place', id: inside }); chosePlace.current = true; window.setTimeout(() => { chosePlace.current = false }, 300); return }
     select(w)
+    // A piece (a card, a token) clicked on the table is chosen: its own panel opens, and the box it sits in is still the one that moves.
+    const card = (e.target as HTMLElement).closest<HTMLElement>('[data-dz-piece]')?.dataset.dzPiece
+    const kind = card ? pieceTypeOfCard(def, card, preview.good?.players ?? def.meta.minPlayers) : null
+    if (kind) { ws.select({ kind: 'piece', id: kind }); chosePlace.current = true; window.setTimeout(() => { chosePlace.current = false }, 300) }
     if (readOnly) return
     const L = latest.current
     const p0 = cellAtClient(e.clientX, e.clientY)

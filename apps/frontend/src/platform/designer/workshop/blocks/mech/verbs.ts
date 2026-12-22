@@ -3,6 +3,7 @@
 import type { BoardDef, ComponentSet, GameDefinition, Json, ZoneDef } from '../../../../../engine/types'
 import { isToggleValue } from '../../../../../engine/values'
 import type { Question } from '../../recipes'
+import { tokensIn } from '../../sentence/picks'
 import { spaced } from '../../sentence/words'
 import { readSheet } from '../../sheet/sheetModel'
 import { validBlocks } from '../blockRead'
@@ -398,17 +399,19 @@ export const drawKind: BlockKind = {
     const lines: string[] = []
     // The log names the piece that was moved. More than one at a time: the player chooses how many, never more than the pile holds.
     const plural = spaced((def.components ?? []).find(c => c.zone === from.id)?.id ?? 'cards').toLowerCase()
+    // Pieces that are all alike and counted (tokens) are taken, not drawn: the move and its button are named from the piece.
+    const tokens = tokensIn(def, from.id)
     const one = plural.replace(/s$/, '')
     const most = Math.max(1, num(s, 'most', 1))
     const amount = most > 1 ? 'howMany' : '1'
     // The move itself comes first, in the plainest form (a draw from an empty pile takes nothing); the pile is filled again as soon as it runs out.
-    lines.push(`move(take(reverse(${from.id}), ${amount}), me.${to.id});\nlog(me.name + ${most > 1 ? `" takes " + str(howMany) + (howMany == 1 ? ${text(` ${one}.`)} : ${text(` ${plural}.`)})` : text(` draws a ${one}.`)});`)
+    lines.push(`move(take(reverse(${from.id}), ${amount}), me.${to.id});\nlog(me.name + ${most > 1 ? `" takes " + str(howMany) + (howMany == 1 ? ${text(` ${one}.`)} : ${text(` ${plural}.`)})` : text(` ${tokens ? 'takes' : 'draws'} a ${one}.`)});`)
     if (refill) lines.push(`if (count(${from.id}) == 0 and count(${refill}) > 1) {\n  var keep = last(${refill});\n  move(${refill}, ${from.id});\n  move(keep, ${refill});\n  shuffle(${from.id});\n}`)
     if (ends) lines.push('current = next(me);')
     const need = refill ? `count(${from.id}) > 0 or count(${refill}) > 1` : `count(${from.id}) > 0`
     return {
       actions: [{
-        id: ctx.id('actions', 'draw'), label: 'Draw', params: most > 1 ? [{ name: 'howMany', label: 'How many', kind: 'number', min: '1', max: `min(${most}, count(${from.id}))` }] as unknown as never[] : [], input: { key: 'd' },
+        id: ctx.id('actions', 'draw'), label: tokens ? `Take ${tokens}` : 'Draw', params: most > 1 ? [{ name: 'howMany', label: 'How many', kind: 'number', min: '1', max: `min(${most}, count(${from.id}))` }] as unknown as never[] : [], input: { key: tokens ? 't' : 'd' },
         // When drawing ends the turn it is always allowed: with nothing to draw it simply passes, so nobody is left stuck.
         require: [
           ...(ends ? [] : [{ when: need, message: `${from.label || from.id} is empty.` }]),

@@ -9,7 +9,7 @@ import { isToggleValue, valueNamed } from '../../../../engine/values'
 import { Arg, isLambda, isRef, keyOf, readEmptiness, readHasOneOf, readMatchTop } from './ast'
 import { type Env, knownProps } from './env'
 import { dieOfRoll } from './dice'
-import { generalNoun, inNouns, itemsOf, pickClass, placeNoun } from './picks'
+import { generalNoun, inNouns, itemsOf, pickClass, placeNoun, singular, tokensIn } from './picks'
 import { Pattern, directionWord, readDeal, readDraw, readEachPainted, readPainted, readPattern, readTop } from './patterns'
 
 type Node = Exclude<Expr, string | number | boolean | null>
@@ -896,7 +896,17 @@ function doStep(s: Extract<Stmt, { op: 'do' }>, cx: Cx, brief: boolean): string 
     case 'move': {
       if (a[2] !== undefined) return `Move ${x(a[0])} to the ${a[2] === 'bottom' || (isNode(a[2]) && a[2].op === 'lit' && a[2].value === 'bottom') ? 'bottom' : 'top'} of ${x(a[1])}`
       const draw = readDraw(a as Expr[], cx.env.def)
-      if (draw) return `${isNode(draw.who) && draw.who.op === 'ref' && draw.who.name === 'me' ? 'You draw' : `${upperFirst(x(draw.who))} draws`} ${x(draw.n)} from ${x(draw.pile)}`
+      if (draw) {
+        // A draw from a place of tokens is a take, said from the piece: "You take up to 2 tokens from Pile".
+        const tokens = tokensIn(cx.env.def, draw.pile)
+        const you = isNode(draw.who) && draw.who.op === 'ref' && draw.who.name === 'me'
+        const verb = tokens ? 'take' : 'draw'
+        const pick = isRef(draw.n) ? cx.env.params.find(q => q.name === (draw.n as { name: string }).name) : undefined
+        const upTo = typeof pick?.max === 'string' ? /^min\((\d+),/.exec(pick.max)?.[1] : undefined
+        const amount = tokens && upTo ? `up to ${upTo}` : tokens && isNode(draw.n) && draw.n.op === 'lit' ? String(draw.n.value) : x(draw.n)
+        const noun = tokens ? ` ${amount === '1' ? singular(tokens) : tokens}` : ''
+        return `${you ? `You ${verb}` : `${upperFirst(x(draw.who))} ${verb}s`} ${amount}${noun} from ${x(draw.pile)}`
+      }
       const track = trackStep(a[0], a[1], cx)
       if (track) return `Move ${track}`
       const top = readTop(a[0])

@@ -5,7 +5,7 @@ import { Arg, call, isCall, isGet, isLambda, isLit, isRef, lit, ref } from './as
 
 /** One pick as the sentence layer sees it. `from`, `start`, `via` and `next` are kept as stored. */
 export interface EnvParam {
-  name: string; label: string; numeric?: boolean; kind?: string
+  name: string; label: string; numeric?: boolean; kind?: string; max?: Expr
   from?: Expr; start?: Expr; via?: Expr; next?: Expr
 }
 
@@ -150,6 +150,13 @@ export function generalNoun(def: GameDefinition): string {
   if (sets.length > 0 && sets.every(c => /card/i.test(c.id) || Object.keys(c.product ?? {}).some(k => /^(rank|suit)$/i.test(k)))) return 'card'
   if (sets.length === 1 && /^[a-z]{3,}s$/.test(sets[0].id) && !/(ss|us)$/.test(sets[0].id)) return singular(sets[0].id)
   return 'piece'
+}
+
+/** The word for what a place holds when it holds only counted, alike pieces ("tokens"): a draw from it is a take. Null for a pile of different pieces (cards). */
+export function tokensIn(def: GameDefinition, place: Expr): string | null {
+  const id = typeof place === 'string' ? place.trim() : isRef(place) ? place.name : ''
+  const set = (def.components ?? []).find(c => c.zone === id)
+  return set && generalNoun(def) !== 'card' && !set.product && (set.items ?? []).length === 0 && typeof set.count === 'number' ? set.id.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase() : null
 }
 
 /** A sentence with its general word "piece" turned into the game's own ("cards"), outside quoted text. Left alone when the game's word is "piece". */

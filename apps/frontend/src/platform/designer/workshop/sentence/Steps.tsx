@@ -20,7 +20,7 @@ import { SlotType, firstValueFor, testOptions, typeOf } from './slotTypes'
 import { MessageEditor, readMessage, writeMessage } from './LogMessage'
 import { hasPhrase, sayCond, sayExpr, sayStep, spaced } from './words'
 import { dieOfRoll } from './dice'
-import { generalNoun, itemsOf, nounsAt } from './picks'
+import { generalNoun, itemsOf, nounsAt, tokensIn } from './picks'
 import { Deal, Draw, Track, readDeal, readDraw, readEachPainted, readPainted, readPattern, readTop, readTrack, writeDeal, writeDraw, writeTrack } from './patterns'
 
 type Set<T> = (n: T) => void
@@ -470,7 +470,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
         if (draw) {
           const again = (d: Draw): void => set(writeDraw(d))
           const homes = env.def.zones.filter(z => z.scope === 'player')
-          return <><PickSlot label="Who draws" node={draw.who} env={env} expect="player" ro={ro} onChange={n => again({ ...draw, who: n })} /> {isRef(draw.who, 'me') ? 'draw' : 'draws'} {placeSlot(draw.n, 'How many', 'number', n => again({ ...draw, n }))} from {placeSlot(draw.pile, 'Place to take from', 'place', n => again({ ...draw, pile: n }))}
+          return <><PickSlot label={tokensIn(env.def, draw.pile) ? 'Who takes' : 'Who draws'} node={draw.who} env={env} expect="player" ro={ro} onChange={n => again({ ...draw, who: n })} /> {tokensIn(env.def, draw.pile) ? (isRef(draw.who, 'me') ? 'take' : 'takes') : isRef(draw.who, 'me') ? 'draw' : 'draws'} {placeSlot(draw.n, 'How many', 'number', n => again({ ...draw, n }))} from {placeSlot(draw.pile, 'Place to take from', 'place', n => again({ ...draw, pile: n }))}
             {homes.length === 1 && <> into {homes[0].label || homes[0].id}</>}
             {homes.length > 1 && <> to <select className="dz-sl" aria-label="Which of their places" value={draw.hand} disabled={ro} onChange={e => again({ ...draw, hand: e.target.value })}>{homes.map(z => <option key={z.id} value={z.id}>{z.label || z.id}</option>)}</select></>}</>
         }

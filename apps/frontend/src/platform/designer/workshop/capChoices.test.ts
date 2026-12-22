@@ -29,7 +29,8 @@ describe('the Draw block taking up to some tokens', () => {
     if ('error' in r) throw new Error(r.error)
     const b = blocksOf(r.def)[0]
     const one = r.def.actions.find(a => a.id === 'draw')!
-    expect(String(one.effect)).toContain('draws a token.')
+    expect(String(one.effect)).toContain('takes a token.')
+    expect(one.label).toBe('Take tokens')
     const m = changeSettings(r.def, b.id, { ...b.set, most: 2 })
     if ('error' in m) throw new Error(m.error)
     const a = m.def.actions.find(x => x.id === 'draw')!

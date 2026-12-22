@@ -200,11 +200,11 @@ export function envForRule(def: GameDefinition, r: Pick<RuleDef, 'on'> & { of?: 
 }
 
 /** A pick as the sentences see it: a number pick, or a pick from a list of numbers, is a number. */
-export type PickLike = { name: string; label?: string; kind?: string; from?: Expr; start?: Expr; via?: Expr; next?: Expr }
+export type PickLike = { name: string; label?: string; kind?: string; max?: Expr; from?: Expr; start?: Expr; via?: Expr; next?: Expr }
 
 export function paramsFor(def: GameDefinition, picks: PickLike[] | undefined): EnvParam[] {
   return (picks ?? []).filter(p => p.name).map(p => {
-    const base: EnvParam = { name: p.name, label: p.label || p.name, kind: p.kind, from: p.from, start: p.start, via: p.via, next: p.next }
+    const base: EnvParam = { name: p.name, label: p.label || p.name, kind: p.kind, max: p.max, from: p.from, start: p.start, via: p.via, next: p.next }
     const one = pickClass(base) === 'one' && itemsOf(p.from, def) === 'number'
     return { ...base, numeric: p.kind === 'number' || one }
   })
