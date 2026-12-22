@@ -1101,6 +1101,17 @@ export function sayLead(steps: Stmt[], env: Env): string {
   return lead ? inNouns(brief(lead, cx), env.def) : ''
 }
 
+/** The steps that matter in a script, each in a few words and the rest counted: working a thing out and writing to the log are left out. */
+export function sayLeads(steps: Stmt[], env: Env, shown = 3): { steps: string[]; more: number } {
+  const cx = localsOf(steps, newCx(env, steps))
+  const real = steps.filter(s => s.op !== 'var' && !(s.op === 'do' && s.fn === 'log'))
+  const said = real.map(s => inNouns(brief(s, cx), env.def))
+  // A step that can only be "worked out by hand" is counted, not shown (unless it is all there is).
+  const clear = said.filter(t => !t.includes(HAND))
+  const list = (clear.length > 0 ? clear : said.slice(0, 1)).slice(0, shown)
+  return { steps: list, more: Math.max(0, real.length - list.length) }
+}
+
 /** A condition for a one-line summary, at most about 14 words. */
 export function sayCondBrief(e: Expr, env: Env): string {
   const t = inNouns(withLimit(10, () => cnd(e, newCx(env, e))), env.def)

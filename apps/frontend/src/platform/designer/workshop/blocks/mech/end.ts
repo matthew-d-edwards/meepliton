@@ -24,6 +24,7 @@ const pick = (_d: GameDefinition, list: { id: string }[], pref: RegExp): string 
 
 export const endPile: BlockKind = {
   kind: 'end.pile', group: 'end', title: 'Pile empty', icon: '\u25A4', tip: 'The game ends when a shared place has no pieces left', derived: true,
+  winsBy: () => 'nobody',
   start: d => (sharedPlaces(d).length === 0 ? { reason: 'Add a shared place first' } : { set: { place: pick(d, sharedPlaces(d), /deck|draw|pile|stock/i) } }),
   controls: (d, s): Question[] => [{ id: 'place', label: 'Place', kind: 'choice', options: optionsOf(sharedPlaces(d)), default: str(s, 'place') }],
   generate(ctx, s): Output | { error: string } {
@@ -36,6 +37,7 @@ export const endPile: BlockKind = {
 
 export const endHand: BlockKind = {
   kind: 'end.hand', group: 'end', title: 'Hand empty', icon: '\u25AD', tip: 'The game ends when any player has nothing left in a place of their own', derived: true,
+  winsBy: (d, s) => `the player whose ${labelOf(d.zones ?? [], str(s, 'place'))} is empty`,
   start: d => (playerPlaces(d).length === 0 ? { reason: 'Add a place for each player first' } : { set: { place: pick(d, playerPlaces(d), /hand/i) } }),
   controls: (d, s): Question[] => [{ id: 'place', label: 'Place', kind: 'choice', options: optionsOf(playerPlaces(d)), default: str(s, 'place') }],
   generate(ctx, s): Output | { error: string } {
@@ -54,6 +56,7 @@ export const endHand: BlockKind = {
 
 export const endReach: BlockKind = {
   kind: 'end.reach', group: 'end', title: 'Reaches a number', icon: '\u2691', tip: 'The game ends when a player\u2019s value reaches a number', derived: true,
+  winsBy: (d, s) => `the player who reaches ${num(s, 'n', 10)} ${labelOf(d.vars ?? [], str(s, 'value')).toLowerCase()}`,
   start: d => (playerValues(d).length === 0 ? { reason: 'Add a value for each player first' } : { set: { value: pick(d, playerValues(d), /score|point/i), n: 10 } }),
   controls: (d, s): Question[] => [
     { id: 'value', label: 'Value', kind: 'choice', options: optionsOf(playerValues(d)), default: str(s, 'value') },
@@ -74,6 +77,7 @@ export const endReach: BlockKind = {
 
 export const endTurns: BlockKind = {
   kind: 'end.turns', group: 'end', title: 'After some turns', icon: '\u21BB', tip: 'The game ends after a number of turns', derived: true,
+  winsBy: () => 'nobody',
   start: () => ({ set: { n: 20 } }),
   controls: (_d, s): Question[] => [{ id: 'n', label: 'Turns', kind: 'number', min: 1, max: 10000, default: num(s, 'n', 20) }],
   generate(ctx, s): Output | { error: string } {

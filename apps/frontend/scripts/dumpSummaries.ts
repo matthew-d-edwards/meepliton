@@ -8,8 +8,6 @@ import type { Expr, Stmt } from '../src/engine/types'
 import fixture from '../src/platform/designer/workshop/sentence/fixtures/example-asts.json'
 
 const asts = fixture as unknown as AstFixture
-const lead = (W as unknown as { sayLead?: (s: Stmt[], e: unknown) => string }).sayLead
-const more = (n: number): string => (n > 0 ? `, and ${n} more step${n === 1 ? '' : 's'}` : '')
 const out: string[] = []
 const games = process.argv.slice(3)
 for (const [game, def] of loadExamples()) {
@@ -19,8 +17,8 @@ for (const [game, def] of loadExamples()) {
     const node = asts[fixtureKey(p.kind, p.text)]
     if (p.kind === 'script') {
       const steps = node as Stmt[]
-      const first = steps.length === 0 ? 'Does nothing yet.' : lead ? lead(steps, p.env) : W.sayStepBrief(W.leadStep(steps) ?? steps[0], p.env)
-      out.push(`${p.where}: ${first}${steps.length === 0 ? '' : more(steps.length - 1)}`)
+      const { steps: said, more } = W.sayLeads(steps, p.env)
+      out.push(`${p.where}: ${steps.length === 0 ? 'Does nothing yet.' : said.length === 0 ? W.sayStepBrief(steps[0], p.env) : said.join(' \u00B7 ') + (more > 0 ? ` \u00B7 ${more} more` : '')}`)
     } else {
       out.push(`${p.where}: ${W.sayExpr(node as Expr, p.env)}`)
     }

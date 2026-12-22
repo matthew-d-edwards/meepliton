@@ -268,7 +268,7 @@ describe('a to-do is not an error', () => {
     expect(ownProblems(d).some(p => p.code === 'can-get-stuck')).toBe(false)
     const run = ownProblems(d).find(p => p.code === 'draw-can-run-out')
     expect(run?.fix?.kind).toBe('reshuffle')
-    expect(run?.fix?.label).toMatch(/^Reshuffle .* into it$/)
+    expect(run?.fix?.label).toMatch(/^Reshuffle .* into .*/)
     d = applyFix(d, run!)!.def
     expect(ownProblems(d).some(p => p.code === 'draw-can-run-out')).toBe(false)
   })

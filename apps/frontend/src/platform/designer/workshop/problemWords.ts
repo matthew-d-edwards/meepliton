@@ -416,7 +416,7 @@ function cardTodos(def: GameDefinition): Problem[] {
     const from = typeof d.set.from === 'string' ? d.set.from : ''
     const into = typeof play.set.onto === 'string' ? play.set.onto : ''
     if (d.set.refill || !from || !into || from === into || !def.zones.some(z => z.id === into)) continue
-    out.push({ ...ownProblem(def, at(d), `reshuffle:${d.id}`, `${labelOfId(def, from)} can run out`, 'draw-can-run-out', { kind: 'reshuffle', label: `Reshuffle ${labelOfId(def, into)} into it`, arg: d.id }), severity: 'todo' })
+    out.push({ ...ownProblem(def, at(d), `reshuffle:${d.id}`, `${labelOfId(def, from)} can run out`, 'draw-can-run-out', { kind: 'reshuffle', label: `Reshuffle ${labelOfId(def, into)} into ${labelOfId(def, from)}`, arg: d.id }), severity: 'todo' })
   }
   return out
 }
@@ -581,7 +581,7 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
       const play = blocksOf(def).find(x => x.kind === 'verb.play')
       if (!b || !play) return null
       const r = changeSettings(def, b.id, { ...b.set, refill: play.set.onto })
-      return 'error' in r ? null : { def: r.def, message: `${labelOfId(def, String(play.set.onto))} is shuffled back in when it runs out.` }
+      return 'error' in r ? null : { def: r.def, select: b.owns.actions?.[0] ? { kind: 'action', id: b.owns.actions[0] } : undefined, message: `${labelOfId(def, String(play.set.onto))} is shuffled back in when it runs out.` }
     }
     case 'dropRule': return C.deleteThing(def, { kind: 'rule', id: fix.arg ?? '' })
     case 'addStage': return C.addStage(def)

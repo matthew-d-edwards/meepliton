@@ -63,7 +63,7 @@ export function WorkshopBar({ name, addOnOf, chip, onMakeCopy, readOnly, save, u
       <div className="dz-popwrap">
         <button type="button" ref={problems.buttonRef} className={`dz-quiet dz-problems-btn${problems.total > 0 ? ' dz-has-problems' : ''}${problems.total === 0 && problems.todo > 0 ? ' dz-has-todo' : ''}`} aria-expanded={problems.open} aria-controls="dz-problems-pop" aria-label={problemLabel}
           title={problemLabel} onClick={problems.toggle}>
-          <span aria-hidden="true">{problemIcon}{shown > 0 ? ` ${shown}` : ''}</span>
+          <span aria-hidden="true">{problemIcon}{shown > 0 ? ` ${shown} ${problems.total > 0 ? 'to fix' : 'to do'}` : ''}</span>
         </button>
         {problems.popover}
       </div>

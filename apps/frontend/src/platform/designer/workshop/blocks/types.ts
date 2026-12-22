@@ -46,6 +46,8 @@ export interface BlockKind {
   generate: (ctx: GenCtx, set: Settings) => Output | { error: string }
   /** What it makes reads other blocks (the end rules read the winner, Draw reads Play), so it is made again whenever blocks change. */
   derived?: boolean
+  /** End tiles: who wins when no winner tile is set, in a few words ("the player whose Hand is empty"). */
+  winsBy?: (def: GameDefinition, set: Settings) => string
   /** Library tiles only: which chip the tile sits under. */
   lib?: LibTag
 }

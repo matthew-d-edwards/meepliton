@@ -242,7 +242,9 @@ export function RulesSection(props: SectionProps) {
   const ended = hasEnd(def)
   const endPlus = { entries: [], run: () => undefined, open: openAddEnd }
   const winnerBlock = blocksOf(def).find(b => kindOf(b.kind)?.group === 'winner')
-  const winnerText = winnerBlock ? kindOf(winnerBlock.kind)?.title ?? 'set' : def.result?.score !== undefined ? 'final score' : 'whoever ends it'
+  // Said by the end rule when there is no winner tile: "the player whose Hand is empty".
+  const byEnd = [...new Set(blocksOf(def).map(b => kindOf(b.kind)?.winsBy?.(def, b.set)).filter((t): t is string => !!t))].join(' or ')
+  const winnerText = winnerBlock ? kindOf(winnerBlock.kind)?.title ?? 'set' : def.result?.score !== undefined ? 'final score' : byEnd || 'whoever ends it'
   const finalScore = def.result?.score
   const ownsScore = blocksOf(def).some(b => b.owns.result)
   const setScore = (v: Expr | undefined): void => update(d => { const n = { ...d }; if (v === undefined) delete n.result; else n.result = { ...(d.result ?? {}), score: v }; return n })
@@ -275,7 +277,7 @@ export function RulesSection(props: SectionProps) {
             if (k === 'noend') return <li><button type="button" className="dz-tr-more" aria-label="Add an end rule" disabled={readOnly} onClick={e => openAddEnd(e.currentTarget)}>No end yet {'\u2014'} +</button></li>
             if (k === 'winner') {
               return (
-                <Line text={`Winner \u2014 ${winnerText}`} open={open === 'winner'} onToggle={() => toggle('winner')}>
+                <Line text={`Winner: ${winnerText}`} open={open === 'winner'} onToggle={() => toggle('winner')}>
                   <WinnerBlocks />
                   {!ownsScore && (finalScore === undefined || finalScore === ''
                     ? !readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => setScore(0)}>Add final score</button>

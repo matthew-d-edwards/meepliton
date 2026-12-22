@@ -5,14 +5,14 @@ import { andList, keyOf, parseText } from './sentence/ast'
 import { envForAction, envForRule, type Env } from './sentence/env'
 import { choiceOf, eventPhrase, readEvent, ruleStem, ruleTitle } from './rules/events'
 import { humanName } from './humanName'
-import { HAND, pickWords, sayCondBrief, sayExpr, sayLead } from './sentence/words'
+import { HAND, pickWords, sayCondBrief, sayExpr, sayLead, sayLeads } from './sentence/words'
 
 /** What a sentence calls each of the move's picks. */
 const pickNames = (env: Env): string[] => env.params.filter(p => p.kind !== 'amounts').map(p => pickWords(p.label)).filter(n => !n.startsWith('the '))
 const lower = (s: string): string => (s ? s[0].toLowerCase() + s.slice(1) : s)
 
 /** The first step of a script in words, and how many steps there are. `null` while it is being read, or when it cannot be said. */
-export interface Said { first: string | null; count: number }
+export interface Said { first: string | null; count: number; /** Up to three steps in a few words each, and how many more there are. */ leads: string[]; more: number }
 
 export function useSaidScript(def: GameDefinition, script: Script | undefined, env: (d: GameDefinition) => Env): Said | null {
   const [said, setSaid] = useState<Said | null>(null)
@@ -21,8 +21,10 @@ export function useSaidScript(def: GameDefinition, script: Script | undefined, e
     let live = true
     const done = (steps: Stmt[] | null): void => {
       if (!live) return
-      const next: Said = steps === null ? { first: null, count: -1 } : { first: steps.length > 0 ? sayLead(steps, env(def)) : null, count: steps.length }
-      setSaid(prev => (prev && prev.first === next.first && prev.count === next.count ? prev : next))
+      const e = steps ? env(def) : null
+      const l = steps && e ? sayLeads(steps, e) : { steps: [], more: 0 }
+      const next: Said = steps === null ? { first: null, count: -1, leads: [], more: 0 } : { first: steps.length > 0 ? sayLead(steps, e as Env) : null, count: steps.length, leads: l.steps, more: l.more }
+      setSaid(prev => (prev && prev.first === next.first && prev.count === next.count && prev.leads.join('|') === next.leads.join('|') ? prev : next))
     }
     if (script === undefined || script === '' || (Array.isArray(script) && script.length === 0)) done([])
     else if (Array.isArray(script)) done(script)
@@ -101,8 +103,8 @@ export function sayScript(said: Said | null): string {
   if (!said) return '\u2026'
   if (said.count < 0) return 'Shown as code.'
   if (said.count === 0 || said.first === null) return 'Does nothing yet.'
-  const more = said.count - 1
-  return `${said.first}${more > 0 ? `, and ${more} more step${more === 1 ? '' : 's'}` : ''}`
+  if (said.leads.length < 2) return said.first
+  return `${said.leads.join(' \u00B7 ')}${said.more > 0 ? ` \u00B7 ${said.more} more` : ''}`
 }
 
 /** A rule in words: a check that only refuses (a limit) says what it says, not "Does nothing yet". */

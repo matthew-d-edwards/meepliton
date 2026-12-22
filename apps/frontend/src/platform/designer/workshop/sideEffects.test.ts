@@ -11,9 +11,15 @@ describe('what a toggle adds reads as a line', () => {
     const d = setLimit(def, 'row', 10)
     const r = d.rules?.find(x => x.id === limitOf(d, 'row')?.ruleId)
     expect(r).toBeDefined()
-    expect(sayRule(r!, { count: 0, first: null } as never)).toBe('Says no: Row is full.')
+    expect(sayRule(r!, { count: 0, first: null, leads: [], more: 0 } as never)).toBe('Says no: Row is full.')
   })
   it('a rule that does something is still read from its steps', () => {
-    expect(sayRule({ id: 'x', on: 'check', deny: 'No.', do: [] } as never, { count: 1, first: 'Do it' } as never)).toBe('Do it')
+    expect(sayRule({ id: 'x', on: 'check', deny: 'No.', do: [] } as never, { count: 1, first: 'Do it', leads: ['Do it'], more: 0 } as never)).toBe('Do it')
+  })
+})
+
+describe('a move with several steps', () => {
+  it('lists the first steps, not "and 2 more steps"', () => {
+    expect(sayRule({ id: 'x', on: 'check', do: [] } as never, { count: 4, first: 'Draw 1', leads: ['Draw 1', 'Pass the turn'], more: 2 } as never)).toBe('Draw 1 \u00B7 Pass the turn \u00B7 2 more')
   })
 })
