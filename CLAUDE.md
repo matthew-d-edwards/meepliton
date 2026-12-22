@@ -111,6 +111,7 @@ These skills run **multi-agent debate workflows** before producing any output. U
 | `/spec-design <feature>` | Analyst + architect debate a spec before any code |
 | `/ui-design <screen>` | UX + frontend debate a UI plan before building |
 | `/story-review <spec>` | Devil's advocate + tester harden stories before implementation |
+| `/cold-walkthrough <game>` | A newcomer agent builds a small game from Blank in the browser; gate for any builder UI change |
 
 ## Agents
 
@@ -154,6 +155,7 @@ For small changes (bug fix, minor text change): skip to step 3. Steps 5, 8, and 
 [ ] tester ran and all tests pass
 [ ] ally ran and all "Must fix" items resolved
 [ ] docs ran (or session owner confirms no user-facing copy changed)
+[ ] Builder/editor UI changed: a cold-walkthrough (agent that has not read the code, Blank, browser only) ended "Finished with a winner" after the last change
 ```
 
 **Parallel vs sequential rule:**
