@@ -84,6 +84,13 @@ Before shipping any screen:
 
 **Copy and help:** UI text is terse (labels, icons, short verbs); no explanatory prose or space-filling panels. Help is reachable by keyboard and touch, never hover-only. Non-coder editors never show raw rule/engine text. Verify in a real browser with screenshots at phone and desktop width; check for elements intercepting taps and clipped forms.
 
+**Builder and editor screens (Workshop):**
+- Design from Blank: sketch the first five minutes of a newcomer building a small game, not the view of a loaded example.
+- One route per job: name the single place where each job starts. A second entry point must open the same flow.
+- A click changes only what it names. If a change has side effects (a rule added, a start place moved), it shows them where the designer is looking.
+- Greyed options say what they need and offer to add it. A rule made from a thing is listed on that thing.
+- Sign-off needs a `cold-walkthrough` that finished, not your own review.
+
 ## Design review (`/ux review`)
 
 Walk through all UI files and report:

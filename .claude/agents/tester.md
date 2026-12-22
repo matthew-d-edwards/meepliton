@@ -108,6 +108,10 @@ public class {Pascal}ModuleTests
 - Include hidden-information assertions: the viewer-filtered view contains no other player's hidden values (status lines, derived values, route/pick results).
 - Do not run `dotnet test` while another agent's replay is using the API; use your own database and ports.
 
+**Workshop changes:**
+- Test the definition the UI writes. Start from the Blank template and apply the editor's own add/change functions, then run it through the engine (set-up runs, events fire, the turn passes, a winner is reached). A hand-written definition or an example game hides bugs in the editor.
+- Unit tests do not clear a builder UI change. Sign-off also needs a `cold-walkthrough` that finished; if none ran, say **Blocked: no cold walkthrough**.
+
 ### 3. Run tests
 
 ```bash

@@ -45,6 +45,9 @@ You ensure the frontend meets WCAG 2.1 AA as a minimum, with clear paths to AAA 
 **Derogatory nicknames or stereotypes**
 - Player names, game names, error messages — nothing that mocks, demeans, or stereotypes a group
 
+**Code words in a non-coder editor**
+- Ids, camelCase names, `rule '...'`, error text from the engine ("Expected a list or zone"), or unexplained counts and symbols in the Workshop → the thing's label and a plain next step. Quote the walkthrough findings doc where a newcomer met it.
+
 ### Where to check
 - All `.tsx` and `.ts` files (string literals, comments, variable names, JSX text)
 - All `.cs` files (comments, string literals, validation messages)

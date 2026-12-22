@@ -118,6 +118,12 @@ Check: no `any` · `types.ts` still mirrors C# models · CSS uses token variable
 
 **Browser check (UI work, mandatory):** run the real stack, drive the screen in a browser at phone width and desktop, take screenshots and look at them. Check: nothing overlaps or intercepts taps (badges, overlays), forms are not clipped, no raw rule/engine text in a non-coder editor, all help reachable by keyboard. `tsc` and unit tests do not count as UI verification.
 
+**Builder/editor UI (Workshop, rules, sheets):**
+- Prove it from Blank, through the UI only. Loading or replaying an example game proves the engine, not the editor.
+- Your own from-Blank build does not count as the proof, because you know the working route. The change is done only after a `cold-walkthrough` reaches a winner.
+- One route per job. If a job can be started from two places (a thing's panel, the Rules page, a menu tile), each route must give the same result, or you remove all but one. Test every route you add.
+- **Budget the proof.** Do the browser proof before polish. If you run short, stop and report NOT DONE with what is left; never swap the stated proof for a unit test.
+
 **Copy:** terse UI, labels and icons over sentences, no explanatory prose or filler panels. Help text must be reachable by keyboard and touch (visible or focusable), never hover-only.
 
 ### 4. Commit and push
@@ -130,7 +136,7 @@ git push -u origin HEAD   # session branch only; never push a worktree branch
 
 **Trailers:** the brief supplies required commit trailers (e.g. `Co-Authored-By`, `Claude-Session`). Copy them verbatim onto the end of **every** commit message. Before reporting, run `git log -n 5 --format=%B` and confirm each commit you made carries them; amend if not.
 
-**Report honestly what was verified.** In your final report use three headings: *Run on the real stack* (actually executed against the running API/browser), *Unit-tested only* (including type-check/build), and *Unverified*. A passing `tsc`/`dotnet build` is not "verified" behaviour.
+**Report honestly what was verified.** In your final report use three headings: *Run on the real stack* (actually executed against the running API/browser), *Unit-tested only* (including type-check/build), and *Unverified*. A passing `tsc`/`dotnet build` is not "verified" behaviour. List each brief item under exactly one heading. An item whose stated proof (e.g. "proven in the browser") did not run goes under *Unverified* and the report starts with **NOT DONE: {items}**.
 
 
 Update the story file (`docs/stories/story-{NNN}-*.md`) `status` field from `backlog` to `in-progress` if this is the first commit for that story. Do not set `status: done` — that is the session owner's responsibility after all gates pass.

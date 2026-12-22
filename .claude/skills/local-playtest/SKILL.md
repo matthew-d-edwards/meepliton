@@ -91,3 +91,7 @@ The sections above describe a Windows/Aspire setup. In cloud sessions:
 - **Run your own Vite on your own port** and stop only that PID (never `pkill node`; other agents share the machine).
 - **Never run replays/playtests in parallel** — browser starvation produces timeouts that look like product bugs. Run them one at a time; re-run a failing one alone before reporting a bug.
 - Report using the three-way split: run on real stack / unit-tested only / unverified.
+
+## 8. Editors are proven from Blank
+
+A playtest of a loaded example game proves the engine and table, not the Workshop. To prove an editor change, build from Blank through the UI, and to count as done the build must be a `cold-walkthrough` by an agent that has not read the code.

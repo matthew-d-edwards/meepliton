@@ -82,7 +82,9 @@ For any change to the data-driven engine, designer API, views or game table, sec
 - **Near-duplicates:** two helpers or parts doing almost the same job; name the common building block (`docs/specs/parts-list.md`). Ask for lines added vs deleted.
 - **Viewer-filtered evaluation:** anything shown to a player (status lines, derived values, prompts, walked-pick routes) must be evaluated with the viewer's filtered view, not full state.
 - **C#/TS drift:** definition/view types in the engine, Workshop, and `games/custom` agree after the change, and the frontend change landed in the same PR.
-- **Verification claims:** the report says what ran on the real stack; UI changes have browser screenshots.
+- **Verification claims:** the report says what ran on the real stack; UI changes have browser screenshots. An item reported "done" with only unit-test proof, when the brief asked for a browser proof, is **Must fix**.
+- **One route per job (Workshop):** for each job the change touches (start a rule, add a step, end the game, set where a piece starts), list every place in the UI that can do it. More than one route that writes different definitions, or one route that dead-ends, is **Must fix**. Two entry points are fine only if they call the same function.
+- **Builder UI done-gate:** a Workshop/editor change needs a `cold-walkthrough` findings doc newer than the change that ends "Finished with a winner". Proofs built by the implementer, or by loading an example game, do not count.
 
 ### 6. Report
 

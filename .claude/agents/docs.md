@@ -57,6 +57,8 @@ When asked to review an area, check for:
 - New error state with no user-facing message?
 - Story merged but still showing `status: in-progress`?
 
+**Designer guide** — `docs/designer-guide.md` describes the one route per job the UI offers today, in the words on screen. If the guide needs two routes or a workaround to explain a job, flag it to `ux` as a UI problem; do not document around it. Plan "Build status" lines say "done" only for items a cold walkthrough reached.
+
 ### 2. Fix what you find
 
 Make the edit directly. Do not produce a list of suggestions and leave them for someone else.

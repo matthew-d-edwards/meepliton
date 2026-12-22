@@ -92,9 +92,18 @@ When aligned, produce a single **UI implementation plan** at `docs/ui-plans/{com
 ## Accessibility
 - {requirement}
 
+## Routes (builder/editor screens)
+| Job | The one place it starts | Other entry points (must open the same flow) |
+|---|---|---|
+
+## Proof
+- Cold walkthrough: {game to build from Blank}; done when it ends with a winner
+
 ## Out of scope
 - {explicitly excluded}
 ```
+
+For builder or editor screens, Round 1 sketches a newcomer's first build from Blank (not a loaded example), and Round 2 checks that the Routes table has one start per job.
 
 ## Ground rules
 
