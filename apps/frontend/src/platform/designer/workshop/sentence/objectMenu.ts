@@ -9,11 +9,11 @@ import { addEventRule } from '../rules/addWhen'
 import { EventChoice, eventPhrase, eventWords, lastSpaceOf, spaceProps } from '../rules/events'
 import { valueIds } from '../../../../engine/values'
 import { assign, bin, call, cmd, get, hasOneOfYours, isGet, isNothing, isRef, isSomething, keyOf, lambda, lit, not, orJoin, ref } from './ast'
-import { HOOKS, dealFromTop, directionsOfBoard, faceUpStep, readDealTo, startPattern, writeDeal, writePattern, writeTrack } from './patterns'
+import { HOOKS, dealFromTop, directionsOfBoard, faceUpStep, nextDealN, readDealTo, startPattern, writeDeal, writePattern, writeTrack } from './patterns'
 import { amountKinds, generalNoun, itemsOf, pickClass, singular } from './picks'
 import { Env, HIDDEN_COLUMNS, baseEnv, envForAction, noPlayerHere, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, inputKindsOf, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { GAME } from '../model'
-import { findTotal, numberProps, preferredNumber, readTotal } from '../total'
+import { DEFAULT_LIMIT, findTotal, numberProps, preferredNumber, readTotal } from '../total'
 import { doneRuleOf, doneStep, ensureDone } from '../done'
 import { spaced } from './words'
 import { FACE, dieSets, rollOf, rollStep } from './dice'
@@ -152,7 +152,7 @@ function placeActions(env: Env, id: string): Starter<Stmt>[] {
     const hand = hands[0]
     // A rule that reacts to a move runs after the move's own steps: when those passed the turn, the player who played is the one before `current`.
     if (hand !== undefined && me) out.push({ id: `draw-${id}`, label: 'Draw', make: mk(() => dealFromTop(ref(id), get(env.noMe && env.turnPassed === 'yes' ? call('prev', ref('me')) : ref('me'), hand), 1)) })
-    if (hand !== undefined) out.push({ id: `deal-${id}`, label: 'Deal', make: mk(() => { const nm = freshName(env, 'p'); return writeDeal({ v: nm, pile: ref(id), hand, n: 5 }) }) })
+    if (hand !== undefined) out.push({ id: `deal-${id}`, label: 'Deal', make: mk(() => { const nm = freshName(env, 'p'); return writeDeal({ v: nm, pile: ref(id), hand, n: nextDealN() }) }) })
     if (others[0] !== undefined) out.push({ id: `layout-${id}`, label: 'Lay out', make: mk(() => dealFromTop(ref(id), ref(others[0]), 3)) })
     // A place that only takes pieces in (a dealer, a table) can have them turned over; a pile or a supply is dealt from.
     if (!env.def.components.some(c => c.zone === id)) out.push({ id: `faceUp-${id}`, label: `Turn every ${noun} face up`, make: mk(() => faceUpStep(ref(id))) })
@@ -697,7 +697,7 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
       // A player's running total passing a line: the player is done for the round. The number is the one in the rule's If.
       if (v.scope === 'player' && v.compute !== undefined && varType(v) === 'number') {
         const choice: EventChoice = { id: 'changes', of }
-        const rest = bin('>', ref('new'), 21)
+        const rest = bin('>', ref('new'), readTotal(def, v)?.limit ?? DEFAULT_LIMIT)
         const words = eventWords(def, { ...choice, rest })
         out.push({ id: 'over', label: 'Goes over', phrase: words.phrase, choice, rest, run: d => {
           const r = addEventRule(ensureDone(d), choice, rest, `Added: when ${words.phrase}. Change the number if you like.`, words.stem)
@@ -725,6 +725,13 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
   }
   // Whole rules come first: one that ends the game ("then they win") is complete; the rest are rules to fill in. Game end's "+" lists the ends alone.
   const ends = endsOf(def, obj)
+  // A value's menu starts with what the game already has: a total with a best-total limit offers "goes over" first, and a rule that ends the game for it comes last.
+  if (obj.kind === 'value') {
+    const v = def.vars.find(x => x.id === obj.id)
+    const limited = !!v && readTotal(def, v)?.limit !== undefined
+    const rank = (e: WhenEntry): number => (limited && e.id === 'over' ? 0 : 1)
+    return [...[...out].sort((a, b) => rank(a) - rank(b)), ...ends.map(e => (e.choice ? e : { ...e, phrase: e.then ? `${e.phrase} \u2014 then ${e.then}` : e.phrase }))]
+  }
   return [...ends.filter(e => !e.choice).map(e => ({ ...e, phrase: e.then ? `${e.phrase} \u2014 then ${e.then}` : e.phrase })), ...out, ...ends.filter(e => e.choice)]
 }
 

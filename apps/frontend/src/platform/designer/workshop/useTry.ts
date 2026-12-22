@@ -28,7 +28,7 @@ export interface TryState {
   saved: () => { seed: number; moves: PlayedMove[] } | null
   refusal: Refusal | null
   /** Set when the game changed and the moves made so far were replayed only up to the first one that is no longer allowed. */
-  dropped: { kept: number; total: number } | null
+  dropped: { kept: number; total: number; /** The move that was refused and why. */ why?: string } | null
   error: string | null
   diagnostics: Diagnostic[]
   seed: number
@@ -61,7 +61,7 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
   const [response, setResponse] = useState<PreviewResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
-  const [dropped, setDropped] = useState<{ kept: number; total: number } | null>(null)
+  const [dropped, setDropped] = useState<TryState['dropped']>(null)
   const lastJson = useRef(json0(def))
   const [error, setError] = useState<string | null>(null)
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([])
@@ -97,7 +97,7 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
         if (r.rejection) {
           const keep = Math.max(0, r.rejection.index)
           if (fresh) { refusalId.current++; setRefusal({ id: refusalId.current, reason: r.rejection.reason }) }
-          else setDropped({ kept: keep, total: moves.length })
+          else { const type = moves[keep]?.action.type; const name = def.actions.find(a => a.id === type)?.label; setDropped({ kept: keep, total: moves.length, why: `${name ? `${name}: ` : ''}${r.rejection.reason}` }) }
           setMoves(m => m.slice(0, keep))
           return
         }

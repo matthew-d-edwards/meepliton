@@ -1102,7 +1102,7 @@ export default function WorkshopPage() {
                   </div>
                 ) : null,
               }}
-              play={{ label: dirty && !readOnly ? 'Save and play' : 'Play now', busy: playing, run: requestPlay, tryFirst: definition && definition.meta.minPlayers > 1 ? () => goSection('try') : undefined }}
+              play={{ label: dirty && !readOnly ? 'Save and play' : 'Play now', busy: playing, run: requestPlay, tryFirst: () => goSection('try') }}
               onBack={e => { if (dirty && !readOnly) { e.preventDefault(); setLeaveTarget('/designer') } }}
               more={{
                 entries: moreEntries, buttonRef: moreBtn,

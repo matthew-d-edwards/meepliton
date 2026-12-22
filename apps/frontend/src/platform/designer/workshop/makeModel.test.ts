@@ -41,3 +41,16 @@ describe('the first move offered from the table', () => {
     expect(def.vars.some(v => v.id === 'done')).toBe(true)
   })
 })
+
+describe('the When menu of a total', () => {
+  it('offers "goes over" first when the total has a best-total limit, and the winning rule last', async () => {
+    const { eventsOf } = await import('./sentence/objectMenu')
+    const deck = add(add(blank, 'hand').def, 'deck')
+    const d = deckMade(deck.def, deck.sel, { ...DEFAULT_DECK, number: true }).def
+    const total = d.vars.find(v => typeof v.compute === 'string')
+    expect(total).toBeDefined()
+    const labels = eventsOf(d, { kind: 'value', id: total?.id ?? '' }).map(e => e.label)
+    expect(labels[0]).toBe('Goes over')
+    expect(labels[labels.length - 1]).toBe('Reaches a number')
+  })
+})

@@ -409,7 +409,11 @@ export function readDealTo(s: Stmt, def: GameDefinition): Deal | null {
 }
 /** A deal to each player's own place, face up: what the set-up of a game with hands is made of. */
 export const readDeal = (s: Stmt, def: GameDefinition): Deal | null => { const d = s.op === 'foreach' ? readDealTo(s, def) : null; return d && !d.shared && !d.down ? d : null }
+/** How many a new "Deal" deals: the number last typed in one, else 1 (never a number nobody chose). */
+let lastDealN = 1
+export const nextDealN = (): number => lastDealN
 export function writeDeal(d: Deal): Stmt {
+  if (typeof d.n === 'number' && d.n >= 1) lastDealN = d.n
   const target = d.shared ? ref(d.hand) : get(ref(d.v), d.hand)
   const move = d.down ? faceDownMove(d.pile, d.n, target) : dealFromTop(d.pile, target, d.n)
   return d.shared ? move : { op: 'foreach', var: d.v, in: ref('players'), do: [move] }

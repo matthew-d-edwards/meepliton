@@ -365,7 +365,7 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
           <p>{fault ? <button type="button" className="dz-link-btn" onClick={() => onJump(fault.path, null)}>Show</button> : <button type="button" className="dz-link-btn" onClick={onShowProblems}>See problems</button>}</p>
         </div>
       )}
-      {t.dropped && <div className="try-msg" role="status"><p>Replayed {t.dropped.kept} of {t.dropped.total} moves</p></div>}
+      {t.dropped && <div className="try-msg" role="status"><p>The game changed, so the hand starts again. Replayed {t.dropped.kept} of {t.dropped.total} moves{t.dropped.why ? `; refused: ${t.dropped.why}` : ''}.</p></div>}
       {refusal && nothingDue && <div className="try-msg"><p><span aria-hidden="true">{'\u25B2'} </span><strong>Nothing due yet.</strong> Try a longer wait.</p></div>}
       {stuck && (
         <div className="try-msg try-msg-bad" role="alert">
