@@ -21,6 +21,9 @@ internal class RuleException(string message) : Exception(message);
 /// <summary>A resource limit was exceeded while running rules.</summary>
 internal sealed class RuleLimitException(string message) : RuleException(message);
 
+/// <summary>The game was left where nothing can ever happen again: nobody may act and nothing is waiting (format reference, 13.5).</summary>
+internal sealed class StuckException(string message) : RuleException(message);
+
 /// <summary>Guards the recursive evaluators: hostile or accidental nesting ends in a rule error instead of a stack overflow.</summary>
 internal static class StackGuard
 {

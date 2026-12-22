@@ -5,7 +5,8 @@ namespace Meepliton.Engine;
 internal sealed record ActionRequest(string Type, IReadOnlyDictionary<string, object?> Params, bool Confirmed = false);
 
 /// <summary>The result of running an action on an in-memory state.</summary>
-internal sealed record Outcome(GameState? State, string? Rejection, bool LimitHit, IReadOnlyList<TraceEntry>? Trace = null);
+/// <param name="Stuck">True when the action was refused because it would leave the game with nobody to act (13.5).</param>
+internal sealed record Outcome(GameState? State, string? Rejection, bool LimitHit, IReadOnlyList<TraceEntry>? Trace = null, bool Stuck = false);
 
 /// <summary>Game flow: creating a game and applying actions.</summary>
 internal static class GameRunner
@@ -90,7 +91,7 @@ internal static class GameRunner
         catch (RuleException e)
         {
             sink?.Add("finish", "error", "Rule error: " + e.Message);
-            return Reject("Rule error: " + e.Message, sink);
+            return Reject("Rule error: " + e.Message, sink) with { Stuck = e is StuckException };
         }
     }
 

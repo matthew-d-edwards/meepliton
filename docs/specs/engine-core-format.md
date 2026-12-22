@@ -931,6 +931,20 @@ nothing changes. `setup` followed by the first phase's `entered` rules runs thro
 
 Extra limits: 200 triggered-rule firings and 50 standing-rule firings per action.
 
+**Nobody to act.** A game never comes to rest where nothing can happen again.
+
+- `next(p)` and `prev(p)` give `null` when the turn order is empty, and `current = null;` means it is nobody's turn. That
+  is a change of turn like any other: a `turn` rule hears it (`{ "on": "turn", "if": "current == null", "do": "…" }`, with
+  `previous`), and standing rules settle after it. This is where "when everyone is out, …" is written.
+- At step 6, when the game is not over, **no player is active, no question is open, no clock is running and the phase has
+  no side moves (31)**, no move could ever be made again. The action that would leave the game there is refused, like the
+  phase with no actions that did not move on, and nothing changes:
+  `Rule error: The game is stuck: nobody is left to act in phase 'play' (<cause>), and nothing is waiting. Add a rule for when that happens (on "turn" with current == null, or a standing rule), or end the game.`
+  The cause is one of: `it is nobody's turn: every player has left the turn order, so next() gave nobody`; `it is nobody's
+  turn: 'current' was set to nothing`; `its 'active' names no player`. A game that is left so by `setup` cannot be set up.
+- The checker (`GameEngine.Simulate`, `tools/gamecheck`) counts each such game as a **dead end**, and lists
+  `Dead end after '<action>': The game is stuck: …` with the cause.
+
 ### 13.6 Procedures, order, teams, derived and hidden values
 
 - **Procedures** — `"procedures": [ { "id": "dealHand", "params": ["n"], "body": "…" } ]`,

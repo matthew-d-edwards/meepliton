@@ -345,9 +345,21 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
         }
         StartPhaseClock();
         // A change of turn that is being held may leave the game in a phase with nothing to do; the held change moves it on.
-        if (state.Hold is null && model.PhaseById[state.Phase].Actions.Count == 0)
-            throw new RuleException($"The game is stuck: phase '{state.Phase}' has no actions and did not move on.");
+        if (state.Hold is not null) return;
+        var phase = model.PhaseById[state.Phase];
+        if (phase.Actions.Count == 0)
+            throw new StuckException($"The game is stuck: phase '{state.Phase}' has no actions and did not move on.");
+        // Nobody to act (13.5): no player is active, no question is open, no clock is running and the phase has no side moves, so
+        // no move could ever be made again. The move that would leave the game there is refused, and says why.
+        if (state.Prompts.Count == 0 && state.NextDue is null && phase.Side is null && ActivePlayers().Count == 0)
+            throw new StuckException($"The game is stuck: nobody is left to act in phase '{state.Phase}' ({NobodyBecause(phase)}), and nothing is waiting. "
+                + "Add a rule for when that happens (on \"turn\" with current == null, or a standing rule), or end the game.");
     }
+
+    private string NobodyBecause(PhaseDef phase) =>
+        phase.Active.Node is not RefExpr { Name: "current" } ? "its 'active' names no player"
+        : state.Order.Count == 0 ? "it is nobody's turn: every player has left the turn order, so next() gave nobody"
+        : "it is nobody's turn: 'current' was set to nothing";
 
     private void RecordScores()
     {

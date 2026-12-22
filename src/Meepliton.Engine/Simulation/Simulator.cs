@@ -69,6 +69,7 @@ internal static class Simulator
             {
                 Note(e.Message);
                 if (e.InnerException is RuleLimitException) limitHits++;
+                if (e.InnerException is StuckException) deadEnds++;
                 continue;
             }
 
@@ -189,8 +190,10 @@ internal static class Simulator
                 if (outcome.State is not null) searchCuts += (int)(outcome.State.SearchCuts - cutsBefore);
                 if (outcome.State is null)
                 {
-                    Note(outcome.Rejection ?? "An action was rejected.");
+                    // A move that would leave nobody to act is a dead end with its cause, not a rule error among others.
+                    Note(outcome.Stuck ? $"Dead end after '{chosen.Type}': {outcome.Rejection!.Replace("Rule error: ", "")}" : outcome.Rejection ?? "An action was rejected.");
                     if (outcome.LimitHit) limitHits++;
+                    if (outcome.Stuck) deadEnds++;
                     aborted = true;
                     break;
                 }

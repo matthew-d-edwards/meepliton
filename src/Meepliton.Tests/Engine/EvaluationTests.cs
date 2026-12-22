@@ -264,9 +264,51 @@ public class EvaluationTests
         Assert.Empty(GameEngine.GetLegalActions(game, state.RootElement, "p2"));
         Assert.Equal("It's not your turn.", Do(game, ref state, "p2", "pass").Rejection);
         Assert.True(Do(game, ref state, "p3", "pass").Accepted);
-        Assert.True(Do(game, ref state, "p1", "pass").Accepted);
+        // The last pass would leave nobody to act and nothing waiting: it is refused, and says why (13.5).
+        Assert.Contains("nobody is left to act in phase 'main' (its 'active' names no player)", Do(game, ref state, "p1", "pass").Rejection);
         using var view = View(game, state, "p1");
-        Assert.Empty(view.RootElement.GetProperty("activePlayerIds").EnumerateArray());
+        Assert.Equal("p1", Assert.Single(view.RootElement.GetProperty("activePlayerIds").EnumerateArray()).GetString());
+    }
+
+    private const string Leaving = """
+        "vars": [ { "id": "said", "initial": "" } ],
+        "phases": [ { "id": "main", "actions": ["leave"] } ],
+        "actions": [ { "id": "leave", "effect": "order = filter(order, p => p != me); current = next(me);" } ]
+        """;
+
+    [Fact]
+    public void A_move_that_empties_the_turn_order_and_leaves_nobody_to_act_is_refused_with_its_cause()
+    {
+        var game = Game(Leaving, 2, 2);
+        var state = Start(game, 2);
+        Assert.True(Do(game, ref state, "p1", "leave").Accepted);
+        Assert.Equal("p2", Current(state));
+        var refused = Do(game, ref state, "p2", "leave").Rejection;
+        Assert.Equal("Rule error: The game is stuck: nobody is left to act in phase 'main' (it is nobody's turn: every player has left the turn order, so next() gave nobody), "
+            + "and nothing is waiting. Add a rule for when that happens (on \"turn\" with current == null, or a standing rule), or end the game.", refused);
+        Assert.Equal("p2", Current(state)); // nothing changed
+    }
+
+    [Fact]
+    public void A_turn_rule_hears_the_turn_passing_to_nobody_and_can_carry_the_game_on()
+    {
+        var d = Definition(Leaving);
+        d["rules"] = JsonNode.Parse("""[ { "id": "nobody", "on": "turn", "if": "current == null", "do": "said = \"after \" + previous.name; endGame([]);" } ]""");
+        var game = Compile(d);
+        var state = Start(game, 2);
+        Assert.True(Do(game, ref state, "p1", "leave").Accepted);
+        Assert.True(Do(game, ref state, "p2", "leave").Accepted);
+        Assert.Equal("after Player 2", GlobalVar(state, "said").GetString());
+        Assert.Equal(JsonValueKind.Object, state.RootElement.GetProperty("result").ValueKind);
+    }
+
+    [Fact]
+    public void The_checker_counts_a_game_left_with_nobody_to_act_as_a_dead_end_and_names_the_cause()
+    {
+        var report = GameEngine.Simulate(Game(Leaving, 2, 2), 2, 5, 1, CancellationToken.None);
+        Assert.Equal(5, report.DeadEnds);
+        Assert.Equal(0, report.Completed);
+        Assert.StartsWith("Dead end after 'leave': The game is stuck: nobody is left to act in phase 'main' (it is nobody's turn: every player has left the turn order", Assert.Single(report.RuleErrors));
     }
 
     [Fact]
