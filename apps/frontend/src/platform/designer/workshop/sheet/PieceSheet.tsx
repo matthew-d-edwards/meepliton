@@ -5,6 +5,7 @@ import { useMemo, useRef, useState } from 'react'
 import type { GameDefinition } from '../../../../engine/types'
 import { useWorkshop } from '../ctx'
 import { usesOfColumn } from '../model'
+import { dieSets } from '../sentence/dice'
 import { UseList, uniqueUses } from '../UseList'
 import { Dialog } from '../../ui'
 import { setCount } from '../../tabs/PiecesTab'
@@ -15,6 +16,7 @@ import { buildPreset, listValues, SHEET_PRESETS } from './presets'
 import { SheetGrid, rangeOf } from './SheetGrid'
 import type { Edit, Sel } from './SheetGrid'
 import { setPerPlayer, startsWrong } from './pieceFlags'
+import { placementsOf, startInPlace, startOn, startOnSoleBoard, startOns } from '../boardEdit/placing'
 import { IconBtn, PasteBox, PopList } from './SheetBits'
 import type { MenuItem } from './SheetBits'
 import type { SheetModel } from './sheetModel'
@@ -198,6 +200,8 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
   ]
 
   const zones = (def.zones ?? []).filter(z => z.scope === (set.scope === 'player' ? 'player' : 'shared') && z.id)
+  const onBoards = (def.boards ?? []).filter(b => b.id && !dieSets(def).some(d => d.id === set.id)).filter(b => startOns(def, set.id).some(x => x.board === b.id) || placementsOf(def).some(p => p.piece === set.id && p.board === b.id))
+  const placed = onBoards.find(b => placementsOf(def).some(p => p.piece === set.id && p.board === b.id))
   const total = setCount(set)
   const note = startsWrong(def, set)
   const perHelp = useHelp('Each player gets their own set')
@@ -253,14 +257,19 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
       <div className="dz-ps-foot">
         <label className="dz-ps-ctl-name" htmlFor="dz-ps-zone" title="Where the pieces start">Starts in</label>
         {startHelp.node}
-        <select id="dz-ps-zone" className="dz-ps-sel" aria-describedby={startHelp.id} value={set.zone} disabled={readOnly}
-          onChange={e => update(d => ({ ...d, components: d.components.map((s, i) => (i === index ? { ...s, zone: e.target.value } : s)) }))}>
+        <select id="dz-ps-zone" className="dz-ps-sel" aria-describedby={startHelp.id} value={placed ? `on:${placed.id}` : set.zone} disabled={readOnly}
+          onChange={e => {
+            const v = e.target.value
+            if (!v.startsWith('on:')) { update(d => startInPlace(d, set.id, v)); return }
+            update(d => { const x = startOns(d, set.id).find(o => o.board === v.slice(3)); const r = x ? startOn(d, x) : null; return r && !('error' in r) ? r.def : d })
+          }}>
           {!zones.some(z => z.id === set.zone) && <option value={set.zone}>{set.zone || '\u2014'}</option>}
           {zones.map(z => <option key={z.id} value={z.id}>{z.label || z.id}{z.scope === 'player' ? ' (each player)' : ''}</option>)}
+          {onBoards.map(b => <option key={b.id} value={`on:${b.id}`}>{b.label || b.id}, first space</option>)}
         </select>
         <label className="dz-check dz-ps-per" title="Each player gets their own set">
           <input type="checkbox" checked={set.scope === 'player'} disabled={readOnly} aria-describedby={[perHelp.id, note ? 'dz-ps-note' : undefined].filter(Boolean).join(' ') || undefined}
-            onChange={e => update(d => withSeatColour(setPerPlayer(d, set.id, e.target.checked), set.id))} /> Per player
+            onChange={e => update(d => { const n = withSeatColour(setPerPlayer(d, set.id, e.target.checked), set.id); return e.target.checked ? startOnSoleBoard(n, set.id) : n })} /> Per player
         </label>
         {perHelp.node}
         {note && <span id="dz-ps-note" className="dz-ps-note" role="status">{note}</span>}

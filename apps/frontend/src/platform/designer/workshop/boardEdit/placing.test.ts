@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GameDefinition } from '../../../../engine/types'
-import { placeOn, sharesStart } from './placing'
+import { neverOnBoard, placeOn, placementsOf, sharesStart, startOn, startOnSoleBoard, startOns } from './placing'
 
 const base = (): GameDefinition => ({
   engine: 1, meta: { name: 'T', minPlayers: 2, maxPlayers: 2 }, vars: [],
@@ -56,5 +56,36 @@ describe('a board each player has', () => {
   })
   it('does not take a shared piece', () => {
     expect('error' in placeOn(mats(), { piece: 'tokens', owner: 'none', board: 'mat', ids: ['0,0'] })).toBe(true)
+  })
+})
+
+describe('pieces starting on a board', () => {
+  const race = (): GameDefinition => ({
+    ...base(), boards: [{ id: 'track', label: 'Track', generate: { kind: 'track', count: 10 } }],
+    components: [{ id: 'piece', zone: 'table', scope: 'player', count: 1 }, { id: 'die', zone: 'table', count: 1, props: { sides: 6 } }],
+    actions: [{ id: 'go', label: 'Go', effect: 'for p in filter(flatten(spaces(track)), p => p.owner == me) { move(p, space(track, "3")) }' }],
+  } as unknown as GameDefinition)
+
+  it('offers each piece the first space of each board, never a die', () => {
+    expect(startOns(race()).map(s => `${s.piece}@${s.board}:${s.space}`)).toEqual(['piece@track:0'])
+  })
+
+  it('puts a new per-player piece on the only board, and stops offering it', () => {
+    const d = startOnSoleBoard(race(), 'piece')
+    expect(placementsOf(d).map(p => `${p.piece}@${p.board}:${p.at}`)).toEqual(['piece@track:0'])
+    expect(startOns(d)).toEqual([])
+  })
+
+  it('leaves a game with two boards alone', () => {
+    const d = { ...race(), boards: [...race().boards!, { id: 'b2', label: 'B2', generate: { kind: 'track', count: 4 } }] } as GameDefinition
+    expect(startOnSoleBoard(d, 'piece')).toBe(d)
+  })
+
+  it('says when a move uses your pieces on a board that no piece ever gets onto, and the fix clears it', () => {
+    const d = race()
+    expect(neverOnBoard(d)).toEqual([{ piece: 'piece', board: 'track', space: '0' }])
+    const r = startOn(d, neverOnBoard(d)[0])
+    if ('error' in r) throw new Error(r.error)
+    expect(neverOnBoard(r.def)).toEqual([])
   })
 })

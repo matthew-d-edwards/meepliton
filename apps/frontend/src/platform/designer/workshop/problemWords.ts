@@ -14,6 +14,7 @@ import { blocksOf, ownerOf, resetBlock, statusOf } from './blocks/blockModel'
 import { kindOf } from './blocks/registry'
 import { changesTurn } from './sentence/env'
 import { namesIn } from './blocks/movesOf'
+import { neverOnBoard, startOn } from './boardEdit/placing'
 import { lastSpaceOf } from './rules/events'
 import { eventsOf } from './sentence/objectMenu'
 import { GAME, Thing, nameOf, thingForPath, thingKey } from './model'
@@ -21,7 +22,7 @@ import { SECTION_META, SectionId, sectionForPath } from './sectionMap'
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
-export type FixKind = 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'passTurn'
+export type FixKind = 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'passTurn' | 'putOn'
 /** A one-click repair. `arg` is the id it needs (a stage, an action). */
 export interface ProblemFix { kind: FixKind; label: string; arg?: string }
 
@@ -303,6 +304,8 @@ export function explain(def: GameDefinition, d: Diagnostic, index = 0): Problem 
   }
 }
 
+const sentence = (t: string): string => (t.length > 0 ? t[0].toUpperCase() + t.slice(1) : t)
+
 // ── What the Workshop works out for itself ──────────────────────────────────
 
 function ownProblem(def: GameDefinition, path: string, id: string, text: string, code: string, fix: ProblemFix | null): Problem {
@@ -359,6 +362,10 @@ export function ownProblems(def: GameDefinition): Problem[] {
     }
   }
   if (!hasEnd(def)) out.push({ ...ownProblem(def, 'result', 'game', 'No way to win yet', 'no-end', endFix(def)), severity: 'todo' })
+  for (const s of neverOnBoard(def)) {
+    const i = (def.boards ?? []).findIndex(b => b.id === s.board)
+    out.push({ ...ownProblem(def, `boards[${i}]`, `${s.piece}:${s.board}`, `${sentence(labelOfId(def, s.piece))} never gets onto ${labelOfId(def, s.board)}`, 'never-on-board', { kind: 'putOn', label: 'Put on first space', arg: `${s.piece}:${s.board}` }), severity: 'todo' })
+  }
   for (const s of def.phases) if (turnNeverPasses(def, s)) out.push(stageProblem(def, s.id, 'Turn never passes', 'turn-never-passes', { kind: 'passTurn', label: 'Pass after each move', arg: s.id }))
   def.actions.forEach((a, i) => {
     const e = a.effect
@@ -444,6 +451,12 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
       const to = canSendOn(def, id)
       if (!to) return null
       return { def: { ...def, phases: def.phases.map(s => (s.id === id ? withPhaseScript(s, 'entered', withGoto(undefined, to.id)) : s)) }, select: { kind: 'stage', id }, message: `${labelOfId(def, id)} now goes on to ${labelOfId(def, to.id)}.` }
+    }
+    case 'putOn': {
+      const [piece, board] = (fix.arg ?? '').split(':')
+      const at = neverOnBoard(def).find(x => x.piece === piece && x.board === board)
+      const r = at ? startOn(def, at) : null
+      return r && !('error' in r) ? { def: r.def, select: { kind: 'piece', id: piece }, message: r.message } : null
     }
     case 'allowIn': return C.allowInStage(def, fix.arg ?? '', def.phases[0]?.id ?? '')
     case 'dropMissing': {

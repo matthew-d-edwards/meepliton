@@ -430,3 +430,22 @@ describe('a stage whose turn never passes', () => {
     expect(ownProblems(base([{ op: 'assign', target: { op: 'ref', name: 'current' }, value: { op: 'ref', name: 'me' } }])).some(x => x.code === 'turn-never-passes')).toBe(false)
   })
 })
+
+describe('a piece that never gets onto the board a move uses', () => {
+  const race = (): GameDefinition => ({
+    engine: 1, meta: { name: 'T', minPlayers: 2, maxPlayers: 2 }, vars: [], phases: [], rules: [],
+    zones: [{ id: 'supply', label: 'Supply', scope: 'player', visibility: 'public', layout: 'row' }],
+    boards: [{ id: 'track', label: 'Track', generate: { kind: 'track', count: 10 } }],
+    components: [{ id: 'piece', zone: 'supply', scope: 'player', count: 1 }],
+    actions: [{ id: 'go', label: 'Go', effect: 'for p in filter(flatten(spaces(track)), p => p.owner == me) { move(p, space(track, "3")) }' }],
+  } as unknown as GameDefinition)
+
+  it('is a to-do with a fix that puts it on the first space', () => {
+    const p = ownProblems(race()).find(x => x.code === 'never-on-board')
+    expect(p?.severity).toBe('todo')
+    expect(p?.text).toBe('Piece never gets onto Track')
+    const fixed = applyFix(race(), p!)
+    expect(fixed).not.toBeNull()
+    expect(ownProblems(fixed!.def).some(x => x.code === 'never-on-board')).toBe(false)
+  })
+})

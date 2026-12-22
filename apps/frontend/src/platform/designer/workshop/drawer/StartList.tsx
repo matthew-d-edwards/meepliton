@@ -1,7 +1,7 @@
 // The game's start-up steps as one list, on a thing's panel ("At start…", only the steps that name it) and on the Rules page ("Game start", all of
 // them). Both add through the same menu: what each thing can do when the game starts.
 import { useMemo } from 'react'
-import type { BoardDef, GameDefinition, Stmt } from '../../../../engine/types'
+import type { GameDefinition, Stmt } from '../../../../engine/types'
 import { namesIn } from '../blocks/movesOf'
 import { useWorkshop } from '../ctx'
 import type { MenuEntry } from '../menus'
@@ -9,19 +9,23 @@ import { GAME, Thing } from '../model'
 import { zoneLabel } from '../sentence/env'
 import { ObjKind, Starter, dieSets, startOf } from '../sentence/objectMenu'
 import { spaced } from '../sentence/words'
-import { placeOn, defaultOwner } from '../boardEdit/placing'
-import { resolveSpaces } from '../boardEdit/tools'
+import { StartOn, startOn, startOns } from '../boardEdit/placing'
 import { SetupLine, Update, useSetup } from './Lines'
 import { Section } from './Section'
 
 export const objOf = (def: GameDefinition, t: Thing): { kind: ObjKind; id: string } => ({ kind: t.kind === 'piece' && dieSets(def).some(d => d.id === t.id) ? 'die' : (t.kind as ObjKind), id: t.id })
 
-/** The first space of a board, where pieces start by default. */
-const firstSpace = (b: BoardDef | undefined): string | undefined => (b ? resolveSpaces(b).spaces[0]?.id : undefined)
+/** "Each player gets 1 piece on space 1": a piece starting on a board's first space. The board is named when the game has several. */
+function onLine(def: GameDefinition, s: StartOn): string {
+  const b = (def.boards ?? []).find(x => x.id === s.board)
+  const space = (b?.spaces ?? []).find(x => x.id === s.space)?.label ?? `space ${Number(s.space) + 1 || s.space}`
+  const where = (def.boards ?? []).length > 1 ? `${space} of ${b?.label || spaced(s.board)}` : space
+  return `${def.components.find(c => c.id === s.piece)?.scope === 'player' ? 'Each player gets 1' : 'Put 1'} ${spaced(s.piece)} on ${where}`
+}
 
 /** What the game's places and values can do at the start, one group for each. */
 function gameStarts(def: GameDefinition): { group: string; label: string; starters: Starter<Stmt>[] }[] {
-  const objs = [...def.zones.map(z => ({ kind: 'place' as const, id: z.id, label: zoneLabel(def, z.id) })), ...def.vars.map(v => ({ kind: 'value' as const, id: v.id, label: spaced(v.id) }))]
+  const objs = [...def.zones.map(z => ({ kind: 'place' as const, id: z.id, label: zoneLabel(def, z.id) })), ...dieSets(def).map(d => ({ kind: 'die' as const, id: d.id, label: spaced(d.id) })), ...def.vars.map(v => ({ kind: 'value' as const, id: v.id, label: spaced(v.id) }))]
   return objs.map(o => ({ group: `${o.kind}:${o.id}`, label: o.label, starters: startOf(def, o) })).filter(g => g.starters.length > 0)
 }
 
@@ -37,21 +41,18 @@ export function StartList({ update, thing, open, toggle }: { update: Update; thi
   const home = thing?.kind === 'piece' ? def.components.find(c => c.id === thing.id)?.zone : undefined
   const mine = steps.flatMap((st, i) => (!thing || namesIn(st).has(thing.id) || (home !== undefined && namesIn(st).has(home)) ? [i] : []))
   const found = new Map<string, Starter<Stmt>>()
-  const ons = thing?.kind === 'piece' ? (def.boards ?? []).filter(b => b.id && firstSpace(b)) : []
+  const ons = startOns(def, thing ? (thing.kind === 'piece' ? thing.id : '') : undefined)
+  const onEntry = (s: StartOn): MenuEntry => ({ id: `on:${s.piece}:${s.board}`, label: onLine(def, s), group: 'add' as const })
   const entries: MenuEntry[] = thing
-    ? [...groups[0].starters.map(e => { found.set(e.id, e); return { id: e.id, label: e.label, group: 'add' as const } }), ...ons.map(b => ({ id: `on-${b.id}`, label: `Put on ${b.label || spaced(b.id)}`, group: 'add' as const }))]
-    : groups.map(g => ({ id: g.group, label: g.label, group: 'add' as const, children: g.starters.map(e => { found.set(`${g.group}:${e.id}`, e); return { id: `${g.group}:${e.id}`, label: e.label, group: 'add' as const } }) }))
+    ? [...groups[0].starters.map(e => { found.set(e.id, e); return { id: e.id, label: e.label, group: 'add' as const } }), ...ons.map(onEntry)]
+    : [...groups.map(g => ({ id: g.group, label: g.label, group: 'add' as const, children: g.starters.map(e => { found.set(`${g.group}:${e.id}`, e); return { id: `${g.group}:${e.id}`, label: e.label, group: 'add' as const } }) })), ...ons.map(onEntry)]
   if (mine.length === 0 && (thing ? entries.length === 0 : ws.readOnly)) return null
   const plus = {
     entries,
     run: (id: string) => {
-      if (thing && id.startsWith('on-')) {
-        const board = id.slice(3)
-        ws.commit(`Put ${thing.id} on ${board}`, d => {
-          const at = firstSpace((d.boards ?? []).find(b => b.id === board))
-          const r = at === undefined ? null : placeOn(d, { piece: thing.id, owner: defaultOwner(d, thing.id) === 'none' ? 'none' : 'each', board, ids: [at] })
-          return r && !('error' in r) ? { def: r.def, message: r.message } : null
-        })
+      const on = ons.find(x => onEntry(x).id === id)
+      if (on) {
+        ws.commit(onLine(def, on), d => { const r = startOn(d, on); return 'error' in r ? null : { def: r.def, message: r.message } })
         return
       }
       const st = found.get(id)?.make?.()

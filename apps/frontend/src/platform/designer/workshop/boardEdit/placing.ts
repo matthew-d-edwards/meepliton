@@ -8,6 +8,9 @@ import { PlaceSet, readPlace, seatOf, seatOwner } from '../blocks/mech/place'
 import * as C from '../commands'
 import { hasComment, parseText } from '../sentence/ast'
 import { parseScriptKeepingComments } from '../sentence/comments'
+import { dieSets } from '../sentence/dice'
+import { namesIn } from '../blocks/movesOf'
+import { resolveSpaces } from './tools'
 
 export { seatOwner }
 export type Edit = { def: GameDefinition; message: string } | { error: string }
@@ -221,4 +224,76 @@ export function putOnSpaceCmd(def: GameDefinition, piece: string, spaceThing: st
   if (at < 0 || needsSteps(def)) return null
   const r = placeOn(def, { piece, owner: defaultOwner(def, piece), board: spaceThing.slice(0, at), ids: [spaceThing.slice(at + 1)] })
   return 'error' in r ? null : { def: r.def, message: r.message, select: { kind: 'piece', id: piece } }
+}
+
+// ── Starting on a board ──────────────────────────────────────────────────────
+
+/** The first space of a board, where pieces start by default. */
+export const firstSpace = (def: GameDefinition, board: string): string | undefined => {
+  const b = (def.boards ?? []).find(x => x.id === board)
+  return b ? resolveSpaces(b).spaces.find(s => !s.off)?.id : undefined
+}
+
+export interface StartOn { piece: string; board: string; space: string }
+
+/** The ways a piece can start on a board: its first space, for each piece (or just `piece`) not yet put on it. One table for the Game start list, a piece's At start list and the to-do. */
+export function startOns(def: GameDefinition, piece?: string): StartOn[] {
+  const dice = dieSets(def).map(d => d.id)
+  const out: StartOn[] = []
+  for (const c of def.components) {
+    if (!c.id || dice.includes(c.id) || (piece !== undefined && c.id !== piece)) continue
+    for (const b of def.boards ?? []) {
+      const space = b.id ? firstSpace(def, b.id) : undefined
+      if (space === undefined || (b.scope === 'player' && c.scope !== 'player')) continue
+      if (placementsOf(def).some(p => p.piece === c.id && p.board === b.id)) continue
+      out.push({ piece: c.id, board: b.id, space })
+    }
+  }
+  return out
+}
+
+/** Put a piece on a board's first space: each player's own when the piece is per player. */
+export const startOn = (def: GameDefinition, s: StartOn): Edit =>
+  placeOn(def, { piece: s.piece, owner: defaultOwner(def, s.piece) === 'none' ? 'none' : 'each', board: s.board, ids: [s.space] })
+
+/** A new per-player piece, in a game with exactly one board, starts on that board's first space. */
+export function startOnSoleBoard(def: GameDefinition, piece: string): GameDefinition {
+  const c = def.components.find(x => x.id === piece)
+  if ((def.boards ?? []).length !== 1 || c?.scope !== 'player') return def
+  const s = startOns(def, piece)[0]
+  const r = s && !needsSteps(def) ? startOn(def, s) : null
+  return r && !('error' in r) ? r.def : def
+}
+
+/** Pieces that a move or rule takes "from your pieces on a board" while nothing ever puts a piece there: the piece to put on it, and where. */
+export function neverOnBoard(def: GameDefinition): StartOn[] {
+  const units: unknown[] = [
+    ...(def.actions ?? []).map(a => [a.params?.map(p => p.from), a.effect]),
+    ...(def.rules ?? []).map(r => r.do),
+    ...(def.procedures ?? []).map(p => p.body),
+    ...(def.phases ?? []).flatMap(p => (p.rules ?? []).map(r => r.do)),
+  ]
+  const setup: unknown[] = Array.isArray(def.setup) ? def.setup : [def.setup]
+  const sets = [...units, ...setup].map(u => namesIn(u))
+  const movesFrom = (n: Set<string>, b: string): boolean => n.has(b) && n.has('move') && n.has('spaces') && n.has('flatten')
+  const out: StartOn[] = []
+  for (const b of def.boards ?? []) {
+    if (!b.id || !sets.some(n => movesFrom(n, b.id))) continue
+    if (placementsOf(def).some(p => p.board === b.id) || sets.some(n => !movesFrom(n, b.id) && n.has(b.id) && n.has('move'))) continue
+    const all = startOns(def).filter(s => s.board === b.id)
+    const s = all.find(x => def.components.find(c => c.id === x.piece)?.scope === 'player') ?? all[0]
+    if (s) out.push(s)
+  }
+  return out
+}
+
+/** "Starts in" a place: the piece's spaces on boards go, since it now begins in that place. */
+export function startInPlace(def: GameDefinition, piece: string, zone: string): GameDefinition {
+  let cur = def
+  for (const p of placementsOf(def)) {
+    if (p.piece !== piece || !p.editable) continue
+    const r: ModelResult = removeBlock(cur, p.blockId)
+    if (!('error' in r)) cur = r.def
+  }
+  return tidy({ ...cur, components: cur.components.map(c => (c.id === piece ? { ...c, zone } : c)) })
 }

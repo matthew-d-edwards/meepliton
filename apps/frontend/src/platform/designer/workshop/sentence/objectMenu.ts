@@ -136,7 +136,7 @@ function placeActions(env: Env, id: string): Starter<Stmt>[] {
   const label = (x: string): string => zoneLabel(env.def, x)
   const self: Expr = z.scope === 'shared' ? ref(id) : get(ref('me'), id)
   const mine = z.scope === 'player'
-  if (mine && !me) return []
+  if ((mine && !me) || diceOnly(env, id)) return []
   const noun = generalNoun(env.def)
   const others = sharedPlaces(env).filter(x => x !== id && !diceOnly(env, x))
   const hands = playerPlaces(env)
