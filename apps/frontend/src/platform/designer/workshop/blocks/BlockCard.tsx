@@ -25,6 +25,12 @@ function NumberField({ q, value, disabled, onCommit }: { q: Extract<Question, { 
   const id = useId()
   const [draft, setDraft] = useState(String(value))
   useEffect(() => setDraft(String(value)), [value])
+  // A number that is valid as typed is saved as typed, so leaving the page can never lose it.
+  const typed = (text: string): void => {
+    setDraft(text)
+    const n = Number(text)
+    if (text.trim() !== '' && Number.isInteger(n) && n >= q.min && n <= q.max && n !== value) onCommit(n)
+  }
   const done = (): void => {
     const n = Math.trunc(Number(draft))
     if (draft.trim() === '' || !Number.isFinite(n)) { setDraft(String(value)); return }
@@ -36,7 +42,7 @@ function NumberField({ q, value, disabled, onCommit }: { q: Extract<Question, { 
     <span className="dz-bk-field">
       <label htmlFor={id}>{q.label}</label>
       <input id={id} type="number" inputMode="numeric" min={q.min} max={q.max} value={draft} disabled={disabled}
-        onChange={e => setDraft(e.target.value)} onBlur={done} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); done() } }} />
+        onChange={e => typed(e.target.value)} onBlur={done} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); done() } }} />
     </span>
   )
 }
