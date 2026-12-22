@@ -1,0 +1,101 @@
+// What a tile asks when it is made, and what the answers write. Each answer is one thing the designer would otherwise have to find in a
+// panel afterwards; what is written on top (a total for each place the pieces can reach) is named in the same message.
+import type { ComponentSet, GameDefinition } from '../../../engine/types'
+import * as C from './commands'
+import { setSeen, setWhose } from './drawer/placeModel'
+import { readLabel } from './sheet/faceModel'
+import { addColumn, fillFrom, namingColumns, parseWorth, readSheet, writeSheet } from './sheet/sheetModel'
+import { DEFAULT_LIMIT, findTotal, hasAlternatives, totalVar, withLimit } from './total'
+
+/** The tiles that ask something when they are made. */
+export const ASKING: readonly string[] = ['deck', 'hand', 'area']
+
+export interface DeckAnswer {
+  decks: number
+  /** Cards count their number (a word card counts what is said for it); false leaves the cards without one. */
+  number: boolean
+  /** What each word rank is worth ("10", "1 or 11"). */
+  worth: Record<string, string>
+  /** "Best total not over", used when a card can count as one of several numbers. */
+  limit: number
+}
+
+export const DEFAULT_WORTH: Record<string, string> = { A: '1 or 11', J: '10', Q: '10', K: '10' }
+export const DEFAULT_DECK: DeckAnswer = { decks: 1, number: false, worth: DEFAULT_WORTH, limit: DEFAULT_LIMIT }
+
+export interface PlaceAnswer { whose: 'player' | 'shared'; seen: 'public' | 'owner' | 'hidden'; label: string }
+
+/** Where the pieces of a number column start: their totals are not shown there (a draw pile's total is not what anyone wants). */
+const startZones = (d: GameDefinition, prop: string): Set<string> =>
+  new Set(d.components.filter(c => c.product?.[prop] !== undefined || (c.items ?? []).some(it => it.props?.[prop] !== undefined)).map(c => c.zone))
+
+/** The number columns of pieces (a number written in the piece's own sheet). */
+export function numberColumns(d: GameDefinition): string[] {
+  const cols: string[] = []
+  const num = (v: unknown): boolean => typeof v === 'number' || (Array.isArray(v) && v.length > 0 && v.every(x => typeof x === 'number'))
+  for (const c of d.components) for (const it of c.items ?? []) for (const [k, v] of Object.entries(it.props ?? {})) if (num(v) && !cols.includes(k)) cols.push(k)
+  return cols
+}
+
+/**
+ * Every place the pieces with a number can reach shows its total (a hand each player has, a place nobody owns), unless it has one already
+ * (shown or hidden: a hidden one is a choice and stays hidden). Says which were added.
+ */
+export function withTotals(d: GameDefinition): { def: GameDefinition; added: string[] } {
+  let out = d
+  const added: string[] = []
+  for (const prop of numberColumns(d)) {
+    const skip = startZones(d, prop)
+    for (const z of d.zones) {
+      if (skip.has(z.id) || findTotal(out, { place: z.id, prop })) continue
+      const r = C.addTotal(out, z.id, prop)
+      if (!r) continue
+      out = r.def
+      added.push(z.scope === 'player' ? `${r.def.vars.find(v => v.id === r.select?.id)?.label ?? prop} (each player)` : r.def.vars.find(v => v.id === r.select?.id)?.label ?? prop)
+    }
+  }
+  return { def: out, added }
+}
+
+/** A deck made with its answers: how many decks, and the number each card counts (a column "points", filled from the rank). */
+export function deckMade(d: GameDefinition, pieceId: string, a: DeckAnswer): { def: GameDefinition; added: string[] } {
+  const i = d.components.findIndex(c => c.id === pieceId)
+  if (i < 0) return { def: d, added: [] }
+  let set: ComponentSet = d.components[i]
+  let model = readSheet(set, namingColumns({ rows: set.items ?? [] }, (() => { const l = readLabel(d, set.id); return l.kind === 'cols' ? l.cols : undefined })()))
+  if (!model) return { def: d, added: [] }
+  const added: string[] = []
+  if (a.number && !model.columns.includes('points')) {
+    const withCol = addColumn(model, 'points')
+    const col = withCol.columns[withCol.columns.length - 1]
+    const said: Record<string, number | number[]> = {}
+    for (const [w, t] of Object.entries(a.worth)) { const n = parseWorth(t); if (n !== null) said[w] = n }
+    model = fillFrom(withCol, col, 'rank', said)
+  }
+  model = { ...model, count: Math.max(1, Math.min(500, Math.round(a.decks) || 1)) }
+  set = writeSheet(set, model, namingColumns(model, (() => { const l = readLabel(d, set.id); return l.kind === 'cols' ? l.cols : undefined })()))
+  let out: GameDefinition = { ...d, components: d.components.map((c, j) => (j === i ? set : c)) }
+  if (a.number) {
+    const t = withTotals(out)
+    out = t.def
+    if (hasAlternatives(out, 'points') && a.limit !== DEFAULT_LIMIT) for (const v of out.vars) if (typeof v.compute === 'string' && /c\.points/.test(v.compute)) out = withLimit(out, v.id, a.limit)
+    added.push(...t.added)
+  }
+  return { def: out, added }
+}
+
+/** A place made with its answers: whose it is, who sees it, and its name. */
+export function placeMade(d: GameDefinition, placeId: string, a: PlaceAnswer): GameDefinition {
+  let out = d
+  const z = d.zones.find(x => x.id === placeId)
+  if (!z) return d
+  if (z.scope !== a.whose) out = setWhose(out, placeId, a.whose)
+  out = setSeen(out, placeId, a.seen)
+  const name = a.label.trim()
+  if (name !== '') out = { ...out, zones: out.zones.map(x => (x.id === placeId ? { ...x, label: name } : x)) }
+  return out
+}
+
+/** Does anything in the game give a total a place to work from? (totalVar is used by `withTotals` through addTotal.) */
+export const hasNumber = (d: GameDefinition): boolean => numberColumns(d).length > 0
+export { totalVar }

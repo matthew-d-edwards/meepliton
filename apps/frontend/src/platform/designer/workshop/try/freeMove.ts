@@ -1,7 +1,7 @@
 // Try it before there are rules: a piece dragged from one place to another is a designer-only move. It is a move like any other in the
 // recorded list (so it replays with the same shuffle), written as a hidden action that exists only in the copy of the game sent to the
 // preview. The saved game never holds it, and the table never lists it as something players can do.
-import type { GameDefinition } from '../../../../engine/types'
+import type { GameDefinition, Json } from '../../../../engine/types'
 import { PreviewResponse, previewable } from '../previewApi'
 import { ModelResult, addBlock } from '../blocks/blockModel'
 import { commitBlock } from '../blocks/commitBlock'
@@ -10,6 +10,10 @@ import { addCmd } from '../palette/items'
 import { CanEntry, canDoOf } from '../sentence/objectMenu'
 import { singular } from '../sentence/picks'
 import { spaced } from '../sentence/words'
+import * as C from '../commands'
+import { doneRuleOf, doneStep, ensureDone } from '../done'
+import { withTotals } from '../makeModel'
+import { ref } from '../sentence/ast'
 
 const FREE = 'free__'
 export const freeType = (from: string, to: string): string => `${FREE}${from}__${to}`
@@ -52,11 +56,32 @@ function entryFor(def: GameDefinition, o: Offer): CanEntry | null {
 /** A game with no hand yet gets one, as the "+ Move" list does when "Draw or deal" is picked. */
 const withHand = (def: GameDefinition, o: Offer): GameDefinition => (entryFor(def, o) || def.zones.some(z => z.scope === 'player') ? def : addCmd('hand')(def)?.def ?? def)
 
-/** The move, written by the same block writer as "+ Move" (a hand is added first when there is none). */
-const moveFor = (o: Offer) => (d: GameDefinition): ModelResult => {
+/** What the person says when the move is made: whether the turn passes after it, what the move is called, and the button that ends their go. */
+export interface OfferAnswer { endsTurn: boolean; name: string; finish: string }
+export const DEFAULT_ANSWER: OfferAnswer = { endsTurn: true, name: '', finish: '' }
+
+/** The move, written by the same block writer as "+ Move" (a hand is added first when there is none), with the answers, and what it added said. */
+const moveFor = (o: Offer, a: OfferAnswer = DEFAULT_ANSWER) => (d: GameDefinition): ModelResult => {
   const cur = withHand(d, o)
   const e = entryFor(cur, o)
-  return e?.verb ? addBlock(cur, e.verb.kind, e.verb.set) : { error: 'No move starts there.' }
+  if (!e?.verb) return { error: 'No move starts there.' }
+  const set: Record<string, Json> = { ...e.verb.set, ...('endsTurn' in e.verb.set ? { endsTurn: a.endsTurn } : {}), ...(a.name.trim() ? { name: a.name.trim() } : {}) }
+  const r = addBlock(cur, e.verb.kind, set)
+  if ('error' in r) return r
+  const also: string[] = []
+  let out = r.def
+  if (cur !== d && cur.zones.length > d.zones.length) also.push(`${cur.zones[cur.zones.length - 1].label || 'a hand'}`)
+  // A move that keeps the turn may not draw from an empty place: the Workshop writes that test, and says so.
+  if (!a.endsTurn && e.verb.kind === 'verb.draw' && typeof set.from === 'string') also.push(`Only if ${zoneName(out, set.from)} is not empty`)
+  if (!a.endsTurn) {
+    const hadDone = doneRuleOf(out) !== undefined
+    const b = C.addMoveWith(ensureDone(out), { label: a.finish.trim() || 'Done', make: () => doneStep(ref('me')) })
+    if (b) { out = b.def; also.push(`${a.finish.trim() || 'Done'} button (finished for this round)`); if (!hadDone) also.push('When a player is done: leaves the turn order') }
+  }
+  const t = withTotals(out)
+  out = t.def
+  also.push(...t.added)
+  return { ...r, def: out, message: also.length > 0 ? `${r.message} Also: ${also.join(' \u00B7 ')}.` : r.message }
 }
 
 /** The question for this offer, or null when nothing can be made for it or a move like it is there already. */
@@ -69,9 +94,9 @@ export function askFor(def: GameDefinition, o: Offer): string | null {
 }
 
 /** Make the offered move (one undo step). Says the move made and whether it is a plain button (one that needs no choice and can be played at once), or null when none was made. */
-export function makeOffered(ws: Pick<WorkshopCtx, 'commit' | 'announce' | 'def'>, o: Offer): { id: string; plain: boolean } | null {
-  const r = moveFor(o)(ws.def)
+export function makeOffered(ws: Pick<WorkshopCtx, 'commit' | 'announce' | 'def'>, o: Offer, a: OfferAnswer = DEFAULT_ANSWER): { id: string; plain: boolean } | null {
+  const r = moveFor(o, a)(ws.def)
   if ('error' in r) { ws.announce(r.error); return null }
-  const made = r.def.actions.find(a => !ws.def.actions.some(x => x.id === a.id))
-  return made && commitBlock(ws, 'Add a move', moveFor(o)) ? { id: made.id, plain: (made.params ?? []).length === 0 } : null
+  const made = r.def.actions.find(x => !ws.def.actions.some(y => y.id === x.id))
+  return made && commitBlock(ws, 'Add a move', moveFor(o, a)) ? { id: made.id, plain: (made.params ?? []).length === 0 } : null
 }

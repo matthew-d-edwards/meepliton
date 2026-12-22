@@ -1,0 +1,10 @@
+.dz-mp { display: flex; flex-direction: column; gap: var(--space-3); }
+.dz-mp-row, .dz-mp-seg { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.dz-mp-set { border: 1px solid var(--edge-subtle); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
+.dz-mp-set legend { color: var(--text-muted); padding: 0 var(--space-1); }
+.dz-mp-ws { display: flex; flex-wrap: wrap; gap: var(--space-2); padding-left: var(--space-5); }
+.dz-mp-w { display: flex; align-items: center; gap: var(--space-1); }
+.dz-mp-w input[type='text'], .dz-mp-w input[type='number'] { width: 6em; }
+.dz-mp input[type='number'] { width: 5em; }
+.dz-mp [role='radio'][aria-checked='true'] { border-color: var(--accent); color: var(--accent); }
+.dz-mp input::placeholder { color: var(--text-muted); font-style: italic; }

@@ -7,9 +7,19 @@ export function blurOnWheel(e: Pick<WheelEvent, 'target'>): void {
   if (a instanceof HTMLInputElement && a.type === 'number' && e.target === a) a.blur()
 }
 
+/** A number field that gets focus selects its whole value, so typing replaces it (typing 2 into "1" must not make 12). */
+export function selectOnFocus(e: Pick<FocusEvent, 'target'>): void {
+  const t = e.target
+  if (!(t instanceof HTMLInputElement) || t.type !== 'number') return
+  t.select()
+  // The mouse-up that ends the click would put the caret back; swallow that one.
+  t.addEventListener('mouseup', ev => ev.preventDefault(), { once: true })
+}
+
 export function useNoWheelNumbers(): void {
   useEffect(() => {
     document.addEventListener('wheel', blurOnWheel, { passive: true })
-    return () => document.removeEventListener('wheel', blurOnWheel)
+    document.addEventListener('focusin', selectOnFocus)
+    return () => { document.removeEventListener('wheel', blurOnWheel); document.removeEventListener('focusin', selectOnFocus) }
   }, [])
 }

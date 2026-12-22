@@ -10,6 +10,9 @@ import type { BoxChip } from '../grid/box'
 import { GAME } from '../model'
 import { Palette, PaletteIcon } from '../palette/Palette'
 import { SINGLE, addItem, ghostSize, itemById } from '../palette/items'
+import { MakePrompt } from '../MakePrompt'
+import type { MadeAnswer } from '../MakePrompt'
+import { ASKING, deckMade, placeMade, withTotals } from '../makeModel'
 import type { AddOk } from '../palette/items'
 import type { TableZoom } from '../useStageScale'
 import { defaultSize } from '../../../../games/custom/widgets/inventory'
@@ -61,14 +64,24 @@ export function BoardSection({ section, def, readOnly, commit, table, showProble
     return { def: r.def, message: r.message }
   }), [commit, announce])
 
-  const add = (itemId: string, label: string, at?: { x: number; y: number }): void => {
+  const [asking, setAsking] = useState<{ itemId: string; at?: { x: number; y: number } } | null>(null)
+  const add = (itemId: string, label: string, at?: { x: number; y: number }, answer?: MadeAnswer): void => {
+    if (!answer && ASKING.includes(itemId) && !readOnly) { setAsking({ itemId, ...(at ? { at } : {}) }); return }
     let made: AddOk | null = null
     const ok = commit(`Add ${label}`, d => {
       const r = addItem(d, itemId, { layout, ...(at ? { at } : {}) })
       if (!r.ok) { announce(r.message); return null }
       made = r
+      let out = r.def
+      const pid = r.select?.id ?? ''
+      if (answer?.kind === 'deck' && r.select?.kind === 'piece') out = deckMade(out, pid, answer.a).def
+      if (answer?.kind === 'place' && r.select?.kind === 'place') out = placeMade(out, pid, answer.a)
+      // Every place the numbered pieces can reach shows its total; say which were added.
+      const t = withTotals(out)
+      out = t.def
+      const also = t.added.length > 0 ? ` Also: ${t.added.join(' \u00B7 ')}.` : ''
       // The details of a new thing open beside the canvas when there is room; a narrow screen opens them from Edit.
-      return { def: r.def, message: r.message, ...(rail && r.select ? { select: r.select } : {}) }
+      return { def: out, message: r.message + also, ...(rail && r.select ? { select: r.select } : {}) }
     })
     const m = made as AddOk | null
     if (ok && m && m.widgetId) window.setTimeout(() => canvas.current?.focusWidget(m.widgetId), 30)
@@ -201,6 +214,10 @@ export function BoardSection({ section, def, readOnly, commit, table, showProble
         </div>
       </div>
       {!rail && popOpen && phoneWidth && <Palette variant="sheet" {...pal} onClose={() => { setPopOpen(false); addBtn.current?.focus() }} />}
+      {asking && (
+        <MakePrompt itemId={asking.itemId} label={itemById(asking.itemId)?.label ?? asking.itemId} onCancel={() => setAsking(null)}
+          onDone={a => { const k = asking; setAsking(null); add(k.itemId, itemById(k.itemId)?.label ?? k.itemId, k.at, a) }} />
+      )}
     </>
   )
 }

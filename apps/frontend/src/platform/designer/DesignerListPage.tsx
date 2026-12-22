@@ -1,3 +1,4 @@
+import { useNoWheelNumbers } from './workshop/noWheelNumbers'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import type { DefinitionSummary } from '../../engine/types'
@@ -235,6 +236,11 @@ function NewGameDialog({ examples, onClose, onCreated }: { examples: DefinitionS
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  // Players: asked here, changed later on the Game page. Only for a blank game (a copy keeps the players it has).
+  const [min, setMin] = useState(2)
+  const [max, setMax] = useState(4)
+  const bad = !template && (min < 1 || max < min)
+  useNoWheelNumbers()
 
   async function create(e: React.FormEvent): Promise<void> {
     e.preventDefault()
@@ -245,6 +251,10 @@ function NewGameDialog({ examples, onClose, onCreated }: { examples: DefinitionS
       if (name.trim()) body.name = name.trim()
       if (template) body.templateId = template
       const r = await designerApi.create(body)
+      if (!template && (min !== 2 || max !== 4)) {
+        const d = await designerApi.get(r.id)
+        await designerApi.save(r.id, { ...d.content, meta: { ...d.content.meta, minPlayers: min, maxPlayers: max } }, d.revision)
+      }
       onCreated(r.id)
     } catch (ex) {
       setErr(ex instanceof Error ? ex.message : 'Could not create the game.')
@@ -268,10 +278,20 @@ function NewGameDialog({ examples, onClose, onCreated }: { examples: DefinitionS
             </optgroup>
           </select>
         </div>
+        {!template && (
+          <div className="dz-field">
+            <span className="dz-label" id="dz-new-players">Players</span>
+            <span role="group" aria-labelledby="dz-new-players" style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center' }}>
+              <input type="number" min={1} max={8} value={min} aria-label="Fewest players" style={{ width: '5em' }} onChange={e => setMin(Math.trunc(Number(e.target.value)) || 0)} />
+              {'\u2013'}
+              <input type="number" min={1} max={8} value={max} aria-label="Most players" style={{ width: '5em' }} onChange={e => setMax(Math.trunc(Number(e.target.value)) || 0)} />
+            </span>
+          </div>
+        )}
         {err && <p className="dz-diag dz-diag-error" role="alert"><span aria-hidden="true">{'\u2716'} </span>Error: {err}</p>}
         <div className="dz-actions">
           <button type="button" className="btn btn-secondary dz-tap" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn btn-primary dz-tap" disabled={busy}>{busy ? 'Creating\u2026' : 'Create'}</button>
+          <button type="submit" className="btn btn-primary dz-tap" disabled={busy || bad}>{busy ? 'Creating\u2026' : 'Create'}</button>
         </div>
       </form>
     </Dialog>

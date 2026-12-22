@@ -16,6 +16,8 @@ import { useMediaQuery } from '../ui'
 import { placeAttrs } from './grid/GridCanvas'
 import { Glyph } from './drawer/Glyph'
 import { AddMove } from './rules/addMove'
+import { OfferPrompt } from './OfferPrompt'
+import type { OfferAnswer } from './try/freeMove'
 import { Thing, pieceTypeOfCard } from './model'
 
 const TRY_HOST: EditHost = { attrs: placeAttrs(''), playing: true }
@@ -274,7 +276,7 @@ interface TableProps {
   onFree: (from: string, to: string) => void
   onPlace: (id: string) => void
   /** The question under the table ("Top card of Draw pile → Hand. Players can do this on their turn?") and its answers. */
-  ask: { text: string; yes: () => void; no: () => void } | null
+  ask: { text: string; yes: (a: OfferAnswer) => void; no: () => void } | null
   /** A question about what was pressed with Edit on ("Who sees these cards?"), under the table's messages. */
   top?: ReactNode
 }
@@ -394,10 +396,7 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
       )}
       {!view?.result && canDo.length > 0 && <p className="try-hint">{canDo.join(' \u00B7 ')}</p>}
       {ask && (
-        <div className="try-msg" role="status">
-          <p>{ask.text}</p>
-          <p><button type="button" className="btn btn-primary btn-sm dz-tap" onClick={ask.yes}>Yes</button>{' '}<button type="button" className="dz-quiet" onClick={ask.no}>No</button></p>
-        </div>
+        <OfferPrompt ask={ask} />
       )}
       {top}
       {why && <div className="try-msg" role="status"><p><span aria-hidden="true">{'\u25B2'} </span>{why.text} <EditBtn what={why.text} path={why.path} ruleId={why.ruleId} onJump={onJump} /></p></div>}

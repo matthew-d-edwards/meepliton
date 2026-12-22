@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useWorkshop } from '../ctx'
-import { Offer, askFor, freeType, makeOffered } from '../try/freeMove'
+import { Offer, OfferAnswer, askFor, freeType, makeOffered } from '../try/freeMove'
 import { TestTab } from '../../tabs/TestTab'
 import { useMediaQuery } from '../../ui'
 import { TryInsightPanel, TryControls, TryTable, Pop, gameHasClocks, insightCount, secondsToNextClock, seatView } from '../TryTable'
@@ -72,9 +72,9 @@ export function TrySection({
   useEffect(() => setOffer(null), [t.seed])
   // A piece dragged where no move allows it is done anyway (the designer's own move), and the question follows.
   function free(from: string, to: string): void { t.play({ type: freeType(from, to) }); setOffer({ from, to }) }
-  function yes(): void {
+  function yes(a: OfferAnswer): void {
     if (!offer) return
-    const made = makeOffered(ws, offer)
+    const made = makeOffered(ws, offer, a)
     if (made?.plain) { if (offer.to) t.swapLast(made.id); else t.play({ type: made.id }) }
     setOffer(null)
   }
