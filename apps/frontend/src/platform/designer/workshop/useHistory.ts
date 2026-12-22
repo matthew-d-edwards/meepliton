@@ -4,6 +4,21 @@ import type { GameDefinition } from '../../../engine/types'
 
 export interface HistoryEntry { label: string; def: GameDefinition; at: number }
 
+/** Where two definitions first differ, as a path ("zones.0.scope"), or '' when they match. */
+export function firstChange(a: unknown, b: unknown, path = ''): string {
+  if (a === b) return ''
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const x = a as Record<string, unknown>
+    const y = b as Record<string, unknown>
+    for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) { const at = firstChange(x[k], y[k], path ? `${path}.${k}` : k); if (at) return at }
+    return ''
+  }
+  return path || '.'
+}
+
+/** Typing in one field is one step; a different field, or a different control, is another, so every click undoes by itself. */
+export const editKey = (thing: string, before: GameDefinition, after: GameDefinition): string => `edit:${thing}:${firstChange(before, after)}`
+
 const CAP = 200
 const COALESCE_MS = 600
 

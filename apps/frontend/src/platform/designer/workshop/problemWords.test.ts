@@ -27,7 +27,7 @@ const SAMPLES: Sample[] = [
   S('start-place-unknown', 'components[0].zone', "Unknown zone 'stock'.", /^Starts in \u201Cstock\u201D, which no longer exists$/, { section: 'Board & pieces' }),
   S('value-unknown', 'rules[1].var', "There is no variable 'points'.", /^Watches \u201Cpoints\u201D, which no longer exists$/),
   S('wrong-count', 'rules[0].if', 'count() takes 1 argument(s) (items) but 2 were given.', /^Gives \u201Ccount\u201D the wrong number of values$/),
-  S('player-place-whose', 'rules[0].do', "'hand' is a player zone; say whose, for example me.hand.", /^Needs to say whose \u201CHand\u201D it means$/),
+  S('player-place-whose', 'rules[0].do', "'hand' is a player zone; say whose, for example me.hand.", /^Uses \u201CHand\u201D as shared, but it belongs to each player$/, { fix: 'Make it shared' }),
   S('counted-never-shown', 'vars[0]', "Derived variable 'activeSuit' is neither shown nor public, so nothing displays it.", /^Is counted but never shown to anyone$/, { fix: 'Show it' }),
   S('goto-unknown-stage', 'phases[0].rules[0].do', "goto(): there is no phase 'bidding'.", /^Goes to \u201Cbidding\u201D, which is not a stage$/),
 
@@ -98,8 +98,8 @@ const SAMPLES: Sample[] = [
   S('option-unknown', 'rules[0].if', "There is no option called 'speed'. The options are: target.", /^Reads \u201Cspeed\u201D, which no longer exists$/),
 
   // Pieces, places, boards
-  S('start-place-scope', 'components[0].zone', "Per-player pieces must start in a player zone, but 'deck' is a shared zone.", /^Each player\u2019s pieces must start in a player place$/),
-  S('start-place-scope', 'components[0].zone', "Components must start in a shared zone, but 'hand' is a player zone.", /^Shared pieces must start in a shared place$/),
+  S('start-place-scope', 'components[0].zone', "Per-player pieces must start in a player zone, but 'deck' is a shared zone.", /^Each player\u2019s pieces start in \u201CDraw pile\u201D, which is shared$/, { fix: 'Make it each player\u2019s' }),
+  S('start-place-scope', 'components[0].zone', "Components must start in a shared zone, but 'hand' is a player zone.", /^Starts in \u201CHand\u201D, which belongs to each player$/, { fix: 'Make it shared' }),
   S('space-unknown', 'boards[0].links[2].from', "Unknown space 'z9'.", /^A link goes to \u201Cz9\u201D, which is not a space$/),
   S('style-unknown', 'style.zones.stock', "There is no zone 'stock'.", /^Styles \u201Cstock\u201D, which no longer exists$/, { section: 'Look' }),
   S('picture-unknown', 'style.zones.deck.image', "There is no asset named 'felt' in 'assets'.", /^Uses a picture that is not in the game$/),
@@ -196,6 +196,16 @@ describe('every message the server can send becomes a sentence', () => {
       if (s.fix) expect(p.fix?.label).toBe(s.fix)
     })
   }
+
+  it('a place used the wrong way round says so by its on-screen name, and one click makes it shared or each player\u2019s', () => {
+    const p = explain(crazy, { severity: 'error', path: 'components[0].zone', message: "Components must start in a shared zone, but 'deck' is a player zone." })
+    expect(p.sentence).not.toMatch(/deck|player zone/)
+    expect(p.fix?.label).toBe('Make it shared')
+    const r = applyFix(crazy, p)
+    expect(r?.def.zones.find(z => z.id === 'deck')?.scope).toBe('shared')
+    const back = applyFix(r?.def as GameDefinition, { ...p, fix: { kind: 'setWho', label: '', arg: 'deck:player' } })
+    expect(back?.def.zones.find(z => z.id === 'deck')?.scope).toBe('player')
+  })
 
   it('names the thing by its label and never by its id', () => {
     const p = explain(crazy, { severity: 'error', path: 'phases[0]', message: "Phase 'play' has no actions, so its 'entered' rule must move on with goto(...), enter(...), leave() or end the game." })

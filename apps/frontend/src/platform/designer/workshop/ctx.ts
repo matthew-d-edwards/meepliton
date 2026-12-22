@@ -26,6 +26,10 @@ export interface WorkshopCtx {
   commit: (label: string, cmd: Cmd, coalesce?: string) => boolean
   /** Delete a thing the way the Workshop always does: asks first when rules still use it. `fromTable`: pressed on the canvas. */
   requestDelete: (t: Thing, opts?: { fromTable?: boolean }) => void
+  /** A problem in words (the thing's on-screen name, what is wrong) with the one-click fix when there is one. */
+  said: (d: Diagnostic) => { sentence: string; fix: { label: string; run: (button: HTMLElement) => void } | null }
+  /** Change something rules still lean on: lists what uses it and asks first; with no uses it just runs. */
+  confirmUses: (t: Thing, title: string, ok: string, run: () => void) => void
   /** Run one command of the command palette's catalogue (`menus.ts`) on a thing. There are no pop-up menus any more. */
   runEntry: (entry: MenuEntry, thing: Thing) => void
   /** Kept for old callers: there is no menu, so this just opens the thing (and its details). */

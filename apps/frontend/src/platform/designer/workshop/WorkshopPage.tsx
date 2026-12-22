@@ -38,11 +38,11 @@ import { UseList } from './UseList'
 import type { MenuEntry } from './menus'
 import { moveStage, removeStage } from './flow/flowModel'
 import { GAME, Thing, indexOfThing, itemsOfKind, nameOf, pathOfThing, problemsByThing, sectionOf, thingForPath, thingKey, usesOf } from './model'
-import { FirstProblem } from './FirstProblem'
+import { FirstProblem, runFix } from './FirstProblem'
 import { AddMovePicker, openAddMove } from './rules/addMove'
 import { AddEndPicker } from './rules/addEnd'
 import { capChoices } from './capChoices'
-import { useHistory } from './useHistory'
+import { editKey, useHistory } from './useHistory'
 import { usePreview } from './usePreview'
 import { findRename, isIdentifier, renameRefs } from './rename'
 import { hashText, useTry } from './useTry'
@@ -305,7 +305,7 @@ export default function WorkshopPage() {
         tr.applied = rn.to
       }
     } else renameTrack.current = null
-    applyDef(next, `Edited ${nameOf(next, selected)}`, `edit:${selected.kind}:${indexOfThing(cur, selected)}`)
+    applyDef(next, `Edited ${nameOf(next, selected)}`, editKey(`${selected.kind}:${indexOfThing(cur, selected)}`, cur, next))
     // Renaming the thing being edited: keep it selected under its new name (otherwise the details jump back to the game).
     const sec = sectionOf(selected.kind)
     if (sec) {
@@ -316,7 +316,8 @@ export default function WorkshopPage() {
   }, [applyDef, selected, showToast, announce])
 
   // Deleting something that rules still mention asks first.
-  const [deleteGuard, setDeleteGuard] = useState<{ thing: Thing; uses: ReturnType<typeof usesOf>; fromTable: boolean } | null>(null)
+  // Changing something that rules still lean on asks the same way: one list of what uses it, then the change.
+  const [deleteGuard, setDeleteGuard] = useState<{ thing: Thing; uses: ReturnType<typeof usesOf>; title: string; ok: string; run: () => void; moveable: boolean } | null>(null)
   /** `fromTable`: the delete was pressed on the canvas. The table is written out by hand first (one undo step) and nothing is selected afterwards. */
   const doDelete = useCallback((t: Thing, fromTable: boolean): void => {
     // A stage is taken out the way the turn strip does it: what led to it now leads on, so no stage is left unreachable.
@@ -339,9 +340,15 @@ export default function WorkshopPage() {
     if (!cur) return
     const fromTable = opts?.fromTable === true
     const uses = usesOf(cur, t)
-    if (uses.length > 0) { setDeleteGuard({ thing: t, uses, fromTable }); return }
-    doDelete(t, fromTable)
+    const run = (): void => doDelete(t, fromTable)
+    if (uses.length > 0) { setDeleteGuard({ thing: t, uses, title: `Delete ${nameOf(cur, t)}?`, ok: 'Delete', run, moveable: true }); return }
+    run()
   }, [doDelete])
+  const confirmUses = useCallback((t: Thing, title: string, ok: string, run: () => void): void => {
+    const cur = defRef.current
+    const uses = cur ? usesOf(cur, t) : []
+    if (uses.length > 0) setDeleteGuard({ thing: t, uses, title, ok, run, moveable: false }); else run()
+  }, [])
 
   /** After undo or redo: if the change is in another section, the toast offers to show it (the view never jumps by itself). */
   function toastChange(text: string, before: GameDefinition | null, after: GameDefinition): void {
@@ -508,7 +515,7 @@ export default function WorkshopPage() {
     const d = diagnostics[problemCursor.current % diagnostics.length]
     problemCursor.current++
     jumpToProblem(d.path)
-    announce(`Problem ${((problemCursor.current - 1) % diagnostics.length) + 1} of ${diagnostics.length}: ${d.message}`)
+    announce(`Problem ${((problemCursor.current - 1) % diagnostics.length) + 1} of ${diagnostics.length}: ${defRef.current ? explain(defRef.current, d).sentence : d.message}`)
   }, [diagnostics, jumpToProblem, announce])
 
   // ── Autosave and recovery ─────────────────────────────────────────────────
@@ -936,10 +943,10 @@ export default function WorkshopPage() {
 
   // ── Context handed to every region ────────────────────────────────────────
   const ws: WorkshopCtx | null = useMemo(() => (definition ? {
-    def: definition, readOnly, selected, select, commit, requestDelete, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, dropFiles: (f, t) => void handleFiles(f, t),
+    def: definition, readOnly, selected, select, commit, requestDelete, confirmUses, said: d => { const p = explain(definition, d); return { sentence: p.sentence, fix: p.fix ? { label: p.fix.label, run: el => runFix(commit, definition, p, el) } : null } }, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, dropFiles: (f, t) => void handleFiles(f, t),
     openArt: (r: ArtRequest) => setArtReq(r), view: preview.good?.views[String(Math.min(seat, Math.max(0, (preview.good?.players ?? 1) - 1)))] ?? preview.good?.views['0'] ?? null,
     section, goSection: pickSection, drawer: { open: ui.drawerOpen, setOpen: setDrawerOpen }, line: { open: ui.rulesExpanded, setOpen: a => setUi(u => ({ ...u, rulesExpanded: a })) }, preview, seat,
-  } : null), [definition, readOnly, selected, select, commit, requestDelete, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, handleFiles, preview.good, seat, section, pickSection, ui.drawerOpen, setDrawerOpen, ui.rulesExpanded, preview, seat])
+  } : null), [definition, readOnly, selected, select, commit, requestDelete, confirmUses, runEntry, openMenu, problems, announce, reorder, stageHint, dragging, handleFiles, preview.good, seat, section, pickSection, ui.drawerOpen, setDrawerOpen, ui.rulesExpanded, preview, seat])
 
   const names = useMemo(() => (definition ? mergeForNames(definition, base) : null), [definition, base])
   const designerCtx = useMemo(() => (definition && names ? {
@@ -1198,16 +1205,16 @@ export default function WorkshopPage() {
             )}
             {deleteGuard && (() => {
               const g = deleteGuard
-              const others = g.thing.kind === 'board' ? otherBoards(definition, g.thing.id) : []
+              const others = g.moveable && g.thing.kind === 'board' ? otherBoards(definition, g.thing.id) : []
               const close = (): void => setDeleteGuard(null)
               return (
-                <Dialog title={`Delete ${nameOf(definition, g.thing)}?`} onClose={close} initialFocusSelector="[data-initial]">
+                <Dialog title={g.title} onClose={close} initialFocusSelector="[data-initial]">
                   <p>Used by:</p>
                   <UseList def={definition} uses={g.uses} onPick={u => { close(); select(u.thing, u.path) }} />
                   <div className="dz-actions">
                     <button type="button" data-initial className="btn btn-secondary dz-tap" onClick={close}>Cancel</button>
                     {others.length > 0 && <button type="button" className="btn btn-secondary dz-tap" onClick={() => { close(); commit(`Move to ${others[0].label}`, d => moveToBoard(d, g.thing.id, others[0].id)) }}>Move pieces and rules to {others[0].label}</button>}
-                    <button type="button" className="btn btn-danger dz-tap" onClick={() => { close(); doDelete(g.thing, g.fromTable) }}>Delete</button>
+                    <button type="button" className={`btn ${g.moveable ? 'btn-danger' : 'btn-primary'} dz-tap`} onClick={() => { close(); g.run() }}>{g.ok}</button>
                   </div>
                 </Dialog>
               )

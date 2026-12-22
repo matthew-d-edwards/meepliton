@@ -4,12 +4,13 @@ import { WhenControl } from '../../slots/WhenControl'
 import { ValueList } from '../../tabs/ValueList'
 import { withZoneWho } from '../../../../engine/values'
 import { useWorkshop } from '../ctx'
+import { nameOf } from '../model'
 import { Group, Pick, Seg, Stepper, Switch, Text } from './controls'
 import { useSetup } from './Lines'
 import { StartValue, currentStart, setStart, startOptions } from './startWith'
-import { limitOf, setLimit, setSeen, setShuffle, shuffleAtStart, tableAfterWho } from './placeModel'
+import { limitOf, setLimit, setSeen, setShuffle, setWhose, shuffleAtStart } from './placeModel'
 import { useEdit } from './useEdit'
-import { WhoSees, countsAfterWhose, seenAfterWhose } from './WhoSees'
+import { WhoSees } from './WhoSees'
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
 
@@ -27,7 +28,11 @@ export function PlaceDetails({ def, index: i, update }: { def: GameDefinition; i
         <StartWith def={def} place={z.id} update={update} />
       </Group>
       <WhoSees whose={z.scope} seen={z.visibility} counts={z.counts} disabled={ro}
-        onWhose={v => update(d => tableAfterWho({ ...d, zones: d.zones.map((x, j) => (j === i ? withZoneWho({ ...z, scope: v, visibility: seenAfterWhose(v, z.visibility), counts: countsAfterWhose(v, z.counts ?? 'public') }) : x)) }, z.id, v))}
+        onWhose={v => {
+          const name = nameOf(def, { kind: 'place', id: z.id })
+          const go = (): void => edit.set(v === 'player' ? `${name} now belongs to each player` : `${name} is shared again`, d => setWhose(d, z.id, v))
+          if (v === 'player' && z.scope === 'shared') ws.confirmUses({ kind: 'place', id: z.id }, `${name} is used as shared`, 'Make it each player\u2019s', go); else go()
+        }}
         onSeen={v => edit.set('Change who sees it', d => setSeen(d, z.id, v))}
         onCounts={v => upd(withZoneWho({ ...z, counts: v }))}>
         <Seg label="Layout" value={z.layout ?? 'pile'} disabled={ro} options={[{ value: 'pile', label: 'Pile' }, { value: 'row', label: 'Row' }, { value: 'fan', label: 'Fan' }]}

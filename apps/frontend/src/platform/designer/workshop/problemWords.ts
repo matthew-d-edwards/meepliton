@@ -16,6 +16,7 @@ import { kindOf } from './blocks/registry'
 import { changesTurn } from './sentence/env'
 import { namesIn } from './blocks/movesOf'
 import { dealToEach } from './drawer/startWith'
+import { setWhose } from './drawer/placeModel'
 import { neverDealt, neverOnBoard, placementsOf, settlePlacing, startOn } from './boardEdit/placing'
 import { ruleTitle } from './rules/events'
 import { humanName } from './humanName'
@@ -25,7 +26,7 @@ import { SECTION_META, SectionId, sectionForPath } from './sectionMap'
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
-export type FixKind = 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'passTurn' | 'putOn' | 'settle' | 'deal' | 'startElsewhere' | 'addDraw' | 'addPass' | 'reshuffle' | 'dropRule'
+export type FixKind = 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'passTurn' | 'putOn' | 'settle' | 'deal' | 'startElsewhere' | 'addDraw' | 'addPass' | 'reshuffle' | 'dropRule' | 'setWho'
 /** A one-click repair. `arg` is the id it needs (a stage, an action). */
 export interface ProblemFix { kind: FixKind; label: string; arg?: string }
 
@@ -145,6 +146,9 @@ const nextOther = (def: GameDefinition, id: string): PhaseDef | undefined => {
   return at < 0 || def.phases.length < 2 ? undefined : def.phases[(at + 1) % def.phases.length]
 }
 const say = (text: string, fix?: ProblemFix): Said => ({ text, fix })
+/** "Make it shared" / "Make it each player's": the one click that settles a place used the other way. */
+const whoFix = (def: GameDefinition, zone: string, to: 'shared' | 'player'): ProblemFix | undefined =>
+  (def.zones.some(z => z.id === zone) ? { kind: 'setWho', label: to === 'shared' ? 'Make it shared' : 'Make it each player\u2019s', arg: `${zone}:${to}` } : undefined)
 
 /** Only when nothing in the stage's start script already moves on, so the fix never writes over what the designer wrote. */
 const startIsEmpty = (def: GameDefinition, id: string): boolean => {
@@ -209,7 +213,7 @@ export const CATALOGUE: Entry[] = [
   // Names and what they stand for
   { code: 'unknown-name', re: /^Unknown name '([^']+)'\.$/, say: c => say(`Uses ${q(humanId(c.m[1]))}, which no longer exists`) },
   { code: 'player-value-whose', re: /^'([^']+)' is a player variable; say whose/, say: c => say(`Needs to say whose ${q(c.name(c.m[1]))} it means`) },
-  { code: 'player-place-whose', re: /^'([^']+)' is a player zone; say whose/, say: c => say(`Needs to say whose ${q(c.name(c.m[1]))} it means`) },
+  { code: 'player-place-whose', re: /^'([^']+)' is a player zone; say whose/, say: c => say(`Uses ${q(c.name(c.m[1]))} as shared, but it belongs to each player`, whoFix(c.def, c.m[1], 'shared')) },
   { code: 'player-value-assign', re: /^'([^']+)' is a player variable; write it as player/, say: c => say(`Needs to say whose ${q(c.name(c.m[1]))} to change`) },
   { code: 'calc-no-values', re: /^'([^']+)' is a function; call it like/, say: c => say(`Uses ${q(c.name(c.m[1]))} without giving it values`) },
   { code: 'calc-unknown', re: /^Unknown function '([^']+)'\.$/, say: c => say(`Uses ${q(humanId(c.m[1]))}, which does not exist`) },
@@ -249,7 +253,9 @@ export const CATALOGUE: Entry[] = [
     const to = c.def.zones.find(z => z.scope === 'shared')
     return say(`Starts in ${q(humanId(c.m[1]))}, which no longer exists`, to && piece ? { kind: 'startElsewhere', label: `Start in ${to.label || to.id}`, arg: `${piece[1]}:${to.id}` } : undefined)
   } },
-  { code: 'start-place-scope', re: /^Per-player pieces must start in a player zone|^Components must start in a shared zone/, say: c => say(/^Per-player/.test(c.d.message) ? 'Each player\u2019s pieces must start in a player place' : 'Shared pieces must start in a shared place') },
+  { code: 'start-place-scope', re: /^(Per-player pieces|Components) must start in a (?:player|shared) zone, but '([^']+)' is a (?:shared|player) zone/, say: c => (c.m[1] === 'Components'
+    ? say(`Starts in ${q(c.name(c.m[2]))}, which belongs to each player`, whoFix(c.def, c.m[2], 'shared'))
+    : say(`Each player\u2019s pieces start in ${q(c.name(c.m[2]))}, which is shared`, whoFix(c.def, c.m[2], 'player'))) },
   { code: 'space-unknown', re: /^Unknown space '([^']+)'\.$/, say: c => say(`A link goes to ${q(humanId(c.m[1]))}, which is not a space`) },
   { code: 'style-unknown', re: /^There is no (board|zone) '([^']+)'\.$/, say: c => say(`Styles ${q(humanId(c.m[2]))}, which no longer exists`) },
   { code: 'picture-unknown', re: /^There is no asset|^There is no asset named|has no cell|does not name a picture|is not a sheet/, say: () => say('Uses a picture that is not in the game') },
@@ -544,6 +550,10 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
       const at = neverOnBoard(def).find(x => x.piece === piece && x.board === board)
       const r = at ? startOn(def, at) : null
       return r && !('error' in r) ? { def: r.def, select: { kind: 'piece', id: piece }, message: r.message } : null
+    }
+    case 'setWho': {
+      const [zone, to] = (fix.arg ?? '').split(':')
+      return def.zones.some(z => z.id === zone) ? { def: setWhose(def, zone, to === 'player' ? 'player' : 'shared'), select: { kind: 'place', id: zone }, message: `${labelOfId(def, zone)} is now ${to === 'player' ? 'each player\u2019s' : 'shared'}.` } : null
     }
     case 'startElsewhere': {
       const [i, to] = (fix.arg ?? '').split(':')

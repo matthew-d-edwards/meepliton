@@ -7,7 +7,7 @@ import { SetupEditor } from '../boardEdit/SetupEditor'
 import * as C from '../commands'
 import { useWorkshop } from '../ctx'
 import { Fold } from './Fold'
-import { splitSpace } from '../model'
+import { nameOf, splitSpace } from '../model'
 import { DrawerTab, DrawerTabs } from './DrawerTabs'
 import { Group, Pick, Switch } from './controls'
 import { LookTab } from './LookTab'
@@ -43,7 +43,10 @@ export function BoardTabs({ def, index: i, update }: { def: GameDefinition; inde
       id: 'details', label: 'Details', body: (
         <>
           <WhoSees whose={b.scope ?? 'shared'} seen={b.visibility ?? 'public'} counts={b.counts ?? 'public'} disabled={ws.readOnly}
-            onWhose={v => quiet('Change whose it is', d => C.setBoardWho(d, b.id, v, seenAfterWhose(v, b.visibility ?? 'public'), countsAfterWhose(v, b.counts ?? 'public')))}
+            onWhose={v => {
+              const go = (): void => quiet('Change whose it is', d => C.setBoardWho(d, b.id, v, seenAfterWhose(v, b.visibility ?? 'public'), countsAfterWhose(v, b.counts ?? 'public')))
+              if (v === 'player' && (b.scope ?? 'shared') === 'shared') ws.confirmUses({ kind: 'board', id: b.id }, `${nameOf(def, { kind: 'board', id: b.id })} is used as shared`, 'Make it each player\u2019s', go); else go()
+            }}
             onSeen={v => quiet('Change who sees it', d => C.setBoardWho(d, b.id, b.scope ?? 'shared', v))}
             onCounts={v => quiet('Change who sees the counts', d => C.setBoardWho(d, b.id, b.scope ?? 'shared', b.visibility ?? 'public', v))} />
           {gen && gen.kind !== 'track' && (

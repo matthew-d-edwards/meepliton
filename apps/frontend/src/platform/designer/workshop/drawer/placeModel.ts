@@ -3,6 +3,8 @@
 import type { GameDefinition, RuleDef, Script, ZoneVisibility } from '../../../../engine/types'
 import * as C from '../commands'
 import * as G from '../grid/gridModel'
+import { withZoneWho } from '../../../../engine/values'
+import { countsAfterWhose, seenAfterWhose } from './WhoSees'
 
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -94,4 +96,9 @@ export function tableAfterWho(def: GameDefinition, zoneId: string, scope: 'share
   if (boxes.length > 0) return def
   const r = G.addWidget(def, { type, of: zoneId })
   return r.ok ? r.def : def
+}
+
+/** A place changes hands: who sees it and its counts follow ("owner" has no meaning when shared), and its box on the table comes or goes with it. */
+export function setWhose(def: GameDefinition, zoneId: string, scope: 'shared' | 'player'): GameDefinition {
+  return tableAfterWho({ ...def, zones: def.zones.map(x => (x.id === zoneId ? withZoneWho({ ...x, scope, visibility: seenAfterWhose(scope, x.visibility), counts: countsAfterWhose(scope, x.counts ?? 'public') }) : x)) }, zoneId, scope)
 }

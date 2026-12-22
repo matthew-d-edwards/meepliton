@@ -1,6 +1,7 @@
-import { ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { ReactNode, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { Diagnostic, Expr } from '../../engine/types'
 import { fieldId, useDesigner, useFieldDiagnostics } from './context'
+import { WorkshopContext } from './workshop/ctx'
 import { describeWhen, hasWhen, whenState } from './options'
 
 // ── Dialog ───────────────────────────────────────────────────────────────────
@@ -86,25 +87,32 @@ export function SettingNote({ d }: { d: Diagnostic }) {
   return <> (only with {d.setting})</>
 }
 
+/** A problem under a field, said as the Workshop says it everywhere: the thing's on-screen name, what is wrong, and the one-click fix when there is one. */
 export function DiagnosticList({ items, id }: { items: Diagnostic[]; id?: string }) {
   const shown = useRef(new Set<string>())
+  const ws = useContext(WorkshopContext)
   const keyOf = (d: Diagnostic): string => `${d.severity}|${d.path}|${d.message}`
   const fresh = new Set(items.map(keyOf).filter(k => !shown.current.has(k)))
   useEffect(() => { items.forEach(d => shown.current.add(keyOf(d))) })
   if (items.length === 0) return null
   return (
     <ul className="dz-diags" id={id}>
-      {items.map(d => (
-        <li
-          key={keyOf(d)}
-          className={d.severity === 'error' ? 'dz-diag dz-diag-error' : 'dz-diag dz-diag-warning'}
-          role={fresh.has(keyOf(d)) ? 'alert' : undefined}
-        >
-          <span aria-hidden="true">{d.severity === 'error' ? '\u2716' : '\u25B2'} </span>
-          {d.severity === 'error' ? 'Error: ' : 'Warning: '}{d.message}<SettingNote d={d} />
-          {d.line ? ` (line ${d.line}${d.column ? `, column ${d.column}` : ''})` : ''}
-        </li>
-      ))}
+      {items.map(d => {
+        const p = ws ? ws.said(d) : null
+        return (
+          <li
+            key={keyOf(d)}
+            className={d.severity === 'error' ? 'dz-diag dz-diag-error' : 'dz-diag dz-diag-warning'}
+            role={fresh.has(keyOf(d)) ? 'alert' : undefined}
+          >
+            <span aria-hidden="true">{d.severity === 'error' ? '\u2716' : '\u25B2'} </span>
+            <span className="sr-only">{d.severity === 'error' ? 'Error: ' : 'Warning: '}</span>
+            {p ? p.sentence : d.message}<SettingNote d={d} />
+            {!p && d.line ? ` (line ${d.line}${d.column ? `, column ${d.column}` : ''})` : ''}
+            {p?.fix && ws && !ws.readOnly && <> <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={e => p.fix?.run(e.currentTarget)}>{p.fix.label}</button></>}
+          </li>
+        )
+      })}
     </ul>
   )
 }
