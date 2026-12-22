@@ -4,7 +4,7 @@ import type { Expr, GameDefinition, RuleDef } from '../../../../engine/types'
 import { uniqueId } from '../../fields'
 import type { CmdResult } from '../commands'
 import { EventChoice, ruleIdFor, writeEvent } from './events'
-import { humanName } from '../model'
+import { humanName } from '../humanName'
 
 export { humanName }
 

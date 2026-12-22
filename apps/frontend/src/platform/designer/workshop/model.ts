@@ -1,17 +1,13 @@
 // What the Workshop calls things, and how a thing maps to a place in the definition.
 import type { Diagnostic, GameDefinition } from '../../../engine/types'
+import { humanName } from './humanName'
+import { ruleTitle } from './rules/events'
 
 export type ThingKind = 'game' | 'piece' | 'place' | 'board' | 'space' | 'value' | 'stage' | 'action' | 'rule' | 'routine' | 'calc' | 'option' | 'prompt'
 
 export interface Thing { kind: ThingKind; id: string }
 
-/** An id written the way designers read it: "whenACardIsPlayed" shows as "When a card is played", "directionsToMove" as "Directions to move". */
-export function humanName(id: string): string {
-  const words = id.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/[_\-.]+/g, ' ').trim().split(/\s+/).filter(Boolean)
-  if (words.length < 2) return id
-  const text = words.map(w => w.toLowerCase()).join(' ')
-  return text[0].toUpperCase() + text.slice(1)
-}
+export { humanName }
 
 export const GAME: Thing = { kind: 'game', id: '' }
 
@@ -108,7 +104,7 @@ export function nameOf(def: GameDefinition, t: Thing): string {
   const sec = sectionOf(t.kind)
   if (!sec) return t.id
   const item = listOf(def, sec.root).find(x => x.id === t.id) as (Idd & { label?: string }) | undefined
-  return item?.label || (t.kind === 'prompt' ? askedText(item) : '') || (t.kind === 'calc' || t.kind === 'routine' ? humanName(item?.id ?? t.id) : item?.id) || t.id
+  return item?.label || (t.kind === 'prompt' ? askedText(item) : '') || (t.kind === 'calc' || t.kind === 'routine' ? humanName(item?.id ?? t.id) : t.kind === 'rule' ? ruleTitle(def, t.id) : item?.id) || t.id
 }
 
 /** Every thing in the game, for the Outline and the command palette. */
@@ -124,7 +120,7 @@ export function listThings(def: GameDefinition): ThingRow[] {
       else if (sec.kind === 'prompt') summary = it.choices ? `${it.choices.length} answers` : it.pick ? 'pick a piece' : it.number ? 'a number' : it.entry ? 'text' : it.order ? 'put in order' : ''
       else if (sec.kind === 'stage') summary = `${it.actions?.length ?? 0} actions`
       else if (sec.kind === 'rule') summary = it.on === 'always' ? 'as soon as...' : it.on === 'check' ? 'never allow...' : `when ${it.on}`
-      rows.push({ thing: { kind: sec.kind, id: it.id }, name: it.label || (sec.kind === 'prompt' ? askedText(it) : '') || (sec.kind === 'calc' || sec.kind === 'routine' ? humanName(it.id) : it.id), summary, path: `${sec.root}[${i}]`, group: sec.group })
+      rows.push({ thing: { kind: sec.kind, id: it.id }, name: it.label || (sec.kind === 'prompt' ? askedText(it) : '') || (sec.kind === 'calc' || sec.kind === 'routine' ? humanName(it.id) : sec.kind === 'rule' ? ruleTitle(def, it.id) : it.id), summary, path: `${sec.root}[${i}]`, group: sec.group })
     })
   }
   return rows

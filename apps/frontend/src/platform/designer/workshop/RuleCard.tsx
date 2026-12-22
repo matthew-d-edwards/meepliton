@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react'
 import type { ActionDef, Expr, GameDefinition, RuleDef, Script, Stmt } from '../../../engine/types'
 import { andList, keyOf, parseText } from './sentence/ast'
 import { envForAction, envForRule, type Env } from './sentence/env'
-import { choiceOf, eventPhrase, readEvent } from './rules/events'
-import { humanName } from './rules/addWhen'
+import { choiceOf, eventPhrase, readEvent, ruleStem, ruleTitle } from './rules/events'
+import { humanName } from './humanName'
 import { HAND, pickWords, sayCondBrief, sayExpr, sayLead } from './sentence/words'
 
 /** What a sentence calls each of the move's picks. */
@@ -72,13 +72,13 @@ export function useRuleTitle(def: GameDefinition, id: string): string {
 }
 
 const phraseOf = (def: GameDefinition, r: RuleDef): string | null => { const e = readEvent(def, r); return e.id === 'other' ? null : eventPhrase(def, choiceOf(e)) }
-const stemOf = (id: string): string => humanName(id).replace(/ (copy|\d+)$/i, '')
+const stemOf = (def: GameDefinition, id: string): string => { const r = (def.rules ?? []).find(x => x.id === id); return (r && ruleStem(def, r)?.stem) || humanName(id).replace(/ (copy|\d+)$/i, '') }
 
 /** What tells a rule's title apart: its own condition when the title is "When it becomes true that", else its condition and those of rules with the same event. */
 export function titleConds(def: GameDefinition, id: string): unknown[] {
   const rule = (def.rules ?? []).find(r => r.id === id)
   const phrase = rule ? phraseOf(def, rule) : null
-  if (!rule || phrase === null || stemOf(id).toLowerCase() !== `when ${phrase}`.toLowerCase()) return []
+  if (!rule || phrase === null || !ruleStem(def, rule)) return []
   const read = readEvent(def, rule)
   if (read.id === 'always') return [read.rest]
   const twins = (def.rules ?? []).filter(o => o.id !== id && phraseOf(def, o) === phrase)
@@ -88,12 +88,12 @@ export function titleConds(def: GameDefinition, id: string): unknown[] {
 /** The title once those conditions are read. */
 export function titleWith(def: GameDefinition, id: string, nodes: (Expr | null | undefined)[] | null): string {
   const rule = (def.rules ?? []).find(r => r.id === id)
-  const base = humanName(id)
+  const base = ruleTitle(def, id)
   if (!rule || nodes === null || nodes.length === 0 || !nodes[0]) return base
   if (readEvent(def, rule).id === 'always') return `When ${sayCondBrief(nodes[0], envForRule(def, rule))}`
   const theirs = new Set(nodes.slice(1).flatMap(n => (n ? andList(n) : [])).map(keyOf))
   const part = andList(nodes[0]).find(n => !theirs.has(keyOf(n)))
-  return part ? `${stemOf(id)}, if ${sayCondBrief(part, envForRule(def, rule))}` : base
+  return part ? `${stemOf(def, id)}, if ${sayCondBrief(part, envForRule(def, rule))}` : base
 }
 
 /** "Move the chosen card to your hand, and 2 more steps" for a script. */

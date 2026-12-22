@@ -3,6 +3,7 @@
 import { PHASE_EVENT_WORDS } from '../../../../engine/phaseRules'
 import type { GameDefinition } from '../../../../engine/types'
 import type { TraceEntry } from '../previewApi'
+import { ruleStem, ruleTitle } from '../rules/events'
 import { spaced } from '../sentence/words'
 
 export type LineKind = 'move' | 'rule' | 'step' | 'ask' | 'end' | 'refused' | 'note'
@@ -25,7 +26,7 @@ const quoted = (text: string): string | null => /(?:^|\s)'([^']+)'/.exec(text)?.
 /** Name of a rule: its words, never its id as written. */
 export function ruleName(def: GameDefinition, id: string | null): string {
   const r = id ? def.rules?.find(x => x.id === id) : undefined
-  return spaced(r?.id ?? id ?? 'rule')
+  return r && ruleStem(def, r) ? ruleTitle(def, r.id) : spaced(r?.id ?? id ?? 'rule')
 }
 
 const actionName = (text: string): string => quoted(text) ?? 'a move'

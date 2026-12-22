@@ -9,6 +9,7 @@ import { FACE, dieSets } from '../sentence/dice'
 import { watchChoices } from '../sentence/env'
 import { generalNoun } from '../sentence/picks'
 import { spaced } from '../sentence/words'
+import { humanName } from '../humanName'
 
 const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
 export type EventId = 'arrives' | 'leaves' | 'lands' | 'moves' | 'done' | 'changes' | 'turn' | 'clock' | 'always' | 'refuse' | PhaseEvent | 'other'
@@ -81,6 +82,23 @@ export function eventPhrase(def: GameDefinition, c: EventChoice): string {
 export function ruleIdFor(def: GameDefinition, c: EventChoice, phrase: string = eventPhrase(def, c)): string {
   const words = `when ${phrase}`.replace(/[\u2019']/g, '').replace(/[^A-Za-z0-9]+/g, ' ').trim().split(' ')
   return words.map((w, i) => (i === 0 ? w.toLowerCase() : w[0].toUpperCase() + w.slice(1).toLowerCase())).join('')
+}
+
+/** A rule made from an event is called by its sentence ("When a piece reaches the last space of Track"), with its number when it has one; null for a rule the designer named. */
+export function ruleStem(def: GameDefinition, rule: RuleDef): { stem: string; n: string } | null {
+  const e = readEvent(def, rule)
+  if (e.id === 'other') return null
+  const phrase = eventPhrase(def, choiceOf(e))
+  const base = ruleIdFor(def, choiceOf(e), phrase)
+  const m = rule.id.startsWith(base) ? /^(\d*)$/.exec(rule.id.slice(base.length)) : null
+  return m ? { stem: `When ${phrase.charAt(0).toLowerCase()}${phrase.slice(1)}`, n: m[1] } : null
+}
+
+/** A rule's name as words: its sentence when it has one, else its id spoken ("Roll and move" stays as the designer wrote it). Never the raw id. */
+export function ruleTitle(def: GameDefinition, id: string): string {
+  const r = (def.rules ?? []).find(x => x.id === id)
+  const s = r && ruleStem(def, r)
+  return s ? (s.n ? `${s.stem} ${s.n}` : s.stem) : humanName(id)
 }
 
 /** The rule with a title that follows its new event, unless the designer gave it a name of their own. */

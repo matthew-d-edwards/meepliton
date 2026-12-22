@@ -77,7 +77,7 @@ function aliasesOf(def: GameDefinition, who: Thing): string[] {
   for (const k of ownNames(comp)) if (!taken.has(k)) out.push(k)
   for (const v of def.vars ?? []) if (v.type === 'piece' && v.kind === who.id) out.push(v.id)
   // The boards it is set up on: a move along one is a move of the piece.
-  for (const b of blocksOf(def)) if (b.kind === 'place') { const p = readPlace(b.set); if (p.piece === who.id) out.push(p.board) }
+  out.push(...boardsOf(def, who.id))
   if (!others.some(o => (o.scope === 'player') === (comp.scope === 'player'))) {
     for (const z of def.zones ?? []) if (z.id !== 'table' && !comps.some(c => c.zone === z.id)) out.push(z.id)
   }
@@ -103,6 +103,13 @@ export function movesTouching(def: GameDefinition, who: Thing): ActionDef[] {
   return (def.actions ?? []).filter(a => { const r = reachable(def, a); return names.some(n => r.has(n)) })
 }
 
+/** The boards a piece type is set up on. */
+function boardsOf(def: GameDefinition, piece: string): Set<string> {
+  const out = new Set<string>()
+  for (const b of blocksOf(def)) if (b.kind === 'place') { const p = readPlace(b.set); if (p.piece === piece) out.add(p.board) }
+  return out
+}
+
 /** Does a rule's event happen to this thing? */
 function eventTouches(def: GameDefinition, ev: EventRead, t: Thing): boolean {
   const mine = (x: string | undefined): boolean => x !== undefined && x.startsWith(`${t.id}.`)
@@ -113,7 +120,8 @@ function eventTouches(def: GameDefinition, ev: EventRead, t: Thing): boolean {
       const b = (def.boards ?? []).find(x => x.id === t.id)
       return ev.board === t.id || !!ev.place?.startsWith(`${t.id}@`) || mine(ev.of) || (ev.prop !== undefined && !!b && spaceProps({ ...def, boards: [b] }).includes(ev.prop))
     }
-    case 'piece': return ev.piece === t.id || mine(ev.of)
+    // A piece is touched by what happens on a board it is placed on (reaching its last space, landing on it).
+    case 'piece': { const on = boardsOf(def, t.id); return ev.piece === t.id || mine(ev.of) || (ev.board !== undefined && on.has(ev.board)) || (ev.place !== undefined && on.has(ev.place.split('@')[0])) }
     case 'value': return ev.of === t.id || ev.of === `player.${t.id}`
     default: return false
   }
