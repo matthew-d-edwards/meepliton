@@ -1,5 +1,5 @@
 import { UseList, uniqueUses } from './UseList'
-import { ReactNode, useState } from 'react'
+import { ReactNode, useEffect, useRef, useState } from 'react'
 import type { GameDefinition } from '../../../engine/types'
 import { DiagnosticList } from '../ui'
 import { fieldId } from '../context'
@@ -123,6 +123,10 @@ export function Inspector({ update, onClose }: { update: Update; onClose?: () =>
   const { def, selected: t } = ws
   const problems = ws.problems.get(thingKey(t)) ?? []
   const i = indexOfThing(def, t)
+  const key = thingKey(t)
+  const head = useRef<HTMLElement>(null)
+  // A different thing opens at its name, never part-way down the last one's fields.
+  useEffect(() => { head.current?.closest('.dz-drawer')?.scrollTo({ top: 0 }) }, [key])
 
   let body: ReactNode = null
   if (t.kind === 'game' || t.kind === 'option') body = <p className="dz-hint">Nothing selected</p>
@@ -150,7 +154,7 @@ export function Inspector({ update, onClose }: { update: Update; onClose?: () =>
   const kind = t.kind === 'game' ? 'The game' : `${word[0].toUpperCase()}${word.slice(1)}`
   return (
     <div className="dz-inspector-body">
-      <header className="dz-inspector-head">
+      <header ref={head} className="dz-inspector-head">
         <KindIcon kind={t.kind} />
         <div className="dz-inspector-titles">
           <p className="dz-kicker">{kind}</p>

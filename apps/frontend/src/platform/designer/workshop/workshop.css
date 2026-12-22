@@ -374,6 +374,9 @@ button.dz-chip:hover { border-color: var(--neon-cyan); background: var(--surface
 .dz-drawer-scrim { position: fixed; inset: 0; z-index: 65; background: color-mix(in srgb, var(--surface-base) 65%, transparent); }
 .dz-drawer .dz-inspector-body { min-width: 0; }
 .dz-drawer .dz-inspector-head { padding-bottom: var(--space-3); border-bottom: 1px solid var(--edge-subtle); margin-bottom: var(--space-3); }
+/* What is being edited stays named at the top while its fields scroll under it. */
+.dz-drawer .dz-inspector-head { position: sticky; top: calc(-1 * var(--space-4)); z-index: 3; background: var(--surface-raised); margin-top: calc(-1 * var(--space-4)); padding-top: var(--space-4); }
+.dz-drawer-overlay .dz-inspector-head { background: var(--surface-overlay); }
 @keyframes dz-drawer-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .dz-drawer-docked, .dz-drawer-overlay { animation: none; } }
 
