@@ -1,7 +1,8 @@
 // A formula as a sentence you build with menus: a number, two things added, the smallest of a list, how many pieces are in a place,
 // the total of a value over a list, a value of a thing, the result of a calculation, "if ... then ... otherwise ...". Every part is a
 // menu or a slot, in plain words. A part this file does not know is shown in words and kept exactly as it is.
-import { ReactNode } from 'react'
+import { ReactNode, useContext } from 'react'
+import { FoldItem } from './fold'
 import type { Expr, Lambda } from '../../../../engine/types'
 import { Arg, call, get, isBin, isNothing, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lambda, lit, ref, bin } from './ast'
 import { freshName } from './objectMenu'
@@ -190,7 +191,12 @@ function opWords(value: string, env: Env, node: Expr): string {
 }
 
 /** One formula, as a short menu of what it can be and the slots that kind needs. */
-export function FormulaSlot({ label, node, env, onChange, ro, mode = 'number', depth = 0, want, left }: FProps) {
+export function FormulaSlot(p: FProps) {
+  const fold = useContext(FoldItem)
+  return fold && isRef(p.node, fold.name) ? <>{fold.each}</> : <FormulaBody {...p} />
+}
+
+function FormulaBody({ label, node, env, onChange, ro, mode = 'number', depth = 0, want, left }: FProps) {
   const kind = classify(node, env, mode)
   const make = makers(env)
   const leaves = leafChoices(env, mode)
@@ -751,7 +757,13 @@ export const defaultListNode = (env: Env): Expr => defaultList(env)
 // ── Slots that pick one thing from the game ──────────────────────────────────
 
 /** Choose one thing (a place, a piece, a player...) from a short menu made from the game. */
-export function PickSlot({ label, node, env, expect, onChange, ro }: { label: string; node: Expr; env: Env; expect: Expect; onChange: (n: Expr) => void; ro: boolean }) {
+export function PickSlot(p: PickProps) {
+  const fold = useContext(FoldItem)
+  return fold && isRef(p.node, fold.name) ? <>{fold.each}</> : <PickBody {...p} />
+}
+
+type PickProps = { label: string; node: Expr; env: Env; expect: Expect; onChange: (n: Expr) => void; ro: boolean }
+function PickBody({ label, node, env, expect, onChange, ro }: PickProps) {
   const seen = new Set<string>()
   let items: SlotItem[] = []
   choicesFor(env, expect).forEach((c, i) => { const id = leafId(c.node); if (!seen.has(id)) { seen.add(id); items.push(thingItem(c, env, i)) } })

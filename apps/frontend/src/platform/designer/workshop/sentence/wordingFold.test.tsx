@@ -7,6 +7,7 @@ import { Mid } from '../drawer/Lines'
 import { pickPhrase } from '../rules/MoveCard'
 import { eventPhrase } from '../rules/events'
 import { baseEnv, envForRule } from './env'
+import { StepList } from './Steps'
 import { sayExpr, sayStepBrief } from './words'
 
 const call = (fn: string, ...args: Expr[]): Expr => ({ op: 'call', fn, args })
@@ -83,4 +84,18 @@ describe('a long line', () => {
     expect(html).toMatch(/dz-mid-t">[^<]*landings</)
   })
   it('a short line is left alone', () => { expect(renderToStaticMarkup(<Mid text="Shuffle Bank" />)).not.toContain('dz-mid-h') })
+})
+
+describe('a loop in the editable sentence', () => {
+  const text = (s: Stmt): string => renderToStaticMarkup(<StepList steps={[s]} env={baseEnv(DEF)} ro={false} onChange={() => undefined} />).replace(/<span class="sr-only">[^<]*<\/span>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+  const destroy = (v: string): Stmt => ({ op: 'do', fn: 'destroy', args: [ref(v)] })
+  it('one step that names the item once reads "Take each of Home out of the game", the list a chip', () => {
+    const html = renderToStaticMarkup(<StepList steps={[{ op: 'foreach', var: 'c', in: ref('home'), do: [destroy('c')] }]} env={baseEnv(DEF)} ro={false} onChange={() => undefined} />)
+    expect(text({ op: 'foreach', var: 'c', in: ref('home'), do: [destroy('c')] })).toMatch(/Take each of .* out of the game/)
+    expect(html).toContain('aria-label="Which list')
+    expect(html).not.toContain('For each')
+  })
+  it('keeps the loop block when it has two steps', () => {
+    expect(text({ op: 'foreach', var: 'c', in: ref('home'), do: [destroy('c'), destroy('c')] })).toContain('For each')
+  })
 })

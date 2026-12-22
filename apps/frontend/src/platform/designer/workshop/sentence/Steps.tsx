@@ -11,6 +11,7 @@ import { Starter, conditionStarters, defaultCondition, freshName, stepStarters }
 import * as C from '../commands'
 import { Env, choicesFor, describe, inputKindsOf, playerish, userCall, valueNameOf, withNumber, withPiece, withPlayer, withRemembered } from './env'
 import { plainWords } from './plainText'
+import { FoldItem } from './fold'
 import { FormulaSlot, ListSlot, formulaCondition, PatternSlot, PickSlot, ValueSlot, bindElem, classify, elemKindOf, isFormula, isList, rememberOf } from './Formula'
 import { DraftInput, openNextValueMenu } from './Slots'
 import { SlotType, firstValueFor, testOptions, typeOf } from './slotTypes'
@@ -20,6 +21,16 @@ import { generalNoun, itemsOf, nounsAt } from './picks'
 import { Deal, Draw, Track, readDeal, readDraw, readPainted, readPattern, readTop, readTrack, writeDeal, writeDraw, writeTrack } from './patterns'
 
 type Set<T> = (n: T) => void
+
+/** How many times a name is used as a value inside a step. */
+function mentions(v: unknown, name: string): number {
+  if (Array.isArray(v)) return v.reduce<number>((n, x) => n + mentions(x, name), 0)
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>
+    return (o.op === 'ref' && o.name === name ? 1 : 0) + Object.values(o).reduce<number>((n, x) => n + mentions(x, name), 0)
+  }
+  return 0
+}
 
 /** A rule said in plain words only: read it here, change it in Fine-tune. */
 function WordsLine({ text }: { text: string }) {
@@ -34,6 +45,8 @@ function WordsLine({ text }: { text: string }) {
 
 /** One part of a sentence that is shown in words and cannot be changed in place. */
 export function Chip({ e, env }: { e: Expr; env: Env }) {
+  const fold = useContext(FoldItem)
+  if (fold && isRef(e, fold.name)) return <>{fold.each}</>
   return <span className="dz-chipwords">{sayExpr(e, env)}<span className="sr-only"> (read-only: change it in Fine-tune)</span></span>
 }
 
@@ -563,6 +576,15 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
     const inList = s.in
     const ek = elemKindOf(inList, env)
     const env2 = bindElem(env, s.var, ek)
+    // One step that names the loop's item once, as a whole argument: the loop is that step, with "each of" and the list in the item's place.
+    const only = s.do.length === 1 ? s.do[0] : null
+    if (only && only.op === 'do' && only.args.some(a => isRef(a, s.var)) && mentions(only, s.var) === 1) {
+      const each = ek === 'player' && isRef(inList, 'players')
+        ? <>each player</>
+        : <>each of {isList(inList, env) ? <ListSlot label="Which list" node={inList} env={env} ro={ro} onChange={n => set({ ...s, in: n })} /> : <Chip e={inList} env={env} />}</>
+      const body = renderStep(only, env2, n => set({ ...s, do: [n] }), ro, nested)
+      if (body !== null) return <FoldItem.Provider value={{ name: s.var, each }}>{body}</FoldItem.Provider>
+    }
     const noun = ek === 'player' ? 'player' : ek === 'place' ? 'space' : ek === 'piece' ? generalNoun(env.def) : 'item'
     return (
       <>
