@@ -58,8 +58,8 @@ function StartWith({ def, place, update }: { def: GameDefinition; place: string;
   const now = setup ? currentStart(def, setup.steps, place) : { value: '' as StartValue, n: 1 }
   const options = startOptions(def, place, now.value)
   const set = (value: StartValue, n: number): void => { if (setup) edit.set('Change what it starts with', d => setStart(d, setup.steps, place, value, n)) }
-  // A counted piece (tokens) that starts here: how many is said here, and in the piece's own sheet (the same number).
-  const counted = now.value.startsWith('all:') ? def.components.find(c => c.id === now.value.slice(4) && typeof c.count === 'number') : undefined
+  // A counted piece (tokens, alike all through) that starts here: how many is said here, and in the piece's own sheet (the same number).
+  const counted = now.value.startsWith('all:') ? def.components.find(c => c.id === now.value.slice(4) && typeof c.count === 'number' && !c.product && (c.items ?? []).length === 0) : undefined
   const dealt = def.zones.find(x => x.id === place)?.scope === 'player'
   return (
     <>

@@ -222,16 +222,18 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
   }, [ws.selected])
 
   const editHost = useMemo<EditHost>(() => ({ attrs: placeAttrs(ws.selected.kind === 'place' ? ws.selected.id : '') }), [ws.selected])
-  /** The place drawn under the pointer inside a widget (a player's own place sits in the You panel), the smallest one when they nest. */
-  const placeAt = (cx: number, cy: number): string | null => {
+  /** What the preview marked (a place, a piece) that is drawn under the pointer inside a widget: the smallest one when they nest. */
+  const markedAt = (sel: string, key: 'dzPlace' | 'dzPiece', cx: number, cy: number): string | null => {
     let best: { id: string; area: number } | null = null
-    for (const el of stageRef.current?.querySelectorAll<HTMLElement>('[data-dz-place]') ?? []) {
+    for (const el of stageRef.current?.querySelectorAll<HTMLElement>(sel) ?? []) {
       const r = el.getBoundingClientRect()
       if (cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) continue
-      if (!best || r.width * r.height < best.area) best = { id: el.dataset.dzPlace ?? '', area: r.width * r.height }
+      if (!best || r.width * r.height < best.area) best = { id: el.dataset[key] ?? '', area: r.width * r.height }
     }
     return best?.id ?? null
   }
+  /** A player's own place sits inside the You panel; a card or token sits inside its place's box. */
+  const placeAt = (cx: number, cy: number): string | null => markedAt('[data-dz-place]', 'dzPlace', cx, cy)
 
   /** A place was just chosen inside a widget: the widget's own focus must not select the widget over it. */
   const chosePlace = useRef(false)
@@ -265,7 +267,7 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
     if (inside) { setSelId(null); ws.select({ kind: 'place', id: inside }); chosePlace.current = true; window.setTimeout(() => { chosePlace.current = false }, 300); return }
     select(w)
     // A piece (a card, a token) clicked on the table is chosen: its own panel opens, and the box it sits in is still the one that moves.
-    const card = (e.target as HTMLElement).closest<HTMLElement>('[data-dz-piece]')?.dataset.dzPiece
+    const card = markedAt('[data-dz-piece]', 'dzPiece', e.clientX, e.clientY)
     const kind = card ? pieceTypeOfCard(def, card, preview.good?.players ?? def.meta.minPlayers) : null
     if (kind) { ws.select({ kind: 'piece', id: kind }); chosePlace.current = true; window.setTimeout(() => { chosePlace.current = false }, 300) }
     if (readOnly) return
