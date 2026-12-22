@@ -26,6 +26,8 @@
 .dz-dr-step { display: inline-flex; align-items: center; gap: var(--space-1); }
 .dz-workshop .dz-dr-stepbtn { min-width: 44px; padding: 0; justify-content: center; }
 .dz-dr-stepval { min-width: 3ch; text-align: center; color: var(--text-bright); font-family: var(--font-mono); }
+.dz-dr-stepin { width: 4.5ch; background: transparent; border: 1px solid var(--border, transparent); border-radius: 4px; -moz-appearance: textfield; appearance: textfield; }
+.dz-dr-stepin::-webkit-outer-spin-button, .dz-dr-stepin::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 
 .dz-dr-seg { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .dz-dr-segbtn { flex: 1 1 auto; min-height: 40px; padding: 0 var(--space-3); background: var(--surface-base); color: var(--text-primary); border: 1px solid var(--edge-strong); border-radius: var(--radius-md); font-family: var(--font-body); font-size: .9375rem; font-weight: 600; cursor: pointer; }

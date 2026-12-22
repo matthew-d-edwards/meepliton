@@ -34,7 +34,7 @@ export function PlaceDetails({ def, index: i, update }: { def: GameDefinition; i
       <Group title="Holds">
         <Switch label="Limit" on={limit !== null} disabled={ro} onChange={on => edit.set(on ? 'Limit how many fit' : 'No limit', d => setLimit(d, z.id, on ? 5 : null))} />
         {limit && <Stepper label="Fits" value={limit.max} min={1} max={999} disabled={ro} onChange={n => edit.set('Change the limit', d => setLimit(d, z.id, n))} />}
-        <Switch label="Shuffle at start" on={shuffleAtStart(def, z.id)} disabled={ro} onChange={on => edit.set(on ? 'Shuffle it when the game starts' : 'Do not shuffle at the start', d => setShuffle(d, z.id, on))} />
+        <Switch label="Shuffle at start" on={shuffleAtStart(def, z.id)} disabled={ro} onChange={on => edit.set(on ? 'Shuffle at start: on' : 'Shuffle at start: off', d => setShuffle(d, z.id, on))} />
         <Switch label="Live" on={z.live === true} disabled={ro} title="Piece rules work while pieces are here" onChange={on => { const n = { ...z }; if (on) n.live = true; else delete n.live; upd(n) }} />
         <Pick label="Start with" value="" disabled={ro || addable.length === 0} options={[{ value: '', label: here.length ? here.map(c => c.id).join(', ') : 'Nothing' }, ...addable.map(c => ({ value: c.id, label: c.id }))]}
           onChange={v => { if (v) edit.quiet('Set it up with a piece', d => C.startHere(d, v, z.id)) }} />

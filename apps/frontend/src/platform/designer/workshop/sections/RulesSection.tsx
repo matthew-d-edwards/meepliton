@@ -90,12 +90,12 @@ function StepSettings({ s, ph, i, last }: { s: Shared; ph: PhaseDef; i: number; 
       {!readOnly && (
         <div className="dz-ri-adds">
           <button type="button" className="dz-quiet" onClick={() => ws.commit('Add a move', d => C.addAction(d, ph.id))}>Add move</button>
-          <button type="button" className="dz-quiet" onClick={() => openLibrary()}><span className="sr-only">Add a </span>Mechanic</button>
+          <button type="button" className="dz-quiet" onClick={() => openLibrary()}><span className="sr-only">Add a </span>Ready-made</button>
           {others.length > 0 && (
             <div className="dz-allow">
               <label htmlFor={selectId} className="sr-only">Allow an existing move here</label>
               <select id={selectId} className="dz-quiet dz-allow-select" value="" onChange={e => { const v = e.target.value; if (v) ws.commit('Allow a move', d => C.allowInStage(d, v, ph.id, true)) }}>
-                <option value="">Use a move {'\u25BE'}</option>
+                <option value="">Existing move {'\u25BE'}</option>
                 {others.map(a => <option key={a.id} value={a.id}>{a.label || a.id}</option>)}
               </select>
             </div>
@@ -150,7 +150,7 @@ function Loose({ s, ids }: { s: Shared; ids: string[] }) {
   if (loose.length === 0 && !from) return null
   return (
     <li ref={drop.setNodeRef} className={`dz-ov-step${drop.isOver ? ' dz-drop-over' : ''}`}>
-      <p className="dz-ov-loose">{from ? 'Drop here to take it out of its step' : 'Not in a step'}</p>
+      <p className="dz-ov-loose">{from ? 'Drop here to take it out of its step' : 'Not used yet'}</p>
       <ul className="dz-tr-lines dz-ov-moves">
         {loose.map(a => <MoveLine key={a.id} a={a} open={s.open === thingKey({ kind: 'action', id: a.id })} onToggle={() => s.toggle(thingKey({ kind: 'action', id: a.id }), { kind: 'action', id: a.id })} update={s.update} chips stage={null} />)}
       </ul>
@@ -206,7 +206,7 @@ export function RulesSection(props: SectionProps) {
   const flow = useMemo(() => buildFlow(def), [def])
   const ov = useMemo(() => overviewOf(def), [def])
   const stages = useMemo(() => ov.steps.flatMap(st => def.phases.filter(p => p.id === st.id).map(ph => ({ ph, moves: st.moves }))), [def, ov])
-  const stuckOf = (id: string): string | null => { const f = flow.stages.find(x => x.id === id); return f?.reached === 'no' ? 'not reached' : f?.stuck ? 'stuck' : null }
+  const stuckOf = (id: string): string | null => { const f = flow.stages.find(x => x.id === id); return def.phases.length < 2 ? null : f?.reached === 'no' ? 'nothing leads here' : f?.stuck ? 'no way on' : null }
 
   // Choosing something elsewhere (a problem, the palette, a chip) opens its line here and brings it into view.
   const selKey = thingKey(selected)
@@ -262,7 +262,7 @@ export function RulesSection(props: SectionProps) {
         )}
 
         <Section title="Game end" keys={['end', 'comfort']} limit={Infinity}
-          line={k => k === 'comfort' ? <Line text="Turn comfort" open={open === 'comfort'} onToggle={() => toggle('comfort')}><ComfortSettings def={def} update={update} /></Line> : (
+          line={k => k === 'comfort' ? <Line text="Undo and confirm" open={open === 'comfort'} onToggle={() => toggle('comfort')}><ComfortSettings def={def} update={update} /></Line> : (
           <Line text={endLine(enders.length)} open={open === 'end'} onToggle={() => toggle('end')}>
             <GameEndBlocks />
             {enders.length > 0 && (

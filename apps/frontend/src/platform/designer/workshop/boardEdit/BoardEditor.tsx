@@ -22,7 +22,10 @@ function Stepper({ label, value, min, onChange, canGrow }: { label: string; valu
     <div className="dz-be-stepper" role="group" aria-label={label}>
       <span className="dz-be-steplabel" aria-hidden="true">{label}</span>
       <button type="button" className="dz-quiet dz-be-step" aria-label={`Fewer ${label.toLowerCase()}`} disabled={value <= min} onClick={() => onChange(value - 1)}>{'\u2212'}</button>
-      <output className="dz-be-stepval" aria-label={`${label}: ${value}`}>{value}</output>
+      {/* A number can be typed: it is taken when the box is left or Enter is pressed. */}
+      <input type="number" className="dz-be-stepval dz-be-stepin" aria-label={label} key={value} defaultValue={value} min={min} disabled={!canGrow && value <= min}
+        onBlur={e => { const n = Math.round(Number(e.currentTarget.value)); if (Number.isFinite(n) && e.currentTarget.value !== '' && n !== value && n >= min && n <= 400 && (canGrow || n < value)) onChange(n) }}
+        onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />
       <button type="button" className="dz-quiet dz-be-step" aria-label={`More ${label.toLowerCase()}`} disabled={!canGrow} onClick={() => onChange(value + 1)}>+</button>
     </div>
   )

@@ -27,8 +27,10 @@ describe('wording of a built Checkers', () => {
   it('names a player’s pieces as "your pieces on Board"', () => {
     expect(sayExpr(mine(), env)).toBe('your pieces on Board')
   })
-  it('keeps the player blank in the pattern the editor draws', () => {
-    expect(readPattern(mine())?.pattern.say(readPattern(mine())?.blanks ?? {})).toContainEqual({ blank: 'who' })
+  it('draws it the same way in the editor, and keeps the player blank for any other player', () => {
+    expect(readPattern(mine())?.pattern.say(readPattern(mine())?.blanks ?? {})).toEqual(['your pieces on', { blank: 'board' }])
+    const theirs = writePattern('piecesOn', { who: call('next', ref('me')), board: ref('board') }, env)
+    expect(readPattern(theirs)?.pattern.say(readPattern(theirs)?.blanks ?? {})).toContainEqual({ blank: 'who', after: '\u2019s' })
   })
   it('says the first player, not the first of all players', () => {
     expect(sayExpr(call('first', ref('players')), env)).toBe('the first player')

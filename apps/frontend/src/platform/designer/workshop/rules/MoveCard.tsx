@@ -1,5 +1,5 @@
 // One card for every move a player can make: Picks (what the player chooses, in order), Allowed if, Does, and Feel (confirm, drag/key/gesture,
-// how the turn ends). The old forms with every field are behind Fine-tune.
+// how the turn ends). The old forms with every field are behind the rule text.
 import { useState } from 'react'
 import type { ActionDef, ActionParamDef, GameDefinition, Stmt } from '../../../../engine/types'
 import { TextField, uniqueId } from '../../fields'
@@ -118,7 +118,7 @@ export function MoveCard({ def, index: i, update, readOnly }: { def: GameDefinit
       <ScriptCard path={`${p}.effect`} label="Does" env={env} ro={readOnly} value={a.effect} onChange={v => patch(cur => ({ ...cur, effect: v ?? [], ...(cur.label === 'New action' && Array.isArray(v) && v.length > 0 ? { label: nameFromStep(v[0], env) } : {}) }))} />
 
       <details className="dz-ru-feel">
-        <summary>Feel</summary>
+        <summary>Confirm and keys</summary>
         <div className="dz-ru-feel-body">
           <ActionComfort def={def} action={a} index={i} update={update} readOnly={readOnly} params={env.params.map(x => x.name)} />
           <InputMapping def={def} action={a} index={i} update={update} readOnly={readOnly} />

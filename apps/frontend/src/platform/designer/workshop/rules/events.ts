@@ -104,7 +104,7 @@ export function providesText(id: EventId, noun: string): string {
     case 'turn': return 'If and Do can use the player whose turn just ended.'
     case 'clock': return 'Runs when the clock you started with a timer step runs out.'
     case 'always': return 'Checked after everything else has happened. Make it false again in Do, or it keeps firing.'
-    case 'other': return 'This rule has a trigger the menu does not list. Change it in Fine-tune.'
+    case 'other': return 'This rule has a trigger the menu does not list. Change it in the rule text (More menu).'
     default: return 'Runs when it happens. Nothing is passed on to If and Do.'
   }
 }

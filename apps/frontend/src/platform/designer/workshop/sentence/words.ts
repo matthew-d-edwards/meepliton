@@ -401,7 +401,7 @@ function say(e: Arg | undefined, cx: Cx): string {
 function sayPattern(e: Node, cx: Cx): string | null {
   const r = readPattern(e)
   if (!r) return null
-  const parts = (r.pattern.plain ?? r.pattern.say)(r.blanks).map(t => (typeof t === 'string' ? t : sayBlank(r.pattern, t.blank, r.blanks[t.blank], cx) + (t.after ?? '')))
+  const parts = r.pattern.say(r.blanks).map(t => (typeof t === 'string' ? t : sayBlank(r.pattern, t.blank, r.blanks[t.blank], cx) + (t.after ?? '')))
   return ROOMY.has(r.pattern.id) ? withLimit(partLimit + 10, () => fit(parts, () => parts.join(' '))) : fit(parts, () => parts.join(' '))
 }
 function sayBlank(p: Pattern, key: string, v: Arg | undefined, cx: Cx): string {

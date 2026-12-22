@@ -33,13 +33,13 @@ function mentions(v: unknown, name: string): number {
   return 0
 }
 
-/** A rule said in plain words only: read it here, change it in Fine-tune. */
+/** A rule said in plain words only: read it here, change it in the rule text (More menu). */
 function WordsLine({ text }: { text: string }) {
   return (
     <span className="dz-wordsline">
       <span className="dz-tag dz-wordstag">Read only</span>
       <span className="dz-words">{text}</span>
-      <span className="sr-only"> This is read-only. Change it in Fine-tune.</span>
+      <span className="sr-only"> This is read-only. Change it in the rule text (More menu).</span>
     </span>
   )
 }
@@ -48,7 +48,7 @@ function WordsLine({ text }: { text: string }) {
 export function Chip({ e, env }: { e: Expr; env: Env }) {
   const fold = useContext(FoldItem)
   if (fold && isRef(e, fold.name)) return <>{fold.each}</>
-  return <span className="dz-chipwords">{sayExpr(e, env)}<span className="sr-only"> (read-only: change it in Fine-tune)</span></span>
+  return <span className="dz-chipwords">{sayExpr(e, env)}<span className="sr-only"> (read-only: change it in the rule text (More menu))</span></span>
 }
 
 // ── Add menus ────────────────────────────────────────────────────────────────
@@ -435,7 +435,7 @@ function holdStep(a: Extract<Stmt, { op: 'do' }>, env: Env, set: Set<Stmt>, ro: 
 const ucfirst = (w: string): string => w.charAt(0).toUpperCase() + w.slice(1)
 
 /** One step as a sentence, or null when it has none yet. */
-export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, nested: (steps: Stmt[], env: Env, onChange: Set<Stmt[]>) => ReactNode): ReactNode | null {
+export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, nested: (steps: Stmt[], env: Env, onChange: Set<Stmt[]>) => ReactNode, /** The board the sentence's "each of" already names ("your pieces on Board"). */ saidBoard?: Expr): ReactNode | null {
   if (s.op === 'do') {
     const a = s
     const arg = (i: number): Expr => a.args[i]
@@ -467,7 +467,7 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
             ? <FormulaSlot label="Number of spaces" node={track.n} env={env} want="number" ro={ro} onChange={n => again({ ...track, n })} /> : <Chip e={track.n} env={env} />
           const who = isFormula(track.piece, env, 'any')
             ? <FormulaSlot label={`${Noun} to move`} node={track.piece} env={env} mode="any" want="piece" ro={ro} onChange={n => again({ ...track, piece: n })} /> : <Chip e={track.piece} env={env} />
-          return <>Move {who} forward{typeof track.n === 'number' ? '' : ' by'} {num}{typeof track.n === 'number' ? ` space${track.n === 1 ? '' : 's'}` : ''} on <Chip e={track.board} env={env} /></>
+          return <>Move {who} forward{typeof track.n === 'number' ? '' : ' by'} {num}{typeof track.n === 'number' ? ` space${track.n === 1 ? '' : 's'}` : ''} {saidBoard !== undefined && keyOf(saidBoard) === keyOf(track.board) ? null : <> on <Chip e={track.board} env={env} /></>}</>
         }
         const top = readTop(a.args[0])
         if (top) {
@@ -582,11 +582,15 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
     const env2 = bindElem(env, s.var, ek)
     // One step that names the loop's item once, as a whole argument: the loop is that step, with "each of" and the list in the item's place.
     const only = s.do.length === 1 ? s.do[0] : null
-    if (only && only.op === 'do' && only.args.some(a => isRef(a, s.var)) && mentions(only, s.var) === 1) {
+    // A move along a track says its piece twice in the tree but once in the sentence.
+    const track = only && only.op === 'do' && only.fn === 'move' ? readTrack(only.args) : null
+    const uses = only === null ? 0 : track ? 1 + mentions(track.n, s.var) + mentions(track.board, s.var) : mentions(only, s.var)
+    if (only && only.op === 'do' && only.args.some(a => isRef(a, s.var)) && uses === 1) {
       const each = ek === 'player' && isRef(inList, 'players')
         ? <>each player</>
         : <>each of {isList(inList, env) ? <ListSlot label="Which list" node={inList} env={env} ro={ro} onChange={n => set({ ...s, in: n })} /> : <Chip e={inList} env={env} />}</>
-      const body = renderStep(only, env2, n => set({ ...s, do: [n] }), ro, nested)
+      const onBoard = readPattern(inList)?.pattern.id === 'piecesOn' ? (readPattern(inList)?.blanks.board as Expr) : undefined
+      const body = renderStep(only, env2, n => set({ ...s, do: [n] }), ro, nested, onBoard)
       if (body !== null) return <FoldItem.Provider value={{ name: s.var, each }}>{body}</FoldItem.Provider>
     }
     const noun = ek === 'player' ? 'player' : ek === 'place' ? 'space' : ek === 'piece' ? generalNoun(env.def) : 'item'

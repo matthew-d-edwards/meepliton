@@ -24,8 +24,6 @@ export interface Pattern {
   gives: SlotType
   /** The sentence, in order: words and blanks. For a value pattern the first word is the kind menu's own words. */
   say: (b: Blanks) => Said[]
-  /** The same sentence for reading only (summaries, tooltips), where the editor must keep a blank that the words can leave out: "your pieces on Board". */
-  plain?: (b: Blanks) => Said[]
   blanks: Blank[]
   write: (b: Blanks, env: Env) => Expr
   read: (n: unknown) => Blanks | null
@@ -196,8 +194,8 @@ export const PATTERNS: Pattern[] = [
   {
     // `filter(flatten(spaces(B)), p => p.owner == P)`: the pieces a player has on a board.
     id: 'piecesOn', gives: 'list:piece',
-    say: () => ['the pieces of', { blank: 'who' }, 'on', { blank: 'board' }],
-    plain: b => (isMe(b.who) ? ['your pieces on', { blank: 'board' }] : [{ blank: 'who', after: '\u2019s' }, 'pieces on', { blank: 'board' }]),
+    // Your own are "your pieces on Board"; another player's are chosen as a player's, "Their pieces on Board".
+    say: b => (isMe(b.who) ? ['your pieces on', { blank: 'board' }] : [{ blank: 'who', after: '\u2019s' }, 'pieces on', { blank: 'board' }]),
     blanks: [{ key: 'who', as: 'player' }, { key: 'board', as: 'board' }],
     write: (b, env) => { const p = freshName(env, 'p'); return call('filter', call('flatten', call('spaces', b.board as Expr)), lambda(p, bin('==', get(ref(p), 'owner'), b.who as Expr))) },
     read: n => {

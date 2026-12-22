@@ -2,6 +2,7 @@
 // with the block editor one toggle away. A card that holds several sentence rows has exactly one of these, so the rows themselves carry no button.
 import { ReactNode, createContext, useContext, useState } from 'react'
 import { useDesigner } from '../../context'
+import { useRuleText } from '../advanced'
 
 /** True inside a card that has its own Fine-tune fold: its sentence rows then show no fold of their own. */
 const ScopeContext = createContext(false)
@@ -17,6 +18,9 @@ export function FineTune({ open, focusPath, children }: { open?: boolean; focusP
   const { expanded, setExpanded } = useDesigner()
   // The fold's fields exist only while it is open: closed, they would repeat the ids of the sentence editors above it.
   const [shown, setShown] = useState(open === true)
+  const text = useRuleText()
+  // Out of the way unless the card needs it (a rule the sentences cannot show) or the designer asked for rule text.
+  if (!text && open !== true) return null
   return (
     <details className="dz-ru-fine" open={open}
       onToggle={e => {
@@ -25,7 +29,7 @@ export function FineTune({ open, focusPath, children }: { open?: boolean; focusP
         if (e.currentTarget.open) setExpanded(focusPath)
         else if (expanded === focusPath) setExpanded(null)
       }}>
-      <summary>Fine-tune</summary>
+      <summary>Rule text</summary>
       <div className="dz-ru-fine-body">{(shown || open === true) && children}</div>
     </details>
   )

@@ -34,7 +34,12 @@ export function Stepper({ label, value, min = 0, max = 999, format, onChange, di
       <span className="dz-dr-label" aria-hidden="true">{label}</span>
       <span className="dz-dr-step">
         <button type="button" className="dz-quiet dz-dr-stepbtn" aria-label={`Less ${label.toLowerCase()}`} disabled={disabled || value <= min} onClick={() => onChange(value - 1)}>{'\u2212'}</button>
-        <output className="dz-dr-stepval" aria-label={`${label}: ${format ? format(value) : value}`}>{format ? format(value) : value}</output>
+        {format
+          ? <output className="dz-dr-stepval" aria-label={`${label}: ${format(value)}`}>{format(value)}</output>
+          // A number can be typed: it is taken when the box is left or Enter is pressed.
+          : <input type="number" className="dz-dr-stepval dz-dr-stepin" aria-label={label} key={value} defaultValue={value} min={min} max={max} disabled={disabled}
+            onBlur={e => { const n = Math.round(Number(e.currentTarget.value)); if (Number.isFinite(n) && e.currentTarget.value !== '' && n !== value) onChange(Math.max(min, Math.min(max, n))) }}
+            onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />}
         <button type="button" className="dz-quiet dz-dr-stepbtn" aria-label={`More ${label.toLowerCase()}`} disabled={disabled || value >= max} onClick={() => onChange(value + 1)}>+</button>
       </span>
     </div>

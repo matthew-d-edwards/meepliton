@@ -19,7 +19,8 @@ interface Props {
   undo: { can: boolean; label: string; run: () => void }
   redo: { can: boolean; label: string; run: () => void }
   problems: { total: number; hasError: boolean; checking: boolean; open: boolean; toggle: () => void; popover: ReactNode; buttonRef: RefObject<HTMLButtonElement> }
-  play: { label: string; busy: boolean; run: () => void }
+  /** `tryFirst`: a game that needs other players is tried alone first, so Try it leads and Play now (a room that waits for people) follows. */
+  play: { label: string; busy: boolean; run: () => void; tryFirst?: () => void }
   onBack: (e: MouseEvent<HTMLAnchorElement>) => void
   more: { entries: MoreEntryDef[]; buttonRef: RefObject<HTMLButtonElement>; historyPopover: ReactNode }
 }
@@ -65,7 +66,8 @@ export function WorkshopBar({ name, addOnOf, chip, onMakeCopy, readOnly, save, u
         {problems.popover}
       </div>
       {!readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap dz-save" disabled={save.state === 'saving' || (!save.dirty && save.state !== 'failed' && save.state !== 'conflict')} title="Save (Ctrl+S)" onClick={save.run}>Save</button>}
-      <button type="button" className="btn btn-primary btn-sm dz-tap dz-cta dz-play" disabled={play.busy} onClick={play.run}>{play.label}</button>
+      {play.tryFirst && <button type="button" className="btn btn-primary btn-sm dz-tap dz-cta dz-try" onClick={play.tryFirst}>Try it</button>}
+      <button type="button" className={`btn ${play.tryFirst ? 'btn-secondary' : 'btn-primary dz-cta'} btn-sm dz-tap dz-play`} disabled={play.busy} onClick={play.run}>{play.label}</button>
       <div className="dz-popwrap">
         <button type="button" ref={more.buttonRef} className="dz-icon-btn dz-tap" aria-label="More" title="More" aria-haspopup="menu" aria-expanded={moreAt !== null}
           onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setMoreAt({ x: r.right - 300, y: r.bottom + 4 }) }}><Icon name="more" /></button>

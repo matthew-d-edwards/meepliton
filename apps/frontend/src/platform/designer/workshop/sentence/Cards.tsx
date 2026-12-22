@@ -94,7 +94,7 @@ interface CardProps {
   names?: string[]
 }
 
-/** A card on its own (not inside a rule, move or step that has one Fine-tune fold): its text, behind one Fine-tune fold. */
+/** A card on its own (not inside a rule, move or step that has one rule-text fold): its text, behind one rule-text fold. */
 function CardShell({ path, label, hint, children, fine, empty }: { path: string; label: string; hint?: string; children: ReactNode; fine: ReactNode | null; empty: boolean }) {
   // An empty rule is not an error to read out: the card says what is missing, not the parser's words.
   const all = useFieldDiagnostics(path)
@@ -211,7 +211,7 @@ export function NumberCard({ value, onChange, ...p }: CardProps & { value: Expr 
         : src.state === 'locked' ? <Locked src={src} />
         : node !== null && isFormula(node, p.env, 'any')
           ? <FormulaSlot label={p.label} node={node} env={p.env} ro={p.ro} mode="any" onChange={n => edit(n)} />
-          : <div className="dz-locked"><p className="dz-hint">{node === null ? 'Nothing here.' : <Chip e={node} env={p.env} />}</p><p className="dz-hint">No sentence for this yet. Use Fine-tune.</p></div>}
+          : <div className="dz-locked"><p className="dz-hint">{node === null ? 'Nothing here.' : <Chip e={node} env={p.env} />}</p><p className="dz-hint">No sentence for this yet. Use the rule text (More menu).</p></div>}
     </CardShell>
   )
 }
@@ -238,7 +238,7 @@ export function ResultCard({ value, onChange, ...p }: CardProps & { value: Expr 
       {src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading{'\u2026'}</p>
         : src.state === 'locked' ? <Locked src={src} />
         : kind === null
-          ? <div className="dz-locked"><p className="dz-hint">{node === null ? 'Nothing here.' : <Chip e={node} env={p.env} />}</p><p className="dz-hint">No sentence for this yet. Use Fine-tune.</p></div>
+          ? <div className="dz-locked"><p className="dz-hint">{node === null ? 'Nothing here.' : <Chip e={node} env={p.env} />}</p><p className="dz-hint">No sentence for this yet. Use the rule text (More menu).</p></div>
           : (
             <div className="dz-resultcard">
               <label className="dz-resultkind">Gives back{' '}
@@ -277,7 +277,7 @@ export function ListCard({ value, onChange, emptyHint, ...p }: CardProps & { val
                 {!p.ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => edit('')}>Use the usual way</button>}
               </div>
             )
-            : <div className="dz-locked"><p className="dz-hint"><Chip e={read} env={p.env} /></p><p className="dz-hint">No sentence for this yet. Use Fine-tune.</p></div>}
+            : <div className="dz-locked"><p className="dz-hint"><Chip e={read} env={p.env} /></p><p className="dz-hint">No sentence for this yet. Use the rule text (More menu).</p></div>}
     </CardShell>
   )
 }
@@ -304,7 +304,7 @@ export function FormulaCard({ value, onChange, emptyHint, setLabel, starter, ...
                 {!p.ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => edit('')}>Clear</button>}
               </div>
             )
-            : <div className="dz-locked"><p className="dz-hint"><Chip e={read} env={p.env} /></p><p className="dz-hint">No sentence for this yet. Use Fine-tune.</p></div>}
+            : <div className="dz-locked"><p className="dz-hint"><Chip e={read} env={p.env} /></p><p className="dz-hint">No sentence for this yet. Use the rule text (More menu).</p></div>}
     </CardShell>
   )
 }

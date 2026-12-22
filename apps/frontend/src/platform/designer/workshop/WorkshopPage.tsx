@@ -44,6 +44,7 @@ import { findRename, isIdentifier, renameRefs } from './rename'
 import { useTry } from './useTry'
 import { WorkshopBar } from './WorkshopBar'
 import type { MoreEntryDef } from './WorkshopBar'
+import { setRuleText, useRuleText } from './advanced'
 import { CheckList, ProblemList } from './CheckPanel'
 import { ownProblems } from './problemWords'
 import { checkEntries, findStuckGame, useStuckCheck } from './stuckCheck'
@@ -100,6 +101,7 @@ function changedSections(a: GameDefinition, b: GameDefinition): SectionId[] {
 const sectionRoot = (k: Thing['kind']): keyof GameDefinition => (sectionOf(k)?.root ?? 'components')
 
 export default function WorkshopPage() {
+  const ruleText = useRuleText()
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const editor = useDefinitionEditor(id)
@@ -952,7 +954,7 @@ export default function WorkshopPage() {
     { id: 'art-mat', label: 'Give a place a picture (a mat)', run: () => openArtIn({ kind: 'mat', placeId: selected.kind === 'place' ? selected.id : undefined }) },
     { id: 'art-icons', label: 'Icons for values and words', run: () => openArtIn({ kind: 'icons', valueId: selected.kind === 'value' ? selected.id : undefined }) },
     { id: 'art-look', label: 'Table background and colours', run: () => openArtIn({ kind: 'look' }) },
-    { id: 'comfort', label: 'Turn comfort: taking moves back, ending a turn, are you sure?', run: () => select(GAME, 'meta.undo') },
+    { id: 'comfort', label: 'Undo and confirm: taking moves back, ending a turn, are you sure?', run: () => select(GAME, 'meta.undo') },
     { id: 'comfort-undo', label: 'Let players take moves back (the whole turn)', run: () => commit('Players can take moves back', d => K.setUndo(d, 'turn')) },
     { id: 'comfort-end', label: 'Players press End turn to finish their turn', run: () => commit('Players press End turn', d => K.setEndModeAll(d, 'manual')) },
     { id: 'how-key', label: 'Give the selected action a key', run: () => { if (selected.kind === 'action') commit('Add a key', d => I.addKeyInput(d, selected.id)); else announce('Select an action first.') } },
@@ -994,6 +996,7 @@ export default function WorkshopPage() {
     { id: 'history', label: 'History\u2026', run: () => setHistoryOpen(true) },
     { id: 'find', label: 'Find or do anything', shortcut: 'Ctrl K', run: () => setPaletteOpen(true) },
     ...(canMakeExpansion && !readOnly ? [{ id: 'addon', label: 'Make an add-on\u2026', run: () => setAddOnAsk(true) }] : []),
+    { id: 'ruletext', label: ruleText ? 'Hide rule text' : 'Show rule text', run: () => setRuleText(!ruleText) },
     { id: 'json', label: 'View or edit the JSON\u2026', run: () => setJsonOpen(true) },
     { id: 'theme', label: theme === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme', run: toggleTheme },
     { id: 'classic', label: 'Classic view', run: () => navigate(`/designer/${id}?view=classic`) },
@@ -1045,7 +1048,7 @@ export default function WorkshopPage() {
                   </div>
                 ) : null,
               }}
-              play={{ label: dirty && !readOnly ? 'Save and play' : 'Play now', busy: playing, run: requestPlay }}
+              play={{ label: dirty && !readOnly ? 'Save and play' : 'Play now', busy: playing, run: requestPlay, tryFirst: definition && definition.meta.minPlayers > 1 ? () => goSection('try') : undefined }}
               onBack={e => { if (dirty && !readOnly) { e.preventDefault(); setLeaveTarget('/designer') } }}
               more={{
                 entries: moreEntries, buttonRef: moreBtn,

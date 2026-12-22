@@ -67,7 +67,7 @@ function Tiles({ onDone, start }: { onDone: () => void; start: LibTag | null }) 
   )
 }
 
-export function Library({ button = false }: { /** Show a "+ Mechanic" button of its own (for screens that have no Add menu). */ button?: boolean }) {
+export function Library({ button = false }: { /** Show a "+ Ready-made" button of its own (for screens that have no Add menu). */ button?: boolean }) {
   const ws = useWorkshop()
   const { def, readOnly } = ws
   const [open, setOpen] = useState<{ tag: LibTag | null } | null>(null)
@@ -82,9 +82,9 @@ export function Library({ button = false }: { /** Show a "+ Mechanic" button of 
     commitBlock(ws, label, fn)
   }
   return (
-    <section className="dz-lib" aria-label="Mechanics">
+    <section className="dz-lib" aria-label="Ready-made parts">
       {placed.length > 0 && (
-        <ul className="dz-bk-list" aria-label="Mechanics in this game">
+        <ul className="dz-bk-list" aria-label="Ready-made parts in this game">
           {placed.map(b => {
             const k = kindOf(b.kind)
             if (!k) return null
@@ -98,9 +98,9 @@ export function Library({ button = false }: { /** Show a "+ Mechanic" button of 
           })}
         </ul>
       )}
-      {button && !readOnly && <button type="button" className="btn btn-secondary dz-tap dz-lib-add" onClick={() => setOpen({ tag: null })}>+ Mechanic</button>}
+      {button && !readOnly && <button type="button" className="btn btn-secondary dz-tap dz-lib-add" onClick={() => setOpen({ tag: null })}>+ Ready-made</button>}
       {open && (
-        <Dialog title="Mechanics" onClose={() => setOpen(null)} wide>
+        <Dialog title="Ready-made parts" onClose={() => setOpen(null)} wide>
           <Tiles start={open.tag} onDone={() => setOpen(null)} />
         </Dialog>
       )}
