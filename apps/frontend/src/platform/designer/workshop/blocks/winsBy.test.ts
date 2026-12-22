@@ -10,4 +10,10 @@ describe('who wins by an end tile', () => {
     expect(endReach.winsBy?.(def, { value: 'score', n: 10 })).toBe('the player who reaches 10 score')
     expect(endPile.winsBy?.(def, {})).toBe('nobody')
   })
+  it('the reach rule says its number once, in the condition', () => {
+    const out = endReach.generate({ def, id: (_l: string, b: string) => b } as never, { value: 'score', n: 20 })
+    const rule = 'rules' in out ? out.rules?.[0] : undefined
+    expect(String(rule?.if)).toContain('>= 20')
+    expect(`${rule?.do}`.match(/\d+/g)).toBeNull()
+  })
 })

@@ -65,11 +65,11 @@ export const endReach: BlockKind = {
   generate(ctx, s): Output | { error: string } {
     const v = str(s, 'value'); const n = num(s, 'n', 10)
     if (!(ctx.def.vars ?? []).some(x => x.id === v && x.scope === 'player')) return { error: 'Pick a value that exists.' }
-    const label = labelOf(ctx.def.vars ?? [], v).toLowerCase()
+    // The number is said once, in the condition. The winner and the log line read the player's own value, so nothing can disagree with it.
     return {
       rules: [{
         id: ctx.id('rules', 'reachesTarget'), on: 'always', if: `any(players, p => p.${v} >= ${n})`,
-        do: `var reached = filter(players, p => p.${v} >= ${n});\n${ending(ctx, `log(first(reached).name + ${text(` reaches ${n} ${label}.`)});\n`, 'reached')}`,
+        do: `var reached = [maxBy(players, p => p.${v})];\n${ending(ctx, `log(first(reached).name + " reaches " + str(first(reached).${v}) + ".");\n`, 'reached')}`,
       }],
     }
   },
