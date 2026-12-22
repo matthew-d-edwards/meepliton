@@ -20,11 +20,28 @@ const game = {
 } as unknown as GameDefinition
 const labels = (l: { label: string; children?: unknown[] }[]): string[] => l.map(x => x.label)
 
+import { findRows, fromStarters } from '../pickerModel'
+import { addItem } from '../palette/items'
+
 describe('a blank game', () => {
   it('offers only the built-in objects, the Make rows and the general steps', () => {
     const top = stepStarters(baseEnv(blank, { actionId: 'x' }))
-    expect(labels(top)).toEqual(['Players', 'Game', 'Make a pile\u2026', 'Make a hand\u2026', 'Make a board\u2026', 'Make a value\u2026', 'If\u2026', 'Repeat for each\u2026', 'Remember\u2026'])
+    expect(labels(top)).toEqual(['Players', 'Game', 'Move \u2014 needs a track', 'Roll \u2014 needs a die', 'Draw or deal \u2014 needs a hand', 'Shuffle \u2014 needs a pile', 'Set or add \u2014 needs a value', 'Make a pile\u2026', 'Make a hand\u2026', 'Make a board\u2026', 'Make a value\u2026', 'If\u2026', 'Repeat for each\u2026', 'Remember\u2026'])
     expect(top.find(s => s.id === 'make-pile')?.go).toBe('board')
+  })
+  it('keeps every verb findable: a verb the game lacks the thing for is listed with what it needs, and adds it', () => {
+    const top = stepStarters(baseEnv(blank, { actionId: 'x' }))
+    expect(top.find(s => s.id === 'need-move')).toMatchObject({ adds: 'track', heading: 'Make' })
+    expect(top.find(s => s.id === 'need-roll')?.adds).toBe('dice')
+    for (const w of ['move', 'roll', 'draw', 'deal', 'shuffle', 'set', 'add']) expect(findRows(fromStarters(top), w).length, w).toBeGreaterThan(0)
+  })
+  it('drops the row once the game has the thing', () => {
+    const d = addItem(blank, 'dice')
+    expect(d.ok).toBe(true)
+    if (!d.ok) return
+    const top = stepStarters(baseEnv(d.def, { actionId: 'x' }))
+    expect(top.some(s => s.id === 'need-roll')).toBe(false)
+    expect(findRows(fromStarters(top), 'roll').length).toBeGreaterThan(0)
   })
   it('has nothing to raise but a turn and a becoming-true', () => {
     expect(eventTree(blank).map(x => x.obj.label)).toEqual(['Players', 'Game'])

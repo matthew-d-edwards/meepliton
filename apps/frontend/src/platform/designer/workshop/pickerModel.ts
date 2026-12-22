@@ -31,6 +31,8 @@ export interface PickNode<T = unknown> {
   /** What it opens is listed as it is, without kinds in between ("If…" opens onto the objects). */
   flat?: boolean
   disabled?: string
+  /** Listed greyed: the game lacks what it needs, and picking it adds that. */
+  ghost?: boolean
   value: T
 }
 
@@ -49,13 +51,14 @@ export interface PickRow<T = unknown> {
   /** Picking it picks this node. */
   node?: PickNode<T>
   disabled?: string
+  ghost?: boolean
 }
 
 const fold = (s: string): string => s.toLowerCase().replace(/[\u2019\u2018]/g, "'")
 const leaves = <T,>(ns: PickNode<T>[]): PickNode<T>[] => ns.flatMap(n => (n.children && n.children.length > 0 ? leaves(n.children) : [n]))
 const rowOf = <T,>(n: PickNode<T>, label = n.label): PickRow<T> => (n.children && n.children.length > 0
   ? { key: n.id, label, detail: n.detail, hint: n.hint, open: n.children, flat: n.flat, disabled: n.disabled }
-  : { key: n.id, label, detail: n.detail, hint: n.hint, node: n, disabled: n.disabled })
+  : { key: n.id, label, detail: n.detail, hint: n.hint, node: n, disabled: n.disabled, ghost: n.ghost })
 
 /** The entries of a level as rows, as they are. */
 export const flatRows = <T,>(nodes: PickNode<T>[]): PickRow<T>[] => nodes.map(n => rowOf(n))
@@ -73,7 +76,7 @@ export function findRows<T>(nodes: PickNode<T>[], query: string): PickRow<T>[] {
         if (!n.children || n.children.length === 0) {
           const label = path.length > 0 ? `${path.join(' \u00B7 ')} \u00B7 ${n.label}` : n.label
           const l = fold(n.label)
-          hits.push({ row: { key: n.id, label, detail: n.detail, hint: n.hint, node: n, disabled: n.disabled }, score: (l === fold(query).trim() ? -2 : l.startsWith(fold(query).trim()) ? -1 : l.startsWith(words[0]) ? 0 : l.includes(words[0]) ? 1 : 2) + path.length * 3 })
+          hits.push({ row: { key: n.id, label, detail: n.detail, hint: n.hint, node: n, disabled: n.disabled, ghost: n.ghost }, score: (l === fold(query).trim() ? -2 : l.startsWith(fold(query).trim()) ? -1 : l.startsWith(words[0]) ? 0 : l.includes(words[0]) ? 1 : 2) + path.length * 3 })
         }
       }
       if (n.children) walk(n.children, [...path, n.label])
@@ -175,7 +178,7 @@ const WORK_KINDS = new Set<string>([H.work, 'Work out'])
 export function fromStarters<T>(list: Starter<T>[]): PickNode<Starter<T>>[] {
   const node = (s: Starter<T>): PickNode<Starter<T>> => ({
     id: s.id, label: s.label, hint: s.description, kind: s.heading || undefined,
-    here: s.here || s.id.startsWith('obj-this-') || undefined, flat: s.flat,
+    here: s.here || s.id.startsWith('obj-this-') || undefined, flat: s.flat, ghost: s.adds ? true : undefined,
     role: s.heading === 'Make' ? 'make' : s.heading && WORK_KINDS.has(s.heading) ? 'work' : undefined,
     children: s.children?.map(node), value: s,
   })

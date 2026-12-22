@@ -16,7 +16,7 @@ interface Level<T> { title: string; nodes: PickNode<T>[]; flat: boolean }
 const ROW_PX = 44
 
 /** The list. Rendered only while open; whatever opened it gets focus back when it goes. */
-export function Picker<T>({ title, nodes, currentId = null, at, onPick, onClose, typed }: {
+export function Picker<T>({ title, nodes, currentId = null, at, onPick, onClose, typed, startQuery = '' }: {
   title: string
   nodes: PickNode<T>[]
   currentId?: string | null
@@ -25,10 +25,12 @@ export function Picker<T>({ title, nodes, currentId = null, at, onPick, onClose,
   onClose: () => void
   /** What a typed word can mean as a row of its own (a number typed on a number slot: "Use 7"). */
   typed?: (query: string) => PickNode<T> | null
+  /** Find starts with this typed in (a verb that was just made possible). */
+  startQuery?: string
 }) {
   const uid = useId()
   const [trail, setTrail] = useState<Level<T>[]>([])
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(startQuery)
   const [active, setActive] = useState(0)
   const [naming, setNaming] = useState<PickNode<T> | null>(null)
   const pop = useRef<HTMLDivElement>(null)
@@ -94,7 +96,7 @@ export function Picker<T>({ title, nodes, currentId = null, at, onPick, onClose,
     if (r.band && rows[i - 1]?.band !== r.band) body.push(<div key={`band-${r.band}`} className="dz-pk-band" role="presentation">{r.band}</div>)
     body.push(
       <div key={r.key} id={`${uid}-r${i}`} role="option" aria-selected={i === active} aria-disabled={r.disabled ? true : undefined} title={r.disabled ?? r.hint}
-        className={`dz-pk-row${i === active ? ' dz-active' : ''}${r.node?.id === currentId ? ' dz-on' : ''}${r.disabled ? ' dz-disabled' : ''}`}
+        className={`dz-pk-row${i === active ? ' dz-active' : ''}${r.node?.id === currentId ? ' dz-on' : ''}${r.disabled ? ' dz-disabled' : ''}${r.ghost ? ' dz-ghost' : ''}`}
         onMouseMove={() => active !== i && setActive(i)} onMouseDown={ev => ev.preventDefault()} onClick={() => activate(r)}>
         <span className="dz-pk-label">{r.label}{r.detail && <span className="dz-pk-detail"> {'\u00B7'} {r.detail}</span>}</span>
         {r.count !== undefined && <span className="dz-pk-count">{r.count}</span>}

@@ -3,6 +3,7 @@ import { ReactNode, useContext, useMemo, useState } from 'react'
 import type { Expr, Lambda, Stmt } from '../../../../engine/types'
 import { Anchor, Picker } from '../Picker'
 import { fromStarters } from '../pickerModel'
+import { addCmd } from '../palette/items'
 import { WorkshopContext } from '../ctx'
 import {
   andJoin, andList, assign, bin, call, isBin, isCall, isGet, isLambda, isLit, isNot, isNothing, isRef, isSomething, keyOf, lambda, lit, not, orJoin, orList, readEmptiness, ref,
@@ -55,17 +56,22 @@ export function Chip({ e, env }: { e: Expr; env: Env }) {
 
 function AddMenu<T>({ label, title, starters, onPick, onSpecial, ro, small, name }: { label: string; title: string; starters: Starter<T>[]; onPick: (n: T) => void; /** An entry that is not a plain step (it opens a section, or needs a pick made first): true when handled. */ onSpecial?: (s: Starter<T>) => boolean; ro: boolean; small?: boolean; name?: string }) {
   const [at, setAt] = useState<Anchor | null>(null)
+  const [start, setStart] = useState('')
   const nodes = useMemo(() => fromStarters(starters), [starters])
   if (ro) return null
   return (
     <>
       <button type="button" className={`btn btn-secondary btn-sm dz-tap dz-addstep${small ? ' dz-addstep-small' : ''}`} aria-haspopup="listbox" aria-expanded={at !== null} aria-label={name}
-        onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setAt({ x: r.left, y: r.bottom + 4 }) }}>
+        onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setStart(''); setAt({ x: r.left, y: r.bottom + 4 }) }}>
         <span aria-hidden="true">+ </span>{label}
       </button>
       {at && (
-        <Picker title={title} nodes={nodes} at={at} onClose={() => setAt(null)}
-          onPick={n => { setAt(null); const s = n.value; if (onSpecial?.(s)) return; if (s.opensValue) openNextValueMenu(); if (s.make) onPick(s.make()) }} />
+        <Picker key={start} title={title} nodes={nodes} at={at} startQuery={start} onClose={() => setAt(null)}
+          onPick={n => {
+            const s = n.value
+            // A verb the game lacks the thing for: the thing is added, and the list opens again on that verb.
+            if (s.adds && onSpecial?.(s)) { setStart(s.label.split(' \u2014 ')[0]); return }
+            setAt(null); if (onSpecial?.(s)) return; if (s.opensValue) openNextValueMenu(); if (s.make) onPick(s.make()) }} />
       )}
     </>
   )
@@ -688,6 +694,7 @@ export function StepList({ steps, env, onChange, ro, addLabel = 'Add step', add 
   })
   // An entry that jumps to Board & pieces ("Make a pile"), or that puts a piece on a space the move has no pick of yet: the pick is made first.
   const special = (st: Starter<Stmt>): boolean => {
+    if (st.adds) { ws?.commit(`Add ${st.adds === 'dice' ? 'a die' : `a ${st.adds}`}`, addCmd(st.adds)); return true }
     if (st.go) { ws?.goSection(st.go); return true }
     if (st.makes === 'value') { ws?.commit('Add a value', d => C.addValue(d)); return true }
     if (!st.newPick || !st.makeWith || !ws) return false

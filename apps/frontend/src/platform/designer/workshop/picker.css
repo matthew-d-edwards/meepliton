@@ -20,3 +20,4 @@
   .dz-pk-row { min-height: 48px; }
 }
 @media (forced-colors: active) { .dz-pk-row.dz-active { outline: 3px solid Highlight; } }
+.dz-pk-row.dz-ghost { color: var(--text-secondary); font-style: italic; }

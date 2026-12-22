@@ -49,6 +49,8 @@ export interface Starter<T> {
   makeWith?: (pick: Expr) => T
   /** Picking it makes a value of the game, then opens the menu again (nothing to put in the step yet). */
   makes?: 'value'
+  /** A verb the game cannot do yet: it is listed greyed, with what it needs; picking it adds that (a palette item) and the menu opens again. */
+  adds?: string
 }
 
 export type ObjKind = 'this' | 'place' | 'piece' | 'board' | 'value' | 'die' | 'move' | 'player' | 'stage' | 'game' | 'space'
@@ -323,6 +325,25 @@ export function actionsOf(env: Env, obj: ObjectRow): Starter<Stmt>[] {
   }
 }
 
+const leafLabels = (list: Starter<Stmt>[]): string[] => list.flatMap(s => (s.children ? leafLabels(s.children) : [s.label]))
+
+/** Every verb the object table knows stays findable: one the game lacks the thing for is listed greyed with what it needs, and picking it adds that thing. */
+const VERBS: { id: string; word: string; seen: RegExp; needs: (env: Env) => { text: string; adds?: string } }[] = [
+  { id: 'move', word: 'Move', seen: /^(move|put)\b/i, needs: env => ((env.def.boards ?? []).length === 0 ? { text: 'needs a track', adds: 'track' } : env.def.components.filter(c => !dieSets(env.def).some(d => d.id === c.id)).length === 0 ? { text: 'needs a piece', adds: 'piece' } : { text: 'needs a piece of yours' }) },
+  { id: 'roll', word: 'Roll', seen: /^roll\b/i, needs: () => ({ text: 'needs a die', adds: 'dice' }) },
+  { id: 'draw', word: 'Draw or deal', seen: /^(draw|deal)\b/i, needs: env => (playerPlaces(env).length === 0 ? { text: 'needs a hand', adds: 'hand' } : { text: 'needs a deck', adds: 'deck' }) },
+  { id: 'shuffle', word: 'Shuffle', seen: /^shuffle\b/i, needs: () => ({ text: 'needs a pile', adds: 'deck' }) },
+  { id: 'set', word: 'Set or add', seen: /^(set|add)\b/i, needs: () => ({ text: 'needs a value', adds: 'value' }) },
+]
+
+function missingVerbs(env: Env, have: Starter<Stmt>[]): Starter<Stmt>[] {
+  const labels = leafLabels(have)
+  return VERBS.filter(v => !labels.some(l => v.seen.test(l))).map(v => {
+    const n = v.needs(env)
+    return { id: `need-${v.id}`, label: `${v.word} \u2014 ${n.text}`, heading: 'Make', ...(n.adds ? { adds: n.adds } : {}) }
+  })
+}
+
 /** The "Add step" menu: the objects this game has, each with what it can do; then the steps that are not about one object. */
 export function stepMenu(env: Env): Starter<Stmt>[] {
   const out: Starter<Stmt>[] = []
@@ -333,6 +354,7 @@ export function stepMenu(env: Env): Starter<Stmt>[] {
     const kids = actionsOf(env, o)
     if (kids.length > 0) out.push({ id: `obj-${o.kind}-${o.id}`, label: o.label, heading: o.heading, here: here.has(o.id) || undefined, children: kids })
   }
+  out.push(...missingVerbs(env, out))
   for (const m of MAKE_ROWS) if (!m.has(env) && (env.actionId !== undefined || env.events.length > 0 || noPlayerHere(env))) out.push({ id: m.id, label: m.label, heading: 'Make', go: m.go, makes: m.makes })
   const a = somePlace(env)
   // The first test is chosen when the step is made, from the same menu "Add condition" has: there is no placeholder test to rewrite.
