@@ -383,7 +383,7 @@ export function namingColumns(m: Pick<SheetModel, 'rows'>, shown?: string[]): (c
   return columns => {
     const own = shown?.filter(c => columns.includes(c)) ?? []
     if (own.length > 0) return columns.filter(c => own.includes(c))
-    const words = columns.filter(c => m.rows.some(r => { const v = r.props?.[c]; return v !== undefined && typeof v !== 'number' }))
+    const words = columns.filter(c => m.rows.some(r => { const v = r.props?.[c]; return v !== undefined && typeof v !== 'number' && !(Array.isArray(v) && v.every(x => typeof x === 'number')) }))
     return words.length > 0 ? words : columns
   }
 }
@@ -392,13 +392,13 @@ export function namingColumns(m: Pick<SheetModel, 'rows'>, shown?: string[]): (c
 const asNumber = (v: unknown): number | undefined => (typeof v === 'number' ? v : typeof v === 'string' && NUM.test(v.trim()) ? Number(v) : undefined)
 
 /** What a column holds when it is filled from another: a number stays itself, a word becomes the number said for it. */
-export function fillFrom(m: SheetModel, col: string, from: string, said: Record<string, number>): SheetModel {
+export function fillFrom(m: SheetModel, col: string, from: string, said: Record<string, number | number[]>): SheetModel {
   return {
     ...m,
     rows: m.rows.map(row => {
       const v = row.props?.[from]
       const n = v === undefined || Array.isArray(v) ? undefined : asNumber(v) ?? said[String(v)]
-      return setProp(row, col, n)
+      return setProp(row, col, Array.isArray(n) && n.length === 1 ? n[0] : n)
     }),
   }
 }
@@ -411,3 +411,14 @@ export function wordsOf(m: SheetModel, from: string): { word: string; start: num
   for (const r of m.rows) { const v = r.props?.[from]; if (v !== undefined && !Array.isArray(v) && asNumber(v) === undefined && !seen.includes(String(v))) seen.push(String(v)) }
   return seen.map(word => ({ word, start }))
 }
+
+/** What a person types for one piece's worth: "10", or several to choose from ("1 or 11", "1, 11"). Null when it is not numbers. */
+export function parseWorth(text: string): number | number[] | null {
+  const parts = text.trim().split(/\s*(?:\bor\b|,|\/)\s*/i).filter(x => x !== '')
+  if (parts.length === 0 || !parts.every(x => NUM.test(x))) return null
+  const nums = [...new Set(parts.map(Number))]
+  return nums.length === 1 ? nums[0] : nums
+}
+
+/** A worth said back the way it is typed. */
+export const worthText = (w: number | number[]): string => (Array.isArray(w) ? w.join(' or ') : String(w))

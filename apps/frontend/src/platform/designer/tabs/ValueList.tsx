@@ -5,11 +5,11 @@ import type { GameDefinition, ValueDef, VarDef } from '../../../engine/types'
 import { columnNamesOf, valuesOf, withValues } from '../../../engine/values'
 import type { ValueOwner } from '../../../engine/values'
 import { useDesigner, useFieldDiagnostics, fieldId } from '../context'
-import { CheckField, SelectField, TextField, uniqueId } from '../fields'
+import { CheckField, NumberField, SelectField, TextField, uniqueId } from '../fields'
 import { ExprSlot } from '../slots/RuleSlot'
 import { DiagnosticList } from '../ui'
 import { DECLARED_KINDS, addDeclaredValue, slug } from '../workshop/commands'
-import { numberProps, readTotal, totalCompute } from '../workshop/total'
+import { DEFAULT_LIMIT, hasAlternatives, numberProps, readTotal, totalCompute } from '../workshop/total'
 import type { Total } from '../workshop/total'
 import { usesOf } from '../workshop/model'
 import { useRuleText } from '../workshop/advanced'
@@ -94,7 +94,9 @@ function Entry({ path, def, v, home, canOwn, onChange, onRemove, otherIds, colum
               onPick: () => onChange(asTotal({ place: (def.zones.find(z => z.scope === (scope ?? 'shared')) ?? def.zones[0]).id, prop: numberProps(def)[0] ?? '' })),
               children: total && (
                 <>
-                  <SelectField path={`${path}.compute`} label="Total of" value={total.prop} options={[{ value: '', label: 'How many pieces' }, ...numberProps(def).map(p => ({ value: p, label: p }))]} onChange={p => onChange(asTotal({ ...total, prop: p }))} />
+                  <SelectField path={`${path}.compute`} label="Total of" value={total.prop} options={[{ value: '', label: 'How many pieces' }, ...numberProps(def).map(p => ({ value: p, label: p }))]}
+                    onChange={p => onChange(asTotal({ place: total.place, prop: p, ...(p !== '' && hasAlternatives(def, p) ? { limit: total.limit ?? DEFAULT_LIMIT } : {}) }))} />
+                  {total.limit !== undefined && <NumberField path={`${path}.limit`} label="Best total not over" min={-1000000} max={1000000} value={total.limit} onChange={n => onChange(asTotal({ ...total, limit: n }))} />}
                   <SelectField path={`${path}.place`} label="In" value={total.place} options={def.zones.map(z => ({ value: z.id, label: z.label || z.id }))} onChange={z => onChange(asTotal({ ...total, place: z }))} />
                 </>
               ),
