@@ -269,27 +269,6 @@ function addRule(def: GameDefinition, rule: Omit<RuleDef, 'id'>, base: string, m
 export const asSoonAs = (def: GameDefinition, ifText = '', doText = ''): CmdResult =>
   addRule(def, { on: 'always', if: ifText, do: doText }, 'asSoonAs', 'Added a rule that is checked all the time. Say what to look for.', 'if')
 
-export function firstToReach(def: GameDefinition, valueId: string): CmdResult | null {
-  const v = def.vars.find(x => x.id === valueId)
-  if (!v || v.scope !== 'player') return null
-  return addRule(def, { on: 'always', if: `any(players, p => p.${valueId} >= 10)`, do: `endGame(filter(players, p => p.${valueId} >= 10));` },
-    `firstTo${cap(valueId)}`, `Added: the game ends when a player reaches 10 ${valueId}. Change the number if you like.`, 'if')
-}
-
-export function gameEndsWhenEmpty(def: GameDefinition, placeId: string): CmdResult {
-  return addRule(def, { on: 'always', if: `count(${placeId}) == 0`, do: 'endGame(players);' }, `${placeId}Empty`, `Added: the game ends when ${placeId} is empty. Everyone shares the win until you say who wins.`, 'do')
-}
-
-export function gameEndsWhenHandEmpty(def: GameDefinition, placeId: string): CmdResult {
-  return addRule(def, { on: 'always', if: `any(players, p => count(p.${placeId}) == 0)`, do: `endGame(filter(players, p => count(p.${placeId}) == 0));` }, 'emptyHand', 'Added: the first player to empty their hand wins.', 'if')
-}
-
-export function usePieceAsScore(def: GameDefinition, valueId: string): CmdResult | null {
-  const v = def.vars.find(x => x.id === valueId)
-  if (!v || v.scope !== 'player') return null
-  return { def: { ...def, result: { ...(def.result ?? {}), score: `player.${valueId}` } }, select: { kind: 'value', id: valueId }, message: `${nameOf(def, { kind: 'value', id: valueId })} is now each player's final score.` }
-}
-
 // ── More menu entries ────────────────────────────────────────────────────────
 
 /** "Hide it from other players": after one of these moves, only its owner (if it has one) can see it. */

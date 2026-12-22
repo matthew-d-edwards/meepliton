@@ -56,8 +56,11 @@ export function Picker<T>({ title, nodes, currentId = null, at, onPick, onClose,
   useEffect(() => { setActive(Math.max(0, rows.findIndex(r => r.node?.id === currentId))) }, [rows, currentId])
   useEffect(() => {
     const down = (e: MouseEvent): void => { if (pop.current && !pop.current.contains(e.target as Node)) onClose() }
+    // Escape closes the list wherever focus is (inside, the list's own keys handle it a step at a time).
+    const esc = (e: globalThis.KeyboardEvent): void => { if (e.key === 'Escape' && pop.current && !pop.current.contains(e.target as Node)) { e.preventDefault(); e.stopPropagation(); onClose() } }
     document.addEventListener('mousedown', down)
-    return () => document.removeEventListener('mousedown', down)
+    document.addEventListener('keydown', esc, true)
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', esc, true) }
   }, [onClose])
   useLayoutEffect(() => {
     const el = pop.current

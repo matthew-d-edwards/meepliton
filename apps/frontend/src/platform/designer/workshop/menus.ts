@@ -3,7 +3,7 @@ import type { GameDefinition } from '../../../engine/types'
 import { valueIds } from '../../../engine/values'
 import * as C from './commands'
 import { addEventRule } from './rules/addWhen'
-import { eventsOf } from './sentence/objectMenu'
+import { endMenu, eventsOf } from './sentence/objectMenu'
 import * as K from './comfort'
 import * as P from './promptModel'
 import * as I from './inputCmds'
@@ -153,13 +153,11 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
       const perPlayer = v?.scope === 'player'
       return [
         ...whenEntries(def, t),
-        E('firstTo', 'First to reach a number wins', 'add', { disabled: perPlayer ? undefined : 'Only works for a value each player has.', run: d => C.firstToReach(d, id) }),
-        E('highest', 'Use it as the final score', 'add', { disabled: perPlayer ? undefined : 'Only works for a value each player has.', run: d => C.usePieceAsScore(d, id), description: 'Used for rankings when the game ends.' }),
         E('changeWhen', 'Change it when...', 'add', {
           children: [
             E('cw-acted', 'A player does an action (adds 1)', 'add', { run: d => C.changeValueWhen(d, id, 'acted') }),
             E('cw-turn', 'The turn passes (adds 1)', 'add', { run: d => C.changeValueWhen(d, id, 'turn') }),
-            E('cw-moved', 'A piece moves (adds 1)', 'add', { disabled: perPlayer ? 'Only works for a value the whole game shares.' : undefined, run: d => C.changeValueWhen(d, id, 'moved') }),
+            E('cw-moved', 'A piece moves (adds 1)', 'add', { disabled: perPlayer ? 'Game values only' : undefined, run: d => C.changeValueWhen(d, id, 'moved') }),
           ],
         }),
         E('declare', 'Say what it can be...', 'change', { run: d => ({ def: d, select: t, focus: `vars[${def.vars.findIndex(x => x.id === id)}].type`, message: 'Choose what kind of value it is and what it may be.' }) }),
@@ -293,9 +291,7 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
       E('look', 'Table background and colours...', 'change', { ui: 'look', description: 'A background picture, colours and lettering.' }),
       E('end', 'How does it end?', 'add', {
         children: [
-          ...def.vars.filter(v => v.scope === 'player').map(v => E(`first-${v.id}`, `First to reach a ${v.label || v.id} wins`, 'add', { run: d => C.firstToReach(d, v.id) })),
-          ...def.zones.filter(z => z.scope === 'shared').map(z => E(`empty-${z.id}`, `When ${z.label || z.id} runs out`, 'add', { run: d => C.gameEndsWhenEmpty(d, z.id) })),
-          ...def.zones.filter(z => z.scope === 'player').map(z => E(`hand-${z.id}`, `When someone empties their ${z.label || z.id}`, 'add', { run: d => C.gameEndsWhenHandEmpty(d, z.id) })),
+          ...endMenu(def).entries.flatMap(o => (o.children ?? []).map(c => E(c.id, c.label, 'add', { run: d => endMenu(d).byId.get(c.id)?.run(d) ?? null }))),
           E('else', 'Something else (a rule that is checked all the time)', 'add', { run: d => C.asSoonAs(d) }),
         ],
       }),

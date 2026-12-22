@@ -39,8 +39,10 @@ export function ActionMenu({ title, entries, at, onPick, onClose, plain = false 
 
   useEffect(() => {
     const down = (e: MouseEvent): void => { if (ref.current && !ref.current.contains(e.target as Node)) onClose() }
+    const esc = (e: globalThis.KeyboardEvent): void => { if (e.key === 'Escape' && ref.current && !ref.current.contains(e.target as Node)) { e.preventDefault(); e.stopPropagation(); onClose() } }
     document.addEventListener('mousedown', down)
-    return () => document.removeEventListener('mousedown', down)
+    document.addEventListener('keydown', esc, true)
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', esc, true) }
   }, [onClose])
 
   function activate(e: MenuEntry): void {
