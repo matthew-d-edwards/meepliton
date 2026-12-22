@@ -161,8 +161,8 @@ function placeActions(env: Env, id: string): Starter<Stmt>[] {
     // A place that only takes pieces in (a dealer, a table) is dealt to: first, because it is what such a place is for.
     const holds = env.def.components.some(c => c.zone === id)
     const pile = holds ? undefined : others.find(x => env.def.components.some(c => c.zone === x))
-    // Dealt INTO it, from the pile the cards are in; face up or down is chosen on the line.
-    if (pile !== undefined) out.push({ id: `deal-${id}`, label: 'Deal', make: mk(() => writeDeal({ v: 'p', pile: ref(pile), hand: id, n: nextDealN(), shared: true })) })
+    // Dealt INTO it, from the pile the cards are in.
+    if (pile !== undefined) for (const down of [false, true]) out.push({ id: `deal${down ? 'Down' : 'Up'}-${id}`, label: `Deal 1 face ${down ? 'down' : 'up'} from ${label(pile)}`, make: mk(() => writeDeal({ v: 'p', pile: ref(pile), hand: id, n: 1, shared: true, ...(down ? { down } : {}) })) })
     out.push({ id: `shuffle-${id}`, label: 'Shuffle', canDo: true, make: mk(() => cmd('shuffle', ref(id))) })
     const hand = hands[0]
     // A rule that already speaks of a place nobody owns (its test reads that place's total) draws into THAT place, not into a hand.
