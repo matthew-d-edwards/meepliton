@@ -16,7 +16,7 @@ import { buildPreset, listValues, SHEET_PRESETS } from './presets'
 import { SheetGrid, rangeOf } from './SheetGrid'
 import type { Edit, Sel } from './SheetGrid'
 import { setPerPlayer, startsWrong } from './pieceFlags'
-import { placementsOf, startInPlace, startOn, startOnSoleBoard, startOns } from '../boardEdit/placing'
+import { placementsOf, settlePlacing, startInPlace, startOn, startOnSoleBoard, startOns } from '../boardEdit/placing'
 import { IconBtn, PasteBox, PopList } from './SheetBits'
 import type { MenuItem } from './SheetBits'
 import type { SheetModel } from './sheetModel'
@@ -269,7 +269,7 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
         </select>
         <label className="dz-check dz-ps-per" title="Each player gets their own set">
           <input type="checkbox" checked={set.scope === 'player'} disabled={readOnly} aria-describedby={[perHelp.id, note ? 'dz-ps-note' : undefined].filter(Boolean).join(' ') || undefined}
-            onChange={e => update(d => { const n = withSeatColour(setPerPlayer(d, set.id, e.target.checked), set.id); return e.target.checked ? startOnSoleBoard(n, set.id) : n })} /> Per player
+            onChange={e => update(d => { const n = settlePlacing(withSeatColour(setPerPlayer(d, set.id, e.target.checked), set.id), set.id); return e.target.checked ? startOnSoleBoard(n, set.id) : n })} /> Per player
         </label>
         {perHelp.node}
         {note && <span id="dz-ps-note" className="dz-ps-note" role="status">{note}</span>}

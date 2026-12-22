@@ -14,7 +14,7 @@ import { blocksOf, ownerOf, resetBlock, statusOf } from './blocks/blockModel'
 import { kindOf } from './blocks/registry'
 import { changesTurn } from './sentence/env'
 import { namesIn } from './blocks/movesOf'
-import { neverOnBoard, startOn } from './boardEdit/placing'
+import { neverOnBoard, placementsOf, settlePlacing, startOn } from './boardEdit/placing'
 import { lastSpaceOf } from './rules/events'
 import { eventsOf } from './sentence/objectMenu'
 import { GAME, Thing, nameOf, thingForPath, thingKey } from './model'
@@ -22,7 +22,7 @@ import { SECTION_META, SectionId, sectionForPath } from './sectionMap'
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
-export type FixKind = 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'passTurn' | 'putOn'
+export type FixKind = 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'passTurn' | 'putOn' | 'settle'
 /** A one-click repair. `arg` is the id it needs (a stage, an action). */
 export interface ProblemFix { kind: FixKind; label: string; arg?: string }
 
@@ -143,6 +143,8 @@ function canSendOn(def: GameDefinition, id: string): PhaseDef | undefined {
 }
 
 export const CATALOGUE: Entry[] = [
+  // A Game start line found not to run (setupFault.ts)
+  { code: 'setup-step-fails', re: /^Game start: (.+)$/, say: c => say(c.m[1]) },
   // Stages and how play moves on
   { code: 'stage-no-way-on', re: /^Phase '([^']+)' has no actions, so its 'entered' rule must move on/, say: c => {
     const to = canSendOn(c.def, c.m[1])
@@ -351,6 +353,9 @@ const hasEnd = (def: GameDefinition): boolean => def.result?.score !== undefined
 /** A way to win that is obvious: first to the last space of a track. */
 const endFix = (def: GameDefinition): ProblemFix | null => ((def.boards ?? []).some(b => lastSpaceOf(def, b.id) !== undefined) ? { kind: 'addEnd', label: 'Add an end rule' } : null)
 
+/** Does a piece's start on a board differ from what its settings would write now? */
+const startsStale = (def: GameDefinition, piece: string): boolean => JSON.stringify(settlePlacing(def, piece).setup) !== JSON.stringify(def.setup)
+
 /** The problems found by reading the definition itself (no server): a stage nothing leads to, and blocks that are broken. */
 export function ownProblems(def: GameDefinition): Problem[] {
   const out: Problem[] = []
@@ -365,6 +370,11 @@ export function ownProblems(def: GameDefinition): Problem[] {
   for (const s of neverOnBoard(def)) {
     const i = (def.boards ?? []).findIndex(b => b.id === s.board)
     out.push({ ...ownProblem(def, `boards[${i}]`, `${s.piece}:${s.board}`, `${sentence(labelOfId(def, s.piece))} never gets onto ${labelOfId(def, s.board)}`, 'never-on-board', { kind: 'putOn', label: 'Put on first space', arg: `${s.piece}:${s.board}` }), severity: 'todo' })
+  }
+  // A piece whose kind or start place changed after it was put on a board: its Game start line still takes it from where it was.
+  for (const p of placementsOf(def)) {
+    if (!p.editable || !startsStale(def, p.piece)) continue
+    out.push(ownProblem(def, 'setup', `${p.piece}:${p.board}`, `${sentence(labelOfId(def, p.piece))} on ${labelOfId(def, p.board)} is out of date`, 'start-out-of-date', { kind: 'settle', label: 'Update', arg: p.piece }))
   }
   for (const s of def.phases) if (turnNeverPasses(def, s)) out.push(stageProblem(def, s.id, 'Turn never passes', 'turn-never-passes', { kind: 'passTurn', label: 'Pass after each move', arg: s.id }))
   def.actions.forEach((a, i) => {
@@ -457,6 +467,9 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
       const at = neverOnBoard(def).find(x => x.piece === piece && x.board === board)
       const r = at ? startOn(def, at) : null
       return r && !('error' in r) ? { def: r.def, select: { kind: 'piece', id: piece }, message: r.message } : null
+    }
+    case 'settle': {
+            return !startsStale(def, fix.arg ?? '') ? null : { def: settlePlacing(def, fix.arg ?? ''), select: { kind: 'piece', id: fix.arg ?? '' }, message: 'Game start now matches the piece.' }
     }
     case 'allowIn': return C.allowInStage(def, fix.arg ?? '', def.phases[0]?.id ?? '')
     case 'dropMissing': {

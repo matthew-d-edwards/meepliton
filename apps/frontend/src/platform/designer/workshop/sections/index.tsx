@@ -128,6 +128,8 @@ export interface SectionProps {
     setPlayers: (n: number) => void
     /** Go to the rule or action a line of "What happened" came from (switches to Rules). */
     jumpToSource: JumpToSource
+    /** The Game start line that cannot run, when that is why the table cannot start. */
+    fault: Diagnostic | null
   }
   /** The "can it get stuck?" check. */
   check: { check: StuckCheck; entries: CheckEntry[]; finding: boolean; message: string | null; showMeOne: (players: number) => void; stop: () => void }

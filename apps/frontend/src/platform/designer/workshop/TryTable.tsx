@@ -2,7 +2,7 @@
 // the toolbar controls and the "What happened / Why can't I...?" panel. TrySection.tsx lays them out.
 import { ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import CustomGame from '../../../games/custom/components/CustomGame'
-import type { CustomView, GameDefinition } from '../../../engine/types'
+import type { CustomView, Diagnostic, GameDefinition } from '../../../engine/types'
 import { EditHost, EditHostContext } from '../../../games/custom/EditHostContext'
 import { explain as explainProblem } from './problemWords'
 import { seatPlayerId, type ExplainEntry, type TraceEntry } from './previewApi'
@@ -239,6 +239,7 @@ interface TableProps {
   def: GameDefinition
   t: TryState
   view: CustomView | null
+  fault: Diagnostic | null
   onJump: JumpToSource
   onStartOver: () => void
   onShowProblems: () => void
@@ -248,7 +249,7 @@ interface TableProps {
 /** Whole table visible by default, down to this scale; below it the frame scrolls. */
 const TRY_MIN_FIT = 0.4
 
-export function TryTable({ def, t, view, onJump, onStartOver, onShowProblems, zoom }: TableProps) {
+export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProblems, zoom }: TableProps) {
   const phone = useMediaQuery('(max-width: 699px)')
   const { boxRef, stageRef, fitting, layoutW, scale, stageH } = useStageScale({ zoom, minFit: TRY_MIN_FIT, mode: 'whole', content: view })
   const rejection = useMemo(() => (t.refusal ? { id: t.refusal.id, reason: t.refusal.reason } : null), [t.refusal])
@@ -265,8 +266,8 @@ export function TryTable({ def, t, view, onJump, onStartOver, onShowProblems, zo
       {/* The table below also says it (in its own live notice), so these are not live regions: they would be read twice. */}
       {t.error && (
         <div className="try-msg try-msg-bad" role="alert">
-          <p><span aria-hidden="true">{'\u25B2'} </span><strong>Cannot start.</strong> {firstError ? explainProblem(def, firstError).text : t.error}</p>
-          <p><button type="button" className="dz-link-btn" onClick={onShowProblems}>See problems</button></p>
+          <p><span aria-hidden="true">{'\u25B2'} </span><strong>Cannot start.</strong> {fault ? `${explainProblem(def, fault).thing} \u00B7 ${explainProblem(def, fault).text}` : firstError ? explainProblem(def, firstError).text : t.error}</p>
+          <p>{fault ? <button type="button" className="dz-link-btn" onClick={() => onJump(fault.path, null)}>Show</button> : <button type="button" className="dz-link-btn" onClick={onShowProblems}>See problems</button>}</p>
         </div>
       )}
       {refusal && nothingDue && <div className="try-msg"><p><span aria-hidden="true">{'\u25B2'} </span><strong>Nothing due yet.</strong> Try a longer wait.</p></div>}

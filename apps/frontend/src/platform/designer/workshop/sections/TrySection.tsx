@@ -145,7 +145,7 @@ export function TrySection({
           : controls(false)}
       </SectionHeader>
       <div className="try-stage">
-        <TryTable def={def} t={t} view={view} onJump={jump} onStartOver={startOver} onShowProblems={showProblems} zoom={zoom} />
+        <TryTable def={def} t={t} view={view} fault={trying.fault} onJump={jump} onStartOver={startOver} onShowProblems={showProblems} zoom={zoom} />
         {panelOpen && wide && !phone && (
           <aside id="try-panel" className="try-panel" aria-label="What happened">
             <div className="try-panel-head">

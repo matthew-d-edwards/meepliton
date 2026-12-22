@@ -979,7 +979,10 @@ function step(s: Stmt, cx: Cx, brief: boolean): string {
       if (painted) {
         // Two painted boards are told apart by what they put down: "12 pieces from the first player's Supply".
         const src = isNode(painted.from) && painted.from.op === 'call' && painted.from.fn === 'last' ? painted.from.args[0] : painted.from
-        return `Set up ${say(painted.board, cx)} as painted: ${painted.spaces} ${generalNoun(cx.env.def)}${painted.spaces === 1 ? '' : 's'} from ${say(src, cx)}`
+        const one = painted.spaces === 1 && isNode(s.in) && s.in.op === 'list' && isNode(s.in.items[0]) ? String((s.in.items[0] as { value: unknown }).value) : null
+        const b = isNode(painted.board) && painted.board.op === 'ref' ? (cx.env.def.boards ?? []).find(x => x.id === (painted.board as { name: string }).name) : undefined
+        const at = one === null ? say(painted.board, cx) : `${(b?.spaces ?? []).find(sp => sp.id === one)?.label ?? `space ${Number(one) + 1 || one}`} of ${say(painted.board, cx)}`
+        return `Put ${painted.spaces} ${generalNoun(cx.env.def)}${painted.spaces === 1 ? '' : 's'} from ${say(src, cx)} on ${at}`
       }
       if (deal) return `Deal ${say(deal.n, cx)} from ${say(deal.pile, cx)} to each ${labelOf(zoneOf(cx.env.def, deal.hand)?.label, deal.hand)}`
       return `For ${eachPhrase(s, cx, true)}`

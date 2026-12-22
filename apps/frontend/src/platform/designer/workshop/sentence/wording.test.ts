@@ -54,7 +54,7 @@ describe('wording of a built Checkers', () => {
   })
   it('says a painted board set-up as one line', () => {
     const paint: Stmt = { op: 'foreach', var: 'pos', in: { op: 'list', items: [lit('0,1'), lit('0,3')] }, do: [{ op: 'do', fn: 'move', args: [call('last', { op: 'get', target: call('at', ref('players'), 1), prop: 'supply' } as Expr), call('space', ref('board'), ref('pos'))] }] }
-    expect(sayStep(paint, env)).toBe('Set up Board as painted: 2 pieces from the second player\u2019s Supply')
+    expect(sayStep(paint, env)).toBe('Put 2 pieces from the second player\u2019s Supply on Board')
   })
   it('names a roll as a die, an end as who wins', () => {
     expect(sayStep({ op: 'var', name: 'roll', value: call('random', 1, 6) }, env)).toBe('Roll a 6-sided die')

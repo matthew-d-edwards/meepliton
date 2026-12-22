@@ -17,6 +17,7 @@ interface Sample { code: string; path: string; message: string; say: RegExp; sec
 const S = (code: string, path: string, message: string, say: RegExp, extra: Partial<Sample> = {}): Sample => ({ code, path, message, say, ...extra })
 
 const SAMPLES: Sample[] = [
+  S('setup-step-fails', 'setup[0]', 'Game start: Roll the die does not run', /^Roll the die does not run$/),
   // The ten the Workshop meets most
   S('stage-no-way-on', 'phases[0]', "Phase 'play' has no actions, so its 'entered' rule must move on with goto(...), enter(...), leave() or end the game.", /^No moves yet$/),
   S('unknown-name', 'rules[0].if', "Unknown name 'discard'.", /^Uses \u201Cdiscard\u201D, which no longer exists$/, { section: 'Rules' }),

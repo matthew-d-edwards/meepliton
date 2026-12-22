@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { GameDefinition, SimulationReport } from '../../../engine/types'
 import { Variant, fetchPreview, variantBody } from './previewApi'
 import { plainRuntime } from './problemWords'
+import { isSetupFault } from './setupFault'
 import { fetchSimulate } from './simulateApi'
 import type { PlayedMove } from './useTry'
 
@@ -39,7 +40,8 @@ export function checkEntries(check: StuckCheck, def?: GameDefinition | null): Ch
     for (const m of messages) {
       if (/^dead end/i.test(m) || /did not finish within/i.test(m) || seen.has(m)) continue
       seen.add(m)
-      out.push({ id: `rule-${players}-${out.length}`, kind: 'rule', players, text: `A rule failed${who}: ${plainRuntime(def ?? null, m)}` })
+      // A start that cannot run is told once, as a Game start line with Show (setupFault.ts); here it is only a count of seats.
+      out.push({ id: `rule-${players}-${out.length}`, kind: 'rule', players, text: isSetupFault(m) ? `Game start does not run${who}` : `A rule failed${who}: ${plainRuntime(def ?? null, m)}` })
     }
   }
   return out

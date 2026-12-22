@@ -47,6 +47,7 @@ import type { MoreEntryDef } from './WorkshopBar'
 import { setRuleText, useRuleText } from './advanced'
 import { CheckList, ProblemList } from './CheckPanel'
 import { explain, ownProblems } from './problemWords'
+import { useSetupFault } from './setupFault'
 import { checkEntries, findStuckGame, useStuckCheck } from './stuckCheck'
 import { SectionRail } from './SectionRail'
 import { SECTION_IDS, SECTION_META, SectionId, StoredUi, loadUi, opensDrawer, parseSection, saveUi, sectionForPath, sectionForThing, thingFromKey } from './sectionMap'
@@ -718,15 +719,17 @@ export default function WorkshopPage() {
   const [tryPlayers, setTryPlayers] = useState<number | null>(null)
   const tryCount = Math.max(1, Math.min(definition?.meta.maxPlayers ?? 2, tryPlayers ?? seatsWanted))
   const trying = useTry(definition, tryIt, tryCount, variant)
+  // A Game start line that cannot run: found by playing the start with fewer steps, and listed like any other problem (with Show).
+  const fault = useSetupFault(definition, preview.message ?? trying.error, seatsWanted, variant)
 
   // Can this game get stuck? Checked once edits settle; shown with the other problems.
   const check = useStuckCheck(definition, variant, editor.loadState === 'ready' && !readOnly && errorCount === 0)
-  const entries = useMemo(() => checkEntries(check, definition), [check, definition])
+  const entries = useMemo(() => checkEntries(check, definition).filter(e => !(fault && e.text.startsWith('Game start does not run'))), [check, definition, fault])
   const own = useMemo(() => (definition ? ownProblems(definition) : []), [definition])
   const [finding, setFinding] = useState(false)
   const [findMessage, setFindMessage] = useState<string | null>(null)
   const findCtl = useRef<AbortController | null>(null)
-  const problemTotal = hardDiags.length + own.filter(p => p.severity !== 'todo').length + entries.length
+  const problemTotal = hardDiags.length + (fault ? 1 : 0) + own.filter(p => p.severity !== 'todo').length + entries.length
   const todoTotal = todoDiags.length + own.filter(p => p.severity === 'todo').length
   const stuckSeen = useRef(false)
   useEffect(() => {
@@ -989,7 +992,7 @@ export default function WorkshopPage() {
     },
     settings: { options, values: previewValues, setValue: (oid, v) => setVariantValues(x => ({ ...x, [oid]: v })), addOns: switchable, ticked: tickedAddOns, toggleAddOn: a => setAddOns(l => (l.includes(a) ? l.filter(x => x !== a) : [...l, a])) },
     table: { preview, seat, seats, setSeat, reshuffle: () => setSeed(x => x + 1) },
-    trying: { state: trying, players: tryCount, playerRange: [definition.meta.minPlayers, definition.meta.maxPlayers], setPlayers: n => { setTryPlayers(n); trying.startAgain() }, jumpToSource },
+    trying: { state: trying, players: tryCount, playerRange: [definition.meta.minPlayers, definition.meta.maxPlayers], setPlayers: n => { setTryPlayers(n); trying.startAgain() }, jumpToSource, fault },
     check: { check, entries, finding, message: findMessage, showMeOne: n => void showMeOne(n), stop: () => findCtl.current?.abort() },
     play: { request: requestPlay, playing, error: playError },
     sharing: { visibility: editor.visibility, allowCopy: editor.allowCopy, setLocal: editor.setSharingLocal },
@@ -1042,13 +1045,13 @@ export default function WorkshopPage() {
               undo={{ can: history.canUndo && !readOnly, label: history.entries[history.index]?.label ?? '', run: undo }}
               redo={{ can: history.canRedo && !readOnly, label: history.entries[history.index + 1]?.label ?? '', run: redo }}
               problems={{
-                total: problemTotal, todo: todoTotal, hasError: errorCount > 0 || entries.some(e => e.kind !== 'limit'), checking: check.state === 'waiting' || check.state === 'running',
+                total: problemTotal, todo: todoTotal, hasError: errorCount > 0 || !!fault || entries.some(e => e.kind !== 'limit'), checking: check.state === 'waiting' || check.state === 'running',
                 open: problemsOpen, toggle: () => setProblemsOpen(o => !o), buttonRef: problemsBtn,
                 popover: problemsOpen ? (
                   <div className="dz-pop dz-pop-wide" id="dz-problems-pop" role="dialog" aria-label="Problems" onKeyDown={e => { if (e.key === 'Escape') setProblemsOpen(false) }}>
-                    {definition && (diagnostics.length > 0 || own.length > 0) && <ProblemList def={definition} items={diagnostics} jump={jumpToProblem} commit={commit} readOnly={readOnly} />}
+                    {definition && (diagnostics.length > 0 || own.length > 0 || fault) && <ProblemList def={definition} items={fault ? [...diagnostics, fault] : diagnostics} jump={jumpToProblem} commit={commit} readOnly={readOnly} />}
                     <CheckList check={check} entries={entries} finding={finding} findMessage={findMessage} onShowOne={n => void showMeOne(n)} onStop={() => findCtl.current?.abort()} />
-                    {diagnostics.length === 0 && own.length === 0 && entries.length === 0 && check.state === 'idle' && <p className="dz-hint">No problems.</p>}
+                    {diagnostics.length === 0 && own.length === 0 && !fault && entries.length === 0 && check.state === 'idle' && <p className="dz-hint">No problems.</p>}
                   </div>
                 ) : null,
               }}

@@ -127,19 +127,30 @@ export function reconcilePlacing(def: GameDefinition): GameDefinition {
   return cur
 }
 
-/** "Start in this place": the piece type begins the game in a place. Spaces already given to it follow, or go when the owner no longer fits. */
+/**
+ * After a piece's start place or "per player" changes: the spaces it was given follow it. Each owner is made to fit (a shared piece's spaces
+ * are nobody's, a per-player piece's are each player's) and the statements are made again, so none still takes from the place it left.
+ */
+export function settlePlacing(def: GameDefinition, piece: string): GameDefinition {
+  let cur = def
+  const comp = def.components.find(c => c.id === piece)
+  for (const p of placementsOf(def)) {
+    if (p.piece !== piece || !p.editable || !comp) continue
+    const fits = comp.scope === 'player' ? p.owner !== 'none' : p.owner === 'none'
+    if (fits) continue
+    const owner = comp.scope === 'player' ? 'each' : 'none'
+    const twin = placementsOf(cur).find(q => q.blockId !== p.blockId && q.piece === piece && q.board === p.board && q.owner === owner)
+    const r: ModelResult = twin ? removeBlock(cur, p.blockId) : changeSettings(cur, p.blockId, { piece, owner, board: p.board, at: p.at })
+    if (!('error' in r)) cur = r.def
+  }
+  return reconcilePlacing(cur)
+}
+
+/** "Start in this place": the piece type begins the game in a place. Spaces already given to it follow it. */
 export function startIn(def: GameDefinition, piece: string, placeId: string): Edit {
   const r = C.startHere(def, piece, placeId)
   if (!r) return { error: 'That cannot be a start place.' }
-  let cur = r.def
-  let dropped = false
-  for (const p of placementsOf(cur)) {
-    if (p.piece !== piece) continue
-    const comp = cur.components.find(c => c.id === piece)
-    const fits = comp?.scope === 'player' ? p.owner !== 'none' : p.owner === 'none'
-    if (!fits && p.editable) { const x: ModelResult = removeBlock(cur, p.blockId); if (!('error' in x)) { cur = x.def; dropped = true } }
-  }
-  return { def: reconcilePlacing(cur), message: `${r.message}${dropped ? ' The spaces it had are cleared.' : ''}` }
+  return { def: settlePlacing(r.def, piece), message: r.message }
 }
 
 // ── Placing ──────────────────────────────────────────────────────────────────
