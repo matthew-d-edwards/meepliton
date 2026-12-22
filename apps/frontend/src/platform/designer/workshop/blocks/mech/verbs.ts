@@ -254,9 +254,9 @@ export const promoteKind: BlockKind = {
 
 // ── Play a card ──────────────────────────────────────────────────────────────
 
-export interface PlaySet { piece: string; from: string; onto: string; match: string[]; any: boolean; wildProp: string; wildIs: string; names: string; endsTurn: boolean }
+export interface PlaySet { piece: string; from: string; onto: string; match: string[]; any: boolean; /** Which card there to match: the first one (the led card) or the last one (the top). */ at: 'first' | 'last'; /** Only required of a player who holds such a card (follow suit). */ ifCan: boolean; wildProp: string; wildIs: string; names: string; endsTurn: boolean }
 export function readPlay(s: Settings): PlaySet {
-  return { piece: str(s, 'piece'), from: str(s, 'from'), onto: str(s, 'onto'), match: strs(s, 'match'), any: s.any !== 'all', wildProp: str(s, 'wildProp'), wildIs: str(s, 'wildIs'), names: str(s, 'names'), endsTurn: bool(s, 'endsTurn', true) }
+  return { piece: str(s, 'piece'), from: str(s, 'from'), onto: str(s, 'onto'), match: strs(s, 'match'), any: s.any !== 'all', at: s.at === 'first' ? 'first' : 'last', ifCan: bool(s, 'ifCan', false), wildProp: str(s, 'wildProp'), wildIs: str(s, 'wildIs'), names: str(s, 'names'), endsTurn: bool(s, 'endsTurn', true) }
 }
 
 /** The settings of the Play block that plays from this hand, so Draw can ask "is anything playable?". */
@@ -266,8 +266,9 @@ export function playFor(def: GameDefinition, hand: string): { play: PlaySet; nam
 }
 
 /**
- * "This card may go onto the pile", in the engine's own words and with no helper: the pile is empty, or the card has the same value as the top
- * card in one (or every) chosen column, or it is the always-allowed card. `v` is the name the card goes by in the rule that asks.
+ * "This card may go there", in the engine's own words and with no helper: the place is empty, or the card has the same value as the first (or
+ * last) card there in one (or every) chosen column, or it is the always-allowed card, or (only if they can) no card in the hand does. `v` is the
+ * name the card goes by in the rule that asks.
  */
 export function playTest(def: GameDefinition, p: PlaySet, v: string, named: string): string {
   const comp = compOf(def, p.piece)
@@ -276,12 +277,14 @@ export function playTest(def: GameDefinition, p: PlaySet, v: string, named: stri
   if (match.length === 0) return 'true'
   const wild = p.wildProp !== '' && props.includes(p.wildProp) && p.wildIs !== ''
   const names = wild && p.names !== '' && props.includes(p.names) ? p.names : ''
-  const top = `last(${p.onto})`
-  const same = (k: string): string => `${v}.${k} == ${k === names ? `(${named} == "" ? ${top}.${k} : ${named})` : `${top}.${k}`}`
+  const top = `${p.at}(${p.onto})`
+  const same = (c: string) => (k: string): string => `${c}.${k} == ${k === names ? `(${named} == "" ? ${top}.${k} : ${named})` : `${top}.${k}`}`
+  const all = (c: string): string => (match.length > 1 && !p.any ? `(${match.map(same(c)).join(' and ')})` : match.map(same(c)).join(' or '))
   return [
     `count(${p.onto}) == 0`,
     ...(wild ? [`str(${v}.${p.wildProp}) == ${text(p.wildIs)}`] : []),
-    match.length > 1 && !p.any ? `(${match.map(same).join(' and ')})` : match.map(same).join(' or '),
+    all(v),
+    ...(p.ifCan ? [`not any(me.${p.from}, h => ${all('h')})`] : []),
   ].join(' or ')
 }
 
@@ -305,7 +308,8 @@ export const playKind: BlockKind = {
       { id: 'onto', label: 'Onto', kind: 'choice', options: opts(shared(d)), default: p.onto },
     ]
     if (props.length > 0) {
-      q.push({ id: 'match', label: 'Must match top card', kind: 'multi', options: props.map(k => ({ value: k, label: k })), default: p.match })
+      q.push({ id: 'match', label: 'Must match', kind: 'multi', options: props.map(k => ({ value: k, label: k })), default: p.match })
+      if (p.match.length > 0) q.push({ id: 'at', label: 'of', kind: 'choice', options: [{ value: 'first', label: 'The first card there' }, { value: 'last', label: 'The last card there' }], default: p.at }, yesno('ifCan', 'Only if they can', s, false))
       if (p.match.length > 1) q.push({ id: 'any', label: 'Match', kind: 'choice', options: [{ value: 'any', label: 'Any one' }, { value: 'all', label: 'All' }], default: p.any ? 'any' : 'all' })
       q.push({ id: 'wildProp', label: 'Always allowed', kind: 'choice', options: [{ value: '', label: 'No wild card' }, ...props.map(k => ({ value: k, label: k }))], default: p.wildProp })
       if (p.wildProp !== '') {
@@ -334,7 +338,7 @@ export const playKind: BlockKind = {
     const wildTest = (v: string): string => `str(${v}.${p.wildProp}) == ${text(p.wildIs)}`
     const label = [...new Set([...match, ...props])].slice(0, 2).map(k => `str(card.${k})`).join(' + " " + ') || '"a card"'
     const pass = p.endsTurn ? '\ncurrent = next(me);' : ''
-    const msg = match.length > 0 ? `It must match the top card${wild ? `, or be ${p.wildIs}` : ''}.` : 'That card cannot be played.'
+    const msg = match.length > 0 ? `It must match the ${match.join(p.any ? ' or ' : ' and ')} of the ${p.at === 'first' ? 'first' : 'last'} card there${p.ifCan ? ' if you can' : ''}${wild ? `, or be ${p.wildIs}` : ''}.` : 'That card cannot be played.'
     const remember = names ? `${named} = card.${names};\n` : ''
     const playId = ctx.id('actions', `${id}Play`)
     const actions = [{

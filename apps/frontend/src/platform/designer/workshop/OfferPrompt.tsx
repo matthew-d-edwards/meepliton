@@ -4,7 +4,7 @@ import { ReactNode, useEffect, useState } from 'react'
 import { Dialog } from '../ui'
 import { useWorkshop } from './ctx'
 import { OFFER_OPEN, type Offer } from './offerOpen'
-import { DEFAULT_ANSWER, type OfferAnswer, makeOffered, offerInfo, offerText, offered, pieceWord } from './try/freeMove'
+import { DEFAULT_ANSWER, defaultPlay, type OfferAnswer, type PlayAnswer, makeOffered, matchColumns, offerInfo, offerText, offered, pieceWord } from './try/freeMove'
 import './offer.css'
 
 export interface Ask { offer: Offer; text?: string; yes: (o: Offer, a: OfferAnswer) => void; no?: () => void }
@@ -24,7 +24,15 @@ export function OfferPrompt({ offer, text, yes, no }: Ask) {
   const [typed, setTyped] = useState<string | null>(null)
   const limit = typed ?? String(total?.limit ?? '')
   const n = Math.trunc(Number(limit))
-  const a: OfferAnswer = { endsTurn, name, finish, seen, limit: total && over && Number.isFinite(n) && limit !== '' ? n : null }
+  // A card played from a hand also asks where to and which cards.
+  const playing = !offer.moveId && def.zones.some(z => z.id === o.from && z.scope === 'player')
+  const cols = matchColumns(def)
+  const [play, setPlay] = useState<PlayAnswer>(() => defaultPlay(def, o))
+  const [suit, setSuit] = useState(cols[0] ?? '')
+  const which = play.match.length === 0 ? 'any' : play.ifCan ? 'follow' : 'last'
+  const whichSet = (w: string, col = suit): void => setPlay(p => ({ ...p, ...(w === 'follow' ? { match: [col], at: 'first' as const, ifCan: true } : w === 'last' ? { match: cols.slice(0, 2), at: 'last' as const, ifCan: false } : { match: [], at: 'last' as const, ifCan: false }) }))
+  const a: OfferAnswer = { endsTurn, name, finish, seen, limit: total && over && Number.isFinite(n) && limit !== '' ? n : null, ...(playing ? { play } : {}) }
+  const spot = play.onto ? def.zones.find(z => z.id === play.onto)?.label || play.onto : play.spot.trim() || 'Trick'
   const will = offered(o, a)(def)
   const also = 'error' in will ? [] : will.also
   const label = (id: string): string => def.zones.find(z => z.id === id)?.label || id
@@ -32,6 +40,15 @@ export function OfferPrompt({ offer, text, yes, no }: Ask) {
   return (
     <form className="try-msg try-offer" role="group" aria-label="Add this move" onSubmit={e => { e.preventDefault(); yes(o, a) }}>
       {!offer.moveId && <p>{text ?? offerText(def, o)}</p>}
+      {playing && (
+        <p className="try-offer-row">
+          <label>to <select value={play.onto} aria-label="Play to" onChange={e => setPlay(p => ({ ...p, onto: e.target.value }))}>
+            <option value="">A new shared spot</option>
+            {def.zones.filter(z => z.scope === 'shared' && z.id !== 'table').map(z => <option key={z.id} value={z.id}>{label(z.id)}</option>)}
+          </select></label>
+          {!play.onto && <label>called <input type="text" value={play.spot} aria-label="Name of the new spot" onChange={e => setPlay(p => ({ ...p, spot: e.target.value }))} /></label>}
+        </p>
+      )}
       {offer.pick && (
         <p className="try-offer-row">
           <label>Move a {pieceWord(def, from)} from <select value={from} onChange={e => setFrom(e.target.value)}>{def.zones.filter(z => z.scope === 'shared').map(z => <option key={z.id} value={z.id}>{label(z.id)}</option>)}</select></label>
@@ -61,6 +78,16 @@ export function OfferPrompt({ offer, text, yes, no }: Ask) {
             <label className="try-offer-over">or <input type="checkbox" checked={over} onChange={e => setOver(e.target.checked)} /> their {total.label} goes over <input type="number" className="try-offer-n" value={limit} disabled={!over} aria-label={`${total.label} limit`} onChange={e => setTyped(e.target.value)} /></label>
           )}
         </p>
+      )}
+      {playing && cols.length > 0 && (
+        <fieldset className="try-offer-which">
+          <legend>Which cards may be played?</legend>
+          <label><input type="radio" name="which" checked={which === 'any'} onChange={() => whichSet('any')} /> Any</label>
+          <label><input type="radio" name="which" checked={which === 'follow'} onChange={() => whichSet('follow')} /> Must match the{' '}
+            <select value={suit} aria-label="Column to follow" onChange={e => { setSuit(e.target.value); whichSet('follow', e.target.value) }}>{cols.map(c => <option key={c} value={c}>{c}</option>)}</select>
+            {' '}of the first card in {spot}, if they can</label>
+          <label><input type="radio" name="which" checked={which === 'last'} onChange={() => whichSet('last')} /> Must match the {cols.slice(0, 2).join(' or ')} of the last card in {spot}</label>
+        </fieldset>
       )}
       {info.hand && (
         <p className="try-offer-row">

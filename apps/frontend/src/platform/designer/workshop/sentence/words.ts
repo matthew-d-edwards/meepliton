@@ -683,6 +683,7 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
     }
     case 'first': { const x = a(0); const place = isPlace(args[0], cx); return wrap(x)(() => (place ? `the bottom ${topNoun(args[0], cx)} of ${x}` : x === 'all players' ? 'the first player' : `the first of ${x}`)) }
     case 'last': { const x = a(0); const place = isPlace(args[0], cx); return wrap(x)(() => (place ? `the top ${topNoun(args[0], cx)} of ${x}` : x === 'all players' ? 'the last player' : `the last of ${x}`)) }
+    case 'first': if (args.length === 1 && isPlace(args[0], cx)) { const x = a(0); return wrap(x)(() => `the first ${topNoun(args[0], cx)} in ${x}`) } break
     case 'at': {
       const x = a(0); const i = a(1)
       const nextIn = ringNext(args[0], args[1])
@@ -1159,7 +1160,7 @@ export function sayCondBrief(e: Expr, env: Env): string {
   const top = readMatchTop(e)
   if (top && top.cols.length > 0) {
     const cx = newCx(env, e)
-    let text = inNouns(`${upperFirst(say(top.who, cx))} has the same ${top.cols.map(spaced).join(' or ')} as the top ${generalNoun(env.def)} of ${say(top.place, cx)}`, env.def)
+    let text = inNouns(`${upperFirst(say(top.who, cx))} has the same ${top.cols.map(spaced).join(' or ')} as the ${top.end === 'first' ? `first ${generalNoun(env.def)} in` : `top ${generalNoun(env.def)} of`} ${say(top.place, cx)}`, env.def)
     // The other ways in follow while the line stays short; what does not fit is counted ("or 2 more").
     for (const [i, r] of top.rest.entries()) {
       const next = `${text}, or ${inNouns(cnd(r, cx), env.def)}`

@@ -35,22 +35,22 @@ export function readEmptiness(n: unknown): { place: Expr; empty: boolean } | nul
   if ((isBin(n, '>') || isBin(n, '!=')) && isCall(n.left, 'count') && n.left.args.length === 1 && n.right === 0) return { place: n.left.args[0] as Expr, empty: false }
   return null
 }
-/** `who.col == last(place).col`: one column the same as the top of a place. */
-export function readSameAsTop(n: unknown): { who: Expr; col: string; place: Expr } | null {
+/** `who.col == last(place).col` (or `first(place)`): one column the same as the top (or first) card of a place. */
+export function readSameAsTop(n: unknown): { who: Expr; col: string; place: Expr; end: 'first' | 'last' } | null {
   if (!isBin(n, '==') || !isGet(n.left) || !isGet(n.right) || n.left.prop !== n.right.prop) return null
   const top = n.right.target
-  return isCall(top, 'last') && top.args.length === 1 ? { who: n.left.target, col: n.left.prop, place: top.args[0] as Expr } : null
+  return (isCall(top, 'last') || isCall(top, 'first')) && top.args.length === 1 ? { who: n.left.target, col: n.left.prop, place: top.args[0] as Expr, end: top.fn as 'first' | 'last' } : null
 }
 /** An "or" of columns the same as the top of one place, with any other alternatives left over: how a card is allowed onto a pile. */
-export function readMatchTop(n: unknown): { who: Expr; cols: string[]; place: Expr; rest: Expr[] } | null {
+export function readMatchTop(n: unknown): { who: Expr; cols: string[]; place: Expr; end: 'first' | 'last'; rest: Expr[] } | null {
   const terms: Expr[] = []
   const flat = (x: unknown): void => { if (isBin(x, '||')) { flat(x.left); flat(x.right) } else terms.push(x as Expr) }
   flat(n)
   const hits = terms.map(readSameAsTop)
   const first = hits.find(h => h !== null)
   if (!first) return null
-  const same = hits.filter((h): h is NonNullable<typeof h> => h !== null && keyOf(h.who) === keyOf(first.who) && keyOf(h.place) === keyOf(first.place))
-  return { who: first.who, cols: same.map(h => h.col), place: first.place, rest: terms.filter((_, i) => !hits[i] || !same.includes(hits[i] as NonNullable<typeof first>)) }
+  const same = hits.filter((h): h is NonNullable<typeof h> => h !== null && keyOf(h.who) === keyOf(first.who) && keyOf(h.place) === keyOf(first.place) && h.end === first.end)
+  return { who: first.who, cols: same.map(h => h.col), place: first.place, end: first.end, rest: terms.filter((_, i) => !hits[i] || !same.includes(hits[i] as NonNullable<typeof first>)) }
 }
 export const assign = (target: Expr, value: Expr): Stmt => ({ op: 'assign', target, value })
 

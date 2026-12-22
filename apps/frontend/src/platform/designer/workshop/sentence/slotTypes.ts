@@ -756,10 +756,11 @@ export function slotItems(env: Env, want: SlotType, extra: { allow?: (op: string
 /** "The same as the top card of Pile", for each shared place the game has: the same column of the piece on top of it. */
 function sameAsTops(env: Env, col: string): SlotItem[] {
   if (!knownProps(env.def).has(col)) return []
-  return env.def.zones.filter(z => z.scope === 'shared').map((z, i) => {
-    const node = get(call('last', ref(z.id)), col)
-    return { id: leafId(node), label: `the same as the top ${generalNoun(env.def)} of ${describe(ref(z.id), env) ?? z.label ?? z.id}`, group: H.same, node, rank: -20 + i }
-  })
+  return env.def.zones.filter(z => z.scope === 'shared').flatMap((z, i) => (['last', 'first'] as const).map((end, k) => {
+    const node = get(call(end, ref(z.id)), col)
+    const where = describe(ref(z.id), env) ?? z.label ?? z.id
+    return { id: leafId(node), label: `the same as the ${end === 'last' ? `top ${generalNoun(env.def)} of` : `first ${generalNoun(env.def)} in`} ${where}`, group: H.same, node, rank: -20 + 2 * i + k }
+  }))
 }
 
 /** The entry a node is, when it is one of the menu's things. */

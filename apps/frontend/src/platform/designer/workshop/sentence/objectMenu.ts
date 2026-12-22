@@ -571,7 +571,9 @@ export function testsOf(env: Env, obj: ObjectRow): Starter<Expr>[] {
         const sv: Expr = z.scope === 'shared' ? ref(id) : get(self(), id)
         out.push({ id: `total-${z.id}-${prop}`, label: `Total of ${prop.replace(/_/g, ' ')} in ${said(place)} is at least\u2026`, opensValue: true, total: t, make: () => bin('>=', sv, 1) })
       }
-      for (const nm of pieceNouns(env).slice(0, 2)) for (const col of cols) out.push({ id: `match-${nm}-${col}-${z.id}`, label: `${sentenceCase(said(ref(nm)))} has the same ${spaced(col)} as the top ${generalNoun(env.def)} of ${said(place)}`, make: () => bin('==', get(ref(nm), col), get(call('last', place), col)) })
+      // The top (last) card there, and the first (the card that was led).
+      const ends = [{ fn: 'last', id: '', words: `top ${generalNoun(env.def)} of` }, { fn: 'first', id: 'First', words: `first ${generalNoun(env.def)} in` }]
+      for (const e of ends) for (const nm of pieceNouns(env).slice(0, 2)) for (const col of cols) out.push({ id: `match${e.id}-${nm}-${col}-${z.id}`, label: `${sentenceCase(said(ref(nm)))} has the same ${spaced(col)} as the ${e.words} ${said(place)}`, make: () => bin('==', get(ref(nm), col), get(call(e.fn, place), col)) })
       // Either of the two columns that tell pieces apart (a card's suit or rank), in the order the pieces name them.
       const pair = [...knownProps(env.def).keys()].filter(k => cols.slice(0, 2).includes(k))
       if (pair.length === 2) for (const nm of pieceNouns(env).slice(0, 2)) out.push({ id: `matchEither-${nm}-${z.id}`, label: `${sentenceCase(said(ref(nm)))} has the same ${spaced(pair[0])} or ${spaced(pair[1])} as the top ${generalNoun(env.def)} of ${said(place)}`, make: () => orJoin(pair.map(col => bin('==', get(ref(nm), col), get(call('last', place), col)))) })
@@ -942,11 +944,13 @@ export function canDoOf(def: GameDefinition, obj: { kind: ObjKind; id: string })
       // Drawing and moving on are asked, never written bare: from a shared place, or into this one from a stock.
       const z = def.zones.find(x => x.id === obj.id)
       if (z?.scope === 'shared' && !diceOnly(env, obj.id)) asked([obj.id])
-      for (const k of kindsIn('verb').filter(k => k.kind !== 'verb.draw')) {
+      // A card played from a hand is asked too (where to, which cards): with no shared spot yet, the question makes one.
+      if (z?.scope === 'player' && def.components.some(c => c.scope !== 'player' && !dieSets(def).some(d => d.id === c.id))) out.push({ id: 'verb.play', label: `Play a ${generalNoun(def)} from ${zoneLabel(def, z.id)}`, offer: { from: z.id }, same: `play:${z.id}`, own: true })
+      for (const k of kindsIn('verb').filter(k => k.kind !== 'verb.draw' && !(k.kind === 'verb.play' && z?.scope === 'player'))) {
         const set = seedVerb(def, k.kind, { kind: 'place', id: obj.id })
         if (typeof set === 'string') continue
         const w = placeVerb(def, k.kind, set, obj.id)
-        if (w) out.push({ id: k.kind, label: w.label || k.title, verb: { kind: k.kind, set }, same: `${k.kind}${JSON.stringify(set)}`, ...(w.own ? { own: true } : {}) })
+        if (w) out.push({ id: k.kind, label: w.label || k.title, ...(k.kind === 'verb.play' ? { offer: { from: String(set.from), to: obj.id } } : { verb: { kind: k.kind, set } }), same: `${k.kind}${JSON.stringify(set)}`, ...(w.own ? { own: true } : {}) })
       }
       if (z?.scope === 'player') asked(stocks, obj.id)
       steps(x => x.canDo === true)

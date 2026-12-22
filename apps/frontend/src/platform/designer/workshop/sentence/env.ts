@@ -454,7 +454,7 @@ function describeOwn(n: Expr | Arg, env: Env): string | null {
     const a0 = n.args[0] as Expr | undefined
     const picked = pickPhrase(n, env)
     if (picked !== null) return picked
-    if ((n.fn === 'last' || n.fn === 'first') && n.args.length === 1 && isPlaceNode(a0, env)) { const d = describe(a0 as Expr, env); return d ? `the ${n.fn === 'last' ? 'top' : 'bottom'} piece of ${d}` : null }
+    if ((n.fn === 'last' || n.fn === 'first') && n.args.length === 1 && isPlaceNode(a0, env)) { const d = describe(a0 as Expr, env); return d ? (n.fn === 'last' ? `the top piece of ${d}` : `the first piece in ${d}`) : null }
     if (n.fn === 'count' && n.args.length === 1) {
       if (isRef(a0, 'players')) return 'the number of players'
       const d = describe(a0 as Expr, env); return d ? `the number of pieces in ${d}` : null

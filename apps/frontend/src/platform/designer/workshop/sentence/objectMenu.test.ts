@@ -90,7 +90,7 @@ describe('what a thing offers to start a move or a rule from', () => {
     const draw = canDoOf(game, { kind: 'place', id: 'draw' }).find(e => e.id === 'verb.draw')
     expect(draw?.offer?.from).toBe('draw')
     const play = canDoOf(game, { kind: 'place', id: 'hand' }).find(e => e.id === 'verb.play')
-    expect(play?.verb?.set.from).toBe('hand')
+    expect(play?.offer?.from).toBe('hand')
   })
   it('a value offers its own steps and nothing else; a thing with nothing to do offers nothing', () => {
     expect(ids(canDoOf(game, { kind: 'value', id: 'score' }))).toEqual(['add-score', 'sub-score', 'set-score'])
