@@ -117,16 +117,7 @@ function diceOnly(env: Env, id: string): boolean {
   return held.length > 0 && held.every(c => dice.includes(c.id))
 }
 
-interface Aim { id: string; name: string; label: string; make: () => Stmt }
-
-/** One row for each verb: a verb that could go to several places is offered once, aimed at the first, and the new line's chip changes the place. */
-function oncePerVerb(aims: Aim[]): Starter<Stmt>[] {
-  const groups = new Map<string, Aim[]>()
-  for (const a of aims) { const key = a.label.replace(a.name, '\u2026'); groups.set(key, [...(groups.get(key) ?? []), a]) }
-  return [...groups].map(([key, g]) => (g.length === 1 ? { id: g[0].id, label: g[0].label, make: g[0].make } : { id: g[0].id, label: key, make: g[0].make }))
-}
-
-/** What a place does: shuffle, deal, draw, lay out, gather, send its top piece on. One row for each real target. */
+/** What a place does: shuffle, draw, deal, lay out, gather, send its top piece on. Each verb is one row; who, how many and where are chips in the sentence it makes. */
 function placeActions(env: Env, id: string): Starter<Stmt>[] {
   const z = env.def.zones.find(x => x.id === id)
   if (!z) return []
@@ -141,15 +132,12 @@ function placeActions(env: Env, id: string): Starter<Stmt>[] {
   const hands = playerPlaces(env)
   if (!mine) {
     out.push({ id: `shuffle-${id}`, label: 'Shuffle', canDo: true, make: mk(() => cmd('shuffle', ref(id))) })
-    const row = (rid: string, name: string, text: string, make: () => Stmt): Aim => ({ id: rid, name, label: text, make })
-    const aims: Aim[] = []
-    for (const h of hands) {
-      aims.push(row(`deal-${id}-${h}`, label(h), `Deal 5 to each ${label(h)}`, mk(() => { const nm = freshName(env, 'p'); return { op: 'foreach', var: nm, in: ref('players'), do: [dealFromTop(ref(id), get(ref(nm), h), 5)] } as Stmt })))
-      if (me) { const drawn: Starter<Stmt>[] = []; draws(env, id, h, drawn); for (const d of drawn) aims.push(row(d.id, label(h), d.label, d.make as () => Stmt)) }
-    }
-    for (const t of others) aims.push(row(`layout-${id}-${t}`, label(t), `Lay out 3 on ${label(t)}`, mk(() => dealFromTop(ref(id), ref(t), 3))))
-    for (const t of others) aims.push(row(`gather-${t}-${id}`, label(t), `Gather ${label(t)} into ${label(id)}`, mk(() => cmd('move', ref(t), ref(id)))))
-    out.push(...oncePerVerb(aims))
+    const hand = hands[0]
+    // A rule that reacts to a move runs after the move's own steps: when those passed the turn, the player who played is the one before `current`.
+    if (hand !== undefined && me) out.push({ id: `draw-${id}`, label: 'Draw', make: mk(() => dealFromTop(ref(id), get(env.noMe && env.turnPassed === 'yes' ? call('prev', ref('me')) : ref('me'), hand), 1)) })
+    if (hand !== undefined) out.push({ id: `deal-${id}`, label: 'Deal', make: mk(() => { const nm = freshName(env, 'p'); return { op: 'foreach', var: nm, in: ref('players'), do: [dealFromTop(ref(id), get(ref(nm), hand), 5)] } as Stmt }) })
+    if (others[0] !== undefined) out.push({ id: `layout-${id}`, label: 'Lay out', make: mk(() => dealFromTop(ref(id), ref(others[0]), 3)) })
+    if (others[0] !== undefined) out.push({ id: `gather-${id}`, label: 'Gather into', make: mk(() => cmd('move', ref(others[0]), ref(id))) })
   }
   // The top piece goes on to another place: one row, starting at the first place (the new move's chip changes it).
   const top: Expr = call('last', self)
@@ -158,35 +146,6 @@ function placeActions(env: Env, id: string): Starter<Stmt>[] {
   const dests = [...shared, ...yours]
   if (dests.length > 0) out.push({ id: dests.length === 1 ? dests[0].id : `top-${id}${shared.length > 0 ? '' : '-me'}`, canDo: !mine && shared.length > 0, label: dests.length === 1 ? `Move the top ${noun} to ${dests[0].name}` : `Move the top ${noun} to\u2026`, make: mk(() => cmd('move', top, dests[0].to)) })
   return out
-}
-
-/**
- * "You draw", "Next player draws": from a shared place into a player's place. A rule that reacts to a move runs after the move's own steps.
- * When those passed the turn, `current` is already the player after the one who played; when they did not it is still the one who played.
- */
-function draws(env: Env, from: string, into: string, out: Starter<Stmt>[]): void {
-  const src = zoneLabel(env.def, into)
-  const draw = (id: string, label: string, who: () => Expr, n: number): void => { out.push({ id: `${id}-${from}-${into}`, label, make: mk(() => dealFromTop(ref(from), get(who(), into), n)) }) }
-  const me = (): Expr => ref('me')
-  if (env.noMe && env.turnPassed !== undefined) {
-    const kept = (suffix: string, id: string): void => {
-      draw(`drawPlayed${id}`, `The player who played draws${suffix} into ${src}`, me, 1)
-      draw(`drawNext${id}`, `The player whose turn is next draws${suffix} into ${src}`, () => call('next', ref('me')), 1)
-      draw(`drawNext2${id}`, `The player whose turn is next draws${suffix} 2 into ${src}`, () => call('next', ref('me')), 2)
-    }
-    const passed = (suffix: string, id: string): void => {
-      draw(`drawPlayed${id}`, `The player who played draws${suffix} into ${src}`, () => call('prev', ref('me')), 1)
-      draw(`drawNext${id}`, `The player whose turn is next draws${suffix} into ${src}`, me, 1)
-      draw(`drawNext2${id}`, `The player whose turn is next draws${suffix} 2 into ${src}`, me, 2)
-    }
-    if (env.turnPassed === 'yes') passed('', '')
-    else if (env.turnPassed === 'no') kept('', '')
-    else { kept(' (the move leaves the turn)', ''); passed(' (the move passes the turn)', 'P') }
-  } else {
-    draw('drawMe', `You draw into ${src}`, me, 1)
-    draw('drawNext', `Next player draws into ${src}`, () => call('next', ref('me')), 1)
-    draw('drawNext2', `Next player draws 2 into ${src}`, () => call('next', ref('me')), 2)
-  }
 }
 
 /** Where a piece can be sent: each shared place, each player's own place, and each space the move has a pick of. */
@@ -574,7 +533,7 @@ function conditionMenu(env: Env): Starter<Expr>[] {
 }
 
 function rebindStarters<T>(list: Starter<T>[]): Starter<T>[] {
-  return list.map(s => ({ ...s, label: s.id.startsWith('drawMe') ? s.label.replace(/^You draw/, 'The current player draws') : s.id.startsWith('drawNext') ? s.label.replace(/^Next player draws/, 'The player after them draws') : s.label, ...(s.make ? { make: (): T => rebindMe((s.make as () => T)()) } : {}), ...(s.children ? { children: rebindStarters(s.children) } : {}) }))
+  return list.map(s => ({ ...s, ...(s.make ? { make: (): T => rebindMe((s.make as () => T)()) } : {}), ...(s.children ? { children: rebindStarters(s.children) } : {}) }))
 }
 export const stepStarters = (env: Env): Starter<Stmt>[] => (env.noMe ? rebindStarters(stepMenu(env)) : stepMenu(env))
 export const conditionStarters = (env: Env): Starter<Expr>[] => conditionMenu(env)

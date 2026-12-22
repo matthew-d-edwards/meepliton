@@ -201,3 +201,10 @@ export function fromSlotItems(items: SlotItem[]): PickNode<SlotItem>[] {
     value: i,
   }))
 }
+
+/** On a slot that takes a number, a number typed into Find is a row of its own: "Use 7". */
+export function typedNumber(items: SlotItem[]): ((query: string) => PickNode<SlotItem> | null) | undefined {
+  const numberItem = items.find(i => i.op === 'num')
+  if (!numberItem) return undefined
+  return q => (/^-?\d+(\.\d+)?$/.test(q) ? { id: `use-${q}`, label: `Use ${q}`, value: { ...numberItem, id: `use-${q}`, label: `Use ${q}`, node: Number(q) } } : null)
+}

@@ -41,3 +41,15 @@ describe('every sentence of the example games draws', () => {
     expect(renderStep({ op: 'do', fn: 'shuffle', args: [{ op: 'ref', name: 'deck' }] }, env, noop, false, () => null)).not.toBeNull()
   })
 })
+
+describe('the one Draw verb', () => {
+  it('draws as a sentence with the player, the count and the places as chips', () => {
+    const def = examples.get('crazy-eights') as GameDefinition
+    const env = baseEnv(def)
+    const draw = { op: 'do', fn: 'move', args: [{ op: 'call', fn: 'take', args: [{ op: 'call', fn: 'reverse', args: [{ op: 'ref', name: 'deck' }] }, 2] }, { op: 'get', target: { op: 'call', fn: 'next', args: [{ op: 'ref', name: 'me' }] }, prop: 'hand' }] } as unknown as Stmt
+    const html = renderToStaticMarkup(<StepList steps={[draw]} env={env} ro={false} onChange={() => undefined} />)
+    expect(html).toMatch(/aria-label="Who draws: [^"]+"/)
+    expect(html).toMatch(/aria-label="How many[^"]*"|How many/)
+    expect(html).toContain('draws')
+  })
+})

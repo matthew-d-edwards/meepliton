@@ -28,17 +28,16 @@ describe('whether the turn has passed when a rule reacts to a move', () => {
     expect(envForRule(mixed, rule('to == discard')).turnPassed).toBe('mixed')
     expect(envForRule(game([{ id: 'x', effect: 'log("hi");' }]), rule('to == discard')).turnPassed).toBe('mixed')
   })
-  it('words the entries so the player who played and the player whose turn is next differ', () => {
-    const yes = labels(game([{ id: 'play', effect: pass }]), rule('to == discard'))
-    expect(yes.some(l => /^The player who played draws/.test(l))).toBe(true)
-    expect(yes.some(l => /^The player whose turn is next draws/.test(l))).toBe(true)
-    const both = labels(game([{ id: 'play', effect: pass }, { id: 'play2', effect: keep }]), rule('to == discard'))
-    expect(both.filter(l => /^The player who played draws/.test(l)).length).toBeGreaterThan(1)
+  it('offers one Draw whose player is the one who played: before the turn moves on when it has not passed, the one before when it has', () => {
+    const drawOf = (d: GameDefinition): string => JSON.stringify(stepStarters(envForRule(d, rule('to == discard'))).flatMap(s => s.children ?? [s]).find(s => s.id === 'draw-stock')?.make?.())
+    expect(drawOf(game([{ id: 'play', effect: pass }]))).toContain('"prev"')
+    expect(drawOf(game([{ id: 'play', effect: keep }]))).not.toContain('"prev"')
+    expect(stepStarters(envForRule(game([{ id: 'play', effect: pass }, { id: 'play2', effect: keep }]), rule('to == discard'))).find(s => s.label === 'Stock')?.children?.filter(c => c.label === 'Draw').length).toBe(1)
   })
-  it('leaves other rules and action effects with their old words', () => {
+  it('keeps the same entries for other rules', () => {
     const d = game([{ id: 'play', effect: pass }])
     expect(envForRule(d, { id: 'r', on: 'turn', do: '' } as unknown as RuleDef).turnPassed).toBeUndefined()
-    expect(labels(d, { id: 'r', on: 'turn', do: '' } as unknown as RuleDef).some(l => /^The current player draws/.test(l))).toBe(true)
+    expect(labels(d, { id: 'r', on: 'turn', do: '' } as unknown as RuleDef)).toContain('Draw')
   })
 })
 
@@ -47,10 +46,10 @@ describe('the step menu is made of the game\u2019s objects', () => {
   it('lists each place by its name, with what it can do one level down', () => {
     const top = entries(game([{ id: 'x', effect: '' }]))
     const stock = top.find(s => s.label === 'Stock')
-    expect(stock?.children?.some(c => /^Deal 5 to each Hand$/.test(c.label))).toBe(true)
+    expect(stock?.children?.some(c => c.label === 'Deal')).toBe(true)
     expect(stock?.children?.some(c => c.label === 'Shuffle')).toBe(true)
     expect(stock?.children?.some(c => /^Move the top card to\u2026$/.test(c.label))).toBe(true)
-    expect(top.some(s => /^You draw/.test(s.label))).toBe(false)
+    expect(top.some(s => s.label === 'Draw')).toBe(false)
   })
   it('builds the deal from words the engine already has', () => {
     const deal = entries(game([{ id: 'x', effect: '' }])).find(s => s.label === 'Stock')?.children?.find(c => /^Deal/.test(c.label))

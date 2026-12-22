@@ -4,7 +4,7 @@
 import { KeyboardEvent, ReactNode, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { WorkshopContext } from './ctx'
 import { makeHere } from './commands'
-import { LEVEL_MAX, PickNode, PickRow, findRows, flatRows, fromSlotItems, levelRows } from './pickerModel'
+import { LEVEL_MAX, PickNode, PickRow, findRows, flatRows, fromSlotItems, levelRows, typedNumber } from './pickerModel'
 import type { SlotItem } from './sentence/slotTypes'
 import { H } from './sentence/slotTypes'
 import { takeOpenRequest } from './sentence/Slots'
@@ -16,13 +16,15 @@ interface Level<T> { title: string; nodes: PickNode<T>[]; flat: boolean }
 const ROW_PX = 44
 
 /** The list. Rendered only while open; whatever opened it gets focus back when it goes. */
-export function Picker<T>({ title, nodes, currentId = null, at, onPick, onClose }: {
+export function Picker<T>({ title, nodes, currentId = null, at, onPick, onClose, typed }: {
   title: string
   nodes: PickNode<T>[]
   currentId?: string | null
   at: Anchor
   onPick: (node: PickNode<T>, name?: string) => void
   onClose: () => void
+  /** What a typed word can mean as a row of its own (a number typed on a number slot: "Use 7"). */
+  typed?: (query: string) => PickNode<T> | null
 }) {
   const uid = useId()
   const [trail, setTrail] = useState<Level<T>[]>([])
@@ -35,7 +37,11 @@ export function Picker<T>({ title, nodes, currentId = null, at, onPick, onClose 
   const [pos, setPos] = useState<Anchor>(at)
   const level: Level<T> = trail.length > 0 ? trail[trail.length - 1] : { title, nodes, flat: false }
   const query = q.trim()
-  const rows = useMemo<PickRow<T>[]>(() => (query !== '' ? findRows(nodes, query) : level.flat ? flatRows(level.nodes) : levelRows(level.nodes, trail.length === 0)), [nodes, query, level, trail.length])
+  const rows = useMemo<PickRow<T>[]>(() => {
+    if (query === '') return level.flat ? flatRows(level.nodes) : levelRows(level.nodes, trail.length === 0)
+    const own = typed?.(query)
+    return [...(own ? flatRows([own]) : []), ...findRows(nodes, query)].slice(0, LEVEL_MAX)
+  }, [nodes, query, level, trail.length, typed])
 
   // Focus returns to the opener when the list goes, however it went.
   useEffect(() => {
@@ -142,6 +148,7 @@ export function PickerButton({ label, text, items, currentId, onPick, ro, small 
   const open = (): void => { const r = btn.current?.getBoundingClientRect(); if (r) setAt({ x: r.left, y: r.bottom + 4 }) }
   useEffect(() => { if (openOnAdd && !ro && takeOpenRequest()) open() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const nodes = useMemo(() => fromSlotItems(ws && !ws.readOnly ? items : items.filter(i => i.make === undefined)), [items, ws])
+  const typed = useMemo(() => typedNumber(items), [items])
   const pick = (n: PickNode<SlotItem>, name?: string): void => {
     setAt(null)
     const item = n.value
@@ -159,7 +166,7 @@ export function PickerButton({ label, text, items, currentId, onPick, ro, small 
         {!small && <span className={`dz-tm-text${items.find(i => i.id === currentId)?.group === H.picks ? ' dz-ru-pick-name' : ''}`}>{text}</span>}
         <span className="dz-tm-caret" aria-hidden="true">{'\u25BE'}</span>
       </button>
-      {at && <Picker title={label} nodes={nodes} currentId={currentId} at={at} onPick={pick} onClose={() => setAt(null)} />}
+      {at && <Picker title={label} nodes={nodes} currentId={currentId} at={at} onPick={pick} onClose={() => setAt(null)} typed={typed} />}
     </>
   )
 }

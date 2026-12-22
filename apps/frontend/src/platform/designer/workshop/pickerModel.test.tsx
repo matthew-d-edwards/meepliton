@@ -1,9 +1,10 @@
 // The Picker's list: grouping, the row limit, Find, and what a picker draws (roles, no cut-off).
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import type { GameDefinition } from '../../../engine/types'
 import { loadExamples } from '../../../../scripts/exampleGames'
 import { Picker } from './Picker'
-import { LEVEL_MAX, PickNode, findRows, fromEntries, fromSlotItems, fromStarters, levelRows, reach } from './pickerModel'
+import { LEVEL_MAX, PickNode, findRows, fromEntries, fromSlotItems, fromStarters, levelRows, reach, typedNumber } from './pickerModel'
 import { whenMenu, conditionStarters, stepStarters } from './sentence/objectMenu'
 import { envForAction } from './sentence/env'
 import { slotItems } from './sentence/slotTypes'
@@ -80,5 +81,17 @@ describe('the Picker drawn', () => {
     expect(html).toContain(`id="${id}" role="listbox"`)
     expect(html).toMatch(/role="option"/)
     expect(html).toMatch(/aria-activedescendant="[^"]+-r0"/)
+  })
+})
+
+describe('a number typed into Find', () => {
+  it('is a Use row on a slot that takes a number, and nowhere else', () => {
+    const def = loadExamples().get('crazy-eights') as GameDefinition
+    const env = envForAction(def, { id: '$new' })
+    const num = typedNumber(slotItems(env, 'number', {}))?.('7')
+    expect(num?.label).toBe('Use 7')
+    expect(num?.value.node).toBe(7)
+    expect(typedNumber(slotItems(env, 'number', {}))?.('seven')).toBeNull()
+    expect(typedNumber(slotItems(env, 'place', {}))).toBeUndefined()
   })
 })

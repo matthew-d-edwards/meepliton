@@ -33,7 +33,7 @@ describe('a game with a deck, tokens, a hand and a score', () => {
   it('lists each place by name with one row for each real target', () => {
     const top = stepStarters(env)
     const draw = top.find(s => s.label === 'Draw pile')
-    expect(labels(draw?.children ?? [])).toEqual(expect.arrayContaining(['Shuffle', 'Deal 5 to each Hand', 'You draw into Hand', 'Lay out 3 on Pile', 'Gather Pile into Draw pile', 'Move the top piece to\u2026']))
+    expect(labels(draw?.children ?? [])).toEqual(expect.arrayContaining(['Shuffle', 'Draw', 'Deal', 'Lay out', 'Gather into', 'Move the top piece to\u2026']))
     expect(top.find(s => s.label === 'This move')?.children?.map(c => c.label)).not.toContain('Move Card to your Hand')
     expect(top.find(s => s.label === 'This move')?.children?.map(c => c.label)).toEqual(expect.arrayContaining(['Move Card to Pile', 'Remove Card']))
     expect(labels(top.find(s => s.label === 'Score')?.children ?? [])).toEqual(['Add', 'Take away', 'Set to\u2026'])
@@ -93,7 +93,7 @@ describe('what a thing offers to start a move or a rule from', () => {
     expect(tests).toContain('The number of pieces in Pile is at least\u2026')
   })
   it('at the start a shared place can shuffle and deal, a hand and a board offer nothing', () => {
-    expect(startOf(game, { kind: 'place', id: 'draw' }).map(s => s.label)).toEqual(expect.arrayContaining(['Shuffle', 'Deal 5 to each Hand']))
+    expect(startOf(game, { kind: 'place', id: 'draw' }).map(s => s.label)).toEqual(expect.arrayContaining(['Shuffle', 'Deal']))
     expect(startOf(game, { kind: 'place', id: 'hand' })).toEqual([])
   })
   it('a board with named spaces lets a rule start from one', () => {
@@ -163,6 +163,6 @@ describe('each verb is offered once', () => {
     expect(canDoOf(fenlight, { kind: 'place', id: 'bank' }).map(e => e.label)).toEqual(['Play', 'Draw', 'Shuffle', 'Move the top piece to\u2026'])
     const env = envForAction(fenlight, { id: '$new' })
     expect(actionsOf(env, { kind: 'place', id: 'bank', label: 'Bank', heading: '' } as ObjectRow).map(e => e.label)).toEqual(
-      ['Shuffle', 'Deal 5 to each \u2026', 'You draw into \u2026', 'Next player draws into \u2026', 'Next player draws 2 into \u2026', 'Lay out 3 on \u2026', 'Gather \u2026 into Bank', 'Move the top piece to\u2026'])
+      ['Shuffle', 'Draw', 'Deal', 'Lay out', 'Gather into', 'Move the top piece to\u2026'])
   })
 })
