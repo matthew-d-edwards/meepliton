@@ -1,6 +1,6 @@
 // "Winner" tiles. Each one writes small functions: the first is `who wins` (a list of players, called by the end rules),
 // then a score for one player. When the game has no score of its own the same score becomes `result.score`.
-import type { GameDefinition } from '../../../../../engine/types'
+import type { GameDefinition, VarDef } from '../../../../../engine/types'
 import { isNumberValue } from '../../../../../engine/values'
 import type { Question } from '../../recipes'
 import type { BlockKind, GenCtx, Output, Settings } from '../types'
@@ -21,27 +21,36 @@ export function numberProps(d: GameDefinition): string[] {
   return [...out]
 }
 
-/** Winners are those whose score is the highest (or lowest), then, if asked, those among them with the best tie-break. */
-function winnersBody(score: string, best: 'max' | 'min', tie: string | null): string {
+/** Winners are those whose score is the highest (or lowest). A tie is shared, ends in a draw (nobody wins), or goes to whoever has the most of another value. */
+function winnersBody(score: string, best: 'max' | 'min', tie: string): string {
   const top = `filter(players, p => ${score}(p) == ${best}(map(players, q => ${score}(q))))`
-  if (!tie) return top
+  if (tie === '') return top
+  if (tie === DRAW) return `count(${top}) == 1 ? ${top} : filter(players, p => false)`
   return `filter(${top}, p => ${tie}(p) == max(map(${top}, q => ${tie}(q))))`
 }
 
-function build(ctx: GenCtx, score: string, best: 'max' | 'min', scoreBody: string, tieBody: string | null): Output {
+function build(ctx: GenCtx, score: string, best: 'max' | 'min', scoreBody: string, tieBody: string): Output {
   const who = ctx.id('functions', 'gameWinners')
   const scoreId = ctx.id('functions', score)
-  const tieId = tieBody ? ctx.id('functions', 'tieBreak') : null
+  const tieId = tieBody !== '' && tieBody !== DRAW ? ctx.id('functions', 'tieBreak') : tieBody
   return {
     // The first function is the one the end rules call.
     functions: [
       { id: who, params: [], body: winnersBody(scoreId, best, tieId) },
       { id: scoreId, params: ['p'], body: scoreBody },
-      ...(tieId && tieBody ? [{ id: tieId, params: ['p'], body: tieBody }] : []),
+      ...(tieBody !== '' && tieBody !== DRAW ? [{ id: tieId, params: ['p'], body: `p.${tieBody}` }] : []),
     ],
     score: `${scoreId}(player)`,
   }
 }
+
+const DRAW = 'draw'
+/** What happens when players tie, said on the card: they share the win, nobody wins, or the higher of another value does. */
+const tieQ = (d: GameDefinition, s: Settings): Question => ({
+  id: 'tie', label: 'If tied', kind: 'choice', default: str(s, 'tie'),
+  options: [{ value: '', label: 'Share the win' }, { value: DRAW, label: 'Draw: nobody wins' }, ...optionsOf(playerValues(d)).map(o => ({ value: o.value, label: `Most ${o.label} wins` }))],
+})
+const tieOk = (d: GameDefinition, t: string): boolean => t === '' || t === DRAW || hasValue(d, t)
 
 const valueQ = (d: GameDefinition, s: Settings, label: string): Question => ({ id: 'value', label, kind: 'choice', options: optionsOf(playerValues(d)), default: str(s, 'value') })
 const startValue = (d: GameDefinition): { set: Settings } | { reason: string } => {
@@ -50,53 +59,41 @@ const startValue = (d: GameDefinition): { set: Settings } | { reason: string } =
 }
 const hasValue = (d: GameDefinition, id: string): boolean => d.vars.some(v => v.id === id && v.scope === 'player')
 
-export const winMost: BlockKind = {
-  kind: 'win.most', group: 'winner', title: 'Most', icon: '\u25B2', tip: 'The player with the highest value wins',
+/** "Most" and "Fewest" differ in one word: which end of the values wins. */
+const byValue = (kind: string, title: string, icon: string, tip: string, of: string, best: 'max' | 'min'): BlockKind => ({
+  kind, group: 'winner', title, icon, tip,
   start: startValue,
-  controls: (d, s): Question[] => [
-    valueQ(d, s, 'Most of'),
-    { id: 'tie', label: 'Tie: most of', kind: 'choice', options: [{ value: '', label: 'Share the win' }, ...optionsOf(playerValues(d))], default: str(s, 'tie') },
-  ],
+  controls: (d, s): Question[] => [valueQ(d, s, `${of} of`), tieQ(d, s)],
   generate(ctx, s): Output | { error: string } {
     const v = str(s, 'value'); const t = str(s, 'tie')
     if (!hasValue(ctx.def, v)) return { error: 'Pick a value that exists.' }
-    if (t && !hasValue(ctx.def, t)) return { error: 'Pick a tie value that exists.' }
-    return build(ctx, 'playerScore', 'max', `p.${v}`, t ? `p.${t}` : null)
+    if (!tieOk(ctx.def, t)) return { error: 'Pick a tie value that exists.' }
+    return build(ctx, 'playerScore', best, `p.${v}`, t)
   },
-}
-
-export const winFewest: BlockKind = {
-  kind: 'win.fewest', group: 'winner', title: 'Fewest', icon: '\u25BC', tip: 'The player with the lowest value wins',
-  start: startValue,
-  controls: (d, s): Question[] => [
-    valueQ(d, s, 'Fewest of'),
-    { id: 'tie', label: 'Tie: most of', kind: 'choice', options: [{ value: '', label: 'Share the win' }, ...optionsOf(playerValues(d))], default: str(s, 'tie') },
-  ],
-  generate(ctx, s): Output | { error: string } {
-    const v = str(s, 'value'); const t = str(s, 'tie')
-    if (!hasValue(ctx.def, v)) return { error: 'Pick a value that exists.' }
-    if (t && !hasValue(ctx.def, t)) return { error: 'Pick a tie value that exists.' }
-    return build(ctx, 'playerScore', 'min', `p.${v}`, t ? `p.${t}` : null)
-  },
-}
+})
+export const winMost = byValue('win.most', 'Most', '\u25B2', 'The player with the highest value wins', 'Most', 'max')
+export const winFewest = byValue('win.fewest', 'Fewest', '\u25BC', 'The player with the lowest value wins', 'Fewest', 'min')
 
 export const winPoints: BlockKind = {
-  kind: 'win.points', group: 'winner', title: 'Points per piece', icon: '\u2605', tip: 'Add up a number on each piece a player has in a place; the highest total wins',
+  kind: 'win.points', group: 'winner', title: 'Highest total', icon: '\u03A3', tip: 'Add up a number on the pieces each player keeps in a place; the highest total wins, and each total shows on the table',
   start: d => {
     const places = playerPlaces(d); const props = numberProps(d)
     if (places.length === 0) return { reason: 'Add a place for each player first' }
-    if (props.length === 0) return { reason: 'Give a piece a number property first' }
-    return { set: { place: places[0].id, prop: props.find(p => /point|score|value/i.test(p)) ?? props[0] } }
+    return { set: { place: places.find(z => /kept|won|taken|score|hand/i.test(z.id))?.id ?? places[0].id, prop: props.find(p => /point|score|value/i.test(p)) ?? props[0] ?? '', tie: '' } }
   },
   controls: (d, s): Question[] => [
-    { id: 'place', label: 'Pieces in', kind: 'choice', options: optionsOf(playerPlaces(d)), default: str(s, 'place') },
-    { id: 'prop', label: 'Points from', kind: 'choice', options: numberProps(d).map(p => ({ value: p, label: p })), default: str(s, 'prop') },
+    { id: 'prop', label: 'Total of', kind: 'choice', options: [{ value: '', label: 'How many pieces' }, ...numberProps(d).map(p => ({ value: p, label: p }))], default: str(s, 'prop') },
+    { id: 'place', label: 'In', kind: 'choice', options: optionsOf(playerPlaces(d)), default: str(s, 'place') },
+    tieQ(d, s),
   ],
   generate(ctx, s): Output | { error: string } {
-    const z = str(s, 'place'); const prop = str(s, 'prop')
+    const z = str(s, 'place'); const prop = str(s, 'prop'); const t = str(s, 'tie')
     if (!(ctx.def.zones ?? []).some(x => x.id === z && x.scope === 'player')) return { error: 'Pick a place that exists.' }
-    if (!prop) return { error: 'Pick a property.' }
-    return build(ctx, 'playerScore', 'max', `sum(p.${z}, c => c.${prop})`, null)
+    if (!tieOk(ctx.def, t)) return { error: 'Pick a tie value that exists.' }
+    const id = ctx.id('vars', 'total')
+    // The running total is a value each player has, worked out from what they keep, and shown on the table; the winner reads it like any value.
+    const total: VarDef = { id, label: 'Total', scope: 'player', compute: prop === '' ? `count(player.${z})` : `sum(player.${z}, c => c.${prop})`, show: true }
+    return { ...build(ctx, 'playerScore', 'max', `p.${id}`, t), vars: [total] }
   },
 }
 

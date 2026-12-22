@@ -105,15 +105,23 @@ describe('every mechanic: add, change a setting, remove', () => {
     // Its own Pass button is not offered as an action to pass after.
     expect(kindOf('mech.turns')?.controls(t.def, blocksOf(t.def)[1].set).some(q => q.id === 'actions')).toBe(false)
   })
-  it('Points per piece', () => {
+  it('Highest total adds up a column of what each player keeps, shows it, and picks the winner by it', () => {
     const before = table()
-    const a = add(before, 'mech.points', { place: 'won', prop: '' })
-    expect(a.def.vars[0]).toMatchObject({ id: 'points', scope: 'player', compute: 'count(player.won)' })
-    expect(a.def.result?.score).toBe('player.points')
-    const c = change(a.def, a.id, { place: 'hand', prop: '' })
-    expect(c.vars[0].compute).toBe('count(player.hand)')
+    const a = add(before, 'win.points', { place: 'won', prop: '', tie: '' })
+    expect(a.def.vars[0]).toMatchObject({ id: 'total', scope: 'player', compute: 'count(player.won)', show: true })
+    expect(a.def.result?.score).toBe('playerScore(player)')
+    const c = change(a.def, a.id, { place: 'hand', prop: 'rank', tie: '' })
+    expect(c.vars[0].compute).toBe('sum(player.hand, c => c.rank)')
     sameButBlocks(remove(c, a.id), before)
     dump('points', a.def)
+  })
+  it('a tie is shared, a draw, or goes to a second value, and the card says which', () => {
+    const t = (tie: string): string => String(add(table(), 'win.points', { place: 'won', prop: '', tie }).def.functions?.find(f => f.id === 'gameWinners')?.body)
+    expect(t('')).not.toContain('count(')
+    expect(t('draw')).toContain('count(filter(players')
+    expect(t('draw')).toContain('? filter(players')
+    const q = kindOf('win.points')?.controls(table(), { place: 'won', prop: '', tie: '' }).find(x => x.id === 'tie')
+    expect(q?.kind === 'choice' && q.options.map(o => o.label)).toEqual(['Share the win', 'Draw: nobody wins'])
   })
   it('Bid', () => {
     const before = table()
@@ -135,7 +143,7 @@ describe('every mechanic: add, change a setting, remove', () => {
     const tr = add(table(), 'mech.tricks')
     dump('trickgame-trump', change(tr.def, tr.id, { ...blocksOf(tr.def)[0].set, trump: 'spades', taken: 'discard' }))
     let r = add(table(), 'mech.reveal', { from: 'hand', to: 'table' }).def
-    r = add(r, 'mech.points', { place: 'won', prop: '' }).def
+    r = add(r, 'win.points', { place: 'won', prop: '', tie: '' }).def
     dump('revealgame', r)
   })
   it('a block that is edited by hand says so and Reset writes it again', () => {
@@ -148,7 +156,7 @@ describe('every mechanic: add, change a setting, remove', () => {
   it('add-ons have no values, places, boards or stages and still work', () => {
     const bare = { ...table() } as Partial<GameDefinition>
     delete bare.vars; delete bare.zones; delete bare.boards; delete bare.phases; delete bare.actions; delete bare.functions; delete bare.rules
-    for (const k of ['mech.drawup', 'mech.tricks', 'mech.reveal', 'mech.points']) {
+    for (const k of ['mech.drawup', 'mech.tricks', 'mech.reveal', 'win.points']) {
       const start = kindOf(k)?.start(bare as GameDefinition)
       expect(start && 'reason' in start).toBe(true)
     }
