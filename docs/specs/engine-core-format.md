@@ -52,6 +52,8 @@ later section wins, and the code and its tests win over both.
 32. The schema version; the one place container (whose a place is, who sees into it)
 33. One value declaration (`vars` on every thing) and one visibility rule (pieces, counts and values)
 34. One search; one name for each question
+35. One order, directions, one rule model
+36. Acting alone, winners against a reference, `sum` with a limit, many decks, a new round
 
 ---
 
@@ -193,7 +195,7 @@ Lambdas are marked `x => …`.
 | Category | Functions |
 |---|---|
 | Lists | `count(l)` (with a test, `count(l, x => bool)`: how many pass; `count(l) == 0` is "empty"), `first(l)`, `last(l)`, `at(l, i)`, `indexOf(l, v)`, `contains(l, v)`, `flatten(lists)` (`flatten([a, b])` joins two), `reverse(l)`, `distinct(l)`, `take(l, n)`, `range(a, b)` (inclusive, span ≤ 1000) |
-| Queries | `filter(l, x => bool)`, `map(l, x => v)`, `any(l, x => bool)`, `all(l, x => bool)`, `sum(l)` / `sum(l, x => int)`, `maxBy(l, x => int)`, `minBy(l, x => int)`, `sortBy(l, x => int)` (stable) |
+| Queries | `filter(l, x => bool)`, `map(l, x => v)`, `any(l, x => bool)`, `all(l, x => bool)`, `sum(l)` / `sum(l, x => int)` / `sum(l, x => int or [int, …], limit)` (36.3), `maxBy(l, x => int)`, `minBy(l, x => int)`, `sortBy(l, x => int)` (stable) |
 | Zones | `last(zone)` is the top piece and `first(zone)` the bottom one (a place is a list, bottom first); `zoneOf(piece)` (the key of the place it is in), `owner(piece or place)` (the player whose place it is, or `null`; 34.3) |
 | Players | `next(p)`, `prev(p)` (seat order, wrapping), `opponents(p)`, `teammates(p)` (excluding `p`) |
 | Math and text | `min(a, b)`, `max(a, b)` (with one list: its smallest / largest number, `null` when empty), `abs(n)`, `str(v)` |
@@ -2937,3 +2939,76 @@ more events, and what a phase does on them is a rule written on it.
 - **Not folded**: a prompt's `do` / `onEmpty` / `onTimeout` (20.5) and `endTurn.do` (20.3) belong to one question or one
   held turn and bind its answer; `destroy` is not a move to nowhere, because a `moved` rule would start hearing it with no `to`.
 
+## 36. Acting alone, winners against a reference, a worth that depends on the rest, many decks, a new round
+
+Five things a dealer game needs (`docs/ui-plans/designer-journey-blackjack.md`), and what each is written with. One is an
+addition (36.3); the others are what the format already had, written down so that every editor writes them the same way.
+`src/Meepliton.Tests/Engine/Fixtures/blackjack.json` uses all five and nothing else.
+
+### 36.1 Something acts by itself until a condition holds
+
+A standing rule (13.4): its `if` is the condition to go on, its `do` is one step. It fires again and again within the one
+action until the `if` is false, before any pending change of phase is applied (13.5 runs step 4 before step 5), and at most
+50 times (the standing-rule limit; the action is refused beyond it).
+
+```jsonc
+{ "id": "dealerDraws", "on": "always", "if": "phase == \"dealer\" and dealerTotal < 17 and count(deck) > 0", "do": "move(last(deck), dealer);" }
+{ "id": "refill",      "on": "always", "if": "count(market) < 5 and count(stock) > 0",                        "do": "move(last(stock), market);" }
+```
+
+What happens once it has stopped is the next thing in the cycle: a later standing rule, or the phase the `entered` rule
+already asked for (`"do": "foreach (c in dealer) { reveal(c, \"place\"); } goto(\"result\");"`: the dealer draws, then
+`result` is entered).
+
+### 36.2 Several winners, judged against a reference value
+
+`endGame` takes any list of players, so the judgement is a `filter`; an empty list is a game nobody won.
+
+```jsonc
+"endGame(filter(players, p => p.total <= 21 and (dealerTotal > 21 or p.total > dealerTotal)));"
+"endGame(filter(players, p => p.score >= target));"
+```
+
+### 36.3 A piece whose worth depends on the rest: `sum` with a limit
+
+`sum(list, x => worth, limit)`: with a third argument the expression may give, for any item, a **list of numbers the item
+may count as** in place of one number. The total is the largest that does not pass `limit`; when every choice passes it,
+the smallest total there is.
+
+```jsonc
+"compute": "sum(player.hand, c => c.rank == 1 ? [1, 11] : min(c.rank, 10), 21)"   // an ace is 1 or 11
+"compute": "sum(me.meld, c => c.wild ? range(1, 13) : c.rank, target)"              // a wild is whatever fits best
+```
+
+- Without a limit nothing changes: a list for an item is the error it was (`sum() needs a number, not a list`).
+- An item's list must hold at least one number; numbers may be negative; equal numbers count once.
+- Every total looked at is one interpreter step. While no choice is negative, totals already over the limit are dropped
+  as they appear, so the cost is at most the number of items times the limit.
+- A worth that depends on the rest but is not a choice (a tile worth double next to water) needs no limit: it is the
+  expression itself, `sum(tiles, t => any(linked(spaceOf(t)), s => s.water) ? t.points * 2 : t.points)`.
+
+### 36.4 Many identical decks in one pile
+
+A piece type's `count` is how many copies of each combination there are, and may read an option (15.4):
+`"options": [ { "id": "decks", "kind": "number", "min": 1, "max": 8, "default": 1 } ]`, `"count": "option.decks"`. Every copy
+is its own piece with its own id (2: copies of a combination are consecutive), so eight decks are 416 distinct cards in
+one place, shuffled, hidden and moved like any others (limit: 2,000 pieces).
+
+### 36.5 A new round
+
+`move(place, place)` moves everything in a place, and a piece that changes place forgets its `reveal` (33.2). A round is
+therefore a procedure, called from the `entered` rule of a phase that a later `goto` returns to:
+
+```jsonc
+"procedures": [ { "id": "deal", "params": [], "body":
+  "foreach (p in players) { move(p.hand, deck); p.done = false; } move(dealer, deck); shuffle(deck); foreach (p in players) { move(take(reverse(deck), 2), p.hand); } move(last(deck), dealer); reveal(last(dealer), \"nobody\"); move(last(deck), dealer); order = filter(players, p => not p.done); current = first(order);" } ],
+"phases": [ { "id": "deal", "rules": [ { "on": "entered", "do": "deal(); goto(\"play\");" } ] } ]
+```
+
+Dealing in an `entered` rule and not in `setup` means the first hand and every later one are the same rule, and that
+`changed` rules hear what the deal changes (setup's changes are not heard, 21.2).
+
+**Done for the round** is a player value and the turn order: the move sets `me.done = true`; one rule takes that player
+out (`{ "on": "changed", "of": "player.done", "if": "new == true", "do": "order = filter(order, p => p != player); if (current == player) { current = next(player); }" }`);
+and when the last one is out the turn passes to nobody (13.5), which the game hears:
+`{ "on": "turn", "if": "current == null and phase == \"play\"", "do": "goto(\"dealer\");" }`.

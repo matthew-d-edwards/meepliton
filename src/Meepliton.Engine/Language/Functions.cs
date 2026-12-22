@@ -140,18 +140,27 @@ internal static partial class Functions
                 (it, a, s) => Passing(it, a, s, "any").Any()),
             new("all", queries, "True when the test is true for every item.", [E("list"), L("where")],
                 (it, a, s) => it.Prepare(Lambda(a[1]), s) is var call && Loop(it, a, s).All(x => Test(call.Invoke(x), "all"))),
-            new("sum", queries, "The total of a list of numbers, or with an expression, like sum(hand, c => c.points), of a number worked out for each item.",
-                [E("list"), new ParamSpec("value", IsLambda: true, Optional: true)],
+            new("sum", queries, "The total of a list of numbers, or with an expression, like sum(hand, c => c.points), of a number worked out for each item. "
+                + "With a limit, an item may count as one of several numbers, like sum(hand, c => c.rank == \"A\" ? [1, 11] : c.points, 21): the total is the largest that does not pass the limit, or the smallest there is when every choice passes it.",
+                [E("list"), new ParamSpec("value", IsLambda: true, Optional: true), O("limit")],
                 (it, a, s) =>
                 {
                     long total = 0;
                     var call = a.Length > 1 && a[1] is not null ? it.Prepare(Lambda(a[1]), s) : null;
-                    foreach (var x in Loop(it, a, s))
+                    var limit = a.Length > 2 && a[2] is not null ? Num(a[2], "sum") : (long?)null;
+                    List<List<long>>? choices = null; // the items that may count as one of several numbers
+                    try
                     {
-                        try { total = checked(total + Num(call is null ? x : call.Invoke(x), "sum")); }
-                        catch (OverflowException) { throw new RuleException("Number overflow."); }
+                        foreach (var x in Loop(it, a, s))
+                        {
+                            var worth = call is null ? x : call.Invoke(x);
+                            if (limit is null || worth is not List<object?> several) total = checked(total + Num(worth, "sum"));
+                            else if (several.Count == 0) throw new RuleException("sum(): an item that may count as one of several numbers needs at least one.");
+                            else (choices ??= []).Add(several.Select(n => Num(n, "sum")).Distinct().ToList());
+                        }
+                        return choices is null ? total : BestTotal(it, total, choices, limit!.Value);
                     }
-                    return total;
+                    catch (OverflowException) { throw new RuleException("Number overflow."); }
                 }),
             new("maxBy", queries, "The first item with the biggest number, or nothing for an empty list.", [E("list"), L("value")],
                 (it, a, s) => Extreme(it, a, s, wantMax: true)),
@@ -248,6 +257,29 @@ internal static partial class Functions
         all.InsertRange(all.FindIndex(f => f.Name == "random"), AmountFunctions());
         All = all;
         ByName = all.ToDictionary(f => f.Name);
+    }
+
+    /// <summary>
+    /// The largest total that does not pass the limit when each item counts as one of its numbers, or the smallest total there is
+    /// when every choice passes it. Every total looked at is one interpreter step; totals already over the limit are dropped as
+    /// soon as nothing can bring them back under (no number left is negative), so a long list costs at most its length times the limit.
+    /// </summary>
+    private static long BestTotal(Interpreter it, long fixedTotal, List<List<long>> choices, long limit)
+    {
+        var least = checked(fixedTotal + choices.Sum(c => c.Min()));
+        if (least > limit) return least;
+        var prune = choices.All(c => c.Min() >= 0);
+        var totals = new HashSet<long> { fixedTotal };
+        foreach (var numbers in choices)
+        {
+            it.Charge(totals.Count * numbers.Count);
+            var next = new HashSet<long>();
+            foreach (var t in totals)
+                foreach (var n in numbers)
+                    if (checked(t + n) is var sum && (!prune || sum <= limit)) next.Add(sum);
+            totals = next;
+        }
+        return totals.Where(t => t <= limit).Max();
     }
 
     internal static readonly string[] SeatColors = ["red", "blue", "green", "gold", "dark", "plain"];
