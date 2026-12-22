@@ -1,5 +1,5 @@
 import { trapTab } from './trapFocus'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useTheme } from '@meepliton/ui'
 import {
@@ -57,6 +57,7 @@ import { checkEntries, findStuckGame, playItOut, useStuckCheck } from './stuckCh
 import { SectionRail } from './SectionRail'
 import { SECTION_IDS, SECTION_META, SectionId, StoredUi, loadUi, opensDrawer, parseSection, saveUi, sectionForPath, sectionForThing, thingFromKey } from './sectionMap'
 import { SectionView } from './sections'
+import { Broke } from './Broke'
 import type { SectionProps } from './sections'
 import type { Variant } from './previewApi'
 
@@ -1055,6 +1056,7 @@ export default function WorkshopPage() {
   const trap = trapTab
   const drawerName = nameOf(definition, selected)
   const drawerBody = <Inspector update={update} onClose={closeDrawer} />
+  const broken = (body: ReactNode): ReactNode => <Broke undo={{ can: history.canUndo && !readOnly, run: undo }} resetKey={`${selected.kind}:${selected.id}:${history.index}`}>{body}</Broke>
 
   return (
     <WorkshopContext.Provider value={ws}>
@@ -1129,16 +1131,16 @@ export default function WorkshopPage() {
               <SectionRail current={section} problemsIn={problemsIn} onPick={pickSection}
                 hrefFor={sid => `/designer/${id}?section=${sid}${ui.last[sid] ? `&thing=${encodeURIComponent(ui.last[sid] as string)}` : ''}`} />
               <main className="dz-section-main" id="dz-main" aria-labelledby="dz-section-h" data-section={section}>
-                <SectionView {...sectionProps} />
+                <Broke undo={{ can: history.canUndo && !readOnly, run: undo }} resetKey={`${section}:${history.index}`}><SectionView {...sectionProps} /></Broke>
               </main>
               {drawerVisible && wide && (
-                <aside className="dz-drawer dz-drawer-docked" id="dz-inspector" aria-label={`Details: ${drawerName}`}>{drawerBody}</aside>
+                <aside className="dz-drawer dz-drawer-docked" id="dz-inspector" aria-label={`Details: ${drawerName}`}>{broken(drawerBody)}</aside>
               )}
             </div>
             {drawerVisible && !wide && (
               <>
                 <div className="dz-drawer-scrim" aria-hidden="true" onClick={closeDrawer} />
-                <div className="dz-drawer dz-drawer-overlay" id="dz-inspector" role="dialog" aria-modal="true" aria-label={`Details: ${drawerName}`} onKeyDown={trap}>{drawerBody}</div>
+                <div className="dz-drawer dz-drawer-overlay" id="dz-inspector" role="dialog" aria-modal="true" aria-label={`Details: ${drawerName}`} onKeyDown={trap}>{broken(drawerBody)}</div>
               </>
             )}
 
