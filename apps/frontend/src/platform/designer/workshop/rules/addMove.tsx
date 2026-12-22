@@ -28,11 +28,17 @@ export function addMoveNodes(def: Parameters<typeof canDoOf>[0]): PickNode<CanEn
   const out: PickNode<CanEntry | null>[] = []
   const seen: string[] = []
   const env = baseEnv(def)
+  const things: PickNode<CanEntry | null>[] = []
+  // A move that starts from a thing (a card played from Hand, a draw from the Draw pile) is listed once at the top; under each thing are the moves that start from or act on it.
+  const top = new Set<string>()
+  const node = (o: { kind: string; id: string }, v: CanEntry): PickNode<CanEntry | null> => ({ id: `${o.kind}:${o.id}:${v.id}`, label: v.label, value: v, ...(v.same ? { same: v.same } : {}) })
   for (const o of objectsOf(env).filter(x => THINGS.includes(x.kind))) {
     const verbs = canDoOf(def, o)
     seen.push(...verbs.map(v => v.label))
-    if (verbs.length > 0) out.push({ id: `${o.kind}:${o.id}`, label: o.label, value: null, children: verbs.map(v => ({ id: `${o.kind}:${o.id}:${v.id}`, label: v.label, value: v })) })
+    for (const v of verbs) if (v.own && v.same && !top.has(v.same)) { top.add(v.same); out.push(node(o, v)) }
+    if (verbs.length > 0) things.push({ id: `${o.kind}:${o.id}`, label: o.label, value: null, children: verbs.map(v => node(o, v)) })
   }
+  out.push(...things)
   // A verb the game has nothing for yet stays findable: greyed, with what it needs; picking it adds that.
   for (const g of missingVerbs(env, seen)) out.push({ id: g.id, label: g.label, ghost: true, role: 'make', adds: g.adds, value: null })
   return out

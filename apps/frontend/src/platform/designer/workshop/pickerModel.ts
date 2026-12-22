@@ -35,6 +35,8 @@ export interface PickNode<T = unknown> {
   ghost?: boolean
   /** With `ghost`: the palette item picking it adds. */
   adds?: string
+  /** What picking it would write: Find lists one row for each (the best-placed). */
+  same?: string
   value: T
 }
 
@@ -70,12 +72,14 @@ export function findRows<T>(nodes: PickNode<T>[], query: string): PickRow<T>[] {
   const words = fold(query).split(/\s+/).filter(Boolean)
   if (words.length === 0) return []
   const hits: { row: PickRow<T>; score: number }[] = []
+  const written = new Set<string>()
   const walk = (ns: PickNode<T>[], path: string[]): void => {
     for (const n of ns) {
       const own = fold([n.label, n.detail ?? ''].join(' '))
       const all = `${own} ${fold(path.join(' '))} ${fold(n.kind ?? '')}`
       if (words.every(w => all.includes(w))) {
-        if (!n.children || n.children.length === 0) {
+        if ((!n.children || n.children.length === 0) && !(n.same !== undefined && written.has(n.same))) {
+          if (n.same !== undefined) written.add(n.same)
           const label = path.length > 0 ? `${path.join(' \u00B7 ')} \u00B7 ${n.label}` : n.label
           const l = fold(n.label)
           hits.push({ row: { key: n.id, label, detail: n.detail, hint: n.hint, node: n, disabled: n.disabled, ghost: n.ghost }, score: (l === fold(query).trim() ? -2 : l.startsWith(fold(query).trim()) ? -1 : l.startsWith(words[0]) ? 0 : l.includes(words[0]) ? 1 : 2) + path.length * 3 })

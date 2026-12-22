@@ -6,6 +6,7 @@ import { setPerPlayer } from '../sheet/pieceFlags'
 import { envForAction } from '../sentence/env'
 import { stepStarters } from '../sentence/objectMenu'
 import { addMoveNodes } from './addMove'
+import { findRows } from '../pickerModel'
 
 const blank = { schemaVersion: 5, meta: { name: 'T', description: '', minPlayers: 2, maxPlayers: 4 }, components: [], zones: [], vars: [], actions: [], phases: [{ id: 'play', label: 'Play', active: 'current', actions: [] }] } as unknown as GameDefinition
 const add = (d: GameDefinition, id: string): GameDefinition => { const r = addItem(d, id); if (!r.ok) throw new Error(r.message); return r.def }
@@ -14,6 +15,24 @@ const race = (): GameDefinition => {
   d = setPerPlayer(d, d.components.find(c => c.id === 'piece')!.id, true)
   return d
 }
+
+describe('a card game lists each move once', () => {
+  const cards = (): GameDefinition => ['deck', 'pile', 'hand'].reduce(add, blank)
+  it('the top has Play and Draw once, and under a thing only what starts from or acts on it', () => {
+    const nodes = addMoveNodes(cards())
+    const flat = nodes.filter(n => !n.children).map(n => n.label)
+    expect(flat).toContain('Play a card from Hand')
+    expect(flat).toContain('Draw from Draw pile')
+    const under = (l: string): string[] => nodes.find(n => n.label === l)?.children?.map(c => c.label) ?? []
+    expect(under('Draw pile')).toEqual(['Draw from Draw pile', 'Shuffle', 'Move the top card to\u2026'])
+    expect(under('Hand')).toEqual(['Play a card from Hand', 'Draw into Hand'])
+    expect(nodes.some(n => n.label === 'Cards')).toBe(false)
+  })
+  it('Find lists a move once however many things reach it', () => {
+    const rows = findRows(addMoveNodes(cards()), 'draw').map(r => r.node?.same).filter(Boolean)
+    expect(new Set(rows).size).toBe(rows.length)
+  })
+})
 
 describe('Add move starts from the Picker', () => {
   it('lists each thing that has something players can do, and never a blank move', () => {
