@@ -29,7 +29,7 @@ internal static partial class Functions
                 [E("place"), E("amounts"), O("property")],
                 (it, a, _) =>
                 {
-                    var pieces = it.State.Zone(AmountPlace(it, a[0], "hasAmounts"));
+                    var pieces = it.PiecesOf(AmountPlace(it, a[0], "hasAmounts"));
                     var wanted = AmountMap(a[1], "hasAmounts");
                     var prop = AmountProperty(a.Length > 2 ? a[2] : null, "hasAmounts");
                     it.Charge(pieces.Count + wanted.Count);

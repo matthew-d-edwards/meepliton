@@ -42,6 +42,7 @@ internal sealed partial class CardAppearance
     private readonly GameModel _model;
     private readonly GameState _state;
     private readonly IRuleEvaluator _evaluator;
+    private readonly IRuleEvaluator _back;
     private readonly Dictionary<string, Look> _cache = [];
 
     /// <summary>The evaluator of a look: what its viewer is not shown reads as nothing.</summary>
@@ -54,7 +55,9 @@ internal sealed partial class CardAppearance
         // A look is worked out for its viewer: what they are not shown reads as nothing in it (format reference, 33.2). With no
         // viewer (the trace) it is the look for somebody who is shown only what everybody is.
         _evaluator = new Interpreter(model, state, budget, viewer, allowRandom: false)
-            { Viewer = model.HasHidden ? sight ?? new HiddenIds(model, state, viewer ?? "") : null };
+            { Viewer = sight ?? new HiddenIds(model, state, viewer ?? "") };
+        // A back is what a piece shows to those who do not see it, so it alone is worked out from the piece as it is.
+        _back = new Interpreter(model, state, budget, viewer, allowRandom: false);
     }
 
     public Look Of(string componentId)
@@ -74,7 +77,7 @@ internal sealed partial class CardAppearance
             Evaluate(view.CardDetail, "card", componentId) is { } detail && Values.Str(detail) is { Length: > 0 } text ? text : null,
             Evaluate(view.CardFace, "card", componentId) is string face && Faces.Contains(face) ? face : "plain",
             Evaluate(view.CardSize, "card", componentId) is string size && Sizes.Contains(size) ? size : "m",
-            Image(Evaluate(view.CardBack, "card", componentId)));
+            Image(Evaluate(view.CardBack, "card", componentId, _back)));
         return _cache[componentId] = look;
     }
 
@@ -136,14 +139,14 @@ internal sealed partial class CardAppearance
     /// <summary>The picture a value names (<c>name</c> or <c>sheet#cell</c>), or null when it names none that exists.</summary>
     public ImageRef? Image(object? value) => value is string text ? Images.Resolve(_model.AssetByName, text) : null;
 
-    private object? Evaluate(CompiledExpr? expr, string name, object value)
+    private object? Evaluate(CompiledExpr? expr, string name, object value, IRuleEvaluator? with = null)
     {
         if (expr is null) return null;
         try
         {
             var scope = new Scope(null);
             scope.Declare(name, value);
-            return _evaluator.Evaluate(expr.Node, scope);
+            return (with ?? _evaluator).Evaluate(expr.Node, scope);
         }
         catch (RuleException)
         {

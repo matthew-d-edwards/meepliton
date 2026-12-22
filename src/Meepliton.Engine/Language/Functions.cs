@@ -182,6 +182,7 @@ internal static partial class Functions
                         if (!it.State.Zones.TryGetValue(GameState.OnKey(piece), out var carried)) return;
                         foreach (var child in carried)
                         {
+                            if (it.Unseen(child)) continue;
                             result.Add(child);
                             Collect(child);
                         }
@@ -311,7 +312,7 @@ internal static partial class Functions
 
     private static string Location(Interpreter it, object? component, string fn) =>
         component is string id && it.State.Location.TryGetValue(id, out var key)
-            ? key
+            ? it.Unseen(id) ? throw new RuleException($"{fn}(): that piece is not shown to this viewer.") : key
             : throw new RuleException($"{fn}() needs a piece, not {Values.TypeName(component)}.");
 
     private static EnginePlayer Player(Interpreter it, object? v, string fn) =>

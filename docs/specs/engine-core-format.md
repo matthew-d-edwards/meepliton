@@ -2780,11 +2780,23 @@ Who is shown a thing is one question with one answer, `Sight.Shows(visibility, o
   whatever the settings say; each clears the other, and `reveal(piece, "place")` clears both. The same function answers: the setting first, then the exception.
 - **`"owner"`** needs an owner: a player's value, a piece's value, or a value or `counts` of a per-player zone or board.
 - **Looks** (`view.card`, `view.space`, `view.link`, `view.status`, and a derived value (`compute`) as a view shows it) are
-  worked out for their viewer: a value they are not shown reads as nothing, and a place whose count they are not shown holds
-  only the pieces they see. So a public status or derived value cannot publish a total of private values: it reads `null`
-  (or fails, and shows nothing) for whoever is not shown a part of it. To publish a summary, keep it in a public value that
-  rules update. Other rules read everything, a derived value read by a rule included; a move that read what its player is
-  not shown cannot be undone (20.2).
+  worked out for their viewer, from what that viewer sees and nothing else, in every game (not only one that declares
+  something hidden):
+  - a value they are not shown reads as nothing;
+  - a place holds only the pieces they see, whatever its `counts` say: a hand that is the owner's, a hidden deck, and a
+    public place with one piece turned face down (`reveal(piece, "nobody")`) all read without the pieces the viewer cannot
+    see. `count(place)` is still the true count when the viewer is told it (and the count of what they see when not);
+  - a piece they are not shown that is reached another way (kept in a variable) has no properties, values or abilities
+    (each reads `null`), and asking where it is (`zoneOf`, `spaceOf`, `holder`, `owner`) fails, so the look shows nothing.
+
+  So a total such as `sum(player.hand, c => c.points)` is the whole total to the hand's owner and the total of the cards
+  that show to everybody else (0 for a closed hand; the up card for a dealer with one card down), and it becomes the true
+  total for everyone the moment the pieces are shown. A value that should not be shown at all to those who cannot see its
+  parts takes a `visibility` of its own (`"owner"`, `"hidden"`). To publish a summary of private things, keep it in a public
+  value that rules update. Other rules read everything, a derived value read by a rule included; a move that read what its
+  player is not shown cannot be undone (20.2).
+  The one look that is not filtered is `view.card.back`: a back is what a piece shows to those who do not see it, so it is
+  worked out from the piece as it is. Whatever a back reads is public.
 - **Not filtered.** The `from`, `require` and labels of a player's moves are worked out for that player and only sent to
   them, reading everything (the validator's hidden-read warnings of 20.6 apply). A log line and the text of a public
   question are text made when the rule ran, the same for everybody: a rule that logs a private value has published it.

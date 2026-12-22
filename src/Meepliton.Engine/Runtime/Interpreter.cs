@@ -111,7 +111,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
         return Model.HasPlaceDecls ? Declared.Read(v.Declaration, stored, State, Model) : stored;
     }
 
-    /// <summary>The pieces of a place as a rule may count them: only those the viewer sees when a look asks about a place whose count they are not shown.</summary>
+    /// <summary>True when a look asks how many pieces a place holds and its viewer is not told: they count only the pieces they see.</summary>
     private bool CountHidden(ZoneRef place)
     {
         if (!Model.HasHidden) return false;
@@ -288,6 +288,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
             if (State.Components.TryGetValue(id, out var component))
             {
                 State.Watch?.Note(id);
+                if (Unseen(id)) return null; // in a look, a piece its viewer is not shown says nothing about itself
                 if (component.Props.TryGetValue(prop, out var value)) return value;
                 if (component.StateDefaults.ContainsKey(prop)) return Read(new Owner(Owner.Piece, id), prop, State.Value(Model, new Owner(Owner.Piece, id), prop));
                 return prop == "index" ? (long)component.Index : null;   // a property the designer declares wins over the built-in index
@@ -581,22 +582,36 @@ internal sealed partial class Interpreter : IRuleEvaluator
         return Evaluate(lambda.Body, inner);
     }
 
+    /// <summary>
+    /// The pieces of a place, bottom to top, as this evaluation may know them: all of them for a rule, and in a look only those
+    /// its viewer sees, whatever the place's counts say (format reference, 33.2). So nothing worked out for a viewer can depend
+    /// on a piece they are not shown.
+    /// </summary>
+    public IReadOnlyList<string> PiecesOf(string key)
+    {
+        var pieces = State.Zone(key);
+        return Viewer is { } sight && !pieces.TrueForAll(sight.Sees) ? [.. pieces.Where(sight.Sees)] : pieces;
+    }
+
+    /// <summary>True in a look for a piece its viewer is not shown: it reads as nothing.</summary>
+    public bool Unseen(string piece) => Viewer is { } sight && !sight.Sees(piece);
+
     /// <summary>The components of a zone (bottom to top) or the items of a list.</summary>
     public List<object?> AsList(object? v) =>
-        v is ZoneRef z && CountHidden(z) ? [.. State.Zone(z.Key).Where(Viewer!.Sees)]
+        v is ZoneRef z && Viewer is not null ? [.. PiecesOf(z.Key)]
         : v is BoardRef on && State.BoardAt(Model, on.Key) is { } b // a board is every piece on it: its spaces', then its links'
             ? [.. b.Spaces.Select(b.KeyOf).Concat(b.Links.Where(b.IsPlace).Select(b.KeyOf)).SelectMany(key => AsList(new ZoneRef(key)))]
         : Values.AsList(State, v);
 
-    /// <summary>How many items a list or zone holds, without copying a zone's pieces.</summary>
+    /// <summary>How many items a list or zone holds, without copying a zone's pieces. A viewer who is told the count of a place gets it, though they may not see every piece.</summary>
     public int CountOf(object? v) => v is ZoneRef z && !CountHidden(z) ? State.Zone(z.Key).Count : AsList(v).Count;
 
     /// <summary>The first or last item of a list or zone (nothing when empty), without copying a zone's pieces.</summary>
     public object? EndOf(object? v, bool last)
     {
-        if (v is ZoneRef z && !CountHidden(z))
+        if (v is ZoneRef z)
         {
-            var pieces = State.Zone(z.Key);
+            var pieces = PiecesOf(z.Key);
             return pieces.Count == 0 ? null : last ? pieces[^1] : pieces[0];
         }
         var list = AsList(v);
