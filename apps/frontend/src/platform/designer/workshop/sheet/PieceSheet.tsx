@@ -11,7 +11,9 @@ import { Dialog } from '../../ui'
 import { FaceControls } from './FaceControls'
 import { isSuitColumn, readColour, withSeatColour, readLabel, writeColour, writeLabel } from './faceModel'
 import { parseTsv, toTsv } from './paste'
-import { buildPreset, listValues, SHEET_PRESETS } from './presets'
+import { buildPreset, SHEET_PRESETS } from './presets'
+import type { PresetInput } from './presets'
+import { PresetForm } from './PresetForm'
 import { SheetGrid, rangeOf } from './SheetGrid'
 import type { Edit, Sel } from './SheetGrid'
 import { setPerPlayer, startsWrong } from './pieceFlags'
@@ -43,9 +45,6 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
   const [edit, setEdit] = useState<Edit | null>(null)
   const [status, setStatus] = useState('')
   const [pasteOpen, setPasteOpen] = useState(false)
-  const [many, setMany] = useState(10)
-  const [span, setSpan] = useState({ from: 1, to: 10 })
-  const [typed, setTyped] = useState('')
 
   const model: SheetModel = useMemo(() => ({ ...base, columns: [...base.columns, ...pending.filter(c => !base.columns.includes(c))] }), [base, pending])
   // The count of each row is the field in the foot; a column only shows when rows have counts of their own.
@@ -59,9 +58,14 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
 
   // Columns that rules read must not go quietly: say which rules, and let the designer cancel.
   const [guard, setGuard] = useState<{ next: SheetModel; msg?: string; after?: (d: GameDefinition) => GameDefinition; dropped: string[] } | null>(null)
+  // What the game would be after the change (a preset also rewrites the face), so only what would really be left reading a column counts.
+  const becomes = (next: SheetModel, after?: (d: GameDefinition) => GameDefinition): GameDefinition => {
+    const nd = { ...def, components: def.components.map((s, i) => (i === index ? writeSheet(s, next) : s)) }
+    return after ? after(nd) : nd
+  }
   const applyGuarded = (next: SheetModel, msg?: string, after?: (d: GameDefinition) => GameDefinition): boolean => {
     const dropped = cur.current.columns.filter(c => !next.columns.includes(c) && cur.current.rows.some(r => r.props?.[c] !== undefined))
-    if (dropped.some(c => usesOfColumn(def, c).length > 0)) { setGuard({ next, msg, after, dropped }); return false }
+    if (dropped.some(c => usesOfColumn(becomes(next, after), c).length > 0)) { setGuard({ next, msg, after, dropped }); return false }
     apply(next, msg, after)
     return true
   }
@@ -169,22 +173,20 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
     setEdit({ r: -1, c, draft: added })
   }
 
+  const addPreset = (id: string, label: string, input: PresetInput): void => {
+    const res = buildPreset(id, input)
+    const after = res.face
+      ? (d: GameDefinition): GameDefinition => {
+        const suit = res.face?.shows.filter(c => isSuitColumn(c, res.model.rows.map(r => r.props?.[c]))) ?? []
+        return writeColour(writeLabel(d, set.id, res.face?.shows ?? [], suit), set.id, res.face?.colourBy)
+      }
+      : undefined
+    if (applyGuarded(res.model, `${label} added`, after)) setSel({ a: { r: 0, c: 0 }, f: { r: 0, c: 0 } })
+  }
   const presetItems: MenuItem[] = SHEET_PRESETS.map(p => ({
-    id: p.id,
-    label: p.takes === 'count' ? `${p.label} \u00D7${many}` : p.takes === 'range' ? `${p.label} ${span.from} to ${span.to}` : p.takes === 'list' ? `${p.label}: ${typed.trim() || '\u2026'}` : p.label,
-    disabled: p.takes === 'list' && listValues(typed).length === 0,
-    onSelect: () => {
-      const res = buildPreset(p.id, many, { ...span, list: typed })
-      const after = res.face
-        ? (d: GameDefinition): GameDefinition => {
-          const suit = res.face?.shows.filter(c => isSuitColumn(c, res.model.rows.map(r => r.props?.[c]))) ?? []
-          let nd = writeLabel(d, set.id, res.face?.shows ?? [], suit)
-          nd = writeColour(nd, set.id, res.face?.colourBy)
-          return nd
-        }
-        : undefined
-      if (applyGuarded({ ...res.model, columns: res.model.columns }, `${p.label} added`, after)) setSel({ a: { r: 0, c: 0 }, f: { r: 0, c: 0 } })
-    },
+    id: p.id, label: p.label,
+    ask: p.takes ? done => <PresetForm preset={p} onAdd={input => { done(); addPreset(p.id, p.label, input) }} /> : undefined,
+    onSelect: () => addPreset(p.id, p.label, {}),
   }))
 
   const columnItems: MenuItem[] = [
@@ -215,22 +217,7 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
       <div className="dz-ps-bar" role="toolbar" aria-label="Sheet tools">
         {!readOnly && (
           <>
-            <PopList icon="presets" label="Presets" text="Presets" items={presetItems}
-              extra={
-                <>
-                  <label className="dz-ps-many">{'\u00D7'}
-                    <input type="number" min={1} max={500} value={many} aria-label="How many (dice and tokens)" onChange={e => setMany(Math.max(1, Math.min(500, Number(e.target.value) || 1)))} />
-                  </label>
-                  <div className="dz-ps-many">
-                    <input type="number" value={span.from} aria-label="Numbers from" onChange={e => setSpan(r => ({ ...r, from: Number(e.target.value) || 0 }))} />
-                    {'\u2013'}
-                    <input type="number" value={span.to} aria-label="Numbers to" onChange={e => setSpan(r => ({ ...r, to: Number(e.target.value) || 0 }))} />
-                  </div>
-                  <label className="dz-ps-many">
-                    <input type="text" className="dz-ps-list" value={typed} placeholder="a, b, c" aria-label="One of each of these" onChange={e => setTyped(e.target.value)} />
-                  </label>
-                </>
-              } />
+            <PopList icon="presets" label="Presets" text="Presets" items={presetItems} />
             <IconBtn icon="rowAdd" label="Add a row" text="+ Row" onClick={rowOps.add} />
             <IconBtn icon="rowDup" label="Duplicate row" disabled={active.r < 0} why="Pick a row first" onClick={rowOps.dup} />
             <IconBtn icon="trash" label="Remove the selected row" text={'\u2212 Row'} disabled={active.r < 0 || nR <= range.r1 - range.r0 + 1} why={active.r < 0 ? 'Pick a row first' : 'Keep one row'} onClick={rowOps.del} />
@@ -279,15 +266,16 @@ function SheetBody({ def, index, update, readOnly, base }: { def: GameDefinition
 
       <p className="sr-only" role="status" aria-live="polite">{status}</p>
       {guard && (() => {
-        const uses = guard.dropped.flatMap(c => usesOfColumn(def, c))
+        const uses = guard.dropped.flatMap(c => usesOfColumn(becomes(guard.next, guard.after), c))
         const n = uniqueUses(uses).length
+        const pieces = (m: SheetModel): number => m.rows.reduce((a, r) => a + (r.count ?? m.count), 0)
         return (
-          <Dialog title={`${guard.dropped.join(', ')} ${guard.dropped.length === 1 ? 'is' : 'are'} still used`} onClose={() => setGuard(null)} initialFocusSelector="[data-initial]">
-            <p>Used in {n} place{n === 1 ? '' : 's'}.</p>
+          <Dialog title={`Replaces ${pieces(model)} ${set.id} with ${pieces(guard.next)}`} onClose={() => setGuard(null)} initialFocusSelector="[data-initial]">
+            <p>{guard.dropped.join(', ')} {guard.dropped.length === 1 ? 'goes' : 'go'}; {n} rule{n === 1 ? '' : 's'} read{n === 1 ? 's' : ''} {guard.dropped.length === 1 ? 'it' : 'them'}:</p>
             <UseList def={def} uses={uses} onPick={u => { setGuard(null); ws.select(u.thing, u.path) }} />
             <div className="dz-actions">
               <button type="button" data-initial className="btn btn-secondary dz-tap" onClick={() => setGuard(null)}>Cancel</button>
-              <button type="button" className="btn btn-danger dz-tap" onClick={() => { const g = guard; setGuard(null); apply(g.next, g.msg, g.after); setSel({ a: { r: 0, c: 0 }, f: { r: 0, c: 0 } }) }}>Replace anyway</button>
+              <button type="button" className="btn btn-danger dz-tap" onClick={() => { const g = guard; setGuard(null); apply(g.next, g.msg, g.after); setSel({ a: { r: 0, c: 0 }, f: { r: 0, c: 0 } }) }}>Replace</button>
             </div>
           </Dialog>
         )

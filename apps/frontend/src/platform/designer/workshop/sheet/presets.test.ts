@@ -5,22 +5,27 @@ import { pasteTable, readSheet, writeSheet } from './sheetModel'
 
 describe('presets from a list', () => {
   it('Numbers from 1 to 10 is one column of the numbers 1 to 10', () => {
-    const set = writeSheet({ id: 'cards', zone: 'deck' }, buildPreset('numbers', 1, { from: 1, to: 10 }).model)
+    const set = writeSheet({ id: 'cards', zone: 'deck' }, buildPreset('numbers', { from: 1, to: 10 }).model)
     expect(set.product).toEqual({ value: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] })
   })
+  it('Numbers 1 to 10, two of each, is twenty pieces', () => {
+    const m = buildPreset('numbers', { from: 1, to: 10, each: 2 }).model
+    expect(m.rows).toHaveLength(10)
+    expect(m.count).toBe(2)
+  })
   it('keeps a backwards range to one number and caps a huge one', () => {
-    expect(buildPreset('numbers', 1, { from: 5, to: 2 }).model.rows).toHaveLength(1)
-    expect(buildPreset('numbers', 1, { from: 1, to: 1_000_000 }).model.rows).toHaveLength(500)
+    expect(buildPreset('numbers', { from: 5, to: 2 }).model.rows).toHaveLength(1)
+    expect(buildPreset('numbers', { from: 1, to: 1_000_000 }).model.rows).toHaveLength(500)
   })
   it('reads a typed list as numbers when all of it is numbers, else as words', () => {
     expect(listValues('3, 1,2')).toEqual([3, 1, 2])
     expect(listValues('red, green\nblue')).toEqual(['red', 'green', 'blue'])
-    expect(buildPreset('list', 1, { list: 'a, b' }).model.columns).toEqual(['value'])
+    expect(buildPreset('list', { list: 'a, b' }).model.columns).toEqual(['value'])
   })
 })
 
 describe('paste', () => {
-  const start = () => readSheet(writeSheet({ id: 'cards', zone: 'deck' }, buildPreset('deck52', 1).model))!
+  const start = () => readSheet(writeSheet({ id: 'cards', zone: 'deck' }, buildPreset('deck52').model))!
   it('drops the header row when asked, and names the column from it', () => {
     const r = pasteTable(start(), parseTsv('value\n1\n2\n3'), true, true)
     expect(r.rows).toBe(3)

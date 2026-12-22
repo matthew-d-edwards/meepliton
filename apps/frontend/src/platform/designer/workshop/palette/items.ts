@@ -92,7 +92,7 @@ function addDice(def: GameDefinition): C.CmdResult {
   const made = C.addPiece(def, 'dice')
   const sel = made.select
   if (!sel) return made
-  const res = buildPreset('dice', 1)
+  const res = buildPreset('dice', { n: 1 })
   let d: GameDefinition = { ...made.def, components: made.def.components.map(c => (c.id === sel.id ? { ...writeSheet(c, res.model), vars: [{ id: FACE, initial: 0 }] } : c)) }
   if (res.face) d = writeLabel(d, sel.id, res.face.shows, [])
   return { ...made, def: d, message: 'Added a die.' }

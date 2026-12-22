@@ -35,23 +35,26 @@ export function IconBtn({ icon, label, onClick, disabled, why, text }: { icon: S
   )
 }
 
-export interface MenuItem { id: string; label: string; onSelect: () => void; disabled?: boolean }
+/** `ask`: choosing it opens its own few fields in the same box (given a way to close it) instead of acting at once. */
+export interface MenuItem { id: string; label: string; onSelect: () => void; disabled?: boolean; ask?: (done: () => void) => ReactNode }
 
 /** A button that opens a short list of choices. Arrow keys move, Escape closes and gives focus back. */
-export function PopList({ icon, label, text, items, extra, disabled }: { icon: SheetIconName; label: string; text?: string; items: MenuItem[]; extra?: ReactNode; disabled?: boolean }) {
+export function PopList({ icon, label, text, items, disabled }: { icon: SheetIconName; label: string; text?: string; items: MenuItem[]; disabled?: boolean }) {
   const [open, setOpen] = useState(false)
+  const [asking, setAsking] = useState<MenuItem | null>(null)
+  const close = (): void => { setOpen(false); setAsking(null); btn.current?.focus() }
   const box = useRef<HTMLDivElement>(null)
   const btn = useRef<HTMLButtonElement>(null)
   const id = useId()
   useEffect(() => {
     if (!open) return
-    box.current?.querySelector<HTMLElement>('button')?.focus()
-    const away = (e: MouseEvent): void => { if (!box.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) setOpen(false) }
+    box.current?.querySelector<HTMLElement>('input, button')?.focus()
+    const away = (e: MouseEvent): void => { if (!box.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) { setOpen(false); setAsking(null) } }
     document.addEventListener('mousedown', away)
     return () => document.removeEventListener('mousedown', away)
-  }, [open])
+  }, [open, asking])
   const key = (e: KeyboardEvent<HTMLDivElement>): void => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); btn.current?.focus(); return }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
     const all = Array.from(box.current?.querySelectorAll<HTMLElement>('button:not([disabled])') ?? [])
     const at = all.indexOf(document.activeElement as HTMLElement)
@@ -60,14 +63,13 @@ export function PopList({ icon, label, text, items, extra, disabled }: { icon: S
   }
   return (
     <div className="dz-ps-pop">
-      <button ref={btn} type="button" className="dz-ps-btn" aria-haspopup="true" aria-expanded={open} aria-controls={open ? id : undefined} aria-label={label} title={label} disabled={disabled} onClick={() => setOpen(o => !o)}>
+      <button ref={btn} type="button" className="dz-ps-btn" aria-haspopup="true" aria-expanded={open} aria-controls={open ? id : undefined} aria-label={label} title={label} disabled={disabled} onClick={() => { setOpen(o => !o); setAsking(null) }}>
         {text ? <span className="dz-ps-btn-text">{text}</span> : <SheetIcon name={icon} />}<span aria-hidden="true" className="dz-ps-caret">{'\u25BE'}</span>
       </button>
       {open && (
         <div ref={box} id={id} className="dz-ps-poplist" role="group" aria-label={label} onKeyDown={key}>
-          {extra}
-          {items.map(it => (
-            <button key={it.id} type="button" className="dz-ps-popitem" disabled={it.disabled} onClick={() => { setOpen(false); btn.current?.focus(); it.onSelect() }}>{it.label}</button>
+          {asking?.ask ? asking.ask(close) : items.map(it => (
+            <button key={it.id} type="button" className="dz-ps-popitem" disabled={it.disabled} onClick={() => { if (it.ask) setAsking(it); else { close(); it.onSelect() } }}>{it.label}{it.ask ? ' \u2026' : ''}</button>
           ))}
         </div>
       )}

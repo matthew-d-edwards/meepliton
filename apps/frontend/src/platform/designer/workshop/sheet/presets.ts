@@ -5,7 +5,7 @@ import type { SheetModel } from './sheetModel'
 export interface SheetPreset {
   id: string
   label: string
-  /** What it asks for: how many, a from-to range, or a typed list. */
+  /** What it asks for: how many, a from-to range, or a typed list (the last two also ask how many of each). */
   takes?: 'count' | 'range' | 'list'
 }
 
@@ -16,7 +16,7 @@ export const SHEET_PRESETS: SheetPreset[] = [
   { id: 'dice', label: 'Dice', takes: 'count' },
   { id: 'tokens', label: 'Tokens', takes: 'count' },
   { id: 'numbers', label: 'Numbers', takes: 'range' },
-  { id: 'list', label: 'One of each', takes: 'list' },
+  { id: 'list', label: 'Your own list', takes: 'list' },
 ]
 
 export const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K']
@@ -35,8 +35,8 @@ export interface PresetResult {
   face?: { shows: string[]; colourBy?: { col: string; map: Record<string, string>; rest: string } }
 }
 
-/** What the preset needs besides a count: the ends of a range, or the typed list. */
-export interface PresetInput { from?: number; to?: number; list?: string }
+/** What the preset asks for: how many (dice, tokens), the ends of a range or a typed list, and how many of each. */
+export interface PresetInput { n?: number; from?: number; to?: number; list?: string; each?: number }
 
 const NUMBER = /^-?\d+(\.\d+)?$/
 /** The items of a typed list: split on commas or lines, a number when all of them are. */
@@ -45,7 +45,9 @@ export function listValues(text: string): PropValue[] {
   return parts.every(x => NUMBER.test(x)) ? parts.map(Number) : parts
 }
 
-export function buildPreset(id: string, n: number, input: PresetInput = {}): PresetResult {
+export function buildPreset(id: string, input: PresetInput = {}): PresetResult {
+  const n = input.n ?? 10
+  const each = Math.max(1, Math.min(Math.trunc(input.each ?? 1), 500))
   const cards = (ranks: string[]): PresetResult => ({
     model: product({ suit: SUIT_LIST, rank: ranks }),
     face: { shows: ['rank', 'suit'], colourBy: { col: 'suit', map: { hearts: 'red', diamonds: 'red' }, rest: 'dark' } },
@@ -66,11 +68,11 @@ export function buildPreset(id: string, n: number, input: PresetInput = {}): Pre
     case 'numbers': {
       const from = Math.trunc(input.from ?? 1)
       const to = Math.max(from, Math.min(Math.trunc(input.to ?? 10), from + 499))
-      return { model: product({ value: Array.from({ length: to - from + 1 }, (_, i) => from + i) }), face: { shows: ['value'] } }
+      return { model: { ...product({ value: Array.from({ length: to - from + 1 }, (_, i) => from + i) }), count: each }, face: { shows: ['value'] } }
     }
     case 'list': {
       const values = listValues(input.list ?? '')
-      return { model: product({ value: values.length > 0 ? values : [''] }), face: { shows: ['value'] } }
+      return { model: { ...product({ value: values.length > 0 ? values : [''] }), count: each }, face: { shows: ['value'] } }
     }
     default:
       return { model: { origin: 'product', columns: [], rows: [{ id: '' }], count: Math.max(1, Math.min(n, 500)) } }

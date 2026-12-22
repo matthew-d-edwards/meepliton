@@ -49,6 +49,8 @@
 .dz-ps-popitem { text-align: left; min-height: 36px; padding: 0 var(--space-3); background: transparent; border: 0; border-radius: var(--radius-sm); color: var(--text-bright); font-family: var(--font-body); font-size: .9375rem; cursor: pointer; }
 .dz-ps-popitem:hover:not(:disabled) { background: var(--surface-float); }
 .dz-ps-popitem:disabled { opacity: .5; }
+.dz-ps-ask { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2); color: var(--text-bright); }
+.dz-ps-ask .btn { align-self: flex-start; margin: var(--space-1) var(--space-3); }
 .dz-ps-many { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); color: var(--text-bright); font-family: var(--font-mono); }
 .dz-ps-many input { width: 5rem; min-height: 32px; background: var(--surface-float); color: var(--text-bright); border: 1px solid var(--edge-strong); border-radius: var(--radius-sm); padding: 0 var(--space-2); font-family: var(--font-mono); }
 .dz-ps-paste { width: 100%; box-sizing: border-box; font-family: var(--font-mono); font-size: .875rem; background: var(--surface-float); color: var(--text-bright); border: 1px solid var(--edge-strong); border-radius: var(--radius-sm); padding: var(--space-2); }
