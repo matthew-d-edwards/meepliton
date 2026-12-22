@@ -292,7 +292,7 @@ export function addTotal(def: GameDefinition, place: string, prop: string): CmdR
   const mine = findTotal(def, t)
   const id = mine?.id ?? uniqueId('total', [...ids(def.vars), ...ids(def.zones), ...ids(def.functions), ...ids(def.boards)])
   const next = mine ? def : { ...def, vars: [...def.vars, totalVar(def, id, t)] }
-  return { def: next, select: { kind: 'value', id }, message: `${mine ? 'Already there' : 'Added'}: ${id} adds up ${prop === '' ? 'how many pieces are' : prop} in ${nameOf(def, { kind: 'place', id: place })}.` }
+  return { def: next, select: { kind: 'value', id }, message: `${mine ? 'Already there' : 'Added'}: ${mine?.label || id}.` }
 }
 
 /** "Who goes first?": sets who the current player is when the game starts. */

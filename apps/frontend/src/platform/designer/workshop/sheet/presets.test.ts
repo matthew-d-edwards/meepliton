@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { buildPreset, listValues } from './presets'
+import { buildPreset, isStandardDeck, listValues } from './presets'
 import { parseTsv } from './paste'
-import { pasteTable, readSheet, writeSheet } from './sheetModel'
+import { pasteTable, readSheet, setText, writeSheet } from './sheetModel'
 
 describe('presets from a list', () => {
   it('Numbers from 1 to 10 is one column of the numbers 1 to 10', () => {
@@ -34,5 +34,24 @@ describe('paste', () => {
   })
   it('keeps the first row as a piece when the header box is off', () => {
     expect(pasteTable(start(), parseTsv('value\n1\n2'), false, true).rows).toBe(3)
+  })
+})
+
+describe('a new deck', () => {
+  it('is known as the standard 52 until something changes, whatever order its columns were saved in', () => {
+    const m = buildPreset('deck52').model
+    expect(isStandardDeck(m)).toBe(true)
+    const saved = readSheet(writeSheet({ id: 'cards', zone: 'deck' }, m))
+    expect(saved && isStandardDeck({ ...saved, columns: [...saved.columns].reverse() })).toBe(true)
+    expect(isStandardDeck(setText(m, 0, { k: 'prop', name: 'rank' }, '2'))).toBe(false)
+  })
+  it('keeps names made up from the columns following them when a cell changes', () => {
+    const edited = setText(buildPreset('deck24').model, 0, { k: 'prop', name: 'rank' }, '2')
+    const set = writeSheet({ id: 'cards', zone: 'deck' }, edited)
+    expect(set.items?.[0].id).toBe('clubs2')
+    const back = readSheet(set)
+    if (!back) throw new Error('unreadable')
+    const again = writeSheet(set, setText(back, 0, { k: 'prop', name: 'rank' }, '5'))
+    expect(again.items?.[0].id).toBe('clubs5')
   })
 })
