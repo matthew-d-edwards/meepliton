@@ -6,11 +6,11 @@
 // the sentence it becomes. A message nobody has met yet falls back to the server's words with the names put in for the ids, and the
 // raw message is always kept in `details`.
 import { phaseScript, withPhaseScript } from '../../../engine/phaseRules'
-import type { ActionDef, BuilderBlock, Diagnostic, GameDefinition, PhaseDef } from '../../../engine/types'
+import type { ActionDef, BuilderBlock, Diagnostic, GameDefinition, PhaseDef, RuleDef } from '../../../engine/types'
 import * as C from './commands'
 import { buildFlow } from './flow/flowModel'
 import { withGoto } from './flow/nextModel'
-import { addBlock, blocksOf, changeSettings, ownerOf, resetBlock, statusOf, winnerUnset } from './blocks/blockModel'
+import { addBlock, blocksOf, changeSettings, ownerOf, resetBlock, setWinner, statusOf, winnerUnset } from './blocks/blockModel'
 import { kindOf } from './blocks/registry'
 import { changesTurn } from './sentence/env'
 import { namesIn } from './blocks/movesOf'
@@ -19,12 +19,17 @@ import { setWhose } from './drawer/placeModel'
 import { neverDealt, neverOnBoard, placementsOf, settlePlacing, startOn } from './boardEdit/placing'
 import { ruleTitle } from './rules/events'
 import { endMenu } from './sentence/objectMenu'
+import { addEventRule } from './rules/addWhen'
+import { KEEP } from './blocks/mech/keepRule'
+import { DEFAULT_LIMIT, unlimitedTotals, withLimit } from './total'
+import { readTotal } from './total'
+import { bin, cmd, ref } from './sentence/ast'
 import { GAME, Thing, nameOf, thingForPath, thingKey } from './model'
 import { SECTION_META, SectionId, sectionForPath } from './sectionMap'
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
-export type FixKind = 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'putOn' | 'settle' | 'deal' | 'startElsewhere' | 'addDraw' | 'reshuffle' | 'dropRule' | 'setWho'
+export type FixKind = 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'putOn' | 'settle' | 'deal' | 'startElsewhere' | 'addDraw' | 'reshuffle' | 'dropRule' | 'setWho' | 'endAll' | 'pickWinner' | 'setLimit'
 /** A one-click repair. `arg` is the id it needs (a stage, an action). */
 export interface ProblemFix { kind: FixKind; label: string; arg?: string }
 
@@ -425,6 +430,32 @@ function cardTodos(def: GameDefinition): Problem[] {
   return out
 }
 
+/** Players can be done for the round, and no rule says what happens when the last one is (the game would be stuck there). */
+export function lastOneUnhandled(def: GameDefinition): boolean {
+  const rules = def.rules ?? []
+  if (!rules.some(r => r.on === 'changed' && r.of === 'player.done')) return false
+  const nobody = (r: RuleDef): boolean => r.on === 'turn' || r.on === 'always' ? /"name":"current"\},"right":null|current\s*==\s*null/.test(JSON.stringify(r.if ?? '')) : false
+  return !rules.some(r => nobody(r) && ['endGame', 'goto', 'enter'].some(n => namesIn(r.do).has(n)))
+}
+
+/** "Everyone who beats Dealer's total" when the game has a total for each player and one for a shared place: one click to accept it. */
+function winnerFix(def: GameDefinition): ProblemFix | null {
+  const k = kindOf('win.beats')?.start(def)
+  if (!k || 'reason' in k) return null
+  const against = def.vars.find(v => v.id === k.set.against)
+  const place = against ? readTotal(def, against)?.place : undefined
+  return { kind: 'pickWinner', label: place ? `Everyone who beats ${labelOfId(def, place)}\u2019s total` : 'Everyone who beats the game\u2019s total', arg: 'win.beats' }
+}
+
+/** What the game does when the last player is done: a place that keeps drawing ends the game when it stops, else the game ends right away. */
+function endAllFix(def: GameDefinition): C.CmdResult | null {
+  const keeping = blocksOf(def).find(b => b.kind === KEEP && b.set.when === 'done' && !blocksOf(def).some(x => x.kind === 'end.keep' && x.set.place === b.set.to))
+  if (keeping) { const r = addBlock(def, 'end.keep', { place: String(keeping.set.to) }); return 'error' in r ? null : { def: r.def, message: 'Added: the game ends when everyone is done and the dealer has drawn.' } }
+  const r = addEventRule(def, { id: 'turn' }, bin('==', ref('current'), null), 'Added: the game ends when everyone is done.', 'Everyone is done')
+  const last = (r.def.rules ?? []).length - 1
+  return { ...r, def: { ...r.def, rules: (r.def.rules ?? []).map((x, i) => (i === last ? { ...x, do: [cmd('endGame', { op: 'list', items: [] })] } : x)) } }
+}
+
 /** The problems found by reading the definition itself (no server): a stage nothing leads to, and blocks that are broken. */
 export function ownProblems(def: GameDefinition): Problem[] {
   const out: Problem[] = []
@@ -435,9 +466,11 @@ export function ownProblems(def: GameDefinition): Problem[] {
       out.push(stageProblem(def, s.id, 'Not reached \u00B7 nothing leads here', 'stage-not-reached', connectFrom(def, s.id) ? { kind: 'connect', label: 'Connect', arg: s.id } : null))
     }
   }
-  if (!hasEnd(def)) out.push({ ...ownProblem(def, 'result', 'game', 'No way to win yet', 'no-end', endFix(def)), thing: 'Game end', sentence: 'Game end \u00B7 No way to win yet', severity: 'todo' })
-  if (winnerUnset(def)) out.push({ ...ownProblem(def, 'result.winner', 'winner', 'Pick who wins', 'no-winner', null), thing: 'Game end', sentence: 'Game end \u00B7 pick who wins', severity: 'todo' })
+  if (lastOneUnhandled(def)) out.push({ ...ownProblem(def, 'result', 'everyone-done', 'Nothing happens yet', 'everyone-done', { kind: 'endAll', label: 'End the game' }), thing: 'Everyone is done', sentence: 'Everyone is done \u00B7 nothing happens yet', severity: 'todo' })
+  else if (!hasEnd(def)) out.push({ ...ownProblem(def, 'result', 'game', 'No way to win yet', 'no-end', endFix(def)), thing: 'Game end', sentence: 'Game end \u00B7 No way to win yet', severity: 'todo' })
+  if (winnerUnset(def)) out.push({ ...ownProblem(def, 'result.winner', 'winner', 'Nobody can win yet', 'no-winner', winnerFix(def)), thing: 'Game end', sentence: 'Game end \u00B7 nobody can win yet', severity: 'todo' })
   out.push(...cardTodos(def))
+  for (const u of unlimitedTotals(def)) out.push({ ...ownProblem(def, `vars[${u.index}]`, u.id, 'Best total not over \u2026', 'total-limit', { kind: 'setLimit', label: `Not over ${DEFAULT_LIMIT}`, arg: u.id }), severity: 'todo' })
   for (const s of neverOnBoard(def)) {
     const i = (def.boards ?? []).findIndex(b => b.id === s.board)
     out.push({ ...ownProblem(def, `boards[${i}]`, `${s.piece}:${s.board}`, `${sentence(labelOfId(def, s.piece))} never gets onto ${labelOfId(def, s.board)}`, 'never-on-board', { kind: 'putOn', label: 'Put on first space', arg: `${s.piece}:${s.board}` }), severity: 'todo' })
@@ -589,6 +622,9 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
     case 'addStage': return C.addStage(def)
     case 'addMove': return null
     case 'addEnd': return null
+    case 'setLimit': return unlimitedTotals(def).some(u => u.id === fix.arg) ? { def: withLimit(def, fix.arg ?? '', DEFAULT_LIMIT), message: `Best total is now not over ${DEFAULT_LIMIT}.` } : null
+    case 'endAll': return lastOneUnhandled(def) ? endAllFix(def) : null
+    case 'pickWinner': { const r = setWinner(def, fix.arg ?? ''); return 'error' in r ? null : { def: r.def, message: r.message } }
     case 'showValue': return C.setValue(def, fix.arg ?? '', { show: true }, `${labelOfId(def, fix.arg ?? '')} is now shown.`)
     default: return null
   }

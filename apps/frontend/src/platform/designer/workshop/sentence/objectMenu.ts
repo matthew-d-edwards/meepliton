@@ -9,11 +9,11 @@ import { addEventRule } from '../rules/addWhen'
 import { EventChoice, eventPhrase, eventWords, lastSpaceOf, spaceProps } from '../rules/events'
 import { valueIds } from '../../../../engine/values'
 import { assign, bin, call, cmd, get, hasOneOfYours, isGet, isNothing, isRef, isSomething, keyOf, lambda, lit, not, orJoin, ref } from './ast'
-import { HOOKS, dealFromTop, directionsOfBoard, faceUpStep, startPattern, writeDeal, writePattern, writeTrack } from './patterns'
+import { HOOKS, dealFromTop, directionsOfBoard, faceUpStep, readDealTo, startPattern, writeDeal, writePattern, writeTrack } from './patterns'
 import { amountKinds, generalNoun, itemsOf, pickClass, singular } from './picks'
 import { Env, HIDDEN_COLUMNS, baseEnv, envForAction, noPlayerHere, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, inputKindsOf, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { GAME } from '../model'
-import { findTotal, numberProps, readTotal } from '../total'
+import { findTotal, numberProps, preferredNumber, readTotal } from '../total'
 import { doneStep, ensureDone } from '../done'
 import { spaced } from './words'
 import { FACE, dieSets, rollOf, rollStep } from './dice'
@@ -633,6 +633,11 @@ function changesOf(def: GameDefinition, obj: { kind: ObjKind; id: string }): Whe
   return valueIds(vars).map(k => ofChoice(def, `changes:${k}`, 'A value changes', { id: 'changes', of: `${obj.id}.${k}` }))
 }
 
+/** Is the place dealt cards face down when the game starts? Steps or the text they were written as. */
+export const dealtFaceDown = (def: GameDefinition, zone: string): boolean => typeof def.setup === 'string'
+  ? new RegExp(`move\\(\\s*\\w+\\s*,\\s*${zone}\\s*\\)\\s*;\\s*reveal\\(\\s*\\w+\\s*,\\s*"nobody"`).test(def.setup)
+  : (def.setup ?? []).some(s => { const d = readDealTo(s, def); return !!d?.down && d.hand === zone })
+
 /** The events of one object. Stage events live on the stage's own Add rule. */
 export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }): WhenEntry[] {
   const out: WhenEntry[] = []
@@ -645,9 +650,12 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
       const piles = def.zones.filter(x => x.scope === 'shared' && x.id !== z.id && def.components.some(c => c.zone === x.id))
       if (z.scope === 'shared' && piles.length > 0 && !def.components.some(c => c.zone === z.id) && !keepOf(def, z.id)) {
         const from = (piles.find(x => /deck|draw|pile|stock/i.test(x.id)) ?? piles[0]).id
-        const props = numberProps(def)
-        const set: Settings = { from, to: z.id, prop: props.find(p => /point|score|value/i.test(p)) ?? props[0] ?? '', n: 17, when: 'done' }
-        const phrase = `Keep drawing from ${zoneLabel(def, from)} to ${z.label || spaced(z.id)} until its total is 17 or more`
+        // A place that was dealt cards face down shows them when everyone is done, then draws: one entry writes both.
+        const down = dealtFaceDown(def, z.id)
+        const set: Settings = { from, to: z.id, prop: preferredNumber(def), n: 17, when: 'done', ...(down ? { reveal: true } : {}) }
+        const phrase = down
+          ? `Everyone is done: turn its cards face up, then keep drawing until its total is at least 17`
+          : `Keep drawing from ${zoneLabel(def, from)} to ${z.label || spaced(z.id)} until its total is 17 or more`
         out.push({ id: 'keep', label: 'Keeps drawing', phrase, run: d => { const r = addBlock(d, KEEP, set); return 'error' in r ? null : { def: r.def, message: `Added: ${phrase}. Change the number if you like.` } } })
       }
       if (z.scope === 'shared') out.push(ofChoice(def, 'empty', 'Becomes empty', { id: 'changes', of: `count(${obj.id})` }, bin('==', ref('new'), 0), undefined, `${z.label || spaced(z.id)} becomes empty`))

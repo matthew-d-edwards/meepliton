@@ -97,7 +97,7 @@ function Entry({ path, def, v, home, canOwn, onChange, onRemove, otherIds, colum
                 <>
                   <SelectField path={`${path}.compute`} label="Total of" value={total.prop} options={[{ value: '', label: 'How many pieces' }, ...numberProps(def).map(p => ({ value: p, label: p }))]}
                     onChange={p => onChange(asTotal({ place: total.place, prop: p, ...(p !== '' && hasAlternatives(def, p) ? { limit: total.limit ?? DEFAULT_LIMIT } : {}) }))} />
-                  {total.limit !== undefined && <NumberField path={`${path}.limit`} label="Best total not over" min={-1000000} max={1000000} value={total.limit} onChange={n => onChange(asTotal({ ...total, limit: n }))} />}
+                  {(total.limit !== undefined || (total.prop !== '' && hasAlternatives(def, total.prop))) && <NumberField path={`${path}.limit`} label="Best total not over" required hint={total.limit === undefined ? 'Required' : undefined} min={-1000000} max={1000000} value={total.limit} onChange={n => onChange(asTotal({ ...total, limit: n }))} />}
                   <SelectField path={`${path}.place`} label="In" value={total.place} options={def.zones.map(z => ({ value: z.id, label: z.label || z.id }))} onChange={z => onChange(asTotal({ ...total, place: z }))} />
                 </>
               ),
@@ -132,6 +132,8 @@ export function ValueList({ path, def, owner, whose, update, startOpen = false, 
   const [open, setOpen] = useState(startOpen)
   const vars = valuesOf(def, owner)
   const game = owner.kind === 'game'
+  // A number every card carries is a column of its sheet; what a piece keeps and changes while playing is a different thing, and says so.
+  const changing = owner.kind === 'piece' && title === 'Values'
   const canOwn = owner.kind === 'piece' || (game ? owner.id === 'player' : whose === 'player')
   // A game value that changes hands leaves (or joins) the table's own boxes: a player's value shows in the player's panel.
   const write = (next: ValueDef[]): void => update(d => {
@@ -148,10 +150,10 @@ export function ValueList({ path, def, owner, whose, update, startOpen = false, 
     update(d => addDeclaredValue(d, owner, kind)?.def ?? d)
   }
   return (
-    <Group title={title}>
+    <Group title={changing ? 'Changes in play' : title}>
       {!readOnly && (
         <div className="dz-dr-row">
-          <button type="button" className="dz-quiet" aria-haspopup="listbox" aria-expanded={askAt !== null} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setAskAt({ x: r.left, y: r.bottom + 4 }) }}>+ Add a value</button>
+          <button type="button" className="dz-quiet" aria-haspopup="listbox" aria-expanded={askAt !== null} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setAskAt({ x: r.left, y: r.bottom + 4 }) }}>{changing ? '+ Add one that changes' : '+ Add a value'}</button>
           {askAt && <Picker title="Add a value" nodes={DECLARED_KINDS.map(k => ({ id: k.id, label: k.label, value: k.id }))} at={askAt} onClose={() => setAskAt(null)} onPick={n => { setAskAt(null); add(n.value as (typeof DECLARED_KINDS)[number]['id']) }} />}
         </div>
       )}

@@ -1,0 +1,913 @@
+{
+ "meta": {
+  "name": "Twenty-One M4",
+  "teams": "none",
+  "maxPlayers": 5,
+  "minPlayers": 1
+ },
+ "vars": [
+  {
+   "id": "total",
+   "show": true,
+   "label": "Total of cost",
+   "scope": "player",
+   "compute": "sum(player.hand, c => c.cost)"
+  },
+  {
+   "id": "done",
+   "show": false,
+   "label": "Done",
+   "scope": "player",
+   "initial": false
+  },
+  {
+   "id": "total2",
+   "show": true,
+   "label": "Total of cost in Dealer",
+   "scope": "shared",
+   "compute": "sum(hand2, c => c.cost)"
+  }
+ ],
+ "view": {
+  "card": {
+   "color": "card.suit == null ? null : (card.suit == \"hearts\" or card.suit == \"diamonds\" ? \"red\" : \"dark\")",
+   "label": "card.suit == null or card.rank == null ? null : card.rank + (card.suit == \"hearts\" ? \"\u2665\" : card.suit == \"diamonds\" ? \"\u2666\" : card.suit == \"clubs\" ? \"\u2663\" : \"\u2660\")"
+  }
+ },
+ "rules": [
+  {
+   "do": [
+    {
+     "op": "assign",
+     "value": {
+      "fn": "without",
+      "op": "call",
+      "args": [
+       {
+        "op": "ref",
+        "name": "order"
+       },
+       {
+        "op": "ref",
+        "name": "player"
+       }
+      ]
+     },
+     "target": {
+      "op": "ref",
+      "name": "order"
+     }
+    },
+    {
+     "op": "if",
+     "cond": {
+      "op": "binary",
+      "left": {
+       "op": "ref",
+       "name": "current"
+      },
+      "right": {
+       "op": "ref",
+       "name": "player"
+      },
+      "operator": "=="
+     },
+     "then": [
+      {
+       "op": "assign",
+       "value": {
+        "fn": "next",
+        "op": "call",
+        "args": [
+         {
+          "op": "ref",
+          "name": "player"
+         }
+        ]
+       },
+       "target": {
+        "op": "ref",
+        "name": "current"
+       }
+      }
+     ]
+    }
+   ],
+   "id": "whenAPlayerIsDone",
+   "if": {
+    "op": "binary",
+    "left": {
+     "op": "ref",
+     "name": "new"
+    },
+    "right": true,
+    "operator": "=="
+   },
+   "of": "player.done",
+   "on": "changed"
+  },
+  {
+   "do": [
+    {
+     "op": "assign",
+     "value": true,
+     "target": {
+      "op": "get",
+      "prop": "done",
+      "target": {
+       "op": "ref",
+       "name": "player"
+      }
+     }
+    }
+   ],
+   "id": "whenTotalOfCostGoesOver",
+   "if": {
+    "op": "binary",
+    "left": {
+     "op": "ref",
+     "name": "new"
+    },
+    "right": 21,
+    "operator": ">"
+   },
+   "of": "player.total",
+   "on": "changed"
+  },
+  {
+   "do": [
+    {
+     "fn": "move",
+     "op": "do",
+     "args": [
+      {
+       "fn": "take",
+       "op": "call",
+       "args": [
+        {
+         "fn": "reverse",
+         "op": "call",
+         "args": [
+          {
+           "op": "ref",
+           "name": "deck"
+          }
+         ]
+        },
+        1
+       ]
+      },
+      {
+       "op": "ref",
+       "name": "hand2"
+      }
+     ]
+    }
+   ],
+   "id": "keepDrawing",
+   "if": {
+    "op": "binary",
+    "left": {
+     "op": "binary",
+     "left": {
+      "op": "ref",
+      "name": "current"
+     },
+     "right": null,
+     "operator": "=="
+    },
+    "right": {
+     "op": "binary",
+     "left": {
+      "op": "binary",
+      "left": {
+       "op": "ref",
+       "name": "total2"
+      },
+      "right": 17,
+      "operator": "<"
+     },
+     "right": {
+      "op": "binary",
+      "left": {
+       "fn": "count",
+       "op": "call",
+       "args": [
+        {
+         "op": "ref",
+         "name": "deck"
+        }
+       ]
+      },
+      "right": 0,
+      "operator": ">"
+     },
+     "operator": "&&"
+    },
+    "operator": "&&"
+   },
+   "on": "always"
+  },
+  {
+   "do": "log(\"Dealer has finished drawing.\");\nendGame([]);",
+   "id": "stopsDrawing",
+   "if": {
+    "op": "binary",
+    "left": {
+     "op": "binary",
+     "left": {
+      "op": "ref",
+      "name": "current"
+     },
+     "right": null,
+     "operator": "=="
+    },
+    "right": {
+     "op": "unary",
+     "operand": {
+      "op": "binary",
+      "left": {
+       "op": "binary",
+       "left": {
+        "op": "ref",
+        "name": "total2"
+       },
+       "right": 17,
+       "operator": "<"
+      },
+      "right": {
+       "op": "binary",
+       "left": {
+        "fn": "count",
+        "op": "call",
+        "args": [
+         {
+          "op": "ref",
+          "name": "deck"
+         }
+        ]
+       },
+       "right": 0,
+       "operator": ">"
+      },
+      "operator": "&&"
+     },
+     "operator": "!"
+    },
+    "operator": "&&"
+   },
+   "on": "always"
+  }
+ ],
+ "setup": "shuffle(deck);\nforeach (p in players) {\n  move(take(reverse(deck), 2), p.hand);\n}\nforeach (c in take(reverse(deck), 1)) {\n  move(c, hand2);\n  reveal(c, \"nobody\");\n}\nmove(take(reverse(deck), 1), hand2);",
+ "table": {
+  "widgets": [
+   {
+    "id": "title",
+    "type": "title",
+    "wide": {
+     "h": 2,
+     "w": 8,
+     "x": 1,
+     "y": 1
+    }
+   },
+   {
+    "id": "turn",
+    "type": "turn",
+    "wide": {
+     "h": 2,
+     "w": 16,
+     "x": 9,
+     "y": 1
+    }
+   },
+   {
+    "id": "me",
+    "type": "me",
+    "wide": {
+     "h": 7,
+     "w": 16,
+     "x": 1,
+     "y": 3
+    }
+   },
+   {
+    "id": "actions",
+    "type": "actions",
+    "wide": {
+     "h": 3,
+     "w": 16,
+     "x": 1,
+     "y": 10
+    }
+   },
+   {
+    "id": "players",
+    "type": "players",
+    "wide": {
+     "h": 9,
+     "w": 8,
+     "x": 17,
+     "y": 3
+    }
+   },
+   {
+    "id": "log",
+    "type": "log",
+    "wide": {
+     "h": 5,
+     "w": 8,
+     "x": 17,
+     "y": 12
+    }
+   },
+   {
+    "id": "deck",
+    "of": "deck",
+    "type": "zone",
+    "wide": {
+     "h": 5,
+     "w": 4,
+     "x": 1,
+     "y": 13
+    }
+   },
+   {
+    "id": "hand2",
+    "of": "hand2",
+    "type": "zone",
+    "wide": {
+     "h": 5,
+     "w": 16,
+     "x": 5,
+     "y": 17
+    }
+   }
+  ]
+ },
+ "zones": [
+  {
+   "id": "deck",
+   "label": "Draw pile",
+   "scope": "shared",
+   "layout": "pile",
+   "visibility": "hidden"
+  },
+  {
+   "id": "hand",
+   "label": "Hand",
+   "scope": "player",
+   "layout": "fan",
+   "visibility": "public"
+  },
+  {
+   "id": "hand2",
+   "label": "Dealer",
+   "scope": "shared",
+   "layout": "fan",
+   "visibility": "public"
+  }
+ ],
+ "phases": [
+  {
+   "id": "play",
+   "label": "Play",
+   "active": "current",
+   "prompt": "",
+   "actions": [
+    "draw",
+    "action"
+   ]
+  }
+ ],
+ "actions": [
+  {
+   "id": "draw",
+   "input": {
+    "key": "d"
+   },
+   "label": "Hit",
+   "effect": "move(take(reverse(deck), 1), me.hand);\nlog(me.name + \": Hit\");",
+   "params": [],
+   "require": [
+    {
+     "when": "count(deck) > 0",
+     "message": "Draw pile is empty."
+    }
+   ]
+  },
+  {
+   "id": "action",
+   "label": "Stand",
+   "effect": [
+    {
+     "op": "assign",
+     "value": true,
+     "target": {
+      "op": "get",
+      "prop": "done",
+      "target": {
+       "op": "ref",
+       "name": "me"
+      }
+     }
+    }
+   ],
+   "params": [],
+   "require": []
+  }
+ ],
+ "builder": {
+  "v": 1,
+  "blocks": [
+   {
+    "id": "b1",
+    "set": {
+     "to": "hand",
+     "from": "deck",
+     "name": "Hit",
+     "refill": "",
+     "endsTurn": false,
+     "onlyStuck": false
+    },
+    "sig": "83003c5b",
+    "kind": "verb.draw",
+    "owns": {
+     "actions": [
+      "draw"
+     ]
+    }
+   },
+   {
+    "id": "b2",
+    "set": {
+     "n": 17,
+     "to": "hand2",
+     "from": "deck",
+     "prop": "cost",
+     "when": "done"
+    },
+    "sig": "17d17048",
+    "kind": "mech.keep",
+    "owns": {
+     "vars": [
+      "total2"
+     ],
+     "rules": [
+      "keepDrawing"
+     ]
+    }
+   },
+   {
+    "id": "b3",
+    "set": {
+     "place": "hand2"
+    },
+    "sig": "cd22cef5",
+    "kind": "end.keep",
+    "owns": {
+     "rules": [
+      "stopsDrawing"
+     ]
+    }
+   }
+  ]
+ },
+ "functions": [],
+ "components": [
+  {
+   "id": "cards",
+   "vars": [
+    {
+     "id": "points",
+     "max": 11,
+     "min": 1,
+     "type": "number",
+     "initial": 1
+    }
+   ],
+   "zone": "deck",
+   "count": 2,
+   "items": [
+    {
+     "id": "clubsA",
+     "props": {
+      "cost": 11,
+      "rank": "A",
+      "suit": "clubs"
+     }
+    },
+    {
+     "id": "clubs2",
+     "props": {
+      "cost": 2,
+      "rank": "2",
+      "suit": "clubs"
+     }
+    },
+    {
+     "id": "clubs3",
+     "props": {
+      "cost": 3,
+      "rank": "3",
+      "suit": "clubs"
+     }
+    },
+    {
+     "id": "clubs4",
+     "props": {
+      "cost": 4,
+      "rank": "4",
+      "suit": "clubs"
+     }
+    },
+    {
+     "id": "clubs5",
+     "props": {
+      "cost": 5,
+      "rank": "5",
+      "suit": "clubs"
+     }
+    },
+    {
+     "id": "clubs6",
+     "props": {
+      "cost": 6,
+      "rank": "6",
+      "suit": "clubs"
+     }
+    },
+    {
+     "id": "clubs7",
+     "props": {
+      "cost": 7,
+      "rank": "7",
+      "suit": "clubs"
+     }
+    },
+    {
+     "id": "clubs8",
+     "props": {
+      "cost": 8,
+      "rank": "8",
+      "suit": "clubs"
+     }
+    },
+    {
+     "id": "clubs9",
+     "props": {
+      "cost": 9,
+      "rank": "9",
+      "suit": "clubs"
+     }
+    },
+    {
+     "id": "clubs10",
+     "props": {
+      "cost": 10,
+      "rank": "10",
+      "suit": "clubs"
+     }
+    },
+    {
+     "id": "clubsJ",
+     "props": {
+      "cost": 10,
+      "rank": "J",
+      "suit": "clubs"
+     }
+    },
+    {
+     "id": "clubsQ",
+     "props": {
+      "cost": 10,
+      "rank": "Q",
+      "suit": "clubs"
+     }
+    },
+    {
+     "id": "clubsK",
+     "props": {
+      "cost": 10,
+      "rank": "K",
+      "suit": "clubs"
+     }
+    },
+    {
+     "id": "diamondsA",
+     "props": {
+      "cost": 11,
+      "rank": "A",
+      "suit": "diamonds"
+     }
+    },
+    {
+     "id": "diamonds2",
+     "props": {
+      "cost": 2,
+      "rank": "2",
+      "suit": "diamonds"
+     }
+    },
+    {
+     "id": "diamonds3",
+     "props": {
+      "cost": 3,
+      "rank": "3",
+      "suit": "diamonds"
+     }
+    },
+    {
+     "id": "diamonds4",
+     "props": {
+      "cost": 4,
+      "rank": "4",
+      "suit": "diamonds"
+     }
+    },
+    {
+     "id": "diamonds5",
+     "props": {
+      "cost": 5,
+      "rank": "5",
+      "suit": "diamonds"
+     }
+    },
+    {
+     "id": "diamonds6",
+     "props": {
+      "cost": 6,
+      "rank": "6",
+      "suit": "diamonds"
+     }
+    },
+    {
+     "id": "diamonds7",
+     "props": {
+      "cost": 7,
+      "rank": "7",
+      "suit": "diamonds"
+     }
+    },
+    {
+     "id": "diamonds8",
+     "props": {
+      "cost": 8,
+      "rank": "8",
+      "suit": "diamonds"
+     }
+    },
+    {
+     "id": "diamonds9",
+     "props": {
+      "cost": 9,
+      "rank": "9",
+      "suit": "diamonds"
+     }
+    },
+    {
+     "id": "diamonds10",
+     "props": {
+      "cost": 10,
+      "rank": "10",
+      "suit": "diamonds"
+     }
+    },
+    {
+     "id": "diamondsJ",
+     "props": {
+      "cost": 10,
+      "rank": "J",
+      "suit": "diamonds"
+     }
+    },
+    {
+     "id": "diamondsQ",
+     "props": {
+      "cost": 10,
+      "rank": "Q",
+      "suit": "diamonds"
+     }
+    },
+    {
+     "id": "diamondsK",
+     "props": {
+      "cost": 10,
+      "rank": "K",
+      "suit": "diamonds"
+     }
+    },
+    {
+     "id": "heartsA",
+     "props": {
+      "cost": 11,
+      "rank": "A",
+      "suit": "hearts"
+     }
+    },
+    {
+     "id": "hearts2",
+     "props": {
+      "cost": 2,
+      "rank": "2",
+      "suit": "hearts"
+     }
+    },
+    {
+     "id": "hearts3",
+     "props": {
+      "cost": 3,
+      "rank": "3",
+      "suit": "hearts"
+     }
+    },
+    {
+     "id": "hearts4",
+     "props": {
+      "cost": 4,
+      "rank": "4",
+      "suit": "hearts"
+     }
+    },
+    {
+     "id": "hearts5",
+     "props": {
+      "cost": 5,
+      "rank": "5",
+      "suit": "hearts"
+     }
+    },
+    {
+     "id": "hearts6",
+     "props": {
+      "cost": 6,
+      "rank": "6",
+      "suit": "hearts"
+     }
+    },
+    {
+     "id": "hearts7",
+     "props": {
+      "cost": 7,
+      "rank": "7",
+      "suit": "hearts"
+     }
+    },
+    {
+     "id": "hearts8",
+     "props": {
+      "cost": 8,
+      "rank": "8",
+      "suit": "hearts"
+     }
+    },
+    {
+     "id": "hearts9",
+     "props": {
+      "cost": 9,
+      "rank": "9",
+      "suit": "hearts"
+     }
+    },
+    {
+     "id": "hearts10",
+     "props": {
+      "cost": 10,
+      "rank": "10",
+      "suit": "hearts"
+     }
+    },
+    {
+     "id": "heartsJ",
+     "props": {
+      "cost": 10,
+      "rank": "J",
+      "suit": "hearts"
+     }
+    },
+    {
+     "id": "heartsQ",
+     "props": {
+      "cost": 10,
+      "rank": "Q",
+      "suit": "hearts"
+     }
+    },
+    {
+     "id": "heartsK",
+     "props": {
+      "cost": 10,
+      "rank": "K",
+      "suit": "hearts"
+     }
+    },
+    {
+     "id": "spadesA",
+     "props": {
+      "cost": 11,
+      "rank": "A",
+      "suit": "spades"
+     }
+    },
+    {
+     "id": "spades2",
+     "props": {
+      "cost": 2,
+      "rank": "2",
+      "suit": "spades"
+     }
+    },
+    {
+     "id": "spades3",
+     "props": {
+      "cost": 3,
+      "rank": "3",
+      "suit": "spades"
+     }
+    },
+    {
+     "id": "spades4",
+     "props": {
+      "cost": 4,
+      "rank": "4",
+      "suit": "spades"
+     }
+    },
+    {
+     "id": "spades5",
+     "props": {
+      "cost": 5,
+      "rank": "5",
+      "suit": "spades"
+     }
+    },
+    {
+     "id": "spades6",
+     "props": {
+      "cost": 6,
+      "rank": "6",
+      "suit": "spades"
+     }
+    },
+    {
+     "id": "spades7",
+     "props": {
+      "cost": 7,
+      "rank": "7",
+      "suit": "spades"
+     }
+    },
+    {
+     "id": "spades8",
+     "props": {
+      "cost": 8,
+      "rank": "8",
+      "suit": "spades"
+     }
+    },
+    {
+     "id": "spades9",
+     "props": {
+      "cost": 9,
+      "rank": "9",
+      "suit": "spades"
+     }
+    },
+    {
+     "id": "spades10",
+     "props": {
+      "cost": 10,
+      "rank": "10",
+      "suit": "spades"
+     }
+    },
+    {
+     "id": "spadesJ",
+     "props": {
+      "cost": 10,
+      "rank": "J",
+      "suit": "spades"
+     }
+    },
+    {
+     "id": "spadesQ",
+     "props": {
+      "cost": 10,
+      "rank": "Q",
+      "suit": "spades"
+     }
+    },
+    {
+     "id": "spadesK",
+     "props": {
+      "cost": 10,
+      "rank": "K",
+      "suit": "spades"
+     }
+    }
+   ]
+  }
+ ],
+ "schemaVersion": 5
+}

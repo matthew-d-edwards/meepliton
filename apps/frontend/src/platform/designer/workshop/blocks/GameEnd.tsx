@@ -73,12 +73,13 @@ export function WinnerBlocks() {
   }
   const hasFix = (kind: string): boolean => { const s = kindOf(kind)?.start(def); return !!s && 'reason' in s && needOf(s.reason).fix !== null }
   const stuck = (kind: string): string | null => { const s = kindOf(kind)?.start(def); return s && 'reason' in s && needOf(s.reason).fix === null ? s.reason : null }
+  const winnerFixKind = (d: typeof def): boolean => { const s = kindOf('win.beats')?.start(d); return !!s && !('reason' in s) }
   const k0 = winner ? kindOf(winner.kind) : undefined
   return (
     <section className="dz-bk-wrap" aria-label="Who wins">
       {!readOnly && (
         <div className="dz-bk-tiles" role="group" aria-label="Who wins">
-          {kindsIn('winner').map(k => {
+          {[...kindsIn('winner')].sort((a, b) => Number(b.kind === 'win.beats' && unset && !!winnerFixKind(def)) - Number(a.kind === 'win.beats' && unset && !!winnerFixKind(def))).map(k => {
             const on = winner?.kind === k.kind || (k.kind === 'win.ender' && !winner && !unset && !madeWinner)
             const h = winner ? undefined : madeFor(k.kind)
             const why = !on && !h ? stuck(k.kind) : null

@@ -3,11 +3,11 @@
 // A dealer who draws to 17, a market that is topped up to 5, a bank that takes cards until it holds enough.
 import type { GameDefinition, RuleDef } from '../../../../../engine/types'
 import { andJoin, ref } from '../../sentence/ast'
-import { dealFromTop } from '../../sentence/patterns'
-import { findTotal, numberProps, totalVar } from '../../total'
+import { dealFromTop, faceUpStep } from '../../sentence/patterns'
+import { findTotal, numberProps, preferredNumber, totalVar } from '../../total'
 import { KEEP, nobodyActs, wantsMore } from './keepRule'
 import type { BlockKind, Output } from '../types'
-import { choice, hasZone, int, number, opts, pickZone, shared, str } from './kit'
+import { bool, choice, hasZone, int, number, opts, pickZone, shared, str, yesno } from './kit'
 
 const WHEN = [{ value: 'done', label: 'Everyone is done' }, { value: 'always', label: 'At any time' }]
 
@@ -24,8 +24,7 @@ export const keep: BlockKind = {
   start: d => {
     if (shared(d).length < 2) return { reason: 'Add a pile and a place first' }
     const from = pickZone(shared(d), /deck|draw|pile|stock/i)
-    const props = numberProps(d)
-    return { set: { from, to: pickZone(shared(d), /dealer|bank|market|table|row/i, from), prop: props.find(p => /point|score|value/i.test(p)) ?? props[0] ?? '', n: 17, when: 'done' } }
+    return { set: { from, to: pickZone(shared(d), /dealer|bank|market|table|row/i, from), prop: preferredNumber(d), n: 17, when: 'done' } }
   },
   controls: (d, s) => [
     choice('from', 'Keep drawing from', opts(shared(d)), str(s, 'from')),
@@ -33,6 +32,7 @@ export const keep: BlockKind = {
     choice('prop', 'until the total of', [{ value: '', label: 'How many pieces' }, ...numberProps(d).map(p => ({ value: p, label: p }))], str(s, 'prop')),
     number('n', 'is at least', -1000000, 1000000, int(s, 'n', 17)),
     choice('when', 'Starts when', WHEN, str(s, 'when', 'done')),
+    yesno('reveal', 'Turn its cards face up first', bool(s, 'reveal', false)),
   ],
   generate(ctx, s): Output | { error: string } {
     const from = str(s, 'from'); const to = str(s, 'to'); const prop = str(s, 'prop'); const when = str(s, 'when', 'done'); const n = int(s, 'n', 17)
@@ -45,7 +45,9 @@ export const keep: BlockKind = {
       if: when === 'done' ? andJoin([nobodyActs(), wantsMore(from, n, t.id)]) : wantsMore(from, n, t.id),
       do: [dealFromTop(ref(from), ref(to), 1)],
     }
-    return { rules: [rule], ...(t.vars.length > 0 ? { vars: t.vars } : {}) }
+    // Cards dealt face down are turned up once, when the last player is done, before the drawing starts.
+    const up: RuleDef[] = bool(s, 'reveal', false) && when === 'done' ? [{ id: ctx.id('rules', 'turnItsCardsUp'), on: 'turn', if: nobodyActs(), do: [faceUpStep(ref(to))] }] : []
+    return { rules: [...up, rule], ...(t.vars.length > 0 ? { vars: t.vars } : {}) }
   },
 }
 

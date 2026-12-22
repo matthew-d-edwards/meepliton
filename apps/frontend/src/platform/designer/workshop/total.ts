@@ -15,17 +15,27 @@ export function hasAlternatives(d: GameDefinition, prop: string): boolean {
   return d.components.some(c => alt(c.props?.[prop]) || alt((c.product as Record<string, unknown> | undefined)?.[prop]) || (c.items ?? []).some(it => alt((it.props as Record<string, unknown> | undefined)?.[prop])))
 }
 
-/** Piece properties with a number in them, across every piece type. */
+/** Piece properties with a number in them, across every piece type: the one an existing total already adds up first, then columns, then values that change in play. */
 export function numberProps(d: GameDefinition): string[] {
-  const out = new Set<string>()
-  const scan = (o: Record<string, unknown> | undefined): void => { for (const [k, v] of Object.entries(o ?? {})) if (typeof v === 'number' || (Array.isArray(v) && v.length > 0 && v.every(x => typeof x === 'number'))) out.add(k) }
+  const cols = new Set<string>()
+  const vals = new Set<string>()
+  const scan = (o: Record<string, unknown> | undefined): void => { for (const [k, v] of Object.entries(o ?? {})) if (typeof v === 'number' || (Array.isArray(v) && v.length > 0 && v.every(x => typeof x === 'number'))) cols.add(k) }
   for (const c of d.components) {
     scan(c.props)
     scan(c.product as Record<string, unknown> | undefined)
     for (const it of c.items ?? []) scan(it.props as Record<string, unknown> | undefined)
-    for (const v of c.vars ?? []) if (isNumberValue(v)) out.add(v.id)
+    for (const v of c.vars ?? []) if (isNumberValue(v) && !cols.has(v.id)) vals.add(v.id)
   }
-  return [...out]
+  for (const k of cols) vals.delete(k)
+  const used = new Set((d.vars ?? []).map(v => readTotal(d, v)?.prop).filter((p): p is string => !!p))
+  return [...[...cols, ...vals].filter(p => used.has(p)), ...cols, ...vals].filter((p, i, a) => a.indexOf(p) === i)
+}
+
+/** The number a new total should add up: one an existing total already uses, else one named like points, else the first. */
+export function preferredNumber(d: GameDefinition): string {
+  const list = numberProps(d)
+  const used = (d.vars ?? []).map(v => readTotal(d, v)?.prop).find((p): p is string => !!p && list.includes(p))
+  return used ?? list.find(p => /point|score|value/i.test(p)) ?? list[0] ?? ''
 }
 
 const where = (d: GameDefinition, place: string): string => `${d.zones.find(z => z.id === place)?.scope === 'player' ? 'player.' : ''}${place}`
@@ -41,6 +51,16 @@ export function readTotal(d: GameDefinition, v: Pick<VarDef, 'scope' | 'compute'
   const [place, prop] = m[1] !== undefined ? [m[1], ''] : [m[2], m[3]]
   const t: Total = { place: place.replace(/^player\./, ''), prop, ...(m[4] !== undefined ? { limit: Number(m[4]) } : {}) }
   return totalCompute(d, t) === v.compute && d.zones.some(z => z.id === t.place && z.scope === v.scope) ? t : null
+}
+
+/** The total value `id` with "Best total not over" set (or cleared). */
+export function withLimit(d: GameDefinition, id: string, limit: number | undefined): GameDefinition {
+  return { ...d, vars: d.vars.map(v => { const t = v.id === id ? readTotal(d, v) : null; return t ? { ...v, compute: totalCompute(d, { ...t, limit }) } : v }) }
+}
+
+/** Totals over a column where some piece counts as one of several numbers, and nobody said what the best total may not pass. */
+export function unlimitedTotals(d: GameDefinition): { id: string; index: number }[] {
+  return d.vars.flatMap((v, index) => { const t = readTotal(d, v); return t && t.prop !== '' && t.limit === undefined && hasAlternatives(d, t.prop) ? [{ id: v.id, index }] : [] })
 }
 
 /** The value that already adds up exactly this, if there is one. */

@@ -96,7 +96,7 @@ export function TrySection({
 
   const jump: JumpToSource = (path, ruleId) => trying.jumpToSource(path, ruleId)
 
-  const startOver = (): void => { t.startAgain(); announce('Started over') }
+  const startOver = (): void => { t.startAgain(); announce('Same cards again') }
   const count = insightCount(def, t)
   const stuckEntries = check.entries.filter(e => e.kind === 'stuck' || e.kind === 'limit')
 

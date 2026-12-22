@@ -1,4 +1,5 @@
 import { trapTab } from './trapFocus'
+import { useNoWheelNumbers } from './noWheelNumbers'
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useTheme } from '@meepliton/ui'
@@ -108,6 +109,7 @@ function changedSections(a: GameDefinition, b: GameDefinition): SectionId[] {
 const sectionRoot = (k: Thing['kind']): keyof GameDefinition => (sectionOf(k)?.root ?? 'components')
 
 export default function WorkshopPage() {
+  useNoWheelNumbers()
   const ruleText = useRuleText()
   const { id = '' } = useParams()
   const navigate = useNavigate()

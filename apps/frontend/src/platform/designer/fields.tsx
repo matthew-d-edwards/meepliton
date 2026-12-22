@@ -92,16 +92,18 @@ interface NumberProps {
   path: string
   label: string
   hint?: string
-  value: number
+  /** Undefined shows an empty box. */
+  value: number | undefined
+  required?: boolean
   min?: number
   max?: number
   onChange: (v: number) => void
 }
 
-export function NumberField({ path, label, hint, value, min, max, onChange }: NumberProps) {
-  const [draft, setDraft] = useState(String(value))
+export function NumberField({ path, label, hint, value, required, min, max, onChange }: NumberProps) {
+  const [draft, setDraft] = useState(value === undefined ? '' : String(value))
   useEffect(() => {
-    setDraft(prev => (Number(prev) === value ? prev : String(value)))
+    setDraft(prev => (Number(prev) === value ? prev : value === undefined ? '' : String(value)))
   }, [value])
   return (
     <Field path={path} label={label} hint={hint}>
@@ -114,7 +116,9 @@ export function NumberField({ path, label, hint, value, min, max, onChange }: Nu
           min={min}
           max={max}
           readOnly={a.readOnly}
-          aria-invalid={a.invalid || undefined}
+          required={required}
+          aria-required={required || undefined}
+          aria-invalid={a.invalid || (required && value === undefined) || undefined}
           aria-describedby={a.describedBy}
           onChange={e => {
             setDraft(e.target.value)

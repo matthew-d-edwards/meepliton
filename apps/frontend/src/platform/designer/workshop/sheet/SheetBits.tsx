@@ -38,6 +38,19 @@ export function IconBtn({ icon, label, onClick, disabled, why, text }: { icon: S
 /** `ask`: choosing it opens its own few fields in the same box (given a way to close it) instead of acting at once. */
 export interface MenuItem { id: string; label: string; onSelect: () => void; disabled?: boolean; ask?: (done: () => void) => ReactNode }
 
+/** The name of a new column, asked before the column exists. Says why when the name cannot be used. */
+export function ColumnName({ onAdd }: { onAdd: (name: string) => string }) {
+  const [name, setName] = useState('')
+  const [bad, setBad] = useState('')
+  return (
+    <form className="dz-ps-ask" aria-label="New column" onSubmit={e => { e.preventDefault(); setBad(onAdd(name)) }}>
+      <label className="dz-ps-many"><span>Name</span><input type="text" value={name} placeholder="points" aria-label="Column name" onChange={e => { setName(e.target.value); setBad('') }} /></label>
+      {bad && <span className="dz-ps-note" role="alert">{bad}</span>}
+      <button type="submit" className="btn btn-primary btn-sm dz-tap" disabled={name.trim() === ''}>Add</button>
+    </form>
+  )
+}
+
 /** A button that opens a short list of choices. Arrow keys move, Escape closes and gives focus back. */
 export function PopList({ icon, label, text, items, disabled }: { icon: SheetIconName; label: string; text?: string; items: MenuItem[]; disabled?: boolean }) {
   const [open, setOpen] = useState(false)

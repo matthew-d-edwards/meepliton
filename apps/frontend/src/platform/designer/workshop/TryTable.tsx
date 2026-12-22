@@ -4,7 +4,9 @@ import { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, React
 import CustomGame from '../../../games/custom/components/CustomGame'
 import type { CustomView, Diagnostic, GameDefinition } from '../../../engine/types'
 import { EditHost, EditHostContext } from '../../../games/custom/EditHostContext'
-import { explain as explainProblem } from './problemWords'
+import { explain as explainProblem, problemsOf } from './problemWords'
+import { useWorkshop } from './ctx'
+import { runFix } from './FirstProblem'
 import { seatPlayerId, type ExplainEntry, type TraceEntry } from './previewApi'
 import type { TryState } from './useTry'
 import type { JumpToSource } from './TryInsight'
@@ -135,7 +137,7 @@ export function TryControls({ t, seats, view, follow, onFollow, onSeat, players,
     </label>
   )
   const editBtn = <button type="button" className="dz-quiet try-btn" aria-pressed={edit} onClick={() => onEditMode(!edit)}><Glyph name="pencil" /> Edit</button>
-  const startOver = <><button type="button" className="dz-quiet try-btn" onClick={onStartOver}>Start over</button><button type="button" className="dz-quiet try-btn" onClick={t.newShuffle}>New shuffle</button></>
+  const startOver = <><button type="button" className="dz-quiet try-btn" onClick={onStartOver}>Same cards again</button><button type="button" className="dz-quiet try-btn" onClick={t.newShuffle}>New shuffle</button></>
   const playOut = <button type="button" className="dz-quiet try-btn" onClick={onPlayOut} disabled={!!view?.result}>{playingOut ? 'Stop' : 'Play it out'}</button>
   const stepBack = <button type="button" className="dz-quiet try-btn" disabled={t.moves.length === 0} title={t.moves.length === 0 ? 'No moves yet' : undefined} onClick={t.stepBack}>Step back</button>
   const timePass = (inl: boolean): ReactNode => hasClocks && (
@@ -282,6 +284,7 @@ const TRY_MIN_FIT = 0.4
 
 export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProblems, zoom, edit, onEdit, onFree, onPlace, ask, top }: TableProps) {
   const phone = useMediaQuery('(max-width: 699px)')
+  const ws = useWorkshop()
   const { boxRef, stageRef, fitting, layoutW, scale, stageH } = useStageScale({ zoom, minFit: TRY_MIN_FIT, mode: 'whole', content: view })
   const rejection = useMemo(() => (t.refusal ? { id: t.refusal.id, reason: t.refusal.reason } : null), [t.refusal])
   const winners = view?.result?.winners.map(id => view.players.find(p => p.id === id)?.name ?? id) ?? []
@@ -346,8 +349,11 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
     const th = edit ? thingAt(e.target as Element) : null
     if (th) { e.preventDefault(); e.stopPropagation(); onEdit(th, !!(e.target as Element).closest('[data-facedown]')) }
   }
+  // The engine's "nobody is left to act" is said in the designer's words, with the fix the to-do list has.
+  const stuck = !!refusal && /nobody is left to act/i.test(refusal.reason)
+  const todo = stuck ? problemsOf(def, []).find(p => p.code === 'everyone-done') : undefined
   const nothingDue = !!refusal && /nothing is due yet/i.test(refusal.reason)
-  const ruleFault = !!refusal && /(could not|cannot be|went wrong|error|failed|unknown|invalid)/i.test(refusal.reason) && !nothingDue
+  const ruleFault = !stuck && !!refusal && /(could not|cannot be|went wrong|error|failed|unknown|invalid)/i.test(refusal.reason) && !nothingDue
   return (
     <div className="try-table">
       {/* The table below also says it (in its own live notice), so these are not live regions: they would be read twice. */}
@@ -359,7 +365,15 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
       )}
       {t.dropped && <div className="try-msg" role="status"><p>Replayed {t.dropped.kept} of {t.dropped.total} moves</p></div>}
       {refusal && nothingDue && <div className="try-msg"><p><span aria-hidden="true">{'\u25B2'} </span><strong>Nothing due yet.</strong> Try a longer wait.</p></div>}
-      {refusal && !nothingDue && (
+      {stuck && (
+        <div className="try-msg try-msg-bad" role="alert">
+          <p>
+            <span aria-hidden="true">{'\u25B2'} </span><strong>Nobody is left to act.</strong> {todo ? 'Nothing happens when everyone is done.' : 'Nothing is waiting.'}{' '}
+            {todo?.fix && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={e => runFix(ws.commit, def, todo, e.currentTarget)}>{todo.fix.label}</button>}
+          </p>
+        </div>
+      )}
+      {refusal && !nothingDue && !stuck && (
         <div className={`try-msg${ruleFault ? ' try-msg-bad' : ''}`}>
           <p>
             <span aria-hidden="true">{'\u25B2'} </span>
@@ -372,7 +386,7 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
         <div className="try-msg try-msg-over">
           <p><strong>Game over.</strong> {winners.length > 0 ? `Winner${winners.length > 1 ? 's' : ''}: ${winners.join(', ')}` : 'Draw'}</p>
           <p>
-            <button type="button" className="dz-quiet" onClick={onStartOver}>Start over</button>{' '}
+            <button type="button" className="dz-quiet" onClick={onStartOver}>Same cards again</button>{' '}
             <button type="button" className="dz-quiet" onClick={t.newShuffle}>New shuffle</button>{' '}
             <button type="button" className="dz-quiet" disabled={t.moves.length === 0} title={t.moves.length === 0 ? 'No moves yet' : undefined} onClick={t.stepBack}>Step back</button>
           </p>

@@ -3,7 +3,7 @@
 import type { GameDefinition } from '../../../../../engine/types'
 import type { Question } from '../../recipes'
 import type { BlockKind, GenCtx, Output, Settings } from '../types'
-import { findTotal, numberProps, totalVar } from '../../total'
+import { findTotal, numberProps, preferredNumber, totalVar } from '../../total'
 import { optionsOf, playerPlaces, playerValues } from './end'
 
 const str = (s: Settings, k: string): string => String(s[k] ?? '')
@@ -64,9 +64,9 @@ export const winFewest = byValue('win.fewest', 'Fewest', '\u25BC', 'The player w
 export const winPoints: BlockKind = {
   kind: 'win.points', group: 'winner', title: 'Highest total', icon: '\u03A3', tip: 'Add up a number on the pieces each player keeps in a place; the highest total wins, and each total shows on the table',
   start: d => {
-    const places = playerPlaces(d); const props = numberProps(d)
+    const places = playerPlaces(d)
     if (places.length === 0) return { reason: 'Add a place for each player first' }
-    return { set: { place: places.find(z => /kept|won|taken|score|hand/i.test(z.id))?.id ?? places[0].id, prop: props.find(p => /point|score|value/i.test(p)) ?? props[0] ?? '', tie: '' } }
+    return { set: { place: places.find(z => /kept|won|taken|score|hand/i.test(z.id))?.id ?? places[0].id, prop: preferredNumber(d), tie: '' } }
   },
   controls: (d, s): Question[] => [
     { id: 'prop', label: 'Total of', kind: 'choice', options: [{ value: '', label: 'How many pieces' }, ...numberProps(d).map(p => ({ value: p, label: p }))], default: str(s, 'prop') },

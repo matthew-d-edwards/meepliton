@@ -114,7 +114,7 @@ function boardsOf(def: GameDefinition, piece: string): Set<string> {
 function eventTouches(def: GameDefinition, ev: EventRead, t: Thing): boolean {
   const mine = (x: string | undefined): boolean => x !== undefined && x.startsWith(`${t.id}.`)
   switch (t.kind) {
-    case 'place': return ev.place === t.id || ev.of === `count(${t.id})` || mine(ev.of) || (ev.id === 'always' && namesIn(ev.rest).has(t.id))
+    case 'place': return ev.place === t.id || ev.of === `count(${t.id})` || mine(ev.of) || (ev.id === 'always' && reachableFrom(def, ev.rest).has(t.id))
     case 'space': return ev.place === t.id
     case 'board': {
       const b = (def.boards ?? []).find(x => x.id === t.id)

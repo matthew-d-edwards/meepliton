@@ -22,7 +22,7 @@ import { SheetGrid, rangeOf } from './SheetGrid'
 import type { Edit, Sel } from './SheetGrid'
 import { setPerPlayer, startsWrong } from './pieceFlags'
 import { placementsOf, settlePlacing, startInPlace, startOn, startOns } from '../boardEdit/placing'
-import { IconBtn, PasteBox, PopList } from './SheetBits'
+import { ColumnName, IconBtn, PasteBox, PopList } from './SheetBits'
 import type { MenuItem } from './SheetBits'
 import type { SheetModel } from './sheetModel'
 import {
@@ -50,6 +50,8 @@ function SheetBody({ def, index, update, readOnly, base, shown }: { def: GameDef
   const [sel, setSel] = useState<Sel>({ a: { r: 0, c: 0 }, f: { r: 0, c: 0 } })
   const [edit, setEdit] = useState<Edit | null>(null)
   const [status, setStatus] = useState('')
+  /** A refusal the designer must see (a name that cannot be used), until the next change. */
+  const [warn, setWarn] = useState('')
   const [pasteOpen, setPasteOpen] = useState(false)
 
   const model: SheetModel = useMemo(() => ({ ...base, columns: [...base.columns, ...pending.filter(c => !base.columns.includes(c))] }), [base, pending])
@@ -79,6 +81,7 @@ function SheetBody({ def, index, update, readOnly, base, shown }: { def: GameDef
   }
   const apply = (next: SheetModel, msg?: string, after?: (d: GameDefinition) => GameDefinition): void => {
     cur.current = next
+    setWarn('')
     setPending(next.columns.filter(c => !next.rows.some(r => r.props?.[c] !== undefined)))
     update(d => {
       const nd = { ...d, components: d.components.map((s, i) => (i === index ? writeSheet(s, next, namingColumns(next, shown)) : s)) }
@@ -100,9 +103,9 @@ function SheetBody({ def, index, update, readOnly, base, shown }: { def: GameDef
     if (r < 0) {
       if (ref.k !== 'prop') return
       const named = sanitizeProp(text)
-      if (named !== ref.name && values.includes(named)) { setStatus(`\u201C${named}\u201D is already a value of this piece. Pick another name.`); return }
+      if (named !== ref.name && values.includes(named)) { setWarn(`\u201C${named}\u201D already changes in play on this piece. Pick another name.`); return }
       const next = renameColumn(m, ref.name, text)
-      if (!next) { setStatus('That column name is not available.'); return }
+      if (!next) { setWarn('That column name is not available.'); return }
       if (next !== m) apply(next, `Column renamed to ${text.trim()}`)
       return
     }
@@ -174,13 +177,17 @@ function SheetBody({ def, index, update, readOnly, base, shown }: { def: GameDef
     return { ...m, count: 1, rows: m.rows.map(r => { const n = { ...r }; delete n.count; return n }) }
   }
 
-  const newColumn = (name: string): void => {
-    const m = addColumn(cur.current, name, values)
+  /** A new column is named first, by the designer: nothing is added until it has a name. */
+  const newColumn = (text: string): string => {
+    const named = sanitizeProp(text)
+    if (named === '') return 'Type a name'
+    if (values.includes(named)) return `\u201C${named}\u201D already changes in play on this piece. Pick another name.`
+    const m = addColumn(cur.current, named, values)
     const added = m.columns[m.columns.length - 1]
     apply(m, `Column ${added} added`)
     const c = columnRefs(m, showCount).findIndex(x => x.k === 'prop' && x.name === added)
     setSel({ a: { r: -1, c }, f: { r: -1, c } })
-    setEdit({ r: -1, c, draft: added })
+    return ''
   }
 
   const addPreset = (id: string, label: string, input: PresetInput): void => {
@@ -199,16 +206,11 @@ function SheetBody({ def, index, update, readOnly, base, shown }: { def: GameDef
     onSelect: () => addPreset(p.id, p.label, {}),
   }))
 
-  const columnItems: MenuItem[] = [
-    { id: 'new', label: 'New column', onSelect: () => newColumn('column') },
-    { id: 'cost', label: 'Cost', onSelect: () => newColumn('cost') },
-    { id: 'colour', label: 'Colour', onSelect: () => newColumn('colour') },
-    { id: 'picture', label: 'Picture', onSelect: () => newColumn('picture') },
-  ]
+  const columnItems: MenuItem[] = [{ id: 'new', label: 'Add column', ask: done => <ColumnName onAdd={t => { const bad = newColumn(t); if (bad === '') done(); return bad }} /> , onSelect: () => undefined }]
 
   const moreItems: MenuItem[] = [
     { id: 'paste', label: 'Paste from a spreadsheet', onSelect: () => setPasteOpen(true) },
-    ...columnItems.map(c => ({ ...c, id: `col:${c.id}`, label: `Add column: ${c.label}` })),
+    ...columnItems,
     { id: 'rename', label: 'Rename column', disabled: colRef?.k !== 'prop', onSelect: colOps.rename },
     { id: 'fill', label: 'Fill down (Ctrl+D)', disabled: colRef?.k === 'name', onSelect: fill },
     { id: 'colDel', label: 'Remove column', disabled: colRef?.k === 'name' || colRef === undefined, onSelect: colOps.remove },
@@ -222,6 +224,14 @@ function SheetBody({ def, index, update, readOnly, base, shown }: { def: GameDef
   const perHelp = useHelp('Each player gets their own set')
   const startHelp = useHelp('Where the pieces start')
 
+  // A deck's count reads "\u00D7 [1] decks" first, so it is not taken for part of "Each player".
+  const count = (
+    <label className="dz-ps-ctl-name dz-ps-gets">{decks ? '\u00D7' : set.scope === 'player' ? 'gets' : 'Count'}
+      <input type="number" className="dz-ps-num" min={1} max={500} value={model.count} disabled={readOnly} aria-label={decks ? 'How many decks' : set.scope === 'player' ? 'How many each player gets' : 'How many'}
+        onChange={e => { const n = Math.max(1, Math.min(500, Math.round(Number(e.target.value)) || 1)); apply({ ...clearCounts(cur.current), count: n }) }} />
+      {decks ? <span className="dz-ps-none"> {model.count === 1 ? 'deck' : 'decks'}</span> : nR > 1 && <span className="dz-ps-none"> of each</span>}
+    </label>
+  )
   return (
     <div className="dz-ps" data-readonly={readOnly || undefined}>
       {!readOnly && isStandardDeck(model) && <DeckStart onPick={addPreset} />}
@@ -243,6 +253,7 @@ function SheetBody({ def, index, update, readOnly, base, shown }: { def: GameDef
       {!readOnly && model.columns.filter(c => numberProps(def).includes(c) && model.rows.some(r => typeof r.props?.[c] === 'number')).map(c => <TotalOffer key={c} def={def} prop={c} />)}
 
       <div className="dz-ps-foot">
+        {decks && count}
         {set.scope === 'player' || !readOnly ? (
           <label className="dz-check dz-ps-per" title="Each player gets their own set">
             <input type="checkbox" checked={set.scope === 'player'} disabled={readOnly} aria-describedby={[perHelp.id, note ? 'dz-ps-note' : undefined].filter(Boolean).join(' ') || undefined}
@@ -250,11 +261,7 @@ function SheetBody({ def, index, update, readOnly, base, shown }: { def: GameDef
           </label>
         ) : null}
         {perHelp.node}
-        <label className="dz-ps-ctl-name dz-ps-gets">{decks ? '\u00D7' : set.scope === 'player' ? 'gets' : 'Count'}
-          <input type="number" className="dz-ps-num" min={1} max={500} value={model.count} disabled={readOnly} aria-label={decks ? 'How many decks' : set.scope === 'player' ? 'How many each player gets' : 'How many'}
-            onChange={e => { const n = Math.max(1, Math.min(500, Math.round(Number(e.target.value)) || 1)); apply({ ...clearCounts(cur.current), count: n }) }} />
-          {decks ? <span className="dz-ps-none"> {model.count === 1 ? 'deck' : 'decks'}</span> : nR > 1 && <span className="dz-ps-none"> of each</span>}
-        </label>
+        {!decks && count}
         <label className="dz-ps-ctl-name" htmlFor="dz-ps-zone" title="Where the pieces start">in</label>
         {startHelp.node}
         <select id="dz-ps-zone" className="dz-ps-sel" aria-describedby={startHelp.id} value={placed ? `on:${placed.id}` : set.zone} disabled={readOnly}
@@ -281,6 +288,7 @@ function SheetBody({ def, index, update, readOnly, base, shown }: { def: GameDef
       </div>
 
       <p className="sr-only" role="status" aria-live="polite">{status}</p>
+      {warn && <p className="dz-ps-note" role="alert">{warn}</p>}
       {guard && (() => {
         const uses = guard.dropped.flatMap(c => usesOfColumn(becomes(guard.next, guard.after), c))
         const n = uniqueUses(uses).length
