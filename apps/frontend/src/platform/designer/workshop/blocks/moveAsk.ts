@@ -49,7 +49,7 @@ const withHand = (def: GameDefinition, o: Offer): GameDefinition =>
 /** A move of this piece from here to there the game has already (a move's, or steps on a turn or a button): a second is not added beside it. */
 export function movedAlready(d: GameDefinition, o: Offer, from: string, to: string, piece: string): { name: string; thing: Thing } | null {
   const track = !!trackOf(d, to)
-  const made = blocksOf(d).find(b => b.kind === MOVE && b.set.to === to && (track ? b.set.piece === piece : b.set.from === from) && b.set.stage === o.stage)
+  const made = blocksOf(d).find(b => b.kind === MOVE && b.set.to === to && (track ? b.set.piece === piece : b.set.from === from) && (b.set.stage ?? d.phases[0]?.id) === (o.stage ?? d.phases[0]?.id))
   const move = made && d.actions.find(a => made.owns.actions?.includes(a.id) && a.input !== undefined)
   if (move) return { name: move.label || move.id, thing: { kind: 'action', id: move.id } }
   if (!track) return null

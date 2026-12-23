@@ -501,3 +501,21 @@ describe('a rule the game cannot read says why and where', () => {
     expect(p.text).toMatch(/^Not written in a way the game understands/)
   })
 })
+
+describe('a game end that names nobody', () => {
+  // In a rule about a piece that moved nobody is acting, so "you" is no player: the engine refuses it mid game.
+  const rule = { id: 'r', on: 'moved', do: [{ op: 'do', fn: 'endGame', args: [{ op: 'list', items: [{ op: 'ref', name: 'me' }] }] }] }
+  const def = { schemaVersion: 5, meta: { name: 'T', minPlayers: 2, maxPlayers: 4 }, components: [], zones: [], vars: [], actions: [], rules: [rule], phases: [{ id: 'play', label: 'Play', actions: [] }] } as unknown as GameDefinition
+  it('is in the to-do list at once, and its fix names the piece\u2019s owner', () => {
+    const p = ownProblems(def).find(x => x.code === 'end-no-player')!
+    expect(p.fix?.label).toBe('Name the piece\u2019s owner')
+    const fixed = applyFix(def, p)!.def
+    expect(JSON.stringify(fixed.rules)).toContain('"prop":"owner"')
+    expect(ownProblems(fixed).map(x => x.code)).not.toContain('end-no-player')
+  })
+  it('text rules too', () => {
+    const text = { ...def, rules: [{ id: 'r', on: 'turn', do: 'log(me.name);\nendGame([me]);' }] } as GameDefinition
+    const fixed = applyFix(text, ownProblems(text).find(x => x.code === 'end-no-player')!)!.def
+    expect(fixed.rules![0].do).toBe('log(me.name);\nendGame([current]);')
+  })
+})

@@ -92,7 +92,7 @@ function MovePrompt({ offer, text, yes, no }: Ask) {
       )}
       {'error' in will ? <p role="alert">{will.error}</p> : <Also lines={will.also} />}
       <p className="try-offer-go">{there
-        ? <button type="button" className="btn btn-primary btn-sm dz-tap" onClick={() => { no?.(); ws.select(there.thing); ws.goSection('rules') }}>Change {there.name}?</button>
+        ? <button type="button" className="btn btn-primary btn-sm dz-tap" onClick={() => { no?.(); ws.goSection('rules'); ws.select(there.thing) }}>Change {there.name}?</button>
         : <button type="submit" className="btn btn-primary btn-sm dz-tap" disabled={readOnly || 'error' in will}>Add this move</button>}{no && <>{' '}<button type="button" className="dz-quiet" onClick={no}>Not now</button></>}</p>
     </form>
   )

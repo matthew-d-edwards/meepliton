@@ -218,6 +218,10 @@ describe('a race on a track', () => {
     expect(r.def.builder?.blocks?.map(b => [b.kind, b.set.one])).toEqual([['end.all', true]])
     expect(r.def.rules?.[0].if).toContain('> 0')
   })
+  it('track spaces are numbered from 1 wherever one is named', () => {
+    const painted = { ...race, boards: [{ ...race.boards![0], spaces: [{ id: '4', props: { shade: 'Coin' } }] }] } as unknown as GameDefinition
+    expect(eventsOf(painted, { kind: 'board', id: 'track' }).map(x => x.label)).toContain('Lands on space 5')
+  })
   it('a ring has no last space', () => {
     const ring = { ...race, boards: [{ id: 'track', label: 'Ring', generate: { kind: 'track', count: 10, loop: true } }] } as unknown as GameDefinition
     expect(endsOf(ring, { kind: 'piece', id: 'piece' })).toEqual([])
