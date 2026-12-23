@@ -29,19 +29,18 @@ function countOf(d: GameDefinition, e: Each, at = ''): string {
   const zone = d.zones.find(z => z.id === e.where)
   if (!zone && !d.boards?.some(b => b.id === at)) return ''
   const tests = e.piece && d.components.length > 1 ? [`x.kind == ${JSON.stringify(e.piece)}`] : []
-  let list: string
-  if (zone?.scope === 'player') list = e.whose === 'own' ? `me.${zone.id}` : `flatten(map(${e.whose === 'other' ? 'filter(players, p => p != me)' : 'players'}, p => p.${zone.id}))`
-  else {
-    list = zone ? zone.id : `flatten(${around(d, at, 'to', e.where === 'around')})`
-    if (e.whose !== 'any') tests.push(`x.owner ${e.whose === 'own' ? '==' : '!='} me`)
-  }
-  return tests.length > 0 ? `count(${list}, x => ${tests.join(' and ')})` : `count(${list})`
+  const mine = zone?.scope === 'player'
+  if (!mine && e.whose !== 'any') tests.push(`x.owner ${e.whose === 'own' ? '==' : '!='} me`)
+  const count = (list: string): string => (tests.length > 0 ? `count(${list}, x => ${tests.join(' and ')})` : `count(${list})`)
+  if (!zone) return `sum(${around(d, at, 'to', e.where === 'around')}, n => ${count('n')})`
+  if (!mine || e.whose === 'own') return count(mine ? `me.${zone.id}` : zone.id)
+  return count(`flatten(map(${e.whose === 'other' ? 'filter(players, p => p != me)' : 'players'}, p => p.${zone.id}))`)
 }
 
 function eachWords(d: GameDefinition, e: Each): string {
   const zone = d.zones.find(z => z.id === e.where)
   const piece = d.components.find(c => c.id === e.piece)?.id
-  return ` for each ${e.whose === 'own' ? 'of their own ' : e.whose === 'other' ? 'other player\u2019s ' : ''}${piece ? singular(spaced(piece)).toLowerCase() : 'piece'} ${zone ? `in ${zone.label || zone.id}` : e.where === 'around' ? 'around it' : 'next to it'}`
+  return ` for each ${piece ? singular(spaced(piece)).toLowerCase() : 'piece'}${e.whose === 'own' ? ' of their own' : e.whose === 'other' ? ' of another player\u2019s' : ''} ${zone ? `in ${zone.label || zone.id}` : e.where === 'around' ? 'around it' : 'next to it'}`
 }
 export const ROLL = '$roll'
 export const END = 'end'

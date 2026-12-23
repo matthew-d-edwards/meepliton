@@ -240,6 +240,13 @@ describe('games built by what the prompts call', () => {
   }
 })
 
+describe('a tile game', () => {
+  // A move from a place puts the tiles on the board, so nothing says they never get there.
+  it('has nothing to sort out', () => {
+    expect(ownProblems(neighbours()).map(p => p.code)).toEqual([])
+  })
+})
+
 describe('a shedding game', () => {
   it('counts the cards in Hand under the card\u2019s name, offers fewest first and stops the draw at an empty pile', () => {
     const d = shedding()

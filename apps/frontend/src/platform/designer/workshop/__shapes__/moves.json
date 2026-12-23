@@ -7127,7 +7127,7 @@
       "gesture": "doubleClick"
      },
      "require": [],
-     "effect": "move(card, to);\nme.score += count(flatten(linked(to)), x => x.kind == \"tile\" and x.owner == me);\nlog(me.name + \" places a tile on \" + to.label + \".\");\ncurrent = next(me);"
+     "effect": "move(card, to);\nme.score += sum(linked(to), n => count(n, x => x.kind == \"tile\" and x.owner == me));\nlog(me.name + \" places a tile on \" + to.label + \".\");\ncurrent = next(me);"
     }
    ],
    "functions": [],
@@ -7161,7 +7161,7 @@
       "gesture": "doubleClick"
      },
      "require": [],
-     "effect": "move(card, to);\nme.score += 2 * count(flatten(filter(spaces(board), n => n != to and abs(n.row - to.row) <= 1 and abs(n.col - to.col) <= 1)));\nlog(me.name + \" places a tile on \" + to.label + \".\");\ncurrent = next(me);"
+     "effect": "move(card, to);\nme.score += 2 * sum(filter(spaces(board), n => n != to and abs(n.row - to.row) <= 1 and abs(n.col - to.col) <= 1), n => count(n));\nlog(me.name + \" places a tile on \" + to.label + \".\");\ncurrent = next(me);"
     }
    ],
    "functions": [],
@@ -7195,7 +7195,7 @@
       "gesture": "doubleClick"
      },
      "require": [],
-     "effect": "move(card, to);\nme.points = max(me.points - count(flatten(linked(to)), x => x.kind == \"tile\" and x.owner != me), 0);\nlog(me.name + \" places a tile on \" + to.label + \".\");\ncurrent = next(me);"
+     "effect": "move(card, to);\nme.points = max(me.points - sum(linked(to), n => count(n, x => x.kind == \"tile\" and x.owner != me)), 0);\nlog(me.name + \" places a tile on \" + to.label + \".\");\ncurrent = next(me);"
     }
    ],
    "functions": [],

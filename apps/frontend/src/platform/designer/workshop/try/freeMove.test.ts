@@ -21,6 +21,11 @@ describe('a free move', () => {
     const empty = { ...game, phases: [{ id: 'play', actions: [] }] } as GameDefinition
     expect(forPreview(empty, []).def.actions).toHaveLength(2)
   })
+  it('names a board\u2019s space with characters a move\u2019s name may have', () => {
+    const t = freeType('hand', 'board@1,2')
+    expect(t).toMatch(/^[A-Za-z0-9_]+$/)
+    expect(forPreview(game, [{ action: { type: t } }]).def.actions.at(-1)?.effect).toBe('move(take(reverse(me.hand), 1), space(board, "1,2"));')
+  })
   it('is not listed as something players can do', () => {
     const t = freeType('pile', 'hand')
     const r = { views: { 0: { legalActions: [{ type: t }, { type: 'a' }] } }, explain: [{ action: t }, { action: 'a' }], trace: [] } as unknown as PreviewResponse

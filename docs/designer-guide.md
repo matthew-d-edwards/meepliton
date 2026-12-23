@@ -103,6 +103,8 @@ The table is a grid of **widgets**. A widget is one box on the table: a board, a
 - **Desktop and Phone.** Each has its own layout. **Phone** says **Auto** until you change it, then **Custom**. **Reset** takes it back.
 - **Tidy** closes gaps.
 
+To let players put a piece onto a board, switch on **Edit** in **Try it** and drag one from its place onto a space. Choose which spaces take it (empty, next to their own, next to any piece) and what changes, for example +1 **for each** of their own tiles next to it.
+
 ### The drawer
 
 Select a thing to edit it in the drawer on the side.

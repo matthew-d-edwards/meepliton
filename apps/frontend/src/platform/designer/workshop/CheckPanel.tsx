@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import type { Diagnostic, GameDefinition } from '../../../engine/types'
 import type { Cmd } from './commands'
 import { Glyph } from './drawer/Glyph'
+import { ask, below } from './ask'
 import { runFix } from './FirstProblem'
 import { Problem, endReasonWords, focusKeys, groupProblems, problemsOf } from './problemWords'
 import './problems.css'
@@ -95,6 +96,7 @@ export function CheckList({ check, entries, finding, findMessage, def, onShowOne
                 <span className="dz-problem-where">{e.kind === 'limit' ? 'Warning' : 'Problem'}:</span> {e.text}
               </span>
               {e.rule && onOpen && <button type="button" className="dz-icon-btn dz-tap" aria-label={`Edit: ${e.rule.title}`} title="Edit" onClick={() => onOpen(e.rule?.id ?? '')}><Glyph name="pencil" /></button>}
+              {e.kind === 'stuck' && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={ev => ask('addEnd', below(ev.currentTarget))}>Add an end rule</button>}
               {e.kind === 'stuck' && (
                 finding
                   ? <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={onStop}>Stop<span className="sr-only"> looking</span></button>

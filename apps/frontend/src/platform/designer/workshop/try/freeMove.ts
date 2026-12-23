@@ -5,9 +5,12 @@ import type { GameDefinition } from '../../../../engine/types'
 import { PreviewResponse, previewable } from '../previewApi'
 
 const FREE = 'free__'
-export const freeType = (from: string, to: string): string => `${FREE}${from}__${to}`
+// A board's space has characters a move's name may not have, written as their codes.
+const code = (id: string): string => id.replace(/[^A-Za-z0-9_]/g, c => `Z${c.charCodeAt(0)}Z`)
+const uncode = (id: string): string => id.replace(/Z(\d+)Z/g, (_, n: string) => String.fromCharCode(Number(n)))
+export const freeType = (from: string, to: string): string => `${FREE}${code(from)}__${code(to)}`
 const parseFree = (type: string): { from: string; to: string } | null => {
-  const m = type.startsWith(FREE) ? type.slice(FREE.length).split('__') : []
+  const m = type.startsWith(FREE) ? type.slice(FREE.length).split('__').map(uncode) : []
   return m.length === 2 ? { from: m[0], to: m[1] } : null
 }
 

@@ -37,7 +37,7 @@ export function ActionBar({ bar, targetNoun, selected, selectedLabel, shortcuts 
       )}
       {bar.groups.map(g => (
         <div key={g.type} className={styles.group} role={multi ? 'group' : undefined} aria-label={multi ? `${spoken(g.label)} options` : undefined}>
-          <p className={styles.hint}><RichText text={g.label} />: {selectedLabel}</p>
+          <p className={styles.hint}><RichText text={g.label} />: {selectedLabel}{g.choices.length === 0 && ', choose a space'}</p>
           <div className={styles.buttonRow}>
             {g.choices.map(c => (
               <button

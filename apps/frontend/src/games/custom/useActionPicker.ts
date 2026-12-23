@@ -105,6 +105,7 @@ function joinLabels(action: LegalAction, skip: ReadonlySet<string>): string {
 }
 
 /** Everything the action bar renders, derived from the candidates. */
+const MANY_SPACES = 8
 export function buildActionBar(
   candidates: LegalAction[],
   selected: Selection[],
@@ -118,7 +119,9 @@ export function buildActionBar(
       if (!g) { g = { type: a.type, label: a.label, choices: [] }; byType.set(a.type, g) }
       g.choices.push({ action: a, text: joinLabels(a, skip) || a.label })
     }
-    return { buttons: [], targetActionLabels: [], groups: [...byType.values()] }
+    // Many spaces of a board are tapped there: a button for each would cover the board itself.
+    const space = (a: LegalAction): boolean => Object.entries(a.params).some(([k, v]) => !skip.has(k) && typeof v === 'string' && v.includes('@') && keyOf(v, ix) !== null)
+    return { buttons: [], targetActionLabels: [], groups: [...byType.values()].map(g => (g.choices.length > MANY_SPACES && g.choices.every(c => space(c.action)) ? { ...g, choices: [] } : g)) }
   }
   const buttons: ActionBarModel['buttons'] = []
   const targetLabels: string[] = []
