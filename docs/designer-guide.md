@@ -2,7 +2,7 @@
 
 This guide is for people who want to build a game on Meepliton and cannot write code. You build in the **Workshop**.
 
-Open **Game designer** from the menu, then choose **New game**. Type a **Name**. Under **Start from**, choose **Blank** or a copy of an example. With **Blank**, also set the fewest and most players.
+Open **Game designer** from the menu, then choose **New game**. Type a **Name**. Under **Start from**, choose **Blank** or a copy of an example. With **Blank**, also set the fewest and most players. Press **Create**.
 
 ## The six sections
 
@@ -19,78 +19,100 @@ Open **Game designer** from the menu, then choose **New game**. Type a **Name**.
 
 - **Pieces** are what you play with: cards, tokens, tiles, dice.
 - **Places** are where pieces sit: a draw pile, a hand, a discard pile. Each player can have their own, such as a hand.
-- A **shared row** is a place that belongs to nobody, such as the pile in the middle or a dealer's cards.
+- A **shared row** is a place that belongs to nobody, such as a market or a dealer's cards.
 - **Boards** are spaces joined by links: a grid, a hex board, a track or a ring.
 - **Values** are numbers or words the game remembers, such as a score.
-- **Moves** are what players can do: draw, play a card, pass.
-- **Steps** are the parts of a turn. The Workshop also calls a step a **stage**.
+- **Moves** are what players can do: draw, play a card, roll.
+- **Steps** are the parts of a turn.
 
 ## How you work
 
-1. **Make a thing:** a deck, a hand, a track, a move.
-2. **Answer its question.** The Workshop asks when it needs to know, with an answer often filled in. Read the ticked lines: they are what it will add. Then press **Add** or **Yes**.
+1. **Make a thing:** a deck, a hand, a track, a die, a value.
+2. **Answer its question.** Answers are often filled in. The ticked lines are what will be added. Press **Add**, **Yes** or **Add this move**.
 3. **Try it** on the table.
 4. **Change it.** Press a line in **Rules**, or select a thing on **Board & pieces**. **Undo** takes back one step.
 
-A question you leave is not lost. The top bar shows what is still **to sort out**, with a button that asks again, including who wins a trick.
+**Not now** closes a question. Anything the game still needs is counted in the top bar as **to sort out**, with a button that asks again.
 
-**Finished for this round** means a player takes no more turns in this round: they stood, went over or passed.
+## The move question
 
-## Example 1: Blackjack
+Open it from a thing's **Players can…** list, from **Add a move**, or by clicking a pile or piece in **Try it**.
 
-Each player hits or stands. Then a dealer plays by itself.
+| Part | What you answer |
+|---|---|
+| **to** | Where the piece goes: a place (your own included), a shared row, a track or a grid or hex board |
+| **on** | For a grid or hex board: **any empty space**, **next to one of their own** or **next to any piece** |
+| **Only one piece per space** | On by default |
+| **or to** | More places the player may choose instead. Offered when the pieces come from a player's own place, or when you pick both places |
+| **When it arrives** | What changes. See below |
+| **Name** | What the button says |
+| **then their turn** | **ends**, **goes on** or **ends, finished for this round** |
 
-1. **New game**: **Blank**, 1 to 5 players, **Create**.
-2. **Board & pieces**, **Deck**. Set 2 decks. Choose **Number cards count their number**. J, Q and K count 10. An Ace counts 1 or 11, with a best total of 21. Press **Add**.
-3. **Try it**. Click the draw pile. It asks **Let players draw from Draw pile?** Set **Name** to `Hit` and **then their turn** to **goes on**. In **…until they press**, type `Stand`. Leave **or their Total of points goes over** ticked, with 21. Set **Their hand is seen by** to **everyone**. Press **Yes**.
-4. In **Try it**, click the draw pile, then **Draw pile: At start…**. Under **At start…**, press **+** and choose **Deal**. Change the number to 2.
-5. **Board & pieces**, **Hand**. Choose **Nobody — shared**, name it `Dealer`, press **Add**.
-6. On the Dealer's panel, under **At start…**, press **+** and choose **Deal 1 face down from Draw pile**.
-7. It asks **Does Dealer play by itself after the players are finished?** Leave 17 and press **Yes**.
-8. Then it asks **When Dealer stops: who wins?** Choose **Everyone who beats Dealer's total**.
-9. Under **At start…**, press **+** again and choose **Deal 1 face up from Draw pile**.
-10. **Try it** and play a hand. **Draw** at the end means nobody beat the dealer.
+With **goes on**, you also say what ends the turn: **…until they press** a button, or their total going over a number.
 
-## Example 2: a trick-taking game
+A move from your own cards also asks **Which cards may be played?**
 
-Play one card each. Follow suit if you can. The highest card takes the trick.
+If a shared place is dealt from a pile at the start, a tick box offers to refill it after each take.
 
-1. **New game**: **Blank**, 3 to 4 players, **Create**.
-2. **Board & pieces**, **Deck**. Choose **High card: 2 low … Ace high** and press **Add**.
-3. **Rules**. Under **Game start**, press **+** and choose **Draw pile**, then **Deal (adds a Hand)**. Each player gets 5.
-4. Under **Turn**, press **+ Move** and choose **Play a card from Hand**.
-5. In the question, keep **A new shared row** called `Played`. Choose **Must match the suit of the first card in Played, if they can**. Press **Yes**.
-6. It asks **When every player has put one card in Played**. The answers are filled in: the highest card of the first card's suit wins it, and that player scores 1 and plays next. Press **Yes**.
-7. It asks **Who wins?** for when every hand is empty. Choose **Most Score**.
-8. **Try it** and play a few tricks.
+**Finished for this round** means a player takes no more turns in this round.
 
-## Example 3: a pawn race
+### When it arrives
 
-Roll, then move one of your pawns. Land on another pawn to send it back.
+Press **+ add** on a place. Each row changes one value:
 
-1. **New game**: **Blank**, **Create**. It starts with 2 to 4 players.
-2. **Board & pieces**, **Track**. Keep 20 spaces and press **Add**.
-3. **Pieces**. Set **How many** to 2 and press **Add**. They are for **Each player** and start off the table.
-4. On the piece's panel, under **Players can…**, press **+** and choose **Move a piece along Track**.
-5. Under **Landing on another player's piece**, choose **Sends it back to where it started**. Press **Yes**. This also adds a die, a **Roll** button and passing when no piece can move.
-6. Press **Add an end rule** in the top bar, or **+** under **Game end** in **Rules**. Choose **All of a player's pieces are on the last space of Track**.
-7. **Try it**: press **Roll**, then click a pawn.
+| Choose | Effect |
+|---|---|
+| **add** | Adds a number. Use a minus number to take away |
+| **set to** | Sets the value to a number |
+| **add** and a value's name | Adds another value, such as **add Turn total** |
+| **for each** (tick box after **add**) | Multiplies by the pieces you count: **their own**, **any** or **another player's**, **next to it (4 sides)**, **around it (all 8)** or in a place |
 
-## Example 4: a shedding game
+A row that takes away has a ticked box **only with at least** that much. A player without enough cannot choose that place.
 
-Match the suit or rank of the top card, or draw. First empty hand wins.
+## Dice and buttons
 
-1. **New game**: **Blank**, **Create**.
-2. **Board & pieces**, **Deck**, **High card: 2 low … Ace high**, **Add**.
-3. **Hand**, **Add**. Each player gets one that only they see.
-4. **Rules**. Under **Game start**, press **+** and choose **Draw pile**, then **Deal**. Each player gets 5.
-5. Press **+ Move** and choose **Play a card from Hand**. Make a new shared row called `Discard pile`. Set **Name** to `Play a card`. Choose **Must match the suit or rank of the last card in Discard pile**. Press **Yes**.
-6. Under **Game start**, press **+**, then **Discard pile**, then **Deal 1 face up from Draw pile**.
-7. Press **+ Move** and choose **Draw from Draw pile**. Choose **Another thing they can do, instead of Play a card**. Name it `Draw a card` and press **Yes**.
-8. Under **Game end**, press **+** and choose **A player's Hand is empty**.
-9. The top bar says the draw pile can run out. Press **Choose what happens**, then **They can no longer draw**.
-10. Choose **Fewest cards in Hand wins** for when nobody can do anything.
-11. **Try it**. A card you cannot play is dimmed. Click it to see why.
+Click a die in **Try it**. It asks **Let players roll Die?**
+
+- **What it does** happens on every roll. Besides the choices above there is **add the roll**.
+- **+ if the roll is…** adds a row for some faces: **If the roll is** a number, **exactly**, **at least** or **at most**. Tick **and their turn ends** if it should.
+- **then their turn**: the usual three answers. Press **Add this roll**.
+
+The **Button** tile on **Board & pieces** makes a button such as "Bank". Give it a **Name**, add rows under **Pressing it**, then press **Add this button**.
+
+## Ending the game
+
+Press **Add an end rule** in the top bar, or **+** under **Game end** in **Rules**. The list shows only endings your game can have, such as an empty hand or a full board.
+
+**A new round starts — the game ends after N rounds** gives you rounds. A new round starts when nobody can act. Choose **When** to use **Everyone is finished** instead. Pieces that moves have moved go back to where they started. Set **After round** to choose how many.
+
+Then **Who wins?** offers answers such as **Most Score**, **Highest total**, **No winner** or **Choose the winner later**. A game has one winner rule, used by every ending.
+
+If a draw pile can run out, press **Choose what happens** in the top bar.
+
+## Try it
+
+**Try it** is the real table, played from every seat.
+
+- A choice you are not allowed stays in the list with the reason, such as "Needs 2 Wood."
+- **What happened** lists what your last move did. Press the pencil on a line to open the rule. **Why can't I…?** in the same panel says why each move is or is not possible.
+- **Edit** makes a click open a thing instead of playing it. You can also drag a piece somewhere no move allows yet: the move question follows. Press **Done** to leave.
+- **Same cards again**, **New shuffle**, **Step back** and **Play it out** help you test.
+- It checks whether the game can get stuck. **Show one** plays an example.
+
+## Worked examples
+
+Eight games, each built from **Blank**. These are build records, so they also note problems met on the way.
+
+| Game | Shows |
+|---|---|
+| [Blackjack](ui-plans/build-steps-blackjack.md) | Hit or stand, a dealer that plays by itself |
+| [Trick-taking](ui-plans/build-steps-tricks.md) | Follow suit, highest card takes the trick |
+| [Pawn race](ui-plans/build-steps-pawn-dash.md) | A track, a die, sending pawns back |
+| [Shedding](ui-plans/build-steps-shed.md) | Match suit or rank, or draw |
+| [Market row](ui-plans/build-steps-market.md) | Take a face-up card, refill |
+| [Worker placement](ui-plans/build-steps-fields.md) | Several places, costs, rounds |
+| [Push your luck](ui-plans/build-steps-dice.md) | Roll rows, a Bank button |
+| [Tiles on a grid](ui-plans/build-steps-grid.md) | Placing on a board, scoring neighbours |
 
 ## Put things where you want
 
@@ -103,8 +125,6 @@ The table is a grid of **widgets**. A widget is one box on the table: a board, a
 - **Desktop and Phone.** Each has its own layout. **Phone** says **Auto** until you change it, then **Custom**. **Reset** takes it back.
 - **Tidy** closes gaps.
 
-To let players put a piece onto a board, switch on **Edit** in **Try it** and drag one from its place onto a space. Choose which spaces take it (empty, next to their own, next to any piece) and what changes, for example +1 **for each** of their own tiles next to it.
-
 ### The drawer
 
 Select a thing to edit it in the drawer on the side.
@@ -112,10 +132,10 @@ Select a thing to edit it in the drawer on the side.
 | Thing | Tabs |
 |---|---|
 | Place | Details, Look |
-| Piece | Sheet, Look |
+| Piece | Details, Look |
 | Board | Paint, Set up, Details, Look |
 
-- The **Sheet** lists each piece and its columns, such as `rank`.
+- A piece's **Details** lists each piece and its columns, such as `rank`.
 - **Paint** draws a board's spaces. **Set up** places pieces where the game starts.
 - **Used in** shows where the thing is used. **Copy** and **Delete** are beside it.
 
@@ -157,7 +177,7 @@ A total that adds up hidden values shows nothing to a player who cannot see all 
 4. **Game end**: when it ends, who wins, and **Take-backs and end turn**.
 5. **Values**, **Questions**, and **Calculations and routines**.
 
-**Add** at the top makes a **When…**, a **Move**, a **Stage**, a **Question**, a **Calculation**, a **Routine** or one of the **Extra rules**.
+**Add** at the top makes a **When…**, a **Move**, a **Step**, a **Question**, a **Calculation**, a **Routine** or one of the **Extra rules**.
 
 A rule reads **When**, **If**, **Do**. A move reads **Player chooses**, **Only if**, **Does**.
 
@@ -171,7 +191,7 @@ A number box accepts a sum: numbers, your value names, `+`, `−`, `×`, `÷` an
 
 A **calculation** is a named sum you can use in many rules, such as "Hand value".
 
-### Rules for a stage
+### Rules for a step
 
 Open the step and its **Rules** fold. Choose **When**:
 
@@ -179,7 +199,7 @@ Open the step and its **Rules** fold. Choose **When**:
 |---|---|
 | **The stage starts** | When play arrives |
 | **The stage ends** | When play leaves |
-| **The stage is back in play** | When a paused stage comes back |
+| **The stage is back in play** | When a paused step comes back |
 | **Everyone has chosen** | After secret picks are carried out |
 | **Time runs out** | When the clock runs out |
 
@@ -189,7 +209,6 @@ Rules for one event run in the order you list them.
 
 | Part | What it does |
 |---|---|
-| Draw up to | Refills a hand to a set size |
 | When everyone has played | The highest card wins the trick |
 | Keep drawing | A shared row draws by itself up to a total |
 | Secret pick | Everyone picks in secret, then all are shown |
@@ -204,18 +223,22 @@ A **question** is the game asking a player something and waiting. Add one with *
 
 Most games never need it. To see the text behind a rule, open the **More** menu and choose **Show rule text**. Use it when a rule is too unusual for the cards.
 
-## What is not ready-made
+## What it cannot do yet
 
+- A game has one winner rule, not one for each ending.
+- Moves along a track, or from one board space to another, have no **When it arrives** rows.
+- **If the roll is** rows are for rolls, not for other moves.
+- A new round does not deal again or set values back.
+- A new board starts at 8 by 8. Change the rows and columns afterwards.
+- Dragging in **Try it** to make a move needs a mouse. With a keyboard, use **Add a move**.
 - Trading between players, loans, and "a set number of moves, then pass".
 - Auction order, meaning who bids first.
-- Rounds, push your luck, drafting and tile matching. Build these from **When…** rules, or use rule text.
+- Drafting and tile matching are not ready-made. Build them from **When…** rules, or use rule text.
 - Payment picks, where a player chooses how many of each kind (2 clay and 1 reed). Open **Fenlight** from the examples to see one. You cannot add a new one from scratch.
 
 ## Fix a problem
 
 The top bar counts what is left **to sort out**: problems and unfinished choices. Press the count to read each one. A tick means there are none. Many have a button that fixes them.
-
-**Try it** also checks whether the game can get stuck. **Show one** plays an example.
 
 ## Add art
 
@@ -229,15 +252,6 @@ Open **Look**.
 - **Mats**: put a picture behind a place.
 
 Pictures can be PNG, JPEG, WebP or GIF. A picture sheet cuts one image into a grid, such as a whole deck.
-
-## Try it
-
-**Try it** is the real table, played from every seat.
-
-- **Edit** makes a click open the thing instead of playing it.
-- **New shuffle** deals again. **Same cards again** repeats the last deal.
-- **What happened** opens a panel. It lists what your last move did. Press a line to jump to the rule.
-- **Why can't I...?** in the same panel says why each move is or is not possible.
 
 ## Options and add-ons
 

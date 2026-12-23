@@ -14,9 +14,9 @@ The game: 2 to 4 players, 52 cards, shuffle, 5 each, one card face up on a disca
 | 2 | 52 cards | Board & pieces, **Deck** prompt | **Board & pieces**, **Deck**, "High card: 2 low … Ace high", **Add** | 4 | 0 | "Added a deck of 52 cards." | b-01 |
 | 3 | A hand each | **Hand** prompt | **Hand**, **Add** (each player, only them) | 2 | 0 | | b-02, b-03 |
 | 4 | Deal 5 each | Rules | **Rules**, Game start **+**, **Draw pile · Deal** | 3 | 0 | "Deal 5 from Draw pile to each Hand" | b-04, b-05 |
-| 5 | Play a matching card | **Add a move** | **Add a move**, **Play a card from Hand**, new spot "Discard pile", name "Play a card", "Must match the suit or rank of the last card", **Yes** | 4 | 2 | "Only if Card has the same suit or rank as the top card of Discard pile, or Discard pile is empty" | b-07 |
+| 5 | Play a matching card | **Add a move** | **Add a move**, **Play a card from Hand**, new spot "Discard pile", name "Play a card", "Must match the suit or rank of the last card", **Add this move** | 4 | 2 | "Only if Card has the same suit or rank as the top card of Discard pile, or Discard pile is empty" | b-07 |
 | 6 | One card face up | Rules, Game start | **+**, **Discard pile**, **Deal 1 face up from Draw pile** | 3 | 0 | "Deal 1 from Draw pile to Discard pile" | |
-| 7 | Or draw one | Rules, Turn | **+ Move**, **Draw from Draw pile**, **Another thing they can do, instead of Play a card**, name "Draw a card", **Yes** | 4 | 1 | "On your turn, one of:" | b-10 |
+| 7 | Or draw one | Rules, Turn | **+ Move**, **Draw from Draw pile**, **Another thing they can do, instead of Play a card**, name "Draw a card", **Add this move** | 4 | 1 | "On your turn, one of:" | b-10 |
 | 8 | An empty hand wins | Rules, Game end | **+**, **A player's Hand is empty** | 2 | 0 | Header: "Draw pile can run out · Draw a card" | b-11, b-12 |
 | 9 | The draw pile runs out | Header to-do | **Choose what happens**, **They can no longer draw**, **Fewest cards in Hand wins** | 3 | 0 | "When nobody can do anything — Who wins?"; header: nothing left to do | b-13 to b-15 |
 | | **Totals** | | | **27** | **4** | | |

@@ -21,7 +21,7 @@ The game: 2 to 3 players, a 5 by 5 board, 12 tiles each in front of them, a Scor
 | 7 | Two players run out first | Header | **1 to sort out**, **Add an end rule**, **Nobody can do anything** | 3 | 0 | "30 of 30 test games with 2 players got stuck" |
 | | **Totals** | | | **30** | **5** | |
 
-The question of step 5: "Let players put a tile from their Tiles on Board? · to [Board] · on [any empty space / next to one of their own / next to any piece] ☑ Only one fits on a space · When it arrives, On Board: [Score] [add] [1] ☑ for each [their own] [tile] [next to it] · Name · then their turn [ends] / goes on". The row's choices are filled in once "for each" is ticked.
+The question of step 5: "Let players put a tile from their Tiles on Board? · to [Board] · on [any empty space / next to one of their own / next to any piece] ☑ Only one piece per space · When it arrives, On Board: [Score] [add] [1] ☑ for each [their own] [tile] [next to it] · Name · then their turn [ends] / goes on". The row's choices are filled in once "for each" is ticked.
 
 The same question opens from a tile or the board ("Players can +"), and from **Add a move**.
 

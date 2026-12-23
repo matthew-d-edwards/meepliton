@@ -46,7 +46,7 @@ Each round: P1 to Field, P2 to Forest, P1 to Quarry, P2 to Field; then "Round 2.
 
 ## Traps left
 
-1. A refused spot is missing from the choices; its reason shows only after pressing or dropping on it. A keyboard player has no route to the reason. The fix needs the engine to send refused destinations.
-2. "When it arrives" is offered for places, not for tracks or painted boards. "Pieces go back" covers places, not boards.
+1. Fixed since this run: a refused spot is now listed after the legal choices with its reason, can be reached by keyboard, and sends nothing (engine format 13.7).
+2. "When it arrives" is offered for places and for placing onto a grid or hex board, not for moves along a track or between board spaces. "Pieces go back" now covers boards as well as places.
 3. An empty shared place is drawn as a drop box even where nothing limits it.
 4. **Limit** switched on starts at 5, though one worker per spot is the common case.

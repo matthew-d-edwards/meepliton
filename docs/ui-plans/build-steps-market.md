@@ -15,7 +15,7 @@ The game: 2 to 4 players, 30 cards numbered 1 to 10 three times, shuffled. Four 
 | 3 | A market of four | **Row** | **Row**, **Limit**, **−**, name "Market" | 3 | 1 | | 010 |
 | 4 | Four face up at the start | Market's panel | **At start… +**, **Deal 1 face up from Draw pile**, **No** (it does not play by itself), count 4 | 3 | 1 | "Deal 4 from Draw pile to Market" | 011 |
 | 5 | A collection each | **Row** | **Row**, **Each player**, name "Collection" | 2 | 1 | | 012 |
-| 6 | Take one of them, refill | Market on the table, **Players can… +** | click the Market, **+**, **Move a card from Market to…**, name "Take a card", **Yes** (to their Collection, "one they choose", ☑ refill and "ends" already chosen) | 4 | 1 | "When a card leaves Market: filled back to 4 from Draw pile" | 017, 018 |
+| 6 | Take one of them, refill | Market on the table, **Players can… +** | click the Market, **+**, **Move a card from Market to…**, name "Take a card", **Add this move** (to their Collection, "one they choose", ☑ refill and "ends" already chosen) | 4 | 1 | "When a card leaves Market: filled back to 4 from Draw pile" | 017, 018 |
 | 7 | End when the market is empty | Header | **Add an end rule**, **Market is empty** | 2 | 0 | "Market is empty" | 019, 020 |
 | 8 | Highest total wins | Rules, Winner | **Highest total** | 1 | 0 | nothing left to sort out | |
 | | **Totals** | | | **21** | **6** | | |

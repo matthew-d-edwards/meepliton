@@ -3061,6 +3061,45 @@ rule then clears every `played` and sets `current = winner`.
 The moves themselves do not change. A move that would pass the turn after the first step keeps it and goes to the second.
 (When no move of the first phase passes the turn or finishes the player, `after_play` leaves out `current != me`.)
 
+**A move with several destinations.** `to` is a `pick` from a list of the places, and what differs between them is told
+apart by it. A cost or a limit of one destination is a `require` that passes for the others; the place's own limit rule
+is then scoped away from the move.
+
+```jsonc
+"params":  [ { "name": "card", "from": "me.workers" }, { "name": "to", "from": "[area, area2]" } ],
+"require": [ { "when": "to != area or count(area) < 1", "message": "Forest is full." } ],
+"effect":  "move(card, to);\nif (to == area) {\n  me.Wood += 2;\n}\n..."
+```
+
+**What arriving does, and what it costs.** One row is one statement after the move: `x += n;`, `x = n;`,
+`x += otherValue;`. A row that takes away also adds a `require`, one per value and destination with the rows summed
+(`me.Wood >= 2`, "Needs 2 Wood."). Without that test, a value with a `min` is written `x = max(x - n, min);`.
+
+**For each.** The amount is a count, times the row's number when it is not 1: `me.Score += 2 * count(me.hand);`. Next to
+the space landed on: `sum(linked(to), n => count(n, x => x.owner == me))`. On a square grid, "all 8" (or a grid with
+diagonal links, for the 4 sides) is a `filter(spaces(board), ...)` on row and column distance instead of `linked`. In
+everyone's place: `count(flatten(map(players, p => p.tiles)))`. `x.kind == "..."` is added when there is more than one
+piece type.
+
+**Placing onto a board.** The move's `to` is a `pick` of spaces, filtered by where it may go, with
+`"input": { "drag": { "piece": "card", "to": "to" } }`:
+`filter(spaces(board), s => count(s) == 0 and any(linked(s), n => any(n, x => x.owner == me)))` is "an empty space next
+to one of their own"; "next to any piece" tests `count(n) > 0`; "any empty space" keeps only the first test.
+
+**A roll or a button.** An action with no `params`. A roll sets `face` with `random`, logs it, writes the rows that
+always happen (`add the roll` reads the face), then one `if` for each face test. A turn that goes on writes nothing
+after. When a face ends the turn and the turn would otherwise pass or finish, that last step is inside `if (not (...))`.
+
+```jsonc
+"effect": "last(dice).face = random(1, 6);\n...\nTurntotal += last(dice).face;\nif (last(dice).face == 1) {\n  Turntotal = 0;\n  current = next(me);\n}"
+```
+
+**A new round.** A shared counter and a standing rule that fires when the round is over (`not any(order, p => canAct(p))`,
+or `current == null` for "everyone is finished") and, with a last round, `round < n`. It sends moved pieces back, sets
+every `done` to false and restores `order` when players can be finished, adds 1 to the counter, and ends the game if
+still nobody can act. The skip rule of 13.5 is guarded by `any(order, p => canAct(p))`. "Ends after round n" is a second
+rule: `round >= n and` the same round-over test.
+
 **Roll, then move along a track.** A shared toggle records that the player has rolled. The roll action requires it to be
 off, sets each die's `face` with `random`, and switches it on; if no piece can then move, it switches it off and passes
 the turn. The move action requires it to be on, and its `piece` parameter lists only the player's pieces not yet on the

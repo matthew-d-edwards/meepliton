@@ -13,7 +13,7 @@ The game: 2 to 4 players, a track of 20 spaces in one line, 2 pawns each startin
 | 1 | A new game | "New game" dialog | **NEW GAME**, name, **CREATE** (players are 2 to 4 already) | 2 | 1 | Game page |
 | 2 | A track of 20 | Board & pieces, **Track** prompt | **Board & pieces**, **Track**, **Add** | 3 | 0 | "Track: [20] spaces. Drawn as: One line / Rows of / A loop" |
 | 3 | 2 pawns each | **Pieces** prompt | **Pieces**, "How many" `2`, **Add** (Each player and off the table are filled in; a name is optional) | 2 | 1 | "☑ 2 piece for each player, off the table, in Supply" |
-| 4 | Choose a pawn, move it by the roll, capture | The pawn's **Players can +** | **+**, **Move a piece along Track**, "Sends it back to where it started", **Yes** | 4 | 0 | Question and ticked lines below |
+| 4 | Choose a pawn, move it by the roll, capture | The pawn's **Players can +** | **+**, **Move a piece along Track**, "Sends it back to where it started", **Add this move** | 4 | 0 | Question and ticked lines below |
 | 5 | Who wins | Header **Add an end rule** | **Add an end rule**, **All of a player's pieces are on the last space of Track** | 2 | 0 | "Added: All of a player's pieces are on the last space of Track." |
 | | **Totals** | | | **13** | **2** | |
 
