@@ -3,8 +3,6 @@ import type { ActionInput, Json } from '../../engine/types'
 
 export interface Kind { key: string; label: string; min: number; max: number }
 
-export const isAmounts = (input: ActionInput): boolean => input.kind === 'amounts'
-
 /** The kinds on offer, each with its own range. */
 export function amountKinds(input: ActionInput): Kind[] {
   return (input.candidates ?? []).map(c => ({

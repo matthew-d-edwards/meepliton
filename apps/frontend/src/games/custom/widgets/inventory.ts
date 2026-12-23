@@ -18,25 +18,6 @@ export const DEFAULT_FIT: Readonly<Record<WidgetType, WidgetFit>> = {
 /** The fit a widget has: its own, else its type's default (an unknown type scrolls). */
 export const fitOf = (w: Pick<WidgetDef, 'type' | 'fit'>): WidgetFit => w.fit ?? (DEFAULT_FIT as Readonly<Record<string, WidgetFit>>)[w.type] ?? 'scroll'
 
-/** Which part the table draws today each widget type replaces (plan 2.1). A zone or board widget replaces a layout area. */
-export const REPLACES: Readonly<Record<WidgetType, readonly string[]>> = {
-  board: ['shared board area (TableLayout items)'],
-  zone: ['shared zone area (TableLayout items)', 'per-player zone inside MyArea / OpponentPanel'],
-  tabs: ['GroupBlock (table.group)'],
-  me: ['MyArea (PlayerPanels, PlayerBody)'],
-  players: ['OpponentPanel list (PlayerPanels)'],
-  value: ['one chip of the shared values (GameHeader)', 'one player value'],
-  values: ['shared values chips (GameHeader)'],
-  turn: ['turn line, phase pill, status line (GameHeader)', 'RoundStatus'],
-  title: ['game title (GameHeader)'],
-  clock: ['Clocks'],
-  log: ['LogPanel'],
-  actions: ['ActionBar', 'InputForm', 'PromptPanel', 'TurnControls (Undo, End turn)', 'waiting lines', 'GameOverPanel'],
-  button: ['one action button, Undo or End turn'],
-  text: ['nothing (new)'],
-  picture: ['nothing (new)'],
-}
-
 export interface SizeOptions {
   /** Width ÷ height of the board (boards). */
   aspect?: number

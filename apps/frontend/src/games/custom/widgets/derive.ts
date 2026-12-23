@@ -7,10 +7,6 @@ import type { Cell } from '../tableLayout'
 import { WIDE_COLUMNS, MAX_ROW } from './grid'
 import { heightFor, isPileLike } from './inventory'
 import type { Inventory } from './inventory'
-import type { Placed } from './order'
-import { derivePhone } from './phone'
-import { resolveLayout } from './layout'
-import type { WidgetPlacement } from '../../../engine/types'
 
 export interface DerivedTable {
   /** Wide rects only; no `phone` key anywhere. */
@@ -206,10 +202,3 @@ export function deriveTable(inv: Inventory): DerivedTable {
 }
 
 export const deriveWidgets = (inv: Inventory): WidgetDef[] => deriveTable(inv).widgets
-
-/** Plan 6.2: the derived phone layout of a derived table, as `phone` placements by widget id. */
-export function derivePhoneFor(inv: Inventory): Record<string, WidgetPlacement> {
-  const { widgets, phonePreferred } = deriveTable(inv)
-  const wide: Placed[] = resolveLayout(widgets, 'wide').placed
-  return derivePhone(wide, widgets, phonePreferred)
-}
