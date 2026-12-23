@@ -14,7 +14,6 @@ import { HOOKS, dealFromTop, directionsOfBoard, faceUpStep, nextDealN, readDealT
 import { amountKinds, generalNoun, itemsOf, pickClass, singular } from './picks'
 import { Env, HIDDEN_COLUMNS, baseEnv, envForAction, noPlayerHere, freshName, isPiecePick, bestColumn, declaredChoices, describe, firstColumnValue, inputKindsOf, knownProps, rebindMe, withPiece, withPlayer, zoneLabel } from './env'
 import { ORDER, findTotal, numberProps, preferredNumber, presetOf, readTotal } from '../total'
-import { openAfterAll } from '../ask'
 import { canFill } from '../blocks/mech/fill'
 import type { Offer } from '../ask'
 import { DONE, doneAdded, doneRuleOf, doneStep, ensureDone, passStep, withAlso } from '../blocks/turn'
@@ -28,7 +27,7 @@ import { seedVerb } from '../blocks/verbSeed'
 import { kindOf, kindsIn } from '../blocks/registry'
 import { namesIn } from '../blocks/movesOf'
 import type { Settings } from '../blocks/types'
-import { addBlock, blocksOf, removeBlock } from '../blocks/blockModel'
+import { addBlock, blocksOf, removeBlock, type ModelResult } from '../blocks/blockModel'
 import { KEEP, keepOf } from '../blocks/mech/keepRule'
 import { OVER } from '../blocks/mech/over'
 import { addEndRule, lineBoard, lineReason } from '../blocks/endRules'
@@ -698,13 +697,21 @@ export function keepEntry(def: GameDefinition, z: GameDefinition['zones'][number
     ? `Everyone is finished for this round: turn its cards face up, then keep drawing until its total is at least ${set.n}`
     : `Keep drawing from ${zoneLabel(def, String(set.from))} to ${z.label || spaced(z.id)} until its total is ${set.n} or more`
   return { id: 'keep', label: 'Keeps drawing', phrase, run: d => {
-    // "Everyone is finished: the game ends" would end it before the drawing: the game ends when this place stops instead.
-    const now = blocksOf(d).find(b => b.kind === 'end.done')
-    const gone = now ? removeBlock(d, now.id) : null
-    const r = addBlock(gone && !('error' in gone) ? gone.def : d, KEEP, set)
-    const e = 'error' in r || !now ? r : addBlock(r.def, 'end.keep', { place: z.id })
+    const e = addKeep(d, set, false)
     return 'error' in e ? null : { def: e.def, message: `Added: ${phrase}. Change the number if you like.` }
   } }
+}
+
+/**
+ * A place made to draw by itself. "Everyone is finished: the game ends" would end it before the drawing, so that end goes and the game ends when
+ * the place stops instead; `end` asks for that ending even where there was none.
+ */
+export function addKeep(def: GameDefinition, set: Settings, end: boolean): ModelResult {
+  const old = blocksOf(def).find(b => b.kind === 'end.done')
+  const gone = old ? removeBlock(def, old.id) : null
+  if (gone && 'error' in gone) return gone
+  const k = addBlock(gone ? gone.def : def, KEEP, set)
+  return 'error' in k || (!end && !old) ? k : addBlock(k.def, 'end.keep', { place: set.to })
 }
 
 /** The events of one object. Stage events live on the stage's own Add rule. */
@@ -719,7 +726,7 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
       const k = keepEntry(def, z)
       if (k) out.push(k)
       // A spot each player puts a card in (a trick): what happens when everyone has, asked by the same question the first play asks.
-      if (canFill(def, obj.id)) out.push({ id: 'fills', label: 'Everyone has played', phrase: `Every player has put one card in ${z.label || spaced(z.id)}\u2026`, run: () => { openAfterAll('fill', obj.id); return null } })
+      if (canFill(def, obj.id)) out.push({ id: 'fills', label: 'Everyone has played', phrase: `Every player has put one card in ${z.label || spaced(z.id)}\u2026`, run: d => ({ def: d, message: '', ask: { mode: 'fill', place: obj.id } }) })
       if (z.scope === 'shared') out.push(ofChoice(def, 'empty', 'Becomes empty', { id: 'changes', of: `count(${obj.id})` }, bin('==', ref('new'), 0), undefined, `${z.label || spaced(z.id)} becomes empty`))
       // A player's own place: true as soon as any player has none left in it.
       else out.push(ofChoice(def, 'empty', 'Becomes empty', { id: 'done' }, call('any', ref('players'), lambda('p', bin('==', call('count', get(ref('p'), obj.id)), 0))), undefined, `A player has no ${generalNoun(def)}s in ${z.label || spaced(z.id)}`))
@@ -794,7 +801,7 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
 
 /** What can end the game, for one object: the same list Game end's "+" and a thing's When "+" offer. Nothing is listed the game lacks the parts for. */
 /** A game with a place that could play by itself asks first, in the one question the to-do uses; otherwise the end is written as picked. */
-const everyoneDone = (def: GameDefinition, e: WhenEntry): WhenEntry => (selfPlayers(def).length > 0 ? { ...e, run: () => { openAfterAll('todo'); return null } } : e)
+const everyoneDone = (def: GameDefinition, e: WhenEntry): WhenEntry => (selfPlayers(def).length > 0 ? { ...e, run: d => ({ def: d, message: '', ask: { mode: 'todo' } }) } : e)
 
 export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }): WhenEntry[] {
   // A piece that sits on a board ends the game by reaching its last space: the board's entry, from the piece's panel.
@@ -842,7 +849,7 @@ export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }):
       const name = z.label || spaced(z.id)
       return z.scope === 'shared'
         ? [blockEnd('pile', 'Is empty', `${name} is empty`, 'end.pile', { place: z.id }, 'the game ends'), ...(keepOf(def, z.id)?.set.when === 'done' ? [blockEnd('stops', 'Stops drawing', `${name} stops drawing`, 'end.keep', { place: z.id }, 'the game ends')] : []), ...gathered]
-        : [blockEnd('hand', 'Is empty', `A player\u2019s ${name} is empty`, 'end.hand', { place: z.id }, 'they win'), { id: 'hands', label: 'Every one is empty', phrase: `Every ${name} is empty`, then: 'the game ends', run: () => { openAfterAll('hands', z.id); return null } }]
+        : [blockEnd('hand', 'Is empty', `A player\u2019s ${name} is empty`, 'end.hand', { place: z.id }, 'they win'), { id: 'hands', label: 'Every one is empty', phrase: `Every ${name} is empty`, then: 'the game ends', run: d => ({ def: d, message: '', ask: { mode: 'hands', place: z.id } }) }]
     }
     case 'value': {
       const v = def.vars.find(x => x.id === obj.id)

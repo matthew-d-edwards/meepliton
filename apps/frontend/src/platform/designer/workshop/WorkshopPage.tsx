@@ -273,6 +273,7 @@ export default function WorkshopPage() {
     if (res.flash) flashLine(res.flash)
     // "Who wins?" is asked only while nobody does.
     if (res.ask && (res.ask.mode !== 'wins' || winnerUnset(res.def))) openAfterAll(res.ask.mode, res.ask.place)
+    if (res.ask && res.def === cur) return false
     // The screen-reader announcement carries the text (the toast is not a live region, so it is not read twice);
     // the undo hint is said the first time only, so it does not repeat after every change.
     if (coalesce !== undefined) return true

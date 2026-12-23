@@ -1,14 +1,13 @@
 // What happens when every player is finished for this round, asked once, where the designer is: does a shared place (a dealer, a bank, a market)
 // play by itself first, then the game ends, and who wins. Nothing here is written until an answer is chosen, and the message names everything it wrote.
 import type { GameDefinition } from '../../../engine/types'
-import { addBlock, blocksOf, changeSettings, removeBlock, type ModelResult } from './blocks/blockModel'
+import { addBlock, blocksOf, changeSettings, type ModelResult } from './blocks/blockModel'
 import { NO_MORE } from './blocks/mech/verbs'
-import { KEEP } from './blocks/mech/keepRule'
 import { namesIn } from './blocks/movesOf'
 import { kindOf } from './blocks/registry'
 import { chooseWinner } from './blocks/tileFix'
 import { zoneLabel } from './sentence/env'
-import { keepSettings, selfPlayers } from './sentence/objectMenu'
+import { addKeep, keepSettings, selfPlayers } from './sentence/objectMenu'
 import { readTotal, withLimit } from './total'
 import { capOf, countedWords, totalLimit } from './blocks/mech/winner'
 import { scores, wonPile } from './blocks/mech/fill'
@@ -86,21 +85,17 @@ export function applyEnd(def: GameDefinition, a: EndAnswer): ModelResult {
       cur = e.def
       said = `The game ends when every ${zoneLabel(cur, a.hands)} is empty`
     } else {
-      const old = blocksOf(cur).find(b => b.kind === 'end.done')
-      if (old) { const r = removeBlock(cur, old.id); if ('error' in r) return r; cur = r.def }
       const z = a.place ? cur.zones.find(x => x.id === a.place) : undefined
-      if (a.place && z) {
+      if (z) {
         const set = keepSettings(cur, z, a.n, true)
         if (!set) return { error: 'That place cannot play by itself.' }
-        const k = addBlock(cur, KEEP, set)
-        if ('error' in k) return k
-        const e = addBlock(k.def, 'end.keep', { place: z.id })
+        const e = addKeep(cur, set, true)
         if ('error' in e) return e
         cur = e.def
         said = `${zoneLabel(cur, z.id)} turns its cards face up, then keeps drawing until its total is at least ${a.n}`
         also.push(`The game ends when ${zoneLabel(cur, z.id)} stops`)
       } else {
-        const e = addBlock(cur, 'end.done', {})
+        const e = blocksOf(cur).some(b => b.kind === 'end.done') ? { def: cur } : addBlock(cur, 'end.done', {})
         if ('error' in e) return e
         cur = e.def
         said = `The game ends when everyone is ${FINISHED}`
