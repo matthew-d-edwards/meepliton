@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bottomOf, cellSize, clampRect, inGrid, layoutForStage, overlaps } from './grid'
+import { bottomOf, clampRect, inGrid, layoutForStage, overlaps } from './grid'
 
 describe('plan 4.1: choosing the layout and the cell size', () => {
   it('phone layout below 43.75rem (700 px at 16 px), wide from 700 up', () => {
@@ -11,11 +11,6 @@ describe('plan 4.1: choosing the layout and the cell size', () => {
   it('the line is in rem: 200% text on a 1280 laptop is a phone layout', () => {
     expect(layoutForStage(1280, 16)).toBe('wide')
     expect(layoutForStage(1280, 32)).toBe('phone')
-  })
-  it('wide cell = min(stage, 1400) / 24; phone cell = stage / 8; cells are square', () => {
-    expect(cellSize('wide', 1200)).toBe(50)
-    expect(cellSize('wide', 2000)).toBeCloseTo(1400 / 24)
-    expect(cellSize('phone', 400)).toBe(50)
   })
 })
 

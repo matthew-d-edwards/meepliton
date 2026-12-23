@@ -21,11 +21,6 @@ export function layoutForStage(stageWidthPx: number, remPx = 16): LayoutName {
   return stageWidthPx < PHONE_BREAKPOINT_REM * remPx ? 'phone' : 'wide'
 }
 
-/** Plan 4.1: `--cell`. Wide: min(stage, 1400) / 24. Phone: stage / 8. Cells are square. */
-export function cellSize(layout: LayoutName, stageWidthPx: number): number {
-  return layout === 'wide' ? Math.min(stageWidthPx, WIDE_MAX_PX) / WIDE_COLUMNS : stageWidthPx / PHONE_COLUMNS
-}
-
 export const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, n))
 
 export const isRect = (p: WidgetPlacement | undefined): p is WidgetRect => typeof p === 'object' && p !== null

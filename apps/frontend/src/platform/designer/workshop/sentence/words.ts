@@ -965,7 +965,7 @@ function doStep(s: Extract<Stmt, { op: 'do' }>, cx: Cx, brief: boolean): string 
   }
 }
 
-const sentenceCase = (t: string): string => (t.length > 0 ? t[0].toUpperCase() + t.slice(1) : t)
+export const sentenceCase = (t: string): string => (t.length > 0 ? t[0].toUpperCase() + t.slice(1) : t)
 
 function assignStep(s: Extract<Stmt, { op: 'assign' }>, cx: Cx): string {
   const t = s.target

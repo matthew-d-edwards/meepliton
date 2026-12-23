@@ -5,7 +5,7 @@ import type { PreviewState } from '../usePreview'
 import { seatOf } from '../blocks/mech/place'
 import { BoardEditLayer, CellToken } from './BoardEditLayer'
 import { ERASE_BRUSH, DEFAULT_BRUSHES, Brush, resolveSpaces } from './tools'
-import { OFF, Pattern, Tray } from './Tray'
+import { OFF, Pattern, Tray, initial } from './Tray'
 import { defaultOwner, needsSteps, placeOn, setupSteps, startIn, takeOff, tokensOn } from './placing'
 
 interface Props {
@@ -20,7 +20,6 @@ interface Props {
   say: (msg: string) => void
 }
 
-const initial = (id: string): string => (id.trim().charAt(0) || '?').toUpperCase()
 const NO_BRUSH: Brush = DEFAULT_BRUSHES[0]
 
 /**

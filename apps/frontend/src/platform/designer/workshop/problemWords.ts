@@ -25,6 +25,7 @@ import { unlimitedTotals } from './total'
 import { GAME, Thing, nameOf, thingForPath, thingKey } from './model'
 import { SECTION_META, SectionId, sectionForPath } from './sectionMap'
 import { filledBy } from './blocks/mech/fill'
+import { sentenceCase } from './sentence/words'
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
@@ -348,8 +349,6 @@ export function explain(def: GameDefinition, d: Diagnostic, index = 0): Problem 
   }
 }
 
-const sentence = (t: string): string => (t.length > 0 ? t[0].toUpperCase() + t.slice(1) : t)
-
 // ── What the Workshop works out for itself ──────────────────────────────────
 
 function ownProblem(def: GameDefinition, path: string, id: string, text: string, code: string, fix: ProblemFix | null): Problem {
@@ -468,7 +467,7 @@ export function ownProblems(def: GameDefinition): Problem[] {
   for (const u of unlimitedTotals(def)) out.push({ ...ownProblem(def, `vars[${u.index}]`, u.id, 'Best total not over \u2026', 'total-limit', null), severity: 'todo' })
   for (const s of neverOnBoard(def)) {
     const i = (def.boards ?? []).findIndex(b => b.id === s.board)
-    out.push({ ...ownProblem(def, `boards[${i}]`, `${s.piece}:${s.board}`, `${sentence(labelOfId(def, s.piece))} never gets onto ${labelOfId(def, s.board)}`, 'never-on-board', { kind: 'putOn', label: 'Put on first space', arg: `${s.piece}:${s.board}` }), severity: 'todo' })
+    out.push({ ...ownProblem(def, `boards[${i}]`, `${s.piece}:${s.board}`, `${sentenceCase(labelOfId(def, s.piece))} never gets onto ${labelOfId(def, s.board)}`, 'never-on-board', { kind: 'putOn', label: 'Put on first space', arg: `${s.piece}:${s.board}` }), severity: 'todo' })
   }
   for (const z of neverDealt(def)) {
     const i = def.zones.findIndex(x => x.id === z)
@@ -547,7 +546,6 @@ export function groupProblems(list: Problem[]): ProblemGroup[] {
 }
 
 // ── Fixes ────────────────────────────────────────────────────────────────────
-
 
 /** What a problem's fix does to the definition, as a command (one undo step), or null when it no longer applies. */
 export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {

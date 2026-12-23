@@ -16,7 +16,7 @@ import { ORDER, findTotal, numberProps, preferredNumber, presetOf, readTotal } f
 import { canFill } from '../blocks/mech/fill'
 import type { Offer } from '../ask'
 import { DONE, doneAdded, doneRuleOf, doneStep, ensureDone, passStep, withAlso } from '../blocks/turn'
-import { spaced } from './words'
+import { sentenceCase, spaced } from './words'
 import { FACE, dieSets, rollOf, rollStep, rolledBy } from './dice'
 export { dieSets }
 import { bindElem, elemKindOf, listChoices, typeOf, varType } from './slotTypes'
@@ -71,7 +71,6 @@ export interface ObjectRow { kind: ObjKind; id: string; label: string; heading: 
 
 const sharedPlaces = (env: Env): string[] => env.def.zones.filter(z => z.scope === 'shared' && z.id).map(z => z.id)
 const playerPlaces = (env: Env): string[] => env.def.zones.filter(z => z.scope === 'player' && z.id).map(z => z.id)
-const sentenceCase = (t: string): string => (t.length > 0 ? t[0].toUpperCase() + t.slice(1) : t)
 
 /** The place pieces start in, if that place is shared; else the first shared place. */
 function stockPlace(env: Env): string | undefined {

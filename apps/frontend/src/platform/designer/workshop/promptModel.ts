@@ -4,7 +4,7 @@ import type { ActionDef, Expr, GameDefinition, PhaseEvent, PromptChoiceDef, Prom
 import { uniqueId } from '../fields'
 import { textExpr } from './sentence/plainText'
 import type { CmdResult } from './commands'
-import { formatNode, hasComment, isCall, isLit, isObj, isRef, parseText, primeParse } from './sentence/ast'
+import { formatNode, hasComment, isCall, isLit, isObj, isRef, parseText, primeParse, reEscape, ref } from './sentence/ast'
 import { formatKeepingNotes, hasNotes, parseScriptKeepingComments } from './sentence/comments'
 import { envForRule } from './sentence/env'
 import { GAME, nameOf } from './model'
@@ -205,11 +205,9 @@ export function collectScripts(def: GameDefinition): { path: Path; value: Script
   return out
 }
 
-const esc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
 /** Does this script ask or hold the question? A cheap check before anything is parsed. */
 export function mentionsPrompt(v: Script, promptId: string): boolean {
-  if (typeof v === 'string') return new RegExp(`\\b(prompt|hold)\\s*\\([^;]*"${esc(promptId)}"`).test(v)
+  if (typeof v === 'string') return new RegExp(`\\b(prompt|hold)\\s*\\([^;]*"${reEscape(promptId)}"`).test(v)
   const j = JSON.stringify(v)
   return /"fn":"(prompt|hold)"/.test(j) && j.includes(`"value":${JSON.stringify(promptId)}`)
 }
@@ -289,19 +287,18 @@ export type WhoId = 'actor' | 'next' | 'others' | 'everyone' | 'chosen' | 'curre
 export interface Who { id: WhoId; /** The name of a chosen player, or the seat number. */ arg?: string | number }
 
 const actorName = (ctx: WhoCtx): string => (ctx.me ? 'me' : 'current')
-const refNode = (name: string): Expr => ({ op: 'ref', name })
 const callNode = (fn: string, ...args: Expr[]): Expr => ({ op: 'call', fn, args })
 
 /** What goes in the asking call for each choice: the format's own words. */
 export function whoExpr(who: Who, ctx: WhoCtx): Expr {
-  const me = refNode(actorName(ctx))
+  const me = ref(actorName(ctx))
   switch (who.id) {
     case 'next': return callNode('next', me)
     case 'others': return callNode('opponents', me)
-    case 'everyone': return refNode('players')
-    case 'chosen': return refNode(String(who.arg ?? ctx.chosen[0] ?? actorName(ctx)))
-    case 'current': return refNode('current')
-    case 'seat': return callNode('at', refNode('players'), Math.max(0, Number(who.arg ?? 1) - 1))
+    case 'everyone': return ref('players')
+    case 'chosen': return ref(String(who.arg ?? ctx.chosen[0] ?? actorName(ctx)))
+    case 'current': return ref('current')
+    case 'seat': return callNode('at', ref('players'), Math.max(0, Number(who.arg ?? 1) - 1))
     case 'team': return callNode('teammates', me)
     default: return me
   }

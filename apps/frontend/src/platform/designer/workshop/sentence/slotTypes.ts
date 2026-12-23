@@ -29,7 +29,7 @@ export const isListType = (t: SlotType): boolean => t === 'list' || t.startsWith
 export const elemOfType = (t: SlotType): Elem => (t === 'list:player' ? 'player' : t === 'list:space' ? 'place' : t === 'list:piece' ? 'piece' : 'unknown')
 export const typeOfElem = (e: Elem): SlotType => (e === 'player' ? 'list:player' : e === 'place' ? 'list:space' : e === 'piece' ? 'list:piece' : 'list')
 
-const isNodeExpr = (n: unknown): n is Exclude<Expr, string | number | boolean | null> => typeof n === 'object' && n !== null && 'op' in (n as object)
+export const isNodeExpr = (n: unknown): n is Exclude<Expr, string | number | boolean | null> => typeof n === 'object' && n !== null && 'op' in (n as object)
 
 // ── Picks: what a name the player chose is ───────────────────────────────────
 

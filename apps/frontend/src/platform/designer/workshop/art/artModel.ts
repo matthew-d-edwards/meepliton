@@ -5,6 +5,7 @@ import { valueIds } from '../../../../engine/values'
 import type { Cmd, CmdResult } from '../commands'
 import type { Thing } from '../model'
 import { thingForPath } from '../model'
+import { reEscape } from '../sentence/ast'
 
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 export const NAME_OK = /^[a-z0-9_-]{1,40}$/
@@ -74,7 +75,6 @@ export const assetByName = (def: GameDefinition, name: string): AssetRef | undef
 export interface AssetUse { path: string; thing: Thing; where: string }
 
 const PURE_IMAGE_PATH = /^(style\.(backgroundImage|cardBackImage)|style\.boards\.[^.]+\.image|style\.icons\.[^.]+|style\.zones\.[^.]+\.image|vars\[\d+\]\.icon)$/
-const esc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 function whereText(path: string, def: GameDefinition): string {
   if (path === 'style.backgroundImage') return 'the table background'
@@ -98,7 +98,7 @@ function eachString(v: unknown, path: string, fn: (path: string, s: string) => v
 /** Everything that uses a picture, by name. Looks only at the pieces' look, the style and the rules: never at the game's description. */
 export function assetUses(def: GameDefinition, name: string): AssetUse[] {
   const out: AssetUse[] = []
-  const lit = new RegExp(`"${esc(name)}(#[^"]*)?"|"${esc(name)}#`)
+  const lit = new RegExp(`"${reEscape(name)}(#[^"]*)?"|"${reEscape(name)}#`)
   for (const [k, v] of Object.entries(def)) {
     if (k === 'meta' || k === 'assets' || k === 'schemaVersion') continue
     eachString(v, k, (path, s) => {
@@ -128,7 +128,7 @@ function rewrite(def: GameDefinition, fn: (path: string, s: string) => string): 
 
 /** Rename a picture and everything that points at it. */
 export function renameAsset(def: GameDefinition, oldName: string, newName: string): GameDefinition {
-  const lit = new RegExp(`"${esc(oldName)}(?=#|")`, 'g')
+  const lit = new RegExp(`"${reEscape(oldName)}(?=#|")`, 'g')
   const next = rewrite(def, (path, s) => {
     if (PURE_IMAGE_PATH.test(path)) {
       const p = parseImageText(s)

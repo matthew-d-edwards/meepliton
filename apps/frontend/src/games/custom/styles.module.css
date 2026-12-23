@@ -76,7 +76,6 @@
 
 /* Header */
 .header { display: flex; flex-direction: column; gap: var(--space-2); }
-.titleRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .title { margin: 0; font-family: var(--g-f-display); font-size: .95rem; color: var(--g-bright); letter-spacing: 1px; }
 .phasePill {
   font-family: var(--g-f-mono); font-size: .75rem; color: var(--g-cue);
@@ -444,7 +443,6 @@ g[data-color='plain'] { --lc: var(--g-text); }
 .placeParallel .linkHit { height: max(calc(var(--gap) * 1cqh), var(--space-6)); }
 
 /* ── Rounds, scores ── */
-.roundArea { order: 2; }
 .round { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); background: var(--g-raised); border: 1px solid var(--g-edge-subtle); border-radius: var(--radius-md); }
 .roundSummary { margin: 0; font-family: var(--g-f-mono); font-size: .8rem; color: var(--g-text); }
 .roundList { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; margin: 0; padding: 0; }

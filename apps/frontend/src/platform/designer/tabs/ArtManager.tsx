@@ -3,21 +3,10 @@ import type { AssetInfo, AssetRef, GameDefinition } from '../../../engine/types'
 import { ASSET_LIMITS, ApiError, assetUrl, designerApi } from '../api'
 import { useDesigner } from '../context'
 import { Dialog } from '../ui'
+import { kb, uniqueName } from '../workshop/art/artModel'
 
 const TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 const NAME_OK = /^[a-z0-9_-]{1,40}$/
-
-export function suggestName(file: string, taken: string[]): string {
-  const base = file.replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 36) || 'image'
-  if (!taken.includes(base)) return base
-  let n = 2
-  while (taken.includes(`${base}-${n}`)) n++
-  return `${base}-${n}`
-}
-
-function kb(n: number): string {
-  return n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`
-}
 
 /** Names referenced from the style section. */
 export function styleUsesOf(def: GameDefinition, name: string): string[] {
@@ -61,7 +50,7 @@ export function ArtManager({ def, update }: Props) {
     if (f.size > ASSET_LIMITS.maxFileBytes) { setError(`That file is ${kb(f.size)}. Each image can be at most 3 MB.`); setFile(null); return }
     if (manifest.length >= ASSET_LIMITS.maxFiles) { setError('This game already has 120 images. Delete one to add another.'); setFile(null); return }
     if (totalBytes + f.size > ASSET_LIMITS.maxTotalBytes) { setError('Adding this would go over the 40 MB limit for this game.'); setFile(null); return }
-    setName(suggestName(f.name, manifest.map(m => m.name)))
+    setName(uniqueName(f.name, manifest.map(m => m.name)))
   }
 
   const nameTaken = manifest.some(m => m.name === name)

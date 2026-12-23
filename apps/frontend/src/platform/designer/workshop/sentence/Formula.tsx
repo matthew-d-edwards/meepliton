@@ -17,7 +17,7 @@ import { WhoChip } from './Who'
 import { bareWords, directWho } from './who'
 import {
   ARITH_OPS, Elem, OP_LABEL, SlotItem, SlotType, UNARY, UNARY_LIST, bindElem, callWants, childWants, currentItemId, elemKindOf, elemOfType, leafId, listChoices, makeByCount, readByCount,
-  headingOf, newEntries, opId, slotItems, thingItem, typeOf, typeOfElem, writeByCount,
+  headingOf, newEntries, opId, slotItems, thingItem, typeOf, typeOfElem, writeByCount, isNodeExpr,
 } from './slotTypes'
 import { Chip, CondLines } from './Steps'
 import { isTextish, sayExpr, spaced } from './words'
@@ -33,7 +33,6 @@ export type FMode = 'number' | 'any'
 
 const COMPARE_OPS = ['==', '!=', '<', '<=', '>', '>=', '&&', '||']
 const MAX_DEPTH = 4
-const isNodeExpr = (n: unknown): n is Exclude<Expr, string | number | boolean | null> => typeof n === 'object' && n !== null && 'op' in (n as object)
 const ex = (a: Arg | undefined): Expr => a as Expr
 const wordsOf = (n: Expr | Arg, env: Env): string => describe(n, env) ?? sayExpr(n, env)
 

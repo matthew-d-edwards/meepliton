@@ -33,9 +33,6 @@ export function segment(a: Pick<SpaceView, 'x' | 'y'>, b: Pick<SpaceView, 'x' | 
   return { mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, len: Math.hypot(dx, dy), angle: (Math.atan2(dy, dx) * 180) / Math.PI }
 }
 
-/** The hit box of a space of `sizePx` drawn pixels: never smaller than MIN_TAP. */
-export const hitSize = (sizePx: number): number => Math.max(sizePx, MIN_TAP)
-
 /** "side between corner 1, 2 and corner 2, 3" and "link A to B": what a link is called aloud. */
 export function linkSpeech(kind: string, from: string, to: string): string {
   return kind === 'side' ? `side between ${from} and ${to}` : `${kind !== 'link' ? `${kind} ` : ''}link ${from} to ${to}`

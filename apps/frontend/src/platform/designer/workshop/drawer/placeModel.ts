@@ -4,9 +4,8 @@ import type { GameDefinition, RuleDef, Script, ZoneVisibility } from '../../../.
 import * as C from '../commands'
 import * as G from '../grid/gridModel'
 import { withZoneWho } from '../../../../engine/values'
+import { reEscape } from '../sentence/ast'
 import { countsAfterWhose, seenAfterWhose } from './WhoSees'
-
-const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // ── How many fit ─────────────────────────────────────────────────────────────
 
@@ -14,7 +13,7 @@ export interface Limit { ruleId: string; max: number }
 
 /** The "holds at most N" check rule of a place, or null. */
 export function limitOf(def: GameDefinition, placeId: string): Limit | null {
-  const re = new RegExp(`^\\s*count\\(${escape(placeId)}\\)\\s*>=\\s*(\\d+)\\s*(?:and contains\\(\\[.*\\], action\\)\\s*)?$`)
+  const re = new RegExp(`^\\s*count\\(${reEscape(placeId)}\\)\\s*>=\\s*(\\d+)\\s*(?:and contains\\(\\[.*\\], action\\)\\s*)?$`)
   for (const r of def.rules ?? []) {
     if (r.on !== 'check' || typeof r.if !== 'string') continue
     const m = re.exec(r.if)
@@ -33,7 +32,7 @@ export function setLimit(def: GameDefinition, placeId: string, max: number | nul
 
 /** Whether a move puts something into a place: the place (or a player's) is where one of its `move` steps lands. */
 function addsTo(effect: Script | undefined, place: string): boolean {
-  if (typeof effect === 'string') return new RegExp(`\\bmove\\([^;\\n]*,\\s*(?:\\w+\\.)?${escape(place)}\\s*\\)\\s*;`).test(effect)
+  if (typeof effect === 'string') return new RegExp(`\\bmove\\([^;\\n]*,\\s*(?:\\w+\\.)?${reEscape(place)}\\s*\\)\\s*;`).test(effect)
   const walk = (x: unknown): boolean => {
     if (!x || typeof x !== 'object') return false
     const o = x as { fn?: string; args?: unknown[] }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MIN_TAP, hitSize, linkSpeech, linkValues, seatColor, segment, uprightAngle } from './boardGeometry'
+import { MIN_TAP, linkSpeech, linkValues, seatColor, segment, uprightAngle } from './boardGeometry'
 
 const players = [{ id: 'bob', name: 'Bob', seat: 0 }, { id: 'jan', name: 'Jan', seat: 1 }]
 
@@ -32,8 +32,6 @@ describe('the angle pieces lie at along a side', () => {
 describe('tap targets', () => {
   it('are never smaller than 44px however small the drawn point', () => {
     expect(MIN_TAP).toBe(44)
-    expect(hitSize(8)).toBe(44)
-    expect(hitSize(60)).toBe(60)
   })
 })
 

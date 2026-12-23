@@ -3,6 +3,7 @@ import type { Expr, Lambda, Stmt } from '../../../../engine/types'
 import { designerApi } from '../../api'
 export type Arg = Expr | Lambda
 
+export const reEscape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 export const ref = (name: string): Expr => ({ op: 'ref', name })
 export const lit = (value: string): Expr => ({ op: 'lit', value })
 export const get = (target: Expr, prop: string): Expr => ({ op: 'get', target, prop })

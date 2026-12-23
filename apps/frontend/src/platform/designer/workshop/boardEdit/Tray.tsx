@@ -23,7 +23,7 @@ interface Props {
   onStartIn: (placeId: string) => void
 }
 
-const initial = (id: string): string => (id.trim().charAt(0) || '?').toUpperCase()
+export const initial = (id: string): string => (id.trim().charAt(0) || '?').toUpperCase()
 
 function PlaceChip({ id, label, count, scope, disabled, onPick }: { id: string; label: string; count: number; scope: 'shared' | 'player'; disabled: boolean; onPick: () => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: dropId(id), data: { type: 'thing', thing: { kind: 'place', id } } })
