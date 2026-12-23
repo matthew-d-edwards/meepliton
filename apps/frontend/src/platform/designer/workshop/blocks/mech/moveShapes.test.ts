@@ -1,5 +1,5 @@
-// Every shape a move block can write, one row per setting value and per pair of settings that interact. The text is kept in
-// __shapes__/moves.json and must not change by accident (write it with `UPDATE_BUILT=1`); the engine validates and plays each
+// Every shape a move, a button and an end can write, one row per setting value and per pair of settings that interact. The text is kept in
+// __shapes__/moves.json and ends.json and must not change by accident (write it with `UPDATE_BUILT=1`); the engine validates and plays each
 // (MoveShapesTests.cs).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -7,16 +7,19 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { GameDefinition, Json } from '../../../../../engine/types'
 import { resolveSpaces } from '../../boardEdit/tools'
-import { addBlock, blockById } from '../blockModel'
+import { addBlock, blockById, blocksOf, changeSettings } from '../blockModel'
+import { offered } from '../moveAsk'
+import { ensureDone } from '../turn'
 import type { Settings } from '../types'
 
-const FILE = join(dirname(fileURLToPath(import.meta.url)), '../../__shapes__/moves.json')
+const FILE = (name: string): string => join(dirname(fileURLToPath(import.meta.url)), `../../__shapes__/${name}.json`)
 
 const game = (more: object): GameDefinition => ({
   schemaVersion: 5, meta: { name: 'Shapes', minPlayers: 2, maxPlayers: 3, teams: 'none' },
   components: [], zones: [], vars: [], functions: [], rules: [], actions: [], setup: '',
   phases: [{ id: 'play', label: 'Play', active: 'current', prompt: '', actions: [] }], view: {}, ...more,
 }) as unknown as GameDefinition
+const num = (id: string, initial: number, scope = 'player') => ({ id, scope, initial, label: id[0].toUpperCase() + id.slice(1) })
 const zone = (id: string, scope: 'shared' | 'player', visibility = 'public', layout = 'row') => ({ id, scope, visibility, layout })
 const add = (def: GameDefinition, kind: string, set: Settings): GameDefinition => {
   const r = addBlock(def, kind, set)
@@ -32,7 +35,9 @@ const cardTable = game({
 const workerTable = game({ components: [{ id: 'worker', zone: 'supply', scope: 'player', count: 2 }], zones: [zone('forest', 'shared'), zone('supply', 'player')] })
 const tokenTable = game({ components: [{ id: 'coins', zone: 'bank', count: 9 }], zones: [zone('bank', 'shared', 'public', 'pile'), zone('purse', 'player')] })
 
-const dice = (n: number, face = 0) => ({ id: 'die', zone: 'dice', items: Array.from({ length: n }, (_, i) => ({ id: `die${i + 1}`, props: { sides: 6 } })), vars: [{ id: 'face', initial: face }] })
+function dice(n: number, face = 0) {
+  return { id: 'die', zone: 'dice', items: Array.from({ length: n }, (_, i) => ({ id: `die${i + 1}`, props: { sides: 6 } })), vars: [{ id: 'face', initial: face }] }
+}
 const race = (o: { n?: number; loop?: boolean; started?: boolean; shared?: boolean; face?: number } = {}): GameDefinition => {
   const d = game({
     components: [dice(o.n ?? 1, o.face), o.shared ? { id: 'pawn', zone: 'supply', count: 2 } : { id: 'pawn', zone: 'supply', scope: 'player', count: 2 }],
@@ -63,7 +68,17 @@ const BASES: Record<string, GameDefinition> = {
 
 BASES.gridMoved = add(BASES.grid, 'move', { piece: 'man', from: 'bag', to: 'board', offs: [[-1, 0]], mode: 'step', endsTurn: true })
 
-type Row = [name: string, base: string, kind: string, set: Settings]
+BASES.purse = game({ ...workerTable, vars: [num('wood', 1), num('score', 0)], zones: [zone('forest', 'shared'), zone('mine', 'shared'), zone('supply', 'player')] })
+BASES.die = game({ components: [dice(1)], zones: [zone('dice', 'shared')], vars: [num('total', 0, 'shared'), num('score', 0)] })
+BASES.ended = add(add(BASES.purse, 'move', { piece: 'worker', from: 'supply', to: 'forest', which: 'choose', also: ['mine'] }), 'press', {})
+BASES.donable = add(ensureDone(BASES.die), 'end.done', {})
+BASES.limited = { ...cardTable, rules: [{ id: 'discardLimit', on: 'check', if: 'count(discard) >= 3 and contains([], action)', deny: 'Discard is full.' }] } as GameDefinition
+BASES.boardRound = add(BASES.grid, 'move', { piece: 'man', from: 'bag', to: 'board', offs: [[-1, 0]], mode: 'step', endsTurn: true })
+BASES.ownRound = add(game({ components: [{ id: 'worker', zone: 'supply', scope: 'player', count: 2 }], zones: [zone('field', 'player'), zone('supply', 'player')] }), 'move', { piece: 'worker', from: 'supply', to: 'field', which: 'choose' })
+BASES.kept = add(BASES.cardsPlay, 'mech.keep', { from: 'deck', to: 'market', prop: '', n: 6, when: 'done' })
+
+/** A row: the block added to the base, then (`change`) its settings changed, as on its card. */
+type Row = [name: string, base: string, kind: string, set: Settings, change?: Settings]
 const draw = (name: string, set: Settings, base = 'cards'): Row => [name, base, 'move', { from: 'deck', to: 'hand', endsTurn: true, ...set }]
 const play = (name: string, set: Settings): Row => [name, 'cards', 'move', { ...PLAY, ...set }]
 const track = (name: string, set: Settings, base = 'race'): Row => [name, base, 'move', { piece: 'pawn', from: 'supply', to: 'track', which: 'choose', how: 'roll', die: 'die', rollFirst: true, n: 2, past: 'stop', land: 'nothing', endsTurn: true, ...set }]
@@ -124,28 +139,126 @@ export const ROWS: Row[] = [
   paint('paint, hex step', { offs: ['nw', 'ne'] }, 'hex'),
   paint('paint, hex jump', { offs: ['nw', 'ne', 'w'], jump: true }, 'hex'),
   ['promote', 'gridMoved', 'verb.promote', { piece: 'man', board: 'board', flag: 'king' }],
+  play('play, two places', { match: [], also: ['kept'] }),
+  play('play, wild in a full place', { wildProp: 'rank', wildIs: '7', also: [] }),
+  draw('draw, a place changed to the hand', {}).concat([{ from: 'market' }]) as Row,
+  draw('draw, the place it goes to changed', { from: 'market', which: 'choose' }).concat([{ to: 'kept' }]) as Row,
+  draw('draw up to 3 into a limited place', { from: 'deck', to: 'discard', many: 'upto', n: 3 }, 'limited'),
+  ['worker, two spots that change values', 'purse', 'move', { piece: 'worker', from: 'supply', to: 'forest', also: ['mine'], fx: [{ to: 'forest', value: 'wood', n: 2 }, { to: 'mine', value: 'score', n: 1 }] }],
+  ['worker, a cost with enough only', 'purse', 'move', { piece: 'worker', from: 'supply', to: 'forest', also: ['mine'], fx: [{ to: 'forest', value: 'wood', n: -1 }] }],
 ]
 
-interface Written { base: string; actions: unknown[]; functions: unknown[]; vars: unknown[]; rules: unknown[] }
-function written([, base, kind, set]: Row): Written {
+const press = (name: string, set: Settings, base = 'die'): Row => [name, base, 'press', set]
+export const ENDS: Row[] = [
+  press('button, a cost', { fx: [{ to: '', value: 'wood', n: -1 }, { to: '', value: 'score', n: 1 }] }, 'purse'),
+  press('button, finished for this round', { turn: 'done' }, 'donable'),
+  press('roll, a row if it shows', { die: 'die', fx: [{ to: '', value: 'total', n: 1, of: '$roll' }, { to: 'if', value: 'total', n: 0, set: true }], shows: 1 }),
+  press('roll, a row if it shows, and stops', { die: 'die', fx: [{ to: '', value: 'total', n: 1, of: '$roll' }], shows: 1, stop: true }),
+  ['end, a place is empty', 'cardsPlay', 'end.empty', { place: 'deck', all: true }],
+  ['end, a hand is empty', 'cardsPlay', 'end.empty', { place: 'hand' }],
+  ['end, every hand is empty', 'cardsPlay', 'end.empty', { place: 'hand', all: true }],
+  ['end, reaches a number', 'ended', 'end.reach', { value: 'score', n: 3 }],
+  ['end, after some turns', 'ended', 'end.turns', { n: 6 }],
+  ['end, stops drawing', 'kept', 'end.keep', { place: 'market' }],
+  ['end, everyone is finished', 'ended', 'end.done', {}],
+  ['end, all pieces there', 'ended', 'end.all', { piece: 'worker', place: 'forest' }],
+  ['end, in a row', 'boardRound', 'end.line', { board: 'board', n: 3 }],
+  ['end, a board is full', 'boardRound', 'end.full', { board: 'board' }],
+  ['end, nobody can do anything', 'cardsPlay', 'end.nobody', {}],
+  ['new round, shared places', 'ended', 'end.nobody', { again: true, rounds: 3 }],
+  ['new round, a board', 'boardRound', 'end.nobody', { again: true, rounds: 3 }],
+  ['new round, their own place', 'ownRound', 'end.nobody', { again: true, rounds: 3 }],
+  ['new round, a blank number', 'ended', 'end.nobody', { again: true }],
+]
+
+interface Written { base: string; runsOut?: boolean; actions: unknown[]; functions: unknown[]; vars: unknown[]; rules: unknown[] }
+function built([, base, kind, set, change]: Row): { def: GameDefinition; id: string } {
   const r = addBlock(BASES[base], kind, set as Record<string, Json>)
   if ('error' in r) throw new Error(r.error)
-  const owns = blockById(r.def, r.blockId ?? '')!.owns
+  const c = change ? changeSettings(r.def, r.blockId ?? '', { ...set, ...change }) : r
+  if ('error' in c) throw new Error(c.error)
+  return { def: c.def, id: r.blockId ?? '' }
+}
+/** Rows whose game may come to a state with nothing to do: nothing in them ends it or passes the turn. */
+const RUNS_OUT = [
+  'button, a cost', 'draw one they choose', 'draw one they choose, goes on', 'draw up to 3', 'draw up to 3, goes on', 'draw up to 3 into a limited place', 'draw up to 5', 'draw, ends, stops when empty', 'draw, goes on',
+  'draw, goes on, shuffles back', 'draw, goes on, stops when empty', 'draw, named', 'draw, the place it goes to changed', 'end, a board is full', 'end, a hand is empty', 'end, a place is empty',
+  'end, every hand is empty', 'end, in a row', 'end, stops drawing', 'paint, a shared piece', 'paint, hex jump', 'paint, hex step', 'paint, jump, free, one', 'paint, jump, goes on', 'paint, jump, must, keeps going',
+  'paint, not mirrored', 'paint, second pattern', 'paint, slide', 'paint, slide to 2, takes', 'paint, step', 'paint, step, takes', 'play, any card', 'play, follow the first',
+  'play, from a hand to their own place', 'play, goes on', 'play, match all of the last', 'play, match any of the last', 'play, two places', 'play, wild', 'play, wild in a full place',
+  'play, wild that names', 'promote', 'shared to shared, they choose, goes on', 'track, choose, up to', 'track, only, exact', 'track, only, up to', 'track, roll, goes on', 'worker from their supply to a spot',
+]
+function written(row: Row): Written {
+  const { def, id } = built(row)
+  const owns = blockById(def, id)!.owns
   const of = (list: { id: string }[] | undefined, ids: string[] | undefined): unknown[] => (list ?? []).filter(x => ids?.includes(x.id))
-  return { base, actions: of(r.def.actions, owns.actions), functions: of(r.def.functions, owns.functions), vars: of(r.def.vars, owns.vars), rules: of(r.def.rules, owns.rules) }
+  return { base: row[1], ...(RUNS_OUT.includes(row[0]) ? { runsOut: true } : {}), actions: of(def.actions, owns.actions), functions: of(def.functions, owns.functions), vars: of(def.vars, owns.vars), rules: of(def.rules, owns.rules) }
 }
 const played = ({ builder: _builder, ...rest }: GameDefinition): unknown => rest
 
-describe('the shapes a move can write', () => {
-  it('are the ones kept in __shapes__/moves.json', () => {
-    const now = { bases: Object.fromEntries(Object.entries(BASES).map(([k, v]) => [k, played(v)])), rows: Object.fromEntries(ROWS.map(r => [r[0], written(r)])) }
-    expect(Object.keys(now.rows)).toHaveLength(ROWS.length)
-    if (process.env.UPDATE_BUILT) {
-      mkdirSync(dirname(FILE), { recursive: true })
-      writeFileSync(FILE, `${JSON.stringify(now, null, 1)}\n`)
+describe('the shapes a block can write', () => {
+  for (const [file, rows] of [['moves', ROWS], ['ends', ENDS]] as const) {
+    it(`are the ones kept in __shapes__/${file}.json`, () => {
+      const used = new Set(rows.map(r => r[1]))
+      const now = { bases: Object.fromEntries(Object.entries(BASES).filter(([k]) => used.has(k)).map(([k, v]) => [k, played(v)])), rows: Object.fromEntries(rows.map(r => [r[0], written(r)])) }
+      expect(Object.keys(now.rows)).toHaveLength(rows.length)
+      if (process.env.UPDATE_BUILT) {
+        mkdirSync(dirname(FILE(file)), { recursive: true })
+        writeFileSync(FILE(file), `${JSON.stringify(now, null, 1)}\n`)
+      }
+      const kept = JSON.parse(readFileSync(FILE(file), 'utf8')) as typeof now
+      expect(JSON.stringify(now.bases)).toBe(JSON.stringify(kept.bases))
+      for (const [name, row] of Object.entries(now.rows)) expect(JSON.stringify(row, null, 1), name).toBe(JSON.stringify(kept.rows[name], null, 1))
+    })
+  }
+  it('no two blocks own the same id', () => {
+    for (const def of [...Object.values(BASES), ...[...ROWS, ...ENDS].map(r => built(r).def), absorbed()]) {
+      for (const list of ['actions', 'functions', 'vars', 'rules'] as const) {
+        const ids = blocksOf(def).flatMap(b => b.owns[list] ?? [])
+        expect(ids).toEqual([...new Set(ids)])
+      }
     }
-    const kept = JSON.parse(readFileSync(FILE, 'utf8')) as typeof now
-    expect(JSON.stringify(now.bases)).toBe(JSON.stringify(kept.bases))
-    for (const [name, row] of Object.entries(now.rows)) expect(JSON.stringify(row, null, 1), name).toBe(JSON.stringify(kept.rows[name], null, 1))
+  })
+})
+
+/** A die with "if it shows 1, their turn ends", then a pawn moved by the roll: the two become one Roll. */
+function absorbed(): GameDefinition {
+  const die = add(BASES.race, 'press', { die: 'die', fx: [], shows: 1, stop: true })
+  const r = offered({ from: 'supply', to: 'track', piece: 'pawn' }, { endsTurn: true, name: '', finish: '', seen: 'public', limit: null })(die)
+  if ('error' in r) throw new Error(r.error)
+  return r.def
+}
+
+describe('defects the architect found', () => {
+  const action = (def: GameDefinition, id: string) => def.actions.find(a => a.id === id)!
+  const of = (r: Row) => built(r).def
+  const text = (x: unknown): string => JSON.stringify(x)
+
+  it.fails('1: a card from a hand is always chosen', () => {
+    const def = of(draw('', {}).concat([{ from: 'hand', to: 'discard' }]) as Row)
+    expect(def.actions[0].params?.map(p => p.name)).toContain('card')
+  })
+  it.fails('2: a wild card does everything the move does', () => {
+    const def = of(play('', { to: 'discard', also: ['kept'], wildProp: 'rank', wildIs: '7', fx: [], only: [{ when: 'count(discard) > 0', message: 'x' }] }))
+    const wild = action(def, 'cardsPlayWild')
+    expect(wild.params?.map(p => p.name)).toContain('to')
+    expect(text(wild.require)).toContain('count(discard) > 0')
+  })
+  it.fails('3: match only tests the place the card goes to', () => {
+    expect(text(of(play('', { also: ['kept'] })).actions[0].require)).toContain('to != discard or ')
+  })
+  it.fails('4: a new round sends pieces back from their own places', () => {
+    expect(text(of(ENDS.find(r => r[0] === 'new round, their own place')!).rules)).toContain('p.field')
+  })
+  it.fails('5: an absorbed roll leaves no block without its action', () => {
+    const def = absorbed()
+    expect(blocksOf(def).map(b => b.kind)).toEqual(['move'])
+  })
+  it.fails('6: drawing up to a number needs something to draw', () => {
+    expect(text(of(draw('', { many: 'upto', n: 3 })).actions[0].require)).toContain('count(deck) > 0')
+  })
+  it.fails('7: two costs on one value are paid from one sum', () => {
+    const fx = [{ to: 'forest', value: 'wood', n: -2 }, { to: 'forest', value: 'wood', n: -2 }]
+    expect(text(of(['', 'purse', 'move', { piece: 'worker', from: 'supply', to: 'forest', fx }]).actions[0].require)).toContain('>= 4')
   })
 })

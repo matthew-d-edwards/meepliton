@@ -1550,6 +1550,155 @@
      }
     }
    ]
+  },
+  "purse": {
+   "schemaVersion": 5,
+   "meta": {
+    "name": "Shapes",
+    "minPlayers": 2,
+    "maxPlayers": 3,
+    "teams": "none"
+   },
+   "components": [
+    {
+     "id": "worker",
+     "zone": "supply",
+     "scope": "player",
+     "count": 2
+    }
+   ],
+   "zones": [
+    {
+     "id": "forest",
+     "scope": "shared",
+     "visibility": "public",
+     "layout": "row"
+    },
+    {
+     "id": "mine",
+     "scope": "shared",
+     "visibility": "public",
+     "layout": "row"
+    },
+    {
+     "id": "supply",
+     "scope": "player",
+     "visibility": "public",
+     "layout": "row"
+    }
+   ],
+   "vars": [
+    {
+     "id": "wood",
+     "scope": "player",
+     "initial": 1,
+     "label": "Wood"
+    },
+    {
+     "id": "score",
+     "scope": "player",
+     "initial": 0,
+     "label": "Score"
+    }
+   ],
+   "functions": [],
+   "rules": [],
+   "actions": [],
+   "setup": "",
+   "phases": [
+    {
+     "id": "play",
+     "label": "Play",
+     "active": "current",
+     "prompt": "",
+     "actions": []
+    }
+   ],
+   "view": {}
+  },
+  "limited": {
+   "schemaVersion": 5,
+   "meta": {
+    "name": "Shapes",
+    "minPlayers": 2,
+    "maxPlayers": 3,
+    "teams": "none"
+   },
+   "components": [
+    {
+     "id": "cards",
+     "zone": "deck",
+     "product": {
+      "suit": [
+       "S",
+       "H"
+      ],
+      "rank": [
+       "1",
+       "2",
+       "3",
+       "4",
+       "5",
+       "6",
+       "7"
+      ]
+     }
+    }
+   ],
+   "zones": [
+    {
+     "id": "deck",
+     "scope": "shared",
+     "visibility": "hidden",
+     "layout": "pile"
+    },
+    {
+     "id": "discard",
+     "scope": "shared",
+     "visibility": "public",
+     "layout": "pile"
+    },
+    {
+     "id": "market",
+     "scope": "shared",
+     "visibility": "public",
+     "layout": "row"
+    },
+    {
+     "id": "hand",
+     "scope": "player",
+     "visibility": "owner",
+     "layout": "row"
+    },
+    {
+     "id": "kept",
+     "scope": "player",
+     "visibility": "public",
+     "layout": "row"
+    }
+   ],
+   "vars": [],
+   "functions": [],
+   "rules": [
+    {
+     "id": "discardLimit",
+     "on": "check",
+     "if": "count(discard) >= 3 and contains([], action)",
+     "deny": "Discard is full."
+    }
+   ],
+   "actions": [],
+   "setup": "shuffle(deck); move(take(reverse(deck), 1), discard); move(take(reverse(deck), 3), market); foreach (p in players) { move(take(reverse(deck), 3), p.hand); }",
+   "phases": [
+    {
+     "id": "play",
+     "label": "Play",
+     "active": "current",
+     "prompt": "",
+     "actions": []
+    }
+   ],
+   "view": {}
   }
  },
  "rows": {
@@ -1573,6 +1722,7 @@
   },
   "draw, goes on": {
    "base": "cards",
+   "runsOut": true,
    "actions": [
     {
      "id": "draw",
@@ -1596,6 +1746,7 @@
   },
   "draw, goes on, shuffles back": {
    "base": "cards",
+   "runsOut": true,
    "actions": [
     {
      "id": "draw",
@@ -1619,6 +1770,7 @@
   },
   "draw, goes on, stops when empty": {
    "base": "cards",
+   "runsOut": true,
    "actions": [
     {
      "id": "draw",
@@ -1642,6 +1794,7 @@
   },
   "draw, ends, stops when empty": {
    "base": "cards",
+   "runsOut": true,
    "actions": [
     {
      "id": "draw",
@@ -1683,6 +1836,7 @@
   },
   "draw up to 3": {
    "base": "cards",
+   "runsOut": true,
    "actions": [
     {
      "id": "draw",
@@ -1709,6 +1863,7 @@
   },
   "draw up to 3, goes on": {
    "base": "cards",
+   "runsOut": true,
    "actions": [
     {
      "id": "draw",
@@ -1740,6 +1895,7 @@
   },
   "draw one they choose": {
    "base": "cards",
+   "runsOut": true,
    "actions": [
     {
      "id": "draw",
@@ -1765,6 +1921,7 @@
   },
   "draw one they choose, goes on": {
    "base": "cards",
+   "runsOut": true,
    "actions": [
     {
      "id": "draw",
@@ -1854,6 +2011,7 @@
   },
   "draw, named": {
    "base": "cards",
+   "runsOut": true,
    "actions": [
     {
      "id": "draw",
@@ -1877,6 +2035,7 @@
   },
   "play, match any of the last": {
    "base": "cards",
+   "runsOut": true,
    "actions": [
     {
      "id": "cardsPlay",
@@ -1910,6 +2069,7 @@
   },
   "play, match all of the last": {
    "base": "cards",
+   "runsOut": true,
    "actions": [
     {
      "id": "cardsPlay",
@@ -1943,6 +2103,7 @@
   },
   "play, follow the first": {
    "base": "cards",
+   "runsOut": true,
    "actions": [
     {
      "id": "cardsPlay",
@@ -1976,6 +2137,7 @@
   },
   "play, any card": {
    "base": "cards",
+   "runsOut": true,
    "actions": [
     {
      "id": "cardsPlay",
@@ -2004,6 +2166,7 @@
   },
   "play, wild": {
    "base": "cards",
+   "runsOut": true,
    "actions": [
     {
      "id": "cardsPlay",
@@ -2037,6 +2200,7 @@
   },
   "play, wild that names": {
    "base": "cards",
+   "runsOut": true,
    "actions": [
     {
      "id": "cardsPlay",
@@ -2104,6 +2268,7 @@
   },
   "play, goes on": {
    "base": "cards",
+   "runsOut": true,
    "actions": [
     {
      "id": "cardsPlay",
@@ -2137,6 +2302,7 @@
   },
   "draw up to 5": {
    "base": "cards",
+   "runsOut": true,
    "actions": [
     {
      "id": "drawUp",
@@ -2161,6 +2327,7 @@
   },
   "play, from a hand to their own place": {
    "base": "cards",
+   "runsOut": true,
    "actions": [
     {
      "id": "cardsPlay",
@@ -2185,6 +2352,7 @@
   },
   "worker from their supply to a spot": {
    "base": "workers",
+   "runsOut": true,
    "actions": [
     {
      "id": "workerPlay",
@@ -2228,6 +2396,7 @@
   },
   "shared to shared, they choose, goes on": {
    "base": "cards",
+   "runsOut": true,
    "actions": [
     {
      "id": "move",
@@ -2872,6 +3041,7 @@
   },
   "track, only, exact": {
    "base": "race",
+   "runsOut": true,
    "actions": [
     {
      "id": "pawnMove",
@@ -2926,6 +3096,7 @@
   },
   "track, choose, up to": {
    "base": "race",
+   "runsOut": true,
    "actions": [
     {
      "id": "pawnMove",
@@ -2989,6 +3160,7 @@
   },
   "track, only, up to": {
    "base": "race",
+   "runsOut": true,
    "actions": [
     {
      "id": "pawnMove",
@@ -4341,6 +4513,7 @@
   },
   "track, roll, goes on": {
    "base": "race",
+   "runsOut": true,
    "actions": [
     {
      "id": "roll",
@@ -4784,6 +4957,7 @@
   },
   "paint, step": {
    "base": "grid",
+   "runsOut": true,
    "actions": [
     {
      "id": "manMove",
@@ -4861,6 +5035,7 @@
   },
   "paint, step, takes": {
    "base": "grid",
+   "runsOut": true,
    "actions": [
     {
      "id": "manMove",
@@ -4938,6 +5113,7 @@
   },
   "paint, jump, must, keeps going": {
    "base": "grid",
+   "runsOut": true,
    "actions": [
     {
      "id": "manMove",
@@ -5079,6 +5255,7 @@
   },
   "paint, jump, free, one": {
    "base": "grid",
+   "runsOut": true,
    "actions": [
     {
      "id": "manMove",
@@ -5210,6 +5387,7 @@
   },
   "paint, jump, goes on": {
    "base": "grid",
+   "runsOut": true,
    "actions": [
     {
      "id": "manMove",
@@ -5341,6 +5519,7 @@
   },
   "paint, slide": {
    "base": "grid",
+   "runsOut": true,
    "actions": [
     {
      "id": "manMove",
@@ -5442,6 +5621,7 @@
   },
   "paint, slide to 2, takes": {
    "base": "grid",
+   "runsOut": true,
    "actions": [
     {
      "id": "manMove",
@@ -5543,6 +5723,7 @@
   },
   "paint, second pattern": {
    "base": "grid",
+   "runsOut": true,
    "actions": [
     {
      "id": "manMove",
@@ -5620,6 +5801,7 @@
   },
   "paint, not mirrored": {
    "base": "grid",
+   "runsOut": true,
    "actions": [
     {
      "id": "manMove",
@@ -5697,6 +5879,7 @@
   },
   "paint, a shared piece": {
    "base": "gridShared",
+   "runsOut": true,
    "actions": [
     {
      "id": "manMove",
@@ -5774,6 +5957,7 @@
   },
   "paint, hex step": {
    "base": "hex",
+   "runsOut": true,
    "actions": [
     {
      "id": "manMove",
@@ -5851,6 +6035,7 @@
   },
   "paint, hex jump": {
    "base": "hex",
+   "runsOut": true,
    "actions": [
     {
      "id": "manMove",
@@ -5992,6 +6177,7 @@
   },
   "promote": {
    "base": "gridMoved",
+   "runsOut": true,
    "actions": [],
    "functions": [],
    "vars": [],
@@ -6003,6 +6189,189 @@
      "do": "piece.king = true;\nlog(piece.owner.name + \" promotes a piece.\");"
     }
    ]
+  },
+  "play, two places": {
+   "base": "cards",
+   "runsOut": true,
+   "actions": [
+    {
+     "id": "cardsPlay",
+     "label": "Play",
+     "params": [
+      {
+       "name": "card",
+       "label": "Card",
+       "from": "me.hand"
+      },
+      {
+       "name": "to",
+       "label": "Place",
+       "from": "[discard, me.kept]"
+      }
+     ],
+     "input": {
+      "drag": {
+       "piece": "card",
+       "to": "to"
+      },
+      "gesture": "doubleClick"
+     },
+     "require": [],
+     "effect": "move(card, to);\nlog(me.name + \" plays \" + str(card.suit) + \" \" + str(card.rank) + \".\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "play, wild in a full place": {
+   "base": "cards",
+   "runsOut": true,
+   "actions": [
+    {
+     "id": "cardsPlay",
+     "label": "Play",
+     "params": [
+      {
+       "name": "card",
+       "label": "Card",
+       "from": "me.hand"
+      }
+     ],
+     "input": {
+      "drag": {
+       "piece": "card",
+       "to": "discard"
+      },
+      "gesture": "doubleClick"
+     },
+     "require": [
+      {
+       "when": "count(discard) == 0 or str(card.rank) == \"7\" or card.suit == last(discard).suit or card.rank == last(discard).rank",
+       "message": "It must match the suit or rank of the last card there, or be 7."
+      }
+     ],
+     "effect": "move(card, discard);\nlog(me.name + \" plays \" + str(card.suit) + \" \" + str(card.rank) + \".\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "draw, a place changed to the hand": {
+   "base": "cards",
+   "actions": [
+    {
+     "id": "draw",
+     "label": "Draw",
+     "params": [],
+     "input": {
+      "key": "d"
+     },
+     "require": [],
+     "effect": "move(take(reverse(market), 1), me.hand);\nlog(me.name + \": Draw\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "draw, the place it goes to changed": {
+   "base": "cards",
+   "runsOut": true,
+   "actions": [
+    {
+     "id": "draw",
+     "label": "Take",
+     "params": [
+      {
+       "name": "card",
+       "label": "Card",
+       "kind": "pick",
+       "from": "market"
+      }
+     ],
+     "input": {
+      "key": "d"
+     },
+     "require": [],
+     "effect": "move(card, me.kept);\nlog(me.name + \": Take\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "draw up to 3 into a limited place": {
+   "base": "limited",
+   "runsOut": true,
+   "actions": [
+    {
+     "id": "move",
+     "label": "Move to discard",
+     "params": [
+      {
+       "name": "howMany",
+       "label": "How many",
+       "kind": "number",
+       "min": "1",
+       "max": "min(3, count(deck))"
+      }
+     ],
+     "require": [],
+     "effect": "move(take(reverse(deck), howMany), discard);\nlog(me.name + \" takes \" + str(howMany) + (howMany == 1 ? \" card.\" : \" cards.\"));\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "worker, two spots that change values": {
+   "base": "purse",
+   "actions": [
+    {
+     "id": "workerPlay",
+     "label": "Move a worker",
+     "params": [
+      {
+       "name": "to",
+       "label": "Place",
+       "from": "[forest, mine]"
+      }
+     ],
+     "require": [],
+     "effect": "move(take(reverse(me.supply), 1), to);\nif (to == forest) {\n  me.wood += 2;\n}\nif (to == mine) {\n  me.score += 1;\n}\nlog(me.name + \" moves a worker to \" + (to == forest ? \"forest\" : \"mine\") + \".\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "worker, a cost with enough only": {
+   "base": "purse",
+   "actions": [
+    {
+     "id": "workerPlay",
+     "label": "Move a worker",
+     "params": [
+      {
+       "name": "to",
+       "label": "Place",
+       "from": "[forest, mine]"
+      }
+     ],
+     "require": [
+      {
+       "when": "to != forest or me.wood >= 1",
+       "message": "Needs 1 Wood."
+      }
+     ],
+     "effect": "move(take(reverse(me.supply), 1), to);\nif (to == forest) {\n  me.wood -= 1;\n}\nlog(me.name + \" moves a worker to \" + (to == forest ? \"forest\" : \"mine\") + \".\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
   }
  }
 }
