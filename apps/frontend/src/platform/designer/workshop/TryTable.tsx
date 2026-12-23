@@ -124,7 +124,7 @@ export function TryControls({ t, seats, view, follow, onFollow, onSeat, players,
       </select>
     </label>
   )
-  const editBtn = <button type="button" className="dz-quiet try-btn" aria-pressed={edit} onClick={() => onEditMode(!edit)}><Glyph name="pencil" /> {edit ? 'Editing \u2014 click a thing to change it' : 'Edit'}</button>
+  const editBtn = <button type="button" className="dz-quiet try-btn" aria-pressed={edit} onClick={() => onEditMode(!edit)}><Glyph name="pencil" /> {edit ? 'Editing \u2014 choose a thing to change it' : 'Edit'}</button>
   const startOver = <><button type="button" className="dz-quiet try-btn" onClick={onStartOver}>Same cards again</button><button type="button" className="dz-quiet try-btn" onClick={t.newShuffle}>New shuffle</button></>
   const playOut = <button type="button" className="dz-quiet try-btn" onClick={onPlayOut} disabled={!!view?.result}>{playingOut ? 'Stop' : 'Play it out'}</button>
   const stepBack = <button type="button" className="dz-quiet try-btn" disabled={t.moves.length === 0} title={t.moves.length === 0 ? 'No moves yet' : undefined} onClick={t.stepBack}>Step back</button>

@@ -463,7 +463,7 @@ export function ownProblems(def: GameDefinition): Problem[] {
   const filling = filledBy({ ...def, builder: undefined }, def)
   if (filling) out.push({ ...ownProblem(def, `zones[${def.zones.findIndex(z => z.id === filling)}]`, filling, 'When every player has put one card in \u2026', 'fill-unasked', { kind: 'afterAll', label: 'Choose what happens', arg: `fill:${filling}` }), severity: 'todo' })
   // A draw that keeps the turn and has nothing (or not yet the total) to end it: the same question, from the list.
-  for (const s of neverStops(def)) out.push({ ...ownProblem(def, `actions[${def.actions.findIndex(a => a.id === s.moveId)}]`, s.moveId, 'never stops', 'never-stops', { kind: 'goesOn', label: 'Ask', arg: s.moveId }), thing: labelOfId(def, s.moveId), sentence: `${labelOfId(def, s.moveId)} never stops`, severity: 'todo' })
+  for (const s of neverStops(def)) out.push({ ...ownProblem(def, `actions[${def.actions.findIndex(a => a.id === s.moveId)}]`, s.moveId, 'never stops', 'never-stops', { kind: 'goesOn', label: 'Choose what stops it', arg: s.moveId }), thing: labelOfId(def, s.moveId), sentence: `${labelOfId(def, s.moveId)} never stops`, severity: 'todo' })
   for (const u of unlimitedTotals(def)) out.push({ ...ownProblem(def, `vars[${u.index}]`, u.id, 'Best total not over \u2026', 'total-limit', null), severity: 'todo' })
   for (const s of neverOnBoard(def)) {
     const i = (def.boards ?? []).findIndex(b => b.id === s.board)

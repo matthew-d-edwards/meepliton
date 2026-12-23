@@ -41,7 +41,7 @@ describe('a move switched to go on later', () => {
     const off = { ...made.def, builder: { v: 1 as const, blocks: [{ ...block, set: { ...block.set, turn: 'on' } }] }, actions: made.def.actions.map(a => ({ ...a, effect: String(a.effect).replace('current = next(me);', '') })) }
     const open = neverStops(off)
     expect(open).toHaveLength(1)
-    expect(ownProblems(off).find(p => p.code === 'never-stops')).toMatchObject({ sentence: 'Hit never stops', fix: { kind: 'goesOn', label: 'Ask' } })
+    expect(ownProblems(off).find(p => p.code === 'never-stops')).toMatchObject({ sentence: 'Hit never stops', fix: { kind: 'goesOn', label: 'Choose what stops it' } })
   })
 })
 

@@ -47,7 +47,7 @@ export const END = 'end'
 
 export const fxOfSettings = (s: Settings): Fx[] => (Array.isArray(s.fx) ? (s.fx as unknown as Fx[]) : [])
 export const whenKey = (f: When): string => f.at ?? (f.shows === undefined ? '' : `${f.cmp ?? 'is'}:${f.shows}`)
-export const showsWords = (f: When): string => `If it shows ${f.shows}${CMPS.find(c => c.value === f.cmp)?.words ?? ''}`
+export const showsWords = (f: When): string => `If the roll is ${f.shows}${CMPS.find(c => c.value === f.cmp)?.words ?? ''}`
 
 /** The numbers that can be changed, with the smallest each may be (`floor`: the game says so, so going under it is refused). */
 export const numbersOf = (d: GameDefinition): { value: string; label: string; min: number; floor: boolean; mine: boolean }[] =>
@@ -97,7 +97,7 @@ export function writeRows(rows: Row[], roll = ''): string {
 // ── Whose turn it is ─────────────────────────────────────────────────────────
 
 export type Turn = 'ends' | 'on' | 'done'
-export const TURNS: (Option & { value: Turn; said: string })[] = [{ value: 'ends', label: 'ends', said: 'their turn ends' }, { value: 'on', label: 'goes on', said: 'their turn goes on' }, { value: 'done', label: 'is finished for this round', said: 'finished for this round' }]
+export const TURNS: (Option & { value: Turn; said: string })[] = [{ value: 'ends', label: 'ends', said: 'their turn ends' }, { value: 'on', label: 'goes on', said: 'their turn goes on' }, { value: 'done', label: 'ends, finished for this round', said: 'finished for this round' }]
 export const turnOf = (s: Settings, unsaid: Turn): Turn => TURNS.find(t => t.value === s.turn)?.value ?? unsaid
 export const turnLine = (t: Turn): string => (t === 'ends' ? PASS_TURN : t === 'done' ? 'me.done = true;' : '')
 export const turnQuestion = (label: string, turn: Turn): Question => ({ id: 'turn', label, kind: 'choice', look: 'buttons', options: TURNS, default: turn })
@@ -109,7 +109,7 @@ export function effectsQuestion(d: GameDefinition, label: string, fx: Fx[], plac
   const hows = [{ value: 'add', label: 'add' }, { value: 'set', label: 'set to' }, ...values.map(v => ({ value: v.value, label: `add ${v.label}` })), ...(die ? [{ value: ROLL, label: 'add the roll' }] : [])]
   // "for each" counts what is next to the space landed on, or what is in a place.
   const where = [
-    ...(places.some(p => d.boards?.some(b => b.id === p.value)) ? [{ value: 'next', label: 'next to it' }] : []),
+    ...(places.some(p => d.boards?.some(b => b.id === p.value)) ? [{ value: 'next', label: places.some(p => d.boards?.find(b => b.id === p.value)?.generate?.kind === 'grid') ? 'next to it (4 sides)' : 'next to it' }] : []),
     ...(places.some(p => d.boards?.find(b => b.id === p.value)?.generate?.kind === 'grid') ? [{ value: 'around', label: 'around it (all 8)' }] : []),
     ...d.zones.filter(z => z.id !== 'table' && z.id !== die?.zone).map(z => ({ value: z.id, label: z.scope === 'player' ? `in their ${z.label || z.id}` : `in ${z.label || z.id}` })),
   ]

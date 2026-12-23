@@ -261,11 +261,11 @@ export function moveQuestions(d: GameDefinition, s: Settings, when: 'card' | 'as
   const arrives = effectsQuestion(d, 'When it arrives', m.fx, spots ? opts([spots]) : places.filter(p => p.value === m.to || m.also.includes(p.value)))
   const on: Question[] = spots ? [
     choice('where', 'on', (Object.keys(WHERE) as (keyof typeof WHERE)[]).map(value => ({ value, label: whereWords(value, m.one) })), m.where),
-    yesno('one', 'Only one fits on a space', m.one),
+    yesno('one', 'Only one piece per space', m.one),
   ] : []
   const more: Question[] = !d.zones.some(z => z.id === m.to) && !spots ? [] : [
     ...on,
-    ...(others.length > 0 && !spots && (held || when !== 'ask') ? [{ id: 'also', label: 'or', kind: 'multi' as const, options: others, default: m.also }] : []),
+    ...(others.length > 0 && !spots && (held || when !== 'ask') ? [{ id: 'also', label: 'or to', kind: 'multi' as const, options: others, default: m.also }] : []),
     ...(arrives ? [arrives] : []),
   ]
   // What the die's faces do comes with its button when the move is made, and is changed on the card.
@@ -278,8 +278,8 @@ export function moveQuestions(d: GameDefinition, s: Settings, when: 'card' | 'as
       if (!m.slide) q.push(choice('capture', 'Capture', [{ value: 'none', label: 'None', set: { jump: false } }, { value: 'jump', label: 'Jump over', set: { jump: true } }], 'none'))
       if (m.onto === 'foe' || (m.jump && !m.slide)) q.push({ id: 'taken', label: 'Taken go to', kind: 'choice', options: opts(shared(d)), default: m.taken })
       if (m.jump && !m.slide) {
-        q.push(yesno('must', 'Must', m.must))
-        if (m.turn !== 'on') q.push(yesno('chain', 'Keep going', m.chain))
+        q.push(yesno('must', 'Must jump if they can', m.must))
+        if (m.turn !== 'on') q.push(yesno('chain', 'Keep jumping', m.chain))
       }
       q.push(yesno('mirror', 'Player 2 moves the other way', m.mirror))
     }
@@ -307,7 +307,7 @@ export function moveQuestions(d: GameDefinition, s: Settings, when: 'card' | 'as
   const props = propsOf(comp)
   if (held && !spots && m.which === 'choose' && props.length > 0) {
     q.push({ id: 'match', label: 'Must match', kind: 'multi', options: props.map(k => ({ value: k, label: k })), default: m.match })
-    if (m.match.length > 0) q.push(choice('at', 'of', [{ value: 'first', label: 'The first card there' }, { value: 'last', label: 'The last card there' }], m.at), yesno('ifCan', 'Only if they can', m.ifCan))
+    if (m.match.length > 0) q.push(choice('at', 'Compare with', [{ value: 'first', label: 'The first card there' }, { value: 'last', label: 'The last card there' }], m.at), yesno('ifCan', 'Only if they can', m.ifCan))
     if (m.match.length > 1) q.push(choice('any', 'Match', [{ value: 'any', label: 'Any one' }, { value: 'all', label: 'All' }], m.any ? 'any' : 'all'))
     q.push(choice('wildProp', 'Always allowed', [{ value: '', label: 'No wild card' }, ...props.map(k => ({ value: k, label: k }))], m.wildProp))
     if (m.wildProp !== '') {

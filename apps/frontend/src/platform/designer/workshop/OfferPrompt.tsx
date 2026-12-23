@@ -37,7 +37,7 @@ function PressPrompt({ offer, text, yes, no }: Ask) {
       onKeyDown={e => { if (e.key === 'Escape' && no) { e.preventDefault(); e.stopPropagation(); no() } }}>
       {die && <p>{text ?? rollAsk(die)}</p>}
       <Questions questions={[...there, ...(of ? [] : pressQuestions(def, set, 'ask'))]} values={set} disabled={readOnly} onSet={c => setAnswers(x => ({ ...x, ...c }))} />
-      <Also lines={'error' in will ? [] : will.also} />
+      {'error' in will ? <p role="alert">{will.error}</p> : <Also lines={will.also} />}
       <p className="try-offer-go"><button type="submit" className="btn btn-primary btn-sm dz-tap" disabled={readOnly || 'error' in will}>{die ? 'Add this roll' : 'Add this button'}</button>{no && <>{' '}<button type="button" className="dz-quiet" onClick={no}>Not now</button></>}</p>
     </form>
   )
@@ -62,7 +62,6 @@ function MovePrompt({ offer, text, yes, no }: Ask) {
   const turn = turnOf(answers, offer.moveId ? 'on' : 'ends')
   const a: OfferAnswer = { turn, name: String(answers.name ?? ''), finish, seen, limit: total && over && Number.isFinite(n) && limit !== '' ? n : null, refill, set: answers }
   const will = offered(offer, a)(def)
-  const also = 'error' in will ? [] : will.also
   const held = def.zones.some(z => z.id === from && z.scope === 'player')
   const top = offer.moveId || along || held ? null : refillFor(def, from)
   const label = (id: string): string => def.zones.find(z => z.id === id)?.label || id
@@ -89,7 +88,7 @@ function MovePrompt({ offer, text, yes, no }: Ask) {
           <Choice label="Seen by" said="Their hand is seen by" value={seen} options={[['public', 'everyone'], ['owner', 'only them']]} onChange={setSeen} />
         </p>
       )}
-      <Also lines={also} />
+      {'error' in will ? <p role="alert">{will.error}</p> : <Also lines={will.also} />}
       <p className="try-offer-go"><button type="submit" className="btn btn-primary btn-sm dz-tap" disabled={readOnly || 'error' in will}>Add this move</button>{no && <>{' '}<button type="button" className="dz-quiet" onClick={no}>Not now</button></>}</p>
     </form>
   )

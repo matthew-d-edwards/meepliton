@@ -101,7 +101,7 @@ function AfterAllDialog({ mode, place, why, onClose }: { mode: AfterAllMode; pla
       {!chosen && taker && (
         <div className="dz-mp">
           <p>{mode === 'deal' ? `Does ${taker.label} play by itself after the players are finished?` : 'What happens next?'}</p>
-          <label className="dz-mp-row">{mode === 'deal' ? 'If yes: turn' : `${taker.label}: turn`} its cards face up, then keep drawing until its total is at least <input type="number" value={n} aria-label="Draw until its total is at least" onChange={e => setN(e.target.value)} /></label>
+          <label className="dz-mp-row">{mode === 'deal' ? 'If yes: turn' : `${taker.label}: turn`} its cards face up, then keep drawing until its total is at least <input type="number" value={n} data-initial={stop ? undefined : true} aria-label="Draw until its total is at least" onChange={e => setN(e.target.value)} /></label>
           <div className="dz-actions">
             <button type="button" className="dz-quiet" onClick={onClose}>Cancel</button>
             <button type="button" className="btn btn-primary dz-tap" data-initial disabled={!stop} onClick={() => setChosen({ place: taker.id })}>{mode === 'deal' ? 'Yes' : `${taker.label} plays, then the game ends`}</button>
@@ -110,7 +110,7 @@ function AfterAllDialog({ mode, place, why, onClose }: { mode: AfterAllMode; pla
         </div>
       )}
       {chosen && (
-        <div className="dz-mp" tabIndex={-1} data-initial>
+        <div className="dz-mp" role="group" aria-label="Who wins?" tabIndex={-1} data-initial>
           {mode !== 'wins' && <p>{hands ? 'The game ends. Who wins?' : chosen.place ? `When ${who} stops: who wins?` : 'When the game ends: who wins?'}</p>}
           {wins.filter(w => w.set.who !== 'ender').map(w => (
             <div key={w.label} className="dz-mp-row">

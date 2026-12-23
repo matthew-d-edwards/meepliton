@@ -48,7 +48,7 @@ export function ActionBar({ bar, targetNoun, selected, selectedLabel, shortcuts 
                 key={JSON.stringify(c.action.params)}
                 type="button"
                 className={`btn btn-secondary ${styles.actionBtn}`}
-                aria-label={`${spoken(g.label)} ${selectedLabel} as ${spoken(c.text)}`}
+                aria-label={`${spoken(g.label)} ${selectedLabel}: ${spoken(c.text)}`}
                 onClick={() => onSend(c.action)}
                 {...host?.attrs('action', c.action.type)}
               >

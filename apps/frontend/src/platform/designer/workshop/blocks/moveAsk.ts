@@ -227,5 +227,5 @@ export function makeOffered(ws: Pick<WorkshopCtx, 'commit' | 'announce' | 'def'>
   const r = offered(o, a)(ws.def)
   if ('error' in r) { ws.announce(r.error); return null }
   const made = r.def.actions.find(x => x.id === r.moveId)
-  return made && commitBlock(ws, o.moveId ? 'What ends a go' : 'Add a move', offered(o, a)) ? { id: made.id, plain: (made.params ?? []).length === 0 && (made.require ?? []).length === 0 } : null
+  return made && commitBlock(ws, o.moveId ? 'What ends a turn' : 'Add a move', offered(o, a)) ? { id: made.id, plain: (made.params ?? []).length === 0 && (made.require ?? []).length === 0 } : null
 }

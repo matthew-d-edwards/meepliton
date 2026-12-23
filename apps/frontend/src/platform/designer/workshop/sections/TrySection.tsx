@@ -88,7 +88,10 @@ export function TrySection({
   // A piece dragged where no move allows it is done anyway (the designer's own move), and the question follows.
   // A board's space stands for its board.
   function free(from: string, to: string): void { t.play({ type: freeType(from, to) }); setOffer({ from, to: to.split('@')[0] }) }
+  /** A message's button goes with its message: the focus moves to the table under it. */
+  function toTable(): void { document.getElementById('dz-table-h')?.focus({ preventScroll: true }) }
   function yes(o: Offer, a: OfferAnswer): void {
+    toTable()
     const made = makeOffered(ws, o, a)
     if (made?.plain) { if (o.to) t.swapLast(made.id); else t.play({ type: made.id }) }
     // A move that needs a choice or a roll is for the player to make: the drag that asked for it is taken back.
@@ -205,11 +208,11 @@ export function TrySection({
           : controls(false)}
       </SectionHeader>
       <div className="try-stage" onClick={e => { if (edit && e.target === e.currentTarget) setEdit(false) }}>
-        <TryTable def={def} t={t} view={view} fault={trying.fault} onJump={jump} onStartOver={startOver} onShowProblems={showProblems} zoom={zoom} edit={edit} onEditOff={() => setEdit(false)} onEdit={(th, down) => { select(th); setFacedown(down && th.kind === 'place' ? th.id : null) }}
+        <TryTable def={def} t={t} view={view} fault={trying.fault} onJump={jump} onStartOver={startOver} onShowProblems={showProblems} zoom={zoom} edit={edit} onEditOff={() => { toTable(); setEdit(false) }} onEdit={(th, down) => { select(th); setFacedown(down && th.kind === 'place' ? th.id : null) }}
           top={pile && !edit ? (
             <div className="try-msg"><p><button type="button" className="dz-quiet" onClick={() => { select({ kind: 'place', id: pile.id }); setPileAt(null) }}>{pile.label || pile.id}: At start{'\u2026'}</button></p></div>
           ) : moved && !zone ? (
-            <div className="try-msg"><p>Now showing {moved}, whose turn it is. <button type="button" className="dz-link-btn" onClick={() => { setMoved(null); setFollowing(false) }}>Stay on one seat</button></p></div>
+            <div className="try-msg"><p>Now showing {moved}, whose turn it is. <button type="button" className="dz-link-btn" onClick={() => { toTable(); setMoved(null); setFollowing(false) }}>Stay on one seat</button></p></div>
           ) : zone && (
             <div ref={whoBox} className="try-msg" role="group" aria-label="Who sees these cards?" onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeWho() } }}>
               <p>Who sees these cards?</p>
@@ -217,7 +220,7 @@ export function TrySection({
               <p><button type="button" className="dz-quiet" onClick={closeWho}>Close</button></p>
             </div>
           )} onFree={free} onWhoSees={askWho} onPlace={from => { if (edit || offer) return; if (askFor(def, { from })) setOffer({ from }); else if (def.zones.find(z => z.id === from)?.layout === 'pile') setPileAt(from) }}
-          ask={offer && question ? { offer, text: question, yes, no: () => setOffer(null) } : null} />
+          ask={offer && question ? { offer, text: question, yes, no: () => { toTable(); setOffer(null) } } : null} />
         {panelOpen && wide && !phone && (
           <aside id="try-panel" className="try-panel" aria-label="What happened">
             <div className="try-panel-head">
