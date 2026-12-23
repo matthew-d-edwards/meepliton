@@ -2,7 +2,7 @@
 
 Built in the browser as bob@dev.local, from "Blank", game "Steps Tricks v1" (left in bob's account). Screenshots are in `/tmp/claude-0/s/893675177782/scratchpad/tk1/keep/` (build `b-01` to `b-12`; the played game `p-00` to `p-04`; phone width `m-00` to `m-04`; the Blackjack recheck `j-01` to `j-22`). Three scratch games are also left, because this run may not delete: "Scratch tricks first pass (delete me)", "Scratch tricks phone (delete me)" and "Scratch blackjack recheck (delete me)". Counts are as in `build-steps-blackjack.md`: clicks include rail and header clicks; a "select" is one click; typing is counted as fields.
 
-The game: 3 to 4 players, 52 cards ranked 2 low to Ace high, shuffle, 5 each, private hands, one card a turn to a shared "Trick", follow the first card's suit if you can, highest card of that suit takes the trick for 1 point, the winner leads, the game ends when the hands are empty, most points wins.
+The game: 3 to 4 players, 52 cards ranked 2 low to Ace high, shuffle, 5 each, private hands, one card a turn to a shared spot ("Played"), follow the first card's suit if you can, highest card of that suit takes the trick for 1 point, the winner leads, the game ends when the hands are empty, most points wins.
 
 **This is my own from-Blank build, which does not count as the proof.** A cold walkthrough by someone who does not know the route has not been run. The run that wrote the question also took wrong turns that were fixed before this final pass (below).
 
@@ -13,8 +13,8 @@ The game: 3 to 4 players, 52 cards ranked 2 low to Ace high, shuffle, 5 each, pr
 | 1 | A new game for 3 or 4 | "New game" dialog | **NEW GAME**, name, **Fewest players** `3`, **Most players** `4`, **CREATE** | 4 | 3 | Game page | b-01 |
 | 2 | 52 cards, Ace high | Board & pieces, **Deck** prompt | **Board & pieces**, **Deck**, "High card: 2 low … Ace high" (A = 14), **Add** | 4 | 0 | "Added a deck of 52 cards. · Also: Shuffled at the start" | b-02, b-03 |
 | 3 | Deal 5 each | Rules | **Rules**, Game start **+**, **Draw pile · Deal (adds a Hand)** | 3 | 0 | "Deal 5 from Draw pile to each Hand"; the Hand is private | b-05, b-06 |
-| 4 | Play one card, follow suit | Header **Add a move** | **Add a move**, **Play a card from Hand**, "Must match the [suit] of the first card in Trick, if they can", **Yes** | 4 | 0 | Ticked: "Trick: a new shared spot everyone sees", "Only if it matches the suit of the first card in Trick, when they can" | b-07 to b-09 |
-| 5 | Who takes the trick | Asked by itself | "When every player has put one card in Trick": **Yes** (the answers were already filled) | 1 | 0 | Ticked: highest strength of the first card's suit wins (a tie: the first seat); Score for each player, shown; its player scores 1; Discard, a new shared pile; the cards go there; they play next | b-10 |
+| 4 | Play one card, follow suit | Header **Add a move** | **Add a move**, **Play a card from Hand**, "Must match the [suit] of the first card in Played, if they can", **Yes** | 4 | 0 | Ticked: "Played: a new shared spot everyone sees", "Only if it matches the suit of the first card in Trick, when they can" | b-07 to b-09 |
+| 5 | Who takes the trick | Asked by itself | "When every player has put one card in Played": **Yes** (the answers were already filled) | 1 | 0 | Ticked: highest strength of the first card's suit wins (a tie: the first seat); Score for each player, shown; its player scores 1; Discard, a new shared pile; the cards go there; they play next | b-10 |
 | 6 | When it ends and who wins | Asked by itself | "When every Hand is empty. The game ends. Who wins?": **Most Score** | 1 | 0 | "Added: The game ends when every Hand is empty. Also: Winner: Most Score." Header: nothing left to do | b-11, b-12 |
 | | **Totals** | | | **17** | **3** | | |
 
@@ -53,7 +53,7 @@ Every move was checked by a script against the hand it was made from: the cards 
 | "A card order" against "cards that add up" | Yes, named choices in the deck prompt |
 | Dealing is under Rules, Game start | No. "deal" typed into Add a move also finds it |
 | "Add a move" | Yes |
-| A shared place for the cards in play | Yes, offered and named "Trick" |
+| A shared place for the cards in play | Yes, offered and named "Played" |
 | The turn ends after a play | Yes, asked |
 | Which cards may be played | Yes, asked |
 | Something happens when everyone has played | Yes, asked |
@@ -67,11 +67,11 @@ About 14 ideas, 4 unexplained or partly explained.
 ## Traps met, and what is left
 
 1. **The deck's own panel offers no deal.** "At start… +" on the cards lists only "Add a deck / pile / hand". Deal is on the Draw pile and on Rules. Not fixed.
-2. **The "when everyone has played" question is asked once and is not on the to-do list.** After "Nothing yet", or a reload, it is on Trick's When… list as "Every player has put one card in Trick…". Until then the game plays with cards piling up in Trick.
+2. **The "when everyone has played" question is asked once and is not on the to-do list.** After "Nothing yet", or a reload, it is on Played's When… list as "Every player has put one card in Played…". Until then the game plays with cards piling up in Trick.
 3. **"goes on" adds a Finish button** for the round. It is listed before Yes, but it is the wrong choice here and a single click away.
 4. **"Deal … face up"** reads oddly for a hand only its owner sees.
 5. **The fill rule and the end rule are shown as boxed cards** above Game start and under Game end, unlike the other rules' one-line form. The end card is titled "Hand empty" although it means every hand.
-6. **Trick's When… list still offers lines that make no sense for a trick** ("Trick runs out, then the game ends").
+6. **Played's When… list still offers lines that make no sense for a trick** ("Played runs out, then the game ends").
 7. **A red "2 to fix" showed for a few seconds** while the Blackjack dealer question was being answered, then cleared. Not fixed.
 8. A tie in a trick goes to the first seat. It cannot happen with one deck.
 
