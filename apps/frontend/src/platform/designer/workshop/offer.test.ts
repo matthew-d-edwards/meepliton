@@ -7,6 +7,8 @@ import { buildItem } from './palette/items'
 import { buttonChoices, buttonCmd } from './rules/addMove'
 import { ownProblems } from './problemWords'
 import { canDoOf } from './sentence/objectMenu'
+import { settle } from './blocks/blockModel'
+import { setLimit } from './drawer/placeModel'
 import { DEFAULT_ANSWER, type Offered, offered } from './try/freeMove'
 
 const must = (r: Offered): Exclude<Offered, { error: string }> => { if ('error' in r) throw new Error(r.error); return r }
@@ -66,5 +68,50 @@ describe('moving the top piece on', () => {
     expect(move.require).toHaveLength(1)
     expect(r.def.zones.some(z => z.scope === 'player')).toBe(false)
     expect(r.also).toContain('Stop button (finished for this round)')
+  })
+})
+
+describe('every move is from a place to a place', () => {
+  const spots = (): GameDefinition => {
+    let d: GameDefinition = BLANK
+    for (const label of ['Forest', 'Quarry']) {
+      const r = buildItem(d, 'area', { layout: 'wide' }, { kind: 'place', a: { whose: 'shared', seen: 'public', label } })
+      if (!r.ok) throw new Error(r.message)
+      d = settle(r.def, setLimit(r.def, r.made.select?.id ?? '', 1))
+    }
+    const w = buildItem(d, 'piece', { layout: 'wide' }, { kind: 'thing', a: { name: 'Worker', whose: 'player', n: 2, sides: 6, start: '' } })
+    if (!w.ok) throw new Error(w.message)
+    return settle(d, w.def)
+  }
+  it('offers a worker from their supply, dragged or picked, and a full spot refuses it', () => {
+    let d = spots()
+    const supply = d.components[0].zone
+    expect(offers(d, 'place', supply)).toEqual(['Move a worker from their Supply to\u2026'])
+    expect(offers(d, 'piece', d.components[0].id)).toEqual(['Move a worker from their Supply to\u2026'])
+    for (const z of d.zones.filter(z => z.scope === 'shared')) d = settle(d, must(offered({ from: supply, to: z.id }, DEFAULT_ANSWER)(d)).def)
+    expect(d.actions.map(a => [a.label, a.input?.drag?.to])).toEqual([['Move a worker to Forest', 'area'], ['Move a worker to Quarry', 'area2']])
+    expect(d.rules!.filter(r => r.on === 'check').map(r => r.if)).toEqual(['count(area) >= 1 and contains(["WorkerPlay"], action)', 'count(area2) >= 1 and contains(["WorkerPlay2"], action)'])
+  })
+  it('a card from a hand to their own other place goes there, and nowhere else', () => {
+    const start = buildItem(deck(), 'hand', { layout: 'wide' })
+    if (!start.ok) throw new Error(start.message)
+    const own = buildItem(start.def, 'area', { layout: 'wide' }, { kind: 'place', a: { whose: 'player', seen: 'public', label: 'Kept' } })
+    if (!own.ok) throw new Error(own.message)
+    const hand = start.def.zones.find(z => z.scope === 'player')!.id
+    const kept = own.made.select!.id
+    const r = must(offered({ from: hand, to: kept }, DEFAULT_ANSWER)(own.def))
+    expect(r.def.actions[r.def.actions.length - 1].effect).toContain(`move(card, me.${kept});`)
+    expect(r.def.zones).toHaveLength(own.def.zones.length)
+  })
+  it('between shared places has a choice, a turn that goes on and a card to edit', () => {
+    const d = buildItem(deck(), 'row', { layout: 'wide' }, { kind: 'place', a: { whose: 'shared', seen: 'public', label: 'Market' } })
+    if (!d.ok) throw new Error(d.message)
+    const from = d.made.select!.id
+    const pile = d.def.components[0].zone
+    const r = must(offered({ from, to: pile, pick: true }, { ...DEFAULT_ANSWER, endsTurn: false, finish: 'Stop' })(d.def))
+    const made = r.def.actions.find(a => a.id === r.moveId)!
+    expect(made).toMatchObject({ id: 'move', label: 'Move to Draw pile', params: [{ name: 'card', kind: 'pick', from }] })
+    expect(r.def.builder!.blocks!.find(b => b.id === r.blockId)).toMatchObject({ kind: 'move', set: { from, to: pile, which: 'choose' } })
+    expect(neverStops(r.def)).toEqual([])
   })
 })

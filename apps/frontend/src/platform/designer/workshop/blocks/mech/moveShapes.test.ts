@@ -26,9 +26,10 @@ const add = (def: GameDefinition, kind: string, set: Settings): GameDefinition =
 
 const cardTable = game({
   components: [{ id: 'cards', zone: 'deck', product: { suit: ['S', 'H'], rank: ['1', '2', '3', '4', '5', '6', '7'] } }],
-  zones: [zone('deck', 'shared', 'hidden', 'pile'), zone('discard', 'shared', 'public', 'pile'), zone('market', 'shared'), zone('hand', 'player', 'owner')],
+  zones: [zone('deck', 'shared', 'hidden', 'pile'), zone('discard', 'shared', 'public', 'pile'), zone('market', 'shared'), zone('hand', 'player', 'owner'), zone('kept', 'player')],
   setup: 'shuffle(deck); move(take(reverse(deck), 1), discard); move(take(reverse(deck), 3), market); foreach (p in players) { move(take(reverse(deck), 3), p.hand); }',
 })
+const workerTable = game({ components: [{ id: 'worker', zone: 'supply', scope: 'player', count: 2 }], zones: [zone('forest', 'shared'), zone('supply', 'player')] })
 const tokenTable = game({ components: [{ id: 'coins', zone: 'bank', count: 9 }], zones: [zone('bank', 'shared', 'public', 'pile'), zone('purse', 'player')] })
 
 const dice = (n: number, face = 0) => ({ id: 'die', zone: 'dice', items: Array.from({ length: n }, (_, i) => ({ id: `die${i + 1}`, props: { sides: 6 } })), vars: [{ id: 'face', initial: face }] })
@@ -55,7 +56,7 @@ const board = (kind: 'grid' | 'hex', shared = false): GameDefinition => {
 
 const PLAY = { piece: 'cards', from: 'hand', to: 'discard', which: 'choose', match: ['suit', 'rank'], any: 'any', at: 'last', ifCan: false, wildProp: '', wildIs: '', names: '', endsTurn: true }
 const BASES: Record<string, GameDefinition> = {
-  cards: cardTable, cardsPlay: add(cardTable, 'move', PLAY), tokens: tokenTable,
+  cards: cardTable, cardsPlay: add(cardTable, 'move', PLAY), tokens: tokenTable, workers: workerTable,
   race: race(), loop: race({ loop: true }), dice2: race({ n: 2 }), started: race({ started: true }), sharedRace: race({ shared: true }), thrown: race({ face: 3 }),
   grid: board('grid'), hex: board('hex'), gridShared: board('grid', true),
 }
@@ -91,6 +92,10 @@ export const ROWS: Row[] = [
   play('play, wild that names', { wildProp: 'rank', wildIs: '7', names: 'suit' }),
   play('play, goes on', { endsTurn: false }),
   draw('draw up to 5', { many: 'fill', n: 5, endsTurn: false }),
+  play('play, from a hand to their own place', { to: 'kept', match: [] }),
+  ['worker from their supply to a spot', 'workers', 'move', { piece: 'worker', from: 'supply', to: 'forest', which: 'choose' }],
+  draw('shared to shared, the top one', { from: 'deck', to: 'discard' }),
+  draw('shared to shared, they choose, goes on', { from: 'market', to: 'discard', which: 'choose', endsTurn: false }),
   track('track, choose, roll', {}),
   track('track, only, roll', { which: 'only' }),
   track('track, choose, exact, must land, blocked', { how: 'exact', past: 'exact', land: 'block' }),

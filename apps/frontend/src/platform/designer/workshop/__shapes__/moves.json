@@ -53,6 +53,12 @@
      "scope": "player",
      "visibility": "owner",
      "layout": "row"
+    },
+    {
+     "id": "kept",
+     "scope": "player",
+     "visibility": "public",
+     "layout": "row"
     }
    ],
    "vars": [],
@@ -124,6 +130,12 @@
      "scope": "player",
      "visibility": "owner",
      "layout": "row"
+    },
+    {
+     "id": "kept",
+     "scope": "player",
+     "visibility": "public",
+     "layout": "row"
     }
    ],
    "vars": [],
@@ -194,6 +206,52 @@
     },
     {
      "id": "purse",
+     "scope": "player",
+     "visibility": "public",
+     "layout": "row"
+    }
+   ],
+   "vars": [],
+   "functions": [],
+   "rules": [],
+   "actions": [],
+   "setup": "",
+   "phases": [
+    {
+     "id": "play",
+     "label": "Play",
+     "active": "current",
+     "prompt": "",
+     "actions": []
+    }
+   ],
+   "view": {}
+  },
+  "workers": {
+   "schemaVersion": 5,
+   "meta": {
+    "name": "Shapes",
+    "minPlayers": 2,
+    "maxPlayers": 3,
+    "teams": "none"
+   },
+   "components": [
+    {
+     "id": "worker",
+     "zone": "supply",
+     "scope": "player",
+     "count": 2
+    }
+   ],
+   "zones": [
+    {
+     "id": "forest",
+     "scope": "shared",
+     "visibility": "public",
+     "layout": "row"
+    },
+    {
+     "id": "supply",
      "scope": "player",
      "visibility": "public",
      "layout": "row"
@@ -2095,6 +2153,100 @@
       }
      ],
      "effect": "move(take(reverse(deck), 5 - count(me.hand)), me.hand);\nlog(me.name + \": Draw up to 5\");"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "play, from a hand to their own place": {
+   "base": "cards",
+   "actions": [
+    {
+     "id": "cardsPlay",
+     "label": "Play",
+     "params": [
+      {
+       "name": "card",
+       "label": "Card",
+       "from": "me.hand"
+      }
+     ],
+     "input": {
+      "gesture": "doubleClick"
+     },
+     "require": [],
+     "effect": "move(card, me.kept);\nlog(me.name + \" plays \" + str(card.suit) + \" \" + str(card.rank) + \".\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "worker from their supply to a spot": {
+   "base": "workers",
+   "actions": [
+    {
+     "id": "workerPlay",
+     "label": "Move a worker to forest",
+     "params": [
+      {
+       "name": "card",
+       "label": "Worker",
+       "from": "me.supply"
+      }
+     ],
+     "input": {
+      "drag": {
+       "piece": "card",
+       "to": "forest"
+      },
+      "gesture": "doubleClick"
+     },
+     "require": [],
+     "effect": "move(card, forest);\nlog(me.name + \" moves a worker to forest.\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "shared to shared, the top one": {
+   "base": "cards",
+   "actions": [
+    {
+     "id": "move",
+     "label": "Move to discard",
+     "params": [],
+     "require": [],
+     "effect": "move(take(reverse(deck), 1), discard);\nlog(me.name + \": Move to discard\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "shared to shared, they choose, goes on": {
+   "base": "cards",
+   "actions": [
+    {
+     "id": "move",
+     "label": "Move to discard",
+     "params": [
+      {
+       "name": "card",
+       "label": "Card",
+       "kind": "pick",
+       "from": "market"
+      }
+     ],
+     "require": [
+      {
+       "when": "count(market) > 0",
+       "message": "market is empty."
+      }
+     ],
+     "effect": "move(card, discard);\nlog(me.name + \": Move to discard\");"
     }
    ],
    "functions": [],

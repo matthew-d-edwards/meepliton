@@ -13,8 +13,8 @@ const before: Record<string, string[]> = Object.fromEntries(Object.entries(fixtu
 describe('the command catalogue behind Ctrl+K', () => {
   const now: Record<string, string[]> = {}
   for (const [name, def] of loadExamples()) {
-    now[`${name}|game`] = flat(buildMenu(def, GAME, {}))
-    for (const r of listThings(def)) now[`${name}|${r.thing.kind}:${r.thing.id}`] = flat(buildMenu(def, r.thing, {}))
+    now[`${name}|game`] = flat(buildMenu(def, GAME))
+    for (const r of listThings(def)) now[`${name}|${r.thing.kind}:${r.thing.id}`] = flat(buildMenu(def, r.thing))
   }
   it('has an entry for every thing it had', () => { expect(Object.keys(now).sort()).toEqual(Object.keys(before).sort()) })
   it('lost no command id', () => {

@@ -9,7 +9,7 @@ import { Questions } from './blocks/BlockCard'
 import { matchQuestion, turnQuestion } from './blocks/moveAsk'
 import { trackControls, trackDefaults } from './blocks/mech/trackMove'
 import type { Settings } from './blocks/types'
-import { WHICH } from './blocks/mech/move'
+import { WHICH, placesOf } from './blocks/mech/move'
 import { DEFAULT_ANSWER, defaultPlay, type OfferAnswer, type PlayAnswer, makeOffered, matchColumns, offerInfo, takeInfo, offerText, offered, pieceWord, trackOffer } from './try/freeMove'
 import './makePrompt.css'
 import './offer.css'
@@ -37,11 +37,13 @@ export function OfferPrompt({ offer, text, yes, no }: Ask) {
   // A piece along a track asks the Move block's own questions; a card played from a hand asks where to and which cards.
   const along = offer.moveId ? null : trackOffer(def, o)
   const [track, setTrack] = useState<Settings>(() => (along ? trackDefaults(def, along.piece, along.board) : {}))
-  const playing = !offer.moveId && !along && def.zones.some(z => z.id === o.from && z.scope === 'player')
-  const cols = matchColumns(def)
+  const held = def.zones.some(z => z.id === o.from && z.scope === 'player')
+  const playing = !offer.moveId && !along && held
+  const cols = matchColumns(def, o.from)
   const [play, setPlay] = useState<PlayAnswer>(() => defaultPlay(def, o))
   const a: OfferAnswer = { endsTurn, name, finish, seen, limit: total && over && Number.isFinite(n) && limit !== '' ? n : null, ...(playing ? { play } : {}), ...(along ? { track } : {}), ...(take ? { which: whichCard ?? take.which, refill } : {}) }
   const spot = play.onto ? def.zones.find(z => z.id === play.onto)?.label || play.onto : play.spot.trim() || 'Played'
+  const places = placesOf(def)
   const will = offered(o, a)(def)
   const also = 'error' in will ? [] : will.also
   const label = (id: string): string => def.zones.find(z => z.id === id)?.label || id
@@ -50,23 +52,22 @@ export function OfferPrompt({ offer, text, yes, no }: Ask) {
     <form className="try-msg try-offer" role="group" aria-label="Add this move" onSubmit={e => { e.preventDefault(); yes(o, a) }}
       onKeyDown={e => { if (e.key === 'Escape' && no) { e.preventDefault(); e.stopPropagation(); no() } }}>
       {!offer.moveId && <p>{text ?? offerText(def, o)}</p>}
-      {playing && (
+      {playing && !offer.pick && (
         <p className="try-offer-row">
           <label>to <select value={play.onto} aria-label="Play to" onChange={e => setPlay(p => ({ ...p, onto: e.target.value }))}>
             <option value="">A new shared row</option>
-            {def.zones.filter(z => z.scope === 'shared' && z.id !== 'table').map(z => <option key={z.id} value={z.id}>{label(z.id)}</option>)}
+            {places.filter(z => z.value !== o.from).map(z => <option key={z.value} value={z.value}>{z.label}</option>)}
           </select></label>
-          {!play.onto && <label>called <input type="text" value={play.spot} aria-label="Name of the new row" onChange={e => setPlay(p => ({ ...p, spot: e.target.value }))} /></label>}
         </p>
       )}
+      {playing && !(offer.pick ? to || play.onto : play.onto) && <p className="try-offer-row"><label>called <input type="text" value={play.spot} aria-label="Name of the new row" onChange={e => setPlay(p => ({ ...p, spot: e.target.value }))} /></label></p>}
       {along && <Questions questions={trackControls(def, track)} values={track} disabled={readOnly} onSet={c => setTrack(s => ({ ...s, ...c }))} />}
       {offer.pick && (
         <p className="try-offer-row">
-          <label>Move a {pieceWord(def, from)} from <select value={from} onChange={e => setFrom(e.target.value)}>{def.zones.filter(z => z.scope === 'shared').map(z => <option key={z.id} value={z.id}>{label(z.id)}</option>)}</select></label>
-          <label>to <select value={to} onChange={e => setTo(e.target.value)}>
-            {hands.length === 0 && <option value="">their Hand</option>}
-            {hands.map((z, i) => <option key={z.id} value={i === 0 ? '' : z.id}>their {label(z.id)}</option>)}
-            {def.zones.filter(z => z.scope === 'shared' && z.id !== from).map(z => <option key={z.id} value={z.id}>{label(z.id)}</option>)}
+          <label>Move a {pieceWord(def, from)} from <select value={from} onChange={e => { setFrom(e.target.value); if (e.target.value === to) setTo('') }}>{places.map(z => <option key={z.value} value={z.value}>{z.label}</option>)}</select></label>
+          <label>to <select value={to || (held ? play.onto : hands[0]?.id ?? '')} onChange={e => { setTo(e.target.value); setPlay(p => ({ ...p, onto: e.target.value })) }}>
+            {held ? <option value="">A new shared row</option> : hands.length === 0 && <option value="">their Hand</option>}
+            {places.filter(z => z.value !== from).map(z => <option key={z.value} value={z.value}>{z.label}</option>)}
           </select></label>
         </p>
       )}

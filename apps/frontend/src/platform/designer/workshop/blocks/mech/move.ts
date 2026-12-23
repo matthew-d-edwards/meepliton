@@ -92,16 +92,18 @@ export function valuesOf(set: ComponentSet | undefined, prop: string): string[] 
 /** The first shared place made by the designer that nothing starts in and no board is, for a piece played with nowhere said. */
 export const spotFor = (d: GameDefinition): string => d.zones.find(z => z.scope === 'shared' && z.id !== 'table' && !d.components.some(c => c.zone === z.id) && !(d.boards ?? []).some(b => b.id === z.id))?.id ?? ''
 
-/** The settings a move starts with: where it goes unless said, and which piece. A string is why there is none. */
-export function seedMove(d: GameDefinition, o: { from?: string; to?: string; piece?: string } = {}): Settings | string {
-  if (mine(d).length === 0 || shared(d).length === 0) return 'Add a hand and a pile first'
+/** The place each player has that pieces are played from and taken into. */
+export const handOf = (d: GameDefinition): string | undefined => (mine(d).find(z => /hand/i.test(z.id)) ?? mine(d)[0])?.id
+
+/** The settings a move starts with: where it goes unless said, and which piece. */
+export function seedMove(d: GameDefinition, o: { from?: string; to?: string; piece?: string } = {}): Settings {
   const dice = dieSets(d).map(x => x.id)
   const comps = d.components.filter(c => !dice.includes(c.id))
-  const stock = comps.find(c => c.scope !== 'player' && shared(d).some(z => z.id === c.zone))?.zone ?? shared(d)[0].id
+  const stock = comps.find(c => c.scope !== 'player' && shared(d).some(z => z.id === c.zone))?.zone ?? shared(d)[0]?.id ?? ''
   const from = o.from ?? stock
   const held = isPlayer(d, from)
   const piece = (comps.find(c => c.id === o.piece) ?? comps.find(c => c.zone === from) ?? comps.find(c => c.scope !== 'player' && propsOf(c).length > 0) ?? comps.find(c => c.scope !== 'player') ?? comps[0])?.id ?? ''
-  const hand = (mine(d).find(z => /hand/i.test(z.id)) ?? mine(d)[0]).id
+  const hand = handOf(d) ?? ''
   const z = d.zones.find(x => x.id === from)
   // Pieces lying face up side by side are chosen; a pile is taken from the top.
   const which = held || (z?.visibility === 'public' && z.layout !== 'pile') ? 'choose' : 'top'
@@ -162,7 +164,7 @@ export const moveKind: BlockKind = {
   kind: MOVE, group: 'verb', title: 'Move', icon: '\u2197', tip: 'A piece goes from a place to a place',
   // What it writes reads other moves (a draw asks whether anything can be played).
   derived: true,
-  start: d => { const set = seedMove(d); return typeof set === 'string' ? { reason: set } : { set } },
+  start: d => (mine(d).length === 0 || shared(d).length === 0 ? { reason: 'Add a hand and a pile first' } : { set: seedMove(d) }),
   controls: moveControls,
   generate: generateMove,
 }

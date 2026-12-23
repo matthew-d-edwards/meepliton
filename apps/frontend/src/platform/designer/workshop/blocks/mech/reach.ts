@@ -44,7 +44,7 @@ export function reachPlace(ctx: GenCtx, m: MoveSet, name: string): Reach | { err
   const shown = [...new Set([...match, ...cols])].slice(0, 2).map(k => `str(card.${k})`).join(' + " " + ')
 
   // Pieces that are all alike and counted (tokens) are taken, not drawn: the move and its button are named from the piece.
-  const called = name || (held ? (cols.length > 0 ? 'Play' : `Move a ${singular(plural)}`)
+  const called = name || (held ? (cols.length > 0 ? 'Play' : `Move a ${singular(plural)} to ${to.label || to.id}`)
     : !taken ? `Move to ${to.label || to.id}` : fill ? `Draw up to ${m.n}` : tokens ? `Take ${tokens}` : m.which === 'top' ? 'Draw' : 'Take')
   const what = m.which === 'choose' ? 'card' : m.which === 'all' ? F : `take(reverse(${F}), ${fill ? `${m.n} - count(${T})` : m.many === 'upto' ? 'howMany' : '1'})`
   const noun = cols.length > 0 ? 'Card' : one[0].toUpperCase() + one.slice(1)

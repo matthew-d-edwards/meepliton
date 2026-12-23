@@ -35,7 +35,6 @@ export interface MenuEntry {
   shortcut?: string
 }
 
-export interface MenuContext { stage?: string }
 
 /** A turn-strip edit as a command: a stage goes in or moves the way the strip does it, so none is left that nothing leads to. A refusal is said, and nothing changes. */
 const viaFlow = (make: (d: GameDefinition) => EditResult): C.Cmd => d => {
@@ -91,7 +90,7 @@ function placeChoices(def: GameDefinition, play: 'any' | 'player' | 'shared', ru
   return def.zones.filter(z => play === 'any' || z.scope === play).map(z => E(`place-${z.id}`, z.label || z.id, 'add', { run: run(z.id), description: z.scope === 'player' ? 'One for each player' : 'Nobody \u2014 shared' }))
 }
 
-export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}): MenuEntry[] {
+export function buildMenu(def: GameDefinition, t: Thing): MenuEntry[] {
   const id = t.id
   switch (t.kind) {
     case 'piece': {
@@ -118,7 +117,7 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
         ...whenEntries(def, t),
         // Taking is asked, like every move: the question has which piece and where to.
         ...(z?.scope === 'shared' ? [E('take', 'Players can take from here', 'add', { detail: TAKE_WORDS, ui: 'offer' })] : []),
-        E('put', 'Players can put things here', 'add', { run: d => C.putInHere(d, id, ctx.stage) }),
+        E('put', 'Players can put things here', 'add', { ui: 'offer' }),
         E('hide', z?.scope === 'player' ? 'Hide it from other players' : 'Hide what is here from everyone',
           'add', { run: d => C.setPlace(d, id, { visibility: z?.scope === 'player' ? 'owner' : 'hidden' }, `${id} is now hidden.`) }),
         E('top', 'Show only the top piece', 'add', { run: d => C.setPlace(d, id, { visibility: 'top', layout: 'pile' }, `${id} now shows only its top piece.`) }),

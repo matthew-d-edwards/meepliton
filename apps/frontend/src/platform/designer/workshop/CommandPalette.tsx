@@ -35,7 +35,7 @@ export function CommandPalette({ commands, onClose }: { commands: PaletteCommand
     if (mode !== 'thing') {
       const sel = ws.selected
       const label = nameOf(ws.def, sel)
-      for (const { entry, label: l } of flatten(buildMenu(ws.def, sel, { stage: ws.stageHint }))) {
+      for (const { entry, label: l } of flatten(buildMenu(ws.def, sel))) {
         if (!match(l)) continue
         out.push({ id: `menu:${entry.id}:${l}`, group: `For ${sel.kind === 'game' ? 'the game' : label}`, label: l, hint: entry.disabled ?? '', run: () => { onClose(); ws.runEntry(entry, sel) } })
       }

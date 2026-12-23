@@ -5,7 +5,6 @@ import type { GameDefinition, Stmt } from '../../../../engine/types'
 import { PreviewResponse, previewable } from '../previewApi'
 import { addBlock, mainAction } from '../blocks/blockModel'
 import { commitBlock } from '../blocks/commitBlock'
-import * as C from '../commands'
 import type { WorkshopCtx } from '../ctx'
 import { GoesOnInfo, applyGoesOn, goesOnInfo } from '../goesOn'
 import { withTotals } from '../makeModel'
@@ -14,8 +13,7 @@ import { propsOf } from '../blocks/mech/kit'
 import { MOVE, seedMove, spotFor, valuesOf } from '../blocks/mech/move'
 import { ORDER } from '../total'
 import type { Offer } from '../ask'
-import { passStep } from '../blocks/turn'
-import { call, cmd, ref, bin, isRef } from '../sentence/ast'
+import { isRef } from '../sentence/ast'
 import { singular } from '../sentence/picks'
 import { spaced } from '../sentence/words'
 import { setSeen } from '../drawer/placeModel'
@@ -58,23 +56,13 @@ export const pieceWord = (def: GameDefinition, zone: string): string => {
   return piece ? singular(spaced(piece)).toLowerCase() : 'piece'
 }
 
-/** A game with no hand yet gets one when the move goes into one. */
+/** A game with no hand yet gets one when the move goes into one, or comes out of one that is not there. */
 const withHand = (def: GameDefinition, o: Offer): GameDefinition =>
-  (def.zones.some(z => z.scope === 'player') || (o.to && !isHand(def, o.to)) || isHand(def, o.from) ? def : addCmd('hand')(def)?.def ?? def)
+  (def.zones.some(z => z.scope === 'player') || (o.to && def.zones.some(z => z.id === o.from)) ? def : addCmd('hand')(def)?.def ?? def)
 
-/** What the move is made of: a block (a move between two places), or one step that moves the top piece on. */
-type Plan = { kind: string; set: Settings; to: string | undefined } | { kind: 'step'; to: string }
-function planFor(def: GameDefinition, o: Offer): Plan | null {
-  const hand = o.to ? (isHand(def, o.to) ? o.to : null) : undefined
-  if (isHand(def, o.from)) {
-    const set = seedMove(def, { from: o.from })
-    if (typeof set !== 'string' && (!o.to || set.to === o.to)) return { kind: MOVE, set, to: undefined }
-    return o.to ? { kind: 'step', to: o.to } : null
-  }
-  if (hand === null) return o.to ? { kind: 'step', to: o.to } : null
-  const set = seedMove(def, { from: o.from, ...(hand ? { to: hand } : {}) })
-  return typeof set === 'string' ? null : { kind: MOVE, set, to: String(set.to) }
-}
+/** Where the move goes: where it was dropped or said, else for a piece leaving a player's place the answer or a free shared spot, else their hand. */
+const goesTo = (def: GameDefinition, o: Offer, a?: OfferAnswer): string =>
+  (isHand(def, o.from) ? o.to ?? (a?.play ?? defaultPlay(def, o)).onto : String(seedMove(def, { from: o.from, to: o.to }).to))
 
 /** A piece moved along a track: asked from the piece or the track, or by trying to move a piece from where it waits or from a space. */
 export function trackOffer(def: GameDefinition, o: Offer): { piece: string; board: string } | null {
@@ -104,22 +92,21 @@ export interface OfferAnswer {
 export interface PlayAnswer { onto: string; spot: string; match: string[]; at: 'first' | 'last'; ifCan: boolean }
 
 /** Where a played card goes unless said: where it was dropped, else a shared spot nothing starts in, else a new one. Never the draw pile. */
-export const playOnto = (def: GameDefinition, o: Offer): string => (o.to && def.zones.some(z => z.id === o.to && z.scope === 'shared') ? o.to : spotFor(def))
+export const playOnto = (def: GameDefinition, o: Offer): string => (o.to && o.to !== o.from && def.zones.some(z => z.id === o.to) ? o.to : spotFor(def))
 
-/** The piece a card played from `hand` is, and the columns a card can be matched by (suit, rank), the suit first. */
-export function matchColumns(def: GameDefinition): string[] {
-  const set = def.components.find(c => c.scope !== 'player' && propsOf(c).length > 0)
+/** The columns a card can be matched by (suit, rank), the suit first. */
+export function matchColumns(def: GameDefinition, from: string): string[] {
+  const piece = seedMove(def, { from }).piece
+  const set = def.components.find(c => c.id === piece)
   const cols = propsOf(set).filter(p => p !== ORDER && p !== 'points' && valuesOf(set, p).length > 1)
   return cols.sort((a, b) => Number(!/suit|colou?r/i.test(a)) - Number(!/suit|colou?r/i.test(b)))
 }
 export const defaultPlay = (def: GameDefinition, o: Offer): PlayAnswer => ({ onto: playOnto(def, o), spot: 'Played', match: [], at: 'last', ifCan: false })
 export const DEFAULT_ANSWER: OfferAnswer = { endsTurn: true, name: '', finish: '', seen: 'owner', limit: null }
 
-/** For a move that takes into a player's place: which card unless said (one they choose when the cards lie face up), and what a refill would be. */
+/** For a move from a shared place: which card unless said (one they choose when the cards lie face up), and what a refill would be. */
 export function takeInfo(def: GameDefinition, o: Offer): { which: string; refill: { pile: string; n: number } | null } | null {
   if (o.moveId || trackOffer(def, o) || isHand(def, o.from)) return null
-  const plan = planFor(withHand(def, o), o)
-  if (!plan || !('set' in plan)) return null
   const z = def.zones.find(x => x.id === o.from)
   return { which: z?.visibility === 'public' && z.layout !== 'pile' ? 'choose' : 'top', refill: refillFor(def, o.from) }
 }
@@ -128,30 +115,8 @@ export function takeInfo(def: GameDefinition, o: Offer): { which: string; refill
 export function offerInfo(def: GameDefinition, o: Offer): GoesOnInfo & { hand: boolean } {
   if (!o.moveId && trackOffer(def, o)) return { ...goesOnInfo(def, undefined, undefined), hand: false }
   const cur = withHand(def, o)
-  const plan = planFor(cur, o)
-  return { ...goesOnInfo(cur, o.moveId, o.moveId ? o.to : plan && 'set' in plan ? plan.to : undefined), hand: cur !== def }
-}
-
-/** A card played from a hand, as the question was answered: the spot (made if new), then the move. */
-function playMove(d: GameDefinition, o: Offer, a: OfferAnswer): { def: GameDefinition; message: string; blockId: string; also: string[] } | { error: string } {
-  const p = a.play ?? defaultPlay(d, o)
-  const also: string[] = []
-  let cur = d
-  let onto = p.onto
-  if (!onto) {
-    const name = p.spot.trim() || 'Played'
-    const r = buildItem(cur, 'row', {}, { kind: 'place', a: { whose: 'shared', seen: 'public', label: name } })
-    if (!r.ok) return { error: r.message }
-    cur = r.def
-    onto = cur.zones.find(z => !d.zones.some(x => x.id === z.id))?.id ?? ''
-    also.push(`${name}: a new shared row everyone sees`)
-  }
-  const seed = seedMove(cur, { from: o.from, to: onto })
-  if (typeof seed === 'string') return { error: seed }
-  const r = addBlock(cur, MOVE, { ...seed, match: p.match, at: p.at, ifCan: p.ifCan, endsTurn: a.endsTurn, ...(a.name.trim() ? { name: a.name.trim() } : {}), ...(o.stage ? { stage: o.stage } : {}) })
-  if ('error' in r) return r
-  if (p.match.length > 0) also.push(`Only if it matches the ${p.match.join(' or ')} of the ${p.at} card in ${zoneName(r.def, onto)}${p.ifCan ? ', when they can' : ''}`)
-  return { def: r.def, message: r.message, blockId: r.blockId ?? '', also }
+  const to = o.moveId || isHand(cur, o.from) ? o.to : goesTo(cur, o)
+  return { ...goesOnInfo(cur, o.moveId, isHand(cur, o.from) && !o.moveId ? undefined : to), hand: cur !== def }
 }
 
 /** For a button that only rolls this die: what else it does (not passing the turn), for the move's own roll to do. Else null. */
@@ -213,49 +178,48 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
     const track = trackOffer(d, o)
     if (track) return trackMove(d, o, a, track)
     const cur = withHand(d, o)
-    const played = isHand(cur, o.from) ? playMove(cur, o, a) : null
-    if (played && 'error' in played) return played
-    const plan: Plan | null = played ? { kind: MOVE, set: {}, to: undefined } : planFor(cur, o)
-    if (!plan) return { error: 'No move starts there.' }
-    let out: GameDefinition
-    let message: string
-    let blockId: string | undefined
-    if (played) {
-      out = played.def; message = played.message; blockId = played.blockId; also.push(...played.also)
-    } else if ('set' in plan) {
-      const take = takeInfo(d, o)
-      const set: Settings = { ...plan.set, ...(take ? { which: a.which ?? take.which } : {}), endsTurn: a.endsTurn, ...(a.name.trim() ? { name: a.name.trim() } : {}), ...(o.stage ? { stage: o.stage } : {}) }
-      const r = addBlock(cur, plan.kind, set)
-      if ('error' in r) return r
-      out = r.def; message = r.message; blockId = r.blockId
-      if (take?.refill && a.refill !== false) {
-        out = addRefill(out, o.from)
-        also.push(`When a card leaves ${zoneName(out, o.from)}: filled back to ${take.refill.n} from ${zoneName(out, take.refill.pile)}`)
-      }
-    } else {
-      const label = a.name.trim() || `Move to ${zoneName(cur, plan.to)}`
-      const target = isHand(cur, plan.to) ? `me.${plan.to}` : plan.to
-      const r = C.addMoveWith(cur, { label, make: () => cmd('move', call('last', ref(o.from)), ref(target)), ...(a.endsTurn ? { trail: [passStep()] } : {}) }, o.stage)
-      if (!r) return { error: 'No move starts there.' }
-      const id = r.def.actions[r.def.actions.length - 1].id
-      out = a.endsTurn ? r.def : { ...r.def, actions: r.def.actions.map(x => (x.id === id ? { ...x, require: [{ when: bin('>', call('count', ref(o.from)), 0), message: `${zoneName(cur, o.from)} is empty.` }] } : x)) }
-      message = r.message
+    // A piece leaving a player's place may go to a shared row that is not there yet.
+    const p = isHand(cur, o.from) ? a.play ?? defaultPlay(cur, o) : null
+    let built = cur
+    let to = goesTo(cur, o, a)
+    if (!to) {
+      const name = p?.spot.trim() || 'Played'
+      const r = buildItem(cur, 'row', {}, { kind: 'place', a: { whose: 'shared', seen: 'public', label: name } })
+      if (!r.ok) return { error: r.message }
+      built = r.def
+      to = built.zones.find(z => !cur.zones.some(x => x.id === z.id))?.id ?? ''
+      also.push(`${name}: a new shared row everyone sees`)
     }
+    const take = takeInfo(d, o)
+    const set: Settings = {
+      ...seedMove(built, { from: o.from, to, piece: o.piece }), ...(p ? { match: p.match, at: p.at, ifCan: p.ifCan } : {}), ...(take ? { which: a.which ?? take.which } : {}),
+      endsTurn: a.endsTurn, ...(a.name.trim() ? { name: a.name.trim() } : {}), ...(o.stage ? { stage: o.stage } : {}),
+    }
+    const r = addBlock(built, MOVE, set)
+    if ('error' in r) return r
+    let out = r.def
+    const blockId = r.blockId
+    if (take?.refill && a.refill !== false) {
+      out = addRefill(out, o.from)
+      also.push(`When a card leaves ${zoneName(out, o.from)}: filled back to ${take.refill.n} from ${zoneName(out, take.refill.pile)}`)
+    }
+    if (p && p.match.length > 0) also.push(`Only if it matches the ${p.match.join(' or ')} of the ${p.at} card in ${zoneName(out, to)}${p.ifCan ? ', when they can' : ''}`)
     const moveId = out.actions.find(x => !d.actions.some(y => y.id === x.id))?.id ?? ''
     if (cur !== d && cur.zones.length > d.zones.length) {
       const hand = cur.zones[cur.zones.length - 1]
       if (a.seen !== 'owner') out = setSeen(out, hand.id, a.seen)
       also.push(`${hand.label || 'A hand'} for each player, seen by ${a.seen === 'public' ? 'everyone' : 'only them'}`)
     }
+    const made = out.actions.find(x => x.id === moveId)
     // A move that keeps the turn may not take from an empty place: the Workshop writes that test, and says so.
-    if (!a.endsTurn && !played) also.push(`Only while ${zoneName(out, o.from)} is not empty`)
+    if (!a.endsTurn && !p) also.push(`Only while ${zoneName(out, o.from)} is not empty`)
     if (!a.endsTurn) {
-      const g = applyGoesOn(out, moveId, blockId, !played && 'set' in plan ? plan.to : undefined, a)
+      const g = applyGoesOn(out, moveId, blockId, !p && isHand(out, to) ? to : undefined, a)
       out = g.def; also.push(...g.also)
     }
     const t = withTotals(out)
     out = t.def; also.push(...t.added)
-    return said(out, message, moveId, blockId)
+    return said(out, `Added ${made?.label || 'a move'}.`, moveId, blockId)
   }
 }
 
@@ -263,9 +227,9 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
 export function askFor(def: GameDefinition, o: Offer): string | null {
   const t = trackOffer(def, o)
   if (t) return (def.builder?.blocks ?? []).some(b => b.set.piece === t.piece && b.set.board === t.board) ? null : offerText(def, o)
-  const plan = planFor(withHand(def, o), o)
-  if (!plan || (def.builder?.blocks ?? []).some(b => b.set.from === o.from && (!o.to || b.set.to === o.to))) return null
-  if (o.to) return `Top ${pieceWord(def, o.from)} of ${zoneName(def, o.from)} \u2192 ${zoneName(def, o.to)}. Players can do this on their turn?`
+  const cur = withHand(def, o)
+  if ((def.builder?.blocks ?? []).some(x => x.set.from === o.from && (!o.to || x.set.to === o.to))) return null
+  if (o.to && !isHand(cur, o.from)) return `Top ${pieceWord(def, o.from)} of ${zoneName(def, o.from)} \u2192 ${zoneName(def, o.to)}. Players can do this on their turn?`
   return offerText(def, o)
 }
 
@@ -273,7 +237,10 @@ export function offerText(def: GameDefinition, o: Offer): string {
   const t = trackOffer(def, o)
   if (t) return `Let players move a ${pieceName(t.piece)} along ${(def.boards ?? []).find(b => b.id === t.board)?.label || t.board}?`
   if (o.pick) return `Let players move a ${pieceWord(def, o.from)}?`
-  return isHand(def, o.from) ? `Let players play a ${pieceWord(def, o.from)} from ${zoneName(def, o.from)}?` : `Let players draw from ${zoneName(def, o.from)}?`
+  if (!isHand(def, o.from)) return `Let players draw from ${zoneName(def, o.from)}?`
+  // Pieces with nothing written on them are moved, not played.
+  const word = pieceWord(def, o.from)
+  return propsOf(def.components.find(c => c.id === seedMove(def, { from: o.from }).piece)).length > 0 ? `Let players play a ${word} from ${zoneName(def, o.from)}?` : `Let players move a ${word} from their ${zoneName(def, o.from)}${o.to ? ` to ${zoneName(def, o.to)}` : ''}?`
 }
 
 /** Make the offered move (one undo step). Says the move made and whether it is a plain button (one that needs no choice and can be played at once), or null when none was made. */

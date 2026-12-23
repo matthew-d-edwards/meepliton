@@ -5,7 +5,6 @@ import { ValueOwner, columnNamesOf, valueIds, valuesOf, withBoardWho, withValues
 import { uniqueId, uniqueLabel } from '../fields'
 import { knownProps } from './sentence/env'
 import { call, get, ref } from './sentence/ast'
-import { generalNoun } from './sentence/picks'
 import { dieSets } from './sentence/dice'
 import { dropWidgetsOf } from './grid/gridModel'
 import { withSeatColour } from './sheet/faceModel'
@@ -38,15 +37,6 @@ const ids = (l: { id: string }[] | undefined): string[] => (l ?? []).map(x => x.
 
 // ── Small building helpers ───────────────────────────────────────────────────
 
-function withZone(def: GameDefinition, preset: 'hand' | 'shared'): { def: GameDefinition; zone: ZoneDef; made: boolean } {
-  const found = def.zones.find(z => (preset === 'hand' ? z.scope === 'player' : z.scope === 'shared'))
-  if (found) return { def, zone: found, made: false }
-  const zone: ZoneDef = preset === 'hand'
-    ? { id: uniqueId('hand', ids(def.zones)), label: uniqueLabel('Hand', def.zones.map(z => z.label)), scope: 'player', visibility: 'owner', layout: 'fan' }
-    : { id: uniqueId('table', ids(def.zones)), label: 'Table', scope: 'shared', visibility: 'public', layout: 'row' }
-  return { def: { ...def, zones: [...def.zones, zone] }, zone, made: true }
-}
-
 /** The stage new actions go to: the one asked for, else the first, else a new one. */
 function withStage(def: GameDefinition, stageId?: string): { def: GameDefinition; stage: PhaseDef } {
   const found = def.phases.find(p => p.id === stageId) ?? def.phases[0]
@@ -61,7 +51,6 @@ function putActionInStage(def: GameDefinition, action: ActionDef, stageId?: stri
   return { def: { ...w.def, actions: [...w.def.actions, action], phases: w.def.phases.map(p => (p.id === stage.id ? stage : p)) }, stage }
 }
 
-const ucfirst = (w: string): string => w.charAt(0).toUpperCase() + w.slice(1)
 /** The one step that hands the turn on: a move made of only this is a button ("Stand", "Pass", "End turn"). */
 export const END_TURN_STEP = { id: 'endTurn', label: 'End turn', make: passStep }
 
@@ -387,15 +376,6 @@ export function addDeclaredValue(def: GameDefinition, thing: Thing, kind: (typeo
 }
 
 // ── Places, values, stages ───────────────────────────────────────────────────
-
-export function putInHere(def: GameDefinition, placeId: string, stageId?: string): CmdResult | null {
-  const hand = withZone(def, 'hand')
-  if (hand.zone.id === placeId) return null
-  const actionId = uniqueId(`putIn${cap(placeId)}`, ids(hand.def.actions))
-  const action: ActionDef = { id: actionId, label: `Put in ${placeId}`, params: [{ name: 'piece', label: ucfirst(generalNoun(def)), from: `me.${hand.zone.id}` }], require: [], effect: `move(piece, ${placeId});` }
-  const put = putActionInStage(hand.def, action, stageId)
-  return { def: put.def, select: { kind: 'action', id: actionId }, focus: `actions[${hand.def.actions.length}].label`, message: `Added action: players can put pieces in ${nameOf(def, { kind: 'place', id: placeId })}.` }
-}
 
 export function shuffleAtStart(def: GameDefinition, placeId: string): CmdResult {
   const call = `shuffle(${placeId});`

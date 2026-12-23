@@ -45,6 +45,7 @@ import { AfterAll } from './AfterAll'
 import { OfferHost } from './OfferPrompt'
 import { MakeHost, makeThing } from './MakePrompt'
 import { openAfterAll, openButtonAsk, openOffer } from './ask'
+import { handOf } from './blocks/mech/move'
 import { ButtonAsk } from './ButtonAsk'
 import { capChoices } from './capChoices'
 import { editKey, useHistory } from './useHistory'
@@ -453,7 +454,8 @@ export default function WorkshopPage() {
     if (entry.ui === 'uses') { setUsesFor(thing); return }
     if (entry.ui === 'delete') { requestDelete(thing); return }
     if (entry.ui === 'addon') { setAddOnAsk(true); return }
-    if (entry.ui === 'offer') { openOffer({ from: thing.id }); return }
+    // "Put things here" comes from their hand (made with the move when there is none); "take from here" goes from the place.
+    if (entry.ui === 'offer') { openOffer(entry.id === 'put' ? { from: handOf(cur) ?? 'hand', to: thing.id } : { from: thing.id }); return }
     if (entry.run) {
       if (!commit(entry.label, entry.run)) { announce(`${entry.label}: nothing to change.`) }
     }
