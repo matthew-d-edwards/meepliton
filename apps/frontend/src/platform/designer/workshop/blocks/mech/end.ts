@@ -134,7 +134,7 @@ export const endAll: BlockKind = {
     const place = goals(d)[0]
     return piece && place ? { set: { piece: piece.id, place: place.id } } : { reason: 'Add a piece each player has first' }
   },
-  controls: (d, s): Question[] => [{ id: 'piece', label: 'All of a player\u2019s', kind: 'choice', options: opts(playerPieces(d)), default: str(s, 'piece') }, { id: 'place', label: 'Are on', kind: 'choice', options: opts(goals(d)), default: str(s, 'place') }, yesno('one', 'One is enough', false)],
+  controls: (d, s): Question[] => [{ id: 'piece', label: s.one === true ? 'A player\u2019s' : 'All of a player\u2019s', kind: 'choice', options: opts(playerPieces(d)), default: str(s, 'piece') }, { id: 'place', label: s.one === true ? 'Gets to' : 'Are on', kind: 'choice', options: opts(goals(d)), default: str(s, 'place') }, yesno('one', 'One is enough', false)],
   generate(ctx, s): Output | { error: string } {
     const comp = ctx.def.components.find(c => c.id === str(s, 'piece') && c.scope === 'player')
     const goal = goals(ctx.def).find(g => g.id === str(s, 'place'))
