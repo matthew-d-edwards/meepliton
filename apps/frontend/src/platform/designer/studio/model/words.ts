@@ -92,7 +92,7 @@ function sayTest(def: Def, t: Test, at: At): string {
   if (t.t === 'oneOf') return `${say(def, t.value, at)} is one of ${t.of.map(v => say(def, typeof v === 'string' ? { op: 'lit', value: v } : v, at)).join(', ')}`
   const inner: At = { ...at, within: t.set }
   const one = sayOne(def, t.set, at)
-  if (t.t === 'count') return `the number of ${one}s where ${sayCond(def, t.where, inner)} ${sayOp(t.op, true)} ${say(def, t.right, at)}`
+  if (t.t === 'count') return `the number of ${one} where ${sayCond(def, t.where, inner)} ${sayOp(t.op, true)} ${say(def, t.right, at)}`
   const some = t.not ? 'no' : 'any'
   const [only, more] = t.where.tests
   const p = only?.t === 'cmp' ? pathOf(only.left) : null

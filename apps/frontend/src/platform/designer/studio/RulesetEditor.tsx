@@ -1,6 +1,6 @@
 // A ruleset as a flat list of lines. Each line is its sentence, built from dropdown slots. Lines are changed only through the
 // slot options of `model/reach.ts` and the edits of `model/lineEdits.ts`.
-import { litOf, pathOf, ref, same, type Expr } from './model/ast'
+import { litOf, pathOf, same, type Expr } from './model/ast'
 import { dropDo, dropTest, moveLine, setJoin, setStop, unrefuse } from './model/lineEdits'
 import type { Cmp, Do, Line, Test } from './model/lines'
 import type { Def } from './model/objects'
@@ -8,7 +8,7 @@ import {
   conditionLefts, endWinners, entryFor, exitsFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor, refuseWith,
   rightsFor, runTargets, setHows, setTargets, shufflePlaces, type At, type Entry,
 } from './model/reach'
-import { isPlayers, lineWords, say, sayOne } from './model/words'
+import { lineWords, say, sayOne } from './model/words'
 import { NumberInput, Pick, type Choice } from './Pick'
 
 type Edit = (line: Line | null) => void
@@ -109,11 +109,13 @@ function LineView({ def, at, line, lines, index, onEdit }: { def: Def; at: At; l
       const exits = exitsFor(at, { lines, index })
       const exit = line.kind === 'refuse' ? 'refuse' : line.stop ? 'stop' : ''
       const choices: { words: string; key: string; make: () => Line }[] = [
-        { words: 'no exit', key: '', make: () => (line.kind === 'refuse' ? unrefuse(line) : setStop(line, false)) },
+        { words: 'carry on', key: '', make: () => (line.kind === 'refuse' ? unrefuse(line) : setStop(line, false)) },
         ...exits.map(o => ({ words: o.words, key: o.ast, make: () => o.apply(line) })),
         ...(line.kind === 'refuse' ? [{ words: 'Refuse', key: 'refuse', make: () => line }] : []),
       ]
       const then = line.kind === 'if' ? line.then : []
+      const tests = line.cond.tests.length
+      const joins = tests > 1 ? [line.cond.join] : (['and', 'or'] as const)
       return (
         <>
           <span className="st-row">
@@ -124,29 +126,28 @@ function LineView({ def, at, line, lines, index, onEdit }: { def: Def; at: At; l
                   <Pick label="And or" choices={[{ words: 'and' }, { words: 'or' }]} at={line.cond.join === 'and' ? 0 : 1} onPick={n => onEdit(setJoin(line, n === 0 ? 'and' : 'or'))} />
                 )}
                 <TestSlots def={def} at={at} line={line} t={t} i={i} onEdit={onEdit} />
-                <button type="button" className="st-icon" aria-label={line.cond.tests.length > 1 ? `Remove test ${i + 1}` : 'Remove If'} onClick={() => onEdit(dropTest(line, i))}>×</button>
+                {(tests > 1 || then.length > 0) && <button type="button" className="st-icon" aria-label={tests > 1 ? `Remove test ${i + 1}` : 'Remove If'} onClick={() => onEdit(dropTest(line, i))}>×</button>}
               </span>
             ))}
-            {(line.cond.tests.length > 1 ? [line.cond.join] : (['and', 'or'] as const)).map(join => (
-              <button type="button" key={join} className="st-quiet" onClick={() => onEdit(setJoin(conditionLefts(def, at)[0]!.apply(line, line.cond.tests.length), join))}>+ {join}</button>
-            ))}
+            <Pick label="+ test" choices={joins.map(join => ({ words: `${join}…` }))}
+              onPick={n => {
+                // A new test starts from what the last one is about.
+                const lefts = conditionLefts(def, at)
+                const from = lefts[leftIndex(lefts, line.cond.tests[tests - 1]!)] ?? lefts[0]!
+                onEdit(setJoin(from.apply(line, tests), joins[n]!))
+              }} />
           </span>
           <span className="st-row st-then">
             <span className="st-word" aria-hidden="true">→</span>
             {then.map((d, i) => (
               <span className="st-row st-outcome" key={i}>
                 <DoSlots def={def} at={at} line={line} d={d} i={i} onEdit={onEdit} />
-                <button type="button" className="st-icon" aria-label={`Remove outcome ${i + 1}`} onClick={() => onEdit(dropDo(line, i))}>×</button>
+                {then.length > 1 && <button type="button" className="st-icon" aria-label={`Remove outcome ${i + 1}`} onClick={() => onEdit(dropDo(line, i))}>×</button>}
               </span>
             ))}
             {line.kind === 'if' && <Outcomes label={then.length ? 'also…' : 'then…'} def={def} at={at} line={line} i={then.length} onEdit={onEdit} />}
-            {line.kind === 'refuse' && (
-              <>
-                <span className="st-word">Refuse</span>
-                <input type="text" className="st-reason" aria-label="Reason the player sees" placeholder="Reason" value={line.message} onChange={e => onEdit(refuseWith(e.target.value).apply(line))} />
-              </>
-            )}
-            {choices.length > 1 && <Pick label="Exit" choices={choices} at={choices.findIndex(c => c.key === exit)} onPick={n => onEdit(choices[n]!.make())} />}
+            {choices.length > 1 && <Pick label="Then" choices={choices} at={choices.findIndex(c => c.key === exit)} onPick={n => onEdit(choices[n]!.make())} />}
+            {line.kind === 'refuse' && <input type="text" className="st-reason" aria-label="Reason the player sees" placeholder="Reason" value={line.message} onChange={e => onEdit(refuseWith(e.target.value).apply(line))} />}
           </span>
         </>
       )
@@ -159,17 +160,19 @@ function AddIf({ def, at, line, onEdit }: { def: Def; at: At; line: Line; onEdit
   return <Pick label="+ If" choices={lefts} onPick={n => onEdit(lefts[n]!.apply(line))} />
 }
 
+/** Which "what is tested" choice a test came from. */
+const leftIndex = (lefts: { ast: Test }[], t: Test): number => lefts.findIndex(({ ast: a }) => {
+  if (t.t === 'cmp') return a.t === 'cmp' && same(a.left, t.left)
+  if (t.t === 'oneOf') return a.t === 'cmp' && same(a.left, t.value)
+  if (t.t === 'any') return a.t === 'any' && a.not === t.not && same(a.set, t.set)
+  return a.t === 'count' && same(a.set, t.set)
+})
+
 interface TestProps { def: Def; at: At; line: Line; t: Test; i: number; onEdit: Edit }
 
 function TestSlots({ def, at, line, t, i, onEdit }: TestProps) {
   const lefts = conditionLefts(def, at)
-  const current = lefts.findIndex(o => {
-    const a = o.ast
-    if (t.t === 'cmp') return a.t === 'cmp' && same(a.left, t.left)
-    if (t.t === 'oneOf') return a.t === 'cmp' && same(a.left, t.value)
-    if (t.t === 'any') return a.t === 'any' && a.not === t.not && same(a.set, t.set)
-    return a.t === 'count' && same(a.set, t.set)
-  })
+  const current = leftIndex(lefts, t)
   const left = <Pick label="What is tested" choices={lefts} at={current} shown={t.t === 'cmp' ? say(def, t.left, at) : 'Advanced'} onPick={n => onEdit(lefts[n]!.apply(line, i))} />
   if (t.t === 'any' || t.t === 'count') {
     const inner: At = { ...at, within: t.set }
@@ -259,14 +262,13 @@ function DoSlots({ def, at, line, d, i, onEdit }: { def: Def; at: At; line: Line
     case 'move': {
       const whats = moveWhats(def, at)
       const wheres = moveWheres(def, at)
-      const loop = at.loop !== undefined && !isPlayers(at.loop)
       const what = whats.findIndex(o => o.ast.do === 'move' && same(o.ast.what, d.what) && (o.ast.top !== undefined) === (d.top !== undefined))
       const where = wheres.findIndex(o => same(o.ast, d.to) && o.words.startsWith('the bottom of ') === !!d.bottom)
       return (
         <>
           <span className="st-word">Move</span>
-          {typeof d.top === 'number' && <NumberInput label="How many" min={1} value={d.top} onCommit={n => onEdit(moveCount(n).apply(line, i))} />}
-          <Pick label="What moves" choices={whats} at={what} shown={say(def, d.what, loop ? { ...at, loop: ref('players') } : at)} onPick={n => onEdit(whats[n]!.apply(line, i))} />
+          <Pick label="What moves" choices={whats} at={what} shown={say(def, d.what, at)} onPick={n => onEdit(whats[n]!.apply(line, i))} />
+          {typeof d.top === 'number' && <><span className="st-word">×</span><NumberInput label="How many" min={1} value={d.top} onCommit={n => onEdit(moveCount(n).apply(line, i))} /></>}
           <span className="st-word">to</span>
           <Pick label="Where it goes" choices={wheres} at={where} shown={say(def, d.to, at)} onPick={n => onEdit(wheres[n]!.apply(line, i))} />
         </>

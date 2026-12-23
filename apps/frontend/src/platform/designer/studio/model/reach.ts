@@ -113,7 +113,7 @@ export function conditionLefts(def: Def, at: At): Option<Test>[] {
     return [
       testOption(`any ${one}…`, at, { t: 'any', not: false, set, where }),
       testOption(`no ${one}…`, at, { t: 'any', not: true, set, where }),
-      testOption(`how many ${one}s…`, at, { t: 'count', set, where, op: '>=', right: 1 }),
+      testOption(`how many ${one}…`, at, { t: 'count', set, where, op: '>=', right: 1 }),
     ]
   })
   return [...simple, ...counts, ...sets]

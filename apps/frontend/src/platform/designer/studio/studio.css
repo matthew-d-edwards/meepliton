@@ -1,7 +1,7 @@
 /* Studio. Global classes prefixed st-. Tokens only. */
 .st-page { position: relative; z-index: 1; display: flex; flex-direction: column; height: 100dvh; color: var(--text-primary); background: var(--surface-base); font-family: var(--font-body); font-size: .9rem; }
 .st-bar { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--edge-subtle); }
-.st-game { font-family: var(--font-display); color: var(--text-bright); }
+.st-game { font-family: var(--font-display); color: var(--text-bright); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-areas { flex: 1; min-height: 0; display: grid; grid-template-columns: 190px minmax(0, 1.25fr) minmax(0, 1fr); }
 .st-area { overflow: auto; min-width: 0; padding: var(--space-3); }
 .st-area + .st-area { border-left: 1px solid var(--edge-subtle); }
@@ -15,7 +15,7 @@
 }
 .st-page input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
 .st-page select { field-sizing: content; }
-.st-page .st-num { width: 5.5em; }
+.st-page input.st-num { width: 5em; }
 .st-page :focus-visible { outline: 2px solid var(--neon-cyan); outline-offset: 2px; }
 .st-page button:disabled { opacity: .4; cursor: not-allowed; }
 .st-quiet, .st-icon, .st-tabs button { background: none; border: 1px solid var(--edge-strong); border-radius: var(--radius-sm); color: var(--text-primary); cursor: pointer; min-height: 32px; padding: 0 var(--space-2); }
@@ -59,7 +59,7 @@
 .st-th { display: flex; align-items: center; }
 .st-table input[type=text], .st-table select { field-sizing: fixed; width: 100%; min-width: 5em; border-color: var(--edge-subtle); }
 .st-table td[data-type=number], .st-table th[data-type=number] { width: 5em; }
-.st-table td[data-type=number] .st-num { width: 4.5em; }
+.st-page .st-table td[data-type=number] input.st-num { width: 4.5em; }
 .st-table .st-name { font-weight: 600; }
 .st-table td[data-type=list] select { min-width: 9em; }
 
@@ -77,7 +77,7 @@
 .st-line-tools .st-icon { min-width: 26px; padding: 0; }
 .st-then { padding-left: var(--space-4); }
 .st-outcome, .st-test { padding: 0; }
-.st-add-line { display: flex; flex-wrap: wrap; gap: var(--space-2); padding-left: 1.4em; }
+.st-add-line { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2); padding-left: 1.4em; }
 .st-page select.st-slot-add { background: none; border-style: dashed; color: var(--text-primary); }
 .st-values { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .st-values label { display: flex; align-items: center; gap: var(--space-1); }
@@ -91,12 +91,15 @@
 .st-msg { margin: 0; padding: var(--space-2) var(--space-3); border-left: 3px solid var(--status-warning); background: var(--surface-float); color: var(--text-bright); }
 .st-over { border-left-color: var(--status-success); }
 .st-table-box { min-width: 0; overflow: auto; }
+.st-table-box a.btn { display: none; }
 
 @media (max-width: 999px) {
   .st-tabs { display: flex; gap: var(--space-1); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--edge-subtle); }
   .st-tabs button { flex: 1; min-height: 44px; }
   .st-tabs button[aria-pressed=true] { border-color: var(--accent); background: var(--surface-float); color: var(--text-bright); font-weight: 600; }
   .st-areas { display: block; overflow: auto; }
+  .st-bar { gap: var(--space-2); }
+  .st-bar .st-game { flex: 1; width: 0; }
   .st-area { overflow: visible; }
   .st-area + .st-area { border-left: 0; }
   .st-page[data-tab=objects] .st-area:not(.st-area-objects),

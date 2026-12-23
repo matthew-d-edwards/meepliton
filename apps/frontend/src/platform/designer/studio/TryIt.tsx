@@ -52,7 +52,7 @@ export function TryIt({ def, diagnostics, onShow }: Props) {
               <li key={i} data-severity={d.severity}>
                 <strong>{d.severity === 'error' ? 'Error' : 'Warning'}</strong>{' '}
                 {at && <button type="button" className="st-link" onClick={() => onShow(at.object, at.ruleset)}>{placeName(def, at)}</button>}{' '}
-                {d.message}
+                {at?.object.on === 'piece' && /[./]zone$|'zone'/.test(`${d.path} ${d.message}`) ? 'Choose where it starts (Starts in).' : d.message}
               </li>
             )
           })}
@@ -62,7 +62,8 @@ export function TryIt({ def, diagnostics, onShow }: Props) {
       {t.error && problems.length === 0 && <p className="st-msg" role="alert"><strong>Cannot start:</strong> {t.error}</p>}
       {t.dropped && <p className="st-msg" role="status">The game changed; replayed {t.dropped.kept} of {t.dropped.total} moves.</p>}
       {view?.result && <p className="st-msg st-over" role="status"><strong>Game over.</strong> {winners.length ? `Winner${winners.length > 1 ? 's' : ''}: ${winners.join(', ')}` : 'Draw'}</p>}
-      <div className="st-table-box">
+      {/* The table's own links (lobby, profiles) would leave the editor and drop unsaved work. */}
+      <div className="st-table-box" onClickCapture={e => { if ((e.target as Element).closest('a:not([href^="#"])')) e.preventDefault() }}>
         {view && <CustomGame state={view} players={[]} myPlayerId={seatPlayerId(Math.min(t.seat, players - 1))} roomId="studio-try" dispatch={t.play}
           rejection={t.refusal ? { id: t.refusal.id, reason: t.refusal.reason } : null} embedded />}
       </div>

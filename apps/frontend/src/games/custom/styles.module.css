@@ -879,3 +879,7 @@ button.pieceWrap:focus-visible .faceFull, button.pieceWrap:focus-visible .faceFr
   .plane[data-grow] { transition: aspect-ratio 250ms ease; }
   .plane[data-grow] .space, .plane[data-grow] .place { transition: left 250ms ease, top 250ms ease, width 250ms ease, height 250ms ease; }
 }
+
+/* A refused choice keeps its words whole: a long reason goes under the name. */
+.actionBtn[aria-disabled='true'] { flex-wrap: wrap; }
+.actionBtn[aria-disabled='true'] > span { overflow-wrap: break-word; }
