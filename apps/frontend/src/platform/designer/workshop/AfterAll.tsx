@@ -100,8 +100,9 @@ function AfterAllDialog({ mode, place, why, onClose }: { mode: AfterAllMode; pla
   // "Nobody can do anything" may start a new round instead: the end's own settings, asked here too.
   const stuck = mode === 'wins' ? blocksOf(def).find(b => b.kind === 'end.nobody') : undefined
   const unsaid = stuck?.set.again === true && stuck.set.count !== false && !stuck.set.rounds
+  const head = mode === 'wins' ? (stuck ? 'When nobody can do anything' : 'Who wins?') : hands ? `When every ${hands.label || hands.id} is empty` : `When everyone is ${FINISHED}`
   return (
-    <Dialog key={chosen ? 'wins' : 'play'} title={(why ? `${why} \u2014 ` : '') + (mode === 'wins' ? (stuck ? 'When nobody can do anything' : 'Who wins?') : hands ? `When every ${hands.label || hands.id} is empty` : `When everyone is ${FINISHED}`)} onClose={onClose} initialFocusSelector="[data-initial]">
+    <Dialog key={chosen ? 'wins' : 'play'} title={why && why !== head ? `${why} \u2014 ${head}` : head} onClose={onClose} initialFocusSelector="[data-initial]">
       {!chosen && taker && (
         <div className="dz-mp">
           <p>{mode === 'deal' ? `Does ${taker.label} play by itself after the players are finished?` : 'What happens next?'}</p>
