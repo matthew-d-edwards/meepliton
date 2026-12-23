@@ -18,7 +18,7 @@ The game: 2 or 3 players, two workers each in front of them, three shared spots 
 | 6 | Place a worker, and what each spot gives | Try it | **Try it**, **Edit**, drag a worker onto Forest; tick **Quarry** and **Market** under "or"; **+ add** on each spot (five lines), pick the value where the default is not it, type 2, 2, -2, -2, 3; **Add this move** | 13 | 5 | See below | build-10 to 14, build-prompt-move |
 | 7 | Rounds: workers home, four rounds | Header | **Done**, **Add an end rule**, **Game**, **A new round starts — the game ends after N rounds**, "Ends after round" 4 (blank until typed; the winner buttons wait for it) | 4 | 1 | "Nobody can do anything: a new round, ends after round 4" | build-15 to 17 |
 | 8 | Highest Score wins | The same dialog | **Most Score** | 1 | 0 | Nothing left to sort out | build-18 |
-| | **Totals** | | | **38** | **17** | | |
+| | **Totals** | | | **43** | **16** | | |
 
 The move prompt (step 6), before the lines are added:
 

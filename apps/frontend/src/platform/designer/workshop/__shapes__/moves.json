@@ -1699,6 +1699,211 @@
     }
    ],
    "view": {}
+  },
+  "scored": {
+   "schemaVersion": 5,
+   "meta": {
+    "name": "Shapes",
+    "minPlayers": 2,
+    "maxPlayers": 3,
+    "teams": "none"
+   },
+   "components": [
+    {
+     "id": "cards",
+     "zone": "deck",
+     "product": {
+      "suit": [
+       "S",
+       "H"
+      ],
+      "rank": [
+       "1",
+       "2",
+       "3",
+       "4",
+       "5",
+       "6",
+       "7"
+      ]
+     }
+    }
+   ],
+   "zones": [
+    {
+     "id": "deck",
+     "scope": "shared",
+     "visibility": "hidden",
+     "layout": "pile"
+    },
+    {
+     "id": "discard",
+     "scope": "shared",
+     "visibility": "public",
+     "layout": "pile"
+    },
+    {
+     "id": "market",
+     "scope": "shared",
+     "visibility": "public",
+     "layout": "row"
+    },
+    {
+     "id": "hand",
+     "scope": "player",
+     "visibility": "owner",
+     "layout": "row"
+    },
+    {
+     "id": "kept",
+     "scope": "player",
+     "visibility": "public",
+     "layout": "row"
+    }
+   ],
+   "vars": [
+    {
+     "id": "score",
+     "scope": "player",
+     "initial": 0,
+     "label": "Score"
+    }
+   ],
+   "functions": [],
+   "rules": [],
+   "actions": [],
+   "setup": "shuffle(deck); move(take(reverse(deck), 1), discard); move(take(reverse(deck), 3), market); foreach (p in players) { move(take(reverse(deck), 3), p.hand); }",
+   "phases": [
+    {
+     "id": "play",
+     "label": "Play",
+     "active": "current",
+     "prompt": "",
+     "actions": []
+    }
+   ],
+   "view": {}
+  },
+  "paid": {
+   "schemaVersion": 5,
+   "meta": {
+    "name": "Shapes",
+    "minPlayers": 2,
+    "maxPlayers": 3,
+    "teams": "none"
+   },
+   "components": [
+    {
+     "id": "cards",
+     "zone": "deck",
+     "product": {
+      "suit": [
+       "S",
+       "H"
+      ],
+      "rank": [
+       "1",
+       "2",
+       "3",
+       "4",
+       "5",
+       "6",
+       "7"
+      ]
+     }
+    }
+   ],
+   "zones": [
+    {
+     "id": "deck",
+     "scope": "shared",
+     "visibility": "hidden",
+     "layout": "pile"
+    },
+    {
+     "id": "discard",
+     "scope": "shared",
+     "visibility": "public",
+     "layout": "pile"
+    },
+    {
+     "id": "market",
+     "scope": "shared",
+     "visibility": "public",
+     "layout": "row"
+    },
+    {
+     "id": "hand",
+     "scope": "player",
+     "visibility": "owner",
+     "layout": "row"
+    },
+    {
+     "id": "kept",
+     "scope": "player",
+     "visibility": "public",
+     "layout": "row"
+    }
+   ],
+   "vars": [
+    {
+     "id": "score",
+     "scope": "player",
+     "initial": 0,
+     "label": "Score"
+    }
+   ],
+   "functions": [],
+   "rules": [],
+   "actions": [
+    {
+     "id": "cardsPlay",
+     "label": "Play",
+     "params": [
+      {
+       "name": "card",
+       "label": "Card",
+       "from": "me.hand"
+      },
+      {
+       "name": "to",
+       "label": "Place",
+       "from": "[discard, me.kept]"
+      }
+     ],
+     "input": {
+      "drag": {
+       "piece": "card",
+       "to": "to"
+      },
+      "gesture": "doubleClick"
+     },
+     "require": [
+      {
+       "when": "to != discard or count(discard) == 0 or card.suit == last(discard).suit or card.rank == last(discard).rank",
+       "message": "It must match the suit or rank of the last card there."
+      },
+      {
+       "when": "to != me.kept or me.score >= 1",
+       "message": "Needs 1 Score."
+      }
+     ],
+     "effect": "move(card, to);\nif (to == me.kept) {\n  me.score -= 1;\n}\nlog(me.name + \" plays \" + str(card.suit) + \" \" + str(card.rank) + \".\");\ncurrent = next(me);"
+    }
+   ],
+   "setup": "shuffle(deck); move(take(reverse(deck), 1), discard); move(take(reverse(deck), 3), market); foreach (p in players) { move(take(reverse(deck), 3), p.hand); }",
+   "phases": [
+    {
+     "id": "play",
+     "label": "Play",
+     "active": "current",
+     "prompt": "",
+     "actions": [
+      "cardsPlay"
+     ]
+    }
+   ],
+   "view": {}
   }
  },
  "rows": {
@@ -1853,8 +2058,25 @@
      "input": {
       "key": "d"
      },
-     "require": [],
+     "require": [
+      {
+       "when": "count(deck) > 0",
+       "message": "deck is empty."
+      }
+     ],
      "effect": "move(take(reverse(deck), howMany), me.hand);\nlog(me.name + \" takes \" + str(howMany) + (howMany == 1 ? \" card.\" : \" cards.\"));\ncurrent = next(me);"
+    },
+    {
+     "id": "cardsPass",
+     "label": "Pass",
+     "params": [],
+     "require": [
+      {
+       "when": "count(deck) == 0",
+       "message": "deck is not empty."
+      }
+     ],
+     "effect": "log(me.name + \" passes.\");\ncurrent = next(me);"
     }
    ],
    "functions": [],
@@ -1911,8 +2133,25 @@
      "input": {
       "key": "d"
      },
-     "require": [],
+     "require": [
+      {
+       "when": "count(market) > 0",
+       "message": "market is empty."
+      }
+     ],
      "effect": "move(card, me.hand);\nlog(me.name + \": Take\");\ncurrent = next(me);"
+    },
+    {
+     "id": "cardsPass",
+     "label": "Pass",
+     "params": [],
+     "require": [
+      {
+       "when": "count(market) == 0",
+       "message": "market is not empty."
+      }
+     ],
+     "effect": "log(me.name + \" passes.\");\ncurrent = next(me);"
     }
    ],
    "functions": [],
@@ -6294,8 +6533,25 @@
      "input": {
       "key": "d"
      },
-     "require": [],
+     "require": [
+      {
+       "when": "count(market) > 0",
+       "message": "market is empty."
+      }
+     ],
      "effect": "move(card, me.kept);\nlog(me.name + \": Take\");\ncurrent = next(me);"
+    },
+    {
+     "id": "cardsPass",
+     "label": "Pass",
+     "params": [],
+     "require": [
+      {
+       "when": "count(market) == 0",
+       "message": "market is not empty."
+      }
+     ],
+     "effect": "log(me.name + \" passes.\");\ncurrent = next(me);"
     }
    ],
    "functions": [],
@@ -6318,8 +6574,242 @@
        "max": "min(3, count(deck))"
       }
      ],
-     "require": [],
+     "require": [
+      {
+       "when": "count(deck) > 0",
+       "message": "deck is empty."
+      },
+      {
+       "when": "count(discard) + howMany <= 3",
+       "message": "discard is full."
+      }
+     ],
      "effect": "move(take(reverse(deck), howMany), discard);\nlog(me.name + \" takes \" + str(howMany) + (howMany == 1 ? \" card.\" : \" cards.\"));\ncurrent = next(me);"
+    },
+    {
+     "id": "cardsPass",
+     "label": "Pass",
+     "params": [],
+     "require": [
+      {
+       "when": "count(deck) == 0",
+       "message": "deck is not empty."
+      }
+     ],
+     "effect": "log(me.name + \" passes.\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "play, two places that must match": {
+   "base": "cards",
+   "runsOut": true,
+   "actions": [
+    {
+     "id": "cardsPlay",
+     "label": "Play",
+     "params": [
+      {
+       "name": "card",
+       "label": "Card",
+       "from": "me.hand"
+      },
+      {
+       "name": "to",
+       "label": "Place",
+       "from": "[discard, me.kept]"
+      }
+     ],
+     "input": {
+      "drag": {
+       "piece": "card",
+       "to": "to"
+      },
+      "gesture": "doubleClick"
+     },
+     "require": [
+      {
+       "when": "to != discard or count(discard) == 0 or card.suit == last(discard).suit or card.rank == last(discard).rank",
+       "message": "It must match the suit or rank of the last card there."
+      }
+     ],
+     "effect": "move(card, to);\nlog(me.name + \" plays \" + str(card.suit) + \" \" + str(card.rank) + \".\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "play, wild that names, two places, only if": {
+   "base": "cards",
+   "runsOut": true,
+   "actions": [
+    {
+     "id": "cardsPlay",
+     "label": "Play",
+     "params": [
+      {
+       "name": "card",
+       "label": "Card",
+       "from": "filter(me.hand, c => not (str(c.rank) == \"7\"))"
+      },
+      {
+       "name": "to",
+       "label": "Place",
+       "from": "[discard, me.kept]"
+      }
+     ],
+     "input": {
+      "drag": {
+       "piece": "card",
+       "to": "to"
+      },
+      "gesture": "doubleClick"
+     },
+     "require": [
+      {
+       "when": "to != discard or count(discard) == 0 or str(card.rank) == \"7\" or card.suit == (cardsNamed == \"\" ? last(discard).suit : cardsNamed) or card.rank == last(discard).rank",
+       "message": "It must match the suit or rank of the last card there, or be 7."
+      },
+      {
+       "when": "count(discard) > 0",
+       "message": "Nothing there."
+      }
+     ],
+     "effect": "move(card, to);\ncardsNamed = card.suit;\nlog(me.name + \" plays \" + str(card.suit) + \" \" + str(card.rank) + \".\");\ncurrent = next(me);"
+    },
+    {
+     "id": "cardsPlayWild",
+     "label": "Play 7",
+     "params": [
+      {
+       "name": "card",
+       "label": "Card",
+       "from": "filter(me.hand, c => str(c.rank) == \"7\")"
+      },
+      {
+       "name": "named",
+       "label": "New suit",
+       "from": "[\"S\", \"H\"]"
+      },
+      {
+       "name": "to",
+       "label": "Place",
+       "from": "[discard, me.kept]"
+      }
+     ],
+     "input": {
+      "drag": {
+       "piece": "card",
+       "to": "to"
+      },
+      "gesture": "doubleClick"
+     },
+     "require": [
+      {
+       "when": "count(discard) > 0",
+       "message": "Nothing there."
+      }
+     ],
+     "effect": "move(card, to);\ncardsNamed = named;\nlog(me.name + \" plays \" + str(card.suit) + \" \" + str(card.rank) + \" and names \" + named + \".\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [
+    {
+     "id": "cardsNamed",
+     "scope": "shared",
+     "initial": "",
+     "type": "text",
+     "label": "suit to match",
+     "show": false
+    }
+   ],
+   "rules": []
+  },
+  "draw up to 3, pays on arrival": {
+   "base": "scored",
+   "actions": [
+    {
+     "id": "draw",
+     "label": "Draw",
+     "params": [
+      {
+       "name": "howMany",
+       "label": "How many",
+       "kind": "number",
+       "min": "1",
+       "max": "min(3, count(deck))"
+      }
+     ],
+     "input": {
+      "key": "d"
+     },
+     "require": [
+      {
+       "when": "count(deck) > 0",
+       "message": "deck is empty."
+      }
+     ],
+     "effect": "move(take(reverse(deck), howMany), me.hand);\nme.score += 1;\nlog(me.name + \" takes \" + str(howMany) + (howMany == 1 ? \" card.\" : \" cards.\"));\ncurrent = next(me);"
+    },
+    {
+     "id": "cardsPass",
+     "label": "Pass",
+     "params": [],
+     "require": [
+      {
+       "when": "count(deck) == 0",
+       "message": "deck is not empty."
+      }
+     ],
+     "effect": "log(me.name + \" passes.\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "draw all into a limited place": {
+   "base": "limited",
+   "runsOut": true,
+   "actions": [
+    {
+     "id": "move",
+     "label": "Move to discard",
+     "params": [],
+     "require": [
+      {
+       "when": "count(discard) + count(market) <= 3",
+       "message": "discard is full."
+      }
+     ],
+     "effect": "move(market, discard);\nlog(me.name + \": Move to discard\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "draw only if stuck, two places that cost": {
+   "base": "paid",
+   "actions": [
+    {
+     "id": "draw",
+     "label": "Draw",
+     "params": [],
+     "input": {
+      "key": "d"
+     },
+     "require": [
+      {
+       "when": "not any(me.hand, c => count(discard) == 0 or c.suit == last(discard).suit or c.rank == last(discard).rank or (count(me.kept) == 0 or c.suit == last(me.kept).suit or c.rank == last(me.kept).rank) and (me.score >= 1))",
+       "message": "You have a card you can play."
+      }
+     ],
+     "effect": "move(take(reverse(deck), 1), me.hand);\nlog(me.name + \": Draw\");\ncurrent = next(me);"
     }
    ],
    "functions": [],
@@ -6328,19 +6818,32 @@
   },
   "worker, two spots that change values": {
    "base": "purse",
+   "runsOut": true,
    "actions": [
     {
      "id": "workerPlay",
      "label": "Move a worker",
      "params": [
       {
+       "name": "card",
+       "label": "Worker",
+       "from": "me.supply"
+      },
+      {
        "name": "to",
        "label": "Place",
        "from": "[forest, mine]"
       }
      ],
+     "input": {
+      "drag": {
+       "piece": "card",
+       "to": "to"
+      },
+      "gesture": "doubleClick"
+     },
      "require": [],
-     "effect": "move(take(reverse(me.supply), 1), to);\nif (to == forest) {\n  me.wood += 2;\n}\nif (to == mine) {\n  me.score += 1;\n}\nlog(me.name + \" moves a worker to \" + (to == forest ? \"forest\" : \"mine\") + \".\");\ncurrent = next(me);"
+     "effect": "move(card, to);\nif (to == forest) {\n  me.wood += 2;\n}\nif (to == mine) {\n  me.score += 1;\n}\nlog(me.name + \" moves a worker to \" + (to == forest ? \"forest\" : \"mine\") + \".\");\ncurrent = next(me);"
     }
    ],
    "functions": [],
@@ -6349,24 +6852,37 @@
   },
   "worker, a cost with enough only": {
    "base": "purse",
+   "runsOut": true,
    "actions": [
     {
      "id": "workerPlay",
      "label": "Move a worker",
      "params": [
       {
+       "name": "card",
+       "label": "Worker",
+       "from": "me.supply"
+      },
+      {
        "name": "to",
        "label": "Place",
        "from": "[forest, mine]"
       }
      ],
+     "input": {
+      "drag": {
+       "piece": "card",
+       "to": "to"
+      },
+      "gesture": "doubleClick"
+     },
      "require": [
       {
        "when": "to != forest or me.wood >= 1",
        "message": "Needs 1 Wood."
       }
      ],
-     "effect": "move(take(reverse(me.supply), 1), to);\nif (to == forest) {\n  me.wood -= 1;\n}\nlog(me.name + \" moves a worker to \" + (to == forest ? \"forest\" : \"mine\") + \".\");\ncurrent = next(me);"
+     "effect": "move(card, to);\nif (to == forest) {\n  me.wood -= 1;\n}\nlog(me.name + \" moves a worker to \" + (to == forest ? \"forest\" : \"mine\") + \".\");\ncurrent = next(me);"
     }
    ],
    "functions": [],

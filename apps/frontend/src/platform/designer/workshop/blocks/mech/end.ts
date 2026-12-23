@@ -160,7 +160,7 @@ function goingBack(d: GameDefinition): { back: string; home: string }[] {
   })
 }
 
-/** Whoever has no move is skipped. When nobody has one, the game ends or a new round starts (`canAct`, format reference 13.7). */
+/** Whoever has no move is skipped. When nobody has one, the game ends or a new round starts (`canAct`, format reference 13.5). */
 export const endNobody: BlockKind = {
   kind: 'end.nobody', group: 'end', title: 'Nobody can do anything', icon: '\u2298', tip: 'Anyone with no move is skipped', derived: true,
   askWinner: true,

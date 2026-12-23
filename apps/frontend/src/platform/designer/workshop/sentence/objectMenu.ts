@@ -17,7 +17,7 @@ import { canFill } from '../blocks/mech/fill'
 import type { Offer } from '../ask'
 import { DONE, doneAdded, doneRuleOf, doneStep, ensureDone, passStep, withAlso } from '../blocks/turn'
 import { spaced } from './words'
-import { FACE, dieSets, rollOf, rollStep } from './dice'
+import { FACE, dieSets, rollOf, rollStep, rolledBy } from './dice'
 export { dieSets }
 import { bindElem, elemKindOf, listChoices, typeOf, varType } from './slotTypes'
 import { formulaCondition } from './Formula'
@@ -736,9 +736,13 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
       out.push(ofChoice(def, 'arrives', 'Lands on', { id: 'arrives', place: obj.id }, undefined, `Added rule: when a piece lands on ${s}. Choose what happens.`), ofChoice(def, 'leaves', 'Leaves', { id: 'leaves', place: obj.id }))
       break
     }
-    case 'die':
-      out.push(ofChoice(def, 'rolled', 'Is rolled', { id: 'changes', of: `${obj.id}.${FACE}` }))
+    case 'die': {
+      // After the move that rolls it, where there is one: a change of face is not heard when the same number comes up twice.
+      const zone = dieSets(def).find(d => d.id === obj.id)?.zone ?? ''
+      const rollers = def.actions.filter(a => (typeof a.effect === 'string' ? a.effect.includes('face = random(') && new RegExp(`\\b${zone}\\b`).test(a.effect) : a.effect.some(s => rolledBy(def, s)?.id === obj.id)))
+      out.push(ofChoice(def, 'rolled', 'Is rolled', rollers.length === 1 ? { id: 'done', action: rollers[0].id } : { id: 'changes', of: `${obj.id}.${FACE}` }, undefined, undefined, `${sentenceCase(spaced(obj.id))} is rolled`))
       break
+    }
     case 'piece':
       out.push(ofChoice(def, 'moves', 'Moves', { id: 'moves', piece: obj.id }))
       out.push(...changesOf(def, obj))
@@ -888,7 +892,9 @@ export function endMenu(def: GameDefinition): { entries: MenuEntry[]; byId: Map<
 
 /** The "When\u2026" menu: each object that raises something, with what it raises. Nothing is listed that cannot happen in this game. */
 export function eventTree(def: GameDefinition): { obj: ObjectRow; entries: WhenEntry[] }[] {
-  const rows = objectsOf(baseEnv(def)).filter(o => o.kind !== 'this' && o.kind !== 'stage' && o.kind !== 'die')
+  // Where dice lie is not a place anything arrives at: the die has its own row ("Die is rolled").
+  const env = baseEnv(def)
+  const rows = objectsOf(env).filter(o => o.kind !== 'this' && o.kind !== 'stage' && !(o.kind === 'place' && diceOnly(env, o.id)))
   // One row for "any move" comes first among the moves.
   const at = rows.findIndex(o => o.kind === 'move')
   if (at >= 0) rows.splice(at, 0, { kind: 'move', id: '', label: 'Any move', heading: 'Moves' })

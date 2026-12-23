@@ -68,10 +68,11 @@ const oneOf = <T extends string>(v: unknown, list: readonly T[]): T => (list.inc
 export function readMove(d: GameDefinition, s: Settings): MoveSet {
   const from = str(s, 'from')
   const held = isPlayer(d, from)
-  const which = oneOf(s.which, ['top', 'choose', 'all'])
+  const to = str(s, 'to')
+  // What a player holds is theirs to choose from (only along a track may it be their only piece).
+  const which = held && !trackOf(d, to) ? 'choose' : oneOf(s.which, ['top', 'choose', 'all'])
   const many = which === 'top' ? oneOf(s.many, ['one', 'upto', 'fill']) : 'one'
   const matched = held && which === 'choose'
-  const to = str(s, 'to')
   const also = strs(s, 'also').filter(x => x !== from && x !== to && d.zones.some(z => z.id === x))
   return {
     also, fx: (Array.isArray(s.fx) ? (s.fx as unknown as Fx[]) : []).filter(f => f.to === to || also.includes(f.to)),
@@ -103,11 +104,6 @@ export const startSpace = (d: GameDefinition, piece: string, board: string): str
 export const movesFrom = (d: GameDefinition, place: string) => validBlocks(d).filter(b => b.kind === MOVE && b.set.from === place && d.zones.some(z => z.id === b.set.to))
 /** A card played: from a player's place to a shared one (pieces with nothing written on them, like workers, are not cards). */
 export const isPlay = (d: GameDefinition, b: BuilderBlock): boolean => b.kind === MOVE && isPlayer(d, String(b.set.from)) && d.zones.some(z => z.id === b.set.to && z.scope === 'shared') && propsOf(d.components.find(c => c.id === b.set.piece)).length > 0
-/** The first move out of a place, with the name of the value it keeps what was called in, so a draw can ask "is anything playable?". */
-export function moveOut(d: GameDefinition, place: string): { m: MoveSet; named: string } | null {
-  const b = movesFrom(d, place)[0]
-  return b ? { m: readMove(d, b.set), named: b.owns.vars?.[0] ?? '' } : null
-}
 
 /**
  * "This piece may go there", in the engine's own words and with no helper: the place is empty, or the piece has the same value as the first
@@ -300,7 +296,7 @@ export function moveQuestions(d: GameDefinition, s: Settings, when: 'card' | 'as
       q.push(choice('names', 'Player then names a', [{ value: '', label: 'Nothing' }, ...props.map(k => ({ value: k, label: k }))], m.names))
     }
   }
-  if (moveOut(d, m.to)) q.push(yesno('onlyStuck', 'Only if nothing can be played', m.onlyStuck))
+  if (movesFrom(d, m.to).length > 0) q.push(yesno('onlyStuck', 'Only if nothing can be played', m.onlyStuck))
   if (!held && m.many !== 'fill') q.push(choice('empty', 'When empty', [{ value: '', label: 'Pass' }, { value: NO_MORE, label: 'They can no longer draw' }, ...shared(d).filter(z => z.id !== m.from).map(z => ({ value: z.id, label: `Shuffle ${z.label || z.id} back in` }))], m.empty))
   return [...q, ...last]
 }
@@ -310,11 +306,9 @@ export function generateMove(ctx: GenCtx, s: Settings): Output | { error: string
   const r = trackOf(ctx.def, m.to) ? reachTrack(ctx, m) : stepBoards(ctx.def).some(b => b.id === m.to) ? reachPainted(ctx, m) : reachPlace(ctx, m, str(s, 'name').trim())
   if ('error' in r) return r
   const pass = m.endsTurn ? `\n${PASS_TURN}` : ''
-  const main: ActionDef = {
-    id: ctx.was ?? ctx.id('actions', r.id), label: r.label, params: r.params, ...(r.input ? { input: r.input } : {}), require: r.require,
-    effect: `${r.head}move(${r.what}, ${r.dest});\n${r.then}log(me.name + ${r.log});${r.after}${pass}`,
-  }
-  return { functions: r.functions, vars: r.vars, actions: r.actions(main, pass) }
+  const effect = (then: string, log: string): string => `${r.head}move(${r.what}, ${r.dest});\n${then}log(me.name + ${log});${r.after}${pass}`
+  const main: ActionDef = { id: ctx.was ?? ctx.id('actions', r.id), label: r.label, params: r.params, ...(r.input ? { input: r.input } : {}), require: r.require, effect: effect(r.then, r.log) }
+  return { functions: r.functions, vars: r.vars, actions: r.actions(main, effect) }
 }
 
 export const moveKind: BlockKind = {

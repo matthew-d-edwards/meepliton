@@ -9,7 +9,7 @@ import { neverStops } from './goesOn'
 import { openOffer } from './ask'
 import { MOVE } from './blocks/mech/move'
 import { openAddEnd } from './rules/addEnd'
-import { openAddMove, stay } from './rules/addMove'
+import { AddMove, openAddMove, stay } from './rules/addMove'
 
 /** A fix button's click. Starting a move or an end opens its one list; every other fix is one command, applied only on this click, and its message says what changed. */
 export function runFix(commit: (label: string, cmd: Cmd) => boolean, def: GameDefinition, p: Problem, button: HTMLElement): void {
@@ -28,11 +28,13 @@ export const firstProblem = (def: GameDefinition | null, diags: Diagnostic[]): P
 
 export function FirstProblem({ def, diags, commit, readOnly, onOpen, className }: { def: GameDefinition; diags: Diagnostic[]; commit: (label: string, cmd: Cmd) => boolean; readOnly: boolean; onOpen: () => void; className?: string }) {
   const p = useMemo(() => firstProblem(def, diags), [def, diags])
-  if (!p) return null
+  // "Add a move" stays in the bar once there is one: unless the problem's own fix is that already.
+  const add = !readOnly && p?.fix?.kind !== 'addMove'
   return (
     <span className={className}>
-      <button type="button" className="dz-link-btn dz-first-text" onClick={onOpen} title={`${p.text} \u00B7 ${p.thing}`}>{p.text} {'\u00B7'} {p.thing}</button>
-      {p.fix && !readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={e => runFix(commit, def, p, e.currentTarget)}>{p.fix.label}</button>}
+      {p && <button type="button" className="dz-link-btn dz-first-text" onClick={onOpen} title={`${p.text} \u00B7 ${p.thing}`}>{p.text} {'\u00B7'} {p.thing}</button>}
+      {p?.fix && !readOnly && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={e => runFix(commit, def, p, e.currentTarget)}>{p.fix.label}</button>}
+      {add && <AddMove label="Add a move" className="btn btn-secondary btn-sm dz-tap" />}
     </span>
   )
 }

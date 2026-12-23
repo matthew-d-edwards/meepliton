@@ -1,5 +1,5 @@
 // What a move is made of, worked out from where its pieces are: who may choose what, the test for it, where it lands and what is said.
-import type { ActionDef, ActionInputDef, ComponentSet, Expr, FunctionDef, Stmt, VarDef } from '../../../../../engine/types'
+import type { ActionDef, ActionInputDef, ComponentSet, Expr, FunctionDef, GameDefinition, Stmt, VarDef } from '../../../../../engine/types'
 import { assign, bin, call, cmd, get, lambda, lit, ref } from '../../sentence/ast'
 import { dieSets, rollOf, rollStep, rollText } from '../../sentence/dice'
 import { singular, tokensIn } from '../../sentence/picks'
@@ -8,7 +8,7 @@ import type { GenCtx } from '../types'
 import { limitOf } from '../../drawer/placeModel'
 import { PASS_TURN, passStep } from '../turn'
 import { propsOf, tellingProp, text } from './kit'
-import { MoveSet, NO_MORE, Offset, at, boardKindOf, canBeHome, isPlayer, loops, matchTest, moveOut, pieceName, startSpace, togglesOf, trackOf, valuesOf } from './move'
+import { MoveSet, NO_MORE, Offset, at, boardKindOf, canBeHome, isPlayer, loops, matchTest, movesFrom, pieceName, readMove, startSpace, togglesOf, trackOf, valuesOf } from './move'
 import { kindTest } from './promote'
 import { costs, fxOf, fxText } from './fx'
 
@@ -19,8 +19,35 @@ export interface Reach {
   /** `head`, `move(what, dest)`, `then`, `log(me.name + log)` and `after`. */
   head: string; what: string; dest: string; then: string; log: string; after: string
   functions: FunctionDef[]; vars: VarDef[]
-  /** Every action, in order: the move and whatever goes with it (a roll, a pass, a wild card), given the line that passes the turn. */
-  actions: (main: ActionDef, pass: string) => ActionDef[]
+  /** Every action, in order: the move and whatever goes with it (a roll, a pass, a wild card), given how the move's effect is written. */
+  actions: (main: ActionDef, effect: (then: string, log: string) => string) => ActionDef[]
+}
+
+/** The button for when the move cannot be made: the turn passes. */
+const passAction = (id: string, when: string, message: string, words: string): ActionDef =>
+  ({ id, label: 'Pass', params: [], require: [{ when, message }], effect: `log(me.name + ${text(words)});\n${PASS_TURN}` })
+
+/** What arriving at `dest` takes: enough of each value it costs, and room. `amount`: how many arrive. */
+function arrival(def: GameDefinition, fx: ReturnType<typeof fxOf>, dest: string, amount: string | null): { when: string; message: string }[] {
+  const max = limitOf(def, dest)?.max
+  const X = at(def, dest)
+  return [
+    ...(amount !== null && max !== undefined ? [{ when: amount === '1' ? `count(${X}) < ${max}` : `count(${X}) + ${amount} <= ${max}`, message: `${def.zones.find(z => z.id === dest)?.label || dest} is full.` }] : []),
+    ...costs(fx.filter(f => f.to === dest)).map(f => ({ when: `${f.ref} >= ${f.v.min - f.n}`, message: `Needs ${f.v.min - f.n} ${f.v.label}.` })),
+  ]
+}
+
+/** A card of `place` some move out of it could take now: what "only if nothing can be played" asks, for every such move and destination. */
+function playable(def: GameDefinition, place: string): string {
+  const ways = movesFrom(def, place).flatMap(b => {
+    const m = readMove(def, b.set)
+    return [m.to, ...m.also].map(to => {
+      const test = matchTest(def, { ...m, to }, 'c', b.owns.vars?.[0] ?? '')
+      const tests = [...(test === 'true' ? [] : [test]), ...arrival(def, fxOf(def, m.fx), to, limitOf(def, to) && m.also.length > 0 ? '1' : null).map(t => t.when)]
+      return tests.length === 0 ? 'true' : tests.length === 1 ? tests[0] : tests.map(t => `(${t})`).join(' and ')
+    })
+  })
+  return ways.includes('true') ? 'true' : [...new Set(ways)].join(' or ')
 }
 
 /** A move between two places. `name` is what the designer calls it. */
@@ -57,13 +84,17 @@ export function reachPlace(ctx: GenCtx, m: MoveSet, name: string): Reach | { err
     const lines = fx.filter(f => f.to === d).map(f => fxText(f))
     return !many || lines.length === 0 ? lines.join('') : `if (to == ${at(def, d)}) {\n  ${lines.join('  ')}}\n`
   }).join('')
-  const afford = costs(fx).map(f => ({ when: `${many ? `to != ${at(def, f.to)} or ` : ''}${f.ref} >= ${f.v.min - f.n}`, message: `Needs ${f.v.min - f.n} ${f.v.label}.` }))
+  // One card, or how many of them; the place's own limit rule already refuses one more where there is one destination.
+  const amount = m.which === 'all' ? `count(${F})` : m.many === 'upto' ? 'howMany' : many ? '1' : null
+  const arriving = dests.flatMap(d => arrival(def, fx, d, fill ? null : amount).map(t => (many ? { ...t, when: `to != ${at(def, d)} or ${t.when}` } : t)))
+  const room = limitOf(def, to.id)?.max
+  const upTo = fill ? Math.min(m.n, room ?? m.n) : m.n
   const shown = [...new Set([...match, ...cols])].slice(0, 2).map(k => `str(card.${k})`).join(' + " " + ')
 
   // Pieces that are all alike and counted (tokens) are taken, not drawn: the move and its button are named from the piece.
   const called = name || (held ? (cols.length > 0 ? 'Play' : `Move a ${singular(plural)}${many ? '' : ` to ${nameOf(to.id)}`}`)
     : !taken ? `Move to ${to.label || to.id}` : fill ? `Draw up to ${m.n}` : tokens ? `Take ${tokens}` : m.which === 'top' ? 'Draw' : 'Take')
-  const what = m.which === 'choose' ? 'card' : m.which === 'all' ? F : `take(reverse(${F}), ${fill ? `${m.n} - count(${T})` : m.many === 'upto' ? 'howMany' : '1'})`
+  const what = m.which === 'choose' ? 'card' : m.which === 'all' ? F : `take(reverse(${F}), ${fill ? `${upTo} - count(${T})` : m.many === 'upto' ? 'howMany' : '1'})`
   const where = dests.slice(0, -1).map(d => `to == ${at(def, d)} ? ${text(nameOf(d))} : `).join('') + text(nameOf(dests[dests.length - 1]))
   const noun = cols.length > 0 ? 'Card' : one[0].toUpperCase() + one.slice(1)
   const params = m.which === 'choose' ? [{ name: 'card', label: noun, ...(held ? {} : { kind: 'pick' as const }), from: names ? `filter(${F}, c => not (${wildTest('c')}))` : F }]
@@ -74,16 +105,17 @@ export function reachPlace(ctx: GenCtx, m: MoveSet, name: string): Reach | { err
 
   const refill = m.empty !== '' && m.empty !== from.id && def.zones.some(z => z.id === m.empty && z.scope === 'shared') ? m.empty : null
   const need = { when: refill ? `count(${F}) > 0 or count(${refill}) > 1` : `count(${F}) > 0`, message: `${from.label || from.id} is empty.` }
-  const out = m.onlyStuck && isPlayer(def, to.id) ? moveOut(def, to.id) : null
+  // A move that ends the turn with nothing to take passes by itself only when taking nothing does nothing: one from the top, with nothing on
+  // arrival. Any other says it needs a piece, and a Pass button passes the turn then (unless the designer says it stops).
+  const passes = !held && !fill && m.endsTurn && m.empty !== NO_MORE
+  const itself = passes && fx.length === 0 && m.which !== 'choose' && m.many === 'one'
+  const stuck = m.onlyStuck && isPlayer(def, to.id) && movesFrom(def, to.id).length > 0
+  const matched = matchTest(def, m, 'card', named)
   const require: Reach['require'] = [
-    ...(fill ? [{ when: `count(${T}) < ${m.n}`, message: `${to.label || to.id} is full.` }, need]
-      // A move that ends the turn is allowed with nothing to take (it passes), unless the designer says it stops.
-      : (held && m.which === 'choose') || (m.endsTurn && m.empty !== NO_MORE) ? [] : [need]),
-    ...(match.length > 0 ? [{ when: matchTest(def, m, 'card', named), message: `It must match the ${match.join(m.any ? ' or ' : ' and ')} of the ${m.at} card there${m.ifCan ? ' if you can' : ''}${wild ? `, or be ${m.wildIs}` : ''}.` }] : []),
-    ...(out ? [{ when: `not any(${T}, c => ${matchTest(def, out.m, 'c', out.named)})`, message: 'You have a card you can play.' }] : []),
-    // A chosen place that is full says so here: the place's own limit rule only knows moves with one destination.
-    ...(many ? dests.flatMap(d => { const max = limitOf(def, d)?.max; return max === undefined ? [] : [{ when: `to != ${at(def, d)} or count(${at(def, d)}) < ${max}`, message: `${nameOf(d)} is full.` }] }) : []),
-    ...afford,
+    ...(fill ? [{ when: `count(${T}) < ${upTo}`, message: `${to.label || to.id} is full.` }, need] : (held && m.which === 'choose') || itself ? [] : [need]),
+    ...(match.length > 0 ? [{ when: many ? `to != ${T} or ${matched}` : matched, message: `It must match the ${match.join(m.any ? ' or ' : ' and ')} of the ${m.at} card there${m.ifCan ? ' if you can' : ''}${wild ? `, or be ${m.wildIs}` : ''}.` }] : []),
+    ...(stuck ? [{ when: `not any(${T}, c => ${playable(def, to.id)})`, message: 'You have a card you can play.' }] : []),
+    ...arriving,
   ]
   const input: ActionInputDef | undefined = held
     ? m.which === 'choose' ? { ...(many ? { drag: { piece: 'card', to: 'to' } } : to.scope === 'shared' ? { drag: { piece: 'card', to: to.id } } : {}), gesture: 'doubleClick' } : undefined
@@ -95,15 +127,17 @@ export function reachPlace(ctx: GenCtx, m: MoveSet, name: string): Reach | { err
     then: `${names ? `${named} = card.${names};\n` : ''}${effects}`,
     after: refill ? `\nif (count(${from.id}) == 0 and count(${refill}) > 1) {\n  var keep = last(${refill});\n  move(${refill}, ${from.id});\n  move(keep, ${refill});\n  shuffle(${from.id});\n}` : '',
     vars: names ? [{ id: named, scope: 'shared', initial: '', type: 'text', label: `${names} to match`, show: false }] : [],
-    actions: (main, pass) => [main, ...(names ? [{
-      id: ctx.id('actions', `${comp?.id}PlayWild`), label: `Play ${m.wildIs}`,
+    // The wild card does all the move does; it needs no match, and its player names what comes next.
+    actions: (main, effect) => [main, ...(names ? [{
+      ...main, id: ctx.id('actions', `${comp?.id}PlayWild`), label: `Play ${m.wildIs}`,
       params: [
         { name: 'card', label: 'Card', from: `filter(${F}, c => ${wildTest('c')})` },
         { name: 'named', label: `New ${names}`, from: `[${valuesOf(comp, names).map(text).join(', ')}]` },
+        ...(main.params ?? []).filter(x => x.name !== 'card'),
       ],
-      input, require: [],
-      effect: `move(card, ${T});\n${named} = named;\nlog(me.name + " plays " + ${shown} + " and names " + named + ".");${pass}`,
-    }] : [])],
+      require: require.filter(r => r.when !== matched && r.when !== `to != ${T} or ${matched}`),
+      effect: effect(`${named} = named;\n${effects}`, `" plays " + ${shown} + " and names " + named + "."`),
+    }] : []), ...(passes && !itself ? [passAction(ctx.id('actions', `${kind}Pass`), refill ? `count(${F}) == 0 and count(${refill}) <= 1` : `count(${F}) == 0`, `${from.label || from.id} is not empty.`, ' passes.')] : [])],
   }
 }
 
@@ -171,7 +205,7 @@ export function reachTrack(ctx: GenCtx, m: MoveSet): Reach | { error: string } {
   }
   // A fixed number that may fit no piece (it must land exactly, or not on another's): a button passes the turn then.
   const stuck = m.how === 'exact' && m.endsTurn && (m.past === 'exact' || block !== null)
-  if (!rolls) return { ...parts, vars: [], actions: move => (!stuck ? [move] : [move, { id: ctx.id('actions', `${comp.id}Pass`), label: 'Pass', params: [], require: [{ when: `count(${movable}) == 0`, message: `A ${word} can move.` }], effect: `log(me.name + " cannot move.");\n${PASS_TURN}` }]) }
+  if (!rolls) return { ...parts, vars: [], actions: move => (!stuck ? [move] : [move, passAction(ctx.id('actions', `${comp.id}Pass`), `count(${movable}) == 0`, `A ${word} can move.`, ' cannot move.')]) }
   // Nothing can move with this roll: the turn passes by itself, so nobody is left stuck.
   const face = rollOf(die)
   const nameAnd = (words: string): Expr => bin('+', get(ref('me'), 'name'), lit(words))
@@ -270,6 +304,6 @@ export function reachPainted(ctx: GenCtx, m: MoveSet): Reach | { error: string }
     id: `${p}Move`, label: word,
     params: [{ name: 'piece', label: 'Piece', from: stepFrom }, { name: 'to', label: 'Move to', from: `${steps}(piece)` }],
     input: drag, require: [], head: grab, what: 'piece', dest: 'to', then: '', log: `" moves to " + to.label + "."`, after: '', functions, vars,
-    actions: (main, pass) => (jump ? [main, jumpAction(pass)] : [main]),
+    actions: main => (jump ? [main, jumpAction(m.endsTurn ? `\n${PASS_TURN}` : '')] : [main]),
   }
 }

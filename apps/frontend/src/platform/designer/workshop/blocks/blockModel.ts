@@ -199,8 +199,10 @@ function build(def: GameDefinition, id: string, k: BlockKind, set: Settings, at:
   // So are its "Only if" tests (`only`): kept beside the ones the block writes, whatever it is made again with.
   const only = Array.isArray(set.only) ? (set.only as unknown as NonNullable<ActionDef['require']>) : []
   const main = mainAction(made.actions ?? [])
+  // "Only if" is asked of every way of making the move (a wild card, a jump): the actions taken from the table as the main one is.
+  const same = (a: ActionDef): boolean => a === main || (!!main?.input && a.input === main.input)
   const out: Output = made.actions?.length && (name || only.length > 0)
-    ? { ...made, actions: made.actions.map(a => (a === main ? { ...a, ...(name ? { label: name } : {}), ...(only.length > 0 ? { require: [...(a.require ?? []), ...only] } : {}) } : a)) } : made
+    ? { ...made, actions: made.actions.map(a => (same(a) ? { ...a, ...(name && a === main ? { label: name } : {}), ...(only.length > 0 ? { require: [...(a.require ?? []), ...only] } : {}) } : a)) } : made
   const w = writeOutput(def, out, id, at, hadResult, typeof set.stage === 'string' ? set.stage : undefined, stages)
   if ('error' in w) return w
   const block: BuilderBlock = { id, kind: k.kind, set, owns: w.owns, sig: '' }
@@ -232,7 +234,7 @@ function boxNumbers(prev: GameDefinition, next: GameDefinition): GameDefinition 
   return only(prev, next).reduce((d, v) => { let out = d; for (const w of d.table?.widgets ?? []) if (w.type === 'value' && w.of === v.id) { const r = deleteWidget(out, w.id); if (r.ok) out = r.def } return out }, boxed)
 }
 
-/** Every move and rule a block made was deleted by hand: the block goes too, so nothing asks to "rebuild" what was thrown away. */
+/** A block's move, or every rule it made, was deleted by hand: the block goes too, so nothing asks to "rebuild" what was thrown away. */
 function dropGone(prev: GameDefinition, next: GameDefinition): GameDefinition {
   const things = (d: GameDefinition): Set<string> => new Set([...(d.actions ?? []).map(a => `a:${a.id}`), ...(d.rules ?? []).map(r => `r:${r.id}`)])
   const before = things(prev)
@@ -240,7 +242,9 @@ function dropGone(prev: GameDefinition, next: GameDefinition): GameDefinition {
   if (after.size >= before.size) return next
   return blocksOf(next).reduce((cur, b) => {
     const made = [...(b.owns.actions ?? []).map(id => `a:${id}`), ...(b.owns.rules ?? []).map(id => `r:${id}`)]
-    if (made.length === 0 || made.some(id => after.has(id)) || !made.some(id => before.has(id))) return cur
+    const move = moveOfBlock(prev, b)?.id
+    const thrown = move ? before.has(`a:${move}`) && !after.has(`a:${move}`) : made.length > 0 && !made.some(id => after.has(id)) && made.some(id => before.has(id))
+    if (!thrown) return cur
     const r = removeBlock(cur, b.id)
     return 'error' in r ? cur : r.def
   }, next)

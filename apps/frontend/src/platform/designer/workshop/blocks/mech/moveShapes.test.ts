@@ -73,6 +73,8 @@ BASES.die = game({ components: [dice(1)], zones: [zone('dice', 'shared')], vars:
 BASES.ended = add(add(BASES.purse, 'move', { piece: 'worker', from: 'supply', to: 'forest', which: 'choose', also: ['mine'] }), 'press', {})
 BASES.donable = add(ensureDone(BASES.die), 'end.done', {})
 BASES.limited = { ...cardTable, rules: [{ id: 'discardLimit', on: 'check', if: 'count(discard) >= 3 and contains([], action)', deny: 'Discard is full.' }] } as GameDefinition
+BASES.scored = game({ ...cardTable, vars: [num('score', 0)] })
+BASES.paid = add(game({ ...cardTable, vars: [num('score', 0)] }), 'move', { ...PLAY, also: ['kept'], fx: [{ to: 'kept', value: 'score', n: -1 }] })
 BASES.boardRound = add(BASES.grid, 'move', { piece: 'man', from: 'bag', to: 'board', offs: [[-1, 0]], mode: 'step', endsTurn: true })
 BASES.ownRound = add(game({ components: [{ id: 'worker', zone: 'supply', scope: 'player', count: 2 }], zones: [zone('field', 'player'), zone('supply', 'player')] }), 'move', { piece: 'worker', from: 'supply', to: 'field', which: 'choose' })
 BASES.kept = add(BASES.cardsPlay, 'mech.keep', { from: 'deck', to: 'market', prop: '', n: 6, when: 'done' })
@@ -144,6 +146,11 @@ export const ROWS: Row[] = [
   draw('draw, a place changed to the hand', {}).concat([{ from: 'market' }]) as Row,
   draw('draw, the place it goes to changed', { from: 'market', which: 'choose' }).concat([{ to: 'kept' }]) as Row,
   draw('draw up to 3 into a limited place', { from: 'deck', to: 'discard', many: 'upto', n: 3 }, 'limited'),
+  play('play, two places that must match', { also: ['kept'] }),
+  play('play, wild that names, two places, only if', { to: 'discard', also: ['kept'], wildProp: 'rank', wildIs: '7', names: 'suit', only: [{ when: 'count(discard) > 0', message: 'Nothing there.' }] }),
+  draw('draw up to 3, pays on arrival', { many: 'upto', n: 3, fx: [{ to: 'hand', value: 'score', n: 1 }] }, 'scored'),
+  draw('draw all into a limited place', { from: 'market', to: 'discard', which: 'all' }, 'limited'),
+  draw('draw only if stuck, two places that cost', { onlyStuck: true }, 'paid'),
   ['worker, two spots that change values', 'purse', 'move', { piece: 'worker', from: 'supply', to: 'forest', also: ['mine'], fx: [{ to: 'forest', value: 'wood', n: 2 }, { to: 'mine', value: 'score', n: 1 }] }],
   ['worker, a cost with enough only', 'purse', 'move', { piece: 'worker', from: 'supply', to: 'forest', also: ['mine'], fx: [{ to: 'forest', value: 'wood', n: -1 }] }],
 ]
@@ -181,6 +188,7 @@ function built([, base, kind, set, change]: Row): { def: GameDefinition; id: str
 }
 /** Rows whose game may come to a state with nothing to do: nothing in them ends it or passes the turn. */
 const RUNS_OUT = [
+  'play, two places that must match', 'worker, a cost with enough only', 'play, wild that names, two places, only if', 'draw all into a limited place', 'worker, two spots that change values',
   'button, a cost', 'draw one they choose', 'draw one they choose, goes on', 'draw up to 3', 'draw up to 3, goes on', 'draw up to 3 into a limited place', 'draw up to 5', 'draw, ends, stops when empty', 'draw, goes on',
   'draw, goes on, shuffles back', 'draw, goes on, stops when empty', 'draw, named', 'draw, the place it goes to changed', 'end, a board is full', 'end, a hand is empty', 'end, a place is empty',
   'end, every hand is empty', 'end, in a row', 'end, stops drawing', 'paint, a shared piece', 'paint, hex jump', 'paint, hex step', 'paint, jump, free, one', 'paint, jump, goes on', 'paint, jump, must, keeps going',
@@ -234,17 +242,17 @@ describe('defects the architect found', () => {
   const of = (r: Row) => built(r).def
   const text = (x: unknown): string => JSON.stringify(x)
 
-  it.fails('1: a card from a hand is always chosen', () => {
-    const def = of(draw('', {}).concat([{ from: 'hand', to: 'discard' }]) as Row)
+  it('1: a card from a hand is always chosen', () => {
+    const def = of(draw('', {}).concat([{ piece: 'cards', from: 'hand', to: 'discard' }]) as Row)
     expect(def.actions[0].params?.map(p => p.name)).toContain('card')
   })
-  it.fails('2: a wild card does everything the move does', () => {
-    const def = of(play('', { to: 'discard', also: ['kept'], wildProp: 'rank', wildIs: '7', fx: [], only: [{ when: 'count(discard) > 0', message: 'x' }] }))
+  it('2: a wild card does everything the move does', () => {
+    const def = of(play('', { to: 'discard', also: ['kept'], wildProp: 'rank', wildIs: '7', names: 'suit', fx: [], only: [{ when: 'count(discard) > 0', message: 'x' }] }))
     const wild = action(def, 'cardsPlayWild')
     expect(wild.params?.map(p => p.name)).toContain('to')
     expect(text(wild.require)).toContain('count(discard) > 0')
   })
-  it.fails('3: match only tests the place the card goes to', () => {
+  it('3: match only tests the place the card goes to', () => {
     expect(text(of(play('', { also: ['kept'] })).actions[0].require)).toContain('to != discard or ')
   })
   it.fails('4: a new round sends pieces back from their own places', () => {
@@ -254,7 +262,7 @@ describe('defects the architect found', () => {
     const def = absorbed()
     expect(blocksOf(def).map(b => b.kind)).toEqual(['move'])
   })
-  it.fails('6: drawing up to a number needs something to draw', () => {
+  it('6: drawing up to a number needs something to draw', () => {
     expect(text(of(draw('', { many: 'upto', n: 3 })).actions[0].require)).toContain('count(deck) > 0')
   })
   it.fails('7: two costs on one value are paid from one sum', () => {

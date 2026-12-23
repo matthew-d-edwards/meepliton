@@ -5,7 +5,7 @@ using static Meepliton.Tests.Engine.TestKit;
 
 namespace Meepliton.Tests.Engine;
 
-/// <summary><c>canAct(player)</c> (format reference, 13.7): skip whoever has no move, end when nobody has one.</summary>
+/// <summary><c>canAct(player)</c> (format reference, 13.5): skip whoever has no move, end when nobody has one.</summary>
 public class CanActTests
 {
     /// <summary>Each player spends coins one turn at a time; seat one has three, the others one.</summary>

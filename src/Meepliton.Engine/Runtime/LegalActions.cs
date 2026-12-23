@@ -133,7 +133,7 @@ internal sealed class LegalActions
     }
 
     /// <summary>
-    /// <c>canAct(player)</c> (format reference, 13.7): would the player have a move in the current phase if they were to act? True too while
+    /// <c>canAct(player)</c> (format reference, 13.5): would the player have a move in the current phase if they were to act? True too while
     /// any question is open (someone still has something to do). Stops at the first legal move and charges the caller's step budget.
     /// </summary>
     public static bool CanAct(GameModel model, GameState state, string playerId, Budget budget)
