@@ -8,7 +8,7 @@ import type { CmdResult } from '../commands'
 import '../problems.css'
 import { BlockCard, TileNote } from './BlockCard'
 import { commitBlock } from './commitBlock'
-import { addBlock, blocksOf, changeSettings, detachBlock, removeBlock, removalRisk, resetBlock, statusOf, type ModelResult } from './blockModel'
+import { addBlock, blocksOf } from './blockModel'
 import { kindOf, kindsIn } from './registry'
 import { applyNeed, needOf, type NeedKind } from './tileFix'
 import { ask, useAsked } from '../ask'
@@ -70,24 +70,11 @@ export function Library() {
   const [open, setOpen] = useAsked('library')
 
   const placed = blocksOf(def).filter(b => kindOf(b.kind)?.lib)
-  const run = (label: string, fn: (d: typeof def) => ModelResult, coalesce?: string): void => {
-    commitBlock(ws, label, fn, coalesce)
-  }
   return (
     <section className="dz-lib" aria-label="Ready-made parts">
       {placed.length > 0 && (
         <ul className="dz-bk-list" aria-label="Ready-made parts in this game">
-          {placed.map(b => {
-            const k = kindOf(b.kind)
-            if (!k) return null
-            return (
-              <BlockCard key={b.id} block={b} kind={k} status={statusOf(def, b)} risk={removalRisk(def, b)} questions={k.controls(def, b.set)} readOnly={readOnly}
-                onChange={(set, typing) => run(`Change ${k.title}`, d => changeSettings(d, b.id, set), typing ? `block:${b.id}` : undefined)}
-                onRemove={() => run(`Remove ${k.title}`, d => removeBlock(d, b.id))}
-                onDetach={() => run('Edits kept as plain rules', d => detachBlock(d, b.id))}
-                onReset={() => run(`Reset ${k.title}`, d => resetBlock(d, b.id))} />
-            )
-          })}
+          {placed.map(b => <BlockCard key={b.id} block={b} />)}
         </ul>
       )}
       {open && !readOnly && (

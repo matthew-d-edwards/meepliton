@@ -5,7 +5,7 @@ import { TextField } from '../../fields'
 import { useWorkshop } from '../ctx'
 import { BlockCard } from './BlockCard'
 import { commitBlock } from './commitBlock'
-import { changeSettings, detachBlock, removeBlock, removalRisk, resetBlock, statusOf, type ModelResult } from './blockModel'
+import { changeSettings, statusOf, type ModelResult } from './blockModel'
 import { MovePainter } from './MovePainter'
 import { OnlyIf } from '../rules/MoveCard'
 import { envForAction } from '../sentence/env'
@@ -47,13 +47,7 @@ export function VerbBlock({ block: b }: { block: BuilderBlock }) {
   return (
     <>
       {i >= 0 && <TextField path={`actions[${i}].label`} label="Name" value={def.actions[i].label} onChange={v => run('Rename', d => changeSettings(d, b.id, { ...b.set, name: v }), `block:${b.id}:name`)} />}
-      <ul className="dz-bk-list">
-        <BlockCard block={b} kind={k} status={status} risk={removalRisk(def, b)} questions={k.controls(def, b.set)} readOnly={readOnly} extra={extra}
-          onChange={(set, typing) => run(`Change ${k.title}`, d => changeSettings(d, b.id, resetFor(d, b, set)), typing ? `block:${b.id}` : undefined)}
-          onRemove={() => run(`Remove ${k.title}`, d => removeBlock(d, b.id))}
-          onDetach={() => run('Edits kept as plain rules', d => detachBlock(d, b.id))}
-          onReset={() => run(`Reset ${k.title}`, d => resetBlock(d, b.id))} />
-      </ul>
+      <ul className="dz-bk-list"><BlockCard block={b} extra={extra} fit={(d, set) => resetFor(d, b, set)} /></ul>
       {i >= 0 && <OnlyIf path={`block:${b.id}.only`} env={envForAction(def, def.actions[i])} readOnly={readOnly || status !== 'ok'} reqs={onlyOf(b.set)}
         onChange={f => run('Change only if', d => changeSettings(d, b.id, { ...b.set, only: f(onlyOf(b.set)) as unknown as Settings[string] }))} />}
     </>
