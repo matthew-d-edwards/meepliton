@@ -1,5 +1,6 @@
-// Three games built from Blank by calling what the prompts call (docs/ui-plans/build-steps-*.md). Each definition is written to __built__/
-// for the engine to play (BuiltGamesTests.cs). Their summaries need the parsed text: `npx vite-node scripts/genExampleAsts.ts`.
+// Three games built from Blank by calling what the prompts call (docs/ui-plans/build-steps-*.md). Each definition must equal the one committed
+// in __built__/, which the engine plays (BuiltGamesTests.cs). A deliberate change is written with `UPDATE_BUILT=1 npx vitest run builtGames`,
+// then their summaries need the parsed text again: `npx vite-node scripts/genExampleAsts.ts`.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -162,12 +163,22 @@ const BUILT: Record<string, () => GameDefinition> = {
   'blackjack-25': raised, 'pawns-to-one': () => recount(pawns(2), 1), 'pawns-to-two': () => recount(pawns(1), 2),
 }
 
+const playedText = ({ builder: _builder, ...rest }: GameDefinition): string => JSON.stringify(rest)
+const owned = (d: GameDefinition): unknown => blocksOf(d).map(b => ({ owns: b.owns, sig: b.sig }))
+
 describe('games built by what the prompts call', () => {
   for (const [name, build] of Object.entries(BUILT)) {
     it(`${name}: reads back with nothing written by hand`, () => {
       const made = build()
-      mkdirSync(OUT, { recursive: true })
-      writeFileSync(join(OUT, `${name}.json`), `${JSON.stringify(made)}\n`)
+      const file = join(OUT, `${name}.json`)
+      if (process.env.UPDATE_BUILT) {
+        mkdirSync(OUT, { recursive: true })
+        writeFileSync(file, `${JSON.stringify(made)}\n`)
+      }
+      const kept = JSON.parse(readFileSync(file, 'utf8')) as GameDefinition
+      // The game itself to the byte (key order and all); of the builder's own record, what each block owns and its signature.
+      expect(playedText(made)).toBe(playedText(kept))
+      expect(owned(made)).toEqual(owned(kept))
       const def = JSON.parse(JSON.stringify(made)) as GameDefinition
       expect(blocksOf(def).map(b => [b.kind, statusOf(def, b)]).filter(x => x[1] !== 'ok')).toEqual([])
       expect(summaries(name, def).filter(s => /worked out by hand|Not written in a way|not parsed/.test(s))).toEqual([])
