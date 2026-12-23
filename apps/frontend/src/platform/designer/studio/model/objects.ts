@@ -1,0 +1,351 @@
+// The definition seen as objects with properties, methods and events, and the commands that change it.
+// Behaviour lives only in the engine's own fields; `builder.studio` holds what the engine has no place for.
+import type { ActionDef, ComponentSet, GameDefinition, PropValue, ValueDef, VarDef } from '../../../../engine/types'
+import { bin, call, get, isNode, lambda, lit, pathOf, ref, type Arg, type Expr, type Stmt } from './ast'
+import { COMMANDS, writeMethod, writeRuleset, type Line } from './lines'
+
+export type T = 'number' | 'text' | 'yesno' | 'list' | 'player' | 'piece' | 'place'
+export interface Column { id: string; name: string; type: T; values?: string[] }
+/** `actions.<id>` (a method), `procedures.<id>` (a named ruleset) or `setup` (the game starts). */
+export type RulesetRef = string
+export interface Studio {
+  v: 1
+  kinds: Record<string, { name: string; columns: Column[] }>
+  rulesets: Record<RulesetRef, { on: string; as: 'method' | 'ruleset'; name?: string }>
+}
+export type Def = Omit<GameDefinition, 'builder' | 'meta'> & {
+  meta: Omit<GameDefinition['meta'], 'description'> & { description?: string }
+  builder?: { studio?: Studio }
+}
+
+export type ObjRef = { on: 'game' } | { on: 'player' } | { on: 'piece'; id: string } | { on: 'place'; id: string }
+export interface Prop { id: string; name: string; type: T; values?: string[]; fixed: boolean; start?: unknown }
+export interface Named { ref: RulesetRef; name: string }
+export interface Obj { ref: ObjRef; name: string; properties: Prop[]; methods: Named[]; events: Named[]; rulesets: Named[] }
+
+export const studioOf = (def: Def): Studio => def.builder?.studio ?? { v: 1, kinds: {}, rulesets: {} }
+export const kindName = (def: Def, id: string): string => studioOf(def).kinds[id]?.name ?? id
+export const columns = (def: Def, kind: string): Column[] => studioOf(def).kinds[kind]?.columns ?? []
+
+const FROM_ENGINE: Partial<Record<string, T>> = { toggle: 'yesno', choice: 'list' }
+const TO_ENGINE: Partial<Record<T, VarDef['type']>> = { yesno: 'toggle', list: 'choice' }
+
+export function propOf(v: VarDef | ValueDef): Prop {
+  const type = FROM_ENGINE[v.type ?? ''] ?? ((v.type as T | undefined) ?? (typeof v.initial === 'boolean' ? 'yesno' : typeof v.initial === 'string' ? 'text' : 'number'))
+  return { id: v.id, name: ('label' in v && v.label) || v.id, type, fixed: false, start: v.initial, ...(v.values ? { values: v.values.map(String) } : {}) }
+}
+
+export const vars = (def: Def, scope: 'shared' | 'player'): Prop[] => def.vars.filter(v => v.scope === scope).map(propOf)
+
+export function pieceProps(def: Def, kind: string): Prop[] {
+  const own = def.components.find(c => c.id === kind)?.vars ?? []
+  return [...columns(def, kind).map(c => ({ ...c, fixed: true })), ...own.map(propOf)]
+}
+
+/** The kind a method belongs to, or null for a method of the game. */
+export function kindOf(def: Def, action: ActionDef): string | null {
+  if (action.params?.[0]?.name !== 'this') return null
+  const on = studioOf(def).rulesets[`actions.${action.id}`]?.on
+  return on?.startsWith('piece:') ? on.slice(6) : (def.components[0]?.id ?? null)
+}
+
+export function rulesetName(def: Def, at: RulesetRef): string {
+  if (at === 'setup') return 'Game starts'
+  const [section, id] = at.split('.')
+  if (section === 'procedures') return studioOf(def).rulesets[at]?.name ?? id ?? at
+  const a = def.actions.find(x => x.id === id)
+  if (!a) return at
+  const kind = kindOf(def, a)
+  return kind ? `${kindName(def, kind)} · ${a.label}` : a.label
+}
+
+export function objects(def: Def): Obj[] {
+  const methods = (kind: string | null): Named[] => def.actions.filter(a => kindOf(def, a) === kind).map(a => ({ ref: `actions.${a.id}`, name: a.label }))
+  const obj = (at: ObjRef, name: string, more: Partial<Obj> = {}): Obj => ({ ref: at, name, properties: [], methods: [], events: [], rulesets: [], ...more })
+  return [
+    obj({ on: 'game' }, 'Game', {
+      properties: vars(def, 'shared'),
+      methods: methods(null),
+      events: [{ ref: 'setup', name: rulesetName(def, 'setup') }],
+      rulesets: (def.procedures ?? []).map(p => ({ ref: `procedures.${p.id}`, name: rulesetName(def, `procedures.${p.id}`) })),
+    }),
+    obj({ on: 'player' }, 'Player', { properties: vars(def, 'player') }),
+    ...def.components.map(c => obj({ on: 'piece', id: c.id }, kindName(def, c.id), { properties: pieceProps(def, c.id), methods: methods(c.id) })),
+    ...def.zones.map(z => obj({ on: 'place', id: z.id }, z.label ?? z.id)),
+  ]
+}
+
+/** Mirrors the API's Blank template (DesignerTemplates.Blank). */
+export function blank(name: string): Def {
+  return {
+    schemaVersion: 5,
+    meta: { name, minPlayers: 2, maxPlayers: 4, teams: 'none' },
+    components: [], zones: [], vars: [], functions: [], setup: '',
+    phases: [{ id: 'play', label: 'Play', active: 'current', prompt: '', actions: [] }],
+    actions: [], view: {},
+  }
+}
+
+// ── ids ──────────────────────────────────────────────────────────────────
+
+/** Names the engine or Studio already means something by. */
+const RESERVED = ['var', 'if', 'else', 'foreach', 'in', 'true', 'false', 'null', 'and', 'or', 'not', 'is', 'me', 'current', 'players', 'phase',
+  'order', 'option', 'this', 'each', 'x', 'card', 'player', 'piece', 'from', 'to', 'thing', 'old', 'new', 'previous', 'action', 'name', 'seat', 'team', ...COMMANDS]
+const RESERVED_COLUMNS = ['kind', 'item', 'owner', 'index', 'id']
+
+function camel(name: string): string {
+  const words = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^A-Za-z0-9]+/).filter(Boolean)
+  const id = words.map((w, i) => (i === 0 ? w.toLowerCase() : w[0]!.toUpperCase() + w.slice(1).toLowerCase())).join('')
+  return /^[a-z]/.test(id) ? id : `n${id}`
+}
+
+function unused(name: string, taken: Set<string>): string {
+  const base = camel(name)
+  let id = base
+  for (let n = 2; taken.has(id); n++) id = `${base}${n}`
+  return id
+}
+
+/** One id maker for the whole game. */
+function newId(def: Def, name: string): string {
+  return unused(name, new Set([
+    ...RESERVED,
+    ...[...def.vars, ...def.zones, ...def.actions, ...def.components, ...(def.procedures ?? []), ...(def.functions ?? [])].map(x => x.id),
+  ]))
+}
+
+// ── kept in step ─────────────────────────────────────────────────────────
+
+/** The place a piece method works from. */
+function fromPlace(e: Expr): Expr {
+  return isNode(e) && e.op === 'call' && e.fn === 'filter' ? (e.args[0] as Expr) : e
+}
+
+/** `card.name`, or a chain by kind when there is more than one. */
+function byKind(def: Def, of: (kind: string) => Expr): Expr {
+  const kinds = def.components.map(c => c.id)
+  return kinds.slice(0, -1).reduceRight<Expr>((rest, k) => ({ op: 'cond', if: bin('==', get(ref('card'), 'kind'), lit(k)), then: of(k), else: rest }), of(kinds[kinds.length - 1]!))
+}
+
+/** The one stage lists every method; a card shows its first text column, the rest below; a method takes only its own kind. */
+function sync(def: Def): Def {
+  const [first, ...others] = def.phases
+  const phase = { ...(first ?? { id: 'play', label: 'Play', active: 'current' }), actions: def.actions.map(a => a.id) }
+  const title = (k: string) => columns(def, k).find(c => c.type === 'text')
+  const card = def.components.length === 0 ? undefined : {
+    label: byKind(def, k => (title(k) ? get(ref('card'), title(k)!.id) : lit(kindName(def, k)))),
+    detail: byKind(def, k => {
+      const parts = columns(def, k).filter(c => c !== title(k)).map((c, i) => bin('+', lit(`${i ? ' · ' : ''}${c.name}: `), get(ref('card'), c.id)))
+      return parts.length ? parts.reduce((a, b) => bin('+', a, b)) : lit('')
+    }),
+  }
+  const actions = def.actions.map(a => {
+    const kind = kindOf(def, a)
+    const param = a.params?.[0]
+    if (!kind || !param) return a
+    const place = fromPlace(param.from)
+    const from = def.components.length > 1 ? call('filter', place, lambda('x', bin('==', get(ref('x'), 'kind'), lit(kind)))) : place
+    return { ...a, params: [{ ...param, label: kindName(def, kind), from }] }
+  })
+  return { ...def, actions, phases: [phase, ...others], view: { ...def.view, card } }
+}
+
+const withStudio = (def: Def, studio: Partial<Studio>): Def => ({ ...def, builder: { ...def.builder, studio: { ...studioOf(def), ...studio } } })
+
+// ── commands ─────────────────────────────────────────────────────────────
+
+export function addKind(def: Def, { name }: { name: string }): Def {
+  const id = newId(def, name)
+  const set: ComponentSet = { id, zone: '', props: { kind: id }, items: [] }
+  return sync(withStudio({ ...def, components: [...def.components, set] }, { kinds: { ...studioOf(def).kinds, [id]: { name, columns: [] } } }))
+}
+
+function cell(c: Column, v: unknown): PropValue {
+  if (c.type === 'number') return Math.trunc(Number(v)) || 0
+  if (c.type === 'yesno') return v === true || /^(true|yes|1)$/i.test(String(v))
+  const text = v === undefined || v === null ? '' : String(v)
+  return c.type === 'list' && !c.values?.includes(text) ? (c.values?.[0] ?? '') : text
+}
+
+/** Rows as the piece table has them, keyed by column id; blanks and wrong cells are filled by type. */
+export function setRows(def: Def, { kind, rows }: { kind: string; rows: Record<string, unknown>[] }): Def {
+  const items = rows.map((row, i) => ({ id: `r${i + 1}`, props: Object.fromEntries(columns(def, kind).map(c => [c.id, cell(c, row[c.id])])) }))
+  return sync({ ...def, components: def.components.map(c => (c.id === kind ? { ...c, items } : c)) })
+}
+
+export function addColumn(def: Def, { kind, name, type, values }: { kind: string; name: string; type: T; values?: string[] }): Def {
+  const entry = studioOf(def).kinds[kind]!
+  const id = unused(name, new Set([...RESERVED_COLUMNS, ...entry.columns.map(c => c.id)]))
+  const next = withStudio(def, { kinds: { ...studioOf(def).kinds, [kind]: { ...entry, columns: [...entry.columns, { id, name, type, ...(values ? { values } : {}) }] } } })
+  const rows = def.components.find(c => c.id === kind)?.items?.map(i => i.props ?? {}) ?? []
+  return setRows(next, { kind, rows })
+}
+
+/** Where a kind's pieces begin ('' for nowhere yet). A place of each player gives every player their own set. */
+export function startIn(def: Def, { kind, place }: { kind: string; place: string }): Def {
+  const each = def.zones.find(z => z.id === place)?.scope === 'player'
+  return { ...def, components: def.components.map(c => {
+    if (c.id !== kind) return c
+    const { scope: _scope, ...set } = c
+    return { ...set, zone: place, ...(each ? { scope: 'player' as const } : {}) }
+  }) }
+}
+
+export function addPlace(def: Def, { name, each, sees, startsWith }: { name: string; each: boolean; sees: 'everyone' | 'owner' | 'nobody'; startsWith?: string }): Def {
+  const id = newId(def, name)
+  const visibility = sees === 'everyone' ? 'public' : sees === 'owner' && each ? 'owner' : 'hidden'
+  const next: Def = { ...def, zones: [...def.zones, { id, label: name, scope: each ? 'player' : 'shared', visibility, layout: each ? 'fan' : 'pile' }] }
+  return startsWith ? startIn(next, { kind: startsWith, place: id }) : next
+}
+
+export function addProperty(def: Def, { on, name, type, start, values }: { on: 'game' | 'player'; name: string; type: T; start?: number | string | boolean; values?: string[] }): Def {
+  const initial = start ?? (type === 'number' ? 0 : type === 'yesno' ? false : type === 'text' ? '' : type === 'list' ? (values?.[0] ?? '') : null)
+  const v: VarDef = {
+    id: newId(def, name), scope: on === 'game' ? 'shared' : 'player', type: TO_ENGINE[type] ?? (type as VarDef['type']),
+    ...(values ? { values } : {}), initial, label: name, show: true,
+  }
+  return { ...def, vars: [...def.vars, v] }
+}
+
+/** A method of a piece kind works on a piece in the place `from`; a method of the game is a button. */
+export function addMethod(def: Def, { on, name, from }: { on: ObjRef; name: string; from?: string }): Def {
+  const id = newId(def, name)
+  const piece = on.on === 'piece' ? on.id : null
+  const zone = def.zones.find(z => z.id === from)
+  if (piece && !zone) throw new Error('A method of a piece says which place the piece is in.')
+  const params = piece && zone ? [{ name: 'this', label: kindName(def, piece), from: zone.scope === 'player' ? get(ref('me'), zone.id) : ref(zone.id) }] : []
+  const action: ActionDef = { id, label: name, params, require: [], effect: [] }
+  const rulesets = { ...studioOf(def).rulesets, [`actions.${id}`]: { on: piece ? `piece:${piece}` : 'game', as: 'method' as const } }
+  return sync(withStudio({ ...def, actions: [...def.actions, action] }, { rulesets }))
+}
+
+export function addRuleset(def: Def, { name }: { name: string }): Def {
+  const id = newId(def, name)
+  const rulesets = { ...studioOf(def).rulesets, [`procedures.${id}`]: { on: 'game', as: 'ruleset' as const, name } }
+  return withStudio({ ...def, procedures: [...(def.procedures ?? []), { id, params: [], body: [] }] }, { rulesets })
+}
+
+export function setRuleset(def: Def, { ref: at, lines }: { ref: RulesetRef; lines: Line[] }): Def {
+  if (at === 'setup') return { ...def, setup: writeRuleset(lines) }
+  const [section, id] = at.split('.')
+  if (section === 'actions') return { ...def, actions: def.actions.map(a => (a.id === id ? writeMethod(a, lines) : a)) }
+  return { ...def, procedures: def.procedures?.map(p => (p.id === id ? { ...p, body: writeRuleset(lines) } : p)) }
+}
+
+export type Target =
+  | Exclude<ObjRef, { on: 'game' } | { on: 'player' }>
+  | { on: 'column'; kind: string; id: string }
+  | { on: 'property'; id: string }
+  | { on: 'ruleset'; ref: RulesetRef }
+
+/** Changes what is shown; ids, and so rules, stay as they are. */
+export function rename(def: Def, { target, name }: { target: Target; name: string }): Def {
+  const studio = studioOf(def)
+  const label = <X extends { id: string }>(all: X[], id: string) => all.map(x => (x.id === id ? { ...x, label: name } : x))
+  switch (target.on) {
+    case 'piece': return sync(withStudio(def, { kinds: { ...studio.kinds, [target.id]: { ...studio.kinds[target.id]!, name } } }))
+    case 'column': {
+      const kind = studio.kinds[target.kind]!
+      return sync(withStudio(def, { kinds: { ...studio.kinds, [target.kind]: { ...kind, columns: kind.columns.map(c => (c.id === target.id ? { ...c, name } : c)) } } }))
+    }
+    case 'place': return { ...def, zones: label(def.zones, target.id) }
+    case 'property': return { ...def, vars: label(def.vars, target.id) }
+    case 'ruleset': {
+      const [section, id] = target.ref.split('.')
+      if (section === 'actions') return { ...def, actions: label(def.actions, id!) }
+      return withStudio(def, { rulesets: { ...studio.rulesets, [target.ref]: { ...studio.rulesets[target.ref]!, name } } })
+    }
+  }
+}
+
+// ── uses ─────────────────────────────────────────────────────────────────
+
+interface Seen { at: RulesetRef; path: string[]; root: 'player' | 'piece' | 'other' }
+
+/** Every path and command name in every ruleset, with what its first word stands for. */
+function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: string) => void): void {
+  let at: RulesetRef = 'setup'
+  type Env = Record<string, Seen['root']>
+  const rootOf = (set: Arg): Seen['root'] => (pathOf(set)?.[0] === 'players' || (isNode(set) && set.op === 'call' && pathOf(set.args[0]!)?.[0] === 'players') ? 'player' : 'piece')
+  const expr = (e: Arg, env: Env): void => {
+    if (!isNode(e)) return
+    const p = pathOf(e)
+    if (p) return visit({ at, path: p, root: env[p[0]!] ?? 'other' })
+    if (e.op === 'call') e.args.forEach((a: Arg) => expr(a, isNode(a) && a.op === 'lambda' ? { ...env, [a.param]: rootOf(e.args[0]!) } : env))
+    else if (e.op === 'lambda') expr(e.body, env)
+    else Object.values(e).forEach(v => (Array.isArray(v) ? v.forEach(x => expr(x as Arg, env)) : expr(v as Arg, env)))
+  }
+  const script = (s: unknown, env: Env): void => {
+    for (const st of Array.isArray(s) ? (s as Stmt[]) : []) {
+      if (st.op === 'assign') { expr(st.target, env); expr(st.value, env) }
+      else if (st.op === 'var') expr(st.value, env)
+      else if (st.op === 'do') { ran(at, st.fn); st.args.forEach(a => expr(a, env)) }
+      else if (st.op === 'if') { expr(st.cond, env); script(st.then, env); script(st.else, env) }
+      else { expr(st.in, env); script(st.do, { ...env, [st.var]: rootOf(st.in) }) }
+    }
+  }
+  const base: Env = { me: 'player', current: 'player', this: 'piece', piece: 'piece' }
+  script(def.setup, base)
+  for (const a of def.actions) {
+    at = `actions.${a.id}`
+    a.params?.forEach(p => expr(p.from, base))
+    a.require?.forEach(r => expr(r.when, base))
+    script(a.effect, base)
+  }
+  for (const p of def.procedures ?? []) { at = `procedures.${p.id}`; script(p.body, base) }
+}
+
+function uses(def: Def, target: Target): string[] {
+  const found = new Set<RulesetRef>()
+  const own = (at: RulesetRef) => {
+    const a = def.actions.find(x => `actions.${x.id}` === at)
+    return a ? kindOf(def, a) : null
+  }
+  const cols = target.on === 'piece' ? columns(def, target.id).map(c => c.id) : target.on === 'column' ? [target.id] : []
+  const kind = target.on === 'piece' ? target.id : target.on === 'column' ? target.kind : null
+  walk(def, ({ at, path, root }) => {
+    const [first, ...rest] = path
+    const prop = rest[rest.length - 1]
+    if (kind) {
+      if (target.on === 'piece' && own(at) === kind) return // its methods go with it
+      if (root === 'piece' && prop && cols.includes(prop) && (first !== 'this' || own(at) === kind)) found.add(at)
+    } else if (target.on === 'place') {
+      if ((path.length === 1 && first === target.id) || (root === 'player' && prop === target.id)) found.add(at)
+    } else if (target.on === 'property') {
+      const mine = def.vars.find(v => v.id === target.id)
+      if (mine?.scope === 'shared' ? path.length === 1 && first === target.id : root === 'player' && prop === target.id) found.add(at)
+    }
+  }, (at, fn) => { if (target.on === 'ruleset' && target.ref === `procedures.${fn}`) found.add(at) })
+  const starts = target.on === 'place' ? def.components.filter(c => c.zone === target.id).map(c => `${kindName(def, c.id)} starts here`) : []
+  return [...[...found].map(at => rulesetName(def, at)), ...starts]
+}
+
+/** Removes the thing, or says what uses it and leaves the game as it was. */
+export function remove(def: Def, { target }: { target: Target }): { def: Def } | { uses: string[] } {
+  const used = uses(def, target)
+  if (used.length) return { uses: used }
+  const studio = studioOf(def)
+  const without = <X>(o: Record<string, X>, keys: string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)))
+  const not = <X extends { id: string }>(all: X[], id: string) => all.filter(x => x.id !== id)
+  switch (target.on) {
+    case 'piece': {
+      const gone = def.actions.filter(a => kindOf(def, a) === target.id).map(a => a.id)
+      const next = { ...def, components: not(def.components, target.id), actions: def.actions.filter(a => !gone.includes(a.id)) }
+      return { def: sync(withStudio(next, { kinds: without(studio.kinds, [target.id]), rulesets: without(studio.rulesets, gone.map(id => `actions.${id}`)) })) }
+    }
+    case 'column': {
+      const kind = studio.kinds[target.kind]!
+      const next = withStudio(def, { kinds: { ...studio.kinds, [target.kind]: { ...kind, columns: not(kind.columns, target.id) } } })
+      return { def: setRows(next, { kind: target.kind, rows: def.components.find(c => c.id === target.kind)?.items?.map(i => i.props ?? {}) ?? [] }) }
+    }
+    case 'place': return { def: { ...def, zones: not(def.zones, target.id) } }
+    case 'property': return { def: { ...def, vars: not(def.vars, target.id) } }
+    case 'ruleset': {
+      const [section, id] = target.ref.split('.')
+      const next = section === 'actions' ? { ...def, actions: not(def.actions, id!) }
+        : section === 'procedures' ? { ...def, procedures: not(def.procedures ?? [], id!) } : { ...def, setup: [] }
+      return { def: sync(withStudio(next, { rulesets: without(studio.rulesets, [target.ref]) })) }
+    }
+  }
+}
+

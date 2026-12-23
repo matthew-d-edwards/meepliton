@@ -1,0 +1,875 @@
+{
+  "schemaVersion": 5,
+  "meta": {
+    "name": "Coin or Power",
+    "minPlayers": 2,
+    "maxPlayers": 4,
+    "teams": "none"
+  },
+  "components": [
+    {
+      "id": "item",
+      "zone": "drawPile",
+      "props": {
+        "kind": "item"
+      },
+      "items": [
+        {
+          "id": "r1",
+          "props": {
+            "name": "Acorn",
+            "cost": 1,
+            "coins": 1,
+            "power": "None"
+          }
+        },
+        {
+          "id": "r2",
+          "props": {
+            "name": "Bell",
+            "cost": 2,
+            "coins": 1,
+            "power": "Gain 2 points"
+          }
+        },
+        {
+          "id": "r3",
+          "props": {
+            "name": "Candle",
+            "cost": 2,
+            "coins": 2,
+            "power": "None"
+          }
+        },
+        {
+          "id": "r4",
+          "props": {
+            "name": "Drum",
+            "cost": 3,
+            "coins": 1,
+            "power": "Draw a card"
+          }
+        },
+        {
+          "id": "r5",
+          "props": {
+            "name": "Ember",
+            "cost": 3,
+            "coins": 2,
+            "power": "Gain 2 points"
+          }
+        },
+        {
+          "id": "r6",
+          "props": {
+            "name": "Flask",
+            "cost": 4,
+            "coins": 2,
+            "power": "Draw a card"
+          }
+        },
+        {
+          "id": "r7",
+          "props": {
+            "name": "Gear",
+            "cost": 1,
+            "coins": 1,
+            "power": "Draw a card"
+          }
+        },
+        {
+          "id": "r8",
+          "props": {
+            "name": "Harp",
+            "cost": 4,
+            "coins": 3,
+            "power": "None"
+          }
+        },
+        {
+          "id": "r9",
+          "props": {
+            "name": "Ink",
+            "cost": 2,
+            "coins": 1,
+            "power": "Draw a card"
+          }
+        },
+        {
+          "id": "r10",
+          "props": {
+            "name": "Jar",
+            "cost": 3,
+            "coins": 3,
+            "power": "None"
+          }
+        },
+        {
+          "id": "r11",
+          "props": {
+            "name": "Kite",
+            "cost": 5,
+            "coins": 2,
+            "power": "Gain 2 points"
+          }
+        },
+        {
+          "id": "r12",
+          "props": {
+            "name": "Lamp",
+            "cost": 2,
+            "coins": 1,
+            "power": "Gain 2 points"
+          }
+        }
+      ]
+    }
+  ],
+  "zones": [
+    {
+      "id": "drawPile",
+      "label": "Draw pile",
+      "scope": "shared",
+      "visibility": "hidden",
+      "layout": "pile"
+    },
+    {
+      "id": "discard",
+      "label": "Discard",
+      "scope": "shared",
+      "visibility": "public",
+      "layout": "pile"
+    },
+    {
+      "id": "hand",
+      "label": "Hand",
+      "scope": "player",
+      "visibility": "owner",
+      "layout": "fan"
+    }
+  ],
+  "vars": [
+    {
+      "id": "points",
+      "scope": "player",
+      "type": "number",
+      "initial": 0,
+      "label": "Points",
+      "show": true
+    },
+    {
+      "id": "coinsThisTurn",
+      "scope": "player",
+      "type": "number",
+      "initial": 0,
+      "label": "Coins this turn",
+      "show": true
+    }
+  ],
+  "functions": [],
+  "setup": [
+    {
+      "op": "do",
+      "fn": "shuffle",
+      "args": [
+        {
+          "op": "ref",
+          "name": "drawPile"
+        }
+      ]
+    },
+    {
+      "op": "foreach",
+      "var": "each",
+      "in": {
+        "op": "ref",
+        "name": "players"
+      },
+      "do": [
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "call",
+              "fn": "take",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "reverse",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "drawPile"
+                    }
+                  ]
+                },
+                3
+              ]
+            },
+            {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "each"
+              },
+              "prop": "hand"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "id": "play",
+      "label": "Play",
+      "active": "current",
+      "prompt": "",
+      "actions": [
+        "spend",
+        "play",
+        "endTurn"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "spend",
+      "label": "Spend",
+      "params": [
+        {
+          "name": "this",
+          "label": "Item",
+          "from": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "me"
+            },
+            "prop": "hand"
+          }
+        }
+      ],
+      "require": [],
+      "effect": [
+        {
+          "op": "assign",
+          "target": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "me"
+            },
+            "prop": "coinsThisTurn"
+          },
+          "value": {
+            "op": "binary",
+            "operator": "+",
+            "left": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "me"
+              },
+              "prop": "coinsThisTurn"
+            },
+            "right": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "this"
+              },
+              "prop": "coins"
+            }
+          }
+        },
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "ref",
+              "name": "this"
+            },
+            {
+              "op": "ref",
+              "name": "discard"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "play",
+      "label": "Play",
+      "params": [
+        {
+          "name": "this",
+          "label": "Item",
+          "from": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "me"
+            },
+            "prop": "hand"
+          }
+        }
+      ],
+      "require": [
+        {
+          "when": {
+            "op": "unary",
+            "operator": "!",
+            "operand": {
+              "op": "binary",
+              "operator": "<",
+              "left": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "me"
+                },
+                "prop": "coinsThisTurn"
+              },
+              "right": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "this"
+                },
+                "prop": "cost"
+              }
+            }
+          },
+          "message": "Needs more coins"
+        }
+      ],
+      "effect": [
+        {
+          "op": "assign",
+          "target": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "me"
+            },
+            "prop": "coinsThisTurn"
+          },
+          "value": {
+            "op": "binary",
+            "operator": "-",
+            "left": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "me"
+              },
+              "prop": "coinsThisTurn"
+            },
+            "right": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "this"
+              },
+              "prop": "cost"
+            }
+          }
+        },
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "ref",
+              "name": "this"
+            },
+            {
+              "op": "ref",
+              "name": "discard"
+            }
+          ]
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "binary",
+            "operator": "==",
+            "left": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "this"
+              },
+              "prop": "power"
+            },
+            "right": {
+              "op": "lit",
+              "value": "Gain 2 points"
+            }
+          },
+          "then": [
+            {
+              "op": "assign",
+              "target": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "me"
+                },
+                "prop": "points"
+              },
+              "value": {
+                "op": "binary",
+                "operator": "+",
+                "left": {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "me"
+                  },
+                  "prop": "points"
+                },
+                "right": 2
+              }
+            }
+          ]
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "binary",
+            "operator": "==",
+            "left": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "this"
+              },
+              "prop": "power"
+            },
+            "right": {
+              "op": "lit",
+              "value": "Draw a card"
+            }
+          },
+          "then": [
+            {
+              "op": "do",
+              "fn": "move",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "take",
+                  "args": [
+                    {
+                      "op": "call",
+                      "fn": "reverse",
+                      "args": [
+                        {
+                          "op": "ref",
+                          "name": "drawPile"
+                        }
+                      ]
+                    },
+                    1
+                  ]
+                },
+                {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "me"
+                  },
+                  "prop": "hand"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "endTurn",
+      "label": "End turn",
+      "params": [],
+      "require": [],
+      "effect": [
+        {
+          "op": "assign",
+          "target": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "me"
+            },
+            "prop": "coinsThisTurn"
+          },
+          "value": 0
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "binary",
+            "operator": ">",
+            "left": {
+              "op": "call",
+              "fn": "count",
+              "args": [
+                {
+                  "op": "ref",
+                  "name": "drawPile"
+                }
+              ]
+            },
+            "right": 0
+          },
+          "then": [
+            {
+              "op": "do",
+              "fn": "move",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "take",
+                  "args": [
+                    {
+                      "op": "call",
+                      "fn": "reverse",
+                      "args": [
+                        {
+                          "op": "ref",
+                          "name": "drawPile"
+                        }
+                      ]
+                    },
+                    1
+                  ]
+                },
+                {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "me"
+                  },
+                  "prop": "hand"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "op": "do",
+          "fn": "afterATurn",
+          "args": []
+        }
+      ]
+    }
+  ],
+  "view": {
+    "card": {
+      "label": {
+        "op": "get",
+        "target": {
+          "op": "ref",
+          "name": "card"
+        },
+        "prop": "name"
+      },
+      "detail": {
+        "op": "binary",
+        "operator": "+",
+        "left": {
+          "op": "binary",
+          "operator": "+",
+          "left": {
+            "op": "binary",
+            "operator": "+",
+            "left": {
+              "op": "lit",
+              "value": "Cost: "
+            },
+            "right": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "card"
+              },
+              "prop": "cost"
+            }
+          },
+          "right": {
+            "op": "binary",
+            "operator": "+",
+            "left": {
+              "op": "lit",
+              "value": " · Coins: "
+            },
+            "right": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "card"
+              },
+              "prop": "coins"
+            }
+          }
+        },
+        "right": {
+          "op": "binary",
+          "operator": "+",
+          "left": {
+            "op": "lit",
+            "value": " · Power: "
+          },
+          "right": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "power"
+          }
+        }
+      }
+    }
+  },
+  "builder": {
+    "studio": {
+      "v": 1,
+      "kinds": {
+        "item": {
+          "name": "Item",
+          "columns": [
+            {
+              "id": "name",
+              "name": "Name",
+              "type": "text"
+            },
+            {
+              "id": "cost",
+              "name": "Cost",
+              "type": "number"
+            },
+            {
+              "id": "coins",
+              "name": "Coins",
+              "type": "number"
+            },
+            {
+              "id": "power",
+              "name": "Power",
+              "type": "list",
+              "values": [
+                "Gain 2 points",
+                "Draw a card",
+                "None"
+              ]
+            }
+          ]
+        }
+      },
+      "rulesets": {
+        "actions.spend": {
+          "on": "piece:item",
+          "as": "method"
+        },
+        "actions.play": {
+          "on": "piece:item",
+          "as": "method"
+        },
+        "actions.endTurn": {
+          "on": "game",
+          "as": "method"
+        },
+        "procedures.afterATurn": {
+          "on": "game",
+          "as": "ruleset",
+          "name": "After a turn"
+        }
+      }
+    }
+  },
+  "procedures": [
+    {
+      "id": "afterATurn",
+      "params": [],
+      "body": [
+        {
+          "op": "if",
+          "cond": {
+            "op": "call",
+            "fn": "any",
+            "args": [
+              {
+                "op": "ref",
+                "name": "players"
+              },
+              {
+                "op": "lambda",
+                "param": "x",
+                "body": {
+                  "op": "binary",
+                  "operator": ">=",
+                  "left": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "x"
+                    },
+                    "prop": "points"
+                  },
+                  "right": 20
+                }
+              }
+            ]
+          },
+          "then": [
+            {
+              "op": "do",
+              "fn": "endGame",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "filter",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "players"
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": ">=",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "points"
+                        },
+                        "right": 20
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "op": "do",
+              "fn": "stop",
+              "args": []
+            }
+          ]
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "binary",
+            "operator": "==",
+            "left": {
+              "op": "call",
+              "fn": "count",
+              "args": [
+                {
+                  "op": "ref",
+                  "name": "drawPile"
+                }
+              ]
+            },
+            "right": 0
+          },
+          "then": [
+            {
+              "op": "do",
+              "fn": "endGame",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "filter",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "players"
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": "==",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "points"
+                        },
+                        "right": {
+                          "op": "call",
+                          "fn": "max",
+                          "args": [
+                            {
+                              "op": "call",
+                              "fn": "map",
+                              "args": [
+                                {
+                                  "op": "ref",
+                                  "name": "players"
+                                },
+                                {
+                                  "op": "lambda",
+                                  "param": "x",
+                                  "body": {
+                                    "op": "get",
+                                    "target": {
+                                      "op": "ref",
+                                      "name": "x"
+                                    },
+                                    "prop": "points"
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "op": "do",
+              "fn": "stop",
+              "args": []
+            }
+          ]
+        },
+        {
+          "op": "assign",
+          "target": {
+            "op": "ref",
+            "name": "current"
+          },
+          "value": {
+            "op": "call",
+            "fn": "next",
+            "args": [
+              {
+                "op": "ref",
+                "name": "current"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
