@@ -19,7 +19,7 @@ Open **Game designer** from the menu, then choose **New game**. Type a **Name**.
 
 - **Pieces** are what you play with: cards, tokens, tiles, dice.
 - **Places** are where pieces sit: a draw pile, a hand, a discard pile. Each player can have their own, such as a hand.
-- A **shared spot** is a place that belongs to nobody, such as the pile in the middle or a dealer's cards.
+- A **shared row** is a place that belongs to nobody, such as the pile in the middle or a dealer's cards.
 - **Boards** are spaces joined by links: a grid, a hex board, a track or a ring.
 - **Values** are numbers or words the game remembers, such as a score.
 - **Moves** are what players can do: draw, play a card, pass.
@@ -32,7 +32,7 @@ Open **Game designer** from the menu, then choose **New game**. Type a **Name**.
 3. **Try it** on the table.
 4. **Change it.** Press a line in **Rules**, or select a thing on **Board & pieces**. **Undo** takes back one step.
 
-A question you leave is not lost. The top bar shows what is still **to do**, with a button that asks again. An exception: the question about who wins a trick. To ask it again, select the shared spot and use **When…**.
+A question you leave is not lost. The top bar shows what is still **to sort out**, with a button that asks again, including who wins a trick.
 
 **Finished for this round** means a player takes no more turns in this round: they stood, went over or passed.
 
@@ -43,8 +43,8 @@ Each player hits or stands. Then a dealer plays by itself.
 1. **New game**: **Blank**, 1 to 5 players, **Create**.
 2. **Board & pieces**, **Deck**. Set 2 decks. Choose **Number cards count their number**. J, Q and K count 10. An Ace counts 1 or 11, with a best total of 21. Press **Add**.
 3. **Try it**. Click the draw pile. It asks **Let players draw from Draw pile?** Set **Name** to `Hit` and **then their turn** to **goes on**. In **…until they press**, type `Stand`. Leave **or their Total of points goes over** ticked, with 21. Set **Their hand is seen by** to **everyone**. Press **Yes**.
-4. Turn on **Edit** and click the draw pile. Under **At start…**, press **+** and choose **Deal**. Change the number to 2.
-5. **Board & pieces**, **Hand**. Choose **Nobody — one shared spot**, name it `Dealer`, press **Add**.
+4. In **Try it**, click the draw pile, then **Draw pile: At start…**. Under **At start…**, press **+** and choose **Deal**. Change the number to 2.
+5. **Board & pieces**, **Hand**. Choose **Nobody — shared**, name it `Dealer`, press **Add**.
 6. On the Dealer's panel, under **At start…**, press **+** and choose **Deal 1 face down from Draw pile**.
 7. It asks **Does Dealer play by itself after the players are finished?** Leave 17 and press **Yes**.
 8. Then it asks **When Dealer stops: who wins?** Choose **Everyone who beats Dealer's total**.
@@ -59,7 +59,7 @@ Play one card each. Follow suit if you can. The highest card takes the trick.
 2. **Board & pieces**, **Deck**. Choose **High card: 2 low … Ace high** and press **Add**.
 3. **Rules**. Under **Game start**, press **+** and choose **Draw pile**, then **Deal (adds a Hand)**. Each player gets 5.
 4. Under **Turn**, press **+ Move** and choose **Play a card from Hand**.
-5. In the question, keep **A new shared spot** called `Played`. Choose **Must match the suit of the first card in Played, if they can**. Press **Yes**.
+5. In the question, keep **A new shared row** called `Played`. Choose **Must match the suit of the first card in Played, if they can**. Press **Yes**.
 6. It asks **When every player has put one card in Played**. The answers are filled in: the highest card of the first card's suit wins it, and that player scores 1 and plays next. Press **Yes**.
 7. It asks **Who wins?** for when every hand is empty. Choose **Most Score**.
 8. **Try it** and play a few tricks.
@@ -84,7 +84,7 @@ Match the suit or rank of the top card, or draw. First empty hand wins.
 2. **Board & pieces**, **Deck**, **High card: 2 low … Ace high**, **Add**.
 3. **Hand**, **Add**. Each player gets one that only they see.
 4. **Rules**. Under **Game start**, press **+** and choose **Draw pile**, then **Deal**. Each player gets 5.
-5. Press **+ Move** and choose **Play a card from Hand**. Make a new shared spot called `Discard pile`. Set **Name** to `Play a card`. Choose **Must match the suit or rank of the last card in Discard pile**. Press **Yes**.
+5. Press **+ Move** and choose **Play a card from Hand**. Make a new shared row called `Discard pile`. Set **Name** to `Play a card`. Choose **Must match the suit or rank of the last card in Discard pile**. Press **Yes**.
 6. Under **Game start**, press **+**, then **Discard pile**, then **Deal 1 face up from Draw pile**.
 7. Press **+ Move** and choose **Draw from Draw pile**. Choose **Another thing they can do, instead of Play a card**. Name it `Draw a card` and press **Yes**.
 8. Under **Game end**, press **+** and choose **A player's Hand is empty**.
@@ -135,7 +135,7 @@ A piece, a place or a board keeps its values in one list. Press **+ Add a value*
 
 | Setting | Choices | What it does |
 |---|---|---|
-| **Whose** | Shared, Each player | One for the table, or one for each player |
+| **Whose** | Nobody — shared, Each player | One for the table, or one for each player |
 | **Seen by** | Everyone, Only them, Top only, Nobody | Who sees the pieces. **Only them** is for **Each player**. **Top only** shows everyone the top piece. |
 | **Who sees how many** | Everyone, Only them, Nobody | Who is told how many pieces it holds |
 
@@ -189,7 +189,7 @@ Rules for one event run in the order you list them.
 |---|---|
 | Draw up to | Refills a hand to a set size |
 | When everyone has played | The highest card wins the trick |
-| Keep drawing | A shared spot draws by itself up to a total |
+| Keep drawing | A shared row draws by itself up to a total |
 | Secret pick | Everyone picks in secret, then all are shown |
 | Take turns | The next player goes after an action |
 | Bid | Each player names a number |
@@ -211,7 +211,7 @@ Most games never need it. To see the text behind a rule, open the **More** menu 
 
 ## Fix a problem
 
-The top bar counts problems (**to fix**) and unfinished choices (**to do**). Press the count to read each one. A tick means there are none. Many have a button that fixes them.
+The top bar counts what is left **to sort out**: problems and unfinished choices. Press the count to read each one. A tick means there are none. Many have a button that fixes them.
 
 **Try it** also checks whether the game can get stuck. **Show one** plays an example.
 

@@ -80,3 +80,5 @@ Fixed on the way through this build: the follow-suit line read "or worked out by
 ## Blackjack, rebuilt by the Try-it door
 
 Same route as Door A in `build-steps-blackjack.md`, game "Scratch blackjack recheck (delete me)": 32 clicks and 8 typed fields, the same as before (New game 4/3, decks 4/1, Hit and Stand 7/2, deal two 5/1, dealer and winner 10/1, play 2/0). One hand was played: the dealer turned its card up, stood on 18, and both players (15 and 12) lost, "Game over. Draw". Door B was not rebuilt.
+
+Later change (market-row pass): the Deck prompt first asks what the cards are (Standard 52 already chosen; same clicks), a new place for a played card is called a "shared row", and an emptied place reads "... is empty". Click counts are unchanged. Not rebuilt in the browser after that pass.

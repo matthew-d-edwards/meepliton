@@ -47,3 +47,5 @@ In this run the play move was added before the question it used to raise ("when 
 1. The end-of-game table lists players by card count, most first, although fewest wins.
 2. The Draw move's line reads "Only if draw pile is not empty" (lower case).
 3. The routes for Blackjack, tricks and the pawn race were not changed and were not rebuilt.
+
+Later change (market-row pass): the Deck prompt first asks what the cards are (Standard 52 already chosen; same clicks), a new place for a played card is called a "shared row", and an emptied place reads "... is empty". Click counts are unchanged. Not rebuilt in the browser after that pass.
