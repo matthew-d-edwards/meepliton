@@ -24,7 +24,7 @@ function sentencesOf(def: GameDefinition): string[] {
 }
 
 describe('what the Workshop wrote for Blackjack reads back', () => {
-  const made = applyEnd({ ...mine, rules: (mine.rules ?? []).slice(0, 2), builder: { v: 1, blocks: (mine.builder?.blocks ?? []).filter(b => b.kind === 'move') } }, { place: 'hand2', n: 17, end: true, win: 'win.beats' })
+  const made = applyEnd({ ...mine, rules: (mine.rules ?? []).slice(0, 2), builder: { v: 1, blocks: (mine.builder?.blocks ?? []).filter(b => b.kind === 'move') } }, { place: 'hand2', n: 17, end: true, win: { label: 'Everyone who beats', set: { who: 'beats', of: 'total', against: 'total2', over: true } } })
   if ('error' in made) throw new Error(made.error)
   it('every rule with steps or a condition in the game says a sentence', () => {
     const lines = sentencesOf(made.def)

@@ -6,7 +6,8 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { GameDefinition, Stmt } from '../../../engine/types'
-import { applyEnd, noMoreDraws, winChoices } from './afterAll'
+import { applyEnd, noMoreDraws } from './afterAll'
+import { winAnswers } from './blocks/mech/winner'
 import { blocksOf, changeSettings, settle, statusOf } from './blocks/blockModel'
 import { applyFill } from './blocks/compose'
 import { dealAtStart } from './drawer/startWith'
@@ -59,7 +60,7 @@ function blackjack(): GameDefinition {
   d = atStart(d, pile, 'deal-', 2)
   const dealer = make(d, 'hand', { kind: 'place', a: { whose: 'shared', seen: 'public', label: 'Dealer' } })
   d = atStart(dealer.def, dealer.id, 'dealDown-')
-  d = commit(d, ok(applyEnd(d, { place: dealer.id, n: 17, end: true, win: 'win.beats' })).def)
+  d = commit(d, ok(applyEnd(d, { place: dealer.id, n: 17, end: true, win: winAnswers(d).find(a => a.set.who === 'beats')! })).def)
   return atStart(d, dealer.id, 'dealUp-')
 }
 
@@ -72,7 +73,7 @@ function tricks(steps = (d: GameDefinition): GameDefinition => d): GameDefinitio
   const spot = d.zones.at(-1)!.id
   d = steps(d)
   d = commit(d, ok(applyFill(d, { place: spot, number: 'strength', suit: 'suit', gets: 'score', points: 1, to: '', next: true })).def)
-  return commit(d, ok(applyEnd(d, { place: null, hands: hand, n: 17, end: true, win: 'win.most' })).def)
+  return commit(d, ok(applyEnd(d, { place: null, hands: hand, n: 17, end: true, win: winAnswers(d).find(a => a.set.who === 'best')! })).def)
 }
 
 function pawns(count = 2, dice = 0): GameDefinition {
@@ -124,8 +125,8 @@ function war(): GameDefinition {
   d = move(d, { from: hand }, { set: { spot: 'Played', to: '' } })
   const spot = d.zones.at(-1)!.id
   d = commit(d, ok(applyFill(d, { place: spot, number: 'strength', suit: '', gets: 'take', points: 1, to: '', next: true })).def)
-  const most = winChoices(d)[0]
-  return commit(d, ok(applyEnd(d, { place: null, hands: hand, n: 17, end: true, win: most.kind })).def)
+  const most = winAnswers(d)[0]
+  return commit(d, ok(applyEnd(d, { place: null, hands: hand, n: 17, end: true, win: most })).def)
 }
 
 /** Match suit or rank, or draw; no drawing once the pile is empty; an empty hand wins, else fewest cards when nobody can do anything. */
@@ -140,7 +141,7 @@ function shedding(): GameDefinition {
   d = move(d, { from: stock }, {})
   d = end(d, 'A player\u2019s Hand is empty')
   d = commit(d, ok(noMoreDraws(d, blocksOf(d).find(b => b.kind === 'move' && b.set.to !== discard.id)!.id)).def)
-  return commit(d, ok(applyEnd(d, { place: null, n: 17, end: false, win: winChoices(d)[0].kind })).def)
+  return commit(d, ok(applyEnd(d, { place: null, n: 17, end: false, win: winAnswers(d)[0] })).def)
 }
 
 /** Market row: numbers 1\u201310, three of each; four face up, take the one you want, refilled; the highest total wins when the row is empty. */
@@ -152,7 +153,7 @@ function market(): GameDefinition {
   const mine = make(d, 'row', { kind: 'place', a: { whose: 'player', seen: 'public', label: 'Collection' } })
   d = move(mine.def, { from: row.id, pick: true }, { name: 'Take a card' })
   d = end(d, 'Market is empty')
-  return commit(d, ok(chooseWinner(d, 'win.points')).def)
+  return commit(d, ok(chooseWinner(d, winAnswers(d).find(a => String(a.set.of).startsWith('sum:'))!.set)).def)
 }
 
 /** Worker placement: two workers each, three spots holding one, goods and a score; a new round when nobody can place, four rounds. */
@@ -176,7 +177,7 @@ function fields(): GameDefinition {
   d = move(worker.def, { from: home, to: forest }, { set: { also: [quarry, market], fx } })
   d = end(d, 'Nobody can do anything')
   d = commit(d, ok(changeSettings(d, blocksOf(d).find(b => b.kind === 'end.nobody')!.id, { again: true, rounds: 4 })).def)
-  return commit(d, ok(applyEnd(d, { place: null, n: 17, end: false, win: winChoices(d).find(c => c.label === 'Most Score')!.kind })).def)
+  return commit(d, ok(applyEnd(d, { place: null, n: 17, end: false, win: winAnswers(d).find(c => c.label === 'Most Score')! })).def)
 }
 
 const BUILT: Record<string, () => GameDefinition> = {
@@ -214,7 +215,7 @@ describe('games built by what the prompts call', () => {
 describe('a shedding game', () => {
   it('counts the cards in Hand under the card\u2019s name, offers fewest first and stops the draw at an empty pile', () => {
     const d = shedding()
-    expect(winChoices(d).map(c => c.label)).toEqual(['Fewest cards in Hand wins', 'Most cards in Hand wins', 'No winner'])
+    expect(winAnswers(d).map(c => c.label)).toEqual(['Fewest cards in Hand wins', 'Most cards in Hand wins', 'No winner', 'Whoever ends it'])
     expect(d.vars.map(v => v.label)).toEqual(['Cards'])
     expect(d.actions.find(a => a.id === 'draw')!.require).toHaveLength(1)
     expect(ownProblems(d).map(p => p.code)).toEqual([])

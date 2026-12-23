@@ -4,24 +4,16 @@ import { useWorkshop } from '../ctx'
 import '../problems.css'
 import { BlockCard, TileNote } from './BlockCard'
 import { commitBlock } from './commitBlock'
-import { blocksOf, changeSettings, detachBlock, ownerOf, removeBlock, removalRisk, resetBlock, setWinner, statusOf, winnerUnset, type ModelResult } from './blockModel'
+import { blocksOf, changeSettings, detachBlock, ownerOf, removeBlock, removalRisk, resetBlock, statusOf, winnerUnset, type ModelResult } from './blockModel'
 import { handMadeTiles } from './handMade'
-import { kindOf, kindsIn } from './registry'
-import { chooseWinner, needOf } from './tileFix'
+import { kindOf } from './registry'
+import { winAnswers } from './mech/winner'
+import { chooseWinner } from './tileFix'
+import type { Settings } from './types'
 import './blocks.css'
 
 const HELP = 'Pick who wins when the game ends. Each choice writes ordinary rules, and changing a choice writes them again. '
   + 'If you edit one of those rules yourself, it shows Edited by hand: Keep my edits turns it into plain rules, and Reset writes it again from the choices.'
-
-interface TileProps { id: string; icon: string; title: string; tip: string; lit?: boolean; pressed: boolean; disabled?: boolean; describedBy?: string; onClick: () => void }
-/** One tile button: the same markup for every winner. */
-function Tile({ id, icon, title, tip, lit, pressed, disabled, describedBy, onClick }: TileProps) {
-  return (
-    <button type="button" id={id} className={`dz-bk-tile${lit ? ' dz-pb-lit' : ''}`} disabled={disabled} aria-describedby={describedBy} title={tip} aria-label={`${title}: ${tip}`} aria-pressed={pressed} onClick={onClick}>
-      <span aria-hidden="true" className="dz-bk-icon">{icon}</span>{title}
-    </button>
-  )
-}
 
 /** The card of a block that made an ending (a pile that runs out, a score that reaches a number): its settings, and Remove. */
 export function EndBlockCard({ ruleId }: { ruleId: string }) {
@@ -40,55 +32,39 @@ export function EndBlockCard({ ruleId }: { ruleId: string }) {
   )
 }
 
-/** Who wins: a tile for each way. A tile whose value is missing adds it when picked, so no tile is ever greyed. */
+/** Who wins: the same answers the question gives, as buttons; the chosen one has its settings under them. */
 export function WinnerBlocks() {
   const ws = useWorkshop()
   const { def, readOnly } = ws
-  const blocks = blocksOf(def)
-  const winner = blocks.find(b => kindOf(b.kind)?.group === 'winner')
-  const made = handMadeTiles(def)
-  const madeFor = (kind: string) => (blocks.some(b => b.kind === kind) ? undefined : made.find(h => h.tile === kind))
-  // An end rule that names its winner (a hand that empties, a score reached) already means "Whoever ends it"; one that cannot (a pile runs out) leaves every tile unpressed until one is picked.
+  const winner = blocksOf(def).find(b => kindOf(b.kind)?.group === 'winner')
+  // A score written by hand already says who wins; one tap clears it (the toast has Undo).
+  const made = winner ? undefined : handMadeTiles(def)[0]
+  // An end rule that names its winner means "Whoever ends it"; one that cannot leaves every answer unpressed until one is picked.
   const unset = winnerUnset(def)
-  const madeWinner = !winner && ['win.most', 'win.points'].some(k => madeFor(k))
-  // A ticked tile unticks, whoever wrote it: a hand-made score is cleared (the toast has Undo).
-  const untickMade = (): void => { ws.commit('Clear the final score', d => ({ def: { ...d, result: { ...(d.result ?? {}), score: undefined } }, message: 'Cleared the final score.' })) }
-  const pick = (kind: string, title: string): void => { commitBlock(ws, `Winner: ${title}`, d => chooseWinner(d, kind)) }
-  const hasFix = (kind: string): boolean => { const s = kindOf(kind)?.start(def); return !!s && 'reason' in s && needOf(s.reason).fix !== null }
-  const stuck = (kind: string): string | null => { const s = kindOf(kind)?.start(def); return s && 'reason' in s && needOf(s.reason).fix === null ? s.reason : null }
-  const winnerFixKind = (d: typeof def): boolean => { const s = kindOf('win.beats')?.start(d); return !!s && !('reason' in s) }
-  const k0 = winner ? kindOf(winner.kind) : undefined
+  const chosen = winner?.set
+  const k = winner ? kindOf(winner.kind) : undefined
+  const same = (a: Settings): boolean => (chosen ? chosen.who === a.who && (a.who !== 'best' || (chosen.of === a.of && chosen.best === a.best)) : a.who === 'ender' && !unset && !made)
   return (
     <section className="dz-bk-wrap" aria-label="Who wins">
       {!readOnly && (
         <div className="dz-bk-tiles" role="group" aria-label="Who wins">
-          {[...kindsIn('winner')].sort((a, b) => Number(b.kind === 'win.beats' && unset && !!winnerFixKind(def)) - Number(a.kind === 'win.beats' && unset && !!winnerFixKind(def))).map(k => {
-            const on = winner?.kind === k.kind || (k.kind === 'win.ender' && !winner && !unset && !madeWinner)
-            const h = winner ? undefined : madeFor(k.kind)
-            const why = !on && !h ? stuck(k.kind) : null
-            const noteId = `dz-pb-note-${k.kind}`
-            return (
-              <div key={k.kind} className="dz-pb-slot">
-                <Tile id={noteId + '-tile'} icon={k.icon} title={k.title} lit={!!h} pressed={on || !!h} disabled={why !== null} describedBy={h ? noteId : undefined}
-                  tip={h ? h.note : why ?? (hasFix(k.kind) && !on ? 'Adds what it needs' : k.tip)}
-                  onClick={() => { if (h) untickMade(); else if (on && !winner) return; else if (on) commitBlock(ws, 'Winner: whoever ends it', d => setWinner(d, null)); else pick(k.kind, k.title) }} />
-                {h && <TileNote id={noteId} lead="Hand-made" text={h.note} action={{ label: h.thing.kind === 'rule' ? 'Open the rule' : 'Open it', run: () => ws.select(h.thing) }} />}
-              </div>
-            )
-          })}
+          {winAnswers(def).map(a => (
+            <button key={a.label} type="button" className="dz-bk-tile" aria-pressed={same(a.set)} onClick={() => { commitBlock(ws, `Winner: ${a.label}`, d => chooseWinner(d, a.set)) }}>{a.label}</button>
+          ))}
         </div>
       )}
-      {winner && k0 && k0.controls(def, winner.set).length > 0 && (
+      {made && <TileNote id="dz-pb-note-win" lead="Hand-made" text={made.note} action={{ label: made.thing.kind === 'rule' ? 'Open the rule' : 'Open it', run: () => ws.select(made.thing) }} />}
+      {made && !readOnly && <button type="button" className="dz-quiet" onClick={() => ws.commit('Clear the final score', d => ({ def: { ...d, result: { ...(d.result ?? {}), score: undefined } }, message: 'Cleared the final score.' }))}>Clear the final score</button>}
+      {winner && k && k.controls(def, winner.set).length > 0 && (
         <ul className="dz-bk-list" aria-label="Who wins">
-          <BlockCard block={winner} kind={k0} status={statusOf(def, winner)} risk={removalRisk(def, winner)} questions={k0.controls(def, winner.set)} readOnly={readOnly}
-            onChange={(set, typing) => commitBlock(ws, `Change ${k0.title}`, d => changeSettings(d, winner.id, set), typing ? `block:${winner.id}` : undefined)}
-            onRemove={() => commitBlock(ws, `Remove ${k0.title}`, d => removeBlock(d, winner.id))}
+          <BlockCard block={winner} kind={{ ...k, title: k.line?.(def, winner.set) ?? k.title }} status={statusOf(def, winner)} risk={removalRisk(def, winner)} questions={k.controls(def, winner.set)} readOnly={readOnly}
+            onChange={(set, typing) => commitBlock(ws, `Change ${k.title}`, d => changeSettings(d, winner.id, set), typing ? `block:${winner.id}` : undefined)}
+            onRemove={() => commitBlock(ws, `Remove ${k.title}`, d => removeBlock(d, winner.id))}
             onDetach={() => commitBlock(ws, 'Edits kept as plain rules', d => detachBlock(d, winner.id))}
-            onReset={() => commitBlock(ws, `Reset ${k0.title}`, d => resetBlock(d, winner.id))} />
+            onReset={() => commitBlock(ws, `Reset ${k.title}`, d => resetBlock(d, winner.id))} />
         </ul>
       )}
       <InfoButton text={HELP} label="About who wins" />
     </section>
   )
 }
-

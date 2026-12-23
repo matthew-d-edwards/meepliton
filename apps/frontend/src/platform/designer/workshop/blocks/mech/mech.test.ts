@@ -114,20 +114,20 @@ describe('every mechanic: add, change a setting, remove', () => {
   })
   it('Highest total adds up a column of what each player keeps, shows it, and picks the winner by it', () => {
     const before = table()
-    const a = add(before, 'win.points', { place: 'won', prop: '', tie: '' })
+    const a = add(before, 'win', { who: 'best', of: 'sum:won:', best: 'most', tie: '' })
     expect(a.def.vars[0]).toMatchObject({ id: 'total', scope: 'player', compute: 'count(player.won)', show: true })
     expect(a.def.result?.score).toBe('playerScore(player)')
-    const c = change(a.def, a.id, { place: 'hand', prop: 'rank', tie: '' })
+    const c = change(a.def, a.id, { who: 'best', of: 'sum:hand:rank', best: 'most', tie: '' })
     expect(c.vars[0].compute).toBe('sum(player.hand, c => c.rank)')
     sameButBlocks(remove(c, a.id), before)
     dump('points', a.def)
   })
   it('a tie is shared, a draw, or goes to a second value, and the card says which', () => {
-    const t = (tie: string): string => String(add(table(), 'win.points', { place: 'won', prop: '', tie }).def.functions?.find(f => f.id === 'gameWinners')?.body)
+    const t = (tie: string): string => String(add(table(), 'win', { who: 'best', of: 'sum:won:', best: 'most', tie }).def.functions?.find(f => f.id === 'gameWinners')?.body)
     expect(t('')).not.toContain('count(')
     expect(t('draw')).toContain('count(filter(players')
     expect(t('draw')).toContain('? filter(players')
-    const q = kindOf('win.points')?.controls(table(), { place: 'won', prop: '', tie: '' }).find(x => x.id === 'tie')
+    const q = kindOf('win')?.controls(table(), { who: 'best', of: 'sum:won:', best: 'most', tie: '' }).find(x => x.id === 'tie')
     expect(q?.kind === 'choice' && q.options.map(o => o.label)).toEqual(['Share the win', 'Draw: nobody wins'])
   })
   it('Bid', () => {
@@ -143,12 +143,12 @@ describe('every mechanic: add, change a setting, remove', () => {
   })
   it('blocks together: a small trick-taking game and a secret-pick game', () => {
     let g = add(trick(), 'mech.fill').def
-    g = add(g, 'win.most', { value: 'score', tie: '' }).def
+    g = add(g, 'win', { who: 'best', of: 'score', best: 'most', tie: '' }).def
     g = add(g, 'end.hand', { place: 'hand' }).def
     expect(g.rules!.map(r => r.id)).toEqual(['everyoneHasPlayed', 'handEmpty'])
     dump('trickgame', g)
     let r = add(table(), 'mech.reveal', { from: 'hand', to: 'table' }).def
-    r = add(r, 'win.points', { place: 'won', prop: '', tie: '' }).def
+    r = add(r, 'win', { who: 'best', of: 'sum:won:', best: 'most', tie: '' }).def
     dump('revealgame', r)
   })
   it('a block that is edited by hand says so and Reset writes it again', () => {
@@ -161,7 +161,7 @@ describe('every mechanic: add, change a setting, remove', () => {
   it('add-ons have no values, places, boards or stages and still work', () => {
     const bare = { ...table() } as Partial<GameDefinition>
     delete bare.vars; delete bare.zones; delete bare.boards; delete bare.phases; delete bare.actions; delete bare.functions; delete bare.rules
-    for (const k of ['move', 'mech.fill', 'mech.reveal', 'win.points']) {
+    for (const k of ['move', 'mech.fill', 'mech.reveal', 'win']) {
       const start = kindOf(k)?.start(bare as GameDefinition)
       expect(start && 'reason' in start).toBe(true)
     }
@@ -183,7 +183,7 @@ describe('a round played out', () => {
   it('ends when every hand is empty, and the winner is asked for', () => {
     const d = add(trick(), 'end.hand', { place: 'hand', all: true }).def
     expect(d.rules![0].if).toBe('all(players, p => count(p.hand) == 0)')
-    const r = applyEnd(trick(), { place: null, hands: 'hand', n: 17, end: true, win: 'win.most' })
+    const r = applyEnd(trick(), { place: null, hands: 'hand', n: 17, end: true, win: { label: 'Most Score', set: { who: 'best', of: 'score', best: 'most', tie: '' } } })
     if ('error' in r) throw new Error(r.error)
     expect(r.message).toBe('Added: The game ends when every Hand is empty. Also: Winner: Most Score.')
   })

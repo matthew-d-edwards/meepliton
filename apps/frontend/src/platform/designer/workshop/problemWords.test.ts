@@ -416,7 +416,7 @@ describe('what the Workshop works out itself', () => {
 describe('a block whose value was deleted', () => {
   it('says what it lost and points at the block, under Rules', () => {
     const d = { ...clone(crazy), vars: [{ id: 'score', label: 'Score', scope: 'player', initial: 0 }] } as unknown as GameDefinition
-    const made = addBlock(d, 'win.most')
+    const made = addBlock(d, 'win')
     if ('error' in made) throw new Error(made.error)
     const gone = { ...made.def, vars: [] }
     const [p] = ownProblems(gone)

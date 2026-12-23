@@ -6,8 +6,8 @@ import { blocksOf } from './blockModel'
 
 /** A tile that something hand-made already does. */
 export interface HandMade {
-  /** The tile's kind, `win.most` or `win.points`. */
-  tile: 'win.most' | 'win.points'
+  /** What the rule by hand compares, as the Winner block says it. */
+  of: string
   /** What it points at: the value or place the final score reads. */
   thing: Thing
   /** One plain line, shown under the lit tile. */
@@ -48,14 +48,14 @@ const labelOf = (list: { id: string; label?: string }[] | undefined, id: string)
 export function handMadeTiles(def: GameDefinition): HandMade[] {
   const ownsResult = blocksOf(def).some(b => b.owns.result)
   const out: HandMade[] = []
-  const add = (h: HandMade): void => { if (!out.some(o => o.tile === h.tile)) out.push(h) }
+  const add = (h: HandMade): void => { if (!out.some(o => o.of === h.of)) out.push(h) }
 
   if (def.result?.score !== undefined && !ownsResult) {
     const score = exprText(def.result.score as Expr)
     const v = FINAL_SCORE.exec(score)
-    if (v && def.vars.some(x => x.id === v[1] && x.scope === 'player')) add({ tile: 'win.most', thing: { kind: 'value', id: v[1] }, note: `The final score is ${labelOf(def.vars, v[1]).toLowerCase()}, so the most wins` })
+    if (v && def.vars.some(x => x.id === v[1] && x.scope === 'player')) add({ of: v[1], thing: { kind: 'value', id: v[1] }, note: `The final score is ${labelOf(def.vars, v[1]).toLowerCase()}, so the most wins` })
     const s = FINAL_SUM.exec(score)
-    if (s && def.zones.some(z => z.id === s[1] && z.scope === 'player')) add({ tile: 'win.points', thing: { kind: 'place', id: s[1] }, note: `The final score adds up ${s[3]} on pieces in ${labelOf(def.zones, s[1]).toLowerCase()}` })
+    if (s && def.zones.some(z => z.id === s[1] && z.scope === 'player')) add({ of: `sum:${s[1]}:${s[3]}`, thing: { kind: 'place', id: s[1] }, note: `The final score adds up ${s[3]} on pieces in ${labelOf(def.zones, s[1]).toLowerCase()}` })
   }
   return out
 }

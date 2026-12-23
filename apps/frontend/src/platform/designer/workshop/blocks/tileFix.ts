@@ -70,12 +70,12 @@ export function applyNeed(def: GameDefinition, kind: NeedKind): C.CmdResult | nu
   }
 }
 
-/** Choose the winner block (`over` changes its starting settings). What it needs and the game lacks (a score, a hand) is added first, in the same step, so one Undo takes both back. */
-export function chooseWinner(def: GameDefinition, kind: string, over?: Settings): ModelResult {
+/** Choose who wins. A score it needs and the game lacks is added first, in the same step, so one Undo takes both back. */
+export function chooseWinner(def: GameDefinition, set: Settings): ModelResult {
   let cur = def
   const added: string[] = []
   for (let i = 0; i < 3; i++) {
-    const s = kindOf(kind)?.start(cur)
+    const s = set.who === 'best' && !set.of ? kindOf('win')?.start(cur) : undefined
     if (!s || !('reason' in s)) break
     const need = needOf(s.reason)
     const fixed = need.fix ? applyNeed(cur, need.fix.kind) : null
@@ -83,6 +83,6 @@ export function chooseWinner(def: GameDefinition, kind: string, over?: Settings)
     cur = fixed.def
     added.push(fixed.message)
   }
-  const r = setWinner(cur, kind, over)
+  const r = setWinner(cur, set)
   return 'error' in r ? r : { def: r.def, message: [...added, r.message].join(' ') }
 }

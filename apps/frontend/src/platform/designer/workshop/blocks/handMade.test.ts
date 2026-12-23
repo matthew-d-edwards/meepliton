@@ -7,30 +7,30 @@ import { addBlock, winnerUnset, setWinner } from './blockModel'
 
 // As the Workshop sees them: an add-on is just its own parts (what it builds on is not in the definition it opens).
 const examples = loadExampleFiles()
-const lit = (id: string): string[] => handMadeTiles(examples.get(id) as GameDefinition).map(h => h.tile).sort()
+const lit = (id: string): string[] => handMadeTiles(examples.get(id) as GameDefinition).map(h => h.of.startsWith('sum:') ? 'total' : 'value').sort()
 
 // Which tiles light as Hand-made for which of the examples. A tile lights only for a rule or final score of exactly that shape.
 const EXPECTED: Record<string, string[]> = {
-  brownout: ['win.most'],
+  brownout: ['value'],
   checkers: [],
-  'cut-and-carry': ['win.most'],
+  'cut-and-carry': ['value'],
   'crazy-eights': [],
-  dominoes: ['win.most'],
+  dominoes: ['value'],
   euchre: [],
   fenlight: [],
   'four-in-a-row': [],
-  hedgerows: ['win.most'],
-  'honeycomb-hollow': ['win.most'],
-  'lemonade-row': ['win.most'],
-  magpie: ['win.most'],
-  'night-market': ['win.most'],
+  hedgerows: ['value'],
+  'honeycomb-hollow': ['value'],
+  'lemonade-row': ['value'],
+  magpie: ['value'],
+  'night-market': ['value'],
   'pig-coin-rush': [],  // an add-on: Pig's rules are in the base game, not here
-  'pig-your-way': ['win.most'],
-  pig: ['win.most'],
+  'pig-your-way': ['value'],
+  pig: ['value'],
   reversi: [],
-  'ridge-lines': ['win.most'],
+  'ridge-lines': ['value'],
   'snakes-and-ladders': [],
-  tidepools: ['win.most'],
+  tidepools: ['value'],
 }
 
 describe('hand-made Winner tiles in the examples', () => {
@@ -56,7 +56,7 @@ describe('why a tile is off', () => {
     const set = r?.def.components[0]
     expect(JSON.stringify(set)).toContain('"points"')
     expect(Object.values(set?.product ?? {}).some(v => v.length === 1 && v[0] === 0)).toBe(true)
-    const again = addBlock(r!.def, 'win.points')
+    const again = addBlock(r!.def, 'win')
     expect('error' in again).toBe(false)
   })
 
@@ -73,7 +73,7 @@ describe('why a tile is off', () => {
     const pile = addBlock(applyNeed({ ...d, zones: d.zones.filter(z => z.scope === 'player') }, 'pile')!.def, 'end.pile')
     if ('error' in pile) throw new Error(pile.error)
     expect(winnerUnset(pile.def)).toBe(true)
-    const chosen = setWinner(pile.def, 'win.nobody')
+    const chosen = setWinner(pile.def, { who: 'nobody' })
     if ('error' in chosen) throw new Error(chosen.error)
     expect(winnerUnset(chosen.def)).toBe(false)
     expect(winnerUnset(d)).toBe(false)

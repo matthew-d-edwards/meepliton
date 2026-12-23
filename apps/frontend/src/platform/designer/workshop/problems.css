@@ -29,7 +29,6 @@
 }
 .dz-pb-link:hover { color: var(--text-bright); }
 .dz-pb-link:focus-visible { outline: 2px solid var(--neon-cyan); outline-offset: 2px; }
-.dz-bk-tile.dz-pb-lit { border-style: dashed; border-color: var(--neon-cyan); background: var(--accent-dim); }
 @media (max-width: 699px) { .dz-pb-slot { max-width: none; } .dz-pb-link { min-height: 44px; } }
 .dz-pb-count { color: var(--text-bright); font-family: var(--font-mono); font-size: .8125rem; }
 

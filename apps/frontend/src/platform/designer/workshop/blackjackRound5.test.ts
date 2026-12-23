@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest'
 import type { GameDefinition } from '../../../engine/types'
 import { blocksOf, winnerUnset } from './blocks/blockModel'
-import { applyEnd, askedAfter, selfPlayers, winChoices } from './afterAll'
+import { applyEnd, askedAfter, selfPlayers } from './afterAll'
+import { winAnswers } from './blocks/mech/winner'
 import { touching } from './blocks/movesOf'
 import { applyFix, lastOneUnhandled, problemsOf } from './problemWords'
 import { dealtFaceDown, eventsOf } from './sentence/objectMenu'
@@ -74,7 +75,7 @@ describe('a plain end, then a dealer', () => {
 describe('the winner', () => {
   it('is never written unasked: the newcomer\u2019s game had none, so the end said Draw', () => {
     expect(winnerUnset(mine)).toBe(true)
-    expect(blocksOf(mine).some(b => b.kind.startsWith('win.'))).toBe(false)
+    expect(blocksOf(mine).some(b => b.kind === 'win')).toBe(false)
     expect(JSON.stringify(mine.rules)).toContain('endGame([])')
     const p = problemsOf(mine, []).find(x => x.code === 'no-winner')!
     expect(p.text).toBe('Nobody can win yet')
@@ -83,14 +84,14 @@ describe('the winner', () => {
   })
   it('is chosen in the question: everyone who beats the dealer\u2019s total, not over the total\u2019s own limit', () => {
     const own = withLimit(mine, 'total', 21)
-    const ch = winChoices(own)
-    expect(ch[0]).toMatchObject({ kind: 'win.beats', cap: 21 })
+    const ch = winAnswers(own)
+    expect(ch[0]).toMatchObject({ set: { who: 'beats' }, cap: 21 })
     expect(ch[0].label).toMatch(/^Everyone who beats Dealer.s total$/)
-    const r = applyEnd(own, { place: null, n: 17, end: false, win: 'win.beats', cap: 19 })
+    const r = applyEnd(own, { place: null, n: 17, end: false, win: ch[0], cap: 19 })
     if ('error' in r) throw new Error(r.error)
     expect(winnerUnset(r.def)).toBe(false)
     expect(r.def.vars.find(v => v.id === 'total')?.compute).toBe('sum(player.hand, c => c.cost, 19)')
-    expect(blocksOf(r.def).find(x => x.kind === 'win.beats')?.set).toMatchObject({ over: true })
+    expect(blocksOf(r.def).find(x => x.kind === 'win')?.set).toMatchObject({ over: true })
     expect(r.message).toMatch(/^Winner: Everyone who beats Dealer.s total\.$/)
   })
 })

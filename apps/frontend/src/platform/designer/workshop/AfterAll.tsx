@@ -5,7 +5,8 @@ import { ReactNode, useEffect, useRef, useState } from 'react'
 import type { GameDefinition } from '../../../engine/types'
 import { Dialog } from '../ui'
 import { useWorkshop } from './ctx'
-import { FINISHED, applyEnd, askedAfter, noMoreDraws, selfPlayers, winChoices } from './afterAll'
+import { FINISHED, applyEnd, askedAfter, noMoreDraws, selfPlayers } from './afterAll'
+import { winAnswers, type WinAnswer } from './blocks/mech/winner'
 import { openAfterAll, useAsked, type AfterAllMode } from './ask'
 import { addBlock, blocksOf, changeSettings, winnerUnset, type ModelResult } from './blocks/blockModel'
 import { commitBlock } from './blocks/commitBlock'
@@ -86,7 +87,7 @@ function AfterAllDialog({ mode, place, why, onClose }: { mode: AfterAllMode; pla
   const [chosen, setChosen] = useState<{ place: string | null } | null>(mode === 'wins' || mode === 'hands' || !taker ? { place: null } : null)
   const stop = Math.trunc(Number(n))
   const [error, setError] = useState('')
-  const commit = (win: string | null): void => {
+  const commit = (win: WinAnswer | null): void => {
     const a = { place: chosen?.place ?? null, hands: hands?.id, n: stop, end: mode !== 'wins', win, cap: cap === '' ? undefined : Number(cap) }
     const tried = applyEnd(def, a)
     if ('error' in tried) { setError(tried.error); return }
@@ -95,7 +96,7 @@ function AfterAllDialog({ mode, place, why, onClose }: { mode: AfterAllMode; pla
   }
   const who = taker?.label ?? 'It'
   const after = chosen && mode !== 'wins' ? applyEnd(def, { place: chosen.place, hands: hands?.id, n: stop, end: true, win: null }) : null
-  const wins = chosen ? winChoices(after && !('error' in after) ? after.def : def) : []
+  const wins = chosen ? winAnswers(after && !('error' in after) ? after.def : def) : []
   // "Nobody can do anything" may start a new round instead: the end's own settings, asked here too.
   const stuck = mode === 'wins' ? blocksOf(def).find(b => b.kind === 'end.nobody') : undefined
   const unsaid = stuck?.set.again === true && stuck.set.count !== false && !stuck.set.rounds
@@ -117,14 +118,14 @@ function AfterAllDialog({ mode, place, why, onClose }: { mode: AfterAllMode; pla
           {stuck && <Questions questions={kindOf(stuck.kind)?.controls(def, stuck.set) ?? []} values={stuck.set} disabled={ws.readOnly} onSet={(c, typing) => { commitBlock(ws, 'Change what happens next', d => changeSettings(d, stuck.id, { ...blocksOf(d).find(b => b.id === stuck.id)?.set, ...c }), typing ? `block:${stuck.id}` : undefined) }} />}
           {stuck && <p>Who wins at the end?</p>}
           {mode !== 'wins' && <p>{hands ? 'The game ends. Who wins?' : chosen.place ? `When ${who} stops: who wins?` : 'When the game ends: who wins?'}</p>}
-          {wins.map(w => (
-            <div key={w.kind} className="dz-mp-row">
-              <button type="button" className="btn btn-secondary dz-tap" disabled={unsaid} onClick={() => commit(w.kind)}>{w.label}</button>
+          {wins.filter(w => w.set.who !== 'ender').map(w => (
+            <div key={w.label} className="dz-mp-row">
+              <button type="button" className="btn btn-secondary dz-tap" disabled={unsaid} onClick={() => commit(w)}>{w.label}</button>
               {w.cap !== undefined && <label className="dz-mp-w">not over <input type="number" value={cap === '' ? String(w.cap) : cap} aria-label="Not over" onChange={e => setCap(e.target.value)} /><span>{'\u2014'} if it goes over, everyone not over wins</span></label>}
             </div>
           ))}
           {/* A tie is not asked about, so it is said: the card in Rules changes it. */}
-          {wins.some(w => w.kind === 'win.most' || w.kind === 'win.fewest' || w.kind === 'win.points') && <Also lines={['a tie shares the win']} />}
+          {wins.some(w => w.set.who === 'best') && <Also lines={['a tie shares the win']} />}
           {error && <p role="alert">{error}</p>}
           <div className="dz-actions"><button type="button" className="dz-quiet" onClick={() => commit(null)}>Choose the winner later</button></div>
         </div>
