@@ -51,7 +51,7 @@ export const fill: BlockKind = {
     const place = str(s, 'place'); const num = str(s, 'number'); const suit = str(s, 'suit')
     const take = str(s, 'gets') === 'take'
     // Switching what the winner does switches where the cards may go: a hand to take them into, else a shared place.
-    const to = !take ? str(s, 'to') : hasZone(d, str(s, 'to'), 'player') ? str(s, 'to') : mine(d)[0]?.id ?? ''
+    const to = !take ? str(s, 'to') : hasZone(d, str(s, 'to'), 'player') ? str(s, 'to') : pickZone(mine(d), /won|taken/i)
     if (!hasZone(d, place, 'shared')) return { error: 'Pick a shared place.' }
     if (!numberProps(d).includes(num)) return { error: 'Pick a number the cards have.' }
     if (suit !== '' && !columnsOf(d).includes(suit)) return { error: 'Pick a column the cards have.' }
@@ -78,6 +78,9 @@ export const fill: BlockKind = {
   },
 }
 
+/** The pile each player takes won cards into, when a full place is taken rather than scored. */
+export const wonPile = (d: GameDefinition): string | undefined => { const to = validBlocks(d).find(b => b.kind === FILL && b.set.gets === 'take')?.set.to; return typeof to === 'string' ? to : undefined }
+
 /** A shared place a card was just first played into, with no rule yet about it filling: the moment to ask. */
 export function filledBy(prev: GameDefinition, next: GameDefinition): string | null {
   const was = new Set(validBlocks(prev).map(b => b.id))
@@ -87,15 +90,24 @@ export function filledBy(prev: GameDefinition, next: GameDefinition): string | n
 }
 export const canFill = (d: GameDefinition, place: string): boolean => hasZone(d, place, 'shared') && !d.components.some(c => c.zone === place) && mine(d).length > 0 && numberProps(d).length > 0 && !validBlocks(d).some(b => b.kind === FILL && b.set.place === place)
 
-export interface FillAnswer { place: string; number: string; suit: string; gets: 'score' | 'take'; points: number; /** '' makes a new Discard. */ to: string; next: boolean }
+export interface FillAnswer { place: string; number: string; suit: string; gets: 'score' | 'take'; points: number; /** Where scored cards go; '' makes a new Discard. Taken cards go to the taker's own won pile. */ to: string; next: boolean }
 
-/** The answer written: the score and the discard pile made if the game has none, then the one rule. Each thing is listed. */
+/** The answer written: the score and discard pile, or each player's won pile, made if the game has none; then the one rule. Each thing is listed. */
 export function applyFill(def: GameDefinition, a: FillAnswer): { def: GameDefinition; message: string; also: string[] } | { error: string } {
   let cur = def
   const also: string[] = []
   const label = (id: string): string => labelOf(cur.zones, id)
   const set: Settings = { ...a, value: '' }
   also.push(`The highest ${a.number}${a.suit ? ` of the first card\u2019s ${a.suit}` : ''} wins it (a tie: the first seat)`)
+  /** A new pile of this name, or the reason it cannot be made. */
+  const pile = (whose: 'shared' | 'player', name: string): string | { error: string } => {
+    const r = buildItem(cur, 'pile', {}, { kind: 'place', a: { whose, seen: 'public', label: name } })
+    if (!r.ok) return { error: r.message }
+    const id = r.def.zones.find(z => !cur.zones.some(x => x.id === z.id))?.id ?? ''
+    cur = r.def
+    also.push(`${name}: a new ${whose === 'shared' ? 'shared pile' : 'pile for each player'}`)
+    return id
+  }
   if (a.gets === 'score') {
     let value = scores(cur).find(v => /score|point/i.test(v.id))?.id ?? scores(cur)[0]?.id
     if (!value) {
@@ -105,15 +117,16 @@ export function applyFill(def: GameDefinition, a: FillAnswer): { def: GameDefini
     }
     set.value = value
     also.push(`Its player scores ${a.points}`)
-    if (!a.to) {
-      const r = buildItem(cur, 'pile', {}, { kind: 'place', a: { whose: 'shared', seen: 'public', label: 'Discard' } })
-      if (!r.ok) return { error: r.message }
-      set.to = r.def.zones.find(z => !cur.zones.some(x => x.id === z.id))?.id ?? ''
-      cur = r.def
-      also.push('Discard: a new shared pile')
-    }
-    also.push(`The cards in ${label(a.place)} go to ${label(String(set.to))}`)
-  } else also.push(`Its player takes the cards into their ${label(a.to)}`)
+    const to = a.to || pile('shared', 'Discard')
+    if (typeof to !== 'string') return to
+    set.to = to
+    also.push(`The cards in ${label(a.place)} go to ${label(to)}`)
+  } else {
+    const to = mine(cur).find(z => /won|taken/i.test(z.id + (z.label ?? '')) && !cur.components.some(c => c.zone === z.id))?.id ?? pile('player', 'Won')
+    if (typeof to !== 'string') return to
+    set.to = to
+    also.push(`Its player takes the cards into their ${label(to)}`)
+  }
   if (a.next) also.push('They play next')
   const r: ModelResult = addBlock(cur, FILL, set)
   if ('error' in r) return r

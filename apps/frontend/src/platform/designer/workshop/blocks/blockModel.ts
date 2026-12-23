@@ -235,10 +235,10 @@ function regenerate(def: GameDefinition, blockId: string, set: Settings, force: 
 export function addBlock(def: GameDefinition, kind: string, set?: Settings): ModelResult {
   const k = kindOf(kind)
   if (!k) return { error: 'Unknown block.' }
-  const start = k.start(def)
+  const start = set ? { set } : k.start(def)
   if ('reason' in start) return { error: start.reason }
   const fresh = nextId(def)
-  const r = build(def, fresh, k, set ?? start.set, {}, false)
+  const r = build(def, fresh, k, start.set, {}, false)
   if ('error' in r) return r
   const next = withBlocks(r.def, [...blocksOf(r.def), r.block])
   return { def: reconcile(next), message: `Added ${k.title}.`, blockId: fresh }

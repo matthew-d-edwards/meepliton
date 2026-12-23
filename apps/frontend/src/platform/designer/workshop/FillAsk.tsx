@@ -4,7 +4,7 @@ import { Dialog } from '../ui'
 import { Also } from './Also'
 import { openAfterAll } from './ask'
 import { type FillAnswer, applyFill, highNumber, suitColumns } from './blocks/mech/fill'
-import { mine, shared } from './blocks/mech/kit'
+import { shared } from './blocks/mech/kit'
 import { useWorkshop } from './ctx'
 import { hasEnd } from './problemWords'
 import { numberProps } from './total'
@@ -14,7 +14,6 @@ export function FillAsk({ place, why, onClose }: { place: string; why?: string; 
   const ws = useWorkshop()
   const { def } = ws
   const cols = suitColumns(def)
-  const hands = mine(def)
   const others = shared(def).filter(z => z.id !== place && z.id !== 'table' && !def.components.some(c => c.zone === z.id))
   const [num, setNum] = useState(() => highNumber(def))
   const [follow, setFollow] = useState(cols.length > 0)
@@ -24,7 +23,7 @@ export function FillAsk({ place, why, onClose }: { place: string; why?: string; 
   const [to, setTo] = useState(others.find(z => /discard|won/i.test(z.id + (z.label ?? '')))?.id ?? '')
   const [next, setNext] = useState(true)
   const label = def.zones.find(z => z.id === place)?.label || place
-  const a: FillAnswer = { place, number: num, suit: follow ? suit : '', gets, points: Math.trunc(Number(points)) || 1, to: gets === 'take' ? hands[0]?.id ?? '' : to, next }
+  const a: FillAnswer = { place, number: num, suit: follow ? suit : '', gets, points: Math.trunc(Number(points)) || 1, to, next }
   const will = applyFill(def, a)
   const yes = (e: React.FormEvent): void => {
     e.preventDefault()

@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { GameDefinition, Stmt } from '../../../engine/types'
-import { applyEnd } from './afterAll'
+import { applyEnd, winChoices } from './afterAll'
 import { blocksOf, settle, statusOf } from './blocks/blockModel'
 import { applyFill } from './blocks/mech/fill'
 import { dealAtStart } from './drawer/startWith'
@@ -112,7 +112,20 @@ function recount(d: GameDefinition, n: number): GameDefinition {
   return commit(d, { ...d, components: d.components.map(c => (c.id === 'piece' ? { ...c, count: n } : c)) })
 }
 
+/** War: no score; the best card takes the others into its player's own pile, and the most cards wins. */
+function war(): GameDefinition {
+  const deck = make(blank(2, 3), 'deck', { kind: 'deck', a: { ...DEFAULT_DECK, number: true, order: true, worth: ORDER_WORTH } })
+  let d = commit(deck.def, dealAtStart(deck.def)!.def)
+  const hand = d.zones.find(z => z.scope === 'player')!.id
+  d = move(d, { from: hand }, { play: { onto: '', spot: 'Played', match: [], at: 'last', ifCan: false } })
+  const spot = d.zones.at(-1)!.id
+  d = commit(d, ok(applyFill(d, { place: spot, number: 'strength', suit: '', gets: 'take', points: 1, to: '', next: true })).def)
+  const most = winChoices(d)[0]
+  return commit(d, ok(applyEnd(d, { place: null, hands: hand, n: 17, end: true, win: most.kind })).def)
+}
+
 const BUILT: Record<string, () => GameDefinition> = {
+  war,
   blackjack, tricks, 'pawn-dash': () => pawns(), 'turns-tricks': () => tricks(twoSteps), 'turns-finish': finishing,
   'blackjack-25': raised, 'pawns-to-one': () => recount(pawns(2), 1), 'pawns-to-two': () => recount(pawns(1), 2),
 }

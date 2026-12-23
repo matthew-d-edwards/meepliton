@@ -39,7 +39,8 @@ function AfterAllDialog({ mode, place, why, onClose }: { mode: AfterAllMode; pla
   const [n, setN] = useState(String(DEFAULT_STOP))
   const [cap, setCap] = useState('')
   // "When every hand is empty" has nothing to decide but who wins.
-  const hands = mode === 'hands' ? def.zones.find(z => z.id === place) : undefined
+  // No place named (a fill, the to-do): the hands are the ones cards are played from.
+  const hands = mode === 'hands' ? def.zones.find(z => z.id === (place ?? def.builder?.blocks?.find(b => b.kind === 'verb.play')?.set.from)) : undefined
   const [chosen, setChosen] = useState<{ place: string | null } | null>(mode === 'wins' || mode === 'hands' || !taker ? { place: null } : null)
   const stop = Math.trunc(Number(n)) || DEFAULT_STOP
   const commit = (win: string | null): void => {

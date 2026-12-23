@@ -10,7 +10,8 @@ import { zoneLabel } from './sentence/env'
 import { keepSettings, selfPlayers } from './sentence/objectMenu'
 import { readTotal, withLimit } from './total'
 import { capOf, totalLimit } from './blocks/mech/winner'
-import { scores } from './blocks/mech/fill'
+import { scores, wonPile } from './blocks/mech/fill'
+import type { Settings } from './blocks/types'
 import { numberColumns } from './makeModel'
 import { FINISHED, withAlso } from './blocks/turn'
 
@@ -21,7 +22,7 @@ export const DEFAULT_STOP = 17
 export const askedAfter = (prev: GameDefinition, next: GameDefinition): string | null =>
   selfPlayers(next).find(p => namesIn(next.setup).has(p.id) && !namesIn(prev.setup).has(p.id))?.id ?? null
 
-export interface WinChoice { kind: string; label: string; cap?: number }
+export interface WinChoice { kind: string; label: string; cap?: number; set?: Settings }
 /** The ways to say who wins that this game can offer now; the first is "everyone who beats the shared total" when it has one, else the most of a score. */
 export function winChoices(def: GameDefinition): WinChoice[] {
   const out: WinChoice[] = []
@@ -33,8 +34,11 @@ export function winChoices(def: GameDefinition): WinChoice[] {
   }
   const most = scores(def)[0]
   if (most) out.push({ kind: 'win.most', label: `Most ${most.label || most.id}` })
+  // Cards taken into a pile of their own are what is counted; else the highest total of a number on them.
+  const won = wonPile(def)
   const points = numberColumns(def).length > 0 ? kindOf('win.points')?.start(def) : undefined
-  if (points && 'set' in points) out.push({ kind: 'win.points', label: 'Highest total' })
+  if (won) out.unshift({ kind: 'win.points', label: `Most cards in ${zoneLabel(def, won)}`, set: { place: won, prop: '' } })
+  else if (points && 'set' in points) out.push({ kind: 'win.points', label: 'Highest total' })
   out.push({ kind: 'win.nobody', label: 'Nobody' })
   return out
 }
@@ -88,12 +92,13 @@ export function applyEnd(def: GameDefinition, a: EndAnswer): ModelResult {
     }
   }
   if (a.win) {
-    const label = winChoices(cur).find(c => c.kind === a.win)?.label ?? kindOf(a.win)?.title ?? ''
+    const choice = winChoices(cur).find(c => c.kind === a.win)
+    const label = choice?.label ?? kindOf(a.win)?.title ?? ''
     const start = kindOf(a.win)?.start(cur)
     // A limit typed here is the total's own "Best total not over", when the value is a total that has one.
     const own = a.win === 'win.beats' && a.cap !== undefined && start && 'set' in start ? String(start.set.value) : null
     if (own !== null && totalLimit(cur, own) !== undefined) cur = withLimit(cur, own, Math.trunc(a.cap as number))
-    const w = chooseWinner(cur, a.win, own !== null && totalLimit(cur, own) === undefined ? { cap: Math.trunc(a.cap as number) } : undefined)
+    const w = chooseWinner(cur, a.win, own !== null && totalLimit(cur, own) === undefined ? { cap: Math.trunc(a.cap as number) } : choice?.set)
     if ('error' in w) return w
     cur = w.def
     also.push(`Winner: ${label}`)
