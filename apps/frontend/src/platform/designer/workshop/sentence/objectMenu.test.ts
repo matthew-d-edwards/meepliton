@@ -248,7 +248,7 @@ describe('what can end the game: one list from the objects', () => {
     const track = { ...blank, boards: [{ id: 'track', label: 'Track', generate: { kind: 'track', count: 10 } }] } as unknown as GameDefinition
     expect(titles(track)).toEqual(['A piece reaches the last space of Track', 'After 20 turns'])
     const grid = { ...blank, components: [{ id: 'mark', zone: 'draw', scope: 'player', count: 1 }], boards: [{ id: 'board', label: 'Board', generate: { kind: 'grid', rows: 3, cols: 3 } }] } as unknown as GameDefinition
-    expect(titles(grid)).toEqual(['Someone gets 3 in a row on Board', 'Board is full \u2014 nobody wins', 'After 20 turns'])
+    expect(titles(grid)).toEqual(['Someone gets 3 in a row on Board', 'Board is full', 'After 20 turns'])
   })
   it('the picked entry writes the rule', () => {
     const e = endMenu(game).byId.get('value:score:reach')!

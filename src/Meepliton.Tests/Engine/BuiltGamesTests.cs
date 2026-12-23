@@ -136,6 +136,25 @@ public class BuiltGamesTests
         Assert.True(between > 0);
     }
 
+    /// <summary>Tiles onto a board: only empty spaces are offered, and a tile scores one for each of its owner's tiles orthogonally next to it.</summary>
+    [Fact]
+    public void A_tile_scores_for_its_owners_tiles_next_to_it()
+    {
+        var game = TestKit.Compile(File.ReadAllText(Path.Combine(Dir(), "neighbours.json")));
+        var state = TestKit.Start(game, 2, 1);
+        var first = state.RootElement.GetProperty("current").GetString()!;
+        // Player one: a corner, beside it, then below the second (touches one, not the corner). Player two plays far off.
+        foreach (var space in new[] { "0,0", "4,4", "0,1", "4,2", "1,1", "2,4" })
+        {
+            var current = state.RootElement.GetProperty("current").GetString()!;
+            var pick = GameEngine.GetLegalActions(game, state.RootElement, current).First(a => a.Params["to"].ToString()!.EndsWith(space));
+            state = GameEngine.Apply(game, state.RootElement, current, JsonSerializer.SerializeToElement(new { type = pick.Type, @params = pick.Params })).NewState!;
+        }
+        Assert.Equal(2, state.RootElement.GetProperty("vars").GetProperty("p").GetProperty(first).GetProperty("Score").GetInt32());
+        var mover = state.RootElement.GetProperty("current").GetString()!;
+        Assert.Equal(19, GameEngine.GetLegalActions(game, state.RootElement, mover).Select(a => a.Params["to"].ToString()).Distinct().Count());
+    }
+
     /// <summary>Random play of the two-step turns: an action in the second step ends the turn, and a finished player is never to act.</summary>
     [Theory]
     [InlineData("turns-tricks")]

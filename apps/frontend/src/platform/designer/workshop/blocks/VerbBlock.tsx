@@ -18,7 +18,7 @@ const kindOn = (def: GameDefinition, id: unknown) => { const b = (def.boards ?? 
 
 /** Changing the board of a Move makes the painted squares fit the new one. */
 function resetFor(def: GameDefinition, b: BuilderBlock, set: Settings): Settings {
-  const now = b.kind === MOVE ? kindOn(def, set.to) : null
+  const now = b.kind === MOVE && Array.isArray(b.set.offs) ? kindOn(def, set.to) : null
   return now && now !== kindOn(def, b.set.to) ? { ...set, offs: now === 'hex' ? ['nw', 'ne'] : [[-1, 0]], flagOffs: [] } : set
 }
 
@@ -35,7 +35,7 @@ export function VerbBlock({ block: b }: { block: BuilderBlock }) {
   let extra: ReactNode = null
   if (b.kind === MOVE) {
     const m = readMove(def, b.set)
-    const bk = kindOn(def, m.to)
+    const bk = Array.isArray(b.set.offs) ? kindOn(def, m.to) : null
     if (bk) {
       extra = <MovePainter kind={bk} offs={m.offs} flag={m.flag} flagOffs={m.flagOffs} slide={m.slide} range={m.range} disabled={readOnly || status !== 'ok'}
         onChange={(which, next: Offset[]) => run('Paint movement', d => changeSettings(d, b.id, { ...b.set, [which]: next as unknown as Settings[string] }))}

@@ -86,7 +86,8 @@ export function TrySection({
   // The question appears above the table without taking the focus, so it is said.
   useEffect(() => { if (offer && question) ws.announce(question) }, [offer]) // eslint-disable-line react-hooks/exhaustive-deps
   // A piece dragged where no move allows it is done anyway (the designer's own move), and the question follows.
-  function free(from: string, to: string): void { t.play({ type: freeType(from, to) }); setOffer({ from, to }) }
+  // A board's space stands for its board.
+  function free(from: string, to: string): void { t.play({ type: freeType(from, to) }); setOffer({ from, to: to.split('@')[0] }) }
   function yes(o: Offer, a: OfferAnswer): void {
     const made = makeOffered(ws, o, a)
     if (made?.plain) { if (o.to) t.swapLast(made.id); else t.play({ type: made.id }) }

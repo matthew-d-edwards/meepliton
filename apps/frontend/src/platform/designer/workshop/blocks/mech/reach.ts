@@ -8,9 +8,9 @@ import type { GenCtx } from '../types'
 import { limitOf } from '../../drawer/placeModel'
 import { PASS_TURN, passStep } from '../turn'
 import { propsOf, tellingProp, text } from './kit'
-import { MoveSet, NO_MORE, Offset, at, boardKindOf, canBeHome, isPlayer, loops, matchTest, movesFrom, pieceName, readMove, startSpace, togglesOf, trackOf, valuesOf } from './move'
+import { MoveSet, NO_MORE, Offset, at, boardKindOf, stepBoards, canBeHome, isPlayer, loops, matchTest, movesFrom, pieceName, readMove, startSpace, togglesOf, trackOf, valuesOf } from './move'
 import { kindTest } from './promote'
-import { costTests, rowsOf, turnLine, writeRows } from './effects'
+import { around, costTests, rowsOf, turnLine, writeRows } from './effects'
 import { pressScript } from './press'
 
 export interface Reach {
@@ -55,9 +55,11 @@ function playable(def: GameDefinition, place: string): string {
 export function reachPlace(ctx: GenCtx, m: MoveSet, name: string): Reach | { error: string } {
   const def = ctx.def
   const from = def.zones.find(z => z.id === m.from)
-  const to = def.zones.find(z => z.id === m.to)
+  // A grid or hex board takes it on one of its spaces, which the player picks.
+  const spots = stepBoards(def).find(b => b.id === m.to)
+  const to = def.zones.find(z => z.id === m.to) ?? spots
   if (!from) return { error: 'Pick where they come from.' }
-  if (!to || to === from) return { error: 'Pick where they go.' }
+  if (!to || to.id === from.id) return { error: 'Pick where they go.' }
   const held = from.scope === 'player'
   const comp = def.components.find(c => c.id === m.piece)
   if (held && !comp) return { error: 'That piece is not here any more.' }
@@ -78,8 +80,9 @@ export function reachPlace(ctx: GenCtx, m: MoveSet, name: string): Reach | { err
   // Several places to choose from: the player picks `to`, and what arriving does is told apart by it.
   const dests = [to.id, ...m.also]
   const many = m.also.length > 0
-  const D = many ? 'to' : T
+  const D = many || spots ? 'to' : T
   const nameOf = (id: string): string => def.zones.find(z => z.id === id)?.label || id
+  const free = spots ? [...(m.one ? ['count(s) == 0'] : []), ...(m.where === 'any' ? [] : [`any(${around(def, spots.id, 's')}, n => ${m.where === 'own' ? 'any(n, x => x.owner == me)' : 'count(n) > 0'})`])].join(' and ') : ''
   const fx = rowsOf(def, m.fx)
   const effects = dests.map(d => {
     const lines = writeRows(fx.filter(f => f.at === d))
@@ -93,14 +96,14 @@ export function reachPlace(ctx: GenCtx, m: MoveSet, name: string): Reach | { err
   const shown = [...new Set([...match, ...cols])].slice(0, 2).map(k => `str(card.${k})`).join(' + " " + ')
 
   // Pieces that are all alike and counted (tokens) are taken, not drawn: the move and its button are named from the piece.
-  const called = name || (held ? (cols.length > 0 ? 'Play' : `Move a ${singular(plural)}${many ? '' : ` to ${nameOf(to.id)}`}`)
+  const called = name || (spots ? `Place a ${singular(plural)}` : held ? (cols.length > 0 ? 'Play' : `Move a ${singular(plural)}${many ? '' : ` to ${nameOf(to.id)}`}`)
     : !taken ? `Move to ${to.label || to.id}` : fill ? `Draw up to ${m.n}` : tokens ? `Take ${tokens}` : m.which === 'top' ? 'Draw' : 'Take')
   const what = m.which === 'choose' ? 'card' : m.which === 'all' ? F : `take(reverse(${F}), ${fill ? `${upTo} - count(${T})` : m.many === 'upto' ? 'howMany' : '1'})`
   const where = dests.slice(0, -1).map(d => `to == ${at(def, d)} ? ${text(nameOf(d))} : `).join('') + text(nameOf(dests[dests.length - 1]))
   const noun = cols.length > 0 ? 'Card' : one[0].toUpperCase() + one.slice(1)
   const params = m.which === 'choose' ? [{ name: 'card', label: noun, ...(held ? {} : { kind: 'pick' as const }), from: names ? `filter(${F}, c => not (${wildTest('c')}))` : F }]
     : m.many === 'upto' ? [{ name: 'howMany', label: 'How many', kind: 'number' as const, min: '1', max: `min(${m.n}, count(${F}))` }] : []
-  const log = m.many === 'upto' ? `" takes " + str(howMany) + (howMany == 1 ? ${text(` ${one}.`)} : ${text(` ${plural}.`)})`
+  const log = spots ? `${text(` places a ${singular(plural)} on `)} + to.label + "."` : m.many === 'upto' ? `" takes " + str(howMany) + (howMany == 1 ? ${text(` ${one}.`)} : ${text(` ${plural}.`)})`
     : !held ? text(`: ${called}`)
       : cols.length > 0 ? `" plays " + ${shown} + "."` : many ? `${text(` moves a ${singular(plural)} to `)} + (${where}) + "."` : text(` moves a ${singular(plural)} to ${nameOf(to.id)}.`)
 
@@ -119,12 +122,12 @@ export function reachPlace(ctx: GenCtx, m: MoveSet, name: string): Reach | { err
     ...arriving,
   ]
   const input: ActionInputDef | undefined = held
-    ? m.which === 'choose' ? { ...(many ? { drag: { piece: 'card', to: 'to' } } : to.scope === 'shared' ? { drag: { piece: 'card', to: to.id } } : {}), gesture: 'doubleClick' } : undefined
+    ? m.which === 'choose' ? { ...(many || spots ? { drag: { piece: 'card', to: 'to' } } : 'scope' in to && to.scope === 'shared' ? { drag: { piece: 'card', to: to.id } } : {}), gesture: 'doubleClick' } : undefined
     : fill || !taken ? undefined : { key: tokens ? 't' : 'd' }
   const id = held ? `${comp?.id}Play` : !taken ? 'move' : fill ? 'drawUp' : 'draw'
   return {
     // A number is asked for with its limits, which the type of a pick does not list.
-    id, label: called, params: (many ? [...params, { name: 'to', label: 'Place', from: `[${dests.map(d => at(def, d)).join(', ')}]` }] : params) as ActionDef['params'], ...(input ? { input } : {}), require, head: '', what, dest: D, log, functions: [],
+    id, label: called, params: (spots ? [...params, { name: 'to', label: 'Space', from: free ? `filter(spaces(${spots.id}), s => ${free})` : `spaces(${spots.id})` }] : many ? [...params, { name: 'to', label: 'Place', from: `[${dests.map(d => at(def, d)).join(', ')}]` }] : params) as ActionDef['params'], ...(input ? { input } : {}), require, head: '', what, dest: D, log, functions: [],
     then: `${names ? `${named} = card.${names};\n` : ''}${effects}`,
     after: refill ? `\nif (count(${from.id}) == 0 and count(${refill}) > 1) {\n  var keep = last(${refill});\n  move(${refill}, ${from.id});\n  move(keep, ${refill});\n  shuffle(${from.id});\n}` : '',
     vars: names ? [{ id: named, scope: 'shared', initial: '', type: 'text', label: `${names} to match`, show: false }] : [],

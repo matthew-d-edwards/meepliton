@@ -1,7 +1,7 @@
 // "Ends when" tiles. Each one writes whole rules that end the game: standing (`on: always`), or after a move (`on: acted`) for "becomes empty", which a place that starts empty must not trigger before anything was dealt.
 import type { GameDefinition, RuleDef } from '../../../../../engine/types'
 import type { Question } from '../types'
-import { andJoin, cmd, not, ref } from '../../sentence/ast'
+import { andJoin, call, cmd, not, ref } from '../../sentence/ast'
 import { baseEnv } from '../../sentence/env'
 import { writePattern } from '../../sentence/patterns'
 import { findTotal } from '../../total'
@@ -230,12 +230,13 @@ export const endLine: BlockKind = {
 }
 
 export const endFull: BlockKind = {
-  kind: 'end.full', group: 'end', title: 'Is full', icon: '\u25A6', tip: 'The game ends with no winner when a board is full', derived: true,
+  kind: 'end.full', group: 'end', title: 'Is full', icon: '\u25A6', tip: 'The game ends when a board is full', derived: true,
+  askWinner: true,
   start: d => (lineBoards(d).length === 0 ? { reason: 'Add a grid or hex board first' } : { set: { board: lineBoards(d)[0].id } }),
   controls: (d, s): Question[] => [boardQ(lineBoards(d), s)],
   generate(ctx, s): Output | { error: string } {
     if (!lineBoards(ctx.def).some(b => b.id === str(s, 'board'))) return { error: 'Pick a grid or hex board.' }
-    return { rules: [{ id: ctx.id('rules', 'boardIsFull'), on: 'always', if: writePattern('full', { board: ref(str(s, 'board')) }, baseEnv(ctx.def)), do: [cmd('endGame', { op: 'list', items: [] })] }] }
+    return { rules: [{ id: ctx.id('rules', 'boardIsFull'), on: 'always', if: writePattern('full', { board: ref(str(s, 'board')) }, baseEnv(ctx.def)), do: [cmd('endGame', ctx.winnerFn ? call(ctx.winnerFn) : { op: 'list', items: [] })] }] }
   },
 }
 

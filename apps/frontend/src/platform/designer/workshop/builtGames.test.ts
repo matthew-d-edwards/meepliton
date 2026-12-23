@@ -21,6 +21,7 @@ import { endMenu, startOf } from './sentence/objectMenu'
 import * as W from './sentence/words'
 import { withLimit } from './total'
 import * as C from './commands'
+import { resized } from './boardEdit/tools'
 import { ensureDone, thenStep } from './blocks/turn'
 import { DEFAULT_ANSWER, offered, type OfferAnswer } from './blocks/moveAsk'
 import type { Offer } from './ask'
@@ -33,7 +34,7 @@ const commit = settle
 
 const blank = (min: number, max: number): GameDefinition => ({ schemaVersion: 5, meta: { name: 'Built', minPlayers: min, maxPlayers: max, teams: 'none' }, components: [], zones: [], vars: [], functions: [], setup: '', phases: [{ id: 'play', label: 'Play', active: 'current', prompt: '', actions: [] }], actions: [], view: {} }) as unknown as GameDefinition
 const ok = <T extends object>(r: T): Exclude<T, { error: string }> => { if ('error' in r) throw new Error(String(r.error)); return r as Exclude<T, { error: string }> }
-function make(d: GameDefinition, item: string, answer: MadeAnswer): { def: GameDefinition; id: string } {
+function make(d: GameDefinition, item: string, answer: MadeAnswer | undefined): { def: GameDefinition; id: string } {
   const r = buildItem(d, item, { layout: 'wide' }, answer)
   if (!r.ok) throw new Error(r.message)
   return { def: commit(d, r.def), id: r.made.select?.id ?? '' }
@@ -192,7 +193,21 @@ function dice(): GameDefinition {
   return commit(d, ok(changeSettings(d, blocksOf(d).at(-1)!.id, { ...blocksOf(d).at(-1)!.set, n: 30 })).def)
 }
 
+/** A tile-placing game: twelve tiles each onto a 5 by 5 board, a point for each of their own next to it. Nobody can act also covers two players, whose tiles run out first. */
+function neighbours(): GameDefinition {
+  const board = make(blank(2, 3), 'board', undefined)
+  let d = commit(board.def, { ...board.def, boards: board.def.boards!.map(b => ({ ...b, generate: resized(b.generate!, { rows: 5, cols: 5 }) })) })
+  const tile = make(d, 'piece', { kind: 'thing', a: { name: 'Tile', whose: 'player', n: 12, sides: 6, start: '$mine' } })
+  const home = tile.def.components.find(c => c.id === tile.id)!.zone
+  const score = make(tile.def, 'value', { kind: 'thing', a: { name: 'Score', whose: 'player', n: 0, sides: 6, start: '' } })
+  d = move(score.def, { from: home, to: board.id }, { set: { fx: [{ at: board.id, value: score.id, how: 'add', n: 1, each: { whose: 'own', piece: tile.id, where: 'next' } }] } })
+  d = end(d, 'Board is full')
+  d = commit(d, ok(chooseWinner(d, winAnswers(d).find(a => a.label === 'Most Score')!.set)).def)
+  return end(d, 'Nobody can do anything')
+}
+
 const BUILT: Record<string, () => GameDefinition> = {
+  neighbours,
   dice,
   fields,
   market,

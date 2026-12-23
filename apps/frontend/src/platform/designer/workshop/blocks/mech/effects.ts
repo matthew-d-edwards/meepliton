@@ -2,6 +2,8 @@
 // arrives, or when the die shows something, and then whose turn it is. One row shape, one writer, one summed cost test, one question.
 import type { GameDefinition } from '../../../../../engine/types'
 import { PASS_TURN } from '../turn'
+import { singular } from '../../sentence/picks'
+import { spaced } from '../../sentence/words'
 import type { Option, Question, Settings } from '../types'
 import type { DieSet } from '../../sentence/dice'
 
@@ -10,7 +12,37 @@ export const CMPS: { value: Cmp; label: string; op: string; words: string }[] = 
 /** When a row happens: always, where a piece arrives (`at`), or when the die `shows` a number. */
 export interface When { at?: string; shows?: number; cmp?: Cmp }
 /** `how`: '' not chosen yet, `add` or `set` the number `n`, the die (`ROLL`) or another value added, or `END` (their turn ends; no `value`). */
-export interface Fx extends When { value: string; how: string; n: number; need?: boolean }
+export interface Fx extends When { value: string; how: string; n: number; need?: boolean; each?: Each }
+/** "for each": `n` times as many pieces of a kind ('' any) as are next to the space it lands on (`next`, or `around` with corners) or in a place. */
+export interface Each { whose: 'own' | 'any' | 'other'; piece: string; where: string }
+export const WHOSE = [{ value: 'own', label: 'their own' }, { value: 'any', label: 'any' }, { value: 'other', label: 'another player\u2019s' }]
+
+/** The spaces next to space `s`: along the board's links, or on a square grid by rows and columns (`all`: corners too). */
+export function around(d: GameDefinition, board: string, s: string, all = false): string {
+  const g = d.boards?.find(b => b.id === board)?.generate
+  if (g?.kind !== 'grid' || (!all && !g.diagonals)) return `linked(${s})`
+  return `filter(spaces(${board}), n => n != ${s} and ${all ? `abs(n.row - ${s}.row) <= 1 and abs(n.col - ${s}.col) <= 1` : `abs(n.row - ${s}.row) + abs(n.col - ${s}.col) == 1`})`
+}
+
+/** How many there are, as rule text; '' when the places do not fit. `to` names the space landed on. */
+function countOf(d: GameDefinition, e: Each, at = ''): string {
+  const zone = d.zones.find(z => z.id === e.where)
+  if (!zone && !d.boards?.some(b => b.id === at)) return ''
+  const tests = e.piece && d.components.length > 1 ? [`x.kind == ${JSON.stringify(e.piece)}`] : []
+  let list: string
+  if (zone?.scope === 'player') list = e.whose === 'own' ? `me.${zone.id}` : `flatten(map(${e.whose === 'other' ? 'filter(players, p => p != me)' : 'players'}, p => p.${zone.id}))`
+  else {
+    list = zone ? zone.id : `flatten(${around(d, at, 'to', e.where === 'around')})`
+    if (e.whose !== 'any') tests.push(`x.owner ${e.whose === 'own' ? '==' : '!='} me`)
+  }
+  return tests.length > 0 ? `count(${list}, x => ${tests.join(' and ')})` : `count(${list})`
+}
+
+function eachWords(d: GameDefinition, e: Each): string {
+  const zone = d.zones.find(z => z.id === e.where)
+  const piece = d.components.find(c => c.id === e.piece)?.id
+  return ` for each ${e.whose === 'own' ? 'of their own ' : e.whose === 'other' ? 'other player\u2019s ' : ''}${piece ? singular(spaced(piece)).toLowerCase() : 'piece'} ${zone ? `in ${zone.label || zone.id}` : e.where === 'around' ? 'around it' : 'next to it'}`
+}
 export const ROLL = '$roll'
 export const END = 'end'
 
@@ -34,14 +66,15 @@ export function rowsOf(d: GameDefinition, fx: Fx[]) {
   return fx.flatMap(f => {
     const v = of(f.value)
     const does = f.how === 'set' || f.how === ROLL || (f.how === 'add' ? f.n !== 0 : !!of(f.how))
-    return v && does ? [{ ...f, v, ref: by(f.value), from: of(f.how) ? by(f.how) : '', words: rowWords(f, v.label, of(f.how)?.label) }] : []
+    const times = f.each && f.how === 'add' ? countOf(d, f.each, f.at) : ''
+    return v && does && !(f.each && !times) ? [{ ...f, v, ref: by(f.value), from: of(f.how) ? by(f.how) : '', times, words: `${rowWords(f, v.label, of(f.how)?.label)}${f.each ? eachWords(d, f.each) : ''}` }] : []
   })
 }
 type Row = ReturnType<typeof rowsOf>[number]
 
 const isCost = (f: Fx): boolean => f.how === 'add' && f.n < 0
 /** A cost is paid only with enough, unless the designer unticked it. What a die decides cannot be asked before the roll, so it is never one. */
-const asked = (f: Fx): boolean => isCost(f) && f.need !== false && f.shows === undefined
+const asked = (f: Fx): boolean => isCost(f) && f.need !== false && f.shows === undefined && !f.each
 /** All that the rows paid at one time take of one value, or 0: what there has to be is this much above its smallest. */
 export const paid = (fx: Fx[], f: Fx): number => fx.filter(x => asked(x) && x.value === f.value && x.at === f.at).reduce((n, x) => n - x.n, 0)
 
@@ -56,8 +89,9 @@ export function writeRows(rows: Row[], roll = ''): string {
   return rows.map(f => {
     if (f.how === 'set') return `${f.ref} = ${f.n};\n`
     if (f.how !== 'add') return `${f.ref} += ${f.how === ROLL ? roll : f.from};\n`
-    if (isCost(f) && !asked(f) && f.v.floor) return `${f.ref} = max(${f.ref} - ${-f.n}, ${f.v.min});\n`
-    return `${f.ref} ${f.n < 0 ? '-' : '+'}= ${Math.abs(f.n)};\n`
+    const by = !f.times ? String(Math.abs(f.n)) : Math.abs(f.n) === 1 ? f.times : `${Math.abs(f.n)} * ${f.times}`
+    if (isCost(f) && !asked(f) && f.v.floor) return `${f.ref} = max(${f.ref} - ${by}, ${f.v.min});\n`
+    return `${f.ref} ${f.n < 0 ? '-' : '+'}= ${by};\n`
   }).join('')
 }
 
@@ -74,7 +108,15 @@ export function effectsQuestion(d: GameDefinition, label: string, fx: Fx[], plac
   const values = numbersOf(d)
   if (values.length === 0 && !die) return null
   const hows = [{ value: 'add', label: 'add' }, { value: 'set', label: 'set to' }, ...values.map(v => ({ value: v.value, label: `add ${v.label}` })), ...(die ? [{ value: ROLL, label: 'add the roll' }] : [])]
-  return { id: 'fx', label, kind: 'effects', places, values, hows, ...(die ? { faces: die.many ? 99 : die.sides } : {}), default: fx }
+  // "for each" counts what is next to the space landed on, or what is in a place.
+  const where = [
+    ...(places.some(p => d.boards?.some(b => b.id === p.value)) ? [{ value: 'next', label: 'next to it' }] : []),
+    ...(places.some(p => d.boards?.find(b => b.id === p.value)?.generate?.kind === 'grid') ? [{ value: 'around', label: 'around it (all 8)' }] : []),
+    ...d.zones.filter(z => z.id !== 'table' && z.id !== die?.zone).map(z => ({ value: z.id, label: z.scope === 'player' ? `in their ${z.label || z.id}` : `in ${z.label || z.id}` })),
+  ]
+  const pieces = d.components.filter(c => c.id !== die?.id && !c.items?.some(i => i.props?.sides !== undefined))
+  const each = where.length > 0 && pieces.length > 0 ? { where, pieces: [...pieces.map(c => ({ value: c.id, label: singular(spaced(c.id)) })), { value: '', label: 'piece' }], own: pieces[0].scope === 'player' } : undefined
+  return { id: 'fx', label, kind: 'effects', places, values, hows, each, ...(die ? { faces: die.many ? 99 : die.sides } : {}), default: fx }
 }
 
 /** What arriving does, one line a place: "On Market: Wood -2, Score +3 · only with at least 2 Wood". */
@@ -83,6 +125,6 @@ export function fxLines(d: GameDefinition, fx: Fx[]): string[] {
   return [...new Set(rows.map(f => f.at ?? ''))].map(at => {
     const here = rows.filter(f => (f.at ?? '') === at)
     const needs = costsOf(here).map(f => `${f.least} ${f.v.label}`)
-    return `On ${d.zones.find(z => z.id === at)?.label || at}: ${here.map(f => f.words).join(', ')}${needs.length > 0 ? `, only with at least ${needs.join(' and ')}` : ''}`
+    return `On ${[...d.zones, ...(d.boards ?? [])].find(z => z.id === at)?.label || at}: ${here.map(f => f.words).join(', ')}${needs.length > 0 ? `, only with at least ${needs.join(' and ')}` : ''}`
   })
 }

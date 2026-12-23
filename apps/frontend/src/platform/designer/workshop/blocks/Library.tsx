@@ -71,14 +71,14 @@ export function Library() {
 
   const placed = blocksOf(def).filter(b => kindOf(b.kind)?.lib)
   return (
-    <section className="dz-lib" aria-label="Ready-made parts">
+    <section className="dz-lib" aria-label="Extra rules">
       {placed.length > 0 && (
-        <ul className="dz-bk-list" aria-label="Ready-made parts in this game">
+        <ul className="dz-bk-list" aria-label="Extra rules in this game">
           {placed.map(b => <BlockCard key={b.id} block={b} />)}
         </ul>
       )}
       {open && !readOnly && (
-        <Dialog title="Ready-made parts" onClose={() => setOpen(null)} wide>
+        <Dialog title="Extra rules" onClose={() => setOpen(null)} wide>
           <Tiles onDone={() => setOpen(null)} />
         </Dialog>
       )}

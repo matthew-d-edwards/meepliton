@@ -155,7 +155,7 @@ A total that adds up hidden values shows nothing to a player who cannot see all 
 4. **Game end**: when it ends, who wins, and **Take-backs and end turn**.
 5. **Values**, **Questions**, and **Calculations and routines**.
 
-**Add** at the top makes a **When…**, a **Move**, a **Stage**, a **Question**, a **Calculation**, a **Routine** or a **Ready-made** part.
+**Add** at the top makes a **When…**, a **Move**, a **Stage**, a **Question**, a **Calculation**, a **Routine** or one of the **Extra rules**.
 
 A rule reads **When**, **If**, **Do**. A move reads **Player chooses**, **Only if**, **Does**.
 
@@ -183,7 +183,7 @@ Open the step and its **Rules** fold. Choose **When**:
 
 Rules for one event run in the order you list them.
 
-### Ready-made parts
+### Extra rules
 
 | Part | What it does |
 |---|---|

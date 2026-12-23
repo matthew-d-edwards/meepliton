@@ -40,7 +40,12 @@ export interface MoveSet {
   offs: Offset[]; flag: string; flagOffs: Offset[]
   /** Slides along each painted direction, as far as it can go (`range` 0) or at most `range` squares. */
   slide: boolean; range: number; onto: 'empty' | 'foe'; jump: boolean; must: boolean; chain: boolean; taken: string; mirror: boolean
+  // From a place onto a space of a grid or hex board: which spaces, and whether only empty ones.
+  where: keyof typeof WHERE; one: boolean
 }
+
+const WHERE = { any: 'any empty space', own: 'next to one of their own', near: 'next to any piece' }
+export const whereWords = (where: keyof typeof WHERE, one: boolean): string => (where === 'any' && !one ? 'any space' : WHERE[where])
 
 export type Cell = [number, number]
 export type BoardKind = 'grid' | 'hex'
@@ -49,6 +54,8 @@ export const HEX_DIRS = ['nw', 'ne', 'w', 'e', 'sw', 'se']
 
 export const boardKindOf = (b: BoardDef): BoardKind | null => (b.generate?.kind === 'grid' || b.generate?.kind === 'hex' ? b.generate.kind : null)
 export const stepBoards = (d: GameDefinition): BoardDef[] => (d.boards ?? []).filter(b => boardKindOf(b) !== null)
+/** The grid or hex board a move puts pieces onto from a place; a move with painted squares (`offs`) moves pieces already on the board. */
+export const spotsOf = (d: GameDefinition, s: Settings): BoardDef | undefined => (Array.isArray(s.offs) ? undefined : stepBoards(d).find(b => b.id === s.to))
 /** Yes/no values a piece type carries (`state`): what Promote sets and Move can key a second pattern on. */
 export function togglesOf(set: ComponentSet | undefined): string[] {
   return (set?.vars ?? []).filter(isToggleValue).map(v => v.id)
@@ -66,12 +73,14 @@ export function readMove(d: GameDefinition, s: Settings): MoveSet {
   const from = str(s, 'from')
   const held = isPlayer(d, from)
   const to = str(s, 'to')
+  const spots = !!spotsOf(d, s)
   // What a player holds is theirs to choose from (only along a track may it be their only piece).
   const which = held && !trackOf(d, to) ? 'choose' : oneOf(s.which, ['top', 'choose', 'all'])
-  const many = which === 'top' ? oneOf(s.many, ['one', 'upto', 'fill']) : 'one'
-  const matched = held && which === 'choose'
-  const also = strs(s, 'also').filter(x => x !== from && x !== to && d.zones.some(z => z.id === x))
+  const many = which === 'top' && !spots ? oneOf(s.many, ['one', 'upto', 'fill']) : 'one'
+  const matched = held && which === 'choose' && !spots
+  const also = spots ? [] : strs(s, 'also').filter(x => x !== from && x !== to && d.zones.some(z => z.id === x))
   return {
+    where: oneOf(s.where, ['any', 'own', 'near']), one: bool(s, 'one', true),
     also, fx: fxOfSettings(s).filter(f => f.at === to || also.includes(f.at ?? '')),
     piece: str(s, 'piece'), from, to, which, many: many === 'upto' && int(s, 'n', 1) < 2 ? 'one' : many, n: Math.max(1, int(s, 'n', 1)),
     match: matched ? strs(s, 'match') : [], at: s.at === 'first' ? 'first' : 'last', any: s.any !== 'all', ifCan: matched && bool(s, 'ifCan', false),
@@ -145,8 +154,9 @@ export const handOf = (d: GameDefinition): string | undefined => (mine(d).find(z
 export function seedMove(d: GameDefinition, o: { from?: string; to?: string; piece?: string } = {}): Settings {
   const dice = dieSets(d).map(x => x.id)
   const comps = d.components.filter(c => !dice.includes(c.id))
+  // With nowhere to take the pieces from said, the move is of pieces on the board already.
   const stepped = stepBoards(d).find(b => b.id === o.to)
-  if (stepped) {
+  if (stepped && !d.zones.some(z => z.id === o.from)) {
     const c = comps.find(x => x.id === o.piece) ?? comps.find(x => x.scope === 'player') ?? comps[0]
     const taken = shared(d).find(z => z.id !== c?.zone && z.id !== 'table') ?? shared(d).find(z => z.id !== c?.zone)
     return { piece: c?.id ?? '', from: c?.zone ?? '', to: stepped.id, offs: boardKindOf(stepped) === 'hex' ? ['nw', 'ne'] : [[-1, 0]], flag: '', flagOffs: [], mode: 'step', onto: 'empty', jump: false, must: true, chain: true, taken: taken?.id ?? '', turn: 'ends', mirror: c?.scope === 'player' }
@@ -163,7 +173,9 @@ export function seedMove(d: GameDefinition, o: { from?: string; to?: string; pie
   const z = d.zones.find(x => x.id === from)
   // Pieces lying face up side by side are chosen; a pile is taken from the top.
   const which = held || (z?.visibility === 'public' && z.layout !== 'pile') ? 'choose' : 'top'
-  return { piece, from, to: o.to && o.to !== from ? o.to : held ? spotFor(d) : hand, which, many: 'one', n: 1, match: [], any: 'any', at: 'last', ifCan: false, wildProp: '', wildIs: '', names: '', onlyStuck: false, empty: '', turn: 'ends' }
+  // Pieces with nothing written on them go onto a board when there is no shared place for them.
+  const spot = spotFor(d) || (propsOf(comps.find(c => c.id === piece)).length === 0 ? stepBoards(d)[0]?.id ?? '' : '')
+  return { piece, from, to: o.to && o.to !== from ? o.to : held ? spot : hand, which, many: 'one', n: 1, match: [], any: 'any', at: 'last', ifCan: false, wildProp: '', wildIs: '', names: '', onlyStuck: false, empty: '', turn: 'ends' }
 }
 
 /** Every place a move can use, a player's said as theirs. */
@@ -235,24 +247,30 @@ export function moveQuestions(d: GameDefinition, s: Settings, when: 'card' | 'as
   const comp = d.components.find(c => c.id === m.piece)
   const places = placesOf(d)
   const choice = (id: string, label: string, options: Option[], def: string): Question => ({ id, label, kind: 'choice', options, default: def })
+  const spots = spotsOf(d, s)
   const then = turnQuestion(card ? 'Then their turn' : 'then their turn', m.turn)
   const last: Question[] = card ? [then] : [{ id: 'name', label: 'Name', kind: 'text', default: '' }, then]
   const track = trackOf(d, m.to)
   const targets = [
     ...(held && !card && propsOf(comp).length > 0 ? [{ value: '', label: 'A new shared row' }] : !card && mine(d).length === 0 ? [{ value: '', label: 'their Hand' }] : []),
-    ...places.filter(p => p.value !== m.from), ...(card ? opts((d.boards ?? []).filter(b => trackOf(d, b.id))) : []),
+    ...places.filter(p => p.value !== m.from), ...opts((d.boards ?? []).filter(b => trackOf(d, b.id) || boardKindOf(b))),
   ]
-  const to = choice('to', card ? 'To' : 'to', card ? [...targets, ...opts(stepBoards(d))] : targets, m.to)
+  const to = choice('to', card ? 'To' : 'to', targets, m.to)
   // A move between places may offer several, and do something where it arrives.
   const others = places.filter(p => p.value !== m.from && p.value !== m.to)
-  const arrives = effectsQuestion(d, 'When it arrives', m.fx, places.filter(p => p.value === m.to || m.also.includes(p.value)))
-  const more: Question[] = !d.zones.some(z => z.id === m.to) ? [] : [
-    ...(others.length > 0 && (held || when !== 'ask') ? [{ id: 'also', label: 'or', kind: 'multi' as const, options: others, default: m.also }] : []),
+  const arrives = effectsQuestion(d, 'When it arrives', m.fx, spots ? opts([spots]) : places.filter(p => p.value === m.to || m.also.includes(p.value)))
+  const on: Question[] = spots ? [
+    choice('where', 'on', (Object.keys(WHERE) as (keyof typeof WHERE)[]).map(value => ({ value, label: whereWords(value, m.one) })), m.where),
+    yesno('one', 'Only one fits on a space', m.one),
+  ] : []
+  const more: Question[] = !d.zones.some(z => z.id === m.to) && !spots ? [] : [
+    ...on,
+    ...(others.length > 0 && !spots && (held || when !== 'ask') ? [{ id: 'also', label: 'or', kind: 'multi' as const, options: others, default: m.also }] : []),
     ...(arrives ? [arrives] : []),
   ]
   // What the die's faces do comes with its button when the move is made, and is changed on the card.
-  if (track) return [...(card ? [to] : []), ...trackQuestions(d, m).filter(q => card || q.id !== 'rollFx'), ...last]
-  if (card && stepBoards(d).some(b => b.id === m.to)) {
+  if (track) return [...(when !== 'ask' ? [to] : []), ...trackQuestions(d, m).filter(q => card || q.id !== 'rollFx'), ...last]
+  if (card && !spots && stepBoards(d).some(b => b.id === m.to)) {
     const owned = comp?.scope === 'player'
     const q: Question[] = [choice('piece', 'Piece', opts(d.components), m.piece), to]
     if (owned) {
@@ -263,7 +281,7 @@ export function moveQuestions(d: GameDefinition, s: Settings, when: 'card' | 'as
         q.push(yesno('must', 'Must', m.must))
         if (m.turn !== 'on') q.push(yesno('chain', 'Keep going', m.chain))
       }
-      q.push(yesno('mirror', 'Flip for seat 2', m.mirror))
+      q.push(yesno('mirror', 'Player 2 moves the other way', m.mirror))
     }
     const tg = togglesOf(comp)
     if (tg.length > 0) q.push({ id: 'flag', label: 'Second pattern when', kind: 'choice', options: [{ value: '', label: 'Never' }, ...tg.map(t => ({ value: t, label: t }))], default: m.flag })
@@ -276,18 +294,18 @@ export function moveQuestions(d: GameDefinition, s: Settings, when: 'card' | 'as
   q.push(...more)
   if (!card && held && !m.to) q.push({ id: 'spot', label: 'Name of the new row', kind: 'text', default: 'Played' })
   if (!held) {
-    q.push({ ...choice('which', card ? 'Which' : 'Which card', WHICH, m.which), ...(card ? {} : { look: 'buttons' as const }) })
-    if (card && m.which === 'top') {
+    q.push({ ...choice('which', card ? 'Which' : 'Which card', spots ? WHICH.slice(0, 2) : WHICH, m.which), ...(card ? {} : { look: 'buttons' as const }) })
+    if (card && m.which === 'top' && !spots) {
       q.push(choice('many', 'How many', [{ value: 'one', label: 'one' }, { value: 'upto', label: 'up to a number' }, { value: 'fill', label: 'until they have a number' }], str(s, 'many', 'one')))
       if (str(s, 'many', 'one') !== 'one') q.push({ id: 'n', label: 'Number', kind: 'number', min: 1, max: 99, default: m.n })
     }
   }
   if (!card) {
-    const cols = held && m.which === 'choose' ? matchColumns(comp) : []
+    const cols = held && m.which === 'choose' && !spots ? matchColumns(comp) : []
     return [...q, ...last, ...(cols.length > 0 ? [matchQuestion(cols, places.find(p => p.value === m.to)?.label || str(s, 'spot').trim() || 'Played')] : [])]
   }
   const props = propsOf(comp)
-  if (held && m.which === 'choose' && props.length > 0) {
+  if (held && !spots && m.which === 'choose' && props.length > 0) {
     q.push({ id: 'match', label: 'Must match', kind: 'multi', options: props.map(k => ({ value: k, label: k })), default: m.match })
     if (m.match.length > 0) q.push(choice('at', 'of', [{ value: 'first', label: 'The first card there' }, { value: 'last', label: 'The last card there' }], m.at), yesno('ifCan', 'Only if they can', m.ifCan))
     if (m.match.length > 1) q.push(choice('any', 'Match', [{ value: 'any', label: 'Any one' }, { value: 'all', label: 'All' }], m.any ? 'any' : 'all'))
@@ -304,7 +322,7 @@ export function moveQuestions(d: GameDefinition, s: Settings, when: 'card' | 'as
 
 export function generateMove(ctx: GenCtx, s: Settings): Output | { error: string } {
   const m = readMove(ctx.def, s)
-  const r = trackOf(ctx.def, m.to) ? reachTrack(ctx, m) : stepBoards(ctx.def).some(b => b.id === m.to) ? reachPainted(ctx, m) : reachPlace(ctx, m, str(s, 'name').trim())
+  const r = trackOf(ctx.def, m.to) ? reachTrack(ctx, m) : !spotsOf(ctx.def, s) && stepBoards(ctx.def).some(b => b.id === m.to) ? reachPainted(ctx, m) : reachPlace(ctx, m, str(s, 'name').trim())
   if ('error' in r) return r
   const pass = m.turn === 'on' ? '' : `\n${turnLine(m.turn)}`
   const effect = (then: string, log: string): string => `${r.head}move(${r.what}, ${r.dest});\n${then}log(me.name + ${log});${r.after}${pass}`
@@ -317,11 +335,14 @@ export const moveKind: BlockKind = {
   // What it writes reads other moves (a draw asks whether anything can be played).
   derived: true,
   line: (d, s) => (trackOf(d, str(s, 'to')) ? trackLine(d, s) : null),
-  // Asked from a piece or a board it moves on a grid or hex board; else it draws from a pile into a hand.
+  // Asked from a piece or a board it moves pieces that are on a grid or hex board; else it draws from a pile into a hand.
   start(d, who) {
     if (!who?.piece) return mine(d).length === 0 || shared(d).length === 0 ? { reason: 'Add a hand and a pile first' } : { set: seedMove(d) }
-    const board = who.board ?? stepBoards(d)[0]?.id
-    return board ? { set: seedMove(d, { to: board, piece: who.piece }) } : { reason: 'Add a grid or hex board first' }
+    const boards = stepBoards(d).filter(b => !who.board || b.id === who.board)
+    if (boards.length === 0) return { reason: 'Add a grid or hex board first' }
+    // Pieces get onto a board by the set-up or by a move from a place.
+    const on = boards.find(b => validBlocks(d).some(x => x.set.piece === who.piece && (x.kind === 'place' ? x.set.board === b.id : x.kind === MOVE && x.set.to === b.id)))
+    return on ? { set: seedMove(d, { to: on.id, piece: who.piece }) } : { reason: 'Put a piece on the board first' }
   },
   controls: (d, s) => moveQuestions(d, s, 'card'),
   generate: generateMove,

@@ -54,7 +54,7 @@ function MovePrompt({ offer, text, yes, no }: Ask) {
   const [typed, setTyped] = useState<string | null>(null)
   const along = offer.moveId ? null : trackOffer(def, offer)
   const from = String(answers.from ?? offer.from)
-  const set: Settings = { ...seedMove(def, along ? { to: along.board, piece: along.piece } : { from, to: offer.to }), ...answers }
+  const set: Settings = { ...seedMove(def, along ? { to: along.board, piece: along.piece } : { from, to: String(answers.to ?? offer.to ?? '') }), ...answers }
   const info = offerInfo(def, offer, answers)
   const total = info.total
   const limit = typed ?? String(total?.limit ?? '')

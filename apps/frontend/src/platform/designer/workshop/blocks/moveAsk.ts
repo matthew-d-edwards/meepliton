@@ -18,7 +18,7 @@ import { type Fx, type Turn, fxLines, fxOfSettings } from './mech/effects'
 import { KEEP } from './mech/keepRule'
 import { propsOf } from './mech/kit'
 import { PRESS, pressLines, rollAsk } from './mech/press'
-import { MOVE, isPlayer, pieceName, readMove, seedMove, startSpace, trackLine, trackOf } from './mech/move'
+import { MOVE, isPlayer, pieceName, readMove, seedMove, spotsOf, startSpace, trackLine, trackOf, whereWords } from './mech/move'
 import type { Settings } from './types'
 
 /** What the person said when the move is made. `set` is what they answered of the move's own settings (and the name of a new row). */
@@ -109,7 +109,7 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
     const cur = onto ? d : withHand(d, o)
     const { spot, ...answered } = a.set ?? {}
     const set: Settings = {
-      ...seedMove(cur, onto ? { to: onto.board, piece: onto.piece } : o), ...answered,
+      ...seedMove(cur, onto ? { to: onto.board, piece: onto.piece } : { ...o, to: String(answered.to ?? o.to ?? '') }), ...answered,
       turn: a.turn, ...(a.name.trim() ? { name: a.name.trim() } : {}), ...(o.stage ? { stage: o.stage } : {}),
     }
     const { from, to, piece } = readMove(cur, set)
@@ -172,6 +172,8 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
         out = kept.def
         also.push(`When a card leaves ${zoneName(out, from)}: filled back to ${refill.n} from ${zoneName(out, refill.pile)}`)
       }
+      const spots = spotsOf(out, set)
+      if (spots) also.push(`On ${whereWords(m.where, m.one)} of ${spots.label || spots.id}`)
       also.push(...fxLines(out, m.fx))
       if (m.match.length > 0) also.push(`Only if it matches the ${m.match.join(' or ')} of the ${m.at} card in ${zoneName(out, m.to)}${m.ifCan ? ', when they can' : ''}`)
     }
@@ -212,6 +214,8 @@ export function offerText(def: GameDefinition, o: Offer): string {
   const t = trackOffer(def, o)
   if (t) return `Let players move a ${pieceName(t.piece)} along ${(def.boards ?? []).find(b => b.id === t.board)?.label || t.board}?`
   if (o.pick) return `Let players move a ${pieceWord(def, o.from)}?`
+  const board = (def.boards ?? []).find(b => b.id === o.to)
+  if (board) return `Let players put a ${pieceWord(def, o.from)} from ${isPlayer(def, o.from) ? 'their ' : ''}${zoneName(def, o.from)} on ${board.label || spaced(board.id)}?`
   if (!isPlayer(def, o.from)) return `Let players draw from ${zoneName(def, o.from)}?`
   // Pieces with nothing written on them are moved, not played.
   const word = pieceWord(def, o.from)

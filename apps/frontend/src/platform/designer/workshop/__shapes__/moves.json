@@ -1286,6 +1286,81 @@
     }
    ]
   },
+  "spot": {
+   "schemaVersion": 5,
+   "meta": {
+    "name": "Shapes",
+    "minPlayers": 2,
+    "maxPlayers": 3,
+    "teams": "none"
+   },
+   "components": [
+    {
+     "id": "tile",
+     "zone": "tiles",
+     "scope": "player",
+     "count": 3
+    },
+    {
+     "id": "stone",
+     "zone": "bag",
+     "count": 4
+    }
+   ],
+   "zones": [
+    {
+     "id": "tiles",
+     "scope": "player",
+     "visibility": "public",
+     "layout": "row"
+    },
+    {
+     "id": "bag",
+     "scope": "shared",
+     "visibility": "public",
+     "layout": "pile"
+    }
+   ],
+   "vars": [
+    {
+     "id": "score",
+     "scope": "player",
+     "initial": 0,
+     "label": "Score"
+    },
+    {
+     "id": "points",
+     "scope": "player",
+     "initial": 0,
+     "label": "Points",
+     "min": 0
+    }
+   ],
+   "functions": [],
+   "rules": [],
+   "actions": [],
+   "setup": "",
+   "phases": [
+    {
+     "id": "play",
+     "label": "Play",
+     "active": "current",
+     "prompt": "",
+     "actions": []
+    }
+   ],
+   "view": {},
+   "boards": [
+    {
+     "id": "board",
+     "generate": {
+      "kind": "grid",
+      "rows": 5,
+      "cols": 5
+     }
+    }
+   ]
+  },
   "gridMoved": {
    "schemaVersion": 5,
    "meta": {
@@ -6883,6 +6958,368 @@
       }
      ],
      "effect": "move(card, to);\nif (to == forest) {\n  me.wood -= 1;\n}\nlog(me.name + \" moves a worker to \" + (to == forest ? \"forest\" : \"mine\") + \".\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "spot, any empty space": {
+   "base": "spot",
+   "runsOut": true,
+   "actions": [
+    {
+     "id": "tilePlay",
+     "label": "Place a tile",
+     "params": [
+      {
+       "name": "card",
+       "label": "Tile",
+       "from": "me.tiles"
+      },
+      {
+       "name": "to",
+       "label": "Space",
+       "from": "filter(spaces(board), s => count(s) == 0)"
+      }
+     ],
+     "input": {
+      "drag": {
+       "piece": "card",
+       "to": "to"
+      },
+      "gesture": "doubleClick"
+     },
+     "require": [],
+     "effect": "move(card, to);\nlog(me.name + \" places a tile on \" + to.label + \".\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "spot, any space": {
+   "base": "spot",
+   "runsOut": true,
+   "actions": [
+    {
+     "id": "tilePlay",
+     "label": "Place a tile",
+     "params": [
+      {
+       "name": "card",
+       "label": "Tile",
+       "from": "me.tiles"
+      },
+      {
+       "name": "to",
+       "label": "Space",
+       "from": "spaces(board)"
+      }
+     ],
+     "input": {
+      "drag": {
+       "piece": "card",
+       "to": "to"
+      },
+      "gesture": "doubleClick"
+     },
+     "require": [],
+     "effect": "move(card, to);\nlog(me.name + \" places a tile on \" + to.label + \".\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "spot, next to one of their own": {
+   "base": "spot",
+   "runsOut": true,
+   "actions": [
+    {
+     "id": "tilePlay",
+     "label": "Place a tile",
+     "params": [
+      {
+       "name": "card",
+       "label": "Tile",
+       "from": "me.tiles"
+      },
+      {
+       "name": "to",
+       "label": "Space",
+       "from": "filter(spaces(board), s => count(s) == 0 and any(linked(s), n => any(n, x => x.owner == me)))"
+      }
+     ],
+     "input": {
+      "drag": {
+       "piece": "card",
+       "to": "to"
+      },
+      "gesture": "doubleClick"
+     },
+     "require": [],
+     "effect": "move(card, to);\nlog(me.name + \" places a tile on \" + to.label + \".\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "spot, next to any piece, more than one fits": {
+   "base": "spot",
+   "runsOut": true,
+   "actions": [
+    {
+     "id": "tilePlay",
+     "label": "Place a tile",
+     "params": [
+      {
+       "name": "card",
+       "label": "Tile",
+       "from": "me.tiles"
+      },
+      {
+       "name": "to",
+       "label": "Space",
+       "from": "filter(spaces(board), s => any(linked(s), n => count(n) > 0))"
+      }
+     ],
+     "input": {
+      "drag": {
+       "piece": "card",
+       "to": "to"
+      },
+      "gesture": "doubleClick"
+     },
+     "require": [],
+     "effect": "move(card, to);\nlog(me.name + \" places a tile on \" + to.label + \".\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "spot, a point for each of their own next to it": {
+   "base": "spot",
+   "runsOut": true,
+   "actions": [
+    {
+     "id": "tilePlay",
+     "label": "Place a tile",
+     "params": [
+      {
+       "name": "card",
+       "label": "Tile",
+       "from": "me.tiles"
+      },
+      {
+       "name": "to",
+       "label": "Space",
+       "from": "filter(spaces(board), s => count(s) == 0)"
+      }
+     ],
+     "input": {
+      "drag": {
+       "piece": "card",
+       "to": "to"
+      },
+      "gesture": "doubleClick"
+     },
+     "require": [],
+     "effect": "move(card, to);\nme.score += count(flatten(linked(to)), x => x.kind == \"tile\" and x.owner == me);\nlog(me.name + \" places a tile on \" + to.label + \".\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "spot, two for each of any piece around it": {
+   "base": "spot",
+   "runsOut": true,
+   "actions": [
+    {
+     "id": "tilePlay",
+     "label": "Place a tile",
+     "params": [
+      {
+       "name": "card",
+       "label": "Tile",
+       "from": "me.tiles"
+      },
+      {
+       "name": "to",
+       "label": "Space",
+       "from": "filter(spaces(board), s => count(s) == 0)"
+      }
+     ],
+     "input": {
+      "drag": {
+       "piece": "card",
+       "to": "to"
+      },
+      "gesture": "doubleClick"
+     },
+     "require": [],
+     "effect": "move(card, to);\nme.score += 2 * count(flatten(filter(spaces(board), n => n != to and abs(n.row - to.row) <= 1 and abs(n.col - to.col) <= 1)));\nlog(me.name + \" places a tile on \" + to.label + \".\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "spot, lose one for each of another player’s next to it": {
+   "base": "spot",
+   "runsOut": true,
+   "actions": [
+    {
+     "id": "tilePlay",
+     "label": "Place a tile",
+     "params": [
+      {
+       "name": "card",
+       "label": "Tile",
+       "from": "me.tiles"
+      },
+      {
+       "name": "to",
+       "label": "Space",
+       "from": "filter(spaces(board), s => count(s) == 0)"
+      }
+     ],
+     "input": {
+      "drag": {
+       "piece": "card",
+       "to": "to"
+      },
+      "gesture": "doubleClick"
+     },
+     "require": [],
+     "effect": "move(card, to);\nme.points = max(me.points - count(flatten(linked(to)), x => x.kind == \"tile\" and x.owner != me), 0);\nlog(me.name + \" places a tile on \" + to.label + \".\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "spot, a point for each in their place": {
+   "base": "spot",
+   "runsOut": true,
+   "actions": [
+    {
+     "id": "tilePlay",
+     "label": "Place a tile",
+     "params": [
+      {
+       "name": "card",
+       "label": "Tile",
+       "from": "me.tiles"
+      },
+      {
+       "name": "to",
+       "label": "Space",
+       "from": "filter(spaces(board), s => count(s) == 0)"
+      }
+     ],
+     "input": {
+      "drag": {
+       "piece": "card",
+       "to": "to"
+      },
+      "gesture": "doubleClick"
+     },
+     "require": [],
+     "effect": "move(card, to);\nme.score += count(me.tiles, x => x.kind == \"tile\");\nlog(me.name + \" places a tile on \" + to.label + \".\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "spot, a point for each anyone holds": {
+   "base": "spot",
+   "runsOut": true,
+   "actions": [
+    {
+     "id": "tilePlay",
+     "label": "Place a tile",
+     "params": [
+      {
+       "name": "card",
+       "label": "Tile",
+       "from": "me.tiles"
+      },
+      {
+       "name": "to",
+       "label": "Space",
+       "from": "filter(spaces(board), s => count(s) == 0)"
+      }
+     ],
+     "input": {
+      "drag": {
+       "piece": "card",
+       "to": "to"
+      },
+      "gesture": "doubleClick"
+     },
+     "require": [],
+     "effect": "move(card, to);\nme.score += count(flatten(map(players, p => p.tiles)), x => x.kind == \"tile\");\nlog(me.name + \" places a tile on \" + to.label + \".\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "spot, a point for each in a shared place": {
+   "base": "spot",
+   "runsOut": true,
+   "actions": [
+    {
+     "id": "tilePlay",
+     "label": "Place a tile",
+     "params": [
+      {
+       "name": "card",
+       "label": "Tile",
+       "from": "me.tiles"
+      },
+      {
+       "name": "to",
+       "label": "Space",
+       "from": "filter(spaces(board), s => count(s) == 0)"
+      }
+     ],
+     "input": {
+      "drag": {
+       "piece": "card",
+       "to": "to"
+      },
+      "gesture": "doubleClick"
+     },
+     "require": [],
+     "effect": "move(card, to);\nme.score += count(bag, x => x.kind == \"stone\");\nlog(me.name + \" places a tile on \" + to.label + \".\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "spot, from a shared pile": {
+   "base": "spot",
+   "runsOut": true,
+   "actions": [
+    {
+     "id": "move",
+     "label": "Place a stone",
+     "params": [
+      {
+       "name": "to",
+       "label": "Space",
+       "from": "filter(spaces(board), s => count(s) == 0)"
+      }
+     ],
+     "require": [],
+     "effect": "move(take(reverse(bag), 1), to);\nlog(me.name + \" places a stone on \" + to.label + \".\");\ncurrent = next(me);"
     }
    ],
    "functions": [],

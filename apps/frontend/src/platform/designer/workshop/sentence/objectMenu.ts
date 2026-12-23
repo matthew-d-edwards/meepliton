@@ -22,7 +22,7 @@ export { dieSets }
 import { bindElem, elemKindOf, listChoices, typeOf, varType } from './slotTypes'
 import { formulaCondition } from './Formula'
 import { plainWords } from './plainText'
-import { MOVE, pieceName, trackOf } from '../blocks/mech/move'
+import { MOVE, pieceName, stepBoards, trackOf } from '../blocks/mech/move'
 import { kindOf, kindsIn } from '../blocks/registry'
 import { namesIn } from '../blocks/movesOf'
 import type { Settings } from '../blocks/types'
@@ -336,7 +336,7 @@ function boardActions(env: Env, id: string): Starter<Stmt>[] {
   for (const h of supplies) {
     if (noPlayerHere(env)) continue
     const t = target(to => dealFromTop(get(ref('me'), h), to, 1))
-    if (t.make || t.makeWith) out.push({ id: `putTop-${h}-${id}`, canDo: true, label: `Put the top ${noun} of ${zoneLabel(env.def, h)} on a space`, ...t })
+    if (t.make || t.makeWith) out.push({ id: `putTop-${h}-${id}`, label: `Put the top ${noun} of ${zoneLabel(env.def, h)} on a space`, ...t })
   }
   return out
 }
@@ -845,7 +845,7 @@ export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }):
       if (trackOf(def, obj.id) && last !== undefined) for (const c of def.components.filter(c => c.scope === 'player')) out.push(blockEnd(`all-${c.id}`, 'All get there', `All of a player\u2019s ${pieceName(c.id)}s are on the last space of ${name}`, 'end.all', { piece: c.id, place: obj.id }, 'they win'))
       if (lineBoards(def).some(b => b.id === obj.id)) {
         if (def.components.some(c => c.scope === 'player')) out.push(blockEnd('line', 'Gets in a row', `Someone gets 3 in a row on ${name}`, 'end.line', { board: obj.id, n: 3 }, ''))
-        out.push(blockEnd('full', 'Is full', `${name} is full \u2014 nobody wins`, 'end.full', { board: obj.id }, ''))
+        out.push(blockEnd('full', 'Is full', `${name} is full`, 'end.full', { board: obj.id }, ''))
       }
       return out
     }
@@ -1015,6 +1015,13 @@ export function canDoOf(def: GameDefinition, obj: { kind: ObjKind; id: string })
     case 'board': {
       const pieces = def.components.filter(c => dieSets(def).every(d => d.id !== c.id))
       for (const c of pieces) along(c.id, obj.id)
+      // Pieces that wait in a place are put onto a grid or hex board by the one question about a move.
+      if (stepBoards(def).some(b => b.id === obj.id)) {
+        for (const c of pieces) {
+          const z = def.zones.find(x => x.id === c.zone && x.id !== 'table')
+          if (z) out.push({ id: `offer-onto-${c.id}`, label: `Place a ${singular(spaced(c.id)).toLowerCase()} from ${z.scope === 'player' ? 'their ' : ''}${zoneLabel(def, z.id)} on ${def.boards?.find(b => b.id === obj.id)?.label || spaced(obj.id)}`, detail: `${TAKE_WORDS}, place, put`, offer: { from: z.id, to: obj.id }, same: `move:${z.id}` })
+        }
+      }
       // A track's move is the one above; the painted Move is for grid and hex boards.
       if (def.boards?.find(b => b.id === obj.id)?.generate?.kind !== 'track') for (const c of pieces) verbs(c.id, obj.id, t => (pieces.length > 1 ? `${t} ${lowerFirst(spaced(c.id))}` : t))
       steps(x => x.canDo === true)

@@ -99,7 +99,7 @@ function StepSettings({ s, ph, i, last }: { s: Shared; ph: PhaseDef; i: number; 
       <StepWho def={def} stageId={ph.id} update={update} readOnly={readOnly} />
       {!readOnly && (
         <div className="dz-ri-adds">
-          <button type="button" className="dz-quiet" onClick={() => openLibrary()}>Ready-made parts</button>
+          <button type="button" className="dz-quiet" onClick={() => openLibrary()}>Extra rules</button>
           {others.length > 0 && (
             <div className="dz-allow">
               <label htmlFor={selectId} className="sr-only">Allow an existing move here</label>
@@ -214,7 +214,7 @@ export function RulesSection(props: SectionProps) {
   const flow = useMemo(() => buildFlow(def), [def])
   const ov = useMemo(() => overviewOf(def), [def])
   const stages = useMemo(() => ov.steps.flatMap(st => def.phases.filter(p => p.id === st.id).map(ph => ({ ph, moves: st.moves }))), [def, ov])
-  const stuckOf = (id: string): string | null => { const f = flow.stages.find(x => x.id === id); return def.phases.length < 2 ? null : f?.reached === 'no' ? 'nothing leads here' : f?.stuck ? 'no way on' : null }
+  const stuckOf = (id: string): string | null => { const f = flow.stages.find(x => x.id === id); return def.phases.length < 2 ? null : f?.reached === 'no' ? 'nothing leads here' : f?.stuck ? 'the turn never leaves it' : null }
 
   // Choosing something elsewhere (a problem, the palette, a chip) opens its line here and brings it into view.
   const selKey = thingKey(selected)

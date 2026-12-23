@@ -10,7 +10,7 @@ import type { Starter } from './sentence/objectMenu'
 export const LEVEL_MAX = 10
 /** Here holds at most this many rows. */
 export const HERE_MAX = 3
-export const WORK_LABEL = 'Work it out'
+export const WORK_LABEL = 'Calculate'
 
 export interface PickNode<T = unknown> {
   id: string

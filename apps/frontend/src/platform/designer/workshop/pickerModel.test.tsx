@@ -42,7 +42,7 @@ describe('a long level', () => {
     expect(rows.slice(0, 2).map(r => [r.label, r.band])).toEqual([['Corner', 'Here'], ['Huts left', 'Here']])
     expect(rows.find(r => r.label === 'Places')?.count).toBe(12)
     expect(rows.find(r => r.label === 'Values')?.count).toBe(13)
-    expect(rows.find(r => r.label === 'Work it out')?.open).toHaveLength(2)
+    expect(rows.find(r => r.label === 'Calculate')?.open).toHaveLength(2)
   })
   it('keeps at most two Make rows by folding more into one', () => {
     expect(rows.filter(r => /^Make/.test(r.label)).length).toBe(1)

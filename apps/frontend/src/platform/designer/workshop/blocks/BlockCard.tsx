@@ -6,7 +6,7 @@ import { commitBlock } from './commitBlock'
 import { changeSettings, detachBlock, removeBlock, removalRisk, resetBlock, statusOf, type ModelResult } from './blockModel'
 import { kindOf } from './registry'
 import type { Question } from './types'
-import { CMPS, END, type Cmp, type Fx, type When, paid, rowWords, whenKey } from './mech/effects'
+import { CMPS, END, WHOSE, type Cmp, type Fx, type When, paid, rowWords, whenKey } from './mech/effects'
 import '../problems.css'
 import type { BlockStatus, Settings } from './types'
 import { Choice } from '../Also'
@@ -69,6 +69,10 @@ function Effects({ q, fx, disabled, onChange }: { q: Extract<Question, { kind: '
               {f.how === '' && <option value="">choose…</option>}{q.hows.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
             {(f.how === 'add' || f.how === 'set') && <NumberField q={{ kind: 'number', id: 'n', label: f.how === 'set' ? 'to' : 'change', min: -999, max: 999, default: null }} value={f.n} disabled={disabled} onCommit={(n, typing) => set({ n }, typing)} />}
+            {f.how === 'add' && q.each && <label className="dz-bk-check"><input type="checkbox" checked={!!f.each} onChange={e => set({ each: e.target.checked ? { whose: q.each!.own ? 'own' : 'any', piece: q.each!.pieces[0].value, where: q.each!.where[0].value } : undefined })} /><span>for each</span></label>}
+            {f.each && q.each && ([['whose', 'Whose', WHOSE], ['piece', 'Which piece', q.each.pieces], ['where', 'Where', q.each.where]] as const).map(([k, name, list]) => (
+              <select key={k} aria-label={name} value={f.each![k]} onChange={e => set({ each: { ...f.each!, [k]: e.target.value } })}>{list.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
+            ))}
             <button type="button" className="dz-quiet" aria-label="Remove" onClick={() => onChange(fx.filter((_, j) => j !== i))}>{'\u00D7'}</button>
             {least !== null && v && <label className="dz-bk-check"><input type="checkbox" checked={f.need !== false} onChange={e => set({ need: e.target.checked })} /><span>only with at least {v.min + least} {v.label}</span></label>}
           </span>

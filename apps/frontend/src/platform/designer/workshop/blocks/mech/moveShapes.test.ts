@@ -67,6 +67,11 @@ const BASES: Record<string, GameDefinition> = {
   grid: board('grid'), hex: board('hex'), gridShared: board('grid', true),
 }
 
+// Tiles in front of each player and an empty board: what a move from a place onto it writes.
+BASES.spot = game({
+  components: [{ id: 'tile', zone: 'tiles', scope: 'player', count: 3 }, { id: 'stone', zone: 'bag', count: 4 }], zones: [zone('tiles', 'player'), zone('bag', 'shared', 'public', 'pile')], vars: [num('score', 0), { ...num('points', 0), min: 0 }],
+  boards: [{ id: 'board', generate: { kind: 'grid', rows: 5, cols: 5 } }],
+})
 BASES.gridMoved = add(BASES.grid, 'move', { piece: 'man', from: 'bag', to: 'board', offs: [[-1, 0]], mode: 'step', turn: 'ends' })
 
 BASES.purse = game({ ...workerTable, vars: [num('wood', 1), num('score', 0)], zones: [zone('forest', 'shared'), zone('mine', 'shared'), zone('supply', 'player')] })
@@ -159,6 +164,22 @@ export const ROWS: Row[] = [
   ['worker, a cost with enough only', 'purse', 'move', { piece: 'worker', from: 'supply', to: 'forest', also: ['mine'], fx: [{ at: 'forest', value: 'wood', how: 'add', n: -1 }] }],
 ]
 
+const spot = (name: string, set: Settings): Row => [name, 'spot', 'move', { piece: 'tile', from: 'tiles', to: 'board', turn: 'ends', ...set }]
+const scores = (each: Record<string, string>, n = 1, value = 'score'): Settings => ({ fx: [{ at: 'board', value, how: 'add', n, each }] })
+ROWS.push(
+  spot('spot, any empty space', {}),
+  spot('spot, any space', { one: false }),
+  spot('spot, next to one of their own', { where: 'own' }),
+  spot('spot, next to any piece, more than one fits', { where: 'near', one: false }),
+  spot('spot, a point for each of their own next to it', scores({ whose: 'own', piece: 'tile', where: 'next' })),
+  spot('spot, two for each of any piece around it', scores({ whose: 'any', piece: '', where: 'around' }, 2)),
+  spot('spot, lose one for each of another player\u2019s next to it', scores({ whose: 'other', piece: 'tile', where: 'next' }, -1, 'points')),
+  spot('spot, a point for each in their place', scores({ whose: 'own', piece: 'tile', where: 'tiles' })),
+  spot('spot, a point for each anyone holds', scores({ whose: 'any', piece: 'tile', where: 'tiles' })),
+  spot('spot, a point for each in a shared place', scores({ whose: 'any', piece: 'stone', where: 'bag' })),
+  ['spot, from a shared pile', 'spot', 'move', { piece: 'stone', from: 'bag', to: 'board', turn: 'ends' }],
+)
+
 const press = (name: string, set: Settings, base = 'die'): Row => [name, base, 'press', set]
 export const ENDS: Row[] = [
   press('button, a cost', { fx: [{ value: 'wood', how: 'add', n: -1 }, { value: 'score', how: 'add', n: 1 }] }, 'purse'),
@@ -205,6 +226,8 @@ const absorbedRow = (): Written => {
 }
 /** Rows whose game may come to a state with nothing to do: nothing in them ends it or passes the turn. */
 const RUNS_OUT = [
+  'spot, any empty space', 'spot, any space', 'spot, next to one of their own', 'spot, next to any piece, more than one fits', 'spot, a point for each of their own next to it', 'spot, two for each of any piece around it',
+  'spot, lose one for each of another player\u2019s next to it', 'spot, a point for each in their place', 'spot, a point for each anyone holds', 'spot, a point for each in a shared place', 'spot, from a shared pile',
   'two costs on one value', 'a move that leaves them finished',
   'play, two places that must match', 'worker, a cost with enough only', 'play, wild that names, two places, only if', 'draw all into a limited place', 'worker, two spots that change values',
   'button, a cost', 'draw one they choose', 'draw one they choose, goes on', 'draw up to 3', 'draw up to 3, goes on', 'draw up to 3 into a limited place', 'draw up to 5', 'draw, ends, stops when empty', 'draw, goes on',
