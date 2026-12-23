@@ -1,7 +1,7 @@
 // The one question about a shared place that fills: asked when a card is first played into it, and from the place's "When…" list.
 import { useState } from 'react'
 import { Dialog } from '../ui'
-import { openAfterAll } from './afterAllOpen'
+import { openAfterAll } from './ask'
 import { type FillAnswer, applyFill, highNumber, suitColumns } from './blocks/mech/fill'
 import { mine, shared } from './blocks/mech/kit'
 import { useWorkshop } from './ctx'

@@ -9,7 +9,7 @@ import { Picker } from '../Picker'
 import type { PickNode } from '../pickerModel'
 import { baseEnv } from '../sentence/env'
 import { CanEntry, ObjKind, canDoOf, missingVerbs, objectsOf } from '../sentence/objectMenu'
-import { openOffer } from '../offerOpen'
+import { ask, below, openOffer, useAsked } from '../ask'
 import { type AddWhere, addCmd, addItem } from '../palette/items'
 import { dealAtStart } from '../drawer/startWith'
 import { doneAdded, doneStep, ensureDone, withAlso } from '../done'
@@ -102,12 +102,7 @@ export function pickMove(ws: WorkshopCtx, n: PickNode<CanEntry | null>, stage: s
 
 // The one route to a new move: every "Add a move" (the Rules page, a step, the top bar's fix, the palette) opens this list on the same rows
 // as a thing's "Players can… +". Nothing makes a blank move.
-const OPEN = 'dz-open-add-move'
-interface OpenAt { stage: string | undefined; at: { x: number; y: number } }
-export function openAddMove(stage: string | undefined, from: HTMLElement | { x: number; y: number }): void {
-  const at = 'getBoundingClientRect' in from ? (r => ({ x: r.left, y: r.bottom + 4 }))(from.getBoundingClientRect()) : from
-  window.dispatchEvent(new CustomEvent<OpenAt>(OPEN, { detail: { stage, at } }))
-}
+export const openAddMove = (stage: string | undefined, from: HTMLElement | { x: number; y: number }): void => ask('addMove', { stage, at: below(from) })
 
 /**
  * A second step of the turn: what would end the turn after the first step keeps it and moves on, and what ends it after the second goes
@@ -125,7 +120,7 @@ export function thenStep(def: GameDefinition, firstId: string): { def: GameDefin
 /** Mounted once in the Workshop: the list every "Add a move" opens. */
 export function AddMovePicker(): ReactNode {
   const ws = useWorkshop()
-  const [open, setOpen] = useState<OpenAt | null>(null)
+  const [open, setOpen] = useAsked('addMove')
   const [start, setStart] = useState('')
   const nodes = useMemo(() => addMoveNodes(ws.def), [ws.def])
   // A turn that has a move already: is the new one instead of it, or after it? Asked once the new one is picked, while the turn is one step.
@@ -134,11 +129,7 @@ export function AddMovePicker(): ReactNode {
   const has = ws.def.actions.filter(a => only?.actions?.includes(a.id))
   // A roll that only serves a drag or key move is not named beside it.
   const first = (has.some(a => a.input) ? has.filter(a => a.input) : has).map(a => a.label || a.id).join(' or ')
-  useEffect(() => {
-    const on = (e: Event): void => { setStart(''); setPicked(null); setOpen((e as CustomEvent<OpenAt>).detail) }
-    window.addEventListener(OPEN, on)
-    return () => window.removeEventListener(OPEN, on)
-  }, [])
+  useEffect(() => { setStart(''); setPicked(null) }, [open])
   if (!open) return null
   const close = (): void => setOpen(null)
   if (picked && only) {

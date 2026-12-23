@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useWorkshop } from '../ctx'
-import type { Offer } from '../offerOpen'
+import type { Offer } from '../ask'
 import { OfferAnswer, askFor, freeType, makeOffered } from '../try/freeMove'
 import { TestTab } from '../../tabs/TestTab'
 import { useMediaQuery } from '../../ui'

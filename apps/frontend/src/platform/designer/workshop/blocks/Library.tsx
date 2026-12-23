@@ -1,7 +1,7 @@
 // The mechanics library: ready-made blocks as tiles (with chips to narrow them), and the cards of the ones already in the game.
 // Wiring: render `<Library />` once in the Rules section (it shows the placed cards) and call `openLibrary()` from the Add menu
-// (or `openLibrary('cards')` to open it on a chip). The tiles open in a dialog; choosing one adds the block and closes it.
-import { useEffect, useMemo, useState } from 'react'
+// The tiles open in a dialog; choosing one adds the block and closes it.
+import { useMemo, useState } from 'react'
 import { Dialog } from '../../ui'
 import { useWorkshop } from '../ctx'
 import type { CmdResult } from '../commands'
@@ -11,22 +11,19 @@ import { commitBlock } from './commitBlock'
 import { addBlock, blocksOf, changeSettings, detachBlock, removeBlock, removalRisk, resetBlock, statusOf, type ModelResult } from './blockModel'
 import { kindOf, kindsIn } from './registry'
 import { applyNeed, needOf, type NeedKind } from './tileFix'
+import { ask, useAsked } from '../ask'
 import type { LibTag } from './types'
 import './blocks.css'
 import './library.css'
 
-const OPEN = 'dz-open-library'
 const CHIPS: { tag: LibTag; label: string }[] = [{ tag: 'turns', label: 'Turns' }, { tag: 'cards', label: 'Cards' }, { tag: 'score', label: 'Score' }]
 
-/** Open the library, optionally on one chip. Safe to call when no `<Library>` is mounted (nothing happens). */
-export function openLibrary(tag?: LibTag): void {
-  window.dispatchEvent(new CustomEvent<LibTag | null>(OPEN, { detail: tag ?? null }))
-}
+export const openLibrary = (): void => ask('library', true)
 
-function Tiles({ onDone, start }: { onDone: () => void; start: LibTag | null }) {
+function Tiles({ onDone }: { onDone: () => void }) {
   const ws = useWorkshop()
   const { def } = ws
-  const [chip, setChip] = useState<LibTag | null>(start)
+  const [chip, setChip] = useState<LibTag | null>(null)
   const kinds = kindsIn('mech').filter(k => chip === null || k.lib === chip)
   const startable = useMemo(() => Object.fromEntries(kindsIn('mech').map(k => [k.kind, k.start(def)])), [def])
   const GO_THERE: NeedKind[] = ['column', 'toggle']
@@ -67,15 +64,10 @@ function Tiles({ onDone, start }: { onDone: () => void; start: LibTag | null }) 
   )
 }
 
-export function Library({ button = false }: { /** Show a "+ Ready-made" button of its own (for screens that have no Add menu). */ button?: boolean }) {
+export function Library() {
   const ws = useWorkshop()
   const { def, readOnly } = ws
-  const [open, setOpen] = useState<{ tag: LibTag | null } | null>(null)
-  useEffect(() => {
-    const on = (e: Event): void => { if (!readOnly) setOpen({ tag: (e as CustomEvent<LibTag | null>).detail ?? null }) }
-    window.addEventListener(OPEN, on)
-    return () => window.removeEventListener(OPEN, on)
-  }, [readOnly])
+  const [open, setOpen] = useAsked('library')
 
   const placed = blocksOf(def).filter(b => kindOf(b.kind)?.group === 'mech')
   const run = (label: string, fn: (d: typeof def) => ModelResult, coalesce?: string): void => {
@@ -98,10 +90,9 @@ export function Library({ button = false }: { /** Show a "+ Ready-made" button o
           })}
         </ul>
       )}
-      {button && !readOnly && <button type="button" className="btn btn-secondary dz-tap dz-lib-add" onClick={() => setOpen({ tag: null })}>+ Ready-made</button>}
-      {open && (
+      {open && !readOnly && (
         <Dialog title="Ready-made parts" onClose={() => setOpen(null)} wide>
-          <Tiles start={open.tag} onDone={() => setOpen(null)} />
+          <Tiles onDone={() => setOpen(null)} />
         </Dialog>
       )}
     </section>

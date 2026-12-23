@@ -5,7 +5,7 @@ import type { GameDefinition } from '../../../engine/types'
 import { Dialog } from '../ui'
 import { useWorkshop } from './ctx'
 import { DEFAULT_STOP, FINISHED, applyEnd, askedAfter, selfPlayers, winChoices } from './afterAll'
-import { AFTER_ALL_OPEN, type AfterAllMode } from './afterAllOpen'
+import { useAsked, type AfterAllMode } from './ask'
 import { FillAsk } from './FillAsk'
 import { filledBy } from './blocks/mech/fill'
 import './makePrompt.css'
@@ -13,7 +13,7 @@ import './makePrompt.css'
 /** Mounted once in the Workshop. */
 export function AfterAll(): ReactNode {
   const ws = useWorkshop()
-  const [ask, setAsk] = useState<{ mode: AfterAllMode; place?: string; why?: string } | null>(null)
+  const [about, setAsk] = useAsked('afterAll')
   const prev = useRef<GameDefinition>(ws.def)
   const asked = useRef(new Set<string>())
   useEffect(() => {
@@ -26,14 +26,9 @@ export function AfterAll(): ReactNode {
     if (z && !asked.current.has(z)) { asked.current.add(z); setAsk({ mode: 'deal', place: z, why: `You added something that puts cards into ${ws.def.zones.find(x => x.id === z)?.label || z}` }) }
     const f = filledBy(was, ws.def)
     if (f && !asked.current.has(f)) { asked.current.add(f); setAsk({ mode: 'fill', place: f, why: `You added a move that plays into ${ws.def.zones.find(x => x.id === f)?.label || f}` }) }
-  }, [ws.def, ws.readOnly])
-  useEffect(() => {
-    const on = (e: Event): void => setAsk((e as CustomEvent<{ mode: AfterAllMode; place?: string; why?: string }>).detail)
-    window.addEventListener(AFTER_ALL_OPEN, on)
-    return () => window.removeEventListener(AFTER_ALL_OPEN, on)
-  }, [])
-  if (ask?.mode === 'fill') return <FillAsk place={ask.place ?? ''} why={ask.why} onClose={() => setAsk(null)} />
-  return ask ? <AfterAllDialog mode={ask.mode} place={ask.place} why={ask.why} onClose={() => setAsk(null)} /> : null
+  }, [ws.def, ws.readOnly, setAsk])
+  if (about?.mode === 'fill') return <FillAsk place={about.place ?? ''} why={about.why} onClose={() => setAsk(null)} />
+  return about ? <AfterAllDialog {...about} onClose={() => setAsk(null)} /> : null
 }
 
 function AfterAllDialog({ mode, place, why, onClose }: { mode: AfterAllMode; place?: string; why?: string; onClose: () => void }) {

@@ -1,9 +1,9 @@
 // The one question about a move, from every door: Try it, a thing's "Players can…", "Add a move", a to-do and a move's own panel. It asks what
 // always follows a move (whether the turn passes, what ends a go that carries on, who sees a new hand) and lists, before Yes, all it will write.
-import { ReactNode, useEffect, useState } from 'react'
+import { ReactNode, useState } from 'react'
 import { Dialog } from '../ui'
 import { useWorkshop } from './ctx'
-import { OFFER_OPEN, type Offer } from './offerOpen'
+import { useAsked, type Offer } from './ask'
 import { Questions } from './blocks/BlockCard'
 import { trackControls, trackDefaults } from './blocks/mech/trackMove'
 import type { Settings } from './blocks/types'
@@ -113,12 +113,7 @@ export function OfferPrompt({ offer, text, yes, no }: Ask) {
 /** Mounted once in the Workshop: the question when it is asked from anywhere but the table itself. */
 export function OfferHost(): ReactNode {
   const ws = useWorkshop()
-  const [offer, setOffer] = useState<Offer | null>(null)
-  useEffect(() => {
-    const on = (e: Event): void => setOffer((e as CustomEvent<Offer>).detail)
-    window.addEventListener(OFFER_OPEN, on)
-    return () => window.removeEventListener(OFFER_OPEN, on)
-  }, [])
+  const [offer, setOffer] = useAsked('offer')
   if (!offer) return null
   const move = ws.def.actions.find(x => x.id === offer.moveId)
   const close = (): void => setOffer(null)
