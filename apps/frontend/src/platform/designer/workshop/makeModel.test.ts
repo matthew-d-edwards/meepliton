@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { GameDefinition } from '../../../engine/types'
 import { addItem } from './palette/items'
 import { DEFAULT_DECK, deckMade, placeMade, withTotals } from './makeModel'
-import { DEFAULT_ANSWER, makeOffered } from './try/freeMove'
+import { DEFAULT_ANSWER, makeOffered } from './blocks/moveAsk'
 
 const blank = { schemaVersion: 5, meta: { name: 'T', description: '', minPlayers: 2, maxPlayers: 4 }, components: [], zones: [], vars: [], actions: [], phases: [{ id: 'play', label: 'Play', active: 'current', actions: [] }] } as unknown as GameDefinition
 const add = (d: GameDefinition, id: string): { def: GameDefinition; sel: string } => { const r = addItem(d, id); if (!r.ok) throw new Error(r.message); return { def: r.def, sel: r.select?.id ?? '' } }

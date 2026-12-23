@@ -149,10 +149,10 @@ function generateMove(ctx: GenCtx, s: Settings): Output | { error: string } {
 
 export const paintKind: BlockKind = {
   kind: 'verb.move', group: 'verb', title: 'Move', icon: '\u2197', tip: 'Paint where a piece may go', derived: true,
-  start(d) {
-    const board = stepBoards(d)[0]
-    if (!board) return { reason: 'Add a grid or hex board first' }
-    const comp = (d.components ?? []).find(c => c.scope === 'player') ?? (d.components ?? [])[0]
+  start(d, who) {
+    const board = who?.board ? boardOf(d, who.board) : stepBoards(d)[0]
+    if (!board || !boardKindOf(board)) return { reason: 'Add a grid or hex board first' }
+    const comp = who?.piece ? compOf(d, who.piece) : (d.components ?? []).find(c => c.scope === 'player') ?? (d.components ?? [])[0]
     if (!comp) return { reason: 'Add a piece first' }
     const hex = boardKindOf(board) === 'hex'
     return { set: { piece: comp.id, board: board.id, offs: hex ? ['nw', 'ne'] : [[-1, 0]], flag: '', flagOffs: [], mode: 'step', onto: 'empty', capture: 'none', must: true, chain: true, taken: pickShared(d, comp.zone), endsTurn: true, mirror: comp.scope === 'player' } }
@@ -187,9 +187,9 @@ export const paintKind: BlockKind = {
 
 export const promoteKind: BlockKind = {
   kind: 'verb.promote', group: 'verb', title: 'Promote', icon: '\u265B', tip: 'A piece that reaches the far row gets a yes/no value switched on',
-  start(d) {
+  start(d, who) {
     const board = stepBoards(d)[0]
-    const comp = (d.components ?? []).find(c => c.scope === 'player' && togglesOf(c).length > 0)
+    const comp = (d.components ?? []).find(c => c.scope === 'player' && togglesOf(c).length > 0 && (!who?.piece || c.id === who.piece))
     if (!board) return { reason: 'Add a grid or hex board first' }
     if (!comp) return { reason: 'Give a player piece a yes/no value first' }
     return { set: { piece: comp.id, board: board.id, flag: togglesOf(comp)[0] } }

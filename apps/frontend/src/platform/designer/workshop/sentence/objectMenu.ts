@@ -22,7 +22,6 @@ export { dieSets }
 import { bindElem, elemKindOf, listChoices, typeOf, varType } from './slotTypes'
 import { formulaCondition } from './Formula'
 import { plainWords } from './plainText'
-import { seedVerb } from '../blocks/verbSeed'
 import { MOVE, pieceName, trackOf } from '../blocks/mech/move'
 import { kindOf, kindsIn } from '../blocks/registry'
 import { namesIn } from '../blocks/movesOf'
@@ -932,8 +931,12 @@ export const TAKE_WORDS = 'draw, hit, take, deal, top, move'
 /** The moves an object offers to start from itself: the verbs aimed at it, and its own steps made into a move. */
 export function canDoOf(def: GameDefinition, obj: { kind: ObjKind; id: string }): CanEntry[] {
   const out: CanEntry[] = []
-  const verbs = (who: Parameters<typeof seedVerb>[2], label: (title: string) => string = t => t): void => {
-    for (const k of kindsIn('verb')) { const set = seedVerb(def, k.kind, who); if (typeof set !== 'string') out.push({ id: `${k.kind}${who.piece ? `-${who.piece}` : ''}`, label: label(k.title), verb: { kind: k.kind, set } }) }
+  /** The blocks of a grid or hex board (paint a move, promote), seeded with what they were asked from. */
+  const verbs = (piece: string, board?: string, label: (title: string) => string = t => t): void => {
+    for (const k of kindsIn('verb').filter(k => k.kind !== MOVE)) {
+      const start = k.start(def, { piece, board })
+      if ('set' in start) out.push({ id: `${k.kind}${board ? `-${piece}` : ''}`, label: label(k.title), verb: { kind: k.kind, set: start.set } })
+    }
   }
   const env = envForAction(def, { id: '$new' })
   const steps = (keep: (s: Starter<Stmt>) => boolean, of: { kind: ObjKind; id: string } = obj): void => { for (const st of actionsOf(env, of as ObjectRow).filter(keep)) out.push({ id: st.id, label: st.label, step: st }) }
@@ -945,7 +948,9 @@ export function canDoOf(def: GameDefinition, obj: { kind: ObjKind; id: string })
       const name = zoneLabel(def, from)
       const own = obj.id === from
       const more = froms.length > 1 ? `-${from}` : ''
-      if (hasHand || stocks.includes(from)) out.push({ id: `verb.draw${more}`, label: `Draw from ${name}`, detail: TAKE_WORDS, offer: { from, ...(to ? { to } : {}) }, same: `draw:${from}`, ...(own ? { own } : {}) })
+      // Pieces lying face up side by side are chosen, not drawn: "Move a\u2026" asks that.
+      const row = def.zones.some(z => z.id === from && z.visibility === 'public' && z.layout === 'row')
+      if (!row && (hasHand || stocks.includes(from))) out.push({ id: `verb.draw${more}`, label: `Draw from ${name}`, detail: TAKE_WORDS, offer: { from, ...(to ? { to } : {}) }, same: `draw:${from}`, ...(own ? { own } : {}) })
       out.push({ id: `offer-move${more}`, label: `Move a ${generalNoun(def)} from ${name} to\u2026`, detail: TAKE_WORDS, offer: { from, pick: true, ...(to ? { to } : {}) }, same: `move:${from}`, ...(own ? { own } : {}) })
     }
   }
@@ -965,7 +970,7 @@ export function canDoOf(def: GameDefinition, obj: { kind: ObjKind; id: string })
   switch (obj.kind) {
     case 'piece':
       // A play or a draw belongs to the place it starts from, not to the kind of piece.
-      for (const k of kindsIn('verb')) { const set = seedVerb(def, k.kind, { kind: 'piece', id: obj.id }); if (typeof set !== 'string') out.push({ id: k.kind, label: k.title, verb: { kind: k.kind, set } }) }
+      verbs(obj.id)
       { const home = def.components.find(c => c.id === obj.id)?.zone; if (home && stocks.includes(home)) asked([home]); else if (home) theirs(home) }
       for (const b of def.boards ?? []) along(obj.id, b.id)
       break
@@ -995,7 +1000,7 @@ export function canDoOf(def: GameDefinition, obj: { kind: ObjKind; id: string })
       const pieces = def.components.filter(c => dieSets(def).every(d => d.id !== c.id))
       for (const c of pieces) along(c.id, obj.id)
       // A track's move is the one above; the painted Move is for grid and hex boards.
-      if (def.boards?.find(b => b.id === obj.id)?.generate?.kind !== 'track') for (const c of pieces) verbs({ kind: 'board', id: obj.id, piece: c.id }, t => (pieces.length > 1 ? `${t} ${lowerFirst(spaced(c.id))}` : t))
+      if (def.boards?.find(b => b.id === obj.id)?.generate?.kind !== 'track') for (const c of pieces) verbs(c.id, obj.id, t => (pieces.length > 1 ? `${t} ${lowerFirst(spaced(c.id))}` : t))
       steps(x => x.canDo === true)
       break
     }

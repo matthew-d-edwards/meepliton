@@ -1,4 +1,4 @@
-import { DEFAULT_ANSWER, offered } from './try/freeMove'
+import { DEFAULT_ANSWER, offered } from './blocks/moveAsk'
 import { addItem } from './palette/items'
 import { describe, expect, it } from 'vitest'
 import { loadExamples } from '../../../../scripts/exampleGames'

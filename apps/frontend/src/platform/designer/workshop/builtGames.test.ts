@@ -21,7 +21,7 @@ import * as W from './sentence/words'
 import { withLimit } from './total'
 import * as C from './commands'
 import { doneStep, ensureDone, thenStep } from './blocks/turn'
-import { DEFAULT_ANSWER, offered, type OfferAnswer } from './try/freeMove'
+import { DEFAULT_ANSWER, offered, type OfferAnswer } from './blocks/moveAsk'
 import type { Offer } from './ask'
 import { ref } from './sentence/ast'
 
@@ -68,7 +68,7 @@ function tricks(steps = (d: GameDefinition): GameDefinition => d): GameDefinitio
   const deck = make(blank(3, 4), 'deck', { kind: 'deck', a: { ...DEFAULT_DECK, number: true, order: true, worth: ORDER_WORTH } })
   let d = commit(deck.def, dealAtStart(deck.def)!.def)
   const hand = d.zones.find(z => z.scope === 'player')!.id
-  d = move(d, { from: hand }, { play: { onto: '', spot: 'Trick', match: ['suit'], at: 'first', ifCan: true } })
+  d = move(d, { from: hand }, { set: { spot: 'Trick', to: '', match: ['suit'], at: 'first', ifCan: true } })
   const spot = d.zones.at(-1)!.id
   d = steps(d)
   d = commit(d, ok(applyFill(d, { place: spot, number: 'strength', suit: 'suit', gets: 'score', points: 1, to: '', next: true })).def)
@@ -80,7 +80,7 @@ function pawns(count = 2, dice = 0): GameDefinition {
   const rolled = dice ? make(track.def, 'dice', { kind: 'thing', a: { name: '', whose: 'shared', n: dice, sides: 6, start: '' } }).def : track.def
   const piece = make(rolled, 'piece', { kind: 'thing', a: { name: '', whose: 'player', n: count, sides: 6, start: '' } })
   const zone = piece.def.components.find(c => c.id === piece.id)!.zone
-  const d = move(piece.def, { from: zone, to: track.id, piece: piece.id }, { track: { land: 'send' } })
+  const d = move(piece.def, { from: zone, to: track.id, piece: piece.id }, { set: { land: 'send' } })
   return end(d, 'All of a player\u2019s pieces are on the last space of Track')
 }
 
@@ -121,7 +121,7 @@ function war(): GameDefinition {
   const deck = make(blank(2, 3), 'deck', { kind: 'deck', a: { ...DEFAULT_DECK, number: true, order: true, worth: ORDER_WORTH } })
   let d = commit(deck.def, dealAtStart(deck.def)!.def)
   const hand = d.zones.find(z => z.scope === 'player')!.id
-  d = move(d, { from: hand }, { play: { onto: '', spot: 'Played', match: [], at: 'last', ifCan: false } })
+  d = move(d, { from: hand }, { set: { spot: 'Played', to: '' } })
   const spot = d.zones.at(-1)!.id
   d = commit(d, ok(applyFill(d, { place: spot, number: 'strength', suit: '', gets: 'take', points: 1, to: '', next: true })).def)
   const most = winChoices(d)[0]
@@ -136,7 +136,7 @@ function shedding(): GameDefinition {
   let d = commit(discard.def, dealAtStart(discard.def)!.def)
   d = atStart(d, discard.id, 'dealUp-')
   const hand = d.zones.find(z => z.scope === 'player')!.id
-  d = move(d, { from: hand }, { play: { onto: discard.id, spot: '', match: ['suit', 'rank'], at: 'last', ifCan: false } })
+  d = move(d, { from: hand }, { set: { to: discard.id, match: ['suit', 'rank'] } })
   d = move(d, { from: stock }, {})
   d = end(d, 'A player\u2019s Hand is empty')
   d = commit(d, ok(noMoreDraws(d, blocksOf(d).find(b => b.kind === 'move' && b.set.to !== discard.id)!.id)).def)

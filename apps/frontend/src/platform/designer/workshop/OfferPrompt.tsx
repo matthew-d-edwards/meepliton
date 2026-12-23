@@ -1,15 +1,15 @@
-// The one question about a move, from every door: Try it, a thing's "Players can…", "Add a move", a to-do and a move's own panel. It asks what
-// always follows a move (whether the turn passes, what ends a go that carries on, who sees a new hand) and lists, before Yes, all it will write.
+// The one question about a move, from every door: Try it, a thing's "Players can…", "Add a move", a to-do and a move's own panel. It asks the
+// move's own questions and what always follows a move (what ends a go that carries on, who sees a new hand) and lists, before Yes, all it will write.
 import { ReactNode, useState } from 'react'
 import { Dialog } from '../ui'
 import { Also, Choice } from './Also'
 import { useWorkshop } from './ctx'
 import { useAsked, type Offer } from './ask'
 import { Questions } from './blocks/BlockCard'
-import { matchQuestion, turnQuestion } from './blocks/moveAsk'
+import { moveQuestions, seedMove } from './blocks/mech/move'
+import { DEFAULT_ANSWER, type OfferAnswer, makeOffered, offerInfo, offerText, offered, trackOffer } from './blocks/moveAsk'
 import type { Settings } from './blocks/types'
-import { WHICH, placesOf, seedMove, trackQuestions } from './blocks/mech/move'
-import { DEFAULT_ANSWER, defaultPlay, type OfferAnswer, type PlayAnswer, makeOffered, matchColumns, offerInfo, takeInfo, offerText, offered, pieceWord, trackOffer } from './try/freeMove'
+import { refillFor } from './drawer/startWith'
 import './makePrompt.css'
 import './offer.css'
 
@@ -17,71 +17,35 @@ export interface Ask { offer: Offer; text?: string; yes: (o: Offer, a: OfferAnsw
 
 export function OfferPrompt({ offer, text, yes, no }: Ask) {
   const { def, readOnly } = useWorkshop()
-  const [from, setFrom] = useState(offer.from)
-  const [to, setTo] = useState(offer.to ?? '')
-  const o: Offer = offer.pick ? { ...offer, from, to: to || undefined } : offer
-  const [endsTurn, setEndsTurn] = useState(!offer.moveId)
-  const [name, setName] = useState('')
+  // What has been answered of the move's own settings; the rest is as a new move starts.
+  const [answers, setAnswers] = useState<Settings>({})
   const [finish, setFinish] = useState('')
   const [seen, setSeen] = useState<OfferAnswer['seen']>(DEFAULT_ANSWER.seen)
-  const info = offerInfo(def, o)
-  const take = takeInfo(def, o)
-  const [whichCard, setWhichCard] = useState<string | null>(null)
   const [refill, setRefill] = useState(true)
-  const total = info.total
   const [over, setOver] = useState(true)
   const [typed, setTyped] = useState<string | null>(null)
+  const along = offer.moveId ? null : trackOffer(def, offer)
+  const from = String(answers.from ?? offer.from)
+  const set: Settings = { ...seedMove(def, along ? { to: along.board, piece: along.piece } : { from, to: offer.to }), ...answers }
+  const info = offerInfo(def, offer, answers)
+  const total = info.total
   const limit = typed ?? String(total?.limit ?? '')
   const n = Math.trunc(Number(limit))
-  // A piece along a track asks the Move block's own questions; a card played from a hand asks where to and which cards.
-  const along = offer.moveId ? null : trackOffer(def, o)
-  const [track, setTrack] = useState<Settings>(() => (along ? seedMove(def, { to: along.board, piece: along.piece }) : {}))
-  const held = def.zones.some(z => z.id === o.from && z.scope === 'player')
-  const playing = !offer.moveId && !along && held
-  const cols = matchColumns(def, o.from)
-  const [play, setPlay] = useState<PlayAnswer>(() => defaultPlay(def, o))
-  const a: OfferAnswer = { endsTurn, name, finish, seen, limit: total && over && Number.isFinite(n) && limit !== '' ? n : null, ...(playing ? { play } : {}), ...(along ? { track } : {}), ...(take ? { which: whichCard ?? take.which, refill } : {}) }
-  const spot = play.onto ? def.zones.find(z => z.id === play.onto)?.label || play.onto : play.spot.trim() || 'Played'
-  const places = placesOf(def)
-  const will = offered(o, a)(def)
+  const endsTurn = answers.endsTurn === undefined ? !offer.moveId : answers.endsTurn === true
+  const a: OfferAnswer = { endsTurn, name: String(answers.name ?? ''), finish, seen, limit: total && over && Number.isFinite(n) && limit !== '' ? n : null, refill, set: answers }
+  const will = offered(offer, a)(def)
   const also = 'error' in will ? [] : will.also
+  const held = def.zones.some(z => z.id === from && z.scope === 'player')
+  const top = offer.moveId || along || held ? null : refillFor(def, from)
   const label = (id: string): string => def.zones.find(z => z.id === id)?.label || id
-  const hands = def.zones.filter(z => z.scope === 'player')
+  // A new "from" asks "to" afresh.
+  const answer = (change: Settings): void => setAnswers(({ to, ...rest }) => ({ ...rest, ...('from' in change || to === undefined ? {} : { to }), ...change }))
   return (
-    <form className="try-msg try-offer" role="group" aria-label="Add this move" onSubmit={e => { e.preventDefault(); yes(o, a) }}
+    <form className="try-msg try-offer" role="group" aria-label="Add this move" onSubmit={e => { e.preventDefault(); yes(offer, a) }}
       onKeyDown={e => { if (e.key === 'Escape' && no) { e.preventDefault(); e.stopPropagation(); no() } }}>
-      {!offer.moveId && <p>{text ?? offerText(def, o)}</p>}
-      {playing && !offer.pick && (
-        <p className="try-offer-row">
-          <label>to <select value={play.onto} aria-label="Play to" onChange={e => setPlay(p => ({ ...p, onto: e.target.value }))}>
-            <option value="">A new shared row</option>
-            {places.filter(z => z.value !== o.from).map(z => <option key={z.value} value={z.value}>{z.label}</option>)}
-          </select></label>
-        </p>
-      )}
-      {playing && !(offer.pick ? to || play.onto : play.onto) && <p className="try-offer-row"><label>called <input type="text" value={play.spot} aria-label="Name of the new row" onChange={e => setPlay(p => ({ ...p, spot: e.target.value }))} /></label></p>}
-      {along && <Questions questions={trackQuestions(def, track)} values={track} disabled={readOnly} onSet={c => setTrack(s => ({ ...s, ...c }))} />}
-      {offer.pick && (
-        <p className="try-offer-row">
-          <label>Move a {pieceWord(def, from)} from <select value={from} onChange={e => { setFrom(e.target.value); if (e.target.value === to) setTo('') }}>{places.map(z => <option key={z.value} value={z.value}>{z.label}</option>)}</select></label>
-          <label>to <select value={to || (held ? play.onto : hands[0]?.id ?? '')} onChange={e => { setTo(e.target.value); setPlay(p => ({ ...p, onto: e.target.value })) }}>
-            {held ? <option value="">A new shared row</option> : hands.length === 0 && <option value="">their Hand</option>}
-            {places.filter(z => z.value !== from).map(z => <option key={z.value} value={z.value}>{z.label}</option>)}
-          </select></label>
-        </p>
-      )}
-      {take && (
-        <p className="try-offer-row">
-          <Choice label="Which" said="Which card" value={whichCard ?? take.which} options={WHICH.map(w => [w.value, w.label] as [string, string])} onChange={setWhichCard} />
-          {take.refill && <label className="try-offer-over"><input type="checkbox" checked={refill} onChange={e => setRefill(e.target.checked)} /> refill {label(from)} from {label(take.refill.pile)} after each take</label>}
-        </p>
-      )}
-      {!offer.moveId && (
-        <p className="try-offer-row">
-          <label>Name <input type="text" value={name} placeholder="Name" onChange={e => setName(e.target.value)} /></label>
-          <Questions questions={[turnQuestion]} values={{ endsTurn }} disabled={readOnly} onSet={c => setEndsTurn(c.endsTurn === true)} />
-        </p>
-      )}
+      {!offer.moveId && <p>{text ?? offerText(def, offer)}</p>}
+      {!offer.moveId && <Questions questions={moveQuestions(def, set, offer.pick ? 'pick' : 'ask')} values={{ ...set, endsTurn }} disabled={readOnly} onSet={answer} />}
+      {top && <p className="try-offer-row"><label className="try-offer-over"><input type="checkbox" checked={refill} onChange={e => setRefill(e.target.checked)} /> refill {label(from)} from {label(top.pile)} after each take</label></p>}
       {!endsTurn && (
         <p className="try-offer-row">
           {info.button
@@ -92,7 +56,6 @@ export function OfferPrompt({ offer, text, yes, no }: Ask) {
           )}
         </p>
       )}
-      {playing && cols.length > 0 && <Questions questions={[matchQuestion(cols, spot)]} values={{ ...play }} disabled={readOnly} onSet={c => setPlay(p => ({ ...p, ...(c as Partial<PlayAnswer>) }))} />}
       {info.hand && (
         <p className="try-offer-row">
           <Choice label="Seen by" said="Their hand is seen by" value={seen} options={[['public', 'everyone'], ['owner', 'only them']]} onChange={setSeen} />

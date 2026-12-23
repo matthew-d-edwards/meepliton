@@ -9,7 +9,7 @@ import { ownProblems } from './problemWords'
 import { canDoOf } from './sentence/objectMenu'
 import { settle } from './blocks/blockModel'
 import { setLimit } from './drawer/placeModel'
-import { DEFAULT_ANSWER, type Offered, offered } from './try/freeMove'
+import { DEFAULT_ANSWER, type Offered, offered } from './blocks/moveAsk'
 
 const must = (r: Offered): Exclude<Offered, { error: string }> => { if ('error' in r) throw new Error(r.error); return r }
 const deck = (): GameDefinition => { const r = buildItem(BLANK, 'deck', { layout: 'wide' }, { kind: 'deck', a: { decks: 1, number: true, worth: { A: '1 or 11', J: '10', Q: '10', K: '10' }, limit: 21 } }); if (!r.ok) throw new Error(r.message); return r.def }

@@ -7,7 +7,8 @@ import { singular } from '../../sentence/picks'
 import { spaced } from '../../sentence/words'
 import { validBlocks } from '../blockRead'
 import { PASS_TURN } from '../turn'
-import type { BlockKind, GenCtx, Output, Question, Settings } from '../types'
+import type { BlockKind, GenCtx, Option, Output, Question, Settings } from '../types'
+import { ORDER } from '../../total'
 import { bool, int, mine, opts, propsOf, shared, str, strs, text, yesno } from './kit'
 import { reachPlace, reachTrack } from './reach'
 
@@ -132,7 +133,7 @@ export function seedMove(d: GameDefinition, o: { from?: string; to?: string; pie
   const z = d.zones.find(x => x.id === from)
   // Pieces lying face up side by side are chosen; a pile is taken from the top.
   const which = held || (z?.visibility === 'public' && z.layout !== 'pile') ? 'choose' : 'top'
-  return { piece, from, to: o.to ?? (held ? spotFor(d) : hand), which, many: 'one', n: 1, match: [], any: 'any', at: 'last', ifCan: false, wildProp: '', wildIs: '', names: '', onlyStuck: false, empty: '', endsTurn: true }
+  return { piece, from, to: o.to && o.to !== from ? o.to : held ? spotFor(d) : hand, which, many: 'one', n: 1, match: [], any: 'any', at: 'last', ifCan: false, wildProp: '', wildIs: '', names: '', onlyStuck: false, empty: '', endsTurn: true }
 }
 
 /** Every place a move can use, a player's said as theirs. */
@@ -141,8 +142,18 @@ export function placesOf(d: GameDefinition): { value: string; label: string; zon
   return d.zones.filter(z => z.id !== 'table' && !dice.includes(z.id)).map(z => ({ value: z.id, label: z.scope === 'player' ? `their ${z.label || z.id}` : z.label || z.id, zone: z }))
 }
 
-export function trackQuestions(d: GameDefinition, s: Settings): Question[] {
+/** The move in one line, as the Rules page and the prompt say it. */
+export function trackLine(d: GameDefinition, s: Settings): string {
   const m = readMove(d, s)
+  const far = m.how === 'roll' ? 'by the roll' : m.how === 'exact' ? `${m.n} space${m.n === 1 ? '' : 's'}` : m.how === 'upto' ? `up to ${m.n} spaces` : 'to any space'
+  const land = { nothing: '', send: ' \u00B7 lands on another\u2019s: sent back', remove: ' \u00B7 lands on another\u2019s: taken out', block: ' \u00B7 not onto another\u2019s' }[m.land]
+  const past = m.how === 'any' || loops(trackOf(d, m.to)) ? '' : m.past === 'stop' ? ' \u00B7 stops on the last space' : ' \u00B7 lands exactly'
+  const what = m.which === 'choose' ? `a ${pieceName(m.piece)} they choose` : `their ${pieceName(m.piece)}`
+  const safe = m.safeLast && canBeHome(m, loops(trackOf(d, m.to))) ? ' \u00B7 safe on the last space' : ''
+  return `Move ${what} along ${trackOf(d, m.to)?.label || m.to} ${far}${past}${land}${safe}`
+}
+
+function trackQuestions(d: GameDefinition, m: MoveSet): Question[] {
   const loop = loops(trackOf(d, m.to))
   const owned = d.components.find(c => c.id === m.piece)?.scope === 'player'
   const choice = (id: string, label: string, options: [string, string][], def: string): Question => ({ id, label, kind: 'choice', options: options.map(([value, l]) => ({ value, label: l })), default: def })
@@ -162,37 +173,63 @@ export function trackQuestions(d: GameDefinition, s: Settings): Question[] {
   return q
 }
 
-/** The move in one line, as the Rules page and the prompt say it. */
-export function trackLine(d: GameDefinition, s: Settings): string {
-  const m = readMove(d, s)
-  const far = m.how === 'roll' ? 'by the roll' : m.how === 'exact' ? `${m.n} space${m.n === 1 ? '' : 's'}` : m.how === 'upto' ? `up to ${m.n} spaces` : 'to any space'
-  const land = { nothing: '', send: ' \u00B7 lands on another\u2019s: sent back', remove: ' \u00B7 lands on another\u2019s: taken out', block: ' \u00B7 not onto another\u2019s' }[m.land]
-  const past = m.how === 'any' || loops(trackOf(d, m.to)) ? '' : m.past === 'stop' ? ' \u00B7 stops on the last space' : ' \u00B7 lands exactly'
-  const what = m.which === 'choose' ? `a ${pieceName(m.piece)} they choose` : `their ${pieceName(m.piece)}`
-  const safe = m.safeLast && canBeHome(m, loops(trackOf(d, m.to))) ? ' \u00B7 safe on the last space' : ''
-  return `Move ${what} along ${trackOf(d, m.to)?.label || m.to} ${far}${past}${land}${safe}`
+/** The columns a piece can be matched by (suit, rank), the suit first. */
+function matchColumns(comp: ComponentSet | undefined): string[] {
+  const cols = propsOf(comp).filter(p => p !== ORDER && p !== 'points' && valuesOf(comp, p).length > 1)
+  return cols.sort((a, b) => Number(!/suit|colou?r/i.test(a)) - Number(!/suit|colou?r/i.test(b)))
 }
 
-/** What a move's card asks: where from and to, and whatever applies to those two. */
-export function moveControls(d: GameDefinition, s: Settings): Question[] {
+/** Which pieces of a hand may be played on `spot`: any, one that follows the first one there in a column, or one that matches the last. */
+function matchQuestion(cols: string[], spot: string): Question {
+  return {
+    id: 'cards', label: 'Which cards may be played?', kind: 'choice', look: 'buttons', default: 'any',
+    options: [
+      { value: 'any', label: 'Any', set: { match: [], at: 'last', ifCan: false } },
+      ...cols.map(c => ({ value: c, label: `Must match the ${c} of the first card in ${spot}, if they can`, set: { match: [c], at: 'first', ifCan: true } })),
+      { value: 'last', label: `Must match the ${cols.slice(0, 2).join(' or ')} of the last card in ${spot}`, set: { match: cols.slice(0, 2), at: 'last', ifCan: false } },
+    ],
+  }
+}
+
+/**
+ * What is asked about a move, by its card (`card`), by the prompt that makes it (`ask`) and by the prompt that also chooses the two places
+ * (`pick`). `s` is the settings as they stand.
+ */
+export function moveQuestions(d: GameDefinition, s: Settings, when: 'card' | 'ask' | 'pick'): Question[] {
   const m = readMove(d, s)
-  const to: Question = { id: 'to', label: 'To', kind: 'choice', default: m.to, options: [...placesOf(d).filter(p => p.value !== m.from), ...opts((d.boards ?? []).filter(b => trackOf(d, b.id)))] }
-  if (trackOf(d, m.to)) return [to, ...trackQuestions(d, s), yesno('endsTurn', 'Ends turn', m.endsTurn)]
+  const card = when === 'card'
   const held = isPlayer(d, m.from)
   const comp = d.components.find(c => c.id === m.piece)
-  const props = propsOf(comp)
   const places = placesOf(d)
-  const choice = (id: string, label: string, options: { value: string; label: string }[], def: string): Question => ({ id, label, kind: 'choice', options, default: def })
+  const choice = (id: string, label: string, options: Option[], def: string): Question => ({ id, label, kind: 'choice', options, default: def })
+  const last: Question[] = card
+    ? [yesno('endsTurn', 'Ends turn', m.endsTurn)]
+    : [{ id: 'name', label: 'Name', kind: 'text', default: '' }, { ...choice('turn', 'then their turn', [{ value: 'ends', label: 'ends', set: { endsTurn: true } }, { value: 'on', label: 'goes on', set: { endsTurn: false } }], 'ends'), look: 'buttons' }]
+  const track = trackOf(d, m.to)
+  const targets = [
+    ...(held && !card ? [{ value: '', label: 'A new shared row' }] : !card && mine(d).length === 0 ? [{ value: '', label: 'their Hand' }] : []),
+    ...places.filter(p => p.value !== m.from), ...(card ? opts((d.boards ?? []).filter(b => trackOf(d, b.id))) : []),
+  ]
+  const to = choice('to', card ? 'To' : 'to', targets, m.to)
+  if (track) return [...(card ? [to] : []), ...trackQuestions(d, m), ...last]
   const q: Question[] = []
-  if (held && d.components.length > 1) q.push(choice('piece', 'Piece', opts(d.components), m.piece))
-  q.push(choice('from', 'From', places, m.from), to)
+  if (card && held && d.components.length > 1) q.push(choice('piece', 'Piece', opts(d.components), m.piece))
+  if (when !== 'ask') q.push(choice('from', card ? 'From' : `Move a ${comp ? pieceName(comp.id) : 'piece'} from`, places, m.from), to)
+  else if (held) q.push(to)
+  if (!card && held && !m.to) q.push({ id: 'spot', label: 'Name of the new row', kind: 'text', default: 'Played' })
   if (!held) {
-    q.push(choice('which', 'Which', WHICH, m.which))
-    if (m.which === 'top') {
+    q.push({ ...choice('which', card ? 'Which' : 'Which card', WHICH, m.which), ...(card ? {} : { look: 'buttons' as const }) })
+    if (card && m.which === 'top') {
       q.push(choice('many', 'How many', [{ value: 'one', label: 'one' }, { value: 'upto', label: 'up to a number' }, { value: 'fill', label: 'until they have a number' }], str(s, 'many', 'one')))
       if (str(s, 'many', 'one') !== 'one') q.push({ id: 'n', label: 'Number', kind: 'number', min: 1, max: 99, default: m.n })
     }
-  } else if (m.which === 'choose' && props.length > 0) {
+  }
+  if (!card) {
+    const cols = held && m.which === 'choose' ? matchColumns(comp) : []
+    return [...q, ...last, ...(cols.length > 0 ? [matchQuestion(cols, places.find(p => p.value === m.to)?.label || str(s, 'spot').trim() || 'Played')] : [])]
+  }
+  const props = propsOf(comp)
+  if (held && m.which === 'choose' && props.length > 0) {
     q.push({ id: 'match', label: 'Must match', kind: 'multi', options: props.map(k => ({ value: k, label: k })), default: m.match })
     if (m.match.length > 0) q.push(choice('at', 'of', [{ value: 'first', label: 'The first card there' }, { value: 'last', label: 'The last card there' }], m.at), yesno('ifCan', 'Only if they can', m.ifCan))
     if (m.match.length > 1) q.push(choice('any', 'Match', [{ value: 'any', label: 'Any one' }, { value: 'all', label: 'All' }], m.any ? 'any' : 'all'))
@@ -204,8 +241,7 @@ export function moveControls(d: GameDefinition, s: Settings): Question[] {
   }
   if (moveOut(d, m.to)) q.push(yesno('onlyStuck', 'Only if nothing can be played', m.onlyStuck))
   if (!held && m.many !== 'fill') q.push(choice('empty', 'When empty', [{ value: '', label: 'Pass' }, { value: NO_MORE, label: 'They can no longer draw' }, ...shared(d).filter(z => z.id !== m.from).map(z => ({ value: z.id, label: `Shuffle ${z.label || z.id} back in` }))], m.empty))
-  q.push(yesno('endsTurn', 'Ends turn', m.endsTurn))
-  return q
+  return [...q, ...last]
 }
 
 export function generateMove(ctx: GenCtx, s: Settings): Output | { error: string } {
@@ -226,6 +262,6 @@ export const moveKind: BlockKind = {
   derived: true,
   line: (d, s) => (trackOf(d, str(s, 'to')) ? trackLine(d, s) : null),
   start: d => (mine(d).length === 0 || shared(d).length === 0 ? { reason: 'Add a hand and a pile first' } : { set: seedMove(d) }),
-  controls: moveControls,
+  controls: (d, s) => moveQuestions(d, s, 'card'),
   generate: generateMove,
 }

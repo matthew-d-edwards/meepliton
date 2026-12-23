@@ -50,8 +50,8 @@ export interface BlockKind {
   icon: string
   /** Shown as the tile's tooltip. */
   tip: string
-  /** The starting settings, or a reason this tile cannot be used yet. */
-  start: (def: GameDefinition) => { set: Settings } | { reason: string }
+  /** The starting settings, or a reason this tile cannot be used yet. `who`: the piece and board it was asked from, which fill their own slots. */
+  start: (def: GameDefinition, who?: { piece?: string; board?: string }) => { set: Settings } | { reason: string }
   controls: (def: GameDefinition, set: Settings) => Question[]
   /** The move in one line, when its own words say it better than its steps do. */
   line?: (def: GameDefinition, set: Settings) => string | null
