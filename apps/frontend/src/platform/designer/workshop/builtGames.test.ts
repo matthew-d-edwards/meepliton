@@ -175,8 +175,7 @@ function fields(): GameDefinition {
   const home = worker.def.components.find(c => c.id === worker.id)!.zone
   const fx = ([[forest, wood, 2], [quarry, stone, 2], [market, wood, -2], [market, stone, -2], [market, score, 3]] as const).map(([at, value, n]) => ({ at, value, how: 'add', n }))
   d = move(worker.def, { from: home, to: forest }, { set: { also: [quarry, market], fx } })
-  d = end(d, 'Nobody can do anything')
-  d = commit(d, ok(changeSettings(d, blocksOf(d).find(b => b.kind === 'end.nobody')!.id, { again: true, rounds: 4 })).def)
+  d = end(d, 'A new round starts \u2014 the game ends after N rounds')
   return commit(d, ok(applyEnd(d, { place: null, n: 17, end: false, win: winAnswers(d).find(c => c.label === 'Most Score')! })).def)
 }
 

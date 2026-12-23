@@ -26,8 +26,8 @@ import { MOVE, pieceName, trackOf } from '../blocks/mech/move'
 import { kindOf, kindsIn } from '../blocks/registry'
 import { namesIn } from '../blocks/movesOf'
 import type { Settings } from '../blocks/types'
-import { addBlock, changeSettings, blockById, blocksOf, removeBlock, type ModelResult } from '../blocks/blockModel'
-import { KEEP, keepOf } from '../blocks/mech/keepRule'
+import { addBlock, blockById, blocksOf, removeBlock, type ModelResult } from '../blocks/blockModel'
+import { KEEP, ROUND, keepOf } from '../blocks/mech/keepRule'
 import { OVER } from '../blocks/mech/over'
 import { lineBoards } from '../blocks/mech/end'
 import { placementsOf } from '../boardEdit/placing'
@@ -867,9 +867,15 @@ export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }):
       return v && v.scope === 'player' && varType(v) === 'number' ? [blockEnd('reach', 'Reaches a number', `${v.label || spaced(v.id)} reaches 10`, 'end.reach', { value: v.id, n: 10 }, 'they win')] : []
     }
     case 'game': const rounds: WhenEntry = { id: 'rounds', label: 'After N rounds', phrase: 'A new round starts \u2014 the game ends after N rounds', run: d => {
+      // A new round takes the place of "the game ends" for the same moment; the end is then "Round reaches N".
       const old = blocksOf(d).find(b => b.kind === 'end.nobody')
-      const r = old ? changeSettings(d, old.id, { ...old.set, again: true }) : addBlock(d, 'end.nobody', { again: true })
-      return 'error' in r ? null : { def: r.def, message: 'A new round starts when nobody can do anything.', ask: { mode: 'wins' } }
+      const gone = old ? removeBlock(d, old.id) : { def: d }
+      if ('error' in gone) return null
+      const r = blocksOf(gone.def).some(b => b.kind === ROUND) ? { def: gone.def } : addBlock(gone.def, ROUND)
+      if ('error' in r) return null
+      const made = blocksOf(r.def).find(b => b.kind === ROUND)
+      const e = addBlock(r.def, 'end.reach', { value: made?.owns.vars?.[0] ?? String(made?.set.counter), n: 4, all: true })
+      return 'error' in e ? null : { def: e.def, message: 'Added: a new round when nobody can do anything. The game ends after round 4.', ask: { mode: 'wins' } }
     } }
     return [...(def.actions.length > 0 ? [blockEnd('nobody', 'Nobody can do anything', 'Nobody can do anything', 'end.nobody', {}, 'the game ends'), rounds] : []), ...(doneRuleOf(def) ? [everyoneDone(def, blockEnd('done', 'Everyone is finished for this round', 'Everyone is finished for this round', 'end.done', {}, 'the game ends'))] : []), blockEnd('turns', 'After some turns', 'After 20 turns', 'end.turns', { n: 20 }, 'the game ends')]
     default: return []

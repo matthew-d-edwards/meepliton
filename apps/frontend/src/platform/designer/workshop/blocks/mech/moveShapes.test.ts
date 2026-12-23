@@ -79,6 +79,7 @@ BASES.scored = game({ ...cardTable, vars: [num('score', 0)] })
 BASES.paid = add(game({ ...cardTable, vars: [num('score', 0)] }), 'move', { ...PLAY, also: ['kept'], fx: [{ at: 'kept', value: 'score', how: 'add', n: -1 }] })
 BASES.boardRound = add(BASES.grid, 'move', { piece: 'man', from: 'bag', to: 'board', offs: [[-1, 0]], mode: 'step', turn: 'ends' })
 BASES.ownRound = add(game({ components: [{ id: 'worker', zone: 'supply', scope: 'player', count: 2 }], zones: [zone('field', 'player'), zone('supply', 'player')] }), 'move', { piece: 'worker', from: 'supply', to: 'field', which: 'choose' })
+BASES.rounds = add(BASES.ownRound, 'round', { when: 'nobody', back: true })
 BASES.kept = add(BASES.cardsPlay, 'mech.keep', { from: 'deck', to: 'market', prop: '', n: 6, when: 'done' })
 
 /** A row: the block added to the base, then (`change`) its settings changed, as on its card. */
@@ -178,10 +179,12 @@ export const ENDS: Row[] = [
   ['end, in a row', 'boardRound', 'end.line', { board: 'board', n: 3 }],
   ['end, a board is full', 'boardRound', 'end.full', { board: 'board' }],
   ['end, nobody can do anything', 'cardsPlay', 'end.nobody', {}],
-  ['new round, shared places', 'ended', 'end.nobody', { again: true, rounds: 3 }],
-  ['new round, a board', 'boardRound', 'end.nobody', { again: true, rounds: 3 }],
-  ['new round, their own place', 'ownRound', 'end.nobody', { again: true, rounds: 3 }],
-  ['new round, a blank number', 'ended', 'end.nobody', { again: true }],
+  ['new round, shared places', 'ended', 'round', { when: 'nobody', back: true }],
+  ['new round, a board', 'boardRound', 'round', { when: 'nobody', back: true }],
+  ['new round, their own place', 'ownRound', 'round', { when: 'nobody', back: true }],
+  ['new round, pieces stay: nothing to do after it', 'ownRound', 'round', { when: 'nobody', back: false }],
+  ['new round, everyone is finished', 'finishing', 'round', { when: 'done', back: true }],
+  ['end, after round 3', 'rounds', 'end.reach', { value: 'round', n: 3, all: true }],
 ]
 
 interface Written { base: string; runsOut?: boolean; actions: unknown[]; functions: unknown[]; vars: unknown[]; rules: unknown[] }
@@ -271,8 +274,10 @@ describe('defects the architect found', () => {
   it('3: match only tests the place the card goes to', () => {
     expect(text(of(play('', { also: ['kept'] })).actions[0].require)).toContain('to != discard or ')
   })
-  it.fails('4: a new round sends pieces back from their own places', () => {
-    expect(text(of(ENDS.find(r => r[0] === 'new round, their own place')!).rules)).toContain('p.field')
+  it('4: a new round sends pieces back from their own places, and counts one round at a time', () => {
+    const rules = text(of(ENDS.find(r => r[0] === 'new round, their own place')!).rules)
+    expect(rules).toContain('p.field')
+    expect(rules).toContain('if (not any(order, p => canAct(p)))')
   })
   it('5: an absorbed roll leaves no block without its action', () => {
     const def = absorbed()

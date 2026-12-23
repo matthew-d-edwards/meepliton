@@ -96,7 +96,7 @@ export function winAnswers(d: GameDefinition): WinAnswer[] {
   const nobody: WinAnswer = { label: 'No winner', set: { who: 'nobody' } }
   const ender: WinAnswer = { label: 'Whoever ends it', set: { who: 'ender' } }
   // A game that ends with pieces still out is usually won by who has fewest (or most) left.
-  const left = validBlocks(d).some(b => (b.kind === 'end.nobody' && b.set.again !== true) || (b.kind === 'end.empty' && d.zones.some(z => z.id === b.set.place && z.scope === 'shared'))) ? usualOf(d) : undefined
+  const left = validBlocks(d).some(b => b.kind === 'end.nobody' || (b.kind === 'end.empty' && d.zones.some(z => z.id === b.set.place && z.scope === 'shared'))) ? usualOf(d) : undefined
   if (left) {
     const what = countedWords(d, left)
     const two = [{ label: `Fewest ${what} wins`, set: best(left, 'fewest') }, { label: `Most ${what} wins`, set: best(left) }]

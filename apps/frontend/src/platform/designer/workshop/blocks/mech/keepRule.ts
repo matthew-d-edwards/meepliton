@@ -4,6 +4,7 @@ import { andJoin, bin, isSomething, ref } from '../../sentence/ast'
 import { validBlocks } from '../blockRead'
 
 export const KEEP = 'mech.keep'
+export const ROUND = 'round'
 
 /** The keep block that fills a place, if there is one. */
 export const keepOf = (d: GameDefinition, to: string): BuilderBlock | undefined => validBlocks(d).find(b => b.kind === KEEP && b.set.to === to)

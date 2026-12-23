@@ -22,7 +22,7 @@ export function noMoreDraws(def: GameDefinition, draw: string): ModelResult {
   const block = blocksOf(def).find(b => b.id === draw)
   if (!block) return { error: 'That move is not here any more.' }
   const r = changeSettings(def, draw, { ...block.set, empty: NO_MORE })
-  if ('error' in r || blocksOf(r.def).some(b => b.kind === 'end.nobody')) return r
+  if ('error' in r || blocksOf(r.def).some(b => b.kind === 'end.nobody' || b.kind === 'round')) return r
   const e = addBlock(r.def, 'end.nobody')
   return 'error' in e ? e : { def: e.def, message: `${zoneLabel(def, String(block.set.from))}: they can no longer draw once it is empty. The game ends when nobody can do anything.` }
 }

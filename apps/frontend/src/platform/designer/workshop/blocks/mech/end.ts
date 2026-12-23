@@ -6,9 +6,11 @@ import { baseEnv } from '../../sentence/env'
 import { writePattern } from '../../sentence/patterns'
 import { findTotal } from '../../total'
 import { keepOf, KEEP, wantsMore } from './keepRule'
-import { nobodyActs } from '../turn'
-import { int, labelOf, mine, opts, pickZone, shared, str, strs, tellingProp, text, yesno } from './kit'
-import { MOVE } from './move'
+import { DONE, doneRuleOf, nobodyActs } from '../turn'
+import { int, labelOf, mine, opts, pickZone, shared, str, tellingProp, text, yesno } from './kit'
+import { MOVE, startSpace } from './move'
+import { ROUND } from './keepRule'
+import { validBlocks } from '../blockRead'
 import { dieSets } from '../../sentence/dice'
 import type { BlockKind, GenCtx, Output, Settings } from '../types'
 
@@ -43,24 +45,33 @@ export const endEmpty: BlockKind = {
   },
 }
 
+/** The round block that counts in this value, if one does. */
+const roundOf = (d: GameDefinition, value: string) => validBlocks(d).find(b => b.kind === ROUND && (b.owns.vars?.includes(value) || b.set.counter === value))
+const sharedCounts = (d: GameDefinition): { id: string; label?: string }[] => (d.vars ?? []).filter(v => v.scope === 'shared' && (v.type === undefined || v.type === 'number'))
+/** When a round is over: nobody has a move, or (`done`) every player is finished for it. */
+const roundOver = (s: Settings): string => (s.when === 'done' ? 'current == null' : 'not any(order, p => canAct(p))')
+
 export const endReach: BlockKind = {
-  kind: 'end.reach', group: 'end', title: 'Reaches a number', icon: '\u2691', tip: 'The game ends when a player\u2019s value reaches a number', derived: true,
-  winsBy: (d, s) => `the player who reaches ${int(s, 'n', 10)} ${labelOf(d.vars ?? [], str(s, 'value')).toLowerCase()}`,
+  kind: 'end.reach', group: 'end', title: 'Reaches a number', icon: '\u2691', tip: 'The game ends when a value reaches a number', derived: true,
+  line: (d, s) => (roundOf(d, str(s, 'value')) ? `After round ${int(s, 'n', 4)}` : null),
+  winsBy: (d, s) => (playerValues(d).some(v => v.id === s.value) ? `the player who reaches ${int(s, 'n', 10)} ${labelOf(d.vars ?? [], str(s, 'value')).toLowerCase()}` : ''),
   start: d => (playerValues(d).length === 0 ? { reason: 'Add a value for each player first' } : { set: { value: pickZone(playerValues(d), /score|point/i), n: 10 } }),
   controls: (d, s): Question[] => [
-    { id: 'value', label: 'Value', kind: 'choice', options: opts(playerValues(d)), default: str(s, 'value') },
-    { id: 'n', label: 'At least', kind: 'number', min: -1000000, max: 1000000, default: int(s, 'n', 10) },
+    { id: 'value', label: 'Value', kind: 'choice', options: opts([...playerValues(d), ...sharedCounts(d)]), default: str(s, 'value') },
+    { id: 'n', label: roundOf(d, str(s, 'value')) ? 'After round' : 'At least', kind: 'number', min: -1000000, max: 1000000, default: int(s, 'n', 10) },
   ],
   generate(ctx, s): Output | { error: string } {
     const v = str(s, 'value'); const n = int(s, 'n', 10)
-    if (!(ctx.def.vars ?? []).some(x => x.id === v && x.scope === 'player')) return { error: 'Pick a value that exists.' }
+    const value = (ctx.def.vars ?? []).find(x => x.id === v)
+    if (!value) return { error: 'Pick a value that exists.' }
+    const id = ctx.id('rules', 'reachesTarget')
+    const rule = (test: string, body: string): Output => ({ rules: [{ id, on: 'always', if: test, do: body }] })
+    // The round count: the game ends when that round is over, not when it starts.
+    const round = roundOf(ctx.def, v)
+    if (round) return rule(`${v} >= ${n} and ${roundOver(round.set)}`, ending(ctx, `log(${text(`Round ${n} is over.`)});\n`, '[]'))
+    if (value.scope !== 'player') return rule(`${v} >= ${n}`, ending(ctx, `log(${text(`${value.label || v} reaches ${n}.`)});\n`, '[]'))
     // The number is said once, in the condition. The winner and the log line read the player's own value, so nothing can disagree with it.
-    return {
-      rules: [{
-        id: ctx.id('rules', 'reachesTarget'), on: 'always', if: `any(players, p => p.${v} >= ${n})`,
-        do: `var reached = [maxBy(players, p => p.${v})];\n${ending(ctx, `log(first(reached).name + " reaches " + str(first(reached).${v}) + ".");\n`, 'reached')}`,
-      }],
-    }
+    return rule(`any(players, p => p.${v} >= ${n})`, `var reached = [maxBy(players, p => p.${v})];\n${ending(ctx, `log(first(reached).name + " reaches " + str(first(reached).${v}) + ".");\n`, 'reached')}`)
   },
 }
 
@@ -144,53 +155,66 @@ export const endAll: BlockKind = {
   },
 }
 
-/** Where moved pieces go back to at a new round: each kind of piece that moves, the places it can have gone to and where it started. */
+/**
+ * Where pieces go home from at a new round: every piece a move moves goes from every other place and board back to where it starts (the place it
+ * is made in, or the one space all of them are set up on).
+ */
 function goingBack(d: GameDefinition): { back: string; home: string }[] {
-  const dice = dieSets(d).map(x => x.id)
-  const kinds = (d.components ?? []).filter(c => !dice.includes(c.id))
+  const dice = dieSets(d)
+  const kinds = (d.components ?? []).filter(c => !dice.some(x => x.id === c.id))
   return kinds.flatMap(c => {
     const home = d.zones.find(z => z.id === c.zone)
-    const moves = (d.builder?.blocks ?? []).filter(b => b.kind === MOVE && b.set.piece === c.id)
-    const gone = [...new Set(moves.flatMap(b => [String(b.set.to), ...strs(b.set, 'also')]))].filter(id => id !== c.zone && d.zones.some(z => z.id === id && z.scope === 'shared'))
-    if (!home || gone.length === 0) return []
-    const all = `flatten([${gone.join(', ')}])`
+    if (!home || !validBlocks(d).some(b => b.kind === MOVE && b.set.piece === c.id)) return []
+    const start = (d.boards ?? []).flatMap(b => { const at = startSpace(d, c.id, b.id); return at === undefined ? [] : [`space(${b.id}, ${text(at)})`] })[0]
+    const from = [
+      ...d.zones.filter(z => (z.id !== home.id || start) && z.id !== 'table' && !dice.some(x => x.zone === z.id)).map(z => (z.scope === 'player' ? `flatten(map(players, p => p.${z.id}))` : z.id)),
+      ...(d.boards ?? []).map(b => `flatten(spaces(${b.id}))`),
+    ]
+    if (from.length === 0) return []
+    const all = `flatten([${from.join(', ')}])`
     // With several kinds about, only this one goes back here.
     const these = kinds.length > 1 ? `filter(${all}, x => x.kind == ${text(c.id)})` : all
-    return [{ back: `foreach (x in ${these}) {\n  move(x, ${home.scope === 'player' ? `x.owner.${home.id}` : home.id});\n}\n`, home: home.label || home.id }]
+    return [{ back: `foreach (x in ${these}) {\n  move(x, ${start ?? (home.scope === 'player' ? `x.owner.${home.id}` : home.id)});\n}\n`, home: home.label || home.id }]
   })
 }
 
-/** Whoever has no move is skipped. When nobody has one, the game ends or a new round starts (`canAct`, format reference 13.5). */
+/** Whoever has no move is skipped (`canAct`, format reference 13.5). `guard`: only while someone has one, so an end rule after this is reached. */
+const skipRule = (ctx: GenCtx, guard = '') => ({ id: ctx.id('rules', 'skipWhoCannot'), on: 'always' as const, if: `current != null and not canAct(current)${guard}`, do: `log(current.name + ${text(' cannot move.')});\ncurrent = next(current);` })
+const stuck = (ctx: GenCtx): string => ending(ctx, `log(${text('Nobody can do anything.')});\n`, '[]')
+
 export const endNobody: BlockKind = {
   kind: 'end.nobody', group: 'end', title: 'Nobody can do anything', icon: '\u2298', tip: 'Anyone with no move is skipped', derived: true,
   askWinner: true,
-  line: (_d, s) => (s.again !== true ? 'Nobody can do anything' : `Nobody can do anything: a new round${s.count === false || !int(s, 'rounds', 0) ? '' : `, ends after round ${int(s, 'rounds', 0)}`}`),
   start: () => ({ set: {} }),
+  controls: () => [],
+  generate: ctx => ({ rules: [{ id: ctx.id('rules', 'nobodyCanAct'), on: 'always', if: 'not any(order, p => canAct(p))', do: stuck(ctx) }, skipRule(ctx)] }),
+}
+
+/** A new round: pieces go home, whoever was finished is back in, the round goes up. If still nobody can act, the game ends there. */
+export const round: BlockKind = {
+  kind: ROUND, group: 'end', title: 'New round', icon: '\u21BB', tip: 'When a round is over, another starts', derived: true,
+  line: (_d, s) => `A new round when ${s.when === 'done' ? 'everyone is finished' : 'nobody can do anything'}`,
+  start: d => ({ set: { when: 'nobody', back: true, counter: d.vars.find(v => v.scope === 'shared' && /^round$/i.test(v.id))?.id ?? '' } }),
   controls: (d, s): Question[] => {
-    const again: Question = { id: 'again', label: 'Then', kind: 'choice', look: 'buttons', default: '', options: [{ value: '', label: 'The game ends', set: { again: false } }, { value: 'again', label: 'A new round starts', set: { again: true } }] }
-    if (s.again !== true) return [again]
     const homes = goingBack(d).map(g => g.home).join(', ')
-    return [again, ...(homes ? [yesno('back', `Pieces go back to ${homes}`, true)] : []), yesno('count', 'Round goes up by 1', true), ...(s.count === false ? [] : [{ id: 'rounds', label: 'Ends after round', kind: 'number' as const, min: 1, max: 40, default: int(s, 'rounds', 0) || null }])]
+    return [
+      ...(doneRuleOf(d) ? [{ id: 'when', label: 'When', kind: 'choice' as const, look: 'buttons' as const, default: str(s, 'when', 'nobody'), options: [{ value: 'nobody', label: 'Nobody can act' }, { value: 'done', label: 'Everyone is finished' }] }] : []),
+      ...(homes ? [yesno('back', `Pieces go back to ${homes}`, true)] : []),
+    ]
   },
-  generate: (ctx, s) => {
-    const nobody = 'not any(order, p => canAct(p))'
-    const skip = { id: ctx.id('rules', 'skipWhoCannot'), on: 'always' as const, if: 'current != null and not canAct(current)', do: `log(current.name + ${text(' cannot move.')});\ncurrent = next(current);` }
-    const over = (test: string) => ({ id: ctx.id('rules', 'nobodyCanAct'), on: 'always' as const, if: test, do: ending(ctx, `log(${text('Nobody can do anything.')});\n`, '[]') })
-    if (s.again !== true) return { rules: [over(nobody), skip] }
-    // A number the designer already called Round is the counter: one counter, one box.
-    const own = ctx.def.vars.find(v => v.scope === 'shared' && /^round$/i.test(v.label || v.id))
-    const round = s.count === false ? null : own?.id ?? ctx.id('vars', 'round')
-    // Blank until typed: no last round yet.
-    const rounds = int(s, 'rounds', 0)
-    const last = rounds + Number(own?.initial ?? 1) - 1
+  generate(ctx, s): Output {
+    // One counter, found by its id; made here when the game has none.
+    const own = ctx.def.vars.find(v => v.scope === 'shared' && v.id === s.counter)
+    const count = own?.id ?? ctx.id('vars', 'round')
+    // The last round, where an end rule names one: no round starts after it.
+    const last = Math.min(...validBlocks(ctx.def).filter(b => b.kind === 'end.reach' && b.set.value === count).map(b => int(b.set, 'n', 4)))
     const back = s.back === false ? '' : goingBack(ctx.def).map(g => g.back).join('')
+    const again = doneRuleOf(ctx.def) ? `foreach (p in players) {\n  p.${DONE} = false;\n}\norder = players;\nif (current == null) {\n  current = first(players);\n}\n` : ''
     return {
-      ...(round && !own ? { vars: [{ id: round, label: 'Round', scope: 'shared' as const, initial: 1, show: true }] } : {}),
-      // The end comes first, or a new round would start after the last one.
+      ...(own ? {} : { vars: [{ id: count, label: 'Round', scope: 'shared' as const, initial: 1, show: true }] }),
       rules: [
-        ...(round && rounds ? [over(`${nobody} and ${round} >= ${last}`)] : []),
-        { id: ctx.id('rules', 'newRound'), on: 'always', if: nobody, do: `${back}${round ? `${round} += 1;\nlog("Round " + str(${round}) + ".");` : 'log("A new round.");'}` },
-        skip,
+        { id: ctx.id('rules', 'newRound'), on: 'always', if: `${roundOver(s)}${Number.isFinite(last) ? ` and ${count} < ${last}` : ''}`, do: `${back}${again}${count} += 1;\nlog("Round " + str(${count}) + ".");\nif (not any(order, p => canAct(p))) {\n  ${stuck(ctx).replace(/\n/g, '\n  ')}\n}` },
+        skipRule(ctx, ' and any(order, p => canAct(p))'),
       ],
     }
   },
@@ -222,4 +246,4 @@ export const endFull: BlockKind = {
   },
 }
 
-export const END_KINDS: BlockKind[] = [endEmpty, endReach, endTurns, endKeep, endDone, endAll, endNobody, endLine, endFull]
+export const END_KINDS: BlockKind[] = [endEmpty, endReach, endTurns, endKeep, endDone, endAll, endNobody, round, endLine, endFull]

@@ -10,8 +10,6 @@ import { winAnswers, type WinAnswer } from './blocks/mech/winner'
 import { openAfterAll, useAsked, type AfterAllMode } from './ask'
 import { addBlock, blocksOf, changeSettings, winnerUnset, type ModelResult } from './blocks/blockModel'
 import { commitBlock } from './blocks/commitBlock'
-import { Questions } from './blocks/BlockCard'
-import { kindOf } from './blocks/registry'
 import { zoneLabel } from './sentence/env'
 import { Also } from './Also'
 import { preferredNumber, presetOf } from './total'
@@ -97,10 +95,7 @@ function AfterAllDialog({ mode, place, why, onClose }: { mode: AfterAllMode; pla
   const who = taker?.label ?? 'It'
   const after = chosen && mode !== 'wins' ? applyEnd(def, { place: chosen.place, hands: hands?.id, n: stop, end: true, win: null }) : null
   const wins = chosen ? winAnswers(after && !('error' in after) ? after.def : def) : []
-  // "Nobody can do anything" may start a new round instead: the end's own settings, asked here too.
-  const stuck = mode === 'wins' ? blocksOf(def).find(b => b.kind === 'end.nobody') : undefined
-  const unsaid = stuck?.set.again === true && stuck.set.count !== false && !stuck.set.rounds
-  const head = mode === 'wins' ? (stuck ? 'When nobody can do anything' : 'Who wins?') : hands ? `When every ${hands.label || hands.id} is empty` : `When everyone is ${FINISHED}`
+  const head = mode === 'wins' ? 'Who wins?' : hands ? `When every ${hands.label || hands.id} is empty` : `When everyone is ${FINISHED}`
   return (
     <Dialog key={chosen ? 'wins' : 'play'} title={why && why !== head ? `${why} \u2014 ${head}` : head} onClose={onClose} initialFocusSelector="[data-initial]">
       {!chosen && taker && (
@@ -116,12 +111,10 @@ function AfterAllDialog({ mode, place, why, onClose }: { mode: AfterAllMode; pla
       )}
       {chosen && (
         <div className="dz-mp" tabIndex={-1} data-initial>
-          {stuck && <Questions questions={kindOf(stuck.kind)?.controls(def, stuck.set) ?? []} values={stuck.set} disabled={ws.readOnly} onSet={(c, typing) => { commitBlock(ws, 'Change what happens next', d => changeSettings(d, stuck.id, { ...blocksOf(d).find(b => b.id === stuck.id)?.set, ...c }), typing ? `block:${stuck.id}` : undefined) }} />}
-          {stuck && <p>Who wins at the end?</p>}
           {mode !== 'wins' && <p>{hands ? 'The game ends. Who wins?' : chosen.place ? `When ${who} stops: who wins?` : 'When the game ends: who wins?'}</p>}
           {wins.filter(w => w.set.who !== 'ender').map(w => (
             <div key={w.label} className="dz-mp-row">
-              <button type="button" className="btn btn-secondary dz-tap" disabled={unsaid} onClick={() => commit(w)}>{w.label}</button>
+              <button type="button" className="btn btn-secondary dz-tap" onClick={() => commit(w)}>{w.label}</button>
               {w.cap !== undefined && <label className="dz-mp-w">not over <input type="number" value={cap === '' ? String(w.cap) : cap} aria-label="Not over" onChange={e => setCap(e.target.value)} /><span>{'\u2014'} if it goes over, everyone not over wins</span></label>}
             </div>
           ))}

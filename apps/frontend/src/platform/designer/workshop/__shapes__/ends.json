@@ -1152,6 +1152,92 @@
    ],
    "view": {}
   },
+  "rounds": {
+   "schemaVersion": 5,
+   "meta": {
+    "name": "Shapes",
+    "minPlayers": 2,
+    "maxPlayers": 3,
+    "teams": "none"
+   },
+   "components": [
+    {
+     "id": "worker",
+     "zone": "supply",
+     "scope": "player",
+     "count": 2
+    }
+   ],
+   "zones": [
+    {
+     "id": "field",
+     "scope": "player",
+     "visibility": "public",
+     "layout": "row"
+    },
+    {
+     "id": "supply",
+     "scope": "player",
+     "visibility": "public",
+     "layout": "row"
+    }
+   ],
+   "vars": [
+    {
+     "id": "round",
+     "label": "Round",
+     "scope": "shared",
+     "initial": 1,
+     "show": true
+    }
+   ],
+   "functions": [],
+   "rules": [
+    {
+     "id": "newRound",
+     "on": "always",
+     "if": "not any(order, p => canAct(p))",
+     "do": "foreach (x in flatten([flatten(map(players, p => p.field))])) {\n  move(x, x.owner.supply);\n}\nround += 1;\nlog(\"Round \" + str(round) + \".\");\nif (not any(order, p => canAct(p))) {\n  log(\"Nobody can do anything.\");\n  endGame([]);\n}"
+    },
+    {
+     "id": "skipWhoCannot",
+     "on": "always",
+     "if": "current != null and not canAct(current) and any(order, p => canAct(p))",
+     "do": "log(current.name + \" cannot move.\");\ncurrent = next(current);"
+    }
+   ],
+   "actions": [
+    {
+     "id": "workerPlay",
+     "label": "Move a worker to field",
+     "params": [
+      {
+       "name": "card",
+       "label": "Worker",
+       "from": "me.supply"
+      }
+     ],
+     "input": {
+      "gesture": "doubleClick"
+     },
+     "require": [],
+     "effect": "move(card, me.field);\nlog(me.name + \" moves a worker to field.\");\ncurrent = next(me);"
+    }
+   ],
+   "setup": "",
+   "phases": [
+    {
+     "id": "play",
+     "label": "Play",
+     "active": "current",
+     "prompt": "",
+     "actions": [
+      "workerPlay"
+     ]
+    }
+   ],
+   "view": {}
+  },
   "kept": {
    "schemaVersion": 5,
    "meta": {
@@ -2137,21 +2223,15 @@
    ],
    "rules": [
     {
-     "id": "nobodyCanAct",
-     "on": "always",
-     "if": "not any(order, p => canAct(p)) and round >= 3",
-     "do": "log(\"Nobody can do anything.\");\nendGame([]);"
-    },
-    {
      "id": "newRound",
      "on": "always",
      "if": "not any(order, p => canAct(p))",
-     "do": "foreach (x in flatten([forest, mine])) {\n  move(x, x.owner.supply);\n}\nround += 1;\nlog(\"Round \" + str(round) + \".\");"
+     "do": "foreach (x in flatten([forest, mine])) {\n  move(x, x.owner.supply);\n}\nround += 1;\nlog(\"Round \" + str(round) + \".\");\nif (not any(order, p => canAct(p))) {\n  log(\"Nobody can do anything.\");\n  endGame([]);\n}"
     },
     {
      "id": "skipWhoCannot",
      "on": "always",
-     "if": "current != null and not canAct(current)",
+     "if": "current != null and not canAct(current) and any(order, p => canAct(p))",
      "do": "log(current.name + \" cannot move.\");\ncurrent = next(current);"
     }
    ]
@@ -2171,21 +2251,15 @@
    ],
    "rules": [
     {
-     "id": "nobodyCanAct",
-     "on": "always",
-     "if": "not any(order, p => canAct(p)) and round >= 3",
-     "do": "log(\"Nobody can do anything.\");\nendGame([]);"
-    },
-    {
      "id": "newRound",
      "on": "always",
      "if": "not any(order, p => canAct(p))",
-     "do": "round += 1;\nlog(\"Round \" + str(round) + \".\");"
+     "do": "foreach (x in flatten([out, flatten(spaces(board))])) {\n  move(x, x.owner.bag);\n}\nround += 1;\nlog(\"Round \" + str(round) + \".\");\nif (not any(order, p => canAct(p))) {\n  log(\"Nobody can do anything.\");\n  endGame([]);\n}"
     },
     {
      "id": "skipWhoCannot",
      "on": "always",
-     "if": "current != null and not canAct(current)",
+     "if": "current != null and not canAct(current) and any(order, p => canAct(p))",
      "do": "log(current.name + \" cannot move.\");\ncurrent = next(current);"
     }
    ]
@@ -2205,27 +2279,21 @@
    ],
    "rules": [
     {
-     "id": "nobodyCanAct",
-     "on": "always",
-     "if": "not any(order, p => canAct(p)) and round >= 3",
-     "do": "log(\"Nobody can do anything.\");\nendGame([]);"
-    },
-    {
      "id": "newRound",
      "on": "always",
      "if": "not any(order, p => canAct(p))",
-     "do": "round += 1;\nlog(\"Round \" + str(round) + \".\");"
+     "do": "foreach (x in flatten([flatten(map(players, p => p.field))])) {\n  move(x, x.owner.supply);\n}\nround += 1;\nlog(\"Round \" + str(round) + \".\");\nif (not any(order, p => canAct(p))) {\n  log(\"Nobody can do anything.\");\n  endGame([]);\n}"
     },
     {
      "id": "skipWhoCannot",
      "on": "always",
-     "if": "current != null and not canAct(current)",
+     "if": "current != null and not canAct(current) and any(order, p => canAct(p))",
      "do": "log(current.name + \" cannot move.\");\ncurrent = next(current);"
     }
    ]
   },
-  "new round, a blank number": {
-   "base": "ended",
+  "new round, pieces stay: nothing to do after it": {
+   "base": "ownRound",
    "actions": [],
    "functions": [],
    "vars": [
@@ -2242,13 +2310,55 @@
      "id": "newRound",
      "on": "always",
      "if": "not any(order, p => canAct(p))",
-     "do": "foreach (x in flatten([forest, mine])) {\n  move(x, x.owner.supply);\n}\nround += 1;\nlog(\"Round \" + str(round) + \".\");"
+     "do": "round += 1;\nlog(\"Round \" + str(round) + \".\");\nif (not any(order, p => canAct(p))) {\n  log(\"Nobody can do anything.\");\n  endGame([]);\n}"
     },
     {
      "id": "skipWhoCannot",
      "on": "always",
-     "if": "current != null and not canAct(current)",
+     "if": "current != null and not canAct(current) and any(order, p => canAct(p))",
      "do": "log(current.name + \" cannot move.\");\ncurrent = next(current);"
+    }
+   ]
+  },
+  "new round, everyone is finished": {
+   "base": "finishing",
+   "actions": [],
+   "functions": [],
+   "vars": [
+    {
+     "id": "round",
+     "label": "Round",
+     "scope": "shared",
+     "initial": 1,
+     "show": true
+    }
+   ],
+   "rules": [
+    {
+     "id": "newRound",
+     "on": "always",
+     "if": "current == null",
+     "do": "foreach (x in flatten([forest, mine])) {\n  move(x, x.owner.supply);\n}\nforeach (p in players) {\n  p.done = false;\n}\norder = players;\nif (current == null) {\n  current = first(players);\n}\nround += 1;\nlog(\"Round \" + str(round) + \".\");\nif (not any(order, p => canAct(p))) {\n  log(\"Nobody can do anything.\");\n  endGame([]);\n}"
+    },
+    {
+     "id": "skipWhoCannot",
+     "on": "always",
+     "if": "current != null and not canAct(current) and any(order, p => canAct(p))",
+     "do": "log(current.name + \" cannot move.\");\ncurrent = next(current);"
+    }
+   ]
+  },
+  "end, after round 3": {
+   "base": "rounds",
+   "actions": [],
+   "functions": [],
+   "vars": [],
+   "rules": [
+    {
+     "id": "reachesTarget",
+     "on": "always",
+     "if": "round >= 3 and not any(order, p => canAct(p))",
+     "do": "log(\"Round 3 is over.\");\nendGame([]);"
     }
    ]
   },
