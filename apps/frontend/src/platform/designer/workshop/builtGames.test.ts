@@ -1,0 +1,101 @@
+// Three games built from Blank by calling what the prompts call (docs/ui-plans/build-steps-*.md). Each definition is written to __built__/
+// for the engine to play (BuiltGamesTests.cs). Their summaries need the parsed text: `npx vite-node scripts/genExampleAsts.ts`.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import type { GameDefinition, Stmt } from '../../../engine/types'
+import { applyEnd } from './afterAll'
+import { blocksOf, statusOf } from './blocks/blockModel'
+import { applyFill } from './blocks/mech/fill'
+import { dealAtStart } from './drawer/startWith'
+import { DEFAULT_DECK, ORDER_WORTH, type MadeAnswer } from './makeModel'
+import { buildItem } from './palette/items'
+import { fixtureKey, piecesOf, type AstFixture } from './sentence/exampleTexts'
+import { endMenu, startOf } from './sentence/objectMenu'
+import * as W from './sentence/words'
+import { relabelTotals } from './total'
+import { DEFAULT_ANSWER, offered, type OfferAnswer } from './try/freeMove'
+import type { Offer } from './ask'
+import { ref } from './sentence/ast'
+
+const OUT = join(dirname(fileURLToPath(import.meta.url)), '__built__')
+
+/** What the Workshop's one commit path does to every change. */
+const commit = (prev: GameDefinition, next: GameDefinition): GameDefinition => relabelTotals(prev, next)
+
+const blank = (min: number, max: number): GameDefinition => ({ schemaVersion: 5, meta: { name: 'Built', minPlayers: min, maxPlayers: max, teams: 'none' }, components: [], zones: [], vars: [], functions: [], setup: '', phases: [{ id: 'play', label: 'Play', active: 'current', prompt: '', actions: [] }], actions: [], view: {} }) as unknown as GameDefinition
+const ok = <T extends object>(r: T): Exclude<T, { error: string }> => { if ('error' in r) throw new Error(String(r.error)); return r as Exclude<T, { error: string }> }
+function make(d: GameDefinition, item: string, answer: MadeAnswer): { def: GameDefinition; id: string } {
+  const r = buildItem(d, item, { layout: 'wide' }, answer)
+  if (!r.ok) throw new Error(r.message)
+  return { def: commit(d, r.def), id: r.made.select?.id ?? '' }
+}
+const move = (d: GameDefinition, o: Offer, a: Partial<OfferAnswer>): GameDefinition => commit(d, ok(offered(o, { ...DEFAULT_ANSWER, ...a })(d)).def)
+/** One "At start\u2026" line, picked from a place's menu (start text is read into steps as the panel does). */
+function atStart(d: GameDefinition, place: string, entry: string, n?: number): GameDefinition {
+  const st = startOf(d, { kind: 'place', id: place }).find(s => s.id.startsWith(entry))?.make?.()
+  if (!st) throw new Error(`no start entry ${entry}`)
+  const steps: Stmt[] = Array.isArray(d.setup) ? d.setup : [...String(d.setup ?? '').matchAll(/shuffle\((\w+)\);/g)].map(m => ({ op: 'do', fn: 'shuffle', args: [ref(m[1])] }))
+  const line = n === undefined ? st : JSON.parse(JSON.stringify(st).replace('},1]}', `},${n}]}`)) as Stmt
+  return commit(d, { ...d, setup: [...steps, line] })
+}
+const end = (d: GameDefinition, phrase: string): GameDefinition => {
+  const m = endMenu(d)
+  const id = m.entries.flatMap(e => e.children ?? []).find(c => c.label === phrase)?.id
+  return commit(d, ok(m.byId.get(id ?? '')?.run(d) ?? { error: `no end "${phrase}"` }).def)
+}
+
+function blackjack(): GameDefinition {
+  const deck = make(blank(1, 5), 'deck', { kind: 'deck', a: { ...DEFAULT_DECK, decks: 2, number: true } })
+  const pile = deck.def.components.find(c => c.id === deck.id)!.zone
+  let d = move(deck.def, { from: pile }, { endsTurn: false, name: 'Hit', finish: 'Stand', seen: 'public', limit: 21 })
+  d = atStart(d, pile, 'deal-', 2)
+  const dealer = make(d, 'hand', { kind: 'place', a: { whose: 'shared', seen: 'public', label: 'Dealer' } })
+  d = atStart(dealer.def, dealer.id, 'dealDown-')
+  d = commit(d, ok(applyEnd(d, { place: dealer.id, n: 17, end: true, win: 'win.beats' })).def)
+  return atStart(d, dealer.id, 'dealUp-')
+}
+
+function tricks(): GameDefinition {
+  const deck = make(blank(3, 4), 'deck', { kind: 'deck', a: { ...DEFAULT_DECK, number: true, order: true, worth: ORDER_WORTH } })
+  let d = commit(deck.def, dealAtStart(deck.def)!.def)
+  const hand = d.zones.find(z => z.scope === 'player')!.id
+  d = move(d, { from: hand }, { play: { onto: '', spot: 'Trick', match: ['suit'], at: 'first', ifCan: true } })
+  const spot = d.zones.at(-1)!.id
+  d = commit(d, ok(applyFill(d, { place: spot, number: 'strength', suit: 'suit', gets: 'score', points: 1, to: '', next: true })).def)
+  return commit(d, ok(applyEnd(d, { place: null, hands: hand, n: 17, end: true, win: 'win.most' })).def)
+}
+
+function pawns(count = 2): GameDefinition {
+  const track = make(blank(2, 4), 'track', { kind: 'track', a: { count: 20, perRow: 0, loop: false } })
+  const piece = make(track.def, 'piece', { kind: 'thing', a: { name: '', whose: 'player', n: count, sides: 6, start: '' } })
+  const zone = piece.def.components.find(c => c.id === piece.id)!.zone
+  const d = move(piece.def, { from: zone, to: track.id, piece: piece.id }, { track: { land: 'send' } })
+  return end(d, 'All of a player\u2019s pieces are on the last space of Track')
+}
+
+const asts = JSON.parse(((): string => { try { return readFileSync(join(OUT, 'asts.json'), 'utf8') } catch { return '{}' } })()) as AstFixture
+/** The one-line summaries of a game's scripts and conditions, and the block moves' own lines. */
+function summaries(game: string, def: GameDefinition): string[] {
+  return piecesOf(game, def).map(p => {
+    const node = asts[fixtureKey(p.kind, p.text)]
+    if (!node) return `not parsed, run genExampleAsts: ${p.text}`
+    return p.kind === 'expr' ? W.sayExpr(node as never, p.env) : W.sayLeads(node as Stmt[], p.env).steps.join(' \u00B7 ')
+  })
+}
+
+export const BUILT = { blackjack, tricks, 'pawn-dash': (): GameDefinition => pawns() }
+
+describe('games built by what the prompts call', () => {
+  for (const [name, build] of Object.entries(BUILT)) {
+    it(`${name}: reads back with nothing written by hand`, () => {
+      const made = build()
+      mkdirSync(OUT, { recursive: true })
+      writeFileSync(join(OUT, `${name}.json`), `${JSON.stringify(made)}\n`)
+      const def = JSON.parse(JSON.stringify(made)) as GameDefinition
+      expect(blocksOf(def).map(b => [b.kind, statusOf(def, b)]).filter(x => x[1] !== 'ok')).toEqual([])
+      expect(summaries(name, def).filter(s => /worked out by hand|Not written in a way|not parsed/.test(s))).toEqual([])
+    })
+  }
+})
