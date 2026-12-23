@@ -1,6 +1,6 @@
 // The movement painter: click the squares a piece may go to, relative to itself. Grid boards show a 5x5 patch, hex boards the six neighbours.
 import { KeyboardEvent, useState } from 'react'
-import { HEX_DIRS, type BoardKind, type Cell, type Offset } from './mech/verbs'
+import { HEX_DIRS, type BoardKind, type Cell, type Offset } from './mech/move'
 
 interface Props {
   kind: BoardKind

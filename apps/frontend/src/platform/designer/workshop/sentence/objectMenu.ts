@@ -933,7 +933,7 @@ export function canDoOf(def: GameDefinition, obj: { kind: ObjKind; id: string })
   const out: CanEntry[] = []
   /** The blocks of a grid or hex board (paint a move, promote), seeded with what they were asked from. */
   const verbs = (piece: string, board?: string, label: (title: string) => string = t => t): void => {
-    for (const k of kindsIn('verb').filter(k => k.kind !== MOVE)) {
+    for (const k of kindsIn('verb')) {
       const start = k.start(def, { piece, board })
       if ('set' in start) out.push({ id: `${k.kind}${board ? `-${piece}` : ''}`, label: label(k.title), verb: { kind: k.kind, set: start.set } })
     }

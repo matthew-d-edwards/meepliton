@@ -9,18 +9,17 @@ import { changeSettings, detachBlock, removeBlock, removalRisk, resetBlock, stat
 import { MovePainter } from './MovePainter'
 import { OnlyIf } from '../rules/MoveCard'
 import { envForAction } from '../sentence/env'
-import { boardKindOf, boardOfSet, readMove, type Offset } from './mech/verbs'
+import { MOVE, boardKindOf, readMove, type Offset } from './mech/move'
 import { kindOf } from './registry'
 import type { Settings } from './types'
 import './blocks.css'
 
-/** Changing the board or piece of a Move makes the painted squares fit the new board. */
+const kindOn = (def: GameDefinition, id: unknown) => { const b = (def.boards ?? []).find(x => x.id === id); return b ? boardKindOf(b) : null }
+
+/** Changing the board of a Move makes the painted squares fit the new one. */
 function resetFor(def: GameDefinition, b: BuilderBlock, set: Settings): Settings {
-  if (b.kind !== 'verb.move') return set
-  const was = boardOfSet(def, String(b.set.board ?? ''))
-  const now = boardOfSet(def, String(set.board ?? ''))
-  if (was !== now && now) return { ...set, offs: now === 'hex' ? ['nw', 'ne'] : [[-1, 0]], flagOffs: [] }
-  return set
+  const now = b.kind === MOVE ? kindOn(def, set.to) : null
+  return now && now !== kindOn(def, b.set.to) ? { ...set, offs: now === 'hex' ? ['nw', 'ne'] : [[-1, 0]], flagOffs: [] } : set
 }
 
 /** The "Only if" tests the designer added to a move a tile made. */
@@ -34,10 +33,9 @@ export function VerbBlock({ block: b }: { block: BuilderBlock }) {
   const status = statusOf(def, b)
   const run = (label: string, fn: (d: GameDefinition) => ModelResult, coalesce?: string): void => { commitBlock(ws, label, fn, coalesce) }
   let extra: ReactNode = null
-  if (b.kind === 'verb.move') {
-    const m = readMove(b.set)
-    const board = (def.boards ?? []).find(x => x.id === m.board)
-    const bk = board ? boardKindOf(board) : null
+  if (b.kind === MOVE) {
+    const m = readMove(def, b.set)
+    const bk = kindOn(def, m.to)
     if (bk) {
       extra = <MovePainter kind={bk} offs={m.offs} flag={m.flag} flagOffs={m.flagOffs} slide={m.slide} range={m.range} disabled={readOnly || status !== 'ok'}
         onChange={(which, next: Offset[]) => run('Paint movement', d => changeSettings(d, b.id, { ...b.set, [which]: next as unknown as Settings[string] }))}

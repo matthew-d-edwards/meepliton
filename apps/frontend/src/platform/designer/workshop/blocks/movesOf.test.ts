@@ -5,7 +5,7 @@ import { addEventRule } from '../rules/addWhen'
 import type { EventChoice } from '../rules/events'
 import { movesTouching, namesIn, thingsIn, touching } from './movesOf'
 import { addBlock, blocksOf, ownerOf } from './blockModel'
-import { readMove } from './mech/verbs'
+import { readMove } from './mech/move'
 import astFixtures from '../sentence/fixtures/example-asts.json'
 
 const examples = loadExamples()
@@ -96,7 +96,7 @@ describe('range on a move', () => {
     vars: [], functions: [], procedures: [], prompts: [], rules: [], phases: [{ id: 'play', actions: [] }], actions: [],
   } as unknown as GameDefinition
   const made = (set: Record<string, unknown>): GameDefinition => {
-    const r = addBlock(grid, 'verb.move', { piece: 'rook', board: 'board', offs: [[-1, 0]], flag: '', flagOffs: [], mode: 'slide', onto: 'foe', capture: 'none', must: true, chain: true, taken: 'out', endsTurn: true, mirror: true, ...set } as never)
+    const r = addBlock(grid, 'move', { piece: 'rook', to: 'board', offs: [[-1, 0]], flag: '', flagOffs: [], mode: 'slide', onto: 'foe', jump: false, must: true, chain: true, taken: 'out', endsTurn: true, mirror: true, ...set } as never)
     if ('error' in r) throw new Error(r.error)
     return r.def
   }
@@ -106,17 +106,17 @@ describe('range on a move', () => {
     const d = made({})
     expect(body(d, 'rookRun')).toContain('take(rookLine(c, d), rookCut(c, d))')
     expect(body(d, 'rookRun')).not.toContain('min(')
-    expect(readMove({ mode: 'slide' }).range).toBe(0)
+    expect(readMove(grid, { mode: 'slide' }).range).toBe(0)
   })
 
   it('up to 2 stops after two squares and only takes a piece within reach', () => {
     const d = made({ range: 2 })
     expect(body(d, 'rookRun')).toContain('take(rookLine(c, d), min(rookCut(c, d), 2))')
     expect(body(d, 'rookRun')).toContain('rookCut(c, d) < 2 and')
-    expect(readMove({ mode: 'slide', range: 2 }).range).toBe(2)
+    expect(readMove(grid, { mode: 'slide', range: 2 }).range).toBe(2)
   })
 
-  it('a range only counts while it slides', () => { expect(readMove({ mode: 'step', range: 3 }).range).toBe(0) })
+  it('a range only counts while it slides', () => { expect(readMove(grid, { mode: 'step', range: 3 }).range).toBe(0) })
 })
 
 describe('touching: the two lists of a thing', () => {

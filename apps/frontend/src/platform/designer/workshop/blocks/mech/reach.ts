@@ -7,7 +7,8 @@ import { spaced } from '../../sentence/words'
 import type { GenCtx } from '../types'
 import { PASS_TURN, passStep } from '../turn'
 import { propsOf, tellingProp, text } from './kit'
-import { MoveSet, NO_MORE, at, canBeHome, isPlayer, loops, matchTest, moveOut, pieceName, startSpace, trackOf, valuesOf } from './move'
+import { MoveSet, NO_MORE, Offset, at, boardKindOf, canBeHome, isPlayer, loops, matchTest, moveOut, pieceName, startSpace, togglesOf, trackOf, valuesOf } from './move'
+import { kindTest } from './promote'
 
 export interface Reach {
   id: string; label: string
@@ -166,5 +167,92 @@ export function reachTrack(ctx: GenCtx, m: MoveSet): Reach | { error: string } {
       { id: ctx.id('actions', 'roll'), label: 'Roll', params: [], require: [{ when: `not ${rolled}`, message: 'Move first.' }], effect: [rollStep(die), ...m.rollAlso, assign(ref(rolled), true), cmd('log', bin('+', bin('+', nameAnd(' rolls '), call('str', face)), lit('.'))), ...none] },
       move,
     ],
+  }
+}
+
+const offLit = (o: Offset): string => (typeof o === 'string' ? text(o) : `[${o[0]}, ${o[1]}]`)
+const listLit = (l: Offset[]): string => `[${l.map(offLit).join(', ')}]`
+
+/** A move to painted squares of a grid or hex board, with its jump. */
+export function reachPainted(ctx: GenCtx, m: MoveSet): Reach | { error: string } {
+  const def = ctx.def
+  const comp = def.components.find(c => c.id === m.piece)
+  const board = (def.boards ?? []).find(b => b.id === m.to)
+  if (!comp) return { error: 'That piece is not here any more.' }
+  if (!board || !boardKindOf(board)) return { error: 'Pick a grid or hex board.' }
+  const hex = boardKindOf(board) === 'hex'
+  if (m.offs.length === 0) return { error: 'Paint at least one square.' }
+  const owned = comp.scope === 'player'
+  const jump = m.jump && owned && !m.slide
+  const foe = m.onto === 'foe' && owned
+  const takes = jump || foe
+  if (takes && !(def.zones ?? []).some(z => z.id === m.taken)) return { error: 'Pick where captured pieces go.' }
+  const chain = jump && m.chain && m.endsTurn
+  const must = jump && m.must
+  const flagOn = m.flag !== '' && togglesOf(comp).includes(m.flag) && m.flagOffs.length > 0
+  const p = comp.id
+  const f = (n: string): string => ctx.id('functions', `${p}${n}`)
+  const [offs, dirs, nb, line, own, steps, foes] = [f('Offsets'), f('Dirs'), f('Next'), f('Line'), f('Mine'), f('Steps'), f('Foe')]
+  const [cut, run, land, canJump, jumps, anyJump] = [f('Cut'), f('Run'), f('Land'), f('CanJump'), f('Jumps'), f('AnyJump')]
+  const functions: { id: string; params: string[]; body: string }[] = []
+  const fn = (id: string, params: string[], body: string): void => { functions.push({ id, params, body }) }
+
+  fn(offs, ['c'], flagOn ? `c.${m.flag} ? ${listLit(m.flagOffs)} : ${listLit(m.offs)}` : listLit(m.offs))
+  const faces = m.mirror && owned
+  fn(dirs, ['c'], !faces ? `${offs}(c)`
+    : hex ? `map(${offs}(c), d => c.owner == at(players, 0) ? d : d == "ne" ? "se" : d == "se" ? "ne" : d == "nw" ? "sw" : d == "sw" ? "nw" : d)`
+      : `map(${offs}(c), d => [at(d, 0) * (c.owner == at(players, 0) ? 1 : -1), at(d, 1)])`)
+  fn(nb, ['s', 'd'], hex ? 'go(s, d)' : 'space(s.board, s.row + at(d, 0), s.col + at(d, 1))')
+  fn(foes, ['c', 's'], 'count(s) > 0 and last(s).owner != c.owner')
+  fn(own, ['pl'], `map(filter(spaces(${board.id}), s => count(s) > 0${owned ? ' and last(s).owner == pl' : ''}${kindTest(def, comp, 'last(s)')}), s => last(s))`)
+  if (m.slide) {
+    const ln = `${line}(c, d)`
+    fn(line, ['c', 'd'], hex ? 'ray(spaceOf(c), d)' : 'ray(spaceOf(c), x => space(x.board, x.row + at(d, 0), x.col + at(d, 1)))')
+    fn(cut, ['c', 'd'], `indexOf(map(${ln}, s => count(s) == 0 ? 0 : 1), 1) < 0 ? count(${ln}) : indexOf(map(${ln}, s => count(s) == 0 ? 0 : 1), 1)`)
+    // With a range, only the first `range` squares count: the blocked square is reachable (to take) only when it is within reach.
+    const reach = m.range > 0 ? `min(${cut}(c, d), ${m.range})` : `${cut}(c, d)`
+    const within = m.range > 0 ? ` and ${cut}(c, d) < ${m.range}` : ''
+    fn(run, ['c', 'd'], foe
+      ? `flatten([take(${ln}, ${reach}), ${cut}(c, d) < count(${ln})${within} and ${foes}(c, at(${ln}, ${cut}(c, d))) ? [at(${ln}, ${cut}(c, d))] : []])`
+      : `take(${ln}, ${reach})`)
+    fn(steps, ['c'], `flatten(map(${dirs}(c), d => ${run}(c, d)))`)
+  } else {
+    fn(steps, ['c'], `filter(map(${dirs}(c), d => ${nb}(spaceOf(c), d)), s => s != null and (count(s) == 0${foe ? ` or ${foes}(c, s)` : ''}))`)
+  }
+  if (jump) {
+    fn(land, ['c', 'd'], `${nb}(spaceOf(c), d) == null ? null : ${nb}(${nb}(spaceOf(c), d), d)`)
+    fn(canJump, ['c', 'd'], `${nb}(spaceOf(c), d) != null and ${foes}(c, ${nb}(spaceOf(c), d)) and ${land}(c, d) != null and count(${land}(c, d)) == 0`)
+    fn(jumps, ['c'], `map(filter(${dirs}(c), d => ${canJump}(c, d)), d => ${land}(c, d))`)
+    fn(anyJump, ['pl'], `any(${own}(pl), c => count(${jumps}(c)) > 0)`)
+  }
+
+  const vars = chain ? [{ id: ctx.id('vars', `${p}Chain`), scope: 'shared' as const, initial: null, type: 'piece' as const, kind: comp.id, label: `${p} that must keep jumping`, show: false }] : []
+  const chainId = vars[0]?.id ?? ''
+  const word = def.actions.some(a => a.label === 'Move') ? `Move ${p}` : 'Move'
+  const drag = { drag: { piece: 'piece', to: 'to' } }
+
+  const stepFrom = must ? `${anyJump}(me) ? [] : filter(${own}(me), c => count(${steps}(c)) > 0)`
+    : chain ? `${chainId} != null ? [] : filter(${own}(me), c => count(${steps}(c)) > 0)`
+      : `filter(${own}(me), c => count(${steps}(c)) > 0)`
+  const grab = foe ? `if (count(to) > 0) {\n  move(last(to), ${m.taken});\n  log(me.name + " captures a piece.");\n}\n` : ''
+  const jumpAction = (pass: string): ActionDef => {
+    const after = chain
+      ? `\nif (count(${jumps}(piece)) > 0) {\n  ${chainId} = piece;\n  log(me.name + " must jump again.");\n} else {\n  ${chainId} = null;\n  ${PASS_TURN}\n}`
+      : pass
+    return {
+      id: ctx.id('actions', `${p}Jump`), label: `Jump`,
+      params: [
+        { name: 'piece', label: 'Piece', from: chain ? `${chainId} != null ? [${chainId}] : filter(${own}(me), c => count(${jumps}(c)) > 0)` : `filter(${own}(me), c => count(${jumps}(c)) > 0)` },
+        { name: 'to', label: 'Land on', from: `${jumps}(piece)` },
+      ],
+      input: drag, require: [],
+      effect: `var start = spaceOf(piece);\nvar dir = first(filter(${dirs}(piece), d => ${land}(piece, d) == to));\nmove(last(${nb}(start, dir)), ${m.taken});\nmove(piece, to);\nlog(me.name + " jumps to " + to.label + " and captures a piece.");${after}`,
+    }
+  }
+  return {
+    id: `${p}Move`, label: word,
+    params: [{ name: 'piece', label: 'Piece', from: stepFrom }, { name: 'to', label: 'Move to', from: `${steps}(piece)` }],
+    input: drag, require: [], head: grab, what: 'piece', dest: 'to', then: '', log: `" moves to " + to.label + "."`, after: '', functions, vars,
+    actions: (main, pass) => (jump ? [main, jumpAction(pass)] : [main]),
   }
 }

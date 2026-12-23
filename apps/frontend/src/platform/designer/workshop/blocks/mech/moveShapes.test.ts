@@ -61,13 +61,13 @@ const BASES: Record<string, GameDefinition> = {
   grid: board('grid'), hex: board('hex'), gridShared: board('grid', true),
 }
 
-BASES.gridMoved = add(BASES.grid, 'verb.move', { piece: 'man', board: 'board', offs: [[-1, 0]], mode: 'step', endsTurn: true })
+BASES.gridMoved = add(BASES.grid, 'move', { piece: 'man', from: 'bag', to: 'board', offs: [[-1, 0]], mode: 'step', endsTurn: true })
 
 type Row = [name: string, base: string, kind: string, set: Settings]
 const draw = (name: string, set: Settings, base = 'cards'): Row => [name, base, 'move', { from: 'deck', to: 'hand', endsTurn: true, ...set }]
 const play = (name: string, set: Settings): Row => [name, 'cards', 'move', { ...PLAY, ...set }]
 const track = (name: string, set: Settings, base = 'race'): Row => [name, base, 'move', { piece: 'pawn', from: 'supply', to: 'track', which: 'choose', how: 'roll', die: 'die', rollFirst: true, n: 2, past: 'stop', land: 'nothing', endsTurn: true, ...set }]
-const paint = (name: string, set: Settings, base = 'grid'): Row => [name, base, 'verb.move', { piece: 'man', board: 'board', offs: [[-1, 0], [-1, 1]], flag: '', flagOffs: [], mode: 'step', onto: 'empty', capture: 'none', must: true, chain: true, taken: 'out', endsTurn: true, mirror: true, ...set }]
+const paint = (name: string, set: Settings, base = 'grid'): Row => [name, base, 'move', { piece: 'man', from: 'bag', to: 'board', offs: [[-1, 0], [-1, 1]], flag: '', flagOffs: [], mode: 'step', onto: 'empty', jump: false, must: true, chain: true, taken: 'out', endsTurn: true, mirror: true, ...set }]
 
 export const ROWS: Row[] = [
   draw('draw, ends, passes when empty', {}),
@@ -113,16 +113,16 @@ export const ROWS: Row[] = [
   track('track, a shared piece', { which: 'top' }, 'sharedRace'),
   paint('paint, step', {}),
   paint('paint, step, takes', { onto: 'foe' }),
-  paint('paint, jump, must, keeps going', { capture: 'jump' }),
-  paint('paint, jump, free, one', { capture: 'jump', must: false, chain: false }),
-  paint('paint, jump, goes on', { capture: 'jump', endsTurn: false }),
+  paint('paint, jump, must, keeps going', { jump: true }),
+  paint('paint, jump, free, one', { jump: true, must: false, chain: false }),
+  paint('paint, jump, goes on', { jump: true, endsTurn: false }),
   paint('paint, slide', { mode: 'slide' }),
   paint('paint, slide to 2, takes', { mode: 'slide', range: 2, onto: 'foe' }),
   paint('paint, second pattern', { flag: 'king', flagOffs: [[1, 0]] }),
   paint('paint, not mirrored', { mirror: false }),
   paint('paint, a shared piece', {}, 'gridShared'),
   paint('paint, hex step', { offs: ['nw', 'ne'] }, 'hex'),
-  paint('paint, hex jump', { offs: ['nw', 'ne', 'w'], capture: 'jump' }, 'hex'),
+  paint('paint, hex jump', { offs: ['nw', 'ne', 'w'], jump: true }, 'hex'),
   ['promote', 'gridMoved', 'verb.promote', { piece: 'man', board: 'board', flag: 'king' }],
 ]
 
