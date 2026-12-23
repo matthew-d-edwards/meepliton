@@ -10,7 +10,7 @@ import { buildItem } from '../../palette/items'
 import { addBlock, type ModelResult } from '../blockModel'
 import { afterTurnSteps } from '../turn'
 import type { BlockKind, Output, Settings } from '../types'
-import { bool, choice, columnsOf, hasZone, int, labelOf, mine, number, opts, pickZone, shared, str, text, yesno } from './kit'
+import { bool, choice, columnsOf, hasZone, int, labelOf, mine, number, opts, pickZone, shared, str, yesno } from './kit'
 
 export const FILL = 'mech.fill'
 
@@ -69,7 +69,7 @@ export const fill: BlockKind = {
         `  var winner = maxBy(players, p => ${key});`,
         ...(take ? [`  move(${place}, winner.${to});`] : [`  winner.${str(s, 'value')} += ${int(s, 'points', 1)};`, `  move(${place}, ${to});`]),
         `  foreach (p in players) {\n    p.${played} = null;\n  }`,
-        `  log(winner.name + ${text(` wins the ${labelOf(d.zones, place)}.`)});`,
+        `  log(winner.name + " wins the round.");`,
         ...(bool(s, 'next', true) ? ['  current = winner;'] : []),
         '}',
       ].join('\n'),

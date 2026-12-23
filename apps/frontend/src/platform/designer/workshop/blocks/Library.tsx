@@ -69,7 +69,7 @@ export function Library() {
   const { def, readOnly } = ws
   const [open, setOpen] = useAsked('library')
 
-  const placed = blocksOf(def).filter(b => kindOf(b.kind)?.group === 'mech')
+  const placed = blocksOf(def).filter(b => kindOf(b.kind)?.lib)
   const run = (label: string, fn: (d: typeof def) => ModelResult, coalesce?: string): void => {
     commitBlock(ws, label, fn, coalesce)
   }

@@ -31,7 +31,7 @@ export function FillAsk({ place, why, onClose }: { place: string; why?: string; 
     const ok = ws.commit('When a place fills', d => { const r = applyFill(d, a); return 'error' in r ? null : r })
     onClose()
     // The next thing this game needs, asked while the designer is here.
-    if (ok && !hasEnd(will.def)) openAfterAll('hands', undefined, `You said who takes the ${label}`)
+    if (ok && !hasEnd(will.def)) openAfterAll('hands', undefined, 'You said who takes the cards')
   }
   return (
     <Dialog title={`${why ? `${why} \u2014 w` : 'W'}hen every player has put one card in ${label}`} onClose={onClose} initialFocusSelector="[data-initial]">
