@@ -91,7 +91,7 @@ export function reachPlace(ctx: GenCtx, m: MoveSet, name: string): Reach | { err
   const id = held ? `${comp?.id}Play` : !taken ? 'move' : fill ? 'drawUp' : 'draw'
   return {
     // A number is asked for with its limits, which the type of a pick does not list.
-    id, label: called, params: (many ? [...params, { name: 'to', label: 'To', from: `[${dests.map(d => at(def, d)).join(', ')}]` }] : params) as ActionDef['params'], ...(input ? { input } : {}), require, head: '', what, dest: D, log, functions: [],
+    id, label: called, params: (many ? [...params, { name: 'to', label: 'Place', from: `[${dests.map(d => at(def, d)).join(', ')}]` }] : params) as ActionDef['params'], ...(input ? { input } : {}), require, head: '', what, dest: D, log, functions: [],
     then: `${names ? `${named} = card.${names};\n` : ''}${effects}`,
     after: refill ? `\nif (count(${from.id}) == 0 and count(${refill}) > 1) {\n  var keep = last(${refill});\n  move(${refill}, ${from.id});\n  move(keep, ${refill});\n  shuffle(${from.id});\n}` : '',
     vars: names ? [{ id: named, scope: 'shared', initial: '', type: 'text', label: `${names} to match`, show: false }] : [],

@@ -104,8 +104,8 @@ export const startSpace = (d: GameDefinition, piece: string, board: string): str
 }
 
 export const movesFrom = (d: GameDefinition, place: string) => validBlocks(d).filter(b => b.kind === MOVE && b.set.from === place && d.zones.some(z => z.id === b.set.to))
-/** A card played: from a player's place to a shared one. */
-export const isPlay = (d: GameDefinition, b: BuilderBlock): boolean => b.kind === MOVE && isPlayer(d, String(b.set.from)) && d.zones.some(z => z.id === b.set.to && z.scope === 'shared')
+/** A card played: from a player's place to a shared one (pieces with nothing written on them, like workers, are not cards). */
+export const isPlay = (d: GameDefinition, b: BuilderBlock): boolean => b.kind === MOVE && isPlayer(d, String(b.set.from)) && d.zones.some(z => z.id === b.set.to && z.scope === 'shared') && propsOf(d.components.find(c => c.id === b.set.piece)).length > 0
 /** The first move out of a place, with the name of the value it keeps what was called in, so a draw can ask "is anything playable?". */
 export function moveOut(d: GameDefinition, place: string): { m: MoveSet; named: string } | null {
   const b = movesFrom(d, place)[0]

@@ -7,7 +7,8 @@
 import type { ActionDef, BuilderBlock, BuilderMeta, GameDefinition, Json, Stmt } from '../../../../engine/types'
 import { uniqueId } from '../../fields'
 import { relabelTotals } from '../total'
-import { scopeLimits } from '../drawer/placeModel'
+import { scopeLimits, tableAfterWho } from '../drawer/placeModel'
+import { deleteWidget } from '../grid/gridModel'
 import { validBlocks } from './blockRead'
 import { MOVE } from './mech/move'
 import { kindOf } from './registry'
@@ -222,7 +223,14 @@ export function reconcile(def: GameDefinition): GameDefinition {
 }
 
 /** The one thing every change to the definition goes through: names that follow a rename, the derived blocks, then the limits. */
-export const settle = (prev: GameDefinition, next: GameDefinition): GameDefinition => scopeLimits(reconcile(dropGone(prev, relabelTotals(prev, next))))
+export const settle = (prev: GameDefinition, next: GameDefinition): GameDefinition => scopeLimits(boxNumbers(prev, reconcile(dropGone(prev, relabelTotals(prev, next)))))
+
+/** A shared number that appears (the round) gets its box on the table, and one that goes takes it along. */
+function boxNumbers(prev: GameDefinition, next: GameDefinition): GameDefinition {
+  const only = (a: GameDefinition, b: GameDefinition) => (a.vars ?? []).filter(v => v.scope === 'shared' && v.show && !(b.vars ?? []).some(x => x.id === v.id))
+  const boxed = only(next, prev).reduce((d, v) => tableAfterWho(d, v.id, 'shared', 'value'), next)
+  return only(prev, next).reduce((d, v) => { let out = d; for (const w of d.table?.widgets ?? []) if (w.type === 'value' && w.of === v.id) { const r = deleteWidget(out, w.id); if (r.ok) out = r.def } return out }, boxed)
+}
 
 /** Every move and rule a block made was deleted by hand: the block goes too, so nothing asks to "rebuild" what was thrown away. */
 function dropGone(prev: GameDefinition, next: GameDefinition): GameDefinition {

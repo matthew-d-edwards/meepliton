@@ -13,7 +13,9 @@ const dragOf = (a: LegalAction): DragMap | undefined => a.input?.drag
 function dropKey(a: LegalAction, d: DragMap, ix: TargetIndex): string | null {
   if (d.place !== undefined) return d.place
   if (d.to === undefined || !(d.to in a.params)) return null
-  return keyOf(a.params[d.to], ix)
+  // A place (not a space or a piece) is not something to pick, but it can be dropped on: its key is its name.
+  const v = a.params[d.to]
+  return keyOf(v, ix) ?? (typeof v === 'string' ? v : null)
 }
 
 const pieceKey = (a: LegalAction, name: string, ix: TargetIndex): string | null =>

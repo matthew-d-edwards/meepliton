@@ -140,7 +140,7 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
       }
       for (const f of m.fx) {
         const v = numbersOf(out).find(x => x.value === f.value)
-        if (v && f.n !== 0) also.push(`On ${zoneName(out, f.to)}: ${v.label} ${f.n > 0 ? '+' : ''}${f.n}${f.n < 0 && f.need !== false ? `, only with at least ${v.min - f.n}` : ''}`)
+        if (v && f.n !== 0) also.push(`On ${zoneName(out, f.to)}: ${v.label} ${f.n > 0 ? '+' : ''}${f.n}${f.n < 0 && f.need !== false ? `, only with at least ${v.min - f.n} ${v.label}` : ''}`)
       }
       if (m.match.length > 0) also.push(`Only if it matches the ${m.match.join(' or ')} of the ${m.at} card in ${zoneName(out, m.to)}${m.ifCan ? ', when they can' : ''}`)
     }

@@ -505,7 +505,8 @@ export function ownProblems(def: GameDefinition): Problem[] {
       continue
     }
     for (const qn of k.controls(def, b.set)) {
-      if (qn.kind !== 'choice') continue
+      // An answer that writes several settings is not a setting of its own.
+      if (qn.kind !== 'choice' || qn.options.some(o => o.set)) continue
       const cur = String(b.set[qn.id] ?? qn.default)
       if (cur === '' || qn.options.some(o => o.value === cur)) continue
       const text = `Uses ${q(humanId(cur))}, which no longer exists`

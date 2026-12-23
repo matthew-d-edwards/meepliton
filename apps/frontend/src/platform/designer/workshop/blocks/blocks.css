@@ -20,7 +20,7 @@
 .dz-bk-tile[aria-pressed="true"]::after { content: "\2713"; color: var(--neon-cyan); font-weight: 700; }
 .dz-bk-tile:disabled { opacity: .45; cursor: not-allowed; }
 .dz-bk-tile:focus-visible, .dz-bk select:focus-visible, .dz-bk input:focus-visible { outline: 2px solid var(--neon-cyan); outline-offset: 2px; }
-.dz-bk-field, .dz-bk-field > span, .dz-bk-field > label { font-family: var(--font-body); text-transform: none; letter-spacing: 0; }
+.dz-bk-fx .dz-bk-check, .dz-bk-field, .dz-bk-field > span, .dz-bk-field > label { font-family: var(--font-body); text-transform: none; letter-spacing: 0; }
 .dz-bk-check { display: flex; font-size: .875rem; color: var(--text-primary); flex-direction: row; align-items: center; gap: var(--space-2); min-height: 44px; }
 .dz-bk-check input { width: 1.25rem; height: 1.25rem; min-height: 0; }
 .dz-bk-multi { border: 0; padding: 0; margin: 0; flex-direction: row; flex-wrap: wrap; gap: var(--space-3); }
