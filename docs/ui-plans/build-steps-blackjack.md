@@ -130,15 +130,15 @@ Built from Blank to check that the new prompts do not make a game that has no ca
 |---|---|---|---|---|
 | 1 | A new game | Click **NEW GAME**, type `Steps Race v2`, click **CREATE** (Players stays 2 to 4) | 2 | 1 |
 | 2 | A track | Click **Board & pieces**, click the **Track** tile | 2 | 0 |
-| 3 | A piece | Click the **Pieces** tile | 1 | 0 |
-| 4 | One for each player, starting on the track | Click **Each player**, choose **Track, first space** in "in" | 2 | 0 |
-| 5 | A die | Click the **Dice** tile | 1 | 0 |
+| 3 | A piece | Click the **Pieces** tile, **Add** | 2 | 0 |
+| 4 | One for each player, starting on the track | In the same prompt, before **Add**, choose **on Track, first space** in "Start" (Each player is filled in) | 1 | 0 |
+| 5 | A die | Click the **Dice** tile, **Add** | 2 | 0 |
 | 6 | Roll and move | Click the "1 piece" chip, click **PLAYERS CAN… +**, click **Move your piece forward by the roll along Track** | 3 | 0 |
 | 7 | First to the end wins | Click header **Add an end rule**, click **Track · A piece reaches the last space of Track** | 2 | 0 |
 | 8 | Play it | Click **Try it**, press the move button until the game ends | 6 | 0 |
-| | **Totals** | | **19** | **1** |
+| | **Totals** | | **20** | **1** |
 
-No prompt of the new kind fires in a race (none of its tiles is a Deck or a Hand, and the move comes from the piece's own list, not from the table), so the build is the same as before the change apart from the two Players boxes in the New game dialog, which are left alone here. I did not time the old build of the race, so "not worse" rests on the steps being the same, not on a measured before. One thing did go wrong on the way, and is fixed: the automatic totals first added "Total of sides" to a race with a die.
+Steps 3 to 5 were recounted for the Pieces and Dice prompts, not rebuilt. No Deck or Hand prompt fires in a race (none of its tiles is a Deck or a Hand, and the move comes from the piece's own list, not from the table), so the build is the same as before the change apart from the two Players boxes in the New game dialog, which are left alone here. I did not time the old build of the race, so "not worse" rests on the steps being the same, not on a measured before. One thing did go wrong on the way, and is fixed: the automatic totals first added "Total of sides" to a race with a die.
 
 ## Two doors
 

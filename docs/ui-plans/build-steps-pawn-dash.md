@@ -12,12 +12,12 @@ The game: 2 to 4 players, a track of 20 spaces in one line, 2 pawns each startin
 |---|---|---|---|---|---|---|
 | 1 | A new game | "New game" dialog | **NEW GAME**, name, **CREATE** (players are 2 to 4 already) | 2 | 1 | Game page |
 | 2 | A track of 20 | Board & pieces, **Track** prompt | **Board & pieces**, **Track**, **Add** | 3 | 0 | "Track: [20] spaces. Drawn as: One line / Rows of / A loop" |
-| 3 | 2 pawns each | **Pieces** | **Pieces**, **Each player**, "gets" `2` | 2 | 1 | "Where the pieces start: Supply (each player)" |
+| 3 | 2 pawns each | **Pieces** prompt | **Pieces**, "How many" `2`, **Add** (Each player and off the table are filled in; a name is optional) | 2 | 1 | "☑ 2 piece for each player, off the table, in Supply" |
 | 4 | Choose a pawn, move it by the roll, capture | The pawn's **Players can +** | **+**, **Move a piece along Track**, "Sends it back to where it started", **Yes** | 4 | 0 | Question and ticked lines below |
 | 5 | Who wins | Header **Add an end rule** | **Add an end rule**, **All of a player's pieces are on the last space of Track** | 2 | 0 | "Added: All of a player's pieces are on the last space of Track." |
 | | **Totals** | | | **13** | **2** | |
 
-The question of step 4: "Let players move a piece along Track? Which [One of theirs, they choose] · How far [The roll of the die] ☑ Rolls it first · Past the end [Stops on the last space] · Landing on another player's piece [Nothing] · Name · then their turn [ends] / goes on", then "☑ Die: one six-sided die ☑ Move a piece they choose along Track by the roll · stops on the last space ☑ Roll: a button to press before moving ☑ If no piece can move, the turn passes ☑ They click the piece to move ☑ A piece off the track starts just before space 1". Only the landing answer had to be changed.
+The question of step 4: "Let players move a piece along Track? Which [One of theirs, they choose] · How far [The roll of the die] ☑ Rolls it first · Past the end [Stops on the last space] · Landing on another player's piece [Nothing] ☑ Pieces on the last space are safe (shown once landing sends back or takes out) · Name · then their turn [ends] / goes on", then "☑ Die: one six-sided die ☑ Move a piece they choose along Track by the roll · stops on the last space ☑ Roll: a button to press before moving ☑ If no piece can move, the turn passes ☑ They click the piece to move ☑ A piece off the track starts just before space 1". Only the landing answer had to be changed.
 
 Other doors to the same question: in Try it, one click on a waiting pawn (checked in the browser); on the Track, **Players can +** (unit-tested, not clicked in the browser). The pawns here are card-shaped; choosing the shape Disc is one more click.
 
@@ -38,7 +38,7 @@ Roll pressed and the pawn clicked on the table, checked by a script after every 
 
 ## A second thing in the same turn
 
-"Add a move" on a turn that has a move lists the moves first; once one is picked it asks "Another thing they can do, instead of …" or "The next thing they do, after …" (a move along a track is not asked: it rolls first and is a whole turn, and takes the place of a plain Roll Die button). "The next thing" with the **Ends your turn** button was played for three turns: roll, move, End turn, then the other player. Gamecheck on that game finished 200 of 200 for 2, 3 and 4 players with no dead end.
+"Add a move" on a turn that has a move lists the moves first; once one is picked it asks "Another thing they can do, instead of …" or "The next thing they do, after …" (a move along a track is not asked: it rolls first and is a whole turn, and takes over a plain Roll Die button, with that button's other steps). "The next thing" with the **Ends your turn** button was played for three turns: roll, move, End turn, then the other player. Gamecheck on that game finished 200 of 200 for 2, 3 and 4 players with no dead end.
 
 ## Ideas the designer has to already know
 
@@ -56,7 +56,7 @@ Roll pressed and the pawn clicked on the table, checked by a script after every 
 
 ## Traps met, and what is left
 
-1. **"Each player" is still not asked.** A pawn that belongs to nobody cannot be moved this way, and nothing says so when the piece is made.
+1. **"Each player" is asked by the Pieces prompt** (it was a tick on the panel).
 2. **The end rule is picked from a list, not asked.** It does not open by itself after the move.
 3. **A second step of the turn is named "Then"** and its two keeping-the-turn rules show under "During the game" as "Pass the turn to you" and "Go to the Play stage", which a designer did not write.
 4. **The pawns are called "piece"** until renamed.
