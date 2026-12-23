@@ -339,8 +339,9 @@ export function CardFace({ card, zoneLabel, selectable, selected, dimmed, onPick
       </button>
     )
   }
+  const unplayable = cls.includes(styles.dimmed)
   return (
-    <div className={cls} role="img" data-drop={card.id} data-unplayable={cls.includes(styles.dimmed) ? 'true' : undefined} aria-label={describeFace(card)} aria-describedby={desc} {...edit} {...aboutProps}>
+    <div className={cls} role="img" data-drop={card.id} data-unplayable={unplayable ? 'true' : undefined} aria-label={unplayable ? `${describeFace(card)}, cannot be played now` : describeFace(card)}aria-describedby={desc} {...edit} {...aboutProps}>
       <Piece card={card} size={size} />
       {nameEl}
       {badgeEl}

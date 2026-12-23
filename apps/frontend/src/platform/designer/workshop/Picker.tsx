@@ -50,7 +50,15 @@ export function Picker<T>({ title, nodes, currentId = null, at, onPick, onClose,
     const a = document.activeElement as HTMLElement | null
     if (!a?.closest('.dz-pk')) opener.current = a
     // (Not while a list is still up: React's development double-mount closes and reopens this one at once.)
-    return () => { window.setTimeout(() => { if (!document.querySelector('.dz-pk')) opener.current?.focus?.() }, 0) }
+    return () => {
+      window.setTimeout(() => {
+        if (document.querySelector('.dz-pk')) return
+        // A dialog the pick opened keeps the focus: never pull it back behind a modal.
+        const dialogs = document.querySelectorAll('.dz-dialog')
+        const top = dialogs[dialogs.length - 1]
+        if (!top || top.contains(opener.current)) opener.current?.focus?.()
+      }, 0)
+    }
   }, [])
   useEffect(() => { find.current?.focus() }, [trail.length, naming])
   useEffect(() => { setActive(Math.max(0, rows.findIndex(r => r.node?.id === currentId))) }, [rows, currentId])
@@ -76,7 +84,8 @@ export function Picker<T>({ title, nodes, currentId = null, at, onPick, onClose,
     if (!r || r.disabled) return
     if (r.open) open(r)
     else if (r.node?.ask) setNaming(r.node)
-    else if (r.node) onPick(r.node)
+    // Focus goes back first, so a dialog opened by the pick remembers the opener and returns to it on close.
+    else if (r.node) { opener.current?.focus?.(); onPick(r.node) }
   }
   function onKey(e: KeyboardEvent): void {
     const n = rows.length

@@ -45,7 +45,8 @@ export function OfferPrompt({ offer, text, yes, no }: Ask) {
   const label = (id: string): string => def.zones.find(z => z.id === id)?.label || id
   const hands = def.zones.filter(z => z.scope === 'player')
   return (
-    <form className="try-msg try-offer" role="group" aria-label="Add this move" onSubmit={e => { e.preventDefault(); yes(o, a) }}>
+    <form className="try-msg try-offer" role="group" aria-label="Add this move" onSubmit={e => { e.preventDefault(); yes(o, a) }}
+      onKeyDown={e => { if (e.key === 'Escape' && no) { e.preventDefault(); e.stopPropagation(); no() } }}>
       {!offer.moveId && <p>{text ?? offerText(def, o)}</p>}
       {playing && (
         <p className="try-offer-row">
@@ -79,7 +80,7 @@ export function OfferPrompt({ offer, text, yes, no }: Ask) {
             ? <span>{'\u2026'}until they press {info.button}</span>
             : <label>{'\u2026'}until they press <input type="text" value={finish} placeholder={info.other ? 'no button' : 'Finish'} onChange={e => setFinish(e.target.value)} /></label>}
           {total && (
-            <label className="try-offer-over">or <input type="checkbox" checked={over} onChange={e => setOver(e.target.checked)} /> their {total.label} goes over <input type="number" className="try-offer-n" value={limit} disabled={!over} aria-label={`${total.label} limit`} onChange={e => setTyped(e.target.value)} /></label>
+            <span className="try-offer-over"><label className="try-offer-over">or <input type="checkbox" checked={over} onChange={e => setOver(e.target.checked)} /> their {total.label} goes over</label> <input type="number" className="try-offer-n" value={limit} disabled={!over} aria-label={`${total.label} limit`} onChange={e => setTyped(e.target.value)} /></span>
           )}
         </p>
       )}

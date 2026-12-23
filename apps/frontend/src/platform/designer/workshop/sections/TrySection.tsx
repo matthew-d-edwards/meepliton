@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useWorkshop } from '../ctx'
 import type { Offer } from '../ask'
 import { OfferAnswer, askFor, freeType, makeOffered } from '../try/freeMove'
@@ -22,7 +22,8 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
   const close = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     close.current?.focus()
-    const key = (e: KeyboardEvent): void => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }
+    // A dialog or list opened from the sheet is the top layer: Escape is theirs first.
+    const key = (e: KeyboardEvent): void => { if (e.key === 'Escape' && !document.querySelector('.dz-dialog, .dz-pk')) { e.stopPropagation(); onClose() } }
     document.addEventListener('keydown', key, true)
     return () => document.removeEventListener('keydown', key, true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -68,9 +69,17 @@ export function TrySection({
   const editDef = useEdit()
   const zone = def.zones.find(z => z.id === facedown)
   useEffect(() => { if (!edit) setFacedown(null) }, [edit])
+  // "who sees?" takes the focus to its question, and gives it back when the question closes.
+  const whoOpener = useRef<HTMLElement | null>(null)
+  const whoBox = useRef<HTMLDivElement>(null)
+  const askWho = useCallback((id: string): void => { whoOpener.current = document.activeElement as HTMLElement | null; setFacedown(id) }, [])
+  const closeWho = (): void => { setFacedown(null); whoOpener.current?.focus() }
+  useEffect(() => { if (facedown) whoBox.current?.querySelector<HTMLElement>('[role=radio][aria-checked=true], button')?.focus() }, [facedown])
   const [offer, setOffer] = useState<Offer | null>(null)
   const question = useMemo(() => (offer ? askFor(def, offer) : null), [def, offer])
   useEffect(() => setOffer(null), [t.seed])
+  // The question appears above the table without taking the focus, so it is said.
+  useEffect(() => { if (offer && question) ws.announce(question) }, [offer]) // eslint-disable-line react-hooks/exhaustive-deps
   // A piece dragged where no move allows it is done anyway (the designer's own move), and the question follows.
   function free(from: string, to: string): void { t.play({ type: freeType(from, to) }); setOffer({ from, to }) }
   function yes(o: Offer, a: OfferAnswer): void {
@@ -97,7 +106,10 @@ export function TrySection({
   const [moved, setMoved] = useState<string | null>(null)
   const lastSeat = useRef(t.seat)
   useEffect(() => {
-    if (t.seat !== lastSeat.current && follow && !picked.current) setMoved(seatName(view, t.seat))
+    if (t.seat !== lastSeat.current && follow && !picked.current) {
+      setMoved(seatName(view, t.seat))
+      ws.announce(`Now showing ${seatName(view, t.seat)}, whose turn it is.`)
+    }
     picked.current = false
     lastSeat.current = t.seat
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -188,14 +200,15 @@ export function TrySection({
       </SectionHeader>
       <div className="try-stage" onClick={e => { if (edit && e.target === e.currentTarget) setEdit(false) }}>
         <TryTable def={def} t={t} view={view} fault={trying.fault} onJump={jump} onStartOver={startOver} onShowProblems={showProblems} zoom={zoom} edit={edit} onEdit={(th, down) => { select(th); setFacedown(down && th.kind === 'place' ? th.id : null) }}
-          top={moved ? (
-            <div className="try-msg" role="status"><p>Now showing {moved}, whose turn it is. <button type="button" className="dz-link-btn" onClick={() => { setMoved(null); setFollowing(false) }}>Stay on one seat</button></p></div>
+          top={moved && !zone ? (
+            <div className="try-msg"><p>Now showing {moved}, whose turn it is. <button type="button" className="dz-link-btn" onClick={() => { setMoved(null); setFollowing(false) }}>Stay on one seat</button></p></div>
           ) : zone && (
-            <div className="try-msg" role="group" aria-label="Who sees these cards?">
+            <div ref={whoBox} className="try-msg" role="group" aria-label="Who sees these cards?" onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeWho() } }}>
               <p>Who sees these cards?</p>
               <SeenSeg name={zone.label || zone.id} whose={zone.scope} seen={zone.visibility} disabled={ws.readOnly} onSeen={v => editDef.set('Change who sees it', d => setSeen(d, zone.id, v))} />
+              <p><button type="button" className="dz-quiet" onClick={closeWho}>Close</button></p>
             </div>
-          )} onFree={free} onWhoSees={setFacedown} onPlace={from => { if (!edit && !offer) setOffer({ from }) }}
+          )} onFree={free} onWhoSees={askWho} onPlace={from => { if (!edit && !offer) setOffer({ from }) }}
           ask={offer && question ? { offer, text: question, yes, no: () => setOffer(null) } : null} />
         {panelOpen && wide && !phone && (
           <aside id="try-panel" className="try-panel" aria-label="What happened">

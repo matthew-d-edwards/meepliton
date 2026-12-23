@@ -93,6 +93,7 @@ function DeckForm({ will, onDone }: { will: Will; onDone: Done }) {
         <label><input type="radio" name="mp-num" checked={order} onChange={() => setMode('order')} /> High card: 2 low {'\u2026'} Ace high</label>
         {order && <div className="dz-mp-ws">{w('A =', high, setHigh, 'order')}</div>}
       </fieldset>
+      {bad && <p role="alert">Type a number, or two like 1 or 11.</p>}
       <Also lines={will(answer)} />
       <Actions ok="Add" />
     </form>
@@ -114,7 +115,7 @@ function ThingForm({ itemId, will, onDone }: { itemId: string; will: Will; onDon
   const named = itemId === 'piece' || itemId === 'value' || (place && whose === 'shared')
   return (
     <form onSubmit={e => { e.preventDefault(); onDone(answer) }} className="dz-mp">
-      {named && <label className="dz-mp-row">Name <input data-initial autoFocus type="text" value={label} placeholder="Name" onChange={e => setLabel(e.target.value)} /></label>}
+      {named && <label className="dz-mp-row">Name <input data-initial type="text" value={label} placeholder="Name" onChange={e => setLabel(e.target.value)} /></label>}
       {itemId === 'dice'
         ? <p className="dz-mp-row">{num('How many dice', n, setN, 1)} dice {'\u00B7'} {num('Sides', sides, setSides, 2)} sides</p>
         : <Choice label="Whose" value={whose} options={[['player', 'Each player'], ['shared', place ? 'Nobody \u2014 one shared spot' : itemId === 'value' ? 'One for the game' : 'Shared']]} onChange={pick} />}

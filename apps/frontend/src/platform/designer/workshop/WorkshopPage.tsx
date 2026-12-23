@@ -204,11 +204,13 @@ export default function WorkshopPage() {
     window.setTimeout(() => setAnnouncement(msg), 30)
   }, [])
   const showToast = useCallback((text: string, plain?: boolean) => { setToast({ id: ++toastId.current, text, ...(plain ? { plain } : {}) }) }, [])
+  // A toast stays while the pointer or the keyboard is on it, so its Undo can be reached; a long one stays longer.
+  const [heldToast, setHeldToast] = useState(0)
   useEffect(() => {
-    if (!toast) return
-    const h = window.setTimeout(() => setToast(t => (t && t.id === toast.id ? null : t)), 7000)
+    if (!toast || heldToast === toast.id) return
+    const h = window.setTimeout(() => setToast(t => (t && t.id === toast.id ? null : t)), Math.max(7000, toast.text.length * 80))
     return () => window.clearTimeout(h)
-  }, [toast])
+  }, [toast, heldToast])
 
   useEffect(() => { designerApi.catalog().then(setCatalog).catch(() => setCatalog(null)) }, [])
   useEffect(() => {
@@ -1146,7 +1148,9 @@ export default function WorkshopPage() {
             )}
 
             {toast && (
-              <div className="dz-toast" role="group" aria-label="Message">
+              <div className="dz-toast" role="group" aria-label="Message"
+                onMouseEnter={() => setHeldToast(toast.id)} onMouseLeave={() => setHeldToast(0)}
+                onFocus={() => setHeldToast(toast.id)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHeldToast(0) }}>
                 <span>{toast.text}</span>
                 {history.canUndo && !readOnly && !toast.plain && !toast.text.startsWith('Undid') && !toast.text.startsWith('Redid') && <button type="button" className="dz-link-btn" onClick={() => { undo(); setToast(null) }}>Undo</button>}
                 {toast.back && <button type="button" className="dz-link-btn" onClick={() => { setToast(null); pickSection('try') }}>Back to Try it</button>}

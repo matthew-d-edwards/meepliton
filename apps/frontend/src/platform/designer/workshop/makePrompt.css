@@ -6,7 +6,11 @@
 .dz-mp-w { display: flex; align-items: center; gap: var(--space-1); }
 .dz-mp-w input[type='text'], .dz-mp-w input[type='number'] { width: 6em; }
 .dz-mp input[type='number'] { width: 5em; }
-.dz-mp-seg [role='radio'][aria-checked='true'] { border-color: var(--accent); color: var(--accent); }
+/* The chosen answer has a bar under it as well as the colour. */
+.dz-mp-seg [role='radio'][aria-checked='true'] { border-color: var(--accent); color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); }
+@media (forced-colors: active) { .dz-mp-seg [role='radio'][aria-checked='true'] { border-width: 3px; border-color: Highlight; } }
+.dz-mp-set { min-width: 0; }
+.dz-mp select { max-width: 100%; }
 .dz-mp-set > label { display: flex; align-items: center; gap: var(--space-2); }
 .dz-mp-set input[type='radio'] { width: auto; min-height: 0; flex: none; margin: 0; }
 .dz-mp-row input[type='number'] { flex: none; }

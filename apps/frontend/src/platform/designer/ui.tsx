@@ -27,7 +27,7 @@ export function Dialog({ title, onClose, children, role = 'dialog', initialFocus
     const previous = document.activeElement as HTMLElement | null
     const node = ref.current
     const target = (initialFocusSelector ? node?.querySelector<HTMLElement>(initialFocusSelector) : null)
-      ?? node?.querySelector<HTMLElement>(FOCUSABLE)
+      ?? Array.from(node?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).find(x => x.tabIndex >= 0)
     target?.focus()
     return () => previous?.focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -53,11 +53,12 @@ export function Dialog({ title, onClose, children, role = 'dialog', initialFocus
     // Like "Done": leaving a field first lets it keep what was typed (fields save when they lose focus).
     if (e.key === 'Escape') { e.stopPropagation(); (document.activeElement as HTMLElement | null)?.blur?.(); onClose(); return }
     if (e.key !== 'Tab' || !ref.current) return
-    const items = Array.from(ref.current.querySelectorAll<HTMLElement>(FOCUSABLE))
+    // Only real tab stops: the unchosen radios of a group are not, so they cannot be the first or last.
+    const items = Array.from(ref.current.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(x => x.tabIndex >= 0)
     if (items.length === 0) return
     const first = items[0]
     const last = items[items.length - 1]
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === ref.current)) { e.preventDefault(); last.focus() }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
   }
 

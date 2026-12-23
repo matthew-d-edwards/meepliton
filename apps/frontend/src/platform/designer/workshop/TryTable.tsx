@@ -288,7 +288,7 @@ const TRY_MIN_FIT = 0.4
 export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProblems, zoom, edit, onEdit, onFree, onPlace, onWhoSees, ask, top }: TableProps) {
   const phone = useMediaQuery('(max-width: 699px)')
   const ws = useWorkshop()
-  const host = useMemo<EditHost>(() => ({ ...(edit ? TRY_HOST_EDIT : TRY_HOST), whoSees: onWhoSees ? id => <button type="button" className="dz-quiet try-whosees" onClick={e => { e.stopPropagation(); onWhoSees(id) }}>who sees?</button> : undefined }), [edit, onWhoSees])
+  const host = useMemo<EditHost>(() => ({ ...(edit ? TRY_HOST_EDIT : TRY_HOST), whoSees: onWhoSees ? id => <button type="button" className="dz-quiet try-whosees" aria-label={`who sees? ${def.zones.find(z => z.id === id)?.label || id}`} onClick={e => { e.stopPropagation(); onWhoSees(id) }}>who sees?</button> : undefined }), [edit, onWhoSees, def])
   const { boxRef, stageRef, fitting, layoutW, scale, stageH } = useStageScale({ zoom, minFit: TRY_MIN_FIT, mode: 'whole', content: view })
   // The engine's "nobody is left to act" is said in the designer's words (below), with the fix the to-do list has, never as the raw rule error.
   const stuck = !!t.refusal && /nobody is left to act/i.test(t.refusal.reason)
@@ -309,7 +309,10 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
     if (at && !(e.target as HTMLElement).closest('[data-unplayable]')) onPlace(at)
     if (!(e.target as HTMLElement).closest('[data-unplayable]')) return
     const no = mine.find(x => !x.available && x.kind !== 'notActive')
-    if (no?.reason) setWhy({ text: no.reason, path: no.path, ruleId: no.ruleId })
+    // A dimmed card always gets words, even when no rule gives a reason.
+    const text = no?.reason ?? 'That card cannot be played now.'
+    setWhy({ text, path: no?.path ?? null, ruleId: no?.ruleId ?? null })
+    ws.announce(text)
   }
   /** What a press landed on: a button, a piece (its kind) or a place. */
   function thingAt(el: Element | null): Thing | null {
@@ -352,6 +355,8 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
   }
   function editClick(e: ReactMouseEvent): void {
     if (dragged.current) { dragged.current = false; e.preventDefault(); e.stopPropagation(); return }
+    // "who sees?" answers for itself, with Edit on too.
+    if ((e.target as Element).closest('.try-whosees')) return
     const th = edit ? thingAt(e.target as Element) : null
     if (th) { e.preventDefault(); e.stopPropagation(); onEdit(th, !!(e.target as Element).closest('[data-facedown]')) }
   }
@@ -401,7 +406,7 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
         <OfferPrompt key={`${ask.offer.from} ${ask.offer.to ?? ''}`} {...ask} />
       )}
       {top}
-      {why && <div className="try-msg" role="status"><p><span aria-hidden="true">{'\u25B2'} </span>{why.text} <EditBtn what={why.text} path={why.path} ruleId={why.ruleId} onJump={onJump} /></p></div>}
+      {why && <div className="try-msg"><p><span aria-hidden="true">{'\u25B2'} </span>{why.text} <EditBtn what={why.text} path={why.path} ruleId={why.ruleId} onJump={onJump} /></p></div>}
       <div className="try-box" ref={boxRef} onClick={askWhy} onClickCapture={editClick} onPointerDownCapture={editDown} data-edit={edit ? 'true' : undefined} data-fit={fitting ? 'true' : 'false'}>
         <h3 id="dz-table-h" className="sr-only" tabIndex={-1}>The test table</h3>
         <div className="dz-stage-size" style={{ width: Math.floor(layoutW * scale), height: stageH > 0 ? Math.ceil(stageH * scale) : undefined }}>
